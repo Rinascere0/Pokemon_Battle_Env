@@ -7,10 +7,10 @@ from lib.const import *
 
 def gen_setting_from_import(user):
     ivs = {
-        'HP': 31, 'Atk': 31, 'Def': 31, 'SpA': 31, 'SpD': 31, 'Spe': 31
+        'hp': 31, 'atk': 31, 'def': 31, 'spa': 31, 'spd': 31, 'spe': 31
     }
     evs = {
-        'HP': 0, 'Atk': 0, 'Def': 0, 'SpA': 0, 'SpD': 0, 'Spe': 0
+        'hp': 0, 'atk': 0, 'def': 0, 'spa': 0, 'spd': 0, 'spe': 0
     }
     sp = pokedex[pkm_to_key(user['name'])]['baseStats']
 
@@ -262,14 +262,14 @@ def calc_stats(user, env, raw=False):
         Def *= 1.5
         Sdef *= 1.5
 
-    return {'HP': HP, 'Atk': Atk, 'Def': Def, 'SpA': Satk, 'SpD': Sdef, 'Spe': Spe, 'Eva': Eva, 'Acc': Acc}
+    return {'hp': HP, 'atk': Atk, 'def': Def, 'spa': Satk, 'spd': Sdef, 'spe': Spe, 'eva': Eva, 'acc': Acc}
 
 
 def gen_stats(user):
     lv = user['lv']
     sp, ivs, evs = gen_setting_from_import(user)
-    stats = {'HP': int((sp['hp'] * 2 + ivs['HP'] + evs['HP'] / 4) * lv / 100 + 10 + lv)}
-    for ID in ['Atk', 'Def', 'SpA', 'SpD', 'Spe']:
+    stats = {'hp': int((sp['hp'] * 2 + ivs['hp'] + evs['hp'] / 4) * lv / 100 + 10 + lv)}
+    for ID in ['atk', 'def', 'spa', 'spd', 'spe']:
         stats[ID] = int((sp[ID.lower()] * 2 + ivs[ID] + evs[ID] / 4) * lv / 100 + 5)
     if 'nature' in user:
         buf, deb = Nature[user['nature']]
@@ -283,7 +283,7 @@ def calc_dmg(user, target, move, env):
 
     belong = user['belong']
 
-    target_hp = target['hp_perc'] * foe_stats['HP']
+    target_hp = target['hp_perc'] * foe_stats['hp']
 
     sk_type = move['type']
     sk_name = move['name']
@@ -343,7 +343,7 @@ def calc_dmg(user, target, move, env):
         power = 120
 
     if sk_name == 'Electro Ball':
-        ratio = user['Spe'] / foe_stats['Spe']
+        ratio = user['spe'] / foe_stats['spe']
         if ratio < 1:
             power = 40
         elif ratio < 2:
@@ -356,7 +356,7 @@ def calc_dmg(user, target, move, env):
             power = 150
 
     if sk_name == 'Gyro Ball':
-        power = min(150, int(25 * foe_stats['Spe'] / user['Spe']))
+        power = min(150, int(25 * foe_stats['spe'] / user['spe']))
 
     # type_buff
     type_buff = calc_type_buff(move, target)
@@ -364,17 +364,17 @@ def calc_dmg(user, target, move, env):
     # physical/special
     if ctg == 'Physical':
         Atk = user['atk']
-        Def = foe_stats['Def']
+        Def = foe_stats['def']
     else:
         Atk = user['spa']
-        Def = foe_stats['SpD']
+        Def = foe_stats['spd']
 
     if 'defensiveCategory' in move:
         if move['defensiveCategory'] == 'Physical':
-            Def = foe_stats['Def']
+            Def = foe_stats['def']
 
     if sk_name == 'Foul Play':
-        Atk = foe_stats['Atk']
+        Atk = foe_stats['atk']
 
     lv = user['lv']
     dmg = (2 * lv + 10) / 250 * Atk / Def * power + 2
