@@ -1,0 +1,385 @@
+"""Engine-exact turn simulation on cloned battle state.
+
+The AI never mutates the live battle.  For every candidate (my action, foe
+action) pair it clones the battle state, lets the *real* engine code
+(``Utils.step_turn``) play the turn on the clones, and scores the result.
+Randomness inside the engine is steered through a deterministic low-discrepancy
+generator so that a handful of samples integrates over accuracy, damage rolls,
+crits, speed ties ...  Everything the engine mutates is copied; static dex /
+move data is shared because the engine treats it as read-only.
+"""
+import threading
+
+import main.pokemon as _pkm_mod
+import main.utils as _utils_mod
+from lib.const import ActionType
+from main.pokemon import Pokemon
+from main.utils import Utils
+
+# Simulations swap module level RNG / print of the engine, so only one thread
+# may simulate at a time (mirror matches: both players live in one process).
+SIM_LOCK = threading.RLock()
+
+_PHI = 0.6180339887498949
+_MISSING = object()
+
+
+class SeqRandom:
+    """Deterministic quasi-random replacement for the ``random`` module.
+
+    ``base`` is stratified over the samples of one decision; successive draws
+    advance by the golden ratio (Kronecker sequence): every draw index is uniform
+    across samples while draws inside one sample look independent.
+    """
+
+    __slots__ = ('base', 'n')
+
+    def __init__(self, base):
+        self.base = base
+        self.n = 0
+
+    def _u(self):
+        self.n += 1
+        return (self.base + self.n * _PHI) % 1.0
+
+    def random(self):
+        return self._u()
+
+    def uniform(self, a, b):
+        return a + (b - a) * self._u()
+
+    def randint(self, a, b):
+        return a + int(self._u() * (b - a + 1))
+
+    def choice(self, seq):
+        return seq[int(self._u() * len(seq))]
+
+    def choices(self, population, weights=None, cum_weights=None, k=1):
+        total = float(sum(weights))
+        out = []
+        for _ in range(k):
+            x = self._u() * total
+            acc = 0.0
+            for item, w in zip(population, weights):
+                acc += w
+                if x < acc:
+                    out.append(item)
+                    break
+            else:
+                out.append(population[-1])
+        return out
+
+    def sample(self, population, k):
+        pool = list(population)
+        return [pool.pop(int(self._u() * len(pool))) for _ in range(k)]
+
+
+class FixedRandom:
+    """No randomness: never crits, damage roll pinned (``roll`` in 0.85 .. 1.0)."""
+
+    __slots__ = ('roll',)
+
+    def __init__(self, roll=0.925):
+        self.roll = roll
+
+    def uniform(self, a, b):
+        return a + (b - a) * self.roll
+
+    def random(self):
+        return self.roll
+
+    def randint(self, a, b):
+        return a + int(self.roll * (b - a + 1))
+
+    def choice(self, seq):
+        return seq[0]
+
+    def choices(self, population, weights=None, cum_weights=None, k=1):
+        return [population[-1]] * k
+
+    def sample(self, population, k):
+        return list(population)[:k]
+
+
+class NullLog:
+    """BattleLog stand-in used inside simulations (records nothing)."""
+
+    latency = 0
+    loser = None
+
+    def add(self, *args, **kwargs):
+        pass
+
+    def step_print(self):
+        pass
+
+
+def _noop_print(*args, **kwargs):
+    return None
+
+
+class SimPlayer:
+    """Stand-in for a Player carrying just what the engine touches (no thread, no game loop)."""
+
+    def __init__(self, pid, game):
+        self.game = game
+        self.pid = pid
+        self.name = 'sim%d' % pid
+        self.log = game.log
+        self.env = game.env
+        self.pkms = []
+        self.pivot = -1
+        self.alive = [1, 1, 1, 1, 1, 1]
+        self.mega = [0] * 6
+        game.players[pid] = self
+
+    def get_pivot(self):
+        return self.pkms[self.pivot]
+
+    def get_last_alive(self):
+        for pkm in reversed(self.pkms):
+            if pkm.alive:
+                return pkm
+
+    def get_opponent_pivot(self):
+        return self.game.players[1 - self.pid].get_pivot()
+
+    def lose(self):
+        return not any(self.alive)
+
+    def faint(self, pkm_id):
+        self.alive[pkm_id] = False
+
+    def use_mega(self):
+        self.mega = [0] * 6
+
+    def use_z(self):
+        for pkm in self.pkms:
+            pkm.z_mask = [False] * 4
+
+    def cure_all(self):
+        for pkm in self.pkms:
+            if pkm.alive:
+                pkm.cure_status()
+
+    def switch(self, env, pivot, foe=None, withdraw=False):
+        if withdraw:
+            self.log.add(actor=self, event='withdraw', val=self.get_pivot().name)
+        self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
+        if self.pivot == -1:
+            self.pkms[pivot].switch(env, None, foe)
+        else:
+            self.pkms[pivot].switch(env, self.get_pivot(), foe)
+        self.pivot = pivot
+
+
+class SimGame:
+    """Minimal Game stand-in: the engine only ever calls ``call_switch`` on it."""
+
+    def __init__(self):
+        self.log = NullLog()
+        self.utils = Utils(self.log)
+        self.env = None
+        self.players = [None, None]
+        self.pickers = [None, None]      # per pid: callable(player) -> replacement index
+
+    def call_switch(self, player):
+        if sum(player.alive) <= 1:
+            return
+        picker = self.pickers[player.pid]
+        idx = picker(player) if picker is not None else None
+        if idx is None:
+            return
+        self.utils.check_switch(self.env, [player, self.players[1 - player.pid]],
+                                [{'type': ActionType.Switch, 'item': idx}, None], check=False)
+
+
+# --------------------------------------------------------------------------
+# engine sandbox (RNG / print swap)
+# --------------------------------------------------------------------------
+
+_ENGINE_MODULES = (_utils_mod, _pkm_mod)
+
+
+class Sandbox:
+    """Context manager: while open, the engine's randomness and prints are ours.
+
+    ``self.rng`` is whatever generator the engine should draw from next (swap
+    it freely between simulations).  Restores the live modules on exit, even
+    when a simulation raises.
+    """
+
+    def __init__(self):
+        self.rng = None
+        self._old = None
+
+    def __enter__(self):
+        self._old = [(mod, mod.random, mod.__dict__.get('print', _MISSING)) for mod in _ENGINE_MODULES]
+        for mod, _, _ in self._old:
+            mod.random = self
+            mod.print = _noop_print          # shadows the builtin: str() of move dicts is not free
+        return self
+
+    def __exit__(self, *exc):
+        for mod, rnd, prn in self._old:
+            mod.random = rnd
+            if prn is _MISSING:
+                mod.__dict__.pop('print', None)
+            else:
+                mod.print = prn
+        return False
+
+    # the engine calls random.<fn>(); forward to the current generator
+    def __getattr__(self, name):
+        return getattr(self.rng, name)
+
+
+# --------------------------------------------------------------------------
+# cloning
+# --------------------------------------------------------------------------
+
+def light_copy(d):
+    """Copy of a Pokemon attribute dict with fresh containers for all the engine mutates.
+
+    The other attributes (scalars, static dex / move data) are shared: the
+    engine never writes to them in place.
+    """
+    n = dict(d)
+    n['pp'] = list(d['pp'])
+    n['maxpp'] = list(d['maxpp'])
+    n['moves'] = list(d['moves'])
+    n['attr'] = list(d['attr'])
+    n['base_attr'] = list(d['base_attr'])
+    n['move_mask'] = list(d['move_mask'])
+    n['z_mask'] = list(d['z_mask'])
+    n['stats'] = dict(d['stats'])
+    n['stat_lv'] = dict(d['stat_lv'])
+    n['vstatus'] = dict(d['vstatus'])
+    n['round_dmg'] = dict(d['round_dmg'])
+    n['evs'] = dict(d['evs'])
+    n['ivs'] = dict(d['ivs'])
+    n['base_stats'] = dict(d['base_stats'])
+    if 'future' in d:
+        n['future'] = list(d['future'])
+    return n
+
+
+_LINK_ATTRS = ('player', 'env', 'log')
+
+
+def fresh_template(pkm):
+    """Attribute template taken from a freshly built Pokemon (call at team load)."""
+    return {k: v for k, v in pkm.__dict__.items() if k not in _LINK_ATTRS}
+
+
+def spawn(base, player, env, log):
+    """New Pokemon from a prepared attribute dict (used for reconstructed foes)."""
+    mon = object.__new__(Pokemon)
+    d = light_copy(base)
+    d['player'] = player
+    d['env'] = env
+    d['log'] = log
+    mon.__dict__ = d
+    return mon
+
+
+def clone_team(src, owner, env, log):
+    """Copy ``src``'s team and attach the clones to the simulated ``owner`` player."""
+    clones = []
+    for old in src.pkms:
+        new = object.__new__(Pokemon)
+        d = light_copy(old.__dict__)
+        d['player'] = owner
+        d['env'] = env
+        d['log'] = log
+        new.__dict__ = d
+        clones.append(new)
+    return clones
+
+
+def clone_player(player, env, log, game):
+    """Clone a live Player with its team for one simulation."""
+    new = SimPlayer(player.pid, game)
+    new.name = player.name
+    new.pivot = player.pivot
+    new.alive = list(player.alive)
+    new.mega = list(player.mega)
+    new.log = log
+    new.env = env
+    new.pkms = clone_team(player, new, env, log)
+    return new
+
+
+def link_traps(players):
+    """Point ``trap_user`` of trapped mons at the simulated foe pivot."""
+    for pl in players:
+        foe_pivot = players[1 - pl.pid].get_pivot()
+        for cp in pl.pkms:
+            if cp.trap_user is not None:
+                cp.trap_user = foe_pivot
+
+
+def clone_env(env):
+    """Fast copy of the (small) field state: ``copy.deepcopy`` is ten times slower here."""
+    new = object.__new__(type(env))
+    nd = {}
+    for k, v in env.__dict__.items():
+        t = type(v)
+        if t is dict:
+            nd[k] = dict(v)
+        elif t is list:
+            nd[k] = [_copy_slot(item) for item in v]
+        else:
+            nd[k] = v
+    new.__dict__ = nd
+    return new
+
+
+def _copy_slot(item):
+    """``Env.slot_condition`` entries hold a nested ``Wish`` dict."""
+    if type(item) is not dict:
+        return item
+    cp = dict(item)
+    for k, v in item.items():
+        if type(v) is dict:
+            cp[k] = dict(v)
+    return cp
+
+
+# --------------------------------------------------------------------------
+# turn replay
+# --------------------------------------------------------------------------
+
+def play_turn(game, env, players, moves):
+    """Replay one full turn of ``Game.mainloop`` on simulated state.
+
+    ``players`` is [player0, player1] with pids 0 / 1 and ``moves`` their
+    submitted actions.  Faint replacements are chosen through ``game.pickers``.
+    Returns True when the battle is over.
+    """
+    utils = game.utils
+    done, to_switch = utils.step_turn(game, env, players, moves)
+    if done:
+        return True
+    env.step(players, game.log)
+    guard = 0
+    while to_switch and guard < 4:
+        game.env = env
+        round_players, acts = [], []
+        for pl in to_switch:
+            picker = game.pickers[pl.pid]
+            idx = picker(pl) if picker else None
+            if idx is None:
+                idx = next((i for i, a in enumerate(pl.alive) if a), 0)
+            round_players.append(pl)
+            acts.append({'type': ActionType.Switch, 'item': idx})
+        if len(to_switch) < 2:
+            round_players.append(players[1 - to_switch[0].pid])
+            acts.append(None)
+        done, to_switch = utils.check_switch(env, round_players, acts)
+        guard += 1
+    if done:
+        return True
+    for pid, pl in enumerate(players):
+        pl.get_pivot().finish_turn(env, players[1 - pid].get_pivot())
+    return False

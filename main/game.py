@@ -2,7 +2,7 @@ import time
 
 from main.env import Env
 # import your own player class
-from main.player import RandomPlayer, AlphaPlayer, BetaPlayer
+from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer
 from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
@@ -19,7 +19,25 @@ save_log = False
 ONLINE, OFFLINE = 0, 1
 WAIT, START,END = 0, 1, 2
 
+# Computer opponent of the '1p' and 'test' modes:
+#   'smart'  - SmartPlayer: replays the candidate turns on the battle engine and
+#              picks the best outcome (lib/smart_ai)
+#   'alpha'  - AlphaPlayer: the previous default, a random mix of simple heuristics
+#   'beta'   - BetaPlayer, 'random' - RandomPlayer
+AI_LEVEL = 'smart'
+
+# old switch, kept for existing code: True is the same as AI_LEVEL = 'beta'
 BETA = False
+
+
+def build_ai():
+    """A new computer player of the level set by ``AI_LEVEL``."""
+    level = 'beta' if BETA else str(AI_LEVEL).lower()
+    try:
+        return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer,
+                'random': RandomPlayer}[level]()
+    except KeyError:
+        raise ValueError('unknown AI_LEVEL: %r' % AI_LEVEL)
 
 class Game:
     def __init__(self, game_id=0,mode='test'):
@@ -47,19 +65,12 @@ class Game:
             self.add_player(myPlayer())
             self.game_nums = 1
         elif mode != 'online':
-            if BETA:
-                self.add_player(BetaPlayer())
-            else:
-                self.add_player(AlphaPlayer())
-            # self.add_player(RandomPlayer())
+            self.add_player(build_ai())
             if mode == '1p':
                 self.add_player(myPlayer())
                 self.game_nums = 1
             else:
-                if BETA:
-                    self.add_player(BetaPlayer())
-                else:
-                    self.add_player(AlphaPlayer())
+                self.add_player(build_ai())
                 self.game_nums = game_nums
         else:
             self.game_nums = 1

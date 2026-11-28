@@ -305,3 +305,42 @@ class RandomPlayer(Player):
             return {'type': ActionType.Z_Move, 'item': move_id}
         else:
             return {'type': ActionType.Common, 'item': move_id}
+
+
+class SmartPlayer(Player):
+    """Strategy AI: replays the candidate turns on the engine and picks the best outcome.
+
+    See ``lib/smart_ai``.  Unlike AlphaPlayer / BetaPlayer it never picks an
+    action at random: moves are valued by what they actually do in this engine
+    (damage, KO, status, hazards, momentum, cost of switching ...).
+    """
+
+    def __init__(self, ai=None):
+        super(SmartPlayer, self).__init__()
+        if ai is None:
+            from lib.smart_ai.brain import SmartAI
+            ai = SmartAI()
+        self.ai = ai
+
+    def load_team(self, team):
+        super(SmartPlayer, self).load_team(team)
+        self.ai.on_team_loaded(self)
+
+    def set_team(self):
+        # a few presets do not parse (e.g. team/41); just take another one
+        for attempt in range(6):
+            try:
+                team = read_team(tid=0)
+                break
+            except Exception:
+                if attempt == 5:
+                    raise
+        self.load_team(team)
+        for pkm in self.pkms:
+            pkm.calc_stat(self.env)
+
+    def gen_action(self):
+        return self.ai.decide_action(self, self.get_state())
+
+    def gen_switch(self, switch_type):
+        return self.ai.decide_switch(self, self.get_state(), switch_type)
