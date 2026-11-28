@@ -423,14 +423,6 @@ def _main_window_stylesheet():
 from data.moves import Moves
 from lib.const import *
 
-remote = True
-if remote:
-    host='115.236.153.177'
-    port= 47121
-else:
-    host='127.0.0.1'
-    port= 12345
-
 class Client_UI(QWidget):
     add_signal = pyqtSignal(dict)
     chg_pivot_signal = pyqtSignal(bool, str)
@@ -626,9 +618,17 @@ class Client_UI(QWidget):
         if self.client.socket.state() != QTcpSocket.ConnectedState:
             dialog = LoginDialog(self)
             if dialog.exec_():
-                username, password = dialog.get_user_info()
+                username, password, host, port_str = dialog.get_user_info()
                 if not username:
                     QMessageBox.warning(self, "警告", "用户名不能为空!")
+                    return
+                try:
+                    port = int(port_str)
+                except ValueError:
+                    QMessageBox.warning(self, "警告", "端口必须是有效的整数!")
+                    return
+                if not (1 <= port <= 65535):
+                    QMessageBox.warning(self, "警告", "端口必须在 1～65535 之间!")
                     return
             else:
                 return
@@ -1453,6 +1453,10 @@ class Client_UI(QWidget):
                 self.rematch_button.setEnabled(False)
                 self.replay_button.setEnabled(False)
                 self.load_replay_button.setEnabled(ro or not self._replay_snapshots)
+                # Forfeit must stay available for the whole battle (incl. online rematch
+                # where we never call flush_ui); lock_ui_game_over() disables it at end.
+                if not ro:
+                    self.surrender_button.setEnabled(True)
 
         # show my mini teams
         for i, pkm in enumerate(my_pkms):

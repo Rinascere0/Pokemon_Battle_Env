@@ -6,7 +6,8 @@ import redis
 from concurrent.futures import ThreadPoolExecutor
 
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
-                             QTextEdit, QLineEdit, QPushButton, QLabel)
+                             QTextEdit, QLineEdit, QPushButton, QLabel, QMessageBox,
+                             QHBoxLayout)
 from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QHostAddress, QAbstractSocket
 from PyQt5.QtCore import pyqtSignal, QObject, Qt
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -47,20 +48,26 @@ class Server(QTcpServer):
         # removed socket cuz wrong login
         self.removed_socket = []
         self.online_users = []
-        self.get_redis_port = 6380
-        
-        # redis
-        self.redis_client = redis.Redis(
-            host='localhost',
-            port=6380,
-           # max_connections=100,  # 根据实际情况调整
-            decode_responses=True  # 返回字符串而非字节
-        )
+
+        # 在启动监听前由 connect_redis 赋值；启动前会 ping 测试
+        self.redis_client = None
       #  self.executor = ThreadPoolExecutor(max_workers=4)
         self.lock = threading.Lock()
         self.log_counter_key = "log_counter"
         self.pending_team_wire = {}
         self.last_team_wire = {}
+
+    def connect_redis(self, host='127.0.0.1', port=6380):
+        """创建 Redis 连接并 ping；失败时抛出 redis 异常。"""
+        client = redis.Redis(
+            host=host,
+            port=int(port),
+            decode_responses=True,
+            socket_connect_timeout=3,
+            socket_timeout=3,
+        )
+        client.ping()
+        self.redis_client = client
 
     def __del__(self):
       #  self.executor.shutdown(wait=True, cancel_futures=False)
@@ -443,10 +450,17 @@ class ServerWindow(QMainWindow):
         self.message_display.setReadOnly(True)
         self.layout.addWidget(self.message_display)
 
-        # Redis区域
-        self.redis_input = QLineEdit()
-        self.redis_input.setPlaceholderText("6380")
-        self.layout.addWidget(self.redis_input)
+        listen_row = QHBoxLayout()
+        listen_row.addWidget(QLabel("监听端口:"))
+        self.listen_port_input = QLineEdit("12345")
+        listen_row.addWidget(self.listen_port_input)
+        self.layout.addLayout(listen_row)
+
+        redis_row = QHBoxLayout()
+        redis_row.addWidget(QLabel("Redis 端口:"))
+        self.redis_port_input = QLineEdit("6380")
+        redis_row.addWidget(self.redis_port_input)
+        self.layout.addLayout(redis_row)
 
         # 输入区域
         self.message_input = QLineEdit()
@@ -466,17 +480,56 @@ class ServerWindow(QMainWindow):
 
         # 服务器实例
         self.server = Server()
-        self.server.get_redis_port = self.redis_input.text()
         self.server.signals.new_message.connect(self.update_messages)
         self.server.signals.status_updated.connect(self.update_status)
 
-        self.port = 12345  # 默认端口
+    def _parse_port(self, text, default, label):
+        s = (text or "").strip()
+        if not s:
+            return default, None
+        try:
+            p = int(s)
+        except ValueError:
+            return None, f"{label}必须是有效的整数"
+        if not (1 <= p <= 65535):
+            return None, f"{label}必须在 1～65535 之间"
+        return p, None
 
     def start_server(self):
         """启动服务器"""
         if not self.server.isListening():
-            if self.server.listen(QHostAddress.Any, self.port):
-                self.status_label.setText(f"服务器在端口 {self.port} 上监听")
+            listen_port, err = self._parse_port(
+                self.listen_port_input.text(), 12345, "监听端口"
+            )
+            if err:
+                QMessageBox.warning(self, "配置错误", err)
+                return
+            redis_port, err = self._parse_port(
+                self.redis_port_input.text(), 6380, "Redis 端口"
+            )
+            if err:
+                QMessageBox.warning(self, "配置错误", err)
+                return
+            try:
+                self.server.connect_redis('127.0.0.1', redis_port)
+            except redis.exceptions.RedisError as e:
+                QMessageBox.critical(
+                    self,
+                    "Redis 不可用",
+                    f"无法连接 Redis（127.0.0.1:{redis_port}），服务器未启动。\n{e}",
+                )
+                return
+            except OSError as e:
+                QMessageBox.critical(
+                    self,
+                    "Redis 不可用",
+                    f"无法连接 Redis（127.0.0.1:{redis_port}），服务器未启动。\n{e}",
+                )
+                return
+            if self.server.listen(QHostAddress.Any, listen_port):
+                self.status_label.setText(
+                    f"服务器在端口 {listen_port} 上监听（Redis 127.0.0.1:{redis_port}）"
+                )
                 self.start_button.setText("停止服务器")
             else:
                 self.status_label.setText(f"无法启动服务器: {self.server.errorString()}")
