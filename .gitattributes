@@ -1,0 +1,3 @@
+# Store .gif files byte for byte whatever core.autocrlf is set to. Git tells text
+# from binary by looking for NUL bytes, and a small GIF can get by without any.
+*.gif binary
