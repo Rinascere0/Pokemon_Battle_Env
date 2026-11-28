@@ -87,16 +87,69 @@ The server supports multiple concurrent games; see `main/server.py` for host/por
 
 Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `main/client.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it.
 
-### Swapping AI or player implementations (offline)
+### Built-in AIs (offline)
 
-Default offline participants are wired in `main/game.py` (e.g. `AlphaPlayer`, `BetaPlayer`, `RandomPlayer`, and `myPlayer` from `main/ui_player.py`). Edit the constructor logic there to change which classes are used for `test` / `1p` modes, or subclass `Player` as described below.
+The computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `main/game.py` with one line:
+
+```python
+AI_LEVEL = 'smart'   # 'smart' | 'alpha' | 'beta' | 'random'
+```
+
+| Key | Class | How it plays |
+|-----|-------|--------------|
+| `smart` (default) | `SmartPlayer` (`lib/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
+| `alpha` | `AlphaPlayer` (`lib/tool.py`) | The previous default: a weighted random mix of simple heuristics |
+| `beta` | `BetaPlayer` (`lib/tool2.py`) | Older variant of `alpha` |
+| `random` | `RandomPlayer` | Uniformly random legal action |
+
+`SmartPlayer` never acts at random. Each turn it
+
+1. lists what it could do (each usable move, its Mega / Z form when legal, each switch),
+2. lists what the foe's active Pokémon could do (revealed moves; guesses from the bundled usage statistics for the hidden slots; switching out),
+3. plays every combination on a **clone** of the battle with the engine's own turn code (a handful of samples covers accuracy, critical hits, speed ties and the foe's unknown speed), and
+4. scores the resulting positions (HP, status, entry hazards, the damage exchange ahead, Z moves as a limited resource) and takes the best expected value against a foe that answers sensibly.
+
+It only reads the public observation (`Game.get_state`), never hidden information: the opponent's unrevealed moves, item and EVs are estimated from the usage statistics and corrected by the damage actually dealt and taken, its speed by who moved first. Turns that would achieve nothing (healing at full HP, a status move on a statused target, Protect twice in a row ...) are penalised, which is what keeps it from the "random useful-looking move" behaviour of the older AIs.
+
+It thinks for about 0.1–0.3 s per turn, so the `AI vs AI` mode with ten games now takes a few minutes instead of seconds.
+
+Tuning constants (samples per turn, time budget, how rational the foe is assumed to be, …) sit at the top of `lib/smart_ai/brain.py`.
+
+#### Benchmarking
+
+`tools/ai_arena.py` plays AI vs. AI battles headlessly: the same engine calls as `Game.mainloop`, but without threads, so a battle takes well under a second. Besides win rates it reports the **wasted turns** per game (moves that failed or had no effect), which is what makes an AI look weak even when it wins.
+
+```bash
+python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100
+python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2   # print the battles
+python tools/ai_arena.py --game-seed 12345 --teams 3,17 --workers 1                      # replay one battle
+```
+
+Every team pair is played from both seats (`--no-mirror` disables it). The printed log notes the smart AI's evaluation under each round.
+
+`SmartPlayer` against the previous default, 480 battles over three samples of random preset teams (`--games 60 --seed 1`, `100 --seed 7`, `80 --seed 99`):
+
+| | wins of decided battles | failed moves / battle | no-effect moves / battle | Pokémon lost / battle |
+|---|---|---|---|---|
+| `SmartPlayer` | 453 / 478 (94.8 %) | 0.15 | 0.01 | 2.2 |
+| `AlphaPlayer` | 25 / 478 | 0.20 | 0.21 | 5.9 |
+
+(The other two battles were cut short by an invalid move of `AlphaPlayer`.) Against `RandomPlayer` it won 80 of 80. Two `SmartPlayer`s against each other finished all 70 battles without an error; those tend to be long (40–55 rounds), because both sides switch a lot to avoid bad match-ups.
+
+#### Tests
+
+```bash
+python -m unittest tests.test_smart_ai -v
+```
+
+covers the strategy AI: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours its opponent model relies on.
 
 ---
 
 ## Implementing a custom agent
 
-1. Subclass **`Player`** in `main/player.py` (or a module of your choice) and implement the abstract interface used by the battle loop.
-2. Register your class in `main/game.py` (or inject it where `Game` builds its `players` list) according to your experiment or match setup.
+1. Subclass **`Player`** in `main/player.py` (or a module of your choice) and implement the abstract interface used by the battle loop (`gen_action`, `gen_switch`; see `SmartPlayer` for an agent that delegates to its own decision module).
+2. Register your class in `main/game.py` (add it to `build_ai()` and `AI_LEVEL`, or inject it where `Game` builds its `players` list) according to your experiment or match setup. Any `Player` subclass can be benchmarked as `--a your_module:YourClass` in `tools/ai_arena.py`.
 3. Add team definitions under the **`team/`** package and reference them from your player class, or reuse the built-in teams.
 
 ---
@@ -107,7 +160,9 @@ Default offline participants are wired in `main/game.py` (e.g. `AlphaPlayer`, `B
 |------|------|
 | `run.py` | Interactive launcher |
 | `main/` | Game loop, UI client, server, players |
-| `lib/` | Shared battle logic helpers |
+| `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer` |
+| `tools/` | `ai_arena.py`: headless AI vs. AI benchmark |
+| `tests/` | Unit and integration tests of the strategy AI |
 | `data/` | Static game data (e.g. dex, moves) |
 | `team/` | Team definitions |
 | `docs/` | Documentation assets (e.g. screenshots) |
