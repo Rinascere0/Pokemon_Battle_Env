@@ -38,7 +38,6 @@ class Env:
         self.terrain = None
         self.terrain_turn = 0
         # {'electricterrain': 0, 'grassyterrain': 0, 'mistyterrain': 0, 'psychicterrain': 0}
-        self.uproar = False
         self.air_lock = False
 
     def set_weather(self, weather, item, log):

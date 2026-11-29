@@ -68,10 +68,12 @@ def calc_type_buff(move, target):
         type_buff *= get_attr_fac(sk_type, attr)
 
     if sk_name == 'Flying Press':
+        # the move counts as Fighting and as Flying: get_attr_fac takes the names of the types
         for attr in target.attr:
-            type_buff *= get_attr_fac(Attr.Flying, attr)
+            type_buff *= get_attr_fac('Flying', attr)
 
-    if sk_name == 'Freeze Dry' and 'Water' in target.attr:
+    if sk_name == 'Freeze-Dry' and 'Water' in target.attr:
+        # the name of the move has a hyphen (see data/moves.py): this never matched before
         type_buff *= 4
     return type_buff
 
