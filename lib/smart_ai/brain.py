@@ -673,11 +673,12 @@ class SmartAI:
                                 self.evaluator.damage(ctx, ctx.env0, b, other, mv) * 0.925 / other.maxHP \
                                 * _entry_factor(other, b, mv['category'] == 'Physical')
             my_spe = self.evaluator.speed_of(a, ctx.env0, b)
+            foe_spe = self.evaluator.speed_of(b, ctx.env0, a)   # nothing may have worked its stats out yet
             # what may still double the foe's speed without my knowing (Scarf, weather abilities)
             foe_boost = 1.5 if fp.item != 'Choice Scarf' else 1.0
             if not fp.ability_known and ctx.env0.weather in _SPEED_WEATHER:
                 foe_boost *= 2.0
-            foe_scale = fp.stats['spe'] / float(b.Spe) if b.Spe else 1.0   # raw speed per point of it
+            foe_scale = fp.stats['spe'] / float(foe_spe) if foe_spe else 1.0   # raw speed per point of it
             foe_can_act = ev.act_prob(b) == 1.0 and not (b.vstatus['confusion'] or b.vstatus['attract'])
         self.memory.snapshot = {
             'round': ctx.round,
