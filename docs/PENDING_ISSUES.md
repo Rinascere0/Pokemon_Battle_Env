@@ -4,7 +4,7 @@
 
 每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法。标注"验证"的结论都是 2026-11-29 在提交 `2500aaa` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
 
-第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`2007de6`，引擎文件和 `2500aaa` 相同），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。这份清单不代表引擎的全部问题。
+第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`2007de6`，引擎文件和 `2500aaa` 相同），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。这份清单不代表引擎的全部问题。
 
 ## 总览
 
@@ -87,6 +87,8 @@
 | 75 | 新建一局会消耗全局随机数 | 接口 | — |
 | 76 | 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里 | AI | 对 14、49、51 号连首发都选不出 |
 | 77 | `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子 | 文档 | — |
+| 78 | `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的 | 文档 | — |
+| 79 | `tools/ai_arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -723,3 +725,24 @@
 - 影响：只影响文档，读的人会以为引擎在这里有偏差。
 - 建议：把例子换成仍然成立的第 10、11、13 条之一，或者去掉"比如"那半句。`ARCHITECTURE_PROPOSAL.md` 第 7 节"AI 要跟着规则校准"那一条转述了这两个例子，改的时候一并看。`ai/README.md` 第 3 节提到这个行为时没有说它是偏差，不用改。
 - 验证：读这三份文档。
+
+### 78. `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的
+
+- 症状：文档开头说"基于仓库当前代码整理"，但内容至少四处和现状对不上：
+  - 预置队伍写成"`read_team(tid=0)` 时随机 `1–27` 号预设队"，现在是全部数字预置队伍里随机抽（51 个文件，`lib/read_team.py` 的 `list_preset_team_ids`）。
+  - "缺少自动化测试"，现在 `tests/` 下有 214 个。
+  - `run.py` 写成三种模式、"分支里 `if game_mode == '2p'` 永远不会成立"，现在是四种模式（0 AI 对 AI、1 人机、2 联机、3 回放），没有 `2p` 分支。
+  - 玩家一览只有 `AlphaPlayer` / `BetaPlayer` / `RandomPlayer`，没有后来的 `SmartPlayer` / `GeniusPlayer` / `NetPlayer`。
+  写作时的代码里也没有 2026-04 的界面重做和回放模式（`run.py` 那条对照的是 `5e0b2be` 之前的版本）。
+- 位置：`plans/PROJECT_ANALYSIS.md`，第 2 节的表、第 7.2.4 和 7.3.5 条。
+- 影响：只影响文档。把它当现状读会得出错误结论（比如"没有测试"）。[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 把它当作现状的逐项分析来引用。
+- 建议：按现状修订，或者在开头声明按哪个版本写成、哪些已过时（`ARCHITECTURE_PROPOSAL.md` 开头就声明了基线提交）。
+- 验证：读文档对照 `lib/read_team.py` 的 `read_team`、`tests/` 目录、`run.py`、`main/player.py`。
+
+### 79. `tools/ai_arena.py` 带 `--game-seed` 时汇总行不对
+
+- 症状：`--game-seed 12345 --teams 3,17` 复现单局，汇总第一行是 `AlphaPlayer vs RandomPlayer: 1 games (100 team pairs, both sides) in 0s, 1 workers`。局数 1 是对的，"100 team pairs"却是 `--games` 的默认值；而且带 `--game-seed` 时只打一个场地、不打镜像，"both sides"也不成立。
+- 位置：`tools/ai_arena.py` 的 `main`，末尾的汇总 `print` 直接用 `args.games`，没有考虑 `--game-seed` 的分支（那一支打出第一局就 `break`，并跳过镜像）。
+- 影响：只影响输出，局数和场地数是给人看的汇总，不影响对局。
+- 建议：带 `--game-seed` 时按实际打印（1 局、单边），或者由 `jobs` 的实际长度算队伍对数。
+- 验证：`python tools/ai_arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1`。

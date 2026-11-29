@@ -1,8 +1,8 @@
 # 更新日志
 
-记录已经修掉的问题：按日期倒序、按提交分组，每条写修复前的症状、原因、修复后的行为和守住它的回归测试。
+每个提交一条，按日期倒序、按提交分组。修掉的问题写修复前的症状、原因、修复后的行为和守住它的回归测试；小功能写是什么、怎么用；局部重写写改了什么、为什么、怎样确认行为没变。怎么写见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 5 节。
 
-新功能不记在这里（AI 的文档在 [`ai/`](ai/)：策略 AI 见 [`SMART_AI.md`](ai/SMART_AI.md)，先读 AI 见 [`GENIUS_AI.md`](ai/GENIUS_AI.md)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
+2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
 
 ## 2026-11-29
 
@@ -94,9 +94,24 @@
 
 这四个引擎提交之后，引擎测试共 57 个，AI 测试 102 个。
 
+### 同一天的其他提交（补记）
+
+- `2500aaa`：先读 AI `GeniusPlayer`、它的五种性格和联赛工具 `tools/ai_league.py`。详见 [`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
+- `2007de6`：联赛工具加固：工作进程意外退出时，它手里那一局会重排，不再永远等下去；每局结束就落盘。
+- `b29ed66`、`68eb2c4`、`c7ae89b`：文档重组，只移动文件和改路径。AI 文档进 `ai/`，新写 `ai/SMART_AI.md`；根目录只留 README，其余进 `docs/`，原作者的更新记录搬成 `HISTORY.md`；方案进 `plans/`，示例和截图进 `assets/`。`docs/moveset.py` 挪到 `data/moveset.py`，改了两处导入。
+- `71b1c63`、`b991fe3`、`2f333a2`：新建更新日志和待修清单；补进整体验证查出的 57 条（第 19–75 条）和之后顺带发现的第 76、77 条。
+- `3e9da52`、`89d8ce8`：神经网络对战 AI 的训练环境 `lib/rl/`、采集和训练工具、52 个测试，以及说明 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+- `5b1a493`：给编码代理立了规矩：根目录新增 [`CLAUDE.md`](../CLAUDE.md)（入口和骨架），细则在 [`agent_docs/`](agent_docs/)——[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每轮的工作流程和记录体系（更新日志、待修清单、方案、里程碑各记什么，实现之后删什么），[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是按改动规模分级（L0–L3）的验收：重构和优化要证明行为等价。另新建 [`MILESTONES.md`](MILESTONES.md)（按提交记录补写了 2022-05 至今的七条里程碑）和等价比对工具的方案 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（待定，还没有写代码）。根目录 README 和 [`README.md`](README.md) 的文档表里登记了新文档，`docs/README.md` 的约定改成"根目录只放 README 和 CLAUDE.md"。
+
 ## 2026-11-28
 
 - `46198d2`：补上缺失的魔尼尼（Mime Jr.）背面动态图。
 - `fc140b0`：把 22 个损坏的精灵图文件换成真实的动态图。另有 16 个服务器上没有，见 `PENDING_ISSUES.md` 第 18 条。
 - `9a11a81`：补上缺失的窗口图标和花蓓蓓（Flabebe）背面图。
 - `c353eee`：对战进行中也能点认输按钮。
+
+补记：
+
+- `3531d98`：策略 AI `SmartPlayer`（`lib/smart_ai/`）、无界面的竞技场 `tools/ai_arena.py` 和第一批测试 `tests/test_smart_ai.py`。对原来的默认 AI `AlphaPlayer` 的胜率是 94.8%。详见 [`ai/SMART_AI.md`](ai/SMART_AI.md)。
+- `9b7608c`：选队对话框；服务器的地址可以配置。
+- `83f336b`：`.gitattributes` 把 `.gif` 标成二进制，git 不再对精灵图做换行转换。

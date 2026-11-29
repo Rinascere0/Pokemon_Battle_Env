@@ -1,0 +1,110 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+本文是入口，只放每一轮都要遵守的骨架。细则在 `docs/agent_docs/`：
+
+| 什么时候读 | 读什么 |
+|---|---|
+| 开始一轮工作；要写更新日志、待修条目、方案、里程碑时 | [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) |
+| 提交之前做验收时 | [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) |
+
+## 项目
+
+- 第七世代 6v6 单打对战模拟器：PyQt5 界面、TCP 联机（可选 Redis 账号）、无界面的 AI 对 AI、回放。规则引擎是自研的，和官方规则有已知出入，记在 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
+- 实际用的解释器是 conda 环境 `py37`（Python 3.7.13）。代码要能在 3.7 上跑，不用海象运算符这类 3.8 以后的语法。
+- 语言：根目录 README、代码、注释、提交说明用英文；`docs/` 下的文档用中文，往里写也用中文。
+
+## 命令
+
+都从仓库根目录运行。`python` 指 `D:\Anaconda3\envs\py37\python.exe`（PATH 上的 `python` 是 base 的 3.8，没有 torch 和 redis）。没有 pytest，也没有 lint 或格式化的配置。
+
+```bash
+python -m unittest discover -s tests -t .             # 全部测试，机器空闲时约 5 分钟
+python -m unittest tests.test_engine_moves -v         # 一个模块
+python -m unittest tests.test_engine_moves.FreezeDryTests -v                         # 一个类
+python -m unittest tests.test_engine_moves.FreezeDryTests.test_it_hits_water_four_times_as_hard_as_ice_does -v   # 一个测试
+
+python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100                # 无界面对战，跑基准
+python tools/ai_arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1   # 按种子重放一局
+python tools/ai_league.py --save D:/Temp/league.jsonl                             # 先读 AI 五种性格的循环赛，约半小时；落盘的文件放仓库外
+
+python run.py             # 游戏菜单：0 AI 对 AI（打在终端上）、1 人机、2 联机、3 回放
+python main/server.py     # 联机服务器
+```
+
+测试分三组，按改动的范围挑着跑（哪些必须跑见"验收"）：引擎 `tests/test_engine_*.py`（不到 1 秒）；神经网络 `tests/test_rl_*.py`（约 45 秒，需要 torch）；策略和先读 AI `tests/test_smart_ai.py`、`test_genius_ai.py`、`test_genius_styles.py`（共 4–5 分钟）。神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)。
+
+查数据不要整份读文件：`data/moves.py` 和 `data/pokedex.py` 各是一行的超大字面量。用 Python 查，键是小写的名字、去掉连字符和空格：
+
+```bash
+python -c "from data.moves import Moves; print(Moves['freezedry'])"
+python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
+```
+
+## 架构
+
+调用关系从上到下是：使用方（界面、联机、命令行工具）→ 对局驱动 → 玩家 → 引擎。
+
+- **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（回合流程：`step_turn` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
+- **日志**：引擎的每一条输出都走 `main/log.py` 的 `BattleLog.add`：拼文本、`print` 两行、推给界面或服务器、再 `sleep(latency)`（默认 0.2 秒）。所以线程版的一局要一分钟上下，无界面的工具把它关掉或者换掉。
+- **对局流程写了四遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`SyncGame`（`tools/ai_arena.py`，同步，基准和多数测试用）、`play_turn`（`lib/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv`（`lib/rl/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。改流程四处都要改。
+- **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`lib/smart_ai`）、`GeniusPlayer`（`lib/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`lib/rl/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `AI_LEVEL` 和 `build_ai()` 决定，默认是 `genius`。
+- **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
+- **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `lib/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
+- **数据**：`data/pokedex.py`（`pokedex`）、`data/moves.py`（`Moves`）、`data/moveset.py`（使用率统计，AI 猜配招用）。`team/<数字>` 是 Showdown 导出格式的预置队伍，由 `lib/read_team.py` 解析，`read_team(tid=0)` 在全部预置队伍里随机抽。
+
+## 每一轮的工作流程
+
+一轮从用户提出一个任务开始，到记录完成为止。下面是必须遵守的骨架，格式和细则在 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md)。
+
+1. **范围**：只做本轮要求的事。待修清单里的问题不要顺手修。
+2. **提交**：用户说 commit 才提交，说 push 才推送。只 `git add` 本轮自己的具体路径，不要 `git add -A`，仓库没有 `.gitignore`，工作区里常有几百 MB 的构建产物和缓存。互不相关的改动分开提交；修 bug 的提交带上回归测试。
+3. **更新日志**（[`docs/CHANGELOG.md`](docs/CHANGELOG.md)）：本轮每一个提交，不论是修复、小功能还是局部重写，落下之后都要在同一轮里记一条，按提交分组。
+4. **顺带发现的问题**（不属于本轮任务的 bug、文档错误、坏掉的工具）：不要顺手改掉，也不要只在汇报里提一句就算了。在本轮的汇报里列出来，问用户要不要本轮顺手加一个提交修掉。
+   - 要修：单独提交，带回归测试，记更新日志。
+   - 不修、没答复、没法问（后台运行）：写进 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
+   - 它挡住了本轮的任务：算本轮的，单独提交修掉再继续，不用等答复。
+5. **只调研、只规划、没有落成代码**：结论和下一步写进 [`docs/plans/`](docs/plans/)（新文件，或者更新已有的），在 [`docs/README.md`](docs/README.md) 登记。调研、方案、实现在同一轮完成的不用进 plans。
+6. **实现之后要删**：
+   - 修掉了待修清单里的一条：从 `PENDING_ISSUES.md` 删掉这一条，在更新日志里注明原编号。
+   - 方案全部实现：把需要长期保留的内容（最终设计、用法）落到正式文档，删掉方案文件，改掉引用它的链接。只实现了一部分的留在 plans，更新状态和下一步。
+7. **里程碑**（[`docs/MILESTONES.md`](docs/MILESTONES.md)）：新的体系或完整的功能块达到可用、全项目级的重构，在更新日志之外另记一条。单个修复、小功能、文档改动不算。
+8. **验收**：见下一节。
+9. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
+
+## 验收：等价，并且按改动的规模来
+
+细则在 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md)。
+
+- **重构和优化不改变行为。** 除了事先声明的差异，改动后的每一项效果都要和改动前一致：对局的过程和结果、观测、合法动作、AI 的决策和评分、命令行的输出。修 bug、加功能就是"声明的差异"，要有测试守住。没声明的差异一律算没通过。
+- **规模决定验证量。** 动手前先定级别，拿不准按高一级算：
+
+| 级别 | 改动 | 测试 | 等价证据 | 冒烟 |
+|---|---|---|---|---|
+| L0 | 只动文档、注释 | 不跑 | 不用 | 文档里的链接和命令 |
+| L1 | 局部小改、不动接口：一个修复、一个小功能点、一处函数内的重写 | 新用例（改动前跑应当失败），加所在领域的测试模块 | 新用例和已有的测试 | 冒烟 1；动了引擎或 AI，加冒烟 2 的第一条 |
+| L2 | 模块内的重构、接口有变化、一组相关改动 | 全部 | 改动前后各录一份确定性语料，逐局比对 | 冒烟 1、2 |
+| L3 | 跨模块重构、新体系、改对局流程或观测 / 动作格式、以提速为目的的优化 | 全部 | 同 L2 并加大，加比 AI 的决策和评分；优化给新旧实测 | 冒烟 1、2、3 |
+
+- **基线在改动之前录。** 已经改了一半的，从基线提交导出一份干净副本来录。比对之前先写下允许出现哪些差异、为什么。
+- **测试的去留**：feature 的测试、守住修复的回归测试、给重构兜底的特征测试，进 `tests/` 长期保留。为了验收临时写的复现脚本、探针、新旧对照的输出，验收完就删。
+- **汇报**：写明这一轮是哪一级、跑了什么、结果如何；没验证的部分直说。
+
+## 容易踩的坑
+
+- **随机数和时钟**：引擎用的是模块级的 `random` 和 `print`。要让一局可复现，引擎和玩家都得播种，`lib/rl/env.py` 的 `BattleEnv` 已经做好。策略 AI 的采样数会随墙钟时间缩减，测试和对照里要把 `ai.time_budget` 设成 `float('inf')`，否则机器一忙结果就变。
+- **基准有噪声**：`tools/ai_arena.py` 不是逐局可复现的。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别不下结论。机器忙时计时不可信。
+- **规则问题**以 Pokémon Showdown 的实现和神奇宝贝百科为准。下结论之前回代码核对：引擎比的是数据里的 `name` 字段（`Freeze-Dry` 带连字符），招式名、特性名要照抄；属性相性查 `lib.functions.Attr_Mat`，别凭记忆。
+- **同一份逻辑有多处副本**：`calc_type_buff` 在 `lib/functions.py`、`lib/tool.py`、`lib/tool2.py` 各有一份，旧 AI 的伤害公式 `lib/tool.py` 和 `lib/tool2.py` 也各一份。改一处要看另外几处。
+- **`Game.get_state` 不是干净的快照**：能力值可能是上一次 `calc_stat()` 留下的旧值；`stat_lv`、`vstatus` 和 `env` 里的几个字段是引擎对象的引用（待修清单第 16、71 条）。
+- **预置队伍**：`team/41` 解析失败，`read_team(tid=0)` 约五十分之一的概率抽到它；`*-Gmax` 形态的体重是 0，按体重算威力的招式会除零（待修清单第 3、4 条）。
+- **多进程的长任务**用 `tools/ai_league.py` 的 `run_jobs`，不要用 `multiprocessing.Pool.map`：工作进程一旦退出，`map` 会永远等下去。
+
+## 共用的机器和工作区
+
+这台机器上同时有用户的其他会话和长任务在跑，同一个工作区也可能有别的会话在改。
+
+- 动手前先看 `git status`（包括暂存区）和目录现状，别按记忆里的布局干活。别的会话正在写的文件，等它停笔再挪动。
+- 不用 `git stash`、`git checkout -- <文件>`、`git reset --hard` 这类会动到别人改动的命令。要看改动前的代码，导出一份：`git archive <提交> | tar -x -C <临时目录>`。
+- 只结束自己启动的进程。自己的后台任务在跑的时候，别改它导入的模块。
