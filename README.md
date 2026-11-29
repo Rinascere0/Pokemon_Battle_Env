@@ -129,6 +129,7 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | Path | Role |
 |------|------|
 | `run.py` | Interactive launcher |
+| `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
 | `main/` | Game loop, UI client, server, players |
 | `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer`, `lib/genius_ai/` the reading AI behind `GeniusPlayer` |
 | `ai/` | The neural player: training environment, observation encoder, network and `NetPlayer`, the `collect.py` and `train.py` command lines, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
@@ -143,15 +144,17 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 
 ## Documentation
 
-Everything except this README lives under [`docs/`](docs/). Most of it is written in Chinese; [`docs/README.md`](docs/README.md) is the index.
+Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most of it is written in Chinese; [`docs/README.md`](docs/README.md) is the index.
 
 | Document | Content |
 |----------|---------|
-| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What has been fixed, grouped by commit, each with the regression test that guards it |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Every commit, grouped by commit: what was fixed (with the regression test that guards it), small features and local rewrites |
+| [`docs/MILESTONES.md`](docs/MILESTONES.md) | The milestones: when a system or a whole feature became usable, what it changed and what is still missing |
 | [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md) | What is known to be wrong and is not fixed yet: crashes, rule errors, AI, interface |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | The original author's development notes of 2022–2025, kept as written |
 | [`docs/ai/`](docs/ai/) | The computer opponents: an [overview](docs/ai/README.md), the [strategy AI](docs/ai/SMART_AI.md) and the [reading AI](docs/ai/GENIUS_AI.md) |
-| [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md) and a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md) |
+| [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md), a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md) and a [plan for an equivalence-check tool](docs/plans/EQUIVALENCE_TOOL.md) |
+| [`docs/agent_docs/`](docs/agent_docs/) | The rules coding agents follow here; [`CLAUDE.md`](CLAUDE.md) is the entry point: the [workflow of a round of work](docs/agent_docs/WORKFLOW.md) and [how changes are accepted](docs/agent_docs/ACCEPTANCE.md) |
 | [`docs/assets/`](docs/assets/) | Files the documentation refers to: a [complete battle log](docs/assets/examples/demo.txt), a [sample of what `Game.get_state` returns](docs/assets/examples/obs_example) and the [screenshots](docs/assets/images/) |
 
 ---
