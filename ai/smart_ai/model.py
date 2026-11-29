@@ -6,8 +6,8 @@ observation, completed with metagame priors and with damage measured so far
 (see ``Memory``) for what is still hidden.
 """
 from lib.functions import gen_stats, pkm_to_key
-from lib.smart_ai import knowledge as kn
-from lib.smart_ai.sim import SimGame, SimPlayer, clone_env, clone_player, spawn
+from ai.smart_ai import knowledge as kn
+from ai.smart_ai.sim import SimGame, SimPlayer, clone_env, clone_player, spawn
 
 MAX_IVS = {'hp': 31, 'atk': 31, 'def': 31, 'spa': 31, 'spd': 31, 'spe': 31}
 

@@ -100,8 +100,12 @@
 - `2007de6`：联赛工具加固：工作进程意外退出时，它手里那一局会重排，不再永远等下去；每局结束就落盘。
 - `b29ed66`、`68eb2c4`、`c7ae89b`：文档重组，只移动文件和改路径。AI 文档进 `ai/`，新写 `ai/SMART_AI.md`；根目录只留 README，其余进 `docs/`，原作者的更新记录搬成 `HISTORY.md`；方案进 `plans/`，示例和截图进 `assets/`。`docs/moveset.py` 挪到 `data/moveset.py`，改了两处导入。
 - `71b1c63`、`b991fe3`、`2f333a2`：新建更新日志和待修清单；补进整体验证查出的 57 条（第 19–75 条）和之后顺带发现的第 76、77 条。
-- `3e9da52`、`89d8ce8`：神经网络对战 AI 的训练环境 `lib/rl/`、采集和训练工具、52 个测试，以及说明 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+- `3e9da52`、`89d8ce8`：神经网络对战 AI 的训练环境、采集和训练工具（当时的 `lib/rl/` 和 `tools/rl_*.py`，`2180a42` 起在顶层 `ai/`）、52 个测试（后增到 55 个），以及说明 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+- `f2047aa`：修网络的初始化：主干输出先过 `LayerNorm`、三个头用 PyTorch 默认的小权重。原来没训练的网络 q 头能给到 ±10、价值头的 `tanh` 贴在 ±1 上，贴住就没有梯度——试点里它先对每个局面都输出 −1、之后都输出 +1。修完没训练的网络价值标准差 0.2–0.3，价值头能开始拟合训练局。同时：训练脚本加 `--games N`（只用局号最小的 N 局，方便在同一份文件上画学习曲线），读数据按局号排序（文件按完成顺序写，先完成的都是短局）。测试加了三条：没训练的网络必须不站边、训练要把三个头的损失都降下来、`--games` 要排除其余局。
+- `91e8ff3`：[`ai/DNN_AI.md`](ai/DNN_AI.md) 按修复后的试点重测更新：每个对手 200 局，60 局 Genius 教师出的网络对 Random 61%、对 Alpha 30%；150 局 Smart 51% / 34%；300 局 Smart 72% / 52%——训练数据翻倍，各项明显变好。并记下教师数据和模型当晚随 `D:\Temp` 被清空、示例路径不再指向临时目录。
+- `2180a42`：神经网络相关全部挪进顶层 `ai/` 包：`lib/rl/*` → `ai/`（`collect.py` 改名 `record.py`；`data.py` 改名 `decisions.py`——按路径运行包里的脚本时，包内的 `data.py` 会顶替引擎的 `data` 包，两个命令行连引擎都导入不了），`tools/rl_collect.py`、`tools/rl_train.py` → `ai/collect.py`、`ai/train.py`；竞技场和联赛写 `ai.player:NetPlayer`；录下的对局放 `ai/games/`、模型放 `ai/models/`（`.pt` 不进 git），新增 [`../ai/README.md`](../ai/README.md)。行为不变（等价语料逐局相同），相关文档的路径已同步。
 - `5b1a493`：给编码代理立了规矩：根目录新增 [`CLAUDE.md`](../CLAUDE.md)（入口和骨架），细则在 [`agent_docs/`](agent_docs/)——[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每轮的工作流程和记录体系（更新日志、待修清单、方案、里程碑各记什么，实现之后删什么），[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是按改动规模分级（L0–L3）的验收：重构和优化要证明行为等价。另新建 [`MILESTONES.md`](MILESTONES.md)（按提交记录补写了 2022-05 至今的七条里程碑）和等价比对工具的方案 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（待定，还没有写代码）。根目录 README 和 [`README.md`](README.md) 的文档表里登记了新文档，`docs/README.md` 的约定改成"根目录只放 README 和 CLAUDE.md"。
+- `18e6955`：分支合并（`5186e3b` 并入 `vibe`）之后跟进 `ai/` 的重命名：`CLAUDE.md`、[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)、[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)、[`MILESTONES.md`](MILESTONES.md) 里指向 `lib/rl/*`、`tools/rl_*.py` 的路径改成 `ai/*`，冒烟 1a 和等价语料的命令走 `ai/collect.py`；`D:\Temp` 被清空一事写进验收的临时文件一节（别用它，要留的放 `ai/games/`、`ai/models/`）。
 
 ## 2026-11-28
 

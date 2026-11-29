@@ -88,7 +88,7 @@
 | 76 | 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里 | AI | 对 14、49、51 号连首发都选不出 |
 | 77 | `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子 | 文档 | — |
 | 78 | `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的 | 文档 | — |
-| 79 | `tools/ai_arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
+| 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -119,7 +119,7 @@
 
 ### 4. 预置队伍 `team/41` 解析失败
 
-- 症状：`read_team_by_id(41)` 抛 `TeamParseError`，信息里是 `'gastrodoneast'`。`read_team(tid=0)` 是随机抽一套预置队伍，抽到 41 号（51 套里的 1 套，约 2%）就直接出错。`tools/ai_arena.py` 遇到它会跳过并打印 `skipping preset team 41`。
+- 症状：`read_team_by_id(41)` 抛 `TeamParseError`，信息里是 `'gastrodoneast'`。`read_team(tid=0)` 是随机抽一套预置队伍，抽到 41 号（51 套里的 1 套，约 2%）就直接出错。`ai/arena.py` 遇到它会跳过并打印 `skipping preset team 41`。
 - 位置：`team/41` 里的 `Gastrodon-East`，解析在 `lib/read_team.py` 的 `parse_team_sheet`。
 - 影响：用随机预置队伍开的对局和基准会偶发失败。
 
@@ -605,7 +605,7 @@
 ### 15. Smart AI 不按回合数判断对方的锁定何时结束
 
 - 症状：对方的 Outrage 结束后的那一回合，Smart AI 仍假设对方只能继续出 Outrage，直到对方实际用了别的招。
-- 位置：`lib/smart_ai/brain.py` 的 `SmartAI._track_move`，`mem.lock` 里的计数封顶在 3，但没有被用上；`lib/smart_ai/model.py` 的 `FoeMon.usable_move_ids`。
+- 位置：`ai/smart_ai/brain.py` 的 `SmartAI._track_move`，`mem.lock` 里的计数封顶在 3，但没有被用上；`ai/smart_ai/model.py` 的 `FoeMon.usable_move_ids`。
 - 影响：偶尔误判一回合。这是建模上的简化，不是崩溃。
 - 验证：读代码。
 
@@ -615,28 +615,28 @@
   - 第 1 回合，对方的首发：引擎里是 `switch_on=True`、`activate=False`（入场特性已经触发过了），AI 的模型是 `fresh=True`、`activate=True`。
   - 第 2 回合，同一只首发：引擎里 `switch_on=False`，AI 还是 `fresh=True`。
   - 第 3 回合，对方在第 2 回合中途换上来的那只：引擎里 `switch_on=False`，AI 是 `fresh=True`。
-- 位置：`lib/smart_ai/model.py`，`FoeMon._build` 的末尾按 `pivot_seen`、`pivot_is_lead` 算这两个标记，导出引擎对象时写成 `d['switch_on']` 和 `d['activate']`；`lib/smart_ai/evaluate.py` 的 `exchange` 按 `switch_on` 决定要不要把对方的 Fake Out 算进威胁。
+- 位置：`ai/smart_ai/model.py`，`FoeMon._build` 的末尾按 `pivot_seen`、`pivot_is_lead` 算这两个标记，导出引擎对象时写成 `d['switch_on']` 和 `d['activate']`；`ai/smart_ai/evaluate.py` 的 `exchange` 按 `switch_on` 决定要不要把对方的 Fake Out 算进威胁。
 - 影响：前两种情形引擎是对的（第 66 条的对照），AI 在第 2 回合仍然提防对方首发的 Fake Out。第三种情形引擎是错的（第 66 条），AI 的判断反而符合规则，但它模拟用的是真实的引擎代码，所以模拟不出对方真实的 Fake Out 结果。`activate` 的差别目前没发现实际影响。只涉及带 Fake Out / First Impression 的对手，影响小。Genius AI 建立在 Smart AI 上，同样受影响。
 - 验证：Smart AI 对随机 AI，第 1、2 回合双方都用第一招，第 2 回合对方中途换人。每个决策点同时读引擎里对方场上宝可梦的 `switch_on`、`activate` 和 AI 模型里的 `fresh`、`activate`，就是上面三行。
 
 ### 68. Smart AI 的估值函数会消耗克隆体上的道具
 
 - 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
-- 位置：`lib/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接 `user.use_item()`，减免树果是 `target.use_item(add_log=False)`。
+- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接 `user.use_item()`，减免树果是 `target.use_item(add_log=False)`。
 - 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
 - 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
 
 ### 69. 模拟里的引擎异常被吞掉，而且对局里不上报
 
 - 症状：Smart AI / Genius AI 在克隆体上模拟回合时引擎抛了异常，这一场模拟直接改用一个兜底分数，决策照常进行。异常不打印，也不进日志，只给 `engine_errors` 加一，而这个计数只有测试会断言它等于 0。对手带 Moody 这种每回合末必崩的特性时，AI 整局都在用兜底分数下棋，没有任何提示。
-- 位置：`lib/smart_ai/brain.py` 的 `_simulate`，`except Exception: self.engine_errors += 1`；`lib/genius_ai/brain.py` 里是同一种写法。
+- 位置：`ai/smart_ai/brain.py` 的 `_simulate`，`except Exception: self.engine_errors += 1`；`ai/genius_ai/brain.py` 里是同一种写法。
 - 影响：第 19–27 条这类崩溃在 AI 对局里会表现成"AI 莫名其妙下得差"，排查时看不到报错。
 - 验证：读代码。
 
 ### 70. Smart AI 没有把挣扎算进对方的行动
 
 - 症状：对方场上的宝可梦所有招式都没有 PP 时，引擎会让它用 Struggle（第 36 条）。Smart AI 列举对方这一回合的行动时，找不到可用招式就记成"空过"，模拟里对方什么都不做，我方所有行动的评分都一样。Genius AI 在自己的 `_foe_actions` 里补上了 Struggle。
-- 位置：`lib/smart_ai/brain.py` 的 `_choose`，`if not foe_acts: foe_acts = [('pass', None, 1.0)]`；`lib/smart_ai/model.py` 的 `FoeMon.usable_move_ids` 只返回还有 PP 的招式。对照 `lib/genius_ai/brain.py` 的 `_foe_actions`。
+- 位置：`ai/smart_ai/brain.py` 的 `_choose`，`if not foe_acts: foe_acts = [('pass', None, 1.0)]`；`ai/smart_ai/model.py` 的 `FoeMon.usable_move_ids` 只返回还有 PP 的招式。对照 `ai/genius_ai/brain.py` 的 `_foe_actions`。
 - 影响：残局里对方没 PP 时，`AI_LEVEL='smart'` 的 AI 会低估对方。Genius 是默认 AI，不受影响。
 - 验证：读代码。
 
@@ -653,8 +653,8 @@
 | 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`lib/const.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
 
 - 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。
-- 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`lib/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
-- 验证：复现用 `python tools/ai_arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
+- 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
+- 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
 
 ## 四、接口与工程
 
@@ -714,7 +714,7 @@
 ### 75. 新建一局会消耗全局随机数
 
 - 症状：`Game()` 的构造函数里就会创建 AI 玩家（`build_ai()`）。`AI_LEVEL` 是 `genius` 时，抽性格、给 Smart AI 播种子用的都是全局的 `random`。于是"之前建过几个 Game 对象"会改变之后对局里的随机序列，固定种子的测试和基准只有建局的次数也一样时才能复现。
-- 位置：`main/game.py` 的 `genius_style` 和 `Game.__init__`；`lib/smart_ai/brain.py` 的 `SmartAI.__init__`，`random.randrange(1 << 30)`。
+- 位置：`main/game.py` 的 `genius_style` 和 `Game.__init__`；`ai/smart_ai/brain.py` 的 `SmartAI.__init__`，`random.randrange(1 << 30)`。
 - 影响：多进程的联赛和基准，每个进程建的局数不同。`AI_LEVEL='smart'` 按代码看也一样。
 - 验证：`random.seed(100)` 之后只调用一次 `SyncGame([RandomPlayer(), RandomPlayer()])`（内部建一个 `Game`），前后的 `random.getstate()` 不相同。
 
@@ -739,10 +739,10 @@
 - 建议：按现状修订，或者在开头声明按哪个版本写成、哪些已过时（`ARCHITECTURE_PROPOSAL.md` 开头就声明了基线提交）。
 - 验证：读文档对照 `lib/read_team.py` 的 `read_team`、`tests/` 目录、`run.py`、`main/player.py`。
 
-### 79. `tools/ai_arena.py` 带 `--game-seed` 时汇总行不对
+### 79. `ai/arena.py` 带 `--game-seed` 时汇总行不对
 
 - 症状：`--game-seed 12345 --teams 3,17` 复现单局，汇总第一行是 `AlphaPlayer vs RandomPlayer: 1 games (100 team pairs, both sides) in 0s, 1 workers`。局数 1 是对的，"100 team pairs"却是 `--games` 的默认值；而且带 `--game-seed` 时只打一个场地、不打镜像，"both sides"也不成立。
-- 位置：`tools/ai_arena.py` 的 `main`，末尾的汇总 `print` 直接用 `args.games`，没有考虑 `--game-seed` 的分支（那一支打出第一局就 `break`，并跳过镜像）。
+- 位置：`ai/arena.py` 的 `main`，末尾的汇总 `print` 直接用 `args.games`，没有考虑 `--game-seed` 的分支（那一支打出第一局就 `break`，并跳过镜像）。
 - 影响：只影响输出，局数和场地数是给人看的汇总，不影响对局。
 - 建议：带 `--game-seed` 时按实际打印（1 局、单边），或者由 `jobs` 的实际长度算队伍对数。
-- 验证：`python tools/ai_arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1`。
+- 验证：`python ai/arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1`。

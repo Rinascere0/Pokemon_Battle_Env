@@ -1,4 +1,4 @@
-"""Tests of the strategy AI (``main.player.SmartPlayer`` / ``lib.smart_ai``).
+"""Tests of the strategy AI (``main.player.SmartPlayer`` / ``ai.smart_ai``).
 
 Run from the repository root::
 
@@ -23,12 +23,12 @@ import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
-from lib.smart_ai import knowledge as kn                     # noqa: E402
-from lib.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
-from lib.smart_ai.model import FoeMon, Memory                # noqa: E402
-from lib.smart_ai.sim import Sandbox                         # noqa: E402
+from ai.smart_ai import knowledge as kn                     # noqa: E402
+from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
+from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
+from ai.smart_ai.sim import Sandbox                         # noqa: E402
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
-from tools.ai_arena import SyncGame, load_player, log_stats  # noqa: E402
+from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
 
 REAL_RANDOM = utils_mod.random
 PRESETS = (20, 19, 1, 2)           # preset team ids the engine can load
@@ -457,7 +457,7 @@ class CalibrationTests(unittest.TestCase):
         self.assertTrue(fp.uncertain_speed)
 
     def test_grassy_terrain_healing_is_part_of_the_residual(self):
-        from lib.smart_ai.brain import _AS_IF_SWITCH
+        from ai.smart_ai.brain import _AS_IF_SWITCH
         self.game.g.env.terrain = 'grassyterrain'
         self._hurt(self.smart, 0, 0.5)
         live = types.SimpleNamespace(env0=self.game.g.env)
@@ -473,7 +473,7 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(sorted(snap['dealt_in']), [1, 2, 3, 4, 5])
 
     def test_intimidate_on_entry_scales_the_hit(self):
-        from lib.smart_ai.brain import _entry_factor
+        from ai.smart_ai.brain import _entry_factor
         mon = lambda ability: types.SimpleNamespace(current_ability=ability)
         self.assertAlmostEqual(_entry_factor(mon('Intimidate'), mon('Thick Fat'), True), 2 / 3)
         self.assertEqual(_entry_factor(mon('Intimidate'), mon('Thick Fat'), False), 1.0)    # special

@@ -4,12 +4,12 @@
 * ``value``   how the battle goes for the player from here: +1 a win, -1 a loss;
 * ``q``       how good each action is by the scores the strategy AIs give
               their candidates (a fraction of a Pokemon), squashed to -1..1
-              as ``ai/train.py`` teaches it.
+              as ``ai/neural/train.py`` teaches it.
 
-What it sees is ``ai.encode``: the plain features ``x`` and the numbers
+What it sees is ``ai.neural.encode``: the plain features ``x`` and the numbers
 ``ids`` of the species, moves, items and abilities on the field, each looked up
 in a small embedding table.  The history of the battle is in the features (the
-memory of ``ai.encode``), so this is a plain feed-forward network: a player
+memory of ``ai.neural.encode``), so this is a plain feed-forward network: a player
 needs no state between its decisions beyond that memory.
 """
 import random
@@ -18,8 +18,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from ai.encode import tables
-from ai.env import N_ACTIONS
+from ai.neural.encode import tables
+from ai.neural.env import N_ACTIONS
 
 PER_MON = 7                                   # ids per Pokemon: species, ability, item, four moves
 LOGIT_OFF = -1e9                              # what an illegal action gets

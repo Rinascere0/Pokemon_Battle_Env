@@ -2,7 +2,7 @@
 
 `SmartPlayer`（`main/player.py`，`AI_LEVEL = 'smart'`）是仓库里第一个"每一步都算过再走"的电脑对手，也是先读 AI `GeniusPlayer` 的底座。本文说明它为什么这样设计、每回合怎么决策、怎么估计看不见的信息、参数在哪、实测如何。先读 AI 见 [GENIUS_AI.md](GENIUS_AI.md)，总的说明见 [README.md](README.md)。
 
-代码在 `lib/smart_ai/`：
+代码在 `ai/smart_ai/`：
 
 | 模块 | 职责 |
 |---|---|
@@ -82,7 +82,7 @@ score(i) = 0.75 · Σ_j p(j) · U[i][j]  +  0.25 · min_j U[i][j]  −  惩罚
 
 ## 6. 参数
 
-都在 `lib/smart_ai/brain.py` 的顶部：
+都在 `ai/smart_ai/brain.py` 的顶部：
 
 | 常量 | 含义 | 默认 |
 |---|---|---|
@@ -101,7 +101,7 @@ score(i) = 0.75 · Σ_j p(j) · U[i][j]  +  0.25 · min_j U[i][j]  −  惩罚
 
 ## 7. 实测
 
-均用 `tools/ai_arena.py`，随机预置队伍，每一对队伍交换场地各打一场。对原来的默认 `AlphaPlayer`，三批队伍共 480 局（`--games 60 --seed 1`、`100 --seed 7`、`80 --seed 99`）：
+均用 `ai/arena.py`，随机预置队伍，每一对队伍交换场地各打一场。对原来的默认 `AlphaPlayer`，三批队伍共 480 局（`--games 60 --seed 1`、`100 --seed 7`、`80 --seed 99`）：
 
 | | 胜 / 有胜负的局数 | 每局失败出招 | 每局无效出招 | 每局损失宝可梦 |
 |---|---|---|---|---|

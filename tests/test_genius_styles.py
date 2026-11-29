@@ -4,12 +4,12 @@ Run from the repository root::
 
     python -m unittest tests.test_genius_styles -v
 
-``lib/genius_ai/temperament.py`` holds, for every character of
+``ai/genius_ai/temperament.py`` holds, for every character of
 ``GeniusPlayer``, the constants that do not change with the opponent: what it
 believes at the start, how much more a read has to be worth than the plain
 play, how fast it learns, how wide it mixes.  Here they are checked on paper
 and on the fire-against-grass example of ``tests/test_genius_ai.py``, and
-``tools/ai_league.py`` on made-up results.
+``ai/league.py`` on made-up results.
 """
 import contextlib
 import io
@@ -23,17 +23,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib.genius_ai import belief as bl                                   # noqa: E402
-from lib.genius_ai import temperament as tm                              # noqa: E402
-from lib.genius_ai.brain import GeniusAI                                 # noqa: E402
+from ai.genius_ai import belief as bl                                   # noqa: E402
+from ai.genius_ai import temperament as tm                              # noqa: E402
+from ai.genius_ai.brain import GeniusAI                                 # noqa: E402
 from lib.read_team import parse_team_sheet                               # noqa: E402
 import main.game as game_mod                                             # noqa: E402
 from main.game import build_ai                                           # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer, SmartPlayer           # noqa: E402
 from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,   # noqa: E402
                                  quiet)
-from tools import ai_league                                               # noqa: E402
-from tools.ai_arena import SyncGame, load_player                         # noqa: E402
+from ai import league as ai_league                                               # noqa: E402
+from ai.arena import SyncGame, load_player                         # noqa: E402
 
 STYLES = ('balanced', 'gambler', 'steady', 'fox', 'chameleon')
 FODDER = ('Magikarp @ Leftovers\nAbility: Swift Swim\nEVs: 252 HP\nAdamant Nature\n'
@@ -405,14 +405,14 @@ class LiveGameTests(unittest.TestCase):
 
 
 class LeagueTests(unittest.TestCase):
-    """``tools/ai_league.py`` on made-up results."""
+    """``ai/league.py`` on made-up results."""
 
     BALANCED, GAMBLER, SMART = 'GeniusPlayer@balanced', 'GeniusPlayer@gambler', 'SmartPlayer'
     SPECS = [BALANCED, GAMBLER, SMART]
 
     @staticmethod
     def _game(spec_a, spec_b, winner, plays=((0, 0), (0, 0)), reason='ok'):
-        """One game as ``ai_arena.play_one`` reports it.
+        """One game as ``ai.arena.play_one`` reports it.
 
         ``winner`` is the side that won (0 or 1), None if nobody did;
         ``plays[side]`` is (reads, straight plays) of a reading AI on that side.

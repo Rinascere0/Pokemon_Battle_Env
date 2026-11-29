@@ -1,6 +1,6 @@
-# 神经网络对战 AI（`ai/`）
+# 神经网络对战 AI（`ai/neural/`）
 
-用神经网络学出来的电脑对手，以及训练它要用的环境、观测编码、采集和训练工具，都在仓库的 `ai/` 目录里（目录里什么放在哪，见 [`ai/README.md`](../../ai/README.md)）。为什么这样做见 [`plans/DNN_AI_PLAN.md`](../plans/DNN_AI_PLAN.md)。
+用神经网络学出来的电脑对手，以及训练它要用的环境、观测编码、采集和训练工具，都在仓库的 `ai/neural/` 目录里（`ai/` 里还有什么、什么放在哪，见 [`ai/README.md`](../../ai/README.md)）。为什么这样做见 [`plans/DNN_AI_PLAN.md`](../plans/DNN_AI_PLAN.md)。
 
 **现状（2026-11-29）**：基础设施做完了，有 55 个测试守着，"采集 → 训练 → 进竞技场对战"整条流水线是通的。**还没有能超过 `AlphaPlayer` 的模型**：用 300 局 Smart 自对弈教出来的网络对 `RandomPlayer` 约 72%、对 `AlphaPlayer` 约五成；教师数据从 150 局加倍到 300 局，这两项都涨了一大截（第 5 节）。下一步是把教师数据加到几千局，那要占满机器几个小时。
 
@@ -8,16 +8,16 @@
 
 | 模块 | 职责 |
 |---|---|
-| `ai/env.py` | `BattleEnv`：不起线程、不生成文本日志的对局循环，和 `Game.mainloop`、`tools/ai_arena.SyncGame` 调同一套引擎代码。每一步给出观测、合法动作掩码和这段时间的公开事件；同一队伍、同一种子、同一动作序列必然重现同一局 |
-| `ai/encode.py` | 观测编码：`Game.get_state` 变成 1707 个特征和 86 个编号；`Memory` 从公开事件里记住观测里没有的东西（谁先进场几次、双方上回合做了什么、对方的道具……）；`mask_from_state` 只凭观测算出合法动作 |
-| `ai/record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
-| `ai/model.py` | 网络：物种、招式、道具、特性的查表嵌入 + 多层感知机，三个头：策略（18 个动作）、价值（输赢）、每个动作的评分 q。默认约 311 万参数 |
-| `ai/player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
-| `ai/decisions.py` | 重放录下的对局，现场生成训练用的数组 |
-| `ai/collect.py` | 多进程采集对局 |
-| `ai/train.py` | 模仿学习训练 |
+| `ai/neural/env.py` | `BattleEnv`：不起线程、不生成文本日志的对局循环，和 `Game.mainloop`、`ai/arena.SyncGame` 调同一套引擎代码。每一步给出观测、合法动作掩码和这段时间的公开事件；同一队伍、同一种子、同一动作序列必然重现同一局 |
+| `ai/neural/encode.py` | 观测编码：`Game.get_state` 变成 1707 个特征和 86 个编号；`Memory` 从公开事件里记住观测里没有的东西（谁先进场几次、双方上回合做了什么、对方的道具……）；`mask_from_state` 只凭观测算出合法动作 |
+| `ai/neural/record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
+| `ai/neural/model.py` | 网络：物种、招式、道具、特性的查表嵌入 + 多层感知机，三个头：策略（18 个动作）、价值（输赢）、每个动作的评分 q。默认约 311 万参数 |
+| `ai/neural/player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
+| `ai/neural/decisions.py` | 重放录下的对局，现场生成训练用的数组 |
+| `ai/neural/collect.py` | 多进程采集对局 |
+| `ai/neural/train.py` | 模仿学习训练 |
 
-依赖 `numpy` 和 `torch`（`py37` 环境里都有，torch 1.11 能用 GTX 1650）。`ai/env.py` 和 `encode.py` 本身不需要 torch。
+依赖 `numpy` 和 `torch`（`py37` 环境里都有，torch 1.11 能用 GTX 1650）。`ai/neural/env.py` 和 `encode.py` 本身不需要 torch。
 
 ## 2. 怎么用
 
@@ -28,24 +28,24 @@
 python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model -v
 
 # 环境自检：随机玩家打一万局，报告非法动作数、引擎崩溃数、吞吐，并重放抽样核对
-python ai/collect.py --seats RandomPlayer,RandomPlayer --games 10000 --workers 8
+python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 10000 --workers 8
 
 # 采集教师对局（可随时中断，同一条命令续跑），录下的对局放进 ai/games/
-python ai/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --workers 8 --save ai/games/genius.jsonl
-python ai/collect.py --summary --save ai/games/genius.jsonl      # 只看已有数据的汇总
+python ai/neural/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --workers 8 --save ai/games/genius.jsonl
+python ai/neural/collect.py --summary --save ai/games/genius.jsonl      # 只看已有数据的汇总
 
 # 模仿学习，训练出来的网络放进 ai/models/
-python ai/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
+python ai/neural/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
 
 # 只用前 N 局训练：同一份数据取越来越大的 N 各训一次，就是学习曲线
-python ai/train.py --data ai/games/genius.jsonl --games 150 --out ai/models/genius_150.pt
+python ai/neural/train.py --data ai/games/genius.jsonl --games 150 --out ai/models/genius_150.pt
 
-# 让它打：模型路径放在环境变量 POKE_RL_MODEL 里，玩家类写成 ai.player:NetPlayer
-POKE_RL_MODEL=ai/models/genius.pt python tools/ai_arena.py --a ai.player:NetPlayer --b RandomPlayer --games 100
-POKE_RL_MODEL=ai/models/genius.pt python tools/ai_league.py --players ai.player:NetPlayer,RandomPlayer,AlphaPlayer,SmartPlayer --games 12
+# 让它打：模型路径放在环境变量 POKE_RL_MODEL 里，玩家类写成 ai.neural.player:NetPlayer
+POKE_RL_MODEL=ai/models/genius.pt python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 100
+POKE_RL_MODEL=ai/models/genius.pt python ai/league.py --players ai.neural.player:NetPlayer,RandomPlayer,AlphaPlayer,SmartPlayer --games 12
 ```
 
-`NetPlayer` 默认选策略评分最高的动作；要它带随机性地打，用 `NetPlayer(checkpoint, temperature=0.5, seed=...)`。在 `ai/collect.py --seats` 里还可以写 `net:<模型路径>`。
+`NetPlayer` 默认选策略评分最高的动作；要它带随机性地打，用 `NetPlayer(checkpoint, temperature=0.5, seed=...)`。在 `ai/neural/collect.py --seats` 里还可以写 `net:<模型路径>`。
 
 录下的对局放 `ai/games/`，训练出来的网络放 `ai/models/`。网络不进 git（每个 12 MB，见 `ai/.gitignore`）；对局每局几 KB 到十几 KB，值得留的数据集可以提交。**不要把它们放进系统的临时目录**（这台机器上是 `D:\Temp`）：2026-11-29 18:59，那里除了正被程序占用的文件被删得干干净净，原因没有查清。
 

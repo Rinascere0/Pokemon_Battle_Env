@@ -1,7 +1,7 @@
 # GeniusPlayer：会"先读"的策略 AI
 
 `GeniusPlayer`（`main/player.py`）是 SmartPlayer 加上"对对手的建模"，也是游戏默认的电脑对手（`AI_LEVEL = 'genius'`）。
-本文说明它为什么这样设计、每回合怎么决策、参数在哪、实测如何。代码在 `lib/genius_ai/`：
+本文说明它为什么这样设计、每回合怎么决策、参数在哪、实测如何。代码在 `ai/genius_ai/`：
 `belief.py` 是预测对手的算术（不依赖引擎），`brain.py` 的 `GeniusAI` 继承 `SmartAI`，负责决策流程，
 `temperament.py` 是玩家的性格（第 6 节：均衡、赌徒、稳健、老狐狸、变色龙）。
 SmartPlayer 本身见 [SMART_AI.md](SMART_AI.md)，怎么选用、测试和跑基准见 [README.md](README.md)。
@@ -141,7 +141,7 @@ score(i) = (1 − α) · Σ_j r(j) · U[i][j]  +  α · min(对方招式那一�
 
 ## 5. 实测
 
-均用 `tools/ai_arena.py`，随机预置队伍，每一对队伍交换场地各打一场。注意每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差异说明不了什么。
+均用 `ai/arena.py`，随机预置队伍，每一对队伍交换场地各打一场。注意每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差异说明不了什么。
 
 | 对手 | 胜 / 有胜负的局数 | 每局换人 | 备注 |
 |---|---|---|---|
@@ -164,7 +164,7 @@ score(i) = (1 − α) · Σ_j r(j) · U[i][j]  +  α · min(对方招式那一�
 
 ### 6.1 哪些是性格
 
-第 4 节的常量描述的是**对手**，对所有玩家都一样。另有一组常量描述**玩家自己**：开局怎么估计对方、学得多快、多爱先读、出招多随机。这些不是强弱，是性格。`lib/genius_ai/temperament.py` 把它们收成一组**性格参数**，每个球员一份，整局不变：
+第 4 节的常量描述的是**对手**，对所有玩家都一样。另有一组常量描述**玩家自己**：开局怎么估计对方、学得多快、多爱先读、出招多随机。这些不是强弱，是性格。`ai/genius_ai/temperament.py` 把它们收成一组**性格参数**，每个球员一份，整局不变：
 
 | 参数 | 含义 |
 |---|---|
@@ -215,18 +215,18 @@ GeniusPlayer(style='gambler')                    # 换一个性格
 GeniusPlayer(style='steady', read_hurdle=0.03)   # 在一个性格的基础上改一项
 ```
 
-`tools/ai_arena.py` 里写作 `GeniusPlayer@gambler`（不带后缀的 `GeniusPlayer` 是均衡）。
+`ai/arena.py` 里写作 `GeniusPlayer@gambler`（不带后缀的 `GeniusPlayer` 是均衡）。
 
 ### 6.3 联赛
 
-`tools/ai_league.py` 让每个球员和其余球员各打若干对随机预置队伍（每对交换场地各打一场），输出一张表：胜率、每局换人、无效出招、先读比例、每步思考时间、每局损失的宝可梦，以及两两之间的胜负。`SmartPlayer` 作为"不读"的参照。
+`ai/league.py` 让每个球员和其余球员各打若干对随机预置队伍（每对交换场地各打一场），输出一张表：胜率、每局换人、无效出招、先读比例、每步思考时间、每局损失的宝可梦，以及两两之间的胜负。`SmartPlayer` 作为"不读"的参照。
 
 ```bash
-python tools/ai_league.py                              # 五个性格 + SmartPlayer，每对 12 对队伍（360 局，约半小时）
-python tools/ai_league.py --players gambler,steady,SmartPlayer --games 40   # 指定成员和局数
-python tools/ai_league.py --save league.jsonl          # 每局结束就落盘；中断后用同一条命令接着跑
-python tools/ai_league.py --save league.jsonl --table  # 只根据已保存的结果出表，不再打
-python tools/ai_league.py --list                       # 列出性格和参数
+python ai/league.py                              # 五个性格 + SmartPlayer，每对 12 对队伍（360 局，约半小时）
+python ai/league.py --players gambler,steady,SmartPlayer --games 40   # 指定成员和局数
+python ai/league.py --save league.jsonl          # 每局结束就落盘；中断后用同一条命令接着跑
+python ai/league.py --save league.jsonl --table  # 只根据已保存的结果出表，不再打
+python ai/league.py --list                       # 列出性格和参数
 ```
 
 **第一届的结果**（`--games 12 --seed 1`，360 局，34 分钟；每对球员 24 局，每个球员 120 局）。没有打不完的局，也没有内部错误。

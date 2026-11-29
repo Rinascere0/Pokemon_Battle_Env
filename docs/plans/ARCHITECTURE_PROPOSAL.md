@@ -61,9 +61,9 @@
 | A | 规则写在大函数的字符串分支里 | `effect_move` 433 行、`resolve_move` 329 行、`calc_dmg` 417 行、`add_vstate` 108 行。数据表里的 `selfSwitch`、`ignoreDefensive`、`struggleRecoil`、`condition` 没有代码读。暴击率、随机数档数、场地倍率这些常数散在各处 | 名字拼错就静默失效（第 41、53、60、65 条）；数据里有、引擎里没有（第 33、36、41、46 条）；整类招式没处理（第 42–44 条）；少一个分支就是一个特性失效（第 51–61 条）；该拦的没拦（第 62、63 条）；数值用的是别的世代的（第 45–50 条） |
 | B | 没人走过的分支一走就崩 | 第 1、2、19–27 条都是只在很少走到的分支里才暴露的低级错误：拼错的属性名（`SpD`、`user.poison`）、少传的参数（`random.sample`、`add_status`）、用错的变量（`sk_type *= 1.2`）、没初始化的字段（`self.future`）、错位的对象（`self.status['slp']`、`self.slotCondition`）。第 3、4 条是数据的问题 | 对局直接中断 |
 | C | 持续时间各管各的 | `lib/const.py` 的 `vstatus_turn` 是一张手写名单；`Env.step` 另算一份；有的状态用 10000 表示"到换下为止" | 第 8、28、29、30、31、35 条，Mat Block（第 42 条） |
-| D | 状态散在互相引用的对象上 | `Pokemon`、`Player`、`Game`、`Env`、`Utils`、`BattleLog` 互相持有引用。Mold Breaker 和魔法空间靠把 `ability`、`item` 改成 `None` 再改回来 | 克隆一份对局要 386 行手工代码（`lib/smart_ai/sim.py`）；AI 只能自己猜引擎的"刚上场"标志，猜得和引擎不一样（第 67 条） |
+| D | 状态散在互相引用的对象上 | `Pokemon`、`Player`、`Game`、`Env`、`Utils`、`BattleLog` 互相持有引用。Mold Breaker 和魔法空间靠把 `ability`、`item` 改成 `None` 再改回来 | 克隆一份对局要 386 行手工代码（`ai/smart_ai/sim.py`）；AI 只能自己猜引擎的"刚上场"标志，猜得和引擎不一样（第 67 条） |
 | E | 日志对象在引擎里做副作用 | `log.add()` 处理一条日志：拼文本、打两行 `print`、推给界面、睡 0.2 秒，都在引擎线程里。`translate` 顺手把特性标成已公开、判定输家 | 引擎离不开界面和文本；训练环境只好再写一个 `EventLog`，把这两个副作用抄一遍 |
-| F | 同一段回合流程写了四遍 | `Game.mainloop`、`tools/ai_arena.py` 的 `SyncGame.play`、`lib/smart_ai/sim.py` 的 `play_turn`、`ai/env.py` 的 `BattleEnv._loop` | 改流程要改四处，漏一处就分叉 |
+| F | 同一段回合流程写了四遍 | `Game.mainloop`、`ai/arena.py` 的 `SyncGame.play`、`ai/smart_ai/sim.py` 的 `play_turn`、`ai/neural/env.py` 的 `BattleEnv._loop` | 改流程要改四处，漏一处就分叉 |
 | G | 全局的随机数和 `print` | 引擎里有 35 处模块级的 `random.*`、40 处 `print`。AI 和训练环境各自在运行时替换它们，还要一把全局锁（`SIM_LOCK`） | 固定种子不能复现（第 75 条）；测试靠替换模块变量；同一进程里两个 AI 不能同时思考 |
 | H | 线程加轮询 | 对局一个线程、每个玩家一个线程，`sleep(0.01)`、`sleep(0.1)` 轮询；`Game.call_switch` 死等 | 第 73 条的卡死；退出和认输要靠标志位 |
 | I | 观察、合法动作、校验各算各的 | `get_state` 返回引擎对象的引用，还泄漏对方的隐藏信息（第 71 条）；`check_valid_action` 顺手改写动作；AI、训练环境各自重算掩码 | 信息泄漏；引擎的 `switch_on`、`activate` 和 AI 的模型对不上（第 66、67 条） |
@@ -368,7 +368,7 @@ DecisionContext
 - `LegalActions` 就是现在散在三处的 `move_mask`、`z_mask`、`can_switch`，由 `legal()` 一处算出来。界面、AI、训练环境、服务器校验用的都是它。
 - **人类**：`HumanAgent.decide()` 阻塞在一个 `threading.Event` 上，界面调用 `submit()` 把它叫醒。`cancel()` 也会叫醒它。
 - **随机、旧启发式**：各一个文件。旧启发式需要的伤害和命中改调引擎的查询函数，不再各带一份 330 行的公式。
-- **Smart、Genius**：算法不动。它们现在靠 `lib/smart_ai/sim.py` 克隆对局、靠 `model.py` 把观察值重新拼成引擎对象，这两部分换成 `ctx.fork()`：拿到的是真正的副本，往里面填上自己对对方配招、道具、速度的猜测，然后 `step()`。估值函数改调纯函数 `damage()`，不再有消耗道具的副作用（第 68 条）。
+- **Smart、Genius**：算法不动。它们现在靠 `ai/smart_ai/sim.py` 克隆对局、靠 `model.py` 把观察值重新拼成引擎对象，这两部分换成 `ctx.fork()`：拿到的是真正的副本，往里面填上自己对对方配招、道具、速度的猜测，然后 `step()`。估值函数改调纯函数 `damage()`，不再有消耗道具的副作用（第 68 条）。
 - **强化学习**：`BattleEnv` 的接口（`reset`、`step`、`action_mask`、`events`、`trace`、`replay`）保持不变，里面换成 `Battle`。现在那 566 行里，第四份回合流程、`EventLog`、替换全局随机数的 `engine_scope`、重算掩码都不需要了。
 
 ### 4.8 界面、联机、回放
@@ -522,14 +522,14 @@ DecisionContext
 | `RandomPlayer` | `agents/random.py` | 重写（十几行） |
 | `AlphaPlayer` / `BetaPlayer`，`lib/tool.py`、`lib/tool2.py`（各带一份 330 行的伤害公式） | `agents/legacy/`：启发式规则保留，伤害和命中改调引擎的查询函数；或者评估之后退役 | 重写 |
 | `SmartPlayer` / `GeniusPlayer`（把 `ai.decide_action(player, obs)` 接到线程协议上） | `agents/smart/`、`agents/genius/` 里实现 `Agent.decide()` | 重写（很薄） |
-| `lib/smart_ai/brain.py`、`evaluate.py`、`knowledge.py` | `agents/smart/`，算法不动；`Evaluator.damage` 改调 `damage()`；校准和记忆改读结构化事件 | 部分重写 |
-| `lib/smart_ai/model.py` 的 `FoeMon`（把观察值重新拼成引擎里的 `Pokemon`） | `agents/smart/belief.py`：对自己的副本直接改隐藏字段 | 重写 |
-| `lib/smart_ai/sim.py`：`Sandbox`、`SimPlayer`、`SimGame`、`light_copy`、`spawn`、`clone_team`、`clone_player`、`link_traps`、`clone_env`、`play_turn`、全局锁 `SIM_LOCK` | —；换成 `Battle.clone()` 和 `step()`。`SeqRandom` 留给测试用 | 删除 |
-| `lib/genius_ai/brain.py`、`belief.py`、`temperament.py` | `agents/genius/`，逻辑不动，接入方式和 Smart 相同 | 部分重写 |
-| `ai/env.py`：`BattleEnv`（566 行，含第四份回合流程、`EventLog`、`engine_scope`、重算的掩码） | `agents/rl/env.py`：`Battle` 之上的薄封装，接口不变 | 重写（变薄） |
-| `ai/encode.py` | 读 `Observation`（或它导出的字典），不读 `get_state` | 小改 |
-| `tools/ai_arena.py` 的 `SyncGame` | —；竞技场直接用 `Session.run()` | 删除 |
-| `tools/ai_arena.py` 的其余部分、`tools/ai_league.py` | `app/arena.py`、`app/league.py` | 保留 |
+| `ai/smart_ai/brain.py`、`evaluate.py`、`knowledge.py` | `agents/smart/`，算法不动；`Evaluator.damage` 改调 `damage()`；校准和记忆改读结构化事件 | 部分重写 |
+| `ai/smart_ai/model.py` 的 `FoeMon`（把观察值重新拼成引擎里的 `Pokemon`） | `agents/smart/belief.py`：对自己的副本直接改隐藏字段 | 重写 |
+| `ai/smart_ai/sim.py`：`Sandbox`、`SimPlayer`、`SimGame`、`light_copy`、`spawn`、`clone_team`、`clone_player`、`link_traps`、`clone_env`、`play_turn`、全局锁 `SIM_LOCK` | —；换成 `Battle.clone()` 和 `step()`。`SeqRandom` 留给测试用 | 删除 |
+| `ai/genius_ai/brain.py`、`belief.py`、`temperament.py` | `agents/genius/`，逻辑不动，接入方式和 Smart 相同 | 部分重写 |
+| `ai/neural/env.py`：`BattleEnv`（566 行，含第四份回合流程、`EventLog`、`engine_scope`、重算的掩码） | `agents/rl/env.py`：`Battle` 之上的薄封装，接口不变 | 重写（变薄） |
+| `ai/neural/encode.py` | 读 `Observation`（或它导出的字典），不读 `get_state` | 小改 |
+| `ai/arena.py` 的 `SyncGame` | —；竞技场直接用 `Session.run()` | 删除 |
+| `ai/arena.py` 的其余部分、`ai/league.py` | `app/arena.py`、`app/league.py` | 保留 |
 | `tests/test_engine_*.py`（靠替换模块里的 `random` 来固定随机数） | 场景保留；随机数通过 `Battle(rng=...)` 传入；每修一条问题加一条场景测试 | 保留 |
 | `tests/test_smart_ai.py`、`test_genius_*.py`、`test_rl_env.py` | 断言保留，夹具改用 `Session` 和 `Battle` | 保留 |
 | 新增的测试 | 三项自检；同种子同动作得到同一串事件；观察值里没有隐藏信息；`legal()` 给出的动作引擎都接受；每个处理函数被执行到 | 新增 |
@@ -573,7 +573,7 @@ DecisionContext
 | `BattleLog.translate` 产出的文本 | `render(event)` |
 | `Utils.calc_dmg`（会消耗道具） | 纯函数 `damage()` |
 | `Game.call_switch(player)`（引擎回调游戏对象） | `step(actions, on_forced=...)` |
-| `tools.ai_arena.SyncGame`、`lib.smart_ai.sim.play_turn` | `Session.run()`、`Battle.clone().step()` |
+| `ai.arena.SyncGame`、`ai.smart_ai.sim.play_turn` | `Session.run()`、`Battle.clone().step()` |
 | `ai.BattleEnv` 的 `reset` / `step` / `action_mask` / `events` / `trace` / `replay` | 原样保留 |
 | `AI.last_report`（AI 的决策报告） | `Agent.last_report`，不变 |
 | 联机：`str(dict)`、`^` 分隔、`eval` | JSON 行协议：请求、答案、事件、结束 |
@@ -588,7 +588,7 @@ DecisionContext
 | 阶段 | 做什么 | 结束时的验收 |
 |---|---|---|
 | 0 护栏 | 记下基线数字；给已经修掉的问题补上场景测试 | 有一组"给定队伍、种子、动作 → 期望的事件序列"的测试 |
-| 1 统一驱动 | 把 `ai/env.py` 的 `BattleEnv` 升级成唯一的同步入口，补上 `clone()`；竞技场、AI 的模拟、界面、服务器都改用它 | 仓库里只剩一份回合流程；引擎和对局逻辑里没有 `time.sleep`；`SyncGame` 和 `sim.play_turn` 删除；全部测试通过 |
+| 1 统一驱动 | 把 `ai/neural/env.py` 的 `BattleEnv` 升级成唯一的同步入口，补上 `clone()`；竞技场、AI 的模拟、界面、服务器都改用它 | 仓库里只剩一份回合流程；引擎和对局逻辑里没有 `time.sleep`；`SyncGame` 和 `sim.play_turn` 删除；全部测试通过 |
 | 2 引擎内部整理 | 从 `Utils` 里抽出纯函数的查询（伤害、能力值、命中、顺序）；把回合流程整理成生成器；引擎里去掉 `print` 和模块级的 `random`；把 `translate` 的副作用拿掉，日志变成事件 | 场景测试的输出和阶段 1 完全相同；引擎模块里 `print` 和全局 `random` 的处数为 0；AI 的估值改调纯函数 |
 | 3 数据驱动的规则层 | 枚举和登记表；通用效果和钩子；按"场地状态 → 异常和回合内状态 → 特性 → 道具 → 变化招式 → 攻击招式"的顺序迁移，统一计时 | 三项自检通过；每迁移一类，这一类的待修问题关掉一批；有一份程序生成的覆盖报告 |
 | 4 观察值 | 明确的信息模型，`Observation`；AI、训练环境的编码改读它 | "观察值里没有隐藏信息"的测试通过；AI 测试全绿 |
@@ -596,10 +596,10 @@ DecisionContext
 
 几点说明：
 
-- **阶段 1 的起点已经在仓库里。** `ai/env.py` 的 `BattleEnv`（写作时另一个会话正在写）已经是不用线程、按步推进的驱动方式，`tools/ai_arena.py` 的 `SyncGame` 是同一件事的同步循环版。把这两份合成一个入口，再把 `lib/smart_ai/sim.py` 的克隆代码并进去当作 `clone()`，阶段 1 的核心就完成了。界面和服务器最后切换。
+- **阶段 1 的起点已经在仓库里。** `ai/neural/env.py` 的 `BattleEnv`（写作时另一个会话正在写）已经是不用线程、按步推进的驱动方式，`ai/arena.py` 的 `SyncGame` 是同一件事的同步循环版。把这两份合成一个入口，再把 `ai/smart_ai/sim.py` 的克隆代码并进去当作 `clone()`，阶段 1 的核心就完成了。界面和服务器最后切换。
 - **哪些问题现在就在旧引擎里修。** 崩溃类（第 1–4、19–27 条）和名字拼错的（第 41 条的 Baton Pass、第 53、60、65 条）都是一两行的改动，不必等。修的时候顺手各加一条场景测试，阶段 2、3 直接复用。
 - **哪些问题留到阶段 3。** 成批的规则：第 42–44、51–64 条。它们在旧结构里每一条都要往 400 行的函数里加分支，在新结构里每一条是一个十几行的处理函数加一条测试。
-- **AI 要跟着规则校准。** Smart AI 是按引擎的实际行为建模的，文档里举了对方换人那一回合守住会失败、蓄力招式的行为这两个例子。引擎行为一变，`lib/smart_ai` 里对应的假设要同步改，`test_smart_ai.py` 和 `test_genius_*.py` 是护栏。
+- **AI 要跟着规则校准。** Smart AI 是按引擎的实际行为建模的，文档里举了对方换人那一回合守住会失败、蓄力招式的行为这两个例子。引擎行为一变，`ai/smart_ai` 里对应的假设要同步改，`test_smart_ai.py` 和 `test_genius_*.py` 是护栏。
 - **性能是验收项，不是事后优化。** 阶段 0 记下三个数字：无界面无文本时每秒能走多少回合（另一个会话测得单核约 3,300）、克隆一份对局要多久、Smart AI 每步决策多久（README 里是 0.1–0.3 秒）。阶段 1、2 结束时都不许变慢。
 
 ## 8. 取舍和风险
@@ -641,4 +641,4 @@ DecisionContext
 | 事件 `Event` | `log.add(actor, event, target, val, type)` 的一条记录 |
 | 决策点 `Request` | `Signal.Move`、`Signal.Switch`、`Switch_in_turn`，加 `Game.call_switch` |
 | 钩子 | 散在 `calc_stat`、`calc_dmg`、`add_status`、`boost`、`switch_on` 里的 `if ability == '…'` |
-| 副本 `clone()` | `lib/smart_ai/sim.py` 的 `clone_env`、`clone_player`、`light_copy`、`spawn` |
+| 副本 `clone()` | `ai/smart_ai/sim.py` 的 `clone_env`、`clone_player`、`light_copy`、`spawn` |

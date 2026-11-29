@@ -1,35 +1,31 @@
-# `ai/`：神经网络对战 AI
+# `ai/`：电脑对手
 
-训练一个用神经网络出招的电脑对手，要用的东西都在这里：代码、录下的对局、训练出来的网络。为什么这样做、现在做到了哪一步，见 [`docs/ai/DNN_AI.md`](../docs/ai/DNN_AI.md)；方案在 [`docs/plans/DNN_AI_PLAN.md`](../docs/plans/DNN_AI_PLAN.md)。
-
-策略 AI（`SmartPlayer`）和先读 AI（`GeniusPlayer`）不在这里：它们是手写的规则，在 `lib/smart_ai/`、`lib/genius_ai/`，由 `main/player.py` 调用。
+靠计算出招的电脑对手都在这里：代码、工具、录下的对局、训练出来的网络。每个对手怎么工作、怎么选、怎么测，见 [`docs/ai/`](../docs/ai/README.md)。
 
 ## 里面有什么
 
-| 位置 | 内容 |
-|---|---|
-| `env.py` | 训练环境 `BattleEnv`：不起线程的对局循环，同种子可重现 |
-| `encode.py` | 观测编码：`Game.get_state` 变成网络能读的特征 |
-| `record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
-| `model.py` | 网络：策略、价值、每个动作的评分 q 三个头 |
-| `player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
-| `decisions.py` | 重放录下的对局，生成训练用的数组 |
-| `collect.py` | 命令行：多进程采集对局，写进 `games/` |
-| `train.py` | 命令行：模仿学习训练，模型写进 `models/` |
-| `games/` | 录下的对局，每局一行 JSON。值得留的数据集可以提交进 git |
-| `models/` | 训练出来的网络（`.pt`）。不进 git，见 `.gitignore` |
+| 位置 | 内容 | 文档 |
+|---|---|---|
+| `smart_ai/` | 策略 AI，`SmartPlayer` 的脑子：把每个候选回合在副本上真打一遍再比较。`brain.py` 决策、`sim.py` 副本回放、`evaluate.py` 局面估值、`model.py` 从观测建立模型、`knowledge.py` 先验 | [`SMART_AI.md`](../docs/ai/SMART_AI.md) |
+| `genius_ai/` | 先读 AI，`GeniusPlayer` 的脑子：在策略 AI 之上预测对方、按性格取舍。`belief.py` 预测、`temperament.py` 性格、`brain.py` 决策 | [`GENIUS_AI.md`](../docs/ai/GENIUS_AI.md) |
+| `neural/` | 神经网络对战 AI：`env.py` 训练环境、`encode.py` 观测编码、`record.py` 把一局记成数据、`decisions.py` 训练数组、`model.py` 网络、`player.py` 玩家 `NetPlayer` | [`DNN_AI.md`](../docs/ai/DNN_AI.md) |
+| `arena.py` | 命令行：两个玩家无界面对战，出胜率 | [`docs/ai/README.md`](../docs/ai/README.md) 第 3 节 |
+| `league.py` | 命令行：先读 AI 的几种性格和其他玩家的循环赛，出一张表 | [`GENIUS_AI.md`](../docs/ai/GENIUS_AI.md) |
+| `games/` | 录下的对局和赛果，每局一行 JSON。值得留的可以提交进 git | |
+| `models/` | 训练出来的网络（`.pt`）。不进 git，见 `.gitignore` | |
 
-测试在仓库的 `tests/` 里，和其他测试一起：`tests/test_rl_*.py`。
+`SmartPlayer`、`GeniusPlayer` 这两个 `Player` 类本身在 `main/player.py`，和 `RandomPlayer`、`AlphaPlayer`、`BetaPlayer` 放在一起，由 `main/game.py` 的 `build_ai()` 选用；旧的 `AlphaPlayer`、`BetaPlayer` 的打分在 `lib/tool.py`、`lib/tool2.py`。测试都在仓库的 `tests/` 里：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py`。
 
 ## 怎么用
 
 都从仓库根目录运行，用 `py37` 的 Python：
 
 ```bash
-python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model   # 约 40 秒
-python ai/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --workers 8 --save ai/games/genius.jsonl
-python ai/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
-POKE_RL_MODEL=ai/models/genius.pt python tools/ai_arena.py --a ai.player:NetPlayer --b RandomPlayer --games 100
+python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100
+python ai/league.py --save ai/games/league.jsonl
+python ai/neural/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --workers 8 --save ai/games/genius.jsonl
+python ai/neural/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
+POKE_RL_MODEL=ai/models/genius.pt python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 100
 ```
 
 ## 数据不要放进系统的临时目录

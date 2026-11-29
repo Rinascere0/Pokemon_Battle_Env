@@ -1,4 +1,4 @@
-"""Tests of the recorded battles (``ai.record``).
+"""Tests of the recorded battles (``ai.neural.record``).
 
 Run from the repository root::
 
@@ -25,8 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from ai import DECIDED, IN_TURN, LEAD, REPLACE, TIMEOUT, TURN      # noqa: E402
-from ai.record import (action_of_label, load_records, play_quietly, replay_labels, scored_actions,  # noqa
+from ai.neural import DECIDED, IN_TURN, LEAD, REPLACE, TIMEOUT, TURN      # noqa: E402
+from ai.neural.record import (action_of_label, load_records, play_quietly, replay_labels, scored_actions,  # noqa
                             trace_from_json, trace_to_json)
 
 PRESETS = (1, 2, 3, 17, 37, 50)             # 37 and 50 carry U-turn and Volt Switch; 17 has a Tough Claws Pokemon
@@ -67,7 +67,7 @@ def _the_same(a, b):
 
 
 def _unfinished_like(record):
-    """What ``tools.ai_league`` reports for a game its worker never finished."""
+    """What ``ai.league`` reports for a game its worker never finished."""
     return {'sides': record['sides'], 'winner': None, 'reason': 'crash: its worker died (exit code 1)',
             'rounds': 0, 'think': [0.0, 0.0], 'calls': [0, 0], 'errors': [0, 0], 'log': '', 'trace': [],
             'seed': 0, 'teams': record['teams'], 'stats': [0] * 10, 'aborted_by': None, 'crashed_pid': None,
@@ -131,7 +131,7 @@ class Records(unittest.TestCase):
     @quiet
     def test_saved_line_by_line_and_loaded_again(self):
         import tempfile
-        from tools.ai_league import save_result
+        from ai.league import save_result
         records = [play_quietly(job) for job in _jobs(('SmartPlayer', 'RandomPlayer'), 2, 5, SMART)]
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 'games.jsonl')
@@ -158,8 +158,8 @@ class Records(unittest.TestCase):
 
     @quiet
     def test_the_summary_of_a_batch_of_games(self):
-        # ``ai/collect.py`` ends every run with this; it reads every field of a record.
-        from ai.collect import labels_line_up, make_jobs, summarize
+        # ``ai/neural/collect.py`` ends every run with this; it reads every field of a record.
+        from ai.neural.collect import labels_line_up, make_jobs, summarize
         records = [r for r in (play_quietly(job) for job in _jobs(('SmartPlayer', 'RandomPlayer'), 3, 9, SMART))]
         kept = [r for r in records if r['outcome'] in REPLAYABLE]
         self.assertTrue(kept)

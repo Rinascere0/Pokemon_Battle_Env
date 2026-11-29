@@ -1,20 +1,20 @@
 """League of AI players: every pair against each other, one table to read.
 
-The arena (``tools/ai_arena.py``) answers how one player does against another.
+The arena (``ai/arena.py``) answers how one player does against another.
 This answers which of a set of players is the best, and who has whose number.
 Every pair plays the same number of random preset team pairs, each from both
 sides, so the strength of the teams cancels out.
 
 Usage (from the repository root)::
 
-    python tools/ai_league.py                                  # the five characters and SmartPlayer
-    python tools/ai_league.py --players gambler,steady,SmartPlayer --games 40 --seed 7
-    python tools/ai_league.py --list                           # the characters of the reading AI
-    python tools/ai_league.py --save league.jsonl              # and save every game as it ends
-    python tools/ai_league.py --save league.jsonl --table      # the table of what was saved so far
+    python ai/league.py                                  # the five characters and SmartPlayer
+    python ai/league.py --players gambler,steady,SmartPlayer --games 40 --seed 7
+    python ai/league.py --list                           # the characters of the reading AI
+    python ai/league.py --save league.jsonl              # and save every game as it ends
+    python ai/league.py --save league.jsonl --table      # the table of what was saved so far
 
 A player is the name of a character of the reading AI (``balanced``, ``gambler``,
-see ``lib/genius_ai/temperament.py``) or any spec the arena knows (``SmartPlayer``,
+see ``ai/genius_ai/temperament.py``) or any spec the arena knows (``SmartPlayer``,
 ``main.player:AlphaPlayer``).  The table lists, per player, the games won of those
 decided, then how often it switched, how many of its moves were wasted, how many
 of its plays were *reads* (not what a foe that stays in would justify: the
@@ -35,9 +35,12 @@ import random
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+# The repository root goes first and this directory goes: run by its path, a script gets its
+# own directory first, and no module of ai/ may stand in for what the engine imports.
+sys.path[:] = [ROOT] + [path for path in sys.path
+                        if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(HERE)]
 
 DEFAULT_PLAYERS = 'balanced,gambler,steady,fox,chameleon,SmartPlayer'
 TRIES = 3            # a game on which its worker died is played again this often, then given up
@@ -46,7 +49,7 @@ STUCK = 900         # seconds without a finished game after which games nobody i
 
 def spec_of(name):
     """The arena spec of a league player: a character of the reading AI, or the spec itself."""
-    from lib.genius_ai.temperament import STYLES
+    from ai.genius_ai.temperament import STYLES
     return 'GeniusPlayer@' + name if name in STYLES else name
 
 
@@ -62,7 +65,7 @@ def short(spec):
 
 
 def make_jobs(specs, games, ids, seed, samples=None):
-    """Every pair of players, ``games`` team pairs each, both seats: jobs for ``ai_arena.play_one``."""
+    """Every pair of players, ``games`` team pairs each, both seats: jobs for ``ai.arena.play_one``."""
     rng = random.Random(seed)
     jobs = []
     for i, a in enumerate(specs):
@@ -75,7 +78,7 @@ def make_jobs(specs, games, ids, seed, samples=None):
 
 
 def summarize(specs, results):
-    """The league of ``results`` (as ``ai_arena.play_one`` returns them) between ``specs``.
+    """The league of ``results`` (as ``ai.arena.play_one`` returns them) between ``specs``.
 
     ``wins[i][j]`` / ``undecided[i][j]``: games player ``i`` won against / did
     not finish against player ``j``; ``per[i]``: that player's counters over all
@@ -169,7 +172,7 @@ def render(specs, summary, games, seed, missing=0):
 
 
 def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=None):
-    """``ai_arena.play_one`` on every game that was not played yet; the results, in the order of the games.
+    """``ai.arena.play_one`` on every game that was not played yet; the results, in the order of the games.
 
     ``done`` maps a game to the result it already has (``load_results``): those
     are not played again.  ``keep(index, result)`` is told of every game as soon
@@ -180,7 +183,7 @@ def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=N
     at most ``TRIES`` times.  ``play`` is what a worker runs
     (``play(index, job, where)``, keeping its pid in ``where``): ``_tracked``.
     """
-    from tools.ai_arena import play_one
+    from ai.arena import play_one
     play, results = play or _tracked, dict(done or {})
 
     def over(index, result):
@@ -269,10 +272,10 @@ def _playing(where):
 
 
 def _tracked(index, job, where):
-    """``ai_arena.play_one(job)``, with the pid of the worker in ``where`` for as long as it takes."""
+    """``ai.arena.play_one(job)``, with the pid of the worker in ``where`` for as long as it takes."""
     where[os.getpid()] = index
     try:
-        from tools.ai_arena import play_one
+        from ai.arena import play_one
         return play_one(job)
     finally:
         where.pop(os.getpid(), None)
@@ -315,7 +318,7 @@ def _quiet_stdout():
 
 
 def list_styles():
-    from lib.genius_ai import temperament as tm
+    from ai.genius_ai import temperament as tm
     print('Characters of the reading AI (GeniusPlayer@<name>):')
     for name in sorted(tm.STYLES):
         t = tm.STYLES[name]
@@ -323,7 +326,7 @@ def list_styles():
               ' | learn %.2f noise %.2f drift %.2f' % (
                   name, ' '.join('%.2f' % x for x in t.prior), t.read_hurdle, t.alpha, t.mix,
                   t.learn, t.noise, t.drift))
-    print("Anything else is a spec of tools/ai_arena.py, e.g. SmartPlayer or AlphaPlayer.")
+    print("Anything else is a spec of ai/arena.py, e.g. SmartPlayer or AlphaPlayer.")
     print("In the game: AI_LEVEL = 'genius' draws one of them at random, 'genius-<name>' takes that one.")
 
 
@@ -349,7 +352,7 @@ def main():
     if len(set(specs)) != len(specs) or len(specs) < 2:
         ap.error('--players needs at least two different players (got %s)' % args.players)
 
-    from tools.ai_arena import usable_team_ids
+    from ai.arena import usable_team_ids
     jobs = make_jobs(specs, args.games, usable_team_ids(), args.seed, args.samples)
     done = load_results(args.save) if args.save and os.path.exists(args.save) else {}
     if args.save and args.table:

@@ -2,10 +2,10 @@
 
 How sure a player has to be before it reads, what it expects of an opponent it
 has not seen, how fast it learns, how predictable it keeps: none of that is
-skill, it is temperament.  Every :class:`lib.genius_ai.brain.GeniusAI` carries
+skill, it is temperament.  Every :class:`ai.genius_ai.brain.GeniusAI` carries
 one, fixed for the whole game.  ``balanced`` is the character of
 ``GeniusPlayer``; the other presets are the players of the league
-(``tools/ai_league.py``):
+(``ai/league.py``):
 
 =============  ========================================================================
 name           character
@@ -23,7 +23,7 @@ that stays in and attacks.  A temperament says when such a play is made
 (``prior``), how the belief moves (``learn``, ``noise``, ``drift``, ``floor``)
 and how the choice among near-equal plays is drawn (``mix``).
 """
-from lib.genius_ai import belief as bl
+from ai.genius_ai import belief as bl
 
 MIX_FROM = 0.3           # belief in a counter-reading foe from which on the mixing widens
 

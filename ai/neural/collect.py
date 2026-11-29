@@ -1,6 +1,6 @@
 """Play battles through the training environment and record them for the neural players.
 
-The games are saved as JSON lines, one per game (``ai.record``): every
+The games are saved as JSON lines, one per game (``ai.neural.record``): every
 action with the seed and the teams, and what a strategy AI thought of its
 choices.  Games already in the file are not played again, so an interrupted
 run is continued by the same command.
@@ -8,12 +8,12 @@ run is continued by the same command.
 Examples, from the repository root::
 
     # the self-check of the environment: random players, ten thousand games
-    python ai/collect.py --seats RandomPlayer,RandomPlayer --games 10000
+    python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 10000
 
     # games of the reading AI for imitation learning, kept in ai/games/
-    python ai/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --save ai/games/genius.jsonl
+    python ai/neural/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --save ai/games/genius.jsonl
 
-A seat is what ``tools/ai_arena.py`` takes (``RandomPlayer``, ``AlphaPlayer``,
+A seat is what ``ai/arena.py`` takes (``RandomPlayer``, ``AlphaPlayer``,
 ``SmartPlayer``, ``GeniusPlayer``, ``GeniusPlayer@gambler``, ...) or
 ``net:<checkpoint>`` for a neural player.
 
@@ -29,7 +29,7 @@ import time
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))     # ai/neural/ sits two directories deep
 # The repository root goes first and this directory goes: run by its path, a script gets its
 # own directory first, and no module of ai/ may stand in for what the engine imports.
 sys.path[:] = [ROOT] + [path for path in sys.path
@@ -53,7 +53,7 @@ def make_jobs(seats, games, ids, seed, samples=None, mirror=False):
 
 def _play(strict, index, job, where):
     """What a worker runs: the game, with its pid in ``where`` for as long as it takes."""
-    from ai.record import play_quietly
+    from ai.neural.record import play_quietly
     where[os.getpid()] = index
     try:
         return play_quietly(job, strict=strict)
@@ -88,7 +88,7 @@ def summarize(results, seconds=None):
     out.append('Games: %d  (%s)' % (len(results), ', '.join('%s %d' % kv for kv in sorted(outcomes.items()))))
     illegal = sum(r.get('illegal', 0) for r in played)
     out.append('Illegal actions the environment had to replace: %d%s' % (
-        illegal, '' if not illegal else '   <- its mask and the engine disagree: a bug of ai/env.py'))
+        illegal, '' if not illegal else '   <- its mask and the engine disagree: a bug of ai/neural/env.py'))
     for text, n in Counter(r['error'] for r in played if r['outcome'] == 'crash').most_common(6):
         out.append('  engine crash, %d games: %s' % (n, (text or '')[:150]))
     for spec, n in Counter(r['sides'][r['aborted_by']] for r in played if r['outcome'] == 'aborted').items():
@@ -147,8 +147,8 @@ def summarize(results, seconds=None):
 
 def check_replay(records, n=20, seed=0):
     """Replay ``n`` recorded games from their trace: the same battle must come out."""
-    from ai.record import trace_from_json
-    from ai.env import DECIDED, TIMEOUT, replay
+    from ai.neural.record import trace_from_json
+    from ai.neural.env import DECIDED, TIMEOUT, replay
     good = [r for r in records if r.get('outcome') in (DECIDED, TIMEOUT)]
     sample = random.Random(seed).sample(good, min(n, len(good)))
     same = 0
@@ -181,7 +181,7 @@ def main():
         ap.error('--seats needs two players (got %s)' % args.seats)
     done = {}
     if args.save and os.path.exists(args.save):
-        from tools.ai_league import load_results
+        from ai.league import load_results
         done = load_results(args.save)
     if args.summary:
         if not done:
@@ -192,7 +192,7 @@ def main():
             print('Replayed %d games: %d came out the same.' % check_replay(results, args.check))
         return
 
-    from tools.ai_arena import usable_team_ids
+    from ai.arena import usable_team_ids
     ids = [int(x) for x in args.teams.split(',') if x.strip()] or usable_team_ids()
     jobs = make_jobs(seats, args.games, ids, args.seed, args.samples, args.mirror)
     if done:
@@ -208,7 +208,7 @@ def main():
 
     play = functools.partial(_play, args.strict)
     if args.workers > 1:
-        from tools.ai_league import run_jobs, save_result
+        from ai.league import run_jobs, save_result
         with open(args.save, 'a', encoding='utf-8') if args.save else contextlib.nullcontext() as handle:
             results = run_jobs(jobs, args.workers, progress, note, done,
                                (lambda index, result: save_result(handle, index, result)) if handle else None, play)
@@ -217,7 +217,7 @@ def main():
         for index, job in enumerate(jobs):
             results.append(done[index] if index in done else _play(args.strict, index, job, {}))
             if args.save and index not in done:
-                from tools.ai_league import save_result
+                from ai.league import save_result
                 with open(args.save, 'a', encoding='utf-8') as handle:
                     save_result(handle, index, results[-1])
             progress(index + 1, len(jobs))

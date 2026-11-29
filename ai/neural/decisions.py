@@ -1,10 +1,10 @@
 """Recorded games as the network sees them: the arrays an imitation run trains on.
 
-``Decisions.from_records`` replays every recorded game (``ai.record``) and
+``Decisions.from_records`` replays every recorded game (``ai.neural.record``) and
 takes down, for every decision of the players to learn from, what that player
 saw and what it did:
 
-    x        float16 [N, dim]  the features of the observation (``ai.encode``)
+    x        float16 [N, dim]  the features of the observation (``ai.neural.encode``)
     ids      int64   [N, 86]   what is on the field, for the embedding tables
     mask     bool    [N, 18]   the legal actions
     action   int64   [N]       what the player did
@@ -21,9 +21,9 @@ game exactly, so they are always the ones the current encoder makes.
 """
 import numpy as np
 
-from ai.record import replay_labels
-from ai.encode import Encoder, Memory
-from ai.env import DECIDED, N_ACTIONS, TIMEOUT, since
+from ai.neural.record import replay_labels
+from ai.neural.encode import Encoder, Memory
+from ai.neural.env import DECIDED, N_ACTIONS, TIMEOUT, since
 
 FIELDS = ('x', 'ids', 'mask', 'action', 'q', 'value', 'z', 'kind', 'game', 'step', 'seat')
 
