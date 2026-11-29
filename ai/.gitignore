@@ -1,0 +1,5 @@
+# Trained networks are built from the recorded games and weigh 12 MB each: not tracked.
+# A dataset in games/ can be, when it is worth keeping (README.md says where things go).
+*.pt
+*.pt.last
+__pycache__/
