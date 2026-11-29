@@ -171,7 +171,7 @@ def render(specs, summary, games, seed, missing=0):
     return '\n'.join(out)
 
 
-def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=None):
+def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=None, timeout=None):
     """``ai.arena.play_one`` on every game that was not played yet; the results, in the order of the games.
 
     ``done`` maps a game to the result it already has (``load_results``): those
@@ -182,6 +182,8 @@ def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=N
     still has the game), ``note(text)`` is told, and the game is played again,
     at most ``TRIES`` times.  ``play`` is what a worker runs
     (``play(index, job, where)``, keeping its pid in ``where``): ``_tracked``.
+    ``timeout`` optionally bounds the entire parallel batch in seconds; errors
+    in the result receiver fail fast rather than leaving pending jobs forever.
     """
     from ai.arena import play_one
     play, results = play or _tracked, dict(done or {})
@@ -231,7 +233,15 @@ def run_jobs(jobs, workers, report=None, note=None, done=None, keep=None, play=N
             for index in todo:
                 submit(index)
             idle = time.time()
+            deadline = None if timeout is None else time.monotonic() + timeout
             while pending:
+                if deadline is not None and time.monotonic() > deadline:
+                    raise RuntimeError('worker jobs timed out after %ss' % timeout)
+                if not pool._result_handler.is_alive():
+                    # Pool.terminate asserts if a dead receiver still has cached
+                    # results. None can arrive now; discard them before cleanup.
+                    pool._cache.clear()
+                    raise RuntimeError('worker result receiver stopped; refusing to wait forever')
                 time.sleep(0.5)
                 finished = [index for index, handle in pending.items() if handle.ready()]
                 for index in finished:

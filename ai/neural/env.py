@@ -87,6 +87,9 @@ class Aborted(Exception):
         Exception.__init__(self, 'player %d made an invalid move' % pid)
         self.pid = pid
 
+    def __reduce__(self):
+        return (type(self), (self.pid,))
+
 
 def _noop(*args, **kwargs):
     return None
