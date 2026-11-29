@@ -20,7 +20,6 @@ look dumb even when it wins.
 import argparse
 import contextlib
 import importlib
-import multiprocessing
 import os
 import random
 import re
@@ -60,16 +59,30 @@ def usable_team_ids():
 
 
 def load_player(spec, seed=None, team_id=0, samples=None):
-    """Build a player from a spec such as ``SmartPlayer`` or ``main.player:AlphaPlayer``."""
-    from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer
+    """Build a player from a spec such as ``SmartPlayer`` or ``main.player:AlphaPlayer``.
+
+    ``GeniusPlayer@gambler`` is the reading AI with another character
+    (``lib/genius_ai/temperament.py``), ``GeniusPlayer@shallow`` without its second look.
+    """
+    from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
     known = {'RandomPlayer': RandomPlayer, 'AlphaPlayer': AlphaPlayer, 'BetaPlayer': BetaPlayer,
-             'SmartPlayer': SmartPlayer}
+             'SmartPlayer': SmartPlayer, 'GeniusPlayer': GeniusPlayer}
+    shallow = spec.endswith('@shallow')
+    if shallow:                               # GeniusPlayer without its second look (for benchmarks)
+        spec = spec[:-len('@shallow')]
+    at = spec.find('@')
+    style = spec[at + 1:] if at >= 0 else None   # the character of a GeniusPlayer
+    if at >= 0:
+        spec = spec[:at]
     if ':' in spec:
         mod, name = spec.split(':')
         cls = getattr(importlib.import_module(mod), name)
     else:
         cls = known[spec]
-    if cls is SmartPlayer:
+    if cls is GeniusPlayer:
+        from lib.genius_ai.brain import GeniusAI
+        player = cls(ai=GeniusAI(samples=samples, seed=seed, deep=False if shallow else None, style=style))
+    elif cls is SmartPlayer:
         from lib.smart_ai.brain import SmartAI
         player = cls(ai=SmartAI(samples=samples, seed=seed))
     else:
@@ -339,11 +352,9 @@ def main():
             break
 
     t0 = time.time()
-    if args.workers == 1:
-        results = [play_one(job) for job in jobs]
-    else:
-        with multiprocessing.get_context('spawn').Pool(args.workers, initializer=_quiet_stdout) as pool:
-            results = pool.map(play_one, jobs, chunksize=1)
+    # a worker that dies must not make the arena wait for its game for ever
+    from tools.ai_league import run_jobs
+    results = run_jobs(jobs, args.workers)
     dt = time.time() - t0
 
     a_name, b_name = args.a.split(':')[-1], args.b.split(':')[-1]

@@ -27,7 +27,7 @@ from lib.smart_ai import knowledge as kn                     # noqa: E402
 from lib.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
 from lib.smart_ai.model import FoeMon, Memory                # noqa: E402
 from lib.smart_ai.sim import Sandbox                         # noqa: E402
-from main.player import RandomPlayer, SmartPlayer            # noqa: E402
+from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
 from tools.ai_arena import SyncGame, load_player, log_stats  # noqa: E402
 
 REAL_RANDOM = utils_mod.random
@@ -606,11 +606,12 @@ class HarnessTests(unittest.TestCase):
 class PlayerTests(unittest.TestCase):
     def test_default_computer_player(self):
         import main.game as G
-        self.assertIs(type(G.build_ai()), SmartPlayer)
+        self.assertIs(type(G.build_ai()), GeniusPlayer)
         old = G.AI_LEVEL
         try:
-            G.AI_LEVEL = 'alpha'
-            self.assertEqual(type(G.build_ai()).__name__, 'AlphaPlayer')
+            for level, cls in (('genius', GeniusPlayer), ('smart', SmartPlayer), ('alpha', AlphaPlayer)):
+                G.AI_LEVEL = level
+                self.assertIs(type(G.build_ai()), cls)
             G.AI_LEVEL = 'nonsense'
             self.assertRaises(ValueError, G.build_ai)
         finally:

@@ -92,12 +92,14 @@ Local **human vs. human** on one machine is implemented via `Game(mode='2p')` an
 The computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `main/game.py` with one line:
 
 ```python
-AI_LEVEL = 'smart'   # 'smart' | 'alpha' | 'beta' | 'random'
+AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta' | 'random'
 ```
 
 | Key | Class | How it plays |
 |-----|-------|--------------|
-| `smart` (default) | `SmartPlayer` (`lib/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
+| `genius` (default) | `GeniusPlayer` (`lib/genius_ai/`) | The `smart` AI with a model of the opponent: predicts the foe's next move and weighs the naive play against the read. Its character (*balanced*, *gambler*, *steady*, *fox*, *chameleon*) is drawn at random from the league for every computer player; the terminal says which one it got |
+| `genius-gambler` | `GeniusPlayer(style=...)` | The reading AI with one given character (the bare name works too): reads at every chance / only where it pays a lot / expects to be read and stays unpredictable / has the foe's number after a few moves |
+| `smart` | `SmartPlayer` (`lib/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
 | `alpha` | `AlphaPlayer` (`lib/tool.py`) | The previous default: a weighted random mix of simple heuristics |
 | `beta` | `BetaPlayer` (`lib/tool2.py`) | Older variant of `alpha` |
 | `random` | `RandomPlayer` | Uniformly random legal action |
@@ -115,6 +117,19 @@ It thinks for about 0.1–0.3 s per turn, so the `AI vs AI` mode with ten games 
 
 Tuning constants (samples per turn, time budget, how rational the foe is assumed to be, …) sit at the top of `lib/smart_ai/brain.py`.
 
+`GeniusPlayer` is all of the above plus a theory of mind. A turn is a simultaneous move, so the best action depends on what the foe is about to do; the smart AI assumes fixed odds for that, the genius AI *predicts* it:
+
+1. **Four kinds of opponent.** From the payoff matrix it computes what a *wild* foe (stays in and attacks), a *moody* foe (switches by mood), a *solid* foe (switches a threatened Pokémon out and brings in its best counter) and a *canny* foe (expects your read and pre-empts it) would each do. The prediction is the belief-weighted mix of the four.
+2. **It learns which one it faces.** Every move the foe reveals is evidence for the kinds that saw it coming, so over a battle the belief sharpens. (No evidence, no change: a forced or sleeping foe teaches nothing.)
+3. **A second look.** For the pairs of actions that matter it replays one more turn: who holds the initiative next turn is worth more than the static picture of the position shows. This is what makes a double switch (bring in what beats the counter the foe is about to send in) score above attacking into that counter.
+4. **Naive or read, by expected value.** Each action is scored against the predicted replies, with a share for the worst reply. That safety margin is large while the foe's kind is unknown and shrinks as the evidence settles it: a read is only made on solid ground, and then it is really made. Plays that are equally good are mixed at random, so an opponent that expects the read cannot count on it.
+
+The example from its test suite: a Fire type faces a Grass type it knocks out, a Water / Ground type waits on the foe's bench and a Grass type on mine. Believing the foe solid, it switches to its Grass type (the read); believing it wild or canny, it takes the knock-out.
+
+It reads the public observation only, like the smart AI. It thinks for about 0.2–0.7 s per turn. `docs/GENIUS_AI.md` explains the model in detail; the constants sit at the top of `lib/genius_ai/belief.py` and `lib/genius_ai/brain.py`. `GeniusPlayer(deep=False)` (or `GeniusPlayer@shallow` in the arena) switches the second look off.
+
+**Characters.** How sure the reading AI has to be before it reads, what it expects of an opponent it has not seen, how fast it learns and how predictable it keeps are not skill but temperament: `lib/genius_ai/temperament.py` holds them as one set of constants per character, fixed for the game. `GeniusPlayer` plays the *balanced* one. Four more are built in: the *gambler* (expects a sensible foe from the first turn and reads at every chance), the *steady* player (reads only where the read is worth a lot more than the plain play), the *fox* (expects to be read, and keeps its play unpredictable) and the *chameleon* (no expectations, but has the foe's number after a few moves). Take one with `AI_LEVEL = 'genius-gambler'` or `GeniusPlayer(style='gambler')` (`AI_LEVEL = 'genius'` draws one at random), replace a single trait with a keyword argument (`GeniusPlayer(style='steady', read_hurdle=0.03)`), and name it in the arena as `GeniusPlayer@gambler`. `tools/ai_league.py` plays every pair of them, with `SmartPlayer` as the non-reading yardstick, and prints one table: wins, switches, wasted moves, and how many of a player's plays were reads.
+
 #### Benchmarking
 
 `tools/ai_arena.py` plays AI vs. AI battles headlessly: the same engine calls as `Game.mainloop`, but without threads, so a battle takes well under a second. Besides win rates it reports the **wasted turns** per game (moves that failed or had no effect), which is what makes an AI look weak even when it wins.
@@ -122,8 +137,12 @@ Tuning constants (samples per turn, time budget, how rational the foe is assumed
 ```bash
 python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100
 python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2   # print the battles
+python tools/ai_arena.py --a GeniusPlayer --b SmartPlayer --games 40                     # the reading AI against the smart one
 python tools/ai_arena.py --game-seed 12345 --teams 3,17 --workers 1                      # replay one battle
+python tools/ai_league.py --save league.jsonl                                         # the five characters and SmartPlayer, one table
 ```
+
+A league takes about half an hour: `--save` writes every game to the file as it ends, and the same command then plays only what is missing (`--save league.jsonl --table` prints the table of what is there so far). A worker process that dies would make a plain pool wait for its game for ever; the games are run so that such a game is played again instead.
 
 Every team pair is played from both seats (`--no-mirror` disables it). The printed log notes the smart AI's evaluation under each round.
 
@@ -136,16 +155,24 @@ Every team pair is played from both seats (`--no-mirror` disables it). The print
 
 (The other two battles were cut short by an invalid move of `AlphaPlayer`.) Against `RandomPlayer` it won 80 of 80. Two `SmartPlayer`s against each other finished all 70 battles without an error; those tend to be long (40–55 rounds), because both sides switch a lot to avoid bad match-ups.
 
+`GeniusPlayer` with its default character (the balanced reading AI) plays `SmartPlayer` about even: 164 of 338 decided battles (48.5 %) over four team samples. It does not beat it, and it is not beaten by it; five variants that each change one constant all land within 47–52.5 % as well. Against `AlphaPlayer` it won 268 of 280 on three team samples (95.7 %), against `RandomPlayer` 39 of 40 (the one unfinished battle was a late-game stall, fixed since: 20 of 20 on the same teams afterwards), and 60 mirror battles all finished (about 35 rounds). The prediction of the foe's next reply is right 60 % of the time against `SmartPlayer` (20 % by chance). `docs/GENIUS_AI.md` has the numbers and what they do and do not show.
+
+The first league (`--games 12 --seed 1`, 360 games, 34 minutes, none unfinished): `SmartPlayer` won 67 of 120 (55.8 %), the chameleon 63, the balanced player 60, the gambler 60, the fox 58 and the steady player 52. The characters are told apart by how they play — reads on 30 % / 12 % / 10 % / 6 % / 2 % of the gambler's / chameleon's / balanced player's / fox's / steady player's decisions — less by how much they win: 120 games per player is ±4.5 points, so no character is clearly better or worse than another, and none is clearly better than the non-reading `SmartPlayer`. Two pairings stand out: `SmartPlayer` beat the fox 20–4, and the balanced player beat the steady one 19–5. The table is in `docs/GENIUS_AI.md`.
+
 #### Tests
 
 ```bash
 python -m unittest tests.test_smart_ai -v
+python -m unittest tests.test_genius_ai -v
+python -m unittest tests.test_genius_styles -v
 python -m unittest tests.test_engine_mold_breaker -v
 python -m unittest tests.test_engine_abilities -v
 python -m unittest tests.test_engine_moves -v
 ```
 
-covers the strategy AI: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours its opponent model relies on. `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
+The first two cover the strategy AIs: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours the opponent model relies on. The second file also checks the reading AI on paper (the four kinds of opponent and the learning) and on the fire-against-grass example above. `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
+
+`tests/test_genius_styles.py` is about the characters of the reading AI and the league: the five characters on paper and in the fire-against-grass example above (who reads when, who learns how fast), a whole game played by each of them, and the league table on made-up results.
 
 ---
 
@@ -163,7 +190,7 @@ covers the strategy AI: whole battles through the engine loop with legal actions
 |------|------|
 | `run.py` | Interactive launcher |
 | `main/` | Game loop, UI client, server, players |
-| `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer` |
+| `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer`, `lib/genius_ai/` the reading AI behind `GeniusPlayer` |
 | `tools/` | `ai_arena.py`: headless AI vs. AI benchmark |
 | `tests/` | Unit and integration tests of the strategy AI |
 | `data/` | Static game data (e.g. dex, moves) |

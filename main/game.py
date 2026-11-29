@@ -1,12 +1,14 @@
+import random
 import time
 
 from main.env import Env
 # import your own player class
-from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer
+from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
 from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
 from lib.functions import *
+from lib.genius_ai.temperament import LEAGUE, STYLES
 
 from threading import Thread
 
@@ -20,24 +22,49 @@ ONLINE, OFFLINE = 0, 1
 WAIT, START,END = 0, 1, 2
 
 # Computer opponent of the '1p' and 'test' modes:
+#   'genius'        - GeniusPlayer: SmartPlayer plus a model of the opponent.  It
+#                     predicts the foe's next move and weighs the naive play against
+#                     the read (lib/genius_ai), with a character drawn at random
+#                     from its league when the player is built
+#   'genius-<name>' - the same with one given character, e.g. 'genius-gambler'
+#                     (the league: balanced, gambler, steady, fox, chameleon in
+#                     lib/genius_ai/temperament.py; the bare name works too)
 #   'smart'  - SmartPlayer: replays the candidate turns on the battle engine and
 #              picks the best outcome (lib/smart_ai)
 #   'alpha'  - AlphaPlayer: the previous default, a random mix of simple heuristics
 #   'beta'   - BetaPlayer, 'random' - RandomPlayer
-AI_LEVEL = 'smart'
+AI_LEVEL = 'genius'
 
 # old switch, kept for existing code: True is the same as AI_LEVEL = 'beta'
 BETA = False
+
+
+def genius_style(level):
+    """The character of the reading AI that ``level`` asks for, None if it asks for none.
+
+    ``'genius'`` is a character drawn at random from the league, ``'genius-gambler'``
+    (or just ``'gambler'``) that one.  Case and blanks do not matter.
+    """
+    level = str(level).strip().lower()
+    if level.startswith('genius'):
+        level = level[len('genius'):].lstrip('-:@_ ')
+        if not level:
+            return random.choice(LEAGUE)
+    return level if level in STYLES else None
 
 
 def build_ai():
     """A new computer player of the level set by ``AI_LEVEL``."""
     level = 'beta' if BETA else str(AI_LEVEL).lower()
     try:
-        return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer,
-                'random': RandomPlayer}[level]()
+        return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer, 'random': RandomPlayer}[level]()
     except KeyError:
-        raise ValueError('unknown AI_LEVEL: %r' % AI_LEVEL)
+        pass
+    style = genius_style(level)
+    if style is None:
+        raise ValueError('unknown AI_LEVEL: %r (genius, genius-<character>, smart, alpha, beta, random)'
+                         % (AI_LEVEL,))
+    return GeniusPlayer(style=style)
 
 class Game:
     def __init__(self, game_id=0,mode='test'):
@@ -95,6 +122,10 @@ class Game:
             self.uid[uid] = 1
         player.set_game(self, uid, self.env, self.log, name)
         print(f'add player {uid}')
+        # which character of the reading AI a computer player was given (it may have been drawn)
+        style = getattr(getattr(getattr(player, 'ai', None), 't', None), 'name', None)
+        if style:
+            print(f'player {uid} plays genius/{style}')
         self.players.insert(uid,player)
         print('player num:', len(self.players))
         return uid

@@ -344,3 +344,22 @@ class SmartPlayer(Player):
 
     def gen_switch(self, switch_type):
         return self.ai.decide_switch(self, self.get_state(), switch_type)
+
+
+class GeniusPlayer(SmartPlayer):
+    """Reading AI: the strategy AI with a model of what the opponent will do next.
+
+    See ``lib.genius_ai``.  It predicts the foe's reply (stay, switch, and to
+    which Pokemon), weighs the naive play against the read by expected value
+    and learns from what the foe actually did.
+
+    ``style`` is the character it plays with (``lib.genius_ai/temperament.py``:
+    by default the balanced one), the keyword arguments replace single traits
+    of it, and ``deep=False`` switches the second look off.
+    """
+
+    def __init__(self, ai=None, deep=None, style=None, **character):
+        if ai is None:
+            from lib.genius_ai.brain import GeniusAI
+            ai = GeniusAI(deep=deep, style=style, **character)
+        super(GeniusPlayer, self).__init__(ai)
