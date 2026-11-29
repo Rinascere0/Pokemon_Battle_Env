@@ -7,6 +7,7 @@
 | 本文 | 有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [SMART_AI.md](SMART_AI.md) | 策略 AI `SmartPlayer`：在副本上回放候选回合，选期望最高的一步 |
 | [GENIUS_AI.md](GENIUS_AI.md) | 先读 AI `GeniusPlayer`：预测对方的下一步，在朴素和先读之间按期望取舍；五种性格和联赛 |
+| [DNN_AI.md](DNN_AI.md) | 神经网络对战 AI（`ai/`）：训练环境、观测编码、采集与训练工具，怎么用，试点结果；还在早期，没有能打的模型 |
 
 引擎本身修过和还没修的问题不在这里，见上一级目录的 [`CHANGELOG.md`](../CHANGELOG.md) 和 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md)；全部文档的目录在 [`docs/README.md`](../README.md)。另有一份 AI 相关的方案文档在 [`plans/DNN_AI_PLAN.md`](../plans/DNN_AI_PLAN.md)，是用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案。
 
@@ -89,5 +90,6 @@ python tools/ai_league.py --save league.jsonl                                   
 | `lib/genius_ai/` | 先读 AI：`belief.py` 预测对方、`brain.py` 决策、`temperament.py` 性格 |
 | `main/player.py`、`main/game.py` | `SmartPlayer`、`GeniusPlayer`；`AI_LEVEL` 和 `build_ai()` |
 | `tools/ai_arena.py`、`tools/ai_league.py` | 竞技场和联赛 |
-| `tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py` | 测试 |
+| `ai/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`，采集和训练的两个命令行，录下的对局（`games/`）和模型（`models/`）；见 [DNN_AI.md](DNN_AI.md) 和 `ai/README.md` |
+| `tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py` | 测试 |
 | `data/moveset.py`、`team/ou.py` | AI 用来猜对方配招的使用率统计：这是数据，不是文档 |

@@ -1,0 +1,246 @@
+"""Train a neural player on recorded games: imitation of the players that played them.
+
+From the repository root, with games recorded by ``ai/collect.py``::
+
+    python ai/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
+
+For every decision of the players named with ``--teachers`` it learns three
+things at once: the action they took (the policy), how they rated every
+candidate (q, when they are a strategy AI that tells), and how the game went
+(the value).  The games are split by game and a share of them is held out
+(``--val``): what is printed every epoch is measured on those, so it tells how
+well the network does on battles it has not seen.  ``--games N`` trains on the
+first N of the recorded games only, by their number: run it with a growing N on
+one file to see what more games buy.
+
+The checkpoint plays as ``ai.player:NetPlayer`` in ``tools/ai_arena.py``
+and ``tools/ai_league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
+"""
+import argparse
+import contextlib
+import math
+import os
+import random
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+# The repository root goes first and this directory goes: run by its path, a script gets its
+# own directory first, and no module of ai/ may stand in for what the engine imports.
+sys.path[:] = [ROOT] + [path for path in sys.path
+                        if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(HERE)]
+
+KIND_NAMES = {'lead': 'lead', 'turn': 'turn', 'replace': 'replace', 'switch': 'replace', 'replacement': 'replace',
+              'forced': 'in_turn', 'in_turn': 'in_turn'}
+KINDS = ('lead', 'turn', 'replace', 'forced')
+
+
+def parse_kinds(text):
+    """``'turn,lead'`` to the codes of those kinds of decision; ``'all'``: every kind."""
+    from ai.record import KIND_CODE
+    if not text or text == 'all':
+        return None
+    return sorted(KIND_CODE[KIND_NAMES[name.strip()]] for name in text.split(',') if name.strip())
+
+
+def build(records, index, encoder, teachers, kinds, name):
+    """The decisions of the games ``records[index]`` (``ai.decisions.Decisions``)."""
+    from ai.decisions import Decisions
+    started = time.time()
+    with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
+        part = Decisions.from_records([records[i] for i in index], encoder, teachers, kinds)
+    print('%s: %d games, %d decisions, made in %.0fs' % (name, len(index), len(part), time.time() - started))
+    return part
+
+
+def tensors(batch, device):
+    import torch
+    return dict((name, torch.from_numpy(value).to(device)) for name, value in batch.items())
+
+
+def losses(net, batch, weights):
+    """``(total, policy, q, value)``: what a batch costs the network."""
+    import torch
+    logits, value, q = net(batch['x'], batch['ids'], batch['mask'])
+    policy = -(batch['pi'] * torch.log_softmax(logits, dim=-1)).sum(dim=-1).mean()
+    known = batch['has_q']
+    q_loss = ((q - batch['q']).pow(2) * known).sum() / known.sum().clamp(min=1)
+    value_loss = (value - batch['z']).pow(2).mean()
+    total = weights['pi'] * policy + weights['q'] * q_loss + weights['v'] * value_loss
+    return total, policy, q_loss, value_loss
+
+
+def measure(net, part, device, soft, tau, q_scale, size=4096, near=0.1):
+    """How the network does on ``part``: its losses; how often it takes the action that was
+    taken (on the whole and per kind of decision); on the turns a strategy AI scored, how far
+    its action is from the best by that AI's scores ("regret", in those scores) and how often
+    it is not among the candidates at all; how far its q is from the scores; how its value
+    holds up against how the games went."""
+    import numpy as np
+    import torch
+    sums, count = [0.0] * 4, 0
+    hits, scored_hits, q_error, q_count, sq, decided, right = [0] * 4, 0, 0.0, 0, 0.0, 0, 0
+    scored_n, listed, close, regret_sum, ties = 0, 0, 0, 0.0, 0
+    with torch.no_grad():
+        for start in range(0, len(part), size):
+            batch = tensors(part.batch(slice(start, start + size), soft, tau, q_scale), device)
+            logits, value, q = net(batch['x'], batch['ids'], batch['mask'])
+            policy = -(batch['pi'] * torch.log_softmax(logits, dim=-1)).sum(dim=-1).mean()
+            known = batch['has_q']
+            squared = (q - batch['q']).pow(2) * known
+            q_loss = squared.sum() / known.sum().clamp(min=1)
+            value_loss = (value - batch['z']).pow(2).mean()
+            for i, number in enumerate((policy + q_loss + value_loss, policy, q_loss, value_loss)):
+                sums[i] += float(number) * len(value)
+            count += len(value)
+            pick = torch.argmax(logits, dim=-1).cpu().numpy()
+            ok = (pick == batch['action'].cpu().numpy())
+            kind = batch['kind'].cpu().numpy()
+            scored = known.cpu().numpy().any(axis=1)
+            for code in range(4):
+                hits[code] += int(ok[kind == code].sum())
+            scored_hits += int(ok[scored].sum())
+            q_error += float(squared.sum())
+            q_count += int(known.sum())
+            z, v = batch['z'].cpu().numpy(), value.cpu().numpy()
+            sq += float(((v - z) ** 2).sum())
+            decided += int((z != 0).sum())
+            right += int(((v > 0) == (z > 0))[z != 0].sum())
+            # the scores the strategy AI gave, next to what the network would do
+            raw = part.q[start:start + size]
+            rated = ~np.isnan(raw)
+            some = rated.any(axis=1)
+            ranked = np.sort(np.where(rated, raw, -np.inf), axis=1)
+            taken = np.take_along_axis(raw, pick[:, None], axis=1)[:, 0]
+            scored_n += int(some.sum())
+            listed += int((some & ~np.isnan(taken)).sum())
+            # off the candidate list: counted as the whole spread of the scores, at the least
+            low = np.where(rated, raw, np.inf).min(axis=1)
+            regret = np.where(some, np.where(np.isnan(taken), ranked[:, -1] - low, ranked[:, -1] - taken), 0.0)
+            close += int((some & (regret <= near)).sum())
+            regret_sum += float(regret.sum())
+            two = ranked[:, -2] > -np.inf         # a second candidate, to be nearly tied with the best
+            ties += int((ranked[two, -1] - ranked[two, -2] <= near).sum())
+    return {'loss': sums[0] / max(1, count), 'policy': sums[1] / max(1, count),
+            'q': sums[2] / max(1, count), 'value': sums[3] / max(1, count),
+            'hit': sum(hits) / max(1, count),
+            'hit_kind': [hits[code] / max(1, len(part.which(code))) for code in range(4)],
+            'hit_scored': scored_hits / max(1, scored_n), 'scored': scored_n,
+            'listed': listed / max(1, scored_n), 'near': close / max(1, scored_n),
+            'regret': regret_sum / max(1, scored_n), 'ties': ties / max(1, scored_n),
+            'q_rmse': math.sqrt(q_error / max(1, q_count)), 'value_mse': sq / max(1, count),
+            'value_right': right / max(1, decided)}
+
+
+def line(name, m):
+    kinds = ' / '.join('%.0f%%' % (100 * hit) for hit in m['hit_kind'])
+    return ('  %-5s loss %.3f (policy %.3f, q %.3f, value %.3f) | takes the action that was taken: %.1f%% of all, '
+            '%s by kind, %.1f%% of the %d scored turns | scored turns: its action is one of the candidates %.1f%%, '
+            'within 0.1 of the best %.1f%% (mean regret %.2f; the AI itself had a near tie %.1f%%) | '
+            'q rmse %.2f | value mse %.3f, sees the winner %.1f%%' % (
+                name, m['loss'], m['policy'], m['q'], m['value'], 100 * m['hit'], kinds, 100 * m['hit_scored'],
+                m['scored'], 100 * m['listed'], 100 * m['near'], m['regret'], 100 * m['ties'], m['q_rmse'],
+                m['value_mse'], 100 * m['value_right']))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--data', nargs='+', required=True, help='recorded games (JSON lines, from ai/collect.py)')
+    ap.add_argument('--out', required=True, help='the checkpoint to write (the best epoch; the last in <out>.last)')
+    ap.add_argument('--teachers', default=None,
+                    help='learn only from the sides that played one of these specs (comma separated)')
+    ap.add_argument('--kinds', default='all',
+                    help='kinds of decision to learn from: lead, turn, replace, forced (comma separated)')
+    ap.add_argument('--epochs', type=int, default=30)
+    ap.add_argument('--batch', type=int, default=512)
+    ap.add_argument('--lr', type=float, default=1e-3)
+    ap.add_argument('--weight-decay', type=float, default=1e-4)
+    ap.add_argument('--soft', type=float, default=0.5,
+                    help='how much of the policy target is a draw by the candidate scores, not the action taken')
+    ap.add_argument('--tau', type=float, default=0.1, help='sharpness of that draw, in candidate scores')
+    ap.add_argument('--q-scale', type=float, default=3.0,
+                    help='candidate scores and expected values are squashed to -1..1 with tanh(score / this)')
+    ap.add_argument('--w-pi', type=float, default=1.0, help='weight of the policy loss')
+    ap.add_argument('--w-q', type=float, default=0.5, help='weight of the q loss')
+    ap.add_argument('--w-v', type=float, default=0.5, help='weight of the value loss')
+    ap.add_argument('--hidden', type=int, default=512)
+    ap.add_argument('--blocks', type=int, default=3)
+    ap.add_argument('--val', type=float, default=0.1, help='share of the games held out')
+    ap.add_argument('--games', type=int, default=0,
+                    help='use only this many of the recorded games, the first by their number (0: all of them)')
+    ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--device', default='auto', help='auto, cpu or cuda')
+    ap.add_argument('--threads', type=int, default=0, help='torch threads on the cpu (0: up to eight)')
+    ap.add_argument('--resume', default='', help='a checkpoint to go on from')
+    args = ap.parse_args()
+    args.kinds = parse_kinds(args.kinds)
+    args.teachers = [spec.strip() for spec in args.teachers.split(',')] if args.teachers else None
+    folder = os.path.dirname(os.path.abspath(args.out))
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+
+    import torch
+    from ai.record import load_records
+    from ai.encode import Encoder
+    from ai.model import Net, device_of
+
+    torch.set_num_threads(args.threads or min(8, os.cpu_count() or 1))
+    torch.manual_seed(args.seed)
+    rng = random.Random(args.seed)
+    device = device_of(args.device)
+    records = [r for r in load_records(*args.data) if r.get('outcome') in ('decided', 'timeout')]
+    if args.games:
+        records = records[:args.games]
+    print('%d games that can be replayed, from %s' % (len(records), ', '.join(args.data)))
+    order = rng.sample(range(len(records)), len(records))
+    held = int(round(len(records) * args.val))
+    encoder = Encoder()
+    train = build(records, order[held:], encoder, args.teachers, args.kinds, 'training on')
+    print(train.summary())
+    val = build(records, order[:held], encoder, args.teachers, args.kinds, 'held out') if held else None
+
+    net = (Net.load(args.resume, device)[0] if args.resume else
+           Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)).to(device)
+    net.train()
+    print('%d parameters on %s' % (net.parameters_count(), device))
+    weights = {'pi': args.w_pi, 'q': args.w_q, 'v': args.w_v}
+    optimizer = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    per_epoch = max(1, (len(train) + args.batch - 1) // args.batch)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs * per_epoch)
+    meta = {'args': vars(args), 'train_games': len(records) - held, 'val_games': held, 'decisions': len(train)}
+    best, history = None, []
+    for epoch in range(1, args.epochs + 1):
+        net.train()
+        order = rng.sample(range(len(train)), len(train))
+        running = [0.0] * 4
+        for start in range(0, len(order), args.batch):
+            batch = tensors(train.batch(order[start:start + args.batch], args.soft, args.tau, args.q_scale), device)
+            numbers = losses(net, batch, weights)
+            optimizer.zero_grad()
+            numbers[0].backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+            optimizer.step()
+            scheduler.step()
+            for i, number in enumerate(numbers):
+                running[i] += float(number)
+        net.eval()
+        seen = [number / per_epoch for number in running]
+        on_val = measure(net, val, device, args.soft, args.tau, args.q_scale) if val is not None else None
+        print('epoch %2d  lr %.2e  train loss %.3f (policy %.3f, q %.3f, value %.3f)' % (
+            epoch, scheduler.get_last_lr()[0], seen[0], seen[1], seen[2], seen[3]))
+        if on_val:
+            print(line('val', on_val))
+        history.append({'epoch': epoch, 'train': seen, 'val': on_val})
+        score = on_val['policy'] if on_val else seen[1]
+        if best is None or score < best[0]:
+            best = (score, epoch)
+            meta.update({'epoch': epoch, 'validation': on_val, 'history': history})
+            net.save(args.out, meta)
+    net.save(args.out + '.last', dict(meta, epoch=args.epochs, validation=on_val, history=history))
+    print('best epoch %d (validation policy loss %.3f): %s.  The last epoch: %s.last' % (
+        best[1], best[0], args.out, args.out))
+
+
+if __name__ == '__main__':
+    main()

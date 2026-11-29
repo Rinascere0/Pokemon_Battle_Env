@@ -1,0 +1,640 @@
+"""Synchronous battle environment for training and evaluating neural players.
+
+``BattleEnv`` drives the real engine with the same calls as ``Game.mainloop`` and
+``tools.ai_arena.SyncGame``, but without threads and without the text log, and
+hands out what a learning agent needs at every decision point: the public
+observation of ``Game.get_state``, the mask of the legal actions and, at the end,
+who won.
+
+Action ids
+----------
+Eighteen discrete actions: 0-3 use move 0-3, 4-7 the same moves with a Mega
+Evolution, 8-11 as a Z move, 12-17 switch to slot 0-5 of the team.  Every
+decision point uses the same ids with another mask:
+
+* the lead (both players at once): six switches;
+* a turn (both players at once): the usable moves and the possible switches;
+* the replacement after a faint (each player whose Pokemon fainted): switches.
+
+A switch the engine forces *inside* a turn (U-turn, Volt Switch, Dragon Tail,
+Eject Button ...) is different: the engine needs the answer before it can go on,
+and in the real game the player chooses after seeing what happened so far.  Such
+a switch is therefore asked through a callback (``step(..., in_turn=...)``) that
+is called at exactly that moment.
+
+Events
+------
+After every ``step``, ``env.events`` holds the public events the engine logged
+since the previous decision point (what ``BattleLog`` would print), each exactly
+once, so that a player can remember what happened (``ai.encode.Memory``).
+
+Replaying
+---------
+A battle is reproduced exactly by its teams, its seed and its actions
+(``replay``, ``replay_with``).  That holds whoever played it: the engine's
+randomness is touched by nothing a player does, not even by the draws of a
+built-in player asked for a switch inside a turn (``player_scope``).
+
+Randomness and prints
+---------------------
+The engine draws from the module level ``random`` and prints a great deal.  Both
+are swapped only while the engine runs (``engine_scope``) and put back afterwards,
+so nothing leaks into other users of the engine in the same process.  Every
+environment has its own generator: a game is reproduced exactly by its teams,
+its seed and its actions (``trace`` / ``replay``).
+
+Example
+-------
+    env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((3, 17), seed=1)
+    while not env.done:
+        actions = {pid: env.random_action(pid, rng) for pid in env.to_act}
+        env.step(actions)
+    env.winner, env.outcome          # 0 or 1, and 'decided' / 'timeout' / 'aborted' / 'crash'
+"""
+import contextlib
+import itertools
+import random
+import traceback
+
+import numpy as np
+
+import main.game as _game_mod
+import main.player as _player_mod
+import main.pokemon as _pkm_mod
+import main.utils as _utils_mod
+from lib.const import ActionType, SwitchType, logType
+from main.game import Game
+from main.player import Player
+
+N_ACTIONS = 18
+MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12          # first id of each block
+LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
+DECIDED, TIMEOUT, ABORTED, CRASH = 'decided', 'timeout', 'aborted', 'crash'
+
+_MOVE_TYPES = (ActionType.Common, ActionType.Mega, ActionType.Z_Move)
+_ENGINE_MODULES = (_utils_mod, _pkm_mod, _game_mod, _player_mod)
+_MISSING = object()
+
+
+class IllegalAction(Exception):
+    """An action outside the mask (only raised when ``strict``; otherwise the first legal one is used)."""
+
+
+class Aborted(Exception):
+    """A built-in player handed in an action the engine refused.  ``Game.mainloop`` stops there too."""
+
+    def __init__(self, pid):
+        Exception.__init__(self, 'player %d made an invalid move' % pid)
+        self.pid = pid
+
+
+def _noop(*args, **kwargs):
+    return None
+
+
+@contextlib.contextmanager
+def engine_scope(rng):
+    """While open the engine's randomness is ``rng`` and its prints go nowhere; both are restored on exit."""
+    old = [(mod, mod.random, mod.__dict__.get('print', _MISSING)) for mod in _ENGINE_MODULES]
+    for mod, _, _ in old:
+        mod.random = rng
+        mod.print = _noop
+    try:
+        yield
+    finally:
+        for mod, rnd, prn in old:
+            mod.random = rnd
+            if prn is _MISSING:
+                mod.__dict__.pop('print', None)
+            else:
+                mod.print = prn
+
+
+@contextlib.contextmanager
+def player_scope():
+    """While open the engine modules have their own ``random`` back (the prints stay off).
+
+    A player the engine asks for a switch inside a turn (the ``in_turn``
+    callback of ``step``) runs while the engine's scope is open, and a
+    built-in player draws from ``random`` as the engine does: without this its
+    draws would come from the engine's generator, and a replay of the battle,
+    where nobody draws, would take another course.
+    """
+    old = [(mod, mod.random) for mod in _ENGINE_MODULES]
+    for mod, _ in old:
+        mod.random = random
+    try:
+        yield
+    finally:
+        for mod, rnd in old:
+            mod.random = rnd
+
+
+class EnvPlayer(Player):
+    """A seat of ``BattleEnv`` for an outside agent: its actions are handed in through ``step``.
+
+    Nothing here is ever asked directly; the env validates the actions it is given
+    with the engine's own ``check_valid_action`` / ``check_valid_switch``.
+    """
+
+    def gen_action(self):
+        raise RuntimeError('BattleEnv asks for actions through step()')
+
+    def gen_switch(self, switch_type):
+        raise RuntimeError('BattleEnv asks for switches through step() or the in_turn callback')
+
+
+def since(log, position):
+    """The events an ``EventLog`` got since ``position``, and the position they end at.
+
+    ``position`` is ``(turns archived, index in the turn in progress)``.  A
+    player that is asked for its decisions as the battle goes keeps such a
+    position and so reads every public event exactly once, the way the
+    environment does for ``BattleEnv.events``.
+    """
+    archived, offset = position
+    events = []
+    if archived < len(log.turns):
+        # a turn that was in progress got archived: its first ``offset`` events
+        # were reported already, from where it lay while it was in progress
+        events.extend(log.turns[archived][offset:])
+        events.extend(event for turn in log.turns[archived + 1:] for event in turn)
+        archived, offset = len(log.turns), 0
+    events.extend(log.turn[offset:])
+    return events, (archived, len(log.turn))
+
+
+class EventLog:
+    """What ``BattleLog`` is to the engine, without the text.
+
+    ``BattleLog.translate`` has two side effects the game depends on, and both are
+    kept here: an ability that is announced marks its Pokemon's ability as
+    revealed, and the first ``lose`` / ``surrender`` event names the loser (after
+    which nothing more is recorded).  The events are kept as
+    ``(actor, event, target, val, type)`` tuples, one list per turn.
+    """
+    latency = 0
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self, players=()):
+        self.loser = None
+        self.turn = []           # events of the turn being played
+        self.turns = []          # the lists of the turns before it
+
+    def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
+        if self.loser is not None:
+            return
+        self.turn.append((actor, event, target, val, type))
+        if type == logType.ability and actor is not None:
+            actor.ability_revealed = True
+        elif event in ('lose', 'surrender') and self.loser is None:
+            self.loser = actor.name
+
+    def step_print(self):
+        self.turns.append(self.turn)
+        self.turn = []
+
+
+def action_id(action, player):
+    """The 0..17 id of an engine action (as ``Player.gen_valid_action`` returns it)."""
+    if action['type'] == ActionType.Switch:
+        return SWITCH + action['item']
+    pivot = player.get_pivot()
+    move = action['item']
+    slot = move if isinstance(move, int) else next(
+        (i for i, m in enumerate(pivot.move_infos) if m is move), None)
+    if slot is None:                               # a Z move, or Struggle: known by name only
+        name = move.get('origin_name') or move['name']
+        slot = next((i for i, m in enumerate(pivot.move_infos) if m['name'] == name), 0)
+    return 4 * _MOVE_TYPES.index(action['type']) + slot
+
+
+def engine_action(aid):
+    """The engine action of an id, with the move still given by its number (the player validates it)."""
+    if aid >= SWITCH:
+        return {'type': ActionType.Switch, 'item': aid - SWITCH}
+    return {'type': _MOVE_TYPES[aid // 4], 'item': aid % 4}
+
+
+def _as_team(team):
+    """A team given as a preset id, a team sheet or a list of Pokemon."""
+    if isinstance(team, int):
+        from lib.read_team import read_team_by_id
+        return read_team_by_id(team)
+    if isinstance(team, str):
+        from lib.read_team import parse_team_sheet
+        return parse_team_sheet(team)
+    return list(team)
+
+
+def builtin_action(env, player):
+    """What a built-in player (Random / Alpha / Smart / Genius) does at the current decision point.
+
+    The player validates its own action; if the engine refuses it the game is
+    aborted, exactly as ``Game.mainloop`` would stop.
+    """
+    if env.kind == TURN:
+        action = player.gen_valid_action()
+    else:
+        action = player.gen_valid_switch(SwitchType.End_turn)
+    if env.game.end or action is None:
+        raise Aborted(player.pid)
+    return action
+
+
+def builtin_in_turn(env, pid):
+    """``in_turn`` callback for a built-in player: its own choice of the replacement."""
+    action = env.players[pid].gen_valid_switch(SwitchType.In_turn)
+    if env.game.end or action is None:
+        raise Aborted(pid)
+    return action
+
+
+class BattleEnv:
+    """One battle, played synchronously.
+
+    ``players`` are two ``Player`` objects: ``EnvPlayer`` for an agent acting from
+    outside, or any built-in AI (then feed it with ``builtin_action`` /
+    ``builtin_in_turn``).  After ``reset`` the env sits at the lead; every ``step``
+    plays on to the next decision point or to the end, and leaves in ``events``
+    what the engine logged on the way.  ``kind`` and ``to_act`` tell what is
+    pending (empty once the battle is over); ``outcome``, ``winner`` and ``error``
+    how it went.
+    """
+
+    def __init__(self, players, max_rounds=300, strict=False):
+        if len(players) != 2:
+            raise ValueError('a battle has two players')
+        game = Game(game_id=0, mode='online')      # the bare shell: no players, no thread, no draw from random
+        game.game_nums = 1
+        self.game = game
+        self.log = EventLog()
+        game.log = self.log
+        game.utils.log = self.log
+        game.call_switch = self._call_switch       # the engine asks here for a switch inside a turn
+        self.players = tuple(players)
+        game.players = list(self.players)
+        for pid, player in enumerate(self.players):
+            player.set_game(game, pid, game.env, self.log)
+        self.max_rounds = max_rounds
+        # strict: an action outside the mask and an engine exception are raised instead of handled
+        self.strict = strict
+        self.rng = random.Random(0)
+        self._in_turn = None
+        self._forced = None
+        self._run = None
+        self.kind, self.to_act, self.done = None, (), True
+        self.outcome = self.winner = self.error = self.aborted_by = None
+        self.trace = []
+        self.illegal = 0
+        self.events = []                           # the events of the last step
+        self._cursor = (0, 0)                      # how far into the log they were taken (see ``since``)
+
+    # ---------------------------------------------------------------- lifecycle
+    def reset(self, teams, seed=0):
+        """Start a battle between ``teams`` (preset ids, team sheets or lists of Pokemon).
+
+        The teams are stored as they were given, because ``replay`` needs them
+        untouched: teams given as Pokemon objects can not be replayed.
+        """
+        game, log = self.game, self.log
+        self.team_spec = tuple(teams)
+        self.seed = seed
+        self.rng = random.Random(seed)
+        self._in_turn = None
+        self._forced = None
+        self.error = self.aborted_by = None
+        self.outcome = self.winner = None
+        self.trace = []
+        self.illegal = 0
+        self.decisions = 0
+        self.events = []
+        self._cursor = (0, 0)
+        with engine_scope(self.rng):
+            teams = tuple(_as_team(team) for team in self.team_spec)
+            for player, team in zip(self.players, teams):
+                player.load_team(team)
+                for pkm in player.pkms:
+                    pkm.calc_stat(game.env)
+            log.reset()
+            game.env.reset()
+            game.moves, game.move_exist_pid, game.round_players = [], -1, []
+            game.Round = 0
+            game.end = False
+            game.status = _game_mod.WAIT
+        self.done = False
+        self._run = self._loop()
+        self.kind, self.to_act = next(self._run)
+        return self
+
+    def _loop(self):
+        """The battle as a coroutine: yields ``(kind, to_act)`` and takes ``{pid: engine action}`` back."""
+        game = self.game
+        lead = yield LEAD, (0, 1)
+        with engine_scope(self.rng):
+            for pid in (0, 1):
+                game.send(pid, lead[pid])
+            game.utils.match_up(game.env, game.round_players, game.moves)
+            game.reset_round()
+            game.Round = 1
+        done = False
+        while not done:
+            game.log.add(event='round', val=game.Round)
+            acts = yield TURN, (0, 1)
+            with engine_scope(self.rng):
+                for pid in (0, 1):
+                    game.send(pid, acts[pid])
+                done, to_switch = game.utils.step_turn(game, game.env, game.round_players, game.moves)
+                game.reset_round()
+                game.env.step(game.players, game.log)
+            while not done and len(to_switch) > 0:
+                acts = yield REPLACE, tuple(player.pid for player in to_switch)
+                with engine_scope(self.rng):
+                    round_players, moves = [], []
+                    for player in to_switch:
+                        round_players.append(player)
+                        moves.append(acts[player.pid])
+                    if len(to_switch) < 2:
+                        round_players.append(game.players[1 - to_switch[0].pid])
+                        moves.append(None)
+                    done, to_switch = game.utils.check_switch(game.env, round_players, moves)
+                    game.reset_round()
+            with engine_scope(self.rng):
+                game.utils.finish_turn(game.env, game.players)
+            game.log.step_print()
+            game.Round += 1
+            if not done and game.Round > self.max_rounds:
+                self._finish(TIMEOUT)
+                return
+        self._finish(DECIDED)
+
+    def _finish(self, outcome):
+        self.done = True
+        self.outcome = outcome
+        self.kind, self.to_act = None, ()            # nothing is pending any more
+        self.winner = None
+        if outcome == DECIDED:
+            for pid, player in enumerate(self.players):
+                if self.log.loser == player.name:
+                    self.winner = 1 - pid
+
+    def step(self, actions, in_turn=None):
+        """Play on from the current decision point.
+
+        ``actions`` maps every pid in ``to_act`` to an action id (0..17) or to an
+        engine action a built-in player returned.  ``in_turn(env, pid)`` is called
+        when the engine forces a switch inside a turn and returns the id of the
+        switch (one of ``env.action_mask(pid)``, which answers for that switch
+        while it is asked) or an engine action; without it the first living bench
+        Pokemon comes in.
+
+        Afterwards ``self.events`` holds every event logged since the previous
+        decision point, each exactly once, as ``(actor, event, target, val, type)``.
+        """
+        if self.done:
+            raise RuntimeError('the battle is over')
+        self._in_turn = in_turn
+        try:
+            try:
+                prepared = {pid: self._prepare(pid, actions[pid]) for pid in self.to_act}
+            except Aborted as exc:
+                self.aborted_by = exc.pid
+                self._finish(ABORTED)
+                return
+            self.trace.append((self.kind, {pid: aid for pid, (_, aid) in prepared.items()}))
+            self.decisions += len(prepared)
+            try:
+                self.kind, self.to_act = self._run.send({pid: act for pid, (act, _) in prepared.items()})
+            except StopIteration:
+                pass                                   # the loop has called _finish
+            except Aborted as exc:
+                self.aborted_by = exc.pid
+                self._finish(ABORTED)
+            except Exception:
+                if self.strict:
+                    raise
+                self.error = traceback.format_exc()
+                self._finish(CRASH)
+        finally:
+            self._in_turn = None
+            self._drain()
+
+    def _drain(self):
+        """Make ``self.events`` the events logged since the last decision point."""
+        self.events, self._cursor = since(self.log, self._cursor)
+
+    def _prepare(self, pid, action):
+        """``(engine action, id)`` for what player ``pid`` does now."""
+        player = self.players[pid]
+        if not isinstance(action, int):
+            # a built-in player's own action: it validated that itself
+            if self.game.end or action is None:
+                raise Aborted(pid)
+            return action, action_id(action, player)
+        mask = self.action_mask(pid)
+        if not mask[action]:
+            if self.strict:
+                raise IllegalAction('player %d: action %d is not legal now' % (pid, action))
+            self.illegal += 1
+            action = int(np.flatnonzero(mask)[0])
+        act = engine_action(action)
+        with engine_scope(self.rng):
+            if self.kind == TURN:
+                ok = player.check_valid_action(act)
+            else:
+                ok = player.check_valid_switch(act, common_action=False)
+        if not ok:
+            raise IllegalAction('player %d: the mask allowed action %d, the engine does not' % (pid, action))
+        return act, action
+
+    def _call_switch(self, player):
+        """``Game.call_switch``: the engine forces ``player`` to switch inside a turn."""
+        if sum(player.alive) <= 1:
+            return
+        pid = player.pid
+        self._forced = pid                      # action_mask(pid) answers for this switch while it is asked
+        try:
+            if self._in_turn is None:
+                action = {'type': ActionType.Switch,
+                          'item': next(i for i, alive in enumerate(player.alive) if alive and i != player.pivot)}
+                aid = SWITCH + action['item']
+            else:
+                with player_scope():                # the player's own randomness, not the engine's
+                    action = self._in_turn(self, pid)
+                if isinstance(action, int):
+                    if not self.action_mask(pid)[action]:
+                        if self.strict:
+                            raise IllegalAction('player %d: action %d is not a legal switch now' % (pid, action))
+                        self.illegal += 1
+                        action = int(np.flatnonzero(self.action_mask(pid))[0])
+                    aid = action
+                    action = engine_action(action)
+                else:
+                    if self.game.end or action is None:
+                        raise Aborted(pid)
+                    aid = action_id(action, player)
+        finally:
+            self._forced = None
+        self.trace.append((IN_TURN, pid, aid))
+        self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None], check=False)
+
+    # ---------------------------------------------------------------- what the agent sees
+    @property
+    def round(self):
+        return self.game.Round
+
+    def state(self, pid):
+        """The public observation of player ``pid``: exactly ``Game.get_state``."""
+        return self.game.get_state(pid)
+
+    def action_mask(self, pid):
+        """``bool[18]``: the action ids player ``pid`` may choose now.
+
+        In a turn they are exactly what the engine's ``check_valid_action``
+        accepts, in a canonical form: with no usable move the engine takes any
+        move id as Struggle, and only ``MOVE`` stands for it.
+
+        Inside the ``in_turn`` callback of the player the engine asks that is the
+        forced switch (``in_turn_mask``); for the other player it is empty.
+        """
+        if self._forced is not None:
+            return self.in_turn_mask(pid) if pid == self._forced else np.zeros(N_ACTIONS, dtype=bool)
+        mask = np.zeros(N_ACTIONS, dtype=bool)
+        player = self.players[pid]
+        if self.kind == TURN:
+            pivot = player.get_pivot()
+            n = len(pivot.move_infos)
+            usable = [i for i in range(n) if pivot.move_mask[i]]
+            if not usable:
+                mask[MOVE] = True                  # Struggle: and switching out is still allowed
+            else:
+                mega = bool(player.mega[player.pivot])
+                for i in usable:
+                    mask[MOVE + i] = True
+                    if mega:
+                        mask[MEGA + i] = True
+                    if pivot.z_mask[i]:
+                        mask[Z_MOVE + i] = True
+            if pivot.can_switch:
+                mask[SWITCH:] = self.switch_mask(pid)
+        else:
+            mask[SWITCH:] = self.switch_mask(pid)
+        return mask
+
+    def switch_mask(self, pid):
+        """``bool[6]``: the team slots player ``pid`` may switch to now (the lead: all six)."""
+        player = self.players[pid]
+        return np.array([bool(alive) and (slot != player.pivot or self.kind == LEAD)
+                         for slot, alive in enumerate(player.alive)], dtype=bool)
+
+    def in_turn_mask(self, pid):
+        """``bool[18]`` for a switch the engine forces inside a turn: the living bench slots only.
+
+        This is what the ``in_turn`` callback of ``step`` chooses from; a trapped
+        Pokemon can still be switched out this way, as in ``Game.call_switch``.
+        """
+        player = self.players[pid]
+        mask = np.zeros(N_ACTIONS, dtype=bool)
+        mask[SWITCH:] = [bool(alive) and slot != player.pivot for slot, alive in enumerate(player.alive)]
+        return mask
+
+    def random_action(self, pid, rng):
+        """A uniformly random legal action id for player ``pid``."""
+        return int(rng.choice(np.flatnonzero(self.action_mask(pid))))
+
+    def builtin_actions(self):
+        """What every built-in player in ``to_act`` does now: the ``actions`` of the next ``step``.
+
+        A built-in player that hands in an invalid action aborts the battle
+        (``done`` is set and ``{}`` is returned), as ``Game.mainloop`` would stop.
+        """
+        actions = {}
+        for pid in self.to_act:
+            try:
+                actions[pid] = builtin_action(self, self.players[pid])
+            except Aborted as exc:
+                self.abort(exc.pid)
+                return {}
+        return actions
+
+    def abort(self, pid):
+        """End the battle as aborted by player ``pid``: it handed in an action the engine rejects."""
+        self.aborted_by = pid
+        self._finish(ABORTED)
+
+    def potential(self, pid):
+        """How much of the team of player ``pid`` is left: the sum of its six HP fractions over 6."""
+        player = self.players[pid]
+        return sum(pkm.HP / float(pkm.maxHP) for pkm in player.pkms) / len(player.pkms)
+
+    # ---------------------------------------------------------------- replay
+    def replay(self, teams=None):
+        """Play this battle again from the start on fresh seats and return the new ``BattleEnv``.
+
+        Only a battle that ended ``decided`` or ``timeout`` can be replayed: one
+        that was aborted or crashed has no complete record.  ``teams`` is needed
+        when the teams were given as Pokemon objects.
+        """
+        if teams is None:
+            if not all(isinstance(t, (int, str)) for t in self.team_spec):
+                raise ValueError('teams given as Pokemon objects can not be replayed: pass fresh ones')
+            teams = self.team_spec
+        return replay(self.trace, teams, self.seed, self.max_rounds)
+
+
+def replay_with(trace, teams, visit, seed=0, max_rounds=300):
+    """Replay a recorded ``trace`` (see ``BattleEnv.trace``) from the start on fresh seats, strictly.
+
+    ``visit(env, pid, in_turn, action)`` is called at every decision point, right
+    before the recorded action (its id) is taken: once for every player to act,
+    and inside the ``in_turn`` callback for a switch the engine forces.  Any
+    deviation raises.
+    """
+    env = BattleEnv([EnvPlayer(), EnvPlayer()], max_rounds, strict=True).reset(teams, seed)
+    entries = iter(trace)
+    while not env.done:
+        entry = next(entries, None)
+        if entry is None:
+            raise ValueError('the trace ends before the battle does')
+        kind, acts = entry
+        if kind != env.kind or set(acts) != set(env.to_act):
+            raise ValueError('the trace has %r, the battle is at %r' % (entry[:2], (env.kind, env.to_act)))
+        forced = []
+        for entry in entries:
+            if entry[0] != IN_TURN:
+                entries = itertools.chain([entry], entries)
+                break
+            forced.append(entry[2])
+        for pid in env.to_act:
+            visit(env, pid, False, acts[pid])
+        feed = iter(forced)
+
+        def in_turn(e, pid):
+            action = next(feed)
+            visit(e, pid, True, action)
+            return action
+
+        env.step(acts, in_turn=in_turn if forced else None)
+    if next(entries, None) is not None:
+        raise ValueError('the trace goes on after the battle ended')
+    return env
+
+
+def replay(trace, teams, seed=0, max_rounds=300):
+    """Play a recorded ``trace`` (see ``BattleEnv.trace``) from the start; any deviation raises."""
+    return replay_with(trace, teams, lambda env, pid, in_turn, action: None, seed, max_rounds)
+
+
+def scripted(trace):
+    """A trace cut per player: ``actions[pid]`` their engine actions in order (moves by number),
+    ``forced[pid]`` the switches the engine forced inside turns."""
+    actions, forced = [[], []], [[], []]
+    for entry in trace:
+        if entry[0] == IN_TURN:
+            forced[entry[1]].append(engine_action(entry[2]))
+        else:
+            for pid, aid in entry[1].items():
+                actions[pid].append(engine_action(aid))
+    return actions, forced

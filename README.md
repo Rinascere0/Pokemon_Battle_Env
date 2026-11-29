@@ -131,6 +131,7 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `run.py` | Interactive launcher |
 | `main/` | Game loop, UI client, server, players |
 | `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer`, `lib/genius_ai/` the reading AI behind `GeniusPlayer` |
+| `ai/` | The neural player: training environment, observation encoder, network and `NetPlayer`, the `collect.py` and `train.py` command lines, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
 | `tools/` | `ai_arena.py`: headless AI vs. AI benchmark; `ai_league.py`: the characters of the reading AI against each other, one table |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
 | `data/` | Static game data (e.g. dex, moves) and the usage statistics the AIs use to guess a foe's moveset (`moveset.py`) |
