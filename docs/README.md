@@ -1,0 +1,21 @@
+# 文档
+
+仓库里除根目录 [`README.md`](../README.md) 以外的文档都在这里，多数是中文的。
+
+| 文档 | 内容 |
+|---|---|
+| [`CHANGELOG.md`](CHANGELOG.md) | 已经修掉的问题：按日期倒序、按提交分组，每条写症状、原因、修复后的行为和守住它的回归测试 |
+| [`PENDING_ISSUES.md`](PENDING_ISSUES.md) | 发现了、能复现、还没有修的问题：会崩溃的、规则错误、AI、接口与工程 |
+| [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
+| [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
+| [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
+| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构提案，没有动代码：把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十个痛点、新设计、现有类和函数的迁移对照表、分阶段的路线 |
+| [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
+| [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
+| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张），另外三张是早期浅色界面的 |
+
+## 约定
+
+- 根目录只放 `README.md`，其余文档都放在 `docs/` 下，新文档加进上面的表。`ai/` 是 AI 的文档，那一目录有自己的说明；`plans/` 是分析和方案；示例、截图这类文档附带的文件放在 `assets/` 下，按用途再分子目录。
+- 修掉一个问题：把它从 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 挪到 [`CHANGELOG.md`](CHANGELOG.md)。
+- 代码和数据不放进来。AI 用来猜对方配招的使用率统计 `moveset.py` 在 `data/` 下（它原来放在 `docs/` 里）。

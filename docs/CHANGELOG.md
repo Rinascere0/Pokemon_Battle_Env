@@ -1,0 +1,102 @@
+# 更新日志
+
+记录已经修掉的问题：按日期倒序、按提交分组，每条写修复前的症状、原因、修复后的行为和守住它的回归测试。
+
+新功能不记在这里（AI 的文档在 [`ai/`](ai/)：策略 AI 见 [`SMART_AI.md`](ai/SMART_AI.md)，先读 AI 见 [`GENIUS_AI.md`](ai/GENIUS_AI.md)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
+
+## 2026-11-29
+
+四个引擎提交，每批带自己的回归测试：
+
+| 提交 | 内容 | 回归测试 |
+|------|------|----------|
+| `34e8231` | 锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常的日志 | `tests/test_engine_moves.py` |
+| `d8224ea` | Flying Press、Rage、Uproar、Sparkling Aria、三个牙齿招 | `tests/test_engine_moves.py` |
+| `4676435` | Unaware、Shield Dust、两个拼错的特性名 | `tests/test_engine_abilities.py` |
+| `8168b7e` | Mold Breaker / Teravolt / Turboblaze | `tests/test_engine_mold_breaker.py` |
+
+### `34e8231` — Uproar and the rampages last the right number of turns, Freeze-Dry works
+
+**锁定类招式多锁一回合**
+
+- 修复前：Outrage / Petal Dance / Thrash 和 Uproar 都把使用者锁 4 回合。
+- 原因：`Utils.effect_move`（`main/utils.py`）在累加锁定回合数之前就做判断，差了一回合。
+- 现在：Outrage / Petal Dance / Thrash 持续 2 或 3 回合（各一半），结束后陷入混乱；Uproar 固定 3 回合。
+
+**Uproar 不防睡眠**
+
+- 修复前：`env.uproar` 只写不读，Uproar 除了锁 4 回合之外没有任何效果。
+- 现在：Uproar 持续期间场上没有宝可梦能睡着，催眠技和 Rest 都失败；第一次使用时把场上睡着的宝可梦叫醒；第三回合末结束，招式没有完整执行（被守住、被免疫）时立即结束。状态记在 `vstatus['uproar']` 上，`env.uproar` 已删除。
+
+**Freeze-Dry 对水系不克制**
+
+- 修复前：Freeze-Dry 是普通的冰招，对水系减半。
+- 原因：引擎和旧 AI 的三份 `calc_type_buff`（`lib/functions.py`、`lib/tool.py`、`lib/tool2.py`）都拿 `Freeze Dry` 去比招式名，而招式数据里写的是 `Freeze-Dry`，从来匹配不上。
+- 现在：对水系 2 倍克制。
+
+**治愈异常时的日志**
+
+- 修复前：显示 `brn was cured!` 这样的状态码。
+- 现在：`X's burn was cured!`、`X's poison was cured!`、`X's paralysis was cured!`、`X woke up!`、`X thawed out!`（`main/log.py`）。
+
+测试：`tests/test_engine_moves.py` 新增 9 个，共 22 个。
+
+### `d8224ea` — Flying Press, Rage, Uproar, Sparkling Aria and the Fang moves work
+
+**Flying Press 命中即崩**
+
+- 修复前：只要打到不是免疫的目标就抛 `KeyError: 15`。
+- 原因：飞行相性那一半用类型的编号 `Attr.Flying` 去查相性表，而 `get_attr_fac` 要的是类型名。
+- 现在：按格斗相性 × 飞行相性计算，对鬼系无效。旧 AI 的两份副本一并修正。
+
+**Rage / Sparkling Aria / Uproar 一用就崩**
+
+- 修复前：抛 `KeyError`，它们要写的 volatile 状态在 `vstatus` 里没有位置。
+- 现在：Rage 使用后，被对方的招式每命中一次攻击升 1 级，换下即结束；Sparkling Aria 治愈目标的灼伤，其他异常不动；Uproar 不再报错。
+
+**火焰牙 / 冰牙 / 雷电牙没有追加效果**
+
+- 修复前：不崩，但 10% 烧伤 / 冰冻 / 麻痹和 10% 畏缩从来不判定，因为 `effects += ['secondaries']` 加进去的是字符串。
+- 现在：两个追加效果都会判定，Serene Grace 把几率翻倍。
+
+测试：新增 `tests/test_engine_moves.py`，13 个。
+
+### `4676435` — Unaware works, Shield Dust no longer raises, two misspelled abilities
+
+**Unaware 完全无效**
+
+- 原因：`Utils.use_move` 对双方能力值算两遍，第二遍（招式真正结算用的那遍）丢了 `raw` 参数。
+- 现在：Unaware 忽略对方的攻 / 防 / 特攻 / 特防等级；速度、命中、闪避等级照常计算；混乱自击按自己强化后的能力值计算。
+
+**Shield Dust 挡下追加效果时报错**
+
+- 修复前：抛 `TypeError`，日志的关键字写成了 `log=`；而且对没有追加效果的招式也会提示。
+- 现在：改回 `type=`，只在招式确实有追加效果时提示。
+
+**无视名单里两个特性名拼错**
+
+- 修复前：`'Multi Scale'`、`'Pastel Veil '` 和图鉴对不上，Multiscale 和 Pastel Veil 从来没有被 Mold Breaker 无视过。
+- 现在：改成 `Multiscale`、`Pastel Veil`。
+
+测试：新增 `tests/test_engine_abilities.py`，16 个。
+
+### `8168b7e` — Mold Breaker: damaging moves ignore the foe's ability again
+
+- 修复前：Mold Breaker 的 Excadrill 用 Earthquake 打 Levitate 的 Latias-Mega，提示 "It didn't effect"。Teravolt、Turboblaze 相同。
+- 原因：`use_move` 第二遍重算能力值时没有带 `moldbreak`，目标特性被重新打开；另外 `Pokemon.calc_stat` 判断的是已经被置空的 `self.ability`，应该看 `current_ability`。
+- 现在：攻击招式结算期间目标特性被关掉，招式结束以及 U-turn / 红牌强制换人之前恢复；`switch_on` 里 Trace 读 `current_ability`。只对攻击招式生效。
+
+测试：新增 `tests/test_engine_mold_breaker.py`，19 个。
+
+### `2500aaa` 里顺带修的测试
+
+`tests/test_genius_ai.py` 的两个"信念学习"测试会随机失败。现在用固定种子回放，并把 AI 的时间预算设成无限：只播种不够，AI 的采样数还会随机器负载变化。
+
+这四个引擎提交之后，引擎测试共 57 个，AI 测试 102 个。
+
+## 2026-11-28
+
+- `46198d2`：补上缺失的魔尼尼（Mime Jr.）背面动态图。
+- `fc140b0`：把 22 个损坏的精灵图文件换成真实的动态图。另有 16 个服务器上没有，见 `PENDING_ISSUES.md` 第 18 条。
+- `9a11a81`：补上缺失的窗口图标和花蓓蓓（Flabebe）背面图。
+- `c353eee`：对战进行中也能点认输按钮。

@@ -1,0 +1,725 @@
+# 待修问题
+
+已经发现、能复现、但还没有修的问题。修掉一条，就把它挪到 [`CHANGELOG.md`](CHANGELOG.md)。
+
+每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法。标注"验证"的结论都是 2026-11-29 在提交 `2500aaa` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
+
+第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`2007de6`，引擎文件和 `2500aaa` 相同），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。这份清单不代表引擎的全部问题。
+
+## 总览
+
+| 编号 | 问题 | 类别 | 预置队伍里 |
+|------|------|------|------------|
+| 1 | Nightmare 一用就崩 | 崩溃 | 无 |
+| 2 | Tough Claws 的宝可梦混乱自击时崩溃 | 崩溃 | `team/17` |
+| 3 | 极巨化形态体重为 0，Heavy Slam 除零 | 崩溃 | 无（没有极巨化目标） |
+| 4 | `team/41` 解析失败 | 崩溃 | 41 号本身 |
+| 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
+| 6 | Yawn 完全无效 | 规则错误 | 无 |
+| 7 | 睡着的宝可梦不能用 Snore | 规则错误 | 无 |
+| 8 | 持续 1 回合的混乱没有任何效果 | 规则错误 | 1 套（Outrage） |
+| 9 | 锁定类招式被打断时不结束 | 规则错误 | 1 套（Outrage） |
+| 10 | Fly 蓄力回合能被打，攻击之后一直打不到 | 规则错误 | 4 套 |
+| 11 | 第二次日光束要三回合 | 规则错误 | 3 套 |
+| 12 | 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条） | 已撤销 | — |
+| 13 | Uproar 每回合都扣 PP | 规则错误 | 无 |
+| 14 | 旧的 AlphaPlayer / BetaPlayer 被锁招时可能选出非法招式 | AI | 1 套（Outrage） |
+| 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
+| 16 | `Game.get_state` 返回的能力值可能是旧的 | 接口 | — |
+| 17 | 仓库没有 `.gitignore` | 工程 | — |
+| 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
+| 19 | Moody 的宝可梦在场过一个回合就崩 | 崩溃 | 无 |
+| 20 | Download 的宝可梦一入场就崩 | 崩溃 | 无 |
+| 21 | Toxic Boost 的宝可梦用物理招就崩 | 崩溃 | 无 |
+| 22 | Normalize 的宝可梦用任何招式都崩 | 崩溃 | 无 |
+| 23 | Harvest 的宝可梦吃过树果后回合结束就崩 | 崩溃 | 无 |
+| 24 | Future Sight / Doom Desire 一用就崩 | 崩溃 | 无 |
+| 25 | Baneful Bunker 被接触招式打到时崩 | 崩溃 | 无 |
+| 26 | 幻术的宝可梦受间接伤害时崩 | 崩溃 | 无 |
+| 27 | Z-Memento、Z-Parting Shot 崩溃 | 崩溃 | 无 |
+| 28 | Encore 结束后仍被锁在原来那一招 | 规则错误 | 1 套 |
+| 29 | Destiny Bond 用过之后一直有效 | 规则错误 | 无 |
+| 30 | Lock-On / Mind Reader 没有效果 | 规则错误 | 无 |
+| 31 | Taunt 只拦住两个回合 | 规则错误 | 21 套 |
+| 32 | Torment 和 Attract 不起作用 | 规则错误 | 无 |
+| 33 | Focus Punch 没有蓄力回合 | 规则错误 | 无 |
+| 34 | Truant 不生效 | 规则错误 | 无 |
+| 35 | Hyper Beam 这类招式没有硬直回合 | 规则错误 | 无 |
+| 36 | Struggle 打不到幽灵，也没有反伤 | 规则错误 | 没 PP 时 |
+| 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
+| 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
+| 39 | Pain Split 把 HP 变成小数 | 规则错误 | 8 套 |
+| 40 | No Guard 下所有招式必定 miss | 规则错误 | 无 |
+| 41 | Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果 | 规则错误 | 4 套 |
+| 42 | Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果 | 规则错误 | 2 套 |
+| 43 | 另外 22 个变化招式没有任何处理 | 规则错误 | 1 套 |
+| 44 | 威力为 0 的攻击招式只打 1 点伤害 | 规则错误 | 无 |
+| 45 | 暴击不无视能力等级和墙 | 规则错误 | 每一局 |
+| 46 | Sacred Sword 等招式不无视对方的强化 | 规则错误 | 11 套 |
+| 47 | 场地的数值用的是第八世代的 | 规则错误 | 无 |
+| 48 | 基础暴击率和混乱自击率用的是第六世代的值 | 规则错误 | 每一局 |
+| 49 | 命中和闪避等级用了能力等级的公式 | 规则错误 | 每一局 |
+| 50 | 伤害随机数不是 16 档 | 规则错误 | 每一局 |
+| 51 | Shadow Tag 和 Magnet Pull 不困人 | 规则错误 | 2 套 |
+| 52 | Sturdy 没有实现 | 规则错误 | 无 |
+| 53 | Imposter 没有实现 | 规则错误 | 无 |
+| 54 | Sand Force 无效，也不免疫沙暴伤害 | 规则错误 | 2 套 |
+| 55 | Reckless 无效 | 规则错误 | 无 |
+| 56 | Hustle 不加攻击 | 规则错误 | 无 |
+| 57 | Big Pecks 保护的是攻击 | 规则错误 | 无 |
+| 58 | Cute Charm 永远不触发 | 规则错误 | 无 |
+| 59 | Oblivious 不拦截挑拨和着迷 | 规则错误 | 无 |
+| 60 | Snow Cloak 拼成了 Snow Clock | 规则错误 | 无 |
+| 61 | 清净之躯等特性不挡黏黏网 | 规则错误 | 1 套 |
+| 62 | 冰属性会被冻结，电属性会被麻痹 | 规则错误 | 冰系 / 电系 |
+| 63 | 冰冻时用能解冻的招式只提示不解冻 | 规则错误 | 18 套带这些招式 |
+| 64 | 精神场地挡下了负先制的招式 | 规则错误 | 无 |
+| 65 | Coba Berry 挂错了属性 | 规则错误 | 无 |
+| 66 | 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败 | 规则错误 | 5 套 |
+| 67 | AI 对"对方刚上场"的判断和引擎不一致 | AI | — |
+| 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
+| 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
+| 70 | Smart AI 没有把挣扎算进对方的行动 | AI | — |
+| 71 | `Game.get_state` 的三个问题 | 接口 | — |
+| 72 | 联机时服务器和客户端会执行对方发来的字符串 | 接口 | 联机模式 |
+| 73 | 口令明文传输并打印；对局线程没有异常兜底 | 接口 | 联机模式、卡死 |
+| 74 | 回放是不带版本号的 pickle 快照 | 接口 | 回放 |
+| 75 | 新建一局会消耗全局随机数 | 接口 | — |
+| 76 | 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里 | AI | 对 14、49、51 号连首发都选不出 |
+| 77 | `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子 | 文档 | — |
+
+## 一、会崩溃的（对局直接中断）
+
+### 1. Nightmare 一用就崩
+
+- 症状：对睡着的对手使用 Nightmare 就抛 `TypeError: string indices must be integers`，对局中断。
+- 位置：`main/pokemon.py`，`Pokemon.add_vstate` 的 nightmare 分支。`if self.status['slp'] > 0:` 把状态码当字典用。
+- 规则：Nightmare 只对睡着的宝可梦有效。睡着期间每回合结束损失 1/4 最大 HP，醒来即结束。
+- 影响：51 套预置队伍里没有带它的，自定义队伍会踩到。
+- 连带：这一处修好后还有第二个问题。醒着的宝可梦身上若带着噩梦，回合结束照样扣 1/4 HP。这一条是给醒着的 Snorlax 直接设上噩梦验证的。
+- 验证：Gengar 对睡着的 Snorlax 用 Nightmare。
+
+### 2. Tough Claws 的宝可梦混乱自击时崩溃
+
+- 症状：抛 `TypeError: argument of type 'NoneType' is not iterable`。
+- 位置：`main/utils.py`，`Utils.calc_dmg`。`flag = move['flags']` 之后有 `'contact' in flag`，而混乱自击用的 `ConfusionHit` 的 `flags` 是 `None`。
+- 规则：Tough Claws 只增强接触类招式，和混乱自击无关。
+- 影响：预置队伍 `team/17` 带 Tough Claws，要它同时处于混乱才会触发。
+- 连带：Mega Launcher、Strong Jaw、Reckless 读 `flag` 的写法相同，按代码看也会崩，没有单独验证。
+- 验证：Binacle（Tough Claws）带着混乱，固定随机数抽到自击时使用 Slash。
+
+### 3. 极巨化形态体重为 0，Heavy Slam 除零
+
+- 症状：对 `*-Gmax` 形态用 Heavy Slam 或 Heat Crash，抛 `ZeroDivisionError: division by zero`。
+- 位置：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0；`Utils.calc_dmg` 里是 `user.weight / target.weight`。
+- 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析。从图鉴里随机抽形态的工具和测试会踩到。
+- 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam。
+
+### 4. 预置队伍 `team/41` 解析失败
+
+- 症状：`read_team_by_id(41)` 抛 `TeamParseError`，信息里是 `'gastrodoneast'`。`read_team(tid=0)` 是随机抽一套预置队伍，抽到 41 号（51 套里的 1 套，约 2%）就直接出错。`tools/ai_arena.py` 遇到它会跳过并打印 `skipping preset team 41`。
+- 位置：`team/41` 里的 `Gastrodon-East`，解析在 `lib/read_team.py` 的 `parse_team_sheet`。
+- 影响：用随机预置队伍开的对局和基准会偶发失败。
+
+### 19. Moody 的宝可梦在场过一个回合就崩
+
+- 症状：带 Moody 的宝可梦在场过一个回合，回合结束时抛 `TypeError: sample() missing 1 required positional argument: 'k'`，对局中断。
+- 位置：`main/pokemon.py`，`Pokemon.end_turn` 的 Moody 分支，`random.sample([...])` 少传了抽几个。
+- 规则：回合结束时随机把一项能力升 2 级，再随机把另一项降 1 级。
+- 影响：预置队伍里没有。
+- 验证：Mew 带 Moody 用一次 Tackle，回合结束即崩。
+
+### 20. Download 的宝可梦一入场就崩
+
+- 症状：首发带 Download，开局就抛 `AttributeError: 'Pokemon' object has no attribute 'SpD'`。
+- 位置：`main/utils.py`，`Utils.switch_on` 的 Download 分支，`target.Def > target.SpD`；属性名是 `Sdef`。
+- 规则：入场时比较对方的防御和特防，防御高就把自己的特攻升 1 级，否则升攻击（相同也升攻击）。
+- 影响：预置队伍里没有。Porygon2、Porygon-Z 常带这个特性。
+- 验证：Mew 带 Download 作为首发。
+
+### 21. Toxic Boost 的宝可梦用物理招就崩
+
+- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'poison'`。
+- 位置：`main/utils.py`，`Utils.calc_dmg` 的 Toxic Boost 分支，`user.poison or user.toxic`。宝可梦身上没有这两个属性，应该看 `status`。
+- 规则：中毒或剧毒时，物理招式威力 ×1.5。
+- 影响：预置队伍里没有。
+- 验证：Mew 带 Toxic Boost 用 Tackle。
+
+### 22. Normalize 的宝可梦用任何招式都崩
+
+- 症状：抛 `TypeError: can't multiply sequence by non-int of type 'float'`。
+- 位置：`main/utils.py`，`Utils.resolve_move` 的 Normalize 分支写成了 `sk_type *= 1.2`，本意是给威力乘 1.2。
+- 规则：自己的招式全部变成一般属性，威力 ×1.2。
+- 影响：预置队伍里没有。
+- 验证：Mew 带 Normalize 用 Tackle。
+
+### 23. Harvest 的宝可梦吃过树果后回合结束就崩
+
+- 症状：抛 `TypeError: argument of type 'method' is not iterable`。
+- 位置：`main/pokemon.py`，`Pokemon.end_turn` 的 Harvest 分支，`'Berry' in self.use_item`。`use_item` 是方法，应该看 `used_item`。
+- 规则：回合结束时有 50% 概率拿回本局用掉的树果，大晴天下是 100%。
+- 影响：预置队伍里没有。
+- 验证：Mew 带 Harvest 和 Sitrus Berry，被打到半血以下、吃过树果之后的那个回合结束。
+
+### 24. Future Sight / Doom Desire 一用就崩
+
+- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'future'`。
+- 位置：`main/pokemon.py`，`Pokemon.add_future`。`self.future` 只在 `reset()`（换下）里初始化，`__init__` 里没有；也没有任何代码结算它。
+- 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定。
+- 影响：预置队伍里没有。
+- 验证：Mew 用 Future Sight。
+
+### 25. Baneful Bunker 被接触招式打到时崩
+
+- 症状：用 Baneful Bunker 的当回合，对方用接触招式来打，抛 `TypeError: add_status() missing 1 required positional argument: 'env'`。
+- 位置：`main/utils.py`，`Utils.check_useful` 的守住判定，`user.add_status('psn')` 少传了 `env`。
+- 规则：守住的那一回合，用接触招式攻击的一方中毒。
+- 影响：预置队伍里没有。
+- 验证：Mew 用 Baneful Bunker，对方用 Tackle。
+
+### 26. 幻术的宝可梦受间接伤害时崩
+
+- 症状：带 Illusion 的宝可梦在回合结束吃中毒、灼伤、天气这类间接伤害时抛 `TypeError: can only concatenate str (not "NoneType") to str`，对局中断。由对方造成的间接伤害（反伤、凸凸头盔）不崩，但会解除幻术。
+- 位置：`main/pokemon.py`，`Pokemon.damage` 的 Illusion 分支。它不看有没有攻击者，就把 `actor=user` 交给日志，而间接伤害的 `user` 是 `None`。
+- 规则：幻术只在被招式直接造成伤害时解除；中毒、灼伤、天气、反伤这类间接伤害不解除。
+- 影响：预置队伍里没有。Zoroark 一中毒或一碰上沙暴，对局就卡死。
+- 验证：Snorlax 带 Illusion，被下了毒，回合结束即崩。
+
+### 27. Z-Memento、Z-Parting Shot 崩溃
+
+- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'slotCondition'`。
+- 位置：`main/utils.py`，`Utils.resolve_move` 里 Z 力量效果 `healreplacement` 的分支，`user.slotCondition['heal'] = True`。这个状态记在 `env.slot_condition` 里，宝可梦身上没有这个属性。
+- 规则：Z-Memento、Z-Parting Shot 在原有效果之外，让之后换上来的宝可梦回满 HP 并解除异常。
+- 影响：预置队伍里没有。
+- 验证：Mew 带 Parting Shot，用 Z-Parting Shot。
+
+## 二、规则错误
+
+### 5. Rest 带着异常也回满血
+
+- 症状：烧伤的 Snorlax 半血时用 Rest，提示 "is already burned!"，异常还在，HP 却回满了。
+- 位置：`Pokemon.add_status` 对"已经有异常"也返回 `True`，那里留着一句 `TODO: Differ between return True and Nolog`。`Utils.effect_move` 里 Rest 写的是 `elif user.add_status('slp', env): user.heal(perc=1)`。
+- 规则：带着其他异常时 Rest 失败，不回复。
+- 影响：预置队伍 1 套带 Rest，实战里很常见。
+- 建议：`add_status` 在"已经有异常"时返回 `False`。
+- 相关：Rest 的睡眠回合数和普通睡眠一样随机（1–3 回合），游戏里固定 2 回合。这一条是读代码确认的。
+
+### 6. Yawn 完全无效
+
+- 症状：被用了 Yawn 的一方什么都不发生。没有日志，之后几回合也不会睡着。
+- 位置：`Pokemon.add_vstate` 把 `vstatus['yawn']` 设成 2（时长来自招式数据），但回合末递减的名单 `vstatus_turn`（`lib/const.py`）里没有 `yawn`，也没有任何代码读它。`main/log.py` 也没有它的文案。
+- 规则：目标这一回合不睡，下一回合结束时睡着。
+- 影响：预置队伍里没有带它的。
+
+### 7. 睡着的宝可梦不能用 Snore
+
+- 症状：睡着的 Slowbro 选 Snore，只显示 "is fast asleep"，不造成伤害。
+- 位置：`Utils.resolve_move` 的睡眠判定只放行 Sleep Talk。
+- 规则：Snore 只能在睡着时使用，有伤害，30% 畏缩。
+- 影响：预置队伍里没有带它的。
+
+### 8. 持续 1 回合的混乱没有任何效果
+
+- 症状：混乱的持续回合数随机 1–4。抽到 1（25%）时，施加混乱的那一回合末就被清零。较慢的一方用 Confuse Ray 时，对方这一回合已经行动过，结果等于没有被混乱。Outrage 结束后的疲劳混乱同理，四分之一是无效的。
+- 位置：`Pokemon.add_vstate`（`turn = random.randint(1, 4)`）和 `Pokemon.end_turn`（当回合末就递减）。
+- 规则：持续回合数从下一回合开始算。
+- 验证：Quiet 的 Gengar 对更快的 Jolteon 用 Confuse Ray。随机数固定在 0.05（抽到 1 回合）时，回合结束后混乱已经是 0；固定在 0.95（4 回合）时还剩 3。
+
+### 9. 锁定类招式被打断时不结束
+
+- 症状：Outrage 的第二回合全身麻痹，第三回合仍被锁着继续出 Outrage，直到打满回合数才结束并陷入混乱。
+- 位置：`Utils.resolve_move`。畏缩、睡眠、冰冻、麻痹、混乱自击、没有命中这几个分支直接返回，不动锁定。
+- 规则（第五到第七世代）：Outrage 因为没有成功而中断时就结束，包括没命中、睡眠、麻痹、冰冻、畏缩、被守住、被免疫。Uproar 没有完整执行时使用者立刻安静下来。守住和免疫这两种引擎已经处理了。
+- 验证：只复现了"全身麻痹"一种。其余几种按代码走的是同一条路径，没有单独验证。
+
+### 10. Fly 蓄力回合能被打，攻击之后一直打不到
+
+- 症状：Gyarados 用 Fly，第一回合（蓄力）就被 Iron Head 打掉血。第二回合攻击落地之后，接下来几回合对方的 Iron Head 一直是 "It didn't effect"，直到 Gyarados 再次用 Fly 或被换下。
+- 位置：`Utils.check_useful` 对 `off_field` 的设置和判断。
+- 规则：蓄力回合在场外，多数招式打不到。攻击回合落地，之后恢复正常。
+- 影响：预置队伍 4 套带 Fly。Smart AI 是按这个实际行为建模的，修引擎时要同步。
+- 例外（修的时候要对上）：蓄力回合里能打到它的招式。Fly / Bounce 是 Thunder、Hurricane、Gust、Twister、Sky Uppercut、Smack Down、Thousand Arrows（Gust、Twister 威力 ×2），Dig 是 Earthquake、Magnitude（威力 ×2）；Shadow Force、Phantom Force 没有例外。No Guard 的持有者和处于 Lock-On / Mind Reader 效果下的招式也能打到。引擎现在只放行了 Earthquake 和 Thunder，而且放行在了错误的回合。
+- Dig、Bounce 走的是同一段代码，没有单独验证。
+
+### 11. 第二次日光束要三回合
+
+- 症状：Venusaur 第一次用 Solar Beam，两回合落地。紧接着再用一次，三回合才落地。
+- 位置：`Pokemon.end_turn` 里蓄力计数器 `charge_round` 用完后没有清零。
+- 规则：每次都是两回合。
+- 影响：预置队伍 3 套带 Solar Beam。Smart AI 同样按实际行为建模了。
+
+### 12. 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条）
+
+- 原记录：我方换人、对方用 Protect（哪怕是第一次用），提示 "But it failed!"。当时认为与规则不符。
+- 复核：这个行为符合规则。守住这类招式只在"本回合还有别的宝可梦要行动"时才成功。单打里对方主动换人，换人先结算，守住的使用者就是本回合最后一个行动的，所以失败。神奇宝贝百科"守住"页写的是"如果在本回合使用者最后行动，则招式会失败"；Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 protect）是 `return !!this.queue.willAct() && this.runEvent('StallMove', pokemon)`。
+- 结论：不用修，Smart AI 的建模是对的。引擎只处理了"对方换人"这一种情形，是简化，不是错误。
+
+### 13. Uproar 每回合都扣 PP
+
+- 症状：Uproar 三回合扣 3 点 PP。
+- 位置：`Utils.resolve_move` 开头的 `loss_pp`。
+- 规则：Uproar 只在第一回合扣 PP。Outrage 等其他锁定类招式的规则没有核对。
+- 影响：小。
+
+#### 状态与回合流程
+
+### 28. Encore 结束后仍被锁在原来那一招
+
+- 症状：Encore 的 3 回合结束后，招式掩码还是只有被锁的那一招可用，直到换人为止。直接把别的招式交给引擎是能用的，但界面和 AI 看的都是掩码。
+- 位置：`main/pokemon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`finish_turn` 按 `lock_move` 生成掩码。
+- 规则：Encore 持续 3 回合，到期后恢复自由选择。被锁的招式没有 PP 或使用失败时立刻结束。对方本回合还没行动过时 Encore 失败。
+- 连带：对方还没行动时引擎不判失败，照常记下 Encore，但锁的对象是空的，等于什么都不锁。
+- 影响：预置队伍 1 套带 Encore。
+- 验证：更快的 Electrode 对用过 Tackle 的 Mew 用 Encore，再过 3 回合，`lock_move` 还是 `'Tackle'`，掩码是 `[True, False, False, False]`。
+
+### 29. Destiny Bond 用过之后一直有效
+
+- 症状：用过一次 Destiny Bond 之后，直到换下场为止，它每一次被击倒都会带走击倒它的对手。
+- 位置：`lib/const.py` 的 `vstatus_turn` 里没有 `destinybond`，回合结束不会递减；只有换下时的 `reset()` 会清。
+- 规则：效果持续到使用者的下一次行动。第七世代里连续使用会失败。
+- 影响：预置队伍里没有。
+- 验证：Mew 用 Destiny Bond，之后空过两回合，`vstatus['destinybond']` 还是 1。
+
+### 30. Lock-On / Mind Reader 没有效果
+
+- 症状：用了 Lock-On 或 Mind Reader，下一回合的招式照样会 miss。
+- 位置：两招的原因不同，结果一样。Mind Reader 的数据里没有时长，`add_vstate` 记成 1，而 `lib/const.py` 的 `vstatus_turn` 里有 `lockon`，施加的当回合末就减到 0。Lock-On 的时长是 2，能留到下一回合，但 `main/utils.py` 的 `check_useful` 一看有 `lockon` 就走"必定命中"那一行，也就是第 40 条的 `return True`，同样等于 miss。
+- 规则：下一回合自己对目标的招式必定命中，对蓄力中的目标也有效。
+- 影响：预置队伍里没有。
+- 验证：Mew 先用 Mind Reader 或 Lock-On，下一回合用 Blizzard（命中 70），固定随机数 0.9，两招都 miss。
+
+### 31. Taunt 只拦住两个回合
+
+- 症状：更快的一方用 Taunt，对方之后只有两回合不能选变化招式，第三回合就恢复了，日志里 "taunt ended" 出现在第二回合末。
+- 位置：和第 8 条是同一个原因。持续回合数在施加的那一回合末就开始递减，而那时被挑拨的一方还没行动。
+- 规则：Taunt 持续 3 回合。对方本回合还没行动时，从本回合算起。
+- 影响：预置队伍 21 套带 Taunt。这一条和第 8 条是这一批里影响面最大的。
+- 验证：Jolly 的 Electrode 对 Mew 用 Taunt，之后三回合每回合都选 Swords Dance，只有前两回合被拦。
+
+### 32. Torment 和 Attract 不起作用
+
+- 症状：被 Torment 的宝可梦可以连续用同一招；被 Attract 的每回合都能行动。
+- 位置：`vstatus['torment']` 和 `vstatus['attract']` 写进去之后，引擎里没有任何地方读它们。
+- 规则：Torment 持续 3 回合，期间不能连续两回合用同一招。Attract 让对方每回合有 50% 概率无法行动，直到任一方下场。
+- 影响：预置队伍里没有。
+- 验证：被 Torment 后连续三回合用 Tackle，三次都打出来了；被 Attract 后两回合都正常行动。
+
+### 33. Focus Punch 没有蓄力回合
+
+- 症状：Focus Punch 直接以 150 威力、先制度 −3 打出去，先被打到也照打不误。
+- 位置：`main/utils.py` 没有 Focus Punch 的处理。招式数据里它靠 `condition` 表达蓄力，引擎只认 `flags` 里的 `charge`。
+- 规则：先制度 −3。回合开始时蓄力，之后被招式击中就散失注意力，这一回合不能攻击；没被打到才攻击。
+- 影响：预置队伍里没有。
+- 验证：更快的 Electrode 用 Tackle 打了 Mew 之后，Mew 的 Focus Punch 照常命中。
+
+### 34. Truant 不生效
+
+- 症状：带 Truant 的宝可梦每回合都能行动。
+- 位置：`main/pokemon.py` 的 `finish_turn` 算了 `can_gen_move`，但引擎、界面、AI 都不读它。
+- 规则：每两回合只能行动一回合。
+- 影响：预置队伍里没有。Slaking 会变成没有代价的 670 种族值。
+- 验证：带 Truant 的 Mew 连续四回合用 Tackle，四次都打出来了。
+
+### 35. Hyper Beam 这类招式没有硬直回合
+
+- 症状：Hyper Beam、Giga Impact 等用完，下一回合照常行动。招式数据用 `self: {volatileStatus: 'mustrecharge'}` 表示硬直，引擎把它记进了 `vstatus['mustrecharge']`，也把 `can_gen_action` 算成了 `False`，但没有任何代码读它，也没有代码在硬直之后清掉它。
+- 位置：`main/pokemon.py` 的 `finish_turn`；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
+- 规则：使用后的下一回合不能行动，也不能换人。
+- 影响：预置队伍里没有。
+- 验证：Mew 用 Hyper Beam，下一回合用 Tackle，照常打出。
+
+### 36. Struggle 打不到幽灵，也没有反伤
+
+- 症状：没有 PP 时用 Struggle，对幽灵属性是 "It didn't effect"，使用的人自己也不掉血。
+- 位置：`main/player.py` 的 `check_valid_action` 把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
+- 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
+- 影响：所有拖到没 PP 的对局。
+- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。
+
+### 37. Sleep Talk 扣错 PP，还能调出变化招式
+
+- 症状：扣的是被调出来的招式的 PP，Sleep Talk 自己的 PP 不动；招式表里有变化招式时也可能调出来。
+- 位置：`main/utils.py` 的 `resolve_move`，睡梦中的 Sleep Talk 把 `move` 换成了被调的招式，之后照常扣 PP。`main/pokemon.py` 的 `get_random_move` 只排除了 Sleep Talk 自己。
+- 规则：消耗 Sleep Talk 自己的 PP（基础 10），被调的招式不扣 PP；只会调出攻击招式。
+- 影响：预置队伍 1 套带 Sleep Talk。
+- 验证：睡着的 Mew 连用三次 Sleep Talk，招式表是 Sleep Talk / Splash / Splash / Splash。Sleep Talk 的 PP 还是 16，两个 Splash 各少了 3，日志里调出来的也是 Splash。
+
+### 38. Transform 之后和对方共用 PP
+
+- 症状：变身之后自己和对方的 PP 是同一个列表，自己每用一招，对方那一招的 PP 也跟着少。复制来的 PP 是对方当前的 PP，不是每招 5 点。
+- 位置：`main/pokemon.py`，`Pokemon.transpose`，`self.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表。
+- 规则：复制来的招式各有 5 点 PP，和对方无关。
+- 影响：预置队伍 1 套带 Transform（Ditto）。
+- 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
+
+### 39. Pain Split 把 HP 变成小数
+
+- 症状：之后双方的 HP 是浮点数（比如 `349.0`）。
+- 位置：`main/utils.py` 的 `effect_move`，Pain Split 分支，`avg_hp = (user.HP + target.HP) / 2`。
+- 规则：双方当前 HP 的平均值向下取整，再各自不超过最大 HP。
+- 影响：预置队伍 8 套带 Pain Split。目前没发现它引起的崩溃，但比较 HP 的地方都在拿浮点数比。
+- 验证：Mew（404 HP）对 Shuckle（244 HP）用 Pain Split，Mew 的 HP 变成 `349.0`。
+
+### 40. No Guard 下所有招式必定 miss
+
+- 症状：任意一方带 No Guard，招式就全部 miss，提示 "avoided the attack"。
+- 位置：`main/utils.py` 的 `check_useful`，必定命中时写的是 `return True`。`True == 1`，而返回值 1 是 `Miss`。Lock-On 走的也是这一行。
+- 规则：No Guard 的持有者和攻击它的对方，招式必定命中；不绕过属性免疫和守住。
+- 影响：预置队伍里没有。Machamp、Golurk 一上场就废了。
+- 验证：Machamp 带 No Guard 用 Dynamic Punch（命中 50），固定随机数 0.2，结果 miss；换成 Guts 就命中。
+
+### 66. 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败
+
+- 症状：宝可梦在回合中途换上场（主动换人），下一回合用 Fake Out 或 First Impression 会失败。首发和替补倒下的宝可梦上场之后都正常。
+- 位置：`main/utils.py` 的 `resolve_move`，`if move['name'] in ['Fake Out', 'First Impression'] and not user.switch_on`。换人时 `switch_on` 记成 `True`；可是同一次 `step_turn` 的末尾会对场上所有宝可梦调用 `end_turn`，这时入场特性已经触发过、`activate` 已经是 `False`，`end_turn` 就把 `switch_on` 清掉了。替补倒下的宝可梦是在回合结束之后才上场的，没有再经过 `end_turn`，所以不受影响。
+- 规则：这两招只在使用者上场后第一次行动时有效，和怎么上场无关。Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 fakeout）是 `if (source.activeMoveActions > 1) return false`：这个计数在每次上场时清零，每行动一次加一。
+- 影响：预置队伍 5 套带这两招。Smart AI 对这一点的判断和引擎不一致，见第 67 条。
+- 验证：第 1 回合 Mew 主动换上另一只 Mew，第 2 回合用 Fake Out，失败。两个对照：首发在第 1 回合用，命中；首发放倒之后替补上场，下一回合用，命中。U-turn、Dragon Tail 这类招式带来的换人走的是同一条路，没有单独验证。
+
+#### 整招没有效果
+
+### 41. Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果
+
+- 症状：
+  - Baton Pass：提示"使用了"，人不换，强化也不传。代码里招式名写成了 `'Boton Pass'`。
+  - Parting Shot：对方的能力不降，自己也不换。
+  - Healing Wish / Lunar Dance：使用者倒下，但换上来的宝可梦不回血、异常也不解。
+- 位置：`main/utils.py`。Baton Pass 的分支写成了 `'Boton Pass'`，等于没有。Parting Shot 在引擎里没有任何处理，招式数据里的 `selfSwitch` 没有代码读。Healing Wish / Lunar Dance 先在 `resolve_move` 开头让使用者倒下，走不到后面写 `slotCondition` 的地方。
+- 规则：Baton Pass 换人，并把能力等级和大部分回合内状态传给换上来的宝可梦。Parting Shot 让对方的攻击、特防各降 1 级，然后换人。Healing Wish / Lunar Dance 的使用者倒下，之后换上来的宝可梦回满 HP 并解除异常，Lunar Dance 还回复 PP。
+- 影响：预置队伍 4 套带 Healing Wish。
+- 验证：分别用这四招。Baton Pass 后场上的还是原来那只；Parting Shot 后对方的攻击、特防等级都是 0；Healing Wish / Lunar Dance 后这一侧的 slot condition 是空的。
+
+### 42. Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果
+
+- 症状：
+  - Tailwind：速度不变。
+  - Safeguard：之后照样被下异常。
+  - Mat Block：当回合对方的攻击照常命中，回合末就消失了。
+  - 鬼系的 Curse：使用者掉一半 HP，对方不掉血。
+  - Ingrain、Aqua Ring：不回血，Ingrain 也不困住自己。
+  - Perish Song：什么都不会发生。
+  - Mist：读代码确认没有效果。
+- 位置：`main/env.py` 只给这些状态记回合数；`Pokemon.calc_stat`、`add_status`、`Utils.check_useful`、`Pokemon.end_turn` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
+- 规则：Tailwind 4 回合内己方速度翻倍。Safeguard 5 回合内己方不被变化招式造成异常。Mat Block 在当回合挡下对方全队的攻击招式。Mist 5 回合内己方的能力等级不被对方降低。鬼系的 Curse 让对方每回合结束损失最大 HP 的 1/4。Ingrain 每回合回复 1/16，且不能主动换人；Aqua Ring 每回合回复 1/8。Perish Song 让场上所有宝可梦在 3 回合后倒下，隔音特性的不受影响。
+- 影响：预置队伍 2 套（Tailwind 1、Curse 1）。
+- 验证：逐个用，看速度、异常状态、HP 和日志。
+
+### 43. 另外 22 个变化招式没有任何处理
+
+- 症状：这些招式提示"使用了"，除此之外什么都不发生：After You、Quash、Instruct、Power Split、Guard Split、Psycho Shift、Entrainment、Bestow、Switcheroo、Venom Drench、Refresh、Acupressure、Camouflage、Copycat、Me First、Mimic、Mirror Move、Nature Power、Assist、Recycle、Reflect Type、Spite。
+- 位置：`main/utils.py` 的 `effect_move`，变化招式那一支只认数据里的几个字段和四十来个招式名，这 22 个都不在。
+- 规则：各自的常规效果。其中 Refresh 解除自己的中毒、灼伤、麻痹。
+- 影响：预置队伍 1 套带 Refresh。
+- 验证：逐个用，比对用之前和用之后双方全部宝可梦和场地的状态（HP、能力等级、异常、特性、道具、招式、场地、天气、在场位置），22 个都没有变化。
+
+### 44. 威力为 0 的攻击招式只打 1 点伤害
+
+- 症状：Super Fang、Flail、Beat Up、Wring Out、Punishment、Frustration 打满血的 Shuckle，都只掉 1 点 HP。
+- 位置：`main/utils.py` 的 `calc_dmg` 按 `basePower` 算伤害，这几招在数据里的威力是 0，需要单独算，引擎里没有对应的分支。Reversal、Crush Grip 走的是同一条路，没有单独验证。
+- 规则：Super Fang 把对方的当前 HP 减半。Flail / Reversal 按自己剩余 HP 算威力（20 到 200）。Beat Up 按队里每只能战的宝可梦各打一下。Wring Out / Crush Grip 按对方剩余 HP 算威力。Punishment 按对方能力等级之和算威力，最高 200。
+- 影响：预置队伍里没有。
+- 验证：Mew 对满血的 Shuckle 用这几招，看 HP 变化。
+
+#### 伤害与数值
+
+### 45. 暴击不无视能力等级和墙
+
+- 症状：对方防御 +2 时，暴击的伤害照样减半；对方开着反射壁时，暴击也减半。
+- 位置：`main/utils.py` 的 `calc_dmg`。暴击只把伤害乘 1.5，攻击方的负等级、对方的正等级、反射壁 / 光墙 / 极光幕照常生效。
+- 规则：暴击时忽略攻击方的负等级和防御方的正等级，也忽略这三种墙；烧伤、天气、道具、特性的修正照常。
+- 影响：每一局。
+- 验证：Stone Edge 对用过 Iron Defense 的 Shuckle，固定随机数让它必定暴击，伤害是没有强化时的 0.52 倍；对开着反射壁的目标是 0.50 倍。攻击方负等级的那一半是读代码确认的。
+
+### 46. Sacred Sword 等招式不无视对方的强化
+
+- 症状：对方防御 +2 之后，Sacred Sword 的伤害减半。
+- 位置：招式数据里有 `ignoreDefensive`，`main/utils.py` 的 `calc_dmg` 不读它。
+- 规则：Sacred Sword、Chip Away、Darkest Lariat 计算伤害时无视对方的能力等级。
+- 影响：预置队伍 11 套带 Sacred Sword。
+- 验证：Sacred Sword 对用过 Iron Defense 的 Shuckle，伤害是没有强化时的 0.52 倍。另外两招读代码，没有单独验证。
+
+### 47. 场地的数值用的是第八世代的
+
+- 症状：电气、青草、精神场地对对应属性招式的加成是 1.3 倍；青草场地把所有地面属性招式减半。
+- 位置：`main/utils.py` 的 `calc_dmg`，"env buff" 那一段。
+- 规则：第七世代里三种场地的加成都是 1.5 倍；青草场地只把地震、重踏、震级减半。
+- 影响：预置队伍里没有带场地招式或场地特性的。
+- 验证：Earth Power 在青草场地里的伤害是场地外的 0.50 倍；Bulldoze 也减半，这一半是对的。加成 1.3 倍是读代码确认的。
+
+### 48. 基础暴击率和混乱自击率用的是第六世代的值
+
+- 症状：普通招式的暴击率是 1/16；混乱时自击的概率是 30%。
+- 位置：`lib/functions.py` 的 `get_ct`；`main/utils.py` 的 `resolve_move`，`random.uniform(0, 1) <= 0.3`。
+- 规则：第七世代暴击率 0 级是 1/24（1 级 1/8，2 级 1/2，3 级以上必定），第六世代才是 1/16；混乱自击是 1/3。
+- 影响：每一局。
+- 验证：读代码。
+
+### 49. 命中和闪避等级用了能力等级的公式
+
+- 症状：命中 +1 时是 1.5 倍，+2 时是 2 倍，−1 时是 0.67 倍。
+- 位置：`lib/functions.py` 的 `calc_stat_lv`；`main/utils.py` 的 `check_useful` 拿它算命中和闪避。
+- 规则：命中和闪避等级以 3 为底：+1 是 4/3，+2 是 5/3，−1 是 3/4。
+- 影响：每一局，带命中或闪避等级变化的招式差得最多。
+- 验证：读代码，打印各级的倍率。
+
+### 50. 伤害随机数不是 16 档
+
+- 症状：伤害乘的是 0.85 到 1.0 之间的连续均匀分布，最大值实际上永远取不到。
+- 位置：`main/utils.py` 的 `calc_dmg` 末尾，`random.uniform(0.85, 1)`。
+- 规则：伤害乘以 85 到 100 这 16 个等概率的百分数。
+- 影响：每一局，差 1–2 点伤害。
+- 验证：读代码。
+
+#### 特性与道具
+
+### 51. Shadow Tag 和 Magnet Pull 不困人
+
+- 症状：对方有 Shadow Tag，或者对方有 Magnet Pull 而我方是钢属性，我方照样可以主动换人。
+- 位置：`main/pokemon.py` 的 `finish_turn`。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 的条件写成了 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假。
+- 规则：Shadow Tag 让对方不能主动换人。幽灵属性不受影响；Shed Shell 和 U-turn、Volt Switch、Baton Pass 这类换人招式不受影响；同样带 Shadow Tag 的也不受影响。Magnet Pull 只困住钢属性的对方。
+- 影响：预置队伍 2 套带 Magnet Pull。
+- 验证：对方带 Shadow Tag 或 Magnet Pull，一回合后我方的 `can_switch` 还是 `True`。
+
+### 52. Sturdy 没有实现
+
+- 症状：满 HP 的宝可梦被一击打倒时直接倒下，不会剩下 1 点 HP。气势披带是对的。
+- 位置：`main/pokemon.py` 的 `to_faint` 只看了 Focus Sash。
+- 规则：满 HP 时受到致命攻击会以 1 点 HP 撑住；一击必杀的招式对它无效。
+- 影响：预置队伍里没有。
+- 验证：满血、最大 HP 被调成 10 的 Skarmory（带 Sturdy）吃一记 Close Combat，倒下了；带 Focus Sash 的对照组剩 1 点 HP。
+
+### 53. Imposter 没有实现
+
+- 症状：带 Imposter 的 Ditto 入场后不会变身。
+- 位置：`main/utils.py` 的 `switch_on` 没有这个特性。那里有一个和 `'Transposer'` 比较的分支，图鉴里没有这个特性名。
+- 规则：入场时变身成对方。
+- 影响：预置队伍里没有。Ditto 没有它就是个白板。
+- 验证：Ditto（Imposter）首发对 Shuckle，名字和 `transform` 都没变。
+
+### 54. Sand Force 无效，也不免疫沙暴伤害
+
+- 症状：沙暴下 Sand Force 的岩石、地面、钢属性招式没有 1.3 倍加成；它每回合还照样掉沙暴的伤害。
+- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`main/pokemon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
+- 规则：沙暴下这三类招式威力 ×1.3，并且不受沙暴伤害。
+- 影响：预置队伍 2 套带 Sand Force。
+- 验证：沙暴下 Power Gem 的伤害和不带特性时一样；回合结束掉了 1/16 最大 HP。
+
+### 55. Reckless 无效
+
+- 症状：带 Reckless 用 Brave Bird，伤害没有 1.2 倍加成。
+- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `'recoil' in flag`。招式数据里 `recoil` 和 `flags` 是平级的字段，不在 `flags` 里。
+- 规则：有反作用力的招式和失败时自己受伤的招式（飞踢、飞膝踢）威力 ×1.2。
+- 影响：预置队伍里没有。
+- 验证：Brave Bird 的伤害和不带特性时一样，比值 1.00。
+
+### 56. Hustle 不加攻击
+
+- 症状：物理招式命中 ×0.8 有，攻击 ×1.5 没有。
+- 位置：`main/pokemon.py` 的 `calc_stat` 没有 Hustle；只有 `main/utils.py` 的 `check_useful` 里命中率的 0.8。
+- 规则：攻击 ×1.5，物理招式命中 ×0.8。
+- 影响：预置队伍里没有。
+- 验证：Tackle 的伤害和不带特性时一样。
+
+### 57. Big Pecks 保护的是攻击
+
+- 症状：带 Big Pecks 的宝可梦被 Leer 降了防御，被 Growl 降了攻击。两个都反了。
+- 位置：`main/pokemon.py` 的 `boost`，`self.ability == 'Big Pecks' and stat == 'atk'`。
+- 规则：Big Pecks 保护防御不被降低；保护攻击的是 Hyper Cutter。
+- 影响：预置队伍里没有。
+- 验证：对方先后用 Leer 和 Growl 各一次，结果防御等级 −1、攻击等级 0；按规则应该是防御 0、攻击 −1。
+
+### 58. Cute Charm 永远不触发
+
+- 症状：用接触招式打带 Cute Charm 的异性宝可梦，从来不会着迷。
+- 位置：`main/utils.py` 的 `effect_move`，Cute Charm 分支 `user.add_vstate('attract', cond=None, user=user)`。传进去的是攻击者自己，性别永远相同，于是失败；应该传 `target`。
+- 规则：被接触招式击中时，30% 概率让对方着迷，只对异性有效。
+- 影响：预置队伍里没有。
+- 验证：雄的 Mew 用 Tackle 打雌的、带 Cute Charm 的 Mew，固定随机数 0.2，攻击者的 `vstatus['attract']` 还是 0。
+
+### 59. Oblivious 不拦截挑拨和着迷
+
+- 症状：带 Oblivious 的宝可梦照样会被挑拨、会着迷。
+- 位置：`main/pokemon.py` 的 `add_vstate`，Oblivious 那一行只打印了日志，没有 `return False`。
+- 规则：Oblivious 的宝可梦不会着迷，也不受 Taunt 影响。
+- 影响：预置队伍里没有。
+- 验证：带 Oblivious 的 Mew 被 Taunt 之后 `vstatus['taunt']` 是 2。
+
+### 60. Snow Cloak 拼成了 Snow Clock
+
+- 症状：冰雹下 Snow Cloak 的闪避加成没有生效。
+- 位置：`main/pokemon.py` 的 `calc_stat`，`self.ability == 'Snow Clock'`。紧挨着的 `'Sand Veil'` 是对的。
+- 规则：冰雹下闪避提高一级。
+- 影响：预置队伍里没有。
+- 验证：冰雹下用 Power Gem（命中 100）打带 Snow Cloak 的 Shuckle，固定随机数 0.9，命中了；对照组 Sand Veil 在沙暴下是 miss。
+
+### 61. 清净之躯等特性不挡黏黏网
+
+- 症状：带 Clear Body、White Smoke、Full Metal Body 的宝可梦踩到黏黏网照样降速度。
+- 位置：`main/pokemon.py` 的 `switch`，黏黏网调用 `self.boost('spe', -1)` 时没有传 `src`，而这几个特性只在 `src` 存在时生效。
+- 规则：这三个特性不受黏黏网影响。
+- 影响：预置队伍 1 套带 Clear Body。
+- 验证：Registeel（Clear Body）踩着黏黏网换上场，速度等级 −1。
+
+### 62. 冰属性会被冻结，电属性会被麻痹
+
+- 症状：冰属性的宝可梦能被冻结，电属性的能被麻痹。
+- 位置：`main/pokemon.py` 的 `add_status` 只看了特性，以及火 / 毒 / 钢的属性免疫。
+- 规则：冰属性不会被冻结；第六世代起电属性不会被麻痹。
+- 影响：预置队伍里的冰系、电系。
+- 验证：Freeze-Dry 的 10% 冰冻抽中 Glalie，日志是 "was frozen"；Nuzzle 打 Electrode，结果是麻痹。
+
+### 63. 冰冻时用能解冻的招式只提示不解冻
+
+- 症状：冰冻的宝可梦用 Scald，日志先说 "is out of frozen"，接着又是 "is frozen solid"，行动失败，状态还是冰冻。用名单外的火属性招式（比如 Flamethrower）时不能行动，这一半是对的。
+- 位置：`main/utils.py` 的 `resolve_move`，冰冻判定只打印了 `'-frz'`，没有把 `status` 清掉，然后继续走 20% 自然解冻的判定。
+- 规则：冰冻的宝可梦可以使用火焰轮、神圣之火、闪焰冲锋、十字火焰、热水、蒸汽爆炸、燃尽，使用前先解冻。其余招式不能使用。
+- 影响：预置队伍 18 套带这些招式（Scald 16 套），但只有使用者被冰冻时才会遇到。
+- 验证：把 Mew 设成冰冻，分别用 Scald 和 Flamethrower。
+
+### 64. 精神场地挡下了负先制的招式
+
+- 症状：精神场地上，Circle Throw 这种负先制的招式也会被"精神场地保护"而失败。
+- 位置：`main/utils.py` 的 `resolve_move`，`if move['priority'] and ...`，负数也是真值。应该判断先制度大于 0，并且只保护地面上的宝可梦。
+- 规则：精神场地上，先制度大于 0 的招式不能以地面上的宝可梦为目标。
+- 影响：预置队伍里没有。
+- 验证：Tapu Lele（Psychic Surge）在场，Clefable 用 Circle Throw（先制 −6），提示被保护。
+
+### 65. Coba Berry 挂错了属性
+
+- 症状：Coba Berry 被飞行属性的克制招式打时不会减半伤害。
+- 位置：`lib/const.py` 的 `attr_berry`，`'Coba Berry': 'Fighting'`，应该是 `'Flying'`。同一个文件的 `nature_gift` 里是对的。
+- 规则：被效果绝佳的招式击中时，那一次伤害减半。
+- 影响：预置队伍里没有。
+- 验证：Brave Bird 打带 Coba Berry 的 Shuckle，和不带时伤害相同。
+
+## 三、AI
+
+### 14. 旧的 AlphaPlayer / BetaPlayer 被锁招时可能选出非法招式
+
+- 症状：被锁定时仍可能选别的招，引擎抛 `ValueError: X cannot use Y now!`，对局中止。[`ai/SMART_AI.md`](ai/SMART_AI.md) 第 7 节记录过两局因此被中止。
+- 位置：`lib/tool.py`、`lib/tool2.py` 里没有引用 `move_mask` 或 `lock_move`。
+- 验证：读代码和那份记录，没有单独复现。
+
+### 15. Smart AI 不按回合数判断对方的锁定何时结束
+
+- 症状：对方的 Outrage 结束后的那一回合，Smart AI 仍假设对方只能继续出 Outrage，直到对方实际用了别的招。
+- 位置：`lib/smart_ai/brain.py` 的 `SmartAI._track_move`，`mem.lock` 里的计数封顶在 3，但没有被用上；`lib/smart_ai/model.py` 的 `FoeMon.usable_move_ids`。
+- 影响：偶尔误判一回合。这是建模上的简化，不是崩溃。
+- 验证：读代码。
+
+### 67. AI 对"对方刚上场"的判断和引擎不一致
+
+- 症状：Smart AI 用 `fresh` 和 `activate` 两个标记估计对方场上的宝可梦是不是刚上场、入场特性会不会再触发，再把它们写进模拟用的引擎对象。实测三种情形都和引擎对不上：
+  - 第 1 回合，对方的首发：引擎里是 `switch_on=True`、`activate=False`（入场特性已经触发过了），AI 的模型是 `fresh=True`、`activate=True`。
+  - 第 2 回合，同一只首发：引擎里 `switch_on=False`，AI 还是 `fresh=True`。
+  - 第 3 回合，对方在第 2 回合中途换上来的那只：引擎里 `switch_on=False`，AI 是 `fresh=True`。
+- 位置：`lib/smart_ai/model.py`，`FoeMon._build` 的末尾按 `pivot_seen`、`pivot_is_lead` 算这两个标记，导出引擎对象时写成 `d['switch_on']` 和 `d['activate']`；`lib/smart_ai/evaluate.py` 的 `exchange` 按 `switch_on` 决定要不要把对方的 Fake Out 算进威胁。
+- 影响：前两种情形引擎是对的（第 66 条的对照），AI 在第 2 回合仍然提防对方首发的 Fake Out。第三种情形引擎是错的（第 66 条），AI 的判断反而符合规则，但它模拟用的是真实的引擎代码，所以模拟不出对方真实的 Fake Out 结果。`activate` 的差别目前没发现实际影响。只涉及带 Fake Out / First Impression 的对手，影响小。Genius AI 建立在 Smart AI 上，同样受影响。
+- 验证：Smart AI 对随机 AI，第 1、2 回合双方都用第一招，第 2 回合对方中途换人。每个决策点同时读引擎里对方场上宝可梦的 `switch_on`、`activate` 和 AI 模型里的 `fresh`、`activate`，就是上面三行。
+
+### 68. Smart AI 的估值函数会消耗克隆体上的道具
+
+- 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
+- 位置：`lib/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接 `user.use_item()`，减免树果是 `target.use_item(add_log=False)`。
+- 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
+- 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
+
+### 69. 模拟里的引擎异常被吞掉，而且对局里不上报
+
+- 症状：Smart AI / Genius AI 在克隆体上模拟回合时引擎抛了异常，这一场模拟直接改用一个兜底分数，决策照常进行。异常不打印，也不进日志，只给 `engine_errors` 加一，而这个计数只有测试会断言它等于 0。对手带 Moody 这种每回合末必崩的特性时，AI 整局都在用兜底分数下棋，没有任何提示。
+- 位置：`lib/smart_ai/brain.py` 的 `_simulate`，`except Exception: self.engine_errors += 1`；`lib/genius_ai/brain.py` 里是同一种写法。
+- 影响：第 19–27 条这类崩溃在 AI 对局里会表现成"AI 莫名其妙下得差"，排查时看不到报错。
+- 验证：读代码。
+
+### 70. Smart AI 没有把挣扎算进对方的行动
+
+- 症状：对方场上的宝可梦所有招式都没有 PP 时，引擎会让它用 Struggle（第 36 条）。Smart AI 列举对方这一回合的行动时，找不到可用招式就记成"空过"，模拟里对方什么都不做，我方所有行动的评分都一样。Genius AI 在自己的 `_foe_actions` 里补上了 Struggle。
+- 位置：`lib/smart_ai/brain.py` 的 `_choose`，`if not foe_acts: foe_acts = [('pass', None, 1.0)]`；`lib/smart_ai/model.py` 的 `FoeMon.usable_move_ids` 只返回还有 PP 的招式。对照 `lib/genius_ai/brain.py` 的 `_foe_actions`。
+- 影响：残局里对方没 PP 时，`AI_LEVEL='smart'` 的 AI 会低估对方。Genius 是默认 AI，不受影响。
+- 验证：读代码。
+
+### 76. 旧的 BetaPlayer 在约四成的随机对局里崩在自己的代码里
+
+- 症状：`AlphaPlayer` 对 `BetaPlayer`，随机预置队伍，两批共 1200 局。`BetaPlayer` 一侧有 463 局（38.6%，两批分别是 37.2% 和 40.0%）抛异常，对局中止。同一个 1200 局里 `AlphaPlayer` 一侧一次都没崩；另有 3 局因为有 AI 交出了非法动作被中止（第 14 条），1 局是引擎自己的异常。一局只记第一个异常，所以下表每种的比例都是下限。
+
+| 占 1200 局 | 什么时候 | 报错和位置 | 复现用的种子和队伍 |
+|---|---|---|---|
+| 241 局（20.1%） | 轮到它选换上谁时，对方场上是一只已经倒下的宝可梦：双方在同一回合各有宝可梦倒下（比如对方用自爆），或者它的 U-turn / Volt Switch 打倒了对方。对方还没选出替补，观测里对方在场的那只 HP 是 0 | `ZeroDivisionError`。`lib/tool2.py` 的 `find_threaten_move`，`perc = dmg / target['hp']` | `80521324`，4,38 |
+| 88 局（7.3%） | 找不到合适的队员时，`find_best_counter` / `find_best_check` 交回占位值 `{'name': None}`，还给它一个极小的权重（千万分之一或百万分之一）。它只剩最后一只、别的候选权重也很小时，占位值就被抽中 | 选招时 `find_move_id` 返回 `None`：多数在 `masks['z'][None]` 处抛 `TypeError`；能 Mega 时交出招式编号是 `None` 的动作，在 `check_valid_action` 里抛 `TypeError`。选替补时在 `find_best_switch` 末尾的 `action['id']` 抛 `KeyError` | `634621275`，2,28；`303516320`，47,30 |
+| 48 局（4.0%） | 对方队伍里有 Salazzle 或 Aegislash（预置队伍 14、51），选首发时就崩 | `KeyError`。`get_moveset` 的 `Moveset[name]`：使用率统计 `data/moveset.py` 里没有这两种 | `14939938`，14,43 |
+| 46 局（3.8%） | 对方场上的宝可梦还活着，但 HP 不到最大值的 0.5%（比如靠气势披带剩下 1 点）。`Game.get_state` 给对方的 `hp_perc` 是 `round(pkm.HP / pkm.maxHP, 2)`，1/304 四舍五入成 0，`calc_stats` 据此把对方的 HP 算成 0 | `ZeroDivisionError`，和第一行是同一句 | `135520872`，9,37 |
+| 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`lib/const.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
+
+- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。
+- 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`lib/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
+- 验证：复现用 `python tools/ai_arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
+
+## 四、接口与工程
+
+### 16. `Game.get_state` 返回的能力值可能是旧的
+
+`main/game.py` 的 `Game.get_state` 直接返回 `pkm.Atk`、`Def`、`Satk`、`Sdef`、`Spe`。这些是上一次 `calc_stat()` 留下的值：组队时算一次，之后每回合末只给场上的两只重算。调用方需要自己先调用 `calc_stat()`。
+
+### 17. 仓库没有 `.gitignore`
+
+`build/`、`dist/`（约 193 MB）、`resource/pkm.zip`（约 156 MB）、`build.log`、各级 `__pycache__/`、`log.txt`、`replays/`、`temp/` 都是未跟踪文件，一次 `git add -A` 就会全部进仓库。
+
+### 18. 16 个精灵的动态图仍然缺失
+
+2026-11-28 修精灵图时（见 `CHANGELOG.md`）确认 Showdown 的服务器上没有这些动态图。
+
+- 13 个背面图的文件其实是 404 网页（约 330 字节，以 `<!DOCTYPE HTML` 开头），都在 `resource/pkm/back/` 下：basculin-blue-striped、darmanitan-galar-zen、mr.-mime-galar、necrozma-dawn-wings、necrozma-dusk-mane、oricorio-pom-pom、pichu-spiky-eared、pikachu-libre、pikachu-pop-star、pikachu-rock-star、pikachu-world、toxtricity-low-key、urshifu-rapid-strike。
+- 3 个正面图根本没有文件，在 `resource/pkm/` 下：`mr.-mime-galar`、`pichu-spiky-eared`、`pikachu-world`。
+
+2026-11-29 重新扫了一遍：已跟踪的 2290 个 `.gif` 里，不是 GIF 格式的只有上面这 13 个。
+
+### 71. `Game.get_state` 的三个问题
+
+- 位置：`main/game.py` 的 `Game.get_state`，AI 和界面都靠它读对局。
+- 症状：
+  - 对方队伍里每只宝可梦的 `is_pivot` 是拿我方的在场序号算的：`'is_pivot': player.pivot == pkm_id`，应该是 `foe.pivot == pkm_id`。
+  - 返回的字典里有一部分是引擎对象的引用，不是副本：`stat_lv`、`vstatus`，以及 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather`。调用方改了它们就是改了对局。
+  - 泄漏了游戏里看不到的信息：对方宝可梦的整个 `vstatus`（混乱还剩几回合、守住连续用了几次这类）和 `status_turn`。
+- 影响：第一条只影响旧的 Beta AI（`lib/tool2.py` 的 `find_best_counter` 会拿对方队伍来挑"对方可能换上来的克制"）。第二条是所有调用方的隐患，Smart AI 为此专门做了拷贝。第三条让"AI 只读公开信息"这句话不完全成立。
+- 验证：第一条，对方换上 2 号之后调用 `get_state(0)`，`foe_team['pivot']` 是 2，`is_pivot` 为真的是 0 号。第二条，`st['foe_team']['pkms'][i]['vstatus'] is foe.vstatus` 为真。第三条读代码。
+
+### 72. 联机时服务器和客户端会执行对方发来的字符串
+
+- 症状：服务器收到客户端的对局消息后直接 `eval(data)`，客户端收到服务器的日志后直接 `eval(msg)`。连上来的对方发一段特制的文本，就能在这台机器上执行任意代码。服务器监听的是所有网卡。
+- 位置：`main/server.py`，`self.games[game_id].send_action(uid, eval(data))` 和 `self.server.listen(QHostAddress.Any, listen_port)`；`main/client_ui.py` 的 `update_messages`，两处 `self.add_log(eval(msg))`。
+- 影响：只在联机模式。同一个局域网里，或者端口开到公网时，谁都能利用。
+- 建议：两边都换成 `ast.literal_eval`，或者把协议改成 JSON。
+- 验证：读代码，没有实际利用。
+
+### 73. 口令明文传输并打印；对局线程没有异常兜底
+
+- 症状：
+  - 口令：客户端登录时把口令明文放进消息发出去，并把它打印出来；服务器收到后把它连同用户名一起打印。打包配置里是 `console=True`，这些打印在发布版自带的黑色窗口里直接能看到。
+  - 线程：`Game.mainloop` 和各个 Player 的 `mainloop` 里没有 `try/finally`。引擎在某个回合抛异常（第 1–4、19–27 条）时线程直接退出，`force_end()` 不会被调用，界面一直等下去。
+  - `Game.call_switch` 在循环里等玩家交出回合中途的换人，不看 `self.end`。等的时候对局被认输或关闭，这个线程就永远停在这里。U-turn、Volt Switch、Dragon Tail、Roar、Eject Button、Red Card 都会走到这里。
+- 位置：`main/client.py` 的 `send_message`（`print(f'sent {message}')`，消息里有口令）；`main/server.py`，`print('Incoming user', username, password, ...)`；`PokeBattle.spec`；`main/game.py` 的 `mainloop`、`call_switch`；`main/player.py` 的 `mainloop`。
+- 影响：口令那一条只在联机模式。线程那两条在所有模式下都是"对局卡死"。
+- 验证：读代码。引擎异常是在无界面的环境里复现的，"线程退出后界面卡住"没有在界面里实际复现。
+
+### 74. 回放是不带版本号的 pickle 快照
+
+- 症状：回放文件是把界面积累的状态快照列表直接 `pickle.dump` 下来的。读取时先 `pickle.load`，之后才检查结构。文件里没有版本号，程序的数据结构一变，旧回放要么打不开，要么显示错乱。别人给的回放文件里如果藏了恶意对象，打开时就会被执行。
+- 位置：`main/client_ui.py` 的 `_save_replay_autosave` 和 `on_load_replay_clicked`。
+- 影响：回放功能。
+- 建议：存成带版本号的 JSON（每一步的日志事件，加上旁观者看得到的状态）。
+- 验证：读代码。
+
+### 75. 新建一局会消耗全局随机数
+
+- 症状：`Game()` 的构造函数里就会创建 AI 玩家（`build_ai()`）。`AI_LEVEL` 是 `genius` 时，抽性格、给 Smart AI 播种子用的都是全局的 `random`。于是"之前建过几个 Game 对象"会改变之后对局里的随机序列，固定种子的测试和基准只有建局的次数也一样时才能复现。
+- 位置：`main/game.py` 的 `genius_style` 和 `Game.__init__`；`lib/smart_ai/brain.py` 的 `SmartAI.__init__`，`random.randrange(1 << 30)`。
+- 影响：多进程的联赛和基准，每个进程建的局数不同。`AI_LEVEL='smart'` 按代码看也一样。
+- 验证：`random.seed(100)` 之后只调用一次 `SyncGame([RandomPlayer(), RandomPlayer()])`（内部建一个 `Game`），前后的 `random.getstate()` 不相同。
+
+### 77. `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子
+
+- 症状：`ai/SMART_AI.md` 第 3 节说"引擎有几处和游戏里不一样的行为（比如对方换人的那一回合守住必失败，见 PENDING_ISSUES.md 第 10–13 条）"。第 12 条复核的结论相反：这个行为符合规则，守住的使用者是本回合最后一个行动的就失败。引擎没有错，Smart AI 的建模是对的。
+- 位置：[`ai/SMART_AI.md`](ai/SMART_AI.md)"怎么给局面定价，怎么惩罚空转"一节的最后一段。
+- 影响：只影响文档，读的人会以为引擎在这里有偏差。
+- 建议：把例子换成仍然成立的第 10、11、13 条之一，或者去掉"比如"那半句。`ARCHITECTURE_PROPOSAL.md` 第 7 节"AI 要跟着规则校准"那一条转述了这两个例子，改的时候一并看。`ai/README.md` 第 3 节提到这个行为时没有说它是偏差，不用改。
+- 验证：读这三份文档。
