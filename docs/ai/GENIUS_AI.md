@@ -1,9 +1,10 @@
 # GeniusPlayer：会"先读"的策略 AI
 
-`GeniusPlayer`（`main/player.py`，`AI_LEVEL = 'genius'`，默认）是 SmartPlayer 加上"对对手的建模"。
+`GeniusPlayer`（`main/player.py`）是 SmartPlayer 加上"对对手的建模"，也是游戏默认的电脑对手（`AI_LEVEL = 'genius'`）。
 本文说明它为什么这样设计、每回合怎么决策、参数在哪、实测如何。代码在 `lib/genius_ai/`：
 `belief.py` 是预测对手的算术（不依赖引擎），`brain.py` 的 `GeniusAI` 继承 `SmartAI`，负责决策流程，
 `temperament.py` 是玩家的性格（第 6 节：均衡、赌徒、稳健、老狐狸、变色龙）。
+SmartPlayer 本身见 [SMART_AI.md](SMART_AI.md)，怎么选用、测试和跑基准见 [README.md](README.md)。
 
 ## 1. 朴素优化为什么不够
 

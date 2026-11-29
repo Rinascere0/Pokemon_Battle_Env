@@ -4,7 +4,7 @@ The AI only *observes* the public observation (``Game.get_state``): foe moves ar
 hidden until used, items / EVs / nature never show up.  To reason about the foe
 it falls back to:
 
-* the usage statistics shipped with the repo (``docs/moveset.py``,
+* the usage statistics shipped with the repo (``data/moveset.py``,
   ``team/ou.py``) for species that appear there, and
 * generic rules of thumb otherwise (typical competitive spread + a stock STAB
   attack per type).
@@ -124,7 +124,7 @@ def generic_stab(types, physical):
 def _build_prior():
     prior = {}
     try:
-        from docs.moveset import Moveset
+        from data.moveset import Moveset
     except Exception:          # pragma: no cover - data file is optional
         Moveset = {}
     for key, m in Moveset.items():
