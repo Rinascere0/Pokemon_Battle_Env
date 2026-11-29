@@ -15,6 +15,13 @@
 | `4676435` | Unaware、Shield Dust、两个拼错的特性名 | `tests/test_engine_abilities.py` |
 | `8168b7e` | Mold Breaker / Teravolt / Turboblaze | `tests/test_engine_mold_breaker.py` |
 
+### `da9f752` — Fix the selfplay evaluation: score games by the arena's keys
+
+- 修复前：`ai/neural/selfplay.py` 的 `evaluate()` 读对局结果里不存在的 `outcome` 键（`ai.arena.play_one` 返回的键是 `reason`），带 `--eval-every` 的自博弈训练在每一次评估时都死于 `KeyError: 'outcome'`——run r1 在第 4 轮（第一次评估）上当场退出。
+- 原因：评估的计分表达式假设了一个竞技场没有给过的字段，改竞技场返回格式时没跟上。
+- 现在：计分走 `win_credit()`，读 `play_one` 实际返回的键：赢 1 分、诚实的平局（到回合上限等）0.5 分、输和被网络自己打崩的对局（`reason` 以 `crash: ` 开头）0 分。
+- 回归测试：`tests.test_rl_selfplay.py` 的 `test_an_evaluated_game_scores_win_tie_crash_and_loss`，用 `play_one` 的真实键形覆盖赢 / 平 / 崩 / 输四种结果（修复前该表达式对任一结果都抛 KeyError）。
+
 ### `34e8231` — Uproar and the rampages last the right number of turns, Freeze-Dry works
 
 **锁定类招式多锁一回合**
@@ -106,6 +113,8 @@
 - `2180a42`：神经网络相关全部挪进顶层 `ai/` 包：`lib/rl/*` → `ai/`（`collect.py` 改名 `record.py`；`data.py` 改名 `decisions.py`——按路径运行包里的脚本时，包内的 `data.py` 会顶替引擎的 `data` 包，两个命令行连引擎都导入不了），`tools/rl_collect.py`、`tools/rl_train.py` → `ai/collect.py`、`ai/train.py`；竞技场和联赛写 `ai.player:NetPlayer`；录下的对局放 `ai/games/`、模型放 `ai/models/`（`.pt` 不进 git），新增 [`../ai/README.md`](../ai/README.md)。行为不变（等价语料逐局相同），相关文档的路径已同步。
 - `5b1a493`：给编码代理立了规矩：根目录新增 [`CLAUDE.md`](../CLAUDE.md)（入口和骨架），细则在 [`agent_docs/`](agent_docs/)——[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每轮的工作流程和记录体系（更新日志、待修清单、方案、里程碑各记什么，实现之后删什么），[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是按改动规模分级（L0–L3）的验收：重构和优化要证明行为等价。另新建 [`MILESTONES.md`](MILESTONES.md)（按提交记录补写了 2022-05 至今的七条里程碑）和等价比对工具的方案 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（待定，还没有写代码）。根目录 README 和 [`README.md`](README.md) 的文档表里登记了新文档，`docs/README.md` 的约定改成"根目录只放 README 和 CLAUDE.md"。
 - `18e6955`：分支合并（`5186e3b` 并入 `vibe`）之后跟进 `ai/` 的重命名：`CLAUDE.md`、[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)、[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)、[`MILESTONES.md`](MILESTONES.md) 里指向 `lib/rl/*`、`tools/rl_*.py` 的路径改成 `ai/*`，冒烟 1a 和等价语料的命令走 `ai/collect.py`；`D:\Temp` 被清空一事写进验收的临时文件一节（别用它，要留的放 `ai/games/`、`ai/models/`）。
+- `47ac975`：三套电脑对手全部挪进 `ai/`：`lib/smart_ai` → `ai/smart_ai`、`lib/genius_ai` → `ai/genius_ai`、原顶层的 `ai/*.py` → `ai/neural/`、`tools/ai_arena.py` → `ai/arena.py`、`tools/ai_league.py` → `ai/league.py`，`tools/` 目录没了；`ai/__init__.py` 新写成什么都不导入的轻量包（`main` 和 `lib` 加载时要导入它的一部分），`ai/.gitignore` 改成忽略 `models/*`。两个命令行脚本把自己的目录从 `sys.path` 里去掉，`ai/neural/` 下的取仓库根要往上两级（按路径运行时脚本目录排最前，`ai/data.py` 一旦顶替引擎的 `data` 包，命令行连引擎都导入不了——这是 `2180a42` 那次踩过的坑，这次是它的变体：挪进子目录后 dirname 少算一次，全套测试的 CommandLineTests 抓到的）。引用和文档同步改（`docs/CHANGELOG.md` 的历史条目保留原路径）。行为不变：挪动前后各录 4090 局（random 2000、alpha 2000、Smart 60、Genius 30，种子 2026），逐局相同——包括 3023 个带策略 AI 评分的决策，只豁免墙钟字段；全套测试通过，五个冒烟命令跑过。
+- `ff0f862`：自博弈强化学习（[`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) 第 7 节的方案 B）的工具：[`ai/neural/rollout.py`](../ai/neural/rollout.py) 把一局打成训练轨迹（奖励按势函数塑形 γΦ′−Φ，终局胜 +1、负 −1、打到 150 回合上限给 −0.1 防拖延，GAE 算优势；同一对队伍、同一个引擎种子换边各打一局降方差；镜像局两个座位都学，对快照和 `AlphaPlayer` 只学学习的一方）、[`ai/neural/ppo.py`](../ai/neural/ppo.py) 做裁剪代理目标 + 价值平方误差 + 熵奖励的更新（q 头不学）、[`ai/neural/selfplay.py`](../ai/neural/selfplay.py) 是命令行：对手从"当前策略的镜像、历史快照、`AlphaPlayer`"的池里按权重抽，当前权重存在 `ai/models/<名字>/latest.pt`，中断过再跑同一条命令就从它接着来，每 2 轮存一个快照，每 4 轮对 `RandomPlayer` 和 `AlphaPlayer` 各评估几十局。15 个测试在 `tests/test_rl_selfplay.py`。从 300 局模仿的权重出发的两轮试点（每轮 8 局、4 个进程）全程跑通，约每轮 10 秒；胜率数字还在小样本的噪声里，正式训练没有跑。详见 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
 
 ## 2026-11-28
 
