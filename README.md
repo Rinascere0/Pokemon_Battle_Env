@@ -140,9 +140,12 @@ Every team pair is played from both seats (`--no-mirror` disables it). The print
 
 ```bash
 python -m unittest tests.test_smart_ai -v
+python -m unittest tests.test_engine_mold_breaker -v
+python -m unittest tests.test_engine_abilities -v
+python -m unittest tests.test_engine_moves -v
 ```
 
-covers the strategy AI: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours its opponent model relies on.
+covers the strategy AI: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours its opponent model relies on. `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
 
 ---
 

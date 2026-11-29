@@ -205,9 +205,11 @@ class Utils:
                     self.log.add(actor=user, event=user.ability, type=logType.ability)
                     user.transpose(target)
                 if user.ability == 'Trace':
+                    # the foe's real ability: its ability may be switched off (None) while a Mold
+                    # Breaker move is resolved, and switches do happen during a move (e.g. U-turn)
                     self.log.add(actor=user, event='Trace', type=logType.ability)
-                    self.log.add(actor=user, event='+trace', val=target.ability)
-                    user.set_ability(move=None, sub=target.ability)
+                    self.log.add(actor=user, event='+trace', val=target.current_ability)
+                    user.set_ability(move=None, sub=target.current_ability)
 
                 if user.ability == 'Anticipation':
                     for move in target.move_infos:
@@ -331,6 +333,14 @@ class Utils:
 
     # handler for pkm using a move
     def use_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
+        try:
+            self.resolve_move(user, target, move, env, game, last)
+        finally:
+            # while the damaging move of a Mold Breaker user is resolved the target's ability is
+            # switched off (calc_stat); it is back in force as soon as the move is over
+            target.ability = target.current_ability
+
+    def resolve_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
         # if pkm has consumed its turn, e.g. used pursuit or has died, just pass
         if not user.turn:
             return
@@ -391,6 +401,9 @@ class Utils:
         if user.vstatus['confusion']:
             if random.uniform(0, 1) <= 0.3:
                 self.log.add(actor=user, event='+confusion')
+                # it hits itself with its own boosted stats: Unaware only concerns the exchange
+                # with the foe (calc_stat above may have left the user's stats without boosts)
+                user.calc_stat(env, target)
                 dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, last=False)
                 user.damage(dmg)
                 return
@@ -579,9 +592,13 @@ class Utils:
         else:
             count = 1
 
-        # calc stats of both pkm
-        user.calc_stat(env, target)
-        target.calc_stat(env, user)
+        # calc stats of both pkm. This is what the move is resolved with, so the two properties of
+        # the calculation above have to hold here as well: Unaware ignores the foe's stat boosts,
+        # and for the damaging move of a Mold Breaker user the target's ability stays switched off
+        # (otherwise e.g. Levitate would block the move after all)
+        damaging = move['category'] != 'Status'
+        user.calc_stat(env, target, raw=damaging and target.ability == 'Unaware')
+        target.calc_stat(env, user, raw=damaging and raw, moldbreak=damaging and moldbreak)
 
         # check the move target
         if move['target'] in ['self', 'allySide']:
@@ -615,12 +632,17 @@ class Utils:
                 elif target.item == 'Red Card':
                     target.use_item()
                     if user.can_force_switch() and user.alive:
+                        target.ability = target.current_ability       # Mold Breaker is over, see U-turn
                         game.call_switch(user.player)
 
                 elif move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
                     if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
                         self.use_move(target, user, target.next_move, env, game, True)
                     if user.alive:
+                        # The move is over and the user is replaced: what comes in (Intimidate,
+                        # Trace) and the player choosing it must meet the foe's real ability, not
+                        # the one Mold Breaker ignored
+                        target.ability = target.current_ability
                         game.call_switch(user.player)
 
                 elif move['name'] in ['Dragon Tail', 'Circle Throw']:
@@ -768,7 +790,8 @@ class Utils:
             if 'secondary' in move and move['secondary']:
                 effects.append(move['secondary'])
             elif 'secondaries' in move:
-                effects += ['secondaries']
+                # several secondary effects that are rolled one by one (Fire Fang: burn, flinch)
+                effects += move['secondaries']
             elif 'volatileStatus' in move:
                 effects.append({'volatileStatus': move['volatileStatus']})
 
@@ -781,8 +804,8 @@ class Utils:
             if user.ability == 'Sheer Force':
                 effects = None
 
-            if sec_target == target and target.ability == 'Shield Dust':
-                self.log.add(actor=target, event=target.ability, log=logType.ability)
+            if sec_target == target and effects and target.ability == 'Shield Dust':
+                self.log.add(actor=target, event=target.ability, type=logType.ability)
             elif effects:
                 for effect in effects:
                     # calc the chance of effect
@@ -838,21 +861,26 @@ class Utils:
             if user.item == 'Life Orb':
                 user.damage(perc=1 / 10)
 
-            # lock round move
+            # lock round move.  set_lock counts the turns the move went through, so it comes
+            # first: the rampage of Outrage and its kin lasts two or three turns, Uproar three
             if move['name'] in ['Outrage', 'Petal Dance', 'Thrash']:
-                if user.lock_round == 3:
+                user.set_lock(move['name'])
+                # after the second turn it is over half of the time, after the third for sure
+                if user.lock_round >= 2 and (user.lock_round >= 3 or random.uniform(0, 1) < 0.5):
                     user.add_vstate('confusion')
                     user.set_lock()
-                else:
-                    user.set_lock(move['name'])
 
             if move['name'] == 'Uproar':
-                if user.lock_round == 3:
-                    user.set_lock()
-                    env.uproar = True
-                else:
-                    user.set_lock(move['name'])
-                    env.uproar = True
+                if not user.vstatus['uproar']:
+                    # the uproar starts.  It lasts three turns, this one included (counted down
+                    # in Pokemon.end_turn), wakes everybody on the field up, and keeps everybody
+                    # awake while it lasts (Pokemon.add_status)
+                    user.vstatus['uproar'] = 3
+                    for pkm in (user, target):
+                        if pkm.alive and pkm.status == 'slp':
+                            pkm.cure_status('slp')
+                            pkm.vstatus['nightmare'] = 0
+                user.set_lock(move['name'])
 
             if move['name'] in ['Rollout', 'Ice Ball']:
                 if user.lock_round == 5:

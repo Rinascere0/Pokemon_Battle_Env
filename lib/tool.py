@@ -692,9 +692,9 @@ def calc_type_buff(move, target):
 
     if sk_name == 'Flying Press':
         for attr in target['type']:
-            type_buff *= get_attr_fac(Attr.Flying, attr)
+            type_buff *= get_attr_fac('Flying', attr)
 
-    if sk_name == 'Freeze Dry' and target['type']:
+    if sk_name == 'Freeze-Dry' and 'Water' in target['type']:
         type_buff *= 4
     return type_buff
 

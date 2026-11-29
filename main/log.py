@@ -3,6 +3,16 @@ from lib.const import *
 import time
 import os
 
+# text of the event '-status', by code of the cured status (full_status has adjectives)
+CURED_STATUS = {
+    'brn': '\'s burn was cured!',
+    'psn': '\'s poison was cured!',
+    'tox': '\'s poison was cured!',
+    'par': '\'s paralysis was cured!',
+    'slp': 'woke up!',
+    'frz': 'thawed out!',
+}
+
 
 class BattleLog:
     def __init__(self, game, save_log=False, mode='train'):
@@ -310,10 +320,11 @@ class BattleLog:
                 log = 'is already ' + str(val) + '!'
 
             elif event == '-status':
-                log = val + ' was cured!'
+                # val is the code of the cured status
+                log = CURED_STATUS.get(val, '\'s status was cured!')
 
             elif event == '-vstatus':
-                log = val + ' was cured!'
+                log = '\'s ' + val + ' was cured!'
 
             elif event == '++substitute':
                 log = 'already has a substitute!'
@@ -333,6 +344,9 @@ class BattleLog:
 
             elif event == '+psychicterrain':
                 log = 'was protected by Psychic Terrain!'
+
+            elif event == '+uproar':
+                log = 'is kept awake by the uproar!'
 
             elif event == '+hail':
                 log = "was buffeted by hail!"

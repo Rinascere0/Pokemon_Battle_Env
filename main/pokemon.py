@@ -184,11 +184,11 @@ class Pokemon:
                         'disable': 0, 'electrify': 0, 'embargo': 0, 'encore': 0, 'endure': 0, 'flinch': 0,
                         'focusenergy': 0, 'followme': 0, 'foresight': 0, 'gastroacid': 0, 'grudge': 0, 'healblock': 0,
                         'helpinghand': 0, 'imprison': 0, 'ingrain': 0, 'kingsshield': 0, 'laserfocus': 0,
-                        'leechseed': 0, 'lockedmove': 0, 'magiccoat': 0, 'lockon': 0,
+                        'leechseed': 0, 'lockedmove': 0, 'magiccoat': 0, 'lockon': 0, 'rage': 0,
                         'magnetrise': 0, 'maxguard': 0, 'minimize': 0, 'miracleeye': 0, 'nightmare': 0, 'noretreat': 0,
                         'obstruct': 0, 'octolock': 0, 'powder': 0, 'powertrick': 0, 'ragepowder': 0, 'smackdown': 0,
                         'snatch': 0, 'spikyshield': 0, 'spotlight': 0, 'stockpile': 0, 'substitute': 0, 'tarshot': 0,
-                        'taunt': 0, 'telekinesis': 0, 'torment': 0, 'yawn': 0, 'roost': 0, 'mustrecharge': 0}
+                        'taunt': 0, 'telekinesis': 0, 'torment': 0, 'uproar': 0, 'yawn': 0, 'roost': 0, 'mustrecharge': 0}
 
         # register to current game
         self.pkm_id = -1
@@ -386,8 +386,14 @@ class Pokemon:
         self.lock_move = move
         if self.lock_move is None:
             self.lock_round = 0
+            self.vstatus['uproar'] = 0      # an uproar is over as soon as its lock is
         else:
             self.lock_round += 1
+
+    def uproar_on_field(self):
+        """A Pokemon on the field is making an uproar: nobody can fall asleep while it lasts."""
+        foe = self.player.get_opponent_pivot() if self.player else None
+        return any(pkm and pkm.vstatus['uproar'] for pkm in (self, foe))
 
     def cure_status(self, status=None):
         if self.status and (not status or self.status == status):
@@ -416,6 +422,9 @@ class Pokemon:
             return False
         if status == 'slp' and self.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
             self.log.add(actor=self, event=self.ability, type=logType.ability)
+            return False
+        if status == 'slp' and self.uproar_on_field():
+            self.log.add(actor=self, event='+uproar')
             return False
         if status == 'brn':
             if self.ability in ['Water Bubble', 'Water Veil']:
@@ -461,6 +470,16 @@ class Pokemon:
         # fail if already dead
         if not self.alive:
             return False
+
+        # volatile statuses the move data names, handled here and nowhere else
+        if vstatus == 'sparklingaria':        # Sparkling Aria: cures the burn, nothing stays
+            self.cure_status('brn')
+            return True
+        if vstatus == 'uproar':               # the uproar itself is kept by the lock code of effect_move
+            return True
+        if vstatus == 'rage':                 # stays until the pkm switches out (see damage)
+            self.vstatus['rage'] = 10000
+            return True
 
         # fail if already had same v-status
         if self.vstatus[vstatus] != 0:
@@ -782,6 +801,10 @@ class Pokemon:
                 self.use_item()
                 self.boost(stat_berry[self.item], 1)
 
+        # Rage: every hit of the foe's move raises the Attack, until this pkm switches out
+        if user and user is not self and self.vstatus['rage']:
+            self.boost('atk', 1)
+
         if category:
             self.round_dmg[category] += val
 
@@ -944,6 +967,12 @@ class Pokemon:
                             self.log.add(actor=self, event='-partiallytrapped')
                             self.trap_move = None
 
+            if self.vstatus['uproar']:
+                # an uproar lasts three turns, the one it started in included
+                self.vstatus['uproar'] -= 1
+                if not self.vstatus['uproar']:
+                    self.set_lock()
+
         if self.alive and self.ability == 'Harvest' and self.used_item and 'Berry' in self.use_item:
             if env.weather == 'sunnyday' or random.randint(0, 1) == 0:
                 self.log.add(actor=self, event=self.ability, type=logType.ability)
@@ -998,16 +1027,20 @@ class Pokemon:
 
         Atk_lv, Def_lv, Satk_lv, Sdef_lv, Spe_lv, Eva_lv, Acc_lv, _ = self.stat_lv.values()
 
+        # 'raw' (an Unaware Pokemon is involved in the move): the four battle stats without their
+        # boosts.  Speed, accuracy and evasion keep theirs: Unaware does not ignore those.
         if not raw:
             self.Atk *= calc_stat_lv(Atk_lv)
             self.Def *= calc_stat_lv(Def_lv)
             self.Satk *= calc_stat_lv(Satk_lv)
             self.Sdef *= calc_stat_lv(Sdef_lv)
-            self.Spe *= calc_stat_lv(Spe_lv)
-            self.Eva = calc_stat_lv(Eva_lv)
-            self.Acc = calc_stat_lv(Acc_lv)
+        self.Spe *= calc_stat_lv(Spe_lv)
+        self.Eva = calc_stat_lv(Eva_lv)
+        self.Acc = calc_stat_lv(Acc_lv)
 
-        if moldbreak and self.ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
+        # judged on current_ability: ability is already None when this runs a second time for the
+        # same move (use_move recalculates the stats), and must then stay switched off
+        if moldbreak and self.current_ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
                                           'Flower Gift', 'Heatproof', 'Hyper Cutter', 'Immunity', 'Inner Focus',
                                           'Insomnia',
                                           'Keen Eye', 'Leaf Guard', 'Levitate', 'Lightning Rod', 'Limber',
@@ -1021,13 +1054,13 @@ class Pokemon:
                                           'Vital Spirit', 'Volt Absorb', 'Water Absorb', 'Water Veil', 'White Smoke',
                                           'Wonder Guard', 'Big Pecks', 'Contrary', 'Friend Guard', 'Heavy Metal',
                                           'Light Metal',
-                                          'Magic Bounce', 'Multi Scale', 'Sap Sipper', 'Telepathy', 'Wonder Skin',
+                                          'Magic Bounce', 'Multiscale', 'Sap Sipper', 'Telepathy', 'Wonder Skin',
                                           'Aroma Veil',
                                           'Bulletproof', 'Flower Veil', 'Fur Coat', 'Overcoat', 'Sweet Veil',
                                           'Dazzling',
                                           'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble', 'Mirror Armor',
                                           'Punk Rock',
-                                          'Ice Scales', 'Ice Face', 'Pastel Veil ']:
+                                          'Ice Scales', 'Ice Face', 'Pastel Veil']:
             self.ability = None
         else:
             self.ability = self.current_ability
