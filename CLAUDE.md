@@ -25,9 +25,9 @@ python -m unittest tests.test_engine_moves -v         # 一个模块
 python -m unittest tests.test_engine_moves.FreezeDryTests -v                         # 一个类
 python -m unittest tests.test_engine_moves.FreezeDryTests.test_it_hits_water_four_times_as_hard_as_ice_does -v   # 一个测试
 
-python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100                # 无界面对战，跑基准
-python tools/ai_arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1   # 按种子重放一局
-python tools/ai_league.py --save D:/Temp/league.jsonl                             # 先读 AI 五种性格的循环赛，约半小时；落盘的文件放仓库外
+python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100                # 无界面对战，跑基准
+python ai/arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1   # 按种子重放一局
+python ai/league.py --save <仓库外的文件>                                  # 先读 AI 五种性格的循环赛，约半小时；别放 D:\Temp（系统 TEMP，会被清空）
 
 python run.py             # 游戏菜单：0 AI 对 AI（打在终端上）、1 人机、2 联机、3 回放
 python main/server.py     # 联机服务器
@@ -48,10 +48,10 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 - **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（回合流程：`step_turn` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
 - **日志**：引擎的每一条输出都走 `main/log.py` 的 `BattleLog.add`：拼文本、`print` 两行、推给界面或服务器、再 `sleep(latency)`（默认 0.2 秒）。所以线程版的一局要一分钟上下，无界面的工具把它关掉或者换掉。
-- **对局流程写了四遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`SyncGame`（`tools/ai_arena.py`，同步，基准和多数测试用）、`play_turn`（`lib/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv`（`lib/rl/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。改流程四处都要改。
-- **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`lib/smart_ai`）、`GeniusPlayer`（`lib/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`lib/rl/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `AI_LEVEL` 和 `build_ai()` 决定，默认是 `genius`。
+- **对局流程写了四遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`SyncGame`（`ai/arena.py`，同步，基准和多数测试用）、`play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。改流程四处都要改。
+- **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `AI_LEVEL` 和 `build_ai()` 决定，默认是 `genius`。
 - **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
-- **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `lib/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
+- **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `ai/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
 - **数据**：`data/pokedex.py`（`pokedex`）、`data/moves.py`（`Moves`）、`data/moveset.py`（使用率统计，AI 猜配招用）。`team/<数字>` 是 Showdown 导出格式的预置队伍，由 `lib/read_team.py` 解析，`read_team(tid=0)` 在全部预置队伍里随机抽。
 
 ## 每一轮的工作流程
@@ -93,13 +93,13 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 ## 容易踩的坑
 
-- **随机数和时钟**：引擎用的是模块级的 `random` 和 `print`。要让一局可复现，引擎和玩家都得播种，`lib/rl/env.py` 的 `BattleEnv` 已经做好。策略 AI 的采样数会随墙钟时间缩减，测试和对照里要把 `ai.time_budget` 设成 `float('inf')`，否则机器一忙结果就变。
-- **基准有噪声**：`tools/ai_arena.py` 不是逐局可复现的。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别不下结论。机器忙时计时不可信。
+- **随机数和时钟**：引擎用的是模块级的 `random` 和 `print`。要让一局可复现，引擎和玩家都得播种，`ai/neural/env.py` 的 `BattleEnv` 已经做好。策略 AI 的采样数会随墙钟时间缩减，测试和对照里要把 `ai.time_budget` 设成 `float('inf')`，否则机器一忙结果就变。
+- **基准有噪声**：`ai/arena.py` 不是逐局可复现的。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别不下结论。机器忙时计时不可信。
 - **规则问题**以 Pokémon Showdown 的实现和神奇宝贝百科为准。下结论之前回代码核对：引擎比的是数据里的 `name` 字段（`Freeze-Dry` 带连字符），招式名、特性名要照抄；属性相性查 `lib.functions.Attr_Mat`，别凭记忆。
 - **同一份逻辑有多处副本**：`calc_type_buff` 在 `lib/functions.py`、`lib/tool.py`、`lib/tool2.py` 各有一份，旧 AI 的伤害公式 `lib/tool.py` 和 `lib/tool2.py` 也各一份。改一处要看另外几处。
 - **`Game.get_state` 不是干净的快照**：能力值可能是上一次 `calc_stat()` 留下的旧值；`stat_lv`、`vstatus` 和 `env` 里的几个字段是引擎对象的引用（待修清单第 16、71 条）。
 - **预置队伍**：`team/41` 解析失败，`read_team(tid=0)` 约五十分之一的概率抽到它；`*-Gmax` 形态的体重是 0，按体重算威力的招式会除零（待修清单第 3、4 条）。
-- **多进程的长任务**用 `tools/ai_league.py` 的 `run_jobs`，不要用 `multiprocessing.Pool.map`：工作进程一旦退出，`map` 会永远等下去。
+- **多进程的长任务**用 `ai/league.py` 的 `run_jobs`，不要用 `multiprocessing.Pool.map`：工作进程一旦退出，`map` 会永远等下去。
 
 ## 共用的机器和工作区
 

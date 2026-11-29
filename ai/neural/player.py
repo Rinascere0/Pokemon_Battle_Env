@@ -4,12 +4,12 @@ It goes wherever a built-in player goes, because it asks for nothing but what
 every player gets: the observation of ``Game.get_state`` and the public events
 of the log.  So the arena and the league can judge it without knowing about it::
 
-    python tools/ai_arena.py --a ai.player:NetPlayer --b RandomPlayer --games 100
-    python tools/ai_league.py --players ai.player:NetPlayer,SmartPlayer --games 12
+    python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 100
+    python ai/league.py --players ai.neural.player:NetPlayer,SmartPlayer --games 12
 
 with the checkpoint named by the environment variable ``POKE_RL_MODEL``
-(what ``ai/train.py --out`` wrote), or ``net:<checkpoint>`` as a seat of
-``ai/collect.py``.
+(what ``ai/neural/train.py --out`` wrote), or ``net:<checkpoint>`` as a seat of
+``ai/neural/collect.py``.
 """
 import os
 import random
@@ -18,9 +18,9 @@ import time
 import torch
 
 from lib.const import ActionType, SwitchType
-from ai.encode import Encoder, Memory, mask_from_state
-from ai.env import SWITCH, engine_action, since
-from ai.model import Net
+from ai.neural.encode import Encoder, Memory, mask_from_state
+from ai.neural.env import SWITCH, engine_action, since
+from ai.neural.model import Net
 from main.player import Player
 
 
@@ -87,7 +87,7 @@ class NetPlayer(Player):
     def _catch_up(self):
         """Take note of the public events logged since the last decision.
 
-        ``BattleEnv`` keeps them turn by turn (``ai.env.since``); the real
+        ``BattleEnv`` keeps them turn by turn (``ai.neural.env.since``); the real
         ``BattleLog`` keeps a list, which the game clears turn by turn when it
         prints: what was cleared is gone, and the memory goes on from there.
         """

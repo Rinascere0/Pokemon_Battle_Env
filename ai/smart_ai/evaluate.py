@@ -13,11 +13,11 @@ A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
 keeps the thousands of evaluations cheap.
 """
 from lib.functions import get_attr_fac, imm_ground
-from lib.smart_ai.sim import FixedRandom
+from ai.smart_ai.sim import FixedRandom
 
 WIN = 30.0
 
-# tunables (tools/ai_arena.py measures their effect)
+# tunables (ai/arena.py measures their effect)
 W_EXCHANGE = 0.35        # weight of the expected next-turn damage exchange
 W_SWITCH = 0.20          # weight of "how much could a switch improve this"
 HAZARD_DISCOUNT = 0.50   # expected future entries per living team member

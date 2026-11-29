@@ -1,5 +1,5 @@
-"""Tests of the neural player: the network (``ai.model``), ``NetPlayer`` (``ai.player``),
-the training data (``ai.decisions``), and a run of ``ai/train.py``.
+"""Tests of the neural player: the network (``ai.neural.model``), ``NetPlayer`` (``ai.neural.player``),
+the training data (``ai.neural.decisions``), and a run of ``ai/neural/train.py``.
 
 Run from the repository root::
 
@@ -25,10 +25,10 @@ if ROOT not in sys.path:
 
 import numpy as np                                          # noqa: E402
 
-from ai import DECIDED, TIMEOUT                          # noqa: E402
-from ai.record import play_quietly, replay_labels       # noqa: E402
+from ai.neural import DECIDED, TIMEOUT                          # noqa: E402
+from ai.neural.record import play_quietly, replay_labels       # noqa: E402
 from main.player import RandomPlayer                        # noqa: E402
-from tools.ai_arena import SyncGame                         # noqa: E402
+from ai.arena import SyncGame                         # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
 PRESETS = (1, 2, 3, 37, 50)
@@ -57,8 +57,8 @@ def _jobs(seats, n, seed, samples=None):
 def _untrained(folder):
     """A small untrained network, saved in ``folder``: the path of the checkpoint."""
     import torch
-    from ai.encode import Encoder
-    from ai.model import Net
+    from ai.neural.encode import Encoder
+    from ai.neural.model import Net
     path = os.path.join(folder, 'untrained.pt')
     torch.manual_seed(0)                                  # the same untrained network every time
     Net.from_tables(Encoder(), hidden=32, blocks=1).save(path, {'note': 'untrained'})
@@ -74,8 +74,8 @@ def _remembered(memory):
 class NetTests(unittest.TestCase):
 
     def _net(self, **kwargs):
-        from ai.encode import Encoder
-        from ai.model import Net
+        from ai.neural.encode import Encoder
+        from ai.neural.model import Net
         return Encoder(), Net.from_tables(Encoder(), **kwargs)
 
     def _inputs(self, encoder, n, seed):
@@ -87,7 +87,7 @@ class NetTests(unittest.TestCase):
         return x, ids, mask
 
     def test_what_it_gives_for_a_batch(self):
-        from ai.model import LOGIT_OFF
+        from ai.neural.model import LOGIT_OFF
         encoder, net = self._net(hidden=32, blocks=2)
         x, ids, mask = self._inputs(encoder, 5, 0)
         net.eval()
@@ -117,7 +117,7 @@ class NetTests(unittest.TestCase):
             np.testing.assert_allclose(a.detach().numpy(), b.detach().numpy(), rtol=1e-5, atol=1e-6)
 
     def test_its_tables_cover_what_the_encoder_names(self):
-        from ai.encode import tables
+        from ai.neural.encode import tables
         encoder, net = self._net(hidden=16, blocks=1)
         t = tables()
         self.assertEqual(tuple(net.config['sizes']), (len(t.species) + 1, len(set(t.moves.values())) + 1,
@@ -131,7 +131,7 @@ class NetTests(unittest.TestCase):
         # -1..1.  It used to begin at +1 or -1 on many a position, and a saturated tanh gets no
         # gradient back: in one training run the value head never moved from one value.
         import torch
-        from ai.decisions import Decisions
+        from ai.neural.decisions import Decisions
         records = [play_quietly(('RandomPlayer', 'RandomPlayer', seed, 3, 17, None)) for seed in (5, 6)]
         data = Decisions.from_records(records)
         self.assertGreater(len(data), 50)
@@ -179,8 +179,8 @@ class PlayerTests(unittest.TestCase):
     def test_plays_in_the_arena_and_keeps_up_with_its_log(self):
         # The arena is the loop of the real game with the real BattleLog: the player must work from that too,
         # and remember the battle as well as if it had been handed every event at once.
-        from ai.encode import Memory
-        from ai.player import NetPlayer
+        from ai.neural.encode import Memory
+        from ai.neural.player import NetPlayer
         for temperature in (0.0, 0.8):
             player = NetPlayer(self.checkpoint, temperature=temperature, seed=3)
             random.seed(4)
@@ -195,8 +195,8 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(_remembered(player.memory), _remembered(reference))
 
     def test_the_memory_is_fed_from_either_kind_of_log(self):
-        from ai.encode import Memory
-        from ai.player import NetPlayer
+        from ai.neural.encode import Memory
+        from ai.neural.player import NetPlayer
         me, foe = types.SimpleNamespace(pid=0, name='me'), types.SimpleNamespace(pid=1, name='foe')
         my_mon, foe_mon = types.SimpleNamespace(player=me, pkm_id=0), types.SimpleNamespace(player=foe, pkm_id=2)
         events = [dict(actor=None, event='round', target=None, val=1),
@@ -227,8 +227,8 @@ class PlayerTests(unittest.TestCase):
 
     @quiet
     def test_what_it_sees_playing_is_what_the_data_is_made_of(self):
-        import ai.player as module
-        from ai.decisions import Decisions
+        import ai.neural.player as module
+        from ai.neural.decisions import Decisions
         seen, encode = [], module.Encoder.encode
 
         def spy(self, state, memory=None):
@@ -251,13 +251,13 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(np.isnan(data.q).all())                   # an untrained network scores nothing
 
     def test_the_arena_finds_it_by_its_name(self):
-        # What the documentation says: --a ai.player:NetPlayer, the checkpoint in the environment variable.
-        from ai.player import NetPlayer
-        from tools.ai_arena import load_player
+        # What the documentation says: --a ai.neural.player:NetPlayer, the checkpoint in the environment variable.
+        from ai.neural.player import NetPlayer
+        from ai.arena import load_player
         saved = os.environ.get(NetPlayer.MODEL_VARIABLE)
         os.environ[NetPlayer.MODEL_VARIABLE] = self.checkpoint
         try:
-            player = load_player('ai.player:NetPlayer', 1)
+            player = load_player('ai.neural.player:NetPlayer', 1)
         finally:
             if saved is None:
                 del os.environ[NetPlayer.MODEL_VARIABLE]
@@ -271,11 +271,11 @@ class TrainingTests(unittest.TestCase):
 
     @quiet
     def test_recorded_games_become_training_data_and_a_checkpoint(self):
-        import ai.train
-        from ai.record import load_records
-        from ai.decisions import Decisions
-        from ai.model import Net
-        from tools.ai_league import save_result
+        import ai.neural.train
+        from ai.neural.record import load_records
+        from ai.neural.decisions import Decisions
+        from ai.neural.model import Net
+        from ai.league import save_result
         kept = [r for r in (play_quietly(job) for job in _jobs(('SmartPlayer', 'RandomPlayer'), 4, 5, SMART))
                 if r['outcome'] in REPLAYABLE]
         self.assertTrue(kept)
@@ -325,10 +325,10 @@ class TrainingTests(unittest.TestCase):
             # the training script, end to end, on this little set: thirty epochs, enough to fit these few games
             out = os.path.join(folder, 'net.pt')
             argv, sys.argv = sys.argv, [
-                'ai/train.py', '--data', path, '--epochs', '30', '--batch', '64', '--hidden', '32', '--blocks', '1',
+                'ai/neural/train.py', '--data', path, '--epochs', '30', '--batch', '64', '--hidden', '32', '--blocks', '1',
                 '--val', '0.25', '--threads', '1', '--out', out, '--teachers', 'SmartPlayer', '--device', 'cpu']
             try:
-                ai.train.main()
+                ai.neural.train.main()
             finally:
                 sys.argv = argv
             net, meta = Net.load(out)
@@ -346,10 +346,10 @@ class TrainingTests(unittest.TestCase):
             self.assertTrue(os.path.exists(out + '.last'))
             # --games: only the first games by their number, and --val 0: nothing held out
             argv, sys.argv = sys.argv, [
-                'ai/train.py', '--data', path, '--games', '2', '--epochs', '1', '--val', '0', '--threads', '1',
+                'ai/neural/train.py', '--data', path, '--games', '2', '--epochs', '1', '--val', '0', '--threads', '1',
                 '--device', 'cpu', '--hidden', '16', '--blocks', '1', '--out', out + '.two']
             try:
-                ai.train.main()
+                ai.neural.train.main()
             finally:
                 sys.argv = argv
             _, meta = Net.load(out + '.two')
@@ -360,7 +360,7 @@ class TrainingTests(unittest.TestCase):
 
 @unittest.skipUnless(TORCH, 'torch is not installed')
 class CommandLineTests(unittest.TestCase):
-    """``python ai/collect.py`` and ``python ai/train.py`` in a fresh interpreter, as the documentation
+    """``python ai/neural/collect.py`` and ``python ai/neural/train.py`` in a fresh interpreter, as the documentation
     runs them.  A script run by its path gets its own directory first on sys.path, and nothing in
     ai/ may stand in for what the engine imports from there: a module ai/data.py once stood in for
     the engine's ``data`` package, and neither script could even import the engine."""
@@ -375,11 +375,11 @@ class CommandLineTests(unittest.TestCase):
     def test_collect_and_train_run_by_their_path(self):
         with tempfile.TemporaryDirectory() as folder:
             games, out = os.path.join(folder, 'games.jsonl'), os.path.join(folder, 'net.pt')
-            self._run('ai/collect.py', '--seats', 'RandomPlayer,RandomPlayer', '--games', '4', '--workers', '2',
+            self._run('ai/neural/collect.py', '--seats', 'RandomPlayer,RandomPlayer', '--games', '4', '--workers', '2',
                       '--save', games)                           # two workers: they are started the Windows way
             with open(games, encoding='utf-8') as handle:
                 self.assertEqual(len(handle.readlines()), 4)
-            self._run('ai/train.py', '--data', games, '--epochs', '1', '--device', 'cpu', '--threads', '1',
+            self._run('ai/neural/train.py', '--data', games, '--epochs', '1', '--device', 'cpu', '--threads', '1',
                       '--hidden', '16', '--blocks', '1', '--out', out)
             self.assertTrue(os.path.exists(out))
 

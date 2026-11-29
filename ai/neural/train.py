@@ -1,8 +1,8 @@
 """Train a neural player on recorded games: imitation of the players that played them.
 
-From the repository root, with games recorded by ``ai/collect.py``::
+From the repository root, with games recorded by ``ai/neural/collect.py``::
 
-    python ai/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
+    python ai/neural/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
 
 For every decision of the players named with ``--teachers`` it learns three
 things at once: the action they took (the policy), how they rated every
@@ -13,8 +13,8 @@ well the network does on battles it has not seen.  ``--games N`` trains on the
 first N of the recorded games only, by their number: run it with a growing N on
 one file to see what more games buy.
 
-The checkpoint plays as ``ai.player:NetPlayer`` in ``tools/ai_arena.py``
-and ``tools/ai_league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
+The checkpoint plays as ``ai.neural.player:NetPlayer`` in ``ai/arena.py``
+and ``ai/league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
 """
 import argparse
 import contextlib
@@ -25,7 +25,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))     # ai/neural/ sits two directories deep
 # The repository root goes first and this directory goes: run by its path, a script gets its
 # own directory first, and no module of ai/ may stand in for what the engine imports.
 sys.path[:] = [ROOT] + [path for path in sys.path
@@ -38,15 +38,15 @@ KINDS = ('lead', 'turn', 'replace', 'forced')
 
 def parse_kinds(text):
     """``'turn,lead'`` to the codes of those kinds of decision; ``'all'``: every kind."""
-    from ai.record import KIND_CODE
+    from ai.neural.record import KIND_CODE
     if not text or text == 'all':
         return None
     return sorted(KIND_CODE[KIND_NAMES[name.strip()]] for name in text.split(',') if name.strip())
 
 
 def build(records, index, encoder, teachers, kinds, name):
-    """The decisions of the games ``records[index]`` (``ai.decisions.Decisions``)."""
-    from ai.decisions import Decisions
+    """The decisions of the games ``records[index]`` (``ai.neural.decisions.Decisions``)."""
+    from ai.neural.decisions import Decisions
     started = time.time()
     with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
         part = Decisions.from_records([records[i] for i in index], encoder, teachers, kinds)
@@ -146,7 +146,7 @@ def line(name, m):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--data', nargs='+', required=True, help='recorded games (JSON lines, from ai/collect.py)')
+    ap.add_argument('--data', nargs='+', required=True, help='recorded games (JSON lines, from ai/neural/collect.py)')
     ap.add_argument('--out', required=True, help='the checkpoint to write (the best epoch; the last in <out>.last)')
     ap.add_argument('--teachers', default=None,
                     help='learn only from the sides that played one of these specs (comma separated)')
@@ -181,9 +181,9 @@ def main():
         os.makedirs(folder)
 
     import torch
-    from ai.record import load_records
-    from ai.encode import Encoder
-    from ai.model import Net, device_of
+    from ai.neural.record import load_records
+    from ai.neural.encode import Encoder
+    from ai.neural.model import Net, device_of
 
     torch.set_num_threads(args.threads or min(8, os.cpu_count() or 1))
     torch.manual_seed(args.seed)

@@ -98,9 +98,9 @@ AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta'
 
 | Key | Class | How it plays |
 |-----|-------|--------------|
-| `genius` (default) | `GeniusPlayer` (`lib/genius_ai/`) | The reading AI: the `smart` AI plus a model of the opponent. It predicts the foe's next move and weighs the naive play against the read. Its character (*balanced*, *gambler*, *steady*, *fox*, *chameleon*) is drawn at random for every computer player; the terminal says which one it got |
+| `genius` (default) | `GeniusPlayer` (`ai/genius_ai/`) | The reading AI: the `smart` AI plus a model of the opponent. It predicts the foe's next move and weighs the naive play against the read. Its character (*balanced*, *gambler*, *steady*, *fox*, *chameleon*) is drawn at random for every computer player; the terminal says which one it got |
 | `genius-gambler` | `GeniusPlayer(style=...)` | The same with one given character (the bare name works too): reads at every chance / only where it pays a lot / expects to be read and stays unpredictable / has the foe's number after a few moves |
-| `smart` | `SmartPlayer` (`lib/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
+| `smart` | `SmartPlayer` (`ai/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
 | `alpha` | `AlphaPlayer` (`lib/tool.py`) | The previous default: a weighted random mix of simple heuristics |
 | `beta` | `BetaPlayer` (`lib/tool2.py`) | Older variant of `alpha` |
 | `random` | `RandomPlayer` | Uniformly random legal action |
@@ -131,9 +131,8 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `run.py` | Interactive launcher |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
 | `main/` | Game loop, UI client, server, players |
-| `lib/` | Shared battle logic helpers; `lib/smart_ai/` is the strategy AI behind `SmartPlayer`, `lib/genius_ai/` the reading AI behind `GeniusPlayer` |
-| `ai/` | The neural player: training environment, observation encoder, network and `NetPlayer`, the `collect.py` and `train.py` command lines, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
-| `tools/` | `ai_arena.py`: headless AI vs. AI benchmark; `ai_league.py`: the characters of the reading AI against each other, one table |
+| `lib/` | Shared battle logic helpers (`const.py`, `functions.py`, `model.py`, `read_team.py`) and the scoring of the older heuristic AIs (`tool.py`, `tool2.py`) |
+| `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
 | `data/` | Static game data (e.g. dex, moves) and the usage statistics the AIs use to guess a foe's moveset (`moveset.py`) |
 | `team/` | Team definitions |

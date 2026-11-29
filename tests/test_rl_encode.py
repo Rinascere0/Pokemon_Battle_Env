@@ -1,4 +1,4 @@
-"""Tests of the observation encoder (``ai.encode``).
+"""Tests of the observation encoder (``ai.neural.encode``).
 
 Run from the repository root::
 
@@ -27,8 +27,8 @@ if ROOT not in sys.path:
 import numpy as np                                          # noqa: E402
 
 from lib.read_team import list_preset_team_ids, read_team_by_id   # noqa: E402
-from ai import BattleEnv, Encoder, EnvPlayer, Memory      # noqa: E402
-from ai.encode import (EFFECT, FIELD_FEATS, MEM_FEATS, MEGA_EVOLUTION, MON_FEATS, MOVE_FEATS, NONE,  # noqa: E402
+from ai.neural import BattleEnv, Encoder, EnvPlayer, Memory      # noqa: E402
+from ai.neural.encode import (EFFECT, FIELD_FEATS, MEM_FEATS, MEGA_EVOLUTION, MON_FEATS, MOVE_FEATS, NONE,  # noqa: E402
                            PLAIN, STAGES, STATUSES, SWITCHED, TERRAINS, TYPES, VSTATUS, WEATHERS, Z_USED,
                            _side, mask_from_state, tables)
 

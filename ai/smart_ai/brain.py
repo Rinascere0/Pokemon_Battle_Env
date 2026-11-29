@@ -25,10 +25,10 @@ import types
 
 from lib.const import ActionType, protect_moves
 from lib.functions import gen_z_move, get_attr_fac, imm_ground, pkm_to_key
-from lib.smart_ai import evaluate as ev
-from lib.smart_ai import knowledge as kn
-from lib.smart_ai.model import Context, Memory
-from lib.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, clone_env, clone_player, fresh_template,
+from ai.smart_ai import evaluate as ev
+from ai.smart_ai import knowledge as kn
+from ai.smart_ai.model import Context, Memory
+from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, clone_env, clone_player, fresh_template,
                               link_traps, play_turn)
 
 # ---- tunables --------------------------------------------------------------

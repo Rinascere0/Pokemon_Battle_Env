@@ -7,7 +7,9 @@
 | 本文 | 有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [SMART_AI.md](SMART_AI.md) | 策略 AI `SmartPlayer`：在副本上回放候选回合，选期望最高的一步 |
 | [GENIUS_AI.md](GENIUS_AI.md) | 先读 AI `GeniusPlayer`：预测对方的下一步，在朴素和先读之间按期望取舍；五种性格和联赛 |
-| [DNN_AI.md](DNN_AI.md) | 神经网络对战 AI（`ai/`）：训练环境、观测编码、采集与训练工具，怎么用，试点结果；还在早期，没有能打的模型 |
+| [DNN_AI.md](DNN_AI.md) | 神经网络对战 AI（`ai/neural/`）：训练环境、观测编码、采集与训练工具，怎么用，试点结果；还在早期，没有能打的模型 |
+
+三套 AI 的代码都在仓库的 `ai/` 目录里，目录里什么放在哪见 [`ai/README.md`](../../ai/README.md)。
 
 引擎本身修过和还没修的问题不在这里，见上一级目录的 [`CHANGELOG.md`](../CHANGELOG.md) 和 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md)；全部文档的目录在 [`docs/README.md`](../README.md)。另有一份 AI 相关的方案文档在 [`plans/DNN_AI_PLAN.md`](../plans/DNN_AI_PLAN.md)，是用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案。
 
@@ -61,11 +63,11 @@ python -m unittest tests.test_genius_styles -v   # 五种性格和联赛
 基准（不开界面、不用线程；真实的 `Game` 轮询很慢，不适合跑几百局）：
 
 ```bash
-python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100
-python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2   # 打印对局，每个回合下面注着 AI 的评估
-python tools/ai_arena.py --a GeniusPlayer --b SmartPlayer --games 40                     # 先读 AI（均衡性格）对策略 AI
-python tools/ai_arena.py --game-seed 12345 --teams 3,17 --workers 1                      # 重放一局
-python tools/ai_league.py --save league.jsonl                                             # 五个性格 + SmartPlayer 的循环赛
+python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100
+python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2   # 打印对局，每个回合下面注着 AI 的评估
+python ai/arena.py --a GeniusPlayer --b SmartPlayer --games 40                     # 先读 AI（均衡性格）对策略 AI
+python ai/arena.py --game-seed 12345 --teams 3,17 --workers 1                      # 重放一局
+python ai/league.py --save ai/games/league.jsonl                                   # 五个性格 + SmartPlayer 的循环赛
 ```
 
 - 每一对队伍都交换场地各打一场（`--no-mirror` 关掉）。除了胜率，还报每局的"无效出招"（没打中或没效果的招式）：AI 看起来傻，多半是它。
@@ -80,16 +82,16 @@ python tools/ai_league.py --save league.jsonl                                   
 2. 在 `main/game.py` 里注册：加进 `build_ai()`，并在 `AI_LEVEL` 的注释里写上。只在实验里用的话，也可以直接把它放进 `Game` 的 `players`。任何 `Player` 子类都能在基准里用 `--a your_module:YourClass` 来跑。
 3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。
 
-想改现有 AI 的行为，不必新写一个类。常量都在各自文件的顶部：`lib/smart_ai/brain.py`、`lib/genius_ai/belief.py`、`lib/genius_ai/brain.py`；和性格有关的在 `lib/genius_ai/temperament.py`，也可以用关键字参数只替换其中一项。
+想改现有 AI 的行为，不必新写一个类。常量都在各自文件的顶部：`ai/smart_ai/brain.py`、`ai/genius_ai/belief.py`、`ai/genius_ai/brain.py`；和性格有关的在 `ai/genius_ai/temperament.py`，也可以用关键字参数只替换其中一项。
 
 ## 5. 代码结构
 
 | 位置 | 内容 |
 |---|---|
-| `lib/smart_ai/` | 策略 AI：`brain.py` 决策、`sim.py` 副本回放、`evaluate.py` 局面价值、`model.py` 从观测建立模型、`knowledge.py` 先验 |
-| `lib/genius_ai/` | 先读 AI：`belief.py` 预测对方、`brain.py` 决策、`temperament.py` 性格 |
+| `ai/smart_ai/` | 策略 AI：`brain.py` 决策、`sim.py` 副本回放、`evaluate.py` 局面价值、`model.py` 从观测建立模型、`knowledge.py` 先验 |
+| `ai/genius_ai/` | 先读 AI：`belief.py` 预测对方、`brain.py` 决策、`temperament.py` 性格 |
 | `main/player.py`、`main/game.py` | `SmartPlayer`、`GeniusPlayer`；`AI_LEVEL` 和 `build_ai()` |
-| `tools/ai_arena.py`、`tools/ai_league.py` | 竞技场和联赛 |
-| `ai/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`，采集和训练的两个命令行，录下的对局（`games/`）和模型（`models/`）；见 [DNN_AI.md](DNN_AI.md) 和 `ai/README.md` |
+| `ai/arena.py`、`ai/league.py` | 竞技场和联赛 |
+| `ai/neural/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`，采集和训练的两个命令行；录下的对局在 `ai/games/`，模型在 `ai/models/`。见 [DNN_AI.md](DNN_AI.md) |
 | `tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py` | 测试 |
 | `data/moveset.py`、`team/ou.py` | AI 用来猜对方配招的使用率统计：这是数据，不是文档 |

@@ -7,10 +7,10 @@ be played in parallel.
 
 Usage (from the repository root)::
 
-    python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100
-    python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2
-    python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 100 --save losses --waste 6
-    python tools/ai_arena.py --game-seed 12345 --teams 3,17 --workers 1     # replay one game
+    python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100
+    python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 2 --workers 1 --log 2
+    python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100 --save losses --waste 6
+    python ai/arena.py --game-seed 12345 --teams 3,17 --workers 1     # replay one game
 
 ``--mirror`` (default) plays every team pair from both sides, which cancels out
 team strength.  Besides the win rate the arena reports "wasted turns" per side
@@ -27,9 +27,12 @@ import sys
 import time
 import types
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+# The repository root goes first and this directory goes: run by its path, a script gets its
+# own directory first, and no module of ai/ may stand in for what the engine imports.
+sys.path[:] = [ROOT] + [path for path in sys.path
+                        if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(HERE)]
 
 WAIT, START, END = 0, 1, 2
 MAX_ROUNDS = 300
@@ -62,7 +65,7 @@ def load_player(spec, seed=None, team_id=0, samples=None):
     """Build a player from a spec such as ``SmartPlayer`` or ``main.player:AlphaPlayer``.
 
     ``GeniusPlayer@gambler`` is the reading AI with another character
-    (``lib/genius_ai/temperament.py``), ``GeniusPlayer@shallow`` without its second look.
+    (``ai/genius_ai/temperament.py``), ``GeniusPlayer@shallow`` without its second look.
     """
     from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
     known = {'RandomPlayer': RandomPlayer, 'AlphaPlayer': AlphaPlayer, 'BetaPlayer': BetaPlayer,
@@ -80,10 +83,10 @@ def load_player(spec, seed=None, team_id=0, samples=None):
     else:
         cls = known[spec]
     if cls is GeniusPlayer:
-        from lib.genius_ai.brain import GeniusAI
+        from ai.genius_ai.brain import GeniusAI
         player = cls(ai=GeniusAI(samples=samples, seed=seed, deep=False if shallow else None, style=style))
     elif cls is SmartPlayer:
-        from lib.smart_ai.brain import SmartAI
+        from ai.smart_ai.brain import SmartAI
         player = cls(ai=SmartAI(samples=samples, seed=seed))
     else:
         player = cls()
@@ -353,7 +356,7 @@ def main():
 
     t0 = time.time()
     # a worker that dies must not make the arena wait for its game for ever
-    from tools.ai_league import run_jobs
+    from ai.league import run_jobs
     results = run_jobs(jobs, args.workers)
     dt = time.time() - t0
 

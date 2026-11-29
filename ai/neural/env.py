@@ -1,7 +1,7 @@
 """Synchronous battle environment for training and evaluating neural players.
 
 ``BattleEnv`` drives the real engine with the same calls as ``Game.mainloop`` and
-``tools.ai_arena.SyncGame``, but without threads and without the text log, and
+``ai.arena.SyncGame``, but without threads and without the text log, and
 hands out what a learning agent needs at every decision point: the public
 observation of ``Game.get_state``, the mask of the legal actions and, at the end,
 who won.
@@ -26,7 +26,7 @@ Events
 ------
 After every ``step``, ``env.events`` holds the public events the engine logged
 since the previous decision point (what ``BattleLog`` would print), each exactly
-once, so that a player can remember what happened (``ai.encode.Memory``).
+once, so that a player can remember what happened (``ai.neural.encode.Memory``).
 
 Replaying
 ---------

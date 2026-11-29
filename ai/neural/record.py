@@ -2,7 +2,7 @@
 
 A game is recorded as its trace (every action, in order) with the seed and the
 teams.  The engine is deterministic, so the battle is replayed exactly whenever
-needed (``ai.env.replay_with``) and the features are made fresh when they
+needed (``ai.neural.env.replay_with``) and the features are made fresh when they
 are trained on: a change to the encoder does not make old games useless.
 
 With the action of a player goes what it thought of its choices, when it is a
@@ -14,7 +14,7 @@ have nothing but the action.
 A record is plain data (JSON-safe), so it can be saved line by line and passed
 between processes:
 
-    sides      the specs of the two players, as ``tools.ai_arena.load_player`` reads them
+    sides      the specs of the two players, as ``ai.arena.load_player`` reads them
     seed       the seed of the engine's randomness
     teams      the two teams: preset ids or team sheets
     winner     0, 1, or None (a crash, an abort, a timeout)
@@ -31,13 +31,13 @@ between processes:
     ai_errors  decisions of a strategy AI that fell back to its simple heuristic
 
 The scores are in "fraction of a Pokemon": what the AI expects to be ahead by
-after the turn, positive or negative (``lib/smart_ai/evaluate.state_value``).
+after the turn, positive or negative (``ai/smart_ai/evaluate.state_value``).
 """
 import json
 import random
 import time
 
-from ai.env import (IN_TURN, LEAD, REPLACE, TURN, Aborted, BattleEnv, action_id, builtin_action,
+from ai.neural.env import (IN_TURN, LEAD, REPLACE, TURN, Aborted, BattleEnv, action_id, builtin_action,
                         builtin_in_turn, replay_with)
 
 KIND_CODE = {LEAD: 0, TURN: 1, REPLACE: 2, IN_TURN: 3}
@@ -47,12 +47,12 @@ SWITCH = 12
 
 # ---------------------------------------------------------------- the players
 def build_seat(spec, seed, samples=None):
-    """A ``Player`` for a spec: what ``tools.ai_arena.load_player`` reads, or ``net:<checkpoint>``
-    for a neural player (``ai.player.NetPlayer``)."""
+    """A ``Player`` for a spec: what ``ai.arena.load_player`` reads, or ``net:<checkpoint>``
+    for a neural player (``ai.neural.player.NetPlayer``)."""
     if spec.startswith('net:'):
-        from ai.player import NetPlayer
+        from ai.neural.player import NetPlayer
         return NetPlayer.load(spec[len('net:'):], seed)
-    from tools.ai_arena import load_player
+    from ai.arena import load_player
     return load_player(spec, seed, samples=samples)
 
 
@@ -176,7 +176,7 @@ def _setup_error(job, exc):
 
 
 def load_records(*paths):
-    """The records saved in the files (JSON lines, as ``ai.collect --save`` writes them), each file's
+    """The records saved in the files (JSON lines, as ``ai.neural.collect --save`` writes them), each file's
     by the number its games were saved with (0, 1, 2, ...), whatever order the games finished in.
 
     A line cut short is left out.  A record of an older form (a label of three

@@ -1,6 +1,6 @@
 """Decision procedure of the genius AI.
 
-:class:`GeniusAI` is the smart AI (``lib.smart_ai``) with a theory of mind.
+:class:`GeniusAI` is the smart AI (``ai.smart_ai``) with a theory of mind.
 Every turn it
 
 1. lists its own actions and the foe's replies: every move the foe could use
@@ -17,7 +17,7 @@ Every turn it
 
 What is believed at the start, how fast that is learned, how much more a read
 has to be worth than the plain play and how wide the mixing is, is the player's
-temperament (:mod:`lib.genius_ai.temperament`): one set per player, fixed for
+temperament (:mod:`ai.genius_ai.temperament`): one set per player, fixed for
 the game.  ``GeniusAI()`` has the balanced one.
 """
 import math
@@ -25,13 +25,13 @@ import time
 
 from lib.const import ActionType
 from lib.functions import pkm_to_key
-from lib.genius_ai import belief as bl
-from lib.genius_ai import temperament as tm
-from lib.smart_ai import evaluate as ev
-from lib.smart_ai import knowledge as kn
-from lib.smart_ai.brain import (NOOP_PENALTY, SCREEN_SAMPLES, SUCKER_BASE, SUCKER_STEP, SUCKER_MAX,
+from ai.genius_ai import belief as bl
+from ai.genius_ai import temperament as tm
+from ai.smart_ai import evaluate as ev
+from ai.smart_ai import knowledge as kn
+from ai.smart_ai.brain import (NOOP_PENALTY, SCREEN_SAMPLES, SUCKER_BASE, SUCKER_STEP, SUCKER_MAX,
                                 TIE_EPS, SmartAI, _Act, _CONDITIONAL, _is_setup)
-from lib.smart_ai.sim import SeqRandom, clone_env, clone_player, link_traps, play_turn
+from ai.smart_ai.sim import SeqRandom, clone_env, clone_player, link_traps, play_turn
 
 # ---- tunables (what does not depend on the player's character; the rest is in temperament.py) --
 SCREEN_KEEP = 5            # how many of my actions are refined with the remaining samples (a row that
@@ -54,7 +54,7 @@ SWITCH_NOOP_PENALTY = 0.04   # a switch after which nothing changed (both sides 
 class GeniusAI(SmartAI):
     """Brain of :class:`main.player.GeniusPlayer`.
 
-    ``style`` names a character of :mod:`lib.genius_ai.temperament` (``None``
+    ``style`` names a character of :mod:`ai.genius_ai.temperament` (``None``
     is the balanced one) and the keyword arguments replace single traits of it.
     ``deep`` switches the second look off (None: as the character says).
     """

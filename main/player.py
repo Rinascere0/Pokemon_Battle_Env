@@ -310,7 +310,7 @@ class RandomPlayer(Player):
 class SmartPlayer(Player):
     """Strategy AI: replays the candidate turns on the engine and picks the best outcome.
 
-    See ``lib/smart_ai``.  Unlike AlphaPlayer / BetaPlayer it never picks an
+    See ``ai/smart_ai``.  Unlike AlphaPlayer / BetaPlayer it never picks an
     action at random: moves are valued by what they actually do in this engine
     (damage, KO, status, hazards, momentum, cost of switching ...).
     """
@@ -318,7 +318,7 @@ class SmartPlayer(Player):
     def __init__(self, ai=None):
         super(SmartPlayer, self).__init__()
         if ai is None:
-            from lib.smart_ai.brain import SmartAI
+            from ai.smart_ai.brain import SmartAI
             ai = SmartAI()
         self.ai = ai
 
@@ -349,17 +349,17 @@ class SmartPlayer(Player):
 class GeniusPlayer(SmartPlayer):
     """Reading AI: the strategy AI with a model of what the opponent will do next.
 
-    See ``lib.genius_ai``.  It predicts the foe's reply (stay, switch, and to
+    See ``ai.genius_ai``.  It predicts the foe's reply (stay, switch, and to
     which Pokemon), weighs the naive play against the read by expected value
     and learns from what the foe actually did.
 
-    ``style`` is the character it plays with (``lib.genius_ai/temperament.py``:
+    ``style`` is the character it plays with (``ai.genius_ai/temperament.py``:
     by default the balanced one), the keyword arguments replace single traits
     of it, and ``deep=False`` switches the second look off.
     """
 
     def __init__(self, ai=None, deep=None, style=None, **character):
         if ai is None:
-            from lib.genius_ai.brain import GeniusAI
+            from ai.genius_ai.brain import GeniusAI
             ai = GeniusAI(deep=deep, style=style, **character)
         super(GeniusPlayer, self).__init__(ai)

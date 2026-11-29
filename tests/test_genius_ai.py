@@ -1,4 +1,4 @@
-"""Tests of the reading AI (``main.player.GeniusPlayer`` / ``lib.genius_ai``).
+"""Tests of the reading AI (``main.player.GeniusPlayer`` / ``ai.genius_ai``).
 
 Run from the repository root::
 
@@ -23,15 +23,15 @@ if ROOT not in sys.path:
 import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                                  # noqa: E402
-from lib.genius_ai import belief as bl                       # noqa: E402
-from lib.genius_ai.brain import GeniusAI                     # noqa: E402
+from ai.genius_ai import belief as bl                       # noqa: E402
+from ai.genius_ai.brain import GeniusAI                     # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id   # noqa: E402
-from lib.smart_ai.brain import SmartAI                       # noqa: E402
-from lib.smart_ai.sim import Sandbox                         # noqa: E402
+from ai.smart_ai.brain import SmartAI                       # noqa: E402
+from ai.smart_ai.sim import Sandbox                         # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer           # noqa: E402
 from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,   # noqa: E402
                                  _sheet, quiet)
-from tools.ai_arena import SyncGame, load_player             # noqa: E402
+from ai.arena import SyncGame, load_player             # noqa: E402
 
 WILD, MOODY, SOLID, CANNY = bl.TYPES
 SURE = [0.03, 0.94, 0.03]

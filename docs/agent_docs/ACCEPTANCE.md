@@ -19,9 +19,9 @@
 | 效果 | 从哪里看 | 谁依赖它 |
 |---|---|---|
 | 对局的过程和结果 | 每一步的事件（`BattleEnv.events`，也就是战报文本）、胜负、回合数 | 所有使用方、回放 |
-| 观测 | `Game.get_state(pid)` 的返回值 | 所有 AI、界面、编码器 `lib/rl/encode.py` |
+| 观测 | `Game.get_state(pid)` 的返回值 | 所有 AI、界面、编码器 `ai/neural/encode.py` |
 | 合法动作 | `move_mask`、`z_mask`、`can_switch`，`BattleEnv.action_mask` | 玩家类、编码器、界面按钮 |
-| AI 的决策和评分 | `ai.last_report`：选了什么、每个候选的评分、估值 | 游戏、基准、采集 `tools/rl_collect.py` |
+| AI 的决策和评分 | `ai.last_report`：选了什么、每个候选的评分、估值 | 游戏、基准、采集 `ai/neural/collect.py` |
 | 对外接口 | `Player` 的 `gen_action` / `gen_switch`，`build_ai()` 和 `AI_LEVEL` 的取值，命令行的参数和输出格式，环境变量 `POKE_RL_MODEL`，录下的对局文件 | 界面、联机、工具、文档里的命令 |
 | 性能 | 引擎吞吐（回合 / 秒），每个决策的耗时 | 基准、训练、游戏里的思考时间 |
 | 界面和联机 | 出招、换人、认输、回放、登录、断线重连 | 用户 |
@@ -92,15 +92,15 @@ mkdir -p <临时目录>/base && git archive <基线提交> | tar -x -C <临时�
 
 ### 5.3 引擎：确定性语料
 
-`lib/rl/env.py` 的 `BattleEnv` 给定队伍、种子和动作序列就完全确定，换进程、换工作进程数都一样。`tools/rl_collect.py` 用它录对局，每局存下动作序列、种子、队伍和结果。
+`ai/neural/env.py` 的 `BattleEnv` 给定队伍、种子和动作序列就完全确定，换进程、换工作进程数都一样。`ai/neural/collect.py` 用它录对局，每局存下动作序列、种子、队伍和结果。
 
 基线在副本里录，改动后在仓库里录，用同样的命令。`--save` 的文件已存在时会接着跑而不是重录，所以每次用新的文件名。
 
 ```bash
 # 随机队伍、随机动作：面最广
-python tools/rl_collect.py --seats RandomPlayer,RandomPlayer --games 2000 --seed 2026 --workers 4 --save <临时目录>/before.jsonl --check 0
+python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --seed 2026 --workers 4 --save <临时目录>/before.jsonl --check 0
 # 旧 AI 当双方：它读观测，观测变了它的动作就会变
-python tools/rl_collect.py --seats AlphaPlayer,AlphaPlayer --games 2000 --seed 2026 --workers 4 --save <临时目录>/before-alpha.jsonl --check 0
+python ai/neural/collect.py --seats AlphaPlayer,AlphaPlayer --games 2000 --seed 2026 --workers 4 --save <临时目录>/before-alpha.jsonl --check 0
 ```
 
 比对按**局号**，也就是每行 JSON 开头的编号，不能按行位置：文件是按完成顺序追加的，两次运行的行序不同。
@@ -126,11 +126,11 @@ EOF
 - 策略 AI 和先读 AI 的决定受墙钟影响。对照时固定种子，并把 `ai.time_budget` 设成 `float('inf')`。竞技场和采集的命令行没有这个开关，写在临时脚本里。
 - L1、L2：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py` 里的场景测试就是现成的"黄金决策"，同一局面该不该读、信念怎么变。改了决策逻辑，这些必须原样通过；有意改变的，改测试并在更新日志里写明。
 - L3：改动之前另外录一批。固定种子、无限时间预算下打若干局，把每个决策点的 `ai.last_report` 存下来；改动后重放比对。
-- 强弱变了不属于等价问题，但要在汇报里说。跑一次基准（`tools/ai_arena.py`），差别小于 10 个百分点不下结论。
+- 强弱变了不属于等价问题，但要在汇报里说。跑一次基准（`ai/arena.py`），差别小于 10 个百分点不下结论。
 
 ### 5.5 对局流程：四个驱动保持一致
 
-`Game.mainloop`（`main/game.py`）、`SyncGame`（`tools/ai_arena.py`）、`play_turn`（`lib/smart_ai/sim.py`）、`BattleEnv._loop`（`lib/rl/env.py`）是同一段流程的四份实现。改了其中一份：
+`Game.mainloop`（`main/game.py`）、`SyncGame`（`ai/arena.py`）、`play_turn`（`ai/smart_ai/sim.py`）、`BattleEnv._loop`（`ai/neural/env.py`）是同一段流程的四份实现。改了其中一份：
 
 - 另外三份同步改。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致，必须通过。
@@ -139,7 +139,7 @@ EOF
 
 ### 5.6 工具和命令行
 
-- 参数、默认值、输出里别人会读的部分不变：`tools/ai_arena.py` 末尾的胜率行，`tools/rl_collect.py` 的汇总，`tools/ai_league.py` 的表。要变就是接口变化（L2），改掉依赖它的地方：`docs/ai/` 里写的命令，待修清单里的复现命令，`tools/rl_collect.py` 和 `tools/ai_arena.py` 对 `tools/ai_league.py` 里 `run_jobs` 的用法。
+- 参数、默认值、输出里别人会读的部分不变：`ai/arena.py` 末尾的胜率行，`ai/neural/collect.py` 的汇总，`ai/league.py` 的表。要变就是接口变化（L2），改掉依赖它的地方：`docs/ai/` 里写的命令，待修清单里的复现命令，`ai/neural/collect.py` 和 `ai/arena.py` 对 `ai/league.py` 里 `run_jobs` 的用法。
 - 录下的对局文件（JSON 行）是数据。格式变了，旧文件要还能读，或者写明怎么迁移。
 
 ### 5.7 界面和联机
@@ -154,7 +154,7 @@ EOF
 
 以提速为目的的改动也是重构：先按第 5 节证明结果不变，再证明确实快了。
 
-- 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python tools/rl_collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `tools/ai_arena.py` 报的 ms/decision。
+- 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `ai/arena.py` 报的 ms/decision。
 - 新旧交替是为了抵消机器负载。这台机器上常有别的任务，忙的时候计时能差几倍。
 - 没测出差别，或者差别在噪声里，就照实写"没有测出提速"。
 
@@ -175,7 +175,7 @@ EOF
 
 **清理的规矩**：
 
-- 临时文件从一开始就放在仓库外的一个专门目录里（比如 `D:\Temp\<本轮的任务名>\`），不要散在仓库根目录或者 `D:\Temp` 下。
+- 临时文件从一开始就放在仓库外的一个自建目录里，不要散在仓库根目录。**别用 `D:\Temp`**：那是这台机器的系统 TEMP，会被清空（2026-11-29 18:59 它下面未被占用的文件被删光，教师数据、模型和好几批脚本都没找回，见 [`../ai/README.md`](../ai/README.md)）。要留的语料和模型放仓库里的 `ai/games/`、`ai/models/`。
 - 一轮结束前删掉这个目录，以及本轮在仓库里留下的 `__pycache__`、实验输出。只删本轮自己产生的。
 - 删之前确认没有正式的东西依赖它。值得长期用的脚本整理进 `tools/` 并配上测试；待修条目的"验证"要能脱离临时脚本照做（[`WORKFLOW.md`](WORKFLOW.md) 第 6 节）。
 - 汇报里写一句清理了什么。
@@ -194,10 +194,10 @@ EOF
 
 | 冒烟 | 命令 | 覆盖什么 | 大约 |
 |---|---|---|---|
-| 1a | `python tools/rl_collect.py --seats RandomPlayer,RandomPlayer --games 500 --workers 4` | 随机队伍、随机动作打 500 局：引擎崩不崩，有没有非法动作，重放是否一致 | 5 秒 |
-| 1b | `python tools/ai_arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4` | 旧 AI 和竞技场的对局循环 | 2 秒 |
-| 2a | `python tools/ai_arena.py --a SmartPlayer --b AlphaPlayer --games 4 --workers 4` | 策略 AI 完整打完 8 局 | 20 秒 |
-| 2b | `python tools/ai_arena.py --a GeniusPlayer@shallow --b SmartPlayer --games 2 --workers 4` | 先读 AI（关掉第二层回看）完整打完 4 局 | 30 秒 |
+| 1a | `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 500 --workers 4` | 随机队伍、随机动作打 500 局：引擎崩不崩，有没有非法动作，重放是否一致 | 5 秒 |
+| 1b | `python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4` | 旧 AI 和竞技场的对局循环 | 2 秒 |
+| 2a | `python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 4 --workers 4` | 策略 AI 完整打完 8 局 | 20 秒 |
+| 2b | `python ai/arena.py --a GeniusPlayer@shallow --b SmartPlayer --games 2 --workers 4` | 先读 AI（关掉第二层回看）完整打完 4 局 | 30 秒 |
 | 3 | `python -c "import main.game as g; g.AI_LEVEL='alpha'; g.game_nums=1; g.run()"` | 真实的线程版对局 `Game.mainloop`，一局 | 1 分钟 |
 
 怎么看结果：

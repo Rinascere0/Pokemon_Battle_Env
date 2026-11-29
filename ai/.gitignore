@@ -1,5 +1,6 @@
-# Trained networks are built from the recorded games and weigh 12 MB each: not tracked.
-# A dataset in games/ can be, when it is worth keeping (README.md says where things go).
-*.pt
-*.pt.last
+# Trained networks are built from the recorded games and weigh 12 MB each, and a
+# training run keeps its snapshots and its log with them: not tracked.  A dataset
+# in games/ can be, when it is worth keeping (README.md says where things go).
+models/*
+!models/.gitkeep
 __pycache__/

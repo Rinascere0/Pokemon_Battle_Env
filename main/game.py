@@ -8,7 +8,7 @@ from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
 from lib.functions import *
-from lib.genius_ai.temperament import LEAGUE, STYLES
+from ai.genius_ai.temperament import LEAGUE, STYLES
 
 from threading import Thread
 
@@ -24,13 +24,13 @@ WAIT, START,END = 0, 1, 2
 # Computer opponent of the '1p' and 'test' modes:
 #   'genius'        - GeniusPlayer: SmartPlayer plus a model of the opponent.  It
 #                     predicts the foe's next move and weighs the naive play against
-#                     the read (lib/genius_ai), with a character drawn at random
+#                     the read (ai/genius_ai), with a character drawn at random
 #                     from its league when the player is built
 #   'genius-<name>' - the same with one given character, e.g. 'genius-gambler'
 #                     (the league: balanced, gambler, steady, fox, chameleon in
-#                     lib/genius_ai/temperament.py; the bare name works too)
+#                     ai/genius_ai/temperament.py; the bare name works too)
 #   'smart'  - SmartPlayer: replays the candidate turns on the battle engine and
-#              picks the best outcome (lib/smart_ai)
+#              picks the best outcome (ai/smart_ai)
 #   'alpha'  - AlphaPlayer: the previous default, a random mix of simple heuristics
 #   'beta'   - BetaPlayer, 'random' - RandomPlayer
 AI_LEVEL = 'genius'

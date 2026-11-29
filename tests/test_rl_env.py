@@ -1,4 +1,4 @@
-"""Tests of the training environment (``ai.env``).
+"""Tests of the training environment (``ai.neural.env``).
 
 Run from the repository root::
 
@@ -7,7 +7,7 @@ Run from the repository root::
 They need nothing but the engine itself and numpy: no pytest, no torch.
 
 The central test plays battles through ``BattleEnv`` and then the very same
-actions, with the very same random seed, through ``tools.ai_arena.SyncGame`` with
+actions, with the very same random seed, through ``ai.arena.SyncGame`` with
 the real ``BattleLog``: both must end in the same state, field for field.  The
 other tests check the masks against the engine's own validation, that the engine's
 globals are handed back, and how an illegal action, a crash and an aborted game
@@ -33,11 +33,11 @@ import main.pokemon as pkm_mod                              # noqa: E402
 import main.utils as utils_mod                              # noqa: E402
 from lib.const import ActionType, SwitchType                # noqa: E402
 from lib.read_team import read_team_by_id                  # noqa: E402
-from ai import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, SWITCH, TURN, Z_MOVE,
+from ai.neural import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, SWITCH, TURN, Z_MOVE,
                     BattleEnv, EnvPlayer, IllegalAction, builtin_action, engine_action, mask_from_state,
                     scripted)                                 # noqa: E402
 from main.player import Player, RandomPlayer                # noqa: E402
-from tools.ai_arena import SyncGame                         # noqa: E402
+from ai.arena import SyncGame                         # noqa: E402
 
 REAL = {mod: mod.random for mod in (utils_mod, pkm_mod, game_mod, player_mod)}
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)   # team/49 is the Ditto team
@@ -468,7 +468,7 @@ class BuiltInPlayers(unittest.TestCase):
 
     def test_random_and_alpha_play_through_the_env(self):
         from main.player import AlphaPlayer, RandomPlayer
-        from ai import builtin_in_turn
+        from ai.neural import builtin_in_turn
         random.seed(14)
         for cls in (RandomPlayer, AlphaPlayer):
             env = BattleEnv([cls(), cls()])
@@ -483,7 +483,7 @@ class BuiltInPlayers(unittest.TestCase):
             self.assertNotIn(CRASH, stats)
 
     def test_their_actions_map_onto_action_ids(self):
-        from ai import action_id, builtin_in_turn
+        from ai.neural import action_id, builtin_in_turn
         random.seed(15)
         env = BattleEnv([RandomPlayer(), RandomPlayer()])
         env.reset((PRESETS[0], PRESETS[1]), seed=1100)

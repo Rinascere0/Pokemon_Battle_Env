@@ -2,12 +2,12 @@
 
 项目走到了哪几步：一个体系达到可用的时候记一条，新的在上。逐个提交的细账在 [`CHANGELOG.md`](CHANGELOG.md)；原作者 2022–2025 年的开发笔记在 [`HISTORY.md`](HISTORY.md)，原样保留。
 
-什么算里程碑、每一条怎么写，见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 9 节。2026-11 之前的三条是 2026-11-29 按提交记录和文档补写的，只写了查得到的内容。
+什么算里程碑、每一条怎么写，见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 9 节。2026-11 之前的三条是 2026-11-29 按提交记录和文档补写的，只写了查得到的内容。各条的"在哪"写的是现在的位置：2026-11-29 晚起，三套 AI 和它们的工具都在仓库的 `ai/` 目录下。
 
 ## 2026-11-29 — 神经网络对战 AI 的训练环境
 
 - **做了什么**：给神经网络玩家搭起了从采集到对战的一整条流水线。不起线程、不出日志文本、给定队伍和种子就完全确定的对局环境 `BattleEnv`；把观测编码成特征，并记住观测里没有的公开事件；把对局连同策略 AI 对每个候选动作的评分录下来；带查表嵌入的网络和能进竞技场、联赛、游戏的 `NetPlayer`；多进程采集和模仿学习的训练脚本。
-- **在哪**：`lib/rl/`、`tools/rl_collect.py`、`tools/rl_train.py`、`tests/test_rl_*.py`。说明在 [`ai/DNN_AI.md`](ai/DNN_AI.md)，方案在 [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md)。
+- **在哪**：当时的 `lib/rl/`、`tools/rl_collect.py`、`tools/rl_train.py`（`2180a42` 挪进 `ai/`，现在在 `ai/neural/`：`ai/neural/env.py`、`ai/neural/collect.py`、`ai/neural/train.py`）；`tests/test_rl_*.py`。说明在 [`ai/DNN_AI.md`](ai/DNN_AI.md)，方案在 [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md)。
 - **改变了什么**：仓库里第一次有了可以拿来做强化学习的训练环境。引擎从此可以按种子原样重放一局，这也是等价性验收的基线（[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5 节）。
 - **提交**：`3e9da52`、`89d8ce8`。
 - **还差什么**：还没有一个能打的模型，试点模型对随机玩家约六成胜率，低于 `AlphaPlayer`。瓶颈是教师数据的量。价值头会饱和成常数，做自博弈强化学习之前要先修。只做了模仿学习，自博弈和"搜索 + 网络"没有动手。
@@ -15,7 +15,7 @@
 ## 2026-11-29 — 先读 AI、五种性格和联赛
 
 - **做了什么**：`GeniusPlayer` 在策略 AI 之上加了对手模型：把对手看成莽、随性、理性、反读四类的混合，预测它留在场上会用什么、会不会换人，在朴素打法和先读之间按期望取舍，再从对手的实际选择里更新信念。五种性格（均衡、赌徒、稳健、老狐狸、变色龙）用同一套逻辑、不同的参数。联赛工具让它们和 `SmartPlayer` 打循环赛，出一张表。
-- **在哪**：`lib/genius_ai/`（`belief.py`、`brain.py`、`temperament.py`）、`tools/ai_league.py`；[`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
+- **在哪**：`ai/genius_ai/`（`belief.py`、`brain.py`、`temperament.py`）、`ai/league.py`；[`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
 - **改变了什么**：`AI_LEVEL = 'genius'` 成了 `1p` 和 `test` 模式的默认电脑对手，每个电脑玩家随机用联赛里的一个性格。多进程跑很多局的写法也定下来了：工作进程意外退出时它手里那一局会重排，结果每局落盘，中断后接着跑。
 - **提交**：`2500aaa`、`2007de6`。
 - **还差什么**：第一届联赛（360 局）的结论是风格拉开了、强弱没有拉开：五个性格的总胜率都在 43%–52.5%，没有明显强过不读的 `SmartPlayer`。
@@ -30,8 +30,8 @@
 
 ## 2026-11-28 — 策略 AI `SmartPlayer`、竞技场和第一批测试
 
-- **做了什么**：`SmartPlayer` 不凭印象给招式打分：它克隆整局，枚举"我方的动作 × 对方的回应"，用真实引擎把每个候选回合真打一遍，再按结果估值。配套写了不起线程的竞技场 `tools/ai_arena.py`，和仓库里的第一个测试文件 `tests/test_smart_ai.py`。
-- **在哪**：`lib/smart_ai/`（决策、副本回放、估值、从观测建立模型、先验）、`tools/ai_arena.py`；[`ai/SMART_AI.md`](ai/SMART_AI.md)。
+- **做了什么**：`SmartPlayer` 不凭印象给招式打分：它克隆整局，枚举"我方的动作 × 对方的回应"，用真实引擎把每个候选回合真打一遍，再按结果估值。配套写了不起线程的竞技场 `ai/arena.py`，和仓库里的第一个测试文件 `tests/test_smart_ai.py`。
+- **在哪**：`ai/smart_ai/`（决策、副本回放、估值、从观测建立模型、先验）、`ai/arena.py`；[`ai/SMART_AI.md`](ai/SMART_AI.md)。
 - **改变了什么**：对原来的默认电脑对手 `AlphaPlayer` 的胜率是 94.8%（453 比 25）。仓库第一次有了自动化测试和无界面的跑法，后来的 AI 测试、引擎测试和训练环境都从这里长出来。
 - **提交**：`3531d98`。
 - **还差什么**：对局偏长，两个 `SmartPlayer` 互打 40–55 回合；消耗战的残局可能打满回合上限。对方换人的概率是固定的，不从对方的行为里学。

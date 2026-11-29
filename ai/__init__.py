@@ -1,21 +1,11 @@
-"""The neural players of Pokemon_Battle_Env, the ``ai`` directory of the repository:
-a training environment, an observation encoder, the network and its player.
+"""The computer opponents of Pokemon_Battle_Env that decide by calculation, and what goes with them.
 
-``env``      ``BattleEnv``: the real engine as a synchronous, reproducible environment
-``encode``   ``Game.get_state`` to feature vectors for the networks
+``smart_ai``    the strategy AI behind ``SmartPlayer``: replays every candidate turn on a copy
+``genius_ai``   the reading AI behind ``GeniusPlayer``: the strategy AI plus a model of the foe
+``neural``      the player that learns: training environment, observation encoder, network
+``arena``      headless benchmark, one player against another (``python ai/arena.py``)
+``league``     the characters of the reading AI and other players against each other
 
-``record``, ``data``, ``model`` and ``player`` build on those two; ``collect.py``
-and ``train.py`` are the command lines, and ``games/`` and ``models/`` hold what
-they make.  ``docs/ai/DNN_AI.md`` says how to use it all, ``README.md`` what goes
-where, and ``docs/plans/DNN_AI_PLAN.md`` explains the design.
+Importing ``ai`` imports none of them: ``main`` and ``lib`` import parts of it while they load.
+``README.md`` says what goes where, ``docs/ai/`` how each of them works and how to use it.
 """
-from ai.env import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, REPLACE, SWITCH, TIMEOUT,
-                        TURN, Z_MOVE, Aborted, BattleEnv, EnvPlayer, EventLog, IllegalAction, action_id,
-                        builtin_action, builtin_in_turn, engine_action, engine_scope, player_scope, replay,
-                        replay_with, scripted)
-from ai.encode import Encoder, Memory, tables, mask_from_state
-
-__all__ = ['ABORTED', 'CRASH', 'DECIDED', 'IN_TURN', 'LEAD', 'MEGA', 'MOVE', 'N_ACTIONS', 'REPLACE', 'SWITCH',
-           'TIMEOUT', 'TURN', 'Z_MOVE', 'Aborted', 'BattleEnv', 'Encoder', 'EnvPlayer', 'EventLog', 'IllegalAction',
-           'Memory', 'action_id', 'builtin_action', 'builtin_in_turn', 'engine_action', 'engine_scope',
-           'mask_from_state', 'player_scope', 'replay', 'replay_with', 'scripted', 'tables']

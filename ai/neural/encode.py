@@ -30,7 +30,7 @@ from data.moves import Moves
 from data.pokedex import pokedex
 import lib.const as const
 from lib.functions import calc_stat_lv
-from ai.env import MEGA, MOVE, N_ACTIONS, SWITCH, Z_MOVE
+from ai.neural.env import MEGA, MOVE, N_ACTIONS, SWITCH, Z_MOVE
 
 TYPES = sorted(name for name in const.Attr_dict if name != 'NoAttr')
 TYPE_INDEX = dict((name, i) for i, name in enumerate(TYPES))

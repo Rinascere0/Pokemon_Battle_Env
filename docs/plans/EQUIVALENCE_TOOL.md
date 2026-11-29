@@ -5,7 +5,7 @@
 
 ## 1. 结论
 
-加一个和 `tools/ai_arena.py` 同一风格的命令行工具 `tools/equivalence.py`，两个子命令：
+加一个和 `ai/arena.py` 同一风格的命令行工具 `tools/equivalence.py`，两个子命令：
 
 - **`record`**：用 `BattleEnv` 打一批确定的对局。每个决策点算一个摘要（这一步的事件、双方的观测、合法的动作），连同动作序列和结果存成 JSON 行。
 - **`verify`**：用现在的代码把语料重放一遍，逐步比对。不一样的地方报出第一处：第几局、第几回合、哪一项、改动前后各是什么，再按差异的样子归类计数，方便对照白名单。
@@ -14,7 +14,7 @@
 
 ## 2. 为什么要做
 
-现在的替代做法是 `tools/rl_collect.py --save` 加一段比对，只比动作序列和胜负（[`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 5.3 节）：
+现在的替代做法是 `ai/neural/collect.py --save` 加一段比对，只比动作序列和胜负（[`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 5.3 节）：
 
 - 观测里不影响动作的字段变了、战报文本变了，它看不见。
 - 差异出现时只知道"第几局不同"。要知道为什么，得把两版代码各重放到那一步再手工比。
@@ -30,9 +30,9 @@ python tools/equivalence.py record --games 2000 --seed 2026 --out <文件>
 python tools/equivalence.py record --games 200 --ai SmartPlayer --out <文件>   # 另外录 AI 每次出招的评分
 ```
 
-- 对局怎么生成和 `tools/rl_collect.py` 一样：主种子派出每一局的种子和队伍（`make_jobs`），多进程用 `tools/ai_league.py` 的 `run_jobs`。没有 `--ai` 时双方用随机动作。
+- 对局怎么生成和 `ai/neural/collect.py` 一样：复用它的 `make_jobs` 派出每一局的种子和队伍，多进程用 `ai/league.py` 的 `run_jobs`。没有 `--ai` 时双方用随机动作。
 - 每个决策点，在动作交出去之前算摘要：这一步的事件（`env.events`）、双方的观测（`env.state(0)`、`env.state(1)`）、双方的动作掩码（`env.action_mask`）。
-- 每局存：局号、队伍、种子、动作序列（用 `lib/rl/collect.py` 里 `trace_to_json` 的格式）、每一步的摘要、结果（胜负、回合数、`outcome`）。带 `--ai` 时另存每次出招决策的评分（`ai.last_report`）。
+- 每局存：局号、队伍、种子、动作序列（用 `ai/neural/record.py` 里 `trace_to_json` 的格式）、每一步的摘要、结果（胜负、回合数、`outcome`）。带 `--ai` 时另存每次出招决策的评分（`ai.last_report`）。
 - 文件第一行写格式版本和录制时的提交号。
 
 ### `verify`
@@ -41,7 +41,7 @@ python tools/equivalence.py record --games 200 --ai SmartPlayer --out <文件>  
 python tools/equivalence.py verify <文件> [--workers 4]
 ```
 
-- 用 `lib/rl/env.py` 的 `replay_with` 严格重放每一局，在同样的决策点重算摘要。
+- 用 `ai/neural/env.py` 的 `replay_with` 严格重放每一局，在同样的决策点重算摘要。
 - 相同的局只计数。不同的局报第一处：局号、回合、决策点的序号、哪一项（事件、哪一方的观测、动作掩码、AI 评分）、这一步交出去的动作，以及新旧在这一项上的内容（只列头几条）。
 - 动作变得不再合法、重放走不下去的局单独列出，并指出差异在更早的一步。
 - 末尾汇总，例如 `2000 games: 1987 same, 13 differ`，加一张按差异的样子（哪一项、事件的名称）计数的表。

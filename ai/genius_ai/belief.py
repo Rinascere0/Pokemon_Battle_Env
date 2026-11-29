@@ -22,7 +22,7 @@ instead of fixed odds:
 How much each kind is believed is learned from what the foe actually did
 (:func:`explained`): every predicted action the foe revealed is evidence for
 the kinds that saw it coming.  What is believed at the start and how fast that
-moves is the player's temperament (:mod:`lib.genius_ai.temperament`), passed
+moves is the player's temperament (:mod:`ai.genius_ai.temperament`), passed
 along as ``t``.  Nothing here needs the engine; it is plain arithmetic on ``U``
 with rows = my actions and columns = the foe's replies.
 """
