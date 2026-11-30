@@ -172,8 +172,15 @@ def main():
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--device', default='auto', help='auto, cpu or cuda')
     ap.add_argument('--threads', type=int, default=0, help='torch threads on the cpu (0: up to eight)')
-    ap.add_argument('--resume', default='', help='a checkpoint to go on from')
+    ap.add_argument('--resume', default='', help='weights-only warm start (new optimizer and schedule)')
+    ap.add_argument('--resume-training', default='', help='complete epoch state from <out>.training')
+    ap.add_argument('--cache-dir', default='', help='persistent replay cache, bound to data and source hashes')
+    ap.add_argument('--stop-after', type=int, default=0, help='stop after this epoch without changing the total schedule')
     args = ap.parse_args()
+    if args.resume and args.resume_training:
+        ap.error('--resume and --resume-training are mutually exclusive')
+    if args.epochs < 1 or args.batch < 1 or not 0 <= args.val < 1:
+        ap.error('epochs/batch must be positive and val must be in [0, 1)')
     args.kinds = parse_kinds(args.kinds)
     args.teachers = [spec.strip() for spec in args.teachers.split(',')] if args.teachers else None
     folder = os.path.dirname(os.path.abspath(args.out))
@@ -184,6 +191,22 @@ def main():
     from ai.neural.record import load_records
     from ai.neural.encode import Encoder
     from ai.neural.model import Net, device_of
+    from ai.neural.training_state import (atomic_write, save_json, identity, cache_key, cached_build,
+                                          random_state, restore_random)
+
+    recovery = torch.load(args.resume_training, map_location='cpu', weights_only=False) if args.resume_training else None
+    binding = identity(args, ROOT)
+    if recovery and recovery.get('format') == 1:
+        binding['warm_start'] = recovery['identity'].get('warm_start')
+    if recovery and (recovery.get('format') != 1 or recovery.get('identity') != binding):
+        raise ValueError('Training state is incompatible with this data, source or configuration')
+    started = time.time()
+
+    def progress(phase, **extra):
+        save_json(args.out + '.progress.json', dict(phase=phase, pid=os.getpid(), updated=time.time(),
+                                                   elapsed=time.time() - started, **extra))
+
+    progress('preprocessing')
 
     torch.set_num_threads(args.threads or min(8, os.cpu_count() or 1))
     torch.manual_seed(args.seed)
@@ -196,11 +219,19 @@ def main():
     order = rng.sample(range(len(records)), len(records))
     held = int(round(len(records) * args.val))
     encoder = Encoder()
-    train = build(records, order[held:], encoder, args.teachers, args.kinds, 'training on')
-    print(train.summary())
-    val = build(records, order[:held], encoder, args.teachers, args.kinds, 'held out') if held else None
+    def part(indices, name):
+        key = cache_key(binding, indices, args.teachers, args.kinds, encoder)
+        return cached_build(args.cache_dir, key,
+                            lambda: build(records, indices, encoder, args.teachers, args.kinds, name))
 
-    net = (Net.load(args.resume, device)[0] if args.resume else
+    train = part(order[held:], 'training on')
+    print(train.summary())
+    val = part(order[:held], 'held out') if held else None
+    preprocessing_seconds = time.time() - started
+    if not len(train):
+        raise ValueError('No training decisions')
+
+    net = (Net(**recovery['config']) if recovery else Net.load(args.resume, device)[0] if args.resume else
            Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)).to(device)
     net.train()
     print('%d parameters on %s' % (net.parameters_count(), device))
@@ -209,8 +240,21 @@ def main():
     per_epoch = max(1, (len(train) + args.batch - 1) // args.batch)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs * per_epoch)
     meta = {'args': vars(args), 'train_games': len(records) - held, 'val_games': held, 'decisions': len(train)}
-    best, history = None, []
-    for epoch in range(1, args.epochs + 1):
+    best, history, best_model, first = None, [], None, 1
+    if recovery:
+        net.load_state_dict(recovery['state'])
+        optimizer.load_state_dict(recovery['optimizer'])
+        scheduler.load_state_dict(recovery['scheduler'])
+        best, history, best_model = recovery['best'], recovery['history'], recovery['best_model']
+        first = recovery['epoch'] + 1
+        restore_random(recovery['rng'], rng)
+        atomic_write(args.out, lambda stream: torch.save(best_model, stream))
+        print('Resumed complete training state after epoch %d' % recovery['epoch'], flush=True)
+    for epoch in range(first, args.epochs + 1):
+        epoch_started = time.time()
+        last_progress = 0
+        progress('training', epoch=epoch, epochs=args.epochs, batch=0, batches=per_epoch,
+                 preprocessing_seconds=preprocessing_seconds)
         net.train()
         order = rng.sample(range(len(train)), len(train))
         running = [0.0] * 4
@@ -224,6 +268,10 @@ def main():
             scheduler.step()
             for i, number in enumerate(numbers):
                 running[i] += float(number)
+            if time.time() - last_progress >= 10:
+                progress('training', epoch=epoch, epochs=args.epochs, batch=start // args.batch + 1,
+                         batches=per_epoch, preprocessing_seconds=preprocessing_seconds)
+                last_progress = time.time()
         net.eval()
         seen = [number / per_epoch for number in running]
         on_val = measure(net, val, device, args.soft, args.tau, args.q_scale) if val is not None else None
@@ -236,8 +284,23 @@ def main():
         if best is None or score < best[0]:
             best = (score, epoch)
             meta.update({'epoch': epoch, 'validation': on_val, 'history': history})
-            net.save(args.out, meta)
-    net.save(args.out + '.last', dict(meta, epoch=args.epochs, validation=on_val, history=history))
+            import copy
+            best_model = copy.deepcopy(dict(config=net.config, state=net.state_dict(), meta=meta))
+            atomic_write(args.out, lambda stream: torch.save(best_model, stream))
+        checkpoint = dict(format=1, identity=binding, config=net.config, state=net.state_dict(),
+                          optimizer=optimizer.state_dict(), scheduler=scheduler.state_dict(),
+                          epoch=epoch, best=best, history=history, best_model=best_model, rng=random_state(rng))
+        atomic_write(args.out + '.training', lambda stream: torch.save(checkpoint, stream))
+        progress('epoch_complete', epoch=epoch, epochs=args.epochs, epoch_seconds=time.time() - epoch_started,
+                 preprocessing_seconds=preprocessing_seconds)
+        if args.stop_after and epoch >= args.stop_after and epoch < args.epochs:
+            progress('paused', epoch=epoch, epochs=args.epochs)
+            return
+    on_val = history[-1]['val']
+    last = dict(config=net.config, state=net.state_dict(),
+                meta=dict(meta, epoch=args.epochs, validation=on_val, history=history))
+    atomic_write(args.out + '.last', lambda stream: torch.save(last, stream))
+    progress('complete', epoch=args.epochs, epochs=args.epochs, preprocessing_seconds=preprocessing_seconds)
     print('best epoch %d (validation policy loss %.3f): %s.  The last epoch: %s.last' % (
         best[1], best[0], args.out, args.out))
 
