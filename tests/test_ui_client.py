@@ -1,0 +1,191 @@
+# -*- coding: utf-8 -*-
+"""Regression tests for the client UI state machine (offscreen, no display needed).
+
+Covers three P0 fixes from docs/plans/UI_UX_REVIEW.md:
+  * online Rematch clears the finished battle (log + replay snapshots),
+  * the Connect button shows a pending state and recovers on error,
+  * Load replay is refused while a live battle is in progress.
+Plus the bundled-icon auto-extraction helper.
+
+Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
+"""
+import os
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from PyQt5.QtCore import QObject, pyqtSignal
+from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
+from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
+
+from main import client_ui
+from main.client_ui import Client_UI
+from main.team_selection import TeamChoice
+
+
+class FakeSignals(QObject):
+    new_message = pyqtSignal(str)
+    status_updated = pyqtSignal(str)
+
+
+class FakeClient(object):
+    """Minimal stand-in for main.client.Client (no network, no game thread)."""
+
+    def __init__(self):
+        self.signals = FakeSignals()
+        self.socket = QTcpSocket()
+        self.ui = None
+        self.game = None
+        self.rematch_requests = 0
+        self.pending_choice = None
+
+    def set_ui(self, ui):
+        self.ui = ui
+
+    def set_pending_team_choice(self, choice):
+        self.pending_choice = choice
+
+    def apply_team_choice_to_player(self, choice):
+        pass
+
+    def request_rematch_online(self):
+        self.rematch_requests += 1
+
+    def connect_to_server(self, *args):
+        pass
+
+    def disconnect_from_server(self):
+        pass
+
+    def restart_local_battle(self):
+        pass
+
+    def request_surrender(self):
+        pass
+
+    def send_action(self, action_type, item):
+        pass
+
+
+class _StubTeamDialog(object):
+    def __init__(self, parent=None):
+        pass
+
+    def exec_(self):
+        return QDialog.Accepted
+
+    def get_choice(self):
+        return TeamChoice(mode='random')
+
+
+class _StubLoginDialog(object):
+    def __init__(self, parent=None):
+        pass
+
+    def exec_(self):
+        return True
+
+    def get_user_info(self):
+        return 'user', 'pass', '127.0.0.1', '12345'
+
+
+def _make_ui(online=True):
+    # Do not touch the real resource/ tree while constructing widgets in tests.
+    # Tolerate a pre-fix baseline that lacks the helper entirely.
+    if hasattr(client_ui, '_ensure_icon_dir'):
+        with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+            return Client_UI(FakeClient(), 0, online=online)
+    return Client_UI(FakeClient(), 0, online=online)
+
+
+class ClientUIStateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_online_rematch_flushes_previous_battle(self):
+        ui = _make_ui()
+        ui._replay_snapshots = [{'state': {}, 'log': 'old', 'action_required': None}]
+        ui._replay_auto_saved = True
+        ui.log.append('old battle line')
+        with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            ui.on_rematch_clicked()
+        self.assertEqual(ui.client.rematch_requests, 1)
+        self.assertEqual(ui._replay_snapshots, [])
+        self.assertFalse(ui._replay_auto_saved)
+        self.assertEqual(ui.log.toPlainText(), '')
+
+    def test_connect_button_pending_then_connected_then_error(self):
+        ui = _make_ui()
+        with patch.object(client_ui, 'LoginDialog', _StubLoginDialog), \
+                patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            ui.toggle_connection()
+        self.assertEqual(ui.connect_button.text(), 'Connecting...')
+        self.assertFalse(ui.connect_button.isEnabled())
+        ui.client.socket.connected.emit()
+        self.assertEqual(ui.connect_button.text(), 'Disconnect')
+        self.assertTrue(ui.connect_button.isEnabled())
+        ui.client.socket.errorOccurred.emit(QAbstractSocket.ConnectionRefusedError)
+        self.assertEqual(ui.connect_button.text(), 'Connect')
+        self.assertTrue(ui.connect_button.isEnabled())
+
+    def test_load_replay_blocked_during_live_battle(self):
+        ui = _make_ui()
+        ui._battle_started = True
+        ui._battle_over = False
+        self.assertFalse(ui._load_replay_allowed())
+        warnings = []
+        with patch.object(QMessageBox, 'warning',
+                          staticmethod(lambda *a, **k: warnings.append(a))), \
+                patch.object(QFileDialog, 'getOpenFileName',
+                             staticmethod(lambda *a, **k: self.fail('file dialog opened'))):
+            ui.on_load_replay_clicked()
+        self.assertEqual(len(warnings), 1)
+        # Once the battle is over, loading is allowed again.
+        ui._battle_over = True
+        self.assertTrue(ui._load_replay_allowed())
+
+    def test_flush_resets_battle_flags(self):
+        ui = _make_ui()
+        ui._battle_started = True
+        ui._battle_over = True
+        ui.flush_ui()
+        self.assertFalse(ui._battle_started)
+        self.assertFalse(ui._battle_over)
+        # Not connected and not started -> loading allowed.
+        self.assertTrue(ui._load_replay_allowed())
+
+
+class IconExtractionTests(unittest.TestCase):
+    def test_extracts_bundled_zip_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            zip_path = root + 'icon.zip'
+            with zipfile.ZipFile(zip_path, 'w') as z:
+                z.writestr('icon/', '')
+                z.writestr('icon/abra.png', b'png-bytes')
+            with patch.object(client_ui, 'path', root), \
+                    patch.object(client_ui, 'icon_path', root + 'icon/'):
+                client_ui._ensure_icon_dir()
+                target = root + 'icon' + os.sep + 'abra.png'
+                self.assertTrue(os.path.isfile(target))
+                with open(target, 'rb') as f:
+                    self.assertEqual(f.read(), b'png-bytes')
+                # Second call is a no-op (dir already present).
+                client_ui._ensure_icon_dir()
+                self.assertTrue(os.path.isfile(target))
+
+    def test_missing_zip_is_tolerated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            with patch.object(client_ui, 'path', root), \
+                    patch.object(client_ui, 'icon_path', root + 'icon/'):
+                client_ui._ensure_icon_dir()  # no zip present: must not raise
+                self.assertFalse(os.path.isdir(root + 'icon'))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -49,6 +49,12 @@ pip install -r requirements.txt
 
 Main runtime dependencies are listed in `requirements.txt` (including **PyQt5**, **redis**, and **werkzeug** for the online server).
 
+**Art assets:** Pokémon sprites live in `resource/pkm/` and are ready to use. The switch-slot
+icons ship compressed as `resource/icon.zip`; the client extracts them into `resource/icon/`
+automatically on first launch, so no manual unzip is required. If you prefer to prepare them
+ahead of time (or the automatic extraction is skipped), unzip `resource/icon.zip` into
+`resource/` so that `resource/icon/<name>.png` exists.
+
 ---
 
 ## Usage

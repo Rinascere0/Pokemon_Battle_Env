@@ -3,6 +3,7 @@ import os
 import re
 import copy
 import pickle
+import zipfile
 from datetime import datetime
 
 from PyQt5 import QtWidgets
@@ -32,6 +33,34 @@ def _replays_dir():
 print('path',path)
 pkm_path = path + 'pkm/'
 icon_path = path + 'icon/'
+
+
+def _ensure_icon_dir():
+    """Extract the bundled resource/icon.zip into resource/icon on first launch.
+
+    The icons ship inside the repository as a zip; extracting them here keeps the
+    project self-contained (no external download or sibling repository needed).
+    """
+    if os.path.isdir(icon_path):
+        return
+    zip_path = path + 'icon.zip'
+    if not os.path.isfile(zip_path):
+        return
+    try:
+        root = os.path.normpath(path)
+        with zipfile.ZipFile(zip_path) as z:
+            for info in z.infolist():
+                name = info.filename
+                if name.endswith('/') or '..' in name.split('/'):
+                    continue
+                target = os.path.normpath(os.path.join(root, name))
+                if not target.startswith(root + os.sep):
+                    continue
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with z.open(info) as src, open(target, 'wb') as dst:
+                    dst.write(src.read())
+    except Exception:
+        pass
 
 from PyQt5.QtGui import QFont, QPixmap, QPainter, QColor, QTextCursor, QCursor, QMovie, QIcon, QTextCharFormat
 from PyQt5.QtWidgets import (
@@ -464,6 +493,10 @@ class Client_UI(QWidget):
         self.client.set_pending_team_choice(choice)
         self.client.apply_team_choice_to_player(choice)
         if self.online:
+            # Clear the finished battle before the new one starts, otherwise the old
+            # log/snapshots linger and the next replay concatenates two battles.
+            self.log.clear()
+            self.flush_ui()
             self.client.request_rematch_online()
         else:
             self.log.clear()
@@ -640,10 +673,20 @@ class Client_UI(QWidget):
                 return
             self.client.set_pending_team_choice(choice)
             self.client.connect_to_server(host, port, username, password)
-            self.connect_button.setText("Disconnect")
+            # connectToHost is async: show a pending state until connected/error fires.
+            self.connect_button.setText("Connecting...")
+            self.connect_button.setEnabled(False)
         else:
             self.client.disconnect_from_server()
             self.connect_button.setText("Connect")
+
+    def _on_socket_connected(self):
+        self.connect_button.setEnabled(True)
+        self.connect_button.setText("Disconnect")
+
+    def _on_socket_error(self, *args):
+        self.connect_button.setEnabled(True)
+        self.connect_button.setText("Connect")
 
 
     def disable_buttons(self):
@@ -686,6 +729,12 @@ class Client_UI(QWidget):
         return True
 
     def on_load_replay_clicked(self):
+        if not self._load_replay_allowed():
+            QMessageBox.warning(
+                self, 'Load replay',
+                'Cannot load a replay while a battle is in progress.',
+            )
+            return
         start_dir = _replays_dir()
         path, _ = QFileDialog.getOpenFileName(
             self,
@@ -720,14 +769,28 @@ class Client_UI(QWidget):
         self._cancel_replay()
         self._replay_snapshots.clear()
         self._replay_auto_saved = False
+        self._battle_started = False
+        self._battle_over = False
         self._reset_battle_field_state()
         self.surrender_button.setEnabled(not self.replay_only)
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
-        self.load_replay_button.setEnabled(True)
+        self.load_replay_button.setEnabled(self._load_replay_allowed())
+
+    def _load_replay_allowed(self):
+        """Load is only safe when no live battle is running: replay_only, game over,
+        or not yet started and not connected to a live online session."""
+        if self.replay_only:
+            return True
+        if self._battle_over:
+            return True
+        if self._battle_started:
+            return False
+        return self.client.socket.state() != QTcpSocket.ConnectedState
 
     def onDisconnect(self):
         self.flush_ui()
+        self.connect_button.setEnabled(True)
         self.connect_button.setText("Connect")
 
     def onConnect(self):
@@ -814,12 +877,16 @@ class Client_UI(QWidget):
         self._replay_active = False
         self._replay_index = 0
         self._replay_timer = None
+        self._battle_started = False
+        self._battle_over = False
 
         self.action_required = False
         self.client = client
         self.client.set_ui(self)
         self.client.signals.new_message.connect(self.update_messages)
         self.client.signals.status_updated.connect(self.update_status)
+        self.client.socket.connected.connect(self._on_socket_connected)
+        self.client.socket.errorOccurred.connect(self._on_socket_error)
 
         self.init_ui()
 
@@ -836,6 +903,7 @@ class Client_UI(QWidget):
                 break
 
     def init_ui(self):
+        _ensure_icon_dir()
         self.setObjectName("ClientRoot")
         self.setFixedSize(1130, 720)
         self.move(300, 300)
@@ -1368,6 +1436,10 @@ class Client_UI(QWidget):
 
         game_over = state.get('loser') is not None
 
+        if not ro and not self._replay_active:
+            self._battle_started = True
+            self._battle_over = game_over
+
         my_pivot_alive = my_alive_ok
         foe_pivot_alive = foe_alive_ok
 
@@ -1452,7 +1524,7 @@ class Client_UI(QWidget):
             if not self._replay_active:
                 self.rematch_button.setEnabled(False)
                 self.replay_button.setEnabled(False)
-                self.load_replay_button.setEnabled(ro or not self._replay_snapshots)
+                self.load_replay_button.setEnabled(self._load_replay_allowed())
                 # Forfeit must stay available for the whole battle (incl. online rematch
                 # where we never call flush_ui); lock_ui_game_over() disables it at end.
                 if not ro:
