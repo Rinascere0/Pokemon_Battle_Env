@@ -1,0 +1,56 @@
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Heal Bell
+- Seismic Toss
+- Toxic
+- Soft-Boiled
+
+Jellicent @ Colbur Berry
+Ability: Water Absorb
+EVs: 252 HP / 196 Def / 60 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Recover
+- Will-O-Wisp
+- Taunt
+
+Nihilego @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 84 SpD / 172 Spe
+Calm Nature
+IVs: 0 Atk
+- Psychic
+- Power Gem
+- Stealth Rock
+- Protect
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Scald
+- Earthquake
+- Toxic
+- Recover
+
+Tangela @ Eviolite
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 Spe
+Relaxed Nature
+- Knock Off
+- Giga Drain
+- Leech Seed
+- Hidden Power [Fire]
+
+Scizor @ Leftovers
+Ability: Technician
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Bullet Punch
+- U-turn
+- Defog
+- Roost

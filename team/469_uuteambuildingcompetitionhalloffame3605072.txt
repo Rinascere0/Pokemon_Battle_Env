@@ -1,0 +1,56 @@
+Infernape @ Life Orb
+Ability: Blaze
+EVs: 168 Atk / 88 SpA / 252 Spe
+Naive Nature
+- Overheat
+- Close Combat
+- Grass Knot
+- Mach Punch
+
+Seismitoad @ Eject Button
+Ability: Water Absorb
+EVs: 252 HP / 192 Def / 64 Spe
+Bold Nature
+IVs: 0 Atk
+- Earth Power
+- Sludge Bomb
+- Stealth Rock
+- Refresh
+
+Abomasnow-Mega @ Abomasite
+Ability: Soundproof
+EVs: 112 HP / 4 Atk / 252 SpA / 140 Spe
+Rash Nature
+- Blizzard
+- Giga Drain
+- Earthquake
+- Ice Shard
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Healing Wish
+- Trick
+
+Crobat @ Flyinium Z
+Ability: Infiltrator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- U-turn
+- Roost
+- Defog
+
+Magneton @ Choice Specs
+Ability: Magnet Pull
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Flash Cannon
+- Hidden Power [Fire]
+- Volt Switch

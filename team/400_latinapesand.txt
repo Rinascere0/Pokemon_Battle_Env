@@ -1,0 +1,55 @@
+Latias @ Electrium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Draco Meteor
+- Psyshock
+- Thunder
+
+Aerodactyl (M) @ Aerodactylite
+Ability: Rock Head
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Aqua Tail
+- Earthquake
+- Roost
+- Stone Edge
+
+Amoonguss (M) @ Rocky Helmet
+Ability: Regenerator
+EVs: 252 HP / 164 Def / 80 SpD / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Giga Drain
+- Hidden Power Fire
+- Sludge Bomb
+- Spore
+
+Empoleon (M) @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 76 Def / 172 SpD / 8 Spe
+Calm Nature
+- Defog
+- Knock Off
+- Scald
+- Toxic
+
+Hippowdon (M) @ Leftovers
+Ability: Sand Stream
+EVs: 248 HP / 112 Def / 144 SpD / 4 Spe
+Impish Nature
+- Earthquake
+- Slack Off
+- Stealth Rock
+- Whirlwind
+
+Infernape (M) @ Life Orb
+Ability: Blaze
+EVs: 168 Atk / 88 SpA / 252 Spe
+Naive Nature
+- Close Combat
+- Gunk Shot
+- Overheat
+- Slack Off

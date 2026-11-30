@@ -1,0 +1,55 @@
+Nihilego @ Leftovers
+Ability: Beast Boost
+EVs: 248 HP / 84 SpD / 176 Spe
+Calm Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Protect
+- Sludge Wave
+- Power Gem
+
+Snorlax @ Iapapa Berry
+Ability: Gluttony
+EVs: 252 HP / 152 Def / 100 SpD / 4 Spe
+Careful Nature
+- Curse
+- Facade
+- Recycle
+- Earthquake
+
+Scizor @ Life Orb
+Ability: Technician
+EVs: 240 HP / 252 Atk / 16 Spe
+Adamant Nature
+- Swords Dance
+- Bullet Punch
+- Bug Bite
+- Roost
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Return
+- Flamethrower
+- Heal Bell
+- Roost
+
+Hippowdon @ Leftovers
+Ability: Sand Stream
+EVs: 252 HP / 172 Def / 80 SpD / 4 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Slack Off
+- Curse
+
+Mantine @ Leftovers
+Ability: Water Absorb
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Defog
+- Roost
+- Haze

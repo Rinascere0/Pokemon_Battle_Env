@@ -1,0 +1,55 @@
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+- Stone Edge
+- Pursuit
+- Knock Off
+
+Lucario @ Life Orb
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Meteor Mash
+- Swords Dance
+- Extreme Speed
+- Close Combat
+
+Nihilego @ Electrium Z
+Ability: Beast Boost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Sludge Wave
+- Power Gem
+- Thunderbolt
+
+Latias (F) @ Soul Dew
+Ability: Levitate
+EVs: 252 SpA / 252 Spe
+Timid Nature
+- Defog
+- Draco Meteor
+- Psychic
+- Refresh
+
+Manectric-Mega @ Manectite
+Ability: Intimidate
+EVs: 4 HP / 252 SpA / 252 Spe
+IVs: 0 Atk
+- Overheat
+- Thunderbolt
+- Volt Switch
+- Hidden Power [Ice]
+
+Volcanion @ Choice Specs
+Ability: Water Absorb
+EVs: 64 Def / 192 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Fire Blast
+- Steam Eruption
+- Earth Power
+- Sludge Wave

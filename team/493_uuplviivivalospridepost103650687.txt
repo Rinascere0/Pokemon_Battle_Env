@@ -1,0 +1,55 @@
+Glalie @ Glalitite
+Ability: Inner Focus
+EVs: 252 Atk / 4 SpA / 252 Spe
+Naive Nature
+- Spikes
+- Return
+- Freeze-Dry
+- Explosion
+
+Terrakion @ Rockium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Stone Edge
+- Close Combat
+- Swords Dance
+
+Jellicent @ Colbur Berry
+Ability: Water Absorb
+EVs: 248 HP / 176 Def / 84 Spe
+Bold Nature
+IVs: 0 Atk
+- Hex
+- Taunt
+- Will-O-Wisp
+- Recover
+
+Mamoswine @ Life Orb
+Ability: Thick Fat
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Ice Shard
+- Knock Off
+- Icicle Crash
+- Earthquake
+
+Bisharp @ Black Glasses
+Ability: Defiant
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Sucker Punch
+- Iron Head
+- Knock Off
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Healing Wish
+- Trick

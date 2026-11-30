@@ -1,0 +1,56 @@
+Houndoom-Mega @ Houndoominite
+Ability: Early Bird
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Dark Pulse
+- Sludge Bomb
+
+Rhyperior @ Leftovers
+Ability: Solid Rock
+EVs: 252 HP / 40 Atk / 200 SpD / 16 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Rock Blast
+- Megahorn
+
+Latias (F) @ Dragonium Z
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Draco Meteor
+- Psyshock
+- Hidden Power [Fire]
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 196 SpD / 60 Spe
+Calm Nature
+- Defog
+- Scald
+- Knock Off
+- Toxic
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 176 HP / 188 Atk / 136 SpD / 8 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Pursuit
+- Superpower
+
+Togekiss @ Choice Scarf
+Ability: Serene Grace
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Air Slash
+- Thunder Wave
+- Trick
+- Roost

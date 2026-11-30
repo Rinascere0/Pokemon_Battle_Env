@@ -1,0 +1,55 @@
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Hyper Voice
+- Heal Bell
+
+Swampert @ Leftovers
+Ability: Torrent
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Scald
+- Earthquake
+- Stealth Rock
+- Toxic
+
+Muk-Alola @ Assault Vest
+Ability: Poison Touch
+EVs: 252 Atk / 196 SpD / 56 Spe
+Adamant Nature
+- Knock Off
+- Pursuit
+- Poison Jab
+- Shadow Sneak
+
+Chesnaught @ Rocky Helmet
+Ability: Bulletproof
+EVs: 252 HP / 252 Def / 4 Spe
+Impish Nature
+- Drain Punch
+- Spikes
+- Roar
+- Synthesis
+
+Mantine @ Leftovers
+Ability: Water Absorb
+EVs: 240 HP / 248 Def / 16 SpD / 4 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Defog
+- Haze
+- Roost
+
+Aggron-Mega @ Aggronite
+Ability: Sturdy
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Curse
+- Rest
+- Earthquake
+- Heavy Slam

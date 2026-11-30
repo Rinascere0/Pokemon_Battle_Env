@@ -1,0 +1,56 @@
+Starmie @ Splash Plate
+Ability: Analytic
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Thunderbolt
+- Ice Beam
+- Rapid Spin
+
+Moltres @ Choice Specs
+Ability: Flame Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Hurricane
+- Flamethrower
+- Sleep Talk
+
+Scizor (F) @ Leftovers
+Ability: Technician
+EVs: 248 HP / 216 Def / 44 SpD
+Adamant Nature
+- U-turn
+- Bullet Punch
+- Roost
+- Swords Dance
+
+Altaria-Mega (F) @ Altarianite
+Ability: Natural Cure
+EVs: 24 HP / 244 Atk / 36 Def / 204 Spe
+Jolly Nature
+- Frustration
+- Earthquake
+- Roost
+- Dragon Dance
+
+Krookodile (M) @ Choice Scarf
+Ability: Intimidate
+EVs: 16 HP / 232 Atk / 8 Def / 252 Spe
+Jolly Nature
+- Knock Off
+- Earthquake
+- Pursuit
+- Superpower
+
+Nihilego @ Electrium Z
+Ability: Beast Boost
+EVs: 28 HP / 248 SpA / 232 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Thunder
+- Hidden Power [Ice]
+- Stealth Rock

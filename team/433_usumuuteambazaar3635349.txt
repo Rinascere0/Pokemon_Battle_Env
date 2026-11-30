@@ -1,0 +1,56 @@
+Kommo-o @ Dragonium Z
+Ability: Bulletproof
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Outrage
+- Close Combat
+- Ice Punch
+
+Hippowdon @ Leftovers
+Ability: Sand Force
+EVs: 252 HP / 252 SpD
+Careful Nature
+- Stealth Rock
+- Earthquake
+- Slack Off
+- Toxic
+
+Tentacruel @ Black Sludge
+Ability: Clear Body
+EVs: 252 HP / 112 Def / 144 Spe
+Timid Nature
+IVs: 0 Atk
+- Scald
+- Rapid Spin
+- Haze
+- Toxic Spikes
+
+Pidgeot @ Pidgeotite
+Ability: Big Pecks
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hurricane
+- Heat Wave
+- Work Up
+- Roost
+
+Scizor @ Leftovers
+Ability: Technician
+EVs: 248 HP / 252 Atk / 8 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Swords Dance
+- Roost
+
+Florges @ Leftovers
+Ability: Symbiosis
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Synthesis
+- Aromatherapy
+- Wish

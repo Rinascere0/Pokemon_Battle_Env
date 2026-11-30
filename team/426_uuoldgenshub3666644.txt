@@ -1,0 +1,55 @@
+Amoonguss @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 88 Def / 160 SpD / 8 Spe
+Calm Nature
+IVs: 0 Atk
+- Spore
+- Giga Drain
+- Clear Smog
+- Sludge Bomb
+
+Alomomola @ Rocky Helmet
+Ability: Regenerator
+EVs: 120 HP / 252 Def / 128 SpD / 8 Spe
+Impish Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Umbreon @ Leftovers
+Ability: Synchronize
+EVs: 248 HP / 252 SpD / 8 Spe
+Calm Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Foul Play
+- Heal Bell
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Scald
+- Earthquake
+- Haze
+- Recover
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 248 HP / 196 Def / 56 SpD / 8 Spe
+Impish Nature
+- Earthquake
+- Defog
+- Roost
+- Toxic
+
+Aggron-Mega @ Aggronite
+Ability: Sturdy
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Heavy Slam
+- Earthquake
+- Stealth Rock
+- Toxic

@@ -1,0 +1,55 @@
+Starmie @ Life Orb
+Ability: Analytic
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Psyshock
+- Ice Beam
+- Thunderbolt
+
+Decidueye @ Decidium Z
+Ability: Overgrow
+EVs: 32 HP / 252 Atk / 224 Spe
+Adamant Nature
+- Substitute
+- Swords Dance
+- Leaf Blade
+- Spirit Shackle
+
+Cobalion @ Rocky Helmet
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Iron Head
+- Close Combat
+- Volt Switch
+
+Rotom-Heat @ Wiki Berry
+Ability: Levitate
+EVs: 236 HP / 24 SpA / 248 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Overheat
+- Defog
+- Thunder Wave
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 32 HP / 244 Atk / 20 Def / 212 Spe
+Jolly Nature
+- Knock Off
+- Stone Edge
+- Pursuit
+- Earthquake
+
+Altaria-Mega @ Altarianite
+Ability: Natural Cure
+EVs: 252 HP / 16 Atk / 52 Def / 8 SpA / 120 SpD / 60 Spe
+Impish Nature
+- Body Slam
+- Flamethrower
+- Heal Bell
+- Roost

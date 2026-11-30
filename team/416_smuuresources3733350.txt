@@ -1,0 +1,55 @@
+Muk-Alola @ Assault Vest
+Ability: Poison Touch
+EVs: 100 HP / 200 Atk / 164 SpD / 44 Spe
+Adamant Nature
+- Knock Off
+- Poison Jab
+- Pursuit
+- Shadow Sneak
+
+Pyukumuku @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Soak
+- Protect
+- Recover
+- Toxic
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 252 HP / 156 Def / 100 SpD
+Impish Nature
+- Earthquake
+- Toxic
+- Roost
+- Defog
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Seismic Toss
+- Toxic
+- Soft-Boiled
+
+Alomomola @ Leftovers
+Ability: Regenerator
+EVs: 40 HP / 244 Def / 216 SpD / 8 Spe
+Bold Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Altaria-Mega @ Altarianite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Frustration
+- Heal Bell
+- Roost
+- Flamethrower

@@ -1,0 +1,57 @@
+Amoonguss @ Rocky Helmet
+Ability: Regenerator
+EVs: 240 HP / 184 Def / 72 SpD / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Giga Drain
+- Sludge Bomb
+- Hidden Power [Fire]
+- Spore
+
+Houndoom-Mega @ Houndoominite
+Ability: Early Bird
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Dark Pulse
+- Sludge Bomb
+- Nasty Plot
+
+Rhyperior @ Leftovers
+Ability: Solid Rock
+EVs: 248 HP / 16 Atk / 244 SpD
+Adamant Nature
+- Earthquake
+- Stone Edge
+- Ice Punch
+- Stealth Rock
+
+Starmie @ Waterium Z
+Ability: Analytic
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Ice Beam
+- Thunderbolt
+- Rapid Spin
+
+Scizor @ Iron Plate
+Ability: Technician
+EVs: 216 HP / 252 Atk / 40 Spe
+Adamant Nature
+- U-turn
+- Bullet Punch
+- Roost
+- Swords Dance
+
+Togekiss @ Choice Scarf
+Ability: Serene Grace
+EVs: 200 HP / 20 Def / 80 SpA / 4 SpD / 204 Spe
+Timid Nature
+IVs: 0 Atk
+- Air Slash
+- Thunder Wave
+- Roost
+- Trick

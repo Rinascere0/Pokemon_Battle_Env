@@ -1,0 +1,56 @@
+Terrakion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stone Edge
+- Close Combat
+- Swords Dance
+- Rock Polish
+
+Aerodactyl-Mega @ Aerodactylite
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Pursuit
+- Stone Edge
+- Earthquake
+- Ice Fang
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psyshock
+- Trick
+- Healing Wish
+
+Primarina @ Leftovers
+Ability: Torrent
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Scald
+- Rest
+- Sleep Talk
+
+Magneton @ Choice Specs
+Ability: Magnet Pull
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Hidden Power [Fire]
+- Flash Cannon
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 248 HP / 204 SpD / 56 Spe
+Careful Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roost

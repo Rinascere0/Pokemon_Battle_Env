@@ -1,0 +1,54 @@
+Pyukumuku @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Block
+- Spite
+- Toxic
+- Recover
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 252 Def / 4 SpD
+Relaxed Nature
+- Earthquake
+- Scald
+- Counter
+- Recover
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Stealth Rock
+- Seismic Toss
+- Toxic
+- Soft-Boiled
+
+Scizor @ Leftovers
+Ability: Technician
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- U-turn
+- Bullet Punch
+- Roost
+- Defog
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 248 HP / 196 Def / 64 SpD
+Impish Nature
+- Earthquake
+- Defog
+- Roost
+- Toxic
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Return
+- Heal Bell
+- Roost
+- Dragon Dance

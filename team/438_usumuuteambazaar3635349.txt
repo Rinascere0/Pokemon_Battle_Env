@@ -1,0 +1,56 @@
+Blastoise-Mega @ Blastoisinite
+Ability: Mega Launcher
+EVs: 104 HP / 252 SpA / 152 Spe
+Modest Nature
+IVs: 0 Atk
+- Hydro Pump
+- Refresh
+- Dark Pulse
+- Ice Beam
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 196 Def / 60 SpD
+Calm Nature
+IVs: 0 Atk
+- Hyper Voice
+- Wish
+- Protect
+- Calm Mind
+
+Scizor @ Choice Scarf
+Ability: Technician
+EVs: 68 HP / 252 Atk / 188 Spe
+Jolly Nature
+- Bullet Punch
+- U-turn
+- Superpower
+- Pursuit
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 252 HP / 156 Def / 100 SpD
+Impish Nature
+- Earthquake
+- Roost
+- Defog
+- Toxic
+
+Toxicroak @ Darkinium Z
+Ability: Dry Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Drain Punch
+- Gunk Shot
+- Sucker Punch
+
+Infernape @ Rocky Helmet
+Ability: Blaze
+EVs: 252 HP / 184 Def / 72 Spe
+Timid Nature
+IVs: 0 Atk
+- Flamethrower
+- Will-O-Wisp
+- Slack Off
+- Stealth Rock

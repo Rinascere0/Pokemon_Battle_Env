@@ -1,0 +1,55 @@
+Jellicent @ Colbur Berry
+Ability: Water Absorb
+EVs: 188 HP / 252 Def / 68 Spe
+Bold Nature
+IVs: 0 Atk
+- Recover
+- Taunt
+- Scald
+- Will-O-Wisp
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Earthquake
+- Scald
+- Recover
+- Haze
+
+Nihilego @ Leftovers
+Ability: Beast Boost
+EVs: 20 Def / 252 SpA / 236 Spe
+Timid Nature
+IVs: 0 Atk
+- Power Gem
+- Sludge Wave
+- Protect
+- Toxic Spikes
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+- Soft-Boiled
+- Stealth Rock
+- Toxic
+- Seismic Toss
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 248 HP / 200 Def / 56 SpD / 4 Spe
+Impish Nature
+- Defog
+- Roost
+- Earthquake
+- Toxic
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Return
+- Roost
+- Flamethrower
+- Heal Bell

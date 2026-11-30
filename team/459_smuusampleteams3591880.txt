@@ -1,0 +1,56 @@
+Steelix @ Leftovers
+Ability: Sturdy
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Heavy Slam
+- Earthquake
+- Roar
+- Stealth Rock
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Toxic
+- Seismic Toss
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Air Slash
+- Defog
+- Roost
+- Heal Bell
+
+Tentacruel @ Leftovers
+Ability: Liquid Ooze
+EVs: 248 HP / 136 Def / 96 SpD / 24 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Haze
+- Toxic Spikes
+- Rapid Spin
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Scald
+- Earthquake
+- Toxic
+- Recover
+
+Tangela @ Eviolite
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+- Giga Drain
+- Knock Off
+- Hidden Power [Fire]
+- Leech Seed

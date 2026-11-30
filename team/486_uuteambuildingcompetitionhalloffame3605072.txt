@@ -1,0 +1,56 @@
+Aerodactyl-Mega (F) @ Aerodactylite
+Ability: Unnerve
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stone Edge
+- Earthquake
+- Aqua Tail
+- Pursuit
+
+Infernape (M) @ Fightinium Z
+Ability: Blaze
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Focus Blast
+- Vacuum Wave
+
+Empoleon (M) @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 76 Def / 180 SpD
+Calm Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Roar
+- Scald
+
+Amoonguss @ Rocky Helmet
+Ability: Regenerator
+EVs: 252 HP / 184 Def / 72 SpD
+Calm Nature
+IVs: 0 Atk
+- Spore
+- Giga Drain
+- Clear Smog
+- Hidden Power [Fire]
+
+Krookodile (F) @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- Knock Off
+- Pursuit
+- Stone Edge
+
+Cobalion @ Shuca Berry
+Ability: Justified
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Close Combat
+- Iron Head

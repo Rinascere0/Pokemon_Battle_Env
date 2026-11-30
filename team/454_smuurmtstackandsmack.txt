@@ -1,0 +1,54 @@
+Sharpedo @ Sharpedonite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Protect
+- Crunch
+- Ice Fang
+- Earthquake
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 248 HP / 252 Atk / 8 Spe
+Adamant Nature
+- U-turn
+- Bullet Punch
+- Pursuit
+- Superpower
+
+Nidoking @ Life Orb
+Ability: Sheer Force
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Earth Power
+- Ice Beam
+- Substitute
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- Dark Pulse
+- U-turn
+- Fire Blast
+
+Primarina @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Scald
+- Moonblast
+- Rest
+- Sleep Talk
+
+Krookodile @ Groundium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- Taunt

@@ -1,0 +1,56 @@
+Tsareena @ Choice Band
+Ability: Queenly Majesty
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Power Whip
+- High Jump Kick
+- U-turn
+- Rapid Spin
+
+Stakataka @ Rockium Z
+Ability: Beast Boost
+EVs: 252 HP / 252 Atk / 4 SpD
+Lonely Nature
+IVs: 15 Def / 0 Spe
+- Trick Room
+- Gyro Ball
+- Stone Edge
+- Earthquake
+
+Swampert @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 252 Def / 4 SpD
+Relaxed Nature
+- Stealth Rock
+- Earthquake
+- Scald
+- Roar
+
+Chandelure @ Leftovers
+Ability: Flash Fire
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Flamethrower
+- Shadow Ball
+- Calm Mind
+- Substitute
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Dark Pulse
+- Draco Meteor
+- Flash Cannon
+- U-turn
+
+Togekiss @ Babiri Berry
+Ability: Serene Grace
+EVs: 252 HP / 160 SpD / 96 Spe
+Calm Nature
+IVs: 0 Atk
+- Air Slash
+- Flamethrower
+- Roost
+- Defog

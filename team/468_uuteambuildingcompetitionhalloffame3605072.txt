@@ -1,0 +1,56 @@
+Moltres @ Flyinium Z
+Ability: Flame Body
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Whirlwind
+- Roost
+- Fire Blast
+- Hurricane
+
+Seismitoad @ Leftovers
+Ability: Water Absorb
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Stealth Rock
+- Toxic
+- Scald
+- Earthquake
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Spikes
+- Thunder Wave
+- Toxic
+- Play Rough
+
+Tentacruel @ Black Sludge
+Ability: Liquid Ooze
+EVs: 240 HP / 172 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Rapid Spin
+- Toxic Spikes
+- Scald
+- Sludge Wave
+
+Serperior @ Leftovers
+Ability: Contrary
+EVs: 56 HP / 200 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Leech Seed
+- Leaf Storm
+- Hidden Power [Fire]
+
+Aerodactyl-Mega @ Aerodactylite
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stone Edge
+- Earthquake
+- Wing Attack
+- Ice Fang

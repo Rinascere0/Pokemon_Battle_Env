@@ -1,0 +1,56 @@
+Aggron-Mega @ Aggronite
+Ability: Sturdy
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Stealth Rock
+- Heavy Slam
+- Earthquake
+- Rock Slide
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 8 HP / 8 Def / 240 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Draco Meteor
+- Defog
+- Fire Blast
+
+Chesnaught @ Rocky Helmet
+Ability: Bulletproof
+EVs: 252 HP / 76 Def / 180 Spe
+Impish Nature
+- Wood Hammer
+- Spikes
+- Taunt
+- Synthesis
+
+Florges @ Leftovers
+Ability: Flower Veil
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Wish
+- Heal Bell
+- Synthesis
+
+Volcanion @ Leftovers
+Ability: Water Absorb
+EVs: 80 HP / 252 SpA / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Steam Eruption
+- Flamethrower
+- Toxic
+- Substitute
+
+Zeraora @ Leftovers
+Ability: Volt Absorb
+EVs: 60 HP / 252 Atk / 4 SpD / 192 Spe
+Jolly Nature
+- Bulk Up
+- Plasma Fists
+- Drain Punch
+- Knock Off

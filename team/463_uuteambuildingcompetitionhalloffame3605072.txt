@@ -1,0 +1,56 @@
+Sharpedo-Mega @ Sharpedonite
+Ability: Speed Boost
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Protect
+- Crunch
+- Ice Fang
+- Psychic Fangs
+
+Salazzle @ Poisonium Z
+Ability: Oblivious
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Sludge Wave
+- Hidden Power [Grass]
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- U-turn
+- Bullet Punch
+- Superpower
+- Knock Off
+
+Swampert @ Leftovers
+Ability: Torrent
+EVs: 240 HP / 252 Def / 16 SpD
+Relaxed Nature
+- Stealth Rock
+- Earthquake
+- Scald
+- Roar
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Hyper Voice
+- Wish
+- Protect
+- Heal Bell
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Defog
+- Trick

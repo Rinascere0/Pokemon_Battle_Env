@@ -1,0 +1,58 @@
+Umbreon @ Leftovers
+Ability: Inner Focus
+EVs: 244 HP / 252 Def / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Heal Bell
+- Foul Play
+
+Alomomola @ Rocky Helmet
+Ability: Regenerator
+EVs: 128 HP / 252 Def / 120 SpD / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Scald
+- Toxic
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Soft-Boiled
+- Stealth Rock
+- Toxic
+- Seismic Toss
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 248 HP / 252 SpD / 8 Spe
+Calm Nature
+IVs: 0 Atk
+- Flash Cannon
+- Heal Block
+- Toxic
+- Spikes
+
+Tentacruel @ Icium Z
+Ability: Liquid Ooze
+EVs: 224 HP / 252 Def / 32 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Toxic Spikes
+- Rapid Spin
+- Haze
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Scald
+- Earthquake
+- Toxic
+- Recover

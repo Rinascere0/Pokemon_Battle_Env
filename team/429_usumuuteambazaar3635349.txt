@@ -1,0 +1,57 @@
+Mantine @ Leftovers
+Ability: Water Absorb
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Roost
+- Scald
+- Defog
+
+Hippowdon @ Leftovers
+Ability: Sand Stream
+EVs: 252 HP / 80 Def / 176 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Slack Off
+- Fire Fang
+
+Latias @ Psychium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Draco Meteor
+- Calm Mind
+- Roost
+
+Gengar @ Life Orb
+Ability: Cursed Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Taunt
+- Will-O-Wisp
+- Hex
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Hyper Voice
+- Heal Bell
+
+Aerodactyl @ Aerodactylite
+Ability: Pressure
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stone Edge
+- Ice Fang
+- Earthquake
+- Pursuit

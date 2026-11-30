@@ -1,0 +1,57 @@
+Nihilego @ Black Sludge
+Ability: Beast Boost
+EVs: 4 Def / 176 SpA / 76 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Power Gem
+- Acid Spray
+- Protect
+
+Kommo-o @ Dragonium Z
+Ability: Overcoat
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Stealth Rock
+- Taunt
+- Clanging Scales
+- Close Combat
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Crunch
+- Pursuit
+- Earthquake
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 240 HP / 252 Atk / 16 SpD
+Brave Nature
+IVs: 0 Spe
+- Swords Dance
+- Shadow Sneak
+- Gyro Ball
+- Sacred Sword
+
+Blastoise @ Blastoisinite
+Ability: Rain Dish
+EVs: 104 HP / 252 SpA / 152 Spe
+Modest Nature
+IVs: 0 Atk
+- Hydro Pump
+- Dark Pulse
+- Aura Sphere
+- Rapid Spin
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Air Slash
+- Roost
+- Heal Bell
