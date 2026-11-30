@@ -184,6 +184,32 @@ class StylesheetWarningTests(unittest.TestCase):
         self.assertEqual([m for m in messages if 'QCssParser' in m], [])
 
 
+class PokemonTooltipTests(unittest.TestCase):
+    """The hover text of a Pokémon (pkm_to_tip), on both sides of the field."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    VOLATILES = {'confusion': 2, 'leechseed': 1, 'substitute': 0}
+
+    def test_opponent_lines_have_a_space_after_the_colon(self):
+        from tests.test_ui_status import _pkm
+        ui = _make_ui()
+        foe = _pkm('Raichu', 0, status='par', vstatus=dict(self.VOLATILES))
+        del foe['hp'], foe['maxhp']            # the other side is only known as a percentage
+        tip = ui.pkm_to_tip(foe)
+        self.assertIn('\nStatus: par\n', tip)
+        self.assertTrue(tip.endswith('\nVStatus: confusion, leechseed'), tip)
+
+    def test_own_side_lists_them_the_same_way(self):
+        from tests.test_ui_status import _pkm
+        ui = _make_ui()
+        tip = ui.pkm_to_tip(_pkm('Pikachu', 1, status='brn', vstatus=dict(self.VOLATILES)))
+        self.assertIn('\nStatus: brn\n', tip)
+        self.assertTrue(tip.endswith('\nVStatus: confusion, leechseed'), tip)
+
+
 class IconExtractionTests(unittest.TestCase):
     def test_extracts_bundled_zip_once(self):
         with tempfile.TemporaryDirectory() as tmp:

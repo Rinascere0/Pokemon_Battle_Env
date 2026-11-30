@@ -2079,12 +2079,9 @@ class Client_UI(QWidget):
             if pkm['status']:
                 tip += 'Status: ' + pkm['status'] + '\n'
 
-            vstatus = ""
-            for key, turn in pkm['vstatus'].items():
-                if turn:
-                    vstatus += key + ','
+            vstatus = [key for key, turn in pkm['vstatus'].items() if turn]
             if vstatus:
-                tip += 'VStatus: ' + vstatus[:-1] + '\n'
+                tip += 'VStatus: ' + ', '.join(vstatus) + '\n'
 
 
         else:
@@ -2098,13 +2095,10 @@ class Client_UI(QWidget):
                 tip += gen_lv_str(key)
             tip += gen_move_str()
             if pkm['status']:
-                tip += 'Status:' + pkm['status'] + '\n'
-            vstatus = ""
-            for key, turn in pkm['vstatus'].items():
-                if turn:
-                    vstatus += key + ','
+                tip += 'Status: ' + pkm['status'] + '\n'
+            vstatus = [key for key, turn in pkm['vstatus'].items() if turn]
             if vstatus:
-                tip += 'VStatus: ' + vstatus[:-1] + '\n'
+                tip += 'VStatus: ' + ', '.join(vstatus) + '\n'
 
         return tip[:-1]
 
