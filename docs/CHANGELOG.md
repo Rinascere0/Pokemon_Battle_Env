@@ -6,6 +6,19 @@
 
 ## 2026-11-30
 
+### #20 — Import the Ubers team collection as presets 153-391
+
+**预置队伍从 152 套变成 390 套**（2026-11-30 抓的 pokepast.es gen7ubers 队伍；回归测试在 `tests/test_read_team.py`，新增 3 个、改写 1 个）
+
+- 用法：新队伍是 `read_team(153)` 到 `read_team(391)`，180 号空着。`read_team(tid=0)` 现在从 390 套里抽，设置对话框的"预置队伍"标签页同样列到 391。
+- 数据：238 套，编号 = 来源编号 + 152。来源 028 号（即 180 号）没有导入，那份粘贴里一只宝可梦给了两套努力值。26 套里的 Ditto 只会 Transform 一招，照 049 号的写法写满四行。390 套全部能加载、通过合法性检查。
+- 解析（`lib/read_team.py`）：性格行写在 IVs 之后也认，data.pkmn.cc 就这样导出，这一批里只有 370 号的一只。原来这种写法整只解析不了（报"无法解析队伍片段"），现在正常加载。
+- 合法性检查：没写性格和中性性格（Hardy 等五种）不再算问题，这一批里有 6 只是这样。`gen_stats` 对它们不加不减（同一只宝可梦，Jolly 的速度是 105，不带性格是 96），AlphaPlayer 带这样的首发各打 50 局没有出错。别的未知性格仍然报出来，改成"不是真实性格"。特性池从这只宝可梦的基础物种、各形态和变化前的形态一路收集：Groudon-Primal 导出时带的是 Drought，原初回归之前的特性。
+- 连带：待修清单第 82 条扩成六种专属 Z 石，98 套预置队伍带其中一种，Z 招式点不出来；条目里原来只写了 Mewnium Z，把 Marshadium Z 记成格斗属性也不对（它升级的 Spectral Thief 是幽灵属性），已改正。新增第 83 条：AlphaPlayer 被迫换人时找不到候选就换到 0 号位，那一格倒下了对局就中止。
+- 有意改变的行为：随机预置队伍里会出现 ubers 队伍。Groudon、Kyogre 的 Primal 形态和 Necrozma 的各个形态按形态条目直接打；原初回归和 Ultra Burst 没有机制，宝珠和 Ultranecrozium Z 是死道具。粘贴的队伍文本里性格行在 IVs 之后的，原来加载不了，现在能加载；没写性格或中性性格的，原来在预览里有一条警告，现在没有。编码器的道具表按队伍文件里出现的名字建，从 155 行长到 169 行，特性表还是 270 行，之前训练的检查点不能直接加载；`training_state.identity` 随 `team/` 变化。
+- 验证：全套 392 个通过（`master` 自己 390 个），冒烟 1a、1b、2a、2b 通过。#18 之前就有的 52 套（001–051 和原来的 `team/ex`）逐套比对加载结果，和 `master` 相同。能用的 49 套上，随机对旧 AI 的 300 局、策略 AI 的 24 局语料，改动前后逐局相同。390 套每套 12 局、两种座位共 9360 局：引擎里没有一局崩溃，55 局打到回合上限算平局，12 局被中止，都是第 83 条。
+- 没有验证的：界面只跑了离屏测试。
+
 ### #18 — Import the OU team collection and unify preset naming to NNN_slug.txt
 
 **预置队伍从 51 套变成 152 套，文件统一叫 `team/NNN_说明.txt`**（2026-11-30；叠在 #17 上，合之前先合 #13 和 #17。数据是从 pokepast.es 抓的 100 套 gen7ou 队伍。回归测试在 `tests/test_read_team.py`，新增 23 个用例；`tests/test_ui_setup.py` 新增 2 个，`tests/test_engine_abilities.py` 新增 1 个）
