@@ -16,6 +16,18 @@
 - 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
 - 连带：待修清单第 80 条的现象不能再用它原来的命令复现，已在条目里注明；[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.3 节和 [`SMART_AI.md`](ai/SMART_AI.md) 里对这一条的引用一并更新。
 
+### #9 — Open the battle window centred, elide long names in the switch slots, check the login form first, and add a .gitignore
+
+四件互不相干的小事，合成一个 PR：界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 13 条后半、第 14、15 条，和原 `PENDING_ISSUES.md` 第 17 条。
+
+- **窗口居中（第 15 条）**：战斗窗口固定 1130×720，原先把左上角放在 (300, 300)，768 像素高的屏幕上底部会出屏。现在开在鼠标所在屏幕的正中，避开任务栏占用的区域。没有做的：允许窗口缩放，那要把按坐标摆放的控件改成布局。
+- **换人槽的名字（第 13 条后半）**：战斗界面下方的六个换人槽原来 `name[:10]` 硬切，`Landorus-Therian` 显示成 `Landorus-T`。现在放不下就按槽位在图标旁边剩下的宽度省略（`Landorus-…`），放得下就完整显示（`Fletchinder`）；悬停里仍是完整名字。宽度用槽位自己的字体实测，换字体不用改数字。
+- **登录对话框（第 14 条）**：用户名为空、端口不是 1～65535 的整数时，原来是对话框先关掉、主窗口再弹警告，整个表单要重填。现在对话框自己先校验：不过就在字段下面写明原因，对话框保持打开，保留已填的内容并选中要改的那一栏。端口留空仍按 12345。主窗口 `toggle_connection` 里接着做的三段检查随之删掉。
+- **`.gitignore`（原 `PENDING_ISSUES.md` 第 17 条）**：仓库原先没有忽略规则，`build/`、`dist/`、`log.txt`、`replays/`、各级的 `__pycache__/` 和第一次启动时解压出来的 `resource/icon/` 都是未跟踪文件，一次 `git add -A` 就会全部进仓库。现在这些，连同 `temp/` 下新出现的文件，都不再出现在 `git status` 里；`temp/` 里已有的两个脚本照旧跟踪。只加具体路径的规矩不变，见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 3 节。
+- 测试：`tests/test_ui_client.py` 的 `WindowPlacementTests` 1 个，改动前窗口在 (300, 300)，用例失败。新增 `tests/test_ui_switch_slots.py` 5 个、`tests/test_login_dialog.py` 6 个；在改动前的代码上前者导入失败（没有这个函数），后者 6 个里 5 个失败。全套 336 个通过。
+- 离屏渲染看过换人槽那一行和带错误提示的登录对话框。
+- 没有验证的：Windows 真实显示环境下的观感。
+
 ### #8 — Let the player set up a battle: paste a team, read the full preview, pick the opponent
 
 界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 11、12 条。两处都在开局的设置对话框里，所以放进同一个 PR。

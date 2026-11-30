@@ -25,7 +25,6 @@
 | 13 | Uproar 每回合都扣 PP | 规则错误 | 无 |
 | 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
 | 16 | `Game.get_state` 返回的能力值可能是旧的 | 接口 | — |
-| 17 | 仓库没有 `.gitignore` | 工程 | — |
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
 | 19 | Moody 的宝可梦在场过一个回合就崩 | 崩溃 | 无 |
 | 20 | Download 的宝可梦一入场就崩 | 崩溃 | 无 |
@@ -656,10 +655,6 @@
 ### 16. `Game.get_state` 返回的能力值可能是旧的
 
 `main/game.py` 的 `Game.get_state` 直接返回 `pkm.Atk`、`Def`、`Satk`、`Sdef`、`Spe`。这些是上一次 `calc_stat()` 留下的值：组队时算一次，之后每回合末只给场上的两只重算。调用方需要自己先调用 `calc_stat()`。
-
-### 17. 仓库没有 `.gitignore`
-
-`build/`、`dist/`（约 193 MB）、`resource/pkm.zip`（约 156 MB）、`build.log`、各级 `__pycache__/`、`log.txt`、`replays/`、`temp/` 都是未跟踪文件，一次 `git add -A` 就会全部进仓库。
 
 ### 18. 16 个精灵的动态图仍然缺失
 

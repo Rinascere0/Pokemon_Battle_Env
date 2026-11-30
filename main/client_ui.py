@@ -310,6 +310,29 @@ def _apply_field_caption_label(label, pkm):
     label.setToolTip(name + suffix)
 
 
+def _set_switch_slot_text(button, name, hp_line):
+    """The two lines of a switch slot: the Pokémon's name and its HP.  The slot is a
+    fixed width with an icon on its left; a name that does not fit is elided (it used
+    to be cut after ten letters).  The slot's tooltip, set by the caller, has the
+    whole name."""
+    fm = QFontMetrics(button.font())
+
+    def width(text):
+        return fm.boundingRect(text).width()
+
+    # What the slot spends on everything but its widest line of text: the icon, the
+    # space after it, the padding and the border.  It is measured with a short name,
+    # because the button's own size hint is capped for long texts.
+    short = 'M'
+    button.setText(short + '\n' + hp_line)
+    rest = button.sizeHint().width() - max(width(short), width(hp_line))
+    room = button.width() - rest
+    shown = name
+    if width(name) > room:
+        shown = fm.elidedText(name, Qt.ElideRight, max(room, 1))
+    button.setText(shown + '\n' + hp_line)
+
+
 def _main_window_stylesheet():
     ff = _ui_font_family()
     return f"""
@@ -1007,21 +1030,10 @@ class Client_UI(QWidget):
             return
         if self.client.socket.state() != QTcpSocket.ConnectedState:
             dialog = LoginDialog(self)
-            if dialog.exec_():
-                username, password, host, port_str = dialog.get_user_info()
-                if not username:
-                    QMessageBox.warning(self, "警告", "用户名不能为空!")
-                    return
-                try:
-                    port = int(port_str)
-                except ValueError:
-                    QMessageBox.warning(self, "警告", "端口必须是有效的整数!")
-                    return
-                if not (1 <= port <= 65535):
-                    QMessageBox.warning(self, "警告", "端口必须在 1～65535 之间!")
-                    return
-            else:
+            if not dialog.exec_():
                 return
+            username, password, host, port_str = dialog.get_user_info()
+            port = int(port_str)                # the dialog checks the form before it closes
             # online the opponent is a person: there is no level to choose
             team_dlg = TeamSelectionDialog(self)
             setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
@@ -1282,7 +1294,11 @@ class Client_UI(QWidget):
         _ensure_icon_dir()
         self.setObjectName("ClientRoot")
         self.setFixedSize(1130, 720)
-        self.move(300, 300)
+        # In the middle of the screen the pointer is on. A fixed corner, (300, 300),
+        # pushed the bottom of the window off a screen 768 pixels high.
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        if screen is not None:
+            self.move(screen.availableGeometry().center() - self.rect().center())
         self.setWindowTitle('Pokémon Battle Env')
         self.setWindowIcon(QIcon(path+'avatar.png'))
         self.setStyleSheet(_main_window_stylesheet())
@@ -2026,7 +2042,7 @@ class Client_UI(QWidget):
         for i, pkm in enumerate(my_pkms):
             name = pkm['name']
             self.setBold(self.pkm_switch[i], False)
-            self.pkm_switch[i].setText(name[:10] + '\n' + str(pkm['hp']) + '/' + str(pkm['maxhp']))
+            _set_switch_slot_text(self.pkm_switch[i], name, str(pkm['hp']) + '/' + str(pkm['maxhp']))
             pixmap = QPixmap(pkm_path + name.replace(' ', '-').lower() + '.gif')
             if not pkm['alive']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
