@@ -80,6 +80,15 @@ class Client(QObject):
     def set_game(self,game):
         self.game = game
 
+    def my_player_name(self):
+        """The local player's name as the engine reports it in state['loser']:
+        the seat's name in a local game, the login username online (the server
+        names the seat after it)."""
+        game = self.game
+        if game is not None and 0 <= self.uid < len(game.players):
+            return getattr(game.players[self.uid], 'name', None)
+        return getattr(self, 'username', None)
+
     def set_pending_team_choice(self, choice):
         if choice is None:
             self.team_wire_payload = 'RANDOM'
