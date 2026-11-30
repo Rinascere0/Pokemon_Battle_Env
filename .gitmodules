@@ -1,0 +1,3 @@
+[submodule "resource/assets"]
+	path = resource/assets
+	url = https://github.com/Rinascere0/PBE_assets.git

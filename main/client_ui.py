@@ -30,7 +30,10 @@ def _replays_dir():
     return d
 #path = os.path.dirname(os.path.abspath(__file__)) + '/../resource/'
 print('path',path)
-pkm_path = path + 'pkm/'
+# Art assets (sprites, icons zip, backdrop) live in a pinned submodule at
+# resource/assets; only the program icon avatar.png stays in this repository.
+assets_root = path + 'assets/'
+pkm_path = assets_root + 'pkm/'
 icon_path = path + 'icon/'
 
 from PyQt5.QtGui import QFont, QPixmap, QPainter, QColor, QTextCursor, QCursor, QMovie, QIcon, QTextCharFormat
@@ -885,7 +888,7 @@ class Client_UI(QWidget):
         self.bg = QLabel(self)
         self.bg.setObjectName("FieldBackdrop")
         self.bg.setGeometry(0, 0, 600, 370)
-        self.bg.setPixmap(QPixmap(path + 'bg.png'))
+        self.bg.setPixmap(QPixmap(assets_root + 'bg.png'))
         self.bg.setScaledContents(True)
 
         self.log = QTextEdit(self)
@@ -897,6 +900,11 @@ class Client_UI(QWidget):
             self.log.setFont(QFont("Consolas", 10))
         self.log.setAcceptRichText(True)
         self._battlelog_round_lines = 0
+        if not os.path.isdir(pkm_path):
+            self.log.append(
+                '[Status] Art assets not found (resource/assets). '
+                'Run: git submodule update --init resource/assets'
+            )
 
         self.myPivot = QLabel(self)
         self.myPivot.setGeometry(100, 130, 250, 250)
