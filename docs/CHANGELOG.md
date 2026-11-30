@@ -4,7 +4,41 @@
 
 2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
 
+## 2026-11-30
+
+### `bdc116b` — Add explicit reference/candidate comparison to compare_runs
+
+- `compare_runs.py` 原先把试点模型名（`baseline`/`alpha40`/`teacher1000`/`teacher300`）写死在建议逻辑里，新的数据量实验无法指定自己的参考与候选。新增 `--reference`/`--candidate`（须成对提供、须为两个不同的已提供模型）和 `compare_selected()`：按命名报告对照、与模型顺序无关，建议受两模型异常率门槛约束。
+- 回归测试 `tests/test_rl_comparison.py` 4 个：模型逆序、新模型名、异常率门槛、CLI 缺伙伴校验。4 个通过。
+
+### `c64f02c` — Record teacher-data scaling and checkpoint/config experiments
+
+- [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 9–14 节记录实验系列：3000 局阶段完成；检查点选择（最佳验证 epoch 对第 40 epoch，加教师 SmartPlayer 作更强对手）；q 损失试点（无明确收益）；容量/正则网格（无明确胜者，c3_small_reg 按效率采纳）；10000 局阶段（对 Alpha +5.42 个百分点，教师差距 28%→35%）；c3 在 10000 局复测（对 Alpha 各种子全正、区间跨零，按效率采纳）。
+- 每个实验用新配对赛程、交换场地、SmartPlayer 时间预算固定为无穷、按训练种子与共用对局对的分层配对 bootstrap。评估脚本在仓库外 `../pokemon_experiments/`；未改引擎、训练、采集代码。模型、数据和实验产物留本地，不加入 Git。
+- 如实记录：10000 局阶段脚本 `gain_supported=False` 是参考模型 teacher3000 seed0 对 Alpha 异常率恰好 10/1000=1.0% 触发严格 <1% 门槛（9 局 aborted+1 crash），新模型各格 ≤0.1%；差值与区间本身明确为正、跨种子一致。
+
 ## 2026-11-29
+
+### `7b00fb1` — Validate teacher data gains across three matched training seeds
+
+- 补训 1000 局的种子 1、2，并重训 300 局的种子 0、1、2；固定结构和 40 epoch，仅策略损失，使用最后一个 epoch；1000 局种子 0 复用已验证权重。新赛程种子 918273646，每模型每对手 1000 局，共 12,000 局。
+- 三种子对 Alpha 的平均得分率由 61.27% 提高到 74.13%，平均提升 +12.87 个百分点，训练种子和对局对的分层配对 bootstrap 95% 区间 +8.57～+17.00。下一阶段可扩大至 3000 局，暂缓搜索和当前 PPO 配置；本轮尚未启动该采集。
+- 核对全部模型元数据、结构与逐局赛程，归档新增权重和完整日志，更新正式文档与里程碑。没有改变训练代码，不重复已通过的代码测试；模型、数据和实验产物留在本地，不加入 Git。
+
+### `74df981` — Prevent self-play hangs on invalid actions and failed workers
+
+- 修复 r1 在第 159 轮后挂起：`Aborted` 跨进程恢复保留玩家编号，非法内置动作仅中止该局并丢弃轨迹，采样与评估有超时，结果线程死亡及时退出并安全清理进程池缓存。
+- 新增分段运行的原始退火日程参数，失败评估不再计为平局，日志及时刷新。
+- `tests/test_rl_recovery.py` 新增 9 个回归用例，覆盖真实 spawn、异常传输、失效结果线程与超时等。全套 242 测试通过；干净导出副本的 43 个相关测试通过；2000 局固定种子 Alpha 语料修复前后无差异，四项冒烟通过。
+
+### `82ca2f1` — Compare frozen policies on a shared paired evaluation schedule
+
+- 新增 `ai/neural/compare_runs.py`，冻结模型用相同队伍/种子交换场地，记录逐局结果、异常率、配对 bootstrap 区间与模型间差值。CLI 小规模冒烟和正式 10,000 局评估均完成。
+
+### `7f10d0c` — Record recovery experiments and prioritize teacher data validation
+
+- 记录两条 PPO 各 200 轮与教师扩容的统一评估：1000 局教师模型对 Alpha 得分率 76.80%，相对原 300 局提升 16.55 个百分点；当前 PPO 延训退步。下一步验证多个训练种子，暂缓搜索投入。
+- 补充里程碑进度；新记待修第 80 条（中止对局标签汇总）和第 81 条（长教师采集进程池停滞，已用有截止时间的小批次完成本轮采集，根因未定位）。模型、数据和实验日志保留在本地，不加入 Git。
 
 四个引擎提交，每批带自己的回归测试：
 
