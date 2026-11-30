@@ -2,6 +2,7 @@ import sys
 import os
 import re
 import copy
+import html
 import pickle
 import zipfile
 from datetime import datetime
@@ -66,7 +67,10 @@ def _ensure_icon_dir():
     except Exception:
         pass
 
-from PyQt5.QtGui import QFont, QPixmap, QPainter, QColor, QTextCursor, QCursor, QMovie, QIcon, QTextCharFormat
+from PyQt5.QtGui import (
+    QFont, QPixmap, QPainter, QColor, QTextCursor, QCursor, QMovie, QIcon, QTextCharFormat,
+    QFontMetrics, QTextDocument,
+)
 from PyQt5.QtWidgets import (
     QApplication,
     QWidget,
@@ -442,6 +446,30 @@ def _main_window_stylesheet():
         background-color: rgba(34, 36, 46, 0.8);
         border: 1px solid rgba(255, 255, 255, 0.08);
     }}
+    QFrame#CondPanel {{
+        background-color: #161822;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 10px;
+    }}
+    QLabel#CondCaption {{
+        color: rgba(160, 166, 190, 0.85);
+        font-family: "{ff}";
+        font-size: 8pt;
+        font-weight: 700;
+    }}
+    QLabel#CondValue {{
+        color: #d8dce8;
+        font-family: "{ff}";
+        font-size: 9pt;
+    }}
+    QLabel#PkmBadges {{
+        color: #e6e9f2;
+        font-family: "{ff}";
+        font-size: 8pt;
+        background-color: rgba(10, 12, 22, 0.62);
+        border-radius: 8px;
+        padding: 0px 6px;
+    }}
     QToolTip {{
         color: #1a1c26;
         background-color: #f2f4fa;
@@ -455,6 +483,281 @@ def _main_window_stylesheet():
 
 from data.moves import Moves
 from lib.const import *
+
+
+# ---------------------------------------------------------------------------
+# Battle-status formatting.  Pure functions on the state dict: the condition
+# panel, the pivot badges and the turn prompt all read from here, so the
+# wording can be unit-tested without a QApplication.
+# ---------------------------------------------------------------------------
+
+_C_HAZARD = '#ff9d7a'
+_C_SCREEN = '#8fd0ff'
+_C_FIELD = '#ffe08a'
+_C_BOOST = '#ff9494'
+_C_DROP = '#8fb8ff'
+_C_VOLATILE = '#ffcf7a'
+_C_PLAIN = '#d8dce8'
+_C_EMPTY = 'rgba(160, 166, 190, 0.45)'
+_COND_EMPTY_HTML = '<span style="color:%s">—</span>' % _C_EMPTY
+
+# status condition -> (token, full name, background, foreground)
+_STATUS_BADGES = {
+    'brn': ('BRN', 'Burned', '#ff8a5c', '#2a1200'),
+    'par': ('PAR', 'Paralyzed', '#ffe066', '#2a2000'),
+    'psn': ('PSN', 'Poisoned', '#c88cff', '#1d0a33'),
+    'tox': ('TOX', 'Badly poisoned', '#9a5cff', '#f7f2ff'),
+    'slp': ('SLP', 'Asleep', '#aab2c8', '#141824'),
+    'frz': ('FRZ', 'Frozen', '#8fe3ff', '#03222e'),
+}
+
+# volatile statuses worth a token.  A key the engine sets but this table does
+# not know still shows up, prettified, so nothing active is hidden.
+_VSTATUS_NAMES = {
+    'confusion': 'Confused', 'taunt': 'Taunt', 'encore': 'Encore', 'disable': 'Disable',
+    'attract': 'Infatuated', 'partiallytrapped': 'Trapped', 'uproar': 'Uproar',
+    'nightmare': 'Nightmare', 'leechseed': 'Leech Seed', 'substitute': 'Substitute',
+    'mustrecharge': 'Recharging', 'destinybond': 'Destiny Bond', 'focusenergy': 'Focused',
+    'lockon': 'Lock-On', 'rage': 'Rage', 'curse': 'Cursed', 'ingrain': 'Ingrain',
+    'aquaring': 'Aqua Ring', 'charge': 'Charged', 'stockpile': 'Stockpile',
+    'magnetrise': 'Levitating', 'telekinesis': 'Telekinesis', 'healblock': 'Heal Block',
+    'embargo': 'Embargo', 'torment': 'Torment', 'protect': 'Protected', 'endure': 'Enduring',
+    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat',
+}
+# volatiles whose value is a number of turns (the others count layers or hold HP)
+_VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partiallytrapped',
+                  'uproar', 'nightmare', 'healblock', 'embargo', 'telekinesis')
+
+_WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}
+_PSEUDO_NAMES = {
+    'trickroom': 'Trick Room', 'magicroom': 'Magic Room', 'wonderroom': 'Wonder Room',
+    'fairylock': 'Fairy Lock', 'gravity': 'Gravity', 'iondeluge': 'Ion Deluge',
+    'mudsport': 'Mud Sport', 'watersport': 'Water Sport',
+}
+
+# side condition -> (name, kind).  The kind tells what the number in the state
+# means: layers of a hazard, turns left on a wall, or just "set" for a hazard
+# that stays until cleared.
+_SIDE_NAMES = {
+    'stealthrock': ('Stealth Rock', 'hazard'),
+    'spikes': ('Spikes', 'layers'),
+    'toxicspikes': ('Toxic Spikes', 'layers'),
+    'stickyweb': ('Sticky Web', 'hazard'),
+    'reflect': ('Reflect', 'turns'),
+    'lightscreen': ('Light Screen', 'turns'),
+    'auroraveil': ('Aurora Veil', 'turns'),
+    'safeguard': ('Safeguard', 'turns'),
+    'mist': ('Mist', 'turns'),
+    'tailwind': ('Tailwind', 'turns'),
+    'luckychant': ('Lucky Chant', 'turns'),
+    'quickguard': ('Quick Guard', 'turns'),
+    'wideguard': ('Wide Guard', 'turns'),
+    'matblock': ('Mat Block', 'turns'),
+    'craftyshield': ('Crafty Shield', 'turns'),
+}
+
+# turn-prompt look by phase kind: (text, border, background)
+_PROMPT_LOOKS = {
+    'action': ('#eafff5', 'rgba(120, 220, 180, 0.60)', 'rgba(20, 70, 55, 0.55)'),
+    'waiting': ('rgba(236, 240, 255, 0.82)', 'rgba(255, 255, 255, 0.14)', 'rgba(0, 0, 0, 0.35)'),
+    'won': ('#dff7ee', 'rgba(120, 220, 180, 0.60)', 'rgba(30, 110, 80, 0.55)'),
+    'lost': ('#ffd6d6', 'rgba(255, 120, 130, 0.55)', 'rgba(120, 40, 50, 0.55)'),
+    'ended': ('rgba(236, 240, 255, 0.88)', 'rgba(255, 255, 255, 0.20)', 'rgba(0, 0, 0, 0.40)'),
+    'replay': ('#e8ecff', 'rgba(150, 170, 255, 0.50)', 'rgba(60, 70, 130, 0.50)'),
+}
+
+
+def _esc(text):
+    return html.escape(str(text), quote=False)
+
+
+def _to_int(val):
+    if type(val) is bool:
+        return 0
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _plain_token(text, tip, color):
+    """One coloured item of a status row; `tip` is its line in the tooltip."""
+    return (str(text), str(tip),
+            '<span style="color:%s; font-weight:600;">%s</span>' % (color, _esc(text)))
+
+
+def _timed_token(name, turns, color):
+    """'Rain 3' when a turn count is known, the bare name otherwise."""
+    if turns > 0:
+        return _plain_token('%s %d' % (name, turns), '%s: %d turns left' % (name, turns), color)
+    return _plain_token(name, name, color)
+
+
+def _tokens_html(tokens):
+    return '&nbsp;&nbsp;'.join(t[2] for t in tokens)
+
+
+def _tokens_tip(tokens):
+    return '\n'.join(t[1] for t in tokens)
+
+
+def _pivot_tokens(pkm):
+    """What is on one Pokémon right now: status condition, stat stages, volatiles."""
+    tokens = []
+    status = pkm.get('status')
+    if status:
+        badge = _STATUS_BADGES.get(str(status).lower())
+        if badge:
+            token, full, bg, fg = badge
+            tokens.append((token, full, (
+                '<span style="background-color:%s; color:%s; font-weight:700;">&nbsp;%s&nbsp;</span>'
+                % (bg, fg, token))))
+        else:
+            tokens.append(_plain_token(str(status).upper(), 'Status: ' + str(status), _C_VOLATILE))
+    stat_lv = pkm.get('stat_lv') or {}
+    for key in stat_lv:                        # engine order, the same as the tooltip
+        lv = _to_int(stat_lv.get(key))
+        if not lv:
+            continue
+        name = upper_stat.get(key, str(key).title())
+        tokens.append(_plain_token('%+d %s' % (lv, name), '%s %+d' % (name, lv),
+                                   _C_BOOST if lv > 0 else _C_DROP))
+    vstatus = pkm.get('vstatus') or {}
+    for key, val in vstatus.items():
+        if not val:
+            continue
+        name = _VSTATUS_NAMES.get(key, str(key).replace('_', ' ').title())
+        if key in _VSTATUS_TURNS and type(val) is int:
+            tokens.append(_timed_token(name, val, _C_VOLATILE))
+        else:
+            tokens.append(_plain_token(name, name, _C_VOLATILE))
+    return tokens
+
+
+def _field_tokens(env):
+    """Field-wide conditions: weather, terrain, pseudo-weather."""
+    env = env or {}
+    tokens = []
+    weather = env.get('weather') or {}
+    key = weather.get('name')
+    if key:
+        name = _WEATHER_NAMES.get(key, WeatherNames.get(key, str(key)))
+        tokens.append(_timed_token(name, _to_int(weather.get('remain')), _C_FIELD))
+    terrain = env.get('terrain') or {}
+    key = terrain.get('name')
+    if key:
+        name = WeatherNames.get(key, str(key).title())
+        tokens.append(_timed_token(name, _to_int(terrain.get('remain')), _C_FIELD))
+    for key, val in (env.get('pseudo_weather') or {}).items():
+        if val:
+            name = _PSEUDO_NAMES.get(key, WeatherNames.get(key, str(key).title()))
+            tokens.append(_timed_token(name, _to_int(val), _C_FIELD))
+    return tokens
+
+
+def _side_tokens(sidecond, slotcond=None):
+    """One side's conditions: hazards first, then walls, then its slot (Wish)."""
+    tokens = []
+    sidecond = sidecond or {}
+    for key in _SIDE_NAMES:
+        val = sidecond.get(key, 0)
+        if not val:
+            continue
+        name, kind = _SIDE_NAMES[key]
+        if kind == 'layers':
+            n = _to_int(val)
+            tokens.append(_plain_token(
+                name if n <= 1 else '%s ×%d' % (name, n),
+                '%s: %d layer%s' % (name, n, '' if n == 1 else 's'), _C_HAZARD))
+        elif kind == 'turns':
+            tokens.append(_timed_token(name, _to_int(val), _C_SCREEN))
+        else:
+            tokens.append(_plain_token(name, name, _C_HAZARD))
+    for key, val in sidecond.items():          # engine keys the table does not know
+        if val and key not in _SIDE_NAMES:
+            tokens.append(_plain_token(str(key).title(), str(key), _C_SCREEN))
+    for key, val in (slotcond or {}).items():
+        if not val:
+            continue
+        turns = _to_int(val.get('turn')) if isinstance(val, dict) else 0
+        tokens.append(_timed_token(str(key).title(), turns, _C_FIELD))
+    return tokens
+
+
+def _turn_prompt(phase, online, round_no=None):
+    """(kind, text) of the turn prompt for a UI phase; ('idle', '') hides it."""
+    if phase == 'waiting':
+        return 'waiting', 'Waiting for the opponent…' if online else 'Resolving turn…'
+    return {
+        'move': ('action', 'Choose a move or switch'),
+        'switch': ('action', 'Choose a Pokémon to send out'),
+        'matchmaking': ('waiting', 'Waiting for a match…'),
+        'won': ('won', 'Victory!'),
+        'lost': ('lost', 'You lost the battle'),
+        'over': ('ended', 'Battle over'),
+        'ended': ('ended', 'Battle ended'),
+        'replay': ('replay', 'Replay · Round %s' % round_no),
+        'replay_done': ('replay', 'Replay finished'),
+    }.get(phase, ('idle', ''))
+
+
+def _qss_turn_prompt(kind, pt=10):
+    color, border, bg = _PROMPT_LOOKS.get(kind, _PROMPT_LOOKS['waiting'])
+    return (
+        "QLabel#TurnPrompt {"
+        f"color: {color};"
+        f"background-color: {bg};"
+        f"border: 1px solid {border};"
+        "border-radius: 9px;"
+        "padding: 0px 10px;"
+        f"font-family: '{_ui_font_family()}';"
+        f"font-size: {pt}pt;"
+        "font-weight: 600;"
+        "}"
+    )
+
+
+def _set_tokens_label(label, tokens, empty_html='', snug=False):
+    """Show tokens as coloured rich text on a single-line label.  When they do not
+    fit, fall back to elided plain text; the tooltip keeps everything either way.
+
+    With `snug` the label is a pill: hidden while empty, otherwise shrunk to its
+    text.  It stays on `_anchor_x`, and only grows to the left (never past
+    `_right_limit`) when it is wider than the room to the right of that anchor.
+    """
+    if not tokens:
+        label.setText(empty_html)
+        label.setToolTip('')
+        if snug:
+            label.setVisible(False)
+        return
+    plain = '   '.join(t[0] for t in tokens)
+    label.ensurePolished()
+    fm = QFontMetrics(label.font())
+    avail = label._max_w - 20 if snug else label.width() - 6
+    if fm.boundingRect(plain).width() + 12 <= avail:
+        text = _tokens_html(tokens)
+    else:
+        text = '<span style="color:%s">%s</span>' % (
+            _C_PLAIN, _esc(fm.elidedText(plain, Qt.ElideRight, avail)))
+    label.setText(text)
+    if snug:
+        doc = QTextDocument()
+        doc.setDefaultFont(label.font())
+        doc.setHtml(text)
+        _, y, _, h = label.geometry().getRect()
+        w = min(label._max_w, int(doc.idealWidth()) + 20)
+        x = label._anchor_x
+        if label._right_limit is not None:
+            x = min(x, label._right_limit - w)
+        label.setGeometry(x, y, w, h)
+        label.setVisible(True)
+    label.setToolTip(_tokens_tip(tokens))
+
+
+def _set_pivot_badges(label, pkm):
+    """Status / stat stages / volatiles of the Pokémon on the field, or none."""
+    _set_tokens_label(label, _pivot_tokens(pkm) if pkm else [], snug=True)
 
 class Client_UI(QWidget):
     add_signal = pyqtSignal(dict)
@@ -534,7 +837,9 @@ class Client_UI(QWidget):
         self._replay_active = False
         self.replay_button.setText('Replay')
         self._rebuild_battle_log_from_snapshots()
+        self._replay_done = True
         self.lock_ui_game_over()
+        self._refresh_prompt()
 
     def _reset_battle_field_state(self):
         for move in self.moves:
@@ -558,6 +863,14 @@ class Client_UI(QWidget):
         self.mega.setEnabled(False)
 
         self.round_label.setText('')
+        self.round_label.setToolTip('')
+        _set_pivot_badges(self.myPivotBadges, None)
+        _set_pivot_badges(self.foePivotBadges, None)
+        for row in (self.cond_field, self.cond_my, self.cond_foe):
+            row.setText(_COND_EMPTY_HTML)
+            row.setToolTip('')
+        self.prompt_label.setText('')
+        self.prompt_label.setVisible(False)
         self.myPivot.setMovie(QMovie(''))
         self.foePivot.setMovie(QMovie(''))
 
@@ -603,6 +916,7 @@ class Client_UI(QWidget):
         if not self._replay_snapshots:
             return
         self._replay_active = True
+        self._replay_done = False
         self.replay_button.setText('Stop')
         self.replay_button.setEnabled(True)
         self.rematch_button.setEnabled(False)
@@ -647,7 +961,9 @@ class Client_UI(QWidget):
             self._replay_timer.deleteLater()
             self._replay_timer = None
         self.replay_button.setText('Replay')
+        self._replay_done = True
         self.lock_ui_game_over()
+        self._refresh_prompt()
 
     def toggle_connection(self):
         if self.replay_only:
@@ -775,11 +1091,16 @@ class Client_UI(QWidget):
         self._replay_auto_saved = False
         self._battle_started = False
         self._battle_over = False
+        self._battle_aborted = False
+        self._last_loser = None
+        self._replay_done = False
+        self.action_required = None       # the next battle has not asked for anything yet
         self._reset_battle_field_state()
         self.surrender_button.setEnabled(not self.replay_only)
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
         self.load_replay_button.setEnabled(self._load_replay_allowed())
+        self._refresh_prompt()
 
     def _load_replay_allowed(self):
         """Load is only safe when no live battle is running: replay_only, game over,
@@ -883,6 +1204,10 @@ class Client_UI(QWidget):
         self._replay_timer = None
         self._battle_started = False
         self._battle_over = False
+        self._battle_aborted = False     # the engine signalled End without a loser
+        self._last_loser = None
+        self._last_round = None
+        self._replay_done = False        # a replay just ended; live state resumes on its next update
 
         self.action_required = False
         self.client = client
@@ -963,7 +1288,7 @@ class Client_UI(QWidget):
         self.log = QTextEdit(self)
         self.log.setObjectName("BattleLog")
         self.log.setReadOnly(True)
-        self.log.setGeometry(612, 12, 506, 576)
+        self.log.setGeometry(612, 12, 506, 524)
         self.log.setFont(QFont("Cascadia Mono", 10))
         if not self.log.font().exactMatch():
             self.log.setFont(QFont("Consolas", 10))
@@ -975,6 +1300,14 @@ class Client_UI(QWidget):
                 'Run: git submodule update --init resource/assets'
             )
 
+        # field and side conditions, on screen all the time instead of behind a hover
+        self.cond_panel = QtWidgets.QFrame(self)
+        self.cond_panel.setObjectName("CondPanel")
+        self.cond_panel.setGeometry(612, 544, 506, 78)
+        self.cond_field = self._make_cond_row('FIELD', 3)
+        self.cond_my = self._make_cond_row('YOU', 27)
+        self.cond_foe = self._make_cond_row('FOE', 51)
+
         self.myPivot = QLabel(self)
         self.myPivot.setGeometry(100, 130, 250, 250)
         self.myPivot.setMovie(QMovie())
@@ -985,6 +1318,18 @@ class Client_UI(QWidget):
         self.myPivotCaption.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.myPivotCaption.setFont(_accent_font_pointsize(9))
         _apply_field_caption_label(self.myPivotCaption, "")
+
+        # status / stat stages / volatiles of the Pokémon on the field: a pill one row
+        # above its name, hidden while there is nothing to show.  Sprites sit at the
+        # left of their label and never reach this high (the tallest back sprite
+        # starts at y=158, the tallest front one at y=38).
+        self.myPivotBadges = QLabel(self)
+        self.myPivotBadges.setObjectName("PkmBadges")
+        self.myPivotBadges.setGeometry(90, 138, 250, 18)
+        self.myPivotBadges.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.myPivotBadges._anchor_x, self.myPivotBadges._max_w, self.myPivotBadges._right_limit = 90, 250, None
+        self.myPivotBadges.setText('')
+        self.myPivotBadges.setVisible(False)
 
         self.myPivotMaxHP = QLabel(self)
         self.myPivotMaxHP.setGeometry(90, 180, 150, 16)
@@ -1013,6 +1358,15 @@ class Client_UI(QWidget):
         self.foePivotCaption.setFont(_accent_font_pointsize(9))
         _apply_field_caption_label(self.foePivotCaption, "")
 
+        self.foePivotBadges = QLabel(self)
+        self.foePivotBadges.setObjectName("PkmBadges")
+        self.foePivotBadges.setGeometry(350, 18, 224, 18)
+        self.foePivotBadges.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        # starts above the name; if wider than the 168px to the vignette, grows left instead
+        self.foePivotBadges._anchor_x, self.foePivotBadges._max_w, self.foePivotBadges._right_limit = 350, 224, 518
+        self.foePivotBadges.setText('')
+        self.foePivotBadges.setVisible(False)
+
         self.foePivotMaxHP = QLabel(self)
         self.foePivotMaxHP.setGeometry(350, 60, 150, 16)
         self.foePivotMaxHP.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -1034,6 +1388,13 @@ class Client_UI(QWidget):
         self.round_label.setObjectName("RoundBadge")
         self.round_label.setGeometry(72, 12, 200, 48)
         self.round_label.setAlignment(Qt.AlignCenter)
+
+        # what the player is (or the engine is) doing right now, under the round badge
+        self.prompt_label = QLabel(self)
+        self.prompt_label.setObjectName("TurnPrompt")
+        self.prompt_label.setGeometry(72, 62, 270, 26)
+        self.prompt_label.setAlignment(Qt.AlignCenter)
+        self.prompt_label.setVisible(False)
 
         self.left_margin = QLabel(self)
         self.left_margin.setObjectName("SideVignette")
@@ -1120,6 +1481,78 @@ class Client_UI(QWidget):
             self.log.append('[Status] Replay mode: use Load to open a .pkl file.')
         self.show()
 
+    def _make_cond_row(self, caption, y):
+        """One row of the condition panel: a caption and a value label inside the panel."""
+        cap = QLabel(self.cond_panel)
+        cap.setObjectName("CondCaption")
+        cap.setGeometry(12, y, 46, 22)
+        cap.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        cap.setText(caption)
+        val = QLabel(self.cond_panel)
+        val.setObjectName("CondValue")
+        val.setGeometry(62, y, 432, 22)
+        val.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        val.setText(_COND_EMPTY_HTML)
+        return val
+
+    def _update_conditions(self, state):
+        """Condition panel: field-wide effects, then each side's own."""
+        env = (state or {}).get('env') or {}
+        pkms = ((state or {}).get('my_team') or {}).get('pkms') or []
+        my_pid = pkms[0].get('belong') if pkms else 0
+        sides = env.get('sidecond') or []
+        slots = env.get('slotcond') or []
+        if not (type(my_pid) is int and 0 <= my_pid < len(sides)):
+            my_pid = 0
+        foe_pid = 1 - my_pid
+        _set_tokens_label(self.cond_field, _field_tokens(env), _COND_EMPTY_HTML)
+        _set_tokens_label(
+            self.cond_my,
+            _side_tokens(sides[my_pid] if my_pid < len(sides) else {},
+                         slots[my_pid] if my_pid < len(slots) else None),
+            _COND_EMPTY_HTML)
+        _set_tokens_label(
+            self.cond_foe,
+            _side_tokens(sides[foe_pid] if foe_pid < len(sides) else {},
+                         slots[foe_pid] if foe_pid < len(slots) else None),
+            _COND_EMPTY_HTML)
+
+    def _prompt_phase(self):
+        """Which turn-prompt wording fits the UI right now."""
+        if self._replay_active:
+            return 'replay'
+        if self._replay_done:
+            return 'replay_done'
+        if self._battle_over:
+            loser, mine = self._last_loser, self.client.my_player_name()
+            if loser is None or not mine:
+                return 'over'
+            return 'lost' if loser == mine else 'won'
+        if self._battle_aborted:
+            return 'ended'
+        if self.action_required == Signal.Move:
+            return 'move'
+        if self.action_required in (Signal.Switch, Signal.Switch_in_turn):
+            return 'switch'
+        if self._battle_started:
+            return 'waiting'
+        return 'matchmaking' if self.online else 'idle'
+
+    def _refresh_prompt(self):
+        kind, text = _turn_prompt(self._prompt_phase(), self.online, self._last_round)
+        self.prompt_label.setText(text)
+        self.prompt_label.setVisible(bool(text))
+        # Fonts differ between machines (the Windows one is narrow, a fallback may
+        # not be): step the size down until the wording fits, rather than clipping it.
+        pt = 10
+        while True:
+            self.prompt_label.setStyleSheet(_qss_turn_prompt(kind, pt))
+            self.prompt_label.ensurePolished()
+            need = QFontMetrics(self.prompt_label.font()).boundingRect(text).width() + 22
+            if need <= self.prompt_label.width() or pt <= 7:
+                break
+            pt -= 0.5
+
     def _hp_zone_rgb(self, hp_perc):
         if hp_perc >= 0.5:
             return 0, 255, 50
@@ -1174,6 +1607,7 @@ class Client_UI(QWidget):
         self.myPivotMaxHP.setText('')
         self.myPivotPct.setText('')
         _apply_field_caption_label(self.myPivotCaption, "")
+        _set_pivot_badges(self.myPivotBadges, None)
         self.myPivot.setToolTip('')
         self.myPivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
         self.myPivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
@@ -1188,6 +1622,7 @@ class Client_UI(QWidget):
         self.foePivotMaxHP.setText('')
         self.foePivotPct.setText('')
         _apply_field_caption_label(self.foePivotCaption, "")
+        _set_pivot_badges(self.foePivotBadges, None)
         self.foePivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
         self.foePivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
         self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
@@ -1272,27 +1707,12 @@ class Client_UI(QWidget):
         ro = self.replay_only
 
         Round = state['round']
+        self._last_round = Round
         self.round_label.setText('Round ' + str(Round))
 
-        def env_to_tip(env):
-            env_tip = ""
-            weather = env['weather']
-            if weather['name']:
-                env_tip += WeatherNames[weather['name']] + ' (' + str(weather['remain']) + ')\n'
-
-            terrain = env['terrain']
-            if terrain['name']:
-                env_tip += WeatherNames[terrain['name']] + ' (' + str(terrain['remain']) + ')\n'
-
-            pd_weathers = env['pseudo_weather']
-            for pd_weather, round in pd_weathers.items():
-                if round:
-                    pd_name = WeatherNames[pd_weather] if pd_weather in WeatherNames else pd_weather
-                    env_tip += pd_weather + ' (' + str(round) + ')\n'
-
-            return env_tip[:-1]
-
-        self.round_label.setToolTip(env_to_tip(state['env']))
+        # the same field-wide list the condition panel shows, for hovering the badge
+        self.round_label.setToolTip(_tokens_tip(_field_tokens(state['env'])))
+        self._update_conditions(state)
 
         my_team = state['my_team']
         my_pkms = my_team['pkms']
@@ -1356,6 +1776,8 @@ class Client_UI(QWidget):
             self.myPivot.setToolTip(self.pkm_to_tip(pivot))
             _apply_field_caption_label(self.myPivotCaption, _pivot_field_caption(pivot))
             self.myPivotMaxHP.setStyleSheet(_hp_track_style_active())
+            # a fainting Pokémon keeps its sprite until the HP bar runs out, but has nothing left to show
+            _set_pivot_badges(self.myPivotBadges, pivot if my_alive_ok else None)
 
             if my_alive_ok:
                 self._update_pivot_hp_bar(
@@ -1376,6 +1798,7 @@ class Client_UI(QWidget):
             self.myPivotMaxHP.setText('')
             self.myPivotPct.setText('')
             _apply_field_caption_label(self.myPivotCaption, "")
+            _set_pivot_badges(self.myPivotBadges, None)
             self.myPivot.setToolTip('')
             self.myPivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
             self.myPivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
@@ -1415,6 +1838,7 @@ class Client_UI(QWidget):
             self.foePivot.setToolTip(self.pkm_to_tip(foe_pivot))
             _apply_field_caption_label(self.foePivotCaption, _pivot_field_caption(foe_pivot))
             self.foePivotMaxHP.setStyleSheet(_hp_track_style_active())
+            _set_pivot_badges(self.foePivotBadges, foe_pivot if foe_alive_ok else None)
 
             if foe_alive_ok:
                 self._update_pivot_hp_bar(
@@ -1435,6 +1859,7 @@ class Client_UI(QWidget):
             self.foePivotMaxHP.setText('')
             self.foePivotPct.setText('')
             _apply_field_caption_label(self.foePivotCaption, "")
+            _set_pivot_badges(self.foePivotBadges, None)
             self.foePivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
             self.foePivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
             self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
@@ -1448,6 +1873,14 @@ class Client_UI(QWidget):
         if not ro and not self._replay_active:
             self._battle_started = True
             self._battle_over = game_over
+            self._last_loser = state.get('loser')
+            self._replay_done = False
+            # End without a loser: the battle was stopped, not finished.  Nothing will
+            # ask for an action again, so the inputs must not come back on that message.
+            self._battle_aborted = not game_over and action_required == Signal.End
+
+        # inputs stay locked once the battle is over, or was stopped before a result
+        ended = game_over or (self._battle_aborted and not ro and not self._replay_active)
 
         my_pivot_alive = my_alive_ok
         foe_pivot_alive = foe_alive_ok
@@ -1479,7 +1912,7 @@ class Client_UI(QWidget):
                 self.moves[i].setStyleSheet(_qss_move_typed(Color[attr_key]))
                 self.moves[i].setEnabled(False)
                 continue
-            if game_over or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe_pivot_alive:
+            if ended or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe_pivot_alive:
                 self.moves[i].setText('')
                 self.moves[i].setEnabled(False)
                 self.moves[i].setStyleSheet(_qss_move_idle())
@@ -1500,14 +1933,14 @@ class Client_UI(QWidget):
             self.moves[j].setStyleSheet(_qss_move_idle())
 
         self.z_move.setChecked(False)
-        self.z_move.setEnabled(not ro and not game_over and any(z_mask) and my_pivot_alive)
+        self.z_move.setEnabled(not ro and not ended and any(z_mask) and my_pivot_alive)
 
         self.mega.setChecked(False)
-        self.mega.setEnabled(not ro and not game_over and mega_mask and my_pivot_alive)
+        self.mega.setEnabled(not ro and not ended and mega_mask and my_pivot_alive)
 
         for pkm_switch, pkm in zip(self.pkm_switch, my_pkms):
             pkm_switch.setEnabled(
-                not ro and not game_over and (action_required is not None and (
+                not ro and not ended and (action_required is not None and (
                         switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn]) and pkm['alive']))
             pkm_switch.setToolTip(self.pkm_to_tip(pkm))
             hp_perc = pkm['hp'] / pkm['maxhp'] if 'hp' in pkm else pkm['hp_perc']
@@ -1523,10 +1956,10 @@ class Client_UI(QWidget):
             pkm_switch.setStyleSheet(_qss_switch_slot(hp_color))
             pkm_switch.setIcon(QIcon(icon_path + pkm_to_key(pkm['name']) + '.png'))
 
-        if my_pivot_alive and not game_over:
+        if my_pivot_alive and not ended:
             self.pkm_switch[my_team['pivot']].setEnabled(False)
 
-        if game_over:
+        if ended:
             if not self._replay_active:
                 self.lock_ui_game_over()
         else:
@@ -1563,6 +1996,7 @@ class Client_UI(QWidget):
 
         if self._replay_active:
             self._apply_replay_playback_lock()
+        self._refresh_prompt()
 
     # generate pkm info to display as tip
     def pkm_to_tip(self, pkm):
@@ -1754,6 +2188,7 @@ class Client_UI(QWidget):
             self.setBold(self.moves[item],True)
         self.disable_buttons()
         self.action_required = None
+        self._refresh_prompt()
         print('action',action_type,item)
         self.client.send_action(action_type, item)
 

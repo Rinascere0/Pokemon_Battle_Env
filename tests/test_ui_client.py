@@ -41,6 +41,10 @@ class FakeClient(object):
         self.game = None
         self.rematch_requests = 0
         self.pending_choice = None
+        self.my_name = 'BJK'          # what the engine would report as this seat's name
+
+    def my_player_name(self):
+        return self.my_name
 
     def set_ui(self, ui):
         self.ui = ui
