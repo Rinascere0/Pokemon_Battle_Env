@@ -91,12 +91,17 @@ class Utils:
         pkms[0].prep(env, pkms[1], moves[0])
         pkms[1].prep(env, pkms[0], moves[1])
 
-        # check if mega
+        # check if mega: it takes the stone in hand.  The mega flag was settled when the team
+        # was loaded and the stone may have been knocked off since; without one the order is
+        # played as the plain move.  (Magic Room, Klutz and Embargo blank ``item`` for the
+        # turn, so the stone is read off ``base_item``.)
         megas = [None, None]
-        if moves[0]['type'] == ActionType.Mega:
-            megas[0] = True
-        if moves[1]['type'] == ActionType.Mega:
-            megas[1] = True
+        for i in (0, 1):
+            if moves[i]['type'] == ActionType.Mega:
+                if pkms[i].base_item in mega_stones:
+                    megas[i] = True
+                else:
+                    moves[i]['type'] = ActionType.Common
 
         # calc priority for switch and mega
         first = self.check_prior(env, pkms)

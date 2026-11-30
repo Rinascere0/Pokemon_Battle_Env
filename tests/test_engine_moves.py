@@ -506,5 +506,40 @@ class ZPartingShotTests(unittest.TestCase):
         self.assertEqual(_lost(g, 0), 0)                                 # healed in full
 
 
+SALAMENCE = _block('Salamence', 'Salamencite', 'Intimidate', ['Dragon Dance', 'Double-Edge', 'Earthquake', 'Roost'])
+
+
+class MegaEvolutionTests(unittest.TestCase):
+    def _mega_and_play(self, g):
+        """Player 0 orders a mega evolution with its first move, the foe uses Splash; the turn is played."""
+        lead = _pivot(g, 0)
+        g.send(g.players[0].pid, {'type': ActionType.Mega, 'item': lead.move_infos[0]})
+        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        with _Pinned():
+            return _play(g)
+
+    @quiet
+    def test_magic_room_does_not_stop_it(self):
+        """Magic Room, Klutz and Embargo blank ``item`` for the turn, and ``mega_evolve`` read
+        the X or Y off it: ``TypeError: 'NoneType' object is not subscriptable``.  The stone
+        is still held (``base_item``), and mega stones are not affected by them."""
+        g = _battle(_team(SALAMENCE), _team())
+        g.env.pseudo_weather['magicroom'] = 3
+        self._mega_and_play(g)
+        self.assertEqual(_pivot(g, 0).name, 'Salamence-Mega')
+
+    @quiet
+    def test_without_the_stone_the_order_is_played_as_the_plain_move(self):
+        """``mega`` is settled when the team is loaded, so a Salamence whose Salamencite was
+        knocked off could still be ordered to mega evolve, with the same crash."""
+        g = _battle(_team(SALAMENCE), _team())
+        lead = _pivot(g, 0)
+        lead.item = lead.base_item = None                     # as Knock Off leaves it
+        lines = self._mega_and_play(g)
+        self.assertEqual(lead.name, 'Salamence')
+        self.assertTrue(_mentions(lines, 'Dragon Dance'))
+        self.assertEqual(lead.stat_lv['atk'], 1)
+
+
 if __name__ == '__main__':
     unittest.main()

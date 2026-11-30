@@ -310,9 +310,10 @@ class Pokemon:
 
     def mega_evolve(self):
         mega_name = self.name + '-Mega'
-        if self.item[-1] == 'X':
+        stone = self.base_item or self.item or ''     # item is blanked by Magic Room, Klutz and Embargo
+        if stone.endswith('X'):
             mega_name = mega_name + '-X'
-        elif self.item[-1] == 'Y':
+        elif stone.endswith('Y'):
             mega_name = mega_name + '-Y'
         self.log.add(actor=self, event='mega', val=mega_name)
         self.name = mega_name
