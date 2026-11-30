@@ -6,6 +6,17 @@
 
 ## 2026-11-30
 
+### #12 — Parse team text with extra blank lines, trailing blanks or Windows line endings
+
+**队伍文本抄得随意一点就加载不了，报错也看不懂**（做 PR #8 的设置对话框时发现；回归测试在 `tests/test_team_text.py`，新增 7 个用例）
+
+- 症状：两只之间多一个空行、或第一只前面多一个空行，报 `构建宝可梦失败: '\nserperior'`；行尾多几个空格，报 `无法解析队伍片段`；Windows 换行（`\r\n`）时每一只都是 `无法解析队伍片段`。
+- 原因：`lib/read_team.py` 的 `parse_team_sheet` 只按恰好两个换行切开，名字的正则式里 `\s` 能吃掉换行，多出来的空行就粘在下一只的名字前面；行尾的空格和 `\r` 则让后面的行对不上。
+- 修复后：解析前先把文本理整齐（`_tidy_team_text`）：统一换行，去掉行尾的空格和队伍前后的空行，再按一个或多个空行切开。正则式本身没有动。本来就解析不了的内容照旧报错，文字没变。
+- 连带：能加载的 50 套预置队伍逐套比对，改动前后只有一处不同，它本身就是个缺陷：`team/36` 最后一行带两个空格，暴鲤龙的第四招原先加载成 `'Substitute  '`（名字里带着空格），现在是 `Substitute`。预置文件没有改，有一个用例守住这种情况。
+- 验证：引擎语料随机对随机 2000 局里 1 局不同（第 587 局，49 号对 36 号队伍，就是上面那一处造成的），旧 AI 对旧 AI 2000 局 0 局不同。全套 331 个通过。
+- 没有验证的：带 BOM 或制表符的文本，以及 Showdown 导出里可能有的其他行（标题行、`Level:`）。它们照旧解析不了，报错文字不变。
+
 ### #13 — Fix the crash when a stat berry is eaten
 
 **能力树果一吃就崩**（此前不在待修清单上；回归测试在 `tests/test_engine_items.py`，新增 3 个用例）
@@ -13,7 +24,7 @@
 - 症状：宝可梦带着 Liechi、Ganlon、Salac、Petaya、Apicot 树果，血量降到四分之一以下、吃到树果的时候，引擎抛 `KeyError: None`，对局中止。预置队伍里没有这些树果，所以基准和测试都没碰到过；别的第七世代 OU 队伍的对局里出现了。
 - 原因：`main/pokemon.py` 的 `damage` 先用 `use_item()` 把树果消耗掉，再拿 `self.item` 去查它加哪一项能力，这时道具已经空了。
 - 修复后：先记下是哪一颗树果再吃。其余不变。
-- 验证：新用例让血量在四分之一多一点、带着树果的 Starmie 挨一下 Tackle，对应的能力升一级，对局接着打；旧代码上两个树果用例都以这个 `KeyError` 结束。改动前后各录 2000 局随机对局和 2000 局 AlphaPlayer 对 AlphaPlayer 的语料，逐局相同。全部测试 327 个通过，冒烟 1a、1b、2a 通过。
+- 验证：新用例让血量在四分之一多一点、带着树果的 Starmie 挨一下 Tackle，对应的能力升一级，对局接着打；旧代码上两个树果用例都以这个 `KeyError` 结束。改动前后各录 2000 局随机对局和 2000 局 AlphaPlayer 对 AlphaPlayer 的语料，逐局相同。全套测试在开 PR 时的 `master` 上 327 个通过，在合入 #12 之后的 `master` 上 346 个通过；冒烟 1a、1b、2a 通过。
 
 ### #10 — Keep the old AIs to the moves the engine still allows
 
@@ -24,6 +35,18 @@
 - 修复后：这时出掩码仍然允许的第一招；一招都不允许时照旧出第 0 招，由引擎换成挣扎。其余局面不变。
 - 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
 - 连带：待修清单第 80 条的现象不能再用它原来的命令复现，已在条目里注明；[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.3 节和 [`SMART_AI.md`](ai/SMART_AI.md) 里对这一条的引用一并更新。
+
+### #9 — Open the battle window centred, elide long names in the switch slots, check the login form first, and add a .gitignore
+
+四件互不相干的小事，合成一个 PR：界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 13 条后半、第 14、15 条，和原 `PENDING_ISSUES.md` 第 17 条。
+
+- **窗口居中（第 15 条）**：战斗窗口固定 1130×720，原先把左上角放在 (300, 300)，768 像素高的屏幕上底部会出屏。现在开在鼠标所在屏幕的正中，避开任务栏占用的区域。没有做的：允许窗口缩放，那要把按坐标摆放的控件改成布局。
+- **换人槽的名字（第 13 条后半）**：战斗界面下方的六个换人槽原来 `name[:10]` 硬切，`Landorus-Therian` 显示成 `Landorus-T`。现在放不下就按槽位在图标旁边剩下的宽度省略（`Landorus-…`），放得下就完整显示（`Fletchinder`）；悬停里仍是完整名字。宽度用槽位自己的字体实测，换字体不用改数字。
+- **登录对话框（第 14 条）**：用户名为空、端口不是 1～65535 的整数时，原来是对话框先关掉、主窗口再弹警告，整个表单要重填。现在对话框自己先校验：不过就在字段下面写明原因，对话框保持打开，保留已填的内容并选中要改的那一栏。端口留空仍按 12345。主窗口 `toggle_connection` 里接着做的三段检查随之删掉。
+- **`.gitignore`（原 `PENDING_ISSUES.md` 第 17 条）**：仓库原先没有忽略规则，`build/`、`dist/`、`log.txt`、`replays/`、各级的 `__pycache__/` 和第一次启动时解压出来的 `resource/icon/` 都是未跟踪文件，一次 `git add -A` 就会全部进仓库。现在这些，连同 `temp/` 下新出现的文件，都不再出现在 `git status` 里；`temp/` 里已有的两个脚本照旧跟踪。只加具体路径的规矩不变，见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 3 节。
+- 测试：`tests/test_ui_client.py` 的 `WindowPlacementTests` 1 个，改动前窗口在 (300, 300)，用例失败。新增 `tests/test_ui_switch_slots.py` 5 个、`tests/test_login_dialog.py` 6 个；在改动前的代码上前者导入失败（没有这个函数），后者 6 个里 5 个失败。全套 336 个通过。
+- 离屏渲染看过换人槽那一行和带错误提示的登录对话框。
+- 没有验证的：Windows 真实显示环境下的观感。
 
 ### #8 — Let the player set up a battle: paste a team, read the full preview, pick the opponent
 
