@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Building the executable (PokeBattle.spec)
+build/
+dist/
+build.log
+
+# What running the program leaves in the repository
+log.txt
+replays/
+temp/*
+resource/icon/

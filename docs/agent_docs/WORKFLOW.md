@@ -19,7 +19,7 @@
 
 - 改动进 `vibe` 只有一条路：在自己的分支上提交，开 PR，由用户 squash merge。一个功能更新点一个 PR，合并后历史里是一个提交。不直接往 `vibe` 上提交；用户明确要求的例外见第 5 节。
 - 用户说 commit 才提交，说 push 才推送，说开 PR 才开 PR。只说了 commit，就不 push。
-- 只 `git add` 本轮自己的具体路径（`git add -- <路径>`，或者 `git commit -- <路径>`）。不要 `git add -A`、`git add .`：仓库没有 `.gitignore`，工作区里通常有 `build/`、`dist/`、`resource/pkm.zip`、各级的 `__pycache__/`、`replays/`、`log.txt`，一次全加进去就是几百 MB。
+- 只 `git add` 本轮自己的具体路径（`git add -- <路径>`，或者 `git commit -- <路径>`）。不要 `git add -A`、`git add .`：`.gitignore` 挡住了构建产物和运行时留下的文件（`build/`、`dist/`、`log.txt`、`replays/`、各级的 `__pycache__/`、`temp/` 下新增的），但它没料到的文件挡不住，一次全加进去可能还是很大。
 - 互不相关的改动各开一个 PR：本轮的主任务一个，顺带修的每个问题各一个。主任务依赖其中某一个的，先合那一个。
 - 修 bug 的 PR 带上回归测试。
 - 提交说明和 PR 标题用英文，一句话写清改了什么。现有提交都不带 `feat:` 之类的前缀，照旧。PR 标题就是合并后那个提交的标题。
