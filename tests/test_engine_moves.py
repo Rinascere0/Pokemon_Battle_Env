@@ -480,5 +480,31 @@ class BanefulBunkerTests(unittest.TestCase):
         self.assertIsNone(_pivot(g, 0).status)
 
 
+INCINEROAR = _block('Incineroar', 'Darkinium Z', 'Intimidate', ['Parting Shot', 'Knock Off', 'Flare Blitz', 'Fake Out'])
+HURT_SNORLAX = _block('Snorlax', 'Leftovers', 'Thick Fat', ['Body Slam', 'Earthquake', 'Defense Curl', 'Crunch'])
+
+
+class ZPartingShotTests(unittest.TestCase):
+    @quiet
+    def test_it_heals_the_replacement_instead_of_ending_the_game(self):
+        """The Z effect was stored on the Pokemon itself (``user.slotCondition``), which has no
+        such attribute: ``AttributeError: 'Pokemon' object has no attribute 'slotCondition'``.
+        It belongs to the side's slot conditions, where the next Pokemon to come in is healed
+        and cured, as the rule says."""
+        g = _battle(_team(INCINEROAR, HURT_SNORLAX), _team())
+        g.players[0].pkms[1].HP = g.players[0].pkms[1].maxHP // 3       # Snorlax will come in hurt
+        g.players[0].pkms[1].status = 'psn'                             # and poisoned
+        g.send(g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
+        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        with _Pinned():
+            lines = _play(g)
+        self.assertTrue(_mentions(lines, 'Parting Shot'))
+        self.assertTrue(g.env.get_slotcond(_pivot(g, 0))['heal'])
+        _switch(g, 1, 'Splash')                                          # Snorlax comes in
+        self.assertEqual(_pivot(g, 0).name, 'Snorlax')
+        self.assertIsNone(_pivot(g, 0).status)                           # and cured
+        self.assertEqual(_lost(g, 0), 0)                                 # healed in full
+
+
 if __name__ == '__main__':
     unittest.main()

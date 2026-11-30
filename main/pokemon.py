@@ -1240,8 +1240,9 @@ class Pokemon:
                 self.heal(self.maxHP)
                 self.cure_status()
                 slotcond['lunardance'] = 0
-            elif slotcond['heal']:
+            elif slotcond['heal']:                  # Z-Memento, Z-Parting Shot: the replacement
                 self.heal(self.maxHP)
+                self.cure_status()
                 slotcond['heal'] = 0
 
             if not old_pivot.alive:

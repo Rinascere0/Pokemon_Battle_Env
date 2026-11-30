@@ -517,7 +517,7 @@ class Utils:
                 elif effect == 'heal':
                     user.heal(perc=100)
                 elif effect == 'healreplacement':
-                    user.slotCondition['heal'] = True
+                    env.get_slotcond(user)['heal'] = True     # read when the next Pokemon comes in
                 elif effect == 'redirect':
                     user.add_vstate('followme')
                 elif effect == 'curse':
