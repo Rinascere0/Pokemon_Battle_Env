@@ -17,6 +17,8 @@ What they guard against (all of it was wrong before):
   Scale``, ``Pastel Veil ``), so Multiscale and Pastel Veil were never ignored.
 * An Arceus holding a Z-crystal could not be built: ``Multitype`` takes its type from plates
   only, but the crystal was looked up in the plate table too (``KeyError: 'Normalium Z'``).
+* A Pokemon with Tough Claws, Strong Jaw, Reckless or Mega Launcher that hit itself in
+  confusion ended the game: the self-hit has no move flags to read.
 """
 import ast
 import contextlib
@@ -279,6 +281,40 @@ class ArceusMultitypeTests(unittest.TestCase):
         g = _battle(team, _team())
         self.assertEqual(g.players[0].pkms[0].base_attr, ['Normal'])
         self.assertEqual(g.players[0].pkms[1].base_attr, ['Fairy'])
+
+
+SELF_HIT_READS_FLAGS = ('Tough Claws', 'Strong Jaw', 'Reckless', 'Mega Launcher')
+
+
+class ConfusionSelfHitTests(unittest.TestCase):
+    """The confusion self-hit is resolved as the move ``ConfusionHit``, which has no ``flags``.
+    A Pokemon with an ability that reads the flags of the move (Tough Claws, Strong Jaw,
+    Reckless, Mega Launcher) ended the game as soon as it hit itself in confusion:
+    ``TypeError: argument of type 'NoneType' is not iterable``.  Former PENDING_ISSUES #2."""
+
+    def _self_hit(self, ability):
+        """Binacle with that ability (player 0) hits itself in confusion: the HP it lost, the game.
+        (The helpers of the mold breaker tests read player 1 by default.)"""
+        binacle = _mon('Binacle', 'Expert Belt', ability, ['Slash', 'Protect', 'Harden', 'Growl'])
+        g = _battle(binacle, _team())
+        _pivot(g, 0).vstatus['confusion'] = 3
+        with _Pinned(0.2):            # it hits itself in confusion
+            _turn(g, 'Slash', 'Splash')
+        return _lost(g, 0), g
+
+    @quiet
+    def test_the_abilities_that_read_the_flags_do_not_end_the_game(self):
+        for ability in SELF_HIT_READS_FLAGS:
+            with self.subTest(ability=ability):
+                lost, g = self._self_hit(ability)
+                self.assertGreater(lost, 0)                  # it hurt itself in confusion
+                with _Pinned():
+                    _turn(g, 'Slash', 'Splash')              # and the battle goes on
+
+    @quiet
+    def test_tough_claws_does_not_raise_the_self_hit(self):
+        # the self-hit is not a contact move, so the ability leaves its damage alone
+        self.assertEqual(self._self_hit('Tough Claws')[0], self._self_hit('Sniper')[0])
 
 
 if __name__ == '__main__':

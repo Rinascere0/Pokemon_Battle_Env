@@ -1302,7 +1302,7 @@ class Utils:
         sk_type = move['type']
         sk_name = move['name']
         ctg = move['category']
-        flag = move['flags']
+        flag = move['flags'] or {}        # ConfusionHit, the confusion self-hit, has no flags
         power = move['basePower']
 
         # specific power
