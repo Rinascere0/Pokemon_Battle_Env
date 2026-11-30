@@ -147,7 +147,7 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 
 | Document | Content |
 |----------|---------|
-| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Every commit, grouped by commit: what was fixed (with the regression test that guards it), small features and local rewrites |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Every pull request, grouped by pull request number (by commit up to 2026-11-30): what was fixed (with the regression test that guards it), small features and local rewrites |
 | [`docs/MILESTONES.md`](docs/MILESTONES.md) | The milestones: when a system or a whole feature became usable, what it changed and what is still missing |
 | [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md) | What is known to be wrong and is not fixed yet: crashes, rule errors, AI, interface |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | The original author's development notes of 2022–2025, kept as written |
@@ -173,7 +173,7 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 
 ## Contributing and support
 
-Issues and pull requests are welcome. When reporting bugs, please include:
+Issues and pull requests are welcome. Pull requests are squash-merged, one per change, so each of them becomes one commit. When reporting bugs, please include:
 
 - Python version and OS  
 - Mode (offline PVE, online, AI vs. AI, replay)  

@@ -1,10 +1,12 @@
 # 更新日志
 
-每个提交一条，按日期倒序、按提交分组。修掉的问题写修复前的症状、原因、修复后的行为和守住它的回归测试；小功能写是什么、怎么用；局部重写写改了什么、为什么、怎样确认行为没变。怎么写见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 5 节。
+每个 PR 一条，按日期倒序、按 PR 编号分组。修掉的问题写修复前的症状、原因、修复后的行为和守住它的回归测试；小功能写是什么、怎么用；局部重写写改了什么、为什么、怎样确认行为没变。怎么写见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 5 节。
 
-2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
+2026-11-30 及之前的条目按提交号分组，提交号是当天整理后的：那两天的提交合成了每个功能点一个，原先分散在几个提交里的同一件事并在一条里。2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
 
 ## 2026-11-30
+
+- Land changes through squash-merged pull requests; key the changelog by pull request number：流程改动。改动经 PR 进 `vibe`，由用户 squash merge，一个功能更新点合并后是一个提交；更新日志改为按 PR 编号分组，条目和改动进同一个 PR，不再为日志单独提交。细则见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 3、5 节。
 
 ### `efe57ac` — Add resumable imitation training and supervised experiment recovery
 
