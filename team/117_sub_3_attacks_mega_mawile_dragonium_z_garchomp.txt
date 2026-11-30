@@ -1,0 +1,55 @@
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 168 HP / 252 Atk / 88 Spe
+Adamant Nature
+- Substitute
+- Play Rough
+- Thunder Punch
+- Focus Punch
+
+Jirachi @ Choice Scarf
+Ability: Serene Grace
+EVs: 104 HP / 108 Atk / 44 SpD / 252 Spe
+Jolly Nature
+- Iron Head
+- U-turn
+- Fire Punch
+- Healing Wish
+
+Garchomp @ Dragonium Z
+Ability: Rough Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Outrage
+- Stealth Rock
+
+Tangrowth @ Assault Vest
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 29 Spe
+- Power Whip
+- Knock Off
+- Hidden Power [Ice]
+- Earthquake
+
+Tornadus-Therian (M) @ Chilan Berry
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Taunt
+- Defog
+
+Tapu Lele @ Choice Specs
+Ability: Psychic Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Psychic
+- Psyshock
+- Hidden Power [Fire]
+- Moonblast

@@ -1,0 +1,54 @@
+Tyranitar @ Assault Vest
+Ability: Sand Stream
+EVs: 224 HP / 32 Atk / 252 SpD
+Careful Nature
+- Rock Slide
+- Crunch
+- Pursuit
+- Earthquake
+
+Latios-Mega @ Latiosite
+Ability: Levitate
+EVs: 60 HP / 196 SpA / 252 Spe
+Naive Nature
+- Psychic
+- Earthquake
+- Ice Beam
+- Recover
+
+Heatran @ Firium Z
+Ability: Flash Fire
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Magma Storm
+- Earth Power
+- Taunt
+- Stealth Rock
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Explosion
+- Defog
+
+Tapu Bulu @ Weakness Policy
+Ability: Grassy Surge
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Swords Dance
+- Horn Leech
+- Superpower
+- Synthesis
+
+Kartana @ Choice Band
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Sacred Sword
+- Smart Strike

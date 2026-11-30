@@ -1,0 +1,55 @@
+Alakazam-Mega @ Alakazite
+Ability: Magic Guard
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Psychic
+- Focus Blast
+- Knock Off
+- Recover
+
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 8 HP / 252 Atk / 44 SpD / 204 Spe
+Adamant Nature
+- Stone Edge
+- Pursuit
+- Fire Punch
+- Ice Punch
+
+Tangrowth @ Assault Vest
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+- Giga Drain
+- Knock Off
+- Hidden Power [Ice]
+- Focus Blast
+
+Heatran @ Steelium Z
+Ability: Flash Fire
+EVs: 4 Def / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Magma Storm
+- Earth Power
+- Flash Cannon
+- Stealth Rock
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Explosion
+- Defog
+
+Tapu Lele @ Choice Specs
+Ability: Psychic Surge
+EVs: 248 HP / 124 SpA / 136 Spe
+Modest Nature
+IVs: 0 Atk
+- Psychic
+- Moonblast
+- Focus Blast
+- Psyshock

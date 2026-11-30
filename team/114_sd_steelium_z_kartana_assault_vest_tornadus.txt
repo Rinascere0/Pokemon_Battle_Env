@@ -1,0 +1,55 @@
+Tornadus-Therian (M) @ Assault Vest
+Ability: Regenerator
+EVs: 248 HP / 12 SpA / 248 Spe
+Timid Nature
+- Hurricane
+- U-turn
+- Heat Wave
+- Knock Off
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 252 HP / 208 SpD / 48 Spe
+Calm Nature
+IVs: 0 Atk
+- Stealth Rock
+- Magma Storm
+- Earth Power
+- Toxic
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 8 HP / 148 Atk / 68 Def / 76 SpA / 208 Spe
+Naive Nature
+- U-turn
+- Earthquake
+- Earth Power
+- Explosion
+
+Rotom-Wash @ Wiki Berry
+Ability: Levitate
+EVs: 248 HP / 8 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Volt Switch
+- Hydro Pump
+- Thunder Wave
+- Defog
+
+Kartana @ Steelium Z
+Ability: Beast Boost
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Leaf Blade
+- Sacred Sword
+- Smart Strike
+
+Tapu Bulu @ Choice Band
+Ability: Grassy Surge
+EVs: 184 HP / 252 Atk / 12 Def / 60 Spe
+Adamant Nature
+- Horn Leech
+- Wood Hammer
+- Megahorn
+- Superpower

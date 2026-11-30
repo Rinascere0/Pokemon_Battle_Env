@@ -93,8 +93,8 @@ def _item_id(name):
 def _preset_teams():
     """Held items and abilities named in the team files under ``team/``.
 
-    A few are in no table of the data (the ability ``Transposer`` of the Ditto
-    team), and most of the others occur in battles only as a foe's secret.
+    A few may be in no table of the data, and most of the others occur in
+    battles only as a foe's secret.
     """
     items, abilities = set(), set()
     try:

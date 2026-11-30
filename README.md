@@ -86,7 +86,7 @@ You will be prompted to select a mode:
 Mode `1` opens the battle window and its setup dialog:
 
 - **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`. It applies to the battle that starts; Rematch asks again.
-- **Team**: a Showdown export file, Showdown text pasted in, a preset from `team/`, or a random preset. The preview shows what the engine loads for each of the six: item, ability, nature, effort values and moves.
+- **Team**: a Showdown export file, Showdown text pasted in, a preset from `team/`, or a random preset. The preview shows what the engine loads for each of the six: item, ability, nature, effort values and moves, followed by a warning for anything the rules do not allow (say 756 EVs on one Pokémon); a warning does not stop the battle.
 
 The dialog comes back with the last choice, so the next battle, a rematch included, starts from the team and the opponent used before. Cancelling it before the first battle quits; later it only closes the dialog.
 
@@ -155,7 +155,7 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
 | `data/` | Static game data (e.g. dex, moves) and the usage statistics the AIs use to guess a foe's moveset (`moveset.py`) |
-| `team/` | Team definitions |
+| `team/` | Preset teams in Showdown export format, one file per team named `NNN_<slug>.txt` and picked by its number |
 | `docs/` | All documentation except this README; see the section below and [`docs/README.md`](docs/README.md) |
 | `replays/` | Typical location for replay files (if used) |
 

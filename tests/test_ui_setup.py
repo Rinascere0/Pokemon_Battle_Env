@@ -22,10 +22,10 @@ from PyQt5.QtWidgets import QApplication, QMessageBox
 
 import main.game as game_mod
 from main import team_selection
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet
+from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 from main.client import Client
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
-from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog, describe_team, team_base_dir
+from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog, describe_team
 from main.ui_player import myPlayer
 
 # the same set six times: enough for the parser, and every line of it is known
@@ -54,7 +54,7 @@ def quiet(fn):
 
 
 def preset_text(tid):
-    with open(os.path.join(team_base_dir(), str(tid)), 'r', encoding='utf-8', errors='replace') as f:
+    with open(preset_team_path(tid), 'r', encoding='utf-8', errors='replace') as f:   # team/NNN_slug.txt
         return f.read()
 
 
@@ -150,6 +150,27 @@ class SetupDialogTests(unittest.TestCase):
         self.assertIn('Earthquake / U-turn / Stone Edge / Stealth Rock', self.preview)
         self.assertEqual(self.accept(dlg),
                          BattleSetup(team=TeamChoice(mode='text', showdown_text=TEAM_TEXT), ai_level='genius'))
+
+    def test_what_the_rules_do_not_allow_is_warned_about_but_not_refused(self):
+        """A team the engine can load but the rules do not allow: the preview says so, after what
+        it would load, and the battle can still start."""
+        dlg = self.dialog(choose_opponent=True)
+        dlg.choose('paste')
+        over_budget = TEAM_TEXT.replace('4 HP / 252 Atk / 252 Spe', '252 HP / 252 Atk / 252 Spe')
+        dlg.txt_paste.setPlainText(over_budget)
+        self.assertTrue(self.preview.startswith('解析成功（6 只）:'))           # no "已通过合法性检查"
+        self.assertIn('Earthquake / U-turn / Stone Edge / Stealth Rock', self.preview)
+        self.assertEqual(self.preview.count('合法性警告: Landorus-Therian: 756 total EVs'), 6)
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='text', showdown_text=over_budget))
+
+    def test_every_preset_is_read_by_its_number_and_passes_the_check(self):
+        """The dialog finds each ``team/NNN_slug.txt`` by its number, and no preset trips the check."""
+        dlg = self.dialog(choose_opponent=False)
+        for tid in list_preset_team_ids():
+            dlg.combo_preset.setCurrentIndex(dlg.combo_preset.findData(tid))
+            self.assertEqual(dlg.combo_preset.currentData(), tid)
+            self.assertTrue(self.preview.startswith('解析成功（6 只），已通过合法性检查:'), tid)
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='preset', preset_id=tid))
 
     def test_text_that_does_not_parse_is_shown_and_refused(self):
         dlg = self.dialog(choose_opponent=True)

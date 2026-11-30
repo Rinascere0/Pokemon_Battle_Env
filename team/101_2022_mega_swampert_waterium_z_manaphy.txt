@@ -1,0 +1,55 @@
+Swampert-Mega @ Swampertite
+Ability: Damp
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Waterfall
+- Earthquake
+- Ice Punch
+- Stealth Rock
+
+Pelipper @ Damp Rock
+Ability: Drizzle
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+IVs: 0 Spe
+- U-turn
+- Scald
+- Defog
+- Roost
+
+Manaphy @ Waterium Z
+Ability: Hydration
+EVs: 248 HP / 184 SpA / 76 Spe
+Modest Nature
+IVs: 0 Atk
+- Tail Glow
+- Surf
+- Ice Beam
+- Psychic
+
+Ferrothorn @ Figy Berry
+Ability: Iron Barbs
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Power Whip
+- Knock Off
+- Spikes
+
+Tornadus-Therian @ Rocky Helmet
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Defog
+- Taunt
+
+Greninja-Ash @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Spikes

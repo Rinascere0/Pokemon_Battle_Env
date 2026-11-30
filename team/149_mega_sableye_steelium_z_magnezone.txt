@@ -1,0 +1,57 @@
+Gliscor (M) @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 52 Def / 76 SpD / 136 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Facade
+- Roost
+
+Sableye-Mega (M) @ Sablenite
+Ability: Prankster
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Foul Play
+- Will-O-Wisp
+- Recover
+- Protect
+
+Magnezone @ Steelium Z
+Ability: Magnet Pull
+EVs: 4 Def / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk / 30 SpA / 30 Spe
+- Substitute
+- Thunderbolt
+- Flash Cannon
+- Hidden Power [Fire]
+
+Toxapex (M) @ Eject Button
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Haze
+- Recover
+- Toxic
+
+Tornadus-Therian @ Rocky Helmet
+Ability: Regenerator
+EVs: 252 HP / 52 Def / 204 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- U-turn
+- Defog
+
+Ferrothorn (F) @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 92 Def / 164 SpD
+Sassy Nature
+IVs: 0 Spe
+- Stealth Rock
+- Leech Seed
+- Power Whip
+- Gyro Ball

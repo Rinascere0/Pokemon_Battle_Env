@@ -1,0 +1,55 @@
+Tangrowth @ Assault Vest
+Ability: Regenerator
+EVs: 252 HP / 20 Def / 236 SpD
+Sassy Nature
+IVs: 29 Spe
+- Power Whip
+- Knock Off
+- Hidden Power [Ice]
+- Sludge Bomb
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Stone Edge
+- Explosion
+
+Kyurem-Black @ Icium Z
+Ability: Teravolt
+EVs: 252 Atk / 4 SpA / 252 Spe
+Naive Nature
+- Freeze Shock
+- Roost
+- Fusion Bolt
+- Ice Beam
+
+Diancie-Mega @ Diancite
+Ability: Clear Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+- Earth Power
+- Hidden Power [Fire]
+- Stealth Rock
+
+Tapu Fini @ Leftovers
+Ability: Misty Surge
+EVs: 248 HP / 16 Def / 12 SpA / 40 SpD / 192 Spe
+Calm Nature
+- Defog
+- Moonblast
+- Scald
+- Taunt
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 248 HP / 32 Def / 228 SpD
+Sassy Nature
+- Leech Seed
+- Protect
+- Heavy Slam
+- Flamethrower

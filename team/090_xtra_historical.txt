@@ -1,0 +1,54 @@
+Landorus-Therian @ Rocky Helmet
+Ability: Intimidate
+EVs: 248 HP / 232 Def / 28 SpA
+Relaxed Nature
+- Stealth Rock
+- Earthquake
+- Hidden Power [Fire]
+- U-turn
+
+Tapu Koko @ Choice Specs
+Ability: Electric Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Dazzling Gleam
+- Hidden Power [Fire]
+- Thunderbolt
+
+Hawlucha @ Electric Seed
+Ability: Unburden
+EVs: 176 HP / 252 Atk / 36 SpD / 44 Spe
+Adamant Nature
+- Swords Dance
+- Acrobatics
+- High Jump Kick
+- Substitute
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 172 HP / 252 SpA / 84 Spe
+Modest Nature
+- Volt Switch
+- Ice Beam
+- Iron Head
+- Fleur Cannon
+
+Medicham-Mega @ Medichamite
+Ability: Pure Power
+EVs: 80 HP / 252 Atk / 4 Def / 172 Spe
+Adamant Nature
+- Fake Out
+- High Jump Kick
+- Thunder Punch
+- Bullet Punch
+
+Kyurem-Black @ Icium Z
+Ability: Teravolt
+EVs: 252 Atk / 4 SpA / 252 Spe
+Lonely Nature
+- Freeze Shock
+- Fusion Bolt
+- Ice Beam
+- Earth Power

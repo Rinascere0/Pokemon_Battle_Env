@@ -1,0 +1,56 @@
+Greninja (M) @ Groundium Z
+Ability: Protean
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- Ice Beam
+- Gunk Shot
+- Dig
+- Low Kick
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 248 HP / 4 Def / 168 SpD / 88 Spe
+Calm Nature
+IVs: 0 Atk
+- Protect
+- Lava Plume
+- Roar
+- Toxic
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 44 Def / 208 SpD / 4 Spe
+Careful Nature
+- Spikes
+- Power Whip
+- Protect
+- Leech Seed
+
+Latias-Mega (F) @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Ice Beam
+- Stored Power
+- Roost
+- Calm Mind
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 248 HP / 240 SpD / 20 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Facade
+- Roost
+
+Clefable @ Leftovers
+Ability: Magic Guard
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Moonblast
+- Soft-Boiled
+- Thunder Wave

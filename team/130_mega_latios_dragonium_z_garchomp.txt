@@ -1,0 +1,55 @@
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 252 HP / 64 Def / 172 SpD / 20 Spe
+Jolly Nature
+- Earthquake
+- Facade
+- Swords Dance
+- Roost
+
+Magnezone @ Choice Specs
+Ability: Magnet Pull
+EVs: 12 HP / 244 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Volt Switch
+- Flash Cannon
+- Hidden Power [Fire]
+
+Latios-Mega (M) @ Latiosite
+Ability: Levitate
+EVs: 4 Atk / 252 SpA / 252 Spe
+Timid Nature
+- Psychic
+- Earthquake
+- Ice Beam
+- Roost
+
+Weavile @ Choice Band
+Ability: Pressure
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Knock Off
+- Pursuit
+- Icicle Crash
+- Ice Shard
+
+Tapu Fini @ Leftovers
+Ability: Misty Surge
+EVs: 248 HP / 16 Def / 52 SpD / 192 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Moonblast
+- Taunt
+- Defog
+
+Garchomp @ Dragonium Z
+Ability: Rough Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Outrage
+- Earthquake
+- Swords Dance
+- Stealth Rock

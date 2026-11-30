@@ -336,7 +336,7 @@ class SmartPlayer(Player):
         self.ai.on_team_loaded(self)
 
     def set_team(self):
-        # a few presets do not parse (e.g. team/41); just take another one
+        # a preset that does not parse: just take another one
         for attempt in range(6):
             try:
                 team = read_team(tid=0)

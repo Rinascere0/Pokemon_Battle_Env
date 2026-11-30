@@ -19,6 +19,7 @@ What they guard against (all of it was wrong before):
   only, but the crystal was looked up in the plate table too (``KeyError: 'Normalium Z'``).
 * A Pokemon with Tough Claws, Strong Jaw, Reckless or Mega Launcher that hit itself in
   confusion ended the game: the self-hit has no move flags to read.
+* A Ditto with ``Imposter`` never transformed: the engine knew the ability as ``Transposer``.
 """
 import ast
 import contextlib
@@ -315,6 +316,21 @@ class ConfusionSelfHitTests(unittest.TestCase):
     def test_tough_claws_does_not_raise_the_self_hit(self):
         # the self-hit is not a contact move, so the ability leaves its damage alone
         self.assertEqual(self._self_hit('Tough Claws')[0], self._self_hit('Sniper')[0])
+
+
+class ImposterTests(unittest.TestCase):
+    """Ditto's Imposter transforms it into the foe as it comes in.  The engine knew the ability
+    only as ``Transposer``, a name no Pokemon has (former PENDING_ISSUES #53): a Ditto with the
+    real ability never changed, and preset 49 carried the misspelling to match the code."""
+
+    @quiet
+    def test_it_transforms_into_the_foe_as_it_comes_in(self):
+        ditto = _block('Ditto', 'Choice Scarf', 'Imposter', ['Transform'] * 4)
+        g = _battle(_team(ditto), _team())            # against a Magikarp lead
+        lead = _pivot(g, 0)
+        self.assertEqual(lead.name, 'Magikarp')
+        self.assertTrue(lead.transform)
+        self.assertEqual(lead.moves, _pivot(g, 1).moves)
 
 
 if __name__ == '__main__':

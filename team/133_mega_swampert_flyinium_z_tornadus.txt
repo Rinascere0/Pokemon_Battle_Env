@@ -1,0 +1,54 @@
+Pelipper @ Choice Specs
+Ability: Drizzle
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+- Knock Off
+- Hurricane
+- Surf
+- U-turn
+
+Swampert-Mega @ Swampertite
+Ability: Swift Swim
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Waterfall
+- Earthquake
+- Ice Punch
+- Substitute
+
+Greninja-Ash @ Choice Specs
+Ability: Battle Bond
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Ice Beam
+
+Skarmory @ Rocky Helmet
+Ability: Sturdy
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Roost
+- Whirlwind
+- Spikes
+- Counter
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Seismic Toss
+- Toxic
+- Stealth Rock
+- Soft-Boiled
+
+Tornadus-Therian @ Flyinium Z
+Ability: Regenerator
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Hurricane
+- Taunt
+- Defog
+- U-turn

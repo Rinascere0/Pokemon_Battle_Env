@@ -1,0 +1,57 @@
+Latios-Mega @ Latiosite
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Surf
+- Psychic
+- Ice Beam
+- Recover
+
+Heatran @ Grassium Z
+Ability: Flash Fire
+EVs: 88 HP / 168 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Stealth Rock
+- Magma Storm
+- Earth Power
+- Solar Beam
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 208 Atk / 68 Def / 232 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Explosion
+- Defog
+
+Toxapex @ Shed Shell
+Ability: Regenerator
+EVs: 248 HP / 228 SpD / 32 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Haze
+- Recover
+- Toxic
+
+Tapu Bulu @ Choice Band
+Ability: Grassy Surge
+EVs: 184 HP / 252 Atk / 12 Def / 60 Spe
+Adamant Nature
+- Horn Leech
+- Wood Hammer
+- Superpower
+- Megahorn
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 22 Spe
+- Volt Switch
+- Fleur Cannon
+- Energy Ball
+- Iron Head

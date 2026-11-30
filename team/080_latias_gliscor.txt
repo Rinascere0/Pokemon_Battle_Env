@@ -1,0 +1,57 @@
+Latias-Mega (F) @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 4 Def / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunder Wave
+- Psychic
+- Ice Beam
+- Roost
+
+Tornadus-Therian (M) @ Flyinium Z
+Ability: Regenerator
+EVs: 108 HP / 60 Def / 148 SpA / 192 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- U-turn
+- Defog
+
+Toxapex (F) @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 80 Def / 176 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Toxic
+- Haze
+- Recover
+
+Clefable (F) @ Leftovers
+Ability: Magic Guard
+EVs: 252 HP / 156 Def / 88 SpD / 12 Spe
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Moonblast
+- Thunder Wave
+- Soft-Boiled
+
+Gliscor (M) @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 244 SpD / 20 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Facade
+- Roost
+
+Heatran (M) @ Leftovers
+Ability: Flash Fire
+EVs: 248 HP / 104 Def / 156 SpD
+Calm Nature
+IVs: 0 Atk
+- Stealth Rock
+- Lava Plume
+- Toxic
+- Protect

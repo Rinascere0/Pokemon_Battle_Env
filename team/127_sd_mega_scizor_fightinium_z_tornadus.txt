@@ -1,0 +1,54 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Swords Dance
+- Bullet Punch
+- U-turn
+- Roost
+
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 8 HP / 252 Atk / 44 SpD / 204 Spe
+Adamant Nature
+- Crunch
+- Stone Edge
+- Superpower
+- Pursuit
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 252 HP / 208 SpD / 48 Spe
+Calm Nature
+IVs: 0 Atk
+- Magma Storm
+- Earth Power
+- Taunt
+- Stealth Rock
+
+Tornadus-Therian @ Fightinium Z
+Ability: Regenerator
+EVs: 92 Atk / 164 SpA / 252 Spe
+Naive Nature
+- Hurricane
+- Knock Off
+- Superpower
+- Defog
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Stone Edge
+- Explosion
+
+Tapu Bulu @ Leftovers
+Ability: Grassy Surge
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Swords Dance
+- Horn Leech
+- Superpower
+- Protect

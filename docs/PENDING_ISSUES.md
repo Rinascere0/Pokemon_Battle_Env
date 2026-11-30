@@ -8,11 +8,12 @@
 
 ## 总览
 
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。
+
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
 | 1 | Nightmare 一用就崩 | 崩溃 | 无 |
 | 3 | 极巨化形态体重为 0，Heavy Slam 除零 | 崩溃 | 无（没有极巨化目标） |
-| 4 | `team/41` 解析失败 | 崩溃 | 41 号本身 |
 | 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
 | 6 | Yawn 完全无效 | 规则错误 | 无 |
 | 7 | 睡着的宝可梦不能用 Snore | 规则错误 | 无 |
@@ -57,7 +58,6 @@
 | 50 | 伤害随机数不是 16 档 | 规则错误 | 每一局 |
 | 51 | Shadow Tag 和 Magnet Pull 不困人 | 规则错误 | 2 套 |
 | 52 | Sturdy 没有实现 | 规则错误 | 无 |
-| 53 | Imposter 没有实现 | 规则错误 | 无 |
 | 54 | Sand Force 无效，也不免疫沙暴伤害 | 规则错误 | 2 套 |
 | 55 | Reckless 无效 | 规则错误 | 无 |
 | 56 | Hustle 不加攻击 | 规则错误 | 无 |
@@ -86,6 +86,7 @@
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
+| 82 | Mewnium Z 不在引擎的 Z 石表里，带它的 Mew 点不出 Z 招式 | 规则错误 | 138 号 |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -104,12 +105,6 @@
 - 位置：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0；`Utils.calc_dmg` 里是 `user.weight / target.weight`。
 - 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析。从图鉴里随机抽形态的工具和测试会踩到。
 - 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam。
-
-### 4. 预置队伍 `team/41` 解析失败
-
-- 症状：`read_team_by_id(41)` 抛 `TeamParseError`，信息里是 `'gastrodoneast'`。`read_team(tid=0)` 是随机抽一套预置队伍，抽到 41 号（51 套里的 1 套，约 2%）就直接出错。`ai/arena.py` 遇到它会跳过并打印 `skipping preset team 41`。
-- 位置：`team/41` 里的 `Gastrodon-East`，解析在 `lib/read_team.py` 的 `parse_team_sheet`。
-- 影响：用随机预置队伍开的对局和基准会偶发失败。
 
 ### 19. Moody 的宝可梦在场过一个回合就崩
 
@@ -464,14 +459,6 @@
 - 影响：预置队伍里没有。
 - 验证：满血、最大 HP 被调成 10 的 Skarmory（带 Sturdy）吃一记 Close Combat，倒下了；带 Focus Sash 的对照组剩 1 点 HP。
 
-### 53. Imposter 没有实现
-
-- 症状：带 Imposter 的 Ditto 入场后不会变身。
-- 位置：`main/utils.py` 的 `switch_on` 没有这个特性。那里有一个和 `'Transposer'` 比较的分支，图鉴里没有这个特性名。
-- 规则：入场时变身成对方。
-- 影响：预置队伍里没有。Ditto 没有它就是个白板。
-- 验证：Ditto（Imposter）首发对 Shuckle，名字和 `transform` 都没变。
-
 ### 54. Sand Force 无效，也不免疫沙暴伤害
 
 - 症状：沙暴下 Sand Force 的岩石、地面、钢属性招式没有 1.3 倍加成；它每回合还照样掉沙暴的伤害。
@@ -567,6 +554,16 @@
 - 规则：被效果绝佳的招式击中时，那一次伤害减半。
 - 影响：预置队伍里没有。
 - 验证：Brave Bird 打带 Coba Berry 的 Shuckle，和不带时伤害相同。
+
+### 82. Mewnium Z 不在引擎的 Z 石表里，带它的 Mew 点不出 Z 招式
+
+- 症状：Mew 携带 Mewnium Z 时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
+- 位置：`lib/const.py` 的 `z_crystals` 里没有 `Mewnium Z`；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
+- 规则：Mewnium Z（超能力属性 Z 手段）让超属性招式可以点出 Z 版。
+- 影响：预置队伍 138（`team/138_dd_mega_gyarados_np_mewnium_z_mew.txt`）。
+- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 的专属效果（Psychic Terrain）也不会发生。
+- 建议：`z_crystals` 里补 `'Mewnium Z': 'Psychic'`。
+- 验证：`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；或读预置队伍 138，Mew 的 `z_mask` 全 False。
 
 ## 三、AI
 
@@ -693,7 +690,7 @@
 ### 78. `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的
 
 - 症状：文档开头说"基于仓库当前代码整理"，但内容至少四处和现状对不上：
-  - 预置队伍写成"`read_team(tid=0)` 时随机 `1–27` 号预设队"，现在是全部数字预置队伍里随机抽（51 个文件，`lib/read_team.py` 的 `list_preset_team_ids`）。
+  - 预置队伍写成"`read_team(tid=0)` 时随机 `1–27` 号预设队"，现在是全部预置队伍里按编号随机抽（`team/NNN_说明.txt`，`lib/read_team.py` 的 `list_preset_team_ids`）。
   - "缺少自动化测试"，现在 `tests/` 下有 214 个。
   - `run.py` 写成三种模式、"分支里 `if game_mode == '2p'` 永远不会成立"，现在是四种模式（0 AI 对 AI、1 人机、2 联机、3 回放），没有 `2p` 分支。
   - 玩家一览只有 `AlphaPlayer` / `BetaPlayer` / `RandomPlayer`，没有后来的 `SmartPlayer` / `GeniusPlayer` / `NetPlayer`。

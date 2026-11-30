@@ -1,0 +1,54 @@
+Tyranitar @ Assault Vest
+Ability: Sand Stream
+EVs: 224 HP / 32 Atk / 164 SpD / 88 Spe
+Careful Nature
+- Rock Slide
+- Crunch
+- Pursuit
+- Earthquake
+
+Excadrill @ Leftovers
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Iron Head
+- Rapid Spin
+
+Kartana @ Choice Band
+Ability: Beast Boost
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Sacred Sword
+- Smart Strike
+
+Slowbro @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Ice Beam
+- Future Sight
+- Slack Off
+
+Tornadus-Therian @ Flyinium Z
+Ability: Regenerator
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Hurricane
+- Heat Wave
+- U-turn
+- Defog
+
+Kommo-o @ Leftovers
+Ability: Overcoat
+EVs: 252 HP / 176 Def / 80 SpD
+Impish Nature
+- Bulk Up
+- Drain Punch
+- Toxic
+- Protect

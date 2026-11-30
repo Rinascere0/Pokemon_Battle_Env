@@ -1,0 +1,56 @@
+Sableye-Mega @ Sablenite
+Ability: Prankster
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Knock Off
+- Will-O-Wisp
+- Recover
+- Protect
+
+Chansey (F) @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Seismic Toss
+- Soft-Boiled
+- Toxic
+
+Skarmory @ Rocky Helmet
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Roost
+- Whirlwind
+- Toxic
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 244 SpD / 20 Spe
+Jolly Nature
+- Swords Dance
+- Roost
+- Earthquake
+- Facade
+
+Volcarona @ Firium Z
+Ability: Flame Body
+EVs: 248 HP / 148 Def / 112 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Flamethrower
+- Bug Buzz
+- Roost
+
+Weavile @ Choice Band
+Ability: Pressure
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Icicle Crash
+- Pursuit
+- Ice Shard
+- Punishment

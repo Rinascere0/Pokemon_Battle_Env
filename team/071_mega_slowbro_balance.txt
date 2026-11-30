@@ -1,0 +1,63 @@
+Chansey @ Eviolite
+Ability: Natural Cure
+Shiny: Yes
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk / 0 SpA
+- Seismic Toss
+- Toxic
+- Stealth Rock
+- Soft-Boiled
+
+Gliscor (F) @ Toxic Orb
+Ability: Poison Heal
+Shiny: Yes
+EVs: 248 HP / 244 SpD / 16 Spe
+Careful Nature
+IVs: 0 SpA
+- Earthquake
+- Facade
+- Swords Dance
+- Roost
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 248 HP / 176 Def / 84 SpA
+Bold Nature
+IVs: 0 Atk
+- Ice Beam
+- Volt Switch
+- Pain Split
+- Heart Swap
+
+Slowbro-Mega (F) @ Slowbronite
+Ability: Regenerator
+Shiny: Yes
+EVs: 248 HP / 172 Def / 88 SpA
+Bold Nature
+IVs: 0 Atk
+- Psychic
+- Scald
+- Ice Beam
+- Slack Off
+
+Tornadus-Therian @ Flyinium Z
+Ability: Regenerator
+Shiny: Yes
+EVs: 108 HP / 60 Def / 148 SpA / 192 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- U-turn
+- Defog
+
+Toxapex (M) @ Black Sludge
+Ability: Regenerator
+Shiny: Yes
+EVs: 248 HP / 60 Def / 200 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Toxic Spikes
+- Recover
+- Haze

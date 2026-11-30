@@ -1,0 +1,56 @@
+Magearna @ Fairium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpA
+Quiet Nature
+IVs: 0 Atk / 0 Spe
+- Trick Room
+- Fleur Cannon
+- Focus Blast
+- Thunderbolt
+
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 132 HP / 252 Atk / 124 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Knock Off
+- Sucker Punch
+
+Tapu Lele @ Assault Vest
+Ability: Psychic Surge
+EVs: 188 HP / 200 SpA / 120 Spe
+Modest Nature
+IVs: 0 Atk
+- Thunder
+- Moonblast
+- Psyshock
+- Hidden Power [Fire]
+
+Greninja @ Expert Belt
+Ability: Protean
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Extrasensory
+- Hidden Power [Fire]
+- Spikes
+
+Landorus-Therian (M) @ Rocky Helmet
+Ability: Intimidate
+EVs: 252 HP / 104 Def / 152 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- U-turn
+- Explosion
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Sacred Sword
+- Knock Off
+- Smart Strike
