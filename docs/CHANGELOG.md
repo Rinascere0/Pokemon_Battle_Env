@@ -48,6 +48,15 @@
 - 验证：引擎语料随机对随机 2000 局里 1 局不同（第 587 局，49 号对 36 号队伍，就是上面那一处造成的），旧 AI 对旧 AI 2000 局 0 局不同。全套 331 个通过。
 - 没有验证的：带 BOM 或制表符的文本，以及 Showdown 导出里可能有的其他行（标题行、`Level:`）。它们照旧解析不了，报错文字不变。
 
+### #13 — Fix the crash when a stat berry is eaten
+
+**能力树果一吃就崩**（此前不在待修清单上；回归测试在 `tests/test_engine_items.py`，新增 3 个用例）
+
+- 症状：宝可梦带着 Liechi、Ganlon、Salac、Petaya、Apicot 树果，血量降到四分之一以下、吃到树果的时候，引擎抛 `KeyError: None`，对局中止。预置队伍里没有这些树果，所以基准和测试都没碰到过；别的第七世代 OU 队伍的对局里出现了。
+- 原因：`main/pokemon.py` 的 `damage` 先用 `use_item()` 把树果消耗掉，再拿 `self.item` 去查它加哪一项能力，这时道具已经空了。
+- 修复后：先记下是哪一颗树果再吃。其余不变。
+- 验证：新用例让血量在四分之一多一点、带着树果的 Starmie 挨一下 Tackle，对应的能力升一级，对局接着打；旧代码上两个树果用例都以这个 `KeyError` 结束。改动前后各录 2000 局随机对局和 2000 局 AlphaPlayer 对 AlphaPlayer 的语料，逐局相同。全套测试在开 PR 时的 `master` 上 327 个通过，在合入 #12 之后的 `master` 上 346 个通过；冒烟 1a、1b、2a 通过。
+
 ### #10 — Keep the old AIs to the moves the engine still allows
 
 **旧 AI 被锁招时交出非法动作**（原 `PENDING_ISSUES.md` 第 14 条；回归测试在 `tests/test_old_ai.py`，新增 5 个用例）

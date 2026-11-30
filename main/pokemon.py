@@ -803,8 +803,9 @@ class Pokemon:
         # A: Emergency Exit judges HP berry first
         if self.HP <= 1 / 4 * self.maxHP or self.HP <= 1 / 2 * self.maxHP and self.ability == 'Gluttony':
             if self.item in stat_berry:
+                berry = self.item            # use_item() empties the hand: which stat, read before it is eaten
                 self.use_item()
-                self.boost(stat_berry[self.item], 1)
+                self.boost(stat_berry[berry], 1)
 
         # Rage: every hit of the foe's move raises the Attack, until this pkm switches out
         if user and user is not self and self.vstatus['rage']:
