@@ -133,7 +133,8 @@ def _seen(info, pid):
     return types.SimpleNamespace(attr=list(info.get('type') or []),
                                  ability=None if ability == 'unrevealed' else ability, item=None,
                                  player=types.SimpleNamespace(pid=pid),
-                                 vstatus={'smackdown': 0, 'magnetrise': 0, 'telekinesis': 0})
+                                 # every volatile status imm_ground reads: a Flying type over Spikes got to the last one
+                                 vstatus={'smackdown': 0, 'magnetrise': 0, 'telekinesis': 0, 'roost': 0})
 
 
 # "my mon just switched in": what its HP does at the end of the turn by itself
