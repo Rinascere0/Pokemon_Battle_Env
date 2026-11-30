@@ -67,7 +67,8 @@ class Pokemon:
         self.base_attr = pkm_info['types']
         if self.name == 'Silvally' and self.item in memories:
             self.base_attr = [memories[self.item]]
-        if self.name == 'Arceus' and (self.item in plates or self.item in z_crystals):
+        # Multitype changes type with plates only; a Z-crystal does not
+        if self.name == 'Arceus' and self.item in plates:
             self.base_attr = [plates[self.item]]
 
         # types of pkm in battle, could be temporarily changed, e.g. soak

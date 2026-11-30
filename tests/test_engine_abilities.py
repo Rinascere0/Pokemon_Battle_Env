@@ -1,5 +1,5 @@
-"""Engine tests of abilities that change how a move is resolved: Unaware, Shield Dust, and the
-list of the abilities Mold Breaker ignores.
+"""Engine tests of abilities that change how a move is resolved or what a Pokemon is: Unaware,
+Shield Dust, Multitype, and the list of the abilities Mold Breaker ignores.
 
 Run from the repository root::
 
@@ -15,6 +15,8 @@ What they guard against (all of it was wrong before):
   entry was misspelled (``log=`` instead of ``type=``).
 * Two names of the list of the abilities Mold Breaker ignores were misspelled (``Multi
   Scale``, ``Pastel Veil ``), so Multiscale and Pastel Veil were never ignored.
+* An Arceus holding a Z-crystal could not be built: ``Multitype`` takes its type from plates
+  only, but the crystal was looked up in the plate table too (``KeyError: 'Normalium Z'``).
 """
 import ast
 import contextlib
@@ -33,7 +35,7 @@ from data.pokedex import pokedex                               # noqa: E402
 from lib.functions import calc_stat_lv                          # noqa: E402
 from main.pokemon import Pokemon                                # noqa: E402
 from tests.test_engine_mold_breaker import (                    # noqa: E402
-    EXCADRILL, _Pinned, _battle, _lost, _mentions, _mon, _pivot, _turn, quiet)
+    EXCADRILL, _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn, quiet)
 
 EXCADRILL_PLAIN = _mon('Excadrill', 'Leftovers', 'Sand Rush',   # the same Pokemon, no Mold Breaker
                        ['Earthquake', 'Rock Slide', 'Rapid Spin', 'Swords Dance'], nature='Jolly')
@@ -262,6 +264,21 @@ class ShieldDustTests(unittest.TestCase):
         self.assertGreater(_lost(g), 0)
         self.assertIsNone(_pivot(g).status)
         self.assertFalse(_mentions(lines, 'Shield Dust'))
+
+
+ARCEUS_MOVES = ['Judgment', 'Recover', 'Calm Mind', 'Earth Power']
+
+
+class ArceusMultitypeTests(unittest.TestCase):
+    """Multitype follows the plate in hand; a Z-crystal leaves Arceus a Normal type."""
+
+    @quiet
+    def test_it_takes_its_type_from_a_plate_and_keeps_it_with_a_z_crystal(self):
+        team = _team(_block('Arceus', 'Normalium Z', 'Multitype', ARCEUS_MOVES),
+                     _block('Arceus', 'Pixie Plate', 'Multitype', ARCEUS_MOVES))
+        g = _battle(team, _team())
+        self.assertEqual(g.players[0].pkms[0].base_attr, ['Normal'])
+        self.assertEqual(g.players[0].pkms[1].base_attr, ['Fairy'])
 
 
 if __name__ == '__main__':
