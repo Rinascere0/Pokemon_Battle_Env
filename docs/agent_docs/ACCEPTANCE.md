@@ -144,11 +144,12 @@ EOF
 
 ### 5.7 界面和联机
 
-`main/client_ui.py`、`main/server.py`、`main/client.py`、`main/ui_player.py`、`main/team_selection.py`、`main/login_diag.py` 没有自动化测试。动到了就：
+`main/client_ui.py` 只有一部分自动化测试：`tests/test_ui_client.py` 和 `tests/test_ui_status.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机和场上状态的显示。`main/server.py`、`main/client.py`、`main/ui_player.py`、`main/team_selection.py`、`main/login_diag.py` 没有自动化测试。动到了就：
 
+- 有自动化测试的部分，跑上面两个模块；改了界面的观感，另外离屏渲染截图看一眼。
 - 做启动冒烟：进程能起来，不抛异常。
 - 请用户在界面上把涉及的路径走一遍。
-- 汇报里写明这部分没有自动化验证。
+- 汇报里写明哪部分没有自动化验证。
 
 ## 6. 优化
 

@@ -401,9 +401,12 @@ class LiveGameTests(unittest.TestCase):
 
     @quiet
     def test_whole_games_are_played_with_legal_actions(self):
+        # Through _replay_game, like the tests below: with the engine's randomness unseeded
+        # and the Genius's second look cut short on a busy machine, "it won" was luck.
         for seed, teams in zip((11, 23), ((PRESETS[0], PRESETS[1]), (PRESETS[2], PRESETS[3]))):
-            game, genius, other = self._battle('GeniusPlayer', 'RandomPlayer', teams[0], teams[1], seed)
-            self.assertEqual(game.run(), 'ok')
+            result, game, genius, other = _replay_game(
+                seed, 'GeniusPlayer', 'RandomPlayer', teams[0], teams[1], seed)
+            self.assertEqual(result, 'ok')
             self.assertEqual((genius.ai.errors, genius.ai.engine_errors), (0, 0))
             self.assertTrue(any(genius.alive))            # it won
 
