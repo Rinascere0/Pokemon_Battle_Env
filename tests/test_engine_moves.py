@@ -455,5 +455,30 @@ class FutureSightTests(unittest.TestCase):
         self.assertGreater(_lost(g, 0), 0)
 
 
+TOXAPEX = _block('Toxapex', 'Leftovers', 'Regenerator', ['Baneful Bunker', 'Scald', 'Recover', 'Toxic'])
+
+
+class BanefulBunkerTests(unittest.TestCase):
+    """The poison of Baneful Bunker against whatever runs into it."""
+
+    @quiet
+    def test_a_contact_move_is_blocked_and_poisons_the_attacker(self):
+        """The poison was asked for without the environment: ``add_status('psn')`` raised
+        ``TypeError: missing 1 required positional argument: 'env'`` and ended the game."""
+        g = _battle(_team(), _team(TOXAPEX))
+        with _Pinned():
+            _turn(g, 'Tackle', 'Baneful Bunker')
+        self.assertEqual(_lost(g, 1), 0)                # protected
+        self.assertEqual(_pivot(g, 0).status, 'psn')
+
+    @quiet
+    def test_a_move_that_keeps_its_distance_is_blocked_and_poisons_nobody(self):
+        g = _battle(_team(), _team(TOXAPEX))
+        with _Pinned():
+            _turn(g, 'Bubble', 'Baneful Bunker')
+        self.assertEqual(_lost(g, 1), 0)
+        self.assertIsNone(_pivot(g, 0).status)
+
+
 if __name__ == '__main__':
     unittest.main()

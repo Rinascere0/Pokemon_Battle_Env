@@ -1145,7 +1145,7 @@ class Utils:
                     user.off_field = None
                     if 'contact' in move['flags']:
                         if target.protect_move == 'banefulbunker':
-                            user.add_status('psn')
+                            user.add_status('psn', env, user)      # the call the contact abilities make
                         elif target.protect_move == 'spikyshield':
                             user.damage(perc=1 / 8)
                         elif target.protect_move == 'kingsshield':
