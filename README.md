@@ -54,12 +54,11 @@ Main runtime dependencies are listed in `requirements.txt` (including **PyQt5**,
 
 **Art assets (separate repository, git submodule):** Pokémon sprites (`pkm/`), the field
 backdrop (`bg.png`) and the switch-icon zip (`icon.zip`) live in a dedicated assets repository
-([`PBE_assets`](https://github.com/Rinascere0/PBE_assets)), mounted as a submodule at
-`resource/assets/` and pinned to a tag. Only the program icon `resource/avatar.png` stays in
-this repository. Fetch the assets with `git submodule update --init resource/assets` (or clone
-with `--recursive`); if the submodule is not initialized, the battle screen says so in its log
-instead of showing empty art. The switch-slot icons are not extracted for you yet: unzip
-`resource/assets/icon.zip` into `resource/` so that `resource/icon/<name>.png` exists.
+(`PBE_assets`), mounted as a submodule at `resource/assets/` and pinned to a tag. Only the program
+icon `resource/avatar.png` stays in this repository. Fetch the assets with
+`git submodule update --init resource/assets` (or clone with `--recursive`). The client extracts
+`resource/assets/icon.zip` into `resource/icon/` automatically on first launch. If the submodule
+is not initialized, the UI shows a status line with the command above instead of failing silently.
 
 ---
 
