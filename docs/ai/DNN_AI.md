@@ -12,6 +12,7 @@
 |---|---|
 | `ai/neural/env.py` | `BattleEnv`：不起线程、不生成文本日志的对局循环，和 `Game.mainloop`、`ai/arena.SyncGame` 调同一套引擎代码。每一步给出观测、合法动作掩码和这段时间的公开事件；同一队伍、同一种子、同一动作序列必然重现同一局 |
 | `ai/neural/encode.py` | 观测编码：`Game.get_state` 变成 1707 个特征和 86 个编号；`Memory` 从公开事件里记住观测里没有的东西（谁先进场几次、双方上回合做了什么、对方的道具……）；`mask_from_state` 只凭观测算出合法动作 |
+| `ai/neural/ids.py` | 编号表：宝可梦、招式、道具、特性各自的编号，写在文件里，只往后追加。网络的一行嵌入对应一个编号，所以数据里加了新东西之后旧的检查点照常能用（见第 2 节"编号"） |
 | `ai/neural/record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
 | `ai/neural/model.py` | 网络：物种、招式、道具、特性的查表嵌入 + 多层感知机，三个头：策略（18 个动作）、价值（输赢）、每个动作的评分 q。默认约 311 万参数 |
 | `ai/neural/player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
@@ -30,7 +31,11 @@
 
 ```bash
 # 测试（约 40 秒；需要 torch 的部分没有 torch 时会跳过）
-python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model -v
+python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model tests.test_neural_ids -v
+
+# 数据或预置队伍里来了新的宝可梦、招式、道具、特性：先看哪些还没有编号，再接到编号表末尾
+python -m ai.neural.ids
+python -m ai.neural.ids --write
 
 # 环境自检：随机玩家打一万局，报告非法动作数、引擎崩溃数、吞吐，并重放抽样核对
 python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 10000 --workers 8
@@ -55,6 +60,8 @@ python ai/neural/selfplay.py --run first --init ai/models/genius.pt --rounds 20 
 ```
 
 `NetPlayer` 默认选策略评分最高的动作；要它带随机性地打，用 `NetPlayer(checkpoint, temperature=0.5, seed=...)`。在 `ai/neural/collect.py --seats` 里还可以写 `net:<模型路径>`。
+
+**编号**：`ids` 里的 86 个编号（宝可梦、招式、道具、特性）来自 `ai/neural/ids.py` 的四张表，第几行就是几号，0 是"未知"。编号写下来就不再改：网络的一行嵌入对应一个编号，编号一变，存下来的网络查到的就是别的名字。这四张表原先每次导入时按名字排序现算，数据里加一项，排在它后面的名字全部移位；#18 合入之后，归档的模型在每一个局面里查到的编号都和训练时不同。现在数据、图鉴或 `team/` 下多了名字，用上面的 `ai.neural.ids` 接到表末尾，`tests/test_neural_ids.py` 在有名字没编号时也会失败；没有编号的名字对网络是"未知"，照常出招，只是不认识它。编号表变长之后，旧的检查点按当前的表加载：原来的行按编号原样放回，多出来的行是零，等于未知，下一次训练时才开始学。
 
 录下的对局放 `ai/games/`，训练出来的网络放 `ai/models/`。网络不进 git（每个 12 MB，见 `ai/.gitignore`）；对局每局几 KB 到十几 KB，值得留的数据集可以提交。**不要把它们放进系统的临时目录**（这台机器上是 `D:\Temp`）：2026-11-29 18:59，那里除了正被程序占用的文件被删得干干净净，原因没有查清。
 
