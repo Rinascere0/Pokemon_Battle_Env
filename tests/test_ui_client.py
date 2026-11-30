@@ -431,5 +431,19 @@ class IconExtractionTests(unittest.TestCase):
                 self.assertFalse(os.path.isdir(root + 'icon'))
 
 
+class WindowPlacementTests(unittest.TestCase):
+    """Where the battle window opens on the screen (UI_UX_REVIEW.md, item 15)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_the_window_opens_in_the_middle_of_the_screen(self):
+        ui = _make_ui()
+        screen = QApplication.primaryScreen()
+        self.assertEqual(ui.pos(), screen.availableGeometry().center() - ui.rect().center())
+        self.assertEqual(ui.size(), ui.minimumSize())        # it is still a fixed-size window
+
+
 if __name__ == '__main__':
     unittest.main()

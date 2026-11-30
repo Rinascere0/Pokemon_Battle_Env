@@ -1282,7 +1282,11 @@ class Client_UI(QWidget):
         _ensure_icon_dir()
         self.setObjectName("ClientRoot")
         self.setFixedSize(1130, 720)
-        self.move(300, 300)
+        # In the middle of the screen the pointer is on. A fixed corner, (300, 300),
+        # pushed the bottom of the window off a screen 768 pixels high.
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        if screen is not None:
+            self.move(screen.availableGeometry().center() - self.rect().center())
         self.setWindowTitle('Pokémon Battle Env')
         self.setWindowIcon(QIcon(path+'avatar.png'))
         self.setStyleSheet(_main_window_stylesheet())
