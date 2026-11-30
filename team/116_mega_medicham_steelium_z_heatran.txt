@@ -1,0 +1,54 @@
+Medicham-Mega @ Medichamite
+Ability: Telepathy
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Fake Out
+- High Jump Kick
+- Ice Punch
+- Zen Headbutt
+
+Tangrowth @ Assault Vest
+Ability: Regenerator
+EVs: 252 HP / 20 Def / 236 SpD
+Sassy Nature
+- Giga Drain
+- Knock Off
+- Hidden Power [Ice]
+- Focus Blast
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Naive Nature
+- Earthquake
+- Hidden Power [Ice]
+- Explosion
+- U-turn
+
+Tyranitar @ Assault Vest
+Ability: Sand Stream
+EVs: 224 HP / 32 Atk / 252 SpD
+Careful Nature
+- Rock Slide
+- Crunch
+- Pursuit
+- Earthquake
+
+Tornadus-Therian (M) @ Chilan Berry
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Taunt
+- Defog
+
+Heatran @ Steelium Z
+Ability: Flash Fire
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Magma Storm
+- Earth Power
+- Flash Cannon
+- Stealth Rock

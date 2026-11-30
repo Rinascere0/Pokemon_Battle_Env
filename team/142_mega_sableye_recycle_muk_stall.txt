@@ -1,0 +1,55 @@
+Sableye-Mega (M) @ Sablenite
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Recover
+- Knock Off
+- Will-O-Wisp
+- Spite
+
+Skarmory (M) @ Rocky Helmet
+Ability: Sturdy
+EVs: 248 HP / 164 Def / 96 Spe
+Bold Nature
+IVs: 0 Atk
+- Counter
+- Iron Defense
+- Roost
+- Defog
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Stealth Rock
+- Seismic Toss
+- Heal Bell
+- Soft-Boiled
+
+Pyukumuku @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Block
+- Recover
+- Spite
+- Rest
+
+Muk-Alola @ Figy Berry
+Ability: Gluttony
+EVs: 252 HP / 116 Atk / 124 SpD / 16 Spe
+Careful Nature
+- Knock Off
+- Pursuit
+- Poison Jab
+- Recycle
+
+Gliscor (M) @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 152 SpD / 112 Spe
+Jolly Nature
+- Earthquake
+- Toxic
+- Defog
+- Roost

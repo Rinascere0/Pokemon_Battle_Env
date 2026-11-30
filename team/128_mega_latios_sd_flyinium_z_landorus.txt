@@ -1,0 +1,55 @@
+Latios-Mega (M) @ Latiosite
+Ability: Levitate
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Psychic
+- Ice Beam
+- Earthquake
+- Roost
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Sacred Sword
+- Smart Strike
+
+Rotom-Wash @ Iapapa Berry
+Ability: Levitate
+EVs: 248 HP / 164 Def / 88 SpD / 8 Spe
+Calm Nature
+IVs: 0 Atk
+- Hydro Pump
+- Volt Switch
+- Will-O-Wisp
+- Defog
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 6 Spe
+- Volt Switch
+- Fleur Cannon
+- Hidden Power [Fire]
+- Iron Head
+
+Greninja-Ash (M) @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Hydro Pump
+- Dark Pulse
+- Water Shuriken
+- Spikes
+
+Landorus-Therian @ Flyinium Z
+Ability: Intimidate
+EVs: 96 HP / 164 Atk / 248 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Fly
+- Gravity

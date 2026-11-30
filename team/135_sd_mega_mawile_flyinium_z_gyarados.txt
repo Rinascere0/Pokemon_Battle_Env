@@ -1,0 +1,54 @@
+Gyarados @ Flyinium Z
+Ability: Moxie
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Waterfall
+- Bounce
+- Stone Edge
+
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Thunder Punch
+- Sucker Punch
+
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Rapid Spin
+- Earthquake
+- Toxic
+
+Bisharp @ Life Orb
+Ability: Defiant
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Knock Off
+- Sucker Punch
+- Iron Head
+
+Hawlucha @ Electric Seed
+Ability: Unburden
+EVs: 96 HP / 252 Atk / 36 SpD / 124 Spe
+Adamant Nature
+- Swords Dance
+- Acrobatics
+- High Jump Kick
+- Roost
+
+Tapu Koko @ Light Clay
+Ability: Electric Surge
+EVs: 120 HP / 172 SpA / 216 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Reflect
+- Light Screen
+- Taunt

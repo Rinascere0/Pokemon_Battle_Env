@@ -5,6 +5,9 @@ import pickle
 import os
 import sys
 
+from data.pokedex import pokedex
+from lib.const import Nature
+
 #path = os.path.abspath(__file__)
 path = getattr(sys, '_MEIPASS',  os.path.dirname(os.path.abspath(__file__)))
 if 'MEI' not in path:
@@ -17,6 +20,15 @@ class TeamParseError(Exception):
 
 
 _TEAM_SHEET_REGEX = None
+
+# preset files are ``NNN_slug.txt`` (or legacy bare ``NNN``); the number is the id
+_TEAM_FILE_REGEX = re.compile(r'^(?:([0-9]+)(?:_.*)?\.txt|([0-9]+))$')
+
+# metadata lines a Showdown export may carry that the engine has no use for
+_TEAM_META_FIELDS = ('Ability', 'EVs', 'IVs', 'Shiny')
+_TEAM_META_LINE = re.compile(r'^([A-Za-z][A-Za-z ]*?):')
+# ``Nickname (Species) (M) @ Item`` or ``Nickname (Species)``; a lone ``(M)``/``(F)`` is a gender mark
+_TEAM_NICKNAME_LINE = re.compile(r'^(.+?) \(([^()]+)\)((?: \([MF]\))?)?(?: @ (.+))?$')
 
 
 def _team_regex():
@@ -36,24 +48,112 @@ def _team_regex():
     return _TEAM_SHEET_REGEX
 
 
+def normalize_team_text(text):
+    """Bring a Showdown team sheet into the shape the sheet regex expects.
+
+    Starts from what `_tidy_team_text` gives (one line ending, no blanks at
+    the end of a line or around the team) and then:
+
+    - drops metadata lines the engine has no use for (``Happiness:``,
+      ``Pokeball:``, ``OT:`` ...), keeping Ability/EVs/IVs/Shiny;
+    - strips team nicknames (``Battlerock (Kommo-o) (M) @ Leftovers`` becomes
+      ``Kommo-o (M) @ Leftovers``): the engine keys everything off species
+      names.
+    """
+    lines = []
+    first_of_set = True
+    for line in _tidy_team_text(text).split('\n'):
+        if not line:                      # a blank line: what separates two sets
+            lines.append('')
+            first_of_set = True
+            continue
+        if first_of_set:
+            m = _TEAM_NICKNAME_LINE.match(line)
+            if m and m.group(2) not in ('M', 'F'):
+                line = m.group(2) + (m.group(3) or '') + (' @ ' + m.group(4) if m.group(4) else '')
+        else:
+            m = _TEAM_META_LINE.match(line)
+            if m and m.group(1) not in _TEAM_META_FIELDS:
+                continue
+        lines.append(line)
+        first_of_set = False
+    return '\n'.join(lines)
+
+
+def _species_abilities(key):
+    """Every ability the species ``key`` or one of its formes can carry, or None if unknown."""
+    entry = pokedex.get(key)
+    if entry is None:
+        return None
+    names = set()
+    forms = [key] + [f.replace(' ', '').replace('-', '').lower()
+                     for f in entry.get('otherFormes', [])]
+    for form in forms:
+        dex = pokedex.get(form)
+        if dex:
+            names.update(str(v) for v in (dex.get('abilities') or {}).values())
+    return names
+
+
+def legality_errors(pkms):
+    """Data-level legality problems of a parsed team, as human-readable strings.
+
+    What the engine data can answer: EV and IV budgets, natures the stat
+    formula knows, and abilities the species or one of its formes can carry
+    (a mega's exported ability is its mega ability). Repeated species are
+    allowed: the engine accepts them and the test suites build cloned-mon
+    teams on purpose. Tier bans are out of scope: the engine has no ban list.
+    """
+    errors = []
+    for p in pkms:
+        key = p.name.replace(' ', '').replace('-', '').lower()
+        abilities = _species_abilities(key)
+        if p.nature not in Nature:
+            errors.append('%s: nature %s is not one the engine can roll' % (p.name, p.nature))
+        if p.ability and abilities and p.ability not in abilities:
+            errors.append('%s: ability %s is not one of the species abilities' % (p.name, p.ability))
+        ev_total = sum(v or 0 for v in (p.evs or {}).values())
+        if ev_total > 510:
+            errors.append('%s: %d total EVs' % (p.name, ev_total))
+        if any((v or 0) > 252 for v in (p.evs or {}).values()):
+            errors.append('%s: more than 252 EVs in one stat' % p.name)
+        if any((v or 0) > 31 for v in (p.ivs or {}).values()):
+            errors.append('%s: more than 31 IVs in one stat' % p.name)
+    return errors
+
+
 def validate_team_legality(pkms):
-    """
-    Return True if the team is allowed to battle.
-    Placeholder: always accepts; implement tier/rules checks later.
-    """
-    return True
+    """True if the team may battle: `legality_errors` finds no problem."""
+    return not legality_errors(pkms)
 
 
 def list_preset_team_ids():
-    """Numeric preset team files under team/ (e.g. 1, 2, …)."""
+    """Preset ids: numeric prefixes of the team files under team/ (``NNN_slug.txt``)."""
     team_dir = os.path.join(path, 'team')
     if not os.path.isdir(team_dir):
         return []
-    ids = []
+    ids = set()
     for name in os.listdir(team_dir):
-        if name.isdigit():
-            ids.append(int(name))
+        m = _TEAM_FILE_REGEX.match(name)
+        if m:
+            ids.add(int(m.group(1) or m.group(2)))
     return sorted(ids)
+
+
+def preset_team_path(tid):
+    """Resolve a preset id to its file under team/ (``NNN_slug.txt`` or bare ``NNN``)."""
+    tid = int(tid)
+    team_dir = os.path.join(path, 'team')
+    matches = []
+    for name in os.listdir(team_dir):
+        m = _TEAM_FILE_REGEX.match(name)
+        if m and int(m.group(1) or m.group(2)) == tid:
+            matches.append(name)
+    if not matches:
+        raise TeamParseError(f'预置队伍文件不存在: {tid}')
+    # one id, one file; a bare-number leftover next to NNN_slug.txt loses
+    matches.sort(key=lambda name: ('_' not in name, name))
+    return os.path.join(team_dir, matches[0])
 
 
 def _tidy_team_text(text):
@@ -66,11 +166,12 @@ def _tidy_team_text(text):
 def parse_team_sheet(text):
     """
     Parse Showdown-style team text into a list of Pokemon.
-    Raises TeamParseError on failure.
+    Raises TeamParseError on failure. Rule legality (EV budgets, natures,
+    abilities) is a separate layer: `validate_team_legality` / `legality_errors`.
     """
     if not text or not str(text).strip():
         raise TeamParseError('队伍文本为空')
-    text = _tidy_team_text(text)
+    text = normalize_team_text(text)
     total = _team_regex()
     pkms = []
     for pm in re.split(r'\n\s*\n', text):       # the sets: one or more blank lines apart
@@ -79,7 +180,17 @@ def parse_team_sheet(text):
         m = re.search(total, pm)
         if not m:
             raise TeamParseError(f'无法解析队伍片段:\n{pm[:200]}…' if len(pm) > 200 else f'无法解析队伍片段:\n{pm}')
+        # The regex stops a move name at a "/", so "Toxic/Haze" reads as Toxic and every move
+        # line after it is lost.
+        undecided = [line[2:].strip() for line in pm.split('\n') if line.startswith('- ') and '/' in line]
+        if undecided:
+            raise TeamParseError(f'招式还没有定下来: "{undecided[0]}" 是两个选项，每行只能写一个招式')
         res = m.groupdict()
+        # The engine plays four move slots and nothing else.  Count what was read, not what is
+        # written: a set whose lines are in an order the regex does not know loses them all.
+        read = sum(1 for i in range(4) if res.get('Move%d' % (i + 1)))
+        if read < 4:
+            raise TeamParseError(f'{res.get("Name")} 没有读到 4 个招式（读到 {read} 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满')
         if res.get('Lv') is None:
             res['Lv'] = 100
         try:
@@ -88,17 +199,12 @@ def parse_team_sheet(text):
             raise TeamParseError(f'构建宝可梦失败: {e}') from e
     if len(pkms) != 6:
         raise TeamParseError(f'需要恰好 6 只宝可梦，当前为 {len(pkms)} 只')
-    if not validate_team_legality(pkms):
-        raise TeamParseError('队伍未通过合法性检查')
     return pkms
 
 
 def read_team_by_id(tid):
-    """Load preset team file team/<tid> (no random)."""
-    tid = int(tid)
-    team_file = os.path.join(path, 'team', str(tid))
-    if not os.path.isfile(team_file):
-        raise TeamParseError(f'预置队伍文件不存在: {tid}')
+    """Load preset team file team/<id> or team/<id>_<slug>.txt (no random)."""
+    team_file = preset_team_path(tid)
     with open(team_file, 'r', encoding='utf-8', errors='replace') as f:
         s = f.read()
     return parse_team_sheet(s)
@@ -141,7 +247,7 @@ def read_set():
 
 
 def read_team(tid=0):
-    """Load preset team by id; tid==0 picks a random numeric preset from team/."""
+    """Load preset team by id; tid==0 picks a random preset from team/."""
     ids = list_preset_team_ids()
     if not ids:
         raise TeamParseError('team 目录下没有数字命名的预置队伍文件')
@@ -151,7 +257,7 @@ def read_team(tid=0):
         tid = int(tid)
     print(path)
     print(tid)
-    team_file = os.path.join(path, 'team', str(tid))
+    team_file = preset_team_path(tid)
     with open(team_file, 'r', encoding='utf-8', errors='replace') as f:
         s = f.read()
     return parse_team_sheet(s)

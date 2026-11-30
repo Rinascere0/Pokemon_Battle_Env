@@ -1,0 +1,55 @@
+Sableye-Mega (M) @ Sablenite
+Ability: Prankster
+EVs: 248 HP / 248 SpD / 12 Spe
+Careful Nature
+- Toxic
+- Knock Off
+- Will-O-Wisp
+- Recover
+
+Weavile @ Choice Band
+Ability: Pressure
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Knock Off
+- Icicle Crash
+- Pursuit
+- Ice Shard
+
+Skarmory (M) @ Shed Shell
+Ability: Sturdy
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Spikes
+- Defog
+- Brave Bird
+- Roost
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Seismic Toss
+- Aromatherapy
+- Soft-Boiled
+
+Amoonguss (M) @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Giga Drain
+- Hidden Power [Fire]
+- Clear Smog
+- Stun Spore
+
+Quagsire (F) @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Scald
+- Earthquake
+- Ice Beam
+- Recover

@@ -1,0 +1,55 @@
+Aggron-Mega @ Aggronite
+Ability: Sturdy
+EVs: 248 HP / 252 Atk / 8 SpD
+Adamant Nature
+- Heavy Slam
+- Earthquake
+- Ice Punch
+- Fire Punch
+
+Kommo-o @ Leftovers
+Ability: Bulletproof
+EVs: 252 HP / 164 Def / 92 Spe
+Impish Nature
+- Stealth Rock
+- Drain Punch
+- Ice Punch
+- Dragon Dance
+
+Tornadus-Therian @ Flyinium Z
+Ability: Regenerator
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Hurricane
+- Hidden Power [Ice]
+- U-turn
+- Defog
+
+Chansey (F) @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Wish
+- Seismic Toss
+- Healing Wish
+- Soft-Boiled
+
+Toxapex @ Payapa Berry
+Ability: Regenerator
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Baneful Bunker
+- Toxic Spikes
+- Recover
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 252 HP / 4 Atk / 252 Def
+Relaxed Nature
+IVs: 0 Atk / 30 SpA / 30 SpD / 1 Spe
+- Transform
+- Transform
+- Transform
+- Transform

@@ -1,0 +1,53 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 132 HP / 252 Atk / 124 Spe
+Adamant Nature
+- Stealth Rock
+- Pursuit
+- Stone Edge
+- Fire Punch
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 244 SpD / 20 Spe
+Jolly Nature
+- Swords Dance
+- Roost
+- Earthquake
+- Facade
+
+Tornadus-Therian (M) @ Assault Vest
+Ability: Regenerator
+EVs: 128 HP / 44 Def / 12 SpA / 120 SpD / 204 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Heat Wave
+- U-turn
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 232 Atk / 68 Def / 208 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Explosion
+- Defog
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 88 Def / 168 SpD
+Impish Nature
+- Spikes
+- Power Whip
+- Thunder Wave
+- Leech Seed
+
+Toxapex @ Poisonium Z
+Ability: Regenerator
+EVs: 252 HP / 68 Atk / 188 SpD
+Sassy Nature
+- Scald
+- Recover
+- Haze
+- Gunk Shot

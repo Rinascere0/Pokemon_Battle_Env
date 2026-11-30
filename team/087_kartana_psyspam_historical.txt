@@ -1,0 +1,57 @@
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Smart Strike
+- Sacred Sword
+
+Alakazam @ Alakazite
+Ability: Magic Guard
+EVs: 120 Def / 252 SpA / 136 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Focus Blast
+- Shadow Ball
+- Calm Mind
+
+Tapu Lele @ Fightinium Z
+Ability: Psychic Surge
+EVs: 4 Def / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Psyshock
+- Moonblast
+- Focus Blast
+- Calm Mind
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 252 HP / 4 SpA / 252 SpD
+Sassy Nature
+IVs: 18 Spe
+- Volt Switch
+- Ice Beam
+- Hidden Power [Fire]
+- Explosion
+
+Landorus-Therian (M) @ Iapapa Berry
+Ability: Intimidate
+EVs: 248 HP / 204 Def / 56 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- U-turn
+
+Rotom-Wash @ Iapapa Berry
+Ability: Levitate
+EVs: 224 HP / 96 SpA / 188 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Hydro Pump
+- Will-O-Wisp
+- Defog

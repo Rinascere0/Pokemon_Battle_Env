@@ -1,0 +1,55 @@
+Heracross-Mega @ Heracronite
+Ability: Skill Link
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Close Combat
+- Rock Blast
+- Pin Missile
+
+Rotom-Wash @ Wiki Berry
+Ability: Levitate
+EVs: 248 HP / 240 Def / 20 Spe
+Bold Nature
+IVs: 0 Atk
+- Hydro Pump
+- Volt Switch
+- Will-O-Wisp
+- Defog
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 0 Atk
+- Volt Switch
+- Fleur Cannon
+- Focus Blast
+- Ice Beam
+
+Greninja-Ash (M) @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Spikes
+
+Victini @ Choice Scarf
+Ability: Victory Star
+EVs: 248 HP / 8 Atk / 252 Spe
+Jolly Nature
+- V-create
+- U-turn
+- Final Gambit
+- Trick
+
+Landorus-Therian (M) @ Flyinium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Fly
+- Swords Dance

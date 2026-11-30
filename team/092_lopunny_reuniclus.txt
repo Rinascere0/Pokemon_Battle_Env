@@ -1,0 +1,55 @@
+Lopunny-Mega @ Lopunnite
+Ability: Limber
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Fake Out
+- High Jump Kick
+- Return
+- Quick Attack
+
+Skarmory @ Rocky Helmet
+Ability: Sturdy
+EVs: 248 HP / 216 Def / 44 Spe
+Impish Nature
+- Spikes
+- Roost
+- Whirlwind
+- Brave Bird
+
+Reuniclus @ Psychium Z
+Ability: Magic Guard
+EVs: 252 HP / 208 Def / 48 Spe
+Bold Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Thunder
+- Psyshock
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 4 SpD / 4 Spe
+Bold Nature
+- Stealth Rock
+- Seismic Toss
+- Soft-Boiled
+- Thunder Wave
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 148 SpD / 116 Spe
+Jolly Nature
+- Earthquake
+- Roost
+- Knock Off
+- Defog
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 98 Def / 158 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Scald
+- Recover
+- Toxic

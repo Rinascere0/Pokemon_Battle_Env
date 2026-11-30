@@ -1,0 +1,57 @@
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Roost
+- Stored Power
+
+Ferrothorn (M) @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 28 Def / 228 SpD
+Careful Nature
+- Spikes
+- Stealth Rock
+- Leech Seed
+- Power Whip
+
+Clefable (F) @ Leftovers
+Ability: Magic Guard
+EVs: 252 HP / 216 Def / 40 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Moonblast
+- Soft-Boiled
+- Thunder Wave
+
+Heatran (M) @ Leftovers
+Ability: Flash Fire
+EVs: 248 HP / 180 SpD / 80 Spe
+Calm Nature
+IVs: 0 Atk
+- Magma Storm
+- Toxic
+- Earth Power
+- Protect
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 168 HP / 80 Atk / 48 Def / 212 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Hidden Power [Fire]
+- Defog
+
+Rotom-Wash @ Electrium Z
+Ability: Levitate
+EVs: 88 HP / 208 SpA / 212 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunder
+- Hydro Pump
+- Pain Split

@@ -1,0 +1,55 @@
+Serperior @ Light Clay
+Ability: Contrary
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Reflect
+- Light Screen
+- Taunt
+- Defog
+
+Magearna @ Weakness Policy
+Ability: Soul-Heart
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Shift Gear
+- Ice Beam
+- Focus Blast
+
+Charizard-Mega-X @ Charizardite X
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Flare Blitz
+- Earthquake
+- Dragon Claw
+
+Bisharp @ Life Orb
+Ability: Defiant
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Knock Off
+- Sucker Punch
+- Iron Head
+
+Landorus-Therian (M) @ Focus Sash
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Imprison
+- Explosion
+
+Gyarados @ Flyinium Z
+Ability: Moxie
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Waterfall
+- Bounce
+- Earthquake

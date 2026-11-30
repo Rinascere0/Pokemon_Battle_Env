@@ -1,0 +1,54 @@
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 180 HP / 160 Atk / 168 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Sucker Punch
+- Knock Off
+
+Garchomp @ Dragonium Z
+Ability: Rough Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Outrage
+- Fire Fang
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 208 HP / 252 SpA / 48 Spe
+Modest Nature
+IVs: 0 Atk
+- Stealth Rock
+- Magma Storm
+- Hidden Power [Ice]
+- Earth Power
+
+Tornadus-Therian @ Rocky Helmet
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Taunt
+- Defog
+
+Greninja-Ash @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Dark Pulse
+- Hydro Pump
+- Water Shuriken
+- Spikes
+
+Tapu Bulu @ Leftovers
+Ability: Grassy Surge
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Swords Dance
+- Horn Leech
+- Superpower
+- Protect

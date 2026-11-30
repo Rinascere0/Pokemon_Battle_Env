@@ -66,7 +66,7 @@ class NetPlayer(Player):
         from lib.read_team import read_team
         for attempt in range(6):
             try:
-                team = read_team(tid=0)        # a few presets do not parse (e.g. team/41): just take another one
+                team = read_team(tid=0)        # a preset that does not parse: just take another one
                 break
             except Exception:
                 if attempt == 5:

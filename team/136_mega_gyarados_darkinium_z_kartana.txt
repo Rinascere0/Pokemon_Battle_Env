@@ -1,0 +1,56 @@
+Gyarados-Mega @ Gyaradosite
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Crunch
+- Earthquake
+- Substitute
+
+Mamoswine @ Focus Sash
+Ability: Oblivious
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Ice Shard
+- Endeavor
+
+Kartana @ Darkinium Z
+Ability: Beast Boost
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 19 Atk
+- Swords Dance
+- Knock Off
+- Leaf Blade
+- Sacred Sword
+
+Hawlucha @ Electric Seed
+Ability: Unburden
+EVs: 96 HP / 252 Atk / 36 SpD / 124 Spe
+Adamant Nature
+- Acrobatics
+- Swords Dance
+- High Jump Kick
+- Stone Edge
+
+Tapu Koko @ Light Clay
+Ability: Electric Surge
+EVs: 120 HP / 172 SpA / 216 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Reflect
+- Light Screen
+- Taunt
+
+Magearna @ Iapapa Berry
+Ability: Soul-Heart
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Shift Gear
+- Calm Mind
+- Fleur Cannon
+- Focus Blast

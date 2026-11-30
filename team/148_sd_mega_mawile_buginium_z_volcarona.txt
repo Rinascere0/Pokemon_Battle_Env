@@ -1,0 +1,56 @@
+Mawile (F) @ Mawilite
+Ability: Intimidate
+EVs: 160 HP / 252 Atk / 96 Spe
+Adamant Nature
+- Play Rough
+- Swords Dance
+- Knock Off
+- Sucker Punch
+
+Volcarona (F) @ Buginium Z
+Ability: Flame Body
+EVs: 248 HP / 244 Def / 16 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Bug Buzz
+- Roost
+- Flamethrower
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Seismic Toss
+- Stealth Rock
+- Wish
+- Soft-Boiled
+
+Slowbro (F) @ Leftovers
+Ability: Regenerator
+EVs: 244 HP / 248 Def / 16 SpD
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Ice Beam
+- Slack Off
+- Counter
+
+Gliscor (M) @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 112 SpD / 152 Spe
+Jolly Nature
+- Knock Off
+- Defog
+- Earthquake
+- Roost
+
+Skarmory (M) @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+IVs: 0 Atk
+- Whirlwind
+- Counter
+- Spikes
+- Roost

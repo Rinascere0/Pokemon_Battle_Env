@@ -1,0 +1,56 @@
+Medicham-Mega (M) @ Medichamite
+Ability: Pure Power
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Fake Out
+- High Jump Kick
+- Zen Headbutt
+- Ice Punch
+
+Landorus-Therian @ Flyinium Z
+Ability: Intimidate
+EVs: 248 HP / 112 Atk / 148 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Fly
+- Swords Dance
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 28 Def / 232 SpD
+Sassy Nature
+IVs: 0 Atk / 18 Spe
+- Fleur Cannon
+- Volt Switch
+- Ice Beam
+- Hidden Power [Fire]
+
+Volcarona (F) @ Iapapa Berry
+Ability: Flame Body
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Fire Blast
+- Bug Buzz
+- Hidden Power [Ground]
+
+Rotom-Wash @ Iapapa Berry
+Ability: Levitate
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Volt Switch
+- Hydro Pump
+- Will-O-Wisp
+- Defog
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Smart Strike
+- Sacred Sword
+- Knock Off

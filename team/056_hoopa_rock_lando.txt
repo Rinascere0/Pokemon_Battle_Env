@@ -1,0 +1,55 @@
+Lopunny-Mega @ Lopunnite
+Ability: Scrappy
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Fake Out
+- Frustration
+- High Jump Kick
+- Ice Punch
+
+Hoopa-Unbound @ Choice Band
+Ability: Magician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Hyperspace Fury
+- Gunk Shot
+- Fire Punch
+- Drain Punch
+
+Landorus-Therian @ Rockium Z
+Ability: Intimidate
+EVs: 160 HP / 100 Atk / 104 Def / 144 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Stone Edge
+- Swords Dance
+
+Tapu Fini @ Leftovers
+Ability: Misty Surge
+EVs: 248 HP / 16 Def / 12 SpA / 40 SpD / 192 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Moonblast
+- Defog
+- Taunt
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 248 HP / 176 Def / 84 SpD
+Calm Nature
+IVs: 0 Atk / 30 Spe
+- Volt Switch
+- Ice Beam
+- Pain Split
+- Heart Swap
+
+Victini @ Choice Scarf
+Ability: Victory Star
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+- V-create
+- U-turn
+- Final Gambit
+- Trick

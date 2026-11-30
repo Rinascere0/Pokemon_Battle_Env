@@ -1,0 +1,55 @@
+Latios-Mega (M) @ Latiosite
+Ability: Levitate
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Ice Beam
+- Psychic
+- Earthquake
+- Roost
+
+Rotom-Wash @ Wiki Berry
+Ability: Levitate
+EVs: 252 HP / 236 Def / 20 Spe
+Bold Nature
+IVs: 0 Atk
+- Hydro Pump
+- Volt Switch
+- Will-O-Wisp
+- Defog
+
+Victini @ Choice Scarf
+Ability: Victory Star
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- V-create
+- U-turn
+- Zen Headbutt
+- Fusion Bolt
+
+Landorus-Therian (M) @ Rockium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Earthquake
+- Stone Edge
+- Stealth Rock
+
+Tapu Lele @ Choice Specs
+Ability: Psychic Surge
+EVs: 252 HP / 148 SpA / 108 Spe
+Modest Nature
+IVs: 0 Atk
+- Psychic
+- Moonblast
+- Focus Blast
+- Psyshock
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 224 SpD / 36 Spe
+Sassy Nature
+- Volt Switch
+- Fleur Cannon
+- Focus Blast
+- Iron Head

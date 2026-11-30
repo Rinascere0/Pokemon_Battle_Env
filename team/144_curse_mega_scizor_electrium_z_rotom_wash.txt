@@ -1,0 +1,55 @@
+Kommo-o (M) @ Leftovers
+Ability: Bulletproof
+EVs: 248 HP / 164 SpD / 96 Spe
+Careful Nature
+- Close Combat
+- Toxic
+- Protect
+- Stealth Rock
+
+Scizor-Mega (M) @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 16 Def / 244 SpD
+Impish Nature
+IVs: 29 Spe
+- U-turn
+- Bullet Punch
+- Curse
+- Roost
+
+Rotom-Wash @ Electrium Z
+Ability: Levitate
+EVs: 252 HP / 136 SpA / 120 SpD
+Calm Nature
+IVs: 0 Atk / 28 Spe
+- Hydro Pump
+- Volt Switch
+- Thunder
+- Pain Split
+
+Landorus-Therian (M) @ Choice Scarf
+Ability: Intimidate
+EVs: 188 Atk / 68 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- Stone Edge
+- U-turn
+- Explosion
+
+Kartana @ Miracle Seed
+Ability: Beast Boost
+EVs: 120 HP / 136 Atk / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Defog
+- Synthesis
+
+Greninja-Ash (M) @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Spikes
