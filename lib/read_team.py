@@ -56,6 +56,13 @@ def list_preset_team_ids():
     return sorted(ids)
 
 
+def _tidy_team_text(text):
+    """Team text as the parser wants it: one line ending, no blanks at the end of a
+    line or around the team.  Blank lines, one or more, are what separates two sets."""
+    text = str(text).replace('\r\n', '\n').replace('\r', '\n')
+    return '\n'.join(line.rstrip() for line in text.split('\n')).strip()
+
+
 def parse_team_sheet(text):
     """
     Parse Showdown-style team text into a list of Pokemon.
@@ -63,9 +70,10 @@ def parse_team_sheet(text):
     """
     if not text or not str(text).strip():
         raise TeamParseError('队伍文本为空')
+    text = _tidy_team_text(text)
     total = _team_regex()
     pkms = []
-    for pm in text.split('\n\n'):
+    for pm in re.split(r'\n\s*\n', text):       # the sets: one or more blank lines apart
         if not pm.strip():
             continue
         m = re.search(total, pm)
