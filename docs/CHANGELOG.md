@@ -6,19 +6,36 @@
 
 ## 2026-11-30
 
-### `8b75ea2` — Add resumable imitation training and supervised experiment recovery
+### `efe57ac` — Add resumable imitation training and supervised experiment recovery
 
 - 原监督训练检查点只含权重，`--resume` 会重建 AdamW 与退火日程，无法等价续训；新增 `--resume-training`，在完整 epoch 边界原子保存和恢复模型、优化器、调度器、历史、最佳模型及 RNG，并校验数据、源码、配置和 Torch 版本。原权重暖启动语义保留。
 - 新增按内容哈希定位的重放特征缓存、进度 JSON，以及 `python -m ai.neural.supervise` 的阶段监督：5 秒心跳、真实退出码、时限和有上限的检查点恢复。监督心跳失效仍须核对 PID。用法见 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
 - `tests/test_rl_training_state.py` 新增 8 个用例，覆盖连续/恢复等价、暖启动后恢复、不兼容数据/日程、原子写失败、缓存一致性、子进程失败、有限重试和超时。全套 253 项通过（后补暖启动用例前）；最终领域测试和独立暂存副本各 32 项通过。CPU/CUDA 恢复与修改前后确定性小语料一致，四项采集/竞技场冒烟通过。
 - 记录实验独立审计及恢复计划：复用已核对的 30000 局数据，保持基线配置，从头重训三个种子并接自动评估。运行产物不加入 Git；未将中断的第 4 epoch 或尚未完成的评估当作扩容结论。
 
-### `bdc116b` — Add explicit reference/candidate comparison to compare_runs
+### `62e6a1b` — Add compare_runs and record the teacher-data experiments
+
+#### Compare frozen policies on a shared paired evaluation schedule
+
+- 新增 `ai/neural/compare_runs.py`，冻结模型用相同队伍/种子交换场地，记录逐局结果、异常率、配对 bootstrap 区间与模型间差值。CLI 小规模冒烟和正式 10,000 局评估均完成。
+
+#### Record recovery experiments and prioritize teacher data validation
+
+- 记录两条 PPO 各 200 轮与教师扩容的统一评估：1000 局教师模型对 Alpha 得分率 76.80%，相对原 300 局提升 16.55 个百分点；当前 PPO 延训退步。下一步验证多个训练种子，暂缓搜索投入。
+- 补充里程碑进度；新记待修第 80 条（中止对局标签汇总）和第 81 条（长教师采集进程池停滞，已用有截止时间的小批次完成本轮采集，根因未定位）。模型、数据和实验日志保留在本地，不加入 Git。
+
+#### Validate teacher data gains across three matched training seeds
+
+- 补训 1000 局的种子 1、2，并重训 300 局的种子 0、1、2；固定结构和 40 epoch，仅策略损失，使用最后一个 epoch；1000 局种子 0 复用已验证权重。新赛程种子 918273646，每模型每对手 1000 局，共 12,000 局。
+- 三种子对 Alpha 的平均得分率由 61.27% 提高到 74.13%，平均提升 +12.87 个百分点，训练种子和对局对的分层配对 bootstrap 95% 区间 +8.57～+17.00。下一阶段可扩大至 3000 局，暂缓搜索和当前 PPO 配置；本轮尚未启动该采集。
+- 核对全部模型元数据、结构与逐局赛程，归档新增权重和完整日志，更新正式文档与里程碑。没有改变训练代码，不重复已通过的代码测试；模型、数据和实验产物留在本地，不加入 Git。
+
+#### Add explicit reference/candidate comparison to compare_runs
 
 - `compare_runs.py` 原先把试点模型名（`baseline`/`alpha40`/`teacher1000`/`teacher300`）写死在建议逻辑里，新的数据量实验无法指定自己的参考与候选。新增 `--reference`/`--candidate`（须成对提供、须为两个不同的已提供模型）和 `compare_selected()`：按命名报告对照、与模型顺序无关，建议受两模型异常率门槛约束。
 - 回归测试 `tests/test_rl_comparison.py` 4 个：模型逆序、新模型名、异常率门槛、CLI 缺伙伴校验。4 个通过。
 
-### `c64f02c` — Record teacher-data scaling and checkpoint/config experiments
+#### Record teacher-data scaling and checkpoint/config experiments
 
 - [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 9–14 节记录实验系列：3000 局阶段完成；检查点选择（最佳验证 epoch 对第 40 epoch，加教师 SmartPlayer 作更强对手）；q 损失试点（无明确收益）；容量/正则网格（无明确胜者，c3_small_reg 按效率采纳）；10000 局阶段（对 Alpha +5.42 个百分点，教师差距 28%→35%）；c3 在 10000 局复测（对 Alpha 各种子全正、区间跨零，按效率采纳）。
 - 每个实验用新配对赛程、交换场地、SmartPlayer 时间预算固定为无穷、按训练种子与共用对局对的分层配对 bootstrap。评估脚本在仓库外 `../pokemon_experiments/`；未改引擎、训练、采集代码。模型、数据和实验产物留本地，不加入 Git。
@@ -26,44 +43,90 @@
 
 ## 2026-11-29
 
-### `7b00fb1` — Validate teacher data gains across three matched training seeds
+### `b123178` — Add self-play reinforcement learning; fix its evaluation and hangs
 
-- 补训 1000 局的种子 1、2，并重训 300 局的种子 0、1、2；固定结构和 40 epoch，仅策略损失，使用最后一个 epoch；1000 局种子 0 复用已验证权重。新赛程种子 918273646，每模型每对手 1000 局，共 12,000 局。
-- 三种子对 Alpha 的平均得分率由 61.27% 提高到 74.13%，平均提升 +12.87 个百分点，训练种子和对局对的分层配对 bootstrap 95% 区间 +8.57～+17.00。下一阶段可扩大至 3000 局，暂缓搜索和当前 PPO 配置；本轮尚未启动该采集。
-- 核对全部模型元数据、结构与逐局赛程，归档新增权重和完整日志，更新正式文档与里程碑。没有改变训练代码，不重复已通过的代码测试；模型、数据和实验产物留在本地，不加入 Git。
+#### Self-play reinforcement learning: rollouts, PPO and the round loop
 
-### `74df981` — Prevent self-play hangs on invalid actions and failed workers
+- 自博弈强化学习（[`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) 第 7 节的方案 B）的工具：[`ai/neural/rollout.py`](../ai/neural/rollout.py) 把一局打成训练轨迹（奖励按势函数塑形 γΦ′−Φ，终局胜 +1、负 −1、打到 150 回合上限给 −0.1 防拖延，GAE 算优势；同一对队伍、同一个引擎种子换边各打一局降方差；镜像局两个座位都学，对快照和 `AlphaPlayer` 只学学习的一方）、[`ai/neural/ppo.py`](../ai/neural/ppo.py) 做裁剪代理目标 + 价值平方误差 + 熵奖励的更新（q 头不学）、[`ai/neural/selfplay.py`](../ai/neural/selfplay.py) 是命令行：对手从"当前策略的镜像、历史快照、`AlphaPlayer`"的池里按权重抽，当前权重存在 `ai/models/<名字>/latest.pt`，中断过再跑同一条命令就从它接着来，每 2 轮存一个快照，每 4 轮对 `RandomPlayer` 和 `AlphaPlayer` 各评估几十局。15 个测试在 `tests/test_rl_selfplay.py`。从 300 局模仿的权重出发的两轮试点（每轮 8 局、4 个进程）全程跑通，约每轮 10 秒；胜率数字还在小样本的噪声里，正式训练没有跑。详见 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
 
-- 修复 r1 在第 159 轮后挂起：`Aborted` 跨进程恢复保留玩家编号，非法内置动作仅中止该局并丢弃轨迹，采样与评估有超时，结果线程死亡及时退出并安全清理进程池缓存。
-- 新增分段运行的原始退火日程参数，失败评估不再计为平局，日志及时刷新。
-- `tests/test_rl_recovery.py` 新增 9 个回归用例，覆盖真实 spawn、异常传输、失效结果线程与超时等。全套 242 测试通过；干净导出副本的 43 个相关测试通过；2000 局固定种子 Alpha 语料修复前后无差异，四项冒烟通过。
-
-### `82ca2f1` — Compare frozen policies on a shared paired evaluation schedule
-
-- 新增 `ai/neural/compare_runs.py`，冻结模型用相同队伍/种子交换场地，记录逐局结果、异常率、配对 bootstrap 区间与模型间差值。CLI 小规模冒烟和正式 10,000 局评估均完成。
-
-### `7f10d0c` — Record recovery experiments and prioritize teacher data validation
-
-- 记录两条 PPO 各 200 轮与教师扩容的统一评估：1000 局教师模型对 Alpha 得分率 76.80%，相对原 300 局提升 16.55 个百分点；当前 PPO 延训退步。下一步验证多个训练种子，暂缓搜索投入。
-- 补充里程碑进度；新记待修第 80 条（中止对局标签汇总）和第 81 条（长教师采集进程池停滞，已用有截止时间的小批次完成本轮采集，根因未定位）。模型、数据和实验日志保留在本地，不加入 Git。
-
-四个引擎提交，每批带自己的回归测试：
-
-| 提交 | 内容 | 回归测试 |
-|------|------|----------|
-| `34e8231` | 锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常的日志 | `tests/test_engine_moves.py` |
-| `d8224ea` | Flying Press、Rage、Uproar、Sparkling Aria、三个牙齿招 | `tests/test_engine_moves.py` |
-| `4676435` | Unaware、Shield Dust、两个拼错的特性名 | `tests/test_engine_abilities.py` |
-| `8168b7e` | Mold Breaker / Teravolt / Turboblaze | `tests/test_engine_mold_breaker.py` |
-
-### `da9f752` — Fix the selfplay evaluation: score games by the arena's keys
+#### Fix the selfplay evaluation: score games by the arena's keys
 
 - 修复前：`ai/neural/selfplay.py` 的 `evaluate()` 读对局结果里不存在的 `outcome` 键（`ai.arena.play_one` 返回的键是 `reason`），带 `--eval-every` 的自博弈训练在每一次评估时都死于 `KeyError: 'outcome'`——run r1 在第 4 轮（第一次评估）上当场退出。
 - 原因：评估的计分表达式假设了一个竞技场没有给过的字段，改竞技场返回格式时没跟上。
 - 现在：计分走 `win_credit()`，读 `play_one` 实际返回的键：赢 1 分、诚实的平局（到回合上限等）0.5 分、输和被网络自己打崩的对局（`reason` 以 `crash: ` 开头）0 分。
 - 回归测试：`tests.test_rl_selfplay.py` 的 `test_an_evaluated_game_scores_win_tie_crash_and_loss`，用 `play_one` 的真实键形覆盖赢 / 平 / 崩 / 输四种结果（修复前该表达式对任一结果都抛 KeyError）。
 
-### `34e8231` — Uproar and the rampages last the right number of turns, Freeze-Dry works
+#### Prevent self-play hangs on invalid actions and failed workers
+
+- 修复 r1 在第 159 轮后挂起：`Aborted` 跨进程恢复保留玩家编号，非法内置动作仅中止该局并丢弃轨迹，采样与评估有超时，结果线程死亡及时退出并安全清理进程池缓存。
+- 新增分段运行的原始退火日程参数，失败评估不再计为平局，日志及时刷新。
+- `tests/test_rl_recovery.py` 新增 9 个回归用例，覆盖真实 spawn、异常传输、失效结果线程与超时等。全套 242 测试通过；干净导出副本的 43 个相关测试通过；2000 局固定种子 Alpha 语料修复前后无差异，四项冒烟通过。
+
+### `415893c` — Add GeniusPlayer, its five characters and the league tool
+
+- 先读 AI `GeniusPlayer`、它的五种性格和联赛工具 `tools/ai_league.py`。详见 [`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
+- 联赛工具加固：工作进程意外退出时，它手里那一局会重排，不再永远等下去；每局结束就落盘。
+- 顺带修的测试：`tests/test_genius_ai.py` 的两个"信念学习"测试会随机失败。现在用固定种子回放，并把 AI 的时间预算设成无限：只播种不够，AI 的采样数还会随机器负载变化。
+
+### `184cb8f` — Fix Mold Breaker, Unaware, Shield Dust and several move effects
+
+四批引擎修复，各批带自己的回归测试：
+
+| 修复 | 回归测试 |
+|------|----------|
+| Mold Breaker / Teravolt / Turboblaze | `tests/test_engine_mold_breaker.py` |
+| Unaware、Shield Dust、两个拼错的特性名 | `tests/test_engine_abilities.py` |
+| Flying Press、Rage、Uproar、Sparkling Aria、三个牙齿招 | `tests/test_engine_moves.py` |
+| 锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常的日志 | `tests/test_engine_moves.py` |
+
+#### Mold Breaker: damaging moves ignore the foe's ability again
+
+- 修复前：Mold Breaker 的 Excadrill 用 Earthquake 打 Levitate 的 Latias-Mega，提示 "It didn't effect"。Teravolt、Turboblaze 相同。
+- 原因：`use_move` 第二遍重算能力值时没有带 `moldbreak`，目标特性被重新打开；另外 `Pokemon.calc_stat` 判断的是已经被置空的 `self.ability`，应该看 `current_ability`。
+- 现在：攻击招式结算期间目标特性被关掉，招式结束以及 U-turn / 红牌强制换人之前恢复；`switch_on` 里 Trace 读 `current_ability`。只对攻击招式生效。
+
+测试：新增 `tests/test_engine_mold_breaker.py`，19 个。
+
+#### Unaware works, Shield Dust no longer raises, two misspelled abilities
+
+**Unaware 完全无效**
+
+- 原因：`Utils.use_move` 对双方能力值算两遍，第二遍（招式真正结算用的那遍）丢了 `raw` 参数。
+- 现在：Unaware 忽略对方的攻 / 防 / 特攻 / 特防等级；速度、命中、闪避等级照常计算；混乱自击按自己强化后的能力值计算。
+
+**Shield Dust 挡下追加效果时报错**
+
+- 修复前：抛 `TypeError`，日志的关键字写成了 `log=`；而且对没有追加效果的招式也会提示。
+- 现在：改回 `type=`，只在招式确实有追加效果时提示。
+
+**无视名单里两个特性名拼错**
+
+- 修复前：`'Multi Scale'`、`'Pastel Veil '` 和图鉴对不上，Multiscale 和 Pastel Veil 从来没有被 Mold Breaker 无视过。
+- 现在：改成 `Multiscale`、`Pastel Veil`。
+
+测试：新增 `tests/test_engine_abilities.py`，16 个。
+
+#### Flying Press, Rage, Uproar, Sparkling Aria and the Fang moves work
+
+**Flying Press 命中即崩**
+
+- 修复前：只要打到不是免疫的目标就抛 `KeyError: 15`。
+- 原因：飞行相性那一半用类型的编号 `Attr.Flying` 去查相性表，而 `get_attr_fac` 要的是类型名。
+- 现在：按格斗相性 × 飞行相性计算，对鬼系无效。旧 AI 的两份副本一并修正。
+
+**Rage / Sparkling Aria / Uproar 一用就崩**
+
+- 修复前：抛 `KeyError`，它们要写的 volatile 状态在 `vstatus` 里没有位置。
+- 现在：Rage 使用后，被对方的招式每命中一次攻击升 1 级，换下即结束；Sparkling Aria 治愈目标的灼伤，其他异常不动；Uproar 不再报错。
+
+**火焰牙 / 冰牙 / 雷电牙没有追加效果**
+
+- 修复前：不崩，但 10% 烧伤 / 冰冻 / 麻痹和 10% 畏缩从来不判定，因为 `effects += ['secondaries']` 加进去的是字符串。
+- 现在：两个追加效果都会判定，Serene Grace 把几率翻倍。
+
+测试：新增 `tests/test_engine_moves.py`，13 个。
+
+#### Uproar and the rampages last the right number of turns, Freeze-Dry works
 
 **锁定类招式多锁一回合**
 
@@ -89,83 +152,28 @@
 
 测试：`tests/test_engine_moves.py` 新增 9 个，共 22 个。
 
-### `d8224ea` — Flying Press, Rage, Uproar, Sparkling Aria and the Fang moves work
-
-**Flying Press 命中即崩**
-
-- 修复前：只要打到不是免疫的目标就抛 `KeyError: 15`。
-- 原因：飞行相性那一半用类型的编号 `Attr.Flying` 去查相性表，而 `get_attr_fac` 要的是类型名。
-- 现在：按格斗相性 × 飞行相性计算，对鬼系无效。旧 AI 的两份副本一并修正。
-
-**Rage / Sparkling Aria / Uproar 一用就崩**
-
-- 修复前：抛 `KeyError`，它们要写的 volatile 状态在 `vstatus` 里没有位置。
-- 现在：Rage 使用后，被对方的招式每命中一次攻击升 1 级，换下即结束；Sparkling Aria 治愈目标的灼伤，其他异常不动；Uproar 不再报错。
-
-**火焰牙 / 冰牙 / 雷电牙没有追加效果**
-
-- 修复前：不崩，但 10% 烧伤 / 冰冻 / 麻痹和 10% 畏缩从来不判定，因为 `effects += ['secondaries']` 加进去的是字符串。
-- 现在：两个追加效果都会判定，Serene Grace 把几率翻倍。
-
-测试：新增 `tests/test_engine_moves.py`，13 个。
-
-### `4676435` — Unaware works, Shield Dust no longer raises, two misspelled abilities
-
-**Unaware 完全无效**
-
-- 原因：`Utils.use_move` 对双方能力值算两遍，第二遍（招式真正结算用的那遍）丢了 `raw` 参数。
-- 现在：Unaware 忽略对方的攻 / 防 / 特攻 / 特防等级；速度、命中、闪避等级照常计算；混乱自击按自己强化后的能力值计算。
-
-**Shield Dust 挡下追加效果时报错**
-
-- 修复前：抛 `TypeError`，日志的关键字写成了 `log=`；而且对没有追加效果的招式也会提示。
-- 现在：改回 `type=`，只在招式确实有追加效果时提示。
-
-**无视名单里两个特性名拼错**
-
-- 修复前：`'Multi Scale'`、`'Pastel Veil '` 和图鉴对不上，Multiscale 和 Pastel Veil 从来没有被 Mold Breaker 无视过。
-- 现在：改成 `Multiscale`、`Pastel Veil`。
-
-测试：新增 `tests/test_engine_abilities.py`，16 个。
-
-### `8168b7e` — Mold Breaker: damaging moves ignore the foe's ability again
-
-- 修复前：Mold Breaker 的 Excadrill 用 Earthquake 打 Levitate 的 Latias-Mega，提示 "It didn't effect"。Teravolt、Turboblaze 相同。
-- 原因：`use_move` 第二遍重算能力值时没有带 `moldbreak`，目标特性被重新打开；另外 `Pokemon.calc_stat` 判断的是已经被置空的 `self.ability`，应该看 `current_ability`。
-- 现在：攻击招式结算期间目标特性被关掉，招式结束以及 U-turn / 红牌强制换人之前恢复；`switch_on` 里 Trace 读 `current_ability`。只对攻击招式生效。
-
-测试：新增 `tests/test_engine_mold_breaker.py`，19 个。
-
-### `2500aaa` 里顺带修的测试
-
-`tests/test_genius_ai.py` 的两个"信念学习"测试会随机失败。现在用固定种子回放，并把 AI 的时间预算设成无限：只播种不够，AI 的采样数还会随机器负载变化。
-
-这四个引擎提交之后，引擎测试共 57 个，AI 测试 102 个。
+这四批引擎修复之后，引擎测试共 57 个，AI 测试 102 个。
 
 ### 同一天的其他提交（补记）
 
-- `2500aaa`：先读 AI `GeniusPlayer`、它的五种性格和联赛工具 `tools/ai_league.py`。详见 [`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
-- `2007de6`：联赛工具加固：工作进程意外退出时，它手里那一局会重排，不再永远等下去；每局结束就落盘。
-- `b29ed66`、`68eb2c4`、`c7ae89b`：文档重组，只移动文件和改路径。AI 文档进 `ai/`，新写 `ai/SMART_AI.md`；根目录只留 README，其余进 `docs/`，原作者的更新记录搬成 `HISTORY.md`；方案进 `plans/`，示例和截图进 `assets/`。`docs/moveset.py` 挪到 `data/moveset.py`，改了两处导入。
-- `71b1c63`、`b991fe3`、`2f333a2`：新建更新日志和待修清单；补进整体验证查出的 57 条（第 19–75 条）和之后顺带发现的第 76、77 条。
-- `3e9da52`、`89d8ce8`：神经网络对战 AI 的训练环境、采集和训练工具（当时的 `lib/rl/` 和 `tools/rl_*.py`，`2180a42` 起在顶层 `ai/`）、52 个测试（后增到 55 个），以及说明 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
-- `f2047aa`：修网络的初始化：主干输出先过 `LayerNorm`、三个头用 PyTorch 默认的小权重。原来没训练的网络 q 头能给到 ±10、价值头的 `tanh` 贴在 ±1 上，贴住就没有梯度——试点里它先对每个局面都输出 −1、之后都输出 +1。修完没训练的网络价值标准差 0.2–0.3，价值头能开始拟合训练局。同时：训练脚本加 `--games N`（只用局号最小的 N 局，方便在同一份文件上画学习曲线），读数据按局号排序（文件按完成顺序写，先完成的都是短局）。测试加了三条：没训练的网络必须不站边、训练要把三个头的损失都降下来、`--games` 要排除其余局。
-- `91e8ff3`：[`ai/DNN_AI.md`](ai/DNN_AI.md) 按修复后的试点重测更新：每个对手 200 局，60 局 Genius 教师出的网络对 Random 61%、对 Alpha 30%；150 局 Smart 51% / 34%；300 局 Smart 72% / 52%——训练数据翻倍，各项明显变好。并记下教师数据和模型当晚随 `D:\Temp` 被清空、示例路径不再指向临时目录。
-- `2180a42`：神经网络相关全部挪进顶层 `ai/` 包：`lib/rl/*` → `ai/`（`collect.py` 改名 `record.py`；`data.py` 改名 `decisions.py`——按路径运行包里的脚本时，包内的 `data.py` 会顶替引擎的 `data` 包，两个命令行连引擎都导入不了），`tools/rl_collect.py`、`tools/rl_train.py` → `ai/collect.py`、`ai/train.py`；竞技场和联赛写 `ai.player:NetPlayer`；录下的对局放 `ai/games/`、模型放 `ai/models/`（`.pt` 不进 git），新增 [`../ai/README.md`](../ai/README.md)。行为不变（等价语料逐局相同），相关文档的路径已同步。
-- `5b1a493`：给编码代理立了规矩：根目录新增 [`CLAUDE.md`](../CLAUDE.md)（入口和骨架），细则在 [`agent_docs/`](agent_docs/)——[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每轮的工作流程和记录体系（更新日志、待修清单、方案、里程碑各记什么，实现之后删什么），[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是按改动规模分级（L0–L3）的验收：重构和优化要证明行为等价。另新建 [`MILESTONES.md`](MILESTONES.md)（按提交记录补写了 2022-05 至今的七条里程碑）和等价比对工具的方案 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（待定，还没有写代码）。根目录 README 和 [`README.md`](README.md) 的文档表里登记了新文档，`docs/README.md` 的约定改成"根目录只放 README 和 CLAUDE.md"。
-- `18e6955`：分支合并（`5186e3b` 并入 `vibe`）之后跟进 `ai/` 的重命名：`CLAUDE.md`、[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)、[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)、[`MILESTONES.md`](MILESTONES.md) 里指向 `lib/rl/*`、`tools/rl_*.py` 的路径改成 `ai/*`，冒烟 1a 和等价语料的命令走 `ai/collect.py`；`D:\Temp` 被清空一事写进验收的临时文件一节（别用它，要留的放 `ai/games/`、`ai/models/`）。
-- `47ac975`：三套电脑对手全部挪进 `ai/`：`lib/smart_ai` → `ai/smart_ai`、`lib/genius_ai` → `ai/genius_ai`、原顶层的 `ai/*.py` → `ai/neural/`、`tools/ai_arena.py` → `ai/arena.py`、`tools/ai_league.py` → `ai/league.py`，`tools/` 目录没了；`ai/__init__.py` 新写成什么都不导入的轻量包（`main` 和 `lib` 加载时要导入它的一部分），`ai/.gitignore` 改成忽略 `models/*`。两个命令行脚本把自己的目录从 `sys.path` 里去掉，`ai/neural/` 下的取仓库根要往上两级（按路径运行时脚本目录排最前，`ai/data.py` 一旦顶替引擎的 `data` 包，命令行连引擎都导入不了——这是 `2180a42` 那次踩过的坑，这次是它的变体：挪进子目录后 dirname 少算一次，全套测试的 CommandLineTests 抓到的）。引用和文档同步改（`docs/CHANGELOG.md` 的历史条目保留原路径）。行为不变：挪动前后各录 4090 局（random 2000、alpha 2000、Smart 60、Genius 30，种子 2026），逐局相同——包括 3023 个带策略 AI 评分的决策，只豁免墙钟字段；全套测试通过，五个冒烟命令跑过。
-- `ff0f862`：自博弈强化学习（[`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) 第 7 节的方案 B）的工具：[`ai/neural/rollout.py`](../ai/neural/rollout.py) 把一局打成训练轨迹（奖励按势函数塑形 γΦ′−Φ，终局胜 +1、负 −1、打到 150 回合上限给 −0.1 防拖延，GAE 算优势；同一对队伍、同一个引擎种子换边各打一局降方差；镜像局两个座位都学，对快照和 `AlphaPlayer` 只学学习的一方）、[`ai/neural/ppo.py`](../ai/neural/ppo.py) 做裁剪代理目标 + 价值平方误差 + 熵奖励的更新（q 头不学）、[`ai/neural/selfplay.py`](../ai/neural/selfplay.py) 是命令行：对手从"当前策略的镜像、历史快照、`AlphaPlayer`"的池里按权重抽，当前权重存在 `ai/models/<名字>/latest.pt`，中断过再跑同一条命令就从它接着来，每 2 轮存一个快照，每 4 轮对 `RandomPlayer` 和 `AlphaPlayer` 各评估几十局。15 个测试在 `tests/test_rl_selfplay.py`。从 300 局模仿的权重出发的两轮试点（每轮 8 局、4 个进程）全程跑通，约每轮 10 秒；胜率数字还在小样本的噪声里，正式训练没有跑。详见 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+- `3237457`：文档重组，以及新建的更新日志、待修清单和方案。
+  - 文档重组，只移动文件和改路径。AI 文档进 `ai/`，新写 `ai/SMART_AI.md`；根目录只留 README，其余进 `docs/`，原作者的更新记录搬成 `HISTORY.md`；方案进 `plans/`，示例和截图进 `assets/`。`docs/moveset.py` 挪到 `data/moveset.py`，改了两处导入。
+  - 新建更新日志和待修清单；补进整体验证查出的 57 条（第 19–75 条）和之后顺带发现的第 76、77 条。
+- `988ef9a`：神经网络对战 AI。
+  - 神经网络对战 AI 的训练环境、采集和训练工具（先是 `lib/rl/` 和 `tools/rl_*.py`，后来挪进顶层 `ai/`，见本条最后一点）、52 个测试（后增到 55 个），以及说明 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+  - 修网络的初始化：主干输出先过 `LayerNorm`、三个头用 PyTorch 默认的小权重。原来没训练的网络 q 头能给到 ±10、价值头的 `tanh` 贴在 ±1 上，贴住就没有梯度——试点里它先对每个局面都输出 −1、之后都输出 +1。修完没训练的网络价值标准差 0.2–0.3，价值头能开始拟合训练局。同时：训练脚本加 `--games N`（只用局号最小的 N 局，方便在同一份文件上画学习曲线），读数据按局号排序（文件按完成顺序写，先完成的都是短局）。测试加了三条：没训练的网络必须不站边、训练要把三个头的损失都降下来、`--games` 要排除其余局。
+  - [`ai/DNN_AI.md`](ai/DNN_AI.md) 按修复后的试点重测更新：每个对手 200 局，60 局 Genius 教师出的网络对 Random 61%、对 Alpha 30%；150 局 Smart 51% / 34%；300 局 Smart 72% / 52%——训练数据翻倍，各项明显变好。并记下教师数据和模型当晚随 `D:\Temp` 被清空、示例路径不再指向临时目录。
+  - 神经网络相关全部挪进顶层 `ai/` 包：`lib/rl/*` → `ai/`（`collect.py` 改名 `record.py`；`data.py` 改名 `decisions.py`——按路径运行包里的脚本时，包内的 `data.py` 会顶替引擎的 `data` 包，两个命令行连引擎都导入不了），`tools/rl_collect.py`、`tools/rl_train.py` → `ai/collect.py`、`ai/train.py`；竞技场和联赛写 `ai.player:NetPlayer`；录下的对局放 `ai/games/`、模型放 `ai/models/`（`.pt` 不进 git），新增 [`../ai/README.md`](../ai/README.md)。行为不变（等价语料逐局相同），相关文档的路径已同步。
+- `59199dc`：给编码代理立了规矩：根目录新增 [`CLAUDE.md`](../CLAUDE.md)（入口和骨架），细则在 [`agent_docs/`](agent_docs/)——[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每轮的工作流程和记录体系（更新日志、待修清单、方案、里程碑各记什么，实现之后删什么），[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是按改动规模分级（L0–L3）的验收：重构和优化要证明行为等价。另新建 [`MILESTONES.md`](MILESTONES.md)（按提交记录补写了 2022-05 至今的七条里程碑）和等价比对工具的方案 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（待定，还没有写代码）。根目录 README 和 [`README.md`](README.md) 的文档表里登记了新文档，`docs/README.md` 的约定改成"根目录只放 README 和 CLAUDE.md"。
+- `8e8d63d`：文档跟上 `ai/` 的重命名，再把三套电脑对手挪进去。
+  - 跟进 `ai/` 的重命名：`CLAUDE.md`、[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)、[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)、[`MILESTONES.md`](MILESTONES.md) 里指向 `lib/rl/*`、`tools/rl_*.py` 的路径改成 `ai/*`，冒烟 1a 和等价语料的命令走 `ai/collect.py`；`D:\Temp` 被清空一事写进验收的临时文件一节（别用它，要留的放 `ai/games/`、`ai/models/`）。
+  - 三套电脑对手全部挪进 `ai/`：`lib/smart_ai` → `ai/smart_ai`、`lib/genius_ai` → `ai/genius_ai`、原顶层的 `ai/*.py` → `ai/neural/`、`tools/ai_arena.py` → `ai/arena.py`、`tools/ai_league.py` → `ai/league.py`，`tools/` 目录没了；`ai/__init__.py` 新写成什么都不导入的轻量包（`main` 和 `lib` 加载时要导入它的一部分），`ai/.gitignore` 改成忽略 `models/*`。两个命令行脚本把自己的目录从 `sys.path` 里去掉，`ai/neural/` 下的取仓库根要往上两级（按路径运行时脚本目录排最前，`ai/data.py` 一旦顶替引擎的 `data` 包，命令行连引擎都导入不了——这是 `988ef9a` 那次踩过的坑，这次是它的变体：挪进子目录后 dirname 少算一次，全套测试的 CommandLineTests 抓到的）。引用和文档同步改（`docs/CHANGELOG.md` 的历史条目保留原路径）。行为不变：挪动前后各录 4090 局（random 2000、alpha 2000、Smart 60、Genius 30，种子 2026），逐局相同——包括 3023 个带策略 AI 评分的决策，只豁免墙钟字段；全套测试通过，五个冒烟命令跑过。
 
 ## 2026-11-28
 
-- `46198d2`：补上缺失的魔尼尼（Mime Jr.）背面动态图。
-- `fc140b0`：把 22 个损坏的精灵图文件换成真实的动态图。另有 16 个服务器上没有，见 `PENDING_ISSUES.md` 第 18 条。
-- `9a11a81`：补上缺失的窗口图标和花蓓蓓（Flabebe）背面图。
-- `c353eee`：对战进行中也能点认输按钮。
+- `347643e`：补上缺失的窗口图标和花蓓蓓（Flabebe）背面图。`.gitattributes` 把 `.gif` 标成二进制，git 不再对精灵图做换行转换。把 22 个损坏的精灵图文件换成真实的动态图。另有 16 个服务器上没有，见 `PENDING_ISSUES.md` 第 18 条。补上缺失的魔尼尼（Mime Jr.）背面动态图。
+- `5c4a844`：选队对话框；服务器的地址可以配置。对战进行中也能点认输按钮。
 
 补记：
 
 - `3531d98`：策略 AI `SmartPlayer`（`lib/smart_ai/`）、无界面的竞技场 `tools/ai_arena.py` 和第一批测试 `tests/test_smart_ai.py`。对原来的默认 AI `AlphaPlayer` 的胜率是 94.8%。详见 [`ai/SMART_AI.md`](ai/SMART_AI.md)。
-- `9b7608c`：选队对话框；服务器的地址可以配置。
-- `83f336b`：`.gitattributes` 把 `.gif` 标成二进制，git 不再对精灵图做换行转换。
