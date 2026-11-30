@@ -1,0 +1,57 @@
+Sceptile-Mega @ Sceptilite
+Ability: Overgrow
+EVs: 120 Atk / 252 SpA / 136 Spe
+Hasty Nature
+- Dragon Pulse
+- Rock Slide
+- Grass Knot
+- Work Up
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Recover
+- Judgment
+- Defog
+- Toxic
+
+Bronzong @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 4 Atk / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Protect
+- Gyro Ball
+- Rest
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 72 Atk / 252 SpA / 184 Spe
+Mild Nature
+IVs: 30 Atk
+- Rock Polish
+- Fire Blast
+- Hidden Power [Ice]
+- Precipice Blades
+
+Dugtrio @ Groundium Z
+Ability: Sand Veil
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Substitute
+- Earthquake
+- Memento
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 4 HP / 252 Def / 252 SpA
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Thunder Wave
+- Hex
+- Draco Meteor

@@ -1,0 +1,54 @@
+Cloyster @ Focus Sash
+Ability: Overcoat
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Shell Smash
+- Liquidation
+- Spikes
+- Rapid Spin
+
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- High Jump Kick
+- Stone Edge
+- Flare Blitz
+
+Arceus @ Life Orb
+Ability: Multitype
+EVs: 252 Atk / 4 SpD / 224 Spe
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+- Frustration
+
+Ho-Oh @ Choice Scarf
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Sacred Fire
+- Earthquake
+- Thunder Wave
+
+Naganadel @ Dragonium Z
+Ability: Beast Boost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Draco Meteor
+- Sludge Wave
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 144 Atk / 156 SpD / 208 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Precipice Blades
+- Stone Edge

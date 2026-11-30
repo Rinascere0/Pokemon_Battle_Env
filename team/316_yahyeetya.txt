@@ -1,0 +1,55 @@
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Defog
+- Roost
+
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Recover
+- Swords Dance
+- Earthquake
+- Gravity
+
+Lunala @ Choice Specs
+Ability: Shadow Shield
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Moonblast
+- Ice Beam
+- Psyshock
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Pain Split
+- Volt Switch
+- Heart Swap
+- Heal Bell
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 252 SpD / 8 Spe
+Sassy Nature
+- Stealth Rock
+- Overheat
+- Earthquake
+- Roar
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- Close Combat
+- Spectral Thief
+- Shadow Sneak
+- Hidden Power [Ice]

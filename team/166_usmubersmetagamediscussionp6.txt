@@ -1,0 +1,58 @@
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+Shiny: Yes
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Dragon Dance
+- Thousand Arrows
+- Thousand Waves
+- Rest
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 252 SpD / 4 Spe
+Careful Nature
+- Stealth Rock
+- Spikes
+- Leech Seed
+- Bullet Seed
+
+Rayquaza @ Choice Scarf
+Ability: Air Lock
+Shiny: Yes
+EVs: 252 Atk / 4 SpA / 252 Spe
+Naughty Nature
+- Dragon Ascent
+- Draco Meteor
+- V-create
+- Defog
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Gothorita @ Eviolite
+Ability: Shadow Tag
+EVs: 252 HP / 4 Def / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Charm
+- Confide
+- Taunt
+- Rest
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 29 Atk / 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform

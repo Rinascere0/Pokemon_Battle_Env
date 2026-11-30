@@ -1,0 +1,54 @@
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 116 HP / 140 Def / 252 Spe
+Jolly Nature
+- Recover
+- Toxic
+- Low Kick
+- Taunt
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 4 Atk / 252 SpA / 252 Spe
+Modest Nature
+- Moonblast
+- Rock Slide
+- Aromatherapy
+- Defog
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 248 HP / 76 Def / 184 Spe
+Jolly Nature
+IVs: 0 Atk
+- Foul Play
+- Roost
+- Taunt
+- Toxic
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 248 HP / 44 Def / 216 Spe
+Timid Nature
+- Thousand Arrows
+- Protect
+- Substitute
+- Dragon Dance
+
+Arceus @ Leftovers
+Ability: Multitype
+EVs: 244 HP / 252 Atk / 12 Spe
+Adamant Nature
+- Substitute
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+- Morning Sun
+- Photon Geyser
+- Stealth Rock
+- Sunsteel Strike

@@ -40,11 +40,14 @@ def _team_regex():
         evs = r'(\nEVs:\s((?P<hp>[0-9]+)\sHP)?(\s\/\s)?((?P<atk>[0-9]+)\sAtk)?(\s\/\s)?((?P<def>[0-9]+)\sDef)?(\s\/\s)?((?P<spa>[0-9]+)\sSpA)?(\s\/\s)?((?P<spd>[0-9]+)\sSpD)?(\s\/\s)?((?P<spe>[0-9]+)\sSpe)?)?'
         ivs = r'(\nIVs:\s((?P<ihp>[0-9]+)\sHP)?(\s\/\s)?((?P<iatk>[0-9]+)\sAtk)?(\s\/\s)?((?P<idef>[0-9]+)\sDef)?(\s\/\s)?((?P<ispa>[0-9]+)\sSpA)?(\s\/\s)?((?P<ispd>[0-9]+)\sSpD)?(\s\/\s)?((?P<ispe>[0-9]+)\sSpe)?)?'
         nature = r'(\n(?P<Nature>[a-zA-Z]+)\sNature)?'
+        # exports differ in where the nature line goes: before the IVs (pokepast.es) or after
+        # them (data.pkmn.cc), so both places are tried
+        nature_after_ivs = r'(\n(?P<Nature2>[a-zA-Z]+)\sNature)?'
         move1 = r'(\n\-\s(?P<Move1>[a-zA-Z0-9 \-\[\]\']+))'
         move2 = r'(\n\-\s(?P<Move2>[a-zA-Z0-9 \-\[\]\']+))?'
         move3 = r'(\n\-\s(?P<Move3>[a-zA-Z0-9 \-\[\]\']+))?'
         move4 = r'(\n\-\s(?P<Move4>[a-zA-Z0-9 \-\[\]\']+))?'
-        _TEAM_SHEET_REGEX = info + ability + shiny + evs + nature + ivs + move1 + move2 + move3 + move4
+        _TEAM_SHEET_REGEX = info + ability + shiny + evs + nature + ivs + nature_after_ivs + move1 + move2 + move3 + move4
     return _TEAM_SHEET_REGEX
 
 
@@ -81,35 +84,52 @@ def normalize_team_text(text):
 
 
 def _species_abilities(key):
-    """Every ability the species ``key`` or one of its formes can carry, or None if unknown."""
-    entry = pokedex.get(key)
-    if entry is None:
-        return None
+    """Every ability the species ``key``, its base species or one of its formes can carry.
+
+    Showdown exports a pre-transform ability on forme entries (Drought on
+    Groudon-Primal, the mega ability on megas), so the pool has to cover the
+    whole forme family around ``key``.  None if the species is unknown.
+    """
     names = set()
-    forms = [key] + [f.replace(' ', '').replace('-', '').lower()
-                     for f in entry.get('otherFormes', [])]
-    for form in forms:
-        dex = pokedex.get(form)
-        if dex:
-            names.update(str(v) for v in (dex.get('abilities') or {}).values())
-    return names
+    seen = set()
+    frontier = [key]
+    while frontier:
+        k = frontier.pop()
+        if k in seen or k not in pokedex:
+            continue
+        seen.add(k)
+        dex = pokedex[k]
+        names.update(str(v) for v in (dex.get('abilities') or {}).values())
+        for ref in ('otherFormes', 'baseSpecies', 'changesFrom'):
+            refs = dex.get(ref) or []
+            if isinstance(refs, str):          # baseSpecies/changesFrom are single names
+                refs = [refs]
+            for name in refs:
+                if isinstance(name, str):
+                    frontier.append(name.replace(' ', '').replace('-', '').lower())
+    return names or None
+
+
+# the neutral natures: legal in Showdown, `gen_stats` just applies no boost
+NEUTRAL_NATURES = ('Hardy', 'Docile', 'Serious', 'Bashful', 'Quirky')
 
 
 def legality_errors(pkms):
     """Data-level legality problems of a parsed team, as human-readable strings.
 
-    What the engine data can answer: EV and IV budgets, natures the stat
-    formula knows, and abilities the species or one of its formes can carry
-    (a mega's exported ability is its mega ability). Repeated species are
-    allowed: the engine accepts them and the test suites build cloned-mon
-    teams on purpose. Tier bans are out of scope: the engine has no ban list.
+    What the engine data can answer: EV and IV budgets, natures (unset or one
+    of the neutral six is legal and gets no boost; anything else unknown is a
+    typo), and abilities the species, its base species or one of its formes
+    can carry. Repeated species are allowed: the engine accepts them and the
+    test suites build cloned-mon teams on purpose. Tier bans are out of
+    scope: the engine has no ban list.
     """
     errors = []
     for p in pkms:
         key = p.name.replace(' ', '').replace('-', '').lower()
         abilities = _species_abilities(key)
-        if p.nature not in Nature:
-            errors.append('%s: nature %s is not one the engine can roll' % (p.name, p.nature))
+        if p.nature is not None and p.nature not in Nature and p.nature not in NEUTRAL_NATURES:
+            errors.append('%s: nature %s is not a real nature' % (p.name, p.nature))
         if p.ability and abilities and p.ability not in abilities:
             errors.append('%s: ability %s is not one of the species abilities' % (p.name, p.ability))
         ev_total = sum(v or 0 for v in (p.evs or {}).values())
@@ -186,6 +206,9 @@ def parse_team_sheet(text):
         if undecided:
             raise TeamParseError(f'招式还没有定下来: "{undecided[0]}" 是两个选项，每行只能写一个招式')
         res = m.groupdict()
+        if res.get('Nature') is None:            # the nature line may come after the IVs
+            res['Nature'] = res.get('Nature2')
+        res.pop('Nature2', None)
         # The engine plays four move slots and nothing else.  Count what was read, not what is
         # written: a set whose lines are in an order the regex does not know loses them all.
         read = sum(1 for i in range(4) if res.get('Move%d' % (i + 1)))

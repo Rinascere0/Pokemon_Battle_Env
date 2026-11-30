@@ -1,0 +1,55 @@
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Pain Split
+- Volt Switch
+- Heart Swap
+- Heal Bell
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Shadow Ball
+- Sludge Wave
+- Hidden Power [Ice]
+- Thunder
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Thousand Arrows
+- Haze
+- Rest
+- Glare
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 140 Def / 120 SpD
+Impish Nature
+- Stealth Rock
+- Stone Edge
+- Precipice Blades
+- Rest
+
+Arceus @ Normalium Z
+Ability: Multitype
+EVs: 232 HP / 252 Atk / 24 Spe
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Refresh
+- Shadow Claw
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 4 Atk / 252 SpA / 252 Spe
+Timid Nature
+- Dark Pulse
+- Oblivion Wing
+- U-turn
+- Defog

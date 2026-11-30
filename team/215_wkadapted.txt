@@ -1,0 +1,57 @@
+Venusaur @ Venusaurite
+Ability: Chlorophyll
+EVs: 248 HP / 184 Def / 76 SpA
+Bold Nature
+IVs: 0 Atk
+- Hidden Power [Ice]
+- Toxic
+- Synthesis
+- Giga Drain
+
+Marshadow @ Choice Scarf
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Pursuit
+- Toxic
+
+Mewtwo @ Leftovers
+Ability: Pressure
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Recover
+- Taunt
+- Psystrike
+- Ice Beam
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 64 Def / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Stealth Rock
+- Recover
+- Ice Beam
+
+Chansey @ Eviolite
+Ability: Serene Grace
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Soft-Boiled
+- Heal Bell
+- Ice Beam
+- Seismic Toss
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 248 HP / 248 Def / 8 SpD / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Roost
+- Spikes
+- Whirlwind
+- Toxic

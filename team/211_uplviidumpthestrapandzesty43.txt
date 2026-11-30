@@ -1,0 +1,56 @@
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Heal Bell
+- Volt Switch
+- Fleur Cannon
+- Heart Swap
+
+Ho-Oh @ Choice Scarf
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Sacred Fire
+- Brave Bird
+- Defog
+- Toxic
+
+Sableye-Mega @ Sablenite
+Ability: Prankster
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+- Fake Out
+- Recover
+- Foul Play
+- Will-O-Wisp
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 144 HP / 164 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Roost
+- Moongeist Beam
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Stealth Rock
+- Recover
+- Ice Beam
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 188 Atk / 144 SpD / 176 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Rock Slide

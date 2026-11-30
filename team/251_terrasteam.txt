@@ -1,0 +1,54 @@
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 160 Atk / 96 Def / 252 Spe
+Jolly Nature
+- Bulk Up
+- Ice Punch
+- Low Kick
+- Zen Headbutt
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 244 Atk / 88 SpD / 176 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 124 HP / 116 Atk / 252 Def / 16 Spe
+Impish Nature
+- Shadow Sneak
+- Toxic
+- Dragon Tail
+- Defog
+
+Ho-Oh @ Life Orb
+Ability: Regenerator
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Brave Bird
+- Sacred Fire
+- Recover
+- Whirlwind
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 112 Def / 144 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moonblast
+- Defog
+- Aromatherapy
+- Thunder
+
+Arceus-Poison @ Poisonium Z
+Ability: Multitype
+EVs: 252 HP / 112 Def / 52 SpD / 92 Spe
+Impish Nature
+- Poison Jab
+- Stealth Rock
+- Will-O-Wisp
+- Recover

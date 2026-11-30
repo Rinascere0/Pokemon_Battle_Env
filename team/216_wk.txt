@@ -1,0 +1,58 @@
+Venusaur @ Venusaurite
+Ability: Chlorophyll
+EVs: 248 HP / 184 Def / 76 SpA
+Bold Nature
+IVs: 0 Atk
+- Hidden Power [Ice]
+- Toxic
+- Synthesis
+- Giga Drain
+
+Keldeo @ Leftovers
+Ability: Justified
+EVs: 240 HP / 68 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Toxic
+- Scald
+- Taunt
+- Substitute
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 248 HP / 248 Def / 8 SpD / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Roost
+- Spikes
+- Whirlwind
+- Toxic
+
+Chansey @ Eviolite
+Ability: Serene Grace
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Soft-Boiled
+- Heal Bell
+- Ice Beam
+- Seismic Toss
+
+Heatran @ Air Balloon
+Ability: Flash Fire
+EVs: 248 HP / 4 Def / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Toxic
+- Magma Storm
+- Protect
+
+Bisharp @ Choice Scarf
+Ability: Defiant
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Foul Play
+- Sucker Punch
+- Stone Edge
+- Pursuit

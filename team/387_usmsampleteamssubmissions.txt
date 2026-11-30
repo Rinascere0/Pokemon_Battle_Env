@@ -1,0 +1,57 @@
+Tapu Lele @ Terrain Extender
+Ability: Psychic Surge
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Moonblast
+- Nature's Madness
+- Taunt
+
+Deoxys-Attack @ Psychium Z
+Ability: Pressure
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Ice Beam
+- Psycho Boost
+- Nasty Plot
+
+Arceus-Fire @ Flame Plate
+Ability: Multitype
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunder
+- Judgment
+- Ice Beam
+- Earth Power
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 64 HP / 252 SpA / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Hyper Voice
+- Roost
+- Fire Blast
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 4 Atk / 252 SpD
+Careful Nature
+- Stealth Rock
+- Sunsteel Strike
+- Toxic
+- Earthquake
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Thousand Arrows
+- Dragon Dance
+- Thousand Waves
+- Rest

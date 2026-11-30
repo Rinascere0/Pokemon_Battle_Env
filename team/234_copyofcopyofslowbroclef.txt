@@ -1,0 +1,57 @@
+Clefable @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Moonblast
+- Wish
+- Protect
+- Heal Bell
+
+Ho-Oh @ Choice Scarf
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Sacred Fire
+- Defog
+- Toxic
+
+Muk-Alola @ Lum Berry
+Ability: Poison Touch
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Shadow Sneak
+- Pursuit
+- Knock Off
+- Rest
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Bold Nature
+IVs: 0 Atk
+- Rest
+- Defog
+- Will-O-Wisp
+- Toxic
+
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Slack Off
+- Foul Play
+- Iron Defense
+- Toxic
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Stealth Rock

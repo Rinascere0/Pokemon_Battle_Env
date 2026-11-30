@@ -1,0 +1,55 @@
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 180 Def / 252 SpA / 76 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Focus Blast
+- Thunder
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 248 HP / 136 Def / 124 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Perish Song
+- Whirlpool
+- Recover
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Sunsteel Strike
+- Swords Dance
+- Moonlight
+
+Salamence-Mega (M) @ Salamencite
+Ability: Intimidate
+EVs: 224 HP / 116 Def / 168 Spe
+Impish Nature
+- Body Slam
+- Refresh
+- Defog
+- Roost
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 248 HP / 204 Def / 52 SpD / 4 Spe
+Impish Nature
+- Sacred Fire
+- Toxic
+- Defog
+- Recover
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 Atk / 96 SpD / 160 Spe
+Adamant Nature
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+- Rock Polish

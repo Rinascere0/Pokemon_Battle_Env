@@ -1,0 +1,56 @@
+Manectric-Mega @ Manectite
+Ability: Lightning Rod
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Flamethrower
+- Hidden Power [Ice]
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Overheat
+- Stealth Rock
+- Precipice Blades
+- Toxic
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 56 Def / 200 Spe
+Impish Nature
+- Defog
+- Foul Play
+- Toxic
+- U-turn
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Water Spout
+- Origin Pulse
+- Ice Beam
+- Hidden Power [Ground]
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Ice Beam
+- Recover
+
+Zygarde @ Groundium Z
+Ability: Aura Break
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Outrage
+- Substitute

@@ -1,0 +1,56 @@
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Roost
+- Defog
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+IVs: 0 Atk
+- Leech Seed
+- Protect
+- Toxic
+- Substitute
+
+Darkrai @ Leftovers
+Ability: Bad Dreams
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Nasty Plot
+- Dark Pulse
+- Toxic
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Leech Seed
+- Spikes
+- Toxic
+- Bullet Seed
+
+Arceus-Fire @ Firium Z
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Flamethrower
+- Calm Mind
+- Roar
+- Recover
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 52 Def / 204 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Dragon Tail
+- Rest

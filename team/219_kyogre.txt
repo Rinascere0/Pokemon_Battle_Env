@@ -1,0 +1,55 @@
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 100 HP / 252 Atk / 156 Spe
+Adamant Nature
+- Liquidation
+- Toxic
+- Rest
+- Sleep Talk
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Heal Bell
+- Volt Switch
+- Fleur Cannon
+- Heart Swap
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 80 Atk / 176 Def
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Thousand Waves
+- Rest
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Swords Dance
+- Precipice Blades
+- Dragon Tail
+- Stealth Rock
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 72 HP / 252 Def / 184 Spe
+Jolly Nature
+- Foul Play
+- U-turn
+- Toxic
+- Defog
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Calm Mind

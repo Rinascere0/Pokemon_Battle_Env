@@ -1,0 +1,56 @@
+Deoxys-Attack @ Life Orb
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Mild Nature
+IVs: 0 Atk
+- Psycho Boost
+- Ice Beam
+- Focus Blast
+- Nasty Plot
+
+Arceus-Dragon @ Draco Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Will-O-Wisp
+- Toxic
+
+Xerneas @ Shed Shell
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Sleep Talk
+- Moonblast
+- Roar
+- Rest
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Swords Dance
+- Sunsteel Strike
+- Morning Sun
+- Earthquake
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 52 Def / 4 SpD / 200 Spe
+Impish Nature
+- Foul Play
+- U-turn
+- Toxic
+- Defog
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 52 Def / 208 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roar

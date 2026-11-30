@@ -1,0 +1,55 @@
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Defog
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Substitute
+- Leech Seed
+- Toxic
+- Flame Charge
+
+Rayquaza @ Life Orb
+Ability: Air Lock
+EVs: 212 Atk / 72 SpA / 224 Spe
+Lonely Nature
+- Dragon Ascent
+- Extreme Speed
+- Draco Meteor
+- Dragon Dance
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 144 HP / 164 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Toxic
+- Roost
+- Moongeist Beam
+- Roar
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 192 SpD / 8 Spe
+Impish Nature
+- Thunder Wave
+- Stealth Rock
+- Precipice Blades
+- Rock Slide
+
+Zygarde @ Groundium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Substitute
+- Glare

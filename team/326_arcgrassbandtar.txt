@@ -1,0 +1,55 @@
+Arceus-Grass @ Meadow Plate
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Grass Knot
+- Ice Beam
+- Flamethrower
+
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Crunch
+- Pursuit
+- Stone Edge
+- Superpower
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 112 Def / 144 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+- Aromatherapy
+- Defog
+- Hidden Power [Fire]
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Hidden Power [Ice]
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 52 Def / 204 SpD
+Relaxed Nature
+- Stealth Rock
+- Dragon Tail
+- Toxic
+- Precipice Blades
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Swords Dance
+- Sunsteel Strike
+- Toxic
+- Morning Sun

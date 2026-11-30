@@ -1,0 +1,54 @@
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Toxic
+
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Defog
+- Brave Bird
+- Sacred Fire
+- Toxic
+
+Zygarde @ Dragonium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Outrage
+- Thousand Arrows
+- Substitute
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Defog
+- Toxic
+- Roost
+- Double-Edge
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Impish Nature
+- Stealth Rock
+- Roar
+- Precipice Blades
+- Toxic
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Impish Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Earth Power
+- Thunder Wave

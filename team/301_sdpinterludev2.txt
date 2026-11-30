@@ -1,0 +1,56 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 8 Atk / 252 Def
+Impish Nature
+- Curse
+- Bullet Punch
+- Roost
+- U-turn
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 172 Atk / 144 SpD / 192 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Landorus-Therian @ Dragonium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Outrage
+- Earthquake
+- Stealth Rock
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 172 HP / 252 SpA / 84 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Focus Blast
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform

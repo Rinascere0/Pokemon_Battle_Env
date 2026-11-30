@@ -1,0 +1,56 @@
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 44 HP / 212 Atk / 252 Spe
+Jolly Nature
+- Double-Edge
+- Dragon Dance
+- Roost
+- Defog
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Impish Nature
+IVs: 0 Atk
+- Confide
+- Toxic
+- Soft-Boiled
+- Stealth Rock
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 248 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Roost
+- Iron Defense
+- Spikes
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 208 HP / 80 Atk / 144 SpD / 76 Spe
+Careful Nature
+- Rest
+- Swords Dance
+- Precipice Blades
+- Dragon Tail
+
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Earth Power
+- Ice Beam
+- Recover
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Rock Tomb

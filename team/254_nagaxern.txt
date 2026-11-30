@@ -1,0 +1,57 @@
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform
+
+Naganadel @ Dragonium Z
+Ability: Beast Boost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Draco Meteor
+- Fire Blast
+- Sludge Wave
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 172 HP / 252 SpA / 84 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Hidden Power [Ground]
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Defog
+- Double-Edge
+- Roost
+
+Arceus-Grass @ Meadow Plate
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Grass Knot
+- Fire Blast
+- Ice Beam
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Earthquake
+- Stone Edge
+- Roar

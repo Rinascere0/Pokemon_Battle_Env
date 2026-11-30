@@ -1,0 +1,55 @@
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 8 SpD / 248 Spe
+Adamant Nature
+- Swords Dance
+- High Jump Kick
+- Flare Blitz
+- Knock Off
+
+Arceus-Dragon @ Draco Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Will-O-Wisp
+- Toxic
+
+Deoxys-Attack @ Life Orb
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Mild Nature
+- Psycho Boost
+- Ice Beam
+- Superpower
+- Pursuit
+
+Xerneas @ Leftovers
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Sleep Talk
+- Moonblast
+- Roar
+- Rest
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 52 Def / 208 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roar
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 52 Def / 4 SpD / 200 Spe
+Impish Nature
+- Foul Play
+- U-turn
+- Toxic
+- Defog

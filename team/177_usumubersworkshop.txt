@@ -1,0 +1,58 @@
+Arceus-Grass @ Meadow Plate
+Ability: Multitype
+EVs: 80 HP / 176 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Grass Knot
+- Ice Beam
+- Fire Blast
+- Recover
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Whirlwind
+- Roost
+- Toxic
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Heart Swap
+- Fleur Cannon
+- Volt Switch
+- Heal Bell
+
+Tyranitar @ Lum Berry
+Ability: Sand Stream
+EVs: 248 HP / 80 Atk / 148 Def / 32 Spe
+Adamant Nature
+- Stealth Rock
+- Pursuit
+- Rock Tomb
+- Foul Play
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Disable
+- Sludge Bomb
+- Hex
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 156 Def / 200 SpA / 152 Spe
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Rest
+- Hex
+- Defog

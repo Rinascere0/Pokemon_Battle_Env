@@ -1,0 +1,55 @@
+Arceus-Rock @ Rockium Z
+Ability: Multitype
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stone Edge
+- Swords Dance
+- Avalanche
+- Earthquake
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Jolly Nature
+- Foul Play
+- U-turn
+- Roost
+- Defog
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 168 Def / 252 SpA / 88 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Aromatherapy
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 252 SpD / 4 Spe
+Sassy Nature
+- Overheat
+- Stealth Rock
+- Precipice Blades
+- Toxic
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Leech Seed
+- Block
+- Iron Defense
+- Rest
+
+Salamence-Mega @ Salamencite
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Roost
+- Double-Edge
+- Dragon Dance
+- Outrage

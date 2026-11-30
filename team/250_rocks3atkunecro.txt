@@ -1,0 +1,55 @@
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 132 Def / 124 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Thunder Wave
+- Stealth Rock
+- Recover
+
+Scizor-Mega (M) @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 184 Def / 76 SpD
+Impish Nature
+- Curse
+- U-turn
+- Bullet Punch
+- Roost
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 236 SpA / 20 Spe
+Modest Nature
+IVs: 0 Atk
+- Thunder Wave
+- Hex
+- Draco Meteor
+- Defog
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Glare
+- Substitute
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 12 HP / 252 Atk / 88 SpD / 156 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Smack Down
+- Substitute

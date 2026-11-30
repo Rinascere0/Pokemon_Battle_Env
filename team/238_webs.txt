@@ -1,0 +1,54 @@
+Ribombee @ Focus Sash
+Ability: Sweet Veil
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+- Moonblast
+- Sticky Web
+- Stun Spore
+- U-turn
+
+Landorus @ Focus Sash
+Ability: Sheer Force
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Gravity
+- Earthquake
+- Explosion
+
+Arceus @ Life Orb
+Ability: Multitype
+EVs: 168 HP / 252 Atk / 88 Spe
+Adamant Nature
+- Swords Dance
+- Shadow Claw
+- Frustration
+- Extreme Speed
+
+Yveltal @ Metronome
+Ability: Dark Aura
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Taunt
+- Disable
+- Dark Pulse
+- Oblivion Wing
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 64 Atk / 252 SpA / 192 Spe
+Rash Nature
+- Eruption
+- Fire Blast
+- Precipice Blades
+- Hidden Power [Ice]
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Photon Geyser
+- Outrage
+- Earthquake

@@ -1,0 +1,57 @@
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Atk / 252 SpD
+Careful Nature
+- Spikes
+- Leech Seed
+- Toxic
+- Bullet Seed
+
+Toxapex @ Rocky Helmet
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Haze
+- Scald
+- Recover
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 104 HP / 252 Def / 152 Spe
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Hex
+- Will-O-Wisp
+- Rest
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 248 HP / 172 Def / 88 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Will-O-Wisp
+- Ice Beam
+
+Tyranitar @ Tyranitarite
+Ability: Sand Stream
+EVs: 216 HP / 252 Atk / 40 Spe
+Adamant Nature
+- Stealth Rock
+- Crunch
+- Pursuit
+- Rest
+
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 252 Def / 252 SpD / 4 Spe
+Careful Nature
+IVs: 0 Atk
+- Confide
+- Toxic
+- Soft-Boiled
+- Heal Bell

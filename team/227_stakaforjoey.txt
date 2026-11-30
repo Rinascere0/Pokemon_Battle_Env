@@ -1,0 +1,57 @@
+Diancie-Mega @ Diancite
+Ability: Magic Bounce
+EVs: 252 HP / 160 Def / 96 Spe
+Bold Nature
+- Stealth Rock
+- Trick Room
+- Diamond Storm
+- Moonblast
+
+Stakataka @ Groundium Z
+Ability: Beast Boost
+EVs: 252 HP / 252 Atk / 4 SpD
+Lonely Nature
+IVs: 13 Def / 0 Spe
+- Trick Room
+- Gyro Ball
+- Earthquake
+- Stone Edge
+
+Cresselia @ Mental Herb
+Ability: Levitate
+EVs: 252 HP / 4 SpA / 252 SpD
+Sassy Nature
+IVs: 0 Atk
+- Lunar Dance
+- Trick Room
+- Toxic
+- Moonlight
+
+Necrozma-Dusk-Mane @ Weakness Policy
+Ability: Prism Armor
+EVs: 252 HP / 252 Atk / 4 SpD
+Brave Nature
+- Trick Room
+- Sunsteel Strike
+- Photon Geyser
+- Swords Dance
+
+Palkia @ Life Orb
+Ability: Pressure
+EVs: 248 HP / 252 SpA / 8 SpD
+Quiet Nature
+IVs: 0 Atk / 0 Spe
+- Hydro Pump
+- Spacial Rend
+- Fire Blast
+- Trick Room
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 4 HP / 252 Atk / 252 SpA
+Quiet Nature
+IVs: 0 Spe
+- Eruption
+- Swords Dance
+- Stone Edge
+- Precipice Blades

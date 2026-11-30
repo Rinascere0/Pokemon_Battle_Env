@@ -1,0 +1,54 @@
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Earthquake
+- Roost
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Leech Seed
+- Substitute
+- Flame Charge
+- Toxic
+
+Rayquaza @ Life Orb
+Ability: Air Lock
+EVs: 216 Atk / 40 SpA / 252 Spe
+Lonely Nature
+- Dragon Dance
+- Draco Meteor
+- Dragon Ascent
+- Extreme Speed
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Defog
+- Recover
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 36 HP / 252 Atk / 220 Spe
+Adamant Nature
+- Swords Dance
+- Rock Polish
+- Sunsteel Strike
+- Earthquake
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 144 Def / 112 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roar

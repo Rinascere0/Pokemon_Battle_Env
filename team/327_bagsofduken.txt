@@ -1,0 +1,57 @@
+Sceptile-Mega @ Sceptilite
+Ability: Lightning Rod
+EVs: 120 Atk / 252 SpA / 136 Spe
+Naive Nature
+- Grass Knot
+- Earthquake
+- Rock Slide
+- Dragon Pulse
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 248 HP / 76 Def / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Foul Play
+- Toxic
+- Taunt
+- Roost
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 SpA / 100 SpD / 156 Spe
+Mild Nature
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+- Rock Polish
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Fleur Cannon
+- Volt Switch
+- Heal Bell
+- Heart Swap
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Ice Beam
+- Judgment
+- Defog
+- Recover
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Photon Geyser
+- Heat Wave
+- Power Gem
+- Stealth Rock

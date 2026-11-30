@@ -1,0 +1,57 @@
+Kyogre @ Blue Orb
+Ability: Drizzle
+EVs: 96 HP / 252 SpA / 160 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Origin Pulse
+- Water Spout
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 120 Def / 136 Spe
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Ice Beam
+- Judgment
+- Recover
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 116 Def / 140 SpD
+Impish Nature
+- Precipice Blades
+- Stealth Rock
+- Stone Edge
+- Toxic
+
+Scizor (M) @ Scizorite
+Ability: Light Metal
+EVs: 252 HP / 60 Atk / 196 SpD
+Sassy Nature
+IVs: 29 Spe
+- Bullet Punch
+- Defog
+- Roost
+- U-turn
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 24 HP / 96 Def / 212 SpA / 176 Spe
+Modest Nature
+IVs: 0 Atk
+- Aromatherapy
+- Hidden Power Fire
+- Moonblast
+- Toxic
+
+Yveltal @ Darkinium Z
+Ability: Dark Aura
+EVs: 244 HP / 112 Atk / 68 SpD / 84 Spe
+Jolly Nature
+- Foul Play
+- Roost
+- Sucker Punch
+- Toxic

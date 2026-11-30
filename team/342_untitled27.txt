@@ -1,0 +1,56 @@
+Toxapex @ Shed Shell
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Recover
+- Haze
+- Scald
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 248 HP / 68 Def / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Judgment
+- Recover
+- Ice Beam
+
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 80 SpD / 180 Spe
+Timid Nature
+IVs: 0 Atk
+- Roar
+- Toxic
+- Grass Knot
+- Recover
+
+Zygarde-Complete @ Dragonium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Thousand Arrows
+- Dragon Dance
+- Outrage
+- Substitute
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 248 HP / 8 Atk / 252 SpD
+Careful Nature
+- Sunsteel Strike
+- Morning Sun
+- Stealth Rock
+- Toxic
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Close Combat
+- Pursuit
+- Shadow Sneak
+- Spectral Thief

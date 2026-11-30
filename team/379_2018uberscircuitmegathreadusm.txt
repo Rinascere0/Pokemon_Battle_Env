@@ -1,0 +1,55 @@
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Photon Geyser
+- Stealth Rock
+- Power Gem
+- Heat Wave
+
+Arceus-Grass @ Meadow Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Grass Knot
+- Will-O-Wisp
+- Recover
+- Ice Beam
+
+Excadrill @ Groundium Z
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Rapid Spin
+- Swords Dance
+- Iron Head
+- Earthquake
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Coil
+- Toxic
+- Thousand Arrows
+- Rest
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 204 Def / 52 SpD
+Careful Nature
+- Toxic
+- Defog
+- Sacred Fire
+- Recover
+
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Stone Edge
+- Low Kick
+- Crunch
+- Pursuit

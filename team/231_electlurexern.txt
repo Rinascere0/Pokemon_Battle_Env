@@ -1,0 +1,55 @@
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Spikes
+- Toxic
+- Bullet Seed
+- Leech Seed
+
+Xerneas @ Electrium Z
+Ability: Fairy Aura
+EVs: 96 HP / 252 SpA / 160 Spe
+Modest Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunder
+- Moonblast
+- Aromatherapy
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 HP / 160 Def / 96 Spe
+Jolly Nature
+- Frustration
+- Dragon Tail
+- Toxic
+- Roost
+
+Necrozma-Dusk-Mane @ Life Orb
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Sunsteel Strike
+- Earthquake
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 168 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 100 Atk / 252 Def / 156 Spe
+Adamant Nature
+- Defog
+- Earthquake
+- Dragon Tail
+- Shadow Sneak

@@ -1,0 +1,54 @@
+Scizor-Mega @ Scizorite
+Ability: Technician
+EVs: 248 HP / 48 Atk / 212 SpD
+Careful Nature
+- Pursuit
+- U-turn
+- Bullet Punch
+- Roost
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 56 Atk / 200 SpA / 252 Spe
+Rash Nature
+- Calm Mind
+- Ice Beam
+- Origin Pulse
+- Liquidation
+
+Shaymin-Sky @ Normalium Z
+Ability: Serene Grace
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Celebrate
+- Air Slash
+- Seed Flare
+- Healing Wish
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 176 Atk / 52 Def / 88 SpD / 192 Spe
+Impish Nature
+- Swords Dance
+- Precipice Blades
+- Toxic
+- Stone Edge
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 8 Atk / 152 Def / 96 Spe
+Timid Nature
+- Judgment
+- Stealth Rock
+- Recover
+- Stone Edge
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 100 Atk / 252 Def / 156 Spe
+Impish Nature
+- Shadow Sneak
+- Dragon Tail
+- Thunder Wave
+- Defog

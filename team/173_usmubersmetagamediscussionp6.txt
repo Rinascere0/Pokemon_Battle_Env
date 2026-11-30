@@ -1,0 +1,57 @@
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Refresh
+- Judgment
+
+Toxapex @ Wacan Berry
+Ability: Regenerator
+EVs: 248 HP / 244 Def / 16 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Toxic Spikes
+- Haze
+- Recover
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Leech Seed
+- Heavy Slam
+- Toxic
+- Protect
+
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 76 Def / 4 SpD / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Roost
+- Draco Meteor
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 216 SpA / 96 SpD / 196 Spe
+Mild Nature
+- Stealth Rock
+- Precipice Blades
+- Overheat
+- Hidden Power [Ice]

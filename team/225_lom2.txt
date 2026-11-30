@@ -1,0 +1,57 @@
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Thunder Wave
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Thunder Wave
+- Hex
+
+Stakataka @ Groundium Z
+Ability: Beast Boost
+EVs: 252 HP / 252 Atk / 4 SpD
+Lonely Nature
+IVs: 13 Def / 0 Spe
+- Trick Room
+- Gyro Ball
+- Earthquake
+- Stone Edge
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 SpA / 252 SpD
+Sassy Nature
+IVs: 0 Atk
+- Heal Bell
+- Heart Swap
+- Pain Split
+- Fleur Cannon
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Impish Nature
+- Swords Dance
+- Precipice Blades
+- Rock Tomb
+- Rest

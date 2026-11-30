@@ -1,0 +1,56 @@
+Zygarde @ Groundium Z
+Ability: Power Construct
+EVs: 12 HP / 216 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Dragon Tail
+- Thousand Arrows
+- Substitute
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunder
+- Shadow Ball
+- Sludge Wave
+- Hidden Power [Ice]
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 88 Atk / 252 SpA / 168 Spe
+Mild Nature
+- Precipice Blades
+- Rock Tomb
+- Overheat
+- Stone Edge
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Judgment
+- Ice Beam
+- Recover
+
+Necrozma-Dusk-Mane @ Weakness Policy
+Ability: Prism Armor
+EVs: 252 HP / 252 Atk / 4 SpD
+Brave Nature
+- Trick Room
+- Earthquake
+- Sunsteel Strike
+- Swords Dance
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 248 HP / 204 Def / 56 SpD
+Relaxed Nature
+IVs: 0 Spe
+- Toxic
+- Defog
+- Sacred Fire
+- Roar

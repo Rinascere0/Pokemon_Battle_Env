@@ -1,0 +1,56 @@
+Yveltal @ Metronome
+Ability: Dark Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Oblivion Wing
+- Taunt
+- Substitute
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Water Spout
+- Origin Pulse
+- Thunder
+- Ice Beam
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 68 Atk / 252 SpA / 188 Spe
+Rash Nature
+- Rock Polish
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 248 HP / 68 SpD / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Earth Power
+- Recover
+- Defog
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Toxic
+- Stealth Rock
+- Earthquake
+- Morning Sun
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Glare
+- Thousand Arrows
+- Dragon Tail
+- Rest

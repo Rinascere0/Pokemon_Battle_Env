@@ -1,0 +1,58 @@
+Sableye-Mega @ Sablenite
+Ability: Magic Bounce
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Foul Play
+- Recover
+- Protect
+- Toxic
+
+Arceus-Fire @ Firium Z
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Flamethrower
+- Calm Mind
+- Recover
+- Roar
+
+Toxapex @ Shed Shell
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Toxic Spikes
+- Recover
+- Knock Off
+- Haze
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Bold Nature
+IVs: 0 Atk
+- Aromatherapy
+- Soft-Boiled
+- Toxic
+- Stealth Rock
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 244 Def / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Roost
+- Whirlwind
+- Toxic
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Bold Nature
+IVs: 0 Atk
+- Rest
+- Defog
+- Roar
+- Toxic

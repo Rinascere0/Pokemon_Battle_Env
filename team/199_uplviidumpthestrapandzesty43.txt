@@ -1,0 +1,55 @@
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 144 SpD / 112 Spe
+Careful Nature
+- Swords Dance
+- Sunsteel Strike
+- Photon Geyser
+- Morning Sun
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Precipice Blades
+- Stealth Rock
+- Swords Dance
+- Dragon Tail
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Timid Nature
+- Foul Play
+- Toxic
+- U-turn
+- Defog
+
+Marshadow @ Choice Band
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Pursuit
+
+Lunala @ Lunalium Z
+Ability: Shadow Shield
+EVs: 56 HP / 252 SpA / 200 Spe
+Modest Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Psyshock
+- Calm Mind
+- Roost
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Calm Mind

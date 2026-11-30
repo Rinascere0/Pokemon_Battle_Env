@@ -1,0 +1,54 @@
+Landorus @ Focus Sash
+Ability: Sheer Force
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Explosion
+- Earthquake
+- Gravity
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 48 HP / 252 SpA / 208 Spe
+Modest Nature
+IVs: 0 Atk
+- Eruption
+- Fire Blast
+- Hidden Power [Ice]
+- Earth Power
+
+Zekrom @ Choice Band
+Ability: Teravolt
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Outrage
+- Bolt Strike
+- Dragon Claw
+- Volt Switch
+
+Lucario-Mega @ Lucarionite
+Ability: Adaptability
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Meteor Mash
+- Bullet Punch
+
+Arceus @ Normalium Z
+Ability: Multitype
+EVs: 168 HP / 252 Atk / 88 Spe
+Adamant Nature
+- Swords Dance
+- Giga Impact
+- Extreme Speed
+- Shadow Claw
+
+Ribombee @ Focus Sash
+Ability: Sweet Veil
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+- Moonblast
+- Sticky Web
+- Stun Spore
+- U-turn

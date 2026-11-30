@@ -1,0 +1,54 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 52 Atk / 156 Def / 52 SpD
+Impish Nature
+- Curse
+- Bullet Punch
+- U-turn
+- Roost
+
+Arceus-Ghost @ Ghostium Z
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Swords Dance
+- Shadow Force
+- Stone Edge
+- Substitute
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 152 Def / 104 Spe
+Jolly Nature
+- U-turn
+- Foul Play
+- Defog
+- Toxic
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 252 HP / 4 Def / 252 SpA
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Rest
+- Sleep Talk
+- Moonblast
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Hidden Power [Ice]
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 76 Atk / 252 SpA / 180 Spe
+Mild Nature
+- Stealth Rock
+- Rock Tomb
+- Overheat
+- Precipice Blades
