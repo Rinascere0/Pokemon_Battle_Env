@@ -30,7 +30,14 @@ class Player(ABC):
 
     def wait_team_config_if_needed(self):
         while not self._team_configured:
+            if getattr(self.game, 'end', False):
+                return                  # the game was given up while its teams were waited for
             time.sleep(0.05)
+
+    def game_ended(self):
+        """Whether the game is over for this player.  Its own status alone does not say:
+        a signal that was already on its way can reach it after ``Signal.End`` did."""
+        return self.status == Signal.End or getattr(self.game, 'end', False)
 
     def load_team(self, team):
         self.pkms = team
@@ -65,6 +72,8 @@ class Player(ABC):
         thread.start()
 
     def signal(self, sign):
+        if sign != Signal.End and getattr(self.game, 'end', False):
+            return                      # a game that has ended asks its players for nothing more
         self.status = sign
 
     def get_pivot(self):
@@ -165,6 +174,8 @@ class Player(ABC):
     def mainloop(self):
         while True:
             time.sleep(0.01)
+            if self.game_ended():
+                return
             if self.status == Signal.Move:
                 self.status = Signal.Wait
                 self.game.send(self.pid, self.gen_valid_action())
@@ -174,8 +185,6 @@ class Player(ABC):
             elif self.status == Signal.Switch_in_turn:
                 self.status = Signal.Wait
                 self.game.send(self.pid, self.gen_valid_switch(SwitchType.In_turn), in_turn=True)
-            elif self.status == Signal.End:
-                return
 
     def switch(self, env, pivot, foe=None, withdraw=False):
         if withdraw:
