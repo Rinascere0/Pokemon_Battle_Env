@@ -6,6 +6,16 @@
 
 ## 2026-11-30
 
+### #11 — Elide long names in the switch slots and check the login form before its dialog closes
+
+界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 13 条后半和第 14 条，两处互不相干的局部小改，各一个提交。
+
+- **换人槽的名字（第 13 条后半）**：战斗界面下方的六个换人槽原来 `name[:10]` 硬切，`Landorus-Therian` 显示成 `Landorus-T`。现在放不下就按槽位在图标旁边剩下的宽度省略（`Landorus-…`），放得下就完整显示（`Fletchinder`）；悬停里仍是完整名字。宽度用槽位自己的字体实测，换字体不用改数字。
+- **登录对话框（第 14 条）**：用户名为空、端口不是 1～65535 的整数时，原来是对话框先关掉、主窗口再弹警告，整个表单要重填。现在对话框自己先校验：不过就在字段下面写明原因，对话框保持打开，保留已填的内容并选中要改的那一栏。端口留空仍按 12345。主窗口 `toggle_connection` 里接着做的三段检查随之删掉。
+- 测试：新增 `tests/test_ui_switch_slots.py` 5 个、`tests/test_login_dialog.py` 6 个。在改动前的代码上前者导入失败（没有这个函数），后者 6 个里 5 个失败：对话框带着空的用户名或不合法的端口照样关闭。全套 335 个通过。
+- 离屏渲染看过换人槽那一行和带错误提示的登录对话框。
+- 没有验证的：Windows 真实显示环境下的观感。
+
 ### #10 — Keep the old AIs to the moves the engine still allows
 
 **旧 AI 被锁招时交出非法动作**（原 `PENDING_ISSUES.md` 第 14 条；回归测试在 `tests/test_old_ai.py`，新增 5 个用例）
