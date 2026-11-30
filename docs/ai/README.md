@@ -38,6 +38,7 @@ AI_LEVEL = 'genius-gambler'   # 指定性格：genius-balanced / genius-gambler 
 AI_LEVEL = 'smart'            # 不读的策略 AI
 ```
 
+- 游戏里（`1p` 模式）不用改这一行：开局的设置对话框能在 `genius`、`smart`、`alpha`、`random` 里选，每一局都可以换，`AI_LEVEL` 仍是默认值。`test` 模式和无界面的工具只用 `AI_LEVEL`。
 - `'genius'` 每新建一个电脑玩家抽一次，所以 `test` 模式下两个电脑玩家可能性格不同。抽到哪个会在终端里打印（`player 0 plays genius/gambler`）。
 - 指定性格时大小写和分隔符不限（`Genius-Fox`、`genius_steady` 都可以），直接写性格名（`'gambler'`）也行。写错了抛 `ValueError`。
 - 在代码里：`GeniusPlayer()` 是均衡性格、不随机；`GeniusPlayer(style='gambler')` 换一个性格；`GeniusPlayer(style='steady', read_hurdle=0.03)` 在一个性格的基础上改一项；`SmartPlayer(ai=SmartAI(samples=12, seed=1))` 用自己的采样数。

@@ -35,6 +35,12 @@ WAIT, START,END = 0, 1, 2
 #   'beta'   - BetaPlayer, 'random' - RandomPlayer
 AI_LEVEL = 'genius'
 
+# The levels a player can pick for the computer opponent in the game: the setup
+# dialog of the '1p' mode offers these.  AI_LEVEL stays the default.  'beta' is left
+# out on purpose, it crashes in about four random games out of ten (PENDING_ISSUES.md,
+# issue 76); the genius characters are left out to keep the list short.
+AI_LEVELS = ('genius', 'smart', 'alpha', 'random')
+
 # old switch, kept for existing code: True is the same as AI_LEVEL = 'beta'
 BETA = False
 
@@ -53,21 +59,26 @@ def genius_style(level):
     return level if level in STYLES else None
 
 
-def build_ai():
-    """A new computer player of the level set by ``AI_LEVEL``."""
-    level = 'beta' if BETA else str(AI_LEVEL).lower()
+def build_ai(level=None):
+    """A new computer player of ``level``, the level set by ``AI_LEVEL`` when none is given."""
+    if level is None:
+        level = 'beta' if BETA else str(AI_LEVEL).lower()
+    else:
+        level = str(level).lower()
     try:
         return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer, 'random': RandomPlayer}[level]()
     except KeyError:
         pass
     style = genius_style(level)
     if style is None:
-        raise ValueError('unknown AI_LEVEL: %r (genius, genius-<character>, smart, alpha, beta, random)'
-                         % (AI_LEVEL,))
+        raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random)'
+                         % (level,))
     return GeniusPlayer(style=style)
 
 class Game:
-    def __init__(self, game_id=0,mode='test'):
+    def __init__(self, game_id=0,mode='test', ai_level=None):
+        """``ai_level`` is how strong the computer players are (see ``build_ai``);
+        ``None`` leaves that to ``AI_LEVEL``, as before."""
         self.env = Env()
         self.log = BattleLog(self, save_log, mode)
         self.utils = Utils(self.log)
@@ -92,12 +103,12 @@ class Game:
             self.add_player(myPlayer())
             self.game_nums = 1
         elif mode != 'online':
-            self.add_player(build_ai())
+            self.add_player(build_ai(ai_level))
             if mode == '1p':
                 self.add_player(myPlayer())
                 self.game_nums = 1
             else:
-                self.add_player(build_ai())
+                self.add_player(build_ai(ai_level))
                 self.game_nums = game_nums
         else:
             self.game_nums = 1

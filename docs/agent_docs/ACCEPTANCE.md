@@ -144,9 +144,11 @@ EOF
 
 ### 5.7 界面和联机
 
-`main/client_ui.py` 只有一部分自动化测试：`tests/test_ui_client.py` 和 `tests/test_ui_status.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机和场上状态的显示。`main/server.py`、`main/client.py`、`main/ui_player.py`、`main/team_selection.py`、`main/login_diag.py` 没有自动化测试。动到了就：
+`main/client_ui.py`、`main/client.py` 和 `main/team_selection.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py` 和 `tests/test_ui_setup.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示和开局的设置流程。`main/server.py`、`main/ui_player.py`、`main/login_diag.py` 没有自动化测试。动到了就：
 
-- 有自动化测试的部分，跑上面两个模块；改了界面的观感，另外离屏渲染截图看一眼。
+- 有自动化测试的部分，跑上面三个模块；改了界面的观感，另外离屏渲染截图看一眼。
+- 测试里凡是会弹出对话框的调用，都要放在"把对话框换成桩"的那个作用域里面执行。真实的对话框是模态的，离屏下没有人去点它，测试会一直停在那里。桩要接受任意的关键字参数。
+- 对局类的用例不要用随机预置队伍：`team/41` 解析不了，抽到它时线程直接退出，用例只能等到超时。`tests/test_ui_setup.py` 的 `loadable_team()` 给的是一套一定解析得了的预置队伍。
 - 做启动冒烟：进程能起来，不抛异常。
 - 请用户在界面上把涉及的路径走一遍。
 - 汇报里写明哪部分没有自动化验证。
