@@ -11,7 +11,6 @@
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
 | 1 | Nightmare 一用就崩 | 崩溃 | 无 |
-| 2 | Tough Claws 的宝可梦混乱自击时崩溃 | 崩溃 | `team/17` |
 | 3 | 极巨化形态体重为 0，Heavy Slam 除零 | 崩溃 | 无（没有极巨化目标） |
 | 4 | `team/41` 解析失败 | 崩溃 | 41 号本身 |
 | 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
@@ -31,10 +30,8 @@
 | 21 | Toxic Boost 的宝可梦用物理招就崩 | 崩溃 | 无 |
 | 22 | Normalize 的宝可梦用任何招式都崩 | 崩溃 | 无 |
 | 23 | Harvest 的宝可梦吃过树果后回合结束就崩 | 崩溃 | 无 |
-| 24 | Future Sight / Doom Desire 一用就崩 | 崩溃 | 无 |
-| 25 | Baneful Bunker 被接触招式打到时崩 | 崩溃 | 无 |
+| 24 | Future Sight / Doom Desire 当回合就打中，两回合后不再结算（一用就崩的部分已修，见 #17） | 规则错误 | 无 |
 | 26 | 幻术的宝可梦受间接伤害时崩 | 崩溃 | 无 |
-| 27 | Z-Memento、Z-Parting Shot 崩溃 | 崩溃 | 无 |
 | 28 | Encore 结束后仍被锁在原来那一招 | 规则错误 | 1 套 |
 | 29 | Destiny Bond 用过之后一直有效 | 规则错误 | 无 |
 | 30 | Lock-On / Mind Reader 没有效果 | 规则错误 | 无 |
@@ -101,15 +98,6 @@
 - 连带：这一处修好后还有第二个问题。醒着的宝可梦身上若带着噩梦，回合结束照样扣 1/4 HP。这一条是给醒着的 Snorlax 直接设上噩梦验证的。
 - 验证：Gengar 对睡着的 Snorlax 用 Nightmare。
 
-### 2. Tough Claws 的宝可梦混乱自击时崩溃
-
-- 症状：抛 `TypeError: argument of type 'NoneType' is not iterable`。
-- 位置：`main/utils.py`，`Utils.calc_dmg`。`flag = move['flags']` 之后有 `'contact' in flag`，而混乱自击用的 `ConfusionHit` 的 `flags` 是 `None`。
-- 规则：Tough Claws 只增强接触类招式，和混乱自击无关。
-- 影响：预置队伍 `team/17` 带 Tough Claws，要它同时处于混乱才会触发。
-- 连带：Mega Launcher、Strong Jaw、Reckless 读 `flag` 的写法相同，按代码看也会崩，没有单独验证。
-- 验证：Binacle（Tough Claws）带着混乱，固定随机数抽到自击时使用 Slash。
-
 ### 3. 极巨化形态体重为 0，Heavy Slam 除零
 
 - 症状：对 `*-Gmax` 形态用 Heavy Slam 或 Heat Crash，抛 `ZeroDivisionError: division by zero`。
@@ -163,21 +151,14 @@
 - 影响：预置队伍里没有。
 - 验证：Mew 带 Harvest 和 Sitrus Berry，被打到半血以下、吃过树果之后的那个回合结束。
 
-### 24. Future Sight / Doom Desire 一用就崩
+### 24. Future Sight / Doom Desire 当回合就打中，两回合后不再结算
 
-- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'future'`。
-- 位置：`main/pokemon.py`，`Pokemon.add_future`。`self.future` 只在 `reset()`（换下）里初始化，`__init__` 里没有；也没有任何代码结算它。
-- 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定。
+- 症状：用 Future Sight 或 Doom Desire 的当回合，对方立刻掉血；两回合之后什么也不发生。Xatu 对满血的 Magikarp 用 Future Sight，当回合就打掉 100%；Mew 对 Magikarp 用 Doom Desire，当回合打掉 62.3%，提示效果不好；对恶系的 Absol 用 Future Sight，当回合提示没有效果。
+- 位置：`main/utils.py`，`Utils.effect_move`：先用 `target.add_future(...)` 把招式记下，接着按普通攻击招式的流程当回合结算伤害，属性相性照常算。`Pokemon.add_future` 记下的东西（`main/pokemon.py`，字典的键还写成了内置函数 `round`）之后没有代码去读，只有换下时的 `reset()` 把它清空。
+- 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定；用的当回合不造成伤害。
 - 影响：预置队伍里没有。
-- 验证：Mew 用 Future Sight。
-
-### 25. Baneful Bunker 被接触招式打到时崩
-
-- 症状：用 Baneful Bunker 的当回合，对方用接触招式来打，抛 `TypeError: add_status() missing 1 required positional argument: 'env'`。
-- 位置：`main/utils.py`，`Utils.check_useful` 的守住判定，`user.add_status('psn')` 少传了 `env`。
-- 规则：守住的那一回合，用接触招式攻击的一方中毒。
-- 影响：预置队伍里没有。
-- 验证：Mew 用 Baneful Bunker，对方用 Tackle。
+- 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
+- 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`self.future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
 
 ### 26. 幻术的宝可梦受间接伤害时崩
 
@@ -186,14 +167,6 @@
 - 规则：幻术只在被招式直接造成伤害时解除；中毒、灼伤、天气、反伤这类间接伤害不解除。
 - 影响：预置队伍里没有。Zoroark 一中毒或一碰上沙暴，对局就卡死。
 - 验证：Snorlax 带 Illusion，被下了毒，回合结束即崩。
-
-### 27. Z-Memento、Z-Parting Shot 崩溃
-
-- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'slotCondition'`。
-- 位置：`main/utils.py`，`Utils.resolve_move` 里 Z 力量效果 `healreplacement` 的分支，`user.slotCondition['heal'] = True`。这个状态记在 `env.slot_condition` 里，宝可梦身上没有这个属性。
-- 规则：Z-Memento、Z-Parting Shot 在原有效果之外，让之后换上来的宝可梦回满 HP 并解除异常。
-- 影响：预置队伍里没有。
-- 验证：Mew 带 Parting Shot，用 Z-Parting Shot。
 
 ## 二、规则错误
 
@@ -389,6 +362,7 @@
 - 位置：`main/utils.py`。Baton Pass 的分支写成了 `'Boton Pass'`，等于没有。Parting Shot 在引擎里没有任何处理，招式数据里的 `selfSwitch` 没有代码读。Healing Wish / Lunar Dance 先在 `resolve_move` 开头让使用者倒下，走不到后面写 `slotCondition` 的地方。
 - 规则：Baton Pass 换人，并把能力等级和大部分回合内状态传给换上来的宝可梦。Parting Shot 让对方的攻击、特防各降 1 级，然后换人。Healing Wish / Lunar Dance 的使用者倒下，之后换上来的宝可梦回满 HP 并解除异常，Lunar Dance 还回复 PP。
 - 影响：预置队伍 4 套带 Healing Wish。
+- 连带：Z-Parting Shot 的 Z 效果（之后换上来的宝可梦回满 HP 并解除异常）原先一用就崩，#17 补上了，记在这一方的场地状态里，下一次换人时结算。换人本身仍然没有实现（本条）。
 - 验证：分别用这四招。Baton Pass 后场上的还是原来那只；Parting Shot 后对方的攻击、特防等级都是 0；Healing Wish / Lunar Dance 后这一侧的 slot condition 是空的。
 
 ### 42. Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果

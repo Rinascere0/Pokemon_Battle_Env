@@ -6,6 +6,37 @@
 
 ## 2026-11-30
 
+### #17 — Fix six engine crashes met when other teams are played
+
+**六个一用就崩的地方**（2026-11-30 给导入的队伍做对局扫描时发现；回归测试在 `tests/test_engine_moves.py` 和 `tests/test_engine_abilities.py`，新增 9 个用例。原来的 51 套预置队伍里只有第一条碰得到，所以之前的整体验证没有遇到别的；#8 之后设置对话框可以粘贴任意 Showdown 文本，玩家现在就会碰到。同一个扫描里的第七个，能力树果，记在 #13。）
+
+- **混乱自击（原 `PENDING_ISSUES.md` 第 2 条，已删）**
+  - 症状：带 Tough Claws 的宝可梦混乱时打到自己，对局就崩，抛 `TypeError: argument of type 'NoneType' is not iterable`。
+  - 原因：自击按 `ConfusionHit` 这个招式结算，它没有 `flags`，`Utils.calc_dmg` 里对它做 `'contact' in flag`。
+  - 修复后：没有 `flags` 就当空的。原条目说 Strong Jaw、Reckless、Mega Launcher 读 `flag` 的写法相同、按代码看也会崩，这次验证了，四者都崩，现在都不崩。自击不是接触招式，Tough Claws 不给它加成。
+- **Future Sight（原第 24 条的崩溃部分）**
+  - 症状：首发还没有换过时，第一次对它用 Future Sight 就崩，抛 `AttributeError: 'Pokemon' object has no attribute 'future'`。
+  - 原因：`Pokemon.future` 只在换下时的 `reset()` 里初始化，`__init__` 里没有。
+  - 修复后：在 `__init__` 里初始化。这一条剩下的规则错误（当回合就打中对方，两回合后不再结算）还留在清单里，条目按复核的结果重写了。
+- **Baneful Bunker（原第 25 条，已删）**
+  - 症状：用 Baneful Bunker 的当回合，对方用接触招式来打就崩，抛 `TypeError: Pokemon.add_status() missing 1 required positional argument: 'env'`。
+  - 原因：给攻击方下毒时少传了 `env`。
+  - 修复后：用接触类特性下毒时的同一个调用，攻击方中毒，对局继续；不接触的招式照旧被守住，谁也不中毒。
+- **阿尔宙斯带 Z 纯晶**
+  - 症状：带 Z 纯晶的阿尔宙斯构造不出来，抛 `KeyError: 'Normalium Z'`。
+  - 原因：多属性（Multitype）只跟石板走，代码却把 Z 纯晶也拿去查石板的表。
+  - 修复后：只查石板，带 Z 纯晶的阿尔宙斯保持普通系。
+- **Z-Memento、Z-Parting Shot（原第 27 条，已删）**
+  - 症状：一用就崩，抛 `AttributeError: 'Pokemon' object has no attribute 'slotCondition'`。
+  - 原因：Z 效果记在了宝可梦身上一个不存在的属性里。
+  - 修复后：记在这一方的场地状态里，之后换上来的宝可梦回满 HP 并解除异常。Parting Shot 自己的效果（降能力和换人）仍然没有实现，见清单第 41 条。
+- **Mega 进化**
+  - 症状：魔法空间、笨拙或查封生效的回合里下 Mega 进化的指令，或者石头已经被拍落之后，抛 `TypeError: 'NoneType' object is not subscriptable`。
+  - 原因：`mega_evolve()` 从 `item` 里读石头名字末尾的 X 或 Y，这三者会让它当回合为空，拍落之后也没有了。
+  - 修复后：从 `base_item` 读，Mega 石不受这三者影响；手里没有石头时，这个指令按普通招式打出去。
+- 验证：全套 360 个通过（原来 351 个，加上本次 9 个），冒烟 1a、1b、2a、2b 通过。原来的预置队伍行为不变：能用的 49 套上，随机对旧 AI 的 300 局、策略 AI 的 24 局语料，改动前后逐局相同。把导入的 152 套 OU 队伍（另一个 PR）叠在本分支和 #13 上，每套 12 局、两种座位共 3648 局：改动之前那一遍扫描记录到的 759 局里崩了 31 局（Future Sight 25、Baneful Bunker 3、能力树果 3）；只有前三个修复时 3648 局里崩了 1 局，是混乱自击；现在没有一局崩，其余 13 局打到回合上限算平局。
+- 没有验证的：阿尔宙斯、Z-Parting Shot、Mega 进化三个是在 Ubers 队伍的对局里遇到的，那一批队伍还没有进仓库；它们在修复之后的对局扫描，留到那批队伍的 PR 里记。
+
 ### #12 — Parse team text with extra blank lines, trailing blanks or Windows line endings
 
 **队伍文本抄得随意一点就加载不了，报错也看不懂**（做 PR #8 的设置对话框时发现；回归测试在 `tests/test_team_text.py`，新增 7 个用例）
