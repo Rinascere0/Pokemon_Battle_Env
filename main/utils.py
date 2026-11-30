@@ -206,7 +206,7 @@ class Utils:
             # activate abilities
             if user.activate:
                 print(user.ability, user.ability == 'trace')
-                if user.ability == 'Transposer':
+                if user.ability == 'Imposter':      # was misspelt "Transposer": no Pokemon has that
                     self.log.add(actor=user, event=user.ability, type=logType.ability)
                     user.transpose(target)
                 if user.ability == 'Trace':

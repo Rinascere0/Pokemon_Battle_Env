@@ -57,7 +57,6 @@
 | 50 | 伤害随机数不是 16 档 | 规则错误 | 每一局 |
 | 51 | Shadow Tag 和 Magnet Pull 不困人 | 规则错误 | 2 套 |
 | 52 | Sturdy 没有实现 | 规则错误 | 无 |
-| 53 | Imposter 没有实现 | 规则错误 | 无 |
 | 54 | Sand Force 无效，也不免疫沙暴伤害 | 规则错误 | 2 套 |
 | 55 | Reckless 无效 | 规则错误 | 无 |
 | 56 | Hustle 不加攻击 | 规则错误 | 无 |
@@ -463,14 +462,6 @@
 - 规则：满 HP 时受到致命攻击会以 1 点 HP 撑住；一击必杀的招式对它无效。
 - 影响：预置队伍里没有。
 - 验证：满血、最大 HP 被调成 10 的 Skarmory（带 Sturdy）吃一记 Close Combat，倒下了；带 Focus Sash 的对照组剩 1 点 HP。
-
-### 53. Imposter 没有实现
-
-- 症状：带 Imposter 的 Ditto 入场后不会变身。
-- 位置：`main/utils.py` 的 `switch_on` 没有这个特性。那里有一个和 `'Transposer'` 比较的分支，图鉴里没有这个特性名。
-- 规则：入场时变身成对方。
-- 影响：预置队伍里没有。Ditto 没有它就是个白板。
-- 验证：Ditto（Imposter）首发对 Shuckle，名字和 `transform` 都没变。
 
 ### 54. Sand Force 无效，也不免疫沙暴伤害
 
