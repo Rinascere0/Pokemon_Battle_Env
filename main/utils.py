@@ -1090,7 +1090,8 @@ class Utils:
 
             if move['name'] == 'Skill Swap':
                 ability = user.set_ability(move='Skill Swap', sub=target.ability)
-                target.set_ability(sub=ability)
+                if ability is not False:   # an ability that cannot be swapped: the move fails, and nobody changes
+                    target.set_ability(sub=ability)
 
             if move['name'] == 'Simple Beam':
                 target.set_ability(move='Simple Beam', sub='Simple')
