@@ -15,6 +15,21 @@
 - `tests/test_rl_training_state.py` 新增 8 个用例，覆盖连续/恢复等价、暖启动后恢复、不兼容数据/日程、原子写失败、缓存一致性、子进程失败、有限重试和超时。全套 253 项通过（后补暖启动用例前）；最终领域测试和独立暂存副本各 32 项通过。CPU/CUDA 恢复与修改前后确定性小语料一致，四项采集/竞技场冒烟通过。
 - 记录实验独立审计及恢复计划：复用已核对的 30000 局数据，保持基线配置，从头重训三个种子并接自动评估。运行产物不加入 Git；未将中断的第 4 epoch 或尚未完成的评估当作扩容结论。
 
+### `ed6899c` — Move art assets out to a pinned PBE_assets submodule
+
+- 素材（`resource/pkm/` 约 167M、`icon.zip`、`bg.png`）迁到独立素材仓库 `PBE_assets`（tag `v1.0.0`），
+  以 submodule 挂在 `resource/assets/`；本仓库只留程序图标 `resource/avatar.png`。2296 个素材文件删除。
+- 命名口径：项目全称 `Pokemon_Battle_Env`，文档简称 **PBE**；素材仓库名 `PBE_assets`。
+- **历史不重写**（用户选定）：旧 clone 仍含旧 blob；分离止住今后膨胀，小 clone 用 partial/shallow 缓解。
+- `client_ui` 新增 `assets_root` 解析器，pkm/bg/icon.zip 改指 submodule；icon 解压缓存留在
+  `resource/icon`（submodule 外）；缺 submodule 时日志给明确提示而非静默空白。
+- README 补 submodule init 步骤与 PBE 简称；`tests/test_ui_client.py` 的 icon 用例改 patch `assets_root`。
+- 素材仓库首提交 amend 清理重复/意外文件：4 个字节相同的 `(1)` 副本、空文件 `type`（pkm 与 back）、
+  多余的 `substitute.png`（gif 已存在）；tag `v1.0.0` 指向清理后的 `35db502`。保留符合命名契约的
+  弯撇号（`farfetch’d`）、双点（`mime-jr..`）、`mr.-mime`、`zygarde-10%` 等文件。
+- 验证：offscreen 6 用例 + 引擎 57 用例全过；smoke 确认 sprites/bg/icon.zip/avatar 从新路径加载。
+- 注意：`.gitmodules` url 现为本地绝对路径，对外分享前需推远端并改 url。
+
 ### `1e0d086` — Fix client UI state machine and auto-extract bundled icons
 
 - 联机 Rematch 原先不清场：旧战斗日志残留、`_replay_snapshots` 跨两局累积、`_replay_auto_saved`
