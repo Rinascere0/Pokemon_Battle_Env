@@ -141,6 +141,20 @@ def None2Zero(x, target=0):
     return target if x is None else float(x)
 
 
+def allowed_move(moves, mask):
+    """The first move ``mask`` still allows, as a plain move action; move 0 when it allows none.
+
+    What the old AIs play when none of their candidates is worth choosing, e.g. a Garchomp locked
+    into Outrage with a Fairy in front of it.  The move has to be one the mask allows, or the engine
+    ends the game on an invalid action.  When nothing is allowed the engine turns move 0 into
+    Struggle (``Player.check_valid_action``).
+    """
+    for move in moves:
+        if mask[move['move_id']]:
+            return {'type': ActionType.Common, 'item': move['move_id']}
+    return {'type': ActionType.Common, 'item': 0}
+
+
 def gen_def_type(attr):
     type_prob = [x<1 for x in Attr_Mat[Attr_dict[attr]]]
     type_id = random.choices(list(range(19)), [p/sum(type_prob) for p in type_prob])[0]

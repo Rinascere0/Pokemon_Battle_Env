@@ -3,7 +3,7 @@ import random
 from data.moves import Moves
 from data.pokedex import pokedex
 #import numpy as np
-from lib.functions import move_to_key, pkm_to_key, get_attr_fac, calc_stat_lv, get_ct
+from lib.functions import move_to_key, pkm_to_key, get_attr_fac, calc_stat_lv, get_ct, allowed_move
 from lib.const import *
 
 
@@ -132,7 +132,9 @@ def find_best_action(team, foe_team, pivot_id, foe_pivot_id, masks, env):
             predict_switch_prob /= 2
     prob = [greedy_move_prob, greedy_switch_prob, predict_move_prob, predict_switch_prob, random_moves_prob, utvs_prob]
     if sum(prob) == 0:
-        return {'type': ActionType.Common, 'item': 0}
+        # nothing is worth choosing (e.g. locked into a move that cannot touch the foe): the first
+        # move the mask still allows
+        return allowed_move(pivot['moves'], masks['move'])
     prob = [p/sum(prob) for p in prob]
 
     action = random.choices(action_space, prob)[0]
