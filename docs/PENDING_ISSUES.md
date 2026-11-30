@@ -561,7 +561,7 @@
 - 位置：`lib/const.py` 的 `z_crystals` 里没有 `Mewnium Z`；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
 - 规则：Mewnium Z（超能力属性 Z 手段）让超属性招式可以点出 Z 版。
 - 影响：预置队伍 138（`team/138_dd_mega_gyarados_np_mewnium_z_mew.txt`）。
-- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 的专属效果（ Psychic Terrain）也不会发生。
+- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 的专属效果（Psychic Terrain）也不会发生。
 - 建议：`z_crystals` 里补 `'Mewnium Z': 'Psychic'`。
 - 验证：`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；或读预置队伍 138，Mew 的 `z_mask` 全 False。
 
