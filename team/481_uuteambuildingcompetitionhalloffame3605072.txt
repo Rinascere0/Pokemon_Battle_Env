@@ -1,0 +1,56 @@
+Terrakion @ Choice Band
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Close Combat
+- Stone Edge
+- Earthquake
+- Quick Attack
+
+Suicune @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Substitute
+- Scald
+- Ice Beam
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 252 HP / 252 Atk / 4 Spe
+Brave Nature
+IVs: 0 Spe
+- Swords Dance
+- Gyro Ball
+- Shadow Claw
+- Shadow Sneak
+
+Rotom-Mow @ Grassium Z
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Leaf Storm
+- Volt Switch
+- Hidden Power [Fire]
+- Defog
+
+Beedrill-Mega @ Beedrillite
+Ability: Adaptability
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Toxic Spikes
+- Pursuit
+- U-turn
+- Poison Jab
+
+Krookodile @ Rocky Helmet
+Ability: Intimidate
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- Taunt

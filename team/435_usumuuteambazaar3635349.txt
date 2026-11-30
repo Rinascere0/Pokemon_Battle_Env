@@ -1,0 +1,57 @@
+Slowbro @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Block
+- Scald
+- Calm Mind
+- Rest
+
+Rotom-Heat @ Iapapa Berry
+Ability: Levitate
+EVs: 236 HP / 20 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Overheat
+- Defog
+- Toxic
+
+Kommo-o @ Rocky Helmet
+Ability: Bulletproof
+EVs: 120 HP / 252 SpA / 136 Spe
+Naive Nature
+- Stealth Rock
+- Clanging Scales
+- Flamethrower
+- Close Combat
+
+Infernape @ Fightinium Z
+Ability: Blaze
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Focus Blast
+- Vacuum Wave
+- Nasty Plot
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psyshock
+- Ice Beam
+- Trick
+
+Beedrill @ Beedrillite
+Ability: Swarm
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- U-turn
+- Poison Jab
+- Toxic Spikes
+- Knock Off

@@ -1,0 +1,55 @@
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def
+Bold Nature
+IVs: 0 Atk
+- Soft-Boiled
+- Toxic
+- Seismic Toss
+- Heal Bell
+
+Alomomola @ Leftovers
+Ability: Regenerator
+EVs: 120 HP / 252 Def / 120 SpD / 16 Spe
+Impish Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 252 Def
+Relaxed Nature
+- Scald
+- Earthquake
+- Recover
+- Haze
+
+Aggron @ Aggronite
+Ability: Sturdy
+EVs: 248 HP / 20 Def / 240 SpD
+Impish Nature
+- Stealth Rock
+- Heavy Slam
+- Earthquake
+- Toxic
+
+Crobat @ Leftovers
+Ability: Infiltrator
+EVs: 248 HP / 8 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Defog
+- Roost
+- Haze
+
+Tentacruel @ Leftovers
+Ability: Liquid Ooze
+EVs: 248 HP / 244 Def / 16 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Sludge Bomb
+- Toxic Spikes
+- Rapid Spin

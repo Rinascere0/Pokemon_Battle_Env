@@ -1,0 +1,57 @@
+Aggron-Mega @ Aggronite
+Ability: Sturdy
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Heavy Slam
+- Fire Punch
+- Earthquake
+
+Primarina @ Leftovers
+Ability: Torrent
+EVs: 56 HP / 232 SpA / 220 Spe
+Modest Nature
+IVs: 0 Atk
+- Moonblast
+- Scald
+- Psychic
+- Substitute
+
+Rotom-Heat @ Leftovers
+Ability: Levitate
+EVs: 232 HP / 4 Def / 24 SpA / 248 Spe
+Timid Nature
+IVs: 0 Atk
+- Overheat
+- Volt Switch
+- Toxic
+- Defog
+
+Amoonguss @ Rocky Helmet
+Ability: Regenerator
+EVs: 252 HP / 172 Def / 72 SpD / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Spore
+- Sludge Bomb
+- Giga Drain
+- Hidden Power [Fire]
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- Knock Off
+- Pursuit
+- Crunch
+
+Latias (F) @ Dragonium Z
+Ability: Levitate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Draco Meteor
+- Psyshock
+- Hidden Power [Fire]

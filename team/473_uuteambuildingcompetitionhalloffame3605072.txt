@@ -1,0 +1,57 @@
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 212 Def / 44 Spe
+Bold Nature
+IVs: 0 Atk
+- Calm Mind
+- Rest
+- Scald
+- Ice Beam
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 80 Def / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Heal Bell
+- Defog
+- Air Slash
+- Roost
+
+Magneton @ Choice Scarf
+Ability: Magnet Pull
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Hidden Power [Fire]
+- Flash Cannon
+
+Rhyperior @ Rocky Helmet
+Ability: Solid Rock
+EVs: 248 HP / 16 Atk / 244 SpD
+Careful Nature
+- Stealth Rock
+- Ice Punch
+- Stone Edge
+- Earthquake
+
+Latias (F) @ Electrium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Psyshock
+- Thunder
+- Draco Meteor
+
+Muk-Alola @ Assault Vest
+Ability: Poison Touch
+EVs: 204 Atk / 180 SpD / 124 Spe
+Adamant Nature
+- Knock Off
+- Gunk Shot
+- Pursuit
+- Shadow Sneak

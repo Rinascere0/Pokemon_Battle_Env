@@ -1,0 +1,57 @@
+Lucario (M) @ Steelium Z
+Ability: Inner Focus
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Aura Sphere
+- Flash Cannon
+- Nasty Plot
+- Vacuum Wave
+
+Hydreigon (M) @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Dark Pulse
+- Defog
+- Draco Meteor
+- U-turn
+
+Manectric (M) @ Manectite
+Ability: Lightning Rod
+EVs: 96 HP / 56 Def / 128 SpA / 228 Spe
+Modest Nature
+IVs: 0 Atk
+- Flamethrower
+- Hidden Power Grass
+- Signal Beam
+- Volt Switch
+
+Nidoqueen @ Life Orb
+Ability: Sheer Force
+EVs: 128 HP / 252 SpA / 128 Spe
+Modest Nature
+IVs: 0 Atk
+- Earth Power
+- Ice Beam
+- Sludge Wave
+- Stealth Rock
+
+Primarina (M) @ Leftovers
+Ability: Torrent
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Rest
+- Scald
+- Sleep Talk
+
+Scizor (M) @ Choice Band
+Ability: Technician
+EVs: 212 HP / 252 Atk / 44 Spe
+Adamant Nature
+- Bullet Punch
+- Pursuit
+- Superpower
+- U-turn

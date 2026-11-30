@@ -1,0 +1,57 @@
+Altaria-Mega @ Altarianite
+Ability: Natural Cure
+EVs: 188 HP / 128 SpA / 192 Spe
+Modest Nature
+IVs: 0 Atk
+- Hyper Voice
+- Ice Beam
+- Fire Blast
+- Roost
+
+Snorlax @ Leftovers
+Ability: Thick Fat
+EVs: 252 HP / 76 Def / 180 SpD
+Careful Nature
+- Curse
+- Rest
+- Sleep Talk
+- Frustration
+
+Infernape @ Rocky Helmet
+Ability: Blaze
+EVs: 252 HP / 184 Def / 72 Spe
+Timid Nature
+- Flamethrower
+- Slack Off
+- Will-O-Wisp
+- Vacuum Wave
+
+Bronzong @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Psywave
+- Toxic
+- Protect
+- Stealth Rock
+
+Rotom-Mow @ Grassium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Leaf Storm
+- Defog
+- Hidden Power [Ice]
+
+Nidoking @ Choice Scarf
+Ability: Sheer Force
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Earth Power
+- Ice Beam
+- Sleep Talk

@@ -4,11 +4,11 @@
 
 每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
 
-第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。这份清单不代表引擎的全部问题。
+第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。这份清单不代表引擎的全部问题。
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -86,8 +86,13 @@
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
-| 82 | 六种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 98 套 |
+| 82 | 八种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 101 套 |
 | 83 | AlphaPlayer 被迫换人时找不到能上场的队员，就换到 0 号位 | AI | —（ubers 预置的旧 AI 对局里 0.26%） |
+| 84 | Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果 | 规则错误 | 43 套 |
+| 85 | Heal Block 没有效果 | 规则错误 | 1 套（UU） |
+| 86 | Magnet Rise 用过之后，不换下场就不会失效 | 规则错误 | 3 套（UU） |
+| 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
+| 88 | 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记 | 规则错误 | 29 套 |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -347,6 +352,23 @@
 - 影响：预置队伍 5 套带这两招。Smart AI 对这一点的判断和引擎不一致，见第 67 条。
 - 验证：第 1 回合 Mew 主动换上另一只 Mew，第 2 回合用 Fake Out，失败。两个对照：首发在第 1 回合用，命中；首发放倒之后替补上场，下一回合用，命中。U-turn、Dragon Tail 这类招式带来的换人走的是同一条路，没有单独验证。
 
+### 86. Magnet Rise 用过之后，不换下场就不会失效
+
+- 症状：Magnet Rise 的地面免疫应该只管 3 回合。引擎里 `magnetrise` 一用就设成 5，之后没有任何地方把它减下去：连吃 6 回合 Earthquake 都是"没有效果"，第 8 回合末还是 5。换下场再上场才清掉。
+- 位置：`main/pokemon.py` 的 `add_vstate` 按招式数据里的 `condition.duration` 把它设成 5；`end_turn` 只给 `lib/const.py` 的 `vstatus_turn` 名单里的状态每回合减 1，名单里没有 `magnetrise`；`lib/functions.py` 的 `imm_ground` 只要它不是 0 就给地面免疫。Telekinesis 是同一个机理，也不在名单里（读代码，没有单独验证）。
+- 规则：使用后的 3 回合内（含当回合）不受地面招式影响，换下场即解除。
+- 影响：预置队伍 3 套（398、411、472 号的 Klefki），UU 预置带进来的。这些对局里，Klefki 只要不换下场就免疫所有地面招式。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。472 号的 Klefki 第一回合用 Magnet Rise，之后每回合铺一次 Spikes，对面的 Excadrill 每回合用 Earthquake：第 2 到第 7 回合都是 `It didn't effect`，Klefki 的 HP 不掉。另一局里每回合读 `magnetrise`，8 回合都是 5；换下场再回来是 0。
+
+### 88. 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记
+
+- 症状：Scizor-Mega、Snorlax 这些非幽灵系的宝可梦用 Curse，自己的攻击、防御 +1、速度 −1 是对的，但对方身上也被记上了一个 `curse` 状态（值 10000），换下场再上场也不清除。这个标记在引擎里不扣血，影响的是看状态的三处：界面把它显示成 Cursed（`main/client_ui.py`），神经网络观测的 volatile 状态一段里有它（`ai/neural/encode.py` 的 `VSTATUS`），Smart AI 的估值把带着它的宝可梦当成每回合掉 1/4 HP，扣 0.25 乘系数（`ai/smart_ai/evaluate.py` 的 `mon_value`）。后三处是读代码。
+- 位置：`main/utils.py` 的 `effect_move`。招式数据里 Curse 带 `volatileStatus: 'Curse'`，变化招式的通用分支 `if 'volatileStatus' in move` 不看使用者的属性就给 `target` 加上；前面按招式名分支的那一段（`if move['name'] == 'Curse'`）只给幽灵系加。幽灵系用的时候同一个标记被加了两次，非幽灵系用的时候被加了一次。
+- 规则：非幽灵系的 Curse 只影响使用者（攻击、防御 +1，速度 −1），对方不会被加上任何状态。
+- 影响：带 Curse 的预置队伍 29 套、共 30 只宝可梦（Scizor-Mega 18，Quagsire、Ho-Oh、Snorlax 各 3，Aggron-Mega 2，Hippowdon 1），全是非幽灵系在用。对局的伤害和结算不受影响（引擎本来就不给 `curse` 标记扣血，见第 42 条）；受影响的是显示和 AI 的判断：面对 Curse 使用者的那一只，不管是 Smart AI 自己的还是对方的，估值都被压低一截。
+- 建议：通用分支跳过 Curse，交给按招式名的那一段。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。027 号的 Scizor 对 Magikarp 用 Curse：Scizor 的能力等级是攻击 +1、防御 +1、速度 −1，Magikarp 的 `vstatus['curse']` 是 10000；下一回合还是 10000；Magikarp 换下场再上场，还是 10000。
+
 #### 整招没有效果
 
 ### 41. Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果
@@ -391,6 +413,14 @@
 - 规则：Super Fang 把对方的当前 HP 减半。Flail / Reversal 按自己剩余 HP 算威力（20 到 200）。Beat Up 按队里每只能战的宝可梦各打一下。Wring Out / Crush Grip 按对方剩余 HP 算威力。Punishment 按对方能力等级之和算威力，最高 200。
 - 影响：预置队伍里没有。
 - 验证：Mew 对满血的 Shuckle 用这几招，看 HP 变化。
+
+### 85. Heal Block 没有效果
+
+- 症状：对方用了 Heal Block，被指定的一方身上记上了 `healblock`，但之后 Recover 这类回血照样有效。日志只有"使用了"一句。
+- 位置：`main/pokemon.py` 的 `add_vstate` 把计数设上（每回合减 1，`lib/const.py` 的 `vstatus_turn` 里有它）；引擎里读它的只有两处，替身挡住它和 Mental Herb 解掉它。回血走的 `Pokemon.heal` 不看它。
+- 规则：被指定的宝可梦 5 回合内不能恢复 HP，也用不出替身。
+- 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
 
 #### 伤害与数值
 
@@ -556,15 +586,29 @@
 - 影响：预置队伍里没有。
 - 验证：Brave Bird 打带 Coba Berry 的 Shuckle，和不带时伤害相同。
 
-### 82. 六种专属 Z 石不在引擎的 Z 石表里，带它们的宝可梦点不出 Z 招式
+### 82. 八种专属 Z 石不在引擎的 Z 石表里，带它们的宝可梦点不出 Z 招式
 
-- 症状：宝可梦携带 Mewnium Z、Kommonium Z、Lunalium Z、Marshadium Z、Solganium Z、Ultranecrozium Z 之一时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
-- 位置：`lib/const.py` 的 `z_crystals` 里没有这六种专属晶体；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
-- 规则：专属 Z 石只有指定的宝可梦能用，把指定的一招升级成专属 Z 招式（Mewnium Z 是指定的属性）。Showdown 的道具数据里这六种都没有 `zMoveType`，只有 `zMoveFrom`：Kommonium Z 把 Clanging Scales 升级成 Clangorous Soulblaze，Lunalium Z 把 Moongeist Beam 升级成 Menacing Moonraze Maelstrom，Marshadium Z 把 Spectral Thief 升级成 Soul-Stealing 7-Star Strike，Mewnium Z 把 Mew 的超能力招式升级成 Genesis Supernova，Solganium Z 把 Sunsteel Strike 升级成 Searing Sunraze Smash，Ultranecrozium Z 把 Photon Geyser 升级成 Light That Burns the Sky。
-- 影响：带这六种之一的预置队伍共 98 套：OU 里 5 套（037、061、077、125 号的 Kommo-o，138 号的 Mew），ubers 里 93 套（Marshadow 26 套，Necrozma-Dusk-Mane、Necrozma-Dawn-Wings、Lunala、Mew 等）。
-- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 这类专属效果（Psychic Terrain）也不会发生；Ultranecrozium Z 在官方规则里还承担 Ultra Burst，引擎没有这个机制。
-- 建议：引擎只有按属性的通用机制（`z_crystals` 里一种晶体对应一个属性，该属性的招式都能点出 Z 版）。最近似的补法是按被升级那一招的属性补上：Kommonium Z 是 Dragon，Lunalium Z 是 Psychic，Marshadium Z 是 Ghost，Mewnium Z 是 Psychic，Solganium Z 是 Steel，Ultranecrozium Z 是 Psychic。这样同属性的其他招式也能点出 Z 版，比规则宽。
-- 验证：`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；或读预置队伍 138 的 Mew、37 号的 Kommo-o、158 号的 Marshadow，`z_mask` 都是全 False。
+- 症状：宝可梦携带 Mewnium Z、Kommonium Z、Lunalium Z、Marshadium Z、Solganium Z、Ultranecrozium Z、Aloraichium Z、Decidium Z 之一时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
+- 位置：`lib/const.py` 的 `z_crystals` 里只有 18 种按属性的晶体，没有这八种；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
+- 规则：专属 Z 石只有指定的宝可梦能用，把指定的一招升级成专属 Z 招式（Mewnium Z 是指定的属性）。Showdown 的道具数据（`data/items.ts`）里这八种都没有 `zMoveType`，只有 `zMoveFrom`：Kommonium Z 把 Clanging Scales 升级成 Clangorous Soulblaze，Lunalium Z 把 Moongeist Beam 升级成 Menacing Moonraze Maelstrom，Marshadium Z 把 Spectral Thief 升级成 Soul-Stealing 7-Star Strike，Mewnium Z 把 Mew 的超能力招式升级成 Genesis Supernova，Solganium Z 把 Sunsteel Strike 升级成 Searing Sunraze Smash，Ultranecrozium Z 把 Photon Geyser 升级成 Light That Burns the Sky，Aloraichium Z 把 Thunderbolt 升级成 Stoked Sparksurfer，Decidium Z 把 Spirit Shackle 升级成 Sinister Arrow Raid。
+- 影响：带这八种之一的预置队伍共 101 套（2026-12-01 的 500 套）：001–151 号里 5 套（037、061、077、125 号的 Kommo-o，138 号的 Mew），ubers 里 93 套（Marshadow 26 套，Necrozma-Dusk-Mane、Necrozma-Dawn-Wings、Lunala、Mew 等），UU 里 3 套（488、492 号的 Decidueye，500 号的 Raichu-Alola）。
+- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 这类专属效果（Psychic Terrain）也不会发生；Ultranecrozium Z 在官方规则里还承担 Ultra Burst，引擎没有这个机制。这八种也不受 `main/pokemon.py` 的 `lose_item` 保护（它只认 `mega_stones` 和 `z_crystals`），会被拍落；规则上 Z 晶体不能被拍落、戏法换走。
+- 建议：引擎只有按属性的通用机制（`z_crystals` 里一种晶体对应一个属性，该属性的招式都能点出 Z 版）。最近似的补法是按被升级那一招的属性补上：Kommonium Z 是 Dragon，Lunalium Z 是 Psychic，Marshadium Z 是 Ghost，Mewnium Z 是 Psychic，Solganium Z 是 Steel，Ultranecrozium Z 是 Psychic，Aloraichium Z 是 Electric，Decidium Z 是 Ghost。这样同属性的其他招式也能点出 Z 版，比规则宽。补上晶体之后，`lose_item` 的保护自动跟上来。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；读全部 500 套预置，带这八种的 102 只宝可梦（138 号的 Mew、37 号的 Kommo-o、158 号的 Marshadow、500 号的 Raichu-Alola、488 号的 Decidueye 等）`z_mask` 都是全 False；把 500 号的晶体换成 Electrium Z，`z_mask` 就是 `[True, False, False, False]`。拍落：一只攻击很低的 Magikarp 对 500 号的 Raichu-Alola 用 Knock Off，道具变成 `None`；换成 Electrium Z 就还在。
+
+### 84. Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果
+
+- 症状：宝可梦带着这五种道具和没带一样：数值不变，命中不变，蓄力招式照样要两回合，被效果绝佳的招式打中也不升能力，道具不会被消耗。引擎没有道具表，道具的效果都是代码里按名字写的分支，而 `main/`、`lib/`、`ai/` 的代码里没有这五个名字。
+- 位置：`main/pokemon.py` 的 `calc_stat` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`main/utils.py` 的 `check_useful` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`main/utils.py` 的 `calc_dmg`、`main/pokemon.py` 的 `damage`）里没有 Weakness Policy。
+- 规则：Thick Club 让 Cubone、Marowak（含 Alola 形态）的攻击翻倍。Soul Dew 让 Latias、Latios 的特攻、特防各提高到 1.5 倍（第七世代）。Bright Powder 让以携带者为目标的招式命中乘 0.9。Weakness Policy 的携带者被效果绝佳的招式击中后，攻击、特攻各升 2 级，道具消耗掉。Power Herb 让蓄力招式在当回合完成，道具消耗掉。
+- 影响：预置队伍 43 套带这五种（2026-12-01 的 500 套）：Power Herb 26 套（都是 Xerneas），Weakness Policy 14 套（Necrozma-Dusk-Mane 10 套，Tapu Bulu 2 套，Magearna、Zygarde-Complete 各 1 套），Thick Club 2 套（431、496 号的 Marowak-Alola），Bright Powder 1 套（419 号的 Alomomola），Soul Dew 1 套（499 号的 Latias）；364 号同时带 Power Herb 和 Weakness Policy。后三种是 UU 预置带进来的，前两种 OU、ubers 的预置里就有。
+- 连带：队伍检查也不会拦写错的道具名，道理相同：引擎里没有一张合法道具的表。500 套预置里的 137 种道具名都对照过 Showdown 的道具数据，没有写错的；UU 的源数据里有三处拼错（Fightinium-Z、Fightnium Z、Leftover），导入时改掉了。使用率统计 `data/moveset.py` 里 Marowak-Alola 的道具写的就是 Thick Club。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。用预置队伍里带这个道具的那一只实测，固定随机数，各有一个换成 Leftovers 的对照，脚本不在仓库里。
+  - Thick Club：496 号的 Marowak-Alola 攻击 283，带 Leftovers 也是 283。
+  - Soul Dew：499 号的 Latias 特攻 319、特防 296，带 Leftovers 相同。
+  - Bright Powder：419 号的 Alomomola 吃命中 90 的 Rock Slide，随机数固定 0.85 时照样打中（按规则是 81%，应该打不中）；固定 0.95 才打不中，对照相同。
+  - Weakness Policy：108 号的 Magearna 吃一记效果绝佳的 Earthquake（HP 301 掉到 28），道具还在，攻击、特攻等级都是 0。
+  - Power Herb：156 号的 Xerneas 用 Geomancy，第一回合仍在蓄力，能力等级不变、道具还在，第二回合才各升 2 级。
 
 ## 三、AI
 
@@ -618,7 +662,7 @@
 | 46 局（3.8%） | 对方场上的宝可梦还活着，但 HP 不到最大值的 0.5%（比如靠气势披带剩下 1 点）。`Game.get_state` 给对方的 `hp_perc` 是 `round(pkm.HP / pkm.maxHP, 2)`，1/304 四舍五入成 0，`calc_stats` 据此把对方的 HP 算成 0 | `ZeroDivisionError`，和第一行是同一句 | `135520872`，9,37 |
 | 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`lib/const.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
 
-- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。
+- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。
 - 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
 - 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
 
@@ -626,7 +670,7 @@
 
 - 症状：`AlphaPlayer` 场上的宝可梦倒下、必须换人时，如果它认为后备里没有一个能对对方造成伤害的队员，就固定交出"换到 0 号位"。0 号位已经倒下时引擎拒绝这个动作（`Cannot switch to exhausted pokemon! (…)`），对局中止，记为 `aborted`。最常见的一幕是它只剩一只百变怪。
 - 位置：`lib/tool.py` 的 `find_best_switch`。`find_best_counter` 给每个活着的队员打分的依据是 `find_best_move` 估计的伤害，伤害大于 0 才算候选；它给这一只选出的最好招式是变化招式时（百变怪的 Transform、Blissey 的 Heal Bell，甚至阿尔宙斯的 Calm Mind），这一只就被略过，谁都不合格就交回 `None`。两个候选都是 `None` 时，`find_best_switch` 最后的 `else` 分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位是否还活着。同一个函数里，普通换人（`SwitchType.Common`）遇到两个候选都是 `None` 时，`switch['id']` 是对 `None` 取下标（读代码，没有单独复现）。
-- 影响：2026-11-30 的 390 套预置队伍上，`AlphaPlayer` 对 `AlphaPlayer` 每套 12 局共 4680 局，12 局（0.26%）因此中止，逐局都能复现；12 局里 8 局它只剩一只百变怪，其余 4 局剩下的队员选出的最好招式都是变化招式。随机动作的对局不受影响。
+- 影响：2026-11-30 的 390 套预置队伍上，`AlphaPlayer` 对 `AlphaPlayer` 每套 12 局共 4680 局，12 局（0.26%）因此中止，逐局都能复现；12 局里 8 局它只剩一只百变怪，其余 4 局剩下的队员选出的最好招式都是变化招式。随机动作的对局不受影响。2026-12-01 在 500 套上同样每套 12 局共 6000 局，中止的还是这 12 局；换一种配对又见到两局，UU 的队伍：460、494 号的 0 号位 Kyurem 倒下之后又要求换上它，`play_game(('AlphaPlayer', 'AlphaPlayer', 442134, 455, 460, None))` 和 `play_game(('AlphaPlayer', 'AlphaPlayer', 480130, 493, 494, None))`（`ai/neural/record.py`）都报 `Cannot switch to exhausted pokemon! (Kyurem)`。
 - 验证：`python ai/arena.py --a AlphaPlayer --b AlphaPlayer --game-seed 164252 --teams 161,172 --games 1 --workers 1`，输出 `aborted (side 1 made an invalid move)`：第 26 回合，172 号的 Arceus-Fairy 倒下，它只剩 Ditto，却要求换到已经倒下的 0 号位。
 - 建议：找不到候选时换到掩码允许的第一个还活着的空位；普通换人遇到这种情况就不换。和第 10 条的做法一致。
 
@@ -733,3 +777,12 @@
 - 影响：本轮教师采集需要重启。PPO 两组均正常跑完 200 轮。改为每批 32 局、8 worker、90 秒截止并释放进程池后，完成剩余对局，抽查重放 20/20 一致。
 - 建议：为长期采集提供分批进程池和超时恢复，并在复现环境中记录工作进程退出码和 Python 堆栈，继续定位根因。
 - 验证：2026-11-29，`python ai/neural/collect.py --seats SmartPlayer,SmartPlayer --games 750 --workers 16 --seed 20261129 --save <独立新文件> --check 20`；保留同一文件，用 `--workers 8` 续跑。记录分别在 416 和 628 局停止增长。此问题未证明每次必现。
+
+### 87. 外观形态的名字读不进来（Florges-White 这类）
+
+- 症状：队伍文本里写 `Florges-White`、`Vivillon-Meadow`、`Deerling-Summer` 这种只差外观的形态时，整支队伍读不进来：`TeamParseError: 构建宝可梦失败: 'florgeswhite'`。凡是经 `lib/read_team.py` 的 `parse_team_sheet` 读的队伍都会遇到（预置队伍，以及训练环境里直接给的队伍文本）；Showdown 的导出里，这些形态的名字是带后缀的。
+- 位置：`main/pokemon.py` 的 `Pokemon.__init__` 用名字（去掉空格和连字符、转小写）查 `data/pokedex.py`；图鉴把这些名字列在本体条目的 `cosmeticFormes` 字段里，没有自己的条目。27 个物种共列了 105 个这样的名字（Unown 的 27 种写法、Vivillon 的 17 种花纹、Furfrou、Alcremie、Minior、Flabébé 一家、四季的 Deerling 和 Sawsbuck 等）；Gastrodon-East 是补过条目的例外。
+- 规则：外观形态和本体的能力、特性、属性完全相同，只是样子不同。
+- 影响：预置队伍里没有。UU 的 430 号在源数据里写的是 `Florges-White`，导入时按本体写成了 `Florges`（`tests/test_read_team.py` 有一条测试守着）。
+- 建议：读队伍时把 `cosmeticFormes` 里的名字换成本体，像剥昵称那样放在 `normalize_team_text` 里；或者给每个外观形态补一条和本体相同的条目。
+- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。`parse_team_sheet` 读一只 `Florges-White @ Leftovers`（Flower Veil，4 个招式，其余用 Magikarp 补满），抛上面的错；改成 `Florges` 就能读。

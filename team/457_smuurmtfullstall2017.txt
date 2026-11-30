@@ -1,0 +1,56 @@
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Pursuit
+- Earthquake
+- Stone Edge
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Toxic
+- Seismic Toss
+- Protect
+
+Steelix-Mega @ Steelixite
+Ability: Sturdy
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Heavy Slam
+- Earthquake
+- Roar
+- Stealth Rock
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Air Slash
+- Heal Bell
+- Defog
+- Roost
+
+Tentacruel @ Black Sludge
+Ability: Liquid Ooze
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Toxic Spikes
+- Rapid Spin
+- Haze
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 252 Def / 4 SpD
+Relaxed Nature
+- Scald
+- Earthquake
+- Toxic
+- Recover

@@ -1,0 +1,58 @@
+Amoonguss @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 184 Def / 72 SpD
+Calm Nature
+IVs: 1 Atk
+- Spore
+- Giga Drain
+- Hidden Power [Fire]
+- Clear Smog
+
+Slowbro @ Waterium Z
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Psyshock
+- Thunder Wave
+- Slack Off
+
+Steelix-Mega @ Steelixite
+Ability: Rock Head
+EVs: 252 HP / 4 Atk / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Earthquake
+- Gyro Ball
+- Stealth Rock
+- Toxic
+
+Rotom-Heat @ Iapapa Berry
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Overheat
+- Volt Switch
+- Defog
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Air Slash
+- Roost
+- Heal Bell
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- Dark Pulse
+- Fire Blast
+- U-turn

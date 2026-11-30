@@ -1,0 +1,60 @@
+Accelgor @ Focus Sash
+Ability: Unburden
+Shiny: Yes
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Spikes
+- Final Gambit
+- Toxic Spikes
+- Bug Buzz
+
+Bisharp @ Life Orb
+Ability: Defiant
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+IVs: 29 HP
+- Swords Dance
+- Knock Off
+- Iron Head
+- Sucker Punch
+
+Mimikyu @ Life Orb
+Ability: Disguise
+Shiny: Yes
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+IVs: 29 HP
+- Swords Dance
+- Wood Hammer
+- Shadow Sneak
+- Play Rough
+
+Krookodile @ Focus Sash
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Taunt
+- Knock Off
+- Stealth Rock
+- Earthquake
+
+Latias @ Waterium Z
+Ability: Levitate
+Shiny: Yes
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Surf
+- Draco Meteor
+- Psyshock
+
+Sharpedo-Mega @ Sharpedonite
+Ability: Speed Boost
+EVs: 40 HP / 252 Atk / 4 Def / 212 Spe
+Adamant Nature
+- Crunch
+- Protect
+- Earthquake
+- Ice Fang

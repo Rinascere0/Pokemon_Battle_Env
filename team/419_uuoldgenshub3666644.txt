@@ -1,0 +1,54 @@
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Relaxed Nature
+- Heal Bell
+- Roost
+- Return
+- Flamethrower
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+- Stealth Rock
+- Soft-Boiled
+- Seismic Toss
+- Toxic
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 252 HP / 200 Def / 48 SpD / 8 Spe
+Impish Nature
+- Earthquake
+- Defog
+- Toxic
+- Roost
+
+Alomomola @ Bright Powder
+Ability: Regenerator
+EVs: 128 HP / 252 Def / 120 SpD / 8 Spe
+Impish Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 248 HP / 252 Atk / 8 Spe
+Adamant Nature
+- Iron Head
+- Swords Dance
+- Toxic
+- Shadow Sneak
+
+Pyukumuku @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Block
+- Rest
+- Spite
+- Recover

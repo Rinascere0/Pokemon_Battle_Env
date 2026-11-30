@@ -1,0 +1,56 @@
+Blastoise-Mega @ Blastoisinite
+Ability: Torrent
+EVs: 52 HP / 252 SpA / 204 Spe
+Modest Nature
+IVs: 0 Atk
+- Dark Pulse
+- Scald
+- Ice Beam
+- Rapid Spin
+
+Crobat @ Flyinium Z
+Ability: Infiltrator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Taunt
+- Super Fang
+- Roost
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 240 HP / 252 Atk / 16 SpD
+Brave Nature
+IVs: 0 Spe
+- Swords Dance
+- Gyro Ball
+- Sacred Sword
+- Shadow Sneak
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Dark Pulse
+- U-turn
+- Fire Blast
+- Draco Meteor
+
+Rhyperior @ Leftovers
+Ability: Solid Rock
+EVs: 248 HP / 40 Atk / 20 Def / 200 SpD
+Adamant Nature
+- Stealth Rock
+- Ice Punch
+- Stone Edge
+- Earthquake
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 232 Def / 16 SpD / 8 Spe
+Calm Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Hyper Voice
+- Heal Bell

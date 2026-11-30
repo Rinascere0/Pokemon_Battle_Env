@@ -1,0 +1,55 @@
+Bewear @ Normalium Z
+Ability: Fluffy
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Drain Punch
+- Double-Edge
+- Earthquake
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 80 HP / 252 SpA / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Hyper Voice
+- Ice Beam
+- Flamethrower
+- Roost
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 76 Def / 180 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Stealth Rock
+- Toxic
+- Protect
+
+Crobat @ Sky Plate
+Ability: Infiltrator
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Brave Bird
+- U-turn
+- Roost
+- Defog
+
+Tsareena @ Choice Band
+Ability: Queenly Majesty
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Power Whip
+- Knock Off
+- High Jump Kick
+- U-turn
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Earthquake
+- Pursuit
+- Stone Edge

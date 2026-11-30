@@ -1,0 +1,56 @@
+Darmanitan @ Choice Band
+Ability: Sheer Force
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Flare Blitz
+- Rock Slide
+- U-turn
+- Earthquake
+
+Manectric-Mega @ Manectite
+Ability: Intimidate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Overheat
+- Hidden Power [Grass]
+
+Kyurem @ Leftovers
+Ability: Pressure
+EVs: 56 HP / 200 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Roost
+- Ice Beam
+- Toxic
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 80 Def / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Air Slash
+- Thunder Wave
+- Roost
+- Defog
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Knock Off
+- Earthquake
+- Pursuit
+- Stone Edge
+
+Cobalion @ Occa Berry
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Iron Head
+- Close Combat
+- Swords Dance

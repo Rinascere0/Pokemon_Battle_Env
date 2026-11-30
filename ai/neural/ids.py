@@ -2396,6 +2396,14 @@ ITEMS = (
     'Silk Scarf',
     'Solganium Z',
     'Ultranecrozium Z',
+    'Aloraichium Z',
+    'Black Glasses',
+    'Bright Powder',
+    'Decidium Z',
+    'Flame Orb',
+    'Metal Coat',
+    'Soul Dew',
+    'Thick Club',
 )
 
 ABILITIES = (

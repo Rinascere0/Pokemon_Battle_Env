@@ -1,0 +1,54 @@
+Scizor @ Choice Scarf
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Bullet Punch
+- Superpower
+- U-turn
+- Pursuit
+
+Marowak-Alola @ Thick Club
+Ability: Rock Head
+EVs: 132 HP / 248 Atk / 4 SpD / 124 Spe
+Adamant Nature
+- Protect
+- Shadow Bone
+- Flare Blitz
+- Low Kick
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 72 HP / 252 Atk / 184 Spe
+Adamant Nature
+- Dragon Dance
+- Frustration
+- Heal Bell
+- Roost
+
+Terrakion @ Rockium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Stone Edge
+- Close Combat
+- Swords Dance
+
+Rotom-Mow @ Wiki Berry
+Ability: Levitate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Leaf Storm
+- Defog
+- Thunder Wave
+
+Gastrodon @ Leftovers
+Ability: Storm Drain
+EVs: 232 HP / 252 SpD / 24 Spe
+Sassy Nature
+- Scald
+- Toxic
+- Recover
+- Earthquake

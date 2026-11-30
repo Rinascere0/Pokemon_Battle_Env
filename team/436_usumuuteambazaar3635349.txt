@@ -1,0 +1,55 @@
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Earthquake
+- Waterfall
+- Recover
+- Curse
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Hyper Voice
+- Wish
+- Protect
+- Calm Mind
+
+Tentacruel @ Black Sludge
+Ability: Clear Body
+EVs: 252 HP / 112 Def / 144 Spe
+Timid Nature
+- Scald
+- Rapid Spin
+- Haze
+- Knock Off
+
+Articuno @ Leftovers
+Ability: Pressure
+EVs: 248 HP / 4 Def / 160 SpD / 96 Spe
+Calm Nature
+IVs: 0 Atk
+- Defog
+- Freeze-Dry
+- Roost
+- Heal Bell
+
+Chesnaught @ Leftovers
+Ability: Bulletproof
+EVs: 244 HP / 92 Def / 172 Spe
+Impish Nature
+- Drain Punch
+- Spikes
+- Synthesis
+- Taunt
+
+Aggron-Mega @ Aggronite
+Ability: Filter
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Heavy Slam
+- Fire Punch
+- Toxic

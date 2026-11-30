@@ -1,0 +1,57 @@
+Terrakion @ Rockium Z
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Rock Polish
+- Close Combat
+- Stone Edge
+
+Altaria-Mega (F) @ Altarianite
+Ability: Pixilate
+Shiny: Yes
+EVs: 160 HP / 252 SpA / 96 Spe
+Modest Nature
+IVs: 0 Atk
+- Fire Blast
+- Hyper Voice
+- Roost
+- Ice Beam
+
+Scizor (M) @ Choice Band
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Superpower
+- Pursuit
+
+Gliscor (M) @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 92 Def / 156 SpD / 16 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roost
+
+Tentacruel (M) @ Black Sludge
+Ability: Clear Body
+Shiny: Yes
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Rapid Spin
+- Scald
+- Haze
+
+Celebi @ Choice Scarf
+Ability: Natural Cure
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Leaf Storm
+- Psychic
+- U-turn
+- Healing Wish

@@ -1,0 +1,55 @@
+Breloom @ Normalium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Bullet Seed
+- Mach Punch
+- Giga Impact
+- Swords Dance
+
+Aerodactyl-Mega @ Aerodactylite
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stone Edge
+- Ice Fang
+- Fire Fang
+- Pursuit
+
+Tentacruel @ Black Sludge
+Ability: Liquid Ooze
+EVs: 248 HP / 236 Def / 8 SpD / 16 Spe
+Timid Nature
+IVs: 0 Atk
+- Scald
+- Sludge Bomb
+- Toxic Spikes
+- Rapid Spin
+
+Scizor @ Iron Plate
+Ability: Technician
+EVs: 120 HP / 252 Atk / 136 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Roost
+- Swords Dance
+
+Hippowdon @ Leftovers
+Ability: Sand Stream
+EVs: 252 HP / 80 Def / 176 SpD
+Impish Nature
+- Earthquake
+- Whirlwind
+- Stealth Rock
+- Slack Off
+
+Azumarill @ Leftovers
+Ability: Sap Sipper
+EVs: 252 HP / 120 Def / 136 SpD
+Calm Nature
+IVs: 0 Atk
+- Whirlpool
+- Perish Song
+- Protect
+- Rest

@@ -1,0 +1,56 @@
+Heracross @ Flame Orb
+Ability: Guts
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Close Combat
+- Knock Off
+- Facade
+- Swords Dance
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 112 HP / 252 Atk / 144 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Superpower
+- Pursuit
+
+Manectric-Mega @ Manectite
+Ability: Intimidate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Volt Switch
+- Flamethrower
+- Hidden Power [Ice]
+
+Crobat @ Flyinium Z
+Ability: Infiltrator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Defog
+- Roost
+- U-turn
+
+Seismitoad @ Leftovers
+Ability: Water Absorb
+EVs: 244 HP / 252 Def / 12 Spe
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Scald
+- Earth Power
+- Toxic
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Ice Beam
+- Healing Wish

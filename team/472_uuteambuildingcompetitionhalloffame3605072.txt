@@ -1,0 +1,56 @@
+Gengar @ Focus Sash
+Ability: Cursed Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Shadow Ball
+- Hidden Power [Fire]
+- Sludge Bomb
+- Counter
+
+Blastoise-Mega @ Blastoisinite
+Ability: Mega Launcher
+EVs: 64 HP / 252 SpA / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Dark Pulse
+- Ice Beam
+- Rapid Spin
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Draco Meteor
+- U-turn
+- Defog
+
+Heracross @ Flame Orb
+Ability: Guts
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Facade
+- Knock Off
+
+Mamoswine @ Life Orb
+Ability: Thick Fat
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Ice Shard
+- Icicle Crash
+- Earthquake
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Spikes
+- Play Rough
+- Thunder Wave
+- Magnet Rise

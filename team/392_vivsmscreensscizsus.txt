@@ -1,0 +1,54 @@
+Azelf @ Light Clay
+Ability: Levitate
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+- Light Screen
+- Reflect
+- Taunt
+- U-turn
+
+Feraligatr (M) @ Life Orb
+Ability: Sheer Force
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Crunch
+- Dragon Dance
+- Ice Punch
+- Liquidation
+
+Krookodile (M) @ Focus Sash
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- Knock Off
+- Stealth Rock
+- Taunt
+
+Latias @ Dragonium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Draco Meteor
+- Hidden Power Fire
+- Psyshock
+
+Lucario (M) @ Life Orb
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Bullet Punch
+- Close Combat
+- Extreme Speed
+- Swords Dance
+
+Scizor (M) @ Life Orb
+Ability: Technician
+EVs: 76 HP / 252 Atk / 180 Spe
+Adamant Nature
+- Bug Bite
+- Bullet Punch
+- Quick Attack
+- Swords Dance

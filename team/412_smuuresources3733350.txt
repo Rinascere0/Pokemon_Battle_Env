@@ -1,0 +1,58 @@
+Seismitoad @ Leftovers
+Ability: Water Absorb
+EVs: 252 HP / 228 Def / 28 Spe
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Scald
+- Earth Power
+- Toxic
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Defog
+- Scald
+- Roar
+- Toxic
+
+Houndoom-Mega @ Houndoominite
+Ability: Early Bird
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Dark Pulse
+- Sludge Bomb
+
+Scizor @ Metal Coat
+Ability: Technician
+EVs: 176 HP / 188 Atk / 136 SpD / 8 Spe
+Adamant Nature
+- Swords Dance
+- Bullet Punch
+- U-turn
+- Roost
+
+Latias (F) @ Choice Scarf
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Trick
+- Healing Wish
+
+Togekiss @ Fightinium Z
+Ability: Serene Grace
+EVs: 216 HP / 32 SpA / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Air Slash
+- Aura Sphere
+- Roost

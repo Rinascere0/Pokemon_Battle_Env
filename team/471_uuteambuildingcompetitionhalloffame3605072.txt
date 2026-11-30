@@ -1,0 +1,57 @@
+Houndoom @ Houndoominite
+Ability: Flash Fire
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Dark Pulse
+- Sludge Bomb
+
+Breloom @ Ganlon Berry
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Natural Gift
+- Mach Punch
+- Bullet Seed
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 252 HP / 112 Atk / 144 SpD
+Adamant Nature
+- Swords Dance
+- Shadow Sneak
+- Iron Head
+- Sacred Sword
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Air Slash
+- Roost
+- Heal Bell
+
+Swampert @ Leftovers
+Ability: Torrent
+EVs: 240 HP / 248 Def / 20 SpA
+Relaxed Nature
+IVs: 0 Spe
+- Stealth Rock
+- Scald
+- Earthquake
+- Mirror Coat
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Healing Wish
+- Defog

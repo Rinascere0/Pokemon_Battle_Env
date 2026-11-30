@@ -1,0 +1,56 @@
+Nidoking @ Life Orb
+Ability: Sheer Force
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Earth Power
+- Ice Beam
+- Sludge Wave
+- Substitute
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 248 HP / 216 Def / 44 SpD
+Bold Nature
+- Seismic Toss
+- Soft-Boiled
+- Stealth Rock
+- Toxic
+
+Cobalion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Serious Nature
+- Close Combat
+- Iron Head
+- Swords Dance
+- Volt Switch
+
+Hydreigon (M) @ Choice Scarf
+Ability: Levitate
+EVs: 8 HP / 8 Def / 240 SpA / 252 Spe
+Timid Nature
+- Dark Pulse
+- Draco Meteor
+- Fire Blast
+- U-turn
+
+Rotom-Heat @ Wiki Berry
+Ability: Levitate
+EVs: 236 HP / 24 SpA / 40 SpD / 208 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Overheat
+- Toxic
+- Volt Switch
+
+Slowbro (M) @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 140 Def / 24 SpA / 72 SpD / 20 Spe
+Bold Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Scald
+- Slack Off
