@@ -8,6 +8,13 @@
 
 - Land changes through squash-merged pull requests; key the changelog by pull request number：流程改动。改动经 PR 进 `vibe`，由用户 squash merge，一个功能更新点合并后是一个提交；更新日志改为按 PR 编号分组，条目和改动进同一个 PR，不再为日志单独提交。细则见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 3、5 节。
 
+### #5 — Record the league-opponent pilot and the 30000-game teacher data stage
+
+- [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 15 节记录联盟对手试点：2000 局 Smart 对阵五种性格的 Genius（只学 Smart 的座位），对照 1000 局 Smart 自对弈，三个种子、基线配置。league 减 control 对 Random/Alpha/Smart 为 −3.38/−3.47/−5.28 个百分点，对 Genius 对手的增益小且不显著：按这套协议没有明确收益，不支持扩大本次采集。两臂的决策数和更新步数没有对齐，league 的镜像对局跨了训练/验证集，这个负向结果不否定分布覆盖。
+- 第 16 节记录 30000 局阶段：以 10000 局为前缀扩到 30000 局，基线配置三个种子从头重训（第一次训练在第 4 轮中断，由 `ai.neural.supervise` 监督的重训完成）。赛程 `918273653` 上对 10000 局模型（单位：个百分点）：Alpha +3.78 [+0.67,+6.62]，Smart +5.39（150 组对，区间含零）。另开独立赛程 `918273655`，每模型每个对手 500 组对，判定规则在开打前落盘：Smart **+8.73 [+4.90,+12.75]**，Alpha +4.83、Random +3.02，确认。
+- 两次评估逐局核对配对一致。独立确认逐局记录了失败的责任方：22 局失败没有一局归到网络，6 局是对手 AlphaPlayer 自己交出非法动作，16 局是待修清单第 2 条的引擎崩溃；去掉有异常的对局对后差值几乎不变。第 13 节"新模型无效出招中止也更少"一句当时没有记录责任方，据此更正。
+- 限制如实记下：只有三个训练种子；预置队伍与训练重叠，不是未见队伍泛化；固定 40 epoch 的扩容同时把更新步数增加约三倍；对 Smart 仍低于均势。确认评估第二次启动时 `ai.league.run_jobs` 的进程池 37 分钟没有返回一局，根因没有查到，改用带截止时间的小批次进程池完成，对局、赛程和规则不变（与待修清单第 81 条是同类现象，没有修）。只改文档，未改引擎、训练、采集代码；权重和数据归档在 `ai/models`、`ai/games`，不加入 Git。
+
 ### `efe57ac` — Add resumable imitation training and supervised experiment recovery
 
 - 原监督训练检查点只含权重，`--resume` 会重建 AdamW 与退火日程，无法等价续训；新增 `--resume-training`，在完整 epoch 边界原子保存和恢复模型、优化器、调度器、历史、最佳模型及 RNG，并校验数据、源码、配置和 Torch 版本。原权重暖启动语义保留。
