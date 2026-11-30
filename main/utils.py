@@ -1090,7 +1090,8 @@ class Utils:
 
             if move['name'] == 'Skill Swap':
                 ability = user.set_ability(move='Skill Swap', sub=target.ability)
-                target.set_ability(sub=ability)
+                if ability is not False:   # an ability that cannot be swapped: the move fails, and nobody changes
+                    target.set_ability(sub=ability)
 
             if move['name'] == 'Simple Beam':
                 target.set_ability(move='Simple Beam', sub='Simple')
@@ -1098,7 +1099,7 @@ class Utils:
             if move['name'] == 'Worry Seed':
                 target.set_ability(move='Worry Seed', sub='Insomnia')
 
-            if move['name'] in 'Gastro Acid':
+            if move['name'] == 'Gastro Acid':
                 target.set_ability(move='Gastro Acid')
 
             if move['name'] in ['Mean Look', 'Spider Web', 'Block']:

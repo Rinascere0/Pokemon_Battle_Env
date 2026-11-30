@@ -165,7 +165,7 @@ class BattleLog:
                 log = 'was removed ' + val + ' types!'
 
             elif event == 'change_ability':
-                log = '\'s ability was changed to '+val+'!'
+                log = '\'s ability was suppressed!' if val is None else '\'s ability was changed to ' + val + '!'
 
             elif event == 'lose':
                 log = 'lost!'
@@ -647,7 +647,7 @@ class BattleLog:
                 log = 'discovered the opponent\'s ' + val + '!'
 
             elif event == '+trace':
-                log = 'traced the opponent\'s ' + val + '!'
+                log = ('traced the opponent\'s ' + val + '!') if val else 'traced the opponent\'s ability, but it is suppressed!'
 
             elif event == '+raindish':
                 log = 'was healed by Rain Dish!'

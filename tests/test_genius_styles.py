@@ -14,6 +14,7 @@ and on the fire-against-grass example of ``tests/test_genius_ai.py``, and
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -95,16 +96,25 @@ def _seen(style, what, times):
     return w
 
 
+def _marker(test_process):
+    """The file whose absence lets a worker of the test process ``test_process`` die.
+
+    One per test process.  It had one fixed name in the temp dir, so of two
+    test processes on one machine (two checkouts, two sessions) one found the
+    other's marker: its worker never died, and the game was never played again.
+    """
+    return os.path.join(tempfile.gettempdir(), 'test_genius_styles_dead_worker_%d' % test_process)
+
+
 def _play_or_die(index, job, where):
     """What a worker of the league runs in one test: it dies on game 2, the first time it gets it."""
     where[os.getpid()] = index
     time.sleep(1.0)                    # long enough for the league to have seen this worker
-    if index == 2:
-        marker = os.path.join(tempfile.gettempdir(), 'test_genius_styles_dead_worker')
-        if not os.path.exists(marker):
-            with open(marker, 'w'):
-                pass
-            os._exit(3)
+    marker = _marker(os.getppid())     # the league spawns its pool from the test process
+    if index == 2 and not os.path.exists(marker):
+        with open(marker, 'w'):
+            pass
+        os._exit(3)
     where.pop(os.getpid(), None)
     return {'index': index, 'sides': list(job[:2])}
 
@@ -517,8 +527,8 @@ class LeagueTests(unittest.TestCase):
     @quiet
     def test_a_game_whose_worker_died_is_played_again(self):
         """A dead worker takes its game with it: the pool would wait for it for ever."""
-        marker = os.path.join(tempfile.gettempdir(), 'test_genius_styles_dead_worker')
-        if os.path.exists(marker):
+        marker = _marker(os.getpid())
+        if os.path.exists(marker):               # left behind by an earlier process of this number
             os.remove(marker)
         jobs = ai_league.make_jobs(['RandomPlayer', 'AlphaPlayer'], 2, list(PRESETS[:2]), 1)
         notes, kept = [], []
@@ -526,13 +536,24 @@ class LeagueTests(unittest.TestCase):
             results = ai_league.run_jobs(jobs, 2, note=notes.append,
                                          keep=lambda index, result: kept.append(index), play=_play_or_die)
         finally:
-            os.remove(marker)
+            if os.path.exists(marker):
+                os.remove(marker)
         self.assertEqual([r['index'] for r in results], [0, 1, 2, 3])     # in the order of the games
         self.assertEqual(sorted(kept), [0, 1, 2, 3])
         self.assertEqual(len(notes), 1)
         self.assertIn('its worker died (exit code 3)', notes[0])
         self.assertIn('is played again', notes[0])
         self.assertIn('game 3 of 4 (RandomPlayer vs AlphaPlayer', notes[0])
+
+    def test_two_test_runs_at_once_each_lose_their_own_worker(self):
+        """The marker had one fixed name in the temp dir.  Of two test processes on one machine (two checkouts,
+        two sessions) one then found the other's marker: its worker never died, and its case failed."""
+        command = [sys.executable, '-m', 'unittest',
+                   'tests.test_genius_styles.LeagueTests.test_a_game_whose_worker_died_is_played_again']
+        runs = [subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                for _ in range(2)]
+        errors = [run.communicate()[1] for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0, 0], errors)
 
     def test_a_game_that_could_not_be_played_counts_as_unfinished(self):
         job = (self.GAMBLER, self.SMART, 5, 20, 19, None)

@@ -4,6 +4,27 @@
 
 2026-11-30 及之前的条目按提交号分组，提交号是当天整理后的：那两天的提交合成了每个功能点一个，原先分散在几个提交里的同一件事并在一条里。2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
 
+## 2026-12-01
+
+### #21 — Fix the crashes of Skill Swap and Gastro Acid, and keep a league test to its own marker file
+
+三件互不相干的小事，合成一个 PR。前两件是引擎崩溃，都是打预置队伍以外的队伍时碰到的，预置队伍里没有这两招；回归测试在 `tests/test_engine_skill_swap.py` 和 `tests/test_engine_gastro_acid.py`，各 4 个用例。
+
+- **Skill Swap 遇到不能交换的特性就崩**
+  - 症状：两边的特性有一个不能交换时（Stance Change、Battle Bond 等），对局以 `TypeError: can only concatenate str (not "bool") to str` 结束。队伍多样性试点（#19）的评估里有 5 局这样中止。
+  - 原因：`main/utils.py` 里这一招的代码先把对方的特性写给使用者，`Pokemon.set_ability` 拒绝时返回 `False`，代码随后把这个返回值当成使用者原来的特性，写给了对方。
+  - 修复后：被拒绝时谁也不换，和游戏里这一招失败一样。其余不变。
+- **Gastro Acid 一用就崩**
+  - 症状：抑制成功就以 `TypeError: can only concatenate str (not "NoneType") to str` 结束。是修 Skill Swap 时在它下面几行发现的。
+  - 原因：特性变更的日志（`main/log.py`）要一个名字，被抑制的特性没有。Trace 到被抑制的特性时也一样，原先同样会崩。
+  - 修复后：日志写明特性被抑制。处理这一招的那一行还把 `==` 写成了 `in`，行为上没有差别。
+- **联赛工具的一个测试和别的测试进程共用一个标记文件**（`tests/test_genius_styles.py`，新增 1 个用例；只改测试）
+  - 症状：`test_a_game_whose_worker_died_is_played_again` 让一个工人进程"死一次"，靠系统临时目录里一个固定名字的文件。两个测试进程同时跑时（两个 worktree、两个会话），后来者读到对方的标记，工人不死，用例以 `0 != 1` 失败；三个同时跑，12 次里 12 次失败。
+  - 修复后：标记文件按测试进程的编号命名；新用例同时起两个测试进程，两个都要通过。
+- 顺带：`tests/test_smart_ai.py` 里一句注释把"比估计的更耐打"写成了"更脆"，只改注释。
+- 验证：两个崩溃的新用例在 `master` 上分别以这两个 `TypeError` 结束（7 个和 3 个错误），修复后通过。两个崩溃修复各自改动前后录 2000 局随机队伍、2000 局 AlphaPlayer 对 AlphaPlayer 的语料，逐局相同。真实 OU 队伍上各 2180 局：Gastro Acid 逐局相同，Skill Swap 只有原先崩掉的 8 局不同，现在打到最后。全套测试 401 个通过。
+- 没有对照游戏核对的：被抑制的特性再遇到 Skill Swap、Simple Beam、Worry Seed 和 Trace 时的行为。引擎只是把特性置空，这样的招式照样生效，Trace 的使用者会得到一个空特性。
+
 ## 2026-11-30
 
 ### #20 — Import the Ubers team collection as presets 153-391
