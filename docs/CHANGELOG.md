@@ -6,6 +6,19 @@
 
 ## 2026-11-30
 
+### #6 — Move art assets out to a pinned PBE_assets submodule
+
+素材迁到独立的仓库，本仓库不再带着 167M 的图片。
+
+- `resource/pkm/`（约 167M）、`icon.zip`、`bg.png` 迁到素材仓库 [`PBE_assets`](https://github.com/Rinascere0/PBE_assets)，以 submodule 挂在 `resource/assets/`，钉在 tag `v1.0.0` 对应的提交 `35db502`；本仓库只留程序图标 `resource/avatar.png`。2296 个素材文件从本仓库删除。
+- 项目全称 `Pokemon_Battle_Env`，文档里简称 **PBE**。
+- 历史没有重写（用户选定）：旧的 clone 里仍然带着那 167M，分离止住的是今后的膨胀；要小的 clone 用 partial 或 shallow clone。
+- `client_ui` 用 `assets_root` 解析立绘和背景的路径。submodule 没有初始化时，战斗日志里给出取素材的命令，不再是一片空白。README 写了 clone 之后的 submodule 步骤。
+- 换人槽的图标这一步还要按 README 手动解压；下一个 PR 改成第一次启动时自动解压。
+- 素材仓库的首提交清理过重复和意外的文件：4 个内容相同的 `(1)` 副本、空文件 `type`、多余的 `substitute.png`。带弯撇号（`farfetch’d`）、双点（`mime-jr..`）、百分号（`zygarde-10%`）的文件名是引擎查找时用的，没有动。
+- 行为不变的部分：立绘、背景和窗口图标显示出来和以前一样，只是读的路径变了。
+- 验证：导出本分支，submodule 在位时窗口能起来，立绘和背景从 submodule 加载；不在位时日志给出命令；`run.py` 的回放模式离屏启动没有异常；引擎测试 57 个通过。没有验证的：Windows 真实显示环境下的观感。
+
 - Land changes through squash-merged pull requests; key the changelog by pull request number：流程改动。改动经 PR 进 `vibe`，由用户 squash merge，一个功能更新点合并后是一个提交；更新日志改为按 PR 编号分组，条目和改动进同一个 PR，不再为日志单独提交。细则见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 3、5 节。
 
 ### `efe57ac` — Add resumable imitation training and supervised experiment recovery
