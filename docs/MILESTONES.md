@@ -9,17 +9,17 @@
 - **做了什么**：神经网络玩家不再只能模仿老师，可以自己跟自己学：把一局打完、按势函数塑形记下每个决策的奖励和优势（GAE），PPO 裁剪目标加熵奖励更新网络，对手从"当前策略的镜像、历史快照、`AlphaPlayer`"的池里抽，同队伍同种子换边成对打来降方差，断点续跑、每轮存检查点。
 - **在哪**：`ai/neural/rollout.py`、`ai/neural/ppo.py`、`ai/neural/selfplay.py`；`tests/test_rl_selfplay.py`。说明在 [`ai/DNN_AI.md`](ai/DNN_AI.md)，方案在 [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) 第 7 节。
 - **改变了什么**：训练数据不再受教师限制——网络自己打一局几秒钟，比策略 AI 教一局的成本低两个数量级；训练不再需要先采教师数据。
-- **提交**：`ff0f862`。
-- **后续验证（2026-11-29）**：修复挂起后，r1 和 Alpha 增强组各完成 200 轮、6400 局；统一评估中对 Alpha 得分率为 46.75%、45.60%，低于第 159 轮的 53.75%。1000 局教师模型达到 76.80%，优先教师数据扩容与多训练种子验证，暂停现有 PPO 配置延训并暂缓搜索投入。修复 `74df981`，统一评估工具 `82ca2f1`，详情见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 7 节。
+- **提交**：`b123178`。
+- **后续验证（2026-11-29）**：修复挂起后，r1 和 Alpha 增强组各完成 200 轮、6400 局；统一评估中对 Alpha 得分率为 46.75%、45.60%，低于第 159 轮的 53.75%。1000 局教师模型达到 76.80%，优先教师数据扩容与多训练种子验证，暂停现有 PPO 配置延训并暂缓搜索投入。修复 `b123178`，统一评估工具 `62e6a1b`，详情见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 7 节。
 - **教师路线三种子验证**：同配置 300/1000 局、种子 0/1/2，新的统一赛程共 12,000 局。1000 局对 Alpha 平均 74.13%，300 局平均 61.27%；平均提升 +12.87 个百分点，分层配对 95% 区间 +8.57～+17.00。详见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 8 节。
 - **还差什么**：下一阶段扩大到 3000 局并保留 1000 局对照；改进 PPO 配置前需要重新审视学习目标、优化器恢复和评估泛化。价值头能否学出有用估值仍无结论。
 
 ## 2026-11-29 — 神经网络对战 AI 的训练环境
 
 - **做了什么**：给神经网络玩家搭起了从采集到对战的一整条流水线。不起线程、不出日志文本、给定队伍和种子就完全确定的对局环境 `BattleEnv`；把观测编码成特征，并记住观测里没有的公开事件；把对局连同策略 AI 对每个候选动作的评分录下来；带查表嵌入的网络和能进竞技场、联赛、游戏的 `NetPlayer`；多进程采集和模仿学习的训练脚本。
-- **在哪**：当时的 `lib/rl/`、`tools/rl_collect.py`、`tools/rl_train.py`（`2180a42` 挪进 `ai/`，现在在 `ai/neural/`：`ai/neural/env.py`、`ai/neural/collect.py`、`ai/neural/train.py`）；`tests/test_rl_*.py`。说明在 [`ai/DNN_AI.md`](ai/DNN_AI.md)，方案在 [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md)。
+- **在哪**：当时的 `lib/rl/`、`tools/rl_collect.py`、`tools/rl_train.py`（`988ef9a` 挪进 `ai/`，现在在 `ai/neural/`：`ai/neural/env.py`、`ai/neural/collect.py`、`ai/neural/train.py`）；`tests/test_rl_*.py`。说明在 [`ai/DNN_AI.md`](ai/DNN_AI.md)，方案在 [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md)。
 - **改变了什么**：仓库里第一次有了可以拿来做强化学习的训练环境。引擎从此可以按种子原样重放一局，这也是等价性验收的基线（[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5 节）。
-- **提交**：`3e9da52`、`89d8ce8`。
+- **提交**：`988ef9a`。
 - **还差什么**：还没有一个能打的模型，试点模型对随机玩家约六成胜率，低于 `AlphaPlayer`。瓶颈是教师数据的量。价值头会饱和成常数，做自博弈强化学习之前要先修。只做了模仿学习，自博弈和"搜索 + 网络"没有动手。
 
 ## 2026-11-29 — 先读 AI、五种性格和联赛
@@ -27,7 +27,7 @@
 - **做了什么**：`GeniusPlayer` 在策略 AI 之上加了对手模型：把对手看成莽、随性、理性、反读四类的混合，预测它留在场上会用什么、会不会换人，在朴素打法和先读之间按期望取舍，再从对手的实际选择里更新信念。五种性格（均衡、赌徒、稳健、老狐狸、变色龙）用同一套逻辑、不同的参数。联赛工具让它们和 `SmartPlayer` 打循环赛，出一张表。
 - **在哪**：`ai/genius_ai/`（`belief.py`、`brain.py`、`temperament.py`）、`ai/league.py`；[`ai/GENIUS_AI.md`](ai/GENIUS_AI.md)。
 - **改变了什么**：`AI_LEVEL = 'genius'` 成了 `1p` 和 `test` 模式的默认电脑对手，每个电脑玩家随机用联赛里的一个性格。多进程跑很多局的写法也定下来了：工作进程意外退出时它手里那一局会重排，结果每局落盘，中断后接着跑。
-- **提交**：`2500aaa`、`2007de6`。
+- **提交**：`415893c`。
 - **还差什么**：第一届联赛（360 局）的结论是风格拉开了、强弱没有拉开：五个性格的总胜率都在 43%–52.5%，没有明显强过不读的 `SmartPlayer`。
 
 ## 2026-11-29 — 引擎的四批修复、回归测试和待修清单
@@ -35,7 +35,7 @@
 - **做了什么**：修了四批引擎问题，每批带自己的回归测试：Mold Breaker 一类特性重新无视对方特性；Unaware 生效；Flying Press、Rage、Sparkling Aria、Uproar 和三个牙齿招式；锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常时的日志。随后把整个引擎对照 Pokémon Showdown 的实现和神奇宝贝百科审了一遍，结论写进待修清单（到第 77 条）和一份分五层重构的架构提案。
 - **在哪**：`main/utils.py`、`main/pokemon.py`、`main/log.py`、`lib/functions.py`、`lib/tool.py`、`lib/tool2.py`；`tests/test_engine_*.py`；[`CHANGELOG.md`](CHANGELOG.md)、[`PENDING_ISSUES.md`](PENDING_ISSUES.md)、[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)。
 - **改变了什么**：引擎第一次有了回归测试。发现的问题从此有地方记：修掉的进更新日志，没修的进待修清单。
-- **提交**：`8168b7e`、`4676435`、`d8224ea`、`34e8231`、`71b1c63`、`b991fe3`、`2f333a2`。
+- **提交**：`184cb8f`、`3237457`。
 - **还差什么**：待修清单里 76 条还没有修（第 12 条复核后撤销），多数是没人走过的分支一走就崩，以及没实现或实现错了的规则。架构提案没有动代码。
 
 ## 2026-11-28 — 策略 AI `SmartPlayer`、竞技场和第一批测试
