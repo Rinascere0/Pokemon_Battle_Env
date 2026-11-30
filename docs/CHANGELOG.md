@@ -6,6 +6,16 @@
 
 ## 2026-11-30
 
+### #10 — Keep the old AIs to the moves the engine still allows
+
+**旧 AI 被锁招时交出非法动作**（原 `PENDING_ISSUES.md` 第 14 条；回归测试在 `tests/test_old_ai.py`，新增 5 个用例）
+
+- 症状：`AlphaPlayer`（`lib/tool.py`）和 `BetaPlayer`（`lib/tool2.py`）的宝可梦被锁招时会选一个被屏蔽的招式，引擎报 `Garchomp cannot use Stealth Rock now!`，对局中止。典型的一幕是预置队伍 40 的烈咬陆鲨（隐形岩、地震、逆鳞、剑舞）：出过逆鳞被锁住之后，对方换上妖精系。AlphaPlayer 对 AlphaPlayer 的 4000 局里（预置队伍 40、26、35 交换座位），执掌 40 号队的一方对 35 号队有 20% 的对局、对 26 号队有 7% 因此中止，共 244 局。
+- 原因：两个 AI 给候选打分时只看掩码允许的招式，但所有候选的权重都是零时（比如唯一能用的招式对场上目标无效，锁招期间又不能换人），不看掩码直接出第 0 招。原条目说的"没有引用 `move_mask`"不对。挑衅之后、别的招式没有 PP、讲究类道具锁招之后也会走到这个出口：随机队伍的 2000 局里有 9 局。
+- 修复后：这时出掩码仍然允许的第一招；一招都不允许时照旧出第 0 招，由引擎换成挣扎。其余局面不变。
+- 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
+- 连带：待修清单第 80 条的现象不能再用它原来的命令复现，已在条目里注明；[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.3 节和 [`SMART_AI.md`](ai/SMART_AI.md) 里对这一条的引用一并更新。
+
 ### #7 — Fix the client UI state machine and show the battle's status on screen
 
 **界面状态机**（回归测试在 `tests/test_ui_client.py`，离屏运行）

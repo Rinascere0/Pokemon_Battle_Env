@@ -5,7 +5,7 @@ from data.pokedex import pokedex
 #from docs.obs import obs
 from data.moveset import Moveset
 #import numpy as np
-from lib.functions import move_to_key, pkm_to_key, get_attr_fac, calc_stat_lv, get_ct
+from lib.functions import move_to_key, pkm_to_key, get_attr_fac, calc_stat_lv, get_ct, allowed_move
 from lib.const import *
 
 
@@ -219,7 +219,9 @@ def find_best_action(team, foe_team, pivot_id, foe_pivot_id, masks, env):
 
     sum_p = sum(probs)
     if sum_p == 0:
-        return {'type': ActionType.Common, 'item': 0}
+        # nothing is worth choosing (e.g. locked into a move that cannot touch the foe): the first
+        # move the mask still allows
+        return allowed_move(pivot['moves'], masks['move'])
     probs = [p/sum_p for p in probs]
 
     action = random.choices(action_space, probs)[0]
