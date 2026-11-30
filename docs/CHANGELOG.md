@@ -15,6 +15,22 @@
 - `tests/test_rl_training_state.py` 新增 8 个用例，覆盖连续/恢复等价、暖启动后恢复、不兼容数据/日程、原子写失败、缓存一致性、子进程失败、有限重试和超时。全套 253 项通过（后补暖启动用例前）；最终领域测试和独立暂存副本各 32 项通过。CPU/CUDA 恢复与修改前后确定性小语料一致，四项采集/竞技场冒烟通过。
 - 记录实验独立审计及恢复计划：复用已核对的 30000 局数据，保持基线配置，从头重训三个种子并接自动评估。运行产物不加入 Git；未将中断的第 4 epoch 或尚未完成的评估当作扩容结论。
 
+### `1e0d086` — Fix client UI state machine and auto-extract bundled icons
+
+- 联机 Rematch 原先不清场：旧战斗日志残留、`_replay_snapshots` 跨两局累积、`_replay_auto_saved`
+  保持 True 使第二局结束不自动存回放，Replay 把两局连播。在线分支补 `log.clear()` + `flush_ui()`。
+- Connect 按钮在异步 `connectToHost` 后立即显示 Disconnect，连接失败只发状态行、按钮不复位。
+  改为发起连接置 `Connecting...` 并禁用，新增 `_on_socket_connected` / `_on_socket_error`，
+  `onDisconnect` 恢复可用，失败/断开回到 Connect。
+- 对局进行中（开局 flush 后到首条日志之间、联机等待期）Load 回放可点，加载后 live 日志污染回放。
+  新增 `_battle_started` / `_battle_over` 标记与 `_load_replay_allowed()`，Load 启用与入口都走它。
+- 换人槽图标开箱缺失：仓库只有 `resource/icon.zip`、无 `icon/` 目录且 README 未写解压。
+  新增 `_ensure_icon_dir()` 首启自动解压（zip-slip 防护、缺 zip 容忍），README 补说明。
+  资源保留在本仓库，不外链。
+- 回归测试 `tests/test_ui_client.py` 6 个（offscreen）：改动前基线 3 断言失败 + 3 缺 API 错误，
+  改动后全过；引擎快测 57 个全过。界面层改动，不碰引擎/观测/动作格式。
+- 审查与分批方案见 [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)；P1/P2 未动。
+
 ### `62e6a1b` — Add compare_runs and record the teacher-data experiments
 
 #### Compare frozen policies on a shared paired evaluation schedule
