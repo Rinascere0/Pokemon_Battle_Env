@@ -149,6 +149,9 @@ class Pokemon:
         # multi-hit buff, e.g. triple kick
         self.multi_count = 0
 
+        # Future Sight and the like aimed at this Pokemon; reset() empties it when it leaves
+        self.future = []
+
         # move name if pkm is off field
         self.off_field = None
 

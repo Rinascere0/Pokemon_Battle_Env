@@ -21,6 +21,9 @@ What they guard against (all of it was wrong before):
   Dry`` (a space) where the move data says ``Freeze-Dry``, so it was never super effective
   against Water.
 * A cured status was announced with its code (``brn was cured!``).
+* ``Future Sight`` ended the game when it was aimed at a Pokemon still on its first stint
+  on the field: ``Pokemon.future`` was set only by ``reset()``, which runs when a Pokemon
+  leaves the field.
 """
 import contextlib
 import io
@@ -431,6 +434,25 @@ class FangMovesTests(unittest.TestCase):
             with _Pinned(0.15):                         # between the chance with and without Serene Grace
                 _turn(g, 'Fire Fang', 'Defense Curl')
             self.assertEqual(_pivot(g).status, status, ability)
+
+
+XATU = _block('Xatu', 'Leftovers', 'Magic Bounce', ['Future Sight', 'Psychic', 'Roost', 'U-turn'])
+
+
+class FutureSightTests(unittest.TestCase):
+    @quiet
+    def test_it_can_be_aimed_at_a_pokemon_still_on_its_first_stint(self):
+        """``Pokemon.future`` was set only by ``reset()``, which runs when a Pokemon leaves the
+        field.  A lead that had never switched had none, so the first Future Sight aimed at
+        it ended the game: ``AttributeError: 'Pokemon' object has no attribute 'future'``."""
+        g = _battle(_team(), _team(XATU))              # the Magikarp lead faces Xatu from round 1
+        with _Pinned():
+            lines = _turn(g, 'Splash', 'Future Sight')
+        self.assertTrue(_mentions(lines, 'Future Sight'))
+        self.assertEqual(len(_pivot(g, 0).future), 1)
+        with _Pinned():                                # and the battle goes on
+            _turn(g, 'Splash', 'Psychic')
+        self.assertGreater(_lost(g, 0), 0)
 
 
 if __name__ == '__main__':
