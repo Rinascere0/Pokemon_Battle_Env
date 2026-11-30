@@ -6,6 +6,13 @@
 
 ## 2026-11-30
 
+### `8b75ea2` — Add resumable imitation training and supervised experiment recovery
+
+- 原监督训练检查点只含权重，`--resume` 会重建 AdamW 与退火日程，无法等价续训；新增 `--resume-training`，在完整 epoch 边界原子保存和恢复模型、优化器、调度器、历史、最佳模型及 RNG，并校验数据、源码、配置和 Torch 版本。原权重暖启动语义保留。
+- 新增按内容哈希定位的重放特征缓存、进度 JSON，以及 `python -m ai.neural.supervise` 的阶段监督：5 秒心跳、真实退出码、时限和有上限的检查点恢复。监督心跳失效仍须核对 PID。用法见 [`ai/DNN_AI.md`](ai/DNN_AI.md)。
+- `tests/test_rl_training_state.py` 新增 8 个用例，覆盖连续/恢复等价、暖启动后恢复、不兼容数据/日程、原子写失败、缓存一致性、子进程失败、有限重试和超时。全套 253 项通过（后补暖启动用例前）；最终领域测试和独立暂存副本各 32 项通过。CPU/CUDA 恢复与修改前后确定性小语料一致，四项采集/竞技场冒烟通过。
+- 记录实验独立审计及恢复计划：复用已核对的 30000 局数据，保持基线配置，从头重训三个种子并接自动评估。运行产物不加入 Git；未将中断的第 4 epoch 或尚未完成的评估当作扩容结论。
+
 ### `bdc116b` — Add explicit reference/candidate comparison to compare_runs
 
 - `compare_runs.py` 原先把试点模型名（`baseline`/`alpha40`/`teacher1000`/`teacher300`）写死在建议逻辑里，新的数据量实验无法指定自己的参考与候选。新增 `--reference`/`--candidate`（须成对提供、须为两个不同的已提供模型）和 `compare_selected()`：按命名报告对照、与模型顺序无关，建议受两模型异常率门槛约束。
