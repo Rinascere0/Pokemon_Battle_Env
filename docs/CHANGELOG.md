@@ -16,6 +16,20 @@
 - 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
 - 连带：待修清单第 80 条的现象不能再用它原来的命令复现，已在条目里注明；[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.3 节和 [`SMART_AI.md`](ai/SMART_AI.md) 里对这一条的引用一并更新。
 
+### #8 — Let the player set up a battle: paste a team, read the full preview, pick the opponent
+
+界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 11、12 条。两处都在开局的设置对话框里，所以放进同一个 PR。
+
+- **队伍的来源**：对话框改成四个标签页，从文件导入、粘贴 Showdown 文本、预置队伍、随机队伍，原先不能粘贴。预览原先只列六个名字，现在显示引擎实际加载到的内容：每只的道具、特性、性格、努力值（个体值不是默认值时才列）和招式。
+- **记住上次的选择**：来源、预置编号、上次的文件、粘贴的文本和对手强度存进系统的应用设置（Windows 的注册表），不落在仓库里。下一次开局和 Rematch 都从这里开始。
+- **对手强度**：离线对电脑时对话框最上面多一行，在 genius、smart、alpha、random 里选，对这一局生效。beta 不给选，它一成的对局会崩在自己的代码里（待修清单第 76 条）。
+- **开局顺序**：为了让第一局的对手也能选，从"先建对局再问"改成"先问、再按答案建对局"。`Game(mode=…, ai_level=None)` 和 `build_ai(level=None)` 多一个可选参数，不给就是原来的 `AI_LEVEL`，所以命令行、无界面的工具和已有的测试都不受影响。第一局和 Rematch 走同一个入口 `Client.start_local_battle`。
+- **有意改变的行为**：开局时在对话框里点取消直接退出程序。原先会弹一句提示再打开对话框，而对话框是模态的，用户没有办法退出。Rematch 时取消照旧只是关掉对话框。双人模式（`run_client_2p`）的两个窗口也改用这个对话框选队伍。
+- 用法：`python run.py`，选 `1`。
+- 测试：新增 `tests/test_ui_setup.py` 19 个，`tests/test_ui_client.py` 新增 7 个，其中一个用真实的对局线程走完"窗口 → 设置 → 开局 → 收到选首发的提示 → 关窗口"。全套 324 个通过（原有 298 个，加上本次新增的 26 个），是在合入 #10 之后的 `master` 上重放的分支上跑的。
+- 等价证据：一局真实对局的 414 条界面消息分别喂给改动前后的战斗界面，415 条快照、11 组控件 0 差异；引擎语料随机对随机、旧 AI 对旧 AI 各 2000 局，改动前后 0 局不同；冒烟 1a、1b、2a、2b 通过。
+- 没有验证的：Windows 上的观感，以及记住的选择在注册表里的读写。
+
 ### #7 — Fix the client UI state machine and show the battle's status on screen
 
 **界面状态机**（回归测试在 `tests/test_ui_client.py`，离屏运行）
