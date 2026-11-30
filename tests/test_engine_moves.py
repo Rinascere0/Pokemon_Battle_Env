@@ -21,6 +21,9 @@ What they guard against (all of it was wrong before):
   Dry`` (a space) where the move data says ``Freeze-Dry``, so it was never super effective
   against Water.
 * A cured status was announced with its code (``brn was cured!``).
+* ``Future Sight`` ended the game when it was aimed at a Pokemon still on its first stint
+  on the field: ``Pokemon.future`` was set only by ``reset()``, which runs when a Pokemon
+  leaves the field.
 """
 import contextlib
 import io
@@ -431,6 +434,111 @@ class FangMovesTests(unittest.TestCase):
             with _Pinned(0.15):                         # between the chance with and without Serene Grace
                 _turn(g, 'Fire Fang', 'Defense Curl')
             self.assertEqual(_pivot(g).status, status, ability)
+
+
+XATU = _block('Xatu', 'Leftovers', 'Magic Bounce', ['Future Sight', 'Psychic', 'Roost', 'U-turn'])
+
+
+class FutureSightTests(unittest.TestCase):
+    @quiet
+    def test_it_can_be_aimed_at_a_pokemon_still_on_its_first_stint(self):
+        """``Pokemon.future`` was set only by ``reset()``, which runs when a Pokemon leaves the
+        field.  A lead that had never switched had none, so the first Future Sight aimed at
+        it ended the game: ``AttributeError: 'Pokemon' object has no attribute 'future'``."""
+        g = _battle(_team(), _team(XATU))              # the Magikarp lead faces Xatu from round 1
+        with _Pinned():
+            lines = _turn(g, 'Splash', 'Future Sight')
+        self.assertTrue(_mentions(lines, 'Future Sight'))
+        self.assertEqual(len(_pivot(g, 0).future), 1)
+        with _Pinned():                                # and the battle goes on
+            _turn(g, 'Splash', 'Psychic')
+        self.assertGreater(_lost(g, 0), 0)
+
+
+TOXAPEX = _block('Toxapex', 'Leftovers', 'Regenerator', ['Baneful Bunker', 'Scald', 'Recover', 'Toxic'])
+
+
+class BanefulBunkerTests(unittest.TestCase):
+    """The poison of Baneful Bunker against whatever runs into it."""
+
+    @quiet
+    def test_a_contact_move_is_blocked_and_poisons_the_attacker(self):
+        """The poison was asked for without the environment: ``add_status('psn')`` raised
+        ``TypeError: missing 1 required positional argument: 'env'`` and ended the game."""
+        g = _battle(_team(), _team(TOXAPEX))
+        with _Pinned():
+            _turn(g, 'Tackle', 'Baneful Bunker')
+        self.assertEqual(_lost(g, 1), 0)                # protected
+        self.assertEqual(_pivot(g, 0).status, 'psn')
+
+    @quiet
+    def test_a_move_that_keeps_its_distance_is_blocked_and_poisons_nobody(self):
+        g = _battle(_team(), _team(TOXAPEX))
+        with _Pinned():
+            _turn(g, 'Bubble', 'Baneful Bunker')
+        self.assertEqual(_lost(g, 1), 0)
+        self.assertIsNone(_pivot(g, 0).status)
+
+
+INCINEROAR = _block('Incineroar', 'Darkinium Z', 'Intimidate', ['Parting Shot', 'Knock Off', 'Flare Blitz', 'Fake Out'])
+HURT_SNORLAX = _block('Snorlax', 'Leftovers', 'Thick Fat', ['Body Slam', 'Earthquake', 'Defense Curl', 'Crunch'])
+
+
+class ZPartingShotTests(unittest.TestCase):
+    @quiet
+    def test_it_heals_the_replacement_instead_of_ending_the_game(self):
+        """The Z effect was stored on the Pokemon itself (``user.slotCondition``), which has no
+        such attribute: ``AttributeError: 'Pokemon' object has no attribute 'slotCondition'``.
+        It belongs to the side's slot conditions, where the next Pokemon to come in is healed
+        and cured, as the rule says."""
+        g = _battle(_team(INCINEROAR, HURT_SNORLAX), _team())
+        g.players[0].pkms[1].HP = g.players[0].pkms[1].maxHP // 3       # Snorlax will come in hurt
+        g.players[0].pkms[1].status = 'psn'                             # and poisoned
+        g.send(g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
+        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        with _Pinned():
+            lines = _play(g)
+        self.assertTrue(_mentions(lines, 'Parting Shot'))
+        self.assertTrue(g.env.get_slotcond(_pivot(g, 0))['heal'])
+        _switch(g, 1, 'Splash')                                          # Snorlax comes in
+        self.assertEqual(_pivot(g, 0).name, 'Snorlax')
+        self.assertIsNone(_pivot(g, 0).status)                           # and cured
+        self.assertEqual(_lost(g, 0), 0)                                 # healed in full
+
+
+SALAMENCE = _block('Salamence', 'Salamencite', 'Intimidate', ['Dragon Dance', 'Double-Edge', 'Earthquake', 'Roost'])
+
+
+class MegaEvolutionTests(unittest.TestCase):
+    def _mega_and_play(self, g):
+        """Player 0 orders a mega evolution with its first move, the foe uses Splash; the turn is played."""
+        lead = _pivot(g, 0)
+        g.send(g.players[0].pid, {'type': ActionType.Mega, 'item': lead.move_infos[0]})
+        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        with _Pinned():
+            return _play(g)
+
+    @quiet
+    def test_magic_room_does_not_stop_it(self):
+        """Magic Room, Klutz and Embargo blank ``item`` for the turn, and ``mega_evolve`` read
+        the X or Y off it: ``TypeError: 'NoneType' object is not subscriptable``.  The stone
+        is still held (``base_item``), and mega stones are not affected by them."""
+        g = _battle(_team(SALAMENCE), _team())
+        g.env.pseudo_weather['magicroom'] = 3
+        self._mega_and_play(g)
+        self.assertEqual(_pivot(g, 0).name, 'Salamence-Mega')
+
+    @quiet
+    def test_without_the_stone_the_order_is_played_as_the_plain_move(self):
+        """``mega`` is settled when the team is loaded, so a Salamence whose Salamencite was
+        knocked off could still be ordered to mega evolve, with the same crash."""
+        g = _battle(_team(SALAMENCE), _team())
+        lead = _pivot(g, 0)
+        lead.item = lead.base_item = None                     # as Knock Off leaves it
+        lines = self._mega_and_play(g)
+        self.assertEqual(lead.name, 'Salamence')
+        self.assertTrue(_mentions(lines, 'Dragon Dance'))
+        self.assertEqual(lead.stat_lv['atk'], 1)
 
 
 if __name__ == '__main__':

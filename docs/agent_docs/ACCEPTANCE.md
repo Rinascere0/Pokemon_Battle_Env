@@ -205,7 +205,7 @@ EOF
 
 怎么看结果：
 
-- 1a：`Illegal actions the environment had to replace: 0`；有 `engine crash` 的行就对照待修清单第 2 条；末尾是 `Replayed 20 games: 20 came out the same.`。
+- 1a：`Illegal actions the environment had to replace: 0`；有 `engine crash` 的行就算没通过，对照 `PENDING_ISSUES.md` 记下是哪一条（原先会遇到的第 2 条已在 #17 修掉）；末尾是 `Replayed 20 games: 20 came out the same.`。
 - 1b、2a、2b：`undecided: none`，`AI internal errors: 0`。`--games N` 默认双方交换场地各打一次，实际是 2N 局。
 - 3：进程自己结束，最后打印形如 `[1, 0]` 的战绩。
 - 不过的时候先对照 `PENDING_ISSUES.md`：是已知问题就照实记下，不是就算没通过。
