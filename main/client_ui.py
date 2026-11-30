@@ -1007,21 +1007,10 @@ class Client_UI(QWidget):
             return
         if self.client.socket.state() != QTcpSocket.ConnectedState:
             dialog = LoginDialog(self)
-            if dialog.exec_():
-                username, password, host, port_str = dialog.get_user_info()
-                if not username:
-                    QMessageBox.warning(self, "警告", "用户名不能为空!")
-                    return
-                try:
-                    port = int(port_str)
-                except ValueError:
-                    QMessageBox.warning(self, "警告", "端口必须是有效的整数!")
-                    return
-                if not (1 <= port <= 65535):
-                    QMessageBox.warning(self, "警告", "端口必须在 1～65535 之间!")
-                    return
-            else:
+            if not dialog.exec_():
                 return
+            username, password, host, port_str = dialog.get_user_info()
+            port = int(port_str)                # the dialog checks the form before it closes
             # online the opponent is a person: there is no level to choose
             team_dlg = TeamSelectionDialog(self)
             setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
