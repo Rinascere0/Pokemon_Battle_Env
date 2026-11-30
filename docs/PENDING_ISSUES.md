@@ -89,6 +89,8 @@
 | 77 | `ai/SMART_AI.md` 把已经撤销的第 12 条当成引擎偏差的例子 | 文档 | — |
 | 78 | `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的 | 文档 | — |
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
+| 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
+| 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -746,3 +748,19 @@
 - 影响：只影响输出，局数和场地数是给人看的汇总，不影响对局。
 - 建议：带 `--game-seed` 时按实际打印（1 局、单边），或者由 `jobs` 的实际长度算队伍对数。
 - 验证：`python ai/arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1`。
+
+### 80. 中止对局的采集汇总可能误报标签与动作轨迹不对齐
+
+- 症状：Alpha 自对弈 2000 局中有 9 局因非法动作中止，其中 4 局被汇总为 `Records whose labels do not line up with their trace`。正常结束对局没有这项问题，修复训练挂起前后结果相同。
+- 位置：`ai/neural/collect.py` 的 `labels_line_up` 与 `summarize`，以及 `ai/neural/record.py` 的动作标签记录时点。
+- 影响：中止对局中的待执行动作可能已有标签，但未进入成功执行的轨迹；汇总未区分中止与正常对局。不影响本轮 PPO 或教师训练，因为中止对局不用于训练。
+- 建议：核对中止时最后一个动作的记录约定，再决定调整标签记录还是汇总口径。
+- 验证：`python ai/neural/collect.py --seats AlphaPlayer,AlphaPlayer --games 2000 --seed 2026 --workers 4 --check 0`，2026-11-29 得到 4 条不对齐，均为 `aborted`；例如队伍 42、40，种子 83791096。
+
+### 81. Smart 教师采集的长进程池可能停滞
+
+- 症状：本轮 `SmartPlayer,SmartPlayer` 采集 750 局，16 worker 在 416 局停滞，保留结果改成 8 worker 续跑后在 628 局再次停滞；工作进程均处于等待状态，文件数分钟不更新。没有结果线程退出的 traceback，不能认定与已修复的 `Aborted` 序列化异常同因。
+- 位置：`ai/neural/collect.py` 调用的 `ai/league.py::run_jobs` 长进程池；实际锁等待根因尚未定位，进程堆栈附加读取被系统拒绝。
+- 影响：本轮教师采集需要重启。PPO 两组均正常跑完 200 轮。改为每批 32 局、8 worker、90 秒截止并释放进程池后，完成剩余对局，抽查重放 20/20 一致。
+- 建议：为长期采集提供分批进程池和超时恢复，并在复现环境中记录工作进程退出码和 Python 堆栈，继续定位根因。
+- 验证：2026-11-29，`python ai/neural/collect.py --seats SmartPlayer,SmartPlayer --games 750 --workers 16 --seed 20261129 --save <独立新文件> --check 20`；保留同一文件，用 `--workers 8` 续跑。记录分别在 416 和 628 局停止增长。此问题未证明每次必现。
