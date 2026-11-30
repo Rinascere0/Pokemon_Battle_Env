@@ -1,0 +1,54 @@
+Mamoswine @ Life Orb
+Ability: Thick Fat
+EVs: 212 Atk / 120 SpA / 176 Spe
+Naive Nature
+- Earthquake
+- Ice Shard
+- Freeze-Dry
+- Stone Edge
+
+Terrakion @ Focus Sash
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stone Edge
+- Close Combat
+- Taunt
+- Stealth Rock
+
+Scizor @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Bullet Punch
+- Superpower
+- Bug Bite
+
+Sharpedo @ Sharpedonite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpA / 252 Spe
+Adamant Nature
+- Crunch
+- Psychic Fangs
+- Ice Fang
+- Protect
+
+Cobalion @ Shuca Berry
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Stone Edge
+- Iron Head
+
+Celebi @ Groundium Z
+Ability: Natural Cure
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Giga Drain
+- Psychic
+- Earth Power

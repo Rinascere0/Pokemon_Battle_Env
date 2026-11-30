@@ -1,0 +1,56 @@
+Zeraora @ Assault Vest
+Ability: Volt Absorb
+EVs: 64 HP / 252 Atk / 192 Spe
+Jolly Nature
+- Volt Switch
+- Plasma Fists
+- Close Combat
+- Knock Off
+
+Beedrill-Mega @ Beedrillite
+Ability: Adaptability
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- U-turn
+- Poison Jab
+- Drill Run
+- Toxic Spikes
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 240 HP / 252 Atk / 16 SpD
+Brave Nature
+IVs: 0 Spe
+- Swords Dance
+- Shadow Sneak
+- Gyro Ball
+- Sacred Sword
+
+Starmie @ Twisted Spoon
+Ability: Analytic
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Psyshock
+- Thunderbolt
+- Rapid Spin
+
+Krookodile @ Groundium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Knock Off
+- Earthquake
+- Taunt
+
+Togekiss @ Choice Scarf
+Ability: Serene Grace
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Air Slash
+- Fire Blast
+- Heal Bell
+- Trick

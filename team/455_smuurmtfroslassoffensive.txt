@@ -1,0 +1,56 @@
+Froslass (F) @ Focus Sash
+Ability: Cursed Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Destiny Bond
+- Ice Beam
+- Shadow Ball
+- Spikes
+
+Sharpedo-Mega (M) @ Sharpedonite
+Ability: Speed Boost
+EVs: 4 HP / 252 Atk / 252 Spe
+Naughty Nature
+- Liquidation
+- Crunch
+- Protect
+- Ice Fang
+
+Latias (F) @ Choice Scarf
+Ability: Levitate
+EVs: 128 SpA / 128 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Psychic
+- Defog
+- Draco Meteor
+- Ice Beam
+
+Mimikyu (M) @ Life Orb
+Ability: Disguise
+EVs: 184 Atk / 72 SpD / 252 Spe
+Adamant Nature
+- Play Rough
+- Swords Dance
+- Shadow Sneak
+- Shadow Claw
+
+Infernape (M) @ Choice Band
+Ability: Iron Fist
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Flare Blitz
+- U-turn
+- Close Combat
+- Mach Punch
+
+Nihilego @ Black Sludge
+Ability: Beast Boost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Thunderbolt
+- Power Gem
+- Stealth Rock

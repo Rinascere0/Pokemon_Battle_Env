@@ -6,6 +6,19 @@
 
 ## 2026-12-01
 
+### #23 — Import the UU team collection as presets 392-501
+
+**预置队伍从 390 套变成 500 套**（2026-11-30 收集的 gen7uu 队伍：Smogon 论坛五个 UU 帖子里链接到的 pokepast.es 粘贴 97 套，data.pkmn.cc 的样本队伍列表 13 套；回归测试在 `tests/test_read_team.py`，新增 1 个、改写 1 个）
+
+- 用法：新队伍是 `read_team(392)` 到 `read_team(501)`，没有空缺。`read_team(tid=0)` 现在从 500 套里抽，设置对话框的"预置队伍"标签页同样列到 501。
+- 数据：110 套，一个源文件一套，编号 = 来源编号 + 391。源数据里有 12 支队伍出现了两次（两个帖子各贴一次）：9 套只是出场顺序、招式顺序不同，3 套努力值差 4–8 点，照源数据都留着，和 OU、Ubers 一个文件一套的做法一致；以后要去重，删掉那 12 个文件即可，不用重新编号。500 套全部能加载、通过合法性检查。
+- 源数据的 5 处笔误导入时改掉了：`Florges-White` 写成 `Florges`（图鉴里外观形态只是本体条目下的一个名单，没有自己的条目），`Fightinium-Z`、`Fightnium Z` 是 Fightinium Z，`Leftover` 是 Leftovers，一行努力值 `4SpD` 补回空格。三个道具名不改的话，宝可梦会带着一个没有效果的道具上场。
+- 编码器编号：#22 之后新名字要登记，`python -m ai.neural.ids --write` 追加了 8 个道具（Aloraichium Z、Black Glasses、Bright Powder、Decidium Z、Flame Orb、Metal Coat、Soul Dew、Thick Club），道具表从 169 行到 177 行，其余编号不动。之前训练的检查点照常加载，这 8 个道具对它是"未知"。
+- 待修清单：第 82 条扩成八种专属 Z 石，101 套带其中一种，Z 招式点不出来，还会被拍落。新增第 84 条：Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具在引擎里没有任何效果，43 套带；第 85 条：Heal Block 不拦回血；第 86 条：Magnet Rise 用过之后不换下场就永不失效；第 87 条：外观形态的名字读不进来；第 88 条：非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记，策略 AI 的估值会读到它。第 76、83 条补了在 500 套上的实测：beta 旧 AI 对上其中 363 套连首发都选不出来；第 83 条在 UU 队伍上又见到两局。
+- 有意改变的行为：随机预置队伍里会出现 UU 队伍。有 UU 队伍的对局约 11% 打到回合上限算平局，其他预置是 0.5–1%，这一批里受队伍多。`training_state.identity` 随 `team/` 变化，之前的训练不能接着续跑。
+- 验证：全套 417 个通过（`master` 自己 416 个），冒烟 1a、1b、2a、2b 通过。`master` 的 390 套逐套比对加载结果，和 `master` 相同。原有 49 套上，随机对旧 AI 的 300 局、策略 AI 的 24 局语料，改动前后逐局相同。500 套每套 12 局、两种座位共 12000 局：引擎里没有一局崩溃，357 局打到回合上限，12 局被中止，都是第 83 条。500 套里的 137 种道具、131 种特性名都对照过 Showdown 的数据，没有写错的；Mega 石、通用 Z 晶体、石板、树果都在引擎的表里。
+- 没有验证的：UU 分级禁用表没有离线核对；攻击招式的伤害公式没有逐个审计（UU 用到的 54 个变化招式逐个用过了：完全没有效果的，除了已经记在第 42、43 条里的 Perish Song、Recycle、Refresh、Spite，只有第 85 条的 Heal Block）；界面只跑了离屏测试；beta 旧 AI 没进扫描。
+
 ### #22 — Keep the numbers of species, moves, items and abilities written down, and only append to them
 
 **神经网络查嵌入表用的编号改成写在文件里、只往后追加**（此前不在待修清单上；回归测试在 `tests/test_neural_ids.py`，新增 15 个用例）

@@ -1,0 +1,55 @@
+Kyurem @ Leftovers
+Ability: Pressure
+EVs: 56 HP / 196 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Ice Beam
+- Earth Power
+- Roost
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+- Seismic Toss
+- Stealth Rock
+- Toxic
+- Soft-Boiled
+
+Tentacruel @ Leftovers
+Ability: Liquid Ooze
+EVs: 252 HP / 136 Def / 96 SpD / 24 Spe
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Toxic Spikes
+- Rapid Spin
+- Sludge Wave
+
+Altaria-Mega @ Altarianite
+Ability: Cloud Nine
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+- Heal Bell
+- Return
+- Roost
+- Defog
+
+Alomomola @ Shed Shell
+Ability: Regenerator
+EVs: 120 HP / 252 Def / 128 SpD / 8 Spe
+Impish Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Scald
+- Earthquake
+- Recover
+- Haze

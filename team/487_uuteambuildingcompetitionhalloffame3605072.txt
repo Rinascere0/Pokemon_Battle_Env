@@ -1,0 +1,56 @@
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 72 Def / 184 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Slack Off
+- Scald
+- Psyshock
+
+Moltres @ Flyinium Z
+Ability: Flame Body
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Roost
+- Fire Blast
+- Hurricane
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 76 Def / 180 SpD
+Calm Nature
+- Defog
+- Toxic
+- Knock Off
+- Scald
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Heal Bell
+- Roost
+- Nasty Plot
+- Air Slash
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- Knock Off
+- Pursuit
+- Iron Tail
+
+Cobalion @ Rocky Helmet
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Close Combat
+- Iron Head

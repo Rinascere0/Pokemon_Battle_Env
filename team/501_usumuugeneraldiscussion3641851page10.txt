@@ -1,0 +1,56 @@
+Altaria (F) @ Altarianite
+Ability: Natural Cure
+Shiny: Yes
+EVs: 72 HP / 252 Atk / 184 Spe
+Adamant Nature
+- Return
+- Earthquake
+- Roost
+- Dragon Dance
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Dark Pulse
+- Flamethrower
+- Earth Power
+
+Gligar (F) @ Eviolite
+Ability: Immunity
+Shiny: Yes
+EVs: 252 HP / 156 Def / 100 SpD
+Impish Nature
+- Earthquake
+- Knock Off
+- Roost
+- Defog
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Superpower
+- Pursuit
+
+Cobalion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Iron Head
+- Close Combat
+- Swords Dance
+- Stealth Rock
+
+Mimikyu @ Life Orb
+Ability: Disguise
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Shadow Claw
+- Shadow Sneak
+- Play Rough
+- Swords Dance

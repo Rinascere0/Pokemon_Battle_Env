@@ -1,0 +1,56 @@
+Bewear @ Normalium Z
+Ability: Fluffy
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Double-Edge
+- Swords Dance
+- Drain Punch
+- Earthquake
+
+Rhyperior @ Leftovers
+Ability: Solid Rock
+EVs: 252 HP / 16 Atk / 240 SpD
+Adamant Nature
+- Earthquake
+- Stone Edge
+- Stealth Rock
+- Ice Punch
+
+Sceptile-Mega @ Sceptilite
+Ability: Lightning Rod
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Leaf Storm
+- Leech Seed
+- Substitute
+- Hidden Power [Fire]
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 252 HP / 232 Def / 24 SpD
+Bold Nature
+IVs: 0 Atk
+- Hyper Voice
+- Wish
+- Protect
+- Heal Bell
+
+Tentacruel @ Black Sludge
+Ability: Liquid Ooze
+EVs: 252 HP / 220 Def / 20 SpA / 16 Spe
+Timid Nature
+IVs: 0 Atk
+- Rapid Spin
+- Scald
+- Sludge Wave
+- Haze
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- U-turn
+- Dark Pulse
+- Draco Meteor
+- Fire Blast

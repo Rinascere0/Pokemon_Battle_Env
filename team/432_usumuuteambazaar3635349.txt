@@ -1,0 +1,56 @@
+Sharpedo-Mega @ Sharpedonite
+Ability: Speed Boost
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Crunch
+- Ice Fang
+- Psychic Fangs
+- Protect
+
+Lucario @ Fightinium Z
+Ability: Inner Focus
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Flash Cannon
+- Vacuum Wave
+- Focus Blast
+- Nasty Plot
+
+Mamoswine @ Life Orb
+Ability: Thick Fat
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Icicle Crash
+- Earthquake
+- Ice Shard
+- Stealth Rock
+
+Primarina @ Leftovers
+Ability: Torrent
+EVs: 248 HP / 252 Def / 4 SpD / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Moonblast
+- Rest
+- Sleep Talk
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 8 HP / 8 Def / 240 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Draco Meteor
+- Defog
+- Roost
+
+Scizor @ Leftovers
+Ability: Technician
+EVs: 248 HP / 252 Atk / 8 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Swords Dance
+- Roost

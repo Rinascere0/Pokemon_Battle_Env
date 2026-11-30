@@ -1,0 +1,56 @@
+Slurpuff @ Focus Sash
+Ability: Unburden
+EVs: 252 SpA / 252 Spe
+Hasty Nature
+IVs: 0 HP / 0 Atk / 0 Def / 0 SpD
+- Sticky Web
+- Magic Coat
+- Flamethrower
+- Endeavor
+
+Krookodile @ Rocky Helmet
+Ability: Intimidate
+EVs: 16 HP / 252 Atk / 240 Spe
+Jolly Nature
+- Stealth Rock
+- Taunt
+- Earthquake
+- Crunch
+
+Chandelure @ Choice Scarf
+Ability: Flash Fire
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Shadow Ball
+- Trick
+- Memento
+
+Tsareena @ Assault Vest
+Ability: Queenly Majesty
+EVs: 56 HP / 252 Atk / 200 Spe
+Jolly Nature
+- Rapid Spin
+- Power Whip
+- Low Sweep
+- U-turn
+
+Tornadus
+Ability: Defiant
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Agility
+- Taunt
+- Acrobatics
+- Hammer Arm
+
+Starmie @ Psychium Z
+Ability: Analytic
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Gravity
+- Hydro Pump
+- Blizzard
+- Thunder

@@ -1,0 +1,56 @@
+Rotom-Heat @ Iapapa Berry
+Ability: Levitate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Volt Switch
+- Overheat
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+- Knock Off
+- Pursuit
+- Iron Tail
+
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 72 Def / 184 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Slack Off
+- Scald
+- Psyshock
+
+Cobalion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Close Combat
+- Iron Head
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Heal Bell
+- Nasty Plot
+- Roost
+- Air Slash
+
+Snorlax @ Iapapa Berry
+Ability: Gluttony
+EVs: 252 HP / 152 Def / 104 SpD
+Careful Nature
+- Curse
+- Recycle
+- Facade
+- Fire Punch

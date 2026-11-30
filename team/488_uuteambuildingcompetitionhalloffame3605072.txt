@@ -1,0 +1,55 @@
+Crawdaunt @ Choice Band
+Ability: Adaptability
+EVs: 252 Atk / 4 Def / 8 SpD / 244 Spe
+Adamant Nature
+- Crabhammer
+- Aqua Jet
+- Knock Off
+- Crunch
+
+Manectric-Mega @ Manectite
+Ability: Intimidate
+EVs: 4 Atk / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Flamethrower
+- Signal Beam
+
+Latias @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Psychic
+- Defog
+- Healing Wish
+
+Mamoswine @ Life Orb
+Ability: Thick Fat
+EVs: 252 Atk / 72 SpA / 184 Spe
+Naive Nature
+- Icicle Crash
+- Ice Shard
+- Freeze-Dry
+- Earthquake
+
+Cobalion @ Rocky Helmet
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Iron Head
+- Close Combat
+- Stone Edge
+
+Decidueye @ Decidium Z
+Ability: Overgrow
+EVs: 32 HP / 252 Atk / 224 Spe
+Adamant Nature
+- Swords Dance
+- Leaf Blade
+- Spirit Shackle
+- Substitute

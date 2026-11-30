@@ -1,0 +1,55 @@
+Scizor @ Occa Berry
+Ability: Technician
+EVs: 248 HP / 12 Atk / 124 Def / 124 SpD
+Careful Nature
+- Bullet Punch
+- U-turn
+- Roost
+- Swords Dance
+
+Manectric (F) @ Manectite
+Ability: Lightning Rod
+EVs: 32 HP / 252 SpA / 224 Spe
+Modest Nature
+IVs: 0 Atk
+- Signal Beam
+- Flamethrower
+- Hidden Power [Grass]
+- Volt Switch
+
+Latias (F) @ Electrium Z
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunder
+- Draco Meteor
+- Roost
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 80 Def / 176 SpD
+Careful Nature
+- Scald
+- Knock Off
+- Toxic
+- Defog
+
+Hippowdon @ Leftovers
+Ability: Sand Stream
+EVs: 252 HP / 192 Def / 64 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Slack Off
+- Fire Fang
+
+Terrakion @ Choice Band
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+- Stone Edge
+- Close Combat
+- Quick Attack

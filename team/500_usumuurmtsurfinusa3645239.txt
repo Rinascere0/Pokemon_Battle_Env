@@ -1,0 +1,56 @@
+Raichu-Alola @ Aloraichium Z
+Ability: Surge Surfer
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Psychic
+- Focus Blast
+- Nasty Plot
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Pursuit
+- Earthquake
+- Stone Edge
+
+Kommo-o @ Focus Sash
+Ability: Bulletproof
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Stealth Rock
+- Clanging Scales
+- Close Combat
+- Taunt
+
+Empoleon @ Leftovers
+Ability: Torrent
+EVs: 252 HP / 80 Def / 176 SpD
+Calm Nature
+IVs: 0 Atk
+- Defog
+- Scald
+- Toxic
+- Roar
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 112 HP / 120 Atk / 100 Def / 176 Spe
+Impish Nature
+- Frustration
+- Earthquake
+- Dragon Dance
+- Roost
+
+Moltres @ Leftovers
+Ability: Pressure
+EVs: 248 HP / 36 Def / 224 Spe
+Timid Nature
+IVs: 0 Atk
+- Flamethrower
+- Roost
+- Defog
+- Toxic

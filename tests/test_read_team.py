@@ -205,9 +205,27 @@ class PresetNamingTests(unittest.TestCase):
         self.assertIn(1, ids)
         self.assertIn(152, ids)
         self.assertIn(391, ids)
+        self.assertIn(501, ids)
         self.assertNotIn(180, ids)
-        self.assertNotIn(999, ids)
-        self.assertEqual(len(ids), 390)
+        self.assertNotIn(502, ids)
+        self.assertEqual(len(ids), 500)
+        # the UU collection is one preset per scraped file, source id + 391, with no gap;
+        # twelve of its teams are in the collection twice and are imported twice
+        self.assertEqual([i for i in ids if i >= 392], list(range(392, 502)))
+
+    def test_the_uu_pastes_are_written_the_way_the_engine_reads_them(self):
+        # The UU pastes had "Florges-White" (a cosmetic forme; the dex has Florges only),
+        # "Fightinium-Z", "Fightnium Z" and "Leftover".  The first did not build at all, the
+        # other three would have loaded as an item that does nothing.  One EV line had lost
+        # the space before a stat ("4SpD") and would have loaded with no EVs there.
+        for tid, species, item in ((430, 'Florges', 'Leftovers'), (464, 'Terrakion', 'Fightinium Z'),
+                                   (468, 'Seismitoad', 'Leftovers'), (485, 'Cobalion', 'Fightinium Z')):
+            with contextlib.redirect_stdout(io.StringIO()):
+                pkms = read_team.read_team_by_id(tid)
+            self.assertEqual([p.item for p in pkms if p.name == species], [item], tid)
+        with contextlib.redirect_stdout(io.StringIO()):
+            pkms = read_team.read_team_by_id(442)
+        self.assertEqual([p.evs['spd'] for p in pkms if p.name == 'Quagsire'], [4])
 
     def test_paths_resolve_by_prefix(self):
         self.assertTrue(preset_team_path(1).endswith('001_hawlucha_psychic_seed_ho.txt'))

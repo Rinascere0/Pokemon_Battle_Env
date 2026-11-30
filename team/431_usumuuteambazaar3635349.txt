@@ -1,0 +1,59 @@
+Bronzong @ Mental Herb
+Ability: Levitate
+EVs: 252 HP / 252 Atk / 4 SpD
+Brave Nature
+IVs: 0 Spe
+- Stealth Rock
+- Gyro Ball
+- Explosion
+- Trick Room
+
+Audino @ Audinite
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpA
+Bold Nature
+IVs: 0 Atk
+- Dazzling Gleam
+- Magic Coat
+- Trick Room
+- Healing Wish
+
+Stakataka @ Air Balloon
+Ability: Beast Boost
+EVs: 252 HP / 252 Atk / 4 SpD
+Lonely Nature
+IVs: 15 Def / 0 Spe
+- Gyro Ball
+- Stone Edge
+- Toxic
+- Trick Room
+
+Hoopa @ Life Orb
+Ability: Magician
+EVs: 32 HP / 252 SpA / 8 SpD / 216 Spe
+Modest Nature
+IVs: 0 Atk
+- Psyshock
+- Shadow Ball
+- Focus Blast
+- Trick Room
+
+Marowak-Alola @ Thick Club
+Ability: Rock Head
+EVs: 248 HP / 252 Atk / 8 SpD
+Brave Nature
+IVs: 0 Spe
+- Flare Blitz
+- Shadow Bone
+- Substitute
+- Brick Break
+
+Crawdaunt @ Waterium Z
+Ability: Adaptability
+EVs: 252 HP / 252 Atk / 4 SpD
+Brave Nature
+IVs: 0 Spe
+- Crabhammer
+- Knock Off
+- Aqua Jet
+- Swords Dance

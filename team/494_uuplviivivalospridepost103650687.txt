@@ -1,0 +1,56 @@
+Kyurem @ Metronome
+Ability: Pressure
+EVs: 56 HP / 200 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Roost
+- Ice Beam
+- Earth Power
+
+Nidoqueen @ Life Orb
+Ability: Sheer Force
+EVs: 128 HP / 252 SpA / 128 Spe
+Modest Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Ice Beam
+- Earth Power
+- Sludge Wave
+
+Aggron-Mega @ Aggronite
+Ability: Filter
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Stealth Rock
+- Heavy Slam
+- Earthquake
+- Roar
+
+Sylveon @ Leftovers
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Wish
+- Protect
+- Hyper Voice
+- Heal Bell
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- Dark Pulse
+- U-turn
+- Fire Blast
+
+Mantine @ Leftovers
+Ability: Water Absorb
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+- Scald
+- Roost
+- Defog
+- Haze

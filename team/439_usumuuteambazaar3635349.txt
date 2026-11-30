@@ -1,0 +1,57 @@
+Articuno @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 160 SpD / 96 Spe
+Calm Nature
+IVs: 0 Atk
+- Roost
+- Defog
+- Freeze-Dry
+- Heal Bell
+
+Pyukumuku @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 168 Def / 88 SpD
+Sassy Nature
+IVs: 0 Atk / 0 Spe
+- Block
+- Toxic
+- Soak
+- Recover
+
+Avalugg @ Rocky Helmet
+Ability: Sturdy
+Shiny: Yes
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Avalanche
+- Recover
+- Rapid Spin
+- Toxic
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 8 HP / 252 Def / 248 SpD
+Bold Nature
+- Seismic Toss
+- Soft-Boiled
+- Heal Bell
+- Stealth Rock
+
+Crobat @ Black Sludge
+Ability: Infiltrator
+EVs: 228 HP / 140 Def / 60 SpD / 80 Spe
+Timid Nature
+IVs: 0 Atk
+- Heat Wave
+- Roost
+- Toxic
+- Haze
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 252 HP / 204 Def / 52 SpD
+Impish Nature
+- Earthquake
+- Roost
+- Defog
+- Knock Off

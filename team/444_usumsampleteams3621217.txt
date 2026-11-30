@@ -1,0 +1,53 @@
+Scizor @ Leftovers
+Ability: Technician
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Bullet Punch
+- Defog
+- U-turn
+- Roost
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Seismic Toss
+- Toxic
+- Heal Bell
+- Soft-Boiled
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 244 HP / 160 Def / 96 SpD
+Impish Nature
+- Earthquake
+- Stealth Rock
+- Roost
+- Toxic
+
+Alomomola @ Leftovers
+Ability: Regenerator
+EVs: 129 HP / 252 Def / 128 SpD
+Impish Nature
+- Knock Off
+- Toxic
+- Wish
+- Protect
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Scald
+- Earthquake
+- Haze
+- Recover
+
+Aerodactyl-Mega @ Aerodactylite
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Roost
+- Pursuit
+- Stone Edge
+- Wing Attack

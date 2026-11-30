@@ -1,0 +1,56 @@
+Zeraora @ Choice Band
+Ability: Volt Absorb
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Plasma Fists
+- Knock Off
+- Close Combat
+- Iron Tail
+
+Altaria @ Altarianite
+Ability: Natural Cure
+EVs: 248 HP / 204 Def / 56 Spe
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Roost
+- Heal Bell
+- Defog
+
+Cobalion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Close Combat
+- Iron Head
+- Swords Dance
+
+Tentacruel @ Black Sludge
+Ability: Liquid Ooze
+EVs: 252 HP / 112 Def / 144 Spe
+Timid Nature
+IVs: 0 Atk
+- Scald
+- Rapid Spin
+- Haze
+- Toxic Spikes
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Knock Off
+- Earthquake
+- Pursuit
+- Stone Edge
+
+Rotom-Heat @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 8 Def / 248 Spe
+Timid Nature
+IVs: 0 Atk
+- Pain Split
+- Volt Switch
+- Overheat
+- Toxic

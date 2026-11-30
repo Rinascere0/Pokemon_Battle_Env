@@ -1,0 +1,55 @@
+Muk-Alola @ Assault Vest
+Ability: Poison Touch
+EVs: 128 HP / 128 Atk / 252 SpD
+Adamant Nature
+- Knock Off
+- Poison Jab
+- Pursuit
+- Shadow Sneak
+
+Manectric-Mega @ Manectite
+Ability: Lightning Rod
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Overheat
+- Hidden Power [Ice]
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 80 SpD / 184 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- U-turn
+- Roost
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Superpower
+- Pursuit
+
+Starmie @ Grassium Z
+Ability: Analytic
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Grass Knot
+- Hydro Pump
+- Ice Beam
+- Rapid Spin
+
+Mienshao @ Choice Scarf
+Ability: Reckless
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- High Jump Kick
+- U-turn
+- Stone Edge
+- Knock Off

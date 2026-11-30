@@ -1,0 +1,54 @@
+Alomomola @ Shed Shell
+Ability: Regenerator
+EVs: 128 HP / 252 Def / 120 SpD / 8 Spe
+Impish Nature
+- Wish
+- Protect
+- Knock Off
+- Toxic
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Earthquake
+- Scald
+- Recover
+- Haze
+
+Nihilego @ Leftovers
+Ability: Beast Boost
+EVs: 20 Def / 252 SpA / 236 Spe
+Timid Nature
+IVs: 0 Atk
+- Power Gem
+- Sludge Wave
+- Protect
+- Toxic Spikes
+
+Blissey @ Leftovers
+Ability: Natural Cure
+EVs: 244 HP / 252 Def / 12 Spe
+Bold Nature
+- Soft-Boiled
+- Stealth Rock
+- Toxic
+- Seismic Toss
+
+Gligar @ Eviolite
+Ability: Immunity
+EVs: 248 HP / 156 Def / 100 SpD / 4 Spe
+Impish Nature
+- Defog
+- Roost
+- Earthquake
+- Toxic
+
+Altaria-Mega @ Altarianite
+Ability: Pixilate
+EVs: 248 HP / 252 Def / 8 Spe
+Impish Nature
+- Return
+- Roost
+- Dragon Dance
+- Heal Bell

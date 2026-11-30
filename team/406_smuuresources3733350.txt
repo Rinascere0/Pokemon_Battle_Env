@@ -1,0 +1,55 @@
+Froslass (F) @ Focus Sash
+Ability: Cursed Body
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Icy Wind
+- Taunt
+- Destiny Bond
+- Spikes
+
+Swampert @ Life Orb
+Ability: Torrent
+EVs: 128 HP / 252 Atk / 128 Spe
+Adamant Nature
+- Stealth Rock
+- Waterfall
+- Earthquake
+- Ice Punch
+
+Latias (F) @ Dragonium Z
+Ability: Levitate
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Draco Meteor
+- Psyshock
+- Hidden Power [Fire]
+
+Scizor @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Quick Attack
+- Bullet Punch
+- Knock Off
+
+Sharpedo @ Sharpedonite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Protect
+- Crunch
+- Ice Fang
+- Earthquake
+
+Mimikyu @ Life Orb
+Ability: Disguise
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Play Rough
+- Shadow Sneak
+- Shadow Claw

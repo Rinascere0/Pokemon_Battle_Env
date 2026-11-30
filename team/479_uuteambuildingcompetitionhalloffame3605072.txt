@@ -1,0 +1,58 @@
+Volcanion @ Choice Specs
+Ability: Water Absorb
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Steam Eruption
+- Fire Blast
+- Sludge Bomb
+- Earth Power
+
+Krookodile @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Earthquake
+- Pursuit
+- Stone Edge
+
+Rotom-Mow @ Meadow Plate
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Leaf Storm
+- Volt Switch
+- Thunderbolt
+- Defog
+
+Altaria-Mega @ Altarianite
+Ability: Natural Cure
+EVs: 240 HP / 132 SpA / 136 Spe
+Modest Nature
+IVs: 0 Atk
+- Hyper Voice
+- Fire Blast
+- Ice Beam
+- Roost
+
+Nihilego @ Electrium Z
+Ability: Beast Boost
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Thunder
+- Hidden Power [Ice]
+- Stealth Rock
+
+Doublade @ Eviolite
+Ability: No Guard
+EVs: 240 HP / 252 Atk / 16 SpD
+Brave Nature
+IVs: 0 Spe
+- Gyro Ball
+- Shadow Claw
+- Shadow Sneak
+- Swords Dance

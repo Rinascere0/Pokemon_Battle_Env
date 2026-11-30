@@ -1,0 +1,56 @@
+Manectric-Mega @ Manectite
+Ability: Lightning Rod
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Volt Switch
+- Thunderbolt
+- Hidden Power [Ice]
+- Flamethrower
+
+Hydreigon @ Choice Scarf
+Ability: Levitate
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- U-turn
+- Dark Pulse
+- Defog
+
+Terrakion @ Fightinium Z
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Stone Edge
+- Close Combat
+- Toxic
+
+Nidoking @ Life Orb
+Ability: Sheer Force
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Earth Power
+- Ice Beam
+- Sludge Wave
+
+Scizor @ Leftovers
+Ability: Technician
+EVs: 248 HP / 252 Atk / 8 Spe
+Adamant Nature
+- Swords Dance
+- U-turn
+- Roost
+- Bullet Punch
+
+Primarina @ Leftovers
+Ability: Torrent
+EVs: 248 HP / 252 Def / 4 SpD / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Scald
+- Rest
+- Sleep Talk
