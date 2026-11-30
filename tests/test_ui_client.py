@@ -18,6 +18,7 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt5.QtCore import QObject, pyqtSignal, qInstallMessageHandler
+from PyQt5.QtGui import QFontMetrics
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
@@ -241,6 +242,44 @@ class ChoiceFeedbackTests(unittest.TestCase):
         self.assertTrue(ui.pkm_switch[3].font().bold())
         ui.update(_state(), None)
         self.assertFalse(ui.pkm_switch[3].font().bold())
+
+
+class FieldCaptionTests(unittest.TestCase):
+    """The name tag above a Pokémon's HP bar.  Its gender and level never give way;
+    a name too long for the tag is elided, and the tag's tooltip holds the whole text."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    LEVEL = 'Lv.100'
+
+    def _caption(self, name, gender):
+        from tests.test_ui_status import _state
+        ui = _make_ui()
+        st = _state()
+        st['my_team']['pkms'][0]['name'] = name
+        st['my_team']['pkms'][0]['gender'] = gender
+        ui.update(st, Signal.Move)
+        return ui.myPivotCaption
+
+    def test_a_short_name_is_shown_in_full(self):
+        cap = self._caption('Mew', 'F')
+        self.assertEqual(cap.text(), 'Mew ♀ ' + self.LEVEL)
+        self.assertEqual(cap.toolTip(), cap.text())
+
+    def test_a_long_name_fits_the_tag_and_keeps_gender_and_level(self):
+        cap = self._caption('Landorus-Therian', 'F')
+        full = 'Landorus-Therian ♀ ' + self.LEVEL
+        fm = QFontMetrics(cap.font())
+        room = cap.width() - 16                          # the tag style's padding and border
+        self.assertLessEqual(fm.boundingRect(cap.text()).width(), room, cap.text())
+        if fm.boundingRect(full).width() <= room:
+            self.assertEqual(cap.text(), full)           # it fits on this machine
+        else:
+            self.assertTrue(cap.text().endswith('♀ ' + self.LEVEL), cap.text())
+            self.assertIn('…', cap.text())
+        self.assertEqual(cap.toolTip(), full)
 
 
 class IconExtractionTests(unittest.TestCase):

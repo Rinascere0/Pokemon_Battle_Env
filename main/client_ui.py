@@ -125,16 +125,18 @@ def _pivot_gender_symbol(gender):
     return ""
 
 
-def _pivot_field_caption(pkm):
+def _pivot_field_caption_parts(pkm):
+    """What the name tag of a Pokémon on the field shows: its name, then the text
+    that follows it (gender sign and level), as two separate pieces."""
     name = pkm.get("name") or ""
     sym = _pivot_gender_symbol(pkm.get("gender"))
     lv = pkm.get("lv")
-    parts = [name]
+    suffix = ""
     if sym:
-        parts.append(sym)
+        suffix += " " + sym
     if lv is not None and lv != "":
-        parts.append(f"Lv.{lv}")
-    return " ".join(parts)
+        suffix += f" Lv.{lv}"
+    return name, suffix
 
 
 def _move_btn_text_color(rgb_csv):
@@ -287,13 +289,25 @@ def _field_caption_style_hidden():
     )
 
 
-def _apply_field_caption_label(label, text):
-    if text and str(text).strip():
-        label.setStyleSheet(_field_caption_style_active())
-        label.setText(str(text).strip())
-    else:
+def _apply_field_caption_label(label, pkm):
+    """Name tag of the Pokémon on the field (no Pokémon, or '', hides it).  The tag is
+    a fixed 150px wide: a name that does not fit is elided, while its gender and level
+    always stay, and the tag's tooltip carries the whole text."""
+    if not pkm:
         label.setStyleSheet(_field_caption_style_hidden())
         label.setText("")
+        label.setToolTip("")
+        return
+    name, suffix = _pivot_field_caption_parts(pkm)
+    # The visible style also sets the font (heavier than the widget's own), so measure
+    # with the style already in place.
+    label.setStyleSheet(_field_caption_style_active())
+    label.ensurePolished()
+    fm = QFontMetrics(label.font())
+    room = label.width() - 16                       # the tag style's padding and border
+    room_for_name = max(room - fm.boundingRect(suffix).width(), 24)
+    label.setText(fm.elidedText(name, Qt.ElideRight, room_for_name) + suffix)
+    label.setToolTip(name + suffix)
 
 
 def _main_window_stylesheet():
@@ -1804,7 +1818,7 @@ class Client_UI(QWidget):
                 self.chg_pivot_signal.emit(True, pivot['name'])
 
             self.myPivot.setToolTip(self.pkm_to_tip(pivot))
-            _apply_field_caption_label(self.myPivotCaption, _pivot_field_caption(pivot))
+            _apply_field_caption_label(self.myPivotCaption, pivot)
             self.myPivotMaxHP.setStyleSheet(_hp_track_style_active())
             # a fainting Pokémon keeps its sprite until the HP bar runs out, but has nothing left to show
             _set_pivot_badges(self.myPivotBadges, pivot if my_alive_ok else None)
@@ -1866,7 +1880,7 @@ class Client_UI(QWidget):
             else:
                 self.chg_pivot_signal.emit(False, foe_pivot['name'])
             self.foePivot.setToolTip(self.pkm_to_tip(foe_pivot))
-            _apply_field_caption_label(self.foePivotCaption, _pivot_field_caption(foe_pivot))
+            _apply_field_caption_label(self.foePivotCaption, foe_pivot)
             self.foePivotMaxHP.setStyleSheet(_hp_track_style_active())
             _set_pivot_badges(self.foePivotBadges, foe_pivot if foe_alive_ok else None)
 
