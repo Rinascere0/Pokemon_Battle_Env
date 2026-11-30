@@ -145,3 +145,19 @@
 - 新增 `tests/test_ui_client.py` 6 用例：改动前基线 3 断言失败 + 3 缺 API 错误，改动后全过。
 - 引擎快测 `test_engine_moves/abilities/mold_breaker` 57 用例全过（无 collateral 回归）。
 - 未做：真实显示环境下的目视/手感验收；P1/P2 未动。
+- P0 已提交：`3981e89`（修复）+ `fbceb9e`（更新日志）。
+
+## 六、素材分离（submodule，未提交）
+
+按用户选定：**独立素材仓库 + 钉住 tag 的 submodule**；**历史暂不重写**。
+命名：项目全称 `Pokemon_Battle_Env`，文档简称 **PBE**；素材仓库名 `PBE_assets`。
+
+- 新建 sibling 仓库 `PBE_assets`（本地），迁入 `pkm/`（167M）、`icon.zip`、`bg.png`，首提交打 tag `v1.0.0`。
+- 本仓库删除上述 tracked 路径（2296 个删除），`resource/assets` 挂 submodule 钉 `v1.0.0`；
+  仅 `resource/avatar.png`（程序图标）留在本仓库。
+- `client_ui` 新增 `assets_root`；`pkm_path`、bg、icon.zip 改指 submodule；icon 解压缓存仍在
+  `resource/icon`（submodule 外，保持 submodule 干净）；缺素材时日志给明确提示而非静默空白。
+- 验证：offscreen 6 用例 + 引擎 57 用例全过；smoke 确认 abra / back / bg / icon.zip / avatar 均从新路径加载成功。
+- 注意：`.gitmodules` 的 url 目前是本地绝对路径（`/home/.../PBE_assets`），仅供本机；对外分享前
+  需把素材仓库推到远端并改 url。历史未重写，旧 clone 仍含 167M blob（按决定接受）；需要小 clone
+  时用 partial / shallow clone 缓解。

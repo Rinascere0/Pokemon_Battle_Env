@@ -168,6 +168,7 @@ class IconExtractionTests(unittest.TestCase):
                 z.writestr('icon/', '')
                 z.writestr('icon/abra.png', b'png-bytes')
             with patch.object(client_ui, 'path', root), \
+                    patch.object(client_ui, 'assets_root', root), \
                     patch.object(client_ui, 'icon_path', root + 'icon/'):
                 client_ui._ensure_icon_dir()
                 target = root + 'icon' + os.sep + 'abra.png'
@@ -182,6 +183,7 @@ class IconExtractionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = tmp + os.sep
             with patch.object(client_ui, 'path', root), \
+                    patch.object(client_ui, 'assets_root', root), \
                     patch.object(client_ui, 'icon_path', root + 'icon/'):
                 client_ui._ensure_icon_dir()  # no zip present: must not raise
                 self.assertFalse(os.path.isdir(root + 'icon'))

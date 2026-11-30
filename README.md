@@ -1,5 +1,7 @@
 # Pokémon Battle Environment
 
+Repository name: `Pokemon_Battle_Env`, abbreviated **PBE** throughout the docs.
+
 A research- and play-oriented battle simulator for **Pokémon Generation VII** **6v6** singles (full teams of six), targeting **OU** and **UU** tier mechanics. The project is in **alpha**: core rules are largely implemented, but edge cases and parity with official cartridges or [Pokémon Showdown](https://pokemonshowdown.com/) are not guaranteed.
 
 ---
@@ -44,16 +46,19 @@ Clone the repository and install dependencies:
 ```bash
 git clone https://github.com/Rinascere0/Pokemon_Battle_Env.git
 cd Pokemon_Battle_Env
+git submodule update --init resource/assets
 pip install -r requirements.txt
 ```
 
 Main runtime dependencies are listed in `requirements.txt` (including **PyQt5**, **redis**, and **werkzeug** for the online server).
 
-**Art assets:** Pokémon sprites live in `resource/pkm/` and are ready to use. The switch-slot
-icons ship compressed as `resource/icon.zip`; the client extracts them into `resource/icon/`
-automatically on first launch, so no manual unzip is required. If you prefer to prepare them
-ahead of time (or the automatic extraction is skipped), unzip `resource/icon.zip` into
-`resource/` so that `resource/icon/<name>.png` exists.
+**Art assets (separate repository, git submodule):** Pokémon sprites (`pkm/`), the field
+backdrop (`bg.png`) and the switch-icon zip (`icon.zip`) live in a dedicated assets repository
+(`PBE_assets`), mounted as a submodule at `resource/assets/` and pinned to a tag. Only the program
+icon `resource/avatar.png` stays in this repository. Fetch the assets with
+`git submodule update --init resource/assets` (or clone with `--recursive`). The client extracts
+`resource/assets/icon.zip` into `resource/icon/` automatically on first launch. If the submodule
+is not initialized, the UI shows a status line with the command above instead of failing silently.
 
 ---
 

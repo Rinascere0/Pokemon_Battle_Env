@@ -31,19 +31,23 @@ def _replays_dir():
     return d
 #path = os.path.dirname(os.path.abspath(__file__)) + '/../resource/'
 print('path',path)
-pkm_path = path + 'pkm/'
+# Art assets (sprites, icons zip, backdrop) live in a pinned submodule at
+# resource/assets; only the program icon avatar.png stays in this repository.
+# The extracted icon cache lives at resource/icon (outside the submodule).
+assets_root = path + 'assets/'
+pkm_path = assets_root + 'pkm/'
 icon_path = path + 'icon/'
 
 
 def _ensure_icon_dir():
-    """Extract the bundled resource/icon.zip into resource/icon on first launch.
+    """Extract the bundled assets icon.zip into resource/icon on first launch.
 
-    The icons ship inside the repository as a zip; extracting them here keeps the
-    project self-contained (no external download or sibling repository needed).
+    The icons ship in the assets submodule (resource/assets/icon.zip); extracting
+    them into resource/icon keeps the submodule clean and the project runnable.
     """
     if os.path.isdir(icon_path):
         return
-    zip_path = path + 'icon.zip'
+    zip_path = assets_root + 'icon.zip'
     if not os.path.isfile(zip_path):
         return
     try:
@@ -953,7 +957,7 @@ class Client_UI(QWidget):
         self.bg = QLabel(self)
         self.bg.setObjectName("FieldBackdrop")
         self.bg.setGeometry(0, 0, 600, 370)
-        self.bg.setPixmap(QPixmap(path + 'bg.png'))
+        self.bg.setPixmap(QPixmap(assets_root + 'bg.png'))
         self.bg.setScaledContents(True)
 
         self.log = QTextEdit(self)
@@ -965,6 +969,11 @@ class Client_UI(QWidget):
             self.log.setFont(QFont("Consolas", 10))
         self.log.setAcceptRichText(True)
         self._battlelog_round_lines = 0
+        if not os.path.isdir(pkm_path):
+            self.log.append(
+                '[Status] Art assets not found (resource/assets). '
+                'Run: git submodule update --init resource/assets'
+            )
 
         self.myPivot = QLabel(self)
         self.myPivot.setGeometry(100, 130, 250, 250)
