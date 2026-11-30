@@ -433,7 +433,7 @@ class CalibrationTests(unittest.TestCase):
         self.foe.pivot = 1
         obs = self.smart.get_state()
         self.ai._learn_bulk_on_entry(self.smart, obs, prev)
-        self.assertAlmostEqual(self.mem.bulk[1][0], 0.75, delta=0.03)      # frailer than assumed
+        self.assertAlmostEqual(self.mem.bulk[1][0], 0.75, delta=0.03)      # lost 0.30 where 0.40 was predicted: bulkier
 
     def test_a_flying_replacement_over_my_spikes_is_measured(self):
         mamo = _sheet('Mamoswine', 'Life Orb', 'Thick Fat', '252 HP / 252 Atk', 'Adamant',
