@@ -62,6 +62,8 @@ class UI_Player(Player):
             self.game.force_end()
 
     def signal(self, sign):
+        if sign != Signal.End and getattr(self.game, 'end', False):
+            return                      # a game that has ended asks its players for nothing more
         self.last_status = self.status
         self.status = sign
         while not self.ui_inited:
@@ -73,6 +75,8 @@ class UI_Player(Player):
     def mainloop(self):
         while True:
             time.sleep(0.1)
+            if self.game_ended():
+                return
             if self.status == Signal.Move:
                 self.status = Signal.Wait
                 self.game.send(self.pid, self.gen_valid_action())
@@ -82,8 +86,6 @@ class UI_Player(Player):
             elif self.status == Signal.Switch_in_turn:
                 self.status = Signal.Wait
                 self.game.send(self.pid, self.gen_valid_switch(SwitchType.In_turn), in_turn=True)
-            elif self.status == Signal.End:
-                return
 
     # Change tid into your own team name!
     def set_team(self):
@@ -128,21 +130,26 @@ class myPlayer(UI_Player):
     def set_action(self, action_type, item):
         self.action = {'type': action_type, 'item': item}
 
-    def gen_action(self):
+    def _wait_for_action(self):
+        """Wait for the window to hand in an action.  False once the game is over, even
+        if a signal that was on its way made this player's status say otherwise."""
         while not self.action:
             time.sleep(0.1)
-            if self.status == Signal.End:
-                return
+            if self.game_ended():
+                return False
+        return True
+
+    def gen_action(self):
+        if not self._wait_for_action():
+            return
         temp = copy.deepcopy(self.action)
         self.action = None
         print(f'actrion{temp}')
         return temp
 
     def gen_switch(self, switch_type):
-        while not self.action:
-            time.sleep(0.1)
-            if self.status == Signal.End:
-                return
+        if not self._wait_for_action():
+            return
         temp = copy.deepcopy(self.action)
         self.action = None
         return temp
