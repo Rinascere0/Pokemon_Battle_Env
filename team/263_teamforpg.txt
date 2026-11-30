@@ -1,0 +1,55 @@
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Thunder Wave
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Thunder Wave
+- Hex
+
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Protect
+- Flare Blitz
+- High Jump Kick
+
+Necrozma-Dusk-Mane @ Life Orb
+Ability: Prism Armor
+EVs: 252 HP / 136 Atk / 120 Spe
+Adamant Nature
+- Swords Dance
+- Morning Sun
+- Sunsteel Strike
+- Photon Geyser
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 Atk / 60 SpD / 196 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Toxic
+- Stone Edge
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Close Combat
+- Shadow Sneak

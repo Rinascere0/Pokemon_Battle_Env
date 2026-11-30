@@ -1,0 +1,56 @@
+Nidoking @ Focus Sash
+Ability: Sheer Force
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Sludge Wave
+- Ice Beam
+- Earth Power
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 224 Atk / 52 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Substitute
+- Dragon Tail
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hex
+- Sludge Bomb
+- Substitute
+- Thunder
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 72 Atk / 252 SpA / 184 Spe
+Mild Nature
+- Stealth Rock
+- Swords Dance
+- Overheat
+- Precipice Blades
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Substitute
+- Bulk Up
+- Spectral Thief
+- Close Combat

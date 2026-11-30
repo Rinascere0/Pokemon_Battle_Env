@@ -1,0 +1,55 @@
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 132 Def / 28 SpD / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Ice Beam
+- Judgment
+- Recover
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 248 HP / 112 Def / 148 SpD
+Relaxed Nature
+- Overheat
+- Precipice Blades
+- Stealth Rock
+- Toxic
+
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Defog
+- Sacred Fire
+- Toxic
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 80 Atk / 152 SpD / 24 Spe
+Careful Nature
+- Earthquake
+- Morning Sun
+- Sunsteel Strike
+- Swords Dance
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 24 HP / 96 Def / 212 SpA / 176 Spe
+Modest Nature
+IVs: 0 Atk
+- Aromatherapy
+- Defog
+- Moonblast
+- Toxic
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Coil
+- Glare
+- Rest
+- Thousand Arrows

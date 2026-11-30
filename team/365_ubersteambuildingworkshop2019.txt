@@ -1,0 +1,57 @@
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Ice Beam
+- Recover
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Disable
+- Perish Song
+- Hex
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 196 SpD / 4 Spe
+Impish Nature
+- Stealth Rock
+- Precipice Blades
+- Dragon Tail
+- Toxic
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Sassy Nature
+IVs: 0 Atk / 16 Spe
+- Volt Switch
+- Fleur Cannon
+- Heart Swap
+- Heal Bell
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 248 HP / 200 Def / 60 SpD
+Bold Nature
+IVs: 0 Atk / 8 Spe
+- Defog
+- Rest
+- Toxic
+- Will-O-Wisp
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 32 Def / 224 SpA / 252 Spe
+Modest Nature
+- Foul Play
+- Oblivion Wing
+- U-turn
+- Toxic

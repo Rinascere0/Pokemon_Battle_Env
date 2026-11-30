@@ -1,0 +1,55 @@
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Protect
+- Swords Dance
+- Flare Blitz
+- High Jump Kick
+
+Scolipede @ Focus Sash
+Ability: Speed Boost
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+- Toxic Spikes
+- Endeavor
+- Spikes
+- Twineedle
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 232 HP / 252 Atk / 24 Spe
+Adamant Nature
+- Shadow Claw
+- Extreme Speed
+- Stealth Rock
+- Swords Dance
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Rock Polish
+- Sunsteel Strike
+- Earthquake
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Oblivion Wing
+- Taunt
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Rash Nature
+IVs: 30 Atk
+- Rock Polish
+- Fire Blast
+- Hidden Power [Ice]
+- Precipice Blades

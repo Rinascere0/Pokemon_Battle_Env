@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- U-turn
+- Bullet Punch
+- Curse
+- Roost
+
+Pheromosa @ Fightinium Z
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpA / 252 Spe
+Lonely Nature
+- High Jump Kick
+- Ice Beam
+- U-turn
+- Poison Jab
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 72 HP / 252 Def / 184 Spe
+Jolly Nature
+IVs: 0 Atk
+- Taunt
+- Toxic
+- Foul Play
+- Roost
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Toxic
+- Defog
+
+Ho-Oh @ Life Orb
+Ability: Regenerator
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Brave Bird
+- Sacred Fire
+- Toxic
+- Defog
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 72 Atk / 252 SpA / 88 SpD / 96 Spe
+Hasty Nature
+- Stealth Rock
+- Eruption
+- Rock Tomb
+- Precipice Blades

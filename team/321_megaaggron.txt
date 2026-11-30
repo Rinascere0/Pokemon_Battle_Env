@@ -1,0 +1,56 @@
+Aggron-Mega @ Aggronite
+Ability: Filter
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Avalanche
+- Stealth Rock
+- Roar
+- Head Smash
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 88 Atk / 252 SpA / 168 Spe
+Mild Nature
+- Rock Tomb
+- Precipice Blades
+- Overheat
+- Swords Dance
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 232 Def / 24 Spe
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Defog
+- Roost
+- Toxic
+
+Zygarde @ Dragonium Z
+Ability: Power Construct
+EVs: 224 Atk / 56 SpD / 228 Spe
+Adamant Nature
+- Dragon Dance
+- Outrage
+- Thousand Arrows
+- Substitute
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Refresh
+- Recover
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Wish
+- Heal Bell
+- Toxic
+- Soft-Boiled

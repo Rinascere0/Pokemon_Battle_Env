@@ -1,0 +1,57 @@
+Bronzong @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Protect
+- Toxic
+- Stealth Rock
+- Psywave
+
+Gengar-Mega @ Gengarite
+Ability: Cursed Body
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Disable
+- Perish Song
+- Substitute
+- Destiny Bond
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 240 HP / 248 Def / 20 Spe
+Impish Nature
+- Coil
+- Thousand Arrows
+- Dragon Tail
+- Rest
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 4 Atk / 252 SpA / 252 Spe
+Hasty Nature
+- Eruption
+- Precipice Blades
+- Hidden Power [Ice]
+- Stone Edge
+
+Arceus @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Toxic
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 84 Def / 172 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+- Defog
+- Aromatherapy
+- Psyshock

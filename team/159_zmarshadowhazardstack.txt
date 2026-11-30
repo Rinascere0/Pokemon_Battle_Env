@@ -1,0 +1,56 @@
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 4 Def / 252 SpD
+Relaxed Nature
+- Overheat
+- Precipice Blades
+- Stealth Rock
+- Toxic
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 248 HP / 64 Def / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Judgment
+- Recover
+
+Ferrothorn (M) @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Gyro Ball
+- Leech Seed
+- Spikes
+- Toxic
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Bulk Up
+- Close Combat
+- Shadow Sneak
+- Spectral Thief
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 248 HP / 72 Def / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Foul Play
+- Roost
+- Taunt
+- Toxic
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Coil
+- Dragon Tail
+- Rest
+- Thousand Arrows

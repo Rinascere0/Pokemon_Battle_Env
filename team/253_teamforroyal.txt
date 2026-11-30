@@ -1,0 +1,57 @@
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Earth Power
+- Ice Beam
+- Recover
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 112 Def / 144 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moonblast
+- Aromatherapy
+- Defog
+- Thunder Wave
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Substitute
+- Toxic
+- Leech Seed
+- Flamethrower
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Defog
+- Double-Edge
+- Roost
+
+Lunala @ Choice Specs
+Ability: Shadow Shield
+EVs: 52 HP / 252 SpA / 204 Spe
+Modest Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Focus Blast
+- Ice Beam
+- Psyshock
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Stone Edge
+- Precipice Blades
+- Stealth Rock
+- Roar

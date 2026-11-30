@@ -1,0 +1,59 @@
+Sableye-Mega @ Sablenite
+Ability: Prankster
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+IVs: 0 Spe
+- Fake Out
+- Knock Off
+- Toxic
+- Recover
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Bullet Seed
+- Leech Seed
+- Spikes
+- Protect
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 8 HP / 252 Def / 248 SpD
+Sassy Nature
+IVs: 0 Atk / 0 Spe
+- Stealth Rock
+- Confide
+- Heal Bell
+- Soft-Boiled
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+Shiny: Yes
+EVs: 252 HP / 252 Def / 4 SpD
+Relaxed Nature
+IVs: 0 Atk / 0 Spe
+- Flamethrower
+- Toxic
+- Defog
+- Whirlwind
+
+Lugia @ Leftovers
+Ability: Multiscale
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+IVs: 0 Atk
+- Toxic
+- Defog
+- Whirlwind
+- Roost
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 248 HP / 164 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Defog
+- Recover

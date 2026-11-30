@@ -1,0 +1,56 @@
+Arceus-Steel @ Iron Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Iron Defense
+
+Ho-Oh @ Flyinium Z
+Ability: Regenerator
+EVs: 252 HP / 204 Atk / 52 SpD
+Adamant Nature
+- Brave Bird
+- Sacred Fire
+- Curse
+- Recover
+
+Sableye-Mega @ Sablenite
+Ability: Magic Bounce
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Fake Out
+- Toxic
+- Foul Play
+- Recover
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Rest
+- Toxic
+- Precipice Blades
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def
+Bold Nature
+IVs: 0 Atk
+- Roost
+- Spikes
+- Defog
+- Whirlwind
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+IVs: 0 Atk
+- Rest
+- Defog
+- Toxic
+- Will-O-Wisp

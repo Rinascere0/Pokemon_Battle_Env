@@ -1,0 +1,56 @@
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Pursuit
+
+Zygarde @ Dragonium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Substitute
+- Outrage
+- Thousand Arrows
+- Dragon Dance
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Toxic
+- Roost
+- Whirlwind
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Toxic
+- Roar
+- Precipice Blades
+
+Toxapex @ Shed Shell
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Toxic Spikes
+- Recover
+- Haze
+
+Arceus @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Defog

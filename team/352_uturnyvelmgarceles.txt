@@ -1,0 +1,55 @@
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 240 HP / 84 Def / 184 Spe
+Impish Nature
+- U-turn
+- Roost
+- Foul Play
+- Defog
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Wave
+- Shadow Ball
+- Thunder
+- Destiny Bond
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Leech Seed
+- Toxic
+- Protect
+- Heavy Slam
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Shadow Sneak
+- Spectral Thief
+- Close Combat
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 252 SpD / 8 Spe
+Sassy Nature
+- Precipice Blades
+- Stealth Rock
+- Roar
+- Overheat
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Recover
+- Judgment
+- Ice Beam

@@ -1,0 +1,54 @@
+Hippowdon @ Leftovers
+Ability: Sand Stream
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Slack Off
+- Whirlwind
+- Earthquake
+- Toxic
+
+Excadrill @ Air Balloon
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Rock Slide
+- Earthquake
+- Swords Dance
+- Iron Head
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Defog
+- Roost
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 208 Atk / 144 SpD / 156 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+- Stealth Rock
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Outrage
+- Earthquake
+- Photon Geyser
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh

@@ -1,0 +1,56 @@
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Gengar-Mega @ Gengarite
+Ability: Cursed Body
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Hex
+- Sludge Bomb
+- Thunder
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Rest
+- Thousand Arrows
+- Glare
+- Haze
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 252 SpD / 4 Spe
+Sassy Nature
+- Stealth Rock
+- Precipice Blades
+- Overheat
+- Toxic
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Spikes
+- Roost
+- Whirlwind
+- Toxic
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 29 Atk / 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform

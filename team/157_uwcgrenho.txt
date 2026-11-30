@@ -1,0 +1,55 @@
+Groudon @ Red Orb
+Ability: Drought
+EVs: 136 HP / 168 Atk / 52 SpD / 152 Spe
+Adamant Nature
+- Dragon Tail
+- Precipice Blades
+- Stealth Rock
+- Stone Edge
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 220 HP / 252 Atk / 32 Spe
+Adamant Nature
+- Earthquake
+- Extreme Speed
+- Ice Beam
+- Swords Dance
+
+Greninja (M) @ Focus Sash
+Ability: Protean
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Icy Wind
+- Spikes
+- Taunt
+- Toxic Spikes
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 248 Atk / 8 SpD / 252 Spe
+Adamant Nature
+- Earthquake
+- Rock Polish
+- Sunsteel Strike
+- Swords Dance
+
+Salamence (M) @ Salamencite
+Ability: Intimidate
+EVs: 44 HP / 252 Atk / 212 Spe
+Adamant Nature
+- Double-Edge
+- Dragon Dance
+- Earthquake
+- Facade
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 168 Def / 252 SpA / 88 Spe
+Modest Nature
+IVs: 0 Atk
+- Focus Blast
+- Geomancy
+- Moonblast
+- Thunder

@@ -1,0 +1,56 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 88 HP / 252 Atk / 168 Spe
+Adamant Nature
+- Dragon Dance
+- Crunch
+- Ice Punch
+- Stone Edge
+
+Whimsicott @ Darkinium Z
+Ability: Prankster
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Encore
+- Defog
+- U-turn
+- Memento
+
+Gothitelle @ Leftovers
+Ability: Shadow Tag
+EVs: 252 HP / 80 Def / 176 SpD
+Calm Nature
+IVs: 0 Atk
+- Confide
+- Charm
+- Taunt
+- Rest
+
+Bronzong @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 4 Atk / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Stealth Rock
+- Toxic
+- Gyro Ball
+- Protect
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 80 HP / 172 Atk / 24 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Dragon Tail
+- Substitute
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Mild Nature
+IVs: 30 Atk
+- Rock Polish
+- Fire Blast
+- Hidden Power [Ice]
+- Precipice Blades

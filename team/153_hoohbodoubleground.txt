@@ -1,0 +1,54 @@
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Brave Bird
+- Defog
+- Sacred Fire
+- Toxic
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 40 Def / 24 SpD / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Ice Beam
+- Judgment
+- Recover
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Overheat
+- Precipice Blades
+- Stealth Rock
+- Toxic
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Fleur Cannon
+- Heal Bell
+- Heart Swap
+- Volt Switch
+
+Mewtwo @ Mewtwonite Y
+Ability: Pressure
+EVs: 40 Def / 216 SpA / 252 Spe
+Timid Nature
+- Calm Mind
+- Fire Blast
+- Ice Beam
+- Psystrike
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 72 HP / 252 Def / 184 Spe
+Jolly Nature
+- Defog
+- Foul Play
+- Toxic
+- U-turn

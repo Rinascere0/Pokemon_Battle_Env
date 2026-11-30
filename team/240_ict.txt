@@ -1,0 +1,55 @@
+Lucario-Mega @ Lucarionite
+Ability: Adaptability
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Bullet Punch
+- Meteor Mash
+
+Deoxys-Attack @ Life Orb
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Hasty Nature
+- Psycho Boost
+- Ice Beam
+- Superpower
+- Extreme Speed
+
+Rayquaza @ Flyinium Z
+Ability: Air Lock
+EVs: 88 Atk / 168 SpA / 252 Spe
+Mild Nature
+- Dragon Dance
+- Dragon Ascent
+- Draco Meteor
+- Extreme Speed
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 232 Def / 24 Spe
+Impish Nature
+IVs: 0 Atk
+- Will-O-Wisp
+- Ice Beam
+- Toxic
+- Recover
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 4 Def / 252 SpD
+Sassy Nature
+- Precipice Blades
+- Overheat
+- Stealth Rock
+- Toxic
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 112 Def / 144 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moonblast
+- Defog
+- Aromatherapy
+- Thunder Wave

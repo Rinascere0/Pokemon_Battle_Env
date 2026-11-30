@@ -133,13 +133,6 @@ class LegalityTests(unittest.TestCase):
     def _errors(self, blocks):
         return legality_errors(parse_team_sheet(team_text(blocks)))
 
-    def test_neutral_nature_reported(self):
-        blocks = list(MON_BLOCKS)
-        blocks[0] = blocks[0].replace('Jolly Nature', 'Hardy Nature')
-        errors = self._errors(blocks)
-        self.assertEqual(len(errors), 1)
-        self.assertIn('Hardy', errors[0])
-
     def test_unknown_ability_reported(self):
         blocks = list(MON_BLOCKS)
         blocks[0] = blocks[0].replace('Ability: Imposter', 'Ability: Transposer')
@@ -152,6 +145,32 @@ class LegalityTests(unittest.TestCase):
         blocks[0] = blocks[0].replace('EVs: 252 HP / 4 Def / 252 Spe', 'EVs: 300 HP / 4 Def / 252 Spe')
         errors = self._errors(blocks)
         self.assertTrue(any('EVs' in e for e in errors))
+
+    def test_neutral_and_unset_natures_are_legal(self):
+        blocks = list(MON_BLOCKS)
+        blocks[0] = blocks[0].replace('Jolly Nature', 'Serious Nature')
+        self.assertEqual(self._errors(blocks), [])
+        blocks[0] = 'Ditto @ Choice Scarf\nAbility: Imposter\nEVs: 252 HP / 4 Def / 252 Spe\n' + '\n'.join(['- Transform'] * 4)
+        self.assertEqual(self._errors(blocks), [])
+
+    def test_unknown_nature_is_reported_as_a_typo(self):
+        blocks = list(MON_BLOCKS)
+        blocks[0] = blocks[0].replace('Jolly Nature', 'Jolky Nature')
+        errors = self._errors(blocks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Jolky', errors[0])
+
+    def test_the_nature_line_is_found_before_or_after_the_ivs(self):
+        # pokepast.es writes it before the IVs, data.pkmn.cc after them
+        block = ('Groudon-Primal @ Red Orb\nAbility: Desolate Land\nEVs: 252 HP / 252 Atk / 4 Def\n'
+                 'IVs: 0 Spe\nAdamant Nature\n- Precipice Blades\n- Fire Punch\n- Stone Edge\n- Stealth Rock')
+        for variant in (block, block.replace('IVs: 0 Spe\nAdamant Nature', 'Adamant Nature\nIVs: 0 Spe')):
+            blocks = list(MON_BLOCKS)
+            blocks[0] = variant
+            pkms = parse_team_sheet(team_text(blocks))
+            self.assertEqual((pkms[0].nature, pkms[0].ivs['spe']), ('Adamant', 0))
+            # the ability a forme is exported with is the one it has before transforming
+            self.assertEqual(self._errors(blocks), [])
 
     def test_repeated_species_are_allowed(self):
         # the engine accepts clones and the test suites build cloned-mon teams
@@ -185,8 +204,10 @@ class PresetNamingTests(unittest.TestCase):
         ids = list_preset_team_ids()
         self.assertIn(1, ids)
         self.assertIn(152, ids)
+        self.assertIn(391, ids)
+        self.assertNotIn(180, ids)
         self.assertNotIn(999, ids)
-        self.assertEqual(len(ids), 152)
+        self.assertEqual(len(ids), 390)
 
     def test_paths_resolve_by_prefix(self):
         self.assertTrue(preset_team_path(1).endswith('001_hawlucha_psychic_seed_ho.txt'))

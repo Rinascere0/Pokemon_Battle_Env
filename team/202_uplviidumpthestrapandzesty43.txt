@@ -1,0 +1,55 @@
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Rapid Spin
+- Toxic
+- Rock Tomb
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Dragon Dance
+- Outrage
+- Roost
+- Double-Edge
+
+Lunala @ Choice Scarf
+Ability: Shadow Shield
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Ice Beam
+- Moonblast
+- Tailwind
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 160 HP / 252 SpA / 96 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Reflect
+
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Substitute
+- Swords Dance
+- Earthquake
+- Stone Edge
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Mild Nature
+- Rock Polish
+- Fire Blast
+- Hidden Power [Ice]
+- Precipice Blades

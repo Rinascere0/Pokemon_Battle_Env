@@ -1,0 +1,55 @@
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Power-Up Punch
+- Low Kick
+- Recover
+- Zen Headbutt
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 52 Def / 4 SpD / 200 Spe
+Impish Nature
+- Foul Play
+- U-turn
+- Toxic
+- Defog
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 136 SpD / 120 Spe
+Careful Nature
+- Swords Dance
+- Morning Sun
+- Sunsteel Strike
+- Earthquake
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Stealth Rock
+- Recover
+- Thunder Wave
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 100 HP / 252 Def / 156 Spe
+Bold Nature
+IVs: 0 Atk
+- Thunder Wave
+- Toxic
+- Defog
+- Hex
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 188 Atk / 88 SpD / 176 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge

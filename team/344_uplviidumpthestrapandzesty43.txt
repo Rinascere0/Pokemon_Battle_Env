@@ -1,0 +1,55 @@
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Pressure
+EVs: 252 Atk / 4 SpA / 252 Spe
+Jolly Nature
+- Low Kick
+- Stone Edge
+- Ice Beam
+- Taunt
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 252 SpD / 4 Spe
+Careful Nature
+- Earthquake
+- Morning Sun
+- Sunsteel Strike
+- Swords Dance
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Stealth Rock
+- Precipice Blades
+- Overheat
+- Toxic
+
+Arceus @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Recover
+- Stealth Rock
+- Judgment
+- Toxic
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Spikes
+- Protect
+- Leech Seed
+- Gyro Ball
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Rest
+- Coil
+- Thousand Arrows
+- Glare

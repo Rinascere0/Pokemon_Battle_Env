@@ -1,0 +1,55 @@
+Zygarde @ Dragonium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Outrage
+- Substitute
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Pain Split
+- Volt Switch
+- Heart Swap
+- Fleur Cannon
+
+Yveltal @ Choice Band
+Ability: Dark Aura
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Knock Off
+- Foul Play
+- Sucker Punch
+- Defog
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 232 Def / 24 Spe
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Stealth Rock
+- Ice Beam
+- Recover
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Rock Tomb
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 100 Def / 156 Spe
+Impish Nature
+- Swords Dance
+- Rock Tomb
+- Precipice Blades
+- Rest

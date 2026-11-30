@@ -1,0 +1,56 @@
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 96 Atk / 252 SpA / 160 Spe
+Naive Nature
+- Eruption
+- Stealth Rock
+- Rock Tomb
+- Precipice Blades
+
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Taunt
+- Low Kick
+- Zen Headbutt
+- Recover
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Dark Pulse
+- Oblivion Wing
+- Defog
+- Foul Play
+
+Zygarde @ Groundium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Glare
+- Thousand Arrows
+- Substitute
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Bold Nature
+IVs: 0 Atk
+- Ice Beam
+- Judgment
+- Toxic
+- Recover
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Spikes
+- Dazzling Gleam
+- Toxic
+- Thunder Wave

@@ -1,0 +1,55 @@
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Power Gem
+- Photon Geyser
+- Heat Wave
+
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Rock Tomb
+- Rapid Spin
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Calm Mind
+- Earth Power
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 4 Atk / 252 SpA / 252 Spe
+Rash Nature
+- Dark Pulse
+- Oblivion Wing
+- Taunt
+- Sucker Punch
+
+Lucario-Mega @ Lucarionite
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Meteor Mash
+- Bullet Punch
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 Atk / 104 SpD / 152 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Fire Punch

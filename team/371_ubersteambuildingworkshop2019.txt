@@ -1,0 +1,56 @@
+Deoxys-Speed @ Focus Sash
+Ability: Pressure
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Spikes
+- Stealth Rock
+- Taunt
+- Skill Swap
+
+Klefki @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+IVs: 0 Atk
+- Reflect
+- Light Screen
+- Thunder Wave
+- Toxic
+
+Salamence @ Salamencite
+Ability: Intimidate
+EVs: 44 HP / 252 Atk / 212 Spe
+Adamant Nature
+- Dragon Dance
+- Double-Edge
+- Roost
+- Earthquake
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 Atk / 100 SpD / 156 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Arceus @ Normalium Z
+Ability: Multitype
+EVs: 240 HP / 252 Atk / 16 Spe
+Adamant Nature
+- Shadow Claw
+- Swords Dance
+- Extreme Speed
+- Recover
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 168 Def / 252 SpA / 88 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Focus Blast

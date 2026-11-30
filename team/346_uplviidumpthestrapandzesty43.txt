@@ -1,0 +1,55 @@
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Shadow Ball
+- Sludge Wave
+- Thunder
+- Hidden Power [Ice]
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Eruption
+- Stone Edge
+- Precipice Blades
+- Hidden Power [Ice]
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Judgment
+- Recover
+- Earth Power
+
+Ho-Oh @ Choice Scarf
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Brave Bird
+- Sacred Fire
+- Toxic
+- Defog
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Photon Geyser
+- Earthquake
+- Outrage
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 Spe
+Impish Nature
+- Coil
+- Dragon Tail
+- Thousand Arrows
+- Rest

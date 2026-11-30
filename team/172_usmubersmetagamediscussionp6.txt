@@ -1,0 +1,56 @@
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Flare Blitz
+- Low Kick
+- Stone Edge
+
+Marshadow @ Choice Band
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Pursuit
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Judgment
+- Will-O-Wisp
+- Recover
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 48 Atk / 208 SpD
+Careful Nature
+- Toxic
+- Spikes
+- Leech Seed
+- Power Whip
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 248 HP / 56 Def / 104 SpA / 72 SpD / 28 Spe
+Modest Nature
+IVs: 0 Atk
+- Defog
+- Thunder Wave
+- Hex
+- Draco Meteor
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 29 Atk / 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform

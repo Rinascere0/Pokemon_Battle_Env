@@ -1,0 +1,55 @@
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 252 HP
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform
+
+Sableye-Mega @ Sablenite
+Ability: Magic Bounce
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+- Fake Out
+- Recover
+- Foul Play
+- Will-O-Wisp
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Whirlwind
+- Defog
+- Toxic
+- Sacred Fire
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Heal Bell
+- Volt Switch
+- Fleur Cannon
+- Heart Swap
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 144 Def / 88 SpD / 24 Spe
+Impish Nature
+- Swords Dance
+- Fire Punch
+- Rest
+- Precipice Blades
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Stealth Rock

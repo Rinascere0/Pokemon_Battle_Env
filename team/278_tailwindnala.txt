@@ -1,0 +1,55 @@
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 248 HP / 8 Def / 252 Spe
+Jolly Nature
+- Rapid Spin
+- Stealth Rock
+- Rock Tomb
+- Toxic
+
+Lunala @ Spooky Plate
+Ability: Shadow Shield
+EVs: 52 HP / 252 SpA / 204 Spe
+Modest Nature
+IVs: 0 Atk
+- Tailwind
+- Calm Mind
+- Moongeist Beam
+- Moonblast
+
+Rayquaza @ Focus Sash
+Ability: Air Lock
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Tailwind
+- Dragon Ascent
+- Swords Dance
+- Extreme Speed
+
+Blacephalon @ Firium Z
+Ability: Beast Boost
+EVs: 236 HP / 20 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Mind Blown
+- Shadow Ball
+- Calm Mind
+- Flamethrower
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 232 HP / 252 Atk / 24 Spe
+Adamant Nature
+- Swords Dance
+- Recover
+- Extreme Speed
+- Shadow Claw
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 168 Atk / 144 SpD / 196 Spe
+Jolly Nature
+- Swords Dance
+- Dragon Claw
+- Precipice Blades
+- Stone Edge

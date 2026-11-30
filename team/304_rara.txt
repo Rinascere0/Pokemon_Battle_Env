@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 8 Atk / 252 Def
+Impish Nature
+- Curse
+- Bullet Punch
+- Roost
+- U-turn
+
+Rayquaza @ Life Orb
+Ability: Air Lock
+EVs: 228 Atk / 60 SpA / 220 Spe
+Lonely Nature
+- Dragon Dance
+- Draco Meteor
+- Dragon Ascent
+- Extreme Speed
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Mild Nature
+- Stealth Rock
+- Rock Tomb
+- Overheat
+- Precipice Blades
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Leech Seed
+- Protect
+- Toxic
+- Heavy Slam
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 96 SpA / 160 Spe
+Modest Nature
+IVs: 0 Atk
+- Hex
+- Thunder Wave
+- Toxic
+- Defog
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh

@@ -1,0 +1,56 @@
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Block
+- Rest
+- Camouflage
+- Haze
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Eruption
+- Precipice Blades
+- Hidden Power [Ice]
+- Stone Edge
+
+Marshadow @ Choice Scarf
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Pursuit
+- Spectral Thief
+- Shadow Sneak
+- Close Combat
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Will-O-Wisp
+- Refresh
+- Recover
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 252 SpD / 4 Spe
+Careful Nature
+- Stealth Rock
+- Morning Sun
+- Sunsteel Strike
+- Toxic
+
+Xerneas @ Leftovers
+Ability: Fairy Aura
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Aromatherapy
+- Moonblast
+- Defog
+- Rest

@@ -1,0 +1,55 @@
+Gyarados-Mega @ Gyaradosite
+Ability: Mold Breaker
+EVs: 72 HP / 252 Atk / 184 Spe
+Jolly Nature
+- Dragon Dance
+- Taunt
+- Crunch
+- Waterfall
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Knock Off
+- Spikes
+- Toxic
+- Leech Seed
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Thunder Wave
+
+Klefki @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Reflect
+- Light Screen
+- Thunder Wave
+- Defog
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 224 Atk / 52 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Dragon Tail
+- Substitute

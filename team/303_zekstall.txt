@@ -1,0 +1,57 @@
+Sableye-Mega @ Sablenite
+Ability: Magic Bounce
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+- Foul Play
+- Fake Out
+- Recover
+- Will-O-Wisp
+
+Zekrom @ Leftovers
+Ability: Teravolt
+EVs: 252 HP / 32 Def / 224 Spe
+Jolly Nature
+- Defog
+- Bolt Strike
+- Toxic
+- Roost
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 144 HP / 164 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Roost
+- Defog
+- Moongeist Beam
+- Toxic
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 240 Def / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Recover
+- Judgment
+- Stealth Rock
+- Toxic
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Heal Bell
+- Soft-Boiled
+- Toxic
+- Confide
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform

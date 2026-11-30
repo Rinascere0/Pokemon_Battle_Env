@@ -1,0 +1,57 @@
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 160 Def / 96 SpD
+Calm Nature
+IVs: 0 Atk
+- Iron Defense
+- Psychic
+- Toxic
+- Slack Off
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Impish Nature
+- Stealth Rock
+- Toxic
+- Precipice Blades
+- Rest
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 112 Def / 144 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Aromatherapy
+- Moonblast
+- Defog
+- Toxic
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Leech Seed
+- Toxic
+- Substitute
+- Flamethrower
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Ice Beam
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Photon Geyser
+- Outrage

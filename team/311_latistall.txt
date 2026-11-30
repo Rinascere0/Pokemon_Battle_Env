@@ -1,0 +1,59 @@
+Latias @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 80 Def / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Recover
+- Reflect Type
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Soft-Boiled
+- Stealth Rock
+- Toxic
+- Confide
+
+Xerneas @ Shed Shell
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpA
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Rest
+- Aromatherapy
+- Sleep Talk
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Whirlpool
+- Perish Song
+- Judgment
+- Recover
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 152 Def / 104 Spe
+Jolly Nature
+IVs: 0 Atk
+- Foul Play
+- Toxic
+- Roost
+- Defog
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Relaxed Nature
+IVs: 0 Atk / 0 Spe
+- Rest
+- Toxic
+- Defog
+- Will-O-Wisp

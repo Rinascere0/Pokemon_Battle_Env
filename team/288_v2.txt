@@ -1,0 +1,57 @@
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Pain Split
+- Heart Swap
+- Volt Switch
+- Heal Bell
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 252 HP / 236 Def / 20 Spe
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Toxic
+- Rest
+- Sleep Talk
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Judgment
+- Will-O-Wisp
+- Recover
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Photon Geyser
+- Dragon Pulse
+- Heat Wave
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 40 Atk / 52 Def / 88 SpD / 76 Spe
+Impish Nature
+- Swords Dance
+- Fire Punch
+- Precipice Blades
+- Rest
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Earthquake
+- Roost

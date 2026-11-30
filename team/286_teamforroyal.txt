@@ -1,0 +1,56 @@
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 76 HP / 80 Atk / 52 Def / 144 SpD / 156 Spe
+Impish Nature
+- Rest
+- Swords Dance
+- Fire Punch
+- Earthquake
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Bulk Up
+
+Xerneas @ Shed Shell
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Aromatherapy
+- Rest
+- Sleep Talk
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Jolly Nature
+IVs: 0 Atk
+- Roost
+- Taunt
+- Dark Pulse
+- Toxic
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Swords Dance
+- Sunsteel Strike
+- Stealth Rock
+- Morning Sun
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Will-O-Wisp
+- Rest

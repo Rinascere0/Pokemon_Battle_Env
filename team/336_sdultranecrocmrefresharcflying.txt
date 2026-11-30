@@ -1,0 +1,56 @@
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Calm Mind
+- Refresh
+- Recover
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+- Defog
+- Thunder
+- Aromatherapy
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 248 HP / 180 Def / 80 Spe
+Bold Nature
+IVs: 0 Atk
+- Foul Play
+- Toxic
+- Defog
+- Roost
+
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 140 HP / 220 Atk / 72 SpD / 76 Spe
+Adamant Nature
+- Sacred Fire
+- Brave Bird
+- Toxic
+- Defog
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 164 HP / 116 Atk / 68 SpA / 160 Spe
+Mild Nature
+- Stealth Rock
+- Precipice Blades
+- Overheat
+- Stone Edge
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 248 Atk / 8 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Photon Geyser
+- Sunsteel Strike

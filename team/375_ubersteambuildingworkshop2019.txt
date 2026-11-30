@@ -1,0 +1,55 @@
+Blaziken @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Flare Blitz
+- Low Kick
+- Knock Off
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 SpA / 100 SpD / 156 Spe
+Mild Nature
+- Rock Polish
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Toxic
+- Sunsteel Strike
+- Morning Sun
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Toxic
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 72 HP / 252 Def / 184 Spe
+Jolly Nature
+- Foul Play
+- U-turn
+- Toxic
+- Defog
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 168 Def / 252 SpA / 88 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Aromatherapy

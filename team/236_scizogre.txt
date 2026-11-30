@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Technician
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- U-turn
+- Bullet Punch
+- Curse
+- Roost
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Water Spout
+- Calm Mind
+- Origin Pulse
+- Ice Beam
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Spikes
+- Leech Seed
+- Bullet Seed
+- Toxic
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 252 HP / 168 Def / 88 Spe
+Impish Nature
+- Foul Play
+- Roost
+- U-turn
+- Sucker Punch
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Defog
+- Recover
+- Will-O-Wisp
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Rash Nature
+- Eruption
+- Stealth Rock
+- Rock Tomb
+- Precipice Blades

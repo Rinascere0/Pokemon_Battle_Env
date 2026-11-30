@@ -1,0 +1,57 @@
+Slowbro-Mega @ Slowbronite
+Ability: Regenerator
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Slack Off
+- Ice Beam
+- Iron Defense
+- Toxic
+
+Clefable @ Leftovers
+Ability: Unaware
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Moonblast
+- Protect
+- Wish
+- Heal Bell
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Impish Nature
+- Stealth Rock
+- Precipice Blades
+- Toxic
+- Rest
+
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Stone Edge
+- Crunch
+- Pursuit
+- Rest
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 144 Def / 180 SpA / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Taunt
+- Dark Pulse
+- Roost
+- Oblivion Wing
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Defog

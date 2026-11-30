@@ -1,0 +1,54 @@
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Timid Nature
+- Calm Mind
+- Judgment
+- Ice Beam
+- Recover
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 148 HP / 160 Def / 200 Spe
+Timid Nature
+- Moongeist Beam
+- Roost
+- Defog
+- Toxic
+
+Ho-Oh @ Life Orb
+Ability: Regenerator
+EVs: 104 HP / 252 Atk / 152 Spe
+Adamant Nature
+- Sacred Fire
+- Brave Bird
+- Defog
+- Toxic
+
+Sableye @ Sablenite
+Ability: Prankster
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Fake Out
+- Foul Play
+- Toxic
+- Recover
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 144 HP / 156 Atk / 56 SpD / 152 Spe
+Adamant Nature
+- Stealth Rock
+- Swords Dance
+- Precipice Blades
+- Rock Tomb
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 252 Atk / 4 Def
+IVs: 0 Spe
+Brave Nature
+- Trick Room
+- Swords Dance
+- Sunsteel Strike
+- Earthquake

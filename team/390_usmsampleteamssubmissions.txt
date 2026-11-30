@@ -1,0 +1,55 @@
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Defog
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 240 HP / 52 Def / 216 SpD
+Careful Nature
+- Stealth Rock
+- Roar
+- Toxic
+- Earthquake
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 12 HP / 160 Atk / 56 Def / 48 SpD / 232 Spe
+Impish Nature
+- Substitute
+- Coil
+- Glare
+- Thousand Arrows
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 204 Def / 52 SpD
+Impish Nature
+- Defog
+- Sacred Fire
+- Toxic
+- Recover
+
+Tapu Lele @ Choice Scarf
+Ability: Psychic Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Aromatherapy
+- Moonblast
+- Hidden Power [Fire]
+- Psychic
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Morning Sun
+- Toxic
+- Stone Edge
+- Sunsteel Strike

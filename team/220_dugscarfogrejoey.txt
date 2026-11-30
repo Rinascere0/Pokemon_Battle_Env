@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Technician
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Roost
+- U-turn
+- Bullet Punch
+- Superpower
+
+Kyogre @ Choice Scarf
+Ability: Drizzle
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Water Spout
+- Origin Pulse
+- Ice Beam
+- Thunder
+
+Dugtrio @ Groundium Z
+Ability: Arena Trap
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Earthquake
+- Substitute
+- Screech
+- Toxic
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 248 HP / 176 Def / 84 Spe
+Impish Nature
+- Roost
+- Sucker Punch
+- Foul Play
+- Toxic
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Sunsteel Strike
+- Photon Geyser
+- Outrage
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Defog

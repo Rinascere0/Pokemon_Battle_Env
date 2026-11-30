@@ -1,0 +1,57 @@
+Smeargle @ Focus Sash
+Ability: Own Tempo
+Shiny: Yes
+EVs: 248 HP / 8 Def / 252 Spe
+Jolly Nature
+IVs: 0 Atk
+- Glare
+- Taunt
+- Whirlwind
+- Sticky Web
+
+Mew @ Mewnium Z
+Ability: Synchronize
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+- Psychic
+- Stealth Rock
+- Taunt
+- Explosion
+
+Mewtwo @ Life Orb
+Ability: Unnerve
+EVs: 4 Def / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Psystrike
+- Ice Beam
+- Fire Blast
+- Taunt
+
+Diancie-Mega @ Diancite
+Ability: Magic Bounce
+Shiny: Yes
+EVs: 4 Atk / 252 SpA / 252 Spe
+Mild Nature
+- Diamond Storm
+- Moonblast
+- Earth Power
+- Explosion
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Photon Geyser
+- Brick Break
+- Earthquake
+
+Arceus @ Leftovers
+Ability: Multitype
+EVs: 252 HP / 252 Atk / 4 Def
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+- Substitute

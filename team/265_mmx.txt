@@ -1,0 +1,56 @@
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Low Kick
+- Power-Up Punch
+- Recover
+- Zen Headbutt
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+IVs: 0 Atk
+- Spikes
+- Toxic
+- Roar
+- Roost
+
+Xerneas @ Fairium Z
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Rest
+- Roar
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 200 Def / 48 SpD / 8 Spe
+Impish Nature
+- Rest
+- Sleep Talk
+- Roar
+- Dragon Tail
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 HP / 252 SpD / 8 Spe
+Careful Nature
+- Stealth Rock
+- Precipice Blades
+- Toxic
+- Dragon Tail
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh

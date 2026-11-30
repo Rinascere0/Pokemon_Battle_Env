@@ -1,0 +1,57 @@
+Smeargle @ Focus Sash
+Ability: Own Tempo
+EVs: 252 HP / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sticky Web
+- Glare
+- Whirlwind
+- Taunt
+
+Aerodactyl-Mega @ Aerodactylite
+Ability: Tough Claws
+EVs: 188 HP / 144 Atk / 176 Spe
+Jolly Nature
+- Taunt
+- Stealth Rock
+- Aerial Ace
+- Rock Tomb
+
+Naganadel @ Dragonium Z
+Ability: Beast Boost
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Dragon Pulse
+- Sludge Wave
+- Fire Blast
+
+Kyurem-White @ Life Orb
+Ability: Turboblaze
+EVs: 4 Atk / 252 SpA / 252 Spe
+Hasty Nature
+IVs: 0 Atk
+- Ice Beam
+- Fusion Flare
+- Draco Meteor
+- Ancient Power
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 4 Atk / 252 SpA / 252 Spe
+Timid Nature
+IVs: 30 Atk
+- Eruption
+- Hidden Power [Ice]
+- Earth Power
+- Stone Edge
+
+Arceus @ Life Orb
+Ability: Multitype
+EVs: 252 Atk / 4 SpD / 216 Spe
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Return
+- Earthquake

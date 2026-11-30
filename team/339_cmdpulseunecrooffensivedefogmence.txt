@@ -1,0 +1,55 @@
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 84 HP / 228 Atk / 196 Spe
+Jolly Nature
+- Stealth Rock
+- Precipice Blades
+- Stone Edge
+- Toxic
+
+Salamence-Mega (M) @ Salamencite
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Defog
+- Dragon Dance
+- Double-Edge
+- Roost
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Will-O-Wisp
+- Earth Power
+- Ice Beam
+- Recover
+
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 80 HP / 252 Atk / 176 Spe
+Adamant Nature
+- Sacred Fire
+- Toxic
+- Brave Bird
+- Defog
+
+Marshadow @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Shadow Sneak
+- Close Combat
+- Toxic
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Photon Geyser
+- Heat Wave
+- Dragon Pulse
