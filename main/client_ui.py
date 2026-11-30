@@ -310,6 +310,29 @@ def _apply_field_caption_label(label, pkm):
     label.setToolTip(name + suffix)
 
 
+def _set_switch_slot_text(button, name, hp_line):
+    """The two lines of a switch slot: the Pokémon's name and its HP.  The slot is a
+    fixed width with an icon on its left; a name that does not fit is elided (it used
+    to be cut after ten letters).  The slot's tooltip, set by the caller, has the
+    whole name."""
+    fm = QFontMetrics(button.font())
+
+    def width(text):
+        return fm.boundingRect(text).width()
+
+    # What the slot spends on everything but its widest line of text: the icon, the
+    # space after it, the padding and the border.  It is measured with a short name,
+    # because the button's own size hint is capped for long texts.
+    short = 'M'
+    button.setText(short + '\n' + hp_line)
+    rest = button.sizeHint().width() - max(width(short), width(hp_line))
+    room = button.width() - rest
+    shown = name
+    if width(name) > room:
+        shown = fm.elidedText(name, Qt.ElideRight, max(room, 1))
+    button.setText(shown + '\n' + hp_line)
+
+
 def _main_window_stylesheet():
     ff = _ui_font_family()
     return f"""
@@ -2015,7 +2038,7 @@ class Client_UI(QWidget):
         for i, pkm in enumerate(my_pkms):
             name = pkm['name']
             self.setBold(self.pkm_switch[i], False)
-            self.pkm_switch[i].setText(name[:10] + '\n' + str(pkm['hp']) + '/' + str(pkm['maxhp']))
+            _set_switch_slot_text(self.pkm_switch[i], name, str(pkm['hp']) + '/' + str(pkm['maxhp']))
             pixmap = QPixmap(pkm_path + name.replace(' ', '-').lower() + '.gif')
             if not pkm['alive']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
