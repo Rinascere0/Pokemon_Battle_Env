@@ -1,0 +1,56 @@
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 112 SpD / 144 Spe
+Calm Nature
+IVs: 0 Atk
+- Heart Swap
+- Fleur Cannon
+- Volt Switch
+- Pain Split
+
+Landorus-Therian @ Flyinium Z
+Ability: Intimidate
+EVs: 36 HP / 100 Atk / 236 Def / 136 Spe
+Adamant Nature
+- Stealth Rock
+- Earthquake
+- Fly
+- Swords Dance
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Recover
+- Toxic Spikes
+- Toxic
+
+Latios-Mega @ Latiosite
+Ability: Levitate
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Ice Beam
+- Psychic
+- Earthquake
+- Roost
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Sacred Sword
+- Knock Off
+- Defog
+
+Magnezone @ Choice Specs
+Ability: Magnet Pull
+EVs: 84 HP / 212 SpA / 212 Spe
+Modest Nature
+IVs: 1 Atk
+- Thunderbolt
+- Hidden Power [Fire]
+- Flash Cannon
+- Volt Switch

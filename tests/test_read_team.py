@@ -1,0 +1,243 @@
+"""Tests for lib/read_team: sheet normalization, data-level legality and the
+NNN_slug.txt preset naming."""
+import contextlib
+import io
+import os
+import re
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+
+from lib import read_team
+from lib.read_team import (TeamParseError, legality_errors, list_preset_team_ids,
+                           normalize_team_text, parse_team_sheet, preset_team_path,
+                           validate_team_legality)
+
+# Preset 41 used to fail on the Gastrodon-East forme missing from the pokedex
+# and 49 used to carry the fake ability "Transposer" (former PENDING_ISSUES
+# #4); both are fixed, so every preset must load and pass the legality check.
+EXPECTED_BROKEN_PRESETS = set()
+EXPECTED_ILLEGAL_PRESETS = set()
+
+MON_BLOCKS = [
+    'Ditto @ Choice Scarf\nAbility: Imposter\nEVs: 252 HP / 4 Def / 252 Spe\nJolly Nature\nIVs: 0 Atk\n'
+    + '\n'.join(['- Transform'] * 4),
+    'Toxapex @ Black Sludge\nAbility: Regenerator\nEVs: 252 HP / 4 Def / 252 SpD\nCalm Nature\nIVs: 0 Atk\n'
+    '- Scald\n- Recover\n- Toxic\n- Haze',
+    'Heatran @ Leftovers\nAbility: Flash Fire\nEVs: 252 HP / 4 SpA / 252 Spe\nModest Nature\nIVs: 0 Atk\n- Fire Blast\n- Earth Power\n- Stealth Rock\n- Toxic',
+    'Tapu Fini @ Leftovers\nAbility: Misty Surge\nEVs: 252 HP / 4 SpA / 252 Spe\nBold Nature\nIVs: 0 Atk\n- Moonblast\n- Scald\n- Defog\n- Protect',
+    'Kartana @ Choice Scarf\nAbility: Beast Boost\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Leaf Blade\n- Knock Off\n- Sacred Sword\n- Defog',
+    'Landorus-Therian @ Choice Scarf\nAbility: Intimidate\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Earthquake\n- Stone Edge\n- U-turn\n- Defog',
+]
+
+
+def team_text(blocks=MON_BLOCKS):
+    return '\n\n'.join(blocks)
+
+
+class NormalizeTests(unittest.TestCase):
+    def test_trailing_whitespace_is_stripped(self):
+        text = 'Magearna @ Fairium Z  \nAbility: Soul-Heart  \nEVs: 252 HP / 4 Def / 252 SpA  \n' \
+               'Quiet Nature  \nIVs: 0 Atk / 0 Spe  \n- Trick Room  \n\n- Fleur Cannon  '
+        self.assertEqual(
+            normalize_team_text(text),
+            'Magearna @ Fairium Z\nAbility: Soul-Heart\nEVs: 252 HP / 4 Def / 252 SpA\n'
+            'Quiet Nature\nIVs: 0 Atk / 0 Spe\n- Trick Room\n\n- Fleur Cannon')
+
+    def test_metadata_lines_are_dropped_and_first_line_kept(self):
+        text = 'Kartana @ Choice Scarf\nPokeball: healball\nAbility: Beast Boost\nEVs: 252 Atk / 4 SpD / 252 Spe\n' \
+               'Jolly Nature\nHappiness: 255\n- Leaf Blade'
+        self.assertEqual(
+            normalize_team_text(text),
+            'Kartana @ Choice Scarf\nAbility: Beast Boost\nEVs: 252 Atk / 4 SpD / 252 Spe\n'
+            'Jolly Nature\n- Leaf Blade')
+
+    def test_nicknames_are_stripped(self):
+        self.assertEqual(
+            normalize_team_text('Battlerole (Kommo-o) (M) @ Leftovers\nAbility: Bulletproof\n- Close Combat'),
+            'Kommo-o (M) @ Leftovers\nAbility: Bulletproof\n- Close Combat')
+        # a gender mark is not a nickname
+        self.assertEqual(
+            normalize_team_text('Landorus-Therian (M) @ Rocky Helmet\nAbility: Intimidate\n- Earthquake'),
+            'Landorus-Therian (M) @ Rocky Helmet\nAbility: Intimidate\n- Earthquake')
+        # nor on a species whose own name has a dot in it
+        self.assertEqual(
+            normalize_team_text('Mr. Mime (M) @ Leftovers\nAbility: Magic Guard\n- Psychic'),
+            'Mr. Mime (M) @ Leftovers\nAbility: Magic Guard\n- Psychic')
+
+    def test_a_nickname_without_an_item_is_stripped_too(self):
+        self.assertEqual(
+            normalize_team_text('Dreadnought (Scizor-Mega) (M)\nAbility: Light Metal\n- U-turn'),
+            'Scizor-Mega (M)\nAbility: Light Metal\n- U-turn')
+        self.assertEqual(
+            normalize_team_text('Gold Leaf (Kartana)\nAbility: Beast Boost\n- Leaf Blade'),
+            'Kartana\nAbility: Beast Boost\n- Leaf Blade')
+
+    def test_line_endings_and_extra_blank_lines_survive_the_other_steps(self):
+        # what _tidy_team_text does must hold after the metadata lines are gone: one line
+        # ending, nothing blank around the team, and the sets still one or more blank lines apart
+        text = '\r\n\r\n' + '\r\n\r\n'.join(MON_BLOCKS).replace('\n', '\r\n') + '\r\n'
+        normalized = normalize_team_text(text)
+        self.assertTrue(normalized.startswith('Ditto @') and normalized.endswith('- Defog'))
+        self.assertNotIn('\r', normalized)
+        self.assertEqual([set_text.strip() for set_text in re.split(r'\n\s*\n', normalized)], MON_BLOCKS)
+        self.assertEqual(len(parse_team_sheet(text)), 6)
+
+    def test_pokepast_sheet_parses_end_to_end(self):
+        # trailing blanks and a Happiness line on every block, like pokepast.es exports
+        blocks = [b.replace('\n', '  \n') + '  \nHappiness: 255' for b in MON_BLOCKS]
+        pkms = parse_team_sheet(team_text(blocks))
+        self.assertEqual([p.name for p in pkms],
+                         ['Ditto', 'Toxapex', 'Heatran', 'Tapu Fini', 'Kartana', 'Landorus-Therian'])
+
+
+class MoveSlotTests(unittest.TestCase):
+    """The engine plays four move slots and nothing else: a set that does not fill them is
+    refused, with the reason."""
+
+    def test_a_set_with_three_moves_is_refused_with_the_reason(self):
+        blocks = list(MON_BLOCKS)
+        blocks[1] = blocks[1].replace('\n- Haze', '')
+        with self.assertRaisesRegex(TeamParseError, 'Toxapex 没有读到 4 个招式'):
+            parse_team_sheet(team_text(blocks))
+
+    def test_a_set_with_a_stray_line_between_its_moves_is_refused_with_how_many_were_read(self):
+        # Only the move before the stray line is read.  This used to fail too, with
+        # "构建宝可梦失败: 'NoneType' object has no attribute 'replace'"
+        blocks = list(MON_BLOCKS)
+        blocks[1] = blocks[1].replace('- Scald\n', '- Scald\n(a line no export has)\n')
+        with self.assertRaisesRegex(TeamParseError, 'Toxapex 没有读到 4 个招式（读到 1 个）'):
+            parse_team_sheet(team_text(blocks))
+
+    def test_an_undecided_move_line_is_refused_instead_of_losing_moves(self):
+        # The regex stops a move name at a "/": "Toxic/Haze" read as Toxic and every move
+        # line after it was dropped (preset 98's Toxapex lost its Recover this way)
+        for undecided in ('Toxic/Haze', 'Toxic / Haze'):
+            blocks = list(MON_BLOCKS)
+            blocks[1] = blocks[1].replace('- Toxic\n- Haze', '- ' + undecided + '\n- Haze')
+            with self.assertRaisesRegex(TeamParseError, undecided):
+                parse_team_sheet(team_text(blocks))
+
+    def test_every_preset_fills_its_four_slots(self):
+        for tid in list_preset_team_ids():
+            with contextlib.redirect_stdout(io.StringIO()):      # the engine prints what it builds
+                pkms = parse_team_sheet(open(preset_team_path(tid), encoding='utf-8').read())
+            self.assertEqual([len(p.moves) for p in pkms], [4] * 6, tid)
+
+
+class LegalityTests(unittest.TestCase):
+    def _errors(self, blocks):
+        return legality_errors(parse_team_sheet(team_text(blocks)))
+
+    def test_neutral_nature_reported(self):
+        blocks = list(MON_BLOCKS)
+        blocks[0] = blocks[0].replace('Jolly Nature', 'Hardy Nature')
+        errors = self._errors(blocks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Hardy', errors[0])
+
+    def test_unknown_ability_reported(self):
+        blocks = list(MON_BLOCKS)
+        blocks[0] = blocks[0].replace('Ability: Imposter', 'Ability: Transposer')
+        errors = self._errors(blocks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Transposer', errors[0])
+
+    def test_ev_overflow_reported(self):
+        blocks = list(MON_BLOCKS)
+        blocks[0] = blocks[0].replace('EVs: 252 HP / 4 Def / 252 Spe', 'EVs: 300 HP / 4 Def / 252 Spe')
+        errors = self._errors(blocks)
+        self.assertTrue(any('EVs' in e for e in errors))
+
+    def test_repeated_species_are_allowed(self):
+        # the engine accepts clones and the test suites build cloned-mon teams
+        # on purpose, so the legality layer must not enforce the species clause
+        blocks = list(MON_BLOCKS)
+        blocks[1] = blocks[0]
+        self.assertEqual(self._errors(blocks), [])
+
+    def test_legal_team_is_clean_and_validates_true(self):
+        pkms = parse_team_sheet(team_text())
+        self.assertEqual(legality_errors(pkms), [])
+        self.assertTrue(validate_team_legality(pkms))
+
+    def test_exported_mega_ability_is_legal(self):
+        # mega formes are exported with their mega ability; the pool must accept it
+        blocks = list(MON_BLOCKS)
+        blocks[0] = 'Charizard-Mega-X @ Charizardite X\nAbility: Tough Claws\nEVs: 252 Atk / 4 SpD / 252 Spe\n' \
+                    'Jolly Nature\n- Flare Blitz\n- Dragon Claw\n- Roost\n- Earthquake'
+        self.assertEqual(self._errors(blocks), [])
+
+    def test_species_formes_share_the_ability_pool(self):
+        # Ash-Greninja is exported as Battle Bond on plain Greninja
+        blocks = list(MON_BLOCKS)
+        blocks[0] = 'Greninja-Ash @ Choice Specs\nAbility: Battle Bond\nEVs: 252 SpA / 4 SpD / 252 Spe\n' \
+                    'Timid Nature\nIVs: 0 Atk\n- Surf\n- Dark Pulse\n- Water Shuriken\n- Spikes'
+        self.assertEqual(self._errors(blocks), [])
+
+
+class PresetNamingTests(unittest.TestCase):
+    def test_ids_read_from_file_prefixes(self):
+        ids = list_preset_team_ids()
+        self.assertIn(1, ids)
+        self.assertIn(152, ids)
+        self.assertNotIn(999, ids)
+        self.assertEqual(len(ids), 152)
+
+    def test_paths_resolve_by_prefix(self):
+        self.assertTrue(preset_team_path(1).endswith('001_hawlucha_psychic_seed_ho.txt'))
+        self.assertTrue(preset_team_path(41).endswith('041_mega_scizor_gastrodon_balance.txt'))
+        self.assertTrue(preset_team_path(152).endswith('152_azelf_blaziken_ho.txt'))
+        self.assertTrue(os.path.isfile(preset_team_path(98)))
+
+    def test_unknown_preset_id_raises(self):
+        with self.assertRaises(TeamParseError):
+            preset_team_path(999)
+
+    def test_a_bare_number_file_still_counts_as_a_preset(self):
+        """A leftover of the old ``team/<数字>`` naming still loads; NNN_slug.txt wins over it."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.mkdir(os.path.join(tmp, 'team'))
+        for name in ('7_old_style.txt', '7', 'ou.txt', '77x.txt', 'notes.md'):
+            with open(os.path.join(tmp, 'team', name), 'w', encoding='utf-8') as f:
+                f.write(team_text())
+        with patch.object(read_team, 'path', tmp):
+            self.assertEqual(read_team.list_preset_team_ids(), [7])
+            self.assertTrue(read_team.preset_team_path(7).endswith('7_old_style.txt'))
+            self.assertEqual(len(read_team.read_team_by_id(7)), 6)
+
+    def test_every_preset_parses_and_is_legal(self):
+        broken, illegal = set(), set()
+        for tid in list_preset_team_ids():
+            try:
+                with open(preset_team_path(tid), encoding='utf-8') as f:
+                    pkms = parse_team_sheet(f.read())
+            except TeamParseError:
+                broken.add(tid)
+                continue
+            if legality_errors(pkms):
+                illegal.add(tid)
+        self.assertEqual(broken, EXPECTED_BROKEN_PRESETS)
+        self.assertEqual(illegal, EXPECTED_ILLEGAL_PRESETS)
+
+    def test_gastrodon_east_forme_matches_the_species(self):
+        # former PENDING_ISSUES #4: the East forme was missing from the dex and
+        # broke preset 41 and one imported team
+        from data.pokedex import pokedex
+        west, east = pokedex['gastrodon'], pokedex['gastrodoneast']
+        self.assertEqual(east['name'], 'Gastrodon-East')
+        self.assertEqual(east['baseStats'], west['baseStats'])
+        self.assertEqual(east['types'], west['types'])
+        self.assertEqual(east['abilities'], west['abilities'])
+        self.assertEqual(east['weightkg'], west['weightkg'])
+        pkms = parse_team_sheet(open(preset_team_path(41), encoding='utf-8').read())
+        self.assertIn('Gastrodon-East', [p.name for p in pkms])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -11,8 +11,7 @@ import os
 import random
 import unittest
 
-from lib import read_team
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet
+from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 
 SET = (
     'Landorus-Therian @ Choice Scarf\n'
@@ -88,7 +87,7 @@ class MessyTeamTextTests(unittest.TestCase):
     def test_a_move_does_not_keep_the_blanks_after_it(self):
         """Preset 36 ends its last line with two blanks, so Gyarados' fourth move used to be
         loaded under the name 'Substitute  '."""
-        with open(os.path.join(read_team.path, 'team', '36'), 'r', encoding='utf-8', errors='replace') as f:
+        with open(preset_team_path(36), 'r', encoding='utf-8', errors='replace') as f:
             text = f.read().rstrip('\n')
         if not text.endswith(' '):           # the same text even once the preset itself is tidied
             text += '  '
@@ -103,13 +102,13 @@ class MessyTeamTextTests(unittest.TestCase):
     def test_the_presets_parse_the_same_however_messy_they_get(self):
         checked = 0
         for tid in list_preset_team_ids():
-            with open(os.path.join(read_team.path, 'team', str(tid)), 'r', encoding='utf-8', errors='replace') as f:
+            with open(preset_team_path(tid), 'r', encoding='utf-8', errors='replace') as f:
                 text = f.read()
             try:
                 random.seed(20261130)        # a Pokémon whose gender the text does not give gets it by lot
                 tidy = parse_team_sheet(text)
             except TeamParseError:
-                continue                    # team 41 cannot be loaded at all (pending issue 4)
+                continue                    # a preset the engine cannot load; there is none as of 2026-11-30
             random.seed(20261130)
             self.assertEqual(facts(parse_team_sheet(mess_up(text))), facts(tidy), tid)
             checked += 1

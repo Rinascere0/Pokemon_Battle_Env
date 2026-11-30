@@ -1,0 +1,54 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Stone Edge
+- Earthquake
+- Ice Punch
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+EVs: 248 HP / 8 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Toxic
+- Toxic Spikes
+- Recover
+
+Excadrill @ Steelium Z
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Iron Head
+- Rapid Spin
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 248 HP / 112 Def / 148 SpD
+Relaxed Nature
+- Heavy Slam
+- Flamethrower
+- Protect
+- Leech Seed
+
+Greninja-Ash (M) @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Spikes
+
+Clefable @ Leftovers
+Ability: Magic Guard
+EVs: 252 HP / 244 Def / 12 Spe
+Bold Nature
+- Stealth Rock
+- Moonblast
+- Knock Off
+- Soft-Boiled

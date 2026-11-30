@@ -1,0 +1,56 @@
+Tyranitar @ Choice Band
+Ability: Sand Stream
+EVs: 40 HP / 252 Atk / 48 SpD / 168 Spe
+Adamant Nature
+- Stone Edge
+- Crunch
+- Pursuit
+- Superpower
+
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Stored Power
+- Ice Beam
+
+Heatran @ Grassium Z
+Ability: Flash Fire
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Magma Storm
+- Earth Power
+- Solar Beam
+- Stealth Rock
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Earthquake
+- U-turn
+- Stone Edge
+- Defog
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 124 Def / 132 SpD
+Calm Nature
+IVs: 0 Atk
+- Scald
+- Haze
+- Recover
+- Toxic Spikes
+
+Tapu Bulu @ Leftovers
+Ability: Grassy Surge
+EVs: 248 HP / 204 SpD / 56 Spe
+Careful Nature
+- Swords Dance
+- Horn Leech
+- Superpower
+- Protect

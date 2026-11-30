@@ -1,0 +1,57 @@
+Skarmory @ Rocky Helmet
+Ability: Sturdy
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Roost
+- Whirlwind
+- Counter
+
+Clefable @ Life Orb
+Ability: Magic Guard
+EVs: 248 HP / 216 Def / 44 Spe
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Thunder
+- Soft-Boiled
+- Calm Mind
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 244 SpD / 20 Spe
+Careful Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- Roost
+
+Cresselia @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 92 Def / 152 SpA / 12 Spe
+Bold Nature
+- Psyshock
+- Ice Beam
+- Calm Mind
+- Moonlight
+
+Latias-Mega (F) @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Roost
+- Psychic
+- Draco Meteor
+- Surf
+
+Toxapex @ Black Sludge
+Ability: Regenerator
+EVs: 252 HP / 92 Def / 164 SpD
+Calm Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Scald
+- Toxic
+- Recover

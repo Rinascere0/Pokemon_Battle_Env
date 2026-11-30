@@ -1,0 +1,56 @@
+Venusaur @ Venusaurite
+Ability: Chlorophyll
+EVs: 252 HP / 172 Def / 68 SpD / 16 Spe
+Bold Nature
+IVs: 0 Atk
+- Leech Seed
+- Sludge Bomb
+- Hidden Power [Fire]
+- Synthesis
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 52 Def / 76 SpD / 136 Spe
+Jolly Nature
+- Stealth Rock
+- Earthquake
+- Toxic
+- Roost
+
+Slowbro @ Colbur Berry
+Ability: Regenerator
+EVs: 252 HP / 224 Def / 32 SpA
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Future Sight
+- Ice Beam
+- Slack Off
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 248 HP / 28 Def / 232 SpD
+Calm Nature
+IVs: 0 Atk / 6 Spe
+- Volt Switch
+- Flash Cannon
+- Heart Swap
+- Pain Split
+
+Greninja (M) @ Waterium Z
+Ability: Protean
+EVs: 64 Atk / 192 SpA / 252 Spe
+Hasty Nature
+- Hydro Pump
+- U-turn
+- Hidden Power [Fire]
+- Spikes
+
+Tornadus-Therian @ Rocky Helmet
+Ability: Regenerator
+EVs: 240 HP / 64 Def / 204 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- U-turn
+- Defog

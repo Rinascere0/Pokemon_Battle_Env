@@ -1,0 +1,56 @@
+Chansey @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+- Toxic
+- Stealth Rock
+- Soft-Boiled
+- Seismic Toss
+
+Skarmory @ Rocky Helmet
+Ability: Sturdy
+EVs: 248 HP / 252 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Roost
+- Counter
+- Defog
+
+Swampert-Mega @ Swampertite
+Ability: Damp
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Waterfall
+- Earthquake
+- Ice Punch
+- Rain Dance
+
+Pelipper @ Choice Scarf
+Ability: Drizzle
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Spe
+- Hydro Pump
+- Hurricane
+- U-turn
+- Ice Beam
+
+Weavile @ Choice Band
+Ability: Pressure
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Knock Off
+- Icicle Crash
+- Ice Shard
+- Pursuit
+
+Manaphy @ Waterium Z
+Ability: Hydration
+EVs: 248 HP / 184 SpA / 76 Spe
+Modest Nature
+IVs: 0 Atk
+- Tail Glow
+- Surf
+- Psychic
+- Rest

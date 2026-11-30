@@ -47,7 +47,7 @@ IVs: 0 Atk
 - Flash Cannon
 
 Ditto @ Choice Scarf
-Ability: Transposer
+Ability: Imposter
 EVs: 252 HP / 8 Def / 248 Spe
 Jolly Nature
 - Transform

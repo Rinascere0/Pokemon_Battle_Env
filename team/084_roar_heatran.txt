@@ -1,0 +1,56 @@
+Latias-Mega (F) @ Latiasite
+Ability: Levitate
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Ice Beam
+- Hidden Power [Ground]
+- Roost
+- Thunder Wave
+
+Greninja (M) @ Poisonium Z
+Ability: Protean
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- Ice Beam
+- Gunk Shot
+- Low Kick
+- Toxic Spikes
+
+Landorus-Therian (M) @ Figy Berry
+Ability: Intimidate
+EVs: 224 HP / 136 Def / 148 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Knock Off
+- U-turn
+
+Clefable @ Life Orb
+Ability: Magic Guard
+EVs: 24 HP / 252 SpA / 232 Spe
+Modest Nature
+IVs: 0 Atk
+- Moonblast
+- Fire Blast
+- Thunderbolt
+- Soft-Boiled
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 248 HP / 88 Def / 168 SpD / 4 Spe
+Careful Nature
+- Spikes
+- Power Whip
+- Leech Seed
+- Thunder Wave
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 248 HP / 4 Def / 168 SpD / 88 Spe
+Calm Nature
+IVs: 0 Atk
+- Protect
+- Lava Plume
+- Roar
+- Toxic

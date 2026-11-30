@@ -1,0 +1,57 @@
+Mawile-Mega (F) @ Mawilite
+Ability: Intimidate
+EVs: 172 HP / 252 Atk / 84 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Sucker Punch
+- Knock Off
+
+Landorus-Therian @ Focus Sash
+Ability: Intimidate
+EVs: 252 HP / 112 Def / 144 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Hidden Power [Ice]
+- U-turn
+
+Greninja (M) @ Life Orb
+Ability: Protean
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hydro Pump
+- Ice Beam
+- Hidden Power [Fire]
+- Spikes
+
+Magearna @ Fairium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpA
+Quiet Nature
+IVs: 0 Atk / 0 Spe
+- Trick Room
+- Fleur Cannon
+- Thunderbolt
+- Focus Blast
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Sacred Sword
+- Smart Strike
+- Knock Off
+
+Tapu Lele @ Twisted Spoon
+Ability: Psychic Surge
+Shiny: Yes
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Psyshock
+- Moonblast
+- Hidden Power [Fire]

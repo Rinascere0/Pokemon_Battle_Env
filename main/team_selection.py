@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet
+from lib.read_team import TeamParseError, legality_errors, list_preset_team_ids, parse_team_sheet, preset_team_path
 from main.game import AI_LEVELS
 
 
@@ -271,8 +271,8 @@ class TeamSelectionDialog(QDialog):
             if tid is None:
                 return None, '没有可用的预置队伍'
             try:
-                return _read_text(os.path.join(team_base_dir(), str(tid))), None
-            except OSError as e:
+                return _read_text(preset_team_path(tid)), None      # team/NNN_slug.txt, found by its number
+            except (OSError, TeamParseError) as e:
                 return None, f'读取失败: {e}'
         return None, None
 
@@ -289,8 +289,12 @@ class TeamSelectionDialog(QDialog):
         except TeamParseError as e:
             self.txt_preview.setPlainText('解析失败:\n' + str(e))
             return
-        self.txt_preview.setPlainText(
-            '解析成功（6 只），已通过合法性检查:\n' + '\n'.join(describe_team(pkms)))
+        problems = legality_errors(pkms)       # what the engine would load, but the rules do not allow
+        lines = ['解析成功（6 只）' + ('，已通过合法性检查' if not problems else '') + ':']
+        lines += describe_team(pkms)
+        for problem in problems:
+            lines.append('    合法性警告: ' + problem)
+        self.txt_preview.setPlainText('\n'.join(lines))
 
     def _on_mode_change(self, *args):
         mode = self._mode()

@@ -1,0 +1,55 @@
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 180 HP / 160 Atk / 168 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Sucker Punch
+- Knock Off
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 252 HP / 208 SpD / 48 Spe
+Calm Nature
+IVs: 0 Atk
+- Stealth Rock
+- Magma Storm
+- Earth Power
+- Toxic
+
+Tapu Bulu @ Choice Band
+Ability: Grassy Surge
+EVs: 184 HP / 252 Atk / 12 Def / 60 Spe
+Adamant Nature
+- Horn Leech
+- Wood Hammer
+- Megahorn
+- Superpower
+
+Rotom-Wash @ Wiki Berry
+Ability: Levitate
+EVs: 248 HP / 8 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Volt Switch
+- Hydro Pump
+- Thunder Wave
+- Defog
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 8 HP / 204 Atk / 76 SpA / 220 Spe
+Naive Nature
+- U-turn
+- Earthquake
+- Hidden Power [Ice]
+- Earth Power
+
+Tornadus-Therian (M) @ Firium Z
+Ability: Regenerator
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Heat Wave
+- Taunt

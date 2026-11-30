@@ -554,12 +554,13 @@ class TablesTests(unittest.TestCase):
         for tid in list_preset_team_ids():
             try:
                 team = read_team_by_id(tid)
-            except Exception:                  # a few presets do not parse (team/41)
+            except Exception:                  # no preset should fail any more; kept as a guard
                 continue
             teams += 1
             for pkm in team:
                 self.assertIn(pkm.name, t.species, (tid, pkm.name))
-                self.assertTrue(t.items[pkm.item] > 0, (tid, pkm.item))
+                if pkm.item is not None:       # an itemless slot is legal (preset 152 has one)
+                    self.assertTrue(t.items[pkm.item] > 0, (tid, pkm.item))
                 self.assertTrue(t.abilities[pkm.ability] > 0, (tid, pkm.ability))
                 for move in pkm.moves:
                     self.assertTrue(t.moves[move] > 0, (tid, move))

@@ -1,0 +1,56 @@
+Volcanion @ Choice Specs
+Ability: Water Absorb
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Steam Eruption
+- Fire Blast
+- Earth Power
+- Toxic
+
+Greninja-Ash @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Surf
+- Dark Pulse
+- Water Shuriken
+- Spikes
+
+Swampert-Mega @ Swampertite
+Ability: Damp
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Waterfall
+- Earthquake
+- Ice Punch
+- Stealth Rock
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- Volt Switch
+- Fleur Cannon
+- Focus Blast
+- Iron Head
+
+Tornadus-Therian @ Flyinium Z
+Ability: Regenerator
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+- Hurricane
+- Knock Off
+- Defog
+- Taunt
+
+Pelipper @ Damp Rock
+Ability: Drizzle
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+IVs: 0 Spe
+- U-turn
+- Scald
+- Defog
+- Roost

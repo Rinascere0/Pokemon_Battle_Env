@@ -1,0 +1,56 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 132 HP / 252 Atk / 124 Spe
+Adamant Nature
+- Stealth Rock
+- Stone Edge
+- Pursuit
+- Fire Punch
+
+Victini @ Choice Scarf
+Ability: Victory Star
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+- V-create
+- U-turn
+- Final Gambit
+- Trick
+
+Landorus-Therian (M) @ Flyinium Z
+Ability: Intimidate
+EVs: 252 Atk / 4 Def / 252 Spe
+Adamant Nature
+- Swords Dance
+- Earthquake
+- Fly
+- Smack Down
+
+Rotom-Wash @ Wiki Berry
+Ability: Levitate
+EVs: 252 HP / 236 Def / 20 Spe
+Bold Nature
+IVs: 0 Atk
+- Hydro Pump
+- Volt Switch
+- Will-O-Wisp
+- Defog
+
+Serperior @ Leftovers
+Ability: Contrary
+EVs: 56 HP / 200 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Leaf Storm
+- Hidden Power [Fire]
+- Leech Seed
+
+Magearna @ Assault Vest
+Ability: Soul-Heart
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 0 Atk
+- Volt Switch
+- Fleur Cannon
+- Focus Blast
+- Ice Beam

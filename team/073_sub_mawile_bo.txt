@@ -1,0 +1,53 @@
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 96 HP / 216 Atk / 8 SpD / 188 Spe
+Adamant Nature
+- Substitute
+- Focus Punch
+- Thunder Punch
+- Ice Punch
+
+Garchomp @ Dragonium Z
+Ability: Rough Skin
+EVs: 248 Atk / 8 SpD / 252 Spe
+Jolly Nature
+- Substitute
+- Swords Dance
+- Outrage
+- Earthquake
+
+Victini @ Choice Band
+Ability: Victory Star
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Trick
+- V-create
+- Bolt Strike
+- U-turn
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 48 Def / 208 SpD
+Careful Nature
+- Stealth Rock
+- Leech Seed
+- Thunder Wave
+- Power Whip
+
+Landorus-Therian @ Choice Scarf
+Ability: Intimidate
+EVs: 44 HP / 244 Atk / 220 Spe
+Jolly Nature
+- Defog
+- Earthquake
+- Explosion
+- U-turn
+
+Greninja (M) @ Choice Specs
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Spikes
+- Hydro Pump
+- Water Shuriken
+- Dark Pulse

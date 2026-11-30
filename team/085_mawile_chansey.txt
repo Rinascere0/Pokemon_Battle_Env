@@ -1,0 +1,56 @@
+Mawile-Mega @ Mawilite
+Ability: Intimidate
+EVs: 120 HP / 252 Atk / 136 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Knock Off
+- Sucker Punch
+
+Gliscor @ Toxic Orb
+Ability: Poison Heal
+EVs: 244 HP / 52 Def / 180 SpD / 32 Spe
+Jolly Nature
+- Defog
+- Earthquake
+- Roost
+- Toxic
+
+Chansey (F) @ Eviolite
+Ability: Natural Cure
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Stealth Rock
+- Seismic Toss
+- Soft-Boiled
+- Toxic
+
+Magnezone @ Choice Scarf
+Ability: Magnet Pull
+EVs: 8 HP / 4 Def / 244 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Toxic
+- Flash Cannon
+- Hidden Power [Fire]
+- Volt Switch
+
+Slowbro @ Leftovers
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Ice Beam
+- Future Sight
+- Slack Off
+
+Kartana @ Grassium Z
+Ability: Beast Boost
+EVs: 128 HP / 128 Atk / 252 Spe
+Jolly Nature
+- Leaf Blade
+- Knock Off
+- Synthesis
+- Defog

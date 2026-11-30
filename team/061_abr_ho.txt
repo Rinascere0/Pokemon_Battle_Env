@@ -1,0 +1,57 @@
+Charizard-Mega-X @ Charizardite X
+Ability: Tough Claws
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Flare Blitz
+- Dragon Claw
+- Earthquake
+
+Serperior @ Rocky Helmet
+Ability: Contrary
+EVs: 208 HP / 48 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Leaf Storm
+- Taunt
+- Glare
+- Defog
+
+Volcarona @ Lum Berry
+Ability: Flame Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Flamethrower
+- Giga Drain
+- Hidden Power [Ground]
+
+Kommo-o @ Kommonium Z
+Ability: Bulletproof
+EVs: 4 Atk / 252 SpA / 252 Spe
+Hasty Nature
+- Clanging Scales
+- Close Combat
+- Flamethrower
+- Taunt
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 248 HP / 72 Def / 136 SpA / 52 Spe
+Modest Nature
+IVs: 0 Atk
+- Calm Mind
+- Fleur Cannon
+- Thunderbolt
+- Focus Blast
+
+Mew @ Mental Herb
+Ability: Synchronize
+EVs: 224 HP / 68 Def / 216 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Ice Beam
+- Taunt
+- Thunder Wave

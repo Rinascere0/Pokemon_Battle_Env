@@ -1,0 +1,56 @@
+Pinsir-Mega @ Pinsirite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Frustration
+- Quick Attack
+- Close Combat
+- Swords Dance
+
+Serperior @ Leftovers
+Ability: Contrary
+EVs: 56 HP / 200 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Leaf Storm
+- Leech Seed
+- Substitute
+- Glare
+
+Tapu Fini @ Leftovers
+Ability: Misty Surge
+EVs: 248 HP / 16 Def / 12 SpA / 40 SpD / 192 Spe
+Calm Nature
+IVs: 0 Atk
+- Defog
+- Moonblast
+- Surf
+- Taunt
+
+Magnezone @ Assault Vest
+Ability: Magnet Pull
+EVs: 120 HP / 232 SpA / 156 Spe
+Modest Nature
+IVs: 0 Atk
+- Thunderbolt
+- Flash Cannon
+- Hidden Power [Fire]
+- Volt Switch
+
+Jirachi @ Choice Scarf
+Ability: Serene Grace
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Iron Head
+- U-turn
+- Ice Punch
+- Healing Wish
+
+Landorus-Therian (M) @ Rockium Z
+Ability: Intimidate
+EVs: 64 HP / 252 Atk / 192 Spe
+Adamant Nature
+- Stealth Rock
+- Swords Dance
+- Earthquake
+- Stone Edge
