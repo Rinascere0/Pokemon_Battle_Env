@@ -1,0 +1,53 @@
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Rapid Spin
+- Earthquake
+- Rock Tomb
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Photon Geyser
+- Earthquake
+- Stone Edge
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Stone Edge
+- Substitute
+
+Groudon-Primal @ Red Orb
+Ability: Drought
+EVs: 252 SpA / 100 SpD / 156 Spe
+Mild Nature
+- Rock Polish
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+
+Rayquaza @ Focus Sash
+Ability: Air Lock
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Dragon Dance
+- Dragon Ascent
+- Extreme Speed
+- V-create
+
+Deoxys-Attack @ Focus Sash
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Rash Nature
+- Psycho Boost
+- Superpower
+- Ice Beam
+- Dark Pulse

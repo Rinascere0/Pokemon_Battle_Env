@@ -1,0 +1,54 @@
+Groudon @ Red Orb
+Ability: Drought
+EVs: 184 Atk / 104 SpD / 220 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+- Stealth Rock
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+- Recover
+- Curse
+- Toxic
+- Earthquake
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 252 SpA / 4 SpD
+Modest Nature
+- Draco Meteor
+- Hex
+- Thunder Wave
+- Dragon Tail
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Defog
+- Spikes
+- Light Screen
+- Play Rough
+
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Stone Edge
+- Earthquake
+- Recover
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Photon Geyser
+- Heat Wave
+- Power Gem

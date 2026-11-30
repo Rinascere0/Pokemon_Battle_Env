@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 52 Atk / 156 Def / 52 SpD
+Impish Nature
+- Curse
+- Bullet Punch
+- U-turn
+- Roost
+
+Rayquaza @ Focus Sash
+Ability: Air Lock
+EVs: 252 Atk / 4 SpA / 252 Spe
+Lonely Nature
+- Dragon Dance
+- Dragon Ascent
+- Extreme Speed
+- Draco Meteor
+
+Dialga @ Choice Scarf
+Ability: Pressure
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Draco Meteor
+- Fire Blast
+- Flash Cannon
+- Stealth Rock
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 72 Atk / 252 SpA / 184 Spe
+Rash Nature
+- Rock Polish
+- Eruption
+- Dragon Pulse
+- Stone Edge
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 248 Def / 252 SpA / 8 SpD
+Modest Nature
+IVs: 0 Atk
+- Thunder Wave
+- Hex
+- Draco Meteor
+- Defog
+
+Arceus @ Normalium Z
+Ability: Multitype
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Swords Dance
+- Giga Impact
+- Extreme Speed
+- Shadow Claw

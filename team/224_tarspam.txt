@@ -1,0 +1,54 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Stealth Rock
+- Pursuit
+- Stone Edge
+- Low Kick
+
+Excadrill @ Steelium Z
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Iron Head
+- Earthquake
+- Rapid Spin
+
+Latias @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 124 SpD / 132 Spe
+Timid Nature
+IVs: 0 Atk
+- Healing Wish
+- Defog
+- Toxic
+- Draco Meteor
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Glare
+- Coil
+- Thousand Arrows
+- Rest
+
+Arceus-Poison @ Toxic Plate
+Ability: Multitype
+EVs: 252 HP / 48 Def / 208 Spe
+Impish Nature
+- Poison Jab
+- Swords Dance
+- Recover
+- Earthquake
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 48 HP / 252 Atk / 88 SpD / 76 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge

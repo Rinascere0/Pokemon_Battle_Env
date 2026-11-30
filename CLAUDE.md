@@ -52,7 +52,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `build_ai()` 决定：不指定时用 `AI_LEVEL`（默认 `genius`），对局也可以用 `Game(mode=…, ai_level=…)` 指定；`1p` 的开局设置对话框让玩家在 `AI_LEVELS`（genius、smart、alpha、random）里选。
 - **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
 - **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `ai/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
-- **数据**：`data/pokedex.py`（`pokedex`）、`data/moves.py`（`Moves`）、`data/moveset.py`（使用率统计，AI 猜配招用）。`team/NNN_说明.txt`（编号 001–152）是 Showdown 导出格式的预置队伍，由 `lib/read_team.py` 按编号前缀解析，`read_team(tid=0)` 在全部预置队伍里随机抽；解析前会规范化文本（去行尾空格、剥昵称、丢引擎用不到的元数据行），然后做数据层面的合法性检查（EV/IV 上限、引擎认得的性格、图鉴里该物种及其形态带得起的特性）。
+- **数据**：`data/pokedex.py`（`pokedex`）、`data/moves.py`（`Moves`）、`data/moveset.py`（使用率统计，AI 猜配招用）。`team/NNN_说明.txt`（编号 001–391，180 空缺；001–051 和 152 是项目原有队伍，其余来自外部队伍集：OU 源编号 = 仓库编号 − 51，Ubers 源编号 = 仓库编号 − 152）是 Showdown 导出格式的预置队伍，由 `lib/read_team.py` 按编号前缀解析，`read_team(tid=0)` 在全部预置队伍里随机抽；解析前会规范化文本（去行尾空格、剥昵称、丢引擎用不到的元数据行，Nature/IVs 两种顺序都认），然后做数据层面的合法性检查（EV/IV 上限、真实性格或留空、图鉴里该物种及其形态带得起的特性）。
 
 ## 每一轮的工作流程
 
@@ -98,7 +98,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - **规则问题**以 Pokémon Showdown 的实现和神奇宝贝百科为准。下结论之前回代码核对：引擎比的是数据里的 `name` 字段（`Freeze-Dry` 带连字符），招式名、特性名要照抄；属性相性查 `lib.functions.Attr_Mat`，别凭记忆。
 - **同一份逻辑有多处副本**：`calc_type_buff` 在 `lib/functions.py`、`lib/tool.py`、`lib/tool2.py` 各有一份，旧 AI 的伤害公式 `lib/tool.py` 和 `lib/tool2.py` 也各一份。改一处要看另外几处。
 - **`Game.get_state` 不是干净的快照**：能力值可能是上一次 `calc_stat()` 留下的旧值；`stat_lv`、`vstatus` 和 `env` 里的几个字段是引擎对象的引用（待修清单第 16、71 条）。
-- **预置队伍**：`*-Gmax` 形态的体重是 0，按体重算威力的招式会除零（待修清单第 3 条）；预置队伍 138 的 Mew 带 Mewnium Z，引擎的 Z 石表里没有它，Z 招式永远点不出来（待修清单第 82 条）。
+- **预置队伍**：`*-Gmax` 形态的体重是 0，按体重算威力的招式会除零（待修清单第 3 条）；六种专属 Z 石不在引擎的 Z 石表里，带它们的队伍（37、138 号等）Z 招式永远点不出来（待修清单第 82 条）；ubers 预置里有 Primal/Necrozma 形态，形态条目自带对应数值可以直接打，但原初回归/Ultra Burst 没有机制，宝珠和 Ultranecrozium Z 是死道具。
 - **多进程的长任务**用 `ai/league.py` 的 `run_jobs`，不要用 `multiprocessing.Pool.map`：工作进程一旦退出，`map` 会永远等下去。
 
 ## 共用的机器和工作区

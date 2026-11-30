@@ -1,0 +1,56 @@
+Diancie-Mega @ Diancite
+Ability: Magic Bounce
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Substitute
+- Endeavor
+- Moonblast
+
+Zygarde-Complete @ Weakness Policy
+Ability: Power Construct
+EVs: 168 Atk / 108 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Extreme Speed
+- Thousand Arrows
+- Iron Tail
+
+Klefki @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Light Screen
+- Reflect
+- Thunder Wave
+- Spikes
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 68 Atk / 188 SpA / 252 Spe
+Naive Nature
+- Calm Mind
+- Judgment
+- Ice Beam
+- Stone Edge
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 212 Atk / 132 SpD / 164 Spe
+Adamant Nature
+- Swords Dance
+- Rock Polish
+- Earthquake
+- Stone Edge
+
+Kartana @ Grassium Z
+Ability: Beast Boost
+EVs: 252 HP / 4 SpD / 252 Spe
+Timid Nature
+IVs: 19 Atk
+- Swords Dance
+- Leaf Blade
+- Smart Strike
+- Knock Off

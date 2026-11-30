@@ -1,0 +1,56 @@
+Medicham-Mega @ Medichamite
+Ability: Pure Power
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Substitute
+- High Jump Kick
+- Zen Headbutt
+- Ice Punch
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Leech Seed
+- Toxic
+- Block
+- Protect
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 144 HP / 164 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Roost
+- Will-O-Wisp
+- Defog
+- Moongeist Beam
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 40 HP / 144 Atk / 104 SpD / 220 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Thunder Wave
+- Precipice Blades
+
+Arceus-Dark @ Darkinium Z
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Sludge Bomb
+- Dark Pulse
+- Recover
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Glare
+- Rest
+- Sleep Talk
+- Thousand Arrows

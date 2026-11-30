@@ -1,0 +1,54 @@
+Arceus @ Leftovers
+Ability: Multitype
+EVs: 128 HP / 252 Atk / 128 Spe
+Adamant Nature
+- Substitute
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+
+Quagsire @ Leftovers
+Ability: Unaware
+EVs: 248 HP / 252 Def / 8 SpD
+Relaxed Nature
+- Recover
+- Encore
+- Toxic
+- Earthquake
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Photon Geyser
+- Earthquake
+- Outrage
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 252 HP / 176 Def / 80 Spe
+Jolly Nature
+IVs: 0 Atk
+- Taunt
+- Roost
+- Foul Play
+- Toxic
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 184 Atk / 104 SpD / 220 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Toxic
+- Stealth Rock
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Defog
+- Spikes
+- Light Screen
+- Play Rough

@@ -1,0 +1,58 @@
+Xerneas @ Shed Shell
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Rest
+- Sleep Talk
+- Aromatherapy
+- Moonblast
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Taunt
+- Toxic
+- Roost
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 144 HP / 68 Atk / 52 Def / 88 SpD / 156 Spe
+Impish Nature
+- Rest
+- Swords Dance
+- Precipice Blades
+- Fire Punch
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 4 HP / 252 Def / 252 SpA
+Bold Nature
+IVs: 0 Atk
+- Thunder Wave
+- Hex
+- Toxic
+- Defog
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 168 HP / 148 SpA / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Toxic
+- Stealth Rock
+- Recover
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform

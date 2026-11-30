@@ -1,0 +1,55 @@
+Zygarde-Complete @ Roseli Berry
+Ability: Power Construct
+EVs: 220 Atk / 56 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Iron Tail
+- Outrage
+- Thousand Arrows
+
+Rayquaza @ Flyinium Z
+Ability: Air Lock
+EVs: 88 Atk / 168 SpA / 252 Spe
+Rash Nature
+- Dragon Dance
+- Dragon Ascent
+- Draco Meteor
+- Extreme Speed
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 252 HP / 172 Def / 84 Spe
+Impish Nature
+- Sucker Punch
+- Foul Play
+- Toxic
+- Roost
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Impish Nature
+- Stealth Rock
+- Earthquake
+- Dragon Tail
+- Toxic
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Recover
+- Judgment
+- Defog
+- Toxic
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Spikes
+- Dazzling Gleam
+- Light Screen
+- Thunder Wave

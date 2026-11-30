@@ -1,0 +1,56 @@
+Greninja @ Focus Sash
+Ability: Protean
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+IVs: 0 Atk
+- Toxic Spikes
+- Taunt
+- Hydro Pump
+- Spikes
+
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 120 SpD / 136 Spe
+Timid Nature
+IVs: 0 Atk
+- Healing Wish
+- Recover
+- Roar
+- Ice Beam
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 108 HP / 168 Atk / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Substitute
+- Dragon Tail
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Outrage
+- Photon Geyser
+- Earthquake
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 60 HP / 252 Atk / 104 SpD / 92 Spe
+Jolly Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 48 Def / 208 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Roar

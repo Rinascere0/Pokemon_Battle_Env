@@ -1,0 +1,54 @@
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Magic Coat
+- Ice Beam
+- Judgment
+- Stealth Rock
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 208 HP / 144 SpD / 156 Spe
+Jolly Nature
+- Swords Dance
+- Rock Polish
+- Precipice Blades
+- Stone Edge
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Earthquake
+- Roost
+
+Rayquaza @ Flyinium Z
+Ability: Air Lock
+EVs: 88 Atk / 168 SpA / 252 Spe
+Rash Nature
+- Dragon Dance
+- Dragon Ascent
+- Draco Meteor
+- Extreme Speed
+
+Yveltal @ Rocky Helmet
+Ability: Dark Aura
+EVs: 252 HP / 172 Def / 84 Spe
+Impish Nature
+- Taunt
+- Sucker Punch
+- Foul Play
+- Roost
+
+Jirachi @ Choice Scarf
+Ability: Serene Grace
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Healing Wish
+- U-turn
+- Iron Head
+- Body Slam

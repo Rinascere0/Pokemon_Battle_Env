@@ -1,0 +1,57 @@
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Impish Nature
+IVs: 0 Atk
+- Rest
+- Toxic
+- Defog
+- Roar
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Ice Beam
+- Recover
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 204 Def / 52 SpD
+Careful Nature
+- Whirlwind
+- Sacred Fire
+- Defog
+- Toxic
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Photon Geyser
+- Power Gem
+- Heat Wave
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 40 Atk / 52 Def / 88 SpD / 76 Spe
+Impish Nature
+- Swords Dance
+- Fire Punch
+- Precipice Blades
+- Rest
+
+Xerneas @ Shed Shell
+Ability: Fairy Aura
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Moonblast
+- Aromatherapy
+- Rest
+- Sleep Talk

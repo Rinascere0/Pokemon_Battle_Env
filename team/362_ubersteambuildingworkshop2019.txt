@@ -1,0 +1,55 @@
+Rayquaza @ Life Orb
+Ability: Air Lock
+EVs: 252 Atk / 4 SpA / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Dragon Ascent
+- V-create
+- Draco Meteor
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 212 SpA / 144 SpD / 152 Spe
+Mild Nature
+- Swords Dance
+- Precipice Blades
+- Rock Tomb
+- Eruption
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Defog
+- Hex
+- Draco Meteor
+- Thunder Wave
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Stealth Rock
+- Toxic
+- Sunsteel Strike
+- Morning Sun
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Timid Nature
+IVs: 0 Atk
+- Will-O-Wisp
+- Ice Beam
+- Recover
+- Toxic
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 240 HP / 128 Def / 140 Spe
+Jolly Nature
+- Foul Play
+- Oblivion Wing
+- Knock Off
+- Toxic

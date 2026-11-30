@@ -1,0 +1,55 @@
+Scolipede @ Focus Sash
+Ability: Speed Boost
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Toxic Spikes
+- Toxic
+- Earthquake
+- Pin Missile
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 72 HP / 252 SpA / 184 Spe
+Timid Nature
+- Dark Pulse
+- Roost
+- Taunt
+- Sucker Punch
+
+Mewtwo-Mega-Y @ Mewtwonite Y
+Ability: Insomnia
+EVs: 64 Def / 252 SpA / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Psystrike
+- Calm Mind
+- Ice Beam
+- Fire Blast
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 88 HP / 148 Atk / 52 SpD / 220 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Bulk Up
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh

@@ -1,0 +1,55 @@
+Excadrill (M) @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+IVs: 21 SpD
+- Mud-Slap
+- Rock Tomb
+- Rapid Spin
+- Stealth Rock
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 4 Atk / 252 SpA / 252 Spe
+Modest Nature
+- Dark Pulse
+- Taunt
+- Sucker Punch
+- Oblivion Wing
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Ice Beam
+
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Low Kick
+- Power-Up Punch
+- Zen Headbutt
+- Rock Slide
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Rock Polish
+- Sunsteel Strike
+- Earthquake
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 248 Atk / 144 SpD / 116 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Stone Edge
+- Precipice Blades

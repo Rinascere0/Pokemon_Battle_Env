@@ -1,0 +1,55 @@
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Stone Edge
+- Recover
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 248 HP / 80 Def / 96 SpA / 84 Spe
+Bold Nature
+IVs: 0 Atk
+- Rest
+- Sleep Talk
+- Geomancy
+- Moonblast
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 188 Def / 68 SpD
+Impish Nature
+- Substitute
+- Toxic
+- Leech Seed
+- Flame Charge
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 64 Atk / 252 SpA / 192 Spe
+Mild Nature
+- Stealth Rock
+- Overheat
+- Precipice Blades
+- Dragon Pulse
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 100 HP / 252 Def / 156 Spe
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Hex
+- Thunder Wave
+- Toxic
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 108 HP / 168 Atk / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Glare
+- Thousand Arrows
+- Substitute

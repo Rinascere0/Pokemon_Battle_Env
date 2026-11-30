@@ -1,0 +1,56 @@
+Klefki @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Reflect
+- Light Screen
+- Spikes
+- Thunder Wave
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Substitute
+- Stone Edge
+
+Xerneas @ Fairium Z
+Ability: Fairy Aura
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Rest
+- Ingrain
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Roost
+- Earthquake
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 208 Atk / 144 SpD / 156 Spe
+Jolly Nature
+- Stealth Rock
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Transform
+- Transform
+- Transform
+- Transform

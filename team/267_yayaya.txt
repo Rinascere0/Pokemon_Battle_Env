@@ -1,0 +1,56 @@
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 4 Def / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunder
+- Ice Beam
+- Origin Pulse
+
+Yveltal @ Choice Band
+Ability: Dark Aura
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Knock Off
+- Foul Play
+- U-turn
+- Sucker Punch
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 108 Atk / 148 SpD
+Careful Nature
+- Morning Sun
+- Swords Dance
+- Sunsteel Strike
+- Earthquake
+
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 120 Def / 136 Spe
+Timid Nature
+IVs: 0 Atk
+- Ice Beam
+- Defog
+- Recover
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 64 Atk / 252 SpA / 192 Spe
+Mild Nature
+- Eruption
+- Rock Tomb
+- Swords Dance
+- Precipice Blades
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Roar

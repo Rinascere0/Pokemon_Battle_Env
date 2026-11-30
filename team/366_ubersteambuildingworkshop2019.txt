@@ -1,0 +1,56 @@
+Victini @ Choice Scarf
+Ability: Victory Star
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- V-create
+- Bolt Strike
+- Final Gambit
+- U-turn
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 56 Def / 200 SpD
+Sassy Nature
+- Stealth Rock
+- Rock Tomb
+- Precipice Blades
+- Overheat
+
+Gothitelle @ Leftovers
+Ability: Shadow Tag
+EVs: 244 HP / 108 Def / 156 SpD
+Calm Nature
+IVs: 0 Atk
+- Confide
+- Charm
+- Taunt
+- Rest
+
+Salamence @ Salamencite
+Ability: Intimidate
+EVs: 44 HP / 252 Atk / 212 Spe
+Adamant Nature
+- Dragon Dance
+- Double-Edge
+- Roost
+- Earthquake
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform
+
+Magearna @ Normalium Z
+Ability: Soul-Heart
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Fleur Cannon
+- Volt Switch
+- Heart Swap
+- Heal Bell

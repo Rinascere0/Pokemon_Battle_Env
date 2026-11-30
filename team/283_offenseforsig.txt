@@ -1,0 +1,56 @@
+Deoxys-Attack @ Life Orb
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Mild Nature
+- Psycho Boost
+- Ice Beam
+- Extreme Speed
+- Pursuit
+
+Yveltal @ Metronome
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Taunt
+- Toxic
+- Roost
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 248 HP / 172 Def / 88 SpD
+Impish Nature
+- Leech Seed
+- Substitute
+- Toxic
+- Flame Charge
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 148 HP / 52 Def / 144 SpD / 164 Spe
+Impish Nature
+- Toxic
+- Precipice Blades
+- Stone Edge
+- Stealth Rock
+
+Xerneas @ Electrium Z
+Ability: Fairy Aura
+EVs: 172 HP / 252 SpA / 84 Spe
+Modest Nature
+IVs: 0 Atk
+- Thunder
+- Calm Mind
+- Moonblast
+- Aromatherapy
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Defog
+- Recover

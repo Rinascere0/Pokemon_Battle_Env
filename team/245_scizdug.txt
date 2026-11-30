@@ -1,0 +1,56 @@
+Scizor-Mega @ Scizorite
+Ability: Technician
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Bullet Punch
+- U-turn
+- Toxic
+- Roost
+
+Dugtrio @ Groundium Z
+Ability: Arena Trap
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Earthquake
+- Substitute
+- Reversal
+- Toxic
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 96 SpA / 160 Spe
+Bold Nature
+IVs: 0 Atk
+- Hex
+- Thunder Wave
+- Toxic
+- Defog
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Water Spout
+- Calm Mind
+- Ice Beam
+- Origin Pulse
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 248 HP / 84 Def / 80 SpA / 96 Spe
+Bold Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Rest
+- Sleep Talk
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Mild Nature
+- Stealth Rock
+- Eruption
+- Precipice Blades
+- Rock Tomb

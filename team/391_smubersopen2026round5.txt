@@ -1,0 +1,55 @@
+Lycanroc @ Focus Sash
+Ability: Keen Eye
+EVs: 252 Atk / 252 Spe
+Naive Nature
+IVs: 0 HP / 0 Def / 0 SpD
+- Endeavor
+- Taunt
+- Stealth Rock
+- Rock Tomb
+
+Scizor @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 8 Def / 252 SpD
+Sassy Nature
+IVs: 0 Spe
+- U-turn
+- Bullet Punch
+- Roost
+- Swords Dance
+
+Cottonee @ Focus Sash
+Ability: Prankster
+Serious Nature
+IVs: 0 HP / 0 Atk
+- Leech Seed
+- Endeavor
+- Substitute
+- Encore
+
+Cloyster @ Focus Sash
+Ability: Skill Link
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Icicle Spear
+- Toxic Spikes
+- Shell Smash
+- Rapid Spin
+
+Togedemaru @ Shell Bell
+Ability: Sturdy
+Serious Nature
+- Endeavor
+- Fake Out
+- U-turn
+- Spiky Shield
+
+Zygarde @ Groundium Z
+Ability: Power Construct
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+IVs: 30 HP
+- Thousand Arrows
+- Substitute
+- Dragon Dance
+- Dragon Tail

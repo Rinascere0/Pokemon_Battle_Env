@@ -1,0 +1,56 @@
+Tapu Lele @ Choice Scarf
+Ability: Psychic Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Moonblast
+- Light Screen
+- Psyshock
+
+Mewtwo-Mega-Y @ Mewtwonite Y
+Ability: Insomnia
+EVs: 64 Def / 252 SpA / 192 Spe
+Timid Nature
+IVs: 0 Atk
+- Future Sight
+- Psystrike
+- Ice Beam
+- Calm Mind
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 56 Def / 200 SpD
+Sassy Nature
+- Roar
+- Stealth Rock
+- Precipice Blades
+- Overheat
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Bold Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Ice Beam
+- Defog
+
+Deoxys-Attack @ Life Orb
+Ability: Pressure
+EVs: 4 Atk / 252 SpA / 252 Spe
+Mild Nature
+- Psycho Boost
+- Psychic
+- Superpower
+- Ice Beam
+
+Zygarde @ Psychic Seed
+Ability: Power Construct
+EVs: 164 HP / 128 Atk / 64 Def / 152 Spe
+Adamant Nature
+- Dragon Dance
+- Coil
+- Thousand Arrows
+- Substitute

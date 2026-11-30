@@ -1,0 +1,54 @@
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Spikes
+- Toxic
+- Leech Seed
+- Knock Off
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 Spe
+Impish Nature
+- Toxic
+- Coil
+- Thousand Arrows
+- Rest
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 204 Def / 52 SpD
+Impish Nature
+- Whirlwind
+- Defog
+- Toxic
+- Sacred Fire
+
+Excadrill @ Steelium Z
+Ability: Sand Rush
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Rapid Spin
+- Swords Dance
+- Iron Head
+- Earthquake
+
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Stone Edge
+- Crunch
+- Ice Punch
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 160 Def / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Stealth Rock

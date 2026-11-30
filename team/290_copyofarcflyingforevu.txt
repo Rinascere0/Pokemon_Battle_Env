@@ -1,0 +1,55 @@
+Scolipede @ Focus Sash
+Ability: Speed Boost
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Endeavor
+- Earthquake
+- Toxic Spikes
+- Toxic
+
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Substitute
+- Recover
+- Low Kick
+- Zen Headbutt
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 252 HP / 72 Def / 184 Spe
+Timid Nature
+IVs: 0 Atk
+- Taunt
+- Toxic
+- Dark Pulse
+- Roost
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Necrozma-Dusk-Mane @ Weakness Policy
+Ability: Prism Armor
+EVs: 252 HP / 252 Atk / 4 SpA
+Brave Nature
+- Trick Room
+- Sunsteel Strike
+- Photon Geyser
+- Swords Dance
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 72 HP / 252 Atk / 88 SpD / 96 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+- Stealth Rock

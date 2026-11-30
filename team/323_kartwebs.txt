@@ -1,0 +1,56 @@
+Smeargle @ Focus Sash
+Ability: Own Tempo
+EVs: 252 HP / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Glare
+- Whirlwind
+- Sticky Web
+- Taunt
+
+Tapu Koko @ Light Clay
+Ability: Electric Surge
+EVs: 248 HP / 8 SpD / 252 Spe
+Jolly Nature
+- Taunt
+- Reflect
+- Light Screen
+- U-turn
+
+Deoxys-Speed @ Focus Sash
+Ability: Pressure
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Spikes
+- Taunt
+- Skill Swap
+
+Yveltal @ Life Orb
+Ability: Dark Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dark Pulse
+- Oblivion Wing
+- Taunt
+- Heat Wave
+
+Kartana @ Grassium Z
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Leaf Blade
+- Smart Strike
+- Knock Off
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 92 Atk / 252 SpA / 164 Spe
+Mild Nature
+- Eruption
+- Swords Dance
+- Precipice Blades
+- Rock Tomb

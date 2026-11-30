@@ -1,0 +1,55 @@
+Ribombee @ Focus Sash
+Ability: Sweet Veil
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+- Moonblast
+- Sticky Web
+- Stun Spore
+- U-turn
+
+Landorus-Therian @ Focus Sash
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Explosion
+- Earthquake
+- Rock Tomb
+
+Necrozma-Dawn-Wings @ Lunalium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Photon Geyser
+- Power Gem
+- Calm Mind
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 64 Atk / 252 SpA / 192 Spe
+Rash Nature
+- Eruption
+- Stone Edge
+- Swords Dance
+- Precipice Blades
+
+Lucario-Mega @ Lucarionite
+Ability: Justified
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+IVs: 0 Atk
+- Nasty Plot
+- Focus Blast
+- Vacuum Wave
+- Flash Cannon
+
+Arceus @ Life Orb
+Ability: Multitype
+EVs: 48 HP / 252 Atk / 208 Spe
+Adamant Nature
+- Swords Dance
+- Frustration
+- Extreme Speed
+- Earthquake

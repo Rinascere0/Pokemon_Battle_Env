@@ -1,0 +1,56 @@
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Leech Seed
+- Toxic
+- Protect
+- Heavy Slam
+
+Zygarde @ Dragonium Z
+Ability: Power Construct
+EVs: 224 Atk / 52 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Outrage
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 16 HP / 180 Atk / 144 SpD / 168 Spe
+Adamant Nature
+- Swords Dance
+- Rock Polish
+- Earthquake
+- Stone Edge
+
+Skarmory @ Shed Shell
+Ability: Sturdy
+EVs: 252 HP / 232 Def / 24 Spe
+Bold Nature
+IVs: 0 Atk
+- Spikes
+- Whirlwind
+- Roost
+- Toxic
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Stealth Rock
+- Roar
+
+Giratina @ Leftovers
+Ability: Pressure
+EVs: 252 HP / 204 Def / 52 SpD
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Rest
+- Roar

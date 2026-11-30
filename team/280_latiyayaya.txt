@@ -1,0 +1,56 @@
+Latias-Mega @ Latiasite
+Ability: Levitate
+EVs: 252 HP / 80 Def / 176 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Stored Power
+- Refresh
+- Recover
+
+Celesteela @ Leftovers
+Ability: Beast Boost
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Substitute
+- Leech Seed
+- Toxic
+- Block
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 152 Def / 104 Spe
+Timid Nature
+- Toxic
+- Foul Play
+- U-turn
+- Defog
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 64 Atk / 252 SpA / 192 Spe
+Mild Nature
+- Eruption
+- Rock Tomb
+- Swords Dance
+- Precipice Blades
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Rock Polish
+- Sunsteel Strike
+- Earthquake
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Stealth Rock
+- Recover
+- Earth Power

@@ -1,0 +1,54 @@
+Lunala @ Lunalium Z
+Ability: Shadow Shield
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Moongeist Beam
+- Tailwind
+- Moonblast
+
+Lucario-Mega @ Lucarionite
+Ability: Adaptability
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Meteor Mash
+- Stone Edge
+
+Smeargle @ Focus Sash
+Ability: Own Tempo
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+- Sticky Web
+- Nuzzle
+- Taunt
+- Whirlwind
+
+Yveltal @ Metronome
+Ability: Dark Aura
+EVs: 4 HP / 252 SpA / 252 Spe
+Mild Nature
+- Taunt
+- Dark Pulse
+- Oblivion Wing
+- Sucker Punch
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Stone Edge
+- Recover
+
+Aerodactyl @ Focus Sash
+Ability: Pressure
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Taunt
+- Tailwind
+- Rock Tomb

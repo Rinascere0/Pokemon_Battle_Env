@@ -1,0 +1,56 @@
+Excadrill @ Focus Sash
+Ability: Mold Breaker
+EVs: 252 HP / 4 Atk / 252 Spe
+Jolly Nature
+- Stealth Rock
+- Rapid Spin
+- Rock Tomb
+- Toxic
+
+Volcarona @ Buginium Z
+Ability: Swarm
+EVs: 44 Def / 216 SpA / 248 Spe
+Modest Nature
+IVs: 0 Atk
+- Quiver Dance
+- Fire Blast
+- Bug Buzz
+- Substitute
+
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 8 HP / 196 Atk / 140 SpD / 164 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 164 Def / 252 SpA / 92 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Thunder
+- Focus Blast
+
+Salamence-Mega @ Salamencite
+Ability: Intimidate
+EVs: 44 HP / 252 Atk / 212 Spe
+Adamant Nature
+- Dragon Dance
+- Double-Edge
+- Facade
+- Roost

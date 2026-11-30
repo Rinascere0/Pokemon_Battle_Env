@@ -1,0 +1,57 @@
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 248 HP / 8 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Disable
+- Protect
+- Substitute
+- Perish Song
+
+Xerneas @ Fairium Z
+Ability: Fairy Aura
+EVs: 252 HP / 248 Def / 8 Spe
+Bold Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Rest
+- Sleep Talk
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Healing Wish
+- Toxic
+- Confide
+- Soft-Boiled
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Refresh
+- Judgment
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 252 HP / 56 Def / 200 Spe
+Impish Nature
+- Foul Play
+- U-turn
+- Defog
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 200 Atk / 88 SpD / 220 Spe
+Jolly Nature
+- Swords Dance
+- Precipice Blades
+- Stealth Rock
+- Stone Edge

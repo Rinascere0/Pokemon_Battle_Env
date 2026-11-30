@@ -1,0 +1,56 @@
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Atk / 252 Def
+Relaxed Nature
+IVs: 0 Spe
+- Transform
+- Transform
+- Transform
+- Transform
+
+Necrozma-Dusk-Mane @ Solganium Z
+Ability: Prism Armor
+EVs: 252 HP / 252 SpD / 4 Spe
+Careful Nature
+- Stealth Rock
+- Toxic
+- Sunsteel Strike
+- Morning Sun
+
+Salamence-Mega @ Salamencite
+Ability: Intimidate
+EVs: 248 HP / 136 Def / 124 Spe
+Impish Nature
+- Defog
+- Body Slam
+- Roost
+- Refresh
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Refresh
+- Judgment
+
+Toxapex @ Shuca Berry
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Toxic Spikes
+- Haze
+- Recover
+
+Ferrothorn @ Leftovers
+Ability: Iron Barbs
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Spikes
+- Leech Seed
+- Protect
+- Power Whip

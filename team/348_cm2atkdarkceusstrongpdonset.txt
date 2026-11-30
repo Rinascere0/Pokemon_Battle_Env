@@ -1,0 +1,55 @@
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 252 Def / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Defog
+- Toxic
+- Hex
+- Thunder Wave
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 92 Atk / 252 SpA / 164 Spe
+Mild Nature
+- Rock Tomb
+- Stealth Rock
+- Overheat
+- Precipice Blades
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 248 HP / 8 Def / 252 SpD
+Careful Nature
+- Sunsteel Strike
+- Morning Sun
+- Toxic
+- Stealth Rock
+
+Salamence-Mega @ Salamencite
+Ability: Aerilate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Facade
+- Double-Edge
+- Roost
+- Dragon Dance
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Recover
+- Judgment
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Shadow Sneak
+- Close Combat

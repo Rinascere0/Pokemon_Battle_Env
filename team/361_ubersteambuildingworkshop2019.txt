@@ -1,0 +1,57 @@
+Tapu Lele @ Terrain Extender
+Ability: Psychic Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Moonblast
+- Nature's Madness
+- Taunt
+
+Deoxys-Attack @ Focus Sash
+Ability: Pressure
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Psychic
+- Dark Pulse
+- Ice Beam
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 252 SpD / 4 Spe
+Sassy Nature
+- Stealth Rock
+- Overheat
+- Roar
+- Precipice Blades
+
+Yveltal @ Rocky Helmet
+Ability: Dark Aura
+EVs: 252 HP / 172 Def / 84 Spe
+Bold Nature
+IVs: 0 Atk
+- Foul Play
+- Taunt
+- Roost
+- Defog
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Photon Geyser
+- Sunsteel Strike
+
+Arceus-Dark @ Dread Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Calm Mind
+- Recover
+- Refresh

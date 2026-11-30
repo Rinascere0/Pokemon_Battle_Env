@@ -1,0 +1,54 @@
+Groudon @ Red Orb
+Ability: Drought
+EVs: 252 HP / 56 Def / 200 SpD
+Relaxed Nature
+- Overheat
+- Precipice Blades
+- Stealth Rock
+- Toxic
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 168 Def / 88 Spe
+Timid Nature
+- Defog
+- Ice Beam
+- Judgment
+- Recover
+
+Gengar (M) @ Gengarite
+Ability: Cursed Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Icy Wind
+- Shadow Ball
+- Sludge Wave
+- Thunder
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Fleur Cannon
+- Heal Bell
+- Heart Swap
+- Volt Switch
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+IVs: 30 Atk / 30 Def
+- Bulk Up
+- Close Combat
+- Shadow Sneak
+- Spectral Thief
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 248 HP / 76 SpD / 184 Spe
+Timid Nature
+- Foul Play
+- Roost
+- Taunt
+- Toxic

@@ -1,0 +1,55 @@
+Greninja (M) @ Focus Sash
+Ability: Protean
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Spikes
+- Toxic Spikes
+- Taunt
+- Shadow Sneak
+
+Zygarde-Complete @ Leftovers
+Ability: Power Construct
+EVs: 12 HP / 216 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Substitute
+- Dragon Tail
+
+Xerneas @ Fairium Z
+Ability: Fairy Aura
+EVs: 252 HP / 252 Def / 4 Spe
+Bold Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Sleep Talk
+- Rest
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hex
+- Sludge Wave
+- Substitute
+- Destiny Bond
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 224 Atk / 88 SpD / 196 Spe
+Adamant Nature
+- Stealth Rock
+- Precipice Blades
+- Dragon Tail
+- Rock Tomb
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 232 HP / 252 Atk / 24 Spe
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+- Recover

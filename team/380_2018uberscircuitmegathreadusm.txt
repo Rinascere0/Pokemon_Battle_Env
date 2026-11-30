@@ -1,0 +1,56 @@
+Greninja-Ash @ Darkinium Z
+Ability: Battle Bond
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Hydro Pump
+- Dark Pulse
+- Taunt
+- Ice Beam
+
+Klefki @ Leftovers
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Spikes
+- Dazzling Gleam
+- Toxic
+- Thunder Wave
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 100 HP / 252 Def / 156 Spe
+Bold Nature
+IVs: 0 Atk
+- Defog
+- Thunder Wave
+- Hex
+- Toxic
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 252 HP / 164 Def / 92 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Refresh
+- Recover
+- Judgment
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 252 HP / 80 Def / 176 SpD
+Sassy Nature
+- Stealth Rock
+- Earthquake
+- Dragon Tail
+- Lava Plume
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 108 HP / 168 Atk / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Dragon Tail
+- Thousand Arrows
+- Substitute

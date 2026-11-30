@@ -1,0 +1,55 @@
+Gothitelle @ Leftovers
+Ability: Shadow Tag
+EVs: 248 HP / 128 Def / 132 SpD
+Calm Nature
+IVs: 0 Atk
+- Flatter
+- Taunt
+- Confide
+- Rest
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 156 Atk / 144 SpD / 208 Spe
+Jolly Nature
+- Stealth Rock
+- Stone Edge
+- Precipice Blades
+- Swords Dance
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Psych Up
+- Shadow Ball
+- Sludge Wave
+
+Yveltal @ Fightinium Z
+Ability: Dark Aura
+EVs: 252 SpA / 4 SpD / 252 Spe
+Modest Nature
+- Focus Blast
+- Dark Pulse
+- Oblivion Wing
+- U-turn
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 240 HP / 252 Atk / 16 Spe
+Adamant Nature
+- Swords Dance
+- Shadow Claw
+- Recover
+- Extreme Speed
+
+Zygarde @ Leftovers
+Ability: Aura Break
+EVs: 252 HP / 208 SpD / 48 Spe
+Careful Nature
+- Thousand Arrows
+- Block
+- Confide
+- Glare

@@ -1,0 +1,56 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Curse
+- U-turn
+- Bullet Punch
+- Roost
+
+Lunala @ Electrium Z
+Ability: Shadow Shield
+EVs: 116 HP / 252 SpA / 140 Spe
+Modest Nature
+IVs: 0 Atk
+- Thunder
+- Calm Mind
+- Moongeist Beam
+- Psyshock
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 156 HP / 80 Atk / 52 Def / 144 SpD / 76 Spe
+Impish Nature
+- Swords Dance
+- Fire Punch
+- Earthquake
+- Rest
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Calm Mind
+
+Yveltal @ Choice Scarf
+Ability: Dark Aura
+EVs: 156 HP / 252 Def / 100 Spe
+Jolly Nature
+- U-turn
+- Foul Play
+- Defog
+- Toxic
+
+Kyogre-Primal @ Blue Orb
+Ability: Primordial Sea
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Scald
+- Rest
+- Sleep Talk
+- Toxic

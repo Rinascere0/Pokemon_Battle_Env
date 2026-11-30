@@ -1,0 +1,56 @@
+Gengar-Mega (F) @ Gengarite
+Ability: Cursed Body
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hidden Power [Ice]
+- Hex
+- Sludge Wave
+- Thunder
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 224 Atk / 32 Def / 252 Spe
+Jolly Nature
+- Swords Dance
+- Photon Geyser
+- Earthquake
+- Sunsteel Strike
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 216 SpA / 100 SpD / 192 Spe
+Mild Nature
+- Stealth Rock
+- Overheat
+- Precipice Blades
+- Rock Tomb
+
+Toxapex (F) @ Shed Shell
+Ability: Regenerator
+EVs: 248 HP / 252 Def / 8 SpD
+Bold Nature
+IVs: 0 Atk
+- Toxic
+- Toxic Spikes
+- Recover
+- Haze
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 252 HP / 132 Def / 28 SpD / 96 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Ice Beam
+- Recover
+- Defog
+
+Yveltal @ Leftovers
+Ability: Dark Aura
+EVs: 248 HP / 4 Def / 72 SpD / 184 Spe
+Jolly Nature
+- Foul Play
+- Toxic
+- Taunt
+- Roost

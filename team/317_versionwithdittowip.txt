@@ -1,0 +1,56 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 248 HP / 252 Def / 8 SpD
+Impish Nature
+- Foul Play
+- Pursuit
+- Stealth Rock
+- Rest
+
+Arceus-Grass @ Grassium Z
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Grass Knot
+- Recover
+- Will-O-Wisp
+- Flamethrower
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Pain Split
+- Heal Bell
+- Volt Switch
+- Heart Swap
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 4 HP / 252 Def / 252 SpA
+Modest Nature
+IVs: 0 Atk
+- Draco Meteor
+- Thunder Wave
+- Defog
+- Hex
+
+Groudon @ Red Orb
+Ability: Drought
+EVs: 212 HP / 116 Atk / 104 SpD / 76 Spe
+Careful Nature
+- Swords Dance
+- Precipice Blades
+- Fire Punch
+- Rest
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Thousand Arrows
+- Haze
+- Rest
+- Dragon Tail

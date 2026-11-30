@@ -1,0 +1,55 @@
+Blaziken-Mega @ Blazikenite
+Ability: Speed Boost
+EVs: 252 Atk / 8 SpD / 248 Spe
+Adamant Nature
+- Swords Dance
+- Knock Off
+- Flare Blitz
+- High Jump Kick
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+- Bulk Up
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Recover
+- Roar
+- Defog
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 220 Atk / 56 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Glare
+- Substitute
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 80 Atk / 252 SpA / 176 Spe
+Rash Nature
+- Rock Tomb
+- Eruption
+- Precipice Blades
+- Stealth Rock
+
+Klefki @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Spikes
+- Thunder Wave
+- Reflect
+- Light Screen

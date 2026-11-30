@@ -1,0 +1,55 @@
+Tyranitar-Mega @ Tyranitarite
+Ability: Sand Stream
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Dragon Dance
+- Stealth Rock
+- Stone Edge
+- Pursuit
+
+Tapu Bulu @ Terrain Extender
+Ability: Grassy Surge
+EVs: 248 HP / 8 Atk / 252 Def
+Impish Nature
+- Whirlwind
+- Horn Leech
+- Taunt
+- Nature's Madness
+
+Kartana @ Choice Scarf
+Ability: Beast Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Leaf Blade
+- Sacred Sword
+- Smart Strike
+- Knock Off
+
+Xerneas @ Leftovers
+Ability: Fairy Aura
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Aromatherapy
+- Moonblast
+- Rest
+- Sleep Talk
+
+Arceus-Grass @ Grassium Z
+Ability: Multitype
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Grass Knot
+- Ice Beam
+- Flamethrower
+
+Zygarde @ Leftovers
+Ability: Power Construct
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Coil
+- Thousand Arrows
+- Rest
+- Sleep Talk

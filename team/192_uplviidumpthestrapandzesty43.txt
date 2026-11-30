@@ -1,0 +1,54 @@
+Dialga @ Shuca Berry
+Ability: Pressure
+EVs: 104 HP / 252 SpA / 152 Spe
+Modest Nature
+IVs: 0 Atk
+- Stealth Rock
+- Draco Meteor
+- Toxic
+- Fire Blast
+
+Groudon-Primal @ Red Orb
+Ability: Drought
+EVs: 252 SpA / 100 SpD / 156 Spe
+Mild Nature
+- Rock Polish
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+
+Salamence-Mega @ Salamencite
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Double-Edge
+- Roost
+- Facade
+
+Arceus @ Silk Scarf
+Ability: Multitype
+EVs: 132 HP / 252 Atk / 124 Spe
+Adamant Nature
+- Swords Dance
+- Extreme Speed
+- Shadow Claw
+- Recover
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Outrage
+- Photon Geyser
+- Earthquake
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 168 Def / 252 SpA / 88 Spe
+Modest Nature
+- Geomancy
+- Moonblast
+- Thunder
+- Focus Blast

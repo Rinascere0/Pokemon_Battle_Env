@@ -1,0 +1,56 @@
+Shaymin-Sky @ Leftovers
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Substitute
+- Leech Seed
+- Air Slash
+- Seed Flare
+
+Cloyster @ Focus Sash
+Ability: Overcoat
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Shell Smash
+- Liquidation
+- Rapid Spin
+- Toxic Spikes
+
+Arceus-Flying @ Sky Plate
+Ability: Multitype
+EVs: 248 HP / 8 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Recover
+- Refresh
+
+Gengar-Mega @ Gengarite
+Ability: Shadow Tag
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Sludge Bomb
+- Hex
+- Thunder
+- Substitute
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 208 Atk / 144 SpD / 156 Spe
+Jolly Nature
+- Swords Dance
+- Stealth Rock
+- Precipice Blades
+- Stone Edge
+
+Zygarde @ Groundium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Dragon Tail
+- Substitute

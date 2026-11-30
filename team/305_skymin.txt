@@ -1,0 +1,55 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 8 Atk / 252 Def
+Impish Nature
+- Toxic
+- Bullet Punch
+- Curse
+- Roost
+
+Xerneas @ Power Herb
+Ability: Fairy Aura
+EVs: 172 HP / 252 SpA / 84 Spe
+Modest Nature
+IVs: 0 Atk
+- Geomancy
+- Moonblast
+- Focus Blast
+- Thunder
+
+Arceus @ Chople Berry
+Ability: Multitype
+EVs: 80 HP / 252 Atk / 92 Spe
+Adamant Nature
+- Swords Dance
+- Shadow Claw
+- Extreme Speed
+- Stealth Rock
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 172 Atk / 144 SpD / 192 Spe
+Adamant Nature
+- Swords Dance
+- Precipice Blades
+- Smack Down
+- Rock Polish
+
+Marshadow @ Marshadium Z
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bulk Up
+- Spectral Thief
+- Close Combat
+- Shadow Sneak
+
+Shaymin-Sky @ Choice Scarf
+Ability: Serene Grace
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Air Slash
+- Seed Flare
+- Tailwind
+- Healing Wish

@@ -1,0 +1,57 @@
+Sableye (F) @ Sablenite
+Ability: Prankster
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Fake Out
+- Foul Play
+- Recover
+- Toxic
+
+Arceus-Ground @ Groundium Z
+Ability: Multitype
+EVs: 252 HP / 156 Def / 100 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Earth Power
+- Ice Beam
+- Recover
+
+Blissey @ Shed Shell
+Ability: Natural Cure
+EVs: 4 HP / 252 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Confide
+- Heal Bell
+- Soft-Boiled
+- Stealth Rock
+
+Ho-Oh @ Leftovers
+Ability: Regenerator
+EVs: 252 HP / 204 Def / 52 SpD
+Impish Nature
+- Brave Bird
+- Defog
+- Toxic
+- Whirlwind
+
+Lunala @ Leftovers
+Ability: Shadow Shield
+EVs: 116 HP / 192 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Defog
+- Moongeist Beam
+- Roost
+- Toxic
+
+Zekrom @ Leftovers
+Ability: Teravolt
+EVs: 252 HP / 28 Def / 228 SpD
+Sassy Nature
+- Bolt Strike
+- Draco Meteor
+- Roost
+- Toxic

@@ -1,0 +1,54 @@
+Scizor-Mega @ Scizorite
+Ability: Light Metal
+EVs: 248 HP / 8 Atk / 72 Def / 180 SpD
+Careful Nature
+- Curse
+- Bullet Punch
+- U-turn
+- Roost
+
+Yveltal @ Choice Specs
+Ability: Dark Aura
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+- Dark Pulse
+- U-turn
+- Oblivion Wing
+- Heat Wave
+
+Groudon-Primal @ Red Orb
+Ability: Drought
+EVs: 252 SpA / 100 SpD / 156 Spe
+Mild Nature
+- Rock Polish
+- Precipice Blades
+- Fire Blast
+- Hidden Power [Ice]
+
+Necrozma-Dusk-Mane @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Photon Geyser
+- Outrage
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 252 HP / 16 Def / 144 SpA / 96 Spe
+Timid Nature
+- Stealth Rock
+- Judgment
+- Ice Beam
+- Recover
+
+Giratina-Origin @ Griseous Orb
+Ability: Levitate
+EVs: 184 Def / 172 SpA / 152 Spe
+Bold Nature
+IVs: 0 Atk
+- Hex
+- Will-O-Wisp
+- Defog
+- Draco Meteor

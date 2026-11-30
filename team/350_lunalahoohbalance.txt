@@ -1,0 +1,57 @@
+Ho-Oh @ Choice Band
+Ability: Regenerator
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Defog
+- Brave Bird
+- Sacred Fire
+- Toxic
+
+Lunala @ Lunalium Z
+Ability: Shadow Shield
+EVs: 140 HP / 168 Def / 200 Spe
+Timid Nature
+IVs: 0 Atk
+- Moongeist Beam
+- Roost
+- Defog
+- Toxic
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 92 Atk / 252 SpA / 164 Spe
+Mild Nature
+IVs: 30 Atk
+- Overheat
+- Hidden Power [Ice]
+- Precipice Blades
+- Stealth Rock
+
+Magearna @ Leftovers
+Ability: Soul-Heart
+EVs: 252 HP / 4 SpA / 252 SpD
+Sassy Nature
+IVs: 0 Atk / 0 Spe
+- Heal Bell
+- Heart Swap
+- Fleur Cannon
+- Volt Switch
+
+Arceus-Fairy @ Pixie Plate
+Ability: Multitype
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Recover
+- Judgment
+- Earth Power
+
+Salamence-Mega @ Salamencite
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Double-Edge
+- Roost
+- Dragon Dance
+- Earthquake

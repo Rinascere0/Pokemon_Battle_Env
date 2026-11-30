@@ -86,7 +86,8 @@
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
-| 82 | Mewnium Z 不在引擎的 Z 石表里，带它的 Mew 点不出 Z 招式 | 规则错误 | 138 号 |
+| 82 | 六种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 98 套 |
+| 83 | AlphaPlayer 被迫换人时找不到能上场的队员，就换到 0 号位 | AI | —（ubers 预置的旧 AI 对局里 0.26%） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -555,15 +556,15 @@
 - 影响：预置队伍里没有。
 - 验证：Brave Bird 打带 Coba Berry 的 Shuckle，和不带时伤害相同。
 
-### 82. Mewnium Z 不在引擎的 Z 石表里，带它的 Mew 点不出 Z 招式
+### 82. 六种专属 Z 石不在引擎的 Z 石表里，带它们的宝可梦点不出 Z 招式
 
-- 症状：Mew 携带 Mewnium Z 时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
-- 位置：`lib/const.py` 的 `z_crystals` 里没有 `Mewnium Z`；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
-- 规则：Mewnium Z（超能力属性 Z 手段）让超属性招式可以点出 Z 版。
-- 影响：预置队伍 138（`team/138_dd_mega_gyarados_np_mewnium_z_mew.txt`）。
-- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 的专属效果（Psychic Terrain）也不会发生。
-- 建议：`z_crystals` 里补 `'Mewnium Z': 'Psychic'`。
-- 验证：`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；或读预置队伍 138，Mew 的 `z_mask` 全 False。
+- 症状：宝可梦携带 Mewnium Z、Kommonium Z、Lunalium Z、Marshadium Z、Solganium Z、Ultranecrozium Z 之一时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
+- 位置：`lib/const.py` 的 `z_crystals` 里没有这六种专属晶体；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
+- 规则：专属 Z 石只有指定的宝可梦能用，把指定的一招升级成专属 Z 招式（Mewnium Z 是指定的属性）。Showdown 的道具数据里这六种都没有 `zMoveType`，只有 `zMoveFrom`：Kommonium Z 把 Clanging Scales 升级成 Clangorous Soulblaze，Lunalium Z 把 Moongeist Beam 升级成 Menacing Moonraze Maelstrom，Marshadium Z 把 Spectral Thief 升级成 Soul-Stealing 7-Star Strike，Mewnium Z 把 Mew 的超能力招式升级成 Genesis Supernova，Solganium Z 把 Sunsteel Strike 升级成 Searing Sunraze Smash，Ultranecrozium Z 把 Photon Geyser 升级成 Light That Burns the Sky。
+- 影响：带这六种之一的预置队伍共 98 套：OU 里 5 套（037、061、077、125 号的 Kommo-o，138 号的 Mew），ubers 里 93 套（Marshadow 26 套，Necrozma-Dusk-Mane、Necrozma-Dawn-Wings、Lunala、Mew 等）。
+- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 这类专属效果（Psychic Terrain）也不会发生；Ultranecrozium Z 在官方规则里还承担 Ultra Burst，引擎没有这个机制。
+- 建议：引擎只有按属性的通用机制（`z_crystals` 里一种晶体对应一个属性，该属性的招式都能点出 Z 版）。最近似的补法是按被升级那一招的属性补上：Kommonium Z 是 Dragon，Lunalium Z 是 Psychic，Marshadium Z 是 Ghost，Mewnium Z 是 Psychic，Solganium Z 是 Steel，Ultranecrozium Z 是 Psychic。这样同属性的其他招式也能点出 Z 版，比规则宽。
+- 验证：`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；或读预置队伍 138 的 Mew、37 号的 Kommo-o、158 号的 Marshadow，`z_mask` 都是全 False。
 
 ## 三、AI
 
@@ -620,6 +621,14 @@
 - 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。
 - 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
 - 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
+
+### 83. AlphaPlayer 被迫换人时找不到能上场的队员，就换到 0 号位
+
+- 症状：`AlphaPlayer` 场上的宝可梦倒下、必须换人时，如果它认为后备里没有一个能对对方造成伤害的队员，就固定交出"换到 0 号位"。0 号位已经倒下时引擎拒绝这个动作（`Cannot switch to exhausted pokemon! (…)`），对局中止，记为 `aborted`。最常见的一幕是它只剩一只百变怪。
+- 位置：`lib/tool.py` 的 `find_best_switch`。`find_best_counter` 给每个活着的队员打分的依据是 `find_best_move` 估计的伤害，伤害大于 0 才算候选；它给这一只选出的最好招式是变化招式时（百变怪的 Transform、Blissey 的 Heal Bell，甚至阿尔宙斯的 Calm Mind），这一只就被略过，谁都不合格就交回 `None`。两个候选都是 `None` 时，`find_best_switch` 最后的 `else` 分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位是否还活着。同一个函数里，普通换人（`SwitchType.Common`）遇到两个候选都是 `None` 时，`switch['id']` 是对 `None` 取下标（读代码，没有单独复现）。
+- 影响：2026-11-30 的 390 套预置队伍上，`AlphaPlayer` 对 `AlphaPlayer` 每套 12 局共 4680 局，12 局（0.26%）因此中止，逐局都能复现；12 局里 8 局它只剩一只百变怪，其余 4 局剩下的队员选出的最好招式都是变化招式。随机动作的对局不受影响。
+- 验证：`python ai/arena.py --a AlphaPlayer --b AlphaPlayer --game-seed 164252 --teams 161,172 --games 1 --workers 1`，输出 `aborted (side 1 made an invalid move)`：第 26 回合，172 号的 Arceus-Fairy 倒下，它只剩 Ditto，却要求换到已经倒下的 0 号位。
+- 建议：找不到候选时换到掩码允许的第一个还活着的空位；普通换人遇到这种情况就不换。和第 10 条的做法一致。
 
 ## 四、接口与工程
 

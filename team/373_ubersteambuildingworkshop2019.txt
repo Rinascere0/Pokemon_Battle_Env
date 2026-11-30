@@ -1,0 +1,55 @@
+Smeargle @ Focus Sash
+Ability: Own Tempo
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+- Sticky Web
+- Glare
+- Taunt
+- Whirlwind
+
+Necrozma-Dawn-Wings @ Ultranecrozium Z
+Ability: Prism Armor
+EVs: 32 Def / 224 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stealth Rock
+- Photon Geyser
+- Power Gem
+- Heat Wave
+
+Groudon-Primal @ Red Orb
+Ability: Desolate Land
+EVs: 8 HP / 244 Atk / 96 SpD / 160 Spe
+Adamant Nature
+- Rock Polish
+- Swords Dance
+- Precipice Blades
+- Stone Edge
+
+Arceus-Ground @ Earth Plate
+Ability: Multitype
+EVs: 4 Def / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Judgment
+- Ice Beam
+- Recover
+
+Lucario-Mega @ Lucarionite
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Swords Dance
+- Meteor Mash
+- Close Combat
+- Bullet Punch
+
+Yveltal @ Metronome
+Ability: Dark Aura
+EVs: 24 HP / 80 Def / 152 SpA / 252 Spe
+Modest Nature
+- Dark Pulse
+- Oblivion Wing
+- Sucker Punch
+- Taunt

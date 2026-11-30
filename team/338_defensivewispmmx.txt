@@ -1,0 +1,54 @@
+Zygarde-Complete @ Dragonium Z
+Ability: Power Construct
+EVs: 228 Atk / 48 SpD / 232 Spe
+Adamant Nature
+- Dragon Dance
+- Thousand Arrows
+- Glare
+- Outrage
+
+Necrozma-Dusk-Mane @ Leftovers
+Ability: Prism Armor
+EVs: 252 HP / 4 Atk / 252 SpD
+Careful Nature
+- Stealth Rock
+- Sunsteel Strike
+- Toxic
+- Morning Sun
+
+Mewtwo-Mega-X @ Mewtwonite X
+Ability: Steadfast
+EVs: 116 HP / 140 Def / 252 Spe
+Jolly Nature
+- Recover
+- Will-O-Wisp
+- Low Kick
+- Ice Beam
+
+Xerneas @ Choice Scarf
+Ability: Fairy Aura
+EVs: 4 Atk / 252 SpA / 252 Spe
+Modest Nature
+- Moonblast
+- Rock Slide
+- Aromatherapy
+- Defog
+
+Yveltal @ Charti Berry
+Ability: Dark Aura
+EVs: 248 HP / 76 Def / 184 Spe
+Jolly Nature
+- Foul Play
+- Roost
+- Sucker Punch
+- Toxic
+
+Arceus-Water @ Splash Plate
+Ability: Multitype
+EVs: 248 HP / 4 SpA / 4 SpD / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Judgment
+- Earth Power
+- Recover
+- Calm Mind
