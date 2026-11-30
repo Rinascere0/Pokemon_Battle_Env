@@ -91,12 +91,17 @@ class Utils:
         pkms[0].prep(env, pkms[1], moves[0])
         pkms[1].prep(env, pkms[0], moves[1])
 
-        # check if mega
+        # check if mega: it takes the stone in hand.  The mega flag was settled when the team
+        # was loaded and the stone may have been knocked off since; without one the order is
+        # played as the plain move.  (Magic Room, Klutz and Embargo blank ``item`` for the
+        # turn, so the stone is read off ``base_item``.)
         megas = [None, None]
-        if moves[0]['type'] == ActionType.Mega:
-            megas[0] = True
-        if moves[1]['type'] == ActionType.Mega:
-            megas[1] = True
+        for i in (0, 1):
+            if moves[i]['type'] == ActionType.Mega:
+                if pkms[i].base_item in mega_stones:
+                    megas[i] = True
+                else:
+                    moves[i]['type'] = ActionType.Common
 
         # calc priority for switch and mega
         first = self.check_prior(env, pkms)
@@ -517,7 +522,7 @@ class Utils:
                 elif effect == 'heal':
                     user.heal(perc=100)
                 elif effect == 'healreplacement':
-                    user.slotCondition['heal'] = True
+                    env.get_slotcond(user)['heal'] = True     # read when the next Pokemon comes in
                 elif effect == 'redirect':
                     user.add_vstate('followme')
                 elif effect == 'curse':
@@ -1145,7 +1150,7 @@ class Utils:
                     user.off_field = None
                     if 'contact' in move['flags']:
                         if target.protect_move == 'banefulbunker':
-                            user.add_status('psn')
+                            user.add_status('psn', env, user)      # the call the contact abilities make
                         elif target.protect_move == 'spikyshield':
                             user.damage(perc=1 / 8)
                         elif target.protect_move == 'kingsshield':
@@ -1297,7 +1302,7 @@ class Utils:
         sk_type = move['type']
         sk_name = move['name']
         ctg = move['category']
-        flag = move['flags']
+        flag = move['flags'] or {}        # ConfusionHit, the confusion self-hit, has no flags
         power = move['basePower']
 
         # specific power

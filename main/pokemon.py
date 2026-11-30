@@ -67,7 +67,8 @@ class Pokemon:
         self.base_attr = pkm_info['types']
         if self.name == 'Silvally' and self.item in memories:
             self.base_attr = [memories[self.item]]
-        if self.name == 'Arceus' and (self.item in plates or self.item in z_crystals):
+        # Multitype changes type with plates only; a Z-crystal does not
+        if self.name == 'Arceus' and self.item in plates:
             self.base_attr = [plates[self.item]]
 
         # types of pkm in battle, could be temporarily changed, e.g. soak
@@ -148,6 +149,9 @@ class Pokemon:
 
         # multi-hit buff, e.g. triple kick
         self.multi_count = 0
+
+        # Future Sight and the like aimed at this Pokemon; reset() empties it when it leaves
+        self.future = []
 
         # move name if pkm is off field
         self.off_field = None
@@ -306,9 +310,10 @@ class Pokemon:
 
     def mega_evolve(self):
         mega_name = self.name + '-Mega'
-        if self.item[-1] == 'X':
+        stone = self.base_item or self.item or ''     # item is blanked by Magic Room, Klutz and Embargo
+        if stone.endswith('X'):
             mega_name = mega_name + '-X'
-        elif self.item[-1] == 'Y':
+        elif stone.endswith('Y'):
             mega_name = mega_name + '-Y'
         self.log.add(actor=self, event='mega', val=mega_name)
         self.name = mega_name
@@ -1236,8 +1241,9 @@ class Pokemon:
                 self.heal(self.maxHP)
                 self.cure_status()
                 slotcond['lunardance'] = 0
-            elif slotcond['heal']:
+            elif slotcond['heal']:                  # Z-Memento, Z-Parting Shot: the replacement
                 self.heal(self.maxHP)
+                self.cure_status()
                 slotcond['heal'] = 0
 
             if not old_pivot.alive:
