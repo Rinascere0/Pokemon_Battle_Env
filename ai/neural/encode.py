@@ -18,11 +18,12 @@ its four move slots, and how its moves fare against the Pokemon the other side
 has on the field.  Then come the field and the memory.
 
 Static knowledge (base stats, move data) is looked up in tables built once from
-``data/``; the encoder assembles plain Python lists so that one observation is
-a few hundred list operations.
+``data/``.  The numbers of the species, moves, items and abilities are not made
+here: they are written down in ``ai/neural/ids.py``, once and for every network,
+because a network learns one embedding per number.  The encoder assembles plain
+Python lists so that one observation is a few hundred list operations.
 """
 import math
-import os
 
 import numpy as np
 
@@ -90,31 +91,6 @@ def _item_id(name):
     return tables().items[name] if isinstance(name, str) else 0
 
 
-def _preset_teams():
-    """Held items and abilities named in the team files under ``team/``.
-
-    A few may be in no table of the data, and most of the others occur in
-    battles only as a foe's secret.
-    """
-    items, abilities = set(), set()
-    try:
-        from lib.read_team import path
-        folder = os.path.join(path, 'team')
-        for name in os.listdir(folder):
-            if not (name.isdigit() or name.endswith('.txt')):
-                continue
-            with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as handle:
-                for line in handle:
-                    line = line.strip()
-                    if ' @ ' in line:
-                        items.add(line.split(' @ ', 1)[1].strip())
-                    elif line.startswith('Ability:'):
-                        abilities.add(line[len('Ability:'):].strip())
-    except OSError:
-        pass
-    return items, abilities
-
-
 class _Names(dict):
     """A name -> id table that also answers to a name with whitespace around it.
 
@@ -129,34 +105,54 @@ class _Names(dict):
         return hit or 0
 
 
+def _first_of_the_data(entries, name_of):
+    """``{name: entry}`` of what ``entries`` (the pokedex, the moves) holds: each name with the
+    first entry that has it in the order of the data, blanks around a name not counted."""
+    first = {}
+    for key in sorted(entries):
+        name = name_of(entries[key])
+        if name and name not in first:
+            first[name] = entries[key]
+    return first
+
+
 class Tables:
-    """Ids and plain facts of every species, move, item and ability the data knows."""
+    """Ids and plain facts of every species, move, item and ability that has a number.
+
+    The numbers are those of ``ai.neural.ids``: written down there once and only appended to, so
+    that they mean the same to every network.  What the data knows and has no number yet is the
+    unknown (0) here until ``python -m ai.neural.ids --write`` gives it one.
+    """
 
     def __init__(self):
-        preset_items, preset_abilities = _preset_teams()
+        # The numbers are imported here, not at the top of the module: the package's __init__
+        # imports this module, and ``python -m ai.neural.ids`` would then load the lists twice.
+        from ai.neural import ids
+        pokemon = _first_of_the_data(pokedex, lambda dex: dex.get('name'))
         self.species = {}                       # name -> id (1..)
         self.base = [(0.0,) * 8]                # id -> six base stats (scaled), least and most HP at level 100
-        for key in sorted(pokedex):
-            dex = pokedex[key]
-            name = dex.get('name')
-            if not name or name in self.species:
+        for name in ids.SPECIES:
+            self.species[name] = len(self.base)
+            dex = pokemon.get(name)
+            if dex is None:                     # the data no longer has it; the number stays
+                self.base.append((0.0,) * 8)
                 continue
             b = dex['baseStats']
-            self.species[name] = len(self.base)
             self.base.append((b['hp'] / 255.0, b['atk'] / 160.0, b['def'] / 160.0, b['spa'] / 160.0,
                               b['spd'] / 160.0, b['spe'] / 160.0, (2 * b['hp'] + 141) / 400.0,
                               (2 * b['hp'] + 204) / 400.0))
+        moves = _first_of_the_data(Moves, lambda mv: (mv.get('name') or '').strip())
         self.moves = _Names()                   # name -> id (1..)
         self.move = [(None, (0.0, 0.0, 0.0, 1.0, 0.0), -1)]
         # id -> (name, (is physical, is special, power / 200, accuracy, priority / 3), type index)
-        for key in sorted(Moves):
-            mv = Moves[key]
-            name = (mv.get('name') or '').strip()
-            if not name or name in self.moves:     # two entries of the data differ only in blanks
+        for name in ids.MOVES:
+            mv = moves.get(name)
+            self.moves[name] = len(self.move)
+            if mv is None:                      # the data no longer has it; the number stays, as a move unknown
+                self.move.append((name, (0.0, 0.0, 0.0, 1.0, 0.0), -1))
                 continue
             acc = mv.get('accuracy')
             acc = acc / 100.0 if isinstance(acc, int) and not isinstance(acc, bool) else 1.0
-            self.moves[name] = len(self.move)
             self.move.append((name, (float(mv['category'] == 'Physical'), float(mv['category'] == 'Special'),
                                      (mv.get('basePower') or 0) / 200.0, acc if acc < 1.0 else 1.0,
                                      (mv.get('priority') or 0) / 3.0),
@@ -164,14 +160,10 @@ class Tables:
         self.move_effect = {}                   # (move id, defender types) -> (multiplier, log2 code)
         self.type_row = dict((name, const.Attr_Mat[const.Attr_dict[name]]) for name in TYPES)
         self.abilities = _Names()
-        for i, name in enumerate(sorted(set(
-                a for dex in pokedex.values() for a in (dex.get('abilities') or {}).values() if a)
-                | preset_abilities)):
+        for i, name in enumerate(ids.ABILITIES):
             self.abilities[name.strip()] = i + 1
-        names = set(const.mega_stones) | set(const.z_crystals) | set(const.memories) | set(const.plates)
-        names |= set(const.hp_berry) | set(const.stat_berry) | set(const.attr_berry) | preset_items
         self.items = _Names()
-        for i, name in enumerate(sorted(names)):
+        for i, name in enumerate(ids.ITEMS):
             self.items[name.strip()] = i + 1
 
     def effect(self, move_id, defender):

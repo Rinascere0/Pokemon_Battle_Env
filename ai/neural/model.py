@@ -8,9 +8,11 @@
 
 What it sees is ``ai.neural.encode``: the plain features ``x`` and the numbers
 ``ids`` of the species, moves, items and abilities on the field, each looked up
-in a small embedding table.  The history of the battle is in the features (the
-memory of ``ai.neural.encode``), so this is a plain feed-forward network: a player
-needs no state between its decisions beyond that memory.
+in a small embedding table.  The numbers are those of ``ai/neural/ids``, so a row
+of a table means the same name in every network.  The history of the battle is
+in the features (the memory of ``ai.neural.encode``), so this is a plain
+feed-forward network: a player needs no state between its decisions beyond that
+memory.
 """
 import random
 
@@ -18,11 +20,12 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from ai.neural.encode import tables
+from ai.neural import ids
 from ai.neural.env import N_ACTIONS
 
 PER_MON = 7                                   # ids per Pokemon: species, ability, item, four moves
 LOGIT_OFF = -1e9                              # what an illegal action gets
+EMBEDDINGS = ('species', 'move', 'item', 'ability')     # the four embedding tables, in the order of ``sizes``
 
 
 def _block(width):
@@ -70,11 +73,15 @@ class Net(nn.Module):
                 table.weight[0].zero_()
 
     @classmethod
+    def sizes_now(cls):
+        """``(species, moves, items, abilities)``: how many numbers the four tables have today,
+        the unknown 0 included."""
+        return (len(ids.SPECIES) + 1, len(ids.MOVES) + 1, len(ids.ITEMS) + 1, len(ids.ABILITIES) + 1)
+
+    @classmethod
     def from_tables(cls, encoder, **kwargs):
-        """A network for the observations ``encoder`` makes of the data the tables hold."""
-        t = tables()
-        sizes = (len(t.species) + 1, len(set(t.moves.values())) + 1, len(t.items) + 1, len(t.abilities) + 1)
-        return cls(encoder.dim, encoder.n_ids, sizes, **kwargs)
+        """A network for the observations ``encoder`` makes, with a row for every number there is."""
+        return cls(encoder.dim, encoder.n_ids, cls.sizes_now(), **kwargs)
 
     def forward(self, x, ids, mask):
         """``(logits, value, q)`` of a batch: logits ``[B, 18]`` with illegal actions at ``LOGIT_OFF``,
@@ -112,11 +119,29 @@ class Net(nn.Module):
         torch.save({'config': self.config, 'state': self.state_dict(), 'meta': meta or {}}, path)
 
     @classmethod
-    def load(cls, path, device='cpu'):
-        """``(network, meta)`` of a checkpoint written by ``save``; ready to play, no training."""
+    def load(cls, path, device='cpu', sizes=None):
+        """``(network, meta)`` of a checkpoint written by ``save``; ready to play, no training.
+
+        The network is built for ``sizes`` (default: the numbers of today) or for the
+        checkpoint's own tables, whichever are longer.  A checkpoint saved when the tables were
+        shorter is grown to them: its rows keep their numbers, and the rows it never had are zero,
+        which is what the network knows as an unknown name.
+        """
         blob = torch.load(path, map_location=device)
-        net = cls(**blob['config'])
-        net.load_state_dict(blob['state'])
+        config = blob['config']
+        sizes = [max(now, had) for now, had in zip(sizes or cls.sizes_now(), config['sizes'])]
+        net = cls(config['dim'], config['n_ids'], sizes, hidden=config['hidden'], blocks=config['blocks'],
+                  emb=config['emb'])
+        state = blob['state']
+        if sizes != config['sizes']:
+            state = dict(state)
+            for table, had, now in zip(EMBEDDINGS, config['sizes'], sizes):
+                if now != had:
+                    rows = state[table + '.weight']
+                    grown = rows.new_zeros((now,) + tuple(rows.shape[1:]))
+                    grown[:had] = rows
+                    state[table + '.weight'] = grown
+        net.load_state_dict(state)
         net.to(device).eval()
         return net, blob.get('meta') or {}
 
