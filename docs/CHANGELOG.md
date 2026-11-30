@@ -81,6 +81,16 @@
 - 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
 - 连带：待修清单第 80 条的现象不能再用它原来的命令复现，已在条目里注明；[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.3 节和 [`SMART_AI.md`](ai/SMART_AI.md) 里对这一条的引用一并更新。
 
+### #15 — Fix the strategy AI's stand-in lacking the roost volatile status
+
+**策略 AI 的替身对象缺 `roost` 键**（此前不在待修清单上；回归测试在 `tests/test_smart_ai.py`，新增 1 个用例）
+
+- 症状：我方上一回合的攻击打中的是对方刚换上的宝可梦，它是飞行系，它那一边的场上有撒菱。这时策略 AI（`SmartPlayer`）的日志里出现 `KeyError: 'roost'`。一次 216000 局的评估里出现了 37 次。
+- 原因：`ai/smart_ai/brain.py` 的 `_seen()` 给"只凭观测知道"的对方宝可梦造一个替身对象。`_learn_bulk_on_entry()` 用这一击造成的伤害估计换上来那只的耐久，要先扣掉它踩入场钉子付出的血（`hazard_hp()`）；场上有撒菱时 `imm_ground()` 去读它的 `roost` 状态，决定飞行系踩不踩，而替身的临时状态只有 smackdown、magnetrise、telekinesis 三个键。
+- 影响：这一步在 `_choose()` 里包在 `_guard` 中，异常被接住，当次的决策照常做出，对局不崩。丢掉的是那一次对换上来那只耐久的估计；这对之后的决策有多大影响没有量化。
+- 修复后：替身带上 `imm_ground()` 读的每一个临时状态。决策逻辑没有别的改动。
+- 验证：新用例 `CalibrationTests.test_a_flying_replacement_over_my_spikes_is_measured` 让盔甲鸟（Skarmory）踩着我方的撒菱换上场、挨我方一击，断言它的耐久系数记成 0.75（这一击实际造成的伤害是预测的 75%；要是把撒菱的账算在它头上，会记成 0.44 左右）。只撤掉这一处修复重跑，它是 `tests.test_smart_ai` 38 个用例里唯一失败的，报的就是这个 `KeyError`。在 `master` `232cece` 上全部测试 337 个通过（原有的 336 个加新用例），冒烟 1a、2a 通过。
+
 ### #9 — Open the battle window centred, elide long names in the switch slots, check the login form first, and add a .gitignore
 
 四件互不相干的小事，合成一个 PR：界面审查（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md)）的第 13 条后半、第 14、15 条，和原 `PENDING_ISSUES.md` 第 17 条。
