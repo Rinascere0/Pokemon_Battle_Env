@@ -1,163 +1,198 @@
 # 界面与交互审查（UI / UX Review）
 
-状态：**调研 + 第一批（P0）已实现，未提交**。结论基于读代码（`main/client_ui.py`、`main/client.py`、
-`main/ui_player.py`、`main/team_selection.py`、`main/login_diag.py`、`main/game.py`、
-`main/log.py`、`main/server.py`）和现行界面截图
-[`assets/images/gui_cur.jpg`](../assets/images/gui_cur.jpg)。本机没有图形环境，
-界面行为用 **offscreen Qt**（隔离 venv）验证；凡标注"读代码"的条目都还没有在真实界面里复现。
-实施记录见文末"五"。
+> 状态：进行中。已做：P0 的 1、2、3、5，P1 的 7、8、9，P1-13 的场上名字，P2-23，实现时顺带发现的 25～27；其余待做。  ·  基线：默认分支（`master`，原名 `vibe`）的 `eaca576`  ·  更新：2026-11-30
+> 等用户决定：场上徽章要不要显示临时状态的剩余回合数（`Taunt 3`、`Confused 2`）。现在显示，和 AI 从 `get_state` 读到的一致；原作不给玩家这个数。
 
-与已有文档的关系：架构和数据流见 [`PROJECT_ANALYSIS.md`](PROJECT_ANALYSIS.md)；
-本文只谈界面与交互。涉及引擎/网络/回放的已知问题引用
-[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 的编号，不重复立项。
+本文开始是对界面的一次审查，之后按优先级逐项实现：进度标在条目上，做了什么、怎么验证的在文末。
+最初的结论来自读代码和当时的截图。本机没有图形环境，界面行为都用 offscreen Qt（隔离 venv）验证，
+并离屏渲染截图目视检查；标注"读代码"的条目还没有在真实界面里复现过。
 
-## 一、现状概述
+与已有文档的关系：架构和数据流见 [`PROJECT_ANALYSIS.md`](PROJECT_ANALYSIS.md)，本文只谈界面与交互。
+涉及引擎、网络、回放的已知问题引用 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 的编号，不重复立项。
 
-- 单窗口 `Client_UI`，固定 1130×720、绝对坐标摆控件（`setGeometry`），无布局管理器、
-  无缩放/高 DPI 处理（`client_ui.py:840-841`）。
-- 布局：左上战场（背景图 + 双方立绘 + HP 条 + 回合徽章 + 两侧队伍缩略图），
-  右侧战斗日志，左下一列功能按钮（Connect/Forfeit/Rematch/Replay/Load），
-  中下 2×2 招式按钮 + Mega/Z-Move 复选框，底部一排 6 个换人槽。
-- 交互链路：按钮 → `Client.send_action` →（离线 `Game.send_action` / 在线 socket）→
-  `myPlayer.set_action` → 玩家线程取出交给引擎；引擎每条日志经
-  `Game.send_log` → `Client.recv_msg` → `add_signal`（跨线程队列信号）→
-  `add_log` → `update(state)` 全量刷新界面。
-- 节奏：引擎每条日志 `sleep(latency=0.2)`（`log.py:29,699`），回放固定 450ms/快照
-  （`client_ui.py:602`）。`BattleLog.set_latency` 存在但**没有任何调用方**。
-- 做得好、应保留的部分：HP 条补间动画及打断时的收尾处理（`_stop_hp_anim` /
-  `_update_pivot_hp_bar`）、Forfeit 二次确认、回放自动保存、队伍解析预览与合法性校验、
-  日志回合分隔线、招式按钮按属性着色、按钮启用完全由引擎 mask 驱动（保证不会交出非法动作）。
+## 一、现状
+
+- 单窗口 `Client_UI`，固定 1130×720、绝对坐标摆控件（`init_ui`），没有布局管理器，没有缩放和高 DPI 处理。
+- 布局：左上是战场（背景图、双方立绘、名字标签和 HP 条、名字上方的状态徽章、回合徽章和它下面的回合提示、
+  两侧的队伍缩略图）；右栏是战斗日志和它下面的条件面板（`FIELD / YOU / FOE`）；左下一列功能按钮
+  （Connect、Forfeit、Rematch、Replay、Load）；中下是 2×2 的招式按钮和 Mega、Z-Move 复选框；底部一排 6 个换人槽。
+- 立绘在各自的标签里左对齐、垂直居中（背面中心 y=255，正面 y=135）。全部立绘里最高的是大比鸟（195px）：
+  背面顶部到 y=158，正面到 y=38。往战场上加东西要避开这两条线。
+- 交互链路：按钮 → `Client.send_action` →（离线 `Game.send_action`，在线 socket）→ `myPlayer.set_action`
+  → 玩家线程取出交给引擎。引擎每条日志经 `Game.send_log` → `Client.recv_msg` → `add_signal`（跨线程队列信号）
+  → `add_log` → `update(state)`，每条日志全量刷新一次界面。
+- 节奏：`BattleLog.add` 每条日志 `sleep(self.latency)`，默认 0.2 秒；回放固定 450ms 一帧（`_replay_step`）。
+  `BattleLog.set_latency` 没有任何调用方。
+- 做得好、应当保留的部分：HP 条的补间动画和打断时的收尾、Forfeit 二次确认、回放自动保存、队伍解析预览与
+  合法性校验、日志的回合分隔线、招式按钮按属性着色、按钮启用完全由引擎的 mask 驱动（不会交出非法动作）。
 
 ## 二、优化点（按优先级）
 
-### P0 功能缺陷 / 开箱问题
+### P0 功能缺陷、开箱问题
 
-1. **联机 Rematch 不清场，回放会串局。** `on_rematch_clicked` 的在线分支只发
-   `__REMATCH__`，不调 `flush_ui`（`client_ui.py:466-471`；服务器 `handle_rematch`
-   也不发清场消息）。后果：旧战斗日志残留在新日志上方；`_replay_snapshots` 跨两局累积；
-   `_replay_auto_saved` 保持 `True` 使第二局结束**不再自动存回放**，而 Replay 按钮会把
-   两局连在一起播。离线分支有 `flush_ui`，在线没有。读代码。
-2. **Connect 按钮状态失真。** `toggle_connection` 在 `connectToHost`（异步）后立即
-   `setText("Disconnect")`（`client_ui.py:643`）。连接失败只走 `handle_error` 发一条状态行
-   （`client.py:76-77`），`disconnected` 不触发，按钮停留在 "Disconnect" 而实际未连接。
-   缺 connecting / failed 态与重试入口。读代码。
-3. **对局进行中可 Load 回放的竞态。** Load 的启用条件是 `ro or not self._replay_snapshots`
-   （`client_ui.py:1455`）。开局 `flush_ui` 清空快照后到第一条日志之间、以及联机已连接但
-   未开局的等待期，Load 是 enabled 的；此时加载回放后 live 对局仍会 `add_log`，把实时快照
-   追加进已加载的回放列表并交错播放。读代码。
-4. **引擎线程异常时界面永久等待。** 对局线程无异常兜底（待修 #73），界面停在按钮禁用态，
-   无超时、无错误提示。UI 侧需要一个"对局异常结束"的检测与提示（依赖 #73 的修复）。
-5. **开箱缺换人槽图标。** `icon_path = resource/icon/`（`client_ui.py:34`），但仓库里只有
-   `resource/icon.zip`，本 checkout 没有 `icon/` 目录，README 也没写解压步骤；
-   `setIcon(QIcon(...))` 静默失败，槽位无图标（截图里作者环境是解压过的）。
-   建议 README 补步骤，或启动时自动解压/缺失时提示。
-6. **随机队伍可能抽到解析失败的 `team/41`（待修 #4）。** 随机模式约 1/50 概率开局即崩，
-   UI 无兜底提示（叠加 P0-4 表现为界面卡死）。
+1. **联机 Rematch 不清场，回放会串局。**（已做，PR #3）`on_rematch_clicked` 的在线分支原先只发 `__REMATCH__`，
+   不清界面：旧日志留在新日志上方，回放快照跨两局累积，第二局不再自动存回放。
+2. **Connect 按钮的状态不可信。**（已做，PR #3）`toggle_connection` 原先在异步的 `connectToHost` 之后立刻把按钮
+   改成 Disconnect，连接失败时只往日志里写一行，按钮不复位。
+3. **对局进行中可以 Load 回放。**（已做，PR #3）加载之后实时的日志会追加进已加载的回放。现在
+   `_load_replay_allowed()` 在对局进行中拒绝加载。
+4. **对局停了，界面还在等。**（做了一半）引擎发来没有胜负的 `End` 时，界面现在锁住输入并提示 "Battle ended"，
+   原先按钮还亮着但点了没反应。对局线程直接崩掉、什么信号都不发的那一半要等 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md)
+   第 73 条。
+5. **开箱没有换人槽图标。**（已做，PR #3）图标随素材走，见"五"。
+6. **随机队伍可能抽到解析失败的 `team/41`。**（未做，等第 4 条）约五十分之一的概率一开局就中断，
+   界面上表现为第 4 条的后一半。
 
 ### P1 核心对局体验
 
-7. **场地条件完全不可见。** `state['env']` 里有 `sidecond`/`slotcond`（隐形岩、撒菱、
-   双墙、顺风、许愿等），但 UI 从不读它们；天气/场地也只藏在回合徽章的 tooltip 里
-   （`env_to_tip`，`client_ui.py:1200-1218`）。这些是决策关键信息，建议在场地区域加
-   双方各一行的持久化条件图标（含剩余回合），而不是靠悬停。
-8. **能力等级 / 异常状态只藏在 tooltip。** pivot 的 `stat_lv`、`status`、`vstatus` 只在
-   `pkm_to_tip` 悬停文本里。建议场上 caption 旁加 `+2 Atk`、`BRN`、`Sub` 等小徽章。
-9. **没有"现在该做什么"的提示。** 需要换人时招式按钮被清空（`client_ui.py:1401-1404`），
-   但没有文字告诉玩家"请选择换上的宝可梦"；联机时也没有"等待对方行动"的指示。
-   建议加一条状态提示（可复用 `update_status`，但应从战斗日志里分离出来，见 P2-17）。
-10. **无速度控制、回放控制薄弱。** 日志固定 0.2s/条、回放固定 450ms/快照，均不可调；
-    回放只有 Replay/Stop，没有暂停/继续、进度条、倍速、按回合跳转。Stop 会直接重建整份
-    日志跳到结尾，语义更接近"取消"而非"暂停"。建议 UI 暴露 `set_latency`（1x/2x/4x/即时）
-    并给回放加进度与暂停。
-11. **队伍对话框缺常用入口。** 只有 文件/预置/随机 三种模式（`team_selection.py:76-78`），
-    没有"粘贴 Showdown 文本"（社区最常用）；预置预览只列名字（`_show_parse_preview`，
-    `team_selection.py:189-195`），看不到招式/道具/努力值；不记住上次选择，每次 Rematch
-    都从头选。建议加粘贴页、完整预览、记忆上次选择。
-12. **AI 难度没有界面入口。** `AI_LEVEL` 是代码常量（`game.py:36`），换对手强度要改代码。
-    建议开局/Rematch 对话框加难度下拉（genius/smart/alpha/beta/random）。
-13. **名字截断。** 场上 caption 固定 150px，"Landorus-Therian ♂ Lv.100" 被截成
-    "Landorus-Therian L"（截图可见；`client_ui.py:907,934`）；换人槽 `name[:10]`
-    （`client_ui.py:1465`）。建议自适应宽度或省略号 + tooltip 全名。
-14. **登录校验在对话框关闭之后。** 用户名空/端口非法是先 `accept` 再弹 warning
-    （`client_ui.py:621-632`），用户得重开对话框重填。建议在 `LoginDialog` 内 accept 前校验。
-15. **窗口位置/尺寸不友好。** `setFixedSize(1130,720)` + `move(300,300)`
-    （`client_ui.py:840-841`）：1366×768 笔记本上窗口底部出屏；无布局管理器、无高 DPI
-    缩放属性。建议至少屏幕居中 + 允许缩放，长期布局化。
+7. **场地条件看不见。**（已做）天气、场地只藏在回合徽章的悬停里，隐形岩、撒菱、墙、顺风、许愿完全不显示。
+8. **能力等级和异常状态只藏在悬停里。**（已做）
+9. **没有"现在该做什么"的提示。**（已做）该换人的时候招式按钮被清空，但没有任何文字说明；
+   联机时也没有"等对方出招"的指示。
+10. **没有速度控制，回放的控制很弱。**（未做）日志 0.2 秒一条、回放 450ms 一帧，都不可调；回放只有 Replay 和 Stop，
+    没有暂停、进度、倍速、按回合跳转。Stop 会直接把整份日志重建到结尾，语义上更像"取消"。
+    建议：界面暴露 `set_latency`（1x、2x、4x、即时），回放加暂停和进度。
+11. **队伍对话框缺常用入口。**（未做）只有文件、预置、随机三种方式，不能粘贴 Showdown 文本；预置的预览只列名字，
+    看不到招式、道具、努力值；不记住上次的选择。
+12. **AI 难度没有界面入口。**（未做）`AI_LEVEL` 是代码常量。
+13. **名字被截断。**（做了一半）场上的名字标签原先直接裁掉放不下的部分（"Landorus-Therian Lv.100" 显示成
+    "Landorus-Therian L"），现在只省略名字、保留性别和等级，完整文字在悬停里。换人槽仍然是 `name[:10]` 硬切，
+    未做。
+14. **登录校验发生在对话框关闭之后。**（未做）用户名为空、端口不合法都是先关对话框再弹警告，得重新填一遍。
+15. **窗口的位置和尺寸不友好。**（未做）`init_ui` 里固定 1130×720 又 `move(300, 300)`，1366×768 的屏幕上底部出屏。
 
-### P2 打磨 / 性能 / 工程
+### P2 打磨、性能、工程
 
-16. **每条日志全量重建界面，重复解码图片。** `update()` 每 0.2s 被调一次，每次从磁盘
-    解码 12 张 GIF（`client_ui.py:1466,1476`）+ 6 个 QIcon + 重算 faint 透明合成
-    （`get_faint_pkm_mini`）+ 重建全部 stylesheet/tooltip。建议缓存 name→QPixmap
-    （含 faint 变体）、按 state diff 增量刷新。
-17. **`log.txt` 无限追加、路径相对 CWD。** 每条日志写盘（`client_ui.py:1633-1634`），
-    文件无上限、位置随启动目录变；系统消息（`[Status]`）也混进战斗日志。
-    建议去掉或改可选/rotating，并把系统消息分离到状态栏。
-18. **招式按钮信息/操作不足。** 无对当前对方 pivot 的属性克制倍率提示、无低 PP 告警色、
-    无键盘快捷键（1-4 选招、换人键）。tooltip 已有 type/category/power/accuracy，可再加克制。
-19. **语言混杂。** 按钮/日志英文，对话框中文（LoginDialog/TeamSelectionDialog/部分
-    QMessageBox）。建议统一或可配置。
-20. **对方精确 HP% 直接显示。** `get_state` 给对方 `round(hp_perc,2)`（`game.py:450`），
-    UI 再显示两位小数百分比。与原作"对方只有血条"的信息规则不同；作为模拟器可保留，
-    但建议做成可选"隐藏对方精确血量"以贴近实战训练。属设计取舍，非 bug。
-21. **可访问性。** HP  zone 仅绿/黄/红区分（色盲不友好，百分比文字部分缓解）；禁用招式
-    文字 alpha 0.28 对比度过低；无键盘导航。
-22. **`update()` 覆盖 `QWidget.update`。** `client_ui.py:1189` 的 `def update(self, state, ...)`
-    遮蔽了 Qt 的 repaint 入口，属潜在隐患；建议改名 `refresh_state`。
-23. **`env_to_tip` 小 bug。** 算了 `pd_name` 却仍拼原始 key（`client_ui.py:1213-1214`），
-    pseudo-weather 显示不友好名。读代码。
-24. **调试 print 散落。** `client_ui.py:32,776,1676`、`ui_player.py:138`（'actrion' 拼写）。
-    建议清理或接 logging。
+16. **每条日志全量重建界面，反复解码图片。**（未做）`update()` 每 0.2 秒一次，每次从磁盘解码 12 张 GIF、
+    6 个图标，重算阵生的半透明合成，重建全部样式表和悬停文本。建议缓存 `名字 → QPixmap`（含阵生变体），
+    按 state 的差异增量刷新。
+17. **`log.txt` 无限追加，路径跟着工作目录走。**（未做）`add_log` 每条日志写一次盘；系统消息（`[Status]`）
+    也混在战斗日志里。
+18. **招式按钮的信息和操作不足。**（未做）没有对当前对方的属性克制提示、没有低 PP 告警、没有键盘快捷键。
+19. **中英文混杂。**（未做）按钮和日志是英文，对话框和一部分警告是中文。
+20. **对方的精确 HP 百分比直接显示。**（未做，设计取舍）和原作"对方只有血条"不同。
+21. **可访问性。**（未做）HP 的三个区间只靠颜色区分，禁用招式的文字对比度很低，不能用键盘操作。
+22. **`Client_UI.update` 遮蔽了 `QWidget.update`。**（未做）建议改名 `refresh_state`。
+23. **回合徽章的悬停里伪天气显示的是内部键名。**（已做，随第 7 条）悬停文本现在和条件面板是同一份清单。
+24. **调试输出散落各处。**（未做）`client_ui.py` 导入时的 `print('path', …)`、`update_messages` 和 `send_action`
+    里的 `print`，`ui_player.py` 的 `gen_action` 里拼错的 `'actrion'`。
+25. **选了招式之后界面上没有任何标记。**（已做，实现第 7～9 条时发现）`send_action` 原先把选中的招式按钮加粗，
+    但带属性色的招式按钮本来就是粗体，加粗看不出变化；Mega 招连加粗都没有。等对方出招的那段时间里，
+    玩家不知道自己点了哪一个。现在选中的按钮保持属性色并加一圈亮边。
+26. **每刷新一次界面，控制台多一条样式表警告。**（已做，同上）隐藏 HP 条的样式写的是 `rgb(0,0,0,0)`，
+    Qt 只认 `rgba()`，12 处各报一条 `QCssParser::parseColorValue`。
+27. **悬停文本里对方的异常状态少一个空格。**（已做，同上）`pkm_to_tip` 对方一侧写的是 `Status:par`，
+    两侧的临时状态都是用裸逗号拼接的。
+28. **第一次启动把图标解压进工作区。**（未做）`_ensure_icon_dir()` 把 `resource/icon.zip` 解到仓库里的
+    `resource/icon/`，一次 1239 个未跟踪的文件，而仓库没有 `.gitignore`。素材已经搬到独立的仓库，
+    图标可以直接以解压好的形式放进去，`icon_path` 指过去，运行时就不必再解压。要动素材仓库的 tag。
 
-## 三、与待修清单的边界
+## 三、和待修清单的边界
 
-以下不在本文立项，引用现有编号：#16/#71（`get_state` 旧能力值与引用泄漏，影响 UI 显示
-正确性）、#72（网络字符串 `eval`，`client_ui.py:781,783`）、#73（口令明文 + 线程无兜底）、
-#74（回放 pickle 无版本号、可执行恶意对象）、#4（team/41）、#18（16 个精灵动图缺失）。
-本文 P0-4/P0-6 是它们在界面侧的表现，修复时应联动。
+以下问题不在本文立项，引用现有编号：第 16、71 条（`Game.get_state` 返回旧的能力值，几个字段是引擎对象的引用，
+影响界面显示的正确性）、第 72 条（`update_messages` 和服务器的 `read_client` 执行对方发来的字符串）、
+第 73 条（口令明文传输，对局线程没有异常兜底）、第 74 条（回放是不带版本号的 pickle）、第 4 条（`team/41`）、
+第 18 条（16 个精灵的动图缺失）。第 4、6 两条的界面侧表现要和它们联动。
 
-## 四、建议的下一步
+## 四、下一步
 
-- ~~先修 P0-1/2/3（都是界面状态机的小改动，L1，各带回归测试），并补 P0-5 的 README/自动解压。~~
-  **已完成，见"五"。**
-- P1-7/8/9（信息呈现）是一组相关的界面增强，建议合为一个 L2 改动统一验收。
-- P1-10（速度/回放控制）与 P2-16（缓存/增量刷新）触及刷新链路，按 L2/L3 录基线比对。
-- 其余 P2 可随各自改动顺带做，不单独开轮。
-- 任何实现轮开始前先按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 定级并录基线。
+- [x] P0 的 1、2、3，加上图标的自动解压。
+- [x] 素材移到独立的 `PBE_assets` 仓库，以 submodule 接回。
+- [x] P1 的 7、8、9（信息呈现），合成一轮。
+- [x] 实现时顺带发现的 25、26、27，以及第 13 条的场上名字。
+- [ ] 第 28 条：图标直接放进素材仓库，去掉运行时的解压。
+- [ ] 开 PR 之前把 `Poke` 分支按功能拆开：上面每一项是一个功能更新点，各自一个 PR。
+- [ ] P1-10（速度和回放控制）和 P2-16（缓存、增量刷新）动的是刷新链路，按 L2 录界面语料比对。
+- [ ] P1 的 11、12、14、15 各自是局部小改，各按 L1 做。
+- [ ] P2 其余的条目随各自的改动顺带做，不单独开轮。
+- 每一轮动手之前先按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 定级，基线在改动之前录。
 
-## 五、本轮实施记录（P0 第一批，未提交）
+## 五、实施记录
 
-改动只在界面层与 README，不碰引擎/观测/动作格式，故对局过程与结果不变（引擎测试兜底）。
+提交都在 `Poke` 分支上。前两项已经在 PR #3 里；后面的已经提交，还没推送、没开 PR。
 
-- **P0-1 联机 Rematch 清场**：`on_rematch_clicked` 在线分支补 `log.clear()` + `flush_ui()`
-  （`main/client_ui.py`），消除旧日志残留、快照跨局累积、第二局不自动存回放。
-- **P0-2 Connect 三态**：`toggle_connection` 发起连接后置 `Connecting...` 并禁用按钮；
-  新增 `_on_socket_connected` / `_on_socket_error`，`onDisconnect` 恢复可用，
-  信号在 `__init__` 接好。失败/断开后按钮回到 `Connect`。
-- **P0-3 Load 竞态**：新增 `_battle_started` / `_battle_over` 标记（`update` 里维护、
-  `flush_ui` 复位）与 `_load_replay_allowed()`；Load 的启用与 `on_load_replay_clicked`
-  入口都走它，live 对局进行中拒绝加载。
-- **P0-5 图标开箱**：新增 `_ensure_icon_dir()`，首启自动把 `resource/icon.zip` 解到
-  `resource/icon/`（带 zip-slip 防护、缺 zip 容忍）；`init_ui` 调用；README 补说明。
-  **资源保留在本仓库**（自包含、离线可跑），不外链到其它项目，理由见汇报。
+### 5.1 P0 第一批（PR #3）
 
-验证（隔离 venv + `QT_QPA_PLATFORM=offscreen`，本机无显示环境）：
-- 新增 `tests/test_ui_client.py` 6 用例：改动前基线 3 断言失败 + 3 缺 API 错误，改动后全过。
-- 引擎快测 `test_engine_moves/abilities/mold_breaker` 57 用例全过（无 collateral 回归）。
-- 未做：真实显示环境下的目视/手感验收；P1/P2 未动。
-- P0 已提交：`3981e89`（修复）+ `fbceb9e`（更新日志）。
+只动了界面层和 README，没有碰引擎、观测和动作格式。
 
-## 六、素材分离（submodule，未提交）
+- **联机 Rematch 清场**：在线分支补上 `log.clear()` 和 `flush_ui()`。
+- **Connect 三态**：发起连接后显示 `Connecting...` 并禁用按钮，`_on_socket_connected` 和 `_on_socket_error`
+  负责回到 Disconnect 或 Connect。
+- **Load 回放的竞态**：新增 `_battle_started`、`_battle_over` 和 `_load_replay_allowed()`。
+- **图标**：`_ensure_icon_dir()` 在第一次启动时解压。
+- 验证：`tests/test_ui_client.py` 新增 6 个用例，改动前的基线上 3 个断言失败、3 个因为接口不存在而报错。
 
-按用户选定：**独立素材仓库 + 钉住 tag 的 submodule**；**历史暂不重写**。
-命名：项目全称 `Pokemon_Battle_Env`，文档简称 **PBE**；素材仓库名 `PBE_assets`。
+### 5.2 素材分离（PR #3）
 
-- 新建 sibling 仓库 `PBE_assets`（本地），迁入 `pkm/`（167M）、`icon.zip`、`bg.png`，首提交打 tag `v1.0.0`。
-- 本仓库删除上述 tracked 路径（2296 个删除），`resource/assets` 挂 submodule 钉 `v1.0.0`；
-  仅 `resource/avatar.png`（程序图标）留在本仓库。
-- `client_ui` 新增 `assets_root`；`pkm_path`、bg、icon.zip 改指 submodule；icon 解压缓存仍在
-  `resource/icon`（submodule 外，保持 submodule 干净）；缺素材时日志给明确提示而非静默空白。
-- 验证：offscreen 6 用例 + 引擎 57 用例全过；smoke 确认 abra / back / bg / icon.zip / avatar 均从新路径加载成功。
-- 注意：`.gitmodules` 的 url 目前是本地绝对路径（`/home/.../PBE_assets`），仅供本机；对外分享前
-  需把素材仓库推到远端并改 url。历史未重写，旧 clone 仍含 167M blob（按决定接受）；需要小 clone
-  时用 partial / shallow clone 缓解。
+`pkm/`（167M）、`icon.zip`、`bg.png` 移到独立的素材仓库 `PBE_assets`，以 submodule 挂在 `resource/assets/`，
+钉在 tag `v1.0.0`；本仓库只留程序图标 `resource/avatar.png`。项目全称 `Pokemon_Battle_Env`，文档里简称 **PBE**。
+
+- `client_ui` 用 `assets_root` 解析素材路径；解压出来的图标缓存放在 submodule 之外，保持 submodule 干净；
+  submodule 没有初始化时日志里给出命令，而不是一片空白。
+- 素材仓库的首提交清理过重复和意外的文件：4 个内容完全相同的 `(1)` 副本、空文件 `type`、多余的 `substitute.png`。
+  带弯撇号的（`farfetch’d`）、带双点的（`mime-jr..`）、带百分号的（`zygarde-10%`）文件名是引擎查找时用的，不能动。
+- 注意：`.gitmodules` 里的地址现在是一台机器上的本地路径，对外分享之前要把素材仓库推到远端并改掉地址。
+  历史没有重写，旧的 clone 里仍然带着那 167M。
+
+### 5.3 P1-7、8、9：信息呈现（L2）
+
+只动了 `main/client_ui.py`、`main/client.py`（新增 `my_player_name`）和测试。文案全部由只读 `state` 的纯函数算出，
+不依赖控件。
+
+- **条件面板（第 7 条）**：日志高度 576 → 524，下面是 `FIELD / YOU / FOE` 三行，内容来自 `_field_tokens(env)` 和
+  `_side_tokens(sidecond, slotcond)`：天气、场地、伪天气带剩余回合；隐形岩、撒菱（层数）、毒菱、黏黏网；
+  墙类带剩余回合；许愿。按类别着色，放不下时退化为省略号，悬停给完整明细。本方的一侧按
+  `my_team.pkms[0].belong` 定位。不放进战场是因为那里没有稳定空白（见"一"）。
+- **场上徽章（第 8 条）**：`_pivot_tokens(pkm)` 依次给出状态异常（带底色）、能力等级（升红降蓝）、临时状态
+  （认识的键给名字，按回合计的显示剩余回合，不认识的键原样美化后照样显示）。胶囊贴在名字上方
+  （我方 y=138，对方 y=18），按内容收窄，没有内容就隐藏；对方的一侧太宽时向左延展，最左到 x=294。
+- **回合提示（第 9 条）**：回合徽章下面一条按阶段变色的提示，`_turn_prompt(phase, online, round)`，
+  阶段由 `_prompt_phase()` 从界面已有的状态推出。谁输了靠 `Client.my_player_name()` 判断：
+  离线是对局里本座位的名字，联机是登录用户名（服务器拿它当座位名）。
+
+有意改变的行为，除此之外不许变：
+
+1. 日志的可视高度少了 52px，多了条件面板、徽章和回合提示。
+2. 回合徽章的悬停文本换成和面板同一份清单（第 23 条）。
+3. 没有胜负的 `End`：锁住输入并提示 "Battle ended"（第 4 条的前一半）。
+4. `flush_ui` 把 `action_required` 复位成 `None`。
+5. 临时状态的剩余回合数可以看见了（见开头"等用户决定"）。
+
+### 5.4 顺手修掉的（各一个提交，L1）
+
+- **第 26 条**：12 处字面量收成常量 `_QSS_HP_HIDDEN`，写成 `rgba(0,0,0,0)`。
+  用例直接接住 Qt 的消息，断言刷新界面时没有 `QCssParser` 警告。
+- **第 27 条**：对方的 `Status:` 后面补空格，两侧的临时状态都用 `, ` 连接。
+- **第 25 条**：`_qss_move_chosen()` 给选中的招式按钮加亮边，写进禁用规则的也是它，因为选中时按钮已经是禁用的；
+  `update()` 记住每个按钮的类型颜色（`_move_colors`），下一次状态到来时恢复原样。
+- **第 13 条的场上名字**：`_apply_field_caption_label` 只省略名字，性别和等级始终保留。宽度要等样式切到"显示"
+  之后再量：样式表会换字体，字重比控件自己的大。
+
+README 的界面截图换成了现在的界面。它是离屏渲染的，字体用 Liberation 代替 Windows 上的那几种，
+比例接近但不完全一样；要原样的截图得在 Windows 上截。
+
+这一轮的最终代码上跑全套测试时，`tests/test_genius_ai.py` 的
+`test_whole_games_are_played_with_legal_actions` 失败过一次，和界面无关，也顺手修了（单独一个提交，只动测试）：
+它断言 Genius 在两局对局里都赢随机玩家，却直接用 `LiveGameTests._battle` 开局，引擎的随机数没有播种，
+Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时随机数发生器的状态。在没改过的代码上跑 14 次失败 3 次，
+每次都是同一条断言。现在它走同文件里的 `_replay_game`（播种、不设时间预算、事后恢复随机状态）；
+在平均负载 145 的机器上连跑 4 次都通过，每次 6.8～7.0 秒。另外改了 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)
+第 5.7 节里"界面没有自动化测试"这句话，它在这几轮加上测试之后已经不对了。
+
+### 5.5 验证（5.3 和 5.4，在最终的代码上）
+
+- 测试：`tests/test_ui_status.py` 26 个，`tests/test_ui_client.py` 13 个。全套 `python -m unittest discover -s tests -t .`
+  在最终的代码上 293 个全过。
+- 引擎语料：随机对随机、旧 AI 对旧 AI 各 2000 局，本轮之前（PR #3 的最后一个提交）和之后各录一份，0 局不同。
+- 界面语料：一局真实对局的 273 条界面消息，分别喂给本轮之前和之后的 `Client_UI`，逐条比对原有的控件
+  （招式按钮的文字、启用、悬停；换人槽；四个功能按钮；Mega 和 Z；名字；HP 百分比；立绘；缩略图；
+  最终的日志全文和血条宽度）。274 条快照里只有名字标签不同，就是第 13 条那一种省略号，其余完全一致。
+- 每一个修复的用例都在修复之前的代码上跑过，确认会失败。
+- 冒烟（[`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 8 节的 1a、1b、2a、2b）：500 局随机对局没有非法动作，
+  重放的 20 局全部一致；旧 AI、策略 AI、先读 AI 的对局都没有未决的，AI 内部错误都是 0。
+- 启动冒烟：`run.py` 里三个带界面的模式（1、2、3）在离屏的 Qt 上都能起来，事件循环一直跑到被超时结束，
+  标准错误里没有异常。
+- 离屏渲染看过：对局中、选招、换人、结算、回放结束、选中招式之后，以及最高和最宽的立绘。目视检查抓到过两处：
+  回退字体比 Windows 的宽，提示条的文字两端被裁（现在文案更短、放不下就自动降字号）；名字标签的宽度
+  量早了（见 5.4）。
+- 没有验证的：Windows 真实显示环境下的观感和手感。那边的字体（Segoe UI）比离屏的回退字体窄。
