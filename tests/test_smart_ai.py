@@ -308,12 +308,12 @@ class BehaviourTests(unittest.TestCase):
     """Hand made match-ups: the kind of turns that made the old AI look dumb."""
 
     @staticmethod
-    def _battle(my_sheet, seed=1):
-        """SmartPlayer with a hand written team against RandomPlayer fodder."""
+    def _battle(my_sheet, seed=1, foe_sheet=FODDER):
+        """SmartPlayer with a hand written team against a RandomPlayer with ``foe_sheet``."""
         smart = SmartPlayer(ai=SmartAI(seed=seed))
         foe = RandomPlayer()
         game = SyncGame([smart, foe])
-        for player, text in ((smart, my_sheet), (foe, FODDER)):
+        for player, text in ((smart, my_sheet), (foe, foe_sheet)):
             player.load_team(parse_team_sheet(text))
             for pkm in player.pkms:
                 pkm.calc_stat(game.g.env)
@@ -434,6 +434,20 @@ class CalibrationTests(unittest.TestCase):
         obs = self.smart.get_state()
         self.ai._learn_bulk_on_entry(self.smart, obs, prev)
         self.assertAlmostEqual(self.mem.bulk[1][0], 0.75, delta=0.03)      # frailer than assumed
+
+    def test_a_flying_replacement_over_my_spikes_is_measured(self):
+        mamo = _sheet('Mamoswine', 'Life Orb', 'Thick Fat', '252 HP / 252 Atk', 'Adamant',
+                      ['Earthquake', 'Ice Shard', 'Stealth Rock', 'Superpower'])
+        skarmory = _sheet('Skarmory', 'Leftovers', 'Keen Eye', '252 HP', 'Impish',
+                          ['Spikes', 'Roost', 'Brave Bird', 'Iron Head'])
+        game, smart, foe = BehaviourTests._battle(mamo, foe_sheet=skarmory)
+        _send_leads(game)
+        game.g.env.side_condition[foe.pid]['spikes'] = 1      # my Spikes, on the foe's side
+        foe.pkms[1].HP = int(0.70 * foe.pkms[1].maxHP)
+        foe.pivot = 1                                         # it came in on them and took my hit: a Flying type pays nothing
+        prev = {'kind': 'attack', 'clean': True, 'cat': 'Physical', 'foe_pivot': 0, 'dealt_in': {1: 0.40}}
+        smart.ai._learn_bulk_on_entry(smart, smart.get_state(), prev)
+        self.assertAlmostEqual(smart.ai.memory.bulk[1][0], 0.75, delta=0.03)    # had it paid the Spikes: about 0.44
 
     def test_a_replacement_at_full_health_teaches_nothing(self):
         prev = {'kind': 'attack', 'clean': True, 'cat': 'Physical', 'foe_pivot': 0, 'dealt_in': {1: 0.40}}
