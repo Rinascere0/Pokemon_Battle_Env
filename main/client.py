@@ -103,29 +103,34 @@ class Client(QObject):
         if hasattr(pl, 'apply_team_choice'):
             pl.apply_team_choice(choice)
 
-    def restart_local_battle(self):
+    def start_local_battle(self, team_choice=None, ai_level=None, rematch=False):
+        """Start a battle on this machine against the computer (the '1p' mode).
+
+        ``team_choice`` is what the local player uses (None keeps whatever the seat
+        was given), ``ai_level`` how strong the opponent is (None: the default of
+        ``main.game.AI_LEVEL``).  With ``rematch`` the battle that was, if any, is
+        stopped first.
+        """
         if self.socket.state() == QTcpSocket.ConnectedState:
             return
-        old = self.game
-        if old is None:
-            return
-        mode = getattr(old, 'play_mode', '1p')
-        if mode != '1p':
-            self.signals.status_updated.emit('Rematch is only available in 1P vs AI.')
-            return
-        old.shutdown_and_join()
-        uid = self.uid
-        ai = Client(0)
-        game = Game(mode='1p')
-        game.set_client(ai)
+        if rematch:
+            old = self.game
+            if old is None:
+                return
+            if getattr(old, 'play_mode', '1p') != '1p':
+                self.signals.status_updated.emit('Rematch is only available in 1P vs AI.')
+                return
+            old.shutdown_and_join()
+        game = Game(mode='1p', ai_level=ai_level)
+        game.set_client(Client(0))
         game.set_client(self)
         self.set_game(game)
-        human = game.get_player(uid)
-        if self._offline_team_choice is not None and hasattr(human, 'apply_team_choice'):
-            human.apply_team_choice(self._offline_team_choice)
+        if team_choice is not None:
+            self.apply_team_choice_to_player(team_choice)
         game.start()
-        game.ui_init(uid)
-        self.signals.status_updated.emit('New battle started.')
+        game.ui_init(self.uid)
+        if rematch:
+            self.signals.status_updated.emit('New battle started.')
 
     def request_rematch_online(self):
         if self.socket.state() != QTcpSocket.ConnectedState:
@@ -171,14 +176,12 @@ def run_client_test():
 
 def run_client_1p():
     app = QApplication(sys.argv)
-    game = Game(mode='1p')
-    client0 = Client(0)
     client1 = Client(1)
-    game.set_client(client0)
-    game.set_client(client1)
-    game.start()
-    ui1 = Client_UI(client1, 1)
-    game.ui_init(1)
+    # The window asks for the setup first (team, opponent) and then starts the battle
+    # with what was chosen; the game does not exist until then.
+    Client_UI(client1, 1)
+    if client1.game is None:            # the setup was cancelled and the window closed
+        return
 
     app.exec_()
     live = client1.game
@@ -193,8 +196,15 @@ def run_client_2p():
     game.set_client(client0)
     game.set_client(client1)
     game.start()
-    ui0 = Client_UI(client0, 0)
-    ui1 = Client_UI(client1, 1)
+    # two humans: each window asks for its player's team; there is no computer
+    # opponent to set up
+    for client, uid in ((client0, 0), (client1, 1)):
+        ui = Client_UI(client, uid, ask_setup=False)
+        setup = ui.ask_battle_setup(choose_opponent=False)
+        if setup is None:                    # cancelled: stop the game that was waiting
+            game.shutdown_and_join()
+            return
+        client.apply_team_choice_to_player(setup.team)
     game.ui_init(0)
     game.ui_init(1)
 

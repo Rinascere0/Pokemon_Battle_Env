@@ -9,8 +9,11 @@ Plus the bundled-icon auto-extraction helper.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
+import contextlib
+import io
 import os
 import tempfile
+import time
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -26,7 +29,7 @@ from lib import const
 from lib.const import Signal, ActionType
 from main import client_ui
 from main.client_ui import Client_UI
-from main.team_selection import TeamChoice
+from main.team_selection import BattleSetup, TeamChoice
 
 
 class FakeSignals(QObject):
@@ -45,6 +48,7 @@ class FakeClient(object):
         self.rematch_requests = 0
         self.pending_choice = None
         self.my_name = 'BJK'          # what the engine would report as this seat's name
+        self.local_battles = []       # (team, opponent level, rematch) of every battle asked for
 
     def my_player_name(self):
         return self.my_name
@@ -67,8 +71,8 @@ class FakeClient(object):
     def disconnect_from_server(self):
         pass
 
-    def restart_local_battle(self):
-        pass
+    def start_local_battle(self, team_choice=None, ai_level=None, rematch=False):
+        self.local_battles.append((team_choice, ai_level, rematch))
 
     def request_surrender(self):
         pass
@@ -78,14 +82,19 @@ class FakeClient(object):
 
 
 class _StubTeamDialog(object):
-    def __init__(self, parent=None):
-        pass
+    """Stands in for TeamSelectionDialog: accepts at once with ``setup``."""
+
+    setup = BattleSetup(team=TeamChoice(mode='random'), ai_level=None)
+    asked = []                      # the keyword arguments of every construction
+
+    def __init__(self, parent=None, **kwargs):
+        _StubTeamDialog.asked.append(kwargs)
 
     def exec_(self):
         return QDialog.Accepted
 
-    def get_choice(self):
-        return TeamChoice(mode='random')
+    def get_setup(self):
+        return self.setup
 
 
 class _StubLoginDialog(object):
@@ -164,6 +173,116 @@ class ClientUIStateTests(unittest.TestCase):
         self.assertFalse(ui._battle_over)
         # Not connected and not started -> loading allowed.
         self.assertTrue(ui._load_replay_allowed())
+
+
+class BattleSetupFlowTests(unittest.TestCase):
+    """The window asks for the setup before a local battle and starts the battle from
+    it: the team, and how strong the opponent is (UI_UX_REVIEW.md, items 11 and 12)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        _StubTeamDialog.asked = []
+        _StubTeamDialog.setup = BattleSetup(team=TeamChoice(mode='random'), ai_level='smart')
+
+    def test_a_local_window_asks_for_the_setup_and_starts_the_battle_from_it(self):
+        with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            ui = _make_ui(online=False)
+        self.assertEqual(ui.client.local_battles, [(TeamChoice(mode='random'), 'smart', False)])
+        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': True}])
+
+    def test_a_window_that_should_not_ask_starts_nothing(self):
+        with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+                ui = Client_UI(FakeClient(), 1, online=False, ask_setup=False)
+        self.assertEqual(ui.client.local_battles, [])
+        self.assertEqual(_StubTeamDialog.asked, [])
+
+    def test_an_offline_rematch_hands_the_new_setup_to_the_new_battle(self):
+        # Everything that opens the dialog runs inside the patch: outside it the real
+        # dialog opens and, modal, never returns.
+        setup = BattleSetup(team=TeamChoice(mode='text', showdown_text='a team'), ai_level='alpha')
+        with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            ui = _make_ui(online=False)
+            _StubTeamDialog.asked = []
+            _StubTeamDialog.setup = setup
+            ui.on_rematch_clicked()
+        self.assertEqual(ui.client.local_battles[-1], (setup.team, 'alpha', True))
+        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': True}])
+        self.assertEqual(ui.log.toPlainText(), '')                # the old battle was cleared
+        self.assertFalse(ui.rematch_button.isEnabled())           # the new battle is on
+        self.assertFalse(ui.replay_button.isEnabled())
+
+    def test_an_online_rematch_only_passes_the_team_on(self):
+        with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
+            ui = _make_ui(online=True)
+            _StubTeamDialog.asked = []
+            ui.on_rematch_clicked()
+        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': False}])
+        self.assertEqual(ui.client.pending_choice, TeamChoice(mode='random'))
+        self.assertEqual(ui.client.rematch_requests, 1)
+        self.assertEqual(ui.client.local_battles, [])
+
+    def test_a_setup_dialog_that_is_cancelled_or_gives_no_team_changes_nothing(self):
+        class Cancelled(_StubTeamDialog):
+            def exec_(self):
+                return QDialog.Rejected
+
+        class NoTeam(_StubTeamDialog):
+            def get_setup(self):
+                return None
+
+        for stub in (Cancelled, NoTeam):
+            with patch.object(client_ui, 'TeamSelectionDialog', stub):
+                ui = _make_ui(online=True)
+                ui.on_rematch_clicked()                     # a rematch just stays where it was
+            self.assertEqual(ui.client.local_battles, [], stub.__name__)
+            self.assertEqual(ui.client.rematch_requests, 0, stub.__name__)
+            self.assertTrue(ui.rematch_button.isEnabled(), stub.__name__)
+
+    def test_cancelling_the_setup_at_startup_closes_the_window_and_starts_nothing(self):
+        class Cancelled(_StubTeamDialog):
+            def exec_(self):
+                return QDialog.Rejected
+
+        with patch.object(client_ui, 'TeamSelectionDialog', Cancelled):
+            ui = _make_ui(online=False)
+        self.assertEqual(ui.client.local_battles, [])
+        self.assertFalse(ui.isVisible())
+
+    def test_from_the_window_to_the_first_prompt_with_a_real_game(self):
+        """With real threads: the setup starts the game at the chosen level, the game
+        asks the window for the lead, and closing the window stops everything."""
+        from main.client import Client
+        from main.player import RandomPlayer
+        from tests.test_ui_setup import LocalBattleTests, quiet
+        from tests.test_ui_setup import loadable_team
+        _StubTeamDialog.setup = BattleSetup(team=loadable_team(), ai_level='random')
+        client = Client(1)
+        here = os.getcwd()
+        os.chdir(tempfile.mkdtemp())            # the battle log file is written to the working directory
+        try:
+            with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog), \
+                    patch.object(client_ui, '_ensure_icon_dir', lambda: None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                ui = Client_UI(client, 1, online=False)
+            game = client.game
+            self.assertIsNotNone(game)
+            self.assertIs(type(game.players[0]), RandomPlayer)
+            LocalBattleTests.once_teams_are_loaded(game)
+            deadline = time.time() + 10
+            while time.time() < deadline and not ui.prompt_label.text():
+                self.app.processEvents()
+                time.sleep(0.01)
+            self.assertEqual(ui.prompt_label.text(), 'Choose a Pokémon to send out')
+            self.assertTrue(any(button.isEnabled() for button in ui.pkm_switch))
+            ui.close()
+            self.app.processEvents()
+        finally:
+            os.chdir(here)
+            quiet(lambda: client.game and client.game.shutdown_and_join())()
 
 
 class StylesheetWarningTests(unittest.TestCase):

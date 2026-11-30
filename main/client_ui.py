@@ -826,32 +826,26 @@ class Client_UI(QWidget):
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
         self.load_replay_button.setEnabled(False)
-        team_dlg = TeamSelectionDialog(self)
-        if team_dlg.exec_() != QDialog.Accepted:
-            self.rematch_button.setEnabled(True)
-            if self._replay_snapshots:
-                self.replay_button.setEnabled(True)
-            self.load_replay_button.setEnabled(True)
+        team_dlg = TeamSelectionDialog(self, choose_opponent=not self.online)
+        setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
+        if setup is None or setup.team is None:
+            self._after_setup_dialog()
             return
-        choice = team_dlg.get_choice()
-        if choice is None:
-            self.rematch_button.setEnabled(True)
-            if self._replay_snapshots:
-                self.replay_button.setEnabled(True)
-            self.load_replay_button.setEnabled(True)
-            return
-        self.client.set_pending_team_choice(choice)
-        self.client.apply_team_choice_to_player(choice)
+        # Clear the finished battle before the new one starts, otherwise the old
+        # log/snapshots linger and the next replay concatenates two battles.
+        self.log.clear()
+        self.flush_ui()
         if self.online:
-            # Clear the finished battle before the new one starts, otherwise the old
-            # log/snapshots linger and the next replay concatenates two battles.
-            self.log.clear()
-            self.flush_ui()
+            self.client.set_pending_team_choice(setup.team)
             self.client.request_rematch_online()
         else:
-            self.log.clear()
-            self.flush_ui()
-            self.client.restart_local_battle()
+            self.client.start_local_battle(setup.team, setup.ai_level, rematch=True)
+
+    def _after_setup_dialog(self):
+        """Put back what Rematch disabled while the setup dialog was open."""
+        self.rematch_button.setEnabled(True)
+        self.replay_button.setEnabled(bool(self._replay_snapshots))
+        self.load_replay_button.setEnabled(True)
 
     def _cancel_replay(self):
         if getattr(self, '_replay_timer', None) is not None:
@@ -1028,13 +1022,12 @@ class Client_UI(QWidget):
                     return
             else:
                 return
+            # online the opponent is a person: there is no level to choose
             team_dlg = TeamSelectionDialog(self)
-            if team_dlg.exec_() != QDialog.Accepted:
+            setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
+            if setup is None or setup.team is None:
                 return
-            choice = team_dlg.get_choice()
-            if choice is None:
-                return
-            self.client.set_pending_team_choice(choice)
+            self.client.set_pending_team_choice(setup.team)
             self.client.connect_to_server(host, port, username, password)
             # connectToHost is async: show a pending state until connected/error fires.
             self.connect_button.setText("Connecting...")
@@ -1229,7 +1222,10 @@ class Client_UI(QWidget):
         font.setBold(en)
         button.setFont(font)
 
-    def __init__(self, client, uid=1, online=False, replay_only=False):
+    def __init__(self, client, uid=1, online=False, replay_only=False, ask_setup=True):
+        """``ask_setup``: a local battle asks for its setup (team, opponent) as soon
+        as the window is up, and starts from it.  False for a seat whose team is
+        given some other way."""
         super(Client_UI, self).__init__()
         self.uid = uid
         self.online = online
@@ -1263,17 +1259,24 @@ class Client_UI(QWidget):
 
         self.init_ui()
 
-        if not self.online and not self.replay_only:
-            while True:
-                team_dlg = TeamSelectionDialog(self)
-                if team_dlg.exec_() != QDialog.Accepted:
-                    QMessageBox.information(self, '队伍', '请选择队伍后再进行对战（取消将重新打开本窗口）')
-                    continue
-                choice = team_dlg.get_choice()
-                if choice is None:
-                    continue
-                self.client.apply_team_choice_to_player(choice)
-                break
+        if ask_setup and not self.online and not self.replay_only:
+            setup = self.ask_battle_setup()
+            if setup is None:
+                self.close()                # nothing was started, so there is nothing to stay for
+            else:
+                self.apply_setup(setup)
+
+    def ask_battle_setup(self, choose_opponent=True):
+        """The setup dialog before a battle: the team, and with ``choose_opponent``
+        (against the computer) how strong the opponent is.  Returns ``None`` when the
+        dialog was cancelled or gave no team."""
+        team_dlg = TeamSelectionDialog(self, choose_opponent=choose_opponent)
+        setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
+        return setup if setup is not None and setup.team is not None else None
+
+    def apply_setup(self, setup):
+        """Start the local battle that was set up: the player's team and the opponent's level."""
+        self.client.start_local_battle(setup.team, setup.ai_level)
 
     def init_ui(self):
         _ensure_icon_dir()

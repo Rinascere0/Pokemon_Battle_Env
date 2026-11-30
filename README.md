@@ -81,6 +81,15 @@ You will be prompted to select a mode:
 | `2` | **PVP online** | Connect to a running server (GUI client) |
 | `3` | **Replay** | Playback-only mode using saved logs |
 
+### Playing against the computer
+
+Mode `1` opens the battle window and its setup dialog:
+
+- **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`. It applies to the battle that starts; Rematch asks again.
+- **Team**: a Showdown export file, Showdown text pasted in, a preset from `team/`, or a random preset. The preview shows what the engine loads for each of the six: item, ability, nature, effort values and moves.
+
+The dialog comes back with the last choice, so the next battle, a rematch included, starts from the team and the opponent used before. Cancelling it before the first battle quits; later it only closes the dialog.
+
 ### Online play
 
 1. Start the server (host machine):
@@ -101,7 +110,7 @@ Local **human vs. human** on one machine is implemented via `Game(mode='2p')` an
 
 ### Built-in AIs (offline)
 
-The computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `main/game.py` with one line:
+The default computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `main/game.py` with one line. In the `1p` mode the setup dialog overrides it for each battle with one of `genius`, `smart`, `alpha` and `random` (`Game(mode='1p', ai_level=...)`); `beta` is not offered there:
 
 ```python
 AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta' | 'random'
