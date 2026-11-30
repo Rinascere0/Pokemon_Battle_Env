@@ -1099,7 +1099,7 @@ class Utils:
             if move['name'] == 'Worry Seed':
                 target.set_ability(move='Worry Seed', sub='Insomnia')
 
-            if move['name'] in 'Gastro Acid':
+            if move['name'] == 'Gastro Acid':
                 target.set_ability(move='Gastro Acid')
 
             if move['name'] in ['Mean Look', 'Spider Web', 'Block']:
