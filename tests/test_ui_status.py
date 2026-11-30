@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtGui import QFontMetrics
+from PyQt5.QtGui import QFontMetrics, QTextDocument
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 
 from lib.const import Signal, ActionType
@@ -208,6 +208,25 @@ class TokenLabelTests(unittest.TestCase):
         self.assertIn('…', label.text())
         self.assertNotIn('font-weight', label.text())
         self.assertEqual(label.toolTip().count('\n'), 9)
+
+    def test_coloured_text_never_runs_past_its_label(self):
+        # Tokens are drawn semi-bold, which is wider than the label's own font: the
+        # check that decides between coloured text and the elided fallback has to
+        # measure them the way they are drawn, for every length up to the cutoff.
+        row = QLabel(self.host)
+        row.setGeometry(0, 0, 432, 22)
+        for n in range(1, 16):
+            tokens = [_plain('Spikes ×2') for _ in range(n)]
+            for label, snug in ((self._pill(90, 250, None), True), (row, False)):
+                client_ui._set_tokens_label(label, tokens, snug=snug)
+                if 'font-weight' not in label.text():
+                    continue                        # already the elided fallback
+                doc = QTextDocument()
+                doc.setDefaultFont(label.font())
+                doc.setHtml(label.text())
+                self.assertLessEqual(
+                    doc.idealWidth() + 12, label.width(),
+                    '%d tokens, snug=%s: %r' % (n, snug, label.text()[:60]))
 
 
 def _offline_ui():
