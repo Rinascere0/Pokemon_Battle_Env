@@ -17,10 +17,11 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QObject, pyqtSignal
+from PyQt5.QtCore import QObject, pyqtSignal, qInstallMessageHandler
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
+from lib.const import Signal
 from main import client_ui
 from main.client_ui import Client_UI
 from main.team_selection import TeamChoice
@@ -161,6 +162,26 @@ class ClientUIStateTests(unittest.TestCase):
         self.assertFalse(ui._battle_over)
         # Not connected and not started -> loading allowed.
         self.assertTrue(ui._load_replay_allowed())
+
+
+class StylesheetWarningTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_no_stylesheet_parse_warnings_while_the_ui_updates(self):
+        from tests.test_ui_status import _state
+        messages = []
+        previous = qInstallMessageHandler(lambda kind, context, message: messages.append(message))
+        try:
+            ui = _make_ui()
+            ui.flush_ui()                              # hides the HP bars
+            ui.update(_state(), Signal.Move)
+            ui.update(_state(loser='Satoshi'), None)
+            self.app.processEvents()
+        finally:
+            qInstallMessageHandler(previous)
+        self.assertEqual([m for m in messages if 'QCssParser' in m], [])
 
 
 class IconExtractionTests(unittest.TestCase):

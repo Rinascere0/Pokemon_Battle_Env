@@ -211,6 +211,11 @@ def _qss_switch_slot(hp_rgb_csv):
     )
 
 
+# HP bar and track while there is no Pokémon to show.  Qt takes an alpha channel
+# only in rgba(): rgb(0,0,0,0) still parses, but it warns on every update.
+_QSS_HP_HIDDEN = "background-color:rgba(0,0,0,0)"
+
+
 def _hp_track_style_active():
     return (
         "QLabel {"
@@ -878,16 +883,16 @@ class Client_UI(QWidget):
         self.myPivotPct.setText('')
         _apply_field_caption_label(self.myPivotCaption, "")
         self.myPivot.setToolTip('')
-        self.myPivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-        self.myPivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+        self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+        self.myPivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.myPivotPct.setStyleSheet("background-color: transparent; border: none;")
 
         self.foePivot.setToolTip('')
         self.foePivotMaxHP.setText('')
         self.foePivotPct.setText('')
         _apply_field_caption_label(self.foePivotCaption, "")
-        self.foePivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-        self.foePivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+        self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+        self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
 
         self._stop_hp_anim('my')
@@ -1609,8 +1614,8 @@ class Client_UI(QWidget):
         _apply_field_caption_label(self.myPivotCaption, "")
         _set_pivot_badges(self.myPivotBadges, None)
         self.myPivot.setToolTip('')
-        self.myPivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-        self.myPivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+        self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+        self.myPivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.myPivotPct.setStyleSheet("background-color: transparent; border: none;")
         self._my_ko_cleared = True
 
@@ -1623,8 +1628,8 @@ class Client_UI(QWidget):
         self.foePivotPct.setText('')
         _apply_field_caption_label(self.foePivotCaption, "")
         _set_pivot_badges(self.foePivotBadges, None)
-        self.foePivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-        self.foePivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+        self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+        self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
         self._foe_ko_cleared = True
 
@@ -1800,8 +1805,8 @@ class Client_UI(QWidget):
             _apply_field_caption_label(self.myPivotCaption, "")
             _set_pivot_badges(self.myPivotBadges, None)
             self.myPivot.setToolTip('')
-            self.myPivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-            self.myPivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+            self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+            self.myPivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.myPivotPct.setStyleSheet("background-color: transparent; border: none;")
 
         self._last_my_hp_field_key = my_field_key
@@ -1860,8 +1865,8 @@ class Client_UI(QWidget):
             self.foePivotPct.setText('')
             _apply_field_caption_label(self.foePivotCaption, "")
             _set_pivot_badges(self.foePivotBadges, None)
-            self.foePivotHP.setStyleSheet("background-color:rgb(0,0,0,0)")
-            self.foePivotMaxHP.setStyleSheet("background-color:rgb(0,0,0,0)")
+            self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
+            self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
 
         self._last_foe_hp_field_key = foe_field_key
