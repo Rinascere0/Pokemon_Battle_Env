@@ -241,6 +241,8 @@ class Game:
         self.players[uid].set_action(action['type'], action['item'])
 
     def update(self, uid, status):
+        if not all(player.pkms for player in self.players):
+            return              # a seat has not been given its team: there is no state to send
         msg = {'state': self.get_state(uid),
                'log': '',
                'action_required': status}
@@ -305,6 +307,8 @@ class Game:
         print(self.players)
         while len(self.players) < 2:
             self._drain_surrender_request()
+            if self.end:
+                return              # given up while the second seat was still waited for
             time.sleep(0.01)
 
         for player in self.players:
@@ -321,8 +325,12 @@ class Game:
             print('Game', game_id)
             for player in self.players:
                 player.wait_team_config_if_needed()
+            if self.end:
+                return              # given up before the teams were there: nothing to signal
             for player in self.players:
                 player.set_team()
+            if self.end:
+                return              # given up while the teams were dealt: no opening log either
             self.log.reset(self.players)
             self.log_text = ''
             self.env.reset()
