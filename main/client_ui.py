@@ -187,6 +187,30 @@ def _qss_move_typed(rgb_csv, alpha=195):
     )
 
 
+def _qss_move_chosen(rgb_csv):
+    """A move button the player has just picked, while the engine has not answered.
+    The button is disabled by then and the typed look is already bold, so bold cannot
+    mark it: keep the full colour of its type and frame it instead of dimming it."""
+    look = (
+        f"background-color: rgba({rgb_csv}, 195);"
+        f"color: {_move_btn_text_color(rgb_csv)};"
+        "border: 2px solid rgba(255, 255, 255, 0.92);"
+    )
+    return (
+        "QPushButton {"
+        f"font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;"
+        f"font-size: 11pt;"
+        f"font-weight: 600;"
+        f"{look}"
+        "border-radius: 12px;"
+        "padding: 10px 12px;"
+        "}"
+        "QPushButton:disabled {"
+        f"{look}"
+        "}"
+    )
+
+
 def _qss_switch_slot(hp_rgb_csv):
     return (
         "QPushButton {"
@@ -1199,6 +1223,7 @@ class Client_UI(QWidget):
 
         self.z_mask = [False for _ in range(4)]
         self.move_mask = [False for _ in range(4)]
+        self._move_colors = [None for _ in range(4)]   # type colour of each move button as last shown
 
         self.msg_buf = ''
 
@@ -1921,12 +1946,14 @@ class Client_UI(QWidget):
                 self.moves[i].setText('')
                 self.moves[i].setEnabled(False)
                 self.moves[i].setStyleSheet(_qss_move_idle())
+                self._move_colors[i] = None
             else:
                 move_info = Moves[move_to_key(move['name'])]
                 attr_key = move_info['type'].lower()
                 self.moves[i].setText(move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']))
                 self.moves[i].setToolTip(move_to_tip(move_info))
                 self.moves[i].setStyleSheet(_qss_move_typed(Color[attr_key]))
+                self._move_colors[i] = Color[attr_key]
                 if action_required is not None:
                     self.moves[i].setEnabled(move_mask[i])
 
@@ -1936,6 +1963,7 @@ class Client_UI(QWidget):
             self.moves[j].setToolTip('')
             self.moves[j].setEnabled(False)
             self.moves[j].setStyleSheet(_qss_move_idle())
+            self._move_colors[j] = None
 
         self.z_move.setChecked(False)
         self.z_move.setEnabled(not ro and not ended and any(z_mask) and my_pivot_alive)
@@ -2183,8 +2211,14 @@ class Client_UI(QWidget):
             return
         if action_type==ActionType.Switch:
             self.setBold(self.pkm_switch[item],True)
-        elif action_type in [ActionType.Common,ActionType.Z_Move]:
-            self.setBold(self.moves[item],True)
+        elif action_type in (ActionType.Common, ActionType.Z_Move, ActionType.Mega):
+            # The typed move buttons are bold to begin with, so bold cannot show which
+            # one was taken: frame it in its type's colour instead.  Mega is a move too.
+            rgb = self._move_colors[item] if 0 <= item < len(self._move_colors) else None
+            if rgb:
+                self.moves[item].setStyleSheet(_qss_move_chosen(rgb))
+            else:
+                self.setBold(self.moves[item], True)
         self.disable_buttons()
         self.action_required = None
         self._refresh_prompt()

@@ -21,7 +21,8 @@ from PyQt5.QtCore import QObject, pyqtSignal, qInstallMessageHandler
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
-from lib.const import Signal
+from lib import const
+from lib.const import Signal, ActionType
 from main import client_ui
 from main.client_ui import Client_UI
 from main.team_selection import TeamChoice
@@ -208,6 +209,38 @@ class PokemonTooltipTests(unittest.TestCase):
         tip = ui.pkm_to_tip(_pkm('Pikachu', 1, status='brn', vstatus=dict(self.VOLATILES)))
         self.assertIn('\nStatus: brn\n', tip)
         self.assertTrue(tip.endswith('\nVStatus: confusion, leechseed'), tip)
+
+
+class ChoiceFeedbackTests(unittest.TestCase):
+    """What marks the button the player just picked while the engine has not answered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_the_chosen_move_is_marked_for_every_kind_of_move(self):
+        from tests.test_ui_status import _state
+        ui = _make_ui()
+        for action_type in (ActionType.Common, ActionType.Z_Move, ActionType.Mega):
+            ui.update(_state(), Signal.Move)
+            plain = ui.moves[2].styleSheet()       # U-turn, a Bug move
+            ui.send_action(action_type, 2)
+            self.assertFalse(ui.moves[2].isEnabled(), action_type)
+            self.assertEqual(ui.moves[2].styleSheet(),
+                             client_ui._qss_move_chosen(const.Color['bug']), action_type)
+            # the next state from the engine takes the mark off again
+            ui.update(_state(), None)
+            self.assertEqual(ui.moves[2].styleSheet(), plain, action_type)
+
+    def test_the_chosen_switch_is_marked_in_bold(self):
+        from tests.test_ui_status import _state
+        ui = _make_ui()
+        ui.update(_state(), Signal.Switch)
+        self.assertFalse(ui.pkm_switch[3].font().bold())
+        ui.send_action(ActionType.Switch, 3)
+        self.assertTrue(ui.pkm_switch[3].font().bold())
+        ui.update(_state(), None)
+        self.assertFalse(ui.pkm_switch[3].font().bold())
 
 
 class IconExtractionTests(unittest.TestCase):
