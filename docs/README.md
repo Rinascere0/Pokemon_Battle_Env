@@ -12,7 +12,7 @@
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收 |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
-| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实施、待验收。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
+| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实现（#28）。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
