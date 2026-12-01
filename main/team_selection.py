@@ -3,38 +3,54 @@
 
 The tier comes first: a game is between two teams of one tier, so the presets
 on offer, a random team and the computer's team all come from the tier chosen.
-The team then comes from a Showdown file, from Showdown text pasted in, from a
-preset, or is a random preset of that tier.  Against the computer the player
-also picks how strong the opponent is.  The dialog remembers the last choice,
-so the next battle, a rematch included, starts from what was used before.
+The team then comes from a preset of that tier, from a Showdown file, from
+Showdown text pasted in, or is a random preset of that tier.  Against the
+computer the player also picks how strong the opponent is.
+
+``TeamSelectionDialog`` is two columns: the rules, the opponent and the source
+of the team on the left; on the right what the source needs (the browser of the
+presets, a file, an editor, a random draw) over the preview of the team.  A team
+is checked in one place (``main.team_preview.check_team``) before it is shown,
+and a battle starts only from the team checked last.  The dialog remembers the
+last choice, so the next battle, a rematch included, starts from what was used
+before.
 """
 import base64
 import os
+import random
 from dataclasses import dataclass
 
-from PyQt5.QtCore import QSettings
-from PyQt5.QtGui import QFont
-from PyQt5.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QTextEdit,
-    QPlainTextEdit, QFileDialog, QMessageBox, QGroupBox, QApplication, QTabWidget,
-    QWidget,
-)
+from PyQt5.QtCore import QEvent, QModelIndex, QPoint, QRect, QSettings, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QCursor, QIcon
+from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDialog, QFileDialog, QFrame,
+                             QGridLayout, QHBoxLayout, QLabel, QListView, QPlainTextEdit, QPushButton, QScrollArea,
+                             QSizePolicy, QStackedLayout, QStackedWidget, QVBoxLayout, QWidget)
 
-from lib.read_team import (TeamParseError, legality_errors, list_preset_team_ids, parse_team_sheet,
-                           preset_team_path, preset_tier, TIERS, TIER_LABELS)
+from lib.read_team import (TeamParseError, list_preset_team_ids, preset_team_path, preset_tier, TIERS, TIER_LABELS)
 from main.game import AI_LEVELS
+from main import setup_theme
+from main.setup_widgets import ComboBox, ElidedLabel, SearchBox
+from main.team_browser import TAGS, PresetDelegate, PresetFilter, PresetModel, load_presets
+from main.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, PokemonDetail, TeamCheck, TeamPreview,
+                               check_team, empty_check, sheet_heads, unreadable_check)
+from main.team_preview import describe_team    # noqa: F401  (re-exported: main.web_server imports it from here)
 
 
 @dataclass
 class TeamChoice:
     mode: str  # 'random' | 'preset' | 'text'
-    preset_id: int = None
+    preset_id: int = None      # the preset; for a random team, the one the dialog drew and showed
     showdown_text: str = None
     tier: str = None  # one of ``lib.read_team.TIERS``: the game is played in it, whoever picks a team at random
 
     def to_wire(self) -> str:
         """The team as a client hands it to the server: ``RANDOM|tier``, ``PRESET|id`` (its tier is
-        the preset's) or ``TEXT|tier|base64``.  Without a tier: ``RANDOM`` or ``TEXT|base64``."""
+        the preset's) or ``TEXT|tier|base64``.  Without a tier: ``RANDOM`` or ``TEXT|base64``.
+
+        A random team is the server's to draw, in the tier of the game: the preset the dialog
+        drew is not sent.  Sent by its number it would name the tier of the game, and two players
+        who drew in different tiers would play Ubers against OU.  In a game on this machine the
+        player plays the team drawn when the game is of its tier (``myPlayer.set_team``)."""
         if self.mode == 'random':
             return 'RANDOM|' + self.tier if self.tier else 'RANDOM'
         if self.mode == 'preset':
@@ -89,55 +105,31 @@ def team_base_dir():
     return os.path.normpath(os.path.join(p, '..', 'team'))
 
 
-# how the opponent's levels are named in the dialog
+# how the opponent's levels are named.  ``AI_LEVEL_LABELS`` is the whole line each level
+# used to be shown as; ``main.web_server`` prints it too.
 AI_LEVEL_LABELS = {
     'genius': 'Genius — 会预读你的出招（默认）',
     'smart': 'Smart — 逐个推演这一回合的走法',
     'alpha': 'Alpha — 简单的经验规则',
     'random': 'Random — 随机出招',
 }
+AI_LEVEL_NAMES = {'genius': 'Genius', 'smart': 'Smart', 'alpha': 'Alpha', 'random': 'Random'}
+AI_LEVEL_NOTES = {                       # what the dialog says under the list of levels
+    'genius': '会预读你的出招：先猜你这一回合怎么做，再选最好的应对。',
+    'smart': '逐个推演这一回合的走法，按固定的概率假设你的回应。',
+    'alpha': '按招式的威力和属性相性打分的经验规则。',
+    'random': '在合法的动作里随机选。',
+}
 
-_EV_NAMES = (('hp', 'HP'), ('atk', 'Atk'), ('def', 'Def'), ('spa', 'SpA'), ('spd', 'SpD'), ('spe', 'Spe'))
-
-
-def _spread(values, default):
-    """'4 HP / 252 Atk' from a parsed Pokémon's effort or individual values, '' where they are all default."""
-    parts = []
-    for key, name in _EV_NAMES:
-        value = (values or {}).get(key)
-        if value and value != default:
-            parts.append('%d %s' % (int(value), name))
-    return ' / '.join(parts)
-
-
-def describe_team(pkms):
-    """The preview of a parsed team: for each Pokémon what the engine loads from the
-    text (item, ability, nature, spreads and moves), as plain lines."""
-    lines = []
-    for i, pkm in enumerate(pkms):
-        head = '%d. %s' % (i + 1, pkm.name)
-        if pkm.gender == 'M':
-            head += ' ♂'
-        elif pkm.gender == 'F':
-            head += ' ♀'
-        if pkm.item:
-            head += ' @ %s' % pkm.item
-        lines.append(head)
-        facts = []
-        if pkm.ability:
-            facts.append('特性 %s' % pkm.ability)
-        if pkm.nature:
-            facts.append('%s 性格' % pkm.nature)
-        evs = _spread(getattr(pkm, 'evs', None), 0)
-        if evs:
-            facts.append('努力值 ' + evs)
-        ivs = _spread(getattr(pkm, 'ivs', None), 31)
-        if ivs:
-            facts.append('个体值 ' + ivs)
-        if facts:
-            lines.append('    ' + ' · '.join(facts))
-        lines.append('    ' + ' / '.join(pkm.moves))
-    return lines
+# what the status line says while no team is chosen, per source
+EMPTY_HINTS = {
+    'preset': '还没有选择队伍',
+    'file': '还没有选择队伍文件',
+    'paste': '还没有粘贴队伍文本',
+    'random': '这个分级没有预置队伍，抽不出随机队伍',
+}
+# what the check looked at, once a team has passed it
+CHECK_SCOPE = '已查：能否解析、EV/IV 上限、性格、特性；未查：分级禁用表（引擎没有）'
 
 
 def _read_text(path):
@@ -145,234 +137,989 @@ def _read_text(path):
         return f.read()
 
 
+def screen_room():
+    """``(width, height)`` of the screen the pointer is on, without the task bar: what a
+    window has room for.  The pointer's screen, as the battle window is placed."""
+    screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+    if screen is None:
+        return 1920, 1080
+    geometry = screen.availableGeometry()
+    return geometry.width(), geometry.height()
+
+
+def _read_ids(settings, key):
+    """A list of whole numbers kept in the settings, or ``[]``."""
+    value = settings.value(key, [])
+    if value is None:
+        return []
+    if isinstance(value, str):                      # a list the settings kept as one line: ``7, 9, 3``
+        value = [part.strip() for part in value.split(',')]
+    ids = []
+    for item in value:
+        try:
+            ids.append(int(item))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _dropped_file(mime):
+    """The first local file among the URLs dragged, or ``None``."""
+    for url in mime.urls():
+        if url.isLocalFile() and os.path.isfile(url.toLocalFile()):
+            return url.toLocalFile()
+    return None
+
+
+def _section(text):
+    label = QLabel(text)
+    label.setObjectName('SectionTitle')
+    return label
+
+
+def _icon(kind, colour=None):
+    return QIcon(setup_theme.icon(kind, colour or setup_theme.t('muted'), 14))
+
+
+class DropZone(QFrame):
+    """Where a team file is dropped on, or clicked to browse for one."""
+    browseRequested = pyqtSignal()
+    fileDropped = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('DropZone')
+        self.setAcceptDrops(True)
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setMinimumHeight(112)
+        self.setCursor(Qt.PointingHandCursor)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(6)
+        self.lbl_icon = QLabel()
+        self.lbl_icon.setAlignment(Qt.AlignCenter)
+        self.lbl_icon.setPixmap(setup_theme.icon('copy', setup_theme.rgba(setup_theme.t('muted'), 0.9), 30))
+        self.lbl_hint = QLabel('把 Showdown 导出的队伍文件拖到这里，或')
+        self.lbl_hint.setObjectName('DropHint')
+        self.lbl_hint.setAlignment(Qt.AlignCenter)
+        self.btn_browse = QPushButton('选择文件…')
+        self.btn_browse.setObjectName('SecondaryButton')
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(self.btn_browse)
+        row.addStretch()
+        box.addWidget(self.lbl_icon)
+        box.addWidget(self.lbl_hint)
+        box.addLayout(row)
+
+    def _drag_over(self, over):
+        state = 'over' if over else ''
+        if state != self.property('drag'):
+            self.setProperty('drag', state)
+            self.style().unpolish(self)
+            self.style().polish(self)
+
+    def dragEnterEvent(self, event):
+        if _dropped_file(event.mimeData()):
+            event.acceptProposedAction()
+            self._drag_over(True)
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self._drag_over(False)
+
+    def dropEvent(self, event):
+        path = _dropped_file(event.mimeData())
+        self._drag_over(False)
+        if path:
+            self.fileDropped.emit(path)
+            event.acceptProposedAction()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.browseRequested.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class ChipStrip(QScrollArea):
+    """One row of the tags the presets are filtered by, that scrolls sideways when it does
+    not fit (the wheel over it scrolls it)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('ChipStrip')
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setFixedHeight(30)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFocusPolicy(Qt.NoFocus)
+        content = QWidget()
+        self.row = QHBoxLayout(content)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(6)
+        self.row.addStretch()
+        self.setWidget(content)
+
+    def wheelEvent(self, event):
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.value() - event.angleDelta().y() // 3)
+        event.accept()
+
+
+class Body(QWidget):
+    """What the dialog scrolls when the window is too small for it.
+
+    A layout with height-for-width in it (a word-wrapped label) makes a scroll area treat
+    the layout's whole height at that width as the least it will show, so the body would
+    scroll whenever the window is shorter than everything it would like to show.  It answers
+    with its minimum instead: the scroll bars come only when even that does not fit."""
+
+    def heightForWidth(self, width):
+        return self.minimumSizeHint().height()
+
+
 class TeamSelectionDialog(QDialog):
-    """The setup before a battle: the tier of the game, one tab per way of getting a team,
-    the preview of what the engine would load, and with ``choose_opponent`` (the 1p mode) how
-    strong the computer is.  ``settings`` keeps the last choice: a ``QSettings`` on this
-    machine unless one is given, as the tests do.
+    """The setup before a battle.  On the left the tier of the game (it decides where the
+    presets, a random team and the computer's team come from), with ``choose_opponent``
+    (the 1p mode) how strong the computer is, and the source of the team.  On the right
+    what that source needs over the preview of the team and the result of its check.
+    ``settings`` keeps the last choice: a ``QSettings`` on this machine unless one is
+    given, as the tests do.
 
     ``tier`` is the tier of a game that is already decided (a second player joining one the
-    first set up): it is chosen and cannot be changed."""
+    first set up): it is shown and cannot be changed."""
 
-    MODES = ('file', 'paste', 'preset', 'random')
+    MODES = ('file', 'paste', 'preset', 'random')         # as the settings keep the last source
+    SOURCE_ORDER = ('preset', 'file', 'paste', 'random')  # as the left column lists them
+    SOURCE_LABELS = {'preset': '预置队伍', 'file': '从文件导入', 'paste': '粘贴 Showdown 文本',
+                     'random': '随机队伍'}
+    SORT_LABELS = (('default', '默认顺序'), ('favourites', '收藏优先'), ('recent', '最近使用'))
+    DEFAULT_SIZE = (1080, 760)
+    MINIMUM_SIZE = (900, 640)
+    RECENT_KEPT = 20
+    HOVER_DELAY = 450                                 # ms on a card before its set shows
+    LEAVE_DELAY = 260                                 # ms for the pointer to get from the card on to the set
 
     def __init__(self, parent=None, choose_opponent=False, settings=None, tier=None):
         super().__init__(parent)
+        self.setObjectName('SetupRoot')
         self.setWindowTitle('对战设置' if choose_opponent else '选择队伍')
-        self.setMinimumWidth(640)
         self._settings = settings if settings is not None else QSettings('Pokemon_Battle_Env', 'battle setup')
+        self._choose_opponent = bool(choose_opponent)
+        self._locked_tier = tier
         self._file_path = None
+        self._random_id, self._random_tier = None, None
+        self._favourites, self._recent = set(), []
+        self._preset_ids = []
+        self._tag = None
+        self._check = empty_check()
+        self._check_key = None
+        self._revision = 0
+        self._heads = []
+        self._setup = None
+        self._hover_slot = None
+        self._closed_slot = None
+        self._building = True
 
-        layout = QVBoxLayout(self)
+        self.setStyleSheet(setup_theme.stylesheet())
+        self._build()
+        self._restore()
+        self._connect()
+        self._building = False
+        self._refresh(force=True)
+        self._place()
+        self._initial_focus()
 
-        # the tier of the battle: the presets on offer, a random team and the computer's team
-        # all come from it
-        tier_row = QHBoxLayout()
-        tier_row.addWidget(QLabel('分级:'))
-        self.combo_tier = QComboBox()
+    # ---- the layout -----------------------------------------------------------
+
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        self.header = self._build_header()
+        root.addWidget(self.header)
+
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName('SetupBody')
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setFocusPolicy(Qt.NoFocus)          # Tab goes to the controls, not to the area they are scrolled in
+        body = Body()
+        body.setObjectName('SetupBodyContent')
+        body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)   # so the scroll area sizes it to itself
+        self.scroll.setWidget(body)
+        row = QHBoxLayout(body)
+        row.setContentsMargins(16, 8, 16, 8)
+        row.setSpacing(16)
+        row.addWidget(self._build_side())
+        row.addWidget(self._build_main(), 1)
+        root.addWidget(self.scroll, 1)
+
+        self.footer = self._build_footer()
+        root.addWidget(self.footer)
+        self.detail = PokemonDetail(self)
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.timeout.connect(self._on_hover_timeout)
+        self._leave_timer = QTimer(self)              # the pointer left a card: its set goes after a moment
+        self._leave_timer.setSingleShot(True)
+        self._leave_timer.timeout.connect(self._hide_hovered_detail)
+
+    def _build_header(self):
+        header = QFrame()
+        header.setObjectName('SetupHeader')
+        box = QHBoxLayout(header)
+        box.setContentsMargins(20, 10, 20, 6)
+        box.setSpacing(10)
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        self.lbl_title = QLabel('对战准备' if self._choose_opponent else '选择队伍')
+        self.lbl_title.setObjectName('SetupTitle')
+        self.lbl_subtitle = QLabel('一局只打一个分级：你和对手的队伍都从这里出')
+        self.lbl_subtitle.setObjectName('SetupSubtitle')
+        titles.addWidget(self.lbl_title)
+        titles.addWidget(self.lbl_subtitle)
+        self.lbl_gen = QLabel('GEN VII · USUM')
+        self.lbl_gen.setObjectName('GenBadge')
+        box.addLayout(titles)
+        box.addStretch()
+        box.addWidget(self.lbl_gen, 0, Qt.AlignVCenter)
+        return header
+
+    def _build_side(self):
+        side = QFrame()
+        side.setObjectName('SidePanel')
+        side.setFixedWidth(280)
+        box = QVBoxLayout(side)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+        box.addWidget(_section('对战规则'))
+        form = QGridLayout()
+        form.setHorizontalSpacing(10)
+        form.setVerticalSpacing(8)
+        self.combo_tier = ComboBox()
+        self.combo_tier.setAccessibleName('分级')
         for name in TIERS:
             self.combo_tier.addItem(TIER_LABELS[name], name)
-        self.combo_tier.setToolTip('这一局双方的队伍都来自这个分级：预置队伍只列出它的，'
-                                   '电脑对手和随机队伍也从里面抽。')
-        tier_row.addWidget(self.combo_tier)
-        tier_row.addStretch()
-        layout.addLayout(tier_row)
+        self.combo_tier.setToolTip('这一局双方的队伍都来自这个分级：预置队伍只列它的，电脑对手和随机队伍也从里面抽。')
+        form.addWidget(self._field_label('世代'), 0, 0)
+        form.addWidget(self._value('Gen 7 · USUM'), 0, 1)
+        form.addWidget(self._field_label('分级'), 1, 0)
+        form.addWidget(self.combo_tier, 1, 1)
+        form.addWidget(self._field_label('模式'), 2, 0)
+        form.addWidget(self._value('单打 6v6 · Lv.100'), 2, 1)
+        box.addLayout(form)
+        self.lbl_tier_note = QLabel('预置队伍、随机队伍和电脑对手的队伍都来自这个分级。')
+        self.lbl_tier_note.setObjectName('FieldNote')
+        self.lbl_tier_note.setWordWrap(True)
+        box.addWidget(self.lbl_tier_note)
 
-        # how strong the computer is: only in the mode that has a computer opponent
-        self.combo_opponent = None
-        if choose_opponent:
-            opponent_row = QHBoxLayout()
-            opponent_row.addWidget(QLabel('对手强度:'))
-            self.combo_opponent = QComboBox()
+        if self._choose_opponent:
+            box.addWidget(_section('AI 对手'))
+            self.combo_opponent = ComboBox()
+            self.combo_opponent.setAccessibleName('AI 对手')
             for level in AI_LEVELS:
-                self.combo_opponent.addItem(AI_LEVEL_LABELS.get(level, level), level)
+                self.combo_opponent.addItem(AI_LEVEL_NAMES.get(level, level) + ('（默认）' if level == 'genius' else ''),
+                                            level)
             self.combo_opponent.setToolTip('对接下来这一局的电脑对手生效。')
-            opponent_row.addWidget(self.combo_opponent, 1)
-            layout.addLayout(opponent_row)
+            box.addWidget(self.combo_opponent)
+            self.lbl_ai_note = QLabel(AI_LEVEL_NOTES.get('genius', ''))
+            self.lbl_ai_note.setObjectName('FieldNote')
+            self.lbl_ai_note.setWordWrap(True)
+            box.addWidget(self.lbl_ai_note)
+        else:
+            self.combo_opponent = None
 
-        # where the team comes from
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._file_page(), '从文件导入')
-        self.tabs.addTab(self._paste_page(), '粘贴 Showdown 文本')
-        self.tabs.addTab(self._preset_page(), '预置队伍')
-        self.tabs.addTab(self._random_page(), '随机队伍')
-        layout.addWidget(self.tabs)
+        box.addWidget(_section('队伍来源'))
+        self.sources = QButtonGroup(self)
+        self.sources.setExclusive(True)
+        self.source_buttons = {}
+        for mode in self.SOURCE_ORDER:
+            button = QPushButton(self.SOURCE_LABELS[mode])
+            button.setObjectName('SourceItem')
+            button.setCheckable(True)
+            button.setProperty('mode', mode)
+            self.sources.addButton(button)
+            self.source_buttons[mode] = button
+            box.addWidget(button)
+        box.addStretch()
+        return side
 
-        preview_box = QGroupBox('队伍预览（解析校验）')
-        pv_layout = QVBoxLayout(preview_box)
-        self.txt_preview = QTextEdit()
-        self.txt_preview.setReadOnly(True)
-        preview_font = QFont()
-        preview_font.setPointSize(9)                 # the same size on every desktop
-        self.txt_preview.setFont(preview_font)
-        self.txt_preview.setMinimumHeight(350)       # a whole team, three lines per Pokémon
-        pv_layout.addWidget(self.txt_preview)
-        layout.addWidget(preview_box)
+    @staticmethod
+    def _field_label(text):
+        label = QLabel(text)
+        label.setObjectName('FieldLabel')
+        return label
 
-        btn_row = QHBoxLayout()
-        btn_row.addStretch()
-        ok_btn = QPushButton('开始对战' if choose_opponent else '确定')
-        cancel_btn = QPushButton('取消')
-        btn_row.addWidget(ok_btn)
-        btn_row.addWidget(cancel_btn)
-        layout.addLayout(btn_row)
+    @staticmethod
+    def _value(text):
+        """A rule the engine offers one way only (its generation, its mode): stated, not chosen."""
+        label = QLabel(text)
+        label.setObjectName('FieldValue')
+        return label
 
-        self.combo_tier.currentIndexChanged.connect(self._on_tier_change)
-        self._restore()
-        if tier is not None:
-            # the tier of this game was decided before the dialog opened: shown, and kept
-            self.combo_tier.setCurrentIndex(self.combo_tier.findData(tier))
-            self.combo_tier.setEnabled(False)
-            self.combo_tier.setToolTip('这一局的分级已经定下：双方的队伍都从这个分级里出。')
+    def _build_main(self):
+        main = QWidget()
+        box = QVBoxLayout(main)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        self.pages = QStackedWidget()
+        self._page_index = {}
+        for mode in self.SOURCE_ORDER:
+            self._page_index[mode] = self.pages.count()
+            self.pages.addWidget(getattr(self, '_build_%s_page' % mode)())
+        self.preview = TeamPreview()
+        box.addWidget(self.pages, 1)                 # the source's own area: what the preview leaves
+        box.addWidget(self.preview)
+        return main
 
-        self.tabs.currentChanged.connect(self._on_mode_change)
-        self.btn_browse.clicked.connect(self._browse_file)
-        self.btn_paste.clicked.connect(self._paste_clipboard)
-        self.txt_paste.textChanged.connect(self._on_paste_changed)
-        self.combo_preset.currentIndexChanged.connect(self._on_mode_change)
-        ok_btn.clicked.connect(self._on_ok)
-        cancel_btn.clicked.connect(self.reject)
-
-        self._on_mode_change()
-
-    # ---- the pages ------------------------------------------------------------
-
-    def _file_page(self):
-        page = QWidget()
-        row = QHBoxLayout(page)
-        self.btn_browse = QPushButton('浏览…')
-        self.lbl_file = QLabel('还没有选择文件。选一个 Showdown 导出的队伍文本。')
-        self.lbl_file.setWordWrap(True)
-        row.addWidget(self.btn_browse)
-        row.addWidget(self.lbl_file, 1)
-        return page
-
-    def _paste_page(self):
+    def _build_preset_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        self.search = SearchBox()
+        self.search.setPlaceholderText('搜索预置队伍：名称、编号、精灵或标签')
+        self.search.setAccessibleName('搜索预置队伍')
+        self.combo_sort = ComboBox()
+        self.combo_sort.setAccessibleName('排序')
+        for key, text in self.SORT_LABELS:
+            self.combo_sort.addItem(text, key)
+        self.combo_sort.setMinimumWidth(130)
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        head.addWidget(self.search, 1)
+        head.addWidget(self.combo_sort)
+        box.addLayout(head)
+
+        self.chip_strip = ChipStrip()
+        self.chips = QButtonGroup(self)
+        self.chips.setExclusive(True)
+        self.tag_chips = {}
+        self._chip('全部', None).setChecked(True)
+        for tag in TAGS:
+            self.tag_chips[tag] = self._chip(tag, tag)
+        self.lbl_count = QLabel()                      # how many presets the tier has, and how many are shown
+        self.lbl_count.setObjectName('PageMeta')
+        tags = QHBoxLayout()
+        tags.setSpacing(8)
+        tags.addWidget(self.chip_strip, 1)
+        tags.addWidget(self.lbl_count, 0, Qt.AlignVCenter)
+        box.addLayout(tags)
+
+        self.model = PresetModel()
+        self.filter = PresetFilter()
+        self.filter.setSourceModel(self.model)
+        self.browser = QListView()
+        self.browser.setObjectName('PresetList')
+        self.browser.setModel(self.filter)
+        self.browser.setItemDelegate(PresetDelegate(self.browser))
+        self.browser.setUniformItemSizes(True)
+        self.browser.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.browser.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.browser.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.list_stack = QStackedLayout()
+        self.list_stack.setContentsMargins(0, 0, 0, 0)
+        self.list_stack.addWidget(self.browser)
+        empty = QWidget()
+        centre = QVBoxLayout(empty)
+        centre.setContentsMargins(0, 0, 0, 0)
+        centre.addStretch()
+        self.lbl_empty = QLabel('没有匹配的队伍')
+        self.lbl_empty.setObjectName('EmptyState')
+        self.lbl_empty.setAlignment(Qt.AlignCenter)
+        self.btn_clear_filter = QPushButton('清空搜索和筛选')
+        self.btn_clear_filter.setObjectName('GhostButton')
+        centre.addWidget(self.lbl_empty)
+        centre.addWidget(self.btn_clear_filter, 0, Qt.AlignHCenter)
+        centre.addStretch()
+        self.list_stack.addWidget(empty)
+        box.addLayout(self.list_stack, 1)
+        return page
+
+    def _chip(self, text, tag):
+        chip = QPushButton(text)
+        chip.setObjectName('Chip')
+        chip.setCheckable(True)
+        chip.setProperty('tag', tag)
+        chip.setVisible(tag is None)
+        self.chips.addButton(chip)
+        self.chip_strip.row.insertWidget(self.chip_strip.row.count() - 1, chip)
+        return chip
+
+    def _build_file_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        self.drop_zone = DropZone()
+        self.btn_browse = self.drop_zone.btn_browse
+        self.lbl_file = ElidedLabel('还没有选择文件。')
+        self.lbl_file.setObjectName('FilePath')
+        box.addWidget(self.drop_zone, 1)                # the page is the target: what is dropped on it is read
+        box.addWidget(self.lbl_file)
+        return page
+
+    def _build_paste_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
         self.txt_paste = QPlainTextEdit()
-        self.txt_paste.setPlaceholderText('把 Showdown 导出的队伍文本粘贴到这里（Ctrl+V，或用右边的按钮）')
-        self.txt_paste.setMinimumHeight(120)
-        box.addWidget(self.txt_paste)
+        self.txt_paste.setObjectName('TeamEditor')
+        self.txt_paste.setPlaceholderText('把 Showdown 导出的队伍文本粘贴到这里（Ctrl+V，或用下面的按钮）')
+        self.txt_paste.setMinimumHeight(96)
         row = QHBoxLayout()
-        row.addWidget(QLabel('联机时队伍会原样发给服务器。'), 1)
+        row.setSpacing(8)
+        hint = QLabel('联机时队伍会原样发给服务器。' if not self._choose_opponent else '粘贴的文本会留到下一次打开。')
+        hint.setObjectName('Hint')
         self.btn_paste = QPushButton('粘贴剪贴板')
+        self.btn_paste.setObjectName('SecondaryButton')
+        self.btn_clear_paste = QPushButton('清空')
+        self.btn_clear_paste.setObjectName('SecondaryButton')
+        row.addWidget(hint, 1)
         row.addWidget(self.btn_paste)
+        row.addWidget(self.btn_clear_paste)
+        box.addWidget(self.txt_paste, 1)
         box.addLayout(row)
         return page
 
-    def _preset_page(self):
+    def _build_random_page(self):
         page = QWidget()
-        row = QHBoxLayout(page)
-        row.addWidget(QLabel('预置编号:'))
-        self.combo_preset = QComboBox()
-        self._fill_presets()
-        row.addWidget(self.combo_preset, 1)
+        box = QVBoxLayout(page)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        card = QFrame()
+        card.setObjectName('InfoCard')
+        body = QHBoxLayout(card)
+        body.setContentsMargins(16, 14, 16, 14)
+        body.setSpacing(14)
+        icon_label = QLabel()
+        icon_label.setAlignment(Qt.AlignTop)
+        icon_label.setPixmap(setup_theme.icon('dice', setup_theme.t('special'), 34))
+        text = QVBoxLayout()
+        text.setSpacing(4)
+        self.lbl_random = QLabel()
+        self.lbl_random.setObjectName('InfoText')
+        self.lbl_random.setWordWrap(True)
+        note = QLabel('开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。' if self._choose_opponent
+                      else '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。')
+        note.setObjectName('Hint')
+        note.setWordWrap(True)
+        text.addWidget(self.lbl_random)
+        text.addWidget(note)
+        self.btn_reroll = QPushButton(' 换一套')
+        self.btn_reroll.setObjectName('SecondaryButton')
+        self.btn_reroll.setIcon(_icon('refresh'))
+        body.addWidget(icon_label)
+        body.addLayout(text, 1)
+        body.addWidget(self.btn_reroll, 0, Qt.AlignVCenter)
+        box.addStretch()
+        box.addWidget(card)
+        box.addStretch()
         return page
 
-    def _random_page(self):
-        page = QWidget()
-        row = QHBoxLayout(page)
-        self.lbl_random = QLabel('每局从 %s 分级的预置队伍里随机抽一套。' % TIER_LABELS[self._tier()])
-        row.addWidget(self.lbl_random)
-        row.addStretch()
-        return page
+    def _build_footer(self):
+        footer = QFrame()
+        footer.setObjectName('SetupFooter')
+        box = QHBoxLayout(footer)
+        box.setContentsMargins(20, 8, 20, 10)
+        box.setSpacing(8)
+        self.lbl_rule_mode = QLabel('单打 6v6 · Lv.100')
+        self.lbl_rule_mode.setObjectName('SummaryChip')
+        self.lbl_rule_tier = QLabel()
+        self.lbl_rule_tier.setObjectName('SummaryChip')
+        for label in (self.lbl_rule_mode, self.lbl_rule_tier):
+            box.addWidget(label)
+        if self._choose_opponent:
+            self.lbl_rule_ai = QLabel()
+            self.lbl_rule_ai.setObjectName('SummaryChip')
+            box.addWidget(self.lbl_rule_ai)
+        box.addStretch()
+        self.btn_cancel = QPushButton('取消')
+        self.btn_cancel.setObjectName('SecondaryButton')
+        self.btn_start = QPushButton('开始对战  →' if self._choose_opponent else '确定')
+        self.btn_start.setObjectName('PrimaryButton')
+        self.btn_start.setDefault(True)
+        self.btn_start.setAutoDefault(True)
+        box.addWidget(self.btn_cancel)
+        box.addWidget(self.btn_start)
+        return footer
 
-    # ---- the tier -------------------------------------------------------------
+    def _connect(self):
+        self.combo_tier.currentIndexChanged.connect(self._on_tier_change)
+        if self.combo_opponent is not None:
+            self.combo_opponent.currentIndexChanged.connect(self._on_ai_change)
+        self.sources.buttonClicked.connect(lambda button: self.choose(button.property('mode')))
+        self.search.textChanged.connect(self._on_filter_changed)
+        self.search.returnPressed.connect(self._focus_list)
+        self.combo_sort.currentIndexChanged.connect(self._on_sort_changed)
+        self.chips.buttonClicked.connect(lambda button: self.set_tag_filter(button.property('tag')))
+        self.btn_clear_filter.clicked.connect(self.clear_filter)
+        self.browser.selectionModel().currentRowChanged.connect(lambda current, previous: self._refresh())
+        self.browser.itemDelegate().favouriteToggled.connect(self.toggle_favourite)
+        for signal in (self.filter.rowsInserted, self.filter.rowsRemoved, self.filter.modelReset):
+            signal.connect(self._on_rows_changed)
+        self.btn_browse.clicked.connect(self._browse_file)
+        self.drop_zone.browseRequested.connect(self._browse_file)
+        self.drop_zone.fileDropped.connect(self.load_file)
+        self.btn_paste.clicked.connect(self._paste_clipboard)
+        self.btn_clear_paste.clicked.connect(self.txt_paste.clear)
+        self.txt_paste.textChanged.connect(lambda: self._refresh())
+        self.btn_reroll.clicked.connect(self.redraw_random)
+        self.preview.cardClicked.connect(self._on_card_clicked)
+        self.preview.cardHovered.connect(self._on_card_hovered)
+        self.preview.issueActivated.connect(self._locate)
+        self.preview.btn_copy.clicked.connect(self.copy_text)
+        self.preview.btn_export.clicked.connect(self.export_text)
+        self.preview.btn_favourite.clicked.connect(self.toggle_favourite)
+        self.preview.btn_recheck.clicked.connect(lambda: self._refresh(force=True))
+        self.btn_start.clicked.connect(self._on_ok)
+        self.btn_cancel.clicked.connect(self.reject)
+
+    # ---- what is chosen -------------------------------------------------------
+
+    def _mode(self):
+        checked = self.sources.checkedButton()
+        return checked.property('mode') if checked is not None else None
 
     def _tier(self):
         """The tier chosen in the dialog."""
         return self.combo_tier.currentData()
 
+    def choose(self, mode):
+        """Show the page of ``mode`` ('file', 'paste', 'preset' or 'random')."""
+        if mode not in self.MODES:
+            raise ValueError('no such source: %r' % (mode,))
+        self.source_buttons[mode].setChecked(True)
+        self.pages.setCurrentIndex(self._page_index[mode])
+        if not self._building:
+            self._hide_detail()
+            self._refresh()
+            self._update_actions()
+
+    def select_preset(self, tid):
+        """Make preset ``tid`` the current row of the browser (when the filter shows it)."""
+        row = None
+        if tid is not None:
+            ids = self.filter.ids()
+            tid = int(tid)
+            row = ids.index(tid) if tid in ids else None
+        index = self.filter.index(row, 0) if row is not None else QModelIndex()
+        self.browser.setCurrentIndex(index)
+        if row is not None:
+            self.browser.scrollTo(index, QAbstractItemView.EnsureVisible)
+
+    def selected_preset(self):
+        """The id of the preset on the browser's current row, or ``None``."""
+        preset = self.filter.preset_at(self.browser.currentIndex())
+        return preset.tid if preset is not None else None
+
+    def presets_shown(self):
+        """The ids on the browser's rows, in their order."""
+        return self.filter.ids()
+
+    def set_tag_filter(self, tag):
+        """Show only the presets with the tag ``tag``, all of them with ``None``."""
+        self._tag = tag
+        for chip in self.chips.buttons():
+            chip.setChecked(chip.property('tag') == tag)
+        self.filter.set_tag(tag)
+
+    def clear_filter(self):
+        """Show all the presets again."""
+        self.set_tag_filter(None)
+        self.search.clear()
+
+    def load_file(self, path):
+        """Make the file ``path`` the team (dropped on the page or browsed for)."""
+        self._file_path = path
+        self.lbl_file.setText(path)
+        self._refresh(force=True)
+
+    def redraw_random(self):
+        """Draw another random team of the tier."""
+        self._random_id = None
+        self._refresh(force=True)
+
+    def favourite_ids(self):
+        return sorted(self._favourites)
+
+    def recent_ids(self):
+        return list(self._recent)
+
+    # ---- the list of presets --------------------------------------------------
+
     def _fill_presets(self, keep=None):
-        """List the presets of the chosen tier, ``keep`` (a preset id) selected when it is one of them."""
+        """List the presets of the chosen tier.  The current one is ``keep`` when it is one of
+        them, else the one used lately among them, else the first."""
         self._preset_ids = list_preset_team_ids(self._tier())
-        self.combo_preset.blockSignals(True)         # one preview once the list is complete, not one per row
-        self.combo_preset.clear()
-        for tid in self._preset_ids:
-            self.combo_preset.addItem(f'#{tid}', tid)
-        if not self._preset_ids:
-            self.combo_preset.addItem('(无预置文件)', None)
-        self.combo_preset.setEnabled(bool(self._preset_ids))
-        index = self.combo_preset.findData(keep)
-        self.combo_preset.setCurrentIndex(index if index >= 0 else 0)
-        self.combo_preset.blockSignals(False)
+        self.model.set_presets(load_presets(self._preset_ids))
+        target = keep if keep in self._preset_ids else next(
+            (tid for tid in self._recent if tid in self._preset_ids), None)
+        if target is None:
+            target = self._preset_ids[0] if self._preset_ids else None
+        self.select_preset(target)
+        self._update_tag_chips()
+        self._update_count()
+
+    def _update_tag_chips(self):
+        """Only the tags that a preset of the tier has are offered; a filter that no longer
+        can match anything is dropped."""
+        present = set()
+        for preset in self.model.presets:
+            present.update(preset.tags)
+        for tag, chip in self.tag_chips.items():
+            chip.setVisible(tag in present)
+        if self._tag is not None and self._tag not in present:
+            self.set_tag_filter(None)
+
+    def _update_count(self):
+        total, shown = len(self.model.presets), self.filter.rowCount()
+        self.lbl_count.setText('%d 套' % total if shown == total else '%d / %d 套' % (shown, total))
+        self.list_stack.setCurrentIndex(0 if shown else 1)
+        self.lbl_empty.setText('没有匹配的队伍' if total else '这个分级没有预置队伍')
+
+    def _on_filter_changed(self, *args):
+        self.filter.set_query(self.search.text())
+        self._on_rows_changed()
+
+    def _on_rows_changed(self, *args):
+        """The rows changed shape (filtered, sorted, refilled): a row is current whenever
+        there is one, and what is shown follows the current row."""
+        if not self.browser.currentIndex().isValid() and self.filter.rowCount():
+            self.browser.setCurrentIndex(self.filter.index(0, 0))
+        self._update_count()
+        self._refresh()
+        if self._check.status == STATUS_EMPTY:       # why nothing is shown may have changed with the rows
+            self._show_status()
+
+    def _on_sort_changed(self, *args):
+        self.filter.set_order(self.combo_sort.currentData())
+        self._on_rows_changed()
+
+    def _focus_list(self):
+        """Return in the search field: on to what was found."""
+        if not self.browser.currentIndex().isValid() and self.filter.rowCount():
+            self.browser.setCurrentIndex(self.filter.index(0, 0))
+        self.browser.setFocus()
+
+    def _preset_of(self, tid):
+        for preset in self.model.presets:
+            if preset.tid == tid:
+                return preset
+        return None
+
+    def toggle_favourite(self, tid=None):
+        """Mark preset ``tid`` (the one the team shown is, without it) a favourite, or unmark it."""
+        tid = self.shown_preset() if tid is None else int(tid)
+        if tid is None:
+            return
+        if tid in self._favourites:
+            self._favourites.discard(tid)
+        else:
+            self._favourites.add(tid)
+        self.model.set_favourites(self._favourites)
+        self._settings.setValue('browser/favourites', sorted(self._favourites))
+        self._settings.sync()
+        self._update_actions()
+
+    # ---- the tier and the opponent --------------------------------------------
 
     def _on_tier_change(self, *args):
-        """Another tier: its presets are listed, the one chosen so far kept when it is one of them."""
-        keep = self.combo_preset.currentData() if self.combo_preset.count() else None
-        self._fill_presets(keep)
-        self.lbl_random.setText('每局从 %s 分级的预置队伍里随机抽一套。' % TIER_LABELS[self._tier()])
-        self._on_mode_change()
+        """Another tier: its presets are listed, the preset chosen so far kept when it is one
+        of them (and said when it is not), and the team shown follows."""
+        before = self.selected_preset()
+        self._fill_presets(keep=before)
+        self._update_summary()
+        self._refresh()
+        if before is not None and before not in self._preset_ids:
+            now = self.selected_preset()
+            self.preview.say('分级改成了 %s：原先选的 #%03d 不在其中%s。' % (
+                TIER_LABELS[self._tier()], before,
+                '，已换选 #%03d' % now if now is not None else ''), 'warn')
 
-    # ---- what is chosen -------------------------------------------------------
+    def _on_ai_change(self, *args):
+        self._update_ai_note()
+        self._update_summary()
 
-    def _mode(self):
-        return self.MODES[self.tabs.currentIndex()]
+    def _update_ai_note(self):
+        if self.combo_opponent is None:
+            return
+        level = self.combo_opponent.currentData()
+        self.lbl_ai_note.setText(AI_LEVEL_NOTES.get(level, ''))
 
-    def choose(self, mode):
-        """Show the tab of ``mode`` ('file', 'paste', 'preset' or 'random')."""
-        self.tabs.setCurrentIndex(self.MODES.index(mode))
+    def _update_summary(self):
+        tier = TIER_LABELS[self._tier()]
+        self.lbl_rule_tier.setText('分级 %s' % tier)
+        self.lbl_random.setText('从 %s 的 %d 套预置队伍里随机抽一套' % (tier, len(self._preset_ids)) if self._preset_ids
+                                else '这个分级没有预置队伍，抽不出随机队伍')
+        if self._choose_opponent:
+            self.lbl_rule_ai.setText('对手 %s' % AI_LEVEL_NAMES.get(self.combo_opponent.currentData(), ''))
 
-    def _team_text(self, mode):
-        """The Showdown text of the team chosen in ``mode``, or ``(None, why there is none)``."""
+    # ---- the team and its check -----------------------------------------------
+
+    def _random_preset(self):
+        """The id of the random team: drawn once for the tier the dialog is on, again by
+        ``redraw_random`` and when the tier changes."""
+        if self._random_tier != self._tier():
+            self._random_tier, self._random_id = self._tier(), None
+        if self._random_id is None:
+            ids = list_preset_team_ids(self._tier())
+            self._random_id = random.choice(ids) if ids else None
+        return self._random_id
+
+    def _preset_text(self, tid):
+        """``(text, title, read error)`` of preset ``tid``."""
+        preset = self._preset_of(tid)
+        title = '#%03d' % tid + (' · ' + preset.label if preset is not None else '')
+        try:
+            return _read_text(preset_team_path(tid)), title, None
+        except (OSError, TeamParseError) as e:
+            return None, title, '读取失败: %s' % e
+
+    def _team_text(self):
+        """``(text, title, read error)`` of the team the source points at: no text while
+        nothing is chosen, a read error when what was chosen cannot be read."""
+        mode = self._mode()
+        if mode == 'preset':
+            tid = self.selected_preset()
+            return (None, '', None) if tid is None else self._preset_text(tid)
+        if mode == 'random':
+            tid = self._random_preset()
+            return (None, '', None) if tid is None else self._preset_text(tid)
         if mode == 'file':
             if not self._file_path:
-                return None, '请先选择文件'
+                return None, '', None
             try:
-                return _read_text(self._file_path), None
+                return _read_text(self._file_path), os.path.basename(self._file_path), None
             except OSError as e:
-                return None, f'读取失败: {e}'
-        if mode == 'paste':
-            return self.txt_paste.toPlainText(), None
-        if mode == 'preset':
-            tid = self.combo_preset.currentData()
-            if tid is None:
-                return None, '没有可用的预置队伍'
-            try:
-                return _read_text(preset_team_path(tid)), None      # team/NNN_slug.txt, found by its number
-            except (OSError, TeamParseError) as e:
-                return None, f'读取失败: {e}'
-        return None, None
+                return None, os.path.basename(self._file_path), '读取失败: %s' % e
+        return self.txt_paste.toPlainText(), '粘贴的队伍', None
 
-    # ---- the preview ----------------------------------------------------------
+    @property
+    def check(self) -> TeamCheck:
+        """The check of the team shown."""
+        return self._check
 
-    def _show_parse_preview(self, text):
-        """Parse ``text`` and show what the engine would load, or why it cannot."""
-        if not text or not text.strip():
-            self.txt_preview.setPlaceholderText('还没有队伍文本。')
-            self.txt_preview.clear()
+    def can_start(self) -> bool:
+        """Whether a battle may start from the team shown: it was checked and nothing is
+        wrong with it."""
+        return self._check.status == STATUS_VALID
+
+    def _refresh(self, force=False, *args):
+        """Check the team the source points at and show it: the one place the dialog does.
+        The same text is not checked twice unless ``force``.  Each check is numbered
+        (``revision``), so one that was made for another team is never taken for this one."""
+        text, title, read_error = self._team_text()
+        key = (self._mode(), text, read_error)
+        if not force and key == self._check_key:
+            return
+        self._check_key = key
+        self._hide_detail()
+        self._revision += 1
+        if read_error is not None:
+            self._check = unreadable_check(read_error, self._revision)
+        else:
+            self._check = check_team(text, self._revision)
+        self._heads = sheet_heads(text) if self._check.built else []
+        self.preview.show_check(self._check, title, self._heads)
+        self._show_status()
+        self._update_actions()
+        self.preview.say('')
+
+    def status_text(self):
+        """What the status line says."""
+        return self.preview.lbl_status.text()
+
+    def _invalid_title(self):
+        check = self._check
+        codes = [issue.code for issue in check.issues]
+        unreadable = codes.count('parse')
+        if 'read' in codes:
+            return '读取失败'
+        if 'count' in codes:
+            return '队伍不完整 · 读到 %d 只%s' % (check.built, '，其中 %d 只无法解析' % unreadable if unreadable else '')
+        if unreadable == len(codes):
+            return '解析失败' if check.built == 0 else '%d 只无法解析' % unreadable
+        return '队伍不合法 · %d 处问题' % len(check.issues)
+
+    def _show_status(self):
+        check, mode = self._check, self._mode()
+        count = '' if check.status == STATUS_EMPTY else '%d / 6' % check.built
+        if check.status == STATUS_EMPTY:
+            hint = EMPTY_HINTS[mode]
+            if mode == 'preset':                     # a tier without presets, a filter that matches none, or no row chosen
+                hint = self.lbl_empty.text() if not self.filter.rowCount() else hint
+            self.preview.set_status('empty', hint, count=count)
+        elif check.status == 'unchecked':
+            self.preview.set_status('unchecked', '无法校验', note=check.reason, count=count)
+        elif check.status == STATUS_INVALID:
+            self.preview.set_status('invalid', self._invalid_title(), note=check.issues[0].message, count=count)
+        else:
+            note = CHECK_SCOPE
+            if mode == 'random':
+                note = '随机抽取自 %s 的 %d 套预置队伍。%s' % (TIER_LABELS[self._tier()], len(self._preset_ids), CHECK_SCOPE)
+            self.preview.set_status('valid', '队伍完整 · 数据检查通过', note=note, count=count)
+
+    def shown_preset(self):
+        """The id of the preset the team shown is, when it is one (the browser's row, or the
+        random draw), else ``None``."""
+        if self._mode() == 'preset':
+            return self.selected_preset()
+        if self._mode() == 'random':
+            return self._random_preset()
+        return None
+
+    def _update_actions(self):
+        self.btn_start.setEnabled(self.can_start())
+        has_team = self._check.status != STATUS_EMPTY
+        self.preview.btn_copy.setEnabled(has_team)
+        self.preview.btn_export.setEnabled(has_team)
+        tid = self.shown_preset()
+        favourite = tid is not None and tid in self._favourites
+        self.preview.btn_favourite.setEnabled(tid is not None)
+        self.preview.btn_favourite.setText(' 已收藏' if favourite else ' 收藏')
+        self.preview.btn_favourite.setIcon(_icon('star' if favourite else 'star_outline',
+                                                 setup_theme.t('warning') if favourite else None))
+
+    # ---- the detail of one Pokémon --------------------------------------------
+
+    def _detail_bounds(self):
+        header, footer = self.header.geometry(), self.footer.geometry()
+        return QRect(8, header.bottom() + 9, max(self.width() - 16, 1),
+                     max(footer.top() - header.bottom() - 17, 1))
+
+    def _show_detail(self, slot, pinned):
+        """Show the set of the Pokémon in ``slot``: kept there by a click (``pinned``), or
+        while the pointer is on its card."""
+        if slot >= len(self._check.sets) or self._check.sets[slot][0] is None:
+            return False
+        pkm = self._check.sets[slot][0]
+        written, mark = self._heads[slot] if slot < len(self._heads) else (None, None)
+        self.detail.pinned = pinned
+        self.detail.show_pokemon(slot, pkm, self._check.problems_at(slot), written, mark)
+        card = self.preview.card(slot)
+        area = QRect(card.mapTo(self, QPoint(0, 0)), card.size())
+        if not self.detail.present(area, self._detail_bounds(), may_cover=pinned):
+            self.detail.pinned = False
+            return False
+        for other, widget in enumerate(self.preview.cards):
+            widget.set_active(other == slot)
+        QApplication.instance().installEventFilter(self)      # for the pointer leaving the set again
+        return True
+
+    def _hide_detail(self):
+        if QApplication.instance() is not None:
+            QApplication.instance().removeEventFilter(self)
+        if self.detail.pinned or self.detail.isVisible():
+            self.detail.dismiss()
+            for widget in self.preview.cards:
+                widget.set_active(False)
+
+    def _on_hover_timeout(self):
+        if self._hover_slot is not None and not self.detail.pinned:
+            self._show_detail(self._hover_slot, pinned=False)
+
+    def _hide_hovered_detail(self):
+        """The pointer left the card whose set is shown: the set goes, unless the pointer
+        has moved on to it."""
+        if self.detail.isVisible() and not self.detail.pinned and not self.detail.underMouse():
+            self._hide_detail()
+
+    def _on_card_hovered(self, slot, entered):
+        if entered:
+            self._leave_timer.stop()
+            was_other = self.detail.isVisible() and self.detail.slot != slot
+            self._hover_slot = slot
+            if not self.detail.pinned:
+                if was_other:                           # from one card to the next: that set at once
+                    self._show_detail(slot, pinned=False)
+                else:
+                    self._hover_timer.start(self.HOVER_DELAY)
+        else:
+            if self._hover_slot == slot:
+                self._hover_slot = None
+                self._hover_timer.stop()
+            if self.detail.slot == slot and self.detail.isVisible() and not self.detail.pinned:
+                self._leave_timer.start(self.LEAVE_DELAY)
+
+    def _on_card_clicked(self, slot):
+        self._hover_timer.stop()
+        self._leave_timer.stop()
+        if self._closed_slot == slot:                   # the press of this click closed it (``eventFilter``)
+            self._closed_slot = None
+            return
+        if self.detail.pinned and self.detail.slot == slot and self.detail.isVisible():
+            self._hide_detail()
+            return
+        self._show_detail(slot, pinned=True)
+
+    def _locate(self, issue):
+        """An issue was clicked: show the Pokémon it is about, with what is wrong beside it."""
+        if issue.slot is None or issue.slot >= 6:
+            return
+        if self._check.sets[issue.slot][0] is None:
+            self.preview.card(issue.slot).setFocus()
+            return
+        self._show_detail(issue.slot, pinned=True)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if watched is self.detail and not self.detail.pinned:
+            if kind == QEvent.Leave:
+                self._leave_timer.start(self.LEAVE_DELAY)       # off the set, shown while hovering: it goes
+        elif kind == QEvent.MouseButtonPress and self.detail.pinned \
+                and not self.detail.isAncestorOf(watched):
+            # a press anywhere else lets the set go.  On its own card, that is the press of a
+            # click that means "close", not one that asks for the set again (``_on_card_clicked``).
+            self._closed_slot = self.detail.slot if watched is self.preview.card(self.detail.slot) else None
+            self._hide_detail()
+        return False
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self.detail.isVisible():
+            self._hide_detail()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    # ---- the actions on the team ----------------------------------------------
+
+    def copy_text(self):
+        """Put the Showdown text of the team shown on the clipboard."""
+        if self._check.text:
+            QApplication.clipboard().setText(self._check.text)
+            self.preview.say('已复制队伍的 Showdown 文本')
+
+    def export_text(self):
+        """Save the Showdown text of the team shown to a file."""
+        if not self._check.text:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, '导出队伍', self._export_name(), 'Text (*.txt);;All (*.*)')
+        if not path:
             return
         try:
-            pkms = parse_team_sheet(text)
-        except TeamParseError as e:
-            self.txt_preview.setPlainText('解析失败:\n' + str(e))
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(self._check.text)
+        except OSError as e:
+            self.preview.say('导出失败: %s' % e, 'danger')
             return
-        problems = legality_errors(pkms)       # what the engine would load, but the rules do not allow
-        lines = ['解析成功（6 只）' + ('，已通过合法性检查' if not problems else '') + ':']
-        lines += describe_team(pkms)
-        for problem in problems:
-            lines.append('    合法性警告: ' + problem)
-        self.txt_preview.setPlainText('\n'.join(lines))
+        self.preview.say('已导出到 %s' % path)
 
-    def _on_mode_change(self, *args):
+    def _export_name(self):
         mode = self._mode()
-        if mode == 'random':
-            self.txt_preview.setPlaceholderText('随机模式无预览。')
-            self.txt_preview.clear()
-        elif mode == 'paste':
-            self._show_parse_preview(self.txt_paste.toPlainText())
-        else:
-            text, problem = self._team_text(mode)
-            if problem is not None:
-                self.txt_preview.setPlaceholderText(problem)
-                self.txt_preview.clear()
-            else:
-                self._show_parse_preview(text)
-
-    def _on_paste_changed(self):
-        if self._mode() == 'paste':
-            self._show_parse_preview(self.txt_paste.toPlainText())
+        if mode in ('preset', 'random') and self.shown_preset() is not None:
+            preset = self._preset_of(self.shown_preset())
+            return preset.file if preset is not None else 'team.txt'
+        if mode == 'file' and self._file_path:
+            return os.path.basename(self._file_path)
+        return 'team.txt'
 
     def _browse_file(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -380,11 +1127,8 @@ class TeamSelectionDialog(QDialog):
             os.path.dirname(self._file_path) if self._file_path else team_base_dir(),
             'Text (*.txt);;All (*.*)'
         )
-        if not path:
-            return
-        self._file_path = path
-        self.lbl_file.setText(path)
-        self._on_mode_change()                 # shows what the file holds, or why it cannot be read
+        if path:
+            self.load_file(path)
 
     def _paste_clipboard(self):
         text = QApplication.clipboard().text()
@@ -394,37 +1138,37 @@ class TeamSelectionDialog(QDialog):
     # ---- accepting ------------------------------------------------------------
 
     def _on_ok(self):
-        mode = self._mode()
-        tier = self._tier()
-        if mode == 'random':
-            team = TeamChoice(mode='random', tier=tier)
+        """Accept with the team checked last (nothing is read again), when a battle may
+        start from it.  Pressed again it does nothing: one dialog, one setup."""
+        if self._setup is not None or not self.can_start():
+            return
+        mode, tier = self._mode(), self._tier()
+        if mode == 'preset':
+            team = TeamChoice(mode='preset', preset_id=int(self.shown_preset()), tier=tier)
+        elif mode == 'random':
+            team = TeamChoice(mode='random', preset_id=self.shown_preset(), tier=tier)   # drawn, and shown
         else:
-            text, problem = self._team_text(mode)
-            if problem is None:
-                try:
-                    parse_team_sheet(text)            # raises on anything the engine cannot load
-                except TeamParseError as e:
-                    problem = str(e)
-            if problem is not None:
-                QMessageBox.warning(self, '队伍', problem)
-                return
-            if mode == 'preset':
-                team = TeamChoice(mode='preset', preset_id=int(self.combo_preset.currentData()), tier=tier)
-            else:
-                team = TeamChoice(mode='text', showdown_text=text, tier=tier)
+            team = TeamChoice(mode='text', showdown_text=self._check.text, tier=tier)
         level = self.combo_opponent.currentData() if self.combo_opponent is not None else None
         self._setup = BattleSetup(team=team, ai_level=level)
         self._remember(mode, team, level)
+        self.btn_start.setEnabled(False)
         self.accept()
 
     def get_setup(self) -> BattleSetup:
         """What was chosen when the dialog was accepted; ``None`` if it was not."""
-        return getattr(self, '_setup', None)
+        return self._setup
 
     def get_choice(self) -> TeamChoice:
         """The team of ``get_setup()``, for callers that only need the team."""
         setup = self.get_setup()
         return setup.team if setup is not None else None
+
+    def done(self, result):
+        self._hover_timer.stop()
+        self._leave_timer.stop()
+        self._hide_detail()
+        super().done(result)
 
     # ---- the last choice ------------------------------------------------------
 
@@ -434,11 +1178,16 @@ class TeamSelectionDialog(QDialog):
         s = self._settings
         s.setValue('team/mode', mode)
         s.setValue('team/tier', team.tier or '')
-        s.setValue('team/preset', team.preset_id if team.preset_id is not None else '')
+        shown = self.selected_preset()             # what the browser has on its current row, kept for the next time
+        s.setValue('team/preset', shown if shown is not None else '')
         s.setValue('team/file', self._file_path or '')
         s.setValue('team/pasted', self.txt_paste.toPlainText())
         if level is not None:
             s.setValue('opponent/level', level)
+        if mode == 'preset' and team.preset_id is not None:
+            self._recent = [team.preset_id] + [tid for tid in self._recent if tid != team.preset_id]
+            del self._recent[self.RECENT_KEPT:]
+            s.setValue('browser/recent', self._recent)
         s.sync()
 
     def _restore(self):
@@ -451,15 +1200,24 @@ class TeamSelectionDialog(QDialog):
         last_tier = s.value('team/tier', '', type=str)
         if last_tier not in TIERS and tid is not None:
             last_tier = preset_tier(tid)          # settings from before there were tiers: the last preset's
-        self.combo_tier.setCurrentIndex(self.combo_tier.findData(last_tier) if last_tier in TIERS else 0)
+        index = self.combo_tier.findData(last_tier)
+        self.combo_tier.setCurrentIndex(index if index >= 0 else 0)
+        if self._locked_tier is not None:
+            # the tier of this game was decided before the dialog opened: shown, and kept
+            self.combo_tier.setCurrentIndex(max(self.combo_tier.findData(self._locked_tier), 0))
+            self.combo_tier.setEnabled(False)
+            self.lbl_tier_note.setText('这一局的分级已经定下：双方的队伍都从这个分级里出。')
+
+        self._favourites = set(_read_ids(s, 'browser/favourites'))
+        self._recent = _read_ids(s, 'browser/recent')
+        self.model.set_favourites(self._favourites)
+        self.model.set_recent(self._recent)
+        self.combo_sort.setCurrentIndex(max(self.combo_sort.findData(s.value('browser/sort', 'default', type=str)), 0))
+        self._fill_presets(keep=tid)
 
         last = s.value('team/mode', '', type=str)
         if last not in self.MODES:
             last = 'preset' if self._preset_ids else 'random'
-        self.tabs.setCurrentIndex(self.MODES.index(last))
-
-        index = self.combo_preset.findData(tid)
-        self.combo_preset.setCurrentIndex(index if index >= 0 else 0)
 
         path = s.value('team/file', '', type=str)
         if path and os.path.isfile(path):
@@ -476,3 +1234,31 @@ class TeamSelectionDialog(QDialog):
             if index < 0:
                 index = self.combo_opponent.findData('genius')
             self.combo_opponent.setCurrentIndex(max(index, 0))
+
+        self.choose(last)
+        self._update_summary()
+        self._update_ai_note()
+
+    # ---- where it opens -------------------------------------------------------
+
+    def _place(self):
+        """The design's size, 1080 × 760, on a screen that has room for it: never more than
+        the screen has, and never less than 900 × 640 where it does."""
+        room_width, room_height = screen_room()
+        room_width, room_height = room_width - 24, room_height - 48
+        minimum = (min(self.MINIMUM_SIZE[0], room_width), min(self.MINIMUM_SIZE[1], room_height))
+        self.setMinimumSize(*minimum)
+        self.resize(max(min(self.DEFAULT_SIZE[0], room_width), minimum[0]),
+                    max(min(self.DEFAULT_SIZE[1], room_height), minimum[1]))
+
+    def _initial_focus(self):
+        mode = self._mode()
+        if mode == 'preset':
+            target = self.browser if self.filter.rowCount() else self.search
+        elif mode == 'paste':
+            target = self.txt_paste
+        elif mode == 'file':
+            target = self.btn_browse
+        else:
+            target = self.btn_reroll
+        target.setFocus()
