@@ -599,17 +599,33 @@ class TeamAndErrorTests(unittest.TestCase):
         self.assertEqual(team_choice({'mode': 'text', 'showdown_text': self.text, 'tier': 'ou'}),
                          TeamChoice(mode='text', showdown_text=self.text, tier='ou'))
         self.assertEqual(team_choice({'mode': 'random', 'tier': None}), TeamChoice(mode='random'))
-        self.assertEqual(team_choice({'mode': 'text', 'showdown_text': ILLEGAL_TEAM}),
-                         TeamChoice(mode='text', showdown_text=ILLEGAL_TEAM))  # a warning in the dialog, no refusal
-        for bad in (None, 'random', {}, {'mode': 'nope'}, {'mode': 'preset'},
-                    {'mode': 'preset', 'preset_id': True}, {'mode': 'preset', 'preset_id': 987654},
-                    {'mode': 'preset', 'preset_id': '3'}, {'mode': 'text'},
-                    {'mode': 'text', 'showdown_text': 3},
-                    {'mode': 'text', 'showdown_text': 'x' * (MAX_TEAM_TEXT + 1)},
-                    {'mode': 'text', 'showdown_text': 'this is not a team'},
-                    {'mode': 'random', 'tier': 'nu'}, {'mode': 'random', 'tier': 'OU'},   # the dialog offers TIERS only
-                    {'mode': 'random', 'tier': 3}, {'mode': 'text', 'showdown_text': self.text, 'tier': 'x'}):
-            self.assertIsNone(team_choice(bad), bad)
+        # the team the dialog drew for a random choice and showed (#25): named by its number, it is
+        # the one played in a battle on this machine
+        drawn = _loadable_preset('ou')['preset_id']
+        self.assertEqual(team_choice({'mode': 'random', 'preset_id': drawn, 'tier': 'ou'}),
+                         TeamChoice(mode='random', preset_id=drawn, tier='ou'))
+        self.assertEqual(team_choice({'mode': 'random', 'preset_id': None, 'tier': 'ou'}),
+                         TeamChoice(mode='random', tier='ou'))
+        with _quiet():                                            # what the parser says of what it builds
+            for bad in (None, 'random', {}, {'mode': 'nope'}, {'mode': 'preset'},
+                        {'mode': 'preset', 'preset_id': True}, {'mode': 'preset', 'preset_id': 987654},
+                        {'mode': 'preset', 'preset_id': '3'}, {'mode': 'text'},
+                        {'mode': 'text', 'showdown_text': 3},
+                        {'mode': 'text', 'showdown_text': 'x' * (MAX_TEAM_TEXT + 1)},
+                        {'mode': 'text', 'showdown_text': 'this is not a team'},
+                        {'mode': 'text', 'showdown_text': ILLEGAL_TEAM},   # the rules refuse it: so does the dialog's OK (#25)
+                        {'mode': 'random', 'preset_id': True}, {'mode': 'random', 'preset_id': 987654},
+                        {'mode': 'random', 'preset_id': '3'},
+                        {'mode': 'random', 'tier': 'nu'}, {'mode': 'random', 'tier': 'OU'},   # the dialog offers TIERS only
+                        {'mode': 'random', 'tier': 3}, {'mode': 'text', 'showdown_text': self.text, 'tier': 'x'}):
+                self.assertIsNone(team_choice(bad), bad)
+        # a preset that does not pass the check (none is in team/: one is put in its place) is refused, drawn or chosen
+        with patch.object(web_server, '_preset_text', lambda tid: ILLEGAL_TEAM), _quiet():
+            self.assertIsNone(team_choice({'mode': 'preset', 'preset_id': 1}))
+            self.assertIsNone(team_choice({'mode': 'random', 'preset_id': 1, 'tier': 'ou'}))
+        with patch.object(web_server, '_preset_text', lambda tid: None), _quiet():    # not there at all
+            self.assertIsNone(team_choice({'mode': 'preset', 'preset_id': 1}))
+            self.assertIsNone(team_choice({'mode': 'random', 'preset_id': 1, 'tier': 'ou'}))
 
     def test_what_a_failed_connection_is_called(self):
         self.assertEqual(connect_error(socket.timeout()), 'Network operation timed out')
@@ -689,6 +705,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(headers.get('content-encoding'), None)
         text = body.decode('utf-8')
         for piece in ('<title>Pokémon Battle Env</title>', 'id="window"', 'id="menu"', '<script src="app.js">',
+                      '<script src="setup.js">', '<link rel="stylesheet" href="setup.css">',
                       'id="pkm_switch_5"', 'id="log_view"'):
             self.assertIn(piece, text)
         self.assertEqual(len(body), int(headers['content-length']))
@@ -703,10 +720,11 @@ class PageTests(unittest.TestCase):
                          (200, False, False))
 
     def test_its_files_and_what_is_not_one(self):
-        for name, kind in (('client.css', 'text/css'), ('dialogs.css', 'text/css'),
+        for name, kind in (('client.css', 'text/css'), ('dialogs.css', 'text/css'), ('setup.css', 'text/css'),
                            ('pbe.js', 'application/javascript'), ('format.js', 'application/javascript'),
                            ('battle.js', 'application/javascript'), ('dialogs.js', 'application/javascript'),
-                           ('net.js', 'application/javascript'), ('app.js', 'application/javascript'),
+                           ('net.js', 'application/javascript'), ('setup.js', 'application/javascript'),
+                           ('app.js', 'application/javascript'),
                            ('index.html', 'text/html')):
             status, headers, body = _http(self.port, '/' + name)
             self.assertEqual(status, 200, name)
@@ -767,13 +785,22 @@ class PageTests(unittest.TestCase):
             wanted = archive.read(first)
         status, headers, body = _http(self.port, '/assets/' + first)
         self.assertEqual((status, body, headers['content-type']), (200, wanted, 'image/png'))
+        # what the server names as a Pokémon's art (the setup dialog's cards and rows) is served:
+        # the sprites whatever their names carry, the icons where there is one that is a picture
+        for name in ('Landorus-Therian', 'Gastrodon-East', 'Ho-Oh', 'Mr. Mime', 'Farfetch’d', "Oricorio-Pa'u", 'Zygarde-10%'):
+            status, headers, data = _http(self.port, '/' + self.web.sprite_url(name))
+            self.assertEqual((status, headers['content-type'], len(data) > 100), (200, 'image/gif', True), name)
+        for name in ('Landorus-Therian', 'Gastrodon-East', 'Ho-Oh', "Oricorio-Pa'u", 'Zygarde-10%', 'Tapu Lele'):
+            status, headers, data = _http(self.port, '/' + self.web.icon_url(name))
+            self.assertEqual((status, headers['content-type'], data.startswith(b'\x89PNG')), (200, 'image/png', True), name)
 
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
         from lib.const import Color, WeatherNames, upper_stat
         from lib.read_team import TIERS, TIER_LABELS
         from main.game import AI_LEVELS
-        from main.team_selection import AI_LEVEL_LABELS
+        from main.team_browser import TAGS
+        from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
         status, headers, body = _http(self.port, '/api/config')
         config = json.loads(body)
         self.assertEqual((status, headers['cache-control']), (200, 'no-cache'))
@@ -786,6 +813,8 @@ class PageTests(unittest.TestCase):
             'weather_names': dict(WeatherNames), 'names': list(names),
             'assets': os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')),
             'max_replay_bytes': MAX_REPLAY_BYTES,
+            # what the setup dialog asks besides: the name and the note of each opponent, the tags (#25)
+            'ai_names': dict(AI_LEVEL_NAMES), 'ai_notes': dict(AI_LEVEL_NOTES), 'preset_tags': list(TAGS),
         })
         self.assertTrue(config['presets'])
         self.assertTrue(all(config['tiers'][i]['presets'] for i in range(len(TIERS))))
@@ -805,62 +834,153 @@ class PageTests(unittest.TestCase):
         self.assertEqual(json.loads(gzip.decompress(packed).decode('utf-8')), moves)
         self.assertLess(len(packed), len(body) // 5)
 
-    def test_a_team_is_checked_before_a_battle(self):
+    def test_a_team_is_shown_with_the_check_the_dialog_makes_of_it(self):
+        """``POST /api/team/preview``: what the setup dialog shows of the team its source points
+        at (#25), made as the desktop dialog makes it: the text, the check of it
+        (``main.team_preview.check_team``) with each of its six places, and the text view."""
+        from main.team_preview import check_team, describe_check, sheet_heads
         text = _preset_text()
         if text is None:
             self.skipTest('no preset team parses')
-        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'text', 'text': text})
-        shown = json.loads(body)
-        self.assertEqual((status, shown['placeholder']), (200, None))
-        self.assertTrue(shown['text'].startswith('解析成功（6 只）'), shown)     # as the dialog's preview
-        self.assertIn('\n1. ', shown['text'])
+
+        def preview(sent):
+            status, headers, body = _json_post(self.port, '/api/team/preview', sent)
+            return status, headers, json.loads(body)
+
+        with _quiet():                                            # the parser says what it builds
+            wanted = check_team(text)
+            heads = sheet_heads(text)
+            view = describe_check(wanted, [head[1] for head in heads])
+        status, headers, shown = preview({'mode': 'text', 'text': text})
+        self.assertEqual((status, headers['cache-control'], 'error' in shown), (200, 'no-cache', False))
+        self.assertEqual(sorted(shown), ['check', 'text', 'text_view'])
+        self.assertEqual(shown['text'], text)
+        self.assertEqual(shown['text_view'], view)
+        self.assertTrue(shown['text_view'].startswith('解析成功（6 只），已通过合法性检查:'), shown['text_view'])
+        self.assertIn('\n1. ', shown['text_view'])
+        check = shown['check']
+        self.assertEqual(sorted(check), ['built', 'issues', 'reason', 'sets', 'status'])
+        self.assertEqual((check['status'], check['built'], check['issues'], check['reason']), ('valid', 6, [], ''))
+        self.assertEqual(len(check['sets']), 6)
+        self.assertEqual([place['pokemon']['name'] for place in check['sets']], [pokemon.name for pokemon, _ in wanted.sets])
+        first = check['sets'][0]['pokemon']
+        self.assertEqual(sorted(first), ['ability', 'evs', 'gender', 'item', 'ivs', 'lv', 'mega', 'moves', 'name',
+                                         'nature', 'nature_text', 'problems', 'sprite', 'stats', 'types', 'written'])
+        pokemon = wanted.sets[0][0]
+        self.assertEqual((first['item'], first['ability'], first['nature'], first['types'], first['lv']),
+                         (pokemon.item, pokemon.ability, pokemon.nature, list(pokemon.base_attr), pokemon.lv))
+        self.assertEqual([move['name'] for move in first['moves']], list(pokemon.moves))
+        self.assertEqual(sorted(first['moves'][0]), ['meta', 'name', 'type'])
+        self.assertEqual(first['problems'], [])
+        self.assertTrue(first['sprite'] is None or first['sprite'].startswith('assets/pkm/'))
+        # a preset is read on the server by its number: the same of its text
         tid = list_preset_team_ids()[0]
-        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'preset', 'preset': tid})
-        self.assertEqual((status, json.loads(body)['placeholder']), (200, None))
-        # what the rules do not allow is a warning in the preview, not a refusal
-        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'text', 'text': ILLEGAL_TEAM})
-        shown = json.loads(body)
-        self.assertEqual(shown['placeholder'], None)
-        self.assertTrue(shown['text'].startswith('解析成功（6 只）:'), shown)
-        self.assertTrue(shown['text'].endswith('    合法性警告: Landorus-Therian: 756 total EVs'), shown)
-        for bad, placeholder in (({'mode': 'text', 'text': 'this is not a team'}, '解析失败:'),
-                                 ({'mode': 'text', 'text': '   '}, '还没有队伍文本。'),
-                                 ({'mode': 'random'}, '还没有队伍文本。'),
-                                 ({'mode': 'preset', 'preset': 987654}, '没有可用的预置队伍'),
-                                 ({'mode': 'preset', 'preset': '1'}, '没有可用的预置队伍')):
-            status, _, body = _json_post(self.port, '/api/team/preview', bad)
+        status, _, of_preset = preview({'mode': 'preset', 'preset': tid})
+        self.assertEqual((status, 'error' in of_preset, of_preset['check']['status']), (200, False, 'valid'))
+        self.assertEqual(_preset_text(), of_preset['text'])
+        # what the rules do not allow is shown with an issue per Pokémon, placed as the status line names it
+        status, _, refused = preview({'mode': 'text', 'text': ILLEGAL_TEAM})
+        self.assertEqual((status, refused['check']['status'], refused['check']['built']), (200, 'invalid', 6))
+        self.assertEqual([(issue['code'], issue['slot'], issue['where']) for issue in refused['check']['issues']],
+                         [('evs', slot, '第 %d 只 · 努力值' % (slot + 1)) for slot in range(6)])
+        self.assertEqual([place['pokemon']['problems'] for place in refused['check']['sets']],
+                         [[issue['message'] for issue in refused['check']['issues'] if issue['slot'] == slot]
+                          for slot in range(6)])
+        self.assertTrue(refused['text_view'].startswith('解析成功（6 只），但有不合规则之处:'), refused['text_view'])
+        # a set that cannot be read sits in its place, saying why; the places after the last are empty
+        status, _, short = preview({'mode': 'text', 'text': ILLEGAL_SET + '\n\n' + ILLEGAL_SET + '\n\nGreninja @ Life Orb\n- Hydro Pump'})
+        self.assertEqual((short['check']['status'], short['check']['built']), ('invalid', 2))
+        self.assertEqual([place['pokemon']['name'] if place and 'pokemon' in place else None
+                          for place in short['check']['sets']],
+                         ['Landorus-Therian', 'Landorus-Therian', None, None, None, None])
+        self.assertTrue(short['check']['sets'][2]['problem'].startswith('无法解析队伍片段:'), short['check']['sets'][2])
+        self.assertEqual(short['check']['sets'][3:], [None, None, None])
+        self.assertEqual([issue['where'] for issue in short['check']['issues']], ['第 3 只 · 无法解析', '整支队伍 · 数量'])
+        self.assertTrue(short['text_view'].startswith('队伍无法载入（读到 2 只）:'), short['text_view'])
+        # nothing to show: said so, and what the page makes of it needs no more
+        status, _, nothing = preview({'mode': 'text', 'text': 'this is not a team'})
+        self.assertEqual((status, nothing['check']['status'], nothing['check']['built']),
+                         (200, 'invalid', 0))
+        self.assertEqual([issue['code'] for issue in nothing['check']['issues']], ['parse', 'count'])
+        status, _, blank = preview({'mode': 'text', 'text': '  \n '})
+        self.assertEqual((status, blank), (200, {'text': '  \n ', 'text_view': '',
+                                                 'check': {'status': 'empty', 'built': 0, 'reason': '', 'issues': [], 'sets': []}}))
+        with _quiet():                                            # no battle from any of them (team_choice)
+            for not_a_team in ({'mode': 'text', 'text': 'this is not a team'}, {'mode': 'text', 'text': ILLEGAL_TEAM},
+                               {'mode': 'text', 'text': ILLEGAL_SET}, {'mode': 'preset', 'preset': 987654}):
+                self.assertIsNone(team_choice(not_a_team), not_a_team)
+
+    def test_what_the_source_may_ask_for(self):
+        """What is not a team the source points at: said in the one key the page looks at."""
+        for sent, error in (({'mode': 'random'}, '还没有队伍文本。'),
+                            ({'mode': 'text', 'text': 3}, '还没有队伍文本。'),
+                            ({'mode': 'text'}, '还没有队伍文本。'),
+                            ({'mode': 'preset'}, '没有可用的预置队伍'),
+                            ({'mode': 'preset', 'preset': '1'}, '没有可用的预置队伍'),
+                            ({'mode': 'preset', 'preset': True}, '没有可用的预置队伍'),
+                            ({'mode': 'preset', 'preset': 987654}, '没有可用的预置队伍'),
+                            ({'mode': 'text', 'text': 'x' * (MAX_TEAM_TEXT + 1)}, '队伍文本太长')):
+            status, _, body = _json_post(self.port, '/api/team/preview', sent)
             answer = json.loads(body)
-            self.assertEqual(status, 200, bad)
-            self.assertEqual((answer['placeholder'] or answer['text']).startswith(placeholder), True, (bad, answer))
-        # whether a battle may start from it (the dialog's OK): only what the engine cannot load stops it
-        for sent, refused in (({'mode': 'text', 'text': text}, None),
-                              ({'mode': 'text', 'text': ILLEGAL_TEAM}, None),
-                              ({'mode': 'text', 'text': 'this is not a team'}, '无法解析队伍片段'),
-                              ({'mode': 'preset', 'preset': 987654}, '没有可用的预置队伍')):
-            status, _, raw = _json_post(self.port, '/api/team/check', sent)
-            answer = json.loads(raw)
-            self.assertEqual(status, 200)
-            if refused is None:
-                self.assertIsNone(answer['problem'])
-            else:
-                self.assertTrue(answer['problem'].startswith(refused), answer)
+            self.assertEqual((status, answer), (200, {'error': error}), sent)
+        status, _, body = _json_post(self.port, '/api/team/preview', [1, 2])
+        self.assertEqual((status, json.loads(body)), (400, {'error': 'the body is not a JSON object'}))
+        # the yes or no of before the dialog was rebuilt is gone: the page reads the check itself
+        for method in ('POST', 'GET'):
+            status, _, body = _http(self.port, '/api/team/check', method, b'{}' if method == 'POST' else None)
+            self.assertEqual((status, json.loads(body)), (404, {'error': 'no such endpoint'}), method)
+
+    def test_the_presets_are_listed_for_the_browser(self):
+        """``/api/presets``: what the browser of the setup dialog shows of each preset
+        (``main.team_browser.load_presets``), by id, with the icon of each of its six species as
+        the assets have it.  Read from team/ each time, so that a preset added while the server
+        runs is on the list as well."""
+        import main.team_browser as browser
+        with _quiet():
+            presets = browser.load_presets(list_preset_team_ids())
+        status, headers, body = _http(self.port, '/api/presets')
+        listed = json.loads(body)
+        self.assertEqual((status, headers['content-type'], headers['cache-control']),
+                         (200, 'application/json; charset=utf-8', 'no-cache'))
+        self.assertEqual(list(listed), [str(preset.tid) for preset in presets])     # by id, in the order they are listed
+        self.assertGreater(len(listed), 100)
+        for preset in presets:
+            self.assertEqual(listed[str(preset.tid)], {
+                'label': preset.label, 'slug': preset.slug, 'file': preset.file, 'species': list(preset.species),
+                'icons': [self.web.icon_url(name) for name in preset.species],
+                'tags': list(preset.tags), 'named': sorted(preset.named), 'tier': preset.tier})
+        one = listed[str(presets[0].tid)]
+        self.assertEqual(len(one['species']), 6)
+        self.assertTrue(all(url and url.startswith('assets/icon/') and url.endswith('.png') for url in one['icons']), one)
+        status, headers, packed = _http(self.port, '/api/presets', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual((status, headers['content-encoding'], headers['vary']), (200, 'gzip', 'Accept-Encoding'))
+        self.assertEqual(json.loads(gzip.decompress(packed).decode('utf-8')), listed)
+        self.assertLess(len(packed), len(body) // 5)
+        # every icon named is served, and is a picture
+        icons = set(url for entry in listed.values() for url in entry['icons'] if url)
+        self.assertGreater(len(icons), 50)
+        for url in sorted(icons):
+            status, headers, data = _http(self.port, '/' + url)
+            self.assertEqual((status, headers['content-type'], len(data) > 100), (200, 'image/png', True), url)
+        # read again when asked again
+        with patch.object(web_server, 'load_presets', return_value=presets[:3]) as asked, _quiet():
+            self.assertEqual(len(json.loads(_http(self.port, '/api/presets')[2])), 3)
+            asked.assert_called_once_with(list_preset_team_ids())
 
     def test_what_a_request_may_not_be(self):
-        for path in ('/api/team/preview', '/api/team/check', '/api/replay/save'):
+        for path in ('/api/team/preview', '/api/replay/save'):
             status, _, body = _http(self.port, path, 'POST', b'this is not json')
             self.assertEqual((status, json.loads(body)), (400, {'error': 'the body is not JSON'}), path)
-        status, _, body = _http(self.port, '/api/team/check', 'POST', b'[1, 2]')
-        self.assertEqual((status, json.loads(body)), (400, {'error': 'the body is not a JSON object'}))
         status, _, body = _http(self.port, '/api/replay/save', 'POST', b'{"snapshots": "no"}')
         self.assertEqual(status, 400)
         self.assertTrue(json.loads(body)['error'].startswith('Invalid replay file'))
         status, _, body = _http(self.port, '/api/nothing', 'POST', b'{}')
         self.assertEqual((status, json.loads(body)), (404, {'error': 'no such endpoint'}))
         # too long a body is refused before it is read
-        status, _, _ = _http(self.port, '/api/team/check', 'POST',
+        status, _, _ = _http(self.port, '/api/team/preview', 'POST',
                              headers={'Content-Length': str(MAX_TEAM_TEXT * 4 + 1)})
         self.assertEqual(status, 413)
-        status, _, body = _http(self.port, '/api/team/check', 'POST', headers={'Content-Length': 'abc'})
+        status, _, body = _http(self.port, '/api/team/preview', 'POST', headers={'Content-Length': 'abc'})
         self.assertEqual((status, json.loads(body)), (400, {'error': 'bad Content-Length'}))
 
     def test_who_may_open_a_websocket(self):
@@ -942,6 +1062,56 @@ class ReplayEndpointTests(unittest.TestCase):
 
 
 @unittest.skipIf(_loadable_preset() is None, 'no preset team parses')
+class ArtAddressTests(unittest.TestCase):
+    """Where the server says the art of a Pokémon is (``sprite_url``, ``icon_url``): found under
+    the assets as the desktop dialog finds it (``main.team_art.sprite_path`` and ``mini_icon``),
+    so that the page asks for no file that is not there."""
+
+    def setUp(self):
+        if not os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')):
+            self.skipTest('resource/assets is not checked out')
+        self.web = WebServer('127.0.0.1', 0, game_host=None)    # never started: these ask for no socket
+
+    def test_a_form_without_art_of_its_own_gets_that_of_its_species(self):
+        self.assertEqual(self.web.sprite_url('Landorus-Therian'), 'assets/pkm/landorus-therian.gif')
+        self.assertEqual(self.web.icon_url('Landorus-Therian'), 'assets/icon/landorustherian.png')
+        self.assertEqual(self.web.sprite_url('Gastrodon-East'), 'assets/pkm/gastrodon.gif')      # no sprite of its own
+        self.assertEqual(self.web.icon_url('Gastrodon-East'), 'assets/icon/gastrodon.png')       # no icon of its own
+        self.assertEqual(self.web.sprite_url('Ho-Oh'), 'assets/pkm/ho-oh.gif')                   # as the engine names it
+        self.assertEqual(self.web.icon_url('Ho-Oh'), 'assets/icon/hooh.png')
+
+    def test_what_is_not_there_is_none_and_what_is_there_is_written_as_a_page_may_ask(self):
+        for name in ('Not a Pokemon', 'Nothing-Much', 'Nothing-Much-Still'):   # a form of a species that is not: none either
+            self.assertIsNone(self.web.sprite_url(name), name)
+            self.assertIsNone(self.web.icon_url(name), name)
+        # the names carry dots, apostrophes and a percent sign: written as a page may ask for them
+        self.assertEqual(self.web.sprite_url('Farfetch’d'), 'assets/pkm/farfetch%E2%80%99d.gif')
+        self.assertEqual(self.web.sprite_url("Oricorio-Pa'u"), 'assets/pkm/oricorio-pa%27u.gif')
+        self.assertEqual(self.web.sprite_url('Zygarde-10%'), 'assets/pkm/zygarde-10%25.gif')
+        self.assertEqual(self.web.sprite_url('Mr. Mime'), 'assets/pkm/mr.-mime.gif')
+        # an icon that is not a picture (icon.zip holds a few files that are not PNGs) is none, as
+        # the desktop shows none; a form then gets its species'
+        self.assertIsNone(self.web.icon_url('Farfetch’d'))
+        self.assertEqual(self.web.icon_url("Oricorio-Pa'u"), 'assets/icon/oricorio.png')
+        self.assertEqual(self.web.icon_url('Zygarde-10%'), 'assets/icon/zygarde.png')
+
+    def test_it_is_what_the_desktop_dialog_shows(self):
+        try:
+            import main.team_art as team_art
+        except ImportError:
+            self.skipTest('PyQt5 is not installed')
+        _Qt.get()
+        from urllib.parse import quote
+        names = ('Landorus-Therian', 'Gastrodon-East', 'Ho-Oh', 'Mr. Mime', 'Farfetch’d', "Oricorio-Pa'u", 'Zygarde-10%',
+                 'Mawile-Mega', 'Mewtwo-Mega', 'Necrozma-Dusk-Mane', 'Kommo-o', 'Tapu Lele', 'Not a Pokemon',
+                 'Nothing-Much', "Farfetch'd")                  # the last: not how the engine writes it
+        for name in names:
+            path = team_art.sprite_path(name)
+            self.assertEqual(self.web.sprite_url(name),
+                             'assets/pkm/' + quote(os.path.basename(path)) if path is not None else None, name)
+            self.assertEqual(self.web.icon_url(name) is None, team_art.mini_icon(name) is None, name)
+
+
 class PveChannelTests(unittest.TestCase):
     """``/ws/pve``: the page's battles against the computer, with the real engine."""
 
@@ -1084,6 +1254,34 @@ class PveChannelTests(unittest.TestCase):
         game = self.battles[-1].game
         self.assertEqual((game.match_tier, game.players[1]._team_preset_id), ('ou', ou['preset_id']))
         self.assertEqual([call[1].get('tier') for call in computer_draw.call_args_list], ['ou'])
+
+    def test_the_random_team_the_dialog_drew_is_the_team_played(self):
+        """A random team drawn in the dialog is drawn by the page and shown (#25): the battle on
+        this machine plays that one when the game is of its tier (myPlayer.apply_team_choice), as
+        the desktop does; in another tier the page's is drawn there, as the computer's is."""
+        ou = _loadable_preset('ou')
+        client = self.page()
+        client.send({'kind': 'start', 'team': {'mode': 'random', 'preset_id': ou['preset_id'], 'tier': 'ou'},
+                     'ai_level': 'random'})
+        with _quiet():
+            lead = self._lead(client)
+        mine = [pokemon['name'] for pokemon in lead['state']['my_team']['pkms']]
+        with _quiet():
+            wanted = [pokemon.name for pokemon in parse_team_sheet(_preset_text('ou'))]
+        self.assertEqual(mine, wanted)
+        self.assertEqual(self.battles[-1].game.players[1]._team_drawn_id, ou['preset_id'])
+        client.close()                                            # its battle stops with the page
+        uu = _loadable_preset('uu')
+        client = self.page()
+        client.send({'kind': 'start', 'team': {'mode': 'random', 'preset_id': ou['preset_id'], 'tier': 'uu'},
+                     'ai_level': 'random'})
+        with _quiet():
+            lead = self._lead(client)
+        game = self.battles[-1].game
+        self.assertEqual(game.match_tier, 'uu')
+        self.assertEqual([player.team_tier for player in game.players], ['uu', 'uu'])
+        self.assertNotEqual([pokemon['name'] for pokemon in lead['state']['my_team']['pkms']], wanted)
+        client.close()
 
     def test_giving_up_and_a_page_that_goes_away(self):
         client = self.page()

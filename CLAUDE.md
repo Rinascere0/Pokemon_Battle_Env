@@ -53,7 +53,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `build_ai()` 决定：不指定时用 `AI_LEVEL`（默认 `genius`），对局也可以用 `Game(mode=…, ai_level=…)` 指定；`1p` 的开局设置对话框让玩家在 `AI_LEVELS`（genius、smart、alpha、random）里选。玩家类用 `team_tiers()` 说出自己对分级的要求（按编号指定的预置队伍，或者给随机队伍选的分级），`random_preset_team()` 从对局定下的 `team_tier` 里抽。
 - **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
 - **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `ai/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
-- **网页客户端**：`web/` 是对战窗口在浏览器里的版本，`main/client_ui.py`、`main/client.py` 和两个对话框的 JavaScript 移植（六个普通脚本共用一个全局 `PBE`，没有构建步骤；对战设置对话框还是 #25 重做之前的样子，待修清单第 92 条）；`main/web_server.py` 只用标准库，在一个 HTTP 端口上提供页面和素材、几个接口（队伍的预览和校验、回放的存和读），以及两条 WebSocket：`/ws/pve` 在本机用 `Game(mode='1p')` 替页面打人机对战，`/ws/online` 是到 `main/server.py` 的网关（校验页面发来的一切，翻成线上格式）。界面和操作以桌面客户端为准，有意不同的地方记在 [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md)。
+- **网页客户端**：`web/` 是对战窗口在浏览器里的版本，`main/client_ui.py`、`main/client.py` 和几个对话框（登录、对战设置、消息框和选文件）的 JavaScript 移植（七个普通脚本共用一个全局 `PBE`，没有构建步骤；对战设置在 `setup.js`，和桌面同一套设计，见"每一轮的工作流程"第 2 条）；`main/web_server.py` 只用标准库，在一个 HTTP 端口上提供页面和素材、几个接口（预置队伍的列表、队伍的预览和检查、回放的存和读；队伍由服务器调桌面对话框同一个函数检查，页面不判规则），以及两条 WebSocket：`/ws/pve` 在本机用 `Game(mode='1p')` 替页面打人机对战，`/ws/online` 是到 `main/server.py` 的网关（校验页面发来的一切，翻成线上格式）。屏幕小于 960×560 起对战窗口换成手机布局（`client.css` 末尾）。界面和操作以桌面客户端为准，有意不同的地方（包括手机上的排法）记在 [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md)。
 - **数据**：`data/pokedex.py`（`pokedex`）、`data/moves.py`（`Moves`）、`data/moveset.py`（使用率统计，AI 猜配招用）。`team/NNN_说明.txt`（编号 001–501，180 空缺；001–051 和 152 是项目原有队伍，其余来自外部队伍集，一个源文件一套：OU 源编号 = 仓库编号 − 51，Ubers 源编号 = 仓库编号 − 152，UU 源编号 = 仓库编号 − 391。源数据里重复的队伍照留：UU 的 110 套里有 12 套和另一套是同一支队伍）是 Showdown 导出格式的预置队伍，由 `lib/read_team.py` 按编号前缀解析，`read_team(tid=0)` 在全部预置队伍里随机抽，`read_team(tid=0, tier=…)` 只在一个分级里抽；解析前会规范化文本（去行尾空格、剥昵称、丢引擎用不到的元数据行，Nature/IVs 两种顺序都认），然后做数据层面的合法性检查（EV/IV 上限、真实性格或留空、图鉴里该物种及其形态带得起的特性）。
 - **分级**：每套预置队伍按编号属于一个分级（`lib/read_team.py` 的 `PRESET_TIERS`：001–152 是 OU，153–391 是 Ubers，392–501 是 UU）。分级跟的是队伍集，没有对照禁用表（待修清单第 90 条）。一局只用一个分级，双方的随机队伍都从它里面抽。发队伍之前 `Game.give_tier` 定分级：有人按编号指定了预置队伍，就用那套队伍的分级；否则用设置对话框里选的；都没有就随机抽一个。工具里随机配两队也是同一分级（`pool_of_one_tier`），只给一个分级的队伍时，配出来的对局和以前逐局相同。联机时队伍串带着分级（`RANDOM|分级`、`TEXT|分级|base64`），服务器照同一条规则给对局定分级；服务器配对本身不按分级（待修清单第 89 条）。自己放进 `team/` 的队伍文件，编号不在这三段里就不属于任何分级：按编号能加载，但不在对话框任何分级的列表里，工具的随机配对也不用它。
 
@@ -62,19 +62,20 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 一轮从用户提出一个任务开始，到记录完成为止。下面是必须遵守的骨架，格式和细则在 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md)。
 
 1. **范围**：只做本轮要求的事。待修清单里的问题不要顺手修。
-2. **提交和 PR**：改动提交在自己的分支上，经 PR 进 `vibe`，由用户 squash merge：一个功能更新点一个 PR，合并后历史里是一个提交，不直接往 `vibe` 上提交。用户说 commit 才提交，说 push 才推送，说开 PR 才开 PR。只 `git add` 本轮自己的具体路径，不要 `git add -A`，仓库没有 `.gitignore`，工作区里常有几百 MB 的构建产物和缓存。互不相关的改动各开一个 PR；修 bug 的 PR 带上回归测试。
-3. **更新日志**（[`docs/CHANGELOG.md`](docs/CHANGELOG.md)）：本轮每一个 PR，不论是修复、小功能还是局部重写，合并之前都要记一条，按 PR 编号分组，和改动进同一个 PR。
-4. **顺带发现的问题**（不属于本轮任务的 bug、文档错误、坏掉的工具）：不要顺手改掉，也不要只在汇报里提一句就算了。在本轮的汇报里列出来，问用户要不要本轮顺手修掉（单独一个 PR）。
+2. **界面改动两边同步**：对战窗口、对战设置、登录在桌面（PyQt5）和网页（`web/`）各有一份，一份是另一份的移植。改了任何一边的界面，另一边同一轮跟着改、进同一个 PR，不记进待修清单往后推；有意不同的地方只记在 [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) 第 4 节。网页还要能在手机上正常使用。细则见 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 2.1，验收见 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 5.8。
+3. **提交和 PR**：改动提交在自己的分支上，经 PR 进 `vibe`，由用户 squash merge：一个功能更新点一个 PR，合并后历史里是一个提交，不直接往 `vibe` 上提交。用户说 commit 才提交，说 push 才推送，说开 PR 才开 PR。只 `git add` 本轮自己的具体路径，不要 `git add -A`，仓库没有 `.gitignore`，工作区里常有几百 MB 的构建产物和缓存。互不相关的改动各开一个 PR；修 bug 的 PR 带上回归测试。
+4. **更新日志**（[`docs/CHANGELOG.md`](docs/CHANGELOG.md)）：本轮每一个 PR，不论是修复、小功能还是局部重写，合并之前都要记一条，按 PR 编号分组，和改动进同一个 PR。
+5. **顺带发现的问题**（不属于本轮任务的 bug、文档错误、坏掉的工具）：不要顺手改掉，也不要只在汇报里提一句就算了。在本轮的汇报里列出来，问用户要不要本轮顺手修掉（单独一个 PR）。
    - 要修：单独一个 PR，带回归测试，记更新日志。
    - 不修、没答复、没法问（后台运行）：写进 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
    - 它挡住了本轮的任务：算本轮的，单独提交、单独开 PR 修掉再继续，不用等答复。
-5. **只调研、只规划、没有落成代码**：结论和下一步写进 [`docs/plans/`](docs/plans/)（新文件，或者更新已有的），在 [`docs/README.md`](docs/README.md) 登记。调研、方案、实现在同一轮完成的不用进 plans。
-6. **实现之后要删**：
+6. **只调研、只规划、没有落成代码**：结论和下一步写进 [`docs/plans/`](docs/plans/)（新文件，或者更新已有的），在 [`docs/README.md`](docs/README.md) 登记。调研、方案、实现在同一轮完成的不用进 plans。
+7. **实现之后要删**：
    - 修掉了待修清单里的一条：从 `PENDING_ISSUES.md` 删掉这一条，在更新日志里注明原编号。
    - 方案全部实现：把需要长期保留的内容（最终设计、用法）落到正式文档，删掉方案文件，改掉引用它的链接。只实现了一部分的留在 plans，更新状态和下一步。
-7. **里程碑**（[`docs/MILESTONES.md`](docs/MILESTONES.md)）：新的体系或完整的功能块达到可用、全项目级的重构，在更新日志之外另记一条。单个修复、小功能、文档改动不算。
-8. **验收**：见下一节。
-9. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
+8. **里程碑**（[`docs/MILESTONES.md`](docs/MILESTONES.md)）：新的体系或完整的功能块达到可用、全项目级的重构，在更新日志之外另记一条。单个修复、小功能、文档改动不算。
+9. **验收**：见下一节。
+10. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
 
 ## 验收：等价，并且按改动的规模来
 
@@ -100,7 +101,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - **开局定分级不能再抽随机数**：队伍给定的对局（竞技场、采集、录下来要重放的对局）在发队伍之前不能多抽随机数，否则引擎全局的随机序列整体后移，逐局对不上。`SyncGame.run` 只在有玩家自己选队伍时才调 `Game.give_tier`，`pool_of_one_tier` 对只有一个分级的队伍池原样返回。
 - **基准有噪声**：`ai/arena.py` 不是逐局可复现的。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别不下结论。机器忙时计时不可信。
 - **规则问题**以 Pokémon Showdown 的实现和神奇宝贝百科为准。下结论之前回代码核对：引擎比的是数据里的 `name` 字段（`Freeze-Dry` 带连字符），招式名、特性名要照抄；属性相性查 `lib.functions.Attr_Mat`，别凭记忆。
-- **同一份逻辑有多处副本**：`calc_type_buff` 在 `lib/functions.py`、`lib/tool.py`、`lib/tool2.py` 各有一份，旧 AI 的伤害公式 `lib/tool.py` 和 `lib/tool2.py` 也各一份。界面的逻辑在 `main/client_ui.py` 和 `web/`（`battle.js`、`format.js`、`dialogs.js`）各有一份：改了桌面窗口显示什么、对话框问什么，网页要跟着改，`tests/test_web_client_js.py` 只守得住不碰浏览器的那部分。改一处要看另外几处。
+- **同一份逻辑有多处副本**：`calc_type_buff` 在 `lib/functions.py`、`lib/tool.py`、`lib/tool2.py` 各有一份，旧 AI 的伤害公式 `lib/tool.py` 和 `lib/tool2.py` 也各一份。界面的逻辑在 `main/client_ui.py`、`main/team_selection.py` 和 `web/`（`battle.js`、`format.js`、`dialogs.js`、`setup.js`）各有一份：改了桌面窗口显示什么、对话框问什么，网页要跟着改，反过来也一样，进同一个 PR（"每一轮的工作流程"第 2 条）。`tests/test_web_client_js.py` 只守得住不碰浏览器的那部分，网页的观感和操作要另外在浏览器里看，桌面尺寸和手机尺寸都看。改一处要看另外几处。
 - **`Game.get_state` 不是干净的快照**：能力值可能是上一次 `calc_stat()` 留下的旧值；`stat_lv`、`vstatus` 和 `env` 里的几个字段是引擎对象的引用（待修清单第 16、71 条）。
 - **预置队伍**：`*-Gmax` 形态的体重是 0，按体重算威力的招式会除零（待修清单第 3 条）；八种专属 Z 石不在引擎的 Z 石表里，带它们的队伍（37、138 号等）Z 招式永远点不出来（待修清单第 82 条）；Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具在引擎里没有任何效果（待修清单第 84 条）；ubers 预置里有 Primal/Necrozma 形态，形态条目自带对应数值可以直接打，但原初回归/Ultra Burst 没有机制，宝珠和 Ultranecrozium Z 是死道具。
 - **多进程的长任务**用 `ai/league.py` 的 `run_jobs`，不要用 `multiprocessing.Pool.map`：工作进程一旦退出，`map` 会永远等下去。

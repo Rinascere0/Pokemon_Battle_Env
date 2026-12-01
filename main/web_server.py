@@ -14,9 +14,11 @@ One HTTP port carries three things:
   so the battle is played on this machine by ``Game(mode='1p')``, the way
   ``Client.start_local_battle`` plays it in the desktop client.
 
-Four small HTTP endpoints do what the dialogs of the desktop client do in Python:
-parsing and previewing a team (``/api/team/preview``, ``/api/team/check``), saving a
-replay in the format of the desktop client (``/api/replay/save``) and opening one
+Small HTTP endpoints do what the dialogs of the desktop client do in Python, each by
+calling the function the dialog calls: checking and previewing a team
+(``/api/team/preview``, ``main.team_preview.check_team``) and listing the preset teams for
+the browser of the setup dialog (``/api/presets``, ``main.team_browser.load_presets``);
+saving a replay in the format of the desktop client (``/api/replay/save``) and opening one
 (``/api/replay/open``).
 
 Only the standard library is needed.  ``python main/web_server.py`` serves the page
@@ -56,16 +58,20 @@ import zipfile
 from datetime import datetime
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
+from data.pokedex import pokedex
 from lib.const import Color, WeatherNames, names, upper_stat
+from lib.functions import pkm_to_key
 from lib.read_team import (
-    TIERS, TIER_LABELS, TeamParseError, legality_errors, list_preset_team_ids, parse_team_sheet,
-    preset_team_path,
+    TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path,
 )
 from main.game import AI_LEVELS, Game
-from main.team_selection import (
-    AI_LEVEL_LABELS, TeamChoice, describe_team,
+from main.team_browser import TAGS, load_presets
+from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
+from main.team_preview import (
+    STATS, STATUS_UNCHECKED, STATUS_VALID, check_team, describe_check, dex_key, gender_symbol,
+    mega_form, nature_text, sheet_heads, stat_line,
 )
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
@@ -208,6 +214,92 @@ def connect_error(e):
 
 def _is_int(value):
     return type(value) is int             # not bool, which is an int in Python
+
+
+def _preset_text(tid):
+    """The text of preset ``tid`` (``team/NNN_slug.txt``), or None when there is no such preset
+    or it cannot be read."""
+    try:
+        with open(preset_team_path(tid), 'r', encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except (OSError, TeamParseError):
+        return None
+
+
+def _set_json(pkm, problems, head, sprite):
+    """One place of the team preview as the page shows it: what ``PokemonCard.show_pokemon``
+    and ``PokemonDetail.show_pokemon`` show of the Pokémon the engine builds from the set.
+    ``head`` is ``(species, gender mark)`` as the text writes the set; ``sprite`` is
+    ``WebServer.sprite_url``, which says where its sprite is served from."""
+    form = mega_form(pkm)
+    return {
+        'name': pkm.name,
+        'sprite': sprite(pkm.name),
+        'item': pkm.item,
+        'ability': pkm.ability,
+        'nature': pkm.nature,
+        'nature_text': nature_text(pkm),
+        'gender': gender_symbol(pkm, head[1] if head else None),
+        'lv': pkm.lv,
+        'types': list(pkm.base_attr),
+        'written': head[0] if head else None,      # the species as the text names it (Mawile-Mega)
+        'problems': list(problems),
+        'evs': {key: int(value or 0) for key, value in (pkm.evs or {}).items()},
+        'ivs': {key: int(value or 0) for key, value in (pkm.ivs or {}).items()},
+        'stats': {key: int(round((pkm.base_stats or {}).get(key) or 0)) for key, _ in STATS},
+        'moves': [_move_json(info) for info in pkm.move_infos],
+        'mega': None if form is None else {
+            'form': form, 'item': pkm.item, 'stats': stat_line(pokedex[dex_key(form)].get('baseStats')),
+            'sprite': sprite(form)},
+    }
+
+
+def _move_json(info):
+    """One move of the detail: its name, its type (for the tag) and the line beside the name
+    (``PokemonDetail.show_pokemon``: 物理 · 威力 90 · 命中 100)."""
+    power = info.get('basePower') or 0
+    accuracy = info.get('accuracy')
+    return {
+        'name': info.get('name'), 'type': info.get('type'),
+        'meta': '%s · 威力 %s · 命中 %s' % (
+            {'Physical': '物理', 'Special': '特殊'}.get(info.get('category'), '变化'),
+            power if power else '—', accuracy if isinstance(accuracy, (int, float)) else '—'),
+    }
+
+
+def check_json(check, sprite, heads=()):
+    """A checked team (``main.team_preview.TeamCheck``) for the page: how its check went, each
+    of its places, and its issues placed as the dialog's status line names them.  A place is
+    ``{"pokemon": …}`` (what the engine builds from the set), ``{"problem": …}`` for a set that
+    could not be read, or None for one that is not there.  ``sprite`` is
+    ``WebServer.sprite_url``."""
+    sets = []
+    for slot, (pkm, problem) in enumerate(check.sets):
+        if pkm is None:
+            sets.append({'problem': str(problem)} if problem is not None else None)
+        else:
+            sets.append({'pokemon': _set_json(pkm, check.problems_at(slot),
+                                              heads[slot] if slot < len(heads) else None, sprite)})
+    return {
+        'status': check.status,
+        'built': check.built,
+        'reason': check.reason,
+        'issues': [{'code': issue.code, 'slot': issue.slot, 'message': issue.message, 'where': issue.where}
+                   for issue in check.issues],
+        'sets': sets,
+    }
+
+
+def team_problem(text):
+    """Why no battle may start from the team text ``text``, as the setup dialog decides it
+    before it accepts (``main.team_preview.check_team``: a team passes its check or it is
+    refused, #25), else None."""
+    check = check_team(text)
+    if check.status == STATUS_VALID:
+        return None
+    if check.status == STATUS_UNCHECKED:
+        return check.reason
+    return '; '.join(issue.message for issue in check.issues) or 'the team did not pass its check'
 
 
 # ---------------------------------------------------------------------------
@@ -578,7 +670,8 @@ class LocalBattle(object):
 
     def start_local_battle(self, team_choice=None, ai_level=None, rematch=False):
         """``Client.start_local_battle``, behind what the setup dialog checks before it
-        accepts (the team parses, the level is one on offer): a page could send anything."""
+        accepts (the team passed its check, the level is one on offer): a page could send
+        anything."""
         if rematch:
             old = self.game
             if old is None:
@@ -646,7 +739,10 @@ class LocalBattle(object):
 def team_choice(obj):
     """The team a page sends for a local battle, as ``TeamChoice``, or None when it is none.
     Only what the setup dialog would have let through gets through here: the tier is one of
-    ``TIERS`` or none."""
+    ``TIERS`` or none, a preset is one there is, and the team passed the check the dialog
+    makes before it accepts (``team_problem``).  A random team may name the preset the dialog
+    drew and showed (``preset_id``): the battle plays it when the game is of its tier, as the
+    desktop client does (``main.ui_player.myPlayer.apply_team_choice``)."""
     if not isinstance(obj, dict):
         return None
     mode = obj.get('mode')
@@ -654,15 +750,16 @@ def team_choice(obj):
     if tier is not None and tier not in TIERS:
         return None
     if mode == 'random':
-        return TeamChoice(mode='random', tier=tier)
+        drawn = obj.get('preset_id')
+        if drawn is not None and (not _is_int(drawn) or team_problem(_preset_text(drawn)) is not None):
+            return None
+        return TeamChoice(mode='random', preset_id=drawn, tier=tier)
     if mode == 'preset':
         preset = obj.get('preset_id')
-        if not _is_int(preset) or preset not in list_preset_team_ids():
+        if not _is_int(preset):
             return None
-        try:
-            with open(preset_team_path(preset), 'r', encoding='utf-8', errors='replace') as f:
-                text = f.read()                # what does not parse is refused, as in the dialog
-        except (OSError, TeamParseError):
+        text = _preset_text(preset)                   # what does not pass the check is refused, as in the dialog
+        if text is None:
             return None
     elif mode == 'text':
         text = obj.get('showdown_text')
@@ -671,9 +768,7 @@ def team_choice(obj):
         preset = None
     else:
         return None
-    try:
-        parse_team_sheet(text)
-    except TeamParseError:
+    if team_problem(text) is not None:
         return None
     if preset is not None:
         return TeamChoice(mode='preset', preset_id=preset, tier=tier)
@@ -790,6 +885,11 @@ class _RequestHandler(BaseHTTPRequestHandler):
                     self._json(None, head=head, packed=self.web.moves_gzipped())
                 else:
                     self._json(self.web.moves(), head=head)
+            elif path == '/api/presets':
+                if self._accepts_gzip():
+                    self._json(None, head=head, packed=self.web.presets_gzipped())
+                else:
+                    self._json(self.web.presets(), head=head)
             elif path.startswith('/api/'):
                 self._fail(404, 'no such endpoint', head)
             elif path.startswith('/assets/'):
@@ -807,7 +907,6 @@ class _RequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         handlers = {'/api/team/preview': self.web.team_preview,
-                    '/api/team/check': self.web.team_check,
                     '/api/replay/save': self.web.replay_save,
                     '/api/replay/open': self.web.replay_open}
         try:
@@ -876,9 +975,10 @@ class WebServer(object):
         self._http = None
         self._thread = None
         self._links = set()
-        self._lock = threading.RLock()         # _links, _pve, _icons, _moves and the gzip cache
+        self._lock = threading.RLock()         # _links, _pve, _icons, _sprites, _moves, the gzip cache
         self._pve = 0
         self._icons = None                     # name -> bytes, read from icon.zip on first use
+        self._sprites = None                   # the names of the files under pkm/, listed once
         self._moves = None                     # the move table, plain and gzipped
         self._gzip_cache = {}
 
@@ -986,6 +1086,11 @@ class WebServer(object):
                      for name in TIERS],
             'ai_levels': list(AI_LEVELS),
             'ai_labels': dict(AI_LEVEL_LABELS),
+            # what the setup dialog says of each level: its name on the list and the note under it
+            'ai_names': dict(AI_LEVEL_NAMES),
+            'ai_notes': dict(AI_LEVEL_NOTES),
+            # the tags the presets are filtered by, in the order the dialog offers them
+            'preset_tags': list(TAGS),
             'color': dict(Color),
             'upper_stat': dict(upper_stat),
             'weather_names': dict(WeatherNames),
@@ -1022,8 +1127,27 @@ class WebServer(object):
             self.moves()
             return self._moves[1]
 
+    def presets(self):
+        """What the browser of the preset teams shows of each preset
+        (``main.team_browser.load_presets``, as the desktop dialog lists them): its name, its
+        six species with the icon of each as the assets have it (``icon_url``), and its tags,
+        by preset id.  Read from ``team/`` each time it is asked for, so a preset added while
+        the server runs is on the list as well."""
+        table = {}
+        for preset in load_presets(list_preset_team_ids()):
+            table[preset.tid] = {'label': preset.label, 'slug': preset.slug, 'file': preset.file,
+                                 'species': preset.species,
+                                 'icons': [self.icon_url(name) for name in preset.species],
+                                 'tags': preset.tags, 'named': sorted(preset.named), 'tier': preset.tier}
+        return table
+
+    def presets_gzipped(self):
+        # not kept from one request to the next: see presets()
+        return gzip.compress(json.dumps(self.presets(), ensure_ascii=False).encode('utf-8'), 6)
+
     def _team_text(self, body):
-        """``TeamSelectionDialog._team_text``: the Showdown text chosen, or why there is none."""
+        """``TeamSelectionDialog._team_text``: the Showdown text the source points at, or why
+        there is none (a preset that is not one of this repository's, or cannot be read)."""
         if body.get('mode') == 'preset':
             preset = body.get('preset')
             if not _is_int(preset) or preset not in list_preset_team_ids():
@@ -1040,47 +1164,23 @@ class WebServer(object):
             return None, '队伍文本太长'
         return text, None
 
-    @staticmethod
-    def _parse_preview(text):
-        """``TeamSelectionDialog._show_parse_preview``: what the preview shows, or None to clear it."""
-        if not text or not text.strip():
-            return None
-        try:
-            pkms = parse_team_sheet(text)
-        except TeamParseError as e:
-            return '解析失败:\n' + str(e)
-        problems = legality_errors(pkms)       # what the engine would load, but the rules do not allow
-        lines = ['解析成功（6 只）' + ('，已通过合法性检查' if not problems else '') + ':']
-        lines += describe_team(pkms)
-        for problem in problems:
-            lines.append('    合法性警告: ' + problem)
-        return '\n'.join(lines)
-
     def team_preview(self, handler):
-        """POST ``{"mode": "preset"|"text", "preset": id, "text": str}``: the team preview of a tab."""
+        """POST ``{"mode": "preset"|"text", "preset": id, "text": str}``: the team the setup
+        dialog previews, checked the one way the desktop dialog checks a team
+        (``main.team_preview.check_team``).  ``{"text", "check", "text_view"}``: what was
+        checked, how its check went with each of its places (``check_json``), and the text
+        view of it (``describe_check``); ``{"error"}`` when a preset cannot be read."""
         body = handler._json_body(MAX_TEAM_TEXT * 4)
         if body is None:
             return
-        text, placeholder = self._team_text(body)
-        shown = None
-        if placeholder is None:
-            shown = self._parse_preview(text)
-            if shown is None:
-                placeholder = '还没有队伍文本。'
-        handler._json({'text': shown or '', 'placeholder': placeholder})
-
-    def team_check(self, handler):
-        """POST the same: why the team cannot start a battle (``_on_ok``), None when it can."""
-        body = handler._json_body(MAX_TEAM_TEXT * 4)
-        if body is None:
+        text, error = self._team_text(body)
+        if error is not None:
+            handler._json({'error': error})
             return
-        text, problem = self._team_text(body)
-        if problem is None:
-            try:
-                parse_team_sheet(text)             # raises on anything the engine cannot load
-            except TeamParseError as e:
-                problem = str(e)
-        handler._json({'problem': problem})
+        check = check_team(text)
+        heads = sheet_heads(text) if check.built else []
+        handler._json({'text': text, 'check': check_json(check, self.sprite_url, heads),
+                       'text_view': describe_check(check, [head[1] for head in heads])})
 
     def replay_save(self, handler):
         """POST ``{"snapshots": [...]}``: a replay, written as the desktop client writes it."""
@@ -1169,6 +1269,47 @@ class WebServer(object):
             self._send_file(handler, path, kind, 'public, max-age=86400', (), head)
             return
         handler._reply(404, 'Not found\n', head=head)
+
+    # ---- the art the page shows ---------------------------------------------------------
+    # Where the page finds the art of a Pokémon, so that it does not have to guess at a file
+    # for every form: found as the desktop dialog finds it (``main.team_art.sprite_path`` and
+    # ``mini_icon``), a form without art of its own (Gastrodon-East) getting that of its species.
+
+    def _sprite_files(self):
+        with self._lock:
+            if self._sprites is None:
+                try:
+                    self._sprites = set(os.listdir(self._asset_root('pkm')))
+                except OSError:                # the assets are not there
+                    self._sprites = set()
+            return self._sprites
+
+    def sprite_url(self, name):
+        """Where the front sprite of ``name`` is served from (``/assets/pkm/<name>.gif``), or
+        None when the assets have none."""
+        fname = str(name).replace(' ', '-').lower() + '.gif'
+        if fname not in self._sprite_files():
+            fname = str(name).rsplit('-', 1)[0].replace(' ', '-').lower() + '.gif'
+            if fname not in self._sprite_files():
+                return None
+        return 'assets/pkm/' + quote(fname)
+
+    def icon_url(self, name):
+        """Where the small icon of ``name`` is served from (``/assets/icon/<key>.png``), or
+        None when the assets have none that is a picture (``icon.zip`` holds a few files that
+        are not PNGs: the desktop dialog shows no icon for those either)."""
+        key = pkm_to_key(name)
+        if not self._is_icon(key):
+            if '-' not in str(name):
+                return None
+            key = pkm_to_key(str(name).rsplit('-', 1)[0])
+            if not self._is_icon(key):
+                return None
+        return 'assets/icon/' + key + '.png'
+
+    def _is_icon(self, key):
+        data = self._icon(key + '.png')
+        return data is not None and data.startswith(b'\x89PNG\r\n\x1a\n')
 
     def _icon(self, name):
         """A switch icon out of ``icon.zip``, read into memory once.  The desktop client

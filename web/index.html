@@ -7,6 +7,7 @@
 <link rel="icon" href="assets/avatar.png" type="image/png">
 <link rel="stylesheet" href="client.css">
 <link rel="stylesheet" href="dialogs.css">
+<link rel="stylesheet" href="setup.css">
 </head>
 <body>
 
@@ -24,69 +25,90 @@
 </div>
 
 <!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
-     where Qt places it, in the order Qt stacks them. -->
+     where Qt places it, in the order Qt stacks them.  The widgets lie in four regions (#actions,
+     #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
+     its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
+     exactly as the window's own; on a phone (the end of client.css) each is a block of its
+     own, and nothing else in the page changes. -->
 <div id="stage" class="hidden">
   <div id="window" class="client-root">
-    <button id="connect_button" class="action hidden">Connect</button>
-    <button id="surrender_button" class="action">Forfeit</button>
-    <button id="rematch_button" class="action" disabled>Rematch</button>
-    <button id="replay_button" class="action" disabled>Replay</button>
-    <button id="load_replay_button" class="action">Load</button>
-
-    <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""></div>
-    <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
-    <div id="cond_panel" class="cond-panel">
-      <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
-      <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
-      <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
+    <div id="actions" class="region">
+      <button id="connect_button" class="action hidden">Connect</button>
+      <button id="surrender_button" class="action">Forfeit</button>
+      <button id="rematch_button" class="action" disabled>Rematch</button>
+      <button id="replay_button" class="action" disabled>Replay</button>
+      <button id="load_replay_button" class="action">Load</button>
     </div>
 
-    <div id="myPivot" class="pivot"><img alt=""></div>
-    <div id="myPivotCaption" class="field-caption"></div>
-    <div id="myPivotBadges" class="pkm-badges hidden"></div>
-    <div id="myPivotMaxHP" class="hp-track"></div>
-    <div id="myPivotHP" class="hp-bar"></div>
-    <div id="myPivotPct" class="hp-pct"></div>
+    <div id="field" class="region">
+      <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""></div>
 
-    <div id="foePivot" class="pivot"><img alt=""></div>
-    <div id="foePivotCaption" class="field-caption"></div>
-    <div id="foePivotBadges" class="pkm-badges hidden"></div>
-    <div id="foePivotMaxHP" class="hp-track"></div>
-    <div id="foePivotHP" class="hp-bar"></div>
-    <div id="foePivotPct" class="hp-pct"></div>
+      <div id="myPivot" class="pivot"><img alt=""></div>
+      <div id="myInfo" class="pkm-info mine">
+        <div id="myPivotBadges" class="pkm-badges hidden"></div>
+        <div id="myPivotCaption" class="field-caption"></div>
+        <div id="myHP" class="hp-group">
+          <div id="myPivotMaxHP" class="hp-track"></div>
+          <div id="myPivotHP" class="hp-bar"></div>
+          <div id="myPivotPct" class="hp-pct"></div>
+        </div>
+      </div>
 
-    <div id="round_label" class="round-badge"></div>
-    <div id="prompt_label" class="turn-prompt hidden"></div>
-    <div id="left_margin" class="side-vignette"></div>
-    <div id="right_margin" class="side-vignette"></div>
+      <div id="foePivot" class="pivot"><img alt=""></div>
+      <div id="foeInfo" class="pkm-info foe">
+        <div id="foePivotBadges" class="pkm-badges hidden"></div>
+        <div id="foePivotCaption" class="field-caption"></div>
+        <div id="foeHP" class="hp-group">
+          <div id="foePivotMaxHP" class="hp-track"></div>
+          <div id="foePivotHP" class="hp-bar"></div>
+          <div id="foePivotPct" class="hp-pct"></div>
+        </div>
+      </div>
 
-    <div id="mypkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="mypkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="mypkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="mypkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="mypkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="mypkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="round_label" class="round-badge"></div>
+      <div id="prompt_label" class="turn-prompt hidden"></div>
+      <div id="left_margin" class="side-vignette"></div>
+      <div id="right_margin" class="side-vignette"></div>
 
-    <button id="move_0" class="move"></button>
-    <button id="move_1" class="move"></button>
-    <button id="move_2" class="move"></button>
-    <button id="move_3" class="move"></button>
-    <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
-    <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
+      <div id="mypkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="mypkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="mypkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="mypkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="mypkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="mypkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+      <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    </div>
 
-    <div id="switch_title" class="switch-title">SWITCH</div>
-    <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <div id="controls" class="region">
+      <button id="move_0" class="move"></button>
+      <button id="move_1" class="move"></button>
+      <button id="move_2" class="move"></button>
+      <button id="move_3" class="move"></button>
+      <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
+      <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
+
+      <div id="switch_title" class="switch-title">SWITCH</div>
+      <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+      <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+      <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+      <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+      <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+      <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    </div>
+
+    <div id="side" class="region">
+      <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
+      <div id="cond_panel" class="cond-panel">
+        <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
+        <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
+        <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -98,6 +120,7 @@
 <script src="battle.js"></script>
 <script src="dialogs.js"></script>
 <script src="net.js"></script>
+<script src="setup.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

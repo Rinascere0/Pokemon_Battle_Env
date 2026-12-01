@@ -65,28 +65,8 @@
     }
   };
 
-  // ---- the thumbnails: the first frame of a sprite, stretched to 45x45 as Qt stretches it ----
-
-  var firstFrames = {};
-
-  function firstFrame(url) {
-    if (!firstFrames[url]) {
-      firstFrames[url] = new Promise(function (resolve) {
-        var img = new Image();
-        img.onload = function () {
-          if (root.createImageBitmap) {
-            root.createImageBitmap(img).then(function (bitmap) { resolve(bitmap); },
-                                            function () { resolve(img); });
-          } else {
-            resolve(img);
-          }
-        };
-        img.onerror = function () { resolve(null); };
-        img.src = url;
-      });
-    }
-    return firstFrames[url];
-  }
+  // ---- the thumbnails: the first frame of a sprite (U.firstFrame), stretched to 45x45 as Qt
+  // stretches it ----
 
   function drawThumb(canvas, url, faint) {
     var key = url + (faint ? '#faint' : '');
@@ -94,7 +74,7 @@
     canvas._drawn = key;
     var ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    firstFrame(url).then(function (bitmap) {
+    U.firstFrame(url).then(function (bitmap) {
       if (canvas._drawn !== key || !bitmap) return;
       ctx.globalAlpha = faint ? 75 / 255 : 1;   // get_faint_pkm_mini(opacity=75)
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
@@ -112,6 +92,10 @@
     this.z_mask = [false, false, false, false];
     this.move_mask = [false, false, false, false];
     this._move_colors = [null, null, null, null];   // type colour of each move button as last shown
+    this.compact = false;                           // laid out for a phone, not as the client's fixed window
+    this._slot_lines = [];                          // what each switch slot was last given, to size again
+    this._badge_of = {my: null, foe: null};         // the Pokémon whose badges are shown (to place them again)
+    this._caption_of = {my: null, foe: null};       // and whose name tags
 
     this._replay_snapshots = [];
     this._replay_auto_saved = false;
@@ -216,6 +200,7 @@
       this.pkm_switch[i].disabled = true;
       this.pkm_switch[i].classList.remove('bold');
       this.slot_text[i].textContent = '';
+      this._slot_lines[i] = null;
       this.slot_icon[i].removeAttribute('src');
       this._style_slot(this.pkm_switch[i], '145,153,161');
     }
@@ -602,7 +587,10 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    if (PBE.app) PBE.app.fit();
+    if (PBE.app) {
+      PBE.app.fit();                                  // may be another layout than the one before this window
+      this.compact = !!(PBE.app.compact && PBE.app.compact());
+    }
   };
 
   ClientUI.prototype._move_click = function (item) {
@@ -674,13 +662,37 @@
     this.prompt_label.style.color = look[0];
     this.prompt_label.style.borderColor = look[1];
     this.prompt_label.style.backgroundColor = look[2];
-    var pt = 10;
+    // The label is 270 wide.  Laid out for a phone it is as wide as its row and starts at nine
+    // points: that row it measures itself (while it is shown; hidden it has no width).
+    var pt = this.compact ? 9 : 10;
+    var room = this.compact && !this.prompt_label.classList.contains('hidden') ? this.prompt_label.offsetWidth : 270;
     while (true) {
       this.prompt_label.style.fontSize = U.ptPx(pt) + 'px';
-      if (U.measure(p.text, U.fontOf(this.prompt_label)) + 22 <= 270 || pt <= 7) break;
+      if (U.measure(p.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
       pt -= 0.5;
     }
     this._prompt_pt = pt;
+  };
+
+  // fit() laid the window out another way, or the screen turned: what was written for the room
+  // it had is written again for the room it has.  The states are not looked at again for it.
+  ClientUI.prototype.relayout = function () {
+    var self = this, i;
+    this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
+    for (i = 0; i < this.pkm_switch.length; i++) {
+      if (this._slot_lines[i]) this._set_switch_slot_text(this.pkm_switch[i], this._slot_lines[i][0], this._slot_lines[i][1]);
+    }
+    this._apply_field_caption_label(this.myPivotCaption, this._caption_of.my);
+    this._apply_field_caption_label(this.foePivotCaption, this._caption_of.foe);
+    this._set_pivot_badges(this.myPivotBadges, this._badge_of.my);
+    this._set_pivot_badges(this.foePivotBadges, this._badge_of.foe);
+    this._refresh_prompt();
+    // the bars are so many pixels of a track whose width may have changed
+    ['my', 'foe'].forEach(function (side) {
+      var shown = side === 'my' ? self._prev_my_field_key : self._prev_foe_field_key;
+      var running = side === 'my' ? self._hp_anim_my : self._hp_anim_foe;
+      if (shown !== null && running === null) self._stop_hp_anim(side, true);
+    });
   };
 
   // ---- the HP bars ----------------------------------------------------------------------
@@ -689,7 +701,8 @@
 
   ClientUI.prototype._hp_apply_bar = function (side, track, bar, hp_perc, rgb, update_pct_label) {
     bar.classList.remove('hidden');
-    var w = clamp01(hp_perc) * 150;
+    // the track is 150 wide, as the client's is; laid out for a phone it is as wide as its column
+    var w = clamp01(hp_perc) * track.offsetWidth;
     bar.style.backgroundColor = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',220)';
     bar.style.width = U.pyRoundInt(w) + 'px';
     if (!update_pct_label) return;
@@ -1019,10 +1032,10 @@
 
     // show my mini teams
     for (i = 0; i < my_pkms.length; i++) {
-      var mine = my_pkms[i];
+      var mine = my_pkms[i], hp_line = U.pyStr(mine.hp) + '/' + U.pyStr(mine.maxhp);
       this.pkm_switch[i].classList.remove('bold');
-      this._set_switch_slot_text(this.pkm_switch[i], mine.name,
-                                 U.pyStr(mine.hp) + '/' + U.pyStr(mine.maxhp));
+      this._slot_lines[i] = [mine.name, hp_line];
+      this._set_switch_slot_text(this.pkm_switch[i], mine.name, hp_line);
       drawThumb(this.mypkm_mini[i].firstElementChild, spriteUrl(mine.name), !mine.alive);
       U.setTip(this.mypkm_mini[i], this.pkm_to_tip(mine));
     }
@@ -1066,8 +1079,22 @@
     // What the slot spends on everything but its widest line of text.  The client measures
     // it with a short name (its size hint is capped for long texts): the padding and the
     // border (26), the 38px icon and the 4px after it, less what the bearings spare.
-    var rest = 68 + Math.max(lineWidth('M'), lineWidth(hp_line)) - Math.max(ink('M'), ink(hp_line));
-    var room = 156 - rest;
+    var slot_width = 156, chrome = 26, icon_room = 38, icon_after = 4;
+    if (this.compact) {
+      // Laid out for a phone the slot is as wide as its column, with a smaller icon: the same
+      // parts, read off the slot as it is styled (an icon not yet loaded is taken for the most
+      // it can be).
+      var style = root.getComputedStyle(button), icon = this.slot_icon[index];
+      var limit = parseFloat(root.getComputedStyle(icon).maxWidth) || 38;
+      slot_width = button.offsetWidth;
+      chrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+        .reduce(function (sum, part) { return sum + (parseFloat(style[part]) || 0); }, 0);
+      icon_room = Math.min(limit, icon.naturalWidth || limit);
+      icon_after = parseFloat(root.getComputedStyle(icon.parentNode).marginRight) || 0;
+    }
+    var rest = chrome + icon_room + icon_after +
+      Math.max(lineWidth('M'), lineWidth(hp_line)) - Math.max(ink('M'), ink(hp_line));
+    var room = slot_width - rest;
     var shown = name;
     if (ink(name) > room) shown = U.elide(name, Math.max(room, 1), advance);
     txt.textContent = shown + '\n' + hp_line;
@@ -1091,7 +1118,15 @@
     plain = plain.join('   ');
     var font = U.fontOf(label);
     var width = function (text) { return U.measure(text, font); };
-    var avail = snug ? label._max_w - 20 : label.clientWidth - 6;
+    // where the pill may be: at its anchor, as wide as _max_w, never past _right_limit.  Laid
+    // out for a phone it sits in the column of the name, as wide as that column is.
+    var max_w = label._max_w, anchor = label._anchor_x, right_limit = label._right_limit;
+    if (snug && this.compact) {
+      max_w = label.parentNode.clientWidth;
+      anchor = 0;
+      right_limit = null;
+    }
+    var avail = snug ? max_w - 20 : label.clientWidth - 6;
     var text;
     if (U.inkWidth(plain, font) + 12 <= avail) {          // QFontMetrics::boundingRect().width()
       text = F.tokensHtml(tokens);
@@ -1100,9 +1135,9 @@
     }
     label.innerHTML = text;
     if (snug) {
-      var w = Math.min(label._max_w, this._pill_width(tokens, font));
-      var x = label._anchor_x;
-      if (label._right_limit !== null) x = Math.min(x, label._right_limit - w);
+      var w = Math.min(max_w, this._pill_width(tokens, font));
+      var x = anchor;
+      if (right_limit !== null) x = Math.min(x, right_limit - w);
       label.style.left = x + 'px';
       label.style.width = w + 'px';
       label.classList.remove('hidden');
@@ -1131,6 +1166,7 @@
 
   // Status / stat stages / volatiles of the Pokémon on the field, or none.
   ClientUI.prototype._set_pivot_badges = function (label, pkm) {
+    this._badge_of[label === this.myPivotBadges ? 'my' : 'foe'] = pkm || null;
     this._set_tokens_label(label, pkm ? F.pivotTokens(pkm) : [], '', true);
   };
 
@@ -1138,6 +1174,7 @@
   // tag is a fixed 150px wide: a name that does not fit is elided, while its gender and
   // level always stay, and the tag's tooltip carries the whole text.
   ClientUI.prototype._apply_field_caption_label = function (label, pkm) {
+    this._caption_of[label === this.myPivotCaption ? 'my' : 'foe'] = pkm || null;
     if (!pkm) {
       label.classList.add('off');
       label.textContent = '';

@@ -23,7 +23,7 @@
   --pt-16: 21px;
 }
 
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; overscroll-behavior: none; }   /* a pull on a phone scrolls the window, not the page */
 body {
   background: #0b0d14;
   font: var(--pt-9) var(--ui);
@@ -42,7 +42,10 @@ button {
   outline: none;
   text-align: center;
   background-clip: padding-box;
+  touch-action: manipulation;                 /* a phone: no wait for a second tap that will not come */
+  -webkit-tap-highlight-color: transparent;
 }
+img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows its tooltip, not a menu */
 .hidden { display: none !important; }
 
 /* ---- where the window stands: centred on the screen, as init_ui() puts it ------------ */
@@ -62,7 +65,14 @@ button {
   background-color: #1f2230;
   transform-origin: center center;
 }
-#window > * { position: absolute; box-sizing: border-box; }
+/* The four regions, and the group of one Pokémon's name, badges and HP bar (index.html), are
+   no box of their own on a desk (display: contents): their widgets are placed in the window
+   and where Qt places them, as if they were the window's own children, which is what they were
+   before there were regions.  (A box of their own, a transparent layer over the window, would
+   do as well to the eye, but the browser then draws the text of the window without its
+   subpixel antialiasing.)  On a phone each is laid out as a block (the end of this file). */
+.region, .pkm-info, .hp-group { display: contents; }
+.region > *, .pkm-info > *, .hp-group > * { position: absolute; box-sizing: border-box; }
 
 /* ---- the five buttons of the left column -------------------------------------------- */
 /* QPushButton#ConnectBtn / #SurrenderBtn / #RematchBtn / #ReplayBtn / #LoadReplayBtn */
@@ -330,3 +340,187 @@ button {
 #pkm_switch_3 { left: 612px; }
 #pkm_switch_4 { left: 780px; }
 #pkm_switch_5 { left: 948px; }
+
+/* ============================================================================================
+   A phone.  The client's window is one fixed 1130 x 720: on a screen that has room for a desk's
+   window (app.js fit(): 960 x 560 at least) that is what is shown, scaled down where it is
+   smaller than that.  Smaller, the same widgets are laid out another way, and nothing else
+   changes: the window is still ClientUI and is handed the same messages.  Which layout is on,
+   <html data-layout="..."> says (fit() writes it, so the two cannot disagree):
+
+     "tall"  the screen is taller than it is wide: one column.  The round and what to do, the
+             field with a team's thumbnails down either edge (as on a desk), the moves with Mega
+             and Z-Move, the six to switch to in three columns of two, the buttons, the log with
+             the conditions under it.  What does not fit is scrolled (the log is the last).
+     "wide"  a phone on its side: the field on the left, the buttons, the moves, the team and the
+             log on the right.
+
+   Sizes here are whole pixels for a finger and a phone's screen, not Qt's points.  A rule with
+   #window in it outranks the rules above, which place the same widgets by id.
+   ============================================================================================ */
+
+/* ---- both layouts: the layers become blocks, their widgets flow ------------------------ */
+
+[data-layout="tall"] #window .region, [data-layout="tall"] #window .pkm-info, [data-layout="tall"] #window .hp-group,
+[data-layout="wide"] #window .region, [data-layout="wide"] #window .pkm-info, [data-layout="wide"] #window .hp-group {
+  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
+}
+[data-layout="tall"] #window .region > *, [data-layout="tall"] #window .pkm-info > *, [data-layout="tall"] #window .hp-group > *,
+[data-layout="wide"] #window .region > *, [data-layout="wide"] #window .pkm-info > *, [data-layout="wide"] #window .hp-group > * {
+  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
+}
+/* not the fixed 1130 x 720 any more: as wide as the screen (up to the layout's most), as tall,
+   and scrolled inside where its content is taller */
+[data-layout="tall"] #window, [data-layout="wide"] #window {
+  box-sizing: border-box; width: 100%; height: auto; align-self: stretch;
+  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+[data-layout="tall"] #window .region, [data-layout="wide"] #window .region { display: flex; flex-direction: column; gap: 6px; }
+[data-layout="tall"] #window .action, [data-layout="wide"] #window .action { flex: 1 1 0; min-width: 0; font-size: 13px; padding: 2px 4px; }
+
+/* the field: the round and what to do on top; a team's six thumbnails down either edge; between
+   them the other side's name, badges and HP, then its sprite, and below that one's own */
+[data-layout="tall"] #window #field, [data-layout="wide"] #window #field {
+  display: grid; gap: 0 2px; overflow: hidden; border-radius: 12px; flex: none;
+  grid-template-columns: 28px minmax(150px, auto) minmax(0, 1fr) 28px;
+}
+[data-layout="tall"] #window #bg, [data-layout="wide"] #window #bg { grid-area: 2 / 1 / 8 / 5; border-radius: 0; }
+[data-layout="tall"] #window #bg img, [data-layout="wide"] #window #bg img { left: 0; top: 0; width: 100%; height: 100%; }
+[data-layout="tall"] #window .side-vignette, [data-layout="wide"] #window .side-vignette { height: auto; }
+[data-layout="tall"] #window #left_margin, [data-layout="wide"] #window #left_margin { grid-area: 2 / 1 / 8 / 2; }
+[data-layout="tall"] #window #right_margin, [data-layout="wide"] #window #right_margin { grid-area: 2 / 4 / 8 / 5; }
+[data-layout="tall"] #window .round-badge, [data-layout="wide"] #window .round-badge {
+  grid-area: 1 / 1 / 2 / 3; height: 30px; margin: 2px 0 0 2px; padding: 0 10px; font-size: 15px;
+  justify-content: flex-start; border-radius: 8px; align-self: start; white-space: nowrap;
+}
+[data-layout="tall"] #window .turn-prompt, [data-layout="wide"] #window .turn-prompt {
+  grid-area: 1 / 3 / 2 / 5; height: 30px; margin: 2px 2px 0 0; padding: 0 6px; border-radius: 8px; align-self: start;
+}
+[data-layout="tall"] #window #foeInfo, [data-layout="wide"] #window #foeInfo { grid-area: 2 / 2 / 5 / 3; }
+[data-layout="tall"] #window #foePivot, [data-layout="wide"] #window #foePivot { grid-area: 2 / 3 / 5 / 4; }
+[data-layout="tall"] #window #myInfo, [data-layout="wide"] #window #myInfo { grid-area: 5 / 2 / 8 / 3; }
+[data-layout="tall"] #window #myPivot, [data-layout="wide"] #window #myPivot { grid-area: 5 / 3 / 8 / 4; }
+[data-layout="tall"] #window .pkm-info, [data-layout="wide"] #window .pkm-info {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
+}
+[data-layout="tall"] #window .pivot, [data-layout="wide"] #window .pivot { min-width: 0; justify-content: center; }
+[data-layout="tall"] #window .pivot img, [data-layout="wide"] #window .pivot img { max-width: 100%; max-height: 100%; }
+[data-layout="tall"] #window [id^="mypkm_mini"], [data-layout="wide"] #window [id^="mypkm_mini"] { grid-column: 1; }
+[data-layout="tall"] #window [id^="foepkm_mini"], [data-layout="wide"] #window [id^="foepkm_mini"] { grid-column: 4; }
+[data-layout="tall"] #window [id$="mini_0"], [data-layout="wide"] #window [id$="mini_0"] { grid-row: 2; }
+[data-layout="tall"] #window [id$="mini_1"], [data-layout="wide"] #window [id$="mini_1"] { grid-row: 3; }
+[data-layout="tall"] #window [id$="mini_2"], [data-layout="wide"] #window [id$="mini_2"] { grid-row: 4; }
+[data-layout="tall"] #window [id$="mini_3"], [data-layout="wide"] #window [id$="mini_3"] { grid-row: 5; }
+[data-layout="tall"] #window [id$="mini_4"], [data-layout="wide"] #window [id$="mini_4"] { grid-row: 6; }
+[data-layout="tall"] #window [id$="mini_5"], [data-layout="wide"] #window [id$="mini_5"] { grid-row: 7; }
+[data-layout="tall"] #window .pkm-thumb, [data-layout="wide"] #window .pkm-thumb {
+  width: 26px; height: 26px; border-radius: 6px; align-self: center; justify-self: center;
+}
+[data-layout="tall"] #window .pkm-thumb canvas, [data-layout="wide"] #window .pkm-thumb canvas { width: 24px; height: 24px; }
+[data-layout="tall"] #window .pkm-badges, [data-layout="wide"] #window .pkm-badges {
+  order: 0; height: auto; min-height: 17px; max-width: 100%; font-size: 11px; line-height: 17px; border-radius: 8px;
+}
+[data-layout="tall"] #window .field-caption, [data-layout="wide"] #window .field-caption {
+  order: 1; max-width: 100%; height: 18px; font-size: 12px;
+}
+[data-layout="tall"] #window .hp-group, [data-layout="wide"] #window .hp-group { order: 2; display: flex; align-items: center; width: 100%; height: 16px; }
+[data-layout="tall"] #window .hp-track, [data-layout="wide"] #window .hp-track { flex: 1 1 auto; height: 16px; }
+[data-layout="tall"] #window .hp-bar, [data-layout="wide"] #window .hp-bar { position: absolute; left: 0; top: 0; height: 15px; }
+[data-layout="tall"] #window .hp-pct, [data-layout="wide"] #window .hp-pct {
+  position: absolute; left: 0; top: 0; height: 16px; font-size: 11px; line-height: 16px;
+}
+
+/* the moves in two columns of two, Mega and Z-Move under them, the six to switch to in three
+   columns of two (the title "SWITCH" is not said: the prompt asks for the switch) */
+[data-layout="tall"] #window #controls, [data-layout="wide"] #window #controls {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
+}
+[data-layout="tall"] #window .move, [data-layout="wide"] #window .move {
+  grid-column: span 3; min-height: 60px; padding: 8px 10px; border-radius: 10px; font-size: 14px;
+  white-space: pre-wrap; overflow-wrap: break-word; text-align: left;
+}
+[data-layout="tall"] #window .check, [data-layout="wide"] #window .check {
+  grid-column: span 3; justify-content: center; gap: 8px; padding: 0 10px; font-size: 14px;
+  background-color: rgba(40, 43, 56, 0.96); border: 1px solid rgba(255, 255, 255, 0.11); border-radius: 9px;
+}
+[data-layout="tall"] #window .check .box, [data-layout="wide"] #window .check .box { width: 22px; height: 22px; border-radius: 6px; }
+[data-layout="tall"] #window .switch-title, [data-layout="wide"] #window .switch-title { display: none; }
+[data-layout="tall"] #window .slot, [data-layout="wide"] #window .slot {
+  grid-column: span 2; min-height: 50px; padding: 5px 6px; border-radius: 9px; font-size: 12px; line-height: 16px;
+}
+[data-layout="tall"] #window .slot .icon, [data-layout="wide"] #window .slot .icon { margin-right: 4px; }
+[data-layout="tall"] #window .slot .icon img, [data-layout="wide"] #window .slot .icon img { max-width: 30px; max-height: 30px; }
+
+[data-layout="tall"] #window .battle-log, [data-layout="wide"] #window .battle-log {
+  width: auto; height: auto; padding: 6px 8px; border-radius: 9px; font-size: 12px;
+}
+[data-layout="tall"] #window .cond-panel > *, [data-layout="wide"] #window .cond-panel > * {
+  position: relative; top: auto; left: auto; width: auto; height: 21px; line-height: 21px;
+}
+[data-layout="tall"] #window .cond-caption, [data-layout="wide"] #window .cond-caption { padding-left: 8px; font-size: 11px; }
+[data-layout="tall"] #window .cond-value, [data-layout="wide"] #window .cond-value { font-size: 12px; }
+
+/* ---- tall: one column ------------------------------------------------------------------- */
+
+[data-layout="tall"] #window {
+  max-width: 760px; display: flex; flex-direction: column; gap: 6px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+          calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+}
+[data-layout="tall"] #window #field { order: 1; grid-template-rows: 30px repeat(6, minmax(28px, auto)); }
+[data-layout="tall"] #window .pivot img { max-height: 104px; }
+[data-layout="tall"] #window #controls { order: 3; flex: none; }
+[data-layout="tall"] #window .check { min-height: 40px; }
+[data-layout="tall"] #window #actions { order: 4; flex-direction: row; flex: none; }
+[data-layout="tall"] #window .action { height: 40px; }
+/* the log takes what is left, and is scrolled to when that is little: the conditions (three
+   lines) keep their height, the log gives way, down to 64px; under that the window scrolls */
+[data-layout="tall"] #window #side { order: 5; flex: 1 1 170px; min-height: 140px; }
+[data-layout="tall"] #window .battle-log { flex: 1 1 auto; min-height: 64px; }
+[data-layout="tall"] #window .cond-panel { flex: none; display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-rows: 21px; padding: 1px 4px; border-radius: 9px; }
+/* a short one (360 x 640 and the like): the sprites and the buttons a little smaller, so that
+   the moves, the team and the buttons are on the first screen and only the log is below */
+@media (max-height: 700px) {
+  [data-layout="tall"] #window #field { grid-template-rows: 28px repeat(6, minmax(23px, auto)); }
+  [data-layout="tall"] #window .round-badge, [data-layout="tall"] #window .turn-prompt { height: 28px; font-size: 13px; }
+  [data-layout="tall"] #window .pivot img { max-height: 70px; }
+  [data-layout="tall"] #window .pkm-thumb { width: 22px; height: 22px; }
+  [data-layout="tall"] #window .pkm-thumb canvas { width: 20px; height: 20px; }
+  [data-layout="tall"] #window .pkm-badges { min-height: 15px; font-size: 10px; line-height: 15px; }
+  [data-layout="tall"] #window .field-caption { height: 16px; font-size: 11px; }
+  [data-layout="tall"] #window .move { min-height: 52px; padding: 6px 10px; font-size: 13px; }
+  [data-layout="tall"] #window .check { min-height: 36px; }
+  [data-layout="tall"] #window .slot { min-height: 44px; }
+}
+
+/* ---- wide: a phone on its side ----------------------------------------------------------- */
+
+[data-layout="wide"] #window {
+  max-width: 1100px; display: grid; gap: 6px;
+  grid-template-columns: minmax(290px, 44%) minmax(0, 1fr); grid-template-rows: auto auto minmax(64px, 1fr);
+  padding: calc(6px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
+          calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+}
+[data-layout="wide"] #window #field { grid-area: 1 / 1 / 4 / 2; grid-template-rows: 30px repeat(6, minmax(34px, 1fr)); }
+[data-layout="wide"] #window .pivot img { max-height: 150px; }
+[data-layout="wide"] #window #actions { grid-area: 1 / 2 / 2 / 3; flex-direction: row; flex: none; }
+[data-layout="wide"] #window .action { height: 36px; }
+[data-layout="wide"] #window #controls { grid-area: 2 / 2 / 3 / 3; flex: none; }
+[data-layout="wide"] #window .move { min-height: 54px; padding: 6px 10px; }
+[data-layout="wide"] #window .check { min-height: 36px; }
+[data-layout="wide"] #window .slot { min-height: 46px; }
+/* the short side of a phone on its side (844 x 390 and the like): all of the right column, the
+   conditions included, on the one screen */
+@media (max-height: 420px) {
+  [data-layout="wide"] #window .action { height: 34px; }
+  [data-layout="wide"] #window .move { min-height: 50px; }
+  [data-layout="wide"] #window .check { min-height: 34px; }
+  [data-layout="wide"] #window .slot { min-height: 44px; }
+}
+[data-layout="wide"] #window #side { grid-area: 3 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
+[data-layout="wide"] #window .battle-log { flex: 1 1 auto; min-height: 40px; }
+/* the three rows of conditions side by side: the log keeps the height */
+[data-layout="wide"] #window .cond-panel {
+  flex: none; display: grid; grid-template-columns: 38px minmax(0, 1fr) 34px minmax(0, 1fr) 36px minmax(0, 1fr); border-radius: 7px;
+}
+[data-layout="wide"] #window .cond-panel > * { height: 22px; line-height: 22px; }

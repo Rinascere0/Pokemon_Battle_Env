@@ -10,13 +10,33 @@
     return doc.getElementById(id);
   }
 
-  // The window is a fixed 1130x720, as the client's is, in the middle of the screen.  A
-  // screen too small for it (a small laptop, a phone) gets it scaled down to fit.
+  // The window is a fixed 1130x720, as the client's is, in the middle of the screen.  A screen
+  // too small for it by a little (a small laptop, a tablet on its side) gets it scaled down to
+  // fit.  A screen with much less room (a phone) gets another layout of the same widgets
+  // (client.css, "A phone"): stacked when the screen is taller than it is wide, in two blocks
+  // when it is wider.  fit() says which is on in <html data-layout>, so the style sheet and
+  // the window (what it sizes to the room it has, ClientUI.relayout) cannot disagree.
+  var DESKTOP_LEAST = [960, 560];           // the least screen that gets the desk's window
+
   function fit() {
-    var scale = Math.min(1, (root.innerWidth - 16) / 1130, (root.innerHeight - 16) / 720);
+    var wide = root.innerWidth, tall = root.innerHeight, html = doc.documentElement;
+    var layout = wide >= DESKTOP_LEAST[0] && tall >= DESKTOP_LEAST[1] ? 'desktop' : wide >= 560 ? 'wide' : 'tall';
+    if (html.getAttribute('data-layout') !== layout) {
+      html.setAttribute('data-layout', layout);
+      if (app.ui && app.ui.relayout) app.ui.relayout();
+    }
+    if (layout !== 'desktop') {                 // not scaled: laid out to the screen instead
+      byId('window').style.transform = '';
+      return;
+    }
+    var scale = Math.min(1, (wide - 16) / 1130, (tall - 16) / 720);
     byId('window').style.transform = scale < 1 ? 'scale(' + scale + ')' : '';
   }
   app.fit = fit;
+  // whether the window is laid out for a phone (sized to the room it has), as fit() last said
+  app.compact = function () {
+    return doc.documentElement.getAttribute('data-layout') !== 'desktop';
+  };
 
   function show_menu() {
     byId('stage').classList.add('hidden');
@@ -85,9 +105,13 @@
     show_menu();
   }
 
-  root.Promise.all([PBE.api.config(), PBE.api.moves()]).then(function (loaded) {
+  // The tables the page starts from: what it takes from this repository (the tiers and the
+  // levels of the setup dialog, the colours and names of the wording), the move table of the
+  // tooltips, and the presets for the browser of the setup dialog.
+  root.Promise.all([PBE.api.config(), PBE.api.moves(), PBE.api.presets()]).then(function (loaded) {
     PBE.config = loaded[0];
     PBE.moves = loaded[1];
+    PBE.presets = loaded[2];
     // what the client reads from lib/const.py: the names of the stats and of the weathers
     PBE.format.configure({upperStat: PBE.config.upper_stat, weatherNames: PBE.config.weather_names});
     install_font_sizes();
