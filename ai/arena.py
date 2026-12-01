@@ -16,6 +16,9 @@ Usage (from the repository root)::
 team strength.  Besides the win rate the arena reports "wasted turns" per side
 (moves that failed or had no effect): the kind of behaviour that makes an AI
 look dumb even when it wins.
+
+Without ``--teams`` both teams of a game are random presets of one tier: drawn
+afresh for every game when the presets span several tiers.
 """
 import argparse
 import contextlib
@@ -48,10 +51,15 @@ def engine_parts():
 
 
 def usable_team_ids():
-    """Presets the engine can actually build (a broken one would crash the game)."""
+    """Presets the engine can actually build and that belong to a tier (a broken one would crash
+    the game; one of no tier would meet no team of its tier in a random pair)."""
+    from lib.read_team import preset_tier
     _, _, _, read_team_by_id, list_ids = engine_parts()
     ok = []
     for i in list_ids():
+        if preset_tier(i) is None:
+            print('skipping preset team %s: it belongs to no tier' % i)
+            continue
         try:
             with contextlib.redirect_stdout(None):
                 read_team_by_id(i)
@@ -149,6 +157,10 @@ class SyncGame:
             self.decisions.append((self.g.Round, player.pid, report))
 
     def run(self):
+        # Both teams are the match's (``load_player`` gave each seat its own).  A seat that picks
+        # its team itself plays in the tier dealt to the game first, as in ``Game.mainloop``.
+        if any('set_team' not in vars(player) for player in self.g.players):
+            self.g.give_tier()
         for player in self.g.players:
             player.set_team()
         g = self.g
@@ -342,11 +354,13 @@ def main():
     ids = usable_team_ids()
     jobs = []
     rng = random.Random(args.seed)
+    from lib.read_team import pool_of_one_tier
     for k in range(args.games):
         if args.teams:
             ta, tb = [int(x) for x in args.teams.split(',')]
         else:
-            ta, tb = rng.choice(ids), rng.choice(ids)
+            pool = pool_of_one_tier(rng, ids)              # both teams of one tier
+            ta, tb = rng.choice(pool), rng.choice(pool)
         seed = args.game_seed if args.game_seed is not None else rng.randrange(1 << 30)
         jobs.append((args.a, args.b, seed, ta, tb, args.samples))
         if not args.no_mirror and args.game_seed is None:

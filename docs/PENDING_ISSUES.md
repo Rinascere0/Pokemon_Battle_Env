@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条和第 90 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -93,6 +93,8 @@
 | 86 | Magnet Rise 用过之后，不换下场就不会失效 | 规则错误 | 3 套（UU） |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
 | 88 | 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记 | 规则错误 | 29 套 |
+| 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
+| 90 | 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦 | 资源 | 71 套（OU 42，UU 29） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -786,3 +788,41 @@
 - 影响：预置队伍里没有。UU 的 430 号在源数据里写的是 `Florges-White`，导入时按本体写成了 `Florges`（`tests/test_read_team.py` 有一条测试守着）。
 - 建议：读队伍时把 `cosmeticFormes` 里的名字换成本体，像剥昵称那样放在 `normalize_team_text` 里；或者给每个外观形态补一条和本体相同的条目。
 - 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。`parse_team_sheet` 读一只 `Florges-White @ Leftovers`（Flower Veil，4 个招式，其余用 Magikarp 补满），抛上面的错；改成 `Florges` 就能读。
+
+### 89. 联机时服务器不按分级配对，先到先配
+
+- 症状：联机（`run.py` 的 2）时，服务器把最先连上并通过验证的两个客户端配成一局，不看各自的分级：选了 OU 预置队伍的玩家可以遇到选了 UU 预置队伍的玩家。两个都选"随机队伍"但分级不同的玩家配上之后，后入座的一方拿到的不是自己选的分级，而是对局的分级：先入座一方选的，或者对方按编号指定的预置队伍的分级。
+- 位置：`main/server.py` 的 `verify_client` 和 `handle_rematch`（只有一个 `game_waiting`，先到先配）。
+- 已经做到的：队伍串带着分级（`RANDOM|分级`、`TEXT|分级|base64`；`PRESET|编号` 的分级按编号算），服务器把分级装到座位上，对局照 `Game.give_tier` 定分级。所以联机的随机队伍总是跟着对局的分级，双方同分级，除非两边各按编号指定了不同分级的预置队伍（按编号指定的队伍不会改）。
+- 影响：只在联机模式。对电脑和同机双人不受影响。
+- 建议：服务器每个分级各留一个等待中的对局，同分级才配对（自定义队伍按队伍串里的分级算）；等不到同分级的人时提示玩家。旧客户端的串不带分级，只能和同样不带分级的配。这台机器上没有 Redis，`main/server.py` 导入不了：改之前先找一个能跑服务器的环境，或者把配对拆成一个不依赖 Qt 和 Redis 的函数来测。
+- 验证：读代码（2026-12-01），没有实际联机跑过。服务器给对局装队伍的那一步可以单独跑，从仓库根目录：
+
+  ```python
+  import main.game as g
+  from main.team_selection import apply_team_wire_to_my_player
+  game = g.Game(1, 'online')
+  for wire in ('PRESET|3', 'PRESET|392'):                   # 3 号是 OU，392 号是 UU
+      apply_team_wire_to_my_player(game.get_player(game.add_player()), wire)
+  game.give_tier()
+  print(game.match_tier, [player._team_preset_id for player in game.players])    # ou [3, 392]
+  ```
+
+### 90. 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦
+
+- 症状：预置队伍的分级是按编号段划的（`lib/read_team.py` 的 `PRESET_TIERS`：001–152 是 OU，153–391 是 Ubers，392–501 是 UU），跟的是队伍来自哪个队伍集，没有对照禁用表。拿 Pokémon Showdown 的最终第七世代分级逐套核对 500 套预置：OU 的 152 套里有 42 套带着 UUBL 或 Uber 的宝可梦，UU 的 110 套里有 29 套带着 OU 或 UUBL 的宝可梦。Ubers 不禁宝可梦，都对得上。
+  - OU：Weavile（UUBL）15 套，Latios-Mega（UUBL）9 套，Gyarados、Alakazam、Heracross-Mega 各 3–4 套，Thundurus-Therian、Hoopa-Unbound、Pinsir-Mega、Dragonite 各 2 套，Latios、Quagsire、Gallade-Mega 各 1 套；原有的 051 带 Aegislash（Uber），152 带 Blaziken（Uber）。42 套里 14 套是项目原有的队伍（001、002、004、006、012、016、026、036、040、048、049、050、051、152），28 套来自 gen7ou 队伍集。多半是队伍集收集时这些宝可梦还在 OU，后来才降下去的，这一点没有逐个核对各时期的禁用表。
+  - UU：Quagsire（UUBL）17 套，Kommo-o（OU）5 套，Gliscor（OU）3 套，Breloom（UUBL）2 套，Serperior（OU）、Rotom-Wash（OU）、Buzzwole（UUBL）各 1 套。
+- 位置：`team/` 下的预置队伍；`lib/read_team.py` 的 `PRESET_TIERS`。
+- 规则：Showdown 的分级各有一张禁用表，队伍里只能有该分级允许的宝可梦：OU 不能用 Uber 和 UUBL，UU 不能用 Uber、OU 和 UUBL。
+- 影响：同分级对局里会遇上越级的宝可梦。OU 的 152 套里有 42 套按最终分级打不了 OU；UU 的 29 套里，19 套只带 UUBL 的宝可梦，在 OU 合法，另 10 套带着 OU 的宝可梦，按最终分级只能进 Ubers。
+- 连带：引擎本身没有禁用表，`legality_errors` 也不查分级（`lib/read_team.py` 里的说明写了不在它的范围内）。Ubers 的 179 号带 Giratina-Origin 和 Arceus-Ground，这两个名字在 Showdown 的分级数据里没有单独的条目，没有核对；216 号一只 Uber 也没有，但 Ubers 不禁宝可梦，是合法的。
+- 建议：先定按哪张禁用表来分，第七世代最终的，还是队伍集收集当时的。定了之后两条路：改队伍，把越级的宝可梦换成源队伍里的替补；或者把整套队伍挪到它合法的分级（UU 的 19 套可以归 OU，其余 10 套和 OU 的 42 套只能进 Ubers，或者改）。`PRESET_TIERS` 是按编号段划的，挪队伍就得把它改成逐个编号的表。
+- 验证：2026-12-01，用 Pokémon Showdown 的分级数据（`@pkmn/dex` 的 `formats-data`，第七世代）逐套核对 500 套预置。在仓库根目录用 grep 能数出同样的套数（宝可梦的分级以 Showdown 当时的数据为准，名单变了数字也会变）：
+
+  ```bash
+  # UU 的 29 套
+  grep -l -E '^(Quagsire|Kommo-o|Gliscor|Breloom|Serperior|Rotom-Wash|Buzzwole)( \([MF]\))? ?@' team/39[2-9]_*.txt team/4??_*.txt team/50[01]_*.txt | wc -l
+  # OU 的 42 套
+  grep -l -E '^(Weavile|Latios-Mega|Gyarados|Alakazam|Heracross-Mega|Thundurus-Therian|Hoopa-Unbound|Pinsir-Mega|Dragonite|Latios|Quagsire|Gallade-Mega|Aegislash|Blaziken)( \([MF]\))? ?@' team/0[0-9][0-9]_*.txt team/1[0-4][0-9]_*.txt team/15[0-2]_*.txt | wc -l
+  ```

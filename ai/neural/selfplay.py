@@ -23,6 +23,9 @@ with a ``latest.pt`` in the run directory continues where this stopped,
 snapshots and all.  ``SmartPlayer`` and ``GeniusPlayer`` are not in the pool on
 purpose (they decide a hundred times slower); they are opponents of the arena,
 not of the training loop.
+
+Both teams of a battle are presets of one tier, in the rounds and in the
+evaluation.
 """
 import argparse
 import os
@@ -44,6 +47,7 @@ from ai.neural.encode import Encoder
 from ai.neural.model import Net, device_of
 from ai.neural import ppo
 from ai.neural import rollout
+from lib.read_team import pool_of_one_tier
 
 
 # --------------------------------------------------------------------- the pool and the jobs
@@ -243,7 +247,7 @@ def evaluate(current, directory, teams, args, rng):
         jobs = []
         for foe in ('RandomPlayer', 'AlphaPlayer'):
             for index in range(args.eval_games):
-                a, b = rng.sample(teams, 2)
+                a, b = rng.sample(pool_of_one_tier(rng, teams), 2)     # both of one tier
                 for first, second in ((a, b), (b, a)):     # one team pair and one seed, from both sides
                     jobs.append((spec, foe, args.seed * 100000 + index, first, second, None))
         if args.workers <= 1:

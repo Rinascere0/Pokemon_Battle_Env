@@ -3,7 +3,8 @@
 The arena (``ai/arena.py``) answers how one player does against another.
 This answers which of a set of players is the best, and who has whose number.
 Every pair plays the same number of random preset team pairs, each from both
-sides, so the strength of the teams cancels out.
+sides, so the strength of the teams cancels out.  Both teams of a pair are
+presets of one tier.
 
 Usage (from the repository root)::
 
@@ -65,13 +66,19 @@ def short(spec):
 
 
 def make_jobs(specs, games, ids, seed, samples=None):
-    """Every pair of players, ``games`` team pairs each, both seats: jobs for ``ai.arena.play_one``."""
+    """Every pair of players, ``games`` team pairs each, both seats: jobs for ``ai.arena.play_one``.
+
+    Both teams of a pair are presets of one tier: ``ids`` of one tier are paired
+    as they are, of several tiers one of them is drawn for every pair.
+    """
+    from lib.read_team import pool_of_one_tier
     rng = random.Random(seed)
     jobs = []
     for i, a in enumerate(specs):
         for b in specs[i + 1:]:
             for _ in range(games):
-                ta, tb = rng.choice(ids), rng.choice(ids)
+                pool = pool_of_one_tier(rng, ids)
+                ta, tb = rng.choice(pool), rng.choice(pool)
                 jobs.append((a, b, rng.randrange(1 << 30), ta, tb, samples))
                 jobs.append((b, a, rng.randrange(1 << 30), tb, ta, samples))   # the same teams, seats swapped
     return jobs

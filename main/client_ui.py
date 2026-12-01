@@ -1278,11 +1278,12 @@ class Client_UI(QWidget):
             else:
                 self.apply_setup(setup)
 
-    def ask_battle_setup(self, choose_opponent=True):
+    def ask_battle_setup(self, choose_opponent=True, tier=None):
         """The setup dialog before a battle: the team, and with ``choose_opponent``
-        (against the computer) how strong the opponent is.  Returns ``None`` when the
-        dialog was cancelled or gave no team."""
-        team_dlg = TeamSelectionDialog(self, choose_opponent=choose_opponent)
+        (against the computer) how strong the opponent is.  ``tier`` is the tier of a game
+        that is decided already (local two-player: the second player's).  Returns ``None``
+        when the dialog was cancelled or gave no team."""
+        team_dlg = TeamSelectionDialog(self, choose_opponent=choose_opponent, tier=tier)
         setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
         return setup if setup is not None and setup.team is not None else None
 

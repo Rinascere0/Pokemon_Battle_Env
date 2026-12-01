@@ -6,7 +6,7 @@ from data.moves import Moves
 
 from lib.const import *
 from threading import Thread
-from lib.read_team import read_team
+from lib.read_team import preset_tier, read_team
 from lib import tool, tool2
 
 Common, Mega, Z_Move = range(3)
@@ -27,6 +27,20 @@ class Player(ABC):
         self.mega = [0 for _ in range(6)]
         self.zmove = [[0 for _ in range(4)] for _ in range(6)]
         self._team_configured = True
+        # the tier of the game, dealt by ``Game.give_tier`` before ``set_team``: a random team
+        # is drawn from it
+        self.team_tier = None
+
+    def team_tiers(self):
+        """``(named, chosen)``: the tier this player asks of the game.  ``named`` is the tier of
+        the preset team it plays by number, which cannot change; ``chosen`` the tier its random
+        team is to come from.  ``None`` where it asks for nothing."""
+        return None, None
+
+    def random_preset_team(self):
+        """A random preset team of ``team_tier``, the tier the game dealt; of any tier when no
+        game did."""
+        return read_team(tid=0, tier=self.team_tier)
 
     def wait_team_config_if_needed(self):
         while not self._team_configured:
@@ -198,7 +212,7 @@ class Player(ABC):
 
     # Change tid into your own team name!
     def set_team(self):
-        self.load_team(read_team(tid=0))
+        self.load_team(self.random_preset_team())
 
     @abstractmethod
     # You should return a dict:{'type':ActionType.Switch,'item':pivot}
@@ -240,8 +254,11 @@ class AlphaPlayer(Player):
     def __init__(self):
         super(AlphaPlayer, self).__init__()
 
+    def team_tiers(self):
+        return (preset_tier(test_team) if test_team else None), None
+
     def set_team(self):
-        self.load_team(read_team(tid=test_team))
+        self.load_team(read_team(tid=test_team, tier=self.team_tier))
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
 
@@ -259,7 +276,7 @@ class BetaPlayer(Player):
         super(BetaPlayer, self).__init__()
 
     def set_team(self):
-        self.load_team(read_team(tid=0))
+        self.load_team(self.random_preset_team())
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
 
@@ -277,7 +294,7 @@ class RandomPlayer(Player):
         super(RandomPlayer, self).__init__()
 
     def set_team(self):
-        self.load_team(read_team(tid=0))
+        self.load_team(self.random_preset_team())
         # for test
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
@@ -339,7 +356,7 @@ class SmartPlayer(Player):
         # a preset that does not parse: just take another one
         for attempt in range(6):
             try:
-                team = read_team(tid=0)
+                team = self.random_preset_team()
                 break
             except Exception:
                 if attempt == 5:

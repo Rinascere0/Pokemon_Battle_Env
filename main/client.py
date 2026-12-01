@@ -197,14 +197,17 @@ def run_client_2p():
     game.set_client(client1)
     game.start()
     # two humans: each window asks for its player's team; there is no computer
-    # opponent to set up
+    # opponent to set up.  The game is of the tier the first player chose, so the
+    # second sets up in that tier.
+    tier = None
     for client, uid in ((client0, 0), (client1, 1)):
         ui = Client_UI(client, uid, ask_setup=False)
-        setup = ui.ask_battle_setup(choose_opponent=False)
+        setup = ui.ask_battle_setup(choose_opponent=False, tier=tier)
         if setup is None:                    # cancelled: stop the game that was waiting
             game.shutdown_and_join()
             return
         client.apply_team_choice_to_player(setup.team)
+        tier = setup.team.tier
     game.ui_init(0)
     game.ui_init(1)
 
