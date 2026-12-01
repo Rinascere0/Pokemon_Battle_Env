@@ -1,0 +1,332 @@
+/* The battle window of main/client_ui.py in a browser.
+
+   Every rule below is a rule of _main_window_stylesheet() or of one of the _qss_* functions
+   of that file, and the positions are the setGeometry() calls of init_ui().  Qt counts a
+   widget's border and padding inside its size; so does box-sizing: border-box. */
+
+:root {
+  /* The font stacks the client asks for.  On Windows they resolve to its fonts. */
+  --ui: system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --accent: "Bahnschrift", "Trebuchet MS", "Candara", "Segoe UI", system-ui, sans-serif;
+  /* A font of N points, as tall as Qt draws it: Qt rounds the pixel size to a whole one
+     (ten points are 13px on a 96-dpi screen, not 13.33).  This is the 96-dpi table; app.js
+     sets it again for a screen of another scale. */
+  --pt-7: 9px;
+  --pt-8: 11px;
+  --pt-9: 12px;
+  --pt-10: 13px;
+  --pt-11: 15px;
+  --pt-12: 16px;
+  --pt-13: 17px;
+  --pt-15: 20px;
+  --pt-16: 21px;
+}
+
+html, body { margin: 0; height: 100%; }
+body {
+  background: #0b0d14;
+  font: var(--pt-9) var(--ui);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button, input, textarea, select { font: inherit; color: inherit; margin: 0; }
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: default;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  text-align: center;
+  background-clip: padding-box;
+}
+.hidden { display: none !important; }
+
+/* ---- where the window stands: centred on the screen, as init_ui() puts it ------------ */
+#stage {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* QWidget#ClientRoot, setFixedSize(1130, 720) */
+#window {
+  position: relative;
+  flex: none;
+  width: 1130px;
+  height: 720px;
+  background-color: #1f2230;
+  transform-origin: center center;
+}
+#window > * { position: absolute; box-sizing: border-box; }
+
+/* ---- the five buttons of the left column -------------------------------------------- */
+/* QPushButton#ConnectBtn / #SurrenderBtn / #RematchBtn / #ReplayBtn / #LoadReplayBtn */
+.action {
+  left: 10px;
+  width: 100px;
+  height: 34px;
+  font-family: var(--ui);
+  font-size: var(--pt-10);
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 6px 14px;
+}
+#connect_button { top: 388px; color: #f0f4ff; background-image: linear-gradient(#4a6cf0, #3558d6); border-color: rgba(255, 255, 255, 0.22); }
+#connect_button:hover { background-image: linear-gradient(#5a7aff, #4568e8); border-color: rgba(255, 255, 255, 0.35); }
+#connect_button:active { background-image: none; background-color: #2f4cb8; }
+
+#surrender_button { top: 430px; color: #ffd0d0; background-color: rgba(180, 60, 70, 0.35); border-color: rgba(255, 120, 130, 0.45); }
+#surrender_button:hover:enabled { background-color: rgba(200, 70, 82, 0.5); border-color: rgba(255, 150, 160, 0.55); }
+#surrender_button:active:enabled { background-color: rgba(160, 50, 60, 0.55); }
+#surrender_button:disabled { color: rgba(255, 200, 200, 0.35); background-color: rgba(80, 45, 50, 0.35); border-color: rgba(255, 100, 110, 0.15); }
+
+#rematch_button { top: 472px; color: #dff7ee; background-color: rgba(50, 140, 110, 0.4); border-color: rgba(120, 220, 180, 0.45); }
+#rematch_button:hover:enabled { background-color: rgba(60, 160, 125, 0.52); border-color: rgba(150, 235, 200, 0.55); }
+#rematch_button:active:enabled { background-color: rgba(40, 110, 88, 0.55); }
+#rematch_button:disabled { color: rgba(200, 230, 215, 0.3); background-color: rgba(45, 65, 58, 0.35); border-color: rgba(100, 160, 130, 0.12); }
+
+#replay_button { top: 514px; color: #e8ecff; background-color: rgba(90, 110, 200, 0.38); border-color: rgba(150, 170, 255, 0.42); }
+#replay_button:hover:enabled { background-color: rgba(105, 128, 220, 0.5); border-color: rgba(170, 190, 255, 0.55); }
+#replay_button:active:enabled { background-color: rgba(70, 88, 170, 0.52); }
+#replay_button:disabled { color: rgba(210, 220, 245, 0.3); background-color: rgba(45, 52, 80, 0.35); border-color: rgba(100, 120, 180, 0.15); }
+
+#load_replay_button { top: 552px; color: #fff4e8; background-color: rgba(200, 130, 55, 0.38); border-color: rgba(255, 190, 110, 0.45); }
+#load_replay_button:hover:enabled { background-color: rgba(220, 150, 70, 0.5); border-color: rgba(255, 210, 140, 0.55); }
+#load_replay_button:active:enabled { background-color: rgba(170, 100, 45, 0.52); }
+#load_replay_button:disabled { color: rgba(245, 225, 200, 0.3); background-color: rgba(70, 55, 40, 0.35); border-color: rgba(160, 120, 70, 0.15); }
+
+/* ---- the field ---------------------------------------------------------------------- */
+/* QLabel#FieldBackdrop: the picture fills the label inside its border */
+.field-backdrop { left: 0; top: 0; width: 600px; height: 370px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; }
+.field-backdrop img { position: absolute; left: 1px; top: 1px; width: 598px; height: 368px; display: block; }
+
+/* QLabel#SideVignette */
+.side-vignette { top: 0; height: 370px; background-color: rgba(0, 0, 0, 0.42); }
+#left_margin { left: 0; width: 60px; }
+#right_margin { left: 520px; width: 60px; }
+
+/* QLabel#PkmThumb: setScaledContents(True) stretches the sprite over the label */
+.pkm-thumb { width: 45px; height: 45px; background-color: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; }
+.pkm-thumb canvas { position: absolute; left: 1px; top: 1px; }
+#mypkm_mini_0 { left: 10px; top: 60px; }
+#mypkm_mini_1 { left: 10px; top: 110px; }
+#mypkm_mini_2 { left: 10px; top: 160px; }
+#mypkm_mini_3 { left: 10px; top: 210px; }
+#mypkm_mini_4 { left: 10px; top: 260px; }
+#mypkm_mini_5 { left: 10px; top: 310px; }
+#foepkm_mini_0 { left: 530px; top: 0; }
+#foepkm_mini_1 { left: 530px; top: 50px; }
+#foepkm_mini_2 { left: 530px; top: 100px; }
+#foepkm_mini_3 { left: 530px; top: 150px; }
+#foepkm_mini_4 { left: 530px; top: 200px; }
+#foepkm_mini_5 { left: 530px; top: 250px; }
+
+/* QLabel#RoundBadge */
+.round-badge {
+  left: 72px; top: 12px; width: 200px; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  color: #f2f5ff;
+  font-family: var(--accent);
+  font-size: var(--pt-16);
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.03em;
+  background-color: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 8px 14px;
+}
+
+/* QLabel#TurnPrompt; the colour and the font size (from ten points down to seven) are set by battle.js */
+.turn-prompt {
+  left: 72px; top: 62px; width: 270px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  white-space: nowrap;
+  font-family: var(--ui);
+  font-size: var(--pt-10);
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  padding: 0 10px;
+}
+
+/* the two Pokémon on the field: QLabel with a QMovie, left-aligned and vertically centred */
+.pivot { width: 250px; height: 250px; display: flex; align-items: center; }
+.pivot img { display: block; }
+#myPivot { left: 100px; top: 130px; }
+#foePivot { left: 370px; top: 10px; }
+
+/* QLabel#FieldPkmCaption, 150px wide: a name that does not fit is elided */
+.field-caption {
+  width: 150px; height: 18px;
+  color: #f4f6ff;
+  font-family: var(--accent);
+  font-size: var(--pt-9);
+  font-weight: 600;
+  line-height: 12px;
+  white-space: pre;
+  background-color: rgba(10, 12, 22, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+/* _field_caption_style_hidden(): the label stays where it is and shows nothing */
+.field-caption.off { padding: 0; border: 0; background: transparent; color: transparent; }
+#myPivotCaption { left: 90px; top: 160px; }
+#foePivotCaption { left: 350px; top: 40px; }
+
+/* QLabel#PkmBadges: a pill one row above the name, as wide as what it holds */
+.pkm-badges {
+  height: 18px;
+  color: #e6e9f2;
+  font-family: var(--ui);
+  font-size: var(--pt-8);
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  background-color: rgba(10, 12, 22, 0.62);
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.pkm-badges span { font-weight: 600; }
+#myPivotBadges { left: 90px; top: 138px; }
+#foePivotBadges { left: 350px; top: 18px; }
+
+/* the HP bar: a track (QLabel, _hp_track_style_active), the bar and the percentage on top */
+.hp-track { width: 150px; height: 16px; border-radius: 5px; }
+.hp-track.on { background-color: rgba(252, 252, 255, 0.94); border: 1px solid rgba(20, 24, 40, 0.22); }
+.hp-bar { height: 15px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 4px; }
+.hp-pct {
+  width: 150px; height: 16px;
+  color: #0d101a;
+  font-family: var(--ui);
+  font-size: var(--pt-8);
+  font-weight: 900;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;                       /* Qt.WA_TransparentForMouseEvents */
+}
+#myPivotMaxHP, #myPivotHP, #myPivotPct { left: 90px; top: 180px; }
+#foePivotMaxHP, #foePivotHP, #foePivotPct { left: 350px; top: 60px; }
+
+/* ---- the log and the condition panel ------------------------------------------------ */
+/* QTextEdit#BattleLog: the frame with its 10px padding, and inside it the scrolling view */
+.battle-log {
+  left: 612px; top: 12px; width: 506px; height: 524px;
+  background-color: #161822;
+  color: #d8dce8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px;
+  font-family: var(--mono);
+  font-size: var(--pt-10);
+}
+.log-view {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 4px 4px 0;              /* the document margin of a QTextEdit (the view scrolls past its end) */
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.log-view p { margin: 0; white-space: pre-wrap; }
+/* an empty paragraph is a blank line in a QTextDocument, where in HTML it has no height */
+.log-view p:empty::before { content: '\200B'; }
+.log-view .divider { color: rgb(80, 84, 102); }
+.log-view .bold { font-weight: 700; }
+.log-view::selection { background: #3d4f7a; }
+
+/* QFrame#CondPanel and its three rows (_make_cond_row) */
+.cond-panel { left: 612px; top: 544px; width: 506px; height: 78px; background-color: #161822; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.cond-panel > * { position: absolute; box-sizing: border-box; height: 22px; line-height: 22px; }
+.cond-panel > :nth-child(-n+2) { top: 3px; }
+.cond-panel > :nth-child(n+3):nth-child(-n+4) { top: 27px; }
+.cond-panel > :nth-child(n+5) { top: 51px; }
+.cond-caption { left: 12px; width: 46px; color: rgba(160, 166, 190, 0.85); font-family: var(--ui); font-size: var(--pt-8); font-weight: 700; }
+.cond-value { left: 62px; width: 432px; color: #d8dce8; font-family: var(--ui); font-size: var(--pt-9); white-space: nowrap; overflow: hidden; }
+.cond-value span { font-weight: 600; }
+
+/* ---- the move buttons: _qss_move_idle(), _qss_move_typed(), _qss_move_chosen() -------- */
+.move {
+  width: 208px; height: 84px;
+  display: flex; flex-direction: column; justify-content: center;
+  font-family: var(--mono);
+  font-size: var(--pt-11);
+  white-space: pre;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.move.idle { background-color: rgba(52, 56, 72, 0.92); color: rgba(230, 233, 245, 0.28); border: 1px solid rgba(255, 255, 255, 0.09); }
+.move.idle:disabled { background-color: rgba(44, 47, 60, 0.85); color: rgba(230, 233, 245, 0.22); border-color: rgba(255, 255, 255, 0.06); }
+/* --rgb is the type's colour "r,g,b" (lib/const.py Color), --fg the text colour that reads on it */
+.move.typed { background-color: rgba(var(--rgb), 0.76471); color: var(--fg); border: 1px solid rgba(0, 0, 0, 0.22); font-weight: 600; }
+.move.typed:hover:enabled { border-color: rgba(255, 255, 255, 0.42); }
+.move.typed:disabled { background-color: rgba(44, 47, 60, 0.88); color: rgba(230, 233, 245, 0.3); border-color: rgba(255, 255, 255, 0.06); }
+.move.chosen { background-color: rgba(var(--rgb), 0.76471); color: var(--fg); border: 2px solid rgba(255, 255, 255, 0.92); font-weight: 600; }
+.move.bold, .move.chosen.bold { font-weight: 700; }
+#move_0 { left: 124px; top: 388px; }
+#move_1 { left: 392px; top: 388px; }
+#move_2 { left: 124px; top: 486px; }
+#move_3 { left: 392px; top: 486px; }
+
+/* QCheckBox: an 18px indicator without a mark, then the text */
+.check {
+  top: 586px; height: 18px;
+  display: flex; align-items: center;
+  color: rgba(230, 233, 245, 0.9);
+  font-family: var(--ui);
+  font-size: var(--pt-10);
+}
+.check input { display: none; }
+.check .box { flex: none; width: 18px; height: 18px; margin-right: 8px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 5px; background-color: rgba(40, 43, 56, 0.95); }
+.check.on .box { background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.35); }
+.check:hover .box { border-color: rgba(120, 160, 255, 0.55); }
+.check.off .box { background-color: rgba(34, 36, 46, 0.8); border-color: rgba(255, 255, 255, 0.08); }
+#mega { left: 238px; }
+#z_move { left: 378px; }
+
+/* QLabel#SwitchTitle */
+.switch-title {
+  left: 18px; top: 636px; width: 96px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(236, 240, 255, 0.88);
+  font-family: var(--accent);
+  font-size: var(--pt-13);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+/* the switch slots: _qss_switch_slot().  The icon is drawn at its own size (Qt never blows
+   an icon up to iconSize), the two lines of text follow 4px after it. */
+.slot {
+  top: 632px; width: 156px; height: 62px;
+  display: flex; align-items: center;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: var(--pt-10);
+  background-color: rgba(40, 43, 56, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  padding: 7px 10px 7px 14px;
+}
+.slot .icon { flex: none; margin-right: 4px; }
+.slot .icon img { display: block; max-width: 38px; max-height: 38px; }
+.slot:disabled .icon img { filter: grayscale(1); }   /* QIcon's Disabled mode */
+.slot .txt { white-space: pre; }
+.slot:hover:enabled { background-color: rgba(52, 56, 72, 0.98); border-color: rgba(120, 160, 255, 0.35); }
+.slot:disabled { background-color: rgba(34, 36, 46, 0.92); color: rgba(180, 186, 202, 0.45) !important; border-color: rgba(255, 255, 255, 0.05); }
+.slot.bold .txt { font-weight: 700; }
+#pkm_switch_0 { left: 108px; }
+#pkm_switch_1 { left: 276px; }
+#pkm_switch_2 { left: 444px; }
+#pkm_switch_3 { left: 612px; }
+#pkm_switch_4 { left: 780px; }
+#pkm_switch_5 { left: 948px; }

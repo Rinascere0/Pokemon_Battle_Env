@@ -95,6 +95,12 @@
 | 88 | 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记 | 规则错误 | 29 套 |
 | 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
 | 90 | 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦 | 资源 | 71 套（OU 42，UU 29） |
+| 91 | 联机服务器只等登录行三秒：晚到的客户端登上了，却永远排不进对局 | 工程 | —（联机） |
+| 92 | 网页客户端的对战设置对话框还是 #25 之前的样子 | 工程 | —（网页客户端） |
+| 93 | 网页客户端是明文的 HTTP，服务器不检查 Host | 接口 | —（网页客户端） |
+| 94 | 网页上没有观战，也没有棋谱列表 | 工程 | —（网页客户端） |
+| 95 | 重连时补发的是座位最后一条状态：已经答过的出招会再问一遍 | 接口 | —（联机） |
+| 96 | 联机服务器有过一次两分钟不接受连接（只见到一次，没有复现） | 工程 | —（联机） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -312,7 +318,19 @@
 - 位置：`main/player.py` 的 `check_valid_action` 把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
 - 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
 - 影响：所有拖到没 PP 的对局。
-- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。
+- 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。
+- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。连带的那一部分，从仓库根目录跑：
+
+  ```python
+  import os
+  os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+  from main.game import Game
+  for k in range(50):
+      game = Game(mode='test', ai_level='random'); game.game_nums = 1; game.log.set_latency(0)
+      game.start(); game.thread.join(20)
+      if game.thread.is_alive(): print(k, 'still on at round', game.Round)
+      game.shutdown_and_join()
+  ```
 
 ### 37. Sleep Talk 扣错 PP，还能调出变化招式
 
@@ -826,3 +844,81 @@
   # OU 的 42 套
   grep -l -E '^(Weavile|Latios-Mega|Gyarados|Alakazam|Heracross-Mega|Thundurus-Therian|Hoopa-Unbound|Pinsir-Mega|Dragonite|Latios|Quagsire|Gallade-Mega|Aegislash|Blaziken)( \([MF]\))? ?@' team/0[0-9][0-9]_*.txt team/1[0-4][0-9]_*.txt team/15[0-2]_*.txt | wc -l
   ```
+
+
+### 91. 联机服务器只等登录行三秒：晚到的客户端登上了，却永远排不进对局
+
+- 症状：连上对战服务器的端口之后三秒内没有发来登录行（`$用户名$密码|TEAM|队伍`）的连接，之后再发登录行，服务器照样登记它，却不给它座位：客户端那边显示已经连上，一直等不到对手；它发的动作、认输、重赛都被忽略。同一个名字换一条新连接再登录才排得进去。
+- 位置：`main/server.py` 的 `Server.verify_client`（等 `client_key` 的循环走 30 次、每次 0.1 秒，走到头就直接返回）和 `Server._read_data`（登录行什么时候到都登记）。
+- 规则：登录行晚到多久都应当被排进对局；或者到时限就关掉这条连接、告诉客户端，而不是留一条登上却没有人管的连接。
+- 影响：联机模式。桌面和网页两个客户端都是一连上就发登录行，踩不到；手工连上端口、过一会儿再发登录行的会踩到。
+- 连带：做网页客户端那一轮的修复之前更糟：没登录的连接占一个没有名字的座位，下一个登录的人被配给它，一直等它出场。
+- 建议：`verify_client` 等不到登录行时不要直接返回，把入座这一步交给 `_read_data`（收到登录行的时候调用）；或者把等待改成由断开事件结束，没有时限。
+- 验证：2026-12-01 实测。起好服务器（要 Redis）之后跑下面几行，地址和端口换成对战服务器的。`late` 的登录行来得晚，`other` 和 `third` 成了一局，`late` 一直什么也没收到；服务器的输出里它的连接打了 30 行 `wait`，没有 `new connect`。
+
+  ```python
+  import socket, time
+  def connect():
+      s = socket.create_connection(('127.0.0.1', 12345)); s.settimeout(1); return s
+  def heard(s):
+      try:
+          return s.recv(400)[:40]
+      except socket.timeout:
+          return b'(nothing)'
+  late = connect(); time.sleep(3.5)                       # 登录行来得晚
+  late.sendall(b'$late_one$pw|TEAM|PRESET|1')
+  other = connect(); other.sendall(b'$other_one$pw|TEAM|PRESET|1')
+  third = connect(); third.sendall(b'$third_one$pw|TEAM|PRESET|1')
+  time.sleep(3)
+  print(heard(late), heard(other), heard(third))
+  ```
+
+### 92. 网页客户端的对战设置对话框还是 #25 之前的样子
+
+- 症状：#25 把桌面端的对战设置对话框按新设计重做了：两栏，左边是分级、对手和队伍的来源，右边是这个来源的页面、队伍的六张卡片和检查结果；预置队伍能搜索、按标签筛选、收藏、按最近使用排序；随机队伍当场抽一套出来，可以换一套；只有通过检查的队伍才能点"开始对战"。网页上的对话框还是 #25 之前那一个：分级行、对手强度、四个标签页、一段文字预览，文本解析得了就能开始。
+- 位置：`web/dialogs.js`（`TeamSelectionDialog` 的移植）、`web/dialogs.css`；`main/web_server.py` 的 `team_choice`、`team_check`、`team_preview`。桌面端对应的是 `main/team_selection.py` 和它拆出去的 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`。
+- 规则：同一个对话框在两边问同样的东西、放行同样的队伍、记住同样的选择。
+- 影响：网页的人机对战和联机选队。能用的功能不受影响，页面选出来的队伍服务器都认。对战窗口和登录对话框两边是一样的。
+- 连带：桌面的随机队伍是对话框当场抽出来的那一套（`myPlayer._team_drawn_id`）；队伍的线上格式带不了它，联机时仍是服务器抽。页面的随机队伍两边都是服务器抽。两边记住的上一次选择各记各的（浏览器的本地存储、`QSettings`）。
+- 建议：按新的桌面端移植一遍。样式照 `setup_theme.py`；预置列表要多一个接口，给出每套队伍的六只和标签，收藏和最近用存在浏览器里；`/api/team/preview` 改成返回 `team_preview.py` 的模型；`/api/team/check` 用 `check_team`。对账脚本把对话框也录一遍，现在只对账对战窗口。
+- 验证：读代码。开着服务器比较两边：桌面的对话框是两栏的卡片，页面是四个标签页。
+
+### 93. 网页客户端是明文的 HTTP，服务器不检查 Host
+
+- 症状：网页客户端（`python main/web_server.py`，或者跟着服务器窗口起来的那一个）提供的是明文 HTTP，登录的口令和对局的内容都不加密。服务器不看请求的 `Host`：被别的域名指过来（DNS rebinding）的时候，页面和接口照样答。WebSocket 只接受 `Origin` 和请求自己的 `Host` 相同的连接，而 `Host` 本身没有限制，拦不住这种请求。
+- 位置：`main/web_server.py` 的 `_RequestHandler._route`、`_RequestHandler._websocket`。
+- 规则：给局域网或者可信的网络用。放到不可信的网络上之前，前面要有一层 TLS，服务器只认自己的地址。
+- 影响：把网页的端口开到不可信的网络上的时候。局域网里用不受影响。
+- 连带：第 72 条（动作靠 `eval`）、第 73 条（口令明文）照旧。网页这一侧的网关只放行校验过的东西（动作是两个整数，队伍是线上形式），从浏览器过去的不会被当成别的。
+- 建议：部署上用 nginx、caddy 之类做 TLS 反向代理（页面按自己是 `http://` 还是 `https://` 选 `ws://` 或者 `wss://`）；代码里加一张允许的 `Host` 名单（启动时给的主机名，加 `localhost`），不在名单里的请求回 403。
+- 验证：2026-12-01 实测，对着起好的网页服务器：`curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: example.com' http://127.0.0.1:8080/api/config` 打印 200。
+
+### 94. 网页上没有观战，也没有棋谱列表
+
+- 症状：回放只能从自己的机器上传一个 `.pkl` 文件。对局结束自动存的回放在服务器的 `replays/` 下，页面上列不出来，也取不回来。不能看别人正在打的对局。
+- 位置：`main/web_server.py`（回放只有 `/api/replay/save` 和 `/api/replay/open`）；`web/app.js`（菜单）、`web/dialogs.js`（Load 的选文件框）。
+- 规则：桌面客户端也没有这两样（回放窗口是选文件）。网页上天然能做：服务器上的文件列出来，点开就能看。
+- 影响：网页客户端的功能范围。
+- 连带：回放是不带版本号的 pickle（第 74 条）。网页读回放只用不加载任何类的 `Unpickler`，以后列出来的文件也要过这一道。
+- 建议：加一个列出 `replays/` 的接口（按时间倒序、分页）和页面上的一个列表对话框，选中的走现成的 `/api/replay/open`。观战要服务器把对局的状态另外转发一份给旁观的连接，是另一件事。
+- 验证：读代码。页面的菜单只有 1、2、3 三项能点。
+
+### 95. 重连时补发的是座位最后一条状态：已经答过的出招会再问一遍
+
+- 症状：客户端交了招、这一回合还没打的时候断了线，再连回来，服务器补发的是它这个座位最后一条状态，而那一条正是它已经答过的出招请求。客户端的出招按钮重新亮起来，提示还是"Choose a move or switch"（桌面的窗口和网页都一样）。这时再点一下，这一下会被这个座位留到下一次被问的时候交上去，成了下一回合的招，没人选过它（这一句是读代码）。
+- 位置：`main/server.py` 的 `Server.resend`（补发 `last_msg[座位]`）；`main/ui_player.py` 的 `myPlayer.set_action`、`gen_action`（交出去的是最后记下的那一个）。
+- 规则：回来的客户端应该被告知"这一回合你已经选了，等对方"，或者多交的这一下不应该算。
+- 影响：联机模式里重连之后的那一个回合。网页上刷新页面是常有的事，更容易碰上。
+- 连带：第 91 条也在 `verify_client` 里。
+- 建议：重连的时候，如果这个座位的玩家已经交了这一回合的动作，补发一条不要求动作的状态（`action_required` 为空）；或者玩家线程在被问之前收到的动作直接丢掉。
+- 验证：2026-12-01 实测前半句。两个网页登录进同一局，都选出首发、都被问第一回合的招之后，甲点一个招，乙先不点；甲刷新页面、用同一个名字登录回来，页面又提示"Choose a move or switch"，四个招式按钮都能点。乙点了招、这一回合打完之后，甲不用再点，下一回合的招就已经交出去了（这一句是读代码）。
+
+### 96. 联机服务器有过一次两分钟不接受连接（只见到一次，没有复现）
+
+- 症状：验收网页客户端的时候（2026-12-01 16:37 那一轮端到端），起来不到一分钟的联机服务器（`python main/web_server.py`，对战服务器和网页在同一个进程里）在两个网页登录之后的两分钟里没有处理连接：两个页面都显示 "Connected to server!"，却一直等不到选首发；服务器的输出停在启动的三行，一条 `connect` 也没有。
+- 位置：没有定位到。`connect` 是 `main/server.py` 的 `Server.incomingConnection` 打的，`QTcpServer` 一有连接就在窗口线程里调它，那一次它没有被调到。是窗口线程的事件循环没有转，还是连接没有排到监听的 socket 上，事后分不清：那一轮的服务器没有开线程栈的转储。这条清单里的别的条目都是能复现的，这一条不是，记在这里是因为原因没有查明。
+- 规则：服务器对每一条连接都要接受并处理。
+- 影响：联机模式，桌面客户端和网页走的是同一个对战服务器。只见到这一次。
+- 连带：第 91 条（同在入座这一步）。
+- 建议：再遇到时先看窗口线程停在哪里：起服务器时开 `faulthandler.dump_traceback_later`（每隔几秒把所有线程的栈写进一个文件），对照出事那一刻的栈。
+- 验证：之后在同一份代码上想把它再引出来，都没有出现。端到端的联机部分单跑 1 遍、三部分连跑 4 遍（每遍新起服务器，都是最后一次改代码之后跑的）；一个空闲了 22 分钟的服务器再给它一对登录；另起 40 个新服务器，各在起来之后 0 到 25 秒给一对登录。每一条连接都是马上接上的，成对的登录在 0.3 秒内拿到状态。这些脚本不在仓库里。

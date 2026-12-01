@@ -24,8 +24,8 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 | Area | Notes |
 |------|--------|
 | Ruleset | Gen VII–oriented; OU/UU-oriented move, ability, and item behavior (see the [changelog](docs/CHANGELOG.md) for what has been fixed and the [known issues](docs/PENDING_ISSUES.md) for what is still wrong) |
-| Clients | PyQt5-based battle UI; server UI for hosting |
-| Networking | Multi-game server; login and reconnect supported on the online branch |
+| Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by the game server); server UI for hosting |
+| Networking | Multi-game server; login and reconnect supported; web players and desktop players meet in the same server |
 | Data | Pokémon and move datasets derived from **Pokémon Showdown**–style sources; sample teams credited below |
 | AIs | A reading AI (`GeniusPlayer`, the default computer opponent) built on a strategy AI (`SmartPlayer`), and the older heuristic AIs; see [`docs/ai/`](docs/ai/) |
 
@@ -36,6 +36,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 - **Python** 3.8 or newer (recommended)
 - **Operating system**: Windows is the primary development target; other platforms may work if dependencies install cleanly
 - **Online / persistence** (when enabled): **Redis** (default server configuration expects port **6380**; adjust in `main/server.py` if needed)
+- **Web client**: any current browser (Chrome, Edge, Firefox, Safari); it adds no dependency, and `node` on the PATH is only needed to run its script tests
 
 ---
 
@@ -114,6 +115,21 @@ Outside the dialog a game is of one tier as well: in the `test` mode both AIs pl
 
 The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings. The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
 
+### In a browser
+
+The server also serves the battle window as a web page, so a player needs nothing but a browser:
+
+1. Start the server as above. Its window has a row for the **web port** (`网页端口`, 8080 by default); starting the server starts the page with it, and the status line shows its address (`网页客户端: http://<host>:8080/`). The same without a window:
+
+   ```bash
+   python main/web_server.py              # the page and the game server
+   python main/web_server.py --no-online  # the page only: battles against the computer and replays
+   ```
+
+2. Open that address. The page has the menu of `run.py` and the same window for modes `1` (PVE), `2` (PVP online: the login dialog, then the team) and `3` (Replay: a `.pkl` file from the player's machine): moves, switching, Mega and Z-Move, Forfeit, Replay, Load, Rematch. The page's setup dialog (the tier, the opponent and the source of the team, over a preview of the team) is the dialog as it was before the desktop's was rebuilt (#25); the new one is not on the page yet (pending issue 92).
+
+The engine runs on the server, not in the browser: a battle against the computer that a page starts is played by the server (eight at most at once by default). The page is plain HTML, CSS and JavaScript without a build step, and its server side needs only the standard library. What differs from the desktop client (where replays are saved, what a browser cannot do, plain HTTP), how it works and what it checks are in [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) (in Chinese).
+
 ### Local two-player (advanced)
 
 Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `main/client.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
@@ -146,9 +162,12 @@ python -m unittest tests.test_genius_styles -v
 python -m unittest tests.test_engine_mold_breaker -v
 python -m unittest tests.test_engine_abilities -v
 python -m unittest tests.test_engine_moves -v
+python -m unittest tests.test_web_server tests.test_web_client_js tests.test_server -v
 ```
 
 The first two cover the strategy AIs: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours the opponent model relies on. The second file also checks the reading AI on paper (the four kinds of opponent and the learning) and on its fire-against-grass example of a read. `tests/test_genius_styles.py` is about the characters of the reading AI and the league: the five characters on paper and in the same example (who reads when, who learns how fast), a whole game played by each of them, and the league tool.
+
+`tests/test_web_server.py`, `tests/test_web_client_js.py` and `tests/test_server.py` are about the clients' plumbing: the web client's server over a real socket and a real engine, the page's scripts against the Python they port (run with `node`), and the game server (tested for the first time: its bookkeeping, pairing, what happens when a client leaves, and that only the window's thread writes to a client's socket). The Qt platform is set to offscreen in these modules themselves; `tests/test_web_client_js.py` needs `node` on the PATH.
 
 `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
 
@@ -160,12 +179,13 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 |------|------|
 | `run.py` | Interactive launcher |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
-| `main/` | Game loop, UI client, server, players |
+| `main/` | Game loop, UI client, the game server and the web client's server (`web_server.py`), players |
 | `lib/` | Shared battle logic helpers (`const.py`, `functions.py`, `model.py`, `read_team.py`) and the scoring of the older heuristic AIs (`tool.py`, `tool2.py`) |
 | `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
 | `data/` | Static game data (e.g. dex, moves) and the usage statistics the AIs use to guess a foe's moveset (`moveset.py`) |
 | `team/` | Preset teams in Showdown export format, one file per team named `NNN_<slug>.txt` and picked by its number |
+| `web/` | The battle window in a browser: the page (HTML, CSS, classic JavaScript on one global, no build step), served by `main/web_server.py`; see [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) |
 | `docs/` | All documentation except this README; see the section below and [`docs/README.md`](docs/README.md) |
 | `replays/` | Typical location for replay files (if used) |
 
@@ -181,6 +201,7 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 | [`docs/MILESTONES.md`](docs/MILESTONES.md) | The milestones: when a system or a whole feature became usable, what it changed and what is still missing |
 | [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md) | What is known to be wrong and is not fixed yet: crashes, rule errors, AI, interface |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | The original author's development notes of 2022–2025, kept as written |
+| [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) | The web client: how to start it, what differs from the desktop client, how it works (the page, two WebSocket channels, a few HTTP endpoints), what it checks of what a page sends, and its tests |
 | [`docs/ai/`](docs/ai/) | The computer opponents: an [overview](docs/ai/README.md), the [strategy AI](docs/ai/SMART_AI.md) and the [reading AI](docs/ai/GENIUS_AI.md) |
 | [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md), a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md) and a [plan for an equivalence-check tool](docs/plans/EQUIVALENCE_TOOL.md) |
 | [`docs/agent_docs/`](docs/agent_docs/) | The rules coding agents follow here; [`CLAUDE.md`](CLAUDE.md) is the entry point: the [workflow of a round of work](docs/agent_docs/WORKFLOW.md) and [how changes are accepted](docs/agent_docs/ACCEPTANCE.md) |

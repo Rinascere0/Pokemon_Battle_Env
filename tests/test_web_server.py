@@ -1,0 +1,2023 @@
+# -*- coding: utf-8 -*-
+"""Tests of the web battle client's server (``main/web_server.py``).
+
+* the helpers that need no socket: the WebSocket frame, the check of a team, the replay reader;
+* the HTTP side over a real socket: the page, the art, the endpoints and what they refuse;
+* ``/ws/pve``: a battle against the computer, played over a WebSocket by a client of this
+  module, with a real game of the engine;
+* ``/ws/online``: the gateway to the game server, first over a stand-in for its wire protocol
+  and then against the real ``Server`` with a stand-in for Redis;
+* the two entry points: ``python main/web_server.py`` and the server window.
+
+The WebSocket client speaks the protocol (RFC 6455) by hand with the standard library, so
+the page itself is not needed here; ``tests/test_web_client_js.py`` is about the page.
+
+Run with a Qt-capable interpreter (QT_QPA_PLATFORM=offscreen is set here).  The battles of
+the engine play at full speed in these tests: the window paces its log lines, a test need not.
+"""
+import base64
+import collections
+import contextlib
+import faulthandler
+import gzip
+import http.client
+import io
+import json
+import os
+import pickle
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import zipfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from lib.const import Signal, names
+from main import web_server
+from main.web_server import (
+    DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, ReplayUnpickler, WebServer, _ws_accept,
+    connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
+)
+from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+from main.game import Game
+from main.team_selection import TeamChoice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASK = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)
+SWITCH, MOVE = 3, 0                  # ActionType.Switch, ActionType.Common
+PVE, ONLINE = '/ws/pve', '/ws/online'
+NOT_ON_OFFER = 'The battle was not started: the team or the opponent is not one on offer.'
+NOT_STARTED = 'The battle was not started: one is already being played.'
+NO_ONLINE = 'Online play is not running on this server.'
+BUSY = 'Too many battles against the computer are being played; try again later.'
+NAME_PROBLEM = 'the user name is empty, too long or holds a "$"'
+PASSWORD_PROBLEM = 'the password holds a "$" or "|TEAM|", or is too long'
+TEAM_PROBLEM = 'the team is not in the wire form'
+OPENING = 'The game between Satoshi and BJK started!'          # the first line of a battle
+# six times the same set, with more effort values than a Pokémon may have
+ILLEGAL_SET = (
+    'Landorus-Therian @ Choice Scarf\n'
+    'Ability: Intimidate\n'
+    'EVs: 252 HP / 252 Atk / 252 Spe\n'
+    'Jolly Nature\n'
+    '- Earthquake\n'
+    '- U-turn\n'
+    '- Stone Edge\n'
+    '- Stealth Rock'
+)
+ILLEGAL_TEAM = '\n\n'.join([ILLEGAL_SET] * 6)
+
+
+def _http(port, path, method='GET', body=None, headers=None):
+    """``(status, headers in lower case, body)`` of one request to the server on ``port``."""
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+    try:
+        conn.request(method, path, body=body, headers=headers or {})
+        response = conn.getresponse()
+        return response.status, dict((k.lower(), v) for k, v in response.getheaders()), response.read()
+    finally:
+        conn.close()
+
+
+def _json_post(port, path, obj):
+    return _http(port, path, 'POST', json.dumps(obj), {'Content-Type': 'application/json'})
+
+
+def _free_port():
+    with contextlib.closing(socket.socket()) as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def _quiet():
+    """The engine prints whatever it builds; keep that out of the test output."""
+    return contextlib.redirect_stdout(io.StringIO())
+
+
+_SILENCE = None
+
+
+def setUpModule():
+    """Battles are started from the tests and from the threads that answer the page: all
+    that the engine prints is kept out of the test output (unittest writes to stderr)."""
+    global _SILENCE
+    _SILENCE = _quiet()
+    _SILENCE.__enter__()
+
+
+def tearDownModule():
+    _SILENCE.__exit__(None, None, None)
+
+
+def _until(condition, timeout=10.0, step=None):
+    """Whether ``condition`` held within ``timeout`` seconds (``step`` runs between looks)."""
+    end = time.time() + timeout
+    while True:
+        if condition():
+            return True
+        if step is not None:
+            step()
+        if time.time() >= end:
+            return condition()
+        time.sleep(0.01)
+
+
+# the first preset team of a tier the parser takes: a battle of a test must be able to load
+# its team (``None`` as the tier: any preset)
+_TEAM = {}
+
+
+def _loadable_preset(tier=None):
+    """``{'mode': 'preset', 'preset_id': id}`` of the first preset of ``tier`` the parser takes,
+    or None where none does."""
+    if tier not in _TEAM:
+        for tid in list_preset_team_ids(tier):
+            try:
+                with open(preset_team_path(tid), encoding='utf-8', errors='replace') as f:
+                    text = f.read()
+                with _quiet():
+                    parse_team_sheet(text)
+            except TeamParseError:
+                continue
+            _TEAM[tier] = (tid, text)
+            break
+        else:
+            _TEAM[tier] = None
+    return {'mode': 'preset', 'preset_id': _TEAM[tier][0]} if _TEAM[tier] else None
+
+
+def _preset_text(tier=None):
+    _loadable_preset(tier)
+    return _TEAM[tier][1] if _TEAM[tier] else None
+
+
+class _Qt(object):
+    """The one QApplication of the tests."""
+
+    app = None
+
+    @classmethod
+    def get(cls):
+        if cls.app is None:
+            from PyQt5.QtWidgets import QApplication
+            cls.app = QApplication.instance() or QApplication([])
+        return cls.app
+
+
+class WsClient(object):
+    """A WebSocket connection as a browser opens one, for the tests."""
+
+    def __init__(self, port, path, origin=None, timeout=15):
+        self.status, self.close_code, self.closed = 0, None, False
+        self.headers, self.body = {}, ''
+        self.sock = None
+        self._buf = b''
+        sock = socket.create_connection(('127.0.0.1', port), timeout=timeout)
+        try:
+            key = self.key = base64.b64encode(os.urandom(16)).decode('ascii')
+            lines = ['GET %s HTTP/1.1' % path, 'Host: 127.0.0.1:%d' % port, 'Upgrade: websocket',
+                     'Connection: Upgrade', 'Sec-WebSocket-Key: ' + key, 'Sec-WebSocket-Version: 13']
+            if origin is not None:
+                lines.append('Origin: ' + origin)
+            sock.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode('ascii'))
+            head = b''
+            while b'\r\n\r\n' not in head:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise EOFError('no answer to the handshake')
+                head += chunk
+            head, _, self._buf = head.partition(b'\r\n\r\n')
+            self.status = int(head.split(b' ', 2)[1])
+            for line in head.split(b'\r\n')[1:]:
+                name, _, value = line.partition(b':')
+                self.headers[name.strip().lower().decode('latin-1')] = value.strip().decode('latin-1')
+            if self.status == 101:
+                self.accept = self.headers['sec-websocket-accept']
+                self.sock = sock                 # from here on it carries frames
+                sock.settimeout(None)
+                return
+            # the answer is an ordinary HTTP one: read its body and give up the socket
+            need = int(self.headers.get('content-length', 0)) - len(self._buf)
+            while need > 0:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                self._buf += chunk
+                need -= len(chunk)
+            self.body = self._buf.decode('utf-8', 'replace')
+        except Exception:
+            sock.close()
+            raise
+        sock.close()
+        self.closed = True
+
+    def _exact(self, n):
+        while len(self._buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise EOFError('the server closed the connection')
+            self._buf += chunk
+        data, self._buf = self._buf[:n], self._buf[n:]
+        return data
+
+    def frame(self, timeout=5.0):
+        """``(fin, opcode, payload)`` of the next frame, or None when nothing came in time
+        (``EOFError`` when the server closed the connection)."""
+        self.sock.settimeout(timeout)
+        try:
+            head = self._exact(2)
+        except socket.timeout:
+            return None
+        finally:
+            self.sock.settimeout(None)
+        fin, opcode, length = bool(head[0] & 0x80), head[0] & 0x0F, head[1] & 0x7F
+        if length == 126:
+            length = struct.unpack('>H', self._exact(2))[0]
+        elif length == 127:
+            length = struct.unpack('>Q', self._exact(8))[0]
+        mask = self._exact(4) if head[1] & 0x80 else None
+        payload = self._exact(length)
+        if mask:
+            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        return fin, opcode, payload
+
+    def send_raw(self, data):
+        self.sock.sendall(data)
+
+    def send_frame(self, fin, opcode, payload):
+        """One masked frame, as a browser sends."""
+        mask = os.urandom(4)
+        n = len(payload)
+        size = n if n < 126 else 126 if n < 65536 else 127
+        head = bytes([(0x80 if fin else 0) | opcode, 0x80 | size])     # the high bit: masked
+        if size == 126:
+            head += struct.pack('>H', n)
+        elif size == 127:
+            head += struct.pack('>Q', n)
+        self.send_raw(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def send(self, message):
+        """One text frame holding ``message`` as JSON."""
+        self.send_frame(True, 0x1, json.dumps(message).encode('utf-8'))
+
+    def recv(self, timeout=5.0, pump=None):
+        """The next text message as JSON (a binary one as bytes), or None when nothing came
+        within ``timeout`` or the server closed the connection (``close_code`` says how).
+        ``pump`` runs while waiting: the game server needs the Qt event loop."""
+        if self.sock is None:
+            return None
+        end = time.time() + timeout
+        parts, kind = [], None
+        while True:
+            left = end - time.time()
+            try:
+                got = self.frame(timeout=min(0.02, left) if left > 0 else 0.001)
+            except (OSError, EOFError, struct.error, ValueError):
+                self.closed = True
+                return None
+            if got is None:
+                if pump is not None:
+                    pump()
+                if time.time() >= end:
+                    return None
+                continue
+            fin, opcode, payload = got
+            if opcode == 0x8:
+                self.close_code = struct.unpack('>H', payload[:2])[0] if len(payload) >= 2 else None
+                self.closed = True
+                try:
+                    self.send_frame(True, 0x8, b'')        # answered in kind
+                except OSError:
+                    pass
+                return None
+            if opcode == 0x9:                              # a ping is answered with a pong
+                self.send_frame(True, 0xA, payload)
+                continue
+            if opcode in (0x1, 0x2):
+                parts, kind = [payload], opcode
+            elif opcode == 0x0 and kind is not None:
+                parts.append(payload)                      # a continuation
+            else:
+                continue
+            if fin:
+                data = b''.join(parts)
+                return json.loads(data.decode('utf-8')) if kind == 0x1 else data
+
+    def close(self):
+        """End the connection as a page that is closed does."""
+        if self.sock is None:
+            return
+        try:
+            self.send_frame(True, 0x8, b'')
+        except OSError:
+            pass
+        self.drop()
+
+    def drop(self):
+        """End the connection without a word, as a browser that crashes does."""
+        if self.sock is None:
+            return
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.sock.close()
+        self.sock = None
+        self.closed = True
+
+
+def _wait_for(clients, wanted, timeout=10.0, pump=None):
+    """``(client, message)`` for the first message of any of ``clients`` that ``wanted``
+    accepts; ``(None, None)`` when none came in time."""
+    end = time.time() + timeout
+    while time.time() < end:
+        for client in clients:
+            message = client.recv(0.01, pump)
+            if message is not None and wanted(message):
+                return client, message
+    return None, None
+
+
+def _pick(state, required):
+    """A legal answer to ``required`` for the seat that got ``state``, as the page sends it:
+    the first other Pokémon that is alive, or the strongest move it has left (so that a
+    battle of a test is over in a reasonable number of turns)."""
+    team = state['my_team']
+    if required in (Signal.Switch, Signal.Switch_in_turn):
+        alive = [i for i, pkm in enumerate(team['pkms']) if pkm['alive'] and i != team['pivot']]
+        if alive:
+            return {'kind': 'action', 'type': SWITCH, 'item': alive[0]}
+    if not _POWER:
+        from data.moves import Moves
+        for info in Moves.values():
+            _POWER[info['name']] = info.get('basePower') or 0
+    best = None
+    for i, on in enumerate(team['masks']['move']):
+        if on:
+            power = _POWER.get(team['pkms'][team['pivot']]['moves'][i]['name'], 0)
+            if best is None or power > best[0]:
+                best = (power, i)
+    # no move left is Struggle to the engine, whatever number is sent with it
+    return {'kind': 'action', 'type': MOVE, 'item': 0 if best is None else best[1]}
+
+
+_POWER = {}                                   # a move's name (data/moves.py): its base power
+
+
+def _is_end(message):
+    return message.get('kind') == 'game' and message.get('action_required') == Signal.End
+
+
+class _ThreadedSocket(threading.Thread):
+    """A small server on the loopback interface: ``port`` is where it listens."""
+
+    daemon = True
+
+    def __init__(self):
+        threading.Thread.__init__(self)
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(('127.0.0.1', 0))
+        self.sock.listen(16)
+        self.port = self.sock.getsockname()[1]
+        self.lock = threading.Lock()
+        self.conns = []
+        self.start()
+
+    def run(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            with self.lock:
+                self.conns.append(conn)
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def serve(self, conn):
+        raise NotImplementedError
+
+    def _forget(self, conn):
+        with self.lock:
+            if conn in self.conns:
+                self.conns.remove(conn)
+
+    def stop(self):
+        self.sock.close()
+        with self.lock:
+            conns, self.conns = list(self.conns), []
+        for conn in conns:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            conn.close()
+
+
+class _FakeGameServer(_ThreadedSocket):
+    """What ``main/server.py`` is from the other end of a socket, for the gateway alone: it
+    notes every byte it is given and says what the test tells it to."""
+
+    def __init__(self):
+        _ThreadedSocket.__init__(self)
+        self.received = []
+
+    def serve(self, conn):
+        try:
+            while True:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                with self.lock:
+                    self.received.append(chunk.decode('utf-8'))
+        except OSError:
+            pass
+        finally:
+            self._forget(conn)
+            conn.close()
+
+    def said(self):
+        """Everything the gateway wrote so far."""
+        with self.lock:
+            return ''.join(self.received)
+
+    def said_within(self, text, timeout=10.0):
+        """Whether ``text`` is among the bytes the gateway wrote within ``timeout`` seconds."""
+        return _until(lambda: text in self.said(), timeout)
+
+    def say(self, text):
+        with self.lock:
+            conns = list(self.conns)
+        for conn in conns:
+            conn.sendall(text.encode('utf-8'))
+
+
+class _FakeRedis(_ThreadedSocket):
+    """The part of Redis ``main/server.py`` speaks to: strings, hashes, lists, in RESP2 or
+    in RESP3 as the client asks (redis-py 5 and later start with ``HELLO 3``)."""
+
+    def __init__(self):
+        _ThreadedSocket.__init__(self)
+        self.strings, self.hashes, self.lists = {}, {}, {}
+
+    def serve(self, conn):
+        f = conn.makefile('rb')
+        proto = 2
+        try:
+            while True:
+                line = f.readline()
+                if not line.startswith(b'*'):
+                    return
+                args = [self._arg(f) for _ in range(int(line[1:]))]
+                if args and args[0].upper() == 'HELLO':
+                    proto = int(args[1]) if len(args) > 1 and args[1].isdigit() else 2
+                conn.sendall(self._answer(args, proto))
+        except (OSError, ValueError):
+            return
+        finally:
+            self._forget(conn)
+            conn.close()
+
+    @staticmethod
+    def _arg(f):
+        length = int(f.readline()[1:])
+        return f.read(length + 2)[:length].decode('utf-8')
+
+    @staticmethod
+    def _bulk(value):
+        data = str(value).encode('utf-8')
+        return b'$%d\r\n%s\r\n' % (len(data), data)
+
+    def _answer(self, args, proto):
+        name, key = args[0].upper(), (args[1] if len(args) > 1 else None)
+        with self.lock:
+            if name == 'PING':
+                return b'+PONG\r\n'
+            if name == 'HELLO':
+                return (b'%%7\r\n$6\r\nserver\r\n$5\r\nredis\r\n$7\r\nversion\r\n$5\r\n7.2.4\r\n'
+                        b'$5\r\nproto\r\n:%d\r\n$2\r\nid\r\n:1\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n'
+                        b'$4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0\r\n' % proto)
+            if name == 'HMSET':
+                self.hashes[key] = dict(zip(args[2::2], args[3::2]))
+                return b'+OK\r\n'
+            if name == 'HGETALL':
+                pairs = sorted(self.hashes.get(key, {}).items())
+                if proto == 3:                      # a map
+                    return b'%%%d\r\n' % len(pairs) + b''.join(
+                        self._bulk(field) + self._bulk(value) for field, value in pairs)
+                items = [item for pair in pairs for item in pair]
+                return b'*%d\r\n' % len(items) + b''.join(self._bulk(item) for item in items)
+            if name == 'HINCRBY':                   # every value is kept as text, as Redis keeps it
+                value = self.hashes.setdefault(key, {})
+                value[args[2]] = str(int(value.get(args[2], 0)) + int(args[3]))
+                return b':%s\r\n' % value[args[2]].encode('ascii')
+            if name in ('INCR', 'INCRBY'):          # redis-py writes INCR as INCRBY key 1
+                self.strings[key] = str(int(self.strings.get(key, 0)) + (int(args[2]) if name == 'INCRBY' else 1))
+                return b':%s\r\n' % self.strings[key].encode('ascii')
+            if name == 'SET':
+                self.strings[key] = args[2]
+                return b'+OK\r\n'
+            if name == 'RPUSH':
+                self.lists.setdefault(key, []).append(args[2])
+                return b':%d\r\n' % len(self.lists[key])
+            if name == 'DEL':
+                found = int(key in self.strings) + int(key in self.hashes) + int(key in self.lists)
+                for store in (self.strings, self.hashes, self.lists):
+                    store.pop(key, None)
+                return b':%d\r\n' % found
+            return b'+OK\r\n'                     # what redis-py asks when it connects (CLIENT SETINFO, ...)
+
+
+class FrameTests(unittest.TestCase):
+
+    def test_a_frame_and_its_masking(self):
+        self.assertEqual(frame(0x1, b''), b'\x81\x00')
+        self.assertEqual(frame(0x1, b'abc'), b'\x81\x03abc')
+        self.assertEqual(frame(0x8, b'\x03\xe8bye'), b'\x88\x05\x03\xe8bye')
+        self.assertEqual(frame(0x1, b'x' * 125), b'\x81\x7d' + b'x' * 125)
+        self.assertEqual(frame(0x1, b'x' * 126), b'\x81\x7e\x00\x7e' + b'x' * 126)
+        self.assertEqual(frame(0x1, b'x' * 65535)[:4], b'\x81\x7e\xff\xff')
+        big = frame(0x2, b'y' * 70000)
+        self.assertEqual(big[:10], b'\x82\x7f' + struct.pack('>Q', 70000))
+        self.assertEqual(big[10:], b'y' * 70000)
+        for n in (0, 1, 2, 3, 4, 5, 7, 8, 9, 300):
+            payload = os.urandom(n)
+            for mask in (b'\x12\x34\x56\x78', b'\0\0\0\0', os.urandom(4)):
+                masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                self.assertEqual(unmask(masked, mask), payload, (n, mask))
+
+    def test_the_handshake_key(self):
+        self.assertEqual(_ws_accept('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=')  # RFC 6455, 1.3
+
+
+class TeamAndErrorTests(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = _preset_text()
+        if cls.text is None:
+            raise unittest.SkipTest('no preset team parses')
+
+    @staticmethod
+    def _b64(text):
+        return base64.b64encode(text.encode('utf-8')).decode('ascii')
+
+    def test_what_may_be_passed_on_as_a_team(self):
+        tid = list_preset_team_ids()[0]
+        for wire in ('RANDOM', 'random', ' RANDOM ', 'PRESET|%d' % tid, 'TEXT|' + self._b64(self.text),
+                     'RANDOM|ou', 'RANDOM|uu', 'TEXT|ubers|' + self._b64(self.text)):   # with the tier (#24)
+            self.assertIsNone(team_wire_problem(wire), wire)
+        refused = [None, 5, '', '   ', 'PRESET', 'PRESET|abc', 'PRESET|-1', 'PRESET|99999999999',
+                   'PRESET|%d x' % tid, 'TEXT|', 'TEXT|not base64!', 'TEXT|' + self._b64('not a team'),
+                   'TEXT|%%%', '__SURRENDER__', ['RANDOM'],
+                   'RANDOM|nu', 'RANDOM|OU', 'TEXT|nu|' + self._b64(self.text),   # no such tier, as the game server reads it
+                   'TEXT|uu', 'RANDOM|uu|RANDOM', 'TEXT|uu|' + self._b64('not a team')]
+        for wire in refused:
+            self.assertIsInstance(team_wire_problem(wire), str, repr(wire))
+        self.assertIsNone(team_wire_problem('TEXT|' + self._b64(ILLEGAL_TEAM)))
+        self.assertEqual(team_wire_problem('TEXT|' + self._b64('x' * (MAX_TEAM_TEXT + 2))),
+                         'the team text is too long')
+
+    def test_a_team_as_the_page_sends_it(self):
+        preset = _loadable_preset()
+        self.assertEqual(team_choice({'mode': 'random'}), TeamChoice(mode='random'))
+        self.assertEqual(team_choice(preset), TeamChoice(mode='preset', preset_id=preset['preset_id']))
+        self.assertEqual(team_choice({'mode': 'text', 'showdown_text': self.text}),
+                         TeamChoice(mode='text', showdown_text=self.text))
+        # with the tier chosen in the dialog: one of TIERS, or none
+        self.assertEqual(team_choice({'mode': 'random', 'tier': 'uu'}), TeamChoice(mode='random', tier='uu'))
+        self.assertEqual(team_choice(dict(preset, tier='ubers')),
+                         TeamChoice(mode='preset', preset_id=preset['preset_id'], tier='ubers'))
+        self.assertEqual(team_choice({'mode': 'text', 'showdown_text': self.text, 'tier': 'ou'}),
+                         TeamChoice(mode='text', showdown_text=self.text, tier='ou'))
+        self.assertEqual(team_choice({'mode': 'random', 'tier': None}), TeamChoice(mode='random'))
+        self.assertEqual(team_choice({'mode': 'text', 'showdown_text': ILLEGAL_TEAM}),
+                         TeamChoice(mode='text', showdown_text=ILLEGAL_TEAM))  # a warning in the dialog, no refusal
+        for bad in (None, 'random', {}, {'mode': 'nope'}, {'mode': 'preset'},
+                    {'mode': 'preset', 'preset_id': True}, {'mode': 'preset', 'preset_id': 987654},
+                    {'mode': 'preset', 'preset_id': '3'}, {'mode': 'text'},
+                    {'mode': 'text', 'showdown_text': 3},
+                    {'mode': 'text', 'showdown_text': 'x' * (MAX_TEAM_TEXT + 1)},
+                    {'mode': 'text', 'showdown_text': 'this is not a team'},
+                    {'mode': 'random', 'tier': 'nu'}, {'mode': 'random', 'tier': 'OU'},   # the dialog offers TIERS only
+                    {'mode': 'random', 'tier': 3}, {'mode': 'text', 'showdown_text': self.text, 'tier': 'x'}):
+            self.assertIsNone(team_choice(bad), bad)
+
+    def test_what_a_failed_connection_is_called(self):
+        self.assertEqual(connect_error(socket.timeout()), 'Network operation timed out')
+        self.assertEqual(connect_error(socket.gaierror(8, 'name')), 'Host not found')
+        self.assertEqual(connect_error(ConnectionRefusedError(111, 'refused')), 'Connection refused')
+        self.assertEqual(connect_error(OSError()), 'Connection refused')
+
+    def test_the_address_of_this_machine(self):
+        self.assertIsInstance(web_server.lan_ip(), str)
+        self.assertTrue(web_server.lan_ip())
+
+
+class ReplayFileTests(unittest.TestCase):
+
+    def test_plain_data_is_read_and_nothing_else_is(self):
+        replay = [{'state': {'round': 1}, 'action_required': 2, 'log': ''},
+                  {'state': {'round': 2}, 'action_required': None, 'log': 'Round 1'}]
+        data = pickle.dumps(replay, protocol=4)                 # what the desktop client writes
+        self.assertEqual(ReplayUnpickler(io.BytesIO(data)).load(), replay)
+        self.assertTrue(valid_snapshots(ReplayUnpickler(io.BytesIO(data)).load()))
+        for hostile in (pickle.dumps(os.system),                 # a function
+                        b"cos\nsystem\n(S'echo hi'\ntR.",        # the same, written out
+                        b"S'x'\nP0\n.",                          # a persistent id
+                        pickle.dumps(eval)):
+            with self.assertRaises(pickle.UnpicklingError):
+                ReplayUnpickler(io.BytesIO(hostile)).load()
+
+    def test_what_counts_as_a_replay(self):
+        self.assertTrue(valid_snapshots([{'state': 1}]))
+        self.assertTrue(valid_snapshots([{'state': {}, 'log': '', 'action_required': None}]))
+        for bad in (None, [], {}, 'x', [{'log': ''}], [{'state': 1}, {'nope': 2}], [1]):
+            self.assertFalse(valid_snapshots(bad), bad)
+
+    def test_shared_values_are_counted_as_often_as_met(self):
+        self.assertEqual(count_nodes([{'a': 1}, 'xy']), 5)
+        self.assertEqual(count_nodes([{'state': 1}]), 4)
+        self.assertEqual(count_nodes([{'state': list(range(50))}]), 54)
+        shared = [1, 2]
+        self.assertEqual(count_nodes([shared, shared]), 7)
+        with self.assertRaises(ValueError):
+            count_nodes([[1, 2]] * 3, limit=6)
+        cyclic = []
+        cyclic.append(cyclic)
+        with self.assertRaises(ValueError):
+            count_nodes(cyclic, limit=10)
+        with patch.object(web_server, 'MAX_REPLAY_NODES', 5):
+            with self.assertRaises(ValueError):
+                count_nodes([1, 2, 3, 4, 5, 6])            # the budget of the module unless one is given
+
+
+class PageTests(unittest.TestCase):
+    """The page and the art over HTTP; nothing here runs the engine."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.web = WebServer('127.0.0.1', 0, game_host=None)
+        cls.web.start()
+        cls.port = cls.web.port
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.web.stop()
+
+    def test_the_page(self):
+        status, headers, body = _http(self.port, '/')
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['content-type'].startswith('text/html'), headers)
+        self.assertEqual(headers['x-frame-options'], 'DENY')
+        self.assertEqual(headers['cache-control'], 'no-cache')
+        self.assertIn('last-modified', headers)
+        # only the page's own scripts, styles and (WebSocket) server: nothing of another site
+        self.assertEqual(headers['content-security-policy'],
+                         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                         "script-src 'self'; connect-src 'self' ws://127.0.0.1:%d wss://127.0.0.1:%d; "
+                         "base-uri 'self'; form-action 'self'; frame-ancestors 'none'" % (self.port, self.port))
+        self.assertEqual(headers['x-content-type-options'], 'nosniff')
+        self.assertEqual(headers.get('content-encoding'), None)
+        text = body.decode('utf-8')
+        for piece in ('<title>Pokémon Battle Env</title>', 'id="window"', 'id="menu"', '<script src="app.js">',
+                      'id="pkm_switch_5"', 'id="log_view"'):
+            self.assertIn(piece, text)
+        self.assertEqual(len(body), int(headers['content-length']))
+        # the page is asked for again before it is used: not changed is answered so
+        status, headers2, body2 = _http(self.port, '/', headers={'If-Modified-Since': headers['last-modified']})
+        self.assertEqual((status, body2, headers2['cache-control']), (304, b'', 'no-cache'))
+        status, _, _ = _http(self.port, '/', headers={'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT'})
+        self.assertEqual(status, 200)
+        # only the page carries the policy of what it may load
+        status, headers, _ = _http(self.port, '/client.css')
+        self.assertEqual((status, 'content-security-policy' in headers, 'x-frame-options' in headers),
+                         (200, False, False))
+
+    def test_its_files_and_what_is_not_one(self):
+        for name, kind in (('client.css', 'text/css'), ('dialogs.css', 'text/css'),
+                           ('pbe.js', 'application/javascript'), ('format.js', 'application/javascript'),
+                           ('battle.js', 'application/javascript'), ('dialogs.js', 'application/javascript'),
+                           ('net.js', 'application/javascript'), ('app.js', 'application/javascript'),
+                           ('index.html', 'text/html')):
+            status, headers, body = _http(self.port, '/' + name)
+            self.assertEqual(status, 200, name)
+            self.assertTrue(headers['content-type'].startswith(kind), (name, headers))
+            self.assertGreater(len(body), 100, name)
+        status, headers, packed = _http(self.port, '/battle.js', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual((status, headers['content-encoding'], headers['vary']), (200, 'gzip', 'Accept-Encoding'))
+        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f:
+            self.assertEqual(f.read(), open(os.path.join(ROOT, 'web', 'battle.js'), 'rb').read())
+        status, headers, body = _http(self.port, '/battle.js')
+        self.assertEqual((status, headers.get('content-encoding'), int(headers['content-length'])), (200, None, len(body)))
+        self.assertGreater(len(body), 1000)
+        self.assertLess(len(packed), len(body) // 3)           # a third of it on the wire
+        for path in ('/nope.js', '/../main/server.py', '/..%2fmain%2fserver.py', '/..%5cmain%5cserver.py',
+                     '/%2e%2e/main/server.py', '/web/../main/server.py', '/.git/config', '/index.html/x',
+                     '/README.md', '/..'):
+            status, _, _ = _http(self.port, path)
+            self.assertEqual(status, 404, path)
+        status, _, body = _http(self.port, '/api/nothing')
+        self.assertEqual((status, json.loads(body)), (404, {'error': 'no such endpoint'}))
+
+    def test_head(self):
+        status, headers, body = _http(self.port, '/', method='HEAD')
+        self.assertEqual((status, body), (200, b''))
+        self.assertGreater(int(headers['content-length']), 1000)
+
+    def test_a_websocket_address_is_not_a_page(self):
+        for path in (PVE, ONLINE):
+            status, _, body = _http(self.port, path)
+            self.assertEqual(status, 426, path)
+            self.assertIn(b'WebSocket', body)
+
+    def test_the_art(self):
+        if not os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')):
+            self.skipTest('resource/assets is not checked out')
+        # the names carry dots, apostrophes and a percent sign
+        for path in ('/assets/bg.png', '/assets/pkm/diancie.gif', '/assets/pkm/back/diancie.gif',
+                     '/assets/pkm/mr.-mime.gif', '/assets/pkm/mime-jr..gif', '/assets/pkm/farfetch%E2%80%99d.gif',
+                     '/assets/pkm/oricorio-pa%27u.gif', '/assets/pkm/zygarde-10%25.gif'):
+            status, headers, body = _http(self.port, path)
+            self.assertEqual((status, headers['cache-control'], len(body) > 100),
+                             (200, 'public, max-age=86400', True), path)
+            self.assertTrue(headers['content-type'].startswith('image/'), path)
+        with open(os.path.join(ROOT, 'resource', 'assets', 'pkm', 'zygarde-10%.gif'), 'rb') as f:
+            self.assertEqual(_http(self.port, '/assets/pkm/zygarde-10%25.gif')[2], f.read())
+        self.assertEqual(_http(self.port, '/assets/avatar.png')[0], 200)     # the program icon
+        for path in ('/assets/pkm/../../main/server.py', '/assets/pkm/..%2f..%2fmain%2fserver.py',
+                     '/assets/pkm/..%5c..%5cmain%5cserver.py', '/assets/pkm/nothing.gif', '/assets/pkm/sub/x.gif',
+                     '/assets/pkm/back/sub/x.gif', '/assets/nope.png', '/assets/icon/../../x.png',
+                     '/assets/pkm/diancie.png', '/assets/icon/nope.gif', '/assets/pkm/../avatar.png',
+                     '/assets/avatar.png/x'):
+            status, _, _ = _http(self.port, path)
+            self.assertEqual(status, 404, path)
+        # the switch icons come out of the zip, as the desktop client unpacks it on its first start
+        with zipfile.ZipFile(os.path.join(ROOT, 'resource', 'assets', 'icon.zip')) as archive:
+            first = sorted(name for name in archive.namelist()
+                           if name.startswith('icon/') and name.endswith('.png'))[0]
+            wanted = archive.read(first)
+        status, headers, body = _http(self.port, '/assets/' + first)
+        self.assertEqual((status, body, headers['content-type']), (200, wanted, 'image/png'))
+
+    def test_the_tables_the_page_starts_from(self):
+        from data.moves import Moves
+        from lib.const import Color, WeatherNames, upper_stat
+        from lib.read_team import TIERS, TIER_LABELS
+        from main.game import AI_LEVELS
+        from main.team_selection import AI_LEVEL_LABELS
+        status, headers, body = _http(self.port, '/api/config')
+        config = json.loads(body)
+        self.assertEqual((status, headers['cache-control']), (200, 'no-cache'))
+        self.assertEqual(config, {
+            'game': None, 'presets': list_preset_team_ids(),
+            'tiers': [{'name': name, 'label': TIER_LABELS[name], 'presets': list_preset_team_ids(name)}
+                     for name in TIERS],
+            'ai_levels': list(AI_LEVELS),
+            'ai_labels': dict(AI_LEVEL_LABELS), 'color': dict(Color), 'upper_stat': dict(upper_stat),
+            'weather_names': dict(WeatherNames), 'names': list(names),
+            'assets': os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')),
+            'max_replay_bytes': MAX_REPLAY_BYTES,
+        })
+        self.assertTrue(config['presets'])
+        self.assertTrue(all(config['tiers'][i]['presets'] for i in range(len(TIERS))))
+        self.assertEqual([t['label'] for t in config['tiers']], ['OU', 'Ubers', 'UU'])
+        status, headers, body = _http(self.port, '/api/moves')
+        moves = json.loads(body)
+        self.assertEqual((status, headers['content-type'], headers['cache-control']),
+                         (200, 'application/json; charset=utf-8', 'no-cache'))
+        self.assertEqual(set(moves), set(Moves))
+        self.assertEqual(moves['thunderbolt'], {
+            'name': 'Thunderbolt', 'type': 'Electric', 'category': 'Special', 'basePower': '90',
+            'accuracy': '100', 'desc': Moves['thunderbolt']['desc']})
+        self.assertEqual(moves['protect']['accuracy'], 'True')      # str(True), as the tooltip prints it
+        self.assertNotIn('desc', moves['hiddenpowerfire'])          # data/moves.py has none for it
+        status, headers, packed = _http(self.port, '/api/moves', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual((status, headers['content-encoding'], headers['vary']), (200, 'gzip', 'Accept-Encoding'))
+        self.assertEqual(json.loads(gzip.decompress(packed).decode('utf-8')), moves)
+        self.assertLess(len(packed), len(body) // 5)
+
+    def test_a_team_is_checked_before_a_battle(self):
+        text = _preset_text()
+        if text is None:
+            self.skipTest('no preset team parses')
+        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'text', 'text': text})
+        shown = json.loads(body)
+        self.assertEqual((status, shown['placeholder']), (200, None))
+        self.assertTrue(shown['text'].startswith('解析成功（6 只）'), shown)     # as the dialog's preview
+        self.assertIn('\n1. ', shown['text'])
+        tid = list_preset_team_ids()[0]
+        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'preset', 'preset': tid})
+        self.assertEqual((status, json.loads(body)['placeholder']), (200, None))
+        # what the rules do not allow is a warning in the preview, not a refusal
+        status, _, body = _json_post(self.port, '/api/team/preview', {'mode': 'text', 'text': ILLEGAL_TEAM})
+        shown = json.loads(body)
+        self.assertEqual(shown['placeholder'], None)
+        self.assertTrue(shown['text'].startswith('解析成功（6 只）:'), shown)
+        self.assertTrue(shown['text'].endswith('    合法性警告: Landorus-Therian: 756 total EVs'), shown)
+        for bad, placeholder in (({'mode': 'text', 'text': 'this is not a team'}, '解析失败:'),
+                                 ({'mode': 'text', 'text': '   '}, '还没有队伍文本。'),
+                                 ({'mode': 'random'}, '还没有队伍文本。'),
+                                 ({'mode': 'preset', 'preset': 987654}, '没有可用的预置队伍'),
+                                 ({'mode': 'preset', 'preset': '1'}, '没有可用的预置队伍')):
+            status, _, body = _json_post(self.port, '/api/team/preview', bad)
+            answer = json.loads(body)
+            self.assertEqual(status, 200, bad)
+            self.assertEqual((answer['placeholder'] or answer['text']).startswith(placeholder), True, (bad, answer))
+        # whether a battle may start from it (the dialog's OK): only what the engine cannot load stops it
+        for sent, refused in (({'mode': 'text', 'text': text}, None),
+                              ({'mode': 'text', 'text': ILLEGAL_TEAM}, None),
+                              ({'mode': 'text', 'text': 'this is not a team'}, '无法解析队伍片段'),
+                              ({'mode': 'preset', 'preset': 987654}, '没有可用的预置队伍')):
+            status, _, raw = _json_post(self.port, '/api/team/check', sent)
+            answer = json.loads(raw)
+            self.assertEqual(status, 200)
+            if refused is None:
+                self.assertIsNone(answer['problem'])
+            else:
+                self.assertTrue(answer['problem'].startswith(refused), answer)
+
+    def test_what_a_request_may_not_be(self):
+        for path in ('/api/team/preview', '/api/team/check', '/api/replay/save'):
+            status, _, body = _http(self.port, path, 'POST', b'this is not json')
+            self.assertEqual((status, json.loads(body)), (400, {'error': 'the body is not JSON'}), path)
+        status, _, body = _http(self.port, '/api/team/check', 'POST', b'[1, 2]')
+        self.assertEqual((status, json.loads(body)), (400, {'error': 'the body is not a JSON object'}))
+        status, _, body = _http(self.port, '/api/replay/save', 'POST', b'{"snapshots": "no"}')
+        self.assertEqual(status, 400)
+        self.assertTrue(json.loads(body)['error'].startswith('Invalid replay file'))
+        status, _, body = _http(self.port, '/api/nothing', 'POST', b'{}')
+        self.assertEqual((status, json.loads(body)), (404, {'error': 'no such endpoint'}))
+        # too long a body is refused before it is read
+        status, _, _ = _http(self.port, '/api/team/check', 'POST',
+                             headers={'Content-Length': str(MAX_TEAM_TEXT * 4 + 1)})
+        self.assertEqual(status, 413)
+        status, _, body = _http(self.port, '/api/team/check', 'POST', headers={'Content-Length': 'abc'})
+        self.assertEqual((status, json.loads(body)), (400, {'error': 'bad Content-Length'}))
+
+    def test_who_may_open_a_websocket(self):
+        for origin in ('https://evil.example', 'null', 'http://127.0.0.1:%d.example.com' % self.port):
+            client = WsClient(self.port, PVE, origin=origin)
+            self.assertEqual((client.status, client.body), (403, 'This page is served elsewhere.\n'), origin)
+        client = WsClient(self.port, PVE, origin='http://127.0.0.1:%d' % self.port)
+        self.assertEqual(client.status, 101)
+        self.assertEqual(client.accept, _ws_accept(client.key))
+        client.close()
+        # without the online mode on this server: said so, and the connection is closed
+        client = WsClient(self.port, ONLINE)
+        self.assertEqual(client.recv(5), {'kind': 'status', 'text': NO_ONLINE})
+        self.assertEqual((client.recv(5), client.close_code), (None, 1000))
+
+    def test_starting_twice_and_stopping_once(self):
+        self.assertEqual(WebServer().url, 'http://%s:%d/' % (web_server.lan_ip(), DEFAULT_WEB_PORT))
+        other = WebServer('127.0.0.1', 0, game_host=None)
+        other.start()
+        port = other.port
+        other.start()                                  # already running: nothing changes
+        self.assertEqual((other.port, other.running), (port, True))
+        self.assertEqual(other.url, 'http://127.0.0.1:%d/' % port)
+        self.assertEqual(_http(port, '/')[0], 200)
+        # when the server stops, the pages it holds are told to go
+        client = WsClient(port, PVE)
+        other.stop()
+        self.assertEqual((client.recv(5), client.close_code), (None, 1001))
+        other.stop()                                   # not running any more: nothing to do
+        self.assertFalse(other.running)
+
+
+class ReplayEndpointTests(unittest.TestCase):
+
+    def test_a_replay_round_trip_and_what_is_refused(self):
+        root = tempfile.mkdtemp()
+        web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
+        web.start()
+        try:
+            replay = [{'state': {'round': n, 'loser': None}, 'action_required': 1, 'log': 'line %d\n' % n}
+                      for n in range(40)]
+            status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replay})
+            self.assertEqual(status, 200, body)
+            path = json.loads(body)['path']
+            self.assertEqual(os.path.dirname(path), os.path.join(root, 'replays'))
+            self.assertRegex(os.path.basename(path), r'^battle_\d{8}_\d{6}_\d{6}\.pkl$')   # as the desktop client
+            with open(path, 'rb') as f:
+                written = f.read()
+            self.assertEqual(pickle.loads(written), replay)            # what the desktop client reads
+            status, _, body = _http(web.port, '/api/replay/open', 'POST', written)
+            self.assertEqual((status, json.loads(body)), (200, {'snapshots': replay}))
+            # and a file of the desktop client's opens for the page
+            desktop = pickle.dumps([{'state': {'round': 1}, 'action_required': 2, 'log': ''}], protocol=4)
+            status, _, body = _http(web.port, '/api/replay/open', 'POST', desktop)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)['snapshots'],
+                             [{'state': {'round': 1}, 'action_required': 2, 'log': ''}])
+            refused = [('empty', b'', 'Could not read file'), ('not a pickle', b'(((', 'Could not read file'),
+                       ('a number', pickle.dumps(7), 'Invalid replay file'),
+                       ('no state', pickle.dumps([{'log': ''}]), 'Invalid replay file'),
+                       ('a function', pickle.dumps(os.system), 'Could not read file'),
+                       ('a persistent id', b"S'x'\nP0\n.", 'Could not read file')]
+            for name, data, error in refused:
+                status, _, body = _http(web.port, '/api/replay/open', 'POST', data)
+                self.assertEqual(status, 400, name)
+                self.assertTrue(json.loads(body)['error'].startswith(error), (name, body))
+            # one list met a thousand times is a thousand lists in the JSON the page gets
+            deep = [1]
+            for _ in range(22):                        # 3 * 2^22 - 1 values in a file of a few hundred bytes
+                deep = [deep, deep]
+            with patch.object(web_server, 'MAX_REPLAY_NODES', 1000000):
+                status, _, body = _http(web.port, '/api/replay/open', 'POST', pickle.dumps([{'state': deep}]))
+            self.assertEqual(status, 400)
+            self.assertTrue(json.loads(body)['error'].startswith('Could not read file:\nthe replay holds more than '
+                                                                 '1000000 values'), body)
+            self.assertEqual(os.listdir(os.path.join(root, 'replays')), [os.path.basename(path)])
+        finally:
+            web.stop()
+
+
+@unittest.skipIf(_loadable_preset() is None, 'no preset team parses')
+class PveChannelTests(unittest.TestCase):
+    """``/ws/pve``: the page's battles against the computer, with the real engine."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.here = os.getcwd()
+        cls.tmp = tempfile.mkdtemp()                 # whatever the engine writes goes here
+
+    @classmethod
+    def tearDownClass(cls):
+        os.chdir(cls.here)
+
+    def setUp(self):
+        os.chdir(PveChannelTests.tmp)
+        self.battles = []
+        real_battle, real_game = web_server.LocalBattle, Game
+
+        def remember(web, ws):                       # the battles the server opens, to look inside
+            battle = real_battle(web, ws)
+            self.battles.append(battle)
+            return battle
+
+        def quick_game(*args, **kwargs):
+            game = real_game(*args, **kwargs)
+            game.log.set_latency(0)                  # the window paces its lines; a test need not
+            return game
+
+        self.patchers = [patch.object(web_server, 'LocalBattle', remember),
+                         patch.object(web_server, 'Game', quick_game)]
+        for patcher in self.patchers:
+            patcher.start()
+        self.web = WebServer('127.0.0.1', 0, game_host=None)
+        self.web.start()
+        self.clients = []
+
+    def tearDown(self):
+        for client in self.clients:
+            client.drop()
+        for battle in self.battles:
+            battle.close()
+        self.web.stop()
+        for patcher in self.patchers:
+            patcher.stop()
+
+    def page(self):
+        client = WsClient(self.web.port, PVE)
+        self.clients.append(client)
+        return client
+
+    def _start(self, client, **more):
+        client.send(dict({'kind': 'start', 'team': _loadable_preset(), 'ai_level': 'random'}, **more))
+
+    def _lead(self, client):
+        """The message that asks the page for its lead: a battle's first question (the
+        line that opens the battle comes before it)."""
+        _, message = _wait_for([client], lambda m: m.get('action_required') == Signal.Switch, 30)
+        self.assertIsNotNone(message, 'the lead was never asked for')
+        self.assertEqual(message['state']['round'], 0)
+        return message
+
+    def _played(self, client, asked=None, timeout=180):
+        """Play on until the battle is over (or ``asked`` questions were answered): the messages."""
+        got = []
+        end = time.time() + timeout
+        while time.time() < end:
+            message = client.recv(10)
+            self.assertIsNotNone(message, 'the server fell silent after %d messages' % len(got))
+            self.assertEqual(message['kind'], 'game', message)
+            got.append(message)
+            if message['action_required'] == Signal.End:
+                return got
+            if message['action_required'] in ASK:
+                if asked is not None and asked <= 0:
+                    return got
+                client.send(_pick(message['state'], message['action_required']))
+                if asked is not None:
+                    asked -= 1
+        self.fail('the battle did not get to an end in time')
+
+    def test_a_battle_against_the_computer_to_its_end_and_a_rematch(self):
+        client = self.page()
+        self._start(client)
+        started = time.time()
+        with _quiet():
+            opened = client.recv(20)
+            got = self._played(client)
+        self.assertLess(time.time() - started, 60)                    # at full speed, a minute is plenty
+        self.assertEqual((opened['kind'], opened['log'], opened['action_required']),
+                         ('game', OPENING, None))                      # the battle opens with a line
+        lead = next(m for m in got if m['action_required'] == Signal.Switch)
+        self.assertEqual((lead['state']['round'], lead['log']), (0, ''))   # the lead is asked for first
+        final = got[-1]
+        self.assertEqual(final['action_required'], Signal.End)
+        self.assertIn(final['state']['loser'], names)                  # a seat has lost
+        self.assertGreater(final['state']['round'], 3)
+        self.assertTrue(any(message['log'] for message in got))        # the lines of the battle
+        self.assertEqual(len(self.battles), 1)
+        battle = self.battles[0]
+        self.assertTrue(battle.game.end)
+        self.assertTrue(_until(lambda: not battle.game.thread.is_alive(), 10))   # told the page, then gone
+        # Rematch plays the same seats again, as the window's Rematch does
+        old = battle.game
+        self._start(client, rematch=True)
+        with _quiet():
+            again = self._lead(client)             # (the window says "New battle started." itself)
+            client.send(_pick(again['state'], again['action_required']))
+            self._played(client, asked=2)
+        self.assertIsNot(battle.game, old)
+        self.assertTrue(old.end)
+        self.assertEqual([p['name'] for p in again['state']['my_team']['pkms']],
+                         [p['name'] for p in lead['state']['my_team']['pkms']])
+        self.assertEqual(self.web.pve_open, 1)
+        client.close()
+        # stopped with the page: its place is given back by the thread that served it, once the
+        # battle's thread has ended (so a moment after that thread is gone on a busy machine)
+        self.assertTrue(_until(lambda: self.web.pve_open == 0, 20))
+        self.assertIsNone(battle.game)
+
+    def test_the_battle_is_of_the_tier_the_dialog_chose(self):
+        """``Game.give_tier``: both teams come from the tier chosen, or from that of a preset named."""
+        import main.player as player_mod
+        import main.ui_player as ui_player_mod
+        client = self.page()
+        client.send({'kind': 'start', 'team': {'mode': 'random', 'tier': 'uu'}, 'ai_level': 'random'})
+        with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw, \
+                patch.object(ui_player_mod, 'read_team', wraps=ui_player_mod.read_team) as page_draw:
+            self._lead(client)
+        game = self.battles[-1].game
+        self.assertEqual((game.match_tier, [player.team_tier for player in game.players]), ('uu', ['uu', 'uu']))
+        self.assertEqual([call[1].get('tier') for call in computer_draw.call_args_list], ['uu'])
+        self.assertEqual([call[1].get('tier') for call in page_draw.call_args_list], ['uu'])
+        client.close()                                            # its battle stops with the page
+        ou = _loadable_preset('ou')
+        client = self.page()
+        # a preset names the tier of the game, whatever the combo said (as in the client): the
+        # page plays that team, the computer's is drawn from the preset's tier
+        client.send({'kind': 'start', 'team': dict(ou, tier='uu'), 'ai_level': 'random'})
+        with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw:
+            self._lead(client)
+        game = self.battles[-1].game
+        self.assertEqual((game.match_tier, game.players[1]._team_preset_id), ('ou', ou['preset_id']))
+        self.assertEqual([call[1].get('tier') for call in computer_draw.call_args_list], ['ou'])
+
+    def test_giving_up_and_a_page_that_goes_away(self):
+        client = self.page()
+        self._start(client)
+        with _quiet():
+            self._lead(client)                                        # the lead is asked for
+            battle = self.battles[-1]
+            client.send({'kind': 'surrender'})                        # before the lead is chosen
+            got = self._played(client, asked=0)
+        self.assertEqual(got[-1]['action_required'], Signal.End)
+        self.assertEqual(got[-1]['state']['loser'], names[1])          # the page sits at seat 1
+        self.assertIn(names[1] + ' surrendered!', [message['log'] for message in got])
+        self.assertTrue(battle.game.end)
+        # nothing is asked of the page any more, and whatever it sends changes nothing
+        client.send({'kind': 'action', 'type': MOVE, 'item': 0})
+        client.send({'kind': 'surrender'})
+        self.assertIsNone(client.recv(1))
+        client.close()
+        # a page that goes away takes its battle with it (Client_UI._shutdown_battle_environment)
+        client = self.page()
+        self._start(client)
+        with _quiet():
+            self._lead(client)
+            battle = self.battles[-1]
+            thread = battle.game.thread
+            self.assertTrue(thread.is_alive())
+            client.close()
+            self.assertTrue(_until(lambda: not thread.is_alive(), 20))
+        self.assertFalse(thread.is_alive())
+        self.assertIsNone(battle.game)
+        # ... and the thread that served the page gives the page's place back after that join: on
+        # a busy machine that is a moment after the battle's thread has ended
+        self.assertTrue(_until(lambda: self.web.pve_open == 0, 20))
+
+    def test_what_does_not_start_a_battle(self):
+        client = self.page()
+        team = _loadable_preset()
+        refused = [{'kind': 'start', 'team': team, 'ai_level': 'god'},           # no such opponent
+                   {'kind': 'start', 'team': {'mode': 'preset', 'preset_id': 987654}, 'ai_level': 'random'},
+                   {'kind': 'start', 'team': {'mode': 'text', 'showdown_text': 'not a team'}, 'ai_level': 'random'},
+                   {'kind': 'start'}]
+        for message in refused + ['nonsense', [1, 2],
+                                  {'kind': 'start', 'team': team, 'ai_level': 'random', 'rematch': True}]:   # nothing to rematch
+            client.send(message)
+        for _ in refused:
+            self.assertEqual(client.recv(10), {'kind': 'status', 'text': NOT_ON_OFFER})
+        self.assertIsNone(client.recv(1))                             # nothing else was said, no game began
+        self.assertEqual(len(self.battles), 1)
+        self.assertIsNone(self.battles[0].game)
+        # an action is only ever a type and an item that are whole numbers in range
+        for action in ({'kind': 'action', 'type': 0, 'item': 0}, {'kind': 'action', 'type': '__import__', 'item': 'os'},
+                       {'kind': 'action', 'type': 1.5, 'item': 0}, {'kind': 'action', 'type': True, 'item': 0},
+                       {'kind': 'action', 'type': 0, 'item': 99}, {'kind': 'action'}, 'action'):
+            client.send(action)
+        self.assertIsNone(client.recv(1))
+        with _quiet():
+            self._start(client)                                       # a rematch flag need not be there
+            self._lead(client)
+            # a second start while the first battle is on is refused: Rematch is the way to a next one
+            self._start(client)
+            self.assertEqual(client.recv(10), {'kind': 'status', 'text': NOT_STARTED})
+            self.assertEqual(len(self.battles), 1)
+        client.close()
+
+    def test_how_many_battles_are_played_at_once(self):
+        self.web.stop()
+        self.web = WebServer('127.0.0.1', 0, game_host=None, max_pve=1)
+        self.web.start()
+        first = self.page()
+        second = self.page()
+        self.assertEqual((second.recv(5), second.recv(5), second.close_code),
+                         ({'kind': 'status', 'text': BUSY}, None, 1013))   # "try again later"
+        self.assertEqual(self.web.pve_open, 1)
+        first.close()
+        self.assertTrue(_until(lambda: self.web.pve_open == 0, 10))
+        third = self.page()                                            # a place is free again
+        self.assertIsNone(third.recv(1))
+        self.assertEqual(self.web.pve_open, 1)
+        online = WsClient(self.web.port, ONLINE)                       # the other endpoint is not counted
+        self.assertEqual(online.recv(5), {'kind': 'status', 'text': NO_ONLINE})
+        online.close()
+        third.close()
+
+    def test_frames_and_what_is_not_a_message(self):
+        client = self.page()
+        client.send_frame(True, 0x9, b'hi')                            # a ping
+        self.assertEqual(client.frame(5), (True, 0xA, b'hi'))          # is answered with a pong
+        client.send_frame(True, 0x2, b'\x00\x01')                      # a binary frame is no message
+        client.send_frame(True, 0x1, b'not json')                      # nor is text that is not JSON
+        client.send_frame(True, 0x1, b'[1, 2]')                        # nor a JSON list
+        client.send_frame(True, 0x1, b'{"kind": "nope"}')
+        client.send_frame(False, 0x1, b'{"kind": "start", "team": {"mode": "preset", "preset_i')   # three frames
+        client.send_frame(False, 0x0, b'd": %d}, "ai_level": "random"}' % list_preset_team_ids()[0])
+        client.send_frame(True, 0x0, b'')
+        with _quiet():
+            message = self._lead(client)                               # the battle began all the same
+        self.assertEqual(message['kind'], 'game')
+        # a frame longer than the server takes ends the connection, and with it the battle
+        client.send_raw(b'\x81\xff' + struct.pack('>Q', 2 * 1024 * 1024) + b'\0\0\0\0')
+        self.assertEqual((client.recv(5), client.closed), (None, True))
+        battle = self.battles[0]
+        self.assertTrue(_until(lambda: battle.game is None, 20))
+
+    def test_a_battle_whose_thread_dies_is_ended(self):
+        # PENDING_ISSUES 73: the window waits for ever when the engine's thread dies; the page
+        # is told that the battle ended
+        class Dying(Game):
+            def send_log(self, log):
+                if self.Round >= 2:
+                    raise RuntimeError('the engine failed')
+                Game.send_log(self, log)
+
+        class DeadOnArrival(Game):
+            def mainloop(self):
+                raise RuntimeError('the engine failed')
+
+        client = self.page()
+        with patch.object(web_server, 'Game', Dying), contextlib.redirect_stderr(io.StringIO()):
+            self._start(client)
+            with _quiet():
+                got = self._played(client)
+        self.assertEqual(got[-1]['action_required'], Signal.End)
+        self.assertIsNone(got[-1]['state']['loser'])
+        self.assertGreaterEqual(got[-1]['state']['round'], 2)
+        battle = self.battles[-1]
+        self.assertTrue(battle.game.end)
+        self.assertTrue(_until(lambda: not battle.game.thread.is_alive(), 10))
+        client.close()
+        # dead before the teams were there: no state could be sent, so it is said in words
+        client = self.page()
+        with patch.object(web_server, 'Game', DeadOnArrival), contextlib.redirect_stderr(io.StringIO()):
+            self._start(client)
+            self.assertEqual(client.recv(20), {'kind': 'status', 'text': 'The battle ended before it started.'})
+        self.assertIsNone(client.recv(1))
+        client.close()
+
+
+class OnlineGatewayTests(unittest.TestCase):
+    """``/ws/online`` between the page and a stand-in for the game server."""
+
+    def setUp(self):
+        self.game = _FakeGameServer()
+        self.web = WebServer('127.0.0.1', 0, game_host='127.0.0.1', game_port=self.game.port)
+        self.web.start()
+
+    def tearDown(self):
+        self.web.stop()
+        self.game.stop()
+
+    def _login(self, client, **fields):
+        client.send(dict({'kind': 'login', 'username': 'alice', 'password': 'pw', 'team': 'RANDOM'}, **fields))
+        return client.recv(10)
+
+    def test_the_login_line_and_what_comes_back(self):
+        client = WsClient(self.web.port, ONLINE)
+        self.assertEqual(self._login(client, team='PRESET|3'), {'kind': 'open'})
+        self.assertTrue(self.game.said_within('$alice$pw|TEAM|PRESET|3'))   # what Client.on_connected writes
+        self.game.say("{'state': {'round': 1}, 'log': 'Round 1', 'action_required': 1}^")
+        self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 1}, 'log': 'Round 1',
+                                           'action_required': 1})
+        self.game.say('~Welcome to the server^')                  # the operator's line (ServerWindow.send_message)
+        self.assertEqual(client.recv(10), {'kind': 'text', 'text': 'Welcome to the server'})
+        self.game.say('~oper')                                     # a line that ends with the connection
+        self.assertIsNone(client.recv(0.3))                        # (Server._turn_away): kept until then
+        self.game.say('ator: closing^')                            # and one cut in two by the socket
+        self.assertEqual(client.recv(10), {'kind': 'text', 'text': 'operator: closing'})
+        self.game.say("{'state': {'round': 2}, 'log': '', 'action_required': None}^")
+        self.game.say('garbage^[1, 2]^{"not": "a state"}^{\'a\': 1^{"state": 5, "log": ""}')
+        self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 2}, 'log': '',
+                                           'action_required': None})
+        self.assertIsNone(client.recv(0.3))                        # the rest is dropped as it comes
+        self.game.stop()                                           # the game server goes away
+        self.assertEqual(client.recv(10), {'kind': 'closed'})
+        self.assertIsNone(client.recv(2))
+        client.close()
+
+    def test_a_signal_that_ends_the_connection(self):
+        client = WsClient(self.web.port, ONLINE)
+        self.assertEqual(self._login(client), {'kind': 'open'})
+        self.assertTrue(self.game.said_within('RANDOM'))
+        self.game.say('~Wrong Password for user: alice!')         # Server._turn_away: no '^', then the end
+        self.assertIsNone(client.recv(0.3))
+        self.game.stop()
+        self.assertEqual(client.recv(10), {'kind': 'text', 'text': 'Wrong Password for user: alice!'})
+        self.assertEqual(client.recv(10), {'kind': 'closed'})
+        client.close()
+
+    def test_what_the_page_sends_on(self):
+        client = WsClient(self.web.port, ONLINE)
+        self.assertEqual(self._login(client), {'kind': 'open'})
+        self.assertTrue(self.game.said_within('RANDOM'))
+        client.send({'kind': 'login', 'username': 'mallory', 'password': 'x', 'team': 'RANDOM'})
+        self.assertIsNone(client.recv(0.5))                         # a second login changes nothing
+        base = len(self.game.said())
+        client.send({'kind': 'action', 'type': 1, 'item': 2})
+        client.send({'kind': 'action', 'type': 4, 'item': 5})
+        client.send({'kind': 'surrender'})
+        client.send({'kind': 'rematch', 'team': 'PRESET|3'})
+        self.assertTrue(self.game.said_within('__REMATCH__|TEAM|PRESET|3'))
+        time.sleep(0.1)
+        # the game server hands what it reads to eval() (PENDING_ISSUES 72): only a move is ever written
+        self.assertEqual(self.game.said()[base:],
+                         "{'type': 1, 'item': 2}{'type': 4, 'item': 5}__SURRENDER____REMATCH__|TEAM|PRESET|3")
+        base = len(self.game.said())
+        for message in ({'kind': 'action', 'type': '__import__', 'item': 'os'},
+                        {'kind': 'action', 'type': 0, 'item': '__import__("os").system("true")'},
+                        {'kind': 'action', 'type': 1.5, 'item': 0}, {'kind': 'action', 'type': True, 'item': 0},
+                        {'kind': 'action', 'type': 0, 'item': 6}, {'kind': 'action', 'type': 5, 'item': 0},
+                        {'kind': 'action', 'type': -1, 'item': 0}, {'kind': 'action'},
+                        {'kind': 'rematch', 'team': '__import__("os").system("true")'},
+                        {'kind': 'rematch', 'team': 'RANDOM$'}, {'kind': 'rematch', 'team': {'a': 1}},
+                        {'kind': 'rematch', 'team': ['x']}, {'kind': 'nope'}, 'action', [1]):
+            client.send(message)
+        self.assertIsNone(client.recv(0.5))                        # refused without a word
+        self.assertEqual(self.game.said()[base:], '')
+        # a rematch without a team is the random team, as Client.request_rematch_online sends it
+        client.send({'kind': 'rematch'})
+        client.send({'kind': 'rematch', 'team': None})
+        self.assertTrue(self.game.said_within('__REMATCH__|TEAM|RANDOM__REMATCH__|TEAM|RANDOM'))
+        self.assertEqual(len(self.game.conns), 1)                  # still the one connection
+        client.send({'kind': 'disconnect'})                        # the window's Disconnect
+        self.assertTrue(_until(lambda: not self.game.conns, 10))
+        self.assertIsNone(client.recv(0.5))                        # the page asked for it: no news
+        self.assertFalse(client.closed)
+        client.close()
+
+    def test_what_is_refused_before_the_game_server_hears_of_it(self):
+        client = WsClient(self.web.port, ONLINE)
+        for fields, problem in (({'username': ''}, NAME_PROBLEM), ({'username': '   '}, NAME_PROBLEM),
+                                ({'username': 'al$ice'}, NAME_PROBLEM), ({'username': 'a' * 65}, NAME_PROBLEM),
+                                ({'username': 5}, NAME_PROBLEM),
+                                ({'password': 'p$w'}, PASSWORD_PROBLEM), ({'password': 'pw|TEAM|x'}, PASSWORD_PROBLEM),
+                                ({'password': 'p' * 257}, PASSWORD_PROBLEM), ({'password': None}, PASSWORD_PROBLEM),
+                                ({'team': 'PRESET|999999999999'}, TEAM_PROBLEM), ({'team': None}, 'the team is missing'),
+                                ({'team': {'mode': 'random'}}, 'the team is missing'),
+                                ({'team': 'TEXT|not base64!'}, TEAM_PROBLEM)):
+            self.assertEqual(self._login(client, **fields), {'kind': 'error', 'text': problem}, fields)
+        self.assertEqual(self.game.conns, [])                      # nothing reached the game server
+        client.close()
+        # what is allowed is trimmed, as the game server would read it
+        client = WsClient(self.web.port, ONLINE)
+        self.assertEqual(self._login(client, username='  alice  ', password=' pw ', team=' PRESET|3 '),
+                         {'kind': 'open'})
+        self.assertTrue(self.game.said_within('$alice$ pw |TEAM|PRESET|3'))
+        client.close()
+        self.assertTrue(_until(lambda: not self.game.conns, 10))
+
+    def test_no_game_server_to_reach(self):
+        web = WebServer('127.0.0.1', 0, game_host='127.0.0.1', game_port=_free_port())
+        web.start()
+        try:
+            client = WsClient(web.port, ONLINE)
+            self.assertEqual(self._login(client), {'kind': 'error', 'text': 'Connection refused'})
+            client.close()
+        finally:
+            web.stop()
+
+
+# Qt's warning that a client's socket was used from a thread other than the window's, and
+# what its threads ask for
+_FROM_ANOTHER_THREAD = collections.Counter()
+_REPEATED = collections.Counter()
+
+
+def _qt_messages(mode, context, message):
+    """Qt's message handler while a test runs the real game server.  A warning that says a
+    socket was used from another thread is counted (the server writes on the thread of the
+    window only, and a test ends on one that says otherwise); a message is printed ten
+    times at most: a socket notifier of a socket that is gone can be reported again and
+    again."""
+    if message.startswith(('QSocketNotifier: Socket notifiers cannot be enabled or disabled from another thread',
+                           'QObject: Cannot create children for a parent that is in a different thread.',
+                           'QObject::connect: Cannot queue arguments of type',
+                           'QObject::setParent: Cannot set parent, new parent is in a different thread')):
+        _FROM_ANOTHER_THREAD[message] += 1
+        return
+    if message.startswith(('(Parent is ', '(Make sure ')):
+        return                              # the second line of a warning counted above
+    _REPEATED[message] += 1
+    if _REPEATED[message] <= 10:
+        sys.stderr.write(message + '\n')
+
+
+@unittest.skipIf(_loadable_preset() is None, 'no preset team parses')
+class GameServerTests(unittest.TestCase):
+    """Pages in the real game server, with a stand-in for Redis behind it.
+
+    A test of this class that takes longer than ``WATCHDOG`` seconds is ended, with the
+    stacks of every thread printed: when the battles' threads still wrote to the clients'
+    sockets themselves, once in a few runs of this class Qt's event loop turned for ever
+    (a socket notifier of a socket that is gone was reported again and again) and a test
+    that runs the loop never returned.  Nothing of this class needs more than half a
+    minute."""
+
+    WATCHDOG = 240
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import redis  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest('redis is not installed')
+        cls.here = os.getcwd()
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        from PyQt5.QtCore import qInstallMessageHandler
+        qInstallMessageHandler(None)
+        os.chdir(cls.here)
+
+    def setUp(self):
+        import main.server as server_mod
+        from PyQt5.QtCore import qInstallMessageHandler
+        from PyQt5.QtNetwork import QHostAddress
+        from main.server import Server
+        qInstallMessageHandler(_qt_messages)
+        _FROM_ANOTHER_THREAD.clear()
+        faulthandler.dump_traceback_later(GameServerTests.WATCHDOG, exit=True)
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+        os.chdir(GameServerTests.tmp)
+        self.app = _Qt.get()
+        self.silent = _quiet()
+        self.silent.__enter__()
+        self.clients = []
+        self.redis = _FakeRedis()
+        real_game = Game
+
+        def quick_game(*args, **kwargs):
+            game = real_game(*args, **kwargs)
+            game.log.set_latency(0)
+            return game
+
+        self.patcher = patch.object(server_mod, 'Game', quick_game)
+        self.patcher.start()
+        self.server = Server()
+        self.server.connect_redis('127.0.0.1', self.redis.port)
+        self.assertTrue(self.server.listen(QHostAddress.Any, 0))
+        self.web = WebServer('127.0.0.1', 0, game_host='127.0.0.1', game_port=self.server.serverPort())
+        self.web.start()
+
+    def tearDown(self):
+        self.web.stop()                      # closes what the pages hold: the game server sees them go
+        self.settle(lambda: not self.server.online_users)
+        for client in self.clients:
+            client.drop()
+        self.server.close()
+        self.server.flush_server()           # what 停止服务器 does
+        for game in list(self.server.game_temp.values()):   # their threads end with the games
+            game.thread.join(10)
+        self.settle(lambda: not self.server.game_players)
+        self.redis.stop()
+        self.patcher.stop()
+        self.silent.__exit__(None, None, None)
+        self.app.processEvents()
+        # the battles' threads and the clients' threads used to write to the sockets
+        # themselves; Qt said so with every state, and its event loop crashed now and then
+        self.assertEqual(dict(_FROM_ANOTHER_THREAD), {}, 'a socket of a client was used from another thread')
+
+    def pump(self):
+        self.app.processEvents()
+
+    def settle(self, condition, timeout=15.0):
+        """The game server works on the Qt event loop: run it until ``condition`` holds."""
+        self.assertTrue(_until(condition, timeout, self.pump), 'the game server did not come that far')
+
+    def page(self):
+        client = WsClient(self.web.port, ONLINE)
+        self.clients.append(client)
+        return client
+
+    def _login(self, client, name, password='pw', team='RANDOM'):
+        client.send({'kind': 'login', 'username': name, 'password': password, 'team': team})
+        self.assertEqual(client.recv(15, self.pump), {'kind': 'open'}, name)
+
+    def _play(self, count, *clients, **options):
+        """A battle from its start for these pages: the leads are asked for first, then
+        whatever seat is asked next is answered, ``count`` answers in all.  The messages
+        that asked for the leads, by page (``starts=False``: the battle is already on)."""
+        answered, leads = 0, {}
+        end = time.time() + 60
+        while answered < count and time.time() < end:
+            for client in clients:
+                message = client.recv(0.02, self.pump)
+                if message is None:
+                    continue
+                self.assertEqual(message['kind'], 'game', message)
+                if message['action_required'] not in ASK:
+                    continue
+                if client not in leads:
+                    leads[client] = message
+                    if options.get('starts', True):
+                        self.assertEqual((message['action_required'], message['state']['round']),
+                                         (Signal.Switch, 0))
+                client.send(_pick(message['state'], message['action_required']))
+                answered += 1
+                if answered >= count:
+                    break
+        self.assertEqual(answered, count, 'the seats were not asked that often')
+        return leads
+
+    def _the_end(self, clients):
+        for client in clients:
+            _, message = _wait_for([client], _is_end, 60, self.pump)
+            self.assertIsNotNone(message, 'a page was not told that the battle is over')
+
+    def test_two_pages_meet_and_play_till_one_gives_up(self):
+        self.assertEqual(json.loads(_http(self.web.port, '/api/config')[2])['game'],
+                         {'port': self.server.serverPort()})
+        alice, bob = self.page(), self.page()
+        self._login(alice, 'alice')
+        self._login(bob, 'bob')
+        leads = self._play(12, alice, bob)                           # the leads and five turns
+        for mine, foe in ((alice, bob), (bob, alice)):             # each sees the other's team as the foe's
+            self.assertEqual([p['name'] for p in leads[mine]['state']['foe_team']['pkms']],
+                             [p['name'] for p in leads[foe]['state']['my_team']['pkms']])
+        self.assertEqual(sorted(self.server.game_players), ['alice', 'bob'])
+        alice.send({'kind': 'surrender'})
+        self._the_end((alice, bob))
+        self.settle(lambda: 'log:1' in self.redis.strings and not self.server.games)
+        # the result is where the game server keeps it: a win for the seat that did not lose
+        users = self.redis.hashes
+        self.assertEqual((users['user:alice']['win'], users['user:alice']['total']), ('0', '1'))
+        self.assertEqual((users['user:bob']['win'], users['user:bob']['total']), ('1', '1'))
+        self.assertEqual(self.redis.strings['log_counter'], '1')
+        self.assertIn('alice surrendered!', self.redis.strings['log:1'])
+        self.assertEqual(self.redis.lists, {'logs:alice': ['1'], 'logs:bob': ['1']})
+
+    def test_a_name_taken_twice_and_a_page_that_comes_back(self):
+        from main.server import DISCONNECT
+        carol, twin = self.page(), self.page()
+        self._login(carol, 'carol')
+        self._login(twin, 'carol')
+        _, message = _wait_for([twin], lambda m: m.get('kind') == 'text', 20, self.pump)
+        self.assertEqual(message, {'kind': 'text', 'text': 'User: carol is already online!'})
+        self.assertEqual(twin.recv(10, self.pump), {'kind': 'closed'})   # the game server closes the line
+        dave = self.page()
+        self._login(dave, 'dave')
+        self._play(2, carol, dave)                                     # the leads are chosen
+        self.server.send_message('~Server goes down in a minute')     # the operator's 发送 button
+        for client in (carol, dave):
+            _, message = _wait_for([client], lambda m: m.get('kind') == 'text', 20, self.pump)
+            self.assertEqual(message, {'kind': 'text', 'text': 'Server goes down in a minute'})
+        self._play(4, carol, dave, starts=False)                        # and two turns are played since
+        # carol's page goes away and comes back: the game server gives it the last state of
+        # its seat again, not the line that came for everybody since
+        carol.drop()
+        self.settle(lambda: 'carol' not in self.server.online_users)
+        self.assertEqual(self.server.game_players['carol']['status'], DISCONNECT)
+        back = self.page()
+        self._login(back, 'carol')
+        _, message = _wait_for([back], lambda m: m.get('kind') in ('game', 'text'), 30, self.pump)
+        self.assertEqual(message['kind'], 'game')                     # a state of its seat
+        if message['action_required'] in ASK:
+            back.send(_pick(message['state'], message['action_required']))   # the battle goes on for it
+        back.send({'kind': 'surrender'})
+        self._the_end((back, dave))
+        # a wrong password is the game server's answer, shown as it is (once the seat is free)
+        erin = self.page()
+        self._login(erin, 'erin')                                   # a new account: any password makes it
+        self.settle(lambda: 'erin' in self.server.game_players)
+        erin.drop()
+        self.settle(lambda: 'erin' not in self.server.online_users)
+        wrong = self.page()
+        self._login(wrong, 'erin', 'nope')
+        _, message = _wait_for([wrong], lambda m: m.get('kind') in ('text', 'game'), 20, self.pump)
+        self.assertEqual(message, {'kind': 'text', 'text': 'Wrong Password for user: erin!'})
+        self.assertEqual(wrong.recv(10, self.pump), {'kind': 'closed'})
+
+    def test_a_page_that_comes_back_after_its_battle_ended(self):
+        """A page is away when its battle ends, here because the other seat gives up (a battle
+        that is played out ends the same way): it comes back to a battle that is over and gone.
+        The thread of its connection used to raise KeyError, and the page then waited for a
+        state for ever."""
+        from main.server import DISCONNECT, READY
+        grace, harry = self.page(), self.page()
+        self._login(grace, 'grace')
+        self._login(harry, 'harry')
+        self._play(4, grace, harry)                                    # the leads and a turn
+        grace.drop()                                                   # away ...
+        self.settle(lambda: self.server.game_players['grace']['status'] == DISCONNECT)
+        harry.send({'kind': 'surrender'})                              # ... while its battle ends
+        self._the_end((harry,))
+        self.settle(lambda: not self.server.games)                     # and is taken off the server
+        back = self.page()
+        self._login(back, 'grace')
+        _, message = _wait_for([back], lambda m: m.get('kind') in ('game', 'text'), 30, self.pump)
+        self.assertEqual((message['kind'], message['action_required']), ('game', Signal.End))
+        self.assertEqual(message['state']['loser'], 'harry')           # how its battle ended
+        self.assertEqual(self.server.game_players['grace']['status'], READY)   # seated still, as one that stayed
+        # it asks for a rematch, as a page that stayed may: it is put in a battle that waits
+        back.send({'kind': 'rematch', 'team': 'RANDOM'})
+        self.settle(lambda: self.server.game_waiting is not None)
+        harry.send({'kind': 'rematch', 'team': 'RANDOM'})
+        self._play(2, back, harry)                                     # the leads of the new battle
+        harry.send({'kind': 'surrender'})
+        self._the_end((back, harry))
+
+    def test_rematch_after_a_battle(self):
+        dave, erin = self.page(), self.page()
+        self._login(dave, 'dave')
+        self._login(erin, 'erin')
+        self._play(6, dave, erin)                                     # the leads and two turns
+        erin.send({'kind': 'surrender'})
+        self._the_end((dave, erin))
+        self.settle(lambda: not self.server.games)                  # the first battle is over and gone
+        # each asks for a rematch: they meet in a new battle, with the teams they name
+        first = list_preset_team_ids()[0]
+        for client in (dave, erin):
+            client.send({'kind': 'rematch', 'team': 'PRESET|%d' % first})
+        self._play(2, dave, erin)                                     # the leads of the new battle
+        self.assertEqual(self.server.last_team_wire, {'dave': 'PRESET|%d' % first, 'erin': 'PRESET|%d' % first})
+        self.assertEqual(sorted(self.server.game_players), ['dave', 'erin'])
+        self.assertIsNone(self.server.game_waiting)
+        self.assertEqual(len(self.server.games), 1)
+        dave.send({'kind': 'surrender'})
+        self._the_end((dave, erin))
+
+    def test_the_tier_travels_with_the_team_of_a_login(self):
+        """The tier in the team string of a login reaches the game server (``TeamChoice.to_wire``)."""
+        gina = self.page()
+        self._login(gina, 'gina', team='RANDOM|uu')
+        self.settle(lambda: 'gina' in self.server.game_players)
+        self.assertEqual((self.server.game_waiting.get_player(0)._team_load_mode,
+                          self.server.game_waiting.get_player(0)._team_tier), ('random', 'uu'))
+        wire = 'TEXT|uu|%s' % base64.b64encode(_preset_text('uu').encode('utf-8')).decode('ascii')
+        hank = self.page()
+        self._login(hank, 'hank', team=wire)
+        game = list(self.server.games.values())[0]
+        self._play(2, gina, hank)                                     # the leads are chosen: the teams are there
+        self.assertEqual([player._team_tier for player in game.players], ['uu', 'uu'])
+        self.assertEqual((game.match_tier, game.players[1]._team_load_mode), ('uu', 'text'))
+        self.assertEqual(self.server.last_team_wire, {'gina': 'RANDOM|uu', 'hank': wire})   # kept for a rematch
+        gina.send({'kind': 'surrender'})
+        self._the_end((gina, hank))
+
+    def test_a_client_is_written_to_by_the_window_s_thread_only(self):
+        """``send_message`` and ``resend`` are called from threads of the server (a battle's,
+        a client's): they only ask, and the socket is written when the event loop of the
+        window's thread gets to it."""
+        import main.server as server_mod
+        alice = self.page()
+        self._login(alice, 'alice')
+        self.settle(lambda: 'alice' in self.server.game_players)
+        server, real, writes = self.server, server_mod.Server._write, []
+
+        def noting(client, cell):                        # what the signal is answered with
+            writes.append((threading.current_thread() is threading.main_thread(), cell))
+            real(server, client, cell)
+        server._writing.disconnect(server._write)
+        server._writing.connect(noting)
+        with _quiet():
+            asker = threading.Thread(target=lambda: server.send_message("{'state': {'round': 0}}", 1, 0))
+            asker.start()
+            asker.join(10)
+            self.assertFalse(asker.is_alive())
+            self.assertEqual((writes, alice.recv(0.5)), ([], None))   # the thread that asked did not write
+            self.pump()                                             # the window's thread gets to it
+        self.assertEqual(writes, [(True, b"{'state': {'round': 0}}^")])
+        self.assertEqual(alice.recv(5, self.pump),
+                         {'kind': 'game', 'state': {'round': 0}, 'log': None, 'action_required': None})
+
+    def test_what_was_asked_for_first_is_written_first(self):
+        """A state a battle's thread asked for, then a line the window's thread asks for (the
+        operator's, or the end of the battle): they reach the page in that order.  Written at
+        once by the window's thread and only queued for the others, the second used to
+        overtake the first, and a page was asked for a move after it was told the battle was
+        over."""
+        alice = self.page()
+        self._login(alice, 'alice')
+        self.settle(lambda: 'alice' in self.server.game_players)
+        with _quiet():
+            asker = threading.Thread(target=lambda: self.server.send_message("{'state': {'n': 1}}", 1, 0))
+            asker.start()
+            asker.join(10)
+            self.assertFalse(asker.is_alive())
+            self.server.send_message("{'state': {'n': 2}}", 1, 0)      # on the window's thread
+        self.assertEqual([alice.recv(5, self.pump)['state'] for _ in range(2)], [{'n': 1}, {'n': 2}])
+
+    def test_a_page_that_leaves_while_no_opponent_is_there(self):
+        alone = self.page()
+        self._login(alone, 'frank')
+        self.settle(lambda: 'frank' in self.server.game_players)
+        self.assertEqual(list(self.server.game_players), ['frank'])
+        self.assertIsNotNone(self.server.game_waiting)
+        alone.drop()                                            # no opponent came: its seat is given up at once
+        self.settle(lambda: not self.server.game_players)
+        self.assertNotIn('frank', self.server.online_users)
+
+    def _slow_first_create(self):
+        """The next game the server makes takes a second, made but not yet put up as the one
+        that waits: whoever looks for the waiting game during that second finds none, unless
+        it waits for the maker.  The game is listed as usual meanwhile, so that it is ended
+        with the others whoever the test ends."""
+        making = threading.Event()
+        real_create = self.server.create_game
+
+        def slow_create():
+            game = real_create()
+            if not making.is_set():
+                making.set()
+                time.sleep(1.0)
+            return game
+        self.server.create_game = slow_create
+        return making
+
+    def test_two_clients_that_log_in_at_once_get_one_game(self):
+        """``verify_client`` runs in a thread per connection.  Two clients that logged in at
+        the same moment used to each find no game waiting, each make one, and each wait for
+        an opponent for ever."""
+        making = self._slow_first_create()
+        ivy, jack = self.page(), self.page()
+        self._login(ivy, 'ivy')
+        self.settle(making.is_set)                                   # ivy's thread is making the game
+        self._login(jack, 'jack')
+        self.settle(lambda: len(self.server.game_players) == 2)
+        self.assertEqual((len(self.server.games), self.server.game_waiting), (1, None))
+        game = list(self.server.games.values())[0]
+        self.assertEqual(sorted(player.name for player in game.players), ['ivy', 'jack'])
+        self._play(2, ivy, jack)                                     # the leads: one battle, both are asked
+        ivy.send({'kind': 'surrender'})
+        self._the_end((ivy, jack))
+
+    def test_a_rematch_and_a_login_at_once_get_one_game(self):
+        """The same from the other side: a rematch (``handle_rematch``, on the window's
+        thread) and a client that logs in while the game of one of them is being made."""
+        xena, yol = self.page(), self.page()
+        self._login(xena, 'xena')
+        self._login(yol, 'yol')
+        self._play(2, xena, yol)
+        yol.send({'kind': 'surrender'})
+        self._the_end((xena, yol))
+        self.settle(lambda: not self.server.games)                  # over and gone: a rematch may be asked
+        making = self._slow_first_create()
+        ann = self.page()
+        self._login(ann, 'ann')
+        self.settle(making.is_set)                                   # ann's thread is making the game
+        old_game = self.server.game_players['xena']['game_id']
+        xena.send({'kind': 'rematch', 'team': 'RANDOM'})
+        self.settle(lambda: self.server.game_players.get('xena', {}).get('game_id') not in (None, old_game))   # seated anew
+        self.assertEqual((len(self.server.games), self.server.game_waiting), (1, None))
+        game = list(self.server.games.values())[0]
+        self.assertEqual(sorted(player.name for player in game.players), ['ann', 'xena'])
+        self._play(2, ann, xena)
+        ann.send({'kind': 'surrender'})
+        self._the_end((ann, xena))
+
+    def test_a_connection_that_does_not_log_in_gets_no_seat(self):
+        """A connection to the game server's port that logs in neither right away nor at all
+        (a probe of the port, a client that hangs) gets no seat.  It used to get one with no
+        name: the next client to log in was put in its game and waited for its lead for ever."""
+        with contextlib.closing(socket.create_connection(('127.0.0.1', self.server.serverPort()))):
+            quiet = time.time() + 3.3                               # the server waits three seconds for a login
+            self.settle(lambda: time.time() >= quiet, 10)
+            self.assertEqual((self.server.games, self.server.game_waiting, self.server.game_players),
+                             ({}, None, {}))
+        kim = self.page()
+        self._login(kim, 'kim')
+        self.settle(lambda: 'kim' in self.server.game_players)
+        self.assertEqual(list(self.server.game_players), ['kim'])    # alone in a game of its own
+        self.assertEqual([player.name for player in self.server.game_waiting.players], ['kim'])
+
+    def test_two_pages_that_leave_a_battle_and_do_not_come_back(self):
+        """Both pages go in the middle of a battle: two minutes later the game server takes
+        their seats out, and the next time they log in they are new clients again."""
+        import main.server as server_mod
+        from main.server import DISCONNECT, Server
+
+        class _NotStarted(object):
+            """The server's threads that wait the two minutes: run by hand below."""
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def start(self):
+                pass
+        gina, hank = self.page(), self.page()
+        self._login(gina, 'gina')
+        self._login(hank, 'hank')
+        self._play(4, gina, hank)                                     # the leads and a turn
+        game = list(self.server.games.values())[0]
+        with patch.object(server_mod, 'Thread', _NotStarted):
+            gina.drop()
+            hank.drop()
+            self.settle(lambda: not self.server.online_users)
+        self.assertEqual(sorted(name for name, seat in self.server.game_players.items()
+                                if seat['status'] == DISCONNECT), ['gina', 'hank'])
+        errors = []
+
+        def two_minutes_later(name):
+            try:
+                with _quiet():
+                    Server.remove_player_timeout(self.server, name)   # what the thread would do
+            except Exception as e:                                    # used to be IndexError, for both seats
+                errors.append(e)
+        takers = [threading.Thread(target=two_minutes_later, args=(name,)) for name in ('gina', 'hank')]
+        # the minute hand of the server's clock is moved on by both threads at once: patched
+        # here once, around them (patched in each thread it stayed patched for good, and the
+        # server then waited no time at all for a login to come)
+        with patch.object(server_mod, 'time', SimpleNamespace(sleep=lambda seconds: None)):
+            for taker in takers:
+                taker.start()
+            for taker in takers:
+                taker.join(60)
+        self.assertEqual(errors, [])
+        self.assertFalse(any(taker.is_alive() for taker in takers))
+        self.assertEqual(self.server.game_players, {})                # used to keep both seats for ever
+        self.assertEqual((self.server.games, game.end), ({}, True))   # the battle they left is over and gone
+        # the two log in again: new clients, and they meet in a new battle (they used to wait for ever)
+        gina, hank = self.page(), self.page()
+        self._login(gina, 'gina')
+        self._login(hank, 'hank')
+        self._play(2, gina, hank)
+        self.assertEqual(sorted(self.server.game_players), ['gina', 'hank'])
+
+
+class _Run(object):
+    """``python main/web_server.py`` started by a test, with what it printed.  Its output is
+    read by a thread of its own, and what makes a line is looked at only once the line is
+    whole: the output is unbuffered, so a print is two writes, the text and its newline,
+    and the two can come as two pieces."""
+
+    def __init__(self, args):
+        self.process = subprocess.Popen(
+            [sys.executable, os.path.join(ROOT, 'main', 'web_server.py')] + args,
+            cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self._pieces, self._lock = [], threading.Lock()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self):
+        for raw in self.process.stdout:
+            with self._lock:
+                self._pieces.append(raw)
+
+    def text(self):
+        """Everything printed so far."""
+        with self._lock:
+            pieces = list(self._pieces)
+        return b''.join(pieces).decode('utf-8', 'replace')
+
+    @property
+    def lines(self):
+        return self.text().splitlines(keepends=True)
+
+    def until(self, wanted, timeout):
+        """The lines once a whole one makes ``wanted`` true, or the process ended, or
+        ``timeout`` seconds are over."""
+        end = time.time() + timeout
+        while time.time() < end and self.process.poll() is None and not any(
+                wanted(line) for line in self.lines if line.endswith('\n')):
+            time.sleep(0.05)
+        return self.lines
+
+    def end(self, timeout=60):
+        """Wait for it to end (it was sent a signal): everything it printed."""
+        self.process.wait(timeout=timeout)
+        self.reader.join(10)
+        return self.text()
+
+    def stop(self):
+        """Make sure nothing of it is left."""
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait(10)
+        self.reader.join(10)
+        self.process.stdout.close()
+
+
+class EntryPointTests(unittest.TestCase):
+    """``python main/web_server.py``, the page and the game server in one process."""
+
+    @staticmethod
+    def _plain_env():
+        env = dict(os.environ)
+        env.pop('PYTHONPATH', None)                       # a plain checkout, run by its path
+        env['QT_QPA_PLATFORM'] = 'offscreen'
+        # Not "python -u": the output is a pipe here, as it is when the server is started with nohup
+        # or by a service manager, and what it prints has to come out all the same.
+        for name in ('PYTHONUNBUFFERED', 'PYTHONIOENCODING'):
+            env.pop(name, None)
+        return env
+
+    @staticmethod
+    def _run(args, until, timeout=120):
+        """``python main/web_server.py args`` run until a whole line of its output makes
+        ``until`` true (``EntryPointTests._Run``); it is still running then."""
+        run = _Run(args)
+        run.until(until, timeout)
+        return run
+
+    def test_the_page_is_served_without_a_window(self):
+        port = _free_port()
+        run = self._run(['--no-online', '--web-port', str(port), '--web-host', '127.0.0.1'],
+                        lambda line: 'Web client:' in line or 'Traceback' in line)
+        process = run.process
+        try:
+            self.assertIn('Web client: http://127.0.0.1:%d/' % port + '   (Ctrl+C stops)\n', run.lines, run.lines[-5:])
+            status, _, body = _http(port, '/api/config')
+            self.assertEqual((status, json.loads(body)['game']), (200, None))    # the online mode is off
+            self.assertEqual(_http(port, '/')[0], 200)
+            client = WsClient(port, ONLINE)
+            self.assertEqual(client.recv(5), {'kind': 'status', 'text': NO_ONLINE})
+            client.close()
+            process.send_signal(signal.SIGINT)
+            out = run.end()
+            self.assertEqual(process.returncode, 0, out[-2000:])
+            self.assertIn('Stopped.\n', out)
+        finally:
+            run.stop()
+
+    def test_what_it_prints_comes_out_line_by_line_without_a_terminal(self):
+        """Its output is a pipe here, as it is under nohup or a service manager: Python keeps
+        a whole page of it back unless it is told otherwise (see ``main``)."""
+        port = _free_port()
+        run = self._run(['--no-online', '--web-port', str(port), '--web-host', '127.0.0.1'],
+                        lambda line: 'Web client:' in line or 'Traceback' in line, timeout=30)
+        process = run.process
+        try:
+            self.assertEqual([line.strip() for line in run.lines],
+                             ['Web client: http://127.0.0.1:%d/   (Ctrl+C stops)' % port], run.lines)
+            process.send_signal(signal.SIGINT)
+            out = run.end()
+            self.assertEqual(process.returncode, 0, out[-2000:])
+            self.assertEqual(out.splitlines()[-1], 'Stopped.')
+        finally:
+            run.stop()
+
+    def test_a_taken_port_is_reported(self):
+        with contextlib.closing(socket.socket()) as taken:
+            taken.bind(('127.0.0.1', 0))
+            taken.listen(1)
+            result = subprocess.run(
+                [sys.executable, os.path.join(ROOT, 'main', 'web_server.py'), '--no-online',
+                 '--web-port', str(taken.getsockname()[1]), '--web-host', '127.0.0.1'],
+                cwd=tempfile.mkdtemp(), env=self._plain_env(), stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=180)
+        self.assertEqual(result.returncode, 1, result.stdout.decode('utf-8', 'replace')[-2000:])
+        self.assertIn(b'could not be served', result.stdout)
+
+
+class ServerWindowTests(unittest.TestCase):
+    """The server window of ``main/server.py`` starts the page together with the game server."""
+
+    def setUp(self):
+        from main.server import ServerWindow
+        os.chdir(tempfile.mkdtemp())
+        self.app = _Qt.get()
+        self.redis = _FakeRedis()
+        self.quiet = _quiet()
+        self.quiet.__enter__()
+        self.window = ServerWindow()
+
+    def tearDown(self):
+        with patch('main.server.QMessageBox.warning'), patch('main.server.QMessageBox.critical'):
+            if self.window.server.isListening():        # 停止服务器
+                self.window.start_server()
+            self.window.close()
+        self.app.processEvents()
+        self.quiet.__exit__(None, None, None)
+        self.redis.stop()
+        os.chdir(ROOT)
+
+    def _ports(self, web_port):
+        window = self.window
+        window.listen_port_input.setText(str(_free_port()))
+        window.redis_port_input.setText(str(self.redis.port))
+        window.web_port_input.setText(str(web_port))
+
+    def test_it_offers_a_port_for_the_page(self):
+        window = self.window
+        self.assertEqual(window.web_port_input.text(), str(DEFAULT_WEB_PORT))
+        self.assertIsNone(window.web)
+        rows = [window.layout.itemAt(i).layout().itemAt(0).widget().text() for i in (2, 3, 4)]
+        self.assertEqual(rows, ['监听端口:', '网页端口:', 'Redis 端口:'])
+        # a port that is not one is refused before anything starts
+        self._ports('8080x')
+        with patch('main.server.QMessageBox.warning') as warning:
+            window.start_server()
+        self.assertEqual(warning.call_count, 1)
+        self.assertEqual(warning.call_args[0][2], '网页端口必须是有效的整数')
+        self.assertFalse(window.server.isListening())
+        self.assertIsNone(window.web)
+
+    def test_the_page_starts_with_the_server_and_stops_with_it(self):
+        window, web_port = self.window, _free_port()
+        self._ports(web_port)
+        window.start_server()
+        self.assertTrue(window.server.isListening())
+        self.assertEqual(window.web.game_port, window.server.serverPort())   # the page finds the game server
+        self.assertEqual((window.web.port, window.web.running, window.web.max_pve), (web_port, True, 8))
+        self.assertIn('\n网页客户端: http://', window.status_label.text())
+        self.assertEqual(json.loads(_http(web_port, '/api/config')[2])['game'], {'port': window.server.serverPort()})
+        self.assertEqual(_http(web_port, '/')[0], 200)
+        # the page plays in the game server the window started
+        client = WsClient(web_port, ONLINE)
+        client.send({'kind': 'login', 'username': 'gina', 'password': 'pw', 'team': 'RANDOM'})
+        self.assertEqual(client.recv(15, self.app.processEvents), {'kind': 'open'})
+        self.assertTrue(_until(lambda: 'gina' in window.server.online_users, 10, self.app.processEvents))
+        # What follows must not raise in a slot of the server window: PyQt5 ends the process
+        # on an exception that reaches its default excepthook.
+        unhandled, hook = [], sys.excepthook
+        sys.excepthook = lambda *args: unhandled.append(args[1])
+        try:
+            window.start_server()                          # 停止服务器, with the page still open
+            self.assertIsNone(window.web)
+            self.assertFalse(window.server.isListening())
+            self.assertEqual(client.recv(10, self.app.processEvents), None)   # its page is closed with it
+            self.assertEqual(client.close_code, 1001)
+            self.assertTrue(_until(lambda: not window.server.clients, 10, self.app.processEvents))
+            client.drop()
+            for _ in range(20):                            # the socket of the page is seen going after 停止服务器
+                self.app.processEvents()
+                time.sleep(0.01)
+        finally:
+            sys.excepthook = hook
+        self.assertEqual(unhandled, [])
+        with self.assertRaises(OSError):                   # the page's port is given up too
+            socket.create_connection(('127.0.0.1', web_port), timeout=2).close()
+        self.assertIn('服务器已停止', window.status_label.text())
+
+    def test_a_taken_port_for_the_page_leaves_the_server_running(self):
+        window, web_port = self.window, _free_port()
+        with contextlib.closing(socket.socket()) as taken:
+            taken.bind(('127.0.0.1', web_port))
+            taken.listen(1)
+            self._ports(web_port)
+            with patch('main.server.QMessageBox.warning') as warning:
+                window.start_server()
+        self.assertEqual(warning.call_count, 1)
+        self.assertIn('网页客户端未能在端口', warning.call_args[0][2])
+        self.assertTrue(window.server.isListening())      # the game server runs all the same
+        self.assertIsNone(window.web)
+
+
+if __name__ == '__main__':
+    unittest.main()

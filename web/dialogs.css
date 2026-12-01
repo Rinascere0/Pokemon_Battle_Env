@@ -1,0 +1,216 @@
+/* Around the battle window: what run.py asks before a window opens, and the dialogs the
+   client opens from it (main/login_diag.py, main/team_selection.py, QMessageBox).  The
+   dialogs are Qt's own windows, not styled by the battle window: system colours. */
+
+/* ---- the mode menu: what run.py prints in a terminal before it opens a window --------- */
+.menu {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.menu-card {
+  width: 480px;
+  padding: 22px 26px 18px;
+  background: #161822;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: #d8dce8;
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+  color: #f2f5ff;
+  font: 600 var(--pt-15) var(--accent);
+  letter-spacing: 0.03em;
+}
+.menu-head img { width: 26px; height: 26px; margin-right: 10px; }
+.mode {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 9px 14px;
+  text-align: left;
+  font: var(--pt-12) var(--mono);
+  color: #d8dce8;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.mode:hover:enabled { background: rgba(52, 56, 72, 0.9); border-color: rgba(120, 160, 255, 0.35); }
+.mode:disabled { color: rgba(216, 220, 232, 0.35); }
+.mode small { font: var(--pt-9) var(--ui); color: rgba(160, 166, 190, 0.85); margin-left: 8px; }
+.menu-prompt { margin-top: 10px; font: var(--pt-11) var(--mono); color: rgba(160, 166, 190, 0.85); }
+#menu-key { display: inline-block; width: 9px; border-bottom: 2px solid rgba(216, 220, 232, 0.9); height: 14px; vertical-align: baseline; }
+
+/* ---- tooltips: QToolTip ------------------------------------------------------------- */
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  display: none;
+  max-width: 560px;
+  padding: 6px 8px;
+  color: #1a1c26;
+  background-color: #f2f4fa;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  font: var(--pt-9) var(--ui);
+  line-height: 1.35;
+  white-space: pre-line;
+  pointer-events: none;
+  box-shadow: 1px 2px 6px rgba(0, 0, 0, 0.25);
+}
+.tooltip.show { display: block; }
+
+/* ---- dialogs ------------------------------------------------------------------------ */
+#modal-root { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 50; }
+.dialog-wrap {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dialog {
+  position: relative;
+  min-width: 300px;
+  background: #f0f0f0;
+  border: 1px solid #8e8e8e;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  color: #000;
+  font: var(--pt-9) var(--ui);
+}
+.dialog-title {
+  display: flex;
+  align-items: center;
+  height: 29px;
+  padding-left: 10px;
+  background: #fff;
+  font: 12px var(--ui);
+}
+.dialog-title .close {
+  width: 45px;
+  height: 28px;
+  margin-left: auto;
+  font: 11px "Segoe MDL2 Assets", "Segoe UI Symbol", Arial, sans-serif;
+}
+.dialog-title .close:hover { background: #e81123; color: #fff; }
+.dialog-body { padding: 11px; }
+.dialog.setup { width: 680px; }             /* setMinimumWidth(640) */
+
+/* the widgets of the dialogs, as Qt draws them on Windows */
+.q-row { display: flex; align-items: center; margin-bottom: 7px; }
+.q-row > label { flex: none; margin-right: 6px; }
+.q-row .q-grow { flex: 1; }
+.q-edit {
+  flex: 1;
+  height: 23px;
+  padding: 2px 5px;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+  font: var(--pt-9) var(--ui);
+  outline: none;
+}
+.q-edit:focus { border-color: #0078d7; }
+.q-edit:disabled { border-color: #d1d1d1; background: #e6e6e6; color: #6d6d6d; }
+.q-error { display: none; margin: 2px 0 8px; color: #d32f2f; white-space: pre-line; }
+.q-error.show { display: block; }
+.q-combo { position: relative; flex: 1; height: 24px; border: 1px solid #7a7a7a; background: #fff; }
+/* the tier's: as wide as its longest name, not stretched (tier_row.addStretch()) */
+.q-combo.snug { flex: 0 0 auto; width: 66px; }
+.q-combo select {
+  width: 100%;
+  height: 100%;
+  padding: 2px 22px 2px 7px;
+  border: 0;
+  background: transparent;
+  font: var(--pt-9) var(--ui);
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+}
+.q-combo::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid #444;
+  pointer-events: none;
+}
+.q-button {
+  min-width: 75px;
+  height: 23px;
+  padding: 3px 12px;
+  border: 1px solid #adadad;
+  border-radius: 3px;
+  background: linear-gradient(#f2f2f2, #ebebeb);
+  font: var(--pt-9) var(--ui);
+}
+.q-button:hover { background: #e5f1fb; border-color: #0078d7; }
+.q-button:active { background: #cce4f7; }
+.q-button.default { border-color: #0078d7; }
+.q-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.q-button:focus { outline: 1px dotted #000; outline-offset: -4px; }
+
+/* QTabWidget: the four ways of getting a team */
+.q-tabbar { display: flex; }
+.q-tab {
+  position: relative;
+  top: 1px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  color: #444;
+  font: var(--pt-9) var(--ui);
+}
+.q-tab:hover { background: #e5e5e5; }
+.q-tab.on { top: 0; padding-top: 4px; padding-bottom: 5px; color: #000; background: #fff; border-color: #ccc; border-top: 2px solid #0078d7; }
+.q-panes { border: 1px solid #ccc; background: #fff; }
+.q-page { display: none; min-height: 150px; padding: 8px; }
+/* a page is a QHBoxLayout on its own (one row, left) or a QVBoxLayout (the pasted text
+   above the row of its button): the row stands in the middle of the page's height */
+.q-page.on { display: flex; flex-direction: column; justify-content: center; }
+.q-page .q-note { color: #000; }
+.q-page.q-file.on { flex-direction: row; align-items: center; justify-content: flex-start; }
+.q-file .q-button { flex: none; margin-right: 10px; }
+.q-file .q-name { flex: 1; white-space: pre-wrap; word-break: break-all; }
+.q-text {
+  width: 100%;
+  min-height: 120px;
+  padding: 2px 4px;
+  resize: vertical;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+  font: var(--pt-9) var(--ui);
+  outline: none;
+}
+.q-text:focus { border-color: #0078d7; }
+.q-paste-row { display: flex; align-items: center; margin-top: 6px; }
+.q-paste-row .q-note { flex: 1; }
+
+/* QGroupBox */
+.q-group { position: relative; margin-top: 15px; padding: 12px 8px 8px; border: 1px solid #d7d7d7; border-radius: 3px; }
+.q-group-title { position: absolute; left: 8px; top: -8px; padding: 0 3px; background: #f0f0f0; font: var(--pt-9) var(--ui); }
+.q-preview {
+  display: block;
+  width: 100%;
+  height: 350px;
+  padding: 2px 4px;
+  resize: none;
+  border: 1px solid #7a7a7a;
+  background: #fff;
+  font: var(--pt-9) var(--ui);
+  white-space: pre;
+  overflow: auto;
+}
+
+/* QMessageBox */
+.q-message { display: flex; align-items: center; max-width: 420px; padding: 6px 4px; }
+.q-message .q-icon { flex: none; width: 32px; height: 32px; margin-right: 16px; }
+.q-message .q-text { flex: 1; white-space: pre-line; }
+
+/* the file picker that stands in for QFileDialog */
+.q-file-input { margin: 4px 0 2px; width: 100%; }

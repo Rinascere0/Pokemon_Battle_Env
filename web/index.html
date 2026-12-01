@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémon Battle Env</title>
+<link rel="icon" href="assets/avatar.png" type="image/png">
+<link rel="stylesheet" href="client.css">
+<link rel="stylesheet" href="dialogs.css">
+</head>
+<body>
+
+<!-- What run.py asks in a terminal before it opens a window. -->
+<div id="menu" class="menu">
+  <div class="menu-card">
+    <div class="menu-head"><img src="assets/avatar.png" alt=""><span>Pokémon Battle Env</span></div>
+    <button class="mode" data-mode="0" disabled
+            title="AI vs AI prints its log in the server's terminal: the desktop client opens no window for it either.">0: AI vs AI</button>
+    <button class="mode" data-mode="1">1: PVE</button>
+    <button class="mode" data-mode="2">2: PVP Online</button>
+    <button class="mode" data-mode="3">3: Replay (playback only)</button>
+    <div class="menu-prompt">Select game Mode: <span id="menu-key"></span></div>
+  </div>
+</div>
+
+<!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
+     where Qt places it, in the order Qt stacks them. -->
+<div id="stage" class="hidden">
+  <div id="window" class="client-root">
+    <button id="connect_button" class="action hidden">Connect</button>
+    <button id="surrender_button" class="action">Forfeit</button>
+    <button id="rematch_button" class="action" disabled>Rematch</button>
+    <button id="replay_button" class="action" disabled>Replay</button>
+    <button id="load_replay_button" class="action">Load</button>
+
+    <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""></div>
+    <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
+    <div id="cond_panel" class="cond-panel">
+      <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
+      <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
+      <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
+    </div>
+
+    <div id="myPivot" class="pivot"><img alt=""></div>
+    <div id="myPivotCaption" class="field-caption"></div>
+    <div id="myPivotBadges" class="pkm-badges hidden"></div>
+    <div id="myPivotMaxHP" class="hp-track"></div>
+    <div id="myPivotHP" class="hp-bar"></div>
+    <div id="myPivotPct" class="hp-pct"></div>
+
+    <div id="foePivot" class="pivot"><img alt=""></div>
+    <div id="foePivotCaption" class="field-caption"></div>
+    <div id="foePivotBadges" class="pkm-badges hidden"></div>
+    <div id="foePivotMaxHP" class="hp-track"></div>
+    <div id="foePivotHP" class="hp-bar"></div>
+    <div id="foePivotPct" class="hp-pct"></div>
+
+    <div id="round_label" class="round-badge"></div>
+    <div id="prompt_label" class="turn-prompt hidden"></div>
+    <div id="left_margin" class="side-vignette"></div>
+    <div id="right_margin" class="side-vignette"></div>
+
+    <div id="mypkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="mypkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="mypkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="mypkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="mypkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="mypkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+    <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+
+    <button id="move_0" class="move"></button>
+    <button id="move_1" class="move"></button>
+    <button id="move_2" class="move"></button>
+    <button id="move_3" class="move"></button>
+    <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
+    <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
+
+    <div id="switch_title" class="switch-title">SWITCH</div>
+    <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+    <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+  </div>
+</div>
+
+<div id="modal-root" class="hidden"></div>
+<div id="tooltip" class="tooltip"></div>
+
+<script src="pbe.js"></script>
+<script src="format.js"></script>
+<script src="battle.js"></script>
+<script src="dialogs.js"></script>
+<script src="net.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -26,6 +26,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from main.game import Game
 from main.team_selection import apply_team_wire_to_my_player
 from main.ui_player import myPlayer
+from main.web_server import DEFAULT_WEB_PORT, WebServer
 
 WAIT, START, END= 0,1,2
 DISCONNECT, READY = 0,1
@@ -613,6 +614,13 @@ class ServerWindow(QMainWindow):
         listen_row.addWidget(self.listen_port_input)
         self.layout.addLayout(listen_row)
 
+        # 网页客户端的端口：浏览器打开 http://<本机地址>:<端口>/ 就是另一个 client
+        web_row = QHBoxLayout()
+        web_row.addWidget(QLabel("网页端口:"))
+        self.web_port_input = QLineEdit(str(DEFAULT_WEB_PORT))
+        web_row.addWidget(self.web_port_input)
+        self.layout.addLayout(web_row)
+
         redis_row = QHBoxLayout()
         redis_row.addWidget(QLabel("Redis 端口:"))
         self.redis_port_input = QLineEdit("6380")
@@ -639,6 +647,7 @@ class ServerWindow(QMainWindow):
         self.server = Server()
         self.server.signals.new_message.connect(self.update_messages)
         self.server.signals.status_updated.connect(self.update_status)
+        self.web = None                  # 随服务器一起启动的网页客户端（main/web_server.py）
 
     def _parse_port(self, text, default, label):
         s = (text or "").strip()
@@ -667,6 +676,12 @@ class ServerWindow(QMainWindow):
             if err:
                 QMessageBox.warning(self, "配置错误", err)
                 return
+            web_port, err = self._parse_port(
+                self.web_port_input.text(), DEFAULT_WEB_PORT, "网页端口"
+            )
+            if err:
+                QMessageBox.warning(self, "配置错误", err)
+                return
             try:
                 self.server.connect_redis('127.0.0.1', redis_port)
             except redis.exceptions.RedisError as e:
@@ -688,14 +703,39 @@ class ServerWindow(QMainWindow):
                     f"服务器在端口 {listen_port} 上监听（Redis 127.0.0.1:{redis_port}）"
                 )
                 self.start_button.setText("停止服务器")
+                self.start_web(web_port)
             else:
                 self.status_label.setText(f"无法启动服务器: {self.server.errorString()}")
         else:
+            self.stop_web()
             self.server.close()
             self.server.flush_server()
             self.status_label.setText("服务器已停止")
             self.start_button.setText("启动服务器")
 
+    def start_web(self, port):
+        """随游戏服务器启动网页客户端：对战服务器照常监听，浏览器经它加入"""
+        web = WebServer('0.0.0.0', port, game_host='127.0.0.1', game_port=self.server.serverPort())
+        try:
+            web.start()
+        except OSError as e:
+            QMessageBox.warning(
+                self, "网页客户端",
+                f"网页客户端未能在端口 {port} 上启动（对战服务器照常运行）。\n{e}",
+            )
+            return
+        self.web = web
+        self.status_label.setText(self.status_label.text() + f"\n网页客户端: {web.url}")
+
+    def stop_web(self):
+        """停止网页客户端：已打开的页面会断开"""
+        web, self.web = self.web, None
+        if web is not None:
+            web.stop()
+
+    def closeEvent(self, event):
+        self.stop_web()
+        super().closeEvent(event)
 
     def send_message(self):
         """发送消息"""
