@@ -137,14 +137,14 @@ EOF
 - L3：改动之前另外录一批。用工具录（它把时间预算设成无限、采样数固定）：`python tools/equivalence.py record --mode ai --ai SmartPlayer --samples default --games 20 --out <临时目录>/before-ai.jsonl.gz`，改动后 `verify` 同一个文件，默认按录时的模式让 AI 重新决策，逐点比较选择、候选和评分；`GeniusPlayer`、`GeniusPlayer@gambler` 这类写法同理。自己写临时脚本的话：固定种子、无限时间预算下打若干局，把每个决策点的 `ai.last_report` 存下来，改动后重放比对。
 - 强弱变了不属于等价问题，但要在汇报里说。跑一次基准（`ai/arena.py`），差别小于 10 个百分点不下结论。
 
-### 5.5 对局流程：四个驱动保持一致
+### 5.5 对局流程：三个驱动保持一致
 
-`Game.mainloop`（`main/game.py`）、`SyncGame`（`ai/arena.py`）、`play_turn`（`ai/smart_ai/sim.py`）、`BattleEnv._loop`（`ai/neural/env.py`）是同一段流程的四份实现。改了其中一份：
+`Game.mainloop`（`main/game.py`）、`play_turn`（`ai/smart_ai/sim.py`）、`BattleEnv._loop`（`ai/neural/env.py`）是同一段流程的三份实现；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。改了其中一份：
 
-- 另外三份同步改。
-- `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致，必须通过。
+- 另外两份同步改。
+- `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致（竞技场用自己那一套：`Game(mode='test')`、真实的 `BattleLog`、模块的 `random`），必须通过。
 - 线程版的 `Game.mainloop` 有了一部分自动对照，`tests/test_equivalence.py` 里带着：固定的场景用 `BattleEnv` 取得的动作在真实的线程版对局上再打一遍（`Game.mainloop` 在它的线程里，每个座位一个线程），每个决策点的观测、掩码、事件和动作都要和 `BattleEnv` 的那一局相同；消息也一样（下一条）。它只覆盖固定的场景，不是语料：冒烟 3 照跑。
-- [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 的目标之一就是把这四份合成一份。在那之前只能靠这一条。
+- [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 的目标之一就是把这几份合成一份。在那之前只能靠这一条。
 
 ### 5.6 工具和命令行
 

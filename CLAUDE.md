@@ -49,7 +49,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 - **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（回合流程：`step_turn` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
 - **日志**：引擎的每一条输出都走 `main/log.py` 的 `BattleLog.add`：拼文本、`print` 两行、推给界面或服务器、再 `sleep(latency)`（默认 0.2 秒）。所以线程版的一局要一分钟上下，无界面的工具把它关掉或者换掉。
-- **对局流程写了四遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`SyncGame`（`ai/arena.py`，同步，基准和多数测试用）、`play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。改流程四处都要改。发队伍之前先定分级（`Game.give_tier`）只有线程版每局都做；`SyncGame` 只在有玩家自己选队伍时做，另外两处拿到的队伍是给定的。
+- **对局流程写了三遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv._loop`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。基准和多数测试用的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，自己没有回合流程，只带着竞技场自己的东西：`Game(mode='test')`、真实的 `BattleLog`、座位自己发队伍、从模块的 `random` 取数、计时和决策记录。改流程三处都要改。发队伍之前先定分级（`Game.give_tier`）只有线程版每局都做；`SyncGame` 只在有玩家自己选队伍时做，另外两处拿到的队伍是给定的。
 - **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `build_ai()` 决定：不指定时用 `AI_LEVEL`（默认 `genius`），对局也可以用 `Game(mode=…, ai_level=…)` 指定；`1p` 的开局设置对话框让玩家在 `AI_LEVELS`（genius、smart、alpha、random）里选。玩家类用 `team_tiers()` 说出自己对分级的要求（按编号指定的预置队伍，或者给随机队伍选的分级），`random_preset_team()` 从对局定下的 `team_tier` 里抽。
 - **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
 - **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `ai/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。
@@ -97,7 +97,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 ## 容易踩的坑
 
-- **随机数和时钟**：引擎用的是模块级的 `random` 和 `print`。要让一局可复现，引擎和玩家都得播种，`ai/neural/env.py` 的 `BattleEnv` 已经做好。策略 AI 的采样数会随墙钟时间缩减，测试和对照里要把 `ai.time_budget` 设成 `float('inf')`，否则机器一忙结果就变。
+- **随机数和时钟**：引擎从对局的场地取随机数（`Env.rng`）、经场地报告（`Env.outlet`）；不给的话就是模块级的 `random` 和 `print`，竞技场和线程版就是这样。要让一局可复现，引擎和玩家都得播种；`ai/neural/env.py` 的 `BattleEnv` 给自己那一局单独的发生器，已经做好。策略 AI 的采样数会随墙钟时间缩减，测试和对照里要把 `ai.time_budget` 设成 `float('inf')`，否则机器一忙结果就变。
 - **开局定分级不能再抽随机数**：队伍给定的对局（竞技场、采集、录下来要重放的对局）在发队伍之前不能多抽随机数，否则引擎全局的随机序列整体后移，逐局对不上。`SyncGame.run` 只在有玩家自己选队伍时才调 `Game.give_tier`，`pool_of_one_tier` 对只有一个分级的队伍池原样返回。
 - **基准有噪声**：`ai/arena.py` 不是逐局可复现的。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别不下结论。机器忙时计时不可信。
 - **规则问题**以 Pokémon Showdown 的实现和神奇宝贝百科为准。下结论之前回代码核对：引擎比的是数据里的 `name` 字段（`Freeze-Dry` 带连字符），招式名、特性名要照抄；属性相性查 `lib.functions.Attr_Mat`，别凭记忆。
