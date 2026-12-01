@@ -45,7 +45,9 @@ class UI_Player(Player):
 
     def gen_valid_action(self):
         action = self.gen_action()
-        if self.status == Signal.End:
+        # The battle may be over without this player's status saying so yet (Game.force_end
+        # ends it before it signals the seats): then there is no action to look at.
+        if self.game_ended():
             return
         if self.check_valid_action(action):
             return action
@@ -54,7 +56,7 @@ class UI_Player(Player):
 
     def gen_valid_switch(self, switch_type):
         action = self.gen_switch(switch_type)
-        if self.status == Signal.End:
+        if self.game_ended():
             return
         if self.check_valid_switch(action):
             return action

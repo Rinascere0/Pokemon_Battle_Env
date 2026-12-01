@@ -1,4 +1,15 @@
+import os
+import re
 import sys
+
+if __package__ in (None, ''):
+    # Run by its path (python main/server.py): a script gets its own directory first on
+    # sys.path, and the modules below are imported from the repository root.
+    _HERE = os.path.dirname(os.path.abspath(__file__))
+    _ROOT = os.path.dirname(_HERE)
+    sys.path[:] = [_ROOT] + [path for path in sys.path
+                             if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(_HERE)]
+
 import threading
 import time
 from threading import Thread
@@ -24,8 +35,21 @@ class ServerSignals(QObject):
 
 
 class Server(QTcpServer):
+    # What wants a line written to a client, be it a game's thread (every log line and every
+    # state), a client's thread (``resend``) or the window's thread itself: ``_write`` does it
+    # on the thread of the window, which owns the clients' sockets, and in the order asked.
+    # A QTcpSocket is a QObject and is to be used on its own thread only: written to from a
+    # game's thread, a socket's notifiers were changed under the event loop's feet, Qt warned
+    # ("Socket notifiers cannot be enabled or disabled from another thread"), and now and
+    # then the loop of the window crashed or turned for ever.  The window's thread is made to
+    # queue its own lines too: written at once, they overtook what a game's thread had asked
+    # for a moment before, and a client was asked for a move after it was told the battle
+    # was over.
+    _writing = pyqtSignal(object, bytes)
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._writing.connect(self._write, Qt.QueuedConnection)
         self.signals = ServerSignals()
         self.clients = []
         # {socket:client_key}
@@ -48,6 +72,13 @@ class Server(QTcpServer):
         # removed socket cuz wrong login
         self.removed_socket = []
         self.online_users = []
+        # the game that waits for its second client: taken by one login at a time
+        # (``verify_client`` runs in a thread per connection, ``handle_rematch`` on the window)
+        self._waiting_lock = threading.Lock()
+        # A seat's socket and the last state sent to it: the thread of the battle reads them
+        # (``send_message``), the thread of a client that comes back replaces them
+        # (``verify_client``).  One at a time: a state sent in between used to be lost.
+        self._seats_lock = threading.Lock()
 
         # 在启动监听前由 connect_redis 赋值；启动前会 ping 测试
         self.redis_client = None
@@ -78,7 +109,10 @@ class Server(QTcpServer):
         self.client_key = {}
         self.last_msg = {}
         self.game_temp = self.games
-        for game in self.games.values():
+        # over a copy: told that it is over, the thread of a battle takes it off the list a
+        # moment later (remove_game) while this is still going through it, which raised
+        # RuntimeError in the slot of the window
+        for game in list(self.games.values()):
             game.force_end(False)
         print('All games forced end since server close.')
         self.games = {}
@@ -154,8 +188,10 @@ class Server(QTcpServer):
         return game
 
     def remove_game(self,game_id):
-        del self.games[game_id]
-        del self.game_clients[game_id]
+        # A battle can be ended from two threads at once, its own and the one that takes a
+        # seat out: whoever comes second finds it gone.
+        self.games.pop(game_id, None)
+        self.game_clients.pop(game_id, None)
         print('remove game:',game_id)
 
     def gen_client_key(self,socket):
@@ -166,33 +202,47 @@ class Server(QTcpServer):
         client_key = self.client_key[socket]
         return client_key
 
-    def remove_player_timeout(self,client_key):
+    def remove_player_timeout(self, client_key):
+        client_info = self.game_players.get(client_key)
+        if client_info is None:
+            return                     # dealt with meanwhile: a rematch, or 停止服务器
         # get game_id and uid
-        client_info = self.game_players[client_key]
         game_id,uid=client_info['game_id'],client_info['uid']
-        # wait 300s to re-connect if game start
-        if self.games[game_id].get_status() == START:
-            print(self.game_players[client_key]['status'])
+        game = self.games.get(game_id)
+        if game is None:
+            # The battle is over and gone: there is nothing to come back to.  (This used to
+            # raise KeyError in the thread for every client that left after its battle.)
+            del(self.game_players[client_key])
+            return
+        # wait for the client to come back if the battle is on
+        if game.get_status() == START:
+            print(client_info['status'])
             for _ in range(120):
-                if self.game_players[client_key]['status'] != DISCONNECT:
-                    break
+                info = self.game_players.get(client_key)
+                if info is None or info['status'] != DISCONNECT:
+                    break                      # back again, or 停止服务器 cleared the seats
                 time.sleep(1)
                 print(client_key,' wait reconnect')
 
         # if client status DISCONNECT, delete client
-        if self.game_players[client_key]['status'] == DISCONNECT:
+        if self.game_players.get(client_key, {'status': READY})['status'] == DISCONNECT:
             # remove player from game
-            self.games[game_id].remove_player(uid)
-            # delete client player info
-            del(self.game_players[client_key])
+            try:
+                game.remove_player(uid)
+            finally:
+                # delete client player info, whatever the game did: a seat that stays here
+                # makes the next login of that name a reconnect to a battle that is gone,
+                # and the client then waits for ever
+                self.game_players.pop(client_key, None)
 
     # if a player disconnect after a game start, wait 300s until deletion
     # else, just remove player
     def remove_player(self, socket):
-        # set client status DISCONNECT
         client_key = self.gen_client_key(socket)
-        if client_key is None:
-            return
+        # (A KeyError here is an exception in a Qt slot, and PyQt5 ends the process on one.)
+        if client_key is None or client_key not in self.game_players:
+            return                  # not logged in, or its seat was cleared already (停止服务器)
+        # set client status DISCONNECT
         self.game_players[client_key]['status'] = DISCONNECT
         print('start remove')
         thread = Thread(target=self.remove_player_timeout, args=(client_key,))
@@ -242,24 +292,46 @@ class Server(QTcpServer):
         # check if exist client key
         client_key = self.gen_client_key(client_socket)
         print('new connect client_key',client_key)
+        if client_key is None:
+            # Nothing was logged in within the wait (a probe of the port, a client that
+            # hangs): no seat.  It used to get one without a name, and the next client to
+            # log in was put in a game with it and waited for its lead for ever.
+            return
 
         if client_key in self.game_players:
             # reconnect
             print(client_key,'reconnect!!')
-            self.game_players[client_key]['status'] = READY
-            uid = self.game_players[client_key]['uid']
-            game_id = self.game_players[client_key]['game_id']
-            self.game_clients[game_id][uid]= client_socket
-            self.resend(client_socket)
+            # The seat gets its new socket, and the client the newest state of its seat again,
+            # under the lock in which a battle sends to the seat (``send_message``).  Sent a
+            # moment before, that state is the one given again; a moment after, it goes to the
+            # new socket.  In between it used to be dropped, and the client came back to the
+            # state from before it left.
+            with self._seats_lock:
+                self.game_players[client_key]['status'] = READY
+                uid = self.game_players[client_key]['uid']
+                game_id = self.game_players[client_key]['game_id']
+                if game_id in self.games:
+                    self.game_clients[game_id][uid]= client_socket
+                    self.resend(client_socket)
+                elif client_key in self.last_msg:
+                    # The battle ended and was taken off the server (remove_game) while the
+                    # client was away: there is no seat to put its socket into.  It keeps its
+                    # place (a rematch is how it goes on, as for a client that stayed) and is
+                    # given the end of its battle again.  It used to raise KeyError here, in
+                    # the thread of the connection, and the client then waited for ever.
+                    self.resend(client_socket)
         else:
-            # new client add into game
-            if not self.game_waiting:
-                game = self.create_game()
-                self.game_waiting = game
-            else:
-                game = self.game_waiting
-                self.game_waiting = None
-            uid = game.add_player(player=None,name=client_key)
+            # new client add into game.  Two clients that log in at the same moment used to
+            # each find no game waiting and each make one, and then each waited for an
+            # opponent for ever.
+            with self._waiting_lock:
+                if not self.game_waiting:
+                    game = self.create_game()
+                    self.game_waiting = game
+                else:
+                    game = self.game_waiting
+                    self.game_waiting = None
+                uid = game.add_player(player=None,name=client_key)
 
             self.game_players[client_key]={
                 'uid':uid,
@@ -270,6 +342,10 @@ class Server(QTcpServer):
 
         uid = self.game_players[client_key]['uid']
         game_id = self.game_players[client_key]['game_id']
+        if game_id not in self.games:
+            # the battle is over and gone (see above): there is no player to give the team to
+            self.signals.status_updated.emit(f"New Connection: {client_socket.peerAddress().toString()}:{client_socket.peerPort()}")
+            return
         pl = self.games[game_id].get_player(uid)
         if client_key in self.pending_team_wire:
             wire = self.pending_team_wire.pop(client_key)
@@ -291,7 +367,8 @@ class Server(QTcpServer):
         if client_key and client_key in self.online_users:
             self.online_users.remove(client_key)
         self.signals.status_updated.emit(f"Client Disconnectd: {socket.peerAddress().toString()}:{socket.peerPort()}")
-        self.clients.remove(socket)
+        if socket in self.clients:         # 停止服务器 empties the list while sockets are still open
+            self.clients.remove(socket)
         self.remove_player(socket)
         socket.deleteLater()
 
@@ -305,13 +382,14 @@ class Server(QTcpServer):
             if not g.end and g.get_status() != END:
                 return
         del self.game_players[client_key]
-        if not self.game_waiting:
-            game = self.create_game()
-            self.game_waiting = game
-        else:
-            game = self.game_waiting
-            self.game_waiting = None
-        uid = game.add_player(player=None, name=client_key)
+        with self._waiting_lock:               # a client that logs in just now: see verify_client
+            if not self.game_waiting:
+                game = self.create_game()
+                self.game_waiting = game
+            else:
+                game = self.game_waiting
+                self.game_waiting = None
+            uid = game.add_player(player=None, name=client_key)
         self.game_players[client_key] = {
             'uid': uid,
             'game_id': game.game_id,
@@ -328,81 +406,137 @@ class Server(QTcpServer):
             pl._team_configured = True
         self.signals.status_updated.emit(f'Rematch queue: {client_key}')
 
+    # what a client writes once it is logged in: an action (str() of a dict of two whole
+    # numbers), __SURRENDER__, or a rematch with its team; and where the next one starts
+    # (neither a team in the wire form nor base64 holds a "{" or "__")
+    _ACTION_TEXT = re.compile(r"\{\s*['\"]type['\"]\s*:\s*\d+\s*,\s*['\"]item['\"]\s*:\s*\d+\s*\}")
+    _NEXT_MESSAGE = re.compile(r"\{|__SURRENDER__|__REMATCH__")
+
+    @classmethod
+    def split_messages(cls, data):
+        """The messages a logged-in client wrote in ``data``, one at a time.  A socket hands
+        over what has arrived, so two sent close together (an action, then a surrender at
+        once) come as one, and read as one they were neither of them."""
+        messages = []
+        data = data.strip()
+        while data.startswith(('__SURRENDER__', '__REMATCH__')) or data[:1] == '{':
+            if data.startswith('__SURRENDER__'):
+                messages.append('__SURRENDER__')
+                data = data[len('__SURRENDER__'):].lstrip()
+            elif data.startswith('__REMATCH__'):
+                following = cls._NEXT_MESSAGE.search(data, len('__REMATCH__'))
+                end = following.start() if following else len(data)
+                messages.append(data[:end].rstrip())
+                data = data[end:].lstrip()
+            else:
+                action = cls._ACTION_TEXT.match(data)
+                if action is None:
+                    break                   # not an action as the clients write them: read as before
+                messages.append(action.group(0))
+                data = data[action.end():].lstrip()
+        if data:
+            messages.append(data)
+        return messages
+
+    def _unreadable(self, data, error):
+        """An exception that leaves a slot of the event loop ends the process (PyQt5 hands it
+        on to qFatal): a message the server cannot read is said in the window instead."""
+        self.signals.new_message.emit(f'Client: could not read {data!r} ({error!r})')
+
     def read_client(self, socket):
         print('read client')
         while socket.bytesAvailable() > 0:
             data = socket.readAll().data().decode('utf-8')
-            print('recieve data:', data)
-            # new incoming socket with auth
-            if data[0] == '$':
-                try:
-                    username, password, team_wire = self._parse_login_payload(data)
-                except ValueError:
-                    self.send_signal(socket, 'Invalid login packet')
-                    self.removed_socket.append(socket)
-                    socket.close()
-                    return
-                client_key = username
-                print('Incoming user', username, password, 'team', team_wire[:40] if len(team_wire) > 40 else team_wire)
-                cur_pwd = self.get_redis_user(username)
-                if cur_pwd:
-                    if client_key in self.online_users:
-                        self.send_signal(socket, f'User: {username} is already online!')
-                        self.removed_socket.append(socket)
-                        socket.close()
-                        return
-                    elif not check_password_hash(cur_pwd, password):
-                        self.send_signal(socket,f'Wrong Password for user: {username}!')
-                        self.removed_socket.append(socket)
-                        socket.close()
-                        return
-                else:
-                    self.create_redis_user(username, password)
+            try:
+                self._read_data(socket, data)
+            except Exception as e:
+                self._unreadable(data, e)
 
-                self.pending_team_wire[client_key] = team_wire
-                self.online_users.append(username)
-                keys_to_update = [k for k, v in self.client_key.items() if v == client_key]
-                if len(keys_to_update) > 0:
-                    self.client_key.pop(keys_to_update[0])
-                self.client_key[socket] = client_key
+    def _read_data(self, socket, data):
+        print('recieve data:', data)
+        # new incoming socket with auth
+        if data[0] == '$':
+            try:
+                username, password, team_wire = self._parse_login_payload(data)
+            except ValueError:
+                self._turn_away(socket, 'Invalid login packet')
+                return
+            client_key = username
+            print('Incoming user', username, password, 'team', team_wire[:40] if len(team_wire) > 40 else team_wire)
+            cur_pwd = self.get_redis_user(username)
+            if cur_pwd:
+                if client_key in self.online_users:
+                    self._turn_away(socket, f'User: {username} is already online!')
+                    return
+                elif not check_password_hash(cur_pwd, password):
+                    self._turn_away(socket, f'Wrong Password for user: {username}!')
+                    return
             else:
-                # current exist connection
-                client_key = self.gen_client_key(socket)
-                if client_key is None or client_key not in self.game_players:
-                    continue
-                data_stripped = data.strip()
-                if data_stripped.startswith('__REMATCH__'):
-                    tw = None
-                    prefix = '__REMATCH__|TEAM|'
-                    if data_stripped.startswith(prefix):
-                        tw = data_stripped[len(prefix):]
-                    self.handle_rematch(socket, tw)
-                    continue
-                game_id = self.game_players[client_key]['game_id']
-                if game_id not in self.games:
-                    continue
-                uid = self.game_players[client_key]['uid']
-                if data_stripped == '__SURRENDER__':
-                    self.games[game_id].surrender(uid)
-                    self.signals.new_message.emit(f"Client: __SURRENDER__ uid={uid}")
-                else:
-                    self.games[game_id].send_action(uid, eval(data))
-                    self.signals.new_message.emit(f"Client: {data}")
+                self.create_redis_user(username, password)
+
+            self.pending_team_wire[client_key] = team_wire
+            self.online_users.append(username)
+            keys_to_update = [k for k, v in self.client_key.items() if v == client_key]
+            if len(keys_to_update) > 0:
+                self.client_key.pop(keys_to_update[0])
+            self.client_key[socket] = client_key
+        else:
+            # current exist connection
+            client_key = self.gen_client_key(socket)
+            if client_key is None or client_key not in self.game_players:
+                return
+            for message in self.split_messages(data):
+                self._read_move(socket, client_key, message)
+
+    def _read_move(self, socket, client_key, data):
+        """One message of a client that is logged in: an action, a surrender, a rematch."""
+        try:
+            data_stripped = data.strip()
+            if data_stripped.startswith('__REMATCH__'):
+                tw = None
+                prefix = '__REMATCH__|TEAM|'
+                if data_stripped.startswith(prefix):
+                    tw = data_stripped[len(prefix):]
+                self.handle_rematch(socket, tw)
+                return
+            game_id = self.game_players[client_key]['game_id']
+            if game_id not in self.games:
+                return
+            uid = self.game_players[client_key]['uid']
+            if data_stripped == '__SURRENDER__':
+                self.games[game_id].surrender(uid)
+                self.signals.new_message.emit(f"Client: __SURRENDER__ uid={uid}")
+            else:
+                self.games[game_id].send_action(uid, eval(data))
+                self.signals.new_message.emit(f"Client: {data}")
+        except Exception as e:
+            self._unreadable(data, e)
+
+    def _write(self, client, cell):
+        """Write ``cell`` to ``client`` on the thread that owns its socket (``_writing``); the
+        window's thread calls it itself for a client it is about to turn away."""
+        try:
+            if client.state() == QTcpSocket.ConnectedState:
+                client.write(cell)
+                client.flush()
+        except RuntimeError:
+            return                  # the socket is gone: its client left and it was deleted
 
     def resend(self,client):
         client_key = self.client_key[client]
-        client.write(self.last_msg[client_key])
-        client.flush()
+        self._writing.emit(client, self.last_msg[client_key])
 
-    def send_signal(self,client,msg):
-        msg = '~' + msg
-        cell = msg.encode('utf-8')
-        client.write(cell)
-        client.flush()
+    def _turn_away(self, socket, why):
+        """Tell a client that is not let in why, and close its line (on the window's thread:
+        the line is written at once, it would not be read after the socket is closed)."""
+        self._write(socket, ('~' + why).encode('utf-8'))
+        self.removed_socket.append(socket)
+        socket.close()
 
     def send_message(self, message, game_id=1, uid=None):
-        # if uid is None, send to all clients of Game game_id
-        # else only send to client uid
+        """``uid is None``: a line to every client that is logged in.  Otherwise the state of
+        one seat (``game_id``, ``uid``), which is also what that client is given again when
+        it comes back (``resend``)."""
         print('send message game_id',game_id,'uid',uid)
         print(self.game_clients)
         # TO DELETE
@@ -415,21 +549,44 @@ class Server(QTcpServer):
         #       split_msg.append({'id':f'{i:02d}','end':0,'val':message[i*split_size:(i+1)*split_size]})
         #  split_msg[-1]['end']=1
         #  target_clients = self.game_clients[game_id] if uid is None else [self.game_clients[game_id][uid]]
+        cell = (str(message) + '^').encode('utf-8')
         if uid is None:
-            target_clients = self.clients
-        else :
-            target_clients = [self.game_clients[game_id][uid]]
-        for client in target_clients:
-            if client in self.clients and client.state() == QTcpSocket.ConnectedState:
-             #   for msg in split_msg:
-                    msg = str(message)+'^'
-                    cell = msg.encode('utf-8')
-                    self.last_msg[self.client_key[client]] = cell
-                    client.write(cell)
-                    client.flush()
-        # NO NEED since split with '^'
-        # avoid two or more message in one time
-        # time.sleep(0.1)
+            # a line to every client that is logged in: not a state, nothing a client that
+            # comes back is given again
+            for client in list(self.clients):
+                if self.client_key.get(client) is not None:
+                    self._writing.emit(client, cell)
+            return
+        # the state of one seat: written to its socket while that is connected (``_write``
+        # leaves a socket that is gone alone), and kept whatever became of the socket: it is
+        # what the client is given again when it comes back (``resend``).  Kept only for a
+        # connected socket, a client that came back found the state from before it left.
+        # Under the lock of the seats: a client that comes back replaces the socket of its
+        # seat meanwhile (``verify_client``).
+        with self._seats_lock:
+            client, client_key = self._seat(game_id, uid)
+            if client is None or client_key is None:
+                return                # the battle is off the server, or the seat has no client (yet)
+            self.last_msg[client_key] = cell
+            self._writing.emit(client, cell)
+
+    def _seat(self, game_id, uid):
+        """``(socket, name)`` of a seat.  The name is on the socket that is in the seat, except
+        while the client is coming back: its login line has moved the name to its new socket,
+        which is put into the seat a moment later (``verify_client``).  The seat's name is
+        looked up in ``game_players`` then, so that what the battle sends it is not dropped.
+        ``(None, None)`` when the server lists the battle no more (it is over, 停止服务器)
+        while its thread still sends."""
+        sockets = self.game_clients.get(game_id)
+        if sockets is None or uid >= len(sockets):
+            return None, None
+        socket = sockets[uid]
+        name = self.client_key.get(socket)
+        if name is None:
+            for key, seat in list(self.game_players.items()):
+                if seat['game_id'] == game_id and seat['uid'] == uid:
+                    return socket, key
+        return socket, name
 
 class ServerWindow(QMainWindow):
     def __init__(self):
