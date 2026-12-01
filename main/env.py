@@ -1,10 +1,45 @@
+import random
+
 from data.moves import Moves
 
 
 class Env:
-    def __init__(self):
+    """The field of one battle, and the two outlets of the engine.
+
+    The engine draws its random numbers from ``rng`` and reports through ``outlet`` what it used to
+    print.  A driver that wants a battle to own its generator (``BattleEnv`` does, so that a battle
+    is replayed by its seed whatever else runs in the process) or to run silently sets the two on
+    the env of that battle.  A battle without them has the defaults of the class: the module's
+    ``random`` and the builtin ``print``, which is what every battle had before.
+
+    A simulated battle (the Smart AI) gets a copy of the field with a generator of its own
+    (``ai.smart_ai.sim.clone_env``); a copy never shares the generator of the battle it was
+    copied from.
+    """
+
+    default_rng = random
+    default_outlet = print
+
+    def __init__(self, rng=None, outlet=None):
+        self._rng = rng
+        self._outlet = outlet
         self.reset()
-        pass
+
+    @property
+    def rng(self):
+        return self._rng if self._rng is not None else Env.default_rng
+
+    @rng.setter
+    def rng(self, rng):
+        self._rng = rng
+
+    @property
+    def outlet(self):
+        return self._outlet if self._outlet is not None else Env.default_outlet
+
+    @outlet.setter
+    def outlet(self, outlet):
+        self._outlet = outlet
 
     def reset(self):
         self.side_condition = []

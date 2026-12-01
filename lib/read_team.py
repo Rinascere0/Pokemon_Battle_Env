@@ -233,11 +233,15 @@ def _tidy_team_text(text):
     return '\n'.join(line.rstrip() for line in text.split('\n')).strip()
 
 
-def parse_team_sheet(text):
+def parse_team_sheet(text, rng=None):
     """
     Parse Showdown-style team text into a list of Pokemon.
     Raises TeamParseError on failure. Rule legality (EV budgets, natures,
     abilities) is a separate layer: `validate_team_legality` / `legality_errors`.
+
+    The gender of a Pokemon the sheet does not give is drawn when it is built:
+    from `rng` when the caller hands one in (a battle that owns its generator),
+    else from the module's `random`.
     """
     if not text or not str(text).strip():
         raise TeamParseError('队伍文本为空')
@@ -246,13 +250,13 @@ def parse_team_sheet(text):
     for pm in re.split(r'\n\s*\n', text):       # the sets: one or more blank lines apart
         if not pm.strip():
             continue
-        pkms.append(_parse_set(pm))              # the first set that cannot be read ends the parse
+        pkms.append(_parse_set(pm, rng))         # the first set that cannot be read ends the parse
     if len(pkms) != 6:
         raise TeamParseError(f'需要恰好 6 只宝可梦，当前为 {len(pkms)} 只')
     return pkms
 
 
-def _parse_set(block):
+def _parse_set(block, rng=None):
     """The ``Pokemon`` the engine builds from one set (a block) of a normalized team sheet.
     Raises ``TeamParseError`` at what keeps the set from being read."""
     m = re.search(_team_regex(), block)
@@ -275,7 +279,7 @@ def _parse_set(block):
     if res.get('Lv') is None:
         res['Lv'] = 100
     try:
-        return Pokemon(res)
+        return Pokemon(res, rng=rng)
     except Exception as e:
         raise TeamParseError(f'构建宝可梦失败: {e}') from e
 
@@ -306,12 +310,12 @@ def parse_team_sets(text):
     return sets, error
 
 
-def read_team_by_id(tid):
-    """Load preset team file team/<id> or team/<id>_<slug>.txt (no random)."""
+def read_team_by_id(tid, rng=None):
+    """Load preset team file team/<id> or team/<id>_<slug>.txt (no random choice of the team)."""
     team_file = preset_team_path(tid)
     with open(team_file, 'r', encoding='utf-8', errors='replace') as f:
         s = f.read()
-    return parse_team_sheet(s)
+    return parse_team_sheet(s, rng=rng)
 def read_set():
     with open(path+'/team/ou.txt', 'r') as f:
         s = f.read()

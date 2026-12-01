@@ -13,9 +13,8 @@ Burn, Sleep, Toxic, Poison, Paralyse, Frozen = range(6)
 
 
 class Pokemon:
-    def __init__(self, info):
+    def __init__(self, info, rng=None):
         # pokemon name
-        print(info)
         self.name = (info['Name'].split('-Mega')[0]).split('-Ash')[0]
         # revealed name, e.g. illusion
         self.base_name = self.name
@@ -60,7 +59,8 @@ class Pokemon:
         pkm_info = pokedex[self.name.replace(' ', '').replace('-', '').lower()]
         # gender
         if 'gender' not in pkm_info and not self.gender:
-            self.gender = random.choice(['M', 'F'])
+            # a Pokemon is built before it is part of a battle: the generator is the team builder's
+            self.gender = (rng or random).choice(['M', 'F'])
         # specie stat
         self.sp = pkm_info['baseStats']
         # types of pkm in dex
@@ -454,7 +454,7 @@ class Pokemon:
             self.status = status
             self.log.add(actor=self, event='status', val=full_status[self.status])
             if status == 'slp':
-                self.status_turn = random.randint(1, 3)
+                self.status_turn = env.rng.randint(1, 3)
             else:
                 self.status_turn = 1
 
@@ -514,7 +514,7 @@ class Pokemon:
             if self.ability == 'Own Tempo':
                 self.log.add(actor=self, event=self.ability, type=logType.ability)
                 return False
-            turn = random.randint(1, 4)
+            turn = self.env.rng.randint(1, 4)
         elif vstatus in ['smackdown', 'foresight', 'curse']:
             turn = 10000
         elif vstatus == 'attract':
@@ -529,9 +529,9 @@ class Pokemon:
                 return False
         elif vstatus in ['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']:
             # TODO: Quick Guard etc. are also influenced by chance, but don't count up
-            if random.uniform(0, 1) >= math.pow(1 / 3, self.protect_turn):
+            if self.env.rng.uniform(0, 1) >= math.pow(1 / 3, self.protect_turn):
                 self.protect_turn = 0
-                print('fail')
+                self.env.outlet('fail')
                 return False
             else:
                 self.protect_turn += 1
@@ -539,7 +539,7 @@ class Pokemon:
                     self.protect_move = vstatus
 
         elif vstatus == 'partiallytrapped':
-            turn = random.randint(4, 5)
+            turn = self.env.rng.randint(4, 5)
             trap_move = user.next_move['name']
             self.trap_move = trap_move
             self.trap_user = user
@@ -562,7 +562,7 @@ class Pokemon:
         self.log.add(actor=self, event=vstatus, val=val)
         self.vstatus[vstatus] = turn
 
-        print(vstatus, self.vstatus[vstatus])
+        self.env.outlet(vstatus, self.vstatus[vstatus])
 
         # remove bad v-status
         if self.item == 'Mental Herb' and vstatus in ['attract', 'disable', 'encore', 'healblock', 'taunt', 'torment']:
@@ -847,7 +847,7 @@ class Pokemon:
             self.log.add(actor=self, event=self.ability, type=logType.ability)
             self.heal(perc=1 / 8)
 
-        if self.ability == 'Shed Skin' and random.uniform(0, 1) < 1 / 3:
+        if self.ability == 'Shed Skin' and env.rng.uniform(0, 1) < 1 / 3:
             self.log.add(actor=self, event=self.ability, type=logType.ability)
             self.cure_status()
 
@@ -946,7 +946,7 @@ class Pokemon:
             self.boost('spe', 1, 'Speed Boost')
 
         if self.ability == 'Moody' and self.alive:
-            inc, dec = random.sample(['atk', 'def', 'spa', 'spd', 'spe'])
+            inc, dec = env.rng.sample(['atk', 'def', 'spa', 'spd', 'spe'])
             self.log.add(actor=self, event='moody', type=logType.ability)
             self.boost(inc, 2)
             self.boost(dec, -1)
@@ -980,7 +980,7 @@ class Pokemon:
                     self.set_lock()
 
         if self.alive and self.ability == 'Harvest' and self.used_item and 'Berry' in self.use_item:
-            if env.weather == 'sunnyday' or random.randint(0, 1) == 0:
+            if env.weather == 'sunnyday' or env.rng.randint(0, 1) == 0:
                 self.log.add(actor=self, event=self.ability, type=logType.ability)
                 self.lose_item(self.used_item)
                 self.used_item = None
@@ -1290,7 +1290,7 @@ class Pokemon:
                 self.damage(0, perc=1 / 8, attr='Rock')
 
     def to_faint(self):
-        print(self.HP,self.maxHP,self.item)
+        self.env.outlet(self.HP,self.maxHP,self.item)
         if self.HP == self.maxHP and self.item == 'Focus Sash':
          #   self.log.add(actor=self, event='sash')
             self.use_item()
@@ -1318,7 +1318,7 @@ class Pokemon:
         for move_id, move in enumerate(self.moves):
             if move == neq:
                 p[move_id] = 0
-        return random.choices(self.move_infos, [x/sum(p) for x in p])[0]
+        return self.env.rng.choices(self.move_infos, [x/sum(p) for x in p])[0]
 
     def can_lose_item(self):
         return self.item and self.item not in mega_stones and self.item not in z_crystals and not (

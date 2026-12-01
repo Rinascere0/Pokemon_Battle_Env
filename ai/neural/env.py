@@ -33,15 +33,19 @@ Replaying
 A battle is reproduced exactly by its teams, its seed and its actions
 (``replay``, ``replay_with``).  That holds whoever played it: the engine's
 randomness is touched by nothing a player does, not even by the draws of a
-built-in player asked for a switch inside a turn (``player_scope``).
+built-in player asked for a switch inside a turn: its draws are its own (the module's
+``random``).
 
 Randomness and prints
 ---------------------
-The engine draws from the module level ``random`` and prints a great deal.  Both
-are swapped only while the engine runs (``engine_scope``) and put back afterwards,
-so nothing leaks into other users of the engine in the same process.  Every
-environment has its own generator: a game is reproduced exactly by its teams,
-its seed and its actions (``trace`` / ``replay``).
+The engine draws from the generator of the battle's field (``Env.rng``) and
+reports through its ``outlet``.  Every environment gives its battle a generator
+of its own and silences it, and changes no module: nothing leaks into other users
+of the engine in the same process, and two battles can run interleaved, or in two
+threads, without touching each other.  A game is reproduced exactly by its teams,
+its seed and its actions (``trace`` / ``replay``).  The draws of a player (a
+built-in AI asked for a switch inside a turn, ``in_turn``) are the player's own:
+they come from the module's ``random`` and never from the battle's generator.
 
 Example
 -------
@@ -51,7 +55,6 @@ Example
         env.step(actions)
     env.winner, env.outcome          # 0 or 1, and 'decided' / 'timeout' / 'aborted' / 'crash'
 """
-import contextlib
 import itertools
 import random
 import traceback
@@ -59,9 +62,6 @@ import traceback
 import numpy as np
 
 import main.game as _game_mod
-import main.player as _player_mod
-import main.pokemon as _pkm_mod
-import main.utils as _utils_mod
 from lib.const import ActionType, SwitchType, logType
 from main.game import Game
 from main.player import Player
@@ -72,8 +72,6 @@ LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
 DECIDED, TIMEOUT, ABORTED, CRASH = 'decided', 'timeout', 'aborted', 'crash'
 
 _MOVE_TYPES = (ActionType.Common, ActionType.Mega, ActionType.Z_Move)
-_ENGINE_MODULES = (_utils_mod, _pkm_mod, _game_mod, _player_mod)
-_MISSING = object()
 
 
 class IllegalAction(Exception):
@@ -93,44 +91,6 @@ class Aborted(Exception):
 
 def _noop(*args, **kwargs):
     return None
-
-
-@contextlib.contextmanager
-def engine_scope(rng):
-    """While open the engine's randomness is ``rng`` and its prints go nowhere; both are restored on exit."""
-    old = [(mod, mod.random, mod.__dict__.get('print', _MISSING)) for mod in _ENGINE_MODULES]
-    for mod, _, _ in old:
-        mod.random = rng
-        mod.print = _noop
-    try:
-        yield
-    finally:
-        for mod, rnd, prn in old:
-            mod.random = rnd
-            if prn is _MISSING:
-                mod.__dict__.pop('print', None)
-            else:
-                mod.print = prn
-
-
-@contextlib.contextmanager
-def player_scope():
-    """While open the engine modules have their own ``random`` back (the prints stay off).
-
-    A player the engine asks for a switch inside a turn (the ``in_turn``
-    callback of ``step``) runs while the engine's scope is open, and a
-    built-in player draws from ``random`` as the engine does: without this its
-    draws would come from the engine's generator, and a replay of the battle,
-    where nobody draws, would take another course.
-    """
-    old = [(mod, mod.random) for mod in _ENGINE_MODULES]
-    for mod, _ in old:
-        mod.random = random
-    try:
-        yield
-    finally:
-        for mod, rnd in old:
-            mod.random = rnd
 
 
 class EnvPlayer(Player):
@@ -221,14 +181,18 @@ def engine_action(aid):
     return {'type': _MOVE_TYPES[aid // 4], 'item': aid % 4}
 
 
-def _as_team(team):
-    """A team given as a preset id, a team sheet or a list of Pokemon."""
+def _as_team(team, rng=None):
+    """A team given as a preset id, a team sheet or a list of Pokemon.
+
+    Built with ``rng``: the gender of a Pokemon the sheet does not give is drawn
+    when it is built, and for this battle that is a draw of the battle.
+    """
     if isinstance(team, int):
         from lib.read_team import read_team_by_id
-        return read_team_by_id(team)
+        return read_team_by_id(team, rng=rng)
     if isinstance(team, str):
         from lib.read_team import parse_team_sheet
-        return parse_team_sheet(team)
+        return parse_team_sheet(team, rng=rng)
     return list(team)
 
 
@@ -272,6 +236,7 @@ class BattleEnv:
             raise ValueError('a battle has two players')
         game = Game(game_id=0, mode='online')      # the bare shell: no players, no thread, no draw from random
         game.game_nums = 1
+        game.env.outlet = _noop                    # the engine's reports go nowhere
         self.game = game
         self.log = EventLog()
         game.log = self.log
@@ -315,18 +280,19 @@ class BattleEnv:
         self.decisions = 0
         self.events = []
         self._cursor = (0, 0)
-        with engine_scope(self.rng):
-            teams = tuple(_as_team(team) for team in self.team_spec)
-            for player, team in zip(self.players, teams):
-                player.load_team(team)
-                for pkm in player.pkms:
-                    pkm.calc_stat(game.env)
-            log.reset()
-            game.env.reset()
-            game.moves, game.move_exist_pid, game.round_players = [], -1, []
-            game.Round = 0
-            game.end = False
-            game.status = _game_mod.WAIT
+        # the battle draws from here on: the teams too, since a Pokemon's gender is drawn when it is built
+        game.env.rng = self.rng
+        teams = tuple(_as_team(team, self.rng) for team in self.team_spec)
+        for player, team in zip(self.players, teams):
+            player.load_team(team)
+            for pkm in player.pkms:
+                pkm.calc_stat(game.env)
+        log.reset()
+        game.env.reset()
+        game.moves, game.move_exist_pid, game.round_players = [], -1, []
+        game.Round = 0
+        game.end = False
+        game.status = _game_mod.WAIT
         self.done = False
         self._run = self._loop()
         self.kind, self.to_act = next(self._run)
@@ -336,36 +302,32 @@ class BattleEnv:
         """The battle as a coroutine: yields ``(kind, to_act)`` and takes ``{pid: engine action}`` back."""
         game = self.game
         lead = yield LEAD, (0, 1)
-        with engine_scope(self.rng):
-            for pid in (0, 1):
-                game.send(pid, lead[pid])
-            game.utils.match_up(game.env, game.round_players, game.moves)
-            game.reset_round()
-            game.Round = 1
+        for pid in (0, 1):
+            game.send(pid, lead[pid])
+        game.utils.match_up(game.env, game.round_players, game.moves)
+        game.reset_round()
+        game.Round = 1
         done = False
         while not done:
             game.log.add(event='round', val=game.Round)
             acts = yield TURN, (0, 1)
-            with engine_scope(self.rng):
-                for pid in (0, 1):
-                    game.send(pid, acts[pid])
-                done, to_switch = game.utils.step_turn(game, game.env, game.round_players, game.moves)
-                game.reset_round()
-                game.env.step(game.players, game.log)
+            for pid in (0, 1):
+                game.send(pid, acts[pid])
+            done, to_switch = game.utils.step_turn(game, game.env, game.round_players, game.moves)
+            game.reset_round()
+            game.env.step(game.players, game.log)
             while not done and len(to_switch) > 0:
                 acts = yield REPLACE, tuple(player.pid for player in to_switch)
-                with engine_scope(self.rng):
-                    round_players, moves = [], []
-                    for player in to_switch:
-                        round_players.append(player)
-                        moves.append(acts[player.pid])
-                    if len(to_switch) < 2:
-                        round_players.append(game.players[1 - to_switch[0].pid])
-                        moves.append(None)
-                    done, to_switch = game.utils.check_switch(game.env, round_players, moves)
-                    game.reset_round()
-            with engine_scope(self.rng):
-                game.utils.finish_turn(game.env, game.players)
+                round_players, moves = [], []
+                for player in to_switch:
+                    round_players.append(player)
+                    moves.append(acts[player.pid])
+                if len(to_switch) < 2:
+                    round_players.append(game.players[1 - to_switch[0].pid])
+                    moves.append(None)
+                done, to_switch = game.utils.check_switch(game.env, round_players, moves)
+                game.reset_round()
+            game.utils.finish_turn(game.env, game.players)
             game.log.step_print()
             game.Round += 1
             if not done and game.Round > self.max_rounds:
@@ -443,11 +405,10 @@ class BattleEnv:
             self.illegal += 1
             action = int(np.flatnonzero(mask)[0])
         act = engine_action(action)
-        with engine_scope(self.rng):
-            if self.kind == TURN:
-                ok = player.check_valid_action(act)
-            else:
-                ok = player.check_valid_switch(act, common_action=False)
+        if self.kind == TURN:
+            ok = player.check_valid_action(act)
+        else:
+            ok = player.check_valid_switch(act, common_action=False)
         if not ok:
             raise IllegalAction('player %d: the mask allowed action %d, the engine does not' % (pid, action))
         return act, action
@@ -464,8 +425,9 @@ class BattleEnv:
                           'item': next(i for i, alive in enumerate(player.alive) if alive and i != player.pivot)}
                 aid = SWITCH + action['item']
             else:
-                with player_scope():                # the player's own randomness, not the engine's
-                    action = self._in_turn(self, pid)
+                # the player's draws are its own (the module's random): nothing is swapped any more,
+                # so there is no scope to step out of
+                action = self._in_turn(self, pid)
                 if isinstance(action, int):
                     if not self.action_mask(pid)[action]:
                         if self.strict:

@@ -69,6 +69,11 @@ class Player(ABC):
                     if move['type'] == attr:
                         self.zmove[pkm_id][move_id] = 1
 
+    @property
+    def outlet(self):
+        """Where the engine's reports go: the outlet of the battle the player is part of."""
+        return self.env.outlet if self.env is not None else print
+
     def set_game(self, game, pid, env, log, name= None):
         self.game = game
         self.pid = pid
@@ -146,7 +151,7 @@ class Player(ABC):
                         raise ValueError(pivot.name + ' cannot use ' + move['name'] + ' now!')
 
         except ValueError as e:
-            print(repr(e))
+            self.outlet(repr(e))
             return False
         else:
             return True
@@ -159,14 +164,14 @@ class Player(ABC):
             elif not 0 <= action['item'] < 6:
                 raise ValueError('Invalid switch action index!')
             elif not self.alive[action['item']] and sum(self.alive) > 0:
-                print(sum(self.alive))
+                self.outlet(sum(self.alive))
                 raise ValueError('Cannot switch to exhausted pokemon! (' + self.pkms[pivot].name + ')')
             elif action['item'] == self.pivot and sum(self.alive) > 1:
                 raise ValueError('Cannot switch to the pokemon on field!')
             elif not self.get_pivot().can_switch and common_action:
                 raise ValueError(self.get_pivot().name + ' cannot switch now！')
         except ValueError as e:
-            print(repr(e))
+            self.outlet(repr(e))
             return False
         else:
             return True

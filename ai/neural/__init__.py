@@ -11,11 +11,11 @@ an observation encoder, the network and its training.
 """
 from ai.neural.env import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, REPLACE, SWITCH, TIMEOUT,
                         TURN, Z_MOVE, Aborted, BattleEnv, EnvPlayer, EventLog, IllegalAction, action_id,
-                        builtin_action, builtin_in_turn, engine_action, engine_scope, player_scope, replay,
+                        builtin_action, builtin_in_turn, engine_action, replay,
                         replay_with, scripted)
 from ai.neural.encode import Encoder, Memory, tables, mask_from_state
 
 __all__ = ['ABORTED', 'CRASH', 'DECIDED', 'IN_TURN', 'LEAD', 'MEGA', 'MOVE', 'N_ACTIONS', 'REPLACE', 'SWITCH',
            'TIMEOUT', 'TURN', 'Z_MOVE', 'Aborted', 'BattleEnv', 'Encoder', 'EnvPlayer', 'EventLog', 'IllegalAction',
-           'Memory', 'action_id', 'builtin_action', 'builtin_in_turn', 'engine_action', 'engine_scope',
-           'mask_from_state', 'player_scope', 'replay', 'replay_with', 'scripted', 'tables']
+           'Memory', 'action_id', 'builtin_action', 'builtin_in_turn', 'engine_action',
+           'mask_from_state', 'replay', 'replay_with', 'scripted', 'tables']

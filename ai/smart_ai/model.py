@@ -315,7 +315,7 @@ class Context:
         self.evaluator = ai.evaluator
         self.round = obs.get('round')
         self.memory.track_pivot(obs['foe_team']['pivot'], self.round)
-        self.env0 = clone_env(player.env)
+        self.env0 = clone_env(player.env, self.sandbox)      # a simulated battle: its generator is the sandbox
         self.game = SimGame()
         self.game.env = self.env0
         self.log = self.game.log
