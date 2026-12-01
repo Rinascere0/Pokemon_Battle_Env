@@ -119,13 +119,22 @@ EOF
 - 2026-11-29 实测：一份 2000 局的语料录一次要 10 秒左右；同一份代码录两次 0 局不同，换一个种子 300 局全部报出不同。
 - 已知问题会让固定的一些局每次都一样地出问题：随机对局里偶尔有引擎自己崩溃（第 2 条）。基线和改动后都一样，就不算差异。
 - 这套做法比的是动作序列和结果。让对局走向改变的改动它抓得住；观测里不影响动作的字段、战报文本变了，它看不见，差异出现之后也只告诉你"第几局不同"，定位原因要靠手工。
-- 逐步比对观测、事件和动作掩码、并报出第一处差异的工具还没有，方案在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md)。L3 的引擎重构开始之前先把它做了；来不及的，另外抽 20 局，在改动前后导出每个决策点的 `Game.get_state` 和事件，逐项比对。
+- 逐步比对观测、事件、动作掩码和文本，并报出第一处差异的工具是 `tools/equivalence.py`，说明在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md)。动了引擎、AI 或对局流程的改动（L2 起）用它；上面 `collect.py` 的做法留给只要动作序列和结果的快速检查。
+
+    ```bash
+    # 改动之前，在干净的副本里；改动之后，在仓库里跑第二条
+    python tools/equivalence.py record --ai AlphaPlayer --games 2000 --seed 2026 --mirror --out <临时目录>/before.jsonl.gz
+    python tools/equivalence.py verify <临时目录>/before.jsonl.gz
+    python tools/equivalence.py record --scenarios tests/equivalence_scenarios.json --out <临时目录>/before-scenarios.jsonl.gz
+    ```
+
+    第一处不同的局号、决策点（回合、种类、座位）和字段路径会打印出来（`$.points[12].obs.foe_team.pkms[0].hp: recorded 251, played 238`），退出码 0 相同、1 有差异、2 出错。记录只录一次、不覆盖；`--known <规则.json>` 登记一次规则修复事先声明的差异。
 
 ### 5.4 AI：决策和评分
 
 - 策略 AI 和先读 AI 的决定受墙钟影响。对照时固定种子，并把 `ai.time_budget` 设成 `float('inf')`。竞技场和采集的命令行没有这个开关，写在临时脚本里。
 - L1、L2：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py` 里的场景测试就是现成的"黄金决策"，同一局面该不该读、信念怎么变。改了决策逻辑，这些必须原样通过；有意改变的，改测试并在更新日志里写明。
-- L3：改动之前另外录一批。固定种子、无限时间预算下打若干局，把每个决策点的 `ai.last_report` 存下来；改动后重放比对。
+- L3：改动之前另外录一批。用工具录（它把时间预算设成无限、采样数固定）：`python tools/equivalence.py record --mode ai --ai SmartPlayer --samples default --games 20 --out <临时目录>/before-ai.jsonl.gz`，改动后 `verify` 同一个文件，默认按录时的模式让 AI 重新决策，逐点比较选择、候选和评分；`GeniusPlayer`、`GeniusPlayer@gambler` 这类写法同理。自己写临时脚本的话：固定种子、无限时间预算下打若干局，把每个决策点的 `ai.last_report` 存下来，改动后重放比对。
 - 强弱变了不属于等价问题，但要在汇报里说。跑一次基准（`ai/arena.py`），差别小于 10 个百分点不下结论。
 
 ### 5.5 对局流程：四个驱动保持一致
@@ -134,7 +143,7 @@ EOF
 
 - 另外三份同步改。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致，必须通过。
-- 线程版的 `Game.mainloop` 没有自动化的对照，跑冒烟 3。
+- 线程版的 `Game.mainloop` 有了一部分自动对照，`tests/test_equivalence.py` 里带着：固定的场景用 `BattleEnv` 取得的动作在真实的线程版对局上再打一遍（`Game.mainloop` 在它的线程里，每个座位一个线程），每个决策点的观测、掩码、事件和动作都要和 `BattleEnv` 的那一局相同；消息也一样（下一条）。它只覆盖固定的场景，不是语料：冒烟 3 照跑。
 - [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 的目标之一就是把这四份合成一份。在那之前只能靠这一条。
 
 ### 5.6 工具和命令行
@@ -147,6 +156,7 @@ EOF
 `main/client_ui.py`、`main/client.py`、`main/team_selection.py` 和 `main/login_diag.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_switch_slots.py`、`tests/test_login_dialog.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、换人槽的名字、登录对话框、开局的设置流程和设置对话框的各个部件（`main/team_selection.py` 拆在 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py` 里）。`myPlayer` 载入对话框所选队伍的那一段（`main/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动。`main/server.py` 有 `tests/test_server.py`（战绩怎么记、一条消息发给谁、离开和回来的客户端、等待中的对局、配对；不要 Redis，也不要事件循环），要事件循环的那部分在 `tests/test_web_server.py` 的 `GameServerTests` 里（真的 `Server`，Redis 用替身，要装 `redis` 包）。网页客户端（`web/`、`main/web_server.py`）有 `tests/test_web_server.py`（服务端：真的 socket、真的引擎、对战服务器配一个 Redis 替身）和 `tests/test_web_client_js.py`（页面里不碰浏览器的脚本，在 node 里跑，PATH 上要有 `node`）；网页的窗口本身（`web/battle.js` 里碰到 DOM 的部分）没有自动化测试。`main/ui_player.py` 的其余部分只在 `tests/test_ui_client.py`、`tests/test_ui_setup.py`、`tests/test_game_shutdown.py` 的开局和收尾流程里被带到。动到了就：
 
 - 有自动化测试的部分，跑上面这些模块；改了界面的观感，另外离屏渲染截图看一眼。动了网页的窗口，在浏览器里把涉及的路径真的走一遍（点按钮、输文字、按键，不是直接调函数），并和桌面窗口对着看：页面是 `main/client_ui.py` 的移植，同一条消息进来，每个控件应该一样。动了 `main/server.py`，把 `GameServerTests` 连着多跑几遍：它测的是几个线程之间的先后，一遍过了不算；动了联机的，另外拿桌面客户端和网页实打几局（配对、认输、重赛、对局进行中刷新页面回到同一局、对局结束时不在场再回来）。
+- 界面收到的消息有固定的样本：`python tools/equivalence.py ui --out <临时目录>/before-ui.jsonl.gz` 录下线程版对局发给每个座位的每条消息和座位交出的每个动作（开局、出招、Mega/Z、回合内换人、双方补位、认输、重赛、断线后回来），`--corpus <目录>` 另外把它们写成逐条的文件，用来驱动界面；改动之后 `verify` 同一个文件。动了 `Game.get_state`、`Game.update`、`Game.send_log` 或对局流程的，录一遍再验证。两个界面在同一条消息下各显示什么、2026-12-01 的基线怎么复现，记在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 5 节；对账的脚本进仓库是阶段 4 之前的事。
 - 设置对话框按屏幕的大小开，不超过屏幕：离屏平台的屏幕只有 800×600，对话框会被压到 776×552。要按它的最小尺寸 900×640 或默认的 1080×760 量它，先把 `main.team_selection.screen_room` 换成一块够大的屏幕（`tests/test_ui_setup.py` 的 `SetupDialogTests`、`DialogLayoutTests` 是这么做的）。
 - 测试里凡是会弹出对话框的调用，都要放在"把对话框换成桩"的那个作用域里面执行。真实的对话框是模态的，离屏下没有人去点它，测试会一直停在那里。桩要接受任意的关键字参数。
 - 要构建真实对话框来量它、驱动它的用例，把自己的设置文件传进去（`settings=QSettings(<临时文件>, QSettings.IniFormat)`）。不带 `settings` 的对话框会把这一次的选择写进玩家自己的设置（Windows 上是注册表）。`tests/test_ui_setup.py` 的 `setUpModule` 不放行这样的对话框；临时脚本（走 `run_client_1p` 之类入口的）要把 `team_selection.QSettings` 换成自己的文件。
@@ -178,6 +188,7 @@ EOF
 - 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `ai/arena.py` 报的 ms/decision。
 - 新旧交替是为了抵消机器负载。这台机器上常有别的任务，忙的时候计时能差几倍。
 - 没测出差别，或者差别在噪声里，就照实写"没有测出提速"。
+- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。克隆时间等内核有了 `clone()` 再加。
 
 ## 7. 测试：哪些留下，哪些清理
 
