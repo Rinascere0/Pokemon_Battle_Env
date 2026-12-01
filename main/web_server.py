@@ -1297,14 +1297,14 @@ class WebServer(object):
     def icon_url(self, name):
         """Where the small icon of ``name`` is served from (``/assets/icon/<key>.png``), or
         None when the assets have none that is a picture (``icon.zip`` holds a few files that
-        are not PNGs: the desktop dialog shows no icon for those either)."""
+        are not PNGs: the desktop dialog shows no icon for those either).  As in
+        ``team_art.mini_icon``: a form with no icon of its own gets that of its species, and a
+        form whose entry is there but is not a picture gets nothing."""
         key = pkm_to_key(name)
-        if not self._is_icon(key):
-            if '-' not in str(name):
-                return None
+        if self._icon(key + '.png') is None and '-' in str(name):   # a form: its species' icon
             key = pkm_to_key(str(name).rsplit('-', 1)[0])
-            if not self._is_icon(key):
-                return None
+        if not self._is_icon(key):
+            return None
         return 'assets/icon/' + key + '.png'
 
     def _is_icon(self, key):
