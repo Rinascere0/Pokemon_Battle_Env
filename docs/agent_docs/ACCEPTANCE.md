@@ -144,7 +144,7 @@ EOF
 
 ### 5.7 界面和联机
 
-`main/client_ui.py`、`main/client.py` 和 `main/team_selection.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、开局的设置流程和设置对话框的各个部件（`main/team_selection.py` 拆在 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py` 里）。`myPlayer` 载入对话框所选队伍的那一段（`main/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动；`main/server.py`、`main/ui_player.py` 的其余部分、`main/login_diag.py` 没有自动化测试。动到了就：
+`main/client_ui.py`、`main/client.py`、`main/team_selection.py` 和 `main/login_diag.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_switch_slots.py`、`tests/test_login_dialog.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、换人槽的名字、登录对话框、开局的设置流程和设置对话框的各个部件（`main/team_selection.py` 拆在 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py` 里）。`myPlayer` 载入对话框所选队伍的那一段（`main/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动；`main/server.py` 没有自动化测试，`main/ui_player.py` 的其余部分只在 `tests/test_ui_client.py`、`tests/test_ui_setup.py`、`tests/test_game_shutdown.py` 的开局和收尾流程里被带到。动到了就：
 
 - 有自动化测试的部分，跑上面几个模块；改了界面的观感，另外离屏渲染截图看一眼。
 - 设置对话框按屏幕的大小开，不超过屏幕：离屏平台的屏幕只有 800×600，对话框会被压到 776×552。要按它的最小尺寸 900×640 或默认的 1080×760 量它，先把 `main.team_selection.screen_room` 换成一块够大的屏幕（`tests/test_ui_setup.py` 的 `SetupDialogTests`、`DialogLayoutTests` 是这么做的）。
