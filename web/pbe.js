@@ -172,6 +172,47 @@
     return lo > 0 ? text.slice(0, lo) + mark : (width(mark) < room ? mark : '');
   }
 
+  // ---- sprites ----------------------------------------------------------------------------
+
+  // The first frame of an animated sprite (pkm/<name>.gif), as the client's thumbnails and the
+  // cards of the setup dialog show it: one ImageBitmap an element can draw without decoding
+  // the file again.  Null when there is no such file.
+  var firstFrames = {};
+
+  function firstFrame(url) {
+    if (!url) return root.Promise.resolve(null);     // the assets have none (the server says so)
+    if (!firstFrames[url]) {
+      firstFrames[url] = new root.Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () {
+          if (root.createImageBitmap) {
+            root.createImageBitmap(img).then(function (bitmap) { resolve(bitmap); },
+                                            function () { resolve(img); });
+          } else {
+            resolve(img);
+          }
+        };
+        img.onerror = function () { resolve(null); };
+        img.src = url;
+      });
+    }
+    return firstFrames[url];
+  }
+
+  // `source` (what firstFrame resolves to) drawn over the whole canvas, its proportions kept:
+  // as a QPixmap scaled to fit a box is (main/team_art.py: fitted).
+  function drawFitted(canvas, source) {
+    var ctx = canvas.getContext('2d');
+    var w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    if (!source) return;
+    var ratio = Math.min(w / source.width, h / source.height);
+    var dw = source.width * ratio, dh = source.height * ratio;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+
   // ---- pyqtSignal ------------------------------------------------------------------------
 
   function Signal() {
@@ -217,19 +258,118 @@
     tipGone = setTimeout(hideTip, STAYS);
   }
 
+  // The tooltip of `el` shown at once, over the element (under it when there is no room above),
+  // until anything else is touched: for what has no pointer to hover with (a touch screen), and
+  // for what a page asks for itself.
+  function showTipFor(el) {
+    var text = el && el.getAttribute('data-tip');
+    if (!text || !tip) return;
+    if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
+    tipTarget = el;
+    tip.textContent = text;
+    tip.classList.add('show');
+    var w = tip.offsetWidth, h = tip.offsetHeight, rect = el.getBoundingClientRect();
+    var left = Math.max(4, Math.min(rect.left + rect.width / 2 - w / 2, root.innerWidth - w - 4));
+    var top = rect.top - h - 5;
+    if (top < 4) top = Math.max(4, Math.min(rect.bottom + 5, root.innerHeight - h - 4));
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+    if (tipGone) clearTimeout(tipGone);
+    tipGone = setTimeout(hideTip, STAYS);
+    // the setup dialog styles its own tooltips (dark): showTipFor's el is the target
+    tip.classList.toggle('dark', !!el.closest('.dialog.setup'));
+  }
+
+  // ---- touch: a finger has no pointer to hover ----------------------------------------------
+  // On a touch screen what a tooltip said on hover is read like this: a tap on something that
+  // is not a control shows its tooltip at once; a press held on anything (a move button too: a
+  // tap on it is its click, the move would be made before its description could be read) shows
+  // it, and the click of that press is not made.
+
+  var HOLD = 400, DRIFT = 10;                   // ms of a press that shows; px a finger may move
+  var INTERACTIVE = 'button, a, input, select, textarea, label, [role="button"], [role="option"]';
+  var touch = {timer: null, x: 0, y: 0, held: false, scrolled: false, recent: false};
+  var tapped = null;                            // while the mouse events a tap brings with it are made
+
+  function cancelTouch() {
+    if (touch.timer) { clearTimeout(touch.timer); touch.timer = null; }
+    touch.held = false;
+  }
+  function untap() {
+    if (tapped) { clearTimeout(tapped); tapped = null; }
+  }
+
+  function initTouch(doc) {
+    var recent = null;
+    doc.addEventListener('touchstart', function (event) {
+      cancelTouch();
+      hideTip();                                              // a finger comes down: what was shown goes
+      touch.scrolled = false;
+      touch.recent = true;                      // what follows (a context menu) came from a finger
+      if (recent) clearTimeout(recent);
+      recent = setTimeout(function () { touch.recent = false; }, 1000);
+      if (event.touches.length !== 1) return;
+      var at = event.touches[0], target = tooltipTarget(event.target);
+      touch.x = at.clientX;
+      touch.y = at.clientY;
+      if (!target) return;
+      touch.timer = setTimeout(function () {
+        touch.timer = null;
+        touch.held = true;
+        showTipFor(target);
+      }, HOLD);
+    }, {passive: true});
+    doc.addEventListener('touchmove', function (event) {
+      if (touch.scrolled || !event.touches.length) return;
+      var at = event.touches[0];
+      if (Math.abs(at.clientX - touch.x) + Math.abs(at.clientY - touch.y) < DRIFT) return;
+      touch.scrolled = true;                    // a scroll, not a press: nothing shows
+      cancelTouch();
+      hideTip();
+    }, {passive: true});
+    // not passive: the click of a press that showed a tooltip is taken back here
+    doc.addEventListener('touchend', function (event) {
+      var held = touch.held;
+      cancelTouch();
+      if (held) {
+        event.preventDefault();                 // no click after a press that showed a tooltip
+        return;
+      }
+      if (!touch.scrolled) {                    // the mouse events of this tap follow: over with its click
+        untap();
+        tapped = setTimeout(untap, 700);
+      }
+    }, {passive: false});
+    doc.addEventListener('touchcancel', cancelTouch);
+    // the menu a browser opens on a long press (over a sprite, a link) would cover the tooltip
+    doc.addEventListener('contextmenu', function (event) {
+      if (touch.recent && tooltipTarget(event.target)) event.preventDefault();
+    });
+  }
+
   function initTooltips(doc) {
     tip = doc.getElementById('tooltip');
     doc.addEventListener('mousemove', function (e) { mouse = [e.clientX, e.clientY]; });
     doc.addEventListener('mouseover', function (e) {
       var target = tooltipTarget(e.target);
+      if (tapped) {                             // a tap: what is not a control shows its tooltip at once
+        hideTip();
+        if (target && !target.closest(INTERACTIVE)) showTipFor(target);
+        return;
+      }
       if (target === tipTarget) return;
       hideTip();
       tipTarget = target;
       if (target) tipTimer = setTimeout(showTip, WAKE_UP);
     });
-    doc.addEventListener('mousedown', hideTip);
+    doc.addEventListener('mousedown', function () {
+      if (tapped) return;                       // the press of a tap: its tooltip stays
+      hideTip();
+    });
+    doc.addEventListener('click', untap, true); // the last of a tap's mouse events
     doc.addEventListener('keydown', hideTip);
     doc.addEventListener('wheel', hideTip, true);
+    initTouch(doc);
   }
 
   // what a widget's setToolTip(text) does: '' takes the tooltip off
@@ -248,7 +388,8 @@
     pyFloat: pyFloat, pyRound: pyRound, pyRoundStr: pyRoundStr, pyRoundInt: pyRoundInt,
     pyTitle: pyTitle, pyStr: pyStr, esc: esc,
     measure: measure, inkWidth: inkWidth, overhang: overhang, fontOf: fontOf, ptPx: ptPx, elide: elide,
-    setTip: setTip, initTooltips: initTooltips,
+    setTip: setTip, initTooltips: initTooltips, showTipFor: showTipFor,
+    firstFrame: firstFrame, drawFitted: drawFitted,
   };
   PBE.Signal = Signal;
 })(typeof window !== 'undefined' ? window : globalThis);
