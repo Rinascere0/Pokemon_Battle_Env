@@ -11,7 +11,7 @@ from lib.functions import *
 from lib.read_team import TIERS
 from ai.genius_ai.temperament import LEAGUE, STYLES
 
-from threading import Thread
+from threading import Lock, Thread
 
 # set total game nums
 game_nums = 10
@@ -91,8 +91,10 @@ class Game:
         self.Round = 0
         self.end = False
         self.status = WAIT
+        self.ended_outside = False      # set by force_end: see ended_from_outside
         self.game_id = game_id
         self.uid = [0,0]
+        self._seats_lock = Lock()         # remove_player: the seats of a battle are taken out one at a time
         self.log_text = ''
         # the tier both teams come from, dealt before every game (``give_tier``)
         self.match_tier = None
@@ -145,11 +147,31 @@ class Game:
         return uid
 
     def remove_player(self, uid):
-        del self.players[uid]
-        self.uid[uid] = 0
-        print(f'remove player {uid}')
-        if self.status == START:
-            self.force_end()
+        """Take seat ``uid`` out of the battle: a client that left and did not come back.
+
+        A battle that is on ends here, and so does one whose two clients have come (that
+        can be a moment before ``status`` says START): a battle that had both and lost one
+        could not go on, and used to die in its thread.  Its players stay where they are:
+        the thread of the battle may be in the middle of a turn, and finds them by their
+        place in ``players`` (``get_state``).  The seat was taken out as well: before the
+        battle was ended, which raised IndexError whenever seat 0 was the one that left;
+        after it, which raised IndexError in the thread of the battle while a turn was
+        being played.
+
+        A battle that still waits for its second client stays there, empty, for whoever
+        comes next.  Its seat is found by its number, not by its place: the two seats of
+        a battle that was left are taken out within a moment of each other.
+        """
+        with self._seats_lock:
+            if self.status == START or len(self.players) > 1:
+                self.force_end()
+                return
+            for place, player in enumerate(self.players):
+                if player.pid == uid:
+                    del self.players[place]
+                    break
+            self.uid[uid] = 0
+            print(f'remove player {uid}')
 
     # decprated
     def set_ui(self, ui):
@@ -169,7 +191,16 @@ class Game:
         # print('nums',len(self.players))
         return self.players[uid]
 
+    def ended_from_outside(self):
+        """The battle was ended from outside its own thread (``force_end``: a window that
+        closed, a seat taken out, 停止服务器), which can be while that thread is in the middle
+        of a turn.  From there the thread sends nothing more: the clients were told that it is
+        over, and a line after the End is read by a client as the battle going on."""
+        return self.ended_outside
+
     def send_log(self, log):
+        if self.ended_from_outside():
+            return
         if self.mode == OFFLINE:
             for uid, client in enumerate(self.client):
                 # print('log:',log)
@@ -190,6 +221,7 @@ class Game:
         if not self.end:
             self.status = END
             self.end = True
+            self.ended_outside = True    # by somebody else than the thread of the battle
             for player in self.players:
                 player.signal(Signal.End)
         if rmv and self.server is not None and self.game_id in self.server.games:
@@ -226,12 +258,17 @@ class Game:
         for p in self.players:
             p.signal(Signal.End)
 
+    def _count_win(self, win_loss):
+        """Count the battle for ``Server.game_end``, which adds ``win_loss[seat]`` to the
+        seat's ``win`` in Redis: the win goes to the seat that did not lose.  It used to be
+        counted for the seat that lost, so the online records had wins and losses the other
+        way round, and a battle that nobody lost (the round limit) was a win for seat 1."""
+        if self.log.loser is not None:
+            win_loss[1 if self.log.loser == self.players[0].name else 0] += 1
+
     def _finalize_aborted_round(self, win_loss, game_id):
         if self.log.loser:
-            if self.log.loser == self.players[0].name:
-                win_loss[0] += 1
-            else:
-                win_loss[1] += 1
+            self._count_win(win_loss)
             if self.server:
                 self.server.game_end(self.game_id, win_loss, self.log_text)
         self.force_end()
@@ -288,10 +325,16 @@ class Game:
         self.move_exist_pid = -1
 
     def call_switch(self, player):
+        """U-turn and the like: ask ``player`` for the Pokémon that comes in, inside the turn."""
         if sum(player.alive) <= 1:
             return
         player.signal(Signal.Switch_in_turn)
         while len(self.switch_in_turn) == 0:
+            if self.end:
+                # The battle was given up or ended while the choice was waited for: the
+                # player's thread hands nothing in then, and this thread used to wait for
+                # ever (and so did every process that had started the battle).
+                return
             time.sleep(0.01)
         self.switch_in_turn.append(None)
         self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], self.switch_in_turn,
@@ -352,6 +395,7 @@ class Game:
                 return              # given up while the teams were dealt: no opening log either
             self.log.reset(self.players)
             self.log_text = ''
+            self.ended_outside = False
             self.env.reset()
 
             # Match-up
@@ -405,10 +449,12 @@ class Game:
                 self.log.step_print()
                 self.Round += 1
 
-            if self.log.loser == self.players[0].name:
-                win_loss[0] += 1
-            else:
-                win_loss[1] += 1
+            if self.ended_from_outside():
+                # while the turn was being played (a window that closed, a seat taken out,
+                # 停止服务器): the battle is off the server since then (force_end), and
+                # counting it went on to look it up there: KeyError.
+                return
+            self._count_win(win_loss)
 
             if self.server:
                 self.server.game_end(self.game_id,win_loss, self.log_text)
