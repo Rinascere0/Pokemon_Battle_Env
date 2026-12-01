@@ -6,6 +6,39 @@
 
 ## 2026-12-01
 
+### #27 — Add a web client: the battle window in a browser, served by the game server
+
+**在浏览器里打开的同一个对战窗口**（新功能，建立在 #26 之上；详细文档 [`WEB_CLIENT.md`](WEB_CLIENT.md)）
+
+- 是什么：桌面客户端能做的三件事都能在网页里做，人机对战、联机、回放。页面是对战窗口（`main/client_ui.py`、`main/client.py` 和登录、对战设置两个对话框）的 HTML、CSS、JavaScript 版本：控件同名、文字相同、行为相同。引擎不在浏览器里跑，还在服务器上跑。
+- 怎么用：`python main/server.py` 的窗口多一行"网页端口"（默认 8080），点"启动服务器"时页面跟着起来，状态栏显示地址；别的机器用浏览器打开这个地址就是菜单，和 `run.py` 问的一样。不带窗口：`python main/web_server.py`（网页加联机服务器，需要 Redis），加 `--no-online` 只起人机对战和回放。起来之后打一行 `Web client: http://…/`。
+- 做法：页面在 `web/`，六个普通脚本共用一个全局 `PBE`，没有构建步骤，没有依赖。`main/web_server.py` 只用标准库：提供页面和素材、两张启动要用的表（`/api/config`、`/api/moves`）、对战设置在 Python 里做的两件事（`/api/team/preview`、`/api/team/check`）、回放的存和读（`/api/replay/save`、`/api/replay/open`），以及两条 WebSocket。`/ws/pve` 在服务器上用 `Game(mode='1p')` 替页面打，和 `Client.start_local_battle` 一样；`/ws/online` 是到 `main/server.py` 的网关：校验页面发来的一切（动作是两个整数，队伍是线上形式，回放文件只用不加载任何类的 `Unpickler` 读），写成线上格式交给对战服务器，对战服务器分不出对面是桌面客户端还是网页，两边在联机里遇到的是同一个服务器、同一批账号。
+- 接口：服务器窗口多一项网页端口（`ServerWindow.web_port_input`、`start_web`、`stop_web`），`main/server.py` 启动时导入 `main.web_server`（`DEFAULT_WEB_PORT`、`WebServer`）。对战服务器的线上协议、桌面客户端、引擎都没有改；对战服务器自己的修复在 #26。
+- 有意改变的行为：服务器窗口点"启动服务器"时同时起网页客户端；网页端口被占着的时候弹一个警告，对战服务器照常运行。对桌面客户端没有别的影响。
+- 和桌面客户端有意不一样的地方（登录对话框里不能改服务器地址、不写 `log.txt`、回放文件在服务器上、窗口在小屏幕上整体缩小等）、安全上的检查：见 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4、5 节。
+- 验证：L2。新增 `tests/test_web_server.py` 50 个、`tests/test_web_client_js.py` 29 个；全套 635 个通过（`master` 自己 530 个），跳过 1 个。桌面窗口和页面逐控件对账：10 组配置 5,859 条记录 323 次点击一致，看得见的差异只有这台机器的字体造成的三类。在无头 Chromium 里用鼠标键盘从头走一遍，53 项检查全过，连跑三遍都是。拿 `master` 的桌面客户端（`a6d06eb` 的代码，离屏）对着网页实打联机，两种入座顺序各 16 项全过。语料随机对随机、旧 AI 对旧 AI 各 2000 局，改动前后 0 局不同。冒烟 1a、1b、2a、2b、3 通过。
+- 没有验证的：只在无头 Chromium、替代的字体下看过；Windows 上的观感、触屏和手机、别的浏览器没有跑；真的 Redis、TLS 没有试；对打的桌面客户端是 Linux 上离屏的 Qt，不是 Windows 上的。
+- 还没有做的：页面的对战设置对话框还是 #25 之前的样子（待修清单第 92 条）；没有观战和棋谱列表（第 94 条）；是明文的 HTTP，服务器不检查 Host（第 93 条）。
+
+### #26 — Fix the game server: pairing at once, writes to sockets, and clients that leave and come back
+
+**对战服务器（`main/server.py`）原先没有测试**（新增 `tests/test_server.py`，26 个用例）。做网页客户端（#27）时它的联机测试反复出问题，又拿桌面客户端对着网页实打，逐个查出来的。线上协议没有变，桌面客户端不用改。这些修复放在一个 PR 里，没有一条一个：它们大多在同样几个函数里（`verify_client`、`send_message`、`remove_player`、`flush_server`），是同一批测试查出来的，逐条拆开多数要写两遍。
+
+- 配对：两个客户端同一时刻登录（或者一个在请求重赛）时，各开一局等对手，谁都等不到。原因：`verify_client` 每个连接一个线程，找"等待中的对局"和开新局之间没有互斥。修复后：`Server._waiting_lock`，后到的进先到的那一局。守住它的：`tests/test_web_server.py` 里对着真的服务器的两个用例（随 #27 进来）。
+- 没登录的连接：连上端口却没在三秒内发来登录行的连接（扫端口的、卡住的客户端）占一个没有名字的座位，下一个登录的人被配给它，一直等它出场。修复后：这样的连接没有座位。守住它的：`test_a_connection_that_does_not_log_in_gets_no_seat`（`tests/test_web_server.py`）。登录行来得比三秒晚的，登上了却排不进对局，这一条没有修：待修清单第 91 条。
+- 往 socket 里写：对局的线程和客户端的线程直接往客户端的 `QTcpSocket` 里写，Qt 不允许：每发一个状态报一行警告，窗口的事件循环偶尔段错误，或者空转不停。修复后：谁要写都只把要写的字节交给窗口的线程（`Server._writing`），窗口线程自己的也排队，按提出的先后写出去，所以对局结束后不会再有"请出招"发到客户端。守住它的：`LinesToEverybodyTests.test_what_is_asked_for_is_written_by_the_window_s_thread_alone`，以及 `tests/test_web_server.py` 里对着真的事件循环的 `test_a_client_is_written_to_by_the_window_s_thread_only` 和 `test_what_was_asked_for_first_is_written_first`。
+- 重连时补发的状态不是最新的：客户端不在的时候发给它座位的状态没有被记下；它重新登录的那一瞬间（登录行已经处理、新连接还没放进座位）发来的状态被丢掉；运营发给所有人的一行字占掉了补发的那一条，而且在第一个还没登录的客户端那里就停了。客户端拿着旧状态点了招，引擎等的是换人，按设计整局被结束。修复后：一个座位最新的状态总会记下，把新连接放进座位和补发在同一把锁里（`Server._seats_lock`、`Server._seat`），发给所有人的一行字不动补发的那一条。守住它的：`ComingBackTests` 的前两个，`LinesToEverybodyTests.test_a_line_to_everybody_leaves_the_last_state_of_a_seat_alone`。补发的仍是座位最后一条状态，已经答过的出招会再问一遍，这一条没有修：待修清单第 95 条。
+- 对局结束后才回来的客户端：对局打完、从服务器上拿掉之后它才回来，连接线程抛 `KeyError`，客户端从此挂着，等不到任何状态。修复后：它被告知对局的结局，座位留着，可以重赛。守住它的：`test_one_that_comes_back_after_its_battle_is_over_and_gone`、`test_a_battle_the_server_lists_no_more`。
+- 对局进行中座位被拿走：客户端离开两分钟后座位被拿出来时，原先先拿座位再结束对局，0 号位时两边都抛 `IndexError`，座位从此留在服务器的账上，再登录被当成重连到一局已经没有了的对战。修复后：先结束对局再拿座位（`Game.remove_player`）。对局的线程多半正在打一个回合，剩下的玩家是按位置找的，所以对局结束后玩家留在原处；从外面结束的对局不再往外发东西（之后再来的战报会被客户端当成对局还在打），也不再记战绩（对局这时候已经不在服务器上，去记是 `KeyError`）。守住它的：`LeavingMidBattleTests` 的七个，其中有对局的线程正停在一个回合里的那一个。
+- 两个客户端都到了、对局还没标成"开始"的那一刻有一个走了：对局带着一个玩家走下去，死在自己的线程里。修复后：对局结束；还在等第二个客户端的对局不结束，留给下一个登录的人。守住它的：`test_one_that_leaves_as_the_second_client_comes`、`test_a_battle_that_waits_for_its_second_client_keeps_waiting`。
+- 回合中间的换人：对局里用了 U-turn 这类招式，引擎会在回合中间等一方选出下一只；这时对局结束了（认输、关掉窗口），那一方不会再交出选择，对局的线程就一直等下去，开过这种对局的进程也退不掉。界面那边的玩家线程同理：对局已经结束、它自己的状态还没来得及改的时候，还在等窗口的答案，接着抛异常。修复后：对局一结束就不等（`Game.call_switch`、`main/ui_player.py` 的 `gen_valid_action` 和 `gen_valid_switch`）。守住它的：`test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over`、`PlayerOfAnEndedBattleTests`。
+- 同时结束：一局对局被它自己的线程和拿走座位的线程各结束一次，后到的抛 `KeyError`。修复后：`Server.remove_game` 拿不到就什么都不做。守住它的：`test_a_battle_that_is_removed_twice`。
+- 离开时的异常：对局结束后、或者点了"停止服务器"之后离开的客户端，在它的线程里抛异常；两条挨着发到的消息（出招后马上认输）被当成一条读，异常从槽里出来，PyQt5 会因此结束进程；"停止服务器"逐个结束对局的时候，对局自己的线程会把对局从清单上拿走，窗口那边还在遍历这张清单，也在槽里抛异常。修复后：都不会（`Server.split_messages`、`_read_data`、`_read_move`、`flush_server`）。守住它的：`MessagesOfAClientTests`、`StoppingTheServerTests`、`LeavingClientsTests`。
+- 战绩：联机的战绩记反了，赢记在输的那个座位上；没人输的一局（回合上限）记成 1 号位赢。修复后：`Game._count_win`，赢记在没有输的那个座位上，没人输的不记。守住它的：`ResultCountTests`。
+- 启动：按 README 的写法 `python main/server.py`，找不到仓库里的模块。修复后：能启动。守住它的：`RunningByPathTests`。
+- 验证：L3（`Game.mainloop` 是对局流程的四个实现之一，动了它）。全套 556 个通过，跳过 1 个（`master` 自己 530 个）；语料随机对随机、旧 AI 对旧 AI 各 2000 局，改动前后逐局比对 0 局不同；冒烟 1a、1b、2a、3 通过；变异检查 24 项，每撤掉一处修复都有用例失败。
+- 没有验证的：Windows；真的 Redis（用的是替身）；Windows 上的桌面客户端联机。验收时联机的测试服务器有过一次两分钟不接受连接，之后 46 次没有再出现，原因没有查明：待修清单第 96 条。
+
 ### #25 — Rebuild the setup dialog after the design, and start a battle only from a team that passed the check
 
 **载入界面按设计稿重做**（新功能加局部重写；设计稿在仓库外的 `~/pkm/ui/battle_setup_design`，"Midnight Arena"；测试在 `tests/test_ui_setup.py`，从 28 个重写成 76 个，新的 `tests/test_ui_setup_parts.py` 25 个，`tests/test_read_team.py` 新增 5 个）
