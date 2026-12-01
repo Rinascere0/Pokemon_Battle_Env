@@ -39,12 +39,15 @@ sys.path[:] = [ROOT] + [path for path in sys.path
 def make_jobs(seats, games, ids, seed, samples=None, mirror=False):
     """``games`` team pairs for the pair of ``seats``, each with its own seed of the engine.
 
-    With ``mirror`` every pair is also played with the seats swapped.
+    With ``mirror`` every pair is also played with the seats swapped.  Both teams
+    of a pair are presets of one tier (``lib.read_team.pool_of_one_tier``).
     """
+    from lib.read_team import pool_of_one_tier
     rng = random.Random(seed)
     jobs = []
     for _ in range(games):
-        seed, ta, tb = rng.randrange(1 << 30), rng.choice(ids), rng.choice(ids)
+        pool = pool_of_one_tier(rng, ids)
+        seed, ta, tb = rng.randrange(1 << 30), rng.choice(pool), rng.choice(pool)
         jobs.append((seats[0], seats[1], seed, ta, tb, samples))
         if mirror:
             jobs.append((seats[1], seats[0], seed, tb, ta, samples))
@@ -164,7 +167,9 @@ def main():
     ap.add_argument('--seats', default='RandomPlayer,RandomPlayer', help='the two players, comma separated')
     ap.add_argument('--games', type=int, default=100, help='team pairs to play')
     ap.add_argument('--mirror', action='store_true', help='play every pair of teams from both seats')
-    ap.add_argument('--teams', default='', help='preset team ids, comma separated (default: every usable preset)')
+    ap.add_argument('--teams', default='',
+                    help='preset team ids, comma separated (default: every usable preset); both teams of '
+                         'a game are presets of one tier')
     ap.add_argument('--samples', type=int, default=None, help='simulation samples per action pair of a strategy AI')
     ap.add_argument('--workers', type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
     ap.add_argument('--seed', type=int, default=1)

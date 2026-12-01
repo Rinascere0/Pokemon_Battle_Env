@@ -147,8 +147,32 @@ def validate_team_legality(pkms):
     return not legality_errors(pkms)
 
 
-def list_preset_team_ids():
-    """Preset ids: numeric prefixes of the team files under team/ (``NNN_slug.txt``)."""
+# The tiers of the presets.  Every preset belongs to exactly one, by the collection it comes
+# from, and a game is between two teams of one tier: a random team is drawn from a tier, never
+# from all the presets.  001-051 and 152 are the teams the project began with (OU teams; 051 and
+# 152 carry a species that is Uber in the final gen 7 lists), 052-151 are the gen7ou collection,
+# 153-391 gen7ubers and 392-501 gen7uu.  A new collection gets a row here.  A file added to
+# team/ outside these ranges belongs to no tier: it loads by its number, but is on the list of
+# no tier and meets no other team in a random pair.
+TIERS = ('ou', 'ubers', 'uu')
+TIER_LABELS = {'ou': 'OU', 'ubers': 'Ubers', 'uu': 'UU'}
+PRESET_TIERS = {'ou': (1, 152), 'ubers': (153, 391), 'uu': (392, 501)}    # first and last id, both included
+
+
+def preset_tier(tid):
+    """The tier preset ``tid`` belongs to, ``None`` when no tier has it."""
+    tid = int(tid)
+    for tier, (first, last) in PRESET_TIERS.items():
+        if first <= tid <= last:
+            return tier
+    return None
+
+
+def list_preset_team_ids(tier=None):
+    """Preset ids: numeric prefixes of the team files under team/ (``NNN_slug.txt``), those
+    of ``tier`` when one is given."""
+    if tier is not None and tier not in TIERS:
+        raise TeamParseError('没有 %s 这个分级' % tier)
     team_dir = os.path.join(path, 'team')
     if not os.path.isdir(team_dir):
         return []
@@ -156,8 +180,26 @@ def list_preset_team_ids():
     for name in os.listdir(team_dir):
         m = _TEAM_FILE_REGEX.match(name)
         if m:
-            ids.add(int(m.group(1) or m.group(2)))
+            tid = int(m.group(1) or m.group(2))
+            if tier is None or preset_tier(tid) == tier:
+                ids.add(tid)
     return sorted(ids)
+
+
+def pool_of_one_tier(rng, ids):
+    """``ids`` when they are presets of one tier, else the presets among them of a tier ``rng`` draws.
+
+    Two teams drawn from what this returns are of one tier.  A pool of one tier costs no random
+    number, so the games drawn from it come out as they did before there were tiers.  Presets of
+    no tier are left out when there are others: no team is of their tier.  They pair among
+    themselves when that is all there is.
+    """
+    by_tier = {}
+    for tid in ids:
+        by_tier.setdefault(preset_tier(tid), []).append(tid)
+    if len(by_tier) <= 1:
+        return ids
+    return by_tier[rng.choice([tier for tier in TIERS if tier in by_tier])]
 
 
 def preset_team_path(tid):
@@ -269,10 +311,14 @@ def read_set():
         f.write('ou_sets=' + str(pkm_dicts))
 
 
-def read_team(tid=0):
-    """Load preset team by id; tid==0 picks a random preset from team/."""
-    ids = list_preset_team_ids()
+def read_team(tid=0, tier=None):
+    """Load preset team by id; tid==0 picks a random preset from team/, of ``tier`` when one
+    is given and of any tier otherwise.  ``tier`` decides the random draw only: a preset given
+    by its number is loaded whatever its tier."""
+    ids = list_preset_team_ids(tier)
     if not ids:
+        if tier is not None:
+            raise TeamParseError('%s 分级下没有数字命名的预置队伍文件' % TIER_LABELS[tier])
         raise TeamParseError('team 目录下没有数字命名的预置队伍文件')
     if tid == 0:
         tid = random.choice(ids)

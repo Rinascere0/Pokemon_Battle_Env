@@ -26,7 +26,8 @@ A job is a dict:
     learn    which seats write trajectories (a mirror game: both; against an
              opponent of another network or a built-in: the learner only)
     games    how many battles to play (an even number plays best: they come in pairs)
-    teams    the preset team ids to draw from (``usable_team_ids``)
+    teams    the preset team ids to draw from (``usable_team_ids``); both teams of
+             a battle are presets of one tier
     seed     the first pair's seed; a pair of battles plays with ``seed + pair``
              from either side (the plan's 7: one pair of teams and one engine
              seed, played twice with the seats swapped)
@@ -49,6 +50,7 @@ from ai.neural.encode import Encoder, Memory
 from ai.neural.env import (BattleEnv, EnvPlayer, N_ACTIONS, LEAD, TURN, REPLACE, IN_TURN,
                            DECIDED, TIMEOUT, Aborted, since, builtin_action, builtin_in_turn)
 from ai.neural.model import Net
+from lib.read_team import pool_of_one_tier
 
 KIND_CODE = {LEAD: 0, TURN: 1, REPLACE: 2, IN_TURN: 3}
 FIELDS = ('x', 'ids', 'mask', 'action', 'logp', 'value', 'reward', 'adv', 'ret', 'kind', 'step')
@@ -96,7 +98,7 @@ def play_games(job, encoder=None, nets=None):
     trajectories, games = [], []
     for pair in range((settings['games'] + 1) // 2):
         seed = settings['seed'] + pair
-        a, b = rng.sample(list(settings['teams']), 2)
+        a, b = rng.sample(list(pool_of_one_tier(rng, settings['teams'])), 2)   # both of one tier
         for index, teams in enumerate(((a, b), (b, a))):
             if index == 1 and 2 * pair + 1 >= settings['games']:
                 break                              # an odd number of games: the last pair plays once

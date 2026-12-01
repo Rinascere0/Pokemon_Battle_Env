@@ -8,6 +8,7 @@ from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
 from lib.functions import *
+from lib.read_team import TIERS
 from ai.genius_ai.temperament import LEAGUE, STYLES
 
 from threading import Thread
@@ -93,6 +94,8 @@ class Game:
         self.game_id = game_id
         self.uid = [0,0]
         self.log_text = ''
+        # the tier both teams come from, dealt before every game (``give_tier``)
+        self.match_tier = None
 
         self.client = []
         self.server = None
@@ -303,6 +306,21 @@ class Game:
         if hasattr(self.players[uid], 'ui_init'):
             self.players[uid].ui_init()
 
+    def give_tier(self):
+        """Deal the tier of this game's teams: every player's random preset team is drawn from it
+        from now on, so both sides always play teams of one tier.
+
+        The tier is that of a team a player plays by its preset number (that team cannot
+        change), else the tier a player chose for its random team, else one drawn at random.
+        """
+        asked = [player.team_tiers() for player in self.players]
+        tier = (next((named for named, _ in asked if named in TIERS), None)
+                or next((chosen for _, chosen in asked if chosen in TIERS), None)
+                or random.choice(TIERS))
+        self.match_tier = tier
+        for player in self.players:
+            player.team_tier = tier
+
     def mainloop(self):
         print(self.players)
         while len(self.players) < 2:
@@ -327,6 +345,7 @@ class Game:
                 player.wait_team_config_if_needed()
             if self.end:
                 return              # given up before the teams were there: nothing to signal
+            self.give_tier()
             for player in self.players:
                 player.set_team()
             if self.end:
