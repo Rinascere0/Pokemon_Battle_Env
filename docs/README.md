@@ -12,10 +12,10 @@
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收 |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
-| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构提案，没有动代码：把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十个痛点、新设计、现有类和函数的迁移对照表、分阶段的路线 |
+| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审，可从阶段 0 开始（尚未实施）：把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
-| [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 等价比对工具的方案：改动前录一批确定的对局，改动后逐步比对观测、事件和动作；待定，还没有写代码 |
+| [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价工具方案：逐暂停点对比观察、事件、文本、动作与结果，并重新执行 AI 验证决策/评分；包含中途换人、基线保管与变异检查，尚未实现 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
 | [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的 |

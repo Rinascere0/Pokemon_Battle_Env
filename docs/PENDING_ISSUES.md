@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条和第 90 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -106,6 +106,7 @@
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 101 | 文档说改动经 PR 进 `vibe`，远端只有 `master` | 文档 | — |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
+| 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -634,6 +635,46 @@
   - Bright Powder：419 号的 Alomomola 吃命中 90 的 Rock Slide，随机数固定 0.85 时照样打中（按规则是 81%，应该打不中）；固定 0.95 才打不中，对照相同。
   - Weakness Policy：108 号的 Magearna 吃一记效果绝佳的 Earthquake（HP 301 掉到 28），道具还在，攻击、特攻等级都是 0。
   - Power Herb：156 号的 Xerneas 用 Geomancy，第一回合仍在蓄力，能力等级不变、道具还在，第二回合才各升 2 级。
+
+### 103. Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机
+
+- 症状：这几招打中、对方场上的宝可梦被换下之后，引擎去问挨招的一方下一只上谁，和 U-turn 之后问使用者一样。规则上这几招换上来的是随机的，轮不到被换下的一方选；自己走的招式（U-turn、Volt Switch、Baton Pass）才由使用者挑。
+- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支，都是 `game.call_switch(target.player)`；`Game.call_switch`（`main/game.py`）向这一方的玩家要选择，另外三个对局驱动里的同名方法（`ai/arena.py` 的 `SyncGame`、`ai/neural/env.py` 的 `BattleEnv`、`ai/smart_ai/sim.py` 的 `SimGame`）照着做。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
+- 规则：Roar、Whirlwind、Dragon Tail、Circle Throw：对方随机换上一只（对方有 Suction Cups 这类效果拦着，或者没有别的能上场的宝可梦时无效）。
+- 影响：被换下的一方等于自己挑一只上来，比规则里强。人机、联机、竞技场和训练里都会遇到。预置队伍里带这四招之一的共 118 套（2026-12-01 的 500 套：OU 12、Ubers 89、UU 17；原有的 51 套里是 008、012 两套）。分招计：Roar 51 套，Whirlwind 37 套，Dragon Tail 42 套（都是 Ubers），三者有重叠；Circle Throw 没有。策略 AI 在副本里回放这几招时，也是按"对方来挑"算的。
+- 连带：[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 4.1、7 节把“随机强制换人”列为独立规则修复：内核提取先保留旧选择语义，结构验收通过后另开 PR 修复并建立新基线。Eject Button、Red Card 换上来的该由谁挑，动手时一并对照规则。
+- 建议：引擎在这两个分支里自己从对方存活的替补里抽一只（用引擎的随机数，录下来的对局才照样能复现），不再调 `game.call_switch`；补一条场景测试。修的时候四个驱动都要跟着看，策略 AI 的模型要校准，按 L3 验收。
+- 验证：2026-12-01，`master` `ce71285`。在仓库根目录粘贴运行下面几行（需要 numpy；8 号对 157 号队伍，种子 1）。`in_turn` 是引擎在回合中途要一方选出场的宝可梦时调用的。
+
+  ```python
+  import contextlib, io, random, numpy as np
+  out = []
+  with contextlib.redirect_stdout(io.StringIO()):        # 建宝可梦时引擎会打印
+      from ai.neural.env import BattleEnv, EnvPlayer
+      env = BattleEnv([EnvPlayer(), EnvPlayer()], strict=True).reset((8, 157), seed=1)
+      pick, asked = random.Random(1), []
+      def in_turn(env, pid):
+          asked.append((env.round, pid))
+          return int(np.flatnonzero(env.action_mask(pid))[0])
+      while not env.done:
+          before = len(asked)
+          acts = {pid: pick.choice([int(a) for a in np.flatnonzero(env.action_mask(pid))]) for pid in env.to_act}
+          env.step(acts, in_turn=in_turn)
+          for actor, event, target, val, kind in env.events:
+              if event == 'use' and val in ('Roar', 'Whirlwind', 'Dragon Tail', 'Circle Throw') and len(asked) > before:
+                  out.append((asked[before][0], val, actor.player.pid, asked[before][1]))
+  for turn, move, user, side in out:
+      print('round %d: %s used by side %d, side %d was asked for the replacement' % (turn, move, user, side))
+  ```
+
+  打印四行，每一行被要了选择的都是挨招的那一方：
+
+  ```text
+  round 10: Dragon Tail used by side 1, side 0 was asked for the replacement
+  round 12: Roar used by side 0, side 1 was asked for the replacement
+  round 13: Roar used by side 0, side 1 was asked for the replacement
+  round 19: Roar used by side 0, side 1 was asked for the replacement
+  ```
 
 ## 三、AI
 
