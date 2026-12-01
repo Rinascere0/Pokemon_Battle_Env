@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import unittest
+from unittest.mock import patch
 
 # the cases that compare with Qt make a QApplication offscreen, as the tests of the desktop
 # window do
@@ -33,7 +34,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, 'web')
-SCRIPTS = ('pbe.js', 'format.js', 'battle.js', 'dialogs.js', 'net.js', 'app.js')
+SCRIPTS = ('pbe.js', 'format.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'app.js')
+STYLES = ('client.css', 'dialogs.css', 'setup.css')
 
 
 def _node():
@@ -78,16 +80,18 @@ class PageFilesTests(unittest.TestCase):
         loaded = re.findall(r'<script src="([^"]+)"', html)
         self.assertEqual(sorted(loaded), sorted(SCRIPTS))
         self.assertEqual(loaded[:2], ['pbe.js', 'format.js'])    # the others need PBE.util
-        for name in loaded + ['client.css', 'dialogs.css']:
+        self.assertLess(loaded.index('pbe.js'), loaded.index('setup.js'))   # setup.js takes PBE.util as it loads
+        self.assertLess(loaded.index('setup.js'), loaded.index('app.js'))  # app.js opens the dialog through it
+        for name in loaded + list(STYLES):
             self.assertTrue(os.path.isfile(os.path.join(WEB, name)), name)
-        self.assertEqual(re.findall(r'<link[^>]+href="([^"]+)"', html).count('client.css'), 1)
-        self.assertEqual(re.findall(r'<link[^>]+href="([^"]+)"', html).count('dialogs.css'), 1)
+        linked = re.findall(r'<link[^>]+href="([^"]+)"', html)
+        self.assertEqual(sorted(name for name in linked if name.endswith('.css')), sorted(STYLES))   # each once, none other
 
     def test_every_element_the_scripts_look_up_is_in_the_page(self):
         html = _read('index.html')
         ids = set(re.findall(r'\bid="([^"]+)"', html))
         self.assertEqual(len(ids), len(re.findall(r'\bid="([^"]+)"', html)), 'an id is used twice')
-        for name in ('battle.js', 'dialogs.js', 'app.js', 'net.js'):
+        for name in ('battle.js', 'dialogs.js', 'setup.js', 'app.js', 'net.js'):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window is built in the page, not by a script: the ids of the battle window
@@ -102,12 +106,33 @@ class PageFilesTests(unittest.TestCase):
 
     def test_the_style_sheets_use_the_rounded_point_sizes(self):
         css = _read('client.css')
-        self.assertIsNone(re.search(r'\dpt\b', css + _read('dialogs.css')),
+        others = ''.join(_read(name) for name in STYLES[1:])
+        self.assertIsNone(re.search(r'\dpt\b', css + others),
                           'a size in points: the page sizes fonts as Qt does, in --pt-N')
         for pt in (7, 8, 9, 10, 11, 12, 13, 15, 16):
             self.assertIn('--pt-%d:' % pt, css)
-        for used in set(re.findall(r'var\(--pt-(\d+)\)', css + _read('dialogs.css'))):
+        for used in set(re.findall(r'var\(--pt-(\d+)\)', css + others)):
             self.assertIn('--pt-%s:' % used, css)
+
+    def test_the_window_is_grouped_as_the_phone_layout_needs_it(self):
+        """The widgets lie in four regions and, per Pokémon, one group with its HP bar (index.html):
+        on a desk these are no box of their own, on a phone each is laid out as a block."""
+        css = _read('client.css')
+        self.assertRegex(css, r'\.region, \.pkm-info, \.hp-group \{ display: contents; \}')
+        for region in ('actions', 'field', 'controls', 'side'):
+            self.assertRegex(css, r'\[data-layout="tall"\] #window #%s' % region)
+            self.assertRegex(css, r'\[data-layout="wide"\] #window #%s' % region)
+        html = _read('index.html')
+        # the HP bar of a Pokémon, its name and its badges are in one group, which is in the field
+        for side in ('my', 'foe'):
+            info = re.search(r'<div id="%sInfo" class="pkm-info[^"]*">(.*?)\n      </div>' % side, html, re.S)
+            self.assertIsNotNone(info, side)
+            self.assertIn('<div id="%sPivotBadges"' % side, info.group(1))
+            self.assertIn('<div id="%sHP" class="hp-group">' % side, info.group(1))
+            hp = re.search(r'<div id="%sHP" class="hp-group">(.*?)</div>\s*</div>' % side, html, re.S)
+            self.assertIsNotNone(hp, side)
+            for part in ('%sPivotMaxHP', '%sPivotHP', '%sPivotPct'):
+                self.assertIn('<div id="%s"' % (part % side), hp.group(1))
 
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
@@ -621,13 +646,14 @@ class TeamChoiceTests(unittest.TestCase):
     CASES = [
         {'mode': 'random'},
         {'mode': 'random', 'tier': 'uu'},
+        {'mode': 'random', 'preset_id': 13, 'tier': 'ou'},            # the team the dialog drew and showed (#25)
         {'mode': 'preset', 'preset_id': 1, 'tier': 'ou'},             # a preset's tier is the preset's
         {'mode': 'preset', 'preset_id': 392, 'tier': None},
         {'mode': 'text', 'showdown_text': _preset_text('uu'), 'tier': 'uu'},
         {'mode': 'text', 'showdown_text': _preset_text('ubers')},
         {'mode': 'text', 'showdown_text': '皮卡丘 @ 气息腰带\n- 十万伏\n- "x"|y$z'},   # UTF-8, and what the wire form holds none of
     ]
-    LOADABLE = 6                                               # the first so many are teams
+    LOADABLE = 7                                               # the first so many are teams
 
     def _run(self, body):
         program = (_read('pbe.js') + '\n' + _read('net.js') + '\n' + _STUBS + '\nvar INPUT = '
@@ -660,6 +686,255 @@ class TeamChoiceTests(unittest.TestCase):
         for fields, (_, as_json) in list(zip(self.CASES, got))[self.LOADABLE:]:
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertIsNone(team_choice(as_json), fields)
+
+
+def _run_setup(input, body):
+    """What `body` prints, run after pbe.js and setup.js in node with INPUT and S (PBE.setup)
+    bound."""
+    program = _read('pbe.js') + '\n' + _read('setup.js') + '\nvar S = globalThis.PBE.setup;\n'
+    program += 'var INPUT = ' + json.dumps(input) + ';\n' + body + '\n'
+    result = subprocess.run([_node(), '-'], input=program, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
+    if result.returncode != 0:
+        raise AssertionError('node failed:\n' + result.stderr[-2000:])
+    return json.loads(result.stdout)
+
+
+# teams for check_team: one that passes, one the rules refuse, one with a set that cannot be read
+_ONE_SET = ('Landorus-Therian @ Choice Scarf\nAbility: Intimidate\nEVs: 4 HP / 252 Atk / 252 Spe\nJolly Nature\n'
+            '- Earthquake\n- Stealth Rock\n- U-turn\n- Stone Edge')
+_SETS = [
+    _ONE_SET,
+    'Mawile-Mega @ Mawilite\nAbility: Intimidate\nEVs: 92 HP / 252 Atk / 164 Spe\nJolly Nature\n'
+    '- Sucker Punch\n- Knock Off\n- Iron Head\n- Swords Dance',
+    'Greninja @ Life Orb\nAbility: Protean\nEVs: 4 HP / 252 SpA / 252 Spe\nTimid Nature\n'
+    '- Hydro Pump\n- Ice Beam\n- Hidden Power [Fire]\n- Spikes',
+    'Magearna @ Fairium Z\nAbility: Soul-Heart\nEVs: 252 SpA / 4 SpD / 252 Spe\nTimid Nature\n'
+    '- Trick Room\n- Fleur Cannon\n- Thunderbolt\n- Focus Blast',
+    'Kartana @ Choice Scarf\nAbility: Beast Boost\nEVs: 4 HP / 252 Atk / 252 Spe\nJolly Nature\n'
+    '- Leaf Blade\n- Sacred Sword\n- Smart Strike\n- Knock Off',
+    'Tapu Lele @ Twisted Spoon\nAbility: Psychic Surge\nEVs: 252 SpA / 4 SpD / 252 Spe\nTimid Nature\n'
+    '- Calm Mind\n- Psyshock\n- Moonblast\n- Hidden Power [Fire]',
+]
+REFUSED = re.sub(r'EVs: [^\n]+', 'EVs: 252 HP / 252 Atk / 252 Spe', '\n\n'.join(_SETS))   # over the budget, six times
+UNREADABLE = '\n\n'.join(_SETS[:2] + ['Greninja @ Life Orb\nAbility: Protean\n- Hydro Pump\n- Ice Beam'] + _SETS[3:])
+
+
+@unittest.skipIf(_node() is None, 'node is not on the PATH')
+class SetupDialogTests(unittest.TestCase):
+    """What ``web/setup.js`` works out without an element (``PBE.setup``), next to the Python it
+    ports: the search and the order of the presets (``main.team_browser.PresetFilter``), the
+    wording of the status line (``TeamSelectionDialog._show_status``, ``_invalid_title``) over
+    teams checked by ``main.team_preview.check_team`` as the page gets them
+    (``main.web_server.check_json``), and the colours of the theme (``main/setup_theme.py``).
+    What the dialog does with elements is looked at in a browser, not here."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from PyQt5.QtWidgets import QApplication
+        except ImportError:
+            raise unittest.SkipTest('PyQt5 is not installed')
+        cls.app = QApplication.instance() or QApplication([])
+
+    @staticmethod
+    def _said(check, mode, rows, empty_text):
+        """What the desktop dialog says of ``check`` in the source ``mode``: (state, text, note, count)."""
+        from types import SimpleNamespace
+        import main.team_selection as selection
+        said = []
+        stub = SimpleNamespace(_check=check, _mode=lambda: mode, _preset_ids=[0] * 152, _tier=lambda: 'ou',
+                               filter=SimpleNamespace(rowCount=lambda: rows),
+                               lbl_empty=SimpleNamespace(text=lambda: empty_text),
+                               preview=SimpleNamespace(set_status=lambda *args, **kwargs: said.append((args, kwargs))))
+        stub._invalid_title = lambda: selection.TeamSelectionDialog._invalid_title(stub)
+        selection.TeamSelectionDialog._show_status(stub)
+        args, kwargs = said[0]
+        return [args[0], args[1], kwargs.get('note', ''), kwargs.get('count', '')]
+
+    def test_the_wording_is_the_dialog_s_own(self):
+        import main.setup_theme as theme
+        import main.team_selection as selection
+        got = _run_setup(None, """process.stdout.write(JSON.stringify({
+          tokens: S.TOKENS, sources: S.SOURCE_LABELS, sorts: S.SORT_LABELS, hints: S.EMPTY_HINTS,
+          scope: S.CHECK_SCOPE, modes: S.MODES, order: S.SOURCE_ORDER}));""")
+        self.assertEqual(got['tokens'], dict(theme.TOKENS))
+        dialog = selection.TeamSelectionDialog
+        self.assertEqual(got['sources'], dialog.SOURCE_LABELS)
+        self.assertEqual([list(one) for one in got['sorts']], [list(one) for one in dialog.SORT_LABELS])
+        self.assertEqual([one[0] for one in got['sorts']], list(selection.PresetFilter.ORDERS))
+        self.assertEqual(got['hints'], dict(selection.EMPTY_HINTS))
+        self.assertEqual(got['scope'], selection.CHECK_SCOPE)
+        self.assertEqual(got['order'], ['preset', 'file', 'paste', 'random'])      # as the left column lists them
+        self.assertEqual(got['modes'], ['file', 'paste', 'preset', 'random'])      # as the settings keep the last one
+
+    def test_a_preset_is_found_and_ordered_as_the_browser_finds_and_orders_it(self):
+        import main.team_browser as browser
+        from lib.read_team import list_preset_team_ids
+        presets = browser.load_presets(list_preset_team_ids('ou'))
+        rows = [{'tid': p.tid, 'label': p.label, 'slug': p.slug, 'file': p.file, 'species': list(p.species),
+                 'tags': list(p.tags), 'named': sorted(p.named)} for p in presets]
+        self.assertGreater(len(rows), 20)
+        queries = ['', ' ', 'ho', 'HO', 'Mega', 'ho mega', 'mega ho', '#13', '13', '#013', '###5', '#', 'garchomp',
+                   'GARCHOMP balance', 'landorus', 'landorus-therian', 'trick', 'rain', 'nothing', 'team', '0', '999',
+                   'mega z', 'slowbro', 'koko', 'sd', 'balance ho']
+        tags = [None, 'HO', 'Mega', 'Rain', 'Z']
+        favourites, recent = [13, 2, 392], [5, 99, 13]
+        got = _run_setup({'presets': rows, 'queries': queries, 'tags': tags, 'favourites': favourites,
+                          'recent': recent, 'orders': list(browser.PresetFilter.ORDERS)}, """
+var out = [];
+INPUT.queries.forEach(function (query) { INPUT.tags.forEach(function (tag) {
+  var kept = INPUT.presets.filter(function (one) { return S.matches(one, S.tokensOf(query), tag); });
+  out.push([query, tag].concat(INPUT.orders.map(function (by) {
+    return S.order(kept, by, INPUT.favourites, INPUT.recent).map(function (one) { return one.tid; });
+  })));
+}); });
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(len(got), len(queries) * len(tags))
+        # the desktop's own browser: the presets under its model and its filter
+        model = browser.PresetModel(presets)
+        model.set_favourites(favourites)
+        model.set_recent(recent)
+        view = browser.PresetFilter()
+        view.setSourceModel(model)
+        for query, tag, *found in got:
+            view.set_tag(tag)
+            view.set_query(query)
+            ids = []
+            for order in view.ORDERS:
+                view.set_order(order)
+                ids.append(view.ids())
+            self.assertEqual(found, ids, (query, tag))
+
+    def test_the_status_line_says_what_the_dialog_says(self):
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        import main.team_selection as selection
+        import main.team_preview as preview
+        from main.web_server import check_json
+        teams = {'passed': '\n\n'.join(_SETS), 'refused': REFUSED, 'unreadable': UNREADABLE,
+                 'short': UNREADABLE.rsplit('\n\n', 1)[0],                   # five sets, one of them with two moves
+                 'nothing': 'this is not a team', 'blank': '  \n '}
+        with contextlib.redirect_stdout(io.StringIO()):            # the parser says what it builds
+            checks = {name: preview.check_team(text) for name, text in teams.items()}
+        checks['file gone'] = preview.unreadable_check('读取失败: 没有这个文件')     # a preset that cannot be read
+        with patch('main.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
+            checks['reader down'] = preview.check_team(teams['passed'])          # a check that could not be made
+        self.assertEqual({name: check.status for name, check in checks.items()},
+                         {'passed': 'valid', 'refused': 'invalid', 'unreadable': 'invalid', 'short': 'invalid',
+                          'nothing': 'invalid', 'blank': 'empty', 'file gone': 'invalid', 'reader down': 'unchecked'})
+        self.assertEqual([(check.built, [issue.code for issue in check.issues]) for check in checks.values()][
+            list(checks).index('unreadable'):list(checks).index('short') + 1],
+            [(5, ['parse']), (4, ['parse', 'count'])])      # six places are accounted for in the first; five in the second
+        self.assertEqual([issue.code for issue in checks['file gone'].issues], ['read'])
+        # as the page gets each of them of the server
+        sent = {name: check_json(check, lambda name: None) for name, check in checks.items()}
+        # what the desktop makes of a preset that cannot be read (unreadable_check): the page
+        # makes the same itself of the server's {"error"} (setup.js ask), with no reason
+        with contextlib.redirect_stdout(io.StringIO()):
+            not_read = check_json(preview.unreadable_check('没有可用的预置队伍'), lambda name: None)
+        self.assertEqual(not_read, {'status': 'invalid', 'built': 0, 'reason': '', 'sets': [],
+                                    'issues': [{'code': 'read', 'slot': None, 'message': '没有可用的预置队伍',
+                                                'where': '整支队伍 · 读取'}]})
+        cases = [[name, mode, rows, text] for name in sent for mode in selection.TeamSelectionDialog.SOURCE_LABELS
+                 for rows, text in ((3, ''), (0, '没有匹配的队伍'))]
+        got = _run_setup({'checks': sent, 'cases': cases}, """
+var said = INPUT.cases.map(function (one) {
+  var hint = S.EMPTY_HINTS[one[1]];
+  if (one[1] === 'preset' && !one[2]) hint = one[3];        // a filter that matches none, a tier without presets
+  var out = S.statusOf(INPUT.checks[one[0]], one[1], hint, 'OU', 152);
+  return [out.state, out.text, out.note, out.count];
+});
+var titles = Object.keys(INPUT.checks).map(function (name) { return [name, S.invalidTitle(INPUT.checks[name])]; });
+process.stdout.write(JSON.stringify({said: said, titles: titles}));""")
+        self.assertEqual([list(one) for one in got['titles']],
+                         [[name, selection.TeamSelectionDialog._invalid_title(SimpleNamespace(_check=checks[name]))]
+                          for name in checks])
+        words = {}
+        for case, said in zip(cases, got['said']):
+            name, mode, rows, text = case
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(said, self._said(checks[name], mode, rows, text), case)
+            words[tuple(case[:3])] = said
+        # in a word
+        self.assertEqual(words[('passed', 'preset', 3)], ['valid', '队伍完整 · 数据检查通过', selection.CHECK_SCOPE, '6 / 6'])
+        self.assertEqual(words[('refused', 'preset', 3)][1], '队伍不合法 · 6 处问题')
+        self.assertEqual(words[('unreadable', 'preset', 3)][:2], ['invalid', '1 只无法解析'])
+        self.assertTrue(words[('unreadable', 'preset', 3)][2].startswith('Greninja 没有读到 4 个招式（读到 2 个）'))
+        self.assertEqual(words[('unreadable', 'preset', 3)][3], '5 / 6')
+        self.assertEqual(words[('short', 'preset', 3)][1], '队伍不完整 · 读到 4 只，其中 1 只无法解析')
+        self.assertEqual(words[('nothing', 'preset', 3)][1], '队伍不完整 · 读到 0 只，其中 1 只无法解析')
+        self.assertEqual(words[('file gone', 'preset', 3)], ['invalid', '读取失败', '读取失败: 没有这个文件', '0 / 6'])
+        self.assertTrue(checks['reader down'].reason.endswith('reader down'))
+        self.assertEqual(words[('reader down', 'preset', 3)],
+                         ['unchecked', '无法校验', checks['reader down'].reason, '%d / 6' % checks['reader down'].built])
+        # nothing chosen: the hint of the source, and of a filter that matches none
+        for mode, hint in selection.EMPTY_HINTS.items():
+            self.assertEqual(words[('blank', mode, 3)], ['empty', hint, '', ''])
+        self.assertEqual(words[('blank', 'preset', 0)], ['empty', '没有匹配的队伍', '', ''])
+        self.assertEqual(words[('passed', 'preset', 0)][0], 'valid')     # shown is shown, whatever the rows
+        # of a random team the note says where it was drawn from
+        self.assertEqual(words[('passed', 'random', 3)][2], '随机抽取自 OU 的 152 套预置队伍。' + selection.CHECK_SCOPE)
+        # the first issue is the note while something is wrong
+        self.assertEqual(words[('refused', 'paste', 3)][2], checks['refused'].issues[0].message)
+
+    def test_the_colours_are_the_theme_s(self):
+        import main.setup_theme as theme
+        from lib.const import Color
+        names = sorted(Color)
+        hexes = sorted(set(theme.type_color(name) for name in names) | set(theme.TOKENS.values()))
+        got = _run_setup({'rgb': [Color[name] for name in names], 'hexes': hexes}, """
+var out = {type: INPUT.rgb.map(function (rgb) { return S.typeColor(rgb); }),
+           on: INPUT.hexes.map(function (hex) { return S.textOn(hex); }), pairs: []};
+INPUT.hexes.forEach(function (a) { INPUT.hexes.forEach(function (b) {
+  out.pairs.push([a, b, S.contrast(a, b), S.contrast(b, a)]);
+}); });
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got['type'], [theme.type_color(name) for name in names])
+        self.assertEqual(got['on'], [theme.text_on(hex_color) for hex_color in hexes])
+        self.assertEqual(len(got['pairs']), len(hexes) * len(hexes))
+        for a, b, there, back in got['pairs']:
+            self.assertAlmostEqual(there, theme.contrast(a, b), places=9)
+            self.assertEqual(there, back)                          # the same both ways
+
+    def test_the_icons_and_the_art(self):
+        import re
+        import main.setup_theme as theme
+        kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
+                 'export', 'dice', 'lock']                          # setup_theme.draw_icon's kinds
+        got = _run_setup({'kinds': kinds, 'tokens': theme.TOKENS}, """
+var out = {icons: [], unknown: null};
+INPUT.kinds.forEach(function (kind) { Object.keys(INPUT.tokens).forEach(function (name) {
+  out.icons.push([kind, name, S.icon(kind, INPUT.tokens[name], 14)]);
+}); });
+out.sizes = ['16', '20'].map(function (size) {
+  return (S.icon('check', '#FFFFFF', +size).match(/^<svg width="(\\d+)" height="(\\d+)"/) || []).slice(1);
+});
+try { S.icon('nope', '#FFFFFF'); } catch (e) { out.unknown = String(e.message || e); }
+// an <img> that is given where the art is, or nothing (the assets have none)
+var img = {attrs: {}, setAttribute: function (key, value) { this.attrs[key] = value; },
+           removeAttribute: function (key) { delete this.attrs[key]; }};
+var called = [];
+S.setImage(img, 'assets/pkm/mew.gif', function () { called.push('none'); });
+out.loaded = [img.attrs.src, typeof img.onload, typeof img.onerror];
+S.setImage(img, null, function () { called.push('none'); });
+out.none = [img.attrs.src === undefined, called.slice()];
+S.setImage(img, 'assets/icon/mew.png', function () { called.push('gone'); });
+img.onerror();                     // the file is not there after all: said once, and the handlers are let go
+out.failed = [called.slice(1), img.onerror === null && img.onload === null];
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got['sizes'], [['16', '16'], ['20', '20']])
+        self.assertIn('unknown icon', got['unknown'])
+        self.assertEqual(len(got['icons']), len(kinds) * len(theme.TOKENS))
+        for kind, name, svg in got['icons']:
+            colour = theme.TOKENS[name]
+            self.assertTrue(svg.startswith('<svg width="14" height="14" viewBox="0 0 100 100"'), (kind, svg[:60]))
+            self.assertTrue(svg.endswith('</svg>'), kind)
+            self.assertEqual(set(re.findall(r'#[0-9A-Fa-f]{6}', svg)), {colour}, kind)   # drawn in the colour asked for
+        self.assertEqual(got['loaded'], ['assets/pkm/mew.gif', 'function', 'function'])
+        self.assertEqual(got['none'], [True, ['none']])
+        self.assertEqual(got['failed'], [['gone'], True])
 
 
 if __name__ == '__main__':

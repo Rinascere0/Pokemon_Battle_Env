@@ -33,7 +33,7 @@
     return root.btoa(binary);
   }
 
-  // ---- the HTTP endpoints: the dialogs' Python side -------------------------------------
+  // ---- the HTTP endpoints: what the dialogs ask the server for ---------------------------
 
   function wsUrl(path) {
     var here = root.location, dir = here.pathname.slice(0, here.pathname.lastIndexOf('/') + 1);
@@ -75,10 +75,14 @@
     moves: function () {
       return root.fetch('api/moves', {cache: 'no-cache'}).then(function (r) { return r.json(); });
     },
-    // what the preview of a team shows: {ok, text, placeholder}
+    // the preset teams as the browser of the setup dialog lists them (main/team_browser.py):
+    // by preset id, each its name, its six species and its tags
+    presets: function () {
+      return root.fetch('api/presets', {cache: 'no-cache'}).then(function (r) { return r.json(); });
+    },
+    // what the preview of a team shows, checked as the desktop dialog checks it:
+    // {ok, body: {text, check, text_view}} or {ok, body: {error}} (a preset that cannot be read)
     team_preview: function (body) { return post('api/team/preview', body); },
-    // why a team cannot start a battle: {ok, problem}, problem null when it can
-    team_check: function (body) { return post('api/team/check', body); },
     // a replay written to replays/ as the desktop client writes it: {ok, path}
     save_replay: function (snapshots) {
       return post('api/replay/save', {snapshots: snapshots}).then(function (r) {
