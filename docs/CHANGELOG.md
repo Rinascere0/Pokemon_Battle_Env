@@ -6,6 +6,20 @@
 
 ## 2026-12-01
 
+### #25 — Rebuild the setup dialog after the design, and start a battle only from a team that passed the check
+
+**载入界面按设计稿重做**（新功能加局部重写；设计稿在仓库外的 `~/pkm/ui/battle_setup_design`，"Midnight Arena"；测试在 `tests/test_ui_setup.py`，从 28 个重写成 76 个，新的 `tests/test_ui_setup_parts.py` 25 个，`tests/test_read_team.py` 新增 5 个）
+
+- 用法：开局的设置对话框变成 1080×760 的两栏，最小 900×640，不超过屏幕。左栏是对战规则、分级、AI 对手及其行为说明和四个队伍来源；右栏是当前来源的页面、六张卡片的队伍预览和校验状态；底部是规则摘要和取消、开始。四个来源各一页，切到别的来源时各自的草稿留着：预置队伍（搜索、按标签筛选、按收藏或最近使用排序，收藏点星标）、从文件导入（可以拖放）、粘贴 Showdown 文本、随机队伍（进页面就抽好并显示，"换一套"再抽）。悬停或点击卡片，在旁边展开整套配置。收藏、最近使用和上一次的选择一起存在系统的应用设置里。详见根目录 README 的 "Playing against the computer" 和 [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) 的 5.8。
+- 校验：四个来源走同一处 `main.team_preview.check_team`：逐只按引擎的方式解析（`lib.read_team.parse_team_sets`，读到坏的那只也不停），再跑引擎自己的数据检查（`legality_problems`，是 `legality_errors` 带位置的写法）。状态行只有未载入、不合法、无法校验、通过四种。不合法时每处问题是一个可以点的标签，写着"第几只 · 哪一项"，点了打开那一只并把问题写在里面。查的是引擎能查的（能不能解析、EV/IV 上限、性格、特性），不是分级禁用表。
+- 有意改变的行为，两条：
+  - 不合法的队伍不能开局。以前预览里只写一行"合法性警告"，照常开局；现在通过校验之前"开始对战"是灰的。
+  - "随机队伍"在对话框里就抽好、显示并校验，同机的对局（人机、同机双人）打的就是预览里的这一套。由 `myPlayer.set_team` 在对局定下分级之后决定：对局的分级是抽到那套队伍的分级时打它，否则照旧从对局的分级里抽（把 `main.player.test_team` 设成别的分级的队伍时才会这样）。随机队伍仍不定对局的分级（`team_tiers()` 没变）。联机没有变：队伍串仍是 `RANDOM|分级`，不带抽到的那套，由服务器抽取，所以联机时不一定是预览里的那套。抽到的那套不能按编号发：按编号的预置会定下对局的分级，两个各在别的分级里抽随机队伍的玩家就会打成 Ubers 对 OU。
+- 模块：`main/team_selection.py` 拆出 `main/team_preview.py`（校验、卡片、详情）、`main/team_browser.py`（预置队伍的数据、模型、代理）、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`（精灵图和小图标）。`lib/read_team.py` 多了 `parse_team_sets` 和 `legality_problems`，`parse_team_sheet` 和 `legality_errors` 的行为不变。对话框的构造参数和 `get_setup()` 没变；`main/client.py`、`main/client_ui.py`、服务器和引擎都没有改。
+- 顺带改的一处（单独一个提交）：[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7 列的界面测试模块还是 #9 之前的样子，说 `main/login_diag.py` 没有测试，漏了 `tests/test_login_dialog.py` 和 `tests/test_ui_switch_slots.py`。
+- 验证：L2。全套 530 个通过（`master` 自己 452 个），跳过 1 个；把配置目录指到别处再跑一遍，测试不写玩家自己的设置。引擎语料：随机对随机、旧 AI 对旧 AI 各 2000 局，改动前后 0 局不同。冒烟 1a、1b、2a、2b 通过。另用脚本走真正的入口 `run_client_1p()` 的七个场景：预置、随机、粘贴、粘贴后被拒再改对、文件、取消、再战。随机队伍那一段做了变异检查。离屏渲染看过 1080×760 和 900×640 两种尺寸。
+- 没有验证的：Windows 上的观感、手感和高 DPI；联机没有真的连服务器打，只确认了队伍串和服务器那一侧的代码没有变。
+
 ### #24 — Play every game between teams of one tier, with the tier chosen first in the setup dialog
 
 **一局只用一个分级**（新功能；测试在 `tests/test_tiers.py`，新增 28 个，`tests/test_ui_setup.py` 新增 7 个、改写 6 个，`tests/test_ui_client.py` 改了 1 处断言）

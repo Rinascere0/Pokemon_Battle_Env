@@ -114,6 +114,29 @@ def _species_abilities(key):
 NEUTRAL_NATURES = ('Hardy', 'Docile', 'Serious', 'Bashful', 'Quirky')
 
 
+def legality_problems(pkms):
+    """The data-level legality problems of a parsed team, placed: one ``(slot, field,
+    message)`` per problem, ``slot`` being the index of the Pokémon in the team and ``field``
+    the part of its set the problem is about (``'nature'``, ``'ability'``, ``'evs'`` or
+    ``'ivs'``).  What is checked is what ``legality_errors`` says; the messages are theirs."""
+    problems = []
+    for slot, p in enumerate(pkms):
+        key = p.name.replace(' ', '').replace('-', '').lower()
+        abilities = _species_abilities(key)
+        if p.nature is not None and p.nature not in Nature and p.nature not in NEUTRAL_NATURES:
+            problems.append((slot, 'nature', '%s: nature %s is not a real nature' % (p.name, p.nature)))
+        if p.ability and abilities and p.ability not in abilities:
+            problems.append((slot, 'ability', '%s: ability %s is not one of the species abilities' % (p.name, p.ability)))
+        ev_total = sum(v or 0 for v in (p.evs or {}).values())
+        if ev_total > 510:
+            problems.append((slot, 'evs', '%s: %d total EVs' % (p.name, ev_total)))
+        if any((v or 0) > 252 for v in (p.evs or {}).values()):
+            problems.append((slot, 'evs', '%s: more than 252 EVs in one stat' % p.name))
+        if any((v or 0) > 31 for v in (p.ivs or {}).values()):
+            problems.append((slot, 'ivs', '%s: more than 31 IVs in one stat' % p.name))
+    return problems
+
+
 def legality_errors(pkms):
     """Data-level legality problems of a parsed team, as human-readable strings.
 
@@ -124,22 +147,7 @@ def legality_errors(pkms):
     test suites build cloned-mon teams on purpose. Tier bans are out of
     scope: the engine has no ban list.
     """
-    errors = []
-    for p in pkms:
-        key = p.name.replace(' ', '').replace('-', '').lower()
-        abilities = _species_abilities(key)
-        if p.nature is not None and p.nature not in Nature and p.nature not in NEUTRAL_NATURES:
-            errors.append('%s: nature %s is not a real nature' % (p.name, p.nature))
-        if p.ability and abilities and p.ability not in abilities:
-            errors.append('%s: ability %s is not one of the species abilities' % (p.name, p.ability))
-        ev_total = sum(v or 0 for v in (p.evs or {}).values())
-        if ev_total > 510:
-            errors.append('%s: %d total EVs' % (p.name, ev_total))
-        if any((v or 0) > 252 for v in (p.evs or {}).values()):
-            errors.append('%s: more than 252 EVs in one stat' % p.name)
-        if any((v or 0) > 31 for v in (p.ivs or {}).values()):
-            errors.append('%s: more than 31 IVs in one stat' % p.name)
-    return errors
+    return [message for _, _, message in legality_problems(pkms)]
 
 
 def validate_team_legality(pkms):
@@ -234,37 +242,68 @@ def parse_team_sheet(text):
     if not text or not str(text).strip():
         raise TeamParseError('队伍文本为空')
     text = normalize_team_text(text)
-    total = _team_regex()
     pkms = []
     for pm in re.split(r'\n\s*\n', text):       # the sets: one or more blank lines apart
         if not pm.strip():
             continue
-        m = re.search(total, pm)
-        if not m:
-            raise TeamParseError(f'无法解析队伍片段:\n{pm[:200]}…' if len(pm) > 200 else f'无法解析队伍片段:\n{pm}')
-        # The regex stops a move name at a "/", so "Toxic/Haze" reads as Toxic and every move
-        # line after it is lost.
-        undecided = [line[2:].strip() for line in pm.split('\n') if line.startswith('- ') and '/' in line]
-        if undecided:
-            raise TeamParseError(f'招式还没有定下来: "{undecided[0]}" 是两个选项，每行只能写一个招式')
-        res = m.groupdict()
-        if res.get('Nature') is None:            # the nature line may come after the IVs
-            res['Nature'] = res.get('Nature2')
-        res.pop('Nature2', None)
-        # The engine plays four move slots and nothing else.  Count what was read, not what is
-        # written: a set whose lines are in an order the regex does not know loses them all.
-        read = sum(1 for i in range(4) if res.get('Move%d' % (i + 1)))
-        if read < 4:
-            raise TeamParseError(f'{res.get("Name")} 没有读到 4 个招式（读到 {read} 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满')
-        if res.get('Lv') is None:
-            res['Lv'] = 100
-        try:
-            pkms.append(Pokemon(res))
-        except Exception as e:
-            raise TeamParseError(f'构建宝可梦失败: {e}') from e
+        pkms.append(_parse_set(pm))              # the first set that cannot be read ends the parse
     if len(pkms) != 6:
         raise TeamParseError(f'需要恰好 6 只宝可梦，当前为 {len(pkms)} 只')
     return pkms
+
+
+def _parse_set(block):
+    """The ``Pokemon`` the engine builds from one set (a block) of a normalized team sheet.
+    Raises ``TeamParseError`` at what keeps the set from being read."""
+    m = re.search(_team_regex(), block)
+    if not m:
+        raise TeamParseError(f'无法解析队伍片段:\n{block[:200]}…' if len(block) > 200 else f'无法解析队伍片段:\n{block}')
+    # The regex stops a move name at a "/", so "Toxic/Haze" reads as Toxic and every move
+    # line after it is lost.
+    undecided = [line[2:].strip() for line in block.split('\n') if line.startswith('- ') and '/' in line]
+    if undecided:
+        raise TeamParseError(f'招式还没有定下来: "{undecided[0]}" 是两个选项，每行只能写一个招式')
+    res = m.groupdict()
+    if res.get('Nature') is None:                # the nature line may come after the IVs
+        res['Nature'] = res.get('Nature2')
+    res.pop('Nature2', None)
+    # The engine plays four move slots and nothing else.  Count what was read, not what is
+    # written: a set whose lines are in an order the regex does not know loses them all.
+    read = sum(1 for i in range(4) if res.get('Move%d' % (i + 1)))
+    if read < 4:
+        raise TeamParseError(f'{res.get("Name")} 没有读到 4 个招式（读到 {read} 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满')
+    if res.get('Lv') is None:
+        res['Lv'] = 100
+    try:
+        return Pokemon(res)
+    except Exception as e:
+        raise TeamParseError(f'构建宝可梦失败: {e}') from e
+
+
+def parse_team_sets(text):
+    """A team sheet set by set, for showing where it goes wrong.
+
+    Returns ``(sets, error)`` and raises nothing.  ``sets`` holds one ``(pokemon, problem)``
+    pair per set of the sheet, in its order: the ``Pokemon`` the engine builds from the set
+    and ``None``, or ``None`` and the ``TeamParseError`` the set raises.  ``error`` is the
+    ``TeamParseError`` raised for the sheet as a whole (no text, or not six sets), or
+    ``None``.  Every set is read, also the ones after the first that fails: what a battle
+    may load is still ``parse_team_sheet``'s to say.
+    """
+    if not text or not str(text).strip():
+        return [], TeamParseError('队伍文本为空')
+    sets = []
+    for block in re.split(r'\n\s*\n', normalize_team_text(text)):
+        if not block.strip():
+            continue
+        try:
+            sets.append((_parse_set(block), None))
+        except TeamParseError as e:
+            sets.append((None, e))
+    error = None
+    if len(sets) != 6:
+        error = TeamParseError(f'需要恰好 6 只宝可梦，当前为 {len(sets)} 只')
+    return sets, error
 
 
 def read_team_by_id(tid):
