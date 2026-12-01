@@ -61,12 +61,11 @@ class NetPlayer(Player):
         self.forget()
 
     def set_team(self):
-        """A preset team of its own, when the game has the player pick one (the arena and the
-        environment load the teams of the match themselves)."""
-        from lib.read_team import read_team
+        """A preset team of the tier the game dealt, when the game has the player pick one (the
+        arena and the environment load the teams of the match themselves)."""
         for attempt in range(6):
             try:
-                team = read_team(tid=0)        # a preset that does not parse: just take another one
+                team = self.random_preset_team()   # a preset that does not parse: just take another one
                 break
             except Exception:
                 if attempt == 5:

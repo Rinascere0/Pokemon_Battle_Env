@@ -72,6 +72,7 @@ python ai/league.py --save ai/games/league.jsonl                                
 ```
 
 - 每一对队伍都交换场地各打一场（`--no-mirror` 关掉）。除了胜率，还报每局的"无效出招"（没打中或没效果的招式）：AI 看起来傻，多半是它。
+- 每一局的两支队伍是同一个分级的预置（OU、Ubers、UU 之一），`--teams` 给了队伍就照给的打。`ai/neural/collect.py`、`ai/neural/compare_runs.py`、`ai/neural/selfplay.py` 的随机配对也是同一分级。队伍池里只有一个分级时，不为此多抽随机数，配出来的对局和以前逐局相同。
 - 写法：类名（`SmartPlayer`、`AlphaPlayer`……），`GeniusPlayer@gambler`（指定性格），`GeniusPlayer@shallow`（关掉第二层回看，不带后缀的 `GeniusPlayer` 是均衡性格），或者 `模块:类名`。
 - 基准不是逐局可复现的（引擎的全局随机数没有播种）。每 80 局的胜率标准误约 ±5.6 个百分点，小于 10 个百分点的差别说明不了什么。
 - 联赛一届约半小时。`--save` 每局结束就落盘，中断后用同一条命令接着跑没打完的；`--table` 只根据已保存的结果出表。工作进程意外退出时，它手里那一局会重排。
@@ -81,7 +82,7 @@ python ai/league.py --save ai/games/league.jsonl                                
 
 1. 继承 `main/player.py` 里的 `Player`，实现对战循环用到的接口（`gen_action`、`gen_switch`）。想把决策逻辑和玩家类分开，可以参考 `SmartPlayer`：它把决策交给 `self.ai`。
 2. 在 `main/game.py` 里注册：加进 `build_ai()`，并在 `AI_LEVEL` 的注释里写上。只在实验里用的话，也可以直接把它放进 `Game` 的 `players`。任何 `Player` 子类都能在基准里用 `--a your_module:YourClass` 来跑。
-3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。
+3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。预置队伍按编号属于一个分级（`lib/read_team.py` 的 `PRESET_TIERS`）；自己加的文件，编号不在任何一段里就不属于任何分级，按编号能用，工具的随机配对不用它（会打印一行提示）。
 
 想改现有 AI 的行为，不必新写一个类。常量都在各自文件的顶部：`ai/smart_ai/brain.py`、`ai/genius_ai/belief.py`、`ai/genius_ai/brain.py`；和性格有关的在 `ai/genius_ai/temperament.py`，也可以用关键字参数只替换其中一项。
 

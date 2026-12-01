@@ -26,6 +26,14 @@ def game_score(result, seat):
     return (0.5 if result['winner'] is None else float(result['winner'] == seat)), False
 
 
+def team_pairs(ids, count, seed):
+    """``count`` team pairs with an engine seed each, for the paired evaluation: both teams of
+    a pair are presets of one tier."""
+    from lib.read_team import pool_of_one_tier
+    rng = random.Random(seed)
+    return [(rng.sample(pool_of_one_tier(rng, ids), 2), rng.randrange(1 << 30)) for _ in range(count)]
+
+
 def compare_selected(report, pair_scores, reference, candidate):
     """Report an explicitly named comparison, independent of model order."""
     comparison = {}
@@ -64,9 +72,7 @@ def main():
     from ai.league import run_jobs
     directory = Path(args.out)
     directory.mkdir(parents=True, exist_ok=True)
-    ids = usable_team_ids()
-    rng = random.Random(args.seed)
-    pairs = [(rng.sample(ids, 2), rng.randrange(1 << 30)) for _ in range(args.games // 2)]
+    pairs = team_pairs(usable_team_ids(), args.games // 2, args.seed)
     spec = 'ai.neural.player:NetPlayer'
     report = {'seed': args.seed, 'games_per_opponent': args.games,
               'note': 'Fresh evaluation seeds; preset teams overlap training. Failures score zero.',

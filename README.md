@@ -86,9 +86,12 @@ You will be prompted to select a mode:
 Mode `1` opens the battle window and its setup dialog:
 
 - **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`. It applies to the battle that starts; Rematch asks again.
+- **Tier**: the tier of the game, `OU`, `Ubers` or `UU`, chosen first. The presets on offer, a random team and the computer's team all come from it. A team loaded from a file or pasted in is played as given, with the computer's team drawn from the tier chosen. The tiers follow the collections the presets came from, not a ban list (71 presets carry a species Showdown bans in their tier: `docs/PENDING_ISSUES.md`, issue 90).
 - **Team**: a Showdown export file, Showdown text pasted in, a preset from `team/`, or a random preset. The preview shows what the engine loads for each of the six: item, ability, nature, effort values and moves, followed by a warning for anything the rules do not allow (say 756 EVs on one Pokémon); a warning does not stop the battle.
 
 The dialog comes back with the last choice, so the next battle, a rematch included, starts from the team and the opponent used before. Cancelling it before the first battle quits; later it only closes the dialog.
+
+Outside the dialog a game is of one tier as well: in the `test` mode both AIs play teams of one tier drawn at random, and a team named by its preset number decides the tier of the game (`Game.give_tier`).
 
 ### Online play
 
@@ -102,11 +105,11 @@ The dialog comes back with the last choice, so the next battle, a rematch includ
 
 3. Each player runs `python run.py`, chooses **PVP online** (`2`), and connects using the host address and credentials as required by your deployment.
 
-The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings.
+The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings. The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the row its player picked (pending issue 89).
 
 ### Local two-player (advanced)
 
-Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `main/client.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it.
+Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `main/client.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
 
 ### Built-in AIs (offline)
 

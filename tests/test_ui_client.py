@@ -191,7 +191,7 @@ class BattleSetupFlowTests(unittest.TestCase):
         with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
             ui = _make_ui(online=False)
         self.assertEqual(ui.client.local_battles, [(TeamChoice(mode='random'), 'smart', False)])
-        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': True}])
+        self.assertEqual(_StubTeamDialog.asked, [{'choose_opponent': True, 'tier': None}])   # no tier decided yet
 
     def test_a_window_that_should_not_ask_starts_nothing(self):
         with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):

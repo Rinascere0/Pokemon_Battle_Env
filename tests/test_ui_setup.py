@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tests for what a player sets up before a battle (docs/plans/UI_UX_REVIEW.md, items
-11 and 12): the setup dialog (a team pasted in, the full preview, how strong the
-opponent is, the last choice remembered) and the local battle started from it.
+11 and 12): the setup dialog (the tier of the game, a team pasted in, the full preview,
+how strong the opponent is, the last choice remembered) and the local battle started
+from it.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
@@ -12,6 +13,7 @@ import re
 import shutil
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -22,11 +24,13 @@ from PyQt5.QtWidgets import QApplication, QMessageBox
 
 import main.game as game_mod
 from main import team_selection
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+from lib.read_team import (TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet,
+                           preset_team_path, preset_tier)
 from main.client import Client
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
 from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog, describe_team
 from main.ui_player import myPlayer
+from tests.test_tiers import pin_random_tier, tiers_of
 
 # the same set six times: enough for the parser, and every line of it is known
 ONE_SET = (
@@ -149,7 +153,8 @@ class SetupDialogTests(unittest.TestCase):
         self.assertIn('@ Choice Scarf', self.preview)
         self.assertIn('Earthquake / U-turn / Stone Edge / Stealth Rock', self.preview)
         self.assertEqual(self.accept(dlg),
-                         BattleSetup(team=TeamChoice(mode='text', showdown_text=TEAM_TEXT), ai_level='genius'))
+                         BattleSetup(team=TeamChoice(mode='text', showdown_text=TEAM_TEXT, tier='ou'),
+                                     ai_level='genius'))
 
     def test_what_the_rules_do_not_allow_is_warned_about_but_not_refused(self):
         """A team the engine can load but the rules do not allow: the preview says so, after what
@@ -161,16 +166,19 @@ class SetupDialogTests(unittest.TestCase):
         self.assertTrue(self.preview.startswith('解析成功（6 只）:'))           # no "已通过合法性检查"
         self.assertIn('Earthquake / U-turn / Stone Edge / Stealth Rock', self.preview)
         self.assertEqual(self.preview.count('合法性警告: Landorus-Therian: 756 total EVs'), 6)
-        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='text', showdown_text=over_budget))
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='text', showdown_text=over_budget, tier='ou'))
 
     def test_every_preset_is_read_by_its_number_and_passes_the_check(self):
-        """The dialog finds each ``team/NNN_slug.txt`` by its number, and no preset trips the check."""
+        """Tier by tier, the dialog finds each ``team/NNN_slug.txt`` by its number, and no
+        preset trips the check."""
         dlg = self.dialog(choose_opponent=False)
-        for tid in list_preset_team_ids():
-            dlg.combo_preset.setCurrentIndex(dlg.combo_preset.findData(tid))
-            self.assertEqual(dlg.combo_preset.currentData(), tid)
-            self.assertTrue(self.preview.startswith('解析成功（6 只），已通过合法性检查:'), tid)
-        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='preset', preset_id=tid))
+        for tier in TIERS:
+            dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData(tier))
+            for tid in list_preset_team_ids(tier):
+                dlg.combo_preset.setCurrentIndex(dlg.combo_preset.findData(tid))
+                self.assertEqual(dlg.combo_preset.currentData(), tid)
+                self.assertTrue(self.preview.startswith('解析成功（6 只），已通过合法性检查:'), tid)
+            self.assertEqual(self.accept(dlg).team, TeamChoice(mode='preset', preset_id=tid, tier=tier))
 
     def test_text_that_does_not_parse_is_shown_and_refused(self):
         dlg = self.dialog(choose_opponent=True)
@@ -195,13 +203,13 @@ class SetupDialogTests(unittest.TestCase):
         combo.setCurrentIndex(combo.findData('alpha'))
         offered.choose('random')
         self.assertEqual(self.accept(offered),
-                         BattleSetup(team=TeamChoice(mode='random'), ai_level='alpha'))
+                         BattleSetup(team=TeamChoice(mode='random', tier='ou'), ai_level='alpha'))
 
         plain = self.dialog(choose_opponent=False)          # online: the opponent is a person
         self.assertEqual(plain.windowTitle(), '选择队伍')
         self.assertIsNone(plain.combo_opponent)
         plain.choose('random')
-        self.assertEqual(self.accept(plain), BattleSetup(team=TeamChoice(mode='random'), ai_level=None))
+        self.assertEqual(self.accept(plain), BattleSetup(team=TeamChoice(mode='random', tier='ou'), ai_level=None))
 
     def test_the_last_choice_comes_back(self):
         first = self.dialog(choose_opponent=True)
@@ -228,7 +236,73 @@ class SetupDialogTests(unittest.TestCase):
         second = self.dialog(choose_opponent=True)
         self.assertEqual(second._mode(), 'preset')
         self.assertEqual(second.combo_preset.currentData(), tid)
-        self.assertEqual(self.accept(second).team, TeamChoice(mode='preset', preset_id=tid))
+        self.assertEqual(self.accept(second).team, TeamChoice(mode='preset', preset_id=tid, tier=preset_tier(tid)))
+
+    def test_the_tier_decides_which_presets_are_listed(self):
+        """The tier is chosen first: the presets on offer are those of that tier, and the random
+        page says its teams come from it."""
+        dlg = self.dialog(choose_opponent=True)
+        self.assertEqual([dlg.combo_tier.itemData(i) for i in range(dlg.combo_tier.count())], list(TIERS))
+        for tier in TIERS:
+            dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData(tier))
+            listed = [dlg.combo_preset.itemData(i) for i in range(dlg.combo_preset.count())]
+            self.assertEqual(listed, list_preset_team_ids(tier), tier)
+            self.assertTrue(all(preset_tier(tid) == tier for tid in listed), tier)
+            self.assertIn(TIER_LABELS[tier], dlg.lbl_random.text())
+        dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('uu'))
+        dlg.choose('preset')
+        self.assertEqual(dlg.combo_preset.count(), 110)                 # the UU collection, 392-501
+        self.assertTrue(self.preview.startswith('解析成功（6 只），已通过合法性检查:'))
+
+    def test_every_way_to_get_a_team_carries_the_tier_chosen(self):
+        dlg = self.dialog(choose_opponent=True)
+        dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('uu'))
+        dlg.choose('random')
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='random', tier='uu'))
+        dlg.choose('paste')
+        dlg.txt_paste.setPlainText(TEAM_TEXT)
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='text', showdown_text=TEAM_TEXT, tier='uu'))
+        dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('ubers'))
+        dlg.choose('preset')
+        self.assertEqual(self.accept(dlg).team,
+                         TeamChoice(mode='preset', preset_id=list_preset_team_ids('ubers')[0], tier='ubers'))
+
+    def test_the_tier_is_remembered(self):
+        first = self.dialog(choose_opponent=True)
+        first.combo_tier.setCurrentIndex(first.combo_tier.findData('ubers'))
+        first.combo_preset.setCurrentIndex(first.combo_preset.findData(161))
+        self.assertEqual(self.accept(first).team, TeamChoice(mode='preset', preset_id=161, tier='ubers'))
+
+        second = self.dialog(choose_opponent=True)
+        self.assertEqual(second.combo_tier.currentData(), 'ubers')
+        self.assertEqual(second.combo_preset.currentData(), 161)
+        self.assertTrue(all(preset_tier(tid) == 'ubers' for tid in
+                            [second.combo_preset.itemData(i) for i in range(second.combo_preset.count())]))
+
+        third = self.dialog(choose_opponent=True)             # a random team: only the tier is remembered
+        third.combo_tier.setCurrentIndex(third.combo_tier.findData('ubers'))
+        third.choose('random')
+        self.assertEqual(self.accept(third).team, TeamChoice(mode='random', tier='ubers'))
+        fourth = self.dialog(choose_opponent=True)
+        self.assertEqual((fourth._mode(), fourth.combo_tier.currentData()), ('random', 'ubers'))
+
+    def test_settings_from_before_there_were_tiers_take_the_tier_of_the_last_preset(self):
+        self.settings.setValue('team/mode', 'preset')
+        self.settings.setValue('team/preset', '500')                    # a UU team, and no tier remembered
+        self.settings.sync()
+        dlg = self.dialog(choose_opponent=True)
+        self.assertEqual(dlg.combo_tier.currentData(), 'uu')
+        self.assertEqual(dlg.combo_preset.currentData(), 500)
+
+    def test_a_tier_that_is_already_decided_is_kept(self):
+        """Local two-player: the second player sets up in the tier the first chose."""
+        dlg = self.dialog(choose_opponent=False, tier='uu')
+        self.assertEqual(dlg.combo_tier.currentData(), 'uu')
+        self.assertFalse(dlg.combo_tier.isEnabled())
+        listed = [dlg.combo_preset.itemData(i) for i in range(dlg.combo_preset.count())]
+        self.assertEqual(listed, list_preset_team_ids('uu'))
+        dlg.choose('random')
+        self.assertEqual(self.accept(dlg).team, TeamChoice(mode='random', tier='uu'))
 
     def test_a_file_is_read_and_remembered(self):
         path = os.path.join(tempfile.mkdtemp(), 'team.txt')
@@ -243,7 +317,7 @@ class SetupDialogTests(unittest.TestCase):
             first.btn_browse.click()
         self.assertEqual(first.lbl_file.text(), path)
         self.assertIn('解析成功', self.preview)
-        self.assertEqual(self.accept(first).team, TeamChoice(mode='text', showdown_text=TEAM_TEXT))
+        self.assertEqual(self.accept(first).team, TeamChoice(mode='text', showdown_text=TEAM_TEXT, tier='ou'))
 
         second = self.dialog(choose_opponent=False)
         self.assertEqual(second._mode(), 'file')
@@ -361,6 +435,62 @@ class LocalBattleTests(unittest.TestCase):
         self.assertIsInstance(human, myPlayer)
         self.assertTrue(human._team_configured)
         self.assertEqual(human._team_load_mode, 'preset')
+
+    @quiet
+    def test_the_computer_plays_a_team_of_the_players_tier(self):
+        """Against the computer the game is of the human's tier, whatever way the human's team
+        came by: the opponent's random team is one of that tier's presets.  A game that fell
+        back to a random tier would be dealt Ubers or UU in two of the three rounds here."""
+        client = self.client()
+        with pin_random_tier(other_than=None):                 # a drawn tier always comes out OU
+            for tier in TIERS:
+                for choice in (TeamChoice(mode='preset', preset_id=list_preset_team_ids(tier)[-1], tier=tier),
+                               TeamChoice(mode='random', tier=tier)):
+                    client.start_local_battle(choice, 'random', rematch=client.game is not None)
+                    game = client.game
+                    self.once_teams_are_loaded(game)
+                    computer, human = game.players
+                    self.assertEqual((game.match_tier, computer.team_tier, human.team_tier), (tier,) * 3, choice)
+                    self.assertEqual(tiers_of(computer.pkms), [tier], choice)
+                    self.assertEqual(tiers_of(human.pkms), [tier], choice)
+
+    @quiet
+    def test_in_local_two_player_the_second_player_sets_up_in_the_tier_of_the_first(self):
+        """``run_client_2p``: the game is of the tier the first player chose, and the second
+        player's setup is given that tier."""
+        import main.client as client_mod
+        windows = []
+        case = self
+
+        class Window(object):
+            """A player's window: asked for its setup, it takes a random team of the tier given."""
+
+            def __init__(self, client, uid, ask_setup=False):
+                self.client, self.uid, self.asked = client, uid, None
+                windows.append(self)
+                case.addCleanup(case.stop, client)           # whatever fails, the game is shut down
+
+            def ask_battle_setup(self, choose_opponent=True, tier=None):
+                self.asked = (choose_opponent, tier)
+                return BattleSetup(team=TeamChoice(mode='random', tier=tier or 'uu'), ai_level=None)
+
+        def exec_():                                     # the application loop, ended once the teams are dealt
+            LocalBattleTests.once_teams_are_loaded(windows[0].client.game)
+            return 0
+
+        loop = types.SimpleNamespace(exec_=exec_)
+        with patch.object(client_mod, 'Client_UI', Window), \
+                patch.object(client_mod, 'QApplication', lambda argv: loop), \
+                pin_random_tier(other_than='uu'), \
+                contextlib.redirect_stdout(io.StringIO()):
+            client_mod.run_client_2p()
+        self.assertEqual([window.asked for window in windows], [(False, None), (False, 'uu')])
+        game = windows[0].client.game
+        self.assertEqual((game.play_mode, game.match_tier), ('2p', 'uu'))
+        for window in windows:
+            human = game.players[window.uid]
+            self.assertEqual((human._team_tier, human.team_tier), ('uu', 'uu'))
+            self.assertEqual(tiers_of(human.pkms), ['uu'])
 
     @quiet
     def test_a_rematch_stops_the_old_battle_and_builds_the_new_one(self):

@@ -3,7 +3,7 @@ import copy
 
 from lib.const import *
 from threading import Thread
-from lib.read_team import read_team, read_team_by_id, parse_team_sheet
+from lib.read_team import read_team, read_team_by_id, parse_team_sheet, preset_tier
 
 from main.player import Player
 
@@ -89,7 +89,7 @@ class UI_Player(Player):
 
     # Change tid into your own team name!
     def set_team(self):
-        self.load_team(read_team(tid=0))
+        self.load_team(self.random_preset_team())
 
 
 class myPlayer(UI_Player):
@@ -100,6 +100,8 @@ class myPlayer(UI_Player):
         self._team_load_mode = None
         self._team_preset_id = None
         self._team_showdown_text = None
+        # the tier chosen in the setup dialog: the game is asked to be of it (``team_tiers``)
+        self._team_tier = None
 
     def apply_team_choice(self, choice):
         """由客户端 UI 在开局前注入（离线）；在线由 apply_team_wire_to_my_player 设置。"""
@@ -115,7 +117,15 @@ class myPlayer(UI_Player):
             self._team_load_mode = 'random'
             self._team_preset_id = None
             self._team_showdown_text = None
+        self._team_tier = getattr(choice, 'tier', None)
         self._team_configured = True
+
+    def team_tiers(self):
+        """The preset the player chose names the tier of the game; a random team, or a custom
+        one, asks for the tier chosen in the dialog."""
+        if self._team_load_mode == 'preset' and self._team_preset_id is not None:
+            return preset_tier(self._team_preset_id), None
+        return None, self._team_tier
 
     def set_team(self):
         if self._team_load_mode == 'text' and self._team_showdown_text:
@@ -123,7 +133,7 @@ class myPlayer(UI_Player):
         elif self._team_load_mode == 'preset' and self._team_preset_id is not None:
             self.load_team(read_team_by_id(self._team_preset_id))
         else:
-            self.load_team(read_team(tid=0))
+            self.load_team(read_team(tid=0, tier=self.team_tier or self._team_tier))
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
 
