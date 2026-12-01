@@ -7,10 +7,10 @@
 ## 2026-12-01 — 网页客户端
 
 - **做了什么**：桌面客户端的对战窗口搬进了浏览器，人机对战、联机、回放三种模式都能在网页里玩，界面和操作照着桌面客户端做。引擎不在浏览器里跑：人机对战由服务器替页面打，联机走一条网关到原来的对战服务器，桌面客户端和网页在联机里遇到的是同一个服务器。跟着把对战服务器查了一遍，修掉一批联机的问题，它第一次有了测试。
-- **在哪**：页面在 `web/`（`battle.js`、`format.js`、`pbe.js`、`net.js`、`dialogs.js`、`app.js`），服务器一侧在 `main/web_server.py`，对战服务器在 `main/server.py`；测试在 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`。说明在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
-- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python main/web_server.py`）。界面这一份逻辑从此有两份实现（`main/client_ui.py` 和 `web/`），改一处要看另一处，对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
-- **PR**：#27（网页客户端），#26（对战服务器的修复）。
-- **还差什么**：页面的对战设置对话框还是 #25 重做桌面端之前的样子（待修清单第 92 条）；没有观战和棋谱列表（第 94 条）；是明文的 HTTP，服务器不检查 Host，放到不可信的网络上之前前面要加 TLS（第 93 条）；重连时已经答过的出招会再问一遍（第 95 条）。只在无头 Chromium 里验证过，别的浏览器、Windows、触屏都没有看过。
+- **在哪**：页面在 `web/`（`battle.js`、`format.js`、`pbe.js`、`net.js`、`dialogs.js`、`setup.js`、`app.js`），服务器一侧在 `main/web_server.py`，对战服务器在 `main/server.py`；测试在 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`。说明在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
+- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python main/web_server.py`）。界面这一份逻辑从此有两份实现（`main/client_ui.py` 和 `web/`），改一处要看另一处：#29 起规则是两边在同一个 PR 里一起改（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1），对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
+- **PR**：#27（网页客户端），#26（对战服务器的修复），#29（对战设置按 #25 重做后的桌面端移植过来，手机布局和触屏）。
+- **还差什么**：没有观战和棋谱列表（第 94 条）；是明文的 HTTP，服务器不检查 Host，放到不可信的网络上之前前面要加 TLS（第 93 条）；重连时已经答过的出招会再问一遍（第 95 条）；高不过 560 的窗口里悬停出来的配置浮层盖住旁边的卡片（第 97 条）。只在无头 Chromium 里验证过，手机尺寸和触屏是 #29 起在它的模拟里走的；别的浏览器和真机没有看过。
 
 ## 2026-11-29 — 自博弈强化学习
 
