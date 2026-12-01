@@ -6,6 +6,20 @@
 
 ## 2026-12-01
 
+### #24 — Play every game between teams of one tier, with the tier chosen first in the setup dialog
+
+**一局只用一个分级**（新功能；测试在 `tests/test_tiers.py`，新增 28 个，`tests/test_ui_setup.py` 新增 7 个、改写 6 个，`tests/test_ui_client.py` 改了 1 处断言）
+
+- 用法：人机模式的开局设置对话框最上面多一行"分级"（OU、Ubers、UU），先选它。"预置队伍"只列这个分级的队伍，"随机队伍"从这里抽，电脑对手的随机队伍也从这里抽。自定义队伍（文件、粘贴）照给定的打。代码里 `read_team(tid=0, tier='uu')` 只在 UU 里抽。
+- 对局怎么定分级：发队伍之前 `Game.give_tier` 先定分级，之后双方的随机队伍都只从这里抽（`Player.team_tier`、`Player.random_preset_team()`）。顺序是：有人按编号指定了预置队伍，就用那套队伍的分级；否则用给随机队伍选的分级（先入座的一方优先）；都没有就随机抽一个。所以 AI 对 AI 的每一局也是同一分级，一方的随机队伍跟着另一方按编号指定的队伍走。两边各按编号指定了不同分级的预置队伍时，两支都照选的打。
+- 分级按队伍集划分（`lib/read_team.py` 的 `PRESET_TIERS`）：001–152 是 OU（001–051 和 152 是项目原有队伍），153–391 是 Ubers，392–501 是 UU。跟的是队伍来自哪个队伍集，不是禁用表：按 Showdown 最终的第七世代分级，OU 的 152 套里有 42 套、UU 的 110 套里有 29 套带着所在分级禁用的宝可梦，记在待修清单第 90 条。自己往 `team/` 里加的文件，编号不在这三段里就不属于任何分级：按编号能加载，但不在对话框任何分级的列表里，工具的随机配对也不用它。
+- 同机双人和联机：同机双人（`run_client_2p`）的对局是先选的玩家定的分级，第二个玩家的对话框开在这个分级上、不能改。联机时队伍串带着分级（`RANDOM|分级`、`TEXT|分级|base64`，`PRESET|编号` 的分级按编号算），服务器照旧把队伍串装到座位上，对局按上面同一条规则定分级，`main/server.py` 没有改。服务器的配对本身还是先到先配，记在待修清单第 89 条：两个不同分级的预置队伍会遇上，后入座一方的随机队伍跟的是对局的分级，不一定是他自己选的。
+- 工具：随机配的两支队伍是同一分级的（`pool_of_one_tier`）：`ai/arena.py`、`ai/league.py`、`ai/neural/collect.py`、`ai/neural/compare_runs.py`、`ai/neural/selfplay.py`（训练的对局和评估）。队伍池只有一个分级时不为分级多抽随机数，配出来的对局和以前逐局相同；`--teams` 给了队伍照给的打。`usable_team_ids()` 不再返回不属于任何分级的预置。
+- 接口：`read_team(tid=0, tier=…)`、`list_preset_team_ids(tier=…)`、`preset_tier`；`Player.team_tiers()`（玩家类说出自己对分级的要求）、`Game.give_tier()` 和 `Game.match_tier`；`TeamChoice.tier`；`TeamChoice.to_wire()` 的三种串（旧串照样能读）；`TeamSelectionDialog(tier=…)`、`Client_UI.ask_battle_setup(tier=…)`；`compare_runs.team_pairs`。按编号加载队伍不变，`read_team(tid=0)` 不给分级时仍在全部预置里抽。
+- 有意改变的行为：对局里的随机队伍不再跨分级，工具在默认队伍池上的随机配对也是。队伍给定的对局（录下的每一局、回放、语料）和以前相同：`SyncGame` 只在有玩家自己选队伍时才定分级。根 `README.md`、`CLAUDE.md` 和 `docs/ai/README.md` 相应改了。
+- 验证：L3（动了 `Player` 基类、对局流程里发队伍之前的一步和队伍串）。全套 452 个通过（`master` 自己 417 个），冒烟 1a、1b、2a、2b、3 通过。新用例放到 `master` 的代码上跑：`tests/test_tiers.py` 28 个没有一个通过，新版 `tests/test_ui_setup.py` 在那边导入不了。变异检查 24 项，每项撤掉一个决定，都有对应用例失败（其中 4 项失败的用例比我预计的少，核对后是预期写错，不是用例漏）。语料在 `master` 和本次提交上各录一份、逐局比对，全部相同：随机和旧 AI 在原有 49 套上 300 局；策略 AI 对旧 AI 24 局（固定时间预算，含决策和评分）；两个随机 AI 在 110 套 UU 上 2000 局；两个旧 AI 在 238 套 Ubers 上 2000 局；随机对旧 AI 在 152 套 OU 上 1000 局。有意改变的那部分单独看过：默认队伍池（全部 500 套）上随机对旧 AI 300 局，`master` 有 183 局两边不同分级，这里是 0（OU 89、UU 111、Ubers 100）。
+- 没有验证的：界面只跑了离屏测试和离屏渲染，Windows 上的观感请过一遍；联机没有实际跑过（这台机器没有 Redis，服务器也没有测试；服务器拿到两个队伍串之后做的事，由 `tests/test_tiers.py` 照 `verify_client` 的调用方式测了）；`compare_runs.py`、`selfplay.py` 没有按命令行跑（配对有单元测试）。
+
 ### #23 — Import the UU team collection as presets 392-501
 
 **预置队伍从 390 套变成 500 套**（2026-11-30 收集的 gen7uu 队伍：Smogon 论坛五个 UU 帖子里链接到的 pokepast.es 粘贴 97 套，data.pkmn.cc 的样本队伍列表 13 套；回归测试在 `tests/test_read_team.py`，新增 1 个、改写 1 个）
