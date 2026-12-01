@@ -1,0 +1,397 @@
+# -*- coding: utf-8 -*-
+"""The look of the battle setup dialog: its colours, fonts, drawn icons and style sheet.
+
+The theme is "Midnight Arena": dark blue-grey surfaces, the type colours only on tags
+and accents.  The tokens are kept apart from the widgets (``TOKENS``), so the battle
+window can share them later; nothing here touches that window's own style sheet.
+"""
+import math
+
+from PyQt5.QtCore import QPointF, QRectF, Qt
+from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+
+from lib.const import Color as TYPE_RGB       # 'r, g, b' per type: what the battle window colours its move buttons with
+
+TOKENS = {
+    'background': '#111722',    # the window
+    'surface': '#1B2230',       # panels
+    'card': '#252D3B',          # cards and controls
+    'border': '#354052',
+    'accent': '#729FF2',        # selection, focus
+    'text': '#E6EBF4',
+    'muted': '#96A2B5',         # secondary text
+    'hover': '#304057',
+    'success': '#64C69A',
+    'warning': '#E2BE68',
+    'danger': '#DC7079',
+    'special': '#AD91E9',
+    # Not in the design's table.  White text on the accent blue does not reach a
+    # contrast of 4.5 (2.6), so the primary button is this deeper blue: 6.0, and 4.8
+    # and 7.4 for its hover and press colours.
+    'primary': '#3558D6',
+    'primary_hover': '#4568E8',
+    'primary_pressed': '#2F4CB8',
+}
+
+# text colours of the design that are not tokens: what goes on a primary button, and the
+# two a type tag chooses between
+_ON_PRIMARY = '#FFFFFF'
+_ON_TYPE_DARK = '#0E1118'
+_ON_TYPE_LIGHT = '#F4F6FC'
+
+UI_FONT_STACK = ('"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", '
+                 '"Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif')
+MONO_FONT_STACK = '"Cascadia Mono", "JetBrains Mono", Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace'
+
+
+def t(name):
+    """A token's colour."""
+    return TOKENS[name]
+
+
+def rgba(hex_color, alpha):
+    """``hex_color`` with an alpha from 0 to 1, as a style sheet colour."""
+    return 'rgba(%d, %d, %d, %s)' % (
+        int(hex_color[1:3], 16), int(hex_color[3:5], 16), int(hex_color[5:7], 16), round(alpha, 3))
+
+
+def _luminance(hex_color):
+    values = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in values]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(first, second):
+    """WCAG contrast ratio of two colours, 1 (the same) to 21 (black on white)."""
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def type_color(type_name):
+    """The colour of a type, from the engine's own table (``lib.const.Color``)."""
+    rgb = TYPE_RGB[str(type_name).lower()]
+    return '#%02X%02X%02X' % tuple(int(part) for part in rgb.split(','))
+
+
+def text_on(hex_color):
+    """Dark or light text, whichever reads better on ``hex_color``."""
+    if contrast(_ON_TYPE_DARK, hex_color) >= contrast(_ON_TYPE_LIGHT, hex_color):
+        return _ON_TYPE_DARK
+    return _ON_TYPE_LIGHT
+
+
+# ---- icons -------------------------------------------------------------------
+# Drawn rather than taken from a font, so they look the same on every desktop.
+
+_ICON_CACHE = {}
+
+
+def icon(kind, color, size=16):
+    """A ``size`` × ``size`` icon in ``kind`` (see ``draw_icon``) drawn in ``color``."""
+    key = (kind, color, size)
+    pixmap = _ICON_CACHE.get(key)
+    if pixmap is None:
+        pixmap = QPixmap(size * 2, size * 2)            # drawn at twice the size: crisp when scaled down
+        pixmap.fill(Qt.transparent)
+        pixmap.setDevicePixelRatio(2.0)
+        painter = QPainter(pixmap)
+        try:
+            draw_icon(painter, kind, color, float(size))
+        finally:
+            painter.end()
+        _ICON_CACHE[key] = pixmap
+    return pixmap
+
+
+def draw_icon(painter, kind, color, size):
+    """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
+    origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
+    export, dice, lock."""
+    s = float(size)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setBrush(Qt.NoBrush)
+    pen = QPen(QColor(color), s * 0.1)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+    point = lambda x, y: QPointF(x * s, y * s)
+    if kind == 'check':
+        painter.drawPolyline(QPolygonF([point(0.2, 0.54), point(0.43, 0.77), point(0.82, 0.28)]))
+    elif kind == 'cross':
+        painter.drawLine(point(0.28, 0.28), point(0.72, 0.72))
+        painter.drawLine(point(0.72, 0.28), point(0.28, 0.72))
+    elif kind == 'warning':
+        painter.drawPolygon(QPolygonF([point(0.5, 0.13), point(0.9, 0.85), point(0.1, 0.85)]))
+        painter.drawLine(point(0.5, 0.37), point(0.5, 0.59))
+        painter.drawPoint(point(0.5, 0.72))
+    elif kind == 'info':
+        painter.drawEllipse(QRectF(point(0.14, 0.14), point(0.86, 0.86)))
+        painter.drawPoint(point(0.5, 0.33))
+        painter.drawLine(point(0.5, 0.46), point(0.5, 0.69))
+    elif kind == 'search':
+        painter.drawEllipse(QRectF(point(0.14, 0.14), point(0.62, 0.62)))
+        painter.drawLine(point(0.55, 0.55), point(0.86, 0.86))
+    elif kind in ('star', 'star_outline'):
+        points = []
+        for i in range(10):
+            angle = math.radians(-90 + 36 * i)
+            radius = 0.46 if i % 2 == 0 else 0.2
+            points.append(point(0.5 + radius * math.cos(angle), 0.52 + radius * math.sin(angle)))
+        if kind == 'star':
+            painter.setBrush(QColor(color))
+            pen.setWidthF(0)
+            painter.setPen(pen)
+        painter.drawPolygon(QPolygonF(points))
+    elif kind == 'refresh':
+        pen.setWidthF(s * 0.11)
+        painter.setPen(pen)
+        painter.drawArc(QRectF(point(0.16, 0.16), point(0.84, 0.84)), 30 * 16, 290 * 16)
+        painter.setBrush(QColor(color))
+        painter.setPen(Qt.NoPen)
+        tip = point(0.5, 0.08)
+        painter.drawPolygon(QPolygonF([tip, point(0.34, 0.27), point(0.66, 0.27)]))
+    elif kind == 'copy':
+        painter.drawRoundedRect(QRectF(point(0.36, 0.36), point(0.86, 0.86)), s * 0.08, s * 0.08)
+        painter.drawPolyline(QPolygonF([point(0.14, 0.62), point(0.14, 0.22), point(0.14, 0.14),
+                                        point(0.64, 0.14)]))
+    elif kind == 'export':
+        painter.drawPolyline(QPolygonF([point(0.14, 0.6), point(0.14, 0.86), point(0.86, 0.86),
+                                        point(0.86, 0.6)]))
+        painter.drawLine(point(0.5, 0.72), point(0.5, 0.14))
+        painter.drawPolyline(QPolygonF([point(0.32, 0.32), point(0.5, 0.14), point(0.68, 0.32)]))
+    elif kind == 'dice':
+        painter.drawRoundedRect(QRectF(point(0.13, 0.13), point(0.87, 0.87)), s * 0.18, s * 0.18)
+        painter.setBrush(QColor(color))
+        painter.setPen(Qt.NoPen)
+        for x, y in ((0.33, 0.33), (0.5, 0.5), (0.67, 0.67)):
+            painter.drawEllipse(QRectF(point(x - 0.07, y - 0.07), point(x + 0.07, y + 0.07)))
+    elif kind == 'lock':
+        painter.drawRoundedRect(QRectF(point(0.2, 0.46), point(0.8, 0.88)), s * 0.08, s * 0.08)
+        painter.drawArc(QRectF(point(0.33, 0.12), point(0.67, 0.58)), 0, 180 * 16)
+    else:
+        raise ValueError('unknown icon: %r' % (kind,))
+
+
+# ---- the style sheet ---------------------------------------------------------
+
+def _type_tag_rules():
+    """One rule per type: a tag of that type in the engine's colour for it, with the text
+    colour that reads better on it."""
+    return '\n'.join(
+        '    QLabel#TypeTag[type="%s"] { background-color: %s; color: %s; }' % (name, type_color(name), text_on(type_color(name)))
+        for name in TYPE_RGB)
+
+
+def stylesheet():
+    """The style sheet of the setup dialog.  Set it on the dialog: it reaches every child."""
+    bg, surface, card, border = t('background'), t('surface'), t('card'), t('border')
+    accent, text, muted, hover = t('accent'), t('text'), t('muted'), t('hover')
+    return f"""
+    QDialog#SetupRoot {{
+        background-color: {bg};
+        color: {text};
+        font-family: {UI_FONT_STACK};
+        font-size: 10pt;
+    }}
+    QLabel {{ background: transparent; }}
+
+    /* header and footer */
+    QFrame#SetupHeader {{ background: transparent; border: none; }}
+    QLabel#SetupTitle {{ color: {text}; font-size: 15pt; font-weight: 600; }}
+    QLabel#SetupSubtitle {{ color: {muted}; font-size: 9pt; }}
+    QLabel#GenBadge {{
+        color: {t('special')};
+        background-color: {rgba(t('special'), 0.12)};
+        border: 1px solid {rgba(t('special'), 0.4)};
+        border-radius: 11px;
+        padding: 3px 12px;
+        font-size: 8pt;
+        font-weight: 600;
+    }}
+    QFrame#SetupFooter {{ background: transparent; border: none; border-top: 1px solid {border}; }}
+    QLabel#SummaryChip {{
+        color: {muted};
+        background-color: {surface};
+        border: 1px solid {border};
+        border-radius: 11px;
+        padding: 3px 10px;
+        font-size: 9pt;
+    }}
+
+    /* the body */
+    QScrollArea#SetupBody, QScrollArea#ChipStrip {{ background: transparent; border: none; }}
+    QScrollArea#SetupBody > QWidget > QWidget, QScrollArea#ChipStrip > QWidget > QWidget {{ background: transparent; }}
+    QWidget#SetupBodyContent {{ background: transparent; }}
+    QFrame#SidePanel {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; }}
+    QLabel#SectionTitle {{ color: {text}; font-size: 10pt; font-weight: 600; }}
+    QLabel#FieldLabel {{ color: {muted}; }}
+    QLabel#FieldValue {{ color: {text}; }}
+    QLabel#FieldNote {{ color: {muted}; font-size: 8pt; }}
+    QLabel#PageTitle {{ color: {text}; font-size: 10pt; font-weight: 600; }}
+    QLabel#PageMeta {{ color: {muted}; font-size: 9pt; }}
+    QLabel#Hint {{ color: {muted}; font-size: 9pt; }}
+
+    /* buttons */
+    QPushButton {{
+        font-family: {UI_FONT_STACK};
+        font-size: 10pt;
+        border-radius: 7px;
+        padding: 5px 14px;
+        min-height: 20px;
+    }}
+    QPushButton:focus {{ border-color: {accent}; }}
+    QPushButton#PrimaryButton {{
+        color: {_ON_PRIMARY};
+        background-color: {t('primary')};
+        border: 1px solid {rgba('#FFFFFF', 0.22)};
+        font-weight: 600;
+        padding: 7px 22px;
+    }}
+    QPushButton#PrimaryButton:hover:enabled {{ background-color: {t('primary_hover')}; border-color: {rgba('#FFFFFF', 0.38)}; }}
+    QPushButton#PrimaryButton:pressed {{ background-color: {t('primary_pressed')}; }}
+    QPushButton#PrimaryButton:disabled {{
+        color: {rgba(text, 0.4)};
+        background-color: #2A3347;
+        border: 1px solid {border};
+    }}
+    QPushButton#SecondaryButton {{ color: {text}; background-color: {card}; border: 1px solid {border}; }}
+    QPushButton#SecondaryButton:hover:enabled {{ background-color: {hover}; border-color: #4A5A74; }}
+    QPushButton#SecondaryButton:pressed {{ background-color: #1E2532; }}
+    QPushButton#SecondaryButton:disabled {{ color: {rgba(muted, 0.45)}; background-color: transparent; border: 1px solid {border}; }}
+    QPushButton#GhostButton {{ color: {accent}; background-color: transparent; border: 1px solid transparent; padding: 3px 8px; }}
+    QPushButton#GhostButton:hover:enabled {{ color: {text}; background-color: {hover}; }}
+    QPushButton#Chip {{
+        color: {muted};
+        background-color: transparent;
+        border: 1px solid {border};
+        border-radius: 11px;
+        padding: 2px 10px;
+        font-size: 8pt;
+    }}
+    QPushButton#Chip:hover {{ color: {text}; border-color: #4A5A74; }}
+    QPushButton#Chip:checked {{ color: #E4EEFF; background-color: {rgba(accent, 0.18)}; border: 1px solid {accent}; }}
+    QPushButton#SourceItem {{ color: {text}; background-color: transparent; border: 1px solid transparent; text-align: left; padding: 8px 10px 8px 14px; }}
+    QPushButton#SourceItem:hover {{ background-color: {hover}; }}
+    QPushButton#SourceItem:checked {{
+        color: #FFFFFF;
+        background-color: {rgba(accent, 0.16)};
+        border: 1px solid {rgba(accent, 0.45)};
+        font-weight: 600;
+    }}
+    QPushButton#Segment {{ color: {muted}; background-color: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 10px; font-size: 8pt; }}
+    QPushButton#Segment:hover {{ color: {text}; }}
+    QPushButton#Segment:checked {{ color: {text}; background-color: {card}; border: 1px solid {border}; }}
+    QPushButton#IssueChip {{
+        color: #FFD9DC;
+        background-color: {rgba(t('danger'), 0.13)};
+        border: 1px solid {rgba(t('danger'), 0.55)};
+        border-radius: 11px;
+        padding: 2px 9px;
+        font-size: 8pt;
+    }}
+    QPushButton#IssueChip:hover {{ background-color: {rgba(t('danger'), 0.3)}; border-color: {t('danger')}; }}
+    QPushButton#IssueChip:focus {{ border-color: #FFB1B7; }}
+
+    /* inputs */
+    QLineEdit, QPlainTextEdit {{
+        color: {text};
+        background-color: {bg};
+        border: 1px solid {border};
+        border-radius: 8px;
+        selection-background-color: #3D5A99;
+    }}
+    QLineEdit {{ padding: 4px 10px; }}
+    QPlainTextEdit {{ padding: 8px; font-family: {MONO_FONT_STACK}; font-size: 9pt; }}
+    QLineEdit:hover, QPlainTextEdit:hover {{ border-color: #42526A; }}
+    QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {accent}; }}
+    QComboBox {{
+        color: {text};
+        background-color: {card};
+        border: 1px solid {border};
+        border-radius: 7px;
+        padding: 4px 26px 4px 10px;
+        min-height: 20px;
+    }}
+    QComboBox:hover {{ background-color: #2A3444; border-color: #4A5A74; }}
+    QComboBox:focus {{ border-color: {accent}; }}
+    QComboBox:disabled {{ color: {rgba(muted, 0.6)}; background-color: {surface}; }}
+    QComboBox::drop-down {{ border: none; width: 24px; }}
+    QComboBox::down-arrow {{ width: 0; height: 0; }}
+    QComboBox QAbstractItemView {{
+        color: {text};
+        background-color: {surface};
+        border: 1px solid #465571;
+        border-radius: 6px;
+        selection-background-color: {hover};
+        selection-color: {text};
+        outline: 0;
+        padding: 4px;
+    }}
+    QListView#PresetList {{ background-color: transparent; border: none; }}
+    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: #3B475C; border-radius: 3px; min-height: 28px; }}
+    QScrollBar::handle:vertical:hover {{ background: #4C5C76; }}
+    QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+    QScrollBar::handle:horizontal {{ background: #3B475C; border-radius: 3px; min-width: 28px; }}
+    QScrollBar::handle:horizontal:hover {{ background: #4C5C76; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+    QToolTip {{
+        color: {text};
+        background-color: #0D121B;
+        border: 1px solid #465571;
+        border-radius: 6px;
+        padding: 6px 8px;
+    }}
+
+    /* the preset browser */
+    QLabel#EmptyState {{ color: {muted}; font-size: 10pt; }}
+
+    /* file, paste and random */
+    QFrame#DropZone {{ background-color: {surface}; border: 2px dashed {border}; border-radius: 12px; }}
+    QFrame#DropZone:hover {{ background-color: #1F2838; border-color: #4A5A74; }}
+    QFrame#DropZone[drag="over"] {{ background-color: {rgba(accent, 0.12)}; border-color: {accent}; }}
+    QLabel#DropHint {{ color: {text}; font-size: 10pt; }}
+    QLabel#FilePath {{ color: {muted}; font-size: 9pt; }}
+    QFrame#InfoCard {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; }}
+    QLabel#InfoText {{ color: {text}; font-size: 10pt; }}
+
+    /* the preview */
+    QFrame#PreviewPanel {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; }}
+    QLabel#TeamName {{ color: {muted}; font-size: 9pt; }}
+    QFrame#PkmCard {{ background-color: {card}; border: 1px solid {border}; border-radius: 10px; }}
+    QFrame#PkmCard:hover {{ border-color: #53627C; }}
+    QFrame#PkmCard:focus {{ border-color: {accent}; }}
+    QFrame#PkmCard[state="active"] {{ background-color: #2B3652; border: 1px solid {accent}; }}
+    QFrame#PkmCard[state="error"] {{ border: 1px solid {t('danger')}; }}
+    QFrame#PkmCard[state="empty"] {{ background-color: transparent; border: 1px dashed {border}; }}
+    QLabel#PkmName {{ color: {text}; font-size: 10pt; font-weight: 600; }}
+    QLabel#PkmItem {{ color: {muted}; font-size: 9pt; }}
+    QLabel#PkmGender {{ color: {muted}; font-size: 9pt; }}
+    QLabel#PkmEmpty {{ color: {rgba(muted, 0.55)}; font-size: 9pt; }}
+    QLabel#TypeTag {{ border-radius: 4px; padding: 1px 6px; font-size: 8pt; font-weight: 600; }}
+{_type_tag_rules()}
+    QLabel#StatusText {{ font-weight: 600; }}
+    QLabel#StatusText[state="valid"] {{ color: {t('success')}; }}
+    QLabel#StatusText[state="invalid"] {{ color: #F0A3AA; }}
+    QLabel#StatusText[state="empty"] {{ color: {muted}; }}
+    QLabel#StatusText[state="unchecked"] {{ color: {t('warning')}; }}
+    QLabel#StatusNote, QLabel#StatusCount {{ color: {muted}; font-size: 8pt; }}
+    QLabel#ActionMessage {{ font-size: 9pt; }}
+    QLabel#ActionMessage[kind="info"] {{ color: {t('success')}; }}
+    QLabel#ActionMessage[kind="warn"] {{ color: {t('warning')}; }}
+    QLabel#ActionMessage[kind="danger"] {{ color: #F0A3AA; }}
+
+    /* the detail of one Pokémon */
+    QFrame#DetailPopover {{ background-color: {surface}; border: 1px solid #4A5A74; border-radius: 12px; }}
+    QLabel#DetailName {{ color: {text}; font-size: 12pt; font-weight: 600; }}
+    QLabel#DetailMeta {{ color: {muted}; font-size: 9pt; }}
+    QLabel#DetailKey {{ color: {muted}; font-size: 9pt; }}
+    QLabel#DetailValue {{ color: {text}; font-size: 9pt; }}
+    QLabel#DetailSection {{ color: {muted}; font-size: 8pt; font-weight: 600; }}
+    QLabel#MoveName {{ color: {text}; font-size: 9pt; font-weight: 600; }}
+    QLabel#MoveMeta {{ color: {muted}; font-size: 8pt; }}
+    QWidget#EvBars {{ font-size: 9pt; }}
+    QPushButton#IconButton {{ background-color: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px; min-height: 0; }}
+    QPushButton#IconButton:hover {{ background-color: {hover}; }}
+    """

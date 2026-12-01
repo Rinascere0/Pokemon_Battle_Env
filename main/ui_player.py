@@ -100,6 +100,9 @@ class myPlayer(UI_Player):
         self._team_load_mode = None
         self._team_preset_id = None
         self._team_showdown_text = None
+        # the preset the setup dialog drew for a random team: ``set_team`` plays it when the
+        # game is of its tier (the string a server hands around carries none)
+        self._team_drawn_id = None
         # the tier chosen in the setup dialog: the game is asked to be of it (``team_tiers``)
         self._team_tier = None
 
@@ -117,6 +120,7 @@ class myPlayer(UI_Player):
             self._team_load_mode = 'random'
             self._team_preset_id = None
             self._team_showdown_text = None
+        self._team_drawn_id = getattr(choice, 'preset_id', None) if self._team_load_mode == 'random' else None
         self._team_tier = getattr(choice, 'tier', None)
         self._team_configured = True
 
@@ -128,12 +132,19 @@ class myPlayer(UI_Player):
         return None, self._team_tier
 
     def set_team(self):
+        """The team chosen in the setup dialog.  A random team is drawn from the tier the game
+        dealt; the one the dialog drew and the player saw is played instead when the game is of
+        its tier.  It does not name the tier of the game (``team_tiers``), so a game whose tier
+        is another's, say the fixed team of an old AI, still gets a team of its own tier."""
+        tier = self.team_tier or self._team_tier
         if self._team_load_mode == 'text' and self._team_showdown_text:
             self.load_team(parse_team_sheet(self._team_showdown_text))
         elif self._team_load_mode == 'preset' and self._team_preset_id is not None:
             self.load_team(read_team_by_id(self._team_preset_id))
+        elif self._team_drawn_id is not None and preset_tier(self._team_drawn_id) == tier:
+            self.load_team(read_team_by_id(self._team_drawn_id))
         else:
-            self.load_team(read_team(tid=0, tier=self.team_tier or self._team_tier))
+            self.load_team(read_team(tid=0, tier=tier))
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
 

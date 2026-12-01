@@ -144,10 +144,12 @@ EOF
 
 ### 5.7 界面和联机
 
-`main/client_ui.py`、`main/client.py` 和 `main/team_selection.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py` 和 `tests/test_ui_setup.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示和开局的设置流程。`main/server.py`、`main/ui_player.py`、`main/login_diag.py` 没有自动化测试。动到了就：
+`main/client_ui.py`、`main/client.py`、`main/team_selection.py` 和 `main/login_diag.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_switch_slots.py`、`tests/test_login_dialog.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、换人槽的名字、登录对话框、开局的设置流程和设置对话框的各个部件（`main/team_selection.py` 拆在 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py` 里）。`myPlayer` 载入对话框所选队伍的那一段（`main/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动；`main/server.py` 没有自动化测试，`main/ui_player.py` 的其余部分只在 `tests/test_ui_client.py`、`tests/test_ui_setup.py`、`tests/test_game_shutdown.py` 的开局和收尾流程里被带到。动到了就：
 
-- 有自动化测试的部分，跑上面三个模块；改了界面的观感，另外离屏渲染截图看一眼。
+- 有自动化测试的部分，跑上面几个模块；改了界面的观感，另外离屏渲染截图看一眼。
+- 设置对话框按屏幕的大小开，不超过屏幕：离屏平台的屏幕只有 800×600，对话框会被压到 776×552。要按它的最小尺寸 900×640 或默认的 1080×760 量它，先把 `main.team_selection.screen_room` 换成一块够大的屏幕（`tests/test_ui_setup.py` 的 `SetupDialogTests`、`DialogLayoutTests` 是这么做的）。
 - 测试里凡是会弹出对话框的调用，都要放在"把对话框换成桩"的那个作用域里面执行。真实的对话框是模态的，离屏下没有人去点它，测试会一直停在那里。桩要接受任意的关键字参数。
+- 要构建真实对话框来量它、驱动它的用例，把自己的设置文件传进去（`settings=QSettings(<临时文件>, QSettings.IniFormat)`）。不带 `settings` 的对话框会把这一次的选择写进玩家自己的设置（Windows 上是注册表）。`tests/test_ui_setup.py` 的 `setUpModule` 不放行这样的对话框；临时脚本（走 `run_client_1p` 之类入口的）要把 `team_selection.QSettings` 换成自己的文件。
 - 对局类的用例不要用随机预置队伍：抽到解析不了的队伍时线程直接退出，用例只能等到超时（2026-11-30 之前 `team/41` 就是这样，现在每套预置都解析得了，但随机抽的队伍仍让对局不可复现）。`tests/test_ui_setup.py` 的 `loadable_team()` 给的是一套一定解析得了的预置队伍。
 - 做启动冒烟：进程能起来，不抛异常。
 - 请用户在界面上把涉及的路径走一遍。

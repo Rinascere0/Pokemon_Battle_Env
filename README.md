@@ -83,13 +83,20 @@ You will be prompted to select a mode:
 
 ### Playing against the computer
 
-Mode `1` opens the battle window and its setup dialog:
+Mode `1` opens the battle window and its setup dialog, 1080 × 760 (900 × 640 at the least, and never more than the screen has). It has two columns: the rules, the opponent and the source of the team on the left; on the right the page of that source over the team as six cards and the result of its check.
 
-- **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`. It applies to the battle that starts; Rematch asks again.
+- **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`, with a line under the list on how each one plays. It applies to the battle that starts; Rematch asks again.
 - **Tier**: the tier of the game, `OU`, `Ubers` or `UU`, chosen first. The presets on offer, a random team and the computer's team all come from it. A team loaded from a file or pasted in is played as given, with the computer's team drawn from the tier chosen. The tiers follow the collections the presets came from, not a ban list (71 presets carry a species Showdown bans in their tier: `docs/PENDING_ISSUES.md`, issue 90).
-- **Team**: a Showdown export file, Showdown text pasted in, a preset from `team/`, or a random preset. The preview shows what the engine loads for each of the six: item, ability, nature, effort values and moves, followed by a warning for anything the rules do not allow (say 756 EVs on one Pokémon); a warning does not stop the battle.
+- **Team**: one of four sources, each with its own page, and what was put in one stays there while another is used.
+  - *预设队伍* (preset teams) is a list of the tier's presets with their six species and their tags. It can be searched (name, number, species or tag), narrowed to a tag and ordered by favourites or by recent use; the star of a row marks the preset as a favourite. A tag a team's file does not name is inferred from what the team holds (a mega stone, Drizzle, Trick Room...) and is drawn with a dotted outline.
+  - *从文件导入* (import from file) reads the file chosen in the browser or dropped on the page.
+  - *粘贴 Showdown 文本* (paste Showdown text) is an editor, with a button for the clipboard.
+  - *随机队伍* (random team) draws a preset of the tier and shows it at once; 换一套 draws another. In a game on this machine (against the computer, local two-player) the team shown is the team played, the game being of the tier it was drawn in.
+- **Preview and check**: the cards show what the engine loads for each Pokémon: its name, item and types. Hovering a card, or clicking it to keep the panel there, shows the whole set: ability, nature, level, effort values as bars, the stats computed from them, individual values and the four moves. The 文本 (text) switch shows the same as lines. Under the cards the status line says how the check went.
+- **Only a team that passed the check starts a battle**: Start (开始对战) stays off while the team is not six sets, has a set that does not parse, or breaks what the engine's data checks (effort and individual value budgets, natures, abilities; say 756 EVs on one Pokémon). Each problem is a chip naming the Pokémon and the part of its set, and clicking it opens that set with what is wrong written in it. The cards still show such a team. The check is the engine's own data check, not a ban list: it does not look at species clauses or a tier's banned Pokémon.
+- 复制文本 (copy) and 导出 (export) give the Showdown text of the team shown; 收藏 marks a preset as a favourite; 重新校验 (check again) checks the team once more.
 
-The dialog comes back with the last choice, so the next battle, a rematch included, starts from the team and the opponent used before. Cancelling it before the first battle quits; later it only closes the dialog.
+The dialog comes back with the last choice (source, tier, preset, file, pasted text, opponent, sort and favourites), so the next battle, a rematch included, starts from the team and the opponent used before. Cancelling it before the first battle quits; later it only closes the dialog. A battle starts from 开始对战 (Start) alone: clicked, or pressed with Space or Enter once it has the focus. Return in the search field moves on to the list and Enter in the editor adds a line; Escape in the search field empties it and closes a Pokémon's set before it closes the dialog.
 
 Outside the dialog a game is of one tier as well: in the `test` mode both AIs play teams of one tier drawn at random, and a team named by its preset number decides the tier of the game (`Game.give_tier`).
 
@@ -105,7 +112,7 @@ Outside the dialog a game is of one tier as well: in the `test` mode both AIs pl
 
 3. Each player runs `python run.py`, chooses **PVP online** (`2`), and connects using the host address and credentials as required by your deployment.
 
-The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings. The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the row its player picked (pending issue 89).
+The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings. The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
 
 ### Local two-player (advanced)
 

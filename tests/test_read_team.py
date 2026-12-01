@@ -13,8 +13,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from lib import read_team
-from lib.read_team import (TeamParseError, legality_errors, list_preset_team_ids,
-                           normalize_team_text, parse_team_sheet, preset_team_path,
+from lib.read_team import (TeamParseError, legality_errors, legality_problems, list_preset_team_ids,
+                           normalize_team_text, parse_team_sheet, parse_team_sets, preset_team_path,
                            validate_team_legality)
 
 # Preset 41 used to fail on the Gastrodon-East forme missing from the pokedex
@@ -197,6 +197,67 @@ class LegalityTests(unittest.TestCase):
         blocks[0] = 'Greninja-Ash @ Choice Specs\nAbility: Battle Bond\nEVs: 252 SpA / 4 SpD / 252 Spe\n' \
                     'Timid Nature\nIVs: 0 Atk\n- Surf\n- Dark Pulse\n- Water Shuriken\n- Spikes'
         self.assertEqual(self._errors(blocks), [])
+
+
+class PlacedProblemsTests(unittest.TestCase):
+    """``legality_problems``: the check of ``legality_errors``, each problem placed with the
+    Pokémon and the part of its set it is about, and ``parse_team_sets``, which reads a sheet
+    set by set and goes on past one that cannot be read (both for the setup dialog)."""
+
+    def _parse(self, blocks):
+        return parse_team_sheet(team_text(blocks))
+
+    def test_a_clean_team_has_no_problem_to_place(self):
+        self.assertEqual(legality_problems(self._parse(MON_BLOCKS)), [])
+
+    def test_each_problem_says_which_pokemon_and_which_part_of_its_set(self):
+        blocks = list(MON_BLOCKS)
+        blocks[1] = blocks[1].replace('Ability: Regenerator', 'Ability: Transposer')          # Toxapex
+        blocks[2] = blocks[2].replace('Modest Nature', 'Moldest Nature')                      # Heatran
+        blocks[3] = blocks[3].replace('252 HP / 4 SpA / 252 Spe', '300 HP / 4 SpA / 252 Spe')  # Tapu Fini
+        blocks[4] = blocks[4].replace('Jolly Nature', 'IVs: 40 Atk\nJolly Nature')           # Kartana
+        pkms = self._parse(blocks)
+        problems = legality_problems(pkms)
+        self.assertEqual([(slot, field) for slot, field, _ in problems],
+                         [(1, 'ability'), (2, 'nature'), (3, 'evs'), (3, 'evs'), (4, 'ivs')])
+        self.assertIn('Toxapex: ability Transposer', problems[0][2])
+        self.assertIn('Tapu Fini: 556 total EVs', problems[2][2])
+        self.assertIn('more than 252 EVs in one stat', problems[3][2])
+        self.assertIn('Kartana: more than 31 IVs in one stat', problems[4][2])
+        self.assertEqual([message for _, _, message in problems], legality_errors(pkms))
+
+    def test_a_team_that_parses_is_six_pokemon_and_no_error(self):
+        sets, error = parse_team_sets(team_text())
+        self.assertEqual((len(sets), error), (6, None))
+        self.assertEqual([pokemon.name for pokemon, _ in sets],
+                         ['Ditto', 'Toxapex', 'Heatran', 'Tapu Fini', 'Kartana', 'Landorus-Therian'])
+        self.assertEqual([problem for _, problem in sets], [None] * 6)
+
+    def test_set_by_set_reading_goes_on_past_a_set_that_cannot_be_read(self):
+        blocks = list(MON_BLOCKS)
+        blocks[2] = 'Heatran @ Leftovers\nAbility: Flash Fire\n- Fire Blast\n- Earth Power'   # two moves only
+        sets, error = parse_team_sets(team_text(blocks))
+        self.assertEqual(len(sets), 6)
+        self.assertEqual([pokemon.name if pokemon else None for pokemon, _ in sets],
+                         ['Ditto', 'Toxapex', None, 'Tapu Fini', 'Kartana', 'Landorus-Therian'])
+        self.assertIsInstance(sets[2][1], TeamParseError)
+        self.assertIn('Heatran 没有读到 4 个招式（读到 2 个）', str(sets[2][1]))
+        self.assertIsNone(error)                               # six sets: the count is right
+        with self.assertRaises(TeamParseError):                # what a battle may load is still the sheet reader's to say
+            parse_team_sheet(team_text(blocks))
+
+    def test_set_by_set_reading_says_when_there_are_not_six_sets(self):
+        sets, error = parse_team_sets(team_text(MON_BLOCKS[:5]))
+        self.assertEqual((len(sets), [pokemon is None for pokemon, _ in sets]), (5, [False] * 5))
+        self.assertIsInstance(error, TeamParseError)
+        self.assertIn('当前为 5 只', str(error))
+        sets, error = parse_team_sets(team_text(MON_BLOCKS[:4]) + '\n\nthis is not a set')
+        self.assertEqual((len(sets), [pokemon is None for pokemon, _ in sets]), (5, [False] * 4 + [True]))
+        self.assertIsInstance(sets[4][1], TeamParseError)
+        self.assertIsInstance(error, TeamParseError)
+        for no_text in ('', '  \n\n ', None):                # nothing to read: no set, and said
+            sets, error = parse_team_sets(no_text)
+            self.assertEqual((sets, type(error).__name__), ([], 'TeamParseError'))
 
 
 class PresetNamingTests(unittest.TestCase):
