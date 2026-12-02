@@ -31,6 +31,7 @@ from engine import events as events_mod                                         
 from engine import turn as turn_mod                                                         # noqa: E402
 from engine.events import EventMon, EventSeat, spoken_of                                     # noqa: E402
 from engine.turn import TurnFlow                                                             # noqa: E402
+from lib.const import logType                                                                # noqa: E402
 from lib.read_team import parse_team_sheet                                                   # noqa: E402
 import main.game as main_game                                                                # noqa: E402
 from tests.test_engine_mold_breaker import _block, _team, quiet                              # noqa: E402
@@ -223,6 +224,44 @@ class WhatReadsEvents(unittest.TestCase):
                 elif isinstance(record, EventSeat):
                     self.assertEqual(E.normalize(record), E.normalize(env.players[record.pid]))
         self.assertGreater(seen, 300, seen)
+
+    @quiet
+    def test_the_target_of_an_event_is_told_of_as_a_record_too(self):
+        """Few events are done to a Pokemon (Pain Split here): the target is told of as a record, and the
+        line of the battle log names its seat.  (The battles the other tests play to their end have no
+        such event.)"""
+        splitter = _block('Gyarados', 'Leftovers', 'Intimidate', ['Pain Split', 'Protect', 'Splash', 'Rest'])
+        game = _two_teams(_team(splitter), door_tests.THE_FODDER)
+        g = game.g
+        _one_turn(game, {0: 0, 1: 0})                               # Pain Split; Splash
+        satoshi, bjk = g.players[0].name, g.players[1].name
+        told = [event for event in _events(g.log) if event['event'] == 'painsplit']
+        self.assertEqual([(event['actor'], event['target']) for event in told], [
+            (EventMon(EventSeat(0, satoshi), 0, 'Gyarados'), EventMon(EventSeat(1, bjk), 0, 'Magikarp'))])
+        self.assertIn("%s 's Gyarados split the pain with %s 's Magikarp!" % (satoshi, bjk),
+                      [line.strip() for line in g.log.log_text])
+
+    @quiet
+    def test_the_text_of_an_event_that_names_its_target_names_its_seat_too(self):
+        """Nine events make their line with the name of the Pokemon they are done to (Knock Off, Transform,
+        the swaps, Pain Split, a substitute that stands a lowering).  The battle log knows the target
+        as the record of a Pokemon, and names its seat as it always did."""
+        g = _two_teams(door_tests.THE_LEADERS, door_tests.THE_FODDER).g
+        gyarados, karp = g.players[0].pkms[0], g.players[1].pkms[0]
+        satoshi, bjk = g.players[0].name, g.players[1].name
+        lines = (('+substitute_block', 'Atk', "'s substitute prevented %s 's Magikarp's Atk from being lowered!"),
+                 ('transform', None, "transformed into %s 's Magikarp!"),
+                 ('knockoff', 'Leftovers', "knocked off %s 's Magikarp's Leftovers!"),
+                 ('trick', None, "switched its item with %s 's Magikarp!"),
+                 ('heartswap', None, "swapped its stat changes with %s 's Magikarp!"),
+                 ('powerswap', None, "swapped its Atk. and Spa. stat changes with %s 's Magikarp!"),
+                 ('guardswap', None, "swapped its Def. and Spd. stat changes with %s 's Magikarp!"),
+                 ('speedswap', None, "swapped its Spd. stat with %s 's Magikarp!"),
+                 ('painsplit', None, "split the pain with %s 's Magikarp!"))
+        for event, val, text in lines:
+            line = g.log.translate({'actor': spoken_of(gyarados), 'event': event, 'target': spoken_of(karp),
+                                    'val': val or 0, 'logType': logType.common})
+            self.assertEqual(line.strip(), ("%s 's Gyarados " % satoshi + text % bjk).strip(), event)
 
 
 class ACopySharesTheLog(unittest.TestCase):
