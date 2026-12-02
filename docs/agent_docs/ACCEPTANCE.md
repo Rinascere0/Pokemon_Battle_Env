@@ -204,7 +204,7 @@ EOF
 - 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `ai/arena.py` 报的 ms/decision。
 - 新旧交替是为了抵消机器负载。这台机器上常有别的任务，忙的时候计时能差几倍。
 - 没测出差别，或者差别在噪声里，就照实写"没有测出提速"。
-- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。复制一份对局要多久，`bench` 还不量：内核从阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），数字是另外量了记在 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节里的（阶段 2a 量的是首发之前约 0.37 毫秒，之后日志里每多一条事件多约 1 微秒；阶段 2e 起副本共用日志里的事件，走的值的个数不再随日志变长；阶段 2f 起副本照状态的形状复制，静止时约 75 微秒，原来约 300）。
+- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。复制一份对局要多久，`bench` 还不量：内核从阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），数字是另外量了记在 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节里的（阶段 2a 量的是首发之前约 0.37 毫秒，之后日志里每多一条事件多约 1 微秒；阶段 2e 起副本共用日志里的事件，走的值的个数不再随日志变长；阶段 2f 起副本照状态的形状复制，静止时约 80 微秒，原来约 300）。
 
 ## 7. 测试：哪些留下，哪些清理
 
