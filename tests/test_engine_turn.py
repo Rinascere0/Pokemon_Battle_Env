@@ -9,14 +9,26 @@ Run from the repository root::
 inside a turn) with its position kept as data, so that a battle at a request can be copied and
 both go on the same way.  These hold:
 
-* where it stops, and what is asked there (the lead, a turn, U-turn before the foe's move is
-  resolved, Roar, the Eject Button of a Pokemon that gives way to Pursuit, one replacement, two,
-  a replacement that steps on the rocks and faints);
+* where it stops, and what is asked there (the leads, a turn, U-turn before the foe's move is
+  resolved, Roar, the Eject Button of a Pokemon that gives way to Pursuit, the other hits of a
+  Triple Kick that set one off, one replacement, two, a replacement that steps on the rocks and
+  faints, between two rounds when the driver wants to decide); that the answers are played in
+  the order the seats gave them, and that a side with one Pokemon left is not asked to switch;
 * that at every one of those stops a copy goes on exactly as the battle does: the same events,
-  observations, requests and draws, and that it touches nothing of the original;
+  observations, requests and draws, and that it touches nothing of the original (a copy and the
+  battle share the definitions of the data and nothing else; the copy draws from a generator
+  of its own);
+* how a copy is made: what is one object in the battle is one object in the copy, a container
+  of every plain kind is copied, and the copies are of the classes of the battle;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine still asks for one switch by calling back (Emergency Exit), and that the
-  drivers that wait play the same turn as the flow does (``Utils.step_turn``).
+  drivers that wait play the same turn as the flow does (``Utils.step_turn``);
+* the frames of a move that stopped inside another (a branch no game reaches); what goes on once a
+  switch was made or declined (what follows the effect of a hit; the foe's move hits what came in;
+  the ability is back when what follows raises);
+* the shape of the code: no generator keeps the position of a battle, nothing in the flow
+  sleeps or knows a thread, and what the engine reads of a player and of a game is what a
+  copy carries.
 
 The baselines of the equivalence tool hold whole games; these hold what whole games of the old
 players do not show.
@@ -58,6 +70,9 @@ def _sheet(species, item, ability, moves, evs='252 HP', nature='Adamant', times=
 
 FODDER = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
 EJECT = _sheet('Magikarp', 'Eject Button', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+BREAKER = _sheet('Haxorus', 'Leftovers', 'Mold Breaker', ['U-turn', 'Protect', 'Rest', 'Splash'],
+                 evs='252 Atk / 252 Spe', nature='Jolly')
+FLOATING_EJECT = _sheet('Latias', 'Eject Button', 'Levitate', ['Splash', 'Protect', 'Rest', 'Toxic'])
 CHASER = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Pursuit', 'Splash', 'Flail', 'Bubble'])
 SWEEPER = _sheet('Mamoswine', 'Life Orb', 'Thick Fat', ['Earthquake', 'Ice Shard', 'Stealth Rock', 'Superpower'],
                  evs='252 HP / 252 Atk')
@@ -291,10 +306,55 @@ class WhereItStops(unittest.TestCase):
                          [(('seat', 0), 'withdraw'), (('seat', 0), 'switch')])
 
     @quiet
+    def test_the_foe_s_move_after_a_u_turn_hits_what_came_in(self):
+        """The user gives way, then the foe's move of the turn is resolved: at the Pokemon that came in, not
+        at the one that left."""
+        flow = _battle(TURNER, FODDER).flow
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Tackle']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        tape = Tape(flow)
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        names = [(actor, event) for actor, event, _, _, _ in tape.read()]
+        self.assertEqual(names[0], (('seat', 0), 'withdraw'))
+        self.assertLess(names.index((('seat', 0), 'switch')), names.index((('mon', 1, 0), 'use')))
+        self.assertEqual([actor for actor, event in names if event == 'lost'], [('mon', 0, 1)])
+
+    @quiet
     def test_roar_stops_the_turn_after_its_effect(self):
         flow = _battle(ROARER, FODDER).flow
         self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
         self.assertEqual(flow.pending.seats, (1,))
+        self.assertEqual(flow.players[1].pivot, 0)
+
+    @quiet
+    def test_what_follows_the_effect_of_a_hit_runs_once_its_switch_was_made(self):
+        """Roar forces the target out; what follows the effect of the hit runs then, as the engine always
+        played it: the Pokemon that was forced out is looked at for its item, though it sits on the bench, and
+        its Eject Button is used, so its side gives way again at once (``docs/PENDING_ISSUES.md``, 105)."""
+        flow = _battle(ROARER, EJECT).flow
+        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        forced = flow.players[1].pkms[0]
+        flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (IN_TURN, (1,), 4))
+        self.assertEqual(flow.players[1].pivot, 1)                   # the first switch was made ...
+        self.assertIsNone(forced.item)                                # ... and the button of the one on the bench was used
+
+    @quiet
+    def test_the_ability_is_put_back_when_what_follows_a_declined_switch_raises(self):
+        """A Mold Breaker user's damaging move stopped for the Eject Button of the target, whose ability is
+        still switched off: the target is on the field until the switch is made, and a switch that is made
+        puts the ability back by itself.  The switch is declined here and what goes on then raises: the
+        ability is back all the same, and the error reaches the driver."""
+        flow = _battle(BREAKER, FLOATING_EJECT).flow
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        foe = flow.players[1].get_pivot()
+        self.assertIsNone(foe.ability)                                # Levitate is off while the move is on
+
+        def raise_(user, target, move, *args):
+            raise RuntimeError('the engine went wrong once the switch was declined')
+        flow.utils.move_hits = raise_
+        with self.assertRaises(RuntimeError):
+            flow.served()                                              # nobody switched: the move goes on where it stopped
+        self.assertEqual(foe.ability, 'Levitate')
         self.assertEqual(flow.players[1].pivot, 0)
 
     @quiet
