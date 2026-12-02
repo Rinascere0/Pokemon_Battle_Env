@@ -6,6 +6,17 @@
 
 ## 2026-12-02
 
+### #33 — Draw from the generator of the battle and report through its outlet (phase 1a of the refactor)
+
+**一局对局的场地（`Env`）自带取随机数的发生器和报告的出口；训练环境和策略 AI 的模拟对局把自己的设在场地上，不再在运行时换掉引擎模块里的 `random` 和 `print`**（纯结构改动，架构重构阶段 1a；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：原来 `BattleEnv` 用 `engine_scope`、`player_scope` 在引擎运行时替换引擎的模块，策略 AI 的模拟用 `Sandbox` 做同样的事（靠一把全局锁串行），同一个进程里两局对局不能同时跑。现在 `Env` 有 `rng` 和 `outlet` 两个属性，不给就是模块的 `random` 和内置的 `print`，以前每一局都是这样：`BattleEnv` 在自己那一局的场地上设自己的发生器和一个不出声的出口，队伍也用自己的发生器造；模拟的对局是场地的副本，副本的发生器是沙盒，不会继承被复制那一局的。两个 scope 删除。有意留在模块级的四处取随机数（`RandomPlayer` 选招；开局的定分级和性格；随机预置队伍的抽取；`lib/functions.py` 的 `gen_def_type`）挪动任何一处都会改某个驱动的取数次序，由 `tests/test_engine_rng.py` 列成名单，名单之外再出现一处就失败。
+- 为什么：共享的模块状态是后面每一批都要碰的。不先清掉，竞技场接不上 `BattleEnv`，模拟层也换不成内核的副本。
+- 怎样确认行为没变：`ce71285` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，全部 `0 differ`（没有声明的差异，白名单为空；各驱动取数的次序不变）；新增 13 个用例（两局对局交错走步、分在两个线程里各等于单独打的那一局；取数的来源；模块级取数的名单）；全套测试 730 个通过；5 项变异检查，测试和记录都发现了。
+- 和原来不同的一处：`Pokemon` 的构造函数原来把每一份配置打印一遍，这条打印删了（构造函数没有出口，也没有谁读它）。
+- 还没有做的：`SIM_LOCK` 留着，`ai/smart_ai/brain.py` 还在拿它；阶段 3 把模拟层换成内核的副本时删。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面，对局默认的出口就是原来的 `print`）。
+
 ### #32 — Make the web server's limit test wait for the first page to have its place
 
 **网页服务器“同时最多几局”的那条测试在机器忙时不再偶发失败**（只改测试，4 行）
