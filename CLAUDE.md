@@ -12,12 +12,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 项目
 
 - 第七世代 6v6 单打对战模拟器：PyQt5 界面、TCP 联机（可选 Redis 账号）、无界面的 AI 对 AI、回放。规则引擎是自研的，和官方规则有已知出入，记在 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
-- 实际用的解释器是 conda 环境 `py37`（Python 3.7.13）。代码要能在 3.7 上跑，不用海象运算符这类 3.8 以后的语法。
+- 解释器是 Python 3.12（2026-12-02 起；之前是 conda 环境 `py37`，Python 3.7）。测试只在 3.12 上跑，新代码按 3.12 写。
 - 语言：根目录 README、代码、注释、提交说明用英文；`docs/` 下的文档用中文，往里写也用中文。
 
 ## 命令
 
-都从仓库根目录运行。`python` 指 `D:\Anaconda3\envs\py37\python.exe`（PATH 上的 `python` 是 base 的 3.8，没有 torch 和 redis）。没有 pytest，也没有 lint 或格式化的配置。
+都从仓库根目录运行。`python` 指 Python 3.12 那个环境里的解释器（Windows 上 3.12 环境的路径还没有写进来，环境建好之后补在这里；PATH 上的 `python` 是 base 的 3.8，没有 torch 和 redis）。没有 pytest，也没有 lint 或格式化的配置。
 
 ```bash
 python -m unittest discover -s tests -t .             # 全部测试，机器空闲时约 5 分钟

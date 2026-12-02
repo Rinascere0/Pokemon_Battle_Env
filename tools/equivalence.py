@@ -1470,9 +1470,10 @@ def _git(*args):
 
 
 def _version(name):
+    """The version of an installed package, None when it is not installed (or does not say)."""
     try:
-        import pkg_resources
-        return pkg_resources.get_distribution(name).version
+        from importlib import metadata
+        return metadata.version(name)
     except Exception:
         return None
 
