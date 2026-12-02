@@ -11,6 +11,13 @@ stack half way through the turn.  It returns the request now (``Switch``): where
 goes on is kept as data with it, so a battle that stopped for such a switch is a battle at
 rest, like one that waits for an action.  Nothing in here waits, sleeps or knows a thread.
 
+Emergency Exit is of the last kind too, with a difference: its damage can land in the middle
+of any effect, so the engine does not return a request from where it landed.  ``Pokemon.damage``
+marks the Pokemon (``to_give_way``) and the flow asks for the switch where the engine is next
+at rest: after the move (all its hits and what follows them), after the effects of the end
+of the turn, after the switch that brought it in.  That is the rule as well: it used to give
+way where the damage landed.
+
 How it is driven
 ----------------
 * The whole battle, a request at a time: ``begin()``, then ``submit(actions)`` for whatever
@@ -32,10 +39,6 @@ answers come through ``submit`` as anybody's do.
 
 What is not here yet
 --------------------
-* The switch of Emergency Exit is still asked for by a call back (``Pokemon.damage``): it can
-  happen wherever damage is dealt, in the middle of any effect.  A driver has to answer it on
-  the spot (``game.call_switch``); a copy answers it as a ``BattleEnv`` without a callback
-  does: the first living Pokemon of the bench comes in.
 * The state is still kept by the engine's own objects (``Pokemon``, ``Player``, ``Env``) that
   hold each other; a copy is a copy of that graph.  Only the definitions of the data are
   shared: the move tables and what the dex says of a species.
@@ -47,7 +50,7 @@ What is not here yet
 import copy
 import random
 
-from lib.const import ActionType
+from lib.const import ActionType, logType
 from lib.functions import gen_z_move, mega_stones
 from main.player import Player
 
@@ -129,7 +132,7 @@ class PursuitTail(_Frame):
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
             self.target.ability = self.target.current_ability
-            return Switch(self.user.player.pid, self.after)
+            return UsersOwn(self.user.player.pid, self.after)
         return None
 
 
@@ -161,7 +164,7 @@ class Switch(object):
 
     def under(self, *outer):
         """The same switch, below what goes on once the place that asked is done (the outermost first)."""
-        return Switch(self.seat, *(tuple(outer) + self.frames))
+        return type(self)(self.seat, *(tuple(outer) + self.frames))
 
     def go(self, utils):
         frames = self.frames
@@ -177,6 +180,24 @@ class Switch(object):
                     frame.go(utils)
             raise
         return None
+
+
+class UsersOwn(Switch):
+    """The switch a move makes its user make (U-turn, Volt Switch).  It is not made when another
+    seat gives way to Emergency Exit over that move: by the rules the user stays then, and only
+    what followed the switch goes on (``TurnFlow._exits_first``)."""
+
+
+class Then(_Frame):
+    """A switch that was to be made before one of Emergency Exit came first: it is asked for once
+    the switch above it was made."""
+    __slots__ = ('switch',)
+
+    def __init__(self, switch):
+        self.switch = switch
+
+    def go(self, utils):
+        return self.switch
 
 
 class _Seat(Player):
@@ -211,7 +232,8 @@ class _Shell(object):
         return _Game.get_state(self, pid)
 
     def call_switch(self, player):
-        """Emergency Exit: the first living Pokemon of the bench comes in, as a ``BattleEnv``
+        """A switch inside the turn, served on the spot as ``Utils.step_turn`` does when a turn of the
+        copy is played through: the first living Pokemon of the bench comes in, as a ``BattleEnv``
         without a callback plays it.  A side with one Pokemon left switches nobody."""
         if sum(player.alive) <= 1:
             return
@@ -302,14 +324,19 @@ def _z_move_converted(action):
 class TurnFlow(object):
     """The turns of one battle.
 
-    ``game`` is what the engine asks for the switch it still calls back for (``call_switch``)
-    and whose ``players`` the seats look each other up in; ``env`` the field; ``players`` the two
-    seats; ``utils`` the engine's functions (the game's own unless said otherwise).
+    ``game`` is whose ``players`` the seats look each other up in (and what ``Utils.step_turn``
+    asks for a switch when it plays a turn of this flow through: ``call_switch``); ``env`` the
+    field; ``players`` the two seats; ``utils`` the engine's functions (the game's own unless
+    said otherwise).
 
     ``pending`` is the request the battle waits for, None when it waits for nothing: the battle
     is over (``done``: a side lost), or, with ``stop_between_rounds``, a round just ended and the
     driver decides whether the battle goes on (``next_round`` then).  With the flag off (the
     default) the flow goes from one request to the next by itself.
+
+    ``_at`` says where in the turn the engine is (None between two turns).  Every step of
+    ``_play`` is returned from before the next one goes on: each such place is one where the
+    engine is at rest, and ``_proceed`` looks there for a Pokemon that has to give way.
     """
 
     def __init__(self, game, env, players, utils=None):
@@ -329,6 +356,7 @@ class TurnFlow(object):
         self._switch = None         # the switch the engine stopped for, inside a turn
         self._turn = None           # the turn being played: [players, moves, pkms, first, last, megas]
         self._at = None             # where in that turn the engine is
+        self._marks = None          # the field's count of Emergency Exit marks looked at last (None: not looked yet)
         self._to_switch = []        # the players that have to send in a Pokemon for one that fainted
         self._whole = True          # the battle is driven as a whole (False while ``play`` plays one turn)
 
@@ -360,7 +388,8 @@ class TurnFlow(object):
         if request.kind == LEAD:
             self.utils.match_up(self.env, [player for player, _ in pairs], [action for _, action in pairs])
             self.game.Round = 1
-            self._round_is_over()
+            self._at = 'led'
+            self._proceed()
         elif request.kind == TURN:
             self._open_turn(pairs)
             self._proceed()
@@ -480,8 +509,33 @@ class TurnFlow(object):
 
     def _play(self):
         """The turn from where it is on (``self._at``), to the switch the engine needs (the turn
-        stops there: ``self._at`` says where) or to its end (``done``, ``self._to_switch``)."""
+        stops there: ``self._at`` says where) or to its end (``done``, ``self._to_switch``).
+
+        After a step that may have dealt damage (a move, the effects of the end of the turn)
+        ``_exits_first`` looks for a Pokemon that has to give way: a switch to ask for is returned and
+        the turn stops there (``self._at`` says where it goes on); otherwise the next step goes on in
+        the same call.  The steps that deal no damage return only what the engine asks for.
+        """
         utils, game, env = self.utils, self.game, self.env
+        if self._at == 'led':                       # the leads are in: one that came in below half gives way first
+            self._at = 'first turn'
+            return None
+        if self._at == 'first turn':
+            self._at = None
+            self._round_is_over()
+            return None
+        if self._at == 'replaced':                  # what was sent in for one that fainted is on the field
+            self._at = 'settled'
+            return None
+        if self._at == 'settled':
+            self._at = None
+            self._replacements()
+            return None
+        if self._at == 'over':                      # the end of the turn was judged (``faints``)
+            self._at = None
+            self.env.step(self.players, self.log)
+            self._replacements()
+            return None
         turn = self._turn
         players, moves, pkms = turn[0], turn[1], turn[2]
         first, last = turn[3], turn[4]
@@ -503,15 +557,11 @@ class TurnFlow(object):
         if self._at == 'first switch':                      # handle switch actions first
             self._at = 'second switch'
             if moves[first]['type'] == ActionType.Switch:
-                switch = utils.switch(game, env, players, pkms, moves, first)
-                if switch is not None:
-                    return switch
+                return utils.switch(game, env, players, pkms, moves, first)   # None too: what came in may give way
         if self._at == 'second switch':
             self._at = 'mega'
             if moves[last]['type'] == ActionType.Switch:
-                switch = utils.switch(game, env, players, pkms, moves, last)
-                if switch is not None:
-                    return switch
+                return utils.switch(game, env, players, pkms, moves, last)
         if self._at == 'mega':                              # then handle mega actions
             for i in (first, last):
                 if turn[5][i]:
@@ -530,22 +580,73 @@ class TurnFlow(object):
             self._at = 'second move'
             if pkms[first].turn:
                 # if opponent stepped turn, it actually moves last
-                switch = utils.use_move(pkms[first], pkms[last], moves[first]['item'], env, game, not pkms[last].turn)
-                if switch is not None:
-                    return switch
+                give = self._exits_first(utils.use_move(pkms[first], pkms[last], moves[first]['item'], env, game,
+                                                        not pkms[last].turn))
+                if give is not None:
+                    return give
         if self._at == 'second move':                       # always move last
-            self._at = 'end'
+            self._at = 'end of turn'
             if pkms[last].turn:
-                switch = utils.use_move(pkms[last], players[first].get_pivot(), moves[last]['item'], env, game, True)
-                if switch is not None:
-                    return switch
-        # end turn
-        for pid, player in enumerate(players):
-            player.get_pivot().end_turn(env, players[1 - pid].get_pivot())
+                give = self._exits_first(utils.use_move(pkms[last], players[first].get_pivot(), moves[last]['item'],
+                                                        env, game, True))
+                if give is not None:
+                    return give
+        if self._at == 'end of turn':                       # what the end of the turn does to the pivots
+            self._at = 'faints'
+            for pid, player in enumerate(players):
+                player.get_pivot().end_turn(env, players[1 - pid].get_pivot())
+            give = self._exits_first(None)                  # before the turn is judged, one that gives way does
+            if give is not None:
+                return give
+        # end turn: who lost, and who has to send in another Pokemon
         self.done, self._to_switch = utils.check_switch(env, players)
         env.outlet('end turn')
-        self._at, self._turn = None, None
+        self._turn = None
+        self._at = 'over' if self._whole else None           # played through, the end of the turn is the stop
         return None
+
+    def _exits_first(self, switch):
+        """Emergency Exit: the Pokemon that damage took below half since the engine was last at rest give
+        way now, seat 0 first, before ``switch`` (the next switch the engine needs, or None).  Returns what
+        is asked for first: an exit, with what comes after it behind it.
+
+        ``Pokemon.damage`` only marks the Pokemon (damage lands in the middle of any effect); the
+        marks are read here and gone.  One whose Pokemon fainted of that damage, or is the last one
+        alive of its side, gives way nowhere: the ability does not activate then.  A seat that the
+        engine is going to switch out anyway (the user of U-turn that took recoil, a Pokemon that
+        Roar or the Eject Button sends out) makes one switch, not two: the item and the forced
+        switch come before the ability, which says nothing then.  When another seat gives way over
+        a U-turn, its user does not switch (``UsersOwn``): only what followed the switch goes on.
+
+        The marks are counted on the field (``Env.marks``): the pivots are looked at only when the count
+        moved since the last look, so that a turn without Emergency Exit pays one comparison a stop.
+        """
+        if self.env.marks == self._marks:                   # nothing was marked since the engine was last at rest
+            return switch
+        self._marks = self.env.marks
+        due = []
+        for player in self.players:
+            pkm = player.get_pivot()
+            if not pkm.to_give_way:
+                continue
+            pkm.to_give_way = False
+            if pkm.alive and sum(player.alive) > 1:
+                due.append(player)
+        if not due:
+            return switch
+        frames = ()
+        if isinstance(switch, UsersOwn) and any(player.pid != switch.seat for player in due):
+            frames, switch = switch.frames, None
+        seats = [player.pid for player in due if switch is None or switch.seat != player.pid]
+        if not seats:
+            return switch
+        for player in due:
+            if player.pid in seats:
+                self.log.add(actor=player.get_pivot(), event='Emergency Exit', type=logType.ability)
+        for seat in reversed(seats[1:]):
+            switch = Switch(seat, *((Then(switch),) if switch is not None else ()) + frames)
+            frames = ()
+        return Switch(seats[0], *((Then(switch),) if switch is not None else ()) + frames)
 
     def _needs(self, switch):
         """Whether the engine waits for ``switch``: a side with one Pokemon left switches nobody."""
@@ -556,19 +657,18 @@ class TurnFlow(object):
 
         Driven as a whole, the end of the turn is followed by what the drivers always did after
         it (``Env.step``, the replacements, ``finish_turn``); in ``play`` the end of the turn is
-        the stop (the driver that waits does the rest itself).
+        the stop (the driver that waits does the rest itself).  Every place the engine is at rest
+        is looked at for a Pokemon that has to give way (``_exits_first``): it goes before
+        whatever the engine asks for next.
         """
         switch, self._switch = self._switch, None
         while True:
             if switch is not None:
-                switch = switch.go(self.utils)
+                switch = self._exits_first(switch.go(self.utils))
             elif self._at is not None:
-                switch = self._play()
+                switch = self._exits_first(self._play())
             else:
-                if self._whole:
-                    self.env.step(self.players, self.log)
-                    self._replacements()
-                return
+                return                          # the battle waits for a request that is not a turn's, or is over
             if self._needs(switch):
                 self._switch = switch
                 self._ask(IN_TURN, (switch.seat,))
@@ -588,7 +688,8 @@ class TurnFlow(object):
             pairs = pairs + [(self.players[1 - pairs[0][0].pid], None)]
         self.done, self._to_switch = self.utils.check_switch(
             self.env, [player for player, _ in pairs], [action for _, action in pairs])
-        self._replacements()
+        self._at = 'replaced'
+        self._proceed()
 
     def _round_is_over(self):
         if self.done:
