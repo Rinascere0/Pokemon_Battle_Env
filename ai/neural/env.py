@@ -19,12 +19,11 @@ decision point uses the same ids with another mask:
 * the replacement after a faint (each player whose Pokemon fainted): switches.
 
 A switch the engine forces *inside* a turn (U-turn, Volt Switch, Dragon Tail,
-Eject Button ...) is different: the engine stops for it in the middle of the
-turn (``engine.turn``: a request like the others, the engine's position kept
-as data), and in the real game the player chooses after seeing what happened
-so far.  Such a switch is therefore asked through a callback
-(``step(..., in_turn=...)``) that ``step`` answers the request with at exactly
-that moment.
+Eject Button, Emergency Exit ...) is different: the engine stops for it in the middle of the
+turn (``engine.turn``: a request like the others, the engine's position kept as data), and in
+the real game the player chooses after seeing what happened so far.  Such a switch is therefore
+asked through a callback (``step(..., in_turn=...)``) that ``step`` answers the request with at
+exactly that moment.
 
 Events
 ------
@@ -257,7 +256,7 @@ class BattleEnv:
         self.log = EventLog() if log is None else log
         game.log = self.log
         game.utils.log = self.log
-        game.call_switch = self._call_switch       # the engine asks here for a switch inside a turn
+        game.call_switch = self._call_switch       # how Utils.step_turn serves a switch of a turn it plays through
         self.players = tuple(players)
         game.players = list(self.players)
         for pid, player in enumerate(self.players):
@@ -438,11 +437,9 @@ class BattleEnv:
         return act, action
 
     def _call_switch(self, player):
-        """``Game.call_switch``: the engine forces ``player`` to switch inside a turn.
-
-        The engine asks for it in two ways: as a request the flow stops for (U-turn, Roar, the
-        Eject Button ...: ``_go_on`` answers it through here), or, still, by calling back where
-        the switch can happen in the middle of anything (Emergency Exit, ``Pokemon.damage``).
+        """``player`` sends in another Pokemon inside the turn, as the engine asks (U-turn, Roar, the
+        Eject Button, Emergency Exit ...): a request the flow stops for, which ``_go_on`` answers
+        through here, and ``Utils.step_turn`` when it plays a turn through.
         """
         if sum(player.alive) <= 1:
             return
@@ -536,7 +533,7 @@ class BattleEnv:
         """``bool[18]`` for a switch the engine forces inside a turn: the living bench slots only.
 
         This is what the ``in_turn`` callback of ``step`` chooses from; a trapped
-        Pokemon can still be switched out this way, as in ``Game.call_switch``.
+        Pokemon can still be switched out this way, as it can in the real game.
         """
         import numpy as np
         player = self.players[pid]

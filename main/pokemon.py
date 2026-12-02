@@ -173,6 +173,9 @@ class Pokemon:
         self.switch_on = True
         # True if pkm is about to switch (for pursuit)
         self.to_switch = False
+        # True if damage took a Pokemon with Emergency Exit below half: it gives way where the engine is next
+        # at rest (engine/turn.py asks for the switch; ``damage`` only sets this)
+        self.to_give_way = False
         # True if pkm should activate its ability
         self.activate = True
         # True if pkm still can move this turn
@@ -793,14 +796,12 @@ class Pokemon:
                 self.use_item()
                 self.heal(perc=1 / 3)
 
+        # Emergency Exit judges HP berry first: the berries above are eaten before this is looked at
         if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:
-            self.log.add(actor=foe_pivot, event=self.ability, type=logType.ability)
-            self.player.game.call_switch(self.player)
-            return val                    # the damage was done: the move that dealt it goes on with what it took
+            self.to_give_way = True           # damage can land in the middle of any effect: the turn flow switches
+            self.env.marks += 1               # it out once the move is over (engine/turn.py, ``_exits_first``)
 
         # eat ability boost berry
-        # Q: Why separate from HP berry?
-        # A: Emergency Exit judges HP berry first
         if self.HP <= 1 / 4 * self.maxHP or self.HP <= 1 / 2 * self.maxHP and self.ability == 'Gluttony':
             if self.item in stat_berry:
                 berry = self.item            # use_item() empties the hand: which stat, read before it is eaten
@@ -1256,6 +1257,7 @@ class Pokemon:
             self.name = self.player.get_last_alive().name
         self.can_switch = True
         self.to_switch = False
+        self.to_give_way = False         # what comes in owes no switch: one that was marked and left another way
 
         self.switch_on = True
         self.activate = True
