@@ -149,15 +149,26 @@ class Plan(object):
 
 
 class Steady(random.Random):
-    """A generator of the battle that never lands a critical hit and rolls in the middle: nothing it draws
-    depends on where it is, except the order of the sides in a tie of speed."""
+    """A generator of the battle that rolls in the middle every time, seeded: a battle it drives is the same
+    from run to run.  Every move lands and none lands a critical hit (the engine asks ``choices`` for both, "yes"
+    first), the damage roll is the middle one, no secondary effect follows.  ``t`` is how sure: the answer is yes
+    while the weight of "yes" reaches ``t`` of the whole.  What is left to the seed is the order of the sides in
+    a tie of speed."""
 
-    def __init__(self, t=0.9):
-        random.Random.__init__(self)
+    def __init__(self, t=0.9, seed=3):
+        random.Random.__init__(self, seed)
         self.t = t
 
     def uniform(self, a, b):
         return a + (b - a) * self.t
+
+    def choices(self, population, weights):
+        up, whole = 0.0, self.t * sum(weights)
+        for item, weight in zip(population, weights):
+            up += weight
+            if up >= whole:
+                return [item]
+        return [population[-1]]
 
 
 def _battle(sheet_a, sheet_b, seed=1):
