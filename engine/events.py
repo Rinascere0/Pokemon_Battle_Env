@@ -12,9 +12,11 @@ of the seat; the drivers and the records read it as ``log.loser``).  They used t
 log while it made the text of the event (``BattleLog.translate``), so that a log which made no text
 had to repeat them (``EventLog.add``) and a simulated battle had neither.
 
-The loss is told first and named after it: every log records that last event and stops by itself
-once the loser is named (``add``), and so does the tap of the equivalence tool, which takes no
-event once the loser is named.
+The loss names the loser before it is told.  The battle log sends the state of the game to the
+seats with every event, and the state sent with the loss has to say who lost: the clients read
+it to know that the game is over and who won.  So the loss is the last event a log takes, and a
+log knows that by its own count (``loss_taken``): it takes nothing once it has taken a loss
+(``add``), and so does the tap of the equivalence tool.
 
 Not here yet: an event still carries the engine's objects (a Pokemon, a player), so a copy of a
 battle still copies what its log holds.
@@ -31,7 +33,7 @@ def emit(log, actor=None, event=None, target=None, val=0, type=logType.common):
     """
     if type == ABILITY and actor is not None:
         actor.ability_revealed = True
-    log.add(actor=actor, event=event, target=target, val=val, type=type)
     if event == 'lose' or event == 'surrender':
-        if actor.env.loser is None:          # the first loss names the loser: a second one changes nothing
-            actor.env.loser = actor.name
+        if actor.env.loser is None:      # the first loss names the loser, before the log is told: a second one
+            actor.env.loser = actor.name # changes nothing
+    log.add(actor=actor, event=event, target=target, val=val, type=type)

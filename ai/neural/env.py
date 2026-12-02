@@ -141,12 +141,12 @@ class EventLog:
     """What ``BattleLog`` is to the engine, without the text.
 
     The events are kept as ``(actor, event, target, val, type)`` tuples, one list per
-    turn (``turn``: the turn being played, ``turns``: the turns before it); nothing is kept
-    once the loser is named.  The log changes nothing of the game: the two facts that
-    used to be made in ``BattleLog.translate`` and were repeated here (an ability that is
-    announced marks its Pokemon's ability as revealed; the first ``lose`` / ``surrender``
-    names the loser) are the engine's now (``engine/events.py``).  ``game`` is the shell
-    the battle is played in: ``loser`` is read off its field.
+    turn (``turn``: the turn being played, ``turns``: the turns before it); the loss is the
+    last event kept, and nothing is kept once it was.  The log changes nothing of the game:
+    the two facts that used to be made in ``BattleLog.translate`` and were repeated here (an
+    ability that is announced marks its Pokemon's ability as revealed; the first ``lose`` /
+    ``surrender`` names the loser) are the engine's now (``engine/events.py``).  ``game`` is
+    the shell the battle is played in: ``loser`` is read off its field.
     """
     latency = 0
 
@@ -162,11 +162,15 @@ class EventLog:
     def reset(self, players=()):
         self.turn = []           # events of the turn being played
         self.turns = []          # the lists of the turns before it
+        self.loss_taken = False  # the loss is the last event kept: the loser is named on the field before it
+                                  # arrives, so the log keeps the count itself
 
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
-        if self.loser is not None:
+        if self.loss_taken:
             return
         self.turn.append((actor, event, target, val, type))
+        if event == 'lose' or event == 'surrender':
+            self.loss_taken = True
 
     def step_print(self):
         self.turns.append(self.turn)

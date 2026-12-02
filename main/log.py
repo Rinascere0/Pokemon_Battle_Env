@@ -30,6 +30,7 @@ class BattleLog:
         self.save_log = save_log
         self.print_log = mode == 'test'
         self.game = game
+        self.loss_taken = False      # the loss (``lose`` or ``surrender``) is the last event taken (``add``)
 
         # interval between two logs
         self.latency = 0.2
@@ -37,7 +38,7 @@ class BattleLog:
     @property
     def loser(self):
         """The name of the side that lost, ``None`` until one did: read off the field of the game
-        (``Env.loser``).  Nothing is logged once it is named (``add``)."""
+        (``Env.loser``), where the engine names it before the loss is told."""
         return self.game.env.loser
 
     def step(self):
@@ -49,6 +50,7 @@ class BattleLog:
         self.log_text = []
         self.total_logs = []
         self.log = []
+        self.loss_taken = False
 
         if self.save_log:
             if not os.path.exists('../log'):
@@ -694,15 +696,19 @@ class BattleLog:
         self.latency = latency
 
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
-        """One event as the engine reports it (``engine.events.emit`` hands it in).  Nothing is
-        taken once the loser is named."""
+        """One event as the engine reports it (``engine.events.emit`` hands it in).  The loss is the
+        last event taken: nothing is taken once it was (the loser is already named on the field when
+        the loss arrives, so the log keeps its own count)."""
+        if self.loss_taken:
+            return
         log = {'actor': actor, 'event': event, 'target': target, 'val': val, 'logType': type}
-        if not self.loser:
-            self.log.append(log)
-            trans_log = self.translate(log)
-            print('org_log:',log)
-            print('trans_log:',trans_log)
-            self.log_text.append(trans_log)
-            self.game.send_log(trans_log)
-            time.sleep(self.latency)
+        self.log.append(log)
+        trans_log = self.translate(log)
+        print('org_log:',log)
+        print('trans_log:',trans_log)
+        self.log_text.append(trans_log)
+        self.game.send_log(trans_log)
+        if event == 'lose' or event == 'surrender':
+            self.loss_taken = True
+        time.sleep(self.latency)
 

@@ -410,9 +410,12 @@ class EventTap:
     is replaced on the object, so that everything holding the log goes through here.
     The original ``add`` still runs first of all: what it does besides recording (the
     text) is not touched.  The two marks the game depends on are the engine's, made
-    around this call (``engine.events.emit``): an announced ability is revealed before
-    the log is called, and the loser is named on the field right after the log was told
-    of the loss, so that every log records that last event and this tap takes it.
+    before this call (``engine.events.emit``): an announced ability is revealed, and the
+    loser is named on the field before the log is told of the loss (the battle log sends
+    the state of the game with that event).  A log takes no event once it has taken a
+    loss and says so (``loss_taken``): this tap takes none then either, so the loss is the
+    last event of a lost battle.  A log that has no ``loss_taken`` is taken as never
+    closed.
     ``text_of(raw)`` gives the text the battle log makes of the event, or ``None`` when
     the log makes none.
     """
@@ -442,7 +445,7 @@ class EventTap:
             given = dict(defaults)
             given.update(zip(names, args))
             given.update(kwargs)
-            if getattr(log, 'loser', None) is not None:  # after the loser is named nothing is recorded any more
+            if getattr(log, 'loss_taken', False):  # the log has taken the loss: nothing is recorded any more
                 return original(*args, **kwargs)
             raw = {'actor': given['actor'], 'event': given['event'], 'target': given['target'],
                    'val': given['val'], 'logType': given['type']}

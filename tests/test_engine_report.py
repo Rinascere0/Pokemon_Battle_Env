@@ -9,9 +9,11 @@ What they guard against: the marks going back into the log.  ``BattleLog.transla
 it made the text of an event, and the game depended on that: a log that made no text had to repeat
 them (the training environment's ``EventLog`` did), and a battle the strategy AI simulates, whose log
 takes nothing, had neither.  Now ``engine.events.emit`` makes them for every log (``TheDoor``), the
-logs read who lost off the field of their game and the text changes nothing (``TheLogsReadItOffTheField``),
-a simulated battle has them on its own objects (``ASimulatedBattle``), and the shape of the code holds
-it (``WrittenOnce``).
+loss naming the loser before the log hears of it, because the battle log sends the state of the
+game with that event and the clients read who lost off it; the logs read who lost off the field of
+their game and take no event after the loss by their own count (``TheLogsReadItOffTheField``), a
+simulated battle has the marks on its own objects (``ASimulatedBattle``), and the shape of the code
+holds it (``WrittenOnce``).
 """
 import ast
 import inspect
@@ -27,8 +29,9 @@ if ROOT not in sys.path:
 from ai.neural.env import BattleEnv, EnvPlayer, since                                          # noqa: E402
 from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clone_player, link_traps, play_turn  # noqa: E402
 from engine.events import emit                                                                  # noqa: E402
-from engine.turn import TURN                                                                    # noqa: E402
+from engine.turn import TURN, TurnFlow                                                          # noqa: E402
 from lib.const import ActionType, logType                                                       # noqa: E402
+from lib.read_team import parse_team_sheet                                                      # noqa: E402
 from main.env import Env                                                                         # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
 from tests.test_engine_mold_breaker import _block, _pivot, _team, quiet                         # noqa: E402
@@ -132,12 +135,14 @@ class TheDoor(unittest.TestCase):
         self.assertFalse(mon.ability_revealed)
         self.assertEqual([event[0] for event in log.events], [mon, None])
 
-    def test_the_first_loss_names_the_loser_once_the_log_heard_of_it(self):
+    def test_the_first_loss_names_the_loser_before_the_log_hears_of_it(self):
+        """The battle log pushes the state of the game with every line it makes, and the clients
+        read who lost off it: so the name is on the field before the log is given the loss."""
         field = SimpleNamespace(loser=None)
         one = self._seat('One', field)
         log = _Sink(field)
         emit(log, actor=one, event='lose')
-        self.assertEqual(log.named_when, [None])                   # the log was given the loss before the name
+        self.assertEqual(log.named_when, ['One'])                   # the name was on the field when it was told
         self.assertEqual((field.loser, log.loser), ('One', 'One'))
         self.assertEqual(log.events, [(one, 'lose', None, 0, logType.common)])
 
@@ -153,7 +158,7 @@ class TheDoor(unittest.TestCase):
         field = SimpleNamespace(loser=None)
         log = _Sink(field)
         emit(log, actor=self._seat('Two', field), event='surrender')
-        self.assertEqual((field.loser, log.named_when), ('Two', [None]))
+        self.assertEqual((field.loser, log.named_when), ('Two', ['Two']))
 
     def test_a_log_that_takes_nothing_changes_nothing_of_this(self):
         field, mon = SimpleNamespace(loser=None), SimpleNamespace(ability_revealed=False)
@@ -210,8 +215,9 @@ class TheLogsReadItOffTheField(unittest.TestCase):
 
     @quiet
     def test_the_tap_of_the_tool_still_takes_the_loss_itself(self):
-        """The loss is told before the loser is named: the tool freezes an event before the log gets it
-        and takes none once the loser is named, so the last event of a lost battle is the loss."""
+        """The loser is named before the loss is told.  The tool freezes an event before the log
+        gets it and takes none once the log has taken a loss, so the last event of a lost battle
+        is the loss."""
         env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((THE_LEADERS, THE_FODDER), 1)
         tap = E.EventTap(env.log)
         tap.install()
@@ -220,6 +226,62 @@ class TheLogsReadItOffTheField(unittest.TestCase):
         self.assertEqual([(event['actor'], event['event']) for event in frozen[-1:]], [THE_LOSS_AS_RECORDED])
         self.assertEqual([event['event'] for event in frozen if event['type'] == logType.ability], ['intimidate'])
         self.assertEqual(env.log.loser, env.players[1].name)
+        self.assertGreater(env.log.loss_taken, False)              # what the tap reads
+
+    @quiet
+    def test_the_state_sent_with_the_loss_says_who_lost(self):
+        """The battle log pushes the state of the game with every line it makes, and the clients
+        read ``loser`` off it to know that the game is over and who won.  The first version of
+        the batch named the loser only after the log had heard of the loss: the last message of
+        every battle of the threaded game said that nobody had lost, and the window client took
+        a finished battle for one that was stopped."""
+        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game.log.set_latency(0)
+        for player, text in zip(game.players, (THE_LEADERS, THE_FODDER)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.env)
+        game.log.reset(game.players)
+        sent = []
+        game.send_log = lambda line: sent.append((line.strip(), game.get_state(0)['loser']))
+        flow = TurnFlow(game, game.env, game.players)
+        flow.begin()
+        while flow.pending is not None:
+            flow_tests._submit(flow, flow_tests.Plan({}))
+        loser = game.players[1].name                             # the Magikarp side
+        self.assertEqual(game.log.loser, loser)
+        self.assertEqual(sent[-1], (loser + ' lost!', loser))     # the loss is the last line sent, and the state
+        self.assertEqual([state for _, state in sent[:-1]], [None] * (len(sent) - 1))   # sent with it names the loser
+
+    def test_the_battle_log_takes_the_loss_and_nothing_after(self):
+        """The loser is on the field before the log is told, so the log cannot ask the field whether
+        the game is over: it counts the loss itself."""
+        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game.log.set_latency(0)
+        sent = []
+        game.send_log = sent.append
+        loser = game.players[1]
+        game.env.loser = loser.name
+        game.log.add(actor=loser, event='lose')
+        game.log.add(actor=loser, event='lose')                 # told again: nothing is taken
+        game.log.add(event='round', val=2)
+        self.assertEqual([line.strip() for line in sent], [loser.name + ' lost!'])
+        game.log.reset(game.players)                            # a new battle (it sends its opening lines): the log
+        del sent[:]                                             # takes again
+        game.log.add(event='round', val=1)
+        self.assertEqual(len(sent), 1)
+
+    @quiet
+    def test_the_event_log_takes_the_loss_and_nothing_after(self):
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((THE_LEADERS, THE_FODDER), 1)
+        log, loser = env.log, env.players[1]
+        env.game.env.loser = loser.name
+        log.add(actor=loser, event='lose')
+        log.add(event='round', val=2)
+        self.assertEqual([(event[0], event[1]) for event in log.turn], [(loser, 'lose')])
+        log.reset(env.players)
+        log.add(event='round', val=1)
+        self.assertEqual([(event[0], event[1]) for event in log.turn], [(None, 'round')])
 
     @quiet
     def test_a_copy_names_the_loser_on_its_own_field(self):
