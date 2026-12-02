@@ -2,7 +2,7 @@
 
 已经发现、能复现、但还没有修的问题。修掉一条，就把它挪到 [`CHANGELOG.md`](CHANGELOG.md)。
 
-每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
+每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。2026-12-03（架构重构阶段 2g）起，原来写在 `Pokemon` 上、作用于一只宝可梦的方法（`damage`、`heal`、`add_status`、`add_vstate`、`end_turn`、`reset`、`use_item` 等）是 `engine/mon.py` 的函数，位置按现在的写；更早的条目里说的`Pokemon.某方法`、`self.某属性` 指的就是它们（`self` 是那只宝可梦 `pkm`）。
 
 第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。第 97–102 条是 2026-12-02 把对战设置移植到网页、给网页加手机布局时顺带发现的，各条里写了日期。这份清单不代表引擎的全部问题。
 
@@ -108,13 +108,14 @@
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
 | 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
 | 106 | Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换 | 规则错误 | 无（按 500 套数） |
+| 108 | Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替 | 规则错误 | 4 套（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
 
 ### 1. Nightmare 一用就崩
 
 - 症状：对睡着的对手使用 Nightmare 就抛 `TypeError: string indices must be integers`，对局中断。
-- 位置：`main/pokemon.py`，`Pokemon.add_vstate` 的 nightmare 分支。`if self.status['slp'] > 0:` 把状态码当字典用。
+- 位置：`engine/mon.py`，`add_vstate` 的 nightmare 分支。`if pkm.status['slp'] > 0:` 把状态码当字典用。
 - 规则：Nightmare 只对睡着的宝可梦有效。睡着期间每回合结束损失 1/4 最大 HP，醒来即结束。
 - 影响：51 套预置队伍里没有带它的，自定义队伍会踩到。
 - 连带：这一处修好后还有第二个问题。醒着的宝可梦身上若带着噩梦，回合结束照样扣 1/4 HP。这一条是给醒着的 Snorlax 直接设上噩梦验证的。
@@ -130,7 +131,7 @@
 ### 19. Moody 的宝可梦在场过一个回合就崩
 
 - 症状：带 Moody 的宝可梦在场过一个回合，回合结束时抛 `TypeError: sample() missing 1 required positional argument: 'k'`，对局中断。
-- 位置：`main/pokemon.py`，`Pokemon.end_turn` 的 Moody 分支，`random.sample([...])` 少传了抽几个。
+- 位置：`engine/mon.py`，`end_turn` 的 Moody 分支，`random.sample([...])` 少传了抽几个。
 - 规则：回合结束时随机把一项能力升 2 级，再随机把另一项降 1 级。
 - 影响：预置队伍里没有。
 - 验证：Mew 带 Moody 用一次 Tackle，回合结束即崩。
@@ -162,7 +163,7 @@
 ### 23. Harvest 的宝可梦吃过树果后回合结束就崩
 
 - 症状：抛 `TypeError: argument of type 'method' is not iterable`。
-- 位置：`main/pokemon.py`，`Pokemon.end_turn` 的 Harvest 分支，`'Berry' in self.use_item`。`use_item` 是方法，应该看 `used_item`。
+- 位置：`engine/mon.py`，`end_turn` 的 Harvest 分支，`'Berry' in pkm.use_item`。`use_item` 是 `engine/mon.py` 的函数，应该看 `used_item`。
 - 规则：回合结束时有 50% 概率拿回本局用掉的树果，大晴天下是 100%。
 - 影响：预置队伍里没有。
 - 验证：Mew 带 Harvest 和 Sitrus Berry，被打到半血以下、吃过树果之后的那个回合结束。
@@ -174,12 +175,12 @@
 - 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定；用的当回合不造成伤害。
 - 影响：预置队伍里没有。
 - 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
-- 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`self.future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
+- 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
 
 ### 26. 幻术的宝可梦受间接伤害时崩
 
 - 症状：带 Illusion 的宝可梦在回合结束吃中毒、灼伤、天气这类间接伤害时抛 `TypeError: can only concatenate str (not "NoneType") to str`，对局中断。由对方造成的间接伤害（反伤、凸凸头盔）不崩，但会解除幻术。
-- 位置：`main/pokemon.py`，`Pokemon.damage` 的 Illusion 分支。它不看有没有攻击者，就把 `actor=user` 交给日志，而间接伤害的 `user` 是 `None`。
+- 位置：`engine/mon.py`，`damage` 的 Illusion 分支。它不看有没有攻击者，就把 `actor=user` 交给日志，而间接伤害的 `user` 是 `None`。
 - 规则：幻术只在被招式直接造成伤害时解除；中毒、灼伤、天气、反伤这类间接伤害不解除。
 - 影响：预置队伍里没有。Zoroark 一中毒或一碰上沙暴，对局就卡死。
 - 验证：Snorlax 带 Illusion，被下了毒，回合结束即崩。
@@ -189,7 +190,7 @@
 ### 5. Rest 带着异常也回满血
 
 - 症状：烧伤的 Snorlax 半血时用 Rest，提示 "is already burned!"，异常还在，HP 却回满了。
-- 位置：`Pokemon.add_status` 对"已经有异常"也返回 `True`，那里留着一句 `TODO: Differ between return True and Nolog`。`Utils.effect_move` 里 Rest 写的是 `elif user.add_status('slp', env): user.heal(perc=1)`。
+- 位置：`engine/mon.py` 的 `add_status` 对"已经有异常"也返回 `True`，那里留着一句 `TODO: Differ between return True and Nolog`。`Utils.effect_move` 里 Rest 写的是 `elif add_status(self.log, user, env, players, 'slp', user):`，成立就回满血（阶段 2g 之前是 `elif user.add_status('slp', env): user.heal(perc=1)`）。
 - 规则：带着其他异常时 Rest 失败，不回复。
 - 影响：预置队伍 1 套带 Rest，实战里很常见。
 - 建议：`add_status` 在"已经有异常"时返回 `False`。
@@ -198,7 +199,7 @@
 ### 6. Yawn 完全无效
 
 - 症状：被用了 Yawn 的一方什么都不发生。没有日志，之后几回合也不会睡着。
-- 位置：`Pokemon.add_vstate` 把 `vstatus['yawn']` 设成 2（时长来自招式数据），但回合末递减的名单 `vstatus_turn`（`lib/const.py`）里没有 `yawn`，也没有任何代码读它。`main/log.py` 也没有它的文案。
+- 位置：`engine/mon.py` 的 `add_vstate` 把 `vstatus['yawn']` 设成 2（时长来自招式数据），但回合末递减的名单 `vstatus_turn`（`lib/const.py`）里没有 `yawn`，也没有任何代码读它。`main/log.py` 也没有它的文案。
 - 规则：目标这一回合不睡，下一回合结束时睡着。
 - 影响：预置队伍里没有带它的。
 
@@ -212,7 +213,7 @@
 ### 8. 持续 1 回合的混乱没有任何效果
 
 - 症状：混乱的持续回合数随机 1–4。抽到 1（25%）时，施加混乱的那一回合末就被清零。较慢的一方用 Confuse Ray 时，对方这一回合已经行动过，结果等于没有被混乱。Outrage 结束后的疲劳混乱同理，四分之一是无效的。
-- 位置：`Pokemon.add_vstate`（`turn = random.randint(1, 4)`）和 `Pokemon.end_turn`（当回合末就递减）。
+- 位置：`engine/mon.py` 的 `add_vstate`（`turn = random.randint(1, 4)`）和 `end_turn`（当回合末就递减）。
 - 规则：持续回合数从下一回合开始算。
 - 验证：Quiet 的 Gengar 对更快的 Jolteon 用 Confuse Ray。随机数固定在 0.05（抽到 1 回合）时，回合结束后混乱已经是 0；固定在 0.95（4 回合）时还剩 3。
 
@@ -235,7 +236,7 @@
 ### 11. 第二次日光束要三回合
 
 - 症状：Venusaur 第一次用 Solar Beam，两回合落地。紧接着再用一次，三回合才落地。
-- 位置：`Pokemon.end_turn` 里蓄力计数器 `charge_round` 用完后没有清零。
+- 位置：`engine/mon.py` 的 `end_turn` 里蓄力计数器 `charge_round` 用完后没有清零。
 - 规则：每次都是两回合。
 - 影响：预置队伍 3 套带 Solar Beam。Smart AI 同样按实际行为建模了。
 
@@ -420,7 +421,7 @@
   - Ingrain、Aqua Ring：不回血，Ingrain 也不困住自己。
   - Perish Song：什么都不会发生。
   - Mist：读代码确认没有效果。
-- 位置：`main/env.py` 只给这些状态记回合数；`Pokemon.calc_stat`、`add_status`、`Utils.check_useful`、`Pokemon.end_turn` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
+- 位置：`main/env.py` 只给这些状态记回合数；`Pokemon.calc_stat`、`engine/mon.py` 的 `add_status` 和 `end_turn`、`Utils.check_useful` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
 - 规则：Tailwind 4 回合内己方速度翻倍。Safeguard 5 回合内己方不被变化招式造成异常。Mat Block 在当回合挡下对方全队的攻击招式。Mist 5 回合内己方的能力等级不被对方降低。鬼系的 Curse 让对方每回合结束损失最大 HP 的 1/4。Ingrain 每回合回复 1/16，且不能主动换人；Aqua Ring 每回合回复 1/8。Perish Song 让场上所有宝可梦在 3 回合后倒下，隔音特性的不受影响。
 - 影响：预置队伍 2 套（Tailwind 1、Curse 1）。
 - 验证：逐个用，看速度、异常状态、HP 和日志。
@@ -444,7 +445,7 @@
 ### 85. Heal Block 没有效果
 
 - 症状：对方用了 Heal Block，被指定的一方身上记上了 `healblock`，但之后 Recover 这类回血照样有效。日志只有"使用了"一句。
-- 位置：`main/pokemon.py` 的 `add_vstate` 把计数设上（每回合减 1，`lib/const.py` 的 `vstatus_turn` 里有它）；引擎里读它的只有两处，替身挡住它和 Mental Herb 解掉它。回血走的 `Pokemon.heal` 不看它。
+- 位置：`engine/mon.py` 的 `add_vstate` 把计数设上（每回合减 1，`lib/const.py` 的 `vstatus_turn` 里有它）；引擎里读它的只有两处，替身挡住它和 Mental Herb 解掉它。回血走的 `engine/mon.py` 的 `heal` 不看它。
 - 规则：被指定的宝可梦 5 回合内不能恢复 HP，也用不出替身。
 - 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
 - 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
@@ -690,12 +691,34 @@
 ### 106. Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换
 
 - 症状：(1) 混乱中打伤自己掉到一半血以下，引擎让它换下场，规则上不换；(2) 被 Sheer Force 加强的招式打中掉到一半血以下，引擎让它换，规则上不换；(3) 被 Mold Breaker、Teravolt、Turboblaze 的攻击招式打中掉到一半血以下，引擎不让它换，规则上会换。
-- 位置：`main/pokemon.py` 的 `Pokemon.damage` 里 `if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:` 这一句，只看特性名和血量。混乱中打伤自己走的也是 `damage`，所以 (1)；没有看这一招是不是 Sheer Force 的，所以 (2)；Mold Breaker 的招式结算期间目标的特性被关掉（`calc_stat` 把 `self.ability` 置空，招式结算完才放回来），所以 (3)。
+- 位置：`engine/mon.py` 的 `damage` 里 `if pkm.ability == 'Emergency Exit' and pkm.HP < pkm.maxHP / 2 <= pkm.HP + val:` 这一句，只看特性名和血量。混乱中打伤自己走的也是 `damage`，所以 (1)；没有看这一招是不是 Sheer Force 的，所以 (2)；Mold Breaker 的招式结算期间目标的特性被关掉（`calc_stat` 把 `self.ability` 置空，招式结算完才放回来），所以 (3)。
 - 规则：神奇宝贝百科（英文版）的 Emergency Exit 条目：受到伤害掉到一半血以下就换人，混乱中打伤自己的不换，被 Sheer Force 的招式打中的不换。Mold Breaker 只拦会削弱或挡住招式的特性（同百科的 Mold Breaker 条目），Emergency Exit 不在其列。
 - 影响：自己组的 Golisopod。2026-12-01 的 500 套预置队伍里没有带这个特性的。
 - 连带：换人的时机（原第 104 条：伤害落下的那一刻就换）在架构重构阶段 2c 的分支上修掉了，换成招式结算完才换，见 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节；这一条说的三种情形当时没有动。
 - 建议：判断时看清伤害是怎么来的：混乱中打伤自己的不算，Sheer Force 的招式造成的伤害不算，特性在 Mold Breaker 的招式期间被关掉的那一只也要看它本来的特性（`current_ability`）。每种配一个用例。
 - 验证：2026-12-02 读代码、对照百科，没有写复现用例；(3) 的规则一条是按百科里 Mold Breaker 的表述推的，没有在官方对局里核对。
+
+### 108. Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替
+
+- 症状：场上有一方带 Unnerve 时，带树果的宝可梦第一次算能力值树果被关掉（`item` 是空的），第二次算又回来了，第三次又关掉，这样交替下去；之后对方已经没有 Unnerve 了（换了特性或换了人），也还是交替。所以 Unnerve 挡树果只挡住一半的时候，挡过一次之后没有 Unnerve 也还会挡一半的时候。
+- 位置：`main/pokemon.py` 的 `Pokemon.calc_stat`，道具那一段：`self.item and 'Berry' in self.item and (...)`。判断手里是不是树果读的是上一次算完留在 `self.item` 里的值，不是 `base_item`：上一次把它置空了，这一次的条件就不成立，`self.item = self.base_item` 又把它放回来。
+- 规则：Unnerve 在场时（任何一方），双方的宝可梦都不能吃树果。
+- 影响：带 Unnerve 的对局里带树果的宝可梦。预置队伍里带 Unnerve 的 4 套（388、359、382、486 号；001–051 里没有）。
+- 建议：判断看 `base_item`。
+- 验证：2026-12-03 在架构重构阶段 2g 的分支上用探针跑的（Blissey 带 Sitrus Berry，对面 Mamoswine 带 Unnerve，连算六次：空、Sitrus Berry、空、Sitrus Berry、空、Sitrus Berry；对面的特性换成 Thick Fat 之后照旧交替）。不看探针的复现，在仓库根目录的 Python 里：
+
+  ```python
+  import tests.test_engine_turn as T
+  from engine.turn import TURN
+  flow = T._battle(T._sheet('Blissey', 'Sitrus Berry', 'Natural Cure', ['Soft-Boiled', 'Toxic', 'Protect', 'Splash']),
+                   T._sheet('Mamoswine', 'Leftovers', 'Unnerve', ['Earthquake', 'Ice Shard', 'Protect', 'Splash'])).flow
+  T._reach(flow, T.Plan({}), TURN)
+  me, foe = [p.get_pivot() for p in flow.players]
+  print([me.calc_stat(flow.env, foe) or me.item for _ in range(4)])   # [None, 'Sitrus Berry', None, 'Sitrus Berry']
+  ```
+
+- 级别：P2（规则错误；不影响架构重构各阶段的验收，重构不改它）。
+- 来源：历史遗留。2026-12-03 写阶段 2h 的查询对照用例时读代码发现，用探针跑出来的。
 
 ## 三、AI
 
@@ -727,7 +750,7 @@
 ### 68. Smart AI 的估值函数会消耗克隆体上的道具
 
 - 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
-- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接 `user.use_item()`，减免树果是 `target.use_item(add_log=False)`。
+- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。
 - 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
 - 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
 
