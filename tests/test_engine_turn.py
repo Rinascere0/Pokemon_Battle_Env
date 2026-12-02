@@ -631,11 +631,15 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
 class ACopyTouchesNothing(unittest.TestCase):
 
     def _mutable(self, flow, stop):
-        """Ids of the lists, dicts and sets of the battle, not looking into the definitions of the data."""
+        """Ids of the lists, dicts and sets of the battle, not looking into the definitions of the data.
+
+        What a seat holds of a player is walked one value at a time: a dict made here to hold them
+        would be counted among the battle's, and its address is free again when this returns, so
+        the walk of the copy could be handed it and the two would seem to share something."""
         seen, out, stack = set(), set(), [vars(flow.env), vars(flow.log), flow.pending, flow._switch, flow._turn,
                                          flow._to_switch]
         for player in flow.players:
-            stack.append(dict((name, vars(player)[name]) for name in OF_A_PLAYER if name in vars(player)))
+            stack.extend(vars(player)[name] for name in OF_A_PLAYER if name in vars(player))
         for player in flow.players:
             stack.extend(vars(pkm) for pkm in player.pkms)
         while stack:
