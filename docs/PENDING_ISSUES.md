@@ -2,7 +2,7 @@
 
 已经发现、能复现、但还没有修的问题。修掉一条，就把它挪到 [`CHANGELOG.md`](CHANGELOG.md)。
 
-每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
+每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。
 
 第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。第 97–102 条是 2026-12-02 把对战设置移植到网页、给网页加手机布局时顺带发现的，各条里写了日期。这份清单不代表引擎的全部问题。
 
@@ -104,7 +104,6 @@
 | 98 | `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像 | 资源 | 无 |
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
-| 101 | 文档说改动经 PR 进 `vibe`，远端只有 `master` | 文档 | — |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
 | 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
@@ -1027,18 +1026,9 @@
 - 建议：换人位也走 `mini_icon` 的规则。
 - 验证：2026-12-02 读 `icon.zip`：`icon/gastrodon.png` 在，`icon/gastrodoneast.png` 不在；500 套预置队伍解析出来，没有自己图片的只有 Gastrodon-East。对战窗口里换人位的样子没有看过，这一句是读代码。
 
-### 101. 文档说改动经 PR 进 `vibe`，远端只有 `master`
-
-- 症状：根目录 `CLAUDE.md`（"每一轮的工作流程"第 3 条）和 `agent_docs/WORKFLOW.md` 第 3、5 节写的是改动经 PR 进 `vibe`、不直接往 `vibe` 上提交。2026-12-02 看远端：默认分支是 `master`，没有 `vibe`；#25、#26、#27、#29 都是开到 `master` 上的。
-- 位置：`CLAUDE.md`、`docs/agent_docs/WORKFLOW.md`。
-- 规则：文档写的分支要和仓库里的一样。
-- 影响：照着文档开 PR 的代理找不到 `vibe`。
-- 建议：以 `master` 为准就把文档改过来；要另开一条集成分支，就先建好，再让 PR 指过去。
-- 验证：2026-12-02 `git ls-remote --heads origin` 列出的是 `master`、`feat/equivalence-tool`、`refactor-splitresource`、`refactor-splitsource`。
-
 ### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
 
-- 症状：项目按 3.7 写。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`lib/tool.py`、`lib/tool2.py`（各 3 处）、`lib/functions.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`lib/read_team.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
+- 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`lib/tool.py`、`lib/tool2.py`（各 3 处）、`lib/functions.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`lib/read_team.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
 - 位置：上面六个文件。
 - 规则：—（工程）。
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。

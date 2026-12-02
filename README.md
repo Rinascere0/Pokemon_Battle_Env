@@ -33,7 +33,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 
 ## Requirements
 
-- **Python** 3.12 (the version the project is developed and tested on)
+- **Python** 3.12.x is the compatibility target and required development and validation environment; results from other Python versions do not replace validation on 3.12
 - **Operating system**: Windows is the primary development target; other platforms may work if dependencies install cleanly
 - **Online / persistence** (when enabled): **Redis** (default server configuration expects port **6380**; adjust in `main/server.py` if needed)
 - **Web client**: any current browser (Chrome, Edge, Firefox, Safari); it adds no dependency, and `node` on the PATH is only needed to run its script tests
@@ -42,16 +42,16 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 
 ## Installation
 
-Clone the repository and install dependencies:
+Create and activate a Python 3.12 virtual environment, then clone the repository and install dependencies with that interpreter. On Linux/macOS use `python3.12 -m venv <environment-path>`; on Windows use `py -3.12 -m venv <environment-path>`. After activation, check `python --version` reports 3.12.x; all commands below use that environment:
 
 ```bash
 git clone https://github.com/Rinascere0/Pokemon_Battle_Env.git
 cd Pokemon_Battle_Env
 git submodule update --init resource/assets
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Main runtime dependencies are listed in `requirements.txt` (including **PyQt5**, **redis**, and **werkzeug** for the online server).
+Main runtime dependencies are listed in `requirements.txt` (including **PyQt5**, **redis**, and **werkzeug** for the online server). The `.python-version` file declares the same 3.12 target for tools that support it; it does not switch every shell automatically. Neural-network training additionally needs Python 3.12-compatible **numpy** and **torch** builds; choose the CPU/CUDA build for the actual machine. Missing dependencies that cause required tests to skip count as incomplete validation. Historical test and benchmark records retain their original environments; results from older Python versions are not evidence of validation on 3.12. Existing validation on 3.12, including its platform and dependency limits, remains applicable to the code it covered.
 
 **Art assets (separate repository, git submodule):** Pokémon sprites (`pkm/`), the field
 backdrop (`bg.png`) and the switch-icon zip (`icon.zip`) live in a dedicated assets repository
@@ -204,7 +204,7 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 | [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) | The web client: how to start it, what differs from the desktop client, how it works (the page, two WebSocket channels, a few HTTP endpoints), what it checks of what a page sends, and its tests |
 | [`docs/ai/`](docs/ai/) | The computer opponents: an [overview](docs/ai/README.md), the [strategy AI](docs/ai/SMART_AI.md) and the [reading AI](docs/ai/GENIUS_AI.md) |
 | [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md), a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md) and a [plan for an equivalence-check tool](docs/plans/EQUIVALENCE_TOOL.md) |
-| [`docs/agent_docs/`](docs/agent_docs/) | The rules coding agents follow here; [`CLAUDE.md`](CLAUDE.md) is the entry point: the [workflow of a round of work](docs/agent_docs/WORKFLOW.md) and [how changes are accepted](docs/agent_docs/ACCEPTANCE.md) |
+| [`docs/agent_docs/`](docs/agent_docs/) | The rules coding agents follow here; [`CLAUDE.md`](CLAUDE.md) is the entry point: the [workflow of a round of work](docs/agent_docs/WORKFLOW.md), [how changes are accepted](docs/agent_docs/ACCEPTANCE.md) and [how a task is split into stages and where it stops](docs/agent_docs/DELIVERY.md) |
 | [`docs/assets/`](docs/assets/) | Files the documentation refers to: a [complete battle log](docs/assets/examples/demo.txt), a [sample of what `Game.get_state` returns](docs/assets/examples/obs_example) and the [screenshots](docs/assets/images/) |
 
 ---

@@ -23,11 +23,11 @@
 | `ai/neural/collect.py` | 多进程采集对局 |
 | `ai/neural/train.py` | 模仿学习训练 |
 
-依赖 `numpy` 和 `torch`，装在 Python 3.12 的环境里（2026-12-02 起；之前是 `py37`，torch 1.11）。换解释器之后全部测试是在 torch 2.8.0、numpy 2.2.6 上通过的，那台机器只有 CPU 的构建；带 CUDA 的 torch 和 Windows 没有重新验证。`ai/neural/env.py` 和 `encode.py` 本身不需要 torch。
+依赖支持 Python 3.12 的 `numpy` 和 `torch`，按实际机器选择 CPU/CUDA 构建并验证可用性，装在 Python 3.12.x 的环境里（2026-12-02 起；之前是 `py37`，torch 1.11）。换解释器之后全部测试是在 torch 2.8.0、numpy 2.2.6 上通过的，那台机器只有 CPU 的构建；带 CUDA 的 torch 和 Windows 没有重新验证。`ai/neural/env.py` 和 `encode.py` 本身不需要 torch。
 
 ## 2. 怎么用
 
-都从仓库根目录运行，用 Python 3.12。
+都从仓库根目录运行，用 Python 3.12.x；先核实解释器版本、路径和依赖。缺 torch 而跳过必要用例不算验证通过。旧环境中的历史训练数字不代表已在 3.12 上复验。
 
 ```bash
 # 测试（约 40 秒；需要 torch 的部分没有 torch 时会跳过）
