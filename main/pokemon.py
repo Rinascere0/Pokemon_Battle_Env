@@ -7,6 +7,7 @@ from data.pokedex import pokedex
 from lib.functions import *
 import copy
 from lib.const import *
+from engine.events import emit
 import math
 
 Burn, Sleep, Toxic, Poison, Paralyse, Frozen = range(6)
@@ -243,7 +244,7 @@ class Pokemon:
             self.env.set_air_lock(-1)
         if sub in ('Air Lock', 'Cloud Nine'):
             self.env.set_air_lock(1)
-        self.log.add(actor=self, event='change_ability', val=sub)
+        emit(self.log, actor=self, event='change_ability', val=sub)
         return temp
 
     # for aegislash
@@ -252,8 +253,8 @@ class Pokemon:
             target = 'Aegislash-Blade'
         else:
             target = 'Aegislash'
-        self.log.add(actor=self, event='Stance Change', type=logType.ability)
-        self.log.add(actor=self, event='self_transform', val=target)
+        emit(self.log, actor=self, event='Stance Change', type=logType.ability)
+        emit(self.log, actor=self, event='self_transform', val=target)
         self.name = target
         pkm_info = pokedex[target.replace('-', '').lower()]
         self.sp = pkm_info['baseStats']
@@ -268,7 +269,7 @@ class Pokemon:
     # for ditto
     def transpose(self, target):
         self.transform = True
-        self.log.add(actor=self, event='transform', target=target)
+        emit(self.log, actor=self, event='transform', target=target)
         self.base_info = {
             'stats': self.stats,
             'gender': self.gender,
@@ -297,8 +298,8 @@ class Pokemon:
 
     def bond_evolve(self):
         if self.name == 'Greninja':
-            self.log.add(actor=self, event='Battle Bond', type=logType.ability)
-            self.log.add(actor=self, event='self_transform', val='Greninja-Ash')
+            emit(self.log, actor=self, event='Battle Bond', type=logType.ability)
+            emit(self.log, actor=self, event='self_transform', val='Greninja-Ash')
             self.name = 'Greninja-Ash'
             self.base_name = self.name
             pkm_info = pokedex['greninjaash']
@@ -318,7 +319,7 @@ class Pokemon:
             mega_name = mega_name + '-X'
         elif stone.endswith('Y'):
             mega_name = mega_name + '-Y'
-        self.log.add(actor=self, event='mega', val=mega_name)
+        emit(self.log, actor=self, event='mega', val=mega_name)
         self.name = mega_name
         self.base_name = mega_name
         pkm_info = pokedex[self.name.replace(' ', '').replace('-', '').lower()]
@@ -338,7 +339,7 @@ class Pokemon:
 
     def use_item(self, add_log=True):
         if add_log:
-            self.log.add(actor=self, event='use_item', val=self.item)
+            emit(self.log, actor=self, event='use_item', val=self.item)
         self.used_item = self.item
         self.base_item = None
         self.item = None
@@ -353,7 +354,7 @@ class Pokemon:
         if sub:
             self.base_item = sub
             self.item = sub
-            self.log.add(actor=self, event='obtain', val=sub)
+            emit(self.log, actor=self, event='obtain', val=sub)
         else:
             self.base_item = None
             self.item = None
@@ -371,7 +372,7 @@ class Pokemon:
         if sk_name not in self.future:
             self.future.append({sk_name: {round: 2, user: user}})
 
-        self.log.add(actor=self, event='pred')
+        emit(self.log, actor=self, event='pred')
 
     def loss_pp(self, move, pp):
         for i, m in enumerate(self.moves):
@@ -383,7 +384,7 @@ class Pokemon:
         self.player.faint(self.pkm_id)
         self.alive = False
         self.turn = False
-        self.log.add(actor=self, event='faint')
+        emit(self.log, actor=self, event='faint')
 
     def add_cond(self, cond):
         if cond is not None:
@@ -405,11 +406,11 @@ class Pokemon:
 
     def cure_status(self, status=None):
         if self.status and (not status or self.status == status):
-            self.log.add(actor=self, event='-status', val=self.status)
+            emit(self.log, actor=self, event='-status', val=self.status)
             self.status = None
 
     def cure_vstatus(self, vs):
-        self.log.add(actor=self, event='-vstatus', val=vs)
+        emit(self.log, actor=self, event='-vstatus', val=vs)
         self.vstatus[vs] = 0
 
     # TODO: Differ between return True and Nolog
@@ -420,52 +421,52 @@ class Pokemon:
             return False
         if not imm_ground(
                 self, env) and env.terrain == 'mistyterrain' or env.terrain == 'electricterrain' and status == 'slp':
-            self.log.add(actor=self, event='+' + env.terrain)
+            emit(self.log, actor=self, event='+' + env.terrain)
             return False
         if self.ability == 'Flower Veil' and 'Grass' in self.attr:
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             return False
         if self.ability == 'Leaf Guard' and env.weather == 'sunnyday':
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             return False
         if status == 'slp' and self.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             return False
         if status == 'slp' and self.uproar_on_field():
-            self.log.add(actor=self, event='+uproar')
+            emit(self.log, actor=self, event='+uproar')
             return False
         if status == 'brn':
             if self.ability in ['Water Bubble', 'Water Veil']:
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 return False
             if 'Fire' in self.attr:
                 return False
         if status in ['psn', 'tox']:
             if self.ability == 'Immunity':
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 return False
             if {'Poison', 'Steel'}.intersection(self.attr):
                 return False
         if status == 'frz' and self.ability == 'Magma Armor':
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             return False
         if status == 'par' and self.ability == 'Limber':
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             return False
 
         if not self.status:
             self.status = status
-            self.log.add(actor=self, event='status', val=full_status[self.status])
+            emit(self.log, actor=self, event='status', val=full_status[self.status])
             if status == 'slp':
                 self.status_turn = env.rng.randint(1, 3)
             else:
                 self.status_turn = 1
 
             if user and user != self and self.ability == 'Synchronize' and status in ['brn', 'psn', 'tox', 'par']:
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 user.add_status(status, env)
         else:
-            self.log.add(actor=self, event='++status', val=full_status[self.status])
+            emit(self.log, actor=self, event='++status', val=full_status[self.status])
             return True
 
         if self.item == 'Lum Berry':
@@ -491,7 +492,7 @@ class Pokemon:
 
         # fail if already had same v-status
         if self.vstatus[vstatus] != 0:
-            self.log.add(actor=self, event='++' + vstatus)
+            emit(self.log, actor=self, event='++' + vstatus)
             # here True means no log
             return True
 
@@ -502,7 +503,7 @@ class Pokemon:
 
         # oblivous immues attract and taunt
         if self.ability == 'Oblivious' and vstatus in ['attract', 'taunt']:
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
 
         # the turn of v-status, default 1
         turn = 1
@@ -515,7 +516,7 @@ class Pokemon:
 
         if vstatus == 'confusion':
             if self.ability == 'Own Tempo':
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 return False
             turn = self.env.rng.randint(1, 4)
         elif vstatus in ['smackdown', 'foresight', 'curse']:
@@ -553,7 +554,7 @@ class Pokemon:
                 self.damage(perc=1 / 4)
                 turn = self.maxHP / 4
             else:
-                self.log.add(actor=self, event='--substitute')
+                emit(self.log, actor=self, event='--substitute')
                 return True
         elif vstatus == 'disable':
             self.disable_move = self.last_move
@@ -562,7 +563,7 @@ class Pokemon:
             self.lock_move = self.last_move
             turn = 3
 
-        self.log.add(actor=self, event=vstatus, val=val)
+        emit(self.log, actor=self, event=vstatus, val=val)
         self.vstatus[vstatus] = turn
 
         self.env.outlet(vstatus, self.vstatus[vstatus])
@@ -592,18 +593,18 @@ class Pokemon:
                 val = val * 1.3
             val = max(int(val), 1)
             if target and target.ability == 'Liquid Ooze':
-                self.log.add(actor=self, event='ooze', type=logType.ability)
+                emit(self.log, actor=self, event='ooze', type=logType.ability)
                 self.damage(val)
             else:
                 val = min(val, self.maxHP - self.HP)
                 if val == 0:
                     return False
                 self.HP += val
-                self.log.add(actor=self, event='heal', val=round(100 * val / self.maxHP, 1))
+                emit(self.log, actor=self, event='heal', val=round(100 * val / self.maxHP, 1))
             return True
 
         if not handle_heal(val, perc, target) and move:
-            self.log.add(actor=self, event='0heal')
+            emit(self.log, actor=self, event='0heal')
             return False
         return True
 
@@ -620,12 +621,12 @@ class Pokemon:
             return
 
         if self.vstatus['substitute'] and src is not None:
-            self.log.add(actor=self, event='+substitute_block', target=src, val=stat)
+            emit(self.log, actor=self, event='+substitute_block', target=src, val=stat)
             return
 
         def ability_log(stat):
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
-            self.log.add(actor=self, event='-0', val=full_stat[stat])
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event='-0', val=full_stat[stat])
 
         def lv_log(stat, lv):
             if 3 < lv < 6:
@@ -635,15 +636,15 @@ class Pokemon:
             elif -6 <= lv < -3:
                 lv = -3
             lv = '+' + str(lv) if lv > 0 else str(lv)
-            self.log.add(actor=self, event=lv, val=full_stat[stat])
+            emit(self.log, actor=self, event=lv, val=full_stat[stat])
 
         def handle_boost(stat, lv, src=src, val=None):
             if self.ability == 'Contrary':
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 lv = -lv
 
             if self.ability == 'Simple':
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 lv = 2 * lv
             if lv > 0:
                 if self.stat_lv[stat] == 6:
@@ -654,7 +655,7 @@ class Pokemon:
             else:
                 if self.item == 'White Herb':
                     self.use_item()
-                    self.log.add(event='+whiteherb')
+                    emit(self.log, event='+whiteherb')
                     return
                 if self.ability == 'Flower Veil' and 'Grass' in self.attr:
                     ability_log(stat)
@@ -663,7 +664,7 @@ class Pokemon:
                     ability_log(stat)
                     return
                 if self.ability == 'Mirror Armor' and src:
-                    self.log.add(actor=self, event='Mirror Armor', type=logType.ability)
+                    emit(self.log, actor=self, event='Mirror Armor', type=logType.ability)
                     src.boost(stat, lv)
                     return
                 if self.ability == 'Keen Eye' and stat == 'accuracy' and src:
@@ -683,11 +684,11 @@ class Pokemon:
                     lv_log(stat, lv)
                     val = min(-lv, 6 + self.stat_lv[stat])
                     if self.ability == 'Competitive' and src is not None:
-                        self.log.add(actor=self, event='Competitive', type=logType.ability)
+                        emit(self.log, actor=self, event='Competitive', type=logType.ability)
                         self.boost('spa', 2 * val)
 
                     if self.ability == 'Defiant' and src is not None:
-                        self.log.add(actor=self, event='Defiant', type=logType.ability)
+                        emit(self.log, actor=self, event='Defiant', type=logType.ability)
                         self.boost('atk', 2 * val)
 
         handle_boost(stat, lv, src)
@@ -722,30 +723,30 @@ class Pokemon:
         # substitute block damage
         if user and user.ability != 'Infiltrator' and self.vstatus['substitute'] > 0:
             self.vstatus['substitute'] = max(0, self.vstatus['substitute'] - val)
-            self.log.add(actor=self, event='+substitute')
+            emit(self.log, actor=self, event='+substitute')
             if self.vstatus['substitute'] == 0:
-                self.log.add(actor=self, event='-substitute')
+                emit(self.log, actor=self, event='-substitute')
             return -1
         elif user and self.name == 'Mimikyu' and self.ability == 'Disguise':
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
-            self.log.add(actor=self, event='+disguise')
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event='+disguise')
             self.name = 'Mimikyu-Busted'
             # TODO: should be no damage rather than false
             return False
         elif self.HP <= val:
-            self.log.add(actor=self, event='lost', val=round(self.HP / self.maxHP * 100, 1))
+            emit(self.log, actor=self, event='lost', val=round(self.HP / self.maxHP * 100, 1))
             val = self.HP
             if self.to_faint():
                 self.HP=0
                 self.faint()
                 if user and user is not self and user.alive:
                     if self.vstatus['destinybond']:
-                        self.log.add(actor=self, event='destinybond', target=user)
+                        emit(self.log, actor=self, event='destinybond', target=user)
                         user.faint()
                     if user.ability == 'Battle Bond':
                         user.bond_evolve()
                     if user.ability == 'Moxie':
-                        self.log.add(actor=user, event='Moxie', type=logType.ability)
+                        emit(self.log, actor=user, event='Moxie', type=logType.ability)
                         user.boost('atk', 1)
                     if user.ability == 'Beast Boost':
                         max_stat = 'atk'
@@ -754,10 +755,10 @@ class Pokemon:
                             if stat != 'hp' and val > max_val:
                                 max_stat = stat
                                 max_val = val
-                        self.log.add(actor=user, event='Beast Boost', type=logType.ability)
+                        emit(self.log, actor=user, event='Beast Boost', type=logType.ability)
                         user.boost(max_stat, 1)
                 if foe_pivot.alive and foe_pivot.ability == 'Soul-Heart':
-                    self.log.add(actor=foe_pivot, event='Soul Heart', type=logType.ability)
+                    emit(self.log, actor=foe_pivot, event='Soul Heart', type=logType.ability)
                     foe_pivot.boost('spa', 1)
                 # return w/o following process if faint
                 return self.HP
@@ -766,23 +767,23 @@ class Pokemon:
                 val -= 1
         else:
             self.HP = self.HP - val
-            self.log.add(actor=self, event='lost', val=round(val / self.maxHP * 100, 1))
+            emit(self.log, actor=self, event='lost', val=round(val / self.maxHP * 100, 1))
 
         if self.item is 'Air Balloon':
             self.use_item()
-            self.log.add(actor=self, event='-balloon')
+            emit(self.log, actor=self, event='-balloon')
 
         if self.ability == 'Illusion':
-            self.log.add(actor=user, event=self.ability, type=logType.ability)
+            emit(self.log, actor=user, event=self.ability, type=logType.ability)
             self.name = self.base_name
-            self.log.add(actor=user, event='+illusion')
+            emit(self.log, actor=user, event='+illusion')
 
         if self.ability == 'Color Change' and user:
-            self.log.add(actor=user, event=self.ability, type=logType.ability)
+            emit(self.log, actor=user, event=self.ability, type=logType.ability)
             self.change_type(attr)
 
         if category == 'Physical' and self.ability == 'Weak Armor':
-            self.log.add(actor=user, event=self.ability, type=logType.ability)
+            emit(self.log, actor=user, event=self.ability, type=logType.ability)
             self.boost('def', -1)
             self.boost('spe', 2)
 
@@ -841,90 +842,90 @@ class Pokemon:
 
         if self.item == 'Leftovers':
             if self.HP < self.maxHP:
-                self.log.add(actor=self, event='leftovers')
+                emit(self.log, actor=self, event='leftovers')
                 self.heal(0, perc=1 / 16)
 
         if self.ability == 'Poison Heal' and self.status in ['tox', 'psn'] and self.HP < self.maxHP:
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             self.heal(perc=1 / 8)
 
         if self.ability == 'Shed Skin' and env.rng.uniform(0, 1) < 1 / 3:
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
             self.cure_status()
 
         if env.terrain == 'grassyterrain' and self.alive:
             if not imm_ground(self, env):
                 if self.HP < self.maxHP:
-                    self.log.add(actor=self, event='+grassyterrain')
+                    emit(self.log, actor=self, event='+grassyterrain')
                 self.heal(0, 1 / 16)
 
         if self.item == 'Black Sludge':
             if 'Poison' in self.attr:
-                self.log.add(actor=self, event='+blacksludge')
+                emit(self.log, actor=self, event='+blacksludge')
                 self.heal(0, perc=1 / 16)
             else:
-                self.log.add(actor=self, event='-blacksludge')
+                emit(self.log, actor=self, event='-blacksludge')
                 self.damage(0, perc=1 / 8)
 
         if self.vstatus['nightmare']:
-            self.log.add(actor=self, event='+nightmare')
+            emit(self.log, actor=self, event='+nightmare')
             self.damage(perc=1 / 4)
 
         if self.status == 'tox' and self.alive:
             self.status_turn += 1
             if self.ability != 'Poison Heal':
-                self.log.add(actor=self, event='+psn')
+                emit(self.log, actor=self, event='+psn')
                 self.damage(val=0, perc=(self.status_turn - 1) / 16)
 
         if self.status == 'psn' and self.alive:
             if self.ability != 'Poison Heal':
-                self.log.add(actor=self, event='+psn')
+                emit(self.log, actor=self, event='+psn')
                 self.damage(val=0, perc=1 / 8)
 
         if self.status == 'brn':
-            self.log.add(actor=self, event='+brn')
+            emit(self.log, actor=self, event='+brn')
             self.damage(val=0, perc=1 / 16, attr='Fire')
 
         if self.status == 'slp' and self.vstatus['nightmare'] and self.alive:
-            self.log.add(actor=self, event='+nightmare')
+            emit(self.log, actor=self, event='+nightmare')
             self.damage(0, 1 / 8)
 
         if self.ability == 'Solar Power' and env.weather is 'sunnyday' and self.alive:
-            self.log.add(actor=self, event='solarpower')
+            emit(self.log, actor=self, event='solarpower')
             self.damage(0, 1 / 8)
 
         if self.ability == 'Dry Skin' and env.weather is 'sunnyday' and self.alive:
-            self.log.add(actor=self, event='dryskin')
+            emit(self.log, actor=self, event='dryskin')
             self.damage(0, 1 / 8)
 
         if self.ability == 'Dry Skin' and env.weather is 'RainDance' and self.alive:
-            self.log.add(actor=self, event='dryskin')
+            emit(self.log, actor=self, event='dryskin')
             self.heal(0, 1 / 8)
 
         if env.weather == 'RainDance' and self.ability == 'Rain Dish' and self.alive:
-            self.log.add(actor=self, event='Rain Dish')
+            emit(self.log, actor=self, event='Rain Dish')
             self.heal(0, 1 / 16)
 
         if env.weather == 'hail' and self.ability == 'Ice Body' and self.alive:
-            self.log.add(actor=self, event='Ice Body')
+            emit(self.log, actor=self, event='Ice Body')
             self.heal(0, 1 / 16)
 
         if self.ability not in ['Overcoat'] and self.item != 'Safety Goggles' and self.alive:
             if env.weather == 'hail' and 'Ice' not in self.attr:
-                self.log.add(actor=self, event='+hail')
+                emit(self.log, actor=self, event='+hail')
                 self.damage(0, 1 / 16)
 
             if env.weather == 'Sandstorm' and not set(self.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
-                self.log.add(actor=self, event='+Sandstorm')
+                emit(self.log, actor=self, event='+Sandstorm')
                 self.damage(0, 1 / 16)
 
         if env.weather == 'RainDance' and self.ability == 'Hydration' and self.alive:
             if self.status:
-                self.log.add(actor=self, event='Hydration', type=logType.ability)
+                emit(self.log, actor=self, event='Hydration', type=logType.ability)
                 self.cure_status()
 
         if self.vstatus['leechseed'] and self.alive and target.alive:
-            self.log.add(actor=self, event='+leechseed')
+            emit(self.log, actor=self, event='+leechseed')
             dmg = self.damage(val=0, perc=1 / 8)
             target.heal(dmg)
 
@@ -934,7 +935,7 @@ class Pokemon:
                 self.trap_user = None
                 self.vstatus['partiallytrapped'] = 0
             else:
-                self.log.add(actor=self, event='+partiallytrapped', val=self.trap_move)
+                emit(self.log, actor=self, event='+partiallytrapped', val=self.trap_move)
                 self.damage(perc=1 / 8)
 
         if self.charge and self.alive:
@@ -948,18 +949,18 @@ class Pokemon:
 
         if self.ability == 'Moody' and self.alive:
             inc, dec = env.rng.sample(['atk', 'def', 'spa', 'spd', 'spe'])
-            self.log.add(actor=self, event='moody', type=logType.ability)
+            emit(self.log, actor=self, event='moody', type=logType.ability)
             self.boost(inc, 2)
             self.boost(dec, -1)
 
         if self.item == 'Toxic Orb' and self.alive:
             if not self.status:
-                self.log.add(actor=self, event='toxicorb')
+                emit(self.log, actor=self, event='toxicorb')
                 self.add_status('tox', env)
 
         if self.item == 'Flame Orb' and self.alive:
             if not self.status:
-                self.log.add(actor=self, event='flameorb')
+                emit(self.log, actor=self, event='flameorb')
                 self.add_status('brn', env)
 
         if self.alive:
@@ -968,10 +969,10 @@ class Pokemon:
                     self.vstatus[vs] -= 1
                     if self.vstatus[vs] == 0:
                         if vs == 'taunt':
-                            self.log.add(actor=self, event='-taunt')
+                            emit(self.log, actor=self, event='-taunt')
 
                         if vs == 'partiallytrapped':
-                            self.log.add(actor=self, event='-partiallytrapped')
+                            emit(self.log, actor=self, event='-partiallytrapped')
                             self.trap_move = None
 
             if self.vstatus['uproar']:
@@ -982,7 +983,7 @@ class Pokemon:
 
         if self.alive and self.ability == 'Harvest' and self.used_item and 'Berry' in self.use_item:
             if env.weather == 'sunnyday' or env.rng.randint(0, 1) == 0:
-                self.log.add(actor=self, event=self.ability, type=logType.ability)
+                emit(self.log, actor=self, event=self.ability, type=logType.ability)
                 self.lose_item(self.used_item)
                 self.used_item = None
 
@@ -1199,12 +1200,12 @@ class Pokemon:
 
             if self.ability == 'Natural Cure':
                 if self.status:
-                    self.log.add(actor=self, event=self.ability, type=logType.ability)
+                    emit(self.log, actor=self, event=self.ability, type=logType.ability)
                     self.cure_status()
 
             if self.ability == 'Regenerator':
                 if self.HP < self.maxHP:
-                    self.log.add(actor=self, event=self.ability, type=logType.ability)
+                    emit(self.log, actor=self, event=self.ability, type=logType.ability)
                     self.heal(perc=1 / 3)
 
             self.current_ability = self.base_ability
@@ -1236,12 +1237,12 @@ class Pokemon:
 
             slotcond = env.get_slotcond(self)
             if slotcond['healingwish']:
-                self.log.add(actor=self, event='+healingwish')
+                emit(self.log, actor=self, event='+healingwish')
                 self.heal(self.maxHP)
                 self.cure_status()
                 slotcond['healingwish'] = 0
             elif slotcond['lunardance']:
-                self.log.add(actor=self, event='+lunardance')
+                emit(self.log, actor=self, event='+lunardance')
                 self.heal(self.maxHP)
                 self.cure_status()
                 slotcond['lunardance'] = 0
@@ -1271,24 +1272,24 @@ class Pokemon:
             if sidecond['toxicspikes'] > 0:
                 if 'Poison' in self.attr:
                     sidecond['toxicspikes'] = 0
-                    self.log.add(actor=self, event='-toxicspikes')
+                    emit(self.log, actor=self, event='-toxicspikes')
                 elif not imm_poison(self):
-                    self.log.add(actor=self, event='+toxicspikes')
+                    emit(self.log, actor=self, event='+toxicspikes')
                     if sidecond['toxicspikes'] == 1:
                         self.add_status('psn', env)
                     else:
                         self.add_status('tox', env)
             if sidecond['spikes'] > 0:
                 if self.ability != 'Magic Guard':
-                    self.log.add(actor=self, event='+spikes')
+                    emit(self.log, actor=self, event='+spikes')
                     self.damage(0, perc=sidecond['spikes'] / 8)
             if sidecond['stickyweb'] > 0:
-                self.log.add(actor=self, event='+stickyweb')
+                emit(self.log, actor=self, event='+stickyweb')
                 self.boost('spe', -1)
 
         if sidecond['stealthrock'] > 0:
             if self.ability != 'Magic Guard':
-                self.log.add(actor=self, event='+stealthrock')
+                emit(self.log, actor=self, event='+stealthrock')
                 self.damage(0, perc=1 / 8, attr='Rock')
 
     def to_faint(self):
@@ -1297,20 +1298,20 @@ class Pokemon:
          #   self.log.add(actor=self, event='sash')
             self.use_item()
         elif self.vstatus['endure']:
-            self.log.add(actor=self, event='endure')
+            emit(self.log, actor=self, event='endure')
         else:
             return True
         return False
 
     def change_type(self, attr, add=False):
         if add == True:
-            self.log.add(actor=self, event='add_type', val=attr)
+            emit(self.log, actor=self, event='add_type', val=attr)
             self.attr.append(attr)
         elif add == -1:
-            self.log.add(actor=self, event='remove_type', val=attr)
+            emit(self.log, actor=self, event='remove_type', val=attr)
             self.attr.remove(attr)
         else:
-            self.log.add(actor=self, event='change_type', val=attr)
+            emit(self.log, actor=self, event='change_type', val=attr)
             self.attr = [attr]
 
     # for sleep talk
@@ -1330,8 +1331,8 @@ class Pokemon:
     # if pkm can be forced to switch, e.g. red card
     def can_force_switch(self):
         if self.ability == 'Suction Cups':
-            self.log.add(actor=self, event=self.ability, type=logType.ability)
-            self.log.add(actor=self, event='-forceswitch')
+            emit(self.log, actor=self, event=self.ability, type=logType.ability)
+            emit(self.log, actor=self, event='-forceswitch')
         elif self.alive:
             return True
         return False

@@ -15,6 +15,13 @@ CURED_STATUS = {
 
 
 class BattleLog:
+    """What the engine reports, made into the text of the battle log: the events are recorded
+    (``log``: those of the turn being played; ``total_logs``: those of the turns before), printed,
+    pushed to the game (``send_log``) and slept over.  The log changes nothing of the game: the two
+    facts that used to be made in its text (an announced ability is revealed; the first loss names
+    the loser) are the engine's now (``engine/events.py``).
+    """
+
     def __init__(self, game, save_log=False, mode='train'):
         self.total_logs = []
         self.log = []
@@ -22,11 +29,16 @@ class BattleLog:
         self.log_text = []
         self.save_log = save_log
         self.print_log = mode == 'test'
-        self.loser = None
         self.game = game
 
         # interval between two logs
         self.latency = 0.2
+
+    @property
+    def loser(self):
+        """The name of the side that lost, ``None`` until one did: read off the field of the game
+        (``Env.loser``).  Nothing is logged once it is named (``add``)."""
+        return self.game.env.loser
 
     def step(self):
         self.total_logs.append(self.log)
@@ -37,7 +49,6 @@ class BattleLog:
         self.log_text = []
         self.total_logs = []
         self.log = []
-        self.loser = None
 
         if self.save_log:
             if not os.path.exists('../log'):
@@ -104,7 +115,6 @@ class BattleLog:
             # ability
             if logtype == logType.ability:
                 log = '[' + actor + '\'s ' + event + ']'
-                raw_log['actor'].ability_revealed = True
 
             if log:
                 return log
@@ -169,13 +179,9 @@ class BattleLog:
 
             elif event == 'lose':
                 log = 'lost!'
-                if not self.loser:
-                    self.loser = actor[:-1]
 
             elif event == 'surrender':
                 log = 'surrendered!'
-                if not self.loser:
-                    self.loser = actor[:-1]
 
             elif event == 'withdraw':
                 log = 'withdrew ' + str(val) + '!'
@@ -688,6 +694,8 @@ class BattleLog:
         self.latency = latency
 
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
+        """One event as the engine reports it (``engine.events.emit`` hands it in).  Nothing is
+        taken once the loser is named."""
         log = {'actor': actor, 'event': event, 'target': target, 'val': val, 'logType': type}
         if not self.loser:
             self.log.append(log)
