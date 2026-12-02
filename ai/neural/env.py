@@ -19,10 +19,12 @@ decision point uses the same ids with another mask:
 * the replacement after a faint (each player whose Pokemon fainted): switches.
 
 A switch the engine forces *inside* a turn (U-turn, Volt Switch, Dragon Tail,
-Eject Button ...) is different: the engine needs the answer before it can go on,
-and in the real game the player chooses after seeing what happened so far.  Such
-a switch is therefore asked through a callback (``step(..., in_turn=...)``) that
-is called at exactly that moment.
+Eject Button ...) is different: the engine stops for it in the middle of the
+turn (``engine.turn``: a request like the others, the engine's position kept
+as data), and in the real game the player chooses after seeing what happened
+so far.  Such a switch is therefore asked through a callback
+(``step(..., in_turn=...)``) that ``step`` answers the request with at exactly
+that moment.
 
 Events
 ------
@@ -71,13 +73,13 @@ import random
 import traceback
 
 import main.game as _game_mod
+from engine.turn import IN_TURN, LEAD, REPLACE, TURN, TurnFlow       # noqa: F401  (REPLACE: ai.neural hands it on)
 from lib.const import ActionType, SwitchType, logType
 from main.game import Game
 from main.player import Player
 
 N_ACTIONS = 18
 MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12          # first id of each block
-LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
 DECIDED, TIMEOUT, ABORTED, CRASH = 'decided', 'timeout', 'aborted', 'crash'
 
 _MOVE_TYPES = (ActionType.Common, ActionType.Mega, ActionType.Z_Move)
@@ -266,7 +268,7 @@ class BattleEnv:
         self.rng = random.Random(0)
         self._in_turn = None
         self._forced = None
-        self._run = None
+        self.flow = None                           # engine.turn.TurnFlow: the turns of the battle (made by reset)
         self.kind, self.to_act, self.done = None, (), True
         self.outcome = self.winner = self.error = self.aborted_by = None
         self.trace = []
@@ -306,8 +308,12 @@ class BattleEnv:
         game.end = False
         game.status = _game_mod.WAIT
         self.done = False
-        self._run = self._loop()
-        self.kind, self.to_act = next(self._run)
+        # the turns from here: the flow stops between two rounds for this env's own rules (the round
+        # limit, a battle ended from outside), see ``_go_on``
+        self.flow = TurnFlow(game, game.env, self.players, utils=game.utils)
+        self.flow.stop_between_rounds = True
+        self.flow.begin()
+        self.kind, self.to_act = self.flow.pending.kind, self.flow.pending.seats
         return self
 
     # ---------------------------------------------------------------- what an adapter may bring itself
@@ -325,42 +331,33 @@ class BattleEnv:
         """Whether the battle goes on once a turn is over (it ended inside a turn: say no)."""
         return True
 
-    def _loop(self):
-        """The battle as a coroutine: yields ``(kind, to_act)`` and takes ``{pid: engine action}`` back."""
-        game = self.game
-        lead = yield LEAD, (0, 1)
-        for pid in (0, 1):
-            game.send(pid, lead[pid])
-        game.utils.match_up(game.env, game.round_players, game.moves)
-        game.reset_round()
-        game.Round = 1
-        done = False
-        while not done and self._goes_on():
-            game.log.add(event='round', val=game.Round)
-            acts = yield TURN, (0, 1)
-            for pid in (0, 1):
-                game.send(pid, acts[pid])
-            done, to_switch = game.utils.step_turn(game, game.env, game.round_players, game.moves)
-            game.reset_round()
-            game.env.step(game.players, game.log)
-            while not done and len(to_switch) > 0:
-                acts = yield REPLACE, tuple(player.pid for player in to_switch)
-                round_players, moves = [], []
-                for player in to_switch:
-                    round_players.append(player)
-                    moves.append(acts[player.pid])
-                if len(to_switch) < 2:
-                    round_players.append(game.players[1 - to_switch[0].pid])
-                    moves.append(None)
-                done, to_switch = game.utils.check_switch(game.env, round_players, moves)
-                game.reset_round()
-            game.utils.finish_turn(game.env, game.players)
-            game.log.step_print()
-            game.Round += 1
-            if not done and game.Round > self.max_rounds:
+    def _go_on(self):
+        """Let the flow run on from where it is until the battle waits for a decision or is over.
+
+        A switch the engine forces inside a turn is answered on the spot (``_call_switch``: the
+        ``in_turn`` callback), as ``step`` promises.  Between two rounds the flow stops, and the
+        env's own rules say whether the battle goes on: the round limit, and whether it was ended
+        from inside a turn (``_goes_on``).
+        """
+        while True:
+            request = self.flow.pending
+            if request is not None and request.kind == IN_TURN:
+                self._call_switch(self.players[request.seats[0]])
+                self.flow.served()
+            elif request is not None:
+                self.kind, self.to_act = request.kind, request.seats
+                return
+            elif self.flow.done:
+                self._finish(DECIDED)
+                return
+            elif self.game.Round > self.max_rounds:
                 self._finish(TIMEOUT)
                 return
-        self._finish(DECIDED)
+            elif not self._goes_on():
+                self._finish(DECIDED)
+                return
+            else:
+                self.flow.next_round()
 
     def _finish(self, outcome):
         self.done = True
@@ -398,9 +395,8 @@ class BattleEnv:
             self.trace.append((self.kind, {pid: aid for pid, (_, aid) in prepared.items()}))
             self.decisions += len(prepared)
             try:
-                self.kind, self.to_act = self._run.send({pid: act for pid, (act, _) in prepared.items()})
-            except StopIteration:
-                pass                                   # the loop has called _finish
+                self.flow.submit({pid: act for pid, (act, _) in prepared.items()})
+                self._go_on()
             except Aborted as exc:
                 self.aborted_by = exc.pid
                 self._finish(ABORTED)
@@ -442,7 +438,12 @@ class BattleEnv:
         return act, action
 
     def _call_switch(self, player):
-        """``Game.call_switch``: the engine forces ``player`` to switch inside a turn."""
+        """``Game.call_switch``: the engine forces ``player`` to switch inside a turn.
+
+        The engine asks for it in two ways: as a request the flow stops for (U-turn, Roar, the
+        Eject Button ...: ``_go_on`` answers it through here), or, still, by calling back where
+        the switch can happen in the middle of anything (Emergency Exit, ``Pokemon.damage``).
+        """
         if sum(player.alive) <= 1:
             return
         pid = player.pid

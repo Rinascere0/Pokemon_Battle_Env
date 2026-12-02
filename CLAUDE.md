@@ -47,9 +47,14 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 调用关系从上到下是：使用方（界面、联机、命令行工具）→ 对局驱动 → 玩家 → 引擎。
 
-- **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（回合流程：`step_turn` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
+- **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（招式的结算：`use_move` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人；回合流程不在这里，见下一条）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
 - **日志**：引擎的每一条输出都走 `main/log.py` 的 `BattleLog.add`：拼文本、`print` 两行、推给界面或服务器、再 `sleep(latency)`（默认 0.2 秒）。所以线程版的一局要一分钟上下，无界面的工具把它关掉或者换掉。
-- **对局流程写了三遍**，调的是同一套引擎函数：`Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）、`play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）、`BattleEnv._loop`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）。基准和多数测试用的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，自己没有回合流程，只带着竞技场自己的东西：`Game(mode='test')`、真实的 `BattleLog`、座位自己发队伍、从模块的 `random` 取数、计时和决策记录。改流程三处都要改。发队伍之前先定分级（`Game.give_tier`）只有线程版每局都做；`SyncGame` 只在有玩家自己选队伍时做，另外两处拿到的队伍是给定的。
+- **对局流程**只写了一份：`engine/turn.py` 的 `TurnFlow`，显式的状态机，停在每一个要人决策的地方（选首发、出招、倒下后的补位，以及回合内被强制的换人：U-turn、Roar、Eject Button 这类）。它里面没有生成器、线程和等待，引擎走到哪一步是数据，所以等着答案的对局随时可以 `clone()`：副本和本体各自往下走，结果相同，互不牵动。改流程只改这里。三种驱动都走它，区别在谁来推：
+  - `BattleEnv`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）一次一个请求地推它，接口没变。基准和多数测试用的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，只带着竞技场自己的东西：`Game(mode='test')`、真实的 `BattleLog`、座位自己发队伍、从模块的 `random` 取数、计时和决策记录。
+  - `Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）和 `play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）是等着不走的那种驱动：它们调 `Utils.step_turn`，那现在是一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。回合以外的事（一轮一轮往下走、补位、线程和轮询）还是它们自己的，接到流程上再删。
+  - 引擎里还剩一处回调：Emergency Exit 在伤害落下的地方就换人（`Pokemon.damage`；伤害可能来自任何一段效果的中间，把它改成请求是后面一批的事）。驱动方要当场答复；副本按没有回调的 `BattleEnv` 的规矩办，替补里第一只还活着的上。
+
+  发队伍之前先定分级（`Game.give_tier`）只有线程版每局都做；`SyncGame` 只在有玩家自己选队伍时做，另外两处拿到的队伍是给定的。
 - **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `build_ai()` 决定：不指定时用 `AI_LEVEL`（默认 `genius`），对局也可以用 `Game(mode=…, ai_level=…)` 指定；`1p` 的开局设置对话框让玩家在 `AI_LEVELS`（genius、smart、alpha、random）里选。玩家类用 `team_tiers()` 说出自己对分级的要求（按编号指定的预置队伍，或者给随机队伍选的分级），`random_preset_team()` 从对局定下的 `team_tier` 里抽。
 - **观测和动作**：所有 AI 和界面都只靠 `Game.get_state(pid)`（`main/game.py`）看对局：我方完整，对方裁剪过（没消耗 PP 的招式、没公开的道具和特性都是 `'unrevealed'`）。动作是 `{'type': ActionType, 'item': 招式序号或队伍下标}`。校验不过时 `Player.gen_valid_action` 直接 `force_end()`，所以交出非法动作等于对局中止。
 - **策略 AI 怎么决策**：`SmartAI` 每次决策克隆整局，枚举"我方动作 × 对方回应"，用真实引擎逐个回放，再用 `ai/smart_ai/evaluate.py` 的手写估值打分。`GeniusAI` 在它上面加对手模型（`belief.py`）和性格（`temperament.py`）。有测试守着两条约束：只读公开观测，决策时不碰真实对局。AI 是按引擎的**实际行为**建模的，引擎的行为一改，AI 的模型、文档和测试可能要跟着校准。

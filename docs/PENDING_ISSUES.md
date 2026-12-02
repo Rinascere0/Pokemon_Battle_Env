@@ -107,6 +107,8 @@
 | 101 | 文档说改动经 PR 进 `vibe`，远端只有 `master` | 文档 | — |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
+| 104 | Emergency Exit 在伤害落下的那一刻就换人，规则是招式结算完才换 | 规则错误 | 无（按 500 套数） |
+| 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -349,7 +351,7 @@
 ### 38. Transform 之后和对方共用 PP
 
 - 症状：变身之后自己和对方的 PP 是同一个列表，自己每用一招，对方那一招的 PP 也跟着少。复制来的 PP 是对方当前的 PP，不是每招 5 点。
-- 位置：`main/pokemon.py`，`Pokemon.transpose`，`self.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表。
+- 位置：`main/pokemon.py`，`Pokemon.transpose`，`self.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表；`attr`（属性表）也是，2026-12-02 写架构重构的可复制内核时读代码看到：变身之后对其中一只用 Trick-or-Treat、Forest's Curse、Burn Up 这类原地改属性表的招，两只的属性一起变。
 - 规则：复制来的招式各有 5 点 PP，和对方无关。
 - 影响：预置队伍 1 套带 Transform（Ditto）。
 - 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
@@ -639,7 +641,7 @@
 ### 103. Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机
 
 - 症状：这几招打中、对方场上的宝可梦被换下之后，引擎去问挨招的一方下一只上谁，和 U-turn 之后问使用者一样。规则上这几招换上来的是随机的，轮不到被换下的一方选；自己走的招式（U-turn、Volt Switch、Baton Pass）才由使用者挑。
-- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支，都是 `game.call_switch(target.player)`；`Game.call_switch`（`main/game.py`）向这一方的玩家要选择，另外三个对局驱动里的同名方法（`ai/arena.py` 的 `SyncGame`、`ai/neural/env.py` 的 `BattleEnv`、`ai/smart_ai/sim.py` 的 `SimGame`）照着做。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
+- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支。阶段 2a 之前都是 `game.call_switch(target.player)`，几个对局驱动里的同名方法照着做；现在是 `return Switch(target.player.pid)`，对局流程（`engine/turn.py`）拿到它之后去问挨招的一方：`BattleEnv` 当场调它的回调，等在原地的驱动（`Game.mainloop`、`SimGame`）经 `Utils.step_turn` 调各自的 `call_switch`。问的还是挨招的一方，这一点没有变。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
 - 规则：Roar、Whirlwind、Dragon Tail、Circle Throw：对方随机换上一只（对方有 Suction Cups 这类效果拦着，或者没有别的能上场的宝可梦时无效）。
 - 影响：被换下的一方等于自己挑一只上来，比规则里强。人机、联机、竞技场和训练里都会遇到。预置队伍里带这四招之一的共 118 套（2026-12-01 的 500 套：OU 12、Ubers 89、UU 17；原有的 51 套里是 008、012 两套）。分招计：Roar 51 套，Whirlwind 37 套，Dragon Tail 42 套（都是 Ubers），三者有重叠；Circle Throw 没有。策略 AI 在副本里回放这几招时，也是按"对方来挑"算的。
 - 连带：[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 4.1、7 节把“随机强制换人”列为独立规则修复：内核提取先保留旧选择语义，结构验收通过后另开 PR 修复并建立新基线。Eject Button、Red Card 换上来的该由谁挑，动手时一并对照规则。
@@ -675,6 +677,26 @@
   round 13: Roar used by side 0, side 1 was asked for the replacement
   round 19: Roar used by side 0, side 1 was asked for the replacement
   ```
+
+### 104. Emergency Exit 在伤害落下的那一刻就换人，规则是招式结算完才换
+
+- 症状：带 Emergency Exit 的宝可梦被打到一半血以下，引擎在伤害落下的那一刻就让它换下场，这一招后面的事接着结算：多段攻击的后几段打在已经下场的那一只身上（附加效果的先后没有逐个核对）。规则上是这一招全部结算完（多段的每一段、附加效果）才换人，换上来的那一只的入场特性在那之后发动。
+- 位置：`main/pokemon.py` 的 `Pokemon.damage` 末尾：`if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:` 之后直接 `self.player.game.call_switch(self.player)`。伤害可能来自任何一段效果的中间，所以它是引擎里最后一处回调对局要换人的地方（[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节阶段 2a 的记录）。
+- 规则：招式结算完之后才换人。
+- 影响：预置队伍里没有带这个特性的（2026-12-01 的 500 套都没有），自己组的 Golisopod 会遇到。
+- 连带：它一触发对局就中止的崩溃（`damage` 那时什么都不返回）在 2026-12-02 另开 PR 修掉了，合入时在这里补编号；换人的时机没有动。
+- 建议：把换人推迟到当前这一招结算完（`Utils.use_move` 返回之后），入场特性跟着在那之后发动；和架构重构把这一处回调改成请求是同一件事，做的时候补一条多段攻击的场景测试。
+- 验证：2026-12-02 读代码，并在一局手工对局里看战报：Golisopod 被打到一半血以下的那一下之后，紧接着就是它这一方的 `withdraw`。
+
+### 105. 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带
+
+- 症状：带着逃出包带的宝可梦被 Roar、Whirlwind、Dragon Tail、Circle Throw 强制换下、替补上来之后，它的逃出包带又发动一次：道具消耗掉，刚上来的那一只马上再被换下，这一方等于连换两次。带着红牌的那一只也一样被消耗，被换下的是出招的一方。
+- 位置：`main/utils.py` 的 `move_hits`：招式的效果强制换人（`effect_move` 返回换人的请求）之后，照旧对挨招的那一只调 `move_after_hit`；它先看这一只的道具，不管这一只已经不在场上。
+- 规则：逃出包带和红牌只在携带者受到招式的伤害之后、还在场上时发动；变化招式不发动，已经换下场的不发动。
+- 影响：带逃出包带或红牌、又会被这几招换下的宝可梦。2026-12-01 的 500 套预置队伍里带逃出包带的有 3 套、带红牌的 1 套，带这四招的 118 套。等价工具的固定场景 `forced_by_foe`（453 号对 453 号，种子 1）第 19 回合就是它。
+- 连带：第 103 条（这几招换上来的该随机）。修的时候一起定：效果强制换人之后，这一招后面的事还对哪一只做。
+- 建议：效果强制换人之后，不再对挨招的那一只跑 `move_after_hit`，或者只对还在场上的做；固定场景 `forced_by_foe` 会跟着变，按声明的差异验收，另录基线。
+- 验证：2026-12-02 读代码，并在架构重构的分支 `refactor/pausable-turn` 上重放固定场景 `forced_by_foe`：第 19 回合 Rhyperior 用 Roar，对方场上的 Amoonguss（带着逃出包带）被换下、Reuniclus 上来，紧接着战报是 `Amoonguss use_item Eject Button`、`Reuniclus withdraw`，对方又被要求换人。`tests/test_engine_turn.py` 在那条分支上有一条用例把这个行为照现在的样子钉住了。
 
 ## 三、AI
 
