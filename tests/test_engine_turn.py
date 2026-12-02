@@ -254,6 +254,25 @@ class WhereItStops(unittest.TestCase):
         self.assertEqual([player.pivot for player in flow.players], [0, 0])
 
     @quiet
+    def test_the_answers_are_taken_in_the_order_the_seats_gave_them(self):
+        """The order is the driver's to say (the threaded game takes the actions as they arrive): the
+        seats come in, and are played, in the order of the answers."""
+        flow = _battle(FODDER, FODDER).flow
+        tape = Tape(flow)
+        lead = {'type': ActionType.Switch, 'item': 0}
+        flow.submit({1: lead, 0: lead})                                 # seat 1 answered first
+        self.assertEqual([actor for actor, event, _, _, _ in tape.read() if event == 'switch'],
+                         [('seat', 1), ('seat', 0)])
+        tape = Tape(flow)
+        acts = {}
+        for pid, slot in ((1, 1), (0, 0)):                             # seat 1 answered first
+            acts[pid] = {'type': ActionType.Common, 'item': slot}
+            assert flow.players[pid].check_valid_action(acts[pid])
+        flow.submit(acts)
+        self.assertEqual(sorted((actor, val) for actor, event, _, val, _ in tape.read() if event == 'use'),
+                         [(('mon', 0, 0), 'Splash'), (('mon', 1, 0), 'Tackle')])   # each seat's own move, whatever the order
+
+    @quiet
     def test_u_turn_stops_the_turn_before_the_foe_moves(self):
         flow = _battle(TURNER, FODDER).flow
         tape, plan = Tape(flow), Plan({0: ['U-turn'], 1: ['Splash']})
