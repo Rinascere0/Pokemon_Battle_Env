@@ -6,6 +6,7 @@ from lib.functions import *
 from lib.read_team import *
 from lib.const import *
 
+from engine.turn import AFTER_EFFECT, AFTER_HIT, AbilityBack, MoveFrame, PursuitTail, Switch, SwitchTail, TurnFlow
 from main.player import Player
 from main.env import Env
 from main.log import BattleLog
@@ -55,28 +56,45 @@ class Utils:
 
     # handle switch action
     def switch(self, game, env, players, pkms, moves, first):
+        """One side gives way as its action.
+
+        Returns the switch the engine forces inside the turn while it does (``Switch``: the foe
+        answered with Pursuit, and that stopped for one), which ``switch_after_pursuit`` goes on
+        with; None when the switch is over.
+        """
         last = 1 - first
         foe = players[last].get_pivot()
         # if opponent don't Pursuit, just switch
         if moves[last]['type'] == ActionType.Switch or moves[last]['item']['name'] != 'Pursuit':
             players[first].switch(env, moves[first]['item'], foe, withdraw=True)
+            self._switched_in(env, players, pkms, moves, first, last)
+            return None
+        # if opponent use Pursuit, set 'to switch' to True for move handler to know
+        self.log.add(actor=players[first],event='pursuit',val=pkms[first].name)
+        pkms[first].to_switch = True
+        pursuit = self.use_move(user=pkms[last], target=pkms[first], move=moves[last]['item'], env=env, game=game,
+                                last=True)
+        if pursuit is not None:
+            return pursuit.under(SwitchTail(env, players, pkms, moves, first, foe))
+        return self.switch_after_pursuit(env, players, pkms, moves, first, foe)
+
+    def switch_after_pursuit(self, env, players, pkms, moves, first, foe):
+        """``switch`` once the foe's Pursuit is over (it stopped for a switch: ``Switch.go`` comes
+        here).  Returns None: nothing else in here forces a switch."""
+        last = 1 - first
+        pkms[first].to_switch = False
+
+        # opponent's Pursuit consume its turn
+        pkms[last].turn = False
+
+        # if self's pivot still alive, handle switch
+        if pkms[first].turn:
+            players[first].switch(env, moves[first]['item'], foe, withdraw=True)
         else:
-            # if opponent use Pursuit, set 'to switch' to True for move handler to know
-            self.log.add(actor=players[first],event='pursuit',val=pkms[first].name)
-            pkms[first].to_switch = True
-            self.use_move(user=pkms[last], target=pkms[first], move=moves[last]['item'], env=env, game=game,
-                          last=True)
-            pkms[first].to_switch = False
+            return None
+        self._switched_in(env, players, pkms, moves, first, last)
 
-            # opponent's Pursuit consume its turn
-            pkms[last].turn = False
-
-            # if self's pivot still alive, handle switch
-            if pkms[first].turn:
-                players[first].switch(env, moves[first]['item'], foe, withdraw=True)
-            else:
-                return
-
+    def _switched_in(self, env, players, pkms, moves, first, last):
         # foe protect fail
         if moves[last]['type'] != ActionType.Switch and moves[last]['item']['name'] in protect_moves:
             pkms[last].protect_turn = 10000
@@ -86,70 +104,17 @@ class Utils:
         self.switch_on(players, env)
 
     def step_turn(self, game, env, players, moves):
-        # get the pivots in both team and initialize
-        pkms = [players[0].get_pivot(), players[1].get_pivot()]
-        pkms[0].prep(env, pkms[1], moves[0])
-        pkms[1].prep(env, pkms[0], moves[1])
+        """One turn of a battle, from what both sides chose to the end of the turn.
 
-        # check if mega: it takes the stone in hand.  The mega flag was settled when the team
-        # was loaded and the stone may have been knocked off since; without one the order is
-        # played as the plain move.  (Magic Room, Klutz and Embargo blank ``item`` for the
-        # turn, so the stone is read off ``base_item``.)
-        megas = [None, None]
-        for i in (0, 1):
-            if moves[i]['type'] == ActionType.Mega:
-                if pkms[i].base_item in mega_stones:
-                    megas[i] = True
-                else:
-                    moves[i]['type'] = ActionType.Common
-
-        # calc priority for switch and mega
-        first = self.check_prior(env, pkms)
-        last = 1 - first
-
-        # handle switch actions first
-        if moves[first]['type'] == ActionType.Switch:
-            self.switch(game, env, players, pkms, moves, first)
-
-        if moves[last]['type'] == ActionType.Switch:
-            self.switch(game, env, players, pkms, moves, last)
-
-        # then handle mega actions
-        if megas[first]:
-            pkms[first].mega_evolve()
-            players[first].use_mega()
-            self.switch_on(players, env)
-
-        if megas[last]:
-            pkms[last].mega_evolve()
-            players[last].use_mega()
-            self.switch_on(players, env)
-
-        # calc prior again for moves, with new stats (after mega)
-        pkms = [players[0].get_pivot(), players[1].get_pivot()]
-        pkms[0].calc_stat(env, pkms[1])
-        pkms[1].calc_stat(env, pkms[0])
-        first = self.check_prior(env, pkms, moves)
-        last = 1 - first
-
-        if pkms[first].turn:
-            # if opponent stepped turn, it actually moves last
-            move_last = not pkms[last].turn
-            self.use_move(pkms[first], pkms[last], moves[first]['item'], env, game, move_last)
-
-        if pkms[last].turn:
-            # always move last
-            self.use_move(pkms[last], players[first].get_pivot(), moves[last]['item'], env, game, True)
-
-        # end turn
-        for pid, player in enumerate(players):
-            player.get_pivot().end_turn(env, players[1 - pid].get_pivot())
-
-        # check if any side needs to switch
-        done, to_switch = self.check_switch(env, players)
-
-        env.outlet('end turn')
-        return done, to_switch
+        The turn is ``engine.turn.TurnFlow``'s (the one place the flow is written): this plays it
+        through and answers on the spot, with ``game.call_switch``, every switch the engine
+        forces inside it.  That is for the drivers that wait (``Game.mainloop``, the simulations
+        of the strategy AI); ``BattleEnv`` drives the flow itself, a request at a time.  Returns
+        ``(done, to_switch)``: whether a side lost, and the players that have to send in another
+        Pokemon.
+        """
+        return TurnFlow(game, env, players, utils=self).play(
+            list(zip(players, moves)), lambda player: game.call_switch(player))
 
     # gen action masks for next turn
     # Q: Why not gen masks in 'end turn'?
@@ -338,12 +303,24 @@ class Utils:
 
     # handler for pkm using a move
     def use_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
+        """Resolve ``move`` for ``user`` against ``target``.
+
+        Returns the switch the engine forces inside the turn and needs before the move can go on
+        (``engine.turn.Switch``: U-turn, Roar, the Eject Button ...), or None when the move is
+        over.  For a move that stopped, ``Switch.go`` goes on with it and does what follows here.
+        """
+        # while the damaging move of a Mold Breaker user is resolved the target's ability is
+        # switched off (calc_stat); it is back in force as soon as the move is over
+        back = AbilityBack(target)
         try:
-            self.resolve_move(user, target, move, env, game, last)
-        finally:
-            # while the damaging move of a Mold Breaker user is resolved the target's ability is
-            # switched off (calc_stat); it is back in force as soon as the move is over
-            target.ability = target.current_ability
+            switch = self.resolve_move(user, target, move, env, game, last)
+        except BaseException:
+            back.go(self)
+            raise
+        if switch is None:
+            back.go(self)
+            return None
+        return switch.under(back)
 
     def resolve_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
         # if pkm has consumed its turn, e.g. used pursuit or has died, just pass
@@ -609,7 +586,12 @@ class Utils:
         if move['target'] in ['self', 'allySide']:
             target = user
 
-        for i in range(count):
+        return self.move_hits(user, target, move, env, game, last, 0, count, self_destruct)
+
+    def move_hits(self, user: Pokemon, target: Pokemon, move, env, game, last, i, count, self_destruct):
+        """Hits ``i`` up to ``count - 1`` of a move (``resolve_move`` comes here for the first; a move
+        that stopped for a switch comes back for the next ones).  Returns what ``use_move`` returns."""
+        while i < count:
             # avoid multi move continuing on dead pkm
             if not target.alive and move['target'] in ['allAdjacent', 'allAdjacentFoes', 'normal']:
                 if i == 0:
@@ -624,35 +606,16 @@ class Utils:
                     user.damage(0, 100)
                 if move['name'] == 'Mind Blown':
                     user.damage(perc=50)
-                self.effect_move(user, target, move, game, env, last)
-
-                # handle switch after move effect
-                if target.item == 'Eject Button':
-                    target.use_item()
-                    if target.alive:
-                        game.call_switch(target.player)
-
-                # switch if not opponent eject button
-                # TODO: Actually could only switch when opponent didn't switch during the move
-                elif target.item == 'Red Card':
-                    target.use_item()
-                    if user.can_force_switch() and user.alive:
-                        target.ability = target.current_ability       # Mold Breaker is over, see U-turn
-                        game.call_switch(user.player)
-
-                elif move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
-                    if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
-                        self.use_move(target, user, target.next_move, env, game, True)
-                    if user.alive:
-                        # The move is over and the user is replaced: what comes in (Intimidate,
-                        # Trace) and the player choosing it must meet the foe's real ability, not
-                        # the one Mold Breaker ignored
-                        target.ability = target.current_ability
-                        game.call_switch(user.player)
-
-                elif move['name'] in ['Dragon Tail', 'Circle Throw']:
-                    if target.can_force_switch() and target.alive:
-                        game.call_switch(target.player)
+                switch = self.effect_move(user, target, move, game, env, last)
+                after = MoveFrame(AFTER_HIT, user, target, move, game, env, last, i, count, self_destruct)
+                if switch is None:
+                    switch = self.move_after_hit(user, target, move, game, env, last, after)
+                else:
+                    # a switch the effect forces (Roar, Whirlwind): what follows the hit runs once it was made
+                    switch = switch.under(
+                        MoveFrame(AFTER_EFFECT, user, target, move, game, env, last, i, count, self_destruct))
+                if switch is not None:
+                    return switch
 
             elif useful == Miss:
                 self.log.add(actor=target, event='avoid')
@@ -673,8 +636,49 @@ class Utils:
                 if move['name'] in ['Jump Kick', 'High Jump Kick']:
                     self.log.add(actor=user, event='drop')
                     user.damage(0, 1 / 2)
+            i += 1
+        return None
+
+    def move_after_hit(self, user: Pokemon, target: Pokemon, move, game, env, last, after):
+        """What follows the effect of a hit: the switch an item or the move itself forces.
+
+        Returns that switch (``engine.turn.Switch``), with ``after``: where the move goes on once
+        it was made; None when the hit forces none.
+        """
+        # handle switch after move effect
+        if target.item == 'Eject Button':
+            target.use_item()
+            if target.alive:
+                return Switch(target.player.pid, after)
+
+        # switch if not opponent eject button
+        # TODO: Actually could only switch when opponent didn't switch during the move
+        elif target.item == 'Red Card':
+            target.use_item()
+            if user.can_force_switch() and user.alive:
+                target.ability = target.current_ability       # Mold Breaker is over, see U-turn
+                return Switch(user.player.pid, after)
+
+        elif move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
+            if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
+                pursuit = self.use_move(target, user, target.next_move, env, game, True)
+                if pursuit is not None:
+                    return pursuit.under(PursuitTail(user, target, after))
+            if user.alive:
+                # The move is over and the user is replaced: what comes in (Intimidate,
+                # Trace) and the player choosing it must meet the foe's real ability, not
+                # the one Mold Breaker ignored
+                target.ability = target.current_ability
+                return Switch(user.player.pid, after)
+
+        elif move['name'] in ['Dragon Tail', 'Circle Throw']:
+            if target.can_force_switch() and target.alive:
+                return Switch(target.player.pid, after)
+        return None
 
     def effect_move(self, user: Pokemon, target: Pokemon, move, game, env, last):
+        """The effect of a hit that landed.  Returns the switch the effect forces inside the turn
+        (``engine.turn.Switch``: Roar, Whirlwind) or None."""
         ctg = move['category']
         if ctg != 'Status':
 
@@ -1086,7 +1090,7 @@ class Utils:
 
             if move['name'] in ['Roar', 'Whirlwind']:
                 if target.can_force_switch():
-                    game.call_switch(target.player)
+                    return Switch(target.player.pid)
 
             if move['name'] == 'Skill Swap':
                 ability = user.set_ability(move='Skill Swap', sub=target.ability)
