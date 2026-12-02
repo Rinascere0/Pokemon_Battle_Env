@@ -33,7 +33,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 
 ## Requirements
 
-- **Python** 3.8 or newer (recommended)
+- **Python** 3.12 (the version the project is developed and tested on)
 - **Operating system**: Windows is the primary development target; other platforms may work if dependencies install cleanly
 - **Online / persistence** (when enabled): **Redis** (default server configuration expects port **6380**; adjust in `main/server.py` if needed)
 - **Web client**: any current browser (Chrome, Edge, Firefox, Safari); it adds no dependency, and `node` on the PATH is only needed to run its script tests

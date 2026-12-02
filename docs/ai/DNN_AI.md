@@ -23,11 +23,11 @@
 | `ai/neural/collect.py` | 多进程采集对局 |
 | `ai/neural/train.py` | 模仿学习训练 |
 
-依赖 `numpy` 和 `torch`（`py37` 环境里都有，torch 1.11 能用 GTX 1650）。`ai/neural/env.py` 和 `encode.py` 本身不需要 torch。
+依赖 `numpy` 和 `torch`，装在 Python 3.12 的环境里（2026-12-02 起；之前是 `py37`，torch 1.11）。换解释器之后全部测试是在 torch 2.8.0、numpy 2.2.6 上通过的，那台机器只有 CPU 的构建；带 CUDA 的 torch 和 Windows 没有重新验证。`ai/neural/env.py` 和 `encode.py` 本身不需要 torch。
 
 ## 2. 怎么用
 
-都从仓库根目录运行，用 `py37` 的 Python。
+都从仓库根目录运行，用 Python 3.12。
 
 ```bash
 # 测试（约 40 秒；需要 torch 的部分没有 torch 时会跳过）

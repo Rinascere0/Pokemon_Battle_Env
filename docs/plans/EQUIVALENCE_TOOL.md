@@ -1,7 +1,7 @@
 # 等价比对工具：`tools/equivalence.py`
 
 > 状态：已实现，70 个用例；三类基线和性能基线按 `ce71285` 录在仓库外（第 6、7 节）  ·  技术基线：`ce71285`  ·  更新：2026-12-02
-> 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。
+> 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。2026-12-02 起项目只用 Python 3.12（记录在方案 7.3 节）：工具读依赖版本的办法从 `pkg_resources` 换成了标准库的 `importlib.metadata`，因为 Python 3.12 的虚拟环境里默认没有 setuptools，旧办法会把每个依赖都记成没有装。
 > 工具不改引擎：只读它的状态，在日志对象上挂一个出口，在线程版对局里用按脚本行动的座位顶替客户端。按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 是 L2。
 
 ## 1. 结论与范围

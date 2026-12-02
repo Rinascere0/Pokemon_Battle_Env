@@ -6,6 +6,16 @@
 
 ## 2026-12-02
 
+### #36 — Move the project to Python 3.12
+
+**项目从 Python 3.7 换到 Python 3.12**（环境和文档；`requirements.txt`、`README.md`、`CLAUDE.md`、`ai/README.md`、`docs/ai/DNN_AI.md` 写明 3.12 和验过的版本；从这一批起测试只在 3.12 上跑）
+
+- 为什么：2026-12-02 的决定。此前代码按 3.7 写，每一批验收要在 3.7 和 3.10 上各跑一遍，占验收时间的一半。
+- 改了什么：等价工具读依赖版本的那一个函数改用标准库的 `importlib.metadata`（Python 3.12 的虚拟环境默认没有 setuptools，旧写法不报错，会把每个依赖都记成“没有装”），清单的用例多了一条检查。代码本身不用改。
+- 怎样确认：换之前先在 Python 3.12.3 上跑全套测试（791 个，通过）；换之后 3.12 上全套 792 个通过、工具 70 个用例、冒烟五条、`ce71285` 的 16 份基线 24 条命令全部 `0 differ`。记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节。
+- 注意：待修清单第 102 条的 35 条语法警告在 3.12 上导入时默认就打印，`fix/status-is-literal` 合入之后消失。Windows 上 3.12 环境的路径还没有写进 `CLAUDE.md`，环境建好后补上。
+- 没有验证的：Windows；带 CUDA 的 torch；torch 1.11 存的旧模型文件在新环境下能不能加载。
+
 ### #35 — The turns of a battle as an explicit state machine that stops at every request (phase 2a of the refactor)
 
 **对局流程只写一份：`engine/turn.py` 的 `TurnFlow`，停在每一个请求处，任一处可以复制**（局部重写，架构重构阶段 2a；纯结构改动，对局逐局不变；详细记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
