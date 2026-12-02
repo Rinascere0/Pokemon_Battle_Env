@@ -8,6 +8,7 @@ from lib.const import *
 from threading import Thread
 from lib.read_team import preset_tier, read_team
 from lib import tool, tool2
+from engine.events import emit
 
 Common, Mega, Z_Move = range(3)
 
@@ -207,8 +208,8 @@ class Player(ABC):
 
     def switch(self, env, pivot, foe=None, withdraw=False):
         if withdraw:
-            self.log.add(actor=self, event='withdraw', val=self.get_pivot().name)
-        self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
+            emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
+        emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
             self.pkms[pivot].switch(env, None, foe)
         else:

@@ -51,6 +51,7 @@ import copy
 import random
 
 from lib.const import ActionType, logType
+from engine.events import emit
 from lib.functions import gen_z_move, mega_stones
 from main.player import Player
 
@@ -413,7 +414,7 @@ class TurnFlow(object):
         the round and waits for both seats' actions."""
         if self.pending is not None or self.done or self._at is not None:
             raise RuntimeError('no round just ended')
-        self.log.add(event='round', val=self.game.Round)
+        emit(self.log, event='round', val=self.game.Round)
         self._ask(TURN, (0, 1))
 
     # ---------------------------------------------------------------- one turn, played through
@@ -642,7 +643,7 @@ class TurnFlow(object):
             return switch
         for player in due:
             if player.pid in seats:
-                self.log.add(actor=player.get_pivot(), event='Emergency Exit', type=logType.ability)
+                emit(self.log, actor=player.get_pivot(), event='Emergency Exit', type=logType.ability)
         for seat in reversed(seats[1:]):
             switch = Switch(seat, *((Then(switch),) if switch is not None else ()) + frames)
             frames = ()
@@ -695,5 +696,5 @@ class TurnFlow(object):
         if self.done:
             self.pending = None
         elif not self.stop_between_rounds:
-            self.log.add(event='round', val=self.game.Round)
+            emit(self.log, event='round', val=self.game.Round)
             self._ask(TURN, (0, 1))

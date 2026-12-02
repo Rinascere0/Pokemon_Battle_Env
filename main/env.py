@@ -1,6 +1,7 @@
 import random
 
 from data.moves import Moves
+from engine.events import emit
 
 
 class Env:
@@ -15,6 +16,9 @@ class Env:
     A simulated battle (the Smart AI) gets a copy of the field with a generator of its own
     (``ai.smart_ai.sim.clone_env``); a copy never shares the generator of the battle it was
     copied from.
+
+    The field also says who lost the battle (``loser``): the engine writes it when the first loss
+    is reported (``engine/events.py``).
     """
 
     default_rng = random
@@ -80,6 +84,11 @@ class Env:
         # only when it moved.
         self.marks = 0
 
+        # The side that lost this battle (the name of its seat), None until one did: written when the
+        # first ``lose`` or ``surrender`` is reported (``engine.events.emit``).  The logs take nothing
+        # after it; who lost is asked of the field (the drivers and the records read ``log.loser``).
+        self.loser = None
+
     def set_weather(self, weather, item, log):
         if weather == 'hail' and item == 'Icy Rock' or weather == 'sunnyday' and item == 'Heat Rock' or weather == 'Sandstorm' and item == 'Smooth Rock' or weather == 'RainDance' and item == 'Damp Rock':
             turn = 8
@@ -90,7 +99,7 @@ class Env:
         else:
             self.real_weather = weather
             self.weather_turn = turn
-            log.add(event=weather)
+            emit(log, event=weather)
         if not self.air_lock:
             self.weather = weather
 
@@ -106,7 +115,7 @@ class Env:
         else:
             self.terrain = terrain
             self.terrain_turn = turn
-            log.add(event=terrain)
+            emit(log, event=terrain)
         return True
 
     def get_sidecond(self, pkm):
@@ -141,7 +150,7 @@ class Env:
                 turn = 8
 
         my_sidecond[sidecond] += turn
-        log.add(actor=pkm.player, event=sidecond)
+        emit(log, actor=pkm.player, event=sidecond)
         return True
 
     def step_pseudo_weather(self, log):
@@ -149,7 +158,7 @@ class Env:
             if self.pseudo_weather[pd] > 0:
                 self.pseudo_weather[pd] -= 1
                 if self.pseudo_weather[pd] == 0:
-                    log.add(event='-' + pd)
+                    emit(log, event='-' + pd)
 
     def set_air_lock(self, flag):
         self.air_lock += flag
@@ -167,29 +176,29 @@ class Env:
                 if sidecond[cond] > 0:
                     sidecond[cond] -= 1
                     if sidecond[cond] == 0:
-                        log.add(actor=player, event='-' + cond)
+                        emit(log, actor=player, event='-' + cond)
 
             slotcond = self.slot_condition[pid]
             if slotcond['Wish']:
                 slotcond['Wish']['turn'] -= 1
                 if slotcond['Wish']['turn'] == 0:
-                    log.add(actor=player.get_pivot(), event='+wish')
+                    emit(log, actor=player.get_pivot(), event='+wish')
                     player.get_pivot().heal(slotcond['Wish']['val'])
                     slotcond['Wish'] = None
 
         if self.weather_turn > 0:
             self.weather_turn -= 1
             if self.weather_turn == 0:
-                log.add(event='-' + self.real_weather)
+                emit(log, event='-' + self.real_weather)
                 self.real_weather = None
                 self.weather = None
             else:
-                log.add(event='=' + self.real_weather)
+                emit(log, event='=' + self.real_weather)
 
         if self.terrain_turn > 0:
             self.terrain_turn -= 1
             if self.terrain_turn == 0:
-                log.add(event='-' + self.terrain)
+                emit(log, event='-' + self.terrain)
                 self.terrain = None
 
         self.step_pseudo_weather(log)
@@ -197,13 +206,13 @@ class Env:
     def set_pseudo_weather(self, pseudo_weather, log):
         if self.pseudo_weather[pseudo_weather]:
             if 'room' in pseudo_weather:
-                log.add(event='-' + pseudo_weather)
+                emit(log, event='-' + pseudo_weather)
                 self.pseudo_weather[pseudo_weather] = 0
             else:
-                log.add(event='fail')
+                emit(log, event='fail')
                 return
         else:
-            log.add(event=pseudo_weather)
+            emit(log, event=pseudo_weather)
             if pseudo_weather in ['fairylock', 'iondeluge']:
                 self.pseudo_weather[pseudo_weather] = 1
             else:
@@ -217,5 +226,5 @@ class Env:
             sideconds = ['reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist']
         for sidecond in sideconds:
             if self.side_condition[pid][sidecond] > 0:
-                log.add(actor=player, event='clear', val=Moves[sidecond]['name'])
+                emit(log, actor=player, event='clear', val=Moves[sidecond]['name'])
                 self.side_condition[pid][sidecond] = 0

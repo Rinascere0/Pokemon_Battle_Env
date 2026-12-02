@@ -13,6 +13,7 @@ import threading
 from lib.const import ActionType
 from main.pokemon import Pokemon
 from main.utils import Utils
+from engine.events import emit
 
 # # One thread simulates at a time (mirror matches: both players live in one process).  The engine's
 # modules are no longer swapped for a simulation: a simulated battle is a copy of the field whose
@@ -163,8 +164,8 @@ class SimPlayer:
 
     def switch(self, env, pivot, foe=None, withdraw=False):
         if withdraw:
-            self.log.add(actor=self, event='withdraw', val=self.get_pivot().name)
-        self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
+            emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
+        emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
             self.pkms[pivot].switch(env, None, foe)
         else:
