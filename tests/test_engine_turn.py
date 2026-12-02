@@ -566,6 +566,46 @@ class ACopyTouchesNothing(unittest.TestCase):
         _play(flow, Plan({}), 40)
 
 
+class HowACopyIsMade(unittest.TestCase):
+    """The plain data of a battle is copied whole, without ``copy.deepcopy`` (with it a copy cost two
+    milliseconds): what is one object in the battle is one object in the copy, as in a deep copy, and
+    a container of every plain kind is copied."""
+
+    @quiet
+    def test_what_is_one_object_in_the_battle_is_one_object_in_the_copy(self):
+        flow = _battle(FODDER, FODDER).flow
+        me, field = flow.players[0].get_pivot(), flow.env
+        me.first = me.second = ['shared']                               # two names of one list
+        field.tags = {me: 'mine'}                                       # a dict keyed by a Pokemon
+        field.note = (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen']))
+        other = flow.clone()
+        twin, field_copy = other.players[0].get_pivot(), other.env
+        self.assertIsNot(twin.first, me.first)
+        self.assertIs(twin.first, twin.second)
+        self.assertIs(next(iter(field_copy.tags)), twin)                # keyed by the copy's, not the battle's
+        self.assertEqual(field_copy.tags[twin], 'mine')
+        self.assertEqual(field_copy.note, field.note)
+        self.assertIsNot(field_copy.note[0], field.note[0])
+        self.assertIsNot(field_copy.note[1]['k'], field.note[1]['k'])
+        twin.first.append('by the copy')
+        field_copy.note[0].append('changed')
+        field_copy.note[1]['k'].add('changed')
+        self.assertEqual(me.first, ['shared'])
+        self.assertEqual(field.note, (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen'])))
+
+    @quiet
+    def test_the_copies_are_of_the_classes_of_the_battle(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)     # a copy in the middle of a turn
+        other = flow.clone()
+        for name in ('env', 'log', 'utils'):
+            self.assertIs(type(getattr(other, name)), type(getattr(flow, name)))
+        for mine, twin in zip(flow.players, other.players):
+            self.assertEqual([type(pkm) for pkm in twin.pkms], [type(pkm) for pkm in mine.pkms])
+        mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
+        self.assertEqual(mine, its)
+
+
 class NothingChanges(unittest.TestCase):
 
     @quiet

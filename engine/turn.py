@@ -213,6 +213,57 @@ class _Shell(object):
         self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None], check=False)
 
 
+_MISS = object()
+_ATOMS = frozenset((str, bytes, int, float, bool, complex, type(None)))
+
+
+def _copy_data(x, memo):
+    """A deep copy of plain data, made whole: a dict, a list, a tuple or a set of it is built again
+    from its items.  (``copy.deepcopy`` goes through its bookkeeping for every key and every number:
+    with it a copy of the twelve Pokemon of a battle cost two milliseconds.)  An atom is kept as it
+    is.  Anything else, and a container of another class than these four, is copied by
+    ``copy.deepcopy`` with the same ``memo``.  So what the memo holds is shared, and what is one
+    object in the battle is one object in the copy, exactly as in a deep copy.  A key of a dict is
+    copied too when it is not a string: it may be a Pokemon, and the copy's dict is to be keyed by
+    the copy's."""
+    kind = type(x)
+    if kind in _ATOMS:
+        return x
+    y = memo.get(id(x), _MISS)
+    if y is not _MISS:
+        return y
+    if kind is dict:
+        y = {}
+        memo[id(x)] = y
+        for key, value in x.items():
+            y[key if type(key) is str else _copy_data(key, memo)] = (
+                value if type(value) in _ATOMS else _copy_data(value, memo))
+    elif kind is list:
+        y = []
+        memo[id(x)] = y
+        for value in x:
+            y.append(value if type(value) in _ATOMS else _copy_data(value, memo))
+    elif kind is tuple:
+        y = tuple(value if type(value) in _ATOMS else _copy_data(value, memo) for value in x)
+        memo[id(x)] = y
+    elif kind is set or kind is frozenset:
+        y = kind(value if type(value) in _ATOMS else _copy_data(value, memo) for value in x)
+        memo[id(x)] = y
+    else:
+        return copy.deepcopy(x, memo)
+    return y
+
+
+def _blank(original, cls, memo):
+    """An empty copy of ``original``, of the class ``cls``: in the memo at once, so that what refers
+    to it while it is filled in meets the copy and not a second copy of its own.  ``cls`` is a class
+    of plain objects: all an instance has is its ``__dict__``, which the caller fills in."""
+    y = object.__new__(cls)
+    y.__dict__ = {}
+    memo[id(original)] = y
+    return y
+
+
 def _copy_of(rng):
     """A generator that goes on where ``rng`` is: a copy of the battle's own, or (when the
     battle draws from the module's ``random``, as the arena's battles do) a generator of its own
@@ -343,30 +394,30 @@ class TurnFlow(object):
         memo = {}
         rng = _copy_of(self.env.rng)
         memo[id(self.env.rng)] = rng
+        mons = []
         for player in self.players:
             for pkm in player.pkms:
                 for definition in [pkm.sp, pkm.base_attr] + list(pkm.move_infos):
                     memo.setdefault(id(definition), definition)      # the dex's and the move table's: shared
-        env = copy.deepcopy(self.env, memo)
+                mons.append((pkm, _blank(pkm, type(pkm), memo)))
+        env = copy.deepcopy(self.env, memo)          # an object: the engine's own class
         env.rng = rng                         # never the module's random either: the copy draws from its own
         memo[id(self.env)] = env
         game = _Shell()
         memo[id(self.game)] = game
-        players = []
-        for player in self.players:
-            seat = object.__new__(_Seat)
-            memo[id(player)] = seat
-            players.append(seat)
+        players = [_blank(player, _Seat, memo) for player in self.players]
+        log = _blank(self.log, type(self.log), memo)      # the driver's own class of log
+        for pkm, mine in mons:
+            mine.__dict__ = _copy_data(vars(pkm), memo)
         for old, new in zip(self.players, players):
             state = vars(old)
             for name in OF_A_PLAYER:
                 if name in state:
-                    setattr(new, name, copy.deepcopy(state[name], memo))
-        log = copy.deepcopy(self.log, memo)
+                    setattr(new, name, _copy_data(state[name], memo))
+        log.__dict__ = _copy_data(vars(self.log), memo)
         for name, value in list(vars(log).items()):      # an ``add`` installed on the log itself (the equivalence
             if callable(value) and callable(getattr(type(log), name, None)):   # tool's tap) stays with the original
                 delattr(log, name)
-        memo[id(self.log)] = log
         utils = type(self.utils)(log)
         memo[id(self.utils)] = utils
         game.players, game.env, game.log, game.utils = players, env, log, utils
@@ -375,7 +426,7 @@ class TurnFlow(object):
         game.status = getattr(self.game, 'status', 0)
         game.log_text = getattr(self.game, 'log_text', '')
         new = object.__new__(type(self))
-        new.__dict__ = copy.deepcopy(self.__dict__, memo)
+        new.__dict__ = _copy_data(self.__dict__, memo)
         return new
 
     # ---------------------------------------------------------------- inside
