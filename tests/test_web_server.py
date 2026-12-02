@@ -1351,6 +1351,10 @@ class PveChannelTests(unittest.TestCase):
         self.web = WebServer('127.0.0.1', 0, game_host=None, max_pve=1)
         self.web.start()
         first = self.page()
+        # a page is counted a moment after its handshake (the server first gathers the frames a client sent
+        # early): on a busy machine a second page that connects within that moment can be the one that gets
+        # the place, so the first page is waited for
+        self.assertTrue(_until(lambda: self.web.pve_open == 1, 20))
         second = self.page()
         self.assertEqual((second.recv(5), second.recv(5), second.close_code),
                          ({'kind': 'status', 'text': BUSY}, None, 1013))   # "try again later"
