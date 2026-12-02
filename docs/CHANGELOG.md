@@ -6,6 +6,17 @@
 
 ## 2026-12-02
 
+### #34 — The arena plays on BattleEnv: one synchronous turn loop less (phase 1b of the refactor)
+
+**`ai.arena.SyncGame` 打在 `BattleEnv` 上，只带着竞技场自己的东西（计时、策略 AI 的决策报告、谁中止、谁崩溃）；它自己那份和 `BattleEnv` 重复的回合循环删了**（纯结构改动，架构重构阶段 1b；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：`SyncGame` 自己的回合循环（`run`、`play`、`call_switch`）删除，改成向每个座位要动作、交给 `BattleEnv.step`。`BattleEnv` 的构造函数可以带来这一局的 `Game` 和日志，三个钩子说明哪些是竞技场自己的（发队伍、一回合之后对局继不继续、回合内被强制的换人座位交不出动作）；它对外的接口没有变。竞技场打出来的对局和以前逐项相同：`Game(mode='test')` 开局、真实的 `BattleLog`、座位自己发队伍、全部从模块的 `random` 取数、回合内被强制的换人交不出动作时把这一回合打完、在最后一个允许的回合分出胜负算超时。
+- 为什么：同步的回合流程写了两遍（竞技场的循环和 `BattleEnv._loop`），改一处流程要改两处，还得另外证明两处一样。用竞技场这份循环的有 `play_one`（竞技场、联赛、自对弈）、等价工具的 `--driver arena` 和七个测试模块。
+- 怎样确认行为没变：`ce71285` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，全部 `0 differ`（没有声明的差异，白名单为空）；其中竞技场的三份（4,200 局，连同竞技场对每一局报告的东西）走的是新路径，等价工具一字未改；新增 14 个用例（`tests/test_arena.py`）；全套测试 744 个通过；18 项变异检查，17 项有用例失败，1 项没有可观察的效果。
+- 顺带保住的：竞技场、联赛和策略 AI 从来不需要 numpy，现在打一局内置玩家的对局也不导入它（`ai.neural.env` 只在算掩码时导入它）。
+- 性能：竞技场随机对随机每秒 67.2 → 63.8 局（慢约 5%），原因定位到每个决策点多出约 5 微秒（给 `trace` 算动作的编号、准备并校验一步、协程的收发）；会思考的玩家看不出来。记下，阶段 3 把 `BattleEnv` 变薄时再看。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）。
+
 ### #33 — Draw from the generator of the battle and report through its outlet (phase 1a of the refactor)
 
 **一局对局的场地（`Env`）自带取随机数的发生器和报告的出口；训练环境和策略 AI 的模拟对局把自己的设在场地上，不再在运行时换掉引擎模块里的 `random` 和 `print`**（纯结构改动，架构重构阶段 1a；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
