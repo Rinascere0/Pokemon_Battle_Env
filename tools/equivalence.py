@@ -142,12 +142,14 @@ _ENGINE_TYPES = None
 
 
 def _engine_types():
-    """``(Pokemon, Player)``: the engine's objects that are recorded by where they stand."""
+    """``(Pokemon, Player, EventMon, EventSeat)``: the engine's objects that are recorded by where they
+    stand, and the two records an event tells of them (``engine.events``)."""
     global _ENGINE_TYPES
     if _ENGINE_TYPES is None:
         from main.pokemon import Pokemon
         from main.player import Player
-        _ENGINE_TYPES = (Pokemon, Player)
+        from engine.events import EventMon, EventSeat
+        _ENGINE_TYPES = (Pokemon, Player, EventMon, EventSeat)
     return _ENGINE_TYPES
 
 
@@ -159,7 +161,8 @@ def normalize(value, depth=0):
     in a form of their own (``{'$float': 'nan'}``, ``{'$tuple': [...]}`` ...), so that
     nothing is lost and a difference in kind shows as a difference.  A Pokemon is
     ``{'$mon': [side, slot, name at that moment]}`` and a player ``{'$player': [side,
-    name]}``: the values of the moment are not looked at again later.  Anything else is
+    name]}``, whether given as the engine's object or as the record an event carries:
+    the values of the moment are not looked at again later.  Anything else is
     an error: nothing is written as its ``repr``.
     """
     if depth > 60:
@@ -173,7 +176,11 @@ def normalize(value, depth=0):
         if math.isinf(value):
             return {'$float': 'inf' if value > 0 else '-inf'}
         return value
-    pokemon, player = _engine_types()
+    pokemon, player, mon, seat = _engine_types()
+    if isinstance(value, mon):
+        return {'$mon': [value.player.pid, value.pkm_id, value.name]}
+    if isinstance(value, seat):
+        return {'$player': [value.pid, value.name]}
     if isinstance(value, pokemon):
         team = value.player.pkms
         slot = next((i for i, pkm in enumerate(team) if pkm is value), None)
