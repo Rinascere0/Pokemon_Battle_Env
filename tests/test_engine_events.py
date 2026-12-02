@@ -9,18 +9,24 @@ a log held the engine's objects (what it read of a Pokemon was what that Pokemon
 what it was when the event was told), and a copy of a battle had to copy its log event by event,
 the more the longer the battle had gone on.  ``engine.events.emit`` tells of a player as an
 ``EventSeat`` and of a Pokemon as an ``EventMon``: its seat, its place in the team and its name at
-that moment (``AnEventIsData``).  What reads events reads the same off a record as off the object,
-and the text of the battle log is the same (``WhatReadsEvents``).  What the log keeps never changes
-once it is told, so a copy shares it, in lists of its own to add to, and the work of a copy does
-not grow with the log (``ACopySharesTheLog``).  The one log that keeps nothing of what it is
-told, the one of a simulated battle, is handed the objects and makes no record
-(``ALogThatKeepsNothing``).  The shape of the code holds it (``WrittenOnce``).
+that moment (``AnEventIsData``).  A record is made once for every value and shared by every battle
+of the process, by two dicts of values (``ARecordOnceAValue``).  What reads events reads the same
+off a record as off the object, and the text of the battle log is the same (``WhatReadsEvents``).
+Nothing changes an event once it is told (its record is immutable, and the logs only append), so a
+copy shares the events, in lists of its own to add to, and does not copy them one by one
+(``ACopySharesTheLog``).  The one log that keeps nothing of what it is told, the one of a simulated
+battle, is handed the objects and makes no record (``ALogThatKeepsNothing``).  The shape of the code
+holds it (``WrittenOnce``).
 """
 import ast
+import contextlib
 import inspect
+import io
 import os
 import sys
+import threading
 import unittest
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -164,6 +170,155 @@ class AnEventIsData(unittest.TestCase):
         other = env.flow.clone()
         self.assertEqual(_events(other.log), _events(env.log))
         self.assertIs(_events(other.log)[0], _events(env.log)[0])
+
+
+def _stand_in(pid, name, place=None, seat=None):
+    """What the door reads of a player (``pid``, ``name``) or of a Pokemon (its ``player``, ``pkm_id``,
+    ``name``), without a battle around it."""
+    player = None if place is None else SimpleNamespace(pid=pid, name=seat)
+    return SimpleNamespace(pid=pid, name=name, player=player, pkm_id=place)
+
+
+class ARecordOnceAValue(unittest.TestCase):
+    """A record is made once for every value (a seat, a place in the team, a name): every event that tells
+    of the same Pokemon under the same name holds one record.  ``spoken_of`` keeps them in two dicts of
+    the module, bounded, that hold values only and are shared by every battle of the process.  (Making two
+    records for every event that tells of a Pokemon cost the engine without interface or text about six
+    per cent; this gives most of it back.)"""
+
+    @quiet
+    def test_events_that_tell_of_one_pokemon_hold_one_record(self):
+        env = door_tests._played()                              # Gyarados leads against six Magikarp
+        told = [event[0] for event in _events(env.log)
+                if isinstance(event[0], EventMon) and event[0].player.pid == 0]
+        self.assertGreater(len(told), 3, len(told))
+        self.assertTrue(all(record is told[0] for record in told))
+        self.assertIs(spoken_of(env.players[0].pkms[0]), told[0])
+
+    @quiet
+    def test_a_renamed_pokemon_is_told_of_by_another_record(self):
+        """The disguise of Mimikyu is bust in the first turn (the engine renames it).  The events told
+        before hold the record of the name it had and the ones told after another; the Mimikyu of a new
+        battle, not renamed yet, is told of by the first again."""
+        env = flow_tests._battle(THE_DISGUISED, flow_tests.SWEEPER)
+        first = spoken_of(env.players[0].pkms[0])
+        flow_tests._reach(env.flow, flow_tests.Plan({}), flow_tests.TURN, 1)     # one turn is over
+        bust = spoken_of(env.players[0].pkms[0])
+        self.assertEqual([record.name for record in (first, bust)], ['Mimikyu', 'Mimikyu-Busted'])
+        self.assertIsNot(bust, first)
+        told = [event[0] for event in _events(env.log)
+                if isinstance(event[0], EventMon) and event[0].player.pid == 0]
+        self.assertGreaterEqual(len(told), 2, len(told))
+        self.assertTrue(all(record is (bust if record.name == 'Mimikyu-Busted' else first) for record in told))
+        other = flow_tests._battle(THE_DISGUISED, flow_tests.SWEEPER)
+        self.assertIs(spoken_of(other.players[0].pkms[0]), first)
+
+    @quiet
+    def test_two_copies_renamed_apart_are_told_of_apart(self):
+        """Two copies of a battle rename their Pokemon apart (here by hand, as the engine does on a Mega
+        Evolution): each is told of by a record of its own, and the battle by the one of its own name."""
+        env = flow_tests._battle(flow_tests.TURNER, flow_tests.SWEEPER)
+        flow_tests._reach(env.flow, flow_tests.Plan({}), flow_tests.TURN, 2)
+        mine, yours = env.flow.clone(), env.flow.clone()
+        for flow, name in ((mine, 'Crobat-One'), (yours, 'Crobat-Two')):
+            flow.players[0].pkms[0].name = name
+        original = spoken_of(env.flow.players[0].pkms[0])
+        self.assertEqual(original.name, 'Crobat')
+        one, two = spoken_of(mine.players[0].pkms[0]), spoken_of(yours.players[0].pkms[0])
+        self.assertEqual([record.name for record in (one, two)], ['Crobat-One', 'Crobat-Two'])
+        self.assertEqual(len(set(map(id, (original, one, two)))), 3)
+        self.assertTrue(all(record.player is original.player for record in (one, two)))   # one seat, one record
+        mine.players[0].pkms[0].name = 'Crobat'
+        self.assertIs(spoken_of(mine.players[0].pkms[0]), original)                  # the name is back, so is the record
+
+    @quiet
+    def test_what_tells_two_records_apart(self):
+        """The dicts are the module's: two battles whose players are called alike are told of by the same
+        records.  What tells records apart is the seat, the place in the team and the name: six alike
+        Pokemon are six records, and two players called alike are two."""
+        envs = [door_tests._played(), door_tests._played()]
+        self.assertIs(spoken_of(envs[1].players[0].pkms[0]), spoken_of(envs[0].players[0].pkms[0]))
+        self.assertIs(spoken_of(envs[1].players[0]), spoken_of(envs[0].players[0]))
+        records = [spoken_of(pkm) for pkm in envs[0].players[1].pkms]
+        self.assertEqual([record.pkm_id for record in records], [0, 1, 2, 3, 4, 5])
+        self.assertEqual(len(set(map(id, records))), 6)
+        game = _two_teams(door_tests.THE_FODDER, door_tests.THE_FODDER).g
+        game.players[1].name = game.players[0].name
+        self.assertIsNot(spoken_of(game.players[0]), spoken_of(game.players[1]))
+        self.assertIsNot(spoken_of(game.players[0].pkms[0]), spoken_of(game.players[1].pkms[0]))
+
+    def test_each_dict_is_emptied_when_it_is_full(self):
+        seats, records, limit = events_mod._SEATS, events_mod._RECORDS, events_mod._LIMIT
+        saved_seats, saved_records = dict(seats), dict(records)
+        ways = ((seats, lambda i: EventSeat(0, 'player %d' % i)),
+                (records, lambda i: EventMon(EventSeat(0, 'the seat'), i % 6, 'mon %d' % i)))
+
+        def told(cache, i):
+            """What the door tells of the ``i``-th stand-in: a player on the way of the seats, a Pokemon of
+            one seat on the way of the records."""
+            return spoken_of(_stand_in(0, 'mon %d' % i, i % 6, 'the seat') if cache is records
+                             else _stand_in(0, 'player %d' % i))
+
+        try:
+            for cache, expected in ways:
+                cache.clear()
+                first = told(cache, 0)
+                for i in range(1, limit):
+                    told(cache, i)
+                self.assertEqual(len(cache), limit)                  # full, and nothing emptied yet
+                self.assertIs(told(cache, 0), first)
+                beyond = told(cache, limit)                          # one more: the dict starts over
+                self.assertEqual((len(cache), beyond), (1, expected(limit)))
+                self.assertIs(told(cache, limit), beyond)            # made once
+                self.assertIsNot(told(cache, 0), first)              # the first went with the emptying ...
+                self.assertEqual(told(cache, 0), first)              # ... and was made again, the same
+        finally:
+            seats.clear()
+            seats.update(saved_seats)
+            records.clear()
+            records.update(saved_records)
+        self.assertEqual((len(seats), len(records)), (len(saved_seats), len(saved_records)))   # as they were
+
+    def test_the_dicts_hold_no_object_of_the_engine(self):
+        """Values only: numbers and strings in the keys, a record in each value.  (A Pokemon or a player kept
+        here would live as long as the process, and every battle would be handed it.)"""
+        door_tests._played()
+
+        def plain(value):
+            return type(value) in (int, str) or isinstance(value, tuple) and all(plain(item) for item in value)
+
+        for cache, kind, fields in ((events_mod._SEATS, EventSeat, lambda r: (r.pid, r.name)),
+                                    (events_mod._RECORDS, EventMon,
+                                     lambda r: (r.player.pid, r.player.name, r.pkm_id, r.name))):
+            self.assertTrue(cache)
+            for key, record in cache.items():
+                self.assertTrue(plain(key) and type(record) is kind and plain(fields(record)), (key, record))
+
+    def test_battles_told_of_in_six_threads_at_once(self):
+        """The server plays several games at once, one in a thread, and they share the two dicts.  The six
+        battles that end by themselves are played twice: all at once, in six threads, and one after another
+        (a battle on ``BattleEnv`` is the same wherever it is played).  What their logs hold is the same."""
+        at_once = [flow_tests._battle(getattr(flow_tests, sheet_a), getattr(flow_tests, sheet_b))
+                   for sheet_a, sheet_b in ENDING]
+        faults = []
+
+        def play(env):
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    door_tests._to_the_end(env)
+            except BaseException as fault:                      # the test's own report, not the thread's
+                faults.append(fault)
+
+        threads = [threading.Thread(target=play, args=(env,)) for env in at_once]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(faults, [])
+        for (sheet_a, sheet_b), env in zip(ENDING, at_once):
+            alone = _walked(getattr(flow_tests, sheet_a), getattr(flow_tests, sheet_b))
+            self.assertTrue(env.flow.done, (sheet_a, sheet_b))
+            self.assertEqual(_events(env.log), _events(alone.log), (sheet_a, sheet_b))
 
 
 class WhatReadsEvents(unittest.TestCase):
@@ -324,9 +479,11 @@ class ACopySharesTheLog(unittest.TestCase):
 
     @quiet
     def test_a_copy_does_not_copy_the_log_event_by_event(self):
-        """The work of a copy is the battle, not the length of its log: a copy made when the log
-        holds 400 events walks as many values as one made when it holds three.  (It used to walk
-        three times as many.)"""
+        """The work a copy does through ``_copy_data`` is the battle, not the length of its log: a copy
+        made when the log holds 400 events walks as many values as one made when it holds three (it
+        used to walk three times as many).  The lists of the log are copied still, one pointer each
+        (``list(...)`` in ``clone``): that grows with the number of turns, not with the events, and
+        is not what is counted here."""
         env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)      # Splash: the battle lasts
         flow = env.flow
         calls = []
