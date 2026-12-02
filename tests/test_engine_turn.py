@@ -19,7 +19,9 @@ both go on the same way.  These hold:
   battle share the definitions of the data and nothing else; the copy draws from a generator
   of its own);
 * how a copy is made: what is one object in the battle is one object in the copy, a container
-  of every plain kind is copied, and the copies are of the classes of the battle;
+  of every plain kind is copied and a dict is keyed by the copies of its keys, and the copies
+  are of the classes of the battle;
+* that the training environment hands the flow the answers in the order of the seats it asked;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine still asks for one switch by calling back (Emergency Exit), and that the
   drivers that wait play the same turn as the flow does (``Utils.step_turn``);
@@ -336,6 +338,23 @@ class WhereItStops(unittest.TestCase):
         flow.submit(acts)
         self.assertEqual(sorted((actor, val) for actor, event, _, val, _ in tape.read() if event == 'use'),
                          [(('mon', 0, 0), 'Splash'), (('mon', 1, 0), 'Tackle')])   # each seat's own move, whatever the order
+
+    @quiet
+    def test_the_env_hands_the_flow_the_answers_in_the_order_of_the_seats(self):
+        """``BattleEnv.step`` takes the actions in any order and hands them to the flow in the order of the seats
+        it asked, as the loop of the env did: of two Pokemon of one speed, which one moves first depends on it."""
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((FODDER, FODDER), 1)
+        env.step({0: 12, 1: 12})                                      # the first of each team leads
+        tape = Tape(env.flow)
+        env.step({1: 0, 0: 1})                                        # seat 1's answer is handed in first
+        mine = [row[:2] for row in tape.read() if row[1] == 'use']
+        direct = _battle(FODDER, FODDER, 1).flow                      # the flow asked itself: seat 0, then seat 1
+        _reach(direct, Plan({}), TURN)
+        tape = Tape(direct)
+        _submit(direct, Plan({0: ['Tackle'], 1: ['Splash']}))
+        theirs = [row[:2] for row in tape.read() if row[1] == 'use']
+        self.assertEqual(mine, theirs)
+        self.assertEqual(sorted(theirs), [(('mon', 0, 0), 'use'), (('mon', 1, 0), 'use')])
 
     @quiet
     def test_u_turn_stops_the_turn_before_the_foe_moves(self):
@@ -685,14 +704,18 @@ class HowACopyIsMade(unittest.TestCase):
     def test_what_is_one_object_in_the_battle_is_one_object_in_the_copy(self):
         flow = _battle(FODDER, FODDER).flow
         me, field = flow.players[0].get_pivot(), flow.env
+        foe = flow.players[1].pkms[0]
         me.first = me.second = ['shared']                               # two names of one list
         field.tags = {me: 'mine'}                                       # a dict keyed by a Pokemon
+        me.tags, flow.tags = {foe: 'the foe'}, {me: 'mine'}              # on what is copied as plain data
         field.note = (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen']))
         other = flow.clone()
         twin, field_copy = other.players[0].get_pivot(), other.env
         self.assertIsNot(twin.first, me.first)
         self.assertIs(twin.first, twin.second)
         self.assertIs(next(iter(field_copy.tags)), twin)                # keyed by the copy's, not the battle's
+        self.assertIs(next(iter(twin.tags)), other.players[1].pkms[0])   # so is one on a Pokemon, and one on the flow
+        self.assertIs(next(iter(other.tags)), twin)
         self.assertEqual(field_copy.tags[twin], 'mine')
         self.assertEqual(field_copy.note, field.note)
         self.assertIsNot(field_copy.note[0], field.note[0])
