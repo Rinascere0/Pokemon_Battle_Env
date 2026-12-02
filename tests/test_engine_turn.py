@@ -1056,6 +1056,116 @@ class TheThreadedGame(unittest.TestCase):
         self.assertTrue(game._play(flow, [0, 0], 0))
         self.assertEqual(flow.opened, 0)
 
+    @staticmethod
+    def _within(seconds, call):
+        """What ``call`` returns, in a thread of its own, within ``seconds``; ``'<still waiting>'`` when it does not
+        return (a game that waits for a seat it never asked is what these guard against)."""
+        out = []
+        thread = threading.Thread(target=lambda: out.append(call()))
+        thread.daemon = True
+        thread.start()
+        thread.join(seconds)
+        return out[0] if out else '<still waiting>'
+
+    def test_each_seat_of_the_request_is_asked_as_the_request_says(self):
+        """The leads and the replacements are asked for with ``Signal.Switch``, the actions of a turn with
+        ``Signal.Move``: every seat of the request, and nobody else."""
+        game = main_game.Game(mode='online')
+        asked = []
+        switch = {'type': ActionType.Switch, 'item': 0}
+        move = {'type': ActionType.Common, 'item': 0}
+
+        class Seat(object):
+            def __init__(self, pid, action):
+                self.pid, self.action = pid, action
+
+            def signal(self, sign):
+                asked.append((self.pid, sign))
+                game.send(self.pid, self.action)
+
+        for kind, seats, action, sign in ((LEAD, (0, 1), switch, Signal.Switch), (REPLACE, (1,), switch, Signal.Switch),
+                                          (TURN, (0, 1), move, Signal.Move)):
+            game.reset_round()
+            game.players = [Seat(0, action), Seat(1, action)]
+            del asked[:]
+            out = self._within(5, lambda: game._asked(turn_mod.Request(kind, seats, 1)))
+            self.assertEqual((asked, out), ([(pid, sign) for pid in seats], dict((pid, action) for pid in seats)))
+
+    def _asking_for_the_leads(self, game, seats, end_after=None):
+        """``Game._play`` on a flow that waits for the leads, with stub seats: what it returned and what was
+        finalized.  With ``end_after`` the game is ended from outside that many seconds into the wait."""
+        finalized = []
+        game._finalize_aborted_round = lambda win_loss, game_id: finalized.append((win_loss, game_id))
+        game.players = seats
+        if end_after is not None:
+            ender = threading.Timer(end_after, setattr, args=(game, 'end', True))
+            ender.daemon = True
+            ender.start()
+            self.addCleanup(ender.cancel)
+
+        class Asking(object):
+            """A flow that waits for the leads."""
+            pending, done = turn_mod.Request(LEAD, (0, 1), 1), False
+
+        game.reset_round()
+        return self._within(5, lambda: game._play(Asking(), [0, 0], 7)), finalized
+
+    def test_a_seat_that_hands_in_nothing_ends_the_game(self):
+        """A player's thread that has nothing to hand in (it ended, or failed) ends the game: the wait for the
+        answers is given up and the round is finalized as aborted."""
+        game = main_game.Game(mode='online')
+
+        class Seat(object):
+            def __init__(self, pid, action):
+                self.pid, self.action = pid, action
+
+            def signal(self, sign):
+                game.send(self.pid, self.action)
+
+        played, finalized = self._asking_for_the_leads(
+            game, [Seat(0, {'type': ActionType.Switch, 'item': 0}), Seat(1, None)])
+        self.assertEqual((played, finalized, game.end), (False, [([0, 0], 7)], True))
+
+    def test_the_wait_for_answers_ends_once_the_game_is_ended(self):
+        """The game is ended from outside while it waits for answers (a window that closed, the server stopped):
+        the seats' threads hand nothing in then, and the wait ends all the same."""
+        game = main_game.Game(mode='online')
+
+        class Silent(object):
+            def __init__(self, pid):
+                self.pid = pid
+
+            def signal(self, sign):
+                pass
+
+        played, finalized = self._asking_for_the_leads(game, [Silent(0), Silent(1)], end_after=0.3)
+        self.assertEqual((played, finalized), (False, [([0, 0], 7)]))
+
+    @quiet
+    def test_the_game_opens_each_round_itself(self):
+        """Between two rounds the flow stops (``stop_between_rounds``): whether the battle goes on is the game's to
+        decide, and it opens the next round (``TurnFlow.next_round``), once a round.  With the flag off the flow
+        would go from one round to the next by itself and nothing would show it today: the game ended from
+        outside would be seen a moment later, with the same result.  This holds the contract."""
+        opened = []
+        real = main_game.TurnFlow
+
+        class Counting(real):
+            def next_round(self):
+                opened.append(self.round)
+                real.next_round(self)
+
+        jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
+        job = jobs[config['scenarios'].index('short_game')]
+        record = E.play_env(job)
+        self.assertEqual(record['final']['outcome'], 'decided')
+        saved, main_game.TurnFlow = main_game.TurnFlow, Counting
+        try:
+            played = E.play_threaded(record, job)
+        finally:
+            main_game.TurnFlow = saved
+        self.assertEqual(opened, list(range(1, played['final']['rounds'])))   # a round a time, the first included
+
     @quiet
     def test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over(self):
         """The flow asks for a switch inside the turn (U-turn and the like) and the game waits for the seat's
