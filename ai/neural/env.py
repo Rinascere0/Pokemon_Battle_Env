@@ -1,10 +1,12 @@
 """Synchronous battle environment for training and evaluating neural players.
 
-``BattleEnv`` drives the real engine with the same calls as ``Game.mainloop`` and
-``ai.arena.SyncGame``, but without threads and without the text log, and
-hands out what a learning agent needs at every decision point: the public
-observation of ``Game.get_state``, the mask of the legal actions and, at the end,
-who won.
+``BattleEnv`` drives the real engine with the same calls as ``Game.mainloop``,
+but without threads and without the text log, and hands out what a learning
+agent needs at every decision point: the public observation of
+``Game.get_state``, the mask of the legal actions and, at the end, who won.
+The arena plays on it too (``ai.arena.SyncGame``): with the text log, the teams
+the seats deal themselves and the module's ``random``, which is what the arena
+always had.
 
 Action ids
 ----------
@@ -42,10 +44,19 @@ The engine draws from the generator of the battle's field (``Env.rng``) and
 reports through its ``outlet``.  Every environment gives its battle a generator
 of its own and silences it, and changes no module: nothing leaks into other users
 of the engine in the same process, and two battles can run interleaved, or in two
-threads, without touching each other.  A game is reproduced exactly by its teams,
+threads, without touching each other.  An adapter that brings the shell and the
+log of its battles itself, or puts the teams on the seats its own way, says so
+(the arguments of the constructor and ``_deal``); ``ai.arena.SyncGame`` is the
+one the arena plays on.  A game is reproduced exactly by its teams,
 its seed and its actions (``trace`` / ``replay``).  The draws of a player (a
 built-in AI asked for a switch inside a turn, ``in_turn``) are the player's own:
 they come from the module's ``random`` and never from the battle's generator.
+
+numpy
+-----
+Only the masks need it (``action_mask`` and what builds on them).  It is imported
+when they are first asked for: a battle of built-in players, as the arena plays
+it, costs no numpy.
 
 Example
 -------
@@ -58,8 +69,6 @@ Example
 import itertools
 import random
 import traceback
-
-import numpy as np
 
 import main.game as _game_mod
 from lib.const import ActionType, SwitchType, logType
@@ -231,14 +240,19 @@ class BattleEnv:
     how it went.
     """
 
-    def __init__(self, players, max_rounds=300, strict=False):
+    def __init__(self, players, max_rounds=300, strict=False, game=None, log=None):
+        """``game`` is the ``Game`` the battle is played in and ``log`` what the engine reports
+        through.  An adapter that has its own brings them (``ai.arena.SyncGame`` does: the shell
+        the arena always opened and the real ``BattleLog``); without them a battle gets the bare
+        shell, which builds no player and draws nothing, and an ``EventLog``."""
         if len(players) != 2:
             raise ValueError('a battle has two players')
-        game = Game(game_id=0, mode='online')      # the bare shell: no players, no thread, no draw from random
+        if game is None:
+            game = Game(game_id=0, mode='online')  # the bare shell: no players, no thread, no draw from random
         game.game_nums = 1
         game.env.outlet = _noop                    # the engine's reports go nowhere
         self.game = game
-        self.log = EventLog()
+        self.log = EventLog() if log is None else log
         game.log = self.log
         game.utils.log = self.log
         game.call_switch = self._call_switch       # the engine asks here for a switch inside a turn
@@ -265,10 +279,11 @@ class BattleEnv:
         """Start a battle between ``teams`` (preset ids, team sheets or lists of Pokemon).
 
         The teams are stored as they were given, because ``replay`` needs them
-        untouched: teams given as Pokemon objects can not be replayed.
+        untouched: teams given as Pokemon objects can not be replayed.  ``None``
+        is for an adapter whose seats load their own teams (``_deal``).
         """
         game, log = self.game, self.log
-        self.team_spec = tuple(teams)
+        self.team_spec = None if teams is None else tuple(teams)
         self.seed = seed
         self.rng = random.Random(seed)
         self._in_turn = None
@@ -282,12 +297,9 @@ class BattleEnv:
         self._cursor = (0, 0)
         # the battle draws from here on: the teams too, since a Pokemon's gender is drawn when it is built
         game.env.rng = self.rng
-        teams = tuple(_as_team(team, self.rng) for team in self.team_spec)
-        for player, team in zip(self.players, teams):
-            player.load_team(team)
-            for pkm in player.pkms:
-                pkm.calc_stat(game.env)
-        log.reset()
+        self._deal(self.team_spec)
+        game.log_text = ''                          # the text of this battle starts with its opening lines
+        log.reset(game.players)
         game.env.reset()
         game.moves, game.move_exist_pid, game.round_players = [], -1, []
         game.Round = 0
@@ -297,6 +309,21 @@ class BattleEnv:
         self._run = self._loop()
         self.kind, self.to_act = next(self._run)
         return self
+
+    # ---------------------------------------------------------------- what an adapter may bring itself
+    def _deal(self, teams):
+        """Put the teams on the seats: built here, with the generator of the battle."""
+        if teams is None:
+            raise ValueError('the teams of the battle: a preset id, a team sheet or a list of Pokemon for each seat')
+        teams = tuple(_as_team(team, self.rng) for team in teams)
+        for player, team in zip(self.players, teams):
+            player.load_team(team)
+            for pkm in player.pkms:
+                pkm.calc_stat(self.game.env)
+
+    def _goes_on(self):
+        """Whether the battle goes on once a turn is over (it ended inside a turn: say no)."""
+        return True
 
     def _loop(self):
         """The battle as a coroutine: yields ``(kind, to_act)`` and takes ``{pid: engine action}`` back."""
@@ -308,7 +335,7 @@ class BattleEnv:
         game.reset_round()
         game.Round = 1
         done = False
-        while not done:
+        while not done and self._goes_on():
             game.log.add(event='round', val=game.Round)
             acts = yield TURN, (0, 1)
             for pid in (0, 1):
@@ -398,6 +425,7 @@ class BattleEnv:
             if self.game.end or action is None:
                 raise Aborted(pid)
             return action, action_id(action, player)
+        import numpy as np
         mask = self.action_mask(pid)
         if not mask[action]:
             if self.strict:
@@ -429,6 +457,7 @@ class BattleEnv:
                 # so there is no scope to step out of
                 action = self._in_turn(self, pid)
                 if isinstance(action, int):
+                    import numpy as np
                     if not self.action_mask(pid)[action]:
                         if self.strict:
                             raise IllegalAction('player %d: action %d is not a legal switch now' % (pid, action))
@@ -438,12 +467,18 @@ class BattleEnv:
                     action = engine_action(action)
                 else:
                     if self.game.end or action is None:
-                        raise Aborted(pid)
+                        self._refused(pid)
+                        return
                     aid = action_id(action, player)
         finally:
             self._forced = None
         self.trace.append((IN_TURN, pid, aid))
         self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None], check=False)
+
+    def _refused(self, pid):
+        """A built-in player handed in nothing for a switch the engine forces inside a turn:
+        the battle is aborted, as ``Game.mainloop`` ends there."""
+        raise Aborted(pid)
 
     # ---------------------------------------------------------------- what the agent sees
     @property
@@ -462,8 +497,9 @@ class BattleEnv:
         move id as Struggle, and only ``MOVE`` stands for it.
 
         Inside the ``in_turn`` callback of the player the engine asks that is the
-        forced switch (``in_turn_mask``); for the other player it is empty.
+        callback of the player the engine asks that is the forced switch (``in_turn_mask``); for the other player it is empty.
         """
+        import numpy as np
         if self._forced is not None:
             return self.in_turn_mask(pid) if pid == self._forced else np.zeros(N_ACTIONS, dtype=bool)
         mask = np.zeros(N_ACTIONS, dtype=bool)
@@ -490,6 +526,7 @@ class BattleEnv:
 
     def switch_mask(self, pid):
         """``bool[6]``: the team slots player ``pid`` may switch to now (the lead: all six)."""
+        import numpy as np
         player = self.players[pid]
         return np.array([bool(alive) and (slot != player.pivot or self.kind == LEAD)
                          for slot, alive in enumerate(player.alive)], dtype=bool)
@@ -500,6 +537,7 @@ class BattleEnv:
         This is what the ``in_turn`` callback of ``step`` chooses from; a trapped
         Pokemon can still be switched out this way, as in ``Game.call_switch``.
         """
+        import numpy as np
         player = self.players[pid]
         mask = np.zeros(N_ACTIONS, dtype=bool)
         mask[SWITCH:] = [bool(alive) and slot != player.pivot for slot, alive in enumerate(player.alive)]
@@ -507,6 +545,7 @@ class BattleEnv:
 
     def random_action(self, pid, rng):
         """A uniformly random legal action id for player ``pid``."""
+        import numpy as np
         return int(rng.choice(np.flatnonzero(self.action_mask(pid))))
 
     def builtin_actions(self):
@@ -543,6 +582,8 @@ class BattleEnv:
         when the teams were given as Pokemon objects.
         """
         if teams is None:
+            if self.team_spec is None:
+                raise ValueError('the seats dealt their own teams: pass teams to replay')
             if not all(isinstance(t, (int, str)) for t in self.team_spec):
                 raise ValueError('teams given as Pokemon objects can not be replayed: pass fresh ones')
             teams = self.team_spec

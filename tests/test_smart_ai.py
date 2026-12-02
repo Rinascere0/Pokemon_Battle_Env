@@ -47,15 +47,12 @@ def quiet(fn):
 
 
 def _send_leads(game):
-    """Send out the first slot of both teams (``set_team`` was already called) and open round 1."""
-    g = game.g
-    g.log.reset(g.players)
-    g.env.reset()
-    for player in g.players:
-        g.send(player.pid, {'type': ActionType.Switch, 'item': 0})
-    g.utils.match_up(g.env, g.round_players, g.moves)
-    g.reset_round()
-    g.Round = 1
+    """Open round 1 with the first slot of both teams.  The teams are already in place (loaded by
+    hand, or by ``set_team``), so a seat that would deal its own is told not to."""
+    for player in game.g.players:
+        if 'set_team' not in vars(player):
+            player.set_team = lambda: None
+    game.start([{'type': ActionType.Switch, 'item': 0}] * 2)
 
 
 def _freeze(x):

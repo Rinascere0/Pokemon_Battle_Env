@@ -1,9 +1,9 @@
 """Headless AI vs AI arena: fast and reproducible benchmark of player classes.
 
 The real ``Game`` loop sleeps / polls between threads (seconds per turn); this
-runner drives the very same engine functions (``Utils.step_turn`` ...) one turn
-after another, so a battle takes well under a second and thousands of games can
-be played in parallel.
+runner plays on ``ai.neural.env.BattleEnv``, the engine's one synchronous loop
+(no threads, no sleeping), so a battle takes well under a second and thousands
+of games can be played in parallel.
 
 Usage (from the repository root)::
 
@@ -36,6 +36,8 @@ ROOT = os.path.dirname(HERE)
 # own directory first, and no module of ai/ may stand in for what the engine imports.
 sys.path[:] = [ROOT] + [path for path in sys.path
                         if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(HERE)]
+
+from ai.neural.env import DECIDED, TURN, BattleEnv, SwitchType   # noqa: E402
 
 WAIT, START, END = 0, 1, 2
 MAX_ROUNDS = 300
@@ -109,35 +111,85 @@ def load_player(spec, seed=None, team_id=0, samples=None):
     return player
 
 
-class SyncGame:
-    """``Game.mainloop`` without threads: players are asked for their actions directly."""
+class _ArenaBattle(BattleEnv):
+    """``BattleEnv`` as the arena has always played a battle; the overrides say what is its own."""
 
     def __init__(self, players):
-        ActionType, SwitchType, Game, _, _ = engine_parts()
-        self.g = Game(game_id=0, mode='test')
-        self.g.game_nums = 1
-        self.g.log.latency = 0
-        self.g.log.print_log = False
-        self.g.players.clear()
-        for uid, player in enumerate(players):
-            player.set_game(self.g, uid, self.g.env, self.g.log)
-            self.g.players.append(player)
-        self.ActionType, self.SwitchType = ActionType, SwitchType
-        self.g.call_switch = self.call_switch
+        game = engine_parts()[2](game_id=0, mode='test')   # as the arena opened a battle: the computer players
+        game.log.latency = 0                               # it builds are dropped below
+        game.log.print_log = False
+        game.players.clear()
+        BattleEnv.__init__(self, players, MAX_ROUNDS, strict=True, game=game, log=game.log)
+        game.env.outlet = None         # the engine reports as every Game does: print, which play_one throws away
+        self.ask = None                # how the arena's game asks a seat (SyncGame sets it)
+
+    def reset(self, teams, seed=0):
+        BattleEnv.reset(self, teams, seed)
+        self.game.env.rng = None       # no generator of its own: the battle draws from Env.default_rng, as
+                                       # every Game does (the tests of the engine pin it)
+
+    def _call_switch(self, player):
+        if self._in_turn is None and self.ask is not None:
+            # the engine forces a switch outside a step (a test drives a turn by hand): the seat chooses,
+            # as the arena's game always asked it
+            self._in_turn = self.ask
+            try:
+                return BattleEnv._call_switch(self, player)
+            finally:
+                self._in_turn = None
+        return BattleEnv._call_switch(self, player)
+
+    def _deal(self, teams):
+        # Both teams are the match's (``load_player`` gave each seat its own).  A seat that picks
+        # its team itself plays in the tier dealt to the game first, as in ``Game.mainloop``.
+        if any('set_team' not in vars(player) for player in self.players):
+            self.game.give_tier()
+        for player in self.players:
+            player.set_team()
+
+    def _refused(self, pid):
+        pass                          # nothing is switched and the turn goes on: the arena always played it so
+
+    def _goes_on(self):
+        return self.game.status != END     # a seat that handed in nothing ended the game inside the turn
+
+    def _drain(self):
+        pass                          # the text log keeps no events to hand out
+
+
+class SyncGame:
+    """One battle for the arena, played on ``BattleEnv``: the engine's one synchronous loop, with what
+    the arena keeps around it.
+
+    The battle is the arena's own as it always was:
+
+    * opened by ``Game(mode='test')``: the two computer players it builds are dropped;
+    * the seats deal and load their own teams (``Game.give_tier`` only when a seat picks its own);
+    * every draw comes from the module's ``random`` (``Env.default_rng``: the battle has no generator of
+      its own), which ``play_one`` seeds;
+    * written up in the real ``BattleLog``, without its latency and without it printing;
+    * nothing else of a ``BattleEnv``: the engine reports where a ``Game``'s does (``print``, which
+      ``play_one`` throws away), and when the engine forces a switch outside a step (a test drives a
+      turn by hand) the seat chooses, as the arena's game always asked it;
+    * a seat that hands in nothing for a switch the engine forces inside a turn is passed
+      over, the turn is played to its end and the battle is over;
+    * a battle decided in its last allowed round counts as a timeout.
+
+    Kept here: how long each seat thought and how often it was asked (``think``, ``calls``),
+    the reports of the strategy AIs (``decisions``: ``(round, pid, report)`` of every turn
+    decision), and who aborted the battle or crashed (``aborted_by``, ``crashed_pid``).
+    ``battle`` is the ``BattleEnv`` and ``g`` the ``Game``.
+    """
+
+    def __init__(self, players):
+        self.battle = _ArenaBattle(players)
+        self.battle.ask = self._forced_choice
+        self.g = self.battle.game
         self.decisions = []
         self.think = [0.0, 0.0]
         self.calls = [0, 0]
         self.aborted_by = None
         self.crashed_pid = None
-
-    def call_switch(self, player):
-        if sum(player.alive) <= 1:
-            return
-        action = self._ask(player, lambda: player.gen_valid_switch(self.SwitchType.In_turn))
-        if self.g.end or action is None:
-            return
-        self.g.utils.check_switch(self.g.env, [player, self.g.players[1 - player.pid]],
-                                  [action, None], check=False)
 
     def _ask(self, player, fn):
         t0 = time.perf_counter()
@@ -156,68 +208,54 @@ class SyncGame:
         if report is not None:
             self.decisions.append((self.g.Round, player.pid, report))
 
+    def start(self, leads=None):
+        """Deal the teams and open round 1.  ``leads`` are the engine actions of the two seats; the
+        seats are asked for them when none are given."""
+        self.battle.reset(None, 0)
+        if leads is None:
+            self._decide()
+        else:
+            self.battle.step(dict(enumerate(leads)))
+
     def run(self):
-        # Both teams are the match's (``load_player`` gave each seat its own).  A seat that picks
-        # its team itself plays in the tier dealt to the game first, as in ``Game.mainloop``.
-        if any('set_team' not in vars(player) for player in self.g.players):
-            self.g.give_tier()
-        for player in self.g.players:
-            player.set_team()
-        g = self.g
-        g.log.reset(g.players)
-        g.env.reset()
-        g.moves, g.move_exist_pid, g.round_players = [], -1, []
-        for player in g.players:
-            action = self._ask(player, lambda: player.gen_valid_switch(self.SwitchType.End_turn))
-            if g.end or action is None:
-                self.aborted_by = player.pid
-                return 'aborted'
-            g.send(player.pid, action)
-        done = g.utils.match_up(g.env, g.round_players, g.moves)
-        g.reset_round()
-        g.Round = 1
-        return self.play(done)
+        """The whole battle: ``ok``, ``aborted`` or ``timeout``.  An exception is left to the caller."""
+        self.start()
+        return self.play()
 
-    def play(self, done=False):
-        """The turn loop itself; the leads are already on the field."""
-        g = self.g
-        while not done and g.status != END:
-            g.log.add(event='round', val=g.Round)
-            acts = []
-            for player in g.players:
-                action = self._ask(player, lambda: player.gen_valid_action())
-                if g.end or action is None:
-                    self.aborted_by = player.pid
-                    return 'aborted'
+    def play(self):
+        """From the decision point the battle is at to its end: ``ok``, ``aborted`` or ``timeout``."""
+        while not self.battle.done:
+            if not self._decide():
+                break
+        battle = self.battle
+        if battle.outcome == DECIDED and battle.round > battle.max_rounds:
+            return 'timeout'         # decided in its last allowed round: the arena has always counted it so
+        return 'ok' if battle.outcome == DECIDED else battle.outcome
+
+    def _decide(self):
+        """Ask every seat that has to act now and play on.  False when a seat handed in nothing: the
+        battle is aborted then."""
+        battle, players = self.battle, self.battle.players
+        actions = {}
+        for pid in battle.to_act:
+            player = players[pid]
+            ask = player.gen_valid_action if battle.kind == TURN else (
+                lambda: player.gen_valid_switch(SwitchType.End_turn))
+            action = self._ask(player, ask)
+            if battle.game.end or action is None:     # the seat handed in nothing: Game.mainloop stops there too
+                self.aborted_by = pid
+                battle.abort(pid)
+                return False
+            actions[pid] = action
+            if battle.kind == TURN:
                 self._record(player)
-                acts.append((player, action))
-            # the threaded game collects actions in arrival order; keep pid order here
-            for player, action in acts:
-                g.send(player.pid, action)
-            done, to_switch = g.utils.step_turn(g, g.env, g.round_players, g.moves)
-            g.reset_round()
-            g.env.step(g.players, g.log)
-            while not done and len(to_switch) > 0:
-                round_players, moves = [], []
-                for player in to_switch:
-                    action = self._ask(player, lambda: player.gen_valid_switch(self.SwitchType.End_turn))
-                    if g.end or action is None:
-                        self.aborted_by = player.pid
-                        return 'aborted'
-                    round_players.append(player)
-                    moves.append(action)
-                if len(to_switch) < 2:
-                    round_players.append(g.players[1 - to_switch[0].pid])
-                    moves.append(None)
-                done, to_switch = g.utils.check_switch(g.env, round_players, moves)
-                g.reset_round()
-            g.utils.finish_turn(g.env, g.players)
-            g.log.step_print()
-            g.Round += 1
-            if g.Round > MAX_ROUNDS:
-                return 'timeout'
-        return 'ok'
+        battle.step(actions, in_turn=self._forced_choice)
+        return True
 
+    def _forced_choice(self, battle, pid):
+        """A switch the engine forces inside a turn: the seat's own choice, timed like any other."""
+        player = battle.players[pid]
+        return self._ask(player, lambda: player.gen_valid_switch(SwitchType.In_turn))
 
 def log_stats(text, names):
     """Per side counters of wasted turns in one battle log.
