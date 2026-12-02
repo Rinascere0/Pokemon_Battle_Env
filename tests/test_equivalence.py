@@ -953,7 +953,9 @@ class Files(unittest.TestCase):
         self.assertRegex(head['commit'], r'^[0-9a-f]{40}$')
         self.assertRegex(head['worktree'], r'^(clean|[0-9a-f]{40})$')
         self.assertEqual(head['python'], platform.python_version())
-        self.assertIn('numpy', head['packages'])
+        self.assertEqual(sorted(head['packages']), ['PyQt5', 'numpy', 'redis', 'torch', 'werkzeug'])
+        for name in ('PyQt5', 'numpy', 'redis', 'werkzeug'):      # read without setuptools: a venv of Python
+            self.assertRegex(head['packages'][name] or '', r'^\d+\.\d+', name)   # 3.12 has none to import
 
     def test_a_record_is_never_overwritten(self):
         with self.assertRaises(E.RecordError):

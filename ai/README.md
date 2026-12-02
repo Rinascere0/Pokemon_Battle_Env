@@ -18,7 +18,7 @@
 
 ## 怎么用
 
-都从仓库根目录运行，用 `py37` 的 Python：
+都从仓库根目录运行，用 Python 3.12：
 
 ```bash
 python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100

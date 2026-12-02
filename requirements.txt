@@ -1,6 +1,11 @@
-# Pokemon_Battle_Env — main-flow dependencies (Python 3.8+ recommended)
+# Pokemon_Battle_Env — main-flow dependencies (Python 3.12)
 #
 # Only packages required by the main entry flow (run.py -> main/*).
+# The AI under ai/ needs numpy and torch as well (docs/ai/DNN_AI.md); the tests
+# of the web client's scripts need `node` on the PATH.
+#
+# Verified on Python 3.12.3 (2026-12-02, Linux): PyQt5 5.15.11, redis 8.2.0,
+# Werkzeug 3.1.9; numpy 2.2.6, torch 2.8.0 (CPU build).
 PyQt5>=5.15.0
 redis>=4.0.0
 werkzeug>=2.0.0
