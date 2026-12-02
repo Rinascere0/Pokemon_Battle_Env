@@ -6,6 +6,17 @@
 
 ## 2026-12-02
 
+### #37 — The threaded game drives the turn flow: Game.mainloop asks its players, the flow plays the turns (phase 2b of the refactor)
+
+**线程版对局接到对局流程上：`Game.mainloop` 只管问自己的玩家，回合和轮次都是 `engine/turn.py` 的**（局部重写，架构重构阶段 2b；纯结构改动，对局逐局不变；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：`Game.mainloop` 原来自己还留着一段对局流程（收首发、一轮一轮的循环、补位的循环，四十来行）。现在它建一个 `TurnFlow`，由 `Game._play` 驱动：每个请求照旧给自己的玩家发信号、等他们交进来，把答复按交来的次序交给流程；回合内被强制的换人、等的时候对局被结束（认输、窗口关了）、两轮之间继不继续，都按以前的规矩处理。`Game.send` 不再顺手把 Z 招式转换好：流程在收到动作的地方转换（`submit` 和 `play` 两处，已经转换过的照留）。线程、信号、轮询、Emergency Exit 的回调、留给策略 AI 的模拟层和引擎测试的 `Utils.step_turn` 都没动。
+- 为什么：三个驱动（训练环境、线程版对局、策略 AI 的模拟层）从此走同一份流程，改流程只改一处；后面把状态变成纯数据、把最后一处回调改成请求时，不用再改第三个地方。
+- 怎样确认行为没变：新增对照测试 `TheThreadedGame`：同队伍、同种子、同动作，线程版对局和 `BattleEnv` 驱动流程打出来的，11 个打完的固定场景每个决策点的观测、掩码、动作和事件都相同。`ce71285` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`（线程版的消息样本也在里面：认输、重赛、断线）；全套测试通过；18 项变异检查。
+- 顺带：一条服务器测试原来靠替换 `game.utils.step_turn` 把对局停在回合中间，`Game.mainloop` 不再调它，改成替换 `game.utils.use_move`，断言没变。
+- 还没有做的：Emergency Exit 的换人改成请求；状态和事件变成纯数据；`Game.mainloop` 的线程和轮询（阶段 4 换成 `Session` 时）。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。
+
 ### #36 — Move the project to Python 3.12
 
 **项目从 Python 3.7 换到 Python 3.12**（环境和文档；`requirements.txt`、`README.md`、`CLAUDE.md`、`ai/README.md`、`docs/ai/DNN_AI.md` 写明 3.12 和验过的版本；从这一批起测试只在 3.12 上跑）
