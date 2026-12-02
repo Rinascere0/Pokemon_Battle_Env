@@ -1,0 +1,935 @@
+"""Tests of the turn flow as an explicit state machine (phase 2a of the architecture refactor).
+
+Run from the repository root::
+
+    python -m unittest tests.test_engine_turn -v
+
+``engine.turn.TurnFlow`` is the one place the turn flow is written.  It stops at every request
+(the leads, the actions of a turn, a Pokemon for one that fainted, a switch the engine forces
+inside a turn) with its position kept as data, so that a battle at a request can be copied and
+both go on the same way.  These hold:
+
+* where it stops, and what is asked there (the leads, a turn, U-turn before the foe's move is
+  resolved, Roar, the Eject Button of a Pokemon that gives way to Pursuit, the other hits of a
+  Triple Kick that set one off, one replacement, two, a replacement that steps on the rocks and
+  faints, between two rounds when the driver wants to decide); that the answers are played in
+  the order the seats gave them, and that a side with one Pokemon left is not asked to switch;
+* that at every one of those stops a copy goes on exactly as the battle does: the same events,
+  observations, requests and draws, and that it touches nothing of the original (a copy and the
+  battle share the definitions of the data and nothing else; the copy draws from a generator
+  of its own);
+* how a copy is made: what is one object in the battle is one object in the copy, a container
+  of every plain kind is copied and a dict is keyed by the copies of its keys, and the copies
+  are of the classes of the battle;
+* that the training environment hands the flow the answers in the order of the seats it asked;
+* that answers that are not the pending request's, and looking at the battle, change nothing;
+* that the engine still asks for one switch by calling back (Emergency Exit), and that the
+  drivers that wait play the same turn as the flow does (``Utils.step_turn``);
+* the frames of a move that stopped inside another (a branch no game reaches); what goes on once a
+  switch was made or declined (what follows the effect of a hit; the foe's move hits what came in;
+  the ability is back when what follows raises);
+* the shape of the code: no generator keeps the position of a battle, nothing in the flow
+  sleeps or knows a thread, and what the engine reads of a player and of a game is what a
+  copy carries.
+
+The baselines of the equivalence tool hold whole games; these hold what whole games of the old
+players do not show.
+"""
+import ast
+import copy
+import inspect
+import os
+import random
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import engine.turn as turn_mod                                               # noqa: E402
+from ai.neural.env import BattleEnv, EnvPlayer, since                        # noqa: E402
+from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER                                  # noqa: E402
+from lib.const import ActionType                                             # noqa: E402
+from main.env import Env                                                     # noqa: E402
+from main.pokemon import Pokemon                                             # noqa: E402
+from main.player import Player                                               # noqa: E402
+from main.utils import Utils                                                 # noqa: E402
+from tests.test_smart_ai import quiet                                        # noqa: E402
+
+ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/log.py', 'main/player.py',
+                'engine/turn.py')
+METHODS_OF_A_PLAYER = ('get_pivot', 'switch', 'lose', 'faint', 'use_mega', 'use_z', 'cure_all', 'get_last_alive',
+                      'get_opponent_pivot')
+
+
+def _sheet(species, item, ability, moves, evs='252 HP', nature='Adamant', times=6):
+    """A team of six alike Pokemon in the engine's team sheet format."""
+    block = '%s @ %s\nAbility: %s\nEVs: %s\n%s Nature\n%s' % (
+        species, item, ability, evs, nature, '\n'.join('- ' + move for move in moves))
+    return '\n\n'.join(block for _ in range(times))
+
+
+FODDER = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+EJECT = _sheet('Magikarp', 'Eject Button', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+BREAKER = _sheet('Haxorus', 'Leftovers', 'Mold Breaker', ['U-turn', 'Protect', 'Rest', 'Splash'],
+                 evs='252 Atk / 252 Spe', nature='Jolly')
+FLOATING_EJECT = _sheet('Latias', 'Eject Button', 'Levitate', ['Splash', 'Protect', 'Rest', 'Toxic'])
+CHASER = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Pursuit', 'Splash', 'Flail', 'Bubble'])
+SWEEPER = _sheet('Mamoswine', 'Life Orb', 'Thick Fat', ['Earthquake', 'Ice Shard', 'Stealth Rock', 'Superpower'],
+                 evs='252 HP / 252 Atk')
+TURNER = _sheet('Crobat', 'Leftovers', 'Inner Focus', ['U-turn', 'Taunt', 'Roost', 'Brave Bird'])
+ROARER = _sheet('Snorlax', 'Leftovers', 'Immunity', ['Roar', 'Protect', 'Rest', 'Earthquake'])
+BOOMER = _sheet('Forretress', 'Leftovers', 'Sturdy', ['Explosion', 'Protect', 'Rest', 'Toxic'])
+ESCAPER = _sheet('Golisopod', 'Leftovers', 'Emergency Exit', ['First Impression', 'Splash', 'Flail', 'Bubble'])
+KICKER = _sheet('Hitmonlee', 'Leftovers', 'Limber', ['Triple Kick', 'Protect', 'Rest', 'Blaze Kick'],
+                evs='252 Atk / 252 Spe', nature='Jolly')
+EJECT_WALL = _sheet('Blissey', 'Eject Button', 'Natural Cure', ['Splash', 'Soft-Boiled', 'Toxic', 'Protect'])
+
+
+def _freeze(x):
+    """The battle as data that compares: containers by what they hold, a Pokemon by (seat, place), a seat by its
+    number, a generator by its state."""
+    if isinstance(x, dict):
+        return tuple(sorted((str(key), _freeze(value)) for key, value in x.items()))
+    if isinstance(x, (list, tuple)):
+        return tuple(_freeze(value) for value in x)
+    if isinstance(x, (set, frozenset)):
+        return ('set', tuple(sorted(repr(_freeze(value)) for value in x)))
+    if x is None or isinstance(x, (str, bytes, int, float, bool)):
+        return x
+    if isinstance(x, Pokemon):
+        return ('mon', x.player.pid, x.pkm_id)
+    if isinstance(x, Player):
+        return ('seat', x.pid)
+    if isinstance(x, Env):
+        return ('env',)
+    if isinstance(x, Utils):
+        return ('utils',)
+    if isinstance(x, random.Random):
+        return ('random', x.getstate())
+    if hasattr(x, 'add') and hasattr(x, 'loser'):
+        return ('log', _freeze(vars(x)))
+    state = getattr(x, '__dict__', None)
+    if state is not None and 'players' in state and 'Round' in state:      # the game
+        return ('game', x.Round, getattr(x, 'end', None), getattr(x, 'status', None), x.log_text)
+    if callable(x):
+        return ('callable', getattr(x, '__name__', repr(x)))
+    slots = getattr(x, '__slots__', ())
+    if slots and not state:
+        return (type(x).__name__, tuple((name, _freeze(getattr(x, name))) for name in slots))
+    return (type(x).__name__, _freeze(state or {}))
+
+
+def _picture(flow, with_flow=True):
+    """Everything the engine keeps of the battle: the field, both seats, their teams, the log, and where the flow
+    and the generator are."""
+    out = [_freeze(vars(flow.env)), _freeze(flow.game), _freeze(vars(flow.log)), _freeze(flow.env.rng)]
+    for player in flow.players:
+        out.append(_freeze(dict((name, vars(player)[name]) for name in OF_A_PLAYER if name in vars(player))))
+    for player in flow.players:
+        out.extend(_freeze(vars(pkm)) for pkm in player.pkms)
+    if with_flow:
+        out.append(_freeze(dict((name, value) for name, value in vars(flow).items()
+                                if name not in ('game', 'env', 'log', 'utils', 'players'))))
+    return tuple(out)
+
+
+class Plan(object):
+    """What the two seats do, by name: at a turn the next move of the seat's list (``'switch'``: it gives way), at
+    any other request the first living place of the bench."""
+
+    def __init__(self, moves):
+        self.moves = copy.deepcopy(moves)
+
+    def action(self, flow, pid):
+        player = flow.players[pid]
+        if flow.pending.kind == TURN:
+            names = self.moves.get(pid) or []
+            pivot = player.get_pivot()
+            name = names.pop(0) if names else next(
+                move for i, move in enumerate(pivot.moves) if pivot.move_mask[i])
+            if name == 'switch':
+                action = {'type': ActionType.Switch, 'item': self._place(player)}
+                assert player.check_valid_switch(action, common_action=True), action
+                return action
+            action = {'type': ActionType.Common, 'item': pivot.moves.index(name)}
+            assert player.check_valid_action(action), (name, pivot.moves, pivot.move_mask)
+            return action
+        action = {'type': ActionType.Switch, 'item': self._place(player)}
+        assert player.check_valid_switch(action), action
+        return action
+
+    @staticmethod
+    def _place(player):
+        return next(i for i, alive in enumerate(player.alive) if alive and i != player.pivot)
+
+
+class Steady(random.Random):
+    """A generator of the battle that rolls in the middle every time, seeded: a battle it drives is the same
+    from run to run.  Every move lands and none lands a critical hit (the engine asks ``choices`` for both, "yes"
+    first), the damage roll is the middle one, no secondary effect follows.  ``t`` is how sure: the answer is yes
+    while the weight of "yes" reaches ``t`` of the whole.  What is left to the seed is the order of the sides in
+    a tie of speed."""
+
+    def __init__(self, t=0.9, seed=3):
+        random.Random.__init__(self, seed)
+        self.t = t
+
+    def uniform(self, a, b):
+        return a + (b - a) * self.t
+
+    def choices(self, population, weights):
+        up, whole = 0.0, self.t * sum(weights)
+        for item, weight in zip(population, weights):
+            up += weight
+            if up >= whole:
+                return [item]
+        return [population[-1]]
+
+
+def _battle(sheet_a, sheet_b, seed=1):
+    """A battle of two outside agents (nothing is asked of the seats), waiting for the leads.  The flow is
+    the kernel's own: it goes from one request to the next by itself."""
+    env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((sheet_a, sheet_b), seed)
+    env.flow.stop_between_rounds = False
+    return env
+
+
+def _submit(flow, plan):
+    """Answer the pending request as the plan says."""
+    flow.submit(dict((pid, plan.action(flow, pid)) for pid in flow.pending.seats))
+
+
+class Tape(object):
+    """The events of a flow, read stop by stop (each exactly once)."""
+
+    def __init__(self, flow):
+        self.flow, self.all = flow, []
+        self.cursor = (len(flow.log.turns), len(flow.log.turn))   # from now on
+
+    def read(self):
+        """The events logged since the stop before, as ``(actor, event, target, val, type)`` with the engine's
+        objects frozen."""
+        events, self.cursor = since(self.flow.log, self.cursor)
+        frozen = [(None if actor is None else _freeze(actor), event,
+                   None if target is None else _freeze(target), _freeze(val), type_) for actor, event, target, val, type_ in events]
+        self.all.extend(frozen)
+        return frozen
+
+
+def _walk(flow, plan, limit=60):
+    """Play on to the end of the battle (or ``limit`` stops).  One record per stop: the request, the events since
+    the stop before, what both seats see, everything the engine keeps, where the generator is."""
+    cursor, out = (0, 0), []
+    while (flow.pending is not None or not flow.done) and len(out) < limit:
+        if flow.pending is None:
+            flow.next_round()                                          # the flow stopped between two rounds
+        request = flow.pending
+        events, cursor = since(flow.log, cursor)
+        out.append(((request.kind, request.seats), _freeze(events), _freeze(flow.game.get_state(0)),
+                    _freeze(flow.game.get_state(1)), _picture(flow)))
+        _submit(flow, plan)
+    events, cursor = since(flow.log, cursor)
+    out.append(((None, None), _freeze(events), _freeze(flow.game.get_state(0)), _freeze(flow.game.get_state(1)),
+                _picture(flow)))
+    return out
+
+
+def _reach(flow, plan, kind, n=0):
+    """Answer the requests of the flow with the plan until it waits for the ``(n + 1)``-th request of kind ``kind``.
+    Returns the kinds met, the one waited for last."""
+    kinds = []
+    while flow.pending.kind != kind or kinds.count(kind) < n:
+        kinds.append(flow.pending.kind)
+        _submit(flow, plan)
+    kinds.append(flow.pending.kind)
+    return kinds
+
+
+def _play(flow, plan, limit):
+    """Answer ``limit`` requests with the plan, whatever the log is."""
+    while flow.pending is not None and limit > 0:
+        _submit(flow, plan)
+        limit -= 1
+
+
+def _same_from(flow, moves):
+    """The rest of the battle from where ``flow`` waits, played twice: by the flow and by a copy made now."""
+    other = flow.clone()
+    return _walk(flow, Plan(moves)), _walk(other, Plan(moves))
+
+
+WALK_OF = ('the request', 'the events', 'what seat 0 sees', 'what seat 1 sees', 'what the engine keeps')
+
+
+def _apart(mine, its):
+    """``(place, here, there)``: the first place two frozen records differ and what each has there.  ``place``
+    is the way there, an index at each level ([] when the records are not both sequences).  ``here`` and
+    ``there`` are None when the records are the same; ``'<nothing>'`` when one of them ends where the other
+    goes on."""
+    place = []
+    while isinstance(mine, (tuple, list)) and isinstance(its, (tuple, list)):
+        first = next((i for i, (x, y) in enumerate(zip(mine, its)) if x != y), None)
+        if first is None:                                # the same as far as both go
+            if len(mine) == len(its):
+                return place, None, None
+            first = min(len(mine), len(its))
+            place.append(first)
+            if len(mine) < len(its):
+                return place, '<nothing>', its[first]
+            return place, mine[first], '<nothing>'
+        place.append(first)
+        mine, its = mine[first], its[first]
+    return place, mine, its
+
+
+def assert_same_walks(test, mine, its):
+    """Two walks of one battle are the same, stop by stop.
+    Not ``assertEqual``: two walks that differ are long sequences of nested tuples, and the diff it makes to
+    say so takes minutes (a copy that is broken looks like a test that never ends).  This says the stop, what
+    is kept there, and the first line that differs."""
+    if mine == its:
+        return
+    stop = next((i for i, (here, there) in enumerate(zip(mine, its)) if here != there), None)
+    if stop is None:
+        test.fail('the walks have %d and %d stops, the same as far as both go' % (len(mine), len(its)))
+    here, there = mine[stop], its[stop]
+    for what, a, b in zip(WALK_OF, here, there):
+        if a == b:
+            continue
+        place, x, y = _apart(a, b)
+        where = ''.join('[%d]' % i for i in place)
+        if x == '<nothing>' or y == '<nothing>':
+            test.fail('the walks part at stop %d (%r), in %s at %s: one ends there, the other goes on with %.900s'
+                      % (stop, here[0], what, where, repr(y if x == '<nothing>' else x)))
+        if x is None:
+            test.fail('the walks part at stop %d (%r), in %s: %.900s versus %.900s'
+                      % (stop, here[0], what, repr(a), repr(b)))
+        test.fail('the walks part at stop %d (%r), in %s at %s: %.900s versus %.900s'
+                  % (stop, here[0], what, where, repr(x), repr(y)))
+
+
+class WhereItStops(unittest.TestCase):
+
+    @quiet
+    def test_it_waits_for_the_leads_and_then_for_the_first_turn(self):
+        flow = _battle(FODDER, FODDER).flow
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id, flow.game.Round), (LEAD, (0, 1), 1, 0))
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id, flow.game.Round), (TURN, (0, 1), 2, 1))
+        self.assertEqual([player.pivot for player in flow.players], [0, 0])
+
+    @quiet
+    def test_the_answers_are_taken_in_the_order_the_seats_gave_them(self):
+        """The order is the driver's to say (the threaded game takes the actions as they arrive): the
+        seats come in, and are played, in the order of the answers."""
+        flow = _battle(FODDER, FODDER).flow
+        tape = Tape(flow)
+        lead = {'type': ActionType.Switch, 'item': 0}
+        flow.submit({1: lead, 0: lead})                                 # seat 1 answered first
+        self.assertEqual([actor for actor, event, _, _, _ in tape.read() if event == 'switch'],
+                         [('seat', 1), ('seat', 0)])
+        tape = Tape(flow)
+        acts = {}
+        for pid, slot in ((1, 1), (0, 0)):                             # seat 1 answered first
+            acts[pid] = {'type': ActionType.Common, 'item': slot}
+            assert flow.players[pid].check_valid_action(acts[pid])
+        flow.submit(acts)
+        self.assertEqual(sorted((actor, val) for actor, event, _, val, _ in tape.read() if event == 'use'),
+                         [(('mon', 0, 0), 'Splash'), (('mon', 1, 0), 'Tackle')])   # each seat's own move, whatever the order
+
+    @quiet
+    def test_the_env_hands_the_flow_the_answers_in_the_order_of_the_seats(self):
+        """``BattleEnv.step`` takes the actions in any order and hands them to the flow in the order of the seats
+        it asked, as the loop of the env did: of two Pokemon of one speed, which one moves first depends on it."""
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((FODDER, FODDER), 1)
+        env.step({0: 12, 1: 12})                                      # the first of each team leads
+        tape = Tape(env.flow)
+        env.step({1: 0, 0: 1})                                        # seat 1's answer is handed in first
+        mine = [row[:2] for row in tape.read() if row[1] == 'use']
+        direct = _battle(FODDER, FODDER, 1).flow                      # the flow asked itself: seat 0, then seat 1
+        _reach(direct, Plan({}), TURN)
+        tape = Tape(direct)
+        _submit(direct, Plan({0: ['Tackle'], 1: ['Splash']}))
+        theirs = [row[:2] for row in tape.read() if row[1] == 'use']
+        self.assertEqual(mine, theirs)
+        self.assertEqual(sorted(theirs), [(('mon', 0, 0), 'use'), (('mon', 1, 0), 'use')])
+
+    @quiet
+    def test_u_turn_stops_the_turn_before_the_foe_moves(self):
+        flow = _battle(TURNER, FODDER).flow
+        tape, plan = Tape(flow), Plan({0: ['U-turn'], 1: ['Splash']})
+        self.assertEqual(_reach(flow, plan, IN_TURN), [LEAD, TURN, IN_TURN])
+        self.assertEqual(flow.pending.seats, (0,))
+        self.assertEqual(flow.players[0].pivot, 0)                       # still on the field: the switch is not made
+        names = [event for _, event, _, _, _ in tape.read()]
+        self.assertIn('use', names)
+        self.assertIn('lost', names)                                   # the foe took the hit ...
+        self.assertEqual([actor for actor, event, _, _, _ in tape.all if event == 'use'], [('mon', 0, 0)])   # ... and has not moved
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        names = [(actor, event) for actor, event, _, _, _ in tape.read()]
+        sent = names.index((('seat', 0), 'switch'))
+        self.assertLess(sent, names.index((('mon', 1, 0), 'use')))      # the foe's move is resolved after the switch
+        self.assertEqual([(actor, event) for actor, event in names if event in ('withdraw', 'switch')],
+                         [(('seat', 0), 'withdraw'), (('seat', 0), 'switch')])
+
+    @quiet
+    def test_the_foe_s_move_after_a_u_turn_hits_what_came_in(self):
+        """The user gives way, then the foe's move of the turn is resolved: at the Pokemon that came in, not
+        at the one that left."""
+        flow = _battle(TURNER, FODDER).flow
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Tackle']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        tape = Tape(flow)
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        names = [(actor, event) for actor, event, _, _, _ in tape.read()]
+        self.assertEqual(names[0], (('seat', 0), 'withdraw'))
+        self.assertLess(names.index((('seat', 0), 'switch')), names.index((('mon', 1, 0), 'use')))
+        self.assertEqual([actor for actor, event in names if event == 'lost'], [('mon', 0, 1)])
+
+    @quiet
+    def test_roar_stops_the_turn_after_its_effect(self):
+        flow = _battle(ROARER, FODDER).flow
+        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        self.assertEqual(flow.pending.seats, (1,))
+        self.assertEqual(flow.players[1].pivot, 0)
+
+    @quiet
+    def test_what_follows_the_effect_of_a_hit_runs_once_its_switch_was_made(self):
+        """Roar forces the target out; what follows the effect of the hit runs then, as the engine always
+        played it: the Pokemon that was forced out is looked at for its item, though it sits on the bench, and
+        its Eject Button is used, so its side gives way again at once (``docs/PENDING_ISSUES.md``, 105)."""
+        flow = _battle(ROARER, EJECT).flow
+        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        forced = flow.players[1].pkms[0]
+        flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (IN_TURN, (1,), 4))
+        self.assertEqual(flow.players[1].pivot, 1)                   # the first switch was made ...
+        self.assertIsNone(forced.item)                                # ... and the button of the one on the bench was used
+
+    @quiet
+    def test_the_ability_is_put_back_when_what_follows_a_declined_switch_raises(self):
+        """A Mold Breaker user's damaging move stopped for the Eject Button of the target, whose ability is
+        still switched off: the target is on the field until the switch is made, and a switch that is made
+        puts the ability back by itself.  The switch is declined here and what goes on then raises: the
+        ability is back all the same, and the error reaches the driver."""
+        flow = _battle(BREAKER, FLOATING_EJECT).flow
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        foe = flow.players[1].get_pivot()
+        self.assertIsNone(foe.ability)                                # Levitate is off while the move is on
+
+        def raise_(user, target, move, *args):
+            raise RuntimeError('the engine went wrong once the switch was declined')
+        flow.utils.move_hits = raise_
+        with self.assertRaises(RuntimeError):
+            flow.served()                                              # nobody switched: the move goes on where it stopped
+        self.assertEqual(foe.ability, 'Levitate')
+        self.assertEqual(flow.players[1].pivot, 0)
+
+    @quiet
+    def test_the_eject_button_of_a_pokemon_that_gives_way_to_pursuit_stops_the_turn(self):
+        flow = _battle(CHASER, EJECT).flow
+        self.assertEqual(_reach(flow, Plan({0: ['Pursuit'], 1: ['switch']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        self.assertEqual(flow.pending.seats, (1,))
+        self.assertEqual(flow.players[1].pkms[0].item, None)           # the button was used first
+
+    @quiet
+    def test_the_engine_logs_the_round_when_it_opens_one(self):
+        flow = _battle(FODDER, FODDER).flow
+        tape = Tape(flow)
+        _submit(flow, Plan({}))                                          # the leads
+        self.assertEqual(tape.read()[-1:], [(None, 'round', None, 1, 0)])
+        self.assertEqual(flow.pending.kind, TURN)
+        _submit(flow, Plan({}))                                          # the turn
+        self.assertEqual(tape.read()[-1:], [(None, 'round', None, 2, 0)])
+        self.assertEqual((flow.pending.kind, flow.game.Round), (TURN, 2))
+
+    @quiet
+    def test_the_other_hits_of_a_triple_kick_follow_the_eject_button(self):
+        """A move of three hits whose first one sets off the target's Eject Button: the target gives way, and
+        the other two hits are still played (at the Pokemon that left, as the engine always played it)."""
+        flow = _battle(KICKER, EJECT_WALL).flow
+        flow.env.rng = Steady(0.5)                                      # every hit lands, none critically
+        self.assertEqual(_reach(flow, Plan({0: ['Triple Kick'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        tape = Tape(flow)
+        tape.cursor = (len(flow.log.turns), 0)                          # the whole turn so far
+        self.assertEqual([event for actor, event, _, _, _ in tape.read() if actor == ('mon', 1, 0) and event == 'lost'],
+                         ['lost'])
+        _submit(flow, Plan({}))
+        taken = [event for actor, event, _, _, _ in tape.read() if actor == ('mon', 1, 0) and event == 'lost']
+        self.assertEqual(taken, ['lost', 'lost'])
+        self.assertEqual(flow.players[1].pkms[0].item, None)
+        self.assertEqual(flow.pending.kind, TURN)
+
+    @quiet
+    def test_one_side_and_then_two_sides_have_to_send_in_another_pokemon(self):
+        one = _battle(SWEEPER, FODDER).flow
+        self.assertEqual(_reach(one, Plan({0: ['Earthquake'], 1: ['Splash']}), REPLACE), [LEAD, TURN, REPLACE])
+        self.assertEqual(one.pending.seats, (1,))
+        two = _battle(BOOMER, FODDER).flow
+        self.assertEqual(_reach(two, Plan({0: ['Explosion'], 1: ['Splash']}), REPLACE), [LEAD, TURN, REPLACE])
+        self.assertEqual(two.pending.seats, (0, 1))
+
+    @quiet
+    def test_a_replacement_that_faints_on_the_rocks_is_asked_for_again(self):
+        flow = _battle(SWEEPER, FODDER).flow
+        flow.players[1].pkms[1].HP = 1                                 # the first of the bench: one hit point left
+        plan, tape = Plan({0: ['Stealth Rock', 'Earthquake'], 1: ['Splash']}), None
+        self.assertEqual(_reach(flow, plan, REPLACE), [LEAD, TURN, TURN, REPLACE])
+        first, tape = flow.pending, Tape(flow)
+        _submit(flow, plan)                                            # the Magikarp with one hit point comes in
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (REPLACE, (1,), first.id + 1))
+        happened = [(actor, event) for actor, event, _, _, _ in tape.read()]
+        self.assertEqual([pair for pair in happened if pair[0] in (('seat', 1), ('mon', 1, 1))][:4],
+                         [(('seat', 1), 'switch'), (('mon', 1, 1), '+stealthrock'), (('mon', 1, 1), 'lost'),
+                          (('mon', 1, 1), 'faint')])
+        self.assertEqual(flow.players[1].alive[1], 0)
+        _submit(flow, plan)                                            # the next one stays
+        self.assertEqual((flow.pending.kind, flow.players[1].pivot, flow.game.Round), (TURN, 2, 3))
+
+    @quiet
+    def test_between_two_rounds_when_the_driver_wants_to_decide(self):
+        flow = _battle(TURNER, FODDER).flow
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        flow.stop_between_rounds = True
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        self.assertEqual((flow.pending, flow.done, flow.round), (None, False, 2))     # a round is over, nobody is asked
+        self.assertEqual([player.pivot for player in flow.players], [1, 0])
+        flow.next_round()
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (TURN, (0, 1), 4))
+
+    @quiet
+    def test_a_side_with_one_pokemon_left_is_not_asked_to_switch(self):
+        flow = _battle(TURNER, FODDER).flow
+        for pkm in flow.players[0].pkms[1:]:
+            pkm.alive = False
+        flow.players[0].alive = [1, 0, 0, 0, 0, 0]
+        self.assertEqual(_reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), TURN, n=1), [LEAD, TURN, TURN])
+
+
+class ACopyGoesOnTheSameWay(unittest.TestCase):
+    """At every kind of stop a copy goes on as the battle does: events, observations, requests, draws."""
+
+    @quiet
+    def test_at_the_leads(self):
+        mine, its = _same_from(_battle(FODDER, FODDER).flow, {0: ['Tackle', 'Bubble'], 1: ['Splash', 'Tackle']})
+        assert_same_walks(self, mine, its)
+        self.assertGreater(len(mine), 20)
+
+    @quiet
+    def test_in_an_ordinary_turn(self):
+        flow = _battle(SWEEPER, FODDER).flow
+        _reach(flow, Plan({}), TURN)
+        assert_same_walks(self, *_same_from(flow, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']}))
+
+    @quiet
+    def test_in_the_middle_of_a_turn_u_turn(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
+        assert_same_walks(self, mine, its)
+        self.assertEqual([request for request, *_ in mine[:2]], [(IN_TURN, (0,)), (TURN, (0, 1))])
+
+    @quiet
+    def test_in_the_middle_of_a_turn_roar_and_the_eject_button(self):
+        flow = _battle(ROARER, FODDER).flow
+        _reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN)
+        assert_same_walks(self, *_same_from(flow, {0: ['Protect', 'Earthquake'], 1: ['Splash', 'Tackle']}))
+        flow = _battle(CHASER, EJECT).flow
+        _reach(flow, Plan({0: ['Pursuit'], 1: ['switch']}), IN_TURN)
+        assert_same_walks(self, *_same_from(flow, {0: ['Pursuit'], 1: ['switch', 'Splash']}))
+
+    @quiet
+    def test_at_one_replacement_and_at_two(self):
+        flow = _battle(SWEEPER, FODDER).flow
+        _reach(flow, Plan({0: ['Earthquake'], 1: ['Splash']}), REPLACE)
+        mine, its = _same_from(flow, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']})
+        assert_same_walks(self, mine, its)
+        self.assertEqual([request for request, *_ in mine[:2]], [(REPLACE, (1,)), (TURN, (0, 1))])
+        flow = _battle(BOOMER, FODDER).flow
+        _reach(flow, Plan({0: ['Explosion'], 1: ['Splash']}), REPLACE)
+        assert_same_walks(self, *_same_from(flow, {0: ['Protect', 'Toxic'], 1: ['Splash', 'Tackle']}))
+
+    @quiet
+    def test_at_a_replacement_that_faints_on_the_rocks(self):
+        flow = _battle(SWEEPER, FODDER).flow
+        flow.players[1].pkms[1].HP = 1
+        _reach(flow, Plan({0: ['Stealth Rock', 'Earthquake'], 1: ['Splash']}), REPLACE)
+        mine, its = _same_from(flow, {0: ['Ice Shard'], 1: ['Splash']})
+        assert_same_walks(self, mine, its)
+        self.assertEqual([request for request, *_ in mine[:3]], [(REPLACE, (1,)), (REPLACE, (1,)), (TURN, (0, 1))])
+
+    @quiet
+    def test_between_two_rounds(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        flow.stop_between_rounds = True
+        flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        mine, its = _same_from(flow, {0: ['Brave Bird'], 1: ['Splash']})
+        assert_same_walks(self, mine, its)
+        self.assertGreater(len(mine), 20)
+        self.assertEqual(mine[0][0], (TURN, (0, 1)))                  # the copy opens the next round like the battle
+
+    @quiet
+    def test_a_battle_env_decides_between_the_rounds_on_its_flow(self):
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((TURNER, FODDER), 1)
+        self.assertTrue(env.flow.stop_between_rounds)                # the round limit and an end from outside are the env's
+        env.step({0: 12, 1: 12})                                      # the first of each team leads
+        env.step({0: 0, 1: 0})                                        # U-turn, answered with the first of the bench
+        self.assertEqual((env.flow.pending.kind, env.flow.pending.seats, env.flow.pending.id, env.kind, env.to_act,
+                          env.round, [player.pivot for player in env.players]), (TURN, (0, 1), 4, TURN, (0, 1), 2, [1, 0]))
+
+    @quiet
+    def test_emergency_exit_the_switch_the_engine_still_calls_back_for(self):
+        """A copy has no callback: the first of the bench comes in, as a ``BattleEnv`` without one plays it."""
+        flow = _battle(SWEEPER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        flow.players[1].get_pivot().HP = 250
+        mine, its = _same_from(flow, {0: ['Earthquake', 'Ice Shard'], 1: ['Splash', 'Flail']})
+        assert_same_walks(self, mine, its)
+        happened = [(actor, event) for actor, event, _, _, _ in mine[1][1]]     # the events of the first turn
+        hit = happened.index((('mon', 1, 0), 'lost'))
+        self.assertLess(hit, happened.index((('seat', 1), 'withdraw')))
+        self.assertIn((('seat', 1), 'switch'), happened[hit:])              # Golisopod gave way as soon as it was hit
+
+
+class ACopyTouchesNothing(unittest.TestCase):
+
+    def _mutable(self, flow, stop):
+        """Ids of the lists, dicts and sets of the battle, not looking into the definitions of the data."""
+        seen, out, stack = set(), set(), [vars(flow.env), vars(flow.log), flow.pending, flow._switch, flow._turn,
+                                         flow._to_switch]
+        for player in flow.players:
+            stack.append(dict((name, vars(player)[name]) for name in OF_A_PLAYER if name in vars(player)))
+        for player in flow.players:
+            stack.extend(vars(pkm) for pkm in player.pkms)
+        while stack:
+            item = stack.pop()
+            if id(item) in seen or isinstance(item, (str, bytes, int, float, bool, type(None))):
+                continue
+            if id(item) in stop:
+                continue
+            seen.add(id(item))
+            if isinstance(item, dict):
+                out.add(id(item))
+                stack.extend(item.values())
+            elif isinstance(item, (list, set, frozenset)):
+                out.add(id(item))
+                stack.extend(item)
+            elif isinstance(item, tuple):
+                stack.extend(item)
+            elif isinstance(item, (Env, Player, Pokemon, random.Random)) or callable(item) or inspect.ismodule(item):
+                continue
+            elif getattr(item, '__slots__', ()):
+                stack.extend(getattr(item, name) for name in item.__slots__)
+            elif hasattr(item, '__dict__'):
+                stack.append(vars(item))
+        return out
+
+    @staticmethod
+    def _definitions(flow):
+        out = set()
+        for player in flow.players:
+            for pkm in player.pkms:
+                out.update(id(definition) for definition in [pkm.sp, pkm.base_attr] + list(pkm.move_infos))
+        return out
+
+    @quiet
+    def test_a_copy_that_went_its_own_way_moved_nothing_of_the_battle(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        _submit(flow, Plan({}))                                        # the turn goes on; the next round opens
+        _reach(flow, Plan({0: ['switch'], 1: ['Splash']}), TURN)      # a Pokemon that left the field once
+        moves = {0: ['Brave Bird', 'Taunt'], 1: ['Tackle', 'Splash']}
+        before, twin = _picture(flow), flow.clone()
+        other = flow.clone()
+        _walk(other, Plan(moves), limit=40)
+        self.assertEqual(_picture(flow), before)                       # not the teams, not the log, not the generator
+        assert_same_walks(self, _walk(flow, Plan(moves)), _walk(twin, Plan(moves)))   # and it goes on as it would have
+
+    @quiet
+    def test_a_copy_shares_the_definitions_of_the_data_and_nothing_else(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        _submit(flow, Plan({}))
+        _reach(flow, Plan({0: ['switch'], 1: ['Splash']}), TURN)
+        other = flow.clone()
+        definitions = self._definitions(flow)
+        shared = self._mutable(flow, definitions) & self._mutable(other, definitions)
+        self.assertEqual(shared, set())
+        for player in flow.players:                                    # what is shared is the dex's and the move table's
+            for pkm in player.pkms:
+                self.assertIn(id(pkm.sp), definitions)
+                self.assertIn(id(pkm.base_attr), definitions)
+
+    @quiet
+    def test_the_copy_has_a_generator_of_its_own(self):
+        flow = _battle(FODDER, FODDER).flow
+        other = flow.clone()
+        self.assertIsNot(other.env.rng, flow.env.rng)
+        self.assertEqual(other.env.rng.getstate(), flow.env.rng.getstate())
+        _walk(other, Plan({}), limit=30)
+        self.assertEqual(flow.env.rng.getstate(), _battle(FODDER, FODDER).flow.env.rng.getstate())
+
+    @quiet
+    def test_a_battle_that_draws_from_the_modules_random_gets_a_copy_with_one_of_its_own(self):
+        import ai.arena as arena
+        from lib.read_team import parse_team_sheet
+        from main.player import RandomPlayer
+        game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
+        for player, text in zip(game.g.players, (FODDER, TURNER)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.g.env)
+            player.set_team = lambda: None
+        game.start()
+        flow = game.battle.flow
+        self.assertIs(flow.env.rng, random)
+        random.seed(7)
+        other = flow.clone()
+        self.assertIsInstance(other.env.rng, random.Random)
+        state = random.getstate()
+        _play(other, Plan({}), 40)
+        self.assertEqual(random.getstate(), state)                     # the copy drew from its own
+        _play(flow, Plan({}), 40)
+
+
+class HowACopyIsMade(unittest.TestCase):
+    """The plain data of a battle is copied whole, without ``copy.deepcopy`` (with it a copy cost two
+    milliseconds): what is one object in the battle is one object in the copy, as in a deep copy, and
+    a container of every plain kind is copied."""
+
+    @quiet
+    def test_what_is_one_object_in_the_battle_is_one_object_in_the_copy(self):
+        flow = _battle(FODDER, FODDER).flow
+        me, field = flow.players[0].get_pivot(), flow.env
+        foe = flow.players[1].pkms[0]
+        me.first = me.second = ['shared']                               # two names of one list
+        field.tags = {me: 'mine'}                                       # a dict keyed by a Pokemon
+        me.tags, flow.tags = {foe: 'the foe'}, {me: 'mine'}              # on what is copied as plain data
+        field.note = (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen']))
+        other = flow.clone()
+        twin, field_copy = other.players[0].get_pivot(), other.env
+        self.assertIsNot(twin.first, me.first)
+        self.assertIs(twin.first, twin.second)
+        self.assertIs(next(iter(field_copy.tags)), twin)                # keyed by the copy's, not the battle's
+        self.assertIs(next(iter(twin.tags)), other.players[1].pkms[0])   # so is one on a Pokemon, and one on the flow
+        self.assertIs(next(iter(other.tags)), twin)
+        self.assertEqual(field_copy.tags[twin], 'mine')
+        self.assertEqual(field_copy.note, field.note)
+        self.assertIsNot(field_copy.note[0], field.note[0])
+        self.assertIsNot(field_copy.note[1]['k'], field.note[1]['k'])
+        twin.first.append('by the copy')
+        field_copy.note[0].append('changed')
+        field_copy.note[1]['k'].add('changed')
+        self.assertEqual(me.first, ['shared'])
+        self.assertEqual(field.note, (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen'])))
+
+    @quiet
+    def test_the_copies_are_of_the_classes_of_the_battle(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)     # a copy in the middle of a turn
+        other = flow.clone()
+        for name in ('env', 'log', 'utils'):
+            self.assertIs(type(getattr(other, name)), type(getattr(flow, name)))
+        for mine, twin in zip(flow.players, other.players):
+            self.assertEqual([type(pkm) for pkm in twin.pkms], [type(pkm) for pkm in mine.pkms])
+        mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
+        assert_same_walks(self, mine, its)
+
+
+class NothingChanges(unittest.TestCase):
+
+    @quiet
+    def test_answers_that_are_not_the_pending_request_s_are_refused(self):
+        flow = _battle(FODDER, FODDER).flow
+        lead = {'type': ActionType.Switch, 'item': 0}
+        before = _picture(flow)
+        for bad in ({}, {0: lead}, {0: lead, 2: lead}, {0: None, 1: lead}, {0: lead, 1: None}):
+            with self.assertRaises(ValueError):
+                flow.submit(bad)
+        with self.assertRaises(ValueError):
+            flow.submit({0: lead, 1: lead}, request_id=2)              # the next request's number is not this one's
+        self.assertEqual(_picture(flow), before)
+        flow.submit({0: lead, 1: lead}, request_id=1)                  # the number of the request, or none: taken
+        with self.assertRaises(RuntimeError):
+            flow.served()                                              # no switch is waited for
+        with self.assertRaises(ValueError):
+            flow.submit({0: {'type': ActionType.Switch, 'item': 1}}, request_id=1)      # the leads are answered
+        with self.assertRaises(RuntimeError):
+            flow.next_round()                                          # a round is on, none just ended
+
+    @quiet
+    def test_looking_at_the_battle_changes_nothing(self):
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        before = _picture(flow)
+        for pid in (0, 1):
+            state = flow.game.get_state(pid)
+            state['my_team']['pkms'][0]['name'] = 'changed by the onlooker'
+        self.assertEqual((flow.pending.kind, flow.round, flow.done), (IN_TURN, 1, False))
+        self.assertEqual(_picture(flow), before)
+
+
+class TheOneCallBackLeft(unittest.TestCase):
+
+    @quiet
+    def test_emergency_exit_is_asked_for_on_the_spot_not_as_a_request(self):
+        env = _battle(SWEEPER, ESCAPER)
+        env.flow.env.rng = Steady()                                   # no critical hit: Golisopod is hurt, not knocked out
+        asked, pending_then = [], []
+
+        def in_turn(e, pid):
+            asked.append(pid)
+            pending_then.append(e.flow.pending)
+            return {'type': ActionType.Switch, 'item': 1}
+        plan = Plan({0: ['Earthquake'], 1: ['Splash']})
+        env.step({pid: plan.action(env.flow, pid) for pid in env.flow.pending.seats})
+        env.players[1].get_pivot().HP = 250                           # the hit takes it below half: Emergency Exit
+        env.step({pid: plan.action(env.flow, pid) for pid in env.flow.pending.seats}, in_turn=in_turn)
+        self.assertEqual(asked, [1])
+        self.assertEqual(pending_then, [None])                         # inside the engine: no request was made
+        self.assertEqual(env.players[1].pivot, 1)
+        self.assertEqual(env.trace[-1][:2], (IN_TURN, 1))
+
+
+class TheFramesOfANestedMove(unittest.TestCase):
+    """U-turn is resolved while the foe still has Pursuit to play, and the U-turn user holds an Eject Button: the
+    foe's Pursuit is a move of its own and stops for a switch, and the U-turn stops for one after it.  No game
+    reaches it (Pursuit has priority and is played first); the engine keeps the branch, and with it the engine's
+    place is a stack of frames, the outermost first."""
+
+    def _stopped(self):
+        from data.moves import Moves
+        flow = _battle(TURNER, CHASER).flow
+        _reach(flow, Plan({}), TURN)
+        me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
+        me.item = me.base_item = 'Eject Button'
+        me.turn, foe.turn, foe.next_move = True, True, Moves['pursuit']
+        return flow, me, foe
+
+    @quiet
+    def test_the_switches_come_nested_and_in_order(self):
+        flow, me, foe = self._stopped()
+        utils = flow.utils
+        switch = utils.use_move(me, foe, me.move_infos[0], flow.env, flow.game, True)
+        self.assertEqual(switch.seat, 0)                              # the Eject Button of the user, hit by the Pursuit
+        self.assertEqual([type(frame).__name__ for frame in switch.frames],
+                         ['AbilityBack', 'PursuitTail', 'AbilityBack', 'MoveFrame'])
+        self.assertEqual(switch.frames[-1].user, foe)                 # the inner move is the foe's Pursuit
+        met = []
+        while switch is not None:                                     # the first living place of the bench comes in
+            met.append((switch.seat, [player.pivot for player in flow.players]))
+            player = flow.players[switch.seat]
+            place = Plan._place(player)
+            utils.check_switch(flow.env, [player, flow.players[1 - player.pid]],
+                               [{'type': ActionType.Switch, 'item': place}, None], check=False)
+            switch = switch.go(utils)
+        self.assertEqual(met, [(0, [0, 0]), (0, [1, 0])])              # Eject Button, then U-turn itself
+        self.assertEqual([player.pivot for player in flow.players], [0, 0])   # the first place switched to was 1, the next 0
+        self.assertIsNone(me.item)
+        self.assertEqual((me.ability, me.current_ability), ('Inner Focus', 'Inner Focus'))
+
+    @quiet
+    def test_declined_the_engine_goes_on_and_asks_for_the_next(self):
+        flow, me, foe = self._stopped()
+        switch = flow.utils.use_move(me, foe, me.move_infos[0], flow.env, flow.game, True)
+        met = []
+        while switch is not None:                                     # nobody switches
+            met.append(switch.seat)
+            switch = switch.go(flow.utils)
+        self.assertEqual(met, [0, 0])
+        self.assertEqual([player.pivot for player in flow.players], [0, 0])
+        self.assertIsNone(me.item)
+        self.assertEqual(me.ability, 'Inner Focus')
+
+
+class TheDriversThatWait(unittest.TestCase):
+
+    @quiet
+    def test_step_turn_plays_the_turn_the_flow_plays(self):
+        """``Utils.step_turn`` answers the switches inside the turn itself (``game.call_switch``); the flow stopped
+        for it and was answered the same way: the same turn."""
+        waiting, stopped = _battle(TURNER, FODDER), _battle(TURNER, FODDER)
+        for flow in (waiting.flow, stopped.flow):
+            _submit(flow, Plan({}))
+        plan = Plan({0: ['U-turn'], 1: ['Splash']})
+        acts = dict((pid, plan.action(waiting.flow, pid)) for pid in (0, 1))
+        g = waiting.game
+        done, to_switch = g.utils.step_turn(g, g.env, list(g.players), [acts[0], acts[1]])
+        self.assertEqual((done, to_switch), (False, []))
+        flow = stopped.flow
+        flow.submit(dict((pid, dict(act)) for pid, act in acts.items()))
+        while flow.pending.kind == IN_TURN:                            # the first of the bench comes in, as above
+            flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
+        g.env.step(g.players, g.log)                                   # what the driver that waits does after the turn
+        g.utils.finish_turn(g.env, g.players)
+        g.log.step_print()
+        g.Round += 1
+        g.log.add(event='round', val=g.Round)                         # and opens the next round, as the drivers do
+        self.assertEqual(_picture(waiting.flow, with_flow=False), _picture(flow, with_flow=False))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.game.Round), (TURN, (0, 1), 2))
+
+
+class WrittenOnce(unittest.TestCase):
+    """What the shape of the code promises."""
+
+    @staticmethod
+    def _tree(path):
+        return ast.parse(inspect.getsource(__import__(path, fromlist=['*'])))
+
+    def test_the_position_of_a_battle_is_never_kept_by_a_generator(self):
+        for path in ('engine.turn', 'ai.neural.env', 'main.utils'):
+            tree = self._tree(path)
+            self.assertFalse([node for node in ast.walk(tree) if isinstance(node, (ast.Yield, ast.YieldFrom))], path)
+        tree = self._tree('engine.turn')
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        self.assertFalse(imported & {'threading', 'time', 'socket', 'queue', 'asyncio'}, imported)
+        self.assertNotIn('sleep', {node.func.id for node in ast.walk(tree)
+                                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)})
+
+    def test_the_engine_calls_back_for_one_switch_only(self):
+        """Emergency Exit can happen wherever damage is dealt, in the middle of any effect: it is the one switch
+        the engine still asks the game for.  Every other one is a request the flow stops for."""
+        asking = {}
+        for path in ENGINE_FILES:
+            for node in ast.walk(self._tree(path[:-3].replace('/', '.'))):
+                if isinstance(node, ast.FunctionDef) and any(
+                        isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                        and call.func.attr == 'call_switch' for call in ast.walk(node)):
+                    asking.setdefault(path, []).append(node.name)
+        self.assertEqual(asking, {'main/utils.py': ['step_turn'], 'main/pokemon.py': ['damage']})
+        utils = self._tree('main.utils')
+        handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id == 'Switch']
+        self.assertGreaterEqual(len(handed_back), 5)
+
+    def _attributes_read(self, receivers):
+        """``attribute`` names read off whatever ``receivers`` names in the engine's files."""
+        out = set()
+        for path in ENGINE_FILES:
+            for node in ast.walk(self._tree(path[:-3].replace('/', '.'))):
+                if isinstance(node, ast.Attribute) and receivers(node.value):
+                    out.add(node.attr)
+        return out
+
+    def test_the_engine_reads_of_a_player_what_a_copy_gives_it(self):
+        def of_a_player(node):
+            if isinstance(node, ast.Name):
+                return node.id == 'player'
+            if isinstance(node, ast.Attribute):
+                return node.attr == 'player'
+            return isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == 'players'
+        read = self._attributes_read(of_a_player)
+        self.assertTrue(read <= set(OF_A_PLAYER) | set(METHODS_OF_A_PLAYER),
+                        'the engine reads of a player what a copy does not carry: %s' % sorted(read - set(OF_A_PLAYER) - set(METHODS_OF_A_PLAYER)))
+
+    def test_the_game_of_a_copy_has_what_the_engine_touches_of_a_game(self):
+        def of_a_game(node):
+            return isinstance(node, ast.Name) and node.id == 'game' or isinstance(node, ast.Attribute) and node.attr == 'game'
+        read = self._attributes_read(of_a_game) - {'send', 'force_end'}      # the threads of the seats', not the engine's
+        shell = turn_mod._Shell()
+        for name in sorted(read):
+            self.assertTrue(hasattr(shell, name), 'the game of a copy lacks %r' % name)

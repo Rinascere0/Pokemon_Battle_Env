@@ -1,6 +1,6 @@
 # 架构重构方案：数据 → 引擎 → 会话 → 决策方 → 使用方
 
-> 状态：阶段 0（等价比对工具、三类基线、性能基线）已实现（#28）；阶段 1a（引擎从对局的场地取随机数、经它报告）和 1b（竞技场打在 `BattleEnv` 上）已实现并通过验收，PR 待开；后面的阶段按 7.3 节的门槛逐个推进，一个验收之后再进下一个  ·  基线：`master` 的 `ce71285`（#27）；#29（`b16a216`）不动对局，同一份基线在它之上重验过  ·  更新：2026-12-02
+> 状态：阶段 0（等价比对工具、三类基线、性能基线）已实现（#28）；阶段 1a（引擎从对局的场地取随机数、经它报告）和 1b（竞技场打在 `BattleEnv` 上）已实现并通过验收，PR 待开；阶段 2a（可复制的内核的暂停切片：回合流程写成显式的状态机，停在每一个请求处，任一处可以复制）也已实现并通过验收，PR 待开；后面的各批按 7.3 节的门槛逐个推进，一个验收之后再进下一个  ·  基线：`master` 的 `ce71285`（#27）；#29（`b16a216`）不动对局，同一份基线在它之上重验过  ·  更新：2026-12-02
 > 评审结论：五层划分可用，先补齐护栏，再逐个切换使用方。默认实施选择见第 10 节，首批 PR 和退出条件见第 7.3 节。评审和修订文档是第一步；阶段 0 的实施记在 7.2 节和 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 里。
 > 文中的"第 N 条"指 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号。[`PROJECT_ANALYSIS.md`](PROJECT_ANALYSIS.md) 是 2026-11-29 按更早的代码写的，过时的地方记在待修清单第 78 条；现状以本文第 2 节为准。
 > 读者：之后照着它改造仓库的人。代码块都是示意，用来说明接口的形状，不是最终代码。
@@ -566,7 +566,7 @@ DecisionContext
 | `change_type` / `get_random_move` / `can_force_switch` | 原语 `set_types()`；睡梦的处理函数；纯函数 `can_be_forced_out()` | 保留 |
 | `Utils.check_prior` | 纯函数 `action_order()` | 重写 |
 | `Utils.match_up` / `switch` / `check_switch` / `switch_on`（109 行） | `engine/turn.py` 的换人阶段加上场流程 | 重写 |
-| `Utils.step_turn` / `finish_turn` | `engine/turn.py` 的显式状态机 | 重写 |
+| `Utils.step_turn` / `finish_turn` | 回合流程已在 `engine/turn.py`（`TurnFlow`，阶段 2a）；`step_turn` 是给等着不走的驱动的壳，`finish_turn` 还在 `Utils`。状态变成纯数据之后，流程读的是 `ExecutionState`，帧里不再引用引擎的对象 | 重写（回合已挪走） |
 | `Utils.step_turn_pkm`（注释写着 old method for test） | — | 删除 |
 | `Utils.use_move` / `resolve_move`（329 行） | `engine/turn.py` 的出招阶段：`resolve_action`（执行检查）→ 选定招式 → 能否打到 → 命中 → 结算 | 拆分 |
 | `Utils.check_useful`（191 行） | 三个纯函数：`is_protected()`、`is_reachable()`、`accuracy()` | 拆分 |
@@ -580,9 +580,9 @@ DecisionContext
 | `Game.__init__`（按全局的 `AI_LEVEL` 造 AI） | 入口显式传入决策方和随机数 | 重写 |
 | `genius_style` / `build_ai` / `AI_LEVEL` / `AI_LEVELS` / `BETA` | `ai/` 里的登记处（`make_agent`） | 保留 |
 | `Game.give_tier`、`Player.team_tiers` / `random_preset_team`、`lib/read_team.py` 的 `PRESET_TIERS` / `pool_of_one_tier` | 发队伍的一步（入口或 `session/match.py`）和 `data/teams.py`；规则原样搬 | 拆分 |
-| `Game.mainloop`（99 行，线程加轮询） | `engine/` 的回合状态机加 `session.Session` | 重写 |
+| `Game.mainloop`（线程加轮询；回合本身自阶段 2a 起经 `Utils.step_turn` 走 `engine/turn.py`，收动作、补位、一轮一轮往下走的循环还在这里） | `engine/` 的回合状态机加 `session.Session` | 重写（回合已挪走） |
 | `Game.send` / `append_move` / `reset_round`、`moves` / `round_players` / `move_exist_pid` / `send_action`（按到达顺序收动作，顺手把 Z 招式转换好） | —；动作直接作为 `step()` 的参数，Z 招式的转换在 `engine/actions.py` | 删除 |
-| `Game.call_switch`（回合中途在引擎线程里等玩家；#26 之后对局结束就不等了） | 回合内的换人是决策点，引擎存下进度返回；会话层可取消的等待 | 重写 |
+| `Game.call_switch`（等在原地的驱动用它答复回合内的换人；#26 之后对局结束就不等了。阶段 2a 之前是引擎从招式里回调它；现在引擎把换人连同走到哪一步交给对局流程，`BattleEnv` 当场答复，`Game.mainloop` 经 `step_turn` 调它。引擎直接回调它的只剩 Emergency Exit，第 104 条） | 回合内的换人是决策点，引擎存下进度返回；会话层可取消的等待 | 重写（引擎一侧已做） |
 | `Game.get_state`（124 行） | `engine/observe.py` 加 `engine/legality.py` | 重写 |
 | `Game.send_log` / `update` / `force_wait` / `ui_init` / `start` | `Session.subscribe()`：事件和观察值分发给订阅者 | 重写 |
 | `Game.surrender` / `request_surrender` / `_drain_surrender_request` / `_finalize_aborted_round` / `force_end` / `ended_from_outside` / `shutdown_and_join` / `_count_win` | `Session` 的生命周期：认输、取消、收尾、战绩，在决策点检查 | 重写 |
@@ -614,7 +614,7 @@ DecisionContext
 | `ai/smart_ai/model.py` 的 `FoeMon`、`build_moves`、`guess_evs`（把观察值重新拼成引擎里的 `Pokemon`） | 变成假设：对对方隐藏信息的猜测，交给 `ctx.simulator` 造假设世界 | 重写 |
 | `ai/smart_ai/sim.py`：`Sandbox`（阶段 1a 之后只留随机数来源，不再替换模块；替换它的是 `clone_env`，给副本的场地设发生器和一个不出声的出口）、`SimPlayer`、`SimGame`、`light_copy`、`spawn`、`clone_team`、`clone_player`、`link_traps`、`clone_env`、`play_turn`、`NullLog`、全局锁 `SIM_LOCK` | —；换成 `Battle.clone()` 和 `step()`。`SeqRandom`、`FixedRandom` 留下，当假设世界的随机数对象 | 删除 |
 | `ai/genius_ai/brain.py`、`belief.py`、`temperament.py` | 留在原地，逻辑不动，接入方式和 Smart 相同 | 部分重写 |
-| `ai/neural/env.py`：`BattleEnv`（643 行的文件，含第四份回合流程、`EventLog`、重算的掩码；`engine_scope`、`player_scope` 两个替换模块的作用域已在阶段 1a 删除） | `Battle` 之上的薄封装，接口不变 | 重写（变薄） |
+| `ai/neural/env.py`：`BattleEnv`（含 `EventLog`、重算的掩码；`engine_scope`、`player_scope` 两个替换模块的作用域已在阶段 1a 删除，自己的回合流程协程已在阶段 2a 删除：它一次一个请求地驱动 `engine/turn.py` 的 `TurnFlow`） | `Battle` 之上的薄封装，接口不变 | 重写（变薄） |
 | `ai/neural/encode.py`、`ai/neural/ids.py` | 不动；编码器读 `Observation` 导出的字典 | 不变 |
 | `ai/arena.py` 的 `SyncGame`（自己的回合循环已在阶段 1b 删除；现在打在 `BattleEnv` 上，带着竞技场自己的东西） | 计时和决策的记录留在竞技场这一层 | 已变薄 |
 | `ai/arena.py` 的其余部分、`ai/league.py`、`ai/neural/` 的采集和训练脚本 | 留在原地 | 保留 |
@@ -664,7 +664,7 @@ DecisionContext
 | `log.add(actor, event, target, val, type)` | `emit(Event)`；`step()` 返回的事件 |
 | `BattleLog.translate` 产出的文本 | `render(event)`，文本不变 |
 | `Utils.calc_dmg`（会消耗道具） | 纯函数 `damage()` |
-| `Game.call_switch(player)`（引擎回调对局对象，四招随机换人的也是） | 自主换人返回请求；随机强制换人由引擎内部结算（第 103 条） |
+| `Game.call_switch(player)`（阶段 2a 之前是引擎从招式里回调对局对象，四招随机换人的也是；现在引擎把换人交给对局流程，只有 Emergency Exit 还回调） | 自主换人返回请求（阶段 2a 已做，对 `BattleEnv` 就是请求）；随机强制换人由引擎内部结算（第 103 条） |
 | `ai.arena.SyncGame`、`ai.smart_ai.sim.play_turn` | `BattleEnv`；假设世界上的 `step()` |
 | `ai.BattleEnv` 的 `reset` / `step` / `action_mask` / `events` / `trace` / `replay`，`collect.py --save` 录下的文件 | 原样保留 |
 | `AI.last_report`（AI 的决策报告） | `Agent.last_report`，不变 |
@@ -716,11 +716,13 @@ DecisionContext
 - [x] 阶段 0：等价比对工具、三类基线、性能基线（2026-12-01 至 12-02。工具和用例是 `tools/equivalence.py`、`tests/test_equivalence.py`（70 个用例，Python 3.7 和 3.10 各通过一遍；全套测试 705 个在两份解释器上各通过一遍，冒烟 1a、1b、2a、2b、3 也各通过一遍；#29 合入后在 `b16a216` 上重验：全套 717 个，`master` 自己 647 个，冒烟照旧，16 份基线在 Python 3.10 上重验 24 条命令全部 `0 differ`）；基线在仓库外，数字和查明的事实见 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 6–8 节。PR #28）。
 - [x] 阶段 1a：引擎从对局的场地取随机数（`Env.rng`）、经它报告（`Env.outlet`），各驱动取数的次序不变；`BattleEnv` 和策略 AI 的模拟不再替换引擎的模块，同进程里两局对局交错或分在两个线程里跑，各是单独跑的那一局；`engine_scope`、`player_scope` 删除，`SIM_LOCK` 留着。验证见 7.3 节。
 - [x] 阶段 1b：竞技场（`ai.arena.SyncGame`）打在 `BattleEnv` 上，自己不再有回合流程；测试和等价工具跟着走。验证见 7.3 节。
+- [x] 阶段 2a（暂停切片）：一个回合怎么走只写在 `engine/turn.py` 的 `TurnFlow` 里，显式的状态机，停在选首发、出招、补位和回合内被强制的换人；引擎在招式做到一半要人换人时不再回调对局，而是把换人和走到哪一步交给流程；`BattleEnv` 驱动它，接口没变；`Game.mainloop` 和 `sim.play_turn` 经 `Utils.step_turn` 这层壳走它。任一请求处 `clone()`：副本和本体各自往下走，事件、观察、请求和随机数相同，彼此隔离。验证见 7.3 节。
+- [ ] 阶段 2 的后面几批（建议的次序）：`Game.mainloop` 经阻塞适配器驱动流程，带"同队伍、同种子、同动作，线程版和新内核的事件相同"的对照；Emergency Exit 的换人从回调改成请求；状态变成纯数据（副本不再复制引擎的对象，也不再复制日志里的对象），事件变成数据；日志的两个副作用搬进引擎；抽出纯函数的查询。
 - [ ] 之后每做完一个阶段，更新这里和开头的状态。
 
 ### 7.3 首批 PR、切换门槛与回退
 
-阶段 0 已交付（#28）；阶段 1a、1b 已实现并通过验收，PR 待开，记录在表后；2a 起的各批尚不能视为已验证。首批交付拆分如下：
+阶段 0 已交付（#28）；阶段 1a、1b、2a 已实现并通过验收，PR 待开，记录在表后；2b 起的各批尚不能视为已验证。首批交付拆分如下：
 
 | 批次 | 具体交付 | 进入下一批的条件 |
 |---|---|---|
@@ -728,7 +730,7 @@ DecisionContext
 | 0b 基线清单 | 两队文本、双方种子、分级、数据摘要、解释器/依赖版本、AI 配置；随机与 Alpha 各 2,000 局，Smart/Genius 各至少 20 个固定决策局面，界面固定消息样本；四项性能数字 | 原目标分支验证通过；已知失败固定复现，不静默丢弃；Python 3.7 完整验收通过；环境不可用时可继续采证，但不得将阶段 0 标为完成 |
 | 1a 实例依赖 | 注入实例 RNG/日志，保留各驱动原抽样次序；同进程两个对局交错运行互不污染 | 引擎与决策语料一致；再删无调用者的全局替换，不提前移除模拟层仍使用的锁 |
 | 1b 同步入口 | 竞技场通过薄适配器接 `BattleEnv`，保留统计、文本、超时、异常归属、CLI 和保存格式 | 竞技场逐步语料和输出一致，原测试通过；所有调用者迁出后删除 `SyncGame` 循环 |
-| 2a 暂停切片 | 选首发、普通行动、U-turn 后继续另一方行动、补位踩钉子再倒下；旧驱动通过适配器接入 | 各暂停点复制后继续，事件/观察/请求/RNG 相同且彼此隔离；切片验证成功后再迁完其他状态和阶段 |
+| 2a 暂停切片 | 选首发、普通行动、U-turn 后继续另一方行动、补位踩钉子再倒下；旧驱动通过适配器接入 | 各暂停点复制后继续，事件/观察/请求/RNG 相同且彼此隔离；切片验证成功后再迁完其他状态和阶段（2a 已做，见表后的记录；适配器是 `Utils.step_turn` 这层壳，状态和其余各处还没迁） |
 
 记录协议见 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md)。界面样本至少覆盖开局、普通出招、Mega/Z、回合内换人、双方补位、认输、重赛和重连；按各端旧行为分别留基线，已有两端差异先登记，不能用“两端一致”掩盖行为变化。
 
@@ -742,12 +744,28 @@ DecisionContext
 
 验收（L3，标准先写下再跑）：白名单为空。`ce71285` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，全部 `0 differ`；其中竞技场的三份（4,200 局，连同竞技场对每一局报告的东西：日志文本、统计、谁赢、为什么没赢完、每个座位被问了几次）现在走的是新路径，等价工具一字未改。全套测试 744 个在两份解释器上各通过一遍，跳过 1 个（阶段 1a 之后 730 个，新增 14 个）；工具的 70 个用例、冒烟 1a、1b、2a、2b、3 各通过一遍。第一遍全套在两个解释器上各有 24 个引擎测试失败：竞技场的对局经 `BattleEnv` 拿到了自己的发生器和不出声的出口，引擎的测试（经 `_two_teams` 建对局、钉 `Env.default_rng`）就钉不住了；把这两处和“不在一步之内的强制换人问座位”改回竞技场原来的样子之后重验，三条各有一个测试守着。变异检查 18 项，在副本树上各撤销一个决定（记录用竞技场三份里最快的 Beta 那一份，200 局）：17 项被测试发现，其中 7 项记录也发现（换掉开局的 `Game`、日志换成 `EventLog`、座位的提问次序颠倒、给定的队伍也定分级、竞技场自己走一步、强制换人不计时、对局自己持有发生器）；1 项没有可观察的效果（训练环境自己的对局不会在回合中途被结束，`_goes_on` 的默认值只在竞技场用得上）。性能（竞技场在一个进程里连打，每份 400 局，新旧交替各 12 份取中位数，一台 load average 42 到 78 的共享主机）：随机对随机每秒 67.2 → 63.8 局，Alpha 对随机每秒 24.1 → 23.9 局。随机对随机慢了约 5%，区间几乎不重叠，原因定位到了：每个决策点多出约 5 微秒，花在给 `trace` 算动作的编号、准备并校验一步、协程的收发上；有思考时间的 AI 看不出来（Alpha 对随机在波动之内，策略 AI 每步决策要 80 毫秒上下）。这一批先记下，阶段 3 把 `BattleEnv` 变薄时再看。没有验证的：Windows；两个界面的控件记录没有重录（不动界面）。
 
+**阶段 2a 的记录（2026-12-02）。** 旧入口有三处。一，一个回合怎么走写在 `Utils.step_turn` 的函数体里，`Game.mainloop`、`sim.play_turn` 和引擎的测试都调它。二，`BattleEnv._loop` 是同一套引擎函数的协程版，自己再走一遍。三，引擎在招式做到一半要人换人的时候回调对局（`game.call_switch`），一共五处：Eject Button 和 Red Card、U-turn / Volt Switch / Baton Pass、Dragon Tail / Circle Throw（都在 `move_after_hit` 里），Roar / Whirlwind（`effect_move`），换下场的宝可梦挨 Pursuit（`Utils.switch`）。新入口是 `engine/turn.py` 的 `TurnFlow`：显式的状态机，里面没有生成器、线程和等待。四种请求（`LEAD`、`TURN`、`REPLACE`、`IN_TURN`，字符串和 `BattleEnv` 接口的一样）。`begin()` 和 `submit(actions, request_id=None)` 一次一个请求地驱动整局；`served()` 是别的驱动替它做了（或者没做）换人之后接着走；`next_round()` 是驱动方在一轮结束处决定继续之后开下一轮；`clone()` 在任一请求处复制。引擎原来回调的地方现在返回 `Switch`：要换人的一方，和换好之后接着做的几层（最外层在前）：`AbilityBack`（Mold Breaker 的招用完把对方的特性放回去，就是 `use_move` 里 `finally` 做的事）、`MoveFrame`（哪一招、第几段、效果之后还是命中之后接着走）、`PursuitTail`、`SwitchTail`。引擎走到哪一步是数据：回合里的位置（定先后、两边的换人、Mega、先后手、回合末）和这一摞帧；一摞帧出了异常，里面的 `AbilityBack` 照样执行。`submit` 先核对答复是不是当前请求的（座位齐不齐、有没有被问、请求的编号），不对就在动任何东西之前拒绝；只剩一只的一边不会被要求换人；答复按交来的次序入账。
+
+三种驱动。`BattleEnv` 驱动流程（`reset` 里 `begin()`，`step` 里 `submit()` 再 `_go_on()`），接口没变。回合内被强制的换人它当场答复，用的还是原来的 `_call_switch`（`in_turn` 回调，没有回调就是替补里第一只）；轮与轮之间流程停下来，由它自己的规矩决定继不继续（回合上限，对局是不是在回合里被结束）。`Game.mainloop`、`sim.play_turn` 和引擎的测试还调 `Utils.step_turn`，它现在是一层壳：`TurnFlow(...).play(动作, game.call_switch)` 把一个回合打完，回合里每次要人换人就当场答复；回合末是这层壳的停点，后面的事（`Env.step`、补位、`finish_turn`、`Round += 1`）和以前一样由调用方自己做，有测试守着两种打法相同。`Game.call_switch` 留给这些驱动，也留给最后一处回调：Emergency Exit（`Pokemon.damage`）。伤害可能来自任何一段效果的中间，把它改成请求是后面一批的事；换人的时机本身也不合规则，记成待修清单第 104 条。副本没有回调，这一处按没有回调的 `BattleEnv` 的规矩办。
+
+副本（`clone()`）有场地、双方的队伍、走到哪一步（帧）、自己的发生器和一份自己的日志；共享的只有引擎不写的东西：招式的数据表、图鉴对一个物种说的话。副本的座位是 `_Seat`，只带引擎会读的那几样（`OF_A_PLAYER`；测试守着引擎多读一样就失败），没有谁向它要动作，答复都从 `submit()` 进来。从模块的 `random` 取数的对局（竞技场的）得到一个从模块当前状态出发的发生器。复制不走 `copy.deepcopy` 的通用簿记：纯数据整个重建，其余的东西经同一个 memo 交给 `deepcopy`，所以对局里是一个对象的东西在副本里也是一个对象，以宝可梦为键的字典换成副本的那一只；宝可梦、座位和日志先造空的、登记进 memo，再填。第一版全用 `deepcopy`，一份副本要七千六百多次调用，首发前 1.2 毫秒、第 98 回合 2.3 毫秒；改了之后 0.37 和 0.86 毫秒。还没做的：状态还是引擎自己的对象互相引用，副本是这张图的复制；日志逐条复制，越到后面越贵（每条事件约 1 微秒）；帧和事件里引用的还是引擎的对象。策略 AI 模拟层的轻量复制加走一个回合一共 0.18 毫秒，内核的副本还替不下它（见第 8 节"性能"一行）。
+
+为这一批单独修掉的两个引擎问题挡住了这一批（副本和回调的测试要它们），各在自己的分支上、各带回归测试：换下场的宝可梦和图鉴共用属性表（Trick-or-Treat、Forest's Curse、Burn Up 会改图鉴），`fix/types-of-the-dex`；Emergency Exit 一触发对局就崩，`fix/emergency-exit-crash`。两个分支开在 `master` 上，这一条分支带着它们的 cherry-pick；它们的 PR 合入之后就是 `master` 自己的提交。顺带看到、没有修的：Transform 之后双方连属性表也共用（待修清单第 38 条补上了）；U-turn 解到一半、对方还有 Pursuit 要打的分支实战走不到（Pursuit 是先制招），引擎留着它，帧的样子有测试。
+
+验收（L3，标准先写下再跑）：白名单为空。`ce71285` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，全部 `0 differ`，等价工具一字未改。全套测试 788 个在两份解释器上各通过一遍，跳过 1 个（阶段 1b 之后 744 个，新增 44 个：流程的 36 个，两个修复的 8 个）；工具的 70 个用例、冒烟 1a、1b、2a、2b、3 各通过一遍。这些是对 `eacbcfd` 跑的，引擎和工具从那个提交起没有再动；之后这个分支只改了测试模块（见下面变异检查一段），改完的模块 40 个用例在 3.7.12、3.10.21 和 3.12.3 上各通过一遍。`tests.test_engine_turn` 在两份解释器上各连跑 20 遍，全部通过。写的时候这个模块有一个用例靠不住：Triple Kick 每一段各掷一次命中，测试给的生成器只钉住了伤害的浮动，单独跑大约四次里失败一次；换成每次都掷在中间、带种子的生成器之后才定的种子。
+
+基线里的对局是旧玩家打出来的，回合内被强制的换人在里面不多。另外用 43 个手写的场景在阶段 1b 的树和这一棵树上对照（种子 1 到 14，共 602 次），两边在每个停下来的地方的事件、战报文本和状态都相同；脚本没有进仓库。场景是：U-turn 的 13 种（基本的，加上没打中、双方都换、再来一次、Mega、Mega 没了石头、Z、Z 变化招、后手挨 Pursuit、对面守住、气势披带、只剩一只、红牌），Roar 的 5 种（基本的，加上换上来的带着逃出包带、Suction Cups、对方同时换人、只剩一只），Dragon Tail 的 3 种（基本的、换上来的带着逃出包带、一击打倒），红牌的 3 种（基本的、Suction Cups、Z 招），Triple Kick 中途触发逃出包带的 4 种，Pursuit 追打换下场那一方的 7 种（对方带着逃出包带、一击打倒、对方也是 Pursuit、后手、双方都换人、只剩一只），双方都换人，Mega 加换人、加 Pursuit、加逃出包带，打倒后补位，双方同时倒下，和实战走不到的嵌套分支两种。验收链第一遍的这一步没有真的跑：并行的脚本调用的那个小文件没有执行权限，汇总的一行又把“两边都没有输出”算成了相同；看到输出目录是空的才发现。改了脚本（没有输出算错误，有错误退出码就不是 0）之后单独重跑了这一步：602 次两边各有一份输出，全部相同。
+
+变异检查 33 项：在副本树上各撤销一个决定。每一项跑对局流程、竞技场和训练环境三个模块的用例（75 个，按变异所在的文件再加别的模块），再验 `engine/beta`、`engine/scenarios`、`arena/beta` 三份记录，三份都是 `0 differ` 时再验 `engine/random` 的 2,000 局。结果是 33 项每一项都有用例失败。15 项记录也发现：引擎要的强制换人被改成不停（U-turn、逃出包带、Roar），换人之后跟着要做的事被跳过，补位只问一次，补位时另一方没有交空，后一招打在已经换下场的那一只身上，回合末没有走场地，Mold Breaker 的招用完特性没有放回去，一摞帧的次序颠倒，训练环境轮与轮之间不停、回合上限永远不到、把强制换人当成请求；记录里 1 到 56 局不同。其余 18 项记录里看不出来，旧玩家的对局到不了那些地方：请求和答复的规矩（拒绝不属于当前请求的答复，按交来的次序入账，只剩一只的一边不问，回合开始要记日志，强制换人的答复要照办，多段攻击停下来之后余下的几段，停住的招式出了异常特性也要放回去，壳只打一个回合，等着不走的驱动也要答复），和副本（副本和对局共享发生器、宝可梦、日志、位置、列表、以宝可梦为键的字典；从模块的 `random` 取数的对局把 `random` 本身给了副本）。这是第二遍。第一遍（用例 72 个）有三项没有用例失败：跳过命中之后该做的事、停住的招式抛异常时特性没有放回去，这两项只有记录发现（后一项记录也没有）；后一招打错对象，三份记录里有。各补了一条用例。第二遍又有两项：以宝可梦为键的字典在副本里还用对局的那一只做键，谁都没发现，对局里现在没有这样的字典，用例在一只宝可梦和对局流程上各放了一个；训练环境把答复倒着交给流程，三份记录各有 56、15、56 局不同，原先没有用例守着次序，补了一条。第一遍还在第 17 项起停了十八分钟：副本的四个变异让“副本和对局走得一样”的用例失败，而 `assertEqual` 给两条长序列做差异分析不结束，看上去像测试挂住了；换成逐停比较、只报第一处不同的 `assert_same_walks` 之后一两秒内报出来，脚本也给每次测试加了时限。
+
+性能（旧 `5be5bfb`，就是阶段 1b 带上两个修复；新 `eacbcfd`；新旧交替三轮取中位数，一台 load average 44 到 53 的共享主机）。训练环境自带玩家每秒 6,430 → 6,280 回合（−2.3 %；三轮旧 6,348 到 6,544，新 6,269 到 6,593，在波动之内）；竞技场单进程随机对随机每秒 64.9 → 66.8 局，Alpha 对随机 23.9 → 24.0 局；Smart 每秒采样 105 → 104 次、模拟 1,863 → 1,842 次，Genius 31 → 31 次、1,131 → 1,101 次，每步决策 76 → 77 和 254 → 261 毫秒，都在波动之内。有一处超出波动：AI 层模拟一个回合 166 → 181 微秒（+9 %；三轮的中位数旧 165 到 168，新 175 到 192）。原因定位到了：模拟层每个回合新建一个 `TurnFlow`，按 `_at` 一步一步走，每一招、每一段各建一摞帧，这是壳的代价；策略 AI 每步决策要 80 毫秒上下，看不出来。记下，阶段 3 把模拟层换成 `clone()` 加 `step()` 时重测，这一批不改。副本（只有新树有）：首发前 0.37 毫秒，停在 U-turn 的换人处 0.42 毫秒；一场只有变化招的长对局第 10、49、98、197、296 回合是 0.43、0.63、0.86、1.33、1.93 毫秒，这时日志里是 48 到 1,478 条事件；预置队伍的对局第 1 回合 0.38 毫秒。策略 AI 模拟层的轻量复制（场地和两个座位，不带日志）0.05 到 0.06 毫秒。
+
 ## 8. 取舍和风险
 
 | 风险 | 说明 | 对策 |
 |---|---|---|
 | 工作量 | 引擎核心约 3,200 行要重写或拆分；招式、特性、道具的处理函数要一个一个写。2026-11-29 按 51 套预置队伍估的是 150 个招式、50 个特性；500 套之后实际用到的是 292 个招式、131 个特性、138 种道具、216 种宝可梦 | 先覆盖预置队伍实际用到的。出现在 20 套队伍以上的有 124 个招式、37 个特性、38 种道具；其余由覆盖报告列出来 |
-| 性能 | Smart 和 Genius 每步要做几十到上百次"复制、走一个回合"，现在靠手工的浅拷贝和一把全局锁；纯数据的状态复制起来未必更快 | 阶段 0 定基线，每个阶段比一次；副本上可以关掉事件记录；慢了在那一阶段解决，不留给以后 |
+| 性能 | Smart 和 Genius 每步要做几十到上百次"复制、走一个回合"，现在靠手工的浅拷贝和一把全局锁；纯数据的状态复制起来未必更快。阶段 2a 量到第一组数：内核的副本在首发前 0.37 毫秒，之后日志里每多一条事件多约 1 微秒（第 100 回合上下 0.86 毫秒），而模拟层自己的轻量复制加走一个回合一共 0.18 毫秒。所以策略 AI 现在还换不成内核的副本 | 阶段 0 定基线，每个阶段比一次；副本上可以关掉事件记录；慢了在那一阶段解决，不留给以后。阶段 3 让策略 AI 换用内核的副本之前，副本要先快一个量级（状态变成纯数据、日志里的对象不进副本），这是阶段 2 后面几批的验收项 |
 | 行为漂移 | 结构改动意外改变了规则；结构和规则的修正混在一个 PR 里 | 结构的 PR 白名单是空的；规则的修正单独一个 PR，对着待修清单的编号，带测试 |
 | 已训练的模型 | 观测的字段一变，旧模型看到的就是另一份输入 | `Observation` 导出旧格式的字典；字段的修正（第 16、71 条）记进白名单，用 `ai/neural/compare_runs.py` 把归档的模型重新评一次 |
 | 两份界面 | 两边都要跟着改（#29 起是仓库的规矩，`WORKFLOW.md` 2.1），对账的脚本不在 `master` 上 | 动了界面的 PR 两边都改、都录界面语料；阶段 4 之前把对账的脚本整理进 `tools/`，配上测试 |
@@ -794,8 +812,8 @@ DecisionContext
 | 观察值 `Observation` | `Game.get_state()` 的返回值 |
 | 合法动作 `LegalActions` | `move_mask`、`z_mask`、`can_switch`、`get_masks()` |
 | 事件 `Event` | `log.add(actor, event, target, val, type)` 的一条记录 |
-| 请求 `Request` | `Signal.Move`、`Signal.Switch`、`Switch_in_turn`，加 `Game.call_switch`；`BattleEnv` 的 `lead`、`turn`、`switch`、`in_turn` |
-| 执行状态 `ExecutionState` | 现在藏在调用栈里：`Utils.step_turn` 走到了哪一行、`Game.call_switch` 等的是谁 |
+| 请求 `Request` | `Signal.Move`、`Signal.Switch`、`Switch_in_turn`，加 `Game.call_switch`；`BattleEnv` 的 `lead`、`turn`、`switch`、`in_turn`。阶段 2a 起对局流程自己的 `engine/turn.py` 的 `Request`（四种，字符串同 `BattleEnv` 的） |
+| 执行状态 `ExecutionState` | 阶段 2a 起回合里的位置是 `engine/turn.py` 里 `TurnFlow` 的数据（走到哪一步，和一招停下来时压在它上面的帧）；帧里引用的还是引擎的对象，不是纯数据。线程版 `Game.call_switch` 等的是谁还在调用栈里 |
 | 钩子 | 散在 `calc_stat`、`calc_dmg`、`add_status`、`boost`、`switch_on` 里的 `if ability == '…'` |
 | 假设世界 | `ai/smart_ai/sim.py` 的 `clone_env`、`clone_player`、`light_copy`、`spawn`、`play_turn`，加 `ai/smart_ai/model.py` 的 `FoeMon` |
 | 视图模型 | `Client_UI.update` 每次刷新时算出来的每个控件的状态；`web/battle.js` 里对应的那些 |

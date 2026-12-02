@@ -6,6 +6,18 @@
 
 ## 2026-12-02
 
+### #35 — The turns of a battle as an explicit state machine that stops at every request (phase 2a of the refactor)
+
+**对局流程只写一份：`engine/turn.py` 的 `TurnFlow`，停在每一个请求处，任一处可以复制**（局部重写，架构重构阶段 2a；纯结构改动，对局逐局不变；详细记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：一个回合怎么走原来写在 `Utils.step_turn` 的函数体里，`BattleEnv._loop` 用协程再走一遍；引擎在招式做到一半要人换人的五处地方回调对局（`game.call_switch`：Eject Button、Red Card、U-turn 这类、Dragon Tail 这类、Roar 这类，和换下场时挨 Pursuit）。现在是显式的状态机 `TurnFlow`：四种请求（选首发、出招、补位、回合内被强制的换人），`begin()`、`submit()` 一次一个请求地驱动整局；引擎原来回调的地方改成返回 `Switch`，带着换好之后接着做的几层，走到哪一步是数据，不是挂着的生成器。`BattleEnv` 驱动它，接口没变；`Game.mainloop`、`sim.play_turn` 和引擎的测试还调 `Utils.step_turn`，它现在是一层壳。引擎里只剩 Emergency Exit 一处回调。
+- 为什么：这是"可复制的内核"的第一批。任一请求处 `clone()` 得到的副本有场地、双方队伍、走到哪一步和自己的随机数，和本体各自往下走，事件、观察、请求相同，彼此不牵动；共享的只有招式的数据表和图鉴。
+- 怎样确认行为没变：`ce71285` 的 16 份基线在 Python 3.7 和 3.10 上各验 24 条命令，全部 `0 differ`，白名单为空，等价工具没改；回合内被强制的换人在基线里出现得不多，另外 43 个手写的场景在改动前后的两棵树上逐个停点对照（种子 1 到 14，602 次），全同。新增 `tests/test_engine_turn.py`，40 个用例；33 项变异检查每一项都有用例发现。
+- 性能：训练环境、竞技场的吞吐和策略 AI 的采样都在新旧交替测量的波动之内；策略 AI 模拟层走一个回合从 166 微秒变成 181 微秒（多出的是壳和状态机逐步走的开销，记在方案里，阶段 3 重做模拟层时一起看）。复制一份对局：首发前 0.37 毫秒，之后日志里每多一条事件多约 1 微秒（第 98 回合 0.86 毫秒）。
+- 带着的两个引擎修复：换下场的宝可梦不改图鉴的属性（#30）；Emergency Exit 一触发不再崩（#31）。这个分支的前两个提交就是它们同一个补丁，先合那两个 PR，再把这一分支放到新的 `master` 上时去掉它们；待修清单新增第 104 条（Emergency Exit 换人的时机）和第 105 条（被 Roar 换下场的宝可梦从后备里发动逃出包带），第 38 条补上 Transform 之后共用属性表。
+- 还没有做的：`Game.mainloop` 和 `sim.play_turn` 外层的循环（下一批把线程版接到流程上，带"同队伍、同种子、同动作，线程版和新内核的事件相同"的对照）；Emergency Exit 的换人改成请求；状态和事件变成纯数据。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）。
+
 ### #34 — The arena plays on BattleEnv: one synchronous turn loop less (phase 1b of the refactor)
 
 **`ai.arena.SyncGame` 打在 `BattleEnv` 上，只带着竞技场自己的东西（计时、策略 AI 的决策报告、谁中止、谁崩溃）；它自己那份和 `BattleEnv` 重复的回合循环删了**（纯结构改动，架构重构阶段 1b；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
