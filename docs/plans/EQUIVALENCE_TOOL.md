@@ -195,7 +195,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 ## 10. 没有做的、下一步
 
-- 克隆时间：内核还没有 `clone()`，`bench` 里记成 `null`，阶段 2 补上。
+- 克隆时间：内核从架构重构的阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），`bench` 还不量它，记成 `null`；手量的数字在 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 7.3 节阶段 2a 的记录里。等阶段 2 做完、对外的 `Battle` 定下来，`bench` 改量 `Battle.clone()`。
 - 界面的对账脚本还没有进仓库（阶段 4 之前），两个界面之间已知的差别只是登记，没有修。
 - 重连样本记的是窗口被告知什么，不经过真的服务器；服务器那一段靠 `tests/test_server.py` 和人工。
 - 阶段 1b 把竞技场接到了 `BattleEnv` 上（2026-12-02）：每一局仍按竞技场原来的次序取随机数（第 8 节第一件事），竞技场的基线照用。竞技场的行为一旦合法地变了，新基线要写明来源。

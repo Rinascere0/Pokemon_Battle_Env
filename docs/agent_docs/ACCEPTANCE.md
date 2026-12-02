@@ -35,7 +35,7 @@
 | **L2** | 模块内的重构，或者接口有变化，或者一组相关的改动 | 改一个模块的结构但不改行为；`get_state` 加字段；命令行的参数或输出变了；新的玩家类、工具；数据表的改动 |
 | **L3** | 跨模块的重构或新体系，或者改了大家共用的流程和格式 | 改对局流程、观测格式、动作格式、`Player` 基类；照 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 重构；以提速为目的的优化；引擎规则的大面积调整 |
 
-- 级别看的是改动的性质和范围，不只是改了多少行、在哪个文件。在 `step_turn` 里重构流程是 L3；在同一个函数里修一个明确的 bug 是 L1。
+- 级别看的是改动的性质和范围，不只是改了多少行、在哪个文件。改 `engine/turn.py` 里的对局流程、在 `step_turn` 里重构流程是 L3；在同一个函数里修一个明确的 bug 是 L1。
 - 拿不准就按高一级算。
 - 一个 PR 里混了几种，按最高的算；或者拆成几个 PR。
 
@@ -137,14 +137,20 @@ EOF
 - L3：改动之前另外录一批。用工具录（它把时间预算设成无限、采样数固定）：`python tools/equivalence.py record --mode ai --ai SmartPlayer --samples default --games 20 --out <临时目录>/before-ai.jsonl.gz`，改动后 `verify` 同一个文件，默认按录时的模式让 AI 重新决策，逐点比较选择、候选和评分；`GeniusPlayer`、`GeniusPlayer@gambler` 这类写法同理。自己写临时脚本的话：固定种子、无限时间预算下打若干局，把每个决策点的 `ai.last_report` 存下来，改动后重放比对。
 - 强弱变了不属于等价问题，但要在汇报里说。跑一次基准（`ai/arena.py`），差别小于 10 个百分点不下结论。
 
-### 5.5 对局流程：三个驱动保持一致
+### 5.5 对局流程：一份流程，三种驱动
 
-`Game.mainloop`（`main/game.py`）、`play_turn`（`ai/smart_ai/sim.py`）、`BattleEnv._loop`（`ai/neural/env.py`）是同一段流程的三份实现；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。改了其中一份：
+一个回合怎么走只写在 `engine/turn.py` 的 `TurnFlow` 里：显式的状态机，停在每一个要人决策的地方，任一时刻可以 `clone()`。三种驱动走的都是它，所以改了它就是动了所有的对局：
 
-- 另外两份同步改。
+- `BattleEnv`（`ai/neural/env.py`）一次一个请求地驱动它；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。
+- `Game.mainloop`（`main/game.py`）和 `play_turn`（`ai/smart_ai/sim.py`）调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。回合以外的事（一轮一轮往下走、补位、线程和轮询）还是它们自己的，[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把它们接到流程上之后就删。
+- 引擎里只剩一处回调：Emergency Exit 在伤害落下的地方当场换人（`Pokemon.damage`）。
+
+改了流程：
+
+- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；`step_turn` 打的回合和流程打的相同；引擎的流程、训练环境和 `Utils` 里没有生成器，引擎只为一处换人回调。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍）。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致（竞技场用自己那一套：`Game(mode='test')`、真实的 `BattleLog`、模块的 `random`），必须通过。
-- 线程版的 `Game.mainloop` 有了一部分自动对照，`tests/test_equivalence.py` 里带着：固定的场景用 `BattleEnv` 取得的动作在真实的线程版对局上再打一遍（`Game.mainloop` 在它的线程里，每个座位一个线程），每个决策点的观测、掩码、事件和动作都要和 `BattleEnv` 的那一局相同；消息也一样（下一条）。它只覆盖固定的场景，不是语料：冒烟 3 照跑。
-- [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 的目标之一就是把这几份合成一份。在那之前只能靠这一条。
+- 线程版的 `Game.mainloop` 有一部分自动对照，`tests/test_equivalence.py` 里带着：固定的场景用 `BattleEnv` 取得的动作在真实的线程版对局上再打一遍（`Game.mainloop` 在它的线程里，每个座位一个线程），每个决策点的观测、掩码、事件和动作都要和 `BattleEnv` 的那一局相同；消息也一样（下一条）。它只覆盖固定的场景，不是语料：冒烟 3 照跑。
+- 基线里的对局是旧玩家打出来的，回合内被强制的换人（U-turn、Roar、Eject Button、多段攻击中途的换人）在里面出现得不多。改了流程里这些地方，另外拿手写的场景在新旧两棵树上对照：每个场景、每个种子，两边每个停下来的地方的事件、战报文本和状态都要相同（阶段 2a 用的是 43 个场景、种子 1 到 14，脚本没有进仓库，记在方案 7.3 节）。
 
 ### 5.6 工具和命令行
 
@@ -188,7 +194,7 @@ EOF
 - 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `ai/arena.py` 报的 ms/decision。
 - 新旧交替是为了抵消机器负载。这台机器上常有别的任务，忙的时候计时能差几倍。
 - 没测出差别，或者差别在噪声里，就照实写"没有测出提速"。
-- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。克隆时间等内核有了 `clone()` 再加。
+- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。复制一份对局要多久，`bench` 还不量：内核从阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），数字是另外量了记在 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节里的（首发之前约 0.37 毫秒，之后日志里每多一条事件多约 1 微秒）。
 
 ## 7. 测试：哪些留下，哪些清理
 
