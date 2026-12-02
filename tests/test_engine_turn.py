@@ -899,6 +899,52 @@ class EmergencyExitAsARequest(unittest.TestCase):
                          ['leftovers', '+psn', 'lost', 'Emergency Exit'])
 
     @quiet
+    def test_it_gives_way_before_the_turn_is_judged(self):
+        """The end of a turn in which two things happen: the last Pokemon of the other side falls to its poison,
+        and Golisopod's poison takes it below half.  It gives way first; the turn is judged after that: the loss
+        is the last thing told, and nothing is asked for once it is named."""
+        flow = _battle(FODDER, '\n\n'.join([GOLISOPOD] + [KARP] * 5)).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        karp = flow.players[0].get_pivot()
+        karp.status, karp.HP = 'psn', karp.maxHP // 20               # the poison of the end of the turn ends it ...
+        flow.players[0].alive = [1, 0, 0, 0, 0, 0]                   # ... and it is the last one of its side
+        golisopod = flow.players[1].get_pivot()
+        golisopod.status = 'psn'
+        golisopod.HP = golisopod.maxHP // 2 + 5                      # Leftovers heal it, the poison takes more
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['Splash'], 1: ['Splash']}))          # both faint or get marked at the end of the turn
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        told = tape.read()
+        self.assertEqual([line[1] for line in told if line[0] == ('mon', 1, 0) and line[1] in ('lost', 'Emergency Exit')],
+                         ['lost', 'Emergency Exit'])
+        self.assertEqual([line for line in told if line[1] == 'lose'], [])            # the turn is not judged yet
+        self.assertFalse(flow.done)
+        _submit(flow, Plan({}))                                       # what comes in for Golisopod
+        self.assertEqual([(line[0], line[1]) for line in tape.read() if line[1] in ('withdraw', 'switch', 'lose')],
+                         [(('seat', 1), 'withdraw'), (('seat', 1), 'switch'), (('seat', 0), 'lose')])
+        self.assertEqual((flow.done, flow.pending), (True, None))
+        self.assertEqual(flow.log.loser, flow.players[0].name)
+
+    @quiet
+    def test_it_gives_way_as_soon_as_the_second_move_of_the_turn_is_over(self):
+        """The slower side's move is the second of the turn: when that one takes Golisopod below half, it gives
+        way at once, before anything the end of the turn does to it (its Leftovers)."""
+        flow = _battle(SWEEPER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        flow.players[0].get_pivot().stat_lv['spe'] = -6              # Mamoswine moves second
+        golisopod = flow.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP // 2 + 1
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['Earthquake'], 1: ['Splash']}))
+        told = tape.read()
+        self.assertEqual([line[0] for line in told if line[1] == 'use'], [('mon', 1, 0), ('mon', 0, 0)])
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        self.assertEqual([line[1] for line in told if line[0] == ('mon', 1, 0) and line[1] != 'use'],
+                         ['lost', 'Emergency Exit'])
+
+    @quiet
     def test_it_gives_way_as_soon_as_it_comes_in_below_half(self):
         """On the rocks, hurt already: the switch that brought it in is no sooner over than the flow asks for
         the next one, before anything else of the turn is resolved (the other seat's move): whether the switch
@@ -918,6 +964,24 @@ class EmergencyExitAsARequest(unittest.TestCase):
             _submit(flow, plan)                                       # what came in gives way at once
             self.assertEqual(self._of(tape, ('seat', seat), ('withdraw', 'switch')), ['withdraw', 'switch'])
             self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 3))
+
+    @quiet
+    def test_it_gives_way_as_soon_as_the_slower_side_s_switch_brought_it_in(self):
+        """The same when the switch that brought it in is the second of the turn (the side that gives way to it
+        is the slower one): the flow asks before the other seat's move is made."""
+        flow = _battle(ROCKER, ONE_ESCAPER).flow
+        flow.env.rng = Steady()
+        plan = Plan({0: ['Stealth Rock', 'Splash'], 1: ['Splash', 'switch']})
+        _reach(flow, plan, TURN, 1)
+        flow.players[1].get_pivot().stat_lv['spe'] = -6              # the Magikarp that gives way is the slower one
+        self._vulnerable(flow.players[1].pkms[1])
+        tape = Tape(flow)
+        _submit(flow, plan)
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (1,), 2))
+        told = tape.read()
+        self.assertEqual([line[0] for line in told if line[1] == 'use'], [])         # no move was made yet
+        self.assertEqual([line[1] for line in told if line[0] == ('mon', 1, 1)],
+                         ['+stealthrock', 'lost', 'Emergency Exit'])
 
     @quiet
     def test_a_lead_that_comes_in_below_half_gives_way_before_the_first_turn(self):
@@ -965,6 +1029,31 @@ class EmergencyExitAsARequest(unittest.TestCase):
         _submit(flow, Plan({}))
         self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
         self.assertEqual(self._of(tape, ('seat', 1), ('withdraw',)), ['withdraw'])   # one switch, not two
+
+    @quiet
+    def test_the_ability_says_nothing_of_the_pokemon_a_move_sent_out_when_the_other_side_gives_way(self):
+        """Both are marked by one move: seat 0's Golisopod by the Dragon Tail that sends it out, seat 1's by the
+        recoil of its own Life Orb.  The move's switch is seat 0's, so its ability says nothing; the other one
+        gives way first, and the move's switch follows."""
+        dragger = _sheet('Golisopod', 'Life Orb', 'Emergency Exit', ['Dragon Tail', 'Splash', 'Flail', 'Bubble'],
+                         times=1)
+        flow = _battle(ESCAPER, '\n\n'.join([dragger] + [KARP] * 5)).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        for player in flow.players:
+            player.get_pivot().HP = player.get_pivot().maxHP // 2 + 1
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['Splash'], 1: ['Dragon Tail']}))
+        told = tape.read()
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))     # the recoil first
+        self.assertEqual([line[1] for line in told if line[0] == ('mon', 0, 0)], ['use', 'lost'])   # sent out: the ability is silent
+        self.assertEqual([line[1] for line in told if line[0] == ('mon', 1, 0)], ['use', 'lost', 'Emergency Exit'])
+        _submit(flow, Plan({}))                                       # what comes in for it
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), ['withdraw', 'switch'])
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (0,)))   # then the move's own switch
+        _submit(flow, Plan({}))
+        self.assertEqual(self._of(tape, ('seat', 0), ('withdraw', 'switch')), ['withdraw', 'switch'])
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
 
     @quiet
     def test_the_user_of_u_turn_stays_when_it_gives_way_over_that_move(self):
@@ -1021,6 +1110,23 @@ class EmergencyExitAsARequest(unittest.TestCase):
         self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
 
     @quiet
+    def test_one_that_a_later_hit_of_the_move_ended_gives_way_nowhere(self):
+        """Golisopod just above half, its Defence at the lowest stage: the first hit of a Triple Kick takes it below
+        half (it is marked) and the third ends it.  A mark on a Pokemon that is down when the engine comes to rest
+        asks for nothing: only what comes in for it."""
+        flow = _battle(KICKER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        golisopod = flow.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP // 2 + 1
+        golisopod.stat_lv['def'] = -6                                 # 7.9 % with the first hit, 50.3 % with the three
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['Triple Kick'], 1: ['Splash']}))
+        self.assertEqual((golisopod.alive, golisopod.to_give_way), (False, False))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (REPLACE, (1,)))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('Emergency Exit', 'faint')), ['faint'])
+
+    @quiet
     def test_one_that_was_below_half_already_gives_way_nowhere(self):
         """The ability asks for the hit points to have dropped below half: a Pokemon that was below half
         already and takes damage gives way nowhere."""
@@ -1046,6 +1152,38 @@ class EmergencyExitAsARequest(unittest.TestCase):
         self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
         self.assertIs(flow.players[1].get_pivot(), bench)
         self.assertFalse(bench.to_give_way)
+
+    @quiet
+    def test_the_pivots_are_looked_at_only_when_something_was_marked(self):
+        """``_exits_first`` keeps the field's count of the marks it saw last and returns at once when the count
+        did not move: a turn in which nothing is marked reads no Pokemon's mark.  (Three comparisons a turn
+        instead of three looks.)"""
+        class Counted(Pokemon):
+            reads = 0
+
+            @property
+            def to_give_way(self):
+                Counted.reads += 1
+                return self._to_give_way
+
+            @to_give_way.setter
+            def to_give_way(self, value):
+                self._to_give_way = value
+
+        env, plan = self._hurt()
+        flow = env.flow
+        for player in flow.players:
+            for pkm in player.pkms:
+                marked = pkm.__dict__.pop('to_give_way')
+                pkm.__class__ = Counted
+                pkm._to_give_way = marked
+        _submit(flow, Plan({0: ['Stealth Rock'], 1: ['Splash']}))    # a turn in which nothing is marked
+        self.assertEqual((Counted.reads, flow.pending.kind), (0, TURN))
+        _submit(flow, plan)                                           # the Earthquake takes Golisopod below half
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        self.assertGreater(Counted.reads, 0)
+
+
 class TheFramesOfANestedMove(unittest.TestCase):
     """U-turn is resolved while the foe still has Pursuit to play, and the U-turn user holds an Eject Button: the
     foe's Pursuit is a move of its own and stops for a switch, and the U-turn stops for one after it.  No game
