@@ -7,17 +7,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | 什么时候读 | 读什么 |
 |---|---|
 | 开始一轮工作；要写更新日志、待修条目、方案、里程碑时 | [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) |
-| 提交之前做验收时 | [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) |
+| 开工时确定验证范围；阶段交付和最终验收时 | [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) |
+| 任务要分阶段做，或者修了很久收不了口时 | [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md) |
 
 ## 项目
 
 - 第七世代 6v6 单打对战模拟器：PyQt5 界面、TCP 联机（可选 Redis 账号）、无界面的 AI 对 AI、回放。规则引擎是自研的，和官方规则有已知出入，记在 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
-- 解释器是 Python 3.12（2026-12-02 起；之前是 conda 环境 `py37`，Python 3.7）。测试只在 3.12 上跑，新代码按 3.12 写。
+- 项目的兼容目标、开发运行和验收环境统一为 **Python 3.12.x**，不再要求兼容 3.7/3.8。开工核实解释器完整版本和路径；其他版本的结果不能替代 3.12 验收，旧解释器下的历史记录不代表已在 3.12 上复验；保留主分支已有的 3.12 验证结果及其适用范围。
 - 语言：根目录 README、代码、注释、提交说明用英文；`docs/` 下的文档用中文，往里写也用中文。
 
 ## 命令
 
-都从仓库根目录运行。`python` 指 Python 3.12 那个环境里的解释器（Windows 上 3.12 环境的路径还没有写进来，环境建好之后补在这里；PATH 上的 `python` 是 base 的 3.8，没有 torch 和 redis）。没有 pytest，也没有 lint 或格式化的配置。
+都从仓库根目录运行。下文 `python` 指已激活的 Python 3.12 环境；先运行 `python --version`，并核实解释器路径及本轮所需依赖，不硬编码旧机器路径。安装依赖用 `python -m pip`，确保和验证使用同一解释器。测试用标准库 unittest；项目没有 lint 或格式化的配置。
 
 ```bash
 python -m unittest discover -s tests -t .             # 全部测试，机器空闲时约 5 分钟
@@ -65,27 +66,32 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 ## 每一轮的工作流程
 
-一轮从用户提出一个任务开始，到记录完成为止。下面是必须遵守的骨架，格式和细则在 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md)。
+一轮从用户提出一个任务开始：动手前 → 实现 → 阶段验收 → 固定成果、更新记录、收尾 → 交付 Checkpoint。提交、推送、开 PR 按已有用户授权另行执行；最终合并前补齐最终验收和 PR 记录。简单任务直接完成；分阶段任务按所选模式继续或等待用户授权。一句话：**限定范围 → 实现核心 → 定向验证 → 固定 Checkpoint → 阶段交付 → 用户验收 → 后续完善。** 下面是必须遵守的骨架，格式和细则在 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md)，阶段、预算和停止条件的细则在 [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md)。
 
-1. **范围**：只做本轮要求的事。待修清单里的问题不要顺手修。
-2. **界面改动两边同步**：对战窗口、对战设置、登录在桌面（PyQt5）和网页（`web/`）各有一份，一份是另一份的移植。改了任何一边的界面，另一边同一轮跟着改、进同一个 PR，不记进待修清单往后推；有意不同的地方只记在 [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) 第 4 节。网页还要能在手机上正常使用。细则见 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 2.1，验收见 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 5.8。
-3. **提交和 PR**：改动提交在自己的分支上，经 PR 进 `vibe`，由用户 squash merge：一个功能更新点一个 PR，合并后历史里是一个提交，不直接往 `vibe` 上提交。用户说 commit 才提交，说 push 才推送，说开 PR 才开 PR。只 `git add` 本轮自己的具体路径，不要 `git add -A`，仓库没有 `.gitignore`，工作区里常有几百 MB 的构建产物和缓存。互不相关的改动各开一个 PR；修 bug 的 PR 带上回归测试。
-4. **更新日志**（[`docs/CHANGELOG.md`](docs/CHANGELOG.md)）：本轮每一个 PR，不论是修复、小功能还是局部重写，合并之前都要记一条，按 PR 编号分组，和改动进同一个 PR。
-5. **顺带发现的问题**（不属于本轮任务的 bug、文档错误、坏掉的工具）：不要顺手改掉，也不要只在汇报里提一句就算了。在本轮的汇报里列出来，问用户要不要本轮顺手修掉（单独一个 PR）。
-   - 要修：单独一个 PR，带回归测试，记更新日志。
-   - 不修、没答复、没法问（后台运行）：写进 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)。
-   - 它挡住了本轮的任务：算本轮的，单独提交、单独开 PR 修掉再继续，不用等答复。
-6. **只调研、只规划、没有落成代码**：结论和下一步写进 [`docs/plans/`](docs/plans/)（新文件，或者更新已有的），在 [`docs/README.md`](docs/README.md) 登记。调研、方案、实现在同一轮完成的不用进 plans。
-7. **实现之后要删**：
+1. **范围**：只做本轮要求的事。没有用户的授权，不加额外的功能，不重构无关的模块，不修不阻塞的历史问题，不提前做后面的需求，也不因为测试失败自己把任务做大。待修清单里的问题不要顺手修。
+2. **界面改动两边同步**：对战窗口、对战设置、登录在桌面（PyQt5）和网页（`web/`）各有一份，一份是另一份的移植。正式交付时两边一起完成、进同一个 PR，不记进待修清单往后推；阶段预览允许先做一边，但须披露另一边的缺项和后续阶段；有意不同的地方只记在 [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) 第 4 节。网页还要能在手机上正常使用。细则见 [`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 2.1，验收见 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 5.8。
+3. **分阶段**：简单的任务（一个修复、一处小改、一份文档）直接做完，不拆阶段。其余的任务动手前先定阶段，每个阶段写下目标、改动范围、必要的测试、验收标准和停止条件；默认每做完一个阶段就交付一个 Checkpoint、结束这一轮，等用户授权。用户点名了模式的照点名的来："先给我看看"是只做核心，看完再说；"一次做完"是连着做完已经定下的阶段。到了验收标准就停，不因为还能优化、还能加测试、发现了无关的问题、后面的阶段没做完而接着改。细则见 [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md)。
+4. **提交和 PR**：改动提交在自己的分支上，经 PR 进 `master`，由用户 squash merge：一个功能更新点一个 PR，合并后历史里是一个提交，不直接往 `master` 上提交。用户说 commit 才提交，说 push 才推送，说开 PR 才开 PR。只 `git add` 本轮自己的具体路径，不要 `git add -A`：`.gitignore` 挡住了构建产物和运行时留下的文件，它没料到的文件挡不住，一次全加进去可能还是很大。互不相关的改动各开一个 PR；本次引入的回归随主改动修复；修 bug 的 PR 带上适用的回归测试。修复授权不包含提交、推送、开 PR 或合并授权。
+5. **更新日志**（[`docs/CHANGELOG.md`](docs/CHANGELOG.md)）：本轮每一个 PR，不论是修复、小功能还是局部重写，合并之前都要记一条，按 PR 编号分组，和改动进同一个 PR。
+6. **顺带发现的问题**（不属于本轮任务的 bug、文档错误、坏掉的工具）：先定级，再决定现在修不修。不要顺手改掉，也不要只在汇报里提一句就算了。
+   - 挡住本阶段的：在本阶段范围和预算内修复、验证，不额外等修复许可；Git 操作仍按已有授权办理。超出范围或修不好时标 BLOCKED。本次引入且违反阶段标准的缺陷在本阶段解决，违反最终标准的在 READY 前解决，不能靠记 Backlog 宣称完成。
+   - 不挡且超出范围的：在 Checkpoint 里披露，可以问用户是否另行修复，不因此推迟交付。
+     - 要修：按 WORKFLOW 第 3 节组织独立改动和适用的回归验证；获准开 PR 后记更新日志。
+     - 不修、没答复、没法问（后台运行）：本轮结束前写进 [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md)，带上级别和来源，不等下一轮补记。
+   - 待修清单是记录，不是执行队列：修哪几条由用户定，这一轮结束后没有授权就不去动它。级别的定法见 [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md) 第 5 节。
+7. **只调研、只规划、没有落成代码**：结论和下一步写进 [`docs/plans/`](docs/plans/)（新文件，或者更新已有的），在 [`docs/README.md`](docs/README.md) 登记。调研、方案、实现在同一轮完成的不用进 plans。
+8. **实现之后要删**：
    - 修掉了待修清单里的一条：从 `PENDING_ISSUES.md` 删掉这一条，在更新日志里注明原编号。
    - 方案全部实现：把需要长期保留的内容（最终设计、用法）落到正式文档，删掉方案文件，改掉引用它的链接。只实现了一部分的留在 plans，更新状态和下一步。
-8. **里程碑**（[`docs/MILESTONES.md`](docs/MILESTONES.md)）：新的体系或完整的功能块达到可用、全项目级的重构，在更新日志之外另记一条。单个修复、小功能、文档改动不算。
-9. **验收**：见下一节。
-10. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
+9. **里程碑**（[`docs/MILESTONES.md`](docs/MILESTONES.md)）：新的体系或完整的功能块达到可用、全项目级的重构，在更新日志之外另记一条。单个修复、小功能、文档改动不算。
+10. **验收**：见下一节。
+11. **预算**：一个问题第 3 次修复验证仍失败，或者一个阶段第 3 轮测试—修复后仍未通过门禁，就停下（包含定向和全量测试；计数定义见 DELIVERY 第 7 节）：不再开新的修改，交出最近一个稳定的 Checkpoint，说明卡在哪、试过什么、还剩什么风险、建议下一步。不靠给任务改名、拆分同一个问题、不停地开子任务来绕开预算。高风险的改动不降低验证门禁；预算不足就披露未完成项并停止，不自动无限延长。
+12. **Checkpoint**：交付和汇报用 [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md) 第 9 节的模板。状态是 PREVIEW、REVIEW、READY、BLOCKED 之一，写明已完成、代码状态、怎么运行、跑了什么和实际结果、没做的验证、已知问题、延后的事项。分别报告测试通过、失败、错误、跳过数量及原因；必要测试跳过、必要人工验收待完成时不标 READY。工作区成果按第 9 节保存可恢复快照，不能仅用分支名代替。PREVIEW、REVIEW、BLOCKED 不说成可以合并。
+13. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
 
 ## 验收：等价，并且按改动的规模来
 
-细则在 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md)。
+细则在 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md)。下表是最终合并门禁；PREVIEW、REVIEW 按事先约定的阶段门禁交付，READY 才要求完成全部适用验收。规则职责和冲突处理以 [`WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 第 1 节为准。
 
 - **重构和优化不改变行为。** 除了事先声明的差异，改动后的每一项效果都要和改动前一致：对局的过程和结果、观测、合法动作、AI 的决策和评分、命令行的输出。修 bug、加功能就是"声明的差异"，要有测试守住。没声明的差异一律算没通过。
 - **规模决定验证量。** 动手前先定级别，拿不准按高一级算：
@@ -99,7 +105,8 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 - **基线在改动之前录。** 已经改了一半的，从基线提交导出一份干净副本来录。比对之前先写下允许出现哪些差异、为什么。
 - **测试的去留**：feature 的测试、守住修复的回归测试、给重构兜底的特征测试，进 `tests/` 长期保留。为了验收临时写的复现脚本、探针、新旧对照的输出，验收完就删。
-- **汇报**：写明这一轮是哪一级、跑了什么、结果如何；没验证的部分直说。
+- **什么时候跑。** 实现的过程中只跑定向的测试（新用例和所在领域的模块），不要每改一小处就跑一遍全部；阶段交付前通过阶段门禁，READY 前完成这一级的最终合并门禁；跨阶段复用未受代码、依赖、数据、配置及环境变化影响的证据，注明依据。失败了先定位原因，修掉，再跑直接相关的那些：已经通过、后面的修改又碰不到的不用重跑，动了引擎这种谁都依赖的模块就都算碰到了。不删、不弱化、不绕过有效的测试来换通过。
+- **汇报就是 Checkpoint**（[`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md) 第 9 节）：写明这一轮是哪一级、什么状态，跑了什么、结果如何；没验证的部分直说。
 
 ## 容易踩的坑
 
@@ -119,3 +126,4 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - 动手前先看 `git status`（包括暂存区）和目录现状，别按记忆里的布局干活。别的会话正在写的文件，等它停笔再挪动。
 - 不用 `git stash`、`git checkout -- <文件>`、`git reset --hard` 这类会动到别人改动的命令。要看改动前的代码，导出一份：`git archive <提交> | tar -x -C <临时目录>`。
 - 只结束自己启动的进程。自己的后台任务在跑的时候，别改它导入的模块。
+- 交付了 Checkpoint、这一轮停下来之后，不再改这份工作区，留给用户验收。用户授权在旁边接着往下做的，用独立工作树或目录；只切换分支不能隔离未提交改动。Complete 模式先保存每个阶段的恢复依据，再继续已授权阶段。

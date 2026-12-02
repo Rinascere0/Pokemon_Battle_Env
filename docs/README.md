@@ -10,7 +10,7 @@
 | [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
 | [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
-| [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收 |
+| [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
 | [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实现（#28）。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
@@ -24,5 +24,6 @@
 
 - 根目录只放 `README.md` 和 `CLAUDE.md`，其余文档都放在 `docs/` 下，新文档加进上面的表。`ai/` 是 AI 的文档，那一目录有自己的说明；`agent_docs/` 是给代理的细则；`plans/` 是分析和方案；示例、截图这类文档附带的文件放在 `assets/` 下，按用途再分子目录。
 - 修掉一个问题：把它从 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 挪到 [`CHANGELOG.md`](CHANGELOG.md)。
-- 一轮工作怎么记录，什么时候写更新日志、待修条目、方案和里程碑，实现之后删什么，见 [`CLAUDE.md`](../CLAUDE.md) 和 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md)。
+- 一轮工作怎么记录，什么时候写更新日志、待修条目、方案和里程碑，实现之后删什么，见 [`CLAUDE.md`](../CLAUDE.md) 和 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md)；任务怎么分阶段、什么时候停、停下来交什么，见 [`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md)。
+- 当前兼容和验证目标统一为 Python 3.12.x；历史文档中旧解释器下的实测结果保留原始背景，不能替代 3.12 验收；已有的 3.12 验证记录继续按其原始范围保留。具体环境检查、阶段门禁和最终合并门禁见上述代理细则。
 - 代码和数据不放进来。AI 用来猜对方配招的使用率统计 `moveset.py` 在 `data/` 下（它原来放在 `docs/` 里）。
