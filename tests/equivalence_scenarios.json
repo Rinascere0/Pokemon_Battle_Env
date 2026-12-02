@@ -1,0 +1,292 @@
+{
+ "format": "pbe-equivalence-scenarios",
+ "made": "2026-12-01",
+ "scenarios": {
+  "aborted": {
+   "outcome": "aborted",
+   "points": 49,
+   "presets": [
+    321,
+    351
+   ],
+   "rounds": 20,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "outcome:aborted"
+   ],
+   "what": "AlphaPlayer hands in an action the engine does not take: the game is aborted"
+  },
+  "aborted_replacement": {
+   "outcome": "aborted",
+   "points": 110,
+   "presets": [
+    330,
+    179
+   ],
+   "rounds": 47,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 786918579,
+   "shows": [
+    "outcome:aborted"
+   ],
+   "what": "AlphaPlayer hands in a replacement the engine does not take in round 47: the game is aborted at a pause where one seat is asked"
+  },
+  "beta_crash": {
+   "outcome": "player-crash",
+   "points": 5,
+   "presets": [
+    21,
+    134
+   ],
+   "rounds": 1,
+   "seats": [
+    "BetaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 376493735,
+   "shows": [
+    "outcome:player-crash"
+   ],
+   "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
+  },
+  "both_in_turn": {
+   "outcome": "decided",
+   "points": 96,
+   "presets": [
+    352,
+    385
+   ],
+   "rounds": 42,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "both_in_turn",
+    "in_turn",
+    "outcome:decided"
+   ],
+   "what": "both sides are asked for a replacement inside one turn, one after the other"
+  },
+  "both_replacement": {
+   "outcome": "decided",
+   "points": 39,
+   "presets": [
+    323,
+    357
+   ],
+   "rounds": 15,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "both_replacement",
+    "outcome:decided"
+   ],
+   "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
+  },
+  "forced_by_foe": {
+   "outcome": "decided",
+   "points": 76,
+   "presets": [
+    453,
+    453
+   ],
+   "rounds": 32,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "forced_by_foe",
+    "outcome:decided"
+   ],
+   "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: the side that took the move is asked for a replacement (the old meaning, PENDING_ISSUES.md 103)"
+  },
+  "hazard_faint": {
+   "outcome": "decided",
+   "points": 45,
+   "presets": [
+    279,
+    254
+   ],
+   "rounds": 18,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 2,
+   "shows": [
+    "replacement_faints",
+    "outcome:decided"
+   ],
+   "what": "what comes in after a faint steps on the entry hazards and faints: the side is asked again"
+  },
+  "mega_z": {
+   "outcome": "decided",
+   "points": 28,
+   "presets": [
+    217,
+    254
+   ],
+   "rounds": 11,
+   "seats": [
+    "AlphaPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "mega",
+    "zmove",
+    "both_replacement",
+    "outcome:decided"
+   ],
+   "what": "a Mega Evolution and a Z move, and both sides replacing"
+  },
+  "several_pauses": {
+   "outcome": "decided",
+   "points": 40,
+   "presets": [
+    308,
+    341
+   ],
+   "rounds": 16,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "several_pauses_in_a_step",
+    "outcome:decided"
+   ],
+   "what": "a switch inside the turn and then a replacement after a faint, inside one step"
+  },
+  "short_game": {
+   "outcome": "decided",
+   "points": 26,
+   "presets": [
+    184,
+    230
+   ],
+   "rounds": 10,
+   "seats": [
+    "AlphaPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "voluntary_switch",
+    "outcome:decided"
+   ],
+   "what": "a short whole game: the last events, the loss, the winner"
+  },
+  "smart": {
+   "mode": "ai",
+   "outcome": "decided",
+   "points": 58,
+   "presets": [
+    217,
+    254
+   ],
+   "rounds": 24,
+   "samples": 2,
+   "seats": [
+    "SmartPlayer",
+    "SmartPlayer"
+   ],
+   "seed": 1,
+   "shows": [],
+   "what": "the strategy AI deciding: every turn of the game has its report of candidates and scores"
+  },
+  "struggle": {
+   "outcome": "decided",
+   "points": 58,
+   "presets": [
+    357,
+    323
+   ],
+   "rounds": 25,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 2,
+   "shows": [
+    "struggle",
+    "outcome:decided"
+   ],
+   "what": "Struggle: no move left, only the first move id is allowed"
+  },
+  "timeout": {
+   "note": "not found in the dump when this file was made: the tests say whether it is right",
+   "outcome": "timeout",
+   "points": null,
+   "presets": [
+    417,
+    432
+   ],
+   "rounds": null,
+   "seats": [
+    "RandomPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 126618565,
+   "shows": [
+    "outcome:timeout"
+   ],
+   "what": "the round limit: 300 rounds and nobody has lost"
+  },
+  "u_turn": {
+   "note": "not found in the dump when this file was made: the tests say whether it is right",
+   "outcome": "decided",
+   "points": null,
+   "presets": [
+    3,
+    17
+   ],
+   "rounds": null,
+   "seats": [
+    "RandomPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "in_turn",
+    "outcome:decided"
+   ],
+   "what": "U-turn inside the first turns: the user is asked for its replacement while the turn goes on"
+  },
+  "voluntary_switch": {
+   "outcome": "decided",
+   "points": 38,
+   "presets": [
+    148,
+    8
+   ],
+   "rounds": 16,
+   "seats": [
+    "RandomPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "voluntary_switch",
+    "outcome:decided"
+   ],
+   "what": "a switch chosen as the move of a turn (the withdraw event)"
+  }
+ },
+ "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
+}
