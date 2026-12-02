@@ -34,11 +34,12 @@ A copy
 ------
 ``clone()`` is allowed at any request.  The copy has the field, the two teams, the place in
 the turn and a generator of its own; it shares nothing the engine writes to.  What it shares
-besides the definitions of the data is what the log keeps of the battle so far: an event is
-data (``engine.events``) and nothing in it changes once it is told, so the copy takes the turns
-that are over as they are, in lists of its own to add to.  What the copy's seats are is what
-the engine touches of a player (``_Seat``): nothing is asked of them, their answers come
-through ``submit`` as anybody's do.
+besides the definitions of the data is the events the log keeps of the battle so far: an event is
+data (``engine.events``), its record is immutable and no log changes an event once it is told, so
+the copy takes the events as they are; the lists of the log (the turns that are over and the one
+being played) are the copy's own, to add to, one pointer a turn and one an event of the turn
+being played.  What the copy's seats are is what the engine touches of a player (``_Seat``):
+nothing is asked of them, their answers come through ``submit`` as anybody's do.
 
 What is not here yet
 --------------------
@@ -249,7 +250,8 @@ class _Shell(object):
 
 _MISS = object()
 # What a log keeps of the battle so far (BattleLog's names, then EventLog's): the turns that are over and the
-# one being played.  Nothing in them changes once it is there (events are data), so a copy shares them.
+# one being played.  No event in them changes once it is told (its record is immutable, and the logs only
+# append), so a copy shares the events; the lists it takes as lists of its own, to add to.
 KEPT_BY_A_LOG = ('total_logs', 'total_log_texts', 'log_text', 'log', 'turn', 'turns')
 # What is copied as it is: the atoms, and the two records an event tells of a player and of a Pokemon
 # (``engine.events``): immutable, and the same in the battle and in the copy.
@@ -477,8 +479,8 @@ class TurnFlow(object):
         # free again at once (a copy.deepcopy of a later object was handed it for a state of its own)
         log.__dict__ = dict((name, _copy_data(value, memo)) for name, value in kept.items()
                             if name not in KEPT_BY_A_LOG)
-        for name in KEPT_BY_A_LOG:                       # what the log keeps of the battle is over and immutable (events
-            if name in kept:                             # are data): it is shared, in lists of the copy's own to add to
+        for name in KEPT_BY_A_LOG:                       # the events the log keeps do not change any more (events are
+            if name in kept:                             # data): they are shared, in lists of the copy's own to add to
                 setattr(log, name, list(kept[name]))
         for name, value in list(vars(log).items()):      # an ``add`` installed on the log itself (the equivalence
             if callable(value) and callable(getattr(type(log), name, None)):   # tool's tap) stays with the original

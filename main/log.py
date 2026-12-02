@@ -702,7 +702,8 @@ class BattleLog:
         if self.loss_taken:
             return
         log = {'actor': actor, 'event': event, 'target': target, 'val': val, 'logType': type}
-        self.log.append(log)
+        self.log.append(log)                     # appended, and never changed from then on (a copy of the battle
+                                                 # shares it: ``engine.turn.TurnFlow.clone``)
         trans_log = self.translate(log)
         print('org_log:',log)
         print('trans_log:',trans_log)

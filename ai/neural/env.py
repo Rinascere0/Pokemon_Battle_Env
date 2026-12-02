@@ -142,7 +142,9 @@ class EventLog:
 
     The events are kept as ``(actor, event, target, val, type)`` tuples, one list per
     turn (``turn``: the turn being played, ``turns``: the turns before it); the loss is the
-    last event kept, and nothing is kept once it was.  The log changes nothing of the game:
+    last event kept, and nothing is kept once it was.  An event is not touched again once it
+    is kept (a copy of the battle shares the events: ``engine.turn.TurnFlow.clone``).  The log
+    changes nothing of the game:
     the two facts that used to be made in ``BattleLog.translate`` and were repeated here (an
     ability that is announced marks its Pokemon's ability as revealed; the first ``lose`` /
     ``surrender`` names the loser) are the engine's now (``engine/events.py``).  ``game`` is
