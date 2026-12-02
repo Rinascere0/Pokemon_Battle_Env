@@ -681,13 +681,13 @@ class LeavingMidBattleTests(unittest.TestCase):
         with patch.object(Game, 'mainloop', noted):
             game, server, seats = self.battle()
             inside, go = threading.Event(), threading.Event()
-            real_step = game.utils.step_turn
+            real_move = game.utils.use_move        # the first move of the turn is where the battle is held
 
-            def held_step(*args, **kwargs):
+            def held_move(*args, **kwargs):
                 inside.set()                       # the battle is in its turn, and stays there ...
                 go.wait(20)
-                return real_step(*args, **kwargs)
-            game.utils.step_turn = held_step
+                return real_move(*args, **kwargs)
+            game.utils.use_move = held_move
             with _quiet():
                 for uid in (0, 1):                 # both leads are handed in ...
                     game.send_action(uid, {'type': 3, 'item': 0})

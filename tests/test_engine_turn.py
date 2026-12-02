@@ -1,4 +1,4 @@
-"""Tests of the turn flow as an explicit state machine (phase 2a of the architecture refactor).
+"""Tests of the turn flow as an explicit state machine (phases 2a and 2b of the architecture refactor).
 
 Run from the repository root::
 
@@ -22,6 +22,10 @@ both go on the same way.  These hold:
   of every plain kind is copied and a dict is keyed by the copies of its keys, and the copies
   are of the classes of the battle;
 * that the training environment hands the flow the answers in the order of the seats it asked;
+* that the threaded game (``Game.mainloop``) and the flow log the same for the same teams, the same
+  seed and the same actions: the game asks its players and hands the answers to the flow, and
+  nothing of the turns is played in ``main/game.py`` outside the one call back that is left;
+* that a Z move is converted once, however the action comes in;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine still asks for one switch by calling back (Emergency Exit), and that the
   drivers that wait play the same turn as the flow does (``Utils.step_turn``);
@@ -41,6 +45,8 @@ import inspect
 import os
 import random
 import sys
+import threading
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,12 +56,15 @@ if ROOT not in sys.path:
 import engine.turn as turn_mod                                               # noqa: E402
 from ai.neural.env import BattleEnv, EnvPlayer, since                        # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER                                  # noqa: E402
-from lib.const import ActionType                                             # noqa: E402
+from lib.const import ActionType, Signal                                     # noqa: E402
+from lib.functions import gen_z_move                                         # noqa: E402
+import main.game as main_game                                                # noqa: E402
 from main.env import Env                                                     # noqa: E402
 from main.pokemon import Pokemon                                             # noqa: E402
 from main.player import Player                                               # noqa: E402
 from main.utils import Utils                                                 # noqa: E402
 from tests.test_smart_ai import quiet                                        # noqa: E402
+import tools.equivalence as E                                                # noqa: E402
 
 ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/log.py', 'main/player.py',
                 'engine/turn.py')
@@ -85,6 +94,7 @@ ESCAPER = _sheet('Golisopod', 'Leftovers', 'Emergency Exit', ['First Impression'
 KICKER = _sheet('Hitmonlee', 'Leftovers', 'Limber', ['Triple Kick', 'Protect', 'Rest', 'Blaze Kick'],
                 evs='252 Atk / 252 Spe', nature='Jolly')
 EJECT_WALL = _sheet('Blissey', 'Eject Button', 'Natural Cure', ['Splash', 'Soft-Boiled', 'Toxic', 'Protect'])
+Z_USER = _sheet('Magikarp', 'Normalium Z', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
 
 
 def _freeze(x):
@@ -933,3 +943,297 @@ class WrittenOnce(unittest.TestCase):
         shell = turn_mod._Shell()
         for name in sorted(read):
             self.assertTrue(hasattr(shell, name), 'the game of a copy lacks %r' % name)
+
+
+THE_TURNS = ('match_up', 'step_turn', 'check_switch', 'finish_turn', 'switch', 'switch_on', 'use_move', 'step',
+             'step_print')
+
+
+def _wait_until(condition, timeout=20.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()
+
+
+
+class TheThreadedGame(unittest.TestCase):
+    """``Game.mainloop`` drives the flow (``Game._play``): it asks its players as it always did (a signal to each
+    player's thread, then a wait for what the seat hands in) and gives the answers to the flow.  So for the same
+    teams, the same seed and the same actions the threaded game logs what the training environment logs when it
+    drives the flow itself."""
+
+    @quiet
+    def test_same_teams_seed_and_actions_the_threaded_game_and_the_env_log_the_same(self):
+        """The seats of the threaded game play the actions the env took (``play_threaded`` of the equivalence
+        tool); at every decision point what each seat is asked, what it sees, what it may do, what happened and
+        what it did are compared, and how the game ended."""
+        jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
+        compared, records = [], {}
+        for name, job in zip(config['scenarios'], jobs):
+            record = E.play_env(job)
+            if record['final']['outcome'] != 'decided':
+                continue        # a seat that handed in nothing or crashed, or the round limit (the threaded game has none)
+            records[name] = record
+            played = E.play_threaded(record, job)
+            found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
+                                   dict(played, final=dict(played['final'], rounds=None)))
+            self.assertIsNone(found, '%s: %s' % (name, found))
+            self.assertEqual(played['final']['rounds'], record['final']['rounds'], name)
+            compared.append(name)
+        self.assertEqual(compared, ['both_in_turn', 'both_replacement', 'forced_by_foe', 'hazard_faint', 'mega_z',
+                                    'several_pauses', 'short_game', 'smart', 'struggle', 'u_turn', 'voluntary_switch'])
+        asked = [point['kind'] for record in records.values() for point in record['points']]
+        self.assertGreaterEqual(asked.count('in_turn'), 10)              # switches forced inside a turn are among them
+        self.assertGreaterEqual(asked.count('switch'), 10)               # and replacements
+
+    def test_nothing_of_the_turns_is_played_in_the_game(self):
+        """The turns are the flow's: ``Game.mainloop`` and what it calls ask for answers and hand them in.  Of
+        the turns ``main/game.py`` plays nothing itself, outside the call back that is left (``call_switch``:
+        Emergency Exit)."""
+        tree = ast.parse(inspect.getsource(main_game))
+        game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
+        played = ['%s: self.%s.%s' % (method.name, call.func.value.attr, call.func.attr)
+                  for method in game.body if isinstance(method, ast.FunctionDef) and method.name != 'call_switch'
+                  for call in ast.walk(method)
+                  if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                  and isinstance(call.func.value, ast.Attribute) and isinstance(call.func.value.value, ast.Name)
+                  and call.func.value.value.id == 'self' and call.func.value.attr in ('utils', 'env', 'log')
+                  and call.func.attr in THE_TURNS]
+        self.assertEqual(played, [])
+
+    @quiet
+    def test_the_answers_are_handed_to_the_flow_in_the_order_the_seats_gave_them(self):
+        """The order is the seats' (the threads wake as they wake), not the flow's to choose: seat 1 answers
+        first here, so it is first in what the game hands in."""
+        game = main_game.Game(mode='online')                 # no players of its own, no thread started
+        handed = []
+
+        class Seat(object):
+            def __init__(self, pid, after):
+                self.pid, self.after, self.answered = pid, after, False
+
+            def signal(self, sign):
+                thread = threading.Thread(target=self.answer)
+                thread.start()
+
+            def answer(self):
+                while self.after is not None and not self.after.answered:
+                    time.sleep(0.001)
+                self.answered = True
+                game.send(self.pid, {'type': ActionType.Switch, 'item': self.pid})
+
+        first, late = Seat(1, None), Seat(0, None)
+        late.after = first                                     # seat 0 waits for seat 1's answer
+        game.players = [late, first]
+
+        class Asking(object):
+            """A flow that waits for the leads."""
+            pending, done = turn_mod.Request(LEAD, (0, 1), 1), False
+
+            def submit(self, actions, request_id=None):
+                handed.append((list(actions), request_id))
+                self.pending, self.done = None, True
+
+        game._play(Asking(), [0, 0], 0)
+        self.assertEqual(handed, [([1, 0], 1)])
+
+    def test_a_game_ended_between_two_rounds_is_not_taken_into_another(self):
+        """The battle is over for this game (a window that closed, the server stopped): when the flow stopped
+        between two rounds the game does not open the next one for it."""
+        game = main_game.Game(mode='online')
+
+        class BetweenTwoRounds(object):
+            done, pending, opened = False, None, 0
+
+            def next_round(self):
+                self.opened += 1
+
+        flow = BetweenTwoRounds()
+        game.status = main_game.END
+        self.assertTrue(game._play(flow, [0, 0], 0))
+        self.assertEqual(flow.opened, 0)
+
+    @staticmethod
+    def _within(seconds, call):
+        """What ``call`` returns, in a thread of its own, within ``seconds``; ``'<still waiting>'`` when it does not
+        return (a game that waits for a seat it never asked is what these guard against)."""
+        out = []
+        thread = threading.Thread(target=lambda: out.append(call()))
+        thread.daemon = True
+        thread.start()
+        thread.join(seconds)
+        return out[0] if out else '<still waiting>'
+
+    def test_each_seat_of_the_request_is_asked_as_the_request_says(self):
+        """The leads and the replacements are asked for with ``Signal.Switch``, the actions of a turn with
+        ``Signal.Move``: every seat of the request, and nobody else."""
+        game = main_game.Game(mode='online')
+        asked = []
+        switch = {'type': ActionType.Switch, 'item': 0}
+        move = {'type': ActionType.Common, 'item': 0}
+
+        class Seat(object):
+            def __init__(self, pid, action):
+                self.pid, self.action = pid, action
+
+            def signal(self, sign):
+                asked.append((self.pid, sign))
+                game.send(self.pid, self.action)
+
+        for kind, seats, action, sign in ((LEAD, (0, 1), switch, Signal.Switch), (REPLACE, (1,), switch, Signal.Switch),
+                                          (TURN, (0, 1), move, Signal.Move)):
+            game.reset_round()
+            game.players = [Seat(0, action), Seat(1, action)]
+            del asked[:]
+            out = self._within(5, lambda: game._asked(turn_mod.Request(kind, seats, 1)))
+            self.assertEqual((asked, out), ([(pid, sign) for pid in seats], dict((pid, action) for pid in seats)))
+
+    def _asking_for_the_leads(self, game, seats, end_after=None):
+        """``Game._play`` on a flow that waits for the leads, with stub seats: what it returned and what was
+        finalized.  With ``end_after`` the game is ended from outside that many seconds into the wait."""
+        finalized = []
+        game._finalize_aborted_round = lambda win_loss, game_id: finalized.append((win_loss, game_id))
+        game.players = seats
+        if end_after is not None:
+            ender = threading.Timer(end_after, setattr, args=(game, 'end', True))
+            ender.daemon = True
+            ender.start()
+            self.addCleanup(ender.cancel)
+
+        class Asking(object):
+            """A flow that waits for the leads."""
+            pending, done = turn_mod.Request(LEAD, (0, 1), 1), False
+
+        game.reset_round()
+        return self._within(5, lambda: game._play(Asking(), [0, 0], 7)), finalized
+
+    def test_a_seat_that_hands_in_nothing_ends_the_game(self):
+        """A player's thread that has nothing to hand in (it ended, or failed) ends the game: the wait for the
+        answers is given up and the round is finalized as aborted."""
+        game = main_game.Game(mode='online')
+
+        class Seat(object):
+            def __init__(self, pid, action):
+                self.pid, self.action = pid, action
+
+            def signal(self, sign):
+                game.send(self.pid, self.action)
+
+        played, finalized = self._asking_for_the_leads(
+            game, [Seat(0, {'type': ActionType.Switch, 'item': 0}), Seat(1, None)])
+        self.assertEqual((played, finalized, game.end), (False, [([0, 0], 7)], True))
+
+    def test_the_wait_for_answers_ends_once_the_game_is_ended(self):
+        """The game is ended from outside while it waits for answers (a window that closed, the server stopped):
+        the seats' threads hand nothing in then, and the wait ends all the same."""
+        game = main_game.Game(mode='online')
+
+        class Silent(object):
+            def __init__(self, pid):
+                self.pid = pid
+
+            def signal(self, sign):
+                pass
+
+        played, finalized = self._asking_for_the_leads(game, [Silent(0), Silent(1)], end_after=0.3)
+        self.assertEqual((played, finalized), (False, [([0, 0], 7)]))
+
+    @quiet
+    def test_the_game_opens_each_round_itself(self):
+        """Between two rounds the flow stops (``stop_between_rounds``): whether the battle goes on is the game's to
+        decide, and it opens the next round (``TurnFlow.next_round``), once a round.  With the flag off the flow
+        would go from one round to the next by itself and nothing would show it today: the game ended from
+        outside would be seen a moment later, with the same result.  This holds the contract."""
+        opened = []
+        real = main_game.TurnFlow
+
+        class Counting(real):
+            def next_round(self):
+                opened.append(self.round)
+                real.next_round(self)
+
+        jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
+        job = jobs[config['scenarios'].index('short_game')]
+        record = E.play_env(job)
+        self.assertEqual(record['final']['outcome'], 'decided')
+        saved, main_game.TurnFlow = main_game.TurnFlow, Counting
+        try:
+            played = E.play_threaded(record, job)
+        finally:
+            main_game.TurnFlow = saved
+        self.assertEqual(opened, list(range(1, played['final']['rounds'])))   # a round a time, the first included
+
+    @quiet
+    def test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over(self):
+        """The flow asks for a switch inside the turn (U-turn and the like) and the game waits for the seat's
+        thread.  When the battle is given up meanwhile, the seat hands nothing in: the game must stop waiting."""
+        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game.log.set_latency(0)
+        asked, back = [], threading.Event()
+
+        def asked_for(sign):
+            asked.append(sign)
+        for player in game.players:
+            player.signal = asked_for                           # nobody answers
+        game.status = main_game.START
+
+        def ask():
+            game._switch_in_turn(0)
+            back.set()
+        threading.Thread(target=ask, daemon=True).start()
+        self.assertTrue(_wait_until(lambda: asked == [Signal.Switch_in_turn]), 'the seat was not asked')
+        self.assertFalse(back.wait(0.2), 'the game did not wait for the switch')
+        game.surrender(1)                                       # the other seat gives up meanwhile
+        self.assertTrue(back.wait(5), "the battle's thread still waits for the switch")
+
+
+class AZMoveIsConvertedOnce(unittest.TestCase):
+    """A player hands a Z move in as the move it is made from; the strategy AI's simulations hand theirs in
+    converted.  However an action comes to the flow, by ``submit`` or by ``play``, the Z move is played as the
+    Z move, once (a damaging one converted twice would be a harder move still), and the caller's action is not
+    rewritten."""
+
+    @quiet
+    def test_by_submit_and_by_play_raw_or_converted(self):
+        flow = _battle(Z_USER, FODDER).flow
+        _reach(flow, Plan({}), TURN)
+        pivot = flow.players[0].get_pivot()                              # holds a Normalium Z
+        foe = {'type': ActionType.Common, 'item': 1}
+        assert flow.players[1].check_valid_action(foe)
+
+        def logged(how, action):
+            """The events of one turn: ``action`` for seat 0, by ``submit`` or by ``play``."""
+            other = flow.clone()
+            tape = Tape(other)
+            if how == 'submit':
+                other.submit({0: dict(action), 1: dict(foe)})
+            else:
+                other.play([(other.players[0], dict(action)), (other.players[1], dict(foe))], lambda player: None)
+            return tape.read()
+
+        def mine(events):
+            """The Z move of the user and what it did to the user."""
+            return [(event, val) for actor, event, target, val, type_ in events
+                    if actor == ('mon', 0, 0) and event in ('zmove', '+3')]
+
+        def theirs(events):
+            """What the foe lost."""
+            return [val for actor, event, target, val, type_ in events if actor == ('mon', 1, 0) and event == 'lost']
+
+        for move_id, boost in ((0, [('+3', 'Atk')]), (1, [])):            # Z-Splash (a status move), Z-Tackle
+            move = pivot.move_infos[move_id]
+            raw = {'type': ActionType.Z_Move, 'item': move}
+            converted = {'type': ActionType.Z_Move, 'item': gen_z_move(move)}
+            ways = dict(((how, kind), logged(how, action)) for how in ('submit', 'play')
+                        for kind, action in (('raw', raw), ('converted', converted)))
+            for (how, kind), events in ways.items():
+                self.assertEqual(mine(events), [('zmove', 0)] + boost, (move['name'], how, kind))
+            self.assertEqual(len({repr(theirs(events)) for events in ways.values()}), 1, move['name'])   # one damage
+            self.assertEqual(bool(theirs(ways['submit', 'raw'])), not boost, move['name'])   # Tackle hits, Splash does not
+            plain = logged('submit', {'type': ActionType.Common, 'item': move})
+            self.assertEqual(mine(plain), [], move['name'])                                 # no Z move without the Z
+            self.assertEqual(bool(theirs(plain)), not boost, move['name'])
+        self.assertIs(raw['item'], move)                                   # the caller's action is not rewritten
