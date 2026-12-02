@@ -24,11 +24,13 @@ both go on the same way.  These hold:
 * that the training environment hands the flow the answers in the order of the seats it asked;
 * that the threaded game (``Game.mainloop``) and the flow log the same for the same teams, the same
   seed and the same actions: the game asks its players and hands the answers to the flow, and
-  nothing of the turns is played in ``main/game.py`` outside the one call back that is left;
+  nothing of the turns is played in ``main/game.py``;
 * that a Z move is converted once, however the action comes in;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
-* that the engine still asks for one switch by calling back (Emergency Exit), and that the
-  drivers that wait play the same turn as the flow does (``Utils.step_turn``);
+* that the engine calls nothing back for a switch: Emergency Exit is a request like the others,
+  asked for where the engine is at rest (once the move is over, after the effects of the end of
+  the turn, after the switch that brought the Pokemon in), and that the drivers that wait play
+  the same turn as the flow does (``Utils.step_turn``);
 * the frames of a move that stopped inside another (a branch no game reaches); what goes on once a
   switch was made or declined (what follows the effect of a hit; the foe's move hits what came in;
   the ability is back when what follows raises);
@@ -95,6 +97,24 @@ KICKER = _sheet('Hitmonlee', 'Leftovers', 'Limber', ['Triple Kick', 'Protect', '
                 evs='252 Atk / 252 Spe', nature='Jolly')
 EJECT_WALL = _sheet('Blissey', 'Eject Button', 'Natural Cure', ['Splash', 'Soft-Boiled', 'Toxic', 'Protect'])
 Z_USER = _sheet('Magikarp', 'Normalium Z', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+KARP = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'], times=1)
+GOLISOPOD = _sheet('Golisopod', 'Leftovers', 'Emergency Exit', ['First Impression', 'Splash', 'Flail', 'Bubble'],
+                   times=1)
+ONE_ESCAPER = '\n\n'.join([KARP, GOLISOPOD] + [KARP] * 4)     # a Magikarp leads, Golisopod is second
+ROCKER = _sheet('Mamoswine', 'Leftovers', 'Thick Fat', ['Splash', 'Stealth Rock', 'Earthquake', 'Protect'],
+                evs='252 HP / 252 Atk')
+DRAGGER = _sheet('Mamoswine', 'Leftovers', 'Thick Fat', ['Dragon Tail', 'Splash', 'Protect', 'Rest'],
+                 evs='252 HP / 252 Atk')
+TURNING_ESCAPER = _sheet('Golisopod', 'Life Orb', 'Emergency Exit', ['U-turn', 'Splash', 'Flail', 'Bubble'])
+WALL = _sheet('Blissey', 'Leftovers', 'Natural Cure', ['Splash', 'Soft-Boiled', 'Toxic', 'Protect'])
+ZAPPER = _sheet('Zapdos', 'Leftovers', 'Pressure', ['Shock Wave', 'Splash', 'Growl', 'Tail Whip'], nature='Timid')
+EXIT_JOB = (('AlphaPlayer', 'RandomPlayer'), (ZAPPER, ESCAPER), 1)   # Golisopod is hit below half in the first turn
+ROCK_WALL = _sheet('Blissey', 'Leftovers', 'Natural Cure', ['Stealth Rock', 'Splash', 'Soft-Boiled', 'Protect'])
+SWITCHER = '\n\n'.join([_sheet('Mamoswine', 'Leftovers', 'Thick Fat', ['Splash', 'Protect', 'Rest', 'Earthquake'], times=1),
+                        GOLISOPOD] + [KARP] * 4)     # a Mamoswine leads, Golisopod is second
+ON_THE_ROCKS = (((ROCKER, ONE_ESCAPER), 1),           # the Magikarp side gives way to Golisopod: the second switch of the turn
+                ((ONE_ESCAPER, ROCKER), 0),           # the same from seat 0
+                ((SWITCHER, ROCK_WALL), 0))           # the faster side gives way: the first switch of the turn
 
 
 def _freeze(x):
@@ -590,18 +610,22 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
                           env.round, [player.pivot for player in env.players]), (TURN, (0, 1), 4, TURN, (0, 1), 2, [1, 0]))
 
     @quiet
-    def test_emergency_exit_the_switch_the_engine_still_calls_back_for(self):
-        """A copy has no callback: the first of the bench comes in, as a ``BattleEnv`` without one plays it."""
+    def test_a_copy_at_the_request_of_emergency_exit_goes_on_the_same_way(self):
+        """The flow stopped for the switch Emergency Exit asks for: a copy made there is asked the same and
+        goes on the same.  (It used to be a call back from inside the move, which a copy answered with the
+        first of the bench.)"""
         flow = _battle(SWEEPER, ESCAPER).flow
         flow.env.rng = Steady()
         _reach(flow, Plan({}), TURN)
-        flow.players[1].get_pivot().HP = 250
+        flow.players[1].get_pivot().HP = flow.players[1].get_pivot().maxHP // 2 + 1
         mine, its = _same_from(flow, {0: ['Earthquake', 'Ice Shard'], 1: ['Splash', 'Flail']})
         assert_same_walks(self, mine, its)
-        happened = [(actor, event) for actor, event, _, _, _ in mine[1][1]]     # the events of the first turn
-        hit = happened.index((('mon', 1, 0), 'lost'))
-        self.assertLess(hit, happened.index((('seat', 1), 'withdraw')))
-        self.assertIn((('seat', 1), 'switch'), happened[hit:])              # Golisopod gave way as soon as it was hit
+        self.assertEqual(mine[1][0], (IN_TURN, (1,)))                # the move over, the flow asks for the switch
+        happened = [(line[0], line[1]) for line in mine[1][1]]        # the events of the turn, up to that request
+        self.assertIn((('mon', 1, 0), 'lost'), happened)
+        self.assertEqual([line for line in happened if line[1] in ('Emergency Exit', 'withdraw')], [(('mon', 1, 0), 'Emergency Exit')])
+        after = [(line[0], line[1]) for line in mine[2][1] if line[1] in ('withdraw', 'switch')]
+        self.assertEqual(after, [(('seat', 1), 'withdraw'), (('seat', 1), 'switch')])   # Golisopod gave way
 
 
 class ACopyTouchesNothing(unittest.TestCase):
@@ -782,28 +806,246 @@ class NothingChanges(unittest.TestCase):
         self.assertEqual(_picture(flow), before)
 
 
-class TheOneCallBackLeft(unittest.TestCase):
+class EmergencyExitAsARequest(unittest.TestCase):
+    """The engine calls nothing back for a switch any more.  Emergency Exit used to be the one: ``Pokemon.damage``
+    switched the Pokemon out where the damage landed, from the middle of any effect.  ``damage`` marks it now, and
+    the flow asks for the switch where the engine is next at rest: once the move is over (every hit, and what
+    follows the hit), after the effects of the end of the turn, after the switch that brought it in.  Every
+    driver answers it as it answers U-turn or Roar."""
 
-    @quiet
-    def test_emergency_exit_is_asked_for_on_the_spot_not_as_a_request(self):
+    def _hurt(self):
+        """A battle waiting for the first turn, Golisopod just above half: the Earthquake takes it below."""
         env = _battle(SWEEPER, ESCAPER)
         env.flow.env.rng = Steady()                                   # no critical hit: Golisopod is hurt, not knocked out
+        _submit(env.flow, Plan({}))
+        golisopod = env.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP // 2 + 1
+        return env, Plan({0: ['Earthquake', 'Ice Shard'], 1: ['Splash', 'Flail']})
+
+    @staticmethod
+    def _vulnerable(pkm):
+        """Hurt already: the rocks (an eighth of its HP) take it below half when it comes in."""
+        pkm.HP = pkm.maxHP * 3 // 5
+
+    @staticmethod
+    def _of(tape, actor, events):
+        """The events ``events`` of ``actor`` in what the tape reads, in order."""
+        return [line[1] for line in tape.read() if line[0] == actor and line[1] in events]
+
+    @quiet
+    def test_the_env_answers_it_through_its_callback_as_any_switch_inside_a_turn(self):
+        env, plan = self._hurt()
         asked, pending_then = [], []
 
         def in_turn(e, pid):
             asked.append(pid)
             pending_then.append(e.flow.pending)
             return {'type': ActionType.Switch, 'item': 1}
-        plan = Plan({0: ['Earthquake'], 1: ['Splash']})
-        env.step({pid: plan.action(env.flow, pid) for pid in env.flow.pending.seats})
-        env.players[1].get_pivot().HP = 250                           # the hit takes it below half: Emergency Exit
+        tape = Tape(env.flow)
         env.step({pid: plan.action(env.flow, pid) for pid in env.flow.pending.seats}, in_turn=in_turn)
         self.assertEqual(asked, [1])
-        self.assertEqual(pending_then, [None])                         # inside the engine: no request was made
-        self.assertEqual(env.players[1].pivot, 1)
+        self.assertEqual([(request.kind, request.seats) for request in pending_then], [(IN_TURN, (1,))])
         self.assertEqual(env.trace[-1][:2], (IN_TURN, 1))
+        self.assertEqual(env.players[1].pivot, 1)
+        self.assertEqual([(line[0], line[1]) for line in tape.read() if line[1] in ('Emergency Exit', 'withdraw', 'switch')],
+                         [(('mon', 1, 0), 'Emergency Exit'), (('seat', 1), 'withdraw'), (('seat', 1), 'switch')])
 
+    @quiet
+    def test_the_switch_is_made_only_once_the_request_is_answered(self):
+        """The request comes once the move is over, and Golisopod is on the field until its seat answered."""
+        env, plan = self._hurt()
+        flow = env.flow
+        tape = Tape(flow)
+        tape.read()                                                   # nothing of the turn is logged yet
+        _submit(flow, plan)
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (1,), 1))
+        self.assertIs(flow.players[1].get_pivot(), flow.players[1].pkms[0])
+        self.assertEqual([line[1] for line in tape.read() if line[0] == ('mon', 1, 0)], ['lost', 'Emergency Exit'])
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), [])
+        _submit(flow, plan)                                           # the first of the bench comes in
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), ['withdraw', 'switch'])
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
 
+    @quiet
+    def test_when_both_give_way_seat_0_does_first(self):
+        """The user of the move drops below half on its Life Orb, the foe on the hit: both give way, seat 0
+        first, and the turn goes on only then."""
+        flow = _battle(TURNING_ESCAPER.replace('U-turn', 'Earthquake'), ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        for player in flow.players:
+            player.get_pivot().HP = player.get_pivot().maxHP * 11 // 20     # a little above half
+        _submit(flow, Plan({0: ['Earthquake'], 1: ['Splash']}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (0,)))
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+
+    @quiet
+    def test_it_gives_way_after_the_effects_of_the_end_of_the_turn(self):
+        """Poisoned and just above half: the poison of the end of the turn takes it below half, and only then
+        does it give way, before the next turn is asked for."""
+        flow = _battle(FODDER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        golisopod = flow.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP // 2 + 5                       # Leftovers heal it, the poison takes more
+        golisopod.status = 'psn'
+        tape = Tape(flow)
+        _submit(flow, Plan({}))                                       # both Splash: the poison comes at the end of the turn
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (1,), 1))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('leftovers', '+psn', 'lost', 'Emergency Exit')),
+                         ['leftovers', '+psn', 'lost', 'Emergency Exit'])
+
+    @quiet
+    def test_it_gives_way_as_soon_as_it_comes_in_below_half(self):
+        """On the rocks, hurt already: the switch that brought it in is no sooner over than the flow asks for
+        the next one, before anything else of the turn is resolved (the other seat's move): whether the switch
+        was the first or the second of the turn, from either seat."""
+        for teams, seat in ON_THE_ROCKS:
+            flow = _battle(*teams).flow
+            flow.env.rng = Steady()
+            plan = Plan({1 - seat: ['Stealth Rock', 'Splash'], seat: ['Splash', 'switch']})
+            _reach(flow, plan, TURN, 1)                               # the rocks are up; the second turn is waited for
+            self._vulnerable(flow.players[seat].pkms[1])
+            tape = Tape(flow)
+            _submit(flow, plan)                                       # the seat gives way to Golisopod
+            self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (seat,), 2), (teams, seat))
+            self.assertEqual(self._of(tape, ('mon', seat, 1), ('+stealthrock', 'lost', 'Emergency Exit')),
+                             ['+stealthrock', 'lost', 'Emergency Exit'], (teams, seat))
+            self.assertEqual(self._of(tape, ('mon', 1 - seat, 0), ('use',)), [], (teams, seat))   # no move was made yet
+            _submit(flow, plan)                                       # what came in gives way at once
+            self.assertEqual(self._of(tape, ('seat', seat), ('withdraw', 'switch')), ['withdraw', 'switch'])
+            self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 3))
+
+    @quiet
+    def test_a_lead_that_comes_in_below_half_gives_way_before_the_first_turn(self):
+        flow = _battle(ROCKER, ONE_ESCAPER).flow
+        flow.env.rng = Steady()
+        flow.env.side_condition[1]['stealthrock'] = 1                 # as if the rocks had been laid before
+        self._vulnerable(flow.players[1].pkms[1])
+        tape = Tape(flow)
+        flow.submit({0: {'type': ActionType.Switch, 'item': 0}, 1: {'type': ActionType.Switch, 'item': 1}})
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (1,), 1))
+        self.assertEqual(self._of(tape, ('mon', 1, 1), ('+stealthrock', 'lost', 'Emergency Exit')),
+                         ['+stealthrock', 'lost', 'Emergency Exit'])
+        _submit(flow, Plan({}))                                       # what comes in leads instead
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), ['withdraw', 'switch'])
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 1))
+
+    @quiet
+    def test_a_replacement_that_comes_in_below_half_gives_way_before_the_next_turn(self):
+        flow = _battle(ROCKER, ONE_ESCAPER).flow
+        flow.env.rng = Steady()
+        plan = Plan({0: ['Stealth Rock', 'Earthquake'], 1: ['Splash', 'Splash']})
+        _reach(flow, plan, REPLACE)                                   # the rocks go up; Earthquake ends Magikarp
+        self._vulnerable(flow.players[1].pkms[1])
+        tape = Tape(flow)
+        _submit(flow, plan)                                           # Golisopod is sent in for it
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (IN_TURN, (1,), 2))
+        self.assertEqual(self._of(tape, ('mon', 1, 1), ('+stealthrock', 'lost', 'Emergency Exit')),
+                         ['+stealthrock', 'lost', 'Emergency Exit'])
+        _submit(flow, plan)
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), ['withdraw', 'switch'])
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 3))
+
+    @quiet
+    def test_a_move_that_sends_it_out_comes_first_and_no_second_switch_is_asked(self):
+        """Dragon Tail takes it below half and sends it out: the move's switch is the one made, the ability
+        says nothing and asks for nothing more."""
+        flow = _battle(DRAGGER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        flow.players[1].get_pivot().HP = flow.players[1].get_pivot().maxHP // 2 + 1
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['Dragon Tail'], 1: ['Splash']}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw',)), ['withdraw'])   # one switch, not two
+
+    @quiet
+    def test_the_user_of_u_turn_stays_when_it_gives_way_over_that_move(self):
+        """By the rules: hit below half by U-turn, Golisopod gives way and the user of the U-turn is not
+        switched out."""
+        flow = _battle(TURNER, ESCAPER).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        flow.players[1].get_pivot().HP = flow.players[1].get_pivot().maxHP // 2 + 1
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['U-turn'], 1: ['Splash']}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost', 'Emergency Exit'])
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertEqual(flow.players[0].pivot, 0)                    # Crobat stayed
+
+    @quiet
+    def test_the_user_of_u_turn_that_gives_way_itself_switches_once(self):
+        """Its own Life Orb takes the user below half: it gives way once (the U-turn's switch is that one) and
+        the ability says nothing."""
+        flow = _battle(TURNING_ESCAPER, WALL).flow
+        flow.env.rng = Steady()
+        _reach(flow, Plan({}), TURN)
+        flow.players[0].get_pivot().HP = flow.players[0].get_pivot().maxHP * 11 // 20
+        tape = Tape(flow)
+        _submit(flow, Plan({0: ['U-turn'], 1: ['Splash']}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (0,)))
+        self.assertEqual(self._of(tape, ('mon', 0, 0), ('lost', 'Emergency Exit')), ['lost'])   # the orb's recoil only
+        _submit(flow, Plan({}))
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertEqual(self._of(tape, ('seat', 0), ('withdraw',)), ['withdraw'])   # one switch, not two
+
+    @quiet
+    def test_the_last_one_of_a_side_gives_way_nowhere(self):
+        env, plan = self._hurt()
+        flow = env.flow
+        flow.players[1].alive = [1, 0, 0, 0, 0, 0]
+        golisopod = flow.players[1].get_pivot()
+        tape = Tape(flow)
+        _submit(flow, plan)
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
+        self.assertFalse(golisopod.to_give_way)                       # the mark is gone: it gives way nowhere later
+
+    @quiet
+    def test_one_that_fainted_of_the_damage_gives_way_nowhere(self):
+        env, plan = self._hurt()
+        flow = env.flow
+        flow.players[1].get_pivot().HP = 1                            # the hit ends it
+        tape = Tape(flow)
+        _submit(flow, plan)
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (REPLACE, (1,), 1))
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
+
+    @quiet
+    def test_one_that_was_below_half_already_gives_way_nowhere(self):
+        """The ability asks for the hit points to have dropped below half: a Pokemon that was below half
+        already and takes damage gives way nowhere."""
+        env, plan = self._hurt()
+        flow = env.flow
+        golisopod = flow.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP * 2 // 5
+        tape = Tape(flow)
+        _submit(flow, plan)
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertIs(flow.players[1].get_pivot(), golisopod)
+        self.assertNotIn('Emergency Exit', [line[1] for line in tape.read()])
+
+    @quiet
+    def test_what_comes_in_owes_no_switch(self):
+        """A mark is for the Pokemon on the field when the engine comes to rest.  One that carries a mark from
+        before (damage marked it and it left the field unseen) gives way nowhere when it comes in."""
+        env, plan = self._hurt()
+        flow = env.flow
+        bench = flow.players[1].pkms[1]
+        bench.to_give_way, flow.env.marks = True, flow.env.marks + 1
+        _submit(flow, Plan({0: ['Earthquake'], 1: ['switch']}))          # seat 1 gives way to it as its action
+        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
+        self.assertIs(flow.players[1].get_pivot(), bench)
+        self.assertFalse(bench.to_give_way)
 class TheFramesOfANestedMove(unittest.TestCase):
     """U-turn is resolved while the foe still has Pursuit to play, and the U-turn user holds an Eject Button: the
     foe's Pursuit is a move of its own and stops for a switch, and the U-turn stops for one after it.  No game
@@ -881,6 +1123,23 @@ class TheDriversThatWait(unittest.TestCase):
         self.assertEqual(_picture(waiting.flow, with_flow=False), _picture(flow, with_flow=False))
         self.assertEqual((flow.pending.kind, flow.pending.seats, flow.game.Round), (TURN, (0, 1), 2))
 
+    @quiet
+    def test_step_turn_serves_the_switch_of_emergency_exit_on_the_spot(self):
+        """A driver that waits answers it as it answers every switch inside a turn (``game.call_switch``): the
+        first of the bench comes in, in the turn ``step_turn`` plays through."""
+        waiting = _battle(SWEEPER, ESCAPER)
+        waiting.flow.env.rng = Steady()
+        _submit(waiting.flow, Plan({}))
+        golisopod = waiting.players[1].get_pivot()
+        golisopod.HP = golisopod.maxHP // 2 + 1
+        plan = Plan({0: ['Earthquake'], 1: ['Splash']})
+        acts = [plan.action(waiting.flow, pid) for pid in (0, 1)]
+        g = waiting.game
+        done, to_switch = g.utils.step_turn(g, g.env, list(g.players), acts)
+        self.assertEqual((done, to_switch), (False, []))
+        self.assertIsNot(g.players[1].get_pivot(), golisopod)         # it gave way, in the turn
+        self.assertEqual(g.players[1].pivot, 1)
+
 
 class WrittenOnce(unittest.TestCase):
     """What the shape of the code promises."""
@@ -900,9 +1159,11 @@ class WrittenOnce(unittest.TestCase):
         self.assertNotIn('sleep', {node.func.id for node in ast.walk(tree)
                                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)})
 
-    def test_the_engine_calls_back_for_one_switch_only(self):
-        """Emergency Exit can happen wherever damage is dealt, in the middle of any effect: it is the one switch
-        the engine still asks the game for.  Every other one is a request the flow stops for."""
+    def test_nothing_of_the_engine_calls_the_game_back_for_a_switch(self):
+        """Every switch is a request the flow stops for.  The one function of the engine's files that calls
+        ``call_switch`` is ``Utils.step_turn``: the shell by which a driver that waits (the simulations of the
+        strategy AI, the tests of the engine) serves the switches of a turn it plays through.  Emergency Exit,
+        the last call back, marks the Pokemon (``to_give_way``) and the flow asks."""
         asking = {}
         for path in ENGINE_FILES:
             for node in ast.walk(self._tree(path[:-3].replace('/', '.'))):
@@ -910,10 +1171,17 @@ class WrittenOnce(unittest.TestCase):
                         isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                         and call.func.attr == 'call_switch' for call in ast.walk(node)):
                     asking.setdefault(path, []).append(node.name)
-        self.assertEqual(asking, {'main/utils.py': ['step_turn'], 'main/pokemon.py': ['damage']})
+        self.assertEqual(asking, {'main/utils.py': ['step_turn']})
+        tree = self._tree('main.game')
+        game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
+        self.assertNotIn('call_switch', [method.name for method in game.body if isinstance(method, ast.FunctionDef)])
+        damage = next(node for node in ast.walk(self._tree('main.pokemon'))
+                      if isinstance(node, ast.FunctionDef) and node.name == 'damage')
+        self.assertIn('to_give_way', {target.attr for target in ast.walk(damage)
+                                      if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)})
         utils = self._tree('main.utils')
         handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                       and node.func.id == 'Switch']
+                       and node.func.id in ('Switch', 'UsersOwn')]
         self.assertGreaterEqual(len(handed_back), 5)
 
     def _attributes_read(self, receivers):
@@ -989,14 +1257,30 @@ class TheThreadedGame(unittest.TestCase):
         self.assertGreaterEqual(asked.count('in_turn'), 10)              # switches forced inside a turn are among them
         self.assertGreaterEqual(asked.count('switch'), 10)               # and replacements
 
+    @quiet
+    def test_the_same_when_emergency_exit_sends_a_pokemon_out(self):
+        """Golisopod is hit below half in the first turn: the flow asks its seat for the Pokemon that comes in
+        (as it does for U-turn), the thread of the battle asks the seat's thread, and what is logged is what
+        the env logs with the same answers."""
+        job = E.job_of(*EXIT_JOB)
+        record = E.play_env(job)
+        exits = [point for point in record['points'] if point['kind'] == 'in_turn'
+                 and any(event.get('event') == 'Emergency Exit' for event in point['events'])]
+        self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 9, 1, 1))
+        played = E.play_threaded(record, job)
+        found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
+                               dict(played, final=dict(played['final'], rounds=None)))
+        self.assertIsNone(found, found)
+        self.assertEqual(played['final']['rounds'], record['final']['rounds'])
+
     def test_nothing_of_the_turns_is_played_in_the_game(self):
         """The turns are the flow's: ``Game.mainloop`` and what it calls ask for answers and hand them in.  Of
-        the turns ``main/game.py`` plays nothing itself, outside the call back that is left (``call_switch``:
-        Emergency Exit)."""
+        the turns ``main/game.py`` plays nothing itself (it used to answer one switch by a call back,
+        Emergency Exit: that is a request now too)."""
         tree = ast.parse(inspect.getsource(main_game))
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
         played = ['%s: self.%s.%s' % (method.name, call.func.value.attr, call.func.attr)
-                  for method in game.body if isinstance(method, ast.FunctionDef) and method.name != 'call_switch'
+                  for method in game.body if isinstance(method, ast.FunctionDef)
                   for call in ast.walk(method)
                   if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                   and isinstance(call.func.value, ast.Attribute) and isinstance(call.func.value.value, ast.Name)
