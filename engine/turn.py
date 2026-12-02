@@ -14,10 +14,14 @@ rest, like one that waits for an action.  Nothing in here waits, sleeps or knows
 How it is driven
 ----------------
 * The whole battle, a request at a time: ``begin()``, then ``submit(actions)`` for whatever
-  ``pending`` is, until ``done`` (``ai.neural.env.BattleEnv``).
+  ``pending`` is, until ``done`` (``ai.neural.env.BattleEnv``; and ``Game.mainloop``, which asks
+  its players from their threads and hands their answers in: ``Game._play`` in ``main/game.py``).
 * One turn played through, for a driver that answers the switches inside it itself:
-  ``play(actions, serve)`` (``Utils.step_turn``: ``Game.mainloop``, the strategy AI's
-  simulations).
+  ``play(actions, serve)`` (``Utils.step_turn``: the strategy AI's simulations and the tests of
+  the engine).
+
+An action comes in as a player hands it in; a Z move is converted here, once, however it comes
+in (one converted already, as the strategy AI's simulations hand theirs in, is kept).
 
 A copy
 ------
@@ -36,6 +40,9 @@ What is not here yet
   hold each other; a copy is a copy of that graph.  Only the definitions of the data are
   shared: the move tables and what the dex says of a species.
 * What a seat may do is not asked here: the drivers validate the actions (as they did).
+* Between the rounds nothing happens but what the flow does: a game of several battles (the
+  thread of ``Game.mainloop``), a round limit and an end from outside are the drivers' to
+  decide, each at its stop.
 """
 import copy
 import random
@@ -281,6 +288,17 @@ def _copy_of(rng):
     return copy.deepcopy(rng)
 
 
+def _z_move_converted(action):
+    """The action as the engine takes it: a Z move is converted here, wherever the action comes from.  A
+    player hands one in as the move it is made from; one converted already (the strategy AI's simulations
+    convert theirs themselves) is kept as it is, and so is the caller's dict (a copy comes back when a move
+    is converted)."""
+    if action['type'] == ActionType.Z_Move and not action['item'].get('is_z_move'):
+        action = dict(action)
+        action['item'] = gen_z_move(action['item'])
+    return action
+
+
 class TurnFlow(object):
     """The turns of one battle.
 
@@ -327,12 +345,12 @@ class TurnFlow(object):
         """Hand in the answers to ``pending`` and play on to the next stop.
 
         ``actions`` maps every seat of the request to its action (an engine action, as a player
-        hands in: the Z moves are converted here), in the order the seats answered: a side that
-        has to switch answers with ``{'type': ActionType.Switch, 'item': place}``.  For an
-        ``IN_TURN`` request the flow makes the switch itself.  Nothing changes when the answers
-        are not those of the pending request (a seat missing, a seat that was not asked, or
-        ``request_id`` given and not the request's): a ``ValueError`` says so before anything is
-        touched.
+        hands in: a Z move is converted here, one converted already is kept), in the order the
+        seats answered: a side that has to switch answers with ``{'type': ActionType.Switch,
+        'item': place}``.  For an ``IN_TURN`` request the flow makes the switch itself.  Nothing
+        changes when the answers are not those of the pending request (a seat missing, a seat
+        that was not asked, or ``request_id`` given and not the request's): a ``ValueError`` says
+        so before anything is touched.
         """
         request = self.pending
         if request_id is not None and (request is None or request_id != request.id):
@@ -373,14 +391,15 @@ class TurnFlow(object):
     def play(self, actions, serve):
         """One turn, played through.
 
-        ``actions`` is ``[(player, action), ...]``; ``serve(player)`` is called for every switch
-        the engine forces inside the turn and makes it or not, as ``Game.call_switch`` does (a
-        driver that waits answers it on the spot).  Returns ``(done, to_switch)``: whether a
-        side lost, and the players that have to send in another Pokemon.
+        ``actions`` is ``[(player, action), ...]``, each as a player hands it in (a Z move is
+        converted here, as in ``submit``); ``serve(player)`` is called for every switch the engine
+        forces inside the turn and makes it or not, as ``Game.call_switch`` does (a driver that
+        waits answers it on the spot).  Returns ``(done, to_switch)``: whether a side lost, and
+        the players that have to send in another Pokemon.
         """
         self._whole = False
         self.pending, self.done, self._switch, self._to_switch = None, False, None, []
-        self._open_turn(list(actions))
+        self._open_turn([(player, _z_move_converted(action)) for player, action in actions])
         self._proceed()
         while self.pending is not None and self.pending.kind == IN_TURN:
             serve(self.players[self._switch.seat])
@@ -447,9 +466,7 @@ class TurnFlow(object):
             if not action:
                 raise ValueError('seat %d handed in nothing' % pid)
             action = dict(action)                           # the caller's action is not rewritten
-            if action['type'] == ActionType.Z_Move:
-                action['item'] = gen_z_move(action['item'])
-            out.append((self.players[pid], action))
+            out.append((self.players[pid], _z_move_converted(action)))
         return out
 
     def _open_turn(self, pairs):
