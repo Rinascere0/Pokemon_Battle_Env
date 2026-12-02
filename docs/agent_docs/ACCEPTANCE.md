@@ -144,13 +144,13 @@ EOF
 - `BattleEnv`（`ai/neural/env.py`）一次一个请求地驱动它；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。
 - `Game.mainloop`（`main/game.py`）也一次一个请求地驱动它（`Game._play`）：每个请求给自己的玩家发信号、等他们交进来，把答复按交来的次序交给流程；线程、信号、轮询和“对局结束了没有”是它自己的。
 - `play_turn`（`ai/smart_ai/sim.py`）和引擎的测试调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把模拟层换成副本之后删。
-- 引擎里只剩一处回调：Emergency Exit 在伤害落下的地方当场换人（`Pokemon.damage`）。
+- 引擎不回调对局：Emergency Exit 的换人也是流程的请求，在引擎下一个停下来的地方问（招式结算完之后、回合末的效果之后、把它换上来的换人之后）。`tests/test_engine_exit.py` 守着时机（多段攻击的每一段和附加效果都落在它身上，然后才换），`tests/test_engine_turn.py` 的 `EmergencyExitAsARequest` 守着请求和几处换人相遇时的次序。
 
 改了流程：
 
-- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；`step_turn` 打的回合和流程打的相同；Z 招式只转换一次；线程版对局把答复按交来的次序交给流程、对局结束了就不再等，`main/game.py` 里除了那一处回调不打对局；引擎的流程、训练环境和 `Utils` 里没有生成器，引擎只为一处换人回调。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍；阶段 2b 加进来的用例在 3.12 上另跑过十遍）。
+- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；`step_turn` 打的回合和流程打的相同；Z 招式只转换一次；线程版对局把答复按交来的次序交给流程、对局结束了就不再等，`main/game.py` 不打对局，引擎的文件里只有 `Utils.step_turn` 调 `call_switch`；引擎的流程、训练环境和 `Utils` 里没有生成器。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍；阶段 2b 加进来的用例在 3.12 上另跑过十遍）。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致（竞技场用自己那一套：`Game(mode='test')`、真实的 `BattleLog`、模块的 `random`），必须通过。
-- 线程版和新内核对得上：`tests/test_engine_turn.py` 的 `TheThreadedGame`。同队伍、同种子、同动作，`Game.mainloop`（带着它的线程）打出来的，和 `BattleEnv` 驱动流程打出来的，每个决策点的观测、掩码、动作和事件都相同，结局也相同：是打完的那 11 个固定场景（U-turn、被 Roar 换下、Mega 加 Z 招、双方补位、踩钉子补位再倒下、策略 AI 打的一局等）。它只覆盖固定的场景，不是语料：基线里线程版的样本（`ui/messages`，认输、重赛、断线都在里面）每一批都要验，冒烟 3 照跑。
+- 线程版和新内核对得上：`tests/test_engine_turn.py` 的 `TheThreadedGame`。同队伍、同种子、同动作，`Game.mainloop`（带着它的线程）打出来的，和 `BattleEnv` 驱动流程打出来的，每个决策点的观测、掩码、动作和事件都相同，结局也相同：是打完的那 11 个固定场景（U-turn、被 Roar 换下、Mega 加 Z 招、双方补位、踩钉子补位再倒下、策略 AI 打的一局等），另有一局里带 Emergency Exit 的宝可梦换了九次。它只覆盖固定的场景，不是语料：基线里线程版的样本（`ui/messages`，认输、重赛、断线都在里面）每一批都要验，冒烟 3 照跑。
 - 基线里的对局是旧玩家打出来的，回合内被强制的换人（U-turn、Roar、Eject Button、多段攻击中途的换人）在里面出现得不多。改了流程里这些地方，另外拿手写的场景在新旧两棵树上对照：每个场景、每个种子，两边每个停下来的地方的事件、战报文本和状态都要相同（阶段 2a 用的是 43 个场景、种子 1 到 14，脚本没有进仓库，记在方案 7.3 节）。
 
 ### 5.6 工具和命令行

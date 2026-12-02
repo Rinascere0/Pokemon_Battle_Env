@@ -107,8 +107,8 @@
 | 101 | 文档说改动经 PR 进 `vibe`，远端只有 `master` | 文档 | — |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
-| 104 | Emergency Exit 在伤害落下的那一刻就换人，规则是招式结算完才换 | 规则错误 | 无（按 500 套数） |
 | 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
+| 106 | Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换 | 规则错误 | 无（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -678,16 +678,6 @@
   round 19: Roar used by side 0, side 1 was asked for the replacement
   ```
 
-### 104. Emergency Exit 在伤害落下的那一刻就换人，规则是招式结算完才换
-
-- 症状：带 Emergency Exit 的宝可梦被打到一半血以下，引擎在伤害落下的那一刻就让它换下场，这一招后面的事接着结算：多段攻击的后几段打在已经下场的那一只身上（附加效果的先后没有逐个核对）。规则上是这一招全部结算完（多段的每一段、附加效果）才换人，换上来的那一只的入场特性在那之后发动。
-- 位置：`main/pokemon.py` 的 `Pokemon.damage` 末尾：`if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:` 之后直接 `self.player.game.call_switch(self.player)`。伤害可能来自任何一段效果的中间，所以它是引擎里最后一处回调对局要换人的地方（[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节阶段 2a 的记录）。
-- 规则：招式结算完之后才换人。
-- 影响：预置队伍里没有带这个特性的（2026-12-01 的 500 套都没有），自己组的 Golisopod 会遇到。
-- 连带：它一触发对局就中止的崩溃（`damage` 那时什么都不返回）在 2026-12-02 另开 PR 修掉了，合入时在这里补编号；换人的时机没有动。
-- 建议：把换人推迟到当前这一招结算完（`Utils.use_move` 返回之后），入场特性跟着在那之后发动；和架构重构把这一处回调改成请求是同一件事，做的时候补一条多段攻击的场景测试。
-- 验证：2026-12-02 读代码，并在一局手工对局里看战报：Golisopod 被打到一半血以下的那一下之后，紧接着就是它这一方的 `withdraw`。
-
 ### 105. 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带
 
 - 症状：带着逃出包带的宝可梦被 Roar、Whirlwind、Dragon Tail、Circle Throw 强制换下、替补上来之后，它的逃出包带又发动一次：道具消耗掉，刚上来的那一只马上再被换下，这一方等于连换两次。带着红牌的那一只也一样被消耗，被换下的是出招的一方。
@@ -697,6 +687,16 @@
 - 连带：第 103 条（这几招换上来的该随机）。修的时候一起定：效果强制换人之后，这一招后面的事还对哪一只做。
 - 建议：效果强制换人之后，不再对挨招的那一只跑 `move_after_hit`，或者只对还在场上的做；固定场景 `forced_by_foe` 会跟着变，按声明的差异验收，另录基线。
 - 验证：2026-12-02 读代码，并在架构重构的分支 `refactor/pausable-turn` 上重放固定场景 `forced_by_foe`：第 19 回合 Rhyperior 用 Roar，对方场上的 Amoonguss（带着逃出包带）被换下、Reuniclus 上来，紧接着战报是 `Amoonguss use_item Eject Button`、`Reuniclus withdraw`，对方又被要求换人。`tests/test_engine_turn.py` 在那条分支上有一条用例把这个行为照现在的样子钉住了。
+
+### 106. Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换
+
+- 症状：(1) 混乱中打伤自己掉到一半血以下，引擎让它换下场，规则上不换；(2) 被 Sheer Force 加强的招式打中掉到一半血以下，引擎让它换，规则上不换；(3) 被 Mold Breaker、Teravolt、Turboblaze 的攻击招式打中掉到一半血以下，引擎不让它换，规则上会换。
+- 位置：`main/pokemon.py` 的 `Pokemon.damage` 里 `if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:` 这一句，只看特性名和血量。混乱中打伤自己走的也是 `damage`，所以 (1)；没有看这一招是不是 Sheer Force 的，所以 (2)；Mold Breaker 的招式结算期间目标的特性被关掉（`calc_stat` 把 `self.ability` 置空，招式结算完才放回来），所以 (3)。
+- 规则：神奇宝贝百科（英文版）的 Emergency Exit 条目：受到伤害掉到一半血以下就换人，混乱中打伤自己的不换，被 Sheer Force 的招式打中的不换。Mold Breaker 只拦会削弱或挡住招式的特性（同百科的 Mold Breaker 条目），Emergency Exit 不在其列。
+- 影响：自己组的 Golisopod。2026-12-01 的 500 套预置队伍里没有带这个特性的。
+- 连带：换人的时机（原第 104 条：伤害落下的那一刻就换）在架构重构阶段 2c 的分支上修掉了，换成招式结算完才换，见 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节；这一条说的三种情形当时没有动。
+- 建议：判断时看清伤害是怎么来的：混乱中打伤自己的不算，Sheer Force 的招式造成的伤害不算，特性在 Mold Breaker 的招式期间被关掉的那一只也要看它本来的特性（`current_ability`）。每种配一个用例。
+- 验证：2026-12-02 读代码、对照百科，没有写复现用例；(3) 的规则一条是按百科里 Mold Breaker 的表述推的，没有在官方对局里核对。
 
 ## 三、AI
 
