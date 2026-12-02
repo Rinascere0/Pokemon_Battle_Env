@@ -235,7 +235,7 @@ class WhoStoppedIt(unittest.TestCase):
     def test_an_exception_of_the_engine_is_no_seat_s(self):
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         _teams(game, FODDER, FODDER)
-        with mock.patch.object(game.g.utils, 'step_turn', side_effect=RuntimeError('the engine crashed')):
+        with mock.patch.object(game.g.utils, 'use_move', side_effect=RuntimeError('the engine crashed')):
             with self.assertRaises(RuntimeError):
                 game.run()
         self.assertEqual((game.aborted_by, game.crashed_pid), (None, None))
