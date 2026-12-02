@@ -1,4 +1,4 @@
-from main.pokemon import Pokemon
+from engine.events import EventMon
 from lib.const import *
 import time
 import os
@@ -103,13 +103,13 @@ class BattleLog:
         def trans(actor, event, target, val, logtype):
             log = None
             if actor:
-                if type(actor) is Pokemon:
+                if isinstance(actor, EventMon):                    # a Pokemon as an event tells of it
                     actor = actor.player.name + ' \'s ' + actor.name + ' '
                 else:
                     actor = actor.name + ' '
 
             if target:
-                if type(target) is Pokemon:
+                if isinstance(target, EventMon):
                     target = target.player.name + ' \'s ' + target.name
                 else:
                     target = target.name
