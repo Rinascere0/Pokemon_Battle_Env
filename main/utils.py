@@ -29,7 +29,7 @@ class Utils:
         elif pkms[0].Spe < pkms[1].Spe:
             prior[1] += 0.1
         else:
-            prior[random.randint(0, 1)] += 0.1
+            prior[env.rng.randint(0, 1)] += 0.1
 
         # trick room reverse speed
         if env.pseudo_weather['trickroom'] > 0:
@@ -42,7 +42,7 @@ class Utils:
                 if move_set['type'] == ActionType.Switch:
                     continue
                 move = move_set['item']
-                print('moves',move_set,move)
+                env.outlet('moves',move_set,move)
                 prior[pkm_id] += move['priority']
                 if pkm.ability == 'Prankster' and move['category'] == 'Status':
                     prior[pkm_id] += 1
@@ -80,7 +80,7 @@ class Utils:
         # foe protect fail
         if moves[last]['type'] != ActionType.Switch and moves[last]['item']['name'] in protect_moves:
             pkms[last].protect_turn = 10000
-            print('switch')
+            env.outlet('switch')
 
         # perform preparations after switching on, e.g. abilities
         self.switch_on(players, env)
@@ -148,7 +148,7 @@ class Utils:
         # check if any side needs to switch
         done, to_switch = self.check_switch(env, players)
 
-        print('end turn')
+        env.outlet('end turn')
         return done, to_switch
 
     # gen action masks for next turn
@@ -202,10 +202,10 @@ class Utils:
             user = player.get_pivot()
             target = players[1 - pid].get_pivot()
 
-            print('switch_on', user.name, user.activate)
+            env.outlet('switch_on', user.name, user.activate)
             # activate abilities
             if user.activate:
-                print(user.ability, user.ability == 'trace')
+                env.outlet(user.ability, user.ability == 'trace')
                 if user.ability == 'Imposter':      # was misspelt "Transposer": no Pokemon has that
                     self.log.add(actor=user, event=user.ability, type=logType.ability)
                     user.transpose(target)
@@ -316,7 +316,7 @@ class Utils:
         elif pkms[0].Spe < pkms[1].Spe:
             prior[1] += 0.1
         else:
-            prior[random.randint(0, 1)] += 0.1
+            prior[env.rng.randint(0, 1)] += 0.1
 
         if env.pseudo_weather['trickroom'] > 0:
             prior = [-p for p in prior]
@@ -389,7 +389,7 @@ class Utils:
             if move['name'] in ['Fusion Flare', 'Flare Blitz', 'Flame Wheel', 'Scald', 'Steam Eruption', 'Burn Up',
                                 'Sacred Fire']:
                 self.log.add(actor=user, event='-frz')
-            if random.uniform(0, 1) <= 0.2:
+            if env.rng.uniform(0, 1) <= 0.2:
                 self.log.add(actor=user, event='-frz')
                 user.status = None
             else:
@@ -398,13 +398,13 @@ class Utils:
 
         # check if pkm is paralysed
         if user.status is 'par':
-            if random.uniform(0, 1) <= 0.25:
+            if env.rng.uniform(0, 1) <= 0.25:
                 self.log.add(actor=user, event='+par')
                 return
 
         # check if pkm is confused, and step the vstatus
         if user.vstatus['confusion']:
-            if random.uniform(0, 1) <= 0.3:
+            if env.rng.uniform(0, 1) <= 0.3:
                 self.log.add(actor=user, event='+confusion')
                 # it hits itself with its own boosted stats: Unaware only concerns the exchange
                 # with the foe (calc_stat above may have left the user's stats without boosts)
@@ -509,7 +509,7 @@ class Utils:
         else:
             user.metronome = 0
             user.last_move = move['name']
-            print(user.last_move)
+            env.outlet(user.last_move)
 
         # activate effects for z-status-move
         if z_move and 'zMove' in move:
@@ -692,7 +692,7 @@ class Utils:
                 if user.name == 'Greninja-Ash' and move['name'] == 'Water Shuriken':
                     count = 3
                 elif type(count) is list:
-                    count = random.choices([2, 3, 4, 5], [1 / 3, 1 / 3, 1 / 6, 1 / 6])[0]
+                    count = env.rng.choices([2, 3, 4, 5], [1 / 3, 1 / 3, 1 / 6, 1 / 6])[0]
 
             target_sidecond = env.get_sidecond(target)
             if move['name'] in ['Psychic Fangs', 'Brick Break']:
@@ -733,27 +733,27 @@ class Utils:
                             user.boost('spe', -1)
 
                         if target.ability == 'Cute Charm':
-                            if random.uniform(0, 1) < 0.3:
+                            if env.rng.uniform(0, 1) < 0.3:
                                 self.log.add(actor=target, event=target.ability, type=logType.ability)
                                 user.add_vstate('attract', cond=None, user=user)
 
                         if target.ability == 'Poison Point':
-                            if random.uniform(0, 1) < 0.3:
+                            if env.rng.uniform(0, 1) < 0.3:
                                 self.log.add(actor=target, event=target.ability, type=logType.ability)
                                 user.add_status('psn', env, user)
 
                         if target.ability == 'Flame Body':
-                            if random.uniform(0, 1) < 0.3:
+                            if env.rng.uniform(0, 1) < 0.3:
                                 self.log.add(actor=target, event=target.ability, type=logType.ability)
                                 user.add_status('brn', env, user)
 
                         if target.ability == 'Static':
-                            if random.uniform(0, 1) < 0.3:
+                            if env.rng.uniform(0, 1) < 0.3:
                                 self.log.add(actor=target, event=target.ability, type=logType.ability)
                                 user.add_status('par', env, user)
 
                         if target.ability == 'Effect Spore':
-                            rnd = random.uniform(0, 1)
+                            rnd = env.rng.uniform(0, 1)
                             if rnd < 0.1:
                                 self.log.add(actor=target, event=target.ability, type=logType.ability)
                                 user.add_status('psn', env, user)
@@ -765,7 +765,7 @@ class Utils:
                                 user.add_status('slp', env, user)
 
                         if target.ability == 'Poison Touch':
-                            if random.uniform(0, 1) < 0.3:
+                            if env.rng.uniform(0, 1) < 0.3:
                                 self.log.add(actor=user, event=user.ability, type=logType.ability)
                                 target.add_status('psn', env, user)
 
@@ -817,7 +817,7 @@ class Utils:
                     chance = effect['chance'] / 100 if 'chance' in effect else 1
                     if user.ability == 'Serene Grace':
                         chance = min(1, 2 * chance)
-                    hit = random.choices([True, False], [chance, 1 - chance])[0]
+                    hit = env.rng.choices([True, False], [chance, 1 - chance])[0]
                     if hit:
                         if 'self' in effect:
                             effect = effect['self']
@@ -831,7 +831,7 @@ class Utils:
                                 sec_target.add_vstate(effect['volatileStatus'], user=user)
                                 if effect['volatileStatus'] == 'flinch':
                                     flinch = True
-                            if user.ability == 'Stench' and not flinch and random.uniform(0, 1) < 0.1:
+                            if user.ability == 'Stench' and not flinch and env.rng.uniform(0, 1) < 0.1:
                                 self.log.add(actor=user, event=user.ability, target=target)
                                 target.add_vstate('flinch', user=user)
 
@@ -841,7 +841,7 @@ class Utils:
 
                             # specific effects
                             if move['name'] == 'Tri Attack':
-                                status = random.randint(0, 2)
+                                status = env.rng.randint(0, 2)
                                 if status == 0:
                                     sec_target.add_status('par', env, user)
                                 elif status == 1:
@@ -871,7 +871,7 @@ class Utils:
             if move['name'] in ['Outrage', 'Petal Dance', 'Thrash']:
                 user.set_lock(move['name'])
                 # after the second turn it is over half of the time, after the third for sure
-                if user.lock_round >= 2 and (user.lock_round >= 3 or random.uniform(0, 1) < 0.5):
+                if user.lock_round >= 2 and (user.lock_round >= 3 or env.rng.uniform(0, 1) < 0.5):
                     user.add_vstate('confusion')
                     user.set_lock()
 
@@ -1139,7 +1139,7 @@ class Utils:
 
         # check protect
         if target.protect_move:
-            print('move',target.protect_move)
+            env.outlet('move',target.protect_move)
             if target is not user and 'protect' in move['flags']:
                 if sk_name == 'Feint':
                     self.log.add(actor=user, event='feint', target=target)
@@ -1296,7 +1296,7 @@ class Utils:
         final_acc = acc * user_acc / target_eva * acc_buff / 100
         if final_acc >= 1:
             return Hit
-        hit = random.choices([0, 1], [final_acc, 1 - final_acc])[0]
+        hit = env.rng.choices([0, 1], [final_acc, 1 - final_acc])[0]
         return hit
 
     def calc_dmg(self, user, target, move, env, last):
@@ -1432,7 +1432,7 @@ class Utils:
             ct = 9 / 4
         else:
             ct = 1.5
-        ct_buff = random.choices([ct, 1], [ct_rate, 1 - ct_rate])[0]
+        ct_buff = env.rng.choices([ct, 1], [ct_rate, 1 - ct_rate])[0]
         if target.ability in ['Shell Armor', 'Battle Armor']:
             ct_buff = 1
 
@@ -1698,7 +1698,7 @@ class Utils:
             other_buff *= 0.25
 
         base_dmg = dmg * stab_buff * type_buff * ct_buff * other_buff
-        rnd = random.uniform(0.85, 1)
+        rnd = env.rng.uniform(0.85, 1)
 
         return int(base_dmg * rnd)
 

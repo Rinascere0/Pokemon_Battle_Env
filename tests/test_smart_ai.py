@@ -26,7 +26,8 @@ from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
-from ai.smart_ai.sim import Sandbox                         # noqa: E402
+from ai.smart_ai.sim import Sandbox, SeqRandom, clone_env    # noqa: E402
+from main.env import Env                                     # noqa: E402
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
 from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
 
@@ -126,24 +127,49 @@ def _one_turn(game, move_ids):
 
 
 class SandboxTests(unittest.TestCase):
-    """The simulations borrow the engine's randomness and printing; they must give it back."""
+    """A simulated battle draws from the sandbox and reports nowhere; the live battle keeps its generator."""
 
-    def test_engine_globals_are_restored(self):
-        self.assertIs(utils_mod.random, REAL_RANDOM)
+    def test_the_engine_s_modules_are_never_touched(self):
+        world = REAL_RANDOM.getstate()
         with Sandbox() as sb:
-            self.assertIs(utils_mod.random, sb)
-            self.assertTrue(callable(utils_mod.print))
-        self.assertIs(utils_mod.random, REAL_RANDOM)
-        self.assertIs(pkm_mod.random, REAL_RANDOM)
+            sb.rng = SeqRandom(0.3)
+            self.assertIs(utils_mod.random, REAL_RANDOM)
+            self.assertIs(pkm_mod.random, REAL_RANDOM)
+            sb.uniform(0, 1)                                 # a draw of a simulation
+        self.assertEqual((utils_mod.random, pkm_mod.random), (REAL_RANDOM, REAL_RANDOM))
+        self.assertEqual(REAL_RANDOM.getstate(), world)      # the module's generator drew nothing
         self.assertNotIn('print', utils_mod.__dict__)
         self.assertNotIn('print', pkm_mod.__dict__)
 
-    def test_restored_after_an_exception(self):
+    def test_a_copy_of_the_field_draws_from_the_sandbox_and_prints_nowhere(self):
+        live = Env(rng=random.Random(7))                     # a battle that owns its generator, as BattleEnv gives one
+        before = live.rng.getstate()
+        sink = io.StringIO()
+        with contextlib.redirect_stdout(sink), Sandbox() as sb:
+            sb.rng = SeqRandom(0.25)
+            copy = clone_env(live, sb)
+            first = copy.rng.uniform(0, 1)
+            copy.outlet('nothing to see here')
+            self.assertIs(clone_env(copy, sb).rng, sb)       # a copy of a simulated field is simulated too
+            bare = clone_env(live)                           # a copy given nothing draws from the default
+        self.assertIs(copy.rng, sb)
+        self.assertEqual(first, SeqRandom(0.25).uniform(0, 1))
+        self.assertEqual(live.rng.getstate(), before)        # the live battle did not draw
+        self.assertIs(bare.rng, Env.default_rng)
+        self.assertIsNot(bare.rng, live.rng)
+        self.assertEqual(sink.getvalue(), '')
+
+    def test_after_an_exception_in_a_sandbox_the_live_battle_is_as_before(self):
+        live = Env(rng=random.Random(8))
+        before = live.rng.getstate()
         with self.assertRaises(RuntimeError):
-            with Sandbox():
+            with Sandbox() as sb:
+                sb.rng = SeqRandom(0.4)
+                clone_env(live, sb).rng.uniform(0, 1)
                 raise RuntimeError('boom')
+        self.assertEqual(live.rng.getstate(), before)
         self.assertIs(utils_mod.random, REAL_RANDOM)
-        self.assertNotIn('print', pkm_mod.__dict__)
+        self.assertIs(pkm_mod.random, REAL_RANDOM)
 
 
 class BookkeepingTests(unittest.TestCase):
