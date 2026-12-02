@@ -19,14 +19,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.pokemon as pkm_mod                               # noqa: E402
-import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
+from main.env import Env                                     # noqa: E402
 from tests.test_smart_ai import _sheet, _two_teams, quiet    # noqa: E402
 
 
 class _Pin(object):
-    """Stand-in for the engine's ``random``: every draw returns ``t``."""
+    """Stand-in for the engine's generator: every draw returns ``t``."""
 
     def __init__(self, t):
         self.t = t
@@ -62,7 +61,9 @@ class _Pin(object):
 
 
 class _Pinned(object):
-    """Pin the engine's randomness for a block (the engine modules keep their own ``random``).
+    """Pin the engine's randomness for a block: the default generator of every battle
+    (``Env.default_rng``; a battle that owns its generator, as ``BattleEnv`` gives one, is not
+    touched).  Nothing is swapped in the engine's modules any more.
 
     0.5: moves hit, no critical hit, middle damage roll, secondary effects of a 50%+ chance.
     0.2: the same, plus secondary effects of a 30%+ chance (e.g. Gunk Shot's poison).
@@ -72,12 +73,12 @@ class _Pinned(object):
         self.t = t
 
     def __enter__(self):
-        self.old = (utils_mod.random, pkm_mod.random)
-        utils_mod.random = pkm_mod.random = _Pin(self.t)
+        self.old = Env.default_rng
+        Env.default_rng = _Pin(self.t)
         return self
 
     def __exit__(self, *exc):
-        utils_mod.random, pkm_mod.random = self.old
+        Env.default_rng = self.old
         return False
 
 

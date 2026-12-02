@@ -1,6 +1,6 @@
 # 架构重构方案：数据 → 引擎 → 会话 → 决策方 → 使用方
 
-> 状态：阶段 0（等价比对工具、三类基线、性能基线）已实现（#28）；后面的阶段按 7.3 节的门槛逐个推进，一个验收之后再进下一个  ·  基线：`master` 的 `ce71285`（#27）；#29（`b16a216`）不动对局，同一份基线在它之上重验过  ·  更新：2026-12-02
+> 状态：阶段 0（等价比对工具、三类基线、性能基线）已实现（#28）；阶段 1a（引擎从对局的场地取随机数、经它报告）已实现并通过验收，PR 待开；后面的阶段按 7.3 节的门槛逐个推进，一个验收之后再进下一个  ·  基线：`master` 的 `ce71285`（#27）；#29（`b16a216`）不动对局，同一份基线在它之上重验过  ·  更新：2026-12-02
 > 评审结论：五层划分可用，先补齐护栏，再逐个切换使用方。默认实施选择见第 10 节，首批 PR 和退出条件见第 7.3 节。评审和修订文档是第一步；阶段 0 的实施记在 7.2 节和 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 里。
 > 文中的"第 N 条"指 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号。[`PROJECT_ANALYSIS.md`](PROJECT_ANALYSIS.md) 是 2026-11-29 按更早的代码写的，过时的地方记在待修清单第 78 条；现状以本文第 2 节为准。
 > 读者：之后照着它改造仓库的人。代码块都是示意，用来说明接口的形状，不是最终代码。
@@ -441,7 +441,7 @@ DecisionContext
 - **人类**：在线会话使用邮箱提交，先发布所有待答座位，再等待答案。阻塞的 `HumanAgent.decide()` 包装只供独立同步调用方使用；取消会唤醒等待，不能阻塞双方请求的发布。
 - **随机、旧启发式**：各一个文件，在 `ai/legacy/`。旧启发式先通过兼容查询保留原公式和决策。改用引擎的伤害与命中查询另开 PR，明确接受出招变化后再删除重复公式。
 - **Smart、Genius**：决策的逻辑不动（候选、信念、评分），换的是模拟这一层。它们现在靠 `ai/smart_ai/sim.py` 克隆对局、靠 `model.py` 的 `FoeMon` 把观察值重新拼成引擎对象。新架构里 `ctx.simulator.from_observation(view, hypothesis, seed)` 造出一个自洽的假设世界：我方原样，对方按假设补全隐藏的配招、道具、速度。它是一个真正的 `Battle`，可以 `clone()`、`step()`，走到回合结束后的下一个出招请求再估值；中途冒出来的换人请求由 AI 自己的策略回答。`SeqRandom` 是采样用的随机数，作为假设世界的随机数对象传进去。估值函数改调纯函数 `damage()`，不再有消耗道具的副作用（第 68 条）。**为什么不把真实对局的副本给决策方**：副本里对方的真实配招、道具、HP 和真实的随机数状态都在，靠决策方逐个字段抹掉，漏一个就是泄漏，测试也守不住。
-- **神经网络**：`BattleEnv` 的接口（`reset`、`step`、`action_mask`、`events`、`trace`、`replay`）保持不变，`in_turn` 回调是包在请求外面的一层便利。里面换成 `Battle`：第四份回合流程、`EventLog`、替换全局随机数的 `engine_scope`、重算的掩码都不需要了。`ai/neural/encode.py` 读 `Observation` 导出的字典，`ai/neural/ids.py` 不动，`collect.py --save` 录下的文件和训练状态照旧能读。
+- **神经网络**：`BattleEnv` 的接口（`reset`、`step`、`action_mask`、`events`、`trace`、`replay`）保持不变，`in_turn` 回调是包在请求外面的一层便利。里面换成 `Battle`：第四份回合流程、`EventLog`、重算的掩码都不需要了（替换全局随机数的 `engine_scope`、`player_scope` 已经在阶段 1a 删掉）。`ai/neural/encode.py` 读 `Observation` 导出的字典，`ai/neural/ids.py` 不动，`collect.py --save` 录下的文件和训练状态照旧能读。
 
 ### 4.8 界面、网页、联机、回放
 
@@ -612,13 +612,13 @@ DecisionContext
 | `SmartPlayer` / `GeniusPlayer`（把 `SmartAI.decide_action(player, obs)` 接到线程协议上） | `ai/base.py` 的 `Agent.decide()` 的薄实现 | 重写（很薄） |
 | `ai/smart_ai/brain.py`、`evaluate.py`、`knowledge.py` | 留在原地，决策的逻辑不动；`Evaluator.damage` 改调 `damage()`；校准和记忆改读裁剪后的事件 | 部分重写 |
 | `ai/smart_ai/model.py` 的 `FoeMon`、`build_moves`、`guess_evs`（把观察值重新拼成引擎里的 `Pokemon`） | 变成假设：对对方隐藏信息的猜测，交给 `ctx.simulator` 造假设世界 | 重写 |
-| `ai/smart_ai/sim.py`：`Sandbox`、`SimPlayer`、`SimGame`、`light_copy`、`spawn`、`clone_team`、`clone_player`、`link_traps`、`clone_env`、`play_turn`、`NullLog`、全局锁 `SIM_LOCK` | —；换成 `Battle.clone()` 和 `step()`。`SeqRandom`、`FixedRandom` 留下，当假设世界的随机数对象 | 删除 |
+| `ai/smart_ai/sim.py`：`Sandbox`（阶段 1a 之后只留随机数来源，不再替换模块；替换它的是 `clone_env`，给副本的场地设发生器和一个不出声的出口）、`SimPlayer`、`SimGame`、`light_copy`、`spawn`、`clone_team`、`clone_player`、`link_traps`、`clone_env`、`play_turn`、`NullLog`、全局锁 `SIM_LOCK` | —；换成 `Battle.clone()` 和 `step()`。`SeqRandom`、`FixedRandom` 留下，当假设世界的随机数对象 | 删除 |
 | `ai/genius_ai/brain.py`、`belief.py`、`temperament.py` | 留在原地，逻辑不动，接入方式和 Smart 相同 | 部分重写 |
-| `ai/neural/env.py`：`BattleEnv`（643 行的文件，含第四份回合流程、`EventLog`、`engine_scope`、`player_scope`、重算的掩码） | `Battle` 之上的薄封装，接口不变 | 重写（变薄） |
+| `ai/neural/env.py`：`BattleEnv`（643 行的文件，含第四份回合流程、`EventLog`、重算的掩码；`engine_scope`、`player_scope` 两个替换模块的作用域已在阶段 1a 删除） | `Battle` 之上的薄封装，接口不变 | 重写（变薄） |
 | `ai/neural/encode.py`、`ai/neural/ids.py` | 不动；编码器读 `Observation` 导出的字典 | 不变 |
 | `ai/arena.py` 的 `SyncGame` | —；竞技场直接用 `BattleEnv`，计时和决策的记录自己管 | 删除 |
 | `ai/arena.py` 的其余部分、`ai/league.py`、`ai/neural/` 的采集和训练脚本 | 留在原地 | 保留 |
-| `tests/test_engine_*.py`（靠替换模块里的 `random` 来固定随机数） | 场景保留；随机数通过 `Battle(rng=...)` 传入；每修一条问题加一条场景测试 | 保留 |
+| `tests/test_engine_*.py`（用 `_Pinned` 固定随机数：钉的是 `Env.default_rng`，阶段 1a 之前靠替换模块里的 `random`） | 场景保留；随机数通过 `Battle(rng=...)` 传入；每修一条问题加一条场景测试 | 保留 |
 | `tests/test_smart_ai.py`、`test_genius_*.py`、`test_rl_env.py` | 断言保留，夹具改用 `Battle` 和假设世界（`Sandbox` 不在了） | 保留 |
 | 新增的测试 | 三项自检；同种子同动作得到同一串事件；观察值里没有隐藏信息；`legal()` 给出的动作引擎都接受；每个决策点克隆之后接着走和本体一致；线程版和新内核对得上；每个处理函数被执行到 | 新增 |
 
@@ -714,12 +714,13 @@ DecisionContext
 - [x] 按 `ce71285` 复核现状，改写本提案（2026-12-01）。
 - [x] 评审并补齐实施门槛与默认选择（2026-12-01，见第 7.3、10 节）。
 - [x] 阶段 0：等价比对工具、三类基线、性能基线（2026-12-01 至 12-02。工具和用例是 `tools/equivalence.py`、`tests/test_equivalence.py`（70 个用例，Python 3.7 和 3.10 各通过一遍；全套测试 705 个在两份解释器上各通过一遍，冒烟 1a、1b、2a、2b、3 也各通过一遍；#29 合入后在 `b16a216` 上重验：全套 717 个，`master` 自己 647 个，冒烟照旧，16 份基线在 Python 3.10 上重验 24 条命令全部 `0 differ`）；基线在仓库外，数字和查明的事实见 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 6–8 节。PR #28）。
-- [ ] 阶段 1：竞技场和测试改用 `BattleEnv`；引擎拿自己的随机数和日志出口。
+- [x] 阶段 1a：引擎从对局的场地取随机数（`Env.rng`）、经它报告（`Env.outlet`），各驱动取数的次序不变；`BattleEnv` 和策略 AI 的模拟不再替换引擎的模块，同进程里两局对局交错或分在两个线程里跑，各是单独跑的那一局；`engine_scope`、`player_scope` 删除，`SIM_LOCK` 留着。验证见 7.3 节。
+- [ ] 阶段 1b：竞技场通过薄适配器接 `BattleEnv`；最后一个调用者迁出后删除 `SyncGame` 的循环。
 - [ ] 之后每做完一个阶段，更新这里和开头的状态。
 
 ### 7.3 首批 PR、切换门槛与回退
 
-阶段 0 已交付（#28）；后面的各批尚不能视为已验证。首批交付拆分如下：
+阶段 0 已交付（#28）；阶段 1a 已实现并通过验收，PR 待开，记录在表后；1b 起的各批尚不能视为已验证。首批交付拆分如下：
 
 | 批次 | 具体交付 | 进入下一批的条件 |
 |---|---|---|
@@ -732,6 +733,10 @@ DecisionContext
 记录协议见 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md)。界面样本至少覆盖开局、普通出招、Mega/Z、回合内换人、双方补位、认输、重赛和重连；按各端旧行为分别留基线，已有两端差异先登记，不能用“两端一致”掩盖行为变化。
 
 每个迁移 PR 写明旧入口、新入口、剩余调用者和删除条件。适配器只有一个选择点，禁止新旧引擎同时写同一局；失败时回退该 PR 的切换，保留原基线和失败证据。最后一个依赖方迁出前不删旧实现；删除后把跨驱动测试转成公共契约和基线回归，不能把护栏一起删掉。暂停切片或对照失败时先收窄批次，不扩大白名单。行数、耗时和 PR 数均以实施验证为准。
+
+**阶段 1a 的记录（2026-12-02）。** 旧入口是引擎模块里的 `random` 和 `print`：`BattleEnv` 在引擎运行时用 `engine_scope`、`player_scope` 替换它们，策略 AI 的模拟用 `Sandbox` 做同样的事，测试夹具 `_Pinned` 也靠替换模块。新入口是对局场地上的 `Env.rng` 和 `Env.outlet`（`main/env.py`）；不给的时候是类的默认值，也就是模块的 `random` 和内置的 `print`，以前每一局都是这样，竞技场和线程版对局现在也还是这样。`BattleEnv` 在自己那一局的场地上设自己的发生器和一个不出声的出口，队伍也用自己的发生器造（图鉴里不分性别的精灵在造的时候抽性别）；模拟的对局是场地的副本，副本的发生器是 `Sandbox`（`clone_env(env, rng)`），不会继承被复制那一局的。旧入口已经没有调用者：`engine_scope`、`player_scope` 删除，`ai/neural/__init__.py` 不再导出它们。`SIM_LOCK` 留着：`ai/smart_ai/brain.py` 里还有两处在用它；模块替换删了以后模拟层里还有没有别的共享状态靠它串行，这一批没有逐项证明，所以不提前删，删除的条件是模拟层换成 `clone()`（阶段 3）。有意留在模块级的四处，挪动任何一处都会改某个驱动的取数次序：`RandomPlayer` 选招，开局（`give_tier`、`genius_style`），随机预置队伍的抽取，`lib/functions.py` 的 `gen_def_type`；`tests/test_engine_rng.py` 把它们列成名单，名单之外再出现一处就失败。`Pokemon` 的构造函数原来把每一份配置都打印一遍，构造函数没有出口、也没有人读，这条打印删了。
+
+验收（L3，标准先写下再跑）：`ce71285` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，白名单是空的，全部 `0 differ`（一共 8,475 局：引擎和竞技场的各份、AI 的 60 局、线程版的 9 个样本 10 局；AI 的另按只重演动作验了一遍）。全套测试 730 个在两份解释器上各通过一遍，跳过 1 个（#28 的分支上 717 个，新增 13 个；3.10 的第一遍里，#29 的一个等网页回应的测试在机器忙时失败了一次，单独重跑 12 次、不并行别的任务重跑全套都通过）；工具的 70 个用例、冒烟 1a、1b、2a、2b、3 也各通过一遍。变异检查在副本树上各撤销一个决定，测试和记录都发现了：模拟的对局继承真实对局的发生器（`SandboxTests` 3 个里 2 个失败，`ai/smart` 20 局全不同）；`BattleEnv` 不把发生器交给场地（`EngineGlobals`、`IsolationTests` 6 个里 3 个失败，引擎随机 2,000 局全不同）；伤害的随机数回到模块级（`test_engine_rng` 8 个里 4 个失败，2,000 局全不同）；队伍不用对局的发生器造（性别那一个失败，2,000 局里 1,918 局不同）；`BattleEnv` 不再不出声（2 个失败）。性能（`tools/equivalence.py bench`，改动前后的两棵树交替各测三次取中位数，一台 load average 58 到 104 的共享主机）：无界面无文本每秒 5,857 → 6,251 回合，Smart 每步 82 → 81 毫秒，Genius 272 → 275 毫秒。没有验证的：Windows；桌面窗口和网页的控件记录没有重录（这一批不动界面，出口的默认值就是原来的 `print`）。
 
 ## 8. 取舍和风险
 

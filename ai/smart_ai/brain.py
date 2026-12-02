@@ -380,7 +380,7 @@ class SmartAI:
 
     # ---------------------------------------------------------------- simulation
     def _simulate(self, ctx, act, foe_kind, foe_move, sw_idx, base, fast_map, sb, fallback):
-        env = clone_env(ctx.env0)
+        env = clone_env(ctx.env0, ctx.sandbox)
         env._speeds_resolved = True      # this copy has one concrete build of every foe
         game = ctx.game
         game.env = env

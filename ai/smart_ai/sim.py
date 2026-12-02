@@ -10,18 +10,17 @@ move data is shared because the engine treats it as read-only.
 """
 import threading
 
-import main.pokemon as _pkm_mod
-import main.utils as _utils_mod
 from lib.const import ActionType
 from main.pokemon import Pokemon
 from main.utils import Utils
 
-# Simulations swap module level RNG / print of the engine, so only one thread
-# may simulate at a time (mirror matches: both players live in one process).
+# # One thread simulates at a time (mirror matches: both players live in one process).  The engine's
+# modules are no longer swapped for a simulation: a simulated battle is a copy of the field whose
+# generator is the sandbox (``clone_env``).  The lock stays until nothing else of the simulation
+# layer needs it.
 SIM_LOCK = threading.RLock()
 
 _PHI = 0.6180339887498949
-_MISSING = object()
 
 
 class SeqRandom:
@@ -195,41 +194,30 @@ class SimGame:
 
 
 # --------------------------------------------------------------------------
-# engine sandbox (RNG / print swap)
+# engine sandbox (the generator and the silence of simulated battles)
 # --------------------------------------------------------------------------
-
-_ENGINE_MODULES = (_utils_mod, _pkm_mod)
 
 
 class Sandbox:
-    """Context manager: while open, the engine's randomness and prints are ours.
+    """The randomness of the battles the AI simulates.
 
     ``self.rng`` is whatever generator the engine should draw from next (swap
-    it freely between simulations).  Restores the live modules on exit, even
-    when a simulation raises.
+    it freely between simulations).  A simulated battle is a copy of the field
+    with this object as its generator (``clone_env``), so whatever the engine
+    draws in it comes from ``self.rng`` of that moment, while the live battle
+    keeps its own generator.  Nothing in the engine's modules is touched.
     """
 
     def __init__(self):
         self.rng = None
-        self._old = None
 
     def __enter__(self):
-        self._old = [(mod, mod.random, mod.__dict__.get('print', _MISSING)) for mod in _ENGINE_MODULES]
-        for mod, _, _ in self._old:
-            mod.random = self
-            mod.print = _noop_print          # shadows the builtin: str() of move dicts is not free
         return self
 
     def __exit__(self, *exc):
-        for mod, rnd, prn in self._old:
-            mod.random = rnd
-            if prn is _MISSING:
-                mod.__dict__.pop('print', None)
-            else:
-                mod.print = prn
         return False
 
-    # the engine calls random.<fn>(); forward to the current generator
+    # the engine asks its generator for random.<fn>(): forward to the current one
     def __getattr__(self, name):
         return getattr(self.rng, name)
 
@@ -319,8 +307,14 @@ def link_traps(players):
                 cp.trap_user = foe_pivot
 
 
-def clone_env(env):
-    """Fast copy of the (small) field state: ``copy.deepcopy`` is ten times slower here."""
+def clone_env(env, rng=None):
+    """Fast copy of the (small) field state: ``copy.deepcopy`` is ten times slower here.
+
+    The copy draws from ``rng`` (the sandbox of a decision) and reports nowhere.
+    It never inherits the generator of the battle it was copied from: a battle
+    that owns one (``BattleEnv``) keeps it to itself, and a copy of a simulated
+    field is given the sandbox again.
+    """
     new = object.__new__(type(env))
     nd = {}
     for k, v in env.__dict__.items():
@@ -331,6 +325,8 @@ def clone_env(env):
             nd[k] = [_copy_slot(item) for item in v]
         else:
             nd[k] = v
+    nd['_rng'] = rng
+    nd['_outlet'] = _noop_print
     new.__dict__ = nd
     return new
 

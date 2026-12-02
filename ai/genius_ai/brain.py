@@ -429,7 +429,7 @@ class GeniusAI(SmartAI):
 
     def _root(self, ctx, fast_map):
         """A fresh copy of the current battle to replay a turn on."""
-        env = clone_env(ctx.env0)
+        env = clone_env(ctx.env0, ctx.sandbox)
         me = clone_player(ctx.player, env, ctx.log, ctx.game)
         return env, me, ctx.foe_player(env, ctx.log, fast_map)
 
@@ -437,7 +437,7 @@ class GeniusAI(SmartAI):
         """Replay one turn: ``(value, over, env, me, foe)`` after it (None when the engine failed)."""
         try:
             if copy:
-                env, me, foe = clone_env(env), clone_player(me, env, ctx.log, ctx.game), \
+                env, me, foe = clone_env(env, ctx.sandbox), clone_player(me, env, ctx.log, ctx.game), \
                     clone_player(foe, env, ctx.log, ctx.game)
             env._speeds_resolved = True      # this copy has one concrete build of every foe
             game = ctx.game

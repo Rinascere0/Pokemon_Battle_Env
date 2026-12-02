@@ -10,14 +10,15 @@ The central test plays battles through ``BattleEnv`` and then the very same
 actions, with the very same random seed, through ``ai.arena.SyncGame`` with
 the real ``BattleLog``: both must end in the same state, field for field.  The
 other tests check the masks against the engine's own validation, that the engine's
-globals are handed back, and how an illegal action, a crash and an aborted game
-are reported.
+modules are never touched and two battles in one process do not disturb each other,
+and how an illegal action, a crash and an aborted game are reported.
 """
 import contextlib
 import io
 import os
 import random
 import sys
+import threading
 import types
 import unittest
 
@@ -42,6 +43,7 @@ from ai.arena import SyncGame                         # noqa: E402
 REAL = {mod: mod.random for mod in (utils_mod, pkm_mod, game_mod, player_mod)}
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)   # team/49 is the Ditto team
 LINKS = ('player', 'log', 'env')                             # what differs between two runs of one battle
+OUTLETS = ('_rng', '_outlet')                                # the generator and the outlet: not state of the battle
 
 
 def quiet(fn):
@@ -76,7 +78,7 @@ def _freeze(x, who=None):
 def _final_state(players, env):
     """Everything the battle changed: field and every field of every Pokemon of both sides."""
     who = {id(pkm): (pid, slot) for pid, player in enumerate(players) for slot, pkm in enumerate(player.pkms)}
-    out = [_freeze(env.__dict__, who)]
+    out = [_freeze({key: value for key, value in env.__dict__.items() if key not in OUTLETS}, who)]
     for player in players:
         out.append((player.pivot, tuple(player.alive), tuple(player.mega), _freeze(player.zmove, who)))
         out.append(_freeze(tuple(pkm.__dict__ for pkm in player.pkms), who))
@@ -277,9 +279,9 @@ class Masks(unittest.TestCase):
             self.assertEqual(env.trace[-1][1][0], switch)
 
     def test_inside_an_in_turn_callback_the_players_random_is_not_the_engines(self):
-        # The engine asks for that switch while it runs, with its own generator swapped into the
-        # engine modules.  A built-in player draws from `random` then: from the real one, not the
-        # engine's, or a replay of the battle (where nobody draws) would take another course.
+        # The engine asks for that switch while it runs, drawing from the generator of the battle.
+        # A built-in player draws from the module's `random`: its own, not the battle's, or a replay
+        # of the battle (where nobody draws) would take another course.
         rng, env = random.Random(12), BattleEnv([EnvPlayer(), EnvPlayer()])
         seen = []
 
@@ -399,7 +401,9 @@ class InTurnSwitches(unittest.TestCase):
 
 
 class EngineGlobals(unittest.TestCase):
-    def test_random_and_print_are_handed_back(self):
+    """The engine's modules are nobody's to swap: a battle has its generator and its outlet on its field."""
+
+    def test_the_engine_s_modules_keep_their_random_and_get_no_print(self):
         rng = random.Random(10)
         env = BattleEnv([EnvPlayer(), EnvPlayer()])
         _game(env, (3, 17), 700, rng)
@@ -407,14 +411,115 @@ class EngineGlobals(unittest.TestCase):
             self.assertIs(mod.random, REAL[mod])
             self.assertNotIn('print', mod.__dict__)
 
+    def test_the_battle_owns_its_generator_and_is_silent(self):
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((3, 17), seed=705)
+        self.assertIs(env.game.env.rng, env.rng)
+        self.assertIsNot(env.rng, REAL[utils_mod])            # not the module's generator
+        self.assertIsNot(env.game.env.outlet, print)
+
+    def test_a_pokemon_without_a_given_gender_takes_it_from_the_battle_s_generator(self):
+        # the gender is drawn when the Pokemon is built, before it is part of the battle: in
+        # BattleEnv the teams are built with the generator of the battle, twelve draws for two teams
+        world = random.getstate()
+        env = BattleEnv([EnvPlayer(), EnvPlayer()])
+        teams = (_sheet('Blastoise', 'Leftovers', 'Torrent', ['Surf', 'Protect', 'Rest', 'Toxic']),
+                 _sheet('Steelix', 'Leftovers', 'Sturdy', ['Earthquake', 'Protect', 'Rest', 'Toxic']))
+        env.reset(teams, seed=706)
+        alone = random.Random(706)
+        for _ in range(12):
+            alone.choice(['M', 'F'])
+        self.assertEqual(env.rng.getstate(), alone.getstate())
+        self.assertEqual(random.getstate(), world)                 # the module's generator drew nothing
+        self.assertTrue(all(pkm.gender in ('M', 'F') for player in env.players for pkm in player.pkms))
+
     def test_engine_prints_nothing_outside_its_turns(self):
-        # the prints are swallowed only while the engine runs; this test would show them
+        # the battle's outlet is silent and no module is touched: this test would show a print
         rng = random.Random(11)
         sink = io.StringIO()
         with contextlib.redirect_stdout(sink):
             env = _game(BattleEnv([EnvPlayer(), EnvPlayer()]), (3, 17), 701, rng)
         self.assertEqual(sink.getvalue(), '')
         self.assertEqual(env.outcome, DECIDED)
+
+
+def _shown(env):
+    """The events of the last step by name: the same battle in another environment has other objects."""
+    def name(x):
+        return getattr(x, 'name', None) or repr(x)
+    return [(name(a), e, None if t is None else name(t), name(v) if isinstance(v, (dict, list)) else v, kind)
+            for a, e, t, v, kind in env.events]
+
+
+def _step(env, rng):
+    """One step on actions drawn from ``rng``, the switches inside turns included."""
+    env.step({pid: env.random_action(pid, rng) for pid in env.to_act},
+             in_turn=lambda e, pid: e.random_action(pid, rng))
+
+
+def _fight(seed, teams, action_seed):
+    """A whole battle played alone, and what it showed at every step."""
+    rng, history = random.Random(action_seed), []
+    env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(teams, seed)
+    while not env.done:
+        _step(env, rng)
+        history.append(_shown(env))
+    return env, history
+
+
+class IsolationTests(unittest.TestCase):
+    """Two battles of the environment in one process, interleaved or in two threads, are each the
+    battle played alone: the generator of a battle is its own, and no module is swapped while it runs."""
+
+    JOBS = ((21, (3, 17), 31), (22, (19, 23), 32))            # (seed, teams, seed of the actions)
+
+    def _check(self, envs, histories):
+        for env, history, job in zip(envs, histories, self.JOBS):
+            alone, expected = _fight(*job)
+            self.assertEqual(history, expected)
+            self.assertEqual((env.trace, env.outcome, env.winner), (alone.trace, alone.outcome, alone.winner))
+            self.assertEqual(env.rng.getstate(), alone.rng.getstate())
+
+    @quiet
+    def test_interleaved_step_by_step(self):
+        envs = [BattleEnv([EnvPlayer(), EnvPlayer()]).reset(teams, seed) for seed, teams, _ in self.JOBS]
+        rngs = [random.Random(action_seed) for _, _, action_seed in self.JOBS]
+        histories = [[] for _ in envs]
+        while any(not env.done for env in envs):
+            for env, rng, history in zip(envs, rngs, histories):        # one step of each, in turn
+                if not env.done:
+                    _step(env, rng)
+                    history.append(_shown(env))
+        self._check(envs, histories)
+
+    @quiet
+    def test_in_two_threads(self):
+        # threads switch as often as they can: before the engine drew from its own generator, each
+        # step swapped the modules for its battle, and a switch in the middle of it mixed the two
+        envs = [BattleEnv([EnvPlayer(), EnvPlayer()]).reset(teams, seed) for seed, teams, _ in self.JOBS]
+        histories = [None, None]
+        errors = []
+        switch = sys.getswitchinterval()
+        sys.setswitchinterval(0.000001)
+
+        def run(i):
+            rng = random.Random(self.JOBS[i][2])
+            history = []
+            try:
+                while not envs[i].done:
+                    _step(envs[i], rng)
+                    history.append(_shown(envs[i]))
+                histories[i] = history
+            except Exception as exc:                        # reported in the main thread
+                errors.append(repr(exc))
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(120)
+        sys.setswitchinterval(switch)
+        self.assertEqual(errors, [])
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self._check(envs, histories)
 
 
 class FailureReports(unittest.TestCase):

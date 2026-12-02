@@ -137,13 +137,13 @@ class Game:
         else:
             self.uid[uid] = 1
         player.set_game(self, uid, self.env, self.log, name)
-        print(f'add player {uid}')
+        self.env.outlet(f'add player {uid}')
         # which character of the reading AI a computer player was given (it may have been drawn)
         style = getattr(getattr(getattr(player, 'ai', None), 't', None), 'name', None)
         if style:
-            print(f'player {uid} plays genius/{style}')
+            self.env.outlet(f'player {uid} plays genius/{style}')
         self.players.insert(uid,player)
-        print('player num:', len(self.players))
+        self.env.outlet('player num:', len(self.players))
         return uid
 
     def remove_player(self, uid):
@@ -171,7 +171,7 @@ class Game:
                     del self.players[place]
                     break
             self.uid[uid] = 0
-            print(f'remove player {uid}')
+            self.env.outlet(f'remove player {uid}')
 
     # decprated
     def set_ui(self, ui):
@@ -298,11 +298,11 @@ class Game:
             self.moves.append(move)
             self.round_players.append(self.players[pid])
             self.move_exist_pid = pid
-        # print('moves',len(self.moves))
-        print(self.moves)
+        # self.env.outlet('moves',len(self.moves))
+        self.env.outlet(self.moves)
 
     def send(self, pid, move, in_turn=False):
-        print(f'new move from {pid}:{move}')
+        self.env.outlet(f'new move from {pid}:{move}')
         if not move:
             self.end = True
             return
@@ -310,7 +310,7 @@ class Game:
             # in turn switch
             if in_turn:
                 self.switch_in_turn.append(move)
-                print('in turn')
+                self.env.outlet('in turn')
             else:
                 self.append_move(pid,move)
         else:
@@ -365,7 +365,7 @@ class Game:
             player.team_tier = tier
 
     def mainloop(self):
-        print(self.players)
+        self.env.outlet(self.players)
         while len(self.players) < 2:
             self._drain_surrender_request()
             if self.end:
@@ -383,7 +383,7 @@ class Game:
         win_loss = [0, 0]
 
         for game_id in range(self.game_nums):
-            print('Game', game_id)
+            self.env.outlet('Game', game_id)
             for player in self.players:
                 player.wait_team_config_if_needed()
             if self.end:
@@ -461,7 +461,7 @@ class Game:
             if self.status == END:
                 break
         self.force_end()
-        print(win_loss)
+        self.env.outlet(win_loss)
 
     def get_state(self, pid):
         player = self.players[pid]
