@@ -6,6 +6,17 @@
 
 ## 2026-12-02
 
+### #31 — Emergency Exit: the game goes on when the Pokemon gives way
+
+**紧急脱离发动之后对局不再中止**（修复；没有对应的待修条目，是写架构重构的可复制内核时发现的）
+
+- 修复前的症状：带 Emergency Exit 的宝可梦被打到一半血以下、换下场的那一刻，对局报 `TypeError: '>=' not supported between instances of 'NoneType' and 'int'` 结束，竞技场、训练环境和线程版对局里都一样。500 套预置队伍都没有这个特性，所以基准一直没碰到。
+- 原因：`Pokemon.damage` 向对局要了换人之后什么也没返回，造成伤害的那一招拿它和 0 比较。
+- 修复后：`damage` 返回它造成的伤害，对局接着进行。
+- 回归测试：`tests/test_engine_exit.py`，3 个：换人之后对局继续；只有一击把它打到一半血以下才换；招式造成的伤害和报的一致。
+- 留下的：按规则是招式的效果结算完才换，现在是伤害落下的地方就换；这次没有动。
+- 验证：L1。全套测试在 Python 3.10.21 和 3.7.12 上各 650 个通过（跳过 1 个），冒烟 1a、1b、2a、2b、3 通过；`ce71285` 的 16 份基线 24 条命令全部 `0 differ`。没有验证的：Windows。
+
 ### #30 — A Pokemon that switched out keeps the dex's types to itself
 
 **换下过的宝可梦不再改图鉴的属性**（修复；没有对应的待修条目，是写架构重构的可复制内核时发现的）
