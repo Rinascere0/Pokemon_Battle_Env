@@ -18,22 +18,100 @@ it to know that the game is over and who won.  So the loss is the last event a l
 log knows that by its own count (``loss_taken``): it takes nothing once it has taken a loss
 (``add``), and so does the tap of the equivalence tool.
 
-Not here yet: an event still carries the engine's objects (a Pokemon, a player), so a copy of a
-battle still copies what its log holds.
+An event is data
+----------------
+What a log is given holds no object of the engine: a player is told of as an ``EventSeat`` (where
+it sits, what it is called) and a Pokemon as an ``EventMon`` (its seat, its place in the team, its
+name at that moment).  So an event holds no Pokemon and does not reach the battle through one (the
+log itself does: it keeps the game it is the log of), and what reads an event reads of a Pokemon
+what it was when the event was told, not what it has become since (a Mega Evolution, a bust
+disguise: the engine renames).  The marks above are made on the engine's objects, before the event
+is told.
+
+A record is made once for every value.  It is immutable, so every event that tells of the same
+player, or of the same Pokemon of the team under the same name, holds one record (``spoken_of``
+keeps them in two bounded dicts of values; a Pokemon that is renamed is told of by another).
+
+What is immutable is the record, not the log.  The battle log keeps dicts and the event log lists
+of tuples, and nothing changes an event once it is told: the logs only append to the lists they
+keep.  A copy of a battle relies on that (``engine.turn.TurnFlow.clone``): it shares the events
+instead of copying them one by one, and takes the lists of the log as lists of its own to add to.
+
+One log keeps nothing of what it is told: the one of a battle the strategy AI simulates
+(``ai.smart_ai.sim.NullLog``).  It says so with ``keeps_events = False``, and is handed the
+engine's objects as they are: a record made for it would be thrown away at once, and thousands
+of turns are simulated a second.
 """
+from typing import NamedTuple
+
 from lib.const import logType
 
 ABILITY = logType.ability
 
 
+class EventSeat(NamedTuple):
+    """A player as an event tells of it."""
+    pid: int
+    name: str
+
+
+class EventMon(NamedTuple):
+    """A Pokemon as an event tells of it: ``player`` is its seat, ``pkm_id`` its place in the team."""
+    player: EventSeat
+    pkm_id: int
+    name: str
+
+
+# The records made so far, by value: (pid, name) for a seat; (pid, the player's name, pkm_id, name) for a
+# Pokemon.  They hold values only, never an object of the engine, and every battle of the process shares them
+# (the server plays several at once, in threads): where a Pokemon sat and what it was called is all a record
+# says, and it is as true in one battle as in another.  Each dict is emptied when it is full.
+_SEATS = {}
+_RECORDS = {}
+_LIMIT = 4096
+
+
+def _seat(pid, name):
+    """The record of the player at seat ``pid`` called ``name``, made once."""
+    key = (pid, name)
+    record = _SEATS.get(key)
+    if record is None:
+        if len(_SEATS) >= _LIMIT:
+            _SEATS.clear()
+        record = _SEATS[key] = EventSeat(pid, name)
+    return record
+
+
+def spoken_of(x):
+    """``x`` (a player or a Pokemon of the engine) as an event tells of it: the record of that value, made
+    once (events that tell of the same seat, place and name hold one and the same record)."""
+    player = getattr(x, 'player', None)
+    if player is None:
+        return _seat(x.pid, x.name)
+    key = (player.pid, player.name, x.pkm_id, x.name)
+    record = _RECORDS.get(key)
+    if record is None:
+        if len(_RECORDS) >= _LIMIT:
+            _RECORDS.clear()
+        record = _RECORDS[key] = EventMon(_seat(player.pid, player.name), x.pkm_id, x.name)
+    return record
+
+
 def emit(log, actor=None, event=None, target=None, val=0, type=logType.common):
     """Tell ``log`` what happened, in the form ``BattleLog.add`` takes it: ``actor`` is the Pokemon
     or the player the event is about, ``target`` the Pokemon it is done to, ``val`` what the event
-    carries (the damage in percent, the name of a move, a Pokemon), ``type`` the kind of event.
+    carries (the damage in percent, the name of a move), ``type`` the kind of event.  The Pokemon
+    and the player are told of as data (``EventMon``, ``EventSeat``), except to a log that keeps
+    nothing of what it is told (``keeps_events`` false): that one is handed the objects and must
+    keep none of them.
     """
     if type == ABILITY and actor is not None:
         actor.ability_revealed = True
     if event == 'lose' or event == 'surrender':
         if actor.env.loser is None:      # the first loss names the loser, before the log is told: a second one
             actor.env.loser = actor.name # changes nothing
+    if getattr(log, 'keeps_events', True):
+        actor = None if actor is None else spoken_of(actor)
+        target = None if target is None else spoken_of(target)
     log.add(actor=actor, event=event, target=target, val=val, type=type)
+

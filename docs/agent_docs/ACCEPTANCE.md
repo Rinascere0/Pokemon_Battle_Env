@@ -146,6 +146,7 @@ EOF
 - `play_turn`（`ai/smart_ai/sim.py`）和引擎的测试调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把模拟层换成副本之后删。
 - 引擎不回调对局：Emergency Exit 的换人也是流程的请求，在引擎下一个停下来的地方问（招式结算完之后、回合末的效果之后、把它换上来的换人之后）。`tests/test_engine_exit.py` 守着时机（多段攻击的每一段和附加效果都落在它身上，然后才换），`tests/test_engine_turn.py` 的 `EmergencyExitAsARequest` 守着请求和几处换人相遇时的次序。
 - 引擎只经 `engine/events.py` 的 `emit` 报告事件，日志是什么由驱动给。日志只管记和渲染：特性公告了就是公开的、谁输了，这两件事是引擎在 `emit` 里做的（`Pokemon.ability_revealed`、`Env.loser`；`log.loser` 从场地读）。`tests/test_engine_report.py` 守着：日志的文本不改对局，不做任何标记的日志和什么都不记的模拟对局照样有这两个标记（模拟对局的落在它自己的副本和场地上），输的那一条、认输的那一条在日志听到之前就定下输家（线程版随这一条推给客户端的状态里要写着谁输了，客户端靠它知道对局结束了），日志取下这一条之后自己不再取（等价工具的取样也是），引擎的文件里没有直接调日志的 `add`。
+- 交给日志的是数据，不是引擎的对象：座位和宝可梦各是一种记录（位置和当时的名字），事件里没有对局，拿着一条事件走不到对局（日志对象自己还持有对局）。同值的事件共用一份记录（出口里两张有界的表，只存值，各局共用）。`tests/test_engine_events.py` 守着：两种日志里没有任何引擎的对象（事件说的宝可梦和事件的目标都是记录）；记录说的是当时的位置和名字（Mimikyu 的假象被打破之后名字变了，之前的事件照旧说 Mimikyu）；读事件的（神经网络玩家的记忆、战报的文本、等价工具的冻结形式）读记录和读对象一个样；副本共用日志里的每一条事件、往各自的列表里添，不逐条复制事件（列表仍各复制一份）；改名之后是新记录，两个副本各自改名各说各的，两局之间共用，表满了清空，表里没有引擎的对象，六个线程同时打对局；模拟对局的日志什么都不记，引擎不为它做记录（对象原样交给它，它什么都不留）。
 
 改了流程：
 
@@ -196,7 +197,7 @@ EOF
 - 同一份工作量，新旧交替各测至少 3 次，报中位数。引擎的吞吐看 `python ai/neural/collect.py --seats RandomPlayer,RandomPlayer --games 2000 --workers 1` 输出的 turns/s，AI 的用时看 `ai/arena.py` 报的 ms/decision。
 - 新旧交替是为了抵消机器负载。这台机器上常有别的任务，忙的时候计时能差几倍。
 - 没测出差别，或者差别在噪声里，就照实写"没有测出提速"。
-- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。复制一份对局要多久，`bench` 还不量：内核从阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），数字是另外量了记在 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节里的（首发之前约 0.37 毫秒，之后日志里每多一条事件多约 1 微秒）。
+- 引擎和策略 AI 的几个数一次测完：`python tools/equivalence.py bench --out <临时目录>/performance.json`，每项跑三遍取中位数，写下机器的负载。它记无界面无文本时每秒走多少回合、录一份记录比空打慢多少倍和多大、Smart 和 Genius 在各自默认的时间预算下每步决策多久、每秒采样多少次、一个工作进程的峰值内存。复制一份对局要多久，`bench` 还不量：内核从阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），数字是另外量了记在 [`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节里的（阶段 2a 量的是首发之前约 0.37 毫秒，之后日志里每多一条事件多约 1 微秒；阶段 2e 起副本共用日志里的事件，走的值的个数不再随日志变长）。
 
 ## 7. 测试：哪些留下，哪些清理
 
@@ -258,3 +259,4 @@ EOF
 - 没有验证的部分：比如界面没有自动化测试，机器太忙没跑全套，语料只覆盖随机对局。
 - 临时文件清理了什么。
 - 改的是界面：桌面和网页各做了什么、各是怎么验证的（第 5.8 节）；有没有只在一边看过的。
+

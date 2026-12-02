@@ -102,10 +102,16 @@ class FixedRandom:
 
 
 class NullLog:
-    """BattleLog stand-in used inside simulations (records nothing)."""
+    """BattleLog stand-in used inside simulations (records nothing).
+
+    It keeps nothing of what it is told and says so (``keeps_events``): the engine hands it its
+    objects as they are, and no record is made to be thrown away (``engine.events.emit``).
+    Nothing here may keep them.
+    """
 
     latency = 0
     loser = None
+    keeps_events = False
 
     def add(self, *args, **kwargs):
         pass

@@ -28,7 +28,7 @@ if ROOT not in sys.path:
 
 from ai.neural.env import BattleEnv, EnvPlayer, since                                          # noqa: E402
 from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clone_player, link_traps, play_turn  # noqa: E402
-from engine.events import emit                                                                  # noqa: E402
+from engine.events import EventMon, EventSeat, emit, spoken_of                                # noqa: E402
 from engine.turn import TURN, TurnFlow                                                          # noqa: E402
 from lib.const import ActionType, logType                                                       # noqa: E402
 from lib.read_team import parse_team_sheet                                                      # noqa: E402
@@ -54,8 +54,9 @@ class _Sink(object):
     """A log as the door takes it, that makes no mark of its own: it keeps what it is given, and what
     the field and the actor said at that moment."""
 
-    def __init__(self, field):
+    def __init__(self, field, watch=None):
         self.field, self.events, self.named_when, self.revealed_when = field, [], [], []
+        self.watch = watch                    # says what is to be seen of the engine's object at that moment
 
     @property
     def loser(self):
@@ -64,7 +65,7 @@ class _Sink(object):
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
         self.events.append((actor, event, target, val, type))
         self.named_when.append(self.field.loser)
-        self.revealed_when.append(getattr(actor, 'ability_revealed', None))
+        self.revealed_when.append(None if self.watch is None else self.watch())
 
 
 class Recording(object):
@@ -116,35 +117,43 @@ class TheDoor(unittest.TestCase):
     """``engine.events.emit``: what the engine tells a log, and the two marks made on the way."""
 
     @staticmethod
-    def _seat(name, field):
-        return SimpleNamespace(name=name, env=field)
+    def _seat(name, field, pid=0):
+        """A player of the engine as the door needs it: where it sits, what it is called, its field."""
+        return SimpleNamespace(name=name, env=field, pid=pid)
+
+    @staticmethod
+    def _mon(seat, place=0, name='Gyarados'):
+        """A Pokemon of the engine as the door needs it."""
+        return SimpleNamespace(ability_revealed=False, player=seat, pkm_id=place, name=name)
 
     def test_an_ability_that_is_announced_is_revealed(self):
-        field, mon = SimpleNamespace(loser=None), SimpleNamespace(ability_revealed=False)
-        log = _Sink(field)
+        field = SimpleNamespace(loser=None)
+        mon = self._mon(self._seat('One', field, 1))
+        log = _Sink(field, watch=lambda: mon.ability_revealed)
         emit(log, actor=mon, event='intimidate', type=logType.ability)
         self.assertTrue(mon.ability_revealed)
-        self.assertEqual(log.events, [(mon, 'intimidate', None, 0, logType.ability)])   # told as it was given
+        self.assertEqual(log.events, [(EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), 'intimidate', None, 0,
+                                      logType.ability)])                              # told of as data
         self.assertEqual(log.revealed_when, [True])                                     # decided before it was told
 
     def test_no_other_event_reveals_an_ability(self):
-        field, mon = SimpleNamespace(loser=None), SimpleNamespace(ability_revealed=False)
+        field = SimpleNamespace(loser=None)
+        mon = self._mon(self._seat('One', field, 1))
         log = _Sink(field)
         emit(log, actor=mon, event='intimidate')                    # an ordinary event with that name
         emit(log, event='drizzle', type=logType.ability)            # nobody's ability
         self.assertFalse(mon.ability_revealed)
-        self.assertEqual([event[0] for event in log.events], [mon, None])
+        self.assertEqual([event[0] for event in log.events], [EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), None])
 
     def test_the_first_loss_names_the_loser_before_the_log_hears_of_it(self):
         """The battle log pushes the state of the game with every line it makes, and the clients
         read who lost off it: so the name is on the field before the log is given the loss."""
         field = SimpleNamespace(loser=None)
-        one = self._seat('One', field)
         log = _Sink(field)
-        emit(log, actor=one, event='lose')
+        emit(log, actor=self._seat('One', field, 0), event='lose')
         self.assertEqual(log.named_when, ['One'])                   # the name was on the field when it was told
         self.assertEqual((field.loser, log.loser), ('One', 'One'))
-        self.assertEqual(log.events, [(one, 'lose', None, 0, logType.common)])
+        self.assertEqual(log.events, [(EventSeat(0, 'One'), 'lose', None, 0, logType.common)])
 
     def test_a_second_loss_names_nobody_else(self):
         field = SimpleNamespace(loser=None)
@@ -161,9 +170,10 @@ class TheDoor(unittest.TestCase):
         self.assertEqual((field.loser, log.named_when), ('Two', ['Two']))
 
     def test_a_log_that_takes_nothing_changes_nothing_of_this(self):
-        field, mon = SimpleNamespace(loser=None), SimpleNamespace(ability_revealed=False)
+        field = SimpleNamespace(loser=None)
+        mon = self._mon(self._seat('One', field, 1))
         emit(NullLog(), actor=mon, event='intimidate', type=logType.ability)
-        emit(NullLog(), actor=self._seat('One', field), event='lose')
+        emit(NullLog(), actor=mon.player, event='lose')
         self.assertEqual((mon.ability_revealed, field.loser), (True, 'One'))
 
 
@@ -185,11 +195,11 @@ class TheLogsReadItOffTheField(unittest.TestCase):
         g = _two_teams(THE_LEADERS, THE_FODDER).g
         gyarados = _pivot(g, 0)
         gyarados.ability_revealed = False                       # as if its ability had not been announced
-        text = g.log.translate({'actor': gyarados, 'event': 'intimidate', 'target': None, 'val': 0,
+        text = g.log.translate({'actor': spoken_of(gyarados), 'event': 'intimidate', 'target': None, 'val': 0,
                                 'logType': logType.ability})
         self.assertIn('intimidate', text)
         self.assertFalse(gyarados.ability_revealed)              # the text alone reveals nothing
-        text = g.log.translate({'actor': g.players[1], 'event': 'lose', 'target': None, 'val': 0,
+        text = g.log.translate({'actor': spoken_of(g.players[1]), 'event': 'lose', 'target': None, 'val': 0,
                                 'logType': logType.common})
         self.assertEqual(text.strip(), 'BJK lost!')
         self.assertEqual((g.env.loser, g.log.loser), (None, None))   # and names nobody
@@ -386,7 +396,7 @@ class WrittenOnce(unittest.TestCase):
                     direct.setdefault(path, []).append(node.lineno)
             imported = [alias.name for node in tree.body if isinstance(node, ast.ImportFrom)
                         and node.module == 'engine.events' for alias in node.names]
-            self.assertEqual(imported, ['emit'], path)
+            self.assertTrue({'emit'} <= set(imported) <= {'emit', 'EventMon', 'EventSeat'}, (path, imported))
         self.assertEqual(direct, {})
         self.assertGreaterEqual(doors, 240)
 
@@ -405,3 +415,5 @@ class WrittenOnce(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+

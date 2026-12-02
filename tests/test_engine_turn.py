@@ -57,6 +57,7 @@ if ROOT not in sys.path:
 
 import engine.turn as turn_mod                                               # noqa: E402
 from ai.neural.env import BattleEnv, EnvPlayer, since                        # noqa: E402
+from engine.events import EventMon, EventSeat                                             # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER                                  # noqa: E402
 from lib.const import ActionType, Signal                                     # noqa: E402
 from lib.functions import gen_z_move                                         # noqa: E402
@@ -120,6 +121,10 @@ ON_THE_ROCKS = (((ROCKER, ONE_ESCAPER), 1),           # the Magikarp side gives 
 def _freeze(x):
     """The battle as data that compares: containers by what they hold, a Pokemon by (seat, place), a seat by its
     number, a generator by its state."""
+    if isinstance(x, EventMon):                       # a Pokemon as an event tells of it
+        return ('mon', x.player.pid, x.pkm_id)
+    if isinstance(x, EventSeat):
+        return ('seat', x.pid)
     if isinstance(x, dict):
         return tuple(sorted((str(key), _freeze(value)) for key, value in x.items()))
     if isinstance(x, (list, tuple)):
@@ -693,7 +698,9 @@ class ACopyTouchesNothing(unittest.TestCase):
         _submit(flow, Plan({}))
         _reach(flow, Plan({0: ['switch'], 1: ['Splash']}), TURN)
         other = flow.clone()
-        definitions = self._definitions(flow)
+        over = [id(turn) for turn in flow.log.turns]            # what the log keeps of the turns that are over:
+        definitions = self._definitions(flow) | set(over)        # events are data, and a copy shares them
+        self.assertTrue(len(over) >= 2 and all(a is b for a, b in zip(flow.log.turns, other.log.turns)))
         shared = self._mutable(flow, definitions) & self._mutable(other, definitions)
         self.assertEqual(shared, set())
         for player in flow.players:                                    # what is shared is the dex's and the move table's

@@ -1,4 +1,4 @@
-from main.pokemon import Pokemon
+from engine.events import EventMon
 from lib.const import *
 import time
 import os
@@ -103,13 +103,13 @@ class BattleLog:
         def trans(actor, event, target, val, logtype):
             log = None
             if actor:
-                if type(actor) is Pokemon:
+                if isinstance(actor, EventMon):                    # a Pokemon as an event tells of it
                     actor = actor.player.name + ' \'s ' + actor.name + ' '
                 else:
                     actor = actor.name + ' '
 
             if target:
-                if type(target) is Pokemon:
+                if isinstance(target, EventMon):
                     target = target.player.name + ' \'s ' + target.name
                 else:
                     target = target.name
@@ -702,7 +702,8 @@ class BattleLog:
         if self.loss_taken:
             return
         log = {'actor': actor, 'event': event, 'target': target, 'val': val, 'logType': type}
-        self.log.append(log)
+        self.log.append(log)                     # appended, and never changed from then on (a copy of the battle
+                                                 # shares it: ``engine.turn.TurnFlow.clone``)
         trans_log = self.translate(log)
         print('org_log:',log)
         print('trans_log:',trans_log)
