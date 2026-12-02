@@ -7,6 +7,7 @@ from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, Geni
 from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
+from engine.turn import IN_TURN, TURN, TurnFlow
 from lib.functions import *
 from lib.read_team import TIERS
 from ai.genius_ai.temperament import LEAGUE, STYLES
@@ -302,6 +303,9 @@ class Game:
         self.env.outlet(self.moves)
 
     def send(self, pid, move, in_turn=False):
+        """What a player's thread hands in (``Player.mainloop``).  An action of a turn or a lead is kept for
+        the flow to take (``_asked``); a switch inside the turn for ``_switch_in_turn``, or for
+        ``call_switch``.  A Z move is converted by the flow, not here.  Nothing handed in ends the game."""
         self.env.outlet(f'new move from {pid}:{move}')
         if not move:
             self.end = True
@@ -315,8 +319,6 @@ class Game:
                 self.append_move(pid,move)
         else:
             # use move
-            if move['type'] == ActionType.Z_Move:
-                move['item'] = gen_z_move(move['item'])
             self.append_move(pid,move)
 
     def reset_round(self):
@@ -325,7 +327,9 @@ class Game:
         self.move_exist_pid = -1
 
     def call_switch(self, player):
-        """U-turn and the like: ask ``player`` for the Pokémon that comes in, inside the turn."""
+        """The one switch the engine still asks for by calling back (Emergency Exit, ``Pokemon.damage``):
+        ask ``player`` for the Pokémon that comes in, inside the turn, and wait here for it.  The switches
+        the flow asks for as requests (U-turn, Roar, the Eject Button ...) are answered by ``_play``."""
         if sum(player.alive) <= 1:
             return
         player.signal(Signal.Switch_in_turn)
@@ -340,6 +344,68 @@ class Game:
         self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], self.switch_in_turn,
                                 check=False)
         self.switch_in_turn = []
+
+    def _play(self, flow, win_loss, game_id):
+        """Drive ``flow`` for this game until the battle is over.  Returns False when the game was ended while
+        the flow waited for an answer (``_finalize_aborted_round`` was called then, and the caller has nothing
+        left to do); True otherwise: a side lost, or the game was ended from outside while a turn was played
+        or between two rounds (the caller tells those apart).
+
+        What is asked for, and how: the leads and the replacements are asked for with ``Signal.Switch``, the
+        actions of a turn with ``Signal.Move``, and the answers are taken in the order the seats handed them
+        in, as this game always took them.  A switch the engine forces inside a turn is asked for as
+        ``call_switch`` asks (``Signal.Switch_in_turn``); when the game is ended while it is waited for, the
+        engine goes on without the switch.
+        """
+        while True:
+            request = flow.pending
+            if request is None:                            # a round just ended: go on, unless the game was ended
+                if flow.done or self.status == END:
+                    return True
+                self._drain_surrender_request()
+                flow.next_round()
+                request = flow.pending
+            if request.kind == IN_TURN:
+                action = self._switch_in_turn(request.seats[0])
+                if action is None:
+                    flow.served()                          # the game was ended: nobody switches
+                else:
+                    flow.submit({request.seats[0]: action}, request.id)
+                continue
+            self.reset_round()
+            actions = self._asked(request)
+            if actions is None:
+                self._finalize_aborted_round(win_loss, game_id)
+                return False
+            flow.submit(actions, request.id)
+
+    def _asked(self, request):
+        """Ask the seats of ``request`` for their answers and wait for them (a surrender asked for meanwhile is
+        seen to).  ``{pid: action}``, in the order the seats answered; None when the game was ended while it
+        waited."""
+        seats = set(request.seats)
+        sign = Signal.Move if request.kind == TURN else Signal.Switch
+        for pid in request.seats:
+            self.players[pid].signal(sign)
+        while True:
+            self._drain_surrender_request()
+            time.sleep(0.01)
+            if self.end:
+                return None
+            actions = dict((player.pid, move) for player, move in zip(self.round_players, self.moves))
+            if seats <= set(actions):
+                return dict((pid, action) for pid, action in actions.items() if pid in seats)
+
+    def _switch_in_turn(self, pid):
+        """Ask seat ``pid`` for the Pokémon that comes in, inside the turn, and wait for it as ``call_switch``
+        does.  The action, or None when the game was ended while it waited."""
+        self.players[pid].signal(Signal.Switch_in_turn)
+        while len(self.switch_in_turn) == 0:
+            if self.end:
+                return None
+            time.sleep(0.01)
+        action, self.switch_in_turn = self.switch_in_turn[0], []
+        return action
 
     def start(self):
         self.thread = Thread(target=self.mainloop, args=())
@@ -398,56 +464,15 @@ class Game:
             self.ended_outside = False
             self.env.reset()
 
-            # Match-up
-            self.moves = []
-            self.move_exist_pid = -1
-            self.players[0].signal(Signal.Switch)
-            self.players[1].signal(Signal.Switch)
-
-            while len(self.moves) < 2:
-                self._drain_surrender_request()
-                time.sleep(0.01)
-                if self.end:
-                    self._finalize_aborted_round(win_loss, game_id)
-                    return
-            done = self.utils.match_up(self.env, self.round_players, self.moves)
+            # The battle is engine/turn.py's (``TurnFlow``): the leads, the turns and the replacements,
+            # stopped at every request.  This game asks its players and hands their answers in (``_play``).
+            # Between two rounds the flow stops, and whether the battle goes on is decided here.
             self.reset_round()
-            # Mainloop
-            self.Round = 1
-            while not done and self.status!= END:
-                self._drain_surrender_request()
-                self.log.add(event='round', val=self.Round)
-                self.players[0].signal(Signal.Move)
-                self.players[1].signal(Signal.Move)
-                while len(self.moves) < 2:
-                    self._drain_surrender_request()
-                    time.sleep(0.01)
-                    if self.end:
-                        self._finalize_aborted_round(win_loss, game_id)
-                        return
-                done, to_switch = self.utils.step_turn(self, self.env, self.round_players, self.moves)
-                self.reset_round()
-
-                self.env.step(self.players, self.log)
-                while not done and len(to_switch) > 0:
-                    for player in to_switch:
-                        player.signal(Signal.Switch)
-                    while len(self.moves) < len(to_switch):
-                        self._drain_surrender_request()
-                        time.sleep(0.01)
-                        if self.end:
-                            self._finalize_aborted_round(win_loss, game_id)
-                            return
-
-                    if len(to_switch) < 2:
-                        self.round_players.append(self.players[1 - self.round_players[0].pid])
-                        self.moves.append(None)
-                    done, to_switch = self.utils.check_switch(self.env, self.round_players, self.moves)
-                    self.reset_round()
-                self.utils.finish_turn(self.env, self.players)
-
-                self.log.step_print()
-                self.Round += 1
+            self.flow = TurnFlow(self, self.env, self.players)
+            self.flow.stop_between_rounds = True
+            self.flow.begin()
+            if not self._play(self.flow, win_loss, game_id):
+                return              # given up or ended while an answer was waited for
 
             if self.ended_from_outside():
                 # while the turn was being played (a window that closed, a seat taken out,
