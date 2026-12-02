@@ -6,6 +6,16 @@
 
 ## 2026-12-02
 
+### #30 — A Pokemon that switched out keeps the dex's types to itself
+
+**换下过的宝可梦不再改图鉴的属性**（修复；没有对应的待修条目，是写架构重构的可复制内核时发现的）
+
+- 修复前的症状：一只宝可梦第二次上场之后，被 Trick-or-Treat 或 Forest's Curse 加了属性、或者用了 Burn Up 去掉属性，这个物种在图鉴里的属性就跟着变了，同一进程里之后建出来的这个物种的宝可梦一开始就是改过的属性。循环赛、服务器、采集这类连着打好几局的场合，一招就改了后面所有的对局。500 套预置队伍都没有这三招，所以基准和测试一直没碰到。
+- 原因：`Pokemon.reset`（宝可梦下场时调用）把图鉴条目的那份属性表直接给了它（`attr` 就是 `base_attr`），这三招又是原地改 `attr` 的。
+- 修复后：`reset` 给它一份自己的表，和构造函数一样。
+- 回归测试：`tests/test_engine_types.py`，5 个：加上或去掉的属性只留在这一只身上、图鉴不变；之后建的宝可梦从图鉴的属性开始；经引擎的回合走一遍，Trick-or-Treat 和 Burn Up 各一组。
+- 验证：L1。全套测试在 Python 3.10.21 和 3.7.12 上各 652 个通过（跳过 1 个），冒烟 1a、1b、2a、2b、3 通过；`ce71285` 的 16 份基线 24 条命令全部 `0 differ`。没有验证的：Windows。
+
 ### #29 — Port the rebuilt setup dialog to the web client, lay the page out for phones, and rule that UI changes reach both clients
 
 **网页客户端的对战设置追上桌面端，并且能在手机上用**（新功能加移植，修掉原待修清单第 92 条；给代理的规则也在这里改了。详细文档 [`WEB_CLIENT.md`](WEB_CLIENT.md)）
