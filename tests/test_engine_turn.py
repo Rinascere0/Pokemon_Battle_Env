@@ -258,6 +258,56 @@ def _same_from(flow, moves):
     return _walk(flow, Plan(moves)), _walk(other, Plan(moves))
 
 
+WALK_OF = ('the request', 'the events', 'what seat 0 sees', 'what seat 1 sees', 'what the engine keeps')
+
+
+def _apart(mine, its):
+    """``(place, here, there)``: the first place two frozen records differ and what each has there.  ``place``
+    is the way there, an index at each level ([] when the records are not both sequences).  ``here`` and
+    ``there`` are None when the records are the same; ``'<nothing>'`` when one of them ends where the other
+    goes on."""
+    place = []
+    while isinstance(mine, (tuple, list)) and isinstance(its, (tuple, list)):
+        first = next((i for i, (x, y) in enumerate(zip(mine, its)) if x != y), None)
+        if first is None:                                # the same as far as both go
+            if len(mine) == len(its):
+                return place, None, None
+            first = min(len(mine), len(its))
+            place.append(first)
+            if len(mine) < len(its):
+                return place, '<nothing>', its[first]
+            return place, mine[first], '<nothing>'
+        place.append(first)
+        mine, its = mine[first], its[first]
+    return place, mine, its
+
+
+def assert_same_walks(test, mine, its):
+    """Two walks of one battle are the same, stop by stop.
+    Not ``assertEqual``: two walks that differ are long sequences of nested tuples, and the diff it makes to
+    say so takes minutes (a copy that is broken looks like a test that never ends).  This says the stop, what
+    is kept there, and the first line that differs."""
+    if mine == its:
+        return
+    stop = next((i for i, (here, there) in enumerate(zip(mine, its)) if here != there), None)
+    if stop is None:
+        test.fail('the walks have %d and %d stops, the same as far as both go' % (len(mine), len(its)))
+    here, there = mine[stop], its[stop]
+    for what, a, b in zip(WALK_OF, here, there):
+        if a == b:
+            continue
+        place, x, y = _apart(a, b)
+        where = ''.join('[%d]' % i for i in place)
+        if x == '<nothing>' or y == '<nothing>':
+            test.fail('the walks part at stop %d (%r), in %s at %s: one ends there, the other goes on with %.900s'
+                      % (stop, here[0], what, where, repr(y if x == '<nothing>' else x)))
+        if x is None:
+            test.fail('the walks part at stop %d (%r), in %s: %.900s versus %.900s'
+                      % (stop, here[0], what, repr(a), repr(b)))
+        test.fail('the walks part at stop %d (%r), in %s at %s: %.900s versus %.900s'
+                  % (stop, here[0], what, where, repr(x), repr(y)))
+
+
 class WhereItStops(unittest.TestCase):
 
     @quiet
@@ -444,42 +494,42 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
     @quiet
     def test_at_the_leads(self):
         mine, its = _same_from(_battle(FODDER, FODDER).flow, {0: ['Tackle', 'Bubble'], 1: ['Splash', 'Tackle']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         self.assertGreater(len(mine), 20)
 
     @quiet
     def test_in_an_ordinary_turn(self):
         flow = _battle(SWEEPER, FODDER).flow
         _reach(flow, Plan({}), TURN)
-        self.assertEqual(*_same_from(flow, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']}))
+        assert_same_walks(self, *_same_from(flow, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']}))
 
     @quiet
     def test_in_the_middle_of_a_turn_u_turn(self):
         flow = _battle(TURNER, FODDER).flow
         _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
         mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         self.assertEqual([request for request, *_ in mine[:2]], [(IN_TURN, (0,)), (TURN, (0, 1))])
 
     @quiet
     def test_in_the_middle_of_a_turn_roar_and_the_eject_button(self):
         flow = _battle(ROARER, FODDER).flow
         _reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN)
-        self.assertEqual(*_same_from(flow, {0: ['Protect', 'Earthquake'], 1: ['Splash', 'Tackle']}))
+        assert_same_walks(self, *_same_from(flow, {0: ['Protect', 'Earthquake'], 1: ['Splash', 'Tackle']}))
         flow = _battle(CHASER, EJECT).flow
         _reach(flow, Plan({0: ['Pursuit'], 1: ['switch']}), IN_TURN)
-        self.assertEqual(*_same_from(flow, {0: ['Pursuit'], 1: ['switch', 'Splash']}))
+        assert_same_walks(self, *_same_from(flow, {0: ['Pursuit'], 1: ['switch', 'Splash']}))
 
     @quiet
     def test_at_one_replacement_and_at_two(self):
         flow = _battle(SWEEPER, FODDER).flow
         _reach(flow, Plan({0: ['Earthquake'], 1: ['Splash']}), REPLACE)
         mine, its = _same_from(flow, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         self.assertEqual([request for request, *_ in mine[:2]], [(REPLACE, (1,)), (TURN, (0, 1))])
         flow = _battle(BOOMER, FODDER).flow
         _reach(flow, Plan({0: ['Explosion'], 1: ['Splash']}), REPLACE)
-        self.assertEqual(*_same_from(flow, {0: ['Protect', 'Toxic'], 1: ['Splash', 'Tackle']}))
+        assert_same_walks(self, *_same_from(flow, {0: ['Protect', 'Toxic'], 1: ['Splash', 'Tackle']}))
 
     @quiet
     def test_at_a_replacement_that_faints_on_the_rocks(self):
@@ -487,7 +537,7 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
         flow.players[1].pkms[1].HP = 1
         _reach(flow, Plan({0: ['Stealth Rock', 'Earthquake'], 1: ['Splash']}), REPLACE)
         mine, its = _same_from(flow, {0: ['Ice Shard'], 1: ['Splash']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         self.assertEqual([request for request, *_ in mine[:3]], [(REPLACE, (1,)), (REPLACE, (1,)), (TURN, (0, 1))])
 
     @quiet
@@ -497,7 +547,7 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
         flow.stop_between_rounds = True
         flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
         mine, its = _same_from(flow, {0: ['Brave Bird'], 1: ['Splash']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         self.assertGreater(len(mine), 20)
         self.assertEqual(mine[0][0], (TURN, (0, 1)))                  # the copy opens the next round like the battle
 
@@ -518,7 +568,7 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
         _reach(flow, Plan({}), TURN)
         flow.players[1].get_pivot().HP = 250
         mine, its = _same_from(flow, {0: ['Earthquake', 'Ice Shard'], 1: ['Splash', 'Flail']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
         happened = [(actor, event) for actor, event, _, _, _ in mine[1][1]]     # the events of the first turn
         hit = happened.index((('mon', 1, 0), 'lost'))
         self.assertLess(hit, happened.index((('seat', 1), 'withdraw')))
@@ -577,7 +627,7 @@ class ACopyTouchesNothing(unittest.TestCase):
         other = flow.clone()
         _walk(other, Plan(moves), limit=40)
         self.assertEqual(_picture(flow), before)                       # not the teams, not the log, not the generator
-        self.assertEqual(_walk(flow, Plan(moves)), _walk(twin, Plan(moves)))   # and it goes on as it would have
+        assert_same_walks(self, _walk(flow, Plan(moves)), _walk(twin, Plan(moves)))   # and it goes on as it would have
 
     @quiet
     def test_a_copy_shares_the_definitions_of_the_data_and_nothing_else(self):
@@ -663,7 +713,7 @@ class HowACopyIsMade(unittest.TestCase):
         for mine, twin in zip(flow.players, other.players):
             self.assertEqual([type(pkm) for pkm in twin.pkms], [type(pkm) for pkm in mine.pkms])
         mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
-        self.assertEqual(mine, its)
+        assert_same_walks(self, mine, its)
 
 
 class NothingChanges(unittest.TestCase):
