@@ -205,7 +205,7 @@ class BattleEnv:
 
 要点：
 
-- **不能用 `BattleLog`，但它的两个副作用必须保留。** `BattleLog.translate` 在记录特性日志时把 `ability_revealed` 置为真（`main/log.py:107`），在翻译到 `lost!` 时记下败者（`main/log.py:173`）。换成一个只收集结构化事件的日志类，这两处照抄，否则对方的特性永远显示为未知、对局也判断不出结束。
+- **不能用 `BattleLog`，但它的两个副作用必须保留。** `BattleLog.translate` 在记录特性日志时把 `ability_revealed` 置为真（`main/log.py:107`），在翻译到 `lost!` 时记下败者（`main/log.py:173`）。换成一个只收集结构化事件的日志类，这两处照抄，否则对方的特性永远显示为未知、对局也判断不出结束。（2026-12-02 起不用照抄了：架构重构阶段 2d 把这两个标记交给引擎自己在 `engine/events.py` 的 `emit` 里做，什么样的日志都一样，见 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 7.3 节。）
 - **日志换成结构化事件流。** 引擎每回合产生约 9 条 `(actor, event, target, val, type)` 事件。保留它们既是历史的来源（见 5.1），也取代竞技场里靠正则匹配文本统计"无效出招"的做法。
 - **关掉 print。** 引擎模块里有几十处 `print`。像 `ai/smart_ai/sim.py` 的 `Sandbox` 那样在模块名字空间里放一个空函数盖住内置的 `print` 即可，不用改引擎。
 - **随机数。** 引擎用的是模块级的 `random`。一个进程里跑多个对局时它们共享一条随机数流，训练时无所谓；要单独复现某一局，就在每次 `step` 前后把这个名字换成该对局自己的 `random.Random` 对象（`Sandbox` 的做法，因为 `step` 是同步的，不会交错）。另外 `Game(mode='test')` 的构造函数会为 Genius 抽性格而消耗随机数，种子要在构造之后再设。

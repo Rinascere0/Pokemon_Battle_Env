@@ -145,6 +145,7 @@ EOF
 - `Game.mainloop`（`main/game.py`）也一次一个请求地驱动它（`Game._play`）：每个请求给自己的玩家发信号、等他们交进来，把答复按交来的次序交给流程；线程、信号、轮询和“对局结束了没有”是它自己的。
 - `play_turn`（`ai/smart_ai/sim.py`）和引擎的测试调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把模拟层换成副本之后删。
 - 引擎不回调对局：Emergency Exit 的换人也是流程的请求，在引擎下一个停下来的地方问（招式结算完之后、回合末的效果之后、把它换上来的换人之后）。`tests/test_engine_exit.py` 守着时机（多段攻击的每一段和附加效果都落在它身上，然后才换），`tests/test_engine_turn.py` 的 `EmergencyExitAsARequest` 守着请求和几处换人相遇时的次序。
+- 引擎只经 `engine/events.py` 的 `emit` 报告事件，日志是什么由驱动给。日志只管记和渲染：特性公告了就是公开的、谁输了，这两件事是引擎在 `emit` 里做的（`Pokemon.ability_revealed`、`Env.loser`；`log.loser` 从场地读）。`tests/test_engine_report.py` 守着：日志的文本不改对局，不做任何标记的日志和什么都不记的模拟对局照样有这两个标记（模拟对局的落在它自己的副本和场地上），认输的那一条记下之后才定输家（等价工具靠这个次序取到最后一条事件），引擎的文件里没有直接调日志的 `add`。
 
 改了流程：
 
