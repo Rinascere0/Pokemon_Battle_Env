@@ -641,7 +641,7 @@
 ### 103. Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机
 
 - 症状：这几招打中、对方场上的宝可梦被换下之后，引擎去问挨招的一方下一只上谁，和 U-turn 之后问使用者一样。规则上这几招换上来的是随机的，轮不到被换下的一方选；自己走的招式（U-turn、Volt Switch、Baton Pass）才由使用者挑。
-- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支。阶段 2a 之前都是 `game.call_switch(target.player)`，几个对局驱动里的同名方法照着做；现在是 `return Switch(target.player.pid)`，对局流程（`engine/turn.py`）拿到它之后去问挨招的一方：`BattleEnv` 当场调它的回调，等在原地的驱动（`Game.mainloop`、`SimGame`）经 `Utils.step_turn` 调各自的 `call_switch`。问的还是挨招的一方，这一点没有变。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
+- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支。阶段 2a 之前都是 `game.call_switch(target.player)`，几个对局驱动里的同名方法照着做；现在是 `return Switch(target.player.pid)`，对局流程（`engine/turn.py`）拿到它之后去问挨招的一方：`BattleEnv` 当场调它的回调；线程版（`Game.mainloop`）把请求变成给自己玩家的信号（`Game._switch_in_turn`，阶段 2b）；策略 AI 的模拟层（`SimGame`）经 `Utils.step_turn` 调它的 `call_switch`。问的还是挨招的一方，这一点没有变。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
 - 规则：Roar、Whirlwind、Dragon Tail、Circle Throw：对方随机换上一只（对方有 Suction Cups 这类效果拦着，或者没有别的能上场的宝可梦时无效）。
 - 影响：被换下的一方等于自己挑一只上来，比规则里强。人机、联机、竞技场和训练里都会遇到。预置队伍里带这四招之一的共 118 套（2026-12-01 的 500 套：OU 12、Ubers 89、UU 17；原有的 51 套里是 008、012 两套）。分招计：Roar 51 套，Whirlwind 37 套，Dragon Tail 42 套（都是 Ubers），三者有重叠；Circle Throw 没有。策略 AI 在副本里回放这几招时，也是按"对方来挑"算的。
 - 连带：[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 4.1、7 节把“随机强制换人”列为独立规则修复：内核提取先保留旧选择语义，结构验收通过后另开 PR 修复并建立新基线。Eject Button、Red Card 换上来的该由谁挑，动手时一并对照规则。

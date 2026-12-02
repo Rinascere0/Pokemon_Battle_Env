@@ -142,14 +142,15 @@ EOF
 一个回合怎么走只写在 `engine/turn.py` 的 `TurnFlow` 里：显式的状态机，停在每一个要人决策的地方，任一时刻可以 `clone()`。三种驱动走的都是它，所以改了它就是动了所有的对局：
 
 - `BattleEnv`（`ai/neural/env.py`）一次一个请求地驱动它；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。
-- `Game.mainloop`（`main/game.py`）和 `play_turn`（`ai/smart_ai/sim.py`）调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。回合以外的事（一轮一轮往下走、补位、线程和轮询）还是它们自己的，[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把它们接到流程上之后就删。
+- `Game.mainloop`（`main/game.py`）也一次一个请求地驱动它（`Game._play`）：每个请求给自己的玩家发信号、等他们交进来，把答复按交来的次序交给流程；线程、信号、轮询和“对局结束了没有”是它自己的。
+- `play_turn`（`ai/smart_ai/sim.py`）和引擎的测试调 `Utils.step_turn`：一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。[`../plans/ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 把模拟层换成副本之后删。
 - 引擎里只剩一处回调：Emergency Exit 在伤害落下的地方当场换人（`Pokemon.damage`）。
 
 改了流程：
 
-- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；`step_turn` 打的回合和流程打的相同；引擎的流程、训练环境和 `Utils` 里没有生成器，引擎只为一处换人回调。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍）。
+- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；`step_turn` 打的回合和流程打的相同；Z 招式只转换一次；线程版对局把答复按交来的次序交给流程、对局结束了就不再等，`main/game.py` 里除了那一处回调不打对局；引擎的流程、训练环境和 `Utils` 里没有生成器，引擎只为一处换人回调。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍；阶段 2b 加进来的用例在 3.12 上另跑过十遍）。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致（竞技场用自己那一套：`Game(mode='test')`、真实的 `BattleLog`、模块的 `random`），必须通过。
-- 线程版的 `Game.mainloop` 有一部分自动对照，`tests/test_equivalence.py` 里带着：固定的场景用 `BattleEnv` 取得的动作在真实的线程版对局上再打一遍（`Game.mainloop` 在它的线程里，每个座位一个线程），每个决策点的观测、掩码、事件和动作都要和 `BattleEnv` 的那一局相同；消息也一样（下一条）。它只覆盖固定的场景，不是语料：冒烟 3 照跑。
+- 线程版和新内核对得上：`tests/test_engine_turn.py` 的 `TheThreadedGame`。同队伍、同种子、同动作，`Game.mainloop`（带着它的线程）打出来的，和 `BattleEnv` 驱动流程打出来的，每个决策点的观测、掩码、动作和事件都相同，结局也相同：是打完的那 11 个固定场景（U-turn、被 Roar 换下、Mega 加 Z 招、双方补位、踩钉子补位再倒下、策略 AI 打的一局等）。它只覆盖固定的场景，不是语料：基线里线程版的样本（`ui/messages`，认输、重赛、断线都在里面）每一批都要验，冒烟 3 照跑。
 - 基线里的对局是旧玩家打出来的，回合内被强制的换人（U-turn、Roar、Eject Button、多段攻击中途的换人）在里面出现得不多。改了流程里这些地方，另外拿手写的场景在新旧两棵树上对照：每个场景、每个种子，两边每个停下来的地方的事件、战报文本和状态都要相同（阶段 2a 用的是 43 个场景、种子 1 到 14，脚本没有进仓库，记在方案 7.3 节）。
 
 ### 5.6 工具和命令行
