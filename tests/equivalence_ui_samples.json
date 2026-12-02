@@ -1,0 +1,68 @@
+{
+  "format": "pbe-equivalence-ui",
+  "what": "The fixed samples of what the clients of a battle are sent (docs/plans/EQUIVALENCE_TOOL.md, section 5). Each game is a scenario of equivalence_scenarios.json, played by the threaded game (Game.mainloop) with the actions BattleEnv took; the games of one sample follow each other on the same seats, as after a rematch. 'give_up' is [side, round]: that side gives up at its first move of that round. 'again' is a client that loses its line after its third ask, before it answered ('asked') or after ('answered'), and is given that ask again when it comes back. 'shows' is what tests/test_equivalence.py reads back from the sample.",
+  "features": {
+    "lead_asked": "a client is asked for its lead",
+    "move_asked": "a client is asked for a move",
+    "mega": "a Mega Evolution",
+    "zmove": "a Z move",
+    "in_turn": "a switch asked for inside the turn",
+    "both_replacement": "both sides bring in a Pokemon for one that fainted, one after the other",
+    "replacement_faints": "a Pokemon brought in faints at once: the side is asked again",
+    "forfeit": "a client gives up",
+    "end": "a client is told that the battle is over",
+    "rematch": "a next game on the same seats",
+    "offline": "a client loses its line",
+    "asked_again": "the client that comes back is given the ask again",
+    "answered_first": "it had answered before its line went"
+  },
+  "samples": {
+    "opening_moves_switch": {
+      "shows": ["lead_asked", "move_asked", "end"],
+      "what": "the opening (both leads), moves of every kind, a switch of a side's own, the end",
+      "games": [{"scenario": "voluntary_switch"}]
+    },
+    "mega_z": {
+      "shows": ["mega", "zmove"],
+      "what": "Mega Evolution and a Z move",
+      "games": [{"scenario": "mega_z"}]
+    },
+    "in_turn_switch": {
+      "shows": ["in_turn"],
+      "what": "a switch made inside the turn (U-turn)",
+      "games": [{"scenario": "u_turn"}]
+    },
+    "both_replacement": {
+      "shows": ["both_replacement"],
+      "what": "both sides bring in a Pokemon for one that fainted",
+      "games": [{"scenario": "both_replacement"}]
+    },
+    "hazard_faint": {
+      "shows": ["replacement_faints"],
+      "what": "a Pokemon that faints to an entry hazard as it comes in, and the one brought in after it",
+      "games": [{"scenario": "hazard_faint"}]
+    },
+    "surrender": {
+      "shows": ["forfeit", "end"],
+      "what": "a side gives up in round 5: the line of the log, the end, the rematch offered",
+      "games": [{"scenario": "voluntary_switch", "give_up": [1, 5]}]
+    },
+    "rematch": {
+      "shows": ["end", "rematch"],
+      "what": "a battle to its end, and the next one on the same seats",
+      "games": [{"scenario": "short_game"}, {"scenario": "u_turn"}]
+    },
+    "reconnect_asked": {
+      "shows": ["offline", "asked_again"],
+      "what": "a client loses its line while it is asked for a move and comes back: the ask is sent again",
+      "games": [{"scenario": "voluntary_switch"}],
+      "again": {"seat": 1, "after": "asked"}
+    },
+    "reconnect_answered": {
+      "shows": ["offline", "asked_again", "answered_first"],
+      "what": "a client loses its line after it answered and comes back: the ask is sent again",
+      "games": [{"scenario": "voluntary_switch"}],
+      "again": {"seat": 1, "after": "answered"}
+    }
+  }
+}
