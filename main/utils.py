@@ -6,7 +6,7 @@ from lib.functions import *
 from lib.read_team import *
 from lib.const import *
 
-from engine.turn import AFTER_EFFECT, AFTER_HIT, AbilityBack, MoveFrame, PursuitTail, Switch, SwitchTail, TurnFlow
+from engine.turn import AFTER_EFFECT, AFTER_HIT, AbilityBack, MoveFrame, PursuitTail, Switch, SwitchTail, TurnFlow, UsersOwn
 from main.player import Player
 from main.env import Env
 from main.log import BattleLog
@@ -668,9 +668,10 @@ class Utils:
             if user.alive:
                 # The move is over and the user is replaced: what comes in (Intimidate,
                 # Trace) and the player choosing it must meet the foe's real ability, not
-                # the one Mold Breaker ignored
+                # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
+                # the foe out over this move: UsersOwn.)
                 target.ability = target.current_ability
-                return Switch(user.player.pid, after)
+                return UsersOwn(user.player.pid, after)
 
         elif move['name'] in ['Dragon Tail', 'Circle Throw']:
             if target.can_force_switch() and target.alive:

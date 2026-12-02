@@ -49,11 +49,11 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 
 - **引擎**：`main/pokemon.py` 的 `Pokemon`（一只宝可梦的状态和规则分支）、`main/env.py` 的 `Env`（天气、场地、双方的场地条件）、`main/utils.py` 的 `Utils`（招式的结算：`use_move` → 优先度和出手顺序 → `resolve_move` / `effect_move` / `calc_dmg`，以及换人；回合流程不在这里，见下一条）。规则大多是按招式名、特性名、道具名比较的字符串分支，就写在这几个大文件里（`effect_move`、`calc_dmg` 各四百多行）。
 - **日志**：引擎的每一条输出都走 `main/log.py` 的 `BattleLog.add`：拼文本、`print` 两行、推给界面或服务器、再 `sleep(latency)`（默认 0.2 秒）。所以线程版的一局要一分钟上下，无界面的工具把它关掉或者换掉。
-- **对局流程**只写了一份：`engine/turn.py` 的 `TurnFlow`，显式的状态机，停在每一个要人决策的地方（选首发、出招、倒下后的补位，以及回合内被强制的换人：U-turn、Roar、Eject Button 这类）。它里面没有生成器、线程和等待，引擎走到哪一步是数据，所以等着答案的对局随时可以 `clone()`：副本和本体各自往下走，结果相同，互不牵动。改流程只改这里。三种驱动都走它，区别在谁来推：
+- **对局流程**只写了一份：`engine/turn.py` 的 `TurnFlow`，显式的状态机，停在每一个要人决策的地方（选首发、出招、倒下后的补位，以及回合内被强制的换人：U-turn、Roar、Eject Button 这类，和带 Emergency Exit 的宝可梦被打到一半血以下）。它里面没有生成器、线程和等待，引擎走到哪一步是数据，所以等着答案的对局随时可以 `clone()`：副本和本体各自往下走，结果相同，互不牵动。改流程只改这里。三种驱动都走它，区别在谁来推：
   - `BattleEnv`（`ai/neural/env.py`，训练环境，给定队伍、种子和动作序列就完全确定）一次一个请求地推它，接口没变。基准和多数测试用的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，只带着竞技场自己的东西：`Game(mode='test')`、真实的 `BattleLog`、座位自己发队伍、从模块的 `random` 取数、计时和决策记录。
   - `Game.mainloop`（`main/game.py`，线程加轮询，界面和联机用）也一次一个请求地推它（`Game._play`）：每个请求照旧给自己的玩家发信号、等他们交进来，再把答复按交来的次序交给流程。轮与轮之间流程停下，继不继续由对局决定（认输、窗口关了、连打几局）。线程、信号和轮询是它的，对局流程不是。
   - `play_turn`（`ai/smart_ai/sim.py`，在克隆体上回放一个回合）和引擎的测试是等着不走的那种驱动：它们调 `Utils.step_turn`，那是一层壳，把一个回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复。阶段 3 把模拟层换成 `clone()` 加 `step()` 之后删。
-  - 引擎里还剩一处回调：Emergency Exit 在伤害落下的地方就换人（`Pokemon.damage`；伤害可能来自任何一段效果的中间，把它改成请求是后面一批的事）。驱动方要当场答复；副本按没有回调的 `BattleEnv` 的规矩办，替补里第一只还活着的上。
+  - 引擎不回调对局要换人，换人都是流程的请求。Emergency Exit 的伤害可能落在任何一段效果的中间，所以 `Pokemon.damage` 只做记号（`to_give_way`），流程在引擎下一个停下来的地方问：招式结算完之后（多段攻击的每一段、附加效果都落在它身上）、回合末的效果之后、把它换上来的那次换人之后。规则上几处换人相遇时谁先谁后（U-turn、Roar、逃出包带）写在 `TurnFlow._exits_first`；测试在 `tests/test_engine_turn.py` 的 `EmergencyExitAsARequest` 和 `tests/test_engine_exit.py`。
 
   发队伍之前先定分级（`Game.give_tier`）只有线程版每局都做；`SyncGame` 只在有玩家自己选队伍时做，另外两处拿到的队伍是给定的。
 - **玩家**：抽象基类 `Player`（`main/player.py`，`gen_action` / `gen_switch`，每个玩家一个线程）。实现有 `AlphaPlayer` / `BetaPlayer`（`lib/tool.py`、`lib/tool2.py`，各带一份伤害公式和相性表）、`RandomPlayer`、`SmartPlayer`（`ai/smart_ai`）、`GeniusPlayer`（`ai/genius_ai`，继承 `SmartPlayer`）、`NetPlayer`（`ai/neural/player.py`），以及人类用的 `myPlayer`（`main/ui_player.py`）。`1p` 和 `test` 模式的电脑对手由 `main/game.py` 的 `build_ai()` 决定：不指定时用 `AI_LEVEL`（默认 `genius`），对局也可以用 `Game(mode=…, ai_level=…)` 指定；`1p` 的开局设置对话框让玩家在 `AI_LEVELS`（genius、smart、alpha、random）里选。玩家类用 `team_tiers()` 说出自己对分级的要求（按编号指定的预置队伍，或者给随机队伍选的分级），`random_preset_team()` 从对局定下的 `team_tier` 里抽。

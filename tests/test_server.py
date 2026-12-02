@@ -638,8 +638,8 @@ class LeavingMidBattleTests(unittest.TestCase):
         self.assertEqual([player.name for player in game.players], ['bob'])
 
     def test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over(self):
-        """U-turn and the like: the engine asks a seat for its next Pokémon inside the turn
-        (``Game.call_switch``) and waits for it.  When the battle ends meanwhile (a surrender,
+        """U-turn and the like: the turn flow asks a seat for its next Pokémon inside the turn and the
+        game waits for it (``Game._switch_in_turn``).  When the battle ends meanwhile (a surrender,
         a window that closes), the seat's thread hands nothing in: the thread of the battle
         used to wait for ever, and so did every process that had started such a battle."""
         game, server, seats = self.battle()
@@ -647,7 +647,7 @@ class LeavingMidBattleTests(unittest.TestCase):
 
         def ask():
             with _quiet():
-                game.call_switch(game.players[0])
+                game._switch_in_turn(0)
             back.set()
         asker = threading.Thread(target=ask, daemon=True)
         asker.start()

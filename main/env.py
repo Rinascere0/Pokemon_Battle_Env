@@ -75,6 +75,11 @@ class Env:
         # {'electricterrain': 0, 'grassyterrain': 0, 'mistyterrain': 0, 'psychicterrain': 0}
         self.air_lock = False
 
+        # How many times in this battle damage marked a Pokemon with Emergency Exit (``Pokemon.damage``).
+        # The turn flow compares it with what it saw last and looks for a Pokemon that has to give way
+        # only when it moved.
+        self.marks = 0
+
     def set_weather(self, weather, item, log):
         if weather == 'hail' and item == 'Icy Rock' or weather == 'sunnyday' and item == 'Heat Rock' or weather == 'Sandstorm' and item == 'Smooth Rock' or weather == 'RainDance' and item == 'Damp Rock':
             turn = 8

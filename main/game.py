@@ -304,8 +304,8 @@ class Game:
 
     def send(self, pid, move, in_turn=False):
         """What a player's thread hands in (``Player.mainloop``).  An action of a turn or a lead is kept for
-        the flow to take (``_asked``); a switch inside the turn for ``_switch_in_turn``, or for
-        ``call_switch``.  A Z move is converted by the flow, not here.  Nothing handed in ends the game."""
+        the flow to take (``_asked``); a switch inside the turn for ``_switch_in_turn``.  A Z move is
+        converted by the flow, not here.  Nothing handed in ends the game."""
         self.env.outlet(f'new move from {pid}:{move}')
         if not move:
             self.end = True
@@ -326,25 +326,6 @@ class Game:
         self.moves = []
         self.move_exist_pid = -1
 
-    def call_switch(self, player):
-        """The one switch the engine still asks for by calling back (Emergency Exit, ``Pokemon.damage``):
-        ask ``player`` for the Pokémon that comes in, inside the turn, and wait here for it.  The switches
-        the flow asks for as requests (U-turn, Roar, the Eject Button ...) are answered by ``_play``."""
-        if sum(player.alive) <= 1:
-            return
-        player.signal(Signal.Switch_in_turn)
-        while len(self.switch_in_turn) == 0:
-            if self.end:
-                # The battle was given up or ended while the choice was waited for: the
-                # player's thread hands nothing in then, and this thread used to wait for
-                # ever (and so did every process that had started the battle).
-                return
-            time.sleep(0.01)
-        self.switch_in_turn.append(None)
-        self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], self.switch_in_turn,
-                                check=False)
-        self.switch_in_turn = []
-
     def _play(self, flow, win_loss, game_id):
         """Drive ``flow`` for this game until the battle is over.  Returns False when the game was ended while
         the flow waited for an answer (``_finalize_aborted_round`` was called then, and the caller has nothing
@@ -353,9 +334,9 @@ class Game:
 
         What is asked for, and how: the leads and the replacements are asked for with ``Signal.Switch``, the
         actions of a turn with ``Signal.Move``, and the answers are taken in the order the seats handed them
-        in, as this game always took them.  A switch the engine forces inside a turn is asked for as
-        ``call_switch`` asks (``Signal.Switch_in_turn``); when the game is ended while it is waited for, the
-        engine goes on without the switch.
+        in, as this game always took them.  A switch the engine forces inside a turn (U-turn, Emergency Exit
+        ...) is asked for with ``Signal.Switch_in_turn``; when the game is ended while it is waited for, the
+        engine goes on without the switch.  The engine calls nothing back: every switch is a request.
         """
         while True:
             request = flow.pending
@@ -397,8 +378,8 @@ class Game:
                 return dict((pid, action) for pid, action in actions.items() if pid in seats)
 
     def _switch_in_turn(self, pid):
-        """Ask seat ``pid`` for the Pokémon that comes in, inside the turn, and wait for it as ``call_switch``
-        does.  The action, or None when the game was ended while it waited."""
+        """Ask seat ``pid`` for the Pokémon that comes in, inside the turn, and wait for it.  The action, or
+        None when the game was ended while it waited."""
         self.players[pid].signal(Signal.Switch_in_turn)
         while len(self.switch_in_turn) == 0:
             if self.end:
