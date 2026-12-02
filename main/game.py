@@ -8,6 +8,7 @@ from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
 from engine.turn import IN_TURN, TURN, TurnFlow
+from engine.events import emit
 from lib.functions import *
 from lib.read_team import TIERS
 from ai.genius_ai.temperament import LEAGUE, STYLES
@@ -253,7 +254,7 @@ class Game:
         if uid < 0 or uid >= len(self.players):
             return
         player = self.players[uid]
-        self.log.add(actor=player, event='surrender')
+        emit(self.log, actor=player, event='surrender')
         self.status = END
         self.end = True
         for p in self.players:

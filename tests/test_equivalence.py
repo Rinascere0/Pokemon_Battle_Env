@@ -429,9 +429,9 @@ class Recording(unittest.TestCase):
         self.assertEqual([row[4] for row in log.rows], [logType.common] * 2)     # the log got its own default
         self.assertIs(log.rows[0][0], mon)
         self.assertEqual(texts, [mon, 3])
-        log.loser = 'One'
+        log.loss_taken = True                  # the log says it has taken the loss of the battle
         log.add(event='anything', type=logType.env)
-        self.assertEqual(tap.take(), [])           # nothing is recorded once the loser is named ...
+        self.assertEqual(tap.take(), [])           # nothing is recorded once the log has taken a loss ...
         self.assertEqual(log.rows[-1][4], logType.env)   # ... but the log is told all the same
         self.assertEqual(tap.take(), [])
 

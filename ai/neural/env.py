@@ -140,30 +140,37 @@ def since(log, position):
 class EventLog:
     """What ``BattleLog`` is to the engine, without the text.
 
-    ``BattleLog.translate`` has two side effects the game depends on, and both are
-    kept here: an ability that is announced marks its Pokemon's ability as
-    revealed, and the first ``lose`` / ``surrender`` event names the loser (after
-    which nothing more is recorded).  The events are kept as
-    ``(actor, event, target, val, type)`` tuples, one list per turn.
+    The events are kept as ``(actor, event, target, val, type)`` tuples, one list per
+    turn (``turn``: the turn being played, ``turns``: the turns before it); the loss is the
+    last event kept, and nothing is kept once it was.  The log changes nothing of the game:
+    the two facts that used to be made in ``BattleLog.translate`` and were repeated here (an
+    ability that is announced marks its Pokemon's ability as revealed; the first ``lose`` /
+    ``surrender`` names the loser) are the engine's now (``engine/events.py``).  ``game`` is
+    the shell the battle is played in: ``loser`` is read off its field.
     """
     latency = 0
 
-    def __init__(self):
+    def __init__(self, game):
+        self.game = game
         self.reset()
 
+    @property
+    def loser(self):
+        """The name of the side that lost, ``None`` until one did (``Env.loser``)."""
+        return self.game.env.loser
+
     def reset(self, players=()):
-        self.loser = None
         self.turn = []           # events of the turn being played
         self.turns = []          # the lists of the turns before it
+        self.loss_taken = False  # the loss is the last event kept: the loser is named on the field before it
+                                  # arrives, so the log keeps the count itself
 
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
-        if self.loser is not None:
+        if self.loss_taken:
             return
         self.turn.append((actor, event, target, val, type))
-        if type == logType.ability and actor is not None:
-            actor.ability_revealed = True
-        elif event in ('lose', 'surrender') and self.loser is None:
-            self.loser = actor.name
+        if event == 'lose' or event == 'surrender':
+            self.loss_taken = True
 
     def step_print(self):
         self.turns.append(self.turn)
@@ -253,7 +260,7 @@ class BattleEnv:
         game.game_nums = 1
         game.env.outlet = _noop                    # the engine's reports go nowhere
         self.game = game
-        self.log = EventLog() if log is None else log
+        self.log = EventLog(game) if log is None else log
         game.log = self.log
         game.utils.log = self.log
         game.call_switch = self._call_switch       # how Utils.step_turn serves a switch of a turn it plays through
