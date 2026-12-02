@@ -1157,7 +1157,9 @@ class Pokemon:
             for vstatus in self.vstatus:
                 self.vstatus[vstatus] = 0
 
-            self.attr = self.base_attr
+            # a list of its own: ``base_attr`` is the dex's, and a move that adds or removes a type
+            # (Trick-or-Treat, Burn Up) edits ``attr`` in place
+            self.attr = copy.deepcopy(self.base_attr)
 
             if self.status == 'tox':
                 self.status_turn = 1
