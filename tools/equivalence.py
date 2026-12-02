@@ -409,8 +409,12 @@ class EventTap:
     ``log`` is the log the engine writes to (``BattleLog`` or ``EventLog``); its ``add``
     is replaced on the object, so that everything holding the log goes through here.
     The original ``add`` still runs first of all: what it does besides recording (the
-    text, the two marks the game depends on) is not touched.  ``text_of(raw)`` gives the
-    text the battle log makes of the event, or ``None`` when the log makes none.
+    text) is not touched.  The two marks the game depends on are the engine's, made
+    around this call (``engine.events.emit``): an announced ability is revealed before
+    the log is called, and the loser is named on the field right after the log was told
+    of the loss, so that every log records that last event and this tap takes it.
+    ``text_of(raw)`` gives the text the battle log makes of the event, or ``None`` when
+    the log makes none.
     """
 
     def __init__(self, log, text_of=None):
