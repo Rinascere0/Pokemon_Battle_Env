@@ -18,7 +18,7 @@
 
 ## 怎么用
 
-都从仓库根目录运行，用 Python 3.12：
+都从仓库根目录运行，使用 Python 3.12.x（与根目录 README 和代理验收要求一致）；先核实版本和依赖：
 
 ```bash
 python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100

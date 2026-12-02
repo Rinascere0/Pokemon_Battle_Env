@@ -17,6 +17,10 @@
 - 还没有做的：状态变成纯数据（副本不再复制引擎的对象）；抽出纯函数的查询。`TurnFlow.clone()` 现在只有测试在用，策略 AI 的模拟层还是它自己的轻量复制。
 - 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。
 
+## 2026-12-03
+
+- #41：完善代理的阶段交付规范，区分阶段门禁与最终合并门禁，明确修复预算、Git 授权、验证证据复用、跳过测试与人工验收状态，以及可恢复 Checkpoint 的保留和恢复要求；统一 Python 3.12.x 指引并新增 `.python-version`，保留主分支已有迁移和验证记录。纠正文档中的合并目标和 `.gitignore` 说明，修复原 `PENDING_ISSUES.md` 第 101 条。L0 文档改动，Python 3.12.3 检查 186 个本地链接目标通过，diff 检查通过；未重跑应用测试。
+
 ## 2026-12-02
 
 ### #39 — The engine tells what happened through one door; the two marks the log made are the engine's (phase 2d of the refactor)

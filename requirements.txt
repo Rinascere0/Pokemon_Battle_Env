@@ -1,4 +1,4 @@
-# Pokemon_Battle_Env — main-flow dependencies (Python 3.12)
+# Pokemon_Battle_Env — main-flow dependencies (Python 3.12.x required for development and validation)
 #
 # Only packages required by the main entry flow (run.py -> main/*).
 # The AI under ai/ needs numpy and torch as well (docs/ai/DNN_AI.md); the tests
