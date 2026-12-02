@@ -142,7 +142,7 @@ class AnEventIsData(unittest.TestCase):
         told = [(event[0], event[1]) for event in _events(env.log) if event[1] == 'intimidate']
         gyarados = EventMon(EventSeat(0, env.players[0].name), 0, 'Gyarados')
         self.assertEqual(told, [(gyarados, 'intimidate')])
-        self.assertEqual(spoken_of(env.players[0].pkms[0]), gyarados)
+        self.assertEqual(spoken_of(env.players[0].pkms[0], env.players), gyarados)
         self.assertEqual(spoken_of(env.players[1]), EventSeat(1, env.players[1].name))
 
     @quiet
@@ -172,11 +172,13 @@ class AnEventIsData(unittest.TestCase):
         self.assertIs(_events(other.log)[0], _events(env.log)[0])
 
 
-def _stand_in(pid, name, place=None, seat=None):
-    """What the door reads of a player (``pid``, ``name``) or of a Pokemon (its ``player``, ``pkm_id``,
-    ``name``), without a battle around it."""
-    player = None if place is None else SimpleNamespace(pid=pid, name=seat)
-    return SimpleNamespace(pid=pid, name=name, player=player, pkm_id=place)
+def _stand_in(pid, name, place=None):
+    """What the door reads of a player (``pid``, ``name``) or of a Pokemon (``pid``, ``pkm_id``, ``name``),
+    without a battle around it."""
+    return SimpleNamespace(pid=pid, name=name, pkm_id=place)
+
+
+_THE_SEAT = [SimpleNamespace(pid=0, name='the seat'), None]      # the seats a stand-in Pokemon is told of with
 
 
 class ARecordOnceAValue(unittest.TestCase):
@@ -193,7 +195,7 @@ class ARecordOnceAValue(unittest.TestCase):
                 if isinstance(event[0], EventMon) and event[0].player.pid == 0]
         self.assertGreater(len(told), 3, len(told))
         self.assertTrue(all(record is told[0] for record in told))
-        self.assertIs(spoken_of(env.players[0].pkms[0]), told[0])
+        self.assertIs(spoken_of(env.players[0].pkms[0], env.players), told[0])
 
     @quiet
     def test_a_renamed_pokemon_is_told_of_by_another_record(self):
@@ -201,9 +203,9 @@ class ARecordOnceAValue(unittest.TestCase):
         before hold the record of the name it had and the ones told after another; the Mimikyu of a new
         battle, not renamed yet, is told of by the first again."""
         env = flow_tests._battle(THE_DISGUISED, flow_tests.SWEEPER)
-        first = spoken_of(env.players[0].pkms[0])
+        first = spoken_of(env.players[0].pkms[0], env.players)
         flow_tests._reach(env.flow, flow_tests.Plan({}), flow_tests.TURN, 1)     # one turn is over
-        bust = spoken_of(env.players[0].pkms[0])
+        bust = spoken_of(env.players[0].pkms[0], env.players)
         self.assertEqual([record.name for record in (first, bust)], ['Mimikyu', 'Mimikyu-Busted'])
         self.assertIsNot(bust, first)
         told = [event[0] for event in _events(env.log)
@@ -211,7 +213,7 @@ class ARecordOnceAValue(unittest.TestCase):
         self.assertGreaterEqual(len(told), 2, len(told))
         self.assertTrue(all(record is (bust if record.name == 'Mimikyu-Busted' else first) for record in told))
         other = flow_tests._battle(THE_DISGUISED, flow_tests.SWEEPER)
-        self.assertIs(spoken_of(other.players[0].pkms[0]), first)
+        self.assertIs(spoken_of(other.players[0].pkms[0], other.players), first)
 
     @quiet
     def test_two_copies_renamed_apart_are_told_of_apart(self):
@@ -222,14 +224,14 @@ class ARecordOnceAValue(unittest.TestCase):
         mine, yours = env.flow.clone(), env.flow.clone()
         for flow, name in ((mine, 'Crobat-One'), (yours, 'Crobat-Two')):
             flow.players[0].pkms[0].name = name
-        original = spoken_of(env.flow.players[0].pkms[0])
+        original = spoken_of(env.flow.players[0].pkms[0], env.flow.players)
         self.assertEqual(original.name, 'Crobat')
-        one, two = spoken_of(mine.players[0].pkms[0]), spoken_of(yours.players[0].pkms[0])
+        one, two = spoken_of(mine.players[0].pkms[0], mine.players), spoken_of(yours.players[0].pkms[0], yours.players)
         self.assertEqual([record.name for record in (one, two)], ['Crobat-One', 'Crobat-Two'])
         self.assertEqual(len(set(map(id, (original, one, two)))), 3)
         self.assertTrue(all(record.player is original.player for record in (one, two)))   # one seat, one record
         mine.players[0].pkms[0].name = 'Crobat'
-        self.assertIs(spoken_of(mine.players[0].pkms[0]), original)                  # the name is back, so is the record
+        self.assertIs(spoken_of(mine.players[0].pkms[0], mine.players), original)                  # the name is back, so is the record
 
     @quiet
     def test_what_tells_two_records_apart(self):
@@ -237,15 +239,15 @@ class ARecordOnceAValue(unittest.TestCase):
         records.  What tells records apart is the seat, the place in the team and the name: six alike
         Pokemon are six records, and two players called alike are two."""
         envs = [door_tests._played(), door_tests._played()]
-        self.assertIs(spoken_of(envs[1].players[0].pkms[0]), spoken_of(envs[0].players[0].pkms[0]))
+        self.assertIs(spoken_of(envs[1].players[0].pkms[0], envs[1].players), spoken_of(envs[0].players[0].pkms[0], envs[0].players))
         self.assertIs(spoken_of(envs[1].players[0]), spoken_of(envs[0].players[0]))
-        records = [spoken_of(pkm) for pkm in envs[0].players[1].pkms]
+        records = [spoken_of(pkm, envs[0].players) for pkm in envs[0].players[1].pkms]
         self.assertEqual([record.pkm_id for record in records], [0, 1, 2, 3, 4, 5])
         self.assertEqual(len(set(map(id, records))), 6)
         game = _two_teams(door_tests.THE_FODDER, door_tests.THE_FODDER).g
         game.players[1].name = game.players[0].name
         self.assertIsNot(spoken_of(game.players[0]), spoken_of(game.players[1]))
-        self.assertIsNot(spoken_of(game.players[0].pkms[0]), spoken_of(game.players[1].pkms[0]))
+        self.assertIsNot(spoken_of(game.players[0].pkms[0], game.players), spoken_of(game.players[1].pkms[0], game.players))
 
     def test_each_dict_is_emptied_when_it_is_full(self):
         seats, records, limit = events_mod._SEATS, events_mod._RECORDS, events_mod._LIMIT
@@ -256,8 +258,9 @@ class ARecordOnceAValue(unittest.TestCase):
         def told(cache, i):
             """What the door tells of the ``i``-th stand-in: a player on the way of the seats, a Pokemon of
             one seat on the way of the records."""
-            return spoken_of(_stand_in(0, 'mon %d' % i, i % 6, 'the seat') if cache is records
-                             else _stand_in(0, 'player %d' % i))
+            if cache is records:
+                return spoken_of(_stand_in(0, 'mon %d' % i, i % 6), _THE_SEAT)
+            return spoken_of(_stand_in(0, 'player %d' % i))
 
         try:
             for cache, expected in ways:
@@ -414,7 +417,7 @@ class WhatReadsEvents(unittest.TestCase):
                  ('speedswap', None, "swapped its Spd. stat with %s 's Magikarp!"),
                  ('painsplit', None, "split the pain with %s 's Magikarp!"))
         for event, val, text in lines:
-            line = g.log.translate({'actor': spoken_of(gyarados), 'event': event, 'target': spoken_of(karp),
+            line = g.log.translate({'actor': spoken_of(gyarados, g.players), 'event': event, 'target': spoken_of(karp, g.players),
                                     'val': val or 0, 'logType': logType.common})
             self.assertEqual(line.strip(), ("%s 's Gyarados " % satoshi + text % bjk).strip(), event)
 
@@ -519,7 +522,7 @@ class ALogThatKeepsNothing(unittest.TestCase):
         g = _two_teams(_team(door_tests.SWEEPER), door_tests.THE_FODDER).g
         made = []
         real = events_mod.spoken_of
-        events_mod.spoken_of = lambda x: made.append(x) or real(x)
+        events_mod.spoken_of = lambda x, players=None: made.append(x) or real(x, players)
         told = []
 
         def add(**event):

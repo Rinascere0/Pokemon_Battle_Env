@@ -14,6 +14,7 @@ from lib.const import ActionType
 from main.pokemon import Pokemon
 from main.utils import Utils
 from engine.events import emit
+from engine.mon import cure_status, finish_turn, switch
 
 # # One thread simulates at a time (mirror matches: both players live in one process).  The engine's
 # modules are no longer swapped for a simulation: a simulated battle is a copy of the field whose
@@ -166,16 +167,16 @@ class SimPlayer:
     def cure_all(self):
         for pkm in self.pkms:
             if pkm.alive:
-                pkm.cure_status()
+                cure_status(self.log, pkm, self.env, self.game.players)
 
     def switch(self, env, pivot, foe=None, withdraw=False):
         if withdraw:
             emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
         emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            self.pkms[pivot].switch(env, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
         else:
-            self.pkms[pivot].switch(env, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
         self.pivot = pivot
 
 
@@ -233,6 +234,12 @@ class Sandbox:
 # cloning
 # --------------------------------------------------------------------------
 
+def by_pid(me, foe):
+    """The two seats of a battle as the engine has them, by ``pid``: a Pokemon says its seat by that number
+    (it holds no seat itself), so whoever needs the seat of a Pokemon is given the seats this way."""
+    return [me, foe] if me.pid == 0 else [foe, me]
+
+
 def light_copy(d):
     """Copy of a Pokemon attribute dict with fresh containers for all the engine mutates.
 
@@ -259,34 +266,28 @@ def light_copy(d):
     return n
 
 
-_LINK_ATTRS = ('player', 'env', 'log')
-
-
 def fresh_template(pkm):
-    """Attribute template taken from a freshly built Pokemon (call at team load)."""
-    return {k: v for k, v in pkm.__dict__.items() if k not in _LINK_ATTRS}
+    """Attribute template taken from a freshly built Pokemon (call at team load).  A Pokemon holds
+    nothing of the battle itself (no seat, no log, no field), so all it has is the template."""
+    return dict(pkm.__dict__)
 
 
-def spawn(base, player, env, log):
-    """New Pokemon from a prepared attribute dict (used for reconstructed foes)."""
+def spawn(base, player):
+    """New Pokemon from a prepared attribute dict (used for reconstructed foes), sitting in ``player``'s seat."""
     mon = object.__new__(Pokemon)
     d = light_copy(base)
-    d['player'] = player
-    d['env'] = env
-    d['log'] = log
+    d['pid'] = player.pid
     mon.__dict__ = d
     return mon
 
 
-def clone_team(src, owner, env, log):
-    """Copy ``src``'s team and attach the clones to the simulated ``owner`` player."""
+def clone_team(src, owner):
+    """Copy ``src``'s team for the simulated seat ``owner``."""
     clones = []
     for old in src.pkms:
         new = object.__new__(Pokemon)
         d = light_copy(old.__dict__)
-        d['player'] = owner
-        d['env'] = env
-        d['log'] = log
+        d['pid'] = owner.pid
         new.__dict__ = d
         clones.append(new)
     return clones
@@ -301,7 +302,7 @@ def clone_player(player, env, log, game):
     new.mega = list(player.mega)
     new.log = log
     new.env = env
-    new.pkms = clone_team(player, new, env, log)
+    new.pkms = clone_team(player, new)
     return new
 
 
@@ -384,5 +385,5 @@ def play_turn(game, env, players, moves):
     if done:
         return True
     for pid, pl in enumerate(players):
-        pl.get_pivot().finish_turn(env, players[1 - pid].get_pivot())
+        finish_turn(game.log, pl.get_pivot(), env, players, players[1 - pid].get_pivot())
     return False

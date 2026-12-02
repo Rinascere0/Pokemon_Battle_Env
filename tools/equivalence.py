@@ -162,7 +162,8 @@ def normalize(value, depth=0):
     nothing is lost and a difference in kind shows as a difference.  A Pokemon is
     ``{'$mon': [side, slot, name at that moment]}`` and a player ``{'$player': [side,
     name]}``, whether given as the engine's object or as the record an event carries:
-    the values of the moment are not looked at again later.  Anything else is
+    the values of the moment are not looked at again later.  A Pokemon says itself
+    where it sits (``pid``, ``pkm_id``); it holds no seat.  Anything else is
     an error: nothing is written as its ``repr``.
     """
     if depth > 60:
@@ -181,10 +182,8 @@ def normalize(value, depth=0):
         return {'$mon': [value.player.pid, value.pkm_id, value.name]}
     if isinstance(value, seat):
         return {'$player': [value.pid, value.name]}
-    if isinstance(value, pokemon):
-        team = value.player.pkms
-        slot = next((i for i, pkm in enumerate(team) if pkm is value), None)
-        return {'$mon': [value.player.pid, slot, value.name]}
+    if isinstance(value, pokemon):              # the engine's object: where it sits is what it says (``pid``, ``pkm_id``)
+        return {'$mon': [value.pid, value.pkm_id, value.name]}
     if isinstance(value, player):
         return {'$player': [value.pid, value.name]}
     if isinstance(value, enum.Enum):

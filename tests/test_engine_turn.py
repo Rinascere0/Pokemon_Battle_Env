@@ -64,6 +64,7 @@ if ROOT not in sys.path:
 import engine.turn as turn_mod                                               # noqa: E402
 from ai.neural.env import BattleEnv, EnvPlayer, since                        # noqa: E402
 from engine.events import EventMon, EventSeat                                             # noqa: E402
+from engine.mon import add_vstate                                                        # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER                                  # noqa: E402
 from lib.const import ActionType, Signal                                     # noqa: E402
 from lib.functions import gen_z_move                                         # noqa: E402
@@ -76,7 +77,7 @@ from tests.test_smart_ai import quiet                                        # n
 import tools.equivalence as E                                                # noqa: E402
 
 ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/log.py', 'main/player.py',
-                'engine/turn.py')
+                'engine/mon.py', 'engine/turn.py')
 METHODS_OF_A_PLAYER = ('get_pivot', 'switch', 'lose', 'faint', 'use_mega', 'use_z', 'cure_all', 'get_last_alive',
                       'get_opponent_pivot')
 
@@ -143,7 +144,7 @@ def _freeze(x):
     if x is None or isinstance(x, (str, bytes, int, float, bool)):
         return x
     if isinstance(x, Pokemon):
-        return ('mon', x.player.pid, x.pkm_id)
+        return ('mon', x.pid, x.pkm_id)
     if isinstance(x, Player):
         return ('seat', x.pid)
     if isinstance(x, Env):
@@ -500,12 +501,23 @@ def assert_copied_whole(test, flow):
                           % (name, value))
 
 
+def assert_seated(test, flow):
+    """What the copy by shape takes for granted of a Pokemon, checked at this stop: it holds nothing of the
+    battle (no seat, no log, no field, no game: stage 2g), and where it sits is two values that are true -- the
+    seat whose team it is in, and the place it has in it."""
+    for pid, player in enumerate(flow.players):
+        for place, pkm in enumerate(player.pkms):
+            test.assertEqual((pkm.pid, pkm.pkm_id), (pid, place), (pkm.name, pkm.pid, pkm.pkm_id))
+            test.assertFalse({'player', 'log', 'env', 'game'} & set(vars(pkm)), (pkm.name, sorted(vars(pkm))))
+
+
 def assert_same_copy(test, flow):
     """The copy ``TurnFlow.clone`` makes of ``flow`` is the copy the walk made (``walking_clone``): looked at
     from ``_mirror``, the same in every value, in what is one object in the copy and in what is shared with the
     battle.  Returns the copy ``clone`` made.  (Not through ``_picture``: it names a dict's keys by ``str``, and
     a copy has other addresses than its battle.)"""
     assert_copied_whole(test, flow)
+    assert_seated(test, flow)
     battle = _Look()
     battle.look(_mirror(flow))
     by_shape, walked = flow.clone(), walking_clone(flow)
@@ -1144,7 +1156,7 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         self.assertTrue(aimed.future)                              # the entry names the user: the Pokemon itself is the key
         me.next_move = me.move_infos[2]                          # Psychic: what the engine reads of the one that traps
         for trapped in (foe, bench):
-            self.assertTrue(trapped.add_vstate('partiallytrapped', user=me))
+            self.assertTrue(add_vstate(flow.log, trapped, flow.env, flow.players, 'partiallytrapped', user=me))
             self.assertIs(trapped.trap_user, me)
         other = self._same(flow, 'two Pokemon trapped, Future Sight aimed at one that fainted')
         twin = other.players[0].get_pivot()
@@ -1243,15 +1255,37 @@ class TheShapeOfTheState(unittest.TestCase):
                             out.add(part.attr)
         return out
 
+    @staticmethod
+    def _given_by_functions(path):
+        """What the functions of a module give to what they are handed: every ``<parameter>.<attribute> = ...``
+        in a function of the module (an assignment to several at a time counted for each), the log, the field
+        and the seats excepted.  The functions of ``engine.mon`` work on the Pokemon they are given."""
+        out = set()
+        for func in WrittenOnce._tree(path).body:
+            if not isinstance(func, ast.FunctionDef):
+                continue
+            names = {arg.arg for arg in func.args.args} - {'log', 'env', 'players'}     # not what the function is given of the battle
+            for node in ast.walk(func):
+                targets = node.targets if isinstance(node, ast.Assign) else (
+                    [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else [])
+                for target in targets:
+                    for part in (target.elts if isinstance(target, (ast.Tuple, ast.List)) else (target,)):
+                        if isinstance(part, ast.Attribute) and isinstance(part.value, ast.Name) and part.value.id in names:
+                            out.add(part.attr)
+        return out
+
     def test_the_shape_names_every_attribute_the_engine_gives(self):
-        """A Pokemon, the field and the flow: what their methods give them is what the shape names, no more (a
-        name of nothing would be a stale shape) and no less.  What a seat is to the engine is what the engine reads
-        of it, and each of its names is told what it is (a value, a list of its own, the team, one of the
-        battle's)."""
+        """A Pokemon, the field and the flow: what their methods give them -- and, for a Pokemon, what the
+        functions of ``engine.mon`` give to the one they are handed (Transform's ``base_info`` is given there) --
+        is what the shape names, no more (a name of nothing would be a stale shape) and no less.  What a seat is
+        to the engine is what the engine reads of it, and each of its names is told what it is (a value, a list
+        of its own, the team, one of the battle's)."""
         for path, name, shape in (('main.pokemon', 'Pokemon', turn_mod.OF_A_MON),
                                   ('main.env', 'Env', turn_mod.OF_THE_FIELD),
                                   ('engine.turn', 'TurnFlow', turn_mod.OF_A_FLOW)):
             given = self._given(path, name)
+            if name == 'Pokemon':
+                given |= self._given_by_functions('engine.mon')
             self.assertEqual(given, set(shape), '%s.%s: given and not in the shape %s; in the shape and never given %s'
                              % (path, name, sorted(given - set(shape)), sorted(set(shape) - given)))
         told = turn_mod.SEAT_VALUE + turn_mod.SEAT_OWN + turn_mod.SEAT_TEAM + turn_mod.SEAT_BATTLE
@@ -1279,6 +1313,49 @@ class TheShapeOfTheState(unittest.TestCase):
         once, own = set(turn_mod.MON_ONCE), set(turn_mod.MON_ONCE) | set(turn_mod.MON_OWN)
         self.assertEqual(carried & own, once, 'handed over and copied by its own copy: %s; copied once and never handed over: %s'
                          % (sorted((carried & own) - once), sorted(once - carried)))
+
+
+class APokemonHoldsNoBattle(unittest.TestCase):
+    """Stage 2g: a Pokemon holds nothing of the battle -- no seat, no log, no field.  What happens to it is asked
+    with the log, the field and the two seats (``engine.mon``).  ``assert_seated`` holds it of every battle the
+    copies above are made of; these look at the code."""
+
+    BATTLE = ('player', 'log', 'env', 'game')
+
+    @staticmethod
+    def _touched(tree, names):
+        """``(line, name)`` of every attribute called one of ``names`` that is read or written in ``tree``."""
+        return [(node.lineno, node.attr) for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.attr in names]
+
+    def test_the_class_gives_a_pokemon_nothing_of_the_battle(self):
+        """``Pokemon`` neither gives itself a seat, a log, a field or a game nor reads one through itself: where it
+        sits is two numbers, which ``setup`` is given."""
+        klass = next(node for node in WrittenOnce._tree('main.pokemon').body
+                     if isinstance(node, ast.ClassDef) and node.name == 'Pokemon')
+        self.assertEqual(self._touched(klass, self.BATTLE), [])
+        setup = next(node for node in klass.body if isinstance(node, ast.FunctionDef) and node.name == 'setup')
+        self.assertEqual([arg.arg for arg in setup.args.args], ['self', 'pkm_id', 'pid'])
+        given = TheShapeOfTheState._given('main.pokemon', 'Pokemon')
+        self.assertTrue({'pkm_id', 'pid'} <= given)
+        self.assertFalse(given & set(self.BATTLE))
+
+    def test_what_happens_to_a_pokemon_is_asked_with_the_log_the_field_and_the_seats(self):
+        """Every function of ``engine.mon`` starts ``(log, pkm, env, players)``, and the battle is reached through
+        those names only: none of them is read as an attribute of anything in there (a seat is ``players[pkm.pid]``)."""
+        tree = WrittenOnce._tree('engine.mon')
+        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        self.assertGreaterEqual(len(functions), 25)
+        for func in functions:
+            self.assertEqual([arg.arg for arg in func.args.args[:4]], ['log', 'pkm', 'env', 'players'], func.name)
+        self.assertEqual(self._touched(tree, self.BATTLE + ('players',)), [])
+
+    def test_nothing_of_the_engine_reaches_a_seat_as_an_attribute(self):
+        """A seat is reached as ``players[pid]``, or is the object a driver holds, never as a Pokemon's attribute:
+        the name is neither read nor written in the engine's files (the battle log reads it off a record)."""
+        for path in ENGINE_FILES:
+            if path == 'main/log.py':
+                continue                                    # ``EventMon.player``: the record's seat
+            self.assertEqual(self._touched(WrittenOnce._tree(path[:-3].replace('/', '.')), ('player',)), [], path)
 
 
 class NothingChanges(unittest.TestCase):
@@ -1711,7 +1788,7 @@ class TheFramesOfANestedMove(unittest.TestCase):
     def test_the_switches_come_nested_and_in_order(self):
         flow, me, foe = self._stopped()
         utils = flow.utils
-        switch = utils.use_move(me, foe, me.move_infos[0], flow.env, flow.game, True)
+        switch = utils.use_move(me, foe, me.move_infos[0], flow.env, flow.players, True)
         self.assertEqual(switch.seat, 0)                              # the Eject Button of the user, hit by the Pursuit
         self.assertEqual([type(frame).__name__ for frame in switch.frames],
                          ['AbilityBack', 'PursuitTail', 'AbilityBack', 'MoveFrame'])
@@ -1732,7 +1809,7 @@ class TheFramesOfANestedMove(unittest.TestCase):
     @quiet
     def test_declined_the_engine_goes_on_and_asks_for_the_next(self):
         flow, me, foe = self._stopped()
-        switch = flow.utils.use_move(me, foe, me.move_infos[0], flow.env, flow.game, True)
+        switch = flow.utils.use_move(me, foe, me.move_infos[0], flow.env, flow.players, True)
         met = []
         while switch is not None:                                     # nobody switches
             met.append(switch.seat)
@@ -1821,7 +1898,7 @@ class WrittenOnce(unittest.TestCase):
         tree = self._tree('main.game')
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
         self.assertNotIn('call_switch', [method.name for method in game.body if isinstance(method, ast.FunctionDef)])
-        damage = next(node for node in ast.walk(self._tree('main.pokemon'))
+        damage = next(node for node in ast.walk(self._tree('engine.mon'))
                       if isinstance(node, ast.FunctionDef) and node.name == 'damage')
         self.assertIn('to_give_way', {target.attr for target in ast.walk(damage)
                                       if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)})
@@ -1845,7 +1922,10 @@ class WrittenOnce(unittest.TestCase):
                 return node.id == 'player'
             if isinstance(node, ast.Attribute):
                 return node.attr == 'player'
-            return isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == 'players'
+            if isinstance(node, ast.Subscript):                # ``players[...]`` or ``self.players[...]``
+                return isinstance(node.value, ast.Name) and node.value.id == 'players' \
+                    or isinstance(node.value, ast.Attribute) and node.value.attr == 'players'
+            return False
         read = self._attributes_read(of_a_player)
         self.assertTrue(read <= set(OF_A_PLAYER) | set(METHODS_OF_A_PLAYER),
                         'the engine reads of a player what a copy does not carry: %s' % sorted(read - set(OF_A_PLAYER) - set(METHODS_OF_A_PLAYER)))

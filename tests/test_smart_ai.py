@@ -22,6 +22,7 @@ if ROOT not in sys.path:
 import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
+from engine.mon import add_status                            # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
@@ -387,7 +388,7 @@ class BehaviourTests(unittest.TestCase):
         game, smart, foe = self._battle(umbreon)
         _send_leads(game)
         target = foe.get_pivot()
-        target.add_status('tox', game.g.env)
+        add_status(game.g.log, target, game.g.env, game.g.players, 'tox')
         self.assertEqual(target.status, 'tox')
         action = _action_of(smart)
         self.assertNotEqual(action, ('move', 'Toxic'))

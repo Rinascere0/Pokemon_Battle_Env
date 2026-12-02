@@ -28,7 +28,7 @@ from lib.functions import gen_z_move, get_attr_fac, imm_ground, pkm_to_key
 from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.model import Context, Memory
-from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, clone_env, clone_player, fresh_template,
+from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, by_pid, clone_env, clone_player, fresh_template,
                               link_traps, play_turn)
 
 # ---- tunables --------------------------------------------------------------
@@ -132,7 +132,7 @@ def _seen(info, pid):
     ability = info.get('ability')
     return types.SimpleNamespace(attr=list(info.get('type') or []),
                                  ability=None if ability == 'unrevealed' else ability, item=None,
-                                 player=types.SimpleNamespace(pid=pid),
+                                 pid=pid,
                                  # every volatile status imm_ground reads: a Flying type over Spikes got to the last one
                                  vstatus={'smackdown': 0, 'magnetrise': 0, 'telekinesis': 0, 'roost': 0})
 
@@ -211,21 +211,24 @@ class SmartAI:
         return ctx
 
     # ---------------------------------------------------------------- static evaluation helpers
-    def _ids_for(self, mon):
-        return ev.usable_ids(mon) if mon.player.pivot == mon.pkm_id else ev.bench_ids(mon)
+    def _ids_for(self, mon, seats):
+        """The moves to value ``mon`` with: as of one on the field when its seat (``seats``, by ``pid``) has
+        it out, as of one on the bench otherwise."""
+        return ev.usable_ids(mon) if seats[mon.pid].pivot == mon.pkm_id else ev.bench_ids(mon)
 
-    def _entry_score(self, ctx, env, mon, target):
-        """Static value of facing ``target`` with ``mon`` (after entry hazards)."""
+    def _entry_score(self, ctx, env, seats, mon, target):
+        """Static value of facing ``target`` with ``mon`` (after entry hazards); ``seats`` are the two seats
+        of the battle the two sit in, by ``pid``."""
         if not target.alive or not mon.alive:
             return 0.0
         self.evaluator.stamp += 1
         mon.calc_stat(env, target)
         target.calc_stat(env, mon)
         t_w = None
-        if target.player.pid != ctx.pid and target.pkm_id < len(ctx.foe_weights):
+        if target.pid != ctx.pid and target.pkm_id < len(ctx.foe_weights):
             t_w = ctx.foe_weights[target.pkm_id]
-        return self.evaluator.exchange(ctx, env, mon, target, self._ids_for(mon), None,
-                                       self._ids_for(target), t_w) - ev.entry_cost(env, mon)
+        return self.evaluator.exchange(ctx, env, mon, target, self._ids_for(mon, seats), None,
+                                       self._ids_for(target, seats), t_w) - ev.entry_cost(env, mon)
 
     def _pick_me(self, ctx, env, me, foe, sb):
         """Replacement I bring in after a faint / pivot move inside a simulation."""
@@ -233,7 +236,7 @@ class SmartAI:
         best, best_v = None, -9e9
         for i, mon in enumerate(me.pkms):
             if me.alive[i] and i != me.pivot:
-                v = self._entry_score(ctx, env, mon, target)
+                v = self._entry_score(ctx, env, by_pid(me, foe), mon, target)
                 if v > best_v:
                     best, best_v = i, v
         if best is None:
@@ -246,7 +249,7 @@ class SmartAI:
         scored = []
         for i, mon in enumerate(foe.pkms):
             if foe.alive[i] and i != foe.pivot:
-                scored.append((self._entry_score(ctx, env, mon, target), i))
+                scored.append((self._entry_score(ctx, env, by_pid(me, foe), mon, target), i))
         if not scored:
             return next((i for i, a in enumerate(foe.alive) if a), 0)
         scored.sort(reverse=True)
@@ -275,7 +278,7 @@ class SmartAI:
         scored = []
         for i, mon in enumerate(ctx.foe0.pkms):
             if mon.alive and i != ctx.foe_pivot:
-                scored.append((self._entry_score(ctx, ctx.env0, mon, mine), i))
+                scored.append((self._entry_score(ctx, ctx.env0, by_pid(ctx.me0, ctx.foe0), mon, mine), i))
         if not scored:
             return []
         scored.sort(reverse=True)
@@ -593,16 +596,17 @@ class SmartAI:
             if pid < 0 or foe_active is None or not foe_active.alive:
                 v = self._lead_score(ctx, mon)
             else:
-                v = self._entry_score(ctx, ctx.env0, mon, foe_active)
-                v += 0.5 * self._switch_bonus(ctx, ctx.env0, mon, foe_active)
+                seats = by_pid(ctx.me0, ctx.foe0)
+                v = self._entry_score(ctx, ctx.env0, seats, mon, foe_active)
+                v += 0.5 * self._switch_bonus(ctx, ctx.env0, seats, mon, foe_active)
             v += self.rng.uniform(0.0, 0.01)
             if v > best_v:
                 best, best_v = i, v
         return {'type': ActionType.Switch, 'item': best}
 
-    def _switch_bonus(self, ctx, env, mon, target):
+    def _switch_bonus(self, ctx, env, seats, mon, target):
         """Extra credit for a switch-in that threatens the foe's active right away."""
-        a = self.evaluator.best_attack(ctx, env, mon, target, self._ids_for(mon))
+        a = self.evaluator.best_attack(ctx, env, mon, target, self._ids_for(mon, seats))
         return 0.0 if a is None else a.p * a.pko
 
     def _lead_score(self, ctx, mon):
@@ -620,7 +624,7 @@ class SmartAI:
                 w += 0.6 * max([m['weight'] for m in est.moves
                                 if m['move']['name'] in ('U-turn', 'Volt Switch', 'Fake Out')
                                 + _HAZARDS] or [0.0])
-                total += w * self._entry_score(ctx, env, mon, f)
+                total += w * self._entry_score(ctx, env, by_pid(ctx.me0, ctx.foe0), mon, f)
                 weight += w
         v = total / weight if weight else 0.0
         mv_names = [m['name'] for m in mon.move_infos]

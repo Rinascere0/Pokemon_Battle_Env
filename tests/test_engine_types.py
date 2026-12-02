@@ -16,6 +16,8 @@ import unittest
 
 from data.pokedex import pokedex
 from lib.const import ActionType
+from ai.smart_ai.sim import NullLog
+from engine.mon import change_type
 from tests.test_engine_mold_breaker import _battle, _block, _mon, _pivot, _team, _Pinned, quiet
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
@@ -71,7 +73,7 @@ class TheDexKeepsItsTypes(unittest.TestCase):
         with _Pinned():
             pkm = _that_switched_out(GENGAR, _team(SLOWBRO), 1)
             dex = _dex_types('Slowbro')
-            pkm.change_type('Ghost', add=True)
+            change_type(NullLog(), pkm, None, None, 'Ghost', add=True)     # a type list is all it touches
             self.assertEqual(pkm.attr, SLOWBRO_TYPES + ['Ghost'])
             self.assertEqual(dex, SLOWBRO_TYPES)
             later = _battle(GENGAR, _team(SLOWBRO))
@@ -82,7 +84,7 @@ class TheDexKeepsItsTypes(unittest.TestCase):
         with _Pinned():
             pkm = _that_switched_out(MOLTRES, _team(SLOWBRO), 0)
             dex = _dex_types('Moltres')
-            pkm.change_type('Fire', add=-1)
+            change_type(NullLog(), pkm, None, None, 'Fire', add=-1)
             self.assertEqual(pkm.attr, ['Flying'])
             self.assertEqual(dex, ['Fire', 'Flying'])
             later = _battle(MOLTRES, _team(SLOWBRO))

@@ -38,6 +38,7 @@ if ROOT not in sys.path:
 from data.moves import Moves                                    # noqa: E402
 from lib import tool, tool2                                     # noqa: E402
 from lib.const import ActionType                                # noqa: E402
+from engine.mon import cure_status, cure_vstatus                # noqa: E402
 from tests.test_engine_abilities import SNORLAX, _hit, _mon      # noqa: E402
 from tests.test_engine_mold_breaker import (                     # noqa: E402
     _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn, quiet)
@@ -383,13 +384,13 @@ class StatusLogTests(unittest.TestCase):
                            ('slp', 'woke up!'), ('frz', 'thawed out!')):
             foe.status = code
             n = len(g.log.log_text)
-            foe.cure_status()
+            cure_status(g.log, foe, g.env, g.players)
             self.assertIsNone(foe.status, code)
             self.assertTrue(_mentions(g.log.log_text[n:], text), code)
 
         foe.vstatus['taunt'] = 2
         n = len(g.log.log_text)
-        foe.cure_vstatus('taunt')
+        cure_vstatus(g.log, foe, g.env, g.players, 'taunt')
         self.assertTrue(_mentions(g.log.log_text[n:], "'s taunt was cured!"))
 
 

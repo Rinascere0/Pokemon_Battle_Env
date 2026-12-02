@@ -13,7 +13,7 @@ A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
 keeps the thousands of evaluations cheap.
 """
 from lib.functions import get_attr_fac, imm_ground
-from ai.smart_ai.sim import FixedRandom
+from ai.smart_ai.sim import FixedRandom, by_pid
 
 WIN = 30.0
 
@@ -125,7 +125,7 @@ class Evaluator:
             running = sb.rng
             sb.rng = self.fixed
             try:
-                d = max(0, self.utils.calc_dmg(user, target, move, env, False))
+                d = max(0, self.utils.calc_dmg(user, target, move, env, by_pid(ctx.me0, ctx.foe0), False))
             finally:
                 sb.rng = running
             self.dmg_cache[key] = d
@@ -341,7 +341,7 @@ def mon_value(mon):
 
 def hazard_hp(env, mon):
     """HP fraction ``mon`` pays for the entry hazards on its side (Stealth Rock, Spikes)."""
-    side = env.side_condition[mon.player.pid]
+    side = env.side_condition[mon.pid]
     cost = 0.0
     if side['stealthrock']:
         eff = 1.0
@@ -357,7 +357,7 @@ def entry_cost(env, mon):
     """HP fraction (plus status cost) the mon pays when it switches in."""
     if not mon.alive or mon.ability == 'Magic Guard':
         return 0.0
-    side = env.side_condition[mon.player.pid]
+    side = env.side_condition[mon.pid]
     cost = hazard_hp(env, mon)
     if (side['toxicspikes'] or side['stickyweb']) and not imm_ground(mon, env):
         if side['toxicspikes'] and 'Poison' not in mon.attr and 'Steel' not in mon.attr \

@@ -22,7 +22,9 @@ An event is data
 ----------------
 What a log is given holds no object of the engine: a player is told of as an ``EventSeat`` (where
 it sits, what it is called) and a Pokemon as an ``EventMon`` (its seat, its place in the team, its
-name at that moment).  So an event holds no Pokemon and does not reach the battle through one (the
+name at that moment).  A Pokemon holds no seat itself (stage 2g), so the engine gives ``emit`` the
+two seats of the battle (``players``) whenever it tells of a Pokemon: the seat is looked up there.
+So an event holds no Pokemon and does not reach the battle through one (the
 log itself does: it keeps the game it is the log of), and what reads an event reads of a Pokemon
 what it was when the event was told, not what it has become since (a Mega Evolution, a bust
 disguise: the engine renames).  The marks above are made on the engine's objects, before the event
@@ -82,12 +84,20 @@ def _seat(pid, name):
     return record
 
 
-def spoken_of(x):
+def spoken_of(x, players=None):
     """``x`` (a player or a Pokemon of the engine) as an event tells of it: the record of that value, made
-    once (events that tell of the same seat, place and name hold one and the same record)."""
-    player = getattr(x, 'player', None)
-    if player is None:
+    once (events that tell of the same seat, place and name hold one and the same record).
+
+    A player is told of by what it is (``pid``, ``name``).  A Pokemon holds no seat (stage 2g): it is
+    told of by where it sits (``pid``, ``pkm_id``) and its name, and the name of its seat is its seat's,
+    looked up in ``players`` (the two seats of the battle, by ``pid``: what ``emit`` is given with it).
+    """
+    if getattr(x, 'pkm_id', None) is None:                  # a player
         return _seat(x.pid, x.name)
+    if players is None or not 0 <= x.pid < len(players) or players[x.pid] is None:
+        raise ValueError('%r is told of as sitting in seat %r, which is not one of the seats it was given'
+                         % (x.name, x.pid))
+    player = players[x.pid]
     key = (player.pid, player.name, x.pkm_id, x.name)
     record = _RECORDS.get(key)
     if record is None:
@@ -97,13 +107,16 @@ def spoken_of(x):
     return record
 
 
-def emit(log, actor=None, event=None, target=None, val=0, type=logType.common):
+def emit(log, actor=None, event=None, target=None, val=0, type=logType.common, players=None):
     """Tell ``log`` what happened, in the form ``BattleLog.add`` takes it: ``actor`` is the Pokemon
     or the player the event is about, ``target`` the Pokemon it is done to, ``val`` what the event
     carries (the damage in percent, the name of a move), ``type`` the kind of event.  The Pokemon
     and the player are told of as data (``EventMon``, ``EventSeat``), except to a log that keeps
     nothing of what it is told (``keeps_events`` false): that one is handed the objects and must
     keep none of them.
+
+    ``players`` are the two seats of the battle, by ``pid``.  A Pokemon is told of with the name of
+    its seat and holds no seat itself (``spoken_of``), so whatever tells of a Pokemon gives them.
     """
     if type == ABILITY and actor is not None:
         actor.ability_revealed = True
@@ -111,7 +124,7 @@ def emit(log, actor=None, event=None, target=None, val=0, type=logType.common):
         if actor.env.loser is None:      # the first loss names the loser, before the log is told: a second one
             actor.env.loser = actor.name # changes nothing
     if getattr(log, 'keeps_events', True):
-        actor = None if actor is None else spoken_of(actor)
-        target = None if target is None else spoken_of(target)
+        actor = None if actor is None else spoken_of(actor, players)
+        target = None if target is None else spoken_of(target, players)
     log.add(actor=actor, event=event, target=target, val=val, type=type)
 
