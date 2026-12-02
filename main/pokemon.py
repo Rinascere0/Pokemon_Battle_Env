@@ -796,7 +796,7 @@ class Pokemon:
         if self.ability == 'Emergency Exit' and self.HP < self.maxHP / 2 <= self.HP + val:
             self.log.add(actor=foe_pivot, event=self.ability, type=logType.ability)
             self.player.game.call_switch(self.player)
-            return
+            return val                    # the damage was done: the move that dealt it goes on with what it took
 
         # eat ability boost berry
         # Q: Why separate from HP berry?
