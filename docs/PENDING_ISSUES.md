@@ -327,7 +327,7 @@
 ### 36. Struggle 打不到幽灵，也没有反伤
 
 - 症状：没有 PP 时用 Struggle，对幽灵属性是 "It didn't effect"，使用的人自己也不掉血。
-- 位置：`main/player.py` 的 `check_valid_action` 把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
+- 位置：`engine/actions.py` 的 `take_move`（`Player.check_valid_action` 问它；阶段 3c 之前写在 `main/player.py` 里）把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
 - 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
 - 影响：所有拖到没 PP 的对局。
 - 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。
