@@ -290,7 +290,7 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 
 分支 `feat/battle-fx`，rebase 到 `master` 的 `423b161`（#52）上，开成了 **draft PR #53**（不拿去合并）；工作树 `~/workspace/pbe_fx/wt`。提交之前，仓库外留过一份可恢复的快照 `~/workspace/pbe_fx/snapshot/`（工作区还没提交时的状态，验证过能从基线恢复成和工作树逐文件相同）；分支现在在远端，它可以删了。看过的截图、测试日志和驱动浏览器的脚本在 `~/workspace/pbe_fx/evidence/`。
 
-生成的 `fx/` 在素材仓库的 PR 里：[`Rinascere0/PBE_assets` #2](https://github.com/Rinascere0/PBE_assets/pull/2)，550 个文件，带 `CREDITS.md`。它合并之后，把这个分支的子模块指针指到合并后的提交上。在没有 `fx/` 的检出里页面不提供动画，`tests/test_web_server.py` 的两条跳过。
+生成的 `fx/` 在素材仓库里：[`Rinascere0/PBE_assets` #2](https://github.com/Rinascere0/PBE_assets/pull/2)，550 个文件，带 `CREDITS.md`，合并成 `e3b4295`；这个分支里子模块 `resource/assets` 的指针指的就是它。子模块没有更新到它的检出里页面不提供动画，`tests/test_web_server.py` 的两条跳过。
 
 ### 8.1 目标
 
