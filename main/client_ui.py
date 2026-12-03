@@ -1,6 +1,7 @@
 import sys
 import os
 import re
+import secrets
 import copy
 import html
 import pickle
@@ -38,6 +39,26 @@ print('path',path)
 assets_root = path + 'assets/'
 pkm_path = assets_root + 'pkm/'
 icon_path = path + 'icon/'
+
+# The battle backdrops of a new window come out of resource/assets/bg/ at random;
+# secrets keeps the pick off the engine's random sequence.
+_BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
+
+
+def random_backdrop():
+    """The backdrop image of a new battle window: one of the battle BGs in
+    resource/assets/bg/ picked at random, or the single bg.png of the older
+    assets when the folder has none.  None when the assets have neither (the
+    field then shows no picture, as before when bg.png was missing)."""
+    folder = assets_root + 'bg/'
+    try:
+        names = [n for n in os.listdir(folder) if n.lower().endswith(_BACKDROP_EXTS)]
+    except OSError:
+        names = []
+    if names:
+        return folder + secrets.choice(names)
+    single = assets_root + 'bg.png'
+    return single if os.path.isfile(single) else None
 
 
 def _ensure_icon_dir():
@@ -1346,7 +1367,9 @@ class Client_UI(QWidget):
         self.bg = QLabel(self)
         self.bg.setObjectName("FieldBackdrop")
         self.bg.setGeometry(0, 0, 600, 370)
-        self.bg.setPixmap(QPixmap(assets_root + 'bg.png'))
+        backdrop = random_backdrop()
+        if backdrop is not None:
+            self.bg.setPixmap(QPixmap(backdrop))
         self.bg.setScaledContents(True)
 
         self.log = QTextEdit(self)

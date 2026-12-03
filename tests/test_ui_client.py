@@ -431,6 +431,49 @@ class IconExtractionTests(unittest.TestCase):
                 self.assertFalse(os.path.isdir(root + 'icon'))
 
 
+class BackdropTests(unittest.TestCase):
+    """A new battle window draws its field backdrop from resource/assets/bg/ at random,
+    falling back to the single bg.png of the older assets when the folder has none."""
+
+    def test_picks_one_of_the_bg_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            folder = os.path.join(tmp, 'bg')
+            os.makedirs(folder)
+            for name in ('bg-forest.jpg', 'bg-meadow.png'):
+                with open(os.path.join(folder, name), 'wb') as f:
+                    f.write(b'bytes-' + name.encode())
+            with patch.object(client_ui, 'assets_root', root):
+                picks = {client_ui.random_backdrop() for _ in range(20)}
+            self.assertEqual(picks, {root + 'bg/bg-forest.jpg', root + 'bg/bg-meadow.png'})
+
+    def test_ignores_non_image_files_in_the_bg_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            folder = os.path.join(tmp, 'bg')
+            os.makedirs(folder)
+            with open(os.path.join(folder, 'readme.txt'), 'w') as f:
+                f.write('not a picture')
+            with open(os.path.join(folder, 'bg-icecave.jpg'), 'wb') as f:
+                f.write(b'jpg-bytes')
+            with patch.object(client_ui, 'assets_root', root):
+                self.assertEqual(client_ui.random_backdrop(), root + 'bg/bg-icecave.jpg')
+
+    def test_falls_back_to_the_single_bg_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            with open(os.path.join(tmp, 'bg.png'), 'wb') as f:
+                f.write(b'png-bytes')
+            with patch.object(client_ui, 'assets_root', root):
+                self.assertEqual(client_ui.random_backdrop(), root + 'bg.png')
+
+    def test_none_when_the_assets_have_neither(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tmp + os.sep
+            with patch.object(client_ui, 'assets_root', root):
+                self.assertIsNone(client_ui.random_backdrop())
+
+
 class WindowPlacementTests(unittest.TestCase):
     """Where the battle window opens on the screen (UI_UX_REVIEW.md, item 15)."""
 
