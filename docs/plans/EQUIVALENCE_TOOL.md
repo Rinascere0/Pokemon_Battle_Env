@@ -129,11 +129,11 @@ python tools/equivalence.py bench --out <目录>/performance.json
 | 文件 | 驱动、模式 | 局数 | 决策点 | 怎么结束的 | 大小 | 录制 |
 |---|---|---|---|---|---|---|
 | `engine/random` | env | 2000 | 259,467 | 分出胜负 1929，打到上限 71 | 31.1 MB | 112 秒 |
-| `engine/alpha` | env | 2000 | 199,620 | 1917，79，中止 4（第 83 条） | 24.6 MB | 97 秒 |
+| `engine/alpha` | env | 2000 | 199,620 | 1917，79，中止 4（原第 83 条，PR #55 修了） | 24.6 MB | 97 秒 |
 | `engine/beta` | env | 200 | 4,232 | 40，玩家崩溃 160（第 76 条） | 0.8 MB | 3 秒 |
 | `engine/scenarios` | env | 15 | 1,342 | 11，中止 2，崩溃 1，上限 1 | 0.2 MB | 2 秒 |
 | `arena/random` | arena | 2000 | 252,433 | 1935，65 | 33.9 MB | 113 秒 |
-| `arena/alpha` | arena | 2000 | 198,294 | 1922，73，中止 5 | 27.1 MB | 103 秒 |
+| `arena/alpha` | arena | 2000 | 198,294 | 1922，73，中止 5（原第 83 条，PR #55 修了） | 27.1 MB | 103 秒 |
 | `arena/beta` | arena | 200 | 4,113 | 39，玩家崩溃 161 | 0.9 MB | 2 秒 |
 | `ai/smart` | env，ai | 20 | 2,388 | 全部分出胜负；2,102 份决策报告 | 0.4 MB | 28 秒 |
 | `ai/genius` | env，ai | 10 | 793 | 680 份报告 | 0.2 MB | 35 秒 |
@@ -159,7 +159,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 **已知失败，原样录下。**
 
-- AlphaPlayer 补位时找不到能上场的队员就去换 0 号位，0 号位已经倒下，对局中止（第 83 条）：env 4 局，arena 5 局。
+- AlphaPlayer 补位时找不到能上场的队员就去换 0 号位，0 号位已经倒下，对局中止（原第 83 条）：env 4 局，arena 5 局。2026-12-04 修了（PR #55）：在带着这个修复的树上重放这两份记录，这 9 局不再中止，和记录不同，是声明的差异。
 - BetaPlayer 崩在自己的代码里（第 76 条）：200 局里 env 160 局、arena 161 局，多数是选首发时 `KeyError`（`'cobalion'`、`'blissey'`、`'umbreon'` 等，没有它们的配招表），另有 `ZeroDivisionError` 和 `TypeError`。
 - 打到 300 回合上限的：env 里随机 71 局、Alpha 79 局；arena 里 65 局、73 局。
 - Smart 有 50 个出招点没有报告，都是只剩挣扎的时候，记为 `null`。
