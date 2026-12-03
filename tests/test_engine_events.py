@@ -532,7 +532,7 @@ class ALogThatKeepsNothing(unittest.TestCase):
             with door_tests.Sandbox() as box:
                 sim, field, (me, foe) = door_tests._simulation(g, box)
                 sim.log.add = add
-                play = door_tests.play_turn
+                play = door_tests._replay
                 play(sim, field, [me, foe], [door_tests._first_move(me), door_tests._first_move(foe)])
         finally:
             events_mod.spoken_of = real

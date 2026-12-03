@@ -31,7 +31,7 @@ from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.brain import (NOOP_PENALTY, SCREEN_SAMPLES, SUCKER_BASE, SUCKER_STEP, SUCKER_MAX,
                                 TIE_EPS, SmartAI, _Act, _CONDITIONAL, _is_setup)
-from ai.smart_ai.sim import SeqRandom, by_pid, clone_env, clone_player, link_traps, play_turn
+from ai.smart_ai.sim import SeqRandom, by_pid, clone_env, clone_player, link_traps, replay_turn, simulated_battle
 
 # ---- tunables (what does not depend on the player's character; the rest is in temperament.py) --
 SCREEN_KEEP = 5            # how many of my actions are refined with the remaining samples (a row that
@@ -394,13 +394,13 @@ class GeniusAI(SmartAI):
                 for j in cols:
                     if time.time() > deadline:
                         return corr           # whatever was measured so far still counts
-                    env, me, foe = self._root(ctx, fast_map)
-                    val1, over, env, me, foe = self._play(
-                        ctx, env, me, foe, acts[i].engine, self._theirs(foe_acts[j]), base, sb,
+                    battle = self._root(ctx, fast_map)
+                    val1, over, battle = self._play(
+                        ctx, battle, acts[i].engine, self._theirs(foe_acts[j]), base, sb,
                         static_value, copy=False)
                     if over:
                         continue
-                    val2 = self._lookahead(ctx, env, me, foe, base, sb, val1, (i, j, k))
+                    val2 = self._lookahead(ctx, battle, base, sb, val1, (i, j, k))
                     if val2 is None:
                         continue
                     c = corr.setdefault((i, j), [0.0, 0])
@@ -428,37 +428,40 @@ class GeniusAI(SmartAI):
                 for i, row in enumerate(U)]
 
     def _root(self, ctx, fast_map):
-        """A fresh copy of the current battle to replay a turn on."""
+        """A fresh copy of the current battle to replay a turn on: a simulated battle waiting for the turn's actions."""
         env = clone_env(ctx.env0, ctx.sandbox)
         me = clone_player(ctx.player, env, ctx.log, ctx.game)
-        return env, me, ctx.foe_player(env, ctx.log, fast_map)
+        foe = ctx.foe_player(env, ctx.log, fast_map)
+        link_traps([me, foe])
+        return simulated_battle(ctx.game, env, by_pid(me, foe))
 
-    def _play(self, ctx, env, me, foe, mine, theirs, base, sb, fallback, copy=True):
-        """Replay one turn: ``(value, over, env, me, foe)`` after it (None when the engine failed)."""
+    def _play(self, ctx, battle, mine, theirs, base, sb, fallback, copy=True):
+        """Replay one turn: ``(value, over, battle)``, the battle waiting for the actions of the turn after it (the
+        battle is None when the engine failed).  With ``copy`` the turn is played on a copy the engine makes of the
+        battle (``clone``), as every pair of the second look is played on a copy of its own of the position the
+        turn before ended in."""
         try:
             if copy:
-                env, me, foe = clone_env(env, ctx.sandbox), clone_player(me, env, ctx.log, ctx.game), \
-                    clone_player(foe, env, ctx.log, ctx.game)
+                battle = battle.clone()
+            env = battle.env
             env._speeds_resolved = True      # this copy has one concrete build of every foe
-            game = ctx.game
-            game.env = env
+            env.rng = ctx.sandbox             # a copy has a generator of its own; a simulated battle draws from the sandbox
+            me, foe = battle.players[ctx.pid], battle.players[1 - ctx.pid]
             link_traps([me, foe])
-            if me.pid == 0:
-                players, moves = [me, foe], [mine, theirs]
-            else:
-                players, moves = [foe, me], [theirs, mine]
-            game.pickers[me.pid] = lambda pl: self._pick_me(ctx, env, me, foe, sb)
-            game.pickers[foe.pid] = lambda pl: self._pick_foe(ctx, env, me, foe, sb)
+            pickers = {me.pid: lambda seat: self._pick_me(ctx, env, me, foe, sb),
+                       foe.pid: lambda seat: self._pick_foe(ctx, env, me, foe, sb)}
             sb.rng = SeqRandom(base)
-            over = play_turn(game, env, players, moves)
-            return ev.state_value(ctx, env, me, foe, over), over, env, me, foe
+            over = replay_turn(battle, {me.pid: mine, foe.pid: theirs}, pickers)
+            return ev.state_value(ctx, env, me, foe, over), over, battle
         except Exception:
             # an engine bug must not cost the decision: the first look still stands
             self.engine_errors += 1
-            return fallback - NOOP_PENALTY, True, None, None, None
+            return fallback - NOOP_PENALTY, True, None
 
-    def _lookahead(self, ctx, env, me, foe, base, sb, fallback, cell=None):
+    def _lookahead(self, ctx, battle, base, sb, fallback, cell=None):
         """What the position is worth once both sides moved again, each as I expect them to."""
+        env = battle.env
+        me, foe = battle.players[ctx.pid], battle.players[1 - ctx.pid]
         mine = self._leaf_actions(ctx, env, by_pid(me, foe), me, foe.get_pivot(), False)
         theirs = self._leaf_actions(ctx, env, by_pid(me, foe), foe, me.get_pivot(), True)
         if not mine or not theirs:
@@ -466,7 +469,7 @@ class GeniusAI(SmartAI):
         U = [[0.0] * len(theirs) for _ in mine]
         for i, (mact, _, _) in enumerate(mine):
             for j, (fact, _, _) in enumerate(theirs):
-                U[i][j] = self._play(ctx, env, me, foe, mact, fact,
+                U[i][j] = self._play(ctx, battle, mact, fact,
                                      (base + 0.29 * i + 0.47 * j) % 1.0, sb, fallback)[0]
         sw = [act['type'] == ActionType.Switch for act, _, _ in theirs]
         dist = bl.predicted(U, [w for _, _, w in theirs], sw,

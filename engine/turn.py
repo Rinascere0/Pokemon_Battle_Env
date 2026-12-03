@@ -24,9 +24,13 @@ How it is driven
   ``pending`` is, until ``done`` (through ``engine.battle.Battle``, which ``ai.neural.env.BattleEnv``
   drives; and ``Game.mainloop``, which asks its players from their threads and hands their answers
   in: ``Game._play`` in ``main/game.py``).
+* A battle taken over where it stands, for the length of a turn: ``resume()`` puts the flow at the
+  request for the actions of the turn, then ``submit`` and ``served`` as above, until the flow
+  stands at the next such request or the battle is over (the strategy AI's simulations,
+  ``ai/smart_ai/sim.py``: the field and the seats are the ones the AI makes up, and what both seats
+  answer is its own hypothesis, handed to the flow as it is).
 * One turn played through, for a driver that answers the switches inside it itself:
-  ``play(actions, serve)`` (``Utils.step_turn``: the strategy AI's simulations and the tests of
-  the engine).
+  ``play(actions, serve)`` (``Utils.step_turn``: the tests of the engine).
 
 An action comes in as a player hands it in; a Z move is converted here, once, however it comes
 in (one converted already, as the strategy AI's simulations hand theirs in, is kept).
@@ -615,6 +619,15 @@ class TurnFlow(object):
     def begin(self):
         """The battle waits for the leads.  The teams are on the seats, the log and the field are reset."""
         self._ask(LEAD, (0, 1))
+
+    def resume(self):
+        """The battle goes on where it stands, and waits for the actions of a turn.
+
+        The teams, the field and the round are whatever the seats, the field and the game hold: a battle played so far,
+        taken over by a driver that starts from that position (the strategy AI's simulations start from one).  Nothing is
+        reset and nothing is told to the log; the engine is at rest between two turns.
+        """
+        self._ask(TURN, (0, 1))
 
     def submit(self, actions, request_id=None):
         """Hand in the answers to ``pending`` and play on to the next stop.

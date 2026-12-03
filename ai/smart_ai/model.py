@@ -316,7 +316,6 @@ class Context:
         self.memory.track_pivot(obs['foe_team']['pivot'], self.round)
         self.env0 = clone_env(player.env, self.sandbox)      # a simulated battle: its generator is the sandbox
         self.game = SimGame()
-        self.game.env = self.env0
         self.log = self.game.log
         self.utils = self.game.utils
         self.foe = [FoeMon(info, i, self.memory) for i, info in enumerate(obs['foe_team']['pkms'])]

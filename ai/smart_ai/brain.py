@@ -29,7 +29,7 @@ from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.model import Context, Memory
 from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, by_pid, clone_env, clone_player, fresh_template,
-                              link_traps, play_turn)
+                              link_traps, replay_turn, simulated_battle)
 
 # ---- tunables --------------------------------------------------------------
 DEFAULT_SAMPLES = 8        # simulated samples per (my action x foe action)
@@ -386,17 +386,13 @@ class SmartAI:
         env = clone_env(ctx.env0, ctx.sandbox)
         env._speeds_resolved = True      # this copy has one concrete build of every foe
         game = ctx.game
-        game.env = env
         me = clone_player(ctx.player, env, ctx.log, game)
         foe = ctx.foe_player(env, ctx.log, fast_map)
         link_traps([me, foe])
         mine = act.engine
         theirs = ({'type': ActionType.Switch, 'item': sw_idx} if foe_kind == 'switch'
                   else {'type': ActionType.Common, 'item': foe_move})
-        if me.pid == 0:
-            players, moves = [me, foe], [mine, theirs]
-        else:
-            players, moves = [foe, me], [theirs, mine]
+        battle = simulated_battle(game, env, by_pid(me, foe))
         p0, f0 = me.get_pivot(), foe.get_pivot()
         hp_me0 = p0.HP / float(p0.maxHP)
         hp_foe0 = f0.HP / float(f0.maxHP)
@@ -405,11 +401,11 @@ class SmartAI:
         wasted = bool(f0.alive and f0.off_field and act.move is not None
                       and act.move.get('target') not in _SELF_SIDE
                       and (act.move['name'], f0.off_field) not in _REACHES_HIDDEN)
-        game.pickers[me.pid] = lambda pl: self._pick_me(ctx, env, me, foe, sb)
-        game.pickers[foe.pid] = lambda pl: self._pick_foe(ctx, env, me, foe, sb)
+        pickers = {me.pid: lambda seat: self._pick_me(ctx, env, me, foe, sb),
+                   foe.pid: lambda seat: self._pick_foe(ctx, env, me, foe, sb)}
         sb.rng = SeqRandom(base)
         try:
-            over = play_turn(game, env, players, moves)
+            over = replay_turn(battle, {me.pid: mine, foe.pid: theirs}, pickers)
             val = ev.state_value(ctx, env, me, foe, over)
         except Exception:
             # an engine bug must not cost the decision: fall back to the static picture
