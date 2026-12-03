@@ -2,12 +2,12 @@ import copy
 import random
 import time
 from abc import ABC, abstractmethod
-from data.moves import Moves
 
 from lib.const import *
 from threading import Thread
 from lib.read_team import preset_tier, read_team
 from lib import tool, tool2
+from engine import actions
 from engine.events import emit
 from engine.mon import cure_status, switch
 
@@ -122,61 +122,36 @@ class Player(ABC):
                 cure_status(self.log, pkm, self.env, self.game.players)
 
     def check_valid_action(self, action):
+        """Whether ``action`` may be handed in for a turn: the engine's rule (``engine/actions.py``).  A move
+        given by its slot is written into the action as the move itself, or as Struggle; what is refused is said
+        through the outlet, and ``False`` is the answer."""
         try:
             if action['type'] == ActionType.Switch:
                 return self.check_valid_switch(action, common_action=True)
-            else:
-                pivot = self.get_pivot()
-                move_id = action['item']
-
-                # check valid move index
-                if not 0 <= move_id < 4:
-                    raise ValueError('Invalid move id!')
-
-                move = pivot.move_infos[move_id]
-                action['item'] = move
-
-                # check valid mega
-                if action['type'] == ActionType.Mega:
-                    if not self.mega[self.pivot]:
-                        raise ValueError(pivot.name + ' cannot mega now!')
-
-                # check valid z
-                if action['type'] == ActionType.Z_Move and not pivot.z_mask[move_id]:
-                    raise ValueError(pivot.name + ' cannot use Z now!')
-
-                # check valid move
-                if not pivot.move_mask[move_id]:
-                    if not any(pivot.move_mask):
-                        action['item'] = Moves['struggle']
-                    else:
-                        raise ValueError(pivot.name + ' cannot use ' + move['name'] + ' now!')
-
-        except ValueError as e:
-            self.outlet(repr(e))
+            actions.take_move(self, action)
+        except actions.Refused as refused:
+            self._say(refused)
             return False
         else:
             return True
 
     def check_valid_switch(self, action, common_action=False):
+        """Whether the switch ``action`` may be handed in (``engine/actions.py``); as the seat's action of a turn
+        when ``common_action``, which asks too whether the Pokemon on the field may be switched out."""
         try:
-            pivot = action['item']
-            if action['type'] != ActionType.Switch:
-                raise ValueError('Invalid switch action type!')
-            elif not 0 <= action['item'] < 6:
-                raise ValueError('Invalid switch action index!')
-            elif not self.alive[action['item']] and sum(self.alive) > 0:
-                self.outlet(sum(self.alive))
-                raise ValueError('Cannot switch to exhausted pokemon! (' + self.pkms[pivot].name + ')')
-            elif action['item'] == self.pivot and sum(self.alive) > 1:
-                raise ValueError('Cannot switch to the pokemon on field!')
-            elif not self.get_pivot().can_switch and common_action:
-                raise ValueError(self.get_pivot().name + ' cannot switch now！')
-        except ValueError as e:
-            self.outlet(repr(e))
+            actions.take_switch(self, action, as_an_action_of_a_turn=common_action)
+        except actions.Refused as refused:
+            self._say(refused)
             return False
         else:
             return True
+
+    def _say(self, refused):
+        """Say what the engine refused, as the checks always did: what it printed first, when there is such a
+        thing, then the error."""
+        if refused.said is not None:
+            self.outlet(refused.said)
+        self.outlet(repr(ValueError(refused.why)))
 
     def gen_valid_action(self):
         action = self.gen_action()

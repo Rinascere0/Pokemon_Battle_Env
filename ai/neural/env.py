@@ -72,7 +72,8 @@ import random
 import traceback
 
 import main.game as _game_mod
-from engine.turn import IN_TURN, LEAD, REPLACE, TURN, TurnFlow       # noqa: F401  (REPLACE: ai.neural hands it on)
+from engine.battle import Battle
+from engine.turn import IN_TURN, LEAD, REPLACE, TURN                # noqa: F401  (REPLACE: ai.neural hands it on)
 from lib.const import ActionType, SwitchType, logType
 from main.game import Game
 from main.player import Player
@@ -276,7 +277,7 @@ class BattleEnv:
         self.rng = random.Random(0)
         self._in_turn = None
         self._forced = None
-        self.flow = None                           # engine.turn.TurnFlow: the turns of the battle (made by reset)
+        self.battle = None                         # engine.battle.Battle: the battle (made by reset)
         self.kind, self.to_act, self.done = None, (), True
         self.outcome = self.winner = self.error = self.aborted_by = None
         self.trace = []
@@ -316,13 +317,18 @@ class BattleEnv:
         game.end = False
         game.status = _game_mod.WAIT
         self.done = False
-        # the turns from here: the flow stops between two rounds for this env's own rules (the round
-        # limit, a battle ended from outside), see ``_go_on``
-        self.flow = TurnFlow(game, game.env, self.players, utils=game.utils)
-        self.flow.stop_between_rounds = True
-        self.flow.begin()
-        self.kind, self.to_act = self.flow.pending.kind, self.flow.pending.seats
+        # the battle from here (``engine.battle.Battle`` around the turns): it stops between two rounds for
+        # this env's own rules (the round limit, a battle ended from outside), see ``_go_on``
+        self.battle = Battle(game, game.env, self.players, utils=game.utils)
+        self.battle.stop_between_rounds = True
+        request = self.battle.start()
+        self.kind, self.to_act = request.kind, request.seats
         return self
+
+    @property
+    def flow(self):
+        """The turns of the battle (``engine.turn.TurnFlow``): what ``battle`` holds; ``None`` before ``reset``."""
+        return None if self.battle is None else self.battle.flow
 
     # ---------------------------------------------------------------- what an adapter may bring itself
     def _deal(self, teams):
@@ -343,19 +349,19 @@ class BattleEnv:
         """Let the flow run on from where it is until the battle waits for a decision or is over.
 
         A switch the engine forces inside a turn is answered on the spot (``_call_switch``: the
-        ``in_turn`` callback), as ``step`` promises.  Between two rounds the flow stops, and the
-        env's own rules say whether the battle goes on: the round limit, and whether it was ended
+        ``in_turn`` callback), as ``step`` promises.  Between two rounds the battle stops, and the
+        env's own rules say whether it goes on: the round limit, and whether it was ended
         from inside a turn (``_goes_on``).
         """
         while True:
-            request = self.flow.pending
+            request = self.battle.pending
             if request is not None and request.kind == IN_TURN:
                 self._call_switch(self.players[request.seats[0]])
-                self.flow.served()
+                self.battle.served(request.id)
             elif request is not None:
                 self.kind, self.to_act = request.kind, request.seats
                 return
-            elif self.flow.done:
+            elif self.battle.done:
                 self._finish(DECIDED)
                 return
             elif self.game.Round > self.max_rounds:
@@ -365,7 +371,7 @@ class BattleEnv:
                 self._finish(DECIDED)
                 return
             else:
-                self.flow.next_round()
+                self.battle.next_round()
 
     def _finish(self, outcome):
         self.done = True
@@ -403,7 +409,8 @@ class BattleEnv:
             self.trace.append((self.kind, {pid: aid for pid, (_, aid) in prepared.items()}))
             self.decisions += len(prepared)
             try:
-                self.flow.submit({pid: act for pid, (act, _) in prepared.items()})
+                request = self.battle.pending
+                self.battle.step(request.id, {pid: act for pid, (act, _) in prepared.items()})
                 self._go_on()
             except Aborted as exc:
                 self.aborted_by = exc.pid
@@ -499,9 +506,14 @@ class BattleEnv:
     def action_mask(self, pid):
         """``bool[18]``: the action ids player ``pid`` may choose now.
 
-        In a turn they are exactly what the engine's ``check_valid_action``
+        In a turn they are what the engine's ``check_valid_action``
         accepts, in a canonical form: with no usable move the engine takes any
-        move id as Struggle, and only ``MOVE`` stands for it.
+        move id as Struggle, and only ``MOVE`` stands for it.  They are read off what the
+        engine keeps on the seat's Pokemon, as ``engine/legality.legal`` reads it (which
+        adds the reasons), and ``tests/test_engine_legal.py`` holds that the two agree.
+        The method reads ``_forced``, ``kind``, ``players`` and nothing else of the env:
+        ``tools/equivalence.py`` binds it on a view of a plain ``Game`` (the arena's, the
+        threaded one's), which has no battle.
 
         Inside the ``in_turn`` callback of the player the engine asks that is the
         callback of the player the engine asks that is the forced switch (``in_turn_mask``); for the other player it is empty.

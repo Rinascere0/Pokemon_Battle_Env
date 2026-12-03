@@ -10,9 +10,10 @@ end of a turn, once the replacements are in, and the Pokemon keeps until the nex
 moves may not be chosen (``move_limits``), whether it can act at all (``can_act``) and choose its move
 (``can_choose``), and why it may not be switched out by its own side (``switch_limit``).  *What a seat may hand
 in now* (``legal``) is read off what is kept, because what is kept is what the engine goes by: the seat's own
-check (``Player.check_valid_action`` and ``check_valid_switch``) and the masks of the training environment look
-at ``move_mask``, ``z_mask``, ``mega``, ``can_switch``, ``alive`` and ``pivot`` and at nothing else.  The limits
-are not asked of the rule again here.  The two are the same whenever a seat is asked for its moves, with the
+check (``Player.check_valid_action`` and ``check_valid_switch``, which ask ``engine/actions.py``) and the masks
+of the training environment look at ``move_mask``, ``z_mask``, ``mega``, ``can_switch``, ``alive`` and ``pivot``
+and at nothing else.  The limits are not asked of the rule again here; which place of a team may be sent in is
+(``may_send_in``, asked by the checks too).  The two are the same whenever a seat is asked for its moves, with the
 one exception the engine has always had: a lead comes in before any turn has ended, with ``can_switch`` set,
 and is not held on the first turn (pending issue 109).  The reason of a limit is read off the Pokemon as it
 stands.
@@ -102,6 +103,20 @@ def switch_limit(pkm, env, target):
     return None
 
 
+def may_send_in(player, place):
+    """Why the Pokemon at ``place`` of the seat's team may not be sent in now (``None``: it may): it fainted,
+    while its side has Pokemon left; or it is the one on the field, while its side has another.  A side whose
+    last Pokemon is on the field, or that has none left, is taken to switch to a place that is on the field or
+    fainted: the seat's check always took it (nobody is asked then: the game is over, or about to be), and so
+    says ``legal()``.  The seat's check (``engine/actions.py``) asks this too."""
+    living = sum(player.alive)
+    if not player.alive[place] and living > 0:
+        return FAINTED
+    if place == player.pivot and living > 1:
+        return ON_THE_FIELD
+    return None
+
+
 class Choice(NamedTuple):
     """Whether something may be chosen now, and why it may not (``None`` when it may)."""
     may: bool
@@ -141,11 +156,7 @@ def legal(player, env, players):
     kept, why = pkm.move_mask, move_limits(pkm)
     moves = tuple(Choice(kept[slot], None if kept[slot] else why[slot]) if slot < len(why)
                   else Choice(False, NO_MOVE) for slot in range(4))
-    living = sum(player.alive)
-    bench = tuple(Choice(False, FAINTED) if not alive and living > 0
-                  else Choice(False, ON_THE_FIELD) if place == player.pivot and living > 1
-                  else Choice(True, None)
-                  for place, alive in enumerate(player.alive))
+    bench = tuple(Choice(why is None, why) for why in (may_send_in(player, place) for place in range(len(player.alive))))
     if pkm.can_switch:
         switch = Choice(True, None)
     else:

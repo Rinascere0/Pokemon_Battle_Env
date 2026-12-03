@@ -21,8 +21,9 @@ way where the damage landed.
 How it is driven
 ----------------
 * The whole battle, a request at a time: ``begin()``, then ``submit(actions)`` for whatever
-  ``pending`` is, until ``done`` (``ai.neural.env.BattleEnv``; and ``Game.mainloop``, which asks
-  its players from their threads and hands their answers in: ``Game._play`` in ``main/game.py``).
+  ``pending`` is, until ``done`` (through ``engine.battle.Battle``, which ``ai.neural.env.BattleEnv``
+  drives; and ``Game.mainloop``, which asks its players from their threads and hands their answers
+  in: ``Game._play`` in ``main/game.py``).
 * One turn played through, for a driver that answers the switches inside it itself:
   ``play(actions, serve)`` (``Utils.step_turn``: the strategy AI's simulations and the tests of
   the engine).
@@ -63,7 +64,9 @@ What is not here yet
   microseconds; the generator is another 15).
   An order of magnitude less is not to be had by copying better: the state would have to be
   represented differently.
-* What a seat may do is not asked here: the drivers validate the actions (as they did).
+* What a seat may do is not asked here.  An answer is checked by ``engine/actions.py`` -- the seat's
+  own checks, and ``engine.battle.Battle`` before it hands a batch to the flow; ``Game.mainloop``'s
+  seats check their own before they hand them in.  The flow itself takes what it is given.
 * Between the rounds nothing happens but what the flow does: a game of several battles (the
   thread of ``Game.mainloop``), a round limit and an end from outside are the drivers' to
   decide, each at its stop.
