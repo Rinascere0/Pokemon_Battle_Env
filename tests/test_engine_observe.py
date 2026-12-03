@@ -360,6 +360,23 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         self.assertEqual((swimmer.Spe, burned.Atk), (swimmer.stats['spe'], burned.stats['atk']))
         self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
 
+    def test_an_ability_a_mold_breaker_would_see_through_is_in_force_for_its_own_seat(self):
+        """Marvel Scale raises the defense of a Pokemon that has a status, and the damaging move of a Mold Breaker
+        user is computed without that ability.  For its own seat the Pokemon has it: the state gives the defense with
+        it, on the bench and on the field."""
+        flow = query_tests._arranged({})
+        player = flow.players[0]
+        on_bench, on_field = player.pkms[2], player.get_pivot()
+        for pkm, status in ((on_bench, 'brn'), (on_field, 'psn')):
+            pkm.current_ability = 'Marvel Scale'
+            pkm.status = status
+        self.assertEqual((on_bench.Def, on_field.Def), (on_bench.stats['def'], on_field.stats['def']))   # what they keep
+        seen = flow.game.get_state(0)['my_team']['pkms']
+        for place, pkm in ((2, on_bench), (player.pivot, on_field)):
+            self.assertEqual(seen[place]['def'], int(1.5 * pkm.stats['def']), place)
+            self.assertEqual(self._seen(seen[place]), self._now(pkm, flow.env), place)
+        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+
     def test_the_weight_of_a_pokemon_of_the_other_side(self):
         """A Ditto that transformed and then left the field is itself again as to what it weighs (``engine.mon.switch``
         puts its own weight back) while what it keeps is the weight of the Pokemon it had become; and it is asked
