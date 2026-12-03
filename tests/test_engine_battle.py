@@ -143,6 +143,7 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
         self.assertEqual(request.kind, TURN)
         plan = flow_tests.Plan({})
         good = dict((pid, plan.action(flow, pid)) for pid in request.seats)
+        flow.players[1].get_pivot().can_switch = False             # trapped: its switch, as an action of a turn, is refused
         bad = [
             ('the request id', request.id + 1, dict((pid, dict(answer)) for pid, answer in good.items())),
             ('a seat missing', request.id, {0: dict(good[0])}),
@@ -155,6 +156,8 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
             ('the Z move, which is not to be had', request.id, {0: dict(good[0]), 1: {'type': ActionType.Z_Move, 'item': 1}}),
             ('the place on the field', request.id,
              {0: dict(good[0]), 1: {'type': ActionType.Switch, 'item': flow.players[1].pivot}}),
+            ('a switch of a Pokemon that may not be switched out, as an action of a turn', request.id,
+             {0: dict(good[0]), 1: {'type': ActionType.Switch, 'item': 1}}),
             ('a dict that is no move of the Pokemon', request.id,
              {0: dict(good[0]), 1: {'type': ActionType.Common, 'item': dict(Moves['flamethrower'])}}),
         ]
