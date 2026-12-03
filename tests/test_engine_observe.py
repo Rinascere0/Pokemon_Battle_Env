@@ -385,10 +385,10 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
         self.assertEqual(len(said), 1, 'written once, as the constant')
 
 
-# ---- the way it was: made by a script from 6ec52f3:main/game.py, do not edit --------------------
+# ---- the way it was: made by a script from 534d60c:main/game.py, do not edit --------------------
 
 def _was_get_state(self, pid):
-    """``Game.get_state`` of ``main/game.py`` at 6ec52f3, verbatim: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
+    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
     player = self.players[pid]
     foe = self.players[1 - pid]
     state = {}
