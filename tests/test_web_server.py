@@ -761,7 +761,7 @@ class PageTests(unittest.TestCase):
         if not os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')):
             self.skipTest('resource/assets is not checked out')
         # the names carry dots, apostrophes and a percent sign
-        for path in ('/assets/bg.png', '/assets/pkm/diancie.gif', '/assets/pkm/back/diancie.gif',
+        for path in ('/assets/pkm/diancie.gif', '/assets/pkm/back/diancie.gif',
                      '/assets/pkm/mr.-mime.gif', '/assets/pkm/mime-jr..gif', '/assets/pkm/farfetch%E2%80%99d.gif',
                      '/assets/pkm/oricorio-pa%27u.gif', '/assets/pkm/zygarde-10%25.gif'):
             status, headers, body = _http(self.port, path)
@@ -770,6 +770,32 @@ class PageTests(unittest.TestCase):
             self.assertTrue(headers['content-type'].startswith('image/'), path)
         with open(os.path.join(ROOT, 'resource', 'assets', 'pkm', 'zygarde-10%.gif'), 'rb') as f:
             self.assertEqual(_http(self.port, '/assets/pkm/zygarde-10%25.gif')[2], f.read())
+        # the battle backdrop: a random file of resource/assets/bg/ per request, so the
+        # browser keeps none of it (the older single bg.png when the folder has none)
+        bg_dir = os.path.join(ROOT, 'resource', 'assets', 'bg')
+        if os.path.isdir(bg_dir):
+            contents = {}
+            for name in os.listdir(bg_dir):
+                if name.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.gif')):
+                    with open(os.path.join(bg_dir, name), 'rb') as f:
+                        contents[name] = f.read()
+            self.assertTrue(contents, 'no battle BG in resource/assets/bg')
+            seen = set()
+            for _ in range(8):
+                status, headers, body = _http(self.port, '/assets/bg.png')
+                self.assertEqual((status, headers['cache-control']), (200, 'no-store'))
+                self.assertTrue(headers['content-type'].startswith('image/'))
+                names = [n for n, data in contents.items() if data == body]
+                self.assertTrue(names, 'the backdrop served is none of the files in bg/')
+                seen.update(names)
+            self.assertGreaterEqual(len(seen), 2)          # a fresh pick per request, not one file
+        elif os.path.isfile(os.path.join(ROOT, 'resource', 'assets', 'bg.png')):
+            status, headers, body = _http(self.port, '/assets/bg.png')
+            self.assertEqual((status, headers['cache-control']), (200, 'no-store'))
+            with open(os.path.join(ROOT, 'resource', 'assets', 'bg.png'), 'rb') as f:
+                self.assertEqual(body, f.read())
+        else:
+            self.assertEqual(_http(self.port, '/assets/bg.png')[0], 404)
         self.assertEqual(_http(self.port, '/assets/avatar.png')[0], 200)     # the program icon
         for path in ('/assets/pkm/../../main/server.py', '/assets/pkm/..%2f..%2fmain%2fserver.py',
                      '/assets/pkm/..%5c..%5cmain%5cserver.py', '/assets/pkm/nothing.gif', '/assets/pkm/sub/x.gif',

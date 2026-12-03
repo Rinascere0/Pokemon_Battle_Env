@@ -49,6 +49,7 @@ import json
 import os
 import pickle
 import re
+import secrets
 import signal
 import socket
 import struct
@@ -94,9 +95,15 @@ _STATIC_TYPES = {
     '.json': 'application/json; charset=utf-8',
     '.png': 'image/png',
     '.gif': 'image/gif',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.bmp': 'image/bmp',
     '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml',
 }
+# The battle BGs of resource/assets/bg/ the page's backdrop is drawn from at random;
+# secrets keeps the pick off the random sequence of a local game in this process.
+_BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
 # Sprite files carry '.', apostrophes and a '%' (mr.-mime, farfetch’d, zygarde-10%).
 _SPRITE_NAME = re.compile(r"[A-Za-z0-9.'’%\-]+\.gif\Z")
 _ICON_NAME = re.compile(r'[a-z0-9]+\.png\Z')
@@ -1254,7 +1261,7 @@ class WebServer(object):
         if parts == ['avatar.png']:
             path = os.path.join(self.project_root, 'resource', 'avatar.png')
         elif parts == ['bg.png']:
-            path = self._asset_root('bg.png')
+            path = self._random_backdrop()
         elif len(parts) == 2 and parts[0] == 'pkm' and _SPRITE_NAME.match(parts[1]):
             path = self._asset_root('pkm', parts[1])
         elif len(parts) == 3 and parts[:2] == ['pkm', 'back'] and _SPRITE_NAME.match(parts[2]):
@@ -1265,8 +1272,12 @@ class WebServer(object):
                 handler._reply(200, data, 'image/png', [('Cache-Control', 'public, max-age=86400')], head)
                 return
         if path is not None:
-            kind = 'image/gif' if path.endswith('.gif') else 'image/png'
-            self._send_file(handler, path, kind, 'public, max-age=86400', (), head)
+            ext = os.path.splitext(path)[1].lower()
+            kind = _STATIC_TYPES.get(ext, 'image/png')
+            # The backdrop is redrawn per request, so the browser must keep none of it;
+            # the sprites and the icons are fixed art and cache for a day.
+            cache = 'no-store' if parts == ['bg.png'] else 'public, max-age=86400'
+            self._send_file(handler, path, kind, cache, (), head)
             return
         handler._reply(404, 'Not found\n', head=head)
 
@@ -1274,6 +1285,19 @@ class WebServer(object):
     # Where the page finds the art of a Pokémon, so that it does not have to guess at a file
     # for every form: found as the desktop dialog finds it (``main.team_art.sprite_path`` and
     # ``mini_icon``), a form without art of its own (Gastrodon-East) getting that of its species.
+
+    def _random_backdrop(self):
+        """The file of the battle backdrop the page is served under ``/assets/bg.png``:
+        one of the battle BGs in ``resource/assets/bg/`` picked at random per request,
+        or the single ``bg.png`` of the older assets when the folder has none."""
+        folder = self._asset_root('bg')
+        try:
+            names = [n for n in os.listdir(folder) if n.lower().endswith(_BACKDROP_EXTS)]
+        except OSError:
+            names = []
+        if names:
+            return os.path.join(folder, secrets.choice(names))
+        return self._asset_root('bg.png')
 
     def _sprite_files(self):
         with self._lock:
