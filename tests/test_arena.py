@@ -30,6 +30,7 @@ from lib.const import ActionType, SwitchType                                 # n
 from lib.read_team import parse_team_sheet                                   # noqa: E402
 from main.log import BattleLog                                               # noqa: E402
 from main.player import RandomPlayer                                         # noqa: E402
+from tests.battle_steps import requests                                      # noqa: E402
 from tests.test_smart_ai import quiet                                        # noqa: E402
 
 
@@ -142,7 +143,7 @@ class ForcedSwitch(unittest.TestCase):
     def test_a_plain_battle_env_aborts_there(self):
         """What the arena is spared by its adapter: ``Game.mainloop`` ends there, and so does a ``BattleEnv``."""
         env = BattleEnv([RefusesTheForcedSwitch(), RandomPlayer()]).reset((TURNER, FODDER), 1)
-        while not env.done:
+        for _ in requests(env):
             env.step(env.builtin_actions(),
                      in_turn=lambda e, pid: e.players[pid].gen_valid_switch(SwitchType.In_turn))
         self.assertEqual((env.outcome, env.aborted_by), (ABORTED, 0))

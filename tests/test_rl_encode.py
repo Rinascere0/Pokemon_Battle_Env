@@ -31,6 +31,7 @@ from ai.neural import BattleEnv, Encoder, EnvPlayer, Memory      # noqa: E402
 from ai.neural.encode import (EFFECT, FIELD_FEATS, MEM_FEATS, MEGA_EVOLUTION, MON_FEATS, MOVE_FEATS, NONE,  # noqa: E402
                            PLAIN, STAGES, STATUSES, SWITCHED, TERRAINS, TYPES, VSTATUS, WEATHERS, Z_USED,
                            _side, mask_from_state, tables)
+from tests.battle_steps import requests                                     # noqa: E402
 
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)   # team/49 is the Ditto team
 STATS_OF = ('atk', 'def', 'spa', 'spd', 'spe')
@@ -103,7 +104,7 @@ def _decisions(env, rng, encoder, games):
     for g in range(games):
         env.reset((rng.choice(PRESETS), rng.choice(PRESETS)), seed=g)
         mems = [Memory(0), Memory(1)]
-        while not env.done:
+        for _ in requests(env):
             for pid in env.to_act:
                 yield _look(env, encoder, mems[pid], pid, False)
             forced = []
@@ -179,7 +180,7 @@ class Masks(unittest.TestCase):
         rng, env = random.Random(5), BattleEnv([EnvPlayer(), EnvPlayer()])
         for seed, teams in enumerate([(1, 2), (17, 3)]):
             env.reset(teams, seed)
-            while not env.done:
+            for _ in requests(env):
                 self.assertTrue(env.to_act)
                 env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
             self.assertEqual((env.kind, env.to_act), (None, ()))
@@ -333,7 +334,7 @@ class MemoryTests(unittest.TestCase):
         for seed, teams in enumerate([(1, 2), (17, 3), (49, 5)]):
             env.reset(teams, seed)
             reported = []
-            while not env.done:
+            for _ in requests(env):
                 env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
                 reported += env.events
             self.assertTrue(reported)
@@ -346,7 +347,7 @@ class MemoryTests(unittest.TestCase):
         for seed, teams in enumerate([(1, 2), (17, 3), (13, 49)]):
             env.reset(teams, seed)
             mems = [Memory(0), Memory(1)]
-            while not env.done:
+            for _ in requests(env):
                 env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
                 for pid in (0, 1):
                     mems[pid].feed(env.events)
@@ -404,7 +405,7 @@ class MemoryTests(unittest.TestCase):
         env.reset([17, 3], seed=0)
         stepwise = [Memory(0), Memory(1)]
         everything = []
-        while not env.done:
+        for _ in requests(env):
             env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
             everything += env.events
             for pid in (0, 1):

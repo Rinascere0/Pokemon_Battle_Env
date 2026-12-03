@@ -266,6 +266,7 @@ class RampageTests(unittest.TestCase):
         turns = 0
         with _Pinned(t):
             while turns == 0 or me.lock_move:
+                self.assertLess(turns, 10, '%s is still locked after %d turns' % (move, turns))   # it lasts two or three
                 _turn(g, move, 'Defense Curl')
                 turns += 1
         return g, me, turns

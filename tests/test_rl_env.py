@@ -39,6 +39,7 @@ from ai.neural import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACT
                     scripted)                                 # noqa: E402
 from main.player import Player, RandomPlayer                # noqa: E402
 from ai.arena import SyncGame                         # noqa: E402
+from tests.battle_steps import requests               # noqa: E402
 
 REAL = {mod: mod.random for mod in (utils_mod, pkm_mod, game_mod, player_mod)}
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)   # team/49 is the Ditto team
@@ -95,7 +96,7 @@ def _sheet(species, item, ability, moves, times=6):
 def _play(env, rng, forced=None):
     """A whole battle on random legal actions; ``forced`` (a list) notes the switches inside turns."""
     turns = 0
-    while not env.done:
+    for _ in requests(env):
         actions = {pid: env.random_action(pid, rng) for pid in env.to_act}
         if forced is None:
             env.step(actions)
@@ -195,7 +196,7 @@ class ParityWithTheArenaLoop(unittest.TestCase):
         a = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((3, 17), seed=5)
         b = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((3, 17), seed=5)
         rng = random.Random(5)
-        while not a.done:
+        for _ in requests(a):
             actions = {pid: a.random_action(pid, rng) for pid in a.to_act}
             b.step(actions)                    # b first, a second: the order must not matter
             a.step(actions)
@@ -239,7 +240,7 @@ class Masks(unittest.TestCase):
         checked = refused = forced = 0
         for k in range(12):
             env.reset((PRESETS[k], PRESETS[k + 2]), 300 + k)
-            while not env.done:
+            for _ in requests(env):
                 self.assertEqual(len(set(env.to_act)), len(env.to_act))
                 self.assertIn(len(env.to_act), (1, 2))
                 for pid in env.to_act:
@@ -293,7 +294,7 @@ class Masks(unittest.TestCase):
 
         for seed in range(40):                    # until a battle has a U-turn or a Volt Switch in it
             env.reset((37, 50), seed)             # both teams carry such moves
-            while not env.done:
+            for _ in requests(env):
                 env.step({pid: env.random_action(pid, rng) for pid in env.to_act}, in_turn=in_turn)
             if seen:
                 break
@@ -307,7 +308,7 @@ class Masks(unittest.TestCase):
         kinds = set()
         for k in range(30):
             env.reset((PRESETS[k % len(PRESETS)], PRESETS[(k * 3 + 1) % len(PRESETS)]), 400 + k)
-            while not env.done:
+            for _ in requests(env):
                 for pid in env.to_act:
                     mask = env.action_mask(pid)
                     self.assertEqual(mask.shape, (N_ACTIONS,))
@@ -375,7 +376,7 @@ class InTurnSwitches(unittest.TestCase):
         for k in range(8):
             env.reset((PRESETS[k], PRESETS[k + 1]), 500 + k)
             before = len(seen)
-            while not env.done:
+            for _ in requests(env):
                 env.step({pid: env.random_action(pid, rng) for pid in env.to_act}, in_turn=in_turn)
             total += sum(1 for entry in env.trace if entry[0] == IN_TURN)
             self.assertEqual(len(seen) - before, sum(1 for entry in env.trace if entry[0] == IN_TURN))
@@ -460,7 +461,7 @@ def _fight(seed, teams, action_seed):
     """A whole battle played alone, and what it showed at every step."""
     rng, history = random.Random(action_seed), []
     env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(teams, seed)
-    while not env.done:
+    for _ in requests(env):
         _step(env, rng)
         history.append(_shown(env))
     return env, history
@@ -484,9 +485,11 @@ class IsolationTests(unittest.TestCase):
         envs = [BattleEnv([EnvPlayer(), EnvPlayer()]).reset(teams, seed) for seed, teams, _ in self.JOBS]
         rngs = [random.Random(action_seed) for _, _, action_seed in self.JOBS]
         histories = [[] for _ in envs]
+        runs = [requests(env) for env in envs]                         # each battle's count of requests, and its bound
         while any(not env.done for env in envs):
-            for env, rng, history in zip(envs, rngs, histories):        # one step of each, in turn
+            for env, rng, history, run in zip(envs, rngs, histories, runs):        # one step of each, in turn
                 if not env.done:
+                    next(run)
                     _step(env, rng)
                     history.append(_shown(env))
         self._check(envs, histories)
@@ -505,7 +508,7 @@ class IsolationTests(unittest.TestCase):
             rng = random.Random(self.JOBS[i][2])
             history = []
             try:
-                while not envs[i].done:
+                for _ in requests(envs[i]):
                     _step(envs[i], rng)
                     history.append(_shown(envs[i]))
                 histories[i] = history
@@ -527,7 +530,7 @@ class FailureReports(unittest.TestCase):
         moody = _sheet('Magikarp', 'Leftovers', 'Moody', ['Splash', 'Tackle', 'Flail', 'Bubble'])
         rng = random.Random(12)
         env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((moody, PRESETS[0]), seed=800)   # Moody ends every turn
-        while not env.done:
+        for _ in requests(env):
             env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
         self.assertEqual((env.outcome, env.winner), (CRASH, None))
         self.assertIn('sample', env.error)
@@ -580,7 +583,7 @@ class BuiltInPlayers(unittest.TestCase):
             stats = {}
             for k in range(4):
                 env.reset((PRESETS[k], PRESETS[k + 3]), 1000 + k)
-                while not env.done:
+                for _ in requests(env):
                     env.step({pid: builtin_action(env, env.players[pid]) for pid in env.to_act},
                              in_turn=builtin_in_turn)
                 stats[env.outcome] = stats.get(env.outcome, 0) + 1
@@ -592,7 +595,7 @@ class BuiltInPlayers(unittest.TestCase):
         random.seed(15)
         env = BattleEnv([RandomPlayer(), RandomPlayer()])
         env.reset((PRESETS[0], PRESETS[1]), seed=1100)
-        while not env.done:
+        for _ in requests(env):
             actions = {pid: builtin_action(env, env.players[pid]) for pid in env.to_act}
             for pid, action in actions.items():
                 aid = action_id(action, env.players[pid])
