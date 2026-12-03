@@ -704,10 +704,10 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         self.assertEqual(asked, {'move_limits', 'can_act', 'can_choose', 'switch_limit'})
 
 
-# ---- the way it was: made by a script from f05c5e7:engine/mon.py, do not edit --------------------
+# ---- the way it was: made by a script from 534d60c:engine/mon.py, do not edit --------------------
 
 def _was_finish_turn(log, pkm, env, players, target):
-    """``finish_turn`` of ``engine/mon.py`` at f05c5e7, verbatim: it decided the limits here.  Nothing of this is the engine's; it is kept for the comparisons above."""
+    """``finish_turn`` of ``engine/mon.py`` at 534d60c, verbatim: it decided the limits here.  Nothing of this is the engine's; it is kept for the comparisons above."""
     pkm.move_mask = [True for _ in range(4)]
     for move_id, move in enumerate(pkm.moves):
         if pkm.lock_move and move != pkm.lock_move:
