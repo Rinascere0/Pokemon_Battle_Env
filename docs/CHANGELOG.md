@@ -6,6 +6,18 @@
 
 ## 2026-12-03
 
+### #44 — The rules ask a battle through pure functions: engine/queries.py (phase 2h of the refactor)
+
+**规则向对局问的事集中写在 `engine/queries.py`，都是纯函数（不改状态、不抽随机数、不告诉日志）：能力值、一招会做什么、能不能打到目标、谁先出手。`Pokemon.calc_stat`、`Utils.calc_dmg`、`check_useful`、`check_prior` 改成问它，自己只留对对局做的事**（纯结构改动；架构重构阶段 2h；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：原来四条规则各自一个函数，问的和做的写在一起：`Pokemon.calc_stat`（118 行）、`Utils.calc_dmg`（402 行）、`Utils.check_useful`（190 行）、`Utils.check_prior`（32 行）。现在问的那一半在 `engine/queries.py`（765 行）：能力值（`ability_in_force`、`item_in_force`、`stat_values`、`weight_of`、`stats`）；一招会做什么（`power`、`crit_chance`、`attack_defense`、`damage`，答一个 `Damage`：威力、攻防、各项倍数、击中要害的几率和倍数、这一击会用掉的道具）；能不能打到（`always_hits`、`turned_away`，答一个 `TurnedAway`：原因、对方的特性和它因此做什么；`accuracy`）；谁先出手（`quicker_of`、`priority`、`order_of`）。做的那一半留在规则里：`calc_stat` 问过记住答案（4 行）；`calc_dmg` 告诉日志、抽击中要害和伤害的浮动、用掉该用掉的道具；`check_useful` 留着蓄力、离场、守住，按查询说的原因做对方特性该做的事，掷命中；`check_prior` 同速时照旧每一次都抛硬币，把结果交给查询。调用方没有变，工具没有变。
+- 为什么：架构提案的阶段 2h。问和做分开以后，决策方可以随便问（问不改变什么），阶段 3 的 `legal()` 和阶段 5 把规则写成钩子都建立在这个形式上。
+- 代价和收益：引擎慢 3.5 %，策略 AI 的模拟慢 6 % 到 7 %：纯函数这一层的调用开销，没有改代码去省，合入就是接受。换来的是问不改变什么：决策方可以对着对局本身问，不必另抄一份。
+- 怎样确认行为没变：`tests/test_engine_queries.py` 留着这四条规则原来的写法（从改动前的树按脚本原样取出，不手抄），在一份对局的两份副本上新旧对照：各种机制的对局每三个停下的地方取一个（两百多个），招式表里的每一招（四种场地），两百多个手写的场面（规则读到的每种特性、道具、异常、等级和场地）；答案、报错、打印和之后引擎留着的东西逐一相同。查询里只有规则说得上才运行的那一行都有对照的场面（新加一个分支、没为它写场面就失败）；问了什么都不变；查询只导入 `lib` 的表和助手，不 `emit`、不 `print`、不写属性；规则文件里不再按名字比较查询读的那些特性和道具。`ce71285` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`；全套测试 912 个通过（跳过 1 个）；变异检查 49 项，47 项有测试失败；另 2 项只有记录看到，补了两条用例之后重跑也有测试失败（全套在这棵树上重跑：912 个通过、跳过 1 个）。
+- 顺带：两条读源代码的守卫跟着改（Mold Breaker 看穿的特性名单在 `queries.MOLD_BREAKER_SEES_THROUGH`；出口的门数从 243 处到 233 处）。待修清单里说伤害公式、命中和免疫、能力值的条目，位置改到 `engine/queries.py`（第 102 条里 `main/utils.py` 的 14 处有 5 处也搬到了这里）。
+- 还没有做的：`legal()` 要的确定性限制（能不能行动、能不能选招）没有抽成查询，留给阶段 3；旧 AI 自己的伤害公式（`lib/tool.py`、`lib/tool2.py`）没有换成 `damage`（换了决策会变，要单独比决策）；让策略 AI 改问不消耗的 `damage`，决策会变，同样另议。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。
+
 ### #43 — A Pokemon holds no seat, no log and no field: what happens to it are functions given them (phase 2g of the refactor)
 
 **一只宝可梦不再持有对局里的任何东西：座位、日志、场地都由调用者交给规则。原来 `Pokemon` 上作用于它的 25 个方法成了 `engine/mon.py` 的函数，开头统一是 `(log, pkm, env, players)`；座位按座位号排，不按回答的先后；副本不再需要“把对局自己的对象换成副本的”这一步**（纯结构改动；架构重构阶段 2g；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
