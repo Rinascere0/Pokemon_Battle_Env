@@ -295,6 +295,12 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby .lb-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 }
 
+/* before the lobby is opened (its tables are still on their way from the server) nothing of it
+   can be pressed: the controls the page has disabled, as they look */
+.lb-combo select:disabled { color: rgba(150, 162, 181, 0.6); cursor: default; }
+.lb-more:disabled, .lb-collapse:disabled { color: var(--muted); opacity: 0.6; }
+.lb-nav-item:disabled { color: var(--muted); opacity: 0.6; }
+
 /* what is pressed on a phone is at least 44 high: the quick area's controls, in its card */
 @media (pointer: coarse) and (max-width: 959px) {
   .lb-segment, .lb-combo select { height: 44px; }

@@ -235,7 +235,8 @@
 
     // the status bar: what is a fact on this server
     var asset = L.assetFact(config.assets);
-    byId('lb_assets').textContent = asset.text;
+    byId('lb_assets').textContent = asset.text;                // '正在载入…' until now
+    byId('lb_asset_dot').classList.remove('hidden');
     U.setTip(byId('lb_assets'), asset.text);
     byId('lb_asset_dot').setAttribute('data-bad', asset.fine ? 'false' : 'true');
     byId('lb_presets').textContent = L.presetFact(config);
@@ -372,6 +373,12 @@
     set_collapsed(setting('sidebar') === true);
     show_page('home');
     draw();
+    // the page has these disabled until now (index.html): nothing of the lobby is to be pressed
+    // before what handles it is there
+    pve.disabled = false;
+    [tier_select, team, byId('lb_more'), nav.home, nav.center, nav.replay, collapse].forEach(function (one) {
+      one.disabled = false;
+    });
 
     return {
       // the battle centre's set-up, as the page's tests may drive it
@@ -413,14 +420,15 @@
   }
 
   // The page's own: the tables could not be taken from the server, so there is no set-up to
-  // start from and no lobby to open.  The lobby stays as the page has it, with nothing to press
-  // but the replay, and the status bar says why (app.js).
+  // start from and no lobby to open.  The lobby stays as the page has it, disabled as it started
+  // (nothing is there to handle a press), and the status bar says why (app.js).
   function load_failed(error) {
     var text = '服务器没有应答（' + error + '）。请刷新页面。';
     var fact = byId('lb_assets');
     fact.textContent = text;
     fact.setAttribute('data-bad', 'true');
     U.setTip(fact, text);
+    byId('lb_asset_dot').classList.remove('hidden');
     byId('lb_asset_dot').setAttribute('data-bad', 'true');
     ['lb_start', 'lb_more', 'lb_tier', 'lb_team', 'lb_pve', 'lb_pvp', 'lb_center'].forEach(function (id) {
       byId(id).disabled = true;

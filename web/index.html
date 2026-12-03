@@ -18,7 +18,10 @@
      set-up dialog built into #lb_page_center by setup.js.  The icons of the navigation and of the
      fold are drawn by lobby.js.  On a phone (lobby.css, at the end) the quick area is a card on
      top of the main area and the navigation a row of tabs at the bottom; on its side, the two
-     picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side. -->
+     picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side.
+     The lobby is on the page from the start, but what handles it is made once the three tables
+     have come from the server (app.js): until lobby.js opens it, its controls are disabled and
+     the status bar says that it is loading, so that a press is not lost without a word. -->
 <div id="lobby" class="lobby">
   <header class="lb-header">
     <img class="lb-mark" src="assets/avatar.png" alt=""><span class="lb-brand">Pokémon Battle Env</span>
@@ -32,25 +35,25 @@
       <section class="lb-quick">
         <h2 class="lb-quick-title">快捷对战</h2>
         <div class="lb-mode" role="group" aria-label="模式">
-          <button id="lb_pve" class="lb-segment" type="button" aria-pressed="true">人机 PVE</button>
-          <button id="lb_pvp" class="lb-segment" type="button" aria-pressed="false">联机 PVP</button>
+          <button id="lb_pve" class="lb-segment" type="button" aria-pressed="true" disabled>人机 PVE</button>
+          <button id="lb_pvp" class="lb-segment" type="button" aria-pressed="false" disabled>联机 PVP</button>
         </div>
         <div class="lb-pick"><label class="lb-label" for="lb_tier">对战规则</label>
-          <span class="lb-combo"><select id="lb_tier" aria-label="对战规则"></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
+          <span class="lb-combo"><select id="lb_tier" aria-label="对战规则" disabled></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
         <div class="lb-pick"><label class="lb-label" for="lb_team">使用队伍</label>
-          <span class="lb-combo"><select id="lb_team" aria-label="使用队伍"></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
+          <span class="lb-combo"><select id="lb_team" aria-label="使用队伍" disabled></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
         <div id="lb_chips" class="lb-chips"></div>
-        <button id="lb_start" class="lb-primary" type="button">开始对战</button>
-        <button id="lb_more" class="lb-more" type="button">更多对战设置</button>
+        <button id="lb_start" class="lb-primary" type="button" disabled>开始对战</button>
+        <button id="lb_more" class="lb-more" type="button" disabled>更多对战设置</button>
       </section>
 
       <nav class="lb-nav" aria-label="导航">
-        <button id="lb_home" class="lb-nav-item" type="button" aria-pressed="true">大厅</button>
-        <button id="lb_center" class="lb-nav-item" type="button" aria-pressed="false">对战中心</button>
-        <button id="lb_replay" class="lb-nav-item" type="button" data-tip="打开回放窗口">回放</button>
+        <button id="lb_home" class="lb-nav-item" type="button" aria-pressed="true" disabled>大厅</button>
+        <button id="lb_center" class="lb-nav-item" type="button" aria-pressed="false" disabled>对战中心</button>
+        <button id="lb_replay" class="lb-nav-item" type="button" data-tip="打开回放窗口" disabled>回放</button>
       </nav>
 
-      <button id="lb_collapse" class="lb-collapse" type="button"></button>
+      <button id="lb_collapse" class="lb-collapse" type="button" disabled></button>
     </aside>
 
     <main class="lb-main">
@@ -66,7 +69,7 @@
   </div>
 
   <footer class="lb-status">
-    <span id="lb_asset_dot" class="lb-dot"></span><span id="lb_assets" class="lb-fact"></span><span id="lb_presets"
+    <span id="lb_asset_dot" class="lb-dot hidden"></span><span id="lb_assets" class="lb-fact">正在载入…</span><span id="lb_presets"
       class="lb-fact lb-presets"></span>
     <span class="lb-space"></span><span id="lb_online_off" class="lb-fact hidden">联机未开启</span>
   </footer>

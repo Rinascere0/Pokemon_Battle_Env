@@ -121,6 +121,23 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(html, r'<div id="stage" class="hidden">')
         self.assertRegex(html, r'<div id="prompt_label" class="turn-prompt hidden">')
 
+    def test_nothing_of_the_lobby_can_be_pressed_before_it_is_opened(self):
+        """The lobby is on the page from the start, but what handles it is made once the three tables
+        have come from the server (app.js): until lobby.js opens the lobby its controls are disabled
+        and the status bar says that it is loading, so that a press is not lost without a word (the
+        menu had that, pending issue 114).  ``open()`` is what enables them."""
+        html = _read('index.html')
+        lobby = html[html.index('<div id="lobby"'):html.index('<div id="stage"')]
+        controls = re.findall(r'<(?:button|select)[^>]*>', lobby)
+        self.assertGreaterEqual(len(controls), 11)
+        for tag in controls:
+            self.assertRegex(tag, r'\bdisabled\b|class="[^"]*\bhidden\b', tag)      # disabled, or not on show
+        self.assertIn('<span id="lb_asset_dot" class="lb-dot hidden"></span><span id="lb_assets" class="lb-fact">正在载入…</span>', lobby)
+        opened = _read('lobby.js')
+        self.assertIn('pve.disabled = false;', opened)
+        self.assertRegex(opened, r"\[tier_select, team, byId\('lb_more'\), nav\.home, nav\.center, nav\.replay, collapse\]"
+                                 r"\.forEach\(function \(one\) \{\s*one\.disabled = false;")
+
     def test_the_style_sheets_use_the_rounded_point_sizes(self):
         css = _read('client.css')
         others = ''.join(_read(name) for name in STYLES[1:])
