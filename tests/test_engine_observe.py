@@ -12,16 +12,22 @@ What it holds:
   battles of ``tests/test_engine_turn.py``, for both seats, and in situations made by hand, the old way and the
   new way answer the same dictionary: the same keys in the same order, the same values, and the same lists and
   dictionaries of the engine where there always were ones.  The shell of a copy answers the same.  The way it was
-  is kept verbatim but at one place: the stats and the weight, where pending issue 16 was fixed.
+  is kept verbatim but at two places: the stats and the weight, where pending issue 16 was fixed, and the other
+  side's place on the field and the copies, where pending issue 71 was fixed.
 * The stats and the weight of its own Pokemon that a seat sees are what they are when the state is asked (the fix
   of pending issue 16): worked out by ``engine.queries.stats`` then, kept nowhere.  What a Pokemon keeps of them is
   as old as the last time the engine worked them out for it -- on the bench, the day it left the field.  The weight
   of a Pokemon of the other side is worked out the same way.
+* The other side's place on the field, and copies (the fix of pending issue 71): of a Pokemon of the other side
+  ``is_pivot`` names the one that side has on the field -- it used to be worked out with the seat's own place.  The
+  stages and the volatile statuses of every Pokemon and the conditions of the field are copies: what a caller does
+  to them does not reach the battle, where they used to be the engine's own.
 * What a seat sees, in examples: its own side whole, the other side as a game shows it (never its item, a move
   only once it used PP, an ability only once it was shown), the field, the round, who lost.
 * The keys of the answer are pinned.  A field added to what a seat sees fails the test until the list is changed
-  on purpose.  What the answer gives that a game does not show is named here and not changed: pending issue 71
-  is to be fixed on its own, as a change that is declared.
+  on purpose.  What the answer still gives that a game does not show -- the other side's volatile statuses and the
+  count of its status -- is named here and not changed: what is left of pending issue 71 is to be changed on its
+  own, as a change that is declared.
 * Asking changes nothing.
 * ``engine/observe.py`` imports the queries of the engine only, tells, draws or writes nothing; ``Game.get_state``
   and the shell of a copy ask it and make nothing of the observation themselves.
@@ -74,7 +80,8 @@ def _asked(flow):
 class TheWayItWasAndTheWayItIs(unittest.TestCase):
     """``Game.get_state`` asks ``engine/observe.py``; what it answers is what it was, when the observation was
     made in the game itself (the way it was is at the end of this file, its stats and weights as the fix of pending
-    issue 16 has them: everywhere else verbatim)."""
+    issue 16 has them, the other side's place on the field and the copies as the fix of pending issue 71 has them:
+    everywhere else verbatim)."""
 
     @quiet
     def test_at_every_stop_of_battles_of_many_mechanics(self):
@@ -146,27 +153,35 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
                 self.assertEqual(_was_get_state(flow.game, pid), flow.game.get_state(pid), name)
                 self.assertEqual(flow.game.get_state(pid)['loser'], flow.players[1].name)
 
-    def test_it_holds_the_engine_s_own_lists_and_dictionaries(self):
-        """As it always did (pending issue 71): the types, the stages and the volatile statuses of a Pokemon, the
-        conditions of the field and the masks are the engine's own, not copies."""
-        flow = query_tests._arranged({})
+    def test_the_types_and_the_masks_are_the_engine_s_own_and_the_rest_are_copies(self):
+        """The types of a Pokemon and the masks are the engine's own, as they always were.  The stages and the
+        volatile statuses of a Pokemon and the conditions of the field are copies, equal to what the engine keeps
+        and not it (pending issue 71: they were the engine's own)."""
+        flow = query_tests._arranged({'field': {'side': ['reflect'], 'pseudo': ['trickroom']}})
+        flow.env.slot_condition[1]['Wish'] = {'turn': 2, 'val': 10}
         for pid in (0, 1):
             player, foe = flow.players[pid], flow.players[1 - pid]
             seen, was = flow.game.get_state(pid), _was_get_state(flow.game, pid)
-            for info, before, pkm in zip(seen['my_team']['pkms'], was['my_team']['pkms'], player.pkms):
-                for key, kept in (('vstatus', 'vstatus'), ('stat_lv', 'stat_lv'), ('type', 'attr')):
-                    self.assertIs(info[key], getattr(pkm, kept))
-                    self.assertIs(before[key], info[key])
-            for info, before, pkm in zip(seen['foe_team']['pkms'], was['foe_team']['pkms'], foe.pkms):
-                for key, kept in (('vstatus', 'vstatus'), ('stat_lv', 'stat_lv'), ('type', 'attr')):
-                    self.assertIs(info[key], getattr(pkm, kept))
-                    self.assertIs(before[key], info[key])
+            for team, before, side in (('my_team', was['my_team'], player), ('foe_team', was['foe_team'], foe)):
+                for info, old, pkm in zip(seen[team]['pkms'], before['pkms'], side.pkms):
+                    self.assertIs(info['type'], pkm.attr)
+                    self.assertIs(old['type'], info['type'])
+                    for key in ('stat_lv', 'vstatus'):
+                        self.assertEqual(info[key], getattr(pkm, key))
+                        self.assertIsNot(info[key], getattr(pkm, key))
+                        self.assertEqual(old[key], info[key])
+                        self.assertIsNot(old[key], info[key])
             for key, kept in (('slotcond', 'slot_condition'), ('sidecond', 'side_condition'), ('pseudo_weather', 'pseudo_weather')):
-                self.assertIs(seen['env'][key], getattr(flow.env, kept))
-                self.assertIs(was['env'][key], seen['env'][key])
+                self.assertEqual(seen['env'][key], getattr(flow.env, kept))
+                self.assertIsNot(seen['env'][key], getattr(flow.env, kept))
+                self.assertEqual(was['env'][key], seen['env'][key])
+                self.assertIsNot(was['env'][key], seen['env'][key])
+            self.assertIsNot(seen['env']['slotcond'][1]['Wish'], flow.env.slot_condition[1]['Wish'])
+            self.assertEqual(seen['env']['slotcond'][1]['Wish'], {'turn': 2, 'val': 10})
             for key, kept in (('move', 'move_mask'), ('z', 'z_mask')):
                 self.assertIs(seen['my_team']['masks'][key], getattr(player.get_pivot(), kept))
                 self.assertIs(was['my_team']['masks'][key], seen['my_team']['masks'][key])
+            self.assertIs(seen['my_team']['masks']['switch'], player.get_pivot().can_switch)
         # the answer is a new dictionary every time: what a seat does to it is not what the next one sees
         self.assertIsNot(flow.game.get_state(0), flow.game.get_state(0))
 
@@ -245,16 +260,24 @@ class WhatASeatSees(unittest.TestCase):
         self.assertEqual(flow.game.get_state(0)['loser'], flow.players[1].name)
         self.assertEqual(flow.game.get_state(1)['loser'], flow.players[1].name)
 
-    def test_the_places_on_the_field_as_the_old_way_worked_them_out(self):
-        """Pending issue 71: the other side's ``is_pivot`` is worked out with the seat's own place on the field.
-        Not changed here."""
+    def test_the_places_on_the_field_of_each_side(self):
+        """Pending issue 71, fixed: of a Pokemon of the other side ``is_pivot`` names the one that side has on the
+        field.  It used to be worked out with the seat's own place, so as soon as the two sides had changed their
+        Pokemon a different number of times it named a Pokemon that was sitting on the bench (or nobody)."""
         flow = query_tests._arranged({})
         flow.players[1].pivot = 3
-        seen = flow.game.get_state(0)
-        self.assertEqual(seen['foe_team']['pivot'], 3)
-        self.assertEqual([info['is_pivot'] for info in seen['foe_team']['pkms']], [True, False, False, False, False, False])
-        self.assertEqual(_was_get_state(flow.game, 0), seen)
-        self.assertEqual([info['is_pivot'] for info in seen['my_team']['pkms']], [True, False, False, False, False, False])
+        for pid in (0, 1):
+            seen = flow.game.get_state(pid)
+            mine, theirs = flow.players[pid].pivot, flow.players[1 - pid].pivot
+            self.assertEqual((seen['my_team']['pivot'], seen['foe_team']['pivot']), (mine, theirs))
+            self.assertEqual([info['is_pivot'] for info in seen['my_team']['pkms']], [place == mine for place in range(6)])
+            self.assertEqual([info['is_pivot'] for info in seen['foe_team']['pkms']], [place == theirs for place in range(6)])
+            self.assertEqual(_was_get_state(flow.game, pid), seen)
+        seen = flow.game.get_state(0)['foe_team']['pkms']
+        self.assertEqual(([info['is_pivot'] for info in seen].index(True), seen[3]['id'], seen[3]['belong']), (3, 3, 1))
+        flow.players[0].pivot = 3                              # the same place on both sides: as it always came out
+        for pid in (0, 1):
+            self.assertEqual(_was_get_state(flow.game, pid), flow.game.get_state(pid))
 
     def test_the_item_it_holds_not_the_one_in_force(self):
         """Of its own Pokemon a seat sees the item it holds (``base_item``), as it always was -- not the one the
@@ -463,11 +486,103 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         return (now.atk, now.def_, now.satk, now.sdef, now.spe, now.weight)
 
 
+class WhatTheStateHoldsIsTheSeatS(unittest.TestCase):
+    """Pending issue 71, fixed.  The stages and the volatile statuses of every Pokemon and the conditions of the
+    field used to be the engine's own dictionaries: a caller that changed what it was handed changed the battle.
+    They are copies now: the same values, and nothing of the engine's."""
+
+    def _apart(self, copied, kept, where):
+        """``copied`` is a copy of ``kept``: it says the same and, at every depth, is another object wherever
+        ``kept`` has a dictionary or a list (a number is nobody's to change)."""
+        if isinstance(kept, dict):
+            self.assertIsInstance(copied, dict, where)
+            self.assertIsNot(copied, kept, where)
+            self.assertEqual(tuple(copied), tuple(kept), where)
+            for key in kept:
+                self._apart(copied[key], kept[key], where)
+        elif isinstance(kept, list):
+            self.assertIsInstance(copied, list, where)
+            self.assertIsNot(copied, kept, where)
+            self.assertEqual(len(copied), len(kept), where)
+            for one, other in zip(copied, kept):
+                self._apart(one, other, where)
+        else:
+            self.assertEqual(copied, kept, where)
+
+    def _copies(self, flow, pid, where):
+        """Check the five copies of the state of the seat ``pid``; says how many containers were looked at."""
+        seen, count = flow.game.get_state(pid), 0
+        for team, side in (('my_team', flow.players[pid]), ('foe_team', flow.players[1 - pid])):
+            for info, pkm in zip(seen[team]['pkms'], side.pkms):
+                for key in ('stat_lv', 'vstatus'):
+                    self._apart(info[key], getattr(pkm, key), (where, team, key))
+                    count += 1
+        for key, kept in (('slotcond', 'slot_condition'), ('sidecond', 'side_condition'), ('pseudo_weather', 'pseudo_weather')):
+            self._apart(seen['env'][key], getattr(flow.env, kept), (where, key))
+            count += 1
+        return count
+
+    def test_what_a_caller_changes_does_not_reach_the_battle(self):
+        flow = query_tests._arranged({'field': {'side': ['reflect'], 'pseudo': ['trickroom']}})
+        flow.env.slot_condition[1]['Wish'] = {'turn': 2, 'val': 10}    # the one nested dictionary the field keeps
+        flow.env.slot_condition[0]['heal'] = 1
+        flow.env.side_condition[1]['lightscreen'] = 5
+        me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
+        me.stat_lv['atk'], foe.vstatus['confusion'] = 2, 3
+        before = flow_tests._picture(flow)
+        seen = flow.game.get_state(0)
+        mine, theirs = seen['my_team']['pkms'], seen['foe_team']['pkms']
+        mine[0]['stat_lv']['atk'] = -1                                  # what a caller might do to what it was handed
+        mine[1]['vstatus']['confusion'] = 4
+        theirs[0]['stat_lv']['atk'] = 6
+        theirs[0]['vstatus']['confusion'] = 0
+        seen['env']['slotcond'][0]['heal'] = 3
+        seen['env']['slotcond'][1]['Wish']['val'] = 999
+        seen['env']['sidecond'][0]['reflect'] = 0
+        seen['env']['pseudo_weather']['trickroom'] = 7
+        del seen['env']['sidecond'][1]['lightscreen']
+        after = flow_tests._picture(flow)
+        self.assertEqual(after, before, flow_tests._apart(before, after))
+        self.assertEqual((me.stat_lv['atk'], foe.vstatus['confusion'], flow.env.slot_condition[1]['Wish']),
+                         (2, 3, {'turn': 2, 'val': 10}))
+        again = flow.game.get_state(0)
+        self.assertEqual((again['my_team']['pkms'][0]['stat_lv']['atk'], again['my_team']['pkms'][1]['vstatus']['confusion'],
+                          again['foe_team']['pkms'][0]['stat_lv']['atk'], again['foe_team']['pkms'][0]['vstatus']['confusion']),
+                         (2, 0, 0, 3))
+        self.assertEqual((again['env']['slotcond'][0]['heal'], again['env']['sidecond'][1]['lightscreen'],
+                          again['env']['pseudo_weather']['trickroom']), (1, 5, 1))
+        self._copies(flow, 0, 'after the changes')
+        self.assertEqual(_was_get_state(flow.game, 0), again)
+
+    @quiet
+    def test_at_every_stop_every_container_of_the_copies_is_a_new_one(self):
+        """The twelve battles of ``tests/test_engine_turn.py``, played on: at every stop and for both seats, every
+        dictionary of the copies says what the engine keeps and is another object -- the ``Wish`` of a slot too when
+        one is there --; and nothing else of the engine's is handed out where a copy is."""
+        stops, containers = 0, 0
+        for sheet_a, sheet_b, moves, kind, steady in flow_tests.BATTERY:
+            env = flow_tests._battle(sheet_a, sheet_b)
+            flow = env.flow
+            if steady:
+                flow.env.rng = flow_tests.Steady()
+            plan = flow_tests._Showy(moves, kind)
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops += 1
+                for pid in (0, 1):
+                    containers += self._copies(flow, pid, (stops, pid))
+                flow_tests._submit(flow, plan)
+        self.assertGreaterEqual(stops, 600)
+        self.assertGreaterEqual(containers, 7000)                # 31 containers at every seat asked
+
+
 class WhatASeatSeesIsPinned(unittest.TestCase):
-    """The keys of the answer, in their order.  What it gives that a game does not show: the other side's
-    volatile statuses and the count of its status, and its place on the field worked out with the seat's own
-    (pending issue 71).  Each is to be changed on its own; a field added here fails this test until the lists
-    above are changed on purpose."""
+    """The keys of the answer, in their orders.  What it still gives that a game does not show: the other side's
+    volatile statuses and the count of its status (what is left of pending issue 71).  That is to be changed on its
+    own; a field added here fails this test until the lists above are changed on purpose."""
 
     @quiet
     def test_the_keys_of_the_answer(self):
@@ -566,8 +681,8 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
             if isinstance(node, ast.Attribute):
                 self.assertNotIn(node.attr, ('rng', 'outlet', 'default_rng', 'default_outlet', 'keeps_events'), node.lineno)
         own = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-        self.assertEqual(own, {'own_mon', 'foe_mon', 'field_of', 'observe'})
-        builtins_ = {'enumerate', 'zip', 'bool', 'round'}
+        self.assertEqual(own, {'own_mon', 'foe_mon', 'field_of', 'observe', '_copies'})
+        builtins_ = {'enumerate', 'zip', 'bool', 'round', 'dict', 'type'}       # dict: the copies (pending issue 71)
         for fn in tree.body:
             if not isinstance(fn, ast.FunctionDef):
                 continue
@@ -588,11 +703,12 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
                     if isinstance(node.func, ast.Name):
                         self.assertIn(node.func.id, own | builtins_, (fn.name, node.lineno))
                     else:
-                        # the calls on something given: where the Pokemon on the field of a seat is read, and what a
-                        # Pokemon is now, asked of the engine's queries
+                        # the calls on something given: where the Pokemon on the field of a seat is read, what a
+                        # Pokemon is now (asked of the engine's queries), and the entries of one side's conditions
+                        # (the copy of them, pending issue 71)
                         self.assertIn((ast.unparse(node.func.value), node.func.attr),
                                       {('player', 'get_pivot'), ('queries', 'stats'), ('queries', 'weight_of'),
-                                       ('queries', 'ability_in_force')}, (fn.name, node.lineno))
+                                       ('queries', 'ability_in_force'), ('side', 'items')}, (fn.name, node.lineno))
 
     def test_the_game_and_the_shell_of_a_copy_make_nothing_of_it(self):
         """``Game.get_state`` and ``_Shell.get_state`` ask ``observe`` and do nothing else: neither names what is
@@ -614,13 +730,21 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
 
 
 # ---- the way it was: made by a script from 534d60c:main/game.py; do not edit --------------------
-# Changed at one place, by the fix of pending issue 16: the stats and the weight of the seat's own Pokemon and the
+# Changed at two places.  By the fix of pending issue 16: the stats and the weight of the seat's own Pokemon and the
 # weight of the other side's are as the fix has them (what the Pokemon is now, asked of the engine's queries) where
-# the way it was read what the Pokemon's last ``calc_stat`` had left on it (``pkm.Atk`` ... ``pkm.weight``).
-# Everywhere else it is verbatim, and it is kept for the comparisons above.
+# the way it was read what the Pokemon's last ``calc_stat`` had left on it (``pkm.Atk`` ... ``pkm.weight``).  By the
+# fix of pending issue 71: ``is_pivot`` of a Pokemon of the other side is worked out with the other side's place on the
+# field where the way it was took the seat's own (``player.pivot == pkm_id`` in the second loop); and the stages and
+# the volatile statuses of a Pokemon and the three conditions of the field are copies where the way it was handed out
+# the engine's own dictionaries.  Everywhere else it is verbatim, and it is kept for the comparisons above.
+
+def _copies(conditions):
+    """As ``engine/observe.py`` makes the copies of the conditions of a side: a dictionary of a side holds counts, and
+    ``Wish`` a dictionary of its own."""
+    return [{key: dict(value) if type(value) is dict else value for key, value in side.items()} for side in conditions]
 
 def _was_get_state(self, pid):
-    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim but for the one place named above: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
+    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim but for the two places named above: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
     player = self.players[pid]
     foe = self.players[1 - pid]
     state = {}
@@ -647,7 +771,7 @@ def _was_get_state(self, pid):
                     'spe': now.spe,
                     'status': pkm.status,
                     'status_turn': pkm.status_turn,
-                    'stat_lv': pkm.stat_lv,
+                    'stat_lv': dict(pkm.stat_lv),
                     'alive': pkm.alive,
                     'belong': pid,
                     'is_pivot': player.pivot == pkm_id}
@@ -660,7 +784,7 @@ def _was_get_state(self, pid):
         #    for vstatus, turn in pkm.vstatus.items():
         #        if turn:
         #            total_vstatus[vstatus] = turn
-        pkm_info['vstatus'] = pkm.vstatus
+        pkm_info['vstatus'] = dict(pkm.vstatus)
         pkms.append(pkm_info)
 
     sideconds = {}
@@ -692,11 +816,11 @@ def _was_get_state(self, pid):
                     'hp_perc': round(pkm.HP / pkm.maxHP, 2),
                     'status': pkm.status,
                     'status_turn': pkm.status_turn,
-                    'stat_lv': pkm.stat_lv,
+                    'stat_lv': dict(pkm.stat_lv),
                     'weight': queries.weight_of(pkm, queries.ability_in_force(pkm)),
                     'alive': pkm.alive,
                     'belong': 1 - pid,
-                    'is_pivot': player.pivot == pkm_id
+                    'is_pivot': foe.pivot == pkm_id
                     }
         if True:
             pkm_info['item'] = 'unrevealed'
@@ -714,7 +838,7 @@ def _was_get_state(self, pid):
                 moves.append({'name': 'unrevealed'})
         pkm_info['moves'] = moves
 
-        pkm_info['vstatus'] = pkm.vstatus
+        pkm_info['vstatus'] = dict(pkm.vstatus)
         foe_pkms.append(pkm_info)
 
     foe_sideconds = {}
@@ -732,9 +856,9 @@ def _was_get_state(self, pid):
 
     env = {'weather': {'name': self.env.weather, 'remain': self.env.weather_turn},
            'terrain': {'name': self.env.terrain, 'remain': self.env.terrain_turn},
-           'slotcond': self.env.slot_condition,
-           'sidecond': self.env.side_condition,
-           'pseudo_weather': self.env.pseudo_weather}
+           'slotcond': _copies(self.env.slot_condition),
+           'sidecond': _copies(self.env.side_condition),
+           'pseudo_weather': dict(self.env.pseudo_weather)}
 
     state['round'] = self.Round
     state['my_team'] = my_team
