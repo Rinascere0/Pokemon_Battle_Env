@@ -153,9 +153,6 @@ class _ArenaBattle(BattleEnv):
     def _goes_on(self):
         return self.game.status != END     # a seat that handed in nothing ended the game inside the turn
 
-    def _drain(self):
-        pass                          # the text log keeps no events to hand out
-
 
 class SyncGame:
     """One battle for the arena, played on ``BattleEnv``: the engine's one synchronous loop, with what
