@@ -198,6 +198,41 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
         self.assertEqual(found.kind, TURN)
 
     @quiet
+    def test_the_limit_of_the_pokemon_on_the_field_is_not_asked_of_a_replacement(self):
+        """A switch the engine asks for -- a Pokemon sent in for one that fainted, a lead -- is taken whatever the
+        Pokemon on the field may do: that it may not be switched out is asked of a switch that is the seat's action of
+        a turn only, as the seat's own check asked it.  In a battle the engine makes, the one that fainted may be
+        switched out (``faint`` sets it): held here.  The limit is then put on it by hand, and the replacement is taken
+        all the same."""
+        flow = flow_tests._battle(flow_tests.SWEEPER, flow_tests.FODDER).flow
+        plan = flow_tests.Plan({})
+        flow_tests._reach(flow, plan, flow_tests.REPLACE)
+        request = flow.pending
+        seat = request.seats[0]
+        player = flow.players[seat]
+        self.assertFalse(player.get_pivot().alive)
+        self.assertTrue(player.get_pivot().can_switch)            # the engine sets it when the Pokemon fainted
+        player.get_pivot().can_switch = False                     # a limit kept from the turn before, by hand
+        switch = dict(plan.action(flow, seat))
+        self.assertEqual(switch['type'], ActionType.Switch)
+        self.assertTrue(player.check_valid_switch(dict(switch)))  # the seat's own check of a switch it is asked for
+        two = query_tests.TwoCopies(self, flow, 'a replacement for a Pokemon that may not be switched out')
+        two.a.flow.submit({seat: dict(switch)})
+        battle = Battle.around(two.b.flow)
+        battle.step(request.id, {seat: dict(switch)})
+        self.assertEqual(_said(battle.pending), _said(two.a.flow.pending))
+        two.done()
+        # the leads too
+        flow = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER).flow
+        battle = Battle.around(flow)
+        request = battle.pending
+        self.assertEqual(request.kind, LEAD)
+        flow.players[1].get_pivot().can_switch = False
+        battle.step(request.id, {0: {'type': ActionType.Switch, 'item': 1}, 1: {'type': ActionType.Switch, 'item': 2}})
+        self.assertEqual((battle.pending.kind, flow.players[1].pivot), (TURN, 2))
+        self.assertTrue(flow.players[1].pkms[2].alive)
+
+    @quiet
     def test_a_move_handed_in_as_itself(self):
         """The move (the very dict of the table), a copy of it, a Z move converted already, Struggle: checked, and
         left as it is; the battle is the one of the move handed in by its slot."""
@@ -256,6 +291,11 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
         self.assertEqual((battle.round, battle.pending is flow.pending, battle.done, battle.result, battle.loser),
                          (1, True, False, None, None))
         self.assertEqual(str(battle), 'Battle(round 1, %r)' % flow.pending)
+        # the two seats are not alike: the first move of the first has no PP left (a limit asked at the end of a turn)
+        me = flow.players[0].get_pivot()
+        me.pp[0] = 0
+        flow.utils.finish_turn(flow.env, list(flow.players))
+        self.assertNotEqual(legality.legal(flow.players[0], flow.env, flow.players), legality.legal(flow.players[1], flow.env, flow.players))
         for seat in (0, 1):
             self.assertEqual(battle.legal(seat), legality.legal(flow.players[seat], flow.env, flow.players))
             self.assertEqual(battle.observe(seat), flow.game.get_state(seat))
