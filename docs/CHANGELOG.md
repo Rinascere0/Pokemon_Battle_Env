@@ -6,6 +6,15 @@
 
 ## 2026-12-03
 
+### #46 — The battle window draws a random backdrop from resource/assets/bg/
+
+**开一个对战窗口（网页端每次加载页面）时，对战区的背景从素材仓库 `resource/assets/bg/` 里的对战背景随机抽一张；`bg/` 没有图时回退旧的 `bg.png`，两者都没有时桌面留空、网页 404（同以前文件缺失的表现）**（小功能；桌面和网页两边同改）
+
+- 是什么：原来背景固定是素材里唯一的一张 `bg.png`。现在收集的对战背景（png/jpg/bmp）放在 `resource/assets/bg/`。桌面 `main/client_ui.py` 新增 `random_backdrop()`：按扩展名列出 `bg/`，`secrets.choice` 抽一张（不经模块级 `random`，不挪引擎的随机序列）；每个新对战窗口在 `init_ui` 里抽一次，同一窗口内 Rematch 不换背景。网页 `main/web_server.py` 的 `/assets/bg.png` 每次请求随机返回 `bg/` 里一张，按真实扩展名给 Content-Type（`_STATIC_TYPES` 补了 jpg/jpeg/bmp），缓存头从一天改为 `no-store`，浏览器每次刷新页面重新抽一张；精灵和图标的缓存不变。前端 `web/index.html` 不用改，仍旧指向 `assets/bg.png`。
+- 怎么用：把背景图放进 `resource/assets/bg/` 即可，重开窗口 / 刷新页面生效。背景图本身随素材仓库的 [PBE_assets #1](https://github.com/Rinascere0/PBE_assets/pull/1) 进库，本 PR 把 `resource/assets` 指针从 `35db502`（v1.0.0）推进到 `ea3fc62`；不更新指针的旧检出没有 `bg/`，走 `bg.png` 回退。
+- 守住的回归测试：`tests/test_ui_client.py` 的 `BackdropTests`（抽取落在 `bg/` 里、忽略非图片文件、回退 `bg.png`、两者皆无返回 None）；`tests/test_web_server.py` 的 `test_the_art` 断言 `/assets/bg.png` 200 + `no-store`、每次返回的确是 `bg/` 里某张图、多次请求抽到不止一张（另覆盖旧素材只有 `bg.png` 和两者皆无两种机器）。`tests.test_ui_client` + `tests.test_web_server` 全部 81 个通过；冒烟 1a、1b 通过（Python 3.12）。
+- 没有验证的：真浏览器里的观感（服务器侧行为已由 HTTP 测试覆盖）；Windows。
+
 ### #45 — What a seat may hand in is answered by the engine: engine/legality.py (phase 3a of the refactor)
 
 **一只宝可梦下一回合的限制（哪些招式能选、为什么不能选，能不能行动、能不能选招，能不能换人、为什么不能）是 `engine/legality.py` 的纯函数，回合末 `finish_turn` 问它并把答案留在宝可梦上；`legal()` 按引擎留下的限制一处回答一个座位现在能交什么，带原因**（纯结构改动；架构重构阶段 3a；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
