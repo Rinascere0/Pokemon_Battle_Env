@@ -109,6 +109,9 @@
 | 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
 | 106 | Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换 | 规则错误 | 无（按 500 套数） |
 | 108 | Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替 | 规则错误 | 4 套（按 500 套数） |
+| 109 | 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
+| 110 | Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
+| 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -258,7 +261,7 @@
 ### 28. Encore 结束后仍被锁在原来那一招
 
 - 症状：Encore 的 3 回合结束后，招式掩码还是只有被锁的那一招可用，直到换人为止。直接把别的招式交给引擎是能用的，但界面和 AI 看的都是掩码。
-- 位置：`engine/mon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`finish_turn` 按 `lock_move` 生成掩码。
+- 位置：`engine/mon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`engine/legality.py` 的 `move_limits` 按 `lock_move` 生成掩码（回合末由 `engine/mon.py` 的 `finish_turn` 问它）。
 - 规则：Encore 持续 3 回合，到期后恢复自由选择。被锁的招式没有 PP 或使用失败时立刻结束。对方本回合还没行动过时 Encore 失败。
 - 连带：对方还没行动时引擎不判失败，照常记下 Encore，但锁的对象是空的，等于什么都不锁。
 - 影响：预置队伍 1 套带 Encore。
@@ -307,7 +310,7 @@
 ### 34. Truant 不生效
 
 - 症状：带 Truant 的宝可梦每回合都能行动。
-- 位置：`engine/mon.py` 的 `finish_turn` 算了 `can_gen_move`，但引擎、界面、AI 都不读它。
+- 位置：`engine/legality.py` 的 `can_choose`（回合末 `engine/mon.py` 的 `finish_turn` 问它，记在 `can_gen_move` 上）算了，但引擎、界面、AI 都不读它。
 - 规则：每两回合只能行动一回合。
 - 影响：预置队伍里没有。Slaking 会变成没有代价的 670 种族值。
 - 验证：带 Truant 的 Mew 连续四回合用 Tackle，四次都打出来了。
@@ -315,7 +318,7 @@
 ### 35. Hyper Beam 这类招式没有硬直回合
 
 - 症状：Hyper Beam、Giga Impact 等用完，下一回合照常行动。招式数据用 `self: {volatileStatus: 'mustrecharge'}` 表示硬直，引擎把它记进了 `vstatus['mustrecharge']`，也把 `can_gen_action` 算成了 `False`，但没有任何代码读它，也没有代码在硬直之后清掉它。
-- 位置：`engine/mon.py` 的 `finish_turn`；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
+- 位置：`engine/legality.py` 的 `can_act`（回合末 `engine/mon.py` 的 `finish_turn` 问它，记在 `can_gen_action` 上）；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
 - 规则：使用后的下一回合不能行动，也不能换人。
 - 影响：预置队伍里没有。
 - 验证：Mew 用 Hyper Beam，下一回合用 Tackle，照常打出。
@@ -505,10 +508,10 @@
 ### 51. Shadow Tag 和 Magnet Pull 不困人
 
 - 症状：对方有 Shadow Tag，或者对方有 Magnet Pull 而我方是钢属性，我方照样可以主动换人。
-- 位置：`engine/mon.py` 的 `finish_turn`。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 的条件写成了 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假。
+- 位置：`engine/legality.py` 的 `switch_limit`（阶段 3a 之前在 `engine/mon.py` 的 `finish_turn` 里）。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 原来的条件写的是 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假，阶段 3a 起这一行不写了，照样不困人。同类的还有第 110 条（Arena Trap 看错了对象）和第 109 条（第一回合不判）。
 - 规则：Shadow Tag 让对方不能主动换人。幽灵属性不受影响；Shed Shell 和 U-turn、Volt Switch、Baton Pass 这类换人招式不受影响；同样带 Shadow Tag 的也不受影响。Magnet Pull 只困住钢属性的对方。
 - 影响：预置队伍 2 套带 Magnet Pull。
-- 验证：对方带 Shadow Tag 或 Magnet Pull，一回合后我方的 `can_switch` 还是 `True`。
+- 验证：对方带 Shadow Tag 或 Magnet Pull，一回合后我方的 `can_switch` 还是 `True`。`tests/test_engine_legal.py` 的 `test_why_it_may_not_be_switched_out` 守着现状。
 
 ### 52. Sturdy 没有实现
 
@@ -719,6 +722,28 @@
 
 - 级别：P2（规则错误；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写阶段 2h 的查询对照用例时读代码发现，用探针跑出来的。
+
+### 109. 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方
+
+- 症状：能不能主动换人（`can_switch`）是回合末由 `finish_turn` 判定的；首发进场时 `switch()` 把它直接置成 `True`，第一回合还没有判过。对方首发带 Arena Trap（按引擎自己的判定，见第 110 条）时，我方首发第一回合照样可以换人，第二回合起才困住。
+- 位置：`engine/turn.py` 的 `TurnFlow._replacements`（回合末、补位之后才调 `Utils.finish_turn`）；`engine/mon.py` 的 `switch`（进场的宝可梦 `can_switch = True`）；`engine/mon.py` 的 `finish_turn` 问 `engine/legality.py` 的 `switch_limit`。
+- 规则：Arena Trap、Shadow Tag、Magnet Pull 从入场那一刻起就有效。
+- 影响：带 Arena Trap 的对局的第一回合。预置队伍里带 Arena Trap 的 2 套（按 500 套数）。Shadow Tag 和 Magnet Pull 在引擎里本来就不困人（第 51 条），这一条眼下只对 Arena Trap 有可见的影响。
+- 建议：进场时也问一次能不能换人（`switch()` 里问 `switch_limit`）；或者座位被问到出招时现问，不靠回合末留下的值（那是行为变更，要单独比决策和记录）。
+- 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `ce71285` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
+- 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
+- 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
+
+### 110. Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方
+
+- 症状：对方带 Arena Trap 时，飞行属性、飘浮、被电磁飘浮浮起来的宝可梦照样不能主动换人；反过来，带 Arena Trap 的宝可梦自己离地之后（Magnet Rise、Telekinesis，或者换成了飞行属性）就不困人了。
+- 位置：`engine/legality.py` 的 `switch_limit`（阶段 3a 之前在 `engine/mon.py` 的 `finish_turn` 里）：`target.ability == 'Arena Trap' and not imm_ground(target, env)`——接地与否看的是 `target`，应当看被问的那一只。
+- 规则：Arena Trap 让不能主动换人的只有站在地上的对方；飞行属性、飘浮等离地的对方不受影响。
+- 影响：预置队伍里带 Arena Trap 的 2 套（按 500 套数）；对上离地的宝可梦时多困住了对方。
+- 建议：把 `imm_ground(target, env)` 改成看被问的那一只；和第 51 条一起修，`fix/what-is-grounded` 合入之后再看一遍 `imm_ground`。
+- 验证：2026-12-03 在架构重构阶段 3a 的分支上读代码；用例 `tests/test_engine_legal.py` 的 `test_why_it_may_not_be_switched_out` 守着现状（我方飞行属性、对方带 Arena Trap：困住；对方带 Arena Trap 且是飞行属性或被电磁飘浮浮起来：不困）。没有写修复后的复现。
+- 级别：P3（规则错误，和第 51 条同类；不影响架构重构各阶段的验收，重构不改它）。
+- 来源：历史遗留。2026-12-03 把这条规则搬进 `engine/legality.py` 时读代码发现。
 
 ## 三、AI
 
@@ -1057,3 +1082,30 @@
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
 - 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
 - 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。
+
+### 111. 座位的换人校验在两处和训练环境的掩码不一致
+
+- 症状：一方只剩最后一只、它就在场上时，座位的换人校验（`Player.check_valid_switch`）收下换回它自己的动作；训练环境的掩码（`BattleEnv.action_mask`、`switch_mask`、`in_turn_mask`）不给在场的那只，这时一个位置都不给。一方一只都不剩时，校验收任何位置，掩码一个都不给。`legal()`（`engine/legality.py`）按校验那样回答。
+- 位置：`main/player.py` 的 `Player.check_valid_switch`：在场的那只只在还活着两只以上时才拒（`action['item'] == self.pivot and sum(self.alive) > 1`），倒下的位置只在还有活着的时才拒（`not self.alive[action['item']] and sum(self.alive) > 0`）；`ai/neural/env.py` 的三个掩码：只给活着的、不在场上的位置；`engine/legality.py` 的 `legal()` 的 `bench`。
+- 规则：换人只能换上在场下的宝可梦；最后一只在场时没有可换的。一只都不剩时对局已经结束，不会再问换人。
+- 影响：人打的座位（窗口、网页、联机）交来换回它自己的动作时校验放行，引擎照一次换人结算（撤回和换上的是同一只；这一步清掉什么没有核对），界面自己挡不挡也没有核对。走掩码的座位（训练环境）踩不到；对局的结果不变，基线和记录不受影响。
+- 连带：窗口的玩家 `UI_Player.check_valid_switch`（`main/ui_player.py`）是同一个判定的另一种写法。
+- 建议：校验改成和掩码一致：在场的位置一律拒，没有活着的就拒。这是一处声明的行为差异，带回归用例；`legal()` 和阶段 3c 的 `engine/actions.py` 的 `take_switch` 跟着改。
+- 验证：读代码；下面几行在仓库根目录、Python 3.12 下贴进解释器就能复现（第一、三个答复是 `True`，掩码全是 `False`）：
+
+  ```python
+  from types import SimpleNamespace as NS
+  from lib.const import ActionType
+  from main.player import Player
+  from ai.neural.env import BattleEnv
+
+  seat = NS(alive=[1, 0, 0, 0, 0, 0], pivot=0, outlet=print, pkms=[NS(name='Mamoswine')] * 6,
+            get_pivot=lambda: NS(name='Mamoswine', can_switch=True))
+  Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 0}, common_action=True)
+  list(BattleEnv.switch_mask(NS(players=[seat], kind='turn'), 0))
+  seat.alive[:] = [0] * 6
+  Player.check_valid_switch(seat, {'type': ActionType.Switch, 'item': 3})
+  ```
+
+- 级别：P3（接口不一致，只在两个边界上；走掩码的座位踩不到，对局的结果不变；不影响架构重构各阶段的验收，重构不改它）。
+- 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时读代码发现。
