@@ -18,6 +18,7 @@ import copy
 import math
 
 from data.pokedex import pokedex
+from engine import legality
 from engine.events import emit
 from lib.const import (full_stat, full_status, hp_berry, logType, mega_stones, protect_moves, stat_berry,
                        vstatus_turn, z_crystals)
@@ -789,40 +790,18 @@ def end_turn(log, pkm, env, players, target):
 
 
 def finish_turn(log, pkm, env, players, target):
-    pkm.move_mask = [True for _ in range(4)]
-    for move_id, move in enumerate(pkm.moves):
-        if pkm.lock_move and move != pkm.lock_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.choice_move and pkm.item in ['Choice Band', 'Choice Specs',
-                                                'Choice Scarf'] and move != pkm.choice_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['encore'] and move!=pkm.lock_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.charge and move != pkm.charge:
-            pkm.move_mask[move_id] = False
-        elif move == pkm.disable_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
-            pkm.move_mask[move_id] = False
-        elif pkm.pp[move_id] == 0:
-            pkm.move_mask[move_id] = False
-
-    pkm.can_gen_action = not pkm.vstatus['mustrecharge']
-    pkm.can_gen_move = not (pkm.next_move and pkm.ability == 'Truant')
-
-    pkm.can_switch = True
-    if target.ability == 'Magnet Pull' and 'Steel' in target.attr:
-        pkm.can_switch = False
-    if target.ability == 'Arena Trap' and not imm_ground(target, env):
-        pkm.can_switch = False
-    if target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag':
-        pkm.can_switch = False
-    if pkm.vstatus['partiallytrapped']:
-        pkm.can_switch = False
-    if pkm.item == 'Shed Shell':
-        pkm.can_switch = True
-    if pkm.lock_move or pkm.vstatus['mustrecharge']:
-        pkm.can_switch = False
+    """What the Pokemon may do at its next turn, decided now that the turn is over: which of its moves it may
+    choose, whether it can act at all and choose one, and whether its side may switch it out.  The rule is
+    asked of ``engine/legality.py`` (``move_limits``, ``can_act``, ``can_choose``, ``switch_limit``), which
+    answers without touching anything; keeping the answer is all that happens here.  Roost is over, and the
+    stats are worked out once more."""
+    limits = legality.move_limits(pkm)
+    pkm.move_mask = mask = [True] * 4
+    for move_id, why in enumerate(limits):
+        mask[move_id] = why is None
+    pkm.can_gen_action = legality.can_act(pkm)
+    pkm.can_gen_move = legality.can_choose(pkm)
+    pkm.can_switch = legality.switch_limit(pkm, env, target) is None
 
     pkm.vstatus['roost'] = False
     pkm.calc_stat(env)

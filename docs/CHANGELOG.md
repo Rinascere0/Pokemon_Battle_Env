@@ -6,6 +6,18 @@
 
 ## 2026-12-03
 
+### #45 — What a seat may hand in is answered by the engine: engine/legality.py (phase 3a of the refactor)
+
+**一只宝可梦下一回合的限制（哪些招式能选、为什么不能选，能不能行动、能不能选招，能不能换人、为什么不能）是 `engine/legality.py` 的纯函数，回合末 `finish_turn` 问它并把答案留在宝可梦上；`legal()` 按引擎留下的限制一处回答一个座位现在能交什么，带原因**（纯结构改动；架构重构阶段 3a；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：原来这些条件写死在 `engine/mon.py` 的 `finish_turn` 里（38 行），条件各写一遍，只留答案（`move_mask`、`can_gen_action`、`can_gen_move`、`can_switch`），不留原因；座位的校验和训练环境的掩码各读各的，没有一个地方能回答"这个座位现在能交什么"。现在问的在 `engine/legality.py`（155 行，只导入 `typing` 和 `lib.functions`）：`move_limits`（每一招为什么不能选：锁着的招、讲究道具、再来一次、蓄力、定身法、挑衅、没有 PP）、`can_act`（要不要歇息）、`can_choose`（是不是懒惰）、`switch_limit`（Magnet Pull、Arena Trap、被招式困住、锁着的招、要歇息）；`finish_turn`（16 行）问它们，答案和原来一模一样。`legal(player, env, players)` 回答一个座位现在能交什么（`LegalActions`）：四个招式槽各一个 `Choice`（能不能选、为什么不能），`mega`、`z`、`struggle`，`switch`（在场的那只能不能作为出招回合的动作换下），`bench`（六个位置各能不能换上、为什么不能）。眼下只有用例在问 `legal()`，阶段 3c 的 `Battle.legal()` 把它交给驱动；座位的校验和掩码照旧读引擎留下的限制。
+- 为什么：架构提案的阶段 3a。要知道"为什么不能选"，不再把条件抄一遍；留下的就是执行的，问的和执行的不可能各说各话。阶段 3c 的 `Battle` 门面和决策方都从这个回答出发。
+- 代价和收益：引擎慢 1 % 上下（一回合 135.4 → 137.1 微秒），策略 AI 的决策看不出变慢：`finish_turn` 多问四个规则函数的价钱，没有改代码去省，合入就是接受。换来的是"为什么不能选"问得出来，带原因。
+- 怎样确认行为没变：`tests/test_engine_legal.py` 留着 `finish_turn` 原来的写法（从 `master` 按脚本原样取出，不手抄），在一份对局的两份副本上新旧对照：各种机制的对局每三个停下的地方取一个（两百多个），28 个手写的场面（规则认得的每一种限制）和一个只有三招的宝可梦，留下的四样和之后引擎留着的一切逐一相同；查询里只有规则说得上才运行的那一行都在某个场面里运行过（新加一个分支、没有为它写场面就失败）。各种机制的对局每一个停下的地方（三百多个）、双方、18 个动作编号逐个交进座位的校验，答复和 `legal()` 一致（一万五千多次）；训练环境的三个掩码和 `Game.get_state` 里的掩码也一致。`ce71285` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`；全套测试 932 个通过（跳过 1 个）；变异检查 40 项，38 项有测试失败，另 2 项之下对局打不完、跑到时限才停（停之前也有用例失败），没有一项测试看不到。
+- 顺带：新记待修清单第 109 条（首发的第一回合不判定能不能换人：`switch()` 进场时把 `can_switch` 置为 True，要等第一回合末尾才判定）和第 110 条（Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方），都用探针或读代码数清了，原样留着；说这些限制的待修条目，位置改到 `engine/legality.py`。第 51 条（Magnet Pull 看的是对方的属性）和 Shadow Tag 永远不成立的旧条件也不改，`legal()` 的原因按引擎实际做的说。座位的校验和训练环境的掩码本来就有两处不一致（最后一只在场的那一方收下换回它自己的动作、一只都不剩的那一方收任何位置，掩码都不给），新记第 111 条，用例里点名，原样留着。
+- 还没有做的：`legal()` 还没有使用方（阶段 3c 的 `Battle.legal()`）；座位的校验还没有改成问它（阶段 3c）；掩码不动（等价比对工具把掩码的函数绑在没有对局对象的视图上）。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。
+
 ### #44 — The rules ask a battle through pure functions: engine/queries.py (phase 2h of the refactor)
 
 **规则向对局问的事集中写在 `engine/queries.py`，都是纯函数（不改状态、不抽随机数、不告诉日志）：能力值、一招会做什么、能不能打到目标、谁先出手。`Pokemon.calc_stat`、`Utils.calc_dmg`、`check_useful`、`check_prior` 改成问它，自己只留对对局做的事**（纯结构改动；架构重构阶段 2h；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
