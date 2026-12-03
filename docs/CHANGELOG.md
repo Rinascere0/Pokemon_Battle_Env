@@ -6,6 +6,18 @@
 
 ## 2026-12-03
 
+### #49 — Every step of a Battle answers a Transition: the events of the step (phase 3d of the refactor)
+
+**`Battle` 的每一步（`start`、`step`、`served`、`next_round`）答一个 `Transition`：这一步引擎说了什么、现在等哪个请求、终局的结果；在日志里的位置由 `Battle` 自己记，训练环境的 `events` 从它来**（纯结构改动；架构重构阶段 3d；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：原来这几个步骤只答现在等的请求；想要一步的事件的驱动自己在日志里记位置——训练环境 `BattleEnv` 有 `_cursor`，每一步之后用 `since` 取事件（`_drain`），竞技场的对局把 `_drain` 覆盖成什么都不做。现在 `engine/battle.py` 的 `Transition(events, request, result)`：`events` 是上一次答复之后引擎说了什么（按日志留下的样子和次序，驱动在两步之间自己说的也在里头；不记事件的日志答空的），`request` 是现在等的请求（轮与轮之间停下来和终局是 `None`），`result` 终局才有。`EventLog` 多了 `position()` 和 `kept_since()`。引擎在一步里抛了异常时这一步不答复，之前说了的用 `Battle.told_so_far()` 读。`BattleEnv` 每一步收对局答复的事件（一步没答复时才去读它之前说了的），`_cursor`、`_drain` 和竞技场的覆盖删了。
+- 为什么：架构提案阶段 3 的后面几批里的头一个（7.2 节）。驱动拿到的是"这一步发生了什么"，不用自己盯着日志；阶段 4 的会话（按座位裁剪的事件、带序号）从这里出发。
+- 代价和收益：引擎慢 2 % 到 3 %（性能跑 7,128 → 6,995 回合每秒，−1.9 %；同样的回合重放二十轮 140.1 → 143.2 微秒，+2.2 %；三棵树轮流二十轮 7,083 → 6,898，−2.6 %）：慢在每一步答复里抄的那三遍事件；策略 AI 的模拟、线程版、Smart 和 Genius 看不出变慢。第一版多慢 1 到 2 个百分点（每一步之后对日志的第二遍读），已去掉
+- 怎样确认行为没变：`tests/test_engine_battle.py` 加了 8 个用例：十二局的每一个停下的地方，经 `Battle` 的一步和直接驱动流程（按原来看日志位置的办法）说的事件相同；一局里每个事件只来一次、次序不变；轮与轮之间、副本、被拒绝的一批、引擎出错的一步、不记事件的日志；`BattleEnv.events` 在每个决策点和原来相同。`ce71285` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`；全套测试 981 个通过（跳过 1 个）；变异检查 27 项，27 项都有测试失败；没有跑不完的，没有没被看到的（这一批按 3c 的短方式验收：模块连跑三遍，变异检查只跑本阶段的模块和快的旧模块、四路并行。）
+- 顺带：没有新记待修条目。
+- 还没有做的：按座位裁剪、带序号的事件（阶段 4 的会话）；线程版 `Game._play` 推的还是流程，不是 `Battle`；`NetPlayer` 等按"自这个座位上一次决策以来"读事件的地方还自己记位置。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面，也不动对局的过程）；没有在窗口、网页和联机里人工打一局。
+
 ### #48 — One battle as one object, and the seat's checks in the engine: engine/battle.py, engine/actions.py (phase 3c of the refactor)
 
 **对局是一个对象：`engine/battle.py` 的 `Battle` 包着回合流程，驱动经它开一局、交答案、答复等的是换人、开下一回合，一批答案先整批查过，有一处不对就整批拒绝；座位自己的校验只剩"往哪儿说、答什么"，规则在 `engine/actions.py`**（纯结构改动；架构重构阶段 3c；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）

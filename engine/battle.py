@@ -10,6 +10,10 @@ The turns of a battle are ``engine/turn.py``'s ``TurnFlow``: a state machine tha
   to stop there (``stop_between_rounds``: the driver's own rules decide whether the battle goes on, then
   ``next_round()``).
 * ``served(request_id)``: a switch the engine forces inside a turn, which the driver made itself or declined.
+* Each of these three and ``next_round()`` answer a ``Transition``: what the engine told since the transition
+  the battle answered before -- the events of the step -- and what the battle waits for now, or how it ended.
+  The battle keeps that place in the log itself: a driver reads the events of a step off the answer, as the
+  training environment does for its ``events`` (a log that keeps no events answers none).
 * What a seat may hand in (``legal(seat)``), what it sees (``observe(seat)``), a copy at the request
   (``clone()``), and how the battle ended (``result``).
 
@@ -21,10 +25,10 @@ as a whole (``Refused``, a ``ValueError``): the battle is then exactly as it was
 is turned into the move there, or into Struggle; a move handed in as itself (a built-in player's answer) is
 checked and left as it is.  The turns go by the answers unchecked, as they did: the checks are this object's.
 
-What is not here yet: the transition of a step as the events it produced (the drivers keep their own place in
-the log: ``ai.neural.env.since``), and a state of the battle's own (the state is still the engine's objects;
-``clone()`` copies them by their shape, see ``engine/turn.py``).  Between two rounds nothing happens but what
-the flow does: a game of several battles, a round limit and an end from outside are the drivers' to decide.
+What is not here yet: a state of the battle's own (the state is still the engine's objects; ``clone()`` copies
+them by their shape, see ``engine/turn.py``), and events told for one seat, clipped, with numbers of their own
+(the session: phase 4 of the refactor).  Between two rounds nothing happens but what the flow does: a game of
+several battles, a round limit and an end from outside are the drivers' to decide.
 """
 from typing import NamedTuple, Optional
 
@@ -44,22 +48,51 @@ class Result(NamedTuple):
     rounds: int
 
 
+class Transition(NamedTuple):
+    """What one step of a battle brought.
+
+    ``events``: what the engine told since the transition the battle answered before, as the log keeps it and
+    in its order -- in a battle driven step by step, the events of this step; what the driver told on the
+    battle's log in between (a switch the training environment makes itself) is among them.  A log that keeps
+    no events (one that makes text of them, one that keeps nothing) answers none.
+    ``request``: what the battle waits for now, ``None`` when the battle is over and when it stopped between
+    two rounds for the driver to decide whether it goes on.
+    ``result``: how the battle ended, once it is over; ``None`` before and between two rounds.
+    """
+    events: tuple
+    request: Optional[object]           # engine.turn.Request
+    result: Optional[Result]
+
+
+def _position(log):
+    """Where a log that can say what it kept since a place stands (``position`` and ``kept_since``, as the
+    training environment's event log does); ``None`` for one that cannot, from which a battle reads no events."""
+    if callable(getattr(log, 'kept_since', None)) and callable(getattr(log, 'position', None)):
+        return log.position()
+    return None
+
+
 class Battle(object):
     """One battle around a ``TurnFlow``.
 
     ``game`` is whose ``players`` the seats look each other up in (a ``Game``, or the shell of a copy), ``env``
     the field, ``players`` the two seats by ``pid`` and ``utils`` the engine's functions (the game's own unless
     said otherwise): what the flow is given.  ``flow`` is the turns; what a driver needs of them is here.
+
+    ``_told`` is the place in the log the battle answered its last transition up to (``None`` with a log it reads
+    no events from): a battle made here or around a flow starts there, so the first step answers what it told.
     """
 
     def __init__(self, game, env, players, utils=None):
         self.flow = TurnFlow(game, env, players, utils)
+        self._told = _position(self.log)
 
     @classmethod
     def around(cls, flow):
         """The battle of a flow that exists: that of a copy (``clone``)."""
         battle = object.__new__(cls)
         battle.flow = flow
+        battle._told = _position(battle.log)
         return battle
 
     def __repr__(self):
@@ -123,9 +156,8 @@ class Battle(object):
     # ---------------------------------------------------------------- driving it
     def start(self):
         """The battle waits for the leads: the teams are on the seats, the log and the field are reset.
-        Returns the request."""
-        self.flow.begin()
-        return self.pending
+        Returns the transition of the step: the request for the leads is its ``request``."""
+        return self._went(self.flow.begin)
 
     def step(self, request_id, actions):
         """Hand in the answers to the request ``request_id`` and play on to the next stop.
@@ -134,26 +166,31 @@ class Battle(object):
         the turn's own): ``{'type': ActionType.Switch, 'item': place}``, or a move action with the move's slot
         (a Z move is the move it is made from, with its type; one converted already is kept).  For a switch the
         engine forces inside a turn the flow makes the switch itself.  The batch is checked first (see the
-        module) and refused as a whole (``Refused``) before anything is touched.  Returns the request the battle
-        waits for now, ``None`` when it waits for nothing."""
+        module) and refused as a whole (``Refused``) before anything is touched.  Returns the transition of the
+        step: its ``request`` is what the battle waits for now, ``None`` when it waits for nothing."""
         taken = self._checked(request_id, actions)
-        self.flow.submit(taken, request_id)
-        return self.pending
+        return self._went(lambda: self.flow.submit(taken, request_id))
 
     def served(self, request_id):
         """The switch the request ``request_id`` waits for (inside a turn) was made by the driver itself, or is
-        not made: nothing is switched, and the engine goes on.  Returns the request the battle waits for now."""
+        not made: nothing is switched, and the engine goes on.  Returns the transition of the step."""
         request = self._asked(request_id)
         if request.kind != IN_TURN:
             raise Refused('request %d waits for %s, not for a switch inside the turn' % (request.id, request.kind))
-        self.flow.served()
-        return self.pending
+        return self._went(self.flow.served)
 
     def next_round(self):
         """The round after the one that ended (the battle stopped between the rounds): the engine logs the
-        round and waits for both seats' actions.  Returns the request."""
-        self.flow.next_round()
-        return self.pending
+        round and waits for both seats' actions.  Returns the transition of the step."""
+        return self._went(self.flow.next_round)
+
+    def told_so_far(self):
+        """What the engine told since the transition the battle answered last, as the ``events`` of a transition
+        hold it.  A step in which the engine raised answers nothing and leaves its place where the step began:
+        what was told before the error is here, for a driver that ends the battle there (the training
+        environment does, and reports it with the step).  In a battle that goes on there is nothing to read.
+        Reading it marks it told."""
+        return self._since(self._told).events
 
     # ---------------------------------------------------------------- what a seat is told
     def legal(self, seat):
@@ -169,6 +206,23 @@ class Battle(object):
         return Battle.around(self.flow.clone())
 
     # ---------------------------------------------------------------- inside
+    def _went(self, drive):
+        """``drive`` the flow on and answer the transition of the step.  When the flow raises, nothing is
+        answered and the place in the log stays where the step began (``told_so_far``)."""
+        mark = self._told
+        drive()
+        return self._since(mark)
+
+    def _since(self, mark):
+        """The transition of what was told since ``mark`` (a place in the log, or ``None`` with a log the battle
+        reads no events from); the battle's place is where the log stands now (the place the log says its events
+        end at, the same as ``position`` answers then)."""
+        if mark is None:
+            self._told = None
+            return Transition((), self.pending, self.result)
+        events, self._told = self.log.kept_since(mark)
+        return Transition(tuple(events), self.pending, self.result)
+
     def _asked(self, request_id):
         """The pending request, which must be the one ``request_id`` names."""
         request = self.pending
