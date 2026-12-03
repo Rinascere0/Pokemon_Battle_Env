@@ -14,6 +14,7 @@
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
 | [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实现（#28）。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) | 对战动画：素材评估、耦合设计和阶段 A（网页端预览）的记录。素材是 The Gen 9 Move Animation Project（纯数据，预置队伍用到的招式全有），放进素材仓并署名；耦合上不集成进对战引擎，中间加一层把引擎事件整理成"节拍"的纯 Python 模块（`main/beats.py`），网页端一个播放器（`web/fx.js`）。阶段 A 在 draft PR #53 里，等用户看预览：人机对局和回放里按节拍播放，精灵 2×，关掉后和现在一样；桌面端、全部素材、常驻天气、联机留给后面的阶段；顺带发现的两条记进了待修清单（第 114、115 条） |
+| [`plans/INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) | 信息契约（2026-12-04 草案，等用户确认）：一个座位的观察里什么公开、什么不公开。逐项盘点对方的队伍、对方的每只宝可梦、易变状态和场地现在给了什么（读代码，并把基线记录里的观察逐个值数了一遍），裁定、影响和实施次序，阶段 3 最终门槛的强测试和两条对照，要用户定的几点；实施在阶段 3 的收口批 |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
