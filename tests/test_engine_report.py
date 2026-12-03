@@ -402,14 +402,17 @@ class WrittenOnce(unittest.TestCase):
 
     def test_the_logs_make_no_mark(self):
         """Neither log writes ``ability_revealed`` or ``loser``; the engine marks a Pokemon in one place
-        of its own (where it is built) and at the door."""
+        of its own (where it is built) and at the door.  The mark is looked for in the code, as the attribute
+        it is (read or written): the shape of the state in ``engine.turn`` names every attribute of a Pokemon
+        in a string, this one among them."""
         for path in ('main.log', 'ai.neural.env'):
             stored = [target.attr for target in ast.walk(self._tree(path))
                       if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)]
             self.assertNotIn('ability_revealed', stored, path)
             self.assertNotIn('loser', stored, path)
         marking = [path for path in flow_tests.ENGINE_FILES + ('engine/events.py',)
-                   if 'ability_revealed' in inspect.getsource(__import__(path[:-3].replace('/', '.'), fromlist=['*']))]
+                   if any(isinstance(node, ast.Attribute) and node.attr == 'ability_revealed'
+                          for node in ast.walk(self._tree(path[:-3].replace('/', '.'))))]
         self.assertEqual(marking, ['main/pokemon.py', 'engine/events.py'])
 
 
