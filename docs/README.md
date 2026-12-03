@@ -17,8 +17,9 @@
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
+| [`plans/LOBBY_DESIGN.md`](plans/LOBBY_DESIGN.md) | 大厅方案（2026-12-03，参考仓库外的 `~/pkm/lobby_design`）：`python run.py` 打开的是大厅（顶栏、侧栏、主工作区、状态栏），不再问终端菜单；侧栏的快捷对战和内嵌成"对战中心"一页的现有设置对话框共用一份配置；对局照旧开在独立的对战窗口里，关掉回到大厅；导航只有大厅、对战中心、回放三项；网页的菜单换成同一套，手机上另有排法。六张设计图、和参考不一样的地方及理由、三个阶段和各自的验收标准、探针的数字（对话框和对战窗口能不能内嵌，关掉最后一个窗口 Qt 会不会退出）。四件待定的事已定；阶段 1（桌面预览：`python run.py` 开大厅，人机对战能开能回来）已实现，逐条的验收记录和实现时量到的几件坑都在里面；网页是阶段 2 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
-| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的 |
+| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的；[`lobby/`](assets/images/lobby/) 是大厅方案（[`plans/LOBBY_DESIGN.md`](plans/LOBBY_DESIGN.md)）的六张设计图 |
 
 ## 约定
 

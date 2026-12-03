@@ -25,6 +25,10 @@ TOKENS = {
     'warning': '#E2BE68',
     'danger': '#DC7079',
     'special': '#AD91E9',
+    # The lobby's two (ui/lobby.py): the ground of its empty page and the row of its
+    # navigation that is on.  Near ``hover``, but each keeps to its own.
+    'workspace': '#151F2E',
+    'selected': '#304467',
     # Not in the design's table.  White text on the accent blue does not reach a
     # contrast of 4.5 (2.6), so the primary button is this deeper blue: 6.0, and 4.8
     # and 7.4 for its hover and press colours.
@@ -42,6 +46,7 @@ _ON_TYPE_LIGHT = '#F4F6FC'
 UI_FONT_STACK = ('"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", '
                  '"Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif')
 MONO_FONT_STACK = '"Cascadia Mono", "JetBrains Mono", Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace'
+SCROLL_BAR_WIDTH = 10                  # px, of the scroll bars of both style sheets (``width`` and ``height`` of their rules)
 
 
 def t(name):
@@ -106,7 +111,8 @@ def icon(kind, color, size=16):
 def draw_icon(painter, kind, color, size):
     """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
     origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
-    export, dice, lock."""
+    export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
+    chevrons_right, chevron_right."""
     s = float(size)
     painter.setRenderHint(QPainter.Antialiasing, True)
     painter.setBrush(Qt.NoBrush)
@@ -168,6 +174,34 @@ def draw_icon(painter, kind, color, size):
     elif kind == 'lock':
         painter.drawRoundedRect(QRectF(point(0.2, 0.46), point(0.8, 0.88)), s * 0.08, s * 0.08)
         painter.drawArc(QRectF(point(0.33, 0.12), point(0.67, 0.58)), 0, 180 * 16)
+    # The lobby's icons are drawn on the 18-unit grid of its design (docs/plans/LOBBY_DESIGN.md).
+    elif kind == 'home':
+        painter.drawPolyline(QPolygonF([point(3 / 18, 8.6 / 18), point(9 / 18, 3.4 / 18), point(15 / 18, 8.6 / 18)]))
+        painter.drawPolyline(QPolygonF([point(4.8 / 18, 7.6 / 18), point(4.8 / 18, 14.4 / 18),
+                                        point(13.2 / 18, 14.4 / 18), point(13.2 / 18, 7.6 / 18)]))
+    elif kind == 'battle':                            # two swords crossed
+        painter.drawLine(point(3.6 / 18, 3.6 / 18), point(12.6 / 18, 12.6 / 18))
+        painter.drawLine(point(10.8 / 18, 14.4 / 18), point(14.4 / 18, 10.8 / 18))
+        painter.drawLine(point(14.4 / 18, 3.6 / 18), point(5.4 / 18, 12.6 / 18))
+        painter.drawLine(point(3.6 / 18, 10.8 / 18), point(7.2 / 18, 14.4 / 18))
+    elif kind == 'replay':                            # a ring open on the right, with an arrow and a play mark
+        painter.drawArc(QRectF(point(3 / 18, 3 / 18), point(15 / 18, 15 / 18)), 25 * 16, 328 * 16)
+        painter.drawPolyline(QPolygonF([point(14.9 / 18, 3.2 / 18), point(14.9 / 18, 6.8 / 18),
+                                        point(11.3 / 18, 6.8 / 18)]))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        painter.setBrush(QColor(color))
+        painter.drawPolygon(QPolygonF([point(7.6 / 18, 6.3 / 18), point(11.3 / 18, 9 / 18), point(7.6 / 18, 11.7 / 18)]))
+        painter.setBrush(Qt.NoBrush)
+    elif kind == 'bolt':
+        painter.drawPolygon(QPolygonF([point(9.8 / 18, 2.6 / 18), point(4.6 / 18, 10 / 18), point(8.5 / 18, 10 / 18),
+                                       point(8 / 18, 15.4 / 18), point(13.4 / 18, 8 / 18), point(9.4 / 18, 8 / 18)]))
+    elif kind in ('chevrons', 'chevrons_right'):       # fold (to the left) and unfold
+        pairs = ((10.4, 6.2, 10.4), (14.4, 10.2, 14.4)) if kind == 'chevrons' else ((7.6, 11.8, 7.6), (3.6, 7.8, 3.6))
+        for x1, x2, x3 in pairs:
+            painter.drawPolyline(QPolygonF([point(x1 / 18, 4.8 / 18), point(x2 / 18, 9 / 18), point(x3 / 18, 13.2 / 18)]))
+    elif kind == 'chevron_right':
+        painter.drawPolyline(QPolygonF([point(7 / 18, 4.5 / 18), point(11.5 / 18, 9 / 18), point(7 / 18, 13.5 / 18)]))
     else:
         raise ValueError('unknown icon: %r' % (kind,))
 
@@ -182,14 +216,18 @@ def _type_tag_rules():
         for name in TYPE_RGB)
 
 
-def stylesheet():
-    """The style sheet of the setup dialog.  Set it on the dialog: it reaches every child."""
+def stylesheet(embedded=False):
+    """The style sheet of the setup dialog.  Set it on the dialog: it reaches every child.
+    ``embedded``: the dialog is a page of the lobby (ui/lobby.py), drawn as a framed page
+    instead of a window."""
     bg, surface, card, border = t('background'), t('surface'), t('card'), t('border')
     accent, text, muted, hover = t('accent'), t('text'), t('muted'), t('hover')
+    frame = 'border: 1px solid %s; border-radius: 8px;' % border if embedded else ''
     return f"""
     QDialog#SetupRoot {{
         background-color: {bg};
         color: {text};
+        {frame}
         font-family: {UI_FONT_STACK};
         font-size: 10pt;
     }}
@@ -395,3 +433,171 @@ def stylesheet():
     QPushButton#IconButton {{ background-color: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px; min-height: 0; }}
     QPushButton#IconButton:hover {{ background-color: {hover}; }}
     """
+
+
+def lobby_stylesheet():
+    """The style sheet of the lobby (``ui/lobby.py``).  Set it on the lobby window.
+
+    Each rule of one of the lobby's widgets names the lobby's root, so it reaches nothing
+    inside it in its own right: the setup dialog embedded in the lobby brings
+    ``stylesheet()`` of its own, which is closer to its widgets and wins wherever both say
+    something.  The scroll bars and the tool tip keep the dialog's rules, being the same.
+
+    Fonts: a rule that sets any font property (a size, a weight) gives its widget a font of
+    its own, which takes neither the family nor the size of the root unless told (as the
+    dialog's style sheet tells its own widgets).  So the lobby's widgets are told once, by
+    the first rule below: it names their containers, that the rules after it outrank it."""
+    bg, surface, card = t('background'), t('surface'), t('card')
+    border, accent, text, muted, hover = t('border'), t('accent'), t('text'), t('muted'), t('hover')
+    root = 'QMainWindow#LobbyRoot'
+    return f"""
+    {root} {{
+        background-color: {bg};
+        color: {text};
+        font-family: {UI_FONT_STACK};
+        font-size: 14px;
+    }}
+    QLabel {{ background: transparent; }}
+    QFrame#LobbyHeader QLabel, QFrame#LobbySidebar QLabel, QFrame#LobbySidebar QPushButton, QFrame#LobbySidebar QComboBox,
+    QFrame#QuickCard, QFrame#QuickCard QLabel, QFrame#QuickCard QPushButton, QFrame#QuickCard QComboBox, QFrame#PageHead QLabel,
+    QFrame#Workspace QLabel, QFrame#LobbyStatus QLabel {{
+        font-family: {UI_FONT_STACK};
+        font-size: 14px;
+    }}
+
+    /* header and status bar */
+    {root} QFrame#LobbyHeader {{ background: transparent; border: none; border-bottom: 1px solid {border}; }}
+    {root} QLabel#Brand {{ color: {text}; font-size: 17px; font-weight: 700; }}
+    {root} QLabel#GenBadge {{
+        color: {t('special')};
+        background-color: {rgba(t('special'), 0.12)};
+        border: 1px solid {rgba(t('special'), 0.4)};
+        border-radius: 11px;
+        padding: 3px 12px;
+        font-size: 12px;
+        font-weight: 600;
+    }}
+    {root} QFrame#LobbyStatus {{ background: transparent; border: none; border-top: 1px solid {border}; }}
+    {root} QLabel#StatusFact {{ color: {muted}; font-size: 12px; }}
+
+    /* the sidebar */
+    {root} QFrame#LobbySidebar {{ background-color: {surface}; border: none; border-radius: 10px; }}
+    {root} QFrame#QuickCard {{ background-color: {card}; border: none; border-radius: 10px; }}
+    {root} QLabel#QuickTitle {{ color: {text}; font-size: 14px; font-weight: 600; }}
+    {root} QFrame#ModeBar {{ background-color: {bg}; border: none; border-radius: 9px; }}
+    {root} QPushButton#ModeSegment {{
+        color: {text};
+        background-color: transparent;
+        border: none;
+        border-radius: 6px;
+        padding: 0;
+        min-height: 34px;
+        font-size: 13px;
+    }}
+    {root} QPushButton#ModeSegment:hover:enabled {{ background-color: {hover}; }}
+    {root} QPushButton#ModeSegment:checked {{ color: {_ON_PRIMARY}; background-color: {t('primary')}; font-weight: 600; }}
+    {root} QPushButton#ModeSegment:disabled {{ color: {rgba(muted, 0.55)}; }}
+    {root} QLabel#QuickLabel {{ color: {muted}; font-size: 12px; }}
+    {root} QComboBox#QuickCombo {{
+        color: {text};
+        background-color: {bg};
+        border: 1px solid {border};
+        border-radius: 7px;
+        padding: 0 30px 0 10px;
+        min-height: 36px;
+        font-size: 13px;
+    }}
+    {root} QComboBox#QuickCombo:hover {{ border-color: #42526A; }}
+    {root} QComboBox#QuickCombo:focus {{ border-color: {accent}; }}
+    {root} QComboBox#QuickCombo::drop-down {{ border: none; width: 24px; }}
+    {root} QComboBox#QuickCombo::down-arrow {{ width: 0; height: 0; }}
+    /* the list of a combo box is a window of its own: it takes none of the lobby's font unless told */
+    {root} QComboBox#QuickCombo QAbstractItemView {{
+        color: {text};
+        background-color: {surface};
+        border: 1px solid #465571;
+        border-radius: 6px;
+        selection-background-color: {hover};
+        selection-color: {text};
+        outline: 0;
+        padding: 4px;
+        font-family: {UI_FONT_STACK};
+        font-size: 13px;
+    }}
+    {root} QPushButton#LobbyPrimary {{
+        color: {_ON_PRIMARY};
+        background-color: {t('primary')};
+        border: 1px solid {rgba('#FFFFFF', 0.22)};
+        border-radius: 7px;
+        font-weight: 600;
+        padding: 0 16px;
+        min-height: 38px;
+    }}
+    {root} QPushButton#LobbyPrimary:hover:enabled {{ background-color: {t('primary_hover')}; border-color: {rgba('#FFFFFF', 0.38)}; }}
+    {root} QPushButton#LobbyPrimary:pressed:enabled {{ background-color: {t('primary_pressed')}; }}
+    {root} QPushButton#LobbyPrimary:disabled {{
+        color: {rgba(text, 0.4)};
+        background-color: #2A3347;
+        border: 1px solid {border};
+    }}
+    {root} QPushButton#LobbyPrimary:focus {{ border-color: {accent}; }}
+    {root} QPushButton#MoreLink {{ color: {accent}; background-color: transparent; border: none; padding: 0 2px; font-size: 13px; }}
+    {root} QPushButton#MoreLink:hover {{ color: {text}; }}
+    {root} QPushButton#RailButton {{
+        color: {text};
+        background-color: {card};
+        border: none;
+        border-radius: 8px;
+        padding: 0;
+    }}
+    {root} QPushButton#RailButton:hover {{ background-color: {hover}; }}
+    {root} QPushButton#NavButton {{
+        color: {text};
+        background-color: transparent;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 0 12px 0 42px;
+        min-height: 38px;
+        text-align: left;
+    }}
+    {root} QPushButton#NavButton[rail="true"] {{ padding: 0; }}
+    {root} QPushButton#NavButton:hover {{ background-color: {hover}; }}
+    {root} QPushButton#NavButton:checked {{ color: #FFFFFF; background-color: {t('selected')}; font-weight: 600; }}
+    {root} QPushButton#NavButton:focus {{ border-color: {accent}; }}
+    {root} QPushButton#CollapseButton {{
+        color: {muted};
+        background-color: transparent;
+        border: none;
+        padding: 0 8px 0 26px;
+        text-align: left;
+        font-size: 12px;
+    }}
+    {root} QPushButton#CollapseButton[rail="true"] {{ padding: 0; }}
+    {root} QPushButton#CollapseButton:hover {{ color: {text}; }}
+
+    /* the main area */
+    {root} QFrame#PageHead {{ background: transparent; border: none; }}
+    {root} QLabel#PageTitle {{ color: {text}; font-size: 24px; font-weight: 600; }}
+    {root} QLabel#PageEyebrow {{ color: {muted}; font-size: 11px; }}
+    {root} QFrame#Workspace {{ background-color: {t('workspace')}; border: 1px solid {border}; border-radius: 8px; }}
+    {root} QLabel#HomeTitle {{ color: {muted}; font-size: 24px; font-weight: 600; }}
+    {root} QLabel#HomeHint {{ color: {muted}; font-size: 14px; }}
+    {root} QScrollArea#CenterPage {{ background: transparent; border: none; }}
+    {root} QScrollArea#CenterPage > QWidget > QWidget {{ background: transparent; }}
+    QScrollBar:vertical {{ background: transparent; width: {SCROLL_BAR_WIDTH}px; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: #3B475C; border-radius: 3px; min-height: 28px; }}
+    QScrollBar::handle:vertical:hover {{ background: #4C5C76; }}
+    QScrollBar:horizontal {{ background: transparent; height: {SCROLL_BAR_WIDTH}px; margin: 2px; }}
+    QScrollBar::handle:horizontal {{ background: #3B475C; border-radius: 3px; min-width: 28px; }}
+    QScrollBar::handle:horizontal:hover {{ background: #4C5C76; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+    QToolTip {{
+        color: {text};
+        background-color: #0D121B;
+        border: 1px solid #465571;
+        border-radius: 6px;
+        padding: 6px 8px;
+    }}
+    """
+

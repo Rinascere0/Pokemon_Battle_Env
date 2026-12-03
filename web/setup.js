@@ -41,6 +41,7 @@
     text: '#E6EBF4', muted: '#96A2B5', hover: '#304057', success: '#64C69A', warning: '#E2BE68',
     danger: '#DC7079', special: '#AD91E9', primary: '#3558D6',
     primary_hover: '#4568E8', primary_pressed: '#2F4CB8',
+    workspace: '#151F2E', selected: '#304467',       // the lobby's (ui/lobby.py on the desktop; the page's lobby is to come)
   };
   var ON_TYPE_DARK = '#0E1118', ON_TYPE_LIGHT = '#F4F6FC';
 

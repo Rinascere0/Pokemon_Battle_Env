@@ -1,0 +1,4 @@
+# -*- coding: utf-8 -*-
+"""The windows of the desktop client that are not the battle window.  ``ui/lobby.py`` is the
+lobby ``python run.py`` opens; the battle window (``main/client_ui.py``) and the dialogs stay
+where they are until the refactor moves them here (docs/plans/ARCHITECTURE_PROPOSAL.md)."""
