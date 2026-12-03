@@ -16,6 +16,7 @@ batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a 
 decide differently in about a tenth of the decision points, and those games took other paths that show other things.
 So the scenarios give their Alpha and Beta seats ``AlphaAsItWas`` and ``BetaAsItWas``: the AIs of today run on the
 scoring they had (``tests/old_ai_scoring.py``), and the games are the ones the scenarios were chosen for.
+``tests/test_beats.py`` gives its whole games the same Alpha seat, for the same reason.
 """
 import importlib.util
 import os
