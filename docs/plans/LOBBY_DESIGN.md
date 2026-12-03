@@ -370,7 +370,7 @@ class LobbyWindow(QMainWindow):
 
 **测试。** 交付 Checkpoint 时（基线 `884f761`）十一个模块一次跑完：369 个通过，0 失败，0 错误，0 跳过（约 60 秒）。模块是阶段 1 那十个加 `tests.test_tiers`（它也导入 `main/team_selection.py`）。新用例 23 个：`tests/test_ui_lobby.py` 14 个（`OnlineTests` 7、`OnTheServerTests` 1、`ComingBackTests` 3、`TabOrderTests` 3），`tests/test_ui_setup.py` 的 `EmbeddedDialogTests` 2 个，`tests/test_web_client_js.py` 的 `LobbyTests` 7 个；旧用例也有跟着页面和大厅改的，在 `884f761` 上不过的有 8 个。在 `884f761` 的干净导出上跑新用例：20 个失败、报错或者跑不起来，3 个通过。跑不起来的是联机那两类（8 个）：第一个用例就中止，PyQt 的槽里抛了没接住的异常，进程跟着结束。通过的是 `TabOrderTests`，它守的是本来就对的顺序，不是新行为。`ruff`（F、E9、E7）在这一轮动过的 Python 文件上剩 7 条，都是改动之前就在的没用到的名字，没有动；`node --check` 八个脚本都过。启动冒烟：`python run.py` 在空的配置目录下离屏起得来，跑到被超时结束，没有异常。`main/client_ui.py` 没有改。做到一半 `master` 走到了 `e026e70`（#52 改了 `engine/observe.py`，#53 给网页加了对战动画，#54 改了测试里的对局循环）。提交以后 rebase 到它上面，手工并了五处：`CLAUDE.md` 里相邻的两条、`WEB_CLIENT.md` 同一组里的两条、`tests/test_web_client_js.py` 的脚本清单、页面元素的检查和文件末尾两边各加的一个类，两边的都留下。并完改了两件：#53 的两个动画勾选框占了左边一列 Load 下面的位置，"返回大厅"挪了地方（"和方案不一样的地方"第 9 条）；脚本从八个成了十个，文档跟着改。然后上面的都重跑了一遍：十一个模块 379 个通过，0 失败，0 错误，0 跳过（多的一条是载入那一段的用例，新用例成了 24 个；它在 `884f761` 上没有大厅可查，报错）；对账 40 个状态逐一相同（桌面的那份重录了）；手机三个尺寸 112 项、联机四个尺寸各 11 项、四个桌面尺寸的截图，全过。
 
-**没有做的（阶段 3）。** 全套测试；界面语料和引擎语料改动前后各录一份、逐条比对；冒烟 1a、1b、2a、2b；`MILESTONES.md` 和 `UI_UX_REVIEW.md` 的条目；这个 PR 自己的更新日志条目（开 PR 的时候写）；方案全部实现以后删掉这份文件和 `docs/assets/images/lobby/`，根 README 换成真的截图。
+**没有做的（阶段 3）。** 全套测试；界面语料和引擎语料改动前后各录一份、逐条比对；冒烟 1a、1b、2a、2b；`MILESTONES.md` 和 `UI_UX_REVIEW.md` 的条目；方案全部实现以后删掉这份文件和 `docs/assets/images/lobby/`，根 README 换成真的截图。
 
 **没有验证的。** Windows 上的观感和高 DPI；真的手机（软键盘、地址栏伸缩、iOS Safari、Firefox），只在无头 Chromium 的触屏模拟里走过；两个界面的控件语料没有重录（对战窗口没有改，留给阶段 3）。
 
@@ -396,7 +396,7 @@ class LobbyWindow(QMainWindow):
 
 **两边对账**：阶段 2 的第 2 条。
 
-**文档**（和改动进同一个 PR）：根目录 `README.md`（"Entry point: `run.py`"和"In a browser"两节；后一节里"网页的对战设置还是重做之前的"那句从 #29 起就不对了，一并改掉；它在待修清单里是第 113 条，这一条还只写在 `~/workspace/Poke` 的工作区里，没有提交）；`CLAUDE.md`（"命令"里 `run.py` 那一行、"网页客户端"一段）；[`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 1、2、4 节；[`UI_UX_REVIEW.md`](UI_UX_REVIEW.md) 记一条；[`../CHANGELOG.md`](../CHANGELOG.md)；大厅算一个完整的功能块，[`../MILESTONES.md`](../MILESTONES.md) 记一条。方案全部实现以后删掉这份文件和 `docs/assets/images/lobby/`，根 README 换成真的截图。（`README.md`、`CLAUDE.md`、`WEB_CLIENT.md` 和 #50 那一条更新日志在阶段 2 里做了，见下面"阶段 2 的记录"；`UI_UX_REVIEW.md`、这个 PR 自己的更新日志条目和 `MILESTONES.md` 在阶段 3。）
+**文档**（和改动进同一个 PR）：根目录 `README.md`（"Entry point: `run.py`"和"In a browser"两节；后一节里"网页的对战设置还是重做之前的"那句从 #29 起就不对了，一并改掉；它在待修清单里是第 113 条，这一条还只写在 `~/workspace/Poke` 的工作区里，没有提交）；`CLAUDE.md`（"命令"里 `run.py` 那一行、"网页客户端"一段）；[`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 1、2、4 节；[`UI_UX_REVIEW.md`](UI_UX_REVIEW.md) 记一条；[`../CHANGELOG.md`](../CHANGELOG.md)；大厅算一个完整的功能块，[`../MILESTONES.md`](../MILESTONES.md) 记一条。方案全部实现以后删掉这份文件和 `docs/assets/images/lobby/`，根 README 换成真的截图。（`README.md`、`CLAUDE.md`、`WEB_CLIENT.md` 和 #50 那一条更新日志在阶段 2 里做了，见下面"阶段 2 的记录"；#56 自己的更新日志条目是开 PR 的时候写的，和阶段 2 的提交在一起；`UI_UX_REVIEW.md` 和 `MILESTONES.md` 在阶段 3。）
 
 **请用户在界面上走一遍**：桌面和网页各把三个入口走到底。
 
