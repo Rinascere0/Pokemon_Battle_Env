@@ -7,6 +7,7 @@ from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, Geni
 from main.ui_player import myPlayer
 from main.log import BattleLog
 from main.utils import Utils
+from engine.observe import observe
 from engine.turn import IN_TURN, TURN, TurnFlow
 from engine.events import emit
 from lib.functions import *
@@ -471,127 +472,8 @@ class Game:
         self.env.outlet(win_loss)
 
     def get_state(self, pid):
-        player = self.players[pid]
-        foe = self.players[1 - pid]
-        state = {}
-        my_team = {}
-        pkms = []
-        for pkm_id, pkm in enumerate(player.pkms):
-            pkm_info = {'name': pkm.name,
-                        'id': pkm_id,
-                        'lv': pkm.lv,
-                        'type': pkm.attr,
-                        'gender': pkm.gender,
-                        'nature': pkm.nature,
-                        'item': pkm.base_item,
-                        'ability': pkm.current_ability,
-                        'weight': pkm.weight,
-                        'hp': pkm.HP,
-                        'maxhp': pkm.maxHP,
-                        'hp_perc': pkm.HP / pkm.maxHP,
-                        'atk': pkm.Atk,
-                        'def': pkm.Def,
-                        'spa': pkm.Satk,
-                        'spd': pkm.Sdef,
-                        'spe': pkm.Spe,
-                        'status': pkm.status,
-                        'status_turn': pkm.status_turn,
-                        'stat_lv': pkm.stat_lv,
-                        'alive': pkm.alive,
-                        'belong': pid,
-                        'is_pivot': player.pivot == pkm_id}
-            moves = []
-            for move_id, move in enumerate(pkm.moves):
-                moves.append(
-                    {'move_id': move_id, 'name': move, 'pp': pkm.pp[move_id], 'maxpp': pkm.maxpp[move_id]})
-            pkm_info['moves'] = moves
-            #    total_vstatus = {}
-            #    for vstatus, turn in pkm.vstatus.items():
-            #        if turn:
-            #            total_vstatus[vstatus] = turn
-            pkm_info['vstatus'] = pkm.vstatus
-            pkms.append(pkm_info)
-
-        sideconds = {}
-        for sidecond, turn in self.env.side_condition[pid].items():
-            if turn > 0:
-                sideconds[sidecond] = turn
-
-        slotconds = {}
-        for slotcond, turn in self.env.slot_condition[pid].items():
-            if turn:
-                slotconds[slotcond] = turn
-
-        my_pivot_id = player.pivot
-        my_pivot = player.get_pivot()
-        masks = {'switch': my_pivot.can_switch, 'move': my_pivot.move_mask,
-                 'mega': bool(player.mega[my_pivot_id]), 'z': my_pivot.z_mask}
-        my_team['pkms'] = pkms
-        my_team['pivot'] = player.pivot
-        my_team['masks'] = masks
-
-        foe_team = {}
-        foe_pkms = []
-        for pkm_id, pkm in enumerate(foe.pkms):
-            pkm_info = {'name': pkm.name,
-                        'gender': pkm.gender,
-                        'id': pkm_id,
-                        'type': pkm.attr,
-                        'lv': pkm.lv,
-                        'hp_perc': round(pkm.HP / pkm.maxHP, 2),
-                        'status': pkm.status,
-                        'status_turn': pkm.status_turn,
-                        'stat_lv': pkm.stat_lv,
-                        'weight': pkm.weight,
-                        'alive': pkm.alive,
-                        'belong': 1 - pid,
-                        'is_pivot': player.pivot == pkm_id
-                        }
-            if True:
-                pkm_info['item'] = 'unrevealed'
-
-            if pkm.ability_revealed:
-                pkm_info['ability'] = pkm.ability
-            else:
-                pkm_info['ability'] = 'unrevealed'
-
-            moves = []
-            for move_id, (move, pp, maxpp) in enumerate(zip(pkm.moves, pkm.pp, pkm.maxpp)):
-                if pp < maxpp:
-                    moves.append({'name': move, 'pp': pkm.pp[move_id], 'maxpp': pkm.maxpp[move_id]})
-                else:
-                    moves.append({'name': 'unrevealed'})
-            pkm_info['moves'] = moves
-
-            pkm_info['vstatus'] = pkm.vstatus
-            foe_pkms.append(pkm_info)
-
-        foe_sideconds = {}
-        for sidecond, turn in self.env.side_condition[1 - pid].items():
-            if turn > 0:
-                foe_sideconds[sidecond] = turn
-
-        foe_slotconds = {}
-        for slotcond, turn in self.env.slot_condition[1 - pid].items():
-            if turn:
-                foe_slotconds[slotcond] = turn
-
-        foe_team['pkms'] = foe_pkms
-        foe_team['pivot'] = foe.pivot
-
-        env = {'weather': {'name': self.env.weather, 'remain': self.env.weather_turn},
-               'terrain': {'name': self.env.terrain, 'remain': self.env.terrain_turn},
-               'slotcond': self.env.slot_condition,
-               'sidecond': self.env.side_condition,
-               'pseudo_weather': self.env.pseudo_weather}
-
-        state['round'] = self.Round
-        state['my_team'] = my_team
-        state['foe_team'] = foe_team
-        state['env'] = env
-        state['loser'] = self.log.loser
-
-        return state
+        """What player ``pid`` sees of the battle: the dictionary ``engine/observe.py`` makes of it."""
+        return observe(self, pid)
 
 
 def run():
