@@ -6,6 +6,19 @@
 
 ## 2026-12-04
 
+### #54 — The battle loops of the tests end on their own: a bound of requests that fails a test and says what the battle was doing
+
+**测试里打到一局结束为止的循环都有上限了：2,000 个请求之后对局还在走，就判这个用例失败，并说出对局停在哪里**（只改测试，另记待修第 113 条；引擎、AI 和工具的代码没有动）
+
+- 文档：`docs/agent_docs/ACCEPTANCE.md` 第 7 节多一条规矩——打到一局结束为止的循环都经 `tests/battle_steps.py` 走。
+- 改了什么：原来这些循环写成 `while not env.done`（七个模块里 22 处），应答一个流程的写成 `while flow.pending is not None`（两处），`tests/test_engine_turn.py` 的 `_reach` 一直答到流程等某一类请求为止（八个模块里用了 67 次），`tests/test_engine_moves.py` 的连攻一直打到解除为止。现在它们都经 `tests/battle_steps.py`：`for _ in requests(env):`、`for _ in asking(flow):`，到上限还没结束就抛 `AssertionError`，说明停在第几回合、在这一回合停了多久、在等哪个座位的哪一类答复、最后 200 个请求是什么、最后一步引擎说了什么。到上限是失败，不是"停在这里然后算通过"。连攻的循环在第十回合还锁着时同样判失败。
+- 为什么：对局不结束的时候（流程有缺陷，或者被变异检查改坏了），这种循环一直转到运行器的时限，同一个模块里排在后面的用例一个都没跑。阶段 3c 的变异检查里就遇到过（#48：四项之下 `tests/test_rl_env.py` 转到时限）。
+- 上限定在哪：量过的最长对局是 311 个请求（环境自己的 300 回合上限，加上倒下后的补位；500 套预置队伍里随机配对 300 局，测试用的那些队伍配对 300 局最多 176 个），上限是它的六倍上下；`tests/test_battle_steps.py` 留了一局这样的对局，钉着它在上限的四分之一以内。
+- 这个上限够不着的地方（待修第 113 条）：对局也可能卡在环境自己的循环里。`BattleEnv._go_on` 是一个 `while True`，把回合内的换人交上去、开下一回合，流程不往前走时它一直转，`step` 不再返回，测试的循环根本走不到。阶段 3c 的变异检查里转不完的那四项（第 36、40、57、59 项）其实是这一种：3c 的记录里写成"一个没有上限的旧用例转个不停"，用例的循环确实没有上限，但那四项之下转的是环境。修它在 `ai/neural/env.py`（每一圈查一次对局有没有往前走），是产品代码，单独一个 PR，修不修由用户定。
+- 怎样确认：六个缺陷分别放进改动前后的两棵树，各给 20 秒跑 `tests/test_rl_env` 和 `tests/test_engine_report`（47 个用例）。改动前六个之下都没有跑到头；改动后，"每一步都返回、同一个请求一直等着"的两类 1.3 秒跑到头（47 个都跑了，分别有 22 个和 27 个由上限判失败），另外四类仍然不停（就是上面那四项）。装着这些循环的 12 个模块改动前后各 354 个用例通过；新模块 `tests/test_battle_steps.py` 9 个用例；全套测试在 `423b161` 之上 1,037 个通过，#53 合并之后放到 `9825ee0` 上重跑 1,072 个通过，两次都没有失败和错误（跳过 1 个，是要一个不在仓库里的归档模型的那一个）。辅助模块的 9 项变异检查 9 项都有用例失败。
+- 顺带：新记待修第 113 条（P2，带十秒钟能照做的复现步骤）。#53 的第 114 条里原来写着"跳过 113，留给主检出里另一条还没提交的条目"；这一号给了第 113 条，那一句照实改了，留给别人的那一条提交时用下一个空号。等价工具自己的循环（`tools/equivalence.py` 竞技场驱动的 `while not env.done`）也没有上限，没有动。
+- 没有验证的：产品的代码一行没改，没有比对记录，没有跑冒烟。
+
 ### #53 — The battle can be animated on the web: what the battle tells reaches the page in beats, and a move plays as one clip on the field (stage A, a preview)
 
 **网页的人机对局和回放可以带动画：一招、一次换人、一段回合末的结算各攒成一个节拍发来，页面把它作为一件事放出来；关掉动画后消息和窗口都和现在一样**（对战动画的阶段 A，只做网页端的预览；素材评估、耦合设计和这一阶段的记录在 [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md)，第 8 节是这一阶段。PR 开成 draft，不拿去合并）
