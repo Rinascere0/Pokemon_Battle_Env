@@ -242,8 +242,9 @@
 
   Client.prototype._on_pve = function (message) {
     if (message.kind === 'game') {
-      this.recv_msg({state: message.state, log: message.log,
-                     action_required: message.action_required});
+      var msg = {state: message.state, log: message.log, action_required: message.action_required};
+      if (message.beat) msg.beat = message.beat;     // a beat for a page that animates the battle (web/fx.js)
+      this.recv_msg(msg);
     } else if (message.kind === 'status') {
       this.signals.status_updated.emit(message.text);
     }
@@ -289,6 +290,17 @@
     if (this.socket.state() !== CONNECTED) return;
     this._send('online', {kind: 'rematch', team: this.team_wire_payload});
     this.signals.status_updated.emit('Waiting for opponent…');
+  };
+
+  // Whether the page animates the battle against the computer (web/fx.js): from now on the server
+  // sends what the battle told in beats (main/beats.py), each with its state and the lines of its own.
+  Client.prototype.watch = function (on) {
+    this._send('pve', {kind: 'watch', on: !!on});
+  };
+
+  // The page has shown the beat it was last sent: the battle goes on.
+  Client.prototype.presented = function () {
+    this._send('pve', {kind: 'presented'});
   };
 
   Client.prototype.request_surrender = function () {

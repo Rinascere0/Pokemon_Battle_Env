@@ -12,6 +12,8 @@ and the measurements of a text are checked on their own with a stand-in for the 
 ``net.js`` (the client) is run with a WebSocket that is open at once, to see that a state,
 a status line and a line of the server reach the window, and the team of the setup dialog
 (``PBE.TeamChoice``) is written as ``main.team_selection.TeamChoice`` writes it.
+``gif.js`` and ``fx.js`` (the battle animated) are run on the frames of the sprites and on beats as
+``main/beats.py`` times them.
 
 The page's scripts are classic scripts on one global (ES2017, no modules, no build step):
 they are concatenated for node.  The server side is ``tests/test_web_server.py``.
@@ -19,6 +21,7 @@ they are concatenated for node.  The server side is ``tests/test_web_server.py``
 node has to be on the PATH for the script tests, and PyQt5 for the Qt ones; what is missing
 is skipped.  ``node --check`` and the look at ``index.html`` need nothing.
 """
+import base64
 import json
 import os
 import random
@@ -34,7 +37,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, 'web')
-SCRIPTS = ('pbe.js', 'format.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'app.js')
+SCRIPTS = ('pbe.js', 'format.js', 'gif.js', 'fx.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'app.js')
 STYLES = ('client.css', 'dialogs.css', 'setup.css')
 
 
@@ -91,11 +94,11 @@ class PageFilesTests(unittest.TestCase):
         html = _read('index.html')
         ids = set(re.findall(r'\bid="([^"]+)"', html))
         self.assertEqual(len(ids), len(re.findall(r'\bid="([^"]+)"', html)), 'an id is used twice')
-        for name in ('battle.js', 'dialogs.js', 'setup.js', 'app.js', 'net.js'):
+        for name in ('battle.js', 'dialogs.js', 'setup.js', 'app.js', 'net.js', 'fx.js'):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window is built in the page, not by a script: the ids of the battle window
-        for needed in ('window', 'stage', 'menu', 'log', 'log_view', 'myPivotHP', 'foePivotHP',
+        for needed in ('window', 'stage', 'menu', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
                        'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move',
                        'cond_field', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
                        'modal-root', 'replay_button', 'load_replay_button'):
@@ -595,6 +598,31 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES, urls: URLS}))
         ])
         self.assertEqual(got['urls'], ['/ws/online', '/ws/pve'])          # one socket for each
 
+    def test_the_page_says_whether_it_animates_and_gets_beats(self):
+        """A page that animates (``web/fx.js``) tells the server so and says of a beat once it is shown
+        (``main/web_server.py``: ``watch``, ``presented``); what the server sends for a beat reaches the
+        window with the beat, and what it sends for an event as before."""
+        if _node() is None:
+            self.skipTest('node is not on the PATH')
+        got = self._run(r"""
+var client = new PBE.Client(1);
+client.set_ui(ui);
+client.watch(true);
+client._on_pve({kind: 'game', state: {round: 1}, log: 'Garchomp used Earthquake!\nFoe lost half',
+                action_required: null, beat: {v: 1, kind: 'move', parts: [{kind: 'move'}]}});
+client.presented();
+client._on_pve({kind: 'game', state: {round: 1}, log: '', action_required: 1});
+client.watch(false);
+process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES}));
+""")
+        self.assertEqual(got['shown']['log'], [
+            {'state': {'round': 1}, 'log': 'Garchomp used Earthquake!\nFoe lost half', 'action_required': None,
+             'beat': {'v': 1, 'kind': 'move', 'parts': [{'kind': 'move'}]}},
+            {'state': {'round': 1}, 'log': '', 'action_required': 1},           # no beat: as before
+        ])
+        self.assertEqual([json.loads(text) for text in got['frames']], [
+            {'kind': 'watch', 'on': True}, {'kind': 'presented'}, {'kind': 'watch', 'on': False}])
+
     def test_what_the_window_is_told_when_a_line_is_gone(self):
         if _node() is None:
             self.skipTest('node is not on the PATH')
@@ -935,6 +963,227 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got['loaded'], ['assets/pkm/mew.gif', 'function', 'function'])
         self.assertEqual(got['none'], [True, ['none']])
         self.assertEqual(got['failed'], [['gone'], True])
+
+
+def _run_fx(input, body):
+    """What `body` prints, run after pbe.js, format.js, gif.js and fx.js in node with INPUT, FX (PBE.fx) and
+    GIF (PBE.gif) bound."""
+    program = ''.join(_read(name) + '\n' for name in ('pbe.js', 'format.js', 'gif.js', 'fx.js'))
+    program += 'var FX = globalThis.PBE.fx, GIF = globalThis.PBE.gif;\nvar INPUT = ' + json.dumps(input) + ';\n'
+    result = subprocess.run([_node(), '-'], input=program + body + '\n', stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
+    if result.returncode != 0:
+        raise AssertionError('node failed:\n' + result.stderr[-2000:])
+    return json.loads(result.stdout)
+
+
+# What four sprites decode to (the files are the assets' own; the frames as Pillow reads them, with the
+# colour of transparent pixels set to zero): [width, height, frames, the first delay, the CRC of the first,
+# the middle and the last frame, and a pixel of the first frame at its centre]
+SPRITES = {
+    'abomasnow.gif': [128, 87, 59, 30, '309de766', 'a309c561', '69c7aa01', [251, 253, 254, 255]],
+    'mr.-mime.gif': [75, 76, 75, 30, 'd45aab11', '1cd4290b', 'd9f606f7', [215, 204, 207, 255]],
+    # the back sprites of an older style: each picture over a colour table of its own, on interlaced lines
+    'back/krabby.gif': [58, 52, 40, 30, '52e0bfd0', '63b42b7a', '5742e22b', [40, 40, 40, 255]],
+    'back/zubat.gif': [108, 88, 40, 30, 'f9b4762e', '298c0701', 'e919533f', [59, 114, 142, 255]],
+}
+_CRC = """function crc32(u8) { var c, crc = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) {
+  c = (crc ^ u8[i]) & 0xFF; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
+return ('00000000' + ((crc ^ 0xFFFFFFFF) >>> 0).toString(16)).slice(-8); }"""
+_DECODED = """function decoded(b64) {
+  var text = atob(b64), bytes = new Uint8Array(text.length), i, gif, out, d, at;
+  for (i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  gif = GIF.decode(bytes);
+  out = {size: [gif.width, gif.height, gif.loops, gif.frames.length, gif.frames[0].delay], crc: [], pixel: null};
+  for (i = 0; i < gif.frames.length; i++) {
+    d = gif.frames[i].data;
+    for (var p = 0; p < d.length; p += 4) if (d[p + 3] === 0) d[p] = d[p + 1] = d[p + 2] = 0;
+    if (i === 0 || i === Math.floor(gif.frames.length / 2) || i === gif.frames.length - 1) out.crc.push(crc32(d));
+  }
+  at = (Math.floor(gif.height / 2) * gif.width + Math.floor(gif.width / 2)) * 4;
+  out.pixel = Array.prototype.slice.call(gif.frames[0].data, at, at + 4);
+  return out;
+}"""
+
+
+@unittest.skipIf(_node() is None, 'node is not on the PATH')
+class AnimationTests(unittest.TestCase):
+    """The battle animated (``web/fx.js``, ``web/gif.js``) next to what it is drawn for: the frames of the
+    sprites as the files hold them; a beat timed as ``main/beats.py`` times it (which is what the battle
+    waits); the screen of a clip mapped onto the field as Essentials' player places it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = os.path.join(ROOT, 'resource', 'assets', 'pkm')
+        if not os.path.isdir(cls.dir):
+            raise unittest.SkipTest('resource/assets is not checked out')
+
+    def _files(self, names):
+        out = {}
+        for name in names:
+            with open(os.path.join(self.dir, name), 'rb') as f:
+                out[name] = base64.b64encode(f.read()).decode()
+        return out
+
+    def test_the_frames_of_the_sprites_are_what_the_files_hold(self):
+        got = _run_fx({'files': self._files(SPRITES)}, _CRC + _DECODED + """
+var out = {};
+Object.keys(INPUT.files).forEach(function (name) { out[name] = decoded(INPUT.files[name]); });
+try { GIF.decode(new Uint8Array([0x47, 0x49, 0x46])); } catch (e) { out.error = String(e.message); }
+try { GIF.decode(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0, 0])); } catch (e) { out.empty = String(e.message); }
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got.pop('error'), 'not a GIF')             # what the assets' bad back sprites are
+        self.assertEqual(got.pop('empty'), 'a GIF without a picture')
+        for name, (w, h, n, delay, first, middle, last, pixel) in SPRITES.items():
+            self.assertEqual(got[name], {'size': [w, h, 0, n, delay], 'crc': [first, middle, last], 'pixel': pixel}, name)
+
+    def test_a_beat_is_timed_as_the_director_times_it(self):
+        from main import beats
+        clips = {'clips': {'move:earthquake': {'n': 55, 'hit': 9}, 'move:icebeam': {'n': 28, 'hit': 5}, 'oppmove:icebeam': {'n': 28, 'hit': 5},
+                           'common:statup': {'n': 20, 'hit': 4}, 'move:thunderbolt': {'n': 27, 'hit': 2}},
+                 'moves': {'earthquake': {'move': 'move:earthquake'}, 'icebeam': {'move': 'move:icebeam', 'opp': 'oppmove:icebeam'},
+                           'thunderbolt': {'move': 'move:thunderbolt'}}}
+        item = lambda text: ['log', text]
+
+        def step(kind, clip, user, target=None, move=None, start=(), hit=(), end=()):
+            out = {'kind': kind, 'clip': clip, 'user': user, 'target': target, 'start': list(start),
+                   'hit': list(hit), 'end': list(end)}
+            if move:
+                out['move'] = move
+            return out
+        # (the parts of a beat as a seat is sent it, what opened it)
+        cases = [
+            ([step('move', 'move:earthquake', ['my', 0], ['foe', 1], 'earthquake', [item('used')],
+                   [item('lost'), ['hp', 'foe', 1, -50.0]], [item('flinched')])], 'move'),
+            ([step('move', 'oppmove:icebeam', ['foe', 2], ['my', 0], 'icebeam', [item('used')], [item('lost')]),
+              step('faint', 'fx:faint', ['my', 0], None, None, [item('fainted')])], 'move'),
+            ([step('move', None, ['my', 0], ['foe', 1], 'growl', [item('used')])], 'move'),
+            ([step('withdraw', 'fx:withdraw', ['my', 1], None, None, [item('back')]),
+              step('sendout', 'fx:sendout', ['my', None], None, None, [item('out')]),
+              step('other', 'common:statup', ['my', 1], None, None, end=[item('rose')]),
+              step('other', 'common:nonexistent', ['foe', 1], None, None, [item('x')])], 'sendout'),
+            ([{'lines': [item('Round 3')]}], 'text'),
+            ([{'lines': [item('a'), item('b'), item('c'), item('d'), item('e')]}], 'text'),
+            ([], 'text'),
+        ]
+        director = beats.Director(clips, lambda seat: 0)
+        got = _run_fx({'cases': [c[0] for c in cases], 'clips': clips}, """
+var out = INPUT.cases.map(function (parts) {
+  var p = FX.plan({parts: parts}, INPUT.clips.clips);
+  return [p.length, p.cues.map(function (c) { return [c.t, c.phase, c.items.length]; }), FX.lines({parts: parts})];
+});
+out.push([FX.lands({kind: 'move', clip: 'move:thunderbolt'}, INPUT.clips.clips),
+          FX.lands({kind: 'move', clip: null}, INPUT.clips.clips), FX.lands({kind: 'other', clip: null}, INPUT.clips.clips)]);
+process.stdout.write(JSON.stringify(out));""")
+        for (parts, kind), row in zip(cases, got[:len(cases)]):
+            # the director holds a move without its clip (the catalog says which when a seat is sent the beat)
+            held = [dict(part, clip=None) if part.get('kind') == 'move' else part for part in parts]
+            self.assertAlmostEqual(row[0] / 1000.0, director.seconds({'kind': kind, 'parts': held}), places=6, msg=kind)
+            told = [it[1] for part in parts
+                    for it in (part.get('lines') or part.get('start', []) + part.get('hit', []) + part.get('end', []))
+                    if it[0] == 'log']
+            self.assertEqual(row[2], told)
+        self.assertEqual(got[0][1], [[0, 'start', 1], [450, 'hit', 2], [3100, 'end', 1]])    # lands on frame 9
+        self.assertEqual(got[3][1][:4], [[0, 'start', 1], [200, 'hit', 0], [750, 'end', 0], [750, 'start', 1]])   # back (0.4 s), then out
+        self.assertEqual(got[3][1][6], [1700, 'start', 0])                                     # after the 0.6 s and the pause
+        self.assertEqual(got[5][1], [[0, 'lines', 1], [200, 'lines', 1], [400, 'lines', 1], [400, 'lines', 1],
+                                     [400, 'lines', 1]])                                          # three at the most, one a latency
+        self.assertEqual(got[6][0], 200)                                                        # nothing told: a latency
+        self.assertEqual(got[len(cases)], [100, 200, 125])     # frame 2; a move with no clip lands at 0.2 s; the middle
+
+    def test_the_screen_of_a_clip_on_the_field(self):
+        got = _run_fx({}, """
+var out = [];
+function round(p) { return p.map(function (v) { return Math.round(v * 1e6) / 1e6; }); }
+var m = FX.mapper([210, 265], [421, 144]);
+out.push([m.mirror, m.at(128, 224, 2), m.at(384, 96, 1), round(m.at(128, 96, 2)), round(m.at(384, 224, 1)), round(m.at(256, 160, 3))]);
+var r = FX.mapper([421, 144], [210, 265]);
+out.push([r.mirror, r.at(128, 224, 2), r.at(384, 96, 1), round(r.at(228, 224, 2))]);
+var p = FX.mapper([200, 200], [200, 200], true);
+out.push([p.mirror, p.at(128, 224, 2), p.at(384, 96, 1), p.at(384, 146, 3), p.at(0, 0, 4)]);
+var stacked = FX.mapper([200, 200], [200, 100]);
+out.push([stacked.mirror, stacked.at(128, 224, 2), stacked.at(384, 96, 1)]);
+var s = FX.mapper([210, 265], [421, 144], false, function (x, y) { return [x * 1.25, y]; });
+out.push([s.at(512, 384, 4), s.at(0, 0, 4)]);
+var one = FX.mapper([300, 250], [300, 100], true);
+out.push([one.mirror, one.at(384, 96, 1), one.at(384, 146, 3), one.at(128, 224, 2)]);
+out.push([FX.fit(296, 234, 97, 94), FX.fit(206, 288, 145, 127), FX.fit(314, 104, 97, 94), FX.fit(296, 234, 0, 0)]);
+var my = {z: 50}, foe = {z: 45}, foc = [1, 2, 3, 4];
+out.push([[0, 1, 2, 3, 4].map(function (f) { return FX.layer(0, f, my, foe); }),
+          foc.map(function (f) { return FX.layer(1, f, my, foe); }),
+          foc.map(function (f) { return FX.layer(2, f, my, foe); }),
+          foc.map(function (f) { return FX.layer(3, f, my, foe); }),
+          FX.layer(7, 1, undefined, undefined)]);
+process.stdout.write(JSON.stringify(out));""")
+        # the user's and the target's own places, and each on its own line between them (axis by axis, as
+        # Essentials' transformPoint does it)
+        self.assertEqual(got[0], [False, [210, 265], [421, 144], [210, 144], [421, 265], [315.5, 204.5]])
+        # the other way round: what goes to the right goes to the left, and the cels are mirrored
+        self.assertEqual(got[1], [True, [421, 144], [210, 265], [338.578125, 144]])
+        self.assertEqual(got[2], [False, [200, 200], [200, 200], [200, 250], [0, 0]])   # one Pokémon is both
+        # one above the other (a phone): the line keeps some length, or the screen of the clip would fold up
+        self.assertEqual(got[3], [False, [200, 200], [264, 100]])
+        self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
+        self.assertEqual(got[5], [False, [300, 250], [300, 300], [300, 250]])
+        self.assertEqual(got[6], [2, 206 / 145, 104 / 94, 2])                # twice, or as the zone has room
+        # behind everything; in front of everything; just behind the Pokémon it is focused on (the target's
+        # z less one, the user's, or between the two); just in front of it
+        self.assertEqual(got[7], [[10, 10, 10, 10, 10], [80, 80, 80, 80], [44, 49, 20, 20],
+                                  [46, 51, 80, 80], 80])
+
+    def test_the_planes_of_a_clip_follow_its_timings(self):
+        timings = [[0, 'bg', 'set', 'IMG', 0, 0, 0, [0, 0, 0, 0]], [0, 'bg', 'move', 5, 255, None, None, None],
+                   [0, 'fg', 'set', None, 128, 0, 0, [255, 255, 255, 255]], [0, 'fg', 'move', 4, 0, None, None, None],
+                   [2, 'bg', 'move', 2, None, 500, None, [60, 0, 0, 30]]]
+        got = _run_fx({'timings': timings}, """
+var st = FX.planeStates(INPUT.timings, 9).map(function (s) {
+  return [s.bg.picture, s.bg.opacity, s.bg.x, s.bg.colour.join('.'), s.fg.colourOpacity];
+});
+process.stdout.write(JSON.stringify(st));""")
+        self.assertEqual(got, [
+            ['IMG', 0, 0, '0.0.0.0', 128],           # set at its frame: a move starts from what was set
+            ['IMG', 51, 0, '0.0.0.0', 96],
+            ['IMG', 102, 0, '0.0.0.0', 64],
+            ['IMG', 153, -250, '30.0.0.15', 32],     # the second move of the plane began at frame 2
+            ['IMG', 204, -500, '60.0.0.30', 0],      # its last frame
+            ['IMG', 255, -500, '60.0.0.30', 0],      # the first one's
+            ['IMG', 255, -500, '60.0.0.30', 0],
+            ['IMG', 255, -500, '60.0.0.30', 0],
+            ['IMG', 255, -500, '60.0.0.30', 0],
+        ])
+
+    def test_a_step_told_of_nobody_is_played_on_the_whole_field(self):
+        """What the player asks of the stage as a step starts.  The weather that sets in is told of nobody
+        (``user`` None): its clip is played on the field as a whole.  What the page draws itself (a
+        Pokémon coming out, one fainting, a glow) is drawn on a Pokémon, so of such a step told of nobody
+        it asks nothing; its lines are shown as ever (``_cue``)."""
+        got = _run_fx({'clips': {'common:rain': {'n': 30, 'hit': 3}}}, """
+var calls = [], clips = INPUT.clips, playing = {};
+function fake() {
+  return {playing: playing,
+          store: {index: {clips: clips}, clip: function (id) {
+            calls.push(['load', id]);
+            return Promise.resolve({id: id, n: clips[id].n});
+          }},
+          stage: {play: function (run) {
+            calls.push(['play', run.user, run.target, run.same, run.length, run.own || run.clip.id, run.color || null]);
+          }}};
+}
+function step(kind, clip, user) {
+  FX.Player.prototype._step.call(fake(), playing, {kind: kind, clip: clip, user: user, target: null, move: null});
+}
+step('other', 'common:rain', null);              // the weather: no side
+step('other', 'common:nothing', null);           // no clip in the catalog, nobody to draw a glow on
+step('faint', 'fx:faint', null);                 // nobody faints here: nothing is drawn
+step('other', 'common:rain', ['my', 1]);
+step('other', 'common:nothing', ['foe', 0]);
+setTimeout(function () { process.stdout.write(JSON.stringify(calls)); }, 0);   // once the clips are loaded
+""")
+        self.assertEqual(got, [
+            ['load', 'common:rain'], ['load', 'common:rain'],
+            ['play', 'foe', None, True, 250, 'glow', None],              # drawn at once: nothing to load
+            ['play', None, None, True, 1500, 'common:rain', None],       # thirty frames, the whole field
+            ['play', 'my', None, True, 1500, 'common:rain', None]])
 
 
 if __name__ == '__main__':

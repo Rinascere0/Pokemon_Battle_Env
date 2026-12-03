@@ -2,6 +2,7 @@ from engine.events import EventMon
 from lib.const import *
 import time
 import os
+import threading
 
 # text of the event '-status', by code of the cured status (full_status has adjectives)
 CURED_STATUS = {
@@ -14,12 +15,34 @@ CURED_STATUS = {
 }
 
 
+class _Beats(object):
+    """What the log keeps while a seat animates the battle: the director the events go to, the lock the
+    thread of the battle and the seat's take turns by, and what the seat sets when it has shown a beat.
+    A copy of the battle gets none (a copy is shown to nobody)."""
+
+    __slots__ = ('director', 'lock', 'shown')
+
+    def __init__(self, director):
+        self.director = director
+        self.lock = threading.RLock()
+        self.shown = threading.Event()
+
+    def __deepcopy__(self, memo):
+        return None
+
+
 class BattleLog:
     """What the engine reports, made into the text of the battle log: the events are recorded
     (``log``: those of the turn being played; ``total_logs``: those of the turns before), printed,
     pushed to the game (``send_log``) and slept over.  The log changes nothing of the game: the two
     facts that used to be made in its text (an announced ability is revealed; the first loss names
     the loser) are the engine's now (``engine/events.py``).
+
+    A seat that animates the battle takes the events in beats (``main/beats.py``): while one does
+    (``watch``, and ``beats`` is what is kept for it), what the engine tells is kept by a
+    ``Director`` and sent as a beat when the next event starts something else (``send_beat``); the
+    battle then waits until the seat has shown it (``presented``), for as long as the beat takes at
+    the most.  A copy of the battle shares the events (``engine/turn.py``); it is shown to nobody.
     """
 
     def __init__(self, game, save_log=False, mode='train'):
@@ -34,6 +57,7 @@ class BattleLog:
 
         # interval between two logs
         self.latency = 0.2
+        self.beats = None            # a _Beats while a seat animates the battle: see ``watch``
 
     @property
     def loser(self):
@@ -51,6 +75,8 @@ class BattleLog:
         self.total_logs = []
         self.log = []
         self.loss_taken = False
+        if self.beats is not None:
+            self.beats.director.flush()          # nothing of the battle before is kept for a seat
 
         if self.save_log:
             if not os.path.exists('../log'):
@@ -708,8 +734,53 @@ class BattleLog:
         print('org_log:',log)
         print('trans_log:',trans_log)
         self.log_text.append(trans_log)
-        self.game.send_log(trans_log)
-        if event == 'lose' or event == 'surrender':
-            self.loss_taken = True
-        time.sleep(self.latency)
+        if self.beats is None:
+            self.game.send_log(trans_log)
+            if event == 'lose' or event == 'surrender':
+                self.loss_taken = True
+            time.sleep(self.latency)
+        else:
+            self._beat(log, trans_log)
+            if event == 'lose' or event == 'surrender':
+                self.loss_taken = True
+
+    # ---- beats: what a seat that animates the battle takes (main/beats.py) ---------------------------
+
+    def watch(self, director):
+        """From now on the events go to ``director`` and reach the seats in beats, or -- ``None`` -- one
+        by one again; what was kept is sent first.  ``Game.watch`` makes the director."""
+        if self.beats is not None:
+            self.flush()
+        self.beats = None if director is None else _Beats(director)
+
+    def presented(self):
+        """The seat that animates has shown the beat it was sent: the battle goes on at once."""
+        if self.beats is not None:
+            self.beats.shown.set()
+
+    def flush(self):
+        """Send what is kept of the battle, if anything: before the seats are asked for something."""
+        if self.beats is None:
+            return
+        with self.beats.lock:
+            beat = self.beats.director.flush()
+            seconds = self.beats.director.seconds(beat) if beat is not None else 0.0
+        self._send_beat(beat, seconds)
+
+    def _beat(self, log, text):
+        """One event to the director; the beat it ended is sent, and waited for."""
+        with self.beats.lock:
+            beat = self.beats.director.feed(log, text)
+            seconds = self.beats.director.seconds(beat) if beat is not None else 0.0
+        self._send_beat(beat, seconds)
+
+    def _send_beat(self, beat, seconds):
+        """A beat to the seats; the battle waits until the seat has shown it (``presented``) or as long
+        as the beat takes.  A game that was ended from outside sends nothing more (``send_beat``), and
+        its end is what the thread waits for no longer (``Game.force_end``)."""
+        if beat is None:
+            return
+        self.game.send_beat(beat)
+        self.beats.shown.clear()
+        self.beats.shown.wait(seconds)
 

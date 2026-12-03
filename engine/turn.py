@@ -255,6 +255,9 @@ class _Shell(object):
     def send_log(self, text):
         self.log_text += text + '\n'
 
+    def send_beat(self, beat):
+        """A copy is shown to nobody: its log keeps no beats (``main/log.py``), so nothing comes here."""
+
     def get_state(self, pid):
         """What seat ``pid`` sees of the copy: the dictionary ``engine/observe.py`` makes of it."""
         return observe(self, pid)

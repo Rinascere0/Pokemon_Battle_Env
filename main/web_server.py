@@ -21,6 +21,12 @@ the browser of the setup dialog (``/api/presets``, ``main.team_browser.load_pres
 saving a replay in the format of the desktop client (``/api/replay/save``) and opening one
 (``/api/replay/open``).
 
+A page that animates the battle (``web/fx.js``) takes the events of a battle against the
+computer in beats (``main/beats.py``): it says so on ``/ws/pve`` (``{"kind": "watch"}``),
+gets one message per beat with it, and says when it has shown one (``{"kind": "presented"}``),
+which lets the battle go on.  The clips it plays are served from ``resource/assets/fx/``
+(``/assets/fx/...``).
+
 Only the standard library is needed.  ``python main/web_server.py`` serves the page
 together with the game server and without a window; the server window of
 ``main/server.py`` starts one as well.  ``tests/test_web_server.py`` drives this module.
@@ -67,6 +73,7 @@ from lib.functions import pkm_to_key
 from lib.read_team import (
     TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path,
 )
+from main import beats
 from main.game import AI_LEVELS, Game
 from main.team_browser import TAGS, load_presets
 from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
@@ -107,6 +114,12 @@ _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
 # Sprite files carry '.', apostrophes and a '%' (mr.-mime, farfetch’d, zygarde-10%).
 _SPRITE_NAME = re.compile(r"[A-Za-z0-9.'’%\-]+\.gif\Z")
 _ICON_NAME = re.compile(r'[a-z0-9]+\.png\Z')
+# the files of the animations (resource/assets/fx/, written by tools/anim_import.py): their names are made
+# by the importer alone -- small letters, digits and dashes
+_FX_IMAGE = re.compile(r'[a-z0-9\-]+\.png\Z')
+_FX_CLIP = re.compile(r'[a-z0-9\-]+\.json\Z')
+_FX_SOUND = re.compile(r'[a-z0-9\-]+\.(wav|ogg|mp3)\Z')
+_FX_SOUND_TYPES = {'wav': 'audio/wav', 'ogg': 'audio/ogg', 'mp3': 'audio/mpeg'}
 _PRESET_WIRE = re.compile(r'PRESET\|\d{1,9}\Z')
 # RANDOM|tier, and TEXT|base64 or TEXT|tier|base64 (TeamChoice.to_wire): the tier is one of
 # TIERS, as the game server reads it; base64 holds no '|', so the two forms cannot be confused
@@ -641,6 +654,7 @@ class LocalBattle(object):
         self._web = web
         self._ws = ws
         self.game = None
+        self._watching = False    # the page asked to animate the battle (``watch``)
 
     # ---- the side Game talks to -----------------------------------------------
 
@@ -648,8 +662,11 @@ class LocalBattle(object):
         self.game = game
 
     def recv_msg(self, msg):
-        self._ws.send_json({'kind': 'game', 'state': msg.get('state'), 'log': msg.get('log'),
-                            'action_required': msg.get('action_required')})
+        message = {'kind': 'game', 'state': msg.get('state'), 'log': msg.get('log'),
+                   'action_required': msg.get('action_required')}
+        if msg.get('beat') is not None:
+            message['beat'] = msg.get('beat')     # a beat for a page that animates the battle (main/beats.py)
+        self._ws.send_json(message)
 
     # ---- the side the page talks to -------------------------------------------
 
@@ -664,7 +681,11 @@ class LocalBattle(object):
             if not isinstance(message, dict):
                 continue
             kind = message.get('kind')
-            if kind == 'start':
+            if kind == 'watch':
+                self.watch(message.get('on') is True)
+            elif kind == 'presented':
+                self.presented()
+            elif kind == 'start':
                 self.start_local_battle(team_choice(message.get('team')), message.get('ai_level'),
                                         message.get('rematch') is True)
             elif kind == 'action':
@@ -699,6 +720,7 @@ class LocalBattle(object):
         game.set_client(_Sink())
         game.set_client(self)
         self.apply_team_choice_to_player(team_choice)
+        self._watch_game(game)               # what the page asked for before: it holds for every battle
         game.start()
         game.ui_init(self.uid)
         # The desktop window waits for ever when the battle's thread dies on an engine
@@ -714,6 +736,23 @@ class LocalBattle(object):
         player = self.game.players[self.uid]
         if hasattr(player, 'apply_team_choice'):
             player.apply_team_choice(choice)
+
+    def watch(self, on):
+        """The page animates the battle from now on (``on``) or takes it event by event again.  It holds
+        for the battle being played and for those that follow; the events reach the page in beats
+        (``main/beats.py``), which is what lets it play a move as one thing.  Without animations in the
+        assets there is nothing to play, and the events go on one by one."""
+        self._watching = on
+        self._watch_game(self.game)
+
+    def _watch_game(self, game):
+        if game is not None:
+            game.watch(self._web.fx() if self._watching else None)
+
+    def presented(self):
+        """The page has shown the beat it was given: the battle goes on at once."""
+        if self.game is not None:
+            self.game.log.presented()
 
     def request_surrender(self):
         if self.game is not None:
@@ -987,6 +1026,7 @@ class WebServer(object):
         self._icons = None                     # name -> bytes, read from icon.zip on first use
         self._sprites = None                   # the names of the files under pkm/, listed once
         self._moves = None                     # the move table, plain and gzipped
+        self._fx = False                       # the animations of the assets (fx/index.json); False: not looked
         self._gzip_cache = {}
 
     # ---- life cycle ------------------------------------------------------------
@@ -1103,8 +1143,20 @@ class WebServer(object):
             'weather_names': dict(WeatherNames),
             'names': list(names),
             'assets': os.path.isdir(self._asset_root('pkm')),
+            # whether the assets carry battle animations (resource/assets/fx/): a page can animate then
+            'fx': self.fx() is not None,
             'max_replay_bytes': MAX_REPLAY_BYTES,
         }
+
+    def fx(self):
+        """The animations the assets carry: what ``tools/anim_import.py`` wrote into
+        ``resource/assets/fx/index.json`` (``main/beats.catalog``), looked at once; None when there are
+        none."""
+        with self._lock:
+            if self._fx is False:
+                path = self._asset_root('fx', 'index.json')
+                self._fx = beats.catalog(path) if os.path.isfile(path) else None
+            return self._fx
 
     def moves(self):
         """``data/moves.py`` as the tooltips read it (``Client_UI.update``, ``move_to_tip``):
@@ -1255,7 +1307,7 @@ class WebServer(object):
         self._send_file(handler, target, kind, 'no-cache', headers, head, revalidate=True)
 
     def asset(self, handler, rest, head):
-        """``/assets/...``: the art under ``resource/``."""
+        """``/assets/...``: the art under ``resource/`` (and the animations of ``resource/assets/fx/``)."""
         parts = rest.split('/')
         path = None
         if parts == ['avatar.png']:
@@ -1271,11 +1323,18 @@ class WebServer(object):
             if data is not None:
                 handler._reply(200, data, 'image/png', [('Cache-Control', 'public, max-age=86400')], head)
                 return
+        elif parts == ['fx', 'index.json']:
+            path = self._asset_root('fx', 'index.json')
+        elif len(parts) == 3 and parts[0] == 'fx' and (
+                parts[1] == 'clips' and _FX_CLIP.match(parts[2])
+                or parts[1] in ('sheets', 'planes') and _FX_IMAGE.match(parts[2])
+                or parts[1] == 'se' and _FX_SOUND.match(parts[2])):
+            path = self._asset_root('fx', parts[1], parts[2])      # the animations (tools/anim_import.py)
         if path is not None:
             ext = os.path.splitext(path)[1].lower()
-            kind = _STATIC_TYPES.get(ext, 'image/png')
+            kind = _FX_SOUND_TYPES.get(ext[1:], _STATIC_TYPES.get(ext, 'image/png'))
             # The backdrop is redrawn per request, so the browser must keep none of it;
-            # the sprites and the icons are fixed art and cache for a day.
+            # the sprites, the icons and the animations are fixed art and cache for a day.
             cache = 'no-store' if parts == ['bg.png'] else 'public, max-age=86400'
             self._send_file(handler, path, kind, cache, (), head)
             return
