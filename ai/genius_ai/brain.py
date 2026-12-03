@@ -31,7 +31,7 @@ from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.brain import (NOOP_PENALTY, SCREEN_SAMPLES, SUCKER_BASE, SUCKER_STEP, SUCKER_MAX,
                                 TIE_EPS, SmartAI, _Act, _CONDITIONAL, _is_setup)
-from ai.smart_ai.sim import SeqRandom, clone_env, clone_player, link_traps, play_turn
+from ai.smart_ai.sim import SeqRandom, by_pid, clone_env, clone_player, link_traps, play_turn
 
 # ---- tunables (what does not depend on the player's character; the rest is in temperament.py) --
 SCREEN_KEEP = 5            # how many of my actions are refined with the remaining samples (a row that
@@ -163,7 +163,7 @@ class GeniusAI(SmartAI):
                 foe_acts.append(('move', struggle, 1.0))
         if not (fp.vstatus.get('partiallytrapped') or fp.vstatus.get('cantescape')):
             mine = ctx.me0.get_pivot()
-            scored = sorted(((self._entry_score(ctx, ctx.env0, mon, mine), i)
+            scored = sorted(((self._entry_score(ctx, ctx.env0, by_pid(ctx.me0, ctx.foe0), mon, mine), i)
                              for i, mon in enumerate(ctx.foe0.pkms)
                              if mon.alive and i != ctx.foe_pivot), reverse=True)
             for k, (v, i) in enumerate(scored[:SWITCH_TARGETS]):
@@ -459,8 +459,8 @@ class GeniusAI(SmartAI):
 
     def _lookahead(self, ctx, env, me, foe, base, sb, fallback, cell=None):
         """What the position is worth once both sides moved again, each as I expect them to."""
-        mine = self._leaf_actions(ctx, env, me, foe.get_pivot(), False)
-        theirs = self._leaf_actions(ctx, env, foe, me.get_pivot(), True)
+        mine = self._leaf_actions(ctx, env, by_pid(me, foe), me, foe.get_pivot(), False)
+        theirs = self._leaf_actions(ctx, env, by_pid(me, foe), foe, me.get_pivot(), True)
         if not mine or not theirs:
             return None
         U = [[0.0] * len(theirs) for _ in mine]
@@ -485,7 +485,7 @@ class GeniusAI(SmartAI):
                                'theirs': [mv['name'] if mv else 'switch' for _, mv, _ in theirs]})
         return value
 
-    def _leaf_actions(self, ctx, env, pl, target, foe_side):
+    def _leaf_actions(self, ctx, env, seats, pl, target, foe_side):
         """The few actions of one side that matter in the turn after: best attacks, best switch, a setup move.
 
         Returns ``[(engine action, move or None, prior weight)]``.
@@ -516,7 +516,7 @@ class GeniusAI(SmartAI):
         if sum(pl.alive) > 1:
             for i, mon in enumerate(pl.pkms):
                 if pl.alive[i] and i != pl.pivot:
-                    v = self._entry_score(ctx, env, mon, target)
+                    v = self._entry_score(ctx, env, seats, mon, target)
                     if v > best_v:
                         best, best_v = i, v
         if best is not None:

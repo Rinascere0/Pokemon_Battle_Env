@@ -12,7 +12,7 @@ goes on is kept as data with it, so a battle that stopped for such a switch is a
 rest, like one that waits for an action.  Nothing in here waits, sleeps or knows a thread.
 
 Emergency Exit is of the last kind too, with a difference: its damage can land in the middle
-of any effect, so the engine does not return a request from where it landed.  ``Pokemon.damage``
+of any effect, so the engine does not return a request from where it landed.  ``damage`` (engine/mon.py)
 marks the Pokemon (``to_give_way``) and the flow asks for the switch where the engine is next
 at rest: after the move (all its hits and what follows them), after the effects of the end
 of the turn, after the switch that brought it in.  That is the rule as well: it used to give
@@ -45,18 +45,22 @@ The copy is made by the shape of the state (see ``OF_A_MON`` and what follows it
 seat and the field say what they hold, and each of their containers is copied by its own copy
 without walking what is in it.  It used to be made by walking every value of the battle (344 of
 them, about a microsecond each): a copy of a battle at rest cost about 300 microseconds and
-costs 75 now; stopped inside a turn, about 310 and 90.  The copy is the one the walk made:
-tests/test_engine_turn.py makes both from one battle at many stops and holds that they agree in
-every value, in what is one object in the copy and in what is shared with the battle.
+costs about 70 now; stopped inside a turn, about 310 and 85 to 90.  (A Pokemon holds nothing of
+the battle's own since stage 2g, so nothing on a Pokemon is replaced by the copy's own.)  The
+copy is the one the walk made: tests/test_engine_turn.py makes both from one battle at many
+stops and holds that they agree in every value, in what is one object in the copy and in what
+is shared with the battle.
 
 What is not here yet
 --------------------
-* The state is still kept by the engine's own objects (``Pokemon``, ``Player``, ``Env``) that
-  hold each other (a Pokemon reaches its seat, the log and the field); a copy is a copy of that
-  graph.  What is shared is the definitions of the data (the move tables and what the dex says of
-  a species) and what the log keeps of the battle so far.  Each Pokemon keeps fifteen containers
-  of its own, and a copy that shares nothing the engine writes to copies each of them: that is
-  most of what a copy costs now (about 47 of the 75 microseconds; the generator is another 15).
+* The state is still kept by the engine's own objects (``Pokemon``, ``Player``, ``Env``).  A
+  Pokemon reaches nothing of the battle (stage 2g: what happens to it is asked with the log, the
+  field and the seats, ``engine/mon.py``), but a seat still holds the log, the field and the
+  game, and a copy is a copy of that graph.  What is shared is the definitions of the data (the
+  move tables and what the dex says of a species) and what the log keeps of the battle so far.
+  Each Pokemon keeps fifteen containers of its own, and a copy that shares nothing the engine
+  writes to copies each of them: that is most of what a copy costs now (about 47 of the 70
+  microseconds; the generator is another 15).
   An order of magnitude less is not to be had by copying better: the state would have to be
   represented differently.
 * What a seat may do is not asked here: the drivers validate the actions (as they did).
@@ -70,6 +74,7 @@ from types import BuiltinFunctionType, FunctionType
 
 from lib.const import ActionType, logType
 from engine.events import EventMon, EventSeat, emit
+from engine.mon import end_turn, mega_evolve
 from lib.functions import gen_z_move, mega_stones
 from main.player import Player
 
@@ -117,16 +122,16 @@ class MoveFrame(_Frame):
     """A move that stopped for a switch: what is being resolved, which hit of how many, and
     whether the engine goes on after the effect (Roar: what follows the hit still has to run)
     or after the hit (U-turn, the Eject Button ...: the next hit, if any)."""
-    __slots__ = ('point', 'user', 'target', 'move', 'game', 'env', 'last', 'i', 'count', 'self_destruct')
+    __slots__ = ('point', 'user', 'target', 'move', 'env', 'players', 'last', 'i', 'count', 'self_destruct')
 
-    def __init__(self, point, user, target, move, game, env, last, i, count, self_destruct):
+    def __init__(self, point, user, target, move, env, players, last, i, count, self_destruct):
         self.point, self.user, self.target, self.move = point, user, target, move
-        self.game, self.env, self.last, self.i = game, env, last, i
+        self.env, self.players, self.last, self.i = env, players, last, i
         self.count, self.self_destruct = count, self_destruct
 
     def go(self, utils):
         if self.point == AFTER_EFFECT:
-            again = utils.move_after_hit(self.user, self.target, self.move, self.game, self.env, self.last, self)
+            again = utils.move_after_hit(self.user, self.target, self.move, self.env, self.players, self.last, self)
             if again is None:
                 again = self.next_hits(utils)
         else:
@@ -134,7 +139,7 @@ class MoveFrame(_Frame):
         return again
 
     def next_hits(self, utils):
-        return utils.move_hits(self.user, self.target, self.move, self.env, self.game, self.last,
+        return utils.move_hits(self.user, self.target, self.move, self.env, self.players, self.last,
                                self.i + 1, self.count, self.self_destruct)
 
 
@@ -151,7 +156,7 @@ class PursuitTail(_Frame):
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
             self.target.ability = self.target.current_ability
-            return UsersOwn(self.user.player.pid, self.after)
+            return UsersOwn(self.user.pid, self.after)
         return None
 
 
@@ -336,11 +341,12 @@ def _copy_of(rng):
 
 
 # ---------------------------------------------------------------- the shape of the state
-# What a battle is made of as the engine writes it (main/pokemon.py, main/player.py, main/env.py).  A copy
-# is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by attribute,
-# whether it is a value; a container of the part's own, copied by its own copy without walking what is in it;
-# a container that may be one object on two parts, copied once; the data table's, shared with the battle as
-# the move table's dicts are; or one of the battle's own objects, for which the copy's own stands in.  An
+# What a battle is made of as the engine writes it (main/pokemon.py, engine/mon.py, main/player.py, main/env.py).
+# A copy is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by
+# attribute, whether it is a value; a container of the part's own, copied by its own copy without walking what
+# is in it; a container that may be one object on two parts, copied once; the data table's, shared with the
+# battle as the move table's dicts are; or (a seat only) one of the battle's own objects, for which the copy's
+# own stands in.  An
 # attribute of a name that is not here is copied by the walk (``_copy_data``), as everything was before: what
 # is put on a part beyond its shape is copied as it always was.  tests/test_engine_turn.py fails when the
 # engine gives a part an attribute this does not name, and when it hands a container from one part to another
@@ -351,15 +357,16 @@ def _copy_of(rng):
 # holds that at every stop it compares: nothing but values (and the move table's dicts in a team's moves) is in
 # any of them; anything else would be one object on the copy and on the battle.
 
-# A Pokemon: what it is, kept as it is (what ``__init__`` gives it, ``pkm_id``, and what a stat calculation
-# leaves on it: the seven last).
+# A Pokemon: what it is, kept as it is (what ``__init__`` gives it, ``pkm_id`` and ``pid`` among it: where it
+# sits, as values; and what a stat calculation leaves on it: the seven last).  A Pokemon holds nothing of the
+# battle itself (stage 2g): no seat, no log, no field, so nothing on it is to stand in for another's.
 MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item', 'used_item', 'base_ability',
              'current_ability', 'ability', 'ability_revealed', 'base_weight', 'weight', 'can_evo', 'maxHP', 'HP',
              'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
              'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'choice_move',
              'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
              'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
-             'turn', 'pkm_id', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
+             'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
 MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future')
 # Containers that may be one object on two Pokemon, or on a Pokemon and in what it keeps of itself: Transform
@@ -369,8 +376,6 @@ MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_
 MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats', 'stat_lv')
 # The dex's: shared with the battle, as the move table's dicts in ``move_infos`` are.
 MON_TABLE = ('sp', 'base_attr')
-# The battle's own objects: the copy's stand in for them.
-MON_BATTLE = ('player', 'log', 'env')
 # Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
 # nothing), copied by the walk when they hold more: a move that is not one of its own (a Z move was made of
 # it; Struggle), a Pokemon of the battle (what traps it).
@@ -378,7 +383,7 @@ MON_RARE = ('next_move', 'trap_user')
 # Copied by the walk when the Pokemon has it: it holds containers of the Pokemon's own, which are to meet
 # their copies (they are in ``MON_ONCE``).
 MON_WALKED = ('base_info',)
-OF_A_MON = frozenset(MON_VALUE + MON_OWN + MON_ONCE + MON_TABLE + MON_BATTLE + MON_RARE + MON_WALKED)
+OF_A_MON = frozenset(MON_VALUE + MON_OWN + MON_ONCE + MON_TABLE + MON_RARE + MON_WALKED)
 
 # A seat of a copy (``_Seat``) has what the engine reads of a player (``OF_A_PLAYER``) and nothing else, as
 # before: ``name``, ``pid`` and ``pivot`` are values; ``alive`` and ``mega`` are lists of the seat's own; ``pkms``
@@ -419,15 +424,6 @@ def _mon_copy(pkm, memo, walked):
     for name in MON_OWN:
         state[name] = state[name].copy()
     left = []
-    for name in MON_BATTLE:                         # the battle's own objects: the copy's stand in
-        value = state.get(name)
-        if value is None:
-            continue
-        copy = memo.get(id(value), _MISS)
-        if copy is _MISS:                           # not one of this battle's: the walk copies it
-            left.append(name)
-        else:
-            state[name] = copy
     mine.__dict__ = state
     if 'base_info' in state:
         left.append('base_info')
@@ -451,7 +447,7 @@ def _copy_place(x, memo):
     frames).  What ``_copy_data`` makes of it (the plain data whole, everything else by ``copy.deepcopy``
     with the memo), but a frame or a switch of this module is copied slot by slot instead of through the
     bookkeeping of ``copy.deepcopy``: it took half the copy of a battle stopped in a turn.  What a frame
-    names (a Pokemon, the field, the game, a move of the table) meets its copy in the memo, as it did."""
+    names (a Pokemon, the field, the seats, a move of the table) meets its copy in the memo, as it did."""
     kind = type(x)
     if kind in _ATOMS:
         return x
@@ -469,9 +465,10 @@ def _copy_place(x, memo):
         for value in x:
             y.append(_copy_place(value, memo))
     elif kind is tuple:                               # as copy.deepcopy makes one: the same tuple when nothing in it
-        y = tuple(_copy_place(value, memo) for value in x)   # moved, and never in the memo
-        for old, new in zip(x, y):
+        y = tuple(_copy_place(value, memo) for value in x)   # moved; else a new one, in the memo as any copy is (a
+        for old, new in zip(x, y):                    # tuple the battle holds twice is one tuple in the copy too)
             if old is not new:
+                memo[id(x)] = y
                 return y
         return x
     elif kind is dict:
@@ -532,6 +529,7 @@ def _flow_copy(flow, game, env, log, utils, players, memo, walked):
     state = dict(vars(flow))
     state.update(game=game, env=env, log=log, utils=utils)
     state['players'] = tuple(players)
+    memo[id(flow.players)] = state['players']         # what else holds the seats (a frame of the turn) holds this tuple
     request = flow.pending
     if request is not None:                         # as the walk made it: of the flow's own class, its seats the same tuple
         state['pending'] = Request(request.kind, request.seats, request.id)
@@ -566,8 +564,10 @@ class TurnFlow(object):
 
     ``game`` is whose ``players`` the seats look each other up in (and what ``Utils.step_turn``
     asks for a switch when it plays a turn of this flow through: ``call_switch``); ``env`` the
-    field; ``players`` the two seats; ``utils`` the engine's functions (the game's own unless
-    said otherwise).
+    field; ``players`` the two seats, by ``pid`` -- what the rules are given, as a Pokemon holds
+    no seat of its own (stage 2g); ``utils`` the engine's functions (the game's own unless
+    said otherwise).  The order in which the answers of a turn came in is the turn's own
+    (``_turn``): it decides which side is first, and is never mistaken for the order of the seats.
 
     ``pending`` is the request the battle waits for, None when it waits for nothing: the battle
     is over (``done``: a side lost), or, with ``stop_between_rounds``, a round just ended and the
@@ -761,7 +761,7 @@ class TurnFlow(object):
         the turn stops there (``self._at`` says where it goes on); otherwise the next step goes on in
         the same call.  The steps that deal no damage return only what the engine asks for.
         """
-        utils, game, env = self.utils, self.game, self.env
+        utils, env, seats = self.utils, self.env, self.players     # the seats by pid: what the rules are given
         if self._at == 'led':                       # the leads are in: one that came in below half gives way first
             self._at = 'first turn'
             return None
@@ -802,17 +802,17 @@ class TurnFlow(object):
         if self._at == 'first switch':                      # handle switch actions first
             self._at = 'second switch'
             if moves[first]['type'] == ActionType.Switch:
-                return utils.switch(game, env, players, pkms, moves, first)   # None too: what came in may give way
+                return utils.switch(env, seats, pkms, moves, first)   # None too: what came in may give way
         if self._at == 'second switch':
             self._at = 'mega'
             if moves[last]['type'] == ActionType.Switch:
-                return utils.switch(game, env, players, pkms, moves, last)
+                return utils.switch(env, seats, pkms, moves, last)
         if self._at == 'mega':                              # then handle mega actions
             for i in (first, last):
                 if turn[5][i]:
-                    pkms[i].mega_evolve()
+                    mega_evolve(self.log, pkms[i], env, seats)
                     players[i].use_mega()
-                    utils.switch_on(players, env)
+                    utils.switch_on(seats, env)
             # calc prior again for moves, with new stats (after mega)
             pkms = [players[0].get_pivot(), players[1].get_pivot()]
             pkms[0].calc_stat(env, pkms[1])
@@ -825,7 +825,7 @@ class TurnFlow(object):
             self._at = 'second move'
             if pkms[first].turn:
                 # if opponent stepped turn, it actually moves last
-                give = self._exits_first(utils.use_move(pkms[first], pkms[last], moves[first]['item'], env, game,
+                give = self._exits_first(utils.use_move(pkms[first], pkms[last], moves[first]['item'], env, seats,
                                                         not pkms[last].turn))
                 if give is not None:
                     return give
@@ -833,13 +833,13 @@ class TurnFlow(object):
             self._at = 'end of turn'
             if pkms[last].turn:
                 give = self._exits_first(utils.use_move(pkms[last], players[first].get_pivot(), moves[last]['item'],
-                                                        env, game, True))
+                                                        env, seats, True))
                 if give is not None:
                     return give
         if self._at == 'end of turn':                       # what the end of the turn does to the pivots
             self._at = 'faints'
             for pid, player in enumerate(players):
-                player.get_pivot().end_turn(env, players[1 - pid].get_pivot())
+                end_turn(self.log, player.get_pivot(), env, seats, players[1 - pid].get_pivot())
             give = self._exits_first(None)                  # before the turn is judged, one that gives way does
             if give is not None:
                 return give
@@ -855,7 +855,7 @@ class TurnFlow(object):
         way now, seat 0 first, before ``switch`` (the next switch the engine needs, or None).  Returns what
         is asked for first: an exit, with what comes after it behind it.
 
-        ``Pokemon.damage`` only marks the Pokemon (damage lands in the middle of any effect); the
+        ``damage`` (engine/mon.py) only marks the Pokemon (damage lands in the middle of any effect); the
         marks are read here and gone.  One whose Pokemon fainted of that damage, or is the last one
         alive of its side, gives way nowhere: the ability does not activate then.  A seat that the
         engine is going to switch out anyway (the user of U-turn that took recoil, a Pokemon that
@@ -887,7 +887,8 @@ class TurnFlow(object):
             return switch
         for player in due:
             if player.pid in seats:
-                emit(self.log, actor=player.get_pivot(), event='Emergency Exit', type=logType.ability)
+                emit(self.log, actor=player.get_pivot(), event='Emergency Exit', type=logType.ability,
+                     players=self.players)
         for seat in reversed(seats[1:]):
             switch = Switch(seat, *((Then(switch),) if switch is not None else ()) + frames)
             frames = ()

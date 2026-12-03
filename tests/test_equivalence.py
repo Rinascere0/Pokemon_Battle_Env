@@ -253,8 +253,8 @@ def with_damage_changed(factor):
     from main.utils import Utils
     original = Utils.calc_dmg
 
-    def calc_dmg(this, user, target, move, env, last):
-        damage = original(this, user, target, move, env, last)
+    def calc_dmg(this, user, target, move, env, players, last):
+        damage = original(this, user, target, move, env, players, last)
         return int(damage * factor) if isinstance(damage, (int, float)) else damage
 
     return patched(Utils, 'calc_dmg', calc_dmg)
@@ -265,11 +265,12 @@ def without_withdraw():
     from main.player import Player
 
     def switch(self, env, pivot, foe=None, withdraw=False):
+        from engine.mon import switch
         self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            self.pkms[pivot].switch(env, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
         else:
-            self.pkms[pivot].switch(env, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
         self.pivot = pivot
 
     return patched(Player, 'switch', switch)
@@ -404,7 +405,7 @@ class Recording(unittest.TestCase):
         from main.pokemon import Pokemon
         mon, other, player = Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.name, player.pkms = 0, 'One', [mon, other]
-        mon.player, mon.name, other.player, other.name = player, 'Before', player, 'Other'
+        mon.pid, mon.pkm_id, mon.name, other.pid, other.pkm_id, other.name = 0, 0, 'Before', 0, 1, 'Other'
 
         class Log(object):
             loser = None
@@ -1239,7 +1240,7 @@ class Values(unittest.TestCase):
         player.pid, player.pkms, player.name = 1, [Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon)], 'BJK'
         other.pid, other.pkms, other.name = 0, [Pokemon.__new__(Pokemon)], 'Satoshi'
         mon = player.pkms[1]
-        mon.player, mon.name = player, 'X'
+        mon.pid, mon.pkm_id, mon.name = 1, 1, 'X'
         self.assertEqual(E.normalize([mon, player, other]),
                          [{'$mon': [1, 1, 'X']}, {'$player': [1, 'BJK']}, {'$player': [0, 'Satoshi']}])
 

@@ -22,11 +22,12 @@ if ROOT not in sys.path:
 import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
+from engine.mon import add_status                            # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
-from ai.smart_ai.sim import Sandbox, SeqRandom, clone_env    # noqa: E402
+from ai.smart_ai.sim import Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player   # noqa: E402
 from main.env import Env                                     # noqa: E402
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
 from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
@@ -387,7 +388,7 @@ class BehaviourTests(unittest.TestCase):
         game, smart, foe = self._battle(umbreon)
         _send_leads(game)
         target = foe.get_pivot()
-        target.add_status('tox', game.g.env)
+        add_status(game.g.log, target, game.g.env, game.g.players, 'tox')
         self.assertEqual(target.status, 'tox')
         action = _action_of(smart)
         self.assertNotEqual(action, ('move', 'Toxic'))
@@ -658,6 +659,25 @@ class PlayerTests(unittest.TestCase):
     def test_preset_teams_load(self):
         for tid in PRESETS:
             self.assertEqual(len(read_team_by_id(tid)), 6)
+
+
+class TheSeatsOfASimulation(unittest.TestCase):
+    def test_the_seats_are_given_by_pid_whichever_seat_the_ai_sits_in(self):
+        """No Pokemon holds its seat (stage 2g): a rule finds the seat of a Pokemon by its number among the two
+        seats it is given, so the simulation layer hands them over by ``pid`` (``by_pid``), whichever seat the AI
+        itself sits in.  Handed over as they are (mutation check 18 of stage 2g), the strategy AI decided otherwise
+        in most of the games of its records, and the tests of the AI saw nothing."""
+        game = _two_teams(FODDER, FODDER)
+        field = clone_env(game.g.env, Sandbox())
+        sim = SimGame()
+        sim.env = field
+        me, foe = (clone_player(player, field, sim.log, sim) for player in game.g.players)
+        self.assertEqual((me.pid, foe.pid), (0, 1))
+        for ai, other in ((me, foe), (foe, me)):             # the AI as seat 0, and as seat 1
+            seats = by_pid(ai, other)
+            self.assertEqual([seat.pid for seat in seats], [0, 1])
+            for pkm in me.pkms + foe.pkms:
+                self.assertIs(seats[pkm.pid].pkms[pkm.pkm_id], pkm)     # every Pokemon is reached by its two numbers
 
 
 if __name__ == '__main__':

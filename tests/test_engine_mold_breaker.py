@@ -209,7 +209,7 @@ class MoldBreakerTests(unittest.TestCase):
         excadrill, latias = _pivot(g, 0), _pivot(g)
         excadrill.turn = True
         with contextlib.redirect_stdout(io.StringIO()), _Pinned():
-            g.utils.use_move(excadrill, latias, excadrill.move_infos[0], g.env, g, True)
+            g.utils.use_move(excadrill, latias, excadrill.move_infos[0], g.env, g.players, True)
         self.assertGreater(latias.maxHP - latias.HP, 0)
         self.assertEqual(latias.ability, 'Levitate')
 
