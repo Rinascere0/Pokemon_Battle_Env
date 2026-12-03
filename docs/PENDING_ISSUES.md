@@ -74,7 +74,7 @@
 | 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
 | 70 | Smart AI 没有把挣扎算进对方的行动 | AI | — |
-| 71 | `Game.get_state` 的三个问题 | 接口 | — |
+| 71 | `Game.get_state` 泄漏对方宝可梦的 `vstatus` 和 `status_turn` | 接口 | — |
 | 72 | 联机时服务器和客户端会执行对方发来的字符串 | 接口 | 联机模式 |
 | 73 | 口令明文传输并打印；对局线程没有异常兜底 | 接口 | 联机模式、卡死 |
 | 74 | 回放是不带版本号的 pickle 快照 | 接口 | 回放 |
@@ -828,16 +828,12 @@
 
 2026-11-29 重新扫了一遍：已跟踪的 2290 个 `.gif` 里，不是 GIF 格式的只有上面这 13 个。
 
-### 71. `Game.get_state` 的三个问题
-
-- 位置：`engine/observe.py` 的 `observe`（阶段 3b 之前在 `main/game.py` 的 `Game.get_state` 里，现在它只问 `observe`），AI 和界面都靠它读对局。三点都原样留着：`tests/test_engine_observe.py` 把它们钉成"和原来一样"；修的时候用例末尾留的原来的写法按修的那一处跟着改，其余照旧对照，差异写进那个 PR 的白名单。
-- 症状：
-  - 对方队伍里每只宝可梦的 `is_pivot` 是拿我方的在场序号算的：`'is_pivot': player.pivot == pkm_id`，应该是 `foe.pivot == pkm_id`。
-  - 返回的字典里有一部分是引擎对象的引用，不是副本：`stat_lv`、`vstatus`，以及 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather`。调用方改了它们就是改了对局。
-  - 泄漏了游戏里看不到的信息：对方宝可梦的整个 `vstatus`（混乱还剩几回合、守住连续用了几次这类）和 `status_turn`。
-- 影响：第一条只影响旧的 Beta AI（`lib/tool2.py` 的 `find_best_counter` 会拿对方队伍来挑"对方可能换上来的克制"）。第二条是所有调用方的隐患，Smart AI 为此专门做了拷贝。第三条让"AI 只读公开信息"这句话不完全成立。
-- 验证：第一条，对方换上 2 号之后调用 `get_state(0)`，`foe_team['pivot']` 是 2，`is_pivot` 为真的是 0 号。第二条，`st['foe_team']['pkms'][i]['vstatus'] is foe.vstatus` 为真。第三条读代码。
-
+### 71. `Game.get_state` 泄漏对方宝可梦的 `vstatus` 和 `status_turn`
+    - 位置：`engine/observe.py` 的 `foe_mon`（阶段 3b 之前在 `main/game.py` 的 `Game.get_state` 里）。这一点原样留着：`tests/test_engine_observe.py` 把它钉成"和原来一样"；修的时候用例末尾留的原来的写法按修的那一处跟着改，其余照旧对照，差异写进那个 PR 的白名单。
+    - 症状：泄漏了游戏里看不到的信息：对方每只宝可梦的整个 `vstatus`（混乱还剩几回合、守住连续用了几次这类）和 `status_turn`。
+    - 影响：让"AI 只读公开信息"这句话不完全成立。改它要动神经网络编码器读对方 `vstatus` 的那几维特征，桌面窗口和网页客户端也读它，训练好的模型对不上：改成什么先由用户定。
+    - 验证：读代码；`st['foe_team']['pkms'][i]['vstatus']` 里有 `'confusion'` 这类游戏里看不到的条目。
+    - 已修的两点（原第 71 条的前两点，各自的细节在更新日志里）：对方的 `is_pivot` 原来拿我方的在场序号算，现在按对方在场的那一只算（只影响旧的 Beta AI 的决策）；`stat_lv`、`vstatus` 和 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather` 原来是引擎对象的引用，现在是副本。
 ### 72. 联机时服务器和客户端会执行对方发来的字符串
 
 - 症状：服务器收到客户端的对局消息后直接 `eval(data)`，客户端收到服务器的日志后直接 `eval(msg)`。连上来的对方发一段特制的文本，就能在这台机器上执行任意代码。服务器监听的是所有网卡。
