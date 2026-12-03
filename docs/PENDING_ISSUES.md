@@ -1087,11 +1087,11 @@
 ### 111. 座位的换人校验在两处和训练环境的掩码不一致
 
 - 症状：一方只剩最后一只、它就在场上时，座位的换人校验（`Player.check_valid_switch`）收下换回它自己的动作；训练环境的掩码（`BattleEnv.action_mask`、`switch_mask`、`in_turn_mask`）不给在场的那只，这时一个位置都不给。一方一只都不剩时，校验收任何位置，掩码一个都不给。`legal()`（`engine/legality.py`）按校验那样回答。
-- 位置：`main/player.py` 的 `Player.check_valid_switch`：在场的那只只在还活着两只以上时才拒（`action['item'] == self.pivot and sum(self.alive) > 1`），倒下的位置只在还有活着的时才拒（`not self.alive[action['item']] and sum(self.alive) > 0`）；`ai/neural/env.py` 的三个掩码：只给活着的、不在场上的位置；`engine/legality.py` 的 `legal()` 的 `bench`。
+- 位置：`engine/legality.py` 的 `may_send_in`——阶段 3c 起座位的校验（`engine/actions.py` 的 `take_switch`）和 `legal()` 都问它，原来写在 `main/player.py` 的 `Player.check_valid_switch` 里：在场的那只只在还活着两只以上时才拒（`place == player.pivot and living > 1`），倒下的位置只在还有活着的时才拒（`not player.alive[place] and living > 0`）；`ai/neural/env.py` 的三个掩码：只给活着的、不在场上的位置；`engine/legality.py` 的 `legal()` 的 `bench`。
 - 规则：换人只能换上在场下的宝可梦；最后一只在场时没有可换的。一只都不剩时对局已经结束，不会再问换人。
 - 影响：人打的座位（窗口、网页、联机）交来换回它自己的动作时校验放行，引擎照一次换人结算（撤回和换上的是同一只；这一步清掉什么没有核对），界面自己挡不挡也没有核对。走掩码的座位（训练环境）踩不到；对局的结果不变，基线和记录不受影响。
 - 连带：窗口的玩家 `UI_Player.check_valid_switch`（`main/ui_player.py`）是同一个判定的另一种写法。
-- 建议：校验改成和掩码一致：在场的位置一律拒，没有活着的就拒。这是一处声明的行为差异，带回归用例；`legal()` 和阶段 3c 的 `engine/actions.py` 的 `take_switch` 跟着改。
+- 建议：校验改成和掩码一致：在场的位置一律拒，没有活着的就拒。这是一处声明的行为差异，带回归用例；`legal()` 和 `engine/actions.py` 的 `take_switch` 都问 `may_send_in`，改那一处，座位的校验跟着变。
 - 验证：读代码；下面几行在仓库根目录、Python 3.12 下贴进解释器就能复现（第一、三个答复是 `True`，掩码全是 `False`）：
 
   ```python
