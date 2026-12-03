@@ -11,11 +11,11 @@
 **网页的人机对局和回放可以带动画：一招、一次换人、一段回合末的结算各攒成一个节拍发来，页面把它作为一件事放出来；关掉动画后消息和窗口都和现在一样**（对战动画的阶段 A，只做网页端的预览；素材评估、耦合设计和这一阶段的记录在 [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md)，第 8 节是这一阶段。PR 开成 draft，不拿去合并）
 
 - 是什么、怎么用：`python main/web_server.py --no-online` 起网页客户端，对战窗口左栏下面多了 Animation、Sound 两个勾选框，默认开，记在浏览器的本地存储里；素材里没有动画、或者联机的时候 Animation 是灰的。开着的时候一招（连同它带来的伤害、异常、倒下）、一次换人、一只倒下、一段回合末的结算各是一件事，带音效，精灵按 2× 显示。素材只导了预置队伍里最常用的 120 个招式和 20 个通用片段，其余招式是页面自己画的"冲一下"。桌面客户端没有动画（阶段 C），联机不播。
-- 怎么做成的：引擎没有动。`main/beats.py` 的 `Director` 把日志收到的事件攒成节拍（每行战报恰好在一处，次序不变，HP 的增减跟着它那一行）；座位说要动画时（`Game.watch`）`BattleLog` 把节拍交给 `Game.send_beat` 发出去，等页面回 `presented`，最多等节拍自己的时长；`web/fx.js` 按同样的时长把节拍排开、在盖着场地的画布上放片段，`web/gif.js` 解精灵 GIF 的每一帧；`tools/anim_import.py` 把 The Gen 9 Move Animation Project 的片段导入 `resource/assets/fx/`（189 个片段、11 MB，带 `CREDITS.md`；这个工具要用 Pillow，不在项目的依赖里）。片段本身要在素材仓库 `PBE_assets` 里提交，这个 PR 没有动子模块的指针。
+- 怎么做成的：引擎没有动。`main/beats.py` 的 `Director` 把日志收到的事件攒成节拍（每行战报恰好在一处，次序不变，HP 的增减跟着它那一行）；座位说要动画时（`Game.watch`）`BattleLog` 把节拍交给 `Game.send_beat` 发出去，等页面回 `presented`，最多等节拍自己的时长；`web/fx.js` 按同样的时长把节拍排开、在盖着场地的画布上放片段，`web/gif.js` 解精灵 GIF 的每一帧；`tools/anim_import.py` 把 The Gen 9 Move Animation Project 的片段导入 `resource/assets/fx/`（189 个片段、11 MB，带 `CREDITS.md`；这个工具要用 Pillow，不在项目的依赖里）。片段本身在素材仓库 `PBE_assets` 里提交（它的 PR #2）；这个分支的子模块指针在它合并之后指过去。
 - 声明的差异：开着动画时页面收到的消息多一个 `beat` 字段，一条消息带一整段战报（`action_required` 是空的）；回放的快照多一个 `beat`。关着的时候没有差异：`tools/equivalence.py ui` 在干净的 `423b161` 上录的 9 个样本，在这个分支上 `verify` 逐条相同。
 - 怎样确认：新增 `tests/test_beats.py`（19 个，其中六局完整对局里节拍的行和对局日志逐行相同）、`tests/test_anim_import.py`（7 个）、`tests/test_web_client_js.py` 多 6 个（精灵的帧和 Pillow 逐帧相同；节拍的时长和 `Director.seconds` 相同；片段的屏幕怎么映射到场地上；没有主角的步骤怎么放；页面怎么告诉服务器）、`tests/test_web_server.py` 多 3 个（开着动画打完一局、中途关掉、`/assets/fx/` 下的文件取得到、出了目录取不到），改动之前都失败；素材里没有 `fx/` 时，`test_web_server.py` 的两条跳过。八个模块 257 个通过；开着动画打完一局的那一条连跑 30 遍通过；无头 Chromium 里桌面和两种手机尺寸各打过一局。全套测试（`python -m unittest discover -s tests -t .`）1,063 个通过，跳过 1 个：`tests/test_neural_ids.py` 里要归档模型的那一条，这个检出里没有 `ai/models`，和这个 PR 无关。
 - 顺带：待修清单记了第 114 条（网页的菜单比它的处理程序先出现，第一次点会丢；`master` 上就有）和第 115 条（`tests/test_web_server.py` 原有的用例留下三条 `ResourceWarning`），都没有修。
-- 没有验证的：L3 要的对局语料和 AI 决策的对照；桌面上没有看（没有动）；Safari 和 `.ogg` 音效、Windows、手机真机。
+- 没有验证的：L3 要的对局语料和 AI 决策的对照（引擎的规则没有动，用户定了这个 PR 不用补）；桌面上没有看（没有动）；Safari 和 `.ogg` 音效、Windows、手机真机。
 
 ## 2026-12-03
 

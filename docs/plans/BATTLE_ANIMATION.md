@@ -290,7 +290,7 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 
 分支 `feat/battle-fx`，rebase 到 `master` 的 `423b161`（#52）上，开成了 **draft PR #53**（不拿去合并）；工作树 `~/workspace/pbe_fx/wt`。提交之前，仓库外留过一份可恢复的快照 `~/workspace/pbe_fx/snapshot/`（工作区还没提交时的状态，验证过能从基线恢复成和工作树逐文件相同）；分支现在在远端，它可以删了。看过的截图、测试日志和驱动浏览器的脚本在 `~/workspace/pbe_fx/evidence/`。
 
-**生成的 `fx/` 还没有在素材仓库 `PBE_assets` 里提交**，子模块的指针没有动：在没有 `fx/` 的检出里页面不提供动画，`tests/test_web_server.py` 的两条跳过。PR 标成 ready 之前，要先把它提交进 `PBE_assets`（带 `CREDITS.md`），再把指针指过去。
+生成的 `fx/` 在素材仓库的 PR 里：[`Rinascere0/PBE_assets` #2](https://github.com/Rinascere0/PBE_assets/pull/2)，550 个文件，带 `CREDITS.md`。它合并之后，把这个分支的子模块指针指到合并后的提交上。在没有 `fx/` 的检出里页面不提供动画，`tests/test_web_server.py` 的两条跳过。
 
 ### 8.1 目标
 
@@ -351,7 +351,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0：
 - **联机**：不播。
 - **音效**：浏览器不许在用户碰页面之前出声；页面第一次被点之前的片段不预解码音效（之后重新加载）。Safari 不认 `.ogg`（189 个片段用到 9 个 ogg），那几个音效在 Safari 上不出声。
 - **命中帧**：只有第 8.2 节列的几个手工校对过。
-- **验收级别**：这是新体系、消息格式有变化，按 L3 走。这一轮是 PREVIEW：全套测试在 rebase 之后的分支上跑过一遍（1,063 个，跳过 1 个，见第 8.4 节）；关掉动画时页面收到的消息对着 `master` 的录逐条比过（`tools/equivalence.py ui`），`tests/test_beats.py` 另有六局对照；L3 还要的两份对局语料和 AI 决策的对照没有录（引擎的规则没有动，但按规矩合并之前要补）。
+- **验收级别**：这是新体系、消息格式有变化，按 L3 走。这一轮是 PREVIEW：全套测试在 rebase 之后的分支上跑过一遍（1,063 个，跳过 1 个，见第 8.4 节）；关掉动画时页面收到的消息对着 `master` 的录逐条比过（`tools/equivalence.py ui`），`tests/test_beats.py` 另有六局对照；L3 还要的两份对局语料和 AI 决策的对照没有录：引擎的规则没有动，用户定了（2026-12-04）这个 PR 不用补。
 
 ### 8.7 顺带发现的（没有修，按规矩问用户）
 
