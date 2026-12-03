@@ -372,6 +372,14 @@ def _pick(state, required):
 _POWER = {}                                   # a move's name (data/moves.py): its base power
 
 
+def _may_switch(state):
+    """Whether the page may send its Pokémon back now and bring another out (what the state says of
+    the move: the engine's mask, and a Pokémon alive on the bench)."""
+    team = state['my_team']
+    return bool(team['masks']['switch']) and any(
+        pkm['alive'] for i, pkm in enumerate(team['pkms']) if i != team['pivot'])
+
+
 def _is_end(message):
     return message.get('kind') == 'game' and message.get('action_required') == Signal.End
 
@@ -839,8 +847,10 @@ class PageTests(unittest.TestCase):
             'weather_names': dict(WeatherNames), 'names': list(names),
             'assets': os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')),
             'max_replay_bytes': MAX_REPLAY_BYTES,
-            # what the setup dialog asks besides: the name and the note of each opponent, the tags (#25)
+            # whether the assets carry battle animations (web/fx.js); what the setup dialog asks besides:
+            # the name and the note of each opponent, the tags (#25)
             'ai_names': dict(AI_LEVEL_NAMES), 'ai_notes': dict(AI_LEVEL_NOTES), 'preset_tags': list(TAGS),
+            'fx': os.path.isfile(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')),
         })
         self.assertTrue(config['presets'])
         self.assertTrue(all(config['tiers'][i]['presets'] for i in range(len(TIERS))))
@@ -2245,6 +2255,178 @@ class ServerWindowTests(unittest.TestCase):
         self.assertIn('网页客户端未能在端口', warning.call_args[0][2])
         self.assertTrue(window.server.isListening())      # the game server runs all the same
         self.assertIsNone(window.web)
+
+
+class AnimationChannelTests(unittest.TestCase):
+    """A page that animates the battle (``web/fx.js``) on ``/ws/pve``: it says so, gets what the battle told
+    in beats (``main/beats.py``), says of each one when it has shown it, and has the files of the animations
+    served (``resource/assets/fx``).  The battle is the same one ``PveChannelTests`` sets up."""
+
+    @classmethod
+    def setUpClass(cls):
+        PveChannelTests.setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        PveChannelTests.tearDownClass()
+
+    def setUp(self):
+        PveChannelTests.setUp(self)
+
+    def tearDown(self):
+        PveChannelTests.tearDown(self)
+
+    page = PveChannelTests.page
+    _start = PveChannelTests._start
+    _lead = PveChannelTests._lead
+
+    def _played(self, client):
+        """Play on until the battle is over, saying of every beat that it was shown: the messages.  The
+        page sends its Pokémon back the first time it may and brings another out: so every battle has a
+        step of a Pokémon going back (the computer switches when it feels like it; one battle in six
+        has none)."""
+        got = []
+        switched = False
+        end = time.time() + 150
+        while time.time() < end:
+            message = client.recv(10)
+            self.assertIsNotNone(message, 'the server fell silent after %d messages; the last said %r' % (
+                len(got), [(m['action_required'], m['log'][-50:], 'beat' in m) for m in got[-3:]]))
+            self.assertEqual(message['kind'], 'game', message)
+            got.append(message)
+            if 'beat' in message:
+                client.send({'kind': 'presented'})
+            if message['action_required'] == Signal.End:
+                return got
+            if message['action_required'] in ASK:
+                pick = _pick(message['state'], message['action_required'])
+                if not switched and message['action_required'] == Signal.Move and _may_switch(message['state']):
+                    pick, switched = _pick(message['state'], Signal.Switch), True
+                client.send(pick)
+        self.fail('the battle did not get to an end in time')
+
+    @staticmethod
+    def _told(beat):
+        """The lines of a beat as the log shows them: in the order they were told."""
+        out = []
+        for part in beat['parts']:
+            items = part['lines'] if 'lines' in part else part['start'] + part['hit'] + part['end']
+            out.extend(it[1] for it in items if it[0] == 'log')
+        return out
+
+    def test_a_page_that_animates_gets_beats_and_the_whole_log(self):
+        catalog = self.web.fx()
+        if catalog is None:                            # this checkout's assets carry no animations yet
+            self.skipTest('the assets carry no animations (resource/assets/fx)')
+        page = self.page()
+        page.send({'kind': 'watch', 'on': True})
+        self._start(page)
+        got = self._played(page)
+        beats = [m for m in got if 'beat' in m]
+        self.assertGreater(len(beats), 10)
+        self.assertTrue(self.battles[0]._watching)
+        game = self.battles[0].game
+        self.assertIs(game.log.beats.director.clips, catalog)
+        clips, steps = set(), set()
+        for message in beats:                           # what a beat is sent as (main/beats.py for_seat)
+            self.assertEqual(sorted(message), ['action_required', 'beat', 'kind', 'log', 'state'])
+            self.assertIsNone(message['action_required'])     # a beat asks for nothing
+            beat = message['beat']
+            self.assertEqual((beat['v'], beat['kind']), (1, beat['kind']))
+            self.assertIn(beat['kind'], ('move', 'sendout', 'text'))
+            self.assertEqual(message['log'], '\n'.join(self._told(beat)))
+            for part in beat['parts']:
+                if 'lines' in part:
+                    self.assertEqual([it[0] for it in part['lines']][:1], ['log'] if part['lines'] else [])
+                    continue
+                steps.add(part['kind'])
+                self.assertIn(part['kind'], ('move', 'sendout', 'withdraw', 'faint', 'other'))
+                if part['kind'] == 'other':
+                    self.assertTrue(part['user'] is None or part['user'][0] in ('my', 'foe'),
+                                    part)      # the weather is told of nobody: played on the whole field
+                else:
+                    self.assertIn(part['user'][0], ('my', 'foe'))
+                self.assertTrue(part['target'] is None or part['target'][0] in ('my', 'foe'))
+                if part['kind'] == 'move':
+                    self.assertNotEqual(part['user'][0], part['target'][0])
+                    key = part['move']
+                    self.assertTrue(part['clip'] is None or part['clip'] in (catalog['moves'][key]['move'],
+                                                                             catalog['moves'][key].get('opp')))
+                elif part['clip']:
+                    self.assertTrue(part['clip'].startswith('fx:') or part['clip'] in catalog['clips'], part['clip'])
+                if part['clip'] and not part['clip'].startswith('fx:'):
+                    clips.add(part['clip'])
+                for when in ('start', 'hit', 'end'):
+                    for item in part[when]:
+                        if item[0] == 'hp':
+                            self.assertEqual(len(item), 4)
+                            self.assertIn(item[1], ('my', 'foe'))
+        # a move came out, one fainted, moves were played with clips of the catalog and without
+        self.assertTrue({'sendout', 'withdraw', 'faint', 'move'} <= steps, steps)
+        self.assertTrue(clips <= set(catalog['clips']), clips - set(catalog['clips']))
+        self.assertTrue(any(clip.startswith('move:') for clip in clips), clips)
+        # what the page was sent from the first Pokémon on is the battle's own log (``Game.log_text``,
+        # which begins there), line for line, as without animations
+        shown = ''.join(m['log'] + '\n' for m in got if m['log'])     # a question carries no line
+        self.assertTrue(shown.endswith(game.log_text), (shown[-300:], game.log_text[-300:]))
+        # the last message is the end, as ever
+        self.assertEqual(got[-1]['action_required'], Signal.End)
+
+    def test_a_page_that_stops_animating_gets_events_again(self):
+        page = self.page()
+        page.send({'kind': 'watch', 'on': True})
+        self._start(page)
+        asked = self._lead(page)                        # the opening lines came in a beat
+        page.send({'kind': 'watch', 'on': False})
+        page.send(_pick(asked['state'], asked['action_required']))
+        end = time.time() + 150
+        asked, seen = 0, 0
+        while time.time() < end:
+            message = page.recv(10)
+            self.assertIsNotNone(message, 'the server fell silent')
+            seen += 1
+            self.assertNotIn('beat', message)
+            if message['action_required'] == Signal.End:
+                break
+            if message['action_required'] in ASK:
+                asked += 1
+                page.send(_pick(message['state'], message['action_required']))
+        else:
+            self.fail('the battle did not get to an end in time')
+        self.assertGreater(seen, 20)
+        self.assertGreater(asked, 0)
+        self.assertFalse(self.battles[0]._watching)
+        self.assertIsNone(self.battles[0].game.log.beats)
+
+    def test_the_files_of_the_animations_are_served(self):
+        fx = os.path.join(ROOT, 'resource', 'assets', 'fx')
+        if self.web.fx() is None:                      # what the server looks at, as the test above
+            self.skipTest('the assets carry no animations (resource/assets/fx)')
+        status, _, body = _http(self.web.port, '/api/config')
+        self.assertEqual((status, json.loads(body)['fx']), (200, True))
+        status, headers, body = _http(self.web.port, '/assets/fx/index.json')
+        self.assertEqual((status, headers['content-type']), (200, 'application/json; charset=utf-8'))
+        self.assertIn('max-age', headers['cache-control'])
+        index = json.loads(body)
+        clip = index['clips']['move:earthquake']
+        sheet = clip['sheet']
+        for path, kind in ((clip['file'], 'application/json; charset=utf-8'), (sheet, 'image/png'),
+                          ('planes/pras-earthquake-bg.png', 'image/png')):
+            status, headers, body = _http(self.web.port, '/assets/fx/' + path)
+            self.assertEqual((status, headers['content-type']), (200, kind), path)
+            self.assertGreater(len(body), 100)
+        status, _, body = _http(self.web.port, '/assets/fx/' + clip['file'])     # the file itself, as it is
+        with open(os.path.join(fx, clip['file']), 'rb') as f:
+            self.assertEqual(body, f.read())
+        sounds = sorted(name for name in os.listdir(os.path.join(fx, 'se')))
+        status, headers, body = _http(self.web.port, '/assets/fx/se/' + sounds[0])
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['content-type'].startswith('audio/'), headers['content-type'])
+        # nothing else under fx/ is: not by another name, not outside it
+        for path in ('clips/Move:Earthquake.json', 'clips/move-earthquake.json/', 'sheets/' + sheet.split('/')[1][:-4] + '.gif',
+                     'se/nothing.wav', 'index.json/', 'CREDITS.md', 'clips/../index.json', '../../main/web_server.py'):
+            status, _, _ = _http(self.web.port, '/assets/fx/' + path)
+            self.assertEqual(status, 404, path)
 
 
 if __name__ == '__main__':

@@ -112,8 +112,10 @@
     this.action_required = false;
     this.client = client;
     this.moves_table = PBE.moves;     // data/moves.py, by key (see format.moveKey)
+    this.fx = PBE.config.fx && PBE.fx ? new PBE.fx.Player(this) : null;   // the animations (web/fx.js)
     this.init_ui();
     this.client.set_ui(this);
+    if (this.fx) this.fx.bind();
   }
 
   ClientUI.prototype.on_surrender_clicked = function () {
@@ -131,6 +133,7 @@
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
     this.load_replay_button.disabled = true;
+    if (this.fx) this.fx.arm();                     // the next battle: animated or not, as the box says
     PBE.dialogs.team_setup({choose_opponent: !this.online}).then(function (setup) {
       if (setup === null || setup.team === null) {
         self._after_setup_dialog();
@@ -165,6 +168,7 @@
 
   ClientUI.prototype._cancel_replay = function () {
     this._stop_replay_timer();
+    if (this.fx) this.fx.interrupt();
     this._replay_active = false;
     this.replay_button.textContent = 'Replay';
   };
@@ -181,6 +185,7 @@
 
   ClientUI.prototype._replay_user_stop = function () {
     this._stop_replay_timer();
+    if (this.fx) this.fx.interrupt();
     this._replay_active = false;
     this.replay_button.textContent = 'Replay';
     this._rebuild_battle_log_from_snapshots();
@@ -279,11 +284,18 @@
     }
     var snap = this._replay_snapshots[this._replay_index];
     this._replay_index += 1;
+    // a beat of a replay saved with animations is played as it was (web/fx.js); then on to the next
+    if (this.fx && this.fx.replay(snap, function () { self._replay_after(); })) return;
     if (snap.log) {
       this._append_battle_log_line(snap.log);
       this.log_scroll_end();
     }
     this.update(snap.state, snap.action_required);
+    this._replay_after();
+  };
+
+  ClientUI.prototype._replay_after = function () {
+    var self = this;
     if (this._replay_index < this._replay_snapshots.length) {
       this._replay_timer = root.setTimeout(function () {
         self._replay_timer = null;
@@ -450,6 +462,7 @@
     if (!file_name) img.removeAttribute('src');
     else img.setAttribute('src', 'assets/pkm/' + (img === this.myPivotImg ? 'back/' : '') +
                           root.encodeURIComponent(file_name));
+    if (this.fx) this.fx.sprite(img === this.myPivotImg ? 'my' : 'foe', file_name);   // the canvas shows it too
   };
 
   ClientUI.prototype.update_messages = function (message) {
@@ -613,6 +626,7 @@
 
   ClientUI.prototype.apply_setup = function (setup) {
     // Start the local battle that was set up: the player's team and the opponent's level.
+    if (this.fx) this.fx.arm();                     // says first whether the page animates (web/fx.js)
     this.client.start_local_battle(setup.team, setup.ai_level);
   };
 
@@ -684,15 +698,30 @@
     }
     this._apply_field_caption_label(this.myPivotCaption, this._caption_of.my);
     this._apply_field_caption_label(this.foePivotCaption, this._caption_of.foe);
+    this._anchors();
     this._set_pivot_badges(this.myPivotBadges, this._badge_of.my);
     this._set_pivot_badges(this.foePivotBadges, this._badge_of.foe);
     this._refresh_prompt();
+    if (this.fx) this.fx.layout();                  // where the animations stand (web/fx.js)
     // the bars are so many pixels of a track whose width may have changed
     ['my', 'foe'].forEach(function (side) {
       var shown = side === 'my' ? self._prev_my_field_key : self._prev_foe_field_key;
       var running = side === 'my' ? self._hp_anim_my : self._hp_anim_foe;
       if (shown !== null && running === null) self._stop_hp_anim(side, true);
     });
+  };
+
+  // Where the badges of a Pokémon on the field start and how wide they may grow: at the name's edge,
+  // never past the vignette.  While the battle is animated the name and the HP bar are on the other
+  // side of the field (client.css), and so are they.
+  ClientUI.prototype._anchors = function () {
+    var fx = !!(this.fx && this.fx.on);
+    this.myPivotBadges._anchor_x = fx ? 366 : 90;
+    this.myPivotBadges._max_w = fx ? 224 : 250;
+    this.myPivotBadges._right_limit = fx ? 518 : null;
+    this.foePivotBadges._anchor_x = fx ? 72 : 350;
+    this.foePivotBadges._max_w = fx ? 232 : 224;
+    this.foePivotBadges._right_limit = fx ? 304 : 518;
   };
 
   // ---- the HP bars ----------------------------------------------------------------------
@@ -1330,8 +1359,12 @@
     state = msg.state;
     log = msg.log;
     action_required = msg.action_required;
-    this._replay_snapshots.push(root.JSON.parse(root.JSON.stringify(
+    // the beat, with a replay saved while the battle was animated, lets the page play it again so
+    if (msg.beat) this._replay_snapshots.push(root.JSON.parse(root.JSON.stringify(
+      {state: state, action_required: action_required, log: log, beat: msg.beat})));
+    else this._replay_snapshots.push(root.JSON.parse(root.JSON.stringify(
       {state: state, action_required: action_required, log: log})));
+    if (this.fx && this.fx.takes(msg)) return;      // played as one thing (web/fx.js): it shows the lines
     this._append_battle_log_line(log);
 
     this.log_scroll_end();

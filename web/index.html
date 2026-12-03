@@ -29,7 +29,8 @@
      #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
      its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
      exactly as the window's own; on a phone (the end of client.css) each is a block of its
-     own, and nothing else in the page changes. -->
+     own, and nothing else in the page changes.  The canvas in #bg is the stage of the
+     animations (web/fx.js): it fills the backdrop and is shown only while they are on. -->
 <div id="stage" class="hidden">
   <div id="window" class="client-root">
     <div id="actions" class="region">
@@ -38,10 +39,14 @@
       <button id="rematch_button" class="action" disabled>Rematch</button>
       <button id="replay_button" class="action" disabled>Replay</button>
       <button id="load_replay_button" class="action">Load</button>
+      <div id="fx_toggles" class="fx-toggles">
+        <label id="fx_anim" class="check"><input type="checkbox"><span class="box"></span>Animation</label>
+        <label id="fx_sound" class="check"><input type="checkbox"><span class="box"></span>Sound</label>
+      </div>
     </div>
 
     <div id="field" class="region">
-      <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""></div>
+      <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""><canvas id="fxBack" width="600" height="370"></canvas></div>
 
       <div id="myPivot" class="pivot"><img alt=""></div>
       <div id="myInfo" class="pkm-info mine">
@@ -117,6 +122,8 @@
 
 <script src="pbe.js"></script>
 <script src="format.js"></script>
+<script src="gif.js"></script>
+<script src="fx.js"></script>
 <script src="battle.js"></script>
 <script src="dialogs.js"></script>
 <script src="net.js"></script>

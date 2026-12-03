@@ -112,6 +112,8 @@
 | 110 | Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 112 | 更新日志里 2026-12-03 有两节：#41 的条目在第二节 | 文档 | — |
+| 114 | 网页刚载入时菜单已经看得见、点得动，点击却还没有人处理：第一次点没有反应 | 工程 | —（网页客户端） |
+| 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1113,3 +1115,29 @@
 - 验证：读文件：`grep -n "^## 2026-12-0[23]\|^- #41" docs/CHANGELOG.md`——`## 2026-12-03` 出现两次，`- #41：` 那一行在第二次出现之下、`## 2026-12-02` 之上（2026-12-03 读的，`master` 的 `eb56d20`）。
 - 级别：P3（文档的次序错了一处，不影响代码和验收）。
 - 来源：历史遗留（#41 合入时留下的）。2026-12-03 开架构重构阶段 3a 的 PR（#45）、往第一节顶上写条目时发现。
+
+### 114. 网页刚载入时菜单已经看得见、点得动，点击却还没有人处理
+
+编号跳过 113：那一号在主检出里留给另一条还没提交的条目（根目录 README 的一句）。合并之前按当时的清单核对编号。
+
+- 症状：页面一打开，菜单就看得见，"1: PVE"这些按钮也能点；但这时候点它、或者按数字键，没有反应，也没有提示，再点一次才打开对战设置。无界面的 Chromium 在按钮一出现就点：对着刚启动的服务器，`master` 的 `d51f1f9` 上 12 次里丢 2 次；带着对战动画阶段 A 的分支上 30 次里丢 26 次、14 次里丢 14 次（那个分支的页面在挂处理程序之前还要多载 `gif.js`、`fx.js` 两个脚本，共 61 KB，三个请求回来得晚 30 毫秒上下）。服务器热了以后在同一个浏览器里连开 25 次，一次也没丢。控制台没有报错。
+- 位置：`web/index.html` 里 `<div id="menu" class="menu">` 一开始就是显示的，模式 1、2、3 的按钮一开始没有 `disabled`（只有模式 0 有）。`web/app.js` 里菜单的点击和按键是在 `menu_ready()` 里挂上的，它要等 `/api/config`、`/api/moves`、`/api/presets` 三个请求都回来才调用。`master` 那 12 次里，丢掉的 2 次都在三个请求回来之前，成功的 10 次都在之后；分支上丢掉的 40 次都在之前。在这台机器上这段时间是页面开始载入后的头 60–160 毫秒。
+- 规则：—（界面）。
+- 影响：加载慢的时候（隔着网络访问、服务器刚启动、机器忙）第一次点菜单没有反应。人手通常比这个窗口慢，网络延迟大的时候容易碰上。
+- 连带：没有。
+- 建议：菜单在 `menu_ready()` 之前不可点。两个改法任选：`#menu` 一开始带 `hidden`（`show_menu()` 本来就会摘掉它）；或者模式按钮一开始都 `disabled`，`menu_ready()` 里再放开。各是一两行。
+- 验证：读代码：`grep -n 'id="menu"' web/index.html`，那一行没有 `hidden`；`web/app.js` 的 `menu_ready()` 在 `Promise.all([PBE.api.config(), PBE.api.moves(), PBE.api.presets()]).then(...)` 的最后。复现（2026-12-04；`master` 的 `d51f1f9` 的干净导出，和分支 `feat/battle-fx` 的工作树各跑了一遍，数字见"症状"）：刚启动 `main/web_server.py`，无头浏览器打开页面，`.mode[data-mode="1"]` 一出现就点它，对战设置有时不打开。
+- 级别：P3（第一次点击丢了，再点一次就好）。
+- 来源：历史遗留（网页客户端一开始就是这样）。2026-12-03 到 12-04 做对战动画阶段 A（分支 `feat/battle-fx`）时，驱动浏览器截图偶发点不开菜单，查到的。
+
+### 115. `tests/test_web_server.py` 跑完留下没关的文件和连接
+
+- 症状：`python -m unittest tests.test_web_server` 的输出里有三条 `ResourceWarning`：一条是没关的文件 `web/battle.js`（`test_web_server.py` 里比对服务器发回来的脚本的那一行），两条是到回收时才关掉的 TCP 连接（连到测试自己起的网页服务器）。
+- 位置：文件在 `PageTests` 里，`self.assertEqual(f.read(), open(os.path.join(ROOT, 'web', 'battle.js'), 'rb').read())` 这一行，`open(...).read()` 没有用 `with`。连接是 `http.client` 建的（开着 `-X tracemalloc` 看到的分配栈），`_http` 自己是用完就关的；是哪几个用例留下的没有逐个对上。
+- 规则：—（测试的卫生）。
+- 影响：测试的结果不受影响（59 个都过），输出里多三行警告。
+- 连带：没有。
+- 建议：那一行改成 `with open(...) as f`；连接那两条先用 `python -X tracemalloc=12 -W always::ResourceWarning -m unittest tests.test_web_server -v` 对出是哪个用例，再在那里关掉。
+- 验证：`python -m unittest tests.test_web_server 2>&1 | grep ResourceWarning`：现在有 `unclosed file ... web/battle.js` 一条和 `unclosed <socket.socket ...>` 两条，修完不再有（2026-12-04，分支 `feat/battle-fx` 的工作树；那一行在 `master` 的 `d51f1f9` 上就有）。
+- 级别：P3。
+- 来源：历史遗留。2026-12-03 做对战动画阶段 A（分支 `feat/battle-fx`）跑这个模块时看到的。
