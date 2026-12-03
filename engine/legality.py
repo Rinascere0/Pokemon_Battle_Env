@@ -1,0 +1,155 @@
+"""What a seat may hand in, asked of the battle as it stands: which of its moves it may choose and why it may
+not choose the others, whether it may switch out, which of its Pokemon may come in.
+
+Every function here reads the battle and answers.  It changes nothing, draws no random number and tells no
+log (stage 3a of the refactor), so a seat, a window or a decision may ask as often as it likes, of the battle
+itself.
+
+Two things are asked.  *The limits of a Pokemon* are what ``engine/mon.py``'s ``finish_turn`` decides at the
+end of a turn, once the replacements are in, and the Pokemon keeps until the next turn ends: why each of its
+moves may not be chosen (``move_limits``), whether it can act at all (``can_act``) and choose its move
+(``can_choose``), and why it may not be switched out by its own side (``switch_limit``).  *What a seat may hand
+in now* (``legal``) is read off what is kept, because what is kept is what the engine goes by: the seat's own
+check (``Player.check_valid_action`` and ``check_valid_switch``) and the masks of the training environment look
+at ``move_mask``, ``z_mask``, ``mega``, ``can_switch``, ``alive`` and ``pivot`` and at nothing else.  The limits
+are not asked of the rule again here.  The two are the same whenever a seat is asked for its moves, with the
+one exception the engine has always had: a lead comes in before any turn has ended, with ``can_switch`` set,
+and is not held on the first turn (pending issue 109).  The reason of a limit is read off the Pokemon as it
+stands.
+
+Before the leads are chosen the parts about the Pokemon on the field are read off the last Pokemon of the team,
+as ``Game.get_state`` reads them; the request is for a lead, and they mean nothing.
+
+Nothing here imports ``main``, and nothing here tells or draws: the module has the small helpers of ``lib/`` only.
+"""
+from typing import NamedTuple, Optional, Tuple
+
+from lib.functions import imm_ground
+
+# why a move may not be chosen
+LOCKED = 'locked'            # the Pokemon is locked into another move (Outrage, Petal Dance ...)
+BY_AN_ITEM = 'item'          # it holds a Choice item and chose another move
+ENCORED = 'encore'           # it is Encored into another move
+CHARGING = 'charging'        # it is in the middle of a move that takes two turns (Dig, Fly ...)
+DISABLED = 'disabled'        # the move is Disabled
+TAUNTED = 'taunt'            # it is Taunted and the move does not attack
+NO_PP = 'no pp'
+NO_MOVE = 'no move'          # the Pokemon has no move in that slot
+# why a Pokemon may not be switched out by its own side
+TRAPPED = 'trapped'          # by a move (Fire Spin, Bind ...), until it leaves the field
+RECHARGE = 'recharge'        # it has to recharge (Hyper Beam ...)
+# why a Pokemon may not be sent in
+FAINTED = 'fainted'
+ON_THE_FIELD = 'on the field'
+
+CHOICE_ITEMS = ('Choice Band', 'Choice Specs', 'Choice Scarf')
+
+
+def move_limits(pkm):
+    """Why each of the Pokemon's moves may not be chosen at its next turn, ``None`` where it may; one for each
+    of its moves, in their order.  The rule asks in this order and stops at the first that holds: a move it is
+    locked into, the move it chose with a Choice item, Encore, the move it is in the middle of, Disable, Taunt
+    (a move that does not attack), and a move out of PP."""
+    out = []
+    for move_id, move in enumerate(pkm.moves):
+        if pkm.lock_move and move != pkm.lock_move:
+            why = LOCKED
+        elif pkm.choice_move and pkm.item in CHOICE_ITEMS and move != pkm.choice_move:
+            why = BY_AN_ITEM
+        elif pkm.vstatus['encore'] and move != pkm.lock_move:
+            why = ENCORED
+        elif pkm.charge and move != pkm.charge:
+            why = CHARGING
+        elif move == pkm.disable_move:
+            why = DISABLED
+        elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
+            why = TAUNTED
+        elif pkm.pp[move_id] == 0:
+            why = NO_PP
+        else:
+            why = None
+        out.append(why)
+    return out
+
+
+def can_act(pkm):
+    """Whether the Pokemon can act at all at its next turn: it does not have to recharge."""
+    return not pkm.vstatus['mustrecharge']
+
+
+def can_choose(pkm):
+    """Whether the Pokemon can choose a move at its next turn: it is not about to loaf around (Truant)."""
+    return not (pkm.next_move and pkm.ability == 'Truant')
+
+
+def switch_limit(pkm, env, target):
+    """Why the Pokemon may not be switched out by its own side at its next turn (``None``: it may).  The
+    Pokemon across the field, ``target``, holds it with its ability, or it is trapped by a move -- unless it
+    holds a Shed Shell; and a move it has to finish (locked into one, or recharging) keeps it whatever it
+    holds.  The abilities are asked as the rule always asked them, which is not as the game has them (pending
+    issue 51: Magnet Pull is asked of ``target``'s own types, and Shadow Tag holds nobody -- its condition never
+    could be true, so it is not written here; pending issue 110: Arena Trap is asked of whether ``target``
+    stands on the ground, not ``pkm``)."""
+    if pkm.item != 'Shed Shell':
+        if target.ability == 'Magnet Pull' and 'Steel' in target.attr:
+            return 'Magnet Pull'
+        if target.ability == 'Arena Trap' and not imm_ground(target, env):
+            return 'Arena Trap'
+        if pkm.vstatus['partiallytrapped']:
+            return TRAPPED
+    if pkm.lock_move or pkm.vstatus['mustrecharge']:
+        return LOCKED if pkm.lock_move else RECHARGE
+    return None
+
+
+class Choice(NamedTuple):
+    """Whether something may be chosen now, and why it may not (``None`` when it may)."""
+    may: bool
+    why: Optional[str]
+
+
+class LegalActions(NamedTuple):
+    """What ``legal`` answers for a seat.
+
+    ``moves``: a ``Choice`` for each of the four move slots of the Pokemon on the field -- the move as it is; a
+    slot the Pokemon has no move in may not be chosen.  ``mega``: the Mega Evolution of the Pokemon on the field
+    is still to come.  ``z``: for each slot, whether the move can be the seat's Z move (it holds the Z crystal
+    of the move's type, and the seat's Z move is still to come).  ``struggle``: no move may be chosen, so any
+    move handed in is taken as Struggle.  ``switch``: whether the Pokemon on the field may be switched out as an
+    action of a turn.  ``bench``: a ``Choice`` for each place in the team, whether that Pokemon may be sent in.
+
+    The engine's checks combine them as they always did: a move handed in as the Mega move of the turn is taken
+    when ``mega`` is set and the move may be chosen (or ``struggle``); as its Z move when ``z`` says so of that
+    slot and the move may be chosen (or ``struggle``); a switch as an action of a turn when ``switch`` says so
+    and ``bench`` says so of the place.  ``bench`` is what the seat's own check takes: a side whose last
+    Pokemon is on the field, or that has none left, is taken to switch to a place that is on the field or
+    fainted; the training environment's masks offer none of it.
+    """
+    moves: Tuple[Choice, ...]
+    mega: bool
+    z: Tuple[bool, ...]
+    struggle: bool
+    switch: Choice
+    bench: Tuple[Choice, ...]
+
+
+def legal(player, env, players):
+    """What seat ``player`` may hand in now: ``LegalActions``, read off what the Pokemon on the field and the
+    seat keep (see the module).  ``players`` is the pair of seats as the engine keeps it, seat 0 first; it is
+    looked at only for the reason a switch is not allowed."""
+    pkm = player.get_pivot()
+    kept, why = pkm.move_mask, move_limits(pkm)
+    moves = tuple(Choice(kept[slot], None if kept[slot] else why[slot]) if slot < len(why)
+                  else Choice(False, NO_MOVE) for slot in range(4))
+    living = sum(player.alive)
+    bench = tuple(Choice(False, FAINTED) if not alive and living > 0
+                  else Choice(False, ON_THE_FIELD) if place == player.pivot and living > 1
+                  else Choice(True, None)
+                  for place, alive in enumerate(player.alive))
+    if pkm.can_switch:
+        switch = Choice(True, None)
+    else:
+        switch = Choice(False, switch_limit(pkm, env, players[1 - player.pid].get_pivot()))
+    z = tuple(bool(in_hand) for in_hand in pkm.z_mask)
+    return LegalActions(moves=moves, mega=bool(player.mega[player.pivot]), z=z,
+                        struggle=not any(choice.may for choice in moves), switch=switch, bench=bench)
