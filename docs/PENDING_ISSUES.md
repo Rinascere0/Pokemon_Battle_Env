@@ -821,7 +821,7 @@
 
 ### 16. `Game.get_state` 返回的能力值可能是旧的
 
-`main/game.py` 的 `Game.get_state` 直接返回 `pkm.Atk`、`Def`、`Satk`、`Sdef`、`Spe`。这些是上一次 `calc_stat()` 留下的值：组队时算一次，之后每回合末只给场上的两只重算。调用方需要自己先调用 `calc_stat()`。
+`engine/observe.py` 的 `own_mon`（`Game.get_state` 问它；阶段 3b 之前写在 `main/game.py` 里）直接返回 `pkm.Atk`、`Def`、`Satk`、`Sdef`、`Spe`。这些是上一次 `calc_stat()` 留下的值：组队时算一次，之后每回合末只给场上的两只重算。调用方需要自己先调用 `calc_stat()`。
 
 ### 18. 16 个精灵的动态图仍然缺失
 
@@ -834,7 +834,7 @@
 
 ### 71. `Game.get_state` 的三个问题
 
-- 位置：`main/game.py` 的 `Game.get_state`，AI 和界面都靠它读对局。
+- 位置：`engine/observe.py` 的 `observe`（阶段 3b 之前在 `main/game.py` 的 `Game.get_state` 里，现在它只问 `observe`），AI 和界面都靠它读对局。三点都原样留着：`tests/test_engine_observe.py` 把它们钉成"和原来一样"；修的时候用例末尾留的原来的写法按修的那一处跟着改，其余照旧对照，差异写进那个 PR 的白名单。
 - 症状：
   - 对方队伍里每只宝可梦的 `is_pivot` 是拿我方的在场序号算的：`'is_pivot': player.pivot == pkm_id`，应该是 `foe.pivot == pkm_id`。
   - 返回的字典里有一部分是引擎对象的引用，不是副本：`stat_lv`、`vstatus`，以及 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather`。调用方改了它们就是改了对局。
