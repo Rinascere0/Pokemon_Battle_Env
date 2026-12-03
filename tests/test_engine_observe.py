@@ -45,6 +45,7 @@ if ROOT not in sys.path:
 
 from engine import observe, queries                                           # noqa: E402
 from engine import mon                                                           # noqa: E402
+from tests.battle_steps import requests                                          # noqa: E402
 from tests.test_smart_ai import quiet                                         # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
@@ -459,7 +460,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         for k in range(40):
             battle = BattleEnv([RandomPlayer(), RandomPlayer()])
             battle.reset((presets[(3 * k) % 14], presets[(5 * k + 4) % 14]), 5000 + k)
-            while not battle.done:
+            for _ in requests(battle):
                 stops += 1
                 for pid in (0, 1):
                     player = battle.players[pid]

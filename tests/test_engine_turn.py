@@ -73,6 +73,7 @@ from main.env import Env                                                     # n
 from main.pokemon import Pokemon                                             # noqa: E402
 from main.player import Player                                               # noqa: E402
 from main.utils import Utils                                                 # noqa: E402
+from tests.battle_steps import asking                                        # noqa: E402
 from tests.test_smart_ai import quiet                                        # noqa: E402
 import tools.equivalence as E                                                # noqa: E402
 
@@ -301,9 +302,12 @@ def _walk(flow, plan, limit=60):
 
 def _reach(flow, plan, kind, n=0):
     """Answer the requests of the flow with the plan until it waits for the ``(n + 1)``-th request of kind ``kind``.
-    Returns the kinds met, the one waited for last."""
+    Returns the kinds met, the one waited for last.  A flow that never waits for it fails the test where it stands
+    (``tests.battle_steps.asking``): no loop turns until the runner's time limit."""
     kinds = []
-    while flow.pending.kind != kind or kinds.count(kind) < n:
+    for _ in asking(flow):
+        if flow.pending.kind == kind and kinds.count(kind) >= n:
+            break
         kinds.append(flow.pending.kind)
         _submit(flow, plan)
     kinds.append(flow.pending.kind)
@@ -1836,7 +1840,9 @@ class TheDriversThatWait(unittest.TestCase):
         self.assertEqual((done, to_switch), (False, []))
         flow = stopped.flow
         flow.submit(dict((pid, dict(act)) for pid, act in acts.items()))
-        while flow.pending.kind == IN_TURN:                            # the first of the bench comes in, as above
+        for _ in asking(flow):                                        # the first of the bench comes in, as above
+            if flow.pending.kind != IN_TURN:
+                break
             flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
         g.env.step(g.players, g.log)                                   # what the driver that waits does after the turn
         g.utils.finish_turn(g.env, g.players)
