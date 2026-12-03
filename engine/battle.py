@@ -215,10 +215,13 @@ class Battle(object):
 
     def _since(self, mark):
         """The transition of what was told since ``mark`` (a place in the log, or ``None`` with a log the battle
-        reads no events from); the battle's place is where the log stands now."""
-        events = () if mark is None else tuple(self.log.kept_since(mark)[0])
-        self._told = None if mark is None else self.log.position()
-        return Transition(events, self.pending, self.result)
+        reads no events from); the battle's place is where the log stands now (the place the log says its events
+        end at, the same as ``position`` answers then)."""
+        if mark is None:
+            self._told = None
+            return Transition((), self.pending, self.result)
+        events, self._told = self.log.kept_since(mark)
+        return Transition(tuple(events), self.pending, self.result)
 
     def _asked(self, request_id):
         """The pending request, which must be the one ``request_id`` names."""

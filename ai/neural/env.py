@@ -406,9 +406,9 @@ class BattleEnv:
 
         Afterwards ``self.events`` holds every event logged since the previous
         decision point, each exactly once, as ``(actor, event, target, val, type)``:
-        the battle hands them over step by step (``_took``), and what was told
-        before an error of the engine with the step that crashed
-        (``Battle.told_so_far``).
+        the battle hands them over step by step (``_took``); when a step of the
+        battle raised in the engine it answers nothing, and what it told before
+        the error is read for it (``Battle.told_so_far``).
         """
         if self.done:
             raise RuntimeError('the battle is over')
@@ -419,6 +419,7 @@ class BattleEnv:
                 prepared = {pid: self._prepare(pid, actions[pid]) for pid in self.to_act}
             except Aborted as exc:
                 self.aborted_by = exc.pid
+                self.events.extend(self.battle.told_so_far())      # nothing was driven: nothing to read, as a rule
                 self._finish(ABORTED)
                 return
             self.trace.append((self.kind, {pid: aid for pid, (_, aid) in prepared.items()}))
@@ -429,15 +430,17 @@ class BattleEnv:
                 self._go_on()
             except Aborted as exc:
                 self.aborted_by = exc.pid
+                self.events.extend(self.battle.told_so_far())      # what the battle told before it stopped goes with the step
                 self._finish(ABORTED)
             except Exception:
                 if self.strict:
+                    self.events.extend(self.battle.told_so_far())  # read before the error is raised
                     raise
                 self.error = traceback.format_exc()
+                self.events.extend(self.battle.told_so_far())      # what was told before the error goes with the step
                 self._finish(CRASH)
         finally:
             self._in_turn = None
-            self.events.extend(self.battle.told_so_far())      # nothing, unless a step raised in the engine
 
     def _took(self, transition):
         """Take what a step of the battle told into ``self.events``."""
