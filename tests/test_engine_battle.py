@@ -44,6 +44,7 @@ from engine.events import emit                                                  
 from engine.turn import IN_TURN, LEAD, TURN                                      # noqa: E402
 from lib.const import ActionType, logType                                        # noqa: E402
 from lib.functions import gen_z_move                                             # noqa: E402
+from tests.battle_steps import requests                                          # noqa: E402
 from tests.test_smart_ai import quiet                                            # noqa: E402
 import ai.arena as arena                                                         # noqa: E402
 import ai.neural.env as neural_env                                               # noqa: E402
@@ -648,7 +649,7 @@ class TheTransitionOfAStep(unittest.TestCase):
         env.reset((flow_tests.SWEEPER, flow_tests.FODDER), 1)
         other = flow_tests._battle(flow_tests.SWEEPER, flow_tests.FODDER)
         plan = flow_tests.Plan({})
-        while not env.done:
+        for _ in requests(env):
             env.step(dict((pid, plan.action(env.flow, pid)) for pid in env.to_act))
             other.step(dict((pid, plan.action(other.flow, pid)) for pid in other.to_act))
             self.assertEqual(env.events, [])

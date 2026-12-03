@@ -35,6 +35,7 @@ from lib.read_team import parse_team_sheet                                      
 from main.env import Env                                                                         # noqa: E402
 from main.utils import Utils                                                                      # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
+from tests.battle_steps import asking                                                            # noqa: E402
 from tests.test_engine_mold_breaker import _block, _pivot, _team, quiet                         # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
 from tests.test_smart_ai import _two_teams                                                       # noqa: E402
@@ -93,7 +94,7 @@ def _to_the_end(env):
     """Play a battle on ``BattleEnv`` to its end: every seat takes its first usable move and sends in the
     first Pokemon of its bench."""
     env.flow.stop_between_rounds = False
-    while env.flow.pending is not None:
+    for _ in asking(env.flow):
         flow_tests._submit(env.flow, flow_tests.Plan({}))
     return env
 
@@ -303,7 +304,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
         game.send_log = lambda line: sent.append((line.strip(), game.get_state(0)['loser']))
         flow = TurnFlow(game, game.env, game.players)
         flow.begin()
-        while flow.pending is not None:
+        for _ in asking(flow):
             flow_tests._submit(flow, flow_tests.Plan({}))
         loser = game.players[1].name                             # the Magikarp side
         self.assertEqual(game.log.loser, loser)
