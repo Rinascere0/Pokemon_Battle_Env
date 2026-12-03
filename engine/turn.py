@@ -75,6 +75,7 @@ from types import BuiltinFunctionType, FunctionType
 from lib.const import ActionType, logType
 from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
+from engine.observe import observe
 from lib.functions import gen_z_move, mega_stones
 from main.player import Player
 
@@ -241,8 +242,8 @@ OF_A_PLAYER = ('name', 'pid', 'pkms', 'pivot', 'alive', 'mega', 'log', 'env', 'g
 
 
 class _Shell(object):
-    """The game of a copy: what the engine, the log and ``Game.get_state`` touch of a ``Game``,
-    tied to the copy's own objects.  Nothing is sent anywhere."""
+    """The game of a copy: what the engine, the log and what a seat sees of the battle (``engine.observe``)
+    touch of a ``Game``, tied to the copy's own objects.  Nothing is sent anywhere."""
 
     def __init__(self):
         self.players, self.env, self.log, self.utils = None, None, None, None
@@ -252,8 +253,8 @@ class _Shell(object):
         self.log_text += text + '\n'
 
     def get_state(self, pid):
-        from main.game import Game as _Game
-        return _Game.get_state(self, pid)
+        """What seat ``pid`` sees of the copy: the dictionary ``engine/observe.py`` makes of it."""
+        return observe(self, pid)
 
     def call_switch(self, player):
         """A switch inside the turn, served on the spot as ``Utils.step_turn`` does when a turn of the
