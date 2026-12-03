@@ -113,6 +113,11 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
             ('in the sun', {'field': {'weather': 'sunnyday'}}),
             ('on electric terrain, in Trick Room', {'field': {'terrain': 'Electric', 'pseudo': ['trickroom']}}),
             ('behind a Reflect', {'field': {'side': ['reflect']}}),
+            ('in Magic Room: no item is in force', {'field': {'pseudo': ['magicroom']}}),
+            ('Klutz and Embargo: their items are out of force',
+             {'user': {'current_ability': 'Klutz'}, 'foe': {'vstatus': {'embargo': 1}}}),
+            ('a berry under Unnerve is out of force',
+             {'foe': {'item': 'Sitrus Berry', 'base_item': 'Sitrus Berry', 'current_ability': 'Unnerve'}}),
             ('Mega and Z', {'sheets': (flow_tests.SCIZOR, flow_tests.Z_USER)}),
         )
         for name, spec in situations:
@@ -240,6 +245,43 @@ class WhatASeatSees(unittest.TestCase):
         self.assertEqual([info['is_pivot'] for info in seen['foe_team']['pkms']], [True, False, False, False, False, False])
         self.assertEqual(_was_get_state(flow.game, 0), seen)
         self.assertEqual([info['is_pivot'] for info in seen['my_team']['pkms']], [True, False, False, False, False, False])
+
+    def test_the_item_it_holds_not_the_one_in_force(self):
+        """Of its own Pokemon a seat sees the item it holds (``base_item``), as it always was -- not the one the
+        rules consult at that moment (``item``, what the last ``calc_stat`` left), which is none in Magic Room, with
+        Klutz or Embargo, and for a berry under Unnerve."""
+        flow, me, foe = self._in()
+        self.assertEqual((me.item, me.base_item), ('Leftovers', 'Leftovers'))
+        flow.env.pseudo_weather['magicroom'] = 1
+        me.calc_stat(flow.env, foe)
+        self.assertIsNone(me.item)                              # out of force: that is what the engine keeps
+        self.assertEqual(flow.game.get_state(0)['my_team']['pkms'][0]['item'], me.base_item)
+        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        situations = (({'user': {'current_ability': 'Klutz'}}, 0, 'Leftovers'),
+                      ({'user': {'vstatus': {'embargo': 1}}}, 0, 'Leftovers'),
+                      ({'foe': {'item': 'Sitrus Berry', 'base_item': 'Sitrus Berry', 'current_ability': 'Unnerve'}}, 1,
+                       'Sitrus Berry'))
+        for spec, seat, item in situations:
+            flow = query_tests._arranged(spec)
+            player = flow.players[seat]
+            self.assertIsNone(player.get_pivot().item), spec       # the item is out of force there: the situation meant
+            for pid in (0, 1):
+                seen = flow.game.get_state(pid)
+                self.assertEqual(seen['my_team']['pkms'][flow.players[pid].pivot]['item'], flow.players[pid].get_pivot().base_item,
+                                 (spec, pid))
+                self.assertEqual(_was_get_state(flow.game, pid), seen, (spec, pid))
+            self.assertEqual(flow.game.get_state(seat)['my_team']['pkms'][player.pivot]['item'], item)
+
+    def test_whether_its_pokemon_may_be_switched_out(self):
+        """Of its Pokemon on the field a seat is told whether it may be switched out, as the engine kept it
+        (``can_switch``, what the end of a turn left there): the engine's own value, and not always yes."""
+        flow, me, foe = self._in()
+        self.assertTrue(me.can_switch)
+        for can_switch in (False, True):
+            me.can_switch = can_switch                          # as the end of a turn leaves it on a trapped Pokemon
+            seen = flow.game.get_state(0)
+            self.assertIs(seen['my_team']['masks']['switch'], me.can_switch)
+            self.assertEqual(_was_get_state(flow.game, 0), seen)
 
 
 class WhatASeatSeesIsPinned(unittest.TestCase):
