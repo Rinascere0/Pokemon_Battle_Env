@@ -4,39 +4,21 @@
  "scenarios": {
   "aborted": {
    "outcome": "aborted",
-   "points": 49,
+   "points": 5,
    "presets": [
     321,
     351
    ],
-   "rounds": 20,
+   "rounds": 1,
    "seats": [
-    "AlphaPlayer",
+    "tests.equivalence_seats:NamesTheFaintedOne",
     "AlphaPlayer"
    ],
    "seed": 1,
    "shows": [
     "outcome:aborted"
    ],
-   "what": "AlphaPlayer hands in an action the engine does not take: the game is aborted"
-  },
-  "aborted_replacement": {
-   "outcome": "aborted",
-   "points": 110,
-   "presets": [
-    330,
-    179
-   ],
-   "rounds": 47,
-   "seats": [
-    "AlphaPlayer",
-    "AlphaPlayer"
-   ],
-   "seed": 786918579,
-   "shows": [
-    "outcome:aborted"
-   ],
-   "what": "AlphaPlayer hands in a replacement the engine does not take in round 47: the game is aborted at a pause where one seat is asked"
+   "what": "side 0 is asked for a replacement in round 1 and names the Pokemon that fainted (the seat of tests/equivalence_seats.py): the engine does not take it, the game is aborted by its side.  Until pending issue 83 was fixed AlphaPlayer did so by itself, and this scenario and another one were games it aborted that way"
   },
   "beta_crash": {
    "outcome": "player-crash",

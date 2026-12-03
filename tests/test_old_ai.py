@@ -10,17 +10,24 @@ locked into Outrage with a Fairy in front of it (Outrage cannot touch a Fairy) p
 Rock, the engine rejected the action (``Garchomp cannot use Stealth Rock now!``) and the game
 was aborted.  The same happened under Taunt, with the other moves out of PP, and after a Choice
 item locked the user into a move that had nothing left to do.
+
+And: AlphaPlayer, asked for a switch with no counter on its bench, used to name place 0 whatever
+its state (pending issue 83).  When that one had fainted -- it is the one that just went down,
+as a rule -- the engine refused, and the game was aborted.
 """
+import copy
 import os
+import random
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from lib import tool                                               # noqa: E402
-from lib.const import ActionType                                   # noqa: E402
+from lib.const import ActionType, SwitchType                       # noqa: E402
 from lib.functions import allowed_move                             # noqa: E402
 from lib.read_team import parse_team_sheet                         # noqa: E402
 from main.player import AlphaPlayer, BetaPlayer, RandomPlayer      # noqa: E402
@@ -116,6 +123,132 @@ class AllowedMoveTests(unittest.TestCase):
     def test_it_is_slot_0_when_nothing_is_allowed(self):
         # the engine turns that into Struggle (Player.check_valid_action)
         self.assertEqual(allowed_move(self.MOVES, [False] * 4), {'type': ActionType.Common, 'item': 0})
+
+
+DITTO = _block('Ditto', 'Choice Scarf', 'Imposter', ['Transform'] * 4)          # as in preset team 172
+LEAD = _block('Garchomp', 'Yache Berry', 'Rough Skin', ['Stealth Rock', 'Earthquake', 'Outrage', 'Swords Dance'])
+ONE_ATTACKER = '\n\n'.join([LEAD] + [DITTO] * 5)         # the lead attacks; the other five have nothing but Transform
+TAPU_FINI_TEAM = '\n\n'.join([TAPU_FINI] * 6)
+GHOSTS = '\n\n'.join([_block('Gengar', 'Leftovers', 'Cursed Body', ['Shadow Ball', 'Sludge Bomb', 'Focus Blast', 'Taunt'])] * 6)
+
+
+def _state_of_alpha(sheet=ONE_ATTACKER):
+    """What AlphaPlayer sees in a battle of hand written teams (round 1 open, the leads on the field): a deep copy
+    to change as a test needs.  The foe is a Ghost: Transform, the Ditto's only move, is worth nothing against it."""
+    players = [AlphaPlayer(), RandomPlayer()]
+    game = SyncGame(players)
+    for player, text in zip(players, (sheet, GHOSTS)):
+        player.load_team(parse_team_sheet(text))
+        for pkm in player.pkms:
+            pkm.calc_stat(game.g.env)
+    _send_leads(game)
+    return copy.deepcopy(game.g.get_state(0))
+
+
+class SwitchWithoutACounterTests(unittest.TestCase):
+    """AlphaPlayer is asked for a switch and nobody on its bench is a counter: the five behind its lead are Ditto."""
+
+    def _switch(self, state, switch_type):
+        mine, foes = state['my_team'], state['foe_team']
+        return tool.find_best_switch(mine['pkms'], foes['pkms'], mine['pivot'], foes['pivot'], state['env'], switch_type)
+
+    @staticmethod
+    def _counters(first, second):
+        """A ``find_best_counter`` for a switch that has ``first`` against the Pokemon the foe has out and ``second``
+        against the one it expects next (``find_best_switch`` asks in that order)."""
+        def counter(team, target, env, except_pivot=True):
+            counter.calls += 1
+            return first if counter.calls % 2 else second
+        counter.calls = 0
+        return counter
+
+    def test_the_fixture_leaves_alpha_player_no_counter(self):
+        state = _state_of_alpha()
+        mine, foes, env = state['my_team'], state['foe_team'], state['env']
+        self.assertEqual((mine['pivot'], [pkm['name'] for pkm in mine['pkms']]), (0, ['Garchomp'] + ['Ditto'] * 5))
+        out = foes['pkms'][foes['pivot']]
+        expected_next, _ = tool.find_best_foe(mine['pkms'][0], foes['pkms'], env)
+        for target in (out, expected_next):
+            self.assertIsNone(tool.find_best_counter(mine['pkms'], target, env), target['name'])
+
+    def test_after_a_faint_it_sends_in_the_first_pokemon_that_can_come_in(self):
+        """The lead (place 0) went down and its place is to be filled.  It used to be named again; the engine
+        refused (``Cannot switch to exhausted pokemon!``) and the game was aborted."""
+        state = _state_of_alpha()
+        state['my_team']['pkms'][0]['alive'] = False
+        self.assertEqual(self._switch(state, SwitchType.End_turn), {'type': ActionType.Switch, 'item': 1})
+
+    def test_made_to_give_way_inside_a_turn_it_does_not_name_the_pokemon_on_the_field(self):
+        """Roar, U-turn, the Eject Button: the lead is alive and has to give way.  It used to be named."""
+        self.assertEqual(self._switch(_state_of_alpha(), SwitchType.In_turn), {'type': ActionType.Switch, 'item': 1})
+
+    def test_when_nobody_can_come_in_it_names_the_pokemon_on_the_field(self):
+        """Nobody left but the one on the field: there is nothing to hand in that the engine takes (a side with one
+        Pokemon is not asked to switch), and, as RandomPlayer does then, that one is named."""
+        state = _state_of_alpha()
+        for pkm in state['my_team']['pkms'][1:]:
+            pkm['alive'] = False
+        self.assertEqual(self._switch(state, SwitchType.In_turn), {'type': ActionType.Switch, 'item': 0})
+
+    def test_a_common_switch_with_no_counter_does_not_fail(self):
+        """It used to fail on ``None['id']``."""
+        self.assertEqual(self._switch(_state_of_alpha(), SwitchType.Common), {'type': ActionType.Switch, 'item': 1})
+
+    def test_a_switch_with_both_candidates_keeps_its_shares(self):
+        """With a candidate on both sides nothing changes: a common switch takes the counter to the Pokemon out
+        with 0.7 and the counter to the one expected next with 0.3, a forced switch takes whichever there is."""
+        state = _state_of_alpha()
+        mine = state['my_team']['pkms']
+        first, second, both = mine[1], mine[2], []
+        with mock.patch.object(tool, 'find_best_counter', self._counters(first, second)):
+            for seed in range(200):
+                random.seed(seed)
+                got = self._switch(state, SwitchType.Common)['item']
+                random.seed(seed)
+                self.assertEqual(got, random.choices([first, second], [0.7, 0.3])[0]['id'])
+                both.append(got)
+            for kind in (SwitchType.End_turn, SwitchType.In_turn):      # a forced switch takes the counter to the Pokemon out
+                self.assertEqual(self._switch(state, kind), {'type': ActionType.Switch, 'item': 1})
+        self.assertGreater(both.count(1), both.count(2))       # 0.7 against 0.3: each seed decided as above
+        with mock.patch.object(tool, 'find_best_counter', self._counters(None, second)):
+            self.assertEqual(self._switch(state, SwitchType.End_turn), {'type': ActionType.Switch, 'item': 2})
+            self.assertEqual(self._switch(state, SwitchType.In_turn), {'type': ActionType.Switch, 'item': 2})
+
+    def test_a_common_switch_with_one_candidate_takes_it(self):
+        """Only one of the two counters is there.  It used to be drawn with its share against nothing, and to fail
+        when nothing was drawn."""
+        state = _state_of_alpha()
+        first, second = state['my_team']['pkms'][1], state['my_team']['pkms'][2]
+        for counters, place in ((self._counters(first, None), 1), (self._counters(None, second), 2)):
+            with mock.patch.object(tool, 'find_best_counter', counters):
+                for seed in range(20):
+                    random.seed(seed)
+                    self.assertEqual(self._switch(state, SwitchType.Common), {'type': ActionType.Switch, 'item': place})
+
+
+class GamesThatWereAbortedTests(unittest.TestCase):
+    """Games AlphaPlayer against itself through the training environment (preset teams) that were aborted on ``master``
+    before the fix of pending issue 83: AlphaPlayer had to send in a Pokemon, had no counter on its bench, and named a
+    place that could not come in -- three times the one that had just gone down, once the one on the field.  The engine
+    refused, and the game was aborted at the round named here.  Four are of a record of 2,000 such games; the other two
+    were the fixed scenarios ``aborted`` and ``aborted_replacement`` of the equivalence tool.  Now each is played to
+    its end."""
+
+    JOBS = ((602309627, 463, 488, 0, 23), (73104308, 289, 273, 0, 35), (73104308, 273, 289, 1, 63), (484965265, 315, 330, 1, 23),
+            (1, 321, 351, 0, 20), (786918579, 330, 179, 0, 47))
+    # (the seed of the game, the two preset teams, the side that was aborted, the round it was)
+
+    def test_they_are_played_to_their_end(self):
+        from ai.neural.record import play_quietly
+        state = random.getstate()
+        try:
+            for seed, team_a, team_b, side, aborted_in in self.JOBS:
+                game = play_quietly(('AlphaPlayer', 'AlphaPlayer', seed, team_a, team_b, None))
+                self.assertIn(game['outcome'], ('decided', 'timeout'), (seed, team_a, team_b, game['outcome'], game['rounds']))
+                self.assertIsNone(game['aborted_by'], (seed, team_a, team_b, side, aborted_in))
+                self.assertGreater(game['rounds'], aborted_in)
+        finally:
+            random.setstate(state)
 
 
 if __name__ == '__main__':

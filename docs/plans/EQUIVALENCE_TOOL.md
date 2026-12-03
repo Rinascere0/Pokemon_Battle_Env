@@ -51,7 +51,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 - `--games` 是文件里的局数，不是对数。`--mirror` 时队伍成对，一对从两个座位各打一次，同一个种子，各有各的局号；局数必须是偶数。
 - `--teams a,b` 指定两套预置队伍或队伍文件的路径，不指定就按 `ai.neural.collect.make_jobs` 的办法从全部能用的预置里抽：一局的两队来自同一个分级。验证不再抽队伍，打的是记录里存的队伍文本。
-- `--seats` 写法和 `ai.arena.load_player` 一样：`RandomPlayer`、`AlphaPlayer`、`BetaPlayer`、`SmartPlayer`、`GeniusPlayer`、`GeniusPlayer@gambler`（性格）、`GeniusPlayer@shallow`（不做第二层回看）、`net:<检查点>`。
+- `--seats` 写法和 `ai.arena.load_player` 一样：`RandomPlayer`、`AlphaPlayer`、`BetaPlayer`、`SmartPlayer`、`GeniusPlayer`、`GeniusPlayer@gambler`（性格）、`GeniusPlayer@shallow`（不做第二层回看）、`net:<检查点>`，或者 `模块:类`（固定场景里的 `tests.equivalence_seats:NamesTheFaintedOne`）。
 - `--mode ai` 里有策略 AI 的必须给 `--samples`：采样多少次是固定下来的一部分。
 - 记录只写一次，文件已存在就拒绝（`.part` 加链接，写一半的不会留下半个正式文件）。
 - 退出码：0 全部相同，1 有差异，2 记录不能用（另一种格式、截断、缺字段、不是一份记录）。
@@ -191,7 +191,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 引擎变了（伤害系数、少记一条事件、文本、AI 的一个评分、引擎崩溃）能发现，撤回后恢复。
 - 界面样本：每个样本有它该有的东西（特性从记录里读回来核对）；没有认输的那局和 `BattleEnv` 逐点相同，认输的那局到认输那一点为止相同；每次被问之后座位交出的紧跟在询问消息之后；日志的每一行和事件的文本逐条对得上；改一条消息、删一个动作、改一个状态字段、改一步动作，路径报得出；样本文件写错了（没有对局、场景不存在、认输写错、回合里没被问过）明确报错。
 
-固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及已知的失败（AlphaPlayer 交出引擎不收的动作和补位，两局；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限）。
+固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。
 
 ## 10. 没有做的、下一步
 
