@@ -12,7 +12,7 @@
    "rounds": 1,
    "seats": [
     "tests.equivalence_seats:NamesTheFaintedOne",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 1,
    "shows": [
@@ -29,8 +29,8 @@
    ],
    "rounds": 1,
    "seats": [
-    "BetaPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:BetaAsItWas",
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 376493735,
    "shows": [
@@ -48,7 +48,7 @@
    "rounds": 42,
    "seats": [
     "RandomPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 1,
    "shows": [
@@ -67,8 +67,8 @@
    ],
    "rounds": 15,
    "seats": [
-    "AlphaPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas",
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 1,
    "shows": [
@@ -86,8 +86,8 @@
    ],
    "rounds": 32,
    "seats": [
-    "AlphaPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas",
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 1,
    "shows": [
@@ -106,7 +106,7 @@
    "rounds": 18,
    "seats": [
     "RandomPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 2,
    "shows": [
@@ -124,7 +124,7 @@
    ],
    "rounds": 11,
    "seats": [
-    "AlphaPlayer",
+    "tests.equivalence_seats:AlphaAsItWas",
     "RandomPlayer"
    ],
    "seed": 1,
@@ -146,7 +146,7 @@
    "rounds": 16,
    "seats": [
     "RandomPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 1,
    "shows": [
@@ -164,7 +164,7 @@
    ],
    "rounds": 10,
    "seats": [
-    "AlphaPlayer",
+    "tests.equivalence_seats:AlphaAsItWas",
     "RandomPlayer"
    ],
    "seed": 1,
@@ -201,8 +201,8 @@
    ],
    "rounds": 25,
    "seats": [
-    "AlphaPlayer",
-    "AlphaPlayer"
+    "tests.equivalence_seats:AlphaAsItWas",
+    "tests.equivalence_seats:AlphaAsItWas"
    ],
    "seed": 2,
    "shows": [
@@ -270,5 +270,6 @@
    "what": "a switch chosen as the move of a turn (the withdraw event)"
   }
  },
- "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
+ "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got.",
+ "seats": "the Alpha and Beta seats are tests/equivalence_seats.py's AlphaAsItWas and BetaAsItWas: the AIs of today on the scoring they had when these scenarios were chosen (tests/old_ai_scoring.py), so that each game is the one it was chosen for.  Since the main batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a move through the engine's queries and decide differently in about a tenth of the decision points."
 }

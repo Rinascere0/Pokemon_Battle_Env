@@ -19,7 +19,8 @@ What they guard against (all of it was wrong before):
 * ``Freeze-Dry`` was a plain Ice move, in the engine and in the copies of ``calc_type_buff``
   of the old AIs (``lib/tool.py``, ``lib/tool2.py``): its name was compared with ``Freeze
   Dry`` (a space) where the move data says ``Freeze-Dry``, so it was never super effective
-  against Water.
+  against Water.  The old AIs keep no copy since stage 3 of the architecture refactor: they
+  rate a move through ``engine/queries.py``, and the two tests of them ask their ``calc_dmg``.
 * A cured status was announced with its code (``brn was cured!``).
 * ``Future Sight`` ended the game when it was aimed at a Pokemon still on its first stint
   on the field: ``Pokemon.future`` was set only by ``reset()``, which runs when a Pokemon
@@ -110,6 +111,35 @@ def _switch(g, to, foe_move):
     return _play(g)
 
 
+_OLD_AI_BATTLE = None
+
+
+def _rated_by_the_old_ais(types, key, roost=0):
+    """``(what Alpha rates it at, what Beta rates it at)``: the move ``key`` of the move table against a Pokemon of
+    ``types`` that holds nothing a rule reads and has Roost up (``roost`` 1) or not, on the observation of
+    Hawlucha against Tangrowth.  The old AIs keep no copy of the type chart since stage 3 of the architecture
+    refactor: they rate a move through ``engine/queries.py``, over views of an observation (``lib/views.py``), so
+    they are asked on a real one.  The user is Hawlucha, with neither an item nor an ability that goes by the
+    type effectiveness.  Beta works from a set it guesses for the other side (the usage statistics): one is
+    written in by hand."""
+    global _OLD_AI_BATTLE
+    if _OLD_AI_BATTLE is None:
+        _OLD_AI_BATTLE = _battle(HAWLUCHA, TANGROWTH)
+    state = _OLD_AI_BATTLE.get_state(0)
+    user = state['my_team']['pkms'][state['my_team']['pivot']]
+    shown = state['foe_team']['pkms'][state['foe_team']['pivot']]
+    env = state['env']
+
+    def target():
+        return dict(shown, type=list(types), vstatus=dict(shown['vstatus'], roost=roost), ability='Natural Cure')
+
+    by_beta = target()
+    tool2.calc_stats(by_beta, {'ability': 'Natural Cure', 'item': 'Leftovers', 'nature': 'Modest',
+                               'spread': {'hp': 252, 'atk': 0, 'def': 0, 'spa': 0, 'spd': 252, 'spe': 0}, 'moves': {}}, env)
+    with contextlib.redirect_stdout(io.StringIO()):
+        return tool.calc_dmg(user, target(), Moves[key], env), tool2.calc_dmg(user, by_beta, Moves[key], env)
+
+
 class FlyingPressTests(unittest.TestCase):
     """Flying Press is a Fighting move that counts as a Flying move for the type effectiveness."""
 
@@ -137,14 +167,20 @@ class FlyingPressTests(unittest.TestCase):
             self.assertEqual(_lost(g), 0, move)
             self.assertTrue(_mentions(lines, "didn't effect"), move)
 
-    def test_the_helpers_of_the_old_ai_agree(self):
-        """lib.tool and lib.tool2 keep a copy of calc_type_buff for their dict-shaped Pokemon."""
-        grass = {'type': ['Grass'], 'vstatus': {'roost': 0}}      # Flying is super effective, Fighting is not
-        ghost = {'type': ['Ghost'], 'vstatus': {}}
-        for calc_type_buff in (tool.calc_type_buff, tool2.calc_type_buff):
-            self.assertEqual(calc_type_buff(Moves['crosschop'], grass), 1)
-            self.assertEqual(calc_type_buff(Moves['flyingpress'], grass), 2)
-            self.assertEqual(calc_type_buff(Moves['flyingpress'], ghost), 0)
+    def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
+        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        since they ask the engine: Flying Press is rated as Fighting and as Flying, and Roost takes the Flying
+        type of the target away."""
+        water = _rated_by_the_old_ais(('Water',), 'flyingpress')             # neutral, as Fighting and as Flying
+        for alpha, beta in zip(_rated_by_the_old_ais(('Grass',), 'crosschop'), water):
+            self.assertAlmostEqual(alpha, beta)                              # Flying is super effective, Fighting is not
+        for alpha, beta in zip(_rated_by_the_old_ais(('Grass',), 'flyingpress'), water):
+            self.assertAlmostEqual(alpha, 2 * beta)
+        self.assertEqual(_rated_by_the_old_ais(('Ghost',), 'flyingpress'), (0, 0))
+        for alpha, beta in zip(_rated_by_the_old_ais(('Grass', 'Flying'), 'flyingpress'), water):
+            self.assertAlmostEqual(alpha, beta)                              # super effective, and not very
+        for alpha, beta in zip(_rated_by_the_old_ais(('Grass', 'Flying'), 'flyingpress', roost=1), water):
+            self.assertAlmostEqual(alpha, 2 * beta)                          # roosting: no Flying to resist
 
 
 class FreezeDryTests(unittest.TestCase):
@@ -169,15 +205,13 @@ class FreezeDryTests(unittest.TestCase):
             lines = _turn(g, 'Freeze-Dry', 'Haze')
         self.assertTrue(_mentions(lines, "It's super effective!"))
 
-    def test_the_helpers_of_the_old_ai_agree(self):
-        """lib.tool and lib.tool2 keep a copy of calc_type_buff for their dict-shaped Pokemon."""
-        water = {'type': ['Water'], 'vstatus': {}}
-        grass = {'type': ['Grass'], 'vstatus': {}}
-        fire = {'type': ['Fire'], 'vstatus': {}}
-        for calc_type_buff in (tool.calc_type_buff, tool2.calc_type_buff):
-            self.assertEqual(calc_type_buff(Moves['freezedry'], water), 2)       # a half, four times
-            self.assertEqual(calc_type_buff(Moves['freezedry'], grass), 2)       # Ice as usual
-            self.assertEqual(calc_type_buff(Moves['freezedry'], fire), 0.5)
+    def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
+        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        since they ask the engine: Freeze-Dry against Water is a half, four times."""
+        electric = _rated_by_the_old_ais(('Electric',), 'freezedry')         # Ice as Ice
+        for types, times in ((('Water',), 2), (('Grass',), 2), (('Fire',), 0.5)):
+            for alpha, beta in zip(_rated_by_the_old_ais(types, 'freezedry'), electric):
+                self.assertAlmostEqual(alpha, times * beta, types)
 
 
 class RageTests(unittest.TestCase):
