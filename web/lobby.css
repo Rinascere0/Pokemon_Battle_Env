@@ -1,0 +1,305 @@
+/* The lobby in a browser: a port of ui/lobby.py and of its style sheet (main/setup_theme.py,
+   lobby_stylesheet()), rule for rule.  The sizes are the constants at the top of ui/lobby.py:
+   the header 64 high, the status bar 36, the page head 56, the sidebar 248 wide and folded into
+   an icon bar of 64.
+
+   Three bands: the header, the body, the status bar.  The body is the sidebar (a rounded card
+   in the margin round the main area, 24 from it) beside the main area (the page head over the
+   pages).  The battle centre is the set-up dialog built into the page: it brings its own style
+   sheet (setup.css, ".setup-embedded" at its end), as on the desktop.
+
+   The theme is the dialog's ("Midnight Arena"); its tokens are declared here again, for the
+   lobby is not inside the dialog.  Qt counts a widget's border and padding inside its size; so
+   does box-sizing: border-box. */
+
+#lobby {
+  --bg: #111722;               /* the window */
+  --surface: #1B2230;          /* the sidebar */
+  --card: #252D3B;             /* the quick area and its controls */
+  --workspace: #151F2E;        /* the main area's empty page (the lobby's own) */
+  --selected: #304467;         /* the row of the navigation that is on (the lobby's own) */
+  --border: #354052;
+  --accent: #729FF2;
+  --ink: #E6EBF4;
+  --muted: #96A2B5;
+  --hover: #304057;
+  --success: #64C69A;
+  --danger: #DC7079;
+  --special: #AD91E9;
+  --primary: #3558D6;
+  --primary-hover: #4568E8;
+  --primary-pressed: #2F4CB8;
+  --fonts: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+           "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr) 36px;
+  background-color: var(--bg);
+  color: var(--ink);
+  font: 14px/1.4 var(--fonts);
+}
+#lobby *, #lobby *::before, #lobby *::after { box-sizing: border-box; }
+#lobby h1, #lobby h2, #lobby p { margin: 0; }
+#lobby :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lb-icon { flex: none; display: inline-flex; line-height: 0; color: var(--muted); }   /* the icon takes its own colour, as on the desktop */
+.lb-icon svg { display: block; }
+
+/* ---- the header and the status bar ------------------------------------------------------- */
+
+.lb-header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--border);
+}
+.lb-mark { width: 32px; height: 32px; display: block; }
+.lb-brand { font-size: 17px; font-weight: 700; white-space: nowrap; }
+.lb-badge {
+  margin-left: auto; padding: 3px 12px; white-space: nowrap;
+  color: var(--special); background-color: rgba(173, 145, 233, 0.12);
+  border: 1px solid rgba(173, 145, 233, 0.4); border-radius: 11px;
+  font-size: 12px; font-weight: 600;
+}
+
+.lb-status {
+  display: flex; align-items: center; gap: 20px;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--border);
+}
+.lb-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background-color: var(--success); }
+.lb-dot[data-bad="true"] { background-color: var(--danger); }
+.lb-fact { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-fact[data-bad="true"] { color: #F0A3AA; }
+.lb-space { flex: 1 1 auto; }
+
+/* ---- the body: the sidebar beside the main area ------------------------------------------- */
+
+.lb-body {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 24px; min-height: 0;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+}
+.lb-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.lb-sidebar {
+  display: flex; flex-direction: column; gap: 20px; width: 248px; padding: 12px; min-height: 0;
+  overflow-y: auto; scrollbar-width: none;          /* a window too short for it: it scrolls, and nothing shows */
+  background-color: var(--surface); border-radius: 10px;
+}
+.lb-sidebar::-webkit-scrollbar { display: none; }
+
+/* the quick area: what the battle centre holds, in short */
+.lb-quick {
+  flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  background-color: var(--card); border-radius: 10px;
+}
+.lb-quick-title { font-size: 14px; font-weight: 600; }
+.lb-mode {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 3px;
+  background-color: var(--bg); border-radius: 9px;
+}
+.lb-segment { height: 34px; padding: 0 2px; border-radius: 6px; color: var(--ink); font-family: var(--fonts); font-size: 13px; white-space: nowrap; }
+.lb-segment:hover:enabled { background-color: var(--hover); }
+.lb-segment[aria-pressed="true"] { color: #FFFFFF; background-color: var(--primary); font-weight: 600; }
+.lb-segment:disabled { color: rgba(150, 162, 181, 0.55); }
+
+.lb-pick { display: contents; }                  /* a rule and its combo box: no box unless the screen is short and wide (below) */
+.lb-label { color: var(--muted); font-size: 12px; }
+.lb-combo { position: relative; display: block; }
+.lb-combo select {
+  display: block; width: 100%; height: 38px; padding: 0 30px 0 10px;
+  appearance: none; -webkit-appearance: none; outline: none; cursor: default;
+  color: var(--ink); background-color: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+  font-family: var(--fonts); font-size: 13px; text-overflow: ellipsis;
+}
+.lb-combo select:hover { border-color: #42526A; }
+.lb-combo select:focus { border-color: var(--accent); }
+/* the list of a combo box is a box of its own: it takes nothing of the page unless told */
+.lb-combo select option, .lb-combo select optgroup {
+  background-color: var(--surface); color: var(--ink); font-family: var(--fonts); font-size: 13px;
+}
+.lb-combo .lb-icon { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--ink); pointer-events: none; }
+
+/* what is not the default about the set-up, or what keeps a battle from starting: a chip a line */
+.lb-chips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.lb-chips:empty { display: none; }
+.lb-chip {
+  max-width: 100%; height: 22px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--muted); background-color: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  font-family: var(--fonts); font-size: 12px; line-height: 20px; text-align: left;
+}
+.lb-chip[data-tone="bad"] { color: #F0A3AA; background-color: rgba(220, 112, 121, 0.13); border-color: rgba(220, 112, 121, 0.55); }
+button.lb-chip { cursor: pointer; }
+button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
+
+.lb-primary {
+  height: 40px; padding: 0 16px; white-space: nowrap;
+  color: #FFFFFF; background-color: var(--primary); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 7px;
+  font-family: var(--fonts); font-size: 14px; font-weight: 600;
+}
+.lb-primary:hover:enabled { background-color: var(--primary-hover); border-color: rgba(255, 255, 255, 0.38); }
+.lb-primary:active:enabled { background-color: var(--primary-pressed); }
+.lb-primary:disabled { color: rgba(230, 235, 244, 0.4); background-color: #2A3347; border-color: var(--border); }
+.lb-more {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; padding: 4px 2px;
+  color: var(--accent); font-family: var(--fonts); font-size: 13px; white-space: nowrap;
+}
+.lb-more .lb-icon { color: inherit; }
+.lb-more:hover { color: var(--ink); }
+
+/* the navigation: three rows; the fold under them */
+.lb-nav { display: flex; flex-direction: column; gap: 4px; }
+.lb-nav-item {
+  position: relative; display: flex; align-items: center; height: 40px; padding: 0 12px 0 42px;
+  border: 1px solid transparent; border-radius: 8px;
+  color: var(--ink); font-family: var(--fonts); font-size: 14px; text-align: left; white-space: nowrap;
+}
+.lb-nav-item .lb-icon { position: absolute; left: 12px; }
+.lb-nav-item:hover { background-color: var(--hover); }
+.lb-nav-item:hover .lb-icon { color: var(--ink); }
+.lb-nav-item[aria-pressed="true"] { color: #FFFFFF; background-color: var(--selected); font-weight: 600; }
+.lb-nav-item[aria-pressed="true"] .lb-icon { color: #FFFFFF; }
+.lb-nav-item:focus-visible { border-color: var(--accent); }
+
+.lb-collapse {
+  position: relative; align-self: flex-start; display: flex; align-items: center; height: 32px; margin-top: auto; padding: 0 8px 0 26px;
+  color: var(--muted); font-family: var(--fonts); font-size: 12px; text-align: left; white-space: nowrap;
+}
+.lb-collapse .lb-icon { position: absolute; left: 8px; }
+.lb-collapse:hover, .lb-collapse:hover .lb-icon { color: var(--ink); }
+
+/* the quick area folded: one icon that unfolds the sidebar; it does not start a battle */
+.lb-rail { display: none; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 8px; background-color: var(--card); }
+.lb-rail .lb-icon { color: var(--ink); }
+.lb-rail:hover { background-color: var(--hover); }
+
+.lobby[data-collapsed="true"] .lb-sidebar { width: 64px; padding: 6px; gap: 12px; align-items: center; }
+.lobby[data-collapsed="true"] .lb-quick,
+.lobby[data-collapsed="true"] .lb-text { display: none; }
+.lobby[data-collapsed="true"] .lb-nav { gap: 6px; }
+.lobby[data-collapsed="true"] .lb-nav-item { width: 40px; padding: 0; justify-content: center; }
+.lobby[data-collapsed="true"] .lb-nav-item .lb-icon { position: static; }
+.lobby[data-collapsed="true"] .lb-rail { display: grid; }
+.lobby[data-collapsed="true"] .lb-collapse { padding: 6px 0; }
+.lobby[data-collapsed="true"] .lb-collapse .lb-icon { position: static; }
+
+/* ---- the main area: the page head over the pages ------------------------------------------ */
+
+.lb-head { flex: none; display: flex; align-items: baseline; gap: 24px; height: 56px; padding: 8px 0 12px; }
+.lb-title { font-size: 24px; font-weight: 600; line-height: 1.25; }
+.lb-eyebrow { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; white-space: nowrap; }
+.lb-pages { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+
+/* the lobby's own page: empty, and it says so */
+.lb-workspace {
+  flex: 1 1 auto; display: grid; place-content: center; gap: 6px; padding: 24px; text-align: center;
+  background-color: var(--workspace); border: 1px solid var(--border); border-radius: 8px;
+}
+.lb-home-title { color: var(--muted); font-size: 24px; font-weight: 600; }
+.lb-home-hint { color: var(--muted); font-size: 14px; }
+
+/* the battle centre: the set-up dialog built into the page (setup.css, ".setup-embedded"); it
+   scrolls inside where the page is smaller than the dialog, and its footer stays where it is */
+.lb-center { flex: 1 1 auto; min-height: 0; }
+
+/* ============================================================================================
+   A phone, or any screen without room for the desk's lobby: under 960 × 560, where the battle
+   window changes too (client.css, "A phone").  The header is 48 high; the quick area is a card
+   as wide as the page (640 at most), on top of the main area, and the body scrolls; the
+   navigation is a row of three tabs at the bottom; the status bar is one line (24) with whether
+   the art is there, and on the right whether the server has online play.  The battle centre
+   keeps the page to itself: no quick card there, the body does not scroll, and the set-up's
+   footer (its Start) stays above the tabs.
+   ============================================================================================ */
+
+@media (max-width: 959px), (max-height: 559px) {
+  #lobby { grid-template-rows: 48px minmax(0, 1fr) 24px calc(56px + env(safe-area-inset-bottom, 0px)); }
+  .lb-header {
+    gap: 8px;
+    padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  }
+  .lb-mark { width: 26px; height: 26px; }
+  .lb-brand { font-size: 15px; }
+  .lb-badge { padding: 2px 10px; font-size: 11px; }
+
+  /* the body is one column and scrolls: the quick area, then the main area.  The sidebar is no
+     box of its own here: its parts are laid out in the body.  (The fold is nothing on a phone:
+     the quick area is always there, on the page that has it.) */
+  #lobby .lb-body {
+    display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    padding: 12px max(12px, env(safe-area-inset-right, 0px)) 16px max(12px, env(safe-area-inset-left, 0px));
+  }
+  #lobby .lb-sidebar { display: contents; }
+  .lb-rail, .lb-collapse { display: none; }
+  #lobby .lb-text { display: inline; }
+  #lobby .lb-quick { display: flex; max-width: 640px; width: 100%; margin: 0 auto 12px; align-self: center; }
+  #lobby .lb-main { display: block; flex: none; width: 100%; max-width: 640px; align-self: center; }
+  .lb-head { height: auto; padding: 2px 0 8px; gap: 16px; }
+  .lb-title { font-size: 20px; }
+  .lb-workspace { min-height: 200px; padding: 16px 12px; }
+
+  /* the battle centre: the quick card is not on this page, and the set-up fills what is left */
+  #lobby[data-page="center"] .lb-body { overflow: hidden; padding-bottom: 0; }
+  #lobby[data-page="center"] .lb-quick { display: none; }        /* whatever the fold: this page keeps the room for the set-up */
+  #lobby[data-page="center"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  #lobby[data-page="center"] .lb-head { flex: none; }
+  #lobby[data-page="center"] .lb-pages { flex: 1 1 auto; min-height: 0; }
+
+  /* the status bar: one line.  The fact about the art is elided where it is long: all of it is
+     in its tool tip.  The presets are not counted here. */
+  .lb-status { gap: 8px; }
+  .lb-fact { font-size: 11px; }
+  .lb-presets { display: none; }
+
+  /* the navigation: three tabs at the bottom, under the status bar */
+  #lobby .lb-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 0;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));      /* the line on top is inside the 56 */
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
+    background-color: var(--surface); border-top: 1px solid var(--border);
+  }
+  #lobby .lb-nav-item {
+    width: auto; height: auto; padding: 0 2px; flex-direction: column; justify-content: center; gap: 2px;
+    border: 0; border-radius: 0; color: var(--muted); font-size: 12px; text-align: center;
+  }
+  #lobby .lb-nav-item .lb-icon { position: static; width: 22px; height: 22px; color: inherit; }
+  #lobby .lb-nav-item .lb-icon svg { width: 22px; height: 22px; }
+  #lobby .lb-nav-item:hover { background-color: transparent; }
+  #lobby .lb-nav-item[aria-pressed="true"] { color: var(--accent); background-color: transparent; }
+}
+
+/* ============================================================================================
+   A phone on its side, or any screen short and wide (under 560 high, 600 wide or more): the
+   room is sideways.  The page head is left out, as the set-up leaves out its own title on a
+   screen that short; nothing is capped at 640; and the quick area is two columns wide, so that
+   Start is in sight without scrolling: the chips beside the title, the rule beside the team,
+   Start beside the way into more.  720 wide or more, the set-up of the battle centre keeps the
+   two columns of its own layout for a short screen (the end of setup.css), whatever the page's
+   width.
+   ============================================================================================ */
+
+@media (max-height: 559px) and (min-width: 600px) {
+  #lobby .lb-head { display: none; }
+  #lobby .lb-quick, #lobby .lb-main { max-width: none; }
+  /* the rows: the title and the chips, the mode, the two picks, Start and the way into more */
+  #lobby .lb-quick {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px 12px;
+  }
+  #lobby .lb-quick-title { grid-area: 1 / 1; justify-self: start; }
+  #lobby .lb-chips { grid-area: 1 / 2; justify-self: start; align-self: center; }
+  #lobby .lb-mode { grid-area: 2 / 1 / auto / -1; }
+  #lobby .lb-quick > :nth-child(3) { grid-area: 3 / 1; }
+  #lobby .lb-quick > :nth-child(4) { grid-area: 3 / 2; }
+  #lobby .lb-primary { grid-area: 4 / 1; }
+  #lobby .lb-more { grid-area: 4 / 2; justify-self: start; align-self: center; }
+  #lobby .lb-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+}
+
+/* what is pressed on a phone is at least 44 high: the quick area's controls, in its card */
+@media (pointer: coarse) and (max-width: 959px) {
+  .lb-segment, .lb-combo select { height: 44px; }
+  .lb-primary { height: 48px; }
+  .lb-more { min-height: 44px; }
+  .lb-chip { min-height: 32px; }
+  button.lb-chip { min-height: 44px; }
+}

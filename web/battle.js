@@ -324,17 +324,23 @@
         // online the opponent is a person: there is no level to choose
         return PBE.dialogs.team_setup({choose_opponent: false}).then(function (setup) {
           if (setup === null || setup.team === null) return;
-          self.client.set_pending_team_choice(setup.team);
-          self.client.connect_to_server(info.host, info.port, info.username, info.password);
-          // the connection is asynchronous: show a pending state until it opens or fails
-          self.connect_button.textContent = 'Connecting...';
-          self.connect_button.disabled = true;
+          self.go_online(setup.team, info);
         });
       });
     } else {
       this.client.disconnect_from_server();
       this.connect_button.textContent = 'Connect';
     }
+  };
+
+  ClientUI.prototype.go_online = function (team, info) {
+    // Connect to the game server with a team set up elsewhere (the window's Connect asks for
+    // it; the lobby, app.js, brings its own) and a login of {host, port, username, password}.
+    this.client.set_pending_team_choice(team);
+    this.client.connect_to_server(info.host, info.port, info.username, info.password);
+    // the connection is asynchronous: show a pending state until it opens or fails
+    this.connect_button.textContent = 'Connecting...';
+    this.connect_button.disabled = true;
   };
 
   ClientUI.prototype._on_socket_connected = function () {
@@ -485,9 +491,12 @@
     var stage = byId('stage');
     this.root = byId('window');
     stage.classList.remove('hidden');
-    byId('menu').classList.add('hidden');
+    byId('lobby').classList.add('hidden');
     root.document.title = 'Pokémon Battle Env';
 
+    // the page's own button: the desktop client's window has no lobby to go back to
+    this.lobby_button = byId('lobby_button');
+    this.lobby_button.onclick = function () { if (PBE.app) PBE.app.leave_battle(); };
     this.connect_button = byId('connect_button');
     this.connect_button.onclick = function () { self.toggle_connection(); };
     this.connect_button.classList.toggle('hidden', !this.online);   // setVisible(self.online)
@@ -614,14 +623,6 @@
   ClientUI.prototype._switch_click = function (item) {
     var self = this;
     return function () { self.send_action(ACTION.Switch, item); };
-  };
-
-  ClientUI.prototype.ask_battle_setup = function () {
-    // The setup dialog before a battle: the team, and against the computer how strong the
-    // opponent is.  Null when the dialog was cancelled or gave no team.
-    return PBE.dialogs.team_setup({choose_opponent: true}).then(function (setup) {
-      return setup !== null && setup.team !== null ? setup : null;
-    });
   };
 
   ClientUI.prototype.apply_setup = function (setup) {

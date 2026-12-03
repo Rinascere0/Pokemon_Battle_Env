@@ -1,50 +1,8 @@
-/* Around the battle window: what run.py asks before a window opens, and the dialogs the
-   client opens from it (main/login_diag.py, QMessageBox).  They are Qt's own windows, not
-   styled by the battle window: system colours.  The battle setup dialog, which has a look of
-   its own, is in setup.css (with its rules for a phone); the rules here for a phone are at
-   the end. */
-
-/* ---- the mode menu: what run.py prints in a terminal before it opens a window --------- */
-.menu {
-  position: fixed;
-  left: 0; top: 0; right: 0; bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.menu-card {
-  width: 480px;
-  padding: 22px 26px 18px;
-  background: #161822;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  color: #d8dce8;
-}
-.menu-head {
-  display: flex;
-  align-items: center;
-  margin-bottom: 18px;
-  color: #f2f5ff;
-  font: 600 var(--pt-15) var(--accent);
-  letter-spacing: 0.03em;
-}
-.menu-head img { width: 26px; height: 26px; margin-right: 10px; }
-.mode {
-  display: block;
-  width: 100%;
-  margin-bottom: 6px;
-  padding: 9px 14px;
-  text-align: left;
-  font: var(--pt-12) var(--mono);
-  color: #d8dce8;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-}
-.mode:hover:enabled { background: rgba(52, 56, 72, 0.9); border-color: rgba(120, 160, 255, 0.35); }
-.mode:disabled { color: rgba(216, 220, 232, 0.35); }
-.mode small { font: var(--pt-9) var(--ui); color: rgba(160, 166, 190, 0.85); margin-left: 8px; }
-.menu-prompt { margin-top: 10px; font: var(--pt-11) var(--mono); color: rgba(160, 166, 190, 0.85); }
-#menu-key { display: inline-block; width: 9px; border-bottom: 2px solid rgba(216, 220, 232, 0.9); height: 14px; vertical-align: baseline; }
+/* Around the battle window: the dialogs the client opens from it (main/login_diag.py,
+   QMessageBox) and the file picker, and the tool tips.  The dialogs are Qt's own windows, not
+   styled by the battle window: system colours.  The lobby (what run.py opens) is in lobby.css;
+   the battle setup dialog, which has a look of its own, is in setup.css (with its rules for a
+   phone); the rules here for a phone are at the end. */
 
 /* ---- tooltips: QToolTip ------------------------------------------------------------- */
 .tooltip {
@@ -143,17 +101,10 @@
 .q-file-input { margin: 4px 0 2px; width: 100%; }
 
 /* ============================================================================================
-   A phone.  The menu keeps to the width of the screen; a dialog keeps to what is left of the
-   screen (the keyboard may have taken its lower part: dialogs.js sizes .dialog-wrap to what
-   is visible) and its body scrolls; what is typed in is 16px, the size a phone does not zoom
-   in on; what is pressed is at least 44px.
+   A phone.  A dialog keeps to what is left of the screen (the keyboard may have taken its
+   lower part: dialogs.js sizes .dialog-wrap to what is visible) and its body scrolls; what is
+   typed in is 16px, the size a phone does not zoom in on; what is pressed is at least 44px.
    ============================================================================================ */
-
-@media (max-width: 540px) {
-  .menu-card { width: auto; max-width: calc(100vw - 24px); padding: 18px 18px 14px; }
-  .mode { min-height: 48px; padding: 12px 14px; font: var(--pt-12) var(--mono); }
-  .menu-prompt { font: var(--pt-11) var(--mono); }
-}
 
 @media (max-width: 540px), (max-height: 560px) {
   .dialog-wrap { padding: 6px; }

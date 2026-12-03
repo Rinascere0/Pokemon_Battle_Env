@@ -5,9 +5,13 @@
 
    The dialog is two columns on a screen that has room for it (1080 × 760, never less than
    900 × 640 where the screen has it, never more than the screen).  On a phone (the last
-   section) it is the whole screen in one column, and its footer stays in reach. */
+   section) it is the whole screen in one column, and its footer stays in reach.
 
-.dialog.setup {
+   The scope of the theme is the element of the class ``setup``: the box of the dialog
+   (``.dialog.setup``), or the page of the lobby the set-up is built into
+   (``.setup.setup-embedded``, set by lobby.js; its own rules are at the end). */
+
+.setup {
   --bg: #111722;               /* the window */
   --surface: #1B2230;          /* panels */
   --card: #252D3B;             /* cards and controls */
@@ -24,19 +28,21 @@
   --fonts: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
            "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
   --mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+  color: var(--ink);
+  background-color: var(--bg);
+  border-color: #2C3850;
+  font: var(--pt-10) var(--fonts);
+}
+.dialog.setup {
   width: min(1080px, max(900px, 100vw - 24px), 100vw - 8px);          /* QDialog#SetupRoot, _place() */
   height: min(789px, max(669px, 100vh - 24px));                       /* 760 (640) and the window's title bar */
   max-width: 100%;
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  color: var(--ink);
-  background-color: var(--bg);
-  border-color: #2C3850;
-  font: var(--pt-10) var(--fonts);
 }
 
-.dialog.setup *, .dialog.setup *::before, .dialog.setup *::after { box-sizing: border-box; }
+.setup *, .setup *::before, .setup *::after { box-sizing: border-box; }
 /* the window's title bar, in the dialog's own colours (the desktop's is the system's) */
 .dialog.setup .dialog-title {
   flex: none; color: var(--ink); background-color: #0D121B; border-bottom: 1px solid var(--line);
@@ -45,10 +51,10 @@
 .dialog.setup .dialog-title .close { color: var(--muted); }
 .dialog.setup .dialog-title .close:hover { background-color: #C42B1C; color: #FFFFFF; }
 .dialog.setup .dialog-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 0; }
-.dialog.setup .hidden { display: none !important; }
-.dialog.setup .su-art { flex: none; display: inline-flex; align-items: center; line-height: 0; }
-.dialog.setup .su-art svg { display: block; }
-.dialog.setup :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.setup .hidden { display: none !important; }
+.setup .su-art { flex: none; display: inline-flex; align-items: center; line-height: 0; }
+.setup .su-art svg { display: block; }
+.setup :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .setup-root { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
 
@@ -79,7 +85,7 @@
 
 /* ---- buttons ---------------------------------------------------------------------------- */
 
-.dialog.setup button { cursor: default; touch-action: manipulation; user-select: none; }
+.setup button { cursor: default; touch-action: manipulation; user-select: none; }
 .su-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 5px 14px; border: 1px solid var(--line); border-radius: 7px;
@@ -185,8 +191,8 @@
 
 .list-stack { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
 .preset-list {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-  scrollbar-color: #3B475C transparent;
+  flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: #3B475C transparent;                 /* min-width: the list is never as wide as its longest row */
 }
 .preset-list::-webkit-scrollbar { width: 10px; }
 .preset-list::-webkit-scrollbar-thumb { background: #3B475C; border-radius: 3px; min-height: 28px; }
@@ -403,10 +409,10 @@
    ============================================================================================ */
 
 @media (max-width: 719px) {
-  .dialog.setup {
-    width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+  .setup {
     --fonts: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   }
+  .dialog.setup { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
   .dialog.setup .dialog-title { height: 40px; padding: 0 6px 0 12px; font: 600 15px var(--fonts); }
   .dialog.setup .dialog-title .close { width: 44px; height: 40px; font: 16px var(--fonts); }
   .setup-root { font: var(--pt-11) var(--fonts); }
@@ -560,6 +566,46 @@
   .preset-list { overflow: visible; }
   .summary-chip, .foot-space { display: none; }
   .foot-status { display: block; flex: 1 1 0; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+}
+
+/* ============================================================================================
+   The set-up built into a page of the lobby (lobby.js: the battle centre), not a dialog of
+   its own: as tall and as wide as the page, with no title bar, and its footer where the hand
+   is.  Where the page is narrower than the dialog's least (900: a window between 960 and 1200
+   wide with the sidebar unfolded) it is laid out in one column as on a phone, but written as
+   on a desk: the rules, the opponent and the source, the page of the source, the preview,
+   and the whole body scrolls.
+   ============================================================================================ */
+
+.setup.setup-embedded {
+  container-type: inline-size;                 /* what follows asks for the page's own width */
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+}
+@container (max-width: 899px) {
+  .setup-body { flex: none; flex-direction: column; gap: 8px; padding: 8px 12px 12px; min-height: 0; }
+  .side-panel { width: auto; }
+  .setup-main { flex: none; }
+  .pages { flex: none; }
+  .page.on { max-height: 40vh; min-height: 180px; }
+  .page-random { max-height: none; }
+}
+@container (max-width: 719px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* A screen short and wide (a phone on its side: the rule "A screen too short for the design"
+   above, by the window and not by the page): the set-up keeps the two columns of its own
+   layout for that, whatever the page's width, and its page of the source is not cut short, for
+   the list is not a scroll of its own there: the whole body is the one that scrolls. */
+@media (max-height: 559px) and (min-width: 720px) {
+  .setup.setup-embedded .setup-body { flex-direction: row; gap: 12px; }
+  .setup.setup-embedded .side-panel { width: 232px; }
+  .setup.setup-embedded .setup-main { flex: 1 1 auto; }
+  .setup.setup-embedded .page.on { max-height: none; min-height: 0; }
+}
+@media (max-height: 559px) and (min-width: 1000px) {
+  .setup.setup-embedded .setup-body { gap: 16px; }
+  .setup.setup-embedded .side-panel { width: 280px; }
 }
 
 /* ============================================================================================

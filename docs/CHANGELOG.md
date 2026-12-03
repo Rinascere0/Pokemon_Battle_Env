@@ -96,6 +96,18 @@
 - 顺带：归档模型修复前后的对局里有 3 局中止，是待修清单第 83 条（AlphaPlayer 被迫换人时换到已经倒下的 0 号位），已经在清单上，没有修。
 - 没有验证的：Windows；没有在窗口、网页和联机里人工打一局（客户端收到的消息逐处比过，只有声明的几处不同）。
 
+### #50 — The lobby: python run.py opens a lobby, and a battle and the replay start from it (stage 1, desktop)
+
+**`python run.py` 不再在终端里问 0–3，而是打开大厅：顶栏、侧栏（快捷对战、导航）、主工作区（大厅、对战中心两页）和状态栏。人机对战和回放从大厅开，开局时大厅藏起来，关掉对战窗口回到大厅，配置还在。`python run.py --menu` 还是终端菜单**（新功能，是 [`plans/LOBBY_DESIGN.md`](plans/LOBBY_DESIGN.md) 的阶段 1：桌面上的一半；联机的入口、网页的大厅和最终验收是后面的阶段）
+
+- 怎么用：`python run.py` 进大厅；侧栏的"快捷对战"里选模式、分级、队伍，点"开始对战"；要挑全部预置、粘贴或导入队伍、换对手强度，进"对战中心"（就是原来的对战设置对话框，内嵌成一页），两处是同一份配置，哪一处改了另一处跟着变。`python run.py --menu` 是终端菜单，0（AI 对 AI）只在那里。
+- 改了什么：新 `ui/lobby.py`（`LobbyWindow`，和只在关闭事件里告诉大厅的 `BattleWindow`）、`tests/test_ui_lobby.py`；`main/team_selection.py` 的 `TeamSelectionDialog` 多一个 `embedded` 用法（没有标题栏和取消，开始按钮发信号不走 `accept()`，按模式显示或收起"AI 对手"，多一个 `changed` 通知）；`main/setup_theme.py` 多两个 token（`workspace`、`selected`）、七个图标和大厅的样式表；`main/client.py` 多 `run_client_lobby()`；`run.py` 不带参数进大厅。对战窗口、引擎、服务器没有动。
+- 和方案不一样的地方七条，记在方案第 14 节"阶段 1 的记录"（通知合成一个信号；图标七个；对战中心里对话框的最小宽度是 890；样式表给大厅自己的控件写了一条字体基准规则，等等）。
+- 怎样确认：新用例 38 个（`tests/test_ui_lobby.py` 33 个，`tests/test_ui_setup.py` 的 `EmbeddedDialogTests` 5 个），在改动之前的代码上都失败；界面和联机服务器的十个模块 318 个通过；从大厅开局用真实的对局线程验过（队伍、对手强度和界面上一致，关掉窗口回来能再开）；`python run.py`、`python run.py --menu` 的 1、2、3 离屏起得来。1440×900 三种状态的截图和方案里的图 1、2、4 对过，1024×640 下量了对战中心的滚动。
+- 留给后面阶段的：联机的入口（这时那一段是灰的）；网页的大厅；Tab 顺序；从对战窗口的"再战"改了队伍回到大厅后，内嵌的对话框重读设置；L2 的最终门禁和文档。
+- 没有验证的：Windows 上的观感和高 DPI。
+- 补记：这一条是合并以后补的。草稿 PR 在阶段 2 开工之前就合进了 `master`（`884f761`，2026-12-03 22:25），当时条目还没有写；按规则它属于 #50，所以记在这里，和阶段 2 的改动进同一个 PR。
+
 ### #49 — Every step of a Battle answers a Transition: the events of the step (phase 3d of the refactor)
 
 **`Battle` 的每一步（`start`、`step`、`served`、`next_round`）答一个 `Transition`：这一步引擎说了什么、现在等哪个请求、终局的结果；在日志里的位置由 `Battle` 自己记，训练环境的 `events` 从它来**（纯结构改动；架构重构阶段 3d；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）

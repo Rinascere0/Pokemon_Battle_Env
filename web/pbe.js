@@ -276,8 +276,9 @@
     tip.style.top = top + 'px';
     if (tipGone) clearTimeout(tipGone);
     tipGone = setTimeout(hideTip, STAYS);
-    // the setup dialog styles its own tooltips (dark): showTipFor's el is the target
-    tip.classList.toggle('dark', !!el.closest('.dialog.setup'));
+    // the setup dialog styles its own tooltips (dark): showTipFor's el is the target.  The
+    // class setup is the theme's scope: the dialog's box, or the lobby's page it is built into
+    tip.classList.toggle('dark', !!el.closest('.setup'));
   }
 
   // ---- touch: a finger has no pointer to hover ----------------------------------------------

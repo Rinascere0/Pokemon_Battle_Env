@@ -8,20 +8,68 @@
 <link rel="stylesheet" href="client.css">
 <link rel="stylesheet" href="dialogs.css">
 <link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="lobby.css">
 </head>
 <body>
 
-<!-- What run.py asks in a terminal before it opens a window. -->
-<div id="menu" class="menu">
-  <div class="menu-card">
-    <div class="menu-head"><img src="assets/avatar.png" alt=""><span>Pokémon Battle Env</span></div>
-    <button class="mode" data-mode="0" disabled
-            title="AI vs AI prints its log in the server's terminal: the desktop client opens no window for it either.">0: AI vs AI</button>
-    <button class="mode" data-mode="1">1: PVE</button>
-    <button class="mode" data-mode="2">2: PVP Online</button>
-    <button class="mode" data-mode="3">3: Replay (playback only)</button>
-    <div class="menu-prompt">Select game Mode: <span id="menu-key"></span></div>
+<!-- The lobby (web/lobby.js): what python run.py opens on the desktop (ui/lobby.py).  A header,
+     the sidebar (the quick area of a battle and the navigation), the pages of the main area and a
+     status bar.  The quick area is a view on the set-up the battle centre holds: that page is the
+     set-up dialog built into #lb_page_center by setup.js.  The icons of the navigation and of the
+     fold are drawn by lobby.js.  On a phone (lobby.css, at the end) the quick area is a card on
+     top of the main area and the navigation a row of tabs at the bottom; on its side, the two
+     picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side. -->
+<div id="lobby" class="lobby">
+  <header class="lb-header">
+    <img class="lb-mark" src="assets/avatar.png" alt=""><span class="lb-brand">Pokémon Battle Env</span>
+    <span class="lb-badge" data-tip="引擎只有这一种世代和模式">GEN VII · USUM</span>
+  </header>
+
+  <div class="lb-body">
+    <aside class="lb-sidebar">
+      <button id="lb_rail" class="lb-rail hidden" type="button"></button>
+
+      <section class="lb-quick">
+        <h2 class="lb-quick-title">快捷对战</h2>
+        <div class="lb-mode" role="group" aria-label="模式">
+          <button id="lb_pve" class="lb-segment" type="button" aria-pressed="true">人机 PVE</button>
+          <button id="lb_pvp" class="lb-segment" type="button" aria-pressed="false">联机 PVP</button>
+        </div>
+        <div class="lb-pick"><label class="lb-label" for="lb_tier">对战规则</label>
+          <span class="lb-combo"><select id="lb_tier" aria-label="对战规则"></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
+        <div class="lb-pick"><label class="lb-label" for="lb_team">使用队伍</label>
+          <span class="lb-combo"><select id="lb_team" aria-label="使用队伍"></select><span class="lb-arrow" aria-hidden="true"></span></span></div>
+        <div id="lb_chips" class="lb-chips"></div>
+        <button id="lb_start" class="lb-primary" type="button">开始对战</button>
+        <button id="lb_more" class="lb-more" type="button">更多对战设置</button>
+      </section>
+
+      <nav class="lb-nav" aria-label="导航">
+        <button id="lb_home" class="lb-nav-item" type="button" aria-pressed="true">大厅</button>
+        <button id="lb_center" class="lb-nav-item" type="button" aria-pressed="false">对战中心</button>
+        <button id="lb_replay" class="lb-nav-item" type="button" data-tip="打开回放窗口">回放</button>
+      </nav>
+
+      <button id="lb_collapse" class="lb-collapse" type="button"></button>
+    </aside>
+
+    <main class="lb-main">
+      <div class="lb-head"><h1 id="lb_title" class="lb-title">大厅</h1><span id="lb_eyebrow" class="lb-eyebrow">LOBBY</span></div>
+      <div class="lb-pages">
+        <section id="lb_page_home" class="lb-workspace">
+          <p class="lb-home-title">主内容区先留空</p>
+          <p id="lb_home_hint" class="lb-home-hint">一局对战从左侧的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。</p>
+        </section>
+        <section id="lb_page_center" class="lb-center hidden" aria-label="对战中心"></section>
+      </div>
+    </main>
   </div>
+
+  <footer class="lb-status">
+    <span id="lb_asset_dot" class="lb-dot"></span><span id="lb_assets" class="lb-fact"></span><span id="lb_presets"
+      class="lb-fact lb-presets"></span>
+    <span class="lb-space"></span><span id="lb_online_off" class="lb-fact hidden">联机未开启</span>
+  </footer>
 </div>
 
 <!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
@@ -34,6 +82,7 @@
 <div id="stage" class="hidden">
   <div id="window" class="client-root">
     <div id="actions" class="region">
+      <button id="lobby_button" class="action" title="回到大厅：这一局到此为止">返回大厅</button>
       <button id="connect_button" class="action hidden">Connect</button>
       <button id="surrender_button" class="action">Forfeit</button>
       <button id="rematch_button" class="action" disabled>Rematch</button>
@@ -128,6 +177,7 @@
 <script src="dialogs.js"></script>
 <script src="net.js"></script>
 <script src="setup.js"></script>
+<script src="lobby.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
