@@ -21,12 +21,9 @@ What they guard against (all of it was wrong before):
   confusion ended the game: the self-hit has no move flags to read.
 * A Ditto with ``Imposter`` never transformed: the engine knew the ability as ``Transposer``.
 """
-import ast
 import contextlib
-import inspect
 import io
 import os
-import re
 import sys
 import unittest
 
@@ -35,8 +32,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from data.pokedex import pokedex                               # noqa: E402
+from engine import queries                                      # noqa: E402
 from lib.functions import calc_stat_lv                          # noqa: E402
-from main.pokemon import Pokemon                                # noqa: E402
 from tests.test_engine_mold_breaker import (                    # noqa: E402
     EXCADRILL, _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn, quiet)
 
@@ -193,9 +190,7 @@ class IgnoreListTests(unittest.TestCase):
 
     @staticmethod
     def _ignored():
-        source = inspect.getsource(Pokemon.calc_stat)
-        match = re.search(r"if moldbreak and self\.current_ability in (\[.*?\]):", source, re.S)
-        return ast.literal_eval(match.group(1))
+        return queries.MOLD_BREAKER_SEES_THROUGH     # the list the rule asks (engine/queries.py)
 
     def test_every_ability_of_the_list_exists(self):
         known = set()

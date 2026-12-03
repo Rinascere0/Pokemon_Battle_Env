@@ -2,7 +2,7 @@
 
 已经发现、能复现、但还没有修的问题。修掉一条，就把它挪到 [`CHANGELOG.md`](CHANGELOG.md)。
 
-每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。2026-12-03（架构重构阶段 2g）起，原来写在 `Pokemon` 上、作用于一只宝可梦的方法（`damage`、`heal`、`add_status`、`add_vstate`、`end_turn`、`reset`、`use_item` 等）是 `engine/mon.py` 的函数，位置按现在的写；更早的条目里说的`Pokemon.某方法`、`self.某属性` 指的就是它们（`self` 是那只宝可梦 `pkm`）。
+每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。2026-12-03（架构重构阶段 2g）起，原来写在 `Pokemon` 上、作用于一只宝可梦的方法（`damage`、`heal`、`add_status`、`add_vstate`、`end_turn`、`reset`、`use_item` 等）是 `engine/mon.py` 的函数，位置按现在的写；更早的条目里说的`Pokemon.某方法`、`self.某属性` 指的就是它们（`self` 是那只宝可梦 `pkm`）。同日（阶段 2h）起，`calc_dmg`、`check_useful`、`check_prior` 和 `calc_stat` 向对局问的事（威力、各项倍数、击中要害、命中、能不能打到、出手先后、能力值）在 `engine/queries.py`，这几条规则只留对对局做的事：条目里说伤害公式、命中和免疫、能力值的，位置写的是 `engine/queries.py` 的函数（`damage`、`accuracy`、`always_hits`、`stat_values`）。
 
 第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。第 97–102 条是 2026-12-02 把对战设置移植到网页、给网页加手机布局时顺带发现的，各条里写了日期。这份清单不代表引擎的全部问题。
 
@@ -124,7 +124,7 @@
 ### 3. 极巨化形态体重为 0，Heavy Slam 除零
 
 - 症状：对 `*-Gmax` 形态用 Heavy Slam 或 Heat Crash，抛 `ZeroDivisionError: division by zero`。
-- 位置：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0；`Utils.calc_dmg` 里是 `user.weight / target.weight`。
+- 位置：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0；`engine/queries.py` 的 `power` 里是 `user.weight / target.weight`。
 - 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析。从图鉴里随机抽形态的工具和测试会踩到。
 - 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam。
 
@@ -147,7 +147,7 @@
 ### 21. Toxic Boost 的宝可梦用物理招就崩
 
 - 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'poison'`。
-- 位置：`main/utils.py`，`Utils.calc_dmg` 的 Toxic Boost 分支，`user.poison or user.toxic`。宝可梦身上没有这两个属性，应该看 `status`。
+- 位置：`engine/queries.py`，`damage` 的 Toxic Boost 分支，`user.poison or user.toxic`。宝可梦身上没有这两个属性，应该看 `status`。
 - 规则：中毒或剧毒时，物理招式威力 ×1.5。
 - 影响：预置队伍里没有。
 - 验证：Mew 带 Toxic Boost 用 Tackle。
@@ -275,7 +275,7 @@
 ### 30. Lock-On / Mind Reader 没有效果
 
 - 症状：用了 Lock-On 或 Mind Reader，下一回合的招式照样会 miss。
-- 位置：两招的原因不同，结果一样。Mind Reader 的数据里没有时长，`add_vstate` 记成 1，而 `lib/const.py` 的 `vstatus_turn` 里有 `lockon`，施加的当回合末就减到 0。Lock-On 的时长是 2，能留到下一回合，但 `main/utils.py` 的 `check_useful` 一看有 `lockon` 就走"必定命中"那一行，也就是第 40 条的 `return True`，同样等于 miss。
+- 位置：两招的原因不同，结果一样。Mind Reader 的数据里没有时长，`add_vstate` 记成 1，而 `lib/const.py` 的 `vstatus_turn` 里有 `lockon`，施加的当回合末就减到 0。Lock-On 的时长是 2，能留到下一回合，但 `engine/queries.py` 的 `always_hits` 一看有 `lockon` 就说打得中，`main/utils.py` 的 `check_useful` 就走"必定命中"那一行，也就是第 40 条的 `return True`，同样等于 miss。
 - 规则：下一回合自己对目标的招式必定命中，对蓄力中的目标也有效。
 - 影响：预置队伍里没有。
 - 验证：Mew 先用 Mind Reader 或 Lock-On，下一回合用 Blizzard（命中 70），固定随机数 0.9，两招都 miss。
@@ -367,7 +367,7 @@
 ### 40. No Guard 下所有招式必定 miss
 
 - 症状：任意一方带 No Guard，招式就全部 miss，提示 "avoided the attack"。
-- 位置：`main/utils.py` 的 `check_useful`，必定命中时写的是 `return True`。`True == 1`，而返回值 1 是 `Miss`。Lock-On 走的也是这一行。
+- 位置：`main/utils.py` 的 `check_useful`，必定命中时（`engine/queries.py` 的 `always_hits` 说的）写的是 `return True`。`True == 1`，而返回值 1 是 `Miss`。Lock-On 走的也是这一行。
 - 规则：No Guard 的持有者和攻击它的对方，招式必定命中；不绕过属性免疫和守住。
 - 影响：预置队伍里没有。Machamp、Golurk 一上场就废了。
 - 验证：Machamp 带 No Guard 用 Dynamic Punch（命中 50），固定随机数 0.2，结果 miss；换成 Guts 就命中。
@@ -421,7 +421,7 @@
   - Ingrain、Aqua Ring：不回血，Ingrain 也不困住自己。
   - Perish Song：什么都不会发生。
   - Mist：读代码确认没有效果。
-- 位置：`main/env.py` 只给这些状态记回合数；`Pokemon.calc_stat`、`engine/mon.py` 的 `add_status` 和 `end_turn`、`Utils.check_useful` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
+- 位置：`main/env.py` 只给这些状态记回合数；`engine/queries.py` 的 `stat_values`（`Pokemon.calc_stat` 问的）、`engine/mon.py` 的 `add_status` 和 `end_turn`、`Utils.check_useful` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
 - 规则：Tailwind 4 回合内己方速度翻倍。Safeguard 5 回合内己方不被变化招式造成异常。Mat Block 在当回合挡下对方全队的攻击招式。Mist 5 回合内己方的能力等级不被对方降低。鬼系的 Curse 让对方每回合结束损失最大 HP 的 1/4。Ingrain 每回合回复 1/16，且不能主动换人；Aqua Ring 每回合回复 1/8。Perish Song 让场上所有宝可梦在 3 回合后倒下，隔音特性的不受影响。
 - 影响：预置队伍 2 套（Tailwind 1、Curse 1）。
 - 验证：逐个用，看速度、异常状态、HP 和日志。
@@ -437,7 +437,7 @@
 ### 44. 威力为 0 的攻击招式只打 1 点伤害
 
 - 症状：Super Fang、Flail、Beat Up、Wring Out、Punishment、Frustration 打满血的 Shuckle，都只掉 1 点 HP。
-- 位置：`main/utils.py` 的 `calc_dmg` 按 `basePower` 算伤害，这几招在数据里的威力是 0，需要单独算，引擎里没有对应的分支。Reversal、Crush Grip 走的是同一条路，没有单独验证。
+- 位置：`engine/queries.py` 的 `damage` 按 `basePower` 算伤害，这几招在数据里的威力是 0，需要单独算，引擎里没有对应的分支。Reversal、Crush Grip 走的是同一条路，没有单独验证。
 - 规则：Super Fang 把对方的当前 HP 减半。Flail / Reversal 按自己剩余 HP 算威力（20 到 200）。Beat Up 按队里每只能战的宝可梦各打一下。Wring Out / Crush Grip 按对方剩余 HP 算威力。Punishment 按对方能力等级之和算威力，最高 200。
 - 影响：预置队伍里没有。
 - 验证：Mew 对满血的 Shuckle 用这几招，看 HP 变化。
@@ -455,7 +455,7 @@
 ### 45. 暴击不无视能力等级和墙
 
 - 症状：对方防御 +2 时，暴击的伤害照样减半；对方开着反射壁时，暴击也减半。
-- 位置：`main/utils.py` 的 `calc_dmg`。暴击只把伤害乘 1.5，攻击方的负等级、对方的正等级、反射壁 / 光墙 / 极光幕照常生效。
+- 位置：`engine/queries.py` 的 `damage`（击中要害的倍数在 `crit_chance`）。暴击只把伤害乘 1.5，攻击方的负等级、对方的正等级、反射壁 / 光墙 / 极光幕照常生效。
 - 规则：暴击时忽略攻击方的负等级和防御方的正等级，也忽略这三种墙；烧伤、天气、道具、特性的修正照常。
 - 影响：每一局。
 - 验证：Stone Edge 对用过 Iron Defense 的 Shuckle，固定随机数让它必定暴击，伤害是没有强化时的 0.52 倍；对开着反射壁的目标是 0.50 倍。攻击方负等级的那一半是读代码确认的。
@@ -463,7 +463,7 @@
 ### 46. Sacred Sword 等招式不无视对方的强化
 
 - 症状：对方防御 +2 之后，Sacred Sword 的伤害减半。
-- 位置：招式数据里有 `ignoreDefensive`，`main/utils.py` 的 `calc_dmg` 不读它。
+- 位置：招式数据里有 `ignoreDefensive`，`engine/queries.py` 的 `damage` 不读它。
 - 规则：Sacred Sword、Chip Away、Darkest Lariat 计算伤害时无视对方的能力等级。
 - 影响：预置队伍 11 套带 Sacred Sword。
 - 验证：Sacred Sword 对用过 Iron Defense 的 Shuckle，伤害是没有强化时的 0.52 倍。另外两招读代码，没有单独验证。
@@ -471,7 +471,7 @@
 ### 47. 场地的数值用的是第八世代的
 
 - 症状：电气、青草、精神场地对对应属性招式的加成是 1.3 倍；青草场地把所有地面属性招式减半。
-- 位置：`main/utils.py` 的 `calc_dmg`，"env buff" 那一段。
+- 位置：`engine/queries.py` 的 `damage`，"env buff" 那一段。
 - 规则：第七世代里三种场地的加成都是 1.5 倍；青草场地只把地震、重踏、震级减半。
 - 影响：预置队伍里没有带场地招式或场地特性的。
 - 验证：Earth Power 在青草场地里的伤害是场地外的 0.50 倍；Bulldoze 也减半，这一半是对的。加成 1.3 倍是读代码确认的。
@@ -487,7 +487,7 @@
 ### 49. 命中和闪避等级用了能力等级的公式
 
 - 症状：命中 +1 时是 1.5 倍，+2 时是 2 倍，−1 时是 0.67 倍。
-- 位置：`lib/functions.py` 的 `calc_stat_lv`；`main/utils.py` 的 `check_useful` 拿它算命中和闪避。
+- 位置：`lib/functions.py` 的 `calc_stat_lv`；`engine/queries.py` 的 `stat_values`（闪避）和 `accuracy`（命中）拿它算。
 - 规则：命中和闪避等级以 3 为底：+1 是 4/3，+2 是 5/3，−1 是 3/4。
 - 影响：每一局，带命中或闪避等级变化的招式差得最多。
 - 验证：读代码，打印各级的倍率。
@@ -495,7 +495,7 @@
 ### 50. 伤害随机数不是 16 档
 
 - 症状：伤害乘的是 0.85 到 1.0 之间的连续均匀分布，最大值实际上永远取不到。
-- 位置：`main/utils.py` 的 `calc_dmg` 末尾，`random.uniform(0.85, 1)`。
+- 位置：`main/utils.py` 的 `calc_dmg` 末尾，`env.rng.uniform(0.85, 1)`（随机数是规则抽的，不在 `engine/queries.py` 里）。
 - 规则：伤害乘以 85 到 100 这 16 个等概率的百分数。
 - 影响：每一局，差 1–2 点伤害。
 - 验证：读代码。
@@ -521,7 +521,7 @@
 ### 54. Sand Force 无效，也不免疫沙暴伤害
 
 - 症状：沙暴下 Sand Force 的岩石、地面、钢属性招式没有 1.3 倍加成；它每回合还照样掉沙暴的伤害。
-- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`engine/mon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
+- 位置：`engine/queries.py` 的 `damage` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`engine/mon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
 - 规则：沙暴下这三类招式威力 ×1.3，并且不受沙暴伤害。
 - 影响：预置队伍 2 套带 Sand Force。
 - 验证：沙暴下 Power Gem 的伤害和不带特性时一样；回合结束掉了 1/16 最大 HP。
@@ -529,7 +529,7 @@
 ### 55. Reckless 无效
 
 - 症状：带 Reckless 用 Brave Bird，伤害没有 1.2 倍加成。
-- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `'recoil' in flag`。招式数据里 `recoil` 和 `flags` 是平级的字段，不在 `flags` 里。
+- 位置：`engine/queries.py` 的 `damage` 写的是 `'recoil' in flag`。招式数据里 `recoil` 和 `flags` 是平级的字段，不在 `flags` 里。
 - 规则：有反作用力的招式和失败时自己受伤的招式（飞踢、飞膝踢）威力 ×1.2。
 - 影响：预置队伍里没有。
 - 验证：Brave Bird 的伤害和不带特性时一样，比值 1.00。
@@ -537,7 +537,7 @@
 ### 56. Hustle 不加攻击
 
 - 症状：物理招式命中 ×0.8 有，攻击 ×1.5 没有。
-- 位置：`main/pokemon.py` 的 `calc_stat` 没有 Hustle；只有 `main/utils.py` 的 `check_useful` 里命中率的 0.8。
+- 位置：`engine/queries.py` 的 `stat_values` 没有 Hustle；只有 `accuracy` 里命中率的 0.8。
 - 规则：攻击 ×1.5，物理招式命中 ×0.8。
 - 影响：预置队伍里没有。
 - 验证：Tackle 的伤害和不带特性时一样。
@@ -569,7 +569,7 @@
 ### 60. Snow Cloak 拼成了 Snow Clock
 
 - 症状：冰雹下 Snow Cloak 的闪避加成没有生效。
-- 位置：`main/pokemon.py` 的 `calc_stat`，`self.ability == 'Snow Clock'`。紧挨着的 `'Sand Veil'` 是对的。
+- 位置：`engine/queries.py` 的 `stat_values`，`ability == 'Snow Clock'`。紧挨着的 `'Sand Veil'` 是对的。
 - 规则：冰雹下闪避提高一级。
 - 影响：预置队伍里没有。
 - 验证：冰雹下用 Power Gem（命中 100）打带 Snow Cloak 的 Shuckle，固定随机数 0.9，命中了；对照组 Sand Veil 在沙暴下是 miss。
@@ -627,7 +627,7 @@
 ### 84. Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果
 
 - 症状：宝可梦带着这五种道具和没带一样：数值不变，命中不变，蓄力招式照样要两回合，被效果绝佳的招式打中也不升能力，道具不会被消耗。引擎没有道具表，道具的效果都是代码里按名字写的分支，而 `main/`、`lib/`、`ai/` 的代码里没有这五个名字。
-- 位置：`main/pokemon.py` 的 `calc_stat` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`main/utils.py` 的 `check_useful` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`main/utils.py` 的 `calc_dmg`、`engine/mon.py` 的 `damage`）里没有 Weakness Policy。
+- 位置：`engine/queries.py` 的 `stat_values` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`engine/queries.py` 的 `accuracy` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`engine/queries.py` 的 `damage`、`engine/mon.py` 的 `damage`）里没有 Weakness Policy。
 - 规则：Thick Club 让 Cubone、Marowak（含 Alola 形态）的攻击翻倍。Soul Dew 让 Latias、Latios 的特攻、特防各提高到 1.5 倍（第七世代）。Bright Powder 让以携带者为目标的招式命中乘 0.9。Weakness Policy 的携带者被效果绝佳的招式击中后，攻击、特攻各升 2 级，道具消耗掉。Power Herb 让蓄力招式在当回合完成，道具消耗掉。
 - 影响：预置队伍 43 套带这五种（2026-12-01 的 500 套）：Power Herb 26 套（都是 Xerneas），Weakness Policy 14 套（Necrozma-Dusk-Mane 10 套，Tapu Bulu 2 套，Magearna、Zygarde-Complete 各 1 套），Thick Club 2 套（431、496 号的 Marowak-Alola），Bright Powder 1 套（419 号的 Alomomola），Soul Dew 1 套（499 号的 Latias）；364 号同时带 Power Herb 和 Weakness Policy。后三种是 UU 预置带进来的，前两种 OU、ubers 的预置里就有。
 - 连带：队伍检查也不会拦写错的道具名，道理相同：引擎里没有一张合法道具的表。500 套预置里的 137 种道具名都对照过 Showdown 的道具数据，没有写错的；UU 的源数据里有三处拼错（Fightinium-Z、Fightnium Z、Leftover），导入时改掉了。使用率统计 `data/moveset.py` 里 Marowak-Alola 的道具写的就是 Thick Club。
@@ -701,7 +701,7 @@
 ### 108. Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替
 
 - 症状：场上有一方带 Unnerve 时，带树果的宝可梦第一次算能力值树果被关掉（`item` 是空的），第二次算又回来了，第三次又关掉，这样交替下去；之后对方已经没有 Unnerve 了（换了特性或换了人），也还是交替。所以 Unnerve 挡树果只挡住一半的时候，挡过一次之后没有 Unnerve 也还会挡一半的时候。
-- 位置：`main/pokemon.py` 的 `Pokemon.calc_stat`，道具那一段：`self.item and 'Berry' in self.item and (...)`。判断手里是不是树果读的是上一次算完留在 `self.item` 里的值，不是 `base_item`：上一次把它置空了，这一次的条件就不成立，`self.item = self.base_item` 又把它放回来。
+- 位置：`engine/queries.py` 的 `item_in_force`（`Pokemon.calc_stat` 问它并记住），道具那一段：`pkm.item and 'Berry' in pkm.item and (...)`。判断手里是不是树果读的是上一次算完留在 `pkm.item` 里的值，不是 `base_item`：上一次把它置空了，这一次的条件就不成立，`return pkm.base_item` 又把它放回来。
 - 规则：Unnerve 在场时（任何一方），双方的宝可梦都不能吃树果。
 - 影响：带 Unnerve 的对局里带树果的宝可梦。预置队伍里带 Unnerve 的 4 套（388、359、382、486 号；001–051 里没有）。
 - 建议：判断看 `base_item`。
@@ -750,7 +750,7 @@
 ### 68. Smart AI 的估值函数会消耗克隆体上的道具
 
 - 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
-- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。
+- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。阶段 2h 起有了一个不消耗的问法：`engine/queries.py` 的 `damage` 只说出这一击会用掉什么（`spends`），用掉是 `Utils.calc_dmg` 做的；让策略 AI 改问它，决策会变，要单独比决策和评分。
 - 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
 - 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
 
@@ -1052,7 +1052,7 @@
 ### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
 
 - 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`lib/tool.py`、`lib/tool2.py`（各 3 处）、`lib/functions.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`lib/read_team.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
-- 位置：上面六个文件。
+- 位置：上面六个文件（2026-12-03 架构重构阶段 2g、2h 之后，其中两处的位置变了：`main/pokemon.py` 的 4 处在 `engine/mon.py`，`main/utils.py` 的 14 处里 5 处在 `engine/queries.py`）。
 - 规则：—（工程）。
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
 - 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。

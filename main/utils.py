@@ -11,6 +11,7 @@ from main.player import Player
 from main.env import Env
 from main.log import BattleLog
 from engine.events import emit
+from engine import queries
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
                         transpose, use_item)
@@ -26,37 +27,18 @@ class Utils:
 
     # checks the move priority
     def check_prior(self, env, pkms, moves=None):
-        prior = [0,0]
-
-        # check speed first, if same speed then gen random
-        if pkms[0].Spe > pkms[1].Spe:
-            prior[0] += 0.1
-        elif pkms[0].Spe < pkms[1].Spe:
-            prior[1] += 0.1
-        else:
-            prior[env.rng.randint(0, 1)] += 0.1
-
-        # trick room reverse speed
-        if env.pseudo_weather['trickroom'] > 0:
-            prior = [-p for p in prior]
-
-        # check priority moves, items, abilities
-        # TODO: Quick Claw ignores anti-prior, but it's always banned
+        """Who of the two Pokemon goes first in the turn: 0 or 1.  ``engine/queries.py: order_of`` says,
+        by speed and by the priority of the moves (``moves``: what they chose; a switch has none).  As
+        fast, the coin is drawn here -- whoever it favours, whether it makes the difference or not, and
+        before what is printed -- and given to it."""
+        coin = None
+        if queries.quicker_of(pkms[0], pkms[1]) is None:
+            coin = env.rng.randint(0, 1)
         if moves:
-            for pkm_id, (pkm, move_set) in enumerate(zip(pkms, moves)):
-                if move_set['type'] == ActionType.Switch:
-                    continue
-                move = move_set['item']
-                env.outlet('moves',move_set,move)
-                prior[pkm_id] += move['priority']
-                if pkm.ability == 'Prankster' and move['category'] == 'Status':
-                    prior[pkm_id] += 1
-                if pkm.ability == 'Triage' and 'heal' in move['flags']:
-                    prior[pkm_id] += 3
-                if pkm.ability == 'Gale Wings' and move['type'] == 'Flying' and pkm.HP == pkm.maxHP:
-                    prior[pkm_id] += 1
-
-        return int(prior[0] < prior[1])
+            for move_set in moves:
+                if move_set['type'] != ActionType.Switch:
+                    env.outlet('moves', move_set, move_set['item'])
+        return queries.order_of(pkms, env, moves, coin)
 
     # handle switch action
     def switch(self, env, players, pkms, moves, first):
@@ -1123,13 +1105,13 @@ class Utils:
         # TODO: Multi-count move should judge each time!
 
     def check_useful(self, env, players, user, target, move, last):
-        sk_type = move['type']
+        """Whether ``move`` of ``user`` reaches ``target`` on this hit: ``Hit`` (the hit goes on), ``Miss``,
+        ``NoEffect`` (the target turns it away), ``Onhold`` (the first turn of a charge move) or ``NoLog``
+        (a protect).  What is asked of the battle is in ``engine/queries.py`` (``always_hits``,
+        ``turned_away``, ``accuracy``) and nothing is changed there; what changes the battle happens here:
+        the charge and the move off the field going on, the protect, what the target's ability does about a
+        move it turns away, and the roll of the accuracy."""
         sk_name = move['name']
-        sk_ctg = move['category']
-        sk_flag = move['flags']
-        acc = move['accuracy']
-        acc_buff = 1
-        always_hit = False
 
         # check charge move
         if 'charge' in move['flags']:
@@ -1172,549 +1154,64 @@ class Utils:
                             boost(self.log, user, env, players, 'atk', -1)
                     return NoLog
 
-        if 'No Guard' in [user.ability, target.ability] or target.vstatus['lockon']:
-            always_hit = True
+        always_hit = queries.always_hits(user, target)
 
-        if target.off_field and not always_hit:
-            if target.off_field == 'Dig':
-                if sk_name != 'Earthquake':
-                    return NoEffect
-            elif target.off_field in ['Bounce', 'Fly']:
-                if sk_name != 'Thunder':
-                    return NoEffect
-            else:
-                return NoEffect
+        # what turns the move away (off the field, a type, an ability), and what the ability does about it
+        turned_away = queries.turned_away(user, target, move, env, always_hit)
+        if turned_away is not None:
+            return self._turned_away(turned_away, target, env, players)
 
-        # check status move useful
-        if sk_ctg == 'Status':
-            if move['target'] == 'normal' and 'Grass' in target.attr and move['type'] == 'Grass':
-                return NoEffect
-            if 'status' in move:
-                status = move['status']
-                if status == 'brn' and 'Fire' in target.attr:
-                    return NoEffect
-                if status == 'par' and 'Electric' in target.attr:
-                    return NoEffect
-                if status in ['psn', 'tox'] and ('Poison' in target.attr or 'Steel' in target.attr):
-                    return NoEffect
-            if sk_name == 'Thunder Wave':
-                if sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr:
-                    return NoEffect
-
-        # calc accuracy
-        if move['name'] in ['Thunder', 'Hurricane']:
-            if env.weather is 'sunnyday':
-                acc = 50
-            if env.weather is 'RainDance':
-                acc = 100
-
-        if move['name'] == 'Blizzard' and env.weather is 'hail':
-            acc = 100
-
-        if sk_type == 'Water':
-            if target.ability == 'Water Absorb':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                heal(self.log, target, env, players, perc=1 / 4)
-                return NoEffect
-            if target.ability == 'Dry Skin':
-                heal(self.log, target, env, players, perc=1 / 4)
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                return NoEffect
-            if target.ability == 'Storm Drain':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                boost(self.log, target, env, players, 'spa', 1)
-                return NoEffect
-
-        if sk_type == 'Fire':
-            if target.ability == 'Flash Fire':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                target.flash_fire = True
-                return NoEffect
-
-        if sk_type == 'Electric':
-            if target.ability == 'Lightning Rod':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                boost(self.log, target, env, players, 'spa', 1)
-                return NoEffect
-            if target.ability == 'Motor Drive':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                boost(self.log, target, env, players, 'spe', 1)
-                return NoEffect
-            if target.ability == 'Volt Absorb':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                heal(self.log, target, env, players, perc=1 / 4)
-                return NoEffect
-
-        if sk_type == 'Grass':
-            if target.ability == 'Sap Sipper':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                boost(self.log, target, env, players, 'atk', 1)
-                return NoEffect
-
-        if sk_type == 'Ground' and sk_ctg != 'Status':
-            if imm_ground(target, env):
-                return NoEffect
-
-        if target.ability == 'Bulletproof' and 'bullet' in sk_flag:
-            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            return NoEffect
-
-        if target.ability == 'Soundproof' and 'sound' in sk_flag:
-            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            return NoEffect
-
-        # check no effect move type
-        if sk_ctg != 'Status':
-            type_buff = 1
-            for attr in target.attr:
-                if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
-                    continue
-                type_buff *= get_attr_fac(sk_type, attr)
-            if type_buff == 0:
-                if not (user.ability == 'Scrappy' and sk_type == 'Normal' and 'Ghost' in target.attr):
-                    return NoEffect
-            if target.ability == 'Wonder Guard' and type_buff <= 1:
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                return NoEffect
-
-        # no guard
+        # no guard: it comes back as 1, which is Miss, as it always has (pending issue 40)
         if always_hit:
             return True
 
-        # accuracy buff
-        if user.item == 'Wide Lens':
-            acc_buff *= 1.1
-
-        if user.item == 'Zoom Lens' and last:
-            acc_buff *= 1.2
-
-        if user.ability == 'Victory Star':
-            acc_buff *= 1.1
-
-        if user.ability == 'Compound Eyes':
-            acc_buff *= 1.3
-
-        if target.ability == 'Wonder Skin' and sk_ctg == 'Status':
-            acc_buff *= 0.5
-
-        if user.ability == 'Hustle' and sk_ctg == 'Physical':
-            acc_buff *= 0.8
-
-        user_acc = user.Acc
-        target_eva = target.Eva
-
-        # always hit move
-        if acc is True:
+        # accuracy
+        final_acc = queries.accuracy(user, target, move, env, last)
+        if final_acc is None or final_acc >= 1:
             return Hit
+        return env.rng.choices([0, 1], [final_acc, 1 - final_acc])[0]
 
-        final_acc = acc * user_acc / target_eva * acc_buff / 100
-        if final_acc >= 1:
-            return Hit
-        hit = env.rng.choices([0, 1], [final_acc, 1 - final_acc])[0]
-        return hit
+    def _turned_away(self, turned_away, target, env, players):
+        """A move that cannot reach its target (``engine/queries.py: turned_away`` names why): what the
+        target's ability does about it is done here, and the ability is told of as it was told: before
+        what it does, or after it (Dry Skin heals first)."""
+        if turned_away.ability is not None and turned_away.tells_first:
+            emit(self.log, actor=target, event=turned_away.ability, type=logType.ability, players=players)
+        if turned_away.does == 'heal':
+            heal(self.log, target, env, players, perc=1 / 4)
+        elif turned_away.does == 'boost':
+            boost(self.log, target, env, players, turned_away.stat, 1)
+        elif turned_away.does == 'flash_fire':
+            target.flash_fire = True
+        if turned_away.ability is not None and not turned_away.tells_first:
+            emit(self.log, actor=target, event=turned_away.ability, type=logType.ability, players=players)
+        return NoEffect
 
     def calc_dmg(self, user, target, move, env, players, last):
-        sk_type = move['type']
-        sk_name = move['name']
-        ctg = move['category']
-        flag = move['flags'] or {}        # ConfusionHit, the confusion self-hit, has no flags
-        power = move['basePower']
-
-        # specific power
-        if sk_name == 'Counter':
-            return user.round_dmg['Physical'] * 2
-
-        if sk_name == 'Mirror Coat':
-            return user.round_dmg['Special'] * 2
-
-        if 'damage' in move:
-            if move['damage'] == 'level':
-                return user.lv
-            else:
-                return int(move['damage'])
-        if sk_name == 'Endeavor':
-            return target.HP - user.HP
-
-        if sk_name == 'Nature\'s Madness':
-            return max(target.HP // 2, 1)
-
-        if sk_name == 'Guardian of Alola':
-            return max(target.HP * 3 // 4, 1)
-
-        if 'ohko' in move:
-            return target.HP
-
-        if sk_name == 'Knock Off':
-            if target.item and target.item not in mega_stones and not (
-                    target.name == 'Arceus' and target.item in plates) and not (
-                    target.name == 'Silvally' and target.item in memories) and 'ium Z' not in target.item and not \
-                    target.vstatus['substitute']:
-                power *= 1.5
-
-        if sk_name == 'Stored Power':
-            for key, raised in user.stat_lv.items():
-                if raised > 0:
-                    power += raised * 20
-
-        if sk_name == 'Avalanche' and (user.round_dmg['Physical'] or user.round_dmg['Special']):
-            power *= 2
-
-        if sk_name in ['Revenge', 'Payback'] and last and target.used_move:
-            power *= 2
-
-        if sk_name == 'Earthquake' and target.off_field == 'Dig':
-            power *= 2
-
-        if sk_name == 'Pursuit' and target.to_switch:
-            power *= 2
-
-        if sk_name == 'Return':
-            power = 102
-
-        if sk_name == 'Water Shuriken' and user.name == 'Greninja-Ash':
-            power = 20
-
-        if sk_name == 'Acrobatics' and user.item is None:
-            power *= 2
-
-        if sk_name in ['Low Kick', 'Grass Knot']:
-            if target.weight < 10:
-                power = 20
-            elif 10 <= target.weight < 25:
-                power = 40
-            elif 25 <= target.weight < 50:
-                power = 60
-            elif 50 <= target.weight < 100:
-                power = 80
-            elif 100 <= target.weight < 200:
-                power = 100
-            else:
-                power = 120
-
-        if sk_name in ['Heavy Slam', 'Heat Crash']:
-            ratio = user.weight / target.weight
-            if ratio < 2:
-                power = 40
-            elif ratio < 3:
-                power = 60
-            elif ratio < 4:
-                power = 80
-            elif ratio < 5:
-                power = 100
-            else:
-                power = 120
-
-        if sk_name == 'Electro Ball':
-            ratio = user.Spe / target.Spe
-            if ratio < 1:
-                power = 40
-            elif ratio < 2:
-                power = 60
-            elif ratio < 3:
-                power = 80
-            elif ratio < 4:
-                power = 120
-            else:
-                power = 150
-
-        if sk_name == 'Gyro Ball':
-            power = min(150, int(25 * target.Spe / user.Spe))
-
-        # type_buff
-        type_buff = calc_type_buff(move, target)
-
-        if type_buff > 1:
+        """The damage of one hit of ``move``.  ``engine/queries.py: damage`` says what the hit is made of
+        and changes nothing; what the hit tells the log, draws and uses up is done here, as it was: the
+        effectiveness is told of, the critical hit is drawn (and never lands on Shell Armor or Battle
+        Armor), the items the hit uses up are used up (a gem; a berry that weakens the hit, told of
+        first), and the roll of 0.85 to 1 is drawn."""
+        asked = queries.damage(user, target, move, env, last)
+        if asked.fixed is not None:
+            return asked.fixed
+        if asked.type_buff > 1:
             emit(self.log, event='effect')
-        if type_buff < 1:
+        if asked.type_buff < 1:
             emit(self.log, event='neffect')
-
-        # ct
-        ct_lv = 0
-        if sk_name in ct_move:
-            ct_lv += 1
-        if user.vstatus['focusenergy'] != 0:
-            ct_lv += 2
-        if user.item in ['Scope Lens', 'Razor Claw']:
-            ct_lv += 1
-        if user.ability == 'Super Luck':
-            ct_lv += 1
-        ct_lv += user.stat_lv['ct']
-        ct_rate = get_ct(ct_lv)
-        if user.ability == 'Merciless' and target.status in ['psn', 'tox']:
-            ct_rate = 1
-        if user.ability == 'Sniper':
-            ct = 9 / 4
-        else:
-            ct = 1.5
-        ct_buff = env.rng.choices([ct, 1], [ct_rate, 1 - ct_rate])[0]
+        crit = env.rng.choices([asked.crit, 1], [asked.crit_rate, 1 - asked.crit_rate])[0]
         if target.ability in ['Shell Armor', 'Battle Armor']:
-            ct_buff = 1
-
-        if ct_buff > 1:
+            crit = 1
+        if crit > 1:
             emit(self.log, event='ct')
-
-        # physical/special
-        if ctg == 'Physical':
-            Atk = user.Atk
-            Def = target.Def
-        else:
-            Atk = user.Satk
-            Def = target.Sdef
-
-        if 'defensiveCategory' in move:
-            if move['defensiveCategory'] == 'Physical':
-                Def = target.Def
-
-        if sk_name == 'Foul Play':
-            Atk = target.Atk
-
-        lv = user.lv
-        dmg = (2 * lv + 10) / 250 * Atk / Def * power + 2
-
-        # 本系加成
-        stab_buff = 1
-        if sk_type in user.attr:
-            if user.ability == 'Adaptability':
-                stab_buff = 2
+        for pkm, item in asked.spends:
+            if pkm is not user:
+                emit(self.log, actor=pkm, event=item, players=players)
+                use_item(self.log, pkm, env, players, add_log=False)
             else:
-                stab_buff = 1.5
-
-        # other
-        other_buff = 1
-
-        if sk_name in ['Rollout', 'Ice Ball']:
-            other_buff *= math.pow(2, user.lock_round - 1)
-
-        if sk_name in ['Triple Kick', 'Triple Axel']:
-            other_buff *= math.pow(2, user.multi_count)
-
-        # status buff
-        if user.status is 'brn' and user.ability != 'Guts' and sk_name != 'Facade' and ctg == 'Physical':
-            other_buff *= 0.5
-
-        # skill buff
-        if sk_name == 'Facade' and (user.status is not None):
-            other_buff *= 2
-
-        # ability buff
-
-        if user.ability == 'Sheer Force':
-            effects = None
-            if 'secondary' in move:
-                effects = move['secondary']
-            elif 'secondaries' in move:
-                effects = move['secondaries']
-            if effects:
-                other_buff *= 1.3
-
-        if user.ability == 'Flare Boost' and user.status is 'brn' and ctg == 'Special':
-            other_buff *= 1.5
-
-        if user.ability == 'Toxic Boost' and (user.poison or user.toxic) and ctg == 'Physical':
-            other_buff *= 1.5
-
-        if user.ability == 'Flash Fire' and user.flash_fire and sk_type == 'Fire':
-            other_buff *= 1.5
-
-        if user.ability == 'Mega Launcher':
-            if 'pulse' in flag:
-                other_buff *= 1.5
-
-        if user.ability == 'Analytic' and last:
-            other_buff *= 1.3
-
-        if user.ability == 'Blaze' and user.HP <= user.maxHP / 3 and sk_type == 'Fire':
-            other_buff *= 1.5
-
-        if user.ability == 'Overgrow' and user.HP <= user.maxHP / 3 and sk_type == 'Grass':
-            other_buff *= 1.5
-
-        if user.ability == 'Torrent' and user.HP <= user.maxHP / 3 and sk_type == 'Water':
-            other_buff *= 1.5
-
-        if user.ability == 'Swarm' and user.HP <= user.maxHP / 3 and sk_type == 'Bug':
-            other_buff *= 1.5
-
-        if 'Dark Aura' in [user.ability, target.ability] and sk_type == 'Dark':
-            other_buff *= 1.3
-
-        if 'Fairy Aura' in [user.ability, target.ability] and sk_type == 'Fairy':
-            other_buff *= 1.3
-
-        if user.ability == 'Iron Fist' and 'Punch' in sk_name and sk_name != 'Sucker Punch':
-            other_buff *= 1.2
-
-        if user.ability == 'Neuroforce' and type_buff > 1:
-            other_buff *= 1.25
-
-        if user.ability == 'Reckless' and 'recoil' in flag:
-            other_buff *= 1.2
-
-        if user.ability == 'Rivalry' and user.gender in ['M', 'F'] and target.gender in ['M', 'F']:
-            if user.gender == target.gender:
-                other_buff *= 1.25
-            else:
-                other_buff *= 0.75
-
-        if user.ability == 'Sand Force' and env.weather == Weather.Sandstorm:
-            if sk_type in ['Rock', 'Steel', 'Ground']:
-                other_buff *= 1.3
-
-        if user.ability == 'Strong Jaw' and 'bite' in flag:
-            other_buff *= 1.5
-
-        if user.ability == 'Technician' and power <= 60:
-            other_buff *= 1.5
-
-        if user.ability == 'Tinted Lens' and type_buff < 1:
-            other_buff *= 2
-
-        if user.ability == 'Tough Claws' and 'contact' in flag:
-            other_buff *= 1.3
-
-        if user.ability == 'Water Bubble' and sk_type == 'Water':
-            other_buff *= 2
-
-        # item buff
-        if ctg == 'Physical' and user.item == 'Muscle Band':
-            other_buff *= 1.1
-
-        if ctg == 'Special' and user.item == 'Wise Glasses':
-            other_buff *= 1.1
-
-        if user.item == 'Expert Belt' and type_buff > 1:
-            other_buff *= 1.2
-
-        if user.item == 'Life Orb':
-            other_buff *= 1.3
-
-        if user.item == 'Normal Gem' and sk_type == 'Normal':
-            use_item(self.log, user, env, players)
-            other_buff *= 1.3
-
-        if user.item == 'Metronome':
-            other_buff *= 1 + 0.1 * user.metronome
-
-        if sk_type == 'Fire' and user.item in ['Flame Plate', 'Charcoal']:
-            other_buff *= 1.2
-        if sk_type == 'Grass' and user.item in ['Meadow Plate', 'Miracle Seed', 'Rose Incense']:
-            other_buff *= 1.2
-        if sk_type == 'Water' and user.item in ['Splash Plate', 'Mystic Water', 'Sea Incense', 'Wave Incense']:
-            other_buff *= 1.2
-        if sk_type == 'Ground' and user.item in ['Earth Plate', 'Soft Sand']:
-            other_buff *= 1.2
-        if sk_type == 'Bug' and user.item in ['Insect Plate', 'Silver Powder']:
-            other_buff *= 1.2
-        if sk_type == 'Ice' and user.item in ['Icicle Plate', 'Never-Melt Ice']:
-            other_buff *= 1.2
-        if sk_type == 'Steel' and user.item in ['Iron Plate', 'Metal Coat']:
-            other_buff *= 1.2
-        if sk_type == 'Fighting' and user.item in ['Fist Plate', 'Black Belt']:
-            other_buff *= 1.2
-        if sk_type == 'Psychic' and user.item in ['Mind Plate', 'Twisted Spoon', 'Odd Incense']:
-            other_buff *= 1.2
-        if sk_type == 'Flying' and user.item in ['Sky Plate', 'Sharp Beak']:
-            other_buff *= 1.2
-        if sk_type == 'Dark' and user.item in ['Dread Plate', 'Black Glasses']:
-            other_buff *= 1.2
-        if sk_type == 'Ghost' and user.item in ['Spooky Plate', 'Spell Tag']:
-            other_buff *= 1.2
-        if sk_type == 'Rock' and user.item in ['Stone Plate', 'Hard Stone', 'Rock Incense']:
-            other_buff *= 1.2
-        if sk_type == 'Electric' and user.item in ['Zap Plate', 'Magnet']:
-            other_buff *= 1.2
-        if sk_type == 'Poison' and user.item in ['Toxic Plate', 'Poison Barb']:
-            other_buff *= 1.2
-        if sk_type == 'Fairy' and user.item == 'Pixie Plate':
-            other_buff *= 1.2
-        if sk_type == 'Dragon' and user.item in ['Draco Plate', 'Dragon Fang']:
-            other_buff *= 1.2
-        if sk_type == 'Normal' and user.item == 'Silk Scarf':
-            other_buff *= 1.2
-
-        # berry buff
-        if target.item in attr_berry and sk_type == attr_berry[target.item] and type_buff > 1:
-            emit(self.log, actor=target, event=target.item, players=players)
-            use_item(self.log, target, env, players, add_log=False)
-            other_buff *= 0.5
-
-        if target.item == 'Chilan Berry' and sk_type == 'Normal':
-            emit(self.log, actor=target, event=target.item, players=players)
-            use_item(self.log, target, env, players, add_log=False)
-            other_buff *= 0.5
-
-        # env buff
-
-        if not imm_ground(user, env) and env.terrain == 'psychicterrain' and sk_type == 'Psychic':
-            other_buff *= 1.3
-
-        if not imm_ground(user, env) and env.terrain == 'electricterrain' and sk_type == 'Electric':
-            other_buff *= 1.3
-
-        if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Grass':
-            other_buff *= 1.3
-
-        if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Ground':
-            other_buff *= 0.5
-
-        if not imm_ground(target, env) and env.terrain == 'mistyterrain' and sk_type == 'Dragon':
-            other_buff *= 0.5
-
-        if env.weather == 'sunnyday' and sk_type == 'Fire':
-            other_buff *= 1.5
-
-        if env.weather == 'RainDance' and sk_type == 'Water':
-            other_buff *= 1.5
-
-        if env.pseudo_weather['mudsport'] and sk_type == 'Electric':
-            other_buff *= 0.5
-
-        if env.pseudo_weather['watersport'] and sk_type == 'Fire':
-            other_buff *= 0.5
-
-        # Defence Buff
-        if target.ability == 'Fluffy':
-            if sk_type == 'Fire':
-                other_buff *= 2
-            if 'contact' in flag:
-                other_buff *= 0.5
-
-        if target.ability == 'Thick Fat':
-            if sk_type in ['Ice', 'Fire']:
-                other_buff *= 0.5
-
-        if target.ability == 'Water Bubble' and sk_type == 'Fire':
-            other_buff *= 0.5
-
-        if target.ability == 'Dry Skin':
-            if sk_type == 'Fire':
-                other_buff *= 1.25
-
-        if target.ability == 'Heatproof':
-            if sk_type == 'Fire':
-                other_buff *= 0.5
-        if target.ability in ['Prism Armor', 'Filter', 'Solid Rock'] and type_buff > 1:
-            other_buff *= 0.75
-
-        if target.ability in ['Shadow Shield', 'Multiscale'] and target.maxHP == target.HP:
-            other_buff *= 0.5
-
-        target_sidecond = env.get_sidecond(target)
-        if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit':
-            if target_sidecond['lightscreen'] and ctg == 'Special':
-                other_buff *= 0.5
-            if target_sidecond['reflect'] and ctg == 'Physical':
-                other_buff *= 0.5
-            if target_sidecond['auroraveil']:
-                other_buff *= 0.5
-
-        if target.vstatus['protect'] and 'is_z_move' in move:
-            other_buff *= 0.25
-
-        base_dmg = dmg * stab_buff * type_buff * ct_buff * other_buff
-        rnd = env.rng.uniform(0.85, 1)
-
-        return int(base_dmg * rnd)
+                use_item(self.log, pkm, env, players)
+        return asked.roll(crit, env.rng.uniform(0.85, 1))
 
 
 if __name__ == '__main__':
