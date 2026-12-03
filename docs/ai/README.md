@@ -26,7 +26,7 @@
 
 三者的关系：`AlphaPlayer` 凭印象给招式打分；`SmartPlayer` 让引擎把每个候选回合真打一遍再比较；`GeniusPlayer` 在 `SmartPlayer` 之上加了对对手的建模：一个回合里双方同时出手，最好的一步取决于对方会做什么。
 
-实测：`SmartPlayer` 对 `AlphaPlayer` 胜 94.8%；均衡性格的 `GeniusPlayer` 对 `SmartPlayer` 大致五五开（48.5%），对 `AlphaPlayer` 胜 95.7%。
+实测：`SmartPlayer` 对 `AlphaPlayer` 胜 94.8%；均衡性格的 `GeniusPlayer` 对 `SmartPlayer` 大致五五开（48.5%），对 `AlphaPlayer` 胜 95.7%。这两个数是 2026-12-04 之前量的。从那天起 `AlphaPlayer`、`BetaPlayer` 的一招会做什么、够不够得着和对方的能力值问引擎的查询（`engine/queries.py`），不再用自己留的一份伤害公式：评分有一成到两成和原来不同（Alpha 约 11.5%，Beta 约 23%；原来有几处一直算错，比如电招和火招的伤害一直被减半），AI 实际被问到的局面上约一成的决策换了另一招，对新旧的对手各打几百局，胜率在误差之内没有量到变化。差异逐类列在 [`ARCHITECTURE_PROPOSAL.md`](../plans/ARCHITECTURE_PROPOSAL.md) 7.3 节"旧 AI 的评分改问引擎的查询的记录"里。
 
 ## 2. 怎么选
 

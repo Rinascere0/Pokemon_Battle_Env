@@ -160,6 +160,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 **已知失败，原样录下。**
 
 - AlphaPlayer 补位时找不到能上场的队员就去换 0 号位，0 号位已经倒下，对局中止（原第 83 条）：env 4 局，arena 5 局。2026-12-04 修了（PR #55）：在带着这个修复的树上重放这两份记录，这 9 局不再中止，和记录不同，是声明的差异。
+- 旧 AI 的评分改问引擎的查询之后（PR #58），AlphaPlayer、BetaPlayer 重新决策时交出的动作有一成上下和原来不同，差异逐类记在方案 7.3 节。基线里有旧 AI 的四份，在改动前的树（`5683093`）和改动后的树上各验了一遍：只重演动作的 `engine/alpha`、`engine/beta`，第一处不同逐局相同，都是第 51、52 条已经声明的观察字段（`is_pivot`、能力值），这一批没有添新的；整局再打的 `arena/alpha`、`arena/beta`，第一处不同是 AI 交出的动作的局，从 0 局变成 430 局、9 局。
 - BetaPlayer 崩在自己的代码里（第 76 条）：200 局里 env 160 局、arena 161 局，多数是选首发时 `KeyError`（`'cobalion'`、`'blissey'`、`'umbreon'` 等，没有它们的配招表），另有 `ZeroDivisionError` 和 `TypeError`。
 - 打到 300 回合上限的：env 里随机 71 局、Alpha 79 局；arena 里 65 局、73 局。
 - Smart 有 50 个出招点没有报告，都是只剩挣扎的时候，记为 `null`。
@@ -191,7 +192,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 引擎变了（伤害系数、少记一条事件、文本、AI 的一个评分、引擎崩溃）能发现，撤回后恢复。
 - 界面样本：每个样本有它该有的东西（特性从记录里读回来核对）；没有认输的那局和 `BattleEnv` 逐点相同，认输的那局到认输那一点为止相同；每次被问之后座位交出的紧跟在询问消息之后；日志的每一行和事件的文本逐条对得上；改一条消息、删一个动作、改一个状态字段、改一步动作，路径报得出；样本文件写错了（没有对局、场景不存在、认输写错、回合里没被问过）明确报错。
 
-固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。
+固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。场景是 2026-12-01 按 AlphaPlayer、BetaPlayer 当天打的局选出来的；旧 AI 的评分改问引擎的查询之后（2026-12-04，PR #58）它们的决策有一成上下不同，这些局会走到别的路上、显示别的东西，所以场景里的 Alpha、Beta 座位换成 `tests/equivalence_seats.py` 的 `AlphaAsItWas`、`BetaAsItWas`：今天的 AI 配当时的评分（`tests/old_ai_scoring.py`），每一局还是选它时的那一局。
 
 ## 10. 没有做的、下一步
 
