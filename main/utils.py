@@ -11,6 +11,9 @@ from main.player import Player
 from main.env import Env
 from main.log import BattleLog
 from engine.events import emit
+from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
+                        damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
+                        transpose, use_item)
 
 import math
 
@@ -56,7 +59,7 @@ class Utils:
         return int(prior[0] < prior[1])
 
     # handle switch action
-    def switch(self, game, env, players, pkms, moves, first):
+    def switch(self, env, players, pkms, moves, first):
         """One side gives way as its action.
 
         Returns the switch the engine forces inside the turn while it does (``Switch``: the foe
@@ -64,16 +67,17 @@ class Utils:
         with; None when the switch is over.
         """
         last = 1 - first
-        foe = players[last].get_pivot()
+        me = players[pkms[first].pid]          # ``players``: the two seats by pid; ``first`` and ``last``: the order of
+        foe = players[pkms[last].pid].get_pivot()    # the turn, in which ``pkms`` and ``moves`` are
         # if opponent don't Pursuit, just switch
         if moves[last]['type'] == ActionType.Switch or moves[last]['item']['name'] != 'Pursuit':
-            players[first].switch(env, moves[first]['item'], foe, withdraw=True)
+            me.switch(env, moves[first]['item'], foe, withdraw=True)
             self._switched_in(env, players, pkms, moves, first, last)
             return None
         # if opponent use Pursuit, set 'to switch' to True for move handler to know
-        emit(self.log, actor=players[first],event='pursuit',val=pkms[first].name)
+        emit(self.log, actor=me,event='pursuit',val=pkms[first].name)
         pkms[first].to_switch = True
-        pursuit = self.use_move(user=pkms[last], target=pkms[first], move=moves[last]['item'], env=env, game=game,
+        pursuit = self.use_move(user=pkms[last], target=pkms[first], move=moves[last]['item'], env=env, players=players,
                                 last=True)
         if pursuit is not None:
             return pursuit.under(SwitchTail(env, players, pkms, moves, first, foe))
@@ -90,7 +94,7 @@ class Utils:
 
         # if self's pivot still alive, handle switch
         if pkms[first].turn:
-            players[first].switch(env, moves[first]['item'], foe, withdraw=True)
+            players[pkms[first].pid].switch(env, moves[first]['item'], foe, withdraw=True)
         else:
             return None
         self._switched_in(env, players, pkms, moves, first, last)
@@ -123,7 +127,7 @@ class Utils:
     # A: Pkm can faint in 'end turn' judge, and masks would probably change after another switches on
     def finish_turn(self, env, players):
         for pid, player in enumerate(players):
-            player.get_pivot().finish_turn(env, players[1 - pid].get_pivot())
+            finish_turn(self.log, player.get_pivot(), env, players, players[1 - pid].get_pivot())
 
     # match-up hanld in the beginning of game
     def match_up(self, env, players, moves):
@@ -165,6 +169,9 @@ class Utils:
     # Q: Difference between activate and switch on?
     # A: 'Switch on' is performed upon a pkm switches on, while 'Activate' is also performed when a pkm mega evolves
     def switch_on(self, players, env):
+        seats = [None, None]                   # the seats by pid, whatever order they came in: a Pokemon's seat is
+        for player in players:                 # looked up there (engine/mon).  The pivots are gone through in the
+            seats[player.pid] = player         # order given, as they always were
         for pid, player in enumerate(players):
             user = player.get_pivot()
             target = players[1 - pid].get_pivot()
@@ -174,106 +181,106 @@ class Utils:
             if user.activate:
                 env.outlet(user.ability, user.ability == 'trace')
                 if user.ability == 'Imposter':      # was misspelt "Transposer": no Pokemon has that
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
-                    user.transpose(target)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
+                    transpose(self.log, user, env, seats, target)
                 if user.ability == 'Trace':
                     # the foe's real ability: its ability may be switched off (None) while a Mold
                     # Breaker move is resolved, and switches do happen during a move (e.g. U-turn)
-                    emit(self.log, actor=user, event='Trace', type=logType.ability)
-                    emit(self.log, actor=user, event='+trace', val=target.current_ability)
-                    user.set_ability(move=None, sub=target.current_ability)
+                    emit(self.log, actor=user, event='Trace', type=logType.ability, players=seats)
+                    emit(self.log, actor=user, event='+trace', val=target.current_ability, players=seats)
+                    set_ability(self.log, user, env, seats, move=None, sub=target.current_ability)
 
                 if user.ability == 'Anticipation':
                     for move in target.move_infos:
                         if calc_type_buff(move, user) > 1 or 'ohko' in move:
-                            emit(self.log, actor=user, event='anticipate', type=logType.ability)
+                            emit(self.log, actor=user, event='anticipate', type=logType.ability, players=seats)
                             break
 
                 if user.ability == 'Frisk':
                     if target.item:
-                        emit(self.log, actor=user, event='Frisk', type=logType.ability)
-                        emit(self.log, actor=user, event='identify', val=target.item)
+                        emit(self.log, actor=user, event='Frisk', type=logType.ability, players=seats)
+                        emit(self.log, actor=user, event='identify', val=target.item, players=seats)
 
                 if user.ability == 'Mold Breaker':
-                    emit(self.log, actor=user, event='Mold Breaker', type=logType.ability)
-                    emit(self.log, actor=user, event='+moldbreaker')
+                    emit(self.log, actor=user, event='Mold Breaker', type=logType.ability, players=seats)
+                    emit(self.log, actor=user, event='+moldbreaker', players=seats)
 
                 if user.ability == 'Pressure':
-                    emit(self.log, actor=user, event='Pressure', type=logType.ability)
-                    emit(self.log, actor=user, event='+pressure')
+                    emit(self.log, actor=user, event='Pressure', type=logType.ability, players=seats)
+                    emit(self.log, actor=user, event='+pressure', players=seats)
 
                 if user.ability == 'Unnerve':
-                    emit(self.log, actor=user, event='Unnerve', type=logType.ability)
-                    emit(self.log, actor=user, event='+unnerve')
+                    emit(self.log, actor=user, event='Unnerve', type=logType.ability, players=seats)
+                    emit(self.log, actor=user, event='+unnerve', players=seats)
 
                 if user.ability == 'Drizzle':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_weather(weather='RainDance', item=user.item, log=self.log)
 
                 if user.ability == 'Drought':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_weather(weather='sunnyday', item=user.item, log=self.log)
 
                 if user.ability == 'Snow Warning':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_weather(weather='hail', item=user.item, log=self.log)
 
                 if user.ability == 'Sand Stream':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_weather(weather='Sandstorm', item=user.item, log=self.log)
 
                 if user.ability == 'Electric Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_terrain(terrain='electricterrain', item=user.item, log=self.log)
 
                 if user.ability == 'Grassy Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_terrain(terrain='grassyterrain', item=user.item, log=self.log)
 
                 if user.ability == 'Misty Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_terrain(terrain='mistyterrain', item=user.item, log=self.log)
 
                 if user.ability == 'Psychic Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
                     env.set_terrain(terrain='psychicterrain', item=user.item, log=self.log)
 
                 if user.ability == 'Download':
-                    emit(self.log, actor=user, event='download', type=logType.ability)
+                    emit(self.log, actor=user, event='download', type=logType.ability, players=seats)
                     if target.Def > target.SpD:
-                        user.boost('spa', 1)
+                        boost(self.log, user, env, seats, 'spa', 1)
                     else:
-                        user.boost('atk', 1)
+                        boost(self.log, user, env, seats, 'atk', 1)
 
                 if user.ability == 'Intimidate':
-                    emit(self.log, actor=user, event='intimidate', type=logType.ability)
-                    target.boost('atk', -1, src=user)
+                    emit(self.log, actor=user, event='intimidate', type=logType.ability, players=seats)
+                    boost(self.log, target, env, seats, 'atk', -1, src=user)
                     if target.item == 'Adrenaline Orb':
-                        target.use_item()
-                        target.boost('spe', 1)
+                        use_item(self.log, target, env, seats)
+                        boost(self.log, target, env, seats, 'spe', 1)
 
                 if user.ability in ('Cloud Nine', 'Air Lock', 'Fairy Aura', 'Dark Aura'):
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
 
             # show switch on prompts and use items
             if user.switch_on:
                 if user.item is 'Air Balloon':
-                    emit(self.log, actor=user, event='balloon')
+                    emit(self.log, actor=user, event='balloon', players=seats)
 
                 if user.item == 'Electric Seed' and env.terrain == 'electricterrain' or user.item == 'Grassy Seed' and env.terrain == 'grassyterrain':
-                    emit(self.log, actor=user, event='use item')
-                    user.use_item()
-                    user.boost('def', 1)
+                    emit(self.log, actor=user, event='use item', players=seats)
+                    use_item(self.log, user, env, seats)
+                    boost(self.log, user, env, seats, 'def', 1)
 
                 if user.item == 'Psychic Seed' and env.terrain == 'psychicterrain' or user.item == 'Misty Seed' and env.terrain == 'mistyterrain':
-                    emit(self.log, actor=user, event='use item')
-                    user.use_item()
-                    user.boost('spd', 1)
+                    emit(self.log, actor=user, event='use item', players=seats)
+                    use_item(self.log, user, env, seats)
+                    boost(self.log, user, env, seats, 'spd', 1)
 
             user.activate = False
 
     # old method for test
-    def step_turn_pkm(self, env, pkms, moves):
+    def step_turn_pkm(self, env, players, pkms, moves):
         pkms[0].prep(env, pkms[1], moves[0])
         pkms[1].prep(env, pkms[0], moves[1])
         moves = [Moves[moves[0]], Moves[moves[1]]]
@@ -298,13 +305,13 @@ class Utils:
 
         last = 1 - first
 
-        self.use_move(user=pkms[first], target=pkms[last], move=moves[first], env=env, game=None, last=False)
-        self.use_move(user=pkms[last], target=pkms[first], move=moves[last], env=env, game=None, last=True)
+        self.use_move(user=pkms[first], target=pkms[last], move=moves[first], env=env, players=players, last=False)
+        self.use_move(user=pkms[last], target=pkms[first], move=moves[last], env=env, players=players, last=True)
 
         self.log.step_print()
 
     # handler for pkm using a move
-    def use_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
+    def use_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
         """Resolve ``move`` for ``user`` against ``target``.
 
         Returns the switch the engine forces inside the turn and needs before the move can go on
@@ -315,7 +322,7 @@ class Utils:
         # switched off (calc_stat); it is back in force as soon as the move is over
         back = AbilityBack(target)
         try:
-            switch = self.resolve_move(user, target, move, env, game, last)
+            switch = self.resolve_move(user, target, move, env, players, last)
         except BaseException:
             back.go(self)
             raise
@@ -324,7 +331,7 @@ class Utils:
             return None
         return switch.under(back)
 
-    def resolve_move(self, user: Pokemon, target: Pokemon, move, env, game, last):
+    def resolve_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
         # if pkm has consumed its turn, e.g. used pursuit or has died, just pass
         if not user.turn:
             return
@@ -340,26 +347,26 @@ class Utils:
         # check if pkm is flinched
         if user.vstatus['flinch']:
             if user.ability == 'Inner Focus':
-                emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
             else:
-                emit(self.log, actor=user, event='+flinch')
+                emit(self.log, actor=user, event='+flinch', players=players)
                 if user.ability == 'Steadfast':
-                    emit(self.log, actor=user, event='Steadfast', type=logType.ability)
-                    user.boost('spe', 1)
+                    emit(self.log, actor=user, event='Steadfast', type=logType.ability, players=players)
+                    boost(self.log, user, env, players, 'spe', 1)
                 return
 
         # check if pkm is asleep, and step the status
         if user.status is 'slp':
             if user.status_turn > 0:
-                emit(self.log, actor=user, event='+slp')
+                emit(self.log, actor=user, event='+slp', players=players)
                 user.status_turn -= 1
                 if move['name'] == 'Sleep Talk':
-                    emit(self.log, actor=user, event='use', val='Sleep Talk')
-                    move = user.get_random_move(neq='Sleep Talk')
+                    emit(self.log, actor=user, event='use', val='Sleep Talk', players=players)
+                    move = get_random_move(self.log, user, env, players, neq='Sleep Talk')
                 else:
                     return
             else:
-                emit(self.log, actor=user, event='-slp')
+                emit(self.log, actor=user, event='-slp', players=players)
                 user.status = None
                 user.vstatus['nightmare'] = 0
 
@@ -367,36 +374,36 @@ class Utils:
         if user.status is 'frz':
             if move['name'] in ['Fusion Flare', 'Flare Blitz', 'Flame Wheel', 'Scald', 'Steam Eruption', 'Burn Up',
                                 'Sacred Fire']:
-                emit(self.log, actor=user, event='-frz')
+                emit(self.log, actor=user, event='-frz', players=players)
             if env.rng.uniform(0, 1) <= 0.2:
-                emit(self.log, actor=user, event='-frz')
+                emit(self.log, actor=user, event='-frz', players=players)
                 user.status = None
             else:
-                emit(self.log, actor=user, event='+frz')
+                emit(self.log, actor=user, event='+frz', players=players)
                 return
 
         # check if pkm is paralysed
         if user.status is 'par':
             if env.rng.uniform(0, 1) <= 0.25:
-                emit(self.log, actor=user, event='+par')
+                emit(self.log, actor=user, event='+par', players=players)
                 return
 
         # check if pkm is confused, and step the vstatus
         if user.vstatus['confusion']:
             if env.rng.uniform(0, 1) <= 0.3:
-                emit(self.log, actor=user, event='+confusion')
+                emit(self.log, actor=user, event='+confusion', players=players)
                 # it hits itself with its own boosted stats: Unaware only concerns the exchange
                 # with the foe (calc_stat above may have left the user's stats without boosts)
                 user.calc_stat(env, target)
-                dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, last=False)
-                user.damage(dmg)
+                dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, players=players, last=False)
+                damage(self.log, user, env, players, dmg)
                 return
 
         # check if pkm is taunted before using move
         z_move = 'is_z_move' in move
         if user.vstatus['taunt']:
             if move['category'] == 'Status' and not z_move:
-                emit(self.log, actor=user, event='+taunt', val=move['name'])
+                emit(self.log, actor=user, event='+taunt', val=move['name'], players=players)
                 return
 
         user.used_move = True
@@ -412,8 +419,8 @@ class Utils:
 
         # check if z-move, and transform move_name and power for attack move
         if z_move:
-            emit(self.log, actor=user, event='zmove')
-            user.player.use_z()
+            emit(self.log, actor=user, event='zmove', players=players)
+            players[user.pid].use_z()
         elif 'basePower' in move:
             sk_type = move['type']
             power = move['basePower']
@@ -458,7 +465,7 @@ class Utils:
             move['type'] = sk_type
             move['basePower'] = power
 
-        emit(self.log, actor=user, event='use', val=move['name'])
+        emit(self.log, actor=user, event='use', val=move['name'], players=players)
 
         if move['name'] == 'Burn Up' and 'Fire' not in user.attr:
             emit(self.log, event='fail')
@@ -466,22 +473,22 @@ class Utils:
 
         if move['name'] in ['Mind Blown', 'Explosion', 'Self-Destruct']:
             if user.ability == 'Damp':
-                emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
                 emit(self.log, event='fail')
                 return
             if target.ability == 'Damp':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                 emit(self.log, event='fail')
                 return
 
         if user.ability == 'Stance Change' and (
                 move['name'] == 'King\'s Shield' and user.name == 'Aegislash-Blade' or move[
             'category'] != 'Status' and user.name == 'Aegislash'):
-            user.stance_change()
+            stance_change(self.log, user, env, players)
 
         if user.ability == 'Protean':
-            emit(self.log, actor=user, event='Protean', type=logType.ability)
-            user.change_type(move['type'])
+            emit(self.log, actor=user, event='Protean', type=logType.ability, players=players)
+            change_type(self.log, user, env, players, move['type'])
 
         if move['name'] == user.last_move:
             user.metronome += 1
@@ -495,45 +502,45 @@ class Utils:
             if 'effect' in move['zMove']:
                 effect = move['zMove']['effect']
                 if effect == 'crit2':
-                    user.boost('ct', 2, z_move=True)
+                    boost(self.log, user, env, players, 'ct', 2, z_move=True)
                 elif effect == 'clearnegativeboost':
                     user.reset_stat_lv(nega=True)
                 elif effect == 'heal':
-                    user.heal(perc=100)
+                    heal(self.log, user, env, players, perc=100)
                 elif effect == 'healreplacement':
                     env.get_slotcond(user)['heal'] = True     # read when the next Pokemon comes in
                 elif effect == 'redirect':
-                    user.add_vstate('followme')
+                    add_vstate(self.log, user, env, players, 'followme')
                 elif effect == 'curse':
                     if 'Ghost' in user.attr:
-                        user.heal(perc=100)
+                        heal(self.log, user, env, players, perc=100)
                     else:
-                        user.boost('atk', 1)
+                        boost(self.log, user, env, players, 'atk', 1)
             elif 'boost' in move['zMove']:
-                boost = move['zMove']['boost']
-                for stat, lv in boost.items():
-                    user.boost(stat, lv, z_move=True)
+                boosts = move['zMove']['boost']
+                for stat, lv in boosts.items():
+                    boost(self.log, user, env, players, stat, lv, z_move=True)
 
         # reflect status move if magic bounce/coat
         if 'reflectable' in move['flags']:
             reflect = False
             if target.ability == 'Magic Bounce':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                 reflect = True
             if reflect or target.vstatus['magiccoat']:
-                emit(self.log, actor=target, event='+magiccoat', val=move['name'])
+                emit(self.log, actor=target, event='+magiccoat', val=move['name'], players=players)
                 target = user
 
         if move['target'] == 'common' and env.get_sidecond(target)['craftyshield']:
-            emit(self.log, actor=target, event='+craftyshield')
+            emit(self.log, actor=target, event='+craftyshield', players=players)
             return
 
         if move['priority'] and move['target'] not in ['self', 'allySide']:
             if env.terrain == 'psychicterrain':
-                emit(self.log, actor=target, event='+psychicterrain')
+                emit(self.log, actor=target, event='+psychicterrain', players=players)
                 return
             if env.get_sidecond(target)['quickguard']:
-                emit(self.log, actor=target, event='+quickguard')
+                emit(self.log, actor=target, event='+quickguard', players=players)
                 return
 
         if move['name'] == 'Natural Gift' and user.item not in nature_gift:
@@ -550,7 +557,7 @@ class Utils:
             return
 
         if move['name'] == 'Transform':
-            user.transpose(target)
+            transpose(self.log, user, env, players, target)
             return
 
         if move['name'] in ['Fake Out', 'First Impression'] and not user.switch_on:
@@ -568,7 +575,7 @@ class Utils:
         if 'selfdestruct' in move:
             self_destruct = move['selfdestruct']
             if self_destruct == 'always':
-                user.damage(0, 100)
+                damage(self.log, user, env, players, 0, 100)
 
         # check move count, e.g. triple kick
         if 'multiaccuracy' in move:
@@ -588,9 +595,9 @@ class Utils:
         if move['target'] in ['self', 'allySide']:
             target = user
 
-        return self.move_hits(user, target, move, env, game, last, 0, count, self_destruct)
+        return self.move_hits(user, target, move, env, players, last, 0, count, self_destruct)
 
-    def move_hits(self, user: Pokemon, target: Pokemon, move, env, game, last, i, count, self_destruct):
+    def move_hits(self, user: Pokemon, target: Pokemon, move, env, players, last, i, count, self_destruct):
         """Hits ``i`` up to ``count - 1`` of a move (``resolve_move`` comes here for the first; a move
         that stopped for a switch comes back for the next ones).  Returns what ``use_move`` returns."""
         while i < count:
@@ -601,31 +608,31 @@ class Utils:
                 break
 
             # check if the move is useful, and if the move hit target
-            useful = self.check_useful(env, user, target, move, last)
+            useful = self.check_useful(env, players, user, target, move, last)
 
             if useful == Hit:
                 if self_destruct == 'ifHit':
-                    user.damage(0, 100)
+                    damage(self.log, user, env, players, 0, 100)
                 if move['name'] == 'Mind Blown':
-                    user.damage(perc=50)
-                switch = self.effect_move(user, target, move, game, env, last)
-                after = MoveFrame(AFTER_HIT, user, target, move, game, env, last, i, count, self_destruct)
+                    damage(self.log, user, env, players, perc=50)
+                switch = self.effect_move(user, target, move, env, players, last)
+                after = MoveFrame(AFTER_HIT, user, target, move, env, players, last, i, count, self_destruct)
                 if switch is None:
-                    switch = self.move_after_hit(user, target, move, game, env, last, after)
+                    switch = self.move_after_hit(user, target, move, env, players, last, after)
                 else:
                     # a switch the effect forces (Roar, Whirlwind): what follows the hit runs once it was made
                     switch = switch.under(
-                        MoveFrame(AFTER_EFFECT, user, target, move, game, env, last, i, count, self_destruct))
+                        MoveFrame(AFTER_EFFECT, user, target, move, env, players, last, i, count, self_destruct))
                 if switch is not None:
                     return switch
 
             elif useful == Miss:
-                emit(self.log, actor=target, event='avoid')
+                emit(self.log, actor=target, event='avoid', players=players)
                 # attack miss penalty
                 user.multi_count = 0
 
             elif useful == NoEffect:
-                emit(self.log, actor=target, event='0effect')
+                emit(self.log, actor=target, event='0effect', players=players)
                 user.set_lock()
                 break
 
@@ -636,12 +643,12 @@ class Utils:
 
             if useful != Hit:
                 if move['name'] in ['Jump Kick', 'High Jump Kick']:
-                    emit(self.log, actor=user, event='drop')
-                    user.damage(0, 1 / 2)
+                    emit(self.log, actor=user, event='drop', players=players)
+                    damage(self.log, user, env, players, 0, 1 / 2)
             i += 1
         return None
 
-    def move_after_hit(self, user: Pokemon, target: Pokemon, move, game, env, last, after):
+    def move_after_hit(self, user: Pokemon, target: Pokemon, move, env, players, last, after):
         """What follows the effect of a hit: the switch an item or the move itself forces.
 
         Returns that switch (``engine.turn.Switch``), with ``after``: where the move goes on once
@@ -649,21 +656,21 @@ class Utils:
         """
         # handle switch after move effect
         if target.item == 'Eject Button':
-            target.use_item()
+            use_item(self.log, target, env, players)
             if target.alive:
-                return Switch(target.player.pid, after)
+                return Switch(target.pid, after)
 
         # switch if not opponent eject button
         # TODO: Actually could only switch when opponent didn't switch during the move
         elif target.item == 'Red Card':
-            target.use_item()
-            if user.can_force_switch() and user.alive:
+            use_item(self.log, target, env, players)
+            if can_force_switch(self.log, user, env, players) and user.alive:
                 target.ability = target.current_ability       # Mold Breaker is over, see U-turn
-                return Switch(user.player.pid, after)
+                return Switch(user.pid, after)
 
         elif move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
             if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
-                pursuit = self.use_move(target, user, target.next_move, env, game, True)
+                pursuit = self.use_move(target, user, target.next_move, env, players, True)
                 if pursuit is not None:
                     return pursuit.under(PursuitTail(user, target, after))
             if user.alive:
@@ -672,21 +679,21 @@ class Utils:
                 # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
                 # the foe out over this move: UsersOwn.)
                 target.ability = target.current_ability
-                return UsersOwn(user.player.pid, after)
+                return UsersOwn(user.pid, after)
 
         elif move['name'] in ['Dragon Tail', 'Circle Throw']:
-            if target.can_force_switch() and target.alive:
-                return Switch(target.player.pid, after)
+            if can_force_switch(self.log, target, env, players) and target.alive:
+                return Switch(target.pid, after)
         return None
 
-    def effect_move(self, user: Pokemon, target: Pokemon, move, game, env, last):
+    def effect_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
         """The effect of a hit that landed.  Returns the switch the effect forces inside the turn
         (``engine.turn.Switch``: Roar, Whirlwind) or None."""
         ctg = move['category']
         if ctg != 'Status':
 
             if 'isFutureMove' in move:
-                target.add_future(user, move['name'])
+                add_future(self.log, target, env, players, user, move['name'])
 
             if move['name'] in ['Rollout', 'Ice Ball']:
                 user.set_lock(move['name'])
@@ -705,13 +712,13 @@ class Utils:
             if move['name'] in ['Psychic Fangs', 'Brick Break']:
                 for wall in ['lightscreen', 'reflect', 'auroraveil']:
                     if target_sidecond[wall]:
-                        emit(self.log, actor=target.player, event='--' + wall)
+                        emit(self.log, actor=players[target.pid], event='--' + wall)
                     target_sidecond[wall] = 0
 
             total_damage = 0
             for _ in range(count):
-                dmg = self.calc_dmg(user, target, move, env, last)
-                dmg = target.damage(val=dmg, perc=False, attr='NoAttr', user=user, category=ctg)
+                dmg = self.calc_dmg(user, target, move, env, players, last)
+                dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr='NoAttr', user=user, category=ctg)
                 # if attack didn't effect target body, dmg=-1
                 # Q: Why not 0?
                 # A: Endure/Disguise etc. deals 0 dmg, but effect still work
@@ -720,78 +727,78 @@ class Utils:
                     if 'contact' in move['flags']:
 
                         if target.ability == 'Mummy':
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                             user.current_ability = 'Mummy'
                             user.ability = 'Mummy'
 
                         if target.ability in ['Iron Barbs', 'Rough Skin']:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                            user.damage(0, perc=1 / 8)
+                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                            damage(self.log, user, env, players, 0, perc=1 / 8)
 
                         if target.item == 'Rocky Helmet':
-                            emit(self.log, actor=user, event='rockyhelmet')
-                            user.damage(0, perc=1 / 6)
+                            emit(self.log, actor=user, event='rockyhelmet', players=players)
+                            damage(self.log, user, env, players, 0, perc=1 / 6)
 
                         if target.ability == 'Aftermath' and not target.alive:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                            user.damage(perc=1 / 4)
+                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                            damage(self.log, user, env, players, perc=1 / 4)
                         if target.ability == 'Gooey':
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                            user.boost('spe', -1)
+                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                            boost(self.log, user, env, players, 'spe', -1)
 
                         if target.ability == 'Cute Charm':
                             if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_vstate('attract', cond=None, user=user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_vstate(self.log, user, env, players, 'attract', cond=None, user=user)
 
                         if target.ability == 'Poison Point':
                             if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('psn', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'psn', user)
 
                         if target.ability == 'Flame Body':
                             if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('brn', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'brn', user)
 
                         if target.ability == 'Static':
                             if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('par', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'par', user)
 
                         if target.ability == 'Effect Spore':
                             rnd = env.rng.uniform(0, 1)
                             if rnd < 0.1:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('psn', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'psn', user)
                             elif rnd < 0.2:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('par', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'par', user)
                             elif rnd < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                                user.add_status('slp', env, user)
+                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                                add_status(self.log, user, env, players, 'slp', user)
 
                         if target.ability == 'Poison Touch':
                             if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=user, event=user.ability, type=logType.ability)
-                                target.add_status('psn', env, user)
+                                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
+                                add_status(self.log, target, env, players, 'psn', user)
 
                     if move['name'] in ['Thousand Waves', 'Anchor Shot', 'Spirit Shackle']:
-                        target.add_vstate('cantescape')
+                        add_vstate(self.log, target, env, players, 'cantescape')
 
                     if move['name'] in ['Scald', 'Steam Eruption', 'Hidden Power [Fire]']:
-                        target.cure_status('frz')
+                        cure_status(self.log, target, env, players, 'frz')
 
                     if move['name'] == 'Knock Off' and target and target.alive and target.base_item:
-                        item = target.lose_item()
+                        item = lose_item(self.log, target, env, players)
                         if item:
-                            emit(self.log, actor=user, event='knockoff', target=target, val=item)
+                            emit(self.log, actor=user, event='knockoff', target=target, val=item, players=players)
 
                     if user.ability in ['Magician', 'Pickpocket'] and not user.base_item:
-                        item = target.lose_item()
+                        item = lose_item(self.log, target, env, players)
                         if item:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                            user.lose_item(item)
+                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                            lose_item(self.log, user, env, players, item)
 
                 if not target.alive:
                     break
@@ -817,7 +824,7 @@ class Utils:
                 effects = None
 
             if sec_target == target and effects and target.ability == 'Shield Dust':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
             elif effects:
                 for effect in effects:
                     # calc the chance of effect
@@ -831,47 +838,47 @@ class Utils:
                             sec_target = user
                         if sec_target is user or dmg >= 0:
                             if 'status' in effect:
-                                sec_target.add_status(effect['status'], env, user)
+                                add_status(self.log, sec_target, env, players, effect['status'], user)
 
                             flinch = False
                             if 'volatileStatus' in effect:
-                                sec_target.add_vstate(effect['volatileStatus'], user=user)
+                                add_vstate(self.log, sec_target, env, players, effect['volatileStatus'], user=user)
                                 if effect['volatileStatus'] == 'flinch':
                                     flinch = True
                             if user.ability == 'Stench' and not flinch and env.rng.uniform(0, 1) < 0.1:
-                                emit(self.log, actor=user, event=user.ability, target=target)
-                                target.add_vstate('flinch', user=user)
+                                emit(self.log, actor=user, event=user.ability, target=target, players=players)
+                                add_vstate(self.log, target, env, players, 'flinch', user=user)
 
                             if 'boosts' in effect:
                                 for stat, lv in effect['boosts'].items():
-                                    sec_target.boost(stat, lv)
+                                    boost(self.log, sec_target, env, players, stat, lv)
 
                             # specific effects
                             if move['name'] == 'Tri Attack':
                                 status = env.rng.randint(0, 2)
                                 if status == 0:
-                                    sec_target.add_status('par', env, user)
+                                    add_status(self.log, sec_target, env, players, 'par', user)
                                 elif status == 1:
-                                    sec_target.add_status('brn', env, user)
+                                    add_status(self.log, sec_target, env, players, 'brn', user)
                                 else:
-                                    sec_target.add_status('frz', env, user)
+                                    add_status(self.log, sec_target, env, players, 'frz', user)
 
             # drain move
             if 'drain' in move:
-                heal = int(move['drain'][0] / move['drain'][1] * dmg)
-                user.heal(heal, False, target)
+                drained = int(move['drain'][0] / move['drain'][1] * dmg)
+                heal(self.log, user, env, players, drained, False, target)
 
             # recoil move
             if 'recoil' in move:
                 if user.ability == 'Rock Head':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability)
+                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
                 else:
                     recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
-                    emit(self.log, actor=user, event='recoil')
-                    user.damage(recoil)
+                    emit(self.log, actor=user, event='recoil', players=players)
+                    damage(self.log, user, env, players, recoil)
 
             if user.item == 'Life Orb':
-                user.damage(perc=1 / 10)
+                damage(self.log, user, env, players, perc=1 / 10)
 
             # lock round move.  set_lock counts the turns the move went through, so it comes
             # first: the rampage of Outrage and its kin lasts two or three turns, Uproar three
@@ -879,7 +886,7 @@ class Utils:
                 user.set_lock(move['name'])
                 # after the second turn it is over half of the time, after the third for sure
                 if user.lock_round >= 2 and (user.lock_round >= 3 or env.rng.uniform(0, 1) < 0.5):
-                    user.add_vstate('confusion')
+                    add_vstate(self.log, user, env, players, 'confusion')
                     user.set_lock()
 
             if move['name'] == 'Uproar':
@@ -890,7 +897,7 @@ class Utils:
                     user.vstatus['uproar'] = 3
                     for pkm in (user, target):
                         if pkm.alive and pkm.status == 'slp':
-                            pkm.cure_status('slp')
+                            cure_status(self.log, pkm, env, players, 'slp')
                             pkm.vstatus['nightmare'] = 0
                 user.set_lock(move['name'])
 
@@ -903,18 +910,18 @@ class Utils:
                 user.multi_count += 1
 
             if move['name'] == 'Rapid Spin':
-                env.clear_field(user.player, type='spike', log=self.log)
+                env.clear_field(players[user.pid], type='spike', log=self.log)
 
             if user.item == 'Shell Bell':
-                emit(self.log, actor=user, event='shellbell')
-                user.heal(total_damage / 8)
+                emit(self.log, actor=user, event='shellbell', players=players)
+                heal(self.log, user, env, players, total_damage / 8)
 
             if move['name'] == 'Burn Up':
-                user.change_type(attr='Fire', add=-1)
+                change_type(self.log, user, env, players, attr='Fire', add=-1)
 
             if move['name'] == 'Incinerate' and target.item and ('Berry' in target.item or 'Gem' in target.item):
-                emit(self.log, actor=target, event='burn_item', val=target.item)
-                target.lose_item()
+                emit(self.log, actor=target, event='burn_item', val=target.item, players=players)
+                lose_item(self.log, target, env, players)
 
         # status move
         else:
@@ -927,18 +934,18 @@ class Utils:
                     val = boosts[stat]
 
                     if move['target'] == 'self':
-                        user.boost(stat, val)
+                        boost(self.log, user, env, players, stat, val)
                     else:
-                        target.boost(stat, val)
+                        boost(self.log, target, env, players, stat, val)
 
             if 'status' in move:
                 status = move['status']
-                if not target.add_status(status, env, user):
+                if not add_status(self.log, target, env, players, status, user):
                     emit(self.log, event='fail')
 
             if 'volatileStatus' in move:
                 vstatus = move['volatileStatus']
-                if not target.add_vstate(vstatus, cond, user):
+                if not add_vstate(self.log, target, env, players, vstatus, cond, user):
                     emit(self.log, event='fail')
 
             if 'weather' in move:
@@ -955,7 +962,7 @@ class Utils:
 
             if 'sideCondition' in move:
                 sidecond = move['sideCondition']
-                if not env.add_sidecond(sidecond, target, cond, self.log):
+                if not env.add_sidecond(sidecond, target, cond, self.log, players):
                     emit(self.log, event='fail')
 
             if 'slotCondition' in move:
@@ -966,12 +973,12 @@ class Utils:
             if move['name'] == 'Belly Drum':
                 if user.HP > user.maxHP / 2:
                     if user.stat_lv['atk'] == 6:
-                        emit(self.log, actor=user, event='belly_fail_atk')
+                        emit(self.log, actor=user, event='belly_fail_atk', players=players)
                     else:
-                        user.damage(0, perc=1 / 2)
-                        user.boost('atk', 6)
+                        damage(self.log, user, env, players, 0, perc=1 / 2)
+                        boost(self.log, user, env, players, 'atk', 6)
                 else:
-                    emit(self.log, actor=user, event='belly_fail_hp')
+                    emit(self.log, actor=user, event='belly_fail_hp', players=players)
 
             if move['name'] == 'Topsy-Turvy':
                 for stat in target.stat_lv:
@@ -981,39 +988,39 @@ class Utils:
                 user.stat_lv = copy.deepcopy(target.stat_lv)
 
             if move['name'] == 'Defog':
-                target.boost('evasion', -1)
-                env.clear_field(user.player, type='spike', log=self.log)
-                env.clear_field(target.player, type='spike', log=self.log)
-                env.clear_field(target.player, type='wall', log=self.log)
+                boost(self.log, target, env, players, 'evasion', -1)
+                env.clear_field(players[user.pid], type='spike', log=self.log)
+                env.clear_field(players[target.pid], type='spike', log=self.log)
+                env.clear_field(players[target.pid], type='wall', log=self.log)
 
             if move['name'] == 'Trick':
-                emit(self.log, actor=user, event='trick', target=target)
-                item = user.lose_item(target.item)
+                emit(self.log, actor=user, event='trick', target=target, players=players)
+                item = lose_item(self.log, user, env, players, target.item)
                 if item != False:
-                    target.lose_item(item)
+                    lose_item(self.log, target, env, players, item)
                 else:
                     emit(self.log, event='fail')
 
             if move['name'] == 'Heart Swap':
-                emit(self.log, actor=user, event='heartswap', target=target)
+                emit(self.log, actor=user, event='heartswap', target=target, players=players)
                 user.stat_lv, target.stat_lv = target.stat_lv, user.stat_lv
 
             if move['name'] == 'Power Swap':
-                emit(self.log, actor=user, event='powerswap', target=target)
+                emit(self.log, actor=user, event='powerswap', target=target, players=players)
                 user.stat_lv['atk'], target.stat_lv['atk'] = target.stat_lv['atk'], user.stat_lv['atk']
                 user.stat_lv['spa'], target.stat_lv['spa'] = target.stat_lv['spa'], user.stat_lv['spa']
 
             if move['name'] == 'Guard Swap':
-                emit(self.log, actor=user, event='guardswap', target=target)
+                emit(self.log, actor=user, event='guardswap', target=target, players=players)
                 user.stat_lv['def'], target.stat_lv['def'] = target.stat_lv['def'], user.stat_lv['def']
                 user.stat_lv['spd'], target.stat_lv['spd'] = target.stat_lv['spd'], user.stat_lv['spd']
 
             if move['name'] == 'Speed Swap':
-                emit(self.log, actor=user, event='speedswap', target=target)
+                emit(self.log, actor=user, event='speedswap', target=target, players=players)
                 user.stats['spe'], target.stats['spe'] = target.stats['spe'], user.stats['spe']
 
             if move['name'] == 'Conversion':
-                user.change_type(attr=user.move_infos[0]['type'])
+                change_type(self.log, user, env, players, attr=user.move_infos[0]['type'])
 
             if move['name'] == 'Conversion2':
                 attr = Moves[move_to_key[target.last_move]]['type']
@@ -1022,10 +1029,10 @@ class Utils:
                     emit(self.log, event='fail')
                     return
                 else:
-                    user.change_type(new_attr)
+                    change_type(self.log, user, env, players, new_attr)
 
             if move['name'] == 'Pain Split':
-                emit(self.log, actor=user, event='painsplit', target=target)
+                emit(self.log, actor=user, event='painsplit', target=target, players=players)
                 avg_hp = (user.HP + target.HP) / 2
                 user.HP = min(user.maxHP, avg_hp)
                 target.HP = min(target.maxHP, avg_hp)
@@ -1037,20 +1044,20 @@ class Utils:
 
             if move['name'] == 'Curse':
                 if 'Ghost' in user.attr:
-                    user.damage(perc=1 / 2)
-                    target.add_vstate('curse')
+                    damage(self.log, user, env, players, perc=1 / 2)
+                    add_vstate(self.log, target, env, players, 'curse')
                 else:
-                    user.boost('atk', 1)
-                    user.boost('def', 1)
-                    user.boost('spe', -1)
+                    boost(self.log, user, env, players, 'atk', 1)
+                    boost(self.log, user, env, players, 'def', 1)
+                    boost(self.log, user, env, players, 'spe', -1)
 
             if move['name'] == 'Heal Bell':
                 emit(self.log, event='healbell')
-                user.player.cure_all()
+                players[user.pid].cure_all()
 
             if move['name'] == 'Aromatherapy':
                 emit(self.log, event='aromatherapy')
-                user.player.cure_all()
+                players[user.pid].cure_all()
 
             if 'heal' in move or 'heal' in move['flags']:
                 perc = 0
@@ -1069,53 +1076,53 @@ class Utils:
                 elif 'heal' in move:
                     perc = move['heal'][0] / move['heal'][1]
                 if perc:
-                    if target.heal(perc=perc, move=True) and move['name'] == 'Roost':
-                        target.add_vstate('roost')
+                    if heal(self.log, target, env, players, perc=perc, move=True) and move['name'] == 'Roost':
+                        add_vstate(self.log, target, env, players, 'roost')
 
             if move['name'] == 'Rest':
                 if user.HP == user.maxHP:
-                    emit(self.log, actor=user, event='0heal')
-                elif user.add_status('slp', env):
-                    user.heal(perc=1)
+                    emit(self.log, actor=user, event='0heal', players=players)
+                elif add_status(self.log, user, env, players, 'slp'):
+                    heal(self.log, user, env, players, perc=1)
 
             if move['name'] == 'Strength Sap':
-                user.heal(target.Atk)
-                target.boost('atk', -1)
+                heal(self.log, user, env, players, target.Atk)
+                boost(self.log, target, env, players, 'atk', -1)
 
             if move['name'] == 'Soak':
-                target.change_type('Water')
+                change_type(self.log, target, env, players, 'Water')
 
             if move['name'] == 'Forest\'s Curse':
-                target.change_type('Grass', add=True)
+                change_type(self.log, target, env, players, 'Grass', add=True)
 
             if move['name'] == 'Trick-or-Treat':
-                target.change_type('Ghost', add=True)
+                change_type(self.log, target, env, players, 'Ghost', add=True)
 
             if move['name'] in ['Roar', 'Whirlwind']:
-                if target.can_force_switch():
-                    return Switch(target.player.pid)
+                if can_force_switch(self.log, target, env, players):
+                    return Switch(target.pid)
 
             if move['name'] == 'Skill Swap':
-                ability = user.set_ability(move='Skill Swap', sub=target.ability)
+                ability = set_ability(self.log, user, env, players, move='Skill Swap', sub=target.ability)
                 if ability is not False:   # an ability that cannot be swapped: the move fails, and nobody changes
-                    target.set_ability(sub=ability)
+                    set_ability(self.log, target, env, players, sub=ability)
 
             if move['name'] == 'Simple Beam':
-                target.set_ability(move='Simple Beam', sub='Simple')
+                set_ability(self.log, target, env, players, move='Simple Beam', sub='Simple')
 
             if move['name'] == 'Worry Seed':
-                target.set_ability(move='Worry Seed', sub='Insomnia')
+                set_ability(self.log, target, env, players, move='Worry Seed', sub='Insomnia')
 
             if move['name'] == 'Gastro Acid':
-                target.set_ability(move='Gastro Acid')
+                set_ability(self.log, target, env, players, move='Gastro Acid')
 
             if move['name'] in ['Mean Look', 'Spider Web', 'Block']:
-                target.add_vstate('cantescape')
+                add_vstate(self.log, target, env, players, 'cantescape')
 
         # contact move
         # TODO: Multi-count move should judge each time!
 
-    def check_useful(self, env, user, target, move, last):
+    def check_useful(self, env, players, user, target, move, last):
         sk_type = move['type']
         sk_name = move['name']
         sk_ctg = move['category']
@@ -1129,7 +1136,7 @@ class Utils:
             if user.charge is None:
                 user.charge = move['name']
                 if move['name'] in ['Solar Beam', 'Solar Blade']:
-                    emit(self.log, actor=user, event='solar')
+                    emit(self.log, actor=user, event='solar', players=players)
                     if env.weather is 'sunnyday':
                         user.charge = None
                 if user.charge is not None:
@@ -1149,20 +1156,20 @@ class Utils:
             env.outlet('move',target.protect_move)
             if target is not user and 'protect' in move['flags']:
                 if sk_name == 'Feint':
-                    emit(self.log, actor=user, event='feint', target=target)
+                    emit(self.log, actor=user, event='feint', target=target, players=players)
                     target.vstatus[target.protect_move] = 0
                 elif 'is_z_move' in move:
-                    emit(self.log, actor=user, event='zprotect')
+                    emit(self.log, actor=user, event='zprotect', players=players)
                 else:
-                    emit(self.log, actor=target, event='+protect')
+                    emit(self.log, actor=target, event='+protect', players=players)
                     user.off_field = None
                     if 'contact' in move['flags']:
                         if target.protect_move == 'banefulbunker':
-                            user.add_status('psn', env, user)      # the call the contact abilities make
+                            add_status(self.log, user, env, players, 'psn', user)      # the call the contact abilities make
                         elif target.protect_move == 'spikyshield':
-                            user.damage(perc=1 / 8)
+                            damage(self.log, user, env, players, perc=1 / 8)
                         elif target.protect_move == 'kingsshield':
-                            user.boost('atk', -1)
+                            boost(self.log, user, env, players, 'atk', -1)
                     return NoLog
 
         if 'No Guard' in [user.ability, target.ability] or target.vstatus['lockon']:
@@ -1206,42 +1213,42 @@ class Utils:
 
         if sk_type == 'Water':
             if target.ability == 'Water Absorb':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.heal(perc=1 / 4)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                heal(self.log, target, env, players, perc=1 / 4)
                 return NoEffect
             if target.ability == 'Dry Skin':
-                target.heal(perc=1 / 4)
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                heal(self.log, target, env, players, perc=1 / 4)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                 return NoEffect
             if target.ability == 'Storm Drain':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.boost('spa', 1)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                boost(self.log, target, env, players, 'spa', 1)
                 return NoEffect
 
         if sk_type == 'Fire':
             if target.ability == 'Flash Fire':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                 target.flash_fire = True
                 return NoEffect
 
         if sk_type == 'Electric':
             if target.ability == 'Lightning Rod':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.boost('spa', 1)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                boost(self.log, target, env, players, 'spa', 1)
                 return NoEffect
             if target.ability == 'Motor Drive':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.boost('spe', 1)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                boost(self.log, target, env, players, 'spe', 1)
                 return NoEffect
             if target.ability == 'Volt Absorb':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.heal(perc=1 / 4)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                heal(self.log, target, env, players, perc=1 / 4)
                 return NoEffect
 
         if sk_type == 'Grass':
             if target.ability == 'Sap Sipper':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
-                target.boost('atk', 1)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
+                boost(self.log, target, env, players, 'atk', 1)
                 return NoEffect
 
         if sk_type == 'Ground' and sk_ctg != 'Status':
@@ -1249,11 +1256,11 @@ class Utils:
                 return NoEffect
 
         if target.ability == 'Bulletproof' and 'bullet' in sk_flag:
-            emit(self.log, actor=target, event=target.ability, type=logType.ability)
+            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
             return NoEffect
 
         if target.ability == 'Soundproof' and 'sound' in sk_flag:
-            emit(self.log, actor=target, event=target.ability, type=logType.ability)
+            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
             return NoEffect
 
         # check no effect move type
@@ -1267,7 +1274,7 @@ class Utils:
                 if not (user.ability == 'Scrappy' and sk_type == 'Normal' and 'Ghost' in target.attr):
                     return NoEffect
             if target.ability == 'Wonder Guard' and type_buff <= 1:
-                emit(self.log, actor=target, event=target.ability, type=logType.ability)
+                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
                 return NoEffect
 
         # no guard
@@ -1306,7 +1313,7 @@ class Utils:
         hit = env.rng.choices([0, 1], [final_acc, 1 - final_acc])[0]
         return hit
 
-    def calc_dmg(self, user, target, move, env, last):
+    def calc_dmg(self, user, target, move, env, players, last):
         sk_type = move['type']
         sk_name = move['name']
         ctg = move['category']
@@ -1345,9 +1352,9 @@ class Utils:
                 power *= 1.5
 
         if sk_name == 'Stored Power':
-            for key, boost in user.stat_lv.items():
-                if boost > 0:
-                    power += boost * 20
+            for key, raised in user.stat_lv.items():
+                if raised > 0:
+                    power += raised * 20
 
         if sk_name == 'Avalanche' and (user.round_dmg['Physical'] or user.round_dmg['Special']):
             power *= 2
@@ -1582,7 +1589,7 @@ class Utils:
             other_buff *= 1.3
 
         if user.item == 'Normal Gem' and sk_type == 'Normal':
-            user.use_item()
+            use_item(self.log, user, env, players)
             other_buff *= 1.3
 
         if user.item == 'Metronome':
@@ -1627,13 +1634,13 @@ class Utils:
 
         # berry buff
         if target.item in attr_berry and sk_type == attr_berry[target.item] and type_buff > 1:
-            emit(self.log, actor=target, event=target.item)
-            target.use_item(add_log=False)
+            emit(self.log, actor=target, event=target.item, players=players)
+            use_item(self.log, target, env, players, add_log=False)
             other_buff *= 0.5
 
         if target.item == 'Chilan Berry' and sk_type == 'Normal':
-            emit(self.log, actor=target, event=target.item)
-            target.use_item(add_log=False)
+            emit(self.log, actor=target, event=target.item, players=players)
+            use_item(self.log, target, env, players, add_log=False)
             other_buff *= 0.5
 
         # env buff
@@ -1718,7 +1725,8 @@ if __name__ == '__main__':
     pkms1 = read_team()
     pkms2 = read_team()
     for pkm in pkms1 + pkms2:
-        pkm.setup(0, player, env, log)
+        pkm.setup(0, player.pid)
     env = Env()
 
-    utils.step_turn_pkm(env=env, pkms=[pkms1[2], pkms2[5]], moves=['gigadrain', 'shadowball'])
+    utils.step_turn_pkm(env=env, players=[player, player], pkms=[pkms1[2], pkms2[5]],
+                        moves=['gigadrain', 'shadowball'])

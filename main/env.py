@@ -2,6 +2,7 @@ import random
 
 from data.moves import Moves
 from engine.events import emit
+from engine.mon import heal
 
 
 class Env:
@@ -79,7 +80,7 @@ class Env:
         # {'electricterrain': 0, 'grassyterrain': 0, 'mistyterrain': 0, 'psychicterrain': 0}
         self.air_lock = False
 
-        # How many times in this battle damage marked a Pokemon with Emergency Exit (``Pokemon.damage``).
+        # How many times in this battle damage marked a Pokemon with Emergency Exit (``damage``, engine/mon.py).
         # The turn flow compares it with what it saw last and looks for a Pokemon that has to give way
         # only when it moved.
         self.marks = 0
@@ -119,10 +120,10 @@ class Env:
         return True
 
     def get_sidecond(self, pkm):
-        return self.side_condition[pkm.player.pid]
+        return self.side_condition[pkm.pid]
 
     def get_slotcond(self, pkm):
-        return self.slot_condition[pkm.player.pid]
+        return self.slot_condition[pkm.pid]
 
     def add_slotcond(self, slotcond, pkm):
         mySlotcond = self.get_slotcond(pkm)
@@ -134,7 +135,7 @@ class Env:
             mySlotcond[slotcond] = 1
         return True
 
-    def add_sidecond(self, sidecond, pkm, cond, log):
+    def add_sidecond(self, sidecond, pkm, cond, log, players):
         my_sidecond = self.get_sidecond(pkm)
         if sidecond == 'toxicspikes' and my_sidecond[sidecond] > 1 \
                 or sidecond == 'spikes' and my_sidecond[sidecond] > 2 \
@@ -150,7 +151,7 @@ class Env:
                 turn = 8
 
         my_sidecond[sidecond] += turn
-        emit(log, actor=pkm.player, event=sidecond)
+        emit(log, actor=players[pkm.pid], event=sidecond)
         return True
 
     def step_pseudo_weather(self, log):
@@ -182,8 +183,8 @@ class Env:
             if slotcond['Wish']:
                 slotcond['Wish']['turn'] -= 1
                 if slotcond['Wish']['turn'] == 0:
-                    emit(log, actor=player.get_pivot(), event='+wish')
-                    player.get_pivot().heal(slotcond['Wish']['val'])
+                    emit(log, actor=player.get_pivot(), event='+wish', players=players)
+                    heal(log, player.get_pivot(), self, players, slotcond['Wish']['val'])
                     slotcond['Wish'] = None
 
         if self.weather_turn > 0:

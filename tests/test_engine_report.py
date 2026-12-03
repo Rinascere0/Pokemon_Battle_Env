@@ -33,6 +33,7 @@ from engine.turn import TURN, TurnFlow                                          
 from lib.const import ActionType, logType                                                       # noqa: E402
 from lib.read_team import parse_team_sheet                                                      # noqa: E402
 from main.env import Env                                                                         # noqa: E402
+from main.utils import Utils                                                                      # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
 from tests.test_engine_mold_breaker import _block, _pivot, _team, quiet                         # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
@@ -46,7 +47,7 @@ SWEEPER = _block('Mamoswine', 'Leftovers', 'Thick Fat', ['Earthquake', 'Ice Shar
 ABSORBER = _block('Vaporeon', 'Leftovers', 'Water Absorb', ['Wish', 'Scald', 'Ice Beam', 'Protect'])
 THE_FODDER = _team(FODDER)
 THE_LEADERS = _team(INTIMIDATOR)
-SPEAKING = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/player.py', 'engine/turn.py',
+SPEAKING = ('main/env.py', 'main/utils.py', 'engine/mon.py', 'main/player.py', 'engine/turn.py',
             'ai/smart_ai/sim.py', 'main/game.py')
 
 
@@ -122,15 +123,25 @@ class TheDoor(unittest.TestCase):
         return SimpleNamespace(name=name, env=field, pid=pid)
 
     @staticmethod
+    def _seats(*seats):
+        """The seats of a battle as the door is given them: by ``pid``."""
+        out = [None, None]
+        for seat in seats:
+            out[seat.pid] = seat
+        return out
+
+    @staticmethod
     def _mon(seat, place=0, name='Gyarados'):
-        """A Pokemon of the engine as the door needs it."""
-        return SimpleNamespace(ability_revealed=False, player=seat, pkm_id=place, name=name)
+        """A Pokemon of the engine as the door needs it: no seat of its own, only the number of the one it
+        sits in."""
+        return SimpleNamespace(ability_revealed=False, pid=seat.pid, pkm_id=place, name=name)
 
     def test_an_ability_that_is_announced_is_revealed(self):
         field = SimpleNamespace(loser=None)
-        mon = self._mon(self._seat('One', field, 1))
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
         log = _Sink(field, watch=lambda: mon.ability_revealed)
-        emit(log, actor=mon, event='intimidate', type=logType.ability)
+        emit(log, actor=mon, event='intimidate', type=logType.ability, players=seats)
         self.assertTrue(mon.ability_revealed)
         self.assertEqual(log.events, [(EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), 'intimidate', None, 0,
                                       logType.ability)])                              # told of as data
@@ -138,9 +149,10 @@ class TheDoor(unittest.TestCase):
 
     def test_no_other_event_reveals_an_ability(self):
         field = SimpleNamespace(loser=None)
-        mon = self._mon(self._seat('One', field, 1))
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
         log = _Sink(field)
-        emit(log, actor=mon, event='intimidate')                    # an ordinary event with that name
+        emit(log, actor=mon, event='intimidate', players=seats)     # an ordinary event with that name
         emit(log, event='drizzle', type=logType.ability)            # nobody's ability
         self.assertFalse(mon.ability_revealed)
         self.assertEqual([event[0] for event in log.events], [EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), None])
@@ -171,10 +183,45 @@ class TheDoor(unittest.TestCase):
 
     def test_a_log_that_takes_nothing_changes_nothing_of_this(self):
         field = SimpleNamespace(loser=None)
-        mon = self._mon(self._seat('One', field, 1))
-        emit(NullLog(), actor=mon, event='intimidate', type=logType.ability)
-        emit(NullLog(), actor=mon.player, event='lose')
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
+        emit(NullLog(), actor=mon, event='intimidate', type=logType.ability)     # no seats given: none are needed
+        emit(NullLog(), actor=seats[1], event='lose')
         self.assertEqual((mon.ability_revealed, field.loser), (True, 'One'))
+
+    def test_a_pokemon_is_told_of_by_the_seats_the_door_is_given(self):
+        """A Pokemon holds no seat (stage 2g).  The seat it is told of is looked up where the engine says the
+        seats of its battle are, and the seat's name is read then: it is the seat's, not something kept on the
+        Pokemon."""
+        field = SimpleNamespace(loser=None)
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
+        log = _Sink(field)
+        emit(log, actor=mon, event='first', players=seats)
+        emit(log, actor=mon, event='second', target=seats[1], players=seats)
+        seats[1].name = 'Renamed'
+        emit(log, actor=mon, event='third', players=seats)
+        self.assertEqual([event[:3] for event in log.events], [
+            (EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), 'first', None),
+            (EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), 'second', EventSeat(1, 'One')),
+            (EventMon(EventSeat(1, 'Renamed'), 0, 'Gyarados'), 'third', None)])
+        self.assertIs(log.events[0][0], log.events[1][0])         # one seat, one name: one record
+
+    def test_a_pokemon_is_not_told_of_without_the_seats_of_its_battle(self):
+        """A Pokemon is told of only with the seats of its battle, its own among them: the door refuses
+        otherwise, and the log is given nothing.  A log that keeps nothing is handed the objects as they are
+        and needs none."""
+        field = SimpleNamespace(loser=None)
+        seats = self._seats(self._seat('One', field, 0))
+        mon = self._mon(self._seats(self._seat('Two', field, 1))[1])     # it sits in seat 1
+        log = _Sink(field)
+        for given in (None, seats):                                      # no seats; seat 1 is not among them
+            with self.assertRaises(ValueError):
+                emit(log, actor=mon, event='x', players=given)
+            with self.assertRaises(ValueError):
+                emit(log, event='x', target=mon, players=given)
+        self.assertEqual(log.events, [])
+        emit(NullLog(), actor=mon, event='x')                            # keeps nothing: told all the same
 
 
 class TheLogsReadItOffTheField(unittest.TestCase):
@@ -195,7 +242,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
         g = _two_teams(THE_LEADERS, THE_FODDER).g
         gyarados = _pivot(g, 0)
         gyarados.ability_revealed = False                       # as if its ability had not been announced
-        text = g.log.translate({'actor': spoken_of(gyarados), 'event': 'intimidate', 'target': None, 'val': 0,
+        text = g.log.translate({'actor': spoken_of(gyarados, g.players), 'event': 'intimidate', 'target': None, 'val': 0,
                                 'logType': logType.ability})
         self.assertIn('intimidate', text)
         self.assertFalse(gyarados.ability_revealed)              # the text alone reveals nothing
@@ -370,6 +417,50 @@ class ASimulatedBattle(unittest.TestCase):
         self.assertFalse(g.players[1].lose())
         self.assertIsNone(g.log.loser)
 
+    @quiet
+    def test_with_a_log_that_keeps_events_a_simulation_tells_of_records(self):
+        """A simulated Pokemon holds no seat, as no Pokemon does: the engine gives the door the seats whenever
+        it tells of a Pokemon.  The log of a simulation keeps nothing, so a seat that was not given would not
+        be missed there; with a log that keeps what it is given (as the logs of real battles do), a simulated
+        battle played to its end tells of records only, by the seats of the simulation."""
+        g = _two_teams(_team(SWEEPER), THE_FODDER).g
+        told = []
+
+        class Keeping(object):
+            keeps_events = True
+
+            def __init__(self, field):
+                self.field = field
+
+            @property
+            def loser(self):
+                return self.field.loser
+
+            def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
+                told.append((actor, event, target, val, type))
+
+            def step_print(self):
+                pass
+
+        with Sandbox() as box:
+            box.rng = SeqRandom(0.3)
+            field = clone_env(g.env, box)
+            log = Keeping(field)
+            sim = SimGame()
+            sim.env, sim.log, sim.utils = field, log, Utils(log)
+            me, foe = (clone_player(player, field, log, sim) for player in g.players)
+            link_traps([me, foe])
+            for _ in range(60):
+                if play_turn(sim, field, [me, foe], [_first_move(me), _first_move(foe)]):   # Earthquake; Splash
+                    break
+        self.assertEqual(field.loser, foe.name)                        # the simulated battle was played to its end
+        self.assertGreater(len(told), 25, len(told))
+        for event in told:                        # nothing but records and plain values reached the log
+            for value in (event[0], event[2]):
+                self.assertTrue(value is None or isinstance(value, (EventMon, EventSeat)), (value, event))
+        told_of = {record.player for event in told for record in (event[0], event[2]) if isinstance(record, EventMon)}
+        self.assertEqual(told_of, {EventSeat(0, g.players[0].name), EventSeat(1, g.players[1].name)})
+
 
 class WrittenOnce(unittest.TestCase):
     """What the shape of the code promises."""
@@ -399,6 +490,27 @@ class WrittenOnce(unittest.TestCase):
             self.assertTrue({'emit'} <= set(imported) <= {'emit', 'EventMon', 'EventSeat'}, (path, imported))
         self.assertEqual(direct, {})
         self.assertGreaterEqual(doors, 240)
+
+    def test_what_tells_of_a_pokemon_gives_the_seats(self):
+        """A Pokemon is told of by its seat, which it does not hold: every ``emit`` of the engine that tells of
+        something that is not evidently a seat is given the seats of the battle (``players``).  What is
+        evidently a seat is said here; anything else is taken for a Pokemon, and a seat written in a new way
+        fails this until it is added."""
+        seats = {'self', 'player', 'me', 'players[first]'} | {'players[%s.pid]' % who for who in ('target', 'pkm', 'user')}
+        missing = []
+        for path in SPEAKING:
+            name = path[:-3].replace('/', '.')
+            source = inspect.getsource(__import__(name, fromlist=['*']))
+            for node in ast.walk(ast.parse(source)):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'emit'):
+                    continue
+                for keyword in node.keywords:
+                    if keyword.arg not in ('actor', 'target') or keyword.value is None:
+                        continue
+                    if ast.get_source_segment(source, keyword.value) not in seats and \
+                            'players' not in [k.arg for k in node.keywords]:
+                        missing.append((path, node.lineno))
+        self.assertEqual(missing, [])
 
     def test_the_logs_make_no_mark(self):
         """Neither log writes ``ability_revealed`` or ``loser``; the engine marks a Pokemon in one place

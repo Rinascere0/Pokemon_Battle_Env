@@ -9,6 +9,7 @@ from threading import Thread
 from lib.read_team import preset_tier, read_team
 from lib import tool, tool2
 from engine.events import emit
+from engine.mon import cure_status, switch
 
 Common, Mega, Z_Move = range(3)
 
@@ -61,7 +62,7 @@ class Player(ABC):
         self.mega = [0 for _ in range(6)]
         self.zmove =[[0 for _ in range(4)] for _ in range(6)]
         for pkm_id, pkm in enumerate(self.pkms):
-            pkm.setup(pkm_id, self, self.env, self.log)
+            pkm.setup(pkm_id, self.pid)
             if pkm.item in mega_stones and pkm.name == mega_stones[pkm.item]:
                 self.mega[pkm_id] = 1
             if pkm.item in z_crystals:
@@ -118,7 +119,7 @@ class Player(ABC):
     def cure_all(self):
         for pkm in self.pkms:
             if pkm.alive:
-                pkm.cure_status()
+                cure_status(self.log, pkm, self.env, self.game.players)
 
     def check_valid_action(self, action):
         try:
@@ -211,9 +212,9 @@ class Player(ABC):
             emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
         emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            self.pkms[pivot].switch(env, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
         else:
-            self.pkms[pivot].switch(env, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
         self.pivot = pivot
 
     # Change tid into your own team name!

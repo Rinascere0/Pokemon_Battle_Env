@@ -217,10 +217,9 @@ class FoeMon:
                         if self.uncertain_speed else None)
         return d
 
-    def spawn(self, player, env, log, fast=None):
-        """Reconstruct the Pokemon as an engine object for one simulation."""
-        return spawn(self.bases[fast if fast is not None and self.uncertain_speed else None],
-                     player, env, log)
+    def spawn(self, player, fast=None):
+        """Reconstruct the Pokemon as an engine object for one simulation, in the seat ``player``."""
+        return spawn(self.bases[fast if fast is not None and self.uncertain_speed else None], player)
 
 
 def build_moves(slots, prior, types, physical):
@@ -336,5 +335,5 @@ class Context:
         pl.log = log
         pl.pivot = self.foe_pivot
         pl.alive = [f.alive for f in self.foe]
-        pl.pkms = [f.spawn(pl, env, log, fast_map.get(i)) for i, f in enumerate(self.foe)]
+        pl.pkms = [f.spawn(pl, fast_map.get(i)) for i, f in enumerate(self.foe)]
         return pl
