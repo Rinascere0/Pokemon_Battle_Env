@@ -20,7 +20,12 @@ both go on the same way.  These hold:
   of its own);
 * how a copy is made: what is one object in the battle is one object in the copy, a container
   of every plain kind is copied and a dict is keyed by the copies of its keys, and the copies
-  are of the classes of the battle;
+  are of the classes of the battle; that the copy is made by the shape of the state (what a
+  Pokemon, a seat, the field and the flow hold, attribute by attribute: ``engine.turn``) and
+  is the copy the walk made: from one battle, at every stop, both are made and held to agree in
+  every value, in what is one object in the copy and in what is shared with the battle; and that
+  the shape names all the engine gives these objects, and copies once what it hands from one
+  Pokemon to another;
 * that the training environment hands the flow the answers in the order of the seats it asked;
 * that the threaded game (``Game.mainloop``) and the flow log the same for the same teams, the same
   seed and the same actions: the game asks its players and hands the answers to the flow, and
@@ -49,6 +54,7 @@ import random
 import sys
 import threading
 import time
+from types import BuiltinFunctionType, FunctionType, MethodType, ModuleType
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -98,6 +104,9 @@ KICKER = _sheet('Hitmonlee', 'Leftovers', 'Limber', ['Triple Kick', 'Protect', '
                 evs='252 Atk / 252 Spe', nature='Jolly')
 EJECT_WALL = _sheet('Blissey', 'Eject Button', 'Natural Cure', ['Splash', 'Soft-Boiled', 'Toxic', 'Protect'])
 Z_USER = _sheet('Magikarp', 'Normalium Z', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+DITTO = _sheet('Ditto', 'Leftovers', 'Imposter', ['Transform', 'Tackle', 'Splash', 'Growl'])   # Imposter: transposes as it comes in
+SEER = _sheet('Slowbro', 'Leftovers', 'Regenerator', ['Future Sight', 'Slack Off', 'Psychic', 'Toxic'], nature='Bold')
+SCIZOR = _sheet('Scizor', 'Scizorite', 'Technician', ['Bullet Punch', 'U-turn', 'Swords Dance', 'Protect'])
 KARP = _sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'], times=1)
 GOLISOPOD = _sheet('Golisopod', 'Leftovers', 'Emergency Exit', ['First Impression', 'Splash', 'Flail', 'Bubble'],
                    times=1)
@@ -198,6 +207,24 @@ class Plan(object):
     @staticmethod
     def _place(player):
         return next(i for i, alive in enumerate(player.alive) if alive and i != player.pivot)
+
+
+class _Showy(Plan):
+    """``Plan`` whose seat 0 makes its first action a Mega Evolution or a Z move (``kind``, as a player hands it
+    in: one a battle is the rule), then does as the ``Plan`` says."""
+
+    def __init__(self, moves, kind=ActionType.Common):
+        Plan.__init__(self, moves)
+        self.kind, self.showy = kind, kind != ActionType.Common
+
+    def action(self, flow, pid):
+        action = Plan.action(self, flow, pid)                        # validated: its move is the move table's dict
+        if pid == 0 and self.showy and action['type'] == ActionType.Common:
+            self.showy = False
+            player = flow.players[0]
+            action = {'type': self.kind, 'item': player.get_pivot().move_infos.index(action['item'])}
+            assert player.check_valid_action(action), action         # as a player hands it in: the move itself
+        return action
 
 
 class Steady(random.Random):
@@ -343,6 +370,154 @@ def assert_same_walks(test, mine, its):
                       % (stop, here[0], what, repr(a), repr(b)))
         test.fail('the walks part at stop %d (%r), in %s at %s: %.900s versus %.900s'
                   % (stop, here[0], what, where, repr(x), repr(y)))
+
+
+def walking_clone(flow):
+    """The copy of ``flow`` as ``TurnFlow.clone`` made it before the copy was made by the shape of the state
+    (``6ae5377``): every value of the battle walked (``engine.turn._copy_data``), the attributes of the teams and
+    of the seats among them.  It is what the copy by shape is held against."""
+    memo = {}
+    rng = turn_mod._copy_of(flow.env.rng)
+    memo[id(flow.env.rng)] = rng
+    mons = []
+    for player in flow.players:
+        for pkm in player.pkms:
+            for definition in [pkm.sp, pkm.base_attr] + list(pkm.move_infos):
+                memo.setdefault(id(definition), definition)
+            mons.append((pkm, turn_mod._blank(pkm, type(pkm), memo)))
+    env = copy.deepcopy(flow.env, memo)
+    env.rng = rng
+    memo[id(flow.env)] = env
+    game = turn_mod._Shell()
+    memo[id(flow.game)] = game
+    players = [turn_mod._blank(player, turn_mod._Seat, memo) for player in flow.players]
+    log = turn_mod._blank(flow.log, type(flow.log), memo)
+    for pkm, mine in mons:
+        mine.__dict__ = turn_mod._copy_data(vars(pkm), memo)
+    for old, new in zip(flow.players, players):
+        state = vars(old)
+        for name in OF_A_PLAYER:
+            if name in state:
+                setattr(new, name, turn_mod._copy_data(state[name], memo))
+    kept = vars(flow.log)
+    log.__dict__ = dict((name, turn_mod._copy_data(value, memo)) for name, value in kept.items()
+                        if name not in turn_mod.KEPT_BY_A_LOG)
+    for name in turn_mod.KEPT_BY_A_LOG:
+        if name in kept:
+            setattr(log, name, list(kept[name]))
+    for name, value in list(vars(log).items()):
+        if callable(value) and callable(getattr(type(log), name, None)):
+            delattr(log, name)
+    utils = type(flow.utils)(log)
+    memo[id(flow.utils)] = utils
+    game.players, game.env, game.log, game.utils = players, env, log, utils
+    game.Round = flow.game.Round
+    game.end = getattr(flow.game, 'end', False)
+    game.status = getattr(flow.game, 'status', 0)
+    game.log_text = getattr(flow.game, 'log_text', '')
+    new = object.__new__(type(flow))
+    new.__dict__ = turn_mod._copy_data(flow.__dict__, memo)
+    return new
+
+
+def _mirror(flow):
+    """Where a battle and each of its copies are looked at from, in one order: the flow and what it holds, the
+    field and what it holds, the game as far as the engine and the log touch it, the log and what it holds, the
+    rule functions, the generator, each seat as far as the engine reads it, and each Pokemon with what it holds."""
+    game = flow.game
+    return (flow, vars(flow), flow.env, vars(flow.env), game,
+            (getattr(game, 'Round', None), getattr(game, 'end', False), getattr(game, 'status', 0),
+             getattr(game, 'log_text', ''), game.players, game.env, game.log, game.utils),
+            flow.log, vars(flow.log), flow.utils, flow.env.rng,
+            tuple((player, tuple((name, vars(player)[name]) for name in OF_A_PLAYER if name in vars(player)))
+                  for player in flow.players),
+            tuple((pkm, vars(pkm)) for player in flow.players for pkm in player.pkms))
+
+
+class _Look(object):
+    """What ``_mirror`` gives of a battle or of a copy, as one nested tuple: a value as it is; a function, a
+    method or a class as what it is; and a container or an object as ``(its class, its number, what it holds)``,
+    the numbers given in the order they are met.  Two looks are equal when every value is the same and what is
+    one object in the one is one object in the other.  Looked into: the containers, a Pokemon, a generator and an
+    object of slots; the rest is met as it is (the battle's own parts are named by ``_mirror``, and a copy
+    mirrors nothing else of a ``Game`` or of a player).  ``shared``: the numbers of the objects that are the
+    battle's own, told by their addresses; the battle is kept alive (``kept``) while its copies are looked at."""
+
+    def __init__(self, battle=None):
+        self.battle = None if battle is None else set(map(id, battle))
+        self.numbers, self.kept, self.shared = {}, [], set()
+
+    def look(self, x):
+        kind = type(x)
+        if isinstance(x, (str, bytes, int, float, bool, complex)) or x is None:
+            return x
+        if isinstance(x, (FunctionType, BuiltinFunctionType, MethodType, type, ModuleType)):
+            return ('as it is', kind.__name__, getattr(x, '__qualname__', None) or x.__name__)
+        number = self.numbers.get(id(x))
+        if number is not None:
+            return ('again', number)
+        number = len(self.numbers)
+        self.numbers[id(x)] = number
+        self.kept.append(x)
+        if self.battle is not None and id(x) in self.battle:
+            self.shared.add(number)
+        if isinstance(x, random.Random):
+            inside = (x.getstate(), tuple(self.look(value) for value in vars(x).values()))
+        elif isinstance(x, (list, tuple)):
+            inside = tuple(self.look(value) for value in x)
+        elif isinstance(x, dict):
+            inside = tuple((self.look(key), self.look(value)) for key, value in x.items())
+        elif isinstance(x, (set, frozenset)):
+            inside = tuple(sorted(repr(self.look(value)) for value in x))
+        elif isinstance(x, Pokemon):
+            inside = self.look(vars(x))
+        elif getattr(x, '__slots__', ()):
+            inside = tuple((name, self.look(getattr(x, name))) for name in x.__slots__)
+        else:
+            inside = None
+        return (kind.__name__, number, inside)
+
+
+MIRROR_GOES_BY = ('the flow', 'what the flow holds', 'the field', 'what the field holds', 'the game',
+                  'what the game holds', 'the log', 'what the log holds', 'the rule functions', 'the generator',
+                  'the seats', 'the teams')
+
+
+def assert_copied_whole(test, flow):
+    """What the copy by shape takes for granted of the battle, checked at this stop: the containers it copies by
+    their own ``copy`` hold nothing but values (and, in the moves of a team, the move table's dicts) -- anything
+    else in one of them would be one object on the copy and on the battle.  ``future`` is left out: it is walked
+    as soon as it holds anything."""
+    atoms = turn_mod._ATOMS
+    holders = [(name, state[name]) for player in flow.players for pkm in player.pkms for state in (vars(pkm),)
+               for name in turn_mod.MON_ONCE + turn_mod.MON_OWN if name != 'future']
+    holders += [(name, vars(player)[name]) for player in flow.players for name in turn_mod.SEAT_OWN if name in vars(player)]
+    holders += [('a side condition', side) for side in flow.env.side_condition] + [('the pseudo weather', flow.env.pseudo_weather)]
+    for name, container in holders:
+        for value in (container.values() if isinstance(container, dict) else container):
+            if type(value) not in atoms and not (name == 'move_infos' and type(value) is dict):
+                test.fail('%s holds %r: copied by its own copy, it would be one object on the copy and on the battle'
+                          % (name, value))
+
+
+def assert_same_copy(test, flow):
+    """The copy ``TurnFlow.clone`` makes of ``flow`` is the copy the walk made (``walking_clone``): looked at
+    from ``_mirror``, the same in every value, in what is one object in the copy and in what is shared with the
+    battle.  Returns the copy ``clone`` made.  (Not through ``_picture``: it names a dict's keys by ``str``, and
+    a copy has other addresses than its battle.)"""
+    assert_copied_whole(test, flow)
+    battle = _Look()
+    battle.look(_mirror(flow))
+    by_shape, walked = flow.clone(), walking_clone(flow)
+    mine, its = _Look(battle.kept), _Look(battle.kept)      # the battle's objects, alive all the while
+    here, there = mine.look(_mirror(by_shape)), its.look(_mirror(walked))
+    if here != there:
+        place, x, y = _apart(here, there)
+        test.fail('the copy by shape and the walking copy part at %s (%s): %.900s versus %.900s'
+                  % (''.join('[%d]' % i for i in place), MIRROR_GOES_BY[place[0]], repr(x), repr(y)))
+    test.assertEqual(mine.shared, its.shared, 'what the copy shares with the battle')
+    test.assertGreaterEqual(len(mine.shared), 4, 'the dex\'s and the move table\'s are shared with the copy')
+    return by_shape
 
 
 class WhereItStops(unittest.TestCase):
@@ -743,7 +918,8 @@ class ACopyTouchesNothing(unittest.TestCase):
 class HowACopyIsMade(unittest.TestCase):
     """The plain data of a battle is copied whole, without ``copy.deepcopy`` (with it a copy cost two
     milliseconds): what is one object in the battle is one object in the copy, as in a deep copy, and
-    a container of every plain kind is copied."""
+    a container of every plain kind is copied.  How the copy is made since (by the shape of the state) and
+    that it is the copy this walk made: ``ACopyByTheShapeOfTheState``."""
 
     @quiet
     def test_what_is_one_object_in_the_battle_is_one_object_in_the_copy(self):
@@ -782,6 +958,327 @@ class HowACopyIsMade(unittest.TestCase):
             self.assertEqual([type(pkm) for pkm in twin.pkms], [type(pkm) for pkm in mine.pkms])
         mine, its = _same_from(flow, {0: ['Brave Bird', 'Taunt'], 1: ['Splash', 'Tackle']})
         assert_same_walks(self, mine, its)
+
+
+# Battles for the copy by shape and the walking copy to be made of, stop by stop: the two teams, what the seats do
+# (``Plan``), the Mega Evolution or the Z move seat 0 makes first (``_Showy``), and whether the generator is the
+# tests' (``Steady``: no critical hit).
+BATTERY = (
+    (FODDER, FODDER, {}, ActionType.Common, False),
+    (TURNER, FODDER, {0: ['U-turn', 'Brave Bird', 'Taunt', 'Roost'], 1: ['Splash', 'Tackle']}, ActionType.Common, False),
+    (ROARER, EJECT, {0: ['Roar', 'Earthquake', 'Protect'], 1: ['Splash', 'switch', 'Tackle']}, ActionType.Common, False),
+    (CHASER, EJECT, {0: ['Pursuit'], 1: ['switch', 'Splash']}, ActionType.Common, False),
+    (SWEEPER, FODDER, {0: ['Stealth Rock', 'Earthquake', 'Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']},
+     ActionType.Common, False),
+    (BOOMER, FODDER, {0: ['Explosion', 'Protect', 'Toxic'], 1: ['Splash', 'Tackle']}, ActionType.Common, False),
+    (BREAKER, FLOATING_EJECT, {0: ['U-turn', 'Protect', 'Rest'], 1: ['Splash', 'Toxic']}, ActionType.Common, False),
+    (DITTO, SEER, {}, ActionType.Common, False),
+    (SEER, DITTO, {0: ['Future Sight', 'Psychic', 'Slack Off'], 1: ['Slack Off']}, ActionType.Common, False),
+    (SCIZOR, EJECT_WALL, {0: ['Bullet Punch', 'U-turn', 'Swords Dance'], 1: ['Splash', 'Soft-Boiled']},
+     ActionType.Mega, False),
+    (Z_USER, EJECT_WALL, {0: ['Tackle', 'Splash', 'Flail'], 1: ['Splash']}, ActionType.Z_Move, False),
+    (SWEEPER, ESCAPER, {0: ['Earthquake', 'Ice Shard', 'Superpower'], 1: ['Splash', 'Flail']}, ActionType.Common, True),
+)
+
+
+class ACopyByTheShapeOfTheState(unittest.TestCase):
+    """``TurnFlow.clone`` is made by the shape of the state (``engine.turn``: ``OF_A_MON`` and what follows it)
+    and no longer by walking every value of the battle.  It is the copy the walk made: from one battle, at every
+    stop, both are made and held to agree in every value, in what is one object in the copy and in what is shared
+    with the battle."""
+
+    def _same(self, flow, where):
+        """Both copies of ``flow`` are the same (``assert_same_copy``); the copy by shape is returned."""
+        try:
+            return assert_same_copy(self, flow)
+        except AssertionError as apart:
+            self.fail('%s, waiting for %r: %s' % (where, flow.pending, apart))
+
+    @quiet
+    def test_at_every_stop_of_battles_of_many_mechanics(self):
+        """Each battle is played on (to its end when it has one within ninety stops), and at every stop, and at
+        the end, the copy by shape and the walking copy of it are made and held against each other: at the four
+        kinds of request and stopped inside a turn (U-turn, Roar, Pursuit, the Eject Button, a Mega Evolution, a
+        Z move, Emergency Exit), with Imposter, Future Sight, the rocks and a replacement that faints on them."""
+        stops, kinds, rare = 0, set(), dict(inside=0, base_info=0, future=0, other=0, z=0, mega=0)
+        for sheet_a, sheet_b, moves, kind, steady in BATTERY:
+            flow = _battle(sheet_a, sheet_b).flow
+            if steady:
+                flow.env.rng = Steady()
+            plan = _Showy(moves, kind)
+            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops, request = stops + 1, flow.pending
+                self._same(flow, '%s, stop %d' % (where, stops))
+                kinds.add(request.kind)
+                mons = [pkm for player in flow.players for pkm in player.pkms]
+                rare['inside'] += flow._switch is not None                        # stopped inside a turn
+                rare['base_info'] += any('base_info' in vars(pkm) for pkm in mons)   # one that transformed
+                rare['future'] += any(pkm.future for pkm in mons)                 # Future Sight aimed at one
+                rare['other'] += any(pkm.next_move is not None and not any(pkm.next_move is own for own in pkm.move_infos)
+                                     for pkm in mons)                            # a move that is not one of its own
+                for frame in (flow._switch.frames if flow._switch is not None else ()):
+                    move, user = getattr(frame, 'move', None), getattr(frame, 'user', None)
+                    rare['z'] += isinstance(move, dict) and bool(move.get('is_z_move'))
+                    rare['mega'] += user is not None and user.name.endswith('-Mega')
+                _submit(flow, plan)
+            if flow.done:
+                self._same(flow, '%s, the battle over' % where)
+        self.assertGreaterEqual(stops, 300)
+        self.assertEqual(kinds, {LEAD, TURN, REPLACE, IN_TURN})
+        self.assertGreaterEqual(rare['inside'], 10)
+        self.assertGreaterEqual(rare['base_info'], 20)
+        self.assertGreaterEqual(rare['future'], 20)
+        self.assertGreaterEqual(rare['other'], 5)
+        self.assertGreaterEqual(rare['z'], 1)
+        self.assertGreaterEqual(rare['mega'], 1)
+
+    @quiet
+    def test_between_two_rounds_and_with_the_equivalence_tool_s_tap_on_the_log(self):
+        """The training environment's own flow stops between two rounds (nothing pending, the battle not over);
+        and the equivalence tool's tap is an ``add`` installed on the log itself: it is tied to the original, so
+        a copy does not carry it."""
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((TURNER, ROARER), 1)
+        flow = env.flow
+        self.assertTrue(flow.stop_between_rounds)
+        taps = []
+        flow.log.add = lambda **event: taps.append(event)
+        plan = Plan({0: ['U-turn', 'Brave Bird'], 1: ['Roar', 'Protect']})
+        between = 0
+        for _ in range(40):
+            if flow.pending is None:
+                between += 1
+                self.assertFalse(flow.done)
+                self._same(flow, 'between two rounds')
+                flow.next_round()
+            other = self._same(flow, 'a request, the log tapped')
+            self.assertNotIn('add', vars(other.log))
+            _submit(flow, plan)
+        self.assertGreaterEqual(between, 2)
+        self.assertGreater(len(taps), 0)
+
+    @quiet
+    def test_with_what_transform_and_baton_pass_hand_over(self):
+        """Ditto with Imposter transposes as it comes in: the types and the moves with their PP are the foe's, one
+        object on the two, and what they were is kept in ``base_info``; they are one object in the copy too.  Baton
+        Pass hands the stat levels over, but no move of the table reaches that line (the engine compares the name
+        with a misspelt one: ``docs/PENDING_ISSUES.md``, 41): the hand-over is made here by hand, as the engine
+        makes it."""
+        flow = _battle(DITTO, SEER).flow
+        _submit(flow, Plan({}))
+        ditto, foe, bench = flow.players[0].get_pivot(), flow.players[1].get_pivot(), flow.players[1].pkms[1]
+        self.assertTrue(ditto.transform)
+        bench.stat_lv = foe.stat_lv
+        other = self._same(flow, 'Ditto transposed')
+        mine, theirs, second = other.players[0].get_pivot(), other.players[1].get_pivot(), other.players[1].pkms[1]
+        for name in ('attr', 'moves', 'move_infos', 'pp', 'maxpp'):
+            self.assertIs(getattr(ditto, name), getattr(foe, name))
+            self.assertIs(getattr(mine, name), getattr(theirs, name))
+            self.assertIsNot(getattr(mine, name), getattr(foe, name))
+        self.assertIs(theirs.stat_lv, second.stat_lv)
+        self.assertIsNot(theirs.stat_lv, foe.stat_lv)
+        _submit(flow, Plan({0: ['switch'], 1: ['Slack Off']}))           # Ditto gives way: its own moves are back
+        ditto = flow.players[0].pkms[0]
+        self.assertFalse(ditto.transform)
+        other = self._same(flow, 'Ditto itself again, on the bench')
+        mine = other.players[0].pkms[0]
+        for name in ('stats', 'moves', 'move_infos', 'pp', 'maxpp'):
+            self.assertIs(getattr(ditto, name), ditto.base_info[name])
+            self.assertIs(getattr(mine, name), mine.base_info[name])
+            self.assertIsNot(getattr(mine, name), getattr(ditto, name))
+
+    @quiet
+    def test_a_battle_of_the_arena_with_the_threaded_game_s_log(self):
+        """The arena's battles (``SyncGame``): the ``BattleLog`` of the threaded game and a flow that draws from the
+        module's ``random``; stopped inside a turn by the Eject Button of a side that gives way to Pursuit.  The two
+        copies are made at every one of forty stops."""
+        import ai.arena as arena
+        from lib.read_team import parse_team_sheet
+        from main.player import RandomPlayer
+        game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
+        for player, text in zip(game.g.players, (CHASER, EJECT)):
+            player.load_team(parse_team_sheet(text))
+            for pkm in player.pkms:
+                pkm.calc_stat(game.g.env)
+            player.set_team = lambda: None
+        game.start()
+        flow = game.battle.flow
+        self.assertIs(flow.env.rng, random)
+        plan, inside = Plan({0: ['Pursuit'], 1: ['switch', 'Splash']}), 0
+        for _ in range(40):
+            inside += flow._switch is not None
+            self._same(flow, 'the arena\'s battle')
+            if flow.pending is None:
+                break
+            _submit(flow, plan)
+        self.assertGreater(inside, 0)
+
+    @quiet
+    def test_with_a_pokemon_that_is_about_to_struggle(self):
+        """Struggle is a move of the table that the Pokemon does not have: ``next_move`` is copied, as the walk
+        copied it, not shared."""
+        from data.moves import Moves
+        flow = _battle(FODDER, FODDER).flow
+        _reach(flow, Plan({}), TURN)
+        me = flow.players[0].get_pivot()
+        me.next_move = Moves['struggle']
+        other = self._same(flow, 'a Pokemon about to Struggle')
+        twin = other.players[0].get_pivot()
+        self.assertEqual(twin.next_move, Moves['struggle'])
+        self.assertIsNot(twin.next_move, Moves['struggle'])
+
+    @quiet
+    def test_with_what_traps_a_pokemon_and_what_is_foreseen(self):
+        """Future Sight aimed at the first Magikarp (played; the engine keeps the aim although the hit came at
+        once: ``docs/PENDING_ISSUES.md``, 24), and two living Pokemon trapped by the pivot: no move of the table
+        traps in the engine, so ``add_vstate`` is called as the engine calls it.  Both name Pokemon of the battle,
+        and the copies name the copies."""
+        flow = _battle(SEER, FODDER).flow
+        _reach(flow, Plan({0: ['Future Sight', 'Splash'], 1: ['Splash']}), TURN, 1)
+        me, aimed, foe, bench = (flow.players[0].get_pivot(), flow.players[1].pkms[0], flow.players[1].get_pivot(),
+                                 flow.players[1].pkms[2])
+        self.assertTrue(aimed.future)                              # the entry names the user: the Pokemon itself is the key
+        me.next_move = me.move_infos[2]                          # Psychic: what the engine reads of the one that traps
+        for trapped in (foe, bench):
+            self.assertTrue(trapped.add_vstate('partiallytrapped', user=me))
+            self.assertIs(trapped.trap_user, me)
+        other = self._same(flow, 'two Pokemon trapped, Future Sight aimed at one that fainted')
+        twin = other.players[0].get_pivot()
+        theirs = [pkm for pkm in other.players[1].pkms if pkm.trap_user is not None]
+        self.assertEqual([pkm.pkm_id for pkm in theirs], [foe.pkm_id, bench.pkm_id])
+        for trapped in theirs:
+            self.assertIs(trapped.trap_user, twin)
+            self.assertIsNot(trapped.trap_user, me)
+        self.assertIs(other.players[1].pkms[0].future[0]['Future Sight'][twin], twin)
+
+    @quiet
+    def test_with_what_is_put_beyond_the_shape(self):
+        """What is put on a part beyond its shape is copied by the walk, as everything was before: a list two names
+        of one Pokemon share, dicts keyed by a Pokemon, a tuple, a set; the dex's entry of another Pokemon is
+        shared, and a container of another Pokemon is one object in the copy.  (A seat of a copy has what the
+        engine reads of a player and nothing else, as before: nothing is put on it here.)"""
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        me, field = flow.players[0].get_pivot(), flow.env
+        foe = flow.players[1].pkms[0]
+        me.first = me.second = ['shared']
+        field.tags = {me: 'mine'}
+        me.tags, flow.tags = {foe: 'the foe'}, {me: 'mine'}
+        field.note = (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen']))
+        me.the_dex, me.their_types = foe.sp, foe.attr
+
+        class Outlet(object):                                       # where the field reports, not a function: walked
+            said = []
+
+            def __call__(self, *text):
+                Outlet.said.append(text)
+        field._outlet = Outlet()
+        other = self._same(flow, 'attributes beyond the shape')
+        twin = other.players[0].get_pivot()
+        self.assertIs(twin.first, twin.second)
+        self.assertIsNot(twin.first, me.first)
+        self.assertIs(next(iter(other.env.tags)), twin)
+        self.assertIs(next(iter(twin.tags)), other.players[1].pkms[0])
+        self.assertIs(next(iter(other.tags)), twin)
+        self.assertEqual(other.env.note, field.note)
+        self.assertIsNot(other.env.note[1]['k'], field.note[1]['k'])
+        self.assertIs(twin.their_types, other.players[1].pkms[0].attr)     # one object in the battle, one in the copy
+        self.assertIsNot(twin.their_types, foe.attr)
+        self.assertIs(twin.the_dex, foe.sp)
+
+    @quiet
+    def test_a_copy_walks_almost_nothing(self):
+        """That is the point of the copy by shape: at rest the teams, the seats and the field are copied each by
+        its own copy, and what goes through the walk (``_copy_data``) is the two slots of the field and what the log
+        holds besides the turns; stopped in a turn, not much more.  (Every value of the battle went through it
+        before: 344 of them.)"""
+        walked, real = [], turn_mod._copy_data
+
+        def counting(x, memo):
+            walked.append(x)
+            return real(x, memo)
+        turn_mod._copy_data = counting
+        try:
+            flow = _battle(FODDER, FODDER).flow
+            _reach(flow, Plan({}), TURN, 1)
+            flow.clone()
+            at_rest = len(walked)
+            del walked[:]
+            flow = _battle(TURNER, FODDER).flow
+            _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+            flow.clone()
+            in_a_turn = len(walked)
+        finally:
+            turn_mod._copy_data = real
+        self.assertLessEqual(at_rest, 10)
+        self.assertLessEqual(in_a_turn, 10)
+
+
+class TheShapeOfTheState(unittest.TestCase):
+    """The copy is made by the shape of the state (``engine.turn``: ``OF_A_MON`` for a Pokemon, ``OF_THE_FIELD``
+    for the field, ``OF_A_FLOW`` for the flow; of a seat ``OF_A_PLAYER``).  The shape is the engine's objects as
+    the engine writes them, all of them.  An attribute the engine gave one of them and the shape did not name would
+    still be copied (by the walk), and nobody would be told; and a container the engine hands from one Pokemon to
+    another under a name that is not copied once would be one object in the battle and two in the copy."""
+
+    @staticmethod
+    def _given(path, name):
+        """What the methods of the class give to ``self``: every ``self.<attribute> = ...``, those of ``__init__``
+        included, an assignment to several at a time counted for each."""
+        klass = next(node for node in WrittenOnce._tree(path).body if isinstance(node, ast.ClassDef) and node.name == name)
+        out = set()
+        for method in klass.body:
+            if not isinstance(method, ast.FunctionDef):
+                continue
+            for node in ast.walk(method):
+                targets = node.targets if isinstance(node, ast.Assign) else (
+                    [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else [])
+                for target in targets:
+                    for part in (target.elts if isinstance(target, (ast.Tuple, ast.List)) else (target,)):
+                        if isinstance(part, ast.Attribute) and isinstance(part.value, ast.Name) and part.value.id == 'self':
+                            out.add(part.attr)
+        return out
+
+    def test_the_shape_names_every_attribute_the_engine_gives(self):
+        """A Pokemon, the field and the flow: what their methods give them is what the shape names, no more (a
+        name of nothing would be a stale shape) and no less.  What a seat is to the engine is what the engine reads
+        of it, and each of its names is told what it is (a value, a list of its own, the team, one of the
+        battle's)."""
+        for path, name, shape in (('main.pokemon', 'Pokemon', turn_mod.OF_A_MON),
+                                  ('main.env', 'Env', turn_mod.OF_THE_FIELD),
+                                  ('engine.turn', 'TurnFlow', turn_mod.OF_A_FLOW)):
+            given = self._given(path, name)
+            self.assertEqual(given, set(shape), '%s.%s: given and not in the shape %s; in the shape and never given %s'
+                             % (path, name, sorted(given - set(shape)), sorted(set(shape) - given)))
+        told = turn_mod.SEAT_VALUE + turn_mod.SEAT_OWN + turn_mod.SEAT_TEAM + turn_mod.SEAT_BATTLE
+        self.assertEqual(sorted(told), sorted(OF_A_PLAYER))
+        self.assertEqual(len(told), len(set(told)))
+
+    def test_what_the_engine_hands_from_one_pokemon_to_another_is_copied_once(self):
+        """Transform hands over the types and the moves with their PP (``X.<name> = Y.<name>``); a Pokemon that
+        transformed gets its own back from ``base_info`` (``X.<name> = Y[<name>]``); Baton Pass hands the stat
+        levels over.  A container of a Pokemon under such a name is copied once (``MON_ONCE``), and no other
+        container of a Pokemon is handed over that way (``MON_OWN``: copied by its own copy)."""
+        carried = set()
+        for path in ENGINE_FILES:
+            for node in ast.walk(WrittenOnce._tree(path[:-3].replace('/', '.'))):
+                if not isinstance(node, ast.Assign):
+                    continue
+                for target in node.targets:
+                    value = node.value
+                    if not isinstance(target, ast.Attribute):
+                        continue
+                    if (isinstance(value, ast.Attribute) and value.attr == target.attr
+                            or isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Constant)
+                            and value.slice.value == target.attr):
+                        carried.add(target.attr)
+        once, own = set(turn_mod.MON_ONCE), set(turn_mod.MON_ONCE) | set(turn_mod.MON_OWN)
+        self.assertEqual(carried & own, once, 'handed over and copied by its own copy: %s; copied once and never handed over: %s'
+                         % (sorted((carried & own) - once), sorted(once - carried)))
 
 
 class NothingChanges(unittest.TestCase):

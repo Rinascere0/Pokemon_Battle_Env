@@ -41,12 +41,24 @@ being played) are the copy's own, to add to, one pointer a turn and one an event
 being played.  What the copy's seats are is what the engine touches of a player (``_Seat``):
 nothing is asked of them, their answers come through ``submit`` as anybody's do.
 
+The copy is made by the shape of the state (see ``OF_A_MON`` and what follows it): a Pokemon, a
+seat and the field say what they hold, and each of their containers is copied by its own copy
+without walking what is in it.  It used to be made by walking every value of the battle (344 of
+them, about a microsecond each): a copy of a battle at rest cost about 300 microseconds and
+costs 75 now; stopped inside a turn, about 310 and 90.  The copy is the one the walk made:
+tests/test_engine_turn.py makes both from one battle at many stops and holds that they agree in
+every value, in what is one object in the copy and in what is shared with the battle.
+
 What is not here yet
 --------------------
 * The state is still kept by the engine's own objects (``Pokemon``, ``Player``, ``Env``) that
-  hold each other; a copy is a copy of that graph.  What is shared is the definitions of
-  the data (the move tables and what the dex says of a species) and what the log keeps of the
-  battle so far.
+  hold each other (a Pokemon reaches its seat, the log and the field); a copy is a copy of that
+  graph.  What is shared is the definitions of the data (the move tables and what the dex says of
+  a species) and what the log keeps of the battle so far.  Each Pokemon keeps fifteen containers
+  of its own, and a copy that shares nothing the engine writes to copies each of them: that is
+  most of what a copy costs now (about 47 of the 75 microseconds; the generator is another 15).
+  An order of magnitude less is not to be had by copying better: the state would have to be
+  represented differently.
 * What a seat may do is not asked here: the drivers validate the actions (as they did).
 * Between the rounds nothing happens but what the flow does: a game of several battles (the
   thread of ``Game.mainloop``), a round limit and an end from outside are the drivers' to
@@ -54,6 +66,7 @@ What is not here yet
 """
 import copy
 import random
+from types import BuiltinFunctionType, FunctionType
 
 from lib.const import ActionType, logType
 from engine.events import EventMon, EventSeat, emit
@@ -322,6 +335,221 @@ def _copy_of(rng):
     return copy.deepcopy(rng)
 
 
+# ---------------------------------------------------------------- the shape of the state
+# What a battle is made of as the engine writes it (main/pokemon.py, main/player.py, main/env.py).  A copy
+# is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by attribute,
+# whether it is a value; a container of the part's own, copied by its own copy without walking what is in it;
+# a container that may be one object on two parts, copied once; the data table's, shared with the battle as
+# the move table's dicts are; or one of the battle's own objects, for which the copy's own stands in.  An
+# attribute of a name that is not here is copied by the walk (``_copy_data``), as everything was before: what
+# is put on a part beyond its shape is copied as it always was.  tests/test_engine_turn.py fails when the
+# engine gives a part an attribute this does not name, and when it hands a container from one part to another
+# under a name that is not copied once.
+#
+# What is in a container is what the engine puts there (numbers, names, the move table's dicts): a container
+# of the battle's own is copied as its own ``copy``, which keeps what is in it as it is.  tests/test_engine_turn.py
+# holds that at every stop it compares: nothing but values (and the move table's dicts in a team's moves) is in
+# any of them; anything else would be one object on the copy and on the battle.
+
+# A Pokemon: what it is, kept as it is (what ``__init__`` gives it, ``pkm_id``, and what a stat calculation
+# leaves on it: the seven last).
+MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item', 'used_item', 'base_ability',
+             'current_ability', 'ability', 'ability_revealed', 'base_weight', 'weight', 'can_evo', 'maxHP', 'HP',
+             'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
+             'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'choice_move',
+             'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
+             'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
+             'turn', 'pkm_id', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
+# Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
+MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future')
+# Containers that may be one object on two Pokemon, or on a Pokemon and in what it keeps of itself: Transform
+# hands over the types (``attr``) and the moves with their PP (``moves``, ``move_infos``, ``pp``, ``maxpp``) and
+# keeps what they were, with its stats, in ``base_info``; Baton Pass hands over the stat levels.  Copied once,
+# through the memo: what is one object in the battle is one object in the copy.
+MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats', 'stat_lv')
+# The dex's: shared with the battle, as the move table's dicts in ``move_infos`` are.
+MON_TABLE = ('sp', 'base_attr')
+# The battle's own objects: the copy's stand in for them.
+MON_BATTLE = ('player', 'log', 'env')
+# Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
+# nothing), copied by the walk when they hold more: a move that is not one of its own (a Z move was made of
+# it; Struggle), a Pokemon of the battle (what traps it).
+MON_RARE = ('next_move', 'trap_user')
+# Copied by the walk when the Pokemon has it: it holds containers of the Pokemon's own, which are to meet
+# their copies (they are in ``MON_ONCE``).
+MON_WALKED = ('base_info',)
+OF_A_MON = frozenset(MON_VALUE + MON_OWN + MON_ONCE + MON_TABLE + MON_BATTLE + MON_RARE + MON_WALKED)
+
+# A seat of a copy (``_Seat``) has what the engine reads of a player (``OF_A_PLAYER``) and nothing else, as
+# before: ``name``, ``pid`` and ``pivot`` are values; ``alive`` and ``mega`` are lists of the seat's own; ``pkms``
+# is its team, the copies; ``log``, ``env`` and ``game`` are the battle's own.  Every name of ``OF_A_PLAYER`` is
+# one of these four (tests/test_engine_turn.py fails when one is not).
+SEAT_VALUE = ('name', 'pid', 'pivot')
+SEAT_OWN = ('alive', 'mega')
+SEAT_TEAM = ('pkms',)
+SEAT_BATTLE = ('log', 'env', 'game')
+
+# The field (``Env``): ``_rng`` is the copy's generator; ``side_condition`` is two dicts of numbers and
+# ``pseudo_weather`` one, copied; ``slot_condition`` is two small dicts, one of which holds a dict at times
+# (walked); the rest are values.  ``_outlet`` is a function (kept) or something else (walked).
+OF_THE_FIELD = frozenset(('_rng', '_outlet', 'side_condition', 'slot_condition', 'real_weather', 'weather',
+                           'weather_turn', 'pseudo_weather', 'terrain', 'terrain_turn', 'air_lock', 'marks', 'loser'))
+
+# The flow: ``game``, ``env``, ``log``, ``utils`` and ``players`` are the copy's own; ``pending`` is the
+# request, made again; ``_to_switch`` is the seats that have to send in a Pokemon, the copies; ``_turn`` and
+# ``_switch`` say where the engine is in a turn (walked: they name the moves and the Pokemon); the rest are
+# values.
+OF_A_FLOW = frozenset(('game', 'env', 'utils', 'log', 'players', 'stop_between_rounds', 'pending', 'done', '_id',
+                        '_switch', '_turn', '_at', '_marks', '_to_switch', '_whole'))
+
+
+def _mon_copy(pkm, memo, walked):
+    """A copy of a Pokemon by what it holds (``OF_A_MON``), in the memo at once.  What is not carried as the
+    shape says is left to the walk: ``(the copy, the attribute, what the battle has)`` goes into ``walked``
+    and is copied once the whole battle is, so that whatever it refers to meets its copy."""
+    mine = object.__new__(type(pkm))
+    memo[id(pkm)] = mine
+    state = dict(vars(pkm))
+    for name in MON_ONCE:
+        value = state[name]
+        copy = memo.get(id(value))
+        if copy is None:
+            copy = memo[id(value)] = value.copy()
+        state[name] = copy
+    for name in MON_OWN:
+        state[name] = state[name].copy()
+    left = []
+    for name in MON_BATTLE:                         # the battle's own objects: the copy's stand in
+        value = state.get(name)
+        if value is None:
+            continue
+        copy = memo.get(id(value), _MISS)
+        if copy is _MISS:                           # not one of this battle's: the walk copies it
+            left.append(name)
+        else:
+            state[name] = copy
+    mine.__dict__ = state
+    if 'base_info' in state:
+        left.append('base_info')
+    if state['trap_user'] is not None:
+        left.append('trap_user')
+    if state['future']:
+        left.append('future')                        # copied as far as an empty list goes: what it holds is walked
+    move = state['next_move']
+    if move is not None and not any(move is own for own in state['move_infos']):
+        left.append('next_move')                     # not one of its own moves: a Z move was made of it
+    if not OF_A_MON.issuperset(state):
+        left.extend(name for name in state if name not in OF_A_MON)
+    old = vars(pkm)
+    for name in left:
+        walked.append((mine, name, old[name]))
+    return mine
+
+
+def _copy_place(x, memo):
+    """A copy of where the engine is in a turn: ``_turn`` (a list) or ``_switch`` (a ``Switch`` with its
+    frames).  What ``_copy_data`` makes of it (the plain data whole, everything else by ``copy.deepcopy``
+    with the memo), but a frame or a switch of this module is copied slot by slot instead of through the
+    bookkeeping of ``copy.deepcopy``: it took half the copy of a battle stopped in a turn.  What a frame
+    names (a Pokemon, the field, the game, a move of the table) meets its copy in the memo, as it did."""
+    kind = type(x)
+    if kind in _ATOMS:
+        return x
+    y = memo.get(id(x), _MISS)
+    if y is not _MISS:
+        return y
+    if isinstance(x, (_Frame, Switch)):
+        y = object.__new__(kind)
+        memo[id(x)] = y
+        for name in kind.__slots__:
+            setattr(y, name, _copy_place(getattr(x, name), memo))
+    elif kind is list:
+        y = []
+        memo[id(x)] = y
+        for value in x:
+            y.append(_copy_place(value, memo))
+    elif kind is tuple:                               # as copy.deepcopy makes one: the same tuple when nothing in it
+        y = tuple(_copy_place(value, memo) for value in x)   # moved, and never in the memo
+        for old, new in zip(x, y):
+            if old is not new:
+                return y
+        return x
+    elif kind is dict:
+        y = {}
+        memo[id(x)] = y
+        for key, value in x.items():
+            y[key if type(key) is str else _copy_place(key, memo)] = _copy_place(value, memo)
+    else:
+        return _copy_data(x, memo)
+    return y
+
+
+def _field_state(mine, env, rng, memo, walked):
+    """What the copy ``mine`` of the field holds, with ``rng`` for its generator.  The copy itself is in
+    the memo already (an empty copy), so that a Pokemon copied before it meets it."""
+    state = dict(vars(env))
+    state['_rng'] = rng                             # never the module's random either: the copy draws from its own
+    state['side_condition'] = [side.copy() for side in env.side_condition]
+    state['slot_condition'] = [_copy_data(slot, memo) for slot in env.slot_condition]
+    state['pseudo_weather'] = env.pseudo_weather.copy()
+    outlet = state['_outlet']
+    if outlet is not None and type(outlet) not in (FunctionType, BuiltinFunctionType):
+        walked.append((mine, '_outlet', outlet))
+    if not OF_THE_FIELD.issuperset(state):
+        old = vars(env)
+        for name in old:
+            if name not in OF_THE_FIELD:
+                walked.append((mine, name, old[name]))
+    return state
+
+
+def _seat_copy(old, new, memo, walked):
+    """What the copy ``new`` of the seat ``old`` holds (``OF_A_PLAYER``), attribute by attribute as the walk
+    set them."""
+    state = vars(old)
+    for name in OF_A_PLAYER:
+        if name not in state:
+            continue
+        value = state[name]
+        if name in SEAT_VALUE:
+            setattr(new, name, value)
+        elif name in SEAT_OWN:
+            setattr(new, name, value[:])
+        elif name in SEAT_TEAM:
+            setattr(new, name, [memo[id(pkm)] for pkm in value])
+        else:                                        # SEAT_BATTLE, every name that is left
+            copy = memo.get(id(value), _MISS) if value is not None else None
+            if copy is _MISS:                        # not one of this battle's: the walk copies it
+                setattr(new, name, value)
+                walked.append((new, name, value))
+            else:
+                setattr(new, name, copy)
+
+
+def _flow_copy(flow, game, env, log, utils, players, memo, walked):
+    """A copy of the flow by what it holds (``OF_A_FLOW``).  An attribute beyond the shape keeps its place with
+    what the battle has, until the walk replaces it."""
+    state = dict(vars(flow))
+    state.update(game=game, env=env, log=log, utils=utils)
+    state['players'] = tuple(players)
+    request = flow.pending
+    if request is not None:                         # as the walk made it: of the flow's own class, its seats the same tuple
+        state['pending'] = Request(request.kind, request.seats, request.id)
+    state['_to_switch'] = [memo[id(seat)] for seat in flow._to_switch]
+    for name in ('_turn', '_switch'):
+        value = state[name]
+        if value is not None:
+            state[name] = _copy_place(value, memo)
+    new = object.__new__(type(flow))
+    new.__dict__ = state
+    if not OF_A_FLOW.issuperset(vars(flow)):
+        old = vars(flow)
+        for name in old:
+            if name not in OF_A_FLOW:
+                walked.append((new, name, old[name]))
+    return new
+
+
 def _z_move_converted(action):
     """The action as the engine takes it: a Z move is converted here, wherever the action comes from.  A
     player hands one in as the move it is made from; one converted already (the strategy AI's simulations
@@ -454,26 +682,23 @@ class TurnFlow(object):
         memo = {}
         rng = _copy_of(self.env.rng)
         memo[id(self.env.rng)] = rng
-        mons = []
-        for player in self.players:
-            for pkm in player.pkms:
-                for definition in [pkm.sp, pkm.base_attr] + list(pkm.move_infos):
-                    memo.setdefault(id(definition), definition)      # the dex's and the move table's: shared
-                mons.append((pkm, _blank(pkm, type(pkm), memo)))
-        env = copy.deepcopy(self.env, memo)          # an object: the engine's own class
-        env.rng = rng                         # never the module's random either: the copy draws from its own
-        memo[id(self.env)] = env
+        env = _blank(self.env, type(self.env), memo)          # an object: the engine's own class
         game = _Shell()
         memo[id(self.game)] = game
         players = [_blank(player, _Seat, memo) for player in self.players]
-        log = _blank(self.log, type(self.log), memo)      # the driver's own class of log
-        for pkm, mine in mons:
-            mine.__dict__ = _copy_data(vars(pkm), memo)
+        log = _blank(self.log, type(self.log), memo)          # the driver's own class of log
+        walked = []                    # what is beyond the shape of a part: (the copy, the attribute, what the battle has)
+        for player in self.players:
+            for pkm in player.pkms:
+                _mon_copy(pkm, memo, walked)
+        env.__dict__ = _field_state(env, self.env, rng, memo, walked)
         for old, new in zip(self.players, players):
-            state = vars(old)
-            for name in OF_A_PLAYER:
-                if name in state:
-                    setattr(new, name, _copy_data(state[name], memo))
+            _seat_copy(old, new, memo, walked)
+        if walked or self._turn is not None or self._switch is not None:     # something is to be walked:
+            for player in self.players:                                     # the dex's and the move table's are shared
+                for pkm in player.pkms:
+                    for definition in (pkm.sp, pkm.base_attr) + tuple(pkm.move_infos):
+                        memo.setdefault(id(definition), definition)
         kept = vars(self.log)
         # one attribute at a time: a dict made here for them would be put into the memo, and its address is
         # free again at once (a copy.deepcopy of a later object was handed it for a state of its own)
@@ -492,8 +717,9 @@ class TurnFlow(object):
         game.end = getattr(self.game, 'end', False)
         game.status = getattr(self.game, 'status', 0)
         game.log_text = getattr(self.game, 'log_text', '')
-        new = object.__new__(type(self))
-        new.__dict__ = _copy_data(self.__dict__, memo)
+        new = _flow_copy(self, game, env, log, utils, players, memo, walked)
+        for mine, name, value in walked:             # now that everything it may refer to has its copy
+            mine.__dict__[name] = _copy_data(value, memo)
         return new
 
     # ---------------------------------------------------------------- inside
