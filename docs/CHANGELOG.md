@@ -6,6 +6,17 @@
 
 ## 2026-12-04
 
+### #58 — Alpha and Beta ask the engine what a move would do: no damage formula of their own, engine/queries.py answers over views of the observation (stage 3)
+
+**`AlphaPlayer`、`BetaPlayer` 不再各留一份伤害公式：一招会做什么、够不够得着和对方的战斗能力值问引擎的查询（`engine/queries.py`）**（阶段 3 的"下一主批"；引擎没有动；两个 AI 的评分有一成到两成和原来不同，逐类声明，决策约一成换了另一招）
+
+- 一招会做什么（`calc_dmg`）、够不够得着（`check_useful`）和对方的战斗能力值（Beta 的 `calc_stats`）问 `engine/queries.py`。新模块 `lib/views.py` 从观察的字典拼出查询要的东西：`Seen` 是一只宝可梦"像 AI 相信的那样"，查询读到的每个属性都在；`Field` 是场地。不改状态、不抽随机数、不告诉日志。`lib/tool.py` 从 723 行到 257 行，`lib/tool2.py` 从 836 行到 382 行；两个 AI 怎么选（权重、抽签、怎么估对方）没有动，照旧不称量命中率。
+- 声明的差异，共 12 类（逐类列在 `tests/test_old_ai_queries.py`）：天气和场地现在算，原来拿字典比字符串，从来没算过；玩泥巴和玩水只在场上有的时候算，原来永远算，电招和火招的伤害一直被减半；光墙和反射壁读挨打的一边，原来读攻击者的一边；拍落只在对方的道具已知时乘 1.5，原来永远乘；低踢、打草结、重冲撞、热压按体重算威力；三连踢、三旋击按一击算，原来乘 6；双倍奉还、镜面反射按 0、一击必杀和守护神按固定伤害算，原来按威力 0 的公式；对方的能力值按引擎的算法算（麻痹减半速度、取整等）；我方道具在不在生效问引擎（Acrobatics 遇到不在生效的道具威力翻倍）；飞行的宝可梦没被击落时躲得开地面招式（Alpha 原来当地面招式打得中它）；Beta 对猛攻、自然之怒不再把看得见的血量比例乘两遍。
+- 量到的样子：评分上 Alpha 约 11.5 %、Beta 约 23 % 和原来不同，每一处都落在上面这些类里，把这些类关掉就和原来逐个相同；AI 实际被问到的局面上约一成的决策换了另一招；对新旧的对手各打几百局，胜率在误差之内没有量到变化；一次决策的用时 Alpha 454 → 509 微秒，Beta 854 → 1,386 微秒。引擎没有动：只重演动作的 2,000 局逐局相同。
+- 按旧 AI 当天走的路挑出来的对局，座位换成当时的 AI：等价工具的固定场景（`tests/equivalence_scenarios.json`，Alpha、Beta 座位换成 `tests/equivalence_seats.py` 的 `AlphaAsItWas`、`BetaAsItWas`：今天的 AI 配当时的评分 `tests/old_ai_scoring.py`，每一局还是选它时的那一局）和对战动画的六局整局（`tests/test_beats.py`，换成 `AlphaAsItWas`；用今天的 AlphaPlayer 其中一局只有 149 行，用例要的是多于 150 行）。断言都没有动。
+- 新的用例：`tests/test_views.py`（21 个）、`tests/test_old_ai_queries.py`（6 个）；`tests/test_old_ai.py`（原来中止的 6 局各打两遍）、`tests/test_engine_moves.py`（旧 AI 按引擎的属性相性表评分）、`tests/test_equivalence.py` 跟着改。改动前的评分原样留在 `tests/old_ai_scoring.py`。
+- 顺带看清、没有修，记进了待修清单（细节在方案 7.3 节）：第 76 条里 Beta 选不出首发的预置队伍，按它自己的查法、每套各打一局是 356 套（条目里原来写 363 套），改准了；新增第 116 条（旧 AI 不称量命中率）、第 117 条（一击必杀的招按对方整条 HP 评分，不看它只有三成命中——是这一批声明的差异带出来的，预置队伍里没有这样的招），都是 P2；第 102 条里拿 `is` 比较字面量的处数从 25 更新到 19。第 21 条（`queries.damage` 读宝可梦身上没有的 `poison`、`toxic`）、第 108 条（真身问自己的道具在不在生效，两次答案不一样）在视图里是照旧病办的。
+
 ### #55 — AlphaPlayer, asked for a switch with no counter on its bench, sends in the first Pokemon that can come in (pending issue 83)
 
 **AlphaPlayer 被迫换人、后备里没有它看得上的队员时，换上第一个能上场的；原来固定换到 0 号位，0 号位倒下了对局就中止**（修待修清单原第 83 条；声明的差异只有这些原来中止的对局现在打下去了）

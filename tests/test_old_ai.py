@@ -232,7 +232,12 @@ class GamesThatWereAbortedTests(unittest.TestCase):
     place that could not come in -- three times the one that had just gone down, once the one on the field.  The engine
     refused, and the game was aborted at the round named here.  Four are of a record of 2,000 such games; the other two
     were the fixed scenarios ``aborted`` and ``aborted_replacement`` of the equivalence tool.  Now each is played to
-    its end."""
+    its end.
+
+    The games take other paths since Alpha rates a move through the engine's queries (stage 3 of the architecture
+    refactor): so they are played twice.  With the scoring Alpha had when they were recorded (``tests/old_ai_scoring.py``,
+    verbatim) they go through the very situations that made the old code fail, and past the round each was aborted in.
+    With the scoring of today they are only checked to end without an abort."""
 
     JOBS = ((602309627, 463, 488, 0, 23), (73104308, 289, 273, 0, 35), (73104308, 273, 289, 1, 63), (484965265, 315, 330, 1, 23),
             (1, 321, 351, 0, 20), (786918579, 330, 179, 0, 47))
@@ -240,13 +245,20 @@ class GamesThatWereAbortedTests(unittest.TestCase):
 
     def test_they_are_played_to_their_end(self):
         from ai.neural.record import play_quietly
+        from tests import old_ai_scoring
         state = random.getstate()
         try:
+            as_recorded = mock.patch.multiple(tool, calc_dmg=old_ai_scoring.calc_dmg, check_useful=old_ai_scoring.check_useful)
+            with as_recorded:
+                for seed, team_a, team_b, side, aborted_in in self.JOBS:
+                    game = play_quietly(('AlphaPlayer', 'AlphaPlayer', seed, team_a, team_b, None))
+                    self.assertIn(game['outcome'], ('decided', 'timeout'), (seed, team_a, team_b, game['outcome'], game['rounds']))
+                    self.assertIsNone(game['aborted_by'], (seed, team_a, team_b, side, aborted_in))
+                    self.assertGreater(game['rounds'], aborted_in)
             for seed, team_a, team_b, side, aborted_in in self.JOBS:
                 game = play_quietly(('AlphaPlayer', 'AlphaPlayer', seed, team_a, team_b, None))
                 self.assertIn(game['outcome'], ('decided', 'timeout'), (seed, team_a, team_b, game['outcome'], game['rounds']))
                 self.assertIsNone(game['aborted_by'], (seed, team_a, team_b, side, aborted_in))
-                self.assertGreater(game['rounds'], aborted_in)
         finally:
             random.setstate(state)
 

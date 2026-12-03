@@ -287,11 +287,16 @@ class HowLongItTakes(unittest.TestCase):
 class WholeGames(unittest.TestCase):
     """Whole games, fed to a director as the log takes each event: the beats carry the log, line for line."""
 
+    # The seats are AlphaPlayer as it was before its scoring asked the engine's queries (the main batch of stage 3,
+    # ``tests/equivalence_seats.py``): the games below were chosen by the paths AlphaPlayer took then, and with the
+    # AlphaPlayer of today they are other games -- one of them 149 lines where the test wants more than 150.
+    ALPHA_AS_IT_WAS = 'tests.equivalence_seats:AlphaAsItWas'
+
     def _play(self, seed, team_a, team_b):
         from ai.arena import SyncGame, load_player
         from main.player import AlphaPlayer, RandomPlayer
         random.seed(seed)
-        players = [load_player('AlphaPlayer', seed, team_a), load_player('AlphaPlayer', seed + 1, team_b)]
+        players = [load_player(self.ALPHA_AS_IT_WAS, seed, team_a), load_player(self.ALPHA_AS_IT_WAS, seed + 1, team_b)]
         game = SyncGame(players)
         shown = []
         log = game.g.log

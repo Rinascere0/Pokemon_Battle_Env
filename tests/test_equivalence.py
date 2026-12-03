@@ -12,7 +12,10 @@ and the two players, each chosen because the game it gives shows one thing a ref
 must not change (a switch forced inside the turn, a replacement that faints on the
 entry hazards, Struggle, ...).  The game of the scenario ``aborted`` is stopped by the
 seat of ``tests/equivalence_seats.py``: no player of the repository hands in an action
-the engine refuses.  What is checked here:
+the engine refuses.  The Alpha and Beta seats of the scenarios are seats of that file
+too (``AlphaAsItWas``, ``BetaAsItWas``): the AIs on the scoring they had when the
+scenarios were chosen, so that each game is the one it was chosen for.  What is
+checked here:
 
 * a record verifies against the game played again: in the same process, in other
   processes and with other numbers of workers;
@@ -369,7 +372,7 @@ class Recording(unittest.TestCase):
         self.assertEqual((theirs['outcome'], theirs['error']), ('crash', record['final']['error']))
         self.assertEqual((record['final']['outcome'], record['final']['error_type'], record['final']['crashed_pid'],
                           record['final']['at']), ('player-crash', 'ZeroDivisionError',
-                                                   SCENARIOS['beta_crash']['seats'].index('BetaPlayer'),
+                                                   SCENARIOS['beta_crash']['seats'].index('tests.equivalence_seats:BetaAsItWas'),
                                                    ['in_turn', 1]))
 
 
