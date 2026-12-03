@@ -489,7 +489,10 @@ class WrittenOnce(unittest.TestCase):
                         and node.module == 'engine.events' for alias in node.names]
             self.assertTrue({'emit'} <= set(imported) <= {'emit', 'EventMon', 'EventSeat'}, (path, imported))
         self.assertEqual(direct, {})
-        self.assertGreaterEqual(doors, 240)
+        # 233 since stage 2h (243 before): ``check_useful`` told of an ability that turns a move away in eleven
+        # places and tells in four now, ``Utils._turned_away`` in two, and the query that names the ability tells
+        # nothing; the places ``calc_dmg`` told of a gem or a berry in are one loop now
+        self.assertGreaterEqual(doors, 233)
 
     def test_what_tells_of_a_pokemon_gives_the_seats(self):
         """A Pokemon is told of by its seat, which it does not hold: every ``emit`` of the engine that tells of

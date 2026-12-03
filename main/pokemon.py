@@ -7,6 +7,7 @@ from data.pokedex import pokedex
 from lib.functions import *
 import copy
 from lib.const import *
+from engine import queries
 
 Burn, Sleep, Toxic, Poison, Paralyse, Frozen = range(6)
 
@@ -15,8 +16,8 @@ class Pokemon:
     """One Pokemon: what it is and what it holds -- its stats, its status and what it keeps of its stay on the
     field.  It holds no log, no field and no seat, and reaches nothing of the battle: where it sits is two
     values (``pkm_id``, ``pid``).  What happens to it (damage, healing, statuses, items, forms, coming in and
-    going out) is in ``engine/mon.py``, asked with the log, the field and the seats; what it works out about
-    itself (``calc_stat``, the moves it is allowed) stays here.
+    going out) is in ``engine/mon.py``, asked with the log, the field and the seats.  What the rules ask
+    of it (its stats, among others) is in ``engine/queries.py``; ``calc_stat`` keeps the answer.
     """
 
     def __init__(self, info, rng=None):
@@ -249,123 +250,17 @@ class Pokemon:
         # TODO: ADD bide
 
     def calc_stat(self, env, target=None, raw=False, moldbreak=False):
-        _, self.Atk, self.Def, self.Satk, self.Sdef, self.Spe = self.stats.values()
-        # print(self.name, self.Atk, self.Def, self.Satk, self.Sdef, self.Spe)
-
-        Atk_lv, Def_lv, Satk_lv, Sdef_lv, Spe_lv, Eva_lv, Acc_lv, _ = self.stat_lv.values()
-
-        # 'raw' (an Unaware Pokemon is involved in the move): the four battle stats without their
-        # boosts.  Speed, accuracy and evasion keep theirs: Unaware does not ignore those.
-        if not raw:
-            self.Atk *= calc_stat_lv(Atk_lv)
-            self.Def *= calc_stat_lv(Def_lv)
-            self.Satk *= calc_stat_lv(Satk_lv)
-            self.Sdef *= calc_stat_lv(Sdef_lv)
-        self.Spe *= calc_stat_lv(Spe_lv)
-        self.Eva = calc_stat_lv(Eva_lv)
-        self.Acc = calc_stat_lv(Acc_lv)
-
-        # judged on current_ability: ability is already None when this runs a second time for the
-        # same move (use_move recalculates the stats), and must then stay switched off
-        if moldbreak and self.current_ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
-                                          'Flower Gift', 'Heatproof', 'Hyper Cutter', 'Immunity', 'Inner Focus',
-                                          'Insomnia',
-                                          'Keen Eye', 'Leaf Guard', 'Levitate', 'Lightning Rod', 'Limber',
-                                          'Magma Armor',
-                                          'Marvel Scale', 'Motor Drive', 'Oblivious', 'Own Tempo', 'Sand Veil',
-                                          'Shell Armor',
-                                          'Shield Dust', 'Simple', 'Snow Cloak', 'Solid Rock', 'Soundproof',
-                                          'Sticky Hold',
-                                          'Storm Drain', 'Sturdy', 'Suction Cups', 'Tangled Feet', 'Thick Fat',
-                                          'Unaware',
-                                          'Vital Spirit', 'Volt Absorb', 'Water Absorb', 'Water Veil', 'White Smoke',
-                                          'Wonder Guard', 'Big Pecks', 'Contrary', 'Friend Guard', 'Heavy Metal',
-                                          'Light Metal',
-                                          'Magic Bounce', 'Multiscale', 'Sap Sipper', 'Telepathy', 'Wonder Skin',
-                                          'Aroma Veil',
-                                          'Bulletproof', 'Flower Veil', 'Fur Coat', 'Overcoat', 'Sweet Veil',
-                                          'Dazzling',
-                                          'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble', 'Mirror Armor',
-                                          'Punk Rock',
-                                          'Ice Scales', 'Ice Face', 'Pastel Veil']:
-            self.ability = None
-        else:
-            self.ability = self.current_ability
-
-        # Ability Buff
-        if self.ability == 'Defeatist' and self.HP / self.maxHP <= 1 / 2:
-            self.Atk *= 0.5
-            self.Satk *= 0.5
-        if self.ability in ['Huge Power', 'Pure Power']:
-            self.Atk *= 2
-        if self.ability == 'Guts' and self.status:
-            self.Atk *= 1.5
-        if self.ability == 'Marvel Scale' and self.status:
-            self.Def *= 1.5
-        if self.ability == 'Quick Feet' and self.status:
-            self.Spe *= 1.5
-        if self.ability == 'Tangled Feet' and self.vstatus['confusion']:
-            self.Eva *= 2
-        if self.ability == 'Solar Power' and env.weather == 'sunnyday':
-            self.Satk *= 2
-        if self.ability == 'Chlorophyll' and env.weather == 'sunnyday':
-            self.Spe *= 2
-        if self.ability == 'Swift Swim' and env.weather == 'RainDance':
-            self.Spe *= 2
-        if self.ability == 'Sand Rush' and env.weather == 'Sandstorm':
-            self.Spe *= 2
-        if self.ability == 'Slush Rush' and env.weather == 'hail':
-            self.Spe *= 2
-        if self.ability == 'Snow Clock' and env.weather == 'hail':
-            self.Eva *= 1.25
-        if self.ability == 'Sand Veil' and env.weather == 'Sandstorm':
-            self.Eva *= 1.25
-        if self.unburden:
-            self.Spe *= 2
-
-        # Item Buff
-        if env.pseudo_weather['magicroom'] or self.ability == 'Klutz' or self.vstatus[
-            'embargo'] or self.item and 'Berry' in self.item and (
-                self.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
-            self.item = None
-        else:
-            self.item = self.base_item
-
-        if self.item == 'Choice Band':
-            self.Atk *= 1.5
-
-        if self.item == 'Choice Specs':
-            self.Satk *= 1.5
-
-        if self.item == 'Choice Scarf':
-            self.Spe *= 1.5
-
-        if self.item == 'Assault Vest':
-            self.Sdef *= 1.5
-
-        if self.item == 'Eviolite' and self.can_evo:
-            self.Def *= 1.5
-            self.Sdef *= 1.5
-
-        # Status Buff
-
-        if self.status == 'par' and self.ability != 'Quick Feet':
-            self.Spe *= 0.5
-
-        if env.pseudo_weather['wonderroom']:
-            self.Def, self.Sdef = self.Sdef, self.Def
-
-        self.weight = self.base_weight
-        if self.ability == 'Heavy Metal':
-            self.weight *= 2
-        if self.ability == 'Light Metal':
-            self.weight /= 2
-
-        self.Atk = int(self.Atk)
-        self.Def = int(self.Def)
-        self.Satk = int(self.Satk)
-        self.Sdef = int(self.Sdef)
-        self.Spe = int(self.Spe)
+        """Work out the battle stats and keep them: the ability and the item in force, attack, defense,
+        special attack, special defense, speed, evasion, accuracy and the weight.  The rule is asked of
+        ``engine/queries.py`` (``ability_in_force``, ``item_in_force``, ``stat_values``, ``weight_of``),
+        which answers without touching anything; keeping the answer is all that happens here.  ``raw``: an
+        Unaware Pokemon is involved in the move, the four battle stats come without their boosts.
+        ``moldbreak``: this is the target of the damaging move of a Mold Breaker user."""
+        self.ability = queries.ability_in_force(self, moldbreak)
+        self.item = queries.item_in_force(self, env, target)
+        self.Atk, self.Def, self.Satk, self.Sdef, self.Spe, self.Eva, self.Acc = queries.stat_values(
+            self, env, self.ability, self.item, raw)
+        self.weight = queries.weight_of(self, self.ability)
 
     def reset_stat_lv(self, nega=False):
         for stat in self.stat_lv:
