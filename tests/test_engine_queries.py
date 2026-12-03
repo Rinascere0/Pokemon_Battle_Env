@@ -337,6 +337,10 @@ SITUATIONS = (
     _sit('Chlorophyll in the sun', user={'current_ability': 'Chlorophyll'}, field={'weather': 'sunnyday'}),
     _sit('Swift Swim in the rain', user={'current_ability': 'Swift Swim'}, field={'weather': 'RainDance'}),
     _sit('Sand Rush in a sandstorm', user={'current_ability': 'Sand Rush'}, field={'weather': 'Sandstorm'}),
+    # the same three with the weather that is theirs not there (no test held that until the mutation checks)
+    _sit('Chlorophyll with no sun', user={'current_ability': 'Chlorophyll'}),
+    _sit('Swift Swim with no rain', user={'current_ability': 'Swift Swim'}),
+    _sit('Sand Rush in the rain', user={'current_ability': 'Sand Rush'}, field={'weather': 'RainDance'}),
     _sit('Slush Rush in hail', user={'current_ability': 'Slush Rush'}, field={'weather': 'hail'}),
     _sit('Snow Clock in hail', user={'current_ability': 'Snow Clock'}, field={'weather': 'hail'}),
     _sit('Sand Veil in a sandstorm', user={'current_ability': 'Sand Veil'}, field={'weather': 'Sandstorm'}),
@@ -865,6 +869,28 @@ class WhatTheQueriesSay(unittest.TestCase):
             names = [event for _, event, _, _, _ in flow.log.turn]
             self.assertGreater(foe.HP, hp)
             self.assertEqual(names.index(ability) < names.index('heal'), told_first, names)
+
+    @quiet
+    def test_what_the_ability_does_and_how_much(self):
+        """What the ability does about a move it turns away, and how much: one that heals restores a quarter of
+        the maximum HP (Water Absorb, Dry Skin under Water, Volt Absorb); one that boosts raises that stage by
+        one and no other (Storm Drain and Lightning Rod: Special Attack; Motor Drive: Speed; Sap Sipper:
+        Attack); Flash Fire is lit.  Nothing else changes.  (No test held the amount until the mutation
+        checks: one that made the heal a half of the maximum HP was noticed by the records only.)"""
+        heals = ('Water Absorb', 'Dry Skin', 'Volt Absorb')
+        for ability, move, stage in (('Water Absorb', 'surf', None), ('Dry Skin', 'surf', None),
+                                     ('Volt Absorb', 'thunderbolt', None), ('Storm Drain', 'surf', 'spa'),
+                                     ('Lightning Rod', 'thunderbolt', 'spa'), ('Motor Drive', 'thunderbolt', 'spe'),
+                                     ('Sap Sipper', 'energyball', 'atk'), ('Flash Fire', 'flamethrower', None)):
+            flow, me, foe = self._battle({'foe': {'current_ability': ability}})
+            foe.HP -= foe.maxHP // 2
+            hp, stages, lit = foe.HP, dict(foe.stat_lv), foe.flash_fire
+            self.assertFalse(lit, ability)
+            answer = flow.utils.check_useful(flow.env, flow.players, me, foe, Moves[move], False)
+            self.assertEqual((answer, foe.flash_fire), (NoEffect, ability == 'Flash Fire'), ability)
+            self.assertEqual(foe.HP - hp, int(foe.maxHP / 4) if ability in heals else 0, ability)
+            self.assertEqual({name: foe.stat_lv[name] - stages[name] for name in stages},
+                             {name: int(name == stage) for name in stages}, ability)
 
     @quiet
     def test_no_guard_cannot_miss_and_misses_all_the_same(self):
