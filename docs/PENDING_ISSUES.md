@@ -86,7 +86,6 @@
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
 | 82 | 八种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 101 套 |
-| 83 | AlphaPlayer 被迫换人时找不到能上场的队员，就换到 0 号位 | AI | —（ubers 预置的旧 AI 对局里 0.26%） |
 | 84 | Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果 | 规则错误 | 43 套 |
 | 85 | Heal Block 没有效果 | 规则错误 | 1 套（UU） |
 | 86 | Magnet Rise 用过之后，不换下场就不会失效 | 规则错误 | 3 套（UU） |
@@ -811,14 +810,6 @@
 - 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。
 - 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
 - 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
-
-### 83. AlphaPlayer 被迫换人时找不到能上场的队员，就换到 0 号位
-
-- 症状：`AlphaPlayer` 场上的宝可梦倒下、必须换人时，如果它认为后备里没有一个能对对方造成伤害的队员，就固定交出"换到 0 号位"。0 号位已经倒下时引擎拒绝这个动作（`Cannot switch to exhausted pokemon! (…)`），对局中止，记为 `aborted`。最常见的一幕是它只剩一只百变怪。
-- 位置：`lib/tool.py` 的 `find_best_switch`。`find_best_counter` 给每个活着的队员打分的依据是 `find_best_move` 估计的伤害，伤害大于 0 才算候选；它给这一只选出的最好招式是变化招式时（百变怪的 Transform、Blissey 的 Heal Bell，甚至阿尔宙斯的 Calm Mind），这一只就被略过，谁都不合格就交回 `None`。两个候选都是 `None` 时，`find_best_switch` 最后的 `else` 分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位是否还活着。同一个函数里，普通换人（`SwitchType.Common`）遇到两个候选都是 `None` 时，`switch['id']` 是对 `None` 取下标（读代码，没有单独复现）。
-- 影响：2026-11-30 的 390 套预置队伍上，`AlphaPlayer` 对 `AlphaPlayer` 每套 12 局共 4680 局，12 局（0.26%）因此中止，逐局都能复现；12 局里 8 局它只剩一只百变怪，其余 4 局剩下的队员选出的最好招式都是变化招式。随机动作的对局不受影响。2026-12-01 在 500 套上同样每套 12 局共 6000 局，中止的还是这 12 局；换一种配对又见到两局，UU 的队伍：460、494 号的 0 号位 Kyurem 倒下之后又要求换上它，`play_game(('AlphaPlayer', 'AlphaPlayer', 442134, 455, 460, None))` 和 `play_game(('AlphaPlayer', 'AlphaPlayer', 480130, 493, 494, None))`（`ai/neural/record.py`）都报 `Cannot switch to exhausted pokemon! (Kyurem)`。
-- 验证：`python ai/arena.py --a AlphaPlayer --b AlphaPlayer --game-seed 164252 --teams 161,172 --games 1 --workers 1`，输出 `aborted (side 1 made an invalid move)`：第 26 回合，172 号的 Arceus-Fairy 倒下，它只剩 Ditto，却要求换到已经倒下的 0 号位。
-- 建议：找不到候选时换到掩码允许的第一个还活着的空位；普通换人遇到这种情况就不换。和第 10 条的做法一致。
 
 ## 四、接口与工程
 

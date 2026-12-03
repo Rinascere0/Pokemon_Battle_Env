@@ -6,6 +6,20 @@
 
 ## 2026-12-04
 
+### #55 — AlphaPlayer, asked for a switch with no counter on its bench, sends in the first Pokemon that can come in (pending issue 83)
+
+**AlphaPlayer 被迫换人、后备里没有它看得上的队员时，换上第一个能上场的；原来固定换到 0 号位，0 号位倒下了对局就中止**（修待修清单原第 83 条；声明的差异只有这些原来中止的对局现在打下去了）
+
+- 修复前的症状：`AlphaPlayer` 场上的宝可梦倒下、必须换人时，如果后备里没有一只的招式能对对方在场的那只造成伤害（例如只剩一只百变怪，对面是幽灵属性），它固定交出"换到 0 号位"。0 号位就是刚倒下的那一只，引擎拒绝（`Cannot switch to exhausted pokemon!`），对局中止，记为 `aborted`。被 U-turn、Roar 这类逼着换人时，0 号位正好在场，同样被拒。`master` 上 AlphaPlayer 对自己的 2,000 局里，竞技场驱动 5 局、训练环境驱动 4 局这样中止。
+- 原因：`lib/tool.py` 的 `find_best_switch`：两个候选都是 `None` 时，最后的分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位能不能上场。同一个函数里，普通换人（`SwitchType.Common`，没有哪个驱动会这样问 AlphaPlayer）在候选缺一个时还会抽到 `None`，报 `TypeError`。
+- 修复后的行为：换上队伍里第一只活着、不在场上的；一只都没有时说出在场的那一只（和 `RandomPlayer` 那时的做法一样，引擎拒绝它——只剩一只的一方引擎本来就不会问换人）。普通换人缺一个候选时拿另一个，两个都没有时同样兜底。候选都在时和原来一样（同样的种子、同样的抽签）；0 号位本来就能上场时还是 0 号位。
+- 声明的差异：AlphaPlayer 原来中止在这一次换人上的对局现在打下去了。在 `master`（`423b161`）上先录、再到修复后的树上重放（AI 重新决策）：竞技场驱动 Alpha 对 Alpha 2,000 局里 5 局不同、Alpha 对 Random 1,000 局里 0 局、训练环境驱动 Alpha 对 Alpha 2,000 局里 4 局不同，全部是原来中止的那几局（5、0、4 局）；没有别的不同。这 9 局在训练环境里重放都打出了胜负。
+- 怎样确认：`tests/test_old_ai.py` 加了 8 个用例（模块共 13 个），其中 5 个在修复前的代码上失败（3 个断言、2 个异常）：倒下之后换上第一个能上场的；回合内被逼换人时不说在场的那只；一只都换不上时说出场的那只；普通换人没有候选不报错、只有一个候选时拿它、两个都有时还是 0.7 和 0.3（200 个种子逐个和原来的抽签相同）、被迫换人时有一个拿一个；六局原来中止的对局（记录里的 4 局，加上等价工具两个固定场景的那 2 局）在训练环境里打到结束。全套测试 1,080 个通过、跳过 1 个（`master` 是 1,072 个；跳过的那个要一个不在仓库里的归档模型）。
+- 连带：等价工具的两个固定场景 `aborted`、`aborted_replacement` 原来就是 AlphaPlayer 这样中止的对局，修复后工具的 3 个用例失败（只带这个修复时整套测试 1,036 个里 3 个失败）。现在 `aborted` 的 0 号座位换成测试座位 `tests/equivalence_seats.py` 的 `NamesTheFaintedOne`（第一次被要求补位时交出倒下的那一只，引擎不收，对局由它这一侧中止，环境、竞技场、线程版三个驱动里都一样），队伍和种子不变（第 1 回合中止）；`aborted_replacement` 删掉——仓库里的玩家不再交出引擎不收的动作。中止的一局的记录照旧验到它停下的地方。
+- 冒烟：1a、1b、2a 通过。
+- 顺带：待修清单里删掉第 83 条；`docs/plans/EQUIVALENCE_TOOL.md` 里基线 `ce71285` 的 `engine/alpha`（4 局）和 `arena/alpha`（5 局）注明：这 9 局在带着这个修复的树上不再中止，重放时和记录不同，是声明的差异。
+- 没有验证的：Windows；没有量归档模型对 AlphaPlayer 的对局（那些原来中止在这一次换人上的也会打下去，模型自己的决策没有动：只改了 AlphaPlayer 的代码）。
+
 ### #54 — The battle loops of the tests end on their own: a bound of requests that fails a test and says what the battle was doing
 
 **测试里打到一局结束为止的循环都有上限了：2,000 个请求之后对局还在走，就判这个用例失败，并说出对局停在哪里**（只改测试，另记待修第 113 条；引擎、AI 和工具的代码没有动）

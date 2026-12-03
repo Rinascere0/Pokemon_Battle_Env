@@ -10,7 +10,9 @@ torch, no Qt.
 The fixed scenarios are in ``tests/equivalence_scenarios.json``: preset teams, a seed
 and the two players, each chosen because the game it gives shows one thing a refactor
 must not change (a switch forced inside the turn, a replacement that faints on the
-entry hazards, Struggle, ...).  What is checked here:
+entry hazards, Struggle, ...).  The game of the scenario ``aborted`` is stopped by the
+seat of ``tests/equivalence_seats.py``: no player of the repository hands in an action
+the engine refuses.  What is checked here:
 
 * a record verifies against the game played again: in the same process, in other
   processes and with other numbers of workers;
@@ -354,7 +356,7 @@ class Recording(unittest.TestCase):
 
     def test_the_record_is_the_game_its_driver_plays(self):
         from ai.neural import record as R
-        for name in ('u_turn', 'forced_by_foe', 'mega_z', 'struggle', 'timeout', 'aborted', 'aborted_replacement'):
+        for name in ('u_turn', 'forced_by_foe', 'mega_z', 'struggle', 'timeout', 'aborted'):
             job, record = scenario(name)
             theirs = quiet(R.play_game, tuple_of(job))
             mine = record['final']
@@ -487,8 +489,7 @@ class Pauses(unittest.TestCase):
         for name in sorted(SCENARIOS):
             if name != 'smart':
                 check_order(self, scenario(name)[1]['points'], name)
-        for name in ('u_turn', 'forced_by_foe', 'hazard_faint', 'beta_crash', 'mega_z', 'aborted',
-                     'aborted_replacement'):
+        for name in ('u_turn', 'forced_by_foe', 'hazard_faint', 'beta_crash', 'mega_z', 'aborted'):
             check_order(self, quiet(E.play_arena, scenario(name)[0])['points'], 'arena ' + name)
 
 
@@ -717,7 +718,7 @@ class Differences(unittest.TestCase):
 class DecidingAgain(unittest.TestCase):
 
     def test_the_players_decide_the_same_again(self):
-        for name in ('u_turn', 'forced_by_foe', 'beta_crash', 'aborted', 'aborted_replacement'):
+        for name in ('u_turn', 'forced_by_foe', 'beta_crash', 'aborted'):
             job, record = scenario(name)
             found = follow(record, job)
             self.assertIsNone(found, '%s: %s' % (name, found))
@@ -783,7 +784,7 @@ class Arena(unittest.TestCase):
 
     def test_the_record_is_what_the_arena_reports(self):
         from ai import arena
-        for name in ('u_turn', 'hazard_faint', 'beta_crash', 'aborted', 'aborted_replacement'):
+        for name in ('u_turn', 'hazard_faint', 'beta_crash', 'aborted'):
             job, record = scenario(name)
             mine = quiet(E.play_arena, job)
             theirs = quiet(arena.play_one, tuple_of(job))

@@ -51,7 +51,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 - `--games` 是文件里的局数，不是对数。`--mirror` 时队伍成对，一对从两个座位各打一次，同一个种子，各有各的局号；局数必须是偶数。
 - `--teams a,b` 指定两套预置队伍或队伍文件的路径，不指定就按 `ai.neural.collect.make_jobs` 的办法从全部能用的预置里抽：一局的两队来自同一个分级。验证不再抽队伍，打的是记录里存的队伍文本。
-- `--seats` 写法和 `ai.arena.load_player` 一样：`RandomPlayer`、`AlphaPlayer`、`BetaPlayer`、`SmartPlayer`、`GeniusPlayer`、`GeniusPlayer@gambler`（性格）、`GeniusPlayer@shallow`（不做第二层回看）、`net:<检查点>`。
+- `--seats` 写法和 `ai.arena.load_player` 一样：`RandomPlayer`、`AlphaPlayer`、`BetaPlayer`、`SmartPlayer`、`GeniusPlayer`、`GeniusPlayer@gambler`（性格）、`GeniusPlayer@shallow`（不做第二层回看）、`net:<检查点>`，或者 `模块:类`（固定场景里的 `tests.equivalence_seats:NamesTheFaintedOne`）。
 - `--mode ai` 里有策略 AI 的必须给 `--samples`：采样多少次是固定下来的一部分。
 - 记录只写一次，文件已存在就拒绝（`.part` 加链接，写一半的不会留下半个正式文件）。
 - 退出码：0 全部相同，1 有差异，2 记录不能用（另一种格式、截断、缺字段、不是一份记录）。
@@ -129,11 +129,11 @@ python tools/equivalence.py bench --out <目录>/performance.json
 | 文件 | 驱动、模式 | 局数 | 决策点 | 怎么结束的 | 大小 | 录制 |
 |---|---|---|---|---|---|---|
 | `engine/random` | env | 2000 | 259,467 | 分出胜负 1929，打到上限 71 | 31.1 MB | 112 秒 |
-| `engine/alpha` | env | 2000 | 199,620 | 1917，79，中止 4（第 83 条） | 24.6 MB | 97 秒 |
+| `engine/alpha` | env | 2000 | 199,620 | 1917，79，中止 4（原第 83 条，PR #55 修了） | 24.6 MB | 97 秒 |
 | `engine/beta` | env | 200 | 4,232 | 40，玩家崩溃 160（第 76 条） | 0.8 MB | 3 秒 |
 | `engine/scenarios` | env | 15 | 1,342 | 11，中止 2，崩溃 1，上限 1 | 0.2 MB | 2 秒 |
 | `arena/random` | arena | 2000 | 252,433 | 1935，65 | 33.9 MB | 113 秒 |
-| `arena/alpha` | arena | 2000 | 198,294 | 1922，73，中止 5 | 27.1 MB | 103 秒 |
+| `arena/alpha` | arena | 2000 | 198,294 | 1922，73，中止 5（原第 83 条，PR #55 修了） | 27.1 MB | 103 秒 |
 | `arena/beta` | arena | 200 | 4,113 | 39，玩家崩溃 161 | 0.9 MB | 2 秒 |
 | `ai/smart` | env，ai | 20 | 2,388 | 全部分出胜负；2,102 份决策报告 | 0.4 MB | 28 秒 |
 | `ai/genius` | env，ai | 10 | 793 | 680 份报告 | 0.2 MB | 35 秒 |
@@ -159,7 +159,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 **已知失败，原样录下。**
 
-- AlphaPlayer 补位时找不到能上场的队员就去换 0 号位，0 号位已经倒下，对局中止（第 83 条）：env 4 局，arena 5 局。
+- AlphaPlayer 补位时找不到能上场的队员就去换 0 号位，0 号位已经倒下，对局中止（原第 83 条）：env 4 局，arena 5 局。2026-12-04 修了（PR #55）：在带着这个修复的树上重放这两份记录，这 9 局不再中止，和记录不同，是声明的差异。
 - BetaPlayer 崩在自己的代码里（第 76 条）：200 局里 env 160 局、arena 161 局，多数是选首发时 `KeyError`（`'cobalion'`、`'blissey'`、`'umbreon'` 等，没有它们的配招表），另有 `ZeroDivisionError` 和 `TypeError`。
 - 打到 300 回合上限的：env 里随机 71 局、Alpha 79 局；arena 里 65 局、73 局。
 - Smart 有 50 个出招点没有报告，都是只剩挣扎的时候，记为 `null`。
@@ -191,7 +191,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 引擎变了（伤害系数、少记一条事件、文本、AI 的一个评分、引擎崩溃）能发现，撤回后恢复。
 - 界面样本：每个样本有它该有的东西（特性从记录里读回来核对）；没有认输的那局和 `BattleEnv` 逐点相同，认输的那局到认输那一点为止相同；每次被问之后座位交出的紧跟在询问消息之后；日志的每一行和事件的文本逐条对得上；改一条消息、删一个动作、改一个状态字段、改一步动作，路径报得出；样本文件写错了（没有对局、场景不存在、认输写错、回合里没被问过）明确报错。
 
-固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及已知的失败（AlphaPlayer 交出引擎不收的动作和补位，两局；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限）。
+固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。
 
 ## 10. 没有做的、下一步
 
