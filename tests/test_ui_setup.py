@@ -1285,6 +1285,145 @@ class DialogLayoutTests(unittest.TestCase):
         self.assertEqual(dlg._mode(), 'file')
 
 
+class EmbeddedDialogTests(unittest.TestCase):
+    """The dialog as a page of the lobby (``ui/lobby.py``; docs/plans/LOBBY_DESIGN.md, section 7).
+    It has no window of its own there: Start hands the set-up out instead of accepting, Enter
+    and Escape never hide the page, whether the opponent is on offer follows the lobby's mode,
+    and it says what changed.  The lobby around it is in ``tests/test_ui_lobby.py``."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.settings = QSettings(os.path.join(tmp, 'settings.ini'), QSettings.IniFormat)
+        # a screen too small for the dialog: a page has the room of the lobby, not of the screen
+        patcher = patch.object(team_selection, 'screen_room', lambda: (800, 600))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.changes = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.dlg = TeamSelectionDialog(embedded=True, settings=self.settings)
+        self.addCleanup(self.dlg.done, 0)
+        self.dlg.changed.connect(lambda: self.changes.append(1))
+        self.dlg.show()
+        for _ in range(4):
+            self.app.processEvents()
+        self.addCleanup(self.dlg.hide)
+
+    def changed(self, action):
+        """How many times the dialog said it changed while ``action`` was done."""
+        before = len(self.changes)
+        action()
+        return len(self.changes) - before
+
+    def paste(self, dialog):
+        dialog.choose('paste')
+        dialog.txt_paste.setPlainText(TEAM_TEXT)
+
+    @quiet
+    def test_a_page_has_no_head_and_no_cancel_and_start_is_not_the_default_button(self):
+        dlg = self.dlg
+        self.assertTrue(dlg.header.isHidden())
+        self.assertTrue(dlg.btn_cancel.isHidden())
+        self.assertEqual(dlg.btn_start.text(), '开始对战  →')
+        self.assertFalse(dlg.btn_start.isDefault())           # not while the focus is elsewhere
+        self.assertEqual((dlg.minimumWidth(), dlg.minimumHeight()), TeamSelectionDialog.MINIMUM_SIZE)   # the screen above is smaller
+        # the opponent is on offer, though choose_opponent was not asked: the lobby's mode says so
+        for widget in (dlg.lbl_ai_section, dlg.combo_opponent, dlg.lbl_ai_note, dlg.lbl_rule_ai):
+            self.assertFalse(widget.isHidden(), widget)
+        self.assertEqual(dlg.ai_level(), 'genius')
+        self.assertEqual(dlg.lbl_paste_hint.text(), '粘贴的文本会留到下一次打开。')
+        self.assertIn('对手的队伍同样从这个分级里随机抽', dlg.lbl_random_note.text())
+        # a window asked for neither is as it was
+        with contextlib.redirect_stdout(io.StringIO()):
+            plain = TeamSelectionDialog(settings=self.settings)
+        self.addCleanup(plain.done, 0)
+        self.assertIsNone(plain.combo_opponent)
+        self.assertIsNone(plain.lbl_ai_section)
+        self.assertIsNone(plain.lbl_rule_ai)
+        self.assertEqual(plain.btn_start.text(), '确定')
+        self.assertTrue(plain.btn_start.isDefault())
+
+    @quiet
+    def test_start_hands_the_setup_out_and_the_page_stays(self):
+        dlg = self.dlg
+        self.paste(dlg)
+        got = []
+        dlg.started.connect(got.append)
+        self.assertTrue(dlg.submit())
+        self.assertEqual(got, [BattleSetup(team=TeamChoice(mode='text', showdown_text=TEAM_TEXT, tier='ou'),
+                                           ai_level='genius')])
+        self.assertIs(dlg.get_setup(), got[0])
+        self.assertEqual(dlg.result(), 0)               # neither accepted nor rejected
+        self.assertTrue(dlg.isVisible())                # the page is where it was
+        self.assertFalse(dlg.btn_start.isEnabled())
+        self.assertFalse(dlg.submit())                  # one dialog, one setup
+        dlg.rearm()                                     # the battle is over and the lobby is back
+        self.assertTrue(dlg.can_submit())
+        self.assertTrue(dlg.btn_start.isEnabled())
+
+    @quiet
+    def test_enter_and_escape_do_nothing_to_the_page_but_enter_on_start_is_pressing_it(self):
+        dlg = self.dlg
+        self.paste(dlg)                                 # a team a battle may start from
+        for widget in (dlg, dlg.browser, dlg.combo_tier, dlg.source_buttons['paste']):
+            QTest.keyClick(widget, Qt.Key_Return)
+            QTest.keyClick(widget, Qt.Key_Enter)
+        QTest.keyClick(dlg, Qt.Key_Escape)
+        self.assertEqual(dlg.result(), 0)
+        self.assertTrue(dlg.isVisible())
+        self.assertIsNone(dlg.get_setup())
+        self.assertTrue(dlg.btn_start.isEnabled())
+        dlg.btn_start.setFocus()
+        self.assertTrue(dlg.btn_start.isDefault())    # and the default button while it has the focus
+        QTest.keyClick(dlg.btn_start, Qt.Key_Return)
+        self.assertIsNotNone(dlg.get_setup())          # the button with the focus presses itself
+        self.assertEqual(dlg.result(), 0)
+        self.assertTrue(dlg.isVisible())
+        # in a window, Escape closes it (docs: README, the dialog's keys)
+        with contextlib.redirect_stdout(io.StringIO()):
+            window = TeamSelectionDialog(choose_opponent=True, settings=self.settings)
+        self.addCleanup(window.done, 0)
+        window.show()
+        self.addCleanup(window.hide)
+        QTest.keyClick(window, Qt.Key_Escape)
+        self.assertFalse(window.isVisible())
+
+    @quiet
+    def test_the_opponent_follows_the_mode(self):
+        dlg = self.dlg
+        dlg.show_opponent(False)                        # online: the server pairs the players
+        for widget in (dlg.lbl_ai_section, dlg.combo_opponent, dlg.lbl_ai_note, dlg.lbl_rule_ai):
+            self.assertFalse(widget.isVisible(), widget)
+        self.assertIsNone(dlg.ai_level())
+        self.assertEqual(dlg.lbl_paste_hint.text(), '联机时队伍会原样发给服务器。')
+        self.assertIn('服务器按这一局的分级另抽一套', dlg.lbl_random_note.text())
+        self.paste(dlg)
+        dlg.submit()
+        self.assertIsNone(dlg.get_setup().ai_level)    # the level chosen before is not handed out
+        dlg.rearm()
+        dlg.show_opponent(True)
+        for widget in (dlg.lbl_ai_section, dlg.combo_opponent, dlg.lbl_ai_note, dlg.lbl_rule_ai):
+            self.assertTrue(widget.isVisible(), widget)
+        self.assertEqual(dlg.ai_level(), 'genius')
+        self.assertEqual(dlg.lbl_paste_hint.text(), '粘贴的文本会留到下一次打开。')
+
+    @quiet
+    def test_it_says_what_changed(self):
+        dlg = self.dlg
+        ubers = list_preset_team_ids('ubers')
+        self.assertGreater(self.changed(lambda: dlg.combo_tier.setCurrentIndex(dlg.combo_tier.findData('ubers'))), 0)
+        self.assertGreater(self.changed(lambda: dlg.select_preset(ubers[-1])), 0)     # the team shown
+        self.assertGreater(self.changed(lambda: dlg.choose('random')), 0)             # the source
+        self.assertGreater(self.changed(lambda: dlg.redraw_random()), 0)
+        self.assertGreater(self.changed(lambda: dlg.combo_opponent.setCurrentIndex(dlg.combo_opponent.findData('smart'))), 0)
+        self.assertGreater(self.changed(lambda: dlg.toggle_favourite(dlg.shown_preset())), 0)
+        self.assertEqual(self.changed(lambda: dlg.select_preset(dlg.shown_preset())), 0)     # the same team again
+
+
 class OpponentLevelTests(unittest.TestCase):
     def setUp(self):
         self.default = game_mod.AI_LEVEL

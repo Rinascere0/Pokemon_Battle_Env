@@ -292,7 +292,16 @@ class TeamSelectionDialog(QDialog):
     given, as the tests do.
 
     ``tier`` is the tier of a game that is already decided (a second player joining one the
-    first set up): it is shown and cannot be changed."""
+    first set up): it is shown and cannot be changed.
+
+    ``embedded``: the dialog is a page of the lobby (``ui/lobby.py``), not a window of its
+    own.  It still holds the one copy of the set-up and says what changed (``changed``);
+    Start does not accept but hands the set-up out (``started``, ``submit()``); Enter and
+    Escape never hide the page; whether the opponent is on offer follows the lobby's mode
+    (``show_opponent``)."""
+
+    changed = pyqtSignal()          # the tier, the source or the team shown, the favourites, or the opponent changed
+    started = pyqtSignal(object)    # embedded only: Start was pressed, with the ``BattleSetup`` to start from
 
     MODES = ('file', 'paste', 'preset', 'random')         # as the settings keep the last source
     SOURCE_ORDER = ('preset', 'file', 'paste', 'random')  # as the left column lists them
@@ -305,12 +314,16 @@ class TeamSelectionDialog(QDialog):
     HOVER_DELAY = 450                                 # ms on a card before its set shows
     LEAVE_DELAY = 260                                 # ms for the pointer to get from the card on to the set
 
-    def __init__(self, parent=None, choose_opponent=False, settings=None, tier=None):
+    def __init__(self, parent=None, choose_opponent=False, settings=None, tier=None, *, embedded=False):
         super().__init__(parent)
         self.setObjectName('SetupRoot')
-        self.setWindowTitle('对战设置' if choose_opponent else '选择队伍')
         self._settings = settings if settings is not None else QSettings('Pokemon_Battle_Env', 'battle setup')
         self._choose_opponent = bool(choose_opponent)
+        self._embedded = bool(embedded)
+        # whether the opponent is on offer: fixed by ``choose_opponent`` in a window, the lobby's
+        # mode (against the computer or online) in a page
+        self._opponent_shown = self._choose_opponent or self._embedded
+        self.setWindowTitle('对战设置' if self._choose_opponent else '选择队伍')
         self._locked_tier = tier
         self._file_path = None
         self._random_id, self._random_tier = None, None
@@ -326,8 +339,12 @@ class TeamSelectionDialog(QDialog):
         self._closed_slot = None
         self._building = True
 
-        self.setStyleSheet(setup_theme.stylesheet())
+        self.setStyleSheet(setup_theme.stylesheet(embedded=self._embedded))
         self._build()
+        if self._embedded:
+            # A page: its head is the lobby's and it has no Cancel
+            self.header.hide()
+            self.btn_cancel.hide()
         self._restore()
         self._connect()
         self._building = False
@@ -419,8 +436,11 @@ class TeamSelectionDialog(QDialog):
         self.lbl_tier_note.setWordWrap(True)
         box.addWidget(self.lbl_tier_note)
 
-        if self._choose_opponent:
-            box.addWidget(_section('AI 对手'))
+        # the opponent's level: in a window only against the computer; in a page whatever mode it is in (show_opponent)
+        self.lbl_ai_section, self.lbl_ai_note = None, None
+        if self._choose_opponent or self._embedded:
+            self.lbl_ai_section = _section('AI 对手')
+            box.addWidget(self.lbl_ai_section)
             self.combo_opponent = ComboBox()
             self.combo_opponent.setAccessibleName('AI 对手')
             for level in AI_LEVELS:
@@ -576,7 +596,8 @@ class TeamSelectionDialog(QDialog):
         self.txt_paste.setMinimumHeight(96)
         row = QHBoxLayout()
         row.setSpacing(8)
-        hint = QLabel('联机时队伍会原样发给服务器。' if not self._choose_opponent else '粘贴的文本会留到下一次打开。')
+        self.lbl_paste_hint = QLabel(self._pasted_hint())
+        hint = self.lbl_paste_hint
         hint.setObjectName('Hint')
         self.btn_paste = QPushButton('粘贴剪贴板')
         self.btn_paste.setObjectName('SecondaryButton')
@@ -607,8 +628,8 @@ class TeamSelectionDialog(QDialog):
         self.lbl_random = QLabel()
         self.lbl_random.setObjectName('InfoText')
         self.lbl_random.setWordWrap(True)
-        note = QLabel('开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。' if self._choose_opponent
-                      else '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。')
+        self.lbl_random_note = QLabel(self._random_note())
+        note = self.lbl_random_note
         note.setObjectName('Hint')
         note.setWordWrap(True)
         text.addWidget(self.lbl_random)
@@ -636,16 +657,19 @@ class TeamSelectionDialog(QDialog):
         self.lbl_rule_tier.setObjectName('SummaryChip')
         for label in (self.lbl_rule_mode, self.lbl_rule_tier):
             box.addWidget(label)
-        if self._choose_opponent:
+        self.lbl_rule_ai = None
+        if self._choose_opponent or self._embedded:
             self.lbl_rule_ai = QLabel()
             self.lbl_rule_ai.setObjectName('SummaryChip')
             box.addWidget(self.lbl_rule_ai)
         box.addStretch()
         self.btn_cancel = QPushButton('取消')
         self.btn_cancel.setObjectName('SecondaryButton')
-        self.btn_start = QPushButton('开始对战  →' if self._choose_opponent else '确定')
+        self.btn_start = QPushButton('开始对战  →' if self._choose_opponent or self._embedded else '确定')
         self.btn_start.setObjectName('PrimaryButton')
-        self.btn_start.setDefault(True)
+        # In a window Start is the default button.  As a page it is not, so that Enter starts
+        # a battle only from Start itself once it has the focus (``keyPressEvent``).
+        self.btn_start.setDefault(not self._embedded)
         self.btn_start.setAutoDefault(True)
         box.addWidget(self.btn_cancel)
         box.addWidget(self.btn_start)
@@ -670,7 +694,7 @@ class TeamSelectionDialog(QDialog):
         self.drop_zone.fileDropped.connect(self.load_file)
         self.btn_paste.clicked.connect(self._paste_clipboard)
         self.btn_clear_paste.clicked.connect(self.txt_paste.clear)
-        self.txt_paste.textChanged.connect(lambda: self._refresh())
+        self.txt_paste.textChanged.connect(self._on_paste_changed)
         self.btn_reroll.clicked.connect(self.redraw_random)
         self.preview.cardClicked.connect(self._on_card_clicked)
         self.preview.cardHovered.connect(self._on_card_hovered)
@@ -691,6 +715,58 @@ class TeamSelectionDialog(QDialog):
     def _tier(self):
         """The tier chosen in the dialog."""
         return self.combo_tier.currentData()
+
+    # what the lobby's quick area reads to show the set-up as this dialog has it
+
+    def tier(self):
+        return self._tier()
+
+    def source(self):
+        """Where the team comes from: 'preset', 'file', 'paste' or 'random'."""
+        return self._mode()
+
+    def ai_level(self):
+        """The opponent's level chosen; ``None`` when no opponent is on offer."""
+        if self.combo_opponent is None or not self._opponent_shown:
+            return None
+        return self.combo_opponent.currentData()
+
+    @property
+    def file_path(self):
+        """The file the team was imported from, or ``None``."""
+        return self._file_path
+
+    def pasted_text(self):
+        """The text of the paste editor."""
+        return self.txt_paste.toPlainText()
+
+    def preset_label(self, tid):
+        """``#003 Mawile Magearna HO``: the number of a preset and the name the browser shows
+        for it (the number alone when its file name gives none)."""
+        tid = int(tid)
+        preset = self._preset_of(tid)
+        return '#%03d' % tid + (' ' + preset.label if preset is not None and preset.name else '')
+
+    def show_opponent(self, shown):
+        """Whether the 'AI 对手' part is on offer: against the computer it is, online (the
+        server pairs the players and the opponent's team is not seen) it is not.  A dialog in
+        a window was built for one or the other; in a page the lobby's mode decides."""
+        shown = bool(shown)
+        if self.combo_opponent is None or shown == self._opponent_shown:
+            return
+        self._opponent_shown = shown
+        for widget in (self.lbl_ai_section, self.combo_opponent, self.lbl_ai_note, self.lbl_rule_ai):
+            widget.setVisible(shown)
+        self.lbl_paste_hint.setText(self._pasted_hint())
+        self.lbl_random_note.setText(self._random_note())
+
+    def _pasted_hint(self):
+        return '粘贴的文本会留到下一次打开。' if self._opponent_shown else '联机时队伍会原样发给服务器。'
+
+    def _random_note(self):
+        if self._opponent_shown:
+            return '开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。'
+        return '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。'
 
     def choose(self, mode):
         """Show the page of ``mode`` ('file', 'paste', 'preset' or 'random')."""
@@ -799,6 +875,12 @@ class TeamSelectionDialog(QDialog):
         if self._check.status == STATUS_EMPTY:       # why nothing is shown may have changed with the rows
             self._show_status()
 
+    def _on_paste_changed(self):
+        """The text of the editor: the team shown when the editor is the source, and on the
+        lobby's menu of teams whenever there is any of it."""
+        self._refresh()
+        self.changed.emit()
+
     def _on_sort_changed(self, *args):
         self.filter.set_order(self.combo_sort.currentData())
         self._on_rows_changed()
@@ -828,6 +910,7 @@ class TeamSelectionDialog(QDialog):
         self._settings.setValue('browser/favourites', sorted(self._favourites))
         self._settings.sync()
         self._update_actions()
+        self.changed.emit()
 
     # ---- the tier and the opponent --------------------------------------------
 
@@ -843,10 +926,12 @@ class TeamSelectionDialog(QDialog):
             self.preview.say('分级改成了 %s：原先选的 #%03d 不在其中%s。' % (
                 TIER_LABELS[self._tier()], before,
                 '，已换选 #%03d' % now if now is not None else ''), 'warn')
+        self.changed.emit()
 
     def _on_ai_change(self, *args):
         self._update_ai_note()
         self._update_summary()
+        self.changed.emit()
 
     def _update_ai_note(self):
         if self.combo_opponent is None:
@@ -859,7 +944,7 @@ class TeamSelectionDialog(QDialog):
         self.lbl_rule_tier.setText('分级 %s' % tier)
         self.lbl_random.setText('从 %s 的 %d 套预置队伍里随机抽一套' % (tier, len(self._preset_ids)) if self._preset_ids
                                 else '这个分级没有预置队伍，抽不出随机队伍')
-        if self._choose_opponent:
+        if self.lbl_rule_ai is not None:
             self.lbl_rule_ai.setText('对手 %s' % AI_LEVEL_NAMES.get(self.combo_opponent.currentData(), ''))
 
     # ---- the team and its check -----------------------------------------------
@@ -912,6 +997,11 @@ class TeamSelectionDialog(QDialog):
         wrong with it."""
         return self._check.status == STATUS_VALID
 
+    def can_submit(self) -> bool:
+        """Whether Start would hand out a set-up now: a battle may start, and the one set-up
+        this dialog gives was not taken yet (``rearm`` gives it again)."""
+        return self._setup is None and self.can_start()
+
     def _refresh(self, force=False, *args):
         """Check the team the source points at and show it: the one place the dialog does.
         The same text is not checked twice unless ``force``.  Each check is numbered
@@ -932,6 +1022,7 @@ class TeamSelectionDialog(QDialog):
         self._show_status()
         self._update_actions()
         self.preview.say('')
+        self.changed.emit()
 
     def status_text(self):
         """What the status line says."""
@@ -977,7 +1068,7 @@ class TeamSelectionDialog(QDialog):
         return None
 
     def _update_actions(self):
-        self.btn_start.setEnabled(self.can_start())
+        self.btn_start.setEnabled(self.can_submit())
         has_team = self._check.status != STATUS_EMPTY
         self.preview.btn_copy.setEnabled(has_team)
         self.preview.btn_export.setEnabled(has_team)
@@ -991,9 +1082,10 @@ class TeamSelectionDialog(QDialog):
     # ---- the detail of one Pokémon --------------------------------------------
 
     def _detail_bounds(self):
+        """Between the head and the footer; a page has no head of its own, so from its top edge."""
         header, footer = self.header.geometry(), self.footer.geometry()
-        return QRect(8, header.bottom() + 9, max(self.width() - 16, 1),
-                     max(footer.top() - header.bottom() - 17, 1))
+        top = 0 if self._embedded else header.bottom() + 1
+        return QRect(8, top + 8, max(self.width() - 16, 1), max(footer.top() - top - 16, 1))
 
     def _show_detail(self, slot, pinned):
         """Show the set of the Pokémon in ``slot``: kept there by a click (``pinned``), or
@@ -1083,8 +1175,16 @@ class TeamSelectionDialog(QDialog):
         return False
 
     def keyPressEvent(self, event):
+        """Escape closes the set of a Pokémon shown over the cards.  As a page of the lobby
+        Enter and Escape never go on to ``QDialog``: there they press the default button and
+        hide the page (``reject``).  Enter reaches this dialog only because the widget that
+        had the focus did not want it: a button that has the focus presses itself, and that
+        is the Start button when it is the one focused."""
         if event.key() == Qt.Key_Escape and self.detail.isVisible():
             self._hide_detail()
+            event.accept()
+            return
+        if self._embedded and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
             event.accept()
             return
         super().keyPressEvent(event)
@@ -1149,11 +1249,29 @@ class TeamSelectionDialog(QDialog):
             team = TeamChoice(mode='random', preset_id=self.shown_preset(), tier=tier)   # drawn, and shown
         else:
             team = TeamChoice(mode='text', showdown_text=self._check.text, tier=tier)
-        level = self.combo_opponent.currentData() if self.combo_opponent is not None else None
+        level = self.ai_level()
         self._setup = BattleSetup(team=team, ai_level=level)
         self._remember(mode, team, level)
         self.btn_start.setEnabled(False)
-        self.accept()
+        if self._embedded:
+            self.started.emit(self._setup)      # the page stays: the lobby starts the battle
+        else:
+            self.accept()
+
+    def submit(self) -> bool:
+        """What Start does: hand out the set-up of the team shown.  ``False`` when a battle
+        may not start from it, or when this dialog's one set-up was taken already.  The
+        lobby's own Start button calls it; in a window this is pressing Start."""
+        if not self.can_submit():
+            return False
+        self._on_ok()
+        return True
+
+    def rearm(self):
+        """Let the dialog hand out a set-up again: the battle started from the last one is
+        over and the lobby is back."""
+        self._setup = None
+        self._update_actions()
 
     def get_setup(self) -> BattleSetup:
         """What was chosen when the dialog was accepted; ``None`` if it was not."""
@@ -1244,6 +1362,12 @@ class TeamSelectionDialog(QDialog):
     def _place(self):
         """The design's size, 1080 × 760, on a screen that has room for it: never more than
         the screen has, and never less than 900 × 640 where it does."""
+        if self._embedded:
+            # A page: the lobby gives it what its main area has, and scrolls when that is
+            # less than the design's least size, whatever the screen
+            self.setMinimumSize(*self.MINIMUM_SIZE)
+            self.resize(*self.DEFAULT_SIZE)
+            return
         room_width, room_height = screen_room()
         room_width, room_height = room_width - 24, room_height - 48
         minimum = (min(self.MINIMUM_SIZE[0], room_width), min(self.MINIMUM_SIZE[1], room_height))
