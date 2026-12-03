@@ -179,7 +179,16 @@ def find_best_switch(team, foe_team, pivot_id, foe_pivot_id, env, switch_type):
     elif predict_switch:
         p = [0, 1]
     else:
-        return {'type': ActionType.Switch, 'item': 0}
+        p = [0, 0]
+
+    # a candidate that is not there is not chosen (a common switch drew it with its share, and failed)
+    p = [share if pkm is not None else 0 for share, pkm in zip(p, switch_space)]
+    if not any(p):
+        # nobody on the bench is a counter: the first Pokemon that can come in.  It was place 0 whatever its
+        # state, and a game was aborted when that one had fainted (pending issue 83).  With nobody to send in
+        # the Pokemon on the field is named, as RandomPlayer does: the engine refuses it.
+        bench = [pkm for pkm in team if pkm['alive'] and not pkm['is_pivot']]
+        return {'type': ActionType.Switch, 'item': bench[0]['id'] if bench else pivot_id}
 
     switch = random.choices(switch_space, p)[0]
     return {'type': ActionType.Switch, 'item': switch['id']}
