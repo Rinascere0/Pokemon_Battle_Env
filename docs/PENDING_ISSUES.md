@@ -171,7 +171,7 @@
 ### 24. Future Sight / Doom Desire 当回合就打中，两回合后不再结算
 
 - 症状：用 Future Sight 或 Doom Desire 的当回合，对方立刻掉血；两回合之后什么也不发生。Xatu 对满血的 Magikarp 用 Future Sight，当回合就打掉 100%；Mew 对 Magikarp 用 Doom Desire，当回合打掉 62.3%，提示效果不好；对恶系的 Absol 用 Future Sight，当回合提示没有效果。
-- 位置：`main/utils.py`，`Utils.effect_move`：先用 `target.add_future(...)` 把招式记下，接着按普通攻击招式的流程当回合结算伤害，属性相性照常算。`Pokemon.add_future` 记下的东西（`main/pokemon.py`，字典的键还写成了内置函数 `round`）之后没有代码去读，只有换下时的 `reset()` 把它清空。
+- 位置：`main/utils.py`，`Utils.effect_move`：先用 `add_future(...)` 把招式记下，接着按普通攻击招式的流程当回合结算伤害，属性相性照常算。`engine/mon.py` 的 `add_future` 记下的东西（字典的键还写成了内置函数 `round`）之后没有代码去读，只有换下时的 `reset` 把它清空。
 - 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定；用的当回合不造成伤害。
 - 影响：预置队伍里没有。
 - 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
@@ -258,7 +258,7 @@
 ### 28. Encore 结束后仍被锁在原来那一招
 
 - 症状：Encore 的 3 回合结束后，招式掩码还是只有被锁的那一招可用，直到换人为止。直接把别的招式交给引擎是能用的，但界面和 AI 看的都是掩码。
-- 位置：`main/pokemon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`finish_turn` 按 `lock_move` 生成掩码。
+- 位置：`engine/mon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`finish_turn` 按 `lock_move` 生成掩码。
 - 规则：Encore 持续 3 回合，到期后恢复自由选择。被锁的招式没有 PP 或使用失败时立刻结束。对方本回合还没行动过时 Encore 失败。
 - 连带：对方还没行动时引擎不判失败，照常记下 Encore，但锁的对象是空的，等于什么都不锁。
 - 影响：预置队伍 1 套带 Encore。
@@ -307,7 +307,7 @@
 ### 34. Truant 不生效
 
 - 症状：带 Truant 的宝可梦每回合都能行动。
-- 位置：`main/pokemon.py` 的 `finish_turn` 算了 `can_gen_move`，但引擎、界面、AI 都不读它。
+- 位置：`engine/mon.py` 的 `finish_turn` 算了 `can_gen_move`，但引擎、界面、AI 都不读它。
 - 规则：每两回合只能行动一回合。
 - 影响：预置队伍里没有。Slaking 会变成没有代价的 670 种族值。
 - 验证：带 Truant 的 Mew 连续四回合用 Tackle，四次都打出来了。
@@ -315,7 +315,7 @@
 ### 35. Hyper Beam 这类招式没有硬直回合
 
 - 症状：Hyper Beam、Giga Impact 等用完，下一回合照常行动。招式数据用 `self: {volatileStatus: 'mustrecharge'}` 表示硬直，引擎把它记进了 `vstatus['mustrecharge']`，也把 `can_gen_action` 算成了 `False`，但没有任何代码读它，也没有代码在硬直之后清掉它。
-- 位置：`main/pokemon.py` 的 `finish_turn`；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
+- 位置：`engine/mon.py` 的 `finish_turn`；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
 - 规则：使用后的下一回合不能行动，也不能换人。
 - 影响：预置队伍里没有。
 - 验证：Mew 用 Hyper Beam，下一回合用 Tackle，照常打出。
@@ -343,7 +343,7 @@
 ### 37. Sleep Talk 扣错 PP，还能调出变化招式
 
 - 症状：扣的是被调出来的招式的 PP，Sleep Talk 自己的 PP 不动；招式表里有变化招式时也可能调出来。
-- 位置：`main/utils.py` 的 `resolve_move`，睡梦中的 Sleep Talk 把 `move` 换成了被调的招式，之后照常扣 PP。`main/pokemon.py` 的 `get_random_move` 只排除了 Sleep Talk 自己。
+- 位置：`main/utils.py` 的 `resolve_move`，睡梦中的 Sleep Talk 把 `move` 换成了被调的招式，之后照常扣 PP。`engine/mon.py` 的 `get_random_move` 只排除了 Sleep Talk 自己。
 - 规则：消耗 Sleep Talk 自己的 PP（基础 10），被调的招式不扣 PP；只会调出攻击招式。
 - 影响：预置队伍 1 套带 Sleep Talk。
 - 验证：睡着的 Mew 连用三次 Sleep Talk，招式表是 Sleep Talk / Splash / Splash / Splash。Sleep Talk 的 PP 还是 16，两个 Splash 各少了 3，日志里调出来的也是 Splash。
@@ -351,7 +351,7 @@
 ### 38. Transform 之后和对方共用 PP
 
 - 症状：变身之后自己和对方的 PP 是同一个列表，自己每用一招，对方那一招的 PP 也跟着少。复制来的 PP 是对方当前的 PP，不是每招 5 点。
-- 位置：`main/pokemon.py`，`Pokemon.transpose`，`self.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表；`attr`（属性表）也是，2026-12-02 写架构重构的可复制内核时读代码看到：变身之后对其中一只用 Trick-or-Treat、Forest's Curse、Burn Up 这类原地改属性表的招，两只的属性一起变。
+- 位置：`engine/mon.py`，`transpose`，`pkm.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表；`attr`（属性表）也是，2026-12-02 写架构重构的可复制内核时读代码看到：变身之后对其中一只用 Trick-or-Treat、Forest's Curse、Burn Up 这类原地改属性表的招，两只的属性一起变。
 - 规则：复制来的招式各有 5 点 PP，和对方无关。
 - 影响：预置队伍 1 套带 Transform（Ditto）。
 - 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
@@ -383,7 +383,7 @@
 ### 86. Magnet Rise 用过之后，不换下场就不会失效
 
 - 症状：Magnet Rise 的地面免疫应该只管 3 回合。引擎里 `magnetrise` 一用就设成 5，之后没有任何地方把它减下去：连吃 6 回合 Earthquake 都是"没有效果"，第 8 回合末还是 5。换下场再上场才清掉。
-- 位置：`main/pokemon.py` 的 `add_vstate` 按招式数据里的 `condition.duration` 把它设成 5；`end_turn` 只给 `lib/const.py` 的 `vstatus_turn` 名单里的状态每回合减 1，名单里没有 `magnetrise`；`lib/functions.py` 的 `imm_ground` 只要它不是 0 就给地面免疫。Telekinesis 是同一个机理，也不在名单里（读代码，没有单独验证）。
+- 位置：`engine/mon.py` 的 `add_vstate` 按招式数据里的 `condition.duration` 把它设成 5；`end_turn` 只给 `lib/const.py` 的 `vstatus_turn` 名单里的状态每回合减 1，名单里没有 `magnetrise`；`lib/functions.py` 的 `imm_ground` 只要它不是 0 就给地面免疫。Telekinesis 是同一个机理，也不在名单里（读代码，没有单独验证）。
 - 规则：使用后的 3 回合内（含当回合）不受地面招式影响，换下场即解除。
 - 影响：预置队伍 3 套（398、411、472 号的 Klefki），UU 预置带进来的。这些对局里，Klefki 只要不换下场就免疫所有地面招式。
 - 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。472 号的 Klefki 第一回合用 Magnet Rise，之后每回合铺一次 Spikes，对面的 Excadrill 每回合用 Earthquake：第 2 到第 7 回合都是 `It didn't effect`，Klefki 的 HP 不掉。另一局里每回合读 `magnetrise`，8 回合都是 5；换下场再回来是 0。
@@ -505,7 +505,7 @@
 ### 51. Shadow Tag 和 Magnet Pull 不困人
 
 - 症状：对方有 Shadow Tag，或者对方有 Magnet Pull 而我方是钢属性，我方照样可以主动换人。
-- 位置：`main/pokemon.py` 的 `finish_turn`。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 的条件写成了 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假。
+- 位置：`engine/mon.py` 的 `finish_turn`。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 的条件写成了 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假。
 - 规则：Shadow Tag 让对方不能主动换人。幽灵属性不受影响；Shed Shell 和 U-turn、Volt Switch、Baton Pass 这类换人招式不受影响；同样带 Shadow Tag 的也不受影响。Magnet Pull 只困住钢属性的对方。
 - 影响：预置队伍 2 套带 Magnet Pull。
 - 验证：对方带 Shadow Tag 或 Magnet Pull，一回合后我方的 `can_switch` 还是 `True`。
@@ -513,7 +513,7 @@
 ### 52. Sturdy 没有实现
 
 - 症状：满 HP 的宝可梦被一击打倒时直接倒下，不会剩下 1 点 HP。气势披带是对的。
-- 位置：`main/pokemon.py` 的 `to_faint` 只看了 Focus Sash。
+- 位置：`engine/mon.py` 的 `to_faint` 只看了 Focus Sash。
 - 规则：满 HP 时受到致命攻击会以 1 点 HP 撑住；一击必杀的招式对它无效。
 - 影响：预置队伍里没有。
 - 验证：满血、最大 HP 被调成 10 的 Skarmory（带 Sturdy）吃一记 Close Combat，倒下了；带 Focus Sash 的对照组剩 1 点 HP。
@@ -521,7 +521,7 @@
 ### 54. Sand Force 无效，也不免疫沙暴伤害
 
 - 症状：沙暴下 Sand Force 的岩石、地面、钢属性招式没有 1.3 倍加成；它每回合还照样掉沙暴的伤害。
-- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`main/pokemon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
+- 位置：`main/utils.py` 的 `calc_dmg` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`engine/mon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
 - 规则：沙暴下这三类招式威力 ×1.3，并且不受沙暴伤害。
 - 影响：预置队伍 2 套带 Sand Force。
 - 验证：沙暴下 Power Gem 的伤害和不带特性时一样；回合结束掉了 1/16 最大 HP。
@@ -545,7 +545,7 @@
 ### 57. Big Pecks 保护的是攻击
 
 - 症状：带 Big Pecks 的宝可梦被 Leer 降了防御，被 Growl 降了攻击。两个都反了。
-- 位置：`main/pokemon.py` 的 `boost`，`self.ability == 'Big Pecks' and stat == 'atk'`。
+- 位置：`engine/mon.py` 的 `boost`，`pkm.ability == 'Big Pecks' and stat == 'atk'`。
 - 规则：Big Pecks 保护防御不被降低；保护攻击的是 Hyper Cutter。
 - 影响：预置队伍里没有。
 - 验证：对方先后用 Leer 和 Growl 各一次，结果防御等级 −1、攻击等级 0；按规则应该是防御 0、攻击 −1。
@@ -561,7 +561,7 @@
 ### 59. Oblivious 不拦截挑拨和着迷
 
 - 症状：带 Oblivious 的宝可梦照样会被挑拨、会着迷。
-- 位置：`main/pokemon.py` 的 `add_vstate`，Oblivious 那一行只打印了日志，没有 `return False`。
+- 位置：`engine/mon.py` 的 `add_vstate`，Oblivious 那一行只打印了日志，没有 `return False`。
 - 规则：Oblivious 的宝可梦不会着迷，也不受 Taunt 影响。
 - 影响：预置队伍里没有。
 - 验证：带 Oblivious 的 Mew 被 Taunt 之后 `vstatus['taunt']` 是 2。
@@ -577,7 +577,7 @@
 ### 61. 清净之躯等特性不挡黏黏网
 
 - 症状：带 Clear Body、White Smoke、Full Metal Body 的宝可梦踩到黏黏网照样降速度。
-- 位置：`main/pokemon.py` 的 `switch`，黏黏网调用 `self.boost('spe', -1)` 时没有传 `src`，而这几个特性只在 `src` 存在时生效。
+- 位置：`engine/mon.py` 的 `switch`，黏黏网调用 `boost(log, pkm, env, players, 'spe', -1)` 时没有传 `src`，而这几个特性只在 `src` 存在时生效。
 - 规则：这三个特性不受黏黏网影响。
 - 影响：预置队伍 1 套带 Clear Body。
 - 验证：Registeel（Clear Body）踩着黏黏网换上场，速度等级 −1。
@@ -585,7 +585,7 @@
 ### 62. 冰属性会被冻结，电属性会被麻痹
 
 - 症状：冰属性的宝可梦能被冻结，电属性的能被麻痹。
-- 位置：`main/pokemon.py` 的 `add_status` 只看了特性，以及火 / 毒 / 钢的属性免疫。
+- 位置：`engine/mon.py` 的 `add_status` 只看了特性，以及火 / 毒 / 钢的属性免疫。
 - 规则：冰属性不会被冻结；第六世代起电属性不会被麻痹。
 - 影响：预置队伍里的冰系、电系。
 - 验证：Freeze-Dry 的 10% 冰冻抽中 Glalie，日志是 "was frozen"；Nuzzle 打 Electrode，结果是麻痹。
@@ -627,7 +627,7 @@
 ### 84. Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果
 
 - 症状：宝可梦带着这五种道具和没带一样：数值不变，命中不变，蓄力招式照样要两回合，被效果绝佳的招式打中也不升能力，道具不会被消耗。引擎没有道具表，道具的效果都是代码里按名字写的分支，而 `main/`、`lib/`、`ai/` 的代码里没有这五个名字。
-- 位置：`main/pokemon.py` 的 `calc_stat` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`main/utils.py` 的 `check_useful` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`main/utils.py` 的 `calc_dmg`、`main/pokemon.py` 的 `damage`）里没有 Weakness Policy。
+- 位置：`main/pokemon.py` 的 `calc_stat` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`main/utils.py` 的 `check_useful` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`main/utils.py` 的 `calc_dmg`、`engine/mon.py` 的 `damage`）里没有 Weakness Policy。
 - 规则：Thick Club 让 Cubone、Marowak（含 Alola 形态）的攻击翻倍。Soul Dew 让 Latias、Latios 的特攻、特防各提高到 1.5 倍（第七世代）。Bright Powder 让以携带者为目标的招式命中乘 0.9。Weakness Policy 的携带者被效果绝佳的招式击中后，攻击、特攻各升 2 级，道具消耗掉。Power Herb 让蓄力招式在当回合完成，道具消耗掉。
 - 影响：预置队伍 43 套带这五种（2026-12-01 的 500 套）：Power Herb 26 套（都是 Xerneas），Weakness Policy 14 套（Necrozma-Dusk-Mane 10 套，Tapu Bulu 2 套，Magearna、Zygarde-Complete 各 1 套），Thick Club 2 套（431、496 号的 Marowak-Alola），Bright Powder 1 套（419 号的 Alomomola），Soul Dew 1 套（499 号的 Latias）；364 号同时带 Power Herb 和 Weakness Policy。后三种是 UU 预置带进来的，前两种 OU、ubers 的预置里就有。
 - 连带：队伍检查也不会拦写错的道具名，道理相同：引擎里没有一张合法道具的表。500 套预置里的 137 种道具名都对照过 Showdown 的道具数据，没有写错的；UU 的源数据里有三处拼错（Fightinium-Z、Fightnium Z、Leftover），导入时改掉了。使用率统计 `data/moveset.py` 里 Marowak-Alola 的道具写的就是 Thick Club。
