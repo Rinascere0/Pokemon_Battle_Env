@@ -123,8 +123,10 @@ def since(log, position):
 
     ``position`` is ``(turns archived, index in the turn in progress)``.  A
     player that is asked for its decisions as the battle goes keeps such a
-    position and so reads every public event exactly once, the way the
-    environment does for ``BattleEnv.events``.
+    position and so reads every public event exactly once.  ``BattleEnv.events``
+    is not made so any more: the battle hands the environment what each of its
+    steps told (``engine.battle.Battle``, through ``EventLog.position`` and
+    ``EventLog.kept_since``).
     """
     archived, offset = position
     events = []
@@ -174,6 +176,17 @@ class EventLog:
         self.turn.append((actor, event, target, val, type))
         if event == 'lose' or event == 'surrender':
             self.loss_taken = True
+
+    def position(self):
+        """Where the log stands: ``(turns archived, events of the turn in progress)``, to hand to ``kept_since``
+        afterwards.  A log that answers this and ``kept_since`` is one a ``Battle`` reads the events of its
+        steps from (``engine/battle.py``); one that answers neither -- a log that makes text of the events, one
+        that keeps nothing -- answers a battle no events."""
+        return (len(self.turns), len(self.turn))
+
+    def kept_since(self, position):
+        """The events kept since ``position``, and the position they end at (``since``)."""
+        return since(self, position)
 
     def step_print(self):
         self.turns.append(self.turn)
@@ -282,8 +295,7 @@ class BattleEnv:
         self.outcome = self.winner = self.error = self.aborted_by = None
         self.trace = []
         self.illegal = 0
-        self.events = []                           # the events of the last step
-        self._cursor = (0, 0)                      # how far into the log they were taken (see ``since``)
+        self.events = []                           # the events of the last step (what the battle answered: see ``step``)
 
     # ---------------------------------------------------------------- lifecycle
     def reset(self, teams, seed=0):
@@ -305,7 +317,6 @@ class BattleEnv:
         self.illegal = 0
         self.decisions = 0
         self.events = []
-        self._cursor = (0, 0)
         # the battle draws from here on: the teams too, since a Pokemon's gender is drawn when it is built
         game.env.rng = self.rng
         self._deal(self.team_spec)
@@ -321,8 +332,8 @@ class BattleEnv:
         # this env's own rules (the round limit, a battle ended from outside), see ``_go_on``
         self.battle = Battle(game, game.env, self.players, utils=game.utils)
         self.battle.stop_between_rounds = True
-        request = self.battle.start()
-        self.kind, self.to_act = request.kind, request.seats
+        opened = self.battle.start()                  # it tells nothing (the flow only asks for the leads): the first step holds
+        self.kind, self.to_act = opened.request.kind, opened.request.seats    # what was told after it, as the events always did
         return self
 
     @property
@@ -357,7 +368,7 @@ class BattleEnv:
             request = self.battle.pending
             if request is not None and request.kind == IN_TURN:
                 self._call_switch(self.players[request.seats[0]])
-                self.battle.served(request.id)
+                self._took(self.battle.served(request.id))
             elif request is not None:
                 self.kind, self.to_act = request.kind, request.seats
                 return
@@ -371,7 +382,7 @@ class BattleEnv:
                 self._finish(DECIDED)
                 return
             else:
-                self.battle.next_round()
+                self._took(self.battle.next_round())
 
     def _finish(self, outcome):
         self.done = True
@@ -394,10 +405,14 @@ class BattleEnv:
         Pokemon comes in.
 
         Afterwards ``self.events`` holds every event logged since the previous
-        decision point, each exactly once, as ``(actor, event, target, val, type)``.
+        decision point, each exactly once, as ``(actor, event, target, val, type)``:
+        the battle hands them over step by step (``_took``), and what was told
+        before an error of the engine with the step that crashed
+        (``Battle.told_so_far``).
         """
         if self.done:
             raise RuntimeError('the battle is over')
+        self.events = []
         self._in_turn = in_turn
         try:
             try:
@@ -410,7 +425,7 @@ class BattleEnv:
             self.decisions += len(prepared)
             try:
                 request = self.battle.pending
-                self.battle.step(request.id, {pid: act for pid, (act, _) in prepared.items()})
+                self._took(self.battle.step(request.id, {pid: act for pid, (act, _) in prepared.items()}))
                 self._go_on()
             except Aborted as exc:
                 self.aborted_by = exc.pid
@@ -422,11 +437,11 @@ class BattleEnv:
                 self._finish(CRASH)
         finally:
             self._in_turn = None
-            self._drain()
+            self.events.extend(self.battle.told_so_far())      # nothing, unless a step raised in the engine
 
-    def _drain(self):
-        """Make ``self.events`` the events logged since the last decision point."""
-        self.events, self._cursor = since(self.log, self._cursor)
+    def _took(self, transition):
+        """Take what a step of the battle told into ``self.events``."""
+        self.events.extend(transition.events)
 
     def _prepare(self, pid, action):
         """``(engine action, id)`` for what player ``pid`` does now."""

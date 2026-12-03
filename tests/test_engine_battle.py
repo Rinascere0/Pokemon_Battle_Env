@@ -1,5 +1,6 @@
 """One battle as one object (``engine/battle.py``): a ``Battle`` around the turns, answers checked as a whole,
-what a seat may hand in and what it sees, a copy, how it ended (stage 3c of the architecture refactor).
+what a seat may hand in and what it sees, a copy, how it ended (stage 3c of the architecture refactor); and every
+step of it answering a ``Transition``: the events of the step and where the battle stands (stage 3d).
 
 Run from the repository root::
 
@@ -19,6 +20,12 @@ What it holds:
   the battle is the one of the move handed in by its slot.
 * ``legal``, ``observe``, ``clone`` and ``result`` answer what they should.
 * The training environment drives the battle and no longer the flow.
+* Every step answers a ``Transition``: the events of the step are those the flow told on a copy driven the way
+  the environment kept its own place in the log, at every stop (a switch inside the turn made by the driver
+  among them); over a whole battle each event comes once, in order; nothing is waited for between two rounds and
+  the result comes with the step that ended the battle; a copy starts at the copy; a refused batch and a step in
+  which the engine raised answer nothing (``told_so_far`` has what was told); a log that keeps no events answers
+  none; ``BattleEnv.events`` is what the environment always handed out.
 """
 import ast
 import inspect
@@ -32,12 +39,15 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                                     # noqa: E402
 from engine import legality                                                      # noqa: E402
-from engine.battle import Battle, Refused, Result                                # noqa: E402
+from engine.battle import Battle, Refused, Result, Transition                    # noqa: E402
+from engine.events import emit                                                   # noqa: E402
 from engine.turn import IN_TURN, LEAD, TURN                                      # noqa: E402
-from lib.const import ActionType                                                 # noqa: E402
+from lib.const import ActionType, logType                                        # noqa: E402
 from lib.functions import gen_z_move                                             # noqa: E402
 from tests.test_smart_ai import quiet                                            # noqa: E402
+import ai.arena as arena                                                         # noqa: E402
 import ai.neural.env as neural_env                                               # noqa: E402
+from ai.smart_ai.sim import NullLog                                              # noqa: E402
 import tests.test_engine_queries as query_tests                                  # noqa: E402
 import tests.test_engine_turn as flow_tests                                      # noqa: E402
 
@@ -64,6 +74,36 @@ def _at_a_turn(sheets=(flow_tests.SWEEPER, flow_tests.FODDER)):
     flow = flow_tests._battle(*sheets).flow
     flow_tests._reach(flow, flow_tests.Plan({}), TURN)
     return flow
+
+
+def _kept(log):
+    """Every event a log that keeps them turn by turn kept, in their order."""
+    return [event for turn in log.turns for event in turn] + list(log.turn)
+
+
+def _loser_of(flow):
+    """The seat that lost, as the log names it."""
+    return next(pid for pid, player in enumerate(flow.players) if flow.log.loser == player.name)
+
+
+class _KeepsText(object):
+    """A log of the other kind, as the battle log of the window is to the engine: told of every event, it makes
+    something else of them and keeps no events to hand out (it answers neither ``position`` nor ``kept_since``)."""
+
+    latency = 0
+    loser = None
+
+    def __init__(self):
+        self.told = 0
+
+    def reset(self, players=()):
+        self.told = 0
+
+    def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
+        self.told += 1
+
+    def step_print(self):
+        pass
 
 
 class ABattleAndTheTurnsItHolds(unittest.TestCase):
@@ -111,10 +151,10 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
                     found = battle.step(request.id, dict((pid, _by_slot(two.b.players[pid], answer))
                                                          for pid, answer in answers.items()))
                     inside[0] += request.kind == IN_TURN
-                if found is None and not battle.done:
+                if found.request is None and not battle.done:
                     self.assertTrue(between, '%s, stop %d: the battle stopped between two rounds' % (where, stops))
                     found = battle.next_round()
-                self.assertEqual(_said(found), _said(two.a.flow.pending), '%s, stop %d' % (where, stops))
+                self.assertEqual(_said(found.request), _said(two.a.flow.pending), '%s, stop %d' % (where, stops))
                 self.assertEqual((battle.done, battle.round), (two.a.flow.done, two.a.flow.round),
                                  '%s, stop %d' % (where, stops))
                 # a Future Sight aimed in this step is kept keyed by the Pokemon that aims it (pending issue 24):
@@ -173,7 +213,7 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
         twin = flow.clone()
         twin.submit(dict((pid, dict(answer)) for pid, answer in good.items()))
         found = battle.step(request.id, dict((pid, _by_slot(flow.players[pid], answer)) for pid, answer in good.items()))
-        self.assertEqual(_said(found), _said(twin.pending))
+        self.assertEqual(_said(found.request), _said(twin.pending))
         self.assertEqual(flow_tests._picture(flow), flow_tests._picture(twin))      # as if nothing had been refused
 
     @quiet
@@ -195,7 +235,7 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
             battle.next_round()
         self.assertEqual(flow_tests._picture(flow), before)
         found = battle.step(request.id, {1: {'type': ActionType.Switch, 'item': 2}, 0: {'type': ActionType.Switch, 'item': 1}})
-        self.assertEqual(found.kind, TURN)
+        self.assertEqual(found.request.kind, TURN)
 
     @quiet
     def test_the_limit_of_the_pokemon_on_the_field_is_not_asked_of_a_replacement(self):
@@ -252,7 +292,7 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
                 battle = Battle.around(two.b.flow)
                 mine = {'type': kind, 'item': item}
                 found = battle.step(battle.pending.id, {0: mine, 1: dict(foe)})
-                self.assertEqual(_said(found), _said(two.a.flow.pending))
+                self.assertEqual(_said(found.request), _said(two.a.flow.pending))
                 self.assertIs(mine['item'], item, 'not rewritten')
                 two.done()
         # Struggle, when no move may be chosen
@@ -267,7 +307,7 @@ class ABattleAndTheTurnsItHolds(unittest.TestCase):
         battle = Battle.around(two.b.flow)
         mine = {'type': ActionType.Common, 'item': Moves['struggle']}
         found = battle.step(battle.pending.id, {0: mine, 1: dict(foe)})
-        self.assertEqual(_said(found), _said(two.a.flow.pending))
+        self.assertEqual(_said(found.request), _said(two.a.flow.pending))
         self.assertIs(mine['item'], Moves['struggle'])
         two.done()
         # a Z move of a seat whose Z move is not for that move: refused
@@ -356,3 +396,262 @@ class TheTrainingEnvironmentDrivesTheBattle(unittest.TestCase):
         for asked_of in ('self.battle.start()', 'self.battle.step(', 'self.battle.served(', 'self.battle.next_round()',
                          'self.battle.pending', 'self.battle.done'):
             self.assertIn(asked_of, source, asked_of)
+
+    def test_it_keeps_no_place_in_the_log_of_its_own(self):
+        """The events of a step come from the battle: the environment keeps no place in the log and reads none
+        (what it took from the log itself, ``_cursor`` and ``since``, is gone from it); what a step that raised in
+        the engine told it takes from ``told_so_far``.  The arena's battle, on the text log, overrides nothing for
+        them any more."""
+        source = inspect.getsource(neural_env.BattleEnv)
+        self.assertNotIn('_cursor', source)
+        self.assertNotIn('since(', source)
+        for where in ('self._took(self.battle.step(', 'self._took(self.battle.served(', 'self._took(self.battle.next_round()',
+                      'self.battle.told_so_far()'):
+            self.assertIn(where, source, where)
+        self.assertNotIn('_drain', inspect.getsource(arena._ArenaBattle))
+
+
+class TheTransitionOfAStep(unittest.TestCase):
+    """Every step of a ``Battle`` answers a ``Transition``: what the engine told since the transition the battle
+    answered before -- the events of the step -- and where the battle stands (stage 3d).  The way it was: a driver
+    that wanted the events of a step kept a place in the log itself, as the training environment did."""
+
+    @quiet
+    def test_at_every_stop_of_battles_of_many_mechanics(self):
+        """The twelve battles of ``tests/test_engine_turn.py``, played on: at every stop two copies of the battle
+        are made; the flow is driven on one, with the place in its log taken as the environment took it, the
+        ``Battle`` on the other -- a switch inside the turn handed to ``step`` on some stops and made by the driver
+        and ``served`` on others; every other battle stopped between two rounds.  The events of the step and the
+        request waited for are the same; the result comes with the step that ended the battle."""
+        stops, compared, ended, between, inside = 0, 0, 0, 0, [0, 0]
+        for index, (sheet_a, sheet_b, moves, kind, steady) in enumerate(flow_tests.BATTERY):
+            flow = flow_tests._battle(sheet_a, sheet_b).flow
+            if steady:
+                flow.env.rng = flow_tests.Steady()
+            plan = flow_tests._Showy(moves, kind)
+            stop_between = index % 2 == 1
+            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops += 1
+                answers = dict((pid, plan.action(flow, pid)) for pid in flow.pending.seats)
+                two = query_tests.TwoCopies(self, flow, '%s, stop %d' % (where, stops))
+                two.a.flow.stop_between_rounds = stop_between
+                mark = two.a.flow.log.position()                       # the way the environment kept its place
+                two.a.flow.submit(dict((pid, dict(answer)) for pid, answer in answers.items()))
+                if two.a.flow.pending is None and not two.a.flow.done:
+                    two.a.flow.next_round()
+                expected = neural_env.since(two.a.flow.log, mark)[0]
+                battle = Battle.around(two.b.flow)
+                battle.stop_between_rounds = stop_between
+                request = battle.pending
+                if request.kind == IN_TURN and inside[0] > inside[1]:
+                    # as the training environment does it: the driver makes the switch (telling of it), then serves
+                    # the request: what the driver told belongs to the step that follows it
+                    pid = request.seats[0]
+                    player = two.b.players[pid]
+                    two.b.utils.check_switch(two.b.env, [player, two.b.players[1 - pid]], [dict(answers[pid]), None], check=False)
+                    found = battle.served(request.id)
+                    inside[1] += 1
+                else:
+                    found = battle.step(request.id, dict((pid, _by_slot(two.b.players[pid], answer))
+                                                         for pid, answer in answers.items()))
+                    inside[0] += request.kind == IN_TURN
+                events = list(found.events)
+                if found.request is None and not battle.done:
+                    between += 1                                        # the battle stopped between two rounds
+                    found = battle.next_round()
+                    events += list(found.events)
+                over = two.a.flow.done
+                self.assertIsInstance(found, Transition)
+                self.assertEqual((flow_tests._freeze(events), _said(found.request), battle.done, battle.round, found.result),
+                                 (flow_tests._freeze(expected), _said(two.a.flow.pending), over, two.a.flow.round,
+                                  (_loser_of(two.a.flow), two.a.flow.game.Round) if over else None),
+                                 '%s, stop %d' % (where, stops))
+                ended += over
+                query_tests._plain(two.a.flow)
+                query_tests._plain(two.b.flow)
+                two.done()
+                compared += 1
+                flow.submit(dict((pid, dict(answer)) for pid, answer in answers.items()))
+        self.assertEqual(compared, stops)
+        self.assertGreaterEqual(compared, 600)
+        self.assertGreaterEqual(inside[0], 5)                           # switches inside the turn handed to step
+        self.assertGreaterEqual(inside[1], 5)                           # ... and made by the driver, then served
+        self.assertGreaterEqual(between, 5)
+        self.assertGreaterEqual(ended, 8)                              # the other battles are cut at 90 stops
+
+    @quiet
+    def test_a_whole_battle_each_event_once_in_order(self):
+        """From the lead to the end: the events of the transitions, one after the other, are the events of the
+        log, each once and in their order; nothing is waited for once the battle is over, and the result comes
+        with the step that ended it; nothing is left to read."""
+        env = neural_env.BattleEnv([neural_env.EnvPlayer(), neural_env.EnvPlayer()])
+        env.reset((flow_tests.SWEEPER, flow_tests.FODDER), seed=3)
+        battle = Battle(env.game, env.game.env, env.players, utils=env.game.utils)
+        plan = flow_tests.Plan({})
+        steps = [battle.start()]
+        self.assertEqual((steps[0].request.kind, steps[0].result, steps[0].events), (LEAD, None, ()))
+        while battle.pending is not None and len(steps) < 80:
+            steps.append(battle.step(battle.pending.id, dict((pid, plan.action(battle, pid)) for pid in battle.pending.seats)))
+        self.assertTrue(battle.done)
+        self.assertGreater(len(steps), 10)
+        self.assertEqual([(step.request is None, step.result is None) for step in steps],
+                         [(False, True)] * (len(steps) - 1) + [(True, False)])
+        self.assertEqual(steps[-1].result, Result(_loser_of(battle.flow), battle.round))
+        told = [event for step in steps for event in step.events]
+        self.assertEqual(told, _kept(battle.log))
+        self.assertGreater(len(told), 30)
+        self.assertEqual(sum(1 for event in told if event[1] == 'round'), battle.round - 1)  # every round after the first, once
+        self.assertEqual(battle.told_so_far(), ())
+
+    @quiet
+    def test_between_two_rounds_and_from_a_copy(self):
+        """A battle made around a flow answers, from its first step on, what it told itself.  Asked to stop between
+        two rounds, the step that ends a round answers no request and no result (the driver decides whether the
+        battle goes on), and ``next_round`` answers the round and the request.  A copy starts at the copy: its
+        first step answers what it told itself, and what the original told with the same answer."""
+        flow = _at_a_turn((flow_tests.FODDER, flow_tests.FODDER))
+        mark = flow.log.position()
+        battle = Battle.around(flow)
+        battle.stop_between_rounds = True
+        plan = flow_tests.Plan({})
+        found = battle.step(battle.pending.id, dict((pid, plan.action(flow, pid)) for pid in battle.pending.seats))
+        self.assertEqual(found.events, tuple(neural_env.since(flow.log, mark)[0]))
+        self.assertEqual((found.request, found.result, battle.done, battle.pending), (None, None, False, None))
+        self.assertTrue(found.events)
+        again = battle.next_round()
+        self.assertEqual((again.request.kind, again.result, [event[1] for event in again.events]), (TURN, None, ['round']))
+        copy = battle.clone()
+        own = copy.log.position()
+        for _ in range(3):
+            answers = dict((pid, flow_tests.Plan({}).action(battle, pid)) for pid in battle.pending.seats)
+            self.assertEqual(_said(copy.pending), _said(battle.pending))
+            mine = battle.step(battle.pending.id, dict(answers))
+            its = copy.step(copy.pending.id, dict((pid, dict(answer)) for pid, answer in answers.items()))
+            self.assertEqual((its.request, mine.request), (None, None))            # the round is over: the battle stops again
+            self.assertEqual(its.events, tuple(neural_env.since(copy.log, own)[0]))
+            self.assertEqual(flow_tests._freeze(its.events), flow_tests._freeze(mine.events))
+            self.assertEqual((_said(its.request), copy.done, copy.round), (_said(mine.request), battle.done, battle.round))
+            own = copy.log.position()
+            mine, its = battle.next_round(), copy.next_round()
+            self.assertEqual(([event[1] for event in its.events], _said(its.request)), (['round'], _said(mine.request)))
+            own = copy.log.position()
+        self.assertEqual(copy.told_so_far(), ())
+
+    @quiet
+    def test_what_answers_nothing(self):
+        """A batch that is refused answers nothing, and nothing is told; the step that is taken then answers what
+        the flow told on a copy.  A step in which the engine raises answers nothing too, and what was told before
+        the error stays to be read (``told_so_far``): a driver that ends the battle there has the events of the
+        step.  Reading marks them told."""
+        flow = _at_a_turn()
+        mark = flow.log.position()
+        battle = Battle.around(flow)
+        good = dict((pid, flow_tests.Plan({}).action(flow, pid)) for pid in battle.pending.seats)
+        with self.assertRaises(Refused):
+            battle.step(battle.pending.id + 1, dict((pid, dict(answer)) for pid, answer in good.items()))
+        self.assertEqual(battle.told_so_far(), ())
+        twin = flow.clone()
+        twin.submit(dict((pid, dict(answer)) for pid, answer in good.items()))
+        found = battle.step(battle.pending.id, dict((pid, _by_slot(flow.players[pid], answer)) for pid, answer in good.items()))
+        self.assertEqual(flow_tests._freeze(found.events), flow_tests._freeze(neural_env.since(twin.log, mark)[0]))
+        # the engine fails inside a step, after telling something
+        flow = _at_a_turn((flow_tests.FODDER, flow_tests.FODDER))
+        battle = Battle.around(flow)
+
+        def failing(actions, request_id=None):
+            emit(flow.log, event='round', val=flow.game.Round)
+            raise RuntimeError('the engine failed')
+        flow.submit = failing
+        with self.assertRaises(RuntimeError) as caught:
+            battle.step(battle.pending.id, {0: {'type': ActionType.Common, 'item': 0}, 1: {'type': ActionType.Common, 'item': 1}})
+        self.assertEqual(str(caught.exception), 'the engine failed')
+        self.assertEqual([event[1] for event in battle.told_so_far()], ['round'])
+        self.assertEqual(battle.told_so_far(), ())
+
+    @quiet
+    def test_a_log_that_keeps_no_events_answers_none(self):
+        """The battle reads the events of its steps off its log: one that keeps nothing (a simulated battle's)
+        and one that makes text of what it is told (as the window's) answer no events; the battle goes on as the
+        one on the event log, and the engine tells as many events."""
+        for log in (NullLog(), _KeepsText()):
+            flow = _at_a_turn()
+            two = query_tests.TwoCopies(self, flow, 'on %s' % type(log).__name__)
+            answers = dict((pid, flow_tests.Plan({}).action(two.a.flow, pid)) for pid in two.a.flow.pending.seats)
+            mark = two.a.flow.log.position()
+            two.a.flow.submit(dict((pid, dict(answer)) for pid, answer in answers.items()))
+            told = neural_env.since(two.a.flow.log, mark)[0]
+            two.b.flow.log = log                        # the driver's log, as the simulation and the window give theirs
+            two.b.flow.utils.log = log
+            battle = Battle.around(two.b.flow)
+            found = battle.step(battle.pending.id, dict((pid, _by_slot(two.b.players[pid], answer))
+                                                        for pid, answer in answers.items()))
+            self.assertEqual((found.events, battle.told_so_far()), ((), ()), type(log).__name__)
+            self.assertEqual((_said(found.request), battle.done, battle.round), (_said(two.a.flow.pending), two.a.flow.done, two.a.flow.round))
+            self.assertEqual(flow_tests._freeze(vars(battle.flow.env)), flow_tests._freeze(vars(two.a.flow.env)))
+            for seat in (0, 1):
+                self.assertEqual(battle.observe(seat), two.a.flow.game.get_state(seat))
+            self.assertEqual(getattr(log, 'told', len(told)), len(told))           # it was told as many events
+
+    @quiet
+    def test_the_training_environment_hands_out_what_it_always_did(self):
+        """``BattleEnv.events`` after every step is what the environment made of the place it kept in the log
+        itself (``since``, from the decision point before -- the way it was, kept here): at every decision point of
+        the twelve battles, with the switches inside the turn the environment makes itself and the stops between
+        two rounds; nothing after the reset and after a step that was aborted; what was told before the error
+        after a step that crashed in the engine."""
+        steps, told, ended = 0, 0, 0
+        for sheet_a, sheet_b, moves, kind, steady in flow_tests.BATTERY:
+            env = flow_tests._battle(sheet_a, sheet_b)
+            if steady:
+                env.flow.env.rng = flow_tests.Steady()
+            plan = flow_tests._Showy(moves, kind)
+            cursor = (0, 0)                                           # the way it was: the environment's own place
+            self.assertEqual(env.events, [])
+            for _ in range(90):                                        # a step plays a whole turn; some battles last longer
+                if env.done:
+                    break
+                env.step(dict((pid, plan.action(env.flow, pid)) for pid in env.to_act))
+                expected, cursor = neural_env.since(env.log, cursor)
+                self.assertEqual(env.events, expected)
+                steps += 1
+                told += len(expected)
+            ended += env.done
+        self.assertGreater(steps, 100)
+        self.assertGreater(told, 1000)
+        self.assertGreaterEqual(ended, 8)
+        env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)
+        env.step({0: None, 1: {'type': ActionType.Switch, 'item': 1}})                 # a seat hands in nothing
+        self.assertEqual((env.done, env.outcome, env.aborted_by, env.events), (True, neural_env.ABORTED, 0, []))
+        env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)
+
+        def failing(actions, request_id=None):
+            emit(env.log, event='round', val=1)
+            raise RuntimeError('the engine failed')
+        env.battle.flow.submit = failing
+        env.step({0: {'type': ActionType.Switch, 'item': 1}, 1: {'type': ActionType.Switch, 'item': 0}})
+        self.assertEqual((env.done, env.outcome), (True, neural_env.CRASH))
+        self.assertEqual(env.events, neural_env.since(env.log, (0, 0))[0])             # what was told before the error
+        self.assertEqual([event[1] for event in env.events], ['round'])
+        self.assertIn('the engine failed', env.error)
+
+    @quiet
+    def test_on_a_text_log_the_environment_hands_out_none(self):
+        """On a log that makes text of what it is told (as the arena's battle has) the environment hands out no
+        events, as it always did; the battle is the one on the event log, and the engine tells as many events."""
+        text = _KeepsText()
+        env = neural_env.BattleEnv([neural_env.EnvPlayer(), neural_env.EnvPlayer()], log=text)
+        env.reset((flow_tests.SWEEPER, flow_tests.FODDER), 1)
+        other = flow_tests._battle(flow_tests.SWEEPER, flow_tests.FODDER)
+        plan = flow_tests.Plan({})
+        while not env.done:
+            env.step(dict((pid, plan.action(env.flow, pid)) for pid in env.to_act))
+            other.step(dict((pid, plan.action(other.flow, pid)) for pid in other.to_act))
+            self.assertEqual(env.events, [])
+            self.assertEqual((env.kind, env.to_act, env.round), (other.kind, other.to_act, other.round))
+        self.assertEqual((env.outcome, env.round), (other.outcome, other.round))
+        self.assertEqual(text.told, len(_kept(other.log)))
