@@ -52,7 +52,7 @@ except ImportError:                                                           # 
     numpy, BattleEnv, N_ACTIONS, engine_action = None, None, 18, None
 
 LEGALITY = os.path.join(ROOT, 'engine', 'legality.py')
-QUERIES = ('move_limits', 'can_act', 'can_choose', 'switch_limit', 'legal')
+QUERIES = ('move_limits', 'can_act', 'can_choose', 'switch_limit', 'may_send_in', 'legal')
 MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12          # the first id of each block, as ai/neural/env.py has them
 ITEM = query_tests._with_item
 DUGTRIO = flow_tests._sheet('Dugtrio', 'Leftovers', 'Arena Trap', ['Earthquake', 'Stone Edge', 'Shadow Claw',
@@ -287,6 +287,10 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
             _ask_the_end_of_the_turn(two)
             calls += two.done()
             legality.legal(flow.players[0], flow.env, flow.players)
+            # a place that fainted: the other way of ``may_send_in`` (the one on the field ran with every ``legal``)
+            me = flow.players[0]
+            me.alive[2] = 0
+            legality.legal(me, flow.env, flow.players)
         self.assertGreaterEqual(calls, 2 * (len(SITUATIONS) + 1))
         source = open(LEGALITY, encoding='utf-8').read().split('\n')
         missing = sorted(_guarded() - traced.seen)

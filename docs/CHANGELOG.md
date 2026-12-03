@@ -6,6 +6,18 @@
 
 ## 2026-12-03
 
+### #48 — One battle as one object, and the seat's checks in the engine: engine/battle.py, engine/actions.py (phase 3c of the refactor)
+
+**对局是一个对象：`engine/battle.py` 的 `Battle` 包着回合流程，驱动经它开一局、交答案、答复等的是换人、开下一回合，一批答案先整批查过，有一处不对就整批拒绝；座位自己的校验只剩"往哪儿说、答什么"，规则在 `engine/actions.py`**（纯结构改动；架构重构阶段 3c；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
+
+- 改了什么：原来训练环境 `BattleEnv` 自己拿着 `TurnFlow` 一个请求一个请求地推，交进来的动作不查就交给流程；`Player.check_valid_action`、`check_valid_switch` 各在自己的一段 `try` 里写着规则，拒绝的话和理由写在一起。现在：`engine/actions.py`（101 行）是这两条校验的规则（`take_move`、`take_switch`、`move_slot`），不收就抛 `Refused`（是 `ValueError`，带理由和先说的那一声）；`engine/battle.py`（210 行）的 `Battle` 包着 `TurnFlow`（`start`、`step(request_id, actions)`、`served`、`next_round`，答 `pending`、`done`、`result`、`legal`、`observe`，`clone`）；`Player` 的两条校验问规则，只留往哪儿说、答什么；`BattleEnv` 持有一个 `Battle`，接口没有变；`engine/legality.py` 里长凳的规则是一处（`may_send_in`）。训练环境的掩码没有动（等价比对工具把掩码的函数绑在一个没有对局对象的视图上，照旧读引擎留下的限制），窗口的玩家 `UI_Player.check_valid_switch` 留着自己的措辞，判定相同。调用方没有变，工具没有变。
+- 为什么：架构提案的阶段 3c。驱动拿到的是"一局"（开、交、问），不是流程的内部；交进来的动作对不对由引擎的规则说，外面不用再走一遍；阶段 4 的会话（每一步带回这一步的事件）建立在这个对象上。
+- 代价和收益：引擎慢 3 % 上下（7,158 → 6,900 回合每秒；机器平稳时二十轮 −2.9 %）：`Battle` 这一层约 2 %，整批校验不到 1 %，座位自己的校验量不出差别；策略 AI 的模拟、线程版、Smart 和 Genius 看不出变慢。
+- 怎样确认行为没变：`tests/test_engine_actions.py` 留着两条校验原来的写法（从 `master` 按脚本原样取出，不手抄），在一份对局的两份副本上新旧对照：各种机制的对局每三个停下的地方和手写的场面，双方，18 个动作编号和 19 个手改错的动作——答复、说出来的话、写进动作的东西、问完之后引擎留着的一切，逐一相同。`tests/test_engine_battle.py` 在每一个停下的地方比直接推流程和经 `Battle` 推（走 `step` 和 `served`，一半的对局在轮与轮之间停下）：请求、事件、观察、合法动作和引擎留着的一切相同；一批里有一处不对就整批拒绝，什么都没动；倒下后的补位和首发不问在场那只能不能换下。`ce71285` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`；全套测试 973 个通过（跳过 1 个）；变异检查 60 项，54 项有测试失败，4 项没跑完（时限之前这一批的用例已失败）；2 项没有测试看到，补了用例之后重跑，被看到
+- 顺带：没有新记待修条目；第 111 条（座位的校验和掩码的两处不一致）的位置改到 `engine/actions.py`，原样留着。
+- 还没有做的：`Battle` 的每一步带回这一步的事件（`Transition`，下一批）；对局自己的状态；线程版 `Game.mainloop`（`Game._play`）还是自己一次一个请求地推流程，没有换成 `Battle`；`Game.get_state` 的调用方还没有换成 `Battle.observe`。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面，也不动对局的过程）；没有在窗口、网页和联机里人工打一局。
+
 ### #47 — What a seat sees of the battle is asked of the engine: engine/observe.py (phase 3b of the refactor)
 
 **一个座位看得到什么由 `engine/observe.py` 的 `observe` 一处拼：我方整份，对方按对局里看得见的给，场地、回合数、谁输了；`Game.get_state` 和副本的壳问它，自己不拼。看到的和原来逐键逐值相同**（纯结构改动；架构重构阶段 3b；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
