@@ -14,7 +14,7 @@
 | `games/` | 录下的对局和赛果，每局一行 JSON。值得留的可以提交进 git | |
 | `models/` | 训练出来的网络（`.pt`）。不进 git，见 `.gitignore` | |
 
-`SmartPlayer`、`GeniusPlayer` 这两个 `Player` 类本身在 `main/player.py`，和 `RandomPlayer`、`AlphaPlayer`、`BetaPlayer` 放在一起，由 `main/game.py` 的 `build_ai()` 选用；旧的 `AlphaPlayer`、`BetaPlayer` 的打分在 `lib/tool.py`、`lib/tool2.py`。测试都在仓库的 `tests/` 里：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py`。
+`SmartPlayer`、`GeniusPlayer` 这两个 `Player` 类本身在 `main/player.py`，和 `RandomPlayer`、`AlphaPlayer`、`BetaPlayer` 放在一起，由 `main/game.py` 的 `build_ai()` 选用；旧的 `AlphaPlayer`、`BetaPlayer` 怎么选在 `lib/tool.py`、`lib/tool2.py`，一招会做什么、够不够得着和对方的能力值问 `engine/queries.py`（经 `lib/views.py` 从观察拼出的视图，一次决策里问过的留着用）。测试都在仓库的 `tests/` 里：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py`、`tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`。
 
 ## 怎么用
 
