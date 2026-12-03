@@ -11,19 +11,25 @@ What it holds:
   whole of it.  The way it was written is kept at the end of this file, verbatim.  At every stop of the twelve
   battles of ``tests/test_engine_turn.py``, for both seats, and in situations made by hand, the old way and the
   new way answer the same dictionary: the same keys in the same order, the same values, and the same lists and
-  dictionaries of the engine where there always were ones.  The shell of a copy answers the same.
+  dictionaries of the engine where there always were ones.  The shell of a copy answers the same.  The way it was
+  is kept verbatim but at one place: the stats and the weight, where pending issue 16 was fixed.
+* The stats and the weight of its own Pokemon that a seat sees are what they are when the state is asked (the fix
+  of pending issue 16): worked out by ``engine.queries.stats`` then, kept nowhere.  What a Pokemon keeps of them is
+  as old as the last time the engine worked them out for it -- on the bench, the day it left the field.  The weight
+  of a Pokemon of the other side is worked out the same way.
 * What a seat sees, in examples: its own side whole, the other side as a game shows it (never its item, a move
   only once it used PP, an ability only once it was shown), the field, the round, who lost.
 * The keys of the answer are pinned.  A field added to what a seat sees fails the test until the list is changed
-  on purpose.  What the answer gives that a game does not show is named here and not changed: pending issues 16
-  and 71 are to be fixed on their own, as changes that are declared.
+  on purpose.  What the answer gives that a game does not show is named here and not changed: pending issue 71
+  is to be fixed on its own, as a change that is declared.
 * Asking changes nothing.
-* Nothing in ``engine/observe.py`` imports anything, tells, draws or writes; ``Game.get_state`` and the shell
-  of a copy ask it and make nothing of the observation themselves.
+* ``engine/observe.py`` imports the queries of the engine only, tells, draws or writes nothing; ``Game.get_state``
+  and the shell of a copy ask it and make nothing of the observation themselves.
 """
 import ast
 import io
 import os
+import random
 import sys
 import unittest
 
@@ -31,7 +37,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from engine import observe                                                    # noqa: E402
+from engine import observe, queries                                           # noqa: E402
+from engine import mon                                                           # noqa: E402
 from tests.test_smart_ai import quiet                                         # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
@@ -66,7 +73,8 @@ def _asked(flow):
 
 class TheWayItWasAndTheWayItIs(unittest.TestCase):
     """``Game.get_state`` asks ``engine/observe.py``; what it answers is what it was, when the observation was
-    made in the game itself (the way it was is at the end of this file)."""
+    made in the game itself (the way it was is at the end of this file, its stats and weights as the fix of pending
+    issue 16 has them: everywhere else verbatim)."""
 
     @quiet
     def test_at_every_stop_of_battles_of_many_mechanics(self):
@@ -178,7 +186,9 @@ class WhatASeatSees(unittest.TestCase):
         self.assertEqual((own['name'], own['item'], own['ability'], own['hp'], own['maxhp'], own['is_pivot']),
                          (me.name, me.base_item, me.current_ability, me.HP, me.maxHP, True))
         self.assertEqual(own['hp_perc'], me.HP / me.maxHP)
-        self.assertEqual((own['atk'], own['def'], own['spa'], own['spd'], own['spe']), (me.Atk, me.Def, me.Satk, me.Sdef, me.Spe))
+        now = queries.stats(me, flow.env)
+        self.assertEqual((own['atk'], own['def'], own['spa'], own['spd'], own['spe'], own['weight']),
+                         (now.atk, now.def_, now.satk, now.sdef, now.spe, now.weight))
         self.assertEqual(own['moves'], [{'move_id': i, 'name': name, 'pp': pp, 'maxpp': maxpp}
                                         for i, (name, pp, maxpp) in enumerate(zip(me.moves, me.pp, me.maxpp))])
         self.assertEqual((mine['my_team']['pivot'], mine['my_team']['masks']),
@@ -284,11 +294,163 @@ class WhatASeatSees(unittest.TestCase):
             self.assertEqual(_was_get_state(flow.game, 0), seen)
 
 
+class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
+    """Pending issue 16, fixed.  Of its own Pokemon a seat sees the stats and the weight the Pokemon has when the
+    state is asked: ``engine.queries.stats`` works them out then, with the stages, the status, the ability, the item
+    and the field as they are, and nothing is kept.  Not what the Pokemon's last ``calc_stat`` left on it: the
+    engine works a Pokemon's stats out when it comes in, when a move is resolved and at the end of a turn; when the
+    Pokemon leaves the field its stages are cleared and nothing is worked out again, so on the bench it kept the
+    values it had there.  The weight of a Pokemon of the other side is worked out the same way."""
+
+    KEPT = ('Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'weight')
+    SEEN = ('atk', 'def', 'spa', 'spd', 'spe', 'weight')
+
+    def _kept(self, pkm):
+        return tuple(getattr(pkm, name) for name in self.KEPT)
+
+    def _seen(self, info):
+        return tuple(info[name] for name in self.SEEN)
+
+    def test_one_that_left_the_field_with_its_stages(self):
+        """Raised on the field, then sent out: ``engine.mon.reset`` clears its stages and what it keeps is still the
+        raised values; the state gives the others, and keeps nothing."""
+        flow = query_tests._arranged({'user': {'stages': {'atk': 2, 'spe': -1}}})
+        player = flow.players[0]
+        me = player.get_pivot()
+        self.assertEqual((me.Atk, me.Spe), (2 * me.stats['atk'], int(me.stats['spe'] * 2 / 3)))
+        mon.reset(flow.log, me, flow.env, list(flow.players))    # what engine.mon.switch does to the one that leaves
+        player.pivot = 1                                          # another of the seat is on the field now
+        self.assertEqual({stat: stage for stat, stage in me.stat_lv.items() if stage}, {})
+        kept = self._kept(me)
+        self.assertEqual(kept, (2 * me.stats['atk'], me.Def, me.Satk, me.Sdef, int(me.stats['spe'] * 2 / 3), me.weight))
+        seen = flow.game.get_state(0)['my_team']['pkms']
+        self.assertEqual((seen[0]['is_pivot'], seen[1]['is_pivot']), (False, True))
+        self.assertEqual(self._seen(seen[0]), (me.stats['atk'], me.Def, me.Satk, me.Sdef, me.stats['spe'], me.weight))
+        self.assertEqual(kept[0] / seen[0]['atk'], 2)             # what it kept is twice what it has
+        self.assertEqual(self._kept(me), kept)                    # asking kept nothing
+        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+
+    def test_the_one_on_the_field_after_a_move_against_an_unaware_pokemon(self):
+        """``Utils.calc_dmg`` works the attacker's stats out without their boosts when the target is Unaware, and
+        leaves that on the Pokemon: until the next turn begins, the state used to show them without the boosts."""
+        flow = query_tests._arranged({'user': {'stages': {'atk': 2}}, 'foe': {'current_ability': 'Unaware'}})
+        me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
+        self.assertEqual(me.Atk, 2 * me.stats['atk'])
+        me.calc_stat(flow.env, foe, raw=True)                    # as main/utils.py calc_dmg does for the attacker
+        self.assertEqual(me.Atk, me.stats['atk'])                 # what the move left: without the boost ...
+        seen = flow.game.get_state(0)['my_team']['pkms'][0]
+        self.assertEqual((seen['atk'], seen['stat_lv']['atk']), (2 * me.stats['atk'], 2))
+        self.assertEqual(me.Atk, me.stats['atk'])                 # ... and the state kept nothing
+
+    def test_the_bench_under_another_weather_and_with_a_status(self):
+        """The stats of the bench are those of the day the team was made: a Pokemon on it whose ability doubles its
+        speed in the rain was shown at its plain speed with the rain up; one with Guts, burned on the field before it
+        left, at the attack it had without the burn."""
+        flow = query_tests._arranged({})
+        player = flow.players[0]
+        swimmer, burned = player.pkms[1], player.pkms[2]
+        swimmer.current_ability = 'Swift Swim'
+        burned.current_ability = 'Guts'
+        burned.status = 'brn'
+        self.assertEqual((swimmer.Spe, burned.Atk), (swimmer.stats['spe'], burned.stats['atk']))
+        flow.env.weather = 'RainDance'
+        seen = flow.game.get_state(0)['my_team']['pkms']
+        self.assertEqual((seen[1]['spe'], seen[2]['atk']), (2 * swimmer.stats['spe'], int(1.5 * burned.stats['atk'])))
+        self.assertEqual((seen[1]['atk'], seen[2]['spe']), (swimmer.stats['atk'], burned.stats['spe']))
+        self.assertEqual((swimmer.Spe, burned.Atk), (swimmer.stats['spe'], burned.stats['atk']))
+        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+
+    def test_the_weight_of_a_pokemon_of_the_other_side(self):
+        """A Ditto that transformed and then left the field is itself again as to what it weighs (``engine.mon.switch``
+        puts its own weight back) while what it keeps is the weight of the Pokemon it had become; and it is asked
+        with the ability in force, as the engine asks it (Heavy Metal, Light Metal)."""
+        flow = query_tests._arranged({})
+        foe = flow.players[1].get_pivot()
+        foe.weight = 52.0                                          # left by its last calc_stat, as another Pokemon
+        seen = flow.game.get_state(0)['foe_team']['pkms'][0]
+        self.assertEqual(seen['weight'], foe.base_weight)
+        foe.current_ability = 'Heavy Metal'
+        seen = flow.game.get_state(0)['foe_team']['pkms'][0]
+        self.assertEqual(seen['weight'], 2 * foe.base_weight)
+        self.assertEqual((seen['ability'], foe.weight), ('unrevealed', 52.0))
+        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+
+    @quiet
+    def test_at_every_stop_of_battles_of_many_mechanics(self):
+        """The twelve battles of ``tests/test_engine_turn.py``, played on: at every stop and for both seats, what
+        the state gives of every Pokemon of the seat is what the engine works out for it at that moment, and asking
+        keeps nothing.  In these battles nothing is out of date at the stops, so the fix changes nothing here: what
+        the state gives is also what the Pokemon keeps, as it was."""
+        stops = 0
+        for sheet_a, sheet_b, moves, kind, steady in flow_tests.BATTERY:
+            env = flow_tests._battle(sheet_a, sheet_b)
+            flow = env.flow
+            if steady:
+                flow.env.rng = flow_tests.Steady()
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops += 1
+                for pid in (0, 1):
+                    player = flow.players[pid]
+                    kept = [self._kept(pkm) for pkm in player.pkms]
+                    seen = flow.game.get_state(pid)['my_team']['pkms']
+                    for place, pkm in enumerate(player.pkms):
+                        self.assertEqual(self._seen(seen[place]), self._now(pkm, flow.env), (stops, pid, place))
+                        self.assertEqual(self._seen(seen[place]), kept[place], (stops, pid, place))
+                    self.assertEqual([self._kept(pkm) for pkm in player.pkms], kept, (stops, pid))
+        self.assertGreaterEqual(stops, 600)
+
+    @quiet
+    def test_in_battles_played_at_random(self):
+        """Battles of preset teams played by random players through the training environment, seeds 5000 up: at
+        every decision point and for both seats, what the state gives is what the engine works out at that moment,
+        and asking keeps nothing.  And the difference the fix makes is there to be seen: at hundreds of these points
+        what a Pokemon keeps is not what it has -- on the bench (it left the field with its stages up or down, the
+        weather turned since) and on the field (a move against an Unaware Pokemon leaves the attacker without its
+        boosts)."""
+        from ai.neural import BattleEnv, builtin_action, builtin_in_turn
+        from main.player import RandomPlayer
+        random.seed(16)
+        presets = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)
+        stops, on_field, on_bench = 0, 0, 0
+        for k in range(40):
+            battle = BattleEnv([RandomPlayer(), RandomPlayer()])
+            battle.reset((presets[(3 * k) % 14], presets[(5 * k + 4) % 14]), 5000 + k)
+            while not battle.done:
+                stops += 1
+                for pid in (0, 1):
+                    player = battle.players[pid]
+                    kept = [self._kept(pkm) for pkm in player.pkms]
+                    seen = battle.game.get_state(pid)['my_team']['pkms']
+                    for place, pkm in enumerate(player.pkms):
+                        self.assertEqual(self._seen(seen[place]), self._now(pkm, battle.game.env), (k, stops, pid, place))
+                        if self._seen(seen[place]) != kept[place]:
+                            if place == player.pivot:
+                                on_field += 1
+                            else:
+                                on_bench += 1
+                    self.assertEqual([self._kept(pkm) for pkm in player.pkms], kept, (k, stops, pid))
+                battle.step({pid: builtin_action(battle, battle.players[pid]) for pid in battle.to_act},
+                            in_turn=builtin_in_turn)
+        self.assertGreaterEqual(stops, 2000)
+        self.assertGreaterEqual(on_bench, 400)
+        self.assertGreaterEqual(on_field, 20)
+
+    @staticmethod
+    def _now(pkm, env):
+        """What the engine works out for the Pokemon now, in the order of the state's keys."""
+        now = queries.stats(pkm, env)
+        return (now.atk, now.def_, now.satk, now.sdef, now.spe, now.weight)
+
+
 class WhatASeatSeesIsPinned(unittest.TestCase):
     """The keys of the answer, in their order.  What it gives that a game does not show: the other side's
-    volatile statuses and the count of its status, its place on the field worked out with the seat's own (pending
-    issue 71), and stats that are those of the last ``calc_stat`` (pending issue 16).  Each is to be changed on
-    its own; a field added here fails this test until the lists above are changed on purpose."""
+    volatile statuses and the count of its status, and its place on the field worked out with the seat's own
+    (pending issue 71).  Each is to be changed on its own; a field added here fails this test until the lists
+    above are changed on purpose."""
 
     @quiet
     def test_the_keys_of_the_answer(self):
@@ -366,17 +528,22 @@ class AskingChangesNothing(unittest.TestCase):
 
 
 class TheObservationCannotTouchAnything(unittest.TestCase):
-    """The shape of the code: the observation imports nothing, tells no log, draws nothing, writes nothing; and
-    the game and the shell of a copy make nothing of it themselves."""
+    """The shape of the code: the observation imports the queries of the engine and nothing else, tells no log,
+    draws nothing, writes nothing; and the game and the shell of a copy make nothing of it themselves."""
 
     @staticmethod
     def _tree(path):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
-    def test_it_imports_nothing_and_tells_draws_or_writes_nothing(self):
+    def test_it_imports_the_queries_only_and_tells_draws_or_writes_nothing(self):
         tree = self._tree('engine/observe.py')
+        # the one import, at the top of the module: the queries of the engine, pure functions (stage 2h), for the
+        # stats and the weight a Pokemon has now
+        imports = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
+        self.assertEqual([(type(node).__name__, getattr(node, 'module', None), [alias.name for alias in node.names])
+                          for node in imports], [('ImportFrom', 'engine', ['queries'])])
+        self.assertTrue(all(node in tree.body for node in imports))
         for node in ast.walk(tree):
-            self.assertNotIsInstance(node, (ast.Import, ast.ImportFrom), getattr(node, 'lineno', 0))
             if isinstance(node, ast.Name):
                 self.assertNotIn(node.id, ('emit', 'print', 'random', 'copy', 'deepcopy'), node.lineno)
             if isinstance(node, ast.Attribute):
@@ -404,9 +571,11 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
                     if isinstance(node.func, ast.Name):
                         self.assertIn(node.func.id, own | builtins_, (fn.name, node.lineno))
                     else:
-                        # the one call on something given: where the Pokemon on the field of a seat is read
-                        self.assertEqual((ast.unparse(node.func.value), node.func.attr), ('player', 'get_pivot'),
-                                         (fn.name, node.lineno))
+                        # the calls on something given: where the Pokemon on the field of a seat is read, and what a
+                        # Pokemon is now, asked of the engine's queries
+                        self.assertIn((ast.unparse(node.func.value), node.func.attr),
+                                      {('player', 'get_pivot'), ('queries', 'stats'), ('queries', 'weight_of'),
+                                       ('queries', 'ability_in_force')}, (fn.name, node.lineno))
 
     def test_the_game_and_the_shell_of_a_copy_make_nothing_of_it(self):
         """``Game.get_state`` and ``_Shell.get_state`` ask ``observe`` and do nothing else: neither names what is
@@ -427,16 +596,21 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
         self.assertEqual(len(said), 1, 'written once, as the constant')
 
 
-# ---- the way it was: made by a script from 534d60c:main/game.py, do not edit --------------------
+# ---- the way it was: made by a script from 534d60c:main/game.py; do not edit --------------------
+# Changed at one place, by the fix of pending issue 16: the stats and the weight of the seat's own Pokemon and the
+# weight of the other side's are as the fix has them (what the Pokemon is now, asked of the engine's queries) where
+# the way it was read what the Pokemon's last ``calc_stat`` had left on it (``pkm.Atk`` ... ``pkm.weight``).
+# Everywhere else it is verbatim, and it is kept for the comparisons above.
 
 def _was_get_state(self, pid):
-    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
+    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim but for the one place named above: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
     player = self.players[pid]
     foe = self.players[1 - pid]
     state = {}
     my_team = {}
     pkms = []
     for pkm_id, pkm in enumerate(player.pkms):
+        now = queries.stats(pkm, self.env)
         pkm_info = {'name': pkm.name,
                     'id': pkm_id,
                     'lv': pkm.lv,
@@ -445,15 +619,15 @@ def _was_get_state(self, pid):
                     'nature': pkm.nature,
                     'item': pkm.base_item,
                     'ability': pkm.current_ability,
-                    'weight': pkm.weight,
+                    'weight': now.weight,
                     'hp': pkm.HP,
                     'maxhp': pkm.maxHP,
                     'hp_perc': pkm.HP / pkm.maxHP,
-                    'atk': pkm.Atk,
-                    'def': pkm.Def,
-                    'spa': pkm.Satk,
-                    'spd': pkm.Sdef,
-                    'spe': pkm.Spe,
+                    'atk': now.atk,
+                    'def': now.def_,
+                    'spa': now.satk,
+                    'spd': now.sdef,
+                    'spe': now.spe,
                     'status': pkm.status,
                     'status_turn': pkm.status_turn,
                     'stat_lv': pkm.stat_lv,
@@ -502,7 +676,7 @@ def _was_get_state(self, pid):
                     'status': pkm.status,
                     'status_turn': pkm.status_turn,
                     'stat_lv': pkm.stat_lv,
-                    'weight': pkm.weight,
+                    'weight': queries.weight_of(pkm, queries.ability_in_force(pkm)),
                     'alive': pkm.alive,
                     'belong': 1 - pid,
                     'is_pivot': player.pivot == pkm_id
