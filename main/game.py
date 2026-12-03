@@ -6,6 +6,7 @@ from main.env import Env
 from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
 from main.ui_player import myPlayer
 from main.log import BattleLog
+from main import beats
 from main.utils import Utils
 from engine.observe import observe
 from engine.turn import IN_TURN, TURN, TurnFlow
@@ -220,6 +221,36 @@ class Game:
                 self.server.send_message(str(msg), self.game_id, uid)
         self.log_text += log +'\n'
 
+    def send_beat(self, beat):
+        """What a seat that animates the battle takes for a number of events (``main/beats.py``): the state
+        as it is now, the lines of the beat as one text, and the beat as each seat sees it (``action_required``
+        is nothing: the seats are asked through ``update``, after a ``BattleLog.flush``)."""
+        if self.ended_from_outside():
+            return
+        clips = self.log.beats.director.clips
+        if self.mode == OFFLINE:
+            for uid, client in enumerate(self.client):
+                msg = {'state': self.get_state(uid), 'log': beats.text_of(beat), 'action_required': None,
+                       'beat': beats.for_seat(beat, uid, clips, self._pivot)}
+                client.recv_msg(msg)
+        else:
+            for uid in range(2):
+                msg = {'state': self.get_state(uid), 'log': beats.text_of(beat), 'action_required': None}
+                self.server.send_message(str(msg), self.game_id, uid)
+        self.log_text += beats.text_of(beat) + '\n'
+
+    def watch(self, clips):
+        """A seat animates the battle from now on: the events reach it in beats (``main/beats.py``).
+        ``clips`` is the catalog of what can be played (``beats.catalog``); ``None`` ends it."""
+        self.log.watch(None if clips is None else beats.Director(
+            clips, lambda seat: self._pivot(seat), getattr(self.log, 'latency', 0.2)))    # its pace for lines
+
+    def _pivot(self, seat):
+        """Which Pokémon of seat ``seat`` is on the field (its place in the team), -1 before the lead is sent
+        out: what the beats need to know who a step is played on."""
+        pivot = self.players[seat].pivot
+        return pivot if 0 <= pivot < len(self.players[seat].pkms) else -1
+
     def force_end(self, rmv=True):
         if not self.end:
             self.status = END
@@ -227,6 +258,9 @@ class Game:
             self.ended_outside = True    # by somebody else than the thread of the battle
             for player in self.players:
                 player.signal(Signal.End)
+        wake = getattr(self.log, 'presented', None)   # BattleLog: the thread of the battle may be waiting
+        if wake is not None:                            # for a beat to be shown; the other logs do not
+            wake()
         if rmv and self.server is not None and self.game_id in self.server.games:
             self.server.remove_game(self.game_id)
 
@@ -286,6 +320,7 @@ class Game:
     def update(self, uid, status):
         if not all(player.pkms for player in self.players):
             return              # a seat has not been given its team: there is no state to send
+        self.log.flush()        # a seat that animates has all that was told before it is asked for anything
         msg = {'state': self.get_state(uid),
                'log': '',
                'action_required': status}
@@ -368,6 +403,7 @@ class Game:
         waited."""
         seats = set(request.seats)
         sign = Signal.Move if request.kind == TURN else Signal.Switch
+        self.log.flush()            # what was told of the battle is shown before a seat is asked
         for pid in request.seats:
             self.players[pid].signal(sign)
         while True:
@@ -382,6 +418,7 @@ class Game:
     def _switch_in_turn(self, pid):
         """Ask seat ``pid`` for the Pokémon that comes in, inside the turn, and wait for it.  The action, or
         None when the game was ended while it waited."""
+        self.log.flush()            # what was told of the battle is shown before the seat is asked
         self.players[pid].signal(Signal.Switch_in_turn)
         while len(self.switch_in_turn) == 0:
             if self.end:

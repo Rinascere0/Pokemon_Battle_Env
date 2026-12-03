@@ -287,6 +287,41 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #move_2 { left: 124px; top: 486px; }
 #move_3 { left: 392px; top: 486px; }
 
+/* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
+/* The canvas in #bg is the stage: the two Pokémon and what a move draws, over the backdrop and under
+   the panels.  While it is on the <img>s of the two Pokémon are not shown (the canvas draws their
+   frames), the Pokémon stand twice as big where their zone has room, and each zone is on the other
+   side of the field from its own name and HP bar -- which move, as the games' do.  The zones are the
+   two pivots' boxes.  Off, none of this is. */
+#fxBack {
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 100%;
+  border-radius: 11px;
+  pointer-events: none;                        /* what is under it (a Pokémon's tooltip) is still hovered */
+  visibility: hidden;
+}
+[data-fx="on"] #fxBack { visibility: visible; }
+[data-fx="on"] .pivot img { visibility: hidden; }
+[data-fx="on"] .pivot.plain img { visibility: visible; }   /* a file that is no GIF: shown as without animations */
+[data-fx="on"] #myPivot { left: 62px; top: 148px; width: 296px; height: 234px; }
+[data-fx="on"] #foePivot { left: 318px; top: 0; width: 206px; height: 288px; }
+[data-fx="on"] #foePivotBadges, [data-fx="on"] #foePivotCaption, [data-fx="on"] #foePivotMaxHP,
+[data-fx="on"] #foePivotHP, [data-fx="on"] #foePivotPct { left: 72px; }
+[data-fx="on"] #foePivotBadges { top: 96px; }
+[data-fx="on"] #foePivotCaption { top: 118px; }
+[data-fx="on"] #foePivotMaxHP, [data-fx="on"] #foePivotHP, [data-fx="on"] #foePivotPct { top: 140px; }
+[data-fx="on"] #myPivotBadges, [data-fx="on"] #myPivotCaption, [data-fx="on"] #myPivotMaxHP,
+[data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { left: 366px; }
+[data-fx="on"] #myPivotBadges { top: 296px; }
+[data-fx="on"] #myPivotCaption { top: 318px; }
+[data-fx="on"] #myPivotMaxHP, [data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { top: 340px; }
+
+/* the two boxes under the buttons of the left column: the animations, their sounds */
+.fx-toggles { left: 10px; top: 590px; width: 100px; height: 42px; }
+.fx-toggles .check { left: 0; }
+#fx_anim { top: 0; }
+#fx_sound { top: 24px; }
+
 /* QCheckBox: an 18px indicator without a mark, then the text */
 .check {
   top: 586px; height: 18px;
@@ -491,6 +526,15 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="tall"] #window .move { min-height: 52px; padding: 6px 10px; font-size: 13px; }
   [data-layout="tall"] #window .check { min-height: 36px; }
   [data-layout="tall"] #window .slot { min-height: 44px; }
+}
+
+/* the two boxes of the animations (web/fx.js): a row of their own under the buttons, both layouts */
+[data-layout="tall"] #window #actions, [data-layout="wide"] #window #actions { flex-wrap: wrap; }
+[data-layout="tall"] #window .fx-toggles, [data-layout="wide"] #window .fx-toggles {
+  flex: 1 0 100%; display: flex; flex-direction: row; gap: 6px;
+}
+[data-layout="tall"] #window .fx-toggles .check, [data-layout="wide"] #window .fx-toggles .check {
+  position: relative; top: auto; left: auto; flex: 1 1 0; min-width: 0;
 }
 
 /* ---- wide: a phone on its side ----------------------------------------------------------- */
