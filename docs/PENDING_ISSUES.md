@@ -809,7 +809,7 @@
 | 46 局（3.8%） | 对方场上的宝可梦还活着，但 HP 不到最大值的 0.5%（比如靠气势披带剩下 1 点）。`Game.get_state` 给对方的 `hp_perc` 是 `round(pkm.HP / pkm.maxHP, 2)`，1/304 四舍五入成 0，`calc_stats` 据此把对方的 HP 算成 0 | `ZeroDivisionError`，和第一行是同一句 | `135520872`，9,37 |
 | 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`lib/const.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
 
-- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。2026-12-04 再核（PR #N，按 Beta 出招时自己的查法 `get_moveset`，每套各打一局）：是 355 套——能 Mega 进化的物种它查的是 Mega 形态那一条，统计里有，所以 OU 少 7 套、Ubers 少 1 套；另有一套（49 号，百变怪）它崩在 `Nature['Hardy']`（上表第五行）。合计 356 套它选不出首发，其余 144 套（OU 143、Ubers 1）过得去第一问。
+- 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。2026-12-04 再核（PR #58，按 Beta 出招时自己的查法 `get_moveset`，每套各打一局）：是 355 套——能 Mega 进化的物种它查的是 Mega 形态那一条，统计里有，所以 OU 少 7 套、Ubers 少 1 套；另有一套（49 号，百变怪）它崩在 `Nature['Hardy']`（上表第五行）。合计 356 套它选不出首发，其余 144 套（OU 143、Ubers 1）过得去第一问。
 - 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
 - 验证：复现用 `python ai/arena.py --a AlphaPlayer --b BetaPlayer --game-seed <种子> --teams <队伍> --workers 1`。1200 局由仓库外的脚本逐局调用 `play_one`，按报错位置分类，队伍和种子用固定随机数 20261129 和 7 抽。第一、四行在出错的那次调用上看过对方的 `alive` 和 `hp_perc`；第二行看过它抽签时的候选和权重；第三、五行用 `get_moveset` 把预置队伍的 59 种逐个查了一遍。
 
@@ -821,7 +821,7 @@
 - 影响：`AI_LEVEL` 是 `alpha`、`beta` 的对局和基准里，Stone Edge、Fire Blast、Thunder、Focus Blast、Hydro Pump 这类招和同威力的必中招一样受青睐；一击必杀的招也一样（第 117 条）。500 套预置队伍里 472 套带着命中率不到 100 % 的攻击招式（Stone Edge 193 套、Precipice Blades 178 套、Draco Meteor 93 套）。
 - 连带：第 117 条。
 - 建议：评分乘上 `queries.accuracy`（它算了命中率的能力等级、天气、道具和特性，必中的招答 None）。这是策略的改动，两个 AI 的决策都会变，要单独声明差异、单独比对。
-- 验证：仓库根目录下贴进 `python -c` 的几行（`tests.test_old_ai_queries.py` 的种子对局里第一个出招点，Kartana 对 Heatran），打出两个相同的数。2026-12-04 在 PR #N 的树上打出 `48.94516129032258 48.94516129032258`：
+- 验证：仓库根目录下贴进 `python -c` 的几行（`tests.test_old_ai_queries.py` 的种子对局里第一个出招点，Kartana 对 Heatran），打出两个相同的数。2026-12-04 在 PR #58 的树上打出 `48.94516129032258 48.94516129032258`：
 
   ```python
   import tests.test_old_ai_queries as Q
@@ -833,24 +833,24 @@
   ```
 
 - 级别：P2。
-- 来源：历史遗留。2026-12-04 做阶段 3 的"旧 AI 的评分改问引擎的查询"（PR #N）时确认：方案里的"命中"指够不够得着，要不要称量命中率留给用户定。
+- 来源：历史遗留。2026-12-04 做阶段 3 的"旧 AI 的评分改问引擎的查询"（PR #58）时确认：方案里的"命中"指够不够得着，要不要称量命中率留给用户定。
 
 ### 117. 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中
 
 - 症状：Fissure、Horn Drill、Guillotine、Sheer Cold 这四招，`AlphaPlayer`、`BetaPlayer` 的评分是对方估计的整条 HP；只要够得着，就和打出同样伤害的必中招一个价，抽签时照样被抽中。
 - 位置：`engine/queries.py` 的 `fixed_damage`（`'ohko' in move` 时答 `target.HP`，这是引擎的规则，没有错）；`lib/tool.py`、`lib/tool2.py` 的 `calc_dmg` 直接取 `queries.damage` 的 `fixed`。
 - 规则：一击必杀的招命中率是 30 %（数据里就是 30）；对等级比自己高的目标无效；Sheer Cold 对冰属性无效。后两条引擎里没有见到分支（`grep -n ohko` 只有两处：上面那个函数和 `main/utils.py` 里 Anticipation 的一处）——读代码所见，没有跑过，没有核实，记在这里。
-- 影响：只影响带这四招的队伍。500 套预置队伍里一套都没有；自定义队伍里有，`AI_LEVEL` 是 `alpha`、`beta` 的对局就会看到。2026-12-04 之前这四招按威力 0 的公式评，只有个位数（同一个局面是 8.0），从来选不中；现在会了。这是 PR #N 事先声明的差异（`tests/test_old_ai_queries.py` 的 `DECLARED`，`fixed`）。
+- 影响：只影响带这四招的队伍。500 套预置队伍里一套都没有；自定义队伍里有，`AI_LEVEL` 是 `alpha`、`beta` 的对局就会看到。2026-12-04 之前这四招按威力 0 的公式评，只有个位数（同一个局面是 8.0），从来选不中；现在会了。这是 PR #58 事先声明的差异（`tests/test_old_ai_queries.py` 的 `DECLARED`，`fixed`）。
 - 连带：第 116 条。评分乘上命中率，这一条跟着好。
 - 建议：随第 116 条一起改；或者只对一击必杀的招按期望算（三成的整条 HP）。
-- 验证：同第 116 条的几行，最后一句换成下面这句，打出"对方的整条估计 HP、同一个数、够得着"。2026-12-04 在 PR #N 的树上打出 `323.0 323 True`（改动前的树上同一个局面打出 `8.0 323`）：
+- 验证：同第 116 条的几行，最后一句换成下面这句，打出"对方的整条估计 HP、同一个数、够得着"。2026-12-04 在 PR #58 的树上打出 `323.0 323 True`（改动前的树上同一个局面打出 `8.0 323`）：
 
   ```python
   print(tool.calc_dmg(m, f, Moves['fissure'], s['env']), tool.gen_stats(f)['hp'], tool.check_useful(m, f, Moves['fissure'], s['env']))
   ```
 
 - 级别：P2。
-- 来源：PR #N（阶段 3，旧 AI 的评分改问引擎的查询）引入，事先声明的差异；第 116 条是它显现出来的原因。
+- 来源：PR #58（阶段 3，旧 AI 的评分改问引擎的查询）引入，事先声明的差异；第 116 条是它显现出来的原因。
 
 ## 四、接口与工程
 
@@ -1108,7 +1108,7 @@
 - 规则：—（工程）。
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
 - 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
-- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #N）更新：`lib/tool.py`、`lib/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`lib/functions.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
+- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`lib/tool.py`、`lib/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`lib/functions.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
 
 ### 111. 座位的换人校验在两处和训练环境的掩码不一致
 
