@@ -5,6 +5,7 @@
 2026-11-30 及之前的条目按提交号分组，提交号是当天整理后的：那两天的提交合成了每个功能点一个，原先分散在几个提交里的同一件事并在一条里。2026-11-29 之前这里只记修复，那天其余的提交在下面的"补记"里各有一行，整体见 [`MILESTONES.md`](MILESTONES.md)。新功能的细节在各自的文档里（AI 的在 [`ai/`](ai/)）。发现了但还没有修的问题见 [`PENDING_ISSUES.md`](PENDING_ISSUES.md)。
 
 ## 2026-12-04
+- #61：ACCEPTANCE 第 8 节写明冒烟 1b 现在会遇到的那一局 `timeout`（待修第 36 条：挣扎没有反伤）、单独重放它的命令，以及第 36 条修掉以后删掉这一条；待修第 36 条的"验证"补了同一条命令。只有文档。判定标准没有降：有别的 `undecided`，或者 `AI internal errors` 不是 0，仍算没通过。这一局在 #56 条目的"最终门禁"里记过。文档里的命令都照着跑过，输出和写的一致。
 
 ### #57 — Information contract: what a seat sees of the other side, item by item, and what is to be hidden (a draft for the user)
 
