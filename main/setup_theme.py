@@ -174,7 +174,7 @@ def draw_icon(painter, kind, color, size):
     elif kind == 'lock':
         painter.drawRoundedRect(QRectF(point(0.2, 0.46), point(0.8, 0.88)), s * 0.08, s * 0.08)
         painter.drawArc(QRectF(point(0.33, 0.12), point(0.67, 0.58)), 0, 180 * 16)
-    # The lobby's icons are drawn on the 18-unit grid of its design (docs/plans/LOBBY_DESIGN.md).
+    # The lobby's icons are drawn on the 18-unit grid of its design (docs/LOBBY.md, section 4).
     elif kind == 'home':
         painter.drawPolyline(QPolygonF([point(3 / 18, 8.6 / 18), point(9 / 18, 3.4 / 18), point(15 / 18, 8.6 / 18)]))
         painter.drawPolyline(QPolygonF([point(4.8 / 18, 7.6 / 18), point(4.8 / 18, 14.4 / 18),

@@ -298,10 +298,16 @@ class TeamSelectionDialog(QDialog):
     own.  It still holds the one copy of the set-up and says what changed (``changed``);
     Start does not accept but hands the set-up out (``started``, ``submit()``); Enter and
     Escape never hide the page; whether the opponent is on offer follows the lobby's mode
-    (``show_opponent``)."""
+    (``show_opponent``).  The settings are read again when the lobby is back
+    (``reload_settings``): the dialog the battle window opens for a rematch keeps its choice
+    where this one reads it."""
 
     changed = pyqtSignal()          # the tier, the source or the team shown, the favourites, or the opponent changed
     started = pyqtSignal(object)    # embedded only: Start was pressed, with the ``BattleSetup`` to start from
+
+    # what the last choice is kept under: read again by ``reload_settings`` when any of it changed
+    REMEMBERED = ('team/mode', 'team/tier', 'team/preset', 'team/file', 'team/pasted', 'opponent/level',
+                  'browser/favourites', 'browser/recent', 'browser/sort')
 
     MODES = ('file', 'paste', 'preset', 'random')         # as the settings keep the last source
     SOURCE_ORDER = ('preset', 'file', 'paste', 'random')  # as the left column lists them
@@ -351,6 +357,7 @@ class TeamSelectionDialog(QDialog):
         self._refresh(force=True)
         self._place()
         self._initial_focus()
+        self._signature = self._settings_signature()
 
     # ---- the layout -----------------------------------------------------------
 
@@ -759,6 +766,8 @@ class TeamSelectionDialog(QDialog):
             widget.setVisible(shown)
         self.lbl_paste_hint.setText(self._pasted_hint())
         self.lbl_random_note.setText(self._random_note())
+        self.btn_start.setText(self._start_text())
+        self.changed.emit()
 
     def _pasted_hint(self):
         return '粘贴的文本会留到下一次打开。' if self._opponent_shown else '联机时队伍会原样发给服务器。'
@@ -767,6 +776,13 @@ class TeamSelectionDialog(QDialog):
         if self._opponent_shown:
             return '开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。'
         return '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。'
+
+    def _start_text(self):
+        """What Start says: online the battle is not started here but waited for on the server."""
+        if not self._embedded:
+            return '开始对战  →' if self._choose_opponent else '确定'
+        return '开始对战  →' if self._opponent_shown else '进入联机  →'
+
 
     def choose(self, mode):
         """Show the page of ``mode`` ('file', 'paste', 'preset' or 'random')."""
@@ -909,6 +925,7 @@ class TeamSelectionDialog(QDialog):
         self.model.set_favourites(self._favourites)
         self._settings.setValue('browser/favourites', sorted(self._favourites))
         self._settings.sync()
+        self._signature = self._settings_signature()
         self._update_actions()
         self.changed.emit()
 
@@ -1307,8 +1324,47 @@ class TeamSelectionDialog(QDialog):
             del self._recent[self.RECENT_KEPT:]
             s.setValue('browser/recent', self._recent)
         s.sync()
+        self._signature = self._settings_signature()
+
+    def _settings_signature(self):
+        """What the settings hold for the keys of ``REMEMBERED``, to tell whether another
+        dialog changed them since this one last read or wrote them."""
+        return tuple(self._settings.value(key, None) for key in self.REMEMBERED)
+
+    def reload_settings(self):
+        """Read the settings again: the dialog the battle window opens for a rematch keeps its
+        choice where this one reads it, so the lobby's page may be behind when the lobby is
+        back.  Nothing is done while they are as this dialog last read or wrote them; then the
+        choice is restored as it was when the dialog was built, the search and the tag cleared
+        (they could hide the team that was kept), the team drawn at random kept.  Returns
+        whether the dialog was made over."""
+        self._settings.sync()
+        signature = self._settings_signature()
+        if signature == self._signature:
+            return False
+        self._signature = signature
+        building, self._building = self._building, True
+        changed_by_restore = [self.combo_tier, self.combo_sort, self.txt_paste]
+        if self.combo_opponent is not None:
+            changed_by_restore.append(self.combo_opponent)
+        for widget in changed_by_restore:
+            widget.blockSignals(True)          # the restore sets everything itself
+        try:
+            self._hide_detail()
+            self.clear_filter()
+            self._restore()
+        finally:
+            for widget in changed_by_restore:
+                widget.blockSignals(False)
+            self._building = building
+        self._refresh(force=True)
+        self._update_actions()
+        self.changed.emit()
+        return True
 
     def _restore(self):
+        """The last choice from the settings.  Made to be made again (``reload_settings``):
+        what is not kept there any more is taken off the dialog."""
         s = self._settings
         # the tier comes first: the presets on offer depend on it
         try:
@@ -1338,13 +1394,14 @@ class TeamSelectionDialog(QDialog):
             last = 'preset' if self._preset_ids else 'random'
 
         path = s.value('team/file', '', type=str)
-        if path and os.path.isfile(path):
-            self._file_path = path
-            self.lbl_file.setText(path)
+        self._file_path = path if path and os.path.isfile(path) else None
+        self.lbl_file.setText(self._file_path if self._file_path is not None else '还没有选择文件。')
 
         pasted = s.value('team/pasted', '', type=str)
         if pasted:
             self.txt_paste.setPlainText(pasted)
+        else:
+            self.txt_paste.clear()
 
         if self.combo_opponent is not None:
             level = s.value('opponent/level', '', type=str)

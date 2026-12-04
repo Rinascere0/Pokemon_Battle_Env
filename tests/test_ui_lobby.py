@@ -1,26 +1,34 @@
 # -*- coding: utf-8 -*-
-"""Tests for the lobby (docs/plans/LOBBY_DESIGN.md, stage 1): the window ``python run.py`` opens.
+"""Tests for the lobby (docs/LOBBY.md): the window ``python run.py``
+opens.
 
 What is checked, offscreen: its layout at the design's size and at the least size; that the
 quick area of the sidebar and the battle centre (the setup dialog embedded as a page) are one
 set-up, each side following the other; that both Start buttons start the same battle, with real
 threads, and that closing the battle window brings the lobby back; the replay; and ``run.py``.
+Also: online play from the lobby (the login, the window that connects with the lobby's team,
+two lobbies that meet on the real game server and play); that a battle is started once at a
+time; the order Tab goes through the sidebar in; and that the battle centre reads the settings
+again when the lobby is back, if a rematch changed them.
 The dialog as a page is in ``tests/test_ui_setup.py`` (``EmbeddedDialogTests``).
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
 import contextlib
+import faulthandler
 import io
 import os
 import platform
 import shutil
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QRect, QSettings, Qt, qVersion
+from PyQt5.QtCore import QRect, QSettings, Qt, QTimer, qVersion
+from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
@@ -32,11 +40,13 @@ import ui.lobby as lobby_mod
 from main import setup_theme
 from lib.read_team import TIERS, list_preset_team_ids
 from main.client import Client
+from main.login_diag import LoginDialog
 from main.player import RandomPlayer
 from main.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
 from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
 from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team
+from tests.test_web_server import _FakeRedis, _free_port, _qt_messages, _until, _FROM_ANOTHER_THREAD
 from ui.lobby import BattleWindow, LobbyWindow
 
 TEAM_ROLE = lobby_mod.TEAM_ROLE
@@ -266,7 +276,7 @@ class LobbyLayoutTests(LobbyCase):
 
 
 class QuickAreaTests(LobbyCase):
-    """The sidebar and the battle centre are one set-up (docs/plans/LOBBY_DESIGN.md, section 7)."""
+    """The sidebar and the battle centre are one set-up (docs/LOBBY.md, section 2)."""
 
     def test_another_tier_in_the_sidebar_is_the_dialog_s(self):
         lobby = self.lobby()
@@ -515,6 +525,421 @@ class StartTests(LobbyCase):
         window.close()
         self.assertTrue(lobby.isVisible())
         self.assertIsNone(lobby.battle_window)
+
+class OnlineTests(LobbyCase):
+    """Online play from the lobby: the 联机 PVP segment, the login, and the battle window that
+    connects with the lobby's team (docs/LOBBY.md, sections 2 and 3)."""
+
+    def login_as(self, name, host='127.0.0.1', port='12345'):
+        """The login dialog, when the lobby opens it, is closed as somebody who typed these
+        would close it."""
+        def typed_in():
+            dialog = QApplication.activeModalWidget()
+            self.assertIsInstance(dialog, LoginDialog)
+            dialog.username_edit.setText(name)
+            dialog.password_edit.setText('pw')
+            dialog.host_edit.setText(host)
+            dialog.port_edit.setText(port)
+            dialog.accept()
+        QTimer.singleShot(0, typed_in)
+
+    def cancelled(self):
+        QTimer.singleShot(0, lambda: QApplication.activeModalWidget().reject())
+
+    def login_windows(self):
+        return [window for window in self.app.topLevelWidgets()
+                if isinstance(window, LoginDialog) and window.isVisible()]
+
+    @quiet
+    def test_the_online_segment_takes_the_opponent_off_and_start_goes_online(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        self.assertEqual((lobby.mode, lobby.launch_state), ('pve', 'idle'))
+        self.assertTrue(lobby.btn_pvp.isEnabled())
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        self.assertEqual((lobby.mode, lobby.btn_pvp.isChecked(), lobby.btn_pve.isChecked()), ('pvp', True, False))
+        for widget in (d.lbl_ai_section, d.combo_opponent, d.lbl_ai_note, d.lbl_rule_ai):
+            self.assertTrue(widget.isHidden(), widget)               # online the opponent is a person
+        self.assertIsNone(d.ai_level())
+        self.assertEqual((lobby.btn_start.text(), d.btn_start.text()), ('进入联机', '进入联机  →'))
+        self.assertEqual(chips(lobby), ['登录后由服务器配对'])
+        d.combo_opponent.setCurrentIndex(d.combo_opponent.findData('smart'))   # not on offer: the quick area says nothing of it
+        self.assertEqual(chips(lobby), ['登录后由服务器配对'])
+        tid = d.shown_preset()
+        with patch.object(lobby, 'open_online') as online, patch.object(lobby, 'open_local') as local:
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+            online.assert_called_once_with(BattleSetup(team=TeamChoice(mode='preset', preset_id=tid, tier='ou'), ai_level=None))
+            local.assert_not_called()
+        with self.assertRaises(ValueError):
+            lobby.set_mode('pvepvp')
+        QTest.mouseClick(lobby.btn_pve, Qt.LeftButton)                # back against the computer
+        self.assertEqual((lobby.mode, lobby.btn_pve.isChecked()), ('pve', True))
+        for widget in (d.lbl_ai_section, d.combo_opponent, d.lbl_ai_note, d.lbl_rule_ai):
+            self.assertFalse(widget.isHidden(), widget)
+        self.assertEqual(d.ai_level(), 'smart')
+        self.assertEqual((lobby.btn_start.text(), d.btn_start.text()), ('开始对战', '开始对战  →'))
+        self.assertEqual(chips(lobby), ['对手 Smart（默认 Genius）'])
+
+    @quiet
+    def test_a_cancelled_login_leaves_the_lobby_as_it_was(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        ou = list_preset_team_ids('ou')
+        d.select_preset(ou[5])
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        before = (d.tier(), d.source(), d.shown_preset(), d.combo_opponent.currentData(), chosen(lobby))
+        self.cancelled()
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('idle', True, None))
+        self.assertEqual((d.tier(), d.source(), d.shown_preset(), d.combo_opponent.currentData(), chosen(lobby)), before)
+        self.assertEqual((lobby.mode, lobby.page), ('pvp', 'home'))
+        self.assertEqual((d.can_submit(), lobby.btn_start.isEnabled(), d.btn_start.isEnabled()), (True, True, True))
+        self.assertEqual(self.login_windows(), [])                    # the dialog is gone
+
+    @quiet
+    def test_going_online_opens_the_window_that_connects_with_the_lobby_s_team(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        ou = list_preset_team_ids('ou')
+        d.select_preset(ou[7])
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        port = _free_port()                                           # nothing listens there
+        self.login_as('alice', port=str(port))
+        QTest.mouseClick(d.btn_start, Qt.LeftButton)                  # the battle centre's Start goes online too
+        window = lobby.battle_window
+        self.assertIsInstance(window, BattleWindow)
+        self.assertEqual((window.uid, window.online, window.replay_only), (0, True, False))
+        client = window.client
+        team = TeamChoice(mode='preset', preset_id=ou[7], tier='ou')
+        self.assertEqual((client.team_wire_payload, client.username, client.password),
+                         (team.to_wire(), 'alice', 'pw'))
+        self.assertEqual((lobby.launch_state, lobby.isVisible()), ('in_battle', False))
+        self.assertEqual((window.connect_button.text(), window.connect_button.isEnabled(),
+                          window.connect_button.isVisible()), ('Connecting...', False, True))
+        self.assertTrue(_until(lambda: 'Connection refused' in window.log.toPlainText(), 10, self.app.processEvents))
+        # why the server cannot be reached is said where the window's own Connect says it
+        self.assertEqual((window.connect_button.text(), window.connect_button.isEnabled()), ('Connect', True))
+        window.close()
+        self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('idle', True, None))
+        self.assertEqual((chosen(lobby), lobby.btn_start.text(), lobby.btn_start.isEnabled()),
+                         (('preset', ou[7]), '进入联机', True))
+
+    @quiet
+    def test_no_second_battle_is_started_while_the_login_is_asked_for(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        asked = []
+
+        class PressedMeanwhile(LoginDialog):
+            def exec_(self):
+                asked.append(self)
+                lobby._start()                                        # the quick area's Start, again
+                QTest.mouseClick(d.btn_start, Qt.LeftButton)          # and the battle centre's
+                d.submit()
+                return 0                                              # cancelled in the end
+        with patch.object(lobby_mod, 'LoginDialog', PressedMeanwhile):
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertEqual(len(asked), 1)
+        self.assertEqual((lobby.launch_state, lobby.battle_window, lobby.isVisible()), ('idle', None, True))
+        self.assertEqual((lobby.btn_start.isEnabled(), d.btn_start.isEnabled()), (True, True))
+        self.assertEqual(self.login_windows(), [])
+
+    @quiet
+    def test_no_second_battle_is_started_while_one_is_being_started(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        with patch.object(lobby, 'open_local') as start:              # a start that is not over
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+            self.assertEqual(lobby.launch_state, 'starting')
+            self.assertEqual((lobby.btn_start.isEnabled(), d.btn_start.isEnabled()), (False, False))
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+            QTest.mouseClick(d.btn_start, Qt.LeftButton)
+            start.assert_called_once()
+        lobby.launch_state = 'in_battle'
+        QTest.mouseClick(d.btn_start, Qt.LeftButton)                  # taken already: one dialog, one set-up
+        start.assert_called_once()
+
+    @quiet
+    def test_a_connection_that_cannot_be_asked_for_leaves_the_lobby_with_the_reason(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        self.login_as('alice')
+        with patch.object(Client, 'connect_to_server', side_effect=OSError('no route to host')):
+            QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('failed', True, None))
+        self.assertEqual(chips(lobby), ['开局失败（OSError: no route to host）', '登录后由服务器配对'])
+        self.assertEqual((lobby.btn_start.text(), lobby.btn_start.isEnabled(), d.btn_start.isEnabled()),
+                         ('进入联机', True, True))                    # it may be tried again
+        self.assertEqual(d.source(), 'preset')
+        QTest.mouseClick(lobby.btn_pve, Qt.LeftButton)                # the reason goes with the next change
+        self.assertEqual((lobby.launch_state, chips(lobby)), ('idle', []))
+
+    @quiet
+    def test_while_a_battle_is_on_no_second_one_is_started_and_the_lobby_says_when_it_is_over(self):
+        lobby = self.lobby()
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        self.assertEqual((lobby.launch_state, lobby.isVisible()), ('in_battle', False))
+        window = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        lobby._start()                                                # the lobby is out of sight: by hand, then
+        QTest.mouseClick(lobby.setup.btn_start, Qt.LeftButton)
+        self.assertIs(lobby.battle_window, window)
+        self.assertFalse(lobby.setup.btn_start.isEnabled())
+        window = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        window.close()
+        self.assertEqual(lobby.launch_state, 'idle')
+
+
+class OnTheServerTests(LobbyCase):
+    """Two lobbies on the real game server (``main/server.py``), with a stand-in for Redis
+    behind it: each goes online from its Start, they are paired, the leads are asked for and
+    given, a few turns are played, and one gives up.  Nothing here needs half a minute."""
+
+    WATCHDOG = 180
+
+    def setUp(self):
+        import main.server as server_mod
+        from PyQt5.QtCore import qInstallMessageHandler
+        from PyQt5.QtNetwork import QHostAddress
+        from main.game import Game
+        from main.server import Server
+        super().setUp()
+        qInstallMessageHandler(_qt_messages)                          # as the tests of the page's server do
+        self.addCleanup(qInstallMessageHandler, None)
+        _FROM_ANOTHER_THREAD.clear()
+        faulthandler.dump_traceback_later(self.WATCHDOG, exit=True)
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+        silent = contextlib.redirect_stdout(io.StringIO())
+        silent.__enter__()
+        self.addCleanup(silent.__exit__, None, None, None)
+        self.redis = _FakeRedis()
+        real_game = Game
+
+        def quick_game(*args, **kwargs):
+            game = real_game(*args, **kwargs)
+            game.log.set_latency(0)
+            return game
+        patcher = patch.object(server_mod, 'Game', quick_game)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.server = Server()
+        self.server.connect_redis('127.0.0.1', self.redis.port)
+        self.assertTrue(self.server.listen(QHostAddress.Any, 0))
+        self.port = self.server.serverPort()
+        self.addCleanup(self.stop_server)
+
+    def stop_server(self):
+        for lobby in self.lobbies:                                    # whatever failed: no line is left open
+            if lobby._battle is not None:
+                lobby._battle[0].socket.abort()
+        self.pump_until(lambda: not self.server.online_users)
+        self.server.close()
+        self.server.flush_server()                                    # what 停止服务器 does
+        for game in list(self.server.game_temp.values()):
+            game.thread.join(10)
+        self.redis.stop()
+        self.app.processEvents()
+        self.assertEqual(dict(_FROM_ANOTHER_THREAD), {}, 'a socket of a client was used from another thread')
+
+    def pump_until(self, condition, timeout=15.0):
+        """The game server works on the Qt event loop: run it until ``condition`` holds."""
+        self.assertTrue(_until(condition, timeout, self.app.processEvents), 'the game server did not come that far')
+
+    def go_online(self, lobby, name):
+        def typed_in():
+            dialog = QApplication.activeModalWidget()
+            self.assertIsInstance(dialog, LoginDialog)
+            dialog.username_edit.setText(name)
+            dialog.password_edit.setText('pw')
+            dialog.host_edit.setText('127.0.0.1')
+            dialog.port_edit.setText(str(self.port))
+            dialog.accept()
+        QTimer.singleShot(0, typed_in)
+        QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+
+    @quiet
+    def test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up(self):
+        from lib.const import Signal
+        from main.client_ui import Client_UI
+        from tests.test_web_server import ASK, _pick
+        alice, bob = self.lobby(), self.lobby()
+        self.go_online(alice, 'alice')
+        self.go_online(bob, 'bob')
+        windows = [lobby.battle_window for lobby in (alice, bob)]
+        self.assertEqual([(window.online, lobby.launch_state, lobby.isVisible()) for window, lobby in zip(windows, (alice, bob))],
+                         [(True, 'in_battle', False)] * 2)
+        self.pump_until(lambda: sorted(self.server.online_users) == ['alice', 'bob'])   # both logged in
+        self.assertTrue(all(window.client.socket.state() == QTcpSocket.ConnectedState for window in windows))
+        # what each window is asked, as it is asked it (the states arrive several to a reading:
+        # the window keeps the last request it was given, so each one is caught as it comes)
+        asked = [[], []]
+        for window, mine in zip(windows, asked):
+            def ask(state, action_required=None, window=window, mine=mine):
+                if action_required in ASK:
+                    mine.append((state, action_required))
+                return Client_UI.update(window, state, action_required)
+            window.update = ask
+        answered = [0, 0]
+        end = time.time() + 60
+        while sum(answered) < 12 and time.time() < end:              # the leads and five turns
+            self.app.processEvents()
+            for at, window in enumerate(windows):
+                if sum(answered) >= 12:
+                    break
+                if len(asked[at]) <= answered[at]:
+                    continue
+                state, required = asked[at][answered[at]]
+                if answered[at] == 0:
+                    self.assertEqual((required, state['round']), (Signal.Switch, 0))   # the lead is asked for first
+                pick = _pick(state, required)
+                window.client.send_action(pick['type'], pick['item'])
+                answered[at] += 1
+        self.assertEqual(answered, [6, 6], 'the seats were not asked that often')
+        leads = [mine[0][0] for mine in asked]
+        for mine, foe in ((0, 1), (1, 0)):                            # each sees the other's team as the foe's
+            self.assertEqual([p['name'] for p in leads[mine]['foe_team']['pkms']],
+                             [p['name'] for p in leads[foe]['my_team']['pkms']])
+        windows[0].client.request_surrender()
+        self.pump_until(lambda: all(window._battle_over for window in windows), 30)
+        self.assertEqual([window._last_loser for window in windows], ['alice', 'alice'])
+        self.pump_until(lambda: 'log:1' in self.redis.strings and not self.server.games)
+        # closing the windows: each lobby is back, and may start again
+        for lobby, window in zip((alice, bob), windows):
+            window.close()
+            self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.battle_window), ('idle', True, None))
+            self.assertTrue(lobby.btn_start.isEnabled())
+        self.assertEqual(dict((name, hashes['win']) for name, hashes in self.redis.hashes.items() if name.startswith('user:')),
+                         {'user:alice': '0', 'user:bob': '1'})
+
+
+class TabOrderTests(LobbyCase):
+    """Tab goes through the sidebar from top to bottom, as the widgets are seen: the icon that
+    unfolds it, the quick area, the rows of the navigation, the fold; then on into the page.
+    Nothing sets that order: the sidebar's widgets are reached in the order they were made in,
+    which is the order they are seen in.  These cases keep it so when the building is changed."""
+
+    def tab_chain(self, lobby):
+        """What Tab reaches from the lobby's first widget of the sidebar round to it: the
+        lobby's own by name, the battle centre's as one 'set-up'."""
+        names = {'rail': lobby.btn_rail, 'pve': lobby.btn_pve, 'pvp': lobby.btn_pvp, 'tier': lobby.quick_tier,
+                 'team': lobby.quick_team, 'start': lobby.btn_start, 'more': lobby.btn_more, 'home': lobby.nav_home,
+                 'center': lobby.nav_center, 'replay': lobby.nav_replay, 'fold': lobby.btn_collapse}
+        by_id = dict((id(widget), name) for name, widget in names.items())
+        reached, widget, guard = [], lobby.btn_rail, 0
+        while True:
+            guard += 1
+            self.assertLess(guard, 2000)
+            if widget.focusPolicy() != Qt.NoFocus and widget.isVisible():
+                place = by_id.get(id(widget), 'set-up' if lobby.setup.isAncestorOf(widget) else type(widget).__name__)
+                if place != 'set-up' or not reached or reached[-1] != 'set-up':
+                    reached.append(place)
+            widget = widget.nextInFocusChain()
+            if widget is lobby.btn_rail:
+                break                                 # round: the order is a cycle
+        return reached
+
+    def test_unfolded_on_the_lobby_page(self):
+        lobby = self.lobby()
+        self.assertEqual(self.tab_chain(lobby), ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center', 'replay', 'fold'])
+
+    def test_folded_into_the_icon_bar(self):
+        lobby = self.lobby()
+        lobby.set_collapsed(True)
+        self.settle()
+        self.assertEqual(self.tab_chain(lobby), ['rail', 'home', 'center', 'replay', 'fold'])
+
+    def test_on_into_the_battle_centre(self):
+        lobby = self.lobby()
+        QTest.mouseClick(lobby.nav_center, Qt.LeftButton)
+        self.assertEqual(self.tab_chain(lobby),
+                         ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center', 'replay', 'fold', 'set-up'])
+        # the first of the set-up that is reached is the first of its own order
+        widget = lobby.btn_collapse
+        while not lobby.setup.isAncestorOf(widget) or widget.focusPolicy() == Qt.NoFocus or not widget.isVisible():
+            widget = widget.nextInFocusChain()
+        self.assertIs(widget, lobby.setup.combo_tier)
+        lobby.set_collapsed(True)
+        self.settle()
+        self.assertEqual(self.tab_chain(lobby)[:5], ['rail', 'home', 'center', 'replay', 'fold'])
+        self.assertEqual(self.tab_chain(lobby)[-1], 'set-up')
+
+
+class ComingBackTests(LobbyCase):
+    """Back in the lobby, the battle centre reads the settings again: the dialog the battle
+    window opens for a rematch keeps its choice where the lobby's reads it.  Nothing is read
+    again while they are as this dialog last read or wrote them."""
+
+    def rematch_dialog(self):
+        """The dialog the battle window opens for a rematch: a window's, on the same settings."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            return TeamSelectionDialog(choose_opponent=True,
+                                       settings=QSettings(self.setup_settings.fileName(), QSettings.IniFormat))
+
+    @quiet
+    def test_back_from_a_battle_the_dialog_reads_what_a_rematch_kept(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        ubers = list_preset_team_ids('ubers')
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        window = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        rematch = self.rematch_dialog()
+        self.addCleanup(rematch.done, 0)
+        rematch.combo_tier.setCurrentIndex(rematch.combo_tier.findData('ubers'))
+        rematch.select_preset(ubers[-1])
+        rematch.combo_opponent.setCurrentIndex(rematch.combo_opponent.findData('alpha'))
+        rematch._on_ok()                                              # accepted: its choice is kept
+        window.close()                                                # the lobby is back
+        self.assertEqual((d.tier(), d.source(), d.shown_preset(), d.ai_level()), ('ubers', 'preset', ubers[-1], 'alpha'))
+        self.assertEqual((d.combo_tier.currentData(), d.lbl_rule_tier.text(), d.lbl_rule_ai.text()),
+                         ('ubers', '分级 Ubers', '对手 Alpha'))
+        # the quick area shows the dialog as it is now
+        self.assertEqual((lobby.quick_tier.currentData(), chosen(lobby)), ('ubers', ('preset', ubers[-1])))
+        self.assertEqual(lobby._team_menu()[-2], (('random', None), '随机队伍（Ubers）'))
+        self.assertEqual(chips(lobby), ['对手 Alpha（默认 Genius）'])
+        self.assertEqual((lobby.btn_start.isEnabled(), d.btn_start.isEnabled()), (True, True))
+
+    @quiet
+    def test_nothing_is_read_again_while_the_settings_are_as_they_were(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        d.choose('random')
+        d.redraw_random()
+        d.choose('preset')
+        ou = list_preset_team_ids('ou')
+        d.toggle_favourite(ou[9])                                     # this dialog writes the settings itself
+        d.search.setText('Mawile')
+        self.assertEqual(d.shown_preset(), ou[2])                     # what the search leaves
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        window = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        window.close()                                                # back: nothing else wrote the settings
+        self.assertEqual((d.search.text(), d.shown_preset(), ou[9] in d.favourite_ids()), ('Mawile', ou[2], True))
+        self.assertFalse(d.reload_settings())
+        rematch = self.rematch_dialog()                               # a rematch that changed nothing
+        self.addCleanup(rematch.done, 0)
+        rematch._on_ok()
+        self.assertFalse(d.reload_settings())                         # the same choice is no change
+
+    def test_what_is_no_longer_kept_is_taken_off_the_dialog(self):
+        lobby = self.lobby()
+        d = lobby.setup
+        d.choose('paste')
+        d.txt_paste.setPlainText(SAMPLE_TEXT)
+        d.submit()
+        for key in ('team/pasted', 'team/file', 'team/mode', 'opponent/level'):   # as settings from before, or cleared
+            self.setup_settings.remove(key)
+        self.setup_settings.sync()
+        self.assertTrue(d.reload_settings())
+        self.assertEqual((d.pasted_text(), d.source(), d.file_path), ('', 'preset', None))
+        self.assertEqual(d.check.status, STATUS_VALID)
+        self.assertEqual(d.ai_level(), 'genius')
+        self.assertEqual(chosen(lobby), ('preset', d.shown_preset()))
+
 
 
 class EntryPointTests(unittest.TestCase):

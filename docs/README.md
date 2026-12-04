@@ -8,7 +8,8 @@
 | [`MILESTONES.md`](MILESTONES.md) | 里程碑：项目走到了哪几步，一个体系达到可用的时候记一条 |
 | [`PENDING_ISSUES.md`](PENDING_ISSUES.md) | 发现了、能复现、还没有修的问题：会崩溃的、规则错误、AI、接口与工程 |
 | [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
-| [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
+| [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个大厅和对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
+| [`LOBBY.md`](LOBBY.md) | 大厅：桌面客户端和网页客户端打开时先看到的界面。布局和尺寸、快捷区和对战中心怎么是同一份配置、三个入口和开局的状态、定下来的做法和原因、代码在哪、改它的时候要验证什么（做的时候量到的几件坑也在里面） |
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
@@ -19,9 +20,8 @@
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
-| [`plans/LOBBY_DESIGN.md`](plans/LOBBY_DESIGN.md) | 大厅方案（2026-12-03，参考仓库外的 `~/pkm/lobby_design`）：`python run.py` 打开的是大厅（顶栏、侧栏、主工作区、状态栏），不再问终端菜单；侧栏的快捷对战和内嵌成"对战中心"一页的现有设置对话框共用一份配置；对局照旧开在独立的对战窗口里，关掉回到大厅；导航只有大厅、对战中心、回放三项；网页的菜单换成同一套，手机上另有排法。六张设计图、和参考不一样的地方及理由、三个阶段和各自的验收标准、探针的数字（对话框和对战窗口能不能内嵌，关掉最后一个窗口 Qt 会不会退出）。四件待定的事已定；阶段 1（桌面预览：`python run.py` 开大厅，人机对战能开能回来）已实现，逐条的验收记录和实现时量到的几件坑都在里面；网页是阶段 2 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
-| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的；[`lobby/`](assets/images/lobby/) 是大厅方案（[`plans/LOBBY_DESIGN.md`](plans/LOBBY_DESIGN.md)）的六张设计图 |
+| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的；`lobby_home.jpg`、`lobby_center.jpg` 是大厅和它的对战中心（README 里用的两张；离屏渲染，1440×900，字体和 Windows 上的不完全一样） |
 
 ## 约定
 

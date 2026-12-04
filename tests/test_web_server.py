@@ -712,8 +712,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(headers['x-content-type-options'], 'nosniff')
         self.assertEqual(headers.get('content-encoding'), None)
         text = body.decode('utf-8')
-        for piece in ('<title>Pokémon Battle Env</title>', 'id="window"', 'id="menu"', '<script src="app.js">',
-                      '<script src="setup.js">', '<link rel="stylesheet" href="setup.css">',
+        for piece in ('<title>Pokémon Battle Env</title>', 'id="window"', 'id="lobby"', '<script src="app.js">',
+                      '<script src="setup.js">', '<script src="lobby.js">', '<link rel="stylesheet" href="setup.css">',
+                      '<link rel="stylesheet" href="lobby.css">',
                       'id="pkm_switch_5"', 'id="log_view"'):
             self.assertIn(piece, text)
         self.assertEqual(len(body), int(headers['content-length']))
@@ -729,10 +730,11 @@ class PageTests(unittest.TestCase):
 
     def test_its_files_and_what_is_not_one(self):
         for name, kind in (('client.css', 'text/css'), ('dialogs.css', 'text/css'), ('setup.css', 'text/css'),
+                           ('lobby.css', 'text/css'),
                            ('pbe.js', 'application/javascript'), ('format.js', 'application/javascript'),
                            ('battle.js', 'application/javascript'), ('dialogs.js', 'application/javascript'),
                            ('net.js', 'application/javascript'), ('setup.js', 'application/javascript'),
-                           ('app.js', 'application/javascript'),
+                           ('lobby.js', 'application/javascript'), ('app.js', 'application/javascript'),
                            ('index.html', 'text/html')):
             status, headers, body = _http(self.port, '/' + name)
             self.assertEqual(status, 200, name)

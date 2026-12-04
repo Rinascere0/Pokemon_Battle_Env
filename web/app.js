@@ -1,10 +1,10 @@
-/* Starting the page: the mode menu of run.py, then one battle window for the mode chosen,
-   as run_client_1p, run_client_online and run_client_replay open one in main/client.py. */
+/* Starting the page: the lobby (lobby.js), and from it one battle window for what was started
+   there, as run_client_lobby, run_client_online and run_client_replay open one in main/client.py. */
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util;
   var doc = root.document;
-  var app = PBE.app = {ui: null, client: null};
+  var app = PBE.app = {ui: null, client: null, lobby: null};
 
   function byId(id) {
     return doc.getElementById(id);
@@ -24,6 +24,7 @@
     if (html.getAttribute('data-layout') !== layout) {
       html.setAttribute('data-layout', layout);
       if (app.ui && app.ui.relayout) app.ui.relayout();
+      if (app.lobby) app.lobby.layout(layout !== 'desktop');
     }
     if (layout !== 'desktop') {                 // not scaled: laid out to the screen instead
       byId('window').style.transform = '';
@@ -38,34 +39,62 @@
     return doc.documentElement.getAttribute('data-layout') !== 'desktop';
   };
 
-  function show_menu() {
-    byId('stage').classList.add('hidden');
-    byId('menu').classList.remove('hidden');
-    doc.title = 'Pokémon Battle Env';
+  function show_lobby() {
+    // the lobby, with no window over it
     app.ui = null;
     app.client = null;
+    app.lobby.show();
   }
 
-  function start(mode) {
-    var client = new PBE.Client(mode === '1' ? 1 : 0);
-    app.client = client;
-    if (mode === '1') {
-      // The window asks for the setup first (team, opponent) and then starts the battle
-      // with what was chosen; the game does not exist until then.
-      var ui = new PBE.ClientUI(client, 1, false, false);
-      app.ui = ui;
-      ui.ask_battle_setup().then(function (setup) {
-        if (setup === null) {                 // the setup was cancelled and the window closed
-          ui.close();
-          show_menu();
+  function leave_battle() {
+    // 返回大厅: the battle window is closed, as the desktop client's is (the battle on the
+    // server is stopped with it, the line to the game server closed), and the lobby is back
+    if (!app.ui) return;
+    app.ui._cancel_replay();
+    app.ui.close();
+    app.lobby.back();                         // the set-up may be started from again
+    show_lobby();
+  }
+  app.leave_battle = leave_battle;
+
+  function start(mode, setup) {
+    // What the lobby starts (lobby.js): '1' a battle against the computer from the lobby's
+    // set-up (the team, the opponent's level); '2' online with its team, asked first where to
+    // log in; '3' the replay window.  Each ends by telling the lobby: gone (the window is up),
+    // back (none was opened) or failed (the battle could not be started).
+    function open_window(info) {
+      var client = new PBE.Client(mode === '1' ? 1 : 0);
+      app.client = client;
+      try {
+        if (mode === '1') {
+          // The team and the opponent come from the lobby: the game does not exist until now.
+          app.ui = new PBE.ClientUI(client, 1, false, false);
+          app.ui.apply_setup(setup);
+        } else if (mode === '2') {
+          app.ui = new PBE.ClientUI(client, 0, true, false);
+          app.ui.go_online(setup.team, info);   // online the opponent is a person: there is no level to choose
+        } else {
+          app.ui = new PBE.ClientUI(client, 0, false, true);
+        }
+      } catch (error) {
+        if (app.ui) app.ui.close();
+        app.ui = null;
+        app.client = null;
+        app.lobby.failed(error);
+        return;
+      }
+      app.lobby.gone();
+    }
+    if (mode === '2') {
+      PBE.dialogs.login().then(function (login) {
+        if (login === null) {                 // the login was cancelled: the lobby is as it was
+          app.lobby.back();
           return;
         }
-        ui.apply_setup(setup);
+        open_window(login);
       });
-    } else if (mode === '2') {
-      app.ui = new PBE.ClientUI(client, 0, true, false);
     } else {
-      app.ui = new PBE.ClientUI(client, 0, false, true);
+      open_window(null);
     }
   }
 
@@ -78,31 +107,16 @@
     });
   }
 
-  function menu_ready() {
+  function page_ready() {
     U.initTooltips(doc);
     root.addEventListener('resize', fit);
     // closing the tab is closing the window: the battle on the server is stopped with it
     root.addEventListener('beforeunload', function () {
       if (app.client) app.client.shutdown();
     });
-    byId('menu').addEventListener('click', function (event) {
-      var picked = event.target.closest ? event.target.closest('.mode') : null;
-      if (picked && !picked.disabled) start(picked.getAttribute('data-mode'));
-    });
-    doc.addEventListener('keydown', function (event) {
-      var typed = event.key;
-      if (byId('menu').classList.contains('hidden') || '123'.indexOf(typed) < 0 ||
-          event.ctrlKey || event.altKey || event.metaKey) {
-        return;
-      }
-      start(typed);
-    });
-    if (PBE.config.game === null) {
-      var online = byId('menu').querySelector('[data-mode="2"]');
-      online.disabled = true;
-      online.title = 'Online play is not running on this server.';
-    }
-    show_menu();
+    app.lobby = PBE.lobby.open({config: PBE.config, start: start});
+    fit();                                     // says which layout the screen gets, and tells the lobby
+    show_lobby();
   }
 
   // The tables the page starts from: what it takes from this repository (the tiers and the
@@ -115,11 +129,9 @@
     // what the client reads from lib/const.py: the names of the stats and of the weathers
     PBE.format.configure({upperStat: PBE.config.upper_stat, weatherNames: PBE.config.weather_names});
     install_font_sizes();
-    menu_ready();
+    page_ready();
   }, function (error) {
-    byId('menu').classList.remove('hidden');
-    byId('menu-key').textContent = '';
-    var prompt = byId('menu-key').parentNode;
-    prompt.textContent = 'The server did not answer (' + error + '). Reload the page.';
+    // the lobby stays as the page has it, with nothing to start from: the status bar says why
+    PBE.lobby.load_failed(error);
   });
 })(typeof window !== 'undefined' ? window : globalThis);

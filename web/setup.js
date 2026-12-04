@@ -13,7 +13,14 @@
    wording of the status line, the drawn icons) is a plain function here, so tests can run it
    under node.  The team itself is parsed and checked on the server (POST api/team/preview) by
    the function the desktop dialog calls, main.team_preview.check_team: the page decides
-   nothing about the rules.  dialogs.js opens the dialog itself. */
+   nothing about the rules.  dialogs.js opens the dialog itself.
+
+   As a page of the lobby (lobby.js) the set-up is built into a given element instead
+   (team_setup({embedded: true, container})), as the desktop's is embedded in ui/lobby.py: it
+   has no title bar and no Cancel, Start does not close anything but hands the set-up out, the
+   opponent is on offer by the lobby's mode, and it says what changed.  What is handed back
+   then is read by the lobby through the names the desktop's dialog has (state, show_opponent,
+   rearm, reload_settings). */
 (function (root) {
   'use strict';
   var PBE = root.PBE = root.PBE || {};
@@ -41,7 +48,7 @@
     text: '#E6EBF4', muted: '#96A2B5', hover: '#304057', success: '#64C69A', warning: '#E2BE68',
     danger: '#DC7079', special: '#AD91E9', primary: '#3558D6',
     primary_hover: '#4568E8', primary_pressed: '#2F4CB8',
-    workspace: '#151F2E', selected: '#304467',       // the lobby's (ui/lobby.py on the desktop; the page's lobby is to come)
+    workspace: '#151F2E', selected: '#304467',       // the lobby's (ui/lobby.py, lobby.js)
   };
   var ON_TYPE_DARK = '#0E1118', ON_TYPE_LIGHT = '#F4F6FC';
 
@@ -127,6 +134,31 @@
     },
     lock: function (c) {
       return stroked(c, '<rect x="20" y="46" width="60" height="42" rx="8"/><path d="M67 35A17 23 0 0 0 33 35"/>');
+    },
+    // The lobby's (lobby.js; ui/lobby.py), on the 18-unit grid of its design
+    home: function (c) {
+      return stroked(c, '<polyline points="16.7,47.8 50,18.9 83.3,47.8"/>' +
+        '<polyline points="26.7,42.2 26.7,80 73.3,80 73.3,42.2"/>');
+    },
+    battle: function (c) {              // two swords crossed
+      return stroked(c, '<path d="M20 20L70 70M60 80L80 60M80 20L30 70M20 60L40 80"/>');
+    },
+    replay: function (c) {              // a ring open on the right, with an arrow and a play mark
+      return stroked(c, '<path d="M80.2 35.9A33.3 33.3 0 1 0 83.1 54.1"/>' +
+        '<polyline points="82.8,17.8 82.8,37.8 62.8,37.8"/>') +
+        filled(c, '<polygon points="42.2,35 62.8,50 42.2,65"/>');
+    },
+    bolt: function (c) {
+      return stroked(c, '<polygon points="54.4,14.4 25.6,55.6 47.2,55.6 44.4,85.6 74.4,44.4 52.2,44.4"/>');
+    },
+    chevrons: function (c) {            // fold (to the left)
+      return stroked(c, '<polyline points="57.8,26.7 34.4,50 57.8,73.3"/><polyline points="80,26.7 56.7,50 80,73.3"/>');
+    },
+    chevrons_right: function (c) {      // unfold
+      return stroked(c, '<polyline points="42.2,26.7 65.6,50 42.2,73.3"/><polyline points="20,26.7 43.3,50 20,73.3"/>');
+    },
+    chevron_right: function (c) {
+      return stroked(c, '<polyline points="38.9,25 63.9,50 38.9,75"/>');
     },
   };
 
@@ -229,12 +261,47 @@
     img.setAttribute('src', url);
   }
 
+  // ---- what depends on whether the opponent is on offer -------------------------------------
+  // It is against the computer (the 1p mode; the lobby's 人机 PVE) and is not online, where the
+  // server pairs the players and the opponent's team is not seen (TeamSelectionDialog:
+  // _pasted_hint, _random_note, _start_text).
+
+  function pastedHint(opponentShown) {
+    return opponentShown ? '粘贴的文本会留到下一次打开。' : '联机时队伍会原样发给服务器。';
+  }
+  function randomNote(opponentShown) {
+    return opponentShown ? '开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。'
+                         : '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。';
+  }
+  // Start: `embedded` is the page of the lobby; a window's dialog says one thing for good
+  function startText(opponentShown, chooseOpponent, embedded) {
+    if (embedded) return opponentShown ? '开始对战  →' : '进入联机  →';
+    return chooseOpponent ? '开始对战  →' : '确定';
+  }
+  function pad3(tid) {
+    return ('00' + tid).slice(-3);
+  }
+  // TeamSelectionDialog.preset_label: the number of a preset and the name the browser shows
+  // for it, as the lobby's menu of teams writes it
+  function presetLabel(preset) {
+    // A file name that gives no name shows as "Team #N" on a row of the browser (Preset.label);
+    // the lobby's menu says the number alone then, as preset_label does
+    var named = preset.label && preset.label !== 'Team #' + preset.tid;
+    return '#' + pad3(preset.tid) + (named ? ' ' + preset.label : '');
+  }
+  // the arrow a combo box has (ComboBox.paintEvent): the same one on the lobby's combos
+  var ARROW = '<svg width="9" height="7" viewBox="0 0 9 7" aria-hidden="true" focusable="false">' +
+    '<path d="M0.8 1.8L4.5 5.2L8.2 1.8" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+    'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
   PBE.setup = {
     TOKENS: TOKENS, MODES: MODES, SOURCE_ORDER: SOURCE_ORDER, SOURCE_LABELS: SOURCE_LABELS,
     SORT_LABELS: SORT_LABELS, EMPTY_HINTS: EMPTY_HINTS, CHECK_SCOPE: CHECK_SCOPE, STATS: STATS,
     token: token, contrast: contrast, typeColor: typeColor, textOn: textOn, icon: icon,
     tokensOf: tokensOf, matches: matches, order: order,
     invalidTitle: invalidTitle, statusOf: statusOf, setImage: setImage,
+    pastedHint: pastedHint, randomNote: randomNote, startText: startText, presetLabel: presetLabel,
+    comboArrow: function () { return ARROW; },
   };
 
   // ---- small things the dialog is built from ------------------------------------------------
@@ -287,16 +354,20 @@
 
   function team_setup(options) {
     options = options || {};
-    var choose_opponent = !!options.choose_opponent;
+    var embedded = !!options.embedded;          // a page of the lobby, not a dialog of its own
+    var lobby_page = null, handle = null;      // built into a page: that page, and what the lobby is handed
     var config = PBE.config, tiers = config.tiers, levels = config.ai_levels;
-    var allTags = config.preset_tags || [];
     var S = PBE.setup, T = S.token;
-    var hoverCapable = !(root.matchMedia && root.matchMedia('(hover: none)').matches);
 
-    return PBE.dialogs.open(choose_opponent ? '对战设置' : '选择队伍', function (body, dialog) {
+    var build = function (body, dialog) {
       dialog.box.classList.add('setup');
+      if (embedded) dialog.box.classList.add('setup-embedded');
 
       // ---- what is chosen (the fields of TeamSelectionDialog) ---------------------------
+      // The opponent's level is on offer against the computer, and in a page by the lobby's mode
+      var choose_opponent = !!options.choose_opponent || embedded;
+      var notify = options.changed || function () {}; // a page: the lobby draws its quick area again
+      var opponent_shown = choose_opponent;          // show_opponent: online it is not on offer
       var locked_tier = options.tier || null;        // the tier of a game decided before the dialog opened
       var file_name = null, file_text = null;
       var random_id = null, random_tier = null;
@@ -309,6 +380,8 @@
       var check_key = null, revision = 0;
       var setup = null;                              // what the dialog hands back, once it accepted
       var hover_slot = null, closed_slot = null, hover_timer = null, leave_timer = null;
+      var allTags = config.preset_tags || [];
+      var hoverCapable = !(root.matchMedia && root.matchMedia('(hover: none)').matches);
       var checked = {};                              // preset id → what the server said of it
       var shown_is_current = true;                   // whether what is shown is the team the source points at
 
@@ -330,6 +403,7 @@
       line('div', 'setup-title', choose_opponent ? '对战准备' : '选择队伍', titles);
       line('div', 'setup-subtitle', '一局只打一个分级：你和对手的队伍都从这里出', titles);
       line('div', 'gen-badge', 'GEN VII · USUM', header);
+      if (embedded) header.classList.add('hidden');   // a page: its head is the lobby's
 
       var scroll = el('div', 'setup-scroll', root_box);
       var columns = el('div', 'setup-body', scroll);
@@ -338,9 +412,6 @@
 
       // a combo box: the select on the theme's colours, with the arrow the theme draws itself
       // (ComboBox.paintEvent: the platform's arrow is dark and cannot be seen on the dark ground)
-      var ARROW = '<svg width="9" height="7" viewBox="0 0 9 7" aria-hidden="true" focusable="false">' +
-        '<path d="M0.8 1.8L4.5 5.2L8.2 1.8" fill="none" stroke="currentColor" stroke-width="1.6" ' +
-        'stroke-linecap="round" stroke-linejoin="round"/></svg>';
       function combo(parent, name) {
         var box = el('span', 'su-combo', parent);
         var select = el('select', '', box);
@@ -368,9 +439,9 @@
       line('span', 'field-value', '单打 6v6 · Lv.100', form);
       var tier_note = line('div', 'field-note', '预置队伍、随机队伍和电脑对手的队伍都来自这个分级。', side);
 
-      var opponent = null, ai_note = null;
+      var opponent = null, ai_note = null, ai_title = null;
       if (choose_opponent) {
-        line('div', 'section-title', 'AI 对手', side);
+        ai_title = line('div', 'section-title', 'AI 对手', side);
         opponent = combo(side, 'AI 对手');
         levels.forEach(function (level) {
           // the level's name on the list, and which of them is the default
@@ -461,8 +532,7 @@
       paste.placeholder = '把 Showdown 导出的队伍文本粘贴到这里（Ctrl+V，或用下面的按钮）';
       paste.spellcheck = false;
       var paste_row = el('div', 'editor-row', page.paste);
-      var paste_note = line('span', 'hint',
-        choose_opponent ? '粘贴的文本会留到下一次打开。' : '联机时队伍会原样发给服务器。', paste_row);
+      var paste_note = line('span', 'hint', S.pastedHint(opponent_shown), paste_row);
       var paste_button = line('button', 'su-btn', '粘贴剪贴板', paste_row);
       paste_button.type = 'button';
       var clear_paste = line('button', 'su-btn', '清空', paste_row);
@@ -474,9 +544,7 @@
       art(info_card, 'dice', T('special'), 34);
       var info_text = el('div', 'info-text-box', info_card);
       var random_label = line('div', 'info-text', '', info_text);
-      line('div', 'hint', choose_opponent
-        ? '开局用的就是预览里的这一套；对手的队伍同样从这个分级里随机抽。'
-        : '同一台机器上的对局用的就是预览里的这一套；联机时服务器按这一局的分级另抽一套，不一定是这一套。', info_text);
+      var random_hint = line('div', 'hint', S.randomNote(opponent_shown), info_text);
       var reroll = line('button', 'su-btn reroll', ' 换一套', info_card);
       reroll.type = 'button';
       reroll.insertBefore(art(reroll, 'refresh', T('muted'), 14), reroll.firstChild);
@@ -577,8 +645,10 @@
       el('span', 'foot-space', footer);
       var cancel = line('button', 'su-btn', '取消', footer);
       cancel.type = 'button';
-      var start = line('button', 'su-btn primary', choose_opponent ? '开始对战  →' : '确定', footer);
+      var start = line('button', 'su-btn primary',
+                       S.startText(opponent_shown, !!options.choose_opponent, embedded), footer);
       start.type = 'button';
+      if (embedded) cancel.classList.add('hidden');   // a page is not left by a button of its own
 
       // -- the set of one Pokémon, shown over the dialog beside its card: PokemonDetail
       var DETAIL_SPRITE = 80, LEAST_WIDTH = 280;        // narrower than this beside a card it is not worth showing
@@ -830,9 +900,11 @@
         if (at >= 0) favourites.splice(at, 1);
         else favourites.push(tid);
         remember('browser/favourites', favourites.slice().sort(function (a, b) { return a - b; }));
+        synced = settings_signature();
         if (sort === 'favourites') apply_filter();       // the order follows the stars
         else render_rows();
         update_actions();
+        notify();
       }
 
       // ---- the tier and the opponent ---------------------------------------------------------
@@ -847,6 +919,7 @@
           say('分级改成了 ' + tier_of(tier_select.value).label + '：原先选的 #' + pad3(before) + ' 不在其中' +
               (now !== null ? '，已换选 #' + pad3(now) : '') + '。', 'warn');
         }
+        notify();
       }
       function update_summary() {
         var info = tier_of(tier_select.value);
@@ -858,6 +931,25 @@
       }
       function update_ai_note() {
         if (ai_note) ai_note.textContent = (config.ai_notes || {})[opponent.value] || '';
+      }
+      function ai_level() {
+        // ai_level(): what was chosen; null when no opponent is on offer
+        return opponent && opponent_shown ? opponent.value : null;
+      }
+      // show_opponent: whether the 'AI 对手' part is on offer.  Against the computer it is;
+      // online (the server pairs the players and the opponent's team is not seen) it is not.
+      // A dialog in a window was built for one or the other; in a page the lobby's mode decides.
+      function show_opponent(flag) {
+        flag = !!flag;
+        if (!opponent || flag === opponent_shown) return;
+        opponent_shown = flag;
+        [ai_title, opponent.parentNode, ai_note, rule_ai].forEach(function (one) {
+          one.classList.toggle('hidden', !flag);
+        });
+        paste_note.textContent = S.pastedHint(flag);
+        random_hint.textContent = S.randomNote(flag);
+        start.textContent = S.startText(flag, !!options.choose_opponent, embedded);
+        notify();
       }
 
       // ---- the source that is shown ----------------------------------------------------------
@@ -921,6 +1013,10 @@
         // whether a battle may start from the team shown: it was checked and nothing is wrong with it
         return check.status === 'valid';
       }
+      function can_submit() {
+        // can_submit(): can_start(), and this dialog's one set-up was not handed out yet
+        return setup === null && can_start();
+      }
 
       // _refresh: check the team the source points at and show it: the one place the dialog
       // does.  The same team is not checked twice unless `force`.  Each check is numbered
@@ -977,6 +1073,7 @@
         fit_issues();                       // the status said since the chips were fitted: their room may have changed
         update_actions();
         say('');
+        notify();
       }
 
       // TeamPreview.show_check: the six places (what was built, or where it stops) and the issues
@@ -1054,7 +1151,7 @@
           chip.onclick = function () { locate(issue); };
           return chip;
         });
-        var more = line('button', 'issue-chip', '', issue_chips);   // +n for those that do not fit
+        var more = line('button', 'issue-chip hidden', '', issue_chips);   // +n for those that do not fit
         more.type = 'button';
         more.onclick = function () { if (kept.length) locate(kept[kept.length - 1]); };
         status_note.classList.toggle('hidden', !!issues.length);    // the note makes way for them
@@ -1068,6 +1165,7 @@
         var made = last_chips.made, more = last_chips.more, issues = last_chips.issues;
         if (!more.parentNode) return;
         var room = issue_chips.clientWidth, used = 0, visible = 0, i;
+        if (!room) return;                     // not laid out (a page that is hidden now): as it was, and again when it is shown
         for (i = 0; i < made.length; i++) {
           made[i].classList.remove('hidden');
           more.classList.remove('hidden');
@@ -1116,7 +1214,7 @@
       }
 
       function update_actions() {
-        start.disabled = !can_start();
+        start.disabled = !can_submit();
         var has_team = check.status !== 'empty' && check.status !== 'loading';
         btn_copy.disabled = !has_team;
         btn_export.disabled = !has_team;
@@ -1192,17 +1290,30 @@
 
       function on_ok() {
         // accept with the team checked last (nothing is read again), when a battle may start
-        // from it.  Pressed again it does nothing: one dialog, one setup.
-        if (setup !== null || !can_start()) return;
+        // from it.  Pressed again it does nothing: one dialog, one setup.  Whether a set-up
+        // was handed out.
+        if (setup !== null || !can_start()) return false;
         var name = mode(), game_tier = tier_of(tier_select.value).name, tid = shown_preset(), team;
         if (name === 'preset') team = new PBE.TeamChoice({mode: 'preset', preset_id: tid, tier: game_tier});
         else if (name === 'random') team = new PBE.TeamChoice({mode: 'random', preset_id: tid, tier: game_tier});   // drawn, and shown
         else team = new PBE.TeamChoice({mode: 'text', showdown_text: checked_text, tier: game_tier});
-        var level = opponent ? opponent.value : null;
+        var level = ai_level();
         setup = {team: team, ai_level: level};
         remember_choice(name, team, level);
-        start.disabled = true;
-        dialog.finish(setup);
+        update_actions();
+        if (!embedded) {
+          dialog.finish(setup);
+          return true;
+        }
+        notify();                                     // the set-up is taken: Start is off until the lobby is back
+        if (options.on_start) options.on_start(setup); // the page stays: the lobby starts the battle
+        return true;
+      }
+      function rearm() {
+        // rearm(): let the dialog hand out a set-up again (the battle is over and the lobby is back)
+        setup = null;
+        update_actions();
+        notify();
       }
       // _remember: where the team came from (`name` is the dialog's: a file and pasted text are
       // both a 'text' team to the engine, but come back as what was used)
@@ -1218,6 +1329,35 @@
           recent.length = Math.min(recent.length, RECENT_KEPT);
           remember('browser/recent', recent);
         }
+        synced = settings_signature();
+      }
+
+      // ---- the last choice, read again (reload_settings) --------------------------------------
+
+      // what the last choice is kept under: read again when any of it changed since this
+      // dialog last read or wrote it (the dialog the battle window opens for a rematch keeps
+      // its choice in the same place)
+      var REMEMBERED = ['team/mode', 'team/tier', 'team/preset', 'team/file', 'team/pasted', 'opponent/level',
+                        'browser/favourites', 'browser/recent', 'browser/sort'];
+      var synced = null;                              // the settings as this dialog last read or wrote them
+      function settings_signature() {
+        return root.JSON.stringify(REMEMBERED.map(setting));
+      }
+      function reload_settings() {
+        // reload_settings(): nothing is done while the settings are as they were; then the
+        // choice is restored as when the dialog was built, the search and the tag cleared
+        // (they could hide the team that was kept), the team drawn at random kept.  Whether
+        // the dialog was made over.
+        var signature = settings_signature();
+        if (signature === synced) return false;
+        synced = signature;
+        hide_detail();
+        clear_filter();
+        restore();
+        refresh(true);
+        update_actions();
+        notify();
+        return true;
       }
 
       // ---- the detail of one Pokémon ---------------------------------------------------------
@@ -1436,6 +1576,7 @@
         preview.classList.add('checking');
         show_status();
         update_actions();
+        notify();
       }
 
       function set_view(with_cards) {
@@ -1451,7 +1592,7 @@
       }
 
       tier_select.onchange = on_tier_change;
-      if (opponent) opponent.onchange = function () { update_ai_note(); update_summary(); };
+      if (opponent) opponent.onchange = function () { update_ai_note(); update_summary(); notify(); };
       search.oninput = function () {
         sync_search();
         apply_filter();
@@ -1550,7 +1691,20 @@
       start.onclick = on_ok;
       cancel.onclick = function () { dialog.finish(null); };
       dialog.on_enter = null;                           // Return in the search goes to the list, not to Start
-      dialog.on_escape = function () {
+      dialog.on_escape = on_escape;
+      if (embedded) {
+        // A page has no dialog around it whose key handler Escape would reach: the page itself
+        // takes it (the search clears before it closes anything, the set shown goes); it never
+        // leaves the page.  Return is left alone: on a button it presses it, as Start's own.
+        lobby_page.addEventListener('keydown', function (event) {
+          if (event.key !== 'Escape' || event.ctrlKey || event.altKey || event.metaKey) return;
+          event.preventDefault();
+          event.stopPropagation();
+          on_escape();
+        }, true);
+      }
+
+      function on_escape() {
         if (root.document.activeElement === search && search.value) {   // the search clears before it closes anything
           search.value = '';
           sync_search();
@@ -1561,8 +1715,8 @@
           hide_detail();
           return;
         }
-        dialog.finish(null);
-      };
+        if (!embedded) dialog.finish(null);
+      }
 
       function on_resize() {
         fit_issues();
@@ -1571,6 +1725,12 @@
         else hide_detail();
       }
       root.addEventListener('resize', on_resize);
+      if (embedded && root.ResizeObserver) {
+        // A page is made while it is hidden (the lobby opens on its other page), and has no
+        // width then: what is fitted to the room it has (the issue chips) is fitted again
+        // when it has some
+        new root.ResizeObserver(on_resize).observe(root_box);
+      }
       var finish = dialog.finish;                       // done(): stop the timers, let the set go
       dialog.finish = function (result) {
         root.clearTimeout(hover_timer);
@@ -1587,8 +1747,52 @@
         for (var i = 0; i < tiers.length; i++) if (tiers[i].presets.indexOf(tid) >= 0) return tiers[i].name;
         return '';
       }
-      (function restore() {
-        // the tier comes first: the presets on offer depend on it
+      restore();
+      initial_focus();
+      synced = settings_signature();
+
+      // ---- what the lobby reads and drives (the page: TeamSelectionDialog embedded) -----------
+
+      // state(): the set-up as the lobby's quick area shows it (plain data, as a test can
+      // write it down): ui/lobby.py reads the same off the dialog there
+      function state() {
+        var names = {}, tiers_of = {};
+        favourites.concat(recent, shown_preset() === null ? [] : [shown_preset()]).forEach(function (tid) {
+          names[tid] = S.presetLabel(preset_of(tid));
+          tiers_of[tid] = tier_of_preset(tid);
+        });
+        return {tier: tier_select.value, source: mode(), shown: shown_preset(), favourites: favourites.slice(),
+                recent: recent.slice(), pasted: paste.value, file: file_name, check: check.status,
+                aiLevel: ai_level(), opponentShown: opponent_shown, canSubmit: can_submit(),
+                labels: names, tiers: tiers_of};
+      }
+      function select_preset_from_lobby(tid) {
+        // the lobby's menu of teams: the preset is the team shown (hidden by the search or by
+        // a tag: shown again), as select_preset does when the filter shows it
+        if (shown.indexOf(tid) < 0) clear_filter();
+        choose('preset');
+        select_preset(tid);
+      }
+      handle = {
+        root: lobby_page,
+        state: state,
+        setTier: function (name) {                // the dialog's own choice: everything it does then is done
+          if (tier_of(name).name !== tier_select.value) { tier_select.value = tier_of(name).name; on_tier_change(); }
+        },
+        show_opponent: show_opponent,
+        canSubmit: can_submit,
+        submit: function () { return on_ok(); },  // submit(): false when a battle may not start from the team shown
+        rearm: rearm,
+        reload_settings: reload_settings,
+        presetsShown: function () { return shown.slice(); },
+        selectPreset: select_preset_from_lobby,
+        clearFilter: clear_filter,
+        choose: choose,
+      };
+
+      function restore() {
+        // the tier comes first: the presets on offer depend on it.  Made to be made again
+        // (reload_settings): what is not kept any more is taken off the dialog
         var names = tiers.map(function (one) { return one.name; });
         var wanted = numberOrNone(setting('team/preset'));
         var last_tier = setting('team/tier');
@@ -1612,13 +1816,14 @@
         var last = setting('team/mode');
         if (S.MODES.indexOf(last) < 0) last = preset_ids.length ? 'preset' : 'random';
         var kept = setting('team/file');
-        if (kept && kept.name) {                        // the file as it was read last time: a browser keeps no path to read again
+        file_name = file_text = null;                   // the file as it was read last time: a browser keeps no path to read again
+        file_label.textContent = '还没有选择文件。';
+        if (kept && kept.name) {
           file_name = kept.name;
           file_text = kept.text;
           file_label.textContent = kept.name;
         }
-        var pasted = setting('team/pasted');
-        if (typeof pasted === 'string' && pasted) paste.value = pasted;
+        paste.value = typeof setting('team/pasted') === 'string' ? setting('team/pasted') : '';
         if (opponent) {
           var level = setting('opponent/level');
           opponent.value = levels.indexOf(level) >= 0 ? level : (levels.indexOf('genius') >= 0 ? 'genius' : levels[0]);
@@ -1626,8 +1831,7 @@
         choose(last);
         update_summary();
         update_ai_note();
-        initial_focus();
-      })();
+      }
 
       function initial_focus() {
         // _initial_focus.  On a touch screen nothing is focused that would raise a keyboard.
@@ -1638,7 +1842,14 @@
         else target = reroll;
         if (target && target.focus) target.focus({preventScroll: true});
       }
-    });
+    };
+
+    if (embedded) {
+      lobby_page = options.container;
+      build(lobby_page, {body: lobby_page, box: lobby_page, finish: function () {}});   // not a dialog: nothing to close
+      return handle;
+    }
+    return PBE.dialogs.open(options.choose_opponent ? '对战设置' : '选择队伍', build);
   }
 
   PBE.setup.team_setup = team_setup;

@@ -1,0 +1,112 @@
+# 大厅
+
+大厅是桌面客户端和网页客户端打开时先看到的那一扇界面：`python run.py`（桌面）和 `main/web_server.py` 给出的页面都从这里开始，人机对战、联机和回放都从它开出来。2026-12-03 到 2026-12-04 分三个阶段做成（PR #50、#56；细账在 [`CHANGELOG.md`](CHANGELOG.md)，整体在 [`MILESTONES.md`](MILESTONES.md)，这一轮的验证在 [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) 5.9）。
+
+本文写它现在是什么样、定下来的做法和各自的原因、改它的时候要验证什么。怎么用写在根目录 README 的 "Entry point: `run.py`" 一节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节，这里不重复。
+
+## 1. 布局与尺寸（桌面）
+
+| 区域 | 尺寸 | 行为 |
+|---|---|---|
+| 窗口 | 默认 1440×900，不超过屏幕的可用区域；最小 1024×640 | 更小的屏幕压到屏幕以内 |
+| 顶栏 | 高 64 | 左边是程序图标和名字，右边是 `GEN VII · USUM` 徽章。没有设置和用户（项目里没有这两样） |
+| 侧栏 | 宽 248；折叠成 64 宽的图标栏 | 手动折叠，不拖拽调宽。折没折记在 `QSettings('Pokemon_Battle_Env', 'lobby')` 的 `sidebar/collapsed` |
+| 主区域 | 其余的宽和高 | 两页：大厅、对战中心。页头高 56：页名 24 px，后面是英文小标（`LOBBY`、`BATTLE CENTER`） |
+| 状态栏 | 高 36 | 固定，见第 5 节 |
+
+- 侧栏上半是快捷对战：模式（`人机 PVE`、`联机 PVP`）、对战规则、使用队伍、开始对战、提示芯片、"更多对战设置 ›"；下半是导航三项（大厅、对战中心、回放）和折叠按钮。点图标栏上的闪电图标是展开侧栏，不直接开局：状态只有一份，不做第二个浮层。
+- 最小窗口取 1024×640：对战中心里内嵌的对话框最小 900 宽，加上图标栏 64、左右边距 32、间距 24，是 1020。
+- 主区域不到 900 宽（窗口窄，或者侧栏没有折），或者高度放不下时，对战中心放在一块滚动区里出滚动条；大厅那一页不需要。
+- 这些数字在 `ui/lobby.py` 的开头（`DEFAULT_SIZE`、`MINIMUM_SIZE`、`SIDEBAR_WIDTH`、`RAIL_WIDTH`、`HEADER_HEIGHT`、`STATUS_HEIGHT`、`PAGE_HEAD_HEIGHT`），样式在 `main/setup_theme.py` 的 `lobby_stylesheet()`。
+
+## 2. 快捷区和对战中心是同一份配置
+
+对战中心就是开局的设置对话框 `TeamSelectionDialog`（[`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) 5.8 的那一个），带 `embedded=True` 内嵌成主区域的一页。配置只有它那一份：分级、队伍的来源、选中的预置、抽到的随机队伍、粘贴的文本、导入的文件、对手的强度都在它的控件里，队伍的校验（`check_team`）也是它跑的。侧栏的快捷区不另存一份，只是它的一个视图：
+
+- **快捷区改，对话框跟着**：分级写进它的分级下拉（走它自己的 `_on_tier_change`）；选队伍调 `select_preset`，被搜索或标签筛掉时先 `clear_filter`；换模式调 `show_opponent`，显示或收起它的"AI 对手"一栏。
+- **对话框改，快捷区跟着**：内嵌模式多了 `changed` 信号（分级、来源或队伍、收藏、对手变了之后发），快捷区每次整个重画两个下拉、芯片和开始按钮。
+- **两处的开始是同一件事**：开始按钮能不能点跟的是对话框的 `can_submit()`（`can_start()` 加上"这一份配置还没交出去"）；快捷区的开始按钮调 `submit()`，内嵌的那一处按下发 `started` 信号，都带着此刻的 `BattleSetup`（和 `get_setup()` 同一个内容）。
+
+内嵌的对话框和模态的差别都在 `TeamSelectionDialog` 里：
+
+- 没有自己的标题栏（页头是大厅的），没有"取消"；开始以后页面不藏起来。开完一局回到大厅时 `rearm()` 让它重新可以交出配置。
+- "AI 对手"一栏跟着模式显示或收起；模态的那一个在构造时就由 `choose_opponent` 定下了。
+- Enter 只在开始按钮有焦点时开局，Esc 只收起精灵的配置浮层。它仍是 `QDialog`，`accept()` 和 `reject()` 都会把这一页藏起来，所以内嵌时拦下这两个键，开始按钮也不设成默认按钮。
+- 回到大厅时 `reload_settings()` 重读一遍设置：对战窗口里"再战"用的是模态的那一个，和它写的是同一处（`QSettings('Pokemon_Battle_Env', 'battle setup')`）。按记住的那几项判断设置变没变，变了才重读；重读时清掉搜索和标签，不然恢复出来的队伍会被它们筛掉。
+- 在这一页里对话框的最小宽度是 890：900 减去滚动条的 10（`setup_theme.SCROLL_BAR_WIDTH`）。
+
+## 3. 三个入口和开局的状态
+
+| 入口 | 桌面（`ui/lobby.py`） | 网页（`web/app.js` 的 `start(mode, setup)`） |
+|---|---|---|
+| 人机 | `open_local(setup)`：`Client(1)`、`BattleWindow(client, 1, ask_setup=False)`、`client.start_local_battle(setup.team, setup.ai_level)` | `'1'`：`new PBE.Client(1)`、`new PBE.ClientUI(client, 1, false, false)`、`apply_setup(setup)` |
+| 联机 | `open_online(setup)`：`LoginDialog` 先问用户名、密码、服务器的地址和端口；然后 `Client(0)`、`BattleWindow(client, 0, online=True)`、`set_pending_team_choice(setup.team)`、`connect_to_server(…)` | `'2'`：`PBE.dialogs.login()`，`new PBE.ClientUI(client, 0, true, false)`，`go_online(setup.team, login)` |
+| 回放 | `open_replay()`：`Client(0)`、`BattleWindow(client, 0, online=False, replay_only=True)`，就是现有的回放窗口 | `'3'`：`new PBE.ClientUI(client, 0, false, true)` |
+
+- **对局开在独立的对战窗口里**，大厅藏起来；关掉那个窗口，大厅回来，配置原样。一扇大厅一次只开一局（同时开几局没有验证过，也不做）。
+- **开局的状态**四种（`launch_state`）：`idle`、`starting`、`in_battle`、`failed`。`starting` 的时候两处的开始都不能点；窗口一开就是 `in_battle`，大厅也藏起来了，所以连点也只开一局。
+- **开不起来**（建对局时抛了异常，比如对手的档位不对）：留在或回到大厅，配置不动，快捷区一枚红芯片写原因，改一下配置就清掉。联机连不上的原因写在对战窗口的战报里，和以前一样。
+- **登录取消**：回到大厅，配置不动，又能开始。
+- **网页多一个"返回大厅"**（对战窗口的 `#lobby_button`，调 `app.leave_battle()`）：浏览器里没有"关窗口"这一说。对局进行中点它等于关掉窗口。桌面上点窗口的关闭键就是返回。
+
+## 4. 定下来的事和原因
+
+- **对局不嵌进主区域。** 对战窗口 `Client_UI` 是固定 1130×720、按坐标摆控件的窗口，Qt 没法把这样一棵控件树等比缩小。原尺寸放进大厅，连 1440×900 都放不下：720 加顶栏 64、页头 56、状态栏 36 和上下边距，要 904 高；1366×768 的屏幕更不用说。所以两边都是"独立的一屏"，对局的时候看不到侧栏。以后想在对局时留着侧栏，可以只在网页上做（页面缩得动），作为有意不同记进 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节。
+- **大厅是薄薄一层，架在三样现有的东西上**，一样都不重写：对战设置对话框（原样内嵌，不做第二份表单）、对战窗口、`main.client` 的三个入口。引擎、服务器和线上协议都没有动。
+- **引擎没有的配置项和页面不出现。** 对战规则只有分级一个下拉（OU、Ubers、UU），世代和单打写在提示里：引擎只有第七世代单打。计时器、队伍预览开关、天气、场地、自定义规则都不做。
+- **导航只有三项。** 大厅、对战中心、回放是真的；队伍编辑（没有队伍编辑器，自带队伍走对战中心的粘贴和导入）、对战记录、排行榜、图鉴都没有真实页面，默认藏起来而不是灰着——一列只有三项的导航里四项是灰的，像没做完。回放也不是主区域的一页：点了开回放窗口，关掉回到大厅；等有了棋谱列表（待修清单第 94 条）再做成"对战记录"一页。
+- **大厅那一页先留空**，一行字把人引向快捷对战和对战中心；没有铺背景图。
+- **快捷区的队伍下拉放不下全部预置**，依次是当前这一支、收藏、最近使用、粘贴或导入的那一支、随机队伍，最后一项"更多队伍…"跳到对战中心；只列当前分级的，全部预置到对战中心里搜。
+- **配色沿用 Midnight Arena**，和内嵌的对话框是同一套 token（`main/setup_theme.py` 的 `TOKENS`；网页是 `web/setup.css` 里同一套 CSS 变量），只补两个：`workspace`（主区域留空页的底，`#151F2E`）和 `selected`（导航选中，`#304467`）。一套深蓝灰不在一扇窗口里混成两份，否则和内嵌的对话框摆在一起看得出接缝。主按钮用已有的 `primary`（`#3558D6`，白字对比度 5.97）。
+- **图标是画出来的，不用字体**：`setup_theme.draw_icon`（网页是 `web/setup.js` 的 `icon`），大厅的七个画在 18 单位的网格上：`home`、`battle`、`replay`、`bolt`、`chevrons`、`chevrons_right`、`chevron_right`。
+- **字体和字号**：对话框已有的字体栈；大厅的正文 14 px、页名 24、辅助 12、英文小标 11。内嵌的对话框保留它自己的（正文 10 pt）。
+- **状态栏只写查得出来的事实**（第 5 节），不写"引擎就绪"这类查不出来的状态。
+- **侧栏宽 248，手动折叠**，不做拖拽调宽；折叠后点图标是展开侧栏。
+- **联机配对的等待和取消在对战窗口里**，和以前一样：大厅这时候是藏着的。
+
+## 5. 状态栏写什么
+
+左边是两件事实，启动时查一次：
+
+- **素材在不在**：查的是 `main/team_art.py` 的 `SPRITE_DIR`（`resource/assets/pkm`），和对战窗口查的是同一个目录。缺了写 `git submodule update --init resource/assets`。
+- **预置队伍的总数和各分级的套数**。`team/` 读不出来就写"读不到预置队伍"，不写成 0 套。
+
+右边是 Python 和 Qt 的版本（运行时的 `platform.python_version()` 和 `qVersion()`）：仓库里没有版本号。网页的状态栏不写版本（浏览器里查不出来），联机没开的服务器（`--no-online`）上多一句"联机未开启"；三张表还在路上的时候写"正在载入…"。
+
+## 6. 网页和手机
+
+网页是桌面的移植，名字和结构都对得起来（`web/lobby.js` 的 `show_page`、`set_collapsed`、`set_mode` 和 `ui/lobby.py` 同名）。有意不同的地方逐条记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节，主要是：
+
+- 对战窗口多一个"返回大厅"。
+- 手机上的排法（宽不到 960，或者高不到 560）：快捷对战是一整张卡在最上面，导航是底部的三个标签；对战中心那一页不显示快捷卡，开始按钮贴在标签栏上面；横过来（高不到 560、宽到 600）时快捷区排成两列，不滚动就点得到开始。
+- 对战设置在它的页面不到 900 宽时排成一栏（容器查询）。
+- 大厅的控件在 `lobby.js` 打开它之前都是灰的（三张表回来之前处理程序还没有），状态栏写"正在载入…"。
+
+## 7. 代码在哪
+
+| 桌面 | 网页 |
+|---|---|
+| `ui/lobby.py`：`LobbyWindow`（顶栏、侧栏、快捷区、导航、页面栈、状态栏）和 `BattleWindow`（`Client_UI` 的子类，只在关闭事件里先告诉大厅，并中止还在连的连接） | `web/lobby.js`、`web/lobby.css`：`ui/lobby.py` 和它的样式表的移植。`PBE.lobby.open({config, start})`；不碰元素的那部分是导出的纯函数（`view`、`chips`、`teamMenu`） |
+| `main/team_selection.py`：`embedded` 参数、`changed` 和 `started` 两个信号、`submit()`、`rearm()`、`can_submit()`、`show_opponent()`、`reload_settings()` | `web/setup.js`：`team_setup({embedded: true, container, changed, on_start})` 把同一个对话框建进对战中心那一页；模态的那一个留给对战窗口的 Connect 和 Rematch |
+| `main/setup_theme.py`：两个 token、七个图标、`lobby_stylesheet()` | `web/app.js`：打开大厅（`page_ready`），`start(mode, setup)`、`leave_battle()`；`web/battle.js`：藏起大厅、接上"返回大厅"、`go_online(team, login)` |
+| `main/client.py` 的 `run_client_lobby()`、`run.py` | `web/index.html` 的 `#lobby` |
+
+记住的选择：队伍、分级、对手是对话框原来那一处（`battle setup`）；大厅自己只记侧栏折没折（桌面 `QSettings('Pokemon_Battle_Env', 'lobby')`，网页 `localStorage` 的 `Pokemon_Battle_Env/lobby/`）。`main/web_server.py` 没有为大厅改过：页面不需要新的接口。
+
+## 8. 改它的时候
+
+**两边一起改**（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1）：大厅在桌面和网页各有一份，一份是另一份的移植，进同一个 PR。验收按 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7、5.8：
+
+- **桌面**：`tests/test_ui_lobby.py`（布局、两边同步、两处开始开同一局、从大厅联机、回到大厅、`run.py`）和 `tests/test_ui_setup.py` 的 `EmbeddedDialogTests`（内嵌的对话框），离屏 Qt。
+- **网页**：`tests/test_web_client_js.py` 的 `LobbyTests` 拿桌面的大厅和对话框做输入（同一批输入交给页面的 `view()`，比队伍下拉的各行、芯片、开始按钮），另外在浏览器里把涉及的路径真的点一遍：桌面的尺寸和手机的三个尺寸（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节）。改了页面里的脚本或元素的编号，`tests/test_web_client_js.py` 里的脚本清单和元素的检查跟着改。
+- **启动冒烟**：`python run.py`、`python run.py --menu` 的 1、2、3，离屏 Qt 上都起得来；配置目录指到别处（`XDG_CONFIG_HOME`），看它没有往玩家自己的设置里写东西。
+
+做的时候量到、以后容易再碰上的几件事：
+
+- **回到大厅要在对战窗口的关闭事件里同步做。** Qt 在最后一个可见的顶层窗口关掉时结束应用：等关闭事件以后再 `show()`，大厅是回到一个已经在退出的应用里了。
+- **对战窗口关掉时，还在连服务器的连接要中止**（`socket.abort()`）。对战窗口自己的收尾只结束已经连上的那一条；以前应用随窗口一起结束，现在大厅还在，那一条连接会没有人看着却登录上去。
+- **样式表只要给一个控件写了任何字体属性，那个控件的字体就不再从根上继承**字族和字号，而是取应用程序的默认字体。所以大厅样式表的每条规则都带着 `QMainWindow#LobbyRoot`，前面另有一条只管大厅自己控件的基准规则（字体栈和 14 px）。
+- **大厅显示之前，先让 `fit()` 说出屏幕是哪一种布局**（`page_ready` 里是 `open()`、`fit()`、`show_lobby()`，`fit()` 把布局告诉大厅的 `layout()`）：不然大厅主页那句提示在桌面尺寸的屏幕上写的是"上面"，等开过一扇窗口才改对。
+- **页面上先于处理程序出现的控件，一开始要是 `disabled` 的**（`index.html` 里写好，`open()` 再放开）：浏览器里按钮看得见、点得动却没有人处理，这一次点击就丢了。
+- **对战设置在矮而宽的屏幕上横向多滚**，是因为预置列表在那里不自己滚，最小宽度成了内容的最小宽度：`.preset-list` 要有 `min-width: 0`。
+- **测试里的大厅**要传自己的设置文件：`LobbyWindow(settings=QSettings(…), setup_settings=QSettings(…))`，不传的对话框会把这一次的选择写进玩家自己的设置（ACCEPTANCE 5.7）。开局、开窗口的用例要登记收尾，不然进程退不出来。
