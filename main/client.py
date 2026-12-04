@@ -1,3 +1,4 @@
+import os
 import random
 
 from PyQt5.QtCore import QObject, pyqtSignal
@@ -5,6 +6,8 @@ from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication
 import sys
 
+from main import beats
+from main import client_ui
 from main.client_ui import Client_UI
 from main.game import Game
 
@@ -27,6 +30,7 @@ class Client(QObject):
         self.game = None
         self.team_wire_payload = 'RANDOM'
         self._offline_team_choice = None
+        self._watching = False        # the window animates the battle: the events reach it in beats (see ``watch``)
 
         # online
         self.socket = QTcpSocket(self)
@@ -125,12 +129,39 @@ class Client(QObject):
         game.set_client(Client(0))
         game.set_client(self)
         self.set_game(game)
+        window = getattr(self.ui, 'fx', None)     # ui/fx_player.py: what the window's "Animation" box says now
+        if window is not None:                    # (a battle started from the lobby does not go by apply_setup)
+            self._watching = bool(window.on)
+        self._watch_game()                        # what was asked holds for every battle that follows
         if team_choice is not None:
             self.apply_team_choice_to_player(team_choice)
         game.start()
         game.ui_init(self.uid)
         if rematch:
             self.signals.status_updated.emit('New battle started.')
+
+    # ---- the battle animated (ui/fx_player.py, main/beats.py) -------------------------------------------
+
+    def watch(self, on):
+        """The window animates the battle from now on (``on``) or takes it event by event again.  It holds for the
+        battle being played and for those that follow; the events reach the window in beats (``main/beats.py``),
+        which is what lets it play a move as one thing.  Without animations in the assets there is nothing to
+        play, and the events go on one by one."""
+        self._watching = bool(on)
+        self._watch_game()
+
+    def _watch_game(self):
+        if self.game is not None:
+            self.game.watch(self._catalog() if self._watching else None)
+
+    def _catalog(self):
+        """What can be played (``main/beats.catalog``): fx/index.json of the assets."""
+        return beats.catalog(os.path.join(client_ui.assets_root, 'fx', 'index.json'))
+
+    def presented(self):
+        """The window has shown the beat it was given: the battle goes on at once."""
+        if self.game is not None:
+            self.game.log.presented()
 
     def request_rematch_online(self):
         if self.socket.state() != QTcpSocket.ConnectedState:

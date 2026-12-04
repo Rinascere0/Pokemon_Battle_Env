@@ -49,9 +49,17 @@ class FakeClient(object):
         self.pending_choice = None
         self.my_name = 'BJK'          # what the engine would report as this seat's name
         self.local_battles = []       # (team, opponent level, rematch) of every battle asked for
+        self.watching = []            # what the window asked of ``watch`` (the battle animated: main/client.py)
+        self.shown = 0                # how many beats it said were shown (``presented``)
 
     def my_player_name(self):
         return self.my_name
+
+    def watch(self, on):
+        self.watching.append(bool(on))
+
+    def presented(self):
+        self.shown += 1
 
     def set_ui(self, ui):
         self.ui = ui
