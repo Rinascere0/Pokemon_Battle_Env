@@ -12,7 +12,9 @@ clients play (``web/fx.js``, ``docs/plans/BATTLE_ANIMATION.md``):
   it is played;
 - ``sheets/``, ``planes/``: the pictures, a sheet cut to the rows its clips use;
 - ``se/``: the sounds the clips play, under names a URL can carry;
-- ``CREDITS.md``: where it all comes from.
+- ``CREDITS.md``: where it all comes from;
+- ``COVERAGE.md``: which moves of the engine have a clip and which have none, whether every move the preset
+  teams carry has one, and which event of the engine plays which common animation.
 
 A clip's id is ``move:<key>`` for ``Move:NAME``, ``oppmove:<key>`` for ``OppMove:NAME`` (the same move played
 by the other side: the project has these for some moves) and ``common:<name>`` for ``Common:NAME``; ``<key>``
@@ -22,13 +24,15 @@ Usage, from the root of the repository (the project unpacked anywhere outside it
 sheets, and it is not among the requirements of the game):
 
     python tools/anim_import.py --source "<the project: Data/, Graphics/, Audio/>"
-    python tools/anim_import.py --source <dir> --all          # every move of the table, not the most used ones
     python tools/anim_import.py --source <dir> --moves earthquake,icebeam --common StatUp,HealthUp
     python tools/anim_import.py --source <dir> --report       # what was read, and why a clip was left out
 
-Without ``--all`` and ``--moves`` the most used moves of the preset teams are taken (``PREVIEW_MOVES`` of
-them: about four fifths of what the 500 teams carry).  What was in the four folders of the output before and
-is not written again is deleted: the output is made by this tool alone.
+Every record of the table that names a move of the engine (``Move:`` and ``OppMove:``) and every ``Common:``
+one is taken; ``--moves`` and ``--common`` take some only.  What was in the four folders of the output
+before and is not written again is deleted: the output is made by this tool alone.
+
+What stays on the field while a weather or a terrain lasts is in the catalog too (``keep`` of the clip the
+weather or the terrain opens with, ``KEEP``), and is played by ``web/fx.js`` without its sounds.
 """
 import argparse
 import contextlib
@@ -56,11 +60,24 @@ FOCUSUSER, FOCUSTARGET = (128, 224), (384, 96)     # Battle::Scene::FOCUSUSER_X/
 NEAR = 90            # how far from where the target stands an effect still lies on it
 
 SOURCE_URL = 'https://eeveeexpo.com/resources/1480/'
-PREVIEW_MOVES = 120          # without --all: this many of the moves the preset teams use most
-# The common animations the engine's events play (main/beats.py names them by their id)
-PREVIEW_COMMONS = ('HealthUp', 'HealthDown', 'StatUp', 'StatDown', 'Sleep', 'Poison', 'Toxic', 'Burn',
-                   'Paralysis', 'Frozen', 'Confusion', 'Attract', 'Sun', 'Rain', 'Sandstorm', 'Hail', 'UseItem',
-                   'Protect', 'ZPower', 'MegaEvolution')
+ENGINE_URL = 'https://github.com/Rinascere0/Pokemon_Battle_Env'
+# What stays on the field while a weather or a terrain lasts (``keep`` of a clip in the catalog; the page
+# plays it, web/fx.js Stage.field): the look of the weather or the terrain is taken from the clip it opens
+# with.  ``loop``: the frames of it played over and over (from, up to: the last one not included);
+# ``hold``: the frame whose planes (a picture or a colour over the whole field) stay, ``planes`` times as
+# strong as in the clip (1: as strong); ``scroll``: how far the plane held moves each frame, to the left
+# (RGSS Plane#ox); ``tint``: a colour over the field besides, ``[r, g, b, alpha]``.  Read off the clips
+# frame by frame (their planes fade in and out, their particles fall once).
+KEEP = {
+    'common:sun': {'hold': 8, 'planes': 0.35},                     # the rays from the top left corner, faint
+    'common:rain': {'loop': [0, 30], 'tint': [24, 48, 128, 0.14]},  # the streaks fall; the field is darker
+    'common:sandstorm': {'hold': 10, 'scroll': 25},                # the sand blown across, as strong as in the clip
+    'common:hail': {'loop': [4, 27], 'hold': 10, 'planes': 0.35},  # the flakes fall; the field is cold
+    'common:grassyterrain': {'loop': [9, 31], 'hold': 25, 'planes': 0.22},         # the tufts; the field green
+    'common:electricterrain': {'loop': [3, 23], 'hold': 13, 'planes': 0.2},        # the sparks pulse
+    'common:mistyterrain': {'hold': 20, 'planes': 0.25},            # the mist, the field violet
+    'common:psychicterrain': {'loop': [29, 34], 'hold': 33, 'planes': 0.25},       # the waves; the field purple
+}
 
 # The frame a move lands on, where reading it off the clip (``hit_frame``) goes wrong, read off the clips
 # by eye instead (``--report`` lists the rest).  The number is the frame, counted from 0.
@@ -201,9 +218,12 @@ def hit_frame(frames, timings, swapped=False):
     """The frame the move lands on.  The table marks no such frame, so it is read off the clip: the first
     frame the Pokémon struck is not as it rested (knocked back, flashed), unless that comes at the very
     end (the last frame of a clip puts things back); else the first frame an effect stands where it
-    stands (a beam that has reached it, the burst of a blow); else the frame the other Pokémon is back
+    stands (a beam that has reached it, the burst of a blow -- a picture that was not there from the first
+    frame on: what stands there from the start is the wind-up, as the orbs Absorb gathers); else the frame
+    the other Pokémon is back
     where it rested after winding up (the last frame if it never comes back); else the first sound cue
-    after the first third of the clip, else the last one, else the middle.  In an ``OppMove`` animation
+    after the first third of the clip, else the last one, else the middle -- and never the first frame.
+    In an ``OppMove`` animation
     (``swapped``) the two have changed places: the one struck is in the user's slot.  ``HIT_OVERRIDES``
     says it where reading it off goes wrong."""
     count = len(frames)
@@ -221,8 +241,13 @@ def hit_frame(frames, timings, swapped=False):
                 break
     if reaction is not None and reaction < count * 0.85:
         return reaction
+    # what stands by the target from the first frame on is the wind-up (the orbs Absorb gathers): the blow is
+    # a picture that was not there
+    wind = {cel[PATTERN] for cel in frames[0]
+            if cel is not None and cel[PATTERN] >= 0 and cel[VISIBLE] == 1 and on_target(cel, where)}
     for i, frame in enumerate(frames):
-        if any(cel is not None and cel[PATTERN] >= 0 and cel[VISIBLE] == 1 and on_target(cel, where) for cel in frame):
+        if i and any(cel is not None and cel[PATTERN] >= 0 and cel[VISIBLE] == 1 and cel[PATTERN] not in wind
+                     and on_target(cel, where) for cel in frame):
             return i
     if reaction is not None:
         return reaction
@@ -241,7 +266,7 @@ def hit_frame(frames, timings, swapped=False):
     late = [f for f in cues if f >= count / 3.0]
     if late:
         return late[0]
-    return cues[-1] if cues else count // 2
+    return cues[-1] if cues and cues[-1] > 0 else count // 2      # a sound of the first frame is the wind-up's
 
 
 def on_target(cel, where):
@@ -255,27 +280,19 @@ def used_patterns(frames):
     return sorted({cel[PATTERN] for frame in frames for cel in frame if cel is not None and cel[PATTERN] >= 0})
 
 
-def preset_move_use():
-    """How often each move of ``data/moves.py`` is carried by the preset teams: ``{key: slots}`` (a Hidden
-    Power of any type counts as Hidden Power)."""
+def preset_spellings():
+    """How the preset teams (``team/``) write the names of their moves: ``{spelling: key}`` (Hidden Power by
+    its type is a spelling and a move of its own)."""
     _, list_ids, read_team = _tables()
-    use = {}
+    out = {}
     with contextlib.redirect_stdout(io.StringIO()):
         for tid in list_ids():
             for pkm in read_team(tid):
                 for move in getattr(pkm, 'moves', []):
-                    key = move_key(re.sub(r'^Hidden Power( \w+)?$', 'Hidden Power', str(move)))
+                    key = move_key(str(move))
                     if key:
-                        use[key] = use.get(key, 0) + 1
-    return use
-
-
-def most_used_moves(table, count, use=None):
-    """The keys of the ``count`` moves the preset teams carry most among those the table has a ``Move:``
-    animation for (ties by key).  ``use`` is ``preset_move_use()`` when the caller has it already."""
-    have = {move_key(r['name'][5:]) for r in table if (r.get('name') or '').startswith('Move:')}
-    use = use if use is not None else preset_move_use()
-    return [k for k in sorted(use, key=lambda k: (-use[k], k)) if k in have][:count]
+                        out[str(move)] = key
+    return out
 
 
 def clip_file(ident):
@@ -355,8 +372,11 @@ class Files:
             return None
         key = (path, rows, hue)
         if key not in self.sheets:
+            # named by what it is -- the picture, how many rows of it, its hue -- so that the name of a cut
+            # does not depend on which clips an import happened to take before it
             self.sheets[key] = self._write(
-                'sheets', slug(os.path.splitext(os.path.basename(path))[0]) + ('-h%d' % hue if hue else '') + '.png',
+                'sheets', '%s-r%d%s.png' % (slug(os.path.splitext(os.path.basename(path))[0]), rows,
+                                           '-h%d' % hue if hue else ''),
                 self._sheet(path, rows, hue))
         return self.sheets[key]
 
@@ -424,6 +444,8 @@ def take(record, files):
     struck_first = name.startswith('OppMove:')       # the animation of the other side: its slots have changed places
     info = {'n': len(frames), 'hit': HIT_OVERRIDES.get(ident, hit_frame(frames, timings, struck_first)), 'sheet': sheet,
             'file': clip_file(ident)}
+    if ident in KEEP:
+        info['keep'] = KEEP[ident]            # it stays on the field while a weather or a terrain lasts
     if dropped:
         files.log('%s: %d rows of its table are not a cel' % (name, dropped))
     return clip, info
@@ -432,33 +454,111 @@ def take(record, files):
 FOLDERS = ('clips', 'sheets', 'planes', 'se')
 
 
-def import_table(table, source, out, moves=None, common=PREVIEW_COMMONS, all_moves=False, log=print, files=None):
+def played_by():
+    """``{clip id: [events]}``: the events of the engine that play each common animation, as ``main/beats.py``
+    maps them (a status as ``status: burned``, a stat change as ``+1``)."""
+    from main import beats
+    out = {}
+
+    def add(clip, event):
+        if clip:
+            out.setdefault(clip, []).append(event)
+
+    for status, clip in beats.STATUS_CLIPS.items():
+        add(clip, 'status: ' + status)
+    for table in (beats.STAT_UP, beats.STAT_DOWN, beats.CLIP_OF, beats.OTHERS):
+        for event, clip in table.items():
+            add(clip, event)
+    return out
+
+
+def _share(part, whole):
+    return '%.1f %%' % (100.0 * part / max(whole, 1))
+
+
+def kept(keep):
+    """What the catalog says of how a clip stays on the field, in words (``KEEP``)."""
+    words = []
+    if 'loop' in keep:
+        words.append('frames %d to %d over and over' % tuple(keep['loop']))
+    if 'hold' in keep:
+        word = 'the planes of frame %d kept' % keep['hold']
+        if keep.get('planes', 1) != 1:
+            word += ' at %.0f %%' % (keep['planes'] * 100)
+        words.append(word)
+    if keep.get('scroll'):
+        words.append('the plane blown %d pixels a frame' % keep['scroll'])
+    if keep.get('tint'):
+        words.append('a tint')
+    return '; '.join(words) or 'nothing'
+
+
+def coverage_text(index, moves, spellings, teams, played, left_out=()):
+    """``COVERAGE.md``: the clips and the engine's moves (``moves``: ``{key: {'name': ...}}``), the ways the preset
+    teams write their moves (``spellings``: ``{spelling: key}`` of ``teams`` teams) and which have a clip, the
+    common animations and the events of the engine that play them (``played``: ``played_by()``), and the
+    records of the table that could not be played (``left_out``)."""
+    clips, have = index['clips'], index['moves']
+    without = sorted(key for key in moves if key not in have)
+    missing = sorted((spelling, key) for spelling, key in spellings.items() if key not in have)
+    both = sum(1 for entry in have.values() if entry.get('opp'))
+    out = ['# Coverage: the moves of Pokemon_Battle_Env and the clips in `fx/`', '',
+           'Written by `tools/anim_import.py` of [Pokemon_Battle_Env](%s) with `index.json`: a report of that run,'
+           " of the engine's move table as the tool read it." % ENGINE_URL, '',
+           '**Clips.** %d: %d moves (%d of them also with the animation made for the other side) and %d common ones.'
+           % (len(clips), len(have), both, len(index['commons'])), '',
+           "**The moves of the engine.** It has %d; %d of them (%s) have a clip here; the page shows the other %d"
+           " itself, as a lunge and an impact in the move's type's colour:"
+           % (len(moves), len(have), _share(len(have), len(moves)), len(without)), '']
+    if without:
+        names = ['`%s` (%s)' % (key, (moves[key] or {}).get('name', key)) for key in without]
+        out.append(' '.join(names) + '.')
+    out += ['',
+            '**The preset teams.** The %d teams of `team/` carry %d ways of writing a move (a Hidden Power by its type'
+            ' is one each); %d of them (%s) have a clip here.' % (teams, len(spellings), len(spellings) - len(missing),
+                                                                 _share(len(spellings) - len(missing), len(spellings)))]
+    if missing:
+        out.append('Without one: ' + ', '.join('%s (`%s`)' % pair for pair in missing) + '.')
+    out += ['', '**The common animations**, the events of the engine that play them (`main/beats.py`: a status as'
+            ' `status: burned`, a stat change as `+1`; an event the engine does not have is not listed), and how'
+            ' one that is a weather or a terrain stays on the field while it lasts:', '',
+            '| clip | frames | lands on | played by | stays on the field |', '|---|---|---|---|---|']
+    for name, ident in sorted(index['commons'].items()):
+        info = clips[ident]
+        out.append('| `%s` | %d | %s | %s | %s |' % (
+            ident, info['n'], info['hit'], ', '.join('`%s`' % event for event in played.get(ident, [])) or '--',
+            kept(info['keep']) if 'keep' in info else '--'))
+    if left_out:
+        out += ['', '**Left out** (records that cannot be played):'] + ['- %s: %s' % pair for pair in sorted(left_out)]
+    return '\n'.join(out) + '\n'
+
+
+def import_table(table, source, out, moves=None, common=None, log=print, files=None):
     """Write the clips of ``table`` (the records of an animation table, as ``anim_rxdata.load`` gives them)
     into ``out``: ``(index, left_out)``.  The index is ``{'v', 'fps', 'source', 'clips': {id: info},
     'moves': {key: {'move': id, 'opp': id}}, 'commons': {name: id}}`` -- ``move`` the clip of the move as the
     one playing it sees it, ``opp`` the one made for the other side, where the table has it --; ``left_out`` the records that cannot
     be played, with why.  ``source`` is where the project is (its ``Data/``, ``Graphics/`` and ``Audio/``).
 
-    ``moves``: the keys of the moves to take; None takes the most used ones of the preset teams (every move
-    with ``all_moves``).  ``common``: the common animations to take.  ``files``: how the pictures and sounds
-    are written (``Files`` of the project under ``out``).
+    ``moves``: the keys of the moves to take; None takes every move of the table the engine has.  ``common``:
+    the common animations to take (by the name after ``Common:``); None takes them all.  ``files``: how the
+    pictures and sounds are written (``Files`` of the project under ``out``).  ``COVERAGE.md`` is written too
+    (``coverage_text``).
     """
     for folder in FOLDERS:
         if not os.path.isdir(os.path.join(out, folder)):
             os.makedirs(os.path.join(out, folder))
     files = files or Files(source, out, log)
-    wanted = None if all_moves else moves
-    if moves is None and not all_moves:
-        wanted = most_used_moves(table, PREVIEW_MOVES)
-    commons = {clip_id('Common:' + name) for name in common}
+    commons = None if common is None else {clip_id('Common:' + name) for name in common}
     clips, left_out = {}, []
     for record in sorted(table, key=lambda r: r.get('name') or ''):
         name = record.get('name') or ''
         if name.startswith(('Move:', 'OppMove:')):
             ident = clip_id(name)
-            if ident is None or (wanted is not None and ident.split(':')[1] not in wanted):
+            if ident is None or (moves is not None and ident.split(':')[1] not in moves):
                 continue
-        elif not (name.startswith('Common:') and clip_id(name) in commons):
+        elif not (name.startswith('Common:') and clip_id(name) is not None and
+                  (commons is None or clip_id(name) in commons)):
             continue
         clip, info = take(record, files)
         if clip is None:
@@ -479,6 +579,9 @@ def import_table(table, source, out, moves=None, common=PREVIEW_COMMONS, all_mov
         json.dump(index, f, indent=1, sort_keys=True)
     with open(os.path.join(out, 'CREDITS.md'), 'w', encoding='utf-8') as f:
         f.write(CREDITS)
+    Moves, list_ids, _ = _tables()
+    with open(os.path.join(out, 'COVERAGE.md'), 'w', encoding='utf-8') as f:
+        f.write(coverage_text(index, Moves, preset_spellings(), len(list_ids()), played_by(), left_out))
     for folder in FOLDERS:                      # what an import before left and this one does not write
         for name in sorted(os.listdir(os.path.join(out, folder))):
             if os.path.join(folder, name) not in files.written:
@@ -497,22 +600,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Import battle animations into the assets (see the module docstring)')
     parser.add_argument('--source', required=True, help='the project unpacked: Data/, Graphics/, Audio/')
     parser.add_argument('--out', default=os.path.join('resource', 'assets', 'fx'), help='where the clips go')
-    parser.add_argument('--all', action='store_true', help='every move of the table')
     parser.add_argument('--moves', help='only these moves (keys or names, comma-separated)')
     parser.add_argument('--common', help='only these common animations (comma-separated)')
     parser.add_argument('--report', action='store_true', help='say of every clip how long it is and where it lands')
     args = parser.parse_args(argv)
     moves = [move_key(m.strip()) for m in args.moves.split(',')] if args.moves else None
-    common = tuple(c.strip() for c in args.common.split(',')) if args.common else PREVIEW_COMMONS
+    common = tuple(c.strip() for c in args.common.split(',')) if args.common else None
     table = load_table(os.path.join(args.source, 'Data', 'PkmnAnimations.rxdata'))
-    index, left_out = import_table(table, args.source, args.out, moves, common, args.all)
+    index, left_out = import_table(table, args.source, args.out, moves, common)
     for name, why in sorted(left_out):
         print('left out: %s (%s)' % (name, why))
     if args.report:
         for ident, info in sorted(index['clips'].items()):
             print('%-36s %3d frames, lands on %s' % (ident, info['n'], info['hit']))
-    print('%d clips (%d moves, %d common) -> %s' % (
-        len(index['clips']), len(index['moves']), len(index['commons']), args.out))
+    Moves, _, _ = _tables()
+    have = len(index['moves'])
+    print('%d clips (%d of the engine\'s %d moves, %d common) -> %s' % (
+        len(index['clips']), have, len(Moves), len(index['commons']), args.out))
     return 0
 
 

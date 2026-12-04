@@ -168,7 +168,7 @@
 
   ClientUI.prototype._cancel_replay = function () {
     this._stop_replay_timer();
-    if (this.fx) this.fx.interrupt();
+    if (this.fx) this.fx.interrupt(true);          // the beat of the replay is not gone on with (web/fx.js)
     this._replay_active = false;
     this.replay_button.textContent = 'Replay';
   };
@@ -185,7 +185,7 @@
 
   ClientUI.prototype._replay_user_stop = function () {
     this._stop_replay_timer();
-    if (this.fx) this.fx.interrupt();
+    if (this.fx) this.fx.interrupt(true);          // stopped: not gone on with
     this._replay_active = false;
     this.replay_button.textContent = 'Replay';
     this._rebuild_battle_log_from_snapshots();

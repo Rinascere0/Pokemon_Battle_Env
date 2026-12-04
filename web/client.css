@@ -288,19 +288,22 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #move_3 { left: 392px; top: 486px; }
 
 /* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
-/* The canvas in #bg is the stage: the two Pokémon and what a move draws, over the backdrop and under
-   the panels.  While it is on the <img>s of the two Pokémon are not shown (the canvas draws their
-   frames), the Pokémon stand 1.8 times as big where their zone has room, and each zone is on the other
-   side of the field from its own name and HP bar -- which move, as the games' do.  The zones are the
-   two pivots' boxes.  Off, none of this is. */
+/* The canvas in #bg is the stage: the backdrop itself (the page's own picture of the field, which the
+   <img> showed), the two Pokémon and what a move draws, under the panels.  While it is on the <img>s
+   are not shown (the canvas draws their frames), the Pokémon stand 1.8 times as big where their zone
+   has room, and each zone is on the other side of the field from its own name and HP bar -- which move,
+   as the games' do.  The zones are the two pivots' boxes.  The canvas is 12 px larger than the backdrop
+   on every side (web/fx.js BLEED), and #bg clips it: the camera, which is the canvas's own, can shake
+   the field and push in without a bare edge.  Off, none of this is. */
 #fxBack {
-  position: absolute; left: 0; top: 0;
-  width: 100%; height: 100%;
-  border-radius: 11px;
+  position: absolute; left: -13px; top: -13px; /* 1 px of #bg's border and the 12 beyond it */
+  width: calc(100% + 26px); height: calc(100% + 26px);
   pointer-events: none;                        /* what is under it (a Pokémon's tooltip) is still hovered */
   visibility: hidden;
 }
+[data-fx="on"] #bg { overflow: hidden; }
 [data-fx="on"] #fxBack { visibility: visible; }
+[data-fx="on"] #bg > img { visibility: hidden; }
 [data-fx="on"] .pivot img { visibility: hidden; }
 [data-fx="on"] .pivot.plain img { visibility: visible; }   /* a file that is no GIF: shown as without animations */
 [data-fx="on"] #myPivot { left: 62px; top: 148px; width: 296px; height: 234px; }
@@ -316,11 +319,31 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-fx="on"] #myPivotCaption { top: 318px; }
 [data-fx="on"] #myPivotMaxHP, [data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { top: 340px; }
 
-/* the two boxes under the buttons of the left column: the animations, their sounds */
-.fx-toggles { left: 10px; top: 590px; width: 100px; height: 42px; }
+/* the two boxes under the buttons of the left column (the animations, their sounds) and, at their right,
+   the menu of how fast the battle is played */
+.fx-toggles { left: 10px; top: 590px; width: 300px; height: 42px; }
 .fx-toggles .check { left: 0; }
 #fx_anim { top: 0; }
 #fx_sound { top: 24px; }
+.fx-speed {
+  position: absolute; left: 118px; top: 10px;
+  display: flex; align-items: center; gap: 6px;
+  color: rgba(230, 233, 245, 0.9);
+  font-family: var(--ui);
+  font-size: var(--pt-10);
+  white-space: nowrap;
+}
+.fx-speed select {
+  height: 22px; padding: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background-color: rgba(44, 47, 60, 0.85);
+  color: #e6e9f5;
+  font-family: var(--mono);
+  font-size: var(--pt-10);
+}
+.fx-speed.off { opacity: 0.4; }
+.fx-speed.off select { cursor: default; }
 
 /* QCheckBox: an 18px indicator without a mark, then the text */
 .check {
@@ -545,9 +568,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] #window .fx-toggles, [data-layout="wide"] #window .fx-toggles {
   flex: 1 0 100%; display: flex; flex-direction: row; gap: 6px;
 }
-[data-layout="tall"] #window .fx-toggles .check, [data-layout="wide"] #window .fx-toggles .check {
+[data-layout="tall"] #window .fx-toggles .check, [data-layout="wide"] #window .fx-toggles .check,
+[data-layout="tall"] #window .fx-speed, [data-layout="wide"] #window .fx-speed {
   position: relative; top: auto; left: auto; flex: 1 1 0; min-width: 0;
 }
+[data-layout="tall"] #window .fx-speed, [data-layout="wide"] #window .fx-speed { justify-content: center; }
 
 /* ---- wide: a phone on its side ----------------------------------------------------------- */
 

@@ -132,14 +132,21 @@ class WhereTheLinesGo(unittest.TestCase):
                                           [beats.HP, 1, 0, -12.5]])
 
     def test_what_is_said_of_the_user_after_the_move_is_said_at_its_end(self):
-        """A line of the user after anything landed is said at the end of the move, in the order told."""
-        move = play([told('use', GAR, val='Earthquake'), told('lost', TAL, val=30.0), told('ct'),
+        """A line of the user after anything landed is said at the end of the move, in the order told; what
+        starts a step of its own (the item knocked off) is said as that step starts, after the move."""
+        beat = play([told('use', GAR, val='Earthquake'), told('lost', TAL, val=30.0), told('ct'),
                      told('knockoff', GAR, target=TAL, val='Leftovers'), told('obtain', GAR, val='Leftovers'),
-                     told('round', val=2)])[0]['parts'][0]
-        self.assertEqual(lines(move), {
+                     told('round', val=2)])[0]
+        self.assertEqual(beat['kind'], 'move')
+        self.assertEqual([(part.get('clip'), part.get('user')) for part in beat['parts']],
+                         [(None, (0, 2)), ('common:useitem', (0, 2)), (None, None)])
+        self.assertEqual(lines(beat['parts'][0]), {
             'start': ["Alice 's Garchomp used Earthquake!"],
             'hit': ["(Bob 's Talonflame lost 30.0% of it's health!)", 'A critical hit!'],
-            'end': ["Alice 's Garchomp knocked off Bob 's Talonflame's Leftovers!", "Alice 's Garchomp obtained Leftovers!"]})
+            'end': []})
+        self.assertEqual(lines(beat['parts'][1]), {'start': ["Alice 's Garchomp knocked off Bob 's Talonflame's Leftovers!"],
+                                                   'hit': [], 'end': []})
+        self.assertEqual(lines(beat['parts'][2]), ["Alice 's Garchomp obtained Leftovers!"])
 
     def test_a_miss_and_a_failure_are_said_as_the_move_lands_and_at_its_end(self):
         missed = play([told('use', GAR, val='Earthquake'), told('avoid', TAL), told('round', val=4)])[0]['parts'][0]
@@ -186,12 +193,50 @@ class WhereTheLinesGo(unittest.TestCase):
         self.assertEqual(len(end_of_turn), 1)
         steps = [part for part in end_of_turn[0]['parts'] if 'clip' in part]
         self.assertEqual([(part['clip'], part['user']) for part in steps], [     # the healing is one step
-            ('common:healthdown', (0, 4)), ('common:healthup', (0, 2)), ('common:statup', (0, 2)),
+            ('common:poison', (0, 4)), ('common:healthup', (0, 2)), ('common:statup', (0, 2)),
             ('common:healthdown', (1, 0)), ('common:sun', None), ('common:confusion', (1, 0)),
             ('common:protect', (1, 3))])
         self.assertEqual(lines(end_of_turn[0]['parts'][2]), {"start": ["Alice 's Garchomp restored HP with Leftovers."],
                                                            'hit': [], 'end': ["(Alice 's Garchomp was healed 6.25% of it's health!)"]})
         self.assertEqual(hp_of(end_of_turn[0]['parts'][2])['end'], [[beats.HP, 0, 2, 6.25]])
+
+    def test_the_terrain_and_what_is_told_of_a_pokemon_as_the_battle_goes(self):
+        """The terrain, as the weather, is a step the battle tells of nobody: played on the field as a
+        whole.  What holds a Pokémon, the kinds of protection and the items are steps on the Pokémon told
+        of, each with the clip the assets have for it: after the move it came with, or as the turn ends."""
+        field = play([told('round', val=6), told('grassyterrain'), told('+grassyterrain', GAR), told('-grassyterrain'),
+                      told('psychicterrain'), told('sunnyday')])
+        self.assertEqual([(part.get('clip'), part.get('user')) for part in field[0]['parts']], [
+            (None, None),                                    # the line of the round
+            ('common:grassyterrain', None),                  # the terrain sets in
+            ('common:healthup', (0, 2)),                     # what it does to a Pokémon: told of it
+            (None, None),                                    # and what is told of nobody: a line
+            ('common:psychicterrain', None), ('common:sun', None)])
+        self.assertEqual(lines(field[0]['parts'][1])['start'], [told('grassyterrain')[1]])
+        self.assertEqual(lines(field[0]['parts'][2])['start'], [told('+grassyterrain', GAR)[1]])
+        self.assertEqual(lines(field[0]['parts'][3]), [told('-grassyterrain')[1]])
+        self.assertEqual(lines(field[0]['parts'][4])['start'], [told('psychicterrain')[1]])
+        # told of nobody for a seat too
+        for viewer in (0, 1):
+            sent = beats.for_seat(field[0], viewer, CLIPS, lambda seat: 2)['parts']
+            self.assertEqual([(part.get('clip'), part.get('user')) for part in sent[1:3]],
+                             [('common:grassyterrain', None), ('common:healthup', ['my' if viewer == 0 else 'foe', 2])])
+        # after the move: the seed the move left, the protection the other one had
+        beat = play([told('use', TAL, val='Giga Drain'), told('lost', GAR, val=10.0), told('+leechseed', GAR),
+                     told('round', val=7)])[0]
+        self.assertEqual([(part['clip'], part['user']) for part in beat['parts']],
+                         [(None, (1, 0)), ('common:leechseed', (0, 2))])
+        self.assertEqual(lines(beat['parts'][1])['start'], [told('+leechseed', GAR)[1]])
+        beat = play([told('use', GAR, val='Earthquake'), told('+protect', TAL), told('round', val=8)])[0]
+        self.assertEqual([(part['clip'], part['user']) for part in beat['parts']],
+                         [(None, (0, 2)), ('common:protect', (1, 0))])
+        self.assertEqual(lines(beat['parts'][0])['end'], [])            # said as its own step starts
+        # as the turn ends: on the Pokémon each is told of, each with its clip
+        end = play([told('round', val=9), told('toxicorb', GAR), told('+partiallytrapped', TAL, val='Fire Spin'),
+                    told('knockoff', GAR, target=TAL, val='Leftovers'), told('flameorb', TAL), told('recoil', GAR)])
+        self.assertEqual([(part.get('clip'), part.get('user')) for part in end[0]['parts']], [
+            (None, None), ('common:toxic', (0, 2)), ('common:bind', (1, 0)), ('common:useitem', (0, 2)),
+            ('common:burn', (1, 0)), ('common:healthdown', (0, 2))])
 
     def test_a_pokemon_coming_out_and_one_going_back(self):
         """Coming out is played on the seat's pivot once the switch is made; going back on the one that
@@ -275,13 +320,33 @@ class HowLongItTakes(unittest.TestCase):
         move, out, _, rest = beats_made
         self.assertAlmostEqual(director.seconds(move), 55 / 20.0 + 0.35 + 0.7 + 0.35)
         self.assertAlmostEqual(director.seconds(out), 0.6 + 0.35)
-        # a move the catalog has no clip for, a stat up, healing, a confusion without a clip, and four lines
-        # of no step (three of which are waited for)
+        # a move the catalog has no clip for, a stat up, healing, a confusion without a clip, the item
+        # knocked off (one step: the Trick that follows goes on in it) and two lines of no step
         rest = play([told('round', val=3), told('use', GAR, val='Double-Edge'), told('+1', GAR, val='Attack'),
                      told('heal', GAR, val=5.0), told('confusion', TAL), told('knockoff', GAR, target=TAL, val='Leftovers'),
                      told('trick', GAR, target=TAL), told('obtain', GAR, val='Leftovers'), told('drop', GAR)])[1]
-        self.assertAlmostEqual(director.seconds(rest), 0.5 + 0.35 + 0.5 + 0.35 + 0.6 + 0.35 + 0.25 + 0.35 + 3 * 0.2)
+        self.assertAlmostEqual(director.seconds(rest),
+                               0.5 + 0.35 + 0.5 + 0.35 + 0.6 + 0.35 + 0.25 + 0.35 + 0.25 + 0.35 + 2 * 0.2)
         self.assertEqual(director.seconds(play([told('round', val=4)])[0]), 0.2)
+
+
+class TheCatalog(unittest.TestCase):
+    """The clips the director names and the assets (``resource/assets/fx/index.json``, written by
+    ``tools/anim_import.py``): a step is played with the clip meant for it only when the assets carry it."""
+
+    def test_every_clip_the_director_names_is_in_the_assets(self):
+        path = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')
+        if not os.path.isfile(path):
+            raise unittest.SkipTest('the assets carry no animations (resource/assets/fx)')
+        clips = beats.catalog(path)['clips']
+        named = set(beats.STATUS_CLIPS.values()) | set(beats.STAT_UP.values()) | set(beats.STAT_DOWN.values())
+        self.assertEqual(sorted((named | set(beats.CLIP_OF.values()) | set(beats.OTHERS.values())) - set(clips)), [])
+        # what stays on the field while a weather or a terrain lasts: the clips the field is told of say how
+        kept = [clips[clip] for event, clip in beats.OTHERS.items() if event in beats.FIELD]
+        self.assertEqual(len(kept), 8)
+        for info in kept:
+            self.assertIn('keep', info)
+            self.assertLess(info['keep'].get('hold', 0), info['n'])
 
 
 class WholeGames(unittest.TestCase):
@@ -388,10 +453,101 @@ class TheLogInBeats(unittest.TestCase):
         game.log.add(actor=A, event='round', val=1)
         self.assertEqual(game.sent, [])                         # kept while nothing else starts
         game.log.watch(None)
-        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])
         game.log.add(actor=GAR, event='use', val='Earthquake')
-        self.assertEqual(sent, ["Alice 's Garchomp used Earthquake!"])
+        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])     # what was kept went first, as it was kept
+        self.assertEqual(sent, ["Alice 's Garchomp used Earthquake!"])        # then the events again, one by one
         self.assertEqual(len(game.sent), 1)
+
+    def test_a_seat_that_stops_watching_lets_the_battle_go_on_at_once(self):
+        """A page cuts the beat it is playing short when its animations are switched off, and never says it
+        showed it: the battle, kept waiting for that beat, is let go at once.  What the director still kept
+        then is sent by the battle with its next event (it alone may read the game), as it was kept, and
+        nothing is waited for on the seat's side."""
+        game = self._game()
+        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
+        gone = []
+        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
+                                                  gone.append(True)))
+        thread.start()
+        time.sleep(0.1)                       # the battle waits for the round's beat: five seconds, and the moment more
+        self.assertEqual(gone, [])
+        started = time.perf_counter()
+        game.log.watch(None)                  # comes back at once ...
+        thread.join(1)
+        spent = time.perf_counter() - started
+        self.assertEqual(gone, [True])        # ... and the battle with it
+        self.assertLess(spent, 1.0)
+        # a beat kept by the director, as one is while nothing else starts: the seat's side is not kept
+        # waiting for it, and the battle sends it with its next event
+        game = self._game()
+        sent = []
+        game.log.game.send_log = sent.append
+        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
+        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
+                                                  gone.append(True)))
+        thread.start()
+        time.sleep(0.05)
+        game.log.presented()                  # shown: the battle goes on
+        thread.join(3)
+        game.log.add(actor=GAR, event='use', val='Earthquake')
+        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])
+        started = time.perf_counter()
+        game.log.watch(None)
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])
+        game.log.add(actor=TAL, event='lost', val=50.0)
+        self.assertEqual([beat['kind'] for beat in game.sent], ['text', 'move'])
+        self.assertEqual(sent, [told('lost', actor=TAL, val=50.0)[1]])       # the events again, one by one
+
+    def test_a_copy_of_the_log_keeps_no_beats_and_is_asked_for_nothing(self):
+        """A copy of the battle's log, as the AIs make one, keeps no beats (``_Beats`` is not copied) and what a
+        seat asked of the log while a beat was in the making does not reach it: the copy's events go one by one,
+        whether the copy was made while something was asked for or not."""
+        game = self._game()
+        sent = []
+        game.log.game.send_log = sent.append
+        game.log.watch(beats.Director(CLIPS, None, latency=0))
+        game.log.add(actor=A, event='round', val=1)
+        game.log.asked = None                     # as a copy made just then would have it, with no beats
+        game.log.beats = None                     # (``_Beats.__deepcopy__`` answers None)
+        game.log.add(actor=GAR, event='use', val='Earthquake')
+        self.assertEqual((sent, game.log.asked, game.log.beats), (["Alice 's Garchomp used Earthquake!"], False, None))
+
+    def test_the_battle_waits_a_moment_past_a_beat_s_own_length(self):
+        """The message takes a moment to reach the page and its clock starts there, and a clip may come late:
+        the battle waits GRACE past the beat's own length for ``presented``, and a page that says it later
+        than the beat's length is still waited for.  One that never says it is not waited for beyond that."""
+
+        class Shown(object):                       # what the battle asks of the event, without the waiting
+            waits = []
+
+            def clear(self):
+                pass
+
+            def set(self):
+                pass
+
+            def wait(self, timeout=None):
+                self.waits.append(timeout)
+
+        game = self._game()
+        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=0.2))
+        game.log.beats.shown = Shown()
+        game.log.add(actor=A, event='round', val=1)
+        game.log.flush()
+        self.assertEqual(Shown.waits, [0.2 + beats.GRACE])       # the beat's own length, and the moment more
+        # and for real: a page that comes to say it a little after the beat's own length
+        game = self._game()
+        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=0.2))
+        gone = []
+        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
+                                                  gone.append(True)))
+        thread.start()
+        time.sleep(0.2 + beats.GRACE / 2)           # past the beat's own length, within the moment
+        self.assertEqual(gone, [])                  # the battle still waits for the page
+        game.log.presented()
+        thread.join(2)
+        self.assertEqual(gone, [True])
 
     def test_presented_lets_the_battle_go_on_and_the_end_wakes_it_too(self):
         game = self._game()
