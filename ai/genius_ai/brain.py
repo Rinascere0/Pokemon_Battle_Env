@@ -436,16 +436,21 @@ class GeniusAI(SmartAI):
         return simulated_battle(ctx.game, env, by_pid(me, foe))
 
     def _play(self, ctx, battle, mine, theirs, base, sb, fallback, copy=True):
-        """Replay one turn: ``(value, over, battle)``, the battle waiting for the actions of the turn after it (the
-        battle is None when the engine failed).  With ``copy`` the turn is played on a copy the engine makes of the
-        battle (``clone``), as every pair of the second look is played on a copy of its own of the position the
-        turn before ended in."""
+        """Replay one turn: ``(value, over, battle)``, the battle waiting for the actions of the turn after it (the battle
+        is None when the engine failed).  With ``copy`` the turn is played on a copy of its own of the battle -- the field
+        and the two seats copied as every simulated battle is made, a flow taken over where the copy stands -- and every
+        pair of the second look is played on such a copy of the position the turn before ended in.  (Not on a copy the
+        engine makes, ``TurnFlow.clone``: of a simulated battle that cost three and a half times as much when it was
+        measured, and a decision of the second look makes some three hundred of them.  What the evaluator writes on the
+        field and on the Pokemon is outside the engine's shape, and the engine's copy walks it attribute by attribute.)"""
         try:
             if copy:
-                battle = battle.clone()
+                env = clone_env(battle.env, ctx.sandbox)
+                seats = [clone_player(battle.players[pid], env, ctx.log, ctx.game) for pid in (0, 1)]
+                link_traps(seats)
+                battle = simulated_battle(ctx.game, env, seats)
             env = battle.env
             env._speeds_resolved = True      # this copy has one concrete build of every foe
-            env.rng = ctx.sandbox             # a copy has a generator of its own; a simulated battle draws from the sandbox
             me, foe = battle.players[ctx.pid], battle.players[1 - ctx.pid]
             link_traps([me, foe])
             pickers = {me.pid: lambda seat: self._pick_me(ctx, env, me, foe, sb),

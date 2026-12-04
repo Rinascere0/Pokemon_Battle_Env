@@ -207,7 +207,7 @@ class Sandbox:
     draws in it comes from ``self.rng`` of that moment, while the live battle
     keeps its own generator.  Nothing in the engine's modules is touched.
 
-    The engine copies a simulated battle itself when a copy of one is wanted
+    The engine can copy a simulated battle itself when a copy of one is wanted
     (``TurnFlow.clone``: the generator of the field is copied with it), so the
     sandbox is a thing ``copy.deepcopy`` can make: asked for what it has not
     got, it says so (a copy of it is made empty and filled in afterwards).

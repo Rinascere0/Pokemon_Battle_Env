@@ -181,8 +181,8 @@ class SandboxTests(unittest.TestCase):
         self.assertIs(pkm_mod.random, REAL_RANDOM)
 
     def test_the_sandbox_is_a_thing_the_engine_can_copy(self):
-        """The engine copies a simulated battle itself when the second look wants a copy (``TurnFlow.clone`` copies the
-        generator of the field with it): a copy of the sandbox is one of its own, with a generator of its own, and a
+        """The engine can copy a simulated battle itself (``TurnFlow.clone`` copies the generator of the field with it):
+        a copy of the sandbox is one of its own, with a generator of its own, and a
         sandbox with no generator yet -- the copy before it is filled in -- says of anything that it has it not, instead
         of asking its generator for it for ever."""
         empty = copy.deepcopy(Sandbox())                         # a copy of a sandbox, as deepcopy makes one
