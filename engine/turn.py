@@ -54,6 +54,14 @@ copy is the one the walk made: tests/test_engine_turn.py makes both from one bat
 stops and holds that they agree in every value, in what is one object in the copy and in what
 is shared with the battle.
 
+A world made of what a seat knows
+---------------------------------
+``side_of(player)`` and ``field_like(field)`` are for a seat that makes a world of its own out of what it is
+entitled to and plays the engine on it (the strategy AI, ``ai/smart_ai``): the seat's own side as a copy of a battle
+would hold it, with nothing of the battle in it; and a field that says what an observation says of the field.  A copy
+of the battle is not what such a seat is to have -- it holds everything, what the seat is not entitled to too -- and
+the seat is not to copy the battle's objects itself either, which is what the strategy AI used to do.
+
 What is not here yet
 --------------------
 * The state is still kept by the engine's own objects (``Pokemon``, ``Player``, ``Env``).  A
@@ -82,6 +90,8 @@ from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
 from engine.observe import observe
 from lib.functions import gen_z_move, mega_stones
+from main.env import Env
+from main.pokemon import Pokemon
 from main.player import Player
 
 LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
@@ -557,6 +567,104 @@ def _z_move_converted(action):
         action = dict(action)
         action['item'] = gen_z_move(action['item'])
     return action
+
+
+def _cut_data(x, memo):
+    """What ``_copy_data`` makes of ``x``, but a Pokemon that has no copy in ``memo`` is nothing instead of a copy of
+    its own (``side_of``: a Pokemon of another side -- the one that traps it, one put on it beyond the shape -- has no
+    copy to stand in for it, and the battle's own is not to be handed over).  Everything else is as ``_copy_data``
+    makes it, through the same memo: what is one object there is one object here."""
+    kind = type(x)
+    if kind in _ATOMS:
+        return x
+    y = memo.get(id(x), _MISS)
+    if y is not _MISS:
+        return y
+    if isinstance(x, Pokemon):
+        memo[id(x)] = None
+        return None
+    if kind is dict:
+        y = {}
+        memo[id(x)] = y
+        for key, value in x.items():
+            y[key if type(key) is str else _cut_data(key, memo)] = (
+                value if type(value) in _ATOMS else _cut_data(value, memo))
+    elif kind is list:
+        y = []
+        memo[id(x)] = y
+        for value in x:
+            y.append(value if type(value) in _ATOMS else _cut_data(value, memo))
+    elif kind is tuple:
+        y = tuple(value if type(value) in _ATOMS else _cut_data(value, memo) for value in x)
+        memo[id(x)] = y
+    elif kind is set or kind is frozenset:
+        y = kind(value if type(value) in _ATOMS else _cut_data(value, memo) for value in x)
+        memo[id(x)] = y
+    else:
+        return copy.deepcopy(x, memo)
+    return y
+
+
+def side_of(player):
+    """A seat's own side as the engine copies one, without a battle around it (``clone`` copies a whole battle).
+
+    What comes back is a seat of a copy's class (``_Seat``) holding what the engine touches of a seat and
+    nothing that is the battle's: ``name``, ``pid`` and ``pivot`` as they are, ``alive`` and ``mega`` lists of its
+    own, ``pkms`` its Pokemon copied by what they hold (``OF_A_MON``), and no log, no field and no game -- there is
+    none to stand in for, and to ask for one is an error.  Nothing of the battle the seat sits in is in it.  What a
+    Pokemon holds of another one is cut, as there is no copy of that other one to point at: the Pokemon that traps
+    it (``trap_user``; ``trap_move`` and the count of the trap stay, and the end of a turn goes by ``trap_user``, so
+    whoever makes a world of this side points it at that world's foe again: ``ai.smart_ai.sim.link_traps``) and the
+    one that aims a two-turn move at it (in ``future``).  Whatever else is beyond the shape is copied by the walk,
+    as in a copy of a battle, with the dex's and the move table's shared, and a Pokemon of another side in it cut
+    as well.
+
+    A seat knows its own side whole.  This is that knowledge in the state the engine plays on, made by the engine:
+    for a seat that makes a world of its own out of what it is entitled to (the strategy AI), which used to copy
+    the live seat's objects itself.
+    """
+    memo, walked = {}, []
+    pkms = [_mon_copy(pkm, memo, walked) for pkm in player.pkms]
+    if walked:
+        for pkm in player.pkms:                       # the dex's and the move table's are shared
+            for definition in (pkm.sp, pkm.base_attr) + tuple(pkm.move_infos):
+                memo.setdefault(id(definition), definition)
+    for mine, name, value in walked:
+        if name == 'trap_user':
+            mine.trap_user = None                 # the one that traps it is of the other side: no copy of it to point at
+        else:
+            mine.__dict__[name] = _cut_data(value, memo)
+    new = object.__new__(_Seat)
+    new.__dict__ = {'name': player.name, 'pid': player.pid, 'pivot': player.pivot,
+                    'alive': player.alive[:], 'mega': player.mega[:], 'pkms': pkms}
+    return new
+
+
+def field_like(field, rng=None, outlet=None):
+    """The field an observation tells of, as a field of the engine's (``engine.observe.field_of`` the other way round):
+    for a seat that makes a world of its own out of what it sees, as ``side_of`` is of its own side.
+
+    The weather, the terrain, the side and slot conditions and the pseudo-weathers with what is left of them, in
+    containers of the field's own.  What no observation tells is at its value of nothing: no Air Lock, no mark, nobody
+    lost, and no weather behind an Air Lock -- the weather is the one the observation names, and when it names none
+    nothing is left of a weather either (under an Air Lock the observation names none and still counts the turns of
+    the weather the battle keeps behind it: a world made of that observation has no weather, where the battle has one).
+    ``rng`` and ``outlet`` are the field's, as of a fresh field; whoever makes a world of it gives it its own.
+    """
+    mine = Env(rng, outlet)
+    name = field['weather']['name']
+    mine.weather = mine.real_weather = name
+    mine.weather_turn = field['weather']['remain'] if name is not None else 0
+    mine.terrain = field['terrain']['name']
+    mine.terrain_turn = field['terrain']['remain']
+    for told, side in zip(field['sidecond'], mine.side_condition):
+        side.update(told)
+    for told, slot in zip(field['slotcond'], mine.slot_condition):
+        slot.update(told)
+        if slot['Wish'] is not None:
+            slot['Wish'] = dict(slot['Wish'])              # the engine counts a Wish down where it stands
+    mine.pseudo_weather.update(field['pseudo_weather'])
+    return mine
 
 
 class TurnFlow(object):

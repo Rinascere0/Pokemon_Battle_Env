@@ -1,13 +1,14 @@
 """Internal battle model built from the public observation.
 
-My own team is known completely (the live Pokemon objects are read, never
-modified).  Everything about the foe is an *estimate*: revealed state from the
-observation, completed with metagame priors and with damage measured so far
-(see ``Memory``) for what is still hidden.
+The world of a decision (``Context``) is made of what the seat is entitled to and of nothing of the live battle: the
+observation (``engine.observe.observe``), the field as it tells of it (``engine.turn.field_like``) and the seat's own
+side as the engine copied it (``engine.turn.side_of``).  Everything about the foe is an *estimate*: revealed state from
+the observation, completed with metagame priors and with damage measured so far (see ``Memory``) for what is still
+hidden.
 """
 from lib.functions import gen_stats, pkm_to_key
 from ai.smart_ai import knowledge as kn
-from ai.smart_ai.sim import SimGame, SimPlayer, clone_env, clone_player, spawn
+from ai.smart_ai.sim import SimGame, SimPlayer, clone_player, spawn
 
 MAX_IVS = {'hp': 31, 'atk': 31, 'def': 31, 'spa': 31, 'spd': 31, 'spe': 31}
 
@@ -301,12 +302,18 @@ class Memory:
 
 
 class Context:
-    """Everything one decision needs: observation, estimates, scratch engine state."""
+    """Everything one decision needs: observation, estimates, scratch engine state.
 
-    def __init__(self, ai, player, obs):
+    Made of ``side`` (the seat's own side as the engine copied it: ``engine.turn.side_of``), ``field`` (the field as
+    the observation tells of it, given the sandbox as its generator: ``engine.turn.field_like``) and ``obs``.  It
+    holds no player, no field and no log of the live battle: ``side`` is the seat's side in copies, ``env0`` a field
+    of its own that draws from the sandbox, ``me0`` and ``foe0`` the two seats of a world the AI makes up.
+    """
+
+    def __init__(self, ai, side, field, obs):
         self.ai = ai
-        self.player = player
-        self.pid = player.pid
+        self.side = side
+        self.pid = side.pid
         self.obs = obs
         self.memory = ai.memory
         self.template = ai.template
@@ -314,7 +321,7 @@ class Context:
         self.evaluator = ai.evaluator
         self.round = obs.get('round')
         self.memory.track_pivot(obs['foe_team']['pivot'], self.round)
-        self.env0 = clone_env(player.env, self.sandbox)      # a simulated battle: its generator is the sandbox
+        self.env0 = field
         self.game = SimGame()
         self.log = self.game.log
         self.utils = self.game.utils
@@ -323,7 +330,7 @@ class Context:
         self.foe_weights = [[m['weight'] for m in f.moves] for f in self.foe]
         for f in self.foe:
             f.prepare(self.template)
-        self.me0 = clone_player(player, self.env0, self.log, self.game)
+        self.me0 = clone_player(side, self.env0, self.log, self.game)
         self.foe0 = self.foe_player(self.env0, self.log, {})
 
     def foe_player(self, env, log, fast_map):
