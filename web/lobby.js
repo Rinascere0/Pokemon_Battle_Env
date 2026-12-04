@@ -1,5 +1,5 @@
 /* The lobby: a port of ui/lobby.py, the window the desktop client opens with
-   (docs/plans/LOBBY_DESIGN.md).  The names are the same (show_page, set_collapsed, set_mode,
+   (docs/LOBBY.md).  The names are the same (show_page, set_collapsed, set_mode,
    open_replay, launch_state, _team_menu, _refresh_quick), so that the two can be read side by
    side.
 

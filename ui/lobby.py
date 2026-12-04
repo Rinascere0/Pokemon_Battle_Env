@@ -2,7 +2,7 @@
 """The lobby: the window the desktop client opens with.
 
 It is a thin layer over three things that exist and are not rewritten here
-(docs/plans/LOBBY_DESIGN.md):
+(docs/LOBBY.md):
 
 * the set-up of a battle: ``TeamSelectionDialog`` embedded as the page 对战中心 (the battle
   centre).  It holds the one copy of the configuration (the tier, where the team comes from, the team, the
@@ -103,7 +103,7 @@ class BattleWindow(Client_UI):
     When it closes the lobby is told at once, inside the close event.  The lobby is hidden
     while a battle is on, and Qt ends the application when the last visible window closes:
     shown again after that event, it would come back to an application that is already
-    ending (docs/plans/LOBBY_DESIGN.md, section 12).  And a connection to the game server
+    ending (docs/LOBBY.md, section 8).  And a connection to the game server
     that is still being made is given up when the window closes: the window's own shutdown
     only ends one that is made, and the application went out with the window when it was
     written.  The lobby stays on, so that one would have logged in with nobody looking."""

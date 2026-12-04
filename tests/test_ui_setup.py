@@ -1286,7 +1286,7 @@ class DialogLayoutTests(unittest.TestCase):
 
 
 class EmbeddedDialogTests(unittest.TestCase):
-    """The dialog as a page of the lobby (``ui/lobby.py``; docs/plans/LOBBY_DESIGN.md, section 7).
+    """The dialog as a page of the lobby (``ui/lobby.py``; docs/LOBBY.md, section 2).
     It has no window of its own there: Start hands the set-up out instead of accepting, Enter
     and Escape never hide the page, whether the opponent is on offer follows the lobby's mode,
     and it says what changed.  The lobby around it is in ``tests/test_ui_lobby.py``."""

@@ -74,7 +74,7 @@ python run.py          # the lobby
 python run.py --menu   # the terminal menu, as it was before the lobby
 ```
 
-`python run.py` opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. The design is in [`docs/plans/LOBBY_DESIGN.md`](docs/plans/LOBBY_DESIGN.md) (in Chinese).
+`python run.py` opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. What it is made of, and why it is the way it is, is in [`docs/LOBBY.md`](docs/LOBBY.md) (in Chinese).
 
 - **快捷对战 (quick battle)**, in the sidebar, is the set-up of a battle in short: the mode (*人机 PVE* against the computer, *联机 PVP* online), the tier, the team (a menu of the team on, the favourites, the presets used lately, a team pasted or imported, a random one, and *more*), Start, and a line on what is not the default (the opponent's level, the team drawn) or on what keeps a battle from starting.
 - **对战中心 (battle centre)** is the whole set-up: the setup dialog as a page of the main area (next section). It and the quick area are one set-up: what is changed on one side is shown on the other, and either Start starts the same battle.
@@ -213,14 +213,23 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 | [`docs/PENDING_ISSUES.md`](docs/PENDING_ISSUES.md) | What is known to be wrong and is not fixed yet: crashes, rule errors, AI, interface |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | The original author's development notes of 2022–2025, kept as written |
 | [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) | The web client: how to start it, what differs from the desktop client, how it works (the page, two WebSocket channels, a few HTTP endpoints), what it checks of what a page sends, and its tests |
+| [`docs/LOBBY.md`](docs/LOBBY.md) | The lobby: its layout and sizes, how the quick area and the battle centre are one set-up, the three entries, what was decided and why, where the code is, and what to verify when it changes |
 | [`docs/ai/`](docs/ai/) | The computer opponents: an [overview](docs/ai/README.md), the [strategy AI](docs/ai/SMART_AI.md) and the [reading AI](docs/ai/GENIUS_AI.md) |
-| [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md), a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md), a [plan for an equivalence-check tool](docs/plans/EQUIVALENCE_TOOL.md) and [the design of the lobby](docs/plans/LOBBY_DESIGN.md) |
+| [`docs/plans/`](docs/plans/) | Analyses and plans: a [walk through the architecture and its weaknesses](docs/plans/PROJECT_ANALYSIS.md), an [architecture proposal](docs/plans/ARCHITECTURE_PROPOSAL.md), a [plan for a neural-network AI](docs/plans/DNN_AI_PLAN.md), and a [plan for an equivalence-check tool](docs/plans/EQUIVALENCE_TOOL.md) |
 | [`docs/agent_docs/`](docs/agent_docs/) | The rules coding agents follow here; [`CLAUDE.md`](CLAUDE.md) is the entry point: the [workflow of a round of work](docs/agent_docs/WORKFLOW.md), [how changes are accepted](docs/agent_docs/ACCEPTANCE.md) and [how a task is split into stages and where it stops](docs/agent_docs/DELIVERY.md) |
 | [`docs/assets/`](docs/assets/) | Files the documentation refers to: a [complete battle log](docs/assets/examples/demo.txt), a [sample of what `Game.get_state` returns](docs/assets/examples/obs_example) and the [screenshots](docs/assets/images/) |
 
 ---
 
 ## Screenshots
+
+The lobby `python run.py` opens, with its battle centre (rendered offscreen on Linux at 1440 × 900: the fonts are not quite those of Windows):
+
+![The lobby](docs/assets/images/lobby_home.jpg)
+
+![The battle centre of the lobby](docs/assets/images/lobby_center.jpg)
+
+The battle window a battle is played in:
 
 ![Battle GUI example](docs/assets/images/gui_cur.jpg)
 

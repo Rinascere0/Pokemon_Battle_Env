@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Tests for the lobby (docs/plans/LOBBY_DESIGN.md, stages 1 and 2): the window ``python run.py``
+"""Tests for the lobby (docs/LOBBY.md): the window ``python run.py``
 opens.
 
 What is checked, offscreen: its layout at the design's size and at the least size; that the
 quick area of the sidebar and the battle centre (the setup dialog embedded as a page) are one
 set-up, each side following the other; that both Start buttons start the same battle, with real
 threads, and that closing the battle window brings the lobby back; the replay; and ``run.py``.
-Stage 2: online play from the lobby (the login, the window that connects with the lobby's team,
+Also: online play from the lobby (the login, the window that connects with the lobby's team,
 two lobbies that meet on the real game server and play); that a battle is started once at a
 time; the order Tab goes through the sidebar in; and that the battle centre reads the settings
 again when the lobby is back, if a rematch changed them.
@@ -276,7 +276,7 @@ class LobbyLayoutTests(LobbyCase):
 
 
 class QuickAreaTests(LobbyCase):
-    """The sidebar and the battle centre are one set-up (docs/plans/LOBBY_DESIGN.md, section 7)."""
+    """The sidebar and the battle centre are one set-up (docs/LOBBY.md, section 2)."""
 
     def test_another_tier_in_the_sidebar_is_the_dialog_s(self):
         lobby = self.lobby()
@@ -528,7 +528,7 @@ class StartTests(LobbyCase):
 
 class OnlineTests(LobbyCase):
     """Online play from the lobby: the 联机 PVP segment, the login, and the battle window that
-    connects with the lobby's team (docs/plans/LOBBY_DESIGN.md, sections 7 to 9)."""
+    connects with the lobby's team (docs/LOBBY.md, sections 2 and 3)."""
 
     def login_as(self, name, host='127.0.0.1', port='12345'):
         """The login dialog, when the lobby opens it, is closed as somebody who typed these
