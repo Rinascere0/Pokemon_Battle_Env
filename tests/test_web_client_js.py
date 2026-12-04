@@ -1307,6 +1307,162 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(json.loads(got[7]), [['struck', 0.75, 'my', [224, 192, 104]], ['struck', 0.4, 'foe', [224, 192, 104]],
                                               ['struck', 1, 'my', [168, 168, 120]]])
 
+    def test_a_pokemon_that_went_back_or_fainted_is_not_drawn_again_until_another_is_set(self):
+        """The step of a Pokémon going back or of one fainting, played to its end: the Pokémon is not drawn as it
+        rests again in the pause that follows, nor until the window sets another sprite on its side.  (It was
+        drawn again: for the 0.35 s after a step, and until a state said otherwise.)  A step of any other kind
+        leaves the Pokémon where it is."""
+        got = _run_fx({}, """
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: function () {}}; }};
+}};
+globalThis.ImageData = function (data) { this.data = data; };
+globalThis.performance = {now: function () { return 1000; }};
+var frames = {width: 96, height: 96, ends: [100], frames: [new Uint8ClampedArray(96 * 96 * 4)], pictures: [], shades: {}};
+var stage = Object.create(FX.Stage.prototype);
+stage.tints = {}; stage.calm = false; stage.speed = 1;
+stage.sides = {my: {name: 'my', z: 50, sprite: frames, place: [210, 265], scale: 1.8, started: 0, file: 'a.gif', gone: false,
+                    zone: [62, 148, 296, 234], label: {classList: {remove: function () {}, add: function () {}}}},
+            foe: {name: 'foe', z: 45, sprite: null, place: [421, 144], scale: 1, started: 0, file: '', gone: false,
+                  zone: [318, 0, 206, 288], label: {classList: {remove: function () {}, add: function () {}}}}};
+stage.store = {sprite: function () { return Promise.resolve(frames); }};
+function drawn() { var items = []; stage.resting(items, stage.sides.my, null, 1000); return items.length; }
+function step() { out.push(drawn()); return Promise.resolve(); }
+var out = [];
+step()                                             // 1: as it rests
+  .then(function () {                              // the Pokémon went back, and the step is over
+    stage.over({own: 'fx:withdraw', user: 'my'});
+    out.push(drawn());                             // 0: not there any more
+    stage.sprite('my', 'b.gif');
+    out.push(drawn());                             // 0: another is set, not read yet
+  })
+  .then(function () {
+    out.push(drawn());                             // 1: another Pokémon
+    stage.over({own: 'fx:faint', user: 'my'});
+    out.push(drawn());                             // 0
+    stage.sprite('my', 'b.gif');                   // the same file as the window shows: still gone
+    out.push(drawn());                             // 0
+    stage.sprite('my', 'c.gif');
+  })
+  .then(function () {
+    out.push(drawn());                             // 1
+    stage.over({own: 'fx:hit', user: 'my'});
+    out.push(drawn());                             // 1: a step of another kind leaves it
+    out.push(['fx:withdraw', 'fx:faint', 'fx:sendout', 'fx:hit', 'glow', undefined].map(function (own) { return FX.goesAway(own); }));
+    process.stdout.write(JSON.stringify(out));
+  });""")
+        self.assertEqual(got, [1, 0, 0, 1, 0, 0, 1, 1, [True, True, False, False, False, False]])
+
+    def test_the_hp_a_beat_has_not_told_of_yet_is_put_back_as_a_share_of_the_state(self):
+        """The state of the field at a point of a beat: the HP the beat tells of later is put back.  What an item
+        tells of is in per cent and the state's ``hp_perc`` a share.  (The per cent were taken off as a share: a
+        Pokémon that was to drain a quarter of the other's HP, or to lose a tenth to recoil, was shown at no HP
+        or at all of it from the hit to the end of the move.)"""
+        got = _run_fx({'state': {'my_team': {'pkms': [{'hp_perc': 0.75}, {'hp_perc': 0.4}]}, 'foe_team': {'pkms': [{'hp_perc': 1.0}]}}}, """
+var player = Object.create(FX.Player.prototype), state = INPUT.state;
+process.stdout.write(JSON.stringify([
+  player._stateAt(state, [['hp', 'my', 0, 25.0]], []).my_team.pkms[0].hp_perc,      // a drain, told of after the hit
+  player._stateAt(state, [['hp', 'my', 0, -10.0]], []).my_team.pkms[0].hp_perc,     // a recoil
+  player._stateAt(state, [['hp', 'foe', 0, -100.0]], []).foe_team.pkms[0].hp_perc,  // a loss: the HP it had before
+  player._stateAt(state, [], []).my_team.pkms[1].hp_perc, state.my_team.pkms[0].hp_perc]));""")
+        self.assertEqual(got, [0.5, 0.85, 2.0, 0.4, 0.75])
+
+    def test_a_pokemon_a_clip_poses_is_drawn_as_the_clip_poses_it_and_not_as_it_rests(self):
+        """A clip that draws a Pokémon (its cels of a battler) has that Pokémon to draw for the whole step: as the
+        frame poses it -- moved, turned, faded -- and in a frame that does not show it, not at all.  The other
+        Pokémon, which the clip does not draw, is shown as it rests.  (The Pokémon was drawn twice in every frame
+        that had its cel: as the clip posed it, and as it rests over it -- so a jump, a dash, a Pokémon the clip
+        hides or fades, was hidden by its own resting picture.)"""
+        got = _run_fx({}, """
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: function () {}}; }};
+}};
+var drawn = [], ctx = {save: function () {}, restore: function () {}, translate: function () {}, scale: function () {}, rotate: function () {},
+  setTransform: function () {}, clearRect: function () {}, drawImage: function (picture) { drawn.push(picture.kind); }};
+var picture = function (kind) { return {kind: kind, width: 96, height: 96}; };
+var sprite = function (kind) { return {width: 96, height: 96, ends: [100], pictures: [picture(kind)], shades: {}}; };
+var stage = Object.create(FX.Stage.prototype);
+stage.ctx = ctx; stage.holder = {width: 600, height: 370}; stage.dpr = 1; stage.origin = [0, 0]; stage.backdrop = null;
+stage.layers = []; stage.blows = []; stage.tints = {}; stage.w = 600; stage.h = 370;
+stage.sides = {my: {name: 'my', z: 50, sprite: sprite('my'), place: [210, 265], scale: 1, started: 0, gone: false},
+               foe: {name: 'foe', z: 45, sprite: sprite('foe'), place: [421, 144], scale: 1, started: 0, gone: false}};
+var cel = function (pattern, y, visible, opacity) {
+  var c = [], i;
+  for (i = 0; i < 27; i++) c.push(0);
+  c[0] = 128; c[1] = y; c[2] = c[11] = 100; c[6] = visible; c[7] = pattern; c[8] = opacity === undefined ? 255 : opacity;
+  c[25] = 1; c[26] = 2;
+  return c;
+};
+var out = [];
+function play(clip, user, target) {          // a step from ``user`` on ``target``, a frame at a time: what is drawn
+  for (var f = 0; f < clip.n; f++) clip.planes.push({bg: {picture: null}, fg: {picture: null}});
+  stage.run = {clip: clip, user: user, target: target, t0: 0, speed: 1, shown: -1, length: clip.n * 50,
+               map: stage.mapping(user, target, false)};
+  for (f = 0; f < clip.n; f++) { drawn.length = 0; stage.frame(f * 50 + 10); out.push(drawn.slice().sort()); }
+  stage.run = null;
+}
+var lunge = {n: 5, actors: {'-1': true, '-2': false}, planes: [], cues: [],
+             cells: {0: {picture: picture('spark'), left: 96, top: 96, shades: {}}},
+             frames: [[cel(-1, 224, 1), cel(0, 96, 1)],     // theirs as it stands, and a spark on mine
+                      [cel(-1, 200, 1)],                    // theirs, jumped
+                      [cel(-1, 224, 1, 128)],               // theirs, half faded
+                      [cel(-1, 224, 0)],                    // theirs, hidden by the clip
+                      []]};                                // no cel of theirs in this frame
+play(lunge, 'foe', 'my');                    // theirs moves; mine is not in the clip
+var struck = {n: 1, actors: {'-1': false, '-2': true}, planes: [], cues: [], cells: {},
+              frames: [[cel(-2, 96, 1, 128)]]};            // mine, half faded
+play(struck, 'foe', 'my');                   // theirs is not in the clip
+drawn.length = 0; stage.frame(1000); out.push(drawn.slice().sort());     // no step: both as they rest
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got, [['foe', 'my', 'spark'], ['foe', 'my'], ['foe', 'my'], ['my'], ['my'], ['foe', 'my'], ['foe', 'my']])
+
+    def test_the_choice_is_kept_where_the_animations_cannot_run(self):
+        """What the user chose is what the settings keep.  A page where the animations cannot run (online) has them
+        off and the box greyed, and leaves the choice alone: it does not store "off" because it cannot play them.
+        Nothing is stored until the user changes something.  (An online page stored off, and the battles against
+        the computer began without animations.)"""
+        got = _run_fx({}, """
+var stored = null, writes = [], elements = {};
+globalThis.localStorage = {getItem: function () { return stored; }, setItem: function (key, value) { stored = value; writes.push(value); }};
+globalThis.document = {getElementById: function (id) { return elements[id] || (elements[id] = {
+  id: id, checked: false, classList: {toggle: function () {}, add: function () {}, remove: function () {}},
+  querySelector: function () { return elements[id]; }, setAttribute: function () {}, removeAttribute: function () {}}); },
+  addEventListener: function () {}, documentElement: {setAttribute: function () {}}};
+PBE.config = {fx: true};
+var shown = [], setCheck = function (label, input, checked, enabled) { shown.push([label.id, checked, enabled]); };
+function opened(online) {                   // a page opened: its player bound (ClientUI.init calls fx.bind)
+  var player = Object.create(FX.Player.prototype), from = shown.length;
+  player.ui = {online: online, myPivot: {}, foePivot: {}, _set_check: setCheck};
+  player.store = {ready: function () { return Promise.resolve(); }, audio: {}};
+  player.interrupt = function () {}; player.sprite = function () {}; player.layout = function () {};
+  player.stage = {on: false, wake: function () {}};
+  player.bind();
+  return [player, shown.slice(from)];
+}
+var out = [], page;
+page = opened(true);                        // online: nothing can be played, the box is greyed
+out.push([page[0].on, page[0].wanted, page[1], writes.slice()]);
+page[0].animInput.checked = true; page[0].animInput.onchange();     // checked all the same (it is greyed: not the user's doing)
+out.push(writes.slice());
+page = opened(false);                       // a battle against the computer: on, as nothing was switched off
+out.push([page[0].on, page[1]]);
+page[0].animInput.checked = false; page[0].animInput.onchange();   // the user switches them off
+out.push([page[0].on, JSON.parse(stored).on, writes.length]);
+out.push([opened(false)[0].on, opened(true)[0].on, writes.length]);   // they stay off where they could run; the
+page = opened(false);                                                   // online page in between stored nothing
+page[0].animInput.checked = true; page[0].animInput.onchange();    // and on again
+out.push([page[0].on, JSON.parse(stored).on]);
+out.push([opened(true)[0].wanted, opened(false)[0].on, writes.length]);
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got, [
+            [False, True, [['fx_anim', False, False], ['fx_sound', False, False]], []],    # online: off, greyed, nothing stored
+            [],                                                                        # a box checked there stores nothing
+            [True, [['fx_anim', True, True], ['fx_sound', True, True]]],
+            [False, False, 1],
+            [False, False, 1],
+            [True, True],
+            [True, True, 2]])
+
     def test_a_replay_goes_on_though_its_beat_is_cut_short_unless_it_is_stopped(self):
         """The beat of a replay that is cut short is gone on with, so that a replay never stands still: the
         battle's End, which the server sends after the last beat, may come while the page already shows the

@@ -726,6 +726,7 @@
     this.place = [0, 0];           // its centre
     this.scale = 1;
     this.started = 0;              // when its animation was started
+    this.gone = false;             // it went back, or fainted: not drawn as it rests until another sprite is set
   }
 
   function Stage(holder, store, labels) {
@@ -801,6 +802,7 @@
     if (one.file === file) return;
     one.file = file;
     one.sprite = null;
+    one.gone = false;                 // another Pokémon: drawn again (it may have gone back or fainted before)
     one.started = root.performance.now();
     one.label.classList.remove('plain');
     this.fit();
@@ -961,9 +963,9 @@
   };
 
   // One frame: the camera set (the field shaken or pushed in by a blow), the backdrop, what stays on the field
-  // behind everything, a clip's back plane, the cels of its frame and the Pokémon it does not draw (and what
-  // stays on the field among them), then its front plane and what stays on the field in front of all.  What is
-  // drawn is ordered by ``z``.
+  // behind everything, a clip's back plane, the cels of its frame and the Pokémon the clip does not draw itself
+  // (and what stays on the field among them), then its front plane and what stays on the field in front of all.
+  // What is drawn is ordered by ``z``.
   Stage.prototype.frame = function (now) {
     var ctx = this.ctx, items = [], run = this.run, self = this, seen = {}, planes = null, f, i, k, cam, z;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -980,7 +982,10 @@
     for (i = 0; i < this.layers.length; i++) this._layerPlane(ctx, this.layers[i], 'bg');
     if (run) {
       run.t = (now - run.t0) * run.speed;
-      if (run.t >= run.length) run = this.run = null;      // over: the field as it rests
+      if (run.t >= run.length) {
+        this.over(run);                       // the Pokémon that went back or fainted is not there any more
+        run = this.run = null;                // over: the field as it rests
+      }
     }
     if (run && run.clip) {
       f = Math.max(0, Math.min(run.clip.n - 1, Math.floor(run.t / FRAME)));   // a frame's time is before now
@@ -991,9 +996,11 @@
       planes = run.clip.planes[f];
       this.plane(ctx, planes.bg);
       for (i = 0; i < run.clip.frames[f].length; i++) this.cel(items, run.clip.frames[f][i], run, now, seen);
-      // a Pokémon the clip draws, in a frame that does not draw it, is not there in that frame
-      if (run.clip.actors['-1'] && !seen[-1] && this.sides[run.user]) seen[run.user] = true;
-      if (run.clip.actors['-2'] && !seen[-2] && this.sides[run.target]) seen[run.target] = true;
+      // a Pokémon the clip draws is the clip's to draw, as it poses it; in a frame that does not draw it, it is
+      // not there in that frame (it was drawn as it rests too, over what the clip posed: a jump, a dash, a
+      // Pokémon the clip hides or fades, was hidden by its own resting picture)
+      if (run.clip.actors['-1'] && this.sides[run.user]) seen[run.user] = true;
+      if (run.clip.actors['-2'] && this.sides[run.target]) seen[run.target] = true;
     }
     for (i = 0; i < this.layers.length; i++) this._layerCels(items, this.layers[i], now);
     ['foe', 'my'].forEach(function (name) {
@@ -1010,6 +1017,19 @@
     for (i = 0; i < clip.cues.length; i++) {
       if (clip.cues[i][0] === frame) this.store.audio.play(clip.cues[i][1], clip.cues[i][2], clip.cues[i][3]);
     }
+  };
+
+  // a step after which the Pokémon it is played on is not there any more: it went back, it fainted
+  var GOES_AWAY = {'fx:withdraw': true, 'fx:faint': true};
+
+  function goesAway(own) { return !!GOES_AWAY[own]; }
+
+  // A step the page draws itself is over (played to its end): the window sets the field again before long (the
+  // next state), and until then the field is as it rests -- without the Pokémon that went back or fainted in
+  // it.  (It was drawn as it rests again for the pause that follows a step, and until a state said otherwise.)
+  Stage.prototype.over = function (run) {
+    var side = run.own && this.sides[run.user];
+    if (side && goesAway(run.own)) side.gone = true;
   };
 
   function push(items, z, draw) {
@@ -1070,7 +1090,7 @@
   // the target is struck), or a glow.  Shown in the colour of the move that just landed on it (struck).
   Stage.prototype.resting = function (items, side, run, now) {
     var sprite = side.sprite, shown, index, picture, over, dx, dy, sc, a, f, cx, cy, rgb, r;
-    if (!sprite) return;
+    if (!sprite || side.gone) return;
     shown = run && run.own ? pose(run, side, run.t / 1000, this.calm, side.place,
                                   run.target && this.sides[run.target] ? this.sides[run.target].place : side.place)
                            : pose({}, side, 0, false, side.place, side.place);
@@ -1151,7 +1171,8 @@
     this.ui = ui;
     this.store = new Store('assets/fx/');
     this.store.audio = new Sound(this.store);
-    this.on = false;               // the "Animation" box
+    this.on = false;               // the animations as this window plays them: what is wanted and can be run here
+    this.wanted = true;            // the "Animation" box: whether the user wants them (what the settings keep)
     this.sound = true;             // the "Sound" box
     this.usable = false;           // the assets carry animations, and this is a battle against the computer
     this.armed = null;             // what the server was last told (watch)
@@ -1196,12 +1217,13 @@
     }
     root.document.addEventListener('click', function () { self.store.audio.unlock(); });
     root.document.addEventListener('keydown', function () { self.store.audio.unlock(); });
-    this.set(settings.on !== false);
+    this.wanted = settings.on !== false;          // as they were left: nothing is written again until the user
+    this._apply();                                // changes something
   };
 
   Player.prototype._save = function () {
     try {
-      root.localStorage.setItem(SETTING, root.JSON.stringify({on: this.on, sound: this.sound, speed: this.speed}));
+      root.localStorage.setItem(SETTING, root.JSON.stringify({on: this.wanted, sound: this.sound, speed: this.speed}));
     } catch (e) { /* kept for this visit only */ }
   };
 
@@ -1216,10 +1238,23 @@
     }
   };
 
-  // The animations on or off.  Off, the window is what it is without them: the page says the server to
-  // send the events one by one again, and a beat being played is shown to its end at once.
+  // The Animation box: whether the user wants the battle animated.  What is wanted is kept apart from what is
+  // done with it here -- a page where the animations cannot run (online; the assets have none) shows the box
+  // greyed and leaves the choice as it is for a page where they can.  (The choice used to be stored as off by
+  // such a page, and the battles against the computer began without animations.)
   Player.prototype.set = function (on) {
-    on = !!on && this.usable;
+    on = !!on;
+    if (on === this.wanted) return;
+    this.wanted = on;
+    this._apply();
+    this._save();
+  };
+
+  // The animations as what is wanted and what this page can play allow.  Off, the page is what it is without
+  // them: the page says the server to send the events one by one again, and a beat being played is shown to
+  // its end at once.
+  Player.prototype._apply = function () {
+    var on = this.wanted && this.usable;
     if (on !== this.on) {
       this.interrupt();
       this.on = on;
@@ -1244,7 +1279,6 @@
       if (this.ui.relayout) this.ui.relayout();
     }
     this.store.audio.on = this.on && this.sound;
-    this._save();
     this._show();
   };
 
@@ -1449,13 +1483,14 @@
   };
 
   // The state of the field as it is at a point of the beat: the HP the beat had not told of yet is put
-  // back, and a Pokémon that faints later in the beat is still up (the window clears it at the end).
+  // back (what an item tells of is in per cent, the state's ``hp_perc`` a share), and a Pokémon that faints
+  // later in the beat is still up (the window clears it at the end).
   Player.prototype._stateAt = function (state, unapplied, faints) {
     var copy = root.JSON.parse(root.JSON.stringify(state || {})), teams = {my: copy.my_team, foe: copy.foe_team}, i, team;
     for (i = 0; i < unapplied.length; i++) {
       team = teams[unapplied[i][1]];
       if (team && team.pkms && team.pkms[unapplied[i][2]]) {
-        team.pkms[unapplied[i][2]].hp_perc = (team.pkms[unapplied[i][2]].hp_perc || 0) - unapplied[i][3];
+        team.pkms[unapplied[i][2]].hp_perc = (team.pkms[unapplied[i][2]].hp_perc || 0) - unapplied[i][3] / 100;
       }
     }
     for (i = 0; i < faints.length; i++) {
@@ -1508,7 +1543,7 @@
     SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE, SPEEDS: SPEEDS,
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, sampling: sampling, mapper: mapper,
-    layer: layer, blow: blow, powerOf: powerOf, pose: pose,
+    layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };
 })(typeof window !== 'undefined' ? window : globalThis);
