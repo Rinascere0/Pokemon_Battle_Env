@@ -861,24 +861,24 @@
 
 - 症状：`GeniusPlayer` 的第二眼给每一方列下一回合的几个动作，其中有"换上后备里最合适的一只"，只要这一方还有后备。它不看在场的那一只此刻能不能换。真实座位交不出这个动作；模拟对局不经 `Battle` 的校验，流程照单全收，于是在这一眼里被磁力抓着的一方换走了。
 - 位置：`ai/genius_ai/brain.py` 的 `_leaf_actions`，`if sum(pl.alive) > 1:` 那一段只看后备里有没有人。换不了的原因在 `engine/legality.py` 的 `switch_limit`（对方的 Magnet Pull、Arena Trap，被困住，锁在连续招式里，要硬直一回合）。第一眼有一处相近的：`SmartAI._foe_switch_candidates` 只看 `partiallytrapped` 和 `cantescape` 两个易变状态，不看别的。
-- 影响：只影响估值，带 Magnet Pull 的（Magnezone 对钢系）和带 Arena Trap 的队伍里会见：先读 AI 把被困住的一方换人的可能算高了。2026-12-04 数过（PR #N 的探针，十局、种子 2026）：第二眼交进流程的动作里 1,418 次是 `Battle.step` 的校验会拒绝的换人（原因都是 Magnet Pull；528 次是 AI 自己这一方，890 次是对方），第一眼的 169,108 次里没有。
+- 影响：只影响估值，带 Magnet Pull 的（Magnezone 对钢系）和带 Arena Trap 的队伍里会见：先读 AI 把被困住的一方换人的可能算高了。2026-12-04 数过（PR #63 的探针，十局、种子 2026）：第二眼交进流程的动作里 1,418 次是 `Battle.step` 的校验会拒绝的换人（原因都是 Magnet Pull；528 次是 AI 自己这一方，890 次是对方），第一眼的 169,108 次里没有。
 - 连带：第 68 条（估值里道具被吃掉）也是模拟里的估值和真实座位做得不一样的地方。模拟工厂那一批让假设只来自观察和合法动作时一并处理。
 - 建议：叶子动作和第一眼的换人候选都问 `legal()`，换不了就不列。会改变决策，要声明、要重录基线。
-- 验证：PR #N 的证据目录里有探针脚本和它的输出（`sim_probe.py`，`refused` 一栏）；在仓库里复现，让 GeniusPlayer 对带 Magnezone 的队伍打一局、打开 `ai.debug`，第二眼的叶子动作（`leaves`）里被磁力抓着的一方的 `theirs` 或 `mine` 里有 `'switch'`。
+- 验证：PR #63 的证据目录里有探针脚本和它的输出（`sim_probe.py`，`refused` 一栏）；在仓库里复现，让 GeniusPlayer 对带 Magnezone 的队伍打一局、打开 `ai.debug`，第二眼的叶子动作（`leaves`）里被磁力抓着的一方的 `theirs` 或 `mine` 里有 `'switch'`。
 - 级别：P3。
-- 来源：PR #N（阶段 3，策略 AI 的模拟改在引擎的流程上）量代价时看到，原有行为，没有修。
+- 来源：PR #63（阶段 3，策略 AI 的模拟改在引擎的流程上）量代价时看到，原有行为，没有修。
 
 ### 123. 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍
 
 - 症状：`TurnFlow.clone()` 复制一局真实的对局照形状复制，很快；复制一个策略 AI 的假设对局要 151 微秒，模拟层自己复制同一个对局（`clone_env` 加两个 `clone_player`）只要 43 微秒。带第二眼的 Genius 一个决策要做 250–640 次复制。
 - 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator` 往假设的宝可梦上写 `_fresh`、`_sig`，往场地上写 `_eid`；`ai/smart_ai/model.py` 的 `FoeMon._build` 往每一只假设的对方宝可梦上写 `_speeds`；两个 AI 往场地上写 `_speeds_resolved`。这些都不在 `engine/turn.py` 的形状表里（`OF_A_MON`、`OF_THE_FIELD`），`clone()` 只能逐值遍历它们（一个假设对局上共 32 个属性）；而且因为它们在，副本要先给十二只宝可梦的定义播种字典（72 次查表），再逐个复制。
 - 规则：—（工程的）。
-- 影响：只影响用时。PR #N 的第一版让第二眼用引擎的 `clone()`，带第二眼的 Genius 决策慢了 23–29 %，于是改回模拟层的复制。引擎的复制要真正接管第二眼和第一眼（提案 4.7 的目标），先得把这些记号挪走。
+- 影响：只影响用时。PR #63 的第一版让第二眼用引擎的 `clone()`，带第二眼的 Genius 决策慢了 23–29 %，于是改回模拟层的复制。引擎的复制要真正接管第二眼和第一眼（提案 4.7 的目标），先得把这些记号挪走。
 - 连带：没有。
 - 建议：估值器的记号挪到它自己的表里（按宝可梦的座位和位置做键，不写在对象上）。挪走之后量一次 `clone()`，再让第二眼用引擎的复制。
-- 验证：PR #N 的证据目录里有量的脚本和输出（`sim_cost.py`、`clone_cost2.py`、`clone_cost3.py`）；在仓库里复现：打一局 `SmartPlayer` 对 `GeniusPlayer`，在 `GeniusAI._play` 里对一个假设对局分别计时 `TurnFlow.clone()` 和 `clone_env` 加 `clone_player`。
+- 验证：PR #63 的证据目录里有量的脚本和输出（`sim_cost.py`、`clone_cost2.py`、`clone_cost3.py`）；在仓库里复现：打一局 `SmartPlayer` 对 `GeniusPlayer`，在 `GeniusAI._play` 里对一个假设对局分别计时 `TurnFlow.clone()` 和 `clone_env` 加 `clone_player`。
 - 级别：P3。
-- 来源：PR #N（阶段 3，策略 AI 的模拟改在引擎的流程上）量代价时看到，原有行为，没有修。
+- 来源：PR #63（阶段 3，策略 AI 的模拟改在引擎的流程上）量代价时看到，原有行为，没有修。
 
 ## 四、接口与工程
 
