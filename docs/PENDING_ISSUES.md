@@ -1209,12 +1209,12 @@
 
 ### 119. 验收文档里冒烟 1b 的预期和基线自己的结果对不上：默认的 20 局里每一遍都有 1 局打到回合上限
 
-- 症状：冒烟 1b（`python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4`）每一遍都是 `undecided: {'timeout': 1}`，列出来是 `seed 906488442 teams [329, 209]: timeout`（种子和队伍是定下来的，所以不会变）。`ACCEPTANCE.md` 第 8 节"怎么看结果"写着 1b 应当 `undecided: none`。
+- 症状：冒烟 1b（`python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4`）每一遍都是 `undecided: {'timeout': 1}`，列出来在 `e026e70` 上是 `seed 906488442 teams [329, 209]: timeout`，在 `f018118` 上是 `seed 62364611 teams [209, 329]: timeout`（同一段代码下种子和队伍是定下来的，所以不会变；是哪一局随 AlphaPlayer 的决策变过一次，#58）。`ACCEPTANCE.md` 第 8 节"怎么看结果"写着 1b 应当 `undecided: none`。
 - 位置：`docs/agent_docs/ACCEPTANCE.md` 第 8 节。那一局最后是 `Bronzong @ Leftovers` 对 `Magearna @ Leftovers`，双方都没有 PP 了，只能 Struggle：满血的宝可梦挨一下 Struggle（效果不好）掉的不到最大 HP 的十六分之一，回合末吃剩的东西一下补满（`engine/mon.py` 的 `end_turn` 里 `perc=1 / 16`），谁也打不死谁，打到 300 回合的上限（`BattleEnv(max_rounds=300)`）。
 - 规则：—（不是引擎的错：游戏里这样的对局也可以无限打下去，线上平台靠条款避免）。
 - 影响：冒烟 1b 照文档的判法永远不过；这条冒烟真正要看的是 `AI internal errors: 0` 和有没有崩。
 - 连带：没有。
-- 建议：`ACCEPTANCE.md` 里把 1b 的判法改成"`AI internal errors: 0`；到回合上限的局数和基线相同（2026-12-04 在 `e026e70` 上是 1 局）"，或者给这条冒烟换种子、换队伍范围，避开这一对。
-- 验证：2026-12-04，干净的 `e026e70` 导出和分支 `feat/battle-fx-b` 的工作树各跑一遍，两遍逐项相同（14 胜 5 负 1 局到上限，每局的各种平均数也一样）；`--game-seed 906488442 --teams 329,209 --workers 1` 单独重放那一局，最后几十个回合都是 Struggle 加吃剩的东西。
+- 建议：`ACCEPTANCE.md` 里把 1b 的判法改成"`AI internal errors: 0`；到回合上限的局数和基线相同（2026-12-04 在 `e026e70`、`f018118` 上都是 1 局）"，或者给这条冒烟换种子、换队伍范围，避开这一对。
+- 验证：2026-12-04，干净的 `e026e70` 导出和分支 `feat/battle-fx-b` 的工作树各跑一遍，两遍逐项相同（14 胜 5 负 1 局到上限，每局的各种平均数也一样）；分支 rebase 到 `f018118` 之后，干净的 `f018118` 导出和分支又各跑一遍，逐项相同（11 胜 8 负 1 局到上限）。单独重放那一局：`e026e70` 上是 `--a AlphaPlayer --b RandomPlayer --game-seed 906488442 --teams 329,209 --workers 1`，`f018118` 上是镜像的那一局 `--a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，都是 `undecided: {'timeout': 1}`，最后几十个回合都是 Struggle 加吃剩的东西。
 - 级别：P3（文档的判法和实际对不上）。
 - 来源：历史遗留。2026-12-04 做对战动画阶段 B（分支 `feat/battle-fx-b`）跑冒烟时看到的。
