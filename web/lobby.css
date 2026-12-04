@@ -229,7 +229,7 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
     padding: 12px max(12px, env(safe-area-inset-right, 0px)) 16px max(12px, env(safe-area-inset-left, 0px));
   }
   #lobby .lb-sidebar { display: contents; }
-  .lb-rail, .lb-collapse { display: none; }
+  #lobby .lb-rail, #lobby .lb-collapse { display: none; }   /* with the id: above the rules for the fold, which say the bolt is on show */
   #lobby .lb-text { display: inline; }
   #lobby .lb-quick { display: flex; max-width: 640px; width: 100%; margin: 0 auto 12px; align-self: center; }
   #lobby .lb-main { display: block; flex: none; width: 100%; max-width: 640px; align-self: center; }

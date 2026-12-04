@@ -6,6 +6,17 @@
 
 ## 2026-12-04
 
+### #60 — The lobby writes its settings only when the sidebar is folded or unfolded, and the page's icon bar gets the desktop's bolt
+
+**大厅打开时不再写自己的设置，只在折或展侧栏的时候写，桌面和网页都是；网页折叠后的图标栏顶上补上桌面有的闪电。** 这是 #56 的条目里"顺带看到、没有改的"的第一条。
+
+- 修复前：桌面大厅一打开就写出 `lobby.conf`（`sidebar/collapsed=false`，谁也没折过；#50 起这样），页面一打开就往本地存储写一项。原因：打开时把记住的值交给 `set_collapsed`，而它每次都写。
+- 修复后：排版归 `_fold_sidebar`（页面上是 `fold_sidebar`），它不写；`set_collapsed` 是它加上记住，只有按钮会调用。只是打开、关掉大厅，两边都不写任何东西；界面上看得见的东西没有变。
+- 网页图标栏的闪电：桌面折叠后侧栏顶上有闪电（`RailButton`，提示"快捷对战：展开侧栏"，点它只展开、不开局），页面从 #56 起一直没有：`#lb_rail` 的 `hidden` 类没有人摘。这是移植时漏的（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节没有把它记成有意不同），和上一条改的是同一个函数，一起补上。现在 `fold_sidebar` 折的时候摘掉这个类、展的时候加回，提示和桌面的一样；手机布局上折叠不算数，把闪电和折叠按钮都藏起来的那条规则加了 `#lobby`，不然带着"已折叠"的记录打开手机布局时会多出闪电（先在浏览器里看到了，才改的）。
+- 守住它的测试：`tests/test_ui_lobby.py` 新增 1 个（数 `setValue` 的调用：打开不写，折了写一次，再打开不写；在 `master` 的 `ui/lobby.py` 上会失败）；`tests/test_web_client_js.py` 新增 2 个（读文件：往本地存储写的只有 `set_collapsed`、打开时走的是 `fold_sidebar`；闪电开始时藏着、`fold_sidebar` 显示它、手机那条规则带 `#lobby`）。页面上碰元素的部分在 node 下没有测试，是在浏览器里看的。[`LOBBY.md`](LOBBY.md) 写了设置什么时候写，多了这两条容易再碰上的事。
+- 怎样确认：界面、网页和联机的 11 个测试模块 362 个用例通过；`python run.py` 和 `run.py --menu` 的 1、2、3，配置目录指到别处，六次启动之后下面一个文件都没有（修前留下 `lobby.conf`）；真的 `LobbyWindow` 离屏开关四次，只有动手折或展时才写 `lobby.conf`，下一次打开读得到；无头 Chromium 里页面的 10 项检查在 `master` 的页面上都不过、这里都过，控制台没有错误和警告（每一次写本地存储都记了账：打开不写、点一下写一次、再打开不写；闪电在图标栏顶上，点它只展开；390×844、360×640、844×390 三个手机尺寸下带着"已折叠"的记录打开，快捷区在、闪电不在）；页面在 1440×900、1280×800、1100×800、390×844、844×390 上各走一遍（主页、对战中心、人机一局、返回大厅，1100×800 另加折叠和展开），每个状态的数值和 `master` 相同，截图除了折叠后的图标栏和随机对局以外逐像素相同；桌面的截图前后相同；冒烟 1a、1b。
+- 没有验证的：没有人亲手在桌面和网页上点过；Windows、高 DPI、真手机；全套测试没跑（L1，跑的是所在领域的模块）。
+
 ### #57 — Information contract: what a seat sees of the other side, item by item, and what is to be hidden (a draft for the user)
 
 **信息契约的草案：一个座位的观察里什么公开、什么不公开，逐项盘点、逐项裁定，等用户确认**（只加一份文档和它在 `docs/README.md` 里的一行；不改代码）

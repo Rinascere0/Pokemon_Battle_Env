@@ -229,6 +229,7 @@
     nav.center.innerHTML = icon('battle') + '<span class="lb-text">对战中心</span>';
     nav.replay.innerHTML = icon('replay') + '<span class="lb-text">回放</span>';
     rail.innerHTML = icon('bolt');
+    U.setTip(rail, '快捷对战：展开侧栏');
     U.setTip(pve, L.MODE_TIPS.pve);
     U.setTip(pvp, online ? L.MODE_TIPS.pvp : L.ONLINE_OFF);
     pvp.disabled = !online;
@@ -256,13 +257,21 @@
       host.setAttribute('data-page', page);
     }
 
-    function set_collapsed(flag) {
-      // set_collapsed: fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered.
+    function fold_sidebar(flag) {
+      // _fold_sidebar: fold the sidebar into an icon bar 64 wide, or unfold it, and nothing else.  On the bar the
+      // quick area is one icon, the bolt, that unfolds it (the desktop's RailButton): on show only when folded
       the.collapsed = !!flag;
       host.setAttribute('data-collapsed', the.collapsed ? 'true' : 'false');
+      rail.classList.toggle('hidden', !the.collapsed);
       var words = the.collapsed ? '展开侧栏' : '折叠侧栏';
       collapse.innerHTML = icon(the.collapsed ? 'chevrons_right' : 'chevrons', 14) + '<span class="lb-text">' + words + '</span>';
       collapse.title = words;
+    }
+
+    function set_collapsed(flag) {
+      // set_collapsed: fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered:
+      // the storage is written here and only here, so a page that is opened and closed writes nothing.
+      fold_sidebar(flag);
       remember('sidebar', the.collapsed);
     }
 
@@ -370,7 +379,7 @@
     nav.center.onclick = function () { show_page('center'); };
     nav.replay.onclick = open_replay;
 
-    set_collapsed(setting('sidebar') === true);
+    fold_sidebar(setting('sidebar') === true);          // as it was left: read, not written
     show_page('home');
     draw();
     // the page has these disabled until now (index.html): nothing of the lobby is to be pressed
