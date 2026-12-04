@@ -2,7 +2,7 @@
 """The lobby: the window the desktop client opens with.
 
 It is a thin layer over three things that exist and are not rewritten here
-(docs/plans/LOBBY_DESIGN.md):
+(docs/LOBBY.md):
 
 * the set-up of a battle: ``TeamSelectionDialog`` embedded as the page 对战中心 (the battle
   centre).  It holds the one copy of the configuration (the tier, where the team comes from, the team, the
@@ -11,8 +11,9 @@ It is a thin layer over three things that exist and are not rewritten here
   dialog says it changed;
 * the battle window, ``Client_UI``, as it is, in a window of its own: the lobby hides while a
   battle is on and is back when that window closes;
-* the entries of ``main.client``: ``Client.start_local_battle`` (against the computer) and the
-  replay window.  Online play is not started from here yet.
+* the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
+  ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
+  the login was given) and the replay window.
 """
 import os
 import platform
@@ -20,6 +21,7 @@ import platform
 from PyQt5.QtCore import QSettings, QRectF, QSize, Qt, qVersion, pyqtSignal
 from PyQt5.QtGui import (QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap, QStandardItem,
                          QStandardItemModel)
+from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QScrollArea,
                              QSizePolicy, QStackedWidget, QStyledItemDelegate, QVBoxLayout, QWidget)
 
@@ -27,6 +29,7 @@ from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
 from main import client_ui, setup_theme, team_art, team_selection
 from main.client import Client
 from main.client_ui import Client_UI
+from main.login_diag import LoginDialog
 from main.setup_widgets import ComboBox
 from main.team_preview import STATUS_EMPTY, STATUS_VALID
 from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
@@ -38,6 +41,13 @@ HEADER_HEIGHT, STATUS_HEIGHT, PAGE_HEAD_HEIGHT = 64, 36, 56
 QWIDGETSIZE_MAX = 16777215
 
 PAGES = {'home': ('大厅', 'LOBBY'), 'center': ('对战中心', 'BATTLE CENTER')}     # page: (name, small caption)
+MODES = {'pve': '人机 PVE', 'pvp': '联机 PVP'}                # against the computer, online
+START_TEXT = {'pve': '开始对战', 'pvp': '进入联机'}             # the Start of the quick area
+LAUNCH_STATES = ('idle', 'starting', 'in_battle', 'failed')   # a battle: not being started, being started, on, could not be
+MODE_TIPS = {
+    'pve': '对手是电脑：强度在对战中心里选',
+    'pvp': '登录以后由服务器配对：对手的队伍看不到，也没有对手强度',
+}
 
 TEAM_ROLE = Qt.UserRole + 1               # a row of the quick area's team menu: ``(kind, preset id)``; none for a group's name
 
@@ -89,11 +99,14 @@ def _with_alpha(hex_color, alpha):
 
 
 class BattleWindow(Client_UI):
-    """The battle window opened from the lobby: the window as it is, with one thing added.
+    """The battle window opened from the lobby: the window as it is, with two things added.
     When it closes the lobby is told at once, inside the close event.  The lobby is hidden
     while a battle is on, and Qt ends the application when the last visible window closes:
     shown again after that event, it would come back to an application that is already
-    ending (docs/plans/LOBBY_DESIGN.md, section 12)."""
+    ending (docs/LOBBY.md, section 8).  And a connection to the game server
+    that is still being made is given up when the window closes: the window's own shutdown
+    only ends one that is made, and the application went out with the window when it was
+    written.  The lobby stays on, so that one would have logged in with nobody looking."""
 
     closing = pyqtSignal(object)          # this window, as it closes
 
@@ -101,6 +114,9 @@ class BattleWindow(Client_UI):
         # Before the base class, which stops the battle and joins its thread: the lobby is
         # to be back before that.
         self.closing.emit(self)
+        socket = self.client.socket
+        if socket.state() in (QTcpSocket.HostLookupState, QTcpSocket.ConnectingState):
+            socket.abort()
         super().closeEvent(event)
 
 
@@ -265,7 +281,12 @@ class LobbyWindow(QMainWindow):
 
     ``settings`` keeps what is the lobby's own (whether the sidebar is folded); the set-up
     of the battle is kept by the dialog where it always was.  ``setup_settings`` is the
-    dialog's, as ``TeamSelectionDialog`` takes it."""
+    dialog's, as ``TeamSelectionDialog`` takes it.
+
+    ``mode`` is against the computer (``'pve'``) or online (``'pvp'``); ``launch_state`` says
+    whether a battle is being started (``'starting'``: Start does nothing), is on
+    (``'in_battle'``: the lobby is hidden), could not be (``'failed'``: ``error`` says why) or
+    none of these (``'idle'``)."""
 
     def __init__(self, settings=None, setup_settings=None, parent=None):
         super().__init__(parent)
@@ -275,6 +296,9 @@ class LobbyWindow(QMainWindow):
         self._settings = settings if settings is not None else QSettings('Pokemon_Battle_Env', 'lobby')
         self._setup_settings = setup_settings
         self.page, self.collapsed = 'home', False
+        self.mode = 'pve'                   # 'pve' (against the computer) or 'pvp' (online); not remembered
+        self.launch_state = 'idle'          # see ``LAUNCH_STATES``
+        self.error = ''                     # why the last battle could not be started, '' when it could
         self._battle = None                 # ``(client, window)`` of the battle or the replay that is on
         self._chips = []
         self.setStyleSheet(setup_theme.lobby_stylesheet())
@@ -355,16 +379,14 @@ class LobbyWindow(QMainWindow):
         self.btn_pve = QPushButton('人机 PVE')
         self.btn_pvp = QPushButton('联机 PVP')
         group = QButtonGroup(self.mode_bar)
-        for button in (self.btn_pve, self.btn_pvp):
+        for button, mode in ((self.btn_pve, 'pve'), (self.btn_pvp, 'pvp')):
             button.setObjectName('ModeSegment')
             button.setCheckable(True)
+            button.setToolTip(MODE_TIPS[mode])
+            button.clicked.connect(lambda checked=False, mode=mode: self.set_mode(mode))
             group.addButton(button)
             modes.addWidget(button)
         self.btn_pve.setChecked(True)
-        # Online play is not started from the lobby yet (the plan's stage 2): until then it is
-        # the terminal menu's 2.
-        self.btn_pvp.setEnabled(False)
-        self.btn_pvp.setToolTip('联机对战还没有接到大厅（阶段 2）。现在用 python run.py --menu 里的 2。')
         area.addWidget(self.mode_bar)
 
         self.quick_tier = self._quick_combo('对战规则')
@@ -491,7 +513,7 @@ class LobbyWindow(QMainWindow):
         self.center_page.setFrameShape(QFrame.NoFrame)
         self.center_page.setFocusPolicy(Qt.NoFocus)     # Tab goes on to the page's controls, not to what scrolls them
         self.setup = TeamSelectionDialog(embedded=True, settings=self._setup_settings)
-        self.setup.changed.connect(self._refresh_quick)
+        self.setup.changed.connect(self._setup_changed)
         self.setup.started.connect(self._on_started)
         # The dialog is never less than 900 wide.  Where that makes the page scroll, the scroll
         # bar takes its place: beside the icon bar the least window would be 6 pixels short of
@@ -571,6 +593,17 @@ class LobbyWindow(QMainWindow):
         self._settings.setValue('sidebar/collapsed', collapsed)
         self._settings.sync()
 
+    def set_mode(self, mode):
+        """Against the computer (``'pve'``) or online (``'pvp'``).  The dialog follows: online
+        the opponent is a person the server pairs, so its 'AI 对手' part is not on offer and
+        Start does not start a battle but goes online."""
+        if mode not in MODES:
+            raise ValueError('no such mode: %r' % (mode,))
+        self.mode = mode
+        (self.btn_pvp if mode == 'pvp' else self.btn_pve).setChecked(True)
+        self.setup.show_opponent(mode == 'pve')
+        self._refresh_quick()
+
     # ---- the quick area: what the dialog holds, seen from the sidebar -----------------
 
     def _team_on(self):
@@ -637,6 +670,13 @@ class LobbyWindow(QMainWindow):
             chip.deleteLater()
         self._chips = []
 
+    def _setup_changed(self):
+        """The dialog says its set-up changed.  Why a battle could not be started was said of
+        the set-up as it was: it goes with the next change."""
+        if self.launch_state == 'failed':
+            self.launch_state, self.error = 'idle', ''
+        self._refresh_quick()
+
     def _refresh_quick(self):
         """The set-up changed, or the quick area is to be drawn: it shows the dialog as it is."""
         d = self.setup
@@ -647,6 +687,8 @@ class LobbyWindow(QMainWindow):
         shown = d.shown_preset()
         self.quick_team.setToolTip('抽到 ' + d.preset_label(shown) if d.source() == 'random' and shown is not None else '')
         self._clear_chips()
+        if self.error:
+            self._chip(self.error, tone='bad')
         check = d.check
         if check.status != STATUS_VALID:
             # what keeps a battle from starting, said here; it is seen in the battle centre
@@ -656,9 +698,13 @@ class LobbyWindow(QMainWindow):
         elif d.source() == 'random' and shown is not None:
             self._chip('抽到 ' + d.preset_label(shown))
         level = d.ai_level()
-        if level is not None and level != 'genius':
+        if self.mode == 'pvp':
+            self._chip('登录后由服务器配对')
+        elif level is not None and level != 'genius':
             self._chip('对手 %s（默认 Genius）' % AI_LEVEL_NAMES.get(level, level))
-        self.btn_start.setEnabled(d.can_submit())
+        self.btn_start.setText(START_TEXT[self.mode])
+        # the quick area's Start is the battle centre's: off as well while its set-up is taken
+        self.btn_start.setEnabled(d.can_submit() and self.launch_state in ('idle', 'failed'))
 
     def _on_tier_activated(self, index):
         """Another tier in the quick area: written into the dialog, which does everything it
@@ -685,13 +731,26 @@ class LobbyWindow(QMainWindow):
 
     def _start(self, *args):
         """The Start of the quick area: the same as the Start of the battle centre."""
+        if self.launch_state not in ('idle', 'failed'):   # a battle is being started or is on
+            return
         self.setup.submit()
 
     def _on_started(self, setup):
         """Start was pressed (in the battle centre; the quick area's comes here through
-        ``submit``): a battle from what the dialog holds."""
+        ``submit``): a battle from what the dialog holds, online or against the computer."""
+        self.launch_state, self.error = 'starting', ''
         self._refresh_quick()                             # the set-up is taken: Start is off until the lobby is back
-        self.open_local(setup)
+        if self.mode == 'pvp':
+            self.open_online(setup)
+        else:
+            self.open_local(setup)
+
+    def _fail(self, error):
+        """A battle could not be started: the lobby stays as it was, the set-up may be started
+        from again, and the reason is in the quick area."""
+        self.launch_state, self.error = 'failed', '开局失败（%s: %s）' % (type(error).__name__, error)
+        self.setup.rearm()
+        self._refresh_quick()
 
     @property
     def battle_window(self):
@@ -710,8 +769,40 @@ class LobbyWindow(QMainWindow):
             client.start_local_battle(setup.team, setup.ai_level)
         except Exception as e:                # the set-up came out of the dialog: a defect, not something to correct
             window.close()                    # the lobby is back as it was (it was not hidden yet)
-            self._chip('开局失败（%s: %s）' % (type(e).__name__, e), tone='bad')
+            self._fail(e)
             return
+        self.launch_state = 'in_battle'
+        self.hide()
+
+    def open_online(self, setup):
+        """Go online with the team of ``setup`` (what the dialog hands out), as the battle
+        window's own Connect does: asked where to log in first.  The login cancelled, the lobby
+        is as it was and a battle may be started again.  Otherwise the battle window opens and
+        connects with the team, and the lobby is out of sight until that window is closed; why
+        the server cannot be reached is said in that window's log, as it is there."""
+        self._refresh_quick()
+        login = LoginDialog(self)
+        if not login.exec_():
+            self.launch_state = 'idle'
+            self.setup.rearm()                # the set-up was not used
+            self._refresh_quick()
+            return
+        username, password, host, port = login.get_user_info()
+        client = Client(0)
+        window = BattleWindow(client, 0, online=True)
+        window.closing.connect(self._battle_closed)
+        self._battle = (client, window)
+        try:
+            client.set_pending_team_choice(setup.team)
+            client.connect_to_server(host, int(port), username, password)   # the dialog checked the port
+            # connectToHost is asynchronous: the window says so until it is connected or failed
+            window.connect_button.setText('Connecting...')
+            window.connect_button.setEnabled(False)
+        except Exception as e:
+            window.close()
+            self._fail(e)
+            return
+        self.launch_state = 'in_battle'
         self.hide()
 
     def open_replay(self, *args):
@@ -723,6 +814,7 @@ class LobbyWindow(QMainWindow):
         window = BattleWindow(client, 0, online=False, replay_only=True)
         window.closing.connect(self._battle_closed)
         self._battle = (client, window)
+        self.launch_state = 'in_battle'
         self.hide()
 
     def _battle_closed(self, window):
@@ -731,7 +823,11 @@ class LobbyWindow(QMainWindow):
         it was, and a battle may be started from it again."""
         if self._battle is not None and self._battle[1] is window:
             self._battle = None
+        self.launch_state = 'idle'
         self.setup.rearm()
+        # the battle window may have opened the set-up dialog for a rematch: what it kept there
+        # is kept where this dialog reads
+        self.setup.reload_settings()
         self.show()
         self.raise_()
         self.activateWindow()

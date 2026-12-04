@@ -234,8 +234,8 @@ def run_client_replay():
 
 def run_client_lobby():
     """The lobby (``ui/lobby.py``): the window ``python run.py`` opens.  A battle against the
-    computer and the replay are started from it, each in the window it always had.  Online
-    play is not started from it yet: that is the terminal menu's 2, for now."""
+    computer, online play and the replay are started from it, each in the window it always
+    had."""
     from ui.lobby import LobbyWindow     # imported here, not above: ui.lobby imports this module's Client
     app = QApplication(sys.argv)
     lobby = LobbyWindow()

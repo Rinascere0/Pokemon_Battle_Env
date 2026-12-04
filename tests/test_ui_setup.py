@@ -1286,7 +1286,7 @@ class DialogLayoutTests(unittest.TestCase):
 
 
 class EmbeddedDialogTests(unittest.TestCase):
-    """The dialog as a page of the lobby (``ui/lobby.py``; docs/plans/LOBBY_DESIGN.md, section 7).
+    """The dialog as a page of the lobby (``ui/lobby.py``; docs/LOBBY.md, section 2).
     It has no window of its own there: Start hands the set-up out instead of accepting, Enter
     and Escape never hide the page, whether the opponent is on offer follows the lobby's mode,
     and it says what changed.  The lobby around it is in ``tests/test_ui_lobby.py``."""
@@ -1401,15 +1401,66 @@ class EmbeddedDialogTests(unittest.TestCase):
         self.assertIsNone(dlg.ai_level())
         self.assertEqual(dlg.lbl_paste_hint.text(), '联机时队伍会原样发给服务器。')
         self.assertIn('服务器按这一局的分级另抽一套', dlg.lbl_random_note.text())
+        self.assertEqual(dlg.btn_start.text(), '进入联机  →')             # online the battle is not started here
         self.paste(dlg)
         dlg.submit()
         self.assertIsNone(dlg.get_setup().ai_level)    # the level chosen before is not handed out
         dlg.rearm()
-        dlg.show_opponent(True)
+        self.assertGreater(self.changed(lambda: dlg.show_opponent(True)), 0)   # the lobby's quick area follows
         for widget in (dlg.lbl_ai_section, dlg.combo_opponent, dlg.lbl_ai_note, dlg.lbl_rule_ai):
             self.assertTrue(widget.isVisible(), widget)
         self.assertEqual(dlg.ai_level(), 'genius')
         self.assertEqual(dlg.lbl_paste_hint.text(), '粘贴的文本会留到下一次打开。')
+        self.assertEqual(dlg.btn_start.text(), '开始对战  →')
+
+    @quiet
+    def test_the_settings_are_read_again_when_another_dialog_changed_them(self):
+        """``reload_settings``: the dialog the battle window opens for a rematch keeps its choice
+        where this one reads it.  Nothing is done while they are as this dialog last read or
+        wrote them; then the choice is restored as when the dialog was built: the search is
+        cleared, which could hide the team that was kept."""
+        dlg = self.dlg
+        ubers = list_preset_team_ids('ubers')
+        self.assertFalse(dlg.reload_settings())                         # as they were when it was built
+        dlg.toggle_favourite(dlg.shown_preset())                        # its own writing is not another's
+        self.assertFalse(dlg.reload_settings())
+        dlg.choose('random')
+        dlg.redraw_random()
+        dlg.choose('preset')
+        dlg.search.setText('Mawile')
+        self.assertEqual(dlg.shown_preset(), 3)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rematch = TeamSelectionDialog(choose_opponent=True,
+                                          settings=QSettings(self.settings.fileName(), QSettings.IniFormat))
+        self.addCleanup(rematch.done, 0)
+        rematch.combo_tier.setCurrentIndex(rematch.combo_tier.findData('ubers'))
+        rematch.select_preset(ubers[-1])
+        rematch.combo_opponent.setCurrentIndex(rematch.combo_opponent.findData('alpha'))
+        rematch._on_ok()                                                # accepted: its choice is kept
+        self.assertGreater(self.changed(lambda: self.assertTrue(dlg.reload_settings())), 0)   # the lobby's quick area follows
+        self.assertEqual((dlg.tier(), dlg.source(), dlg.shown_preset(), dlg.ai_level()),
+                         ('ubers', 'preset', ubers[-1], 'alpha'))
+        self.assertEqual(dlg.search.text(), '')                         # it hid nothing of the tier kept: cleared all the same
+        self.assertFalse(dlg.reload_settings())                         # the same choice again is no change
+        dlg.search.setText('Mawile')                                    # a search that hides the team kept
+        rematch.rearm()
+        rematch.select_preset(ubers[0])
+        rematch._on_ok()
+        self.assertTrue(dlg.reload_settings())
+        self.assertEqual((dlg.source(), dlg.shown_preset(), dlg.search.text()), ('preset', ubers[0], ''))
+
+    @quiet
+    def test_what_is_no_longer_kept_is_taken_off_the_dialog(self):
+        dlg = self.dlg
+        self.paste(dlg)
+        dlg._on_ok()                                                    # keeps the pasted text
+        dlg.rearm()                                                     # the lobby is back
+        for key in ('team/pasted', 'team/file', 'team/mode', 'opponent/level'):   # cleared, as settings from before
+            self.settings.remove(key)
+        self.settings.sync()
+        self.assertTrue(dlg.reload_settings())
+        self.assertEqual((dlg.pasted_text(), dlg.source(), dlg.file_path, dlg.ai_level()), ('', 'preset', None, 'genius'))
+        self.assertEqual((dlg.check.status, dlg.can_submit()), (STATUS_VALID, True))
 
     @quiet
     def test_it_says_what_changed(self):

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Tests of the page's pure scripts (``web/pbe.js``, ``web/format.js``) against the Python
-they port, of the page's own consistency, and of what its client hands its window.
+"""Tests of the page's pure scripts (``web/pbe.js``, ``web/format.js``, ``web/setup.js``,
+``web/lobby.js``) against the Python they port, of the page's own consistency, and of what its
+client hands its window.
 
 ``format.js`` is what the formatting half of ``main/client_ui.py`` is for the desktop
 window (``_pivot_tokens``, ``_field_tokens``, ``_side_tokens``, ``_turn_prompt``,
@@ -22,6 +23,7 @@ node has to be on the PATH for the script tests, and PyQt5 for the Qt ones; what
 is skipped.  ``node --check`` and the look at ``index.html`` need nothing.
 """
 import base64
+import importlib.util
 import json
 import os
 import random
@@ -37,8 +39,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, 'web')
-SCRIPTS = ('pbe.js', 'format.js', 'gif.js', 'fx.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'app.js')
-STYLES = ('client.css', 'dialogs.css', 'setup.css')
+SCRIPTS = ('pbe.js', 'format.js', 'gif.js', 'fx.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'lobby.js', 'app.js')
+STYLES = ('client.css', 'dialogs.css', 'setup.css', 'lobby.css')
 
 
 def _node():
@@ -85,6 +87,8 @@ class PageFilesTests(unittest.TestCase):
         self.assertEqual(loaded[:2], ['pbe.js', 'format.js'])    # the others need PBE.util
         self.assertLess(loaded.index('pbe.js'), loaded.index('setup.js'))   # setup.js takes PBE.util as it loads
         self.assertLess(loaded.index('setup.js'), loaded.index('app.js'))  # app.js opens the dialog through it
+        self.assertLess(loaded.index('setup.js'), loaded.index('lobby.js'))  # lobby.js builds the set-up into its page
+        self.assertLess(loaded.index('lobby.js'), loaded.index('app.js'))    # app.js opens the lobby
         for name in loaded + list(STYLES):
             self.assertTrue(os.path.isfile(os.path.join(WEB, name)), name)
         linked = re.findall(r'<link[^>]+href="([^"]+)"', html)
@@ -94,18 +98,45 @@ class PageFilesTests(unittest.TestCase):
         html = _read('index.html')
         ids = set(re.findall(r'\bid="([^"]+)"', html))
         self.assertEqual(len(ids), len(re.findall(r'\bid="([^"]+)"', html)), 'an id is used twice')
-        for name in ('battle.js', 'dialogs.js', 'setup.js', 'app.js', 'net.js', 'fx.js'):
+        for name in ('battle.js', 'dialogs.js', 'setup.js', 'lobby.js', 'app.js', 'net.js', 'fx.js'):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
-        # the window is built in the page, not by a script: the ids of the battle window
-        for needed in ('window', 'stage', 'menu', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
+        # the window and the lobby are built in the page, not by a script: the ids of the battle
+        # window, and of the lobby (ui/lobby.py's widgets, ``lb_`` for its own)
+        for needed in ('window', 'stage', 'lobby', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
                        'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move',
                        'cond_field', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
-                       'modal-root', 'replay_button', 'load_replay_button'):
+                       'modal-root', 'replay_button', 'load_replay_button', 'lobby_button',
+                       'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
+                       'lb_home', 'lb_center', 'lb_replay', 'lb_collapse', 'lb_title', 'lb_eyebrow',
+                       'lb_page_home', 'lb_page_center', 'lb_home_hint', 'lb_asset_dot', 'lb_assets',
+                       'lb_presets', 'lb_online_off'):
             self.assertIn(needed, ids)
+        # the lobby is what the page opens on; the window, and the lobby again once a window is up
+        self.assertRegex(html, r'<div id="lobby" class="lobby">')
+        self.assertNotRegex(html, r'id="lobby"[^>]*hidden')
+        # one id for each script to find its own: the lobby's battle centre is where setup.js builds the set-up
+        self.assertRegex(_read('lobby.js'), r"container: pages\.center")
         # an element the scripts show and hide starts hidden where the client's starts hidden
         self.assertRegex(html, r'<div id="stage" class="hidden">')
         self.assertRegex(html, r'<div id="prompt_label" class="turn-prompt hidden">')
+
+    def test_nothing_of_the_lobby_can_be_pressed_before_it_is_opened(self):
+        """The lobby is on the page from the start, but what handles it is made once the three tables
+        have come from the server (app.js): until lobby.js opens the lobby its controls are disabled
+        and the status bar says that it is loading, so that a press is not lost without a word (the
+        menu had that, pending issue 114).  ``open()`` is what enables them."""
+        html = _read('index.html')
+        lobby = html[html.index('<div id="lobby"'):html.index('<div id="stage"')]
+        controls = re.findall(r'<(?:button|select)[^>]*>', lobby)
+        self.assertGreaterEqual(len(controls), 11)
+        for tag in controls:
+            self.assertRegex(tag, r'\bdisabled\b|class="[^"]*\bhidden\b', tag)      # disabled, or not on show
+        self.assertIn('<span id="lb_asset_dot" class="lb-dot hidden"></span><span id="lb_assets" class="lb-fact">正在载入…</span>', lobby)
+        opened = _read('lobby.js')
+        self.assertIn('pve.disabled = false;', opened)
+        self.assertRegex(opened, r"\[tier_select, team, byId\('lb_more'\), nav\.home, nav\.center, nav\.replay, collapse\]"
+                                 r"\.forEach\(function \(one\) \{\s*one\.disabled = false;")
 
     def test_the_style_sheets_use_the_rounded_point_sizes(self):
         css = _read('client.css')
@@ -930,7 +961,8 @@ process.stdout.write(JSON.stringify(out));""")
         import re
         import main.setup_theme as theme
         kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
-                 'export', 'dice', 'lock']                          # setup_theme.draw_icon's kinds
+                 'export', 'dice', 'lock',                          # setup_theme.draw_icon's kinds
+                 'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right']   # the lobby's
         got = _run_setup({'kinds': kinds, 'tokens': theme.TOKENS}, """
 var out = {icons: [], unknown: null};
 INPUT.kinds.forEach(function (kind) { Object.keys(INPUT.tokens).forEach(function (name) {
@@ -971,6 +1003,19 @@ def _run_fx(input, body):
     program = ''.join(_read(name) + '\n' for name in ('pbe.js', 'format.js', 'gif.js', 'fx.js'))
     program += 'var FX = globalThis.PBE.fx, GIF = globalThis.PBE.gif;\nvar INPUT = ' + json.dumps(input) + ';\n'
     result = subprocess.run([_node(), '-'], input=program + body + '\n', stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
+    if result.returncode != 0:
+        raise AssertionError('node failed:\n' + result.stderr[-2000:])
+    return json.loads(result.stdout)
+
+
+def _run_lobby(input, body):
+    """What `body` prints, run after pbe.js, setup.js and lobby.js in node with INPUT, S
+    (PBE.setup) and L (PBE.lobby) bound."""
+    program = (_read('pbe.js') + '\n' + _read('setup.js') + '\n' + _read('lobby.js')
+               + '\nvar S = globalThis.PBE.setup, L = globalThis.PBE.lobby;\n')
+    program += 'var INPUT = ' + json.dumps(input) + ';\n' + body + '\n'
+    result = subprocess.run([_node(), '-'], input=program, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
     if result.returncode != 0:
         raise AssertionError('node failed:\n' + result.stderr[-2000:])
@@ -1184,6 +1229,352 @@ setTimeout(function () { process.stdout.write(JSON.stringify(calls)); }, 0);   /
             ['play', 'foe', None, True, 250, 'glow', None],              # drawn at once: nothing to load
             ['play', None, None, True, 1500, 'common:rain', None],       # thirty frames, the whole field
             ['play', 'my', None, True, 1500, 'common:rain', None]])
+
+
+def _row_key(key):
+    """A row of the quick area's menu of teams as the page keys it: a group's name is null,
+    a preset is 'preset:<id>', the rest is what it is."""
+    if key is None:
+        return None
+    kind, tid = key
+    return kind if tid is None else '%s:%d' % (kind, tid)
+
+
+class LobbyTests(unittest.TestCase):
+    """``web/lobby.js`` next to ``ui/lobby.py``: the quick area shows the set-up the same on the
+    same inputs, control for control.  The inputs are made on the desktop's dialog (the tier,
+    the team, a pasted text, the opponent, the search), what its quick area shows is read off
+    its widgets, and the page's ``view()`` is run on the dialog as plain data (what ``state()``
+    hands the page): for each of them the rows of the menu of teams, which row is on, the menu's
+    tool tip, the chips (wording, tone, whether one takes to the battle centre), and whether
+    Start is on and what it says; in both modes, in each state of a launch, with and without a
+    failed one.  What the page does with elements is looked at in a browser, not here
+    (docs/WEB_CLIENT.md, section 6)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        if importlib.util.find_spec('PyQt5') is None:       # the lobby's cases read the desktop's widgets
+            raise unittest.SkipTest('PyQt5 is not installed')
+
+    def setUp(self):
+        import contextlib
+        import io
+        import shutil
+        import tempfile
+        from PyQt5.QtCore import QSettings
+        from PyQt5.QtWidgets import QApplication
+        import main.client_ui as client_ui
+        import main.team_selection as team_selection
+        from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+        from main.team_selection import AI_LEVEL_NAMES
+        from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT     # a team the check takes, and one it refuses
+        from ui.lobby import LobbyWindow
+        self.app = QApplication.instance() or QApplication([])
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        here = os.getcwd()
+        os.chdir(tmp)                                   # a battle writes its log where it runs
+        self.addCleanup(os.chdir, here)
+        self.texts = {'sample': SAMPLE_TEXT, 'broken': BROKEN_TEXT}
+        self.files = {}
+        for name, text in self.texts.items():
+            self.files[name] = os.path.join(tmp, name + '.txt')
+            with open(self.files[name], 'w', encoding='utf-8') as f:
+                f.write(text)
+        for target, name, instead in ((team_selection, 'screen_room', lambda: (1920, 1080)),
+                                      (client_ui, '_ensure_icon_dir', lambda: None)):   # not into the repository
+            patcher = patch.object(target, name, instead)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.settings = QSettings(os.path.join(tmp, 'lobby.ini'), QSettings.IniFormat)
+        setup_settings = QSettings(os.path.join(tmp, 'setup.ini'), QSettings.IniFormat)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.lobby = LobbyWindow(settings=self.settings, setup_settings=setup_settings)
+        self.addCleanup(self.lobby.close)
+        self.lobby.show()
+        self.app.processEvents()
+        # what the page takes from /api/config: the tiers with their presets, the levels' names
+        self.config = {'tiers': [{'name': name, 'label': TIER_LABELS[name], 'presets': list_preset_team_ids(name)}
+                                 for name in TIERS],
+                       'ai_names': dict(AI_LEVEL_NAMES), 'game': None, 'assets': True}
+        self.ids, self.tier_of = list_preset_team_ids, preset_tier
+
+    def do(self, what, arg):
+        """One step on the desktop's dialog, as it is done there (the names are the dialog's)."""
+        d = self.lobby.setup
+        tier = d.tier()
+        if what == 'tier':
+            d.combo_tier.setCurrentIndex(d.combo_tier.findData(arg))
+        elif what == 'preset':                          # a preset of the tier on: -1 its last, 0 its first
+            d.choose('preset')
+            d.select_preset(self.ids(tier)[arg])
+        elif what == 'favourite':                        # a preset of the tier on (0 its first, -1 its last), or of OU
+            d.toggle_favourite(self.ids(arg[1] or tier)[arg[0]])
+        elif what == 'recent':                          # a preset a battle was started from: kept as used lately
+            d.choose('preset')
+            d.select_preset(self.ids(tier)[arg])
+            with patch.object(self.lobby, 'open_local'), patch.object(self.lobby, 'open_online'):
+                d.submit()                               # the lobby starts no battle here
+            d.rearm()
+        elif what == 'choose':
+            d.choose(arg)
+        elif what == 'paste':                           # 'sample' a team the check takes, 'broken' one it refuses, or the text
+            d.choose('paste')
+            d.txt_paste.setPlainText(self.texts.get(arg, arg))
+        elif what == 'file':
+            d.choose('file')
+            d.load_file(self.files[arg])
+        elif what == 'opponent':
+            d.combo_opponent.setCurrentIndex(d.combo_opponent.findData(arg))
+        elif what == 'search':
+            d.search.setText(arg)
+        elif what == 'redraw':
+            d.redraw_random()
+        else:
+            raise AssertionError(what)
+
+    # what is done to the set-up, one step after the other: (what, argument)
+    STEPS = [
+        ('tier', 'ubers'), ('tier', 'uu'), ('tier', 'ou'),
+        ('preset', -1), ('preset', 0),                                  # the last and the first of the tier on
+        ('favourite', (0, None)), ('favourite', (-1, None)), ('favourite', (5, 'ou')),   # of the tier on, and one of another
+        ('recent', 7), ('recent', 0), ('recent', 9),                   # used lately (kept by a start)
+        ('choose', 'random'), ('redraw', None), ('choose', 'preset'),
+        ('choose', 'paste'), ('paste', 'sample'), ('paste', 'broken'), ('paste', '   \n\t '), ('paste', ''),
+        ('choose', 'file'), ('file', 'sample'), ('file', 'broken'),
+        ('opponent', 'smart'), ('opponent', 'random'),
+        ('search', 'Mawile'), ('search', 'nothing of the kind'),
+        ('choose', 'preset'),                                         # nothing on the rows: no team
+        ('search', ''),
+        ('choose', 'random'), ('tier', 'uu'), ('tier', 'ou'), ('choose', 'preset'), ('preset', 3),
+        ('tier', 'ubers'), ('favourite', (0, None)), ('preset', 0),    # a preset whose file name gives no name
+    ]
+    LAUNCHES = ('idle', 'starting', 'in_battle', 'failed')
+    FAILED = "开局失败（OSError: no route to host）"
+
+    def dialog_state(self):
+        """The desktop's dialog as the page's quick area is given it (``state()`` of what
+        ``team_setup()`` hands back for a page): plain data."""
+        d = self.lobby.setup
+        ids = sorted(set(d.favourite_ids()) | set(d.recent_ids())
+                     | ({d.shown_preset()} if d.shown_preset() is not None else set()))
+        return {'tier': d.tier(), 'source': d.source(), 'shown': d.shown_preset(),
+                'favourites': d.favourite_ids(), 'recent': d.recent_ids(),
+                'pasted': d.pasted_text(), 'file': d.file_path, 'check': d.check.status,
+                'aiLevel': d.ai_level(), 'opponentShown': d._opponent_shown, 'canSubmit': d.can_submit(),
+                'labels': dict((tid, d.preset_label(tid)) for tid in ids),
+                'tiers': dict((tid, self.tier_of(tid)) for tid in ids)}
+
+    def desktop(self, mode, launch):
+        """What the desktop's quick area shows with the lobby in ``mode`` and its launch in
+        ``launch``: the menu of teams, the chips, Start."""
+        lobby = self.lobby
+        lobby.set_mode(mode)
+        lobby.launch_state, lobby.error = launch, self.FAILED if launch == 'failed' else ''
+        lobby._refresh_quick()
+        chips = [[chip._text, chip.tone, chip.actionable] for chip in lobby._chips]
+        return {'tier': lobby.quick_tier.currentData(),
+                'rows': [[_row_key(key), label] for key, label in lobby._team_menu()],
+                'on': _row_key(lobby._team_on()),
+                'tip': lobby.quick_team.toolTip()}, chips, [lobby.btn_start.text(), lobby.btn_start.isEnabled()]
+
+    @unittest.skipIf(_node() is None, 'node is not on the PATH')
+    def test_the_quick_area_shows_the_set_up_as_the_desktop_does(self):
+        cases, expected, met = [], [], set()
+        for steps in [[]] + [[step] for step in self.STEPS]:
+            for step in steps:
+                self.do(*step)
+            d = self.lobby.setup
+            met.add((d.source(), d.check.status, d.tier()))
+            for mode in ('pve', 'pvp'):
+                for launch in self.LAUNCHES:
+                    shown, chips, start = self.desktop(mode, launch)   # the lobby put in the mode first
+                    state = self.dialog_state()
+                    cases.append({'d': state, 'mode': mode, 'launch': launch, 'mayStart': launch in ('idle', 'failed'),
+                                  'error': self.FAILED if launch == 'failed' else ''})
+                    expected.append((shown, chips, start, state['canSubmit']))
+        got = _run_lobby({'cases': cases, 'config': self.config}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (one) {
+  var v = L.view(one.d, {mode: one.mode, mayStart: one.mayStart, error: one.error, config: INPUT.config});
+  return {tier: v.tier, rows: v.rows, on: v.on, tip: v.tip,
+          chips: v.chips.map(function (chip) { return [chip.text, chip.tone, chip.actionable]; }),
+          start: [v.startText, v.start]};
+})));""")
+        self.assertEqual(len(got), len(cases))
+        for at, (there, (shown, chips, start, _)) in enumerate(zip(got, expected)):
+            case = cases[at]
+            where = '%s, %s, launch %s: %s' % (case['mode'], case['d']['source'], case['launch'],
+                                               [label for _, label in shown['rows']])
+            for name in ('tier', 'rows', 'on', 'tip'):
+                self.assertEqual(there[name], shown[name], '%s, %s' % (name, where))
+            self.assertEqual(there['chips'], chips, where)
+            # Start: what the desktop's says, and on when the team may be started from and no
+            # battle is being started or is on
+            self.assertEqual(there['start'], start, where)
+            self.assertEqual(start[1], case['d']['canSubmit'] and case['launch'] in ('idle', 'failed'), where)
+        # the steps went where they were meant to: every source, every verdict of the check, every tier
+        for wanted in [('preset', 'valid', 'ou'), ('preset', 'valid', 'ubers'), ('preset', 'valid', 'uu'), ('preset', 'empty', 'ou'),
+                       ('paste', 'valid', 'ou'), ('paste', 'invalid', 'ou'), ('paste', 'empty', 'ou'),
+                       ('file', 'valid', 'ou'), ('file', 'invalid', 'ou'), ('random', 'valid', 'ou'), ('random', 'valid', 'uu')]:
+            self.assertIn(wanted, met)
+
+    def test_the_wording_is_the_desktop_s(self):
+        from PyQt5.QtWidgets import QLabel
+        import ui.lobby as lobby_mod
+        lobby, d = self.lobby, self.lobby.setup
+        d.choose('paste')
+        d.txt_paste.setPlainText(self.texts['broken'])
+        not_passed = lobby._chips[0]._text
+        d.txt_paste.setPlainText('')
+        no_team = lobby._chips[0]._text
+        d.txt_paste.setPlainText(self.texts['sample'])
+        lobby.set_mode('pvp')
+        paired = lobby._chips[-1]._text
+        got = _run_lobby(None, """process.stdout.write(JSON.stringify({pages: L.PAGES, modes: L.MODES, start: L.START_TEXT,
+          tips: L.MODE_TIPS, online_off: L.ONLINE_OFF, tier_tip: L.TIER_TIP, no_team: L.NO_TEAM, not_passed: L.NOT_PASSED,
+          paired: L.PAIRED, home: L.HOME_HINT, home_phone: L.HOME_HINT_PHONE}));""")
+        self.assertEqual(got['pages'], dict((page, list(words)) for page, words in lobby_mod.PAGES.items()))
+        self.assertEqual([got['modes']['pve'], got['modes']['pvp']], [lobby.btn_pve.text(), lobby.btn_pvp.text()])
+        self.assertEqual(got['start'], dict(lobby_mod.START_TEXT))
+        self.assertEqual([got['tips']['pve'], got['tips']['pvp']], [lobby.btn_pve.toolTip(), lobby.btn_pvp.toolTip()])
+        self.assertEqual(got['tier_tip'], lobby.quick_tier.toolTip())
+        self.assertEqual([got['not_passed'], got['no_team'], got['paired']], [not_passed, no_team, paired])
+        hint = lobby.home_page.findChild(QLabel, 'HomeHint')
+        self.assertEqual(got['home'], hint.text())
+        # on a phone the quick area is above the main area, not on its left: the page says so there
+        self.assertEqual(got['home_phone'], hint.text().replace('左侧', '上面'))
+        self.assertEqual(got['online_off'], '此服务器未开启联机')   # the page's own: its server runs no game server
+
+    def test_the_status_bar_s_facts_and_why_a_start_failed(self):
+        import main.team_art as team_art
+        import ui.lobby as lobby_mod
+        from main.client import Client
+        with patch.object(team_art, 'SPRITE_DIR', os.path.join(os.getcwd(), 'no', 'such', 'dir')):
+            missing = lobby_mod.asset_fact()
+        got = _run_lobby({'config': self.config}, """process.stdout.write(JSON.stringify({
+  fine: L.assetFact(true), missing: L.assetFact(false), presets: L.presetFact(INPUT.config),
+  none: L.presetFact({tiers: [{'name': 'ou', 'label': 'OU', 'presets': []}]}),
+  failed: L.failText('OSError', 'no route to host')}));""")
+        self.assertEqual([got['fine']['text'], got['fine']['fine']], list(lobby_mod.asset_fact()))
+        self.assertEqual([got['missing']['text'], got['missing']['fine']], list(missing))
+        self.assertEqual(got['presets'], lobby_mod.preset_fact())
+        self.assertEqual(got['none'], '读不到预置队伍')
+        lobby = self.lobby
+        lobby.set_mode('pvp')
+        self.login('alice')                             # the login is given; the connecting then fails
+        with patch.object(Client, 'connect_to_server', side_effect=OSError('no route to host')):
+            lobby._start()
+        self.assertEqual(got['failed'], lobby._chips[0]._text)
+
+    def login(self, name):
+        """The login dialog the lobby is about to open is closed, a moment on, as somebody who
+        typed a name would close it."""
+        from PyQt5.QtCore import QTimer
+        from PyQt5.QtWidgets import QApplication
+        from main.login_diag import LoginDialog
+
+        def typed_in():
+            dialog = QApplication.activeModalWidget()
+            self.assertIsInstance(dialog, LoginDialog)
+            dialog.username_edit.setText(name)
+            dialog.accept()
+        QTimer.singleShot(0, typed_in)
+
+    def test_the_fold_of_the_sidebar_is_kept_under_the_same_key(self):
+        got = _run_lobby(None, """var kept = {};
+globalThis.localStorage = {getItem: function (key) { return key in kept ? kept[key] : null; },
+                           setItem: function (key, value) { kept[key] = value; }};
+L.remember('sidebar', true);
+var read_true = L.setting('sidebar');
+L.remember('sidebar', false);
+process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""")
+        # QSettings('Pokemon_Battle_Env', 'lobby'), the key sidebar/collapsed: here as JSON
+        self.assertEqual(list(got[0]), ['Pokemon_Battle_Env/lobby/sidebar'])
+        self.assertEqual(json.loads(got[0]['Pokemon_Battle_Env/lobby/sidebar']), False)
+        self.assertEqual((got[1], got[2]), (True, False))
+        self.lobby.set_collapsed(True)
+        self.assertEqual(self.settings.value('sidebar/collapsed', None, type=bool), True)
+
+    def test_the_setup_s_texts_that_follow_whether_the_opponent_is_on_offer(self):
+        import contextlib
+        import io
+        import main.team_selection as selection
+        with contextlib.redirect_stdout(io.StringIO()):
+            page = selection.TeamSelectionDialog(embedded=True, settings=self.settings)
+            window = selection.TeamSelectionDialog(choose_opponent=True, settings=self.settings)
+            plain = selection.TeamSelectionDialog(settings=self.settings)
+        for dialog in (page, window, plain):
+            self.addCleanup(dialog.done, 0)
+        got = _run_lobby(None, """process.stdout.write(JSON.stringify([true, false].map(function (shown) {
+  return [S.pastedHint(shown), S.randomNote(shown), S.startText(shown, true, true), S.startText(shown, false, true),
+          S.startText(shown, true, false), S.startText(shown, false, false)]; })));""")
+        for there, shown in zip(got, (True, False)):
+            page.show_opponent(shown)                                # a page: by the lobby's mode
+            self.assertEqual(there[:4], [page._pasted_hint(), page._random_note(), page._start_text(), page._start_text()])
+            self.assertEqual(there[4:], [window.btn_start.text(), plain.btn_start.text()])   # a window: one thing for good
+        self.assertEqual([there[2] for there in got], ['开始对战  →', '进入联机  →'])
+        # preset_label: a preset whose file name gives no name is its number alone (the browser's row says Team #N)
+        labels = _run_lobby(None, "process.stdout.write(JSON.stringify([S.presetLabel({tid: 3, label: 'Mawile Magearna HO'}),"
+                          "S.presetLabel({tid: 153, label: 'Team #153'})]));")
+        self.assertEqual(labels, [page.preset_label(3), page.preset_label(153)])
+        self.assertEqual(labels, ['#003 Mawile Magearna HO', '#153'])
+        self.assertEqual([there[4:] for there in got], [['开始对战  →', '确定']] * 2)
+
+    def test_the_page_changes_its_layout_where_the_battle_window_does(self):
+        """The lobby takes a phone's layout under 960 × 560, where the battle window does (app.js
+        ``DESKTOP_LEAST``): the two are read from the files, so they cannot disagree unseen."""
+        app = _read('app.js')
+        least = re.search(r'var DESKTOP_LEAST = \[(\d+), (\d+)\]', app)
+        self.assertIsNotNone(least)
+        css = _read('lobby.css')
+        self.assertIn('@media (max-width: %dpx), (max-height: %dpx)' % (int(least.group(1)) - 1, int(least.group(2)) - 1), css)
+        # and it keeps to the theme: every colour it names is one of the theme's tokens, or one
+        # that the desktop's lobby (its style sheet, its chips) or the page's dialog already names
+        import main.setup_theme as theme
+        named = set(hex_color.upper() for hex_color in theme.TOKENS.values())
+        with open(os.path.join(ROOT, 'ui', 'lobby.py'), encoding='utf-8') as f:
+            desktop_lobby = f.read()
+        for text in (theme.lobby_stylesheet(), desktop_lobby, _read('setup.css')):
+            named |= set(hex_color.upper() for hex_color in re.findall(r'#[0-9A-Fa-f]{6}\b', text))
+        self.assertEqual(set(hex_color.upper() for hex_color in re.findall(r'#[0-9A-Fa-f]{6}\b', css)) - named, set())
+
+    def test_the_short_wide_layout_finds_the_quick_area_s_children_where_it_expects_them(self):
+        """On a screen short and wide the quick area is a grid that places the two picks by their
+        place among their siblings (lobby.css, ``.lb-quick > :nth-child(3)`` and ``(4)``): the page
+        keeps the children in the order that was written for, and a pick is a rule and its box."""
+        from html.parser import HTMLParser
+
+        class Quick(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth, self.order, self.picks, self.last = 0, [], [], []
+
+            def handle_starttag(self, tag, attrs):
+                classes = (dict(attrs).get('class') or '').split()
+                if not self.depth:
+                    if 'lb-quick' in classes:
+                        self.depth = 1
+                    return
+                self.depth += 1
+                if self.depth == 2:
+                    self.last = classes
+                    self.order.append(classes[0])
+                elif self.depth == 3 and 'lb-pick' in self.last:
+                    self.picks.append(classes[0])
+
+            def handle_endtag(self, tag):
+                if self.depth:
+                    self.depth -= 1
+
+        quick = Quick()
+        quick.feed(_read('index.html'))
+        self.assertEqual(quick.order, ['lb-quick-title', 'lb-mode', 'lb-pick', 'lb-pick', 'lb-chips', 'lb-primary', 'lb-more'])
+        self.assertEqual(quick.picks, ['lb-label', 'lb-combo', 'lb-label', 'lb-combo'])
+        rule = re.search(r'@media \(max-height: 559px\) and \(min-width: 600px\) \{(.*?)\n\}', _read('lobby.css'), re.S)
+        self.assertIsNotNone(rule)
+        self.assertEqual(re.findall(r'#lobby \.lb-quick > :nth-child\(\d\) \{ grid-area: \d / \d; \}', rule.group(1)),
+                         ['#lobby .lb-quick > :nth-child(3) { grid-area: 3 / 1; }', '#lobby .lb-quick > :nth-child(4) { grid-area: 3 / 2; }'])
 
 
 if __name__ == '__main__':

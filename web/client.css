@@ -376,6 +376,18 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #pkm_switch_4 { left: 780px; }
 #pkm_switch_5 { left: 948px; }
 
+/* ---- the button back to the lobby -------------------------------------------------------
+   The page's own (the desktop client's window has no lobby): at the end of the row of the Mega
+   and Z-Move boxes, where the client's row has room to the moves' edge (the column of buttons
+   has none left under the boxes of the animations).  The connection is asynchronous, so it is
+   never disabled.  On a phone it is the first of the row of buttons (the end of this file). */
+#lobby_button {
+  top: 578px; left: 500px; color: #e2e9f8;
+  background-color: rgba(96, 116, 168, 0.34); border-color: rgba(150, 170, 220, 0.4);
+}
+#lobby_button:hover { background-color: rgba(112, 134, 190, 0.46); border-color: rgba(172, 192, 240, 0.52); }
+#lobby_button:active { background-color: rgba(70, 88, 150, 0.52); }
+
 /* ============================================================================================
    A phone.  The client's window is one fixed 1130 x 720: on a screen that has room for a desk's
    window (app.js fit(): 960 x 560 at least) that is what is shown, scaled down where it is
@@ -562,6 +574,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="wide"] #window .slot { min-height: 44px; }
 }
 [data-layout="wide"] #window #side { grid-area: 3 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
+/* six buttons in a row (seven online) are too narrow to read on a phone: each keeps what its
+   words need, and the row wraps (the rule of the animations' two boxes above) where they do
+   not fit side by side */
+[data-layout="tall"] #window .action, [data-layout="wide"] #window .action { flex: 1 1 content; min-width: auto; white-space: nowrap; }
 [data-layout="wide"] #window .battle-log { flex: 1 1 auto; min-height: 40px; }
 /* the three rows of conditions side by side: the log keeps the height */
 [data-layout="wide"] #window .cond-panel {
