@@ -8,9 +8,10 @@ battle is told so (``Client.presented``) and goes on.  A replay saved with beats
 
 The two boxes under the buttons of the left column (Animation, Sound) and the menu of the speed are here; the
 settings are kept from one visit to the next, and on unless they were switched off.  A window without animations
-to play (the assets have none; online the server sends no beats) shows the box greyed, with why.  Switched off,
-the window is what it is without animations: the client asks for the events one by one again, and a beat being
-played is shown to its end at once.
+to play (the assets have none; online the server sends no beats) shows the box greyed, with why, and leaves the
+choice as it is: what the user wants is kept apart from what the window can play, and nothing is written until
+the user changes something.  Switched off, the window is what it is without animations: the client asks for
+the events one by one again, and a beat being played is shown to its end at once.
 
 The times are asked of a ``clock`` (milliseconds, as ``time.monotonic`` gives them) and the cues are fired by one
 timer of the window every ``TICK``; the tests of this give a clock of their own.

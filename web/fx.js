@@ -1187,7 +1187,8 @@
 
   // The two boxes of the left column and the menu of the speed; the settings are kept from one visit to the
   // next, and on unless they were switched off.  A window without animations to play (the assets have none;
-  // online the server sends no beats) shows the box greyed, with why.  The system's "reduce motion" is kept
+  // online the server sends no beats) shows the box greyed, with why, and leaves the choice as it is: nothing
+  // is written until the user changes something.  The system's "reduce motion" is kept
   // to: nothing then shakes, pushes in or lunges, and what stays on the field does not move.
   Player.prototype.bind = function () {
     var self = this, ui = this.ui, settings = {}, has = !!(PBE.config && PBE.config.fx);
