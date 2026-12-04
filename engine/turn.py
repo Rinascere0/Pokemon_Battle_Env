@@ -562,9 +562,9 @@ def _z_move_converted(action):
 class TurnFlow(object):
     """The turns of one battle.
 
-    ``game`` is whose ``players`` the seats look each other up in; ``env`` the field; ``players`` the two seats, by ``pid`` -- what the rules are given, as a Pokemon holds
-    no seat of its own (stage 2g); ``utils`` the engine's functions (the game's own unless
-    said otherwise).  The order in which the answers of a turn came in is the turn's own
+    ``game`` is whose ``players`` the seats look each other up in; ``env`` the field; ``players`` the two seats, by
+    ``pid`` -- what the rules are given, as a Pokemon holds no seat of its own (stage 2g); ``utils`` the engine's
+    functions (the game's own unless said otherwise).  The order in which the answers of a turn came in is the turn's own
     (``_turn``): it decides which side is first, and is never mistaken for the order of the seats.
 
     ``pending`` is the request the battle waits for, None when it waits for nothing: the battle
