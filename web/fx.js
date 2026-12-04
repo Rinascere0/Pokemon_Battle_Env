@@ -32,11 +32,27 @@
   var LATENCY = 200, AFTER_CLIP = 350, MOST_LINES = 3;
   var OWN = {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, other: 0.25};   // OWN_SECONDS, in seconds
   var HIT_AT = 0.2;                 // fx:hit lands this many seconds after it starts
-  var SPRITE_SCALE = 2;             // a Pokémon is shown twice as big as its pixels where its zone has room
+  // A Pokémon is shown SPRITE_SCALE times as big as its pixels, and where its zone has not the room for
+  // that, as big as ZONE_SHARE of its zone lets it (the user found the Pokémon a little big at 2: 90 % of
+  // that, 2026-12-04).
+  var SPRITE_SCALE = 1.8, ZONE_SHARE = 0.9;
   var EFFECT_SCALE = 1.4;           // the pictures of a clip are this multiple of their pixels
   var CLIPS_KEPT = 48;              // the clips whose cut cells are kept in memory
   var SETTING = 'Pokemon_Battle_Env/animation';
   var WHITE = [255, 255, 255];
+  // The camera is the canvas's own: the canvas is BLEED pixels larger than the backdrop on every side (it draws
+  // the backdrop itself) and shows the field shaken by a blow or pushed in toward the Pokémon a heavy one struck.
+  var BLEED = 12;
+  var BLOW_SECONDS = 0.35;          // how long the camera moves after a blow
+  var PUSH = 0.06;                  // how far in it goes toward the Pokémon a heavy blow struck
+  var STRUCK = 0.18;                // seconds the Pokémon a move landed on shows in the move's colour
+  var LAYER = 0.8;                  // how strong what stays on the field is drawn, next to the clip it comes from
+  var SPEEDS = [1, 2, 4];           // how fast the battle can be played (the "Speed" menu)
+  // The weather and the terrain of the engine (main/beats.py FIELD): the clip each opens with, whose look stays
+  // on the field while it lasts (fx/index.json says how: ``keep``)
+  var FIELD = {'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm', 'hail': 'common:hail',
+               'grassyterrain': 'common:grassyterrain', 'electricterrain': 'common:electricterrain',
+               'mistyterrain': 'common:mistyterrain', 'psychicterrain': 'common:psychicterrain'};
   // what the 27 numbers of a cel are (AnimFrame of Essentials)
   var X = 0, Y = 1, ZOOMX = 2, ANGLE = 3, MIRROR = 4, BLEND = 5, VISIBLE = 6, PATTERN = 7, OPACITY = 8;
   var ZOOMY = 11, CA = 15, TR = 16, TG = 17, TB = 18, TGRAY = 19, PRIORITY = 25, FOCUS = 26;
@@ -77,26 +93,98 @@
   // ``{length, cues, steps}``: how long the beat takes in milliseconds, and for each part of it a cue
   // ``{t, phase, part, items}`` -- when its lines are shown (phase 'start', 'hit', 'end' or 'lines'; a
   // lines part shows up to MOST_LINES of them, one a latency) -- and ``{t0, t1, hit, part}`` for each
-  // step that is played.  The times are the director's: the battle waits no longer than this.
-  function plan(beat, clips) {
-    var t = 0, cues = [], steps = [];
+  // step that is played.  The times are the director's: the battle waits no longer than this.  At a
+  // ``speed`` of 2 or 4 (the "Speed" menu) everything comes sooner by it: the battle is told a beat was
+  // shown that much sooner, and goes on.
+  function plan(beat, clips, speed) {
+    var t = 0, cues = [], steps = [], latency = LATENCY / (speed || 1), after = AFTER_CLIP / (speed || 1);
     (beat.parts || []).forEach(function (part, i) {
       if (part.lines) {
         var n = Math.min(part.lines.length, MOST_LINES), start = t;
         part.lines.forEach(function (item, k) {
-          cues.push({t: start + LATENCY * Math.min(k, MOST_LINES - 1), phase: 'lines', part: i, items: [item]});
+          cues.push({t: start + latency * Math.min(k, MOST_LINES - 1), phase: 'lines', part: i, items: [item]});
         });
-        t += n * LATENCY;
+        t += n * latency;
         return;
       }
-      var ms = seconds(part, clips) * 1000, hit = lands(part, clips);
+      var ms = seconds(part, clips) * 1000 / (speed || 1), hit = lands(part, clips) / (speed || 1);
       cues.push({t: t, phase: 'start', part: i, items: part.start || []});
       cues.push({t: t + hit, phase: 'hit', part: i, items: part.hit || []});
-      cues.push({t: t + ms + AFTER_CLIP, phase: 'end', part: i, items: part.end || []});
+      cues.push({t: t + ms + after, phase: 'end', part: i, items: part.end || []});
       steps.push({t0: t, t1: t + ms, hit: t + hit, part: part});
-      t += ms + AFTER_CLIP;
+      t += ms + after;
     });
-    return {length: Math.max(t, LATENCY), cues: cues, steps: steps};
+    return {length: Math.max(t, latency), cues: cues, steps: steps};
+  }
+
+  // ---- the camera and the blows -----------------------------------------------------------------
+
+  // How far in the camera goes after a heavy blow, ``age`` seconds after it landed: in over a twelfth of a
+  // second, held to a fifth, back by BLOW_SECONDS.
+  function zoomIn(age) {
+    return age < 1 / 12 ? easeOut(age * 12) : age < 0.2 ? 1 : 1 - easeInOut(clamp01((age - 0.2) / (BLOW_SECONDS - 0.2)));
+  }
+
+  // What a blow does to the camera ``age`` seconds after it landed: the field is shaken (``x``, ``y``: by
+  // half pixels), less as it goes; a heavy one (``power`` 1) has the camera go in (``z``) toward the Pokémon
+  // struck.  ``power`` is 0 (nothing, or less than a fifth of the HP lost) to 1 (half of it or more).
+  // Nothing at all when the one watching asked for less motion (``calm``).
+  function blow(age, power, calm) {
+    var fade, amp;
+    if (calm || !(power > 0) || age < 0 || age >= BLOW_SECONDS) return {x: 0, y: 0, z: 1};
+    fade = 1 - age / BLOW_SECONDS;
+    amp = (2 + 5 * power) * fade;
+    return {x: Math.round(amp * Math.sin(age * 95) * 2) / 2,
+            y: Math.round(amp * Math.cos(age * 78) * 2) / 2,
+            z: power < 1 ? 1 : 1 + PUSH * zoomIn(age)};
+  }
+
+  // How much of a blow a move is by the HP it took (percent): 0 under a fifth of the Pokémon's HP, then up to
+  // 1 at half of it or more.
+  function powerOf(lost) {
+    return lost < 20 ? 0 : Math.min(1, lost / 50);
+  }
+
+  // ---- how a Pokémon is shown while the page draws a step itself ------------------------------------------------
+
+  // ``{dx, dy, scale, alpha, flash, solid}``: where the Pokémon stands from its own place, how big and how
+  // opaque it is, and how it flashes (its opaque pixels in ``solid``), ``t`` seconds into a step the page
+  // draws itself (``run.own``); ``from`` and ``to`` are its own place and the other one's.  With ``calm``
+  // (the one watching asked for less motion) nothing moves: it fades in and out, and is struck without a shake.
+  function pose(run, side, t, calm, from, to) {
+    var out = {dx: 0, dy: 0, scale: 1, alpha: 1, flash: 0, solid: run.color || WHITE}, p, q;
+    var mine = run.user === side.name, theirs = run.target === side.name;
+    if (run.own === 'fx:sendout' && mine) {                 // coming out: growing from small, with a flash
+      p = clamp01(t / OWN['fx:sendout']);
+      if (calm) out.alpha = p;
+      else {
+        out.scale = 0.1 + 0.9 * overshoot(p);
+        out.alpha = Math.min(1, p * 4);
+      }
+      out.flash = Math.max(0, 1 - t / 0.25);
+    } else if (run.own === 'fx:withdraw' && mine) {         // going back: shrinking
+      p = clamp01(t / OWN['fx:withdraw']);
+      out.scale = calm ? 1 : 1 - 0.92 * easeIn(p);
+      out.alpha = 1 - (calm ? p : 0.7 * easeIn(p));
+    } else if (run.own === 'fx:faint' && mine) {            // fainting: sinking and fading
+      p = clamp01(t / OWN['fx:faint']);
+      out.dy = calm ? 0 : easeIn(p) * side.sprite.height * side.scale * 0.3;
+      out.alpha = 1 - easeIn(p);
+    } else if (run.own === 'fx:hit') {
+      if (mine && !calm) {                                  // at the other one, and back
+        p = t < 0.15 ? easeInOut(t / 0.15) : t < 0.25 ? 1 : 1 - easeInOut(clamp01((t - 0.25) / 0.25));
+        out.dx = (to[0] - from[0]) * 0.22 * p;
+        out.dy = (to[1] - from[1]) * 0.22 * p;
+      } else if (theirs && t >= HIT_AT) {                   // struck: a flash, a shake
+        q = clamp01((t - HIT_AT) / 0.25);
+        out.flash = q < 0.2 || (q >= 0.4 && q < 0.6) ? 1 : 0;
+        if (!calm) out.dx = (1 - q) * 7 * Math.sin(q * Math.PI * 6);
+      }
+    } else if (mine) {                                      // a status, the weather: a glow in the move's colour
+      p = clamp01(t / (run.length / 1000));
+      out.flash = Math.sin(Math.PI * p) * 0.5;
+    }
+    return out;
   }
 
   // the lines of a beat in the order they were told (what the log shows without animations)
@@ -113,9 +201,10 @@
 
   // ---- where things stand --------------------------------------------------------------------
 
-  // how big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not fit
+  // how big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not
+  // fit in the part of the zone a Pokémon takes up at most (ZONE_SHARE)
   function fit(zoneW, zoneH, w, h) {
-    return Math.min(SPRITE_SCALE, zoneW / Math.max(w, 1), zoneH / Math.max(h, 1));
+    return Math.min(SPRITE_SCALE, ZONE_SHARE * zoneW / Math.max(w, 1), ZONE_SHARE * zoneH / Math.max(h, 1));
   }
 
   // The animation's own 512 x 384 screen on the field.  ``user`` and ``target`` are where the two Pokémon
@@ -370,7 +459,8 @@
           if (t[1] === 'se') cues.push([t[0], got[1][k++], t[3], t[4]]);    // frame, sound, volume, pitch
         });
         return {id: id, n: clip.frames.length, frames: clip.frames, cells: got[0], actors: actors,
-                planes: planeStates(timings, clip.frames.length), cues: cues};
+                planes: planeStates(timings, clip.frames.length), cues: cues,
+                keep: (self.index.clips[id] || {}).keep || null};      // how it stays on the field (index.json)
       });
     });
     this.clips[id] = loading.catch(function () { delete self.clips[id]; return null; });
@@ -428,6 +518,10 @@
     ['statup', 'statdown', 'healthup', 'healthdown', 'burn', 'poison', 'toxic', 'sleep', 'paralysis',
      'frozen', 'confusion'].forEach(function (name) {
       if (commons[name]) ids.push(commons[name]);
+    });
+    ['weather', 'terrain'].forEach(function (name) {           // and what stays on the field
+      var key = state && state.env && state.env[name] && FIELD[state.env[name].name];
+      if (key) ids.push(key);
     });
     ids.forEach(function (id) { if (id) self.clip(id); });
   };
@@ -557,13 +651,56 @@
     return cell.shades[key];
   }
 
+  // How a picture is scaled onto the screen, a pixel of which is ``device`` of the canvas's units: ``0``
+  // nearest (a whole number of pixels each); ``1`` smoothly as it is; or its pixels put out so many times
+  // each (``2`` or more) and then smoothly by less than that -- as sharp as nearest where the scale lies
+  // between whole numbers (1.8, as the Pokémon are shown), and no pixel a pixel wider than its neighbours.
+  // A picture that is not ``sharp`` (the pictures of a clip), one turned, one not as wide as tall, or one
+  // made smaller than its pixels is scaled smoothly as it is.
+  function sampling(zoomX, zoomY, angle, device, sharp) {
+    var shown = zoomX * (device || 1);
+    if (!sharp || zoomX !== zoomY || shown < 1 || angle % 360) return 1;
+    return Math.abs(shown - Math.round(shown)) < 0.02 ? 0 : Math.max(2, Math.ceil(shown));
+  }
+
+  // the device pixels in a unit of the canvas's units where it is now
+  function pixelsOf(ctx) {
+    var m = ctx.getTransform ? ctx.getTransform() : null;
+    return m && m.d ? Math.abs(m.d) : 1;
+  }
+
+  var scratch = null;               // the picture put out (``spread``), one for all
+
+  // ``picture`` with each of its pixels ``by`` times as wide and tall, nearest (a canvas used until the
+  // next picture is put out: drawn from at once)
+  function spread(picture, by) {
+    var w = picture.width * by, h = picture.height * by, ctx;
+    if (!scratch) scratch = canvas(1, 1);
+    if (scratch.width < w) scratch.width = w;
+    if (scratch.height < h) scratch.height = h;
+    ctx = scratch.getContext('2d');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(picture, 0, 0, w, h);
+    return scratch;
+  }
+
   // ``picture`` (a canvas) drawn with the point ``offX, offY`` from its top-left (its centre by default)
   // at (x, y): scaled, turned (degrees, counter-clockwise as RGSS turns a sprite), mirrored, at ``alpha``
   // and in ``blend`` (1: added to what is there, 2: taken from it).  ``sharp``: its pixels are kept square
-  // where it is shown a whole number of times its size and is not turned.
+  // (``sampling``).
   function drawPicture(ctx, picture, x, y, zoomX, zoomY, angle, mirror, alpha, blend, sharp, offX, offY) {
     if (zoomX <= 0 || zoomY <= 0 || alpha <= 0) return;
-    var whole = Math.abs(zoomX - Math.round(zoomX)) < 0.02 && zoomX === zoomY;
+    var how = sampling(zoomX, zoomY, angle, pixelsOf(ctx), sharp);
+    if (how > 1) {
+      picture = spread(picture, how);
+      zoomX /= how;
+      zoomY /= how;
+      if (offX !== undefined) offX *= how;
+      if (offY !== undefined) offY *= how;
+    }
     ctx.save();
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.globalCompositeOperation = blend === 1 ? 'lighter' : blend === 2 ? 'difference' : 'source-over';
@@ -571,7 +708,7 @@
     if (mirror) ctx.scale(-1, 1);
     ctx.scale(zoomX, zoomY);
     if (angle % 360) ctx.rotate(-angle * Math.PI / 180);
-    ctx.imageSmoothingEnabled = !(sharp && whole && !(angle % 360));
+    ctx.imageSmoothingEnabled = how !== 0;
     ctx.drawImage(picture, offX === undefined ? -picture.width / 2 : offX,
                   offY === undefined ? -picture.height / 2 : offY);
     ctx.restore();
@@ -589,6 +726,7 @@
     this.place = [0, 0];           // its centre
     this.scale = 1;
     this.started = 0;              // when its animation was started
+    this.gone = false;             // it went back, or fainted: not drawn as it rests until another sprite is set
   }
 
   function Stage(holder, store, labels) {
@@ -598,10 +736,17 @@
     this.w = 0;
     this.h = 0;
     this.dpr = 1;
+    this.origin = [0, 0];          // where the backdrop's box lies from the canvas's top-left corner
     this.on = false;
     this.run = null;               // the step being played
     this.handle = null;            // the frame asked of the browser
     this.sides = {my: new Side('my', MY_Z, labels.my), foe: new Side('foe', FOE_Z, labels.foe)};
+    this.backdrop = holder.parentNode ? holder.parentNode.querySelector('img') : null;   // the page's own picture of the field
+    this.layers = [];              // what stays on the field: the weather, the terrain (field)
+    this.kept = '';                // the clips they come from, as they are now
+    this.blows = [];               // the blows the camera is still moved by (struck)
+    this.tints = {};               // the Pokémon a move just landed on, and the move's colour
+    this.calm = false;             // the one watching asked for less motion (Player)
   }
 
   Stage.prototype.wake = function () {
@@ -615,23 +760,29 @@
     });
   };
 
-  // Where the field is (the canvas fills the backdrop) and where each Pokémon may stand (its pivot's
-  // box, client.css): looked at again whenever the window is laid out again.
+  // Where the field is (the canvas covers the backdrop and a little beyond, client.css) and where each Pokémon
+  // may stand (its pivot's box, client.css): looked at again whenever the window is laid out again.  The
+  // places are told from the backdrop's box, as the page's own picture of the field fills it.
   Stage.prototype.layout = function () {
-    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this;
+    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall;
     if (!rect.width || !holder.clientWidth) return;
-    var ratio = rect.width / holder.clientWidth;        // the scale of the window on the screen
-    this.w = holder.clientWidth;
-    this.h = holder.clientHeight;
-    var dpr = Math.min(2, root.devicePixelRatio || 1), want = Math.round(this.w * dpr), tall = Math.round(this.h * dpr);
+    ratio = rect.width / holder.clientWidth;            // the scale of the window on the screen
+    box = this.backdrop ? this.backdrop.getBoundingClientRect() : rect;
+    if (!box.width || !box.height) box = rect;
+    this.w = box.width / ratio;
+    this.h = box.height / ratio;
+    this.origin = [(box.left - rect.left) / ratio, (box.top - rect.top) / ratio];
+    dpr = Math.min(2, root.devicePixelRatio || 1);
+    want = Math.round(holder.clientWidth * dpr);
+    tall = Math.round(holder.clientHeight * dpr);
     if (holder.width !== want || holder.height !== tall) {
       holder.width = want;
       holder.height = tall;
     }
-    this.dpr = holder.width / this.w;
+    this.dpr = holder.width / holder.clientWidth;
     ['my', 'foe'].forEach(function (name) {
-      var box = byId(name + 'Pivot').getBoundingClientRect(), side = self.sides[name];
-      side.zone = [(box.left - rect.left) / ratio, (box.top - rect.top) / ratio, box.width / ratio, box.height / ratio];
+      var at = byId(name + 'Pivot').getBoundingClientRect(), side = self.sides[name];
+      side.zone = [(at.left - box.left) / ratio, (at.top - box.top) / ratio, at.width / ratio, at.height / ratio];
       side.place = [Math.round(side.zone[0] + side.zone[2] / 2), Math.round(side.zone[1] + side.zone[3] / 2)];
     });
     this.fit();
@@ -651,6 +802,7 @@
     if (one.file === file) return;
     one.file = file;
     one.sprite = null;
+    one.gone = false;                 // another Pokémon: drawn again (it may have gone back or fainted before)
     one.started = root.performance.now();
     one.label.classList.remove('plain');
     this.fit();
@@ -669,15 +821,20 @@
   // A step is played from now.  ``run`` is what Player made of it: ``{clip}`` (what Store.clip answered)
   // or ``{own}`` (a step the page draws itself), the sides ``user`` and ``target``, ``same`` when one
   // Pokémon is both, ``length`` in milliseconds and ``color`` ([r, g, b]).
-  Stage.prototype.play = function (run) {
+  // how the animation's own screen lies on the field for a step played from ``user`` on ``target``
+  Stage.prototype.mapping = function (user, target, same) {
     var self = this;
+    return mapper(this.place(user), this.place(target || user), same, function (x, y) {
+      return [x * self.w / 512, y * self.h / 384];
+    });
+  };
+
+  Stage.prototype.play = function (run) {
     run.t0 = root.performance.now();
-    run.shown = -1;                  // the clip's frame whose sounds were played to
-    if (run.clip) {
-      run.map = mapper(this.place(run.user), this.place(run.target || run.user), run.same, function (x, y) {
-        return [x * self.w / 512, y * self.h / 384];
-      });
-    }
+    run.t = 0;                      // the step's own time: ``speed`` times the time gone by
+    run.speed = this.speed || 1;
+    run.shown = -1;                 // the clip's frame whose sounds were played to
+    if (run.clip) run.map = this.mapping(run.user, run.target, run.same);
     this.run = run;
     this.wake();
   };
@@ -691,17 +848,147 @@
     return this.sides[name] ? this.sides[name].place : [this.w / 2, this.h / 2];
   };
 
-  // One frame: the backdrop is behind the canvas; this draws a clip's back plane, the cels of its frame
-  // and the Pokémon it does not draw, then its front plane.  What is drawn is ordered by ``z``.
+  // The camera now: ``{x, y, z, cx, cy}`` -- the field is shown moved by (x, y), scaled by ``z`` about (cx, cy).
+  // It is what the blows not yet over add up to (``struck``).
+  Stage.prototype.camera = function (now) {
+    var out = {x: 0, y: 0, z: 1, cx: this.w / 2, cy: this.h / 2}, i, one, age;
+    for (i = this.blows.length - 1; i >= 0; i--) {
+      age = (now - this.blows[i].t0) / 1000;
+      if (age >= BLOW_SECONDS) {
+        this.blows.splice(i, 1);
+        continue;
+      }
+      one = blow(age, this.blows[i].power, this.calm);
+      out.x += one.x;
+      out.y += one.y;
+      if (one.z > 1) {                          // the latest heavy blow: toward the Pokémon it struck
+        out.z = one.z;
+        out.cx = this.blows[i].x;
+        out.cy = this.blows[i].y;
+        break;
+      }
+    }
+    return out;
+  };
+
+  // A move landed on the Pokémon ``name``: by ``power`` (``powerOf``) the field shakes, a heavy blow has the
+  // camera go in toward it, and it shows in the move's colour (``rgb``) for STRUCK seconds.
+  Stage.prototype.struck = function (power, name, rgb) {
+    var side = this.sides[name], now = root.performance.now();
+    if (!side) return;
+    if (power > 0) this.blows.push({t0: now, power: power, x: side.place[0], y: side.place[1]});
+    if (rgb) this.tints[name] = {rgb: rgb, until: now + STRUCK * 1000 / (this.speed || 1)};
+    this.wake();
+  };
+
+  // the colour the Pokémon ``name`` is shown in just now (struck), or null
+  Stage.prototype.struckColor = function (name, now) {
+    var tint = this.tints[name];
+    if (!tint) return null;
+    if (now >= tint.until) {
+      delete this.tints[name];
+      return null;
+    }
+    return tint.rgb;
+  };
+
+  // What stays on the field while a weather or a terrain lasts: ``weather`` and ``terrain`` are the engine's
+  // names for them as the state of the battle tells them (null: none).  The look of each is the clip it opens
+  // with (FIELD): frames of it over and over, and the planes of one frame kept, as fx/index.json says
+  // (``keep``); nothing of it sounds.  Asked for whenever the window is set to a state (Player._field).
+  Stage.prototype.field = function (weather, terrain) {
+    var self = this, ids = [];
+    if (weather && FIELD[weather]) ids.push(FIELD[weather]);
+    if (terrain && FIELD[terrain]) ids.push(FIELD[terrain]);
+    if (ids.join(' ') === this.kept) return;
+    this.kept = ids.join(' ');
+    this.layers = ids.map(function (id) {
+      var layer = {id: id, clip: null, t0: root.performance.now(), frame: 0, age: 0};
+      self.store.clip(id).then(function (clip) {         // the clip as it is when it has come
+        if (self.layers.indexOf(layer) >= 0) {
+          layer.clip = clip;
+          self.wake();
+        }
+      });
+      return layer;
+    });
+    this.wake();
+  };
+
+  // the frame of its clip a layer shows now (the first of the ones gone over and over, and the next one each
+  // frame's time, unless the one watching asked for less motion) and how many frames it has been on the field.
+  // The time the browser gives a frame may be a little before the moment the layer was made (the time of
+  // the first frame that is drawn after it): the layer is then no frames old, and shows its first.
+  Stage.prototype._tick = function (layer, now) {
+    var keep = layer.clip ? layer.clip.keep : null;
+    layer.frame = keep && keep.loop ? keep.loop[0] : 0;
+    layer.age = this.calm ? 0 : Math.max(0, Math.floor((now - layer.t0) / FRAME));
+    if (keep && keep.loop && !this.calm) {
+      layer.frame = keep.loop[0] + layer.age % (keep.loop[1] - keep.loop[0]);
+    }
+  };
+
+  // A layer's planes (behind everything: ``bg``; in front: ``fg``) as they are kept, weaker by ``planes``
+  Stage.prototype._layerPlane = function (ctx, layer, which) {
+    var keep, one;
+    if (!layer.clip || !layer.clip.keep) return;
+    keep = layer.clip.keep;
+    if (keep.hold === undefined && !keep.tint) return;
+    if (keep.hold !== undefined) {
+      one = layer.clip.planes[keep.hold][which];
+      this.plane(ctx, {picture: one.picture, x: one.x + layer.age * (keep.scroll || 0), y: one.y, opacity: one.opacity,
+                       colour: one.colour, colourOpacity: one.colourOpacity}, keep.planes || 1);
+    }
+    if (which === 'bg' && keep.tint) {
+      ctx.fillStyle = 'rgba(' + keep.tint.join(',') + ')';
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+  };
+
+  // the cels of a layer's frame: what is not a Pokémon, weaker by LAYER
+  Stage.prototype._layerCels = function (items, layer, now) {
+    var frame, run, i;
+    if (!layer.clip || !layer.clip.keep || !layer.clip.keep.loop) return;
+    frame = layer.clip.frames[Math.min(layer.frame, layer.clip.n - 1)];
+    run = {clip: layer.clip, map: this.mapping('my', 'foe', false), faint: LAYER};   // as a move of mine on the other one lies
+    for (i = 0; i < frame.length; i++) this.cel(items, frame[i], run, now, {});
+  };
+
+  // the page's own picture of the field, as its <img> showed it: filling the backdrop's box, and a little
+  // larger while the camera is moved, that no edge of the canvas be left bare
+  Stage.prototype._backdrop = function (ctx, cam) {
+    var s = 1 + 2 * Math.max(Math.abs(cam.x), Math.abs(cam.y)) / Math.max(1, Math.min(this.w, this.h));
+    if (!this.backdrop || !this.backdrop.complete || !this.backdrop.naturalWidth) return;
+    ctx.drawImage(this.backdrop, (this.w - this.w * s) / 2, (this.h - this.h * s) / 2, this.w * s, this.h * s);
+  };
+
+  // One frame: the camera set (the field shaken or pushed in by a blow), the backdrop, what stays on the field
+  // behind everything, a clip's back plane, the cels of its frame and the Pokémon the clip does not draw itself
+  // (and what stays on the field among them), then its front plane and what stays on the field in front of all.
+  // What is drawn is ordered by ``z``.
   Stage.prototype.frame = function (now) {
-    var ctx = this.ctx, items = [], run = this.run, self = this, seen = {}, planes = null, f, i, k;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.clearRect(0, 0, this.w, this.h);
+    var ctx = this.ctx, items = [], run = this.run, self = this, seen = {}, planes = null, f, i, k, cam, z;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.holder.width, this.holder.height);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    if (run && now - run.t0 >= run.length) run = this.run = null;      // over: the field as it rests
+    cam = this.camera(now);
+    z = cam.z;
+    ctx.setTransform(this.dpr * z, 0, 0, this.dpr * z,
+                     this.dpr * (this.origin[0] + cam.x + cam.cx * (1 - z)),
+                     this.dpr * (this.origin[1] + cam.y + cam.cy * (1 - z)));
+    this._backdrop(ctx, cam);
+    for (i = 0; i < this.layers.length; i++) this._tick(this.layers[i], now);
+    for (i = 0; i < this.layers.length; i++) this._layerPlane(ctx, this.layers[i], 'bg');
+    if (run) {
+      run.t = (now - run.t0) * run.speed;
+      if (run.t >= run.length) {
+        this.over(run);                       // the Pokémon that went back or fainted is not there any more
+        run = this.run = null;                // over: the field as it rests
+      }
+    }
     if (run && run.clip) {
-      f = Math.max(0, Math.min(run.clip.n - 1, Math.floor((now - run.t0) / FRAME)));   // a frame's time is before now
+      f = Math.max(0, Math.min(run.clip.n - 1, Math.floor(run.t / FRAME)));   // a frame's time is before now
       if (f !== run.shown) {                     // the frames gone by since the one drawn: their sounds
         for (k = run.shown + 1; k <= f; k++) this.sounds(run.clip, k);
         run.shown = f;
@@ -709,16 +996,20 @@
       planes = run.clip.planes[f];
       this.plane(ctx, planes.bg);
       for (i = 0; i < run.clip.frames[f].length; i++) this.cel(items, run.clip.frames[f][i], run, now, seen);
-      // a Pokémon the clip draws, in a frame that does not draw it, is not there in that frame
-      if (run.clip.actors['-1'] && !seen[-1] && this.sides[run.user]) seen[run.user] = true;
-      if (run.clip.actors['-2'] && !seen[-2] && this.sides[run.target]) seen[run.target] = true;
+      // a Pokémon the clip draws is the clip's to draw, as it poses it; in a frame that does not draw it, it is
+      // not there in that frame (it was drawn as it rests too, over what the clip posed: a jump, a dash, a
+      // Pokémon the clip hides or fades, was hidden by its own resting picture)
+      if (run.clip.actors['-1'] && this.sides[run.user]) seen[run.user] = true;
+      if (run.clip.actors['-2'] && this.sides[run.target]) seen[run.target] = true;
     }
+    for (i = 0; i < this.layers.length; i++) this._layerCels(items, this.layers[i], now);
     ['foe', 'my'].forEach(function (name) {
       if (!seen[name]) self.resting(items, self.sides[name], run, now);
     });
     items.sort(function (a, b) { return a.z - b.z || a.n - b.n; });
     for (i = 0; i < items.length; i++) items[i].draw(ctx);
     if (planes) this.plane(ctx, planes.fg);
+    for (i = 0; i < this.layers.length; i++) this._layerPlane(ctx, this.layers[i], 'fg');
   };
 
   Stage.prototype.sounds = function (clip, frame) {
@@ -728,11 +1019,26 @@
     }
   };
 
+  // a step after which the Pokémon it is played on is not there any more: it went back, it fainted
+  var GOES_AWAY = {'fx:withdraw': true, 'fx:faint': true};
+
+  function goesAway(own) { return !!GOES_AWAY[own]; }
+
+  // A step the page draws itself is over (played to its end): the window sets the field again before long (the
+  // next state), and until then the field is as it rests -- without the Pokémon that went back or fainted in
+  // it.  (It was drawn as it rests again for the pause that follows a step, and until a state said otherwise.)
+  Stage.prototype.over = function (run) {
+    var side = run.own && this.sides[run.user];
+    if (side && goesAway(run.own)) side.gone = true;
+  };
+
   function push(items, z, draw) {
     items.push({z: z, n: items.length, draw: draw});
   }
 
-  // One cel of the frame: a Pokémon as the clip poses it, or a picture of the clip's sheet
+  // One cel of the frame: a Pokémon as the clip poses it (in the colour of the move that just landed on it,
+  // struck), or a picture of the clip's sheet.  ``run.faint``: how strong a cel is that is not of the step
+  // itself (what stays on the field).
   Stage.prototype.cel = function (items, cel, run, now, seen) {
     var pattern, sides = this.sides, side, pt, cell, index, tint, paint, picture, zoomX, zoomY;
     if (cel === null) return;                      // the table holds no cel there
@@ -744,9 +1050,13 @@
       if (!side || !side.sprite) return;
       pt = run.map.at(cel[X], cel[Y], cel[FOCUS]);
       index = frameOf(side, now);
-      tint = tone(cel);
-      paint = color(cel);
-      picture = tint || paint ? shadeOf(side.sprite, index, tint, paint) : pictureOf(side.sprite, index);
+      paint = this.struckColor(side.name, now);
+      if (paint) picture = solidOf(side.sprite, index, paint);
+      else {
+        tint = tone(cel);
+        paint = color(cel);
+        picture = tint || paint ? shadeOf(side.sprite, index, tint, paint) : pictureOf(side.sprite, index);
+      }
       zoomX = side.scale * cel[ZOOMX] / 100;
       zoomY = side.scale * cel[ZOOMY] / 100;
       push(items, side.z, function (ctx) {
@@ -760,7 +1070,7 @@
     picture = cellPicture(cell, tone(cel), color(cel));
     push(items, layer(cel[PRIORITY], cel[FOCUS], sides[run.user], sides[run.target]), function (ctx) {
       drawPicture(ctx, picture, pt[0], pt[1], EFFECT_SCALE * cel[ZOOMX] / 100, EFFECT_SCALE * cel[ZOOMY] / 100,
-                  cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255, cel[BLEND], false,
+                  cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
                   cell.left - CELL / 2, cell.top - CELL / 2);
     });
   };
@@ -776,64 +1086,33 @@
   }
 
   // A Pokémon as it stands when no clip says otherwise -- as it rests, and as a step the page draws
-  // itself shows it: coming out (growing from small, with a flash), going back (shrinking), fainting
-  // (sinking and fading), a move without a clip (the user lunges, the target is struck) or a glow.
+  // itself shows it (``pose``): coming out, going back, fainting, a move without a clip (the user lunges,
+  // the target is struck), or a glow.  Shown in the colour of the move that just landed on it (struck).
   Stage.prototype.resting = function (items, side, run, now) {
-    var sprite = side.sprite, to, p, q, index, picture, over, dx, dy, sc, a, f, r, cx, cy, rgb;
-    if (!sprite) return;
-    var t = run && run.own ? (now - run.t0) / 1000 : 0;
-    var mine = !!run && run.user === side.name, theirs = !!run && run.target === side.name;
-    var x = side.place[0], y = side.place[1], scale = side.scale, alpha = 1, flash = 0, solid = WHITE;
-    if (run && run.own) {
-      if (run.own === 'fx:sendout' && mine) {
-        p = clamp01(t / OWN['fx:sendout']);
-        scale *= 0.1 + 0.9 * overshoot(p);
-        alpha = Math.min(1, p * 4);
-        flash = Math.max(0, 1 - t / 0.25);
-      } else if (run.own === 'fx:withdraw' && mine) {
-        p = clamp01(t / OWN['fx:withdraw']);
-        scale *= 1 - 0.92 * easeIn(p);
-        alpha = 1 - 0.7 * easeIn(p);
-      } else if (run.own === 'fx:faint' && mine) {
-        p = clamp01(t / OWN['fx:faint']);
-        y += easeIn(p) * sprite.height * scale * 0.3;
-        alpha = 1 - easeIn(p);
-      } else if (run.own === 'fx:hit') {
-        if (mine) {                                   // at the other one, and back
-          to = this.sides[run.target];
-          p = t < 0.15 ? easeInOut(t / 0.15) : t < 0.25 ? 1 : 1 - easeInOut(clamp01((t - 0.25) / 0.25));
-          if (to) {
-            x += (to.place[0] - side.place[0]) * 0.22 * p;
-            y += (to.place[1] - side.place[1]) * 0.22 * p;
-          }
-        } else if (theirs && t >= HIT_AT) {           // struck: a flash, a shake
-          q = clamp01((t - HIT_AT) / 0.25);
-          flash = q < 0.2 || (q >= 0.4 && q < 0.6) ? 1 : 0;
-          x += (1 - q) * 7 * Math.sin(q * Math.PI * 6);
-        }
-      } else if (mine) {                              // a status, the weather: a glow in the move's colour
-        p = clamp01(t / (run.length / 1000));
-        flash = Math.sin(Math.PI * p) * 0.5;
-        solid = run.color || WHITE;
-      }
-    }
+    var sprite = side.sprite, shown, index, picture, over, dx, dy, sc, a, f, cx, cy, rgb, r;
+    if (!sprite || side.gone) return;
+    shown = run && run.own ? pose(run, side, run.t / 1000, this.calm, side.place,
+                                  run.target && this.sides[run.target] ? this.sides[run.target].place : side.place)
+                           : pose({}, side, 0, false, side.place, side.place);
     index = frameOf(side, now);
-    picture = pictureOf(sprite, index);
-    over = flash > 0 ? solidOf(sprite, index, solid) : null;
-    dx = x;
-    dy = y;
-    sc = scale;
-    a = alpha;
-    f = flash;
+    rgb = this.struckColor(side.name, now);
+    picture = rgb ? solidOf(sprite, index, rgb) : pictureOf(sprite, index);
+    over = shown.flash > 0 ? solidOf(sprite, index, shown.solid) : null;
+    dx = side.place[0] + shown.dx;
+    dy = side.place[1] + shown.dy;
+    sc = side.scale * shown.scale;
+    a = shown.alpha;
+    f = shown.flash;
     push(items, side.z, function (ctx) {
       drawPicture(ctx, picture, dx, dy, sc, sc, 0, false, a, 0, true);
       if (over) drawPicture(ctx, over, dx, dy, sc, sc, 0, false, f, 0, true);
     });
-    if (run && run.own === 'fx:hit' && theirs && t >= HIT_AT && t < OWN['fx:hit'] - 0.05) {
-      cx = side.place[0];                              // the impact: a ring and streaks in the move's colour
+    if (run && run.own === 'fx:hit' && run.target === side.name && run.t / 1000 >= HIT_AT &&
+        run.t / 1000 < OWN['fx:hit'] - 0.05) {
+      cx = side.place[0];                          // the impact: a ring and streaks in the move's colour
       cy = side.place[1];
       rgb = run.color || WHITE;
-      r = clamp01((t - HIT_AT) / (OWN['fx:hit'] - 0.05 - HIT_AT));
+      r = clamp01((run.t / 1000 - HIT_AT) / (OWN['fx:hit'] - 0.05 - HIT_AT));
       push(items, 80, function (ctx) { burst(ctx, cx, cy, r, rgb); });
     }
   };
@@ -859,28 +1138,29 @@
 
   // A plane over the whole field: a colour, or a picture tiled over it (the planes are made for the
   // animation's own screen, so they are scaled to cover the field) at an offset, with an opacity.
-  Stage.prototype.plane = function (ctx, one) {
+  Stage.prototype.plane = function (ctx, one, factor) {
     var s, iw, ih, x0, y0, x, y;
+    factor = factor || 1;                          // how strong it is (what stays on the field is weaker)
     if (one.picture) {
-      if (one.opacity <= 0) return;
+      if (one.opacity * factor <= 0) return;
       s = Math.max(this.w / one.picture.width, this.h / one.picture.height);
       iw = one.picture.width * s;
       ih = one.picture.height * s;
       x0 = ((-one.x * s) % iw + iw) % iw - iw;          // the picture's left edge is at -x (RGSS Plane#ox)
       y0 = ((-one.y * s) % ih + ih) % ih - ih;
-      ctx.globalAlpha = Math.min(1, one.opacity / 255);
+      ctx.globalAlpha = Math.min(1, one.opacity / 255 * factor);
       for (x = x0; x < this.w; x += iw) {
         for (y = y0; y < this.h; y += ih) ctx.drawImage(one.picture, x, y, iw + 0.5, ih + 0.5);
       }
       if (one.colour[3]) {                             // the plane's colour: over all it drew
         ctx.fillStyle = 'rgba(' + one.colour[0] + ',' + one.colour[1] + ',' + one.colour[2] + ',' +
-                        Math.min(1, one.colour[3] / 255) + ')';
+                        Math.min(1, one.colour[3] / 255 * factor) + ')';
         ctx.fillRect(0, 0, this.w, this.h);
       }
       ctx.globalAlpha = 1;
-    } else if (one.colourOpacity > 0) {
+    } else if (one.colourOpacity * factor > 0) {
       ctx.fillStyle = 'rgba(' + one.colour[0] + ',' + one.colour[1] + ',' + one.colour[2] + ',' +
-                      Math.min(1, one.colourOpacity / 255) + ')';
+                      Math.min(1, one.colourOpacity / 255 * factor) + ')';
       ctx.fillRect(0, 0, this.w, this.h);
     }
   };
@@ -891,18 +1171,25 @@
     this.ui = ui;
     this.store = new Store('assets/fx/');
     this.store.audio = new Sound(this.store);
-    this.on = false;               // the "Animation" box
+    this.on = false;               // the animations as this window plays them: what is wanted and can be run here
+    this.wanted = true;            // the "Animation" box: whether the user wants them (what the settings keep)
     this.sound = true;             // the "Sound" box
     this.usable = false;           // the assets carry animations, and this is a battle against the computer
     this.armed = null;             // what the server was last told (watch)
     this.stage = null;             // made when the animations are first switched on
     this.playing = null;           // the beat being played
     this.token = null;             // which beat the store is being waited for
+    this.speed = 1;                // how fast the battle is played (the "Speed" menu: 1, 2 or 4)
+    this.calm = false;             // the one watching asked for less motion (the system's setting)
+    this.query = null;             // what tells of that setting
+    this.last = null;              // the last state of a battle the window was set to (the weather, the terrain)
   }
 
-  // The two boxes of the left column; the setting is kept from one visit to the next, and on unless it
-  // was switched off.  A window without animations to play (the assets have none; online the server
-  // sends no beats) shows the box greyed, with why.
+  // The two boxes of the left column and the menu of the speed; the settings are kept from one visit to the
+  // next, and on unless they were switched off.  A window without animations to play (the assets have none;
+  // online the server sends no beats) shows the box greyed, with why, and leaves the choice as it is: nothing
+  // is written until the user changes something.  The system's "reduce motion" is kept
+  // to: nothing then shakes, pushes in or lunges, and what stays on the field does not move.
   Player.prototype.bind = function () {
     var self = this, ui = this.ui, settings = {}, has = !!(PBE.config && PBE.config.fx);
     this.usable = has && !ui.online;
@@ -910,35 +1197,65 @@
     this.animInput = this.animLabel.querySelector('input');
     this.soundLabel = byId('fx_sound');
     this.soundInput = this.soundLabel.querySelector('input');
+    this.speedBox = byId('fx_speed');
+    this.speedSelect = this.speedBox ? this.speedBox.querySelector('select') : null;
     try { settings = root.JSON.parse(root.localStorage.getItem(SETTING) || '{}') || {}; } catch (e) { settings = {}; }
     this.sound = settings.sound !== false;
+    this.speed = SPEEDS.indexOf(Number(settings.speed)) >= 0 ? Number(settings.speed) : 1;
     byId('fx_toggles').classList.toggle('hidden', !has);
     this.animInput.onchange = function () { self.set(self.animInput.checked); };
     this.soundInput.onchange = function () { self.setSound(self.soundInput.checked); };
+    if (this.speedSelect) this.speedSelect.onchange = function () { self.setSpeed(Number(self.speedSelect.value)); };
     U.setTip(this.animLabel, this.usable ? 'Play the battle as it happens: every move, a Pokémon coming out or fainting.' :
              ui.online ? 'The animations are not played online: the game server sends the battle event by event.' :
              'The assets carry no animations (resource/assets/fx).');
     U.setTip(this.soundLabel, 'The sounds that go with the animations.');
+    if (this.speedBox) U.setTip(this.speedBox, 'How fast the battle is played with its animations.');
+    this.query = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.calm = !!(this.query && this.query.matches);
+    if (this.query && this.query.addEventListener) {
+      this.query.addEventListener('change', function (asked) { self.setCalm(asked.matches); });
+    }
     root.document.addEventListener('click', function () { self.store.audio.unlock(); });
     root.document.addEventListener('keydown', function () { self.store.audio.unlock(); });
-    this.set(settings.on !== false);
+    this.wanted = settings.on !== false;          // as they were left: nothing is written again until the user
+    this._apply();                                // changes something
   };
 
   Player.prototype._save = function () {
     try {
-      root.localStorage.setItem(SETTING, root.JSON.stringify({on: this.on, sound: this.sound}));
+      root.localStorage.setItem(SETTING, root.JSON.stringify({on: this.wanted, sound: this.sound, speed: this.speed}));
     } catch (e) { /* kept for this visit only */ }
   };
 
   Player.prototype._show = function () {
+    var live = this.usable && this.on;
     this.ui._set_check(this.animLabel, this.animInput, this.on, this.usable);
-    this.ui._set_check(this.soundLabel, this.soundInput, this.on && this.sound, this.usable && this.on);
+    this.ui._set_check(this.soundLabel, this.soundInput, this.on && this.sound, live);
+    if (this.speedSelect) {
+      this.speedSelect.value = String(this.speed);
+      this.speedSelect.disabled = !live;
+      this.speedBox.classList.toggle('off', !live);
+    }
   };
 
-  // The animations on or off.  Off, the window is what it is without them: the page says the server to
-  // send the events one by one again, and a beat being played is shown to its end at once.
+  // The Animation box: whether the user wants the battle animated.  What is wanted is kept apart from what is
+  // done with it here -- a page where the animations cannot run (online; the assets have none) shows the box
+  // greyed and leaves the choice as it is for a page where they can.  (The choice used to be stored as off by
+  // such a page, and the battles against the computer began without animations.)
   Player.prototype.set = function (on) {
-    on = !!on && this.usable;
+    on = !!on;
+    if (on === this.wanted) return;
+    this.wanted = on;
+    this._apply();
+    this._save();
+  };
+
+  // The animations as what is wanted and what this page can play allow.  Off, the page is what it is without
+  // them: the page says the server to send the events one by one again, and a beat being played is shown to
+  // its end at once.
+  Player.prototype._apply = function () {
+    var on = this.wanted && this.usable;
     if (on !== this.on) {
       this.interrupt();
       this.on = on;
@@ -948,10 +1265,13 @@
           this.stage = new Stage(byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot});
         }
         this.stage.on = true;
+        this.stage.speed = this.speed;
+        this.stage.calm = this.calm;
         this.store.ready();
         this.sprite('my', this.ui.myPivot._movie || '');
         this.sprite('foe', this.ui.foePivot._movie || '');
         this.layout();
+        if (this.last) this._field(this.last);      // a battle on the go: the weather and the terrain it has
         this.stage.wake();
       } else if (this.stage) {
         this.stage.on = false;
@@ -960,7 +1280,6 @@
       if (this.ui.relayout) this.ui.relayout();
     }
     this.store.audio.on = this.on && this.sound;
-    this._save();
     this._show();
   };
 
@@ -969,6 +1288,30 @@
     this.store.audio.on = this.on && this.sound;
     this._save();
     this._show();
+  };
+
+  // How fast the battle is played (1, 2 or 4): the beat being played goes on as it began, the next ones faster.
+  Player.prototype.setSpeed = function (speed) {
+    this.speed = SPEEDS.indexOf(Number(speed)) >= 0 ? Number(speed) : 1;
+    if (this.stage) this.stage.speed = this.speed;
+    this._save();
+    this._show();
+  };
+
+  // the system's "reduce motion" was switched
+  Player.prototype.setCalm = function (calm) {
+    this.calm = !!calm;
+    if (this.stage) this.stage.calm = this.calm;
+  };
+
+  // The window was set to a state of the battle (``state``): what stays on the field is the weather and the
+  // terrain it tells of (the state of a beat is that of its end, so they change as the beat is shown).
+  Player.prototype._field = function (state) {
+    var env = state && state.env;
+    this.last = state || null;
+    if (this.on && this.stage) {
+      this.stage.field(env && env.weather ? env.weather.name : null, env && env.terrain ? env.terrain.name : null);
+    }
   };
 
   // the window was laid out again (another size, a phone turned): where the Pokémon stand
@@ -996,23 +1339,30 @@
     var self = this;
     if (!this.on || !msg || !msg.beat) {
       this.interrupt();
+      if (msg && msg.state && this.on) this._field(msg.state);     // a question, or animations off: the weather as it is
       return false;
     }
     this._take(msg.beat, msg.state, function () { self.ui.client.presented(); });
     return true;
   };
 
-  // One snapshot of a replay: true when its beat is played (``done`` is called then; a replay saved
-  // without beats is shown as it always was).
+  // One snapshot of a replay: true when its beat is played (``done`` is called then); a replay saved
+  // without beats is shown as it always was, its weather and terrain on the field as they come.
   Player.prototype.replay = function (snap, done) {
-    if (!this.on || !snap.beat) return false;
-    this._take(snap.beat, snap.state, done);
+    if (!this.on || !snap.beat) {
+      this._field(snap.state);
+      return false;
+    }
+    this._take(snap.beat, snap.state, done, true);
     return true;
   };
 
   // The beat being played is over now: what it had not shown yet is shown at once (its lines; the field
-  // is set to the state the battle had at its end), and the server is not told of it.
-  Player.prototype.interrupt = function () {
+  // is set to the state the battle had at its end), and the server is not told of it.  The beat of a replay
+  // is gone on with (the window shows the next snapshot), so that nothing leaves a replay standing still:
+  // a message of the battle that comes while it is shown, the Animation box switched off.  Not so with
+  // ``stay``: the replay is being stopped, or another beat takes the place of this one.
+  Player.prototype.interrupt = function (stay) {
     var playing = this.playing, i;
     if (!playing) return;
     this.playing = null;
@@ -1021,13 +1371,19 @@
     for (i = 0; i < playing.rest.length; i++) playing.rest[i].fn(true);
     if (this.stage) this.stage.stop();
     this.ui.update(playing.state, null);
+    this._field(playing.state);
+    if (playing.replay && !stay) playing.done();
   };
 
-  Player.prototype._take = function (beat, state, done) {
+  Player.prototype._take = function (beat, state, done, replay) {
     var self = this, ui = this.ui, token = {};
-    this.interrupt();
+    this.interrupt(true);
     this.token = token;
     var playing = this.playing = {timers: [], rest: [], state: state};
+    if (replay) {
+      playing.replay = true;
+      playing.done = done;         // what shows the next snapshot of the replay (ClientUI._replay_step)
+    }
     playing.rest.push({fn: function () {            // the catalog is not there yet: all it says, at once
       self._say(lines(beat));
     }});
@@ -1047,7 +1403,7 @@
   // The beat along its plan: a timer per cue (``skip`` when the beat is ended from outside: the lines
   // are shown, the field is not set to a state in between) and one for its end.
   Player.prototype._plan = function (playing, beat, state, done) {
-    var self = this, ui = this.ui, plan = PBE.fx.plan(beat, this.store.index.clips), unapplied = [], faints = [];
+    var self = this, ui = this.ui, plan = PBE.fx.plan(beat, this.store.index.clips, this.speed), unapplied = [], faints = [];
     (beat.parts || []).forEach(function (part) {
       if (part.lines) return;
       ['start', 'hit', 'end'].forEach(function (when) {
@@ -1091,23 +1447,51 @@
         changed = true;
       }
     });
+    var shown;
     this._say(texts);
     if (skip) return;
     if (cue.phase === 'start') {
-      if (part.kind === 'sendout') ui.update(this._stateAt(state, unapplied, faints), null);   // the one that came out
+      if (part.kind === 'sendout') {                           // the one that came out
+        shown = this._stateAt(state, unapplied, faints);
+        ui.update(shown, null);
+        this._field(shown);
+      }
       this._step(playing, part);
     }
-    if (changed) ui.update(this._stateAt(state, unapplied, faints), null);
+    if (changed) {
+      shown = this._stateAt(state, unapplied, faints);
+      ui.update(shown, null);
+      this._field(shown);
+    }
+    if (cue.phase === 'hit' && part.kind === 'move') this._struck(cue, part);
+  };
+
+  // A move lands: by the HP it is told to take (a fifth of the Pokémon's at least shakes the field, half of
+  // it or more has the camera go in), and the Pokémon struck shows in the move's colour (Stage.struck).
+  Player.prototype._struck = function (cue, part) {
+    var lost = 0, name = null, rgb = null, info, i;
+    if (!this.stage) return;
+    for (i = 0; i < cue.items.length; i++) {
+      if (cue.items[i][0] === 'hp' && cue.items[i][3] < 0) {
+        lost += -cue.items[i][3];
+        name = cue.items[i][1];
+      }
+    }
+    if (!name || powerOf(lost) <= 0) return;
+    info = PBE.moves ? PBE.moves[part.move] : null;
+    rgb = info && PBE.config.color ? PBE.config.color[String(info.type).toLowerCase()] : null;
+    this.stage.struck(powerOf(lost), name, rgb ? rgb.split(',').map(Number) : null);
   };
 
   // The state of the field as it is at a point of the beat: the HP the beat had not told of yet is put
-  // back, and a Pokémon that faints later in the beat is still up (the window clears it at the end).
+  // back (what an item tells of is in per cent, the state's ``hp_perc`` a share), and a Pokémon that faints
+  // later in the beat is still up (the window clears it at the end).
   Player.prototype._stateAt = function (state, unapplied, faints) {
     var copy = root.JSON.parse(root.JSON.stringify(state || {})), teams = {my: copy.my_team, foe: copy.foe_team}, i, team;
     for (i = 0; i < unapplied.length; i++) {
       team = teams[unapplied[i][1]];
       if (team && team.pkms && team.pkms[unapplied[i][2]]) {
-        team.pkms[unapplied[i][2]].hp_perc = (team.pkms[unapplied[i][2]].hp_perc || 0) - unapplied[i][3];
+        team.pkms[unapplied[i][2]].hp_perc = (team.pkms[unapplied[i][2]].hp_perc || 0) - unapplied[i][3] / 100;
       }
     }
     for (i = 0; i < faints.length; i++) {
@@ -1157,8 +1541,10 @@
 
   PBE.fx = {
     OWN: OWN, LATENCY: LATENCY, AFTER_CLIP: AFTER_CLIP, MOST_LINES: MOST_LINES, HIT_AT: HIT_AT,
-    SPRITE_SCALE: SPRITE_SCALE, EFFECT_SCALE: EFFECT_SCALE,
-    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, mapper: mapper, layer: layer,
+    SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE, SPEEDS: SPEEDS,
+    FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
+    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, sampling: sampling, mapper: mapper,
+    layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };
 })(typeof window !== 'undefined' ? window : globalThis);

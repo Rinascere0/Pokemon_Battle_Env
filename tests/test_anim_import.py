@@ -197,6 +197,15 @@ class ImporterTests(unittest.TestCase):
         frames = [[_user(), _cel(), _effect_at(380, 90, visible=0)], [_user(), _cel(), _effect_at(100, 100)],
                   [_user(), _cel(), _effect_at(384 + 60, 96 - 60)]]
         self.assertEqual(anim_import.hit_frame(frames, []), 2)
+        # what stands by the target from the first frame on is the wind-up (the orbs Absorb gathers), not the
+        # blow: a picture that was not there is; without one, the first sound after the first third, else the
+        # middle -- never the first frame
+        orbs = [_user(), _cel(), _effect_at(384, 96)]
+        burst = [_user(), _cel(), _effect_at(384, 96), _cel(pattern=5, x=380, y=96)]
+        self.assertEqual(anim_import.hit_frame([orbs, orbs, burst], []), 2)
+        self.assertEqual(anim_import.hit_frame([orbs] * 20, [[0, 'se', 'x'], [11, 'se', 'y']]), 11)
+        self.assertEqual(anim_import.hit_frame([orbs] * 9, [[0, 'se', 'x']]), 4)          # a sound of the first frame says nothing
+        self.assertEqual(anim_import.hit_frame([orbs, orbs, orbs, REST[0], REST[0]], []), 2)      # nothing tells: the middle
         # it changes only at the very end (it is put back): an effect before that says where the move lands
         frames = [REST[0], REST[0], REST[0], [_user(), _cel(), _effect_at(384, 96)]] + [REST[0]] * 20 + [[_user(), _cel(opacity=200)]]
         self.assertEqual(anim_import.hit_frame(frames, []), 3)
@@ -213,18 +222,100 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(anim_import.hit_frame(frames, [], swapped=True), 2)
         self.assertEqual(anim_import.hit_frame(frames, []), 3)
 
-    def test_the_moves_the_preset_teams_carry_most(self):
-        table = [{'name': 'Move:Ice Beam'}, {'name': 'Move:Tackle'}, {'name': 'Move:Earthquake'},
-                 {'name': 'OppMove:Ice Beam'}, {'name': 'Common:Sleep'}]
-        use = {'icebeam': 9, 'tackle': 3, 'earthquake': 1, 'surf': 9}
-        self.assertEqual(anim_import.most_used_moves(table, 2, use=use), ['icebeam', 'tackle'])
-        self.assertEqual(anim_import.most_used_moves(table, 10, use=use), ['icebeam', 'tackle', 'earthquake'])
-        self.assertEqual(anim_import.most_used_moves(table, 10, use={'icebeam': 3, 'tackle': 3, 'earthquake': 3}),
-                         ['earthquake', 'icebeam', 'tackle'])                 # a tie goes by key
-        self.assertEqual(anim_import.most_used_moves(table, 10, use={}), [])
+    def test_the_names_of_files(self):
         self.assertEqual(anim_import.clip_file('move:earthquake'), 'clips/move-earthquake.json')
         self.assertEqual(anim_import.slug('Gen 8 Fleur Cannon!'), 'gen-8-fleur-cannon')
         self.assertEqual(anim_import.slug('--'), 'x')
+
+    def test_everything_is_taken_unless_some_are_named(self):
+        """Without ``moves`` and ``common`` every record that names a move of the engine and every common
+        one is taken; a record that names a move the engine has not, a heading or no animation at all is not
+        (and is not "left out": that is for what cannot be played)."""
+        records = [{'name': 'Move:Thunderbolt', 'graphic': 'bolt', 'array': [REST[0]], 'timing': []},
+                   {'name': 'Move:No Such Move', 'graphic': 'x', 'array': [REST[0]], 'timing': []},
+                   {'name': 'OppMove:Tackle', 'graphic': 'tackle', 'array': [REST[0]], 'timing': []},
+                   {'name': 'Common:Sleep', 'graphic': 'sleep', 'array': [REST[0]], 'timing': []},
+                   {'name': 'Common:ZPower', 'graphic': 'z', 'array': [REST[0]], 'timing': []},
+                   {'name': '~ Gen 1 Moves ~', 'array': []}]
+        with tempfile.TemporaryDirectory() as tmp:
+            index, left_out = anim_import.import_table(records, tmp, tmp, files=_Files())
+            self.assertEqual(sorted(os.listdir(tmp)),
+                             ['COVERAGE.md', 'CREDITS.md', 'clips', 'index.json', 'planes', 'se', 'sheets'])
+            with open(os.path.join(tmp, 'COVERAGE.md')) as f:
+                report = f.read()
+        self.assertEqual(sorted(index['clips']),
+                         ['common:sleep', 'common:zpower', 'move:thunderbolt', 'oppmove:tackle'])
+        self.assertEqual(index['moves'], {'tackle': {'opp': 'oppmove:tackle'}, 'thunderbolt': {'move': 'move:thunderbolt'}})
+        self.assertEqual(index['commons'], {'sleep': 'common:sleep', 'zpower': 'common:zpower'})
+        self.assertEqual(left_out, [])
+        self.assertTrue(report.startswith('# Coverage: the moves of Pokemon_Battle_Env'), report[:80])
+        self.assertNotIn('Left out', report)                 # nothing could not be played: not said
+        self.assertIn('| `common:sleep` | 1 |', report)      # every clip says how long it is and what plays it
+
+    def test_what_stays_on_the_field_while_a_weather_or_a_terrain_lasts(self):
+        """The clip a weather or a terrain opens with says in the catalog how it stays on the field (KEEP);
+        each weather and each terrain the engine has opens with one of them."""
+        from main import beats
+        self.assertEqual(sorted(anim_import.KEEP), sorted(beats.FIELD.values()))
+        for clip, keep in anim_import.KEEP.items():
+            self.assertTrue(clip.startswith('common:'), clip)
+            if 'loop' in keep:
+                self.assertLess(keep['loop'][0], keep['loop'][1], clip)
+        records = [{'name': 'Common:Rain', 'graphic': 'weather', 'array': [REST[0]] * 30, 'timing': []},
+                   {'name': 'Common:Stat Up', 'graphic': 'stat', 'array': [REST[0]], 'timing': []}]
+        with tempfile.TemporaryDirectory() as tmp:
+            index, _ = anim_import.import_table(records, tmp, tmp, files=_Files())
+        self.assertEqual(index['clips']['common:rain']['keep'], {'loop': [0, 30], 'tint': [24, 48, 128, 0.14]})
+        self.assertNotIn('keep', index['clips']['common:statup'])
+        # in words, for the report
+        self.assertEqual(anim_import.kept({'loop': [0, 30], 'tint': [24, 48, 128, 0.14]}),
+                         'frames 0 to 30 over and over; a tint')
+        self.assertEqual(anim_import.kept({'hold': 10, 'scroll': 25}),
+                         'the planes of frame 10 kept; the plane blown 25 pixels a frame')
+        self.assertEqual(anim_import.kept({'hold': 8, 'planes': 0.35}), 'the planes of frame 8 kept at 35 %')
+
+    def test_the_assets_say_how_the_weather_and_the_terrain_stay_on_the_field(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'resource', 'assets', 'fx',
+                            'index.json')
+        if not os.path.isfile(path):
+            raise unittest.SkipTest('the assets carry no animations (resource/assets/fx)')
+        with open(path) as f:
+            clips = json.load(f)['clips']
+        for clip, keep in anim_import.KEEP.items():
+            self.assertIn(clip, clips, clip)
+            self.assertEqual(clips[clip]['keep'], keep)
+            if 'loop' in keep:
+                self.assertTrue(0 <= keep['loop'][0] < keep['loop'][1] <= clips[clip]['n'], clip)
+            if 'hold' in keep:
+                self.assertTrue(0 <= keep['hold'] < clips[clip]['n'], clip)
+
+    def test_the_report_of_the_coverage(self):
+        index = {'clips': {'move:tackle': {'n': 3, 'hit': 1}, 'oppmove:tackle': {'n': 3, 'hit': 1},
+                           'common:rain': {'n': 30, 'hit': 3, 'keep': {'loop': [0, 30]}},
+                           'common:useitem': {'n': 12, 'hit': 2}},
+                'moves': {'tackle': {'move': 'move:tackle', 'opp': 'oppmove:tackle'}, 'surf': {'move': None}},
+                'commons': {'rain': 'common:rain', 'useitem': 'common:useitem'}}
+        moves = {'tackle': {'name': 'Tackle'}, 'surf': {'name': 'Surf'}, 'struggle': {'name': 'Struggle'}}
+        text = anim_import.coverage_text(
+            index, moves, {'Tackle': 'tackle', 'Surf': 'surf', 'Hidden Power Fire': 'hiddenpowerfire'}, teams=2,
+            played={'common:rain': ['RainDance'], 'common:useitem': ['knockoff', 'trick']},
+            left_out=[('Common:Sleep', 'no frames')])
+        lines = text.split('\n')
+        self.assertEqual(lines[0], '# Coverage: the moves of Pokemon_Battle_Env and the clips in `fx/`')
+        self.assertEqual(lines[4], '**Clips.** 4: 2 moves (1 of them also with the animation made for the other side)'
+                                    ' and 2 common ones.')
+        self.assertTrue(lines[6].startswith('**The moves of the engine.** It has 3; 2 of them (66.7 %) have a clip here;'
+                                            ' the page shows the other 1'), lines[6])
+        self.assertEqual(lines[8], '`struggle` (Struggle).')             # the one without, by key
+        self.assertTrue(lines[10].startswith('**The preset teams.** The 2 teams of `team/` carry 3 ways of writing a'
+                                             ' move (a Hidden Power by its type is one each); 2 of them (66.7 %) have a'
+                                             ' clip here.'), lines[10])
+        self.assertEqual(lines[11], 'Without one: Hidden Power Fire (`hiddenpowerfire`).')
+        self.assertEqual(lines[15:19], [
+            '| clip | frames | lands on | played by | stays on the field |', '|---|---|---|---|---|',
+            '| `common:rain` | 30 | 3 | `RainDance` | frames 0 to 30 over and over |',
+            '| `common:useitem` | 12 | 2 | `knockoff`, `trick` | -- |'])
+        self.assertEqual(lines[19:], ['', '**Left out** (records that cannot be played):', '- Common:Sleep: no frames', ''])
 
     def test_a_table_is_imported(self):
         moving = [REST[0], [_user(x=200), _cel(), _effect_at(384, 96)], REST[0]]
@@ -245,7 +336,10 @@ class ImporterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             index, left_out = anim_import.import_table(records, tmp, tmp, moves=['tackle', 'earthquake', 'thunderbolt'],
                                                        common=('sleep',), files=files)
-            self.assertEqual(sorted(os.listdir(tmp)), ['CREDITS.md', 'clips', 'index.json', 'planes', 'se', 'sheets'])
+            self.assertEqual(sorted(os.listdir(tmp)),
+                             ['COVERAGE.md', 'CREDITS.md', 'clips', 'index.json', 'planes', 'se', 'sheets'])
+            with open(os.path.join(tmp, 'COVERAGE.md')) as f:
+                report = f.read()
             with open(os.path.join(tmp, 'index.json')) as f:
                 self.assertEqual(json.load(f), index)
             with open(os.path.join(tmp, index['clips']['move:tackle']['file'])) as f:
@@ -277,6 +371,15 @@ class ImporterTests(unittest.TestCase):
                                          'clips/oppmove-tackle.json'})
         self.assertIn('The Gen 9 Move Animation Project', credits)
         self.assertIn(anim_import.SOURCE_URL, credits)
+        # the report is of the engine's own move table: a move not taken has no clip there, and what could
+        # not be played is said with why
+        from data.moves import Moves
+        self.assertIn('It has %d; 2 of them' % len(Moves), report)
+        self.assertIn('`earthquake` (Earthquake)', report)
+        self.assertIn('`surf` (Surf)', report)
+        self.assertNotIn('`tackle` (Tackle)', report)
+        self.assertTrue(report.endswith('- Common:Sleep: its sheet \'gone\' is not there\n'
+                                      '- Move:Earthquake: its sheet \'gone\' is not there\n'), report[-200:])
 
 
 if __name__ == '__main__':

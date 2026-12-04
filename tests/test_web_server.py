@@ -1053,6 +1053,31 @@ class PageTests(unittest.TestCase):
 
 class ReplayEndpointTests(unittest.TestCase):
 
+    def test_a_replay_saved_while_the_page_animated_keeps_its_beats(self):
+        """A page that animates the battle keeps the beat of a message with its snapshot (``web/battle.js``).
+        A replay like that, saved here and opened again, comes back as it was -- the page plays its beats
+        again (``web/fx.js``) --, as a replay of the desktop client's, which carries none, does."""
+        root = tempfile.mkdtemp()
+        web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
+        web.start()
+        try:
+            beat = {'v': 1, 'kind': 'move', 'parts': [
+                {'kind': 'move', 'clip': 'move:earthquake', 'user': ['foe', 0], 'target': ['my', 2], 'move': 'earthquake',
+                 'start': [['log', "Bob's Garchomp used Earthquake!"]],
+                 'hit': [['log', "(Alice's Talonflame lost 50.0% of it's health!)"], ['hp', 'my', 2, -50.0]], 'end': []},
+                {'kind': 'other', 'clip': None, 'user': None, 'target': None, 'start': [], 'hit': [], 'end': []},
+                {'lines': [['log', 'Round 3']]}]}
+            replay = [{'state': {'round': n, 'loser': None}, 'action_required': None, 'log': "line %d\n" % n,
+                       'beat': beat} for n in range(40)]
+            status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replay})
+            self.assertEqual(status, 200, body)
+            with open(json.loads(body)['path'], 'rb') as f:
+                written = f.read()
+            status, _, body = _http(web.port, '/api/replay/open', 'POST', written)
+            self.assertEqual((status, json.loads(body)), (200, {'snapshots': replay}))
+        finally:
+            web.stop()
+
     def test_a_replay_round_trip_and_what_is_refused(self):
         root = tempfile.mkdtemp()
         web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
@@ -2304,7 +2329,8 @@ class AnimationChannelTests(unittest.TestCase):
                 if not switched and message['action_required'] == Signal.Move and _may_switch(message['state']):
                     pick, switched = _pick(message['state'], Signal.Switch), True
                 client.send(pick)
-        self.fail('the battle did not get to an end in time')
+        self.fail('the battle did not get to an end in time: %d messages, the last of round %s (%s)' % (
+            len(got), got[-1]['state']['round'], message['log'][-80:]))
 
     @staticmethod
     def _told(beat):
@@ -2372,6 +2398,49 @@ class AnimationChannelTests(unittest.TestCase):
         self.assertTrue(shown.endswith(game.log_text), (shown[-300:], game.log_text[-300:]))
         # the last message is the end, as ever
         self.assertEqual(got[-1]['action_required'], Signal.End)
+
+    def test_every_move_the_preset_teams_carry_has_a_clip(self):
+        """The catalog the page is served: a clip for every move the preset teams carry, written as they
+        write it (stage B of docs/plans/BATTLE_ANIMATION.md stops here)."""
+        if self.web.fx() is None:                      # what the server looks at, as the test above
+            self.skipTest('the assets carry no animations (resource/assets/fx)')
+        status, _, body = _http(self.web.port, '/assets/fx/index.json')
+        index = json.loads(body)
+        from tools.anim_import import preset_spellings
+        spellings = preset_spellings()
+        self.assertGreaterEqual(len(spellings), 290)
+        self.assertEqual(sorted((spelling, key) for spelling, key in spellings.items() if key not in index['moves']), [])
+        # what it names is served: every fiftieth clip with its sheet
+        for ident, info in list(sorted(index['clips'].items()))[::50]:
+            for path in (info['file'], info['sheet']):
+                if path:
+                    status, _, body = _http(self.web.port, '/assets/fx/' + path)
+                    self.assertEqual(status, 200, path)
+            self.assertLess(info['hit'], info['n'], ident)
+
+    def test_what_an_animated_page_keeps_is_a_replay(self):
+        """The page keeps every message as the snapshot of a replay, a beat with it when there is one
+        (web/battle.js).  What it keeps for a battle, saved and opened through the server, is that replay:
+        its beats as they were sent."""
+        if self.web.fx() is None:
+            self.skipTest('the assets carry no animations (resource/assets/fx)')
+        page = self.page()
+        page.send({'kind': 'watch', 'on': True})
+        self._start(page)
+        got = self._played(page)
+        kept = [{'state': m['state'], 'action_required': m['action_required'], 'log': m['log']} for m in got]
+        for snap, message in zip(kept, got):
+            if 'beat' in message:
+                snap['beat'] = message['beat']
+        status, _, body = _json_post(self.web.port, '/api/replay/save', {'snapshots': kept})
+        self.assertEqual(status, 200, body)
+        with open(json.loads(body)['path'], 'rb') as f:
+            written = f.read()
+        status, _, body = _http(self.web.port, '/api/replay/open', 'POST', written)
+        back = json.loads(body)['snapshots']
+        self.assertEqual((status, back), (200, kept))
+        self.assertGreater(sum(1 for snap in back if 'beat' in snap), 10)
+        self.assertTrue(all('beat' not in snap for snap in back if snap['action_required'] is not None))  # a question carries no beat
 
     def test_a_page_that_stops_animating_gets_events_again(self):
         page = self.page()

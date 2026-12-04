@@ -1154,6 +1154,429 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got[6][0], 200)                                                        # nothing told: a latency
         self.assertEqual(got[len(cases)], [100, 200, 125])     # frame 2; a move with no clip lands at 0.2 s; the middle
 
+    def test_a_beat_is_played_faster_by_the_speed(self):
+        """The "Speed" menu (1, 2, 4): every time of the plan comes sooner by it -- the lines, the landing, the end
+        of a step and of the beat alike; at 1 it is the director's."""
+        parts = [{'lines': [['log', 'Round 3'], ['log', 'a'], ['log', 'b']]},
+                 {'kind': 'move', 'clip': 'move:earthquake', 'user': ['foe', 1], 'target': ['my', 0], 'move': 'earthquake',
+                  'start': [['log', 'used']], 'hit': [['hp', 'my', 0, -30.0]], 'end': []},
+                 {'kind': 'other', 'clip': None, 'user': ['my', 0], 'target': None, 'start': [], 'hit': [], 'end': [['log', 'x']]}]
+        clips = {'move:earthquake': {'n': 55, 'hit': 9}}
+        got = _run_fx({'parts': parts, 'clips': clips}, """
+var out = [1, 2, 4].map(function (speed) {
+  var p = FX.plan({parts: INPUT.parts}, INPUT.clips, speed);
+  return [p.length, p.cues.map(function (c) { return [c.t, c.phase]; }), p.steps.map(function (s) { return [s.t0, s.t1, s.hit]; })];
+});
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got[0], [600 + 55 * 50 + 350 + 250 + 350,
+                                  [[0, 'lines'], [200, 'lines'], [400, 'lines'], [600, 'start'], [600 + 450, 'hit'],
+                                   [600 + 2750 + 350, 'end'], [3700, 'start'], [3700 + 125, 'hit'], [4300, 'end']],
+                                  [[600, 3350, 1050], [3700, 3950, 3825]]])
+        for speed, row in zip((1, 2, 4), got):
+            self.assertAlmostEqual(row[0], got[0][0] / speed, msg=speed)
+            self.assertEqual(row[1], [[t / speed, phase] for t, phase in got[0][1]])
+            self.assertEqual(row[2], [[a / speed, b / speed, c / speed] for a, b, c in got[0][2]])
+
+    def test_what_a_blow_does_to_the_camera(self):
+        """A move that takes a fifth of the Pokémon's HP shakes the field; half of it or more has the camera go in
+        toward it and come back; under that, or with less motion asked for, nothing moves.  The shake dies out."""
+        got = _run_fx({}, """
+function out(p, calm) {
+  return [0, 0.05, 0.1, 0.2, 0.3, FX.BLOW_SECONDS, FX.BLOW_SECONDS / 2].map(function (age) {
+    var b = FX.blow(age, p, calm);
+    return [b.x, b.y, Math.round(b.z * 1e6) / 1e6];
+  });
+}
+process.stdout.write(JSON.stringify({none: out(0, false), light: out(0.4, false), heavy: out(1, false),
+                                     calm: out(1, true), before: FX.blow(-1, 1, false), after: FX.blow(FX.BLOW_SECONDS + 1, 1, false),
+                                     powers: [0, 19.9, 20, 30, 50, 80].map(FX.powerOf)}));""")
+        self.assertEqual(got['powers'], [0, 0, 0.4, 0.6, 1, 1])
+        self.assertEqual(got['none'], [[0, 0, 1]] * 7)                        # under a fifth: nothing
+        self.assertEqual(got['calm'], [[0, 0, 1]] * 7)                        # less motion asked for: nothing
+        self.assertEqual((got['before'], got['after']), ({'x': 0, 'y': 0, 'z': 1}, {'x': 0, 'y': 0, 'z': 1}))
+        ages = [0, 0.05, 0.1, 0.2, 0.3, 0.35, 0.175]
+        for name, power in (('light', 0.4), ('heavy', 1)):
+            rows = got[name]
+            reach = 2 + 5 * power
+            self.assertEqual(rows[0], [0, reach, 1], name)                    # at the very moment: as far as it goes
+            for age, (x, y, _) in zip(ages, rows):                            # and no further than the shake has died out
+                self.assertLessEqual(abs(x) + abs(y), reach * (1 - age / 0.35) * 2 + 0.5 + 1e-9, (name, age))
+            self.assertGreaterEqual(max(abs(x) + abs(y) for x, y, _ in rows[:3]), reach - 0.5, name)
+        self.assertEqual([row[2] for row in got['light']], [1] * 7)           # a light blow: the field shakes only
+
+        def push(age):                                                         # how far in: in, held, back
+            if age < 1 / 12:
+                return 1 - (1 - age * 12) ** 2
+            if age < 0.2:
+                return 1.0
+            u = (age - 0.2) / (0.35 - 0.2)
+            return 1 - (2 * u * u if u < 0.5 else 1 - 2 * (1 - u) ** 2)
+        self.assertEqual([row[2] for row in got['heavy']], [round(1 + 0.06 * push(age), 6) for age in ages])
+
+    def test_how_a_pokemon_is_shown_while_the_page_draws_a_step(self):
+        """What the page draws itself (no clip of the assets): the user of a move lunges at the other one, the
+        one struck flashes twice and shakes, in the move's colour; a Pokémon coming out grows from small, one
+        going back shrinks, one fainting sinks.  With less motion asked for (the system's setting) nothing moves:
+        they fade, and the one struck flashes where it stands."""
+        got = _run_fx({}, """
+var mine = {name: 'my', sprite: {height: 90}, scale: 1.8}, foe = {name: 'foe', sprite: {height: 90}, scale: 1.8};
+var from = [210, 265], to = [420, 140];
+function round(p) { return [p.dx, p.dy, p.scale, p.alpha, p.flash, p.solid].map(function (v) { return typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v; }); }
+function hit(t, calm, name) {          // how the Pokémon on side ``name`` is shown while my move lands on foe
+  return round(FX.pose({own: 'fx:hit', user: 'my', target: 'foe', color: [200, 100, 50], length: 500},
+                       name === 'my' ? mine : foe, t, calm, name === 'my' ? from : to, name === 'my' ? to : from));
+}
+var out = {lunge: [hit(0.05, false, 'my'), hit(0.2, false, 'my'), hit(0.5, false, 'my'), hit(0.2, true, 'my')],
+           struck: [hit(0.1, false, 'foe'), hit(0.22, false, 'foe'), hit(0.31, false, 'foe'), hit(0.36, false, 'foe'), hit(0.22, true, 'foe')]};
+var send = {own: 'fx:sendout', user: 'my', target: null, length: 600};
+out.sendout = [round(FX.pose(send, mine, 0.3, false, from, to)), round(FX.pose(send, mine, 0.3, true, from, to)),
+               round(FX.pose(send, foe, 0.3, false, to, from))];
+out.back = [round(FX.pose({own: 'fx:withdraw', user: 'my', target: null}, mine, 0.2, false, from, to)),
+            round(FX.pose({own: 'fx:withdraw', user: 'my', target: null}, mine, 0.2, true, from, to))];
+out.faint = [round(FX.pose({own: 'fx:faint', user: 'my', target: null}, mine, 0.35, false, from, to)),
+             round(FX.pose({own: 'fx:faint', user: 'my', target: null}, mine, 0.35, true, from, to))];
+out.glow = round(FX.pose({own: 'glow', user: 'foe', target: null, color: [1, 2, 3], length: 250}, foe, 0.125, false, to, from));
+out.rest = round(FX.pose({}, mine, 0, false, from, to));
+process.stdout.write(JSON.stringify(out));""")
+        rest = [0, 0, 1, 1, 0, [255, 255, 255]]
+        colour = [200, 100, 50]
+        ease = 2 * (0.05 / 0.15) ** 2
+        self.assertEqual(got['lunge'][0], [round(210 * 0.22 * ease, 6), round(-125 * 0.22 * ease, 6), 1, 1, 0, colour])
+        self.assertEqual(got['lunge'][1], [round(210 * 0.22, 6), round(-125 * 0.22, 6), 1, 1, 0, colour])   # as far as it goes
+        self.assertEqual(got['lunge'][2], rest[:4] + [0, colour])                                          # and back
+        self.assertEqual(got['lunge'][3], rest[:4] + [0, colour])                                          # less motion: no lunge
+        self.assertEqual([row[4] for row in got['struck'][:4]], [0, 1, 1, 0])            # not yet, twice, then still
+        self.assertGreater(got['struck'][1][0], 5)                                       # shaken, less and less
+        self.assertGreater(got['struck'][1][0], abs(got['struck'][2][0]))
+        self.assertEqual(got['struck'][4][:2] + [got['struck'][4][4]], [0, 0, 1])        # less motion: the flash without the shake
+        c = 1.70158
+        over = 1 + (c + 1) * (0.5 - 1) ** 3 + c * (0.5 - 1) ** 2
+        self.assertEqual(got['sendout'], [[0, 0, round(0.1 + 0.9 * over, 6), 1, 0, [255, 255, 255]],    # grown past its size
+                                         [0, 0, 1, 0.5, 0, [255, 255, 255]],                              # less motion: a fade
+                                         rest])                                                           # the other one: as it rests
+        self.assertEqual(got['back'], [[0, 0, round(1 - 0.92 * 0.25, 6), round(1 - 0.7 * 0.25, 6), 0, [255, 255, 255]],
+                                      [0, 0, 1, 0.5, 0, [255, 255, 255]]])
+        self.assertEqual(got['faint'], [[0, round(0.25 * 90 * 1.8 * 0.3, 6), 1, 0.75, 0, [255, 255, 255]],
+                                       [0, 0, 1, 0.75, 0, [255, 255, 255]]])
+        self.assertEqual(got['glow'], [0, 0, 1, 1, 0.5, [1, 2, 3]])
+        self.assertEqual(got['rest'], rest)
+
+    def test_the_weather_and_the_terrain_as_the_director_names_them(self):
+        """What stays on the field is taken from the clip the weather or the terrain opens with: the page and the
+        director (main/beats.py) name the same ones, and the catalog says of each how it stays."""
+        import os
+        from main import beats
+        got = _run_fx({}, "process.stdout.write(JSON.stringify(FX.FIELD));")
+        self.assertEqual(got, beats.FIELD)
+        path = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')
+        if not os.path.isfile(path):
+            raise unittest.SkipTest('the assets carry no animations (resource/assets/fx)')
+        with open(path) as f:
+            clips = json.load(f)['clips']
+        for clip in got.values():
+            self.assertIn('keep', clips[clip], clip)
+
+    def test_what_the_player_does_with_a_replay_and_with_a_move_that_lands(self):
+        """A snapshot of a replay that carries a beat is handed to the player (it is played again); one without is
+        not, with the animations on or off, and only sets the field.  A move that lands shakes by the HP it took
+        (nothing under a fifth), and the Pokémon struck takes the move's colour."""
+        got = _run_fx({}, """
+PBE.moves = {earthquake: {type: 'Ground', category: 'Physical'}, growl: {type: 'Normal', category: 'Status'}};
+PBE.config = {color: {ground: '224,192,104', normal: '168,168,120'}};
+var calls = [], player = Object.create(FX.Player.prototype), done = function () {};
+player.on = true;
+player._take = function (beat, state, then) { calls.push(['take', beat, then === done]); };
+player.stage = {struck: function (power, name, rgb) { calls.push(['struck', power, name, rgb]); }, field: function () {}};
+var beat = {parts: []}, state = {round: 1, env: {weather: {name: 'hail'}}};
+var out = [player.replay({state: state, log: 'x'}, done), calls.length, player.last === state,
+           player.replay({state: state, beat: beat}, done), JSON.stringify(calls)];
+calls.length = 0;
+player.on = false;
+out.push(player.replay({state: state, beat: beat}, done), calls.length);
+var cue = function (items) { return {items: items}; }, hp = function (seat, place, by) { return ['hp', seat, place, by]; };
+player._struck(cue([hp('my', 2, -37.5), ['log', 'lost']]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([hp('foe', 0, -10), hp('foe', 0, -10)]), {kind: 'move', move: 'earthquake'});   // a fifth together: one blow
+player._struck(cue([hp('foe', 0, -9.9)]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([['log', 'avoid']]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([hp('my', 2, -50)]), {kind: 'move', move: 'growl'});
+out.push(JSON.stringify(calls));
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got[:4], [False, 0, True, True])
+        self.assertEqual(json.loads(got[4]), [['take', {'parts': []}, True]])
+        self.assertEqual(got[5:7], [False, 0])                                    # animations off: never
+        self.assertEqual(json.loads(got[7]), [['struck', 0.75, 'my', [224, 192, 104]], ['struck', 0.4, 'foe', [224, 192, 104]],
+                                              ['struck', 1, 'my', [168, 168, 120]]])
+
+    def test_a_pokemon_that_went_back_or_fainted_is_not_drawn_again_until_another_is_set(self):
+        """The step of a Pokémon going back or of one fainting, played to its end: the Pokémon is not drawn as it
+        rests again in the pause that follows, nor until the window sets another sprite on its side.  (It was
+        drawn again: for the 0.35 s after a step, and until a state said otherwise.)  A step of any other kind
+        leaves the Pokémon where it is."""
+        got = _run_fx({}, """
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: function () {}}; }};
+}};
+globalThis.ImageData = function (data) { this.data = data; };
+globalThis.performance = {now: function () { return 1000; }};
+var frames = {width: 96, height: 96, ends: [100], frames: [new Uint8ClampedArray(96 * 96 * 4)], pictures: [], shades: {}};
+var stage = Object.create(FX.Stage.prototype);
+stage.tints = {}; stage.calm = false; stage.speed = 1;
+stage.sides = {my: {name: 'my', z: 50, sprite: frames, place: [210, 265], scale: 1.8, started: 0, file: 'a.gif', gone: false,
+                    zone: [62, 148, 296, 234], label: {classList: {remove: function () {}, add: function () {}}}},
+            foe: {name: 'foe', z: 45, sprite: null, place: [421, 144], scale: 1, started: 0, file: '', gone: false,
+                  zone: [318, 0, 206, 288], label: {classList: {remove: function () {}, add: function () {}}}}};
+stage.store = {sprite: function () { return Promise.resolve(frames); }};
+function drawn() { var items = []; stage.resting(items, stage.sides.my, null, 1000); return items.length; }
+function step() { out.push(drawn()); return Promise.resolve(); }
+var out = [];
+step()                                             // 1: as it rests
+  .then(function () {                              // the Pokémon went back, and the step is over
+    stage.over({own: 'fx:withdraw', user: 'my'});
+    out.push(drawn());                             // 0: not there any more
+    stage.sprite('my', 'b.gif');
+    out.push(drawn());                             // 0: another is set, not read yet
+  })
+  .then(function () {
+    out.push(drawn());                             // 1: another Pokémon
+    stage.over({own: 'fx:faint', user: 'my'});
+    out.push(drawn());                             // 0
+    stage.sprite('my', 'b.gif');                   // the same file as the window shows: still gone
+    out.push(drawn());                             // 0
+    stage.sprite('my', 'c.gif');
+  })
+  .then(function () {
+    out.push(drawn());                             // 1
+    stage.over({own: 'fx:hit', user: 'my'});
+    out.push(drawn());                             // 1: a step of another kind leaves it
+    out.push(['fx:withdraw', 'fx:faint', 'fx:sendout', 'fx:hit', 'glow', undefined].map(function (own) { return FX.goesAway(own); }));
+    process.stdout.write(JSON.stringify(out));
+  });""")
+        self.assertEqual(got, [1, 0, 0, 1, 0, 0, 1, 1, [True, True, False, False, False, False]])
+
+    def test_the_hp_a_beat_has_not_told_of_yet_is_put_back_as_a_share_of_the_state(self):
+        """The state of the field at a point of a beat: the HP the beat tells of later is put back.  What an item
+        tells of is in per cent and the state's ``hp_perc`` a share.  (The per cent were taken off as a share: a
+        Pokémon that was to drain a quarter of the other's HP, or to lose a tenth to recoil, was shown at no HP
+        or at all of it from the hit to the end of the move.)"""
+        got = _run_fx({'state': {'my_team': {'pkms': [{'hp_perc': 0.75}, {'hp_perc': 0.4}]}, 'foe_team': {'pkms': [{'hp_perc': 1.0}]}}}, """
+var player = Object.create(FX.Player.prototype), state = INPUT.state;
+process.stdout.write(JSON.stringify([
+  player._stateAt(state, [['hp', 'my', 0, 25.0]], []).my_team.pkms[0].hp_perc,      // a drain, told of after the hit
+  player._stateAt(state, [['hp', 'my', 0, -10.0]], []).my_team.pkms[0].hp_perc,     // a recoil
+  player._stateAt(state, [['hp', 'foe', 0, -100.0]], []).foe_team.pkms[0].hp_perc,  // a loss: the HP it had before
+  player._stateAt(state, [], []).my_team.pkms[1].hp_perc, state.my_team.pkms[0].hp_perc]));""")
+        self.assertEqual(got, [0.5, 0.85, 2.0, 0.4, 0.75])
+
+    def test_a_pokemon_a_clip_poses_is_drawn_as_the_clip_poses_it_and_not_as_it_rests(self):
+        """A clip that draws a Pokémon (its cels of a battler) has that Pokémon to draw for the whole step: as the
+        frame poses it -- moved, turned, faded -- and in a frame that does not show it, not at all.  The other
+        Pokémon, which the clip does not draw, is shown as it rests.  (The Pokémon was drawn twice in every frame
+        that had its cel: as the clip posed it, and as it rests over it -- so a jump, a dash, a Pokémon the clip
+        hides or fades, was hidden by its own resting picture.)"""
+        got = _run_fx({}, """
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: function () {}}; }};
+}};
+var drawn = [], ctx = {save: function () {}, restore: function () {}, translate: function () {}, scale: function () {}, rotate: function () {},
+  setTransform: function () {}, clearRect: function () {}, drawImage: function (picture) { drawn.push(picture.kind); }};
+var picture = function (kind) { return {kind: kind, width: 96, height: 96}; };
+var sprite = function (kind) { return {width: 96, height: 96, ends: [100], pictures: [picture(kind)], shades: {}}; };
+var stage = Object.create(FX.Stage.prototype);
+stage.ctx = ctx; stage.holder = {width: 600, height: 370}; stage.dpr = 1; stage.origin = [0, 0]; stage.backdrop = null;
+stage.layers = []; stage.blows = []; stage.tints = {}; stage.w = 600; stage.h = 370;
+stage.sides = {my: {name: 'my', z: 50, sprite: sprite('my'), place: [210, 265], scale: 1, started: 0, gone: false},
+               foe: {name: 'foe', z: 45, sprite: sprite('foe'), place: [421, 144], scale: 1, started: 0, gone: false}};
+var cel = function (pattern, y, visible, opacity) {
+  var c = [], i;
+  for (i = 0; i < 27; i++) c.push(0);
+  c[0] = 128; c[1] = y; c[2] = c[11] = 100; c[6] = visible; c[7] = pattern; c[8] = opacity === undefined ? 255 : opacity;
+  c[25] = 1; c[26] = 2;
+  return c;
+};
+var out = [];
+function play(clip, user, target) {          // a step from ``user`` on ``target``, a frame at a time: what is drawn
+  for (var f = 0; f < clip.n; f++) clip.planes.push({bg: {picture: null}, fg: {picture: null}});
+  stage.run = {clip: clip, user: user, target: target, t0: 0, speed: 1, shown: -1, length: clip.n * 50,
+               map: stage.mapping(user, target, false)};
+  for (f = 0; f < clip.n; f++) { drawn.length = 0; stage.frame(f * 50 + 10); out.push(drawn.slice().sort()); }
+  stage.run = null;
+}
+var lunge = {n: 5, actors: {'-1': true, '-2': false}, planes: [], cues: [],
+             cells: {0: {picture: picture('spark'), left: 96, top: 96, shades: {}}},
+             frames: [[cel(-1, 224, 1), cel(0, 96, 1)],     // theirs as it stands, and a spark on mine
+                      [cel(-1, 200, 1)],                    // theirs, jumped
+                      [cel(-1, 224, 1, 128)],               // theirs, half faded
+                      [cel(-1, 224, 0)],                    // theirs, hidden by the clip
+                      []]};                                // no cel of theirs in this frame
+play(lunge, 'foe', 'my');                    // theirs moves; mine is not in the clip
+var struck = {n: 1, actors: {'-1': false, '-2': true}, planes: [], cues: [], cells: {},
+              frames: [[cel(-2, 96, 1, 128)]]};            // mine, half faded
+play(struck, 'foe', 'my');                   // theirs is not in the clip
+drawn.length = 0; stage.frame(1000); out.push(drawn.slice().sort());     // no step: both as they rest
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got, [['foe', 'my', 'spark'], ['foe', 'my'], ['foe', 'my'], ['my'], ['my'], ['foe', 'my'], ['foe', 'my']])
+
+    def test_the_choice_is_kept_where_the_animations_cannot_run(self):
+        """What the user chose is what the settings keep.  A page where the animations cannot run (online) has them
+        off and the box greyed, and leaves the choice alone: it does not store "off" because it cannot play them.
+        Nothing is stored until the user changes something.  (An online page stored off, and the battles against
+        the computer began without animations.)"""
+        got = _run_fx({}, """
+var stored = null, writes = [], elements = {};
+globalThis.localStorage = {getItem: function () { return stored; }, setItem: function (key, value) { stored = value; writes.push(value); }};
+globalThis.document = {getElementById: function (id) { return elements[id] || (elements[id] = {
+  id: id, checked: false, classList: {toggle: function () {}, add: function () {}, remove: function () {}},
+  querySelector: function () { return elements[id]; }, setAttribute: function () {}, removeAttribute: function () {}}); },
+  addEventListener: function () {}, documentElement: {setAttribute: function () {}}};
+PBE.config = {fx: true};
+var shown = [], setCheck = function (label, input, checked, enabled) { shown.push([label.id, checked, enabled]); };
+function opened(online) {                   // a page opened: its player bound (ClientUI.init calls fx.bind)
+  var player = Object.create(FX.Player.prototype), from = shown.length;
+  player.ui = {online: online, myPivot: {}, foePivot: {}, _set_check: setCheck};
+  player.store = {ready: function () { return Promise.resolve(); }, audio: {}};
+  player.interrupt = function () {}; player.sprite = function () {}; player.layout = function () {};
+  player.stage = {on: false, wake: function () {}};
+  player.bind();
+  return [player, shown.slice(from)];
+}
+var out = [], page;
+page = opened(true);                        // online: nothing can be played, the box is greyed
+out.push([page[0].on, page[0].wanted, page[1], writes.slice()]);
+page[0].animInput.checked = true; page[0].animInput.onchange();     // checked all the same (it is greyed: not the user's doing)
+out.push(writes.slice());
+page = opened(false);                       // a battle against the computer: on, as nothing was switched off
+out.push([page[0].on, page[1]]);
+page[0].animInput.checked = false; page[0].animInput.onchange();   // the user switches them off
+out.push([page[0].on, JSON.parse(stored).on, writes.length]);
+out.push([opened(false)[0].on, opened(true)[0].on, writes.length]);   // they stay off where they could run; the
+page = opened(false);                                                   // online page in between stored nothing
+page[0].animInput.checked = true; page[0].animInput.onchange();    // and on again
+out.push([page[0].on, JSON.parse(stored).on]);
+out.push([opened(true)[0].wanted, opened(false)[0].on, writes.length]);
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got, [
+            [False, True, [['fx_anim', False, False], ['fx_sound', False, False]], []],    # online: off, greyed, nothing stored
+            [],                                                                        # a box checked there stores nothing
+            [True, [['fx_anim', True, True], ['fx_sound', True, True]]],
+            [False, False, 1],
+            [False, False, 1],
+            [True, True],
+            [True, True, 2]])
+
+    def test_a_replay_goes_on_though_its_beat_is_cut_short_unless_it_is_stopped(self):
+        """The beat of a replay that is cut short is gone on with, so that a replay never stands still: the
+        battle's End, which the server sends after the last beat, may come while the page already shows the
+        replay (the window offers Replay as soon as a side has lost); so may the Animation box being switched
+        off.  The beat ends at once and the next snapshot is shown.  A replay that is stopped (or begun again)
+        is not gone on with."""
+        got = _run_fx({}, r"""
+var player = Object.create(FX.Player.prototype), out = [];
+player.on = true; player.token = null; player.playing = null; player.speed = 1; player.calm = true;
+player.store = {ready: function () { return Promise.resolve(); }, index: {clips: {}}, prefetch: function () {},
+                audio: {play: function () {}}};
+player.stage = {stop: function () { out.push('stop'); }, play: function (run) { out.push('play ' + run.own); },
+                struck: function () {}, field: function () {}};
+var said = [], window = player.ui = {
+  update: function (state, action) { out.push('update ' + state.round + ' ' + action); },
+  _append_battle_log_line: function (text) { said.push(text); }, log_scroll_end: function () {},
+  client: {presented: function () { out.push('presented'); }}};
+var sent = {kind: 'sendout', clip: 'fx:sendout', user: ['foe', 1], target: null, start: [['log', 'Foe sent out Garchomp!']],
+            hit: [], end: []};
+var snaps = [{state: {round: 0}, log: 'Foe sent out Garchomp!', action_required: null,
+              beat: {v: 1, kind: 'sendout', parts: [sent]}},
+             {state: {round: 0}, log: 'Go! Charizard!', action_required: null,
+              beat: {v: 1, kind: 'sendout', parts: [{lines: [['log', 'Go! Charizard!']]}]}},
+             {state: {round: 1}, log: '', action_required: 1}];
+// the window's replay (ClientUI._replay_step, ClientUI._replay_after), its pause shortened
+var shown = 0, at = 0, waiting = null;
+function step() {
+  shown++;
+  if (at >= snaps.length) { out.push('finished'); return; }
+  var snap = snaps[at]; at++;
+  if (player.replay(snap, after)) return;
+  window.update(snap.state, snap.action_required);
+  after();
+}
+function after() {
+  if (at < snaps.length) waiting = setTimeout(function () { waiting = null; step(); }, 60);
+  else out.push('finished');
+}
+function replay(soon, then) {            // from the first snapshot; ``soon`` happens 20 ms into the first beat
+  out.length = 0; said.length = 0; shown = 0; at = 0; player.on = true;
+  step();
+  setTimeout(soon, 20);
+  setTimeout(function () { clearTimeout(waiting); then(); }, 700);
+}
+var end = {state: {round: 9, loser: 'BJK'}, log: '', action_required: 3}, got = {};
+replay(function () {                     // the battle's End comes while the first beat is on (ClientUI.add_log)
+  if (!player.takes(end)) window.update(end.state, end.action_required);
+}, function () {
+  got.cut = out.slice(); got.cutSaid = said.slice(); got.cutShown = shown;
+  replay(function () {                   // the Animation box is switched off (Player.set)
+    player.on = false; player.interrupt();
+  }, function () {
+    got.off = out.slice(); got.offShown = shown;
+    replay(function () {                 // the replay is stopped (ClientUI._replay_user_stop)
+      clearTimeout(waiting); player.interrupt(true);
+    }, function () {
+      got.stopped = out.slice(); got.stoppedShown = shown;
+      process.stdout.write(JSON.stringify(got));
+    });
+  });
+});
+""")
+        opened = ['update 0 null', 'play fx:sendout', 'stop', 'update 0 null']   # the first beat, cut short
+        self.assertEqual(got['cut'], opened + ['update 9 3', 'stop', 'update 1 1', 'finished'])
+        self.assertEqual((got['cutSaid'], got['cutShown']), (['Foe sent out Garchomp!', 'Go! Charizard!'], 3))
+        self.assertEqual(got['off'], opened + ['update 0 null', 'update 1 1', 'finished'])   # the rest without animations
+        self.assertEqual(got['offShown'], 3)
+        self.assertEqual((got['stopped'], got['stoppedShown']), (opened, 1))
+
+    def test_the_frames_of_what_stays_on_the_field(self):
+        """A weather or a terrain that stays on the field (Stage.field) shows the frames the catalog says to go
+        over and over, from the first of them, as time goes by; asked for less motion it stands on that first
+        frame.  The time the browser gives a frame may be before the moment the layer was made: the rain's
+        loop starts at its first frame, and there is no frame before it (the page used to throw).  The planes
+        it keeps are drawn weaker, and blown sideways, as the catalog says; the rain tints the field."""
+        got = _run_fx({}, r"""
+var stage = Object.create(FX.Stage.prototype), out = [], drawn = [];
+stage.calm = false; stage.w = 600; stage.h = 370;
+stage.sides = {my: {place: [128, 224]}, foe: {place: [384, 96]}};
+stage.plane = function (ctx, one, factor) { out.push(['plane', one.picture, one.x, one.y, one.opacity, factor]); };
+stage.cel = function (items, cel, run, now, seen) { drawn.push(cel[0]); };
+var frames = [], i;
+for (i = 0; i < 40; i++) frames.push([[i]]);                    // one cel a frame, telling its frame
+var layer = function (keep, t0) { return {clip: {n: 40, frames: frames, keep: keep}, t0: t0, frame: 0, age: 0}; };
+var rain = layer({loop: [0, 30], tint: [24, 48, 128, 0.14]}, 5000), hail = layer({loop: [4, 27], hold: 10, planes: 0.35}, 5000);
+var sun = layer({hold: 8, planes: 0.35}, 5000), sand = layer({hold: 10, scroll: 25}, 5000), got = [];
+stage._tick(rain, 4993);                                   // the frame's time is 7 ms before the layer's own
+got.push([rain.age, rain.frame]);
+drawn.length = 0; stage._layerCels([], rain, 4993); got.push(drawn.slice());
+stage._tick(rain, 5000 + 7 * 50); got.push([rain.age, rain.frame]);
+stage._tick(rain, 5000 + 3000); got.push(rain.frame);              // 60 frames gone by
+stage._tick(hail, 5000 + 7 * 50); got.push(hail.frame);
+stage._tick(sun, 5000 + 7 * 50); got.push([sun.age, sun.frame]);
+stage.calm = true; stage._tick(rain, 9000); got.push([rain.age, rain.frame]);
+stage.calm = false;
+var ctx = {fillStyle: '', fillRect: function (x, y, w, h) { out.push(['tint', this.fillStyle, x, y, w, h]); }};
+sand.clip.planes = []; sand.clip.planes[10] = {
+  bg: {picture: 'sand', x: 3, y: 0, opacity: 200, colour: [0, 0, 0, 0], colourOpacity: 0},
+  fg: {picture: 'sand-front', x: 0, y: 0, opacity: 255, colour: [0, 0, 0, 0], colourOpacity: 0}};
+sun.clip.planes = []; sun.clip.planes[8] = {
+  bg: {picture: 'sun', x: 0, y: 0, opacity: 255, colour: [0, 0, 0, 0], colourOpacity: 0},
+  fg: {picture: null, x: 0, y: 0, opacity: 0, colour: [0, 0, 0, 0], colourOpacity: 0}};
+sand.age = 7;
+stage._layerPlane(ctx, sand, 'bg'); stage._layerPlane(ctx, sand, 'fg');
+stage._layerPlane(ctx, rain, 'bg'); stage._layerPlane(ctx, sun, 'bg'); stage._layerPlane(ctx, sun, 'fg');
+process.stdout.write(JSON.stringify(got.concat(out)));""")
+        self.assertEqual(got[:7], [[0, 0], [0], [7, 7], 0, 11, [7, 0], [0, 0]])
+        self.assertEqual(got[7:], [
+            ['plane', 'sand', 178, 0, 200, 1],                     # blown 25 units a frame, as strong as it is kept
+            ['plane', 'sand-front', 175, 0, 255, 1],
+            ['tint', 'rgba(24,48,128,0.14)', 0, 0, 600, 370],
+            ['plane', 'sun', 0, 0, 255, 0.35],                     # the sun's light, at a third
+            ['plane', None, 0, 0, 0, 0.35]])                       # nothing in front (Plane draws nothing of it)
+
     def test_the_screen_of_a_clip_on_the_field(self):
         got = _run_fx({}, """
 var out = [];
@@ -1188,11 +1611,39 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got[3], [False, [200, 200], [264, 100]])
         self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
         self.assertEqual(got[5], [False, [300, 250], [300, 300], [300, 250]])
-        self.assertEqual(got[6], [2, 206 / 145, 104 / 94, 2])                # twice, or as the zone has room
+        self.assertEqual(got[6], [1.8, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.8])  # 1.8 times, or as the zone has room
         # behind everything; in front of everything; just behind the Pokémon it is focused on (the target's
         # z less one, the user's, or between the two); just in front of it
         self.assertEqual(got[7], [[10, 10, 10, 10, 10], [80, 80, 80, 80], [44, 49, 20, 20],
                                   [46, 51, 80, 80], 80])
+
+    def test_the_pokemon_are_nine_tenths_of_what_they_were_and_stay_sharp(self):
+        # the user found the Pokémon a little big at twice their pixels (2026-12-04): every one is shown at
+        # 90 % of what it was -- those at the limit (1.8 for 2) and those their zone had no room for (nine
+        # tenths of the zone); on a desk's zones and on a phone's
+        zones = [[296, 234, 97, 94], [206, 288, 115, 99], [296, 234, 172, 166], [314, 104, 97, 94],
+                 [162, 84, 172, 166], [154, 184, 115, 99], [206, 288, 0, 0]]
+        got = _run_fx({'zones': zones}, """
+var out = [FX.SPRITE_SCALE, FX.ZONE_SHARE];
+INPUT.zones.forEach(function (z) { out.push(FX.fit(z[0], z[1], z[2], z[3])); });
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got[:2], [1.8, 0.9])
+        for now, (w, h, sw, sh) in zip(got[2:], zones):
+            was = min(2, w / max(sw, 1), h / max(sh, 1))
+            self.assertAlmostEqual(now, 0.9 * was, places=9)
+
+    def test_how_a_picture_is_scaled_between_whole_numbers(self):
+        # zoomX, zoomY, angle, the device pixels of a canvas unit, sharp -> 0 nearest, 1 smoothly as it is,
+        # or the pixels put out so many times each and then scaled smoothly by less
+        cases = [[[1.8, 1.8, 0, 1, True], 2], [[1.8, 1.8, 0, 2, True], 4], [[1.8, 1.8, 0, 1.5, True], 3],
+                 [[1.8, 1.8, -360, 1, True], 2], [[2, 2, 0, 1, True], 0], [[2, 2, 0, 1.5, True], 0],
+                 [[2, 2, 0, 1.25, True], 3], [[1.41, 1.41, 0, 1, True], 2], [[2.03, 2.03, 0, 1, True], 3],
+                 [[1.97, 1.97, 0, 1, True], 2], [[1, 1, 0, 1, True], 0], [[0.9, 0.9, 0, 2, True], 2],
+                 [[0.5, 0.5, 0, 1, True], 1], [[1.8, 1.8, 30, 1, True], 1], [[2, 2, 0, 1, False], 1],
+                 [[1.8, 1.6, 0, 1, True], 1]]
+        got = _run_fx({'cases': [c for c, _ in cases]}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.sampling(c[0], c[1], c[2], c[3], c[4]); })));""")
+        self.assertEqual(got, [want for _, want in cases])
 
     def test_the_planes_of_a_clip_follow_its_timings(self):
         timings = [[0, 'bg', 'set', 'IMG', 0, 0, 0, [0, 0, 0, 0]], [0, 'bg', 'move', 5, 255, None, None, None],

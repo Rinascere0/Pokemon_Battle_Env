@@ -1,0 +1,412 @@
+"""The battle animated: a beat as a line in time, and where what it shows stands (docs/plans/BATTLE_ANIMATION.md).
+
+The page plays a battle animated in ``web/fx.js``; the desktop window shows the same battle with Qt
+(``ui/fx_stage.py``, ``ui/fx_player.py``).  What is decided there without a canvas is kept here, apart from Qt,
+as it is in the page: every function takes what its counterpart in ``web/fx.js`` takes and answers the same
+(``tests/test_ui_fx_plan.py`` runs the page's on the same inputs in node).  The times are ``main/beats.py``'s:
+what the battle waits for the seat that animates.
+
+- ``plan``: how long a beat takes, and for each part of it when its lines are shown (``cues``) and when its
+  step is played (``steps``).
+- ``blow``, ``power_of``, ``pose``: the camera after a blow, and how a Pokémon is shown while a step the window
+  draws itself is on (a lunge, a flash, coming out, going back, fainting).
+- ``mapper``, ``layer``: the screen of a clip (512 x 384, Pokémon Essentials) on the field, and over what a cel
+  is drawn.
+- ``plane_states``: the two planes of a clip (a colour or a picture over the whole field), frame by frame.
+- ``state_at``: the state of the field as it is at a point of a beat.
+"""
+import copy
+import math
+
+from main import beats
+
+FPS = 20
+FRAME = 1000 / FPS                 # fx/index.json fps
+CELL = 192                         # a sheet's cells, five to a row
+USER = (128, 224)                  # Battle::Scene::FOCUSUSER_X/Y, FOCUSTARGET_X/Y
+TARGET = (384, 96)
+LATENCY = 200                      # ms: the pace of the lines (main/beats.py Director.latency)
+AFTER_CLIP = beats.AFTER_CLIP * 1000
+MOST_LINES = beats.MOST_LINES
+SENDOUT, WITHDRAW, FAINT, HIT = beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beats.HIT
+OTHER = 0.25                       # OWN_SECONDS[None]: a step the catalog has no clip for
+HIT_AT = 0.2                       # fx:hit lands this many seconds after it starts
+# A Pokémon is shown SPRITE_SCALE times as big as its pixels, and where its zone has not the room for that, as
+# big as ZONE_SHARE of its zone lets it (90 % of 2, the user found the Pokémon a little big at 2)
+SPRITE_SCALE = 1.8
+ZONE_SHARE = 0.9
+EFFECT_SCALE = 1.4                 # the pictures of a clip are this multiple of their pixels
+CLIPS_KEPT = 48                    # the clips kept in memory
+BLOW_SECONDS = 0.35                # how long the camera moves after a blow
+PUSH = 0.06                        # how far in it goes toward the Pokémon a heavy blow struck
+STRUCK = 0.18                      # seconds the Pokémon a move landed on shows in the move's colour
+LAYER = 0.8                        # how strong what stays on the field is drawn, next to the clip it comes from
+SPEEDS = (1, 2, 4)                 # how fast the battle can be played (the "Speed" menu)
+FIELD = beats.FIELD                # the weather and the terrain: the clip each opens with
+WHITE = (255, 255, 255)
+# what the 27 numbers of a cel are (AnimFrame of Essentials)
+X, Y, ZOOMX, ANGLE, MIRROR, BLEND, VISIBLE, PATTERN, OPACITY = range(9)
+ZOOMY, CR, CG, CB, CA, TR, TG, TB, TGRAY = 11, 12, 13, 14, 15, 16, 17, 18, 19
+PRIORITY, FOCUS = 25, 26           # a cel's focus: 1 the target, 2 the user, 3 the two of them, 4 the screen
+MY_Z, FOE_Z = 50, 45               # the player's Pokémon is drawn over the opponent's
+FIELD_W, FIELD_H = 600, 370        # the backdrop's box in the window
+BLEED = 12                         # the stage is this much larger than the backdrop on every side
+# where the sprites, the names, the badges and the HP bars stand with the animations off and on (the web's
+# client.css: #myPivot, #foePivot, [data-fx="on"]): left, top, width, height
+ZONES = {'off': {'my': (100, 130, 250, 250), 'foe': (370, 10, 250, 250)},
+         'on': {'my': (62, 148, 296, 234), 'foe': (318, 0, 206, 288)}}
+PLATES = {'off': {'my': {'badges': (90, 138), 'caption': (90, 160), 'hp': (90, 180)},
+                  'foe': {'badges': (350, 18), 'caption': (350, 40), 'hp': (350, 60)}},
+          'on': {'my': {'badges': (366, 296), 'caption': (366, 318), 'hp': (366, 340)},
+                 'foe': {'badges': (72, 96), 'caption': (72, 118), 'hp': (72, 140)}}}
+# where the badges of a Pokémon on the field start and how wide they may grow (ClientUI._anchors of the page)
+ANCHORS = {'off': {'my': (90, 250, None), 'foe': (350, 224, 518)},
+           'on': {'my': (366, 224, 518), 'foe': (72, 232, 304)}}
+
+
+def js_round(x):
+    """``Math.round``: to the nearest whole number, halves toward the greater one."""
+    return math.floor(x + 0.5)
+
+
+def clamp01(p):
+    return max(0.0, min(1.0, p))
+
+
+def ease_in(p):
+    return p * p
+
+
+def ease_out(p):
+    return 1 - (1 - p) * (1 - p)
+
+
+def ease_in_out(p):
+    return 2 * p * p if p < 0.5 else 1 - 2 * (1 - p) * (1 - p)
+
+
+def overshoot(p):
+    c = 1.70158
+    return 1 + (c + 1) * math.pow(p - 1, 3) + c * math.pow(p - 1, 2)
+
+
+# ---- a beat as a line in time --------------------------------------------------------------
+
+def seconds(part, clips):
+    """How long a step takes in seconds (main/beats.py Director._clip_seconds)."""
+    clip = part.get('clip')
+    if clip and clips and clips.get(clip):
+        return clips[clip]['n'] / FPS
+    clip = HIT if part.get('kind') == 'move' else (clip if clip in beats.OWN_SECONDS and clip is not None else None)
+    return beats.OWN_SECONDS.get(clip, OTHER)
+
+
+def lands(part, clips):
+    """How many milliseconds into a step the move lands (the frame fx/index.json says)."""
+    info = clips.get(part.get('clip')) if part.get('clip') and clips else None
+    ms = seconds(part, clips) * 1000
+    if not info and (part.get('clip') == HIT or part.get('kind') == 'move'):
+        return HIT_AT * 1000
+    if not info:
+        return ms / 2
+    return (info['n'] / 2 if info.get('hit') is None else info['hit']) * FRAME
+
+
+def plan(beat, clips, speed=1):
+    """``{'length', 'cues', 'steps'}``: how long the beat takes in milliseconds, and for each part of it a cue
+    ``{'t', 'phase', 'part', 'items'}`` -- when its lines are shown (phase 'start', 'hit', 'end' or 'lines'; a
+    lines part shows up to MOST_LINES of them, one a latency) -- and ``{'t0', 't1', 'hit', 'part'}`` for each
+    step that is played.  The times are the director's: the battle waits no longer than this.  At a ``speed`` of
+    2 or 4 everything comes sooner by it: the battle is told a beat was shown that much sooner, and goes on."""
+    t, cues, steps = 0.0, [], []
+    speed = speed or 1
+    latency, after = LATENCY / speed, AFTER_CLIP / speed
+    for i, part in enumerate(beat.get('parts') or []):
+        if 'lines' in part:
+            lines, start = part['lines'], t
+            for k, item in enumerate(lines):
+                cues.append({'t': start + latency * min(k, MOST_LINES - 1), 'phase': 'lines', 'part': i, 'items': [item]})
+            t += min(len(lines), MOST_LINES) * latency
+            continue
+        ms, hit = seconds(part, clips) * 1000 / speed, lands(part, clips) / speed
+        cues.append({'t': t, 'phase': 'start', 'part': i, 'items': part.get('start') or []})
+        cues.append({'t': t + hit, 'phase': 'hit', 'part': i, 'items': part.get('hit') or []})
+        cues.append({'t': t + ms + after, 'phase': 'end', 'part': i, 'items': part.get('end') or []})
+        steps.append({'t0': t, 't1': t + ms, 'hit': t + hit, 'part': part})
+        t += ms + after
+    return {'length': max(t, latency), 'cues': cues, 'steps': steps}
+
+
+def lines(beat):
+    """The lines of a beat in the order they were told (what the log shows without animations)."""
+    out = []
+    for part in beat.get('parts') or []:
+        items = part['lines'] if 'lines' in part else (part.get('start') or []) + (part.get('hit') or []) + (part.get('end') or [])
+        out.extend(item[1] for item in items if item[0] == 'log')
+    return out
+
+
+def goes_away(own):
+    """A step after which the Pokémon it is played on is not there any more (it went back, it fainted): the
+    window sets the field again before it is drawn as it rests."""
+    return own in (WITHDRAW, FAINT)
+
+
+# ---- the camera and the blows -----------------------------------------------------------------
+
+def zoom_in(age):
+    """How far in the camera goes after a heavy blow, ``age`` seconds after it landed: in over a twelfth of a
+    second, held to a fifth, back by BLOW_SECONDS."""
+    if age < 1 / 12:
+        return ease_out(age * 12)
+    if age < 0.2:
+        return 1.0
+    return 1 - ease_in_out(clamp01((age - 0.2) / (BLOW_SECONDS - 0.2)))
+
+
+def blow(age, power, calm):
+    """What a blow does to the camera ``age`` seconds after it landed: ``{'x', 'y', 'z'}`` -- the field is
+    shaken (by half pixels), less as it goes; a heavy one (``power`` 1) has the camera go in toward the Pokémon
+    struck.  ``power`` is 0 (nothing, or less than a fifth of the HP lost) to 1 (half of it or more)."""
+    if calm or not power > 0 or age < 0 or age >= BLOW_SECONDS:
+        return {'x': 0.0, 'y': 0.0, 'z': 1.0}
+    fade = 1 - age / BLOW_SECONDS
+    amp = (2 + 5 * power) * fade
+    return {'x': js_round(amp * math.sin(age * 95) * 2) / 2,
+            'y': js_round(amp * math.cos(age * 78) * 2) / 2,
+            'z': 1.0 if power < 1 else 1 + PUSH * zoom_in(age)}
+
+
+def power_of(lost):
+    """How much of a blow a move is by the HP it took (percent): 0 under a fifth of the Pokémon's HP, then up
+    to 1 at half of it or more."""
+    return 0 if lost < 20 else min(1, lost / 50)
+
+
+# ---- how a Pokémon is shown while the window draws a step itself --------------------------------------
+
+def pose(run, side, t, calm, from_, to):
+    """``{'dx', 'dy', 'scale', 'alpha', 'flash', 'solid'}``: where the Pokémon (``side``: a side of the stage -- its
+    ``name``, its ``sprite`` and its ``scale``) stands from its own place, how big and how opaque it is, and how
+    it flashes (its opaque pixels in ``solid``), ``t`` seconds into a step the window draws itself (``run['own']``);
+    ``from`` and ``to`` are its own place and the other one's."""
+    out = {'dx': 0.0, 'dy': 0.0, 'scale': 1.0, 'alpha': 1.0, 'flash': 0.0, 'solid': run.get('color') or WHITE}
+    own = run.get('own')
+    mine, theirs = run.get('user') == side.name, run.get('target') == side.name
+    if own == SENDOUT and mine:                    # coming out: growing from small, with a flash
+        p = clamp01(t / beats.OWN_SECONDS[SENDOUT])
+        if calm:
+            out['alpha'] = p
+        else:
+            out['scale'] = 0.1 + 0.9 * overshoot(p)
+            out['alpha'] = min(1, p * 4)
+        out['flash'] = max(0, 1 - t / 0.25)
+    elif own == WITHDRAW and mine:                 # going back: shrinking
+        p = clamp01(t / beats.OWN_SECONDS[WITHDRAW])
+        out['scale'] = 1.0 if calm else 1 - 0.92 * ease_in(p)
+        out['alpha'] = 1 - (p if calm else 0.7 * ease_in(p))
+    elif own == FAINT and mine:                    # fainting: sinking and fading
+        p = clamp01(t / beats.OWN_SECONDS[FAINT])
+        out['dy'] = 0.0 if calm else ease_in(p) * side.sprite.height * side.scale * 0.3
+        out['alpha'] = 1 - ease_in(p)
+    elif own == HIT:
+        if mine and not calm:                      # at the other one, and back
+            p = ease_in_out(t / 0.15) if t < 0.15 else (1.0 if t < 0.25 else 1 - ease_in_out(clamp01((t - 0.25) / 0.25)))
+            out['dx'] = (to[0] - from_[0]) * 0.22 * p
+            out['dy'] = (to[1] - from_[1]) * 0.22 * p
+        elif theirs and t >= HIT_AT:               # struck: a flash, a shake
+            q = clamp01((t - HIT_AT) / 0.25)
+            out['flash'] = 1.0 if (q < 0.2 or 0.4 <= q < 0.6) else 0.0
+            if not calm:
+                out['dx'] = (1 - q) * 7 * math.sin(q * math.pi * 6)
+    elif mine:                                     # a status, the weather: a glow in the move's colour
+        p = clamp01(t / (run['length'] / 1000))
+        out['flash'] = math.sin(math.pi * p) * 0.5
+    return out
+
+
+# ---- where things stand --------------------------------------------------------------------
+
+def fit(zone_w, zone_h, w, h):
+    """How big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not
+    fit in the part of the zone a Pokémon takes up at most (ZONE_SHARE)."""
+    return min(SPRITE_SCALE, ZONE_SHARE * zone_w / max(w, 1), ZONE_SHARE * zone_h / max(h, 1))
+
+
+class Mapping(object):
+    """The animation's own 512 x 384 screen on the field (``mapper``)."""
+
+    def __init__(self, mirror, at, screen):
+        self.mirror = mirror           # the user is to the right of the target: what goes from one to the other goes the other way
+        self.at = at                   # at(x, y, focus): where a cel of the clip stands
+        self.screen = screen           # screen(x, y): where a point of that screen lies (a cel focused on the screen)
+
+
+def _identity(x, y):
+    return (x, y)
+
+
+def mapper(user, target, home, screen=None):
+    """``user`` and ``target`` are where the two Pokémon stand (their centres).  With ``home`` one Pokémon is both
+    the user and the target (a common animation): a cel focused on it keeps its distance from the slot it was
+    made for."""
+    screen = screen or _identity
+    if home:
+        def at(x, y, focus):
+            frm = USER if focus == 2 else TARGET        # what was made for "the two of them" lies on it too
+            if focus == 4:
+                return screen(x, y)
+            return (x + user[0] - frm[0], y + user[1] - frm[1])
+        return Mapping(False, at, screen)
+    # one above the other rather than side by side: the line keeps some length, or the screen of the clip would
+    # fold up
+    dx, dy = target[0] - user[0], target[1] - user[1]
+    sx = (dx if not abs(dx) < 64 else (-64 if dx < 0 else 64)) / (TARGET[0] - USER[0])
+    sy = (dy if not abs(dy) < 32 else (-32 if dy < 0 else 32)) / (TARGET[1] - USER[1])
+
+    def at(x, y, focus):
+        if focus == 4:
+            return screen(x, y)
+        return (user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy)
+    return Mapping(sx < 0, at, screen)
+
+
+def layer(priority, focus, user, target):
+    """Over what a cel that is not a Pokémon is drawn (pbSpriteSetAnimFrame): behind everything (10), in front
+    of everything (80), just behind or just in front of the Pokémon it is focused on.  ``user`` and ``target``
+    are the two sides (objects with a ``z``), or None."""
+    on = target if focus == 1 else (user if focus == 2 else None)
+    if priority == 0:
+        return 10
+    if priority == 2:
+        return on.z - 1 if on is not None else 20
+    if priority == 3:
+        return on.z + 1 if on is not None else 80
+    return 80
+
+
+def tone(cel):
+    """The tone a cel gives its picture (RGSS: the channels moved, the picture faded to grey), None when it
+    gives none."""
+    return (cel[TR], cel[TG], cel[TB], cel[TGRAY]) if (cel[TGRAY] or cel[TR] or cel[TG] or cel[TB]) else None
+
+
+def color(cel):
+    """The colour a cel pulls its picture toward (RGSS: by the colour's alpha), None when it gives none."""
+    return (cel[CR], cel[CG], cel[CB], cel[CA]) if cel[CA] else None
+
+
+def toward(c, v):
+    """Where a channel of ``c`` lies after it moved toward ``v`` (RGSS: by no more than half the way there)."""
+    d = min(abs(c - v), 127.5)
+    return v + d if c > v else v - d
+
+
+def shaded(r, g, b, tint=None, paint=None, solid=None):
+    """A pixel (0-255 a channel) as ``tone`` and ``color`` make it, or in ``solid`` (a flash: every opaque pixel
+    takes that colour) -- what the page's ``shade`` does to a picture, one pixel at a time."""
+    if solid:
+        return (solid[0], solid[1], solid[2])
+    if tint:
+        luma = 0.299 * r + 0.587 * g + 0.114 * b
+        k = 1 - tint[3] / 255
+        r = (r - luma) * k + luma + tint[0]
+        g = (g - luma) * k + luma + tint[1]
+        b = (b - luma) * k + luma + tint[2]
+    if paint and paint[3]:
+        a = paint[3] / 255
+        r += (toward(r, paint[0]) - r) * a
+        g += (toward(g, paint[1]) - g) * a
+        b += (toward(b, paint[2]) - b) * a
+    # a canvas keeps the channels as whole numbers, halves to the even one
+    return (round(min(255, max(0, r))), round(min(255, max(0, g))), round(min(255, max(0, b))))
+
+
+def _blank():
+    return {'picture': None, 'x': 0, 'y': 0, 'opacity': 0, 'colour': [0, 0, 0, 0], 'colourOpacity': 0, 'moves': None}
+
+
+def _copy_plane(one):
+    return {'picture': one['picture'], 'x': one['x'], 'y': one['y'], 'opacity': one['opacity'],
+            'colour': list(one['colour']), 'colourOpacity': one['colourOpacity']}
+
+
+def plane_states(timings, frames):
+    """The state of the two planes of a clip ('bg': behind everything, 'fg': in front of it), frame by frame,
+    as PBAnimation#playTiming leaves them: a timing sets one at its frame, and one that moves it goes from
+    where it was then to where it says over its duration.  ``timings``: ``[frame, which, 'set', picture, opacity,
+    x, y, colour]`` and ``[frame, which, 'move', duration, opacity, x, y, colour]`` (the sounds left out);
+    a ``picture`` is whatever stands for the loaded picture, None for a colour."""
+    state = {'bg': _blank(), 'fg': _blank()}
+    states = []
+    for f in range(frames):
+        for i, t in enumerate(timings):                 # the moves that are on the go
+            duration = (t[3] or 0) if t[2] == 'move' else 0
+            if duration <= 0 or t[0] > f or t[0] + duration < f:
+                continue                               # its last frame included
+            one = state[t[1]]
+            frm = one["moves"].get(i) if one["moves"] else None      # not set yet on the frame it starts
+            if frm is None:
+                continue
+            fraction = (f - t[0]) / duration
+            if one['picture'] is None:
+                if t[4] is not None:
+                    one['colourOpacity'] = frm['opacity'] + (t[4] - frm['opacity']) * fraction
+            else:
+                if t[5] is not None:
+                    one['x'] = frm['x'] - ((t[5] - frm['x']) * fraction)
+                if t[6] is not None:
+                    one['y'] = frm['y'] - ((t[6] - frm['y']) * fraction)
+                if t[4] is not None:
+                    one['opacity'] = frm['opacity'] + (t[4] - frm['opacity']) * fraction
+            if t[7]:
+                for k in range(4):
+                    one['colour'][k] = frm['colour'][k] + (t[7][k] - frm['colour'][k]) * fraction
+        for i, t in enumerate(timings):                 # what this frame starts
+            if t[0] != f:
+                continue
+            one = state[t[1]]
+            if t[2] == 'set':
+                if t[3]:
+                    one.update({'picture': t[3], 'x': -(t[5] or 0), 'y': -(t[6] or 0), 'opacity': t[4] or 0,
+                                'colour': list(t[7]), 'colourOpacity': 0})
+                else:
+                    one.update({'picture': None, 'opacity': 0, 'colour': list(t[7]), 'colourOpacity': t[4] or 0})
+            elif t[2] == 'move' and (t[3] or 0) > 0:
+                one['moves'] = one['moves'] or {}
+                one['moves'][i] = {'x': one['x'], 'y': one['y'],
+                                   'opacity': one['colourOpacity'] if one['picture'] is None else one['opacity'],
+                                   'colour': list(one['colour'])}
+        states.append({'bg': _copy_plane(state['bg']), 'fg': _copy_plane(state['fg'])})
+    return states
+
+
+def sampling(zoom_x, zoom_y, angle, device, sharp):
+    """How a picture is scaled onto the screen, a pixel of which is ``device`` of the canvas's units: ``0``
+    nearest (a whole number of pixels each); ``1`` smoothly as it is; or its pixels put out so many times each
+    (``2`` or more) and then smoothly by less than that -- as sharp as nearest where the scale lies between whole
+    numbers (1.8, as the Pokémon are shown).  A picture that is not ``sharp`` (the pictures of a clip), one
+    turned, one not as wide as tall, or one made smaller than its pixels is scaled smoothly as it is."""
+    shown = zoom_x * (device or 1)
+    if not sharp or zoom_x != zoom_y or shown < 1 or angle % 360:
+        return 1
+    return 0 if abs(shown - js_round(shown)) < 0.02 else max(2, math.ceil(shown))
+
+
+def state_at(state, unapplied, faints):
+    """The state of the field as it is at a point of the beat: the HP the beat had not told of yet is put back
+    (``unapplied``: its ``['hp', side, place, percent]`` items -- what an item tells of is in per cent, the
+    state's ``hp_perc`` a share), and a Pokémon that faints later in the beat is still up (the window clears it
+    when the step it fainted in is over)."""
+    out = copy.deepcopy(state or {})
+    teams = {'my': out.get('my_team'), 'foe': out.get('foe_team')}
+    for item in unapplied:
+        team = teams.get(item[1])
+        if team and team.get('pkms') and 0 <= item[2] < len(team['pkms']):
+            pkm = team['pkms'][item[2]]
+            pkm['hp_perc'] = (pkm.get('hp_perc') or 0) - item[3] / 100
+    for who in faints:
+        team = teams.get(who[0])
+        if team and team.get('pkms') and 0 <= who[1] < len(team['pkms']):
+            team['pkms'][who[1]]['alive'] = True
+    return out
