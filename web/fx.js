@@ -32,7 +32,10 @@
   var LATENCY = 200, AFTER_CLIP = 350, MOST_LINES = 3;
   var OWN = {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, other: 0.25};   // OWN_SECONDS, in seconds
   var HIT_AT = 0.2;                 // fx:hit lands this many seconds after it starts
-  var SPRITE_SCALE = 2;             // a Pokémon is shown twice as big as its pixels where its zone has room
+  // A Pokémon is shown SPRITE_SCALE times as big as its pixels, and where its zone has not the room for
+  // that, as big as ZONE_SHARE of its zone lets it (the user found the Pokémon a little big at 2: 90 % of
+  // that, 2026-12-04).
+  var SPRITE_SCALE = 1.8, ZONE_SHARE = 0.9;
   var EFFECT_SCALE = 1.4;           // the pictures of a clip are this multiple of their pixels
   var CLIPS_KEPT = 48;              // the clips whose cut cells are kept in memory
   var SETTING = 'Pokemon_Battle_Env/animation';
@@ -113,9 +116,10 @@
 
   // ---- where things stand --------------------------------------------------------------------
 
-  // how big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not fit
+  // how big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not
+  // fit in the part of the zone a Pokémon takes up at most (ZONE_SHARE)
   function fit(zoneW, zoneH, w, h) {
-    return Math.min(SPRITE_SCALE, zoneW / Math.max(w, 1), zoneH / Math.max(h, 1));
+    return Math.min(SPRITE_SCALE, ZONE_SHARE * zoneW / Math.max(w, 1), ZONE_SHARE * zoneH / Math.max(h, 1));
   }
 
   // The animation's own 512 x 384 screen on the field.  ``user`` and ``target`` are where the two Pokémon
@@ -557,13 +561,56 @@
     return cell.shades[key];
   }
 
+  // How a picture is scaled onto the screen, a pixel of which is ``device`` of the canvas's units: ``0``
+  // nearest (a whole number of pixels each); ``1`` smoothly as it is; or its pixels put out so many times
+  // each (``2`` or more) and then smoothly by less than that -- as sharp as nearest where the scale lies
+  // between whole numbers (1.8, as the Pokémon are shown), and no pixel a pixel wider than its neighbours.
+  // A picture that is not ``sharp`` (the pictures of a clip), one turned, one not as wide as tall, or one
+  // made smaller than its pixels is scaled smoothly as it is.
+  function sampling(zoomX, zoomY, angle, device, sharp) {
+    var shown = zoomX * (device || 1);
+    if (!sharp || zoomX !== zoomY || shown < 1 || angle % 360) return 1;
+    return Math.abs(shown - Math.round(shown)) < 0.02 ? 0 : Math.max(2, Math.ceil(shown));
+  }
+
+  // the device pixels in a unit of the canvas's units where it is now
+  function pixelsOf(ctx) {
+    var m = ctx.getTransform ? ctx.getTransform() : null;
+    return m && m.d ? Math.abs(m.d) : 1;
+  }
+
+  var scratch = null;               // the picture put out (``spread``), one for all
+
+  // ``picture`` with each of its pixels ``by`` times as wide and tall, nearest (a canvas used until the
+  // next picture is put out: drawn from at once)
+  function spread(picture, by) {
+    var w = picture.width * by, h = picture.height * by, ctx;
+    if (!scratch) scratch = canvas(1, 1);
+    if (scratch.width < w) scratch.width = w;
+    if (scratch.height < h) scratch.height = h;
+    ctx = scratch.getContext('2d');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(picture, 0, 0, w, h);
+    return scratch;
+  }
+
   // ``picture`` (a canvas) drawn with the point ``offX, offY`` from its top-left (its centre by default)
   // at (x, y): scaled, turned (degrees, counter-clockwise as RGSS turns a sprite), mirrored, at ``alpha``
   // and in ``blend`` (1: added to what is there, 2: taken from it).  ``sharp``: its pixels are kept square
-  // where it is shown a whole number of times its size and is not turned.
+  // (``sampling``).
   function drawPicture(ctx, picture, x, y, zoomX, zoomY, angle, mirror, alpha, blend, sharp, offX, offY) {
     if (zoomX <= 0 || zoomY <= 0 || alpha <= 0) return;
-    var whole = Math.abs(zoomX - Math.round(zoomX)) < 0.02 && zoomX === zoomY;
+    var how = sampling(zoomX, zoomY, angle, pixelsOf(ctx), sharp);
+    if (how > 1) {
+      picture = spread(picture, how);
+      zoomX /= how;
+      zoomY /= how;
+      if (offX !== undefined) offX *= how;
+      if (offY !== undefined) offY *= how;
+    }
     ctx.save();
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.globalCompositeOperation = blend === 1 ? 'lighter' : blend === 2 ? 'difference' : 'source-over';
@@ -571,7 +618,7 @@
     if (mirror) ctx.scale(-1, 1);
     ctx.scale(zoomX, zoomY);
     if (angle % 360) ctx.rotate(-angle * Math.PI / 180);
-    ctx.imageSmoothingEnabled = !(sharp && whole && !(angle % 360));
+    ctx.imageSmoothingEnabled = how !== 0;
     ctx.drawImage(picture, offX === undefined ? -picture.width / 2 : offX,
                   offY === undefined ? -picture.height / 2 : offY);
     ctx.restore();
@@ -1157,8 +1204,9 @@
 
   PBE.fx = {
     OWN: OWN, LATENCY: LATENCY, AFTER_CLIP: AFTER_CLIP, MOST_LINES: MOST_LINES, HIT_AT: HIT_AT,
-    SPRITE_SCALE: SPRITE_SCALE, EFFECT_SCALE: EFFECT_SCALE,
-    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, mapper: mapper, layer: layer,
+    SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE,
+    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, sampling: sampling, mapper: mapper,
+    layer: layer,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };
 })(typeof window !== 'undefined' ? window : globalThis);

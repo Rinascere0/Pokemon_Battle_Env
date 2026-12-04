@@ -290,7 +290,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 /* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
 /* The canvas in #bg is the stage: the two Pokémon and what a move draws, over the backdrop and under
    the panels.  While it is on the <img>s of the two Pokémon are not shown (the canvas draws their
-   frames), the Pokémon stand twice as big where their zone has room, and each zone is on the other
+   frames), the Pokémon stand 1.8 times as big where their zone has room, and each zone is on the other
    side of the field from its own name and HP bar -- which move, as the games' do.  The zones are the
    two pivots' boxes.  Off, none of this is. */
 #fxBack {

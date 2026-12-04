@@ -1188,11 +1188,39 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got[3], [False, [200, 200], [264, 100]])
         self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
         self.assertEqual(got[5], [False, [300, 250], [300, 300], [300, 250]])
-        self.assertEqual(got[6], [2, 206 / 145, 104 / 94, 2])                # twice, or as the zone has room
+        self.assertEqual(got[6], [1.8, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.8])  # 1.8 times, or as the zone has room
         # behind everything; in front of everything; just behind the Pokémon it is focused on (the target's
         # z less one, the user's, or between the two); just in front of it
         self.assertEqual(got[7], [[10, 10, 10, 10, 10], [80, 80, 80, 80], [44, 49, 20, 20],
                                   [46, 51, 80, 80], 80])
+
+    def test_the_pokemon_are_nine_tenths_of_what_they_were_and_stay_sharp(self):
+        # the user found the Pokémon a little big at twice their pixels (2026-12-04): every one is shown at
+        # 90 % of what it was -- those at the limit (1.8 for 2) and those their zone had no room for (nine
+        # tenths of the zone); on a desk's zones and on a phone's
+        zones = [[296, 234, 97, 94], [206, 288, 115, 99], [296, 234, 172, 166], [314, 104, 97, 94],
+                 [162, 84, 172, 166], [154, 184, 115, 99], [206, 288, 0, 0]]
+        got = _run_fx({'zones': zones}, """
+var out = [FX.SPRITE_SCALE, FX.ZONE_SHARE];
+INPUT.zones.forEach(function (z) { out.push(FX.fit(z[0], z[1], z[2], z[3])); });
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(got[:2], [1.8, 0.9])
+        for now, (w, h, sw, sh) in zip(got[2:], zones):
+            was = min(2, w / max(sw, 1), h / max(sh, 1))
+            self.assertAlmostEqual(now, 0.9 * was, places=9)
+
+    def test_how_a_picture_is_scaled_between_whole_numbers(self):
+        # zoomX, zoomY, angle, the device pixels of a canvas unit, sharp -> 0 nearest, 1 smoothly as it is,
+        # or the pixels put out so many times each and then scaled smoothly by less
+        cases = [[[1.8, 1.8, 0, 1, True], 2], [[1.8, 1.8, 0, 2, True], 4], [[1.8, 1.8, 0, 1.5, True], 3],
+                 [[1.8, 1.8, -360, 1, True], 2], [[2, 2, 0, 1, True], 0], [[2, 2, 0, 1.5, True], 0],
+                 [[2, 2, 0, 1.25, True], 3], [[1.41, 1.41, 0, 1, True], 2], [[2.03, 2.03, 0, 1, True], 3],
+                 [[1.97, 1.97, 0, 1, True], 2], [[1, 1, 0, 1, True], 0], [[0.9, 0.9, 0, 2, True], 2],
+                 [[0.5, 0.5, 0, 1, True], 1], [[1.8, 1.8, 30, 1, True], 1], [[2, 2, 0, 1, False], 1],
+                 [[1.8, 1.6, 0, 1, True], 1]]
+        got = _run_fx({'cases': [c for c, _ in cases]}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.sampling(c[0], c[1], c[2], c[3], c[4]); })));""")
+        self.assertEqual(got, [want for _, want in cases])
 
     def test_the_planes_of_a_clip_follow_its_timings(self):
         timings = [[0, 'bg', 'set', 'IMG', 0, 0, 0, [0, 0, 0, 0]], [0, 'bg', 'move', 5, 255, None, None, None],
