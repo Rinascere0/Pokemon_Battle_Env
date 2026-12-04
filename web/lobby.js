@@ -256,13 +256,19 @@
       host.setAttribute('data-page', page);
     }
 
-    function set_collapsed(flag) {
-      // set_collapsed: fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered.
+    function fold_sidebar(flag) {
+      // _fold_sidebar: fold the sidebar into an icon bar 64 wide, or unfold it, and nothing else
       the.collapsed = !!flag;
       host.setAttribute('data-collapsed', the.collapsed ? 'true' : 'false');
       var words = the.collapsed ? '展开侧栏' : '折叠侧栏';
       collapse.innerHTML = icon(the.collapsed ? 'chevrons_right' : 'chevrons', 14) + '<span class="lb-text">' + words + '</span>';
       collapse.title = words;
+    }
+
+    function set_collapsed(flag) {
+      // set_collapsed: fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered:
+      // the storage is written here and only here, so a page that is opened and closed writes nothing.
+      fold_sidebar(flag);
       remember('sidebar', the.collapsed);
     }
 
@@ -370,7 +376,7 @@
     nav.center.onclick = function () { show_page('center'); };
     nav.replay.onclick = open_replay;
 
-    set_collapsed(setting('sidebar') === true);
+    fold_sidebar(setting('sidebar') === true);          // as it was left: read, not written
     show_page('home');
     draw();
     // the page has these disabled until now (index.html): nothing of the lobby is to be pressed

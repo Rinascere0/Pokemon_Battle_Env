@@ -10,7 +10,7 @@
 |---|---|---|
 | 窗口 | 默认 1440×900，不超过屏幕的可用区域；最小 1024×640 | 更小的屏幕压到屏幕以内 |
 | 顶栏 | 高 64 | 左边是程序图标和名字，右边是 `GEN VII · USUM` 徽章。没有设置和用户（项目里没有这两样） |
-| 侧栏 | 宽 248；折叠成 64 宽的图标栏 | 手动折叠，不拖拽调宽。折没折记在 `QSettings('Pokemon_Battle_Env', 'lobby')` 的 `sidebar/collapsed` |
+| 侧栏 | 宽 248；折叠成 64 宽的图标栏 | 手动折叠，不拖拽调宽。折没折记在 `QSettings('Pokemon_Battle_Env', 'lobby')` 的 `sidebar/collapsed`，折或展的时候才写；打开大厅只读，不写 |
 | 主区域 | 其余的宽和高 | 两页：大厅、对战中心。页头高 56：页名 24 px，后面是英文小标（`LOBBY`、`BATTLE CENTER`） |
 | 状态栏 | 高 36 | 固定，见第 5 节 |
 
@@ -91,7 +91,7 @@
 | `main/setup_theme.py`：两个 token、七个图标、`lobby_stylesheet()` | `web/app.js`：打开大厅（`page_ready`），`start(mode, setup)`、`leave_battle()`；`web/battle.js`：藏起大厅、接上"返回大厅"、`go_online(team, login)` |
 | `main/client.py` 的 `run_client_lobby()`、`run.py` | `web/index.html` 的 `#lobby` |
 
-记住的选择：队伍、分级、对手是对话框原来那一处（`battle setup`）；大厅自己只记侧栏折没折（桌面 `QSettings('Pokemon_Battle_Env', 'lobby')`，网页 `localStorage` 的 `Pokemon_Battle_Env/lobby/`）。`main/web_server.py` 没有为大厅改过：页面不需要新的接口。
+记住的选择：队伍、分级、对手是对话框原来那一处（`battle setup`）；大厅自己只记侧栏折没折（桌面 `QSettings('Pokemon_Battle_Env', 'lobby')`，网页 `localStorage` 的 `Pokemon_Battle_Env/lobby/`），而且只在折或展的时候写：只是打开、关掉大厅，两边都不写任何东西。`main/web_server.py` 没有为大厅改过：页面不需要新的接口。
 
 ## 8. 改它的时候
 
@@ -108,5 +108,6 @@
 - **样式表只要给一个控件写了任何字体属性，那个控件的字体就不再从根上继承**字族和字号，而是取应用程序的默认字体。所以大厅样式表的每条规则都带着 `QMainWindow#LobbyRoot`，前面另有一条只管大厅自己控件的基准规则（字体栈和 14 px）。
 - **大厅显示之前，先让 `fit()` 说出屏幕是哪一种布局**（`page_ready` 里是 `open()`、`fit()`、`show_lobby()`，`fit()` 把布局告诉大厅的 `layout()`）：不然大厅主页那句提示在桌面尺寸的屏幕上写的是"上面"，等开过一扇窗口才改对。
 - **页面上先于处理程序出现的控件，一开始要是 `disabled` 的**（`index.html` 里写好，`open()` 再放开）：浏览器里按钮看得见、点得动却没有人处理，这一次点击就丢了。
+- **大厅的设置只在折或展的时候写。** 打开大厅时把记住的值摆出来，走的是只管排版的 `_fold_sidebar`（页面上的 `fold_sidebar`），不经 `set_collapsed`：经了它，`lobby.conf` 和页面本地存储里的那一项就在大厅一打开时写出来，谁也没折过（#50 起这样，2026-12-04 改掉）。
 - **对战设置在矮而宽的屏幕上横向多滚**，是因为预置列表在那里不自己滚，最小宽度成了内容的最小宽度：`.preset-list` 要有 `min-width: 0`。
 - **测试里的大厅**要传自己的设置文件：`LobbyWindow(settings=QSettings(…), setup_settings=QSettings(…))`，不传的对话框会把这一次的选择写进玩家自己的设置（ACCEPTANCE 5.7）。开局、开窗口的用例要登记收尾，不然进程退不出来。

@@ -1496,6 +1496,18 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.lobby.set_collapsed(True)
         self.assertEqual(self.settings.value('sidebar/collapsed', None, type=bool), True)
 
+    def test_the_storage_is_written_only_when_the_sidebar_is_folded_or_unfolded(self):
+        """As on the desktop (``tests/test_ui_lobby.py``): opening the lobby reads what was
+        remembered and writes nothing; a press goes through ``set_collapsed``, which remembers.
+        ``open()`` handles elements, which have no test under node (docs/WEB_CLIENT.md, section 6),
+        so this reads the file; the page itself is looked at in a browser."""
+        page = _read('lobby.js')
+        set_collapsed = re.search(r'function set_collapsed\(flag\) \{.*?\n    \}', page, re.S).group()
+        self.assertIn("remember('sidebar', the.collapsed);", set_collapsed)      # a press is remembered
+        self.assertEqual(page.count("remember('sidebar'"), 1)                    # and there is no other place
+        self.assertIn("fold_sidebar(setting('sidebar') === true);", page)        # the opening reads; it does not write
+        self.assertNotIn("set_collapsed(setting(", page)
+
     def test_the_setup_s_texts_that_follow_whether_the_opponent_is_on_offer(self):
         import contextlib
         import io
