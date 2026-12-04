@@ -24,7 +24,7 @@ if ROOT not in sys.path:
 
 import ai.arena as arena                                                     # noqa: E402
 from ai.neural import TIMEOUT, TURN, BattleEnv, EnvPlayer                   # noqa: E402
-from lib.const import ActionType                                             # noqa: E402
+from lib.const import ActionType, names as GAME_NAMES                        # noqa: E402
 from lib.read_team import parse_team_sheet                                   # noqa: E402
 from main.player import RandomPlayer                                         # noqa: E402
 import tests.test_engine_turn as flow_tests                                  # noqa: E402
@@ -181,7 +181,7 @@ def _moves_of(game, numbers):
     return [{'type': ActionType.Common, 'item': game.players[pid].get_pivot().move_infos[number]} for pid, number in enumerate(numbers)]
 
 
-U_TURN, ICE_SHARD, SPLASH = _move(0), _move(1), _move(0)       # of BREAKER, of SWEEPER, of FODDER
+U_TURN, ICE_SHARD, SPLASH, TACKLE = _move(0), _move(1), _move(0), _move(1)       # of BREAKER, of SWEEPER, of FODDER
 LEADS = [{'type': ActionType.Switch, 'item': 0}] * 2
 
 
@@ -305,6 +305,16 @@ class ARoundOfTheEnginesGame(unittest.TestCase):
         self.assertEqual((flow.done, flow.pending, game.Round), (False, None, 2))
         flow = round_of(game, _moves_of(game, (0, 0)))
         self.assertEqual((flow.done, flow.pending, game.Round), (False, None, 3))
+
+    @quiet
+    def test_the_end_of_the_turn_takes_seat_0_first(self):
+        """Both sides are hurt and both hold Leftovers: the end of the turn heals seat 0 first, as in the arena.  (The
+        order of the seats is the turn's own: what the end of the turn does to one side is done before the other's.)"""
+        by_arena = self._by_the_arena(flow_tests.FODDER, flow_tests.FODDER, (TACKLE, TACKLE), ([], []))
+        by_hand = self._by_hand(flow_tests.FODDER, flow_tests.FODDER, (1, 1))
+        self.assert_the_same(by_hand, by_arena)
+        heals = [line for line in _told(by_hand[0]) if 'Leftovers' in line]
+        self.assertEqual([line.split(' ')[0] for line in heals], list(GAME_NAMES))       # seat 0, then seat 1
 
 
 if __name__ == '__main__':
