@@ -8,7 +8,8 @@ set-up, each side following the other; that both Start buttons start the same ba
 threads, and that closing the battle window brings the lobby back; the replay; and ``run.py``.
 Also: online play from the lobby (the login, the window that connects with the lobby's team,
 two lobbies that meet on the real game server and play); that a battle is started once at a
-time; the order Tab goes through the sidebar in; and that the battle centre reads the settings
+time; that the lobby writes its settings only when the sidebar is folded or unfolded; the
+order Tab goes through the sidebar in; and that the battle centre reads the settings
 again when the lobby is back, if a rematch changed them.
 The dialog as a page is in ``tests/test_ui_setup.py`` (``EmbeddedDialogTests``).
 
@@ -242,6 +243,35 @@ class LobbyLayoutTests(LobbyCase):
         self.lobbies[-1].set_collapsed(False)
         self.assertFalse(self.lobby().collapsed)
         self.assertEqual(self.settings.value('sidebar/collapsed'), False)
+
+    def test_the_settings_are_written_only_when_the_sidebar_is_folded_or_unfolded(self):
+        """Opening the lobby reads what was remembered and writes nothing.  Until 2026-12-04 it
+        wrote its settings as soon as it opened (the remembered value went through
+        ``set_collapsed``, which writes): ``lobby.conf`` was there before the sidebar had ever
+        been folded."""
+        written = []
+
+        class Counting(QSettings):
+            def setValue(self, key, value):
+                written.append((key, value))
+                QSettings.setValue(self, key, value)
+
+        settings = Counting(self.settings.fileName(), QSettings.IniFormat)
+
+        def opened():
+            with contextlib.redirect_stdout(io.StringIO()):
+                lobby = LobbyWindow(settings=settings, setup_settings=self.setup_settings)
+            self.lobbies.append(lobby)
+            return lobby
+
+        lobby = opened()
+        self.assertFalse(lobby.collapsed)                     # nothing remembered: unfolded
+        self.assertEqual(written, [])                         # and nothing written for it
+        lobby.set_collapsed(True)
+        self.assertEqual(written, [('sidebar/collapsed', True)])
+        written.clear()
+        self.assertTrue(opened().collapsed)                   # opened again as it was left: read, not written
+        self.assertEqual(written, [])
 
     def test_at_the_design_size_the_battle_centre_is_whole(self):
         lobby = self.lobby()

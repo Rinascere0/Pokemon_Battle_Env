@@ -138,6 +138,23 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(opened, r"\[tier_select, team, byId\('lb_more'\), nav\.home, nav\.center, nav\.replay, collapse\]"
                                  r"\.forEach\(function \(one\) \{\s*one\.disabled = false;")
 
+    def test_the_bolt_of_the_icon_bar_is_on_show_only_when_the_sidebar_is_folded(self):
+        """The desktop's folded sidebar has the bolt at the top of its icon bar, and pressing it unfolds the
+        sidebar (its RailButton; ``tests/test_ui_lobby.py``).  The page's has it too: the bolt starts hidden in the
+        page and ``fold_sidebar`` shows it (until 2026-12-04 nothing did, and the bar had no bolt), and on a phone,
+        where the fold is nothing, the rule that hides both buttons carries the id, so that it is above the rules
+        of the fold.  Read from the files: the element part of the page is looked at in a browser
+        (docs/WEB_CLIENT.md, section 6)."""
+        html, page, css = _read('index.html'), _read('lobby.js'), _read('lobby.css')
+        self.assertRegex(html, r'<button id="lb_rail" class="lb-rail hidden"')
+        fold = re.search(r'function fold_sidebar\(flag\) \{.*?\n    \}', page, re.S).group()
+        self.assertIn("rail.classList.toggle('hidden', !the.collapsed);", fold)
+        self.assertEqual(page.count('rail.classList.toggle('), 1)
+        self.assertIn('.lobby[data-collapsed="true"] .lb-rail { display: grid; }', css)
+        least = re.search(r'var DESKTOP_LEAST = \[(\d+), (\d+)\]', _read('app.js'))
+        phone = css.index('@media (max-width: %dpx), (max-height: %dpx)' % (int(least.group(1)) - 1, int(least.group(2)) - 1))
+        self.assertLess(phone, css.index('#lobby .lb-rail, #lobby .lb-collapse { display: none; }'))
+
     def test_the_style_sheets_use_the_rounded_point_sizes(self):
         css = _read('client.css')
         others = ''.join(_read(name) for name in STYLES[1:])
@@ -1495,6 +1512,18 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.assertEqual((got[1], got[2]), (True, False))
         self.lobby.set_collapsed(True)
         self.assertEqual(self.settings.value('sidebar/collapsed', None, type=bool), True)
+
+    def test_the_storage_is_written_only_when_the_sidebar_is_folded_or_unfolded(self):
+        """As on the desktop (``tests/test_ui_lobby.py``): opening the lobby reads what was
+        remembered and writes nothing; a press goes through ``set_collapsed``, which remembers.
+        ``open()`` handles elements, which have no test under node (docs/WEB_CLIENT.md, section 6),
+        so this reads the file; the page itself is looked at in a browser."""
+        page = _read('lobby.js')
+        set_collapsed = re.search(r'function set_collapsed\(flag\) \{.*?\n    \}', page, re.S).group()
+        self.assertIn("remember('sidebar', the.collapsed);", set_collapsed)      # a press is remembered
+        self.assertEqual(page.count("remember('sidebar'"), 1)                    # and there is no other place
+        self.assertIn("fold_sidebar(setting('sidebar') === true);", page)        # the opening reads; it does not write
+        self.assertNotIn("set_collapsed(setting(", page)
 
     def test_the_setup_s_texts_that_follow_whether_the_opponent_is_on_offer(self):
         import contextlib

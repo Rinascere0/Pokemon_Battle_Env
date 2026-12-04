@@ -305,7 +305,7 @@ class LobbyWindow(QMainWindow):
         self._build()
         self._place()
         self.show_page('home')
-        self.set_collapsed(self._settings.value('sidebar/collapsed', False, type=bool))
+        self._fold_sidebar(self._settings.value('sidebar/collapsed', False, type=bool))   # as it was left: not written
         self._refresh_quick()
 
     # ---- the layout -----------------------------------------------------------
@@ -571,8 +571,9 @@ class LobbyWindow(QMainWindow):
         for item in (self.nav_home, self.nav_center):
             item.setChecked(item.page == page)
 
-    def set_collapsed(self, collapsed=True):
-        """Fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered."""
+    def _fold_sidebar(self, collapsed):
+        """Fold the sidebar into an icon bar 64 wide, or unfold it, and nothing else: what
+        ``set_collapsed`` does without remembering it, for the lobby's opening."""
         collapsed = bool(collapsed)
         self.collapsed = collapsed
         box = self.sidebar.layout()
@@ -590,7 +591,13 @@ class LobbyWindow(QMainWindow):
             self.nav_box.setAlignment(item, align)
         self.btn_collapse.set_rail(collapsed)
         box.setAlignment(self.btn_collapse, align)
-        self._settings.setValue('sidebar/collapsed', collapsed)
+
+    def set_collapsed(self, collapsed=True):
+        """Fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered: the
+        settings are written here and only here, so a lobby that is opened and closed writes
+        nothing."""
+        self._fold_sidebar(collapsed)
+        self._settings.setValue('sidebar/collapsed', self.collapsed)
         self._settings.sync()
 
     def set_mode(self, mode):
