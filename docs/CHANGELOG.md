@@ -89,6 +89,8 @@
 - 顺带：待修清单记了第 114 条（网页的菜单比它的处理程序先出现，第一次点会丢；`master` 上就有）和第 115 条（`tests/test_web_server.py` 原有的用例留下三条 `ResourceWarning`），都没有修。
 - 没有验证的：L3 要的对局语料和 AI 决策的对照（引擎的规则没有动，用户定了这个 PR 不用补）；桌面上没有看（没有动）；Safari 和 `.ogg` 音效、Windows、手机真机。
 
+- #62：清掉 ruff（`--isolated --no-cache --select F,E9,E7 --target-version py312`）在 #56 碰过的 Python 文件里的 9 条旧发现：7 个没用的名字、2 个赋给变量的 lambda；行为不变。其中 `run_client_online` 里接住窗口的局部变量能去掉，是因为 `Client.set_ui` 本来就持有窗口；一个用例里必须留住的 `QApplication` 改名为 `_`（没有人引用的 `QApplication` 会被回收，而字体要问它）。相关 12 个测试模块 387 个用例通过，冒烟 1a、1b。这是 #56 条目里"顺带看到、没有改的"的第二条，那里说的是 7 个名字。
+
 ## 2026-12-03
 
 ### #52 — Of the other side, is_pivot names the Pokemon that side has on the field; the stages, volatile statuses and conditions of the state are copies (pending issue 71)
