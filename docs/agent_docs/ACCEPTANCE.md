@@ -261,6 +261,7 @@ EOF
 
 - 1a：`Illegal actions the environment had to replace: 0`；有 `engine crash` 的行就算没通过，对照 `PENDING_ISSUES.md` 记下是哪一条（原先会遇到的第 2 条已在 #17 修掉）；末尾是 `Replayed 20 games: 20 came out the same.`。
 - 1b、2a、2b：`undecided: none`，`AI internal errors: 0`。`--games N` 默认双方交换场地各打一次，实际是 2N 局。
+- 1b 在待修第 36 条修掉之前还会多打一行 `seed 62364611 teams [209, 329]: timeout`，`undecided` 因而是 `{'timeout': 1}`（2026-12-04 记）：这一局是交换场地后的那一局，RandomPlayer 拿 209 号队、AlphaPlayer 拿 329 号队，双方最后一只（Magearna 和 Bronzong）都没有 PP 了，从第 180 回合起都只剩挣扎；挣扎没有反伤，吃剩的东西把掉的血补回来，于是拖到 300 回合上限。它属于已知问题：照实记下，不算没通过；有别的 `undecided`，或者 `AI internal errors` 不是 0，才是没通过。单独重放这一局，应打印同一个 `timeout`：`python ai/arena.py --a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`。第 36 条修掉以后这一局会分出胜负，那时删掉这一条。
 - 3：进程自己结束，最后打印形如 `[1, 0]` 的战绩。
 - 不过的时候先对照 `PENDING_ISSUES.md`：是已知问题就照实记下，不是就算没通过。
 - 别拿 `BetaPlayer` 当冒烟：它有四成的对局会崩在自己的代码里（待修清单第 76 条）。

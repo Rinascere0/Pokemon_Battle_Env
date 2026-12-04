@@ -333,7 +333,7 @@
 - 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
 - 影响：所有拖到没 PP 的对局。
 - 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。
-- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。连带的那一部分，从仓库根目录跑：
+- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。竞技场里拖到回合上限的一局（2026-12-04 记；冒烟 1b 在默认种子下踩到的就是它，见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 8 节）：从仓库根目录跑 `python ai/arena.py --a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，打印 `undecided: {'timeout': 1}`：双方最后一只 Magearna 和 Bronzong 从第 180 回合起都只用 Struggle、靠 Leftovers 回血，拖满 300 回合；这一条修掉以后它应当分出胜负。连带的那一部分，从仓库根目录跑：
 
   ```python
   import os
