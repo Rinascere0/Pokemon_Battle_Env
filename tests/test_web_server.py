@@ -1309,7 +1309,6 @@ class PveChannelTests(unittest.TestCase):
         self.assertEqual(mine, wanted)
         self.assertEqual(self.battles[-1].game.players[1]._team_drawn_id, ou['preset_id'])
         client.close()                                            # its battle stops with the page
-        uu = _loadable_preset('uu')
         client = self.page()
         client.send({'kind': 'start', 'team': {'mode': 'random', 'preset_id': ou['preset_id'], 'tier': 'uu'},
                      'ai_level': 'random'})

@@ -253,7 +253,7 @@ class NumberTests(unittest.TestCase):
                    "process.stdout.write(JSON.stringify(INPUT.points.map(function (pt) { return U.ptPx(pt) * INPUT.dpr; })));")
         self.assertEqual(got, [10, 11, 13, 14, 15, 17, 18, 21, 22])
         try:
-            from PyQt5.QtGui import QFont, QFontInfo
+            from PyQt5.QtGui import QFontInfo
             from PyQt5.QtWidgets import QApplication
         except ImportError:
             self.skipTest('PyQt5 is not installed')
@@ -360,7 +360,6 @@ class FormattingTests(unittest.TestCase):
 
     def test_the_empty_marker_and_the_html_of_a_row(self):
         from main import client_ui
-        from lib.const import WeatherNames
         self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(F.COND_EMPTY_HTML));"), client_ui._COND_EMPTY_HTML)
         env = {'weather': {'name': 'RainDance', 'remain': 4},
                'sidecond': [{'spikes': 2, 'reflect': 3}, {'stealthrock': 1}], 'slotcond': [{'wish': {'turn': 1}}, {}]}
@@ -388,7 +387,7 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(tuple(row), _turn_prompt(phase, online, round_no), (phase, online, round_no))
 
     def test_the_look_of_the_prompt(self):
-        from main.client_ui import _PROMPT_LOOKS, _qss_turn_prompt
+        from main.client_ui import _PROMPT_LOOKS
         got = self._run({'kinds': list(_PROMPT_LOOKS) + ['idle', 'nonsense']},
                    "process.stdout.write(JSON.stringify(INPUT.kinds.map(function (k) { return F.promptLook(k); })));")
         for kind, row in zip(list(_PROMPT_LOOKS) + ['idle', 'nonsense'], got):
@@ -512,7 +511,8 @@ class ElidingTests(unittest.TestCase):
             from PyQt5.QtCore import Qt
         except ImportError:
             self.skipTest('PyQt5 is not installed')
-        app = QApplication.instance() or QApplication([])
+        # kept to the end of the case: an application nobody holds is collected, and the fonts are asked of it
+        _ = QApplication.instance() or QApplication([])
         font = None
         for family in ('DejaVu Sans Mono', 'Liberation Mono', 'Courier New'):
             if family in QFontDatabase().families():   # no kerning in a monospaced font: widths add up
@@ -1105,7 +1105,8 @@ process.stdout.write(JSON.stringify(out));""")
                            'common:statup': {'n': 20, 'hit': 4}, 'move:thunderbolt': {'n': 27, 'hit': 2}},
                  'moves': {'earthquake': {'move': 'move:earthquake'}, 'icebeam': {'move': 'move:icebeam', 'opp': 'oppmove:icebeam'},
                            'thunderbolt': {'move': 'move:thunderbolt'}}}
-        item = lambda text: ['log', text]
+        def item(text):
+            return ['log', text]
 
         def step(kind, clip, user, target=None, move=None, start=(), hit=(), end=()):
             out = {'kind': kind, 'clip': clip, 'user': user, 'target': target, 'start': list(start),
