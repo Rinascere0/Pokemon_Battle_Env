@@ -121,23 +121,11 @@ class _ArenaBattle(BattleEnv):
         game.players.clear()
         BattleEnv.__init__(self, players, MAX_ROUNDS, strict=True, game=game, log=game.log)
         game.env.outlet = None         # the engine reports as every Game does: print, which play_one throws away
-        self.ask = None                # how the arena's game asks a seat (SyncGame sets it)
 
     def reset(self, teams, seed=0):
         BattleEnv.reset(self, teams, seed)
         self.game.env.rng = None       # no generator of its own: the battle draws from Env.default_rng, as
                                        # every Game does (the tests of the engine pin it)
-
-    def _call_switch(self, player):
-        if self._in_turn is None and self.ask is not None:
-            # the engine forces a switch outside a step (a test drives a turn by hand): the seat chooses,
-            # as the arena's game always asked it
-            self._in_turn = self.ask
-            try:
-                return BattleEnv._call_switch(self, player)
-            finally:
-                self._in_turn = None
-        return BattleEnv._call_switch(self, player)
 
     def _deal(self, teams):
         # Both teams are the match's (``load_player`` gave each seat its own).  A seat that picks
@@ -166,8 +154,7 @@ class SyncGame:
       its own), which ``play_one`` seeds;
     * written up in the real ``BattleLog``, without its latency and without it printing;
     * nothing else of a ``BattleEnv``: the engine reports where a ``Game``'s does (``print``, which
-      ``play_one`` throws away), and when the engine forces a switch outside a step (a test drives a
-      turn by hand) the seat chooses, as the arena's game always asked it;
+      ``play_one`` throws away);
     * a seat that hands in nothing for a switch the engine forces inside a turn is passed
       over, the turn is played to its end and the battle is over;
     * a battle decided in its last allowed round counts as a timeout.
@@ -180,7 +167,6 @@ class SyncGame:
 
     def __init__(self, players):
         self.battle = _ArenaBattle(players)
-        self.battle.ask = self._forced_choice
         self.g = self.battle.game
         self.decisions = []
         self.think = [0.0, 0.0]

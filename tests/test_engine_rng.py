@@ -23,6 +23,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from main.env import Env                                       # noqa: E402
+from tests.battle_steps import round_of                         # noqa: E402
 from tests.test_engine_mold_breaker import _battle, _mon, _pivot  # noqa: E402
 from tests.test_engine_moves import _move_action               # noqa: E402
 from tests.test_smart_ai import quiet                          # noqa: E402
@@ -44,14 +45,9 @@ DRAW = ('choice', 'choices', 'randint', 'uniform', 'random', 'sample', 'shuffle'
 
 
 def _turn(g, move_a, move_b):
-    """One turn of ``Game.mainloop`` with both actions sent; the engine's reports are not swallowed."""
-    for player, name in zip(g.players, (move_a, move_b)):
-        g.send(player.pid, _move_action(player, name))
-    g.utils.step_turn(g, g.env, g.round_players, g.moves)
-    g.reset_round()
-    g.env.step(g.players, g.log)
-    g.utils.finish_turn(g.env, g.players)
-    g.Round += 1
+    """One round of ``Game.mainloop`` with both sides using the move of that name, played by the flow
+    (``round_of``); the engine's reports are not swallowed."""
+    round_of(g, [_move_action(player, name) for player, name in zip(g.players, (move_a, move_b))])
 
 
 def _picture(g):
@@ -99,9 +95,12 @@ class OutletTests(unittest.TestCase):
         def report(*args):                                   # the engine's print takes several arguments
             reports.append(args[0] if len(args) == 1 else args)
         g.env.outlet = report
+        for player, name in zip(g.players, TURNS[0]):        # what a seat's thread hands in is reported too
+            g.send(player.pid, _move_action(player, name))
+        g.reset_round()
+        self.assertEqual(sum('new move from' in report for report in reports), 2)
         _turn(g, *TURNS[0])
         self.assertIn('end turn', reports)
-        self.assertEqual(sum('new move from' in report for report in reports), 2)
         self.assertIs(_battle(STEELIX, BLASTOISE).env.outlet, print)    # another battle is not affected
 
 

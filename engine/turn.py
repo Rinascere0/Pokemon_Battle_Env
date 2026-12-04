@@ -29,8 +29,6 @@ How it is driven
   stands at the next such request or the battle is over (the strategy AI's simulations,
   ``ai/smart_ai/sim.py``: the field and the seats are the ones the AI makes up, and what both seats
   answer is its own hypothesis, handed to the flow as it is).
-* One turn played through, for a driver that answers the switches inside it itself:
-  ``play(actions, serve)`` (``Utils.step_turn``: the tests of the engine).
 
 An action comes in as a player hands it in; a Z move is converted here, once, however it comes
 in (one converted already, as the strategy AI's simulations hand theirs in, is kept).
@@ -266,15 +264,6 @@ class _Shell(object):
         """What seat ``pid`` sees of the copy: the dictionary ``engine/observe.py`` makes of it."""
         return observe(self, pid)
 
-    def call_switch(self, player):
-        """A switch inside the turn, served on the spot as ``Utils.step_turn`` does when a turn of the
-        copy is played through: the first living Pokemon of the bench comes in, as a ``BattleEnv``
-        without a callback plays it.  A side with one Pokemon left switches nobody."""
-        if sum(player.alive) <= 1:
-            return
-        action = {'type': ActionType.Switch,
-                  'item': next(i for i, alive in enumerate(player.alive) if alive and i != player.pivot)}
-        self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None], check=False)
 
 
 _MISS = object()
@@ -416,7 +405,7 @@ OF_THE_FIELD = frozenset(('_rng', '_outlet', 'side_condition', 'slot_condition',
 # ``_switch`` say where the engine is in a turn (walked: they name the moves and the Pokemon); the rest are
 # values.
 OF_A_FLOW = frozenset(('game', 'env', 'utils', 'log', 'players', 'stop_between_rounds', 'pending', 'done', '_id',
-                        '_switch', '_turn', '_at', '_marks', '_to_switch', '_whole'))
+                        '_switch', '_turn', '_at', '_marks', '_to_switch'))
 
 
 def _mon_copy(pkm, memo, walked):
@@ -573,9 +562,7 @@ def _z_move_converted(action):
 class TurnFlow(object):
     """The turns of one battle.
 
-    ``game`` is whose ``players`` the seats look each other up in (and what ``Utils.step_turn``
-    asks for a switch when it plays a turn of this flow through: ``call_switch``); ``env`` the
-    field; ``players`` the two seats, by ``pid`` -- what the rules are given, as a Pokemon holds
+    ``game`` is whose ``players`` the seats look each other up in; ``env`` the field; ``players`` the two seats, by ``pid`` -- what the rules are given, as a Pokemon holds
     no seat of its own (stage 2g); ``utils`` the engine's functions (the game's own unless
     said otherwise).  The order in which the answers of a turn came in is the turn's own
     (``_turn``): it decides which side is first, and is never mistaken for the order of the seats.
@@ -609,7 +596,6 @@ class TurnFlow(object):
         self._at = None             # where in that turn the engine is
         self._marks = None          # the field's count of Emergency Exit marks looked at last (None: not looked yet)
         self._to_switch = []        # the players that have to send in a Pokemon for one that fainted
-        self._whole = True          # the battle is driven as a whole (False while ``play`` plays one turn)
 
     # ---------------------------------------------------------------- the whole battle
     @property
@@ -676,25 +662,6 @@ class TurnFlow(object):
         emit(self.log, event='round', val=self.game.Round)
         self._ask(TURN, (0, 1))
 
-    # ---------------------------------------------------------------- one turn, played through
-    def play(self, actions, serve):
-        """One turn, played through.
-
-        ``actions`` is ``[(player, action), ...]``, each as a player hands it in (a Z move is
-        converted here, as in ``submit``); ``serve(player)`` is called for every switch the engine
-        forces inside the turn and makes it or not, as ``Game.call_switch`` does (a driver that
-        waits answers it on the spot).  Returns ``(done, to_switch)``: whether a side lost, and
-        the players that have to send in another Pokemon.
-        """
-        self._whole = False
-        self.pending, self.done, self._switch, self._to_switch = None, False, None, []
-        self._open_turn([(player, _z_move_converted(action)) for player, action in actions])
-        self._proceed()
-        while self.pending is not None and self.pending.kind == IN_TURN:
-            serve(self.players[self._switch.seat])
-            self.served()
-        self.pending = None               # a replacement that is needed now is the caller's to ask for
-        return self.done, self._to_switch
 
     # ---------------------------------------------------------------- a copy
     def clone(self):
@@ -867,7 +834,7 @@ class TurnFlow(object):
         self.done, self._to_switch = utils.check_switch(env, players)
         env.outlet('end turn')
         self._turn = None
-        self._at = 'over' if self._whole else None           # played through, the end of the turn is the stop
+        self._at = 'over'                                     # the end of the turn is judged: the round ends next
         return None
 
     def _exits_first(self, switch):
@@ -921,11 +888,10 @@ class TurnFlow(object):
     def _proceed(self):
         """From where the turn stopped (``self._switch``, ``self._at``) to the next stop.
 
-        Driven as a whole, the end of the turn is followed by what the drivers always did after
-        it (``Env.step``, the replacements, ``finish_turn``); in ``play`` the end of the turn is
-        the stop (the driver that waits does the rest itself).  Every place the engine is at rest
-        is looked at for a Pokemon that has to give way (``_exits_first``): it goes before
-        whatever the engine asks for next.
+        The end of the turn is followed by what the drivers always did after it (``Env.step``,
+        the replacements, ``finish_turn``).  Every place the engine is at rest is looked at for a
+        Pokemon that has to give way (``_exits_first``): it goes before whatever the engine asks
+        for next.
         """
         switch, self._switch = self._switch, None
         while True:
