@@ -14,6 +14,8 @@ from PyQt5.QtNetwork import QTcpSocket
 from lib.functions import move_to_key, pkm_to_key
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
+from ui import fx_plan
+from ui.fx_player import Player
 
 path = getattr(sys, '_MEIPASS',  os.path.dirname(os.path.abspath(__file__)))
 if 'MEI' not in path:
@@ -896,6 +898,8 @@ class Client_UI(QWidget):
             self._replay_timer.stop()
             self._replay_timer.deleteLater()
             self._replay_timer = None
+        if self.fx is not None:
+            self.fx.interrupt(True)          # the beat of the replay is not gone on with (ui/fx_player.py)
         self._replay_active = False
         rb = getattr(self, 'replay_button', None)
         if rb is not None:
@@ -915,6 +919,8 @@ class Client_UI(QWidget):
             self._replay_timer.stop()
             self._replay_timer.deleteLater()
             self._replay_timer = None
+        if self.fx is not None:
+            self.fx.interrupt(True)          # stopped: not gone on with
         self._replay_active = False
         self.replay_button.setText('Replay')
         self._rebuild_battle_log_from_snapshots()
@@ -954,6 +960,9 @@ class Client_UI(QWidget):
         self.prompt_label.setVisible(False)
         self.myPivot.setMovie(QMovie(''))
         self.foePivot.setMovie(QMovie(''))
+        if self.fx is not None:
+            self.fx.sprite('my', '')         # the stage shows neither (ui/fx_player.py)
+            self.fx.sprite('foe', '')
 
         self.myPivotMaxHP.setText('')
         self.myPivotPct.setText('')
@@ -1022,11 +1031,17 @@ class Client_UI(QWidget):
             return
         snap = self._replay_snapshots[self._replay_index]
         self._replay_index += 1
+        # a beat of a replay saved with animations is played as it was (ui/fx_player.py); then on to the next
+        if self.fx is not None and self.fx.replay(snap, self._replay_after):
+            return
         line = snap.get('log')
         if line:
             self._append_battle_log_line(line)
             self.log.moveCursor(QTextCursor.End)
         self.update(snap['state'], snap.get('action_required'))
+        self._replay_after()
+
+    def _replay_after(self):
         if self._replay_index < len(self._replay_snapshots):
             self._replay_timer = QTimer(self)
             self._replay_timer.setSingleShot(True)
@@ -1156,6 +1171,8 @@ class Client_UI(QWidget):
 
     def flush_ui(self):
         self._cancel_replay()
+        if self.fx is not None:
+            self.fx.reset()                   # another battle: nothing is played, nothing stays on the field
         self._replay_snapshots.clear()
         self._replay_auto_saved = False
         self._battle_started = False
@@ -1218,6 +1235,8 @@ class Client_UI(QWidget):
         else:
             movie = self.foePivot.movie()
             file_name = pkm_path + mv_name
+        if self.fx is not None:                # the stage shows it too (ui/fx_player.py)
+            self.fx.sprite('my' if back else 'foe', '' if name == 'none' else mv_name)
 
         if file_name.split('/')[-1] != movie.fileName().split('/')[-1]:
             movie.setFileName(file_name)
@@ -1283,6 +1302,7 @@ class Client_UI(QWidget):
         self._replay_done = False        # a replay just ended; live state resumes on its next update
 
         self.action_required = False
+        self.fx = None                # the battle animated (ui/fx_player.py): made by init_ui
         self.client = client
         self.client.set_ui(self)
         self.client.signals.new_message.connect(self.update_messages)
@@ -1310,6 +1330,8 @@ class Client_UI(QWidget):
 
     def apply_setup(self, setup):
         """Start the local battle that was set up: the player's team and the opponent's level."""
+        if self.fx is not None:
+            self.fx.arm()              # says first whether the window animates (ui/fx_player.py)
         self.client.start_local_battle(setup.team, setup.ai_level)
 
     def init_ui(self):
@@ -1559,6 +1581,7 @@ class Client_UI(QWidget):
         self._foe_hp_display_perc = 1.0
 
         self.disable_buttons()
+        self._fx_laid = None           # where the labels of the field stand: as fx.on says, not laid out yet
         if self.replay_only:
             self.setWindowTitle('Pokémon Battle Env — Replay')
             self.surrender_button.setEnabled(False)
@@ -1566,7 +1589,35 @@ class Client_UI(QWidget):
             self.replay_button.setEnabled(False)
             self.load_replay_button.setEnabled(True)
             self.log.append('[Status] Replay mode: use Load to open a .pkl file.')
+        self.fx = Player(self, assets_root)     # the boxes under the buttons; on unless the settings switched it off
+        self.fx.bind()
         self.show()
+
+    def _fx_layout(self):
+        """Where the two Pokémon of the field, their names, badges and HP bars stand.  While the battle is animated
+        (ui/fx_player.py) each sprite stands as big as its zone lets (up to 1.8 times its pixels), in a zone on
+        the other side of the field from its own name and HP bar -- as on the page (web/client.css,
+        [data-fx="on"]).  Laid out
+        when it changes; the badges start from their anchors as often as they are set."""
+        on = bool(self.fx is not None and self.fx.on)
+        if self._fx_laid == on:
+            return
+        self._fx_laid = on
+        mode = 'on' if on else 'off'
+        for side in ('my', 'foe'):
+            pivot = self.myPivot if side == 'my' else self.foePivot
+            pivot.setGeometry(*fx_plan.ZONES[mode][side])
+            for group in ('Badges', 'Caption'):
+                getattr(self, side + 'Pivot' + group).move(*fx_plan.PLATES[mode][side][group.lower()])
+            for group in ('MaxHP', 'HP', 'Pct'):
+                getattr(self, side + 'Pivot' + group).move(*fx_plan.PLATES[mode][side]['hp'])
+            badges = getattr(self, side + 'PivotBadges')
+            badges._anchor_x, badges._max_w, badges._right_limit = fx_plan.ANCHORS[mode][side]
+        if self.fx is not None and self.fx.stage is not None:
+            self.fx.stage.layout(fx_plan.ZONES[mode])
+        for side in ('my', 'foe'):          # the bars are so many pixels of a track that has moved
+            if getattr(self, '_prev_%s_field_key' % side) is not None and getattr(self, '_hp_anim_%s' % side) is None:
+                self._stop_hp_anim(side, (getattr(self, side + 'PivotMaxHP'), getattr(self, side + 'PivotHP'), side))
 
     def _make_cond_row(self, caption, y):
         """One row of the condition panel: a caption and a value label inside the panel."""
@@ -2086,6 +2137,7 @@ class Client_UI(QWidget):
 
         if self._replay_active:
             self._apply_replay_playback_lock()
+        self._fx_layout()
         self._refresh_prompt()
 
     # generate pkm info to display as tip
@@ -2232,11 +2284,13 @@ class Client_UI(QWidget):
             with open('log.txt','a') as f:
                 f.write(msg['log']+'\n')
             state, log, action_required = msg['state'],msg['log'], msg['action_required']
-            self._replay_snapshots.append(copy.deepcopy({
-                'state': state,
-                'action_required': action_required,
-                'log': log,
-            }))
+            # the beat, with a replay saved while the battle was animated, lets the window play it again so
+            snapshot = {'state': state, 'action_required': action_required, 'log': log}
+            if msg.get('beat'):
+                snapshot['beat'] = msg['beat']
+            self._replay_snapshots.append(copy.deepcopy(snapshot))
+            if self.fx is not None and self.fx.takes(msg):      # played as one thing (ui/fx_player.py): it shows the lines
+                return
             self._append_battle_log_line(log)
 
             self.log.moveCursor(QTextCursor.End)

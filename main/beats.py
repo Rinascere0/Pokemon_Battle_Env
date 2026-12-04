@@ -10,15 +10,19 @@ something else, and then the game sends what was kept together: a beat.
 A beat is a list of parts, in the order the events were told:
 
 - a step: what is played on the field -- a move, a Pokémon coming out or going back, one fainting, a stat
-  up or down, a status, the weather -- with the lines told of it before it lands (``start``), as it lands
-  (``hit``) and after (``end``).  It is played on the Pokémon the event tells of (``user``); what is told
-  of nobody (the weather that sets in) is played on the field as a whole (``user`` None);
+  up or down, a status, the weather, the terrain -- with the lines told of it before it lands (``start``),
+  as it lands (``hit``) and after (``end``).  It is played on the Pokémon the event tells of (``user``);
+  what is told of nobody (the weather or the terrain that sets in) is played on the field as a whole
+  (``user`` None);
 - lines told of no step.
 
 Every line the log makes of an event is in exactly one of those places, in the order it was told, and that a
 Pokémon lost or regained HP is told with its line (``['hp', seat, place, percent]``).  So a client that plays
 a beat shows the same battle log as one that takes the events one by one (``tests/test_beats.py`` holds the
 two side by side); it only spreads them over the time the steps take.
+
+A beat's own length is what a client takes to play it (``Director.seconds``); the battle waits that long for
+the seat to say it was shown, and ``GRACE`` longer.
 
 Nothing here changes a game: the director asks which Pokémon of a seat is on the field to know who a step is
 played on, and nothing else.  The engine is not told of beats; the other drivers (the arena, the training
@@ -38,6 +42,10 @@ SENDOUT, WITHDRAW, FAINT, HIT = 'fx:sendout', 'fx:withdraw', 'fx:faint', 'fx:hit
 # how long such a step takes, in seconds, and one whose clip the catalog has not
 OWN_SECONDS = {SENDOUT: 0.6, WITHDRAW: 0.4, FAINT: 0.7, HIT: 0.5, None: 0.25}
 AFTER_CLIP = 0.35            # the HP bar (350 ms) starts as the clip lands: a step takes that much longer
+# how long the battle waits past a beat's own length for the seat to say it was shown (``presented``): the
+# message takes a moment to reach the page and its clock starts there, and a clip may come late -- without
+# this the battle went on as the page finished, and the next beat cut the last of the one before
+GRACE = 1.0
 MOST_LINES = 3               # lines of no step are shown for a beat's latency each, up to this many
 
 MOVE, SENDOUT_KIND, TEXT = 'move', 'sendout', 'text'      # a beat's kind: how it was opened
@@ -52,14 +60,33 @@ STATUS_CLIPS = {'burned': 'common:burn', 'asleep': 'common:sleep', 'badly poison
                 'poisoned': 'common:poison', 'paralysed': 'common:paralysis', 'frozen': 'common:frozen'}
 STAT_UP = {'+1': 'common:statup', '+2': 'common:statup', '+3': 'common:statup', '+6': 'common:statup'}
 STAT_DOWN = {'-1': 'common:statdown', '-2': 'common:statdown', '-3': 'common:statdown'}
-HEALED = {'heal', 'leftovers', '+blacksludge', '+raindish', '+icebody', '+dryskin', '+wish', '+healingwish',
-          '+lunardance'}
-HURT = {'+psn', '+brn', '+hail', '+Sandstorm', '-blacksludge', '-dryskin', '+nightmare', '+leechseed',
-        '+confusion', '+roughskin', '+ironbarbs', 'rockyhelmet', 'recoil', '+partiallytrapped'}
+# what is told of a Pokémon as the battle goes (``{event: clip}``): HP regained and lost, what holds it,
+# the kinds of protection, items.  An event that is not here starts no step: its line is told where it comes
+CLIP_OF = {
+    'heal': 'common:healthup', '+wish': 'common:healthup', '+blacksludge': 'common:healthup',
+    '+raindish': 'common:healthup', '+icebody': 'common:healthup', '+dryskin': 'common:healthup',
+    '+grassyterrain': 'common:healthup', 'leftovers': 'common:healthup', 'shellbell': 'common:healthup',
+    '+healingwish': 'common:healingwish', '+lunardance': 'common:lunardance',
+    '+psn': 'common:poison', '+brn': 'common:burn', '+leechseed': 'common:leechseed',
+    '+partiallytrapped': 'common:bind', 'toxicorb': 'common:toxic', 'flameorb': 'common:burn',
+    '+hail': 'common:healthdown', '+Sandstorm': 'common:healthdown', '-blacksludge': 'common:healthdown',
+    '-dryskin': 'common:healthdown', 'solarpower': 'common:healthdown', '+nightmare': 'common:healthdown',
+    '+confusion': 'common:healthdown', '+roughskin': 'common:healthdown', '+ironbarbs': 'common:healthdown',
+    'rockyhelmet': 'common:healthdown', 'recoil': 'common:healthdown',
+    'knockoff': 'common:useitem', 'trick': 'common:useitem', 'burn_item': 'common:useitem',
+    '+protect': 'common:protect', 'zprotect': 'common:protect', '+craftyshield': 'common:craftyshield',
+    '+quickguard': 'common:quickguard'}
+# the weather and the terrain of the engine (``Env.weather``, ``Env.terrain``): what they open is played on
+# the field as a whole, and stays on it while they last (web/fx.js Stage.field)
+FIELD = {'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm', 'hail': 'common:hail',
+         'grassyterrain': 'common:grassyterrain', 'electricterrain': 'common:electricterrain',
+         'mistyterrain': 'common:mistyterrain', 'psychicterrain': 'common:psychicterrain'}
+# the events that open a step by their own name; the weather and the terrain (``FIELD``) are told of nobody
 OTHERS = {'confusion': 'common:confusion', 'protect': 'common:protect',
           'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm',
           'hail': 'common:hail', 'mega': 'common:megaevolution', 'zmove': 'common:zpower',
-          'use_item': 'common:useitem'}
+          'use_item': 'common:eatberry'}
+OTHERS.update(FIELD)
 
 # the lines of no Pokémon that are said of a hit ("A critical hit!", "It's super effective!")
 HIT_TALK = {'ct', 'effect', 'neffect'}
@@ -112,7 +139,10 @@ def _is_mon(actor):
 class Director:
     """Keeps what the battle told until it is a beat.  ``clips`` is the catalog (``catalog()``), which says
     how long a clip takes; ``pivot_of(seat)`` which Pokémon of a seat is on the field (its place in the
-    team).  ``feed`` is called with every event as the log takes it."""
+    team).  ``feed`` is called with every event as the log takes it.  ``seconds`` is how long a client takes
+    to play a beat; the battle waits that and ``grace`` (``GRACE``) for the seat to say it was shown."""
+
+    grace = GRACE
 
     def __init__(self, clips=None, pivot_of=None, latency=0.2):
         self.clips = clips if clips is not None else {'moves': {}, 'clips': {}}
@@ -193,10 +223,8 @@ class Director:
             return self._make(STAT_UP[name], 'other', mon(actor))
         if name in STAT_DOWN:
             return self._make(STAT_DOWN[name], 'other', mon(actor))
-        if name in HEALED:
-            return self._make('common:healthup', 'other', mon(actor))
-        if name in HURT:
-            return self._make('common:healthdown', 'other', mon(actor))
+        if name in CLIP_OF:
+            return self._make(CLIP_OF[name], 'other', mon(actor))
         return None
 
     def _make(self, clip, kind, who, move=None, target=None):

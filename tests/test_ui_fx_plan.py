@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""The desktop window's plan of a beat and geometry of what it draws (``ui/fx_plan.py``) next to the page's
+(``web/fx.js``): every function is run on the same inputs in node and the answers have to be the same.  A beat
+timed as the page times it is timed as ``main/beats.py`` times it, which is what the battle waits for the seat
+that animates.  node has to be on the PATH; without it the cases that compare are skipped.
+"""
+import json
+import random
+import unittest
+
+from main import beats
+from ui import fx_plan as plan
+
+from tests.test_web_client_js import _node, _run_fx
+
+CLIPS = {'clips': {'move:earthquake': {'n': 55, 'hit': 9}, 'move:icebeam': {'n': 28, 'hit': 5},
+                   'oppmove:icebeam': {'n': 28, 'hit': None}, 'common:statup': {'n': 20, 'hit': 4},
+                   'move:thunderbolt': {'n': 27, 'hit': 2}, 'common:rain': {'n': 30, 'hit': 3},
+                   'common:sun': {'n': 1, 'hit': 0}},
+         'moves': {'earthquake': {'move': 'move:earthquake'}, 'icebeam': {'move': 'move:icebeam', 'opp': 'oppmove:icebeam'},
+                   'thunderbolt': {'move': 'move:thunderbolt'}}}
+OWNS = (None, plan.SENDOUT, plan.WITHDRAW, plan.FAINT, plan.HIT, 'common:statup', 'common:rain', 'common:nope')
+
+
+def close(a, b):
+    """Python's answer against what the page printed (JSON): the same, numbers to within a rounding of printing."""
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(close(x, y) for x, y in zip(a, b))
+    if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+    return a == b
+
+
+def _items(rng, n):
+    out = []
+    for _ in range(n):
+        if rng.random() < 0.6:
+            out.append(['log', 'line %d' % rng.randrange(1000)])
+        else:
+            out.append(['hp', rng.choice(['my', 'foe']), rng.randrange(6), round(rng.uniform(-100, 30), 2)])
+    return out
+
+
+def _beats(rng, count):
+    """Beats as a seat is sent them (``main/beats.for_seat``): anything the engine can tell, in any order."""
+    out = []
+    for _ in range(count):
+        parts = []
+        for _ in range(rng.randrange(0, 7)):
+            kind = rng.choice(('lines', 'move', 'faint', 'withdraw', 'sendout', 'other', 'other'))
+            if kind == 'lines':
+                parts.append({'lines': _items(rng, rng.randrange(0, 8))})
+                continue
+            part = {'kind': kind, 'user': rng.choice([['my', 0], ['foe', 2]]) if kind == 'move' else rng.choice([['my', 0], ['foe', 2], ['foe', None], None]),
+                    'target': rng.choice([None, ['my', 0], ['foe', 1]])}
+            if kind == 'move':
+                part['move'] = rng.choice(list(CLIPS['moves']) + ['growl'])
+                entry = CLIPS['moves'].get(part['move'])
+                part['clip'] = entry['move'] if entry else None       # what for_seat gives: None when the catalog has none
+            else:
+                part['clip'] = rng.choice(OWNS)
+            for when in ('start', 'hit', 'end'):
+                part[when] = _items(rng, rng.randrange(0, 4))
+            parts.append(part)
+        out.append({'v': 1, 'kind': 'text', 'parts': parts})
+    return out
+
+
+def _laid(beat, clips, speed):
+    got = plan.plan(beat, clips, speed)
+    return [got['length'], [[c['t'], c['phase'], c['part'], c['items']] for c in got['cues']],
+            [[s['t0'], s['t1'], s['hit']] for s in got['steps']]]
+
+
+def _state(rng):
+    team = lambda: {'pivot': rng.randrange(3), 'pkms': [{'name': 'x', 'alive': rng.random() < 0.8, 'hp_perc': round(rng.random(), 3)}
+                                                        for _ in range(3)]}
+    return {'round': rng.randrange(50), 'my_team': team(), 'foe_team': team(), 'env': {'weather': None}}
+
+
+@unittest.skipIf(_node() is None, 'node is not on the PATH')
+class SameAsThePageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rng = random.Random(20261204)
+
+    def test_a_beat_is_planned_as_the_page_plans_it(self):
+        """How long a beat takes, when each part's lines are shown and when its step is played: the same at every
+        speed, whatever a beat is made of."""
+        rng = self.rng
+        cases = []
+        for beat in _beats(rng, 240):
+            for speed in (1, 2, 4, None):
+                cases.append({'beat': beat, 'speed': speed})
+        cases.append({'beat': {'parts': []}, 'speed': 1})
+        cases.append({'beat': {}, 'speed': 1})
+        got = _run_fx({'cases': [{'beat': c['beat'], 'speed': c['speed']} for c in cases], 'clips': CLIPS}, """
+var out = INPUT.cases.map(function (c) {
+  var p = FX.plan(c.beat, INPUT.clips.clips, c.speed);
+  return [p.length, p.cues.map(function (cue) { return [cue.t, cue.phase, cue.part, cue.items]; }),
+          p.steps.map(function (s) { return [s.t0, s.t1, s.hit]; })];
+});
+process.stdout.write(JSON.stringify(out));""")
+        for case, row in zip(cases, got):
+            mine = _laid(case['beat'], CLIPS['clips'], case['speed'])
+            self.assertTrue(close(mine, row), (case['speed'], json.dumps(case['beat'])[:400], mine[:1], row[:1]))
+
+    def test_what_a_beat_takes_is_what_the_battle_waits(self):
+        """The plan's length is ``Director.seconds``: the battle waits no longer than the window takes."""
+        rng = self.rng
+        director = beats.Director(CLIPS, lambda seat: 0)
+        for beat in _beats(rng, 300):
+            self.assertAlmostEqual(_laid(beat, CLIPS['clips'], 1)[0] / 1000.0,
+                                   director.seconds({'kind': beat['kind'], 'parts': beat['parts']}), places=6)
+
+    def test_how_long_a_step_takes_and_when_a_move_lands(self):
+        rng = self.rng
+        parts = []
+        for _ in range(120):
+            parts.append({'kind': 'move', 'clip': rng.choice([None, 'move:earthquake', 'oppmove:icebeam', 'move:thunderbolt', 'common:rain']),
+                          'move': rng.choice(list(CLIPS['moves']) + ['growl']), 'user': ['my', 0]})
+            parts.append({'kind': rng.choice(['other', 'faint', 'withdraw', 'sendout']), 'clip': rng.choice(OWNS), 'user': ['foe', 1]})
+        got = _run_fx({'parts': parts, 'clips': CLIPS}, """
+process.stdout.write(JSON.stringify(INPUT.parts.map(function (p) { return [FX.seconds(p, INPUT.clips.clips), FX.lands(p, INPUT.clips.clips)]; })));""")
+        for part, (seconds, lands) in zip(parts, got):
+            self.assertEqual([plan.seconds(part, CLIPS['clips']), plan.lands(part, CLIPS['clips'])], [seconds, lands], part)
+        self.assertEqual(plan.seconds({'kind': 'move', 'clip': None}, None), 0.5)        # without a catalog at all
+        self.assertEqual(plan.lands({'kind': 'other', 'clip': None}, None), 125.0)
+
+    def test_the_lines_of_a_beat(self):
+        rng = self.rng
+        beats_ = _beats(rng, 60)
+        got = _run_fx({'beats': beats_}, "process.stdout.write(JSON.stringify(INPUT.beats.map(FX.lines)));")
+        for beat, told in zip(beats_, got):
+            self.assertEqual(plan.lines(beat), told)
+
+    def test_what_a_blow_does_to_the_camera(self):
+        ages = [0, 0.001, 0.05, 1 / 12, 0.1, 0.19, 0.2, 0.25, 0.3, 0.34, 0.35, 0.4, -1, 1]
+        powers = [0, 0.2, 0.4, 0.75, 1]
+        got = _run_fx({'ages': ages, 'powers': powers}, """
+var out = [];
+INPUT.ages.forEach(function (age) { INPUT.powers.forEach(function (p) { [false, true].forEach(function (calm) {
+  out.push([age, p, calm, FX.blow(age, p, calm)]); }); }); });
+out.push(INPUT.powers.concat([19.9, 20, 30, 50, 80, 100]).map(FX.powerOf));
+process.stdout.write(JSON.stringify(out));""")
+        rows, powers_of = got[:-1], got[-1]
+        for age, power, calm, one in rows:
+            self.assertTrue(close(plan.blow(age, power, calm), one), (age, power, calm))
+        self.assertEqual([plan.power_of(p) for p in powers + [19.9, 20, 30, 50, 80, 100]], powers_of)
+        # what a blow does: a shake that dies out, a push-in only for a heavy one
+        at_once = plan.blow(0, 0.4, False)
+        self.assertEqual(abs(at_once['y']), 4.0)
+        self.assertEqual(plan.blow(0.2, 0.4, False)['z'], 1.0)
+        self.assertAlmostEqual(plan.blow(0.15, 1, False)['z'], 1.06)
+
+    def test_how_a_pokemon_is_shown_while_a_step_is_drawn(self):
+        rng = self.rng
+        side = {'name': 'my', 'sprite': {'height': 90}, 'scale': 1.8}
+        runs = [{'own': own, 'user': user, 'target': target, 'length': length, 'color': color}
+                for own in (plan.SENDOUT, plan.WITHDRAW, plan.FAINT, plan.HIT, 'glow', 'common:statup')
+                for user in ('my', 'foe') for target in (None, 'my', 'foe') for length in (250, 500, 600, 700)
+                for color in (None, [200, 100, 50])]
+        rng.shuffle(runs)
+        cases = [{'run': run, 'side': side, 't': round(rng.uniform(-0.1, 0.9), 4), 'calm': rng.random() < 0.5,
+                  'from': [210, 265], 'to': [421, 144]} for run in runs[:400]]
+        got = _run_fx({'cases': cases}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.pose(c.run, c.side, c.t, c.calm, c.from, c.to); })));""")
+        for case, shown in zip(cases, got):
+            self.assertTrue(close(plan.pose(case['run'], _Obj(case['side']), case['t'], case['calm'], case['from'], case['to']), shown),
+                            case)
+        rest = {'dx': 0.0, 'dy': 0.0, 'scale': 1.0, 'alpha': 1.0, 'flash': 0.0, 'solid': (255, 255, 255)}
+        self.assertTrue(close(plan.pose({}, _Obj(side), 0, False, (0, 0), (0, 0)), rest))
+
+    def test_the_screen_of_a_clip_on_the_field(self):
+        rng = self.rng
+        users = [[210, 265], [225, 255], [210, 265.5], [300, 200], [100, 100], [0, 0]]
+        got = _run_fx({}, """
+var out = [];
+%s.map(function (user) { %s.map(function (target) { [false, true].forEach(function (home) {
+  var m = FX.mapper(user, target, home, function (x, y) { return [x * 600 / 512, y * 370 / 384]; });
+  out.push([user, target, home, m.mirror, [[128, 224, 1], [384, 96, 2], [256, 192, 3], [0, 384, 4], [384, 224, 1], [128, 96, 2], [300, 100, 4]]
+    .map(function (p) { return [p, m.at(p[0], p[1], p[2])]; })]);
+}); }); });
+process.stdout.write(JSON.stringify(out));""" % (json.dumps(users), json.dumps(users)))
+        for user, target, home, mirror, points in got:
+            mine = plan.mapper(tuple(user), tuple(target), home, lambda x, y: (x * 600 / 512, y * 370 / 384))
+            self.assertEqual(mine.mirror, mirror, (user, target, home))
+            for (x, y, focus), at in points:
+                self.assertTrue(close(mine.at(x, y, focus), at), (user, target, home, x, y, focus))
+        # the user to the left of the target as the clip was made: not mirrored; the other way about: mirrored
+        self.assertFalse(plan.mapper((210, 265), (421, 144), False).mirror)
+        self.assertTrue(plan.mapper((421, 144), (210, 265), False).mirror)
+
+    def test_over_what_a_cel_is_drawn(self):
+        got = _run_fx({}, """
+var out = [];
+[0, 1, 2, 3, 4, 5].forEach(function (priority) { [0, 1, 2, 3, 4].forEach(function (focus) {
+  [[{z: 45}, {z: 50}], [null, null], [{z: 45}, null], [null, {z: 50}]].forEach(function (sides) {
+    out.push([priority, focus, sides[0] ? sides[0].z : null, sides[1] ? sides[1].z : null,
+              FX.layer(priority, focus, sides[0], sides[1])]);
+  }); }); });
+process.stdout.write(JSON.stringify(out));""")
+        for priority, focus, user, target, z in got:
+            mine = plan.layer(priority, focus, _Z(user) if user is not None else None, _Z(target) if target is not None else None)
+            self.assertEqual(mine, z, (priority, focus, user, target))
+        self.assertEqual([plan.layer(0, 1, None, None), plan.layer(1, 1, None, None)], [10, 80])
+
+    def test_how_big_a_pokemon_is_shown_and_how_its_pixels_are_scaled(self):
+        sizes = [[296, 234, 96, 96], [296, 234, 172, 166], [206, 288, 96, 96], [206, 288, 100, 150], [250, 250, 96, 96], [0, 0, 96, 96]]
+        zooms = [1.8, 1.75, 2, 1.5, 0.9, 1.26, 1.4]
+        got = _run_fx({'sizes': sizes, 'zooms': zooms, 'devices': [1, 1.25, 1.5, 2, 2.5, 3]}, """
+var out = {fit: INPUT.sizes.map(function (s) { return FX.fit(s[0], s[1], s[2], s[3]); }), sampling: []};
+INPUT.zooms.forEach(function (z) { INPUT.devices.forEach(function (d) { [0, 30, 90, 360].forEach(function (a) {
+  [[true, z, z], [false, z, z], [true, z, z * 1.1]].forEach(function (how) {
+    out.sampling.push([how[1], how[2], a, d, how[0], FX.sampling(how[1], how[2], a, d, how[0])]); }); }); }); });
+process.stdout.write(JSON.stringify(out));""")
+        for size, fitted in zip(sizes, got['fit']):
+            self.assertTrue(close(plan.fit(*size), fitted), size)
+        for zoom_x, zoom_y, angle, device, sharp, how in got['sampling']:
+            self.assertEqual(plan.sampling(zoom_x, zoom_y, angle, device, sharp), how, (zoom_x, zoom_y, angle, device, sharp))
+        self.assertEqual([plan.fit(296, 234, 96, 96), round(plan.fit(296, 234, 172, 166), 4), plan.fit(206, 288, 100, 150)],
+                         [1.8, 1.2687, 1.728])
+        self.assertEqual([plan.sampling(1.8, 1.8, 0, 1, True), plan.sampling(2, 2, 0, 1, True), plan.sampling(1.8, 1.8, 0, 1.5, True)],
+                         [2, 0, 3])
+
+    def test_the_planes_of_a_clip_follow_its_timings(self):
+        rng = self.rng
+        cases = []
+        for _ in range(150):
+            frames = rng.randrange(1, 25)
+            timings = []
+            for _ in range(rng.randrange(0, 7)):
+                start = rng.randrange(frames)
+                which, colour = rng.choice(['bg', 'fg']), [rng.randrange(256), rng.randrange(256), rng.randrange(256), rng.choice([0, 128, 255])]
+                if rng.random() < 0.6:
+                    timings.append([start, which, 'set', rng.random() < 0.6, rng.randrange(256), rng.randrange(-40, 200), rng.randrange(-40, 200), colour])
+                else:
+                    timings.append([start, which, 'move', rng.choice([0, 1, 5, 12, 30]), rng.choice([None, 0, 80, 255]),
+                                    rng.choice([None, 120]), rng.choice([None, -30]), rng.choice([None, [9, 8, 7, 6], colour])])
+            cases.append({'frames': frames, 'timings': timings})
+        got = _run_fx({'cases': cases}, "process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.planeStates(c.timings, c.frames); })));")
+        for case, states in zip(cases, got):
+            mine = plan.plane_states([[t[0], t[1], t[2], bool(t[3]) if t[2] == 'set' else t[3], *t[4:]] if t[2] == 'set' else list(t) for t in case['timings']], case['frames'])
+            self.assertEqual(len(mine), case['frames'])
+            self.assertTrue(close(mine, states), case)
+
+    def test_the_field_as_it_is_at_a_point_of_the_beat(self):
+        rng = self.rng
+        cases = []
+        for _ in range(200):
+            unapplied = [['hp', rng.choice(['my', 'foe']), rng.randrange(6), round(rng.uniform(-100, 30), 2)] for _ in range(rng.randrange(0, 5))]
+            faints = [[rng.choice(['my', 'foe']), rng.randrange(6)] for _ in range(rng.randrange(0, 3))]
+            cases.append({'state': _state(rng), 'unapplied': unapplied, 'faints': faints})
+        cases.append({'state': None, 'unapplied': [['hp', 'my', 0, -10.5]], 'faints': [['foe', 1]]})
+        got = _run_fx({'cases': cases}, """
+var player = Object.create(FX.Player.prototype), before = JSON.stringify(INPUT.cases);
+process.stdout.write(JSON.stringify([INPUT.cases.map(function (c) { return player._stateAt(c.state, c.unapplied, c.faints); }), before === JSON.stringify(INPUT.cases)]));""")
+        for case, shown in zip(cases, got[0]):
+            self.assertTrue(close(plan.state_at(case['state'], case['unapplied'], case['faints']), shown), case)
+        self.assertTrue(got[1])                        # the state it was given is not changed
+        state = {'my_team': {'pivot': 0, 'pkms': [{'alive': False, 'hp_perc': 0.0}]}, 'foe_team': {'pkms': [{'alive': True, 'hp_perc': 0.4}]}}
+        untouched = json.loads(json.dumps(state))
+        shown = plan.state_at(state, [['hp', 'my', 0, -60.0]], [['my', 0]])
+        self.assertEqual((shown['my_team']['pkms'][0]['alive'], shown['my_team']['pkms'][0]['hp_perc']), (True, 0.6))
+        self.assertEqual(state, untouched)
+        # what an item tells of is in per cent, the state's ``hp_perc`` a share: a drain of a quarter of the HP
+        # that the beat tells of later leaves a Pokémon at three quarters shown at half; a recoil, at 85 %
+        at = lambda told: plan.state_at({'my_team': {'pkms': [{'hp_perc': 0.75}]}}, [told], [])['my_team']['pkms'][0]['hp_perc']
+        self.assertEqual((round(at(['hp', 'my', 0, 25.0]), 6), round(at(['hp', 'my', 0, -10.0]), 6)), (0.5, 0.85))
+
+    def test_what_the_page_and_the_window_take_from_the_same_places(self):
+        """The steps the clients draw themselves, how long they take, the weather and the terrain: named as
+        ``main/beats.py`` names them on both sides."""
+        self.assertEqual(plan.FIELD, beats.FIELD)
+        self.assertEqual((plan.SENDOUT, plan.WITHDRAW, plan.FAINT, plan.HIT), (beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beats.HIT))
+        got = _run_fx({}, "process.stdout.write(JSON.stringify([FX.OWN, FX.LATENCY, FX.AFTER_CLIP, FX.MOST_LINES, FX.HIT_AT, FX.SPRITE_SCALE, FX.ZONE_SHARE, FX.EFFECT_SCALE, FX.SPEEDS, FX.BLOW_SECONDS, FX.STRUCK]));")
+        own, latency, after, most, hit_at, sprite, share, effect, speeds, blow_seconds, struck = got
+        self.assertEqual(own, {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, 'other': 0.25})
+        self.assertEqual(beats.OWN_SECONDS, {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, None: 0.25})
+        self.assertEqual((latency, plan.LATENCY), (200, 200))
+        self.assertEqual((after, most, hit_at), (plan.AFTER_CLIP, plan.MOST_LINES, plan.HIT_AT))
+        self.assertEqual((sprite, share, effect, speeds, blow_seconds, struck),
+                         (plan.SPRITE_SCALE, plan.ZONE_SHARE, plan.EFFECT_SCALE, list(plan.SPEEDS), plan.BLOW_SECONDS, plan.STRUCK))
+        # what the page keeps to itself (web/fx.js: PUSH, LAYER): the same numbers there
+        self.assertEqual((plan.PUSH, plan.LAYER), (0.06, 0.8))
+
+
+class _Obj(object):
+    """What the page is given as a JSON object (a side, its sprite, a plane's picture): with its attributes."""
+
+    def __init__(self, value):
+        for key, one in value.items():
+            setattr(self, key, _Obj(one) if isinstance(one, dict) else one)
+
+
+class _Z(object):
+    def __init__(self, z):
+        self.z = z
+
+
+if __name__ == '__main__':
+    unittest.main()
