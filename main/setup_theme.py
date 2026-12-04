@@ -120,7 +120,10 @@ def draw_icon(painter, kind, color, size):
     pen.setCapStyle(Qt.RoundCap)
     pen.setJoinStyle(Qt.RoundJoin)
     painter.setPen(pen)
-    point = lambda x, y: QPointF(x * s, y * s)
+
+    def point(x, y):
+        return QPointF(x * s, y * s)
+
     if kind == 'check':
         painter.drawPolyline(QPolygonF([point(0.2, 0.54), point(0.43, 0.77), point(0.82, 0.28)]))
     elif kind == 'cross':

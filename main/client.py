@@ -1,7 +1,7 @@
 import random
 
 from PyQt5.QtCore import QObject, pyqtSignal
-from PyQt5.QtNetwork import QTcpSocket, QHostAddress, QAbstractSocket
+from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication
 import sys
 
@@ -219,7 +219,7 @@ def run_client_2p():
 def run_client_online():
     app = QApplication(sys.argv)
     client = Client(0)
-    ui = Client_UI(client, 0, True)
+    Client_UI(client, 0, True)             # the client keeps its window (Client.set_ui)
     app.exec_()
     if client.socket.state() == QTcpSocket.ConnectedState:
         client.disconnect_from_server()
