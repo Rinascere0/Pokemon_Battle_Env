@@ -21,7 +21,7 @@
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
-| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样），另外三张是早期浅色界面的；`lobby_home.jpg`、`lobby_center.jpg` 是大厅和它的对战中心（README 里用的两张；离屏渲染，1440×900，字体和 Windows 上的不完全一样） |
+| [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样）；`lobby_home.jpg`、`lobby_center.jpg` 是大厅和它的对战中心（README 里用的两张；离屏渲染，1440×900，字体和 Windows 上的不完全一样） |
 
 ## 约定
 

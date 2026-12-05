@@ -7,7 +7,7 @@
   module, with a real game of the engine;
 * ``/ws/online``: the gateway to the game server, first over a stand-in for its wire protocol
   and then against the real ``Server`` with a stand-in for Redis;
-* the two entry points: ``python main/web_server.py`` and the server window.
+* the entry point: ``python serve.py``, without and with ``--online`` (the game server then).
 
 The WebSocket client speaks the protocol (RFC 6455) by hand with the standard library, so
 the page itself is not needed here; ``tests/test_web_client_js.py`` is about the page.
@@ -1509,7 +1509,7 @@ class OnlineGatewayTests(unittest.TestCase):
         self.game.say("{'state': {'round': 1}, 'log': 'Round 1', 'action_required': 1}^")
         self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 1}, 'log': 'Round 1',
                                            'action_required': 1})
-        self.game.say('~Welcome to the server^')                  # the operator's line (ServerWindow.send_message)
+        self.game.say('~Welcome to the server^')                  # the operator's line (Server.send_message with a '~')
         self.assertEqual(client.recv(10), {'kind': 'text', 'text': 'Welcome to the server'})
         self.game.say('~oper')                                     # a line that ends with the connection
         self.assertIsNone(client.recv(0.3))                        # (Server._turn_away): kept until then
@@ -1607,7 +1607,7 @@ class OnlineGatewayTests(unittest.TestCase):
             web.stop()
 
 
-# Qt's warning that a client's socket was used from a thread other than the window's, and
+# Qt's warning that a client's socket was used from a thread other than the event loop's, and
 # what its threads ask for
 _FROM_ANOTHER_THREAD = collections.Counter()
 _REPEATED = collections.Counter()
@@ -1616,7 +1616,7 @@ _REPEATED = collections.Counter()
 def _qt_messages(mode, context, message):
     """Qt's message handler while a test runs the real game server.  A warning that says a
     socket was used from another thread is counted (the server writes on the thread of the
-    window only, and a test ends on one that says otherwise); a message is printed ten
+    event loop only, and a test ends on one that says otherwise); a message is printed ten
     times at most: a socket notifier of a socket that is gone can be reported again and
     again."""
     if message.startswith(('QSocketNotifier: Socket notifiers cannot be enabled or disabled from another thread',
@@ -1696,7 +1696,7 @@ class GameServerTests(unittest.TestCase):
         for client in self.clients:
             client.drop()
         self.server.close()
-        self.server.flush_server()           # what 停止服务器 does
+        self.server.flush_server()           # what stopping the server does
         for game in list(self.server.game_temp.values()):   # their threads end with the games
             game.thread.join(10)
         self.settle(lambda: not self.server.game_players)
@@ -1885,10 +1885,10 @@ class GameServerTests(unittest.TestCase):
         gina.send({'kind': 'surrender'})
         self._the_end((gina, hank))
 
-    def test_a_client_is_written_to_by_the_window_s_thread_only(self):
+    def test_a_client_is_written_to_by_the_event_loop_s_thread_only(self):
         """``send_message`` and ``resend`` are called from threads of the server (a battle's,
-        a client's): they only ask, and the socket is written when the event loop of the
-        window's thread gets to it."""
+        a client's): they only ask, and the socket is written when the thread of the event
+        loop gets to it."""
         import main.server as server_mod
         alice = self.page()
         self._login(alice, 'alice')
@@ -1906,15 +1906,15 @@ class GameServerTests(unittest.TestCase):
             asker.join(10)
             self.assertFalse(asker.is_alive())
             self.assertEqual((writes, alice.recv(0.5)), ([], None))   # the thread that asked did not write
-            self.pump()                                             # the window's thread gets to it
+            self.pump()                                             # the thread of the event loop gets to it
         self.assertEqual(writes, [(True, b"{'state': {'round': 0}}^")])
         self.assertEqual(alice.recv(5, self.pump),
                          {'kind': 'game', 'state': {'round': 0}, 'log': None, 'action_required': None})
 
     def test_what_was_asked_for_first_is_written_first(self):
-        """A state a battle's thread asked for, then a line the window's thread asks for (the
-        operator's, or the end of the battle): they reach the page in that order.  Written at
-        once by the window's thread and only queued for the others, the second used to
+        """A state a battle's thread asked for, then a line the thread of the event loop asks
+        for (the operator's, or the end of the battle): they reach the page in that order.
+        Written at once by that thread and only queued for the others, the second used to
         overtake the first, and a page was asked for a move after it was told the battle was
         over."""
         alice = self.page()
@@ -1925,7 +1925,7 @@ class GameServerTests(unittest.TestCase):
             asker.start()
             asker.join(10)
             self.assertFalse(asker.is_alive())
-            self.server.send_message("{'state': {'n': 2}}", 1, 0)      # on the window's thread
+            self.server.send_message("{'state': {'n': 2}}", 1, 0)      # on the thread of the event loop
         self.assertEqual([alice.recv(5, self.pump)['state'] for _ in range(2)], [{'n': 1}, {'n': 2}])
 
     def test_a_page_that_leaves_while_no_opponent_is_there(self):
@@ -1973,8 +1973,8 @@ class GameServerTests(unittest.TestCase):
         self._the_end((ivy, jack))
 
     def test_a_rematch_and_a_login_at_once_get_one_game(self):
-        """The same from the other side: a rematch (``handle_rematch``, on the window's
-        thread) and a client that logs in while the game of one of them is being made."""
+        """The same from the other side: a rematch (``handle_rematch``, on the thread of the
+        event loop) and a client that logs in while the game of one of them is being made."""
         xena, yol = self.page(), self.page()
         self._login(xena, 'xena')
         self._login(yol, 'yol')
@@ -2065,14 +2065,14 @@ class GameServerTests(unittest.TestCase):
 
 
 class _Run(object):
-    """``python main/web_server.py`` started by a test, with what it printed.  Its output is
-    read by a thread of its own, and what makes a line is looked at only once the line is
-    whole: the output is unbuffered, so a print is two writes, the text and its newline,
-    and the two can come as two pieces."""
+    """``python serve.py args``, started by a test from another directory, with what it
+    printed.  Its output is read by a thread of its own, and what makes a line is looked at
+    only once the line is whole: the output is unbuffered, so a print is two writes, the
+    text and its newline, and the two can come as two pieces."""
 
     def __init__(self, args):
         self.process = subprocess.Popen(
-            [sys.executable, os.path.join(ROOT, 'main', 'web_server.py')] + args,
+            [sys.executable, os.path.join(ROOT, 'serve.py')] + args,
             cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self._pieces, self._lock = [], threading.Lock()
@@ -2119,7 +2119,8 @@ class _Run(object):
 
 
 class EntryPointTests(unittest.TestCase):
-    """``python main/web_server.py``, the page and the game server in one process."""
+    """``python serve.py``: the page and, with ``--online``, the game server, in one process
+    (``main.web_server.main``).  The script is run by its path from another directory."""
 
     @staticmethod
     def _plain_env():
@@ -2134,15 +2135,29 @@ class EntryPointTests(unittest.TestCase):
 
     @staticmethod
     def _run(args, until, timeout=120):
-        """``python main/web_server.py args`` run until a whole line of its output makes
-        ``until`` true (``EntryPointTests._Run``); it is still running then."""
+        """``python serve.py args`` run until a whole line of its output makes ``until`` true
+        (``EntryPointTests._Run``); it is still running then."""
         run = _Run(args)
         run.until(until, timeout)
         return run
 
-    def test_the_page_is_served_without_a_window(self):
+    @staticmethod
+    def _ended(args):
+        """``(status, output)`` of ``python serve.py args`` that ends by itself."""
+        result = subprocess.run([sys.executable, os.path.join(ROOT, 'serve.py')] + args,
+                                cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+        return result.returncode, result.stdout.decode('utf-8', 'replace')
+
+    def _redis(self):
+        """A stand-in for Redis on a port of its own (stopped with the test)."""
+        redis = _FakeRedis()
+        self.addCleanup(redis.stop)
+        return redis
+
+    def test_without_online_the_page_is_served_and_online_is_off(self):
         port = _free_port()
-        run = self._run(['--no-online', '--web-port', str(port), '--web-host', '127.0.0.1'],
+        run = self._run(['--web-port', str(port), '--web-host', '127.0.0.1'],
                         lambda line: 'Web client:' in line or 'Traceback' in line)
         process = run.process
         try:
@@ -2160,11 +2175,126 @@ class EntryPointTests(unittest.TestCase):
         finally:
             run.stop()
 
+    def test_online_starts_the_game_server_with_the_page(self):
+        """With ``--online`` the game server listens in the same process: the page's lobby
+        offers online play (a login is taken), and the port a desktop client connects to
+        is open.  Redis is a stand-in of this module."""
+        redis = self._redis()
+        port, game_port = _free_port(), _free_port()
+        run = self._run(['--online', '--web-port', str(port), '--web-host', '127.0.0.1',
+                         '--port', str(game_port), '--redis-port', str(redis.port)],
+                        lambda line: 'Web client:' in line or 'Traceback' in line)
+        process = run.process
+        try:
+            # what it says of itself first, and nothing else
+            self.assertEqual(run.lines, ['Game server listening on port %d (Redis 127.0.0.1:%d)\n' % (game_port, redis.port),
+                                         'Web client: http://127.0.0.1:%d/   (Ctrl+C stops)\n' % port], run.lines)
+            status, _, body = _http(port, '/api/config')
+            self.assertEqual((status, json.loads(body)['game']), (200, {'port': game_port}))
+            client = WsClient(port, ONLINE)                       # a page logs in through the gateway
+            client.send({'kind': 'login', 'username': 'gina', 'password': 'pw', 'team': 'RANDOM'})
+            self.assertEqual(client.recv(15), {'kind': 'open'})
+            client.close()
+            socket.create_connection(('127.0.0.1', game_port), timeout=10).close()   # a desktop client's port
+            process.send_signal(signal.SIGINT)
+            out = run.end()
+            self.assertEqual(process.returncode, 0, out[-2000:])
+            self.assertIn('Stopped.\n', out)
+        finally:
+            run.stop()
+
+    def test_ctrl_c_ends_the_process_cleanly_with_battles_on(self):
+        """A battle against the computer, an online battle between two pages and a connection
+        that has not logged in: the page stops first and the game server after it, while the
+        event loop runs, so that the sockets of the clients say that they went to a server that
+        is alive (stopped after the loop, a page that was logged in ended the process with an
+        abort).  What the server has to say about its clients is on the output."""
+        redis = self._redis()
+        port, game_port = _free_port(), _free_port()
+        run = self._run(['--online', '--web-port', str(port), '--web-host', '127.0.0.1',
+                         '--port', str(game_port), '--redis-port', str(redis.port)],
+                        lambda line: 'Web client:' in line or 'Traceback' in line)
+        process = run.process
+        clients, raw = [], None
+
+        def asked(client, kinds, timeout=60):
+            """The first message of ``client`` that asks for one of ``kinds``."""
+            end = time.time() + timeout
+            message = None
+            while time.time() < end:
+                message = client.recv(2)
+                if message is not None and message.get('action_required') in kinds:
+                    return message
+            self.fail('the page was not asked within %d s (last message %r)' % (timeout, message))
+
+        try:
+            pve = WsClient(port, PVE)
+            clients.append(pve)
+            pve.send({'kind': 'start', 'team': _loadable_preset(), 'ai_level': 'random'})
+            for _ in range(2):                                   # the battle against the computer is on
+                message = asked(pve, ASK)
+                pve.send(_pick(message['state'], message['action_required']))
+            gina, hank = WsClient(port, ONLINE), WsClient(port, ONLINE)
+            clients += [gina, hank]
+            for client, name in ((gina, 'gina'), (hank, 'hank')):
+                client.send({'kind': 'login', 'username': name, 'password': 'pw', 'team': 'RANDOM'})
+                self.assertEqual(client.recv(15), {'kind': 'open'}, name)
+            for client in (gina, hank):                          # the leads
+                message = asked(client, {Signal.Switch})
+                client.send(_pick(message['state'], message['action_required']))
+            message = asked(gina, {Signal.Move})                 # a turn is on
+            gina.send(_pick(message['state'], message['action_required']))
+            raw = socket.create_connection(('127.0.0.1', game_port), timeout=10)   # a client that does not log in
+            process.send_signal(signal.SIGINT)
+            out = run.end(120)
+            self.assertEqual(process.returncode, 0, out[-2000:])
+            self.assertNotIn('Traceback', out)
+            self.assertIn('\nStopped.\n', out)
+            self.assertEqual(out.count('New Connection: '), 2, out[-1200:])          # the two that logged in
+            self.assertEqual(out.count('Client Disconnec'), 3, out[-1200:])          # and the three that went
+        finally:
+            if raw is not None:
+                raw.close()
+            for client in clients:
+                client.drop()
+            run.stop()
+
+    def test_online_without_redis_is_an_error_and_nothing_is_served(self):
+        """``--online`` asks for the game server: without Redis the process says why and ends
+        with status 1; it does not serve the page without what was asked for."""
+        port, redis_port = _free_port(), _free_port()
+        code, out = self._ended(['--online', '--web-port', str(port), '--web-host', '127.0.0.1',
+                                 '--redis-port', str(redis_port)])
+        self.assertEqual(code, 1, out[-2000:])
+        # one line, the reason in it (the repr of Redis's error), and nothing else
+        self.assertEqual(out.count('\n'), 1, out)
+        self.assertTrue(out.startswith('The game server was not started: Redis at 127.0.0.1:%d is not available ('
+                                        % redis_port) and out.endswith(').\n'), out)
+        with self.assertRaises(OSError):                         # nothing listens for the page
+            socket.create_connection(('127.0.0.1', port), timeout=2)
+
+    def test_a_taken_port_of_the_game_server_is_an_error_with_online(self):
+        redis = self._redis()
+        with contextlib.closing(socket.socket()) as taken:
+            taken.bind(('127.0.0.1', 0))
+            taken.listen(1)
+            code, out = self._ended(['--online', '--web-port', str(_free_port()), '--web-host', '127.0.0.1',
+                                     '--port', str(taken.getsockname()[1]), '--redis-port', str(redis.port)])
+        self.assertEqual(code, 1, out[-2000:])
+        self.assertIn('The game server was not started:', out)
+
+    def test_the_help_names_the_script_and_its_options(self):
+        code, out = self._ended(['--help'])
+        self.assertEqual(code, 0, out[-2000:])
+        self.assertIn('usage: serve.py', out)
+        for option in ('--online', '--web-host', '--web-port', '--port', '--redis-host', '--redis-port', '--max-pve'):
+            self.assertIn(option, out)
+
     def test_what_it_prints_comes_out_line_by_line_without_a_terminal(self):
         """Its output is a pipe here, as it is under nohup or a service manager: Python keeps
         a whole page of it back unless it is told otherwise (see ``main``)."""
         port = _free_port()
-        run = self._run(['--no-online', '--web-port', str(port), '--web-host', '127.0.0.1'],
+        run = self._run(['--web-port', str(port), '--web-host', '127.0.0.1'],
                         lambda line: 'Web client:' in line or 'Traceback' in line, timeout=30)
         process = run.process
         try:
@@ -2181,107 +2311,9 @@ class EntryPointTests(unittest.TestCase):
         with contextlib.closing(socket.socket()) as taken:
             taken.bind(('127.0.0.1', 0))
             taken.listen(1)
-            result = subprocess.run(
-                [sys.executable, os.path.join(ROOT, 'main', 'web_server.py'), '--no-online',
-                 '--web-port', str(taken.getsockname()[1]), '--web-host', '127.0.0.1'],
-                cwd=tempfile.mkdtemp(), env=self._plain_env(), stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, timeout=180)
-        self.assertEqual(result.returncode, 1, result.stdout.decode('utf-8', 'replace')[-2000:])
-        self.assertIn(b'could not be served', result.stdout)
-
-
-class ServerWindowTests(unittest.TestCase):
-    """The server window of ``main/server.py`` starts the page together with the game server."""
-
-    def setUp(self):
-        from main.server import ServerWindow
-        os.chdir(tempfile.mkdtemp())
-        self.app = _Qt.get()
-        self.redis = _FakeRedis()
-        self.quiet = _quiet()
-        self.quiet.__enter__()
-        self.window = ServerWindow()
-
-    def tearDown(self):
-        with patch('main.server.QMessageBox.warning'), patch('main.server.QMessageBox.critical'):
-            if self.window.server.isListening():        # 停止服务器
-                self.window.start_server()
-            self.window.close()
-        self.app.processEvents()
-        self.quiet.__exit__(None, None, None)
-        self.redis.stop()
-        os.chdir(ROOT)
-
-    def _ports(self, web_port):
-        window = self.window
-        window.listen_port_input.setText(str(_free_port()))
-        window.redis_port_input.setText(str(self.redis.port))
-        window.web_port_input.setText(str(web_port))
-
-    def test_it_offers_a_port_for_the_page(self):
-        window = self.window
-        self.assertEqual(window.web_port_input.text(), str(DEFAULT_WEB_PORT))
-        self.assertIsNone(window.web)
-        rows = [window.layout.itemAt(i).layout().itemAt(0).widget().text() for i in (2, 3, 4)]
-        self.assertEqual(rows, ['监听端口:', '网页端口:', 'Redis 端口:'])
-        # a port that is not one is refused before anything starts
-        self._ports('8080x')
-        with patch('main.server.QMessageBox.warning') as warning:
-            window.start_server()
-        self.assertEqual(warning.call_count, 1)
-        self.assertEqual(warning.call_args[0][2], '网页端口必须是有效的整数')
-        self.assertFalse(window.server.isListening())
-        self.assertIsNone(window.web)
-
-    def test_the_page_starts_with_the_server_and_stops_with_it(self):
-        window, web_port = self.window, _free_port()
-        self._ports(web_port)
-        window.start_server()
-        self.assertTrue(window.server.isListening())
-        self.assertEqual(window.web.game_port, window.server.serverPort())   # the page finds the game server
-        self.assertEqual((window.web.port, window.web.running, window.web.max_pve), (web_port, True, 8))
-        self.assertIn('\n网页客户端: http://', window.status_label.text())
-        self.assertEqual(json.loads(_http(web_port, '/api/config')[2])['game'], {'port': window.server.serverPort()})
-        self.assertEqual(_http(web_port, '/')[0], 200)
-        # the page plays in the game server the window started
-        client = WsClient(web_port, ONLINE)
-        client.send({'kind': 'login', 'username': 'gina', 'password': 'pw', 'team': 'RANDOM'})
-        self.assertEqual(client.recv(15, self.app.processEvents), {'kind': 'open'})
-        self.assertTrue(_until(lambda: 'gina' in window.server.online_users, 10, self.app.processEvents))
-        # What follows must not raise in a slot of the server window: PyQt5 ends the process
-        # on an exception that reaches its default excepthook.
-        unhandled, hook = [], sys.excepthook
-        sys.excepthook = lambda *args: unhandled.append(args[1])
-        try:
-            window.start_server()                          # 停止服务器, with the page still open
-            self.assertIsNone(window.web)
-            self.assertFalse(window.server.isListening())
-            self.assertEqual(client.recv(10, self.app.processEvents), None)   # its page is closed with it
-            self.assertEqual(client.close_code, 1001)
-            self.assertTrue(_until(lambda: not window.server.clients, 10, self.app.processEvents))
-            client.drop()
-            for _ in range(20):                            # the socket of the page is seen going after 停止服务器
-                self.app.processEvents()
-                time.sleep(0.01)
-        finally:
-            sys.excepthook = hook
-        self.assertEqual(unhandled, [])
-        with self.assertRaises(OSError):                   # the page's port is given up too
-            socket.create_connection(('127.0.0.1', web_port), timeout=2).close()
-        self.assertIn('服务器已停止', window.status_label.text())
-
-    def test_a_taken_port_for_the_page_leaves_the_server_running(self):
-        window, web_port = self.window, _free_port()
-        with contextlib.closing(socket.socket()) as taken:
-            taken.bind(('127.0.0.1', web_port))
-            taken.listen(1)
-            self._ports(web_port)
-            with patch('main.server.QMessageBox.warning') as warning:
-                window.start_server()
-        self.assertEqual(warning.call_count, 1)
-        self.assertIn('网页客户端未能在端口', warning.call_args[0][2])
-        self.assertTrue(window.server.isListening())      # the game server runs all the same
-        self.assertIsNone(window.web)
+            code, out = self._ended(['--web-port', str(taken.getsockname()[1]), '--web-host', '127.0.0.1'])
+        self.assertEqual(code, 1, out[-2000:])
+        self.assertIn('could not be served', out)
 
 
 class AnimationChannelTests(unittest.TestCase):

@@ -197,7 +197,7 @@ class Game:
 
     def ended_from_outside(self):
         """The battle was ended from outside its own thread (``force_end``: a window that
-        closed, a seat taken out, 停止服务器), which can be while that thread is in the middle
+        closed, a seat taken out, the server being stopped), which can be while that thread is in the middle
         of a turn.  From there the thread sends nothing more: the clients were told that it is
         over, and a line after the End is read by a client as the battle going on."""
         return self.ended_outside
@@ -496,7 +496,7 @@ class Game:
 
             if self.ended_from_outside():
                 # while the turn was being played (a window that closed, a seat taken out,
-                # 停止服务器): the battle is off the server since then (force_end), and
+                # the server being stopped): the battle is off the server since then (force_end), and
                 # counting it went on to look it up there: KeyError.
                 return
             self._count_win(win_loss)
