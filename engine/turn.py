@@ -88,7 +88,7 @@ from types import BuiltinFunctionType, FunctionType
 from lib.const import ActionType, logType
 from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
-from engine.observe import observe
+from engine.project import project
 from lib.functions import gen_z_move, mega_stones
 from main.env import Env
 from main.pokemon import Pokemon
@@ -257,7 +257,7 @@ OF_A_PLAYER = ('name', 'pid', 'pkms', 'pivot', 'alive', 'mega', 'log', 'env', 'g
 
 
 class _Shell(object):
-    """The game of a copy: what the engine, the log and what a seat sees of the battle (``engine.observe``)
+    """The game of a copy: what the engine, the log and what a seat is told of the battle (``engine.project``)
     touch of a ``Game``, tied to the copy's own objects.  Nothing is sent anywhere."""
 
     def __init__(self):
@@ -271,8 +271,9 @@ class _Shell(object):
         """A copy is shown to nobody: its log keeps no beats (``main/log.py``), so nothing comes here."""
 
     def get_state(self, pid):
-        """What seat ``pid`` sees of the copy: the dictionary ``engine/observe.py`` makes of it."""
-        return observe(self, pid)
+        """What seat ``pid`` is told of the copy (``engine.project.project``): the dictionary ``Game.get_state``
+        answers of a battle, the copy's log telling what was announced."""
+        return project(self, pid)
 
 
 

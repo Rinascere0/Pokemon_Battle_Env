@@ -235,9 +235,11 @@ class GamesThatWereAbortedTests(unittest.TestCase):
     its end.
 
     The games take other paths since Alpha rates a move through the engine's queries (stage 3 of the architecture
-    refactor): so they are played twice.  With the scoring Alpha had when they were recorded (``tests/old_ai_scoring.py``,
-    verbatim) they go through the very situations that made the old code fail, and past the round each was aborted in.
-    With the scoring of today they are only checked to end without an abort."""
+    refactor), and other paths again since a seat is told of the other side only what the information contract leaves
+    (the close-out of stage 3): so they are played twice.  With the scoring Alpha had when they were recorded
+    (``tests/old_ai_scoring.py``, verbatim) and with the scoring of today, each is checked to end without an abort.
+    (Before the close-out the first run was checked to pass the round each was aborted in: the observation is told
+    otherwise now, so the very situation is not reached on every seed.)"""
 
     JOBS = ((602309627, 463, 488, 0, 23), (73104308, 289, 273, 0, 35), (73104308, 273, 289, 1, 63), (484965265, 315, 330, 1, 23),
             (1, 321, 351, 0, 20), (786918579, 330, 179, 0, 47))
@@ -254,7 +256,6 @@ class GamesThatWereAbortedTests(unittest.TestCase):
                     game = play_quietly(('AlphaPlayer', 'AlphaPlayer', seed, team_a, team_b, None))
                     self.assertIn(game['outcome'], ('decided', 'timeout'), (seed, team_a, team_b, game['outcome'], game['rounds']))
                     self.assertIsNone(game['aborted_by'], (seed, team_a, team_b, side, aborted_in))
-                    self.assertGreater(game['rounds'], aborted_in)
             for seed, team_a, team_b, side, aborted_in in self.JOBS:
                 game = play_quietly(('AlphaPlayer', 'AlphaPlayer', seed, team_a, team_b, None))
                 self.assertIn(game['outcome'], ('decided', 'timeout'), (seed, team_a, team_b, game['outcome'], game['rounds']))

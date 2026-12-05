@@ -1,19 +1,26 @@
-"""What a seat sees of the battle (``engine/observe.py``): asked of the engine in one place, and it is what
-``Game.get_state`` always answered (stage 3b of the architecture refactor).
+"""What a seat sees of the battle (``engine/observe.py``): asked of the engine in one place (stage 3b of the
+architecture refactor).  It is the truth as the engine keeps it, cut to what a game shows of the other side.
 
 Run from the repository root::
 
     python -m unittest tests.test_engine_observe -v
 
+Since the close-out of stage 3 ``Game.get_state`` answers ``engine.project.project``: this answer with what the
+information contract tells otherwise rewritten (``docs/plans/INFORMATION_CONTRACT.md``; pinned by
+``tests/test_engine_project.py``, rule by rule and over whole battles).  ``observe`` stays as it was: it is what
+the projection is made of and what it is compared with.  So what this module holds of "what a seat sees" is asked
+of ``observe`` here (``_seen``), and of the call sites only where it says so.
+
 What it holds:
 
-* The way it was and the way it is agree.  Before this batch ``Game.get_state`` (``main/game.py``) held the
-  whole of it.  The way it was written is kept at the end of this file, verbatim.  At every stop of the twelve
-  battles of ``tests/test_engine_turn.py``, for both seats, and in situations made by hand, the old way and the
-  new way answer the same dictionary: the same keys in the same order, the same values, and the same lists and
-  dictionaries of the engine where there always were ones.  The shell of a copy answers the same.  The way it was
-  is kept verbatim but at two places: the stats and the weight, where pending issue 16 was fixed, and the other
-  side's place on the field and the copies, where pending issue 71 was fixed.
+* The way it was and the way it is agree.  Before stage 3b ``Game.get_state`` (``main/game.py``) held the whole
+  of it.  The way it was written is kept at the end of this file, verbatim.  At every stop of the twelve
+  battles of ``tests/test_engine_turn.py``, for both seats, and in situations made by hand, the old way and
+  ``observe`` answer the same dictionary: the same keys in the same order, the same values, and the same lists
+  and dictionaries of the engine where there always were ones.  The shell of a copy's ``get_state`` answers the
+  projection, as a battle's does.  The way it was is kept verbatim but at two places: the stats and the weight,
+  where pending issue 16 was fixed, and the other side's place on the field and the copies, where pending issue
+  71 was fixed.
 * The stats and the weight of its own Pokemon that a seat sees are what they are when the state is asked (the fix
   of pending issue 16): worked out by ``engine.queries.stats`` then, kept nowhere.  What a Pokemon keeps of them is
   as old as the last time the engine worked them out for it -- on the bench, the day it left the field.  The weight
@@ -25,12 +32,11 @@ What it holds:
 * What a seat sees, in examples: its own side whole, the other side as a game shows it (never its item, a move
   only once it used PP, an ability only once it was shown), the field, the round, who lost.
 * The keys of the answer are pinned.  A field added to what a seat sees fails the test until the list is changed
-  on purpose.  What the answer still gives that a game does not show -- the other side's volatile statuses and the
-  count of its status -- is named here and not changed: what is left of pending issue 71 is to be changed on its
-  own, as a change that is declared.
+  on purpose.  The truth gives whole what a game does not show -- the other side's volatile statuses and the count
+  of its status: what was left of pending issue 71, told otherwise by the projection since the close-out.
 * Asking changes nothing.
 * ``engine/observe.py`` imports the queries of the engine only, tells, draws or writes nothing; ``Game.get_state``
-  and the shell of a copy ask it and make nothing of the observation themselves.
+  and the shell of a copy ask ``engine.project.project`` and make nothing of the observation themselves.
 """
 import ast
 import io
@@ -68,18 +74,25 @@ def _shape(thing):
     return None
 
 
+def _seen(game, pid):
+    """The truth of ``observe`` of the battle ``game`` holds: what this module pins.  (``Game.get_state`` answers
+    ``engine.project.project``: this answer with what the information contract tells otherwise rewritten.)"""
+    return observe.observe(game, pid)
+
+
 def _asked(flow):
-    """Ask everything of the battle as it stands."""
+    """Ask everything of the battle as it stands: the call sites and the truth."""
     for pid in (0, 1):
         flow.game.get_state(pid)
+        _seen(flow.game, pid)
     copy = flow.clone()
     for pid in (0, 1):
         copy.game.get_state(pid)
-        observe.observe(copy.game, pid)
+        _seen(copy.game, pid)
 
 
 class TheWayItWasAndTheWayItIs(unittest.TestCase):
-    """``Game.get_state`` asks ``engine/observe.py``; what it answers is what it was, when the observation was
+    """``observe`` answers what ``Game.get_state`` answered before the close-out, when the observation was
     made in the game itself (the way it was is at the end of this file, its stats and weights as the fix of pending
     issue 16 has them, the other side's place on the field and the copies as the fix of pending issue 71 has them:
     everywhere else verbatim)."""
@@ -102,14 +115,14 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
                     flow.next_round()
                 stops += 1
                 for pid in (0, 1):
-                    was, is_ = _was_get_state(flow.game, pid), flow.game.get_state(pid)
+                    was, is_ = _was_get_state(flow.game, pid), _seen(flow.game, pid)
                     self.assertEqual(_shape(was), _shape(is_), (stops, pid))
                     self.assertEqual(was, is_, (stops, pid))
                     compared += 1
                 if stops % 3 == 0:
                     copy = flow.clone()
                     for pid in (0, 1):
-                        self.assertEqual(_was_get_state(copy.game, pid), copy.game.get_state(pid), (stops, pid))
+                        self.assertEqual(_was_get_state(copy.game, pid), _seen(copy.game, pid), (stops, pid))
                         copies += 1
                 flow_tests._submit(flow, plan)
         self.assertGreaterEqual(compared, 1200)
@@ -146,13 +159,13 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
                 foe = flow.players[1 - pid]
                 foe.get_pivot().pp[0] -= 1                      # the foe has used its first move
                 foe.get_pivot().ability_revealed = True
-                was, is_ = _was_get_state(flow.game, pid), flow.game.get_state(pid)
+                was, is_ = _was_get_state(flow.game, pid), _seen(flow.game, pid)
                 self.assertEqual(_shape(was), _shape(is_), name)
                 self.assertEqual(was, is_, name)
             flow.env.loser = flow.players[1].name
             for pid in (0, 1):
-                self.assertEqual(_was_get_state(flow.game, pid), flow.game.get_state(pid), name)
-                self.assertEqual(flow.game.get_state(pid)['loser'], flow.players[1].name)
+                self.assertEqual(_was_get_state(flow.game, pid), _seen(flow.game, pid), name)
+                self.assertEqual(flow.game.get_state(pid)['loser'], flow.players[1].name)   # the projection's too
 
     def test_the_types_and_the_masks_are_the_engine_s_own_and_the_rest_are_copies(self):
         """The types of a Pokemon and the masks are the engine's own, as they always were.  The stages and the
@@ -162,7 +175,7 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
         flow.env.slot_condition[1]['Wish'] = {'turn': 2, 'val': 10}
         for pid in (0, 1):
             player, foe = flow.players[pid], flow.players[1 - pid]
-            seen, was = flow.game.get_state(pid), _was_get_state(flow.game, pid)
+            seen, was = _seen(flow.game, pid), _was_get_state(flow.game, pid)
             for team, before, side in (('my_team', was['my_team'], player), ('foe_team', was['foe_team'], foe)):
                 for info, old, pkm in zip(seen[team]['pkms'], before['pkms'], side.pkms):
                     self.assertIs(info['type'], pkm.attr)
@@ -184,7 +197,7 @@ class TheWayItWasAndTheWayItIs(unittest.TestCase):
                 self.assertIs(was['my_team']['masks'][key], seen['my_team']['masks'][key])
             self.assertIs(seen['my_team']['masks']['switch'], player.get_pivot().can_switch)
         # the answer is a new dictionary every time: what a seat does to it is not what the next one sees
-        self.assertIsNot(flow.game.get_state(0), flow.game.get_state(0))
+        self.assertIsNot(_seen(flow.game, 0), _seen(flow.game, 0))
 
 
 class WhatASeatSees(unittest.TestCase):
@@ -197,7 +210,7 @@ class WhatASeatSees(unittest.TestCase):
 
     def test_its_own_side_whole_and_the_other_as_a_game_shows_it(self):
         flow, me, foe = self._in()
-        mine = flow.game.get_state(0)
+        mine = _seen(flow.game, 0)
         own = mine['my_team']['pkms'][0]
         self.assertEqual((own['name'], own['item'], own['ability'], own['hp'], own['maxhp'], own['is_pivot']),
                          (me.name, me.base_item, me.current_ability, me.HP, me.maxHP, True))
@@ -220,12 +233,12 @@ class WhatASeatSees(unittest.TestCase):
         foe.ability_revealed = True
         foe.pp[1] -= 1
         foe.HP = foe.HP * 3 // 4
-        seen = flow.game.get_state(0)['foe_team']['pkms'][0]
+        seen = _seen(flow.game, 0)['foe_team']['pkms'][0]
         self.assertEqual((seen['ability'], seen['hp_perc']), (foe.ability, round(foe.HP / foe.maxHP, 2)))
         self.assertEqual(seen['moves'][1], {'name': foe.moves[1], 'pp': foe.pp[1], 'maxpp': foe.maxpp[1]})
         self.assertEqual(seen['moves'][0], {'name': 'unrevealed'})
         self.assertEqual(seen['item'], 'unrevealed')
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
 
     def test_the_field_and_the_round(self):
         flow = query_tests._arranged({'field': {'weather': 'sunnyday', 'terrain': 'Electric', 'pseudo': ['trickroom']}})
@@ -236,7 +249,7 @@ class WhatASeatSees(unittest.TestCase):
         env.slot_condition[1]['heal'] = 2
         flow.game.Round = 7
         for pid in (0, 1):
-            seen = flow.game.get_state(pid)
+            seen = _seen(flow.game, pid)
             self.assertEqual(tuple(seen['env']), ('weather', 'terrain', 'slotcond', 'sidecond', 'pseudo_weather'))
             self.assertEqual(seen['env']['weather'], {'name': 'sunnyday', 'remain': 4})
             self.assertEqual(seen['env']['terrain'], {'name': 'Electric', 'remain': 3})
@@ -249,7 +262,7 @@ class WhatASeatSees(unittest.TestCase):
     def test_before_the_leads_are_chosen(self):
         env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)
         for pid in (0, 1):
-            seen = env.game.get_state(pid)
+            seen = _seen(env.game, pid)
             self.assertEqual((seen['my_team']['pivot'], seen['foe_team']['pivot']), (-1, -1))
             self.assertEqual([info['is_pivot'] for info in seen['my_team']['pkms']], [False] * 6)
             self.assertEqual(_was_get_state(env.game, pid), seen)
@@ -268,17 +281,17 @@ class WhatASeatSees(unittest.TestCase):
         flow = query_tests._arranged({})
         flow.players[1].pivot = 3
         for pid in (0, 1):
-            seen = flow.game.get_state(pid)
+            seen = _seen(flow.game, pid)
             mine, theirs = flow.players[pid].pivot, flow.players[1 - pid].pivot
             self.assertEqual((seen['my_team']['pivot'], seen['foe_team']['pivot']), (mine, theirs))
             self.assertEqual([info['is_pivot'] for info in seen['my_team']['pkms']], [place == mine for place in range(6)])
             self.assertEqual([info['is_pivot'] for info in seen['foe_team']['pkms']], [place == theirs for place in range(6)])
             self.assertEqual(_was_get_state(flow.game, pid), seen)
-        seen = flow.game.get_state(0)['foe_team']['pkms']
+        seen = _seen(flow.game, 0)['foe_team']['pkms']
         self.assertEqual(([info['is_pivot'] for info in seen].index(True), seen[3]['id'], seen[3]['belong']), (3, 3, 1))
         flow.players[0].pivot = 3                              # the same place on both sides: as it always came out
         for pid in (0, 1):
-            self.assertEqual(_was_get_state(flow.game, pid), flow.game.get_state(pid))
+            self.assertEqual(_was_get_state(flow.game, pid), _seen(flow.game, pid))
 
     def test_the_item_it_holds_not_the_one_in_force(self):
         """Of its own Pokemon a seat sees the item it holds (``base_item``), as it always was -- not the one the
@@ -289,8 +302,8 @@ class WhatASeatSees(unittest.TestCase):
         flow.env.pseudo_weather['magicroom'] = 1
         me.calc_stat(flow.env, foe)
         self.assertIsNone(me.item)                              # out of force: that is what the engine keeps
-        self.assertEqual(flow.game.get_state(0)['my_team']['pkms'][0]['item'], me.base_item)
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(flow.game.get_state(0)['my_team']['pkms'][0]['item'], me.base_item)   # told whole
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
         situations = (({'user': {'current_ability': 'Klutz'}}, 0, 'Leftovers'),
                       ({'user': {'vstatus': {'embargo': 1}}}, 0, 'Leftovers'),
                       ({'foe': {'item': 'Sitrus Berry', 'base_item': 'Sitrus Berry', 'current_ability': 'Unnerve'}}, 1,
@@ -300,7 +313,7 @@ class WhatASeatSees(unittest.TestCase):
             player = flow.players[seat]
             self.assertIsNone(player.get_pivot().item), spec       # the item is out of force there: the situation meant
             for pid in (0, 1):
-                seen = flow.game.get_state(pid)
+                seen = _seen(flow.game, pid)
                 self.assertEqual(seen['my_team']['pkms'][flow.players[pid].pivot]['item'], flow.players[pid].get_pivot().base_item,
                                  (spec, pid))
                 self.assertEqual(_was_get_state(flow.game, pid), seen, (spec, pid))
@@ -313,7 +326,7 @@ class WhatASeatSees(unittest.TestCase):
         self.assertTrue(me.can_switch)
         for can_switch in (False, True):
             me.can_switch = can_switch                          # as the end of a turn leaves it on a trapped Pokemon
-            seen = flow.game.get_state(0)
+            seen = _seen(flow.game, 0)
             self.assertIs(seen['my_team']['masks']['switch'], me.can_switch)
             self.assertEqual(_was_get_state(flow.game, 0), seen)
 
@@ -347,12 +360,12 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         self.assertEqual({stat: stage for stat, stage in me.stat_lv.items() if stage}, {})
         kept = self._kept(me)
         self.assertEqual(kept, (2 * me.stats['atk'], me.Def, me.Satk, me.Sdef, int(me.stats['spe'] * 2 / 3), me.weight))
-        seen = flow.game.get_state(0)['my_team']['pkms']
+        seen = _seen(flow.game, 0)['my_team']['pkms']
         self.assertEqual((seen[0]['is_pivot'], seen[1]['is_pivot']), (False, True))
         self.assertEqual(self._seen(seen[0]), (me.stats['atk'], me.Def, me.Satk, me.Sdef, me.stats['spe'], me.weight))
         self.assertEqual(kept[0] / seen[0]['atk'], 2)             # what it kept is twice what it has
         self.assertEqual(self._kept(me), kept)                    # asking kept nothing
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
 
     def test_the_one_on_the_field_after_a_move_against_an_unaware_pokemon(self):
         """``Utils.calc_dmg`` works the attacker's stats out without their boosts when the target is Unaware, and
@@ -362,7 +375,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         self.assertEqual(me.Atk, 2 * me.stats['atk'])
         me.calc_stat(flow.env, foe, raw=True)                    # as main/utils.py calc_dmg does for the attacker
         self.assertEqual(me.Atk, me.stats['atk'])                 # what the move left: without the boost ...
-        seen = flow.game.get_state(0)['my_team']['pkms'][0]
+        seen = _seen(flow.game, 0)['my_team']['pkms'][0]
         self.assertEqual((seen['atk'], seen['stat_lv']['atk']), (2 * me.stats['atk'], 2))
         self.assertEqual(me.Atk, me.stats['atk'])                 # ... and the state kept nothing
 
@@ -378,11 +391,11 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         burned.status = 'brn'
         self.assertEqual((swimmer.Spe, burned.Atk), (swimmer.stats['spe'], burned.stats['atk']))
         flow.env.weather = 'RainDance'
-        seen = flow.game.get_state(0)['my_team']['pkms']
+        seen = _seen(flow.game, 0)['my_team']['pkms']
         self.assertEqual((seen[1]['spe'], seen[2]['atk']), (2 * swimmer.stats['spe'], int(1.5 * burned.stats['atk'])))
         self.assertEqual((seen[1]['atk'], seen[2]['spe']), (swimmer.stats['atk'], burned.stats['spe']))
         self.assertEqual((swimmer.Spe, burned.Atk), (swimmer.stats['spe'], burned.stats['atk']))
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
 
     def test_an_ability_a_mold_breaker_would_see_through_is_in_force_for_its_own_seat(self):
         """Marvel Scale raises the defense of a Pokemon that has a status, and the damaging move of a Mold Breaker
@@ -395,11 +408,11 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
             pkm.current_ability = 'Marvel Scale'
             pkm.status = status
         self.assertEqual((on_bench.Def, on_field.Def), (on_bench.stats['def'], on_field.stats['def']))   # what they keep
-        seen = flow.game.get_state(0)['my_team']['pkms']
+        seen = _seen(flow.game, 0)['my_team']['pkms']
         for place, pkm in ((2, on_bench), (player.pivot, on_field)):
             self.assertEqual(seen[place]['def'], int(1.5 * pkm.stats['def']), place)
             self.assertEqual(self._seen(seen[place]), self._now(pkm, flow.env), place)
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
 
     def test_the_weight_of_a_pokemon_of_the_other_side(self):
         """A Ditto that transformed and then left the field is itself again as to what it weighs (``engine.mon.switch``
@@ -408,13 +421,13 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         flow = query_tests._arranged({})
         foe = flow.players[1].get_pivot()
         foe.weight = 52.0                                          # left by its last calc_stat, as another Pokemon
-        seen = flow.game.get_state(0)['foe_team']['pkms'][0]
+        seen = _seen(flow.game, 0)['foe_team']['pkms'][0]
         self.assertEqual(seen['weight'], foe.base_weight)
         foe.current_ability = 'Heavy Metal'
-        seen = flow.game.get_state(0)['foe_team']['pkms'][0]
+        seen = _seen(flow.game, 0)['foe_team']['pkms'][0]
         self.assertEqual(seen['weight'], 2 * foe.base_weight)
         self.assertEqual((seen['ability'], foe.weight), ('unrevealed', 52.0))
-        self.assertEqual(_was_get_state(flow.game, 0), flow.game.get_state(0))
+        self.assertEqual(_was_get_state(flow.game, 0), _seen(flow.game, 0))
 
     @quiet
     def test_at_every_stop_of_battles_of_many_mechanics(self):
@@ -437,7 +450,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
                 for pid in (0, 1):
                     player = flow.players[pid]
                     kept = [self._kept(pkm) for pkm in player.pkms]
-                    seen = flow.game.get_state(pid)['my_team']['pkms']
+                    seen = _seen(flow.game, pid)['my_team']['pkms']
                     for place, pkm in enumerate(player.pkms):
                         self.assertEqual(self._seen(seen[place]), self._now(pkm, flow.env), (stops, pid, place))
                         self.assertEqual(self._seen(seen[place]), kept[place], (stops, pid, place))
@@ -465,7 +478,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
                 for pid in (0, 1):
                     player = battle.players[pid]
                     kept = [self._kept(pkm) for pkm in player.pkms]
-                    seen = battle.game.get_state(pid)['my_team']['pkms']
+                    seen = _seen(battle.game, pid)['my_team']['pkms']
                     for place, pkm in enumerate(player.pkms):
                         self.assertEqual(self._seen(seen[place]), self._now(pkm, battle.game.env), (k, stops, pid, place))
                         if self._seen(seen[place]) != kept[place]:
@@ -512,7 +525,7 @@ class WhatTheStateHoldsIsTheSeatS(unittest.TestCase):
 
     def _copies(self, flow, pid, where):
         """Check the five copies of the state of the seat ``pid``; says how many containers were looked at."""
-        seen, count = flow.game.get_state(pid), 0
+        seen, count = _seen(flow.game, pid), 0
         for team, side in (('my_team', flow.players[pid]), ('foe_team', flow.players[1 - pid])):
             for info, pkm in zip(seen[team]['pkms'], side.pkms):
                 for key in ('stat_lv', 'vstatus'):
@@ -531,7 +544,7 @@ class WhatTheStateHoldsIsTheSeatS(unittest.TestCase):
         me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
         me.stat_lv['atk'], foe.vstatus['confusion'] = 2, 3
         before = flow_tests._picture(flow)
-        seen = flow.game.get_state(0)
+        seen = _seen(flow.game, 0)
         mine, theirs = seen['my_team']['pkms'], seen['foe_team']['pkms']
         mine[0]['stat_lv']['atk'] = -1                                  # what a caller might do to what it was handed
         mine[1]['vstatus']['confusion'] = 4
@@ -546,7 +559,7 @@ class WhatTheStateHoldsIsTheSeatS(unittest.TestCase):
         self.assertEqual(after, before, flow_tests._apart(before, after))
         self.assertEqual((me.stat_lv['atk'], foe.vstatus['confusion'], flow.env.slot_condition[1]['Wish']),
                          (2, 3, {'turn': 2, 'val': 10}))
-        again = flow.game.get_state(0)
+        again = _seen(flow.game, 0)
         self.assertEqual((again['my_team']['pkms'][0]['stat_lv']['atk'], again['my_team']['pkms'][1]['vstatus']['confusion'],
                           again['foe_team']['pkms'][0]['stat_lv']['atk'], again['foe_team']['pkms'][0]['vstatus']['confusion']),
                          (2, 0, 0, 3))
@@ -592,7 +605,7 @@ class WhatASeatSeesIsPinned(unittest.TestCase):
             foe = flow.players[1 - pid].get_pivot()
             foe.pp[0] -= 1
             foe.ability_revealed = True
-            seen = flow.game.get_state(pid)
+            seen = _seen(flow.game, pid)
             self.assertEqual(tuple(seen), ('round', 'my_team', 'foe_team', 'env', 'loser'))
             self.assertEqual(tuple(seen['my_team']), ('pkms', 'pivot', 'masks'))
             self.assertEqual(tuple(seen['foe_team']), ('pkms', 'pivot'))
@@ -712,16 +725,20 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
                                        ('queries', 'ability_in_force'), ('side', 'items')}, (fn.name, node.lineno))
 
     def test_the_game_and_the_shell_of_a_copy_make_nothing_of_it(self):
-        """``Game.get_state`` and ``_Shell.get_state`` ask ``observe`` and do nothing else: neither names what is
-        kept from a seat, which is written once, in ``engine/observe.py``."""
+        """``Game.get_state`` and ``_Shell.get_state`` ask ``project`` and do nothing else: neither names what is
+        kept from a seat, which is written once, in ``engine/observe.py`` and ``engine/project.py``."""
         game = open(os.path.join(ROOT, 'main/game.py'), encoding='utf-8').read()
         method = game[game.index('    def get_state(self, pid):\n'):]
         method = method[:method.index('\n\n', 1)].rstrip()
-        self.assertTrue(method.endswith('        return observe(self, pid)'), method)
+        self.assertTrue(method.endswith('        return project(self, pid)'), method)
         turn = open(os.path.join(ROOT, 'engine/turn.py'), encoding='utf-8').read()
         shell = turn[turn.index('    def get_state(self, pid):\n'):]
         shell = shell[:shell.index('\n\n', 1)].rstrip()
-        self.assertTrue(shell.endswith('        return observe(self, pid)'), shell)
+        self.assertTrue(shell.endswith('        return project(self, pid)'), shell)
+        battle = open(os.path.join(ROOT, 'engine/battle.py'), encoding='utf-8').read()
+        asked = battle[battle.index('    def observe(self, seat):\n'):]
+        asked = asked[:asked.index('\n\n', 1)].rstrip()
+        self.assertTrue(asked.endswith('        return project(self.game, seat)'), asked)   # the third call site
         self.assertNotIn('import', shell)
         self.assertNotIn("'unrevealed'", game)
         self.assertNotIn("'unrevealed'", turn)

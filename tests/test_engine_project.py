@@ -14,6 +14,7 @@ at all is ``tests/test_information_boundary.py``.
 """
 import fnmatch
 import os
+import random
 import sys
 import unittest
 
@@ -496,20 +497,21 @@ class WhatASeatIsTold(unittest.TestCase):
         env.side_condition[1]['reflect'] = 8
         flow.log.announced = _told((1, 'reflect'), after=2)
         self.assertEqual(env_of()['sidecond'][1]['reflect'], 3)
-        # what is public anyway is as it is; what a Wish will heal is not told
+        # what is public anyway is as it is; what the other side's Wish will heal is not told, the seat's own is
         env.side_condition[1]['tailwind'], env.side_condition[1]['spikes'] = 3, 2
         env.pseudo_weather['trickroom'] = 4
-        env.slot_condition[1]['Wish'] = {'turn': 2, 'val': 150.5}
+        env.slot_condition[1]['Wish'], env.slot_condition[0]['Wish'] = {'turn': 2, 'val': 150.5}, {'turn': 1, 'val': 70.0}
         flow.log.announced = Told()
         self.assertEqual(observe.observe(flow.game, 0)['env']['slotcond'][1]['Wish'], {'turn': 2, 'val': 150.5})
         truth, seen = observe.observe(flow.game, 0), project.project(flow.game, 0)   # the shape of the answer is
         truth['env']['slotcond'][1]['Wish'] = {'turn': 2}                              # the truth's, but for the one key
         self.assertEqual(_shape(seen), _shape(truth))                                  # the contract takes out
+        whole = ({'turn': 1, 'val': 70.0}, {'turn': 2, 'val': 150.5})                  # each seat's own Wish
         for pid in (0, 1):
             self.assertEqual((env_of(pid)['sidecond'][1]['tailwind'], env_of(pid)['sidecond'][1]['spikes']), (3, 2))
             self.assertEqual(env_of(pid)['pseudo_weather']['trickroom'], 4)
-            self.assertEqual(env_of(pid)['slotcond'][1]['Wish'], {'turn': 2})
-            self.assertIsNone(env_of(pid)['slotcond'][0]['Wish'])
+            self.assertEqual(env_of(pid)['slotcond'][1 - pid]['Wish'], {'turn': 2 - pid})   # the other side's: its rounds
+            self.assertEqual(env_of(pid)['slotcond'][pid]['Wish'], whole[pid])            # its own: whole
 
     @quiet
     def test_the_shape_of_the_answer_and_asking_changes_nothing(self):
@@ -552,6 +554,34 @@ class OverWholeBattles(unittest.TestCase):
             self.assertEqual(flow_tests._picture(flow), before)
         self.assertGreaterEqual(_over_the_battery(ask), 500)
         self.assertEqual(found, {'.foe_team.pkms[].item'})
+
+
+class TheCallSites(unittest.TestCase):
+    """``Game.get_state``, the shell of a copy's ``get_state`` and ``Battle.observe`` answer ``project``."""
+
+    @quiet
+    def test_over_whole_battles_the_game_and_a_copy_answer_the_projection(self):
+        def ask(flow):
+            copy = flow.clone()
+            for pid in (0, 1):
+                self.assertEqual(flow.game.get_state(pid), project.project(flow.game, pid), pid)
+                self.assertEqual(copy.game.get_state(pid), project.project(copy.game, pid), pid)
+        self.assertGreaterEqual(_over_the_battery(ask), 500)
+
+    @quiet
+    def test_the_training_environment_and_its_battle_answer_the_projection(self):
+        from ai.neural import BattleEnv, EnvPlayer
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
+        rng = random.Random(9)
+        asked = 0
+        while not env.done:
+            for pid in env.to_act:
+                told = project.project(env.game, pid)
+                self.assertEqual(env.state(pid), told, pid)
+                self.assertEqual(env.battle.observe(pid), told, pid)
+                asked += 1
+            env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
+        self.assertGreater(asked, 20)
 
 
 class TheMarkIsTheAnnouncement(unittest.TestCase):

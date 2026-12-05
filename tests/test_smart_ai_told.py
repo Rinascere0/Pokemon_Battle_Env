@@ -147,6 +147,28 @@ class ASubstituteToldAsAFlag(unittest.TestCase):
         self.assertEqual(self._spawned(40.0).vstatus['substitute'], 40.0)
 
 
+class AWishOfTheFoeToldByItsRounds(unittest.TestCase):
+
+    @quiet
+    def test_in_a_world_it_heals_half_of_what_the_foe_on_the_field_is_estimated_at(self):
+        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        _send_leads(game)
+        game.g.env.slot_condition[foe.pid]['Wish'] = {'turn': 1, 'val': 999}   # the wisher's half: the engine's
+        obs = project(game.g, smart.pid)
+        self.assertEqual(obs['env']['slotcond'][foe.pid]['Wish'], {'turn': 1})             # told by its rounds only
+        with contextlib.redirect_stdout(io.StringIO()), Sandbox() as box:
+            smart.ai.sandbox = box
+            ctx = smart.ai._new_context(side_of(smart), obs)
+            wish = ctx.env0.slot_condition[foe.pid]['Wish']
+            self.assertEqual((wish['turn'], wish['val']), (1, 0.5 * ctx.foe[ctx.foe_pivot].stats['hp']))
+            usable = [i for i in range(len(ctx.side.get_pivot().move_infos)) if obs['my_team']['masks']['move'][i]]
+            acts = smart.ai._my_actions(ctx, ctx.side, obs, usable)
+            move = ctx.foe[ctx.foe_pivot].moves[0]['move']
+            # the turn the Wish fires in is simulated: the engine reads the heal, and finds one
+            smart.ai._simulate(ctx, acts[0], 'move', move, None, 0.5, {}, box, -50.0)
+            self.assertEqual(smart.ai.engine_errors, 0)
+
+
 class TheItemAsTold(unittest.TestCase):
 
     @classmethod

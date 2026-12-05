@@ -24,8 +24,7 @@ Of a Pokemon of the other side:
 
 Of the field: what is left of a weather, a terrain or a screen is told as at most five less the rounds since it
 was announced, until five rounds are over -- whether the item that makes it last eight was there is not told
-before then -- and what is left after (it outlasted five rounds: so the item is public).  The number a Wish will
-heal is not told.  Everything else is as ``observe`` gives it: a side condition other than the three screens and
+before then -- and what is left after (it outlasted five rounds: so the item is public).  The number the other side's Wish will heal is not told (the seat's own Wish is told whole).  Everything else is as ``observe`` gives it: a side condition other than the three screens and
 a pseudo-weather last what their move or the engine fixes and are announced when they are set, so what is left
 of them is public.
 
@@ -215,17 +214,18 @@ def _tell_mon(info, pkm, key, foe, told):
             slot['pp'] = 0
 
 
-def _tell_field(field, told):
-    """Rewrite in ``field`` (``observe.field_of``) what the contract tells otherwise."""
+def _tell_field(field, told, pid):
+    """Rewrite in ``field`` (``observe.field_of``) what the contract tells otherwise; ``pid`` is the seat asked: what
+    is told otherwise is of the other side (its Wish) and of what both count in the open."""
     now = 0 if told is None else told.rounds
     field['weather']['remain'] = _left_of_field(field['weather']['remain'], None if told is None else told.weather, now)
     field['terrain']['remain'] = _left_of_field(field['terrain']['remain'], None if told is None else told.terrain, now)
     for seat, side in enumerate(field['sidecond']):
         for wall in SCREENS:
             side[wall] = _left_of_field(side[wall], None if told is None else told.sides.get((seat, wall)), now)
-    for slot in field['slotcond']:
-        if slot.get('Wish') is not None:
-            slot['Wish'] = {'turn': slot['Wish']['turn']}     # what it will heal is the wisher's own to know
+    wish = field['slotcond'][1 - pid].get('Wish')
+    if wish is not None:
+        field['slotcond'][1 - pid]['Wish'] = {'turn': wish['turn']}   # what it will heal is the other side's to know
 
 
 def project(game, pid):
@@ -237,5 +237,5 @@ def project(game, pid):
     foe = game.players[1 - pid]
     for place, (info, pkm) in enumerate(zip(seen['foe_team']['pkms'], foe.pkms)):
         _tell_mon(info, pkm, (foe.pid, place), foe, told)
-    _tell_field(seen['env'], told)
+    _tell_field(seen['env'], told, pid)
     return seen

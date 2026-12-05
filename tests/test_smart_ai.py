@@ -1038,16 +1038,39 @@ class TheWorldOfADecision(unittest.TestCase):
 
     def _assert_the_same_world(self, player, obs):
         """The world of a decision as the AI makes it now is the one it used to make out of the live field and the live
-        side: the way it was is kept here as the reference."""
+        side: the way it was is kept here as the reference.  Since the information contract the field of the world is as
+        the observation tells of it: what is left of a weather, a terrain or a screen is never more than the truth, and
+        a Wish of the other side comes by its rounds, its heal hypothesised."""
         with contextlib.redirect_stdout(io.StringIO()), Sandbox() as box:
             box.rng = SeqRandom(0.3)
             sim = SimGame()
             was_field = clone_env(player.env, box)                     # the live field copied, the way it was ...
             was_me = clone_player(player, was_field, sim.log, sim)     # ... and the live side copied
             ctx = player.ai._new_context(side_of(player), obs)         # the way it is
+        screens = ('reflect', 'lightscreen', 'auroraveil')
         for name in vars(was_field):
-            if name not in ('_rng', '_outlet'):
-                self.assertEqual(vars(ctx.env0)[name], vars(was_field)[name], 'the field: %s' % name)
+            told, was = vars(ctx.env0)[name], vars(was_field)[name]
+            if name in ('_rng', '_outlet'):
+                continue
+            if name in ('weather_turn', 'terrain_turn'):
+                self.assertLessEqual(told, was, 'the field: %s' % name)
+            elif name == 'side_condition':
+                for side, was_side in zip(told, was):
+                    for key, value in was_side.items():
+                        if key in screens:
+                            self.assertLessEqual(side[key], value, 'the field: %s %s' % (name, key))
+                        else:
+                            self.assertEqual(side[key], value, 'the field: %s %s' % (name, key))
+            elif name == 'slot_condition':
+                for pid, (slot, was_slot) in enumerate(zip(told, was)):
+                    for key, value in was_slot.items():
+                        if key == 'Wish' and value is not None and pid != player.pid:
+                            self.assertEqual(slot['Wish']['turn'], value['turn'])    # the other side's: its rounds ...
+                            self.assertIn('val', slot['Wish'])                       # ... and a heal of the AI's own
+                        else:
+                            self.assertEqual(slot[key], value, 'the field: %s %s' % (name, key))
+            else:
+                self.assertEqual(told, was, 'the field: %s' % name)
         self.assertEqual([(pkm.pid, pkm.pkm_id) for pkm in ctx.side.pkms], [(pkm.pid, pkm.pkm_id) for pkm in was_me.pkms])
         for was, mine in zip(was_me.pkms, ctx.me0.pkms):
             for pkm in (was, mine):

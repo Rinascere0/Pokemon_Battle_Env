@@ -14,7 +14,9 @@ What the contract no longer tells is hypothesised, and said here:
 * a foe's substitute is told as a flag: in a world it has the quarter of the estimated maximum HP, as a new one has;
 * the item of a foe is what the observation says -- named since an announcement, or gone -- and the metagame prior
   only while nothing was told;
-* what is left of a weather, a terrain or a screen in a world is what the observation says: no extender is assumed.
+* what is left of a weather, a terrain or a screen in a world is what the observation says: no extender is assumed;
+* a Wish of the foe's side is told by its rounds only: in a world it heals half of the estimated maximum HP of the
+  Pokemon the foe has on the field (the engine gives it the wisher's half; the seat is not told who wished).
 """
 from lib.functions import gen_stats, pkm_to_key
 from ai.smart_ai import knowledge as kn
@@ -380,6 +382,9 @@ class Context:
         self.foe = [FoeMon(info, i, self.memory) for i, info in enumerate(obs['foe_team']['pkms'])]
         self.foe_pivot = obs['foe_team']['pivot']
         self.foe_weights = [[m['weight'] for m in f.moves] for f in self.foe]
+        wish = self.env0.slot_condition[1 - self.pid]['Wish']
+        if wish is not None and 'val' not in wish:     # told by its rounds only: what it will heal is hypothesised
+            wish['val'] = self.foe[self.foe_pivot].stats['hp'] * 0.5
         for f in self.foe:
             f.prepare(self.template)
         self.me0 = clone_player(side, self.env0, self.log, self.game)
