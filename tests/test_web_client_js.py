@@ -1586,7 +1586,8 @@ out.push([m.mirror, m.at(128, 224, 2), m.at(384, 96, 1), round(m.at(128, 96, 2))
 var r = FX.mapper([421, 144], [210, 265]);
 out.push([r.mirror, r.at(128, 224, 2), r.at(384, 96, 1), round(r.at(228, 224, 2))]);
 var p = FX.mapper([200, 200], [200, 200], true);
-out.push([p.mirror, p.at(128, 224, 2), p.at(384, 96, 1), p.at(384, 146, 3), p.at(0, 0, 4)]);
+out.push([p.mirror, p.at(128, 224, 2), p.at(384, 96, 1), p.at(384, 146, 3), p.at(0, 0, 4), p.at(138, 217, 3),
+           p.at(384, 96, 3, -2), p.at(128, 96, 3, -1)]);
 var stacked = FX.mapper([200, 200], [200, 100]);
 out.push([stacked.mirror, stacked.at(128, 224, 2), stacked.at(384, 96, 1)]);
 var s = FX.mapper([210, 265], [421, 144], false, function (x, y) { return [x * 1.25, y]; });
@@ -1600,22 +1601,304 @@ out.push([[0, 1, 2, 3, 4].map(function (f) { return FX.layer(0, f, my, foe); }),
           foc.map(function (f) { return FX.layer(2, f, my, foe); }),
           foc.map(function (f) { return FX.layer(3, f, my, foe); }),
           FX.layer(7, 1, undefined, undefined)]);
+out.push([FX.actors({clip: {id: 'oppmove:leafblade'}, user: 'foe', target: 'my'}),
+          FX.actors({clip: {id: 'move:leafblade'}, user: 'foe', target: 'my'}),
+          FX.actors({clip: {id: 'common:statup'}, user: 'my', target: null}),
+          FX.actors({clip: {id: 'oppmove:slackoff'}, user: 'foe', target: 'foe'})]);
 process.stdout.write(JSON.stringify(out));""")
         # the user's and the target's own places, and each on its own line between them (axis by axis, as
         # Essentials' transformPoint does it)
         self.assertEqual(got[0], [False, [210, 265], [421, 144], [210, 144], [421, 265], [315.5, 204.5]])
         # the other way round: what goes to the right goes to the left, and the cels are mirrored
         self.assertEqual(got[1], [True, [421, 144], [210, 265], [338.578125, 144]])
-        self.assertEqual(got[2], [False, [200, 200], [200, 200], [200, 250], [0, 0]])   # one Pokémon is both
+        # one Pokémon is both: a Pokémon's cel keeps its distance from its own slot (whatever it was made for), a
+        # picture focused on the target from the target's slot, any other from the user's (a glow drawn on the user
+        # for "the two of them" lies on it, not a screen away)
+        self.assertEqual(got[2], [False, [200, 200], [200, 200], [456, 122], [0, 0], [210, 193], [200, 200], [200, 72]])
         # one above the other (a phone): the line keeps some length, or the screen of the clip would fold up
         self.assertEqual(got[3], [False, [200, 200], [264, 100]])
         self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
-        self.assertEqual(got[5], [False, [300, 250], [300, 300], [300, 250]])
+        self.assertEqual(got[5], [False, [300, 250], [556, 172], [300, 250]])
         self.assertEqual(got[6], [1.8, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.8])  # 1.8 times, or as the zone has room
+        # whose Pokémon a clip's two cels stand for: the step's user and target, the other way round for an
+        # OppMove clip (made for the other side's using the move)
+        self.assertEqual(got[8], [['my', 'foe'], ['foe', 'my'], ['my', 'my'], ['foe', 'foe']])
         # behind everything; in front of everything; just behind the Pokémon it is focused on (the target's
         # z less one, the user's, or between the two); just in front of it
         self.assertEqual(got[7], [[10, 10, 10, 10, 10], [80, 80, 80, 80], [44, 49, 20, 20],
                                   [46, 51, 80, 80], 80])
+
+    def test_a_picture_put_out_is_drawn_alone(self):
+        """Two Pokémon shown between whole numbers of pixels (each pixel put out twice and then shrunk a little)
+        are each drawn from the pixels put out for them alone.  (The Pokémon put out shared one canvas, and only
+        what was put out last was cleared before it was put there: a Pokémon put out after a bigger one carried
+        the rest of that one's pixels beside its own.  So the other side's Pokémon stood at this side's place
+        too from the moment it came out, and after a clip that showed a Pokémon many times its size a giant
+        copy of it stayed on the field.)"""
+        got = _run_fx({}, """
+function noop() {}
+function context() {                        // a canvas's context as the page uses it to put a picture out
+  return {globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: true,
+          setTransform: noop, save: noop, restore: noop, translate: noop, scale: noop, rotate: noop,
+          getTransform: function () { return {d: 1}; }, clearRect: noop};
+}
+function canvas() {                         // keeps, pixel by pixel, which picture was last drawn on it
+  var size = [0, 0], c = {pixels: {}}, ctx = context();
+  ['width', 'height'].forEach(function (name, i) {      // made another size: empty, as a browser's canvas is
+    Object.defineProperty(c, name, {get: function () { return size[i]; }, set: function (v) { size[i] = v; c.pixels = {}; }});
+  });
+  ctx.clearRect = function (x, y, w, h) {
+    Object.keys(c.pixels).forEach(function (k) {
+      var p = k.split(',');
+      if (+p[0] >= x && +p[0] < x + w && +p[1] >= y && +p[1] < y + h) delete c.pixels[k];
+    });
+  };
+  ctx.drawImage = function (pic, x, y, w, h) {      // a picture put out on it, nearest
+    for (var py = 0; py < h; py++) {
+      for (var px = 0; px < w; px++) {
+        var tag = pic.pixels[Math.floor(px * pic.width / w) + ',' + Math.floor(py * pic.height / h)];
+        if (tag) c.pixels[(x + px) + ',' + (y + py)] = tag;
+      }
+    }
+  };
+  ctx.putImageData = function (img, x, y) {
+    for (var i = 3; i < img.data.length; i += 4) {
+      if (img.data[i]) c.pixels[((i - 3) / 4 % img.width) + ',' + Math.floor((i - 3) / 4 / img.width)] = img.data.tag;
+    }
+  };
+  c.getContext = function () { return ctx; };
+  return c;
+}
+globalThis.document = {createElement: function () { return canvas(); }};
+globalThis.ImageData = function (data, w, h) { this.data = data; this.width = w; this.height = h; };
+function sprite(tag, w, h) {
+  var data = new Uint8ClampedArray(w * h * 4), i;
+  for (i = 3; i < data.length; i += 4) data[i] = 255;      // every pixel opaque
+  data.tag = tag;
+  return {width: w, height: h, ends: [100], frames: [data], pictures: [], shades: {}};
+}
+var stage = Object.create(FX.Stage.prototype), drawn = [];
+stage.holder = {width: 600, height: 370}; stage.dpr = 1; stage.origin = [0, 0]; stage.backdrop = null;
+stage.layers = []; stage.blows = []; stage.tints = {}; stage.w = 600; stage.h = 370; stage.speed = 1;
+stage.on = false; stage.handle = null;
+stage.sides = {foe: {name: 'foe', z: 45, sprite: sprite('foe', 8, 5), place: [421, 144], scale: 1.8, started: 0, gone: false},
+               my: {name: 'my', z: 50, sprite: sprite('my', 4, 3), place: [210, 265], scale: 1.8, started: 0, gone: false}};
+stage.ctx = context();
+stage.ctx.drawImage = function (pic, sx, sy, sw, sh) {     // what the stage is asked to draw, and of what
+  if (arguments.length === 3) { sx = 0; sy = 0; sw = pic.width; sh = pic.height; }
+  var tags = {};
+  Object.keys(pic.pixels).forEach(function (k) {
+    var p = k.split(',');
+    if (+p[0] >= sx && +p[0] < sx + sw && +p[1] >= sy && +p[1] < sy + sh) tags[pic.pixels[k]] = true;
+  });
+  drawn.push([Object.keys(tags).sort(), sx, sy, sw, sh]);
+};
+stage.frame = function (now) {                            // the stage's own frame, and what it asked to draw
+  drawn = [];
+  FX.Stage.prototype.frame.call(this, now);
+  return drawn;
+};
+var frames = [stage.frame(1000)];                         // both as they rest
+stage.sides.foe.sprite = sprite('foe', 12, 3);            // the other side's is now wider and flatter
+frames.push(stage.frame(1050));
+stage.sides.my.sprite = sprite('my', 20, 2);              // and mine wider than any before it
+frames.push(stage.frame(1100));
+process.stdout.write(JSON.stringify(frames));""")
+        self.assertEqual(got, [                        # a frame: the other side's Pokémon, then the player's
+            [[['foe'], 0, 0, 16, 10], [['my'], 0, 0, 8, 6]],           # each from its own pixels, put out twice
+            [[['foe'], 0, 0, 24, 6], [['my'], 0, 0, 8, 6]],           # beside what was put out before it: nothing
+            [[['foe'], 0, 0, 24, 6], [['my'], 0, 0, 40, 4]]])
+
+    def test_a_clip_made_for_the_other_side_s_move_is_played_with_the_two_the_other_way_round(self):
+        """The other side uses Leaf Blade.  The clip the catalog has for that is ``oppmove:leafblade``, made for
+        the case: its leaves start by its target's place and fly to its user's, and Essentials plays it as it was
+        made with the two Pokémon exchanged and nothing mirrored.  So its cel of the user is the player's
+        Pokémon and its cel of the target the other side's.  (It was played as a ``Move`` clip is when the other
+        side uses it -- its user's place was the other side's Pokémon, everything mirrored -- and the leaves flew
+        from the player's Pokémon to the other side's.)  A ``Move`` clip the other side uses is played as
+        before: mirrored, from the other side's Pokémon."""
+        got = _run_fx({}, """
+function noop() {}
+function context(out) {                    // keeps where the painter is: where and how a picture is drawn
+  var m = [1, 0, 0, 1, 0, 0], stack = [];
+  function mul(b) {
+    var a = m;
+    m = [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+         a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  }
+  return {globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: true,
+          setTransform: function (a, b, c, d, e, f) { m = [a, b, c, d, e, f]; },
+          save: function () { stack.push(m); }, restore: function () { m = stack.pop(); },
+          translate: function (x, y) { mul([1, 0, 0, 1, x, y]); },
+          scale: function (x, y) { mul([x, 0, 0, y, 0, 0]); },
+          rotate: function (a) { mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]); },
+          getTransform: function () { return {d: m[3]}; }, clearRect: noop,
+          drawImage: function (pic) {                         // what, where it is centred, and mirrored
+            out.push([pic.kind, Math.round(m[4] * 100) / 100, Math.round(m[5] * 100) / 100, m[0] < 0]);
+          }};
+}
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: noop}; }};
+}};
+globalThis.ImageData = function (data) { this.data = data; };
+globalThis.performance = {now: function () { return 1000; }};
+var picture = function (kind) { return {kind: kind, width: 96, height: 96}; };
+var sprite = function (kind) { return {width: 96, height: 96, ends: [100], pictures: [picture(kind)], shades: {}}; };
+var stage = Object.create(FX.Stage.prototype), out = [];
+stage.ctx = context(out); stage.holder = {width: 600, height: 370}; stage.dpr = 1; stage.origin = [0, 0]; stage.backdrop = null;
+stage.layers = []; stage.blows = []; stage.tints = {}; stage.calm = false; stage.speed = 1; stage.w = 512; stage.h = 384;
+stage.sides = {my: {name: 'my', z: 50, sprite: sprite('mine'), place: [128, 224], scale: 1, started: 0, gone: false},
+               foe: {name: 'foe', z: 45, sprite: sprite('theirs'), place: [384, 96], scale: 1, started: 0, gone: false}};
+var cel = function (pattern, x, y, focus) {
+  var c = [], i;
+  for (i = 0; i < 27; i++) c.push(0);
+  c[0] = x; c[1] = y; c[2] = c[11] = 100; c[6] = 1; c[7] = pattern; c[8] = 255; c[25] = 1; c[26] = focus;
+  return c;
+};
+var frames = [[cel(-1, 128, 224, 2), cel(-2, 384, 96, 1), cel(36, 300, 150, 1)]];   // the user's, the target's, a leaf between
+var clip = function (id) {
+  return {id: id, n: 1, actors: {'-1': true, '-2': true}, cues: [],
+          cells: {36: {picture: picture('leaf'), left: 96, top: 96, shades: {}}},
+          planes: [{bg: {picture: null, colour: [0, 0, 0, 0], colourOpacity: 0}, fg: {picture: null, colour: [0, 0, 0, 0], colourOpacity: 0}}],
+          frames: frames};
+};
+function play(id, user, target) {
+  out.length = 0;
+  stage.play({clip: clip(id), user: user, target: target, same: user === target, length: 50});
+  stage.frame(1010);
+  var got = out.slice();                                  // in the order drawn (by z)
+  out.length = 0;
+  stage.frame(1060);                                      // the step is over: both as they rest
+  return got.concat([out.map(function (r) { return r[0]; })]);
+}
+process.stdout.write(JSON.stringify([play('oppmove:leafblade', 'foe', 'my'), play('move:leafblade', 'foe', 'my'),
+                                     play('move:leafblade', 'my', 'foe')]));""")
+        # the field is here the clip's own screen (the two places are its two slots): what is drawn, where it is
+        # centred and whether it is mirrored -- the other side's Pokémon, the player's, the leaf
+        as_made = [['theirs', 384, 96, False], ['mine', 128, 224, False], ['leaf', 300, 150, False], ['theirs', 'mine']]
+        self.assertEqual(got[0], as_made)                  # the other side uses it: the OppMove clip, as it was made
+        self.assertEqual(got[1], [['theirs', 384, 96, False], ['mine', 128, 224, False], ['leaf', 212, 170, True], ['theirs', 'mine']])
+        self.assertEqual(got[2], as_made)                  # the player uses it: the Move clip
+
+    def test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says(self):
+        """A move the Pokémon makes on itself (Calm Mind, Slack Off) and a common animation are played on that one
+        Pokémon: its two cels -- the user's and the target's -- are the one sprite's.  (Before, such a clip posed the
+        other side's Pokémon too: a Slack Off made the other side yawn.)  As in Essentials' player, which sets the one
+        sprite cel by cel, the last of its cels in a frame says how it is shown and no second copy is drawn (Calm
+        Mind's frames hold the Pokémon twice more), and each cel keeps its distance from the slot it was made for: a
+        glow made for "the two of them" lies by the Pokémon, not a screen away.  The desktop window does the same
+        (``tests/test_ui_fx.py``)."""
+        got = _run_fx({}, """
+function noop() {}
+function context(out) {                    // keeps where the painter is: where and how a picture is drawn
+  var m = [1, 0, 0, 1, 0, 0], stack = [];
+  function mul(b) {
+    var a = m;
+    m = [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+         a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  }
+  return {globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: true,
+          setTransform: function (a, b, c, d, e, f) { m = [a, b, c, d, e, f]; },
+          save: function () { stack.push(m); }, restore: function () { m = stack.pop(); },
+          translate: function (x, y) { mul([1, 0, 0, 1, x, y]); },
+          scale: function (x, y) { mul([x, 0, 0, y, 0, 0]); },
+          rotate: function (a) { mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]); },
+          getTransform: function () { return {d: m[3]}; }, clearRect: noop,
+          drawImage: function (pic) {
+            out.push([pic.kind, Math.round(m[4] * 100) / 100, Math.round(m[5] * 100) / 100, m[0] < 0]);
+          }};
+}
+globalThis.document = {createElement: function () {
+  var made = 0;
+  return {width: 0, height: 0, getContext: function () {
+    return {putImageData: noop, clearRect: noop, drawImage: noop};
+  }};
+}};
+globalThis.ImageData = function (data) { this.data = data; };
+globalThis.performance = {now: function () { return 1000; }};
+var picture = function (kind) { return {kind: kind, width: 96, height: 96}; };
+var sprite = function (kind) { return {width: 96, height: 96, ends: [100], pictures: [picture(kind)], shades: {}}; };
+var stage = Object.create(FX.Stage.prototype), out = [];
+stage.ctx = context(out); stage.holder = {width: 600, height: 370}; stage.dpr = 1; stage.origin = [0, 0]; stage.backdrop = null;
+stage.layers = []; stage.blows = []; stage.tints = {}; stage.calm = false; stage.speed = 1; stage.w = 512; stage.h = 384;
+stage.sides = {my: {name: 'my', z: 50, sprite: sprite('mine'), place: [128, 224], scale: 1, started: 0, gone: false},
+               foe: {name: 'foe', z: 45, sprite: sprite('theirs'), place: [384, 96], scale: 1, started: 0, gone: false}};
+var cel = function (pattern, x, y, focus) {
+  var c = [], i;
+  for (i = 0; i < 27; i++) c.push(0);
+  c[0] = x; c[1] = y; c[2] = c[11] = 100; c[6] = 1; c[7] = pattern; c[8] = 255; c[25] = 1; c[26] = focus;
+  return c;
+};
+var hidden = cel(-2, 384, 96, 1); hidden[6] = 0;
+var big = cel(-1, 128, 224, 2); big[2] = big[11] = 150;
+var frames = [[cel(-1, 128, 224, 2), cel(-2, 400, 110, 1), cel(36, 140, 200, 3)],   // both cels of it, a glow
+              [big, hidden],                                       // ... the last of them hides it
+              [cel(-2, 384, 96, 3)],                               // one cel, made for "the two of them"
+              [cel(36, 140, 200, 3)]];                              // no cel of it at all
+var clip = {id: 'move:calmmind', n: 4, actors: {'-1': true, '-2': true}, cues: [],
+            cells: {36: {picture: picture('glow'), left: 96, top: 96, shades: {}}},
+            planes: [], frames: frames};
+for (var f = 0; f < 4; f++) clip.planes.push({bg: {picture: null, colour: [0, 0, 0, 0], colourOpacity: 0},
+                                              fg: {picture: null, colour: [0, 0, 0, 0], colourOpacity: 0}});
+out.length = 0;
+stage.play({clip: clip, user: 'my', target: 'my', same: true, length: 200});
+var got = [];
+for (var k = 0; k < 4; k++) { out.length = 0; stage.frame(1000 + k * 50 + 10); got.push(out.slice()); }
+out.length = 0; stage.frame(1210); got.push(out.map(function (r) { return r[0]; }));
+process.stdout.write(JSON.stringify(got));""")
+        # the other side as it rests, then the player's Pokémon once -- as the last of its two cels says (the
+        # target's: its distance from the target's slot kept) -- and the glow by the user's slot
+        self.assertEqual(got[0], [['theirs', 384, 96, False], ['mine', 144, 238, False], ['glow', 140, 200, False]])
+        self.assertEqual(got[1], [['theirs', 384, 96, False]])                    # its last cel hides it: the one before is not drawn
+        self.assertEqual(got[2], [['theirs', 384, 96, False], ['mine', 128, 224, False]])      # by its own slot, whatever it was made for
+        self.assertEqual(got[3], [['theirs', 384, 96, False], ['glow', 140, 200, False]])      # a frame without a cel of it: not there
+        self.assertEqual(got[4], ['theirs', 'mine'])                              # the step over: both as they rest
+
+    def test_a_picture_that_is_mirrored_and_turned_is_mirrored_first(self):
+        """A cel that is mirrored and turned (as many of a clip's pictures are) is mirrored first and then turned, as
+        RGSS mirrors a sprite's bitmap and then turns the sprite.  (It was turned first and then mirrored: what the
+        picture showed pointing up and to the right pointed up and to the left, where a quarter turn to the other
+        way round has it point down.)  Said of where the picture's own right-hand side is shown pointing."""
+        got = _run_fx({}, """
+function noop() {}
+var m = [1, 0, 0, 1, 0, 0], stack = [], out = [];
+function mul(b) {
+  var a = m;
+  m = [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+       a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+}
+var ctx = {globalAlpha: 1, globalCompositeOperation: 'source-over', imageSmoothingEnabled: true,
+           save: function () { stack.push(m); }, restore: function () { m = stack.pop(); },
+           translate: function (x, y) { mul([1, 0, 0, 1, x, y]); }, scale: function (x, y) { mul([x, 0, 0, y, 0, 0]); },
+           rotate: function (a) { mul([Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]); },
+           getTransform: function () { return {d: m[3]}; },
+           drawImage: function () {                    // where the picture's own right (x = 1, y = 0) is shown pointing
+             out.push([Math.round(m[0] / 1.4 * 100) / 100, Math.round(m[1] / 1.4 * 100) / 100]);
+           }};
+globalThis.document = {createElement: function () {
+  return {width: 0, height: 0, getContext: function () { return {putImageData: noop}; }};
+}};
+var stage = Object.create(FX.Stage.prototype);
+stage.sides = {my: {place: [128, 224]}, foe: {place: [384, 96]}};
+var cel = function (angle, mirror) {
+  var c = [], i;
+  for (i = 0; i < 27; i++) c.push(0);
+  c[0] = 256; c[1] = 160; c[2] = c[11] = 100; c[3] = angle; c[4] = mirror; c[6] = 1; c[7] = 0; c[8] = 255; c[25] = 1; c[26] = 4;
+  return c;
+};
+var run = {clip: {id: 'move:x', cells: {0: {picture: {width: 96, height: 96}, left: 96, top: 96, shades: {}}}},
+           map: stage.mapping('my', 'foe', false)};
+[[0, 1], [90, 0], [-90, 0], [90, 1], [45, 1], [-30, 1]].forEach(function (c) {    // [turned by, mirrored]
+  var items = [];
+  stage.cel(items, cel(c[0], c[1]), run, 1000, {});
+  items[0].draw(ctx);
+});
+process.stdout.write(JSON.stringify(out));""")
+        c45, c30 = round(pow(2, 0.5) / 2, 2), round(pow(3, 0.5) / 2, 2)
+        # right is (1, 0) and up (0, -1): a turn is counter-clockwise on the screen.  Mirrored alone: pointing
+        # left.  Turned alone: up, and down the other way.  Mirrored and turned: left turned -- down by a quarter
+        # (it was up: the turn was taken first), down and to the left by an eighth, up and to the left by 30 degrees
+        self.assertEqual(got, [[-1, 0], [0, -1], [0, 1], [0, 1], [-c45, c45], [-c30, -0.5]])
 
     def test_the_pokemon_are_nine_tenths_of_what_they_were_and_stay_sharp(self):
         # the user found the Pokémon a little big at twice their pixels (2026-12-04): every one is shown at

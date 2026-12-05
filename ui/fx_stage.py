@@ -125,10 +125,13 @@ class Stage(QWidget):
     def place(self, name):
         return self.sides[name].place if name in self.sides else (self.w / 2, self.h / 2)
 
-    # how the animation's own screen lies on the field for a step played from ``user`` on ``target``
+    # How the animation's own screen lies on the field for a step whose clip's two cels stand for ``user`` and
+    # ``target``; the mapping says which they are.
     def mapping(self, user, target, same):
-        return plan.mapper(self.place(user), self.place(target or user), same,
-                           lambda x, y: (x * self.w / 512, y * self.h / 384))
+        mapping = plan.mapper(self.place(user), self.place(target or user), same,
+                              lambda x, y: (x * self.w / 512, y * self.h / 384))
+        mapping.user, mapping.target = user, target or user
+        return mapping
 
     # ---- what is played --------------------------------------------------------------------------
 
@@ -142,7 +145,8 @@ class Stage(QWidget):
         run['speed'] = self.speed or 1
         run['shown'] = -1             # the clip's frame whose sounds were played to
         if run.get('clip'):
-            run['map'] = self.mapping(run.get('user'), run.get('target'), run.get('same'))
+            user, target = plan.actors(run['clip'], run.get('user'), run.get('target'))     # as its two cels stand for them
+            run['map'] = self.mapping(user, target, run.get('same'))
         self.run = run
         self.wake()
 
@@ -332,15 +336,23 @@ class Stage(QWidget):
                 run['shown'] = f
             planes = clip.planes[f]
             self.plane(lambda draw, what: add(0, draw, what), 'plane bg', planes['bg'])
-            for cel in clip.frames[f]:
+            # one Pokémon is both: its cels are the one sprite's, and the last of them in a frame says how it
+            # is shown there (as Essentials' player sets the one sprite cel by cel); the others are not drawn
+            last = -1
+            if run['map'].user == run['map'].target:
+                last = max((i for i, cel in enumerate(clip.frames[f]) if cel is not None and cel[plan.PATTERN] < 0),
+                           default=-1)
+            for i, cel in enumerate(clip.frames[f]):
+                if i != last and last >= 0 and cel is not None and cel[plan.PATTERN] < 0:
+                    continue
                 self.cel(items, cel, run, now, seen)
             # a Pokémon the clip draws is the clip's to draw, as it poses it; in a frame that does not draw it, it
             # is not there in that frame (never as it rests over what the clip poses: a jump, a dash, a Pokémon
             # the clip hides or fades)
-            if clip.actors.get(-1) and run.get('user') in self.sides:
-                seen[run['user']] = True
-            if clip.actors.get(-2) and run.get('target') in self.sides:
-                seen[run['target']] = True
+            if clip.actors.get(-1) and run['map'].user in self.sides:
+                seen[run['map'].user] = True
+            if clip.actors.get(-2) and run['map'].target in self.sides:
+                seen[run['map'].target] = True
         for layer in self.layers:
             self._layer_cels(items, layer, now)
         for name in ('foe', 'my'):
@@ -391,10 +403,10 @@ class Stage(QWidget):
             return
         sides = self.sides
         if pattern < 0:
-            side = sides.get(run.get('user') if pattern == -1 else run.get('target'))
+            side = sides.get(run['map'].user if pattern == -1 else run['map'].target)     # the Pokémon its cel stands for
             if side is None or side.sprite is None:
                 return
-            x, y = run['map'].at(cel[plan.X], cel[plan.Y], cel[plan.FOCUS])
+            x, y = run['map'].at(cel[plan.X], cel[plan.Y], cel[plan.FOCUS], pattern)
             index = frame_of(side, now)
             struck = self.struck_color(side.name, now)
             tint, pulled = plan.tone(cel), plan.color(cel)
@@ -417,7 +429,7 @@ class Stage(QWidget):
         x, y = run['map'].at(cel[plan.X], cel[plan.Y], cel[plan.FOCUS])
         tint, pulled = plan.tone(cel), plan.color(cel)
         picture = cell.picture.shade(tint, pulled) if tint or pulled else cell.picture
-        z = plan.layer(cel[plan.PRIORITY], cel[plan.FOCUS], sides.get(run.get('user')), sides.get(run.get('target')))
+        z = plan.layer(cel[plan.PRIORITY], cel[plan.FOCUS], sides.get(run['map'].user), sides.get(run['map'].target))
         zoom_x, zoom_y = plan.EFFECT_SCALE * cel[plan.ZOOMX] / 100, plan.EFFECT_SCALE * cel[plan.ZOOMY] / 100
         angle = cel[plan.ANGLE]
         mirror = bool(cel[plan.MIRROR]) != run['map'].mirror

@@ -238,8 +238,20 @@ class Mapping(object):
 
     def __init__(self, mirror, at, screen):
         self.mirror = mirror           # the user is to the right of the target: what goes from one to the other goes the other way
-        self.at = at                   # at(x, y, focus): where a cel of the clip stands
+        self.at = at                   # at(x, y, focus, pattern): where a cel of the clip stands (pattern: a Pokémon's cel)
         self.screen = screen           # screen(x, y): where a point of that screen lies (a cel focused on the screen)
+        self.user = None               # whose Pokémon the clip's cel of the user stands for, and its cel of the target
+        self.target = None             # (told by Stage.mapping: the step's two, the other way round for an OppMove clip)
+
+
+def actors(clip, user, target):
+    """The sides whose Pokémon the two cels of a clip stand for: its cel of the user and its cel of the target
+    (``clip``: the clip, or its id).  They are the step's ``user`` and ``target`` -- but not for an ``OppMove``
+    clip: that is made for the other side's using the move, and is played as it was made, the two the other
+    way round (as Essentials plays it): what it draws at its user's place lands on the Pokémon the move is used
+    on, and what it draws at its target's place is the Pokémon using it."""
+    other = str(getattr(clip, 'id', clip) or '').startswith('oppmove:')
+    return (target or user, user) if other else (user, target or user)
 
 
 def _identity(x, y):
@@ -248,12 +260,14 @@ def _identity(x, y):
 
 def mapper(user, target, home, screen=None):
     """``user`` and ``target`` are where the two Pokémon stand (their centres).  With ``home`` one Pokémon is both
-    the user and the target (a common animation): a cel focused on it keeps its distance from the slot it was
-    made for."""
+    the user and the target (a common animation, a move made on the user itself) every cel keeps its distance from
+    the slot it was made for: a Pokémon's cel (``pattern`` -1 the user's, -2 the target's) from its own slot, a
+    picture focused on the target from the target's and any other from the user's (what was made for "the two of
+    them" lies by the user too: a glow drawn on it is shown there, not a screen away)."""
     screen = screen or _identity
     if home:
-        def at(x, y, focus):
-            frm = USER if focus == 2 else TARGET        # what was made for "the two of them" lies on it too
+        def at(x, y, focus, pattern=None):
+            frm = (USER if pattern == -1 else TARGET) if pattern is not None and pattern < 0 else (TARGET if focus == 1 else USER)
             if focus == 4:
                 return screen(x, y)
             return (x + user[0] - frm[0], y + user[1] - frm[1])
@@ -264,7 +278,7 @@ def mapper(user, target, home, screen=None):
     sx = (dx if not abs(dx) < 64 else (-64 if dx < 0 else 64)) / (TARGET[0] - USER[0])
     sy = (dy if not abs(dy) < 32 else (-32 if dy < 0 else 32)) / (TARGET[1] - USER[1])
 
-    def at(x, y, focus):
+    def at(x, y, focus, pattern=None):                  # ``pattern``: of a Pokémon's cel, which slot is its own (a home play alone)
         if focus == 4:
             return screen(x, y)
         return (user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy)
