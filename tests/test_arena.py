@@ -95,7 +95,7 @@ class OneLoop(unittest.TestCase):
         tree = ast.parse(inspect.getsource(arena))
         called = {node.func.attr for node in ast.walk(tree)
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
-        for name in ('step_turn', 'check_switch', 'match_up', 'finish_turn', 'mainloop'):
+        for name in ('check_switch', 'match_up', 'finish_turn', 'mainloop'):
             self.assertNotIn(name, called, 'the arena drives the engine itself: ' + name)
 
     @quiet
@@ -244,7 +244,8 @@ class WhoStoppedIt(unittest.TestCase):
 
 class AsTheEngineTestsKnowIt(unittest.TestCase):
     """The tests of the engine build their battles through the arena's game
-    (``tests.test_smart_ai._two_teams``) and drive turns by hand: what they rely on is the arena's own."""
+    (``tests.test_smart_ai._two_teams``) and play their rounds through the flow
+    (``tests.battle_steps.round_of``): what they rely on is the arena's own."""
 
     @quiet
     def test_the_battle_has_no_generator_of_its_own_and_reports_as_every_game(self):
@@ -257,27 +258,6 @@ class AsTheEngineTestsKnowIt(unittest.TestCase):
         with _Pinned(0.5):
             self.assertEqual(game.g.env.rng.uniform(0, 1), 0.5)      # a pinned default is what it draws from
         self.assertIs(game.g.env.rng, random)
-
-    @quiet
-    def test_a_forced_switch_outside_a_step_is_the_seats_choice(self):
-        me = RandomPlayer()
-        game = arena.SyncGame([me, RandomPlayer()])
-        _teams(game, FODDER, FODDER)
-        game.start()
-        asked = []
-        original = me.gen_switch
-
-        def counting(switch_type):
-            asked.append(switch_type)
-            return original(switch_type)
-
-        me.gen_switch = counting
-        lead = me.pivot
-        game.g.call_switch(me)              # a test drives the engine by hand and the engine forces a switch
-        self.assertEqual(asked, [SwitchType.In_turn])
-        self.assertEqual(game.battle.trace[-1][0], 'in_turn')
-        self.assertNotEqual(me.pivot, lead)                     # the seat's choice came in
-        self.assertEqual(game.calls[0], 2)                      # the lead and this one, both timed
 
 
 class WithoutNumpy(unittest.TestCase):

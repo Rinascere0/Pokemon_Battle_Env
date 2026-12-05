@@ -21,6 +21,7 @@ if ROOT not in sys.path:
 
 from lib.const import ActionType                             # noqa: E402
 from main.env import Env                                     # noqa: E402
+from tests.battle_steps import round_of                      # noqa: E402
 from tests.test_smart_ai import _sheet, _two_teams, quiet    # noqa: E402
 
 
@@ -101,22 +102,22 @@ def _battle(sheet_a, sheet_b):
     return _two_teams(sheet_a, sheet_b).g
 
 
-def _turn(g, move_a, move_b):
-    """Both sides use the move with that name (one turn of ``Game.mainloop``).
+def _move_action(player, name):
+    """The action of the Pokemon on the field using the move with that name."""
+    pivot = player.get_pivot()
+    return {'type': ActionType.Common, 'item': pivot.move_infos[pivot.moves.index(name)]}
 
-    Returns the text lines of the turn.
+
+def _turn(g, move_a, move_b, serve=None):
+    """Both sides use the move with that name: one round of ``Game.mainloop``, played by the flow
+    (``tests.battle_steps.round_of``).  A switch the engine forces inside the round brings in the
+    Pokemon ``serve`` says.
+
+    Returns the text lines of the round.
     """
-    for player, name in zip(g.players, (move_a, move_b)):
-        pivot = player.get_pivot()
-        g.send(player.pid, {'type': ActionType.Common,
-                            'item': pivot.move_infos[pivot.moves.index(name)]})
     n = len(g.log.log_text)
     with contextlib.redirect_stdout(io.StringIO()):
-        g.utils.step_turn(g, g.env, g.round_players, g.moves)
-        g.reset_round()
-        g.env.step(g.players, g.log)
-        g.utils.finish_turn(g.env, g.players)
-    g.Round += 1
+        round_of(g, [_move_action(player, name) for player, name in zip(g.players, (move_a, move_b))], serve=serve)
     return [line.strip() for line in g.log.log_text[n:] if line.strip()]
 
 
@@ -317,12 +318,9 @@ METAGROSS_CLEAR_BODY = _mon('Metagross-Mega', 'Metagrossite', 'Clear Body',
                             ['Calm Mind', 'Zen Headbutt', 'Meteor Mash', 'Earthquake'])
 
 
-def _replaced_by_slot_1(g):
-    """Make forced / pivot switches bring in slot 1 (what ``Game.call_switch`` asks the player for)."""
-    def call_switch(player):
-        g.utils.check_switch(g.env, [player, g.players[1 - player.pid]],
-                             [{'type': ActionType.Switch, 'item': 1}, None], check=False)
-    g.call_switch = call_switch
+def _slot_1(player):
+    """A switch the engine forces, or a pivot move, brings in the Pokemon number 1 of the bench."""
+    return 1
 
 
 class AfterPivotTests(unittest.TestCase):
@@ -331,9 +329,8 @@ class AfterPivotTests(unittest.TestCase):
     @quiet
     def test_trace_copies_the_ability_mold_breaker_ignored(self):
         g = _battle(_team(AMPHAROS_MEGA, GARDEVOIR_TRACE), LATIAS_MEGA)
-        _replaced_by_slot_1(g)
         with _Pinned():
-            _turn(g, 'Volt Switch', 'Calm Mind')
+            _turn(g, 'Volt Switch', 'Calm Mind', serve=_slot_1)
         self.assertGreater(_lost(g), 0)                         # Levitate did not block it
         self.assertEqual((g.players[0].pivot, _pivot(g).ability), (1, 'Levitate'))
         self.assertEqual(g.players[0].pkms[1].current_ability, 'Levitate')   # what Trace copied
@@ -344,22 +341,19 @@ class AfterPivotTests(unittest.TestCase):
         _pivot(g).ability_revealed = True
         shown = []
 
-        def call_switch(player):               # the observation the switching player decides on
+        def serve(player):                     # the observation the switching player decides on
             shown.append(g.get_state(player.pid)['foe_team']['pkms'][g.players[1 - player.pid].pivot])
-            g.utils.check_switch(g.env, [player, g.players[1 - player.pid]],
-                                 [{'type': ActionType.Switch, 'item': 1}, None], check=False)
-        g.call_switch = call_switch
+            return 1
         with _Pinned():
-            _turn(g, 'Volt Switch', 'Calm Mind')
+            _turn(g, 'Volt Switch', 'Calm Mind', serve=serve)
         self.assertEqual([foe['ability'] for foe in shown], ['Levitate'])
 
     @quiet
     def test_intimidate_of_the_replacement_meets_clear_body(self):
         # Volt Switch: Mega Ampharos' move ignored Clear Body, Gyarados' Intimidate must not
         g = _battle(_team(AMPHAROS_MEGA, GYARADOS_INTIMIDATE), METAGROSS_CLEAR_BODY)
-        _replaced_by_slot_1(g)
         with _Pinned():
-            _turn(g, 'Volt Switch', 'Calm Mind')
+            _turn(g, 'Volt Switch', 'Calm Mind', serve=_slot_1)
         self.assertGreater(_lost(g), 0)
         self.assertEqual(g.players[0].pivot, 1)
         self.assertEqual(_pivot(g).stat_lv['atk'], 0)
@@ -372,9 +366,8 @@ class AfterPivotTests(unittest.TestCase):
         metagross = _mon('Metagross-Mega', 'Red Card', 'Clear Body',
                          ['Calm Mind', 'Zen Headbutt', 'Meteor Mash', 'Earthquake'])
         g = _battle(_team(excadrill, GYARADOS_INTIMIDATE), metagross)
-        _replaced_by_slot_1(g)
         with _Pinned():
-            _turn(g, 'Rock Slide', 'Calm Mind')
+            _turn(g, 'Rock Slide', 'Calm Mind', serve=_slot_1)
         self.assertGreater(_lost(g), 0)
         self.assertEqual(g.players[0].pivot, 1)
         self.assertEqual(_pivot(g).stat_lv['atk'], 0)
@@ -389,9 +382,8 @@ class SuctionCupsTests(unittest.TestCase):
         for ability, forced_out in (('Mold Breaker', True), ('Iron Fist', False)):
             g = _battle(_mon('Pangoro', 'Leftovers', ability, ['Circle Throw', 'Gunk Shot', 'Toxic', 'Drain Punch']),
                         octillery)
-            _replaced_by_slot_1(g)
             with _Pinned():
-                _turn(g, 'Circle Throw', 'Rest')
+                _turn(g, 'Circle Throw', 'Rest', serve=_slot_1)
             self.assertEqual(g.players[1].pivot == 1, forced_out, ability)
 
 

@@ -34,8 +34,7 @@ both go on the same way.  These hold:
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine calls nothing back for a switch: Emergency Exit is a request like the others,
   asked for where the engine is at rest (once the move is over, after the effects of the end of
-  the turn, after the switch that brought the Pokemon in), and that the drivers that wait play
-  the same turn as the flow does (``Utils.step_turn``);
+  the turn, after the switch that brought the Pokemon in);
 * the frames of a move that stopped inside another (a branch no game reaches); what goes on once a
   switch was made or declined (what follows the effect of a hit; the foe's move hits what came in;
   the ability is back when what follows raises);
@@ -1824,50 +1823,6 @@ class TheFramesOfANestedMove(unittest.TestCase):
         self.assertEqual(me.ability, 'Inner Focus')
 
 
-class TheDriversThatWait(unittest.TestCase):
-
-    @quiet
-    def test_step_turn_plays_the_turn_the_flow_plays(self):
-        """``Utils.step_turn`` answers the switches inside the turn itself (``game.call_switch``); the flow stopped
-        for it and was answered the same way: the same turn."""
-        waiting, stopped = _battle(TURNER, FODDER), _battle(TURNER, FODDER)
-        for flow in (waiting.flow, stopped.flow):
-            _submit(flow, Plan({}))
-        plan = Plan({0: ['U-turn'], 1: ['Splash']})
-        acts = dict((pid, plan.action(waiting.flow, pid)) for pid in (0, 1))
-        g = waiting.game
-        done, to_switch = g.utils.step_turn(g, g.env, list(g.players), [acts[0], acts[1]])
-        self.assertEqual((done, to_switch), (False, []))
-        flow = stopped.flow
-        flow.submit(dict((pid, dict(act)) for pid, act in acts.items()))
-        for _ in asking(flow):                                        # the first of the bench comes in, as above
-            if flow.pending.kind != IN_TURN:
-                break
-            flow.submit({0: {'type': ActionType.Switch, 'item': 1}})
-        g.env.step(g.players, g.log)                                   # what the driver that waits does after the turn
-        g.utils.finish_turn(g.env, g.players)
-        g.log.step_print()
-        g.Round += 1
-        g.log.add(event='round', val=g.Round)                         # and opens the next round, as the drivers do
-        self.assertEqual(_picture(waiting.flow, with_flow=False), _picture(flow, with_flow=False))
-        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.game.Round), (TURN, (0, 1), 2))
-
-    @quiet
-    def test_step_turn_serves_the_switch_of_emergency_exit_on_the_spot(self):
-        """A driver that waits answers it as it answers every switch inside a turn (``game.call_switch``): the
-        first of the bench comes in, in the turn ``step_turn`` plays through."""
-        waiting = _battle(SWEEPER, ESCAPER)
-        waiting.flow.env.rng = Steady()
-        _submit(waiting.flow, Plan({}))
-        golisopod = waiting.players[1].get_pivot()
-        golisopod.HP = golisopod.maxHP // 2 + 1
-        plan = Plan({0: ['Earthquake'], 1: ['Splash']})
-        acts = [plan.action(waiting.flow, pid) for pid in (0, 1)]
-        g = waiting.game
-        done, to_switch = g.utils.step_turn(g, g.env, list(g.players), acts)
-        self.assertEqual((done, to_switch), (False, []))
-        self.assertIsNot(g.players[1].get_pivot(), golisopod)         # it gave way, in the turn
-        self.assertEqual(g.players[1].pivot, 1)
 
 
 class ABattleTakenOverWhereItStands(unittest.TestCase):
@@ -1992,10 +1947,11 @@ class WrittenOnce(unittest.TestCase):
                                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)})
 
     def test_nothing_of_the_engine_calls_the_game_back_for_a_switch(self):
-        """Every switch is a request the flow stops for.  The one function of the engine's files that calls
-        ``call_switch`` is ``Utils.step_turn``: the shell by which a driver that waits (the simulations of the
-        strategy AI, the tests of the engine) serves the switches of a turn it plays through.  Emergency Exit,
-        the last call back, marks the Pokemon (``to_give_way``) and the flow asks."""
+        """Every switch is a request the flow stops for: no function of the engine's files calls ``call_switch``,
+        and neither the ``Game`` nor the game of a copy has one.  (``Utils.step_turn``, the shell by which a
+        driver that waited -- once the simulations of the strategy AI, last the tests of the engine -- served
+        the switches of a turn it played through, is gone.)  Emergency Exit, the last call back, marks the
+        Pokemon (``to_give_way``) and the flow asks."""
         asking = {}
         for path in ENGINE_FILES:
             for node in ast.walk(self._tree(path[:-3].replace('/', '.'))):
@@ -2003,10 +1959,11 @@ class WrittenOnce(unittest.TestCase):
                         isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                         and call.func.attr == 'call_switch' for call in ast.walk(node)):
                     asking.setdefault(path, []).append(node.name)
-        self.assertEqual(asking, {'main/utils.py': ['step_turn']})
+        self.assertEqual(asking, {})
         tree = self._tree('main.game')
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
         self.assertNotIn('call_switch', [method.name for method in game.body if isinstance(method, ast.FunctionDef)])
+        self.assertFalse(hasattr(turn_mod._Shell(), 'call_switch'))
         damage = next(node for node in ast.walk(self._tree('engine.mon'))
                       if isinstance(node, ast.FunctionDef) and node.name == 'damage')
         self.assertIn('to_give_way', {target.attr for target in ast.walk(damage)
@@ -2048,7 +2005,7 @@ class WrittenOnce(unittest.TestCase):
             self.assertTrue(hasattr(shell, name), 'the game of a copy lacks %r' % name)
 
 
-THE_TURNS = ('match_up', 'step_turn', 'check_switch', 'finish_turn', 'switch', 'switch_on', 'use_move', 'step',
+THE_TURNS = ('match_up', 'check_switch', 'finish_turn', 'switch', 'switch_on', 'use_move', 'step',
              'step_print')
 
 
@@ -2311,26 +2268,23 @@ class TheThreadedGame(unittest.TestCase):
 
 class AZMoveIsConvertedOnce(unittest.TestCase):
     """A player hands a Z move in as the move it is made from; the strategy AI's simulations hand theirs in
-    converted.  However an action comes to the flow, by ``submit`` or by ``play``, the Z move is played as the
-    Z move, once (a damaging one converted twice would be a harder move still), and the caller's action is not
-    rewritten."""
+    converted.  However the action comes to the flow (``submit``: the one way of every driver now), the Z move
+    is played as the Z move, once (a damaging one converted twice would be a harder move still), and the
+    caller's action is not rewritten."""
 
     @quiet
-    def test_by_submit_and_by_play_raw_or_converted(self):
+    def test_by_submit_raw_or_converted(self):
         flow = _battle(Z_USER, FODDER).flow
         _reach(flow, Plan({}), TURN)
         pivot = flow.players[0].get_pivot()                              # holds a Normalium Z
         foe = {'type': ActionType.Common, 'item': 1}
         assert flow.players[1].check_valid_action(foe)
 
-        def logged(how, action):
-            """The events of one turn: ``action`` for seat 0, by ``submit`` or by ``play``."""
+        def logged(action):
+            """The events of one turn: ``action`` for seat 0, by ``submit``."""
             other = flow.clone()
             tape = Tape(other)
-            if how == 'submit':
-                other.submit({0: dict(action), 1: dict(foe)})
-            else:
-                other.play([(other.players[0], dict(action)), (other.players[1], dict(foe))], lambda player: None)
+            other.submit({0: dict(action), 1: dict(foe)})
             return tape.read()
 
         def mine(events):
@@ -2346,13 +2300,12 @@ class AZMoveIsConvertedOnce(unittest.TestCase):
             move = pivot.move_infos[move_id]
             raw = {'type': ActionType.Z_Move, 'item': move}
             converted = {'type': ActionType.Z_Move, 'item': gen_z_move(move)}
-            ways = dict(((how, kind), logged(how, action)) for how in ('submit', 'play')
-                        for kind, action in (('raw', raw), ('converted', converted)))
-            for (how, kind), events in ways.items():
-                self.assertEqual(mine(events), [('zmove', 0)] + boost, (move['name'], how, kind))
-            self.assertEqual(len({repr(theirs(events)) for events in ways.values()}), 1, move['name'])   # one damage
-            self.assertEqual(bool(theirs(ways['submit', 'raw'])), not boost, move['name'])   # Tackle hits, Splash does not
-            plain = logged('submit', {'type': ActionType.Common, 'item': move})
+            ways = dict((kind, logged(action)) for kind, action in (('raw', raw), ('converted', converted)))
+            for kind, events in ways.items():
+                self.assertEqual(mine(events), [('zmove', 0)] + boost, (move['name'], kind))
+            self.assertEqual(repr(theirs(ways['raw'])), repr(theirs(ways['converted'])), move['name'])   # one damage
+            self.assertEqual(bool(theirs(ways['raw'])), not boost, move['name'])   # Tackle hits, Splash does not
+            plain = logged({'type': ActionType.Common, 'item': move})
             self.assertEqual(mine(plain), [], move['name'])                                 # no Z move without the Z
             self.assertEqual(bool(theirs(plain)), not boost, move['name'])
         self.assertIs(raw['item'], move)                                   # the caller's action is not rewritten

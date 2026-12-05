@@ -90,20 +90,6 @@ class Utils:
         # perform preparations after switching on, e.g. abilities
         self.switch_on(players, env)
 
-    def step_turn(self, game, env, players, moves):
-        """One turn of a battle, from what both sides chose to the end of the turn.
-
-        The turn is ``engine.turn.TurnFlow``'s (the one place the flow is written): this plays it
-        through and answers on the spot, with ``game.call_switch``, every switch the engine
-        forces inside it.  That is for the tests of the engine (the strategy AI's simulations
-        drive a flow of their own, a request at a time; ``BattleEnv`` and ``Game.mainloop`` drive
-        theirs the same way).  ``moves`` are as the players hand them in (a Z move is converted
-        by the flow).
-        Returns ``(done, to_switch)``: whether a side lost, and the players that have to send in
-        another Pokemon.
-        """
-        return TurnFlow(game, env, players, utils=self).play(
-            list(zip(players, moves)), lambda player: game.call_switch(player))
 
     # gen action masks for next turn
     # Q: Why not gen masks in 'end turn'?
