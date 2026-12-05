@@ -1,7 +1,7 @@
 """What a seat is told of the battle: ``observe`` under the information contract (stage 3, the close-out).
 
 ``observe(game, pid)`` (``engine/observe.py``) is the truth as the engine keeps it, cut to what a game shows of the
-other side.  ``project(game, pid)`` is that answer under the contract (``docs/plans/INFORMATION_CONTRACT.md``,
+other side.  ``project(game, pid)`` is that answer under the contract (``docs/INFORMATION_CONTRACT.md``,
 section 5): of the other side and of the field, only what the announcements, the visible effects and the public
 history determine.  It is ``observe``'s dictionary with some of its values written otherwise -- the same keys, in
 the same order, nothing added and nothing taken out -- and the seat's own side is told whole, as before.

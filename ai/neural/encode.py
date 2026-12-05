@@ -33,9 +33,9 @@ A seat is no longer told how long a foe sleeps, the count of its confusion or of
 left in its substitute, or its item before an announcement names it.  A network learns one meaning per input:
 fed a zero for a sleeping foe's turns or a quarter for a confusion of three, it would read them as "about to
 wake" and "one round of confusion left".  So the count that is not told is filled with the mean that feature
-had in the baseline records of the contract (``told_probe.py`` of the evidence; 926,154 decision points of
-4,200 games, the three records of the training environment's driver) while the status was on -- of the truth,
-of every Pokemon of the other side:
+had in three records of the engine's baseline (``engine/random``, ``engine/alpha`` and ``engine/beta``, made
+before the projection; 926,154 decision points of 4,200 games) while the status was on -- of the truth, of
+every Pokemon of the other side (the table is in ``docs/INFORMATION_CONTRACT.md``):
 
     sleep (a foe asleep, its turns not told)                               0.2535   29,612 points
     confusion                                                              0.4889    7,549

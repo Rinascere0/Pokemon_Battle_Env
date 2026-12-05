@@ -6,7 +6,7 @@ Run from the repository root::
     python -m unittest tests.test_engine_observe -v
 
 Since the close-out of stage 3 ``Game.get_state`` answers ``engine.project.project``: this answer with what the
-information contract tells otherwise rewritten (``docs/plans/INFORMATION_CONTRACT.md``; pinned by
+information contract tells otherwise rewritten (``docs/INFORMATION_CONTRACT.md``; pinned by
 ``tests/test_engine_project.py``, rule by rule and over whole battles).  ``observe`` stays as it was: it is what
 the projection is made of and what it is compared with.  So what this module holds of "what a seat sees" is asked
 of ``observe`` here (``_seen``), and of the call sites only where it says so.

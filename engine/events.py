@@ -48,7 +48,7 @@ of turns are simulated a second.
 What was announced is told once, here
 ------------------------------------
 What a seat may be told of the other side is what the announcements, the visible effects and the
-public history determine (``docs/plans/INFORMATION_CONTRACT.md``).  So the engine keeps, on a log
+public history determine (``docs/INFORMATION_CONTRACT.md``).  So the engine keeps, on a log
 that keeps events, what it told: ``log.announced`` (``engine.project.Told``) is told of every event a
 log takes, before the log is, as the records the log is given -- in which round, of which Pokemon, naming
 what (the field tells the ledger too when it counts a round down, ``Env.step``: that is its clock).  The
