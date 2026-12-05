@@ -16,6 +16,8 @@
     VOLATILE: '#ffcf7a',
     PLAIN: '#d8dce8',
     EMPTY: 'rgba(160, 166, 190, 0.45)',
+    // What a tag that brings no colour of its own is written on (a stat stage, a volatile status)
+    TAG_GROUND: 'rgba(14, 17, 27, 0.78)',
   };
   var COND_EMPTY_HTML = '<span style="color:' + C.EMPTY + '">—</span>';
 
@@ -117,9 +119,18 @@
     return plainToken(name, name, color);
   }
 
-  function tokensHtml(tokens) {
+  // The tokens as HTML.  `tagged`: each on a ground of its own, as the badges of a Pokémon on the
+  // field are -- a status condition in its colour, anything else on a dark tag -- and nothing
+  // around the row (it used to be one grey pill round all of them: _tokens_html(tagged=True)).
+  function tokensHtml(tokens, tagged) {
     var out = [];
-    for (var i = 0; i < tokens.length; i++) out.push(tokens[i].html);
+    for (var i = 0; i < tokens.length; i++) {
+      var html = tokens[i].html;
+      if (tagged && !/background-color/.test(html)) {
+        html = '<span style="background-color:' + C.TAG_GROUND + ';">&nbsp;' + html + '&nbsp;</span>';
+      }
+      out.push(html);
+    }
     return out.join('&nbsp;&nbsp;');
   }
 

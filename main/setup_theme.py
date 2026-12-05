@@ -112,7 +112,8 @@ def draw_icon(painter, kind, color, size):
     """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
     origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
     export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
-    chevrons_right, chevron_right."""
+    chevrons_right, chevron_right; the battle window's (ui/battle_widgets.py, ui/fx_player.py):
+    speed1, speed2, speed4, sparkle, sound, grip."""
     s = float(size)
     painter.setRenderHint(QPainter.Antialiasing, True)
     painter.setBrush(Qt.NoBrush)
@@ -205,6 +206,45 @@ def draw_icon(painter, kind, color, size):
             painter.drawPolyline(QPolygonF([point(x1 / 18, 4.8 / 18), point(x2 / 18, 9 / 18), point(x3 / 18, 13.2 / 18)]))
     elif kind == 'chevron_right':
         painter.drawPolyline(QPolygonF([point(7 / 18, 4.5 / 18), point(11.5 / 18, 9 / 18), point(7 / 18, 13.5 / 18)]))
+    # The battle window's (ui/battle_widgets.py, ui/fx_player.py), back on the 100-unit grid
+    elif kind in ('speed1', 'speed2', 'speed4'):      # play, fast-forward, faster: one to three triangles
+        width = {'speed1': 40.0, 'speed2': 26.0, 'speed4': 20.0}[kind]
+        lefts = {'speed1': (34.0,), 'speed2': (20.0, 54.0), 'speed4': (14.0, 41.0, 68.0)}[kind]
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        for left in lefts:
+            top = 26.0 if kind == 'speed1' else (30.0 if kind == 'speed2' else 33.0)
+            painter.drawPolygon(QPolygonF([point(left / 100, top / 100), point((left + width) / 100, 0.5),
+                                           point(left / 100, (100 - top) / 100)]))
+        painter.setBrush(Qt.NoBrush)
+    elif kind == 'sparkle':                           # the animation: a four-pointed star and a small one
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        painter.drawPolygon(QPolygonF([point(x / 100, y / 100) for x, y in (
+            (50, 12), (57.5, 42.5), (88, 50), (57.5, 57.5), (50, 88), (42.5, 57.5), (12, 50), (42.5, 42.5))]))
+        painter.drawPolygon(QPolygonF([point(x / 100, y / 100) for x, y in (
+            (76, 14), (79.5, 23.5), (89, 27), (79.5, 30.5), (76, 40), (72.5, 30.5), (63, 27), (72.5, 23.5))]))
+        painter.setBrush(Qt.NoBrush)
+    elif kind == 'sound':                             # a speaker and its two waves
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        painter.drawPolygon(QPolygonF([point(x / 100, y / 100) for x, y in (
+            (16, 38), (32, 38), (52, 20), (52, 80), (32, 62), (16, 62))]))
+        painter.setBrush(Qt.NoBrush)
+        pen.setWidthF(s * 0.09)
+        painter.setPen(pen)
+        painter.drawArc(QRectF(point(0.5, 0.38), point(0.74, 0.62)), 90 * 16, -180 * 16)
+        painter.drawArc(QRectF(point(0.48, 0.28), point(0.92, 0.72)), 90 * 16, -180 * 16)
+    elif kind == 'grip':                              # the handle of the battle menu: three upright bars
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        for x in (22, 44, 66):
+            painter.drawRoundedRect(QRectF(point(x / 100, 0.26), point((x + 12) / 100, 0.74)), s * 0.06, s * 0.06)
+        painter.setBrush(Qt.NoBrush)
     else:
         raise ValueError('unknown icon: %r' % (kind,))
 
@@ -567,6 +607,12 @@ def lobby_stylesheet():
     {root} QPushButton#NavButton:hover {{ background-color: {hover}; }}
     {root} QPushButton#NavButton:checked {{ color: #FFFFFF; background-color: {t('selected')}; font-weight: 600; }}
     {root} QPushButton#NavButton:focus {{ border-color: {accent}; }}
+    /* a row that can be closed keeps its words off the cross at its right end (NavItem.CLOSE_ROOM):
+       the battle's always, the replay's while its page is the one on */
+    {root} QPushButton#NavButton[cross="always"],
+    {root} QPushButton#NavButton[cross="checked"]:checked {{ padding-right: 42px; }}
+    {root} QPushButton#NavButton[cross="always"][rail="true"],
+    {root} QPushButton#NavButton[cross="checked"]:checked[rail="true"] {{ padding: 0; }}
     {root} QPushButton#CollapseButton {{
         color: {muted};
         background-color: transparent;
@@ -587,6 +633,8 @@ def lobby_stylesheet():
     {root} QLabel#HomeHint {{ color: {muted}; font-size: 14px; }}
     {root} QScrollArea#CenterPage {{ background: transparent; border: none; }}
     {root} QScrollArea#CenterPage > QWidget > QWidget {{ background: transparent; }}
+    {root} QScrollArea#BattlePage {{ background: transparent; border: none; }}
+    {root} QScrollArea#BattlePage > QWidget > QWidget {{ background: transparent; }}
     QScrollBar:vertical {{ background: transparent; width: {SCROLL_BAR_WIDTH}px; margin: 2px; }}
     QScrollBar::handle:vertical {{ background: #3B475C; border-radius: 3px; min-height: 28px; }}
     QScrollBar::handle:vertical:hover {{ background: #4C5C76; }}

@@ -33,6 +33,7 @@ try:
     import main.client as client_module
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
+    from ui.battle_widgets import ICON, icon_kind
     from ui.fx_player import Player
 except ImportError:
     raise unittest.SkipTest('PyQt5 is not installed')
@@ -52,7 +53,7 @@ def setUpModule():
     _TMP = tempfile.mkdtemp(prefix='pbe_fx_')
     os.makedirs(os.path.join(_TMP, 'replays'))
     os.makedirs(os.path.join(_TMP, 'no_assets', 'fx'))
-    _XDG = os.environ.get('XDG_CONFIG_HOME')            # the window's boxes keep their settings out of the way
+    _XDG = os.environ.get('XDG_CONFIG_HOME')            # the window's animation buttons keep their settings out of the way
     os.environ['XDG_CONFIG_HOME'] = os.path.join(_TMP, 'config')
 
 
@@ -743,13 +744,55 @@ class PlayerTests(unittest.TestCase):
 
     def test_the_speed_has_everything_come_sooner(self):
         self.player.set_speed(4)
-        self.assertEqual((self.player.speed, self.stage.speed, self.player.speed_box.currentIndex(), self.player.settings.value('speed', type=int)),
-                         (4, 4, 2, 4))
+        self.assertEqual((self.player.speed, self.stage.speed, icon_kind(self.player.speed_box), self.player.settings.value('speed', type=int)),
+                         (4, 4, 'speed4', 4))
         self._take()
         self._until(1087)
         self.assertEqual(self.window.shown, 0)
         self._until(1088)
         self.assertEqual(self.window.shown, 1)
+
+    def test_speed_is_one_button_that_goes_1_2_4_and_back(self):
+        """The Speed control is one icon button -- a filled triangle, two, three (``speed1``, ``speed2``, ``speed4``)
+        -- where it was a label and a drop-down list: a click plays at the next of the speeds and back at the
+        first, and the tip says what it plays at and what a click gives."""
+        box = self.player.speed_box
+        tip = 'Speed %d×. Click for %d×. How fast the battle is played with its animations.'
+        self.assertEqual((self.player.speed, icon_kind(box), box.isCheckable(), box.toolTip()), (1, 'speed1', False, tip % (1, 2)))
+        for speed, after in ((2, 4), (4, 1), (1, 2)):
+            box.click()
+            self.assertEqual((self.player.speed, self.stage.speed, icon_kind(box), self.player.settings.value('speed', type=int)),
+                             (speed, speed, 'speed%d' % speed, speed))
+            self.assertEqual(box.toolTip(), tip % (speed, after))
+
+    def test_animation_and_sound_are_two_switches_and_speed_is_greyed_while_nothing_is_animated(self):
+        """Animation and Sound are two square icon buttons a click switches, where they were two ticked boxes.
+        With the animations off there is nothing Speed could hasten: its button is greyed, and back with the
+        animations."""
+        player = self.player
+        anim, sound, speed = player.anim_box, player.sound_box, player.speed_box
+        self.assertEqual([button.objectName() for button in (anim, sound, speed)], ['FxAnimation', 'FxSound', 'FxSpeed'])
+        self.assertEqual([(icon_kind(button), button.isCheckable(), button.width(), button.height()) for button in (anim, sound, speed)],
+                         [('sparkle', True, ICON, ICON), ('sound', True, ICON, ICON), ('speed1', False, ICON, ICON)])
+        self.assertEqual((player.on, anim.isChecked(), sound.isChecked(), speed.isEnabled()), (True, True, True, True))
+        anim.click()
+        self.assertEqual((player.on, anim.isChecked(), sound.isChecked(), speed.isEnabled()), (False, False, False, False))
+        self.assertFalse(player.takes({'state': _state(True), 'log': 'x', 'action_required': None, 'beat': _beat()}))
+        anim.click()
+        self.assertEqual((player.on, anim.isChecked(), sound.isChecked(), speed.isEnabled()), (True, True, True, True))
+        sound.click()
+        self.assertEqual((player.on, player.sound.on, sound.isChecked(), anim.isChecked()), (True, False, False, True))
+        sound.click()
+        self.assertEqual((player.sound.on, sound.isChecked()), (True, True))
+
+    def test_the_three_buttons_stand_in_one_row_that_ends_with_the_moves(self):
+        """The row under the moves: Mega and Z-Move at its left, the three buttons at its right end, 26 pixels
+        square and 6 apart, their right edge the moves' (the window's own places are in
+        ``tests/test_ui_client.py``)."""
+        anim, sound, speed = self.player.anim_box, self.player.sound_box, self.player.speed_box
+        self.assertEqual([button.geometry().getRect() for button in (anim, sound, speed)],
+                         [(510, 598, ICON, ICON), (542, 598, ICON, ICON), (574, 598, ICON, ICON)])
+        self.assertEqual(speed.geometry().right(), 599)
 
     def test_a_message_that_is_no_beat_ends_the_beat_being_played(self):
         self._take()
@@ -806,17 +849,18 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(self.window.lines, ['Round 3', 'Theirs used Earthquake!', '(Mine lost 50% of its health!)', 'a line at the end', 'Mine fainted!'])
         self.assertEqual(self.window.shown, 0)
 
-    def test_the_boxes_follow_the_settings_and_say_what_cannot_be_done(self):
+    def test_the_buttons_follow_the_settings_and_say_what_cannot_be_done(self):
         clock = _Clock()
         player = _player(_Window(), clock, {'on': False, 'sound': False, 'speed': 2}, store=self.store)
-        self.assertEqual((player.on, player.speed, player.speed_box.currentText(), player.speed_box.currentIndex(), player.sound.on), (False, 2, '2×', 1, False))
+        self.assertEqual((player.on, player.speed, icon_kind(player.speed_box), player.sound.on), (False, 2, 'speed2', False))
         self.assertEqual((player.anim_box.isChecked(), player.sound_box.isChecked(), player.sound_box.isEnabled(), player.speed_box.isEnabled()), (False, False, False, False))
+        self.assertEqual(player.speed_box.toolTip(), 'Speed 2×. Click for 4×. How fast the battle is played with its animations.')
         player.anim_box.setChecked(True)
         self.assertEqual((player.on, player.sound_box.isChecked(), player.speed_box.isEnabled()), (True, False, True))
         player.sound_box.setChecked(True)
         self.assertEqual(player.sound.on, True)
-        player.speed_box.activated.emit(2)
-        self.assertEqual((player.speed, player.settings.value('speed', type=int)), (4, 4))
+        player.speed_box.click()
+        self.assertEqual((player.speed, player.settings.value('speed', type=int), icon_kind(player.speed_box)), (4, 4, 'speed4'))
         self.assertEqual((player.settings.value('on', type=bool), player.settings.value('sound', type=bool)), (True, True))
         online = _player(_Window(online=True), clock, store=self.store)
         self.assertEqual((online.usable, online.on, online.anim_box.isEnabled(), online.anim_box.toolTip()),

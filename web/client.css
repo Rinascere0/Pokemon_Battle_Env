@@ -48,10 +48,13 @@ button {
 img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows its tooltip, not a menu */
 .hidden { display: none !important; }
 
-/* ---- where the window stands: centred on the screen, as init_ui() puts it ------------ */
-#stage {
-  position: fixed;
-  left: 0; top: 0; right: 0; bottom: 0;
+/* ---- where the window stands: a page of the lobby (index.html), the window centred in it --- */
+/* The page is the third one of the lobby's main area, on while a battle or a replay is (lobby.js
+   show_page('battle')); app.js fit() scales the window down where the page is smaller than it. */
+.lb-pages > #stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -74,11 +77,56 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .region, .pkm-info, .hp-group { display: contents; }
 .region > *, .pkm-info > *, .hp-group > * { position: absolute; box-sizing: border-box; }
 
-/* ---- the five buttons of the left column -------------------------------------------- */
-/* QPushButton#ConnectBtn / #SurrenderBtn / #RematchBtn / #ReplayBtn / #LoadReplayBtn */
+/* ---- the menu of the battle: the drawer at the window's right edge (battle.js _menu_*) -----
+   The tab (#drawer_handle) is 18 x 88 on the right edge, upright in the middle of it (ui/battle_widgets.py
+   Drawer).  The pointer on the drawer shows the panel (#battle_menu: 156 wide, the buttons in a column):
+   it lies over the right part of the log.  A click on the tab pins it -- .menu-pinned on the window: the
+   panel stays and the log and the conditions are that much narrower (below, under "the log"); the pointer
+   leaving takes it away again (.menu-open off).  On a phone there is no hovering: the buttons are a row
+   and the tab is not there (the end of this file). */
+.drawer {
+  left: 1112px; top: 316px;
+  width: 18px; height: 88px;
+  z-index: 2;                                   /* over the log, which comes later in the page */
+}
+.drawer-handle {
+  position: absolute;
+  left: 0; top: 0;
+  width: 18px; height: 88px;
+  display: flex; align-items: center; justify-content: center;
+  color: #C3C8D6;
+  background-color: rgba(52, 56, 72, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0 9px 9px 0;
+}
+.drawer:hover .drawer-handle, .drawer-handle:focus-visible { color: #F4F6FC; }
+.menu-open .drawer-handle { border-radius: 0; border-right: 0; }
+.menu-pinned .drawer-handle { color: #FFFFFF; background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.19); }
+.drawer-panel {
+  position: absolute;
+  right: 18px; top: 50%;
+  width: 156px;
+  box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 11px 12px;                         /* its 1px edge counts: as high as the window's panel (Drawer.PAD) */
+  background-color: rgba(22, 24, 34, 0.99);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px 0 0 10px;
+  border-right: 0;
+  transform: translate(0, -50%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s, transform 0.12s, visibility 0.12s;
+}
+.menu-open .drawer-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -50%);
+}
+/* QPushButton#ConnectBtn / #SurrenderBtn / #RematchBtn / #ReplayBtn / #LoadReplayBtn: the panel's width less its padding */
 .action {
-  left: 10px;
-  width: 100px;
+  flex: none;
+  width: 132px;
   height: 34px;
   font-family: var(--ui);
   font-size: var(--pt-10);
@@ -87,26 +135,26 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   border-radius: 9px;
   padding: 6px 14px;
 }
-#connect_button { top: 388px; color: #f0f4ff; background-image: linear-gradient(#4a6cf0, #3558d6); border-color: rgba(255, 255, 255, 0.22); }
+#connect_button { color: #f0f4ff; background-image: linear-gradient(#4a6cf0, #3558d6); border-color: rgba(255, 255, 255, 0.22); }
 #connect_button:hover { background-image: linear-gradient(#5a7aff, #4568e8); border-color: rgba(255, 255, 255, 0.35); }
 #connect_button:active { background-image: none; background-color: #2f4cb8; }
 
-#surrender_button { top: 430px; color: #ffd0d0; background-color: rgba(180, 60, 70, 0.35); border-color: rgba(255, 120, 130, 0.45); }
+#surrender_button { color: #ffd0d0; background-color: rgba(180, 60, 70, 0.35); border-color: rgba(255, 120, 130, 0.45); }
 #surrender_button:hover:enabled { background-color: rgba(200, 70, 82, 0.5); border-color: rgba(255, 150, 160, 0.55); }
 #surrender_button:active:enabled { background-color: rgba(160, 50, 60, 0.55); }
 #surrender_button:disabled { color: rgba(255, 200, 200, 0.35); background-color: rgba(80, 45, 50, 0.35); border-color: rgba(255, 100, 110, 0.15); }
 
-#rematch_button { top: 472px; color: #dff7ee; background-color: rgba(50, 140, 110, 0.4); border-color: rgba(120, 220, 180, 0.45); }
+#rematch_button { color: #dff7ee; background-color: rgba(50, 140, 110, 0.4); border-color: rgba(120, 220, 180, 0.45); }
 #rematch_button:hover:enabled { background-color: rgba(60, 160, 125, 0.52); border-color: rgba(150, 235, 200, 0.55); }
 #rematch_button:active:enabled { background-color: rgba(40, 110, 88, 0.55); }
 #rematch_button:disabled { color: rgba(200, 230, 215, 0.3); background-color: rgba(45, 65, 58, 0.35); border-color: rgba(100, 160, 130, 0.12); }
 
-#replay_button { top: 514px; color: #e8ecff; background-color: rgba(90, 110, 200, 0.38); border-color: rgba(150, 170, 255, 0.42); }
+#replay_button { color: #e8ecff; background-color: rgba(90, 110, 200, 0.38); border-color: rgba(150, 170, 255, 0.42); }
 #replay_button:hover:enabled { background-color: rgba(105, 128, 220, 0.5); border-color: rgba(170, 190, 255, 0.55); }
 #replay_button:active:enabled { background-color: rgba(70, 88, 170, 0.52); }
 #replay_button:disabled { color: rgba(210, 220, 245, 0.3); background-color: rgba(45, 52, 80, 0.35); border-color: rgba(100, 120, 180, 0.15); }
 
-#load_replay_button { top: 552px; color: #fff4e8; background-color: rgba(200, 130, 55, 0.38); border-color: rgba(255, 190, 110, 0.45); }
+#load_replay_button { color: #fff4e8; background-color: rgba(200, 130, 55, 0.38); border-color: rgba(255, 190, 110, 0.45); }
 #load_replay_button:hover:enabled { background-color: rgba(220, 150, 70, 0.5); border-color: rgba(255, 210, 140, 0.55); }
 #load_replay_button:active:enabled { background-color: rgba(170, 100, 45, 0.52); }
 #load_replay_button:disabled { color: rgba(245, 225, 200, 0.3); background-color: rgba(70, 55, 40, 0.35); border-color: rgba(160, 120, 70, 0.15); }
@@ -191,7 +239,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #myPivotCaption { left: 90px; top: 160px; }
 #foePivotCaption { left: 350px; top: 40px; }
 
-/* QLabel#PkmBadges: a pill one row above the name, as wide as what it holds */
+/* QLabel#PkmBadges: a row of tags one row above the name, as wide as what it holds.  Each tag is on a
+   ground of its own (_pivot_tokens, format.js) -- a status condition in its colour, a stat stage or a
+   volatile on a dark tag -- and nothing is round the row.  What does not fit is elided on one dark pill
+   instead: .wrapped (QLabel#PkmBadges[wrapped="true"]). */
 .pkm-badges {
   height: 18px;
   color: #e6e9f2;
@@ -200,10 +251,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
-  background-color: rgba(10, 12, 22, 0.62);
+  background-color: transparent;
   border-radius: 8px;
-  padding: 0 6px;
+  padding: 0;
 }
+.pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }
 .pkm-badges span { font-weight: 600; }
 #myPivotBadges { left: 90px; top: 138px; }
 #foePivotBadges { left: 350px; top: 18px; }
@@ -263,16 +315,20 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .cond-caption { left: 12px; width: 46px; color: rgba(160, 166, 190, 0.85); font-family: var(--ui); font-size: var(--pt-8); font-weight: 700; }
 .cond-value { left: 62px; width: 432px; color: #d8dce8; font-family: var(--ui); font-size: var(--pt-9); white-space: nowrap; overflow: hidden; }
 .cond-value span { font-weight: 600; }
+/* the menu of the battle is pinned (.menu-pinned, under "the menu of the battle"): the log and the conditions
+   are the drawer's 174 px narrower */
+.menu-pinned .battle-log, .menu-pinned .cond-panel { width: 332px; }
+.menu-pinned .cond-value { width: 258px; }
 
 /* ---- the move buttons: _qss_move_idle(), _qss_move_typed(), _qss_move_chosen() -------- */
 .move {
-  width: 208px; height: 84px;
+  width: 289px; height: 98px;
   display: flex; flex-direction: column; justify-content: center;
   font-family: var(--mono);
-  font-size: var(--pt-11);
+  font-size: var(--pt-12);
   white-space: pre;
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 14px;
+  padding: 12px 16px;
 }
 .move.idle { background-color: rgba(52, 56, 72, 0.92); color: rgba(230, 233, 245, 0.28); border: 1px solid rgba(255, 255, 255, 0.09); }
 .move.idle:disabled { background-color: rgba(44, 47, 60, 0.85); color: rgba(230, 233, 245, 0.22); border-color: rgba(255, 255, 255, 0.06); }
@@ -282,10 +338,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .move.typed:disabled { background-color: rgba(44, 47, 60, 0.88); color: rgba(230, 233, 245, 0.3); border-color: rgba(255, 255, 255, 0.06); }
 .move.chosen { background-color: rgba(var(--rgb), 0.76471); color: var(--fg); border: 2px solid rgba(255, 255, 255, 0.92); font-weight: 600; }
 .move.bold, .move.chosen.bold { font-weight: 700; }
-#move_0 { left: 124px; top: 388px; }
-#move_1 { left: 392px; top: 388px; }
-#move_2 { left: 124px; top: 486px; }
-#move_3 { left: 392px; top: 486px; }
+#move_0 { left: 10px; top: 382px; }
+#move_1 { left: 311px; top: 382px; }
+#move_2 { left: 10px; top: 490px; }
+#move_3 { left: 311px; top: 490px; }
 
 /* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
 /* The canvas in #bg is the stage: the backdrop itself (the page's own picture of the field, which the
@@ -319,35 +375,33 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-fx="on"] #myPivotCaption { top: 318px; }
 [data-fx="on"] #myPivotMaxHP, [data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { top: 340px; }
 
-/* the two boxes under the buttons of the left column (the animations, their sounds) and, at their right,
-   the menu of how fast the battle is played */
-.fx-toggles { left: 10px; top: 590px; width: 300px; height: 42px; }
-.fx-toggles .check { left: 0; }
-#fx_anim { top: 0; }
-#fx_sound { top: 24px; }
-.fx-speed {
-  position: absolute; left: 118px; top: 10px;
-  display: flex; align-items: center; gap: 6px;
-  color: rgba(230, 233, 245, 0.9);
-  font-family: var(--ui);
-  font-size: var(--pt-10);
-  white-space: nowrap;
+/* the three icon buttons at the right end of the row under the moves (web/fx.js): the animations,
+   their sounds and the speed.  QToolButton#FxAnimation, #FxSound, #FxSpeed of the client: on (checked)
+   is the ground of a ticked box, what cannot be pressed is greyed.  The figures are drawn
+   (setup.js icon: sparkle, sound, speed1 to speed4). */
+.fx-toggles { left: 510px; top: 598px; width: 90px; height: 26px; }
+.fx-button {
+  position: absolute;
+  top: 0;
+  width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  color: #F4F6FC;
+  background-color: rgba(40, 43, 56, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
 }
-.fx-speed select {
-  height: 22px; padding: 0 2px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  background-color: rgba(44, 47, 60, 0.85);
-  color: #e6e9f5;
-  font-family: var(--mono);
-  font-size: var(--pt-10);
-}
-.fx-speed.off { opacity: 0.4; }
-.fx-speed.off select { cursor: default; }
+.fx-button svg { display: block; }
+#fx_anim { left: 0; }
+#fx_sound { left: 32px; }
+#fx_speed { left: 64px; }
+.fx-button:hover:enabled { background-color: rgba(52, 56, 72, 0.98); border-color: rgba(120, 160, 255, 0.55); }
+.fx-button:active:enabled { background-color: rgba(34, 36, 46, 0.95); }
+.fx-button.on { background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.35); }
+.fx-button.off { color: #6B7186; background-color: rgba(34, 36, 46, 0.8); border-color: rgba(255, 255, 255, 0.08); }
 
 /* QCheckBox: an 18px indicator without a mark, then the text */
 .check {
-  top: 586px; height: 18px;
+  top: 598px; height: 18px;
   display: flex; align-items: center;
   color: rgba(230, 233, 245, 0.9);
   font-family: var(--ui);
@@ -358,18 +412,18 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .check.on .box { background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.35); }
 .check:hover .box { border-color: rgba(120, 160, 255, 0.55); }
 .check.off .box { background-color: rgba(34, 36, 46, 0.8); border-color: rgba(255, 255, 255, 0.08); }
-#mega { left: 238px; }
-#z_move { left: 378px; }
+#mega { left: 16px; }
+#z_move { left: 126px; }
 
 /* QLabel#SwitchTitle */
 .switch-title {
   left: 18px; top: 636px; width: 96px; height: 44px;
   display: flex; align-items: center; justify-content: center;
-  color: rgba(236, 240, 255, 0.88);
-  font-family: var(--accent);
-  font-size: var(--pt-13);
-  font-weight: 600;
-  letter-spacing: 0.22em;
+  color: rgba(176, 182, 204, 0.95);
+  font-family: var(--ui);
+  font-size: var(--pt-10);
+  font-weight: 700;
+  letter-spacing: 0.11em;                     /* 1.4 px of 13, as the font's spacing is set on the desktop */
 }
 
 /* the switch slots: _qss_switch_slot().  The icon is drawn at its own size (Qt never blows
@@ -399,24 +453,12 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #pkm_switch_4 { left: 780px; }
 #pkm_switch_5 { left: 948px; }
 
-/* ---- the button back to the lobby -------------------------------------------------------
-   The page's own (the desktop client's window has no lobby): at the end of the row of the Mega
-   and Z-Move boxes, where the client's row has room to the moves' edge (the column of buttons
-   has none left under the boxes of the animations).  The connection is asynchronous, so it is
-   never disabled.  On a phone it is the first of the row of buttons (the end of this file). */
-#lobby_button {
-  top: 578px; left: 500px; color: #e2e9f8;
-  background-color: rgba(96, 116, 168, 0.34); border-color: rgba(150, 170, 220, 0.4);
-}
-#lobby_button:hover { background-color: rgba(112, 134, 190, 0.46); border-color: rgba(172, 192, 240, 0.52); }
-#lobby_button:active { background-color: rgba(70, 88, 150, 0.52); }
-
 /* ============================================================================================
    A phone.  The client's window is one fixed 1130 x 720: on a screen that has room for a desk's
-   window (app.js fit(): 960 x 560 at least) that is what is shown, scaled down where it is
-   smaller than that.  Smaller, the same widgets are laid out another way, and nothing else
-   changes: the window is still ClientUI and is handed the same messages.  Which layout is on,
-   <html data-layout="..."> says (fit() writes it, so the two cannot disagree):
+   window (app.js fit(): 960 x 560 at least) that is what is shown, scaled down where the page of
+   the lobby that holds it is smaller than that.  Smaller, the same widgets are laid out another
+   way, and nothing else changes: the window is still ClientUI and is handed the same messages.
+   Which layout is on, <html data-layout="..."> says (fit() writes it, so the two cannot disagree):
 
      "tall"  the screen is taller than it is wide: one column.  The round and what to do, the
              field with a team's thumbnails down either edge (as on a desk), the moves with Mega
@@ -439,14 +481,31 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="wide"] #window .region > *, [data-layout="wide"] #window .pkm-info > *, [data-layout="wide"] #window .hp-group > * {
   position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
 }
-/* not the fixed 1130 x 720 any more: as wide as the screen (up to the layout's most), as tall,
-   and scrolled inside where its content is taller */
+/* not the fixed 1130 x 720 any more: as wide as the page of the lobby that holds it (up to the
+   layout's most), as tall as that page, and scrolled inside where its content is taller.  The page
+   (#stage) fills what the lobby leaves (lobby.css, the rules for data-page="battle"). */
+[data-layout="tall"] #stage, [data-layout="wide"] #stage {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+}
 [data-layout="tall"] #window, [data-layout="wide"] #window {
-  box-sizing: border-box; width: 100%; height: auto; align-self: stretch;
+  box-sizing: border-box; width: 100%; height: auto; align-self: stretch; flex: 1 1 auto; min-height: 0;
   overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 [data-layout="tall"] #window .region, [data-layout="wide"] #window .region { display: flex; flex-direction: column; gap: 6px; }
-[data-layout="tall"] #window .action, [data-layout="wide"] #window .action { flex: 1 1 0; min-width: 0; font-size: 13px; padding: 2px 4px; }
+[data-layout="tall"] #window .action, [data-layout="wide"] #window .action {
+  flex: 1 1 0; min-width: 0; width: auto; font-size: 13px; padding: 2px 4px;
+}
+/* the menu of the battle is a row of buttons here (above): there is no hovering on a phone, so the
+   drawer's tab and its panel are no box of their own, and nothing is pinned */
+[data-layout="tall"] #window .drawer, [data-layout="tall"] #window .drawer-panel,
+[data-layout="wide"] #window .drawer, [data-layout="wide"] #window .drawer-panel { display: contents; }
+/* hidden on a desk while the menu is closed (above); a visibility is inherited by the buttons, and they are on show here */
+[data-layout="tall"] #window .drawer-panel, [data-layout="wide"] #window .drawer-panel { visibility: visible; }
+[data-layout="tall"] #window .drawer-handle, [data-layout="wide"] #window .drawer-handle { display: none; }
+[data-layout="tall"] #window .battle-log, [data-layout="wide"] #window .battle-log,
+[data-layout="tall"] #window .cond-panel, [data-layout="wide"] #window .cond-panel { width: auto; }
+[data-layout="tall"] #window .cond-value, [data-layout="wide"] #window .cond-value { width: auto; }
 
 /* the field: the round and what to do on top; a team's six thumbnails down either edge; between
    them the other side's name, badges and HP, then its sprite, and below that one's own */
@@ -563,16 +622,16 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="tall"] #window .slot { min-height: 44px; }
 }
 
-/* the two boxes of the animations (web/fx.js): a row of their own under the buttons, both layouts */
+/* the three icon buttons of the animations (web/fx.js): a row of their own under the buttons, both layouts;
+   a finger needs more room than the desk's 26 px */
 [data-layout="tall"] #window #actions, [data-layout="wide"] #window #actions { flex-wrap: wrap; }
 [data-layout="tall"] #window .fx-toggles, [data-layout="wide"] #window .fx-toggles {
   flex: 1 0 100%; display: flex; flex-direction: row; gap: 6px;
 }
-[data-layout="tall"] #window .fx-toggles .check, [data-layout="wide"] #window .fx-toggles .check,
-[data-layout="tall"] #window .fx-speed, [data-layout="wide"] #window .fx-speed {
-  position: relative; top: auto; left: auto; flex: 1 1 0; min-width: 0;
+[data-layout="tall"] #window .fx-button, [data-layout="wide"] #window .fx-button {
+  position: relative; left: auto; top: auto; flex: 0 0 44px; width: 44px; height: 36px;
 }
-[data-layout="tall"] #window .fx-speed, [data-layout="wide"] #window .fx-speed { justify-content: center; }
+[data-layout="tall"] #window .fx-button svg, [data-layout="wide"] #window .fx-button svg { width: 18px; height: 18px; }
 
 /* ---- wide: a phone on its side ----------------------------------------------------------- */
 
@@ -599,9 +658,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="wide"] #window .slot { min-height: 44px; }
 }
 [data-layout="wide"] #window #side { grid-area: 3 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
-/* six buttons in a row (seven online) are too narrow to read on a phone: each keeps what its
-   words need, and the row wraps (the rule of the animations' two boxes above) where they do
-   not fit side by side */
+/* four buttons in a row (five online) are too narrow to read on a phone: each keeps what its
+   words need, and the row wraps (#actions is told to wrap above) where they do not fit side by side */
 [data-layout="tall"] #window .action, [data-layout="wide"] #window .action { flex: 1 1 content; min-width: auto; white-space: nowrap; }
 [data-layout="wide"] #window .battle-log { flex: 1 1 auto; min-height: 40px; }
 /* the three rows of conditions side by side: the log keeps the height */

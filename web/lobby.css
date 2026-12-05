@@ -156,6 +156,19 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .lb-nav-item .lb-icon { position: absolute; left: 12px; }
 .lb-nav-item:hover { background-color: var(--hover); }
 .lb-nav-item:hover .lb-icon { color: var(--ink); }
+/* a row that can be closed (the battle page's; the replay's while that page is on) has a cross at its
+   right end (lobby.js close_mark): it closes the window on the page.  On the battle's row it is always
+   there, from whichever page one looks at the row; on the replay's only while its page is the one on. */
+.lb-close {
+  position: absolute; right: 6px; top: 50%;
+  width: 24px; height: 24px; margin-top: -12px;
+  display: none; align-items: center; justify-content: center;
+  color: var(--muted); border-radius: 6px;
+}
+.lb-close:hover { color: var(--ink); background-color: rgba(255, 255, 255, 0.08); }
+.lb-nav-item .lb-close .lb-icon { position: static; }       /* not at the row's left, where the row's own icon is */
+#lb_battle { padding-right: 38px; }
+#lb_battle .lb-close, #lb_replay[aria-pressed="true"] .lb-close { display: flex; }
 .lb-nav-item[aria-pressed="true"] { color: #FFFFFF; background-color: var(--selected); font-weight: 600; }
 .lb-nav-item[aria-pressed="true"] .lb-icon { color: #FFFFFF; }
 .lb-nav-item:focus-visible { border-color: var(--accent); }
@@ -177,6 +190,10 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .lobby[data-collapsed="true"] .lb-text { display: none; }
 .lobby[data-collapsed="true"] .lb-nav { gap: 6px; }
 .lobby[data-collapsed="true"] .lb-nav-item { width: 40px; padding: 0; justify-content: center; }
+.lobby[data-collapsed="true"] #lb_battle { padding-right: 0; }
+/* on the icon bar the cross is a small mark in the row's top right corner (the row is the 40 x 40 icon) */
+.lobby[data-collapsed="true"] .lb-close { right: 0; top: 0; width: 18px; height: 18px; margin-top: 0; border-radius: 5px; }
+.lobby[data-collapsed="true"] .lb-close .lb-icon svg { width: 10px; height: 10px; }
 .lobby[data-collapsed="true"] .lb-nav-item .lb-icon { position: static; }
 .lobby[data-collapsed="true"] .lb-rail { display: grid; }
 .lobby[data-collapsed="true"] .lb-collapse { padding: 6px 0; }
@@ -200,6 +217,13 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 /* the battle centre: the set-up dialog built into the page (setup.css, ".setup-embedded"); it
    scrolls inside where the page is smaller than the dialog, and its footer stays where it is */
 .lb-center { flex: 1 1 auto; min-height: 0; }
+
+/* the battle window (index.html #stage, client.css): a page of the main area, on while a battle or a
+   replay is.  The page head is not on it: the window is 1130 x 720 and takes the room (the whole height
+   of the main area is 772 at the lobby's size of 1440 x 900).  On a desk client.css centres the window
+   in the page and app.js fit() scales it where the page is smaller; on a phone (below) the window is
+   as tall as the page and scrolled inside. */
+#lobby[data-page="battle"] .lb-head { display: none; }
 
 /* ============================================================================================
    A phone, or any screen without room for the desk's lobby: under 960 × 560, where the battle
@@ -239,6 +263,17 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 
   /* the battle centre: the quick card is not on this page, and the set-up fills what is left */
   #lobby[data-page="center"] .lb-body { overflow: hidden; padding-bottom: 0; }
+  /* the battle window: the quick card is not on this page, and the window fills what is left (it
+     brings its own margins, with the screen's safe areas, where before it filled the screen).  The
+     header and the status bar are not on this page either -- on a screen this small the window needs
+     their room --, so the tabs at the bottom are what is left of the lobby: the battle's tab with
+     its cross is there. */
+  #lobby[data-page="battle"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }
+  #lobby[data-page="battle"] .lb-header, #lobby[data-page="battle"] .lb-status { display: none; }
+  #lobby[data-page="battle"] .lb-body { overflow: hidden; padding: 0; }
+  #lobby[data-page="battle"] .lb-quick { display: none; }
+  #lobby[data-page="battle"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; }
+  #lobby[data-page="battle"] .lb-pages { flex: 1 1 auto; min-height: 0; }
   #lobby[data-page="center"] .lb-quick { display: none; }        /* whatever the fold: this page keeps the room for the set-up */
   #lobby[data-page="center"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
   #lobby[data-page="center"] .lb-head { flex: none; }
@@ -253,7 +288,7 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   /* the navigation: three tabs at the bottom, under the status bar */
   #lobby .lb-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0;
     height: calc(56px + env(safe-area-inset-bottom, 0px));      /* the line on top is inside the 56 */
     padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
     background-color: var(--surface); border-top: 1px solid var(--border);
@@ -266,6 +301,11 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby .lb-nav-item .lb-icon svg { width: 22px; height: 22px; }
   #lobby .lb-nav-item:hover { background-color: transparent; }
   #lobby .lb-nav-item[aria-pressed="true"] { color: var(--accent); background-color: transparent; }
+  /* the cross of a tab (the battle's, or the replay's while it is on): a mark of its own in the tab's
+     top right corner, with room round it for a finger */
+  #lobby .lb-close { right: 2px; top: 2px; width: 28px; height: 28px; margin-top: 0; border-radius: 8px; }
+  #lobby .lb-close .lb-icon { width: auto; height: auto; }
+  #lobby .lb-close .lb-icon svg { width: 12px; height: 12px; }
 }
 
 /* ============================================================================================

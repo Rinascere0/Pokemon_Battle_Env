@@ -160,6 +160,25 @@
     chevron_right: function (c) {
       return stroked(c, '<polyline points="38.9,25 63.9,50 38.9,75"/>');
     },
+    // The battle window's (battle.js, fx.js; ui/battle_widgets.py, ui/fx_player.py), back on the 100-unit grid
+    speed1: function (c) { return filled(c, '<polygon points="34,26 74,50 34,74"/>'); },
+    speed2: function (c) { return filled(c, '<polygon points="20,30 46,50 20,70"/><polygon points="54,30 80,50 54,70"/>'); },
+    speed4: function (c) {
+      return filled(c, '<polygon points="14,33 34,50 14,67"/><polygon points="41,33 61,50 41,67"/>' +
+        '<polygon points="68,33 88,50 68,67"/>');
+    },
+    sparkle: function (c) {            // the animation: a four-pointed star and a small one
+      return filled(c, '<polygon points="50,12 57.5,42.5 88,50 57.5,57.5 50,88 42.5,57.5 12,50 42.5,42.5"/>' +
+        '<polygon points="76,14 79.5,23.5 89,27 79.5,30.5 76,40 72.5,30.5 63,27 72.5,23.5"/>');
+    },
+    sound: function (c) {              // a speaker and its two waves
+      return filled(c, '<polygon points="16,38 32,38 52,20 52,80 32,62 16,62"/>') +
+        stroked(c, '<path d="M62 38A12 12 0 0 1 62 62M70 28A22 22 0 0 1 70 72"/>', 9);
+    },
+    grip: function (c) {               // the handle of the battle menu: three upright bars
+      return filled(c, '<rect x="22" y="26" width="12" height="48" rx="6"/><rect x="44" y="26" width="12" height="48" rx="6"/>' +
+        '<rect x="66" y="26" width="12" height="48" rx="6"/>');
+    },
   };
 
   // An icon in `kind` (see ICONS) drawn in `color`, `size` × `size` CSS pixels.

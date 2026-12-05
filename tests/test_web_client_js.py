@@ -102,17 +102,19 @@ class PageFilesTests(unittest.TestCase):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window and the lobby are built in the page, not by a script: the ids of the battle
-        # window, and of the lobby (ui/lobby.py's widgets, ``lb_`` for its own)
+        # window (its menu in a drawer, its three icon buttons), and of the lobby (ui/lobby.py's
+        # widgets, ``lb_`` for its own; the row of the battle page among them)
         for needed in ('window', 'stage', 'lobby', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
                        'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move',
                        'cond_field', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
-                       'modal-root', 'replay_button', 'load_replay_button', 'lobby_button',
+                       'modal-root', 'replay_button', 'load_replay_button',
+                       'drawer', 'drawer_handle', 'battle_menu', 'fx_toggles',
                        'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
-                       'lb_home', 'lb_center', 'lb_replay', 'lb_collapse', 'lb_title', 'lb_eyebrow',
+                       'lb_home', 'lb_center', 'lb_replay', 'lb_battle', 'lb_collapse', 'lb_title', 'lb_eyebrow',
                        'lb_page_home', 'lb_page_center', 'lb_home_hint', 'lb_asset_dot', 'lb_assets',
                        'lb_presets', 'lb_online_off'):
             self.assertIn(needed, ids)
-        # the lobby is what the page opens on; the window, and the lobby again once a window is up
+        # the lobby is what the page opens on; the window, a page of it, once a window is up
         self.assertRegex(html, r'<div id="lobby" class="lobby">')
         self.assertNotRegex(html, r'id="lobby"[^>]*hidden')
         # one id for each script to find its own: the lobby's battle centre is where setup.js builds the set-up
@@ -121,13 +123,69 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(html, r'<div id="stage" class="hidden">')
         self.assertRegex(html, r'<div id="prompt_label" class="turn-prompt hidden">')
 
+    def test_the_battle_window_is_the_third_page_of_the_lobby(self):
+        """The battle window (``#stage``) is a page of the lobby's main area, after the lobby's two pages, and
+        the navigation has a row for it (lobby.js shows it while a window is on, and puts there the cross that
+        closes the window): the lobby stays while a battle is on, and the page has no button 返回大厅 any more.
+        A battle that is over does not keep another from being started over it.  What is done with elements
+        is looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
+        html, page, css, app = _read('index.html'), _read('lobby.js'), _read('lobby.css'), _read('app.js')
+        self.assertNotIn('lobby_button', html)
+        self.assertNotIn('返回大厅', html + page + app)
+        home, centre = html.index('<section id="lb_page_home"'), html.index('<section id="lb_page_center"')
+        stage = html.index('<div id="stage" class="hidden">')
+        self.assertLess(home, centre)
+        self.assertLess(centre, stage)
+        self.assertLess(stage, html.index('</main>'))                   # inside the lobby's main area
+        self.assertRegex(html, r'<button id="lb_battle" class="lb-nav-item hidden" type="button" aria-pressed="false" disabled>')
+        self.assertIn("'battle': ['对战', 'BATTLE']", page)                # a page of the lobby, with its name
+        self.assertIn("'battle': byId('stage')", page)                    # shown on the window's element
+        self.assertIn("pressed(nav.battle, page === 'battle' && the.kind === 'battle');", page)
+        self.assertIn("nav.battle.classList.toggle('hidden', the.kind !== 'battle');", page)
+        self.assertIn("mayStart: the.launch === 'idle' || the.launch === 'failed' || finished()", page)
+        self.assertIn('#lobby[data-page="battle"] .lb-head { display: none; }', css)
+        self.assertIn('#lb_battle .lb-close, #lb_replay[aria-pressed="true"] .lb-close { display: flex; }', css)
+        self.assertIn('leave: leave_battle,', app)                         # the cross closes the window
+        self.assertIn('finished: battle_finished,', app)                   # and the lobby is told when it is over
+
+    def test_the_menu_of_the_battle_is_in_a_drawer_and_its_settings_are_icon_buttons(self):
+        """In the page as in the window (``ui/battle_widgets.py``, ``ui/fx_player.py``): the five buttons of
+        the menu are in a panel at the window's right edge, with a tab that shows it (``#drawer``); Animation,
+        Sound and Speed are three icon buttons at the right end of the row under the moves (``#fx_toggles``);
+        the tags of a Pokémon have no pill round them; SWITCH is in the window's own font.  What the buttons
+        do is fx.js and battle.js -- in node (AnimationTests) and in a browser."""
+        html, css = _read('index.html'), _read('client.css')
+        actions = re.search(r'<div id="actions" class="region">(.*?)<div id="field"', html, re.S).group(1)
+        self.assertRegex(actions, r'<div id="drawer" class="drawer">\s*<button id="drawer_handle" class="drawer-handle" type="button"></button>\s*'
+                                  r'<div id="battle_menu" class="drawer-panel">')
+        panel = re.search(r'<div id="battle_menu" class="drawer-panel">(.*?)</div>', actions, re.S).group(1)
+        self.assertEqual(re.findall(r'<button id="([a-z_]+)" class="action', panel),
+                         ['connect_button', 'surrender_button', 'rematch_button', 'replay_button', 'load_replay_button'])
+        self.assertRegex(actions, r'<div id="fx_toggles" class="fx-toggles">\s*<button id="fx_anim" class="fx-button" type="button"></button>\s*'
+                                  r'<button id="fx_sound" class="fx-button" type="button"></button>\s*'
+                                  r'<button id="fx_speed" class="fx-button" type="button"></button>\s*</div>')
+        for rule in ('.menu-pinned .battle-log, .menu-pinned .cond-panel { width: 332px; }',
+                     '.menu-pinned .cond-value { width: 258px; }',
+                     '.fx-button.on { background-color: #4a6cf0;',
+                     '.pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }',
+                     '[data-layout="tall"] #window .drawer-handle, [data-layout="wide"] #window .drawer-handle { display: none; }'):
+            self.assertIn(rule, css)
+        bare = re.search(r'\.pkm-badges \{(.*?)\}', css, re.S).group(1)
+        self.assertRegex(bare, r'background-color: transparent;')
+        self.assertRegex(bare, r'padding: 0;')
+        title = re.search(r'\.switch-title \{(.*?)\}', css, re.S).group(1)
+        for rule in (r'font-family: var\(--ui\);', r'font-size: var\(--pt-10\);', r'font-weight: 700;', r'letter-spacing: 0\.11em;'):
+            self.assertRegex(title, rule)
+
     def test_nothing_of_the_lobby_can_be_pressed_before_it_is_opened(self):
         """The lobby is on the page from the start, but what handles it is made once the three tables
         have come from the server (app.js): until lobby.js opens the lobby its controls are disabled
         and the status bar says that it is loading, so that a press is not lost without a word (the
         menu had that, pending issue 114).  ``open()`` is what enables them."""
         html = _read('index.html')
-        lobby = html[html.index('<div id="lobby"'):html.index('<div id="stage"')]
+        lobby = html[html.index('<div id="lobby"'):html.index('<div id="modal-root"')]
+        # the battle window is the third page of the lobby's main area: its buttons are the window's, not the lobby's
+        lobby = lobby[:lobby.index('<div id="stage"')] + lobby[lobby.index('</main>'):]
         controls = re.findall(r'<(?:button|select)[^>]*>', lobby)
         self.assertGreaterEqual(len(controls), 11)
         for tag in controls:
@@ -318,6 +376,24 @@ class FormattingTests(unittest.TestCase):
                                  "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p).map(three); })));")
         for pkm, row in zip(pkms, got):
             self.assertEqual(row, _py_tokens(_pivot_tokens(pkm)), pkm.get('name'))
+
+    def test_the_tags_of_a_pokemon_are_each_on_their_own_ground_as_in_the_window(self):
+        """A row of tags, as the badges of a Pokémon on the field are (``tagged``): each on a ground of its own
+        -- a status condition in its colour, the rest on a dark tag -- and nothing round the row.  The same
+        on the page as in the window (``main/client_ui.py``: ``_tokens_html``)."""
+        from main.client_ui import _TAG_GROUND, _pivot_tokens, _tokens_html
+        cases = [{}, {'status': 'brn'}, {'status': 'psn', 'stat_lv': {'atk': -2, 'spe': 1}, 'vstatus': {'taunt': 3}},
+                 {'stat_lv': {'atk': 2}, 'vstatus': {'confusion': 2}}]
+        pkms = [self.pkm('Pikachu', 1, **case) for case in cases]
+        got = self._run({'pkms': pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) {"
+                                 " var t = F.pivotTokens(p); return [F.tokensHtml(t), F.tokensHtml(t, true)]; })));")
+        for pkm, (plain, tagged) in zip(pkms, got):
+            tokens = _pivot_tokens(pkm)
+            self.assertEqual((plain, tagged), (_tokens_html(tokens), _tokens_html(tokens, tagged=True)), pkm.get('status'))
+        self.assertEqual(got[1][1], '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
+        self.assertIn('<span style="background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>' % _TAG_GROUND,
+                      got[3][1])
+        self.assertEqual(got[0], ['', ''])
 
     def test_what_is_on_the_field(self):
         from main.client_ui import _field_tokens
@@ -1068,6 +1144,44 @@ _DECODED = """function decoded(b64) {
 }"""
 
 
+# The three buttons of the animations as elements with a memory, for the player's binding in node (what a
+# browser gives is looked at there, docs/WEB_CLIENT.md, section 6): ``opened(online, values)`` is a page
+# whose player is bound, with ``values`` what the settings kept before; ``shown(player)`` is what the three
+# buttons -- Animation, Sound, Speed -- show: their classes, and whether they can be pressed.
+_BUTTON_PAGE = r"""
+var stored = null, writes = [], elements = {};
+globalThis.localStorage = {getItem: function () { return stored; }, setItem: function (key, value) { stored = value; writes.push(value); }};
+function element(id) {
+  var classes = [];
+  return {id: id, disabled: false, innerHTML: '', _classes: classes, _tip: '',
+          classList: {add: function (c) { if (classes.indexOf(c) < 0) classes.push(c); },
+                      remove: function (c) { var i = classes.indexOf(c); if (i >= 0) classes.splice(i, 1); },
+                      toggle: function (c, on) { if (on === undefined) on = classes.indexOf(c) < 0; this[on ? 'add' : 'remove'](c); return on; },
+                      contains: function (c) { return classes.indexOf(c) >= 0; }},
+          setAttribute: function (name, value) { if (name === 'data-tip') this._tip = value; },
+          removeAttribute: function (name) { if (name === 'data-tip') this._tip = ''; }};
+}
+globalThis.document = {getElementById: function (id) { return elements[id] || (elements[id] = element(id)); },
+                       addEventListener: function () {}, documentElement: {setAttribute: function () {}}};
+PBE.setup = {icon: function (kind) { return '<i data-icon="' + kind + '"></i>'; }};   // setup.js draws the figure
+PBE.config = {fx: true};
+function opened(online, values) {            // a page opened: its player is bound (ClientUI.init calls fx.bind)
+  if (values) stored = JSON.stringify(values);
+  var player = Object.create(FX.Player.prototype);
+  player.ui = {online: online, myPivot: {}, foePivot: {}};
+  player.store = {ready: function () { return Promise.resolve(); }, audio: {}};
+  player.interrupt = function () {}; player.sprite = function () {}; player.layout = function () {};
+  player.stage = {on: false, wake: function () {}};
+  player.bind();
+  return player;
+}
+function shown(player) {
+  return [player.animLabel, player.soundLabel, player.speedBox].map(function (b) { return [b._classes.join(' '), b.disabled]; });
+}
+function pressed(button) { button.onclick(); }
+"""
+
+
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class AnimationTests(unittest.TestCase):
     """The battle animated (``web/fx.js``, ``web/gif.js``) next to what it is drawn for: the frames of the
@@ -1418,50 +1532,78 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_choice_is_kept_where_the_animations_cannot_run(self):
         """What the user chose is what the settings keep.  A page where the animations cannot run (online) has them
-        off and the box greyed, and leaves the choice alone: it does not store "off" because it cannot play them.
+        off and the button greyed, and leaves the choice alone: it does not store "off" because it cannot play them.
         Nothing is stored until the user changes something.  (An online page stored off, and the battles against
-        the computer began without animations.)"""
-        got = _run_fx({}, """
-var stored = null, writes = [], elements = {};
-globalThis.localStorage = {getItem: function () { return stored; }, setItem: function (key, value) { stored = value; writes.push(value); }};
-globalThis.document = {getElementById: function (id) { return elements[id] || (elements[id] = {
-  id: id, checked: false, classList: {toggle: function () {}, add: function () {}, remove: function () {}},
-  querySelector: function () { return elements[id]; }, setAttribute: function () {}, removeAttribute: function () {}}); },
-  addEventListener: function () {}, documentElement: {setAttribute: function () {}}};
-PBE.config = {fx: true};
-var shown = [], setCheck = function (label, input, checked, enabled) { shown.push([label.id, checked, enabled]); };
-function opened(online) {                   // a page opened: its player bound (ClientUI.init calls fx.bind)
-  var player = Object.create(FX.Player.prototype), from = shown.length;
-  player.ui = {online: online, myPivot: {}, foePivot: {}, _set_check: setCheck};
-  player.store = {ready: function () { return Promise.resolve(); }, audio: {}};
-  player.interrupt = function () {}; player.sprite = function () {}; player.layout = function () {};
-  player.stage = {on: false, wake: function () {}};
-  player.bind();
-  return [player, shown.slice(from)];
-}
+        the computer began without animations.)  The buttons are elements with a memory here (``_BUTTON_PAGE``):
+        Animation, Sound and Speed, shown by their classes and whether they can be pressed."""
+        got = _run_fx({}, _BUTTON_PAGE + """
 var out = [], page;
-page = opened(true);                        // online: nothing can be played, the box is greyed
-out.push([page[0].on, page[0].wanted, page[1], writes.slice()]);
-page[0].animInput.checked = true; page[0].animInput.onchange();     // checked all the same (it is greyed: not the user's doing)
-out.push(writes.slice());
+page = opened(true);                        // online: nothing can be played, the buttons are greyed
+out.push([page.on, page.wanted, shown(page), writes.slice()]);
+pressed(page.animLabel);                    // pressed all the same (it is greyed: not the user's doing)
+out.push([page.on, page.wanted, writes.slice()]);
 page = opened(false);                       // a battle against the computer: on, as nothing was switched off
-out.push([page[0].on, page[1]]);
-page[0].animInput.checked = false; page[0].animInput.onchange();   // the user switches them off
-out.push([page[0].on, JSON.parse(stored).on, writes.length]);
-out.push([opened(false)[0].on, opened(true)[0].on, writes.length]);   // they stay off where they could run; the
-page = opened(false);                                                   // online page in between stored nothing
-page[0].animInput.checked = true; page[0].animInput.onchange();    // and on again
-out.push([page[0].on, JSON.parse(stored).on]);
-out.push([opened(true)[0].wanted, opened(false)[0].on, writes.length]);
+out.push([page.on, shown(page)]);
+pressed(page.animLabel);                    // the user switches them off
+out.push([page.on, shown(page), JSON.parse(stored).on, writes.length]);
+out.push([opened(false).on, opened(true).on, writes.length]);   // they stay off where they could run; the
+page = opened(false);                                                 // online page in between stored nothing
+pressed(page.animLabel);                    // and on again
+out.push([page.on, JSON.parse(stored).on]);
+out.push([opened(true).wanted, opened(false).on, writes.length]);
 process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got, [
-            [False, True, [['fx_anim', False, False], ['fx_sound', False, False]], []],    # online: off, greyed, nothing stored
-            [],                                                                        # a box checked there stores nothing
-            [True, [['fx_anim', True, True], ['fx_sound', True, True]]],
-            [False, False, 1],
+            [False, True, [['off', True], ['off', True], ['off', True]], []],    # online: off, greyed, nothing stored
+            [False, True, []],                                                # pressed there: nothing changes, nothing is stored
+            [True, [['on', False], ['on', False], ['', False]]],
+            [False, [['', False], ['off', True], ['off', True]], False, 1],     # off: Sound and Speed greyed with it
             [False, False, 1],
             [True, True],
             [True, True, 2]])
+
+    def test_the_three_icon_buttons_and_the_speed(self):
+        """Animation, Sound and Speed are three icon buttons (``sparkle``, ``sound``, and a filled triangle, two,
+        three for 1×, 2× and 4×): a click switches the two, and takes the speed to the next of them and back.
+        They are where two ticked boxes and a drop-down list were."""
+        got = _run_fx({}, _BUTTON_PAGE + """
+var out = [], page = opened(false), tip = 'Speed %d×. Click for %d×. How fast the battle is played with its animations.';
+out.push([[page.animLabel.id, page.soundLabel.id, page.speedBox.id], shown(page),
+          [page.animLabel._kind, page.soundLabel._kind, page.speedBox._kind],
+          [page.animLabel._tip, page.soundLabel._tip, page.speedBox._tip], elements.fx_toggles._classes.join(' ')]);
+[[2, 4], [4, 1], [1, 2]].forEach(function (pair) {     // a click: the next of the speeds, and back at the first
+  pressed(page.speedBox);
+  out.push([page.speed, page.speedBox._kind, page.speedBox._tip, JSON.parse(stored).speed]);
+});
+pressed(page.soundLabel); out.push([page.sound, shown(page)[1]]);
+pressed(page.soundLabel); out.push([page.sound, shown(page)[1]]);
+pressed(page.animLabel); out.push([page.on, shown(page)]);          // off: nothing Speed could hasten
+pressed(page.animLabel); out.push([page.on, shown(page)]);
+page = opened(false, {on: false, sound: false, speed: 2});          // as the settings left them
+out.push([page.on, page.sound, page.speed, shown(page), page.speedBox._kind, page.speedBox._tip]);
+out.push(opened(false, {speed: 3}).speed);                          // not one of the speeds: the first
+page = opened(true, {on: false});                                   // online, switched off before
+out.push([page.on, page.wanted, shown(page), page.animLabel._tip]);
+PBE.config = {fx: false};                                           // the assets carry no animations
+page = opened(false);
+out.push([page.usable, page.on, shown(page), page.animLabel._tip, elements.fx_toggles._classes.join(' ')]);
+process.stdout.write(JSON.stringify(out));""")
+        greyed, play = [['off', True]] * 3, 'How fast the battle is played with its animations.'
+        tip = lambda speed, nxt: 'Speed %d×. Click for %d×. %s' % (speed, nxt, play)
+        self.assertEqual(got, [
+            [['fx_anim', 'fx_sound', 'fx_speed'], [['on', False], ['on', False], ['', False]], ['sparkle', 'sound', 'speed1'],
+             ['Play the battle as it happens: every move, a Pokémon coming out or fainting.', 'The sounds that go with the animations.',
+              tip(1, 2)], ''],
+            [2, 'speed2', tip(2, 4), 2],
+            [4, 'speed4', tip(4, 1), 4],
+            [1, 'speed1', tip(1, 2), 1],
+            [False, ['', False]],
+            [True, ['on', False]],
+            [False, [['', False], ['off', True], ['off', True]]],
+            [True, [['on', False], ['on', False], ['', False]]],
+            [False, False, 2, [['', False], ['off', True], ['off', True]], 'speed2', tip(2, 4)],
+            1,
+            [False, False, greyed, 'The animations are not played online: the game server sends the battle event by event.'],
+            [False, False, greyed, 'The assets carry no animations (resource/assets/fx).', 'hidden']])
 
     def test_a_replay_goes_on_though_its_beat_is_cut_short_unless_it_is_stopped(self):
         """The beat of a replay that is cut short is gone on with, so that a replay never stands still: the
