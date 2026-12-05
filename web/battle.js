@@ -1302,7 +1302,7 @@
   // Status / stat stages / volatiles of the Pokémon on the field, or none.
   ClientUI.prototype._set_pivot_badges = function (label, pkm) {
     this._badge_of[label === this.myPivotBadges ? 'my' : 'foe'] = pkm || null;
-    this._set_tokens_label(label, pkm ? F.pivotTokens(pkm) : [], '', true);
+    this._set_tokens_label(label, pkm ? F.pivotTokens(pkm, label === this.foePivotBadges) : [], '', true);
   };
 
   // What the name tag of a Pokémon on the field shows (no Pokémon, or '', hides it).  The

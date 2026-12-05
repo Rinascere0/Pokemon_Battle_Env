@@ -357,6 +357,7 @@ class FormattingTests(unittest.TestCase):
     # ---- the three rows of tokens ------------------------------------------------------
 
     def test_what_is_on_a_pokemon(self):
+        from engine.project import LEFT
         from main.client_ui import _pivot_tokens
         cases = [
             {},
@@ -376,6 +377,19 @@ class FormattingTests(unittest.TestCase):
                                  "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p).map(three); })));")
         for pkm, row in zip(pkms, got):
             self.assertEqual(row, _py_tokens(_pivot_tokens(pkm)), pkm.get('name'))
+        # the other side: a count only where the public history gives it (the information contract), the icon always
+        told = [dict(pkm, vstatus=dict(pkm.get('vstatus') or {}, **{name: 1 for name in (
+            'confusion', 'partiallytrapped', 'attract', 'telekinesis', 'taunt', 'encore', 'disable', 'healblock',
+            'embargo', 'nightmare', 'uproar')})) for pkm in pkms]
+        got = self._run({'pkms': told}, "var three = function (t) { return [t.text, t.tip, t.html]; };"
+                            "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p, true).map(three); })));")
+        for pkm, row in zip(told, got):
+            self.assertEqual(row, _py_tokens(_pivot_tokens(pkm, foe=True)), pkm.get('name'))
+        self.assertEqual([row[0] for row in got[0]],       # the icon in the engine's order, a count only where told
+                         ['Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1',
+                          'Heal Block 1', 'Embargo 1', 'Nightmare', 'Uproar'])
+        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(Object.keys(F.VSTATUS_TOLD).sort()));"),
+                         sorted(LEFT))
 
     def test_the_tags_of_a_pokemon_are_each_on_their_own_ground_as_in_the_window(self):
         """A row of tags, as the badges of a Pokémon on the field are (``tagged``): each on a ground of its own
