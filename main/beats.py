@@ -33,7 +33,13 @@ one (``'foe'``), and a move becomes the clip the catalog has for it (``main/game
 """
 import json
 
+from data.moves import Moves
+
 LOG, HP = 'log', 'hp'
+
+# what ``Moves`` says of a move that is made on the Pokémon using it and on no other: the engine then makes
+# the user its own target (``Utils.resolve_move``)
+ON_ITSELF = ('self', 'allySide')
 
 # steps the clients draw themselves (no clip of the project is played): a Pokémon coming out, going back,
 # one fainting, a move the catalog has no clip for
@@ -55,7 +61,8 @@ OPENS = {'use': MOVE, 'mega': MOVE, 'zmove': MOVE, 'use_item': MOVE,
          'switch': SENDOUT_KIND, 'withdraw': SENDOUT_KIND, 'round': TEXT}
 
 # the steps events start.  A step is played on the Pokémon the event tells of, except a move (on its user and
-# the other side's Pokémon on the field) and a Pokémon coming out (on the seat's pivot, once it is there).
+# the other side's Pokémon on the field, or on the user alone when the move is made on itself: ``on_itself``)
+# and a Pokémon coming out (on the seat's pivot, once it is there).
 STATUS_CLIPS = {'burned': 'common:burn', 'asleep': 'common:sleep', 'badly poisoned': 'common:toxic',
                 'poisoned': 'common:poison', 'paralysed': 'common:paralysis', 'frozen': 'common:frozen'}
 STAT_UP = {'+1': 'common:statup', '+2': 'common:statup', '+3': 'common:statup', '+6': 'common:statup'}
@@ -117,6 +124,14 @@ def clip_of_move(clips, key, user, viewer):
 def move_key(name):
     """The key of a move in ``data/moves.py``: its name in small letters without what is not a letter."""
     return ''.join(c for c in str(name).lower() if c.isalpha())
+
+
+def on_itself(move):
+    """Whether the move ``move`` (by its name) is made on the Pokémon using it and on no other (Slack Off,
+    Swords Dance, Reflect): its clip is played on that Pokémon alone.  The clips are made for a game that
+    then shows one sprite as the user and as the target; played on the other side's Pokémon too, the clip
+    poses that one as well (it yawned when the other one used Slack Off)."""
+    return Moves.get(move_key(move), {}).get('target') in ON_ITSELF
 
 
 def mon(actor):
@@ -206,6 +221,8 @@ class Director:
             user = mon(actor)
             if user is None:
                 return None
+            if on_itself(val):                     # made on the user itself: its target is no other Pokémon
+                return self._make(None, MOVE, user, move=move_key(val), target=user)
             foe = 1 - user[0]
             return self._make(None, MOVE, user, move=move_key(val), target=(foe, self.pivot_of(foe)))
         if name in OTHERS:

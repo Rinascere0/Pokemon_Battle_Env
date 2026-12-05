@@ -308,6 +308,34 @@ class WhatASeatIsSent(unittest.TestCase):
         self.assertEqual([part['clip'] for part in beats.for_seat(beats_made[1], 1, clips, lambda seat: 3)['parts']],
                          ['move:protect'])
 
+    def test_a_move_made_on_the_user_itself_is_played_on_it_alone(self):
+        """Slack Off, Swords Dance, Protect: the move is made on the Pokémon using it.  Its step says so -- the
+        target is the user itself, as each seat is sent it -- and a line of it told with the move that starts
+        no step of its own is said as the move lands, as the lines of a Pokémon struck are.  (The target was
+        always the other side's Pokémon on the field: the clip, made for a game that shows one sprite as the user
+        and as the target, posed that one as well -- the other side yawned when Slack Off was used.)"""
+        beats_made = play([told('use', GAR, val='Slack Off'), told('heal', GAR, val=50.0), told('round', val=2)])
+        move, gain = beats_made[0]['parts'][:2]
+        self.assertEqual((move['move'], move['user'], move['target']), ('slackoff', (0, 2), (0, 2)))
+        self.assertEqual(lines(move), {'start': ["Alice 's Garchomp used Slack Off!"], 'hit': [], 'end': []})
+        self.assertEqual(hp_of(move), {'start': [], 'hit': [], 'end': []})           # the HP regained: the step of its own
+        self.assertEqual((gain['clip'], gain['user'], gain['target'], lines(gain)['start'], hp_of(gain)['start']),
+                         ('common:healthup', (0, 2), None, [told('heal', GAR, val=50.0)[1]], [[beats.HP, 0, 2, 50.0]]))
+        for seat, side in ((0, 'my'), (1, 'foe')):
+            part = beats.for_seat(beats_made[0], seat, CLIPS, lambda s: 2)['parts'][0]
+            self.assertEqual((part['user'], part['target']), ([side, 2], [side, 2]))
+        move = play([told('use', GAR, val='Conversion'), told('change_type', GAR, val='Flying'), told('round', val=2)])[0]['parts'][0]
+        self.assertEqual(lines(move), {'start': ["Alice 's Garchomp used Conversion!"], 'hit': [told('change_type', GAR, val='Flying')[1]],
+                                       'end': []})
+        # a move made on the other side is as it was
+        move = play([told('use', GAR, val='Earthquake'), told('lost', TAL, val=72.5)])[0]['parts'][0]
+        self.assertEqual((move['user'], move['target']), ((0, 2), (1, 0)))
+        # what the move data says of it, by the engine's own rule (Utils.resolve_move)
+        self.assertEqual([beats.on_itself(name) for name in (
+            'Slack Off', 'Swords Dance', 'Protect', 'Reflect', 'Light Screen', 'Celebrate', 'Extreme Evoboost',
+            'Earthquake', 'Growl', 'Leaf Blade', 'Heal Pulse', 'Z-Celebrate', 'no such move')],
+            [True, True, True, True, True, True, True, False, False, False, False, False, False])
+
 
 class HowLongItTakes(unittest.TestCase):
 

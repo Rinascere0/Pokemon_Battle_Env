@@ -182,18 +182,44 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.pos
 var out = [];
 %s.map(function (user) { %s.map(function (target) { [false, true].forEach(function (home) {
   var m = FX.mapper(user, target, home, function (x, y) { return [x * 600 / 512, y * 370 / 384]; });
-  out.push([user, target, home, m.mirror, [[128, 224, 1], [384, 96, 2], [256, 192, 3], [0, 384, 4], [384, 224, 1], [128, 96, 2], [300, 100, 4]]
-    .map(function (p) { return [p, m.at(p[0], p[1], p[2])]; })]);
+  out.push([user, target, home, m.mirror, [[128, 224, 1], [384, 96, 2], [256, 192, 3], [0, 384, 4], [384, 224, 1], [128, 96, 2], [300, 100, 4],
+                                           [128, 224, 1, -1], [384, 96, 3, -2], [384, 96, 3], [128, 96, 2, -2], [300, 100, 4, -1]]
+    .map(function (p) { return [p, m.at(p[0], p[1], p[2], p[3])]; })]);
 }); }); });
 process.stdout.write(JSON.stringify(out));""" % (json.dumps(users), json.dumps(users)))
         for user, target, home, mirror, points in got:
             mine = plan.mapper(tuple(user), tuple(target), home, lambda x, y: (x * 600 / 512, y * 370 / 384))
             self.assertEqual(mine.mirror, mirror, (user, target, home))
-            for (x, y, focus), at in points:
-                self.assertTrue(close(mine.at(x, y, focus), at), (user, target, home, x, y, focus))
+            for point, at in points:                          # a cel of a Pokémon says which slot is its own
+                x, y, focus = point[:3]
+                pattern = point[3] if len(point) > 3 else None
+                self.assertTrue(close(mine.at(x, y, focus, pattern), at), (user, target, home, x, y, focus, pattern))
         # the user to the left of the target as the clip was made: not mirrored; the other way about: mirrored
         self.assertFalse(plan.mapper((210, 265), (421, 144), False).mirror)
         self.assertTrue(plan.mapper((421, 144), (210, 265), False).mirror)
+        # one Pokémon is both: a Pokémon's cel keeps its distance from its own slot (whatever it was made for), a
+        # picture focused on the target from the target's slot, any other from the user's (what was made for "the
+        # two of them" lies by the user -- a glow drawn on it for Calm Mind was a screen away)
+        home = plan.mapper((200, 200), (200, 200), True)
+        self.assertEqual((home.mirror, home.at(128, 224, 2), home.at(384, 96, 1), home.at(384, 146, 3), home.at(138, 217, 3),
+                          home.at(0, 0, 4), home.at(96, 188, 3), home.at(384, 96, 3, -2), home.at(128, 96, 3, -1)),
+                         (False, (200, 200), (200, 200), (456, 122), (210, 193), (0, 0), (168, 164), (200, 200), (200, 72)))
+
+    def test_whose_pokemon_a_clip_s_two_cels_stand_for(self):
+        """The sides whose Pokémon a clip's two cels stand for: the step's user and target -- but for an ``OppMove``
+        clip, made for the other side's using the move, the other way round (it is played as it was made, with the
+        two exchanged).  The same on the page."""
+        cases = [['oppmove:leafblade', 'foe', 'my'], ['move:leafblade', 'foe', 'my'], ['common:statup', 'my', None],
+                 ['oppmove:slackoff', 'foe', 'foe'], ['move:slackoff', 'my', 'my'], ['oppmove:uturn', None, 'foe'],
+                 ['move:x', 'foe', None], [None, 'my', 'foe'], ['OppMove:Leaf Blade', 'foe', 'my']]
+        got = _run_fx({'cases': cases}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) {
+  return FX.actors({clip: c[0] === null ? null : {id: c[0]}, user: c[1], target: c[2]});
+})));""")
+        for (clip, user, target), page in zip(cases, got):
+            mine = plan.actors(clip, user, target)
+            self.assertEqual((list(mine), page), ([user, target or user], [user, target or user]) if not str(clip or '').startswith('oppmove:')
+                             else ([target or user, user], [target or user, user]), (clip, user, target))
 
     def test_over_what_a_cel_is_drawn(self):
         got = _run_fx({}, """

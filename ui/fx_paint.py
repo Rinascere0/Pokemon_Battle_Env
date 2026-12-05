@@ -159,7 +159,9 @@ def draw(painter, pic, x, y, zoom_x, zoom_y, angle, mirror, alpha, blend, sharp,
     """``pic`` drawn with the point ``off_x, off_y`` from its top-left (its centre by default) at (x, y): scaled,
     turned (degrees, counter-clockwise as RGSS turns a sprite), mirrored, at ``alpha`` and in ``blend`` (1: added
     to what is there, 2: taken from it).  ``sharp``: its pixels are kept square (``fx_plan.sampling``), a pixel
-    of the screen being ``device`` of the painter's units."""
+    of the screen being ``device`` of the painter's units.  A picture that is turned and mirrored is mirrored
+    first, as RGSS mirrors a sprite's bitmap and then turns the sprite: what it shows points the other way
+    round."""
     if zoom_x <= 0 or zoom_y <= 0 or alpha <= 0:
         return
     how = plan.sampling(zoom_x, zoom_y, angle, device, sharp)
@@ -174,11 +176,11 @@ def draw(painter, pic, x, y, zoom_x, zoom_y, angle, mirror, alpha, blend, sharp,
     painter.setOpacity(min(1, alpha))
     painter.setCompositionMode(PLUS if blend == 1 else DIFFERENCE if blend == 2 else SOURCE_OVER)
     painter.translate(x, y)
+    if angle % 360:
+        painter.rotate(-angle)                     # the turn is outside the mirror and the zoom, as RGSS has it
     if mirror:
         painter.scale(-1, 1)
     painter.scale(zoom_x, zoom_y)
-    if angle % 360:
-        painter.rotate(-angle)
     painter.setRenderHint(QPainter.SmoothPixmapTransform, how != 0)
     painter.drawImage(QPointF(off_x if off_x is not None else -pic.width / 2,
                               off_y if off_y is not None else -pic.height / 2), pic.image)
