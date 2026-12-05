@@ -660,6 +660,17 @@ class TheMarkIsTheAnnouncement(unittest.TestCase):
         self.assertEqual(project.project(flow.game, 0)['foe_team']['pkms'][0]['ability'], 'unrevealed')
 
     @quiet
+    def test_the_rocky_helmet_s_event_names_the_holder(self):
+        """The event of a Rocky Helmet carries the Pokemon that wears it (contract 3.4): from the hit on, the
+        attacker's seat is told the holder's item; the text of the log is as it was."""
+        flow = self._hit(flow_tests._sheet('Magikarp', 'Rocky Helmet', 'Swift Swim', WAIT))
+        told = [(actor.player.pid, actor.pkm_id, event, None if target is None else (target.player.pid, target.pkm_id))
+                for actor, event, target, val, type_ in _kept(flow.log) if event == 'rockyhelmet']
+        self.assertEqual(told, [(0, 0, 'rockyhelmet', (1, 0))])
+        self.assertEqual(project.project(flow.game, 0)['foe_team']['pkms'][0]['item'], 'Rocky Helmet')
+        self.assertEqual(project.project(flow.game, 1)['my_team']['pkms'][0]['item'], 'Rocky Helmet')   # its own, whole
+
+    @quiet
     def test_what_a_form_or_a_rule_gives_is_public_and_the_mark_stays(self):
         leaders = flow_tests._sheet('Gyarados', 'Gyaradosite', 'Intimidate', ['Waterfall', 'Splash', 'Growl', 'Rest'])
         flow = flow_tests._battle(leaders, FODDER).flow
