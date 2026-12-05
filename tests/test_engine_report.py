@@ -29,6 +29,7 @@ if ROOT not in sys.path:
 from ai.neural.env import BattleEnv, EnvPlayer, since                                          # noqa: E402
 from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clone_player, link_traps, replay_turn, simulated_battle  # noqa: E402
 from engine.events import EventMon, EventSeat, emit, spoken_of                                # noqa: E402
+from engine.project import Told                                                                  # noqa: E402
 from engine.turn import TURN, TurnFlow                                                          # noqa: E402
 from lib.const import ActionType, logType                                                       # noqa: E402
 from lib.read_team import parse_team_sheet                                                      # noqa: E402
@@ -155,8 +156,39 @@ class TheDoor(unittest.TestCase):
         log = _Sink(field)
         emit(log, actor=mon, event='intimidate', players=seats)     # an ordinary event with that name
         emit(log, event='drizzle', type=logType.ability)            # nobody's ability
+        emit(log, actor=mon, event='change_ability', players=seats) # a change that names nothing (a suppressed ability)
         self.assertFalse(mon.ability_revealed)
-        self.assertEqual([event[0] for event in log.events], [EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), None])
+        self.assertEqual([event[0] for event in log.events], [EventMon(EventSeat(1, 'One'), 0, 'Gyarados'), None,
+                                                              EventMon(EventSeat(1, 'One'), 0, 'Gyarados')])
+
+    def test_an_ability_a_change_of_ability_names_is_revealed(self):
+        """``change_ability`` is an ordinary event whose text names the ability the Pokemon has from now (Worry Seed,
+        Skill Swap, ...): it announces that ability as an event of the ability kind does (contract 3.4)."""
+        field = SimpleNamespace(loser=None)
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
+        log = _Sink(field, watch=lambda: mon.ability_revealed)
+        emit(log, actor=mon, event='change_ability', val='Insomnia', players=seats)
+        self.assertEqual(log.revealed_when, [True])                 # decided before the log was told
+
+    def test_the_ledger_of_a_log_is_told_before_the_log_and_of_nothing_after_the_loss(self):
+        """A log that keeps events keeps a ledger of what it was told (``announced``): the door tells it first, so that
+        the state the log sends with an event is read through it; once the log took the loss it is told nothing, as the
+        log takes nothing."""
+        field = SimpleNamespace(loser=None)
+        seats = self._seats(self._seat('One', field, 1))
+        mon = self._mon(seats[1])
+        log = _Sink(field)
+        log.announced = Told()
+        seen_when = []
+        log.watch = lambda: (seen_when.append(log.announced.told_of), mon.ability_revealed)[1]
+        emit(log, actor=mon, event='leftovers', players=seats)
+        self.assertEqual((log.revealed_when, log.announced.told_of, log.announced.items),
+                         ([False, ], 1, {(1, 0): (True, 'Leftovers')}))
+        self.assertEqual(seen_when, [1])                            # told of the event before the log was
+        log.loss_taken = True
+        emit(log, actor=mon, event='heal', players=seats)
+        self.assertEqual((log.announced.told_of, log.announced.items), (1, {(1, 0): (True, 'Leftovers')}))
 
     def test_the_first_loss_names_the_loser_before_the_log_hears_of_it(self):
         """The battle log pushes the state of the game with every line it makes, and the clients

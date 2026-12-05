@@ -14,7 +14,7 @@ The turns of a battle are ``engine/turn.py``'s ``TurnFlow``: a state machine tha
   the battle answered before -- the events of the step -- and what the battle waits for now, or how it ended.
   The battle keeps that place in the log itself: a driver reads the events of a step off the answer, as the
   training environment does for its ``events`` (a log that keeps no events answers none).
-* What a seat may hand in (``legal(seat)``), what it sees (``observe(seat)``), a copy at the request
+* What a seat may hand in (``legal(seat)``), what it is told (``observe(seat)``), a copy at the request
   (``clone()``), and how the battle ended (``result``).
 
 The answers of a batch are checked as a whole before anything is touched: that they are the answer of the
@@ -34,7 +34,7 @@ from typing import NamedTuple, Optional
 
 from engine import actions
 from engine.legality import legal
-from engine.observe import observe
+from engine.project import project
 from engine.turn import IN_TURN, TURN, TurnFlow
 from lib.const import ActionType
 
@@ -198,8 +198,9 @@ class Battle(object):
         return legal(self.players[seat], self.env, self.players)
 
     def observe(self, seat):
-        """What seat ``seat`` sees of the battle (``engine.observe.observe``): ``Game.get_state``."""
-        return observe(self.game, seat)
+        """What seat ``seat`` is told of the battle (``engine.project.project``, under the information
+        contract): ``Game.get_state``."""
+        return project(self.game, seat)
 
     def clone(self):
         """A copy of the battle at its request, a ``Battle`` of its own (``TurnFlow.clone``)."""

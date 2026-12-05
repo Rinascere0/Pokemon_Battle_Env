@@ -602,6 +602,7 @@ def _main_window_stylesheet():
     """
 
 from data.moves import Moves
+from engine.project import LEFT
 from lib.const import *
 
 
@@ -644,9 +645,12 @@ _VSTATUS_NAMES = {
     'embargo': 'Embargo', 'torment': 'Torment', 'protect': 'Protected', 'endure': 'Enduring',
     'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat',
 }
-# volatiles whose value is a number of turns (the others count layers or hold HP)
+# volatiles whose value is a number of turns (the others count layers or hold HP).  On my side every one the
+# engine counts; on the other side only those whose count the public history gives (``engine.project.LEFT``):
+# of the rest a seat is told a flag under the information contract, and a flag is no count.
 _VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partiallytrapped',
                   'uproar', 'nightmare', 'healblock', 'embargo', 'telekinesis')
+_VSTATUS_TOLD = tuple(sorted(LEFT))
 
 _WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}
 _PSEUDO_NAMES = {
@@ -737,8 +741,9 @@ def _tokens_tip(tokens):
     return '\n'.join(t[1] for t in tokens)
 
 
-def _pivot_tokens(pkm):
-    """What is on one Pokémon right now: status condition, stat stages, volatiles."""
+def _pivot_tokens(pkm, foe=False):
+    """What is on one Pokémon right now: status condition, stat stages, volatiles.  ``foe``: a Pokémon of the other
+    side, whose counts are shown where alone they are told."""
     tokens = []
     status = pkm.get('status')
     if status:
@@ -763,7 +768,7 @@ def _pivot_tokens(pkm):
         if not val:
             continue
         name = _VSTATUS_NAMES.get(key, str(key).replace('_', ' ').title())
-        if key in _VSTATUS_TURNS and type(val) is int:
+        if key in (_VSTATUS_TOLD if foe else _VSTATUS_TURNS) and type(val) is int:
             tokens.append(_timed_token(name, val, _C_VOLATILE))
         else:
             tokens.append(_plain_token(name, name, _C_VOLATILE))
@@ -906,9 +911,9 @@ def _set_tokens_label(label, tokens, empty_html='', snug=False):
     label.setToolTip(_tokens_tip(tokens))
 
 
-def _set_pivot_badges(label, pkm):
-    """Status / stat stages / volatiles of the Pokémon on the field, or none."""
-    _set_tokens_label(label, _pivot_tokens(pkm) if pkm else [], snug=True)
+def _set_pivot_badges(label, pkm, foe=False):
+    """Status / stat stages / volatiles of the Pokémon on the field, or none; ``foe``: the other side's."""
+    _set_tokens_label(label, _pivot_tokens(pkm, foe) if pkm else [], snug=True)
 
 class Client_UI(QWidget):
     add_signal = pyqtSignal(dict)
@@ -2071,7 +2076,7 @@ class Client_UI(QWidget):
             self.foePivot.setToolTip(self.pkm_to_tip(foe_pivot))
             _apply_field_caption_label(self.foePivotCaption, foe_pivot)
             self.foePivotMaxHP.setStyleSheet(_hp_track_style_active())
-            _set_pivot_badges(self.foePivotBadges, foe_pivot if foe_alive_ok else None)
+            _set_pivot_badges(self.foePivotBadges, foe_pivot if foe_alive_ok else None, foe=True)
 
             if foe_alive_ok:
                 self._update_pivot_hp_bar(

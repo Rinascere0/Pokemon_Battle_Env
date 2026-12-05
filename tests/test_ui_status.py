@@ -17,6 +17,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt5.QtGui import QFontMetrics, QTextDocument
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 
+from engine.project import LEFT
 from lib.const import Signal, ActionType
 from main import client_ui
 from main.client_ui import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
@@ -125,6 +126,20 @@ class PivotTokensTests(unittest.TestCase):
         html = [t[2] for t in _pivot_tokens(pkm)]
         self.assertIn(client_ui._C_BOOST, html[1])
         self.assertIn(client_ui._C_DROP, html[2])
+
+    def test_the_other_side_is_shown_a_count_only_where_it_is_told(self):
+        """Under the information contract a seat is told a flag for what is drawn in the dark (a confusion, a trap) and
+        the count only of what the public history counts: the icon stays, the count goes."""
+        self.assertEqual(client_ui._VSTATUS_TOLD, tuple(sorted(LEFT)))
+        self.assertEqual(client_ui._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock', 'taunt'))
+        pkm = {'vstatus': {'confusion': 1, 'partiallytrapped': 1, 'taunt': 2, 'disable': 1, 'telekinesis': 1}}
+        self.assertEqual(_texts(_pivot_tokens(pkm, foe=True)),
+                         ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis'])
+        self.assertEqual(_texts(_pivot_tokens(pkm)),                    # mine: every count, as before
+                         ['Confused 1', 'Trapped 1', 'Taunt 2', 'Disable 1', 'Telekinesis 1'])
+        self.assertEqual(_texts(_pivot_tokens({'vstatus': {'taunt': 3}}, foe=True)), ['Taunt 3'])   # a flag told as one
+        self.assertEqual(_pivot_tokens({'vstatus': {'<b>boom': 1}}, foe=True)[0][2],
+                         _pivot_tokens({'vstatus': {'<b>boom': 1}})[0][2])
 
     def test_unknown_status_and_nothing_on_it(self):
         self.assertEqual(_texts(_pivot_tokens({})), [])
@@ -278,6 +293,8 @@ class StatusWidgetsTests(unittest.TestCase):
         me = st['my_team']['pkms'][0]
         me['status'], me['stat_lv']['atk'], me['vstatus']['confusion'] = 'brn', 2, 2
         st['foe_team']['pkms'][0]['status'] = 'par'
+        foe = st['foe_team']['pkms'][0]
+        foe['vstatus'].update(confusion=1, taunt=2)          # told as the information contract tells: a flag, a count
 
         ui.update(st, Signal.Move)
 
@@ -294,6 +311,11 @@ class StatusWidgetsTests(unittest.TestCase):
         self.assertIn('+2 Atk', ui.myPivotBadges.text())
         self.assertIn('Confused 2', ui.myPivotBadges.text())
         self.assertIn('PAR', ui.foePivotBadges.text())
+        self.assertIn('Taunt 2', ui.foePivotBadges.text())
+        self.assertIn('Confused', ui.foePivotBadges.text())           # the icon stays ...
+        self.assertNotIn('Confused 1', ui.foePivotBadges.text())      # ... and the count it is not told goes
+        self.assertIn('Confused', ui.foePivotBadges.toolTip().split('\n'))
+        self.assertNotIn('Confused: 1 turns left', ui.foePivotBadges.toolTip().split('\n'))
 
         # the round badge's hover repeats the field row
         self.assertEqual(ui.round_label.toolTip(), 'Rain: 3 turns left')
