@@ -7,12 +7,10 @@ which sits on both:
   that nobody lost was counted as a win for the second seat;
 * a line the operator sent to everybody took the place of the last state that a client
   coming back is given again, and the line stopped at the first client not logged in yet;
-* a client that left after its battle was over, or after 停止服务器, raised in a thread or
-  a slot of the server (PyQt5 ends the process on an exception in a slot);
+* a client that left after its battle was over, or after the server was stopped, raised in
+  a thread or a slot of the server (PyQt5 ends the process on an exception in a slot);
 * two messages a client sent close together arrived as one read and were read as one: an
   action followed by a surrender raised out of the slot, which ended the server;
-* ``python main/server.py``, the way the README starts the window, could not find the
-  repository's modules;
 * a client that left a battle that was on and did not come back had its seat taken out
   before the battle was ended; with seat 0 that raised IndexError in the thread of the
   client and again in the other seat's, so both seats stayed in the server's book and
@@ -20,7 +18,7 @@ which sits on both:
 * a window's player whose battle ended while it waited for the window's answer raised
   TypeError in its thread;
 * the threads of the battles wrote to the clients' ``QTcpSocket`` themselves, which Qt
-  does not allow: the event loop of the window crashed now and then, or turned for ever;
+  does not allow: the event loop crashed now and then, or turned for ever;
 * a switch asked for inside a turn (U-turn and the like) was waited for even once the
   battle was over: the thread of the battle never ended, and neither did a process that
   had started such a battle;
@@ -33,8 +31,8 @@ which sits on both:
 * a seat taken out while the thread of the battle was playing a turn: the thread found
   the seat gone (IndexError), and what it went on to do was to count the battle, which
   the server no longer listed (KeyError);
-* 停止服务器 went through the list of the battles while the thread of one of them took
-  it off the list: RuntimeError in the slot of the window, which ends the server;
+* stopping the server went through the list of the battles while the thread of one of them
+  took it off the list: RuntimeError in the slot of the event loop, which ends the server;
 * a client that came back after its battle had ended and been taken off the server
   (it was away at the time): the thread of its connection raised KeyError, and the
   client waited for a state for ever.
@@ -45,10 +43,6 @@ the real server and a stand-in for Redis, are in ``tests/test_web_server.py``.
 """
 import contextlib
 import io
-import os
-import subprocess
-import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -271,7 +265,7 @@ class _Client(_Line, _Socket, _Incoming):
 
 class _AtOnce(object):
     """The server's ``_writing`` signal for a server that is no QTcpServer: what a thread
-    asks for is written at once, as the window's thread would write it."""
+    asks for is written at once, as the thread of the event loop would write it."""
 
     def __init__(self, server):
         self.server = server
@@ -300,7 +294,7 @@ def _server_with(clients=(), names=(), battles=None, seats=None):
     said = []
     server.signals = SimpleNamespace(status_updated=SimpleNamespace(emit=lambda text: None),
                                      new_message=SimpleNamespace(emit=said.append))
-    server.said = said                              # what the server window is told
+    server.said = said                              # what the server says is collected here
     return server
 
 
@@ -316,10 +310,10 @@ class _NoThread(object):
 
 class LinesToEverybodyTests(unittest.TestCase):
     """What the server's threads ask to have written (``send_message``, ``resend``): who gets
-    it, and what is kept to be given again; the writing itself is ``_write``, on the window's
-    thread (``tests/test_web_server.py`` has the real server)."""
+    it, and what is kept to be given again; the writing itself is ``_write``, on the thread of
+    the event loop (``tests/test_web_server.py`` has the real server)."""
 
-    def test_what_is_asked_for_is_written_by_the_window_s_thread_alone(self):
+    def test_what_is_asked_for_is_written_by_the_event_loop_s_thread_alone(self):
         alice = _Line()
         server = _server_with([alice], ['alice'])
         asked = []
@@ -361,7 +355,7 @@ class ComingBackTests(unittest.TestCase):
                                           'bob': {'uid': 1, 'game_id': 1, 'status': READY}})
 
     def login_again(self, socket):
-        """The login line alice writes on ``socket``, read as the window reads it."""
+        """The login line alice writes on ``socket``, read as the server reads it."""
         self.server.get_redis_user = lambda name: {'pwd': 'kept'}
         socket.hold('$alice$pw|TEAM|PRESET|1')
         with patch('main.server.check_password_hash', lambda kept, given: True), _quiet():
@@ -371,7 +365,7 @@ class ComingBackTests(unittest.TestCase):
         back = _Client()
         with _quiet():
             Server.send_message(self.server, "{'round': 2}", 1, 0)           # while alice is away
-            self.login_again(back)                                           # the window reads her line
+            self.login_again(back)                                           # the server reads her line
             Server.send_message(self.server, "{'round': 2, 'ask': 'switch'}", 1, 0)   # the battle, just before
             Server.verify_client(self.server, back)                          # the thread of her connection
             Server.send_message(self.server, "{'round': 3}", 1, 0)           # from now on to her new socket
@@ -445,7 +439,7 @@ class ComingBackTests(unittest.TestCase):
         self.assertEqual((server.game_waiting.game_id, server.game_clients), (2, {2: [back]}))
 
     def test_a_battle_the_server_lists_no_more(self):
-        """停止服务器 while the thread of a battle is still sending, or a battle that is over
+        """Stopping the server while the thread of a battle is still sending, or a battle that is over
         and gone: there is nobody to send to.  The thread used to raise KeyError."""
         alice = _Line()
         server = _server_with([alice], ['alice'])
@@ -476,7 +470,7 @@ class MessagesOfAClientTests(unittest.TestCase):
             self.assertEqual(split(odd), [odd])        # not an action as the clients write them: as before
         self.assertEqual(split(''), [])
 
-    def test_a_message_that_cannot_be_read_is_said_in_the_window_not_raised(self):
+    def test_a_message_that_cannot_be_read_is_said_not_raised(self):
         battle = _Battle(START)
         incoming = _Incoming("{'type': 0, 'item': 0}__SURRENDER__")     # sent one after the other
         server = _server_with([incoming], ['alice'], battles={1: battle},
@@ -496,10 +490,10 @@ class MessagesOfAClientTests(unittest.TestCase):
 class StoppingTheServerTests(unittest.TestCase):
 
     def test_a_battle_that_leaves_the_list_while_the_others_are_ended(self):
-        """停止服务器 ends every battle that is listed, one after the other.  Told that it is
-        over, the thread of a battle takes it off the list a moment later (``remove_game``),
-        while the window is still going through the list: that used to raise RuntimeError
-        in the slot of the window, and PyQt5 ends the process on one."""
+        """Stopping the server ends every battle that is listed, one after the other.  Told that
+        it is over, the thread of a battle takes it off the list a moment later (``remove_game``),
+        while the event loop is still going through the list: that used to raise RuntimeError
+        in the slot of the event loop, and PyQt5 ends the process on one."""
         server = _server_with()
 
         class _Ending(_Battle):
@@ -554,7 +548,7 @@ class LeavingClientsTests(unittest.TestCase):
         battle = _Battle(START)
         server = _server_with(battles={1: battle}, seats={'carol': {'uid': 1, 'game_id': 1, 'status': DISCONNECT}})
         with patch('main.server.time.sleep', side_effect=lambda seconds: server.game_players.clear()), _quiet():
-            Server.remove_player_timeout(server, 'carol')       # 停止服务器 clears the seats meanwhile
+            Server.remove_player_timeout(server, 'carol')       # stopping the server clears the seats meanwhile
         self.assertEqual((server.game_players, battle.removed), ({}, []))
 
     def test_a_socket_whose_seat_is_gone(self):
@@ -565,7 +559,7 @@ class LeavingClientsTests(unittest.TestCase):
             Server.client_disconnected(server, socket)         # the ordinary way out
             self.assertEqual((alice['status'], server.clients), (DISCONNECT, []))
             Server.client_disconnected(server, socket)         # used to raise ValueError: listed no more
-            server.game_players = {}                            # what 停止服务器 leaves
+            server.game_players = {}                            # what stopping the server leaves
             Server.remove_player(server, socket)                # used to raise KeyError
         self.assertEqual(server.clients, [])
 
@@ -773,39 +767,6 @@ class PlayerOfAnEndedBattleTests(unittest.TestCase):
             self.assertIsNone(player.gen_valid_switch(SwitchType.End_turn))   # used to raise TypeError
             player.status = Signal.Move
             self.assertIsNone(player.gen_valid_action())
-
-
-class RunningByPathTests(unittest.TestCase):
-    """``python main/server.py``: the window, started the way the README says."""
-
-    def test_the_window_starts_when_the_file_is_run_by_its_path(self):
-        # A script run by its path has its own directory first on sys.path, not the
-        # repository root: the imports of the window used to end in ModuleNotFoundError
-        # as soon as it was started.
-        env = dict(os.environ)
-        env.pop('PYTHONPATH', None)                   # a plain checkout, started from anywhere
-        env['QT_QPA_PLATFORM'] = 'offscreen'
-        env['PYTHONUNBUFFERED'] = '1'
-        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                              'main', 'server.py')
-        process = subprocess.Popen([sys.executable, script], cwd=tempfile.mkdtemp(), env=env,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        lines = []
-        reader = threading.Thread(target=lambda: lines.extend(
-            raw.decode('utf-8', 'replace') for raw in process.stdout), daemon=True)
-        reader.start()
-        try:
-            end = time.time() + 120                  # the window prints this when it is built
-            while (time.time() < end and process.poll() is None
-                   and not any('server init' in line or 'Traceback' in line for line in lines)):
-                time.sleep(0.05)
-            output = ''.join(lines)
-            self.assertIn('server init', output, output[-2000:])
-            self.assertNotIn('Traceback', output, output[-2000:])
-        finally:
-            if process.poll() is None:
-                process.kill()
-            process.communicate(timeout=60)
 
 
 if __name__ == '__main__':

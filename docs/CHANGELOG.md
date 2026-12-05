@@ -63,6 +63,38 @@
 - 顺带记进待修清单的：第 134 条（`tests/test_ui_fx.py` 整局用例留下的看门狗定时器会关掉同一进程里后面的模态对话框）、第 135 条（根 README 里对战窗口的截图还是 #7 时候的界面）。
 - 没有验证的：Windows 上的观感；桌面上真鼠标在抽屉上的悬停（离屏的 Qt 没有指针，用例是用进入和离开事件模拟的）；真手机；联机对局里网页抽屉的实际操作（桌面大厅的联机用例覆盖的是窗口的状态）。
 
+### #68 — The README is in English throughout with one screenshot of the battle window, and the server is started by serve.py next to run.py: --online runs the game server in the same process, and the server window is removed
+
+**根 README 里夹在英文中间的中文界面标签清掉；早期界面的三张截图删掉，只留一张；服务端收成一个入口：根目录的 `python serve.py` 给出网页、人机对战和回放，带 `--online` 时联机服务器在同一个进程里一起起，服务器窗口去掉。根目录只剩 `run.py`（客户端）和 `serve.py`（服务端）两个启动脚本**（用户 2026-12-05 提出；入口的样子和窗口的去留是用户定的）
+
+- 是什么：
+  - `python run.py` 不变：大厅，`--menu` 是终端菜单。
+  - `python serve.py`：网页客户端的页面、人机对战和回放。不需要 Redis；页面大厅里的联机是灰的，写着联机未开启。
+  - `python serve.py --online`：再加上联机服务器（`main/server.py`，要 Redis）。网页和桌面客户端（`python run.py` 里联机）连的是同一个服务器。联机服务器和网页在同一个进程里，一起起、一起停。
+  - 端口和其余的参数都在命令行上（`python serve.py --help`）：`--web-host`、`--web-port`、`--online`、`--port`、`--redis-host`、`--redis-port`、`--max-pve`。
+- 怎么用：根 README 的 "Entry points"、"Online play"、"In a browser" 三节；参数表、起来以后打哪几行、Ctrl+C 的次序在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节。
+- 做法：`run.py` 没有动。根目录的 `serve.py` 十来行，把命令行交给 `main.web_server.main`。`main/web_server.py` 的 `main()` 多了 `--online`，`--port`、`--redis-host`、`--redis-port` 有了帮助文字：带了 `--online`，联机服务器和网页放进同一个 `QCoreApplication`。`main/server.py` 里 `ServerWindow` 和它的启动段删除，多一个 `Server.stop()`：关监听、结束进行中的对局、清登记（就是原来"停止服务器"按钮做的那几步，`flush_server`），再把还连着的客户端断开。两个模块开头的按路径启动段（`sys.path` 的处理、`if __name__ == '__main__'`）删除，模块的说明跟上。
+- 声明的差异（都在命令行和服务器怎么起、怎么停上；引擎、AI、界面、线上协议没有动）：
+  - `--no-online` 没有了，换成 `--online`。原来不带参数先试 Redis，连得上就连联机服务器一起起，连不上打一行、只起网页；现在不带 `--online` 不去碰 Redis，联机只有带了 `--online` 才开。
+  - 带了 `--online` 而联机服务器起不来（Redis 连不上、联机的端口被占）时，打一行原因，以退出码 1 结束，网页也不起；原来是打一行、网页照常。网页的端口被占着照旧退出码 1。
+  - `python main/server.py`、`python main/web_server.py` 不再是入口：按路径运行时找不到仓库里的模块（退出码 1）。启动脚本只有根目录的两个。
+  - 服务器窗口没有了，窗口里的那些行都在终端上：谁连上了、谁走了、等重赛、读不懂的消息（`status_updated`、`new_message`），加上联机服务器原来就 `print` 出来的调试行（登录的用户名和口令也在其中，待修第 73 条）。`Server()` 里那句 `print('server init')` 删掉：带 `--online` 起不来时终端上只有原因那一行，起来时先是 `Game server listening on port …`。
+  - Ctrl+C 的次序变了，见下一条。
+- 顺带修掉的一处（去掉窗口以后 Ctrl+C 成了唯一的停止途径，所以一并修）：带联机服务器的网页服务器在有页面登录着的时候按 Ctrl+C，进程以 SIGABRT 结束（退出码 134，`RuntimeError: wrapped C/C++ object of type ServerSignals has been deleted`，有时是 `QTcpSocket`）。`master` 的 `8840700` 上 `python main/web_server.py` 复现两次（没有页面登录时退出码 0）。原因：原来是先退出事件循环，再停网页和联机服务器（`close()` 加 `flush_server()`），联机服务器的客户端 socket 一个都没有断开；`main()` 返回、服务器对象销毁时，挂在它下面的客户端 socket（`QTcpSocket(self)`）跟着销毁，socket 断开时调到的那句 `client_disconnected` 去找已经销毁的服务器，PyQt5 对槽函数里的异常是直接中止进程。现在 Ctrl+C 的次序是：停网页；事件循环接着跑 0.3 秒，让联机服务器自己看到页面的连接断了；`Server.stop()`，把还连着的（没登录的连接、桌面客户端）断开；再跑 0.3 秒，让这些 socket 的槽函数跑完；最后才退出循环。两样各管一段：循环还开着，断开是在槽函数里被活着的服务器看到的；`stop()` 保证循环退出时没有还连着的客户端（一个 socket 还有东西没写完时，要等写完才说断了，那要靠循环）。原来自带窗口的那一个（`python main/server.py`）是在事件循环里点"停止服务器"的，那一段没有改（窗口删掉了）；带着登录着的客户端关掉窗口会不会同样中止，没有试过。
+- 守住它的测试，在 `tests/test_web_server.py` 的 `EntryPointTests`（按路径运行 `serve.py`，从别的目录、不带 `PYTHONPATH`）：
+  - 带 `--online`：`test_online_starts_the_game_server_with_the_page`（先打的两行、页面的 `/api/config` 带联机的端口、一个页面登录进联机、桌面客户端的端口连得上；Ctrl+C 退出码 0）、`test_ctrl_c_ends_the_process_cleanly_with_battles_on`（一局人机、两个页面的一局联机、一个没登录的连接都在进行时 Ctrl+C：退出码 0，没有 Traceback，两个登录的、三个离开的状态行都在输出里）、`test_online_without_redis_is_an_error_and_nothing_is_served`（只有原因那一行，退出码 1，网页的端口上没有东西在听）、`test_a_taken_port_of_the_game_server_is_an_error_with_online`。
+  - 不带 `--online`：`test_without_online_the_page_is_served_and_online_is_off`（原来是 `test_the_page_is_served_without_a_window`：页面起来了，联机的 WebSocket 回"联机未开启"）、`test_the_help_names_the_script_and_its_options`。
+  - 原来就有的两条改成运行 `serve.py`：`test_what_it_prints_comes_out_line_by_line_without_a_terminal`、`test_a_taken_port_is_reported`。
+  - 停止次序那两条守得住：在一份把 Ctrl+C 换回 `master` 的做法的副本上（先退出循环，循环之后 `close()` 加 `flush_server()`），这 8 条跑三遍，遍遍是这两条失败（退出码 −6）；在一份循环之后才停、但用 `Server.stop()` 的副本上跑三遍都通过。
+  - 随窗口删除的用例：`tests/test_web_server.py` 的 `ServerWindowTests`（3 条），`tests/test_server.py` 的 `RunningByPathTests`（1 条）。两个测试模块里把联机服务器的事件循环叫"窗口的线程"的注释和说明改成事件循环的线程（`main/server.py` 的注释一样），三条用例名跟着改；桌面客户端的对战窗口不在此列。
+- README：大厅、对战设置、联机、网页客户端几节里的中文标签（快捷对战、人机 PVE、开始对战、返回大厅……共 28 处）换成英文说法（Quick battle、PVE、PVP、Go online、Preset teams、Start、Back to the lobby……）。"Entry point: `run.py`" 一节改成 "Entry points"，开头一句说启动脚本就是根目录的两个，列出四个命令；Redis 那一句改成 `serve.py` 的 `--redis-host` 和 `--redis-port`；"Online play" 和 "In a browser" 两节改成 `python serve.py --online` 和 `python serve.py`，写明不带 `--online` 时联机是灰的、Ctrl+C 先结束进行中的对局；Features 一行和介绍 `tests/test_server.py` 的那一句跟上；仓库布局的表里多一行 `serve.py`。界面上的文字没有变，还是中文。
+- 文档跟着改的：`CLAUDE.md` 的命令一节（`serve.py`、`serve.py --online` 各一行，后面一句说根目录的两个脚本各是什么）；[`WEB_CLIENT.md`](WEB_CLIENT.md) 开头一段、第 1 节（一条命令、参数表、带 `--online` 起不来时怎样、Ctrl+C 的次序和原因）、第 4 节一处、第 6 节测试表的两行；[`LOBBY.md`](LOBBY.md) 三处；[`README.md`](README.md)（文档索引）里截图那一行。[`MILESTONES.md`](MILESTONES.md)、本日志更早的条目和待修清单里按路径写的旧命令、服务器窗口，是当时的记录，没有改。
+- 变基：#69 先合并了（`bf8bd05`），这个分支在它上面变基，两边都改过的五份文档（README、本日志、待修清单、[`WEB_CLIENT.md`](WEB_CLIENT.md)、[`LOBBY.md`](LOBBY.md)）各取两边的改动；README 里 #69 新写的两处界面标签（导航里的"对战"那一行）照本轮的规矩换成英文说法。下面的验收都在变基之后的树上跑。
+- 截图：`docs/assets/images/` 里 `gui.png`、`gui_old.png`、`gui_new.png` 是早期浅色界面的三张（1132×759），除文档索引外没有地方引用，删掉；留下 README 用的 `gui_cur.jpg` 和大厅的两张。`gui_cur.jpg` 画的还是单独一扇对战窗口的旧样子，换新截图是待修第 135 条。
+- 怎样确认（L2，命令行的参数变了）：`tests.test_server`、`tests.test_web_server`、`tests.test_ui_lobby` 共 140 个通过（`8840700` 上是 136 个：删了 4 条窗口的用例，入口的用例多了 5 条，#69 给 `tests/test_ui_lobby.py` 加了 3 条）；语料改动前录在 `8840700` 的干净导出上、改动后在最终的树上验：AlphaPlayer 对 AlphaPlayer 2,000 局逐局相同、0 局不同，固定场景 14 局相同、0 局不同；全套一遍 1,264 个，通过 1,263 个、跳过 1 个（`tests/test_neural_ids.py` 要归档模型的那一条；#69 合并后的 `master` 自己是 1,263 个）；冒烟 1a（非法动作 0，重放的 20 局都相同）、1b（`AI internal errors: 0`，`undecided: {'timeout': 1}` 是待修第 36 条的那一局）、2a、2b（都是 `undecided: none`）；启动冒烟 16 项都过：两个脚本从别的目录、不带 `PYTHONPATH` 按路径运行，`serve.py` 的页面和 `/api/config`（联机未开）都对、Ctrl+C 退出码 0，`serve.py --online` 没有 Redis 时只有一行、退出码 1、网页的端口上没有东西在听，README 里写的两条命令从仓库根目录跑（8080、6380）结果相同，`python main/server.py`、`python main/web_server.py` 按路径运行退出码 1，带上 `PYTHONPATH` 时退出码 0、什么也不起；改过的文档里的相对链接都通（230 个）；ruff（`--select F,E9,E7`）没有新的发现。
+- 没有验证的：Windows；带真 Redis 的机器上人工跑一遍 `python serve.py --online`，网页和桌面客户端在里面联机（这台机器上没有 Redis，联机那一半用的是 `tests/test_web_server.py` 里的 Redis 替身）；这一轮没有在浏览器里打开页面（页面的文件没有改）。
+- 顺带记进待修清单的：第 132 条（`main/server.py` 两个没用到的 import，加了拼错的状态行 `Client Disconnectd`，这一行原先只在服务器窗口里显示，现在打在终端上）、第 133 条（两条用例每跑一遍往仓库的 `replays/` 里写回放文件，全量还留下一个 `log.txt`）。
+
 ### #67 — The web page draws each Pokemon once and at its size, a move made on the user itself is played on it alone, and the other side's move is played as its clip was made
 
 **网页对战动画的三处错误：贴图叠影（开局时两只各出现在两边，换人后三层，Z 招式之后巨大），用在自己身上的招式摆了对方的宝可梦，对方的招式片段放反了。后两处桌面窗口一样有，两端一起修。**（用户 2026-12-05 在网页上报告；原因、规则和证据在 [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) 第 11 节；引擎没有动）
