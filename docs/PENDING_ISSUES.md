@@ -128,6 +128,8 @@
 | 129 | 贴着宝可梦的特效离它的距离不跟着场地缩放：只在一身上的片段保持像素数（手机上散得开），两只的片段按两个站位之间的线段缩放 | 界面 | — |
 | 130 | `tests/test_equivalence.py` 的"引擎崩溃"那条用例按对象的地址计数，全量里偶发失败（一遍里见到一次） | 工程 | — |
 | 131 | 对战动画方案和文档索引里阶段 B、C 的状态还停在 #59 合并之前（写着"在 PR #59 里""在 draft PR #59 里"） | 文档 | — |
+| 134 | `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器：同一进程里后面的模态对话框到时被它关掉（约 137 秒后自己返回），窗口当作用户什么也没选 | 工程 | — |
+| 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1380,3 +1382,45 @@
 - 验证：读文件。
 - 级别：P3。
 - 来源：历史遗留（#59 合并的时候没有回头改这几处状态）。2026-12-05 修 #67 的时候（#67 也改这份方案）在 Checkpoint 里问过用户要不要一并改，没有答复，按工作流程第 6 条记在这里，没有顺手改。
+
+### 134. `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器，同一进程里后面的模态对话框到时被它关掉
+
+- 症状：`tests.test_ui_fx.WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line` 跑完（约 2 秒）以后，在同一进程里构造一扇会问设置的对战窗口（`Client_UI(FakeClient(), 0, online=False)`，弹出的是真的 `TeamSelectionDialog`）：对话框的 `exec_()` 不等谁去点，137.5 秒后自己返回 `0`（Rejected），窗口当作用户没有给队伍，把自己关掉。没有跑过那条用例的进程里，这个对话框会一直等（离屏下没有人点它，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7 说的就是这个）。
+- 位置：那条用例末尾的 `QTimer.singleShot(140000, APP.quit)`。它是给用例自己的 `APP.exec_()` 留的看门狗；对局提前打完、循环先退出了，没有人停掉它，它到点照旧调 `APP.quit()`，把那时正在等的任何一个事件循环一起结束。
+- 规则：—（用例的卫生）。
+- 影响：现在的全量不受影响：模块名排在 `test_ui_fx` 后面的几个里，要弹对话框的用例都换上了替身，用的是内嵌的、不模态的对话框。往后谁在那 140 秒之内让一个模态的 `exec_()` 等着（`QMessageBox`、`QFileDialog`、真的设置对话框），它就会被悄悄关掉，看上去像用户取消了。2026-12-05 新写的三个用例忘了传 `ask_setup=False`，撞上的就是它：那一遍多等了约 137 秒（先跑的那一个等到了定时器，同一个类里接着的两个没有再等）。
+- 连带：没有。
+- 建议：看门狗留成一个 `QTimer` 对象，`APP.exec_()` 返回以后在 `finally` 里停掉它。改完跑 `tests.test_ui_fx`。
+- 验证：仓库根目录，`QT_QPA_PLATFORM=offscreen`，`XDG_CONFIG_HOME` 指到一个空目录（`setUpModule` 会再把它指到自己建的一个临时目录，设置不会写到玩家自己的那一处）。下面几行贴进 Python，约 2 分半钟：
+
+  ```python
+  import os, time, unittest
+  import tests.test_ui_fx as F
+  F.setUpModule()
+  suite = unittest.defaultTestLoader.loadTestsFromName(
+      'tests.test_ui_fx.WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line')
+  unittest.TextTestRunner(stream=open(os.devnull, 'w')).run(suite)      # 约 2 秒，末尾 APP.quit()
+  from unittest.mock import patch
+  import main.client_ui as client_ui
+  import tests.test_ui_client as C
+  with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+      start = time.time()
+      ui = client_ui.Client_UI(C.FakeClient(), 0, online=False)         # 弹出真的设置对话框
+      print(round(time.time() - start, 1), ui.isVisible())
+  ```
+
+  末尾打印 `137.6 False`：对话框等了 137 秒被关掉，窗口跟着关了。不先跑那条用例，最后那一行会一直等下去。
+- 级别：P3。
+- 来源：历史遗留（#59 的阶段 C 带进来的看门狗）。2026-12-05 改对战窗口布局那一轮（PR #69）见到并照上面的代码复现的；不属于那一轮的范围，在 Checkpoint 里问过用户要不要另行修，没有答复，按工作流程第 6 条记在这里。
+
+### 135. 根 README 里对战窗口的截图还是 #7 时候的界面
+
+- 症状：`docs/assets/images/gui_cur.jpg`（根 README "The battle window a battle is played in" 下面那一张）画的是单独的一扇对战窗口：左下角竖着一列 Forfeit、Rematch、Replay、Load 四个按钮，招式只占它们右边那一段宽度，招式下面只有 Mega 和 Z-Move 两个勾选框，HP 条和状态标签也是早先的样子。现在的窗口里这四个按钮在右边缘的抽屉里，招式铺满左下，招式下面一行是 Mega、Z-Move 和 Animation、Sound、Speed 三个图标按钮，对局开在大厅的"对战"页上。
+- 位置：`README.md` 里引用它的那一行；图片本身。
+- 规则：—（文档）。
+- 影响：只误导读 README 的人。界面本身没有问题。
+- 连带：没有。#68 删掉了另外三张早期界面的截图，这一张它当作"现在的界面"留下了。
+- 建议：换一张现在的截图：Windows 上对局中截一张，或者离屏渲染一张（README 里大厅那两张就是离屏渲染的）。只动文档，不跑测试。
+- 验证：读文件：把图片和 `main/client_ui.py` 的 `init_ui`、[`LOBBY.md`](LOBBY.md) 第 1 节对着看。
+- 级别：P3。
+- 来源：历史遗留（#7 换上的，大厅 #50 和对战动画 #59 之后都没有换过）。2026-12-05 改对战窗口布局那一轮（PR #69）让差别更大了；在 Checkpoint 里问过用户要不要换，没有答复，按工作流程第 6 条记在这里。

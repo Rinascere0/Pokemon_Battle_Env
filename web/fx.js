@@ -1218,38 +1218,38 @@
     this.stage = null;             // made when the animations are first switched on
     this.playing = null;           // the beat being played
     this.token = null;             // which beat the store is being waited for
-    this.speed = 1;                // how fast the battle is played (the "Speed" menu: 1, 2 or 4)
+    this.speed = 1;                // how fast the battle is played (the "Speed" button: 1, 2 or 4)
     this.calm = false;             // the one watching asked for less motion (the system's setting)
     this.query = null;             // what tells of that setting
     this.last = null;              // the last state of a battle the window was set to (the weather, the terrain)
   }
 
-  // The two boxes of the left column and the menu of the speed; the settings are kept from one visit to the
-  // next, and on unless they were switched off.  A window without animations to play (the assets have none;
-  // online the server sends no beats) shows the box greyed, with why, and leaves the choice as it is: nothing
-  // is written until the user changes something.  The system's "reduce motion" is kept
-  // to: nothing then shakes, pushes in or lunges, and what stays on the field does not move.
+  // Three small icon buttons at the right end of the row under the moves -- Animation and Sound, a click
+  // switching each, and Speed, a click taking the next of 1, 2 and 4 times (one, two or three triangles;
+  // ui/fx_player.py) -- and the settings are kept from one visit to the next, on unless they were switched
+  // off.  A window without animations to play (the assets have none; online the server sends no beats) shows
+  // the buttons greyed, with why, and leaves the choice as it is: nothing is written until the user changes
+  // something.  The system's "reduce motion" is kept to: nothing then shakes, pushes in or lunges, and what
+  // stays on the field does not move.
   Player.prototype.bind = function () {
     var self = this, ui = this.ui, settings = {}, has = !!(PBE.config && PBE.config.fx);
     this.usable = has && !ui.online;
     this.animLabel = byId('fx_anim');
-    this.animInput = this.animLabel.querySelector('input');
     this.soundLabel = byId('fx_sound');
-    this.soundInput = this.soundLabel.querySelector('input');
     this.speedBox = byId('fx_speed');
-    this.speedSelect = this.speedBox ? this.speedBox.querySelector('select') : null;
     try { settings = root.JSON.parse(root.localStorage.getItem(SETTING) || '{}') || {}; } catch (e) { settings = {}; }
     this.sound = settings.sound !== false;
     this.speed = SPEEDS.indexOf(Number(settings.speed)) >= 0 ? Number(settings.speed) : 1;
     byId('fx_toggles').classList.toggle('hidden', !has);
-    this.animInput.onchange = function () { self.set(self.animInput.checked); };
-    this.soundInput.onchange = function () { self.setSound(self.soundInput.checked); };
-    if (this.speedSelect) this.speedSelect.onchange = function () { self.setSpeed(Number(self.speedSelect.value)); };
+    this._icon(this.animLabel, 'sparkle');
+    this._icon(this.soundLabel, 'sound');
+    this.animLabel.onclick = function () { self.set(!self.animLabel.classList.contains('on')); };
+    this.soundLabel.onclick = function () { self.setSound(!self.soundLabel.classList.contains('on')); };
+    this.speedBox.onclick = function () { self.setSpeed(self.nextSpeed()); };
     U.setTip(this.animLabel, this.usable ? 'Play the battle as it happens: every move, a Pokémon coming out or fainting.' :
              ui.online ? 'The animations are not played online: the game server sends the battle event by event.' :
              'The assets carry no animations (resource/assets/fx).');
     U.setTip(this.soundLabel, 'The sounds that go with the animations.');
-    if (this.speedBox) U.setTip(this.speedBox, 'How fast the battle is played with its animations.');
     this.query = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.calm = !!(this.query && this.query.matches);
     if (this.query && this.query.addEventListener) {
@@ -1267,19 +1267,37 @@
     } catch (e) { /* kept for this visit only */ }
   };
 
-  Player.prototype._show = function () {
-    var live = this.usable && this.on;
-    this.ui._set_check(this.animLabel, this.animInput, this.on, this.usable);
-    this.ui._set_check(this.soundLabel, this.soundInput, this.on && this.sound, live);
-    if (this.speedSelect) {
-      this.speedSelect.value = String(this.speed);
-      this.speedSelect.disabled = !live;
-      this.speedBox.classList.toggle('off', !live);
-    }
+  // the figure of one of the three buttons (setup.js draws it)
+  Player.prototype._icon = function (button, kind) {
+    if (button._kind === kind) return;
+    button._kind = kind;
+    button.innerHTML = PBE.setup.icon(kind, 'currentColor', 14);
   };
 
-  // The Animation box: whether the user wants the battle animated.  What is wanted is kept apart from what is
-  // done with it here -- a page where the animations cannot run (online; the assets have none) shows the box
+  // a button shows whether it is on by .on, and whether it can be pressed by .off (client.css)
+  Player.prototype._show_button = function (button, on, enabled) {
+    button.classList.toggle('on', !!on);
+    button.classList.toggle('off', !enabled);
+    button.disabled = !enabled;
+  };
+
+  Player.prototype._show = function () {
+    var live = this.usable && this.on;
+    this._show_button(this.animLabel, this.on, this.usable);
+    this._show_button(this.soundLabel, this.on && this.sound, live);
+    this._icon(this.speedBox, 'speed' + this.speed);
+    this._show_button(this.speedBox, false, live);
+    U.setTip(this.speedBox, 'Speed ' + this.speed + '×. Click for ' + this.nextSpeed() +
+             '×. How fast the battle is played with its animations.');
+  };
+
+  // What a click on the Speed button plays the battle at.
+  Player.prototype.nextSpeed = function () {
+    return SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length];
+  };
+
+  // The Animation button: whether the user wants the battle animated.  What is wanted is kept apart from what is
+  // done with it here -- a page where the animations cannot run (online; the assets have none) shows the button
   // greyed and leaves the choice as it is for a page where they can.  (The choice used to be stored as off by
   // such a page, and the battles against the computer began without animations.)
   Player.prototype.set = function (on) {
@@ -1399,7 +1417,7 @@
   // The beat being played is over now: what it had not shown yet is shown at once (its lines; the field
   // is set to the state the battle had at its end), and the server is not told of it.  The beat of a replay
   // is gone on with (the window shows the next snapshot), so that nothing leaves a replay standing still:
-  // a message of the battle that comes while it is shown, the Animation box switched off.  Not so with
+  // a message of the battle that comes while it is shown, the Animation button switched off.  Not so with
   // ``stay``: the replay is being stopped, or another beat takes the place of this one.
   Player.prototype.interrupt = function (stay) {
     var playing = this.playing, i;

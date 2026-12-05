@@ -1,7 +1,12 @@
 /* The battle window: a port of Client_UI in main/client_ui.py.  The names are the same
    (flush_ui, _replay_step, myPivotHP, ...) so that the two can be read side by side.
    The wording is in format.js, the line to the engine in net.js (the "client", as in the
-   desktop client), the dialogs in dialogs.js. */
+   desktop client), the dialogs in dialogs.js.
+
+   The window is a page of the lobby (index.html: #stage is the third page of .lb-pages; lobby.js
+   show_page('battle'), app.js fit() scales it where the page is smaller than 1130 x 720).  The
+   menu of the battle is in a drawer at the window's right edge (_menu_open, _menu_leave,
+   _menu_pin; ui/battle_widgets.py Drawer). */
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
@@ -96,6 +101,11 @@
     this._slot_lines = [];                          // what each switch slot was last given, to size again
     this._badge_of = {my: null, foe: null};         // the Pokémon whose badges are shown (to place them again)
     this._caption_of = {my: null, foe: null};       // and whose name tags
+    this._last_state = null;                        // the last state the window was set to (the conditions, once the log gives room)
+    this._menu_pinned = false;                      // the drawer of the battle menu is pinned (shown for good)
+    this._over_told = false;                        // whether the battle being over was told (on_over)
+    this.on_over = null;                            // set by the lobby (app.js): called when the battle is over
+    this._menu_timer = null;                        // takes the shown menu away once the pointer has left it
 
     this._replay_snapshots = [];
     this._replay_auto_saved = false;
@@ -441,6 +451,66 @@
     this.connect_button.textContent = 'Connect';
   };
 
+  ClientUI.prototype.is_finished = function () {
+    // Nothing more will happen in this window (the lobby may start another battle over it, lobby.js go):
+    // the battle is over and the line to the game server is closed -- online, the other side may still
+    // ask for a rematch --; a replay window is one whenever nothing is played in it... it is a page
+    // that may be replaced at any time.
+    if (this.replay_only) return true;
+    return !!this._battle_over && this.client.socket.state() !== 'Connected';
+  };
+
+  // ---- the menu of the battle: the drawer at the window's right edge --------------------------
+  // The tab shows the panel while the pointer is on the drawer (the tab or the panel); it goes 240 ms
+  // after the pointer left it, unless the tab was clicked: then it is pinned (.menu-pinned on the
+  // window: the panel stays, the log and the conditions give it room, client.css).  A click on the
+  // tab again unpins it.  On a phone there is no hovering (the pointer does not exist): the buttons are
+  // a row of their own there and the tab is not on show.
+
+  ClientUI.prototype._menu_desk = function () {
+    return !(PBE.app && PBE.app.compact && PBE.app.compact());
+  };
+
+  ClientUI.prototype._menu_open = function () {
+    if (!this._menu_desk()) return;
+    if (this._menu_timer !== null) {
+      root.clearTimeout(this._menu_timer);
+      this._menu_timer = null;
+    }
+    this.root.classList.add('menu-open');
+  };
+
+  ClientUI.prototype._menu_leave = function () {
+    var self = this;
+    if (this._menu_pinned || this._menu_timer !== null) return;
+    this._menu_timer = root.setTimeout(function () {
+      self._menu_timer = null;
+      if (!self._menu_pinned) self.root.classList.remove('menu-open');
+    }, 240);
+  };
+
+  ClientUI.prototype._menu_pin = function (pinned) {
+    pinned = !!pinned;
+    if (pinned === this._menu_pinned) return;
+    this._menu_pinned = pinned;
+    this.root.classList.toggle('menu-pinned', pinned);
+    if (pinned) this.root.classList.add('menu-open');
+    U.setTip(this.drawerHandle, pinned ? 'Battle menu: pinned. Click to unpin.' : 'Battle menu');
+    if (pinned) {
+      this._menu_open();
+      this._dock();
+    } else {
+      this._dock();
+      this._menu_leave();
+    }
+  };
+
+  // What the log and the conditions show is written again for the room they have now (the panel of
+  // conditions elides by its width).
+  ClientUI.prototype._dock = function () {
+    if (this._last_state) this._update_conditions(this._last_state);
+  };
+
   ClientUI.prototype._shutdown_battle_environment = function () {
     if (this._shutdown_battle_environment_done) return;
     this._shutdown_battle_environment_done = true;
@@ -452,6 +522,10 @@
   };
 
   ClientUI.prototype.close = function () {
+    if (this._menu_timer !== null) {              // a menu still shown because the pointer left it a moment ago
+      root.clearTimeout(this._menu_timer);
+      this._menu_timer = null;
+    }
     this._shutdown_battle_environment();
   };
 
@@ -488,15 +562,25 @@
 
   ClientUI.prototype.init_ui = function () {
     var self = this, i;
-    var stage = byId('stage');
     this.root = byId('window');
-    stage.classList.remove('hidden');
-    byId('lobby').classList.add('hidden');
     root.document.title = 'Pokémon Battle Env';
+    // the lobby shows the window's page when it is told that the window is up (app.js: lobby.gone())
 
-    // the page's own button: the desktop client's window has no lobby to go back to
-    this.lobby_button = byId('lobby_button');
-    this.lobby_button.onclick = function () { if (PBE.app) PBE.app.leave_battle(); };
+    // the menu of the battle: the tab of the drawer at the right edge (on a desk; see _menu_open)
+    this.drawer = byId('drawer');
+    this.drawerHandle = byId('drawer_handle');
+    this.drawerHandle.innerHTML = PBE.setup.icon('grip', 'currentColor', 12);
+    this._menu_pinned = false;
+    this._menu_timer = null;
+    this.root.classList.remove('menu-open', 'menu-pinned');
+    U.setTip(this.drawerHandle, 'Battle menu');
+    // The handlers are the elements' own (not listeners added): the elements are the page's, and every
+    // window made in the page -- one battle after another -- sets them anew, where a listener would stay
+    // with the window that added it.  (The leave of a window that was gone took the menu from the next.)
+    this.drawerHandle.onclick = function () { self._menu_pin(!self._menu_pinned); };
+    this.drawer.onmouseenter = function () { self._menu_open(); };
+    this.drawer.onmouseleave = function () { self._menu_leave(); };
+
     this.connect_button = byId('connect_button');
     this.connect_button.onclick = function () { self.toggle_connection(); };
     this.connect_button.classList.toggle('hidden', !this.online);   // setVisible(self.online)
@@ -609,10 +693,7 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    if (PBE.app) {
-      PBE.app.fit();                                  // may be another layout than the one before this window
-      this.compact = !!(PBE.app.compact && PBE.app.compact());
-    }
+    this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
   };
 
   ClientUI.prototype._move_click = function (item) {
@@ -694,6 +775,7 @@
   ClientUI.prototype.relayout = function () {
     var self = this, i;
     this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
+    if (!this._menu_desk()) this._menu_pin(false);           // a phone: the buttons are a row, nothing is pinned
     for (i = 0; i < this.pkm_switch.length; i++) {
       if (this._slot_lines[i]) this._set_switch_slot_text(this.pkm_switch[i], this._slot_lines[i][0], this._slot_lines[i][1]);
     }
@@ -862,6 +944,7 @@
 
   ClientUI.prototype.update = function (state, action_required) {
     var i;
+    this._last_state = state;
     if (action_required) this.action_required = action_required;
     else action_required = this.action_required;
 
@@ -984,6 +1067,10 @@
 
     // inputs stay locked once the battle is over, or was stopped before a result
     var ended = game_over || (this._battle_aborted && !ro && !this._replay_active);
+    if (game_over !== this._over_told) {           // the battle is over: the lobby lets its set-up be handed out again (on_over, app.js)
+      this._over_told = game_over;
+      if (game_over && this.on_over) this.on_over();
+    }
 
     var my_pivot_alive = my_alive_ok;
     var foe_pivot_alive = foe_alive_ok;
@@ -1133,14 +1220,19 @@
   // Show tokens as coloured rich text on a single-line label.  When they do not fit,
   // fall back to elided plain text; the tooltip keeps everything either way.
   //
-  // With `snug` the label is a pill: hidden while empty, otherwise shrunk to its text.
-  // It stays on `_anchor_x`, and only grows to the left (never past `_right_limit`)
-  // when it is wider than the room to the right of that anchor.
+  // With `snug` the label is a row of tags (the badges of a Pokémon on the field): hidden while
+  // empty, otherwise shrunk to its text, each token on a ground of its own (F.tokensHtml with
+  // `tagged`).  It stays on `_anchor_x`, and only grows to the left (never past `_right_limit`)
+  // when it is wider than the room to the right of that anchor.  What does not fit as tags is
+  // elided on one dark pill instead (.wrapped).
   ClientUI.prototype._set_tokens_label = function (label, tokens, empty_html, snug) {
     if (!tokens.length) {
       label.innerHTML = empty_html;
       U.setTip(label, '');
-      if (snug) label.classList.add('hidden');
+      if (snug) {
+        label.classList.add('hidden');
+        label.classList.remove('wrapped');
+      }
       return;
     }
     var plain = [], i;
@@ -1157,16 +1249,25 @@
       right_limit = null;
     }
     var avail = snug ? max_w - 20 : label.clientWidth - 6;
+    // a tag is its text with a no-break space on either side (a status badge's HTML has them), two between tags
+    var wide = snug ? tokens.map(function (one) { return /&nbsp;/.test(one.html) ? one.shown : '\u00a0' + one.shown + '\u00a0'; }) : [];
+    var tagged = snug && U.inkWidth(wide.join('\u00a0\u00a0'), font) + 12 <= avail;   // QFontMetrics::boundingRect().width()
     var text;
-    if (U.inkWidth(plain, font) + 12 <= avail) {          // QFontMetrics::boundingRect().width()
-      text = F.tokensHtml(tokens);
-    } else {
+    if (tagged) {
+      text = F.tokensHtml(tokens, true);
+    } else if (snug || U.inkWidth(plain, font) + 12 > avail) {
       text = '<span style="color:' + F.C.PLAIN + '">' + U.esc(U.elide(plain, avail, width)) + '</span>';
+    } else {
+      text = F.tokensHtml(tokens);
     }
     label.innerHTML = text;
     if (snug) {
-      var w = Math.min(max_w, this._pill_width(tokens, font));
+      label.classList.toggle('wrapped', !tagged);
+      var w = Math.min(max_w, this._pill_width(tokens, font, tagged));
       var x = anchor;
+      // a row of tags starts at the anchor's edge (a document has a margin of 4 that the pill of
+      // elided text is drawn on, and keeps)
+      if (tagged) x -= 4;
       if (right_limit !== null) x = Math.min(x, right_limit - w);
       label.style.left = x + 'px';
       label.style.width = w + 'px';
@@ -1178,8 +1279,9 @@
   // The pill's width: int(QTextDocument::idealWidth()) + 20, the document showing the
   // tokens each in its own weight with two no-break spaces between them (a document has a
   // margin of 4px on either side).  The line ends with the last token's last glyph, whose
-  // ink may reach past its advance.
-  ClientUI.prototype._pill_width = function (tokens, font) {
+  // ink may reach past its advance.  A tag (a status badge; `tagged`: any token) is its text
+  // with a no-break space on either side.
+  ClientUI.prototype._pill_width = function (tokens, font, tagged) {
     var size_and_family = font.replace(/^\S+ \S+ /, '');
     var space = 2 * U.measure('\u00a0', font);
     var total = 8, shown = '', drawn_in = font;
@@ -1187,6 +1289,9 @@
       var weight = /font-weight:700/.test(tokens[i].html) ? '700' : '600';
       drawn_in = 'normal ' + weight + ' ' + size_and_family;
       shown = tokens[i].shown;
+      if (tagged && !/&nbsp;/.test(tokens[i].html)) {
+        shown = '\u00a0' + shown + '\u00a0';             // measured with its tag's padding, as Qt's document lays it out
+      }
       total += U.measure(shown, drawn_in);
       if (i) total += space;
     }
