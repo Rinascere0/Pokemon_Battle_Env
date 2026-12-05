@@ -61,15 +61,15 @@ def _record(who):
 
 def _told(*events, **rounds):
     """A ledger told of ``events`` (``(actor, event[, target[, val]])``: a Pokemon is ``(seat, place)``, a seat its
-    number), with ``before`` rounds opened before them and ``after`` after them."""
+    number), with ``before`` rounds counted down before them and ``after`` after them."""
     told = Told()
     for _ in range(rounds.get('before', 0)):
-        told.note(None, 'round', None, told.rounds + 1)
+        told.over()
     for event in events:
         actor, name, target, val = (tuple(event) + (None, 0))[:4]
         told.note(_record(actor), name, _record(target), val)
     for _ in range(rounds.get('after', 0)):
-        told.note(None, 'round', None, told.rounds + 1)
+        told.over()
     return told
 
 
@@ -149,12 +149,13 @@ def _over_the_battery(ask):
 class TheLedger(unittest.TestCase):
     """``Told``: what each announcement tells, of whom and in which round."""
 
-    def test_the_rounds_are_counted_as_they_open(self):
+    def test_the_rounds_are_counted_as_the_field_counts_them_down(self):
         told = Told()
         self.assertEqual((told.rounds, told.told_of), (0, 0))
         told.note(None, 'RainDance', None, 0)
-        for number in (2, 3, 4):                        # the engine tells no round event for the first round
+        for number in (2, 3, 4):                        # the round event is the log's header, not the clock
             told.note(None, 'round', None, number)
+            told.over()
         told.note(None, 'Sandstorm', None, 0)
         self.assertEqual((told.rounds, told.weather, told.told_of), (3, 3, 5))     # the weather told of last
 
@@ -216,7 +217,7 @@ class TheLedger(unittest.TestCase):
 
     def test_the_round_of_an_announcement_is_the_one_it_was_told_in(self):
         told = _told(((1, 0), 'taunt'), (None, 'RainDance'), before=4)
-        told.note(None, 'round', None, 5)
+        told.over()
         self.assertEqual((told.counts, told.weather, told.rounds), ({(1, 0, 'taunt'): 4}, 4, 5))
 
     @quiet
@@ -349,7 +350,8 @@ class WhatASeatIsTold(unittest.TestCase):
         self.assertEqual(told(), [1, 1, 1])                       # nothing was announced: flags
         flow.log.announced = _told(((1, 0), 'taunt'), ((1, 0), 'disable'), ((1, 0), 'healblock'))
         self.assertEqual(told(), [2, 4, 5])                       # announced this round: the duration, at most the truth
-        for since, truth, expected in ((0, 3, 3), (0, 2, 2), (1, 2, 2), (1, 3, 2), (2, 1, 1), (2, 2, 1), (3, 1, 1)):
+        for since, truth, expected in ((0, 3, 3), (0, 2, 2), (1, 2, 2), (1, 3, 2), (2, 1, 1), (2, 2, 1), (3, 1, 0),
+                                       (5, 3, 0)):
             flow = query_tests._arranged({'foe': {'vstatus': {'taunt': truth}}})
             flow.log.announced = _told(((1, 0), 'taunt'), after=since)
             self.assertEqual((observe.observe(flow.game, 0)['foe_team']['pkms'][0]['vstatus']['taunt'],
@@ -369,6 +371,43 @@ class WhatASeatIsTold(unittest.TestCase):
             foe = flow.players[1].get_pivot()
             self.assertEqual((foe.vstatus['taunt'], self._foe(flow, 'vstatus')['taunt']), (left, left), flow.game.Round)
             flow_tests._reach(flow, plan, TURN, 1)
+
+    @quiet
+    def test_what_a_replacement_announces_at_the_end_of_a_round_is_of_the_next(self):
+        """A Pokemon that comes in for one that fainted at the end of a round is after that round's count-down: the
+        weather its ability sets is told with all its rounds at the next turn, as the engine has it."""
+        toxic = flow_tests._sheet('Crobat', 'Leftovers', 'Inner Focus', ['Toxic', 'Roost', 'Growl', 'Tailwind'],
+                                  evs='252 HP')
+        karp = flow_tests._sheet('Magikarp', 'Choice Band', 'Swift Swim', WAIT, times=1)
+        drizzler = flow_tests._sheet('Pelipper', 'Leftovers', 'Drizzle', ['Splash', 'Protect', 'Roost', 'Toxic'], times=1)
+        flow = flow_tests._battle(toxic, '\n\n'.join([karp, drizzler] + [KARP] * 4)).flow
+        flow.env.rng = flow_tests.Steady()
+        plan = flow_tests.Plan({0: ['Toxic'] + ['Growl'] * 30, 1: ['Splash'] * 30})
+        flow_tests._reach(flow, plan, 'switch')            # the Magikarp fainted at the end of a round, poisoned
+        self.assertEqual((flow.game.Round, flow.log.announced.rounds, flow.log.announced.weather), (6, 6, None))
+        flow_tests._reach(flow, plan, 'turn')              # the Pelipper came in: its Drizzle is told since
+        self.assertEqual((flow.log.announced.weather, flow.game.Round), (6, 7))   # after the count-down of round 6: of round 7
+        for left, played in ((5, 7), (4, 8), (3, 9)):
+            self.assertEqual(flow.env.weather_turn, left, flow.game.Round)
+            self.assertEqual(project.project(flow.game, 0)['env']['weather'], {'name': 'RainDance', 'remain': left})
+            self.assertEqual(flow.game.Round, played)
+            flow_tests._reach(flow, plan, 'turn', 1)
+
+    @quiet
+    def test_what_the_engine_keeps_after_the_announcement_is_over_is_not_told(self):
+        """A Pokemon that fainted keeps its Taunt in the engine and is not counted down; by the announcement it is
+        over three rounds after it was told, and that is what the seat is told."""
+        crobat = flow_tests._sheet('Crobat', 'Leftovers', 'Inner Focus', ['Tackle', 'Taunt', 'Roost', 'Brave Bird'])
+        flow = flow_tests._battle(crobat, FODDER).flow
+        flow.env.rng = flow_tests.Steady()
+        plan = flow_tests.Plan({0: ['Taunt', 'Brave Bird', 'Roost', 'Roost', 'Roost'], 1: ['Tackle'] * 5})
+        flow_tests._reach(flow, plan, 'turn', 2)           # taunted in round 1, fainted in round 2
+        fallen = flow.players[1].pkms[0]
+        self.assertFalse(fallen.alive)
+        seen = lambda: project.project(flow.game, 0)['foe_team']['pkms'][0]['vstatus']['taunt']   # noqa: E731
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 1))      # two rounds since the Taunt was told
+        flow_tests._reach(flow, plan, 'turn', 1)
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 0))      # the announcement leaves nothing
 
     @quiet
     def test_the_weight_is_the_dex_s_unless_the_ability_was_announced(self):

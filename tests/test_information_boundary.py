@@ -178,8 +178,8 @@ def _tell(copy, pkm, truth):
     for who, event, val in truth.told:
         emit(copy.log, actor={'pkm': pkm, 'seat': copy.players[pkm.pid]}.get(who), event=event, val=val,
              players=copy.players)
-    for number in range(copy.game.Round + 1, copy.game.Round + truth.rounds + 1):
-        emit(copy.log, event='round', val=number)
+    for _ in range(truth.rounds):                        # the field counts a round down: the ledger's clock
+        copy.log.announced.over()
 
 
 def _deep(x, memo):

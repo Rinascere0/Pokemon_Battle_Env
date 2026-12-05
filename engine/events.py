@@ -50,10 +50,10 @@ What was announced is told once, here
 What a seat may be told of the other side is what the announcements, the visible effects and the
 public history determine (``docs/plans/INFORMATION_CONTRACT.md``).  So the engine keeps, on a log
 that keeps events, what it told: ``log.announced`` (``engine.project.Told``) is told of every event a
-log takes, before the log is, as the records the log is given -- the round it was told in, of which
-Pokemon, naming what.  The projection a seat's observation is made through reads it
-(``engine.project``).  A log that keeps nothing keeps none of it, and a log that took the loss is
-told nothing more: neither is its ledger.
+log takes, before the log is, as the records the log is given -- in which round, of which Pokemon, naming
+what (the field tells the ledger too when it counts a round down, ``Env.step``: that is its clock).  The
+projection a seat's observation is made through reads it (``engine.project``).  A log that keeps nothing
+keeps none of it, and a log that took the loss is told nothing more: neither is its ledger.
 """
 from typing import NamedTuple
 

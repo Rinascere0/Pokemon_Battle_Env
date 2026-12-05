@@ -14,8 +14,8 @@ Of a Pokemon of the other side:
   trap, the blood of a substitute) and where the engine never counts the status down (magnet rise, telekinesis,
   laser focus: the value stays what it was set to until the Pokemon switches out).  The count where the engine
   counts the status down from the duration its move fixes (taunt and encore 3; disable, heal block and embargo 5):
-  the duration less the rounds since it was announced, never above the truth.  A flinch from its announcement
-  (``+flinch``, when the Pokemon is about to act) on, not from the hit that wrote it.
+  the duration less the rounds since it was announced, never below 0 nor above the truth.  A flinch from its
+  announcement (``+flinch``, when the Pokemon is about to act) on, not from the hit that wrote it.
 * ``weight``: the dex weight unless the ability was announced (Light Metal and Heavy Metal would tell it).
 * ``item``: ``'unrevealed'``; the name once an event that makes text named it (``use_item``, ``obtain``,
   ``knockoff``, ``leftovers``, ...: ``Told.note``); ``None`` once an event said it is gone.
@@ -33,10 +33,11 @@ The public history
 ------------------
 What is counted is counted from the announcements, not read off the engine: ``Told`` is a ledger of what the seats
 were told, as far as the projection reads it.  A log that keeps events holds one (``log.announced``: ``BattleLog``,
-``EventLog``) and ``emit`` (``engine/events.py``) tells it of every event it hands the log, as the log is given it; a
-copy of a battle holds a copy of it (``engine.turn.TurnFlow.clone``).  A log that keeps nothing (a battle the
-strategy AI simulates) holds none, and the projection then tells a status as a flag, a flinch as not happened, an
-item as ``'unrevealed'`` and a weather, a terrain or a screen as at most five: never more than it could know.
+``EventLog``) and ``emit`` (``engine/events.py``) tells it of every event it hands the log, as the log is given it;
+the field tells it when a round is counted down (``Env.step``), which is the ledger's clock.  A copy of a battle
+holds a copy of it (``engine.turn.TurnFlow.clone``).  A log that keeps nothing (a battle the strategy AI simulates)
+holds none, and the projection then tells a status as a flag, a flinch as not happened, an item as
+``'unrevealed'`` and a weather, a terrain or a screen as at most five: never more than it could know.
 
 Nothing here changes the battle, draws a number or tells the log; what is handed back is a dictionary of new
 containers, as ``observe`` hands back.
@@ -83,13 +84,18 @@ class Told(object):
     """What the seats were told, as far as ``project`` reads it: told by ``emit`` of every event a log takes, as
     the log is given it (``note``).  It holds values only: a Pokemon is ``(its seat, its place in the team)``.
 
-    ``rounds``: how many rounds were opened since the battle began, by the ``round`` events (0 while the first
-    round is on: the engine tells none for it).  ``told_of``: how many events it was told.  ``weather`` and
-    ``terrain``: the round each was announced in, ``None`` while none is on.  ``sides``: ``(seat, screen)`` ->
-    the round it was announced in.  ``counts``: ``(seat, place, status)`` -> the round a counted status was
-    announced in.  ``flinched``: ``(seat, place)`` -> the round its flinch was announced in.  ``items``:
-    ``(seat, place)`` -> ``(held, the name)``.
+    ``rounds``: how many rounds were counted down since the battle began -- the field tells it at every
+    ``Env.step``, where what is left of everything is counted, so that what a replacement announces as it comes in
+    at the end of a round is of the round it takes effect in (0 while the first round is on).  ``told_of``: how
+    many events it was told.  ``weather`` and ``terrain``: the round each was announced in, ``None`` while none is
+    on.  ``sides``: ``(seat, screen)`` -> the round it was announced in.  ``counts``: ``(seat, place, status)`` ->
+    the round a counted status was announced in.  ``flinched``: ``(seat, place)`` -> the round its flinch was
+    announced in.  ``items``: ``(seat, place)`` -> ``(held, the name)``.
     """
+
+    def over(self):
+        """A round was counted down (``Env.step``): what is told from now on is the next round's."""
+        self.rounds += 1
 
     def __init__(self):
         self.rounds = 0
@@ -109,9 +115,7 @@ class Told(object):
             return
         now = self.rounds
         ended = event[0] == '-' and event[1:]
-        if event == 'round':
-            self.rounds += 1
-        elif actor is None:
+        if actor is None:
             if event in WEATHERS:
                 self.weather = now
             elif event in TERRAINS:
@@ -168,12 +172,13 @@ def _left_of_field(value, since, now):
 
 def _left_of_status(value, length, since, now):
     """What is told of what is left of a status the engine counts down from ``length``: the duration less the
-    rounds since it was announced, at most the truth and never 0 while the status is on (what the announcement
-    leaves and what the engine keeps do not meet: told as a flag).  When nothing was announced, a flag."""
+    rounds since it was announced, never below 0 and never above the truth.  (What the engine keeps can outlast
+    what the announcement leaves: a counted status it leaves on a Pokemon that fainted, where it counts nothing
+    down.  What the public history says is over is over, though the engine still has it.)  When nothing was
+    announced, a flag."""
     if value <= 0 or since is None:
         return int(value > 0)
-    elapsed = now - since
-    return min(value, length - elapsed) if elapsed < length else 1
+    return min(value, max(0, length - (now - since)))
 
 
 def _tell_mon(info, pkm, key, foe, told):
