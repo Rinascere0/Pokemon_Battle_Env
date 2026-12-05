@@ -499,6 +499,17 @@ class WhatASeatIsTold(unittest.TestCase):
         env.side_condition[1]['reflect'] = 8
         flow.log.announced = _told((1, 'reflect'), after=2)
         self.assertEqual(env_of()['sidecond'][1]['reflect'], 3)
+        # the seat's own screens are its own to know (the items of its Pokemon are told whole): told as they are
+        env.side_condition[0]['reflect'], env.side_condition[1]['lightscreen'] = 8, 6
+        flow.log.announced = _told((1, 'reflect'), (0, 'reflect'), (0, 'lightscreen'), (1, 'lightscreen'), after=2)
+        self.assertEqual((env_of(0)['sidecond'][0]['reflect'], env_of(0)['sidecond'][1]['reflect'],
+                          env_of(0)['sidecond'][1]['lightscreen']), (8, 3, 3))
+        self.assertEqual((env_of(1)['sidecond'][0]['reflect'], env_of(1)['sidecond'][0]['lightscreen'],
+                          env_of(1)['sidecond'][1]['reflect'], env_of(1)['sidecond'][1]['lightscreen']), (3, 0, 8, 6))
+        flow.log.announced = Told()                     # nothing announced: at most five, and of the other side only
+        self.assertEqual((env_of(0)['sidecond'][0]['reflect'], env_of(0)['sidecond'][1]['reflect']), (8, 5))
+        self.assertEqual((env_of(1)['sidecond'][0]['reflect'], env_of(1)['sidecond'][1]['reflect']), (5, 8))
+        env.side_condition[0]['reflect'], env.side_condition[1]['lightscreen'] = 0, 0
         # what is public anyway is as it is; what the other side's Wish will heal is not told, the seat's own is
         env.side_condition[1]['tailwind'], env.side_condition[1]['spikes'] = 3, 2
         env.pseudo_weather['trickroom'] = 4
@@ -544,6 +555,10 @@ class OverWholeBattles(unittest.TestCase):
                 truth, seen = observe.observe(flow.game, pid), project.project(flow.game, pid)
                 self.assertEqual(_shape(seen), _shape(truth), pid)
                 self.assertEqual(seen['my_team'], truth['my_team'])
+                self.assertEqual(seen['env']['sidecond'][pid], truth['env']['sidecond'][pid])   # its own side: whole
+                without_screens = lambda side: {k: v for k, v in side.items() if k not in SCREENS}   # noqa: E731
+                self.assertEqual(without_screens(seen['env']['sidecond'][1 - pid]),
+                                 without_screens(truth['env']['sidecond'][1 - pid]))   # the other side's: screens only
                 out = []
                 _differ(truth, seen, '', out)
                 for path in out:

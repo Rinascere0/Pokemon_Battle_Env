@@ -126,11 +126,14 @@ class AHypotheticalSleep(unittest.TestCase):
         root = estimate.spawn(self.seat, rng=SeqRandom(0.25))
         self.assertEqual((ev.act_prob(root), '_asleep' in root.__dict__), (1.0, False))
 
-    def test_a_sleeper_on_the_bench_is_seen_once(self):
-        memory = _seen_asleep(3)                       # the one on the field was seen asleep three times ...
-        memory.slept = 0                               # ... and is awake now
+    def test_a_sleeper_on_the_bench_has_a_count_of_its_own(self):
+        memory = _seen_asleep(3)                       # the one on the field (0) was seen asleep three times ...
         estimate = FoeMon(dict(ASLEEP, hp_perc=0.5), 1, memory)
-        self.assertEqual(estimate.sleep, (1, 3))       # another Pokemon: its count is its own, and starts at one
+        self.assertEqual(estimate.sleep, (1, 3))       # ... another Pokemon asleep on the bench counts as seen once,
+        self.assertEqual(FoeMon(dict(ASLEEP, hp_perc=0.5), 0, memory).sleep, (0, 1))   # whatever the field one's count
+        memory = _seen_asleep(3)
+        memory.slept = 0                               # the one on the field woke: a bench sleeper is seen once still
+        self.assertEqual(FoeMon(dict(ASLEEP, hp_perc=0.5), 1, memory).sleep, (1, 3))
 
 
 class ASubstituteToldAsAFlag(unittest.TestCase):

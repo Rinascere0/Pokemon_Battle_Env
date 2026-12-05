@@ -1039,8 +1039,8 @@ class TheWorldOfADecision(unittest.TestCase):
     def _assert_the_same_world(self, player, obs):
         """The world of a decision as the AI makes it now is the one it used to make out of the live field and the live
         side: the way it was is kept here as the reference.  Since the information contract the field of the world is as
-        the observation tells of it: what is left of a weather, a terrain or a screen is never more than the truth, and
-        a Wish of the other side comes by its rounds, its heal hypothesised."""
+        the observation tells of it: what is left of a weather, a terrain or a screen of the other side is never more
+        than the truth, and a Wish of the other side comes by its rounds, its heal hypothesised."""
         with contextlib.redirect_stdout(io.StringIO()), Sandbox() as box:
             box.rng = SeqRandom(0.3)
             sim = SimGame()
@@ -1055,11 +1055,11 @@ class TheWorldOfADecision(unittest.TestCase):
             if name in ('weather_turn', 'terrain_turn'):
                 self.assertLessEqual(told, was, 'the field: %s' % name)
             elif name == 'side_condition':
-                for side, was_side in zip(told, was):
+                for seat, (side, was_side) in enumerate(zip(told, was)):
                     for key, value in was_side.items():
-                        if key in screens:
+                        if key in screens and seat != player.pid:
                             self.assertLessEqual(side[key], value, 'the field: %s %s' % (name, key))
-                        else:
+                        else:                                   # its own screens too: told whole, as they are
                             self.assertEqual(side[key], value, 'the field: %s %s' % (name, key))
             elif name == 'slot_condition':
                 for pid, (slot, was_slot) in enumerate(zip(told, was)):

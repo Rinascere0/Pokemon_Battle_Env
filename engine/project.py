@@ -22,11 +22,13 @@ Of a Pokemon of the other side:
 * Under an Illusion: the type, the gender and the weight of the Pokemon it shows itself as.
 * ``moves``: ``pp`` never below 0.
 
-Of the field: what is left of a weather, a terrain or a screen is told as at most five less the rounds since it
-was announced, until five rounds are over -- whether the item that makes it last eight was there is not told
-before then -- and what is left after (it outlasted five rounds: so the item is public).  The number the other side's Wish will heal is not told (the seat's own Wish is told whole).  Everything else is as ``observe`` gives it: a side condition other than the three screens and
-a pseudo-weather last what their move or the engine fixes and are announced when they are set, so what is left
-of them is public.
+Of the field: what is left of a weather, a terrain or a screen of the other side is told as at most five less
+the rounds since it was announced, until five rounds are over -- whether the item that makes it last eight was
+there is not told before then -- and what is left after (it outlasted five rounds: so the item is public).  The
+seat's own screens are told as they are (its Pokemon's items are told whole), and the number the other side's
+Wish will heal is not told (the seat's own Wish is told whole).  Everything else is as ``observe`` gives it: a
+side condition other than the three screens and a pseudo-weather last what their move or the engine fixes and
+are announced when they are set, so what is left of them is public.
 
 The public history
 ------------------
@@ -233,13 +235,15 @@ def _tell_mon(info, pkm, key, foe, told):
 
 def _tell_field(field, told, pid):
     """Rewrite in ``field`` (``observe.field_of``) what the contract tells otherwise; ``pid`` is the seat asked: what
-    is told otherwise is of the other side (its Wish) and of what both count in the open."""
+    is told otherwise is of the other side (its screens, its Wish) and of what both count in the open (the weather,
+    the terrain).  The seat's own screens are its own to know -- the items of its Pokemon are told whole -- so they
+    are told as they are."""
     now = 0 if told is None else told.rounds
     field['weather']['remain'] = _left_of_field(field['weather']['remain'], None if told is None else told.weather, now)
     field['terrain']['remain'] = _left_of_field(field['terrain']['remain'], None if told is None else told.terrain, now)
-    for seat, side in enumerate(field['sidecond']):
-        for wall in SCREENS:
-            side[wall] = _left_of_field(side[wall], None if told is None else told.sides.get((seat, wall)), now)
+    other = field['sidecond'][1 - pid]
+    for wall in SCREENS:
+        other[wall] = _left_of_field(other[wall], None if told is None else told.sides.get((1 - pid, wall)), now)
     wish = field['slotcond'][1 - pid].get('Wish')
     if wish is not None:
         field['slotcond'][1 - pid]['Wish'] = {'turn': wish['turn']}   # what it will heal is the other side's to know

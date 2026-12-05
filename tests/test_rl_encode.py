@@ -600,6 +600,10 @@ class Mapping(unittest.TestCase):
         self.assertEqual(A_FLAG, 0.25)
         self.assertEqual(sorted(MEAN), ['confusion', 'curse', 'magnetrise', 'partiallytrapped', 'sleep', 'smackdown',
                                         'substitute'])
+        # mapping 1 is this table: a checkpoint's meta says 1 and it is to see these features for it.  Another
+        # number here is another mapping (``MAPPING``), not a correction
+        self.assertEqual(MEAN, {'sleep': 0.2535, 'confusion': 0.4889, 'partiallytrapped': 0.7734,
+                                'substitute': 0.8314, 'curse': 1.0, 'magnetrise': 1.0, 'smackdown': 1.0})
 
     def _foe(self, **info):
         """The features and the ids of the foe's first Pokemon in an observation made by hand."""
@@ -670,13 +674,36 @@ class Mapping(unittest.TestCase):
             points += 1
         self.assertGreater(points, 800)
 
+    def test_by_hand_the_own_side_is_encoded_as_it_always_was(self):
+        """Mine is told whole, so nothing is filled on my side: my counts are the count, my sleeper's turns are its
+        turns, my substitute is its blood over the quarter of my maximum HP (the formulas of before the mapping)."""
+        encoder = Encoder()
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
+        env.step({0: 2, 1: 0})                                   # the leads
+        state = copy.deepcopy(env.state(0))
+        mine = state['my_team']['pkms'][0]
+        maxhp = mine['maxhp']
+        mine.update(status='slp', status_turn=2, vstatus={'confusion': 2, 'taunt': 1, 'substitute': maxhp / 8.0,
+                                                          'leechseed': 1, 'flinch': 1})
+        block = encoder.encode(state, None)[0][:MON_FEATS].tolist()
+        self.assertEqual(block[TURNS], 0.5)                      # two rounds left: told, and fed as told
+        for name, expected in (('confusion', 0.5), ('taunt', 0.25), ('substitute', 0.5), ('leechseed', 0.25),
+                               ('flinch', 0.25)):
+            self.assertEqual(block[VSTATUS_AT + VSTATUS_INDEX[name]], expected, name)
+        mine.update(status=None, status_turn=0, vstatus={})
+        block = encoder.encode(state, None)[0][:MON_FEATS].tolist()
+        self.assertEqual((block[TURNS], sum(block[VSTATUS_AT:VSTATUS_AT + len(VSTATUS)])), (0.0, 0.0))
+        mine.update(status='slp', status_turn=0)                # asleep and told nothing is left: 0, not the mean
+        self.assertEqual(encoder.encode(state, None)[0][TURNS], 0.0)
+
     @quiet
     def test_what_differs_from_the_truth_is_what_is_not_told_and_there_it_is_the_mean(self):
         encoder = Encoder()
         t = encoder.t
         rng, env = random.Random(13), BattleEnv([EnvPlayer(), EnvPlayer()])
         # where the features may differ: the other side's counts, flags, item, weight and pp, and the field's counts
-        allowed = {WEATHER_LEFT, TERRAIN_LEFT} | set(SCREENS_AT)
+        # (the other side's screens: the seat's own are told whole)
+        allowed = {WEATHER_LEFT, TERRAIN_LEFT}
         for k in range(6, 12):
             at = k * MON_FEATS
             allowed |= {at + TURNS, at + ITEM_KNOWN, at + ITEM_GONE, at + WEIGHT_AT}
@@ -695,7 +722,8 @@ class Mapping(unittest.TestCase):
             y, ids_y = encoder.encode(_as_the_truth_has_it(told, truth), memory)
             self.assertEqual((x.shape, ids.shape), (y.shape, ids_y.shape))
             differing = set(np.flatnonzero(x != y).tolist())
-            self.assertTrue(differing <= allowed, sorted(differing - allowed)[:5])
+            self.assertTrue(differing <= allowed | set(SCREENS_AT[3 * (1 - memory.pid):3 * (2 - memory.pid)]),
+                            sorted(differing - allowed)[:5])     # the screens of the other side, at most
             for k in range(6, 12):                     # the ids: the item of a Pokemon of the other side, at most
                 a, b = ids[7 * k:7 * k + 7].tolist(), ids_y[7 * k:7 * k + 7].tolist()
                 self.assertEqual(a[:2] + a[3:], b[:2] + b[3:], k)
