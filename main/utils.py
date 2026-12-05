@@ -95,9 +95,10 @@ class Utils:
 
         The turn is ``engine.turn.TurnFlow``'s (the one place the flow is written): this plays it
         through and answers on the spot, with ``game.call_switch``, every switch the engine
-        forces inside it.  That is for the simulations of the strategy AI and for the tests of
-        the engine; ``BattleEnv`` and ``Game.mainloop`` drive the flow themselves, a request at
-        a time.  ``moves`` are as the players hand them in (a Z move is converted by the flow).
+        forces inside it.  That is for the tests of the engine (the strategy AI's simulations
+        drive a flow of their own, a request at a time; ``BattleEnv`` and ``Game.mainloop`` drive
+        theirs the same way).  ``moves`` are as the players hand them in (a Z move is converted
+        by the flow).
         Returns ``(done, to_switch)``: whether a side lost, and the players that have to send in
         another Pokemon.
         """

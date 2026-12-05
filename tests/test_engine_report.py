@@ -27,7 +27,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from ai.neural.env import BattleEnv, EnvPlayer, since                                          # noqa: E402
-from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clone_player, link_traps, play_turn  # noqa: E402
+from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clone_player, link_traps, replay_turn, simulated_battle  # noqa: E402
 from engine.events import EventMon, EventSeat, emit, spoken_of                                # noqa: E402
 from engine.turn import TURN, TurnFlow                                                          # noqa: E402
 from lib.const import ActionType, logType                                                       # noqa: E402
@@ -377,10 +377,15 @@ def _simulation(game, box):
     sim = SimGame()
     box.rng = SeqRandom(0.3)
     field = clone_env(game.env, box)
-    sim.env = field
     seats = [clone_player(player, field, sim.log, sim) for player in game.players]
     link_traps(seats)
     return sim, field, seats
+
+
+def _replay(sim, field, seats, moves):
+    """One turn of the simulated battle, through the engine's own flow (what the strategy AI does for a pair of actions);
+    whether the battle is over."""
+    return replay_turn(simulated_battle(sim, field, seats), dict(zip((seat.pid for seat in seats), moves)), {})
 
 
 def _first_move(seat):
@@ -399,7 +404,7 @@ class ASimulatedBattle(unittest.TestCase):
         self.assertFalse(vaporeon.ability_revealed)              # Water Absorb was not announced yet
         with Sandbox() as box:
             sim, field, (me, foe) = _simulation(g, box)
-            play_turn(sim, field, [me, foe], [_first_move(me), _first_move(foe)])   # Wish; Waterfall on Vaporeon
+            _replay(sim, field, [me, foe], [_first_move(me), _first_move(foe)])   # Wish; Waterfall on Vaporeon
             self.assertTrue(me.get_pivot().ability_revealed)     # the simulated Vaporeon announced it
             self.assertIsNone(field.loser)
         self.assertFalse(vaporeon.ability_revealed)              # the live one did not
@@ -411,7 +416,7 @@ class ASimulatedBattle(unittest.TestCase):
         with Sandbox() as box:
             sim, field, (me, foe) = _simulation(g, box)
             for _ in range(60):
-                if play_turn(sim, field, [me, foe], [_first_move(me), _first_move(foe)]):   # Earthquake; Splash
+                if _replay(sim, field, [me, foe], [_first_move(me), _first_move(foe)]):   # Earthquake; Splash
                     break
             self.assertEqual(field.loser, foe.name)              # the simulated battle names its loser ...
         self.assertIsNone(g.env.loser)                           # ... on its own field
@@ -448,11 +453,11 @@ class ASimulatedBattle(unittest.TestCase):
             field = clone_env(g.env, box)
             log = Keeping(field)
             sim = SimGame()
-            sim.env, sim.log, sim.utils = field, log, Utils(log)
+            sim.log, sim.utils = log, Utils(log)
             me, foe = (clone_player(player, field, log, sim) for player in g.players)
             link_traps([me, foe])
             for _ in range(60):
-                if play_turn(sim, field, [me, foe], [_first_move(me), _first_move(foe)]):   # Earthquake; Splash
+                if _replay(sim, field, [me, foe], [_first_move(me), _first_move(foe)]):   # Earthquake; Splash
                     break
         self.assertEqual(field.loser, foe.name)                        # the simulated battle was played to its end
         self.assertGreater(len(told), 25, len(told))

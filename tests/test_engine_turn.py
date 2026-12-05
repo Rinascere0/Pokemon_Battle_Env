@@ -1870,6 +1870,109 @@ class TheDriversThatWait(unittest.TestCase):
         self.assertEqual(g.players[1].pivot, 1)
 
 
+class ABattleTakenOverWhereItStands(unittest.TestCase):
+    """The strategy AI's simulations take a battle over where it stands (``TurnFlow.resume``): from the seats, the field
+    and the round of a battle that waits for the actions of a turn, a flow of its own plays that turn as the battle's own
+    flow does -- a switch the engine forces inside the turn answered through ``submit``, a replacement after a faint, the
+    end of the turn -- and stands where it stands.  (``ai.smart_ai.sim.simulated_battle`` does this for a field and seats
+    the AI made; here the field and the seats are a copy of a real battle, so that there is something to compare with.)"""
+
+    @staticmethod
+    def _half(flow):
+        """The seat 1's active is one point above half: the next hit makes it give way (Emergency Exit)."""
+        pivot = flow.players[1].get_pivot()
+        pivot.HP = pivot.maxHP // 2 + 1
+
+    @staticmethod
+    def _last_one(flow):
+        """Seat 1 has its active left alone: the next knockout ends the battle."""
+        player = flow.players[1]
+        for pkm in player.pkms[1:]:
+            pkm.HP, pkm.alive = 0, False
+        player.alive = [True] + [False] * 5
+
+    # name, the teams, what is set up by hand, the moves of the plan, the requests met in the turn (None: not looked)
+    CASES = (
+        ('an ordinary turn', SWEEPER, FODDER, None, {0: ['Ice Shard', 'Superpower'], 1: ['Splash', 'Tackle']},
+         [(TURN, (0, 1)), (TURN, (0, 1))]),
+        ('U-turn', TURNER, FODDER, None, {0: ['U-turn'], 1: ['Splash']},
+         [(TURN, (0, 1)), (IN_TURN, (0,)), (TURN, (0, 1))]),
+        ('Roar', ROARER, FODDER, None, {0: ['Roar'], 1: ['Splash']},
+         [(TURN, (0, 1)), (IN_TURN, (1,)), (TURN, (0, 1))]),
+        ('Pursuit on a seat that switches out and holds an Eject Button', CHASER, EJECT, None,
+         {0: ['Pursuit'], 1: ['switch']}, [(TURN, (0, 1)), (IN_TURN, (1,)), (TURN, (0, 1))]),
+        ('one replacement', SWEEPER, FODDER, None, {0: ['Earthquake'], 1: ['Splash']},
+         [(TURN, (0, 1)), (REPLACE, (1,)), (TURN, (0, 1))]),
+        ('Explosion', BOOMER, FODDER, None, {0: ['Explosion'], 1: ['Splash']}, None),
+        ('Emergency Exit', SWEEPER, ESCAPER, _half, {0: ['Earthquake'], 1: ['Splash']},
+         [(TURN, (0, 1)), (IN_TURN, (1,)), (TURN, (0, 1))]),
+        ('the last turn of the battle', SWEEPER, FODDER, _last_one, {0: ['Earthquake'], 1: ['Splash']},
+         [(TURN, (0, 1)), None]),
+    )
+
+    @staticmethod
+    def _one_round(flow, in_turn, plan):
+        """The turn ``flow`` waits for, played twice: by the battle itself and by a flow that took a copy of it over where
+        it stood.  Both have the same generator (``Steady``) and the same answers, made on the battle's state: at a request
+        inside the turn the place ``in_turn`` names for the seat, anywhere else what the plan says.  Returns ``(the
+        battle's, the other's)``: per stop the request, the events since the stop before and everything the engine keeps;
+        at the end what each waits for, whether it is over, and the round."""
+        copy = flow.clone()
+        taken = turn_mod.TurnFlow(copy.game, copy.env, list(copy.players), utils=copy.utils)
+        taken.resume()
+        flows, out, cursor = (flow, taken), ([], []), []
+        for f in flows:
+            f.env.rng = Steady()
+            cursor.append((len(f.log.turns), len(f.log.turn)))
+        for stop in range(12):                                    # a turn with every request it can hold
+            for i, f in enumerate(flows):
+                events, cursor[i] = since(f.log, cursor[i])
+                request = f.pending
+                out[i].append((None if request is None else (request.kind, request.seats), _freeze(events),
+                               _picture(f, with_flow=False)))
+            if stop and (flow.pending is None or flow.pending.kind == TURN):
+                break                                             # the turn is over: the next one is waited for, or nothing is
+            answers = {}
+            for pid in flow.pending.seats:
+                answers[pid] = ({'type': ActionType.Switch, 'item': in_turn[pid]} if flow.pending.kind == IN_TURN
+                                else plan.action(flow, pid))
+            for f in flows:
+                f.submit(dict((pid, dict(action)) for pid, action in answers.items()), f.pending.id)
+        for i, f in enumerate(flows):
+            out[i].append((None if f.pending is None else (f.pending.kind, f.pending.seats), f.done, f.game.Round))
+        return out
+
+    @quiet
+    def test_it_stands_at_the_request_of_the_turn_and_changes_nothing_getting_there(self):
+        flow = _battle(SWEEPER, FODDER).flow
+        _reach(flow, Plan({}), TURN)
+        copy = flow.clone()
+        before = _picture(copy)
+        taken = turn_mod.TurnFlow(copy.game, copy.env, list(copy.players), utils=copy.utils)
+        self.assertIsNone(taken.pending)
+        taken.resume()
+        self.assertEqual((taken.pending.kind, taken.pending.seats), (TURN, (0, 1)))
+        self.assertEqual((taken.round, taken.done, taken.game.Round), (flow.round, False, flow.game.Round))
+        self.assertEqual(_picture(copy), before)
+
+    @quiet
+    def test_the_turn_it_plays_is_the_battle_s_own_turn(self):
+        for name, sheet_a, sheet_b, set_up, moves, kinds in self.CASES:
+            with self.subTest(name):
+                flow = _battle(sheet_a, sheet_b).flow
+                _reach(flow, Plan({}), TURN)
+                if set_up is not None:
+                    set_up(flow)
+                mine, its = self._one_round(flow, {0: 2, 1: 3}, Plan(moves))
+                self.assertEqual(mine, its)
+                met = [stop[0] for stop in mine[:-1]]
+                self.assertEqual(met[0], (TURN, (0, 1)))
+                if kinds is not None:
+                    self.assertEqual(met, kinds)
+                if name == 'the last turn of the battle':
+                    self.assertEqual(mine[-1], (None, True, 2))     # nothing is waited for; the round was counted
+
+
 class WrittenOnce(unittest.TestCase):
     """What the shape of the code promises."""
 

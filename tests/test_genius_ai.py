@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -23,13 +24,15 @@ if ROOT not in sys.path:
 import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                                  # noqa: E402
+from engine.turn import TURN                                      # noqa: E402
 from ai.genius_ai import belief as bl                       # noqa: E402
+import ai.genius_ai.brain as genius_mod                       # noqa: E402
 from ai.genius_ai.brain import GeniusAI                     # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id   # noqa: E402
 from ai.smart_ai.brain import SmartAI                       # noqa: E402
-from ai.smart_ai.sim import Sandbox                         # noqa: E402
+from ai.smart_ai.sim import Sandbox, by_pid                 # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer           # noqa: E402
-from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,   # noqa: E402
+from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads,   # noqa: E402
                                  _sheet, quiet)
 from ai.arena import SyncGame, load_player             # noqa: E402
 
@@ -326,6 +329,120 @@ class ReadingTests(unittest.TestCase):
             genius = [a.label for a in me.ai._my_actions(ctx, me, obs, usable)]
         self.assertNotIn('Earthquake', smart)            # the smart AI drops it: Tornadus is immune
         self.assertIn('Earthquake', genius)              # the reading AI keeps it for Heatran
+
+
+def _stands(battle, generator=True):
+    """Everything a simulated battle holds, and where it waits: the field (its generator only when ``generator`` is asked
+    for: a copy the engine makes has one of its own), the round, the seats and their teams."""
+    field = dict((name, value) for name, value in vars(battle.env).items() if generator or name != '_rng')
+    return (_freeze(field), battle.round, None if battle.pending is None else battle.pending.kind, battle.done,
+            tuple((seat.pivot, tuple(seat.alive), _freeze(tuple(vars(pkm) for pkm in seat.pkms))) for seat in battle.players))
+
+
+class TheSecondLookOnACopy(unittest.TestCase):
+    """The second look replays one more turn from the way the first one ended, on a copy of its own of the simulated
+    battle (the field and the two seats copied as every simulated battle is made): every pair of leaf actions gets a copy,
+    the battle of the first look stays where that one ended, and the copy draws from the sandbox.  The engine's own copy
+    (``TurnFlow.clone``) of a simulated battle is kept as a property: it cost three and a half times the copy the
+    simulation layer makes when it was measured, so the second look does not use it yet."""
+
+    @staticmethod
+    def _first_look(seat=0):
+        """One pair of the first look, up to the battle it ended in: ``(the context, the AI, that battle, the leaf actions
+        of both sides from it, the value of the pair)``.  The AI sits in seat ``seat``."""
+        me = GeniusPlayer(ai=GeniusAI(seed=1))
+        foe = RandomPlayer()
+        game = SyncGame([me, foe] if seat == 0 else [foe, me])
+        with contextlib.redirect_stdout(io.StringIO()):
+            for player, text in ((me, FIRE_LEAD), (foe, GRASS_LEAD)):
+                player.load_team(parse_team_sheet(text))
+                for pkm in player.pkms:
+                    pkm.calc_stat(game.g.env)
+                player.set_team = lambda: None               # the teams are already in place
+            _send_leads(game)
+            obs = me.get_state()
+            with Sandbox() as sb:
+                me.ai.sandbox = sb
+                ctx = me.ai._new_context(me, obs)
+                battle = me.ai._root(ctx, {})
+                me_s, foe_s = battle.players[seat], battle.players[1 - seat]
+                seats = by_pid(me_s, foe_s)
+                mine = me.ai._leaf_actions(ctx, battle.env, seats, me_s, foe_s.get_pivot(), False)
+                theirs = me.ai._leaf_actions(ctx, battle.env, seats, foe_s, me_s.get_pivot(), True)
+                value, over, battle = me.ai._play(ctx, battle, mine[0][0], theirs[0][0], 0.5, sb, -50.0, copy=False)
+        return ctx, me.ai, battle, mine, theirs, value, over
+
+    @quiet
+    def test_every_pair_of_the_second_look_is_played_on_a_copy_of_its_own(self):
+        for seat in (0, 1):
+            with self.subTest(seat=seat):
+                ctx, ai, battle, mine, theirs, value, over = self._first_look(seat)
+                self.assertFalse(over)
+                before = _stands(battle)
+                rounds = 0
+                for i, (mact, _, _) in enumerate(mine):
+                    for j, (fact, _, _) in enumerate(theirs):
+                        _, over, played = ai._play(ctx, battle, mact, fact, (0.5 + 0.29 * i + 0.47 * j) % 1.0,
+                                                   ctx.sandbox, value)
+                        self.assertIsNot(played, battle)              # a copy, never the battle of the first look
+                        self.assertEqual((played.done, played.pending is None), (over, over))
+                        stood = _stands(battle)
+                        # the first look's battle did not move -- but for the round: the game that the simulations of a
+                        # decision share counts the rounds played on the copies too
+                        self.assertEqual(stood[0] + stood[2:], before[0] + before[2:])
+                        rounds += 1
+                        self.assertEqual(stood[1], before[1] + rounds)
+                self.assertEqual((ai.errors, ai.engine_errors), (0, 0))
+
+    @quiet
+    def test_a_copy_draws_from_the_sandbox(self):
+        """The generator of a copy is the copy's own: the second look gives the copy the sandbox again, so that the turn
+        played on the copy is the turn played on the battle itself with the same generator."""
+        ctx, ai, battle, mine, theirs, value, over = self._first_look()
+        sb = ctx.sandbox
+        from_copy, _, played = ai._play(ctx, battle, mine[0][0], theirs[0][0], 0.37, sb, value)
+        self.assertGreater(sb.rng.n, 0)                               # the turn of the copy drew from the sandbox
+        self.assertEqual(played.pending.kind, TURN)
+        on_the_battle, _, _ = ai._play(ctx, battle, mine[0][0], theirs[0][0], 0.37, sb, value, copy=False)
+        self.assertEqual(from_copy, on_the_battle)
+
+    @quiet
+    def test_the_seats_of_a_copy_are_answered_by_the_ai_s_pickers(self):
+        """In the copy the seat the AI sits in is answered by what the AI would bring in and the other seat by what the
+        foe is assumed to bring in; the actions go to the flow by ``pid``, whichever seat the AI sits in."""
+        for seat in (0, 1):
+            with self.subTest(seat=seat):
+                ctx, ai, battle, mine, theirs, value, over = self._first_look(seat)
+                asked = []
+                ai._pick_me = lambda *args: asked.append(('me', args[2])) or 5       # (ctx, env, me, foe, sb)
+                ai._pick_foe = lambda *args: asked.append(('foe', args[3])) or 3
+                handed = []
+                with mock.patch.object(genius_mod, 'replay_turn',
+                                       lambda played, actions, pickers: handed.append((played, actions, pickers)) or False):
+                    ai._play(ctx, battle, mine[0][0], theirs[0][0], 0.5, ctx.sandbox, value)
+                played, actions, pickers = handed[0]
+                self.assertIsNot(played, battle)
+                self.assertEqual([type(player).__name__ for player in played.players], ['SimPlayer', 'SimPlayer'])
+                self.assertEqual([player.pid for player in played.players], [0, 1])
+                self.assertEqual(actions, {seat: mine[0][0], 1 - seat: theirs[0][0]})
+                self.assertEqual((pickers[seat](None), pickers[1 - seat](None)), (5, 3))
+                self.assertEqual(asked, [('me', played.players[seat]), ('foe', played.players[1 - seat])])
+                self.assertEqual(ai.engine_errors, 0)
+
+    @quiet
+    def test_the_engine_can_copy_a_simulated_battle(self):
+        """A simulated battle is a battle like any other: the engine's copy of it stands where it stands, is played on
+        from there as the battle itself is, and has a sandbox of its own."""
+        ctx, ai, battle, mine, theirs, value, over = self._first_look()
+        before = _stands(battle, generator=False)
+        copy = battle.clone()
+        self.assertIsNot(copy, copy.env.rng)
+        self.assertIsNot(copy.env.rng, ctx.sandbox)
+        self.assertEqual(_stands(copy, generator=False), before)
+        on_the_copy, over_copy, played = ai._play(ctx, copy, mine[0][0], theirs[0][0], 0.37, ctx.sandbox, value, copy=False)
+        on_the_battle, over_battle, _ = ai._play(ctx, battle, mine[0][0], theirs[0][0], 0.37, ctx.sandbox, value, copy=False)
+        self.assertEqual((on_the_copy, over_copy), (on_the_battle, over_battle))
+        self.assertEqual((ai.errors, ai.engine_errors), (0, 0))
 
 
 class LateGameTests(unittest.TestCase):
