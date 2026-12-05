@@ -10,12 +10,12 @@
 | [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
 | [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个大厅和对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
 | [`LOBBY.md`](LOBBY.md) | 大厅：桌面客户端和网页客户端打开时先看到的界面。布局和尺寸、快捷区和对战中心怎么是同一份配置、三个入口和开局的状态、定下来的做法和原因、代码在哪、改它的时候要验证什么（做的时候量到的几件坑也在里面） |
+| [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) | 信息契约：一个座位看得到什么（架构重构阶段 3 的收口）。逐项的规则——对方的队伍、对方的每只宝可梦、易变状态、场地——公开历史怎么记（账本、投影 `engine/project.py`）、编码器的带版本的映射、策略 AI 的假设、两个客户端各显示什么；按建议取定、合并时确认的五点；改一条裁定要动哪些测试 |
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
 | [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实现（#28）。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) | 对战动画：素材评估、耦合设计，和阶段 A（网页端预览，PR #53 已合并）、阶段 B（网页端做完）和阶段 C（桌面端对齐）的记录，B 和 C 在 PR #59 里。素材是 The Gen 9 Move Animation Project（纯数据，引擎 860 个招式里有 790 个，预置队伍用到的全有），放进素材仓并署名；耦合上不集成进对战引擎，中间加一层把引擎事件整理成"节拍"的纯 Python 模块（`main/beats.py`），两端各一个播放器（网页 `web/fx.js`，桌面 `ui/fx_player.py`、`ui/fx_stage.py`，时间排布和几何 `ui/fx_plan.py` 是前者的移植，两边逐项对账）。人机对局和回放里按节拍播放：阶段 B 加上全部素材、常驻的天气和场地、镜头、倍速、减弱动效，精灵从 2× 改成 1.8×；阶段 C 把这些搬到桌面窗口；联机和阶段 D 的打磨留给后面；顺带发现的两条记进了待修清单（第 114、115 条） |
-| [`plans/INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) | 信息契约（2026-12-04 草案，等用户确认）：一个座位的观察里什么公开、什么不公开。逐项盘点对方的队伍、对方的每只宝可梦、易变状态和场地现在给了什么（读代码，并把基线记录里的观察逐个值数了一遍），裁定、影响和实施次序，阶段 3 最终门槛的强测试和两条对照，要用户定的几点；实施在阶段 3 的收口批 |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |

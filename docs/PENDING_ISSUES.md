@@ -74,7 +74,6 @@
 | 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
 | 70 | Smart AI 没有把挣扎算进对方的行动 | AI | — |
-| 71 | `Game.get_state` 泄漏对方宝可梦的 `vstatus` 和 `status_turn` | 接口 | — |
 | 72 | 联机时服务器和客户端会执行对方发来的字符串 | 接口 | 联机模式 |
 | 73 | 口令明文传输并打印；对局线程没有异常兜底 | 接口 | 联机模式、卡死 |
 | 74 | 回放是不带版本号的 pickle 快照 | 接口 | 回放 |
@@ -130,6 +129,10 @@
 | 131 | 对战动画方案和文档索引里阶段 B、C 的状态还停在 #59 合并之前（写着"在 PR #59 里""在 draft PR #59 里"） | 文档 | — |
 | 134 | `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器：同一进程里后面的模态对话框到时被它关掉（约 137 秒后自己返回），窗口当作用户什么也没选 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
+| 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
+| 137 | 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数 | 规则错误 | — |
+| 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
+| 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -769,7 +772,7 @@
 - 位置：`main/env.py` 的 `set_air_lock(flag)` 给 `air_lock` 加减计数，计数大于 0 时把 `weather` 置空；只有 `engine/mon.py` 的 `set_ability` 在特性换进、换出这两个名字时调它（Role Play、Entrainment 这类换特性的招式调 `set_ability`），`switch()` 只在带这两个特性之一的宝可梦下场时 `set_air_lock(-1)`，上场时没有一处 `set_air_lock(1)`。所以计数只会是 0 或负数，`weather` 从来不会因为它们被置空。
 - 规则：Air Lock、Cloud Nine 在场时所有天气的效果都被消除（天气本身还在，计时照走）；它下场后天气的效果恢复。
 - 影响：预置队伍里 15 套带着这两个特性之一的宝可梦（按 500 套数）。对上的对局里，本该没有的天气效果照常算。
-- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) 第 4 节）。
+- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 第 4 节）。
 - 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。
 - 验证：读代码（2026-12-04）。复现：`tests/test_engine_turn.py` 的 `AFieldAsTold.test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one` 里，Pelipper（Drizzle）对 Rayquaza（Air Lock）首发之后，场地上 `weather` 仍是 `'RainDance'`、`air_lock` 是 0；那个用例是手工 `set_air_lock(1)` 才走到"背后有天气"的场面。
 - 级别：P3（规则错误，15 套队伍会见）。
@@ -967,12 +970,6 @@
 
 2026-11-29 重新扫了一遍：已跟踪的 2290 个 `.gif` 里，不是 GIF 格式的只有上面这 13 个。
 
-### 71. `Game.get_state` 泄漏对方宝可梦的 `vstatus` 和 `status_turn`
-    - 位置：`engine/observe.py` 的 `foe_mon`（阶段 3b 之前在 `main/game.py` 的 `Game.get_state` 里）。这一点原样留着：`tests/test_engine_observe.py` 把它钉成"和原来一样"；修的时候用例末尾留的原来的写法按修的那一处跟着改，其余照旧对照，差异写进那个 PR 的白名单。
-    - 症状：泄漏了游戏里看不到的信息：对方每只宝可梦的整个 `vstatus`（混乱还剩几回合、守住连续用了几次这类）和 `status_turn`。
-    - 影响：让"AI 只读公开信息"这句话不完全成立。改它要动神经网络编码器读对方 `vstatus` 的那几维特征，桌面窗口和网页客户端也读它，训练好的模型对不上：改成什么先由用户定。
-    - 验证：读代码；`st['foe_team']['pkms'][i]['vstatus']` 里有 `'confusion'` 这类游戏里看不到的条目。
-    - 已修的两点（原第 71 条的前两点，各自的细节在更新日志里）：对方的 `is_pivot` 原来拿我方的在场序号算，现在按对方在场的那一只算（只影响旧的 Beta AI 的决策）；`stat_lv`、`vstatus` 和 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather` 原来是引擎对象的引用，现在是副本。
 ### 72. 联机时服务器和客户端会执行对方发来的字符串
 
 - 症状：服务器收到客户端的对局消息后直接 `eval(data)`，客户端收到服务器的日志后直接 `eval(msg)`。连上来的对方发一段特制的文本，就能在这台机器上执行任意代码。服务器监听的是所有网卡。
@@ -1424,3 +1421,43 @@
 - 验证：读文件：把图片和 `main/client_ui.py` 的 `init_ui`、[`LOBBY.md`](LOBBY.md) 第 1 节对着看。
 - 级别：P3。
 - 来源：历史遗留（#7 换上的，大厅 #50 和对战动画 #59 之后都没有换过）。2026-12-05 改对战窗口布局那一轮（PR #69）让差别更大了；在 Checkpoint 里问过用户要不要换，没有答复，按工作流程第 6 条记在这里。
+
+### 136. 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩
+
+- 症状：`Game.get_state(pid)` 里我方的 `status_turn`（睡着还剩几回合，引擎入睡时随机定的 1 到 3）、`vstatus` 里 confusion 和 partiallytrapped 的计数（随机的）、substitute 的血量、flinch（招式命中时就写上，轮到它行动才公告）都是真值。对方的那几样按信息契约不给了，我方的照旧。
+- 位置：`engine/project.py` 的 `project` 只改写对方和场地，我方原样（[`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 第 5 节末）。
+- 影响：训练环境和所有 AI 都是按"我方整份给自己"写的：策略 AI 给自己造世界时知道自己还要睡几回合、这一回合会不会畏缩，归档的模型学过我方的这些特征。真实对局里自己也不知道这些。藏掉它们会改变所有 AI 的决策和编码器的输入，范围比收口那一批（只动对方）大出不少。
+- 建议：另开一批：先定我方的规则（和对方的逐条对称，还是只藏随机定下的那几样），再录基线比决策、评估模型。
+- 验证：读代码。`tests/test_information_boundary.py` 的十五项隐藏真值都写在对方和场地上；同一份对局里把 `my_team` 在场那一只的 `status_turn` 从 1 换成 3，这个座位的观察会跟着变。
+- 级别：P3。
+- 来源：信息契约的草案（2026-12-04，#57）第 9 节第 4 点建议这一版不动、记一条待修。收口那一批（阶段 3，2026-12-05）没有另外的指示，照建议取定，没有修。
+
+### 137. 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数
+
+- 症状：一只宝可梦被 Taunt（Encore、Disable、Heal Block、Embargo 同理）之后倒下，状态留在它身上，计数不再减：三回合之后真值还是 3。换下场会清掉，所以在后排的身上看不到。
+- 位置：`engine/mon.py` 的 `end_turn` 只给在场的宝可梦倒数（`lib.const.vstatus_turn` 名单）；倒下时不清易变状态。
+- 影响：倒下的宝可梦不会再行动，对局的结果不受影响。观察里也看不到它：收口那一批起，定长的状态按公开历史告诉座位，公告满了就是 0；那一批之前观察里给的是这个数。
+- 建议：倒下时清掉易变状态。改引擎要声明差异（观察不变）。
+- 验证：`tests/test_engine_project.py` 的 `test_what_the_engine_keeps_after_the_announcement_is_over_is_not_told` 里的场面：Crobat 第一回合被 Taunt、第二回合倒下，再过一回合它的 `vstatus['taunt']` 还是 2，座位被告知的是 0。
+- 级别：P3。
+- 来源：历史遗留。收口那一批（阶段 3，2026-12-05）给公开历史的账本对钟时发现，没有修（引擎没有动）。
+
+### 138. 九个变化招式没有任何效果：Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight
+
+- 症状：这些招式提示"使用了"，除此之外什么都不发生。招式数据给它们一个易变状态，变化招式的通用分支照写了上去（招式数据里的时长：Laser Focus 2 回合、Bide 3、Charge 2，其余 1），但引擎里没有任何一处读这些状态；回合末也不给它们倒数（不在 `lib.const.vstatus_turn` 的名单里），所以它们一直留到换下场。和第 43 条的 22 个是同一类，不在那 22 个里。
+- 位置：`engine/mon.py` 的 `add_vstate`（按招式数据的 `volatileStatus` 写）、`end_turn`（只给名单里的状态倒数）。按招式名，`main/utils.py`、`engine/`、`lib/` 里没有一处提到这九个。
+- 规则：各自的常规效果（Laser Focus：接下来的一回合自己的招式必定击中要害；Charge：下一回合电招的威力加倍、自己的特防 +1；……）。
+- 影响：502 个预置队伍文件里没有一个带着九个之中的一个；随机队伍从使用率统计里抽招式，会见。观察里这些状态都是标志 1，AI 和界面看不出异常。
+- 验证：读代码（2026-12-05）：逐个在 `main/utils.py`、`engine/`、`lib/` 里按名字搜，零处；`'laserfocus' in vstatus_turn` 是 False。没有在对局里逐个试过。
+- 级别：P3（规则错误，预置队伍里见不到）。
+- 来源：收口那一批（阶段 3，2026-12-05）数哪些易变状态的时长数得出来时发现，原有行为，没有修。
+
+### 139. Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知"
+
+- 症状：(1) 带 Frisk 的宝可梦上场，战报只有一行"[X's Frisk]"，看不出它看出了对方带着什么；(2) Incinerate 烧掉对方的树果或宝石，战报没有一行说烧掉了什么；(3) Magician、Pickpocket 把对方的道具拿走时，拿到的一方有 `obtain` 的公告，被拿的一方没有任何事件：观察里它的道具还是 `'unrevealed'`，其实是已经没有了。拍落（`knockoff` 带着被打的那一只）和 Trick（双方都有公告）没有这个问题。
+- 位置：`main/utils.py`：Frisk 的 `identify`、Incinerate 的 `burn_item`、Magician 和 Pickpocket 那一段；`engine/mon.py` 的 `lose_item`（换到新道具时公告 `obtain`，只是失去时不公告）；`main/log.py` 的 `translate` 没有这两个事件的文本。
+- 影响：信息契约按公告走，所以这三处的信息不进观察：策略 AI 和旧 AI 把被拿走道具的对方当作"未知"。神经网络的编码器在收口那一批之前自己读 `identify` 和 `burn_item`，那一批起不读了（声明过的差异）。(3) 和第 127 条（Pickpocket 写反了）是同一处代码。
+- 建议：给 `identify`、`burn_item` 出字；失去道具时交一条事件（照拍落的 `knockoff`）。观察会跟着多知道两样，要声明。
+- 验证：读代码（2026-12-05）；`grep -n "identify\|burn_item" main/log.py` 没有结果。
+- 级别：P3。
+- 来源：历史遗留。收口那一批（阶段 3，2026-12-05）把编码器的道具记录换成引擎的账本时发现，没有修。
