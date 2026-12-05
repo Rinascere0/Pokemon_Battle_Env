@@ -7,6 +7,7 @@ Run from the repository root::
 They need nothing but the engine itself: no pytest, no network.
 """
 import contextlib
+import copy
 import io
 import os
 import random
@@ -14,6 +15,7 @@ import sys
 import threading
 import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -23,11 +25,14 @@ import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
 from engine.mon import add_status                            # noqa: E402
+from engine.turn import TURN                                      # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
 from ai.smart_ai import knowledge as kn                     # noqa: E402
+import ai.smart_ai.brain as brain_mod                        # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
-from ai.smart_ai.sim import Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player   # noqa: E402
+from ai.smart_ai.sim import (Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player,   # noqa: E402
+                             link_traps, replay_turn, simulated_battle)
 from main.env import Env                                     # noqa: E402
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
 from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
@@ -88,6 +93,12 @@ def _sheet(species, item, ability, evs, nature, moves, times=6):
 
 FODDER = _sheet('Magikarp', 'Leftovers', 'Swift Swim', '252 HP', 'Adamant',
                 ['Splash', 'Tackle', 'Flail', 'Bubble'])
+SWEEPER = _sheet('Mamoswine', 'Life Orb', 'Thick Fat', '252 HP / 252 Atk', 'Adamant',
+                 ['Earthquake', 'Ice Shard', 'Stealth Rock', 'Superpower'])
+TURNER = _sheet('Crobat', 'Leftovers', 'Inner Focus', '252 Spe', 'Jolly',
+                ['U-turn', 'Taunt', 'Roost', 'Brave Bird'])
+BOOMER = _sheet('Forretress', 'Leftovers', 'Sturdy', '252 HP', 'Relaxed',
+                ['Explosion', 'Protect', 'Rest', 'Toxic'])
 
 
 def _action_of(smart):
@@ -168,6 +179,23 @@ class SandboxTests(unittest.TestCase):
         self.assertEqual(live.rng.getstate(), before)
         self.assertIs(utils_mod.random, REAL_RANDOM)
         self.assertIs(pkm_mod.random, REAL_RANDOM)
+
+    def test_the_sandbox_is_a_thing_the_engine_can_copy(self):
+        """The engine can copy a simulated battle itself (``TurnFlow.clone`` copies the generator of the field with it):
+        a copy of the sandbox is one of its own, with a generator of its own, and a
+        sandbox with no generator yet -- the copy before it is filled in -- says of anything that it has it not, instead
+        of asking its generator for it for ever."""
+        empty = copy.deepcopy(Sandbox())                         # a copy of a sandbox, as deepcopy makes one
+        self.assertEqual(vars(empty), {'rng': None})
+        with self.assertRaises(AttributeError):
+            empty.random                                        # it has no generator to draw from
+        with Sandbox() as sb:
+            sb.rng = SeqRandom(0.25)
+            other = copy.deepcopy(sb)
+            self.assertIsNot(other, sb)
+            self.assertIsNot(other.rng, sb.rng)
+            self.assertEqual(other.uniform(0, 1), SeqRandom(0.25).uniform(0, 1))
+            self.assertEqual(sb.rng.n, 0)                        # the copy drew from its own generator
 
 
 class BookkeepingTests(unittest.TestCase):
@@ -670,7 +698,6 @@ class TheSeatsOfASimulation(unittest.TestCase):
         game = _two_teams(FODDER, FODDER)
         field = clone_env(game.g.env, Sandbox())
         sim = SimGame()
-        sim.env = field
         me, foe = (clone_player(player, field, sim.log, sim) for player in game.g.players)
         self.assertEqual((me.pid, foe.pid), (0, 1))
         for ai, other in ((me, foe), (foe, me)):             # the AI as seat 0, and as seat 1
@@ -678,6 +705,215 @@ class TheSeatsOfASimulation(unittest.TestCase):
             self.assertEqual([seat.pid for seat in seats], [0, 1])
             for pkm in me.pkms + foe.pkms:
                 self.assertIs(seats[pkm.pid].pkms[pkm.pkm_id], pkm)     # every Pokemon is reached by its two numbers
+
+
+def _simulation(game, box):
+    """A simulated battle of the live ``game``, made as the AI makes one: the game's stand-in, the field (a copy that
+    draws from ``box``) and the two seats (copies)."""
+    sim = SimGame()
+    box.rng = SeqRandom(0.3)
+    field = clone_env(game.g.env, box)
+    seats = [clone_player(player, field, sim.log, sim) for player in game.g.players]
+    link_traps(seats)
+    return sim, field, seats
+
+
+def _first_move(seat):
+    return {'type': ActionType.Common, 'item': seat.get_pivot().move_infos[0]}
+
+
+def _watching(calls, pickers):
+    """The pickers of a simulation, each noting the seat it was asked for."""
+    return dict((pid, (lambda seat, pid=pid: calls.append(pid) or pickers[pid](seat))) for pid in pickers)
+
+
+def _never(question):
+    """A picker for a seat that must not be asked for a Pokemon: the test fails where it is asked (``question`` says
+    which seat)."""
+    def picker(seat):
+        raise AssertionError(question)
+    return picker
+
+
+class TheSimulationOnTheFlow(unittest.TestCase):
+    """A turn of a simulated battle is the engine's own (``engine/turn.py``), driven a request at a time: the battle
+    stands at the request for the actions of a turn (``simulated_battle``), the turn is handed in, and what the engine
+    asks on the way -- a switch it forces inside the turn, the Pokemon that comes in for one that fainted -- is
+    answered by the pickers until the battle stands at the request of the next turn or is over (``replay_turn``).  What
+    the way it was did by hand after ``Utils.step_turn`` (the end of the turn, the replacements) is the flow's now."""
+
+    @quiet
+    def test_the_battle_stands_at_the_turn_and_touches_nothing_getting_there(self):
+        game = _two_teams(SWEEPER, FODDER)
+        live = _live_state(game)
+        with Sandbox() as box:
+            sim, field, seats = _simulation(game, box)
+            sim.Round = 7
+            before = _freeze(field.__dict__)
+            battle = simulated_battle(sim, field, seats)
+            self.assertEqual((battle.pending.kind, battle.pending.seats), (TURN, (0, 1)))
+            self.assertEqual((battle.done, battle.round, battle.players), (False, 7, tuple(seats)))
+            self.assertEqual(_freeze(field.__dict__), before)          # standing there changed nothing
+        self.assertEqual(_live_state(game), live)
+
+    @quiet
+    def test_one_turn_is_played_to_the_next_one_with_its_end(self):
+        game = _two_teams(FODDER, FODDER)
+        with Sandbox() as box:
+            sim, field, (me, foe) = _simulation(game, box)
+            sim.Round = 3
+            field.real_weather = field.weather = 'raindance'           # a weather with nine turns left ...
+            field.weather_turn = 9
+            pp = me.get_pivot().pp[0]
+            battle = simulated_battle(sim, field, [me, foe])
+            over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, {})      # Splash; Splash
+            self.assertEqual((over, battle.pending.kind, battle.pending.seats, battle.done),
+                             (False, TURN, (0, 1), False))
+            self.assertEqual(battle.round, 4)                          # the next round, as after every turn
+            self.assertEqual(field.weather_turn, 8)                   # the field was stepped: one turn less of it
+            self.assertEqual(me.get_pivot().pp[0], pp - 1)
+
+    @quiet
+    def test_a_switch_the_engine_forces_inside_the_turn_is_the_picker_s_place_or_is_declined(self):
+        game = _two_teams(TURNER, FODDER)
+        never = _never('the seat that has nothing to bring in was asked')
+        cases = (({0: lambda seat: 3}, [0], 3),                # the place the picker names
+                 ({0: lambda seat: None}, [0], 0),             # nobody: the switch is declined
+                 ({}, [], 0),                                  # no picker: declined, and nobody is asked
+                 ({0: lambda seat: 3, 1: never}, [0], 3))      # the other seat's picker is not asked
+        with Sandbox() as box:
+            for pickers, asked, pivot in cases:
+                with self.subTest(pickers=list(pickers), pivot=pivot):
+                    sim, field, (me, foe) = _simulation(game, box)
+                    calls = []
+                    battle = simulated_battle(sim, field, [me, foe])
+                    over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, _watching(calls, pickers))
+                    self.assertEqual((over, calls, me.pivot, foe.pivot), (False, asked, pivot, 0))   # U-turn; Splash
+                    self.assertEqual(battle.pending.kind, TURN)
+
+    @quiet
+    def test_the_pokemon_that_comes_in_for_one_that_fainted_is_the_picker_s_or_the_first_one_living(self):
+        game = _two_teams(SWEEPER, FODDER)
+        never = _never('the seat that lost nobody was asked')
+        cases = (({1: lambda seat: 4}, [1], 4), ({1: lambda seat: None}, [1], 1), ({}, [], 1),
+                 ({0: never, 1: lambda seat: 4}, [1], 4))
+        with Sandbox() as box:
+            for pickers, asked, pivot in cases:
+                with self.subTest(pickers=list(pickers), pivot=pivot):
+                    sim, field, (me, foe) = _simulation(game, box)
+                    calls = []
+                    battle = simulated_battle(sim, field, [me, foe])
+                    over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, _watching(calls, pickers))
+                    self.assertEqual((over, calls, me.pivot, foe.pivot), (False, asked, 0, pivot))  # Earthquake; Splash
+                    self.assertEqual((battle.pending.kind, battle.round, sim.Round), (TURN, 1, 1))
+
+    @quiet
+    def test_two_replacements_are_one_answer_and_the_seats_are_asked_in_their_order(self):
+        game = _two_teams(BOOMER, FODDER)
+        with Sandbox() as box:
+            sim, field, (me, foe) = _simulation(game, box)
+            calls = []
+            pickers = {0: lambda seat: calls.append(0) or 2, 1: lambda seat: calls.append(1) or 5}
+            battle = simulated_battle(sim, field, [me, foe])
+            over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, pickers)      # Explosion; Splash
+            self.assertEqual((over, calls, me.pivot, foe.pivot), (False, [0, 1], 2, 5))
+            self.assertEqual(battle.pending.kind, TURN)
+
+    @quiet
+    def test_inside_the_turn_and_after_it_the_pickers_are_asked_once_each_in_the_engine_s_order(self):
+        """A U-turn that knocks the foe out: the switch it makes me do is asked for in the turn, the one that comes in
+        for the foe after it -- each seat once, by its own picker."""
+        game = _two_teams(TURNER, FODDER)
+        with Sandbox() as box:
+            sim, field, (me, foe) = _simulation(game, box)
+            foe.get_pivot().HP = 1
+            calls = []
+            pickers = {0: lambda seat: calls.append(0) or 2, 1: lambda seat: calls.append(1) or 4}
+            battle = simulated_battle(sim, field, [me, foe])
+            over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, pickers)
+            self.assertEqual((over, calls, me.pivot, foe.pivot), (False, [0, 1], 2, 4))
+            self.assertEqual(battle.pending.kind, TURN)
+
+    @quiet
+    def test_a_turn_that_ends_the_battle_is_over_and_nothing_is_asked_after_it(self):
+        game = _two_teams(SWEEPER, FODDER)
+        never = _never('a seat was asked for a Pokemon after the battle was over')
+        with Sandbox() as box:
+            sim, field, (me, foe) = _simulation(game, box)
+            for mon in foe.pkms[1:]:
+                mon.HP, mon.alive = 0, False
+            foe.alive = [True] + [False] * 5
+            battle = simulated_battle(sim, field, [me, foe])
+            over = replay_turn(battle, {0: _first_move(me), 1: _first_move(foe)}, {0: never, 1: never})
+            self.assertTrue(over)
+            self.assertEqual((battle.pending, battle.done, field.loser), (None, True, foe.name))
+
+    @quiet
+    def test_the_actions_are_handed_in_seat_0_first_whatever_order_they_are_given_in(self):
+        """The order of the seats is the turn's own (what the end of the turn does to seat 0 is done first): both sides
+        are knocked out by the poison at the end of the turn, and seat 0 is the first asked for its replacement.  (Handed
+        in as the AI sits -- seat 1 first when it is seat 1 -- the strategy AI decided otherwise in a third of the games
+        of its records from the other seat, and the tests saw nothing.)"""
+        game = _two_teams(FODDER, FODDER)
+        with Sandbox() as box:
+            for given in ({0: None, 1: None}, {1: None, 0: None}):
+                with self.subTest(order=list(given)):
+                    sim, field, (me, foe) = _simulation(game, box)
+                    for seat in (me, foe):
+                        seat.get_pivot().status = 'psn'                     # poisoned
+                        seat.get_pivot().HP = 2                             # the poison of the end of the turn finishes it
+                    moves = {0: _first_move(me), 1: _first_move(foe)}
+                    battle = simulated_battle(sim, field, [me, foe])
+                    calls = []
+                    over = replay_turn(battle, dict((pid, moves[pid]) for pid in given), {0: lambda seat: calls.append(0) or 2,
+                                                                                         1: lambda seat: calls.append(1) or 5})
+                    self.assertEqual((over, calls, me.pivot, foe.pivot), (False, [0, 1], 2, 5))
+
+    @staticmethod
+    def _at_a_decision(spec_a, spec_b, seed):
+        """A battle of the two players, preset teams, leads on the field: the first turn's actions are waited for."""
+        random.seed(seed)
+        a = load_player(spec_a, seed, PRESETS[0], None)
+        b = load_player(spec_b, seed + 1, PRESETS[1], None)
+        game = SyncGame([a, b])
+        with contextlib.redirect_stdout(io.StringIO()):
+            for player in (a, b):
+                player.set_team()
+            _send_leads(game)
+        return a, b
+
+    @quiet
+    def test_in_a_simulation_of_the_ai_each_seat_is_answered_by_its_own_picker(self):
+        """``SmartAI._simulate`` makes the battle stand at the request of the turn, hands the flow both seats' actions by
+        ``pid``, and binds the picker of the seat the AI sits in to the Pokemon it would bring in and the other seat's to
+        what the foe is assumed to bring in -- whichever seat the AI sits in."""
+        for seat, specs in ((0, ('SmartPlayer', 'RandomPlayer')), (1, ('RandomPlayer', 'SmartPlayer'))):
+            with self.subTest(seat=seat):
+                a, b = self._at_a_decision(specs[0], specs[1], 11)
+                me = (a, b)[seat]
+                ai = me.ai
+                with contextlib.redirect_stdout(io.StringIO()), Sandbox() as sb:
+                    ai.sandbox = sb
+                    obs = me.get_state()
+                    ctx = ai._new_context(me, obs)
+                    usable = [i for i in range(len(me.get_pivot().move_infos)) if obs['my_team']['masks']['move'][i]]
+                    acts = ai._my_actions(ctx, me, obs, usable)
+                    ai._pick_me = lambda *args: 5
+                    ai._pick_foe = lambda *args: 3
+                    handed = []
+                    with mock.patch.object(brain_mod, 'replay_turn',
+                                           lambda battle, actions, pickers: handed.append((battle, actions, pickers)) or False):
+                        ai._simulate(ctx, acts[0], 'move', ctx.foe[ctx.foe_pivot].moves[0]['move'], None, 0.5, {}, sb, -50.0)
+                battle, actions, pickers = handed[0]
+                self.assertEqual([player.pid for player in battle.players], [0, 1])
+                self.assertEqual(battle.pending.kind, TURN)                 # the turn was waited for when it was handed in
+                self.assertIs(actions[seat], acts[0].engine)                # my action goes to my seat ...
+                self.assertEqual(actions[1 - seat]['type'], ActionType.Common)    # ... the foe's reply to the other
+                mine = battle.players[seat]
+                self.assertEqual((mine.pid, mine.name, mine.pivot), (seat, me.name, me.pivot))
+                self.assertIsNot(mine.pkms[0], me.pkms[0])                  # a copy of my team, not my team
+                self.assertEqual((pickers[seat](None), pickers[1 - seat](None)), (5, 3))
+                self.assertEqual(ai.engine_errors, 0)
 
 
 if __name__ == '__main__':

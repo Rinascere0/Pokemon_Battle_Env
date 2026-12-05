@@ -1,9 +1,10 @@
 """Engine-exact turn simulation on cloned battle state.
 
 The AI never mutates the live battle.  For every candidate (my action, foe
-action) pair it clones the battle state, lets the *real* engine code
-(``Utils.step_turn``) play the turn on the clones, and scores the result.
-Randomness inside the engine is steered through a deterministic low-discrepancy
+action) pair it makes a hypothetical battle of copies -- the field (a copy that draws from the sandbox), the two
+seats (copies; the foe's team is rebuilt from what the AI believes of it) -- and lets the *real* engine play the turn of
+it: the engine's own turn flow (``engine/turn.py``), driven a request at a time as ``engine.battle.Battle`` drives one,
+with both seats' answers made up here.  Randomness inside the engine is steered through a deterministic low-discrepancy
 generator so that a handful of samples integrates over accuracy, damage rolls,
 crits, speed ties ...  Everything the engine mutates is copied; static dex /
 move data is shared because the engine treats it as read-only.
@@ -14,7 +15,8 @@ from lib.const import ActionType
 from main.pokemon import Pokemon
 from main.utils import Utils
 from engine.events import emit
-from engine.mon import cure_status, finish_turn, switch
+from engine.mon import cure_status, switch
+from engine.turn import REPLACE, TURN, TurnFlow
 
 # # One thread simulates at a time (mirror matches: both players live in one process).  The engine's
 # modules are no longer swapped for a simulation: a simulated battle is a copy of the field whose
@@ -133,7 +135,7 @@ class SimPlayer:
         self.pid = pid
         self.name = 'sim%d' % pid
         self.log = game.log
-        self.env = game.env
+        self.env = None             # the field of the simulation, set by whoever makes the seat
         self.pkms = []
         self.pivot = -1
         self.alive = [1, 1, 1, 1, 1, 1]
@@ -181,24 +183,14 @@ class SimPlayer:
 
 
 class SimGame:
-    """Minimal Game stand-in: the engine only ever calls ``call_switch`` on it."""
+    """What the engine, the log and the seats of a hypothetical battle touch of a game: the log, the engine's functions (the
+    turn flow is given them), the seats by ``pid``, and the round the battle is in (``engine.turn.TurnFlow`` counts it)."""
 
     def __init__(self):
         self.log = NullLog()
         self.utils = Utils(self.log)
-        self.env = None
         self.players = [None, None]
-        self.pickers = [None, None]      # per pid: callable(player) -> replacement index
-
-    def call_switch(self, player):
-        if sum(player.alive) <= 1:
-            return
-        picker = self.pickers[player.pid]
-        idx = picker(player) if picker is not None else None
-        if idx is None:
-            return
-        self.utils.check_switch(self.env, [player, self.players[1 - player.pid]],
-                                [{'type': ActionType.Switch, 'item': idx}, None], check=False)
+        self.Round = 0
 
 
 # --------------------------------------------------------------------------
@@ -214,6 +206,11 @@ class Sandbox:
     with this object as its generator (``clone_env``), so whatever the engine
     draws in it comes from ``self.rng`` of that moment, while the live battle
     keeps its own generator.  Nothing in the engine's modules is touched.
+
+    The engine can copy a simulated battle itself when a copy of one is wanted
+    (``TurnFlow.clone``: the generator of the field is copied with it), so the
+    sandbox is a thing ``copy.deepcopy`` can make: asked for what it has not
+    got, it says so (a copy of it is made empty and filled in afterwards).
     """
 
     def __init__(self):
@@ -227,7 +224,10 @@ class Sandbox:
 
     # the engine asks its generator for random.<fn>(): forward to the current one
     def __getattr__(self, name):
-        return getattr(self.rng, name)
+        rng = self.__dict__.get('rng')
+        if rng is None:
+            raise AttributeError(name)             # no generator to draw from: nothing by this name
+        return getattr(rng, name)
 
 
 # --------------------------------------------------------------------------
@@ -351,39 +351,50 @@ def _copy_slot(item):
 
 
 # --------------------------------------------------------------------------
-# turn replay
+# a turn replayed on the engine's own flow
 # --------------------------------------------------------------------------
 
-def play_turn(game, env, players, moves):
-    """Replay one full turn of ``Game.mainloop`` on simulated state.
+def simulated_battle(game, env, players):
+    """A hypothetical battle at rest, waiting for the actions of a turn.
 
-    ``players`` is [player0, player1] with pids 0 / 1 and ``moves`` their
-    submitted actions.  Faint replacements are chosen through ``game.pickers``.
-    Returns True when the battle is over.
+    ``game`` holds the log and the engine's functions (``SimGame``), the seats and the round; ``env`` and ``players`` are
+    the field and the two seats, by ``pid``, that the AI made for this simulation.  The battle is the engine's own turn flow
+    (``engine.turn.TurnFlow``), taken over where it stands (``resume``): from here it does what it does in a battle driven
+    through ``engine.battle.Battle`` -- the turn, what the engine forces inside it, the end of the turn, the replacements,
+    and it stands at the request for the next turn's actions or is over.  Nothing is checked here: what the seats answer is
+    the AI's hypothesis of what the two sides do, not a seat's own answer, and the flow takes it as it is.
     """
-    utils = game.utils
-    done, to_switch = utils.step_turn(game, env, players, moves)
-    if done:
-        return True
-    env.step(players, game.log)
-    guard = 0
-    while to_switch and guard < 4:
-        game.env = env
-        round_players, acts = [], []
-        for pl in to_switch:
-            picker = game.pickers[pl.pid]
-            idx = picker(pl) if picker else None
-            if idx is None:
-                idx = next((i for i, a in enumerate(pl.alive) if a), 0)
-            round_players.append(pl)
-            acts.append({'type': ActionType.Switch, 'item': idx})
-        if len(to_switch) < 2:
-            round_players.append(players[1 - to_switch[0].pid])
-            acts.append(None)
-        done, to_switch = utils.check_switch(env, round_players, acts)
-        guard += 1
-    if done:
-        return True
-    for pid, pl in enumerate(players):
-        finish_turn(game.log, pl.get_pivot(), env, players, players[1 - pid].get_pivot())
-    return False
+    battle = TurnFlow(game, env, players)
+    battle.resume()
+    return battle
+
+
+def replay_turn(battle, actions, pickers):
+    """Play the turn the battle waits for, through to where the battle waits for the next one.
+
+    ``actions`` is ``{pid: action}`` for both seats, as a player hands an action in (a Z move is converted by the flow);
+    they are handed to the flow seat 0 first: the order of the seats is the turn's own (what the end of the turn does to
+    the first seat is done first), as it always was in a simulation.  What the engine asks after that is answered here: a
+    switch it forces inside the turn (U-turn, Roar, the Eject Button, Emergency Exit) is made by ``pickers[pid]``, or
+    declined when the seat has no picker or it names nobody; the Pokemon that comes in for one that fainted is the
+    picker's, or the first one living.  ``pickers`` maps a ``pid`` to a ``callable(seat)`` that answers the place in the
+    team.  Returns whether the battle is over: otherwise the battle stands at the request for the actions of the next
+    turn, with the end of the turn done as every battle's is.
+    """
+    battle.submit(dict(sorted(actions.items())), battle.pending.id)
+    while True:
+        request = battle.pending
+        if request is None or request.kind == TURN:
+            return battle.done
+        answers = {}
+        for pid in request.seats:
+            seat, picker = battle.players[pid], pickers.get(pid)
+            place = picker(seat) if picker is not None else None
+            if place is None and request.kind == REPLACE:
+                place = next((i for i, living in enumerate(seat.alive) if living), 0)
+            if place is not None:
+                answers[pid] = {'type': ActionType.Switch, 'item': place}
+        if answers:
+            battle.submit(answers, request.id)
+        else:
+            battle.served()
