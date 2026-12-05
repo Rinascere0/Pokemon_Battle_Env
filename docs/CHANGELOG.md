@@ -6,6 +6,16 @@
 
 ## 2026-12-05
 
+### #64 — The tests of the engine drive the flow themselves: Utils.step_turn and TurnFlow.play are deleted (stage 3)
+
+**引擎的测试自己推回合流程，等着不走的驱动 `Utils.step_turn` 和 `TurnFlow.play` 删除**（阶段 3 后面几批的小批，叠在 #63 上：只改测试和不再有调用处的代码；引擎的行为没有变，声明的差异没有）
+
+- 改了什么：引擎的测试原来靠一层等着不走的驱动打回合——`Utils.step_turn` 把回合交给 `TurnFlow.play`，引擎在回合里要人换人时当场用 `game.call_switch` 答复，回合末和补位有的测试还自己写一份。现在 `tests/battle_steps.py` 的 `round_of(game, actions, serve=None, send_in=None)` 把线程版对局的一个回合一次一个请求地推完（回合内被强制的换人由 `serve` 当场答复或谢绝，倒下之后的补位由 `send_in` 说是哪一只，没说是活着的第一只），回合完流程停下。`tests/test_battle_steps.py` 拿竞技场对照：同样的队伍、动作和答复，打出来的回合相同。
+- 删除的：`Utils.step_turn`、`TurnFlow.play`、`TurnFlow._whole`、副本的壳的 `call_switch`、训练环境里 `game.call_switch` 的绑定、竞技场的 `_ArenaBattle._call_switch` 和 `ask`；`tests/test_engine_turn.py` 里等着不走的那个驱动连同它的被测一起删，多守一条：引擎的文件里没有一处调 `call_switch`。`tests/test_arena.py` 少一个用例（步骤之外的强制换人：没有这样的驱动了）。
+- 怎样确认行为没变：#63 在它的末梢上录的十份记录（180 局）到这一批的末梢上重放，AI 重新决策，180 局全部相同。全套测试在末梢的检出里 1,221 个里 1,220 个通过、跳过 1 个（跳过的是 `tests/test_neural_ids.py`）。变异检查 8 项全部有用例失败（第一遍有一项存活：没有场面让回合末两边的先后看得出来，补了用例）。冒烟 1a、1b、2a、2b、3 通过。
+- 代价：没有量，这一批不在任何热路径上。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）。细节在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节的记录里。
+
 ### #63 — The simulations of Smart and Genius run on the engine's own turn flow: a request at a time, the switches inside the turn and the end of the turn are the flow's (stage 3)
 
 **策略 AI 的模拟对局交给引擎自己的回合流程（`TurnFlow`），一次一个请求地推；模拟层手写的回合末和补位没有了**（阶段 3 后面几批的第一件事：只迁执行方式；假设世界怎么造没有动；决策和评分逐局相同，声明的差异没有；一次决策慢约 3 %）
