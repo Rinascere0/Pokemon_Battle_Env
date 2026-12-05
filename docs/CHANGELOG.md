@@ -6,6 +6,8 @@
 
 ## 2026-12-05
 
+- #66：更新日志里 2026-12-03 的两节合成一节，#41 的条目回到 #42 和 #40 之间（原待修第 112 条，从清单里删）；#57 条目里"特性带来的天气和场地只有 5 回合，延长道具对特性也生效"一句更正（核对神奇宝贝百科：第六世代起的规则，不是缺陷）；新记待修第 125 条（Spiky Shield 在 `engine/mon.py` 里拼成了 `spikeshield`，连用不失败、不反伤）、第 126 条（Desolate Land、Primordial Sea、Delta Stream 没有任何效果，预置队伍里 180 套带着原始固拉多或原始盖欧卡）和第 127 条（Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具；8 套预置队伍带着这两个特性之一）；待修第 121 条（全量跑完进程偶尔不退出）补记又一次见到的经过。只有文档，没有跑测试；三条都是记下，没有修。
+
 ### #65 — The world of a decision of Smart and Genius is made of what the seat is entitled to: the field the observation tells of and its own side as the engine copies it (stage 3)
 
 **策略 AI 的假设世界只由这个座位有权知道的东西造：场地照观察说的造，己方那一边由引擎替它复制，里面没有真实对局的任何东西**（阶段 3 后面几批的第二件事，叠在 #64 上：模拟工厂只收授权的观察；决策和评分逐局相同；声明的一条差异在证据里没有出现）
