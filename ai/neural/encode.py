@@ -6,6 +6,10 @@ goes in: its unrevealed moves, its item, its stats.  So a network trained on
 these features can be used by an ordinary ``Player`` in the real game, where
 ``get_state`` is all there is.
 
+The observation is made under the information contract (``engine/project.py``): of the other side it tells
+only what the announcements, the visible effects and the public history leave.  ``MAPPING`` and ``MEAN`` say what
+the encoder makes of the counts it is no longer told (the end of this text).
+
 ``Encoder.encode(state, memory)`` returns two vectors:
 
 * ``x``   ``float32[dim]``: plain features, fixed layout (see ``Encoder.LAYOUT``);
@@ -22,6 +26,33 @@ Static knowledge (base stats, move data) is looked up in tables built once from
 here: they are written down in ``ai/neural/ids.py``, once and for every network,
 because a network learns one embedding per number.  The encoder assembles plain
 Python lists so that one observation is a few hundred list operations.
+
+The mapping (``MAPPING``)
+-------------------------
+A seat is no longer told how long a foe sleeps, the count of its confusion or of the trap it is in, the blood
+left in its substitute, or its item before an announcement names it.  A network learns one meaning per input:
+fed a zero for a sleeping foe's turns or a quarter for a confusion of three, it would read them as "about to
+wake" and "one round of confusion left".  So the count that is not told is filled with the mean that feature
+had in the baseline records of the contract (``told_probe.py`` of the evidence; 926,154 decision points of
+4,200 games, the three records of the training environment's driver) while the status was on -- of the truth,
+of every Pokemon of the other side:
+
+    sleep (a foe asleep, its turns not told)                               0.2535   29,612 points
+    confusion                                                              0.4889    7,549
+    partially trapped                                                      0.7734    8,242
+    substitute (its blood over a quarter of the estimated HP)              0.8314   12,519
+    curse, magnet rise, smack down                                         1.0
+    every other volatile status                                            0.25     (a count of 1: what the flag says)
+
+A status the records never showed is fed as the flag says.  What is counted in the open keeps its formula:
+taunt, encore, disable, embargo and heal block (``engine.project.LEFT``) as the observation tells the count.
+The item of a foe has three states in the observation -- ``'unrevealed'``, a name, gone (``None``) -- and what
+the announcements named of it is kept by the ``Memory`` (``engine.project.Told``: the engine's own ledger of
+what was told, told of the same events).  The seat's own side is told whole and encoded as it always was.
+
+``MAPPING`` is the version of these rules: a checkpoint keeps it in its meta, and so does the first line of a
+record of ``tools/equivalence.py``.  Networks trained before it (no version in their meta) were trained on
+counts as the truth made them.
 """
 import math
 
@@ -31,6 +62,7 @@ from data.moves import Moves
 from data.pokedex import pokedex
 import lib.const as const
 from lib.functions import calc_stat_lv
+from engine.project import LEFT, Told
 from ai.neural.env import MEGA, MOVE, N_ACTIONS, SWITCH, Z_MOVE
 
 TYPES = sorted(name for name in const.Attr_dict if name != 'NoAttr')
@@ -51,6 +83,15 @@ PSEUDO_WEATHER = ('trickroom', 'magicroom', 'wonderroom', 'gravity', 'fairylock'
                   'iondeluge')
 WEATHERS = (None, 'RainDance', 'sunnyday', 'hail', 'Sandstorm')
 TERRAINS = (None, 'psychicterrain', 'electricterrain', 'mistyterrain', 'grassyterrain')
+# What the encoder makes of what a seat is no longer told of the other side (the module's text): the version, and
+# the mean of every feature over the baseline records while the status was on.  A volatile status that is not in
+# ``COUNTED`` is fed ``MEAN[name]``, or ``A_FLAG`` when the records never showed it.
+MAPPING = 1
+COUNTED = frozenset(LEFT)
+MEAN = {'sleep': 0.2535, 'confusion': 0.4889, 'partiallytrapped': 0.7734, 'substitute': 0.8314,
+        'curse': 1.0, 'magnetrise': 1.0, 'smackdown': 1.0}
+A_FLAG = 0.25
+
 # the type multiplier of a damaging move, and log2 of it over 3
 EFFECT = {0.0: -1.0, 0.25: -2.0 / 3, 0.5: -1.0 / 3, 1.0: 0.0, 2.0: 1.0 / 3, 4.0: 2.0 / 3}
 NONE, PLAIN, MEGA_EVOLUTION, Z_USED, SWITCHED = range(5)      # what a side did in a turn
@@ -79,16 +120,6 @@ def _side(actor):
         return None
     owner = getattr(actor, 'player', None)
     return owner.pid if owner is not None else getattr(actor, 'pid', None)
-
-
-def _slot(actor):
-    """The team slot of the Pokemon an event is about, or None."""
-    return getattr(actor, 'pkm_id', None)
-
-
-def _item_id(name):
-    """The id of the item called ``name`` (0 if it has none)."""
-    return tables().items[name] if isinstance(name, str) else 0
 
 
 class _Names(dict):
@@ -234,7 +265,7 @@ class Memory:
     field have been there and how often the foe's was brought in, who was faster
     last turn, how much either active lost last turn, what both sides did last
     turn, whether either side spent its Z move or its Mega Evolution, and what
-    the events revealed of the foe's items.
+    the announcements named of the foe's items (``foe_item``).
     """
 
     def __init__(self, pid):
@@ -242,6 +273,7 @@ class Memory:
         self.reset()
 
     def reset(self):
+        self.told = Told()                          # what the announcements named of the items (the engine's ledger)
         self.turn = []                              # moves used since the last 'round' event: (mine, move name)
         self.rounds = 0                             # 'round' events seen
         self.pending = False                        # a turn ended since the features were last read
@@ -259,19 +291,28 @@ class Memory:
         self.lost = [0.0, 0.0]                      # HP either active lost in the last turn (fractions)
         self.last = [NONE, NONE]                    # what either side did in the last turn
         self.last_move = [0, 0]                     # move ids of the last moves either side used
-        self.foe_item = {}                          # foe slot -> [item id, seen, gone]
-        self.identified = None                      # the item of the foe's active, as Frisk told
         self.seen_hp = [None] * 12                  # HP fractions after the last decision: mine, then the foe's
         self.seen_pivots = (-1, -1)
         self.flags = [[False, False, False, False], [False, False, False, False]]   # switched / mega / Z / protected
+
+    @property
+    def foe_item(self):
+        """foe slot -> ``[item id, known, gone]``: what the announcements named of the items of the foe's Pokemon.
+        The rules are the engine's (``engine.project.Told``), the ones the projection reads: an event that makes
+        no text tells nothing (Frisk's ``identify``, Incinerate's ``burn_item``, a berry eaten)."""
+        items = tables().items
+        foe = 1 - self.pid
+        return dict((slot, [items[name], 1.0, 0.0 if held else 1.0])
+                    for (seat, slot), (held, name) in self.told.items.items() if seat == foe and name)
 
     # ---------------------------------------------------------------- events
     def feed(self, events):
         """Take note of public events; they may come whole turns at a time or piece by piece."""
         me = self.pid
-        items = tables().items
         for e in events:
             actor, event, target, val = _event(e)
+            self.told.note(actor, event, target, val,
+                           e['logType'] if isinstance(e, dict) and 'logType' in e else const.logType.common)
             if event == 'round':
                 self.rounds += 1
                 if self.rounds > 1:                 # the events before the first round are the leads
@@ -279,12 +320,6 @@ class Memory:
                 else:
                     self.flags = [[False] * 4, [False] * 4]
                 self.turn = []
-                continue
-            if event == 'knockoff':                 # the Pokemon in ``target`` lost its item
-                slot = _slot(target)
-                if _side(target) == 1 - me and slot is not None:
-                    known = self.foe_item.get(slot)
-                    self.foe_item[slot] = [_item_id(val) or (known[0] if known else 0), 1.0, 1.0]
                 continue
             side = _side(actor)
             if side is None:
@@ -301,18 +336,6 @@ class Memory:
                 flags[2] = True
             elif event in PROTECTS:
                 flags[3] = True
-            slot = _slot(actor)
-            if index == 1 and slot is not None:     # what the events tell of the foe's items
-                if event == 'use_item' or items[event]:       # used up: known, and gone
-                    self.foe_item[slot] = [items[event] or _item_id(val), 1.0, 1.0]
-                elif event == 'obtain':             # Trick, Switcheroo: the item it got instead
-                    self.foe_item[slot] = [_item_id(val), 1.0, 0.0]
-                elif event in ('balloon', '-balloon'):
-                    self.foe_item[slot] = [items['Air Balloon'], 1.0, float(event == '-balloon')]
-                elif event == 'burn_item':
-                    self.foe_item[slot] = [_item_id(val), 1.0, 1.0]
-            elif index == 0 and event == 'identify' and isinstance(val, str) and val:
-                self.identified = val               # Frisk: the item of the foe's active
 
     def _close_turn(self):
         mine_flags, foe_flags = self.flags
@@ -354,10 +377,6 @@ class Memory:
         """
         mine, foe = state['my_team'], state['foe_team']
         my_pivot, foe_pivot = mine['pivot'], foe['pivot']
-        if self.identified is not None:
-            if foe_pivot >= 0:
-                self.foe_item[foe_pivot] = [_item_id(self.identified), 1.0, 0.0]
-            self.identified = None
         hp = [pkm['hp_perc'] for pkm in mine['pkms']] + [pkm['hp_perc'] for pkm in foe['pkms']]
         lost = self.lost                       # of the last ended turn, unless one ended since the last decision
         if self.pending:
@@ -488,10 +507,16 @@ class Encoder:
                     ids.append(items[item] if item else 0)
                     out += (1.0, 1.0, 1.0 if item is None else 0.0)      # ability known, item known, item gone
                 else:
-                    seen = foe_item.get(slot)
-                    ids.append(seen[0] if seen else 0)
-                    out += (1.0 if ability and ability != 'unrevealed' else 0.0,
-                            1.0 if seen and seen[1] else 0.0, 1.0 if seen and seen[2] else 0.0)
+                    # three states in the observation ('unrevealed', a name, gone), united with what was announced
+                    seen = foe_item.get(slot, (0, 0.0, 0.0))
+                    if item == 'unrevealed' or 'item' not in info:       # nothing is told: what was announced is
+                        known, gone, item_id = seen[1], seen[2], seen[0]
+                    elif item is None:                                    # gone: which one, if that was told
+                        known, gone, item_id = seen[1], 1.0, seen[0]
+                    else:                                                 # named, and held
+                        known, gone, item_id = 1.0, 0.0, items[item]
+                    ids.append(item_id)
+                    out += (1.0 if ability and ability != 'unrevealed' else 0.0, known, gone)
                 hp = info.get('hp_perc') or 0.0
                 out.append(hp if 0.0 <= hp <= 1.0 else (0.0 if hp < 0.0 else 1.0))
                 stage = info.get('stat_lv') or {}
@@ -510,7 +535,10 @@ class Encoder:
                 status[STATUSES.index(info['status']) if info.get('status') in STATUSES else 0] = 1.0
                 out += status
                 turns = info.get('status_turn') or 0
-                out.append(turns * 0.25 if 0 <= turns <= 4 else (1.0 if turns > 4 else 0.0))
+                if is_me or turns or info.get('status') != 'slp':
+                    out.append(turns * 0.25 if 0 <= turns <= 4 else (1.0 if turns > 4 else 0.0))
+                else:
+                    out.append(MEAN['sleep'])        # a sleeping foe: how long it sleeps is not told
                 stage_block = [0.0] * len(STAGES)
                 for key, value in stage.items():
                     if value:
@@ -524,8 +552,11 @@ class Encoder:
                     if value:
                         i = VSTATUS_INDEX.get(key)
                         if i is not None:
-                            vs_block[i] = value / quarter if key == 'substitute' else \
-                                (value if value < 4.0 else 4.0) * 0.25
+                            if not is_me and key not in COUNTED:     # a flag is told: the mean of the count
+                                vs_block[i] = MEAN.get(key, A_FLAG)
+                            else:
+                                vs_block[i] = value / quarter if key == 'substitute' else \
+                                    (value if value < 4.0 else 4.0) * 0.25
                 out += vs_block
                 out += (1.0 if info.get('alive') else 0.0, 1.0 if on_field else 0.0)
                 if is_me:

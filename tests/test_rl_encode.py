@@ -11,13 +11,17 @@ lead, a turn, a replacement, a switch forced inside a turn) that the mask the
 encoder derives from the observation alone is the one the engine allows.  The
 others check that the features say what the observation says, that nothing
 hidden about the foe goes in, and what the ``Memory`` makes of the events.
+
+``Mapping`` is of the mapping (``ai.neural.encode.MAPPING``): an observation made under the information
+contract (``engine.project.project``) against the truth (``engine.observe.observe``) of the same battle, at every
+decision point: the features differ nowhere but where the seat is told otherwise, and there they are the mean.
 """
 import contextlib
+import copy
 import io
 import os
 import random
 import sys
-import types
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,10 +31,14 @@ if ROOT not in sys.path:
 import numpy as np                                          # noqa: E402
 
 from lib.read_team import list_preset_team_ids, read_team_by_id   # noqa: E402
+from engine import observe, project                                       # noqa: E402
+from engine.events import EventMon, EventSeat, spoken_of                  # noqa: E402
+from engine.project import LEFT                                           # noqa: E402
 from ai.neural import BattleEnv, Encoder, EnvPlayer, Memory      # noqa: E402
-from ai.neural.encode import (EFFECT, FIELD_FEATS, MEM_FEATS, MEGA_EVOLUTION, MON_FEATS, MOVE_FEATS, NONE,  # noqa: E402
-                           PLAIN, STAGES, STATUSES, SWITCHED, TERRAINS, TYPES, VSTATUS, WEATHERS, Z_USED,
-                           _side, mask_from_state, tables)
+from ai.neural.encode import (A_FLAG, COUNTED, EFFECT, FIELD_FEATS, MEAN, MEM_FEATS, MEGA_EVOLUTION,  # noqa: E402
+                           MON_FEATS, MOVE_FEATS, MAPPING, NONE, PLAIN, PSEUDO_WEATHER, SIDE_CONDITIONS,
+                           STAGES, STATUSES, SWITCHED, TERRAINS, TYPES, VSTATUS, VSTATUS_INDEX, WEATHERS,
+                           Z_USED, _side, mask_from_state, tables)
 from tests.battle_steps import requests                                     # noqa: E402
 
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)   # team/49 is the Ditto team
@@ -42,13 +50,20 @@ ABILITY_KNOWN = TYPE_AT + len(TYPES)
 ITEM_KNOWN, ITEM_GONE, HP = ABILITY_KNOWN + 1, ABILITY_KNOWN + 2, ABILITY_KNOWN + 3
 STATS = HP + 1
 STATUS = STATS + 6 + 2 + 1 + 1
+TURNS = STATUS + len(STATUSES)
 STAGES_AT = STATUS + len(STATUSES) + 1
+WEIGHT_AT = STATS + 6 + 1 + 2
 VSTATUS_AT = STAGES_AT + len(STAGES)
 ALIVE = VSTATUS_AT + len(VSTATUS)
 USABLE, Z_OK = ALIVE + 4, ALIVE + 8
 MOVES = Z_OK + 4
 assert MOVES + 4 * MOVE_FEATS + 2 == MON_FEATS
 FIELD_AT = 12 * MON_FEATS + 24
+WEATHER_LEFT = FIELD_AT + len(WEATHERS)
+TERRAIN_LEFT = WEATHER_LEFT + 1 + len(TERRAINS)
+SCREENS_AT = tuple(FIELD_AT + 2 * (len(WEATHERS) + 1) + len(PSEUDO_WEATHER) + side * len(SIDE_CONDITIONS)
+                   + SIDE_CONDITIONS.index(name)
+                   for side in (0, 1) for name in ('reflect', 'lightscreen', 'auroraveil'))
 
 
 def quiet(fn):
@@ -149,11 +164,48 @@ def _closed_turns(events):
     return turns
 
 
+def _team_of(species, item, ability, moves):
+    """A team of six alike Pokemon with these moves, in the engine's team sheet format."""
+    block = '%s @ %s\nAbility: %s\nEVs: 252 HP / 252 Spe\nTimid Nature\n%s' % (
+        species, item, ability, '\n'.join('- ' + move for move in moves))
+    return '\n\n'.join(block for _ in range(6))
+
+
 def _actor(pid, slot=None):
-    """A stand-in for the Player of ``pid`` or, with ``slot``, for the Pokemon in that team slot."""
+    """The player of ``pid`` as an event tells of it (``EventSeat``) or, with ``slot``, the Pokemon in that team
+    slot (``EventMon``)."""
     if slot is None:
-        return types.SimpleNamespace(pid=pid)
-    return types.SimpleNamespace(pkm_id=slot, player=types.SimpleNamespace(pid=pid))
+        return EventSeat(pid, 'p%d' % pid)
+    return EventMon(EventSeat(pid, 'p%d' % pid), slot, 'Something')
+
+
+# six alike that put a substitute up, confuse and poison: every third battle of the mapping is against them
+SUBSTITUTE_USERS = _team_of('Gengar', 'Leftovers', 'Levitate', ('Substitute', 'Confuse Ray', 'Shadow Ball', 'Toxic'))
+
+
+def _told_and_truth(env, rng, games):
+    """Random battles; at every decision point, for the player to act: what it is told (``project``), the truth
+    (``observe``) and the memory a player has (fed the events of every step)."""
+    for g in range(games):
+        env.reset((rng.choice(PRESETS), SUBSTITUTE_USERS if g % 3 == 2 else rng.choice(PRESETS)), seed=g)
+        mems = [Memory(0), Memory(1)]
+        for _ in requests(env):
+            for pid in env.to_act:
+                yield project.project(env.game, pid), observe.observe(env.game, pid), mems[pid]
+            env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
+            for pid in (0, 1):
+                mems[pid].feed(env.events)
+
+
+def _as_the_truth_has_it(told, truth):
+    """``told``, an observation made under the contract, with what the contract tells otherwise put back as the
+    truth has it (the other side's statuses, counts, item and moves; the field)."""
+    back = copy.deepcopy(told)
+    for info, real in zip(back['foe_team']['pkms'], truth['foe_team']['pkms']):
+        for key in ('status_turn', 'vstatus', 'item', 'weight', 'moves'):
+            info[key] = real[key]
+    back['env'] = truth['env']
+    return back
 
 
 def _state(my_pivot, my_hp, foe_pivot, foe_hp):
@@ -239,8 +291,9 @@ class Features(unittest.TestCase):
                 known = mon['ability'] not in (None, 'unrevealed')
                 self.assertEqual(block[ABILITY_KNOWN], float(known), where)
                 turns = mon['status_turn']
-                self.assertEqual(block[STATUS + n_statuses], turns * 0.25 if 0 <= turns <= 4 else
-                                 (1.0 if turns > 4 else 0.0))
+                self.assertEqual(block[STATUS + n_statuses],
+                                 MEAN['sleep'] if not is_me and mon['status'] == 'slp' and not turns else
+                                 turns * 0.25 if 0 <= turns <= 4 else (1.0 if turns > 4 else 0.0))
                 self.assertEqual(block[STATUS:STATUS + n_statuses],
                                  [float(i == (STATUSES.index(mon['status']) if mon['status'] in STATUSES else 0))
                                   for i in range(n_statuses)])
@@ -466,6 +519,8 @@ class MemoryTests(unittest.TestCase):
         self.close(f[4:8], [1.0, 0.0, 0.0, 0.0])                    # I was faster; nobody lost HP
 
     def test_items_of_the_foe_from_events(self):
+        """What the announcements named of the foe's items: the engine's own rules (``engine.project.Told``), the
+        ones the projection is made by."""
         t = tables()
         foe, mine = _actor(1, 3), _actor(0, 0)
 
@@ -474,16 +529,34 @@ class MemoryTests(unittest.TestCase):
             mem.feed([dict(zip(('actor', 'event', 'target', 'val'), event)) for event in events])
             return mem.foe_item
 
-        self.assertEqual(memory((foe, 'use_item', None, 'Leftovers')), {3: [t.items['Leftovers'], 1.0, 1.0]})
-        self.assertEqual(memory((foe, 'Figy Berry', None, 0)), {3: [t.items['Figy Berry'], 1.0, 1.0]})   # a berry
-        self.assertEqual(memory((foe, 'Something Odd', None, 0)), {})                    # not an item: nothing
-        self.assertEqual(memory((mine, 'knockoff', foe, 'Focus Sash')), {3: [t.items['Focus Sash'], 1.0, 1.0]})
-        self.assertEqual(memory((foe, 'obtain', None, 'Choice Specs')), {3: [t.items['Choice Specs'], 1.0, 0.0]})
-        self.assertEqual(memory((foe, 'balloon', None, 0), (foe, '-balloon', None, 0)),
-                         {3: [t.items['Air Balloon'], 1.0, 1.0]})
+        def held(name):
+            return {3: [t.items[name], 1.0, 0.0]}
+
+        def gone(name):
+            return {3: [t.items[name], 1.0, 1.0]}
+
+        self.assertEqual(memory((foe, 'use_item', None, 'Focus Sash')), gone('Focus Sash'))
+        self.assertEqual(memory((foe, 'obtain', None, 'Choice Specs')), held('Choice Specs'))   # Trick, Switcheroo
+        self.assertEqual(memory((foe, 'balloon', None, 0)), held('Air Balloon'))
+        self.assertEqual(memory((foe, 'balloon', None, 0), (foe, '-balloon', None, 0)), gone('Air Balloon'))
+        # what it holds is named while it goes on holding it: the last event told is the one that stands
+        self.assertEqual(memory((foe, 'toxicorb', None, 0), (foe, 'flameorb', None, 0), (foe, 'shellbell', None, 0)),
+                         held('Shell Bell'))
+        self.assertEqual(memory((foe, '+blacksludge', None, 0), (foe, '-blacksludge', None, 0)), held('Black Sludge'))
+        self.assertEqual(memory((foe, 'mega', None, 'Scizor-Mega')), held('Scizorite'))  # the stone, not the form
+        # done to the foe's Pokemon: the one the event names as its target
+        self.assertEqual(memory((mine, 'knockoff', foe, 'Choice Band')), gone('Choice Band'))
+        self.assertEqual(memory((mine, 'rockyhelmet', foe, 0)), held('Rocky Helmet'))
+        self.assertEqual(memory((mine, 'trick', foe, 0), (foe, 'obtain', None, 'Leftovers')), held('Leftovers'))
+        self.assertEqual(memory((mine, 'trick', foe, 0)), {})            # gone, and which one was never told
+        # what makes no text tells nothing, though the engine logs it: Frisk, Incinerate, a berry eaten
+        for quiet in ((mine, 'identify', None, 'Focus Sash'), (mine, 'burn_item', foe, 'Sitrus Berry'),
+                      (foe, 'Figy Berry', None, 0), (foe, 'fling', None, 'Choice Band')):
+            self.assertEqual(memory(quiet), {}, quiet)
         # what my Pokemon did, and what was done to them, tells nothing about what the foe holds
         self.assertEqual(memory((mine, 'use_item', None, 'Leftovers'), (foe, 'knockoff', mine, 'Leftovers')), {})
         self.assertEqual(memory((foe, 'switch', None, 'Something')), {})
+        self.assertEqual(memory((foe, 'leftovers', None, 0)), held('Leftovers'))
 
     @quiet
     def test_the_foe_items_show_in_its_block_and_nowhere_else(self):
@@ -491,7 +564,9 @@ class MemoryTests(unittest.TestCase):
         env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
         env.step({0: 2, 1: 0})
         my_pivot, slot = env.players[0].pivot, env.players[1].pivot
-        mine, foe = env.players[0].pkms[my_pivot], env.players[1].pkms[slot]
+        players = env.game.players
+        mine = spoken_of(env.players[0].pkms[my_pivot], players)      # as the log is told of them
+        foe = spoken_of(env.players[1].pkms[slot], players)
         knocked = Memory(0)
         knocked.feed([(mine, 'knockoff', foe, 'Choice Band')])
         self.assertEqual(knocked.foe_item, {slot: [t.items['Choice Band'], 1.0, 1.0]})
@@ -503,13 +578,164 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE]), (known, gone), k)
         self.assertEqual(ids[7 * (6 + slot) + 2], t.items['Choice Band'])
         self.assertEqual(set(ids[7 * k + 2] for k in range(6, 12) if k != 6 + slot), {0})
-        # Frisk tells the item of the foe's active as it comes in: known, and still held
+        # Frisk makes no text in this engine: the item of the foe's active is not told
         frisked = Memory(0)
         frisked.feed([(mine, 'identify', None, 'Focus Sash')])
         x, ids = encoder.encode(env.state(0), frisked)
         block = x[(6 + slot) * MON_FEATS:(7 + slot) * MON_FEATS]
-        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], ids[7 * (6 + slot) + 2]),
-                         (1.0, 0.0, t.items['Focus Sash']))
+        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], ids[7 * (6 + slot) + 2]), (0.0, 0.0, 0))
+
+
+class Mapping(unittest.TestCase):
+    """What the encoder makes of an observation made under the information contract."""
+
+    @quiet
+    def test_the_constants(self):
+        self.assertEqual(MAPPING, 1)
+        self.assertEqual(COUNTED, frozenset(LEFT))
+        self.assertEqual(sorted(COUNTED), ['disable', 'embargo', 'encore', 'healblock', 'taunt'])
+        for name, mean in MEAN.items():
+            self.assertTrue(name == 'sleep' or (name in VSTATUS and name not in COUNTED), name)
+            self.assertTrue(0.0 < mean <= 1.0, name)
+        self.assertEqual(A_FLAG, 0.25)
+        self.assertEqual(sorted(MEAN), ['confusion', 'curse', 'magnetrise', 'partiallytrapped', 'sleep', 'smackdown',
+                                        'substitute'])
+
+    def _foe(self, **info):
+        """The features and the ids of the foe's first Pokemon in an observation made by hand."""
+        encoder = Encoder()
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
+        env.step({0: 2, 1: 0})                                   # the leads
+        state = copy.deepcopy(env.state(0))
+        info = dict({'status': None, 'status_turn': 0, 'vstatus': {}, 'item': 'unrevealed'}, **info)
+        state['foe_team']['pkms'][0].update(info)
+        x, ids = encoder.encode(state, None)
+        return x[6 * MON_FEATS:7 * MON_FEATS].tolist(), ids[6 * 7:7 * 7].tolist(), info
+
+    def test_by_hand_what_is_filled(self):
+        block, _, _ = self._foe(status='slp', status_turn=0)           # a sleeping foe: its turns are not told
+        self.assertAlmostEqual(block[TURNS], MEAN['sleep'], places=6)
+        block, _, _ = self._foe(status='slp', status_turn=2)           # told after all: the count, as before
+        self.assertEqual(block[TURNS], 0.5)
+        block, _, _ = self._foe(status='tox', status_turn=3)           # a bad poison is counted in the open
+        self.assertEqual(block[TURNS], 0.75)
+        for name, expected in (('confusion', MEAN['confusion']), ('partiallytrapped', MEAN['partiallytrapped']),
+                               ('substitute', MEAN['substitute']), ('curse', MEAN['curse']),
+                               ('magnetrise', MEAN['magnetrise']), ('smackdown', MEAN['smackdown']),
+                               ('leechseed', A_FLAG), ('flinch', A_FLAG), ('attract', A_FLAG)):
+            block, _, _ = self._foe(vstatus={name: 1})
+            self.assertAlmostEqual(block[VSTATUS_AT + VSTATUS_INDEX[name]], expected, places=6)
+            self.assertAlmostEqual(sum(block[VSTATUS_AT:VSTATUS_AT + len(VSTATUS)]), expected, places=6)
+        for name in sorted(COUNTED):                                     # counted from the announcements
+            for count, expected in ((1, 0.25), (3, 0.75), (5, 1.0)):
+                block, _, _ = self._foe(vstatus={name: count})
+                self.assertEqual(block[VSTATUS_AT + VSTATUS_INDEX[name]], expected, (name, count))
+
+    def test_by_hand_the_item_in_three_states(self):
+        t = tables()
+        for item, expected in (('unrevealed', (0.0, 0.0, 0)), ('Focus Sash', (1.0, 0.0, t.items['Focus Sash'])),
+                               (None, (0.0, 1.0, 0))):                  # gone, and which one was never told
+            block, ids, _ = self._foe(item=item)
+            self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], ids[2]), expected, item)
+
+    def test_by_hand_the_memory_names_a_gone_item(self):
+        t = tables()
+        encoder, t = Encoder(), tables()
+        block, the_ids, _ = self._foe(item=None, status='slp')         # gone and asleep: neither told as the truth
+        self.assertAlmostEqual(block[TURNS], MEAN['sleep'], places=6)
+        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], the_ids[2]), (0.0, 1.0, 0))
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset([1, 2], seed=3)
+        env.step({0: 2, 1: 0})
+        state = copy.deepcopy(env.state(0))
+        state['foe_team']['pkms'][0].update(item=None, status='slp')
+        memory = Memory(0)
+        memory.feed([(_actor(0, 0), 'knockoff', _actor(1, 0), 'Choice Band')])
+        x, ids = encoder.encode(state, memory)
+        block, the_ids = x[6 * MON_FEATS:7 * MON_FEATS].tolist(), ids[6 * 7:7 * 7].tolist()
+        self.assertAlmostEqual(block[TURNS], MEAN['sleep'], places=6)
+        self.assertEqual((block[ITEM_KNOWN], block[ITEM_GONE], the_ids[2]), (1.0, 1.0, t.items['Choice Band']))
+
+    @quiet
+    def test_the_own_side_is_encoded_as_it_always_was(self):
+        """Over whole battles, mine as told against mine by the truth: the same features, number for number."""
+        encoder = Encoder()
+        rng, env = random.Random(12), BattleEnv([EnvPlayer(), EnvPlayer()])
+        points = 0
+        for told, truth, memory in _told_and_truth(env, rng, games=6):
+            x, ids = encoder.encode(told, memory)
+            back = dict(told, my_team=truth['my_team'], foe_team=told['foe_team'])
+            y, ids_y = encoder.encode(back, memory)
+            self.assertEqual(x[:6 * MON_FEATS].tolist(), y[:6 * MON_FEATS].tolist())
+            self.assertEqual(ids[:6 * 7].tolist(), ids_y[:6 * 7].tolist())
+            points += 1
+        self.assertGreater(points, 800)
+
+    @quiet
+    def test_what_differs_from_the_truth_is_what_is_not_told_and_there_it_is_the_mean(self):
+        encoder = Encoder()
+        t = encoder.t
+        rng, env = random.Random(13), BattleEnv([EnvPlayer(), EnvPlayer()])
+        # where the features may differ: the other side's counts, flags, item, weight and pp, and the field's counts
+        allowed = {WEATHER_LEFT, TERRAIN_LEFT} | set(SCREENS_AT)
+        for k in range(6, 12):
+            at = k * MON_FEATS
+            allowed |= {at + TURNS, at + ITEM_KNOWN, at + ITEM_GONE, at + WEIGHT_AT}
+            allowed |= set(at + VSTATUS_AT + i for i in range(len(VSTATUS)))   # a flag, or the public count
+            allowed |= set(at + MOVES + MOVE_FEATS * i + 1 for i in range(4))
+        told_of = dict((name, [float('inf'), float('-inf'), 0]) for name in ['sleep'] + list(VSTATUS))   # truth: least, most, n
+
+        def span(name, value):
+            """The truth made ``value`` of the status ``name`` once."""
+            low, high, n = told_of[name]
+            told_of[name] = [min(low, value), max(high, value), n + 1]
+
+        points = filled = items = 0
+        for told, truth, memory in _told_and_truth(env, rng, games=12):
+            x, ids = encoder.encode(told, memory)
+            y, ids_y = encoder.encode(_as_the_truth_has_it(told, truth), memory)
+            self.assertEqual((x.shape, ids.shape), (y.shape, ids_y.shape))
+            differing = set(np.flatnonzero(x != y).tolist())
+            self.assertTrue(differing <= allowed, sorted(differing - allowed)[:5])
+            for k in range(6, 12):                     # the ids: the item of a Pokemon of the other side, at most
+                a, b = ids[7 * k:7 * k + 7].tolist(), ids_y[7 * k:7 * k + 7].tolist()
+                self.assertEqual(a[:2] + a[3:], b[:2] + b[3:], k)
+            at = 6 * MON_FEATS
+            for slot, (info, real) in enumerate(zip(told['foe_team']['pkms'], truth['foe_team']['pkms'])):
+                at = (6 + slot) * MON_FEATS
+                if info['status'] == 'slp' and not info['status_turn']:
+                    self.assertAlmostEqual(float(x[at + TURNS]), MEAN['sleep'], places=6)
+                    filled += 1
+                if real['status'] == 'slp':            # what the truth made of it, for the mean to lie in
+                    span('sleep', float(y[at + TURNS]))
+                for i, name in enumerate(VSTATUS):
+                    if not real['vstatus'].get(name):
+                        continue
+                    span(name, float(y[at + VSTATUS_AT + i]))
+                    if name not in COUNTED:
+                        self.assertAlmostEqual(float(x[at + VSTATUS_AT + i]), MEAN.get(name, A_FLAG), places=6, msg=name)
+                    else:                              # what the announcements leave, by the old formula
+                        count = info['vstatus'].get(name, 0)
+                        self.assertEqual(x[at + VSTATUS_AT + i], (count if count < 4.0 else 4.0) * 0.25, name)
+                    filled += 1
+                # the item: what the observation says and what the announcements told the memory are one answer
+                entry = memory.told.items.get((1 - memory.pid, slot))
+                expected = 'unrevealed' if entry is None else (entry[1] if entry[0] else None)
+                self.assertEqual(info['item'], expected, (slot, info['item'], entry))
+                known, gone = (0.0, 0.0) if entry is None else (1.0, 0.0 if entry[0] else 1.0)
+                self.assertEqual((x[at + ITEM_KNOWN], x[at + ITEM_GONE]), (known, gone), slot)
+                self.assertEqual(ids[7 * (6 + slot) + 2], t.items[entry[1]] if entry and entry[1] else 0)
+                items += entry is not None
+            points += 1
+        self.assertGreater(points, 1500)
+        self.assertGreater(filled, 100)
+        self.assertGreater(items, 100)
+        # every fill lies within the range of what the truth made of the status in these battles
+        for name, (low, high, n) in told_of.items():
+            if n:
+                mean = MEAN.get(name, A_FLAG)
+                self.assertTrue(low - 1e-6 <= mean <= high + 1e-6, (name, low, high, n))
+        for name in ('sleep', 'confusion', 'substitute'):       # there was something to fill
+            self.assertGreater(told_of[name][2], 0, name)
 
 
 class TablesTests(unittest.TestCase):

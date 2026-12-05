@@ -1505,12 +1505,13 @@ def manifest(driver, mode, jobs, config=None):
     for name in DATA_FILES:
         if os.path.exists(os.path.join(ROOT, name)):
             data[name] = _file_digest(os.path.join(ROOT, name))
+    from ai.neural.encode import MAPPING         # what a neural seat reads of the observation (heavy: imported here)
     change = _git('status', '--porcelain', '--untracked-files=normal') + '\n' + _git('diff', 'HEAD')
     for name in _git('ls-files', '--others', '--exclude-standard').splitlines():
         path = os.path.join(ROOT, name)
         if os.path.isfile(path) and os.path.getsize(path) < 4 << 20:
             change += '\n%s %s\n' % (name, _file_digest(path))
-    return {'format': FORMAT, 'version': VERSION, 'driver': driver, 'mode': mode,
+    return {'format': FORMAT, 'version': VERSION, 'driver': driver, 'mode': mode, 'mapping': MAPPING,
             'created': time.strftime('%Y-%m-%dT%H:%M:%S'), 'argv': sys.argv[1:],
             'commit': _git('rev-parse', 'HEAD').strip(),
             'worktree': digest(change) if change.strip() else 'clean',

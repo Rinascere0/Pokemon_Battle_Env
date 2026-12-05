@@ -189,7 +189,7 @@ def main():
 
     import torch
     from ai.neural.record import load_records
-    from ai.neural.encode import Encoder
+    from ai.neural.encode import MAPPING, Encoder
     from ai.neural.model import Net, device_of
     from ai.neural.training_state import (atomic_write, save_json, identity, cache_key, cached_build,
                                           random_state, restore_random)
@@ -216,6 +216,12 @@ def main():
     if args.games:
         records = records[:args.games]
     print('%d games that can be replayed, from %s' % (len(records), ', '.join(args.data)))
+    # a record older than the mapping says nothing of it (0): those seats read the counts as the truth made them
+    under = {}
+    for record in records:
+        under[record.get('mapping', 0)] = under.get(record.get('mapping', 0), 0) + 1
+    print('The seats read the observation under encoder mapping %s; the features are made under %d' % (
+        ', '.join('%d: %d games' % (version, under[version]) for version in sorted(under)), MAPPING))
     order = rng.sample(range(len(records)), len(records))
     held = int(round(len(records) * args.val))
     encoder = Encoder()
@@ -239,7 +245,8 @@ def main():
     optimizer = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     per_epoch = max(1, (len(train) + args.batch - 1) // args.batch)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs * per_epoch)
-    meta = {'args': vars(args), 'train_games': len(records) - held, 'val_games': held, 'decisions': len(train)}
+    meta = {'args': vars(args), 'train_games': len(records) - held, 'val_games': held, 'decisions': len(train),
+            'mapping': MAPPING}           # the mapping the features were made under (ai.neural.encode)
     best, history, best_model, first = None, [], None, 1
     if recovery:
         net.load_state_dict(recovery['state'])
