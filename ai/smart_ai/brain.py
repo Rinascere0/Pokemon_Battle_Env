@@ -6,12 +6,18 @@ Every turn the AI
    when legal, each possible switch),
 2. enumerates what the foe's active Pokemon could do (revealed moves, weighted
    guesses for hidden ones, switching out),
-3. replays every combination on a *clone* of the battle with the real engine
-   (a handful of quasi-random samples integrates accuracy, crits, speed ties
+3. replays every combination on a world of its own with the real engine (a
+   handful of quasi-random samples integrates accuracy, crits, speed ties
    and the foe's unknown speed / switch-in), and
 4. scores the resulting states and picks the action with the best expected
    value against a foe that answers sensibly (plus a safety margin against
    the worst reply).
+
+The world of step 3 is made of what the seat is entitled to, and of nothing of the live battle: the field is the one
+the observation tells of (``engine.turn.field_like``), the AI's own side is copied as the engine copies one
+(``engine.turn.side_of``: the one place the live seat is asked of anything), the foe's team is the AI's estimate of it
+and its hypotheses, and the engine draws from the sandbox of the decision.  The same goes for what the AI learns of the
+foe between its decisions: it reads its own side there in the engine's copy and the field in the observation.
 
 Turns that accomplish nothing (healing at full HP, a status move on an already
 statused target ...) are penalised, which is what keeps the AI from the
@@ -25,11 +31,12 @@ import types
 
 from lib.const import ActionType, protect_moves
 from lib.functions import gen_z_move, get_attr_fac, imm_ground, pkm_to_key
+from engine.turn import field_like, side_of
 from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.model import Context, Memory
-from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, by_pid, clone_env, clone_player, fresh_template,
-                              link_traps, replay_turn, simulated_battle)
+from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, _noop_print, by_pid, clone_env, clone_player,
+                              fresh_template, link_traps, replay_turn, simulated_battle)
 
 # ---- tunables --------------------------------------------------------------
 DEFAULT_SAMPLES = 8        # simulated samples per (my action x foe action)
@@ -174,28 +181,30 @@ class SmartAI:
         self.memory.reset()
         self.last_report = None
         if getattr(player, 'pkms', None):
-            self.template = fresh_template(player.pkms[0])
+            self.template = fresh_template(side_of(player).pkms[0])     # of a copy: its containers are the copy's own
 
     # ---------------------------------------------------------------- API
     def decide_action(self, player, obs):
+        """``player`` is the seat that is to act; of it the AI asks one thing, its own side as the engine copies it
+        (``side_of``), and decides out of that and of ``obs``."""
         try:
             with SIM_LOCK, Sandbox() as sb:
                 self.sandbox = sb
-                return self._choose(player, obs, sb)
+                return self._choose(side_of(player), obs, sb)
         except Exception:
             self.errors += 1
             traceback.print_exc()
-            return self._fallback_action(player, obs)
+            return self._fallback_action(obs)
 
     def decide_switch(self, player, obs, switch_type):
         try:
             with SIM_LOCK, Sandbox() as sb:
                 self.sandbox = sb
-                return self._choose_switch(player, obs, sb)
+                return self._choose_switch(side_of(player), obs, sb)
         except Exception:
             self.errors += 1
             traceback.print_exc()
-            return self._fallback_switch(player, obs)
+            return self._fallback_switch(obs)
 
     @staticmethod
     def _guard(fn, *args):
@@ -205,8 +214,11 @@ class SmartAI:
         except Exception:
             traceback.print_exc()
 
-    def _new_context(self, player, obs):
-        ctx = Context(self, player, obs)
+    def _new_context(self, side, obs):
+        """The world of a decision, made of the seat's side (as the engine copied it) and of the observation: the
+        field is the one the observation tells of, drawing from the sandbox and reporting nowhere."""
+        field = field_like(obs['env'], self.sandbox, _noop_print)
+        ctx = Context(self, side, field, obs)
         self.evaluator.reset(ctx.utils)
         return ctx
 
@@ -330,12 +342,12 @@ class SmartAI:
             fp.stats_fast['spe'] / float(fp.stats['spe']) if fp.stats['spe'] else 1.0)
         return self.evaluator.speed_of(me, ctx.env0, foe) > theirs
 
-    def _my_actions(self, ctx, player, obs, usable):
+    def _my_actions(self, ctx, side, obs, usable):
         """Candidate actions, cheapest guarantees first: never a provably useless move."""
         team = obs['my_team']
         masks = team['masks']
         pid = team['pivot']
-        pivot = player.pkms[pid]
+        pivot = side.pkms[pid]
         fp = ctx.foe[ctx.foe_pivot]
         n_foe_alive = sum(1 for f in ctx.foe if f.alive)
         me_scratch, foe_scratch = ctx.me0.get_pivot(), ctx.foe0.get_pivot()
@@ -373,9 +385,9 @@ class SmartAI:
                                      'Z ' + mv['name'], rank))
         if masks['switch']:
             for idx in range(6):
-                if player.alive[idx] and idx != pid:
+                if side.alive[idx] and idx != pid:
                     acts.append(_Act(ActionType.Switch, -1, None, 0.0, idx,
-                                     'switch ' + player.pkms[idx].name, 2))
+                                     'switch ' + side.pkms[idx].name, 2))
         if not acts:                               # everything is useless: still has to act
             acts = [_Act(ActionType.Common, mid, pivot.move_infos[mid], 0.0, -1,
                          pivot.move_infos[mid]['name'], 1) for mid in usable]
@@ -386,7 +398,7 @@ class SmartAI:
         env = clone_env(ctx.env0, ctx.sandbox)
         env._speeds_resolved = True      # this copy has one concrete build of every foe
         game = ctx.game
-        me = clone_player(ctx.player, env, ctx.log, game)
+        me = clone_player(ctx.side, env, ctx.log, game)      # a copy of copies: nothing of the live battle
         foe = ctx.foe_player(env, ctx.log, fast_map)
         link_traps([me, foe])
         mine = act.engine
@@ -416,17 +428,17 @@ class SmartAI:
         return val, dealt, taken, val < 25.0 and (wasted or _turn_signature(me, foe, env) == before)
 
     # ---------------------------------------------------------------- main decision
-    def _choose(self, player, obs, sb):
-        self._guard(self._calibrate, player, obs)
-        ctx = self._new_context(player, obs)
+    def _choose(self, side, obs, sb):
+        self._guard(self._calibrate, side, obs)
+        ctx = self._new_context(side, obs)
         team = obs['my_team']
         pid = team['pivot']
-        pivot = player.pkms[pid]
+        pivot = side.pkms[pid]
         usable = [i for i in range(len(pivot.move_infos)) if team['masks']['move'][i]]
         if not usable:
             return {'type': ActionType.Common, 'item': 0}
 
-        acts = self._my_actions(ctx, player, obs, usable)
+        acts = self._my_actions(ctx, side, obs, usable)
         fp = ctx.foe[ctx.foe_pivot]
         foe_acts = [('move', m['move'], 1.0 if m['known'] else m['weight'])
                     for m in (fp.moves[i] for i in fp.usable_move_ids())]
@@ -501,7 +513,7 @@ class SmartAI:
             'options': sorted(((round(scores[i], 3), acts[i].label) for i in range(nA)), reverse=True),
         }
         result = self._public_action(act)
-        self._guard(self._remember, ctx, player, obs, pid, act, fp)
+        self._guard(self._remember, ctx, side, obs, pid, act, fp)
         return result
 
     @staticmethod
@@ -576,15 +588,15 @@ class SmartAI:
         return {'type': act.type, 'item': act.mid}
 
     # ---------------------------------------------------------------- forced switches / lead
-    def _choose_switch(self, player, obs, sb):
-        self._guard(self._calibrate_speed, player, obs)
+    def _choose_switch(self, side, obs, sb):
+        self._guard(self._calibrate_speed, obs)
         pid = obs['my_team']['pivot']
-        alive = [i for i in range(6) if player.alive[i] and (i != pid or sum(player.alive) == 1)]
+        alive = [i for i in range(6) if side.alive[i] and (i != pid or sum(side.alive) == 1)]
         if not alive:
-            alive = [i for i in range(6) if player.alive[i]] or [0]
+            alive = [i for i in range(6) if side.alive[i]] or [0]
         if len(alive) == 1:
             return {'type': ActionType.Switch, 'item': alive[0]}
-        ctx = self._new_context(player, obs)
+        ctx = self._new_context(side, obs)
         foe_active = ctx.foe0.get_pivot() if ctx.foe_pivot >= 0 else None
         best, best_v = alive[0], -9e9
         for i in alive:
@@ -639,7 +651,7 @@ class SmartAI:
         return v
 
     # ---------------------------------------------------------------- memory / calibration
-    def _remember(self, ctx, player, obs, my_pid, act, fp):
+    def _remember(self, ctx, side, obs, my_pid, act, fp):
         """Snapshot what is needed next turn to learn the foe's real stats."""
         foe_info = obs['foe_team']['pkms'][ctx.foe_pivot]
         my_info = obs['my_team']['pkms'][my_pid]
@@ -699,7 +711,7 @@ class SmartAI:
                          if info.get('alive') and i != my_pid},
             'foe_pp': [(i, s.get('name'), s.get('pp')) for i, s in enumerate(foe_info.get('moves') or [])],
             'foe_residual': self._foe_residual(fp, ctx),
-            'my_residual': self._my_residual(player, my_pid, ctx, act),
+            'my_residual': self._my_residual(side, my_pid, ctx, act),
             'foe_item': fp.item,
             'my_contact': bool(act.move and 'contact' in (act.move.get('flags') or {})),
             'my_pressure': a.current_ability == 'Pressure',
@@ -759,9 +771,9 @@ class SmartAI:
             return None
         return r
 
-    def _my_residual(self, player, my_pid, ctx, act):
+    def _my_residual(self, side, my_pid, ctx, act):
         """HP fraction my active was about to lose anyway (negative: gain); None if unclear."""
-        mon = player.pkms[my_pid]
+        mon = side.pkms[my_pid]
         ability = mon.current_ability
         r = 0.0
         st = mon.status
@@ -807,8 +819,11 @@ class SmartAI:
             return None
         return r
 
-    def _calibrate(self, player, obs):
-        """Compare last turn's predictions with what really happened, and track the foe's last move."""
+    def _calibrate(self, side, obs):
+        """Compare last turn's predictions with what really happened, and track the foe's last move.
+
+        Of the live seat this reads nothing but its side as the engine copied it (``side``), and the field is the one
+        the observation tells of."""
         prev = self.memory.snapshot
         if not prev or prev['round'] != obs['round'] - 1:
             return
@@ -817,24 +832,24 @@ class SmartAI:
             self.memory.foe_cautious += 1
         foe_now, fidx = self._measured_foe(obs, prev)
         if foe_now is None:
-            self._learn_bulk_on_entry(player, obs, prev)    # my hit met the mon it switched to
+            self._learn_bulk_on_entry(side, obs, prev)    # my hit met the mon it switched to
             return
         used = self._foe_used_move(prev, foe_now)
         if foe_now.get('alive'):
             self._track_move(used, fidx, obs['env']['weather']['name'])
             self._learn_bulk(prev, foe_now, fidx)
-            self._learn_offense(prev, obs, player, foe_now, fidx, used)
+            self._learn_offense(prev, obs, side, foe_now, fidx, used)
             self._flag_mismatch(fidx, foe_now.get('name'))
-        self._learn_speed(prev, obs, player, foe_now, fidx, used)
+        self._learn_speed(prev, obs, foe_now, fidx, used)
 
-    def _calibrate_speed(self, player, obs):
+    def _calibrate_speed(self, obs):
         """A replacement is chosen once the turn is over: who moved first is already settled."""
         prev = self.memory.snapshot
         if not prev or prev['round'] not in (obs['round'], obs['round'] - 1):
             return
         foe_now, fidx = self._measured_foe(obs, prev)
         if foe_now is not None:
-            self._learn_speed(prev, obs, player, foe_now, fidx, self._foe_used_move(prev, foe_now))
+            self._learn_speed(prev, obs, foe_now, fidx, self._foe_used_move(prev, foe_now))
 
     def _track_foe_switch(self, prev, obs):
         """Count the foe's switches in a row: a player that keeps pivoting tends to keep pivoting."""
@@ -946,7 +961,7 @@ class SmartAI:
         self._update(self.memory.bulk, fidx, 0 if prev['cat'] == 'Physical' else 1,
                      observed / pred, 0.4, 1.7)
 
-    def _learn_offense(self, prev, obs, player, foe_now, fidx, used):
+    def _learn_offense(self, prev, obs, side, foe_now, fidx, used):
         """How hard this foe really hits (unknown EVs / choice items / life orb ...).
 
         Measured on my active of last turn, or on the mon I brought in instead:
@@ -961,11 +976,12 @@ class SmartAI:
         if pivot == prev['my_pivot']:
             pred, before, residual = prev['pred_taken'].get(used), prev['my_hp'], prev['my_residual']
         else:
+            field = field_like(obs['env'])
             pred = (prev['taken_in'].get(pivot) or {}).get(used)
             before = prev['bench_hp'].get(pivot)
-            residual = self._my_residual(player, pivot, types.SimpleNamespace(env0=player.env), _AS_IF_SWITCH)
+            residual = self._my_residual(side, pivot, types.SimpleNamespace(env0=field), _AS_IF_SWITCH)
             if residual is not None:        # entry hazards are HP it lost without being hit
-                residual += ev.hazard_hp(player.env, player.pkms[pivot])
+                residual += ev.hazard_hp(field, side.pkms[pivot])
         if pred is None or pred < 0.04 or before is None or residual is None:
             return                          # my own HP moved for other reasons this turn
         residual = float(residual)
@@ -984,7 +1000,7 @@ class SmartAI:
         self._update(self.memory.offense, fidx, 0 if mv['category'] == 'Physical' else 1,
                      observed / pred, 0.45, 2.2)
 
-    def _learn_bulk_on_entry(self, player, obs, prev):
+    def _learn_bulk_on_entry(self, side, obs, prev):
         """My hit of last turn met the mon the foe switched to: that one's bulk is what it showed."""
         if prev['kind'] != 'attack' or not prev['clean'] or not prev['dealt_in']:
             return
@@ -996,7 +1012,7 @@ class SmartAI:
             return                          # too small to tell from Leftovers and the like
         # entry hazards and whatever its end of turn does to it (leftovers, weather ...)
         # are HP it lost or regained without my hit
-        observed = 1.0 - info['hp_perc'] - ev.hazard_hp(player.env, _seen(info, 1 - player.pid)) \
+        observed = 1.0 - info['hp_perc'] - ev.hazard_hp(field_like(obs['env']), _seen(info, 1 - side.pid)) \
             - (prev.get('foe_residual_in', {}).get(nidx) or 0.0)
         if observed <= 0.3 * pred:
             return                          # it fainted and was replaced, or my hit did not land
@@ -1048,7 +1064,7 @@ class SmartAI:
                 mem.set_mismatch[fidx] = mem.set_mismatch.get(fidx, 0) + 1
                 return
 
-    def _learn_speed(self, prev, obs, player, foe_now, fidx, used):
+    def _learn_speed(self, prev, obs, foe_now, fidx, used):
         """The foe's speed is never shown: infer it from who moved first.
 
         When both sides went for a sure, non-priority hit the turn is a clean
@@ -1089,31 +1105,40 @@ class SmartAI:
             mem.spe_hi[fidx] = bound
 
     # ---------------------------------------------------------------- fallbacks (never crash)
-    def _fallback_action(self, player, obs):
-        pivot = player.get_pivot()
+    @staticmethod
+    def _fallback_action(obs):
+        """The strongest attack the active can use, on the types the foe shows: out of the observation alone, so that it
+        is there whatever went wrong above (and asks the live seat for nothing)."""
         try:
+            team = obs['my_team']
+            pivot = team['pkms'][team['pivot']]
             foe_types = obs['foe_team']['pkms'][obs['foe_team']['pivot']].get('type') or []
+            masks = team['masks']['move']
         except Exception:
-            foe_types = []
+            return {'type': ActionType.Common, 'item': 0}
         best, best_v = 0, -1.0
-        for i, mv in enumerate(pivot.move_infos):
-            if pivot.move_mask[i]:
-                if mv['category'] == 'Status':
-                    continue
-                eff = 1.0
-                for t in foe_types:
-                    eff *= get_attr_fac(mv['type'], t)
-                acc = mv.get('accuracy')
-                acc = 1.0 if acc in (True, None) else acc / 100.0
-                v = (mv['basePower'] or 0) * eff * acc * (1.5 if mv['type'] in pivot.attr else 1.0)
-                if v > best_v:
-                    best, best_v = i, v
+        for i, slot in enumerate(pivot.get('moves') or []):
+            mv = kn.move_info(slot.get('name'))
+            if mv is None or i >= len(masks) or not masks[i]:
+                continue
+            if mv['category'] == 'Status':
+                continue
+            eff = 1.0
+            for t in foe_types:
+                eff *= get_attr_fac(mv['type'], t)
+            acc = mv.get('accuracy')
+            acc = 1.0 if acc in (True, None) else acc / 100.0
+            v = (mv['basePower'] or 0) * eff * acc * (1.5 if mv['type'] in pivot['type'] else 1.0)
+            if v > best_v:
+                best, best_v = i, v
         return {'type': ActionType.Common, 'item': best}
 
     @staticmethod
-    def _fallback_switch(player, obs):
-        pivot = obs['my_team']['pivot']
+    def _fallback_switch(obs):
+        """The first of the bench that is alive: out of the observation alone."""
+        team = obs['my_team']
+        pivot = team['pivot']
         for i in range(6):
-            if player.alive[i] and i != pivot:
+            if team['pkms'][i].get('alive') and i != pivot:
                 return {'type': ActionType.Switch, 'item': i}
         return {'type': ActionType.Switch, 'item': pivot if pivot >= 0 else 0}

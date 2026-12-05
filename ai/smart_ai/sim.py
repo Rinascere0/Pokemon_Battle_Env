@@ -1,10 +1,12 @@
-"""Engine-exact turn simulation on cloned battle state.
+"""Engine-exact turn simulation on a world the AI makes of what it is entitled to.
 
-The AI never mutates the live battle.  For every candidate (my action, foe
-action) pair it makes a hypothetical battle of copies -- the field (a copy that draws from the sandbox), the two
-seats (copies; the foe's team is rebuilt from what the AI believes of it) -- and lets the *real* engine play the turn of
-it: the engine's own turn flow (``engine/turn.py``), driven a request at a time as ``engine.battle.Battle`` drives one,
-with both seats' answers made up here.  Randomness inside the engine is steered through a deterministic low-discrepancy
+The AI never mutates the live battle, and its world holds nothing of it.  The field is the one the observation tells
+of (``engine.turn.field_like``), the AI's own side is copied as the engine copies one, with nothing of the battle in
+it (``engine.turn.side_of``), and the foe's team is rebuilt from what the AI believes of it.  For every candidate (my
+action, foe action) pair it makes a hypothetical battle of copies of these -- the field (a copy that draws from the
+sandbox), the two seats -- and lets the *real* engine play the turn of it: the engine's own turn flow
+(``engine/turn.py``), driven a request at a time as ``engine.battle.Battle`` drives one, with both seats' answers made
+up here.  Randomness inside the engine is steered through a deterministic low-discrepancy
 generator so that a handful of samples integrates over accuracy, damage rolls,
 crits, speed ties ...  Everything the engine mutates is copied; static dex /
 move data is shared because the engine treats it as read-only.
@@ -294,7 +296,11 @@ def clone_team(src, owner):
 
 
 def clone_player(player, env, log, game):
-    """Clone a live Player with its team for one simulation."""
+    """A seat for one simulation: ``player``'s side as light copies of its Pokemon, with the simulated ``env`` and ``log``.
+
+    ``player`` is the side the engine copied for the AI (``engine.turn.side_of``: no battle of its own) or the seat of an
+    earlier simulation (the second look of the reading AI copies a battle it played): anything that holds ``name``,
+    ``pid``, ``pivot``, ``alive``, ``mega`` and ``pkms``."""
     new = SimPlayer(player.pid, game)
     new.name = player.name
     new.pivot = player.pivot
@@ -307,11 +313,17 @@ def clone_player(player, env, log, game):
 
 
 def link_traps(players):
-    """Point ``trap_user`` of trapped mons at the simulated foe pivot."""
+    """Point ``trap_user`` of the trapped mons of a simulated battle at its foe pivot.
+
+    The engine ends a trap at the end of a turn in which the Pokemon it names is not the one on the field on the
+    other side (``end_turn``, engine/mon.py), so a world of the AI has to name its own: the side the engine copied
+    for the AI keeps the move that holds a mon and not the Pokemon (``engine.turn.side_of``), and a mon trapped in an
+    earlier simulation keeps that simulation's Pokemon.  ``trap_move`` tells both: it is set with ``trap_user`` and
+    cleared with it, or alone when the trap has run out, when nothing reads ``trap_user`` any more."""
     for pl in players:
         foe_pivot = players[1 - pl.pid].get_pivot()
         for cp in pl.pkms:
-            if cp.trap_user is not None:
+            if cp.trap_move is not None:
                 cp.trap_user = foe_pivot
 
 

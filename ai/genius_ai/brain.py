@@ -76,8 +76,8 @@ class GeniusAI(SmartAI):
         self.vis_names = {}
 
     # ---------------------------------------------------------------- what the foe is like
-    def _calibrate(self, player, obs):
-        SmartAI._calibrate(self, player, obs)
+    def _calibrate(self, side, obs):
+        SmartAI._calibrate(self, side, obs)
         self._learn_type(obs)
 
     def _learn_type(self, obs):
@@ -107,9 +107,9 @@ class GeniusAI(SmartAI):
             col = bel['cols'].get(('move', used))
         self.types = bl.explained(self.types, bel['dist'], col, self.t)
 
-    def _visibility(self, player, pid, acts):
+    def _visibility(self, side, pid, acts):
         """How sure the foe may be of each of my actions: a shown move is known, an unshown one guessed."""
-        mon = player.pkms[pid]
+        mon = side.pkms[pid]
         prior = kn.usage_prior(pkm_to_key(mon.name))
         shares = (prior or {}).get('moves') or {}
         vis = []
@@ -129,10 +129,10 @@ class GeniusAI(SmartAI):
         return vis
 
     # ---------------------------------------------------------------- candidate actions
-    def _my_actions(self, ctx, player, obs, usable):
+    def _my_actions(self, ctx, side, obs, usable):
         """Smart AI's list, plus attacks that can not touch the active but hit what the foe may bring in."""
-        acts = SmartAI._my_actions(self, ctx, player, obs, usable)
-        pivot = player.pkms[obs['my_team']['pivot']]
+        acts = SmartAI._my_actions(self, ctx, side, obs, usable)
+        pivot = side.pkms[obs['my_team']['pivot']]
         shown = {a.mid for a in acts}
         me_scratch = ctx.me0.get_pivot()
         for mid in usable:
@@ -202,23 +202,23 @@ class GeniusAI(SmartAI):
                 for i, f in enumerate(ctx.foe) if f.uncertain_speed}
 
     # ---------------------------------------------------------------- main decision
-    def _choose(self, player, obs, sb):
-        self._guard(self._calibrate, player, obs)
-        ctx = self._new_context(player, obs)
+    def _choose(self, side, obs, sb):
+        self._guard(self._calibrate, side, obs)
+        ctx = self._new_context(side, obs)
         team = obs['my_team']
-        pivot = player.pkms[team['pivot']]
+        pivot = side.pkms[team['pivot']]
         usable = [i for i in range(len(pivot.move_infos)) if team['masks']['move'][i]]
         if not usable:
             return {'type': ActionType.Common, 'item': 0}
 
-        acts = self._my_actions(ctx, player, obs, usable)
+        acts = self._my_actions(ctx, side, obs, usable)
         fp = ctx.foe[ctx.foe_pivot]
         foe_acts = self._foe_actions(ctx, fp)
         if self.debug:
             self.debug.clear()
             self.debug.update(acts=[a.label for a in acts], foe=[self._label(fa) for fa in foe_acts])
         setup = [j for j, fa in enumerate(foe_acts) if fa[0] == 'move' and _is_setup(fa[1])]
-        vis = self._visibility(player, team['pivot'], acts)
+        vis = self._visibility(side, team['pivot'], acts)
         static_value = ev.state_value(ctx, ctx.env0, ctx.me0, ctx.foe0, False)
         start = time.time()
 
@@ -275,7 +275,7 @@ class GeniusAI(SmartAI):
             'read': reads[pick],          # the play made is not one the foe's staying in would justify
         }
         result = self._public_action(act)
-        self._guard(self._remember, ctx, player, obs, team['pivot'], act, fp)
+        self._guard(self._remember, ctx, side, obs, team['pivot'], act, fp)
         return result
 
     def _first_look(self, ctx, acts, foe_acts, static_value, sb, vis, setup):
@@ -430,7 +430,7 @@ class GeniusAI(SmartAI):
     def _root(self, ctx, fast_map):
         """A fresh copy of the current battle to replay a turn on: a simulated battle waiting for the turn's actions."""
         env = clone_env(ctx.env0, ctx.sandbox)
-        me = clone_player(ctx.player, env, ctx.log, ctx.game)
+        me = clone_player(ctx.side, env, ctx.log, ctx.game)      # a copy of copies: nothing of the live battle
         foe = ctx.foe_player(env, ctx.log, fast_map)
         link_traps([me, foe])
         return simulated_battle(ctx.game, env, by_pid(me, foe))
