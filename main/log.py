@@ -1,4 +1,5 @@
 from engine.events import EventMon
+from engine.project import Told
 from lib.const import *
 import time
 import os
@@ -44,6 +45,10 @@ class BattleLog:
     battle then waits until the seat has shown it (``presented``), for as long as the beat takes and a
     moment more (the director's ``grace``).  A copy of the battle shares the events (``engine/turn.py``);
     it is shown to nobody.
+
+    The log keeps a ledger of what it was told (``announced``, an ``engine.project.Told``), told by the
+    engine's door with every event it takes: what a seat may be told of the other side is counted from
+    it (``engine.project``).  It is made anew for every battle (``reset``).
     """
 
     def __init__(self, game, save_log=False, mode='train'):
@@ -55,6 +60,7 @@ class BattleLog:
         self.print_log = mode == 'test'
         self.game = game
         self.loss_taken = False      # the loss (``lose`` or ``surrender``) is the last event taken (``add``)
+        self.announced = Told()      # what was told so far, as far as the projection reads it
 
         # interval between two logs
         self.latency = 0.2
@@ -79,6 +85,7 @@ class BattleLog:
         self.log = []
         self.loss_taken = False
         self.asked = False
+        self.announced = Told()      # nothing of the battle before is told any more
         if self.beats is not None:
             self.beats.director.flush()          # nothing of the battle before is kept for a seat
 

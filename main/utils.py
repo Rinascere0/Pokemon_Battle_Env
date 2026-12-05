@@ -705,7 +705,7 @@ class Utils:
                             damage(self.log, user, env, players, 0, perc=1 / 8)
 
                         if target.item == 'Rocky Helmet':
-                            emit(self.log, actor=user, event='rockyhelmet', players=players)
+                            emit(self.log, actor=user, event='rockyhelmet', target=target, players=players)
                             damage(self.log, user, env, players, 0, perc=1 / 6)
 
                         if target.ability == 'Aftermath' and not target.alive:

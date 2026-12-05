@@ -7,10 +7,11 @@ strategy AI simulates.
 
 Two facts of the game ride on events.  They are the engine's and are made here: an ability that is
 announced is revealed from then on (``Pokemon.ability_revealed``: what a seat is shown of its foe's
-ability), and the first ``lose`` or ``surrender`` names the side that lost (``Env.loser``, the name
-of the seat; the drivers and the records read it as ``log.loser``).  They used to be made by the
-log while it made the text of the event (``BattleLog.translate``), so that a log which made no text
-had to repeat them (``EventLog.add``) and a simulated battle had neither.
+ability -- announced by an event of the ability kind, or by ``change_ability``, whose text names the
+one the Pokemon has from now), and the first ``lose`` or ``surrender`` names the side that lost
+(``Env.loser``, the name of the seat; the drivers and the records read it as ``log.loser``).  They used
+to be made by the log while it made the text of the event (``BattleLog.translate``), so that a log
+which made no text had to repeat them (``EventLog.add``) and a simulated battle had neither.
 
 The loss names the loser before it is told.  The battle log sends the state of the game to the
 seats with every event, and the state sent with the loss has to say who lost: the clients read
@@ -43,6 +44,16 @@ One log keeps nothing of what it is told: the one of a battle the strategy AI si
 (``ai.smart_ai.sim.NullLog``).  It says so with ``keeps_events = False``, and is handed the
 engine's objects as they are: a record made for it would be thrown away at once, and thousands
 of turns are simulated a second.
+
+What was announced is told once, here
+------------------------------------
+What a seat may be told of the other side is what the announcements, the visible effects and the
+public history determine (``docs/INFORMATION_CONTRACT.md``).  So the engine keeps, on a log
+that keeps events, what it told: ``log.announced`` (``engine.project.Told``) is told of every event a
+log takes, before the log is, as the records the log is given -- in which round, of which Pokemon, naming
+what (the field tells the ledger too when it counts a round down, ``Env.step``: that is its clock).  The
+projection a seat's observation is made through reads it (``engine.project``).  A log that keeps nothing
+keeps none of it, and a log that took the loss is told nothing more: neither is its ledger.
 """
 from typing import NamedTuple
 
@@ -117,14 +128,24 @@ def emit(log, actor=None, event=None, target=None, val=0, type=logType.common, p
 
     ``players`` are the two seats of the battle, by ``pid``.  A Pokemon is told of with the name of
     its seat and holds no seat itself (``spoken_of``), so whatever tells of a Pokemon gives them.
+
+    A log that keeps what it is told keeps what was announced too (``announced``, an ``engine.project.Told``):
+    it is told here of every event the log takes, as records, before the log is -- the state a seat is
+    sent with an event is read through what was announced (``engine.project.project``).
     """
-    if type == ABILITY and actor is not None:
-        actor.ability_revealed = True
+    if actor is not None and (type == ABILITY or event == 'change_ability' and val):
+        actor.ability_revealed = True   # an announced ability is revealed: one an event of that kind names, or the
+                                        # one a change of ability says the Pokemon has from now (not: suppressed)
     if event == 'lose' or event == 'surrender':
         if actor.env.loser is None:      # the first loss names the loser, before the log is told: a second one
             actor.env.loser = actor.name # changes nothing
-    if getattr(log, 'keeps_events', True):
+    announced = getattr(log, 'announced', None)
+    if announced is not None and getattr(log, 'loss_taken', False):
+        announced = None                 # the log takes nothing once it took the loss: the ledger is told nothing
+    if announced is not None or getattr(log, 'keeps_events', True):
         actor = None if actor is None else spoken_of(actor, players)
         target = None if target is None else spoken_of(target, players)
+    if announced is not None:
+        announced.note(actor, event, target, val, type)   # before the log: the state the log sends with the event reads it
     log.add(actor=actor, event=event, target=target, val=val, type=type)
 

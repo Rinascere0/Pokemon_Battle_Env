@@ -578,17 +578,18 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
         use_item(log, pkm, env, players)
         emit(log, actor=pkm, event='-balloon', players=players)
 
+    # announced of the Pokemon whose ability it is (the text and the mark name that one: contract 3.4)
     if pkm.ability == 'Illusion':
-        emit(log, actor=user, event=pkm.ability, type=logType.ability, players=players)
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         pkm.name = pkm.base_name
-        emit(log, actor=user, event='+illusion', players=players)
+        emit(log, actor=pkm, event='+illusion', players=players)
 
     if pkm.ability == 'Color Change' and user:
-        emit(log, actor=user, event=pkm.ability, type=logType.ability, players=players)
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         change_type(log, pkm, env, players, attr)
 
     if category == 'Physical' and pkm.ability == 'Weak Armor':
-        emit(log, actor=user, event=pkm.ability, type=logType.ability, players=players)
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         boost(log, pkm, env, players, 'def', -1)
         boost(log, pkm, env, players, 'spe', 2)
 

@@ -8,7 +8,7 @@ from main.ui_player import myPlayer
 from main.log import BattleLog
 from main import beats
 from main.utils import Utils
-from engine.observe import observe
+from engine.project import project
 from engine.turn import IN_TURN, TURN, TurnFlow
 from engine.events import emit
 from lib.functions import *
@@ -509,8 +509,9 @@ class Game:
         self.env.outlet(win_loss)
 
     def get_state(self, pid):
-        """What player ``pid`` sees of the battle: the dictionary ``engine/observe.py`` makes of it."""
-        return observe(self, pid)
+        """What player ``pid`` is told of the battle (``engine.project.project``, under the information
+        contract): the dictionary every player and every window reads."""
+        return project(self, pid)
 
 
 def run():

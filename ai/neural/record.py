@@ -29,6 +29,12 @@ between processes:
                ``value`` is what the AI expected from the action it took.
     think      seconds of thinking per side;  calls: decisions per side
     ai_errors  decisions of a strategy AI that fell back to its simple heuristic
+    mapping    the version of the encoder's mapping (``ai.neural.encode.MAPPING``) when the game was played:
+               what a neural seat read of the observation.  A record older than the mapping has none (0).
+
+The features are made when the game is trained on, by the encoder of that moment, whatever ``mapping``
+says: a corpus is never stale because the mapping changed.  ``mapping`` tells how the seats that played
+read the observation, and the checkpoint keeps the mapping it was trained under (``train.py``).
 
 The scores are in "fraction of a Pokemon": what the AI expects to be ahead by
 after the turn, positive or negative (``ai/smart_ai/evaluate.state_value``).
@@ -37,6 +43,7 @@ import json
 import random
 import time
 
+from ai.neural.encode import MAPPING
 from ai.neural.env import (IN_TURN, LEAD, REPLACE, TURN, Aborted, BattleEnv, action_id, builtin_action,
                         builtin_in_turn, replay_with)
 
@@ -248,6 +255,7 @@ def play_game(job, strict=False, max_rounds=300):
         'trace': trace_to_json(env.trace), 'labels': labels,
         'think': think, 'calls': calls,
         'ai_errors': [getattr(getattr(player, 'ai', None), 'errors', 0) for player in seats],
+        'mapping': MAPPING,
     }
 
 

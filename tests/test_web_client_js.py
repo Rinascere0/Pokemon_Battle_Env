@@ -357,6 +357,7 @@ class FormattingTests(unittest.TestCase):
     # ---- the three rows of tokens ------------------------------------------------------
 
     def test_what_is_on_a_pokemon(self):
+        from engine.project import LEFT
         from main.client_ui import _pivot_tokens
         cases = [
             {},
@@ -376,6 +377,19 @@ class FormattingTests(unittest.TestCase):
                                  "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p).map(three); })));")
         for pkm, row in zip(pkms, got):
             self.assertEqual(row, _py_tokens(_pivot_tokens(pkm)), pkm.get('name'))
+        # the other side: a count only where the public history gives it (the information contract), the icon always
+        told = [dict(pkm, vstatus=dict(pkm.get('vstatus') or {}, **{name: 1 for name in (
+            'confusion', 'partiallytrapped', 'attract', 'telekinesis', 'taunt', 'encore', 'disable', 'healblock',
+            'embargo', 'nightmare', 'uproar')})) for pkm in pkms]
+        got = self._run({'pkms': told}, "var three = function (t) { return [t.text, t.tip, t.html]; };"
+                            "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p, true).map(three); })));")
+        for pkm, row in zip(told, got):
+            self.assertEqual(row, _py_tokens(_pivot_tokens(pkm, foe=True)), pkm.get('name'))
+        self.assertEqual([row[0] for row in got[0]],       # the icon in the engine's order, a count only where told
+                         ['Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1',
+                          'Heal Block 1', 'Embargo 1', 'Nightmare', 'Uproar'])
+        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(Object.keys(F.VSTATUS_TOLD).sort()));"),
+                         sorted(LEFT))
 
     def test_the_tags_of_a_pokemon_are_each_on_their_own_ground_as_in_the_window(self):
         """A row of tags, as the badges of a Pokémon on the field are (``tagged``): each on a ground of its own
@@ -394,6 +408,12 @@ class FormattingTests(unittest.TestCase):
         self.assertIn('<span style="background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>' % _TAG_GROUND,
                       got[3][1])
         self.assertEqual(got[0], ['', ''])
+
+    def test_the_window_asks_for_the_other_side_s_row_under_the_other_side_s_badges(self):
+        """The battle window (``battle.js``, which needs the page's elements and is not run here) hands ``foe`` to
+        ``pivotTokens`` for the row under the other side's badges, and not under its own: its one call says so."""
+        self.assertEqual(re.findall(r'F\.pivotTokens\(([^)]*)\)', _read('battle.js')),
+                         ['pkm, label === this.foePivotBadges'])
 
     def test_what_is_on_the_field(self):
         from main.client_ui import _field_tokens

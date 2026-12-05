@@ -43,12 +43,15 @@
     embargo: 'Embargo', torment: 'Torment', protect: 'Protected', endure: 'Enduring',
     flinch: 'Flinched', roost: 'Roosted', magiccoat: 'Magic Coat',
   };
-  // volatiles whose value is a number of turns (the others count layers or hold HP)
+  // volatiles whose value is a number of turns (the others count layers or hold HP).  On my side every one the
+  // engine counts; on the other side only those whose count the public history gives (VSTATUS_TOLD, the keys of
+  // engine.project.LEFT): of the rest a seat is told a flag under the information contract, and a flag is no count.
   var VSTATUS_TURNS = {
     confusion: true, taunt: true, encore: true, disable: true, attract: true,
     partiallytrapped: true, uproar: true, nightmare: true, healblock: true, embargo: true,
     telekinesis: true,
   };
+  var VSTATUS_TOLD = {taunt: true, encore: true, disable: true, healblock: true, embargo: true};
   var WEATHER_NAMES = {sunnyday: 'Sun', RainDance: 'Rain', Sandstorm: 'Sandstorm', hail: 'Hail'};
   var PSEUDO_NAMES = {
     trickroom: 'Trick Room', magicroom: 'Magic Room', wonderroom: 'Wonder Room',
@@ -140,8 +143,9 @@
     return out.join('\n');
   }
 
-  // What is on one Pokémon right now: status condition, stat stages, volatiles.
-  function pivotTokens(pkm) {
+  // What is on one Pokémon right now: status condition, stat stages, volatiles.  `foe`: a Pokémon of the other
+  // side, whose counts are shown where alone they are told.
+  function pivotTokens(pkm, foe) {
     var tokens = [], key, val;
     pkm = pkm || {};
     var status = pkm.status;
@@ -170,7 +174,7 @@
       if (!val) continue;
       var name = has(VSTATUS_NAMES, key) ? VSTATUS_NAMES[key] : U.pyTitle(String(key).replace(/_/g, ' '));
       // the turn count is shown only for a whole number (type(val) is int in Python)
-      if (VSTATUS_TURNS[key] && typeof val === 'number' && isFinite(val) && Math.floor(val) === val) {
+      if ((foe ? VSTATUS_TOLD : VSTATUS_TURNS)[key] && typeof val === 'number' && isFinite(val) && Math.floor(val) === val) {
         tokens.push(timedToken(name, val, C.VOLATILE));
       } else {
         tokens.push(plainToken(name, name, C.VOLATILE));
@@ -390,7 +394,7 @@
 
   PBE.format = {
     C: C, COND_EMPTY_HTML: COND_EMPTY_HTML, BATTLE_LOG_ROUND_LINE: BATTLE_LOG_ROUND_LINE,
-    STATUS_BADGES: STATUS_BADGES, VSTATUS_NAMES: VSTATUS_NAMES, PROMPT_LOOKS: PROMPT_LOOKS,
+    STATUS_BADGES: STATUS_BADGES, VSTATUS_NAMES: VSTATUS_NAMES, VSTATUS_TOLD: VSTATUS_TOLD, PROMPT_LOOKS: PROMPT_LOOKS,
     configure: configure, toInt: toInt, plainToken: plainToken, timedToken: timedToken,
     tokensHtml: tokensHtml, tokensTip: tokensTip,
     pivotTokens: pivotTokens, fieldTokens: fieldTokens, sideTokens: sideTokens,
