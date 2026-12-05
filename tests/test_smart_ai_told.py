@@ -31,7 +31,10 @@ from ai.smart_ai import knowledge as kn                                     # no
 from ai.smart_ai.model import FoeMon, Memory, sleep_left, sleep_odds         # noqa: E402
 from ai.smart_ai.sim import Sandbox, SeqRandom, SimGame, SimPlayer           # noqa: E402
 from main.player import GeniusPlayer, SmartPlayer                            # noqa: E402
-from tests.test_smart_ai import SWEEPER, BehaviourTests, _action_of, _send_leads, quiet   # noqa: E402
+import tests.test_smart_ai as smart_tests                                     # noqa: E402
+from tests.test_smart_ai import SWEEPER, _action_of, _send_leads, quiet       # noqa: E402
+# (BehaviourTests is reached through the module, not imported by name: a TestCase class in the namespace of this file would be
+# collected from here a second time, and its tests would run twice in the whole suite)
 
 # a foe seen asleep at the first decision, then at the second, ...: what it may still sleep (this round counted),
 # and of that the chance it wakes and acts this round and the mean of the rounds it still sleeps
@@ -50,7 +53,7 @@ def _seen_asleep(seen):
 def _template():
     """The AI's attribute template of a freshly built Pokemon."""
     with contextlib.redirect_stdout(io.StringIO()):
-        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        game, smart, foe = smart_tests.BehaviourTests._battle(SWEEPER)
     return smart.ai.template
 
 
@@ -160,7 +163,7 @@ class AWishOfTheFoeToldByItsRounds(unittest.TestCase):
 
     @quiet
     def test_in_a_world_it_heals_half_of_what_the_foe_on_the_field_is_estimated_at(self):
-        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        game, smart, foe = smart_tests.BehaviourTests._battle(SWEEPER)
         _send_leads(game)
         game.g.env.slot_condition[foe.pid]['Wish'] = {'turn': 1, 'val': 999}   # the wisher's half: the engine's
         obs = project(game.g, smart.pid)
@@ -207,7 +210,7 @@ class InABattle(unittest.TestCase):
     """The foe asleep in a battle the engine plays, seen through the projection."""
 
     def _at_a_decision(self):
-        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        game, smart, foe = smart_tests.BehaviourTests._battle(SWEEPER)
         _send_leads(game)
         target = foe.get_pivot()
         self.assertTrue(add_status(game.g.log, target, game.g.env, game.g.players, 'slp'))
@@ -260,7 +263,7 @@ class InABattle(unittest.TestCase):
     def _at_a_sleeping_foe(self, player):
         """A battle of ``SWEEPER`` against fodder with the foe asleep, told as the seat is told, and the world of a
         decision of it (``SmartPlayer``, or ``GeniusPlayer`` in the same seat)."""
-        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        game, smart, foe = smart_tests.BehaviourTests._battle(SWEEPER)
         if player is GeniusPlayer:
             smart.ai = GeniusAI(seed=1)                   # the same seat, deciding as Genius
             smart.ai.on_team_loaded(smart)
