@@ -26,6 +26,7 @@ import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
 from engine.mon import add_status                            # noqa: E402
 from engine.turn import TURN                                      # noqa: E402
+from tests.battle_steps import round_of                           # noqa: E402
 from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 import ai.smart_ai.brain as brain_mod                        # noqa: E402
@@ -122,17 +123,11 @@ def _two_teams(sheet_a, sheet_b):
 
 
 def _one_turn(game, move_ids):
-    """Both sides use move number ``move_ids[pid]``; one turn of the engine's loop."""
+    """Both sides use move number ``move_ids[pid]``: one round of the engine's loop, played by the flow
+    (``round_of``).  True when the battle is over."""
     g = game.g
-    for player in g.players:
-        move = player.get_pivot().move_infos[move_ids[player.pid]]
-        g.send(player.pid, {'type': ActionType.Common, 'item': move})
-    done, to_switch = g.utils.step_turn(g, g.env, g.round_players, g.moves)
-    g.reset_round()
-    g.env.step(g.players, g.log)
-    g.utils.finish_turn(g.env, g.players)
-    g.Round += 1
-    return done
+    actions = [{'type': ActionType.Common, 'item': g.players[pid].get_pivot().move_infos[move_ids[pid]]} for pid in (0, 1)]
+    return round_of(g, actions).done
 
 
 class SandboxTests(unittest.TestCase):

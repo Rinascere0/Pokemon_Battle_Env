@@ -40,6 +40,7 @@ from data.moves import Moves                                    # noqa: E402
 from lib import tool, tool2                                     # noqa: E402
 from lib.const import ActionType                                # noqa: E402
 from engine.mon import cure_status, cure_vstatus                # noqa: E402
+from tests.battle_steps import round_of                          # noqa: E402
 from tests.test_engine_abilities import SNORLAX, _hit, _mon      # noqa: E402
 from tests.test_engine_mold_breaker import (                     # noqa: E402
     _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn, quiet)
@@ -92,15 +93,15 @@ def _move_action(player, name):
     return {'type': ActionType.Common, 'item': pivot.move_infos[pivot.moves.index(name)]}
 
 
-def _play(g):
-    """The turn both players have sent their action for; returns the text lines of the turn."""
+def _play(g, serve=None):
+    """The round both players have sent their action for (``g.send``, seat 0 first), played by the flow
+    (``round_of``); a switch the engine forces inside the round brings in the Pokemon ``serve`` says.
+    Returns the text lines of the round."""
     n = len(g.log.log_text)
+    actions = [move for _, move in sorted((player.pid, move) for player, move in zip(g.round_players, g.moves))]
     with contextlib.redirect_stdout(io.StringIO()):
-        g.utils.step_turn(g, g.env, g.round_players, g.moves)
+        round_of(g, actions, serve=serve)
         g.reset_round()
-        g.env.step(g.players, g.log)
-        g.utils.finish_turn(g.env, g.players)
-    g.Round += 1
     return [line.strip() for line in g.log.log_text[n:] if line.strip()]
 
 
@@ -485,10 +486,13 @@ class FutureSightTests(unittest.TestCase):
         with _Pinned():
             lines = _turn(g, 'Splash', 'Future Sight')
         self.assertTrue(_mentions(lines, 'Future Sight'))
-        self.assertEqual(len(_pivot(g, 0).future), 1)
-        with _Pinned():                                # and the battle goes on
-            _turn(g, 'Splash', 'Psychic')
-        self.assertGreater(_lost(g, 0), 0)
+        aimed = g.players[0].pkms[0]                   # the lead, knocked out by it: the one it was aimed at
+        self.assertFalse(aimed.alive)
+        self.assertEqual(len(aimed.future), 1)
+        with _Pinned():                                # and the battle goes on: the next Magikarp is on the field
+            lines = _turn(g, 'Splash', 'Psychic')
+        self.assertTrue(_mentions(lines, 'used Psychic'))
+        self.assertIsNot(_pivot(g, 0), aimed)
 
 
 TOXAPEX = _block('Toxapex', 'Leftovers', 'Regenerator', ['Baneful Bunker', 'Scald', 'Recover', 'Toxic'])

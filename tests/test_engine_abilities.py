@@ -59,7 +59,8 @@ def _hit(attacker, defender, move, defender_move, attacker_stages=None, defender
     """HP the defender is below its maximum after one turn in which ``attacker`` uses ``move``.
 
     ``attacker_stages`` / ``defender_stages``: stat stages set before the turn (e.g. ``{'def': 6}``).
-    Both hold items that do not heal, so this is the damage of the move.
+    Both hold items that do not heal, so this is the damage of the move.  The defender is the lead that
+    took the move (it may have fainted: another Pokemon is on the field after the turn then).
     """
     g = _battle(attacker, defender)
     for pid, stages in ((0, attacker_stages), (1, defender_stages)):
@@ -67,7 +68,8 @@ def _hit(attacker, defender, move, defender_move, attacker_stages=None, defender
             _pivot(g, pid).stat_lv.update(stages)
     with _Pinned(t):
         _turn(g, move, defender_move)
-    return _lost(g)
+    lead = g.players[1].pkms[0]
+    return lead.maxHP - lead.HP
 
 
 class UnawareAttackerTests(unittest.TestCase):

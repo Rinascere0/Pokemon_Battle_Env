@@ -18,6 +18,7 @@ from data.pokedex import pokedex
 from lib.const import ActionType
 from ai.smart_ai.sim import NullLog
 from engine.mon import change_type
+from tests.battle_steps import round_of
 from tests.test_engine_mold_breaker import _battle, _block, _mon, _pivot, _team, _Pinned, quiet
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
@@ -33,20 +34,17 @@ def _dex_types(name):
 
 
 def _turn(game, action_a, action_b):
-    """One pinned turn; for each side a move of that name, or (an int) a switch to that place of the team."""
+    """One pinned round; for each side a move of that name, or (an int) a switch to that place of the team."""
+    actions = []
     for player, action in zip(game.players, (action_a, action_b)):
         if isinstance(action, int):
             action = {'type': ActionType.Switch, 'item': action}
         else:
             pivot = player.get_pivot()
             action = {'type': ActionType.Common, 'item': pivot.move_infos[pivot.moves.index(action)]}
-        game.send(player.pid, action)
+        actions.append(action)
     with contextlib.redirect_stdout(io.StringIO()):
-        game.utils.step_turn(game, game.env, game.round_players, game.moves)
-        game.reset_round()
-        game.env.step(game.players, game.log)
-        game.utils.finish_turn(game.env, game.players)
-    game.Round += 1
+        round_of(game, actions)
     return [line.strip() for line in game.log.log_text if line.strip()]
 
 

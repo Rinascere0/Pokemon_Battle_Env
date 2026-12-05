@@ -279,7 +279,7 @@ class BattleEnv:
         self.log = EventLog(game) if log is None else log
         game.log = self.log
         game.utils.log = self.log
-        game.call_switch = self._call_switch       # how Utils.step_turn serves a switch of a turn it plays through
+
         self.players = tuple(players)
         game.players = list(self.players)
         for pid, player in enumerate(self.players):
@@ -473,7 +473,7 @@ class BattleEnv:
     def _call_switch(self, player):
         """``player`` sends in another Pokemon inside the turn, as the engine asks (U-turn, Roar, the
         Eject Button, Emergency Exit ...): a request the flow stops for, which ``_go_on`` answers
-        through here, and ``Utils.step_turn`` when it plays a turn through.
+        through here.
         """
         if sum(player.alive) <= 1:
             return
