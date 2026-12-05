@@ -73,6 +73,7 @@ import traceback
 
 import main.game as _game_mod
 from engine.battle import Battle
+from engine.project import Told
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                # noqa: F401  (REPLACE: ai.neural hands it on)
 from lib.const import ActionType, SwitchType, logType
 from main.game import Game
@@ -152,6 +153,10 @@ class EventLog:
     ability that is announced marks its Pokemon's ability as revealed; the first ``lose`` /
     ``surrender`` names the loser) are the engine's now (``engine/events.py``).  ``game`` is
     the shell the battle is played in: ``loser`` is read off its field.
+
+    Like the battle log it keeps a ledger of what it was told (``announced``, an
+    ``engine.project.Told``), made anew with the events: what a seat may be told of the other side
+    is counted from it (``engine.project``).
     """
     latency = 0
 
@@ -169,6 +174,7 @@ class EventLog:
         self.turns = []          # the lists of the turns before it
         self.loss_taken = False  # the loss is the last event kept: the loser is named on the field before it
                                   # arrives, so the log keeps the count itself
+        self.announced = Told()      # what was told so far: nothing before the battle begins
 
     def add(self, actor=None, event=None, target=None, val=0, type=logType.common):
         if self.loss_taken:
