@@ -1,8 +1,8 @@
 # 大厅
 
-大厅是桌面客户端和网页客户端打开时先看到的那一扇界面：`python run.py`（桌面）和 `main/web_server.py` 给出的页面都从这里开始，人机对战、联机和回放都从它开出来。2026-12-03 到 2026-12-04 分三个阶段做成（PR #50、#56；细账在 [`CHANGELOG.md`](CHANGELOG.md)，整体在 [`MILESTONES.md`](MILESTONES.md)，这一轮的验证在 [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) 5.9）。2026-12-05 起对局开在大厅自己的一页上，大厅在对局时留着（第 3、4 节），对战窗口的菜单收进右边缘的一个抽屉，招式铺满左下（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节）。
+大厅是桌面客户端和网页客户端打开时先看到的那一扇界面：`python run.py`（桌面）和 `python serve.py` 给出的页面都从这里开始，人机对战、联机和回放都从它开出来。2026-12-03 到 2026-12-04 分三个阶段做成（PR #50、#56；细账在 [`CHANGELOG.md`](CHANGELOG.md)，整体在 [`MILESTONES.md`](MILESTONES.md)，这一轮的验证在 [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) 5.9）。2026-12-05 起对局开在大厅自己的一页上，大厅在对局时留着（第 3、4 节），对战窗口的菜单收进右边缘的一个抽屉，招式铺满左下（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节）。
 
-本文写它现在是什么样、定下来的做法和各自的原因、改它的时候要验证什么。怎么用写在根目录 README 的 "Entry point: `run.py`" 一节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节，这里不重复。
+本文写它现在是什么样、定下来的做法和各自的原因、改它的时候要验证什么。怎么用写在根目录 README 的 "Entry points" 一节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节，这里不重复。
 
 ## 1. 布局与尺寸（桌面）
 
@@ -73,7 +73,7 @@
 - **素材在不在**：查的是 `main/team_art.py` 的 `SPRITE_DIR`（`resource/assets/pkm`），和对战窗口查的是同一个目录。缺了写 `git submodule update --init resource/assets`。
 - **预置队伍的总数和各分级的套数**。`team/` 读不出来就写"读不到预置队伍"，不写成 0 套。
 
-右边是 Python 和 Qt 的版本（运行时的 `platform.python_version()` 和 `qVersion()`）：仓库里没有版本号。网页的状态栏不写版本（浏览器里查不出来），联机没开的服务器（`--no-online`）上多一句"联机未开启"；三张表还在路上的时候写"正在载入…"。
+右边是 Python 和 Qt 的版本（运行时的 `platform.python_version()` 和 `qVersion()`）：仓库里没有版本号。网页的状态栏不写版本（浏览器里查不出来），联机没开的服务器（不带 `--online`）上多一句"联机未开启"；三张表还在路上的时候写"正在载入…"。
 
 ## 6. 网页和手机
 

@@ -32,9 +32,11 @@ python ai/league.py --save <仓库外的文件>                                 
 
 python run.py             # 大厅（ui/lobby.py）：人机对战、联机、回放都从这里开
 python run.py --menu      # 终端菜单：0 AI 对 AI（打在终端上）、1 人机、2 联机、3 回放
-python main/server.py     # 联机服务器（窗口里一并起网页客户端，默认端口 8080）
-python main/web_server.py # 网页客户端，不带窗口；--no-online 只起网页（人机、回放）
+python serve.py           # 服务端（main/web_server.py）：网页、人机对战和回放
+python serve.py --online  # 服务端再加联机服务器（main/server.py，要 Redis）：网页和桌面客户端在这里联机；Ctrl+C 停
 ```
+
+两个启动脚本都在根目录：`run.py` 是客户端，`serve.py` 是服务端（不带 `--online` 时联机不开）。
 
 测试分几组，按改动的范围挑着跑（哪些必须跑见"验收"）：引擎 `tests/test_engine_*.py`（不到 1 秒）；神经网络 `tests/test_rl_*.py`（约 45 秒，需要 torch）；策略和先读 AI `tests/test_smart_ai.py`、`test_genius_ai.py`、`test_genius_styles.py`（共 4–5 分钟）；旧 AI 和它们的视图 `tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`（共约半分钟）；界面 `tests/test_ui_*.py` 和网页客户端、联机服务器 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`（约一分钟；`tests/test_web_client_js.py` 和 `tests/test_ui_fx_plan.py` 要在 PATH 上有 `node`，`tests/test_ui_fx.py` 要 PyQt5）。神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)。
 
