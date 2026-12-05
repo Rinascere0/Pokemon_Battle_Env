@@ -14,7 +14,7 @@
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |
 | [`plans/PROJECT_ANALYSIS.md`](plans/PROJECT_ANALYSIS.md) | 整个项目的解析：架构、关键实现路径、数据流、设计缺陷和可优化的方向 |
-| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0（等价工具与基线）已实现（#28）。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
+| [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) | 重构方案，2026-12-01 按 `ce71285` 复核并完成文档评审；阶段 0、1、2、3 已实现（#28；#33 到 #40；#42 到 #45；#47 到 #49；阶段 3 的后面几批 #63 到 #65；收口是 PR #70），阶段 4 到 6 等用户的话再开，每一批的记录在 7.3 节。方案把仓库分成数据、引擎、会话、决策方、使用方五层；现状的十三个痛点、新设计（可复制的状态机、带编号的请求、统一的信息策略、AI 的假设世界）、现有类和函数的迁移对照表、分七个阶段的路线、首批 PR 门槛与回退 |
 | [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) | 对战动画：素材评估、耦合设计，和阶段 A（网页端预览，PR #53 已合并）、阶段 B（网页端做完）和阶段 C（桌面端对齐）的记录，B 和 C 在 PR #59 里。素材是 The Gen 9 Move Animation Project（纯数据，引擎 860 个招式里有 790 个，预置队伍用到的全有），放进素材仓并署名；耦合上不集成进对战引擎，中间加一层把引擎事件整理成"节拍"的纯 Python 模块（`main/beats.py`），两端各一个播放器（网页 `web/fx.js`，桌面 `ui/fx_player.py`、`ui/fx_stage.py`，时间排布和几何 `ui/fx_plan.py` 是前者的移植，两边逐项对账）。人机对局和回放里按节拍播放：阶段 B 加上全部素材、常驻的天气和场地、镜头、倍速、减弱动效，精灵从 2× 改成 1.8×；阶段 C 把这些搬到桌面窗口；联机和阶段 D 的打磨留给后面；顺带发现的两条记进了待修清单（第 114、115 条） |
 | [`plans/AI_EXPERIMENT_AUDIT_20261130.md`](plans/AI_EXPERIMENT_AUDIT_20261130.md) | 训练实验独立审计：30000 局任务中断、联盟预算/镜像划分问题，以及恢复与泛化验证的优先级 |
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |

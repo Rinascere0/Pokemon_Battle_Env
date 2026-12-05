@@ -119,7 +119,7 @@
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
-| 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
+| 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数；带它们的宝可梦下场之后，这一局再换的天气只公告、不生效 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
 | 125 | Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血 | 规则错误 | 1 套（按 500 套数） |
 | 126 | Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果 | 规则错误 | 180 套（按 500 套数，带原始固拉多、原始盖欧卡的） |
 | 127 | Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具 | 规则错误 | 8 套（按 500 套数，OU 7 套、Ubers 1 套） |
@@ -133,6 +133,7 @@
 | 137 | 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数 | 规则错误 | — |
 | 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
+| 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -773,9 +774,10 @@
 - 规则：Air Lock、Cloud Nine 在场时所有天气的效果都被消除（天气本身还在，计时照走）；它下场后天气的效果恢复。
 - 影响：预置队伍里 15 套带着这两个特性之一的宝可梦（按 500 套数）。对上的对局里，本该没有的天气效果照常算。
 - 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 第 4 节）。
-- 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。
+- 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。`Env.set_weather` 里"计数为 0 才写生效的天气"那一句要一起改：按计数是不是 0 来写，负数的时候就不写了。
 - 验证：读代码（2026-12-04）。复现：`tests/test_engine_turn.py` 的 `AFieldAsTold.test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one` 里，Pelipper（Drizzle）对 Rayquaza（Air Lock）首发之后，场地上 `weather` 仍是 `'RainDance'`、`air_lock` 是 0；那个用例是手工 `set_air_lock(1)` 才走到"背后有天气"的场面。
-- 级别：P3（规则错误，15 套队伍会见）。
+- 连带（2026-12-05 收口那一批的探针看到的，这是它下场之后的另一半）：带这两个特性之一的宝可梦每下场一次，计数就减一；成了负数之后 `Env.set_weather` 不再把新天气写成生效的那一个（它只在计数为 0 时写）。这一局后面再换的天气就只公告、不生效：场地上生效的还是原来那个（原来的天气计时走完就成了没有天气），伤害和速度照它算，战报和 `real_weather` 说的却是新天气。探针在基线 `engine/alpha` 的 2,000 局里见到 1 局：第 12 回合起公告的是日光，场上生效的一直是沙暴，两个座位 24 个决策点；基线其余 28 份记录里没有。真值在改动前后两棵树上相同，不是投影带来的。
+- 级别：P2（规则错误，15 套队伍会见；它下场之后这一局的天气全错。2026-12-05 探针看到后半段之前记的是 P3）。
 - 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
 
 ### 125. Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血
@@ -1315,7 +1317,7 @@
 - 影响：偶发红一条，重跑就过；读日志容易误以为联机出了问题。
 - 连带：没有。
 - 建议：循环里每一方最多答六次（`answered[at] < 6` 才答），或者按请求是第几回合来答。
-- 验证：把 `tests.test_ui_fx tests.test_ui_lobby tests.test_web_server` 放在一个进程里多跑几遍：改之前偶见 `[7, 5]`，改之后不再有。
+- 验证：把 `tests.test_ui_fx tests.test_ui_lobby tests.test_web_server` 放在一个进程里多跑几遍：改之前偶见 `[7, 5]`，改之后不再有。2026-12-05 补（收口那一批在合并了 #69 的临时工作树里跑界面模块时又遇到）：第七次请求是补位，只在随机抽的队伍头五个回合里有宝可梦倒下时才有——抓到的一局里 0 号座位的首发在第 2 回合倒下、补上来的那只在第 3 回合又倒下，它被问了 7 次（首发、四次出招、两次补位），另一方 5 次。单跑这一个用例各 12 次，在 `8840700` 和 `bf8bd05` 上各失败 2 次（`[7, 5]`、`[5, 7]`）。只按"每方最多答六次"改，这种对局会停在 `[6, 5]`；要治本得指定头五回合不倒下的固定队伍，或者按回合数答。
 - 级别：P3。
 - 来源：历史遗留（#56 带进来的用例）。2026-12-04 做对战动画阶段 C（分支 `feat/battle-fx-b`）跑模块的组合时见了一次（仓库外 `~/workspace/pbe_fx/evidence_c/logs/hang_1.log`）。
 
@@ -1461,3 +1463,31 @@
 - 验证：读代码（2026-12-05）；`grep -n "identify\|burn_item" main/log.py` 没有结果。
 - 级别：P3。
 - 来源：历史遗留。收口那一批（阶段 3，2026-12-05）把编码器的道具记录换成引擎的账本时发现，没有修。
+
+### 140. 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类
+
+- 症状：`python -m unittest discover -s tests -t .` 报的"Ran 1263 tests"里有 7 个用例各跑了两遍（`LocalBattleTests` 的 7 个，id 一模一样），不同的用例其实是 1,256 个。单独跑 `tests.test_ui_lobby` 是 51 个，其中 7 个是 `tests.test_ui_setup` 的。
+- 位置：`tests/test_ui_lobby.py` 第 50 行 `from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team`。unittest 的 `loadTestsFromModule` 把一个测试模块的命名空间里每一个 `TestCase` 子类都收进来，不管它定义在哪个模块。
+- 规则：—（是测试的组织，不是对局的问题）。每个用例在全量里跑一遍，报出来的个数是实在的。
+- 影响：多跑 7 个对局用例（几秒）；各处写下的"全套 N 个"都比实际多 7（#69 的门禁写的 1,263 也是）；`tests/test_ui_setup.py` 改了这几个用例，这一份重复的不会自己变。
+- 连带：收口那一批新加的 `tests/test_smart_ai_told.py` 起初也这样导入了 `tests/test_smart_ai.py` 的 `BehaviourTests`（4 个用例各跑两遍），开 PR 之前改掉了（阶段 3 收口的 PR #70）。
+- 建议：改成 `import tests.test_ui_setup as setup_tests`，经模块去取；再加一条守着的用例——没有哪个测试模块的命名空间里放着别的模块定义的 `TestCase` 类（把全套的 id 收集一遍，重复的为 0）。
+- 验证：在仓库根目录（2026-12-05，`master` `bf8bd05`）：
+
+      python - <<'EOF'
+      import collections, unittest
+      suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')
+      def walk(node):
+          for item in node:
+              if isinstance(item, unittest.TestSuite):
+                  yield from walk(item)
+              else:
+                  yield item
+      ids = collections.Counter(test.id() for test in walk(suite))
+      print(sum(ids.values()), len(ids))
+      print(sorted(name for name, count in ids.items() if count > 1))
+      EOF
+
+  第一行是 `1263 1256`，第二行是 `LocalBattleTests` 的 7 个 id。
+- 级别：P3。
+- 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。

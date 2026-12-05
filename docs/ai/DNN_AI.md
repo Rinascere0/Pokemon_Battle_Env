@@ -613,7 +613,7 @@ league−control 差值（得分率，个百分点）：
 
 平均值是在引擎基线 `ce71285` 的三份记录上数的（`engine/random`、`engine/alpha`、`engine/beta`，投影之前录的：926,154 个决策点、4,200 局）。公开历史数得出的五种（taunt、encore、disable、embargo、healblock）照旧用原来的公式；我方照旧，什么都不填。`tests/test_rl_encode.py` 的 `Mapping` 守着：契约下的观察和同一局的真值逐个决策点比，只在座位被告知得不同的地方不同，那里填的就是这张表（表本身也有用例钉着）。改了映射就把 `MAPPING` 加一，表另立。
 
-**道具三态**。对方的道具是 `'unrevealed'`、名字、`None`（没有了），编码器的三个特征（知道、没有了、编号）跟着走。公告记下的由 `Memory` 经引擎自己的账本保管（`engine.project.Told`，`log.announced`），不再自己从事件里记：原来那张表读 Frisk 的 `identify`、Incinerate 的 `burn_item` 和树果吃掉这三件不出字的事，还把 Leftovers 记成用掉了。
+**道具三态**。对方的道具是 `'unrevealed'`、名字、`None`（没有了），编码器的三个特征（知道、没有了、编号）跟着走。公告记下的由 `Memory` 经引擎自己的账本保管（`engine.project.Told`，`log.announced`），不再自己从事件里记：原来那张表读 Frisk 的 `identify`、Incinerate 的 `burn_item` 和树果吃掉这三件不出字的事，还把 Leftovers 记成用掉了。**这两处和映射一样，对同一个状态也会让喂给网络的数不同**：录下来的真值是 1（一轮混乱、一个标志），投影给的也是 1，状态相同，特征却从 0.25 变成 0.4889；对方吃过树果，旧表说"知道、没有了"，现在什么都没公告。所以旧模型的决策在读到的状态没变的点上也会变。
 
 **版本写在哪里**。录下来的每一局的第一行（`ai/neural/record.py`：当时对局的座位是在哪个映射下读观察的；更早的记录没有这一项，当 0）、检查点的 meta（`ai/neural/train.py`：特征是在哪个映射下做的）、等价工具记录的第一行。训练时 `train.py` 打印各份语料是在哪个映射下打的、特征是在哪个映射下做的。
 
