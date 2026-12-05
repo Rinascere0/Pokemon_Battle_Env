@@ -56,6 +56,7 @@ if ROOT not in sys.path:
 import numpy as np                                             # noqa: E402
 
 import tools.equivalence as E                                  # noqa: E402
+from ai.neural import encode                                   # noqa: E402
 from ai.neural.env import engine_action                        # noqa: E402
 from lib.const import logType                                  # noqa: E402
 
@@ -955,6 +956,7 @@ class Files(unittest.TestCase):
             self.assertIn(key, head)
         self.assertRegex(head['tool'], r'^[0-9a-f]{40}$')
         self.assertEqual(head['round_limit'], E.ROUND_LIMIT)
+        self.assertEqual(head['mapping'], encode.MAPPING)      # what a neural seat reads of the observation
         self.assertRegex(head['commit'], r'^[0-9a-f]{40}$')
         self.assertRegex(head['worktree'], r'^(clean|[0-9a-f]{40})$')
         self.assertEqual(head['python'], platform.python_version())

@@ -399,7 +399,7 @@ class SmartAI:
         env._speeds_resolved = True      # this copy has one concrete build of every foe
         game = ctx.game
         me = clone_player(ctx.side, env, ctx.log, game)      # a copy of copies: nothing of the live battle
-        foe = ctx.foe_player(env, ctx.log, fast_map)
+        foe = ctx.foe_player(env, ctx.log, fast_map, SeqRandom(base))   # a sleeper of hypothesis draws its sleep here
         link_traps([me, foe])
         mine = act.engine
         theirs = ({'type': ActionType.Switch, 'item': sw_idx} if foe_kind == 'switch'

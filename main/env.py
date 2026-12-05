@@ -169,6 +169,13 @@ class Env:
             self.weather = self.real_weather
 
     def step(self, players, log):
+        """The end of a round: what is left of the conditions of both sides, of a Wish, of the weather and of the
+        terrain is counted down where it stands, and what is over is told.  The ledger of what was announced
+        (``log.announced``, ``engine.project``) is told that a round was counted down: what is told from here on --
+        a replacement's entry, the round's own event -- is the next round's."""
+        announced = getattr(log, 'announced', None)
+        if announced is not None:
+            announced.over()
         for player in players:
             pid = player.pid
             sidecond = self.side_condition[pid]
