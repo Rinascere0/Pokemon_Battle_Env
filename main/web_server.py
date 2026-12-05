@@ -27,21 +27,11 @@ gets one message per beat with it, and says when it has shown one (``{"kind": "p
 which lets the battle go on.  The clips it plays are served from ``resource/assets/fx/``
 (``/assets/fx/...``).
 
-Only the standard library is needed.  ``python main/web_server.py`` serves the page
-together with the game server and without a window; the server window of
-``main/server.py`` starts one as well.  ``tests/test_web_server.py`` drives this module.
+Only the standard library is needed.  ``python serve.py`` at the root of the repository runs
+``main``: it serves the page, and with ``--online`` the game server of the online mode in the
+same process (it needs Redis, see ``main/server.py``).  ``tests/test_web_server.py`` drives
+this module.
 """
-import os
-import sys
-
-if __package__ in (None, ''):
-    # Run by its path (python main/web_server.py): a script gets its own directory first on
-    # sys.path, and the modules below are imported from the repository root.
-    _HERE = os.path.dirname(os.path.abspath(__file__))
-    _ROOT = os.path.dirname(_HERE)
-    sys.path[:] = [_ROOT] + [path for path in sys.path
-                             if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(_HERE)]
-
 import argparse
 import ast
 import base64
@@ -59,6 +49,7 @@ import secrets
 import signal
 import socket
 import struct
+import sys
 import threading
 import time
 import zipfile
@@ -93,6 +84,7 @@ MAX_TEAM_TEXT = 256 * 1024       # bytes of Showdown text accepted as a team
 MAX_REPLAY_BYTES = 64 * 1024 * 1024
 _MAX_WS_FRAME = 1024 * 1024
 _TCP_TIMEOUT = 5                 # seconds to reach the game server
+_STOP_PAUSE = 0.3                # seconds: on Ctrl+C the page stops, then the game server, then the loop (main)
 
 _WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 _STATIC_TYPES = {
@@ -601,7 +593,7 @@ class OnlineLink(object):
             end = buf.find('^')
             if end < 0:
                 # A line the server signals with '~' ends with '^' when the operator
-                # types one (ServerWindow.send_message) and with the connection
+                # sends one (Server.send_message) and with the connection
                 # otherwise (Server._turn_away): what is left at the end is that line.
                 if final and buf.startswith('~'):
                     self._ws.send_json({'kind': 'text', 'text': buf[1:]})
@@ -1444,24 +1436,28 @@ class WebServer(object):
 
 
 # ---------------------------------------------------------------------------
-# Without a window: the game server and the page in one process
+# The entry point: the page, and with --online the game server, in one process
 # ---------------------------------------------------------------------------
 
 def main(argv=None):
-    """``python main/web_server.py``: serve the page, and with it the game server of
-    the online mode unless ``--no-online`` is given (it needs Redis, see ``main/server.py``)."""
+    """``python serve.py``: serve the page, and with ``--online`` the game server of the
+    online mode in the same process (it needs Redis, see ``main/server.py``).  Returns the
+    exit status: 0 when stopped with Ctrl+C, 1 when a port could not be served or the game
+    server asked for could not start."""
     parser = argparse.ArgumentParser(
-        description='Serve the web battle client, and with it the game server of the online mode.')
+        description='Serve the web battle client, and with --online the game server of the online mode.')
     parser.add_argument('--web-host', default='0.0.0.0', help='where the page is served (default: every interface)')
     parser.add_argument('--web-port', type=int, default=DEFAULT_WEB_PORT,
                         help='port of the page (default %(default)s)')
+    parser.add_argument('--online', action='store_true',
+                        help='start the game server too, in this process: online play for the pages and '
+                             'for the desktop clients (run.py); it needs Redis')
     parser.add_argument('--port', type=int, default=DEFAULT_GAME_PORT,
-                        help='port of the game server, as in the server window (default %(default)s)')
-    parser.add_argument('--redis-host', default='127.0.0.1')
-    parser.add_argument('--redis-port', type=int, default=6380)
-    parser.add_argument('--no-online', action='store_true',
-                        help='do not start the game server: the page serves battles against '
-                             'the computer and replays')
+                        help='port of the game server, with --online (default %(default)s)')
+    parser.add_argument('--redis-host', default='127.0.0.1',
+                        help='where the game server finds Redis, with --online (default %(default)s)')
+    parser.add_argument('--redis-port', type=int, default=6380,
+                        help='port of Redis, with --online (default %(default)s)')
     parser.add_argument('--max-pve', type=int, default=DEFAULT_MAX_PVE,
                         help='battles against the computer played at the same time (default %(default)s)')
     args = parser.parse_args(argv)
@@ -1478,23 +1474,27 @@ def main(argv=None):
     app = QCoreApplication(sys.argv)
 
     game = None
-    if not args.no_online:
+    if args.online:
+        # It was asked for: a game server that cannot start is an error, not a page without the online mode.
         from redis.exceptions import RedisError
         from main.server import Server
         game = Server()
         try:
             game.connect_redis(args.redis_host, args.redis_port)
         except (RedisError, OSError) as e:
-            game = None
-            print('The game server was not started: Redis at %s:%d is not available (%r). '
-                  'The online mode is off.' % (args.redis_host, args.redis_port, e))
-        else:
-            if game.listen(QHostAddress.Any, args.port):
-                print('Game server listening on port %d (Redis %s:%d)'
-                      % (args.port, args.redis_host, args.redis_port))
-            else:
-                print('The game server was not started: %s. The online mode is off.' % game.errorString())
-                game = None
+            print('The game server was not started: Redis at %s:%d is not available (%r).'
+                  % (args.redis_host, args.redis_port, e))
+            return 1
+        if not game.listen(QHostAddress.Any, args.port):
+            print('The game server was not started: %s.' % game.errorString())
+            return 1
+        print('Game server listening on port %d (Redis %s:%d)'
+              % (args.port, args.redis_host, args.redis_port))
+        # What the server has to say (a client came or went, a rematch is waited for, a line it
+        # could not read) was shown in the message area of the server window there used to be:
+        # it goes to the output now.
+        game.signals.status_updated.connect(print)
+        game.signals.new_message.connect(print)
 
     web = WebServer(args.web_host, args.web_port,
                     game_host='127.0.0.1' if game is not None else None, game_port=args.port,
@@ -1506,21 +1506,33 @@ def main(argv=None):
         return 1
     print('Web client: %s   (Ctrl+C stops)' % web.url)
 
+    pressed = []
+
     def stop(signum, frame):
-        app.quit()
+        """Ctrl+C: the stop itself is begun from the event loop (``stop_the_page``), not here."""
+        if not pressed:
+            pressed.append(signum)               # pressed again meanwhile: the stop is on its way
+            QTimer.singleShot(0, stop_the_page)
+
+    def stop_the_page():
+        """The page stops first and the loop goes on running: the game server is told that the
+        pages' connections went by a slot of its own, and such a slot must find the server
+        alive (PyQt5 ends the process on an exception in a slot).  Stopped after the loop, as
+        it used to be, a page that was logged in ended the process with an abort."""
+        web.stop()
+        if game is None:
+            app.quit()
+        else:
+            QTimer.singleShot(int(_STOP_PAUSE * 1000), stop_the_game_server)
+
+    def stop_the_game_server():
+        game.stop()                              # the clients still connected say that they went: the loop runs on
+        QTimer.singleShot(int(_STOP_PAUSE * 1000), app.quit)
 
     signal.signal(signal.SIGINT, stop)
     heartbeat = QTimer()                        # lets Python run, so that the signal above is seen
     heartbeat.timeout.connect(lambda: None)
     heartbeat.start(100)
     app.exec_()
-    web.stop()
-    if game is not None:
-        game.close()                            # what the server window does on 停止服务器
-        game.flush_server()
     print('Stopped.')
     return 0
-
-
-if __name__ == '__main__':
-    sys.exit(main())

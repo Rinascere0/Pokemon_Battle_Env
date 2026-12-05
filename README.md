@@ -24,7 +24,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 | Area | Notes |
 |------|--------|
 | Ruleset | Gen VII–oriented; OU/UU-oriented move, ability, and item behavior (see the [changelog](docs/CHANGELOG.md) for what has been fixed and the [known issues](docs/PENDING_ISSUES.md) for what is still wrong) |
-| Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by the game server); server UI for hosting |
+| Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by `serve.py`) |
 | Networking | Multi-game server; login and reconnect supported; web players and desktop players meet in the same server |
 | Data | Pokémon and move datasets derived from **Pokémon Showdown**–style sources; sample teams credited below |
 | AIs | A reading AI (`GeniusPlayer`, the default computer opponent) built on a strategy AI (`SmartPlayer`), and the older heuristic AIs; see [`docs/ai/`](docs/ai/) |
@@ -35,7 +35,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 
 - **Python** 3.12.x is the compatibility target and required development and validation environment; results from other Python versions do not replace validation on 3.12
 - **Operating system**: Windows is the primary development target; other platforms may work if dependencies install cleanly
-- **Online / persistence** (when enabled): **Redis** (default server configuration expects port **6380**; adjust in `main/server.py` if needed)
+- **Online / persistence** (when enabled): **Redis**, reached at `127.0.0.1:6380` by default (`--redis-host` and `--redis-port` of `serve.py` change it)
 - **Web client**: any current browser (Chrome, Edge, Firefox, Safari); it adds no dependency, and `node` on the PATH is only needed to run its script tests
 
 ---
@@ -65,23 +65,27 @@ is not initialized, the UI shows a status line with the command above instead of
 
 ## Usage
 
-### Entry point: `run.py`
+### Entry points
 
-From the repository root, run:
+The launchers are the two scripts at the repository root. From there, run:
 
 ```bash
-python run.py          # the lobby
-python run.py --menu   # the terminal menu, as it was before the lobby
+python run.py             # the game: the lobby
+python run.py --menu      # the game: the terminal menu, as it was before the lobby
+python serve.py           # the server: the web client's page, with battles against the computer and replays
+python serve.py --online  # the server: the page and the game server, for online play (see Online play below)
 ```
+
+`python serve.py --help` lists the ports and the other options.
 
 `python run.py` opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. What it is made of, and why it is the way it is, is in [`docs/LOBBY.md`](docs/LOBBY.md) (in Chinese).
 
-- **快捷对战 (quick battle)**, in the sidebar, is the set-up of a battle in short: the mode (*人机 PVE* against the computer, *联机 PVP* online), the tier, the team (a menu of the team on, the favourites, the presets used lately, a team pasted or imported, a random one, and *more*), Start, and a line on what is not the default (the opponent's level, the team drawn) or on what keeps a battle from starting.
-- **对战中心 (battle centre)** is the whole set-up: the setup dialog as a page of the main area (next section). It and the quick area are one set-up: what is changed on one side is shown on the other, and either Start starts the same battle.
-- **回放 (replay)** opens the replay window.
-- The sidebar folds into an icon bar (折叠侧栏), and stays as it was left.
+- **Quick battle**, in the sidebar, is the set-up of a battle in short: the mode (*PVE* against the computer, *PVP* online), the tier, the team (a menu of the team on, the favourites, the presets used lately, a team pasted or imported, a random one, and *more*), Start, and a line on what is not the default (the opponent's level, the team drawn) or on what keeps a battle from starting.
+- **Battle centre** is the whole set-up: the setup dialog as a page of the main area (next section). It and the quick area are one set-up: what is changed on one side is shown on the other, and either Start starts the same battle.
+- **Replay** opens the replay window.
+- The sidebar folds into an icon bar, and stays as it was left.
 
-A battle opens on the lobby's own page of the battle: the battle window at its own size in the middle of the main area (the page scrolls where the main area is smaller than 1130 × 720), with the lobby still around it -- the sidebar, the other pages, and a row 对战 in the navigation whose × closes the window. When the window is closed the lobby is on its own page again, with the set-up as it was; once a battle is over the next one can be started over it. Forfeit, Rematch, Replay and Load are in a drawer at the right edge of the battle window: the pointer on its tab shows them, a click on the tab keeps them there. Online play starts the same way: pick *联机 PVP*, press 进入联机 (Go online), and the login dialog asks for the user name, the password and the server's address.
+A battle opens on the lobby's own page of the battle: the battle window at its own size in the middle of the main area (the page scrolls where the main area is smaller than 1130 × 720), with the lobby still around it -- the sidebar, the other pages, and a row for the battle in the navigation whose × closes the window. When the window is closed the lobby is on its own page again, with the set-up as it was; once a battle is over the next one can be started over it. Forfeit, Rematch, Replay and Load are in a drawer at the right edge of the battle window: the pointer on its tab shows them, a click on the tab keeps them there. Online play starts the same way: pick *PVP*, press Go online, and the login dialog asks for the user name, the password and the server's address.
 
 `python run.py --menu` keeps the terminal menu:
 
@@ -99,44 +103,48 @@ The setup dialog is 1080 × 760 (900 × 640 at the least, and never more than th
 - **Opponent**: how strong the computer is, `genius` (the default), `smart`, `alpha` or `random`, with a line under the list on how each one plays. It applies to the battle that starts; Rematch asks again.
 - **Tier**: the tier of the game, `OU`, `Ubers` or `UU`, chosen first. The presets on offer, a random team and the computer's team all come from it. A team loaded from a file or pasted in is played as given, with the computer's team drawn from the tier chosen. The tiers follow the collections the presets came from, not a ban list (71 presets carry a species Showdown bans in their tier: `docs/PENDING_ISSUES.md`, issue 90).
 - **Team**: one of four sources, each with its own page, and what was put in one stays there while another is used.
-  - *预设队伍* (preset teams) is a list of the tier's presets with their six species and their tags. It can be searched (name, number, species or tag), narrowed to a tag and ordered by favourites or by recent use; the star of a row marks the preset as a favourite. A tag a team's file does not name is inferred from what the team holds (a mega stone, Drizzle, Trick Room...) and is drawn with a dotted outline.
-  - *从文件导入* (import from file) reads the file chosen in the browser or dropped on the page.
-  - *粘贴 Showdown 文本* (paste Showdown text) is an editor, with a button for the clipboard.
-  - *随机队伍* (random team) draws a preset of the tier and shows it at once; 换一套 draws another. In a game on this machine (against the computer, local two-player) the team shown is the team played, the game being of the tier it was drawn in.
-- **Preview and check**: the cards show what the engine loads for each Pokémon: its name, item and types. Hovering a card, or clicking it to keep the panel there, shows the whole set: ability, nature, level, effort values as bars, the stats computed from them, individual values and the four moves. The 文本 (text) switch shows the same as lines. Under the cards the status line says how the check went.
-- **Only a team that passed the check starts a battle**: Start (开始对战) stays off while the team is not six sets, has a set that does not parse, or breaks what the engine's data checks (effort and individual value budgets, natures, abilities; say 756 EVs on one Pokémon). Each problem is a chip naming the Pokémon and the part of its set, and clicking it opens that set with what is wrong written in it. The cards still show such a team. The check is the engine's own data check, not a ban list: it does not look at species clauses or a tier's banned Pokémon.
-- 复制文本 (copy) and 导出 (export) give the Showdown text of the team shown; 收藏 marks a preset as a favourite; 重新校验 (check again) checks the team once more.
+  - *Preset teams* is a list of the tier's presets with their six species and their tags. It can be searched (name, number, species or tag), narrowed to a tag and ordered by favourites or by recent use; the star of a row marks the preset as a favourite. A tag a team's file does not name is inferred from what the team holds (a mega stone, Drizzle, Trick Room...) and is drawn with a dotted outline.
+  - *Import from file* reads the file chosen in the browser or dropped on the page.
+  - *Paste Showdown text* is an editor, with a button for the clipboard.
+  - *Random team* draws a preset of the tier and shows it at once; *Draw again* draws another. In a game on this machine (against the computer, local two-player) the team shown is the team played, the game being of the tier it was drawn in.
+- **Preview and check**: the cards show what the engine loads for each Pokémon: its name, item and types. Hovering a card, or clicking it to keep the panel there, shows the whole set: ability, nature, level, effort values as bars, the stats computed from them, individual values and the four moves. The *Text* switch shows the same as lines. Under the cards the status line says how the check went.
+- **Only a team that passed the check starts a battle**: Start stays off while the team is not six sets, has a set that does not parse, or breaks what the engine's data checks (effort and individual value budgets, natures, abilities; say 756 EVs on one Pokémon). Each problem is a chip naming the Pokémon and the part of its set, and clicking it opens that set with what is wrong written in it. The cards still show such a team. The check is the engine's own data check, not a ban list: it does not look at species clauses or a tier's banned Pokémon.
+- *Copy* and *Export* give the Showdown text of the team shown; *Favourite* marks a preset as a favourite; *Check again* checks the team once more.
 
-The dialog comes back with the last choice (source, tier, preset, file, pasted text, opponent, sort and favourites), so the next battle, a rematch included, starts from the team and the opponent used before. In the lobby the dialog is the battle centre's page: it has no Cancel, Enter and Escape never leave the page, and what a Rematch in the battle window keeps there is what the page shows when the lobby is back. From the terminal menu the dialog is a window of its own: cancelling it before the first battle quits, later it only closes the dialog. A battle starts from 开始对战 (Start) alone: clicked, or pressed with Space or Enter once it has the focus. Return in the search field moves on to the list and Enter in the editor adds a line; Escape in the search field empties it and closes a Pokémon's set before it closes the dialog.
+The dialog comes back with the last choice (source, tier, preset, file, pasted text, opponent, sort and favourites), so the next battle, a rematch included, starts from the team and the opponent used before. In the lobby the dialog is the battle centre's page: it has no Cancel, Enter and Escape never leave the page, and what a Rematch in the battle window keeps there is what the page shows when the lobby is back. From the terminal menu the dialog is a window of its own: cancelling it before the first battle quits, later it only closes the dialog. A battle starts from Start alone: clicked, or pressed with Space or Enter once it has the focus. Return in the search field moves on to the list and Enter in the editor adds a line; Escape in the search field empties it and closes a Pokémon's set before it closes the dialog.
 
 Outside the dialog a game is of one tier as well: in the `test` mode both AIs play teams of one tier drawn at random, and a team named by its preset number decides the tier of the game (`Game.give_tier`).
 
 ### Online play
 
-1. Start the server (host machine):
+1. Ensure **Redis** is running if you rely on account storage and logging features configured in the server.
+
+2. Start the server (host machine):
 
    ```bash
-   python main/server.py
+   python serve.py --online
    ```
 
-2. Ensure **Redis** is running if you rely on account storage and logging features configured in the server.
+   The game server listens on port 12345 and the page on port 8080 by default (`--port`, `--web-port`). Without Redis the server says so and ends. Ctrl+C stops it: the battles that are on are ended first, and what the game server has to say about its clients is printed meanwhile.
 
-3. Each player runs `python run.py`, picks **联机 PVP** in the quick area, chooses a team and presses 进入联机: the login dialog takes the user name, the password and the server's address and port, and the battle window connects with the team and waits for the server to pair the players. (With the terminal menu, `python run.py --menu`: choose **PVP online** (`2`) and Connect.)
+3. Each player runs `python run.py`, picks **PVP** in the quick area, chooses a team and presses Go online: the login dialog takes the user name, the password and the server's address and port, and the battle window connects with the team and waits for the server to pair the players. (With the terminal menu, `python run.py --menu`: choose **PVP online** (`2`) and Connect.)
 
-The server supports multiple concurrent games; see `main/server.py` for host/port and Redis settings. The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
+The server supports multiple concurrent games (the game server is `main/server.py`, the page's server `main/web_server.py`). The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
 
 ### In a browser
 
 The server also serves the battle window as a web page, so a player needs nothing but a browser:
 
-1. Start the server as above. Its window has a row for the **web port** (`网页端口`, 8080 by default); starting the server starts the page with it, and the status line shows its address (`网页客户端: http://<host>:8080/`). The same without a window:
+1. Start the server:
 
    ```bash
-   python main/web_server.py              # the page and the game server
-   python main/web_server.py --no-online  # the page only: battles against the computer and replays
+   python serve.py             # the page: battles against the computer and replays (no Redis needed)
+   python serve.py --online    # the page and the game server: online play for the pages and for the desktop clients
    ```
 
-2. Open that address. The page has the lobby as the desktop client's, with the same battle centre (the setup dialog: the tier, the opponent and the source of the team, over a preview of the team) and the same quick area, and from it the same battle window for a battle against the computer (*人机 PVE*), online play (*联机 PVP*: the login dialog takes the user name and the password, the server being the one the page came from) and the replay (a `.pkl` file from the player's machine): moves, switching, Mega and Z-Move, Forfeit, Replay, Load, Rematch. The battle window is a page of the lobby (on a screen too small for it at its own size it is scaled down to fit); the × on the row 对战 of the navigation closes it, which ends the battle as closing the window does on the desktop. On a server started with `--no-online` the online mode is grey and says so. On a phone the lobby has a layout of its own (the quick area on top, the navigation as tabs at the bottom), as the battle window and the setup dialog do.
+   The page is at `http://<host>:8080/` by default (`--web-port`). On a server started without `--online` the online mode is grey and says so.
+
+2. Open that address. The page has the lobby as the desktop client's, with the same battle centre (the setup dialog: the tier, the opponent and the source of the team, over a preview of the team) and the same quick area, and from it the same battle window for a battle against the computer (*PVE*), online play (*PVP*: the login dialog takes the user name and the password, the server being the one the page came from) and the replay (a `.pkl` file from the player's machine): moves, switching, Mega and Z-Move, Forfeit, Replay, Load, Rematch. The battle window is a page of the lobby (on a screen too small for it at its own size it is scaled down to fit); the × on the row for the battle in the navigation closes it, which ends the battle as closing the window does on the desktop. On a phone the lobby has a layout of its own (the quick area on top, the navigation as tabs at the bottom), as the battle window and the setup dialog do.
 
 The engine runs on the server, not in the browser: a battle against the computer that a page starts is played by the server (eight at most at once by default). The page is plain HTML, CSS and JavaScript without a build step, and its server side needs only the standard library. What differs from the desktop client (where replays are saved, what a browser cannot do, plain HTTP), how it works and what it checks are in [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) (in Chinese).
 
@@ -177,7 +185,7 @@ python -m unittest tests.test_web_server tests.test_web_client_js tests.test_ser
 
 The first two cover the strategy AIs: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours the opponent model relies on. The second file also checks the reading AI on paper (the four kinds of opponent and the learning) and on its fire-against-grass example of a read. `tests/test_genius_styles.py` is about the characters of the reading AI and the league: the five characters on paper and in the same example (who reads when, who learns how fast), a whole game played by each of them, and the league tool.
 
-`tests/test_web_server.py`, `tests/test_web_client_js.py` and `tests/test_server.py` are about the clients' plumbing: the web client's server over a real socket and a real engine, the page's scripts against the Python they port (run with `node`), and the game server (tested for the first time: its bookkeeping, pairing, what happens when a client leaves, and that only the window's thread writes to a client's socket). The Qt platform is set to offscreen in these modules themselves; `tests/test_web_client_js.py` needs `node` on the PATH.
+`tests/test_web_server.py`, `tests/test_web_client_js.py` and `tests/test_server.py` are about the clients' plumbing: the web client's server over a real socket and a real engine, the page's scripts against the Python they port (run with `node`), and the game server (tested for the first time: its bookkeeping, pairing, what happens when a client leaves, and that only the thread of the event loop writes to a client's socket). The Qt platform is set to offscreen in these modules themselves; `tests/test_web_client_js.py` needs `node` on the PATH.
 
 `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
 
@@ -187,9 +195,10 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 
 | Path | Role |
 |------|------|
-| `run.py` | Interactive launcher |
+| `run.py` | The launcher of the game: the lobby, or the terminal menu with `--menu` |
+| `serve.py` | The launcher of the server: the web client's page, and with `--online` the game server |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
-| `main/` | Game loop, UI client (the battle window and the setup dialog), the game server and the web client's server (`web_server.py`), players |
+| `main/` | Game loop, UI client (the battle window and the setup dialog), the game server (`server.py`) and the web client's server (`web_server.py`), players |
 | `ui/` | The lobby the desktop client opens with (`lobby.py`), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the drawer of its menu and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here |
 | `lib/` | Shared battle logic helpers (`const.py`, `functions.py`, `model.py`, `read_team.py`) and the scoring of the older heuristic AIs (`tool.py`, `tool2.py`) |
 | `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |

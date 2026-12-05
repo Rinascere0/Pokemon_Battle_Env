@@ -128,6 +128,8 @@
 | 129 | 贴着宝可梦的特效离它的距离不跟着场地缩放：只在一身上的片段保持像素数（手机上散得开），两只的片段按两个站位之间的线段缩放 | 界面 | — |
 | 130 | `tests/test_equivalence.py` 的"引擎崩溃"那条用例按对象的地址计数，全量里偶发失败（一遍里见到一次） | 工程 | — |
 | 131 | 对战动画方案和文档索引里阶段 B、C 的状态还停在 #59 合并之前（写着"在 PR #59 里""在 draft PR #59 里"） | 文档 | — |
+| 132 | `main/server.py` 里的三处小卫生问题：两个没用到的 import（`ThreadPoolExecutor`、`QAbstractSocket`），一条状态行把 Disconnected 拼成了 Disconnectd | 工程 | — |
+| 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 134 | `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器：同一进程里后面的模态对话框到时被它关掉（约 137 秒后自己返回），窗口当作用户什么也没选 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 
@@ -1382,6 +1384,32 @@
 - 验证：读文件。
 - 级别：P3。
 - 来源：历史遗留（#59 合并的时候没有回头改这几处状态）。2026-12-05 修 #67 的时候（#67 也改这份方案）在 Checkpoint 里问过用户要不要一并改，没有答复，按工作流程第 6 条记在这里，没有顺手改。
+
+### 132. `main/server.py` 里两个没用到的 import 和一条拼错的状态行
+
+- 症状：`main/server.py` 开头引入的 `ThreadPoolExecutor`（`from concurrent.futures import …`）和 `QAbstractSocket` 在文件里都没有用到（前者的用处只剩 `Server.__init__` 里注释掉的一行 `#  self.executor = ThreadPoolExecutor(max_workers=4)`）。ruff 报两条 F401。另外 `Server.client_disconnected` 发出的状态行写的是 `Client Disconnectd: …`（`Disconnected` 少一个 e）；这一行原先只在服务器窗口里显示，#68 起打在终端上。
+- 位置：`main/server.py` 开头的 import；`client_disconnected` 里那一条 `status_updated.emit`。
+- 规则：—（代码的卫生）。
+- 影响：没有运行时的影响。
+- 连带：仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
+- 建议：删掉这两个名字，把 `Disconnectd` 改成 `Disconnected`。只动 import 和一条字符串，跑 `tests.test_server`、`tests.test_web_server`。
+- 验证：`ruff check --isolated --no-cache --select F,E9,E7 --target-version py312 main/server.py`（`master` 的 `8840700` 上就是这两条 F401）；拼写的这一处：`grep -n Disconnectd main/server.py`。
+- 级别：P3。
+- 来源：历史遗留。2026-12-05 整治根 README 和入口脚本那一轮（服务器多出根目录的启动脚本）对改过的文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问过用户要不要另行修，没有答复，按工作流程第 6 条记在这里。
+
+### 133. 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件
+
+- 症状：跑这两条用例，仓库的 `replays/` 下多出三个 `battle_<时间>.pkl`，一遍 0.9 到 1.5 MB：`tests/test_ui_lobby.py` 的 `OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 留下相隔十几毫秒的两个（各 230 到 260 KB），`tests/test_web_server.py` 的 `AnimationChannelTests.test_what_an_animated_page_keeps_is_a_replay` 留下一个（0.45 到 1.03 MB，看那局打了多久）。`.gitignore` 挡着 `replays/`，`git status` 看不到，文件每跑一遍多三个；在玩家自己的检出里和自己打的回放混在一起。
+- 位置：两处。
+  - 大厅那条：两边真的对战窗口（`main/client_ui.py` 的 `Client_UI`）在对局结束时各存一份回放，`_save_replay_autosave` 经 `_replays_dir()` 存进仓库的 `replays/`。只有 `tests/test_ui_fx.py` 把 `_replays_dir` 换成了临时目录。
+  - 网页那条：往 `/api/replay/save` 存一份回放。这个类的 `WebServer` 沿用 `PveChannelTests` 的，没有给 `project_root`，`main/web_server.py` 的 `replay_save` 就存进 `_project_root()/replays`，也就是仓库。同文件里 `ReplayEndpointTests` 的两条是给了临时目录的。
+- 规则：—（测试的卫生）。
+- 影响：只占地方、弄脏检出；用例本身没有问题，回放存进仓库的 `replays/` 是两个客户端本来的行为。
+- 连带：同一类的一处：全量跑完，工作树的根目录多一个 `log.txt`（456 字节）——`Client_UI.add_log`（`main/client_ui.py` 第 2284 行）把每一行战报追加写进当前目录的 `log.txt`，`.gitignore` 也挡着它；是哪条用例写下的没有逐条对上。第 115 条（`tests/test_web_server.py` 跑完留下没关的文件和连接）是另一个模块的同类问题。
+- 建议：大厅的对局类用例把 `client_ui._replays_dir` 换成临时目录（照 `tests/test_ui_fx.py` 的做法）；`AnimationChannelTests` 那条给 `WebServer` 传一个临时目录的 `project_root`，或者存完删掉。
+- 验证：`git status --short --ignored | grep replays` 先看有没有；跑 `python -m unittest tests.test_ui_lobby.OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up tests.test_web_server.AnimationChannelTests.test_what_an_animated_page_keeps_is_a_replay`（约 7 秒），再 `ls -la replays/`：多出三个文件，时间对得上刚跑的那一遍。
+- 级别：P3。
+- 来源：历史遗留。2026-12-05 整治根 README 和入口脚本那一轮跑测试时见到工作树里多出回放文件，按文件的时间对到这两条用例，又单独跑了一遍确认。不属于那一轮的范围，在 Checkpoint 里问过用户要不要另行修，没有答复，按工作流程第 6 条记在这里。
 
 ### 134. `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器，同一进程里后面的模态对话框到时被它关掉
 

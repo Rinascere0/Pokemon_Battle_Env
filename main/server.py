@@ -1,32 +1,17 @@
-import os
 import re
-import sys
-
-if __package__ in (None, ''):
-    # Run by its path (python main/server.py): a script gets its own directory first on
-    # sys.path, and the modules below are imported from the repository root.
-    _HERE = os.path.dirname(os.path.abspath(__file__))
-    _ROOT = os.path.dirname(_HERE)
-    sys.path[:] = [_ROOT] + [path for path in sys.path
-                             if os.path.normcase(os.path.abspath(path or os.getcwd())) != os.path.normcase(_HERE)]
-
 import threading
 import time
 from threading import Thread
 import redis
 from concurrent.futures import ThreadPoolExecutor
 
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
-                             QTextEdit, QLineEdit, QPushButton, QLabel, QMessageBox,
-                             QHBoxLayout)
-from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QHostAddress, QAbstractSocket
+from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QAbstractSocket
 from PyQt5.QtCore import pyqtSignal, QObject, Qt
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from main.game import Game
 from main.team_selection import apply_team_wire_to_my_player
 from main.ui_player import myPlayer
-from main.web_server import DEFAULT_WEB_PORT, WebServer
 
 WAIT, START, END= 0,1,2
 DISCONNECT, READY = 0,1
@@ -37,12 +22,12 @@ class ServerSignals(QObject):
 
 class Server(QTcpServer):
     # What wants a line written to a client, be it a game's thread (every log line and every
-    # state), a client's thread (``resend``) or the window's thread itself: ``_write`` does it
-    # on the thread of the window, which owns the clients' sockets, and in the order asked.
+    # state), a client's thread (``resend``) or the thread of the event loop itself: ``_write``
+    # does it on the thread of the event loop, which owns the clients' sockets, in the order asked.
     # A QTcpSocket is a QObject and is to be used on its own thread only: written to from a
     # game's thread, a socket's notifiers were changed under the event loop's feet, Qt warned
     # ("Socket notifiers cannot be enabled or disabled from another thread"), and now and
-    # then the loop of the window crashed or turned for ever.  The window's thread is made to
+    # then the event loop crashed or turned for ever.  The thread of the event loop is made to
     # queue its own lines too: written at once, they overtook what a game's thread had asked
     # for a moment before, and a client was asked for a move after it was told the battle
     # was over.
@@ -65,7 +50,6 @@ class Server(QTcpServer):
         self.game_waiting = None
         # {client_key:{'game_id':,'uid':,'status':}
         self.game_players = {}
-        print('server init')
         self.game_id = 0
         # {username:password}
         # username = client_key
@@ -74,7 +58,7 @@ class Server(QTcpServer):
         self.removed_socket = []
         self.online_users = []
         # the game that waits for its second client: taken by one login at a time
-        # (``verify_client`` runs in a thread per connection, ``handle_rematch`` on the window)
+        # (``verify_client`` runs in a thread per connection, ``handle_rematch`` on the event loop)
         self._waiting_lock = threading.Lock()
         # A seat's socket and the last state sent to it: the thread of the battle reads them
         # (``send_message``), the thread of a client that comes back replaces them
@@ -105,6 +89,18 @@ class Server(QTcpServer):
       #  self.executor.shutdown(wait=True, cancel_futures=False)
         pass
 
+    def stop(self):
+        """What ends this server: the listener is closed, the battles on are ended and the book
+        is cleared (``flush_server``), and the clients still connected are disconnected.  Call
+        it while the event loop runs: a client's socket says that it went in a slot of the
+        server (``client_disconnected``), and a socket that is still connected when the server
+        is deleted says so to a server that is gone, which ends the process (PyQt5)."""
+        self.close()
+        sockets = list(self.clients)
+        self.flush_server()
+        for socket in sockets:
+            socket.disconnectFromHost()
+
     def flush_server(self):
         self.clients = []
         self.client_key = {}
@@ -112,7 +108,7 @@ class Server(QTcpServer):
         self.game_temp = self.games
         # over a copy: told that it is over, the thread of a battle takes it off the list a
         # moment later (remove_game) while this is still going through it, which raised
-        # RuntimeError in the slot of the window
+        # RuntimeError in a slot of the server
         for game in list(self.games.values()):
             game.force_end(False)
         print('All games forced end since server close.')
@@ -206,7 +202,7 @@ class Server(QTcpServer):
     def remove_player_timeout(self, client_key):
         client_info = self.game_players.get(client_key)
         if client_info is None:
-            return                     # dealt with meanwhile: a rematch, or 停止服务器
+            return                     # dealt with meanwhile: a rematch, or the server being stopped (flush_server)
         # get game_id and uid
         game_id,uid=client_info['game_id'],client_info['uid']
         game = self.games.get(game_id)
@@ -221,7 +217,7 @@ class Server(QTcpServer):
             for _ in range(120):
                 info = self.game_players.get(client_key)
                 if info is None or info['status'] != DISCONNECT:
-                    break                      # back again, or 停止服务器 cleared the seats
+                    break                      # back again, or the server being stopped (flush_server) cleared the seats
                 time.sleep(1)
                 print(client_key,' wait reconnect')
 
@@ -242,7 +238,7 @@ class Server(QTcpServer):
         client_key = self.gen_client_key(socket)
         # (A KeyError here is an exception in a Qt slot, and PyQt5 ends the process on one.)
         if client_key is None or client_key not in self.game_players:
-            return                  # not logged in, or its seat was cleared already (停止服务器)
+            return                  # not logged in, or its seat was cleared already (the server being stopped: flush_server)
         # set client status DISCONNECT
         self.game_players[client_key]['status'] = DISCONNECT
         print('start remove')
@@ -368,7 +364,7 @@ class Server(QTcpServer):
         if client_key and client_key in self.online_users:
             self.online_users.remove(client_key)
         self.signals.status_updated.emit(f"Client Disconnectd: {socket.peerAddress().toString()}:{socket.peerPort()}")
-        if socket in self.clients:         # 停止服务器 empties the list while sockets are still open
+        if socket in self.clients:         # the server being stopped (flush_server) empties the list while sockets are still open
             self.clients.remove(socket)
         self.remove_player(socket)
         socket.deleteLater()
@@ -441,7 +437,7 @@ class Server(QTcpServer):
 
     def _unreadable(self, data, error):
         """An exception that leaves a slot of the event loop ends the process (PyQt5 hands it
-        on to qFatal): a message the server cannot read is said in the window instead."""
+        on to qFatal): a message the server cannot read is passed on as a message instead."""
         self.signals.new_message.emit(f'Client: could not read {data!r} ({error!r})')
 
     def read_client(self, socket):
@@ -515,7 +511,7 @@ class Server(QTcpServer):
 
     def _write(self, client, cell):
         """Write ``cell`` to ``client`` on the thread that owns its socket (``_writing``); the
-        window's thread calls it itself for a client it is about to turn away."""
+        thread of the event loop calls it itself for a client it is about to turn away."""
         try:
             if client.state() == QTcpSocket.ConnectedState:
                 client.write(cell)
@@ -528,7 +524,7 @@ class Server(QTcpServer):
         self._writing.emit(client, self.last_msg[client_key])
 
     def _turn_away(self, socket, why):
-        """Tell a client that is not let in why, and close its line (on the window's thread:
+        """Tell a client that is not let in why, and close its line (on the thread of the event loop:
         the line is written at once, it would not be read after the socket is closed)."""
         self._write(socket, ('~' + why).encode('utf-8'))
         self.removed_socket.append(socket)
@@ -576,7 +572,8 @@ class Server(QTcpServer):
         while the client is coming back: its login line has moved the name to its new socket,
         which is put into the seat a moment later (``verify_client``).  The seat's name is
         looked up in ``game_players`` then, so that what the battle sends it is not dropped.
-        ``(None, None)`` when the server lists the battle no more (it is over, 停止服务器)
+        ``(None, None)`` when the server lists the battle no more (it is over, or the server
+        is being stopped: ``flush_server``)
         while its thread still sends."""
         sockets = self.game_clients.get(game_id)
         if sockets is None or uid >= len(sockets):
@@ -588,175 +585,3 @@ class Server(QTcpServer):
                 if seat['game_id'] == game_id and seat['uid'] == uid:
                     return socket, key
         return socket, name
-
-class ServerWindow(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("TCP服务器")
-        self.resize(600, 400)
-
-        self.central_widget = QWidget()
-        self.setCentralWidget(self.central_widget)
-        self.layout = QVBoxLayout(self.central_widget)
-
-        # 状态标签
-        self.status_label = QLabel("服务器未启动")
-        self.layout.addWidget(self.status_label)
-
-        # 消息显示区域
-        self.message_display = QTextEdit()
-        self.message_display.setReadOnly(True)
-        self.layout.addWidget(self.message_display)
-
-        listen_row = QHBoxLayout()
-        listen_row.addWidget(QLabel("监听端口:"))
-        self.listen_port_input = QLineEdit("12345")
-        listen_row.addWidget(self.listen_port_input)
-        self.layout.addLayout(listen_row)
-
-        # 网页客户端的端口：浏览器打开 http://<本机地址>:<端口>/ 就是另一个 client
-        web_row = QHBoxLayout()
-        web_row.addWidget(QLabel("网页端口:"))
-        self.web_port_input = QLineEdit(str(DEFAULT_WEB_PORT))
-        web_row.addWidget(self.web_port_input)
-        self.layout.addLayout(web_row)
-
-        redis_row = QHBoxLayout()
-        redis_row.addWidget(QLabel("Redis 端口:"))
-        self.redis_port_input = QLineEdit("6380")
-        redis_row.addWidget(self.redis_port_input)
-        self.layout.addLayout(redis_row)
-
-        # 输入区域
-        self.message_input = QLineEdit()
-        self.message_input.setPlaceholderText("输入消息...")
-        self.message_input.returnPressed.connect(self.send_message)
-        self.layout.addWidget(self.message_input)
-
-        # 发送按钮
-        self.send_button = QPushButton("发送")
-        self.send_button.clicked.connect(self.send_message)
-        self.layout.addWidget(self.send_button)
-
-        # 启动服务器按钮
-        self.start_button = QPushButton("启动服务器")
-        self.start_button.clicked.connect(self.start_server)
-        self.layout.addWidget(self.start_button)
-
-        # 服务器实例
-        self.server = Server()
-        self.server.signals.new_message.connect(self.update_messages)
-        self.server.signals.status_updated.connect(self.update_status)
-        self.web = None                  # 随服务器一起启动的网页客户端（main/web_server.py）
-
-    def _parse_port(self, text, default, label):
-        s = (text or "").strip()
-        if not s:
-            return default, None
-        try:
-            p = int(s)
-        except ValueError:
-            return None, f"{label}必须是有效的整数"
-        if not (1 <= p <= 65535):
-            return None, f"{label}必须在 1～65535 之间"
-        return p, None
-
-    def start_server(self):
-        """启动服务器"""
-        if not self.server.isListening():
-            listen_port, err = self._parse_port(
-                self.listen_port_input.text(), 12345, "监听端口"
-            )
-            if err:
-                QMessageBox.warning(self, "配置错误", err)
-                return
-            redis_port, err = self._parse_port(
-                self.redis_port_input.text(), 6380, "Redis 端口"
-            )
-            if err:
-                QMessageBox.warning(self, "配置错误", err)
-                return
-            web_port, err = self._parse_port(
-                self.web_port_input.text(), DEFAULT_WEB_PORT, "网页端口"
-            )
-            if err:
-                QMessageBox.warning(self, "配置错误", err)
-                return
-            try:
-                self.server.connect_redis('127.0.0.1', redis_port)
-            except redis.exceptions.RedisError as e:
-                QMessageBox.critical(
-                    self,
-                    "Redis 不可用",
-                    f"无法连接 Redis（127.0.0.1:{redis_port}），服务器未启动。\n{e}",
-                )
-                return
-            except OSError as e:
-                QMessageBox.critical(
-                    self,
-                    "Redis 不可用",
-                    f"无法连接 Redis（127.0.0.1:{redis_port}），服务器未启动。\n{e}",
-                )
-                return
-            if self.server.listen(QHostAddress.Any, listen_port):
-                self.status_label.setText(
-                    f"服务器在端口 {listen_port} 上监听（Redis 127.0.0.1:{redis_port}）"
-                )
-                self.start_button.setText("停止服务器")
-                self.start_web(web_port)
-            else:
-                self.status_label.setText(f"无法启动服务器: {self.server.errorString()}")
-        else:
-            self.stop_web()
-            self.server.close()
-            self.server.flush_server()
-            self.status_label.setText("服务器已停止")
-            self.start_button.setText("启动服务器")
-
-    def start_web(self, port):
-        """随游戏服务器启动网页客户端：对战服务器照常监听，浏览器经它加入"""
-        web = WebServer('0.0.0.0', port, game_host='127.0.0.1', game_port=self.server.serverPort())
-        try:
-            web.start()
-        except OSError as e:
-            QMessageBox.warning(
-                self, "网页客户端",
-                f"网页客户端未能在端口 {port} 上启动（对战服务器照常运行）。\n{e}",
-            )
-            return
-        self.web = web
-        self.status_label.setText(self.status_label.text() + f"\n网页客户端: {web.url}")
-
-    def stop_web(self):
-        """停止网页客户端：已打开的页面会断开"""
-        web, self.web = self.web, None
-        if web is not None:
-            web.stop()
-
-    def closeEvent(self, event):
-        self.stop_web()
-        super().closeEvent(event)
-
-    def send_message(self):
-        """发送消息"""
-        message = self.message_input.text().strip()
-        if message and self.server.isListening():
-            self.server.send_message('~'+message)
-            self.message_display.append(f"服务器: {message}")
-            self.message_input.clear()
-
-    def update_messages(self, message):
-        """更新消息显示"""
-        self.message_display.append(message)
-
-
-    def update_status(self, status):
-        """更新状态显示"""
-        self.message_display.append(f"[状态] {status}")
-
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = ServerWindow()
-    window.show()
-    sys.exit(app.exec_())
