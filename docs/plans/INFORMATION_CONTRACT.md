@@ -92,7 +92,7 @@
 ### 3.5 真实对象的旁路
 
 - Smart/Genius 的 `FoeMon` 从观察里抄 `status_turn`、`vstatus`、PP、体重（`ai/smart_ai/model.py:77`），**原样带进模拟**（`:185` 到 `:202` 摆进模拟对局）：模拟里的对方睡着几回合是确定的，和真值一样。
-- 模拟对局的场地是 `clone_env(player.env)`（`model.py:317`）——**真实 `env` 对象的副本**，不是观察里的 `env`。（PR #K 起不是了：场地是 `engine/turn.py` 的 `field_like(obs['env'])`，己方那一边是 `side_of(player)`，里面没有真实对局的东西；剩下的是上一条，和 Air Lock 之下观察不说的那个天气——那要等待修第 124 条修了、再定观察怎么说。）
+- 模拟对局的场地是 `clone_env(player.env)`（`model.py:317`）——**真实 `env` 对象的副本**，不是观察里的 `env`。（PR #65 起不是了：场地是 `engine/turn.py` 的 `field_like(obs['env'])`，己方那一边是 `side_of(player)`，里面没有真实对局的东西；剩下的是上一条，和 Air Lock 之下观察不说的那个天气——那要等待修第 124 条修了、再定观察怎么说。）
 - 所以"换成 `clone()` 加 `step()`"本身不等于信息隔离（用户 2026-12-04 指出的）。模拟工厂只收授权的观察、可见的历史、显式的假设和独立的随机源，是模拟迁移的后一步，可能改变决策。
 
 ## 4. 场地（`field_of`）

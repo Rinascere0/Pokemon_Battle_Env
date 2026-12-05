@@ -761,11 +761,11 @@
 - 位置：`main/env.py` 的 `set_air_lock(flag)` 给 `air_lock` 加减计数，计数大于 0 时把 `weather` 置空；只有 `engine/mon.py` 的 `set_ability` 在特性换进、换出这两个名字时调它（Role Play、Entrainment 这类换特性的招式调 `set_ability`），`switch()` 只在带这两个特性之一的宝可梦下场时 `set_air_lock(-1)`，上场时没有一处 `set_air_lock(1)`。所以计数只会是 0 或负数，`weather` 从来不会因为它们被置空。
 - 规则：Air Lock、Cloud Nine 在场时所有天气的效果都被消除（天气本身还在，计时照走）；它下场后天气的效果恢复。
 - 影响：预置队伍里 15 套带着这两个特性之一的宝可梦（按 500 套数）。对上的对局里，本该没有的天气效果照常算。
-- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #K 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) 第 4 节）。
+- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) 第 4 节）。
 - 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。
 - 验证：读代码（2026-12-04）。复现：`tests/test_engine_turn.py` 的 `AFieldAsTold.test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one` 里，Pelipper（Drizzle）对 Rayquaza（Air Lock）首发之后，场地上 `weather` 仍是 `'RainDance'`、`air_lock` 是 0；那个用例是手工 `set_air_lock(1)` 才走到"背后有天气"的场面。
 - 级别：P3（规则错误，15 套队伍会见）。
-- 来源：历史遗留。PR #K（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
+- 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
 
 ## 三、AI
 
