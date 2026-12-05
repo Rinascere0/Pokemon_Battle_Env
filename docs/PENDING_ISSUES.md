@@ -110,7 +110,6 @@
 | 109 | 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 110 | Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
-| 112 | 更新日志里 2026-12-03 有两节：#41 的条目在第二节 | 文档 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
 | 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
@@ -122,6 +121,9 @@
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
 | 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
+| 125 | Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血 | 规则错误 | 1 套（按 500 套数） |
+| 126 | Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果 | 规则错误 | 180 套（按 500 套数，带原始固拉多、原始盖欧卡的） |
+| 127 | Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具 | 规则错误 | 8 套（按 500 套数，OU 7 套、Ubers 1 套） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -767,6 +769,61 @@
 - 级别：P3（规则错误，15 套队伍会见）。
 - 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
 
+### 125. Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血
+
+- 症状：连续用 Spiky Shield，每次都成功（Protect 连用到第二次多半失败）；被它挡下的接触招式，攻击者不掉最大 HP 的八分之一。
+- 位置：招式表里这一招的 `volatileStatus` 是 `'spikyshield'`（`data/moves.py`）。`engine/mon.py` 的 `add_vstate` 把连用会衰减的守住类招式列成 `['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']`，少一个 y，`'spikyshield'` 不在其中：失败的概率不走，`protect_turn` 不加，`protect_move` 也不记。反伤的那一处（`main/utils.py` 的 `check_useful`，`target.protect_move == 'spikyshield'`）要看 `protect_move`，所以走不到。
+- 规则：守住的效果同 Protect，连用时成功率同样逐次降到三分之一；挡下接触招式时，攻击者受到自己最大 HP 八分之一的伤害（多段攻击只算一次）。对照过神奇宝贝百科。
+- 影响：500 套预置队伍里 1 套带着它（391 号，Ubers）；自定义队伍里有。
+- 连带：没有。
+- 建议：`add_vstate` 那张表里的 `'spikeshield'` 改成 `'spikyshield'`。这是改规则，带着它的对局会变，要声明差异、带回归用例（连用失败、反伤）。
+- 验证：仓库根目录下运行下面三行，打出 `spikyshield True False`（招式表里的名字；`add_vstate` 里有拼错的那个，没有拼对的这个；2026-12-05 在 PR #65 的末梢 `30c3c65` 上）：
+
+  ```python
+  from data.moves import Moves
+  from engine import mon
+  import inspect
+  print(Moves['spikyshield']['volatileStatus'], "'spikeshield'" in inspect.getsource(mon.add_vstate), "'spikyshield'" in inspect.getsource(mon.add_vstate))
+  ```
+
+  对局里的复现（连用五次每次都答成功）：PR #57 的证据目录里的 `spiky_shield_probe.py`。
+
+- 级别：P3（规则错误，预置队伍里 1 套会见）。
+- 来源：历史遗留。PR #57（信息契约）盘点易变状态时跑探针看到，记在 #57 的条目里；没有修。
+
+### 126. Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果
+
+- 症状：带这三个特性之一的宝可梦上场，场上什么天气也不设（`env.weather` 还是 `None`）：非常日照、非常降雨、乱流都不会出现，水招照常打得到原始固拉多（Groudon-Primal），火招照常打得到原始盖欧卡（Kyogre-Primal）。
+- 位置：上场时带来天气的特性只在 `main/utils.py` 认四个（`user.ability == 'Drizzle'`、`'Drought'`、`'Snow Warning'`、`'Sand Stream'`）；`engine/` 和 `main/` 里没有一处写这三个名字。
+- 规则：Desolate Land 是非常日照（火招威力 ×1.5，水招失败），Primordial Sea 是非常降雨（水招威力 ×1.5，火招失败），Delta Stream 是乱流（飞行属性的弱点都不算效果拔群，天气招式和另外几个带来天气的特性失败）。三种都在带特性的宝可梦在场时持续，没有回合数；能互相取代，别的天气取代不了它们。对照过神奇宝贝百科。
+- 影响：500 套预置队伍里 180 套带着前两个（Groudon-Primal 167 只、Kyogre-Primal 13 只，都在 Ubers 分级，207 套里的 180 套；队伍文本直接写原始形态和红宝珠、蓝宝珠，不靠原初回归）。这些对局里它们照常上场、照常出手，只是特性是空的。Delta Stream 属于超级进化的烈空坐，队伍文本里没有直接带的。
+- 连带：`CLAUDE.md`"容易踩的坑"里写着原初回归没有机制、宝珠是死道具；[`HISTORY.md`](HISTORY.md) 里原作者 2023-06-03 的待办列着这三个特性，没有做完。
+- 建议：三种天气加进 `Env`（没有回合数，带特性的宝可梦下场时收走），上场时的分支、招式的威力和能不能打到里认它们，相性认乱流。这是大改规则，Ubers 分级的对局会大变，要声明差异、重录基线。
+- 验证：仓库根目录下运行下面四行，打出 `None 0`（第一回合之前场地上没有天气；换 `'Kyogre-Primal', 'Blue Orb', 'Primordial Sea'` 或 `'Rayquaza-Mega', 'Leftovers', 'Delta Stream'` 一样；2026-12-05 在 PR #65 的末梢 `30c3c65` 上，逐个回合读天气的探针把带来天气和场地的特性都试了一遍：Drizzle、Drought、Sand Stream、Snow Warning 和四种场地特性都照规则设了 5 回合、带延长道具 8 回合）：
+
+  ```python
+  import contextlib, io
+  from tests.test_smart_ai import FODDER, _sheet, _two_teams
+  with contextlib.redirect_stdout(io.StringIO()):
+      game = _two_teams(_sheet('Groudon-Primal', 'Red Orb', 'Desolate Land', '252 HP', 'Bold', ['Splash', 'Tackle', 'Growl', 'Tail Whip']), FODDER)
+  print(game.g.env.weather, game.g.env.weather_turn)
+  ```
+
+- 级别：P2（规则错误，Ubers 分级的大多数队伍带着；对局不崩）。
+- 来源：历史遗留（原作者的待办）。PR #57 的条目把"特性带来的天气和场地只有 5 回合，延长道具对特性也生效"记成了问题；#66 核对神奇宝贝百科（第六世代起就是这样，不是缺陷）之后更正了那一句，又把每个带来天气和场地的特性都试了一遍，才发现没有效果的是这三个。没有修。
+
+### 127. Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具
+
+- 症状：被打的一方带着 Pickpocket、没带道具，被接触招式打中之后不偷攻击方的道具；反过来，攻击方带着 Pickpocket、没带道具，打中对方之后把对方的道具偷走（这是 Magician 的效果）。偷的时候公告的是被打一方的特性（不管它是什么）。
+- 位置：`main/utils.py` 的 `resolve_move` 里招式命中之后的一处（`if user.ability in ['Magician', 'Pickpocket'] and not user.base_item:`）：两个特性写在同一个分支里，都按攻击方算，也不看招式带不带 `contact`；跟着的 `emit(log, actor=target, event=target.ability, type=logType.ability)` 公告的是 `target` 的特性。被打的一方失去道具没有事件说出。
+- 规则：Magician——攻击方没带道具时，打中对方就把对方的道具偷走。Pickpocket——带着它的一方没带道具时，被接触招式打中就把攻击方的道具偷走。对照过 Pokémon Showdown。
+- 影响：500 套预置队伍里 8 套带着这两个特性之一：Pickpocket 都在 Weavile 上（OU 的 48、49、50、51、150 号，都带着讲究系列道具，道具丢了之后才会生效）；Magician 在 Hoopa-Unbound 上（OU 的 16、56 号）和 Hoopa 上（Ubers 的 431 号）。带着 Pickpocket 的宝可梦被打时本该偷到道具而偷不到；它出手打中对方、自己没带道具时，反而不该偷却偷了。
+- 连带：信息契约的道具三态靠事件说出道具有没有（收口那一批）：Magician 偷到之后有一条 `obtain`（攻击方得到了什么），被打的一方丢了道具没有事件。
+- 建议：拆成两处——攻击方是 Magician 时偷对方的；被打的一方是 Pickpocket、招式带 `contact`、它没带道具时偷攻击方的。公告的是偷的那一方的特性；被打的一方丢了道具也交一条事件（像 `knockoff` 那样）。改规则，带着它的对局会变，要声明差异、带回归用例（被打的一方偷到、攻击方带着 Pickpocket 不偷、Magician 照旧）。
+- 验证：仓库根目录下运行 `python -c "$(cat pickpocket_probe.py)"`（探针在 PR #66 的证据目录里），四个场面各打一回合：被打的一方带着 Pickpocket——双方的道具都没变（规则上它应当拿到攻击方的 Leftovers）；攻击方带着 Pickpocket——攻击方拿到了对方的 Leftovers（规则上不应当）；攻击方带着 Magician——拿到了（对）；招式没有命中——不变。2026-12-05 在 PR #65 的末梢 `30c3c65` 上。
+- 级别：P3（规则错误，8 套队伍会见；对局不崩）。
+- 来源：历史遗留。收口那一批（阶段 3）盘点哪些事件说出道具时读代码看到，跑了探针确认；没有修。
+
 ## 三、AI
 
 ### 107. 用 U-turn 的宝可梦自己的逃出包带被对方的追打触发时，这一回合它这一方换两次
@@ -1178,18 +1235,6 @@
 - 级别：P3（接口不一致，只在两个边界上；走掩码的座位踩不到，对局的结果不变；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时读代码发现。
 
-### 112. 更新日志里 2026-12-03 有两节：#41 的条目在第二节
-
-- 症状：`docs/CHANGELOG.md` 里 `## 2026-12-03` 出现两次。第一节在最上面（#40 到 #45 的条目）；第二节紧跟在第一节之后、`## 2026-12-02` 之前，只有 #41 的一条。在第一节里按编号找，#41 缺了一格。
-- 位置：`docs/CHANGELOG.md`，第一节末尾到 `## 2026-12-02` 之间。
-- 规则：—（文档）。更新日志一个日期一节，按日期倒序；一节之内按 PR 编号排（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 5 节）。#41 那一条的写法（日期下面一行一条）没有问题，位置错了。
-- 影响：读更新日志的人在第一节里找不到 #41；按日期数条目会数出两节。
-- 连带：没有。
-- 建议：把 #41 那一行挪进第一节（#42 和 #40 之间），删掉第二节的标题和空行。只动文档，单独一个小提交；每个 PR 的条目都加在第一节的最上面，和这一处不冲突。
-- 验证：读文件：`grep -n "^## 2026-12-0[23]\|^- #41" docs/CHANGELOG.md`——`## 2026-12-03` 出现两次，`- #41：` 那一行在第二次出现之下、`## 2026-12-02` 之上（2026-12-03 读的，`master` 的 `eb56d20`）。
-- 级别：P3（文档的次序错了一处，不影响代码和验收）。
-- 来源：历史遗留（#41 合入时留下的）。2026-12-03 开架构重构阶段 3a 的 PR（#45）、往第一节顶上写条目时发现。
-
 ### 113. 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限
 
 - 症状：`BattleEnv._go_on` 是一个 `while True`：对局在等回合内的换人，就把换人交上去（`Battle.served`）；什么都不等，就开下一回合（`Battle.next_round`）；等到要谁答复、或者对局结束了才返回。流程有了缺陷、这两步都不让对局往前走的时候（交上去的换人没被算作已交，下一回合开不出来），环境就在这个循环里一直转：`step` 不再返回，采集和训练的工作进程卡到有人来结束它为止。现在的引擎里没有见到，是在变异检查里跑出来的。
@@ -1277,6 +1322,7 @@
 - 位置：没有查到。解释器退出时在等某一条不是 daemon 的线程：对局线程（`Game.mainloop`）或者玩家线程（`Player.mainloop`、`UI_Player.mainloop`；#56 起还有大厅开出去的对局）留在某一局没走到头的地方。
 - 规则：—。
 - 影响：跑全量的人要自己结束进程；结果已经打印出来，不影响判断。
+- 又见到的一次（2026-12-04 23:00 到 23:11 那一遍，在 `master` 的 `559e9a6` 加上只动引擎的流程和策略 AI 的一个批次上）：同样是打印 `OK (skipped=1)` 之后不走，31 分钟后还有 207 条线程，21 条在 `accept()` 上等连接，其余在等锁；进程没有监听中的 TCP 端口。会起服务器或进程池的五个模块（`test_web_server`、`test_ui_lobby`、`test_server`、`test_tiers`、`test_rl_recovery`）各自单独跑都自己退出。`py-spy` 在这台机器上接不上（`ptrace_scope` 是 1）；要看栈，让全量带着 `faulthandler.register(signal.SIGUSR1, all_threads=True)` 跑，撞见时 `kill -USR1 <pid>`，每个线程的栈就写进它的日志。
 - 连带：没有。
 - 建议：再撞见的时候趁它还活着跑 `py-spy dump --pid <pid>`，看留下的是哪条线程、停在哪一局上。多半是某个用例结束时没有把对局收干净：`shutdown_and_join` 只等对局线程，不等玩家线程。
 - 验证：—（偶发，三遍里见到一遍）。
