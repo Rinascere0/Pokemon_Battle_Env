@@ -12,6 +12,7 @@ import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -21,10 +22,15 @@ from engine.mon import add_status                                          # noq
 from engine.observe import observe                                         # noqa: E402
 from engine.project import project                                         # noqa: E402
 from engine.turn import side_of                                             # noqa: E402
+from ai.genius_ai import brain as genius_mod                                   # noqa: E402
+from ai.genius_ai.brain import GeniusAI                                       # noqa: E402
+from ai.smart_ai.sim import simulated_battle                                  # noqa: E402
+from ai.smart_ai import brain as brain_mod                                   # noqa: E402
 from ai.smart_ai import evaluate as ev                                      # noqa: E402
 from ai.smart_ai import knowledge as kn                                     # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory, sleep_left, sleep_odds         # noqa: E402
 from ai.smart_ai.sim import Sandbox, SeqRandom, SimGame, SimPlayer           # noqa: E402
+from main.player import GeniusPlayer, SmartPlayer                            # noqa: E402
 from tests.test_smart_ai import SWEEPER, BehaviourTests, _action_of, _send_leads, quiet   # noqa: E402
 
 # a foe seen asleep at the first decision, then at the second, ...: what it may still sleep (this round counted),
@@ -247,6 +253,57 @@ class InABattle(unittest.TestCase):
             root = ctx.foe0.get_pivot()
             worlds.append((ctx.foe[ctx.foe_pivot].sleep, root.status_turn, root.__dict__.get('_asleep')))
         self.assertEqual(worlds[0], worlds[1])                          # ... and the world does not
+
+    def _at_a_sleeping_foe(self, player):
+        """A battle of ``SWEEPER`` against fodder with the foe asleep, told as the seat is told, and the world of a
+        decision of it (``SmartPlayer``, or ``GeniusPlayer`` in the same seat)."""
+        game, smart, foe = BehaviourTests._battle(SWEEPER)
+        if player is GeniusPlayer:
+            smart.ai = GeniusAI(seed=1)                   # the same seat, deciding as Genius
+            smart.ai.on_team_loaded(smart)
+        _send_leads(game)
+        self.assertTrue(add_status(game.g.log, foe.get_pivot(), game.g.env, game.g.players, 'slp'))
+        return game, smart, self._told(game, smart)
+
+    def _decided_world(self, game, smart, obs):
+        """The world of the decision, in a sandbox of its own."""
+        with contextlib.redirect_stdout(io.StringIO()), Sandbox() as box:
+            smart.ai.sandbox = box
+            return smart.ai._new_context(side_of(smart), obs), box
+
+    def _left_in(self, battles, smart):
+        """What the foe's sleeper has left in each simulated battle handed to the engine's turn."""
+        return [battle.players[1 - smart.pid].get_pivot().status_turn for battle in battles]
+
+    @quiet
+    def test_every_simulation_of_the_first_look_draws_the_length_of_the_sleep(self):
+        """SmartAI: each simulation draws, from its own stratified base, how long the sleeper has left (one to three at
+        the first sighting: never nothing, or every simulation would have it wake)."""
+        game, smart, obs = self._at_a_sleeping_foe(SmartPlayer)
+        ctx, box = self._decided_world(game, smart, obs)
+        usable = [i for i in range(len(ctx.side.get_pivot().move_infos)) if obs['my_team']['masks']['move'][i]]
+        acts = smart.ai._my_actions(ctx, ctx.side, obs, usable)
+        move = ctx.foe[ctx.foe_pivot].moves[0]['move']
+        battles = []
+        with mock.patch.object(brain_mod, 'replay_turn', lambda battle, actions, pickers: battles.append(battle) or False):
+            for s in range(300):
+                smart.ai._simulate(ctx, acts[0], 'move', move, None, (s + 0.5) / 300, {}, box, -50.0)
+        drawn = self._left_in(battles, smart)
+        self.assertEqual((len(drawn), sorted(set(drawn))), (300, [1, 2, 3]))
+        self.assertEqual([drawn.count(n) for n in (1, 2, 3)], [100, 100, 100])
+
+    @quiet
+    def test_every_battle_of_the_second_look_is_made_with_a_draw_too(self):
+        """GeniusAI: the root of its second look draws as the first look does, from the base of that sample."""
+        game, smart, obs = self._at_a_sleeping_foe(GeniusPlayer)
+        ctx, _ = self._decided_world(game, smart, obs)
+        made = []
+        with mock.patch.object(genius_mod, 'simulated_battle',
+                               lambda game_, env, players: made.append(simulated_battle(game_, env, players)) or made[-1]):
+            for k in range(300):
+                smart.ai._root(ctx, {}, (k + 0.5) / 300)
+        drawn = self._left_in(made, smart)
+        self.assertEqual((len(drawn), sorted(set(drawn))), (300, [1, 2, 3]))
 
     @quiet
     def test_it_decides_against_a_sleeping_foe(self):

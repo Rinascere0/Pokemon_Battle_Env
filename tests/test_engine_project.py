@@ -257,9 +257,11 @@ class TheLedger(unittest.TestCase):
         mine, its = flow.log.announced, other.log.announced
         self.assertIsNot(its, mine)
         self.assertEqual(vars(its), vars(mine))
+        self.assertEqual(its, mine)                        # told the same: the same ledger
         for name in ('sides', 'counts', 'flinched', 'items'):
             self.assertIsNot(getattr(its, name), getattr(mine, name))
         emit(other.log, actor=other.players[1].get_pivot(), event='leftovers', players=other.players)
+        self.assertNotEqual(its, mine)                     # told otherwise since
         self.assertEqual((mine.items, its.items), ({}, {(1, 0): (True, 'Leftovers')}))
         self.assertEqual(observe.observe(flow.game, 0)['foe_team']['pkms'][0]['item'], 'unrevealed')
         self.assertEqual(project.project(other.game, 0)['foe_team']['pkms'][0]['item'], 'Leftovers')

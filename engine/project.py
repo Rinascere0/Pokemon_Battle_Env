@@ -44,7 +44,6 @@ containers, as ``observe`` hands back.
 from data.moves import Moves
 from data.pokedex import pokedex
 from engine import queries
-from engine.events import EventMon, EventSeat
 from engine.observe import UNREVEALED, observe
 from lib.const import logType, mega_stones, vstatus_turn
 
@@ -96,6 +95,10 @@ class Told(object):
         """A round was counted down (``Env.step``): what is told from now on is the next round's."""
         self.rounds += 1
 
+    def __eq__(self, other):
+        """Two ledgers told the same, in the same rounds, are the same."""
+        return isinstance(other, Told) and vars(self) == vars(other)
+
     def __init__(self):
         self.rounds = 0
         self.told_of = 0
@@ -107,13 +110,15 @@ class Told(object):
         self.items = {}
 
     def note(self, actor, event, target, val=0, type=logType.common):
-        """One event as the log is given it: the records ``emit`` made (``EventSeat``, ``EventMon``), never an
-        object of the engine."""
+        """One event as the log is given it: the records ``emit`` made (``EventSeat``, ``EventMon``), or the engine's
+        object in the place of one (a reader handed both, as the memory of the neural player is, reads them the same:
+        ``_seated``).  Nothing of either is kept: only where it sat."""
         self.told_of += 1
         if type == logType.ability or not isinstance(event, str):
             return
         now = self.rounds
         ended = event[0] == '-' and event[1:]
+        actor, target = _seated(actor), _seated(target)
         if actor is None:
             if event in WEATHERS:
                 self.weather = now
@@ -123,13 +128,13 @@ class Told(object):
                 self.weather = None
             elif ended in TERRAINS:
                 self.terrain = None
-        elif isinstance(actor, EventSeat):
+        elif isinstance(actor, int):                # a seat
             if event in SCREENS:
-                self.sides[(actor.pid, event)] = now
+                self.sides[(actor, event)] = now
             elif ended in SCREENS:
-                self.sides.pop((actor.pid, ended), None)
+                self.sides.pop((actor, ended), None)
         else:
-            key = (actor.player.pid, actor.pkm_id)
+            key = actor
             if event in HELD:
                 self.items[key] = (True, HELD[event])
             elif event in GONE:
@@ -146,14 +151,26 @@ class Told(object):
                 self.counts[key + (event,)] = now
             elif ended in LEFT or event == '-vstatus':
                 self.counts.pop(key + (val if event == '-vstatus' else ended,), None)
-            elif isinstance(target, EventMon):
-                where = (target.player.pid, target.pkm_id)
+            elif isinstance(target, tuple):       # a Pokemon
+                where = target
                 if event in HURTS:
                     self.items[where] = (True, HURTS[event])
                 elif event == 'knockoff':
                     self.items[where] = (False, val)
                 elif event == 'trick':
                     self.items[where] = (False, None)      # what it held went to the actor; what it got is told after
+
+
+def _seated(who):
+    """A player or a Pokemon an event tells of it, as the ledger keys it: the seat's ``pid``, a Pokemon ``(pid, its
+    place in the team)``; ``None`` for nothing.  A record as the log keeps it (``EventMon.player.pid``, ``pkm_id``) and
+    the engine's object it stands for (a Pokemon of the engine knows its seat as ``pid``) read the same."""
+    if who is None:
+        return None
+    place = getattr(who, 'pkm_id', None)
+    owner = getattr(who, 'player', None)
+    pid = who.pid if owner is None else owner.pid
+    return pid if place is None else (pid, place)
 
 
 def _left_of_field(value, since, now):
