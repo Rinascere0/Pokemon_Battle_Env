@@ -40,6 +40,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
+from data.moves import Moves
 from lib.const import Signal, names
 from main import web_server
 from main.web_server import (
@@ -2375,7 +2376,11 @@ class AnimationChannelTests(unittest.TestCase):
                     self.assertIn(part['user'][0], ('my', 'foe'))
                 self.assertTrue(part['target'] is None or part['target'][0] in ('my', 'foe'))
                 if part['kind'] == 'move':
-                    self.assertNotEqual(part['user'][0], part['target'][0])
+                    # the other side's Pokémon on the field is the target -- unless the move's data says it is made
+                    # on the user itself (Slack Off, Protect; the engine's own rule, Utils.resolve_move): then
+                    # the user is, and the clip is played on it alone
+                    self.assertEqual(part['target'][0] == part['user'][0],
+                                     Moves.get(part['move'], {}).get('target') in ('self', 'allySide'), part)
                     key = part['move']
                     self.assertTrue(part['clip'] is None or part['clip'] in (catalog['moves'][key]['move'],
                                                                              catalog['moves'][key].get('opp')))

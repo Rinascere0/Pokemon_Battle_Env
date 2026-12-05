@@ -11,7 +11,8 @@
    (BattleAnimationPlayer.rb): a clip is frames of cels, 27 numbers each -- where a cel stands on a 512 x 384
    screen, how it is turned, scaled, shown and tinted -- with the two Pokémon as the first two cels.  The
    screen of a clip is mapped onto the field by ``mapper``: the user's and the target's places there are
-   where the two Pokémon stand.
+   where the two Pokémon stand -- the other way round for an ``OppMove`` clip, which is made for the other
+   side's using the move.
 
    Nothing here is needed for a battle: switched off, the window is as it was, event by event.
 
@@ -211,13 +212,16 @@
   // stand (their centres); ``screen(x, y)`` where a point of that screen lies (a cel focused on the screen
   // alone).  ``at(x, y, focus)`` is where a cel of the clip stands; ``mirror``: the user is to the right
   // of the target, so what goes from one to the other goes the other way (Essentials mirrors the cels of
-  // such a clip).  With ``home`` one Pokémon is both the user and the target (a common animation): a cel
-  // focused on it keeps its distance from the slot it was made for.
+  // such a clip).  With ``home`` one Pokémon is both the user and the target (a common animation, a move
+  // made on the user itself) every cel keeps its distance from the slot it was made for: a Pokémon's cel from
+  // its own slot (``pattern`` -1 the user's, -2 the target's), a picture focused on the target from the
+  // target's and any other from the user's (what was made for "the two of them" lies by the user too: a glow
+  // drawn on it is shown there, not a screen away).
   function mapper(user, target, home, screen) {
     screen = screen || function (x, y) { return [x, y]; };
     if (home) {
-      return {mirror: false, screen: screen, at: function (x, y, focus) {
-        var from = focus === 2 ? USER : TARGET;        // what was made for "the two of them" lies on it too
+      return {mirror: false, screen: screen, at: function (x, y, focus, pattern) {
+        var from = pattern < 0 ? (pattern === -1 ? USER : TARGET) : (focus === 1 ? TARGET : USER);
         if (focus === 4) return screen(x, y);
         return [x + user[0] - from[0], y + user[1] - from[1]];
       }};
@@ -671,8 +675,11 @@
 
   var scratch = null;               // the picture put out (``spread``), one for all
 
-  // ``picture`` with each of its pixels ``by`` times as wide and tall, nearest (a canvas used until the
-  // next picture is put out: drawn from at once)
+  // ``picture`` with each of its pixels ``by`` times as wide and tall, nearest, at the top-left of the
+  // scratch canvas: ``{canvas, width, height}``.  The canvas is one for all and never grows smaller, so
+  // only its part ``width x height`` is the picture -- what a picture put out before it left beside it
+  // is not (drawPicture draws that part alone).  A canvas used until the next picture is put out: drawn
+  // from at once.
   function spread(picture, by) {
     var w = picture.width * by, h = picture.height * by, ctx;
     if (!scratch) scratch = canvas(1, 1);
@@ -684,18 +691,20 @@
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(picture, 0, 0, w, h);
-    return scratch;
+    return {canvas: scratch, width: w, height: h};
   }
 
   // ``picture`` (a canvas) drawn with the point ``offX, offY`` from its top-left (its centre by default)
   // at (x, y): scaled, turned (degrees, counter-clockwise as RGSS turns a sprite), mirrored, at ``alpha``
   // and in ``blend`` (1: added to what is there, 2: taken from it).  ``sharp``: its pixels are kept square
-  // (``sampling``).
+  // (``sampling``).  A picture that is turned and mirrored is mirrored first, as RGSS mirrors a sprite's
+  // bitmap and then turns the sprite: what it shows points the other way round.
   function drawPicture(ctx, picture, x, y, zoomX, zoomY, angle, mirror, alpha, blend, sharp, offX, offY) {
+    var how = sampling(zoomX, zoomY, angle, pixelsOf(ctx), sharp), put = null;
     if (zoomX <= 0 || zoomY <= 0 || alpha <= 0) return;
-    var how = sampling(zoomX, zoomY, angle, pixelsOf(ctx), sharp);
     if (how > 1) {
-      picture = spread(picture, how);
+      put = spread(picture, how);
+      picture = put.canvas;
       zoomX /= how;
       zoomY /= how;
       if (offX !== undefined) offX *= how;
@@ -705,12 +714,18 @@
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.globalCompositeOperation = blend === 1 ? 'lighter' : blend === 2 ? 'difference' : 'source-over';
     ctx.translate(x, y);
+    if (angle % 360) ctx.rotate(-angle * Math.PI / 180);
     if (mirror) ctx.scale(-1, 1);
     ctx.scale(zoomX, zoomY);
-    if (angle % 360) ctx.rotate(-angle * Math.PI / 180);
     ctx.imageSmoothingEnabled = how !== 0;
-    ctx.drawImage(picture, offX === undefined ? -picture.width / 2 : offX,
-                  offY === undefined ? -picture.height / 2 : offY);
+    if (put) {                                        // only what was put out, not the rest of the canvas
+      ctx.drawImage(picture, 0, 0, put.width, put.height,
+                    offX === undefined ? -put.width / 2 : offX, offY === undefined ? -put.height / 2 : offY,
+                    put.width, put.height);
+    } else {
+      ctx.drawImage(picture, offX === undefined ? -picture.width / 2 : offX,
+                    offY === undefined ? -picture.height / 2 : offY);
+    }
     ctx.restore();
   }
 
@@ -818,15 +833,28 @@
     });
   };
 
+  // The sides whose Pokémon the two cels of a clip stand for: its cel of the user and its cel of the
+  // target.  They are the step's user and target -- but not for an ``OppMove`` clip: that is made for the
+  // other side's using the move, and is played as it was made, the two the other way round (as Essentials
+  // plays it): what it draws at its user's place lands on the Pokémon the move is used on, and what it
+  // draws at its target's place is the Pokémon using it.
+  function actors(run) {
+    var other = !!run.clip && String(run.clip.id || '').indexOf('oppmove:') === 0;
+    return other ? [run.target || run.user, run.user] : [run.user, run.target || run.user];
+  }
+
   // A step is played from now.  ``run`` is what Player made of it: ``{clip}`` (what Store.clip answered)
   // or ``{own}`` (a step the page draws itself), the sides ``user`` and ``target``, ``same`` when one
   // Pokémon is both, ``length`` in milliseconds and ``color`` ([r, g, b]).
-  // how the animation's own screen lies on the field for a step played from ``user`` on ``target``
+  // How the animation's own screen lies on the field for a step whose clip's two cels stand for
+  // ``user`` and ``target``; the map says which they are (``user`` and ``target``).
   Stage.prototype.mapping = function (user, target, same) {
-    var self = this;
-    return mapper(this.place(user), this.place(target || user), same, function (x, y) {
+    var self = this, map = mapper(this.place(user), this.place(target || user), same, function (x, y) {
       return [x * self.w / 512, y * self.h / 384];
     });
+    map.user = user;
+    map.target = target || user;
+    return map;
   };
 
   Stage.prototype.play = function (run) {
@@ -834,7 +862,7 @@
     run.t = 0;                      // the step's own time: ``speed`` times the time gone by
     run.speed = this.speed || 1;
     run.shown = -1;                 // the clip's frame whose sounds were played to
-    if (run.clip) run.map = this.mapping(run.user, run.target, run.same);
+    if (run.clip) run.map = this.mapping.apply(this, actors(run).concat([run.same]));   // as its two cels stand for them
     this.run = run;
     this.wake();
   };
@@ -967,7 +995,7 @@
   // (and what stays on the field among them), then its front plane and what stays on the field in front of all.
   // What is drawn is ordered by ``z``.
   Stage.prototype.frame = function (now) {
-    var ctx = this.ctx, items = [], run = this.run, self = this, seen = {}, planes = null, f, i, k, cam, z;
+    var ctx = this.ctx, items = [], run = this.run, self = this, seen = {}, planes = null, f, i, k, last, cam, z;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.holder.width, this.holder.height);
     ctx.globalCompositeOperation = 'source-over';
@@ -995,12 +1023,23 @@
       }
       planes = run.clip.planes[f];
       this.plane(ctx, planes.bg);
-      for (i = 0; i < run.clip.frames[f].length; i++) this.cel(items, run.clip.frames[f][i], run, now, seen);
+      // one Pokémon is both: its cels are the one sprite's, and the last of them in a frame says how it is
+      // shown there (as Essentials' player sets the one sprite cel by cel); the others are not drawn
+      last = -1;
+      if (run.map.user === run.map.target) {
+        for (i = 0; i < run.clip.frames[f].length; i++) {
+          if (run.clip.frames[f][i] !== null && run.clip.frames[f][i][PATTERN] < 0) last = i;
+        }
+      }
+      for (i = 0; i < run.clip.frames[f].length; i++) {
+        if (i !== last && last >= 0 && run.clip.frames[f][i] !== null && run.clip.frames[f][i][PATTERN] < 0) continue;
+        this.cel(items, run.clip.frames[f][i], run, now, seen);
+      }
       // a Pokémon the clip draws is the clip's to draw, as it poses it; in a frame that does not draw it, it is
       // not there in that frame (it was drawn as it rests too, over what the clip posed: a jump, a dash, a
       // Pokémon the clip hides or fades, was hidden by its own resting picture)
-      if (run.clip.actors['-1'] && this.sides[run.user]) seen[run.user] = true;
-      if (run.clip.actors['-2'] && this.sides[run.target]) seen[run.target] = true;
+      if (run.clip.actors['-1'] && this.sides[run.map.user]) seen[run.map.user] = true;
+      if (run.clip.actors['-2'] && this.sides[run.map.target]) seen[run.map.target] = true;
     }
     for (i = 0; i < this.layers.length; i++) this._layerCels(items, this.layers[i], now);
     ['foe', 'my'].forEach(function (name) {
@@ -1046,9 +1085,9 @@
     seen[pattern] = true;
     if (cel[VISIBLE] !== 1) return;
     if (pattern < 0) {
-      side = sides[pattern === -1 ? run.user : run.target];
+      side = sides[pattern === -1 ? run.map.user : run.map.target];     // the Pokémon its cel stands for
       if (!side || !side.sprite) return;
-      pt = run.map.at(cel[X], cel[Y], cel[FOCUS]);
+      pt = run.map.at(cel[X], cel[Y], cel[FOCUS], pattern);
       index = frameOf(side, now);
       paint = this.struckColor(side.name, now);
       if (paint) picture = solidOf(side.sprite, index, paint);
@@ -1068,7 +1107,7 @@
     if (!cell) return;
     pt = run.map.at(cel[X], cel[Y], cel[FOCUS]);
     picture = cellPicture(cell, tone(cel), color(cel));
-    push(items, layer(cel[PRIORITY], cel[FOCUS], sides[run.user], sides[run.target]), function (ctx) {
+    push(items, layer(cel[PRIORITY], cel[FOCUS], sides[run.map.user], sides[run.map.target]), function (ctx) {
       drawPicture(ctx, picture, pt[0], pt[1], EFFECT_SCALE * cel[ZOOMX] / 100, EFFECT_SCALE * cel[ZOOMY] / 100,
                   cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
                   cell.left - CELL / 2, cell.top - CELL / 2);
@@ -1544,7 +1583,7 @@
     SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE, SPEEDS: SPEEDS,
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, sampling: sampling, mapper: mapper,
-    layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway,
+    layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway, actors: actors,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };
 })(typeof window !== 'undefined' ? window : globalThis);

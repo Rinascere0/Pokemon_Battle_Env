@@ -370,6 +370,12 @@ class PictureTests(unittest.TestCase):
         turned = _painted(20, 20, lambda p: fx_paint.draw(p, dot, 10, 10, 1, 1, 90, False, 1, 0, True))
         self.assertEqual(_pixel(turned, 11, 10), (40, 60, 80))
         self.assertTrue(max(abs(a - b) for a, b in zip(_pixel(turned, 10, 8), (255, 0, 0))) <= 3)      # counter-clockwise: above
+        # mirrored and turned: mirrored first, as RGSS mirrors the bitmap and then turns the sprite -- the pixel to
+        # the right of the centre is first put to the left, and a quarter turn counter-clockwise takes left to
+        # below.  (It was turned first: above, as turned alone -- where a picture pointed to was wrong by the turn.)
+        both = _painted(20, 20, lambda p: fx_paint.draw(p, dot, 10, 10, 1, 1, 90, True, 1, 0, True))
+        self.assertTrue(max(abs(a - b) for a, b in zip(_pixel(both, 10, 11), (255, 0, 0))) <= 3)       # below
+        self.assertEqual(_pixel(both, 9, 8), (40, 60, 80))
         square = fx_paint.Pic(_picture(4, 4, {}, (200, 40, 40, 255)))
         self.assertEqual(_pixel(_painted(20, 20, lambda p: fx_paint.draw(p, square, 10, 10, 1, 1, 0, False, 0.5, 0, False)), 10, 10), (120, 50, 60))
         self.assertEqual(_pixel(_painted(20, 20, lambda p: fx_paint.draw(p, square, 10, 10, 1, 1, 0, False, 1, 1, False)), 10, 10), (240, 100, 120))
@@ -522,6 +528,66 @@ class StageTests(unittest.TestCase):
         self.assertEqual((front[0] is None, self.stage.run is None), (False, False))
         self.stage.frame(start + 150)
         self.assertIsNone(self.stage.run)
+
+    def test_a_clip_made_for_the_other_side_s_move_is_played_with_the_two_the_other_way_round(self):
+        """The other side uses a move the catalog has an ``OppMove`` clip for.  That clip is made for the case -- its
+        leaves start by its target's place and fly to its user's -- and Essentials plays it as it was made with the
+        two Pokémon exchanged and nothing mirrored: its cel of the user is the player's Pokémon, its cel of the
+        target the other side's.  (It was played as a ``Move`` clip is when the other side uses it: the player's
+        Pokémon was its target, and everything was mirrored -- the leaves flew from the player to the other side.)
+        The page does the same (``tests/test_web_client_js.py``)."""
+        leaf = fx_paint.Pic(_picture(20, 10, {}))
+        clip = _clip('oppmove:leafblade', [[_cel(-1, 128, 224, focus=2), _cel(-2, 384, 96, focus=1), _cel(36, 300, 150, focus=1)]],
+                     [], {36: fx_store.Cell(leaf, 96, 96)})
+        self.store.clips['oppmove:leafblade'] = clip
+        self.stage.play({'clip': clip, 'user': 'foe', 'target': 'my', 'same': False, 'length': 50})
+        mapping = self.stage.run['map']
+        self.assertEqual((mapping.user, mapping.target, mapping.mirror), ('my', 'foe', False))
+        played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
+        # (a Pokémon: the side, where; a picture: its number, where; and whether it is mirrored)
+        self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
+                         [('pokemon', 'foe', (421.0, 144.0, 1.8, 1.8, 0, False)),      # its target's cel: the other side's, its own place
+                          ('pokemon', 'my', (210.0, 265.0, 1.8, 1.8, 0, False)),       # its user's cel: the player's, its own place
+                          ('cel', 36, (210 + 172 * 211 / 256, 265 - 74 * 121 / 128, False))])   # the leaf between, as it was made
+        self.assertEqual([what for what in _whats(self.stage, self.clock()) if what[0] == 'resting'], [])
+        # a Move clip the other side uses is as it was: mirrored, from the other side's Pokémon
+        move = _clip('move:leafblade', clip.frames, [], {36: fx_store.Cell(leaf, 96, 96)})
+        self.store.clips['move:leafblade'] = move
+        self.stage.play({'clip': move, 'user': 'foe', 'target': 'my', 'same': False, 'length': 50})
+        mapping = self.stage.run['map']
+        self.assertEqual((mapping.user, mapping.target, mapping.mirror), ('foe', 'my', True))
+        played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
+        self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
+                         [('pokemon', 'foe', (421.0, 144.0, 1.8, 1.8, 0, False)), ('pokemon', 'my', (210.0, 265.0, 1.8, 1.8, 0, False)),
+                          ('cel', 36, (421 - 172 * 211 / 256, 144 + 74 * 121 / 128, True))])
+
+    def test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says(self):
+        """A move the Pokémon makes on itself (Calm Mind, Slack Off) and a common animation are played on the one
+        Pokémon: its two cels -- the user's and the target's -- are the one sprite's.  (Before, such a clip posed the
+        other side's Pokémon too.)  As Essentials' player, which sets the one sprite cel by cel, the last of its cels
+        in a frame says how it is shown and no second copy is drawn, and each cel keeps its distance from the slot it
+        was made for.  The page does the same (``tests/test_web_client_js.py``)."""
+        glow = fx_paint.Pic(_picture(20, 10, {}))
+        clip = _clip('move:calmmind', [[_cel(-1, 128, 224, focus=2), _cel(-2, 400, 110, focus=1), _cel(36, 140, 200, focus=3)],
+                                       [_cel(-1, 128, 224, zoom=150, focus=2), _cel(-2, 384, 96, focus=1, visible=0)],
+                                       [_cel(-2, 384, 96, focus=3)],
+                                       [_cel(36, 140, 200, focus=3)]], [], {36: fx_store.Cell(glow, 96, 96)})
+        self.store.clips['move:calmmind'] = clip
+        self.stage.play({'clip': clip, 'user': 'my', 'target': 'my', 'same': True, 'length': 200})
+
+        def shown(offset):
+            self.clock.now = 1000 + offset
+            # the sides as they rest; a Pokémon: the side, where; a picture: its number, where; whether it is mirrored
+            return ([(what[0], what[1]) for what in _whats(self.stage, self.clock()) if what[0] == 'resting']
+                    + [(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7]))
+                       for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')])
+
+        self.assertEqual(shown(10), [('resting', 'foe'), ('pokemon', 'my', (226, 279, 1.8, 1.8, 0, False)),    # once, as the last of its two cels says
+                                     ('cel', 36, (222, 241, False))])                                      # the glow by the user's slot
+        self.assertEqual(shown(60), [('resting', 'foe')])                          # its last cel hides it: the one before is not drawn
+        self.assertEqual(shown(110), [('resting', 'foe'), ('pokemon', 'my', (210, 265, 1.8, 1.8, 0, False))])   # by its own slot
+        self.assertEqual(shown(160), [('resting', 'foe'), ('cel', 36, (222, 241, False))])       # a frame without a cel of it
+        self.assertEqual(shown(210), [('resting', 'foe'), ('resting', 'my')])      # the step over: both as they rest
 
     def test_a_move_that_lands_shakes_the_field_and_the_pokemon_struck_takes_the_move_s_colour(self):
         start = self.clock()
