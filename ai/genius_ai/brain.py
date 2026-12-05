@@ -394,7 +394,7 @@ class GeniusAI(SmartAI):
                 for j in cols:
                     if time.time() > deadline:
                         return corr           # whatever was measured so far still counts
-                    battle = self._root(ctx, fast_map)
+                    battle = self._root(ctx, fast_map, base)
                     val1, over, battle = self._play(
                         ctx, battle, acts[i].engine, self._theirs(foe_acts[j]), base, sb,
                         static_value, copy=False)
@@ -427,11 +427,12 @@ class GeniusAI(SmartAI):
         return [[u + cells.get((i, j), row_mean.get(i, all_mean)) for j, u in enumerate(row)]
                 for i, row in enumerate(U)]
 
-    def _root(self, ctx, fast_map):
-        """A fresh copy of the current battle to replay a turn on: a simulated battle waiting for the turn's actions."""
+    def _root(self, ctx, fast_map, base=0.5):
+        """A fresh copy of the current battle to replay a turn on: a simulated battle waiting for the turn's actions.
+        From ``base`` a sleeper of hypothesis draws its sleep (``Context.foe_player``), as in the first look."""
         env = clone_env(ctx.env0, ctx.sandbox)
         me = clone_player(ctx.side, env, ctx.log, ctx.game)      # a copy of copies: nothing of the live battle
-        foe = ctx.foe_player(env, ctx.log, fast_map)
+        foe = ctx.foe_player(env, ctx.log, fast_map, SeqRandom(base))
         link_traps([me, foe])
         return simulated_battle(ctx.game, env, by_pid(me, foe))
 

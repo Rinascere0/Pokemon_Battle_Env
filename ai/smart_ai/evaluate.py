@@ -273,12 +273,18 @@ def order_prob(env, a, pa, b, pb):
     return first
 
 
+def _asleep(mon):
+    """Of a sleeping Pokemon whose rounds left are not told: ``(the chance it wakes and acts this round, the rounds
+    it still sleeps)`` as the AI hypothesised (``FoeMon._build``); ``None`` when its count is known."""
+    return mon.__dict__.get('_asleep')
+
+
 def act_prob(mon):
     """Probability the mon manages to act next turn."""
     p = 1.0
     st = mon.status
     if st == 'slp':
-        p = 0.0 if mon.status_turn > 0 else 1.0
+        p = _asleep(mon)[0] if _asleep(mon) else (0.0 if mon.status_turn > 0 else 1.0)
     elif st == 'frz':
         p = 0.2
     elif st == 'par' and mon.ability != 'Quick Feet':
@@ -310,7 +316,7 @@ def status_penalty(mon, hp=None):
     if st == 'par':
         return 0.0 if ab in ('Limber', 'Quick Feet') else 0.14 * scale
     if st == 'slp':
-        return 0.12 * min(mon.status_turn, 3) * scale
+        return 0.12 * min(_asleep(mon)[1] if _asleep(mon) else mon.status_turn, 3) * scale
     if st == 'frz':
         return 0.18 * scale
     return 0.0

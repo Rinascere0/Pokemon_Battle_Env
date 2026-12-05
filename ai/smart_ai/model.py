@@ -1,16 +1,41 @@
 """Internal battle model built from the public observation.
 
 The world of a decision (``Context``) is made of what the seat is entitled to and of nothing of the live battle: the
-observation (``engine.observe.observe``), the field as it tells of it (``engine.turn.field_like``) and the seat's own
-side as the engine copied it (``engine.turn.side_of``).  Everything about the foe is an *estimate*: revealed state from
-the observation, completed with metagame priors and with damage measured so far (see ``Memory``) for what is still
-hidden.
+observation (``engine.project.project``: what the information contract lets a seat know), the field as it tells of
+it (``engine.turn.field_like``) and the seat's own side as the engine copied it (``engine.turn.side_of``).
+Everything about the foe is an *estimate*: revealed state from the observation, completed with metagame priors and
+with damage measured so far (see ``Memory``) for what is still hidden.
+
+What the contract no longer tells is hypothesised, and said here:
+
+* a sleeping foe's rounds left are not told: by the AI's own count of the decisions, one to a round, at which it saw
+  the foe asleep on the field (``Memory.slept``, ``sleep_left``); every simulation draws one length of sleep from
+  what the count leaves, and the static evaluation takes the chance and the mean;
+* a foe's substitute is told as a flag: in a world it has the quarter of the estimated maximum HP, as a new one has;
+* the item of a foe is what the observation says -- named since an announcement, or gone -- and the metagame prior
+  only while nothing was told;
+* what is left of a weather, a terrain or a screen in a world is what the observation says: no extender is assumed.
 """
 from lib.functions import gen_stats, pkm_to_key
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.sim import SimGame, SimPlayer, clone_player, spawn
 
 MAX_IVS = {'hp': 31, 'atk': 31, 'def': 31, 'spa': 31, 'spd': 31, 'spe': 31}
+
+
+def sleep_left(seen):
+    """The AI's hypothesis of a foe that is asleep and whose rounds left are not told: it was seen asleep on the
+    field at ``seen`` decisions in a row, one to a round.  A sleep is one, two or three rounds, each as likely (the
+    engine's draw), and every decision after the first cost it one: two, three or more rounds of sleep leave one,
+    two or none.  ``(the least, the most)`` it may still sleep, this round counted."""
+    return (1, 3) if seen < 2 else (0, max(4 - seen, 0))
+
+
+def sleep_odds(span):
+    """Of a sleep within ``span`` (``sleep_left``): ``(the chance the foe wakes and acts this round -- it does when
+    nothing is left -- and the mean of the rounds it still sleeps)``."""
+    least, most = span
+    return (1.0 if least == 0 else 0.0) / (most - least + 1), (least + most) / 2.0
 
 
 def guess_evs():
@@ -29,10 +54,12 @@ class FoeMon:
 
     ``moves`` is a list of ``{move, known, weight, pp, maxpp}``: revealed moves
     have ``known=True`` / ``weight=1``, unrevealed slots are filled with guesses.
-    ``spawn`` rebuilds it as an engine Pokemon for one simulation.
+    ``spawn`` rebuilds it as an engine Pokemon for one simulation.  ``sleep`` is the hypothesis (``sleep_left``:
+    the least and the most rounds it may still sleep) of a foe that is asleep without being told for how long;
+    ``None`` when the observation tells the count.
     """
     __slots__ = ('idx', 'name', 'key', 'types', 'gender', 'level', 'weight', 'base', 'can_evo',
-                 'evs', 'nature', 'hp_frac', 'status', 'status_turn', 'stat_lv', 'vstatus',
+                 'evs', 'nature', 'hp_frac', 'status', 'status_turn', 'sleep', 'stat_lv', 'vstatus',
                  'ability', 'ability_known', 'item', 'moves', 'alive', 'last_move', 'protect_turn',
                  'charge', 'charge_round', 'off_field', 'lock', 'physical', 'stats', 'stats_fast',
                  'stats_slow', 'p_fast', 'bulk', 'offense', 'activate', 'fresh', 'uncertain_speed',
@@ -69,13 +96,21 @@ class FoeMon:
             self.ability = ability
         else:
             self.ability = (prior or {}).get('ability') or kn.dex_ability(dex)
-        self.item = (prior or {}).get('item') if prior else None
-        if self.item == 'Choice Scarf' and memory.no_scarf.get(idx):
-            self.item = None                  # measured damage says it holds something else
+        named = info.get('item', 'unrevealed')
+        if named == 'unrevealed':             # nothing was announced: the prior, and what was measured of it
+            self.item = (prior or {}).get('item') if prior else None
+            if self.item == 'Choice Scarf' and memory.no_scarf.get(idx):
+                self.item = None              # measured damage says it holds something else
+        else:
+            self.item = named                 # announced: held, or gone (None); what was told stands
 
         self.hp_frac = max(0.0, min(1.0, info.get('hp_perc') or 0.0))
         self.status = info.get('status')
         self.status_turn = info.get('status_turn') or 0
+        # asleep, and for how long is not told (the information contract): by the AI's count of the decisions at
+        # which it saw this foe asleep on the field (a sleeper on the bench counts as seen once)
+        self.sleep = sleep_left(memory.slept if memory.pivot_id == idx else 0) \
+            if self.status == 'slp' and not self.status_turn else None
         self.stat_lv = dict(info.get('stat_lv') or {})
         self.vstatus = dict(info.get('vstatus') or {})
         self.alive = bool(info.get('alive'))
@@ -201,6 +236,12 @@ class FoeMon:
         d['status'] = self.status
         d['status_turn'] = self.status_turn
         d['vstatus'] = dict(template['vstatus'], **self.vstatus)
+        if self.vstatus.get('substitute') == 1:    # a flag is told: in a world, the blood of a new one
+            d['vstatus']['substitute'] = d['maxHP'] * 0.25
+        if self.sleep is not None:
+            # (the chance it wakes and acts this round, the rounds it still sleeps): what the evaluation reads of
+            # a sleeper whose sleep is not told (``evaluate.act_prob``, ``status_penalty``)
+            d['_asleep'] = sleep_odds(self.sleep)
         d['move_mask'] = [True] * len(self.moves)
         d['z_mask'] = [False] * len(self.moves)
         d['alive'] = self.alive
@@ -218,9 +259,14 @@ class FoeMon:
                         if self.uncertain_speed else None)
         return d
 
-    def spawn(self, player, fast=None):
-        """Reconstruct the Pokemon as an engine object for one simulation, in the seat ``player``."""
-        return spawn(self.bases[fast if fast is not None and self.uncertain_speed else None], player)
+    def spawn(self, player, fast=None, rng=None):
+        """Reconstruct the Pokemon as an engine object for one simulation, in the seat ``player``.  A sleeper whose
+        sleep is the AI's hypothesis draws from ``rng`` how many rounds it has left within what the hypothesis
+        leaves; without one it has none (the evaluation reads ``_asleep``, not this)."""
+        mon = spawn(self.bases[fast if fast is not None and self.uncertain_speed else None], player)
+        if self.sleep is not None and rng is not None:
+            mon.status_turn = rng.randint(*self.sleep)
+        return mon
 
 
 def build_moves(slots, prior, types, physical):
@@ -284,9 +330,11 @@ class Memory:
         self.pivot_id = None
         self.pivot_seen = 0
         self.pivot_is_lead = False
+        self.slept = 0        # decisions in a row, one to a round, at which the foe on the field was asleep
 
-    def track_pivot(self, idx, round_no):
-        """Count consecutive turns the same foe mon stayed on the field."""
+    def track_pivot(self, idx, round_no, asleep=False):
+        """Count consecutive turns the same foe mon stayed on the field; and (``asleep``: it is asleep now) the
+        decisions, one to a round, at which it was -- the AI's own count of how long it has slept."""
         if round_no == self.round:
             return
         self.round = round_no
@@ -297,8 +345,10 @@ class Memory:
             for table in (self.last_move, self.protect, self.charge, self.charge_round, self.off_field):
                 table.pop(idx, None)        # switching in clears them in the engine
             self.lock.pop(idx, None)
+            self.slept = 0
         else:
             self.pivot_seen += 1
+        self.slept = self.slept + 1 if asleep else 0
 
 
 class Context:
@@ -320,7 +370,9 @@ class Context:
         self.sandbox = ai.sandbox
         self.evaluator = ai.evaluator
         self.round = obs.get('round')
-        self.memory.track_pivot(obs['foe_team']['pivot'], self.round)
+        pivot = obs['foe_team']['pivot']
+        asleep = pivot >= 0 and obs['foe_team']['pkms'][pivot].get('status') == 'slp'
+        self.memory.track_pivot(pivot, self.round, asleep)
         self.env0 = field
         self.game = SimGame()
         self.log = self.game.log
@@ -333,13 +385,14 @@ class Context:
         self.me0 = clone_player(side, self.env0, self.log, self.game)
         self.foe0 = self.foe_player(self.env0, self.log, {})
 
-    def foe_player(self, env, log, fast_map):
-        """Simulated foe team; ``fast_map`` picks the speed build of uncertain mons."""
+    def foe_player(self, env, log, fast_map, rng=None):
+        """Simulated foe team; ``fast_map`` picks the speed build of uncertain mons, and from ``rng`` a sleeper
+        whose sleep is a hypothesis draws how long it has left (``FoeMon.spawn``)."""
         pl = SimPlayer(1 - self.pid, self.game)
         pl.name = 'foe'
         pl.env = env
         pl.log = log
         pl.pivot = self.foe_pivot
         pl.alive = [f.alive for f in self.foe]
-        pl.pkms = [f.spawn(pl, fast_map.get(i)) for i, f in enumerate(self.foe)]
+        pl.pkms = [f.spawn(pl, fast_map.get(i), rng) for i, f in enumerate(self.foe)]
         return pl
