@@ -409,6 +409,12 @@ class FormattingTests(unittest.TestCase):
                       got[3][1])
         self.assertEqual(got[0], ['', ''])
 
+    def test_the_window_asks_for_the_other_side_s_row_under_the_other_side_s_badges(self):
+        """The battle window (``battle.js``, which needs the page's elements and is not run here) hands ``foe`` to
+        ``pivotTokens`` for the row under the other side's badges, and not under its own: its one call says so."""
+        self.assertEqual(re.findall(r'F\.pivotTokens\(([^)]*)\)', _read('battle.js')),
+                         ['pkm, label === this.foePivotBadges'])
+
     def test_what_is_on_the_field(self):
         from main.client_ui import _field_tokens
         envs = [
