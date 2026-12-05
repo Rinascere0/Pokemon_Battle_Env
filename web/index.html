@@ -19,6 +19,10 @@
      fold are drawn by lobby.js.  On a phone (lobby.css, at the end) the quick area is a card on
      top of the main area and the navigation a row of tabs at the bottom; on its side, the two
      picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side.
+     The battle window is the third page of the main area (#stage; battle.js): it is on while a
+     battle or a replay is, and the row of the navigation for it (#lb_battle, hidden until then;
+     the replay's own row stands for the replay page) has a cross that ends what is on and goes
+     back to the lobby.  The page head is not on that page: the window takes the room.
      The lobby is on the page from the start, but what handles it is made once the three tables
      have come from the server (app.js): until lobby.js opens it, its controls are disabled and
      the status bar says that it is loading, so that a press is not lost without a word. -->
@@ -51,6 +55,7 @@
         <button id="lb_home" class="lb-nav-item" type="button" aria-pressed="true" disabled>大厅</button>
         <button id="lb_center" class="lb-nav-item" type="button" aria-pressed="false" disabled>对战中心</button>
         <button id="lb_replay" class="lb-nav-item" type="button" data-tip="打开回放窗口" disabled>回放</button>
+        <button id="lb_battle" class="lb-nav-item hidden" type="button" aria-pressed="false" disabled>对战</button>
       </nav>
 
       <button id="lb_collapse" class="lb-collapse" type="button" disabled></button>
@@ -64,6 +69,113 @@
           <p id="lb_home_hint" class="lb-home-hint">一局对战从左侧的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。</p>
         </section>
         <section id="lb_page_center" class="lb-center hidden" aria-label="对战中心"></section>
+
+        <!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
+             where Qt places it, in the order Qt stacks them.  The widgets lie in four regions (#actions,
+             #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
+             its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
+             exactly as the window's own; on a phone (the end of client.css) each is a block of its own,
+             and nothing else in the page changes.  The canvas in #bg is the stage of the
+             animations (web/fx.js): it fills the backdrop and is shown only while they are on.
+             The window is a page of the lobby (the third page of .lb-pages, shown while a battle or a
+             replay is on): on a desk #stage centres the window in the page and scales it where the page
+             is smaller than 1130 x 720 (app.js fit()). -->
+        <div id="stage" class="hidden">
+          <div id="window" class="client-root">
+            <div id="actions" class="region">
+              <!-- the menu of the battle (battle.js ClientUI._menu_*): on a desk a tab on the window's right edge
+                   (#drawer_handle) shows the panel (#battle_menu) while the pointer is on it, a click pins it; on a
+                   phone the buttons are a row of their own and the tab is not there -->
+              <div id="drawer" class="drawer">
+                <button id="drawer_handle" class="drawer-handle" type="button"></button>
+                <div id="battle_menu" class="drawer-panel">
+                  <button id="connect_button" class="action hidden">Connect</button>
+                  <button id="surrender_button" class="action">Forfeit</button>
+                  <button id="rematch_button" class="action" disabled>Rematch</button>
+                  <button id="replay_button" class="action" disabled>Replay</button>
+                  <button id="load_replay_button" class="action">Load</button>
+                </div>
+              </div>
+              <!-- the three icon buttons at the right end of the row under the moves (web/fx.js): the
+                   animations, their sounds, and the speed (a click takes the next of 1x, 2x, 4x) -->
+              <div id="fx_toggles" class="fx-toggles">
+                <button id="fx_anim" class="fx-button" type="button"></button>
+                <button id="fx_sound" class="fx-button" type="button"></button>
+                <button id="fx_speed" class="fx-button" type="button"></button>
+              </div>
+            </div>
+
+            <div id="field" class="region">
+              <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""><canvas id="fxBack" width="600" height="370"></canvas></div>
+
+              <div id="myPivot" class="pivot"><img alt=""></div>
+              <div id="myInfo" class="pkm-info mine">
+                <div id="myPivotBadges" class="pkm-badges hidden"></div>
+                <div id="myPivotCaption" class="field-caption"></div>
+                <div id="myHP" class="hp-group">
+                  <div id="myPivotMaxHP" class="hp-track"></div>
+                  <div id="myPivotHP" class="hp-bar"></div>
+                  <div id="myPivotPct" class="hp-pct"></div>
+                </div>
+              </div>
+
+              <div id="foePivot" class="pivot"><img alt=""></div>
+              <div id="foeInfo" class="pkm-info foe">
+                <div id="foePivotBadges" class="pkm-badges hidden"></div>
+                <div id="foePivotCaption" class="field-caption"></div>
+                <div id="foeHP" class="hp-group">
+                  <div id="foePivotMaxHP" class="hp-track"></div>
+                  <div id="foePivotHP" class="hp-bar"></div>
+                  <div id="foePivotPct" class="hp-pct"></div>
+                </div>
+              </div>
+
+              <div id="round_label" class="round-badge"></div>
+              <div id="prompt_label" class="turn-prompt hidden"></div>
+              <div id="left_margin" class="side-vignette"></div>
+              <div id="right_margin" class="side-vignette"></div>
+
+              <div id="mypkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="mypkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="mypkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="mypkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="mypkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="mypkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+              <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
+            </div>
+
+            <div id="controls" class="region">
+              <button id="move_0" class="move"></button>
+              <button id="move_1" class="move"></button>
+              <button id="move_2" class="move"></button>
+              <button id="move_3" class="move"></button>
+              <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
+              <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
+
+              <div id="switch_title" class="switch-title">SWITCH</div>
+              <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+              <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+              <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+              <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+              <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+              <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
+            </div>
+
+            <div id="side" class="region">
+              <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
+              <div id="cond_panel" class="cond-panel">
+                <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
+                <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
+                <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -73,101 +185,6 @@
       class="lb-fact lb-presets"></span>
     <span class="lb-space"></span><span id="lb_online_off" class="lb-fact hidden">联机未开启</span>
   </footer>
-</div>
-
-<!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
-     where Qt places it, in the order Qt stacks them.  The widgets lie in four regions (#actions,
-     #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
-     its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
-     exactly as the window's own; on a phone (the end of client.css) each is a block of its
-     own, and nothing else in the page changes.  The canvas in #bg is the stage of the
-     animations (web/fx.js): it fills the backdrop and is shown only while they are on. -->
-<div id="stage" class="hidden">
-  <div id="window" class="client-root">
-    <div id="actions" class="region">
-      <button id="lobby_button" class="action" title="回到大厅：这一局到此为止">返回大厅</button>
-      <button id="connect_button" class="action hidden">Connect</button>
-      <button id="surrender_button" class="action">Forfeit</button>
-      <button id="rematch_button" class="action" disabled>Rematch</button>
-      <button id="replay_button" class="action" disabled>Replay</button>
-      <button id="load_replay_button" class="action">Load</button>
-      <div id="fx_toggles" class="fx-toggles">
-        <label id="fx_anim" class="check"><input type="checkbox"><span class="box"></span>Animation</label>
-        <label id="fx_sound" class="check"><input type="checkbox"><span class="box"></span>Sound</label>
-        <label id="fx_speed" class="fx-speed">Speed<select><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
-      </div>
-    </div>
-
-    <div id="field" class="region">
-      <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""><canvas id="fxBack" width="600" height="370"></canvas></div>
-
-      <div id="myPivot" class="pivot"><img alt=""></div>
-      <div id="myInfo" class="pkm-info mine">
-        <div id="myPivotBadges" class="pkm-badges hidden"></div>
-        <div id="myPivotCaption" class="field-caption"></div>
-        <div id="myHP" class="hp-group">
-          <div id="myPivotMaxHP" class="hp-track"></div>
-          <div id="myPivotHP" class="hp-bar"></div>
-          <div id="myPivotPct" class="hp-pct"></div>
-        </div>
-      </div>
-
-      <div id="foePivot" class="pivot"><img alt=""></div>
-      <div id="foeInfo" class="pkm-info foe">
-        <div id="foePivotBadges" class="pkm-badges hidden"></div>
-        <div id="foePivotCaption" class="field-caption"></div>
-        <div id="foeHP" class="hp-group">
-          <div id="foePivotMaxHP" class="hp-track"></div>
-          <div id="foePivotHP" class="hp-bar"></div>
-          <div id="foePivotPct" class="hp-pct"></div>
-        </div>
-      </div>
-
-      <div id="round_label" class="round-badge"></div>
-      <div id="prompt_label" class="turn-prompt hidden"></div>
-      <div id="left_margin" class="side-vignette"></div>
-      <div id="right_margin" class="side-vignette"></div>
-
-      <div id="mypkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="mypkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="mypkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="mypkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="mypkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="mypkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_0" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_1" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_2" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_3" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-      <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
-    </div>
-
-    <div id="controls" class="region">
-      <button id="move_0" class="move"></button>
-      <button id="move_1" class="move"></button>
-      <button id="move_2" class="move"></button>
-      <button id="move_3" class="move"></button>
-      <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
-      <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
-
-      <div id="switch_title" class="switch-title">SWITCH</div>
-      <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-      <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-      <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-      <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-      <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-      <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-    </div>
-
-    <div id="side" class="region">
-      <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
-      <div id="cond_panel" class="cond-panel">
-        <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
-        <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
-        <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
-      </div>
-    </div>
-  </div>
 </div>
 
 <div id="modal-root" class="hidden"></div>

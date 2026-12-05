@@ -8,6 +8,7 @@ tested without widgets.  The rest drives Client_UI offscreen.
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
 import os
+import re
 import unittest
 from unittest.mock import patch
 
@@ -179,8 +180,37 @@ class TokenLabelTests(unittest.TestCase):
         client_ui._set_tokens_label(label, [_plain('PAR', 'Paralyzed')], snug=True)
         self.assertFalse(label.isHidden())
         self.assertLess(label.width(), 80)        # shrunk to its one short token
-        self.assertEqual(label.x(), 90)
+        self.assertEqual(label.x(), 86)           # the row of tags begins at the anchor's edge
         self.assertEqual(label.toolTip(), 'Paralyzed')
+
+    def test_each_tag_sits_on_its_own_ground_and_nothing_is_round_the_row(self):
+        """A row of tags (the badges of a Pokémon on the field) is not one grey pill round its tokens: each
+        is on a ground of its own -- a status condition in its colour, the rest on a dark tag -- and the label
+        itself is bare.  What does not fit is elided on one dark pill, the one case with a ground round it."""
+        burnt = ('BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
+        boost = _plain('+2 Atk', 'Atk +2')
+        label = self._pill(90, 250, None)
+        client_ui._set_tokens_label(label, [burnt, boost], snug=True)
+        tag = '<span style="background-color:%s;">&nbsp;%s&nbsp;</span>'
+        self.assertEqual(label.text(), burnt[2] + '&nbsp;&nbsp;' + tag % (client_ui._TAG_GROUND, boost[2]))
+        self.assertEqual(label.toolTip(), 'Burned\nAtk +2')
+        self.assertFalse(bool(label.property('wrapped')))                 # bare
+        self.assertEqual((label.x(), label.width()), (86, 166))
+        # the style sheet: the label's own ground and padding are for what was elided only
+        qss = client_ui._main_window_stylesheet()
+        bare = re.search(r'QLabel#PkmBadges \{(.*?)\}', qss, re.S).group(1)
+        self.assertRegex(bare, r'background-color: transparent;')
+        self.assertRegex(bare, r'border: none;')
+        self.assertRegex(bare, r'padding: 0px;')
+        pill = re.search(r'QLabel#PkmBadges\[wrapped="true"\] \{(.*?)\}', qss, re.S).group(1)
+        self.assertRegex(pill, r'background-color: rgba\(10, 12, 22, 0\.62\);')
+        self.assertRegex(pill, r'padding: 0px 6px;')
+        client_ui._set_tokens_label(label, [_plain('Toxic Spikes ×2') for _ in range(12)], snug=True)
+        self.assertTrue(bool(label.property('wrapped')))                   # elided: the one dark pill
+        self.assertEqual((label.x(), label.width()), (90, 240))
+        self.assertIn('…', label.text())
+        self.assertEqual(label.text().count('<span'), 1)                   # its text has no tag of its own
+        self.assertNotIn('background-color', label.text())
 
     def test_wide_pill_never_passes_its_limit(self):
         label = self._pill(90, 250, None)
@@ -195,7 +225,7 @@ class TokenLabelTests(unittest.TestCase):
     def test_foe_pill_grows_left_instead_of_over_the_vignette(self):
         label = self._pill(350, 224, 518)
         client_ui._set_tokens_label(label, [_plain('PAR')], snug=True)
-        self.assertEqual(label.x(), 350)         # short pill sits right above the name
+        self.assertEqual(label.x(), 346)         # short row of tags sits right above the name
         client_ui._set_tokens_label(label, [_plain('Spikes ×2') for _ in range(8)], snug=True)
         self.assertLess(label.x(), 350)          # no room in the 168px to the right
         self.assertLessEqual(label.x() + label.width(), 518)
@@ -353,6 +383,25 @@ class StatusWidgetsTests(unittest.TestCase):
         st['foe_team']['pivot'] = -1           # fainted, replacement not chosen yet
         ui.update(st, Signal.Switch)
         self.assertTrue(ui.foePivotBadges.isHidden())
+
+    def test_the_badges_are_tags_on_their_own_ground_with_nothing_round_the_row(self):
+        """What is on each Pokémon on the field, as tags: the status condition on its own colour, the stat
+        stage on a dark tag; no pill round the two (TokenLabelTests says the same of the label alone)."""
+        ui = _offline_ui()
+        st = _state()
+        me = st['my_team']['pkms'][0]
+        me['status'], me['stat_lv']['atk'], me['vstatus']['confusion'] = 'brn', 2, 2
+        st['foe_team']['pkms'][0]['status'] = 'psn'
+        ui.update(st, Signal.Move)
+        self.assertEqual(ui.myPivotBadges.text(), client_ui._tokens_html(client_ui._pivot_tokens(me), tagged=True))
+        self.assertEqual(ui.foePivotBadges.text(), client_ui._tokens_html(client_ui._pivot_tokens(st['foe_team']['pkms'][0]), tagged=True))
+        self.assertTrue(ui.myPivotBadges.text().startswith(
+            '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>'))
+        self.assertIn('background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>'
+                      % client_ui._TAG_GROUND, ui.myPivotBadges.text())
+        self.assertEqual(ui.foePivotBadges.text(),
+                         '<span style="background-color:#c88cff; color:#1d0a33; font-weight:700;">&nbsp;PSN&nbsp;</span>')
+        self.assertEqual((bool(ui.myPivotBadges.property('wrapped')), bool(ui.foePivotBadges.property('wrapped'))), (False, False))
 
     def test_replay_prompt_then_back_to_the_live_state(self):
         ui = _make_ui()

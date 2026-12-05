@@ -6,11 +6,11 @@ carries is shown by the player, not by the window -- the lines of the log where 
 HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen -- and when a beat was shown the
 battle is told so (``Client.presented``) and goes on.  A replay saved with beats is played again the same way.
 
-The two boxes under the buttons of the left column (Animation, Sound) and the menu of the speed are here; the
-settings are kept from one visit to the next, and on unless they were switched off.  A window without animations
-to play (the assets have none; online the server sends no beats) shows the box greyed, with why, and leaves the
-choice as it is: what the user wants is kept apart from what the window can play, and nothing is written until
-the user changes something.  Switched off, the window is what it is without animations: the client asks for
+Three small icon buttons under the moves are here -- Animation and Sound, a click switching each, and Speed, a
+click taking the next of 1, 2 and 4 times (one, two or three triangles) -- and the settings are kept from one
+visit to the next, on unless they were switched off.  A window without animations to play (the assets have none;
+online the server sends no beats) shows the buttons greyed, with why, and leaves the choice as it is: what the
+user wants is kept apart from what the window can play, and nothing is written until the user changes something.  Switched off, the window is what it is without animations: the client asks for
 the events one by one again, and a beat being played is shown to its end at once.
 
 The times are asked of a ``clock`` (milliseconds, as ``time.monotonic`` gives them) and the cues are fired by one
@@ -22,7 +22,6 @@ import time
 
 from PyQt5.QtCore import QSettings, Qt, QTimer
 from PyQt5.QtGui import QTextCursor
-from PyQt5.QtWidgets import QCheckBox, QComboBox, QLabel
 
 from data.moves import Moves
 from lib.const import Color
@@ -32,6 +31,7 @@ from ui import fx_plan as plan
 from ui import fx_sound
 from ui import fx_stage
 from ui import fx_store
+from ui.battle_widgets import ICON, icon_button, set_icon
 
 SETTING = ('Pokemon_Battle_Env', 'animation')
 TICK = 10                          # ms: how often the player looks whether a cue is due
@@ -64,45 +64,38 @@ class Player(object):
         self.stage = None             # made when the animations are first switched on
         self.playing = None           # the beat being played
         self.token = None             # which beat the cues that are due belong to
-        self.speed = 1                # how fast the battle is played (the "Speed" menu: 1, 2 or 4)
+        self.speed = 1                # how fast the battle is played (the "Speed" button: 1, 2 or 4)
         self.last = None              # the last state of a battle the window was set to (the weather, the terrain)
         self._due = []                # the cues not fired yet: (when, order, beat, cue)
         self._order = 0
-        self.anim_box = self.sound_box = self.speed_box = self.speed_label = None
+        self.anim_box = self.sound_box = self.speed_box = None
         self.timer = QTimer(ui)
         self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.setInterval(TICK)
         self.timer.timeout.connect(self._tick)
 
-    # ---- the boxes, the menu and their settings ------------------------------------------------------
+    # ---- the icon buttons and their settings --------------------------------------------------------
 
     def bind(self):
-        """The two boxes and the menu of the speed in the left column of the window, as the settings left them."""
+        """The three icon buttons at the right end of the row under the moves (Animation, Sound, Speed),
+        as the settings left them."""
         ui = self.ui
         has = self.store.has()
         self.usable = has and not ui.online
-        self.anim_box = QCheckBox('Animation', ui)
-        self.anim_box.setObjectName('FxAnimation')
-        self.anim_box.setGeometry(10, 588, 100, 22)
-        self.sound_box = QCheckBox('Sound', ui)
-        self.sound_box.setObjectName('FxSound')
-        self.sound_box.setGeometry(10, 610, 100, 22)
-        self.speed_label = QLabel('Speed', ui)
-        self.speed_label.setObjectName('FxSpeedLabel')
-        self.speed_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        # the row of the Sound box: the row of Animation has not the room next to its name on every font
-        self.speed_label.setGeometry(118, 612, 40, 20)
-        self.speed_box = QComboBox(ui)
-        self.speed_box.setObjectName('FxSpeed')
-        self.speed_box.addItems(['%d×' % one for one in plan.SPEEDS])
-        self.speed_box.setGeometry(160, 609, 70, 24)
-        for widget in (self.anim_box, self.sound_box, self.speed_label, self.speed_box):
+        x0 = 600 - 3 * ICON - 2 * 6       # the row ends with the moves' right edge
+        self.anim_box = icon_button('FxAnimation', 'sparkle', ui)
+        self.anim_box.setCheckable(True)
+        self.anim_box.move(x0, 598)
+        self.sound_box = icon_button('FxSound', 'sound', ui)
+        self.sound_box.setCheckable(True)
+        self.sound_box.move(x0 + ICON + 6, 598)
+        self.speed_box = icon_button('FxSpeed', 'speed1', ui)
+        self.speed_box.move(x0 + 2 * (ICON + 6), 598)
+        for widget in (self.anim_box, self.sound_box, self.speed_box):
             widget.setVisible(has)
         self.anim_box.toggled.connect(self.set)
         self.sound_box.toggled.connect(self.set_sound)
-        self.speed_box.activated.connect(lambda index: self.set_speed(plan.SPEEDS[index] if 0 <= index < len(plan.SPEEDS) else 1))
-        self.speed_label.setToolTip('How fast the battle is played with its animations.')
-        self.speed_box.setToolTip('How fast the battle is played with its animations.')
+        self.speed_box.clicked.connect(self.cycle_speed)
         self.sound_on = self.settings.value('sound', True, type=bool)
         speed = self.settings.value('speed', 1, type=int)
         self.speed = speed if speed in plan.SPEEDS else 1
@@ -133,16 +126,25 @@ class Player(object):
             box.setChecked(checked)
             box.setEnabled(enabled)
             box.blockSignals(False)
-        self.speed_box.setCurrentIndex(plan.SPEEDS.index(self.speed))
+        set_icon(self.speed_box, 'speed%d' % self.speed)
         self.speed_box.setEnabled(live)
-        self.speed_label.setEnabled(live)
+        self.speed_box.setToolTip('Speed %d×. Click for %d×. How fast the battle is played with its animations.'
+                                  % (self.speed, self.next_speed()))
+
+    def next_speed(self):
+        """What a click on the Speed button plays the battle at."""
+        return plan.SPEEDS[(plan.SPEEDS.index(self.speed) + 1) % len(plan.SPEEDS)]
+
+    def cycle_speed(self, checked=False):
+        """The Speed button was clicked: the next of the speeds (1, 2, 4, then 1 again)."""
+        self.set_speed(self.next_speed())
 
     # ---- on, off, sound, speed -------------------------------------------------------------------------
 
     def set(self, on):
-        """The Animation box: whether the user wants the battle animated.  What is wanted is kept apart from what
+        """The Animation button: whether the user wants the battle animated.  What is wanted is kept apart from what
         is done with it here -- a window where the animations cannot run (online; the assets have none) shows the
-        box greyed and leaves the choice as it is for a window where they can.  (The choice used to be stored as
+        button greyed and leaves the choice as it is for a window where they can.  (The choice used to be stored as
         off by such a window, and the battles against the computer began without animations.)"""
         on = bool(on)
         if on == self.wanted:
@@ -182,6 +184,7 @@ class Player(object):
         self._show()
 
     def set_sound(self, on):
+        """The Sound button: whether the sounds that go with the animations are played."""
         self.sound_on = bool(on)
         self.sound.on = self.on and self.sound_on
         self._save()
@@ -189,7 +192,7 @@ class Player(object):
 
     def set_speed(self, speed):
         """How fast the battle is played (1, 2 or 4): the beat being played goes on as it began, the next ones
-        faster."""
+        faster.  The button is told to show the new speed."""
         self.speed = speed if speed in plan.SPEEDS else 1
         if self.stage is not None:
             self.stage.speed = self.speed
@@ -275,7 +278,7 @@ class Player(object):
         """The beat being played is over now: what it had not shown yet is shown at once (its lines; the field is
         set to the state the battle had at its end), and the battle is not told of it.  The beat of a replay is gone
         on with (the window shows the next snapshot), so that nothing leaves a replay standing still: a message of
-        the battle that comes while it is shown, the Animation box switched off.  Not so with ``stay``: the replay
+        the battle that comes while it is shown, the Animation button switched off.  Not so with ``stay``: the replay
         is being stopped, or another beat takes the place of this one."""
         playing = self.playing
         if playing is None:

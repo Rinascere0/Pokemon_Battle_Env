@@ -10,8 +10,11 @@
      runs the check of the team on the server.  The quick area of the sidebar is only a view on
      it: what is chosen there is written into the dialog, and it is drawn again whenever the
      dialog says it changed;
-   * the battle window (battle.js), as it is: the lobby is hidden while a battle is on and is
-     back when its button 返回大厅 is pressed;
+   * the battle window (battle.js), as it is, on the third page of the main area (#stage) while a
+     battle or a replay is on: the lobby stays -- its sidebar, its other pages -- and the row of the
+     navigation that stands for that page has a cross that closes the window (``leave``, app.js).
+     The page is shown by ``gone`` and the window stays until it is closed; a battle that is over
+     does not keep another from being started over it (``finished``, app.js says which is over);
    * the entries of the client (net.js): start_local_battle (against the computer),
      connect_to_server (online, once the login was given) and the replay window.  They are
      reached through ``start(mode, setup)`` of app.js, which ends by ``gone``, ``back`` or
@@ -27,7 +30,7 @@
 
   // ---- ui/lobby.py's constants and wording -------------------------------------------------
 
-  var PAGES = {'home': ['大厅', 'LOBBY'], 'center': ['对战中心', 'BATTLE CENTER']};   // page: [name, small caption]
+  var PAGES = {'home': ['大厅', 'LOBBY'], 'center': ['对战中心', 'BATTLE CENTER'], 'battle': ['对战', 'BATTLE']};   // page: [name, small caption]
   var MODES = {'pve': '人机 PVE', 'pvp': '联机 PVP'};                // against the computer, online
   var START_TEXT = {'pve': '开始对战', 'pvp': '进入联机'};             // the Start of the quick area
   var MODE_TIPS = {
@@ -194,28 +197,36 @@
   function pressed(button, on) {
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
+  // the cross at the right end of a row of the navigation: it closes the window the page holds
+  function close_mark() {
+    return '<span class="lb-close" role="button" aria-label="关闭">' + icon('cross', 12) + '</span>';
+  }
 
-  // open({config, start}): draw the lobby in #lobby around the set-up built into its battle
-  // centre.  ``start(mode, setup)`` opens what the lobby starts: '1' a battle against the
-  // computer from ``setup``, '2' online with its team, '3' the replay window (``setup`` null).
-  // It ends by one of what is handed back:
-  //   gone()            the window is up: the lobby is out of sight until 返回大厅
-  //   back()            no window was opened (the login cancelled), or the window was closed: the lobby is back
+  // open({config, start, leave, finished, resized}): draw the lobby in #lobby around the set-up
+  // built into its battle centre.  ``start(mode, setup)`` opens what the lobby starts: '1' a battle
+  // against the computer from ``setup``, '2' online with its team, '3' the replay window (``setup``
+  // null).  ``leave()`` closes the window on the battle page (the cross of its row in the
+  // navigation).  ``finished()`` says whether the window on that page is over, so that another battle
+  // may be started over it.  ``resized()`` is told when the page of the window is shown or the room
+  // it has changed (app.js scales the window to that room).  ``start`` ends by what is handed back:
+  //   gone(kind)        the window is up on the lobby's page: 'battle' or 'replay'
+  //   back()            no window was opened (the login cancelled), or the window was closed: a battle may be started again
   //   failed(error)     the battle could not be started: the lobby is back, the reason in the quick area
   var L = PBE.lobby;
 
   function open(options) {
     var config = options.config || {};
-    var host = byId('lobby'), stage = byId('stage');
+    var host = byId('lobby');
     var tier_select = byId('lb_tier'), team = byId('lb_team'), chip_box = byId('lb_chips');
     var start = byId('lb_start'), rail = byId('lb_rail'), collapse = byId('lb_collapse');
     var pve = byId('lb_pve'), pvp = byId('lb_pvp');
-    var nav = {'home': byId('lb_home'), 'center': byId('lb_center'), 'replay': byId('lb_replay')};
-    var pages = {'home': byId('lb_page_home'), 'center': byId('lb_page_center')};
+    var nav = {'home': byId('lb_home'), 'center': byId('lb_center'), 'replay': byId('lb_replay'), 'battle': byId('lb_battle')};
+    var pages = {'home': byId('lb_page_home'), 'center': byId('lb_page_center'), 'battle': byId('stage')};
     var title = byId('lb_title'), eyebrow = byId('lb_eyebrow');
     var online = !!config.game;                     // /api/config: the server it comes from has a game server
-    // launch_state: 'idle' | 'starting' | 'in_battle' | 'failed'
-    var the = {page: 'home', collapsed: false, mode: 'pve', launch: 'idle', error: ''};
+    // launch_state: 'idle' | 'starting' | 'in_battle' | 'failed'; `kind`: what the battle page holds
+    // while a window is on ('battle' or 'replay'), null when none is
+    var the = {page: 'home', collapsed: false, mode: 'pve', launch: 'idle', error: '', kind: null};
     var setup = null;
 
     (config.tiers || []).forEach(function (one) { option(tier_select, one.name, 'Gen 7 ' + one.label); });
@@ -227,7 +238,13 @@
     byId('lb_more').innerHTML = '更多对战设置' + icon('chevron_right', 14);
     nav.home.innerHTML = icon('home') + '<span class="lb-text">大厅</span>';
     nav.center.innerHTML = icon('battle') + '<span class="lb-text">对战中心</span>';
-    nav.replay.innerHTML = icon('replay') + '<span class="lb-text">回放</span>';
+    nav.replay.innerHTML = icon('replay') + '<span class="lb-text">回放</span>' + close_mark();
+    // the row of the battle page: on show while a battle is, with the cross that closes the window
+    nav.battle.innerHTML = icon('battle') + '<span class="lb-text">对战</span>' + close_mark();
+    nav.battle.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave(); };
+    nav.replay.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave(); };
+    U.setTip(nav.battle.querySelector('.lb-close'), '结束这一局，回到大厅');
+    U.setTip(nav.replay.querySelector('.lb-close'), '关掉回放');
     rail.innerHTML = icon('bolt');
     U.setTip(rail, '快捷对战：展开侧栏');
     U.setTip(pve, L.MODE_TIPS.pve);
@@ -246,7 +263,8 @@
     // ---- pages and the sidebar ------------------------------------------------------------
 
     function show_page(page) {
-      // show_page: 'home' (the lobby) or 'center' (the battle centre)
+      // show_page: 'home' (the lobby), 'center' (the battle centre) or 'battle' (the battle window, a
+      // battle or the replay: the row of the navigation that stands for it is the one marked)
       if (!L.PAGES[page]) throw new Error('no such page: ' + page);
       the.page = page;
       Object.keys(pages).forEach(function (name) { pages[name].classList.toggle('hidden', name !== page); });
@@ -254,7 +272,10 @@
       eyebrow.textContent = L.PAGES[page][1];
       pressed(nav.home, page === 'home');
       pressed(nav.center, page === 'center');
+      pressed(nav.battle, page === 'battle' && the.kind === 'battle');
+      pressed(nav.replay, page === 'battle' && the.kind === 'replay');
       host.setAttribute('data-page', page);
+      if (page === 'battle' && options.resized) options.resized();     // the window is scaled to the room its page has
     }
 
     function fold_sidebar(flag) {
@@ -273,6 +294,7 @@
       // the storage is written here and only here, so a page that is opened and closed writes nothing.
       fold_sidebar(flag);
       remember('sidebar', the.collapsed);
+      if (the.page === 'battle' && options.resized) options.resized();   // the page of the window is wider or narrower
     }
 
     function set_mode(mode) {
@@ -301,11 +323,23 @@
       });
     }
 
+    // the window on the battle page is over and its line to the game server closed (app.js says so):
+    // another battle may be started over it
+    function finished() {
+      return the.launch === 'in_battle' && !!options.finished && options.finished();
+    }
+
+    // the cross of a row of the navigation: the window on the battle page is closed (app.js
+    // leave_battle), and the lobby is on its own page again
+    function leave() {
+      if (options.leave) options.leave();
+    }
+
     function draw() {
       // _refresh_quick: the set-up changed, or the quick area is to be drawn: it shows the dialog as it is
       if (!setup) return;                       // the dialog says it changed while it is still being built: drawn once it is
       var v = L.view(setup.state(), {mode: the.mode, error: the.error, config: config,
-                                     mayStart: the.launch === 'idle' || the.launch === 'failed'});
+                                     mayStart: the.launch === 'idle' || the.launch === 'failed' || finished()});
       if (tier_select.value !== v.tier) tier_select.value = v.tier;     // shown only: the dialog is not told again
       fill_menu(v.rows);
       team.value = v.on;                                                // not among the rows: nothing is shown, as a combo box shows nothing
@@ -338,8 +372,9 @@
 
     function go(held) {
       // Start was pressed (in the battle centre; the quick area's comes here through submit):
-      // a battle from what the dialog holds, online or against the computer.  One at a time.
-      if (the.launch === 'starting' || the.launch === 'in_battle') {
+      // a battle from what the dialog holds, online or against the computer.  One at a time: a battle
+      // that is not over keeps another from being started (one that is over is closed for it, app.js).
+      if (the.launch === 'starting' || (the.launch === 'in_battle' && !finished())) {
         setup.rearm();
         return;
       }
@@ -350,8 +385,13 @@
     }
 
     function open_replay() {
-      // open_replay: the replay window; the lobby is back when 返回大厅 is pressed
-      if (the.launch === 'starting' || the.launch === 'in_battle') return;
+      // open_replay: the replay window on the battle page; the row of the replay stands for it.  It is
+      // not opened over a battle that is not over (one that is over is closed for it, app.js).
+      if (the.launch === 'starting' || (the.launch === 'in_battle' && !finished())) return;
+      if (the.launch === 'in_battle' && the.kind === 'replay') {      // it is on the page already
+        show_page('battle');
+        return;
+      }
       the.error = '';
       the.launch = 'starting';
       draw();
@@ -378,6 +418,7 @@
     nav.home.onclick = function () { show_page('home'); };
     nav.center.onclick = function () { show_page('center'); };
     nav.replay.onclick = open_replay;
+    nav.battle.onclick = function () { show_page('battle'); };        // the page of the window, on whichever page one is
 
     fold_sidebar(setting('sidebar') === true);          // as it was left: read, not written
     show_page('home');
@@ -394,14 +435,30 @@
       setup: function () { return setup; },
       // where the quick area may be reached again
       show: function () {
-        stage.classList.add('hidden');
-        host.classList.remove('hidden');
+        // the window on the battle page was closed (app.js leave_battle): the lobby's own page is
+        // shown, and the row of the battle is gone
+        the.kind = null;
+        nav.battle.classList.add('hidden');
+        nav.battle.disabled = true;
+        show_page('home');
         doc.title = 'Pokémon Battle Env';
       },
-      gone: function () {
-        // the window is up (app.js hides the lobby with it): a battle is on
+      gone: function (kind) {
+        // the window is up on the lobby's page (app.js): a battle is on, or the replay is shown
         the.launch = 'in_battle';
+        the.kind = kind === 'replay' ? 'replay' : 'battle';
+        nav.battle.classList.toggle('hidden', the.kind !== 'battle');
+        nav.battle.disabled = the.kind !== 'battle';
         draw();
+        show_page('battle');
+      },
+      over: function () {
+        // the battle on the page is over (app.js, ClientUI.on_over): the set-up may be handed out again,
+        // and Start says so -- only where the window really is over (online, a rematch may still be asked for)
+        if (finished()) {
+          setup.rearm();
+          draw();
+        }
       },
       back: function () {
         // _battle_closed: no window was opened, or the one that was is closed.  The set-up is as
@@ -424,6 +481,7 @@
       layout: function (compact) {
         // fit() laid the page out another way: on a phone the quick area is above, not on the left
         byId('lb_home_hint').textContent = compact ? L.HOME_HINT_PHONE : L.HOME_HINT;
+        if (options.resized) options.resized();
       },
     };
   }

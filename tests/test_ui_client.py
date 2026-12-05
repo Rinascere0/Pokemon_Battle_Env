@@ -20,9 +20,10 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QObject, pyqtSignal, qInstallMessageHandler
-from PyQt5.QtGui import QFontMetrics
+from PyQt5.QtCore import QEvent, QObject, pyqtSignal, qInstallMessageHandler, Qt
+from PyQt5.QtGui import QFont, QFontMetrics
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
 from lib import const
@@ -494,6 +495,102 @@ class WindowPlacementTests(unittest.TestCase):
         screen = QApplication.primaryScreen()
         self.assertEqual(ui.pos(), screen.availableGeometry().center() - ui.rect().center())
         self.assertEqual(ui.size(), ui.minimumSize())        # it is still a fixed-size window
+
+
+class BattleControlsTests(unittest.TestCase):
+    """How the battle window is laid out since its menu went into a drawer at the right edge
+    (ui/battle_widgets.py): the moves fill the lower left, one row is under them, and the drawer shows the
+    menu when the pointer is on its tab and keeps it there while the tab is clicked.  The animation buttons
+    alone are in tests/test_ui_fx.py."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _window(self, online=True):
+        # ask_setup=False: a window against the computer asks for its set-up otherwise, and that is the real
+        # dialog (it keeps its choice where the player's own is); the places asked of here need none
+        with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+            ui = Client_UI(FakeClient(), 0, online=online, ask_setup=False)
+        self.addCleanup(ui.close)
+        self.addCleanup(self.app.processEvents)
+        return ui
+
+    @staticmethod
+    def _rects(widgets):
+        return [widget.geometry().getRect() for widget in widgets]
+
+    def _pointer(self, drawer, on):
+        """The pointer comes onto the drawer's tab, or leaves the drawer: Qt tells it to every widget from
+        the one under the pointer up to where the pointer came from or goes."""
+        for widget in (drawer, drawer.handle):
+            QApplication.sendEvent(widget, QEvent(QEvent.Enter if on else QEvent.Leave))
+
+    def test_the_moves_fill_the_lower_left_and_one_row_is_under_them(self):
+        """The moves are two columns as wide as the field above them (the column of buttons that stood at
+        the left of the window is in the drawer now); under them Mega and Z-Move at the left and the three
+        icon buttons at the right end of the row; the row of switches under that."""
+        ui = self._window(online=False)
+        self.assertEqual(self._rects(ui.moves), [(10, 382, 289, 98), (311, 382, 289, 98), (10, 490, 289, 98), (311, 490, 289, 98)])
+        last = ui.moves[3].geometry()
+        self.assertEqual(last.right(), ui.bg.geometry().right())           # as wide as the field above them
+        self.assertEqual([(ui.mega.x(), ui.mega.y()), (ui.z_move.x(), ui.z_move.y())], [(16, 598), (126, 598)])
+        buttons = (ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box)
+        self.assertEqual(self._rects(buttons), [(510, 598, 26, 26), (542, 598, 26, 26), (574, 598, 26, 26)])
+        self.assertEqual(buttons[2].geometry().right(), last.right())      # the row ends with the moves
+        self.assertEqual((ui.label.objectName(), self._rects((ui.label, ui.pkm_switch[0]))), ('SwitchTitle', [(18, 636, 96, 44), (108, 632, 156, 62)]))
+
+    def test_the_switch_title_is_written_in_the_font_of_the_window(self):
+        """SWITCH is a small letter-spaced caption in the window's own font, as its other captions are (it
+        was in a display face of its own)."""
+        ui = self._window(online=False)
+        font = ui.label.font()
+        self.assertEqual(ui.label.text(), 'SWITCH')
+        self.assertEqual((font.family(), font.pointSize(), font.weight(), font.letterSpacingType()),
+                         (client_ui._ui_font_family(), 10, QFont.Bold, QFont.AbsoluteSpacing))
+        self.assertAlmostEqual(font.letterSpacing(), 1.4, places=1)
+
+    def test_the_menu_of_the_battle_is_in_a_drawer_at_the_right_edge(self):
+        ui = self._window()                              # online: Connect is the first of the five buttons
+        drawer, log = ui.drawer, ui.log
+        self.assertEqual([button.objectName() for button in drawer.buttons()],
+                         ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn', 'LoadReplayBtn'])
+        whole, tab = (612, 12, 506, 524), (1112, 316, 18, 88)
+        # shut: the tab alone, upright in the middle of the right edge; the buttons out of sight
+        self.assertEqual((drawer.geometry().getRect(), drawer.shown, drawer.pinned, drawer.panel.isHidden()), (tab, False, False, True))
+        self.assertEqual([button.isVisible() for button in drawer.buttons()], [False] * 5)
+        self.assertEqual(log.geometry().getRect(), whole)
+        # the pointer on the tab: the menu lies over the right part of the log; nothing gives way
+        self._pointer(drawer, True)
+        self.assertEqual((drawer.shown, drawer.geometry().getRect(), drawer.panel.geometry().getRect()), (True, (956, 249, 174, 223), (0, 0, 156, 223)))
+        self.assertEqual([button.text() for button in drawer.buttons() if button.isVisible()], ['Connect', 'Forfeit', 'Rematch', 'Replay', 'Load'])
+        self.assertEqual(log.geometry().getRect(), whole)
+        # the pointer gone: after a moment the tab is alone again
+        self._pointer(drawer, False)
+        QTest.qWait(drawer.LEAVE_MS + 60)
+        self.assertEqual((drawer.shown, drawer.geometry().getRect()), (False, tab))
+        # a click on the tab while the menu is shown pins it: the log and the conditions give it room
+        self._pointer(drawer, True)
+        QTest.mouseClick(drawer.handle, Qt.LeftButton)
+        self.assertEqual((drawer.pinned, drawer.shown, drawer.handle.toolTip()), (True, True, 'Battle menu: pinned. Click to unpin.'))
+        self.assertEqual((log.geometry().getRect(), ui.cond_panel.geometry().getRect()), ((612, 12, 332, 524), (612, 544, 332, 78)))
+        self.assertEqual(self._rects((ui.cond_field, ui.cond_my, ui.cond_foe)), [(62, 3, 258, 22), (62, 27, 258, 22), (62, 51, 258, 22)])
+        # it stays with the pointer gone...
+        self._pointer(drawer, False)
+        QTest.qWait(drawer.LEAVE_MS + 60)
+        self.assertEqual((drawer.pinned, drawer.shown), (True, True))
+        # ... until the tab is clicked again: the log has its width back at once, and the menu goes once the pointer is
+        QTest.mouseClick(drawer.handle, Qt.LeftButton)
+        self.assertEqual((drawer.pinned, drawer.shown, drawer.handle.toolTip(), log.geometry().getRect()), (False, True, 'Battle menu', whole))
+        QTest.qWait(drawer.LEAVE_MS + 60)
+        self.assertEqual((drawer.shown, drawer.geometry().getRect()), (False, tab))
+
+    def test_a_window_that_is_not_online_has_no_connect_in_the_drawer(self):
+        ui = self._window(online=False)
+        drawer = ui.drawer
+        drawer._show()
+        self.assertEqual([button.text() for button in drawer.buttons() if button.isVisible()], ['Forfeit', 'Rematch', 'Replay', 'Load'])
+        self.assertEqual(drawer.geometry().getRect(), (956, 268, 174, 184))
 
 
 if __name__ == '__main__':
