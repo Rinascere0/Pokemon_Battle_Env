@@ -121,6 +121,7 @@
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
+| 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -753,6 +754,18 @@
 - 验证：2026-12-03 在架构重构阶段 3a 的分支上读代码；用例 `tests/test_engine_legal.py` 的 `test_why_it_may_not_be_switched_out` 守着现状（我方飞行属性、对方带 Arena Trap：困住；对方带 Arena Trap 且是飞行属性或被电磁飘浮浮起来：不困）。没有写修复后的复现。
 - 级别：P3（规则错误，和第 51 条同类；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 把这条规则搬进 `engine/legality.py` 时读代码发现。
+
+### 124. Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数
+
+- 症状：带 Air Lock 或 Cloud Nine 的宝可梦在场时，天气的效果照常生效（雨里水招的威力、沙暴掉血、日光下的速度……）。它下场时倒会减一次计数。
+- 位置：`main/env.py` 的 `set_air_lock(flag)` 给 `air_lock` 加减计数，计数大于 0 时把 `weather` 置空；只有 `engine/mon.py` 的 `set_ability` 在特性换进、换出这两个名字时调它（Role Play、Entrainment 这类换特性的招式调 `set_ability`），`switch()` 只在带这两个特性之一的宝可梦下场时 `set_air_lock(-1)`，上场时没有一处 `set_air_lock(1)`。所以计数只会是 0 或负数，`weather` 从来不会因为它们被置空。
+- 规则：Air Lock、Cloud Nine 在场时所有天气的效果都被消除（天气本身还在，计时照走）；它下场后天气的效果恢复。
+- 影响：预置队伍里 15 套带着这两个特性之一的宝可梦（按 500 套数）。对上的对局里，本该没有的天气效果照常算。
+- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](plans/INFORMATION_CONTRACT.md) 第 4 节）。
+- 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。
+- 验证：读代码（2026-12-04）。复现：`tests/test_engine_turn.py` 的 `AFieldAsTold.test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one` 里，Pelipper（Drizzle）对 Rayquaza（Air Lock）首发之后，场地上 `weather` 仍是 `'RainDance'`、`air_lock` 是 0；那个用例是手工 `set_air_lock(1)` 才走到"背后有天气"的场面。
+- 级别：P3（规则错误，15 套队伍会见）。
+- 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
 
 ## 三、AI
 

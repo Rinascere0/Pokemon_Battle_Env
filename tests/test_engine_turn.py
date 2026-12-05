@@ -1233,6 +1233,310 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         self.assertLessEqual(in_a_turn, 10)
 
 
+def _reached(roots):
+    """Every plain container reachable from ``roots`` -- through containers and the ``__dict__`` of the objects that
+    have one -- by ``id``."""
+    out, stack = {}, list(roots)
+    while stack:
+        x = stack.pop()
+        kind = type(x)
+        if kind is dict:
+            items = list(x.keys()) + list(x.values())
+        elif kind in (list, tuple, set, frozenset):
+            items = list(x)
+        else:
+            state = getattr(x, '__dict__', None)
+            items = [state] if type(state) is dict else []
+        if kind in (dict, list, tuple, set, frozenset):
+            if id(x) in out:
+                continue
+            out[id(x)] = x
+        stack.extend(items)
+    return out
+
+
+def assert_the_side(test, side, twin, where):
+    """``side`` (of ``side_of``) is what ``twin`` -- the same seat's side in a copy of the whole battle -- is: the seat's
+    values, and of every Pokemon every attribute: the same value; what is one object in the copy one object in the side;
+    what the copy shares with the battle (the dex's and the move table's) the same object; a Pokemon of the copy's side
+    the side's own Pokemon; a Pokemon of the copy's other side -- the one that traps it, the one in an entry of
+    ``future``, one put on it beyond the shape -- nothing in the side."""
+    test.assertEqual((side.name, side.pid, side.pivot, side.alive, side.mega),
+                     (twin.name, twin.pid, twin.pivot, twin.alive, twin.mega), where)
+    test.assertEqual(len(side.pkms), len(twin.pkms), where)
+    pairs = dict((id(pkm), mine) for pkm, mine in zip(twin.pkms, side.pkms))
+    seen = {}
+
+    def same(mine, its, place):
+        if its is None or type(its) in (str, bytes, int, float, bool, complex):
+            test.assertEqual(mine, its, '%s: %s' % (where, place))
+        elif isinstance(its, Pokemon):
+            if id(its) in pairs:
+                test.assertIs(mine, pairs[id(its)], '%s: %s is one of the side, not another copy' % (where, place))
+            else:
+                test.assertIsNone(mine, '%s: %s names a Pokemon of the other side' % (where, place))
+        elif type(its) in (dict, list, tuple, set, frozenset):
+            test.assertIs(type(mine), type(its), '%s: %s' % (where, place))
+            if id(its) in seen:
+                test.assertIs(mine, seen[id(its)], '%s: %s is one object in the copy and two in the side' % (where, place))
+            else:
+                seen[id(its)] = mine
+                test.assertEqual(len(mine), len(its), '%s: %s' % (where, place))
+                if type(its) is dict:
+                    for (key, value), (told, theirs) in zip(mine.items(), its.items()):
+                        same(key, told, place + ', a key')
+                        same(value, theirs, '%s[%r]' % (place, told))
+                else:
+                    for a, b in zip(mine, its):
+                        same(a, b, place)
+        else:
+            test.assertIs(mine, its, '%s: %s' % (where, place))
+
+    for mine, its in zip(side.pkms, twin.pkms):
+        test.assertEqual(set(vars(mine)), set(vars(its)), where)
+        for name in vars(its):
+            if name in turn_mod.MON_TABLE:
+                test.assertIs(vars(mine)[name], vars(its)[name], '%s: %s is the dex\'s, shared' % (where, name))
+            else:
+                same(vars(mine)[name], vars(its)[name], 'Pokemon %d.%s' % (its.pid, name))
+
+
+DRIZZLER = _sheet('Pelipper', 'Leftovers', 'Drizzle', ['Splash', 'Protect', 'Rest', 'Toxic'])
+LOCKJAW = _sheet('Rayquaza', 'Leftovers', 'Air Lock', ['Splash', 'Protect', 'Rest', 'Toxic'])
+
+
+class TheSideOfASeat(unittest.TestCase):
+    """``side_of``: a seat's own side as the engine copies one, without a battle around it -- what the strategy AI makes
+    the world of a decision of (stage 3).  At every stop of the battles of the battery it is held against the same seat's
+    side in a copy of the whole battle (``assert_the_side``); it shares no container with the battle but the dex's and
+    the move table's; and there is no battle on it."""
+
+    @quiet
+    def test_at_every_stop_it_is_the_side_of_a_copy_and_of_nothing_else(self):
+        stops, kinds, rare = 0, set(), dict(inside=0, base_info=0, future=0, other=0, z=0, mega=0)
+        for sheet_a, sheet_b, moves, kind, steady in BATTERY:
+            flow = _battle(sheet_a, sheet_b).flow
+            if steady:
+                flow.env.rng = Steady()
+            plan = _Showy(moves, kind)
+            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops, request = stops + 1, flow.pending
+                self._the_sides(flow, '%s, stop %d' % (where, stops))
+                kinds.add(request.kind)
+                rare['inside'] += flow._switch is not None
+                rare['base_info'] += any('base_info' in vars(pkm) for player in flow.players for pkm in player.pkms)
+                rare['future'] += any(pkm.future for player in flow.players for pkm in player.pkms)
+                rare['other'] += any(pkm.next_move is not None
+                                     and not any(pkm.next_move is own for own in pkm.move_infos)
+                                     for player in flow.players for pkm in player.pkms)
+                _submit(flow, plan)
+            if flow.done:
+                self._the_sides(flow, '%s, the battle over' % where)
+        self.assertGreaterEqual(stops, 300)
+        self.assertEqual(kinds, {LEAD, TURN, REPLACE, IN_TURN})
+        self.assertGreaterEqual(rare['inside'], 10)
+        self.assertGreaterEqual(rare['base_info'], 20)
+        self.assertGreaterEqual(rare['future'], 20)
+        self.assertGreaterEqual(rare['other'], 5)
+
+    def _the_sides(self, flow, where):
+        """Both seats' sides are the sides of a copy of the battle; the battle did not move; nothing of the battle is in
+        a side but the data tables; and playing on a side's copies moves nothing of the battle."""
+        before = _picture(flow)
+        other = flow.clone()
+        tables = _reached([table for player in flow.players for pkm in player.pkms
+                           for table in (pkm.sp, pkm.base_attr) + tuple(pkm.move_infos)])
+        battle = _reached([state for player in flow.players
+                           for state in [vars(player)] + [vars(pkm) for pkm in player.pkms]] + [vars(flow.env)])
+        for seat in (0, 1):
+            side = turn_mod.side_of(flow.players[seat])
+            assert_the_side(self, side, other.players[seat], '%s, seat %d' % (where, seat))
+            self.assertEqual(set(vars(side)), {'name', 'pid', 'pivot', 'alive', 'mega', 'pkms'}, where)
+            mine = _reached([vars(side)] + [vars(pkm) for pkm in side.pkms])
+            self.assertFalse(set(mine) & set(battle) - set(tables),
+                             '%s, seat %d: a container of the battle is in the side' % (where, seat))
+            side.pivot, side.alive[0], side.pkms[0].HP = 3, False, 1      # the world goes its own way ...
+            with self.assertRaises(AttributeError):
+                side.env                                                # ... and there is no battle to reach
+        self.assertEqual(_picture(flow), before, where)
+
+    @quiet
+    def test_what_names_a_pokemon_of_the_other_side_is_cut(self):
+        """Future Sight aimed at the first Magikarp and two living Pokemon trapped by the foe's pivot (by hand, as in the
+        test of the copy: no move of the table traps in the engine).  The side keeps the aim and the trap -- the move that
+        holds and the count of it -- and not the Pokemon: the one that traps is nothing in the side, so a world made of it
+        ends the trap, until the maker of the world points it at that world's foe: then the engine holds the trap as it
+        does in the battle."""
+        from ai.smart_ai.sim import (Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player, link_traps,
+                                     replay_turn, simulated_battle)
+        flow = _battle(SEER, FODDER).flow
+        _reach(flow, Plan({0: ['Future Sight', 'Splash'], 1: ['Splash']}), TURN, 1)
+        me, aimed = flow.players[0].get_pivot(), flow.players[1].pkms[0]
+        foe, bench = flow.players[1].get_pivot(), flow.players[1].pkms[2]
+        self.assertTrue(aimed.future)
+        me.next_move = me.move_infos[2]                          # Psychic: what the engine reads of the one that traps
+        for trapped in (foe, bench):
+            self.assertTrue(add_vstate(flow.log, trapped, flow.env, flow.players, 'partiallytrapped', user=me))
+        side = turn_mod.side_of(flow.players[1])
+        held = [(pkm.trap_move, pkm.vstatus['partiallytrapped']) for pkm in side.pkms if pkm.trap_move is not None]
+        self.assertEqual(held, [(pkm.trap_move, pkm.vstatus['partiallytrapped'])
+                                for pkm in flow.players[1].pkms if pkm.trap_move is not None])
+        self.assertEqual(len(held), 2)
+        self.assertTrue(all(pkm.trap_user is None for pkm in side.pkms))     # the one that traps: not in the side
+        self.assertEqual(side.pkms[0].future, [{'Future Sight': dict([(round, 2), (None, None)])}])   # the aim stays, the one that aims is cut
+
+        def pointed(link):
+            """One turn of a world made of the side (and of a copy of the trapper's): is the trap still held?"""
+            with Sandbox() as box:
+                box.rng = SeqRandom(0.3)
+                sim = SimGame()
+                field = clone_env(flow.env, box)
+                mine = clone_player(side, field, sim.log, sim)                    # the trapped side, as the AI is given it
+                theirs = clone_player(flow.players[0], field, sim.log, sim)       # the trapper's: copied as a copy of a battle would
+                seats = by_pid(theirs, mine)
+                if link:
+                    link_traps(seats)
+                a, b = mine.get_pivot(), theirs.get_pivot()
+                if link:
+                    self.assertIs(a.trap_user, b)
+                    self.assertIs(mine.pkms[bench.pkm_id].trap_user, b)
+                hp = a.HP
+                battle = simulated_battle(sim, field, seats)
+                over = replay_turn(battle, {0: {'type': ActionType.Common, 'item': b.move_infos[1]},      # Slack Off
+                                            1: {'type': ActionType.Common, 'item': a.move_infos[0]}}, {})    # Splash
+                self.assertFalse(over)
+                return a, hp
+
+        a, hp = pointed(True)
+        self.assertEqual(a.vstatus['partiallytrapped'], foe.vstatus['partiallytrapped'] - 1)   # held: one turn less of it
+        self.assertLess(a.HP, hp)                                        # ... and it paid an eighth for it at the end
+        a, hp = pointed(False)
+        self.assertEqual((a.vstatus['partiallytrapped'], a.trap_move, a.HP), (0, None, hp))   # nobody it names: the trap ends
+
+    @quiet
+    def test_with_what_is_put_beyond_the_shape(self):
+        """What is put on a Pokemon beyond its shape is copied by the walk, as a copy of a battle copies it: a list two
+        names of one Pokemon share is one object in the side too, this side's own entry of the dex is shared, and what
+        is another side's -- its entry of the dex, a list of its Pokemon's -- is copied, equal and nobody else's; and a
+        Pokemon of the other side in it -- as a key or as a value -- is cut, where a copy of the whole battle has that
+        side's copy there."""
+        flow = _battle(TURNER, FODDER).flow
+        _reach(flow, Plan({0: ['U-turn'], 1: ['Splash']}), IN_TURN)
+        me, foe = flow.players[0].get_pivot(), flow.players[1].pkms[0]
+        me.first = me.second = ['shared']
+        me.tags = {foe: 'the foe', 'own': me}
+        me.my_dex, me.the_dex, me.their_types = me.sp, foe.sp, foe.attr
+        side = turn_mod.side_of(flow.players[0])
+        twin = side.pkms[0]
+        self.assertIs(twin.first, twin.second)
+        self.assertIsNot(twin.first, me.first)
+        self.assertEqual(twin.tags, {None: 'the foe', 'own': twin})
+        self.assertIs(twin.my_dex, me.sp)
+        self.assertEqual(twin.the_dex, foe.sp)
+        self.assertIsNot(twin.the_dex, foe.sp)
+        self.assertEqual(twin.their_types, foe.attr)
+        self.assertIsNot(twin.their_types, foe.attr)
+
+
+class AFieldAsTold(unittest.TestCase):
+    """``field_like``: a field of the engine's that says what an observation says of the field -- the other way round from
+    ``observe``, for the world a seat makes of what it sees (stage 3).  At every stop of the battles of the battery it is
+    the battle's field, attribute by attribute, but for what no observation tells (the generator, the outlet, the count of
+    Emergency Exit, who lost); and under an Air Lock it has none of the weather the battle keeps behind it."""
+
+    HIDDEN = ('_rng', '_outlet', 'marks', 'loser')
+
+    def _assert_the_field(self, flow, where):
+        for pid in (0, 1):
+            told = flow.game.get_state(pid)['env']
+            mine = turn_mod.field_like(told)
+            self.assertEqual(set(vars(mine)), set(turn_mod.OF_THE_FIELD), where)
+            for name in turn_mod.OF_THE_FIELD:
+                if name not in self.HIDDEN:
+                    self.assertEqual(vars(mine)[name], vars(flow.env)[name], '%s, seat %d: %s' % (where, pid, name))
+            self.assertEqual((mine.marks, mine.loser), (0, None), where)
+            self.assertIs(mine.rng, Env.default_rng)                 # as a fresh field: given nothing of its own
+            self.assertIs(mine.outlet, Env.default_outlet)
+            self.assertFalse(set(_reached([vars(mine)])) & set(_reached([told])))       # nothing of the observation's is its own
+            for side in told['sidecond'] + told['slotcond']:
+                side.clear()                                      # what the caller does to its observation afterwards ...
+            told['pseudo_weather']['gravity'] = 3
+            self.assertEqual(vars(mine)['pseudo_weather']['gravity'], vars(flow.env)['pseudo_weather']['gravity'])
+
+    @quiet
+    def test_at_every_stop_it_is_the_field_of_the_battle(self):
+        stops = 0
+        for sheet_a, sheet_b, moves, kind, steady in BATTERY:
+            flow = _battle(sheet_a, sheet_b).flow
+            if steady:
+                flow.env.rng = Steady()
+            plan = _Showy(moves, kind)
+            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
+            for _ in range(90):
+                if flow.pending is None:
+                    if flow.done:
+                        break
+                    flow.next_round()
+                stops += 1
+                self._assert_the_field(flow, '%s, stop %d' % (where, stops))
+                _submit(flow, plan)
+        self.assertGreaterEqual(stops, 300)
+
+    def test_the_generator_and_the_outlet_are_given(self):
+        rng, outlet = random.Random(4), (lambda *text: None)
+        mine = turn_mod.field_like({'weather': {'name': None, 'remain': 0}, 'terrain': {'name': None, 'remain': 0},
+                                    'sidecond': [{}, {}], 'slotcond': [{}, {}], 'pseudo_weather': {}}, rng, outlet)
+        self.assertIs(mine.rng, rng)
+        self.assertIs(mine.outlet, outlet)
+        self.assertEqual(mine.side_condition, Env().side_condition)  # what the observation leaves out is the field's own
+        self.assertEqual(mine.slot_condition, Env().slot_condition)
+        self.assertEqual(mine.pseudo_weather, Env().pseudo_weather)
+
+    def test_a_wish_is_kept_in_a_dict_of_the_field_s_own(self):
+        """A Wish is the one condition the engine counts down where it stands (``Env.step``: the ``turn`` of its
+        dictionary), and the dictionary the observation hands over is the one nested container of the conditions.  The
+        field as told keeps the Wish in a dictionary of its own: what the engine does to it does not reach the
+        observation.  (No battle of the battery has a Wish on the field, so the look at every stop does not see it.)"""
+        told = {'weather': {'name': None, 'remain': 0}, 'terrain': {'name': None, 'remain': 0}, 'sidecond': [{}, {}],
+                'slotcond': [{'Wish': None}, {'Wish': {'turn': 2, 'val': 90}}], 'pseudo_weather': {}}
+        mine = turn_mod.field_like(told)
+        self.assertEqual(mine.slot_condition[1]['Wish'], {'turn': 2, 'val': 90})
+        self.assertIsNot(mine.slot_condition[1]['Wish'], told['slotcond'][1]['Wish'])
+        mine.slot_condition[1]['Wish']['turn'] -= 1                   # what Env.step does to it at the end of a turn
+        self.assertEqual((mine.slot_condition[1]['Wish'], told['slotcond'][1]['Wish']), ({'turn': 1, 'val': 90}, {'turn': 2, 'val': 90}))
+
+    @quiet
+    def test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one(self):
+        """Pelipper's Drizzle sets the rain; an Air Lock on the field hides it.  (The engine comes to that only when an
+        ability changes into an Air Lock -- ``set_ability``: one a Pokemon has from the start does not take effect when
+        it comes in, ``docs/PENDING_ISSUES.md`` -- so the lock is put on here as ``set_ability`` puts it.)  The battle
+        keeps the weather behind the lock and counts its turns, and the observation names none while counting them too.
+        The field as told has no weather -- the one thing a world made of the observation has not where the battle has
+        something -- and the engine plays a turn on it as it does on the battle's own."""
+        flow = _battle(DRIZZLER, LOCKJAW).flow
+        _reach(flow, Plan({}), TURN)
+        flow.env.set_air_lock(1)
+        self.assertEqual((flow.env.real_weather, flow.env.weather, bool(flow.env.air_lock)), ('RainDance', None, True))
+        told = flow.game.get_state(0)['env']
+        self.assertEqual(told['weather'], {'name': None, 'remain': 5})
+        mine = turn_mod.field_like(told)
+        self.assertEqual((mine.weather, mine.real_weather, mine.weather_turn, bool(mine.air_lock)),
+                         (None, None, 0, False))
+        other = flow.clone()
+        for holder in [other, other.game] + list(other.players):     # the world of the copy has the field as told
+            holder.env = mine
+        other.resume()
+        _submit(other, Plan({0: ['Splash'], 1: ['Protect']}))
+        self.assertEqual((other.pending.kind, mine.weather_turn), (TURN, 0))
+        _submit(flow, Plan({0: ['Splash'], 1: ['Protect']}))
+        self.assertEqual((flow.pending.kind, flow.env.weather_turn, flow.env.real_weather), (TURN, 4, 'RainDance'))
+
+
 class TheShapeOfTheState(unittest.TestCase):
     """The copy is made by the shape of the state (``engine.turn``: ``OF_A_MON`` for a Pokemon, ``OF_THE_FIELD``
     for the field, ``OF_A_FLOW`` for the flow; of a seat ``OF_A_PLAYER``).  The shape is the engine's objects as

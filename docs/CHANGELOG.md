@@ -6,6 +6,18 @@
 
 ## 2026-12-05
 
+### #65 — The world of a decision of Smart and Genius is made of what the seat is entitled to: the field the observation tells of and its own side as the engine copies it (stage 3)
+
+**策略 AI 的假设世界只由这个座位有权知道的东西造：场地照观察说的造，己方那一边由引擎替它复制，里面没有真实对局的任何东西**（阶段 3 后面几批的第二件事，叠在 #64 上：模拟工厂只收授权的观察；决策和评分逐局相同；声明的一条差异在证据里没有出现）
+
+- 改了什么：原来决策的上下文（`Context`）拿着真实的座位，场地是真实场地的一份副本（连观察不说的一起带着），己方的宝可梦是真实宝可梦的轻量副本，和真实的共用列表、指着真实的宝可梦。现在 `engine/turn.py` 多两样东西：`side_of(player)` 是座位自己那一边，照引擎复制一份对局的办法复制，不带对局；`field_like(field)` 是观察说的那个场地，观察不说的按"没有"造。`SmartAI.decide_action` 向真实座位只要这一样，决策、决策之间的学习和两处兜底都读这一边和观察；先读 AI（Genius）同样。
+- 声明的差异：一条。Air Lock（或 Cloud Nine）之下观察不说背后的天气，造出来的世界里就没有天气。证据里没有出现（180 局里 13 局有一方带这两个特性之一，31,272 个座位的决策里 0 个站在被遮住的天气之下），原因是引擎的缺陷，记成待修第 124 条。
+- "状态变成纯数据"在这里定了：量过了，不从复制入手做一次重写。一个第一眼的模拟 380 微秒里造世界只占 13 %；引擎复制一个假设对局贵，贵在策略 AI 写在引擎对象上的 32 个记号（待修第 123 条），不在状态本身。
+- 怎样确认行为没变：在这一批上录的十份记录拿到改动前的树上重放 180 局全部相同，#63 的十份到这一批上重放也全部相同；两棵树各打同样的十局，794 个决策、169,108 次模拟、10,207 个支付矩阵没有一个不同；基线 `ce71285` 的 60 局在两棵树上首次差异逐局在同一处。全套测试 1,236 个里 1,235 个通过、跳过 1 个；补三个用例之后又跑一遍，1,239 个里 1,238 个通过、跳过 1 个（跳过的是 `tests/test_neural_ids.py`）。变异检查 20 项：第一遍 3 项没有用例看到，补了三个用例之后 20 项全部有用例失败。冒烟 1a、1b、2a、2b、3 通过。
+- 代价：配对的中位数在 0.99 到 1.02 之间，没有看得出来的代价。
+- 新的用例：`tests/test_engine_turn.py` 的 `TheSideOfASeat`、`AFieldAsTold`，`tests/test_smart_ai.py` 的 `TheWorldOfADecision`（其中"真局的每一个决策点上，世界和原来逐属性相同"），`CalibrationTests` 多一个。
+- 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。细节在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节的记录里。
+
 ### #64 — The tests of the engine drive the flow themselves: Utils.step_turn and TurnFlow.play are deleted (stage 3)
 
 **引擎的测试自己推回合流程，等着不走的驱动 `Utils.step_turn` 和 `TurnFlow.play` 删除**（阶段 3 后面几批的小批，叠在 #63 上：只改测试和不再有调用处的代码；引擎的行为没有变，声明的差异没有）

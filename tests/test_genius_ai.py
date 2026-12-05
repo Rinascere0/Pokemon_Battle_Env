@@ -24,7 +24,7 @@ if ROOT not in sys.path:
 import main.pokemon as pkm_mod                               # noqa: E402
 import main.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                                  # noqa: E402
-from engine.turn import TURN                                      # noqa: E402
+from engine.turn import TURN, side_of                                      # noqa: E402
 from ai.genius_ai import belief as bl                       # noqa: E402
 import ai.genius_ai.brain as genius_mod                       # noqa: E402
 from ai.genius_ai.brain import GeniusAI                     # noqa: E402
@@ -322,11 +322,11 @@ class ReadingTests(unittest.TestCase):
         obs = me.get_state()
         with contextlib.redirect_stdout(io.StringIO()), Sandbox() as sb:
             me.ai.sandbox = sb
-            ctx = me.ai._new_context(me, obs)
+            ctx = me.ai._new_context(side_of(me), obs)
             mask = obs['my_team']['masks']['move']
             usable = [i for i, m in enumerate(me.get_pivot().move_infos) if mask[i]]
-            smart = [a.label for a in SmartAI._my_actions(me.ai, ctx, me, obs, usable)]
-            genius = [a.label for a in me.ai._my_actions(ctx, me, obs, usable)]
+            smart = [a.label for a in SmartAI._my_actions(me.ai, ctx, ctx.side, obs, usable)]
+            genius = [a.label for a in me.ai._my_actions(ctx, ctx.side, obs, usable)]
         self.assertNotIn('Earthquake', smart)            # the smart AI drops it: Tornadus is immune
         self.assertIn('Earthquake', genius)              # the reading AI keeps it for Heatran
 
@@ -363,7 +363,7 @@ class TheSecondLookOnACopy(unittest.TestCase):
             obs = me.get_state()
             with Sandbox() as sb:
                 me.ai.sandbox = sb
-                ctx = me.ai._new_context(me, obs)
+                ctx = me.ai._new_context(side_of(me), obs)
                 battle = me.ai._root(ctx, {})
                 me_s, foe_s = battle.players[seat], battle.players[1 - seat]
                 seats = by_pid(me_s, foe_s)
@@ -460,7 +460,7 @@ class LateGameTests(unittest.TestCase):
         obs = me.get_state()
         with contextlib.redirect_stdout(io.StringIO()), Sandbox() as sb:
             me.ai.sandbox = sb
-            ctx = me.ai._new_context(me, obs)
+            ctx = me.ai._new_context(side_of(me), obs)
             replies = me.ai._foe_actions(ctx, ctx.foe[ctx.foe_pivot])
         names = [fa[1]['name'] for fa in replies if fa[0] == 'move']
         self.assertIn('Struggle', names)
