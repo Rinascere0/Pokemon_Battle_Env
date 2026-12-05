@@ -1170,6 +1170,29 @@ class TheWorldOfADecision(unittest.TestCase):
                 self.assertLessEqual(set(read['mon']), {'__dict__', 'sp', 'base_attr', 'move_infos'})
 
     @quiet
+    def test_the_switch_is_chosen_on_the_side_copied_for_the_seat(self):
+        """``decide_switch`` hands the choosing the side the engine copied too, and not the live seat -- the seat has a
+        field, a log and a game, and handed over they would be within reach of the world.  (The reads of the seat
+        have the same six names either way, so the list of what was read does not tell the two apart.)"""
+        for spec in ('SmartPlayer', 'GeniusPlayer'):
+            with self.subTest(ai=spec):
+                game, me, other = LiveGameTests._battle(spec, 'RandomPlayer', PRESETS[1], PRESETS[0], 5)
+                for player in game.g.players:
+                    player.set_team()
+                _send_leads(game)
+                handed = []
+                with mock.patch.object(SmartAI, '_choose_switch',
+                                       lambda ai, side, obs, sb: handed.append(side) or {'type': ActionType.Switch, 'item': 1}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    switch = me.ai.decide_switch(me, me.get_state(), None)
+                self.assertEqual(switch, {'type': ActionType.Switch, 'item': 1})
+                self.assertEqual(len(handed), 1)
+                self.assertIsNot(handed[0], me)
+                self.assertFalse(hasattr(handed[0], 'env'), 'the live seat was handed to the choosing of a switch')
+                self.assertEqual(sorted(vars(handed[0])), ['alive', 'mega', 'name', 'pid', 'pivot', 'pkms'])
+                self.assertEqual(me.ai.errors, 0)
+
+    @quiet
     def test_the_fallbacks_come_out_of_the_observation_alone(self):
         """The way they were read the live seat; the way they are read the observation: the same answer, on every preset
         team of the tests, with every move let and with three of the four refused."""
@@ -1199,6 +1222,20 @@ class TheWorldOfADecision(unittest.TestCase):
             self.assertEqual(SmartAI._fallback_switch(obs), {'type': ActionType.Switch, 'item': first}, tid)
         broken = {'my_team': {'pkms': []}}
         self.assertEqual(SmartAI._fallback_action(broken), {'type': ActionType.Common, 'item': 0})
+
+    def test_the_fallback_is_an_attack_even_when_no_attack_would_do_anything(self):
+        """A status move is never the fallback, whatever comes first: it scores as an attack of no power, and an attack
+        that would do nothing (a Normal move against a Ghost) comes out before it.  On the preset teams an attack that
+        scores nothing never meets a status move that comes first, so the comparison above does not see it."""
+        def told(moves, foe_type):
+            return {'my_team': {'pkms': [{'moves': [{'name': name} for name in moves], 'type': ['Normal']}], 'pivot': 0,
+                                'masks': {'move': [True] * len(moves)}},
+                    'foe_team': {'pkms': [{'type': [foe_type]}], 'pivot': 0}}
+        self.assertEqual(kn.move_info('Toxic')['category'], 'Status')
+        self.assertEqual(get_attr_fac('Normal', 'Ghost'), 0)
+        self.assertEqual(SmartAI._fallback_action(told(['Toxic', 'Tackle'], 'Ghost')), {'type': ActionType.Common, 'item': 1})
+        self.assertEqual(SmartAI._fallback_action(told(['Toxic', 'Tackle'], 'Normal')), {'type': ActionType.Common, 'item': 1})
+        self.assertEqual(SmartAI._fallback_action(told(['Toxic'], 'Normal')), {'type': ActionType.Common, 'item': 0})
 
 
 if __name__ == '__main__':

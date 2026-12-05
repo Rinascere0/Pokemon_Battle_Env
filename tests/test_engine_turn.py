@@ -1497,6 +1497,19 @@ class AFieldAsTold(unittest.TestCase):
         self.assertEqual(mine.slot_condition, Env().slot_condition)
         self.assertEqual(mine.pseudo_weather, Env().pseudo_weather)
 
+    def test_a_wish_is_kept_in_a_dict_of_the_field_s_own(self):
+        """A Wish is the one condition the engine counts down where it stands (``Env.step``: the ``turn`` of its
+        dictionary), and the dictionary the observation hands over is the one nested container of the conditions.  The
+        field as told keeps the Wish in a dictionary of its own: what the engine does to it does not reach the
+        observation.  (No battle of the battery has a Wish on the field, so the look at every stop does not see it.)"""
+        told = {'weather': {'name': None, 'remain': 0}, 'terrain': {'name': None, 'remain': 0}, 'sidecond': [{}, {}],
+                'slotcond': [{'Wish': None}, {'Wish': {'turn': 2, 'val': 90}}], 'pseudo_weather': {}}
+        mine = turn_mod.field_like(told)
+        self.assertEqual(mine.slot_condition[1]['Wish'], {'turn': 2, 'val': 90})
+        self.assertIsNot(mine.slot_condition[1]['Wish'], told['slotcond'][1]['Wish'])
+        mine.slot_condition[1]['Wish']['turn'] -= 1                   # what Env.step does to it at the end of a turn
+        self.assertEqual((mine.slot_condition[1]['Wish'], told['slotcond'][1]['Wish']), ({'turn': 1, 'val': 90}, {'turn': 2, 'val': 90}))
+
     @quiet
     def test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one(self):
         """Pelipper's Drizzle sets the rain; an Air Lock on the field hides it.  (The engine comes to that only when an
