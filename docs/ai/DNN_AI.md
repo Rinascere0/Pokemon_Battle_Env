@@ -157,7 +157,7 @@ python ai/neural/selfplay.py --run first --init ai/models/genius.pt --rounds 20 
 
 **下一步决定**：优先教师数据扩容和多个训练种子验证，暂停当前两种 PPO 配置的延训，暂缓搜索＋网络投入。本轮没有启动新的搜索实验，也没有继续跑完原计划的 2000 轮。单种子结果不能证明数据量是提升的唯一原因，也不能据此否定 PPO；旧权重恢复重建了优化器，教师模型还存在历史数据来源、训练/验证拆分差异。
 
-已评估的教师权重归档到 `ai/models/smart_1000_policy_only_ep40.pt`，训练数据到 `ai/games/smart_1000.jsonl`。实验目录保留五个冻结模型的逐局结果、配对区间、预算、完整命令和日志，最终报告为 `evaluation/summary.json`。本轮按 L2 验收：242 个测试通过；2000 局 Alpha 固定种子语料，修复前后 0 差异；随机采集、旧 AI、Smart 和浅层 Genius 四项冒烟通过。临时对比语料已清理，模型、数据和审计日志保留。修复与评估工具分别提交为 `b123178`、`62e6a1b`；模型和数据保留为本地产物，不加入 Git。
+已评估的教师权重归档到 `ai/models/smart_1000_policy_only_ep40.pt`，训练数据到 `ai/games/smart_1000.jsonl`。实验目录保留五个冻结模型的逐局结果、配对区间、预算、完整命令和日志，最终报告为 `evaluation/summary.json`。本轮按 L2 验收：242 个测试通过；2000 局 Alpha 固定种子语料，修复前后 0 差异；随机采集、旧 AI、Smart 和浅层 Genius 四项冒烟通过。临时对比语料已清理，模型、数据和审计日志保留。修复与评估工具分别提交为 `14cdd11`、`62b6583`；模型和数据保留为本地产物，不加入 Git。
 
 ## 8. 三个训练种子的教师数据对照
 
@@ -594,7 +594,7 @@ league−control 差值（得分率，个百分点）：
 - 8 局：Tough Claws 的宝可梦混乱自击时崩（原待修清单第 2 条，#17 已修复）。
 - 5 局：Skill Swap 的对方带着不能交换的特性（这里是 Battle Bond）时崩。此前不在待修清单上；已另行修复，随单独的 PR 进 master，修复后这 5 局重放都打到了最后。
 
-**归档**：九个新模型的权重、三份训练数据、队伍池、赛程、预先注册的规则和逐局记录在仓库外 `../pokemon_experiments/20261130_random_teams/`，不加入 Git。训练和评估用的是 `master` `34fd909` 的代码快照。汇总 `scripts/aggregate.py`，表 `scripts/report_tables.py`，读法 2 的事后分析 `scripts/explore.py`。全程 75 分钟：采集 31 分钟，训练 25 分钟，评估 19 分钟。
+**归档**：九个新模型的权重、三份训练数据、队伍池、赛程、预先注册的规则和逐局记录在仓库外 `../pokemon_experiments/20261130_random_teams/`，不加入 Git。训练和评估用的是 `master` `41fd69b` 的代码快照。汇总 `scripts/aggregate.py`，表 `scripts/report_tables.py`，读法 2 的事后分析 `scripts/explore.py`。全程 75 分钟：采集 31 分钟，训练 25 分钟，评估 19 分钟。
 
 ## 19. 观察的信息契约和编码器的映射（2026-12-05，已完成）
 
@@ -611,13 +611,13 @@ league−control 差值（得分率，个百分点）：
 | curse、magnetrise、smackdown | 1.0 | |
 | 其余每一个易变状态（观察给的是标志） | 0.25 | |
 
-平均值是在引擎基线 `ce71285` 的三份记录上数的（`engine/random`、`engine/alpha`、`engine/beta`，投影之前录的：926,154 个决策点、4,200 局）。公开历史数得出的五种（taunt、encore、disable、embargo、healblock）照旧用原来的公式；我方照旧，什么都不填。`tests/test_rl_encode.py` 的 `Mapping` 守着：契约下的观察和同一局的真值逐个决策点比，只在座位被告知得不同的地方不同，那里填的就是这张表（表本身也有用例钉着）。改了映射就把 `MAPPING` 加一，表另立。
+平均值是在引擎基线 `9bd1b52` 的三份记录上数的（`engine/random`、`engine/alpha`、`engine/beta`，投影之前录的：926,154 个决策点、4,200 局）。公开历史数得出的五种（taunt、encore、disable、embargo、healblock）照旧用原来的公式；我方照旧，什么都不填。`tests/test_rl_encode.py` 的 `Mapping` 守着：契约下的观察和同一局的真值逐个决策点比，只在座位被告知得不同的地方不同，那里填的就是这张表（表本身也有用例钉着）。改了映射就把 `MAPPING` 加一，表另立。
 
 **道具三态**。对方的道具是 `'unrevealed'`、名字、`None`（没有了），编码器的三个特征（知道、没有了、编号）跟着走。公告记下的由 `Memory` 经引擎自己的账本保管（`engine.project.Told`，`log.announced`），不再自己从事件里记：原来那张表读 Frisk 的 `identify`、Incinerate 的 `burn_item` 和树果吃掉这三件不出字的事，还把 Leftovers 记成用掉了。**这两处和映射一样，对同一个状态也会让喂给网络的数不同**：录下来的真值是 1（一轮混乱、一个标志），投影给的也是 1，状态相同，特征却从 0.25 变成 0.4889；对方吃过树果，旧表说"知道、没有了"，现在什么都没公告。所以旧模型的决策在读到的状态没变的点上也会变。
 
 **版本写在哪里**。录下来的每一局的第一行（`ai/neural/record.py`：当时对局的座位是在哪个映射下读观察的；更早的记录没有这一项，当 0）、检查点的 meta（`ai/neural/train.py`：特征是在哪个映射下做的）、等价工具记录的第一行。训练时 `train.py` 打印各份语料是在哪个映射下打的、特征是在哪个映射下做的。
 
-**旧模型**。形状没变，旧检查点照旧加载、照旧能打（meta 里没有版本的是映射 0：按真值训的）。它们的决策会变：上面那几处，输入和训练时不是一个意思了。发版前评估了十个归档的模型（`ai/neural/compare_runs.py` 的清单；各对 RandomPlayer 和 AlphaPlayer 打 400 局，同样的队伍配对和种子，在 `master` `8840700` 和这一批的树上各打一遍，按配对比，区间是 2,000 次重抽的 95 %）：
+**旧模型**。形状没变，旧检查点照旧加载、照旧能打（meta 里没有版本的是映射 0：按真值训的）。它们的决策会变：上面那几处，输入和训练时不是一个意思了。发版前评估了十个归档的模型（`ai/neural/compare_runs.py` 的清单；各对 RandomPlayer 和 AlphaPlayer 打 400 局，同样的队伍配对和种子，在 `master` `17ccbd2` 和这一批的树上各打一遍，按配对比，区间是 2,000 次重抽的 95 %）：
 
 | 模型 | 对手 | 改动前 | 改动后 | 配对差 [95 % 区间] |
 |---|---|---|---|---|

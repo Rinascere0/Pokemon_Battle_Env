@@ -2,9 +2,9 @@
 
 已经发现、能复现、但还没有修的问题。修掉一条，就把它挪到 [`CHANGELOG.md`](CHANGELOG.md)。
 
-每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `415893c` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。2026-12-03（架构重构阶段 2g）起，原来写在 `Pokemon` 上、作用于一只宝可梦的方法（`damage`、`heal`、`add_status`、`add_vstate`、`end_turn`、`reset`、`use_item` 等）是 `engine/mon.py` 的函数，位置按现在的写；更早的条目里说的`Pokemon.某方法`、`self.某属性` 指的就是它们（`self` 是那只宝可梦 `pkm`）。同日（阶段 2h）起，`calc_dmg`、`check_useful`、`check_prior` 和 `calc_stat` 向对局问的事（威力、各项倍数、击中要害、命中、能不能打到、出手先后、能力值）在 `engine/queries.py`，这几条规则只留对对局做的事：条目里说伤害公式、命中和免疫、能力值的，位置写的是 `engine/queries.py` 的函数（`damage`、`accuracy`、`always_hits`、`stat_values`）。
+每条写症状、位置、游戏（第七世代）里的规则、影响和验证方法；2026-12-02 起新记的条目还写级别（P0–P3）和来源，格式见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 6 节。标注"验证"的结论都是 2026-11-29 在提交 `6a42c17` 的引擎上跑出来的，固定随机数用的是 `tests/test_engine_mold_breaker.py` 里的 `_Pinned`。2026-12-03（架构重构阶段 2g）起，原来写在 `Pokemon` 上、作用于一只宝可梦的方法（`damage`、`heal`、`add_status`、`add_vstate`、`end_turn`、`reset`、`use_item` 等）是 `engine/mon.py` 的函数，位置按现在的写；更早的条目里说的`Pokemon.某方法`、`self.某属性` 指的就是它们（`self` 是那只宝可梦 `pkm`）。同日（阶段 2h）起，`calc_dmg`、`check_useful`、`check_prior` 和 `calc_stat` 向对局问的事（威力、各项倍数、击中要害、命中、能不能打到、出手先后、能力值）在 `engine/queries.py`，这几条规则只留对对局做的事：条目里说伤害公式、命中和免疫、能力值的，位置写的是 `engine/queries.py` 的函数（`damage`、`accuracy`、`always_hits`、`stat_values`）。
 
-第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`415893c`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。第 97–102 条是 2026-12-02 把对战设置移植到网页、给网页加手机布局时顺带发现的，各条里写了日期。这份清单不代表引擎的全部问题。
+第 1–18 条是这一轮修复过程中亲自复现的问题。第 19 条起是 2026-11-29 晚整体验证时补进来的：同一个引擎（`6a42c17`），规则对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0）和神奇宝贝百科，标注"验证"的同样是跑出来的，只是固定随机数换成了另一个替身，脚本不在仓库里。写"读代码"的是只看了代码、没有实际跑出来的。第 12 条复核后撤销。第 76、77 条是之后整理文档、用旧 AI 跑对局时顺带发现的，不属于整体验证。第 78、79 条是 2026-11-29 晚整理代理规则时顺带发现的。第 82–88 条是 2026-11-30、12-01 导入 Ubers、UU 队伍时发现的：标"验证"的同样跑过，日期写在各条里（第 82、84–88 条还写了引擎提交），脚本也不在仓库里。第 97–102 条是 2026-12-02 把对战设置移植到网页、给网页加手机布局时顺带发现的，各条里写了日期。这份清单不代表引擎的全部问题。
 
 ## 总览
 
@@ -419,7 +419,7 @@
 - 位置：`engine/mon.py` 的 `add_vstate` 按招式数据里的 `condition.duration` 把它设成 5；`end_turn` 只给 `lib/const.py` 的 `vstatus_turn` 名单里的状态每回合减 1，名单里没有 `magnetrise`；`lib/functions.py` 的 `imm_ground` 只要它不是 0 就给地面免疫。Telekinesis 是同一个机理，也不在名单里（读代码，没有单独验证）。
 - 规则：使用后的 3 回合内（含当回合）不受地面招式影响，换下场即解除。
 - 影响：预置队伍 3 套（398、411、472 号的 Klefki），UU 预置带进来的。这些对局里，Klefki 只要不换下场就免疫所有地面招式。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。472 号的 Klefki 第一回合用 Magnet Rise，之后每回合铺一次 Spikes，对面的 Excadrill 每回合用 Earthquake：第 2 到第 7 回合都是 `It didn't effect`，Klefki 的 HP 不掉。另一局里每回合读 `magnetrise`，8 回合都是 5；换下场再回来是 0。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。472 号的 Klefki 第一回合用 Magnet Rise，之后每回合铺一次 Spikes，对面的 Excadrill 每回合用 Earthquake：第 2 到第 7 回合都是 `It didn't effect`，Klefki 的 HP 不掉。另一局里每回合读 `magnetrise`，8 回合都是 5；换下场再回来是 0。
 
 ### 88. 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记
 
@@ -428,7 +428,7 @@
 - 规则：非幽灵系的 Curse 只影响使用者（攻击、防御 +1，速度 −1），对方不会被加上任何状态。
 - 影响：带 Curse 的预置队伍 29 套、共 30 只宝可梦（Scizor-Mega 18，Quagsire、Ho-Oh、Snorlax 各 3，Aggron-Mega 2，Hippowdon 1），全是非幽灵系在用。对局的伤害和结算不受影响（引擎本来就不给 `curse` 标记扣血，见第 42 条）；受影响的是显示和 AI 的判断：面对 Curse 使用者的那一只，不管是 Smart AI 自己的还是对方的，估值都被压低一截。
 - 建议：通用分支跳过 Curse，交给按招式名的那一段。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。027 号的 Scizor 对 Magikarp 用 Curse：Scizor 的能力等级是攻击 +1、防御 +1、速度 −1，Magikarp 的 `vstatus['curse']` 是 10000；下一回合还是 10000；Magikarp 换下场再上场，还是 10000。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。027 号的 Scizor 对 Magikarp 用 Curse：Scizor 的能力等级是攻击 +1、防御 +1、速度 −1，Magikarp 的 `vstatus['curse']` 是 10000；下一回合还是 10000；Magikarp 换下场再上场，还是 10000。
 
 #### 整招没有效果
 
@@ -481,7 +481,7 @@
 - 位置：`engine/mon.py` 的 `add_vstate` 把计数设上（每回合减 1，`lib/const.py` 的 `vstatus_turn` 里有它）；引擎里读它的只有两处，替身挡住它和 Mental Herb 解掉它。回血走的 `engine/mon.py` 的 `heal` 不看它。
 - 规则：被指定的宝可梦 5 回合内不能恢复 HP，也用不出替身。
 - 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
 
 #### 伤害与数值
 
@@ -655,7 +655,7 @@
 - 影响：带这八种之一的预置队伍共 101 套（2026-12-01 的 500 套）：001–151 号里 5 套（037、061、077、125 号的 Kommo-o，138 号的 Mew），ubers 里 93 套（Marshadow 26 套，Necrozma-Dusk-Mane、Necrozma-Dawn-Wings、Lunala、Mew 等），UU 里 3 套（488、492 号的 Decidueye，500 号的 Raichu-Alola）。
 - 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 这类专属效果（Psychic Terrain）也不会发生；Ultranecrozium Z 在官方规则里还承担 Ultra Burst，引擎没有这个机制。这八种也不受 `main/pokemon.py` 的 `lose_item` 保护（它只认 `mega_stones` 和 `z_crystals`），会被拍落；规则上 Z 晶体不能被拍落、戏法换走。
 - 建议：引擎只有按属性的通用机制（`z_crystals` 里一种晶体对应一个属性，该属性的招式都能点出 Z 版）。最近似的补法是按被升级那一招的属性补上：Kommonium Z 是 Dragon，Lunalium Z 是 Psychic，Marshadium Z 是 Ghost，Mewnium Z 是 Psychic，Solganium Z 是 Steel，Ultranecrozium Z 是 Psychic，Aloraichium Z 是 Electric，Decidium Z 是 Ghost。这样同属性的其他招式也能点出 Z 版，比规则宽。补上晶体之后，`lose_item` 的保护自动跟上来。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；读全部 500 套预置，带这八种的 102 只宝可梦（138 号的 Mew、37 号的 Kommo-o、158 号的 Marshadow、500 号的 Raichu-Alola、488 号的 Decidueye 等）`z_mask` 都是全 False；把 500 号的晶体换成 Electrium Z，`z_mask` 就是 `[True, False, False, False]`。拍落：一只攻击很低的 Magikarp 对 500 号的 Raichu-Alola 用 Knock Off，道具变成 `None`；换成 Electrium Z 就还在。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；读全部 500 套预置，带这八种的 102 只宝可梦（138 号的 Mew、37 号的 Kommo-o、158 号的 Marshadow、500 号的 Raichu-Alola、488 号的 Decidueye 等）`z_mask` 都是全 False；把 500 号的晶体换成 Electrium Z，`z_mask` 就是 `[True, False, False, False]`。拍落：一只攻击很低的 Magikarp 对 500 号的 Raichu-Alola 用 Knock Off，道具变成 `None`；换成 Electrium Z 就还在。
 
 ### 84. Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果
 
@@ -664,7 +664,7 @@
 - 规则：Thick Club 让 Cubone、Marowak（含 Alola 形态）的攻击翻倍。Soul Dew 让 Latias、Latios 的特攻、特防各提高到 1.5 倍（第七世代）。Bright Powder 让以携带者为目标的招式命中乘 0.9。Weakness Policy 的携带者被效果绝佳的招式击中后，攻击、特攻各升 2 级，道具消耗掉。Power Herb 让蓄力招式在当回合完成，道具消耗掉。
 - 影响：预置队伍 43 套带这五种（2026-12-01 的 500 套）：Power Herb 26 套（都是 Xerneas），Weakness Policy 14 套（Necrozma-Dusk-Mane 10 套，Tapu Bulu 2 套，Magearna、Zygarde-Complete 各 1 套），Thick Club 2 套（431、496 号的 Marowak-Alola），Bright Powder 1 套（419 号的 Alomomola），Soul Dew 1 套（499 号的 Latias）；364 号同时带 Power Herb 和 Weakness Policy。后三种是 UU 预置带进来的，前两种 OU、ubers 的预置里就有。
 - 连带：队伍检查也不会拦写错的道具名，道理相同：引擎里没有一张合法道具的表。500 套预置里的 137 种道具名都对照过 Showdown 的道具数据，没有写错的；UU 的源数据里有三处拼错（Fightinium-Z、Fightnium Z、Leftover），导入时改掉了。使用率统计 `data/moveset.py` 里 Marowak-Alola 的道具写的就是 Thick Club。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。用预置队伍里带这个道具的那一只实测，固定随机数，各有一个换成 Leftovers 的对照，脚本不在仓库里。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。用预置队伍里带这个道具的那一只实测，固定随机数，各有一个换成 Leftovers 的对照，脚本不在仓库里。
   - Thick Club：496 号的 Marowak-Alola 攻击 283，带 Leftovers 也是 283。
   - Soul Dew：499 号的 Latias 特攻 319、特防 296，带 Leftovers 相同。
   - Bright Powder：419 号的 Alomomola 吃命中 90 的 Rock Slide，随机数固定 0.85 时照样打中（按规则是 81%，应该打不中）；固定 0.95 才打不中，对照相同。
@@ -679,7 +679,7 @@
 - 影响：被换下的一方等于自己挑一只上来，比规则里强。人机、联机、竞技场和训练里都会遇到。预置队伍里带这四招之一的共 118 套（2026-12-01 的 500 套：OU 12、Ubers 89、UU 17；原有的 51 套里是 008、012 两套）。分招计：Roar 51 套，Whirlwind 37 套，Dragon Tail 42 套（都是 Ubers），三者有重叠；Circle Throw 没有。策略 AI 在副本里回放这几招时，也是按"对方来挑"算的。
 - 连带：[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 4.1、7 节把“随机强制换人”列为独立规则修复：内核提取先保留旧选择语义，结构验收通过后另开 PR 修复并建立新基线。Eject Button、Red Card 换上来的该由谁挑，动手时一并对照规则。
 - 建议：引擎在这两个分支里自己从对方存活的替补里抽一只（用引擎的随机数，录下来的对局才照样能复现），不再调 `game.call_switch`；补一条场景测试。修的时候四个驱动都要跟着看，策略 AI 的模型要校准，按 L3 验收。
-- 验证：2026-12-01，`master` `ce71285`。在仓库根目录粘贴运行下面几行（需要 numpy；8 号对 157 号队伍，种子 1）。`in_turn` 是引擎在回合中途要一方选出场的宝可梦时调用的。
+- 验证：2026-12-01，`master` `9bd1b52`。在仓库根目录粘贴运行下面几行（需要 numpy；8 号对 157 号队伍，种子 1）。`in_turn` 是引擎在回合中途要一方选出场的宝可梦时调用的。
 
   ```python
   import contextlib, io, random, numpy as np
@@ -760,7 +760,7 @@
 - 规则：Arena Trap、Shadow Tag、Magnet Pull 从入场那一刻起就有效。
 - 影响：带 Arena Trap 的对局的第一回合。预置队伍里带 Arena Trap 的 2 套（按 500 套数）。Shadow Tag 和 Magnet Pull 在引擎里本来就不困人（第 51 条），这一条眼下只对 Arena Trap 有可见的影响。
 - 建议：进场时也问一次能不能换人（`switch()` 里问 `switch_limit`）；或者座位被问到出招时现问，不靠回合末留下的值（那是行为变更，要单独比决策和记录）。
-- 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `ce71285` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
+- 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `9bd1b52` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
 - 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
 
@@ -1028,7 +1028,7 @@
   - "缺少自动化测试"，现在 `tests/` 下有 214 个。
   - `run.py` 写成三种模式、"分支里 `if game_mode == '2p'` 永远不会成立"，现在是四种模式（0 AI 对 AI、1 人机、2 联机、3 回放），没有 `2p` 分支。
   - 玩家一览只有 `AlphaPlayer` / `BetaPlayer` / `RandomPlayer`，没有后来的 `SmartPlayer` / `GeniusPlayer` / `NetPlayer`。
-  写作时的代码里也没有 2026-04 的界面重做和回放模式（`run.py` 那条对照的是 `5e0b2be` 之前的版本）。
+  写作时的代码里也没有 2026-04 的界面重做和回放模式（`run.py` 那条对照的是 `54b0099` 之前的版本）。
 - 位置：`plans/PROJECT_ANALYSIS.md`，第 2 节的表、第 7.2.4 和 7.3.5 条。
 - 影响：只影响文档。把它当现状读会得出错误结论（比如"没有测试"）。[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 把它当作现状的逐项分析来引用。
 - 建议：按现状修订，或者在开头声明按哪个版本写成、哪些已过时（`ARCHITECTURE_PROPOSAL.md` 开头就声明了基线提交）。
@@ -1066,7 +1066,7 @@
 - 规则：外观形态和本体的能力、特性、属性完全相同，只是样子不同。
 - 影响：预置队伍里没有。UU 的 430 号在源数据里写的是 `Florges-White`，导入时按本体写成了 `Florges`（`tests/test_read_team.py` 有一条测试守着）。
 - 建议：读队伍时把 `cosmeticFormes` 里的名字换成本体，像剥昵称那样放在 `normalize_team_text` 里；或者给每个外观形态补一条和本体相同的条目。
-- 验证：2026-12-01，`master` `4b2db73` 的引擎加上这批预置队伍。`parse_team_sheet` 读一只 `Florges-White @ Leftovers`（Flower Veil，4 个招式，其余用 Magikarp 补满），抛上面的错；改成 `Florges` 就能读。
+- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。`parse_team_sheet` 读一只 `Florges-White @ Leftovers`（Flower Veil，4 个招式，其余用 Magikarp 补满），抛上面的错；改成 `Florges` 就能读。
 
 ### 89. 联机时服务器不按分级配对，先到先配
 
@@ -1256,7 +1256,7 @@
 - 影响：只在引擎的流程坏了的时候。阶段 3c（PR #48）的变异检查 60 项里有 4 项（`Battle.served` 不让引擎往下走、`Battle.next_round` 什么也不开、环境做的换人不交上去、环境不开下一回合）：每一项之下 `tests/test_rl_env.py` 转到时限，同一次运行里排在后面的用例没有跑。正常的对局不受影响。
 - 连带：测试里打到一局结束为止的循环原来也没有上限。对局每一步都返回、同一个请求一直等着的时候，转的是测试自己（2026-12-04 给了上限，见更新日志那一天的条目）；卡在环境自己的循环里的时候，测试的上限够不着，这一条说的是后者。
 - 建议：`_go_on` 每转一圈查一次对局有没有往前走（等着的请求换了，或者回合数变了），没有就抛异常，`step` 照"引擎出错"处理，报 `CRASH` 并带上停在哪里。改的是产品代码，行为只在引擎坏了的时候不同（从一直转变成报错），带用例、单独一个 PR。
-- 验证：2026-12-04 在 `master` 的 `423b161` 上，仓库根目录、Python 3.12 下贴进解释器（第一处是模拟缺陷的，去掉那一行再跑一遍结果是 `True`）：
+- 验证：2026-12-04 在 `master` 的 `8952ca7` 上，仓库根目录、Python 3.12 下贴进解释器（第一处是模拟缺陷的，去掉那一行再跑一遍结果是 `True`）：
 
   ```python
   import random, threading
@@ -1287,7 +1287,7 @@
 - 影响：测试的结果不受影响（59 个都过），输出里多三行警告。
 - 连带：没有。
 - 建议：那一行改成 `with open(...) as f`；连接那两条先用 `python -X tracemalloc=12 -W always::ResourceWarning -m unittest tests.test_web_server -v` 对出是哪个用例，再在那里关掉。
-- 验证：`python -m unittest tests.test_web_server 2>&1 | grep ResourceWarning`：现在有 `unclosed file ... web/battle.js` 一条和 `unclosed <socket.socket ...>` 两条，修完不再有（2026-12-04，分支 `feat/battle-fx` 的工作树；那一行在 `master` 的 `d51f1f9` 上就有）。
+- 验证：`python -m unittest tests.test_web_server 2>&1 | grep ResourceWarning`：现在有 `unclosed file ... web/battle.js` 一条和 `unclosed <socket.socket ...>` 两条，修完不再有（2026-12-04，分支 `feat/battle-fx` 的工作树；那一行在 `master` 的 `5129be2` 上就有）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-03 做对战动画阶段 A（分支 `feat/battle-fx`）跑这个模块时看到的。
 
@@ -1307,13 +1307,13 @@
 
 ### 119. 验收文档里冒烟 1b 的预期和基线自己的结果对不上：默认的 20 局里每一遍都有 1 局打到回合上限
 
-- 症状：冒烟 1b（`python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4`）每一遍都是 `undecided: {'timeout': 1}`，列出来在 `e026e70` 上是 `seed 906488442 teams [329, 209]: timeout`，在 `f018118` 上是 `seed 62364611 teams [209, 329]: timeout`（同一段代码下种子和队伍是定下来的，所以不会变；是哪一局随 AlphaPlayer 的决策变过一次，#58）。`ACCEPTANCE.md` 第 8 节"怎么看结果"写着 1b 应当 `undecided: none`。
+- 症状：冒烟 1b（`python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4`）每一遍都是 `undecided: {'timeout': 1}`，列出来在 `929d6b7` 上是 `seed 906488442 teams [329, 209]: timeout`，在 `83c34e5` 上是 `seed 62364611 teams [209, 329]: timeout`（同一段代码下种子和队伍是定下来的，所以不会变；是哪一局随 AlphaPlayer 的决策变过一次，#58）。`ACCEPTANCE.md` 第 8 节"怎么看结果"写着 1b 应当 `undecided: none`。
 - 位置：`docs/agent_docs/ACCEPTANCE.md` 第 8 节。那一局最后是 `Bronzong @ Leftovers` 对 `Magearna @ Leftovers`，双方都没有 PP 了，只能 Struggle：满血的宝可梦挨一下 Struggle（效果不好）掉的不到最大 HP 的十六分之一，回合末吃剩的东西一下补满（`engine/mon.py` 的 `end_turn` 里 `perc=1 / 16`），谁也打不死谁，打到 300 回合的上限（`BattleEnv(max_rounds=300)`）。
 - 规则：—（不是引擎的错：游戏里这样的对局也可以无限打下去，线上平台靠条款避免）。
 - 影响：冒烟 1b 照文档的判法永远不过；这条冒烟真正要看的是 `AI internal errors: 0` 和有没有崩。
 - 连带：没有。
-- 建议：`ACCEPTANCE.md` 里把 1b 的判法改成"`AI internal errors: 0`；到回合上限的局数和基线相同（2026-12-04 在 `e026e70`、`f018118` 上都是 1 局）"，或者给这条冒烟换种子、换队伍范围，避开这一对。
-- 验证：2026-12-04，干净的 `e026e70` 导出和分支 `feat/battle-fx-b` 的工作树各跑一遍，两遍逐项相同（14 胜 5 负 1 局到上限，每局的各种平均数也一样）；分支 rebase 到 `f018118` 之后，干净的 `f018118` 导出和分支又各跑一遍，逐项相同（11 胜 8 负 1 局到上限）。单独重放那一局：`e026e70` 上是 `--a AlphaPlayer --b RandomPlayer --game-seed 906488442 --teams 329,209 --workers 1`，`f018118` 上是镜像的那一局 `--a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，都是 `undecided: {'timeout': 1}`，最后几十个回合都是 Struggle 加吃剩的东西。
+- 建议：`ACCEPTANCE.md` 里把 1b 的判法改成"`AI internal errors: 0`；到回合上限的局数和基线相同（2026-12-04 在 `929d6b7`、`83c34e5` 上都是 1 局）"，或者给这条冒烟换种子、换队伍范围，避开这一对。
+- 验证：2026-12-04，干净的 `929d6b7` 导出和分支 `feat/battle-fx-b` 的工作树各跑一遍，两遍逐项相同（14 胜 5 负 1 局到上限，每局的各种平均数也一样）；分支 rebase 到 `83c34e5` 之后，干净的 `83c34e5` 导出和分支又各跑一遍，逐项相同（11 胜 8 负 1 局到上限）。单独重放那一局：`929d6b7` 上是 `--a AlphaPlayer --b RandomPlayer --game-seed 906488442 --teams 329,209 --workers 1`，`83c34e5` 上是镜像的那一局 `--a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，都是 `undecided: {'timeout': 1}`，最后几十个回合都是 Struggle 加吃剩的东西。
 - 级别：P3（文档的判法和实际对不上）。
 - 来源：历史遗留。2026-12-04 做对战动画阶段 B（分支 `feat/battle-fx-b`）跑冒烟时看到的。
 
@@ -1325,7 +1325,7 @@
 - 影响：偶发红一条，重跑就过；读日志容易误以为联机出了问题。
 - 连带：没有。
 - 建议：循环里每一方最多答六次（`answered[at] < 6` 才答），或者按请求是第几回合来答。
-- 验证：把 `tests.test_ui_fx tests.test_ui_lobby tests.test_web_server` 放在一个进程里多跑几遍：改之前偶见 `[7, 5]`，改之后不再有。2026-12-05 补（收口那一批在合并了 #69 的临时工作树里跑界面模块时又遇到）：第七次请求是补位，只在随机抽的队伍头五个回合里有宝可梦倒下时才有——抓到的一局里 0 号座位的首发在第 2 回合倒下、补上来的那只在第 3 回合又倒下，它被问了 7 次（首发、四次出招、两次补位），另一方 5 次。单跑这一个用例各 12 次，在 `8840700` 和 `bf8bd05` 上各失败 2 次（`[7, 5]`、`[5, 7]`）。只按"每方最多答六次"改，这种对局会停在 `[6, 5]`；要治本得指定头五回合不倒下的固定队伍，或者按回合数答。
+- 验证：把 `tests.test_ui_fx tests.test_ui_lobby tests.test_web_server` 放在一个进程里多跑几遍：改之前偶见 `[7, 5]`，改之后不再有。2026-12-05 补（收口那一批在合并了 #69 的临时工作树里跑界面模块时又遇到）：第七次请求是补位，只在随机抽的队伍头五个回合里有宝可梦倒下时才有——抓到的一局里 0 号座位的首发在第 2 回合倒下、补上来的那只在第 3 回合又倒下，它被问了 7 次（首发、四次出招、两次补位），另一方 5 次。单跑这一个用例各 12 次，在 `17ccbd2` 和 `ffd5983` 上各失败 2 次（`[7, 5]`、`[5, 7]`）。只按"每方最多答六次"改，这种对局会停在 `[6, 5]`；要治本得指定头五回合不倒下的固定队伍，或者按回合数答。
 - 级别：P3。
 - 来源：历史遗留（#56 带进来的用例）。2026-12-04 做对战动画阶段 C（分支 `feat/battle-fx-b`）跑模块的组合时见了一次（仓库外 `~/workspace/pbe_fx/evidence_c/logs/hang_1.log`）。
 
@@ -1335,12 +1335,12 @@
 - 位置：没有查到。解释器退出时在等某一条不是 daemon 的线程：对局线程（`Game.mainloop`）或者玩家线程（`Player.mainloop`、`UI_Player.mainloop`；#56 起还有大厅开出去的对局）留在某一局没走到头的地方。
 - 规则：—。
 - 影响：跑全量的人要自己结束进程；结果已经打印出来，不影响判断。
-- 又见到的一次（2026-12-04 23:00 到 23:11 那一遍，在 `master` 的 `559e9a6` 加上只动引擎的流程和策略 AI 的一个批次上）：同样是打印 `OK (skipped=1)` 之后不走，31 分钟后还有 207 条线程，21 条在 `accept()` 上等连接，其余在等锁；进程没有监听中的 TCP 端口。会起服务器或进程池的五个模块（`test_web_server`、`test_ui_lobby`、`test_server`、`test_tiers`、`test_rl_recovery`）各自单独跑都自己退出。`py-spy` 在这台机器上接不上（`ptrace_scope` 是 1）；要看栈，让全量带着 `faulthandler.register(signal.SIGUSR1, all_threads=True)` 跑，撞见时 `kill -USR1 <pid>`，每个线程的栈就写进它的日志。
+- 又见到的一次（2026-12-04 23:00 到 23:11 那一遍，在 `master` 的 `ce809a9` 加上只动引擎的流程和策略 AI 的一个批次上）：同样是打印 `OK (skipped=1)` 之后不走，31 分钟后还有 207 条线程，21 条在 `accept()` 上等连接，其余在等锁；进程没有监听中的 TCP 端口。会起服务器或进程池的五个模块（`test_web_server`、`test_ui_lobby`、`test_server`、`test_tiers`、`test_rl_recovery`）各自单独跑都自己退出。`py-spy` 在这台机器上接不上（`ptrace_scope` 是 1）；要看栈，让全量带着 `faulthandler.register(signal.SIGUSR1, all_threads=True)` 跑，撞见时 `kill -USR1 <pid>`，每个线程的栈就写进它的日志。
 - 连带：没有。
 - 建议：再撞见的时候趁它还活着跑 `py-spy dump --pid <pid>`，看留下的是哪条线程、停在哪一局上。多半是某个用例结束时没有把对局收干净：`shutdown_and_join` 只等对局线程，不等玩家线程。
 - 验证：—（偶发，三遍里见到一遍）。
 - 级别：P3。
-- 来源：待确认。在做对战动画阶段 C 的分支 `feat/battle-fx-b`（rebase 到 `4bd6549` 之后）上见到的；更早在旧代码上的那一遍是带着错误退出的，说明不了问题。
+- 来源：待确认。在做对战动画阶段 C 的分支 `feat/battle-fx-b`（rebase 到 `2f6545c` 之后）上见到的；更早在旧代码上的那一遍是带着错误退出的，说明不了问题。
 
 ### 128. 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了
 
@@ -1380,12 +1380,12 @@
 
 ### 131. 对战动画方案和文档索引里阶段 B、C 的状态还停在 #59 合并之前
 
-- 症状：[`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) 开头的状态行写着"阶段 B 和阶段 C 在 PR #59 里"；第 6 节的清单里 B 一行写着"做完了，和精灵 90% 一起在 draft PR #59 里……等阶段 C 进同一个 PR、用户验收"，复选框没有勾，C 一行只有目标，也没有勾；[`README.md`](README.md) 里这份方案的介绍写着"B 和 C 在 PR #59 里"。#59（阶段 B 和 C）2026-12-04 已经合并（`ae4f05c`）。
+- 症状：[`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) 开头的状态行写着"阶段 B 和阶段 C 在 PR #59 里"；第 6 节的清单里 B 一行写着"做完了，和精灵 90% 一起在 draft PR #59 里……等阶段 C 进同一个 PR、用户验收"，复选框没有勾，C 一行只有目标，也没有勾；[`README.md`](README.md) 里这份方案的介绍写着"B 和 C 在 PR #59 里"。#59（阶段 B 和 C）2026-12-04 已经合并（`de7454d`）。
 - 位置：`docs/plans/BATTLE_ANIMATION.md` 第 3 行和第 6 节；`docs/README.md` 里那一行。
 - 规则：—（文档）。
 - 影响：只误导读这份方案的人。第 9、10 节自己的叙述和更新日志里 #59 的条目说的状态是对的。
 - 连带：没有。
-- 建议：三处改成"已合并（PR #59，`ae4f05c`，2026-12-04）"，B、C 勾上，D 留着。只动文档，不跑测试。
+- 建议：三处改成"已合并（PR #59，`de7454d`，2026-12-04）"，B、C 勾上，D 留着。只动文档，不跑测试。
 - 验证：读文件。
 - 级别：P3。
 - 来源：历史遗留（#59 合并的时候没有回头改这几处状态）。2026-12-05 修 #67 的时候（#67 也改这份方案）在 Checkpoint 里问过用户要不要一并改，没有答复，按工作流程第 6 条记在这里，没有顺手改。
@@ -1398,7 +1398,7 @@
 - 影响：没有运行时的影响。
 - 连带：仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
 - 建议：删掉这两个名字，把 `Disconnectd` 改成 `Disconnected`。只动 import 和一条字符串，跑 `tests.test_server`、`tests.test_web_server`。
-- 验证：`ruff check --isolated --no-cache --select F,E9,E7 --target-version py312 main/server.py`（`master` 的 `8840700` 上就是这两条 F401）；拼写的这一处：`grep -n Disconnectd main/server.py`。
+- 验证：`ruff check --isolated --no-cache --select F,E9,E7 --target-version py312 main/server.py`（`master` 的 `17ccbd2` 上就是这两条 F401）；拼写的这一处：`grep -n Disconnectd main/server.py`。
 - 级别：P3。
 - 来源：历史遗留。2026-12-05 整治根 README 和入口脚本那一轮（服务器多出根目录的启动脚本）对改过的文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问过用户要不要另行修，没有答复，按工作流程第 6 条记在这里。
 
@@ -1506,7 +1506,7 @@
 - 影响：多跑 7 个对局用例（几秒）；各处写下的"全套 N 个"都比实际多 7（#69 的门禁写的 1,263 也是）；`tests/test_ui_setup.py` 改了这几个用例，这一份重复的不会自己变。
 - 连带：收口那一批新加的 `tests/test_smart_ai_told.py` 起初也这样导入了 `tests/test_smart_ai.py` 的 `BehaviourTests`（4 个用例各跑两遍），开 PR 之前改掉了（阶段 3 收口的 PR #70）。
 - 建议：改成 `import tests.test_ui_setup as setup_tests`，经模块去取；再加一条守着的用例——没有哪个测试模块的命名空间里放着别的模块定义的 `TestCase` 类（把全套的 id 收集一遍，重复的为 0）。
-- 验证：在仓库根目录（2026-12-05，`master` `bf8bd05`）：
+- 验证：在仓库根目录（2026-12-05，`master` `ffd5983`）：
 
       python - <<'EOF'
       import collections, unittest
@@ -1534,7 +1534,7 @@
 - 影响：桌面客户端，一扇窗口开出来到第一个状态之间：联机的窗口连上以前看得最久，人机的窗口是开局以前的一瞬。2026-12-06 记这一条时说的是回放窗口刚打开、还没有载入回放的那一会儿；#72（2026-12-07）起回放先问文件，窗口一开就带着回放，那一幕见不到了。
 - 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个按钮里没有图，只有按钮上写的名字（#72 起；以前是两个没有字的勾选框）。那是素材缺失的检出，不是支持的状态，没有另记。
 - 建议：换人位建出来的时候按"空位"上一次底色，或者给它们一条样式表；网页不用动。
-- 验证：2026-12-06 在 `0033fd9` 和它上面的分支上读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）；2026-12-07 在 #72 的分支上重读：联机的窗口、人机的窗口和刚建出来的回放窗口都是这个值，回放窗口有了文件以后是深色的（一条样式表，调色板 `#22242e`）。在仓库根目录这样复现（一扇联机的窗口，没有连、没有状态）：
+- 验证：2026-12-06 在 `2fb11e3` 和它上面的分支上读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）；2026-12-07 在 #72 的分支上重读：联机的窗口、人机的窗口和刚建出来的回放窗口都是这个值，回放窗口有了文件以后是深色的（一条样式表，调色板 `#22242e`）。在仓库根目录这样复现（一扇联机的窗口，没有连、没有状态）：
 
       python - <<'EOF'
       import os
@@ -1575,7 +1575,7 @@
 - 影响：每一局的战报都这样，桌面和网页一样。对局的过程和结果不受影响：动画和 HP 条按事件的名字走（`main/beats.py`），不读这些文字。
 - 连带：第 144 条（同一个函数里 `remove_type` 没有措辞）。
 - 建议：改这几处的文字。去掉 `'s` 前的空格时，`ai/arena.py` 的 `_USE`（按 `"名字 's … used …!"` 认出手的那一行，统计浪费的回合）要跟着改。钉着这些文字的用例一起改：`tests/test_beats.py`（6 处）、`tests/test_smart_ai.py`（2 处）、`tests/test_web_server.py`（1 处）。
-- 验证：2026-12-07 在 `0033fd9` 上直接问 `translate`（网页的探针打一局人机对战时，战报里也见到了同样的两行）。在仓库根目录：
+- 验证：2026-12-07 在 `2fb11e3` 上直接问 `translate`（网页的探针打一局人机对战时，战报里也见到了同样的两行）。在仓库根目录：
 
       python - <<'EOF'
       from engine.events import EventMon, EventSeat
@@ -1599,19 +1599,19 @@
 - 影响：只有 Burn Up。502 个预置队伍文件里没有带它的；自己放进 `team/` 的队伍里有才会见到。
 - 连带：第 143 条。
 - 建议：第 213 行的那一支改成 `remove_type`，文字改顺（"lost its Fire type!" 之类）；加一条用例守住 Burn Up 的这一句。
-- 验证：2026-12-07 在 `0033fd9` 上问 `translate`：`remove_type`、`val` 为 `'Fire'`，得到 `''`；`translate` 的源码里名字是 `add_type` 的分支有 2 支，`remove_type` 有 0 支。整局里用一次 Burn Up 是读代码，没有跑。
+- 验证：2026-12-07 在 `2fb11e3` 上问 `translate`：`remove_type`、`val` 为 `'Fire'`，得到 `''`；`translate` 的源码里名字是 `add_type` 的分支有 2 支，`remove_type` 有 0 支。整局里用一次 Burn Up 是读代码，没有跑。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
 
 ### 145. `main/client_ui.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `lib.const` 的星号导入
 
-- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `3cb2fe3` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from lib.const import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from lib.const import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
 - 位置：`main/client_ui.py` 开头的 import 和文件末尾 `__main__` 那一段；`from lib.const import *` 及用到它的函数。
 - 规则：—（代码的卫生）。
 - 影响：没有运行时的影响。
 - 连带：第 132 条（`main/server.py` 的两条 F401）。仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
 - 建议：删掉两个没用到的 import、两个没用的局部变量和那个分号，去掉两个 f-string 的 `f` 前缀（共七处，只动这几行，跑 `tests.test_ui_client`、`tests.test_ui_status`）；`sys.path` 之后 import 和星号导入的 37 条留不改，或者另议。
-- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py`（`3cb2fe3` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
+- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py`（`f47dfda` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
 
@@ -1622,6 +1622,6 @@
 - 规则：—（观感，不是对局的问题）。桌面客户端没有这种布局。
 - 影响：只有页面，只有窗口不到 326 CSS 像素宽的屏。常见的手机最窄是 360，见不到。
 - 建议：提示的框在这种宽度下按它有的位置省略（末尾加省略号），或者让回合标记让出一列给提示；改了以后在 320×568、360×640、390×844 上各看一眼。
-- 验证：2026-12-07 在无头 Chromium 里量这两个元素的外框和内容的宽度（`scrollWidth`），`master` 的 `3cb2fe3` 的页面和 PR #72 的分支上一样：320×568 上回合标记 (10, 8, 178, 28)、内容 176，提示 (190, 8, 120, 28)、内容 126；360×640 上提示 160 对 158；390×844 上 190 对 188。
+- 验证：2026-12-07 在无头 Chromium 里量这两个元素的外框和内容的宽度（`scrollWidth`），`master` 的 `f47dfda` 的页面和 PR #72 的分支上一样：320×568 上回合标记 (10, 8, 178, 28)、内容 176，提示 (190, 8, 120, 28)、内容 126；360×640 上提示 160 对 158；390×844 上 190 对 188。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排（PR #72）验收时看手机的截图见到的；重排前后一样，不属于那一轮的范围，没有修。

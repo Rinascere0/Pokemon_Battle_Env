@@ -539,10 +539,10 @@ class TheRuleCannotTouchAnything(unittest.TestCase):
         self.assertEqual(source.count("'on the field'"), 1)
 
 
-# ---- the way it was: made by a script from 534d60c:main/player.py, do not edit --------------------
+# ---- the way it was: made by a script from 7587ed3:main/player.py, do not edit --------------------
 
 class _TheWayItWas(Player):
-    """The seat's own checks as ``main/player.py`` had them at 534d60c, verbatim: the rule was written here.  Nothing of this
+    """The seat's own checks as ``main/player.py`` had them at 7587ed3, verbatim: the rule was written here.  Nothing of this
     is the engine's; it is kept for the comparisons above."""
 
     def gen_action(self):
