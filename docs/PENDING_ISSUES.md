@@ -136,6 +136,7 @@
 | 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
+| 141 | 桌面的回放窗口刚打开时底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1519,3 +1520,33 @@
   第一行是 `1263 1256`，第二行是 `LocalBattleTests` 的 7 个 id。
 - 级别：P3。
 - 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。
+
+### 141. 桌面的回放窗口刚打开时，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
+
+- 症状：大厅里点"回放"打开的回放窗口，底部 SWITCH 那一排是六个浅色的空块（调色板的 `#efefef` 带渐变），和对战窗口里深色的换人位不一样，和窗口其余部分也不一样。载入回放、有了状态以后 `refresh` 逐个上色，才变成深色的。网页的回放窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
+- 位置：`main/client_ui.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的；`replay_only` 的窗口在第一个状态到来之前不到那里。
+- 规则：—（观感，不是对局的问题）。界面以桌面为准，这里是网页的那一个对。
+- 影响：桌面的回放窗口，刚打开、还没有载入回放的时候。
+- 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个勾选框只剩灰方块、没有字。那是素材缺失的检出，不是支持的状态，没有另记。
+- 建议：换人位建出来的时候按"空位"上一次底色，或者给它们一条样式表；网页不用动。
+- 验证：2026-12-06 在 `0033fd9` 和它上面的分支上都读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）。在仓库根目录这样复现：
+
+      python - <<'EOF'
+      import os, tempfile
+      os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+      from unittest.mock import patch
+      from PyQt5.QtWidgets import QApplication
+      app = QApplication([])
+      import main.client_ui as client_ui
+      from main.client import Client
+      os.chdir(tempfile.mkdtemp())                  # a battle writes its log where it runs
+      with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
+          window = client_ui.Client_UI(Client(0), 0, online=False, replay_only=True, ask_setup=False)
+      slot = window.pkm_switch[0]
+      print(repr(slot.styleSheet()), slot.palette().button().color().name(), slot.isEnabled())
+      window.close()
+      EOF
+
+  打印 `'' #efefef False`：没有样式表，调色板的按钮色是浅灰，不可点。
+- 级别：P3。
+- 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。

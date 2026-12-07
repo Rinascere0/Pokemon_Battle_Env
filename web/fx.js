@@ -60,10 +60,6 @@
   // a cel's focus: 1 the target, 2 the user, 3 the two of them, 4 the screen
   var MY_Z = 50, FOE_Z = 45;        // the scene draws the player's Pokémon over the opponent's
 
-  function byId(id) {
-    return root.document.getElementById(id);
-  }
-
   function clamp01(p) {
     return Math.max(0, Math.min(1, p));
   }
@@ -777,7 +773,9 @@
 
   // Where the field is (the canvas covers the backdrop and a little beyond, client.css) and where each Pokémon
   // may stand (its pivot's box, client.css): looked at again whenever the window is laid out again.  The
-  // places are told from the backdrop's box, as the page's own picture of the field fills it.
+  // places are told from the backdrop's box, as the page's own picture of the field fills it.  The pivots
+  // are the window's own (``labels``: the window looks them up in its element, ClientUI.byId -- several
+  // windows may be on the page, each with an element of the same ids).
   Stage.prototype.layout = function () {
     var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall;
     if (!rect.width || !holder.clientWidth) return;
@@ -796,7 +794,7 @@
     }
     this.dpr = holder.width / holder.clientWidth;
     ['my', 'foe'].forEach(function (name) {
-      var at = byId(name + 'Pivot').getBoundingClientRect(), side = self.sides[name];
+      var at = self.sides[name].label.getBoundingClientRect(), side = self.sides[name];
       side.zone = [(at.left - box.left) / ratio, (at.top - box.top) / ratio, at.width / ratio, at.height / ratio];
       side.place = [Math.round(side.zone[0] + side.zone[2] / 2), Math.round(side.zone[1] + side.zone[3] / 2)];
     });
@@ -1234,13 +1232,13 @@
   Player.prototype.bind = function () {
     var self = this, ui = this.ui, settings = {}, has = !!(PBE.config && PBE.config.fx);
     this.usable = has && !ui.online;
-    this.animLabel = byId('fx_anim');
-    this.soundLabel = byId('fx_sound');
-    this.speedBox = byId('fx_speed');
+    this.animLabel = ui.byId('fx_anim');          // the window's own buttons (several windows may be on the page)
+    this.soundLabel = ui.byId('fx_sound');
+    this.speedBox = ui.byId('fx_speed');
     try { settings = root.JSON.parse(root.localStorage.getItem(SETTING) || '{}') || {}; } catch (e) { settings = {}; }
     this.sound = settings.sound !== false;
     this.speed = SPEEDS.indexOf(Number(settings.speed)) >= 0 ? Number(settings.speed) : 1;
-    byId('fx_toggles').classList.toggle('hidden', !has);
+    ui.byId('fx_toggles').classList.toggle('hidden', !has);
     this._icon(this.animLabel, 'sparkle');
     this._icon(this.soundLabel, 'sound');
     this.animLabel.onclick = function () { self.set(!self.animLabel.classList.contains('on')); };
@@ -1252,13 +1250,30 @@
     U.setTip(this.soundLabel, 'The sounds that go with the animations.');
     this.query = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.calm = !!(this.query && this.query.matches);
-    if (this.query && this.query.addEventListener) {
-      this.query.addEventListener('change', function (asked) { self.setCalm(asked.matches); });
-    }
-    root.document.addEventListener('click', function () { self.store.audio.unlock(); });
-    root.document.addEventListener('keydown', function () { self.store.audio.unlock(); });
+    this._calm = function (asked) { self.setCalm(asked.matches); };    // what this one has on the page: taken off in unbind
+    this._listen = [function () { self.store.audio.unlock(); }, function () { self.store.audio.unlock(); }];
+    if (this.query && this.query.addEventListener) this.query.addEventListener('change', this._calm);
+    root.document.addEventListener('click', this._listen[0]);
+    root.document.addEventListener('keydown', this._listen[1]);
     this.wanted = settings.on !== false;          // as they were left: nothing is written again until the user
     this._apply();                                // changes something
+  };
+
+  // The window is closed (ClientUI.close): the beat being played is over now, its canvas draws no more, and
+  // what this player had on the page -- two listeners that unlock the sound, the one on the system's
+  // setting -- goes with it (a page may open window after window: each is a player of its own).
+  Player.prototype.unbind = function () {
+    this.interrupt(true);
+    if (this.stage) this.stage.on = false;
+    if (this._listen) {
+      root.document.removeEventListener('click', this._listen[0]);
+      root.document.removeEventListener('keydown', this._listen[1]);
+      this._listen = null;
+    }
+    if (this.query && this.query.removeEventListener && this._calm) {
+      this.query.removeEventListener('change', this._calm);
+      this._calm = null;
+    }
   };
 
   Player.prototype._save = function () {
@@ -1316,10 +1331,10 @@
     if (on !== this.on) {
       this.interrupt();
       this.on = on;
-      root.document.documentElement.setAttribute('data-fx', on ? 'on' : 'off');
+      this.ui.root.setAttribute('data-fx', on ? 'on' : 'off');    // on the window's own element (client.css): each window as it plays
       if (on) {
         if (!this.stage) {
-          this.stage = new Stage(byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot});
+          this.stage = new Stage(this.ui.byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot});
         }
         this.stage.on = true;
         this.stage.speed = this.speed;

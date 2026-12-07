@@ -156,9 +156,10 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .lb-nav-item .lb-icon { position: absolute; left: 12px; }
 .lb-nav-item:hover { background-color: var(--hover); }
 .lb-nav-item:hover .lb-icon { color: var(--ink); }
-/* a row that can be closed (the battle page's; the replay's while that page is on) has a cross at its
-   right end (lobby.js close_mark): it closes the window on the page.  On the battle's row it is always
-   there, from whichever page one looks at the row; on the replay's only while its page is the one on. */
+/* a row that can be closed has a cross at its right end (lobby.js close_mark): it closes what the row
+   stands for.  On the replay's row it is there only while the replay is on show; on the row of the
+   battles (我的对战) only while one battle is on the page -- with several, each tab over the page has a
+   cross of its own (lobby.js rows: data-cross).  From whichever page one looks at the row. */
 .lb-close {
   position: absolute; right: 6px; top: 50%;
   width: 24px; height: 24px; margin-top: -12px;
@@ -167,8 +168,20 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 }
 .lb-close:hover { color: var(--ink); background-color: rgba(255, 255, 255, 0.08); }
 .lb-nav-item .lb-close .lb-icon { position: static; }       /* not at the row's left, where the row's own icon is */
-#lb_battle { padding-right: 38px; }
-#lb_battle .lb-close, #lb_replay[aria-pressed="true"] .lb-close { display: flex; }
+#lb_battle { padding-right: 38px; }            /* the cross's room, kept for the badge where the cross is not */
+#lb_battle[data-cross="true"] { padding-right: 42px; }
+#lb_battle[data-cross="true"][data-badge="true"] { padding-right: 64px; }   /* the badge before the cross's room */
+#lb_battle[data-cross="true"] .lb-close, #lb_replay[aria-pressed="true"] .lb-close { display: flex; }
+/* the count of the row of the battles (lobby.js waiting): how many battles wait for the user while another
+   window is on show -- a pill of the danger colour in the room of the cross (ui/lobby.py NavItem._paint_badge).
+   Not the header's badge (.lb-badge): its own class, that the two do not style each other */
+.lb-count {
+  position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+  min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px;
+  color: #FFFFFF; background-color: var(--danger); font-family: var(--fonts); font-size: 10px; font-weight: 700;
+  line-height: 16px; text-align: center;
+}
+#lb_battle[data-cross="true"] .lb-count { right: 36px; }     /* before the cross's room */
 .lb-nav-item[aria-pressed="true"] { color: #FFFFFF; background-color: var(--selected); font-weight: 600; }
 .lb-nav-item[aria-pressed="true"] .lb-icon { color: #FFFFFF; }
 .lb-nav-item:focus-visible { border-color: var(--accent); }
@@ -191,6 +204,13 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .lobby[data-collapsed="true"] .lb-nav { gap: 6px; }
 .lobby[data-collapsed="true"] .lb-nav-item { width: 40px; padding: 0; justify-content: center; }
 .lobby[data-collapsed="true"] #lb_battle { padding-right: 0; }
+/* on the icon bar the count is a disc in a corner of the row: the top right, or the top left while the
+   cross's mark is in that one */
+.lobby[data-collapsed="true"] .lb-count {
+  right: 1px; top: 1px; transform: none;
+  min-width: 18px; width: 18px; height: 18px; padding: 0; border-radius: 50%; line-height: 18px;
+}
+.lobby[data-collapsed="true"] #lb_battle[data-cross="true"] .lb-count { right: auto; left: 1px; }
 /* on the icon bar the cross is a small mark in the row's top right corner (the row is the 40 x 40 icon) */
 .lobby[data-collapsed="true"] .lb-close { right: 0; top: 0; width: 18px; height: 18px; margin-top: 0; border-radius: 5px; }
 .lobby[data-collapsed="true"] .lb-close .lb-icon svg { width: 10px; height: 10px; }
@@ -224,6 +244,33 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
    in the page and app.js fit() scales it where the page is smaller; on a phone (below) the window is
    as tall as the page and scrolled inside. */
 #lobby[data-page="battle"] .lb-head { display: none; }
+
+/* the strip of tabs over the page of the battle (index.html #battle_tabs; app.js makes a tab for each
+   window on that page; ui/lobby.py BattleTab): on show from the second window on.  The strip is 28
+   high and a tab fills it.  The tab of the window on show is marked as a row of the navigation is
+   (.on); a window that waits for the user while another one is on show leads its name with a dot
+   (.waiting); one whose battle is over has its name muted (.over).  The cross at a tab's right end
+   closes its window.  More tabs than room: the strip scrolls, and nothing shows. */
+.battle-tabs {
+  flex: none; display: flex; align-items: center; gap: 4px; height: 28px;
+  padding: 0 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.battle-tabs::-webkit-scrollbar { display: none; }
+.battle-tab {
+  position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 28px;
+  padding: 0 24px 0 12px;                     /* 12 before the dot (or the name); the cross's room: 20, and 4 from the edge */
+  border-radius: 6px; color: var(--muted); font-family: var(--fonts); font-size: 12px; text-align: left; white-space: nowrap;
+}
+.battle-tab:hover { color: var(--ink); background-color: var(--hover); }
+.battle-tab.on { color: #FFFFFF; background-color: var(--selected); }
+.battle-tab.over, .battle-tab.over:hover { color: var(--muted); }      /* the battle is over: muted, under the pointer too */
+.battle-tab.on.over, .battle-tab.on:hover { color: #FFFFFF; }
+.battle-tab:focus-visible { outline-offset: -2px; }
+.battle-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background-color: var(--danger); visibility: hidden; }
+.battle-tab.waiting .battle-dot { visibility: visible; }
+.battle-tab .lb-close { display: flex; right: 4px; width: 20px; height: 20px; margin-top: -10px; border-radius: 5px; }
+.battle-tab .lb-close .lb-icon { color: inherit; }
+.battle-tab .lb-close:hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.11); }
 
 /* ============================================================================================
    A phone, or any screen without room for the desk's lobby: under 960 × 560, where the battle
@@ -306,6 +353,21 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby .lb-close { right: 2px; top: 2px; width: 28px; height: 28px; margin-top: 0; border-radius: 8px; }
   #lobby .lb-close .lb-icon { width: auto; height: auto; }
   #lobby .lb-close .lb-icon svg { width: 12px; height: 12px; }
+  /* the count of the tab of the battles: a corner of the tab -- the top right, or the top left while the
+     cross's mark is in that one (as on the icon bar) */
+  #lobby .lb-count { right: 2px; top: 2px; left: auto; transform: none; }
+  #lobby #lb_battle[data-cross="true"] .lb-count { right: auto; left: 2px; }
+  /* the strip of the tabs of the battles: above the window, as on a desk; the cross of a tab keeps its room.
+     Where the strip is on show it brings the screen's safe area at the top and at the sides with it, and the
+     window under it brings its own margins (client.css) without the top one: app.js marks the room of the
+     windows (data-stripped).  Without the strip nothing changes. */
+  #lobby .battle-tabs:not(.hidden) {
+    height: calc(28px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) max(4px, env(safe-area-inset-right, 0px)) 0 max(4px, env(safe-area-inset-left, 0px));
+  }
+  #lobby #battle_host[data-stripped="true"] #window { padding-top: 6px; }
+  #lobby .battle-tab .lb-close { right: 4px; top: 50%; width: 20px; height: 20px; margin-top: -10px; border-radius: 5px; }
+  #lobby .battle-tab .lb-close .lb-icon, #lobby .battle-tab .lb-close .lb-icon svg { width: 10px; height: 10px; }
 }
 
 /* ============================================================================================
