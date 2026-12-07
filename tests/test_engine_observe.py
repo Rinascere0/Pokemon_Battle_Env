@@ -747,7 +747,7 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
         self.assertEqual(len(said), 1, 'written once, as the constant')
 
 
-# ---- the way it was: made by a script from 534d60c:main/game.py; do not edit --------------------
+# ---- the way it was: made by a script from 7587ed3:main/game.py; do not edit --------------------
 # Changed at two places.  By the fix of pending issue 16: the stats and the weight of the seat's own Pokemon and the
 # weight of the other side's are as the fix has them (what the Pokemon is now, asked of the engine's queries) where
 # the way it was read what the Pokemon's last ``calc_stat`` had left on it (``pkm.Atk`` ... ``pkm.weight``).  By the
@@ -762,7 +762,7 @@ def _copies(conditions):
     return [{key: dict(value) if type(value) is dict else value for key, value in side.items()} for side in conditions]
 
 def _was_get_state(self, pid):
-    """``Game.get_state`` of ``main/game.py`` at 534d60c, verbatim but for the two places named above: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
+    """``Game.get_state`` of ``main/game.py`` at 7587ed3, verbatim but for the two places named above: it made the observation here.  Nothing of this is the engine's; it is kept for the comparisons above."""
     player = self.players[pid]
     foe = self.players[1 - pid]
     state = {}

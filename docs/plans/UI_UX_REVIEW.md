@@ -1,6 +1,6 @@
 # 界面与交互审查（UI / UX Review）
 
-> 状态：进行中。已做：P0 的 1、2、3、5，P1 的 7、8、9、11、12，P1-13 的场上名字，P2-23，实现时顺带发现的 25～27，开局的设置对话框按设计稿重做（5.8），入口从终端菜单换成大厅（5.9）；其余待做。  ·  基线：默认分支（`master`，原名 `vibe`）的 `eaca576`  ·  更新：2026-12-04
+> 状态：进行中。已做：P0 的 1、2、3、5，P1 的 7、8、9、11、12，P1-13 的场上名字，P2-23，实现时顺带发现的 25～27，开局的设置对话框按设计稿重做（5.8），入口从终端菜单换成大厅（5.9）；其余待做。  ·  基线：默认分支（`master`，原名 `vibe`）的 `aa550b4`  ·  更新：2026-12-04
 > 等用户决定：场上徽章要不要显示临时状态的剩余回合数（`Taunt 3`、`Confused 2`）。现在显示，和 AI 从 `get_state` 读到的一致；原作不给玩家这个数。
 
 本文开始是对界面的一次审查，之后按优先级逐项实现：进度标在条目上，做了什么、怎么验证的在文末。
@@ -12,7 +12,7 @@
 
 ## 一、现状
 
-- 2026-12-04 起入口是大厅（`ui/lobby.py`，见 5.9）：`python run.py` 打开它，对战窗口和回放窗口从它开出来。下面写的是审查时（`eaca576`）的样子；对战窗口本身没有因此改变。
+- 2026-12-04 起入口是大厅（`ui/lobby.py`，见 5.9）：`python run.py` 打开它，对战窗口和回放窗口从它开出来。下面写的是审查时（`aa550b4`）的样子；对战窗口本身没有因此改变。
 - 单窗口 `Client_UI`，固定 1130×720、绝对坐标摆控件（`init_ui`），没有布局管理器，没有缩放和高 DPI 处理。
 - 布局：左上是战场（背景图、双方立绘、名字标签和 HP 条、名字上方的状态徽章、回合徽章和它下面的回合提示、
   两侧的队伍缩略图）；右栏是战斗日志和它下面的条件面板（`FIELD / YOU / FOE`）；左下一列功能按钮
@@ -290,7 +290,7 @@ Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时�
   并把问题写在里面）、无法校验（黄，写原因，可以重新校验）、通过（绿勾和 `6 / 6`，注明查了什么、没查什么）。
   每次校验都有编号，屏幕上的是最后一次。
 - **有意改变的行为，两条**：
-  1. 不合法的队伍不能开局。`a7accb6` 上只在预览里写一行"合法性警告"，照常开局；设计稿要求不合法的队伍进不了
+  1. 不合法的队伍不能开局。`9a8c112` 上只在预览里写一行"合法性警告"，照常开局；设计稿要求不合法的队伍进不了
      标准竞技对局。现在"开始对战"在队伍通过校验之前是灰的。
   2. "随机队伍"在对话框里就抽好、显示并校验；同机的对局（人机、同机双人）打的就是预览里的这一套。决定放在
      `myPlayer.set_team`，在对局定下分级之后：对局的分级就是抽到那套队伍的分级时打它，否则照旧从对局的分级里抽
@@ -317,13 +317,13 @@ Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时�
 
 - 级别定 L2：设置对话框整个重做并拆成几个模块，`lib/read_team.py` 多两个带位置的函数，`myPlayer` 载入随机队伍的那一段改了；
   引擎、AI、`main/client.py`、服务器和队伍串都没有改。
-- 测试：`tests/test_ui_setup.py` 重写成 76 个（`a7accb6` 上是 28 个），新的 `tests/test_ui_setup_parts.py` 25 个，
+- 测试：`tests/test_ui_setup.py` 重写成 76 个（`9a8c112` 上是 28 个），新的 `tests/test_ui_setup_parts.py` 25 个，
   `tests/test_read_team.py` 多 5 个。全套 530 个通过，跳过 1 个（`tests/test_neural_ids.py`：`ai/models` 里没有存档的检查点）。
-  在 `a7accb6` 上两个测试模块导入就失败（要导入的模块不存在）。测试里的对话框各用自己的设置文件
+  在 `9a8c112` 上两个测试模块导入就失败（要导入的模块不存在）。测试里的对话框各用自己的设置文件
   （`setUpModule` 不放行不带 `settings` 的），不写玩家自己的设置；把配置目录指到别处跑了一遍全套，那里没有多出东西。
 - 两条有意的改变各自守着的用例：
   1. 不合法的队伍不能开局：`test_what_the_rules_do_not_allow_is_shown_and_refused`、`test_text_that_does_not_parse_is_shown_and_refused`、
-     `test_start_follows_the_check`、`test_empty_pasted_text_cannot_start_a_battle`。`a7accb6` 上同一份文本只是预览里的一行警告，
+     `test_start_follows_the_check`、`test_empty_pasted_text_cannot_start_a_battle`。`9a8c112` 上同一份文本只是预览里的一行警告，
      按下确定照常开局（另用脚本在那份代码上试过）。
   2. 随机队伍抽好、显示，同机时打它：`test_a_random_team_is_drawn_once_and_shown_and_stays_a_random_team`、
      `test_what_a_random_choice_comes_to_on_this_machine_and_on_the_wire`、`test_against_the_computer_the_random_team_shown_is_the_team_played`
@@ -349,10 +349,10 @@ Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时�
 - **接口**：`TeamSelectionDialog` 多 `embedded` 参数、`changed` 和 `started` 两个信号、`submit()`、`rearm()`、`can_submit()`、`show_opponent()`、`reload_settings()`，模态的用法不变；`main/client.py` 多 `run_client_lobby()`；网页的 `team_setup()` 多一个建到给定容器里的用法，另有新的 `web/lobby.js`、`web/lobby.css`。对战窗口 `main/client_ui.py`、引擎、服务器和队伍串都没有动。
 - **有意多出来的行为**：网页的对战窗口多一个"返回大厅"；大厅的控件在打开之前是灰的（原待修清单第 114 条的毛病，#56 修掉）；对战设置在矮而宽的屏幕上不再横向滚动（`.preset-list` 的 `min-width: 0`）。
 
-验证（在最终的代码上，PR #56 的 `834d7c0`，`master` `f018118` 之上；Python 3.12.3、PyQt5 5.15.11、Qt 5.15.19，离屏；无头 Chromium 159）：
+验证（在最终的代码上，PR #56 的 `834d7c0`，`master` `83c34e5` 之上；Python 3.12.3、PyQt5 5.15.11、Qt 5.15.19，离屏；无头 Chromium 159）：
 
 - 级别定 L2：新的界面模块，`run.py` 的默认行为变了，对话框多一个用法；不动引擎、对局流程和观测的格式。
-- 测试：全套 1131 个通过，0 失败，0 错误，跳过 1 个（`tests/test_neural_ids.py` 的一条，要 `ai/models` 里有存档的检查点，它不在 git 里）。新用例 24 个（`tests/test_ui_lobby.py` 14 个、`tests/test_ui_setup.py` 的 `EmbeddedDialogTests` 2 个、`tests/test_web_client_js.py` 的 `LobbyTests` 7 个和载入那一段的 1 个），在 `884f761` 的干净导出上 21 个失败、报错或者跑不起来，3 个 `TabOrderTests` 守的是本来就对的顺序。有意的改变各自由用例守着：两处开始开同一局并回到大厅、从大厅联机（其中一类连真的 `main/server.py`）、开不起来留在大厅、控件打开前不可点、内嵌对话框的键盘。
+- 测试：全套 1131 个通过，0 失败，0 错误，跳过 1 个（`tests/test_neural_ids.py` 的一条，要 `ai/models` 里有存档的检查点，它不在 git 里）。新用例 24 个（`tests/test_ui_lobby.py` 14 个、`tests/test_ui_setup.py` 的 `EmbeddedDialogTests` 2 个、`tests/test_web_client_js.py` 的 `LobbyTests` 7 个和载入那一段的 1 个），在 `30ca3b9` 的干净导出上 21 个失败、报错或者跑不起来，3 个 `TabOrderTests` 守的是本来就对的顺序。有意的改变各自由用例守着：两处开始开同一局并回到大厅、从大厅联机（其中一类连真的 `main/server.py`）、开不起来留在大厅、控件打开前不可点、内嵌对话框的键盘。
 - 两边对账（ACCEPTANCE 5.8）：同一批 40 个状态交给离屏的桌面大厅和无头 Chromium 里的页面，逐个控件相同；手机三个尺寸（390×844、360×640、844×390）112 项检查，联机从大厅走在四个尺寸各 11 项。这些是交付阶段 2 时做的，之后只变基过（没有动界面和网页的代码），脚本不在仓库里，做法记在 [`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 6 节。
 - 等价证据：引擎语料随机对随机、Alpha 对 Alpha 各 2000 局，改动前后逐局相同，计时以外的每个字段也相同，白名单是空的。界面收到的消息（`tools/equivalence.py ui` 的 9 个样本、18 路消息流）改动前后相同，基线的记录在分支上重演，9 个样本 9 个相同。两个对战窗口（离屏的 Qt 和无头 Chromium 的页面）在同一批消息流下的控件状态：改动前后逐行相同（各 25 路、4633 行，两个窗口一共 50 份、9266 行）；截图逐像素比过，只在每扇窗口随机抽的战场背景图、战报里回放文件的名字那一行，以及网页这次多出来的"返回大厅"按钮上不同。再把桌面的窗口和网页对着比：两边交出去的动作都和消息流相同，控件状态的差别是两边早已有的那几处（12-01 的基线里就记着的徽章宽度和 HP 条宽度；#53 起网页默认开着动画，精灵、名字和血条换边，徽章的横坐标跟着不同；名字的省略号差一个字符），这份对比在基线上和在分支上逐字相同。
 - 冒烟 1a、2a、2b 通过。1b 在基线和分支上输出逐字相同，是 `undecided: {'timeout': 1}`：固定种子下有一局打满 300 回合没有胜负（Magearna 和 Bronzong 都在用 Struggle、都带着 Leftovers，谁也打不死谁，是待修清单第 36 条，Struggle 没有反伤），AI 内部错误 0。

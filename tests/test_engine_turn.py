@@ -378,7 +378,7 @@ def assert_same_walks(test, mine, its):
 
 def walking_clone(flow):
     """The copy of ``flow`` as ``TurnFlow.clone`` made it before the copy was made by the shape of the state
-    (``6ae5377``): every value of the battle walked (``engine.turn._copy_data``), the attributes of the teams and
+    (``dbdbae0``): every value of the battle walked (``engine.turn._copy_data``), the attributes of the teams and
     of the seats among them.  It is what the copy by shape is held against."""
     memo = {}
     rng = turn_mod._copy_of(flow.env.rng)

@@ -1,6 +1,6 @@
 # 对战动画：素材评估与耦合设计
 
-> 状态：进行中（阶段 A 已合并：PR #53，`9825ee0`；阶段 B 和阶段 C 在 PR #59 里，B 见第 9 节、C 见第 10 节；素材在 `Rinascere0/PBE_assets` 的 #3 里；下一步是阶段 D）· 评估对着 `d51f1f9`（#49）· 更新：2026-12-05（加了第 11 节）
+> 状态：进行中（阶段 A 已合并：PR #53，`785652e`；阶段 B 和阶段 C 在 PR #59 里，B 见第 9 节、C 见第 10 节；素材在 `Rinascere0/PBE_assets` 的 #3 里；下一步是阶段 D）· 评估对着 `5129be2`（#49）· 更新：2026-12-05（加了第 11 节）
 > 用户的决定（2026-12-03）：精灵按 2×（2026-12-04 改成 2× 的 90%，即 1.8×，见第 9.2 节）；素材都放进 `PBE_assets` 仓库并署名；预览先只做网页端；声音看复杂度（不复杂，阶段 A 就带上了）；从 `origin/master` 起做。
 
 第 1–7 节是调研和设计，数字都是 2026-12-03 在这台机器上对着各素材的实际文件量出来的，脚本和产物放在仓库外的 `~/workspace/pbe_anim_eval_20261203/`（第 7 节）。第 8 节记阶段 A、第 9 节记阶段 B、第 10 节记阶段 C 实际做成了什么，和设计不一样的地方以它们为准。
@@ -267,7 +267,7 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 
 每一步的目标、范围、测试、验收和停止条件在开工那一轮按 [`DELIVERY.md`](../agent_docs/DELIVERY.md) 写细，这里只列顺序。A、B 两步是网页端的阶段预览，按 [`WORKFLOW.md`](../agent_docs/WORKFLOW.md) 2.1 披露桌面端的缺项；C 把桌面端补齐，B 和 C 合起来才是正式交付。
 
-- [x] **A. 预览（只做网页端）。** 已合并（PR #53，`9825ee0`，2026-12-04）；范围、验证、停止条件和留下的事在第 8 节。 节拍通道（一个节拍一条消息，关动画时照旧）；场地的坐标系；播放器；从 Gen 9 Move Animation Project 导入预置队伍里最常用的约 30 个招式和十来个通用片段（上场、倒下、回复、能力升降、命中），其余招式走属性回退。看的就是比例对不对、观感到不到"比 Showdown 高一档"。停止条件：约 30 个招式能在人机对局和回放里放出来，关掉动画后和现在一模一样。
+- [x] **A. 预览（只做网页端）。** 已合并（PR #53，`785652e`，2026-12-04）；范围、验证、停止条件和留下的事在第 8 节。 节拍通道（一个节拍一条消息，关动画时照旧）；场地的坐标系；播放器；从 Gen 9 Move Animation Project 导入预置队伍里最常用的约 30 个招式和十来个通用片段（上场、倒下、回复、能力升降、命中），其余招式走属性回退。看的就是比例对不对、观感到不到"比 Showdown 高一档"。停止条件：约 30 个招式能在人机对局和回放里放出来，关掉动画后和现在一模一样。
 - [ ] **B. 网页端做完。** 做完了，和精灵 90% 一起在 draft PR #59 里（第 9 节；停止条件已到，第 9.6 节），等阶段 C 进同一个 PR、用户验收。导入工具完整（791 个招式片段、81 个通用片段、音效、覆盖率报告）；常驻的天气和场地；镜头、震动、染色；倍速、关动画、减弱动效；回放和旧回放的兼容；手机布局。停止条件：预置队伍的 292 种招式写法都有片段可放；关动画时界面语料和基线一致。
 - [ ] **C. 桌面端对齐。** 自绘的场地控件、同一个节拍播放、声音和它的降级；两端进同一个 PR。
 - [ ] **D. 精修与合流。** 预置队伍里最常见的约 40 个招式人工校对，需要时换成 EBDX 的图和手法；Mega 进化、Z 招式、原始回归和究极爆发、精灵球出场的演出；第 4.5 节的第二步（确认）；节拍层搬进架构方案的展示器。
@@ -288,7 +288,7 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 
 ## 8. 阶段 A：网页端的预览
 
-分支 `feat/battle-fx`，rebase 到 `master` 的 `423b161`（#52）上，开成了 **draft PR #53**（不拿去合并）；工作树 `~/workspace/pbe_fx/wt`。提交之前，仓库外留过一份可恢复的快照 `~/workspace/pbe_fx/snapshot/`（工作区还没提交时的状态，验证过能从基线恢复成和工作树逐文件相同）；分支现在在远端，它可以删了。看过的截图、测试日志和驱动浏览器的脚本在 `~/workspace/pbe_fx/evidence/`。
+分支 `feat/battle-fx`，rebase 到 `master` 的 `8952ca7`（#52）上，开成了 **draft PR #53**（不拿去合并）；工作树 `~/workspace/pbe_fx/wt`。提交之前，仓库外留过一份可恢复的快照 `~/workspace/pbe_fx/snapshot/`（工作区还没提交时的状态，验证过能从基线恢复成和工作树逐文件相同）；分支现在在远端，它可以删了。看过的截图、测试日志和驱动浏览器的脚本在 `~/workspace/pbe_fx/evidence/`。
 
 生成的 `fx/` 在素材仓库里：[`Rinascere0/PBE_assets` #2](https://github.com/Rinascere0/PBE_assets/pull/2)，550 个文件，带 `CREDITS.md`，合并成 `e3b4295`；这个分支里子模块 `resource/assets` 的指针指的就是它。子模块没有更新到它的检出里页面不提供动画，`tests/test_web_server.py` 的两条跳过。
 
@@ -334,10 +334,10 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0：
 
 - `tests.test_web_server tests.test_beats tests.test_anim_import tests.test_web_client_js tests.test_engine_report tests.test_engine_turn tests.test_arena tests.test_game_shutdown`：257 个全部通过（59 + 19 + 7 + 41 + 25 + 84 + 14 + 8），失败、错误、跳过都是 0。第一次完整跑有 1 个错误：那一局里天气开始的一步 `user` 是空的，`tests/test_web_server.py` 那一条写得比节拍层紧（节拍层的测试一直把它钉成这样）。查的时候发现页面上这一步原来不放，只停一拍；现在放（第 8.2 节"没有主角的步骤"）。同一条测试打的随机对局里，电脑有时一次也不换人（量了 40 局有 7 局），"退场"那一步就不是每局都有：改成页面自己在第一次可以换人的时候换一次。改完这两处重跑。
-- 关掉动画时页面收到的消息：`tools/equivalence.py ui` 在干净的 `d51f1f9` 上录的 9 个样本（开场、换人、Mega、Z、认输、再来一局、客户端回来），在这个分支上 `verify` 逐条相同（9 same, 0 differ）。
+- 关掉动画时页面收到的消息：`tools/equivalence.py ui` 在干净的 `5129be2` 上录的 9 个样本（开场、换人、Mega、Z、认输、再来一局、客户端回来），在这个分支上 `verify` 逐条相同（9 same, 0 differ）。
 - 无界面的 Chromium 里真的打了三局（桌面 1280×800、手机竖屏 390×844、横屏 844×390）：没有页面错误；节拍 27–95 个；Earthquake、Smart Strike、Iron Head、Shadow Ball、Ice Beam、Thunderbolt、Flamethrower、Moonblast、Psychic、Toxic、Hurricane 等片段逐帧截了图看过；关掉 Animation 之后窗口的几何回到原来的样子，服务器又逐条发事件。
 - 天气的四个片段（日照、下雨、沙暴、冰雹）按"没有主角的步骤"各截了十二帧看过，都是整块场地的画面；又真打了一局，对方首发班基拉斯（扬沙）、己方首发大嘴鸥（降雨）：两段都放出来了，没有页面错误。
-- 提交并 rebase 到 `423b161` 之后重跑：上面八个模块 257 个全部通过；打完一局的那一条又连跑 30 遍，都通过；界面消息的记录在干净的 `423b161` 上重录（9 个样本），在分支上 `verify` 逐条相同；在浏览器里又打了一局（首发大嘴鸥，降雨），天气那一段放出来了。全套测试（`python -m unittest discover -s tests -t .`）1,063 个通过，跳过 1 个：`tests/test_neural_ids.py` 里要归档模型的那一条，这个检出里没有 `ai/models`，和这个 PR 无关。
+- 提交并 rebase 到 `8952ca7` 之后重跑：上面八个模块 257 个全部通过；打完一局的那一条又连跑 30 遍，都通过；界面消息的记录在干净的 `8952ca7` 上重录（9 个样本），在分支上 `verify` 逐条相同；在浏览器里又打了一局（首发大嘴鸥，降雨），天气那一段放出来了。全套测试（`python -m unittest discover -s tests -t .`）1,063 个通过，跳过 1 个：`tests/test_neural_ids.py` 里要归档模型的那一条，这个检出里没有 `ai/models`，和这个 PR 无关。
 
 ### 8.5 停止条件（已到）
 
@@ -362,7 +362,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0：
 
 ## 9. 阶段 B：网页端做完
 
-工作树 `~/workspace/pbe_fx/wt_b`，分支 `feat/battle-fx-b`，从 `master` 的 `e026e70`（#54）起做，之后 rebase 到 `f018118`（#57）上，开成了 **draft PR #59**（2026-12-04，用户说"提 PR"）。三个提交：精灵 90%（`578dc76`，第 9.2 节，和其余部分不相干）、阶段 B（`7173550`）、子模块指针（`5b0e06a`）。素材（1,167 个片段、69 MB）在 `Rinascere0/PBE_assets` 的 #3 里，指针指着它那个分支的提交 `99380b3`，#3 合并之后要挪到合并后的提交。提交之前留过的快照 `~/workspace/pbe_fx/snapshot_b/` 是 `e026e70` 上的工作区状态，分支已经在远端，它可以删了。做的时候 `master` 往前走到了 `950a4f3` 和 `f018118`（别的会话的提交）：两边都动了 `CLAUDE.md`、`docs/PENDING_ISSUES.md`（那边新记了第 116、117 条，这边的两条按 master 的编号记成第 118、119 条）、`docs/README.md` 和 `tests/test_beats.py`，rebase 的时候并在一起。
+工作树 `~/workspace/pbe_fx/wt_b`，分支 `feat/battle-fx-b`，从 `master` 的 `929d6b7`（#54）起做，之后 rebase 到 `83c34e5`（#57）上，开成了 **draft PR #59**（2026-12-04，用户说"提 PR"）。三个提交：精灵 90%（`578dc76`，第 9.2 节，和其余部分不相干）、阶段 B（`7173550`）、子模块指针（`5b0e06a`）。素材（1,167 个片段、69 MB）在 `Rinascere0/PBE_assets` 的 #3 里，指针指着它那个分支的提交 `99380b3`，#3 合并之后要挪到合并后的提交。提交之前留过的快照 `~/workspace/pbe_fx/snapshot_b/` 是 `929d6b7` 上的工作区状态，分支已经在远端，它可以删了。做的时候 `master` 往前走到了 `f486519` 和 `83c34e5`（别的会话的提交）：两边都动了 `CLAUDE.md`、`docs/PENDING_ISSUES.md`（那边新记了第 116、117 条，这边的两条按 master 的编号记成第 118、119 条）、`docs/README.md` 和 `tests/test_beats.py`，rebase 的时候并在一起。
 
 ### 9.1 动手之前定下的
 
@@ -399,7 +399,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0：
 3. 一击打掉 20% 以上的招式命中时场地抖动，打掉 50% 以上的镜头推近；被打的宝可梦染上招式的颜色。
 4. 2× 下一个节拍的墙钟时间约是 1× 的一半，4× 约是四分之一。
 5. 系统的"减弱动态效果"打开时没有抖动、推镜头和冲一下。
-6. 关着动画时页面收到的消息和 `e026e70` 上录的逐条相同。
+6. 关着动画时页面收到的消息和 `929d6b7` 上录的逐条相同。
 7. 全套测试通过；浏览器里 1280×800、390×844、360×640、844×390 各打一局，没有页面错误，没有横向滚动条。
 8. 带节拍的回放带动画重放；没有节拍的旧回放和现在一样。
 
@@ -465,9 +465,9 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0，PyQt5 5.15.11�
 - 全套 `python -m unittest discover -s tests -t .`：1,093 个通过，失败、错误 0，跳过 1 个（`tests.test_neural_ids.py` 里要归档模型的那一条，这个检出里没有 `ai/models`，和这一阶段无关）。动了用例的四个模块比阶段 A 多 21 个。
 - 第一遍全套有 1 个错误（`tests.test_engine_turn`，1,092 个里的一个）：这一轮在日志上多加的一个记号"座位还没提要求"当时是一个 `object()`，对局被复制的时候它也被复制，副本就不认得了。改成了 `False`，补了一条用例（`test_a_copy_of_the_log_keeps_no_beats_and_is_asked_for_nothing`），然后从头跑了上面这些。
 
-**等价**：`tools/equivalence.py ui` 在干净的 `e026e70` 上录的界面消息（9 个样本：开场、换人、Mega、Z、认输、再来一局、客户端回来），在最后的工作树上 `verify`：9 个相同、0 个不同。`tests.test_beats.py` 另有六局对照。冒烟：1a 没有非法动作、没有崩溃，重放 20 局都相同；1b、2a、2b 的 `AI internal errors` 都是 0，2a、2b 没有 `undecided`；1b 有一局打到回合上限，干净的 `e026e70` 上跑出来逐项相同（第 9.8 节）。
+**等价**：`tools/equivalence.py ui` 在干净的 `929d6b7` 上录的界面消息（9 个样本：开场、换人、Mega、Z、认输、再来一局、客户端回来），在最后的工作树上 `verify`：9 个相同、0 个不同。`tests.test_beats.py` 另有六局对照。冒烟：1a 没有非法动作、没有崩溃，重放 20 局都相同；1b、2a、2b 的 `AI internal errors` 都是 0，2a、2b 没有 `undecided`；1b 有一局打到回合上限，干净的 `929d6b7` 上跑出来逐项相同（第 9.8 节）。
 
-**提交、rebase 之后又跑的一遍**（18:13 到 18:30，日志在 `logs/pr/`）：分支 rebase 到 `f018118` 上，`web/` 和 `main/` 逐字节没有变。八个模块 278 个通过；四条服务器用例各 30 遍；全套 1,128 个通过、跳过 1 个；界面消息的语料在干净的 `f018118` 上重录（9 个样本），在这个分支上逐条相同；冒烟 1a、2a、2b 如常，1b 和干净的 `f018118` 逐项相同。这中间机器重启过一次，`/tmp` 被清空：Python 3.12 的环境重新装了一遍再跑的，浏览器环境没有重装，所以浏览器那几条是 rebase 之前的代码上跑的（文件逐字节相同，结论照用）。
+**提交、rebase 之后又跑的一遍**（18:13 到 18:30，日志在 `logs/pr/`）：分支 rebase 到 `83c34e5` 上，`web/` 和 `main/` 逐字节没有变。八个模块 278 个通过；四条服务器用例各 30 遍；全套 1,128 个通过、跳过 1 个；界面消息的语料在干净的 `83c34e5` 上重录（9 个样本），在这个分支上逐条相同；冒烟 1a、2a、2b 如常，1b 和干净的 `83c34e5` 逐项相同。这中间机器重启过一次，`/tmp` 被清空：Python 3.12 的环境重新装了一遍再跑的，浏览器环境没有重装，所以浏览器那几条是 rebase 之前的代码上跑的（文件逐字节相同，结论照用）。
 
 **浏览器**（无界面的 Chromium，对着从工作树起的服务器；每个目录里有 `summary.json`）：
 
@@ -478,7 +478,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0，PyQt5 5.15.11�
 
 ### 9.6 停止条件（已到）
 
-预置队伍的 292 种招式写法都有片段可放（`tests/test_web_server.py` 的一条对着服务器给的目录查，`COVERAGE.md` 里也是 292/292）；关动画时页面收到的消息和 `e026e70` 上录的逐条相同（`tools/equivalence.py ui` 的 9 个样本）。第 9.1 节的验收标准逐条对过：
+预置队伍的 292 种招式写法都有片段可放（`tests/test_web_server.py` 的一条对着服务器给的目录查，`COVERAGE.md` 里也是 292/292）；关动画时页面收到的消息和 `929d6b7` 上录的逐条相同（`tools/equivalence.py ui` 的 9 个样本）。第 9.1 节的验收标准逐条对过：
 
 | 标准 | 结果 |
 |---|---|
@@ -506,12 +506,12 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0，PyQt5 5.15.11�
 
 1. `CLAUDE.md` 网页客户端那一句写"七个普通脚本"，`#53` 加了两个之后是九个。是我自己上一个 PR 留下的，一个词，顺手改了，在这里说明。
 2. 待修清单新记了**第 118 条**（Replay 和 Rematch 在对局发 End 之前就能点，见上）。没有修：要改的是对战窗口判结束的时刻，桌面和网页各一处。等用户的话。
-3. 待修清单新记了**第 119 条**：验收文档里冒烟 1b 写着应当 `undecided: none`，可基线自己默认的 20 局里每一遍都有 1 局打到回合上限（Bronzong 对 Magearna，都没了 PP 只能 Struggle，吃剩的东西把反作用力补回来），`e026e70` 和 `f018118` 上都是。基线和这个分支上逐项相同。是文档的判法和实际对不上，没有改文档，等用户的话。
+3. 待修清单新记了**第 119 条**：验收文档里冒烟 1b 写着应当 `undecided: none`，可基线自己默认的 20 局里每一遍都有 1 局打到回合上限（Bronzong 对 Magearna，都没了 PP 只能 Struggle，吃剩的东西把反作用力补回来），`929d6b7` 和 `83c34e5` 上都是。基线和这个分支上逐项相同。是文档的判法和实际对不上，没有改文档，等用户的话。
 4. 第 114、115 条还是老样子，等用户的话。
 
 ## 10. 阶段 C：桌面端对齐
 
-和阶段 B 在同一个工作树里（`~/workspace/pbe_fx/wt_b`，分支 `feat/battle-fx-b`）。用户 2026-12-04 说"提 PR，然后继续"，之后又说"继续"。这一阶段**测试—修复的轮数超了预算**，按规则停下交了一次 Checkpoint（第 10.4 节）；用户说"好的，修复后 PR"之后修完剩下的，分支分两次 rebase 到 `master` 的 `4bd6549`（#56）和 `559e9a6`（#62）上，PR #59 不再是 draft。rebase 之后提交的哈希都变了，第 9 节里写的是 rebase 之前的。六个提交：精灵 90%、阶段 B、子模块指针、阶段 B 的记录、网页的四个修复、阶段 C，再加这一份记录。
+和阶段 B 在同一个工作树里（`~/workspace/pbe_fx/wt_b`，分支 `feat/battle-fx-b`）。用户 2026-12-04 说"提 PR，然后继续"，之后又说"继续"。这一阶段**测试—修复的轮数超了预算**，按规则停下交了一次 Checkpoint（第 10.4 节）；用户说"好的，修复后 PR"之后修完剩下的，分支分两次 rebase 到 `master` 的 `2f6545c`（#56）和 `ce809a9`（#62）上，PR #59 不再是 draft。rebase 之后提交的哈希都变了，第 9 节里写的是 rebase 之前的。六个提交：精灵 90%、阶段 B、子模块指针、阶段 B 的记录、网页的四个修复、阶段 C，再加这一份记录。
 
 ### 10.1 动手之前定下的
 
@@ -546,7 +546,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），node v26.10.0，PyQt5 5.15.11�
 
 1. 桌面窗口开着 Animation 打一局人机对战：招式有片段，换人、倒下、天气、场地、重击的抖动和推近都在。这台机器上只能无界面地截图对着看，Windows 上的观感没有看。
 2. 回放带动画重放，按 Stop 停得下；没有节拍的旧回放照旧。
-3. 关掉 Animation：窗口收到的消息和 `f018118` 上录的界面语料逐条相同（`tools/equivalence.py ui verify`）。
+3. 关掉 Animation：窗口收到的消息和 `83c34e5` 上录的界面语料逐条相同（`tools/equivalence.py ui verify`）。
 4. Speed 2×、4× 下一个节拍的时间约是一半、四分之一。
 5. 声音：这台机器上导入不了 `QtMultimedia`，只能确认不出错、Sound 灰掉。
 6. 全套测试通过。
@@ -600,14 +600,14 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），PyQt5 5.15.11，node v26.10.0�
 
 **修了之后**（`303a3c9` 之上）：同一个进程里跑 `tests.test_ui_client`、`WindowTests` 和新加的那条，在修之前的树上那条报错、设置目录里多出 `on=false`，修之后 30 个全过、设置目录里什么也没有（`logs/fix_before.log`、`fix_after.log`）；三个动画模块 97 个（`logs/fix_modules_1.log`）；八个界面模块在一个进程里 238 个（`logs/ui_all_1.log`）。
 
-**最终代码上**。全量是在 rebase 到 `4bd6549`（#56）之后跑的；之后 `master` 又走了三个提交（#60 到 #62：大厅的设置、几处文档、ruff 的九处清理），分支再 rebase 到 `559e9a6` 上，那一遍只重跑了受影响的模块：
+**最终代码上**。全量是在 rebase 到 `2f6545c`（#56）之后跑的；之后 `master` 又走了三个提交（#60 到 #62：大厅的设置、几处文档、ruff 的九处清理），分支再 rebase 到 `ce809a9` 上，那一遍只重跑了受影响的模块：
 
-- rebase 到 `559e9a6` 之后：八个界面模块在一个进程里 255 个通过（`logs/final2_ui.log`）；网页、两个服务器、节拍和导入五个模块在一个进程里 187 个通过（`logs/final2_web.log`）。两个进程用的都是空的设置目录，跑完还是空的，用户真实的设置目录里也没有多出文件。全量没有再跑：#60 到 #62 动的是大厅、`main/client.py` 的两行、几份文档和几个用例，没有碰引擎和 AI。
-- rebase 到 `4bd6549` 之后：八个界面模块在一个进程里 254 个通过（`logs/rebased_ui_1.log`）；网页、两个服务器、节拍和导入五个模块在一个进程里 185 个通过（`logs/rebased_web_1.log`）。
+- rebase 到 `ce809a9` 之后：八个界面模块在一个进程里 255 个通过（`logs/final2_ui.log`）；网页、两个服务器、节拍和导入五个模块在一个进程里 187 个通过（`logs/final2_web.log`）。两个进程用的都是空的设置目录，跑完还是空的，用户真实的设置目录里也没有多出文件。全量没有再跑：#60 到 #62 动的是大厅、`main/client.py` 的两行、几份文档和几个用例，没有碰引擎和 AI。
+- rebase 到 `2f6545c` 之后：八个界面模块在一个进程里 254 个通过（`logs/rebased_ui_1.log`）；网页、两个服务器、节拍和导入五个模块在一个进程里 185 个通过（`logs/rebased_web_1.log`）。
 - 全套 `python -m unittest discover -s tests -t .`：1,199 个，失败、错误 0，跳过 1 个（要归档模型的那一条，和这个 PR 无关）。在最终的代码上跑了三遍（`logs/full_3.log`、`logs/full_4_hang.log`、`logs/full_5_hang.log`），结果相同。三遍里有一遍（第一遍）打印完结果之后进程没有自己退出，约一分钟后被我按 pid 结束；后两遍带着查线程的探针（`probes/hang_probe.sh`：不退就打印各线程），都在打印结果后自己退了，没有抓到是哪条线程。记在待修清单第 121 条。
-- 等价：`tools/equivalence.py ui` 在干净的 `303a3c9` 导出上录的界面消息（9 个样本，关着动画的那条路），在这个分支上 `verify`：9 个相同、0 个不同（`logs/ui_record_303a3c9.log`、`ui_verify_303a3c9.log`）。阶段 B 时的旧记录（`e026e70`）在今天的代码上有 4 个样本的动作不同，在干净的 `303a3c9` 上也是这 4 个：来自 `e026e70` 到 `f018118` 之间 `master` 上的提交，不是这个分支带来的。L3 要的对局语料和 AI 决策没有录，理由同第 8.6 节：引擎没动。
-- 网页在无界面的 Chromium 里（`559e9a6` 之上，从大厅开局，1280×800，预置 15 号队伍，`shots_browser/final_desktop/`）：一局 93.7 秒放完，57 步、50 个节拍里 49 个放到底（最后一个是对局一结束就点 Replay 掐掉的，待修清单第 118 条），比名义时长晚 0 到 5 毫秒；雨和超能力场地的层在 1.6 秒时上来、52.8 秒时走；重击 13 次，镜头最多偏 11 像素、推近 1.06 倍；回放在 1× 下放到底，按 Stop 停得下；页面错误 0，没有横向滚动条。142 张截图拼成两张看过（`sheet_0.png`、`sheet_1.png`）。
-- 桌面上的冒烟（离屏，和电脑打一局，`shots_final/` 16 张，拼图 `sheet.png`，`4bd6549` 之上）：出招、上场、倒下、换人都按节拍走，到第 8 回合；名字和 HP 条在另一侧；Tyranitar 的扬沙开始之后场上有沙（第 2 张起，上半场的颜色和扬沙之前的第 1 张不一样，一直到这一局停下的第 16 张；扬沙停了之后层退掉只有用例看着，`test_what_stays_on_the_field_while_a_weather_lasts`），Lopunny 倒下之后场上没有它，换上的 Greninja 出来。再 rebase 到 `559e9a6` 之后又打了一局（`shots_final2/` 12 张）：设置目录是空的，窗口默认开着动画；超能力场地的底色、一招火系招式的满屏红色和我方中招时的火焰都画出来了，9 个节拍都说了放完，进程自己退出。
+- 等价：`tools/equivalence.py ui` 在干净的 `303a3c9` 导出上录的界面消息（9 个样本，关着动画的那条路），在这个分支上 `verify`：9 个相同、0 个不同（`logs/ui_record_303a3c9.log`、`ui_verify_303a3c9.log`）。阶段 B 时的旧记录（`929d6b7`）在今天的代码上有 4 个样本的动作不同，在干净的 `303a3c9` 上也是这 4 个：来自 `929d6b7` 到 `83c34e5` 之间 `master` 上的提交，不是这个分支带来的。L3 要的对局语料和 AI 决策没有录，理由同第 8.6 节：引擎没动。
+- 网页在无界面的 Chromium 里（`ce809a9` 之上，从大厅开局，1280×800，预置 15 号队伍，`shots_browser/final_desktop/`）：一局 93.7 秒放完，57 步、50 个节拍里 49 个放到底（最后一个是对局一结束就点 Replay 掐掉的，待修清单第 118 条），比名义时长晚 0 到 5 毫秒；雨和超能力场地的层在 1.6 秒时上来、52.8 秒时走；重击 13 次，镜头最多偏 11 像素、推近 1.06 倍；回放在 1× 下放到底，按 Stop 停得下；页面错误 0，没有横向滚动条。142 张截图拼成两张看过（`sheet_0.png`、`sheet_1.png`）。
+- 桌面上的冒烟（离屏，和电脑打一局，`shots_final/` 16 张，拼图 `sheet.png`，`2f6545c` 之上）：出招、上场、倒下、换人都按节拍走，到第 8 回合；名字和 HP 条在另一侧；Tyranitar 的扬沙开始之后场上有沙（第 2 张起，上半场的颜色和扬沙之前的第 1 张不一样，一直到这一局停下的第 16 张；扬沙停了之后层退掉只有用例看着，`test_what_stays_on_the_field_while_a_weather_lasts`），Lopunny 倒下之后场上没有它，换上的 Greninja 出来。再 rebase 到 `ce809a9` 之后又打了一局（`shots_final2/` 12 张）：设置目录是空的，窗口默认开着动画；超能力场地的底色、一招火系招式的满屏红色和我方中招时的火焰都画出来了，9 个节拍都说了放完，进程自己退出。
 
 ### 10.5 停止条件（已到）
 
@@ -615,7 +615,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），PyQt5 5.15.11，node v26.10.0�
 |---|---|
 | 1 开着 Animation 打一局：招式、换人、倒下、天气、重击 | 是（第 10.4 节的冒烟）。只在 Linux 上离屏看过，Windows 上的观感没有看 |
 | 2 回放带动画重放，按 Stop 停得下；旧回放照旧 | 用例里有（`test_the_window_shows_the_beat_through_the_player_and_keeps_it_for_the_replay`、`test_the_beat_of_a_replay_is_played_again_and_goes_on`、`test_what_the_player_does_with_a_replay_and_with_a_move_that_lands`）。在桌面上用鼠标点着看回放没有做 |
-| 3 关掉 Animation 时界面收到的消息和基线逐条相同 | 9 个样本逐条相同。录在 `303a3c9` 上，不是 10.1 写的 `f018118`：分支已经在它上面四个提交 |
+| 3 关掉 Animation 时界面收到的消息和基线逐条相同 | 9 个样本逐条相同。录在 `303a3c9` 上，不是 10.1 写的 `83c34e5`：分支已经在它上面四个提交 |
 | 4 2×、4× 下一个节拍的时间约是一半、四分之一 | 排布和页面逐项相同；`test_the_speed_has_everything_come_sooner`（4× 下 4.35 秒的节拍 1.09 秒放完） |
 | 5 声音 | 这台机器上导入不了 `QtMultimedia`：只确认线索按帧发出（替身）、Sound 灰掉。没有听过 |
 | 6 全套测试通过 | 第 10.4 节 |
@@ -679,7 +679,7 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），PyQt5 5.15.11，node v26.10.0�
 
 ### 11.5 测试
 
-新增 8 个，改了 4 个。把这几个测试文件拷到 `master`（`ae4f05c`）的导出上去跑，新增和改过的 12 个各失败一次（10 个断言、2 个异常，`logs/domain_before.log`、`logs/domain_before_2.log`、`logs/web_server_before.log`）；后来 `master` 走到 `64b8427`，在它的干净导出上带着这几个测试文件又跑了一遍，还是这 12 个（`logs/domain_before_64b8427.log`）；在修复后的树上都过。
+新增 8 个，改了 4 个。把这几个测试文件拷到 `master`（`de7454d`）的导出上去跑，新增和改过的 12 个各失败一次（10 个断言、2 个异常，`logs/domain_before.log`、`logs/domain_before_2.log`、`logs/web_server_before.log`）；后来 `master` 走到 `9f9e53e`，在它的干净导出上带着这几个测试文件又跑了一遍，还是这 12 个（`logs/domain_before_64b8427.log`）；在修复后的树上都过。
 
 - `tests/test_web_client_js.py`（64 → 68）。`test_a_picture_put_out_is_drawn_alone`：两张图先后铺到 2 倍（第二张小一些）再画三帧，记下每一帧画的是画布上的哪一块、里面是哪张图的像素：只有这一张图的（`master` 上第二张连着第一张没盖住的边一起画）。`test_a_clip_made_for_the_other_side_s_move_is_played_with_the_two_the_other_way_round`：对方用 Leaf Blade，`oppmove:` 片段的三样东西各画在哪、镜不镜像；同一段当 `move:` 放照旧镜像。`test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says`：四帧里宝可梦各画了几次、在哪（一次、不画、一次、不画）。`test_a_picture_that_is_mirrored_and_turned_is_mirrored_first`：一个点镜像又转动之后落在哪。`test_the_screen_of_a_clip_on_the_field` 改了期望（只在一身上放时的换算），多了宝可梦格子那两种。
 - `tests/test_beats.py`（24 → 25）：`test_a_move_made_on_the_user_itself_is_played_on_it_alone`。Slack Off 的一步目标是使用者自己，回血的能力段落在它自己的通用片段那一步；Conversion 换属性的那一行落在 `hit`（它另起不了一步）；Earthquake 不变。
@@ -693,23 +693,23 @@ Python 3.12.3（`/tmp/poke_py312/bin/python`），PyQt5 5.15.11，node v26.10.0�
 
 **预算超了，照实记。** 新用例写到通过，页面模块跑了 8 遍、桌面 5 遍、节拍 6 遍、对账至少 3 遍，DELIVERY 第 7 节的预算是三轮。前一半多数是用例自己的脚手架和期望写错（假的画布记错了像素、字段的位置、期望的数没先打印出来看），没有停下来数；后一半是"只在一身上放"的规则改完之后的 3 遍：第一遍是解包写错，第二遍查出产品的错（`ui/fx_plan.py` 里线段那一段的 `at` 不收宝可梦格子的种类，带着片段的三帧都崩），第三遍全过。产品的错是靠这些用例查出来的，但轮数确实超了。全量也是两遍才过：第一遍的两个失败，一个是旧断言要跟着声明的差异改，一个是别处的偶发（待修第 130 条）。教训和第 10.4 节写的一样：期望的数先打印出来看，再写进用例；每跑一遍数一次。
 
-**在 `ae4f05c` 上。** 用户报告的时候 `master` 是 #59 合并后的 `ae4f05c`；下面这些是在它上面带着这次修复跑的。
+**在 `de7454d` 上。** 用户报告的时候 `master` 是 #59 合并后的 `de7454d`；下面这些是在它上面带着这次修复跑的。
 
 - 全量（`python -m unittest discover -s tests -t .`，带着空的设置目录）：两遍。第一遍（`logs/full_1.log`）1,210 个，失败 2 个，跳过 1 个。一个是 `tests/test_web_server.py` 的旧断言"每个招式的目标都在另一方"：这次修复声明的差异（那局里对方的 Toxapex 用 Recover，节拍里的目标原来是我方在场的那一只），断言改成按招式数据判（`test_a_page_that_animates_gets_beats_and_the_whole_log`，在 `master` 的导出上失败，`logs/web_server_before.log`）。另一个是 `tests/test_equivalence.py` 的一条用例，和这次改动无关，记在待修第 130 条。第二遍（`logs/full_2.log`）1,210 个，失败、错误 0，跳过 1 个（`tests/test_neural_ids.py` 里要归档模型的那一条，这个检出里没有模型），进程自己退出。第二遍之后只改了那条网页服务器用例的写法（直接读招式数据，不依赖节拍层的 `on_itself`；两种写法对招式表和目录里的 904 个招式键答案相同），那一个模块又跑了一遍（62 个通过，`logs/web_server_2.log`）。
 - 改动前后：四个模块在 `master` 的导出上带上新用例跑，10 个失败、2 个错误（`logs/domain_before.log`、`logs/domain_before_2.log`），就是上面前 11 个（`test_the_screen_of_a_clip_on_the_field` 两个模块各一个）；修复后的树上 139 个通过（`logs/domain_2.log`）。
 - 页面上把节拍手工交给播放器（`probes/scenario.py`，1280×800，每 90 毫秒截一张；`scen_after2/`）：Z-Celebrate、Z Searing Shot、Slack Off（双方）、Leaf Blade（双方）、Calm Mind（双方）、Protect、Swords Dance、Psychic、U-turn，共 12 个场景，页面错误 0。逐张拼图看过（`sheets/after2_*.png`）：开局和换人以后每个站位一只；Z 招式前后 Victini 都是原样大；Slack Off 只有使用的那一只打哈欠、回血；对方的 Leaf Blade 叶子从对方站位飞向我方（`scen_after2_leaf/` 里画布上的记录：`master` 上叶子从我方站位一带 (185 到 197, 261 到 285) 飞到对方站位以外 (437 到 547, 41 到 127)；现在从对方站位 (458 到 470, 151 到 176) 飞到我方站位 (109 到 216, 293 到 348)。我方用的那一段两头相同）；Calm Mind 的宝可梦只画一次、光环在它身上、光球围着它升。手机竖屏（390×844）看了其中 6 个（`scen_after2_phone/`、`sheets/phone_*.png`），窄一点的 360×640 和横过来的 844×390 又各看了 6 个（`scen_after2_360x640/`、`scen_after2_844x390/`、`sheets/phone360.png`、`phone844.png`）：都一样；竖屏上贴着宝可梦的特效离得远，记在待修第 129 条。
-- `master` 上同样的场景（`scen_before/`，另一份服务上跑 `ae4f05c` 的导出）：总览里到处是叠影（`sheets/before_leafblade.png`），Slack Off 的时候对方跟着压扁，对方的 Leaf Blade 是上面那个方向。
+- `master` 上同样的场景（`scen_before/`，另一份服务上跑 `de7454d` 的导出）：总览里到处是叠影（`sheets/before_leafblade.png`），Slack Off 的时候对方跟着压扁，对方的 Leaf Blade 是上面那个方向。
 - 整局（`evidence_c/probes/play_c.py`，从大厅开局，1280×800，`play_fix/`）：114.6 秒放完，74 步，63 个节拍 62 个放到底（最后一个是对局一结束就点 Replay 掐掉的，待修第 118 条），比名义时长晚 0 到 4 毫秒；重击 14 次；回放在 1×、2×、4× 下各放到底（63 个都是），按 Stop 停得下；页面错误 0，没有横向滚动条。179 张里隔一张取一张拼成五张，逐张看过（`sheets/play_fix_0.png` 到 `_4.png`）：换人、补位十来次之后每个站位还是一只；我方用在自己身上的招式（Calm Mind 一类、Nasty Plot 一类）在我方身上放，对方用的在对方身上放。
 - 桌面窗口（`evidence_c/probes/drive1.py`，离屏和电脑打一局，`desk2/`）：31 个节拍都说了一次放完，60 秒；40 张截图的场地部分拼成两张看过（`sheets/desk2_field_1.png`、`_2.png`）：开局两只各在各自站位，Protect 的盾在对方那一只上，能力上升的光球从我方宝可梦升到它头顶上方，换人以后一只。
-- 等价：`tools/equivalence.py ui` 在干净的 `ae4f05c` 导出上录的界面消息（9 个样本，关着动画的那条路），在这个分支上 `verify`：9 个相同、0 个不同（`equiv/before-ui-ae4f05c.jsonl.gz`、`logs/equiv_record.log`、`logs/equiv_verify.log`）。对局语料和 AI 决策没有录，理由同第 10.4 节：引擎没动。
+- 等价：`tools/equivalence.py ui` 在干净的 `de7454d` 导出上录的界面消息（9 个样本，关着动画的那条路），在这个分支上 `verify`：9 个相同、0 个不同（`equiv/before-ui-de7454d.jsonl.gz`、`logs/equiv_record.log`、`logs/equiv_verify.log`）。对局语料和 AI 决策没有录，理由同第 10.4 节：引擎没动。
 - 冒烟：1a（500 局，非法动作 0，没有 `engine crash`，重放 20 局都相同）、1b（只有已知的那一局 `timeout`，待修第 36、119 条；`AI internal errors: 0`）、2a、2b（`undecided: none`，`AI internal errors: 0`）；`logs/smoke_*.log`。
 
-**挪到新的 `master` 上之后。** 2026-12-05 上午 `master` 合入了 #63 到 #66（`64b8427`：动的是策略 AI、对局流程和它们的测试，还有更新日志、待修清单和几份文档）。用户说可以拉最新的 `master` 了。分支上还没有提交，直接挪到 `64b8427` 上：`master` 改过的 29 个文件用 `git archive` 写进工作树（其中更新日志和待修清单两份里这次的条目被盖掉了，照原样重新放上去），分支指到 `64b8427`。PR 的编号从 #64 改成 #67，待修的三条从 127–129 改成 128–130：#64 和待修 122–127 已经被那几个 PR 用掉了。之后重跑：
+**挪到新的 `master` 上之后。** 2026-12-05 上午 `master` 合入了 #63 到 #66（`9f9e53e`：动的是策略 AI、对局流程和它们的测试，还有更新日志、待修清单和几份文档）。用户说可以拉最新的 `master` 了。分支上还没有提交，直接挪到 `9f9e53e` 上：`master` 改过的 29 个文件用 `git archive` 写进工作树（其中更新日志和待修清单两份里这次的条目被盖掉了，照原样重新放上去），分支指到 `9f9e53e`。PR 的编号从 #64 改成 #67，待修的三条从 127–129 改成 128–130：#64 和待修 122–127 已经被那几个 PR 用掉了。之后重跑：
 
 - 五个模块（页面、对账、桌面、节拍、网页服务器）201 个通过（`logs/domain_rebased_1.log`）。
-- `tools/equivalence.py ui` 在 `64b8427` 的干净导出上录的界面消息（9 个样本），在这个分支上 `verify`：9 个相同（`equiv/before-ui-64b8427.jsonl.gz`、`logs/equiv_record_64b8427.log`、`logs/equiv_verify_64b8427.log`）。
+- `tools/equivalence.py ui` 在 `9f9e53e` 的干净导出上录的界面消息（9 个样本），在这个分支上 `verify`：9 个相同（`equiv/before-ui-9f9e53e.jsonl.gz`、`logs/equiv_record_64b8427.log`、`logs/equiv_verify_64b8427.log`）。
 - 全量一遍（`python -m unittest discover -s tests -t .`，带着空的设置目录；`logs/full_3_on_64b8427.log`）：1,247 个（#63 到 #66 多带来 36 个），失败、错误 0，跳过 1 个（`tests/test_neural_ids.py` 里要归档模型的那一条，同上），进程自己退出，设置目录跑完还是空的。
-- 冒烟 1a、1b、2a、2b（`logs/smoke_64b8427_*.log`）：和 `ae4f05c` 上相同。1a 500 局，非法动作 0，没有 `engine crash`，重放 20 局都相同；1b 只有已知的那一局 `timeout`（同一个种子 62364611），`AI internal errors: 0`；2a、2b `undecided: none`、`AI internal errors: 0`。
+- 冒烟 1a、1b、2a、2b（`logs/smoke_64b8427_*.log`）：和 `de7454d` 上相同。1a 500 局，非法动作 0，没有 `engine crash`，重放 20 局都相同；1b 只有已知的那一局 `timeout`（同一个种子 62364611），`AI internal errors: 0`；2a、2b `undecided: none`、`AI internal errors: 0`。
 - 页面和桌面：页面上从大厅开一局（`evidence_c/probes/play_c.py`，1280×800，`rebased/play/`）：124.6 秒放完，80 步，62 个节拍 61 个放到底（最后一个同上，待修第 118 条），比名义时长晚 0 到 2 毫秒；重击 16 次；回放在 1×、2×、4× 下各放到底（62 个都是），按 Stop 停得下；页面错误 0，没有横向滚动条。对局的 209 张里隔四张取一张拼成七张、三次回放各隔八张到十六张取一张拼成九张（`rebased/sheets/`），七张和回放的每种速度一张看过：二十次上场、补位之后每个站位还是一只；我方的 Leaf Storm 叶子从我方站位飞向对方（对方这一局没有用飞叶刀这一类的招式，对方出招的方向还是上面 12 个场景里看的）。Soft-Boiled 前后的八帧另拼了一张看过（`live_softboiled.png`）：对方的 Chansey 用它回血，蛋和光环都落在 Chansey 自己身上，我方的 Alakazam 没有被摆。桌面上离屏和电脑打两局（`evidence_c/probes/drive1.py`，`rebased/desk/`、`rebased/desk2/`）：第一局 60 秒，27 个节拍，驱动到点关窗口的时候最后一个还在放，前面 26 个都说了一次放完；第二局 96 秒，40 个节拍都说了一次放完。104 张截图里，第一局的 40 张、第二局隔一张取一张，拼成图看过：每个站位一只；对方用在自己身上的招式和它的道具，圆环、光球都落在对方那一只身上（Gyarados 的龙之舞、Hawlucha 的电气种子）。
 - 代码和测试的 10 个文件没有变（`master` 没碰它们，和 03:00 的快照逐字节相同），前面那些场景、截图和数字说的就是它们。
 
