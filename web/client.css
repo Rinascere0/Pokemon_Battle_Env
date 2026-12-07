@@ -417,7 +417,13 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
    file, a button says its name (.no-mark).  Grey where they cannot be used now, blue where they can, gold
    while one is pressed: the move that is clicked then is given that power, and the press is given up
    again with it.  A press on the other takes this one back.  The page says which with .on (pressed),
-   disabled (grey) and neither (blue); the name and the state are in the tooltip. */
+   disabled (grey) and neither (blue); the name and the state are in the tooltip.
+   The stone the Pokémon on the field holds is the mark where the assets have a picture of it
+   (resource/assets/powers/mega/ and powers/z/, battle.js _power_stone): the button has .stone then, and
+   its picture is drawn in a square box as wide as the button's inside (48 x 48, the same on both buttons),
+   fitted into it keeping its proportions -- a Mega Stone is a round orb, a Z-Crystal a small figure with
+   air round it, and in the marks' boxes they were too small to tell apart; the mark itself fills the box
+   the rules below give it.  (main/client_ui.py _STONE_BOX is the desktop's.) */
 .power {
   width: 52px; height: 114px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -432,6 +438,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #z_move { left: 10px; top: 518px; }
 #mega img { width: 38px; height: 38px; }
 #z_move img { width: 40px; height: 50px; }       /* the crystal is 320 x 403 */
+#mega.stone img, #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }   /* a stone's picture */
 .power:hover:enabled { background-color: #5a7aff; border-color: rgba(255, 255, 255, 0.4); }
 .power:active:enabled { background-color: #3558d6; }
 .power.on { background-color: #e2b53b; border-color: rgba(255, 238, 190, 0.9); }

@@ -11,7 +11,7 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from lib.functions import move_to_key, pkm_to_key
+from lib.functions import item_to_key, move_to_key, pkm_to_key
 from main import setup_theme
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
@@ -427,19 +427,32 @@ def _faint_mark(image):
     return out
 
 
-def _power_icon(file, mark_size):
-    """The mark of a power, the icon of its button: the assets' picture (resource/assets/powers/) at the
-    page's size for it, and faint for a button that cannot be used now.  None where the assets have no such
-    file: the button then says the power's name."""
-    if not os.path.isfile(file):
-        return None
-    image = QImage(file)
-    if image.isNull():
-        return None
-    if (image.width(), image.height()) != tuple(mark_size):
-        image = image.scaled(*mark_size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)   # as the page stretches it to that box
-    icon = QIcon(QPixmap.fromImage(image))
-    icon.addPixmap(QPixmap.fromImage(_faint_mark(image)), QIcon.Disabled)
+_power_icons = {}        # (file, box, fitted) -> the icon of a power's picture that the assets hold: made once
+# The box of a stone's picture on a power button: square and as wide as the button's inside (52 less its two
+# borders), the same on both buttons -- a Mega Stone is a round orb and a Z-Crystal a small figure with air round
+# it, and both need the width to be told apart at a glance (38 x 38 and 40 x 50 left the Z-Crystals about
+# 30 x 15).  The marks themselves keep the boxes the page gives them (web/client.css #mega img, #z_move img).
+_STONE_BOX = (48, 48)
+
+
+def _power_icon(file, box, fitted):
+    """The mark of a power, the icon of its button: the assets' picture (resource/assets/powers/) -- stretched
+    to the page's box for the mark where it is the mark itself, as the page stretches it; fitted into
+    ``box`` keeping its proportions where ``fitted`` (a stone's picture: the page's ``.stone img``,
+    ``object-fit: contain``) -- and faint for a button that cannot be used now.  None where the assets
+    have no such file: the button then says the power's name.  Made once per picture and box."""
+    key = (file, box, bool(fitted))
+    if key in _power_icons:
+        return _power_icons[key]
+    icon = None
+    image = QImage(file) if os.path.isfile(file) else QImage()
+    if not image.isNull():
+        if (image.width(), image.height()) != tuple(box):
+            image = image.scaled(*box, Qt.KeepAspectRatio if fitted else Qt.IgnoreAspectRatio,
+                                 Qt.SmoothTransformation)
+        icon = QIcon(QPixmap.fromImage(image))
+        icon.addPixmap(QPixmap.fromImage(_faint_mark(image)), QIcon.Disabled)
+        _power_icons[key] = icon
     return icon
 
 
@@ -1010,6 +1023,8 @@ class Client_UI(QWidget):
             mini.setPixmap(QPixmap())
 
         self._powers_off()
+        self._power_stone(self.mega, None)      # nothing is on the field: the powers carry their own marks
+        self._power_stone(self.z_move, None)
 
         self.round_label.setText('')
         self.round_label.setToolTip('')
@@ -1252,19 +1267,48 @@ class Client_UI(QWidget):
         """The mark of a power is its button: the picture the assets hold for it (resource/assets/powers/),
         nothing drawn here.  Where the assets have no such file, the button says the power's name in
         ``word``.  ``name`` and ``how`` are its tooltip's: the power's name, and what to do where it can be
-        used now."""
+        used now.  ``mark_size`` is the page's box for the mark; a stone's picture has a box of its
+        own (``_STONE_BOX``, ``_power_stone``)."""
         button._power_name, button._power_how = name, how
-        icon = _power_icon(assets_root + 'powers/' + file, mark_size)
-        if icon is None:
-            button.setProperty('noMark', True)
-            button.setText(word)
-            button.style().unpolish(button)             # the style sheet selects on the property
-            button.style().polish(button)
-        else:
-            button.setIcon(icon)
-            button.setIconSize(QSize(*mark_size))
+        button._power_file, button._power_word = file, word
+        button._power_mark_size = mark_size
+        button._power_stone = None
+        self._power_show(button, file, False)
         button.setToolTip(name)
         self._set_power(button, False, False)
+
+    def _power_show(self, button, file, fitted):
+        """The picture on a power button is the assets' powers/<file>: stretched to the box of the mark
+        where it is the mark itself; fitted into ``_STONE_BOX`` keeping its proportions where ``fitted``
+        (a stone's).  Where the assets have no such file, the button says the power's name (the page's
+        .no-mark)."""
+        box = _STONE_BOX if fitted else button._power_mark_size
+        icon = _power_icon(assets_root + 'powers/' + file, box, fitted)
+        button.setProperty('noMark', True if icon is None else None)
+        button.setText(button._power_word if icon is None else '')
+        button.style().unpolish(button)                 # the style sheet selects on the property
+        button.style().polish(button)
+        if icon is not None:
+            button.setIcon(icon)
+            button.setIconSize(QSize(*box))
+
+    def _power_stone(self, button, item):
+        """The stone the Pokémon on the field holds is the mark of the powers it can be given: where the
+        assets hold a picture of it -- resource/assets/powers/<the mark's own name>/<the stone's name>.png,
+        a Mega Stone on the Mega button (powers/mega/), a Z-Crystal on the Z-Move button (powers/z/) --
+        it is on that button, fitted into ``_STONE_BOX``; where the one on the field holds no such stone,
+        or the assets have no picture of it, the power's own mark is (and its name where the assets have
+        neither).  ``item`` is what the state tells of the item of my Pokémon on the field
+        (engine/observe.py): its name, or none.  Set again where the stone changed only."""
+        key = item_to_key(item) if isinstance(item, str) else None
+        if button._power_stone == key:
+            return
+        button._power_stone = key
+        stone = '%s/%s.png' % (button._power_file[:-4], key) if key else None
+        if stone and os.path.isfile(assets_root + 'powers/' + stone):
+            self._power_show(button, stone, True)
+        else:
+            self._power_show(button, button._power_file, False)
 
     def _on_power_clicked(self, button, other):
         """One of the two powers of a move was pressed: it is pressed from now on and the other is not -- a
@@ -1576,9 +1620,10 @@ class Client_UI(QWidget):
 
         # Mega and Z-Move are two upright buttons in a column at the left of the moves, one to a row and as
         # high as it, with the mark of the power in each and no word (the assets' powers/mega.png and z.png;
-        # where the assets have no such file, the button says the power's name).  One press chooses the power
-        # the move clicked next is given (ui: _on_power_clicked); grey where it cannot be used now, blue where
-        # it can, gold while it is pressed.
+        # where the assets have no such file, the button says the power's name; where the one on the field
+        # holds a stone and the assets have a picture of it, that picture instead: _power_stone).  One press
+        # chooses the power the move clicked next is given (ui: _on_power_clicked); grey where it cannot be
+        # used now, blue where it can, gold while it is pressed.
         self.mega = QPushButton(self)
         self.mega.setObjectName('MegaBtn')
         self.mega.setCheckable(True)
@@ -2154,6 +2199,11 @@ class Client_UI(QWidget):
         powers_asked = not ro and not ended and action_required is not None and my_pivot_alive
         self._set_power(self.mega, False, powers_asked and bool(mega_mask))
         self._set_power(self.z_move, False, powers_asked and any(z_mask))
+        # The stone the one on the field holds is the mark of the powers it can be given (_power_stone): a
+        # Mega Stone that of Mega, a Z-Crystal that of Z-Move.
+        held = pivot.get('item') if my_field_key else None
+        self._power_stone(self.mega, held)
+        self._power_stone(self.z_move, held)
 
         for pkm_switch, pkm in zip(self.pkm_switch, my_pkms):
             pkm_switch.setEnabled(

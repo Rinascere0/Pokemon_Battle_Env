@@ -60,6 +60,12 @@ NOT_STARTED = 'The battle was not started: one is already being played.'
 NO_ONLINE = 'Online play is not running on this server.'
 BUSY = 'Too many battles against the computer are being played; try again later.'
 NAME_PROBLEM = 'the user name is empty, too long or holds a "$"'
+# the Z-Crystals of single species: they are not in the engine's table (docs/PENDING_ISSUES.md, 82) but preset
+# teams hold them, so they are among the stones whose picture the assets carry (resource/assets/powers/z/)
+Z_CRYSTALS_OF_SINGLE_SPECIES = [
+    'Pikanium Z', 'Pikashunium Z', 'Eevium Z', 'Snorlium Z', 'Mewnium Z', 'Decidium Z', 'Incinium Z',
+    'Primarium Z', 'Lycanium Z', 'Kommonium Z', 'Mimikium Z', 'Tapunium Z', 'Marshadium Z', 'Solganium Z',
+    'Lunalium Z', 'Aloraichium Z', 'Ultranecrozium Z']
 PASSWORD_PROBLEM = 'the password holds a "$" or "|TEAM|", or is too long'
 TEAM_PROBLEM = 'the team is not in the wire form'
 OPENING = 'The game between Satoshi and BJK started!'          # the first line of a battle
@@ -812,12 +818,25 @@ class PageTests(unittest.TestCase):
             with open(os.path.join(ROOT, 'resource', 'assets', 'powers', name), 'rb') as f:
                 status, headers, body = _http(self.port, '/assets/powers/' + name)
                 self.assertEqual((status, headers['content-type'], body), (200, 'image/png', f.read()), name)
+        # the stones the Pokémon on the field holds (web/battle.js _power_stone): a picture under powers/mega/ or
+        # powers/z/, by the name the clients give the item, as the files hold them
+        for part in ('mega/abomasite', 'z/electrium_z'):
+            with open(os.path.join(ROOT, 'resource', 'assets', 'powers', *part.split('/')) + '.png', 'rb') as f:
+                status, headers, body = _http(self.port, '/assets/powers/' + part + '.png')
+                self.assertEqual((status, headers['content-type'], headers['cache-control'], body),
+                                 (200, 'image/png', 'public, max-age=86400', f.read()), part)
         for path in ('/assets/pkm/../../main/server.py', '/assets/pkm/..%2f..%2fmain%2fserver.py',
                      '/assets/pkm/..%5c..%5cmain%5cserver.py', '/assets/pkm/nothing.gif', '/assets/pkm/sub/x.gif',
                      '/assets/pkm/back/sub/x.gif', '/assets/nope.png', '/assets/icon/../../x.png',
                      '/assets/pkm/diancie.png', '/assets/icon/nope.gif', '/assets/pkm/../avatar.png',
                      '/assets/avatar.png/x', '/assets/powers/nope.png', '/assets/powers/mega.gif',
-                     '/assets/powers/sub/mega.png'):
+                     '/assets/powers/sub/mega.png',
+                     # a stone's picture by any other name: one that is not there, a folder that is not a power's, a
+                     # capital, a folder under a folder, a way out, a name the clients do not make
+                     '/assets/powers/mega/nope.png', '/assets/powers/other/abomasite.png', '/assets/powers/mega/Abomasite.png',
+                     '/assets/powers/mega/sub/abomasite.png', '/assets/powers/mega/../mega.png',
+                     '/assets/powers/mega/..%2f..%2fmega.png', '/assets/powers/mega/-abomasite.png',
+                     '/assets/powers/mega/abomasite.png/x', '/assets/powers/mega/_abomasite.png'):
             status, _, _ = _http(self.port, path)
             self.assertEqual(status, 404, path)
         # the switch icons come out of the zip, as the desktop client unpacks it on its first start
@@ -838,7 +857,8 @@ class PageTests(unittest.TestCase):
 
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
-        from lib.const import Color, WeatherNames, upper_stat
+        from lib.const import Color, WeatherNames, mega_stones, upper_stat, z_crystals
+        from lib.functions import item_to_key
         from lib.read_team import TIERS, TIER_LABELS
         from main.game import AI_LEVELS
         from main.team_browser import TAGS
@@ -859,6 +879,10 @@ class PageTests(unittest.TestCase):
             # the name and the note of each opponent, the tags (#25)
             'ai_names': dict(AI_LEVEL_NAMES), 'ai_notes': dict(AI_LEVEL_NOTES), 'preset_tags': list(TAGS),
             'fx': os.path.isfile(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')),
+            # the stones whose picture the assets carry (resource/assets/powers/mega/ and powers/z/): every Mega
+            # Stone of the engine's table, and its Z-Crystals and those of single species
+            'power_stones': {'mega': sorted(item_to_key(stone) for stone in mega_stones),
+                             'z': sorted(item_to_key(stone) for stone in list(z_crystals) + Z_CRYSTALS_OF_SINGLE_SPECIES)},
         })
         self.assertTrue(config['presets'])
         self.assertTrue(all(config['tiers'][i]['presets'] for i in range(len(TIERS))))

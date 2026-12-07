@@ -107,7 +107,11 @@ _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
 _SPRITE_NAME = re.compile(r"[A-Za-z0-9.'’%\-]+\.gif\Z")
 _ICON_NAME = re.compile(r'[a-z0-9]+\.png\Z')
 # the marks of Mega and Z-Move on the page's two buttons (resource/assets/powers/): the two files, nothing else
+# under powers/ -- and the pictures of the stones the Pokémon on the field holds, under powers/mega/ and
+# powers/z/, named as the clients name an item (lib/functions.py item_to_key: web/battle.js _power_stone)
 _POWER_MARKS = ('mega.png', 'z.png')
+_POWER_STONE_KINDS = ('mega', 'z')
+_POWER_STONE_NAME = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)*\.png\Z')
 # the files of the animations (resource/assets/fx/, written by tools/anim_import.py): their names are made
 # by the importer alone -- small letters, digits and dashes
 _FX_IMAGE = re.compile(r'[a-z0-9\-]+\.png\Z')
@@ -1139,8 +1143,24 @@ class WebServer(object):
             'assets': os.path.isdir(self._asset_root('pkm')),
             # whether the assets carry battle animations (resource/assets/fx/): a page can animate then
             'fx': self.fx() is not None,
+            # the stones whose picture the assets carry, by the power that takes them (resource/assets/powers/
+            # mega/ and powers/z/): the page's two powers show them on their buttons (web/battle.js _power_stone)
+            'power_stones': self.power_stones(),
             'max_replay_bytes': MAX_REPLAY_BYTES,
         }
+
+    def power_stones(self):
+        """The stones whose picture the assets carry, for each of the two powers: ``{'mega': [...], 'z': [...]}``
+        with the names of the pictures in resource/assets/powers/<power>/ (powers/mega.png and z.png are the
+        marks themselves and are not among them), sorted.  An empty list where the assets have no such folder."""
+        stones = {}
+        for kind in _POWER_STONE_KINDS:
+            try:
+                names = os.listdir(self._asset_root('powers', kind))
+            except OSError:
+                names = []
+            stones[kind] = sorted(name[:-4] for name in names if _POWER_STONE_NAME.match(name))
+        return stones
 
     def fx(self):
         """The animations the assets carry: what ``tools/anim_import.py`` wrote into
@@ -1319,6 +1339,10 @@ class WebServer(object):
                 return
         elif len(parts) == 2 and parts[0] == 'powers' and parts[1] in _POWER_MARKS:
             path = self._asset_root('powers', parts[1])         # the marks of Mega and Z-Move (web/battle.js)
+        elif (len(parts) == 3 and parts[0] == 'powers' and parts[1] in _POWER_STONE_KINDS
+              and _POWER_STONE_NAME.match(parts[2])):
+            # a stone the Pokémon on the field holds (web/battle.js _power_stone)
+            path = self._asset_root('powers', parts[1], parts[2])
         elif parts == ['fx', 'index.json']:
             path = self._asset_root('fx', 'index.json')
         elif len(parts) == 3 and parts[0] == 'fx' and (
