@@ -6,7 +6,7 @@
 
 ## 2026-12-07
 
-### #72 — The battle window made anew on both clients: the menu a panel outside the window, Mega and Z-Move two upright buttons with marks, Animate/Sound/Speed icons at the field's top right, the replay opened from the lobby's row, the tabs in the lobby's header
+### #72 — The battle window made anew on both clients: the menu a panel outside the window, Mega and Z-Move two upright buttons with marks, Animate/Sound/Speed icons at the field's top right, the replay from the lobby's row, the tabs in the lobby's header
 
 **对战窗口重新排了，桌面（`main/client_ui.py`、`ui/`）和网页（`web/`）一起，回放的打开方式和标签条的位置也跟着变。** 2026-12-06 晚到 12-07 凌晨用户对着页面的预览一条一条提，每一条都是先在页面上做、给用户看过再往下做；页面在四个预览 Checkpoint 之后用户说"这一版符合期望"（12-07 09:17），桌面照着这一版做，两端进这一个 PR。现在：菜单从窗口右边缘的抽屉（#69）换成窗口左边一块常驻的面板；回放从导航里"回放"那一行开，先问文件，窗口里不再有菜单和 Load；Mega 和 Z-Move 是招式左边两个竖着的按钮，里面是用户给的两张图；动画、声音、速度是场地右上角的三个图标，没有字；换人位不拉宽，左边一个画出来的精灵球作这一行的记号；战报拉长，和场上状态、招式的底边齐平；名字、状态标签和血条站到宝可梦正上方；标签条从对战页的顶上挪进大厅的顶栏，站在它的分割线上，多开一扇窗口不再把窗口变小。引擎、AI、对局流程和线上协议都没有动，服务器没有新的接口，只是多给出两张图。做法和原因在 [`LOBBY.md`](LOBBY.md) 第 3、4 节，两端有意不同的地方在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节。
 
