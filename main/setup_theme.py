@@ -112,7 +112,7 @@ def draw_icon(painter, kind, color, size):
     """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
     origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
     export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
-    chevrons_right, chevron_right;
+    chevrons_right, chevron_right, board (the row of a game, ui/games.py);
     the battle window's (ui/battle_widgets.py, ui/fx_player.py): pokeball, speed1, speed2, speed4, sparkle,
     sound."""
     s = float(size)
@@ -207,6 +207,11 @@ def draw_icon(painter, kind, color, size):
             painter.drawPolyline(QPolygonF([point(x1 / 18, 4.8 / 18), point(x2 / 18, 9 / 18), point(x3 / 18, 13.2 / 18)]))
     elif kind == 'chevron_right':
         painter.drawPolyline(QPolygonF([point(7 / 18, 4.5 / 18), point(11.5 / 18, 9 / 18), point(7 / 18, 13.5 / 18)]))
+    elif kind == 'board':                            # a game board: a square and the two inner lines each way
+        painter.drawRect(QRectF(point(3.6 / 18, 3.6 / 18), point(14.4 / 18, 14.4 / 18)))
+        for at in (7.2, 10.8):
+            painter.drawLine(point(at / 18, 3.6 / 18), point(at / 18, 14.4 / 18))
+            painter.drawLine(point(3.6 / 18, at / 18), point(14.4 / 18, at / 18))
     # The battle window's (ui/battle_widgets.py, ui/fx_player.py), back on the 100-unit grid
     elif kind == 'pokeball':                           # the label at the left of the slots: a Poké Ball (its top half,
         half = QPainterPath()                          # the rim and the band, the button), as web/setup.js draws it
@@ -659,6 +664,8 @@ def lobby_stylesheet():
     {root} QScrollArea#CenterPage > QWidget > QWidget {{ background: transparent; }}
     {root} QScrollArea#BattlePage {{ background: transparent; border: none; }}
     {root} QScrollArea#BattlePage > QWidget > QWidget {{ background: transparent; }}
+    {root} QScrollArea#GamePage {{ background: transparent; border: none; }}
+    {root} QScrollArea#GamePage > QWidget > QWidget {{ background: transparent; }}
     QScrollBar:vertical {{ background: transparent; width: {SCROLL_BAR_WIDTH}px; margin: 2px; }}
     QScrollBar::handle:vertical {{ background: #3B475C; border-radius: 3px; min-height: 28px; }}
     QScrollBar::handle:vertical:hover {{ background: #4C5C76; }}

@@ -20,7 +20,10 @@ It is a thin layer over three things that exist and are not rewritten here
 * the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
   ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
   the login was given) and the replay: the lobby's row of it asks for the file first, and the
-  window of the replay plays it -- it has no menu, and no Load.
+  window of the replay plays it -- it has no menu, and no Load;
+* the games besides the battle (``ui/games.py``): a row of the navigation after 对战中心 and a page of the main
+  area each.  PokeNexus is its own repository, mounted as a submodule: it is loaded when its row is first
+  clicked, and where it is not checked out the lobby has no row for it and says so in the status bar.
 """
 import os
 import platform
@@ -39,10 +42,11 @@ from main import client_ui, setup_theme, team_art, team_selection
 from main.client import Client
 from main.client_ui import Client_UI
 from main.login_diag import LoginDialog
-from main.setup_widgets import ComboBox
+from main.setup_widgets import ComboBox, ElidedLabel
 from main.team_preview import STATUS_EMPTY, STATUS_VALID
 from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
 from ui.battle_widgets import MenuPanel, WINDOW
+from ui.games import GAMES
 
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (1024, 640)                # the battle centre's page (900) beside an icon bar, the margins and the gap
@@ -180,7 +184,8 @@ class NavItem(_IconButton):
 
     ``closable``: the row has a cross (``setup_theme``'s ``cross``) at its right end that closes
     what the page holds (``closeClicked``): on the row of the battles while one battle is on them,
-    on the replay's while its page is the one on (``only_when_checked``).  ``set_cross_allowed``
+    on the replay's while its page is the one on (``only_when_checked``).  ``icon`` is the icon of a game's
+    row (``ui/games.py``), which is not one of these pages.  ``set_cross_allowed``
     takes the cross off a row that has nothing for it to close (several battles: each tab of the
     page has its own).  On the icon bar the cross is a small mark in the top right corner of the
     row.  The property ``cross`` says which, for the style sheet of the lobby, which keeps the
@@ -195,8 +200,9 @@ class NavItem(_IconButton):
 
     closeClicked = pyqtSignal()
 
-    def __init__(self, page, text, parent=None, closable=False, only_when_checked=False):
-        super().__init__({'home': 'home', 'center': 'battle', 'battle': 'battle', None: 'replay'}[page], text, parent)
+    def __init__(self, page, text, parent=None, closable=False, only_when_checked=False, icon=None):
+        super().__init__(icon or {'home': 'home', 'center': 'battle', 'battle': 'battle', None: 'replay'}[page],
+                         text, parent)
         self.page = page
         self.closable, self.only_when_checked = bool(closable), bool(only_when_checked)
         self.cross_allowed = True
@@ -706,10 +712,15 @@ class LobbyWindow(QMainWindow):
     ``mode`` is against the computer (``'pve'``) or online (``'pvp'``); ``launch_state`` says
     whether a window is being started (``'starting'``: Start does nothing), is on the page of the
     battle (``'in_battle'``: one at least; another may be started, in a tab of its own), could not
-    be (``'failed'``: ``error`` says why) or none of these (``'idle'``)."""
+    be (``'failed'``: ``error`` says why) or none of these (``'idle'``).
 
-    def __init__(self, settings=None, setup_settings=None, parent=None):
+    ``games`` are the games besides the battle that the lobby lists (``ui/games.py``): a row each where the
+    game is checked out, and a page made the first time its row is clicked."""
+
+    def __init__(self, settings=None, setup_settings=None, parent=None, games=GAMES):
         super().__init__(parent)
+        self.games = tuple(games)            # in the order of their rows
+        self._game_pages = {}                # a game's page -> ``(game, the scroll area it is on)``, from its first show
         self.setObjectName('LobbyRoot')
         self.setWindowTitle('Pokémon Battle Env')
         self.setWindowIcon(QIcon(client_ui.path + 'avatar.png'))
@@ -893,6 +904,15 @@ class LobbyWindow(QMainWindow):
         self.nav_box.setSpacing(4)
         self.nav_home = NavItem('home', '大厅')
         self.nav_center = NavItem('center', '对战中心')
+        # the other games (ui/games.py): a row each, after 对战中心, only where the game is checked out -- the status
+        # bar says how to get one that is not.  A game's page is made when its row is first clicked.
+        self.nav_games = []
+        for game in self.games:
+            if not game.checked_out():
+                continue
+            item = NavItem(game.page, game.name, icon=game.icon)
+            item.clicked.connect(lambda checked=False, game=game: self.show_page(game.page))
+            self.nav_games.append(item)
         self.nav_replay = NavItem(None, '回放', closable=True, only_when_checked=True)
         self.nav_replay.setToolTip('打开回放窗口')
         # the row of the page of the battles: on show while a battle is on it; its cross closes the window
@@ -905,7 +925,7 @@ class LobbyWindow(QMainWindow):
             item.clicked.connect(lambda checked=False, page=item.page: self.show_page(page))
         self.nav_battle.clicked.connect(lambda checked=False: self.show_battles())
         self.nav_replay.clicked.connect(self.open_replay)
-        for item in (self.nav_home, self.nav_center, self.nav_replay, self.nav_battle):
+        for item in self.nav_rows():
             self.nav_box.addWidget(item)
         box.addLayout(self.nav_box)
 
@@ -1023,10 +1043,15 @@ class LobbyWindow(QMainWindow):
         self.lbl_asset_dot.setPixmap(_dot(setup_theme.t('success') if fine else setup_theme.t('danger')))
         self.lbl_assets = QLabel(text)
         self.lbl_presets = QLabel(preset_fact())
+        # a game whose repository is not checked out has no row (nothing is shown greyed out): its one sentence here.
+        # Of the facts it is the one that yields where the bar is too narrow (the least window, and the assets missing
+        # as well): it is elided then, whole in its tool tip.
+        self.lbl_games = ElidedLabel(' '.join(game.missing for game in self.games if not game.checked_out()))
+        self.lbl_games.setVisible(bool(self.lbl_games.text()))
         self.lbl_versions = QLabel('Python %s · Qt %s' % (platform.python_version(), qVersion()))
-        for label in (self.lbl_assets, self.lbl_presets, self.lbl_versions):
+        for label in (self.lbl_assets, self.lbl_presets, self.lbl_games, self.lbl_versions):
             label.setObjectName('StatusFact')
-        for widget in (self.lbl_asset_dot, self.lbl_assets, self.lbl_presets):
+        for widget in (self.lbl_asset_dot, self.lbl_assets, self.lbl_presets, self.lbl_games):
             box.addWidget(widget, 0, Qt.AlignVCenter)
         box.addStretch()
         box.addWidget(self.lbl_versions, 0, Qt.AlignVCenter)
@@ -1042,25 +1067,46 @@ class LobbyWindow(QMainWindow):
 
     # ---- pages and the sidebar -----------------------------------------------
 
+    def nav_rows(self):
+        """Every row of the navigation, in its order: the lobby's, the games' (``self.nav_games``), and the
+        battles' and the replay's last."""
+        return (self.nav_home, self.nav_center) + tuple(self.nav_games) + (self.nav_replay, self.nav_battle)
+
+    def game(self, page):
+        """The game whose page is ``page`` (``None`` when it is not a game's)."""
+        return next((one for one in self.games if one.page == page), None)
+
     def show_page(self, page):
         """Show the page ``page`` of the main area: ``'home'`` (the lobby), ``'center'`` (the battle
-        centre) or ``'battle'`` (the battle window, a battle or the replay: the row of the navigation
-        that stands for it is the one marked)."""
+        centre), ``'battle'`` (the battle window, a battle or the replay: the row of the navigation
+        that stands for it is the one marked), or a game's (``self.games``): its page is made the first
+        time it is shown -- that is when the game is loaded."""
         if page not in self._page_index:
-            raise ValueError('no such page: %r' % (page,))
+            game = self.game(page)
+            if game is None or not game.checked_out():
+                raise ValueError('no such page: %r' % (page,))
+            opened = game.open(self.pages, lambda: self.show_page('home'))
+            self.pages.addWidget(opened)
+            self._page_index[page] = self.pages.count() - 1
+            self._game_pages[page] = (game, opened)
         self.page = page
         self.pages.setCurrentIndex(self._page_index[page])
-        name, caption = PAGES[page]
+        name, caption = self._words(page)
         self.lbl_page.setText(name)
         self.lbl_eyebrow.setText(caption)
         # the battle window is 1130 × 720 and takes the whole height of the main area: its page has no head
         self.head.setVisible(page != 'battle')
         on = self.battle_window
-        for item in (self.nav_home, self.nav_center):
+        for item in (self.nav_home, self.nav_center) + tuple(self.nav_games):
             item.setChecked(item.page == page)
         self.nav_battle.setChecked(page == 'battle' and on is not None and not on.replay_only)
         self.nav_replay.setChecked(page == 'battle' and on is not None and on.replay_only)
         self.nav_replay.update()             # its cross is on show only while its row is marked
+
+    def _words(self, page):
+        """``(name, caption)`` of the page's head: the battle's pages are ``PAGES``, a game's are its own."""
+        game = self.game(page)
+        return (game.name, game.caption) if game is not None else PAGES[page]
 
     def _fold_sidebar(self, collapsed):
         """Fold the sidebar into an icon bar 64 wide, or unfold it, and nothing else: what
@@ -1077,7 +1123,7 @@ class LobbyWindow(QMainWindow):
         self.btn_rail.setVisible(collapsed)
         # on the bar the buttons are centred in it; unfolded they fill its width (no alignment)
         align = Qt.AlignHCenter if collapsed else Qt.Alignment()
-        for item in (self.nav_home, self.nav_center, self.nav_replay, self.nav_battle):
+        for item in self.nav_rows():
             item.set_rail(collapsed)
             self.nav_box.setAlignment(item, align)
         self.btn_collapse.set_rail(collapsed)
@@ -1455,5 +1501,8 @@ class LobbyWindow(QMainWindow):
         self._closing = True
         for window in self.windows:
             window.close()
+        for game, opened in self._game_pages.values():      # what is on the games' pages goes with it too
+            if game.close is not None:
+                game.close(opened)
         self._closing = False
         super().closeEvent(event)

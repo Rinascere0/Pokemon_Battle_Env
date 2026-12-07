@@ -144,6 +144,8 @@
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 | 147 | `plans/AI_EXPERIMENT_AUDIT_20261130.md` 里五个链接指向仓库之外：只有仓库恰好放在那个实验目录旁边时才通 | 文档 | — |
 | 148 | 对局、服务器、客户端和窗口里九处写了定义、赋了值而没有人用的成员（`Game.set_ui`、`Client.key_id` 等） | 工程 | — |
+| 150 | 根 README 说素材仓里有背景图 `bg.png`：钉着的那个提交里没有这张图，背景是 `bg/` 下的一批 | 文档 | — |
+| 151 | `tests/test_ui_lobby.py` 里 `third` 赋了值没有人用（ruff 的 F841，#71 留下的） | 工程 | — |
 | 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
 | 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
 | 154 | 联机服务器停在一场刚认输的对局上时，对局的线程在 `game_end` 里 `KeyError` | 工程 | — |
@@ -1666,6 +1668,28 @@
 - 验证：对每个名字在非测试的源码里数它作为属性或名字出现的行，只剩定义或赋值那一行（2026-12-07，`0bae97b`）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 为阶段 4 的方案读代码（对照 `0bae97b`）时见到的；不属于那一轮的范围（只写方案），记在这里等答复。
+
+### 150. 根 README 说素材仓里有背景图 `bg.png`：钉着的那个提交里没有这张图，背景是 `bg/` 下的一批
+
+- 症状：根 README "Installation" 一节的 "Art assets" 一段写着素材仓里有 the field backdrop (`bg.png`)。本仓库钉着的素材仓提交（`ac85493`；记下这一条时是 `da19f99`，一样）里没有 `bg.png`：对战窗口的背景是 #59 起从 `bg/` 里随机抽的一张（[`CHANGELOG.md`](CHANGELOG.md) 里那一条），`bg.png` 只是 `bg/` 没有图时的回退。
+- 位置：`README.md` 的 "Art assets" 一段的第一句。
+- 规则：—（文档）。
+- 影响：只误导读 README 的人；照着去素材仓找 `bg.png` 的人找不到。
+- 连带：第 135 条（同一节附近的截图）也是早先的内容。
+- 建议：把 `(bg.png)` 改成背景目录 `bg/`。只动文档（L0）。
+- 验证：读文件：`git -C resource/assets ls-tree --name-only HEAD` 列出 `bg`、`fx`、`icon.zip`、`pkm`、`powers`，没有 `bg.png`（`da19f99`、`ac85493` 上都是这五项）。
+- 级别：P3。
+- 来源：历史遗留（素材仓 #1 有意去掉了 `bg.png`，README 没有跟着改）。2026-12-07 评估超融合战棋的素材能不能全部从素材仓读时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要顺手改，记在这里等答复。
+### 151. `tests/test_ui_lobby.py` 的 `test_closing_the_one_on_show_shows_the_one_before_it` 里，`third` 赋了值没有人用（ruff 的 F841）
+
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F tests/test_ui_lobby.py` 报 1 条：第 763 行 `third = self.opened(lobby)`，`third` 此后没有用过。用例照常过（后面用的是 `self.tabs(lobby)` 给的标签）。
+- 位置：`tests/test_ui_lobby.py` 第 763 行。
+- 规则：—（测试代码的卫生）。
+- 影响：没有运行时的影响。项目没有 lint 的配置，ruff 是各轮自己跑的；这是大厅这一侧（`ui/lobby.py`、`ui/games.py`、`main/setup_theme.py`、`tests/test_ui_lobby.py`、`tests/test_game_pokenexus.py`）仅剩的一条。
+- 建议：那一行改成不带赋值的 `self.opened(lobby)`（它的事是开出第三个窗口）。跑 `tests.test_ui_lobby`。
+- 验证：上面的命令，2026-12-07 在 `master` 的 `158a40f` 上报这 1 条；另外四个文件上是 0 条。
+- 级别：P3。
+- 来源：#71（标签页那一轮）加这个用例时留下的。2026-12-07 把超融合战棋接进大厅那一轮开 PR 之前跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
 
 ### 152. 开着动画时，桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新
 
