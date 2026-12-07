@@ -368,6 +368,9 @@
   function pkmKey(pkm) {
     return String(pkm).replace(/ /g, '').replace(/-/g, '').replace(/’/g, '').toLowerCase();
   }
+  function itemKey(item) {                      // lib/functions.py item_to_key: the name of a stone's picture
+    return String(item).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  }
 
   function hpZoneRgb(hpPerc) {                 // the HP bar: green, yellow, red
     if (hpPerc >= 0.5) return [0, 255, 50];
@@ -399,7 +402,7 @@
     tokensHtml: tokensHtml, tokensTip: tokensTip,
     pivotTokens: pivotTokens, fieldTokens: fieldTokens, sideTokens: sideTokens,
     turnPrompt: turnPrompt, promptLook: promptLook, fieldCaptionParts: fieldCaptionParts,
-    pkmToTip: pkmToTip, moveToTip: moveToTip, moveKey: moveKey, pkmKey: pkmKey,
+    pkmToTip: pkmToTip, moveToTip: moveToTip, moveKey: moveKey, pkmKey: pkmKey, itemKey: itemKey,
     hpZoneRgb: hpZoneRgb, slotHpRgb: slotHpRgb, moveTextColor: moveTextColor,
   };
   if (typeof module === 'object' && module.exports) module.exports = PBE.format;

@@ -221,6 +221,8 @@ class PageFilesTests(unittest.TestCase):
                      'border-radius: 12px 0 0 12px;',
                      '.power {', '#mega { left: 10px; top: 394px; }', '#z_move { left: 10px; top: 518px; }',
                      '#mega img { width: 38px; height: 38px; }', '#z_move img { width: 40px; height: 50px; }',
+                     '.power img { display: block; flex: none; }',
+                     '#mega.stone img, #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }',
                      '.power.on { background-color: #e2b53b;', '.power:disabled { background-color: rgba(34, 36, 46, 0.8);',
                      '.power:disabled img { opacity: 0.45; filter: saturate(0.3); }',
                      '.slot-label {', '  left: 10px; top: 644px; width: 52px; height: 62px;', 'color: #8B91A7;',
@@ -617,6 +619,19 @@ class FormattingTests(unittest.TestCase):
         for word, row in zip(words, got):
             self.assertEqual(row, [move_to_key(word), pkm_to_key(word)], word)
 
+    def test_the_key_of_an_item(self):
+        """``itemKey`` is ``lib/functions.py`` ``item_to_key``: the name a stone's picture goes by under the powers
+        (resource/assets/powers/mega/, powers/z/) -- every Mega Stone and Z-Crystal, and what is none."""
+        from lib.const import mega_stones, z_crystals
+        from lib.functions import item_to_key
+        items = sorted(mega_stones) + sorted(z_crystals) + ['Mewnium Z', 'Lunalium Z', 'Leftovers', 'Choice Band',
+                                                            ' x ', '', '--', '_a_b_', 'Ábc Z', 'a-b_c', '10,000,000 Volt Thunderbolt']
+        got = self._run({'items': items}, "process.stdout.write(JSON.stringify(INPUT.items.map(F.itemKey)));")
+        for item, key in zip(items, got):
+            self.assertEqual(key, item_to_key(item), item)
+        self.assertEqual([got[items.index(name)] for name in ('Charizardite X', 'Mewtwonite Y', 'Electrium Z')],
+                         ['charizardite_x', 'mewtwonite_y', 'electrium_z'])
+
     def test_the_colours(self):
         from main.client_ui import _move_btn_text_color, _qss_move_typed
         from lib.const import Color
@@ -715,6 +730,116 @@ class ElidingTests(unittest.TestCase):
         self.assertEqual(_run({'boxes': boxes, 'without_box': True},
                               'process.stdout.write(JSON.stringify(%s));' % body, canvas),
                          [[40, 0], [11, 0], [14, 0], [18, 0], [12, 0], [21, 0], [6, 0], [0, 0]])
+
+
+# battle.js's powers over elements of the page with a memory: ``el()`` is an element -- its children, its
+# classes, its attributes, its text -- and the <img> a power button holds is its first child; ``ASKED`` is
+# every picture the elements asked the server for
+_POWER_PAGE = r"""
+var ASKED = [];
+function el(tag) {
+  var e = {tag: tag || 'button', children: [], _classes: [], _attrs: {}, _text: '', alt: ''};
+  e.classList = {
+    add: function (c) { if (e._classes.indexOf(c) < 0) e._classes.push(c); },
+    remove: function (c) { var i = e._classes.indexOf(c); if (i >= 0) e._classes.splice(i, 1); },
+    toggle: function (c, on) { if (on === undefined) on = e._classes.indexOf(c) < 0; e.classList[on ? 'add' : 'remove'](c); return on; },
+    contains: function (c) { return e._classes.indexOf(c) >= 0; }};
+  Object.defineProperty(e, 'textContent', {
+    get: function () { return e._text; },
+    set: function (text) { e._text = text; e.children = []; }});
+  e.setAttribute = function (name, value) { e._attrs[name] = String(value); if (name === 'src') ASKED.push(String(value)); };
+  e.getAttribute = function (name) { return name in e._attrs ? e._attrs[name] : null; };
+  e.removeAttribute = function (name) { delete e._attrs[name]; };
+  e.appendChild = function (c) { e._text = ''; e.children.push(c); return c; };
+  e.querySelector = function () { return e.children.length ? e.children[0] : null; };
+  return e;
+}
+globalThis.document = {createElement: el};
+"""
+
+_POWER_BODY = r"""
+var UI = PBE.ClientUI.prototype, out = {};
+var ui = Object.create(UI);                       // a window without its widgets
+function power(file, word, name) { var b = el(); UI._power_mark.call(ui, b, file, word, name, ': how'); return b; }
+// what a button shows: the picture it asked the server for (none: it holds no <img>), the classes of the button,
+// its word, its label and its tip
+function look(b) {
+  var img = b.querySelector('img');
+  return [img ? img.getAttribute('src') : null, b._classes.slice(), b.textContent, b._attrs['aria-label'], b._attrs['data-tip']];
+}
+function state(item) {                             // the next state: the one on the field holds `item`
+  ASKED.length = 0;
+  UI._power_stone.call(ui, mega, item); UI._power_stone.call(ui, z, item);
+  return [look(mega), look(z), ASKED.slice()];
+}
+var mega = power('mega.png', 'Mega', 'Mega Evolution'), z = power('z.png', 'Z-Move', 'Z-Move');
+out.start = [look(mega), look(z)];
+out.states = INPUT.items.map(state);
+out.stoneAgain = state('Abomasite');
+ASKED.length = 0;
+mega.querySelector('img').onerror();                // the picture of the stone does not come: the power's own mark
+out.afterStoneError = [look(mega), ASKED.slice()];
+out.stoneOnceMore = state(null) && state('Abomasite');
+var late = mega.querySelector('img').onerror;      // the error of a picture whose state is gone
+out.inBetween = state(null);
+ASKED.length = 0;
+late();
+out.afterLate = [look(mega), ASKED.slice()];
+ASKED.length = 0;
+z.querySelector('img').onerror();                  // the assets have no powers/z.png either: the button says its name
+out.noMark = [look(z), ASKED.slice()];
+out.stoneAfterNoMark = state('Electrium Z');
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@unittest.skipIf(_node() is None, 'node is not on the PATH')
+class PowerMarkTests(unittest.TestCase):
+    """The marks of Mega and Z-Move on the page (``web/battle.js``: ``_power_mark``, ``_power_picture``,
+    ``_power_stone``) over elements with a memory: the picture of the stone the Pokémon on the field holds where the
+    assets carry one (what ``/api/config`` says: ``power_stones``), else the power's own mark, else its name.  What
+    a browser draws is looked at there (docs/WEB_CLIENT.md, section 6)."""
+
+    def test_what_the_powers_show_of_the_stone_the_one_on_the_field_holds(self):
+        art = 'assets/powers/'
+        mega_mark = [art + 'mega.png', [], '', 'Mega Evolution', 'Mega Evolution']
+        z_mark = [art + 'z.png', [], '', 'Z-Move', 'Z-Move']
+
+        def stone(kind, name):
+            return [art + kind + '/' + name + '.png', ['stone'], '', kind == 'mega' and 'Mega Evolution' or 'Z-Move',
+                    kind == 'mega' and 'Mega Evolution' or 'Z-Move']
+
+        got = _run({'items': ['Abomasite', 'Abomasite', 'Electrium Z', 'Mewnium Z', None, 'Leftovers']},
+                   _POWER_BODY, _read('battle.js') + _POWER_PAGE + """
+PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_z', 'mewnium_z']}};   // /api/config
+""")
+        self.assertEqual(got['start'], [mega_mark, z_mark])
+        self.assertEqual(got['states'], [
+            # a Mega Stone is on the Mega button only; the Z-Move button is left as it is
+            [stone('mega', 'abomasite'), z_mark, [art + 'mega/abomasite.png']],
+            [stone('mega', 'abomasite'), z_mark, []],                           # the same stone: nothing is set again
+            [stone('mega', 'electrium_z'), stone('z', 'electrium_z'), [art + 'mega/electrium_z.png', art + 'z/electrium_z.png']],
+            [mega_mark, stone('z', 'mewnium_z'), [art + 'mega.png', art + 'z/mewnium_z.png']],   # by each button's own list
+            [mega_mark, z_mark, [art + 'z.png']],                                 # nothing held: the Mega button has its mark
+            [mega_mark, z_mark, []],                                           # another item: the marks, nothing asked
+        ])
+        self.assertEqual(got['stoneAgain'], [stone('mega', 'abomasite'), z_mark, [art + 'mega/abomasite.png']])
+        self.assertEqual(got['afterStoneError'], [mega_mark, [art + 'mega.png']])
+        self.assertEqual(got['stoneOnceMore'], [stone('mega', 'abomasite'), z_mark, [art + 'mega/abomasite.png']])
+        self.assertEqual(got['inBetween'], [mega_mark, z_mark, [art + 'mega.png']])
+        self.assertEqual(got['afterLate'], [mega_mark, []])                    # an error of a state that is gone
+        self.assertEqual(got['noMark'], [[None, ['no-mark'], 'Z-Move', 'Z-Move', 'Z-Move'], []])
+        self.assertEqual(got['stoneAfterNoMark'],
+                         [stone('mega', 'electrium_z'), stone('z', 'electrium_z'), [art + 'mega/electrium_z.png', art + 'z/electrium_z.png']])
+
+    def test_where_the_server_says_nothing_of_stones_no_stone_is_shown(self):
+        """A page served by a server that tells nothing of stones (no ``power_stones`` in the config) shows the marks,
+        whatever is held."""
+        got = _run({'items': ['Abomasite', 'Electrium Z']}, _POWER_BODY, _read('battle.js') + _POWER_PAGE +
+                   'PBE.config = {};\n')
+        marks = [['assets/powers/mega.png', [], '', 'Mega Evolution', 'Mega Evolution'],
+                 ['assets/powers/z.png', [], '', 'Z-Move', 'Z-Move'], []]
+        self.assertEqual(got['states'], [marks, marks])
 
 
 # the page's own server's address, and a WebSocket that is open at once and notes what is sent

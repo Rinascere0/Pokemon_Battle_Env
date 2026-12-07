@@ -25,7 +25,7 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt5.QtCore import QObject, QPoint, QSize, pyqtSignal, qInstallMessageHandler
-from PyQt5.QtGui import QFontMetrics, QIcon, QImage
+from PyQt5.QtGui import QColor, QFontMetrics, QIcon, QImage, QPainter
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QFrame, QMessageBox
 
@@ -565,6 +565,40 @@ def _page_box(rules, where, size=None):
     return tuple(round(float(said[key].rstrip('px'))) for key in ('left', 'top', 'width', 'height'))
 
 
+def _tone(color):
+    """A colour as ``(red, green, blue)``, each to the nearest multiple of 8: the pictures of the powers are
+    compared by it (a smooth scaling may be a unit off)."""
+    c = QColor(color)
+    return tuple((v + 4) // 8 * 8 for v in (c.red(), c.green(), c.blue()))
+
+
+def _assets_tree(tmp, marks=True, stones=()):
+    """An assets folder for the powers under ``tmp``, as resource/assets/ is to the window -- to patch
+    ``client_ui.assets_root`` with; it returns the root, ending in a separator.  Where ``marks``, the two marks of
+    the powers (powers/mega.png, 38 x 38, red; powers/z.png, 40 x 50, orange), and for each of ``stones``
+    (``(folder, name)``) a stone's picture powers/<folder>/<name>.png: 80 x 40, green in its left half and blue
+    in its right, so that how it is fitted into a box can be read off its size and its two ends."""
+    root = os.path.join(tmp, 'assets') + os.sep
+
+    def put(rel, width, height, left, right=None):
+        path = os.path.join(root, 'powers', rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        image = QImage(width, height, QImage.Format_ARGB32)
+        image.fill(QColor(left))
+        if right is not None:
+            painter = QPainter(image)
+            painter.fillRect(width // 2, 0, width - width // 2, height, QColor(right))
+            painter.end()
+        assert image.save(path), path
+
+    if marks:
+        put('mega.png', 38, 38, '#ff0000')
+        put('z.png', 40, 50, '#ff9100')
+    for folder, name in stones:
+        put(os.path.join(folder, name + '.png'), 80, 40, '#00c853', '#2962ff')
+    return root
+
+
 class BattleControlsTests(unittest.TestCase):
     """How the battle window is laid out, as the page's is (``web/client.css``; the places are read from that style sheet here):
     the field and the right column 12 under the window's top, two rows of moves under the field with the two powers in a column
@@ -660,6 +694,144 @@ class BattleControlsTests(unittest.TestCase):
         self.assertEqual([(b.text(), b.property('noMark'), b.icon().isNull()) for b in (ui.mega, ui.z_move)],
                          [('Mega', True, True), ('Z-Move', True, True)])
 
+    # what the two buttons show over the pictures of ``_assets_tree``
+    MEGA_MARK = (((38, 38), _tone('#ff0000'), _tone('#ff0000')), '', None)
+    Z_MARK = (((40, 50), _tone('#ff9100'), _tone('#ff9100')), '', None)
+    # a stone's 80 x 40 fitted into the box of a stone's picture, 48 x 48 on both buttons (client_ui._STONE_BOX) --
+    # as wide as the button, wider than the marks' boxes
+    STONE_IN_MEGA = STONE_IN_Z = (((48, 24), _tone('#00c853'), _tone('#2962ff')), '', None)
+
+    def _window_over(self, assets):
+        """A window whose assets are ``_assets_tree``'s, for as long as the test runs."""
+        patcher = patch.object(client_ui, 'assets_root', assets)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return self._window(online=False)
+
+    @classmethod
+    def _shown(cls, button):
+        """What a power button shows: its picture -- the size and the colour a fifth of the way in from each side,
+        None where it has none -- its word, and whether the assets had no picture for it (noMark)."""
+        icon = button.icon()
+        if icon.isNull():
+            return (None, button.text(), button.property('noMark'))
+        image = icon.pixmap(button.iconSize()).toImage()
+        w, h = image.width(), image.height()
+        ends = tuple(_tone(image.pixelColor(x, h // 2).name()) for x in (w // 5, w * 4 // 5))
+        return (((w, h),) + ends, button.text(), button.property('noMark'))
+
+    def test_the_stone_the_one_on_the_field_holds_is_the_mark_of_the_power_that_takes_it(self):
+        """With the state of a battle: the Mega button shows the picture of the Mega Stone the Pokémon on the field
+        holds (the assets' powers/mega/<the stone's name>.png), fitted into a square box as wide as the button
+        (48 x 48) keeping its proportions -- the marks keep their boxes, 38 x 38 and 40 x 50; the Z-Move button keeps
+        its own mark, which takes a Z-Crystal only -- and the other way round for one that
+        holds a Z-Crystal.  Another item, none: the marks.  The tooltip still names the power; no button has a word.
+        Where the power cannot be used now the stone is faint, as the mark is: 45 % of its opacity and 30 % of its
+        colour."""
+        from tests.test_ui_status import _state
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = self._window_over(_assets_tree(tmp, stones=[('mega', 'abomasite'), ('z', 'electrium_z')]))
+            state = _state()
+            state['my_team']['masks'] = {'switch': True, 'move': [True] * 4, 'mega': True, 'z': [True] * 4}
+            for item, mega, z in (('Abomasite', self.STONE_IN_MEGA, self.Z_MARK),
+                                  ('Electrium Z', self.MEGA_MARK, self.STONE_IN_Z),
+                                  ('Leftovers', self.MEGA_MARK, self.Z_MARK),
+                                  (None, self.MEGA_MARK, self.Z_MARK)):
+                state['my_team']['pkms'][0]['item'] = item
+                ui.update(state, Signal.Move)
+                self.assertEqual((self._shown(ui.mega), self._shown(ui.z_move)), (mega, z), item)
+            self.assertEqual((ui.mega.isEnabled(), ui.z_move.isEnabled(), ui.mega.toolTip(), ui.z_move.toolTip()),
+                             (True, True, 'Mega Evolution: press, then click the move that is to use it.',
+                              'Z-Move: press, then click a move that can become a Z move.'))
+            state['my_team']['pkms'][0]['item'] = 'Abomasite'
+            state['my_team']['masks'].update(mega=False)                 # it cannot Mega Evolve now: the stone, faint
+            ui.update(state, Signal.Move)
+            self.assertEqual((ui.mega.isEnabled(), ui.mega.toolTip()), (False, 'Mega Evolution: cannot be used now.'))
+            stone = ui.mega.icon().pixmap(ui.mega.iconSize(), QIcon.Normal).toImage().convertToFormat(QImage.Format_ARGB32)
+            faint = ui.mega.icon().pixmap(ui.mega.iconSize(), QIcon.Disabled).toImage().convertToFormat(QImage.Format_ARGB32)
+            solid = [(x, y) for x in range(stone.width()) for y in range(stone.height()) if stone.pixelColor(x, y).alpha() == 255]
+            self.assertTrue(solid)
+            self.assertTrue(all(abs(faint.pixelColor(x, y).alpha() - 0.45 * 255) <= 1 for x, y in solid))
+
+            def spread(image, x, y):                                     # how far the colours of a pixel are apart
+                rgb = image.pixelColor(x, y).getRgb()[:3]
+                return max(rgb) - min(rgb)
+
+            self.assertTrue(all(spread(faint, x, y) <= 0.3 * spread(stone, x, y) + 3 for x, y in solid))
+
+    def test_the_mark_follows_the_one_on_the_field_and_what_it_holds_and_is_set_again_where_the_stone_changed_only(self):
+        """At every state the mark is the stone the one on the field holds, and where that is the same as before the
+        button is left alone.  A stone the assets have no picture of, another item, none (Knock Off, a berry eaten),
+        nothing on the field: the power's own mark again."""
+        from tests.test_ui_status import _state
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = self._window_over(_assets_tree(tmp, stones=[('mega', 'abomasite')]))
+            state = _state()
+            mine = state['my_team']['pkms']
+            set_again = []
+            real = ui._power_show
+
+            def count(button, file, fitted):                             # what the window set again, and when
+                set_again.append((button.objectName(), file))
+                real(button, file, fitted)
+
+            def comes(pivot, item):
+                """The next state -- the Pokémon ``pivot`` on the field and holding ``item`` -- and what the window
+                set again for it."""
+                if pivot >= 0:
+                    mine[pivot]['item'] = item
+                state['my_team']['pivot'] = pivot
+                del set_again[:]
+                ui.update(state, Signal.Move)
+                return self._shown(ui.mega), sorted(set_again)
+
+            stone_again = [('MegaBtn', 'mega/abomasite.png'), ('ZMoveBtn', 'z.png')]
+            mark_again = [('MegaBtn', 'mega.png'), ('ZMoveBtn', 'z.png')]
+            with patch.object(ui, '_power_show', count):
+                self.assertEqual(comes(0, 'Abomasite'), (self.STONE_IN_MEGA, stone_again))
+                self.assertEqual(comes(0, 'Abomasite'), (self.STONE_IN_MEGA, []))
+                self.assertEqual(comes(0, None), (self.MEGA_MARK, mark_again))
+                self.assertEqual(comes(0, 'Abomasite'), (self.STONE_IN_MEGA, stone_again))
+                self.assertEqual(comes(0, 'Leftovers'), (self.MEGA_MARK, mark_again))
+                self.assertEqual(comes(1, 'Charizardite X'), (self.MEGA_MARK, mark_again))    # the assets have no picture of it
+                self.assertEqual(comes(1, 'Charizardite X'), (self.MEGA_MARK, []))
+                self.assertEqual(comes(-1, None), (self.MEGA_MARK, mark_again))                # nothing on the field
+                self.assertEqual(comes(-1, None), (self.MEGA_MARK, []))
+                self.assertEqual(comes(1, 'Abomasite'), (self.STONE_IN_MEGA, stone_again))
+            self.assertEqual(self._shown(ui.z_move), self.Z_MARK)                            # the Z-Move button throughout
+
+    def test_where_the_assets_have_no_picture_of_a_stone_the_mark_of_the_power_is_and_where_they_have_neither_its_name(self):
+        """A stone the assets hold no picture of is to a button as any other item: the power's own mark.  Where the
+        assets have neither, it says the power's name, stone or no stone."""
+        from tests.test_ui_status import _state
+        state = _state()
+        state['my_team']['pkms'][0]['item'] = 'Abomasite'
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = self._window_over(_assets_tree(tmp))                    # the marks, no picture of the stone
+            ui.update(state, Signal.Move)
+            self.assertEqual([self._shown(b) for b in (ui.mega, ui.z_move)], [self.MEGA_MARK, self.Z_MARK])
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = self._window_over(_assets_tree(tmp, marks=False))       # nothing of the powers
+            ui.update(state, Signal.Move)
+            self.assertEqual([self._shown(b) for b in (ui.mega, ui.z_move)], [(None, 'Mega', True), (None, 'Z-Move', True)])
+
+    def test_the_stone_stays_while_the_turn_is_played_and_gives_way_to_the_mark_where_the_window_is_cleared(self):
+        """The powers are turned off once an action is sent and when a battle is over: the stone stays on the button, grey.
+        Another battle in the window (flush_ui): nothing is on the field, the powers carry their own marks."""
+        from tests.test_ui_status import _state
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = self._window_over(_assets_tree(tmp, stones=[('mega', 'abomasite')]))
+            state = _state()
+            state['my_team']['pkms'][0]['item'] = 'Abomasite'
+            ui.update(state, Signal.Move)
+            ui.send_action(ActionType.Common, 0)
+            self.assertEqual((ui.mega.isEnabled(), self._shown(ui.mega)), (False, self.STONE_IN_MEGA))
+            state['loser'] = 'Satoshi'                                    # the battle is over
+            ui.update(state, Signal.End)
+            self.assertEqual((ui.mega.isEnabled(), self._shown(ui.mega)), (False, self.STONE_IN_MEGA))
+            ui.flush_ui()                                                 # another battle in the window
+            self.assertEqual((self._shown(ui.mega), self._shown(ui.z_move)), (self.MEGA_MARK, self.Z_MARK))
+
     def test_the_menu_of_the_battle_is_a_panel_beside_the_window(self):
         """A window of its own is shown in a frame: the window in the middle of it and, at its left -- flush with it, 6 of air on
         either side of the two -- the panel of the menu, 110 wide and always on show, its four buttons (84 x 28, 6 apart) with
@@ -717,6 +889,28 @@ class BattleControlsTests(unittest.TestCase):
             self.assertFalse(ui.isVisible() or frame.isVisible(), which)
             self.assertTrue(ui._shutdown_battle_environment_done, which)     # the battle is stopped, once either way
             self.assertFalse(frame.closing, which)
+
+
+class StonePicturesTests(unittest.TestCase):
+    """What the assets carry of the stones (resource/assets/powers/mega/ and powers/z/): a picture of every Mega Stone of the
+    engine's table and of every Z-Crystal -- the 18 of type and the 17 of single species -- under the name the clients give
+    the item (``item_to_key``), and nothing else; each a PNG of 80 x 80.  The server tells the page the same list
+    (tests/test_web_server.py: ``power_stones`` of ``/api/config``)."""
+
+    def test_every_stone_has_its_picture_and_nothing_else_is_there(self):
+        from lib.const import mega_stones, z_crystals
+        from lib.functions import item_to_key
+        from tests.test_web_server import Z_CRYSTALS_OF_SINGLE_SPECIES
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'resource', 'assets', 'powers')
+        self.assertEqual((len(mega_stones), len(z_crystals), len(Z_CRYSTALS_OF_SINGLE_SPECIES)), (47, 18, 17))
+        for kind, stones in (('mega', mega_stones), ('z', list(z_crystals) + Z_CRYSTALS_OF_SINGLE_SPECIES)):
+            there = sorted(name for name in os.listdir(os.path.join(root, kind)) if name.endswith('.png'))
+            self.assertEqual(there, sorted(item_to_key(stone) + '.png' for stone in stones), kind)
+            for name in there:
+                with open(os.path.join(root, kind, name), 'rb') as f:
+                    self.assertEqual(f.read(8), b'\x89PNG\r\n\x1a\n', name)
+                image = QImage(os.path.join(root, kind, name))
+                self.assertEqual((image.isNull(), image.width(), image.height()), (False, 80, 80), name)
 
 
 class PowerTests(unittest.TestCase):

@@ -221,6 +221,8 @@
 
     this._set_power(this.z_move, false, false);
     this._set_power(this.mega, false, false);
+    this._power_stone(this.mega, null);       // nothing is on the field: the powers carry their own marks
+    this._power_stone(this.z_move, null);
 
     this.round_label.textContent = '';
     U.setTip(this.round_label, '');
@@ -541,8 +543,9 @@
     }
 
     // Mega and Z-Move are two upright buttons in a column beside the moves: one press chooses the power
-    // the move clicked next is given.  Each holds the mark of its power and no word (the assets'
-    // powers/mega.png and z.png; where the assets are not, the button says its name): the name is the
+    // the move clicked next is given.  Each holds the mark of its power and no word: the picture of the
+    // stone the Pokémon on the field holds where the assets carry one (_power_stone), else the assets'
+    // powers/mega.png and z.png; where the assets are not, the button says its name.  The name is the
     // button's label, the name and the state its tooltip (_set_power).
     this.mega = this.byId('mega');
     this.z_move = this.byId('z_move');
@@ -1044,6 +1047,9 @@
     var powers_asked = !ro && !ended && asked && my_pivot_alive;
     this._set_power(this.mega, false, powers_asked && !!mega_mask);
     this._set_power(this.z_move, false, powers_asked && z_mask.some(Boolean));
+    // the stone the one on the field holds is the mark of the powers it can be given (_power_stone)
+    this._power_stone(this.mega, my_field_key ? pivot.item : null);
+    this._power_stone(this.z_move, my_field_key ? pivot.item : null);
 
     for (var k = 0; k < this.pkm_switch.length; k++) {
       var pkm = my_pkms[k], slot = this.pkm_switch[k];
@@ -1309,17 +1315,65 @@
 
   // The mark of a power is its button: the picture the assets hold for it (resource/assets/powers/mega.png,
   // z.png: the marks given for them, nothing drawn here).  Where the assets have no such file, the button
-  // says its name in `word`.  The name is the button's label.
+  // says its name in `word`.  The name is the button's label.  The stone the one on the field holds takes
+  // the mark's place (_power_stone): its picture is looked for under powers/, in a folder of the mark's own
+  // name (powers/mega/, powers/z/).
   ClientUI.prototype._power_mark = function (button, file, word, name, how) {
     button._power_name = name;
     button._power_how = how;
+    button._power_file = file;
+    button._power_word = word;
+    button._power_stone = null;
     button.setAttribute('aria-label', name);
     U.setTip(button, name);
-    button.innerHTML = '<img src="assets/powers/' + file + '" alt="">';
-    button.querySelector('img').onerror = function () {
-      button.textContent = word;
+    this._power_picture(button, file, false);
+  };
+
+  // The picture on a power button is the assets' powers/<file>: stretched into the box of the mark (client.css
+  // #mega img, #z_move img) where it is the mark itself; fitted into a square box as wide as the button's inside,
+  // keeping its proportions, where it is a stone's (the button has .stone then: `#mega.stone img,
+  // #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }`; main/client_ui.py _STONE_BOX is the
+  // desktop's).  It is asked for by the <img> the button holds, which shows what it has until the new picture is
+  // there, and is not asked for again where it is the same.  Where the assets have no such file, the button says
+  // the power's name (`word`, .no-mark); a stone's picture that does not come gives way to the power's own mark.
+  ClientUI.prototype._power_picture = function (button, file, stone) {
+    var self = this, src = 'assets/powers/' + file;
+    button._power_src = src;
+    button.classList.remove('no-mark');
+    button.classList.toggle('stone', !!stone);
+    var img = button.querySelector('img');
+    if (!img) {
+      button.textContent = '';
+      img = root.document.createElement('img');
+      img.alt = '';
+      button.appendChild(img);
+    }
+    img.onerror = function () {
+      if (button._power_src !== src) return;      // the picture of a state that is gone
+      if (stone) {
+        self._power_picture(button, button._power_file, false);
+        return;
+      }
+      button.textContent = button._power_word;
       button.classList.add('no-mark');
     };
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+  };
+
+  // The stone the Pokémon on the field holds is the mark of the powers it can be given: where the assets carry
+  // a picture of it -- resource/assets/powers/<the mark's own name>/<the stone's name>.png, a Mega Stone on the
+  // Mega button (powers/mega/), a Z-Crystal on the Z-Move button (powers/z/); which there are is what the
+  // server says of them (power_stones of /api/config, as the desktop asks of the files: main/client_ui.py
+  // _power_stone) -- it is on that button, in the stone's box; where the one on the field holds no such stone,
+  // or the assets carry no picture of it, the power's own mark is.  `item` is what the state tells of the item
+  // of my Pokémon on the field (engine/observe.py): its name, or none.  Set again where the stone changed only.
+  ClientUI.prototype._power_stone = function (button, item) {
+    var key = typeof item === 'string' ? F.itemKey(item) : '';
+    if (button._power_stone === key) return;
+    button._power_stone = key;
+    var kind = button._power_file.slice(0, -4);
+    var stone = !!key && ((PBE.config.power_stones || {})[kind] || []).indexOf(key) >= 0;
+    this._power_picture(button, stone ? kind + '/' + key + '.png' : button._power_file, stone);
   };
 
   ClientUI.prototype._style_slot = function (button, rgb_csv) {
