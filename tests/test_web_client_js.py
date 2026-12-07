@@ -102,18 +102,20 @@ class PageFilesTests(unittest.TestCase):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window and the lobby are built in the page, not by a script: the ids of the battle
-        # window (its menu in a drawer, its three icon buttons), and of the lobby (ui/lobby.py's
-        # widgets, ``lb_`` for its own; the row of the battle page among them)
+        # window (its menu in a panel beside it, its three icon buttons, the label of the slots), and of the lobby
+        # (ui/lobby.py's widgets, ``lb_`` for its own; the row of the battle page among them)
         for needed in ('window', 'battle_host', 'battle_tabs', 'stage', 'lobby', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
-                       'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move',
+                       'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move', 'switch_label',
                        'cond_field', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
-                       'modal-root', 'replay_button', 'load_replay_button',
-                       'drawer', 'drawer_handle', 'battle_menu', 'fx_toggles',
+                       'modal-root', 'replay_button',
+                       'battle_menu', 'fx_toggles',
                        'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
                        'lb_home', 'lb_center', 'lb_replay', 'lb_battle', 'lb_collapse', 'lb_title', 'lb_eyebrow',
                        'lb_page_home', 'lb_page_center', 'lb_home_hint', 'lb_asset_dot', 'lb_assets',
                        'lb_presets', 'lb_online_off'):
             self.assertIn(needed, ids)
+        for gone in ('drawer', 'drawer_handle', 'load_replay_button', 'switch_label_old'):      # no tab that calls the menu up, no Load
+            self.assertNotIn(gone, ids)
         # the lobby is what the page opens on; the window, a page of it, once a window is up
         self.assertRegex(html, r'<div id="lobby" class="lobby">')
         self.assertNotRegex(html, r'id="lobby"[^>]*hidden')
@@ -127,8 +129,9 @@ class PageFilesTests(unittest.TestCase):
         """The battle window (``#stage``) is a page of the lobby's main area, after the lobby's two pages, and
         the navigation has a row for the battles (lobby.js shows it while a battle is on): the lobby stays
         while battles are on, and the page has no button 返回大厅 any more.  Several windows may be on at
-        once, each in a tab of its own in the strip over that page (``#battle_tabs``, on show from the second
-        on; what the next window is built in, and what a tab does, is BattleTabsTests): Start is kept only
+        once, each in a tab of its own in the strip of the tabs (``#battle_tabs``, on show from the second on;
+        on a desk it is in the lobby's header, standing on its line; what the next window is built in, and
+        what a tab does, is BattleTabsTests): Start is kept only
         while a start is on its way, and the row of the battles -- 我的对战 -- has its cross only while one
         battle is on the page (with several, each tab has a cross of its own).  What is done with elements is
         looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
@@ -161,7 +164,20 @@ class PageFilesTests(unittest.TestCase):
         client = _read('client.css')
         self.assertIn('#battle_host {', client)
         self.assertRegex(client, r'\[data-layout="tall"\] #battle_host, \[data-layout="wide"\] #battle_host \{')
-        self.assertIn("var host = byId('battle_host'), scale = '';", app)   # the windows are scaled to that room
+        self.assertIn("var host = byId('battle_host'), scale = 1, transform = '';", app)   # the windows are scaled to that room
+        # the menu of a battle is a panel outside the window's left edge: the page keeps its room while a battle is on (the panel and 6
+        # of air on either side of the two), and the window is moved right by half the panel's width, the two in the middle of the page
+        self.assertIn('var MENU_WIDTH = 110, MENU_AIR = 6, MENU_ROOM = MENU_WIDTH + 2 * MENU_AIR;', app)
+        self.assertIn('var room = app.windows.some(function (one) { return one.number !== null; }) ? MENU_ROOM : 0;', app)
+        self.assertIn("transform = room ? 'translateX(' + (scale * MENU_WIDTH / 2) + 'px)' : '';", app)
+        # on a desk the strip is in the lobby's header, standing on its line (35 from the top in a header of 64 with its line of 1
+        # inside that): where it begins and where it must end place_strip says -- the main area's left edge, or after the name of the
+        # app where that is further to the left, and 20 before the header's badge
+        self.assertIn('@media (min-width: 960px) and (min-height: 560px) {\n  #lobby .battle-tabs:not(.hidden) { position: absolute; top: 35px; }\n}', css)
+        self.assertIn('function place_strip() {', app)
+        self.assertIn('var left = Math.max(main.left, brand.right + 24) - here.left;', app)
+        self.assertIn("strip.style.left = (left - 4) + 'px';", app)                      # the strip's own padding of 4: the first tab begins there
+        self.assertIn("strip.style.maxWidth = Math.max(120, badge.left - here.left - left - 20) + 'px';", app)
         # on a phone the strip brings the screen's top safe area with it where it is on show, and the window its margins without
         # that one: the room of the windows is told that the strip is there (safe-area values are nought in headless Chromium:
         # the rest is looked at there)
@@ -169,34 +185,54 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn('#lobby .battle-tabs:not(.hidden) {\n    height: calc(28px + env(safe-area-inset-top, 0px));', css)
         self.assertIn('#lobby #battle_host[data-stripped="true"] #window { padding-top: 6px; }', css)
 
-    def test_the_menu_of_the_battle_is_in_a_drawer_and_its_settings_are_icon_buttons(self):
-        """In the page as in the window (``ui/battle_widgets.py``, ``ui/fx_player.py``): the five buttons of
-        the menu are in a panel at the window's right edge, with a tab that shows it (``#drawer``); Animation,
-        Sound and Speed are three icon buttons at the right end of the row under the moves (``#fx_toggles``);
-        the tags of a Pokémon have no pill round them; SWITCH is in the window's own font.  What the buttons
-        do is fx.js and battle.js -- in node (AnimationTests) and in a browser."""
-        html, css = _read('index.html'), _read('client.css')
+    def test_the_menu_of_the_battle_is_a_panel_beside_the_window_and_its_settings_are_icon_buttons(self):
+        """In the page as in the window (``ui/battle_widgets.py``, ``ui/fx_player.py``, ``main/client_ui.py``): the menu of the battle
+        is a panel outside the window's left edge, always on show on a desk (``#battle_menu``: Connect, Forfeit, Rematch, Replay --
+        and no Load: the lobby's row of the replay asks for the file, and a window of the replay has no menu); Animation, Sound and
+        Speed are three icon buttons at the field's top right (``#fx_toggles``); Mega and Z-Move are two upright buttons at the left
+        of the moves with the marks of the assets in them and no word; the label of the slots is a Poké Ball with no box of its own;
+        the tags of a Pokémon have no pill round them.  What the buttons do is fx.js and battle.js -- in node (AnimationTests) and in
+        a browser."""
+        html, css, battle, setup = _read('index.html'), _read('client.css'), _read('battle.js'), _read('setup.js')
         actions = re.search(r'<div id="actions" class="region">(.*?)<div id="field"', html, re.S).group(1)
-        self.assertRegex(actions, r'<div id="drawer" class="drawer">\s*<button id="drawer_handle" class="drawer-handle" type="button"></button>\s*'
-                                  r'<div id="battle_menu" class="drawer-panel">')
-        panel = re.search(r'<div id="battle_menu" class="drawer-panel">(.*?)</div>', actions, re.S).group(1)
-        self.assertEqual(re.findall(r'<button id="([a-z_]+)" class="action', panel),
-                         ['connect_button', 'surrender_button', 'rematch_button', 'replay_button', 'load_replay_button'])
+        self.assertRegex(actions, r'<div id="battle_menu" class="menu-panel">\s*<button id="connect_button" class="action hidden">Connect</button>\s*'
+                                  r'<button id="surrender_button" class="action">Forfeit</button>\s*'
+                                  r'<button id="rematch_button" class="action" disabled>Rematch</button>\s*'
+                                  r'<button id="replay_button" class="action" disabled>Replay</button>\s*</div>')
         self.assertRegex(actions, r'<div id="fx_toggles" class="fx-toggles">\s*<button id="fx_anim" class="fx-button" type="button"></button>\s*'
                                   r'<button id="fx_sound" class="fx-button" type="button"></button>\s*'
                                   r'<button id="fx_speed" class="fx-button" type="button"></button>\s*</div>')
-        for rule in ('.menu-pinned .battle-log, .menu-pinned .cond-panel { width: 332px; }',
-                     '.menu-pinned .cond-value { width: 258px; }',
+        # no drawer and no tab that showed it, no Load, no title over the slots -- in the page, in its style, in the window's script
+        for gone in ('id="drawer', 'load_replay_button', 'switch-title'):
+            self.assertNotIn(gone, html, gone)
+        for gone in ('.drawer', '.menu-pinned', '.switch-title', '#load_replay_button'):
+            self.assertNotIn(gone, css, gone)
+        self.assertNotIn('on_load_replay_clicked', battle)
+        # the window of the replay has no menu; the marks are the assets' pictures, the label's figure is drawn
+        self.assertIn("this.battle_menu.classList.toggle('hidden', this.replay_only);", battle)
+        self.assertRegex(html, r'<button id="mega" class="power" type="button" aria-pressed="false"></button>\s*'
+                               r'<button id="z_move" class="power" type="button" aria-pressed="false"></button>')
+        self.assertIn('<span id="switch_label" class="slot-label" aria-hidden="true"></span>', html)
+        self.assertIn("this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',", battle)
+        self.assertIn("this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',", battle)
+        self.assertIn("this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 32);", battle)
+        self.assertIn('pokeball: function (c) {', setup)
+        for rule in ('.menu-panel {', '  left: -110px; top: 451px;', '  width: 110px;', 'padding: 9px 12px;',
+                     'border-radius: 12px 0 0 12px;',
+                     '.power {', '#mega { left: 10px; top: 394px; }', '#z_move { left: 10px; top: 518px; }',
+                     '#mega img { width: 38px; height: 38px; }', '#z_move img { width: 40px; height: 50px; }',
+                     '.power.on { background-color: #e2b53b;', '.power:disabled { background-color: rgba(34, 36, 46, 0.8);',
+                     '.power:disabled img { opacity: 0.45; filter: saturate(0.3); }',
+                     '.slot-label {', '  left: 10px; top: 644px; width: 52px; height: 62px;', 'color: #8B91A7;',
+                     '.fx-toggles { left: 464px; top: 17px; width: 72px; height: 22px;',
                      '.fx-button.on { background-color: #4a6cf0;',
-                     '.pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }',
-                     '[data-layout="tall"] #window .drawer-handle, [data-layout="wide"] #window .drawer-handle { display: none; }'):
-            self.assertIn(rule, css)
+                     '[data-fx="on"] #myPivot { left: 43px; top: 160px; width: 232px; height: 234px; }',
+                     '.field-backdrop { left: 0; top: 12px; width: 600px; height: 370px;',
+                     '.pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }'):
+            self.assertIn(rule, css, rule)
         bare = re.search(r'\.pkm-badges \{(.*?)\}', css, re.S).group(1)
         self.assertRegex(bare, r'background-color: transparent;')
         self.assertRegex(bare, r'padding: 0;')
-        title = re.search(r'\.switch-title \{(.*?)\}', css, re.S).group(1)
-        for rule in (r'font-family: var\(--ui\);', r'font-size: var\(--pt-10\);', r'font-weight: 700;', r'letter-spacing: 0\.11em;'):
-            self.assertRegex(title, rule)
 
     def test_nothing_of_the_lobby_can_be_pressed_before_it_is_opened(self):
         """The lobby is on the page from the start, but what handles it is made once the three tables
@@ -1096,7 +1132,8 @@ process.stdout.write(JSON.stringify(out));""")
         import main.setup_theme as theme
         kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
                  'export', 'dice', 'lock',                          # setup_theme.draw_icon's kinds
-                 'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right']   # the lobby's
+                 'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right',   # the lobby's
+                 'pokeball']                                                      # the battle window's (the label of the slots)
         got = _run_setup({'kinds': kinds, 'tokens': theme.TOKENS}, """
 var out = {icons: [], unknown: null};
 INPUT.kinds.forEach(function (kind) { Object.keys(INPUT.tokens).forEach(function (name) {
@@ -1149,11 +1186,14 @@ def _run_fx(input, body):
 # hands back), the client, the tables and the login dialog are stand-ins that record what app.js does with
 # them; the window is ClientUI's own (its ``waits`` and ``close``), built without its widgets.
 _TABS_PAGE = r"""
-var page = {ids: {}, serial: 0, told: [], on: {}, interval: null, cleared: [], made: [], login: undefined, throwing: false};
+var page = {ids: {}, serial: 0, told: [], on: {}, interval: null, cleared: [], made: [], login: undefined, throwing: false,
+            files: [], said: [], replay: undefined};      // the files of a replay handed to start; what was said of one; what the server answers
+function box(left, top, width, height) { return {left: left, top: top, right: left + width, bottom: top + height, width: width, height: height}; }
 function node(id, tag) {
   var e = {id: id || '', tag: tag || 'div', n: ++page.serial, children: [], parentNode: null, title: '', type: '', textContent: '',
-           innerHTML: '', onclick: null, clientWidth: 1136, clientHeight: 744,
+           innerHTML: '', onclick: null, clientWidth: 1136, clientHeight: 744, _box: null,
            style: {setProperty: function () {}}, _attrs: {}, _classes: []};
+  e.getBoundingClientRect = function () { return e._box || box(0, 0, e.clientWidth, e.clientHeight); };   // where it is on a desk's page, once said
   e.classList = {
     add: function (c) { if (e._classes.indexOf(c) < 0) e._classes.push(c); },
     remove: function (c) { var i = e._classes.indexOf(c); if (i >= 0) e._classes.splice(i, 1); },
@@ -1169,15 +1209,22 @@ function node(id, tag) {
 function element(id) { return page.ids[id] || (page.ids[id] = node(id)); }
 element('battle_host').appendChild(element('window'));       // as index.html has them: the page's own window in the room of the windows
 element('battle_tabs')._classes.push('hidden');              // and the strip of the tabs, hidden until there are two
+// the lobby's parts app.js place_strip measures, as a desk's page of 1440 x 900 has them: the lobby itself, the main area (the body's
+// margin of 16, the sidebar of 248 and the gap of 24 from its left edge; under the header of 64), the name of the app, the header's badge
+var PARTS = {'#lobby': box(0, 0, 1440, 900), '.lb-main': box(288, 64, 1136, 772), '.lb-brand': box(60, 20, 185, 24), '.lb-badge': box(1286, 22, 138, 20)};
 globalThis.document = {getElementById: element, createElement: function (tag) { return node('', tag); }, title: '',
-                       documentElement: node('html'), addEventListener: function () {}};
+                       documentElement: node('html'), addEventListener: function () {},
+                       querySelector: function (selector) { var e = element(selector); e._box = PARTS[selector] || e._box; return e; }};
 globalThis.addEventListener = function (kind, one) { page.on[kind] = one; };
 globalThis.innerWidth = 1440; globalThis.innerHeight = 900;
 globalThis.setInterval = function (one, ms) { page.interval = [one, ms]; return 7; };
 globalThis.clearInterval = function (handle) { page.cleared.push(handle); page.interval = null; };
 PBE.api = {config: function () { return Promise.resolve({fx: false}); }, moves: function () { return Promise.resolve({}); },
-           presets: function () { return Promise.resolve({}); }};
-PBE.dialogs = {login: function () { return Promise.resolve(page.login); }};
+           presets: function () { return Promise.resolve({}); },
+           // the server reads the file of a replay the lobby's row chose (POST /api/replay/open): a replay by default, what page.replay says otherwise
+           open_replay: function (file) { page.files.push(file); return Promise.resolve(page.replay || {ok: true, snapshots: [{state: {round: 1}}]}); }};
+PBE.dialogs = {login: function () { return Promise.resolve(page.login); },
+               critical: function (title, text) { page.said.push([title, text]); return Promise.resolve(true); }};
 var lobby = {told: [], options: null};
 ['gone', 'shown', 'closed', 'back', 'failed', 'waiting'].forEach(function (name) {
   lobby[name] = function () { lobby.told.push([name].concat(Array.prototype.slice.call(arguments))); };
@@ -1205,6 +1252,7 @@ PBE.ClientUI = function (client, uid, online, replay_only, el) {   // the window
   ui.relayout = function () { ui.relaid += 1; };
   ui.apply_setup = function (setup) { ui.set_up = setup; };
   ui.go_online = function (team, info) { ui.online_with = [team, info]; };
+  ui.open_replay = function (name, snapshots) { ui.opened_with = [name, snapshots]; };   // a file of a replay opened in it
   client.set_ui(ui);                                // as the window's own constructor does
   page.made.push(ui);
   return ui;
@@ -1225,20 +1273,24 @@ function start(mode, setup) { lobby.options.start(mode, setup === undefined ? TE
 function shut() { return page.made.map(function (ui) { return ui.closed; }); }
 var strip_states = [];                // of the strip (its classes) and of the room of the windows (told whether the strip is there)
 function strip_state() { strip_states.push([strip._classes.join(' '), host._attrs['data-stripped']]); }
+function placed() { return [strip.style.left, strip.style.maxWidth]; }    // where the strip stands on a desk (app.js place_strip)
 setTimeout(function () {
   strip_state();
   out.push(['ready', app.windows.length, Object.keys(lobby.options).sort(), host.children.length, host.children[0] === own, strip._classes.join(' '),
             typeof page.on.beforeunload, page.interval, document.documentElement._attrs['data-layout'], app.ui, app.client]);
   start('1');
+  lobby.options.resized();                    // as the lobby tells when the page of the window is shown (show_page): fit()
   out.push(['one', windows(), host.children.map(function (c) { return c.n; }), strip._classes.join(' '), strip.children.length, told(),
             page.made[0].root === own, page.made[0].uid, page.made[0].set_up === TEAM, page.made[0].online, page.made[0].replay_only,
-            page.made[0].client.uid, page.made[0].client.ui === page.made[0], page.made[0].el === null]);
+            page.made[0].client.uid, page.made[0].client.ui === page.made[0], page.made[0].el === null, own.style.transform]);
   app.windows[0].ui.action_required = SIG.Switch;    // it waits for its lead: the watch reads the windows (four times a second)
   out.push(['the watch', page.interval[1], page.interval[0]()]);
   start('1');
+  lobby.options.resized();
   strip_state();
   out.push(['two', windows(), host.children.map(function (c) { return c.n; }), strip._classes.join(' '), told(),
-            page.made[1].root === own, page.made[1].el === page.made[1].root, page.made[1].uid, page.made[1].set_up === TEAM]);
+            page.made[1].root === own, page.made[1].el === page.made[1].root, page.made[1].uid, page.made[1].set_up === TEAM,
+            placed(), own.style.transform]);                     // the strip on a desk: placed; a battle on: room for the panel
   lobby.options.show('battle');                      // the row of the battles while that battle is the one on show (on another page of the lobby)
   out.push(['row', windows().map(function (w) { return w[7]; }), told()]);   // which of them is on show
   app.windows[0].tab.onclick();                      // the tab of the first one
@@ -1248,13 +1300,34 @@ setTimeout(function () {
   var cross = app.windows[0].tab.children[2], event = {stopped: 0, stopPropagation: function () { this.stopped += 1; }};
   out.push(['the tab holds', app.windows[0].tab.type, app.windows[0].tab.tag, app.windows[0].tab._attrs.role, cross._attrs.role, cross._attrs['aria-label'],
             cross.innerHTML.indexOf('<svg') > 0, typeof cross.onclick]);
-  start('3');
-  out.push(['replay', windows(), host.children.map(function (c) { return c.n; }), told(), document.title, page.made[2].replay_only, page.made[2].uid,
-            app.windows[2].tab.children.length]);
+  // the replay: the lobby's row of it asked for a file first (lobby.js open_replay, PBE.dialogs.open_file) and hands it to start; the
+  // server reads the file (PBE.api.open_replay) before a window is made
+  start('3', {name: 'a_replay.pkl'});
+  out.push(['the file is read first', app.windows.length, page.made.length, host.children.length, told(), page.files.slice()]);
+  setTimeout(after_the_file, 0);
+}, 20);
+function after_the_file() {
+  var replay = page.made[2];
+  out.push(['replay', windows(), host.children.map(function (c) { return c.n; }), told(), document.title, replay.replay_only, replay.uid,
+            app.windows[2].tab.children.length, replay.opened_with]);
   lobby.options.show('battle');                      // from the replay: the last battle opened
   out.push(['row again', at(), told(), document.title]);
-  lobby.options.show('replay');                      // asked for while it is on the page: shown, not opened again
+  lobby.options.show('replay');                      // asked for again while it is on the page: shown, not opened again
   out.push(['replay again', at(), app.windows[2].el._classes.join(' '), app.windows.length, page.made.length, told()]);
+  page.replay = {ok: true, snapshots: [{state: {round: 2}}]};
+  start('3', {name: 'another.pkl'});                 // a file chosen while the replay is on the page: it takes the place of what the window showed
+  setTimeout(after_another_file, 0);
+}
+function after_another_file() {
+  out.push(['another file', app.windows.length, page.made.length, at(), page.made[2].opened_with, told(), page.files.slice(-1)]);
+  page.replay = {ok: false, problem: 'invalid', error: null};
+  start('3', {name: 'no.pkl'});                      // a file that is no replay: nothing is opened, the lobby is told back, and it is said
+  setTimeout(after_no_replay, 0);
+}
+function after_no_replay() {
+  out.push(['no replay', app.windows.length, page.made.length, at(), told(), page.said]);
+  page.replay = undefined;
+  var event = {stopped: 0, stopPropagation: function () { this.stopped += 1; }};
   app.windows[2].tab.children[1].onclick(event);     // the cross of the replay's tab (its last child: no dot before the name): the window is closed, the tab is not pressed
   out.push(['replay closed', windows(), host.children.map(function (c) { return c.n; }), strip.children.length, shut(), event.stopped, told()]);
   app.close_window(app.windows[1]);                  // the one on show: the one before it is shown
@@ -1273,10 +1346,11 @@ setTimeout(function () {
   out.push(['scaled', mine.el.style.transform, other.el.style.transform, [mine.ui.relaid, other.ui.relaid]]);
   globalThis.innerWidth = 390; globalThis.innerHeight = 844;    // a phone: not scaled, and each window is laid out again for it
   page.on.resize();
-  out.push(['phone', mine.el.style.transform, other.el.style.transform, [mine.ui.relaid, other.ui.relaid], document.documentElement._attrs['data-layout'], told()]);
+  out.push(['phone', mine.el.style.transform, other.el.style.transform, [mine.ui.relaid, other.ui.relaid], document.documentElement._attrs['data-layout'], told(),
+            placed()]);
   globalThis.innerWidth = 1440; globalThis.innerHeight = 900;
   page.on.resize();
-  out.push(['desk again', mine.el.style.transform, [mine.ui.relaid, other.ui.relaid], told()]);
+  out.push(['desk again', mine.el.style.transform, [mine.ui.relaid, other.ui.relaid], told(), placed()]);
   strip_state();
   page.on.beforeunload();                            // the tab is closed: every window on the page is closed with it
   out.push(['unload', shut()]);
@@ -1301,7 +1375,7 @@ setTimeout(function () {
     out.push(['the strip', strip_states]);
     process.stdout.write(JSON.stringify(out));
   }, 20);
-}, 20);
+}
 """
 
 
@@ -1328,23 +1402,30 @@ class BattleTabsTests(unittest.TestCase):
 
     def test_windows_come_and_go_each_in_a_tab_of_its_own(self):
         got = _run_app()
-        self.assertEqual(len(got), 25)
+        self.assertEqual(len(got), 28)
         # the page is ready: the lobby is given what it may call; nothing is open; the window of the page is in the room of the windows
         self.assertEqual(got[0], ['ready', 0, ['config', 'leave', 'resized', 'show', 'start'], 1, True, 'hidden', 'function', None, 'desktop', None, None])   # the strip starts hidden (index.html)
-        own, copy1, copy2 = got[1][2][0], got[3][1][1][1], got[7][1][2][1]     # the elements, by the numbers the page gave them
+        own, copy1, copy2 = got[1][2][0], got[3][1][1][1], got[8][1][2][1]     # the elements, by the numbers the page gave them
+        # the lobby has told that the page of the window is shown (as show_page does): the window is scaled to the page less the
+        # panel's room (the page of the harness is 1136 x 744, as node() has every element) and moved right by half the panel -- the
+        # two in the middle of the page; the same for every window
+        desk = min(1, 1136 / (1130 + 122), 744 / 720)
+        fitted = 'translateX(%rpx) scale(%r)' % (desk * 55, desk)
         # one battle: built in the page's own element, with the lobby's set-up; its tab is named by its number, with the room of a dot
         # before the name and a cross after it; the strip is not on show (from the second window on)
         self.assertEqual(got[1][1], [[1, 'own', '-', 'on', 'true', 'battle-dot battle-name lb-close:对战 1:对战 1', 0, True, True]])
         self.assertEqual(got[1][2:5], [[own], 'hidden', 1])
         self.assertEqual(got[1][5], [['layout', False], ['shown', 'battle'], ['waiting', 0], ['gone', 'battle']])
-        self.assertEqual(got[1][6:], [True, 1, True, False, False, 1, True, False])
+        self.assertEqual(got[1][6:], [True, 1, True, False, False, 1, True, False, fitted])
         self.assertEqual(got[2], ['the watch', 250, None])            # the windows are read for their tabs four times a second
         # a second battle: in a copy of the page's element, with the set-up as the first had it; the first one, which waits
         # for its lead and is not on show, has the dot; the strip is on show; the row of the battles counts the one that waits
         self.assertEqual(got[3][1], [[1, 'own', 'hidden', 'waiting', 'false', 'battle-dot battle-name lb-close:对战 1:对战 1', 0, False, True],
                                      [2, copy1, '-', 'on', 'true', 'battle-dot battle-name lb-close:对战 2:对战 2', 0, True, True]])
-        self.assertEqual(got[3][2:], [[own, int(copy1[5:])], '', [['waiting', 0], ['shown', 'battle'], ['waiting', 1], ['gone', 'battle']],
-                                      False, True, 1, True])
+        self.assertEqual(got[3][2:5], [[own, int(copy1[5:])], '', [['waiting', 0], ['shown', 'battle'], ['waiting', 1], ['gone', 'battle']]])
+        # the strip is placed in the header (284 from the lobby's left edge, 978 wide at most on a desk's page of 1440 x 900); the panel's
+        # room is kept while a battle is on
+        self.assertEqual(got[3][5:], [False, True, 1, True, ['284px', '978px'], fitted])
         # the row of the battles while its battle is the one on show (the lobby was on another page): that page again, nothing else
         self.assertEqual(got[4], ['row', [False, True], [['shown', 'battle'], ['waiting', 1]]])
         # the tab of the first one: it is on show, and now the other one waits (a move is asked for in it)
@@ -1352,52 +1433,66 @@ class BattleTabsTests(unittest.TestCase):
         self.assertEqual(got[5][2:], [[['shown', 'battle'], ['waiting', 0], ['waiting', 1]], 'Pokémon Battle Env'])
         # what a tab is: a button of role tab, holding the cross as a row of the navigation does
         self.assertEqual(got[6], ['the tab holds', 'button', 'button', 'tab', 'button', '关闭', True, 'function'])
-        # the replay: one more tab, without the room of a dot; the two battles wait while it is on show; the title of the page says so
-        self.assertEqual([w[:5] for w in got[7][1]], [[1, 'own', 'hidden', 'waiting', 'false'],
+        # the replay: the file the row chose is read by the server first -- no window until it is read
+        self.assertEqual(got[7], ['the file is read first', 2, 2, 2, [], [{'name': 'a_replay.pkl'}]])
+        # … then one more tab, without the room of a dot, and the window plays the file; the two battles wait while it is on show; the
+        # title of the page says so
+        self.assertEqual([w[:5] for w in got[8][1]], [[1, 'own', 'hidden', 'waiting', 'false'],
                                                      [2, copy1, 'hidden', 'waiting', 'false'],
                                                      [None, copy2, '-', 'on', 'true']])
-        self.assertEqual(got[7][1][2][5], 'battle-name lb-close::回放')
-        self.assertEqual(got[7][2:], [[own, int(copy1[5:]), int(copy2[5:])], [['shown', 'replay'], ['waiting', 2], ['gone', 'replay']],
-                                      'Pokémon Battle Env — Replay', True, 0, 2])
+        self.assertEqual(got[8][1][2][5], 'battle-name lb-close::回放')
+        self.assertEqual(got[8][2:], [[own, int(copy1[5:]), int(copy2[5:])], [['shown', 'replay'], ['waiting', 2], ['gone', 'replay']],
+                                      'Pokémon Battle Env — Replay', True, 0, 2, ['a_replay.pkl', [{'state': {'round': 1}}]]])
         # the row of the battles, then the replay's: what each stands for is on show again (the last battle opened), none is opened again
-        self.assertEqual(got[8], ['row again', 1, [['shown', 'battle'], ['waiting', 1]], 'Pokémon Battle Env'])
-        self.assertEqual(got[9], ['replay again', 2, '', 3, 3, [['shown', 'replay'], ['waiting', 2]]])     # the replay's element has no class: it is on show
+        self.assertEqual(got[9], ['row again', 1, [['shown', 'battle'], ['waiting', 1]], 'Pokémon Battle Env'])
+        self.assertEqual(got[10], ['replay again', 2, '', 3, 3, [['shown', 'replay'], ['waiting', 2]]])     # the replay's element has no class: it is on show
+        # a file chosen while the replay is on the page: the server reads it, the window of the replay is the one on show and plays the
+        # file in the place of what it showed, and the lobby is told back; no window is added
+        self.assertEqual(got[11], ['another file', 3, 3, 2, ['another.pkl', [{'state': {'round': 2}}]],
+                                  [['shown', 'replay'], ['waiting', 2], ['back']], [{'name': 'another.pkl'}]])
+        # a file that is no replay: nothing is opened, the replay that was on goes on as it was, it is said, and the lobby is told back
+        self.assertEqual(got[12], ['no replay', 3, 3, 2, [['back']],
+                                  [['Open replay', 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).']]])
         # the cross of a tab: its window is closed -- the replay in it cancelled first, its line shut -- and the tab is not pressed;
         # the copy of the element goes with it, the page's own stays for the next window.  The replay was the one on show: the battle
         # before it is on show now, and the other battle waits
-        self.assertEqual(got[10][1][0][:4], [1, 'own', 'hidden', 'waiting'])
-        self.assertEqual(got[10][1][1][:4], [2, copy1, '-', 'on'])
-        self.assertEqual(got[10][2:], [[own, int(copy1[5:])], 2, [0, 0, 1], 1, [['shown', 'battle'], ['waiting', 1], ['closed', 'replay', 2]]])
+        self.assertEqual(got[13][1][0][:4], [1, 'own', 'hidden', 'waiting'])
+        self.assertEqual(got[13][1][1][:4], [2, copy1, '-', 'on'])
+        self.assertEqual(got[13][2:], [[own, int(copy1[5:])], 2, [0, 0, 1], 1, [['shown', 'battle'], ['waiting', 1], ['closed', 'replay', 2]]])
         # the one on show is closed: the one before it is shown; with one window left the strip is not on show
-        self.assertEqual(got[11][1][0][:4], [1, 'own', '-', 'on'])
-        self.assertEqual(got[11][2:], ['hidden', [['shown', 'battle'], ['waiting', 0], ['closed', 'battle', 1]]])
+        self.assertEqual(got[14][1][0][:4], [1, 'own', '-', 'on'])
+        self.assertEqual(got[14][2:], ['hidden', [['shown', 'battle'], ['waiting', 0], ['closed', 'battle', 1]]])
         # the last one: the lobby is on its own page again (told so), the count is nought, the watch stops, the page's own element waits hidden
-        self.assertEqual(got[12], ['last closed', [], [own], 'hidden', 'hidden', 0, None, [7], [1, 1, 1], None, None,
+        self.assertEqual(got[15], ['last closed', [], [own], 'hidden', 'hidden', 0, None, [7], [1, 1, 1], None, None,
                                   [['waiting', 0], ['closed', 'battle', 0]]])
         # a battle that is over: its tab says so (muted) and it is not one that waits
-        self.assertEqual(got[13], ['over', [[3, 'over', 0], [4, 'on', 0]],
+        self.assertEqual(got[16], ['over', [[3, 'over', 0], [4, 'on', 0]],
                                   [['shown', 'battle'], ['waiting', 0], ['gone', 'battle'], ['shown', 'battle'], ['waiting', 0], ['gone', 'battle'],
                                    ['waiting', 0]]])
-        # the windows are scaled to the room of their page, each of them; on a phone each is laid out again, and laid out again on a desk
-        self.assertEqual(got[14], ['scaled', 'scale(0.6944444444444444)', 'scale(0.6944444444444444)', [0, 0]])
-        self.assertEqual(got[15], ['phone', '', '', [1, 1], 'tall', [['layout', True]]])
-        self.assertEqual(got[16], ['desk again', 'scale(0.6944444444444444)', [2, 2], [['layout', False]]])
+        # the windows are scaled to the room of their page -- less the panel's room, while a battle is on -- and moved right by half of
+        # the panel's width, each of them; on a phone each is laid out again, and laid out again on a desk
+        scale = min(1, 900 / 1252, 500 / 720)
+        moved = 'translateX(%rpx) scale(%r)' % (scale * 55, scale)
+        self.assertEqual(got[17], ['scaled', moved, moved, [0, 0]])
+        self.assertEqual(got[18], ['phone', '', '', [1, 1], 'tall', [['layout', True]], ['', '']])
+        self.assertEqual(got[19], ['desk again', moved, [2, 2], [['layout', False]], ['284px', '978px']])
         # the tab of the browser is closed: every window on the page is closed with it (its battle stopped)
-        self.assertEqual(got[17], ['unload', [1, 1, 1, 1, 1]])
+        self.assertEqual(got[20], ['unload', [1, 1, 1, 1, 1]])
         # the cross of a row: nothing of that kind on the page, nothing happens; with battles on it, each is closed
-        self.assertEqual(got[18], ['nothing to leave', 2, [1, 1, 1, 1, 1], []])
-        self.assertEqual(got[19], ['row cross', 0, None, [7, 7], [['closed', 'battle', 1], ['waiting', 0], ['closed', 'battle', 0]], 1])
+        self.assertEqual(got[21], ['nothing to leave', 2, [1, 1, 1, 1, 1], []])
+        self.assertEqual(got[22], ['row cross', 0, None, [7, 7], [['closed', 'battle', 1], ['waiting', 0], ['closed', 'battle', 0]], 1])
         # a battle after all that: the page's own element again, the next number, the watch again
-        self.assertEqual(got[20][1][0][:5], [5, 'own', '-', 'on', 'true'])
-        self.assertEqual(got[20][2:], [[own], True, [['shown', 'battle'], ['waiting', 0], ['gone', 'battle']]])
+        self.assertEqual(got[23][1][0][:5], [5, 'own', '-', 'on', 'true'])
+        self.assertEqual(got[23][2:], [[own], True, [['shown', 'battle'], ['waiting', 0], ['gone', 'battle']]])
         # the login cancelled: no window is made, and the lobby is told (back)
-        self.assertEqual(got[21], ['login cancelled', 1, 6, [['back']]])
+        self.assertEqual(got[24], ['login cancelled', 1, 6, [['back']]])
         # a window that cannot be built: the copy made for it goes, and the lobby is told why; with the page's own element free, no copy is made
-        self.assertEqual(got[22], ['no window', 1, 6, [own], True, [['failed', 'Error: no window']]])
-        self.assertEqual(got[23], ['no window, own', 0, 1, [['waiting', 0], ['closed', 'battle', 0], ['failed', 'Error: no window']]])
+        self.assertEqual(got[25], ['no window', 1, 6, [own], True, [['failed', 'Error: no window']]])
+        self.assertEqual(got[26], ['no window, own', 0, 1, [['waiting', 0], ['closed', 'battle', 0], ['failed', 'Error: no window']]])
         # the strip of the tabs and what the room of the windows is told: nothing on show to begin with, the strip from the second
         # window on, gone with the last one -- on a phone the window brings the top safe area itself then (lobby.css)
-        self.assertEqual(got[24], ['the strip', [['hidden', None], ['', 'true'], ['', 'true'], ['hidden', 'false']]])
+        self.assertEqual(got[27], ['the strip', [['hidden', None], ['', 'true'], ['', 'true'], ['hidden', 'false']]])
+
 
 
 def _run_lobby(input, body):
@@ -2086,7 +2181,7 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got[3], [False, [200, 200], [264, 100]])
         self.assertEqual(got[4], [[640, 384], [0, 0]])                     # focused on the screen alone
         self.assertEqual(got[5], [False, [300, 250], [556, 172], [300, 250]])
-        self.assertEqual(got[6], [1.8, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.8])  # 1.8 times, or as the zone has room
+        self.assertEqual(got[6], [1.62, 0.9 * 206 / 145, 0.9 * 104 / 94, 1.62])  # 1.62 times, or as the zone has room
         # whose Pokémon a clip's two cels stand for: the step's user and target, the other way round for an
         # OppMove clip (made for the other side's using the move)
         self.assertEqual(got[8], [['my', 'foe'], ['foe', 'my'], ['my', 'my'], ['foe', 'foe']])
@@ -2369,18 +2464,21 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_pokemon_are_nine_tenths_of_what_they_were_and_stay_sharp(self):
         # the user found the Pokémon a little big at twice their pixels (2026-12-04): every one is shown at
-        # 90 % of what it was -- those at the limit (1.8 for 2) and those their zone had no room for (nine
-        # tenths of the zone); on a desk's zones and on a phone's
+        # 90 % of what it was -- those at the limit (1.62 for 2 since 2026-12-07) and those their zone had no
+        # room for (nine tenths of the zone); on a desk's zones and on a phone's.  The window's plan says the
+        # same two numbers (ui/fx_plan.py), as tests/test_ui_fx_plan.py checks in both directions
         zones = [[296, 234, 97, 94], [206, 288, 115, 99], [296, 234, 172, 166], [314, 104, 97, 94],
                  [162, 84, 172, 166], [154, 184, 115, 99], [206, 288, 0, 0]]
         got = _run_fx({'zones': zones}, """
 var out = [FX.SPRITE_SCALE, FX.ZONE_SHARE];
 INPUT.zones.forEach(function (z) { out.push(FX.fit(z[0], z[1], z[2], z[3])); });
 process.stdout.write(JSON.stringify(out));""")
-        self.assertEqual(got[:2], [1.8, 0.9])
+        from ui import fx_plan
+        self.assertEqual(got[:2], [1.62, 0.9])
+        self.assertEqual(got[:2], [fx_plan.SPRITE_SCALE, fx_plan.ZONE_SHARE])
         for now, (w, h, sw, sh) in zip(got[2:], zones):
             was = min(2, w / max(sw, 1), h / max(sh, 1))
-            self.assertAlmostEqual(now, 0.9 * was, places=9)
+            self.assertAlmostEqual(now, min(1.62, 0.9 * was), places=9)
 
     def test_how_a_picture_is_scaled_between_whole_numbers(self):
         # zoomX, zoomY, angle, the device pixels of a canvas unit, sharp -> 0 nearest, 1 smoothly as it is,

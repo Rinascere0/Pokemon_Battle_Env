@@ -1,8 +1,9 @@
 /* Starting the page: the lobby (lobby.js), and from it the battle windows for what is started
    there, as run_client_lobby, run_client_online and run_client_replay open one in main/client.py.
    The windows are pages of the lobby (the third page of its main area): the lobby stays while
-   battles are on, and several may be on at once, each in a tab of its own in the strip over that
-   page (#battle_tabs, on show from the second on), as on the desktop (ui/lobby.py).  The first
+   battles are on, and several may be on at once, each in a tab of its own in the strip of the tabs
+   (#battle_tabs, on show from the second on: on a desk it stands in the header, on a phone over the
+   page), as on the desktop (ui/lobby.py).  The first
    window is built in the page's own #window; one opened while another is on, in a copy of it that
    has the same ids (battle.js: a window looks its elements up in its own element), and only the
    window on show is on show.  A window is closed by a cross: the one at the right end of its tab,
@@ -26,15 +27,22 @@
     return e;
   }
 
-  // The window is a fixed 1130x720, as the client's is, in the middle of its page in the lobby.  A
-  // screen too small for it by a little (a small laptop, a tablet on its side) gets it scaled down
-  // to fit the page, which is the screen less the lobby's header, status bar and sidebar (and the
-  // strip of the tabs, where it is on show).  A screen with much less room (a phone) gets another
+  // The window is a fixed 1130x720, as the client's is, with the menu beside it (MENU_ROOM), the two
+  // in the middle of their page in the lobby.  A screen too small for them by a little (a small
+  // laptop, a tablet on its side) gets the window scaled down to fit the page, which is the screen
+  // less the lobby's header, status bar and sidebar (on a phone the strip of the tabs too: on a desk
+  // it is in the header and costs the page nothing); the menu beside it is scaled with it, as part
+  // of the window's element.  A screen with much less room (a phone) gets another
   // layout of the same widgets (client.css, "A phone"): stacked when the screen is taller than it
   // is wide, in two blocks when it is wider.  fit() says which is on in <html data-layout>, so the
   // style sheet and the windows (what each sizes to the room it has, ClientUI.relayout) cannot
   // disagree.
   var DESKTOP_LEAST = [960, 560];           // the least screen that gets the desk's window
+  // The menu of the battle stands beside the window on a desk, outside its left edge and always on show
+  // (client.css .menu-panel): MENU_WIDTH wide.  The room of the two in the page is the window's and
+  // MENU_ROOM more -- the panel and MENU_AIR on either side of the two --, in the window's own pixels.
+  var MENU_WIDTH = 110, MENU_AIR = 6, MENU_ROOM = MENU_WIDTH + 2 * MENU_AIR;
+  app.menuRoom = function () { return MENU_ROOM; };
 
   function fit() {
     var wide = root.innerWidth, tall = root.innerHeight, html = doc.documentElement;
@@ -44,14 +52,41 @@
       app.windows.forEach(function (one) { if (one.ui.relayout) one.ui.relayout(); });   // each window sizes to the room it has
       if (app.lobby) app.lobby.layout(layout !== 'desktop');
     }
-    var host = byId('battle_host'), scale = '';
+    var host = byId('battle_host'), scale = 1, transform = '';
     if (layout === 'desktop' && host.clientWidth) {   // scaled to the room of its page; not: laid out to the screen instead, or that page is not on show
-      scale = Math.min(1, host.clientWidth / 1130, host.clientHeight / 720);
-      scale = scale < 1 ? 'scale(' + scale + ')' : '';
+      // a window of a replay has no menu (battle.js init_ui): the room is kept while a battle is on, so
+      // that the windows on show do not change size as one passes from one to the other, and not while
+      // only the replay is
+      var room = app.windows.some(function (one) { return one.number !== null; }) ? MENU_ROOM : 0;
+      scale = Math.min(1, host.clientWidth / (1130 + room), host.clientHeight / 720);
+      // moved right by half the panel's width, the window and the panel are in the middle of the page
+      // (the page centres the window alone), with MENU_AIR on either side where the page is full
+      transform = room ? 'translateX(' + (scale * MENU_WIDTH / 2) + 'px)' : '';
+      if (scale < 1) transform += ' scale(' + scale + ')';
     }
-    app.windows.forEach(function (one) { one.el.style.transform = scale; });
+    app.windows.forEach(function (one) { one.el.style.transform = transform; });
+    place_strip();
   }
   app.fit = fit;
+
+  // The strip of the tabs on a desk is in the header, on its line (lobby.css; the user's word of
+  // 2026-12-07: above the line that divides the main area, so that the window is not made smaller for
+  // it).  Where it begins: at the main area's left edge, or after the name of the app where that is
+  // further to the left (the sidebar folded).  Where it must end: before the header's badge.  More
+  // tabs than that scroll in it.  On a phone the strip is over the window and the style sheet places it.
+  function place_strip() {
+    var strip = byId('battle_tabs');
+    if (app.compact()) {
+      strip.style.left = strip.style.maxWidth = '';
+      return;
+    }
+    var box = function (e) { return e.getBoundingClientRect(); };
+    var here = box(byId('lobby')), main = box(doc.querySelector('.lb-main'));
+    var brand = box(doc.querySelector('.lb-brand')), badge = box(doc.querySelector('.lb-badge'));
+    var left = Math.max(main.left, brand.right + 24) - here.left;
+    strip.style.left = (left - 4) + 'px';                    // 4: the strip's own padding, that the first tab begins there
+    strip.style.maxWidth = Math.max(120, badge.left - here.left - left - 20) + 'px';
+  }
   // whether the window is laid out for a phone (sized to the room it has), as fit() last said
   app.compact = function () {
     return doc.documentElement.getAttribute('data-layout') !== 'desktop';
@@ -66,7 +101,8 @@
   }
 
   // ---- the windows on the page of the battle ------------------------------------------------
-  // Each window has a tab in the strip over the page (#battle_tabs), on show from the second on:
+  // Each window has a tab in the strip of the tabs (#battle_tabs; on a desk it stands in the header,
+  // on a phone over the page of the battle), on show from the second on:
   // the tab of the window on show is marked as a row of the navigation is (.on); one of a window
   // that waits for the user while another is on show leads its name with a dot (.waiting); one
   // whose battle is over has its name muted (.over); the cross at its right end closes the window
@@ -187,6 +223,9 @@
       show_window(app.windows[Math.max(0, at - 1)]);
     }
     app.lobby.closed(kind, app.windows.length);
+    // the room of the windows may have changed with the one that is gone (a battle was: the menu's room
+    // is not kept for a replay alone); show_window has scaled them already where another is put on show
+    if (app.windows.length) fit();
   }
   app.close_window = close_window;
 
@@ -221,11 +260,11 @@
   function start(mode, setup) {
     // What the lobby starts (lobby.js): '1' a battle against the computer from the lobby's
     // set-up (the team, the opponent's level); '2' online with its team, asked first where to
-    // log in; '3' the replay window.  Each is a window of its own on the page of the battle, in a
-    // tab of its own: the battles on that page keep none from being opened.  Each ends by telling
-    // the lobby: gone (the window is up), back (none was opened) or failed (the battle could not
-    // be started).
-    function open_window(info) {
+    // log in; '3' the replay window, for the file the lobby's row of the replay had chosen (setup is
+    // that File).  Each is a window of its own on the page of the battle, in a tab of its own: the
+    // battles on that page keep none from being opened.  Each ends by telling the lobby: gone (the
+    // window is up), back (none was opened) or failed (the battle could not be started).
+    function open_window(info, replay_file) {
       var replay = mode === '3', client = new PBE.Client(mode === '1' ? 1 : 0), ui = null;
       var own = byId('window'), room_el = room();
       try {
@@ -235,6 +274,8 @@
           ui.apply_setup(setup);
         } else if (mode === '2') {
           ui.go_online(setup.team, info);   // online the opponent is a person: there is no level to choose
+        } else if (replay_file) {
+          ui.open_replay(replay_file.name, replay_file.snapshots);
         }
       } catch (error) {
         if (ui) ui.close();
@@ -259,6 +300,28 @@
           return;
         }
         open_window(login);
+      });
+    } else if (mode === '3') {
+      // The file is read before a window is made (by the server: PBE.api.open_replay): one that is no
+      // replay opens nothing -- the replay that is on, if one is, goes on as it was -- and says why.  A
+      // window of the replay on already: the file takes the place of what it shows, and it is the one on
+      // show; no window is added.
+      PBE.api.open_replay(setup).then(function (result) {
+        if (!result.ok) {
+          PBE.dialogs.critical('Open replay', result.problem === 'invalid'
+            ? 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).'
+            : 'Could not read file:\n' + result.error);
+          app.lobby.back();
+          return;
+        }
+        var on = app.windows.filter(function (one) { return one.number === null; })[0];
+        if (on) {
+          show_window(on);                     // the one on show again, its row marked
+          on.ui.open_replay(setup.name, result.snapshots);
+          app.lobby.back();                     // the set-up may be started from again, as after any window
+          return;
+        }
+        open_window(null, {name: setup.name, snapshots: result.snapshots});
       });
     } else {
       open_window(null);

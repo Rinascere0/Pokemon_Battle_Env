@@ -8,7 +8,7 @@ window can share them later; nothing here touches that window's own style sheet.
 import math
 
 from PyQt5.QtCore import QPointF, QRectF, Qt
-from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
 from lib.const import Color as TYPE_RGB       # 'r, g, b' per type: what the battle window colours its move buttons with
 
@@ -112,8 +112,9 @@ def draw_icon(painter, kind, color, size):
     """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
     origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
     export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
-    chevrons_right, chevron_right (the tab of the drawer, ui/battle_widgets.py, has the chevrons too);
-    the battle window's (ui/battle_widgets.py, ui/fx_player.py): speed1, speed2, speed4, sparkle, sound."""
+    chevrons_right, chevron_right;
+    the battle window's (ui/battle_widgets.py, ui/fx_player.py): pokeball, speed1, speed2, speed4, sparkle,
+    sound."""
     s = float(size)
     painter.setRenderHint(QPainter.Antialiasing, True)
     painter.setBrush(Qt.NoBrush)
@@ -207,6 +208,30 @@ def draw_icon(painter, kind, color, size):
     elif kind == 'chevron_right':
         painter.drawPolyline(QPolygonF([point(7 / 18, 4.5 / 18), point(11.5 / 18, 9 / 18), point(7 / 18, 13.5 / 18)]))
     # The battle window's (ui/battle_widgets.py, ui/fx_player.py), back on the 100-unit grid
+    elif kind == 'pokeball':                           # the label at the left of the slots: a Poké Ball (its top half,
+        half = QPainterPath()                          # the rim and the band, the button), as web/setup.js draws it
+        outer, inner = QRectF(point(0.195, 0.195), point(0.805, 0.805)), QRectF(point(0.37, 0.37), point(0.63, 0.63))
+        half.arcMoveTo(outer, 180)
+        half.arcTo(outer, 180, -180)                   # over the top, from the left of the equator to its right
+        half.lineTo(point(0.63, 0.5))
+        half.arcTo(inner, 0, 180)                      # and back under it
+        half.closeSubpath()
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        painter.drawPath(half)
+        painter.setBrush(Qt.NoBrush)
+        pen.setWidthF(s * 0.09)
+        pen.setCapStyle(Qt.FlatCap)                    # the band's lines end where the page's end (SVG's butt cap)
+        painter.setPen(pen)
+        painter.drawEllipse(QRectF(point(0.15, 0.15), point(0.85, 0.85)))
+        painter.drawLine(point(0.2, 0.5), point(0.32, 0.5))
+        painter.drawLine(point(0.68, 0.5), point(0.8, 0.5))
+        painter.setBrush(QColor(color))
+        pen.setWidthF(0)
+        painter.setPen(pen)
+        painter.drawEllipse(QRectF(point(0.425, 0.425), point(0.575, 0.575)))
+        painter.setBrush(Qt.NoBrush)
     elif kind in ('speed1', 'speed2', 'speed4'):      # play, fast-forward, faster: one to three triangles
         width = {'speed1': 40.0, 'speed2': 26.0, 'speed4': 20.0}[kind]
         lefts = {'speed1': (34.0,), 'speed2': (20.0, 54.0), 'speed4': (14.0, 41.0, 68.0)}[kind]

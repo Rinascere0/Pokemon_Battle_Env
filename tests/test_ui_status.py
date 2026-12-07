@@ -7,13 +7,16 @@ tested without widgets.  The rest drives Client_UI offscreen.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
+import itertools
 import os
 import re
+import tempfile
 import unittest
 from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
+from PyQt5.QtCore import QSettings
 from PyQt5.QtGui import QFontMetrics, QTextDocument
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 
@@ -21,6 +24,7 @@ from engine.project import LEFT
 from lib.const import Signal, ActionType
 from main import client_ui
 from main.client_ui import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
+from ui import fx_player
 from tests.test_ui_client import FakeClient, _StubTeamDialog, _make_ui
 
 
@@ -274,9 +278,22 @@ class TokenLabelTests(unittest.TestCase):
                     '%d tokens, snug=%s: %r' % (n, snug, label.text()[:60]))
 
 
-def _offline_ui():
+_ANIMATION_TMP = tempfile.TemporaryDirectory()        # the animation settings of the windows made with ``animated``
+_ANIMATION_MADE = itertools.count()
+
+
+def _offline_ui(animated=None):
+    """A window against the computer, its set-up accepted at once.  ``animated``: whether its battle is animated, said by a
+    settings file of the test's (``None``: whatever the machine's settings say).  With the animations on, the tags of the
+    player's Pokémon stand right over it, as wide as its name tag (150), and what does not fit is elided on one pill; off, the
+    row may be 250 wide (ui/fx_plan.py ANCHORS)."""
     with patch.object(client_ui, 'TeamSelectionDialog', _StubTeamDialog):
-        return _make_ui(online=False)
+        if animated is None:
+            return _make_ui(online=False)
+        settings = QSettings(os.path.join(_ANIMATION_TMP.name, 'animation_%d.ini' % next(_ANIMATION_MADE)), QSettings.IniFormat)
+        settings.setValue('on', animated)
+        with patch.object(fx_player, 'QSettings', lambda *args: settings):
+            return _make_ui(online=False)
 
 
 class StatusWidgetsTests(unittest.TestCase):
@@ -285,7 +302,7 @@ class StatusWidgetsTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_update_shows_conditions_badges_and_prompt(self):
-        ui = _offline_ui()
+        ui = _offline_ui(animated=False)              # the tags have room for all three here (the animated window: the test after)
         st = _state()
         st['env']['weather'] = {'name': 'RainDance', 'remain': 3}
         st['env']['sidecond'][1] = {'stealthrock': 1, 'spikes': 2}   # my side (seat 1)
@@ -409,7 +426,7 @@ class StatusWidgetsTests(unittest.TestCase):
     def test_the_badges_are_tags_on_their_own_ground_with_nothing_round_the_row(self):
         """What is on each Pokémon on the field, as tags: the status condition on its own colour, the stat
         stage on a dark tag; no pill round the two (TokenLabelTests says the same of the label alone)."""
-        ui = _offline_ui()
+        ui = _offline_ui(animated=False)              # three tags: the row has room off (the animated window: the next test)
         st = _state()
         me = st['my_team']['pkms'][0]
         me['status'], me['stat_lv']['atk'], me['vstatus']['confusion'] = 'brn', 2, 2
@@ -424,6 +441,29 @@ class StatusWidgetsTests(unittest.TestCase):
         self.assertEqual(ui.foePivotBadges.text(),
                          '<span style="background-color:#c88cff; color:#1d0a33; font-weight:700;">&nbsp;PSN&nbsp;</span>')
         self.assertEqual((bool(ui.myPivotBadges.property('wrapped')), bool(ui.foePivotBadges.property('wrapped'))), (False, False))
+
+    def test_with_the_animations_on_a_long_row_of_the_player_s_tags_is_elided_on_one_pill(self):
+        """While the battle is animated the tags of the player's Pokémon stand right over it, as wide as its name tag (150; the
+        page's battle.js _anchors): what does not fit is elided on one dark pill, and the tooltip keeps all.  The other side's
+        row ends 6 before the three buttons of the animations (458)."""
+        ui = _offline_ui(animated=True)
+        self.assertTrue(ui.fx.on)
+        st = _state()
+        me = st['my_team']['pkms'][0]
+        me['status'], me['stat_lv']['atk'], me['stat_lv']['def'] = 'brn', 2, 1
+        me['vstatus'].update(confusion=2, taunt=2)
+        st['foe_team']['pkms'][0]['status'] = 'psn'
+        ui.update(st, Signal.Move)
+        row, other = ui.myPivotBadges, ui.foePivotBadges
+        self.assertEqual((row._anchor_x, row._max_w, row._right_limit, other._anchor_x, other._max_w, other._right_limit),
+                         (72, 150, 222, 354, 150, 458))
+        self.assertEqual((bool(row.property('wrapped')), row.isHidden()), (True, False))   # six tags: no room for them as tags
+        self.assertEqual(row.toolTip().split('\n'), client_ui._tokens_tip(client_ui._pivot_tokens(me)).split('\n'))
+        self.assertLessEqual(row.geometry().right(), 222)
+        self.assertGreaterEqual(row.x(), 72)
+        self.assertEqual((bool(other.property('wrapped')), other.text()),
+                         (False, '<span style="background-color:#c88cff; color:#1d0a33; font-weight:700;">&nbsp;PSN&nbsp;</span>'))
+        self.assertLessEqual(other.geometry().right(), 458)
 
     def test_replay_prompt_then_back_to_the_live_state(self):
         ui = _make_ui()

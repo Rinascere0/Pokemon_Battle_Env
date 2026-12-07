@@ -6,8 +6,9 @@ carries is shown by the player, not by the window -- the lines of the log where 
 HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen -- and when a beat was shown the
 battle is told so (``Client.presented``) and goes on.  A replay saved with beats is played again the same way.
 
-Three small icon buttons under the moves are here -- Animation and Sound, a click switching each, and Speed, a
-click taking the next of 1, 2 and 4 times (one, two or three triangles) -- and the settings are kept from one
+Three small icon buttons at the field's top right corner are here -- Animation and Sound, a click switching each,
+and Speed, a click taking the next of 1, 2 and 4 times (one, two or three triangles) -- and the settings are kept
+from one
 visit to the next, on unless they were switched off.  A window without animations to play (the assets have none;
 online the server sends no beats) shows the buttons greyed, with why, and leaves the choice as it is: what the
 user wants is kept apart from what the window can play, and nothing is written until the user changes something.  Switched off, the window is what it is without animations: the client asks for
@@ -31,7 +32,7 @@ from ui import fx_plan as plan
 from ui import fx_sound
 from ui import fx_stage
 from ui import fx_store
-from ui.battle_widgets import ICON, icon_button, set_icon
+from ui.battle_widgets import icon_button, set_icon
 
 SETTING = ('Pokemon_Battle_Env', 'animation')
 TICK = 10                          # ms: how often the player looks whether a cue is due
@@ -76,21 +77,25 @@ class Player(object):
 
     # ---- the icon buttons and their settings --------------------------------------------------------
 
+    # where the three icon buttons stand: small figures in a row at the field's top right corner, over its
+    # picture (the page's web/client.css .fx-toggles): their left edges, and their top
+    TOGGLES = (464, 489, 514)
+    TOGGLE_Y, TOGGLE = 17, 22           # 22 the side of one; its icon is 2 less (the border)
+
     def bind(self):
-        """The three icon buttons at the right end of the row under the moves (Animation, Sound, Speed),
-        as the settings left them."""
+        """The three icon buttons at the field's top right corner (Animation, Sound, Speed), as the settings
+        left them."""
         ui = self.ui
         has = self.store.has()
         self.usable = has and not ui.online
-        x0 = 600 - 3 * ICON - 2 * 6       # the row ends with the moves' right edge
-        self.anim_box = icon_button('FxAnimation', 'sparkle', ui)
+        self.anim_box = icon_button('FxAnimation', 'sparkle', ui, side=self.TOGGLE)
         self.anim_box.setCheckable(True)
-        self.anim_box.move(x0, 598)
-        self.sound_box = icon_button('FxSound', 'sound', ui)
+        self.sound_box = icon_button('FxSound', 'sound', ui, side=self.TOGGLE)
         self.sound_box.setCheckable(True)
-        self.sound_box.move(x0 + ICON + 6, 598)
-        self.speed_box = icon_button('FxSpeed', 'speed1', ui)
-        self.speed_box.move(x0 + 2 * (ICON + 6), 598)
+        self.speed_box = icon_button('FxSpeed', 'speed1', ui, side=self.TOGGLE)
+        for box, x in zip((self.anim_box, self.sound_box, self.speed_box), self.TOGGLES):
+            box.move(x, self.TOGGLE_Y)
+            box.raise_()                 # over the field's plates, which may grow up this far
         for widget in (self.anim_box, self.sound_box, self.speed_box):
             widget.setVisible(has)
         self.anim_box.toggled.connect(self.set)
@@ -182,6 +187,23 @@ class Player(object):
         self.sound.on = self.on and self.sound_on
         self._tips()
         self._show()
+        self.plates()
+
+    def plates(self):
+        """Where the plates of the two Pokémon on the field stand: right over each of them while the battle is
+        animated -- ``fx_plan.plate_tops`` of the top the stage found for it, in the window's coordinates --,
+        and what a side has is kept where the window put it while its sprite is not read yet (or with the
+        animations off, or a side that shows nothing).  (The page's Player._plates.)"""
+        ui, stage = self.ui, self.stage
+        for name in ('my', 'foe'):
+            top = stage.sides[name].top if self.on and stage is not None else None
+            if top is None:
+                continue
+            tops = plan.plate_tops(top)
+            for group, i in (('Badges', 0), ('Caption', 1), ('MaxHP', 2), ('HP', 2), ('Pct', 2)):
+                label = getattr(ui, name + 'Pivot' + group, None)
+                if label is not None:               # a window without its plates (the stand-in of the tests) is not asked
+                    label.move(label.x(), plan.js_round(stage.y() + tops[i]))
 
     def set_sound(self, on):
         """The Sound button: whether the sounds that go with the animations are played."""
@@ -202,7 +224,8 @@ class Player(object):
     def _make_stage(self):
         ui = self.ui
         stage = self.stage = fx_stage.Stage(ui, self.store, self.sound, self.clock)
-        stage.setGeometry(0, 0, plan.FIELD_W, plan.FIELD_H)
+        stage.setGeometry(plan.FIELD_AT[0], plan.FIELD_AT[1], plan.FIELD_W, plan.FIELD_H)   # over the backdrop's box
+        stage.fitted = self.plates
         stage.drawn = self._drawn
         stage.tips = {'my': ui.myPivot.toolTip, 'foe': ui.foePivot.toolTip}
         stage.set_backdrop(ui.bg.pixmap())

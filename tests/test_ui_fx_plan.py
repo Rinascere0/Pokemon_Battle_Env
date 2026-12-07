@@ -5,6 +5,7 @@ timed as the page times it is timed as ``main/beats.py`` times it, which is what
 that animates.  node has to be on the PATH; without it the cases that compare are skipped.
 """
 import json
+import os
 import random
 import unittest
 
@@ -236,7 +237,7 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual([plan.layer(0, 1, None, None), plan.layer(1, 1, None, None)], [10, 80])
 
     def test_how_big_a_pokemon_is_shown_and_how_its_pixels_are_scaled(self):
-        sizes = [[296, 234, 96, 96], [296, 234, 172, 166], [206, 288, 96, 96], [206, 288, 100, 150], [250, 250, 96, 96], [0, 0, 96, 96]]
+        sizes = [[232, 234, 96, 96], [232, 234, 172, 166], [206, 226, 96, 96], [206, 226, 100, 150], [250, 250, 96, 96], [0, 0, 96, 96]]
         zooms = [1.8, 1.75, 2, 1.5, 0.9, 1.26, 1.4]
         got = _run_fx({'sizes': sizes, 'zooms': zooms, 'devices': [1, 1.25, 1.5, 2, 2.5, 3]}, """
 var out = {fit: INPUT.sizes.map(function (s) { return FX.fit(s[0], s[1], s[2], s[3]); }), sampling: []};
@@ -248,8 +249,8 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertTrue(close(plan.fit(*size), fitted), size)
         for zoom_x, zoom_y, angle, device, sharp, how in got['sampling']:
             self.assertEqual(plan.sampling(zoom_x, zoom_y, angle, device, sharp), how, (zoom_x, zoom_y, angle, device, sharp))
-        self.assertEqual([plan.fit(296, 234, 96, 96), round(plan.fit(296, 234, 172, 166), 4), plan.fit(206, 288, 100, 150)],
-                         [1.8, 1.2687, 1.728])
+        self.assertEqual([plan.fit(232, 234, 96, 96), round(plan.fit(232, 234, 172, 166), 4), plan.fit(206, 226, 100, 150)],
+                         [1.62, 1.214, 1.356])
         self.assertEqual([plan.sampling(1.8, 1.8, 0, 1, True), plan.sampling(2, 2, 0, 1, True), plan.sampling(1.8, 1.8, 0, 1.5, True)],
                          [2, 0, 3])
 
@@ -297,6 +298,67 @@ process.stdout.write(JSON.stringify([INPUT.cases.map(function (c) { return playe
         # that the beat tells of later leaves a Pokémon at three quarters shown at half; a recoil, at 85 %
         at = lambda told: plan.state_at({'my_team': {'pkms': [{'hp_perc': 0.75}]}}, [told], [])['my_team']['pkms'][0]['hp_perc']
         self.assertEqual((round(at(['hp', 'my', 0, 25.0]), 6), round(at(['hp', 'my', 0, -10.0]), 6)), (0.5, 0.85))
+
+    def test_where_the_plates_stand_over_a_pokemon(self):
+        """What stands over a Pokémon on the field is placed from what is drawn of it: the first row any of its
+        frames draws on (ink_top), and the tops of its badges, its name and its HP bar over that (plate_tops)."""
+        rng = self.rng
+        cases = []
+        for _ in range(150):
+            w, h, n = rng.randrange(1, 40), rng.randrange(1, 40), rng.randrange(1, 5)
+            frames = []
+            for _ in range(n):
+                first = rng.randrange(0, h + 1)
+                frames.append([0, 0, 0, 0] * (w * first) + [c for y in range(first, h) for _ in range(w)
+                                                            for c in (0, 0, 0, 255 if rng.random() < 0.3 else 0)])
+            cases.append({'w': w, 'h': h, 'frames': frames})
+        cases += [{'w': 96, 'h': 190, 'frames': [[0, 0, 0, 0] * (96 * 60) + [1, 2, 3, 255] * (96 * 130)]},
+                  {'w': 7, 'h': 6, 'frames': [[0] * (7 * 6 * 4)]}]
+        tops = [t / 2 for t in range(-24, 401)]
+        got = _run_fx({'sprites': cases, 'tops': tops}, """
+var out = {ink: INPUT.sprites.map(function (s) { return FX.inkTop(s.w, s.h, s.frames.map(function (f) { return new Uint8Array(f); })); }),
+           plates: INPUT.tops.map(function (t) { return FX.plateTops(t); }), constants: [FX.PLATE_GAP, FX.PLATE_BAR, FX.PLATE_STEP, FX.PLATE_TOP]};
+process.stdout.write(JSON.stringify(out));""")
+        for case, top in zip(cases, got['ink']):
+            self.assertEqual(plan.ink_top(case['w'], case['h'], [bytes(f) for f in case['frames']]), top, (case['w'], case['h']))
+        for top, plates in zip(tops, got['plates']):
+            self.assertTrue(close(plan.plate_tops(top), plates), top)
+        self.assertEqual((plan.PLATE_GAP, plan.PLATE_BAR, plan.PLATE_STEP, plan.PLATE_TOP), tuple(got['constants']))
+        # what that comes to: over a Pokémon whose top-most pixel is 100 under the field's top, the HP bar at 74
+        # and the name and the badges a row over it each; all three pushed down together where the badges
+        # would stand over the field's top
+        self.assertEqual((plan.plate_tops(100), plan.plate_tops(50)), ((30, 52, 74), (7, 29, 51)))
+        self.assertEqual(plan.ink_top(96, 190, [bytes(96 * 60 * 4) + bytes([1, 2, 3, 255]) * 96 * 130]), 60)
+        self.assertEqual(plan.ink_top(7, 6, [bytes(7 * 6 * 4)]), 6)
+
+    def test_the_window_is_laid_out_as_the_page_s_style_sheet_says(self):
+        """Where the two Pokémon and their plates stand on the window is read off the page's style sheet: the same
+        numbers on both clients (the page places them from the window's top-left, as Qt does)."""
+        import re
+        with open(os.path.join(os.path.dirname(__file__), '..', 'web', 'client.css'), encoding='utf-8') as f:
+            css = re.sub(r'/\*.*?\*/', '', f.read(), flags=re.S)       # without its comments
+
+        rules = [(selectors.strip(), body) for selectors, body in re.findall(r'([^{}]+)\{([^}]*)\}', css)]
+
+        def says(selector, keys):
+            """What the rules whose selector list has ``selector`` say of ``keys`` (left, top, width, height:
+            px, the last rule winning)."""
+            got = {}
+            for selectors, body in rules:
+                if selector in [one.strip() for one in selectors.split(',')]:
+                    got.update(dict(re.findall(r'(left|top|width|height):\s*(-?[\d.]+)px', body)))
+            return tuple(float(got[k]) for k in keys)
+
+        # with the animations off the two stand where their own rule has them (left, top), in the box of .pivot
+        for side in ('my', 'foe'):
+            self.assertEqual(plan.ZONES['off'][side], says('#%sPivot' % side, ('left', 'top')) + says('.pivot', ('width', 'height')), side)
+            self.assertEqual(plan.ZONES['on'][side], says('[data-fx="on"] #%sPivot' % side, ('left', 'top', 'width', 'height')), side)
+            on = '[data-fx="on"] #%sPivot' % side
+            for group, suffix in (('badges', 'Badges'), ('caption', 'Caption'), ('hp', 'MaxHP')):
+                self.assertEqual(plan.PLATES['off'][side][group], says('#%sPivot%s' % (side, suffix), ('left', 'top')), (side, group))
+                self.assertEqual(plan.PLATES['on'][side][group], says(on + suffix, ('left', 'top')), (side, group, 'on'))
+        self.assertEqual(plan.FIELD_AT, (0, 12))
+        self.assertIn('left: 0; top: 12px; width: 600px; height: 370px', css)      # the backdrop's box (.field-backdrop)
 
     def test_what_the_page_and_the_window_take_from_the_same_places(self):
         """The steps the clients draw themselves, how long they take, the weather and the terrain: named as

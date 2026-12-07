@@ -12,10 +12,11 @@ from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
 from lib.functions import move_to_key, pkm_to_key
+from main import setup_theme
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
 from ui import fx_plan
-from ui.battle_widgets import Drawer
+from ui.battle_widgets import Frame, WINDOW
 from ui.fx_player import Player
 
 path = getattr(sys, '_MEIPASS',  os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,40 @@ def _replays_dir():
     d = os.path.join(_writable_project_root(), 'replays')
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def valid_replay_snapshots(data):
+    """Whether ``data`` is a replay: a non-empty list of snapshots, each a dict with a ``state``.  What the page's
+    server accepts too (``main.web_server.valid_snapshots``)."""
+    if not isinstance(data, list) or not data:
+        return False
+    for snap in data:
+        if not isinstance(snap, dict) or 'state' not in snap:
+            return False
+    return True
+
+
+def ask_replay_file(parent=None):
+    """Ask for a file of a replay and read it: ``(the file's name, its snapshots)``, or ``(None, None)`` where none
+    was chosen or the file could not be read or is no replay -- then a message box under 'Open replay' says why.
+    This is the way to a file: the lobby's row of the replay asks so (ui/lobby.py open_replay), and the window of
+    the replay opened from the terminal (main.client.run_client_replay); the window's menu had a Load for that, and
+    has none since 2026-12-07.  A file of a replay is a pickle of this project's: open only your own."""
+    path, _ = QFileDialog.getOpenFileName(parent, 'Open battle replay', _replays_dir(),
+                                          'Pokemon battle replay (*.pkl);;All files (*)')
+    if not path:
+        return None, None
+    try:
+        with open(path, 'rb') as f:
+            data = pickle.load(f)
+    except Exception as e:
+        QMessageBox.critical(parent, 'Open replay', f'Could not read file:\n{e}')
+        return None, None
+    if not valid_replay_snapshots(data):
+        QMessageBox.critical(parent, 'Open replay',
+                             'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).')
+        return None, None
+    return os.path.basename(path), data
 #path = os.path.dirname(os.path.abspath(__file__)) + '/../resource/'
 print('path',path)
 # Art assets (sprites, icons zip, backdrop) live in a pinned submodule at
@@ -92,8 +127,8 @@ def _ensure_icon_dir():
         pass
 
 from PyQt5.QtGui import (
-    QFont, QPixmap, QPainter, QColor, QTextCursor, QCursor, QMovie, QIcon, QTextCharFormat,
-    QFontMetrics, QTextDocument,
+    QFont, QPixmap, QPainter, QColor, QTextCursor, QMovie, QIcon, QTextCharFormat,
+    QFontMetrics, QTextDocument, QImage,
 )
 from PyQt5.QtWidgets import (
     QApplication,
@@ -101,7 +136,6 @@ from PyQt5.QtWidgets import (
     QTextEdit,
     QLabel,
     QPushButton,
-    QCheckBox,
     QComboBox,
     QMessageBox,
     QDialog,
@@ -139,15 +173,6 @@ def _accent_font_pointsize(pt):
     if not f.exactMatch():
         f = QFont("Segoe UI", pt)
     return f
-
-
-def _switch_title_font():
-    """The title over the switch slots: the interface's own font, bold, a little spaced.  (It was
-    the accent font of the round badge, which stood out from the rest of the window.  The spacing is
-    set on the font: a style sheet cannot set it.)"""
-    font = QFont(_ui_font_family(), 10, QFont.Bold)
-    font.setLetterSpacing(QFont.AbsoluteSpacing, 1.4)       # about 0.11 em of 13 px
-    return font
 
 
 def _pivot_gender_symbol(gender):
@@ -308,6 +333,17 @@ def _field_caption_style_active():
         "border-radius: 5px;"
         "padding: 2px 6px;"
         "}"
+        # the part at the tag's right edge, its gender sign and level (a label of the tag's own: the style
+        # sheet of the tag reaches it)
+        "QLabel#FieldPkmRest {"
+        "color: #f4f6ff;"
+        f"font-family: {_accent_font_stack_qss()};"
+        "font-size: 9pt;"
+        "font-weight: 600;"
+        "background: transparent;"
+        "border: none;"
+        "padding: 0px;"
+        "}"
     )
 
 
@@ -322,25 +358,89 @@ def _field_caption_style_hidden():
     )
 
 
+_CAPTION_REST_X, _CAPTION_REST_W = 11, 132     # the part at the right: 4 px (the page's .cap-rest) after the name's room
+
+
+def _make_field_caption(parent=None):
+    """The name tag of a Pokémon on the field, 150 x 18: the Pokémon's name at the tag's left edge and, in a
+    label of the tag's own, what follows it -- the gender sign and the level -- at the tag's right edge, as the
+    page's tag is in two parts (web/client.css .field-caption: .cap-name, .cap-rest)."""
+    label = QLabel(parent)
+    label.setObjectName("FieldPkmCaption")
+    label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    label.setFont(_accent_font_pointsize(9))
+    rest = QLabel(label)
+    rest.setObjectName("FieldPkmRest")
+    rest.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    rest.setAttribute(Qt.WA_TransparentForMouseEvents)      # the tag's tooltip is asked of the tag
+    rest.setGeometry(_CAPTION_REST_X, 3, _CAPTION_REST_W, 12)
+    label._rest = rest
+    return label
+
+
 def _apply_field_caption_label(label, pkm):
     """Name tag of the Pokémon on the field (no Pokémon, or '', hides it).  The tag is
-    a fixed 150px wide: a name that does not fit is elided, while its gender and level
-    always stay, and the tag's tooltip carries the whole text."""
+    a fixed 150px wide with two parts: the Pokémon's name at the left, elided where it does not fit
+    beside the other part, and that part -- the gender sign and the level -- at the right, always whole.
+    The tag's tooltip carries the whole text."""
     if not pkm:
         label.setStyleSheet(_field_caption_style_hidden())
         label.setText("")
         label.setToolTip("")
+        label._rest.setText("")
+        label._rest.setVisible(False)
         return
     name, suffix = _pivot_field_caption_parts(pkm)
     # The visible style also sets the font (heavier than the widget's own), so measure
     # with the style already in place.
     label.setStyleSheet(_field_caption_style_active())
     label.ensurePolished()
+    label._rest.ensurePolished()
     fm = QFontMetrics(label.font())
+    rest = suffix.strip()
+    # the part at the right shows the gender and the level without the space the tooltip has before
+    # them: the 4 px between the two parts are that space
+    rest_w = QFontMetrics(label._rest.font()).boundingRect(rest).width() + 4
     room = label.width() - 16                       # the tag style's padding and border
-    room_for_name = max(room - fm.boundingRect(suffix).width(), 24)
-    label.setText(fm.elidedText(name, Qt.ElideRight, room_for_name) + suffix)
+    room_for_name = max(room - rest_w, 24)
+    label.setText(fm.elidedText(name, Qt.ElideRight, room_for_name))
+    label._rest.setText(rest)
+    label._rest.setVisible(True)
     label.setToolTip(name + suffix)
+
+
+def _faint_mark(image):
+    """A mark of a power as its button shows it where the power cannot be used now: 30 % of its colour and
+    45 % of its opacity, as the page has it (web/client.css `.power:disabled img`: `opacity: 0.45;
+    filter: saturate(0.3)`); the button's grey ground shows through it."""
+    out = QImage(image.width(), image.height(), QImage.Format_ARGB32)
+
+    def unit(value):
+        return max(0, min(255, int(round(value))))
+
+    for y in range(image.height()):
+        for x in range(image.width()):
+            c = image.pixelColor(x, y)
+            lum = 0.2126 * c.red() + 0.7152 * c.green() + 0.0722 * c.blue()
+            out.setPixelColor(x, y, QColor(unit(lum + 0.3 * (c.red() - lum)), unit(lum + 0.3 * (c.green() - lum)),
+                                           unit(lum + 0.3 * (c.blue() - lum)), unit(0.45 * c.alpha())))
+    return out
+
+
+def _power_icon(file, mark_size):
+    """The mark of a power, the icon of its button: the assets' picture (resource/assets/powers/) at the
+    page's size for it, and faint for a button that cannot be used now.  None where the assets have no such
+    file: the button then says the power's name."""
+    if not os.path.isfile(file):
+        return None
+    image = QImage(file)
+    if image.isNull():
+        return None
+    if (image.width(), image.height()) != tuple(mark_size):
+        image = image.scaled(*mark_size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)   # as the page stretches it to that box
+    icon = QIcon(QPixmap.fromImage(image))
+    icon.addPixmap(QPixmap.fromImage(_faint_mark(image)), QIcon.Disabled)
+    return icon
 
 
 def _set_switch_slot_text(button, name, hp_line):
@@ -402,144 +502,43 @@ def _main_window_stylesheet():
         background-color: rgba(0, 0, 0, 0.42);
         border: none;
     }}
-    QLabel#SwitchTitle {{
-        color: rgba(176, 182, 204, 0.95);
-    }}
     QLabel#PkmThumb {{
         background-color: rgba(0, 0, 0, 0.25);
         border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 8px;
     }}
-    QPushButton#ConnectBtn {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        font-weight: 600;
-        color: #f0f4ff;
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 #4a6cf0, stop:1 #3558d6);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        border-radius: 9px;
-        padding: 6px 14px;
-    }}
-    QPushButton#ConnectBtn:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 #5a7aff, stop:1 #4568e8);
-        border: 1px solid rgba(255, 255, 255, 0.35);
-    }}
-    QPushButton#ConnectBtn:pressed {{
-        background: #2f4cb8;
-    }}
-    QPushButton#SurrenderBtn {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        font-weight: 600;
-        color: #ffd0d0;
-        background-color: rgba(180, 60, 70, 0.35);
-        border: 1px solid rgba(255, 120, 130, 0.45);
-        border-radius: 9px;
-        padding: 6px 14px;
-    }}
-    QPushButton#SurrenderBtn:hover {{
-        background-color: rgba(200, 70, 82, 0.5);
-        border: 1px solid rgba(255, 150, 160, 0.55);
-    }}
-    QPushButton#SurrenderBtn:pressed {{
-        background-color: rgba(160, 50, 60, 0.55);
-    }}
-    QPushButton#SurrenderBtn:disabled {{
-        color: rgba(255, 200, 200, 0.35);
-        background-color: rgba(80, 45, 50, 0.35);
-        border: 1px solid rgba(255, 100, 110, 0.15);
-    }}
-    QPushButton#RematchBtn {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        font-weight: 600;
-        color: #dff7ee;
-        background-color: rgba(50, 140, 110, 0.4);
-        border: 1px solid rgba(120, 220, 180, 0.45);
-        border-radius: 9px;
-        padding: 6px 14px;
-    }}
-    QPushButton#RematchBtn:hover:enabled {{
-        background-color: rgba(60, 160, 125, 0.52);
-        border: 1px solid rgba(150, 235, 200, 0.55);
-    }}
-    QPushButton#RematchBtn:pressed {{
-        background-color: rgba(40, 110, 88, 0.55);
-    }}
-    QPushButton#RematchBtn:disabled {{
-        color: rgba(200, 230, 215, 0.3);
-        background-color: rgba(45, 65, 58, 0.35);
-        border: 1px solid rgba(100, 160, 130, 0.12);
-    }}
-    QPushButton#ReplayBtn {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        font-weight: 600;
-        color: #e8ecff;
-        background-color: rgba(90, 110, 200, 0.38);
-        border: 1px solid rgba(150, 170, 255, 0.42);
-        border-radius: 9px;
-        padding: 6px 14px;
-    }}
-    QPushButton#ReplayBtn:hover:enabled {{
-        background-color: rgba(105, 128, 220, 0.5);
-        border: 1px solid rgba(170, 190, 255, 0.55);
-    }}
-    QPushButton#ReplayBtn:pressed {{
-        background-color: rgba(70, 88, 170, 0.52);
-    }}
-    QPushButton#ReplayBtn:disabled {{
-        color: rgba(210, 220, 245, 0.3);
-        background-color: rgba(45, 52, 80, 0.35);
-        border: 1px solid rgba(100, 120, 180, 0.15);
-    }}
-    QPushButton#LoadReplayBtn {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        font-weight: 600;
-        color: #fff4e8;
-        background-color: rgba(200, 130, 55, 0.38);
-        border: 1px solid rgba(255, 190, 110, 0.45);
-        border-radius: 9px;
-        padding: 6px 14px;
-    }}
-    QPushButton#LoadReplayBtn:hover:enabled {{
-        background-color: rgba(220, 150, 70, 0.5);
-        border: 1px solid rgba(255, 210, 140, 0.55);
-    }}
-    QPushButton#LoadReplayBtn:pressed {{
-        background-color: rgba(170, 100, 45, 0.52);
-    }}
-    QPushButton#LoadReplayBtn:disabled {{
-        color: rgba(245, 225, 200, 0.3);
-        background-color: rgba(70, 55, 40, 0.35);
-        border: 1px solid rgba(160, 120, 70, 0.15);
-    }}
-    QCheckBox {{
-        font-family: "{ff}";
-        font-size: 10pt;
-        color: rgba(230, 233, 245, 0.9);
-        spacing: 8px;
-    }}
-    QCheckBox::indicator {{
-        width: 18px;
-        height: 18px;
-        border-radius: 5px;
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        background-color: rgba(40, 43, 56, 0.95);
-    }}
-    QCheckBox::indicator:checked {{
+    QPushButton#MegaBtn, QPushButton#ZMoveBtn {{
         background-color: #4a6cf0;
-        border: 1px solid rgba(255, 255, 255, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 10px;
     }}
-    QCheckBox::indicator:hover {{
-        border: 1px solid rgba(120, 160, 255, 0.55);
+    QPushButton#MegaBtn:hover:enabled, QPushButton#ZMoveBtn:hover:enabled {{
+        background-color: #5a7aff;
+        border: 1px solid rgba(255, 255, 255, 0.4);
     }}
-    QCheckBox::indicator:disabled {{
+    QPushButton#MegaBtn:pressed:enabled, QPushButton#ZMoveBtn:pressed:enabled {{
+        background-color: #3558d6;
+    }}
+    QPushButton#MegaBtn:checked, QPushButton#ZMoveBtn:checked {{
+        background-color: #e2b53b;
+        border: 1px solid rgba(255, 238, 190, 0.9);
+    }}
+    QPushButton#MegaBtn:checked:hover:enabled, QPushButton#ZMoveBtn:checked:hover:enabled {{
+        background-color: #ecc257;
+    }}
+    QPushButton#MegaBtn:disabled, QPushButton#ZMoveBtn:disabled {{
         background-color: rgba(34, 36, 46, 0.8);
         border: 1px solid rgba(255, 255, 255, 0.08);
+    }}
+    QPushButton#MegaBtn[noMark="true"], QPushButton#ZMoveBtn[noMark="true"] {{
+        color: #E6EBF4;
+        font-family: "{ff}";
+        font-size: 12px;
+        font-weight: 600;
+        padding: 0px 3px;
+    }}
+    QPushButton#MegaBtn[noMark="true"]:disabled, QPushButton#ZMoveBtn[noMark="true"]:disabled {{
+        color: rgba(230, 235, 244, 0.45);
     }}
     QFrame#CondPanel {{
         background-color: #161822;
@@ -571,23 +570,23 @@ def _main_window_stylesheet():
         padding: 0px 6px;
     }}
     QToolButton#FxAnimation, QToolButton#FxSound, QToolButton#FxSpeed {{
-        background-color: rgba(40, 43, 56, 0.92);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 7px;
+        background-color: rgba(16, 18, 28, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 6px;
     }}
     QToolButton#FxAnimation:hover:enabled, QToolButton#FxSound:hover:enabled, QToolButton#FxSpeed:hover:enabled {{
-        background-color: rgba(52, 56, 72, 0.98);
+        background-color: rgba(40, 44, 60, 0.9);
         border: 1px solid rgba(120, 160, 255, 0.55);
     }}
     QToolButton#FxAnimation:pressed:enabled, QToolButton#FxSound:pressed:enabled, QToolButton#FxSpeed:pressed:enabled {{
-        background-color: rgba(34, 36, 46, 0.95);
+        background-color: rgba(24, 26, 36, 0.95);
     }}
     QToolButton#FxAnimation:checked, QToolButton#FxSound:checked {{
         background-color: #4a6cf0;
         border: 1px solid rgba(255, 255, 255, 0.35);
     }}
     QToolButton#FxAnimation:disabled, QToolButton#FxSound:disabled, QToolButton#FxSpeed:disabled {{
-        background-color: rgba(34, 36, 46, 0.8);
+        background-color: rgba(16, 18, 28, 0.55);
         border: 1px solid rgba(255, 255, 255, 0.08);
     }}
     QToolTip {{
@@ -938,7 +937,6 @@ class Client_UI(QWidget):
             return
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
-        self.load_replay_button.setEnabled(False)
         team_dlg = TeamSelectionDialog(self, choose_opponent=not self.online)
         setup = team_dlg.get_setup() if team_dlg.exec_() == QDialog.Accepted else None
         if setup is None or setup.team is None:
@@ -958,7 +956,6 @@ class Client_UI(QWidget):
         """Put back what Rematch disabled while the setup dialog was open."""
         self.rematch_button.setEnabled(True)
         self.replay_button.setEnabled(bool(self._replay_snapshots))
-        self.load_replay_button.setEnabled(True)
 
     def _cancel_replay(self):
         if getattr(self, '_replay_timer', None) is not None:
@@ -978,7 +975,6 @@ class Client_UI(QWidget):
         self.surrender_button.setEnabled(False)
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(True)
-        self.load_replay_button.setEnabled(True)
         self.replay_button.setText('Stop')
 
     def _replay_user_stop(self):
@@ -1013,8 +1009,7 @@ class Client_UI(QWidget):
         for mini in self.foepkm_mini:
             mini.setPixmap(QPixmap())
 
-        self.z_move.setEnabled(False)
-        self.mega.setEnabled(False)
+        self._powers_off()
 
         self.round_label.setText('')
         self.round_label.setToolTip('')
@@ -1167,8 +1162,7 @@ class Client_UI(QWidget):
         for sw in self.pkm_switch:
             sw.setEnabled(False)
 
-        self.z_move.setEnabled(False)
-        self.mega.setEnabled(False)
+        self._powers_off()
 
     def lock_ui_game_over(self):
         """Disable all battle actions including Surrender (normal win, loss, or surrender)."""
@@ -1176,7 +1170,6 @@ class Client_UI(QWidget):
         self.surrender_button.setEnabled(False)
         self.rematch_button.setEnabled(not self.replay_only)
         self.replay_button.setEnabled(bool(self._replay_snapshots))
-        self.load_replay_button.setEnabled(True)
 
     def _save_replay_autosave(self):
         if not self._replay_snapshots:
@@ -1191,49 +1184,17 @@ class Client_UI(QWidget):
         except Exception as e:
             QMessageBox.warning(self, 'Save replay', f'Could not save replay:\n{e}')
 
-    def _validate_replay_snapshots(self, data):
-        if not isinstance(data, list) or not data:
-            return False
-        for snap in data:
-            if not isinstance(snap, dict) or 'state' not in snap:
-                return False
-        return True
-
-    def on_load_replay_clicked(self):
-        if not self._load_replay_allowed():
-            QMessageBox.warning(
-                self, 'Load replay',
-                'Cannot load a replay while a battle is in progress.',
-            )
-            return
-        start_dir = _replays_dir()
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            'Load battle replay',
-            start_dir,
-            'Pokemon battle replay (*.pkl);;All files (*)',
-        )
-        if not path:
-            return
-        try:
-            with open(path, 'rb') as f:
-                data = pickle.load(f)
-        except Exception as e:
-            QMessageBox.critical(self, 'Load replay', f'Could not read file:\n{e}')
-            return
-        if not self._validate_replay_snapshots(data):
-            QMessageBox.critical(
-                self,
-                'Load replay',
-                'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).',
-            )
-            return
+    def open_replay(self, file_name, snapshots):
+        """A file of a replay opened from the lobby's row of the replay or from the terminal's menu 3
+        (``ask_replay_file`` asks for the file and reads it).  It takes the place of what this window shows and plays from its start: a window of a
+        replay is opened for it, or has one on already.  The menu has no Load (2026-12-07): the row is the
+        way to a file, and a window of a replay has no menu."""
         self._cancel_replay()
-        self._replay_snapshots = [copy.deepcopy(s) for s in data]
+        self._replay_snapshots = [copy.deepcopy(s) for s in snapshots]
         self._replay_auto_saved = True
         self._rebuild_battle_log_from_snapshots()
         self.lock_ui_game_over()
-        self.update_status(f'Loaded replay: {path}')
+        self.update_status('Replay: ' + file_name)
         self._begin_replay()
 
     def flush_ui(self):
@@ -1252,19 +1213,7 @@ class Client_UI(QWidget):
         self.surrender_button.setEnabled(not self.replay_only)
         self.rematch_button.setEnabled(False)
         self.replay_button.setEnabled(False)
-        self.load_replay_button.setEnabled(self._load_replay_allowed())
         self._refresh_prompt()
-
-    def _load_replay_allowed(self):
-        """Load is only safe when no live battle is running: replay_only, game over,
-        or not yet started and not connected to a live online session."""
-        if self.replay_only:
-            return True
-        if self._battle_over:
-            return True
-        if self._battle_started:
-            return False
-        return self.client.socket.state() != QTcpSocket.ConnectedState
 
     def onDisconnect(self):
         self.flush_ui()
@@ -1292,7 +1241,51 @@ class Client_UI(QWidget):
 
     def closeEvent(self, event):
         self._shutdown_battle_environment()
+        frame = getattr(self, '_frame', None)
+        if frame is not None and frame.isVisible() and not frame.closing:
+            frame.close()                  # a window of its own: its frame goes with it (ui/battle_widgets.py)
         super().closeEvent(event)
+
+    # ---- the two powers of a move: Mega and Z-Move -------------------------------------------------------------
+
+    def _power_mark(self, button, file, word, name, how, mark_size):
+        """The mark of a power is its button: the picture the assets hold for it (resource/assets/powers/),
+        nothing drawn here.  Where the assets have no such file, the button says the power's name in
+        ``word``.  ``name`` and ``how`` are its tooltip's: the power's name, and what to do where it can be
+        used now."""
+        button._power_name, button._power_how = name, how
+        icon = _power_icon(assets_root + 'powers/' + file, mark_size)
+        if icon is None:
+            button.setProperty('noMark', True)
+            button.setText(word)
+            button.style().unpolish(button)             # the style sheet selects on the property
+            button.style().polish(button)
+        else:
+            button.setIcon(icon)
+            button.setIconSize(QSize(*mark_size))
+        button.setToolTip(name)
+        self._set_power(button, False, False)
+
+    def _on_power_clicked(self, button, other):
+        """One of the two powers of a move was pressed: it is pressed from now on and the other is not -- a
+        move is given one power -- or given up again if it was pressed.  What cannot be used is disabled
+        and takes no press.  With Z-Move only the moves that can be a Z move are left to click."""
+        pressed = button.isChecked()                    # a click has already set it
+        self._set_power(other, False, other.isEnabled())
+        self._set_power(button, pressed, True)
+        self.set_zable_move()
+
+    def _set_power(self, button, pressed, enabled):
+        """A power button says whether it is pressed with its gold ground (checked) and whether it can be
+        used now with disabled (grey); neither, and it is blue.  It holds no word, so its tooltip says
+        which power it is and whether it can be used now."""
+        button.setChecked(bool(pressed))
+        button.setEnabled(bool(enabled))
+        button.setToolTip(button._power_name + (button._power_how if enabled else ': cannot be used now.'))
+
+    def _powers_off(self):
+        self._set_power(self.z_move, False, False)
+        self._set_power(self.mega, False, False)
 
     def change_movie(self, back, name):
         mv_name = name.replace(' ', '-').lower() + '.gif'
@@ -1375,6 +1368,7 @@ class Client_UI(QWidget):
 
         self.action_required = False
         self.fx = None                # the battle animated (ui/fx_player.py): made by init_ui
+        self._frame = None             # a window of its own is shown in one (ui/battle_widgets.py Frame)
         self.client = client
         self.client.set_ui(self)
         self.client.signals.new_message.connect(self.update_messages)
@@ -1409,19 +1403,16 @@ class Client_UI(QWidget):
     def init_ui(self):
         _ensure_icon_dir()
         self.setObjectName("ClientRoot")
-        self.setFixedSize(1130, 720)
-        if not self.embedded:
-            # In the middle of the screen the pointer is on. A fixed corner, (300, 300),
-            # pushed the bottom of the window off a screen 768 pixels high.
-            screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
-            if screen is not None:
-                self.move(screen.availableGeometry().center() - self.rect().center())
+        self.setFixedSize(*WINDOW)             # 1130 x 720 (ui/battle_widgets.py), as the page's window is
         self.setWindowTitle('Pokémon Battle Env')
-        self.setWindowIcon(QIcon(path+'avatar.png'))
+        self.setWindowIcon(QIcon(path + 'avatar.png'))
         self.setStyleSheet(_main_window_stylesheet())
 
-        # the menu of the battle: in the drawer at the window's right edge (ui/battle_widgets.py),
-        # shown when the pointer is on its tab and pinned by a click on it
+        # The menu of the battle: Forfeit, Rematch, Replay (and Connect online) are the window's own buttons,
+        # and stand in the panel beside it, always on show (ui/battle_widgets.py MenuPanel) -- the lobby makes
+        # the panel for a battle's window on its page, a window of its own is shown in a Frame.  A window of
+        # the replay has no menu: the lobby's row of the replay asks for the file (open_replay).  (There was
+        # a Load button, and before the panel a drawer at the window's right edge with a tab.)
         self.connect_button = QPushButton(self)
         self.connect_button.setObjectName("ConnectBtn")
         self.connect_button.setText('Connect')
@@ -1431,38 +1422,33 @@ class Client_UI(QWidget):
         self.surrender_button = QPushButton(self)
         self.surrender_button.setObjectName("SurrenderBtn")
         self.surrender_button.setText('Forfeit')
-        self.surrender_button.setFixedHeight(34)
         self.surrender_button.clicked.connect(self.on_surrender_clicked)
 
         self.rematch_button = QPushButton(self)
         self.rematch_button.setObjectName("RematchBtn")
         self.rematch_button.setText('Rematch')
-        self.rematch_button.setFixedHeight(34)
         self.rematch_button.setEnabled(False)
         self.rematch_button.clicked.connect(self.on_rematch_clicked)
 
         self.replay_button = QPushButton(self)
         self.replay_button.setObjectName("ReplayBtn")
         self.replay_button.setText('Replay')
-        self.replay_button.setFixedHeight(34)
         self.replay_button.setEnabled(False)
         self.replay_button.clicked.connect(self.on_replay_clicked)
-
-        self.load_replay_button = QPushButton(self)
-        self.load_replay_button.setObjectName('LoadReplayBtn')
-        self.load_replay_button.setText('Load')
-        self.load_replay_button.setFixedHeight(34)
-        self.load_replay_button.setEnabled(True)
-        self.load_replay_button.clicked.connect(self.on_load_replay_clicked)
 
         # pkm_infos
         self.my_pkm_infos = [None for _ in range(6)]
         self.foe_pkm_infos = [None for _ in range(6)]
 
+        # Where everything stands is where the page's style sheet puts it (web/client.css: the same numbers),
+        # the window's left column 12 px under its top, as the log is on the right.  The field and the plates
+        # over the Pokémon on it are ui/fx_plan.py's (ZONES, PLATES, ANCHORS: here as with the animations off).
+        zones, plates = fx_plan.ZONES['off'], fx_plan.PLATES['off']
+
         # field
         self.bg = QLabel(self)
         self.bg.setObjectName("FieldBackdrop")
-        self.bg.setGeometry(0, 0, 600, 370)
+        self.bg.setGeometry(fx_plan.FIELD_AT[0], fx_plan.FIELD_AT[1], 600, 370)
         backdrop = random_backdrop()
         if backdrop is not None:
             self.bg.setPixmap(QPixmap(backdrop))
@@ -1471,7 +1457,7 @@ class Client_UI(QWidget):
         self.log = QTextEdit(self)
         self.log.setObjectName("BattleLog")
         self.log.setReadOnly(True)
-        self.log.setGeometry(612, 12, 506, 524)
+        self.log.setGeometry(612, 12, 506, 534)
         self.log.setFont(QFont("Cascadia Mono", 10))
         if not self.log.font().exactMatch():
             self.log.setFont(QFont("Consolas", 10))
@@ -1486,81 +1472,62 @@ class Client_UI(QWidget):
         # field and side conditions, on screen all the time instead of behind a hover
         self.cond_panel = QtWidgets.QFrame(self)
         self.cond_panel.setObjectName("CondPanel")
-        self.cond_panel.setGeometry(612, 544, 506, 78)
+        self.cond_panel.setGeometry(612, 554, 506, 78)
         self.cond_field = self._make_cond_row('FIELD', 3)
         self.cond_my = self._make_cond_row('YOU', 27)
         self.cond_foe = self._make_cond_row('FOE', 51)
 
         self.myPivot = QLabel(self)
-        self.myPivot.setGeometry(100, 130, 250, 250)
+        self.myPivot.setGeometry(*zones['my'])
         self.myPivot.setMovie(QMovie())
 
-        self.myPivotCaption = QLabel(self)
-        self.myPivotCaption.setObjectName("FieldPkmCaption")
-        self.myPivotCaption.setGeometry(90, 160, 150, 18)
-        self.myPivotCaption.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.myPivotCaption.setFont(_accent_font_pointsize(9))
+        self.myPivotCaption = _make_field_caption(self)
+        self.myPivotCaption.setGeometry(*plates['my']['caption'], 150, 18)
         _apply_field_caption_label(self.myPivotCaption, "")
 
         # status / stat stages / volatiles of the Pokémon on the field: a pill one row
-        # above its name, hidden while there is nothing to show.  Sprites sit at the
-        # left of their label and never reach this high (the tallest back sprite
-        # starts at y=158, the tallest front one at y=38).
-        self.myPivotBadges = QLabel(self)
-        self.myPivotBadges.setObjectName("PkmBadges")
-        self.myPivotBadges.setGeometry(90, 138, 250, 18)
-        self.myPivotBadges.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.myPivotBadges._anchor_x, self.myPivotBadges._max_w, self.myPivotBadges._right_limit = 90, 250, None
-        self.myPivotBadges.setText('')
-        self.myPivotBadges.setVisible(False)
+        # above its name, hidden while there is nothing to show.
+        self.myPivotBadges = self._make_badge_row('my', plates)
 
         self.myPivotMaxHP = QLabel(self)
-        self.myPivotMaxHP.setGeometry(90, 180, 150, 16)
+        self.myPivotMaxHP.setGeometry(*plates['my']['hp'], 150, 16)
         self.myPivotMaxHP.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.myPivotMaxHP.setStyleSheet(
             "background-color: transparent; border: none; border-radius: 5px;")
 
         self.myPivotHP = QLabel(self)
-        self.myPivotHP.setGeometry(90, 180, 150, 15)
+        self.myPivotHP.setGeometry(*plates['my']['hp'], 150, 15)
 
         self.myPivotPct = QLabel(self)
-        self.myPivotPct.setGeometry(90, 180, 150, 16)
+        self.myPivotPct.setGeometry(*plates['my']['hp'], 150, 16)
         self.myPivotPct.setFont(QFont(_ui_font_family(), 8, QFont.Black))
         self.myPivotPct.setAlignment(Qt.AlignCenter)
         self.myPivotPct.setStyleSheet(_hp_pct_overlay_style())
         self.myPivotPct.setAttribute(Qt.WA_TransparentForMouseEvents)
 
         self.foePivot = QLabel(self)
-        self.foePivot.setGeometry(370, 10, 250, 250)
+        self.foePivot.setGeometry(*zones['foe'])
         self.foePivot.setMovie(QMovie())
 
-        self.foePivotCaption = QLabel(self)
-        self.foePivotCaption.setObjectName("FieldPkmCaption")
-        self.foePivotCaption.setGeometry(350, 40, 150, 18)
-        self.foePivotCaption.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.foePivotCaption.setFont(_accent_font_pointsize(9))
+        self.foePivotCaption = _make_field_caption(self)
+        self.foePivotCaption.setGeometry(*plates['foe']['caption'], 150, 18)
         _apply_field_caption_label(self.foePivotCaption, "")
 
-        self.foePivotBadges = QLabel(self)
-        self.foePivotBadges.setObjectName("PkmBadges")
-        self.foePivotBadges.setGeometry(350, 18, 224, 18)
-        self.foePivotBadges.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        # starts above the name; if wider than the 168px to the vignette, grows left instead
-        self.foePivotBadges._anchor_x, self.foePivotBadges._max_w, self.foePivotBadges._right_limit = 350, 224, 518
-        self.foePivotBadges.setText('')
-        self.foePivotBadges.setVisible(False)
+        # the foe's row starts above the name; wider than the room to the three buttons of the
+        # animations, it grows to the left instead (its anchor and limits: ui/fx_plan.py ANCHORS)
+        self.foePivotBadges = self._make_badge_row('foe', plates)
 
         self.foePivotMaxHP = QLabel(self)
-        self.foePivotMaxHP.setGeometry(350, 60, 150, 16)
+        self.foePivotMaxHP.setGeometry(*plates['foe']['hp'], 150, 16)
         self.foePivotMaxHP.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.foePivotMaxHP.setStyleSheet(
             "background-color: transparent; border: none; border-radius: 5px;")
 
         self.foePivotHP = QLabel(self)
-        self.foePivotHP.setGeometry(350, 60, 150, 15)
+        self.foePivotHP.setGeometry(*plates['foe']['hp'], 150, 15)
 
         self.foePivotPct = QLabel(self)
-        self.foePivotPct.setGeometry(350, 60, 150, 16)
+        self.foePivotPct.setGeometry(*plates['foe']['hp'], 150, 16)
         self.foePivotPct.setFont(QFont(_ui_font_family(), 8, QFont.Black))
         self.foePivotPct.setAlignment(Qt.AlignCenter)
         self.foePivotPct.setStyleSheet(_hp_pct_overlay_style())
@@ -1569,64 +1536,77 @@ class Client_UI(QWidget):
         # round info
         self.round_label = QLabel(self)
         self.round_label.setObjectName("RoundBadge")
-        self.round_label.setGeometry(72, 12, 200, 48)
+        self.round_label.setGeometry(72, 24, 200, 48)
         self.round_label.setAlignment(Qt.AlignCenter)
 
         # what the player is (or the engine is) doing right now, under the round badge
         self.prompt_label = QLabel(self)
         self.prompt_label.setObjectName("TurnPrompt")
-        self.prompt_label.setGeometry(72, 62, 270, 26)
+        self.prompt_label.setGeometry(72, 74, 270, 26)
         self.prompt_label.setAlignment(Qt.AlignCenter)
         self.prompt_label.setVisible(False)
 
         self.left_margin = QLabel(self)
         self.left_margin.setObjectName("SideVignette")
-        self.left_margin.setGeometry(0, 0, 60, 370)
+        self.left_margin.setGeometry(0, 12, 60, 370)
 
         self.right_margin = QLabel(self)
         self.right_margin.setObjectName("SideVignette")
-        self.right_margin.setGeometry(520, 0, 60, 370)
+        self.right_margin.setGeometry(540, 12, 60, 370)
 
+        # The six thumbnails of a side stand up the middle of its strip of shade: the player's low (the last
+        # 5 px over the field's bottom) and the foe's high (the first 5 px under the field's top).
         self.mypkm_mini = [QLabel(self) for _ in range(6)]
         for i, label in enumerate(self.mypkm_mini):
             label.setObjectName("PkmThumb")
-            label.setGeometry(10, 60 + 50 * i, 45, 45)
+            label.setGeometry(7, 82 + 50 * i, 45, 45)
 
         self.foepkm_mini = [QLabel(self) for _ in range(6)]
         for i, label in enumerate(self.foepkm_mini):
             label.setObjectName("PkmThumb")
-            label.setGeometry(530, 50 * i, 45, 45)
+            label.setGeometry(548, 17 + 50 * i, 45, 45)
 
-        # move button
+        # the moves: two rows under the field, 114 high each and 10 apart, from the column of the two powers
+        # (8 px before them) to the field's right edge -- 259 wide, 12 between the two of a row
         self.moves = [QPushButton(self) for _ in range(4)]
         for move in self.moves:
             move.setStyleSheet(_qss_move_idle())
+        for move, x, y in zip(self.moves, (70, 341, 70, 341), (394, 394, 518, 518)):
+            move.setGeometry(x, y, 259, 114)
 
-        _move_x0 = 10
-        # The moves fill the lower left of the window under the field (the column of buttons that
-        # stood at its left is in the drawer now); under them, on one row, Mega and Z-Move and, at
-        # the row's right end, the three icon buttons of the animations (ui/fx_player.py).
-        _move_w, _move_h, _move_gap = 289, 98, 10
-        self.moves[0].setGeometry(_move_x0, 382, _move_w, _move_h)
-        self.moves[1].setGeometry(_move_x0 + _move_w + 12, 382, _move_w, _move_h)
-        self.moves[2].setGeometry(_move_x0, 382 + _move_h + _move_gap, _move_w, _move_h)
-        self.moves[3].setGeometry(_move_x0 + _move_w + 12, 382 + _move_h + _move_gap, _move_w, _move_h)
+        # Mega and Z-Move are two upright buttons in a column at the left of the moves, one to a row and as
+        # high as it, with the mark of the power in each and no word (the assets' powers/mega.png and z.png;
+        # where the assets have no such file, the button says the power's name).  One press chooses the power
+        # the move clicked next is given (ui: _on_power_clicked); grey where it cannot be used now, blue where
+        # it can, gold while it is pressed.
+        self.mega = QPushButton(self)
+        self.mega.setObjectName('MegaBtn')
+        self.mega.setCheckable(True)
+        self.mega.setGeometry(10, 394, 52, 114)
+        self.mega.clicked.connect(lambda: self._on_power_clicked(self.mega, self.z_move))
+        self.z_move = QPushButton(self)
+        self.z_move.setObjectName('ZMoveBtn')
+        self.z_move.setCheckable(True)
+        self.z_move.setGeometry(10, 518, 52, 114)
+        self.z_move.clicked.connect(lambda: self._on_power_clicked(self.z_move, self.mega))
+        self._power_mark(self.mega, 'mega.png', 'Mega', 'Mega Evolution',
+                         ': press, then click the move that is to use it.', (38, 38))
+        self._power_mark(self.z_move, 'z.png', 'Z-Move', 'Z-Move',
+                         ': press, then click a move that can become a Z move.', (40, 50))
 
-        self.mega = QCheckBox('Mega', self)
-        self.mega.move(16, 598)
-
-        self.z_move = QCheckBox('Z-Move', self)
-        self.z_move.move(126, 598)
-        self.z_move.clicked.connect(self.set_zable_move)
-
-        self.label = QLabel('SWITCH', self)
-        self.label.setObjectName("SwitchTitle")
-        self.label.setFont(_switch_title_font())
-        self.label.setGeometry(18, 636, 96, 44)
+        # the six to switch to: one row from the moves' left edge to the window's right edge less the log's
+        # margin, 157 wide as they were -- not made wider to fill it -- and so 178.6 apart; at their left, in
+        # the column of the powers, the label of the row: a Poké Ball and no word (its tooltip names it)
+        self.switch_label = QLabel(self)
+        self.switch_label.setObjectName('SwitchLabel')
+        self.switch_label.setGeometry(10, 644, 52, 62)
+        self.switch_label.setPixmap(setup_theme.icon('pokeball', '#8B91A7', 32))
+        self.switch_label.setAlignment(Qt.AlignCenter)
+        self.switch_label.setToolTip('Switch')
 
         self.pkm_switch = [QPushButton(self) for _ in range(6)]
         for i, pkm in enumerate(self.pkm_switch):
-            pkm.setGeometry(108 + 168 * i, 632, 156, 62)
+            pkm.setGeometry(70 + round(178.6 * i), 644, 157, 62)
             pkm.setIconSize(QSize(38, 38))
 
         # connect
@@ -1661,25 +1641,34 @@ class Client_UI(QWidget):
         self.disable_buttons()
         self._fx_laid = None           # where the labels of the field stand: as fx.on says, not laid out yet
         if self.replay_only:
+            # A window of the replay is on show only: its file comes from the lobby's row of the replay.  It has no menu:
+            # the buttons are not on show in it (a window of its own has no panel beside it, and the lobby makes none).
             self.setWindowTitle('Pokémon Battle Env — Replay')
-            self.surrender_button.setEnabled(False)
-            self.rematch_button.setEnabled(False)
-            self.replay_button.setEnabled(False)
-            self.load_replay_button.setEnabled(True)
-            self.log.append('[Status] Replay mode: use Load to open a .pkl file.')
-        self.fx = Player(self, assets_root)     # the icon buttons under the moves; on unless the settings switched it off
+            for button in (self.surrender_button, self.rematch_button, self.replay_button):
+                button.setEnabled(False)              # until a file is opened in it (open_replay)
+                button.hide()
+        self.fx = Player(self, assets_root)     # the icon buttons at the field's top right; on unless the settings switched it off
         self.fx.bind()
-        self.drawer = Drawer(self)              # the menu of the battle at the right edge (ui/battle_widgets.py)
-        for button in (self.connect_button, self.surrender_button, self.rematch_button, self.replay_button,
-                       self.load_replay_button):
-            self.drawer.add_button(button)
-        self.drawer.docked.connect(self._set_docked)
         if not self.embedded:
-            self.show()
+            self._frame = Frame(self)           # a window of its own, with the panel of its menu (python run.py --menu)
+            self._frame.show()
+
+    def _make_badge_row(self, side, plates):
+        """The row of tags (a status, stat stages, volatiles) of the Pokémon ``side`` ('my' or 'foe') on the
+        field: one row above its name, hidden while there is nothing to show.  Where it starts and how far
+        it may reach are ui/fx_plan.py's (ANCHORS); set again as often as the tags are."""
+        row = QLabel(self)
+        row.setObjectName("PkmBadges")
+        row.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        row._anchor_x, row._max_w, row._right_limit = fx_plan.ANCHORS['off'][side]
+        row.setGeometry(row._anchor_x, plates[side]['badges'][1], row._max_w, 18)
+        row.setText('')
+        row.setVisible(False)
+        return row
 
     def _fx_layout(self):
         """Where the two Pokémon of the field, their names, badges and HP bars stand.  While the battle is animated
-        (ui/fx_player.py) each sprite stands as big as its zone lets (up to 1.8 times its pixels), in a zone on
+        (ui/fx_player.py) each sprite stands as big as its zone lets (up to 1.62 times its pixels), in a zone on
         the other side of the field from its own name and HP bar -- as on the page (web/client.css,
         [data-fx="on"]).  Laid out
         when it changes; the badges start from their anchors as often as they are set."""
@@ -1702,21 +1691,6 @@ class Client_UI(QWidget):
         for side in ('my', 'foe'):          # the bars are so many pixels of a track that has moved
             if getattr(self, '_prev_%s_field_key' % side) is not None and getattr(self, '_hp_anim_%s' % side) is None:
                 self._stop_hp_anim(side, (getattr(self, side + 'PivotMaxHP'), getattr(self, side + 'PivotHP'), side))
-
-    LOG_COLUMN = (612, 506)             # where the log and the condition panel stand: (x, width)
-
-    def _set_docked(self, docked):
-        """The drawer of the battle menu is pinned (``docked``): it takes the right ``Drawer.ROOM``
-        pixels of the window, and the log and the condition panel above and below each other are
-        that much narrower.  Unpinned, the drawer only lies over them while it is shown."""
-        x, width = self.LOG_COLUMN
-        width -= Drawer.ROOM if docked else 0
-        self.log.setGeometry(x, 12, width, 524)
-        self.cond_panel.setGeometry(x, 544, width, 78)
-        for row, y in zip((self.cond_field, self.cond_my, self.cond_foe), (3, 27, 51)):
-            row.setGeometry(62, y, width - 62 - 12, 22)
-        if self._last_state is not None:
-            self._update_conditions(self._last_state)
 
     def _make_cond_row(self, caption, y):
         """One row of the condition panel: a caption and a value label inside the panel."""
@@ -2173,11 +2147,13 @@ class Client_UI(QWidget):
             self.moves[j].setStyleSheet(_qss_move_idle())
             self._move_colors[j] = None
 
-        self.z_move.setChecked(False)
-        self.z_move.setEnabled(not ro and not ended and any(z_mask) and my_pivot_alive)
-
-        self.mega.setChecked(False)
-        self.mega.setEnabled(not ro and not ended and mega_mask and my_pivot_alive)
+        # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
+        # is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the moves
+        # stay disabled; they used to come back enabled between the beats, which nobody saw in a tick box and
+        # is plain in a button that turns blue.)
+        powers_asked = not ro and not ended and action_required is not None and my_pivot_alive
+        self._set_power(self.mega, False, powers_asked and bool(mega_mask))
+        self._set_power(self.z_move, False, powers_asked and any(z_mask))
 
         for pkm_switch, pkm in zip(self.pkm_switch, my_pkms):
             pkm_switch.setEnabled(
@@ -2207,7 +2183,6 @@ class Client_UI(QWidget):
             if not self._replay_active:
                 self.rematch_button.setEnabled(False)
                 self.replay_button.setEnabled(False)
-                self.load_replay_button.setEnabled(self._load_replay_allowed())
                 # Forfeit must stay available for the whole battle (incl. online rematch
                 # where we never call flush_ui); lock_ui_game_over() disables it at end.
                 if not ro:
@@ -2407,7 +2382,7 @@ class Client_UI(QWidget):
             self.log.append(f'Server: {msg}')
             self.log.moveCursor(QTextCursor.End)
 
-    # generate action_type by mega and z check_box
+    # the type of the action a clicked move is: Mega or Z-Move while that button is pressed, else a common move
     def gen_action_type(self):
         if self.mega.isChecked():
             return ActionType.Mega

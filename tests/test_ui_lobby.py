@@ -29,7 +29,8 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QRect, QSettings, Qt, QTimer, qVersion
+from PyQt5.QtCore import QPoint, QRect, QSettings, Qt, QTimer, qVersion
+from PyQt5.QtGui import QWheelEvent
 from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
@@ -47,6 +48,7 @@ from main.player import RandomPlayer
 from main.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
 from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
+from tests.test_ui_client import FakeClient
 from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team
 from tests.test_ui_status import _state
 from tests.test_web_server import _FakeRedis, _free_port, _qt_messages, _until, _FROM_ANOTHER_THREAD
@@ -72,6 +74,29 @@ def chosen(lobby):
 def chips(lobby):
     """What the quick area says beside Start."""
     return [chip._text for chip in lobby._chips]
+
+
+def replay_snapshot(loser=None):
+    """One snapshot of a replay as the window saves them: a battle's state and its line.  One snapshot plays at once."""
+    state = _state(loser=loser)
+    state['my_team']['pkms'][0].update(alive=True, hp_perc=1.0)
+    return {'state': state, 'log': 'Round 3', 'action_required': None}
+
+
+_A_BATTLE = object()          # replay_file: a finished battle's snapshot
+
+
+@contextlib.contextmanager
+def replay_file(snapshots=_A_BATTLE, asked=None):
+    """The row of the replay asks for a file of a replay first (``client_ui.ask_replay_file``): a file is handed to it as if chosen --
+    ``snapshots`` (a finished battle's one snapshot, by default); ``None``: the dialog was closed with no file.  ``asked`` collects the
+    window the dialog belongs to.  (The real dialog is modal: it would keep the test waiting.)"""
+    def ask(parent=None):
+        if asked is not None:
+            asked.append(parent)
+        return (None, None) if snapshots is None else ('a_replay.pkl', [replay_snapshot()] if snapshots is _A_BATTLE else snapshots)
+    with patch.object(client_ui, 'ask_replay_file', ask):
+        yield
 
 
 def icon_pixels(button):
@@ -510,7 +535,7 @@ class StartTests(LobbyCase):
         self.assertEqual((lobby.nav_battle.isVisible(), lobby.nav_battle.isChecked(),
                           lobby.nav_home.isChecked(), lobby.nav_center.isChecked(), lobby.nav_replay.isChecked()),
                          (True, True, False, False, False))
-        self.assertIs(lobby.battle_stack.currentWidget().layout().itemAt(0).widget(), window)   # on the page, in the middle
+        self.assertIs(lobby.battle_stack.currentWidget().window, window)   # on the page, in the middle, with the panel of its menu at its left
         game = window.client.game
         LocalBattleTests.once_teams_are_loaded(game)
         self.assertEqual(game.play_mode, '1p')
@@ -599,25 +624,42 @@ class StartTests(LobbyCase):
 
     @quiet
     def test_the_replay_is_shown_on_the_page_of_the_battle_and_its_row_stands_for_it(self):
-        """The replay window is on the page of the battle too.  The row of the navigation for the
-        battle is not on show then: the replay's own row is the one marked, with the cross that
-        closes the replay (a row of the navigation can be closed while it is the one on).  Asked
-        for again while it is on the page, the page is shown; it may be started over an ended
-        battle (not over one that is going on)."""
+        """The row of the replay asks for a file of a replay first (the window of the replay has no menu and no Load: 2026-12-07):
+        the replay window is on the page of the battle then, and plays the file.  The row of the navigation for the battle is not
+        on show then: the replay's own row is the one marked, with the cross that closes the replay (a row of the navigation can be
+        closed while it is the one on).  Asked for again while it is on the page, a file chosen takes the place of what the window
+        showed -- no window is added -- and no file changes nothing.  It may be started over an ended battle (not over one that is
+        going on)."""
         lobby = self.lobby()
         self.assertTrue(lobby.nav_replay.isCheckable())
         self.assertFalse(lobby.nav_replay._shows_cross())               # nothing to close while no replay is on
-        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        with replay_file(None):                                         # no file chosen: nothing is opened
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        self.assertEqual((lobby.battle_window, lobby.windows, lobby.page, lobby.launch_state), (None, [], 'home', 'idle'))
+        snapshots, asked = [replay_snapshot(loser='Satoshi')], []
+        with replay_file(snapshots, asked=asked):
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
         window = lobby.battle_window
         self.assertIsInstance(window, BattleWindow)
+        self.assertEqual(asked, [lobby])                                # the dialog is the lobby's
         self.assertEqual((window.uid, window.online, window.replay_only, window.embedded), (0, False, True, True))
+        self.assertEqual((window._replay_snapshots, window._replay_done, window.log.toPlainText().strip().splitlines()[-1]),
+                         (snapshots, True, 'Round 3'))                 # one snapshot: played at once, and over
+        holder = lobby._windows[0].holder
+        self.assertEqual((holder.panel, holder.minimumWidth()), (None, 1130))     # no menu in a window of the replay
         self.assertEqual((lobby.page, lobby.head.isHidden(), lobby.nav_replay.isChecked(), lobby.nav_replay._shows_cross(),
                           lobby.nav_battle.isHidden(), lobby.btn_start.isEnabled()), ('battle', True, True, True, True, True))
         QTest.mouseClick(lobby.nav_home, Qt.LeftButton)
         self.assertFalse(lobby.nav_replay.isChecked())                  # not the page on: its cross is not on show either
         self.assertFalse(lobby.nav_replay._shows_cross())
-        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)               # back to it: shown, not opened again
+        with replay_file(None):                                         # asked for again, no file chosen: nothing changes
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
         self.assertIs(lobby.battle_window, window)
+        self.assertEqual((lobby.page, lobby.windows), ('home', [window]))     # the lobby was on its own page: it stays there
+        again = [replay_snapshot()]
+        with replay_file(again):                                        # a file chosen: it takes the place of what the window showed
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        self.assertEqual((lobby.battle_window, lobby.windows, window._replay_snapshots), (window, [window], again))
         self.assertEqual(lobby.page, 'battle')
         QTest.mouseClick(lobby.nav_replay, Qt.LeftButton, pos=lobby.nav_replay._cross_room().center())
         self.assertTrue(lobby.isVisible())
@@ -627,8 +669,8 @@ class StartTests(LobbyCase):
 
 class BattleTabsTests(LobbyCase):
     """Several windows on the page of the battle at once, each in a tab of its own (docs/LOBBY.md, section 3):
-    Start opens another one, the strip over the page has a tab for each (on show while there are two or
-    more), a tab shows its window and its cross closes it, a window that waits for the user is marked while
+    Start opens another one, the strip in the lobby's header has a tab for each (on show while there are two
+    or more; where it stands is BattlePageTests), a tab shows its window and its cross closes it, a window that waits for the user is marked while
     another one is on show and the row of the battles counts them.  With real threads: every window here
     waits for its lead once its teams are loaded."""
 
@@ -662,13 +704,20 @@ class BattleTabsTests(LobbyCase):
         self.assertEqual([(tab.isChecked(), tab.waiting) for tab in tabs], [(False, True), (True, False)])
         # the tabs stand side by side in the strip, 4 apart
         self.assertEqual((tabs[1].x(), tabs[1].y(), tabs[1].height()), (tabs[0].width() + 4, tabs[0].y(), tabs[0].height()))
-        # the strip takes 28 of the page, and the window on show still stands whole in the middle: at the
-        # design's size (the main area 1136 x 772) nothing scrolls
-        self.assertEqual((lobby.battle_tabs.isVisible(), lobby.battle_tabs.geometry().getRect(),
-                          lobby.battle_page.geometry().getRect()), (True, (0, 0, 1136, 28), (0, 28, 1136, 744)))
+        # the strip is in the lobby's header, standing on its line and beginning at the main area's left edge: the page of the
+        # battle keeps its whole height (the main area is 1136 x 772)
+        strip_at, main_at = lobby.battle_tabs.mapTo(lobby, QPoint(0, 0)), lobby.main.mapTo(lobby, QPoint(0, 0))
+        self.assertEqual((lobby.battle_tabs.isVisible(), lobby.battle_tabs.parent(), lobby.battle_tabs.height()), (True, lobby.header, 28))
+        self.assertEqual((strip_at.x(), strip_at.y() + 28, main_at.x(), lobby.header.height()), (main_at.x(), 63, main_at.x(), 64))
+        self.assertEqual(lobby.battle_page.geometry().getRect(), (0, 0, 1136, 772))
+        # the window stands at its own size in the middle of its page, with the panel of its menu at its left: at the design's size,
+        # the sidebar unfolded, the page scrolls sideways by the panel's room and not up and down
         self.assertEqual((lobby.battle_page.horizontalScrollBar().maximum(), lobby.battle_page.verticalScrollBar().maximum()),
-                         (0, 0))
-        self.assertEqual(second.geometry().getRect(), (3, 12, 1130, 720))    # in the middle of the page's 1136 x 744
+                         (116, 0))
+        self.assertEqual(second.geometry().getRect(), (116, 21, 1130, 720))    # the page shows 762 of its 772 under its scroll bar
+        panel = lobby._windows[1].holder.panel
+        self.assertEqual((panel.geometry().getRect(), [b.text() for b in panel.buttons() if not b.isHidden()]),
+                         ((6, 414, 110, 116), ['Forfeit', 'Rematch', 'Replay']))
         self.assertEqual((second.isVisible(), first.isVisible()), (True, False))
         # the row of the battles: counted is the one that waits and is not on show; its cross is gone (each
         # tab has one)
@@ -729,7 +778,8 @@ class BattleTabsTests(LobbyCase):
         closes it."""
         lobby = self.lobby()
         battle = self.opened(lobby)
-        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        with replay_file():
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
         replay = lobby.battle_window
         self.settle()
         self.assertEqual((replay.replay_only, lobby.windows, lobby.page), (True, [battle, replay], 'battle'))
@@ -741,7 +791,8 @@ class BattleTabsTests(LobbyCase):
         self.settle()
         self.assertEqual((lobby.battle_window, lobby.nav_battle.isChecked(), lobby.nav_replay.isChecked(),
                           lobby.nav_replay._shows_cross()), (battle, True, False, False))
-        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)            # asked for again: shown, not opened again
+        with replay_file():                                           # asked for again, a file chosen: that window plays it, none is added
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
         self.settle()
         self.assertEqual((lobby.battle_window, lobby.windows), (replay, [battle, replay]))
         QTest.mouseClick(lobby.nav_replay, Qt.LeftButton, pos=lobby.nav_replay._cross_room().center())
@@ -770,6 +821,157 @@ class BattleTabsTests(LobbyCase):
         tabs = self.tabs(lobby)
         self.assertEqual([tab.over for tab in tabs], [True, False])
         self.assertTrue(lobby.btn_start.isEnabled())                 # the page is not kept by a battle that is over
+
+
+class BattlePageTests(LobbyCase):
+    """The page of the battle as the page's is (docs/LOBBY.md, section 3): a battle's window at its own size with the panel of its
+    menu at its left -- the page keeps room for the two and scrolls sideways where the main area is narrower --, a window of the
+    replay without a panel; the strip of the tabs in the lobby's header, standing on its line, from the main area's left edge to
+    before the header's badge, scrolling in itself where the tabs are more than that (the page's app.js fit and place_strip).
+    The windows stand on a client that plays nothing (tests/test_ui_client.py FakeClient): the places are what is asked of here."""
+
+    def opened(self, lobby, **kw):
+        window = BattleWindow(FakeClient(), 1, ask_setup=False, embedded=True, **kw)
+        window.closing.connect(lobby._window_closing)
+        lobby.launch_state = 'in_battle'
+        lobby._open_window(window)
+        self.settle()
+        return window
+
+    @staticmethod
+    def rect(widget):
+        return widget.geometry().getRect()
+
+    def test_a_battle_s_window_stands_whole_with_the_panel_of_its_menu_at_its_left(self):
+        lobby = self.lobby()
+        page = lobby.battle_page
+        first = self.opened(lobby)
+        self.assertEqual(self.rect(page), (0, 0, 1136, 772))          # the page takes the whole main area
+        holder, panel = lobby._windows[0].holder, lobby._windows[0].holder.panel
+        self.assertFalse(lobby.battle_tabs.isVisible())                # one window: no strip
+        self.assertEqual((holder.minimumWidth(), holder.minimumHeight()), (1252, 720))     # 1130 + the panel and its air (122)
+        self.assertEqual((page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum(), page.horizontalScrollBar().value()),
+                         (116, 0, 0))                                 # at the design's size the page scrolls sideways by the panel's room
+        self.assertEqual((self.rect(first), self.rect(panel), first.parent(), panel.parent()), ((116, 21, 1130, 720), (6, 414, 110, 116), holder, holder))
+        self.assertEqual([b.text() for b in panel.buttons() if not b.isHidden()], ['Forfeit', 'Rematch', 'Replay'])
+        # flush with the window's left edge, 6 of air outside it, its middle level with the middle of the first row of the moves
+        self.assertEqual((first.x() - panel.geometry().right() - 1, panel.x(), panel.y() + panel.height() // 2 - first.y()), (0, 6, 451))
+        lobby.set_collapsed(True)
+        self.settle()
+        self.assertEqual((lobby.main.width(), page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum()), (1320, 0, 0))
+        self.assertEqual((self.rect(first), self.rect(panel)), ((150, 26, 1130, 720), (40, 419, 110, 116)))   # the two in the middle of the wider page
+        lobby.set_collapsed(False)
+        self.settle()
+        self.assertEqual((self.rect(first), page.horizontalScrollBar().maximum()), ((116, 21, 1130, 720), 116))
+
+    def test_the_strip_of_the_tabs_is_in_the_header_on_its_line(self):
+        lobby = self.lobby()
+        self.opened(lobby)
+        self.opened(lobby)
+        strip, header = lobby.battle_tabs, lobby.header
+        tabs = [opened.tab for opened in lobby._windows]
+        self.assertEqual((strip.isVisible(), strip.parent(), strip.y(), strip.height()), (True, header, header.height() - 1 - 28, 28))
+        self.assertEqual(tabs[0].pos(), QPoint(0, 0))                  # the strip begins where its first tab does
+        self.assertEqual(strip.mapTo(lobby, QPoint(0, 0)).x(), lobby.main.mapTo(lobby, QPoint(0, 0)).x())     # at the main area's left edge
+        badge_left = lobby.header_badge.mapTo(lobby, QPoint(0, 0)).x()
+        self.assertEqual((badge_left - strip.x() - 20, strip.x() + strip.width() <= badge_left - 20), (978, True))
+        self.assertEqual(self.rect(lobby.battle_page), (0, 0, 1136, 772))   # the strip takes nothing from the page of the battle
+        self.assertEqual([t._text for t in tabs], ['对战 1', '对战 2'])
+        self.assertEqual(tabs[1].pos(), QPoint(tabs[0].width() + 4, 0))
+        self.assertEqual((strip.width(), lobby.tab_row.width(), tabs[-1].geometry().right() + 1, strip.horizontalScrollBar().maximum()),
+                         (tabs[0].width() + 4 + tabs[1].width(), tabs[0].width() + 4 + tabs[1].width(),
+                          tabs[0].width() + 4 + tabs[1].width(), 0))   # as long as its tabs: nothing to scroll
+        lobby.set_collapsed(True)                                     # the sidebar folded: the main area begins further left than
+        self.settle()                                                 # the name of the app ends: 24 after it
+        self.assertEqual(strip.x(), max(104, lobby.brand.geometry().right() + 1 + 24))
+        lobby.set_collapsed(False)
+        self.settle()
+        self.assertEqual(strip.x(), lobby.main.mapTo(lobby, QPoint(0, 0)).x())
+
+    def test_more_tabs_than_room_scroll_in_the_strip_and_the_wheel_scrolls_it(self):
+        lobby = self.lobby()
+        while len(lobby.windows) < 16:
+            self.opened(lobby)
+        strip = lobby.battle_tabs
+        tabs = [opened.tab for opened in lobby._windows]
+        need = tabs[-1].geometry().right() + 1
+        badge_left = lobby.header_badge.mapTo(lobby, QPoint(0, 0)).x()
+        self.assertEqual((strip.width(), strip.horizontalScrollBar().maximum(), strip.horizontalScrollBarPolicy(), strip.horizontalScrollBar().isVisible()),
+                         (badge_left - strip.x() - 20, need - (badge_left - strip.x() - 20), Qt.ScrollBarAlwaysOff, False))
+        self.assertTrue(all(t.width() == t.sizeHint().width() for t in tabs))      # the tabs keep their width
+        bar, was = strip.horizontalScrollBar(), strip.horizontalScrollBar().value()
+        self.settle()
+        self.assertEqual(bar.value(), was)                            # nothing moved it by itself
+        inside = strip.viewport().mapToGlobal(QPoint(10, 10))
+        for dy, want in ((-120, was + 120), (120, was)):              # the wheel down: to the right; up: back
+            # the wheel reaches a scroll area through its viewport, as the pointer's does
+            QApplication.sendEvent(strip.viewport(), QWheelEvent(QPoint(10, 10), inside, QPoint(0, 0), QPoint(0, dy), Qt.NoButton,
+                                                                 Qt.NoModifier, Qt.ScrollUpdate, False))
+            self.assertEqual(bar.value(), want)
+
+    def test_the_page_does_not_go_to_its_right_end_for_the_focus(self):
+        """Qt's scroll area makes visible, with 50 px of margin round it, the widget that gets the focus along the chain
+        (``QScrollArea::focusNextPrevChild``).  With the panel's room the page is wider than what it shows, and when an action is sent
+        the focus walks the slots (each is disabled while the one before it had the focus): it reached the last slot, at the window's
+        right edge, and the page went to its right end -- the panel out of view, in every battle once its lead was chosen (found in a
+        real battle, 2026-12-07).  The page is not moved to the right for the focus: where the player left it, it stays; to the left, up
+        and down it follows the focus as Qt's does."""
+        from lib.const import Signal
+        lobby = self.lobby()
+        page, focus = lobby.battle_page, self.app.focusWidget
+        window = self.opened(lobby)
+        across, down = page.horizontalScrollBar(), page.verticalScrollBar()
+        self.assertEqual((across.maximum(), across.value()), (116, 0))
+        window.update(_state(), Signal.Switch)                       # a switch is asked for: the slots are to be pressed
+        window.pkm_switch[3].setFocus()
+        window.disable_buttons()                                     # as send_action does: the slots are disabled in order, the focus walking them
+        self.assertEqual((focus(), across.value()), (window.fx.anim_box, 0))   # the focus got round to the first button to be pressed; the page did not move
+
+        def tab_until(widget, back=False):
+            """Tab (Shift+Tab when ``back``) from where the focus is until it is ``widget``: whether it got there in sixteen."""
+            for _ in range(16):
+                QTest.keyClick(focus(), Qt.Key_Backtab if back else Qt.Key_Tab, Qt.ShiftModifier if back else Qt.NoModifier)
+                if focus() is widget:
+                    return True
+            return False
+
+        # Tab from the three buttons of the animations goes out into the lobby's sidebar and comes back to the panel (Forfeit) and
+        # the log, at the window's right edge: 50 px beyond it is past what the page shows -- the page does not go to the right for it
+        surrender = [button for button in lobby._windows[0].holder.panel.buttons() if button.objectName() == 'SurrenderBtn'][0]
+        self.assertIs(focus(), window.fx.anim_box)
+        self.assertTrue(tab_until(surrender))
+        self.assertTrue(tab_until(window.log))
+        self.assertEqual((across.value(), down.value()), (0, 0))
+        # scrolled to its right end by hand, then Shift+Tab from the log back to Forfeit, at the left: the page comes back for it
+        # (Qt's own rule, kept: it applies where the focus sets out inside the page)
+        across.setValue(across.maximum())
+        self.assertTrue(tab_until(surrender, back=True))
+        self.assertEqual((focus(), across.value()), (surrender, 0))
+        # the least size of the lobby: the page scrolls up and down too.  A switch asked for, Shift+Tab from the last slot to the one
+        # before it -- low in the window, and its 50 px of margin past what the page shows sideways: it is brought in up and down, as
+        # Qt does; sideways the page stays where it was
+        lobby.resize(1024, 640)
+        self.settle()
+        window.update(_state(), Signal.Switch)
+        self.assertEqual((across.maximum(), down.maximum(), across.value()), (542, 218, 0))
+        window.pkm_switch[5].setFocus()
+        self.assertTrue(tab_until(window.pkm_switch[4], back=True))
+        top = window.pkm_switch[4].mapTo(page.widget(), QPoint(0, 0)).y()
+        self.assertEqual((across.value(), down.value()),
+                         (0, min(down.maximum(), top + window.pkm_switch[4].height() + 50 - page.viewport().height() + 1)))   # as far as it goes
+
+    def test_a_window_of_the_replay_has_no_panel_and_the_file_is_asked_for_first(self):
+        lobby = self.lobby()
+        self.opened(lobby)
+        with replay_file(None):
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        self.assertEqual(len(lobby.windows), 1)                       # no file chosen: no window of the replay
+        with replay_file():
+            QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        replay = lobby.battle_window
+        self.assertEqual((replay.replay_only, len(lobby.windows), lobby._windows[-1].holder.panel, lobby._windows[-1].holder.minimumWidth()),
+                         (True, 2, None, 1130))
+        self.assertEqual([t._text for t in (lobby._windows[0].tab, lobby._windows[1].tab)], ['对战 1', '回放'])
 
 
 class OnlineTests(LobbyCase):
@@ -860,7 +1062,10 @@ class OnlineTests(LobbyCase):
         self.assertEqual((client.team_wire_payload, client.username, client.password),
                          (team.to_wire(), 'alice', 'pw'))
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.page), ('in_battle', True, 'battle'))
-        # the Connect button is in the drawer of the battle menu (not on show until the menu is)
+        # the Connect button is the first of the panel of the menu the lobby made beside the window, always on show
+        panel = lobby._windows[0].holder.panel
+        self.assertEqual([b.objectName() for b in panel.buttons()], ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn'])
+        self.assertEqual((panel.height(), all(b.isVisible() for b in panel.buttons())), (150, True))
         self.assertEqual((window.connect_button.text(), window.connect_button.isEnabled(), window.connect_button.isHidden()),
                          ('Connecting...', False, False))
         self.assertTrue(_until(lambda: 'Connection refused' in window.log.toPlainText(), 10, self.app.processEvents))

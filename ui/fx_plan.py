@@ -32,8 +32,9 @@ SENDOUT, WITHDRAW, FAINT, HIT = beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beat
 OTHER = 0.25                       # OWN_SECONDS[None]: a step the catalog has no clip for
 HIT_AT = 0.2                       # fx:hit lands this many seconds after it starts
 # A Pokémon is shown SPRITE_SCALE times as big as its pixels, and where its zone has not the room for that, as
-# big as ZONE_SHARE of its zone lets it (90 % of 2, the user found the Pokémon a little big at 2)
-SPRITE_SCALE = 1.8
+# big as ZONE_SHARE of its zone lets it (ZONE_SHARE of 2, the user found the Pokémon a little big at 2; at 1.8
+# still: 90 % of that, and of 1.62 since 2026-12-06)
+SPRITE_SCALE = 1.62
 ZONE_SHARE = 0.9
 EFFECT_SCALE = 1.4                 # the pictures of a clip are this multiple of their pixels
 CLIPS_KEPT = 48                    # the clips kept in memory
@@ -51,17 +52,33 @@ PRIORITY, FOCUS = 25, 26           # a cel's focus: 1 the target, 2 the user, 3 
 MY_Z, FOE_Z = 50, 45               # the player's Pokémon is drawn over the opponent's
 FIELD_W, FIELD_H = 600, 370        # the backdrop's box in the window
 BLEED = 12                         # the stage is this much larger than the backdrop on every side
-# where the sprites, the names, the badges and the HP bars stand with the animations off and on (the web's
-# client.css: #myPivot, #foePivot, [data-fx="on"]): left, top, width, height
-ZONES = {'off': {'my': (100, 130, 250, 250), 'foe': (370, 10, 250, 250)},
-         'on': {'my': (62, 148, 296, 234), 'foe': (318, 0, 206, 288)}}
-PLATES = {'off': {'my': {'badges': (90, 138), 'caption': (90, 160), 'hp': (90, 180)},
-                  'foe': {'badges': (350, 18), 'caption': (350, 40), 'hp': (350, 60)}},
-          'on': {'my': {'badges': (366, 296), 'caption': (366, 318), 'hp': (366, 340)},
-                 'foe': {'badges': (72, 96), 'caption': (72, 118), 'hp': (72, 140)}}}
-# where the badges of a Pokémon on the field start and how wide they may grow (ClientUI._anchors of the page)
-ANCHORS = {'off': {'my': (90, 250, None), 'foe': (350, 224, 518)},
-           'on': {'my': (366, 224, 518), 'foe': (72, 232, 304)}}
+# where the backdrop's box stands in the window: the field is 12 px under the window's top, as the log is on
+# the right (Client_UI.init_ui; the web's client.css .field-backdrop)
+FIELD_AT = (0, 12)
+# where the sprites stand with the animations off and on (the web's client.css: #myPivot, #foePivot,
+# [data-fx="on"]), in the window's coordinates: left, top, width, height.  On, the player's zone is where the
+# plates over its Pokémon start at the round badge's left edge (72), 232 wide and no wider (the user's words of
+# 2026-12-06 and 2026-12-07).
+ZONES = {'off': {'my': (100, 142, 250, 250), 'foe': (370, 22, 250, 250)},
+         'on': {'my': (43, 160, 232, 234), 'foe': (326, 69, 206, 226)}}
+# where the plates of a Pokémon on the field stand (its badges, its name, its HP bar: left, top).  While the
+# battle is animated they stand right over what is drawn of it (plate_tops, once its sprite is read: the tops
+# here are where client.css has them until then); the player's start at the round badge's left edge in both.
+PLATES = {'off': {'my': {'badges': (72, 150), 'caption': (72, 172), 'hp': (72, 192)},
+                  'foe': {'badges': (350, 30), 'caption': (350, 52), 'hp': (350, 72)}},
+          'on': {'my': {'badges': (72, 143), 'caption': (72, 165), 'hp': (72, 187)},
+                 'foe': {'badges': (354, 37), 'caption': (354, 59), 'hp': (354, 81)}}}
+# where the badges of a Pokémon on the field start, how wide they may grow, and where they must end
+# (ClientUI._anchors of the page): the foe's long row never covers the round badge (which ends at 272) with
+# the animations off, and never reaches the three buttons at the field's top right (from 464) while they are on
+ANCHORS = {'off': {'my': (72, 250, None), 'foe': (350, 182, 458)},
+           'on': {'my': (72, 150, 222), 'foe': (354, 150, 458)}}
+# What stands over a Pokémon on the field -- its badges, its name, its HP bar -- is put right over what is
+# drawn of it: the HP bar (PLATE_BAR high) PLATE_GAP over its top, the name and the badges a row over the HP
+# bar each (PLATE_STEP), all three going down together where the badges would stand over the top of the field
+# (their top never under PLATE_TOP: the name tag so never comes higher than 43 in the window, clear of the
+# three buttons of the animations, 17 to 39).  The numbers are the style's (the web's client.css).
+PLATE_GAP, PLATE_BAR, PLATE_STEP, PLATE_TOP = 10, 16, 22, 7
 
 
 def js_round(x):
@@ -231,6 +248,29 @@ def fit(zone_w, zone_h, w, h):
     """How big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not
     fit in the part of the zone a Pokémon takes up at most (ZONE_SHARE)."""
     return min(SPRITE_SCALE, ZONE_SHARE * zone_w / max(w, 1), ZONE_SHARE * zone_h / max(h, 1))
+
+
+def plate_tops(top):
+    """Where the plates of a Pokémon stand whose top-most drawn pixel is ``top`` pixels under the field's top:
+    the tops of its badges, its name and its HP bar, in the field's own coordinates (the page's plateTops)."""
+    hp = top - PLATE_GAP - PLATE_BAR
+    shift = max(0, PLATE_TOP - (hp - 2 * PLATE_STEP))
+    return (hp - 2 * PLATE_STEP + shift, hp - PLATE_STEP + shift, hp + shift)
+
+
+def ink_top(w, h, frames):
+    """The first row any frame of a sprite (``w x h`` pixels, RGBA, a ``bytes`` a frame) draws on: many have
+    empty rows over the Pokémon (a bird in flight: 60 of its 190), and what stands over a Pokémon is placed
+    from what is drawn.  ``h`` where a frame draws nothing (the page's inkTop)."""
+    top = h
+    for data in frames:
+        for y in range(top):
+            if any(data[y * w * 4 + 3:(y * w + w) * 4:4]):
+                top = y
+                break
+        if top <= 0:
+            break
+    return top
 
 
 class Mapping(object):

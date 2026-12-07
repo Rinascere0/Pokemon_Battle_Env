@@ -1,17 +1,21 @@
 # -*- coding: utf-8 -*-
-"""Regression tests for the client UI state machine (offscreen, no display needed).
+"""Tests of the desktop battle window (``main/client_ui.py``, ``ui/battle_widgets.py``), offscreen.
 
 Covers three P0 fixes from docs/plans/UI_UX_REVIEW.md:
   * online Rematch clears the finished battle (log + replay snapshots),
   * the Connect button shows a pending state and recovers on error,
-  * Load replay is refused while a live battle is in progress.
-Plus the bundled-icon auto-extraction helper.
+  * the setup dialog is asked before a local battle and a cancelled one closes the window.
+Plus the bundled-icon auto-extraction helper; the way to a file of a replay since the window's menu lost its Load
+(``ask_replay_file``, ``open_replay``); the name tag of a Pokémon on the field in two parts; where the window opens
+(in a frame with the panel of its menu); and the window's layout, read from the page's style sheet.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
 import contextlib
 import io
 import os
+import pickle
+import re
 import tempfile
 import time
 import unittest
@@ -20,11 +24,10 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QEvent, QObject, pyqtSignal, qInstallMessageHandler, Qt
-from PyQt5.QtGui import QFont, QFontMetrics
+from PyQt5.QtCore import QObject, QPoint, QSize, pyqtSignal, qInstallMessageHandler
+from PyQt5.QtGui import QFontMetrics, QIcon, QImage
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
+from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QFrame, QMessageBox
 
 from lib import const
 from lib.const import Signal, ActionType
@@ -157,22 +160,6 @@ class ClientUIStateTests(unittest.TestCase):
         self.assertEqual(ui.connect_button.text(), 'Connect')
         self.assertTrue(ui.connect_button.isEnabled())
 
-    def test_load_replay_blocked_during_live_battle(self):
-        ui = _make_ui()
-        ui._battle_started = True
-        ui._battle_over = False
-        self.assertFalse(ui._load_replay_allowed())
-        warnings = []
-        with patch.object(QMessageBox, 'warning',
-                          staticmethod(lambda *a, **k: warnings.append(a))), \
-                patch.object(QFileDialog, 'getOpenFileName',
-                             staticmethod(lambda *a, **k: self.fail('file dialog opened'))):
-            ui.on_load_replay_clicked()
-        self.assertEqual(len(warnings), 1)
-        # Once the battle is over, loading is allowed again.
-        ui._battle_over = True
-        self.assertTrue(ui._load_replay_allowed())
-
     def test_flush_resets_battle_flags(self):
         ui = _make_ui()
         ui._battle_started = True
@@ -180,8 +167,55 @@ class ClientUIStateTests(unittest.TestCase):
         ui.flush_ui()
         self.assertFalse(ui._battle_started)
         self.assertFalse(ui._battle_over)
-        # Not connected and not started -> loading allowed.
-        self.assertTrue(ui._load_replay_allowed())
+
+    def test_a_replay_file_opens_in_the_window_and_plays_it_from_its_start(self):
+        """``open_replay`` is what the lobby's row of the replay and the terminal's menu 3 hand the window (``ask_replay_file``
+        asked for the file and read it): the file takes the place of what the window showed -- the battle before, a file before --
+        and plays from its start.  The window's menu has no Load any more (2026-12-07)."""
+        from tests.test_ui_status import _state
+        state = _state()
+        state['my_team']['pkms'][0].update(alive=True, hp_perc=1.0)
+        ui = _make_ui()
+        self.addCleanup(ui._cancel_replay)
+        ui._replay_snapshots = [{'state': {}, 'log': 'old', 'action_required': None}]
+        ui.log.append('old battle line')
+        snaps = [{'state': state, 'log': 'Round 1', 'action_required': None}]
+        ui.open_replay('a_replay.pkl', snaps)
+        self.assertEqual(ui._replay_snapshots, snaps)
+        self.assertIsNot(ui._replay_snapshots[0], snaps[0])            # the window's own copy of the file
+        self.assertTrue(ui._replay_auto_saved)
+        self.assertEqual(ui.log.toPlainText().strip().splitlines()[-1], 'Round 1')   # the battle before is gone
+        self.assertNotIn('old battle line', ui.log.toPlainText())
+        self.assertEqual((ui._replay_done, ui._replay_active), (True, False))      # one snapshot: played at once, and over
+        self.assertEqual((ui.rematch_button.isEnabled(), ui.replay_button.isEnabled(), ui.surrender_button.isEnabled()),
+                         (True, True, False))
+        self.assertFalse(ui.mega.isEnabled() or ui.z_move.isEnabled() or ui.mega.isChecked() or ui.z_move.isChecked())
+
+    def test_the_way_to_a_replay_file_says_why_a_file_is_none(self):
+        """``ask_replay_file``: a file of a replay is asked for under 'Open battle replay' (*.pkl) and read.  None chosen, one that
+        cannot be read, one that is no replay: ``(None, None)`` -- and why, under 'Open replay'."""
+        self.assertEqual([client_ui.valid_replay_snapshots(data) for data in (None, [], [1], [{'state': {}}], [{'log': 'x'}])],
+                         [False, False, False, True, False])
+        asked, said = [], []
+        with tempfile.TemporaryDirectory() as tmp:
+            no_replay, good, unreadable = (os.path.join(tmp, name) for name in ('no.pkl', 'good.pkl', 'broken.pkl'))
+            with open(no_replay, 'wb') as f:
+                pickle.dump([{'no_state': 1}], f)
+            with open(good, 'wb') as f:
+                pickle.dump([{'state': {}}], f)
+            with open(unreadable, 'wb') as f:
+                f.write(b'not a pickle at all')
+            for chosen, want, why in (('', ''), (None, None), None), ((no_replay, ''), (None, None), 'Invalid replay file'), \
+                                    ((unreadable, ''), (None, None), 'Could not read file'), ((good, ''), ('good.pkl', [{'state': {}}]), None):
+                with patch.object(QFileDialog, 'getOpenFileName', staticmethod(lambda *a, **k: asked.append(a) or chosen)), \
+                        patch.object(QMessageBox, 'critical', staticmethod(lambda *a, **k: said.append(a[1:]))):
+                    self.assertEqual(client_ui.ask_replay_file(None), want, chosen[0])
+                self.assertEqual((asked[-1][1], asked[-1][3]), ('Open battle replay', 'Pokemon battle replay (*.pkl);;All files (*)'))
+                if why is None:
+                    self.assertEqual(said, [], chosen[0])
+                else:
+                    self.assertEqual((len(said), said[0][0], said[0][1].startswith(why)), (1, 'Open replay', True), chosen[0])
+                said.clear()
 
 
 class BattleSetupFlowTests(unittest.TestCase):
@@ -391,23 +425,33 @@ class FieldCaptionTests(unittest.TestCase):
         ui.update(st, Signal.Move)
         return ui.myPivotCaption
 
-    def test_a_short_name_is_shown_in_full(self):
+    def test_a_short_name_is_shown_in_full_with_gender_and_level_at_the_right(self):
+        """The tag is in two parts, as the page's is: the name at the tag's left edge, what follows it -- the gender sign and
+        the level -- at its right edge, without the space the tooltip has before them."""
         cap = self._caption('Mew', 'F')
-        self.assertEqual(cap.text(), 'Mew ♀ ' + self.LEVEL)
-        self.assertEqual(cap.toolTip(), cap.text())
+        self.assertEqual((cap.text(), cap._rest.text(), cap._rest.isVisible()), ('Mew', '♀ ' + self.LEVEL, True))
+        self.assertEqual((cap._rest.objectName(), cap._rest.parent(), cap._rest.geometry().getRect()), ('FieldPkmRest', cap, (11, 3, 132, 12)))
+        self.assertEqual(cap.toolTip(), 'Mew ♀ ' + self.LEVEL)
 
-    def test_a_long_name_fits_the_tag_and_keeps_gender_and_level(self):
+    def test_a_long_name_gives_way_and_gender_and_level_stay(self):
         cap = self._caption('Landorus-Therian', 'F')
-        full = 'Landorus-Therian ♀ ' + self.LEVEL
-        fm = QFontMetrics(cap.font())
-        room = cap.width() - 16                          # the tag style's padding and border
-        self.assertLessEqual(fm.boundingRect(cap.text()).width(), room, cap.text())
-        if fm.boundingRect(full).width() <= room:
-            self.assertEqual(cap.text(), full)           # it fits on this machine
-        else:
-            self.assertTrue(cap.text().endswith('♀ ' + self.LEVEL), cap.text())
-            self.assertIn('…', cap.text())
-        self.assertEqual(cap.toolTip(), full)
+        full, rest = 'Landorus-Therian ♀ ' + self.LEVEL, '♀ ' + self.LEVEL
+        self.assertEqual((cap._rest.text(), cap.toolTip()), (rest, full))
+        shown = cap.text()
+        # the two side by side: the name's width, the 4 between, and the rest's, within the tag's room (150 less its padding and border)
+        self.assertLessEqual(QFontMetrics(cap.font()).boundingRect(shown).width() + 4
+                             + QFontMetrics(cap._rest.font()).boundingRect(rest).width(), cap.width() - 14)
+        if shown != 'Landorus-Therian':                              # elided where the two do not fit side by side
+            self.assertTrue(shown.endswith('…'), shown)
+            self.assertTrue('Landorus-Therian'.startswith(shown[:-1]), shown)
+        # nothing shown: the tag is off, and its second part with it
+        from tests.test_ui_status import _state
+        ui = _make_ui()
+        state = _state()
+        state['foe_team']['pivot'] = -1                      # the other side's Pokémon fainted, the next one not chosen yet
+        ui.update(state, Signal.Switch)
+        cap = ui.foePivotCaption
+        self.assertEqual((cap.text(), cap._rest.text(), cap._rest.isVisible(), cap.toolTip()), ('', '', False, ''))
 
 
 class IconExtractionTests(unittest.TestCase):
@@ -484,34 +528,62 @@ class BackdropTests(unittest.TestCase):
 
 
 class WindowPlacementTests(unittest.TestCase):
-    """Where the battle window opens on the screen (UI_UX_REVIEW.md, item 15)."""
+    """Where the battle window opens on the screen (UI_UX_REVIEW.md, item 15), in the frame that holds it and the panel
+    of its menu (``ui/battle_widgets.py``)."""
 
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_the_window_opens_in_the_middle_of_the_screen(self):
-        ui = _make_ui()
+    def test_the_window_opens_in_the_middle_of_the_screen_with_the_panel_beside_it(self):
+        ui = _make_ui()                               # online: the panel has four buttons
+        frame = ui._frame
+        self.addCleanup(ui.close)
+        self.addCleanup(self.app.processEvents)
         screen = QApplication.primaryScreen()
-        self.assertEqual(ui.pos(), screen.availableGeometry().center() - ui.rect().center())
-        self.assertEqual(ui.size(), ui.minimumSize())        # it is still a fixed-size window
+        self.assertEqual(frame.pos(), screen.availableGeometry().center() - frame.rect().center())
+        self.assertEqual((frame.size(), ui.size(), ui.minimumSize(), ui.pos()), (QSize(1252, 720), QSize(1130, 720), QSize(1130, 720), QPoint(116, 0)))
+        self.assertEqual((frame.isVisible(), ui.isVisible()), (True, True))      # it is still a fixed-size window
+
+
+def _page_rules():
+    """``web/client.css`` without its comments, rule by rule: selector -> what it says (of two rules of one selector the later wins)."""
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web', 'client.css'), encoding='utf-8') as f:
+        css = re.sub(r'/\*.*?\*/', '', f.read(), flags=re.S)
+    rules = {}
+    for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css):
+        said = dict(re.findall(r'([-a-z]+)\s*:\s*([^;]+);', body))
+        for one in selector.split(','):
+            rules.setdefault(one.strip(), {}).update(said)
+    return rules
+
+
+def _page_box(rules, where, size=None):
+    """``(x, y, width, height)`` the page's style sheet gives an element of its window: the rule ``where`` (where it stands) over
+    the rule ``size`` (how big it is; the same rule unless said); whole pixels, as the window's are."""
+    said = dict(rules[size or where], **rules[where])
+    return tuple(round(float(said[key].rstrip('px'))) for key in ('left', 'top', 'width', 'height'))
 
 
 class BattleControlsTests(unittest.TestCase):
-    """How the battle window is laid out since its menu went into a drawer at the right edge
-    (ui/battle_widgets.py): the moves fill the lower left, one row is under them, and the drawer shows the
-    menu when the pointer is on its tab and keeps it there while the tab is clicked.  The animation buttons
-    alone are in tests/test_ui_fx.py."""
+    """How the battle window is laid out, as the page's is (``web/client.css``; the places are read from that style sheet here):
+    the field and the right column 12 under the window's top, two rows of moves under the field with the two powers in a column
+    at their left, the row of switches under them with a Poké Ball at its left, the three buttons of the animations at the
+    field's top right.  The menu of the battle is a panel beside the window, always on show (``ui/battle_widgets.py``): a window
+    of its own is shown in a frame with it (``python run.py --menu``), a window of the lobby's page has none and the lobby makes
+    it, and a window of the replay has no menu -- the lobby's row of the replay asks for the file (2026-12-07; there was a drawer
+    at the window's right edge with a tab, and a Load).  What the animation buttons do is in tests/test_ui_fx.py; where the plates
+    of the field stand in tests/test_ui_status.py and tests/test_ui_fx.py."""
 
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def _window(self, online=True):
+    def _window(self, online=True, **kw):
         # ask_setup=False: a window against the computer asks for its set-up otherwise, and that is the real
         # dialog (it keeps its choice where the player's own is); the places asked of here need none
         with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
-            ui = Client_UI(FakeClient(), 0, online=online, ask_setup=False)
+            ui = Client_UI(FakeClient(), 0, online=online, ask_setup=False, **kw)
         self.addCleanup(ui.close)
         self.addCleanup(self.app.processEvents)
         return ui
@@ -520,77 +592,202 @@ class BattleControlsTests(unittest.TestCase):
     def _rects(widgets):
         return [widget.geometry().getRect() for widget in widgets]
 
-    def _pointer(self, drawer, on):
-        """The pointer comes onto the drawer's tab, or leaves the drawer: Qt tells it to every widget from
-        the one under the pointer up to where the pointer came from or goes."""
-        for widget in (drawer, drawer.handle):
-            QApplication.sendEvent(widget, QEvent(QEvent.Enter if on else QEvent.Leave))
+    def test_the_window_is_laid_out_as_the_page_s_style_sheet_says(self):
+        """Every part of the window that stands still is where ``web/client.css`` puts it in the page's window (1130 x 720)."""
+        rules, ui = _page_rules(), self._window(online=False)
+        parts = [(getattr(ui, name), where, size) for name, where, size in (
+            ('bg', '.field-backdrop', None), ('left_margin', '#left_margin', '.side-vignette'),
+            ('right_margin', '#right_margin', '.side-vignette'), ('log', '.battle-log', None), ('cond_panel', '.cond-panel', None),
+            ('round_label', '.round-badge', None), ('prompt_label', '.turn-prompt', None),
+            ('mega', '#mega', '.power'), ('z_move', '#z_move', '.power'), ('switch_label', '.slot-label', None))]
+        parts += [(move, '#move_%d' % i, '.move') for i, move in enumerate(ui.moves)]
+        parts += [(slot, '#pkm_switch_%d' % i, '.slot') for i, slot in enumerate(ui.pkm_switch)]
+        parts += [(thumb, '#mypkm_mini_%d' % i, '.pkm-thumb') for i, thumb in enumerate(ui.mypkm_mini)]
+        parts += [(thumb, '#foepkm_mini_%d' % i, '.pkm-thumb') for i, thumb in enumerate(ui.foepkm_mini)]
+        for widget, where, size in parts:
+            self.assertEqual(widget.geometry().getRect(), _page_box(rules, where, size), where)
+        # the three buttons of the animations (ui/fx_player.py): a row where .fx-toggles is, each .fx-button, the strip's gap apart
+        x, y, _, _ = _page_box(rules, '.fx-toggles')
+        side = round(float(rules['.fx-button']['width'].rstrip('px')))
+        gap = round(float(rules['.fx-toggles']['gap'].rstrip('px')))
+        self.assertEqual(self._rects((ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box)),
+                         [(x + i * (side + gap), y, side, side) for i in range(3)])
+        self.assertFalse(hasattr(ui, 'drawer') or hasattr(ui, 'load_replay_button'))       # no drawer, no Load
 
-    def test_the_moves_fill_the_lower_left_and_one_row_is_under_them(self):
-        """The moves are two columns as wide as the field above them (the column of buttons that stood at
-        the left of the window is in the drawer now); under them Mega and Z-Move at the left and the three
-        icon buttons at the right end of the row; the row of switches under that."""
+    def test_the_label_of_the_slots_is_a_poke_ball_and_says_nothing(self):
+        """At the left of the row of switches, in the column of the powers and as high as a slot: a drawn Poké Ball, 32 pixels,
+        with no box of its own and no word; its tooltip names the row (the page's #switch_label)."""
         ui = self._window(online=False)
-        self.assertEqual(self._rects(ui.moves), [(10, 382, 289, 98), (311, 382, 289, 98), (10, 490, 289, 98), (311, 490, 289, 98)])
-        last = ui.moves[3].geometry()
-        self.assertEqual(last.right(), ui.bg.geometry().right())           # as wide as the field above them
-        self.assertEqual([(ui.mega.x(), ui.mega.y()), (ui.z_move.x(), ui.z_move.y())], [(16, 598), (126, 598)])
-        buttons = (ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box)
-        self.assertEqual(self._rects(buttons), [(510, 598, 26, 26), (542, 598, 26, 26), (574, 598, 26, 26)])
-        self.assertEqual(buttons[2].geometry().right(), last.right())      # the row ends with the moves
-        self.assertEqual((ui.label.objectName(), self._rects((ui.label, ui.pkm_switch[0]))), ('SwitchTitle', [(18, 636, 96, 44), (108, 632, 156, 62)]))
+        label = ui.switch_label
+        self.assertEqual((label.objectName(), label.geometry().getRect(), label.text(), label.toolTip()),
+                         ('SwitchLabel', (10, 644, 52, 62), '', 'Switch'))
+        pixmap = label.pixmap()
+        self.assertFalse(pixmap.isNull())
+        self.assertEqual((round(pixmap.width() / pixmap.devicePixelRatio()), round(pixmap.height() / pixmap.devicePixelRatio())), (32, 32))
+        self.assertEqual((label.frameShape(), label.autoFillBackground()), (QFrame.NoFrame, False))
+        self.assertNotIn('SwitchLabel', ui.styleSheet())
+        self.assertFalse(hasattr(ui, 'label'))                      # the SWITCH caption is gone with it
 
-    def test_the_switch_title_is_written_in_the_font_of_the_window(self):
-        """SWITCH is a small letter-spaced caption in the window's own font, as its other captions are (it
-        was in a display face of its own)."""
+    def test_the_powers_are_two_upright_buttons_with_the_marks_in_them(self):
+        """Mega and Z-Move: two buttons in a column at the left of the moves, one to a row and as high as it, with the mark of the
+        power in each (the assets' powers/mega.png, 38 x 38; z.png, 40 x 50) and no word; grey where a power cannot be used now,
+        its mark faint (45 % of its opacity and 30 % of its colour, as the page has it)."""
         ui = self._window(online=False)
-        font = ui.label.font()
-        self.assertEqual(ui.label.text(), 'SWITCH')
-        self.assertEqual((font.family(), font.pointSize(), font.weight(), font.letterSpacingType()),
-                         (client_ui._ui_font_family(), 10, QFont.Bold, QFont.AbsoluteSpacing))
-        self.assertAlmostEqual(font.letterSpacing(), 1.4, places=1)
+        mega, z = ui.mega, ui.z_move
+        self.assertEqual([(b.objectName(), b.geometry().getRect(), b.isCheckable(), b.text(), b.isChecked(), b.isEnabled()) for b in (mega, z)],
+                         [('MegaBtn', (10, 394, 52, 114), True, '', False, False), ('ZMoveBtn', (10, 518, 52, 114), True, '', False, False)])
+        self.assertEqual([(b.iconSize().width(), b.iconSize().height(), b.icon().isNull(), b.property('noMark')) for b in (mega, z)],
+                         [(38, 38, False, None), (40, 50, False, None)])
+        self.assertEqual((mega.toolTip(), z.toolTip()), ('Mega Evolution: cannot be used now.', 'Z-Move: cannot be used now.'))
+        for button in (mega, z):
+            normal = button.icon().pixmap(button.iconSize(), QIcon.Normal).toImage().convertToFormat(QImage.Format_ARGB32)
+            faint = button.icon().pixmap(button.iconSize(), QIcon.Disabled).toImage().convertToFormat(QImage.Format_ARGB32)
+            solid = [(x, y) for x in range(normal.width()) for y in range(normal.height()) if normal.pixelColor(x, y).alpha() == 255]
+            self.assertTrue(solid)
+            self.assertTrue(all(abs(faint.pixelColor(x, y).alpha() - 0.45 * 255) <= 1 for x, y in solid))
 
-    def test_the_menu_of_the_battle_is_in_a_drawer_at_the_right_edge(self):
-        ui = self._window()                              # online: Connect is the first of the five buttons
-        drawer, log = ui.drawer, ui.log
-        self.assertEqual([button.objectName() for button in drawer.buttons()],
-                         ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn', 'LoadReplayBtn'])
-        whole, tab = (612, 12, 506, 524), (1112, 316, 18, 88)
-        # shut: the tab alone, upright in the middle of the right edge; the buttons out of sight
-        self.assertEqual((drawer.geometry().getRect(), drawer.shown, drawer.pinned, drawer.panel.isHidden()), (tab, False, False, True))
-        self.assertEqual([button.isVisible() for button in drawer.buttons()], [False] * 5)
-        self.assertEqual(log.geometry().getRect(), whole)
-        # the pointer on the tab: the menu lies over the right part of the log; nothing gives way
-        self._pointer(drawer, True)
-        self.assertEqual((drawer.shown, drawer.geometry().getRect(), drawer.panel.geometry().getRect()), (True, (956, 249, 174, 223), (0, 0, 156, 223)))
-        self.assertEqual([button.text() for button in drawer.buttons() if button.isVisible()], ['Connect', 'Forfeit', 'Rematch', 'Replay', 'Load'])
-        self.assertEqual(log.geometry().getRect(), whole)
-        # the pointer gone: after a moment the tab is alone again
-        self._pointer(drawer, False)
-        QTest.qWait(drawer.LEAVE_MS + 60)
-        self.assertEqual((drawer.shown, drawer.geometry().getRect()), (False, tab))
-        # a click on the tab while the menu is shown pins it: the log and the conditions give it room
-        self._pointer(drawer, True)
-        QTest.mouseClick(drawer.handle, Qt.LeftButton)
-        self.assertEqual((drawer.pinned, drawer.shown, drawer.handle.toolTip()), (True, True, 'Battle menu: pinned. Click to unpin.'))
-        self.assertEqual((log.geometry().getRect(), ui.cond_panel.geometry().getRect()), ((612, 12, 332, 524), (612, 544, 332, 78)))
-        self.assertEqual(self._rects((ui.cond_field, ui.cond_my, ui.cond_foe)), [(62, 3, 258, 22), (62, 27, 258, 22), (62, 51, 258, 22)])
-        # it stays with the pointer gone...
-        self._pointer(drawer, False)
-        QTest.qWait(drawer.LEAVE_MS + 60)
-        self.assertEqual((drawer.pinned, drawer.shown), (True, True))
-        # ... until the tab is clicked again: the log has its width back at once, and the menu goes once the pointer is
-        QTest.mouseClick(drawer.handle, Qt.LeftButton)
-        self.assertEqual((drawer.pinned, drawer.shown, drawer.handle.toolTip(), log.geometry().getRect()), (False, True, 'Battle menu', whole))
-        QTest.qWait(drawer.LEAVE_MS + 60)
-        self.assertEqual((drawer.shown, drawer.geometry().getRect()), (False, tab))
+            def spread(image, x, y):                 # how far the colours of a pixel are apart: none, once it is grey
+                rgb = image.pixelColor(x, y).getRgb()[:3]
+                return max(rgb) - min(rgb)
 
-    def test_a_window_that_is_not_online_has_no_connect_in_the_drawer(self):
+            self.assertTrue(all(spread(faint, x, y) <= 0.3 * spread(normal, x, y) + 3 for x, y in solid))
+
+    def test_where_a_mark_is_missing_the_button_says_the_power_s_name(self):
+        """Without the assets' file a button is not empty: it says the power's name (the page's .no-mark)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(client_ui, 'assets_root', tmp + os.sep):
+                ui = self._window(online=False)
+        self.assertEqual([(b.text(), b.property('noMark'), b.icon().isNull()) for b in (ui.mega, ui.z_move)],
+                         [('Mega', True, True), ('Z-Move', True, True)])
+
+    def test_the_menu_of_the_battle_is_a_panel_beside_the_window(self):
+        """A window of its own is shown in a frame: the window in the middle of it and, at its left -- flush with it, 6 of air on
+        either side of the two -- the panel of the menu, 110 wide and always on show, its four buttons (84 x 28, 6 apart) with
+        their middle level with the middle of the first row of the moves (451).  Online, Connect is the first.  The menu takes no
+        room of the window's."""
+        ui = self._window()                              # online: Connect is the first of the four buttons
+        frame, panel = ui._frame, ui._frame.panel
+        self.assertEqual((frame.size(), ui.pos(), ui.geometry().getRect()), (QSize(1252, 720), QPoint(116, 0), (116, 0, 1130, 720)))
+        self.assertEqual((panel.geometry().getRect(), panel.parent()), ((6, 376, 110, 150), frame))
+        self.assertEqual((panel.x() + panel.width(), panel.y() + panel.height() // 2 - ui.y()), (ui.x(), 451))
+        buttons = panel.buttons()
+        self.assertEqual([b.objectName() for b in buttons], ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn'])
+        self.assertEqual([b.text() for b in buttons if not b.isHidden()], ['Connect', 'Forfeit', 'Rematch', 'Replay'])
+        self.assertEqual([(b.geometry().getRect(), b.parent() is panel, b.isVisible()) for b in buttons],
+                         [((13, 10 + 34 * i, 84, 28), True, True) for i in range(4)])     # 12 of padding and the edge of 1
+        self.assertEqual((frame.isVisible(), ui.isVisible(), panel.isVisible()), (True, True, True))
+        self.assertEqual((frame.windowTitle(), frame.windowIcon().cacheKey() == ui.windowIcon().cacheKey()), ('Pokémon Battle Env', True))
+        self.assertEqual((ui.log.geometry().getRect(), ui.cond_panel.geometry().getRect()), ((612, 12, 506, 534), (612, 554, 506, 78)))
+
+    def test_a_window_that_is_not_online_has_no_connect_in_the_panel(self):
         ui = self._window(online=False)
-        drawer = ui.drawer
-        drawer._show()
-        self.assertEqual([button.text() for button in drawer.buttons() if button.isVisible()], ['Forfeit', 'Rematch', 'Replay', 'Load'])
-        self.assertEqual(drawer.geometry().getRect(), (956, 268, 174, 184))
+        panel = ui._frame.panel
+        self.assertEqual([b.text() for b in panel.buttons() if not b.isHidden()], ['Forfeit', 'Rematch', 'Replay'])
+        self.assertEqual((panel.geometry().getRect(), panel.y() + panel.height() // 2 - ui.y()), ((6, 393, 110, 116), 451))
+        self.assertTrue(ui.connect_button.isHidden())
+
+    def test_a_window_of_the_replay_has_no_menu(self):
+        """The window of the replay has no panel and no button on show: its file comes from the lobby's row of the replay
+        (``open_replay``).  Its frame is the window alone."""
+        ui = self._window(online=False, replay_only=True)
+        frame = ui._frame
+        self.assertEqual((frame.size(), frame.panel, ui.pos()), (QSize(1130, 720), None, QPoint(0, 0)))
+        self.assertEqual((ui.windowTitle(), frame.windowTitle()), ('Pokémon Battle Env — Replay',) * 2)
+        menu = (ui.connect_button, ui.surrender_button, ui.rematch_button, ui.replay_button)
+        self.assertTrue(all(b.isHidden() and b.parent() is ui for b in menu))          # no button on show
+        self.assertFalse(any(b.isEnabled() for b in menu[1:]))
+        self.assertNotIn('Replay mode', ui.log.toPlainText())     # nothing of a Load any more
+
+    def test_a_window_of_the_lobby_s_page_has_no_frame(self):
+        """On the lobby's page of the battle the window is not shown by itself and has no frame: the lobby makes the panel of
+        a battle's window on that page (tests/test_ui_lobby.py)."""
+        ui = self._window(online=False, embedded=True)
+        self.assertIsNone(ui._frame)
+        self.assertFalse(ui.isVisible())
+        menu = (ui.connect_button, ui.surrender_button, ui.rematch_button, ui.replay_button)
+        self.assertEqual([b.parent() is ui for b in menu], [True] * 4)        # the window's own until the lobby makes the panel
+        self.assertEqual([b.isHidden() for b in menu], [True, False, False, False])
+
+    def test_closing_the_window_closes_its_frame_and_closing_the_frame_the_window(self):
+        for which in ('window', 'frame'):
+            ui = self._window()
+            frame = ui._frame
+            self.assertEqual((frame.isVisible(), ui.isVisible()), (True, True), which)
+            (ui.close if which == 'window' else frame.close)()
+            self.assertFalse(ui.isVisible() or frame.isVisible(), which)
+            self.assertTrue(ui._shutdown_battle_environment_done, which)     # the battle is stopped, once either way
+            self.assertFalse(frame.closing, which)
+
+
+class PowerTests(unittest.TestCase):
+    """The two powers of a move (Mega, Z-Move) as the page has them (web/battle.js _press_power, _set_power, update): a press on
+    one chooses the power the move clicked next is given, and takes the other back; pressed again, it is given up; what cannot
+    be used is disabled and takes no press; with Z-Move only the moves that can be a Z move are left to click.  The powers can be
+    used while a move is asked and the one on the field can take it -- grey while the turn is being played, as the moves are
+    disabled."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from tests.test_ui_status import _state
+        self.state = _state()                           # a mid-battle state, both sides on the field
+        self.state['my_team']['masks'] = {'switch': True, 'move': [True] * 4, 'mega': True, 'z': [True, False, True, False]}
+        with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+            self.ui = Client_UI(FakeClient(), 0, online=False, ask_setup=False)
+        self.addCleanup(self.ui.close)
+        self.addCleanup(self.app.processEvents)
+
+    def moves(self):
+        return [move.isEnabled() for move in self.ui.moves]
+
+    def test_a_press_chooses_a_power_and_takes_the_other_back(self):
+        ui = self.ui
+        ui.update(self.state, Signal.Move)
+        self.assertEqual((ui.mega.isEnabled(), ui.z_move.isEnabled(), ui.mega.isChecked(), ui.z_move.isChecked()), (True, True, False, False))
+        self.assertEqual((ui.mega.toolTip(), ui.z_move.toolTip()),
+                         ('Mega Evolution: press, then click the move that is to use it.', 'Z-Move: press, then click a move that can become a Z move.'))
+        self.assertEqual(self.moves(), [True] * 4)
+        ui.mega.click()
+        self.assertEqual((ui.mega.isChecked(), ui.z_move.isChecked(), ui.gen_action_type(), self.moves()), (True, False, ActionType.Mega, [True] * 4))
+        ui.z_move.click()
+        self.assertEqual((ui.mega.isChecked(), ui.z_move.isChecked(), ui.gen_action_type(), self.moves()),
+                         (False, True, ActionType.Z_Move, [True, False, True, False]))
+        ui.z_move.click()                               # pressed again: given up
+        self.assertEqual((ui.mega.isChecked(), ui.z_move.isChecked(), ui.gen_action_type(), self.moves()), (False, False, ActionType.Common, [True] * 4))
+        ui.mega.click()
+        ui.mega.click()                                 # pressed, with the other one already given up: given up as well
+        self.assertEqual((ui.mega.isChecked(), ui.z_move.isChecked()), (False, False))
+
+    def test_what_cannot_be_used_is_grey_and_takes_no_press(self):
+        ui = self.ui
+        self.state['my_team']['masks'].update(mega=False, z=[False] * 4)
+        ui.update(self.state, Signal.Move)
+        self.assertEqual((ui.mega.isEnabled(), ui.z_move.isEnabled(), ui.mega.toolTip(), ui.z_move.toolTip()),
+                         (False, False, 'Mega Evolution: cannot be used now.', 'Z-Move: cannot be used now.'))
+        ui.mega.click()
+        ui.z_move.click()
+        self.assertEqual((ui.mega.isChecked(), ui.z_move.isChecked(), self.moves()), (False, False, [True] * 4))
+
+    def test_nothing_stays_pressed_once_the_next_state_comes_and_the_powers_are_grey_while_the_turn_is_played(self):
+        ui = self.ui
+        ui.update(self.state, Signal.Move)
+        ui.mega.click()
+        ui.update(self.state, Signal.Move)              # the next state of the same turn: the press is not kept
+        self.assertEqual((ui.mega.isChecked(), ui.mega.isEnabled()), (False, True))
+        ui.mega.click()
+        ui.action_required = None                       # the move was sent: states come with every beat and nothing is asked
+        ui.update(self.state)
+        self.assertEqual((ui.mega.isChecked(), ui.mega.isEnabled(), ui.z_move.isEnabled()), (False, False, False))
+        self.assertEqual(self.moves(), [True] * 4)      # nothing asked: the moves stay as they were (the page's rule too)
+        ui.update(self.state, Signal.Move)
+        ui.z_move.click()
+        ui.send_action(ui.gen_action_type(), 0)         # the move is sent: all is given up until the next request
+        self.assertEqual((ui.z_move.isChecked(), ui.z_move.isEnabled(), self.moves()), (False, False, [False] * 4))
+        from tests.test_ui_status import _state
+        ui.update(_state(loser='Satoshi'), Signal.End)  # the battle is over
+        self.assertEqual((ui.mega.isEnabled(), ui.z_move.isEnabled(), ui.mega.isChecked()), (False, False, False))
 
 
 if __name__ == '__main__':

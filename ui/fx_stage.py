@@ -47,9 +47,10 @@ class Side(object):
         self.z = z
         self.file = ''                # the sprite as the window names it (pkm/<file>.gif); '': none
         self.sprite = None            # its frames, once they are read
-        self.zone = (0, 0, 0, 0)      # where it may stand: left, top, width, height
+        self.zone = (0, 0, 0, 0)      # where it may stand: left, top, width, height (the field's own coordinates)
         self.place = (0, 0)           # its centre
         self.scale = 1
+        self.top = None               # where what is drawn of it starts, once that is known (fx_plan.plate_tops)
         self.started = 0              # when its animation was started
         self.gone = False             # it went back, or fainted: not drawn as it rests until another is set
 
@@ -57,7 +58,9 @@ class Side(object):
 class Stage(QWidget):
     def __init__(self, window, store, sound, clock):
         super().__init__(window)
+        self.window = window          # the battle window: its two labels show a file that is no GIF themselves
         self.store, self.sound, self.clock = store, sound, clock
+        self.fitted = None            # told whenever a side is fitted again (the player puts the plates over it)
         self.w, self.h = plan.FIELD_W, plan.FIELD_H
         self.rest = None               # the window's own picture of the field, filling its box
         self.on = False
@@ -91,15 +94,32 @@ class Stage(QWidget):
             self.rest = paint.Pic(scaled)
 
     def layout(self, zones):
-        """Where each Pokémon may stand (``fx_plan.ZONES``: its pivot's box, in the window's coordinates)."""
+        """Where each Pokémon may stand (``fx_plan.ZONES``: its pivot's box, in the window's coordinates), said
+        in the stage's own: the stage stands where the backdrop's box does (``fx_plan.FIELD_AT``)."""
+        self.at = (self.x(), self.y())
         for name, side in self.sides.items():
-            side.zone = tuple(zones[name])
+            side.zone = (zones[name][0] - self.at[0], zones[name][1] - self.at[1], zones[name][2], zones[name][3])
             side.place = (plan.js_round(side.zone[0] + side.zone[2] / 2), plan.js_round(side.zone[1] + side.zone[3] / 2))
         self.fit()
 
     def fit(self):
-        for side in self.sides.values():
+        """How big each side's Pokémon is shown, and where what is drawn of it starts: the sprite's box about the
+        place, less the rows it has over its top-most pixel; a file that is no GIF is the window's own picture of
+        it (its label's movie), its size as it is, over the middle of the zone."""
+        for name, side in self.sides.items():
             side.scale = plan.fit(side.zone[2], side.zone[3], side.sprite.width, side.sprite.height) if side.sprite else 1
+            side.top = None
+            if side.sprite is not None:
+                ink_top = getattr(side.sprite, 'top', None)       # not set: the picture is drawn from its first row on
+                side.top = side.place[1] + ((ink_top or 0) - side.sprite.height / 2) * side.scale
+            elif side.file:
+                label = getattr(self.window, name + 'Pivot', None)
+                movie = label.movie() if label is not None else None
+                image = movie.currentImage() if movie is not None else None
+                if image is not None and not image.isNull():
+                    side.top = side.place[1] - image.height() / 2
+        if self.fitted is not None:
+            self.fitted()
 
     # The sprite of one side as the window shows it (``file``: what Client_UI.change_movie set; '': none).
     # Says through ``drawn(name, yes)`` whether it draws the Pokémon itself: a file that is no GIF is shown by
