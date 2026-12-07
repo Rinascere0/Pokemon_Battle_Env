@@ -80,7 +80,7 @@ class SwitchSlotTextHelperTests(unittest.TestCase):
 
     def test_the_text_never_gets_wider_than_the_slot(self):
         slot = make_window().pkm_switch[0]
-        self.assertEqual(slot.width(), 156)
+        self.assertEqual(slot.width(), 157)              # as the page's slots are (client.css .slot)
         for length in range(1, 61):
             name = 'X' * length
             _set_switch_slot_text(slot, name, '343/343')

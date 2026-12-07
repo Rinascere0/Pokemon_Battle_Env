@@ -33,7 +33,7 @@ try:
     import main.client as client_module
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
-    from ui.battle_widgets import ICON, icon_kind
+    from ui.battle_widgets import icon_kind
     from ui.fx_player import Player
 except ImportError:
     raise unittest.SkipTest('PyQt5 is not installed')
@@ -429,12 +429,12 @@ class StageTests(unittest.TestCase):
 
     def test_at_rest_the_field_is_the_backdrop_and_the_two_pokemon(self):
         """What is drawn at rest: the backdrop, then the other side's Pokémon (under mine), each in the middle of
-        its zone as big as the zone lets (1.8, less where it does not fit), in the frames of their animation."""
+        its zone as big as the zone lets (1.62, less where it does not fit), in the frames of their animation."""
         cam, items, front = self.stage.frame(self.clock())
         self.assertEqual((cam['x'], cam['y'], cam['z']), (0.0, 0.0, 1.0))
         self.assertEqual([item['what'] for item in items],
-                         [('backdrop', 1.0), ('resting', 'foe', 0, 421, 144, 1.8, 1.0, 0.0, None),
-                          ('resting', 'my', 0, 210, 265, 1.8, 1.0, 0.0, None)])
+                         [('backdrop', 1.0), ('resting', 'foe', 0, 429, 182, 1.62, 1.0, 0.0, None),
+                          ('resting', 'my', 0, 159, 277, 1.62, 1.0, 0.0, None)])
         self.assertEqual((front, self.drawn), ([], [('my', True), ('foe', True)]))
         self.clock.advance(60)
         self.assertEqual([what[2] for what in _resting(self.stage, self.clock())], [1, 0])      # their frames go on
@@ -442,21 +442,21 @@ class StageTests(unittest.TestCase):
     def test_a_big_pokemon_is_shown_as_big_as_its_zone_lets(self):
         self.store.sprites['big.gif'] = _sprite('big.gif', 172, 166, (1, 2, 3, 255))
         self.stage.sprite('my', 'big.gif')
-        self.assertAlmostEqual(self.stage.sides['my'].scale, 0.9 * 234 / 166)
+        self.assertAlmostEqual(self.stage.sides['my'].scale, 0.9 * 232 / 172)       # its zone (232 x 234) has no room for its width
         self.stage.layout(plan.ZONES['off'])
-        self.assertEqual((self.stage.sides['my'].place, round(self.stage.sides['my'].scale, 4)), ((225, 255), round(0.9 * 250 / 172, 4)))
+        self.assertEqual((self.stage.sides['my'].place, round(self.stage.sides['my'].scale, 4)), ((225, 267), round(0.9 * 250 / 172, 4)))
 
     def test_one_that_comes_out_grows_from_small_with_a_flash(self):
         start = self.clock()
         self.stage.sprite('my', 'mine.gif')
         self.stage.play({'own': plan.SENDOUT, 'user': 'my', 'target': None, 'same': True, 'length': 600, 'color': None})
         at = lambda ms: _resting(self.stage, start + ms, 'my')[0]
-        self.assertAlmostEqual(at(0)[5], 0.18)                             # a tenth of its size: 1.8 x 0.1
+        self.assertAlmostEqual(at(0)[5], 0.162)                           # a tenth of its size: 1.62 x 0.1
         self.assertEqual((at(0)[6], at(0)[7]), (0.0, 1.0))
-        self.assertGreater(at(300)[5], 1.8)                      # grown past its size
+        self.assertGreater(at(300)[5], 1.62)                     # grown past its size
         self.assertEqual((at(300)[6], at(300)[7]), (1.0, 0.0))
         self.assertAlmostEqual(at(50)[7], 0.8)
-        self.assertEqual(at(600)[5:8], (1.8, 1.0, 0.0))          # over: as it rests, and there it stays
+        self.assertEqual(at(600)[5:8], (1.62, 1.0, 0.0))         # over: as it rests, and there it stays
         self.assertEqual((self.stage.sides['my'].gone, self.stage.run), (False, None))
 
     def test_one_that_goes_back_or_faints_is_not_there_after_its_step(self):
@@ -465,7 +465,7 @@ class StageTests(unittest.TestCase):
         start = self.clock()
         self.stage.play({'own': plan.WITHDRAW, 'user': 'my', 'target': None, 'same': True, 'length': 400, 'color': None})
         mid = _resting(self.stage, start + 200, 'my')[0]
-        self.assertLess(mid[5], 1.8)                             # shrinking
+        self.assertLess(mid[5], 1.62)                            # shrinking
         self.assertLess(mid[6], 1.0)                             # and going
         self.assertEqual(_resting(self.stage, start + 450, 'my'), [])
         self.stage.sprite('my', 'back/mine.gif')                 # the file the window shows already: nothing changes
@@ -474,7 +474,7 @@ class StageTests(unittest.TestCase):
         self.assertEqual(len(_resting(self.stage, start + 500, 'my')), 1)
         self.stage.play({'own': plan.FAINT, 'user': 'foe', 'target': None, 'same': True, 'length': 700, 'color': None})
         sinking = _resting(self.stage, start + 350, 'foe')[0]
-        self.assertGreater(sinking[4], 144)                      # sinking
+        self.assertGreater(sinking[4], 182)                      # sinking
         self.assertLess(sinking[6], 1.0)                         # and fading
         self.assertEqual(_resting(self.stage, start + 1100, 'foe'), [])
         self.stage.sprite('foe', '')
@@ -487,20 +487,21 @@ class StageTests(unittest.TestCase):
     def test_a_move_without_a_clip_is_a_lunge_and_an_impact(self):
         start = self.clock()
         self.stage.play({'own': plan.HIT, 'user': 'my', 'target': 'foe', 'same': False, 'length': 500, 'color': (9, 8, 7)})
+        mine, theirs = (159, 277), (429, 182)                             # where the two stand: the middles of their zones
         lunging = _resting(self.stage, start + 200, 'my')[0]
-        self.assertAlmostEqual(lunging[3], 210 + (421 - 210) * 0.22)      # at the other one...
-        self.assertAlmostEqual(lunging[4], 265 + (144 - 265) * 0.22)
+        self.assertAlmostEqual(lunging[3], mine[0] + (theirs[0] - mine[0]) * 0.22)      # at the other one...
+        self.assertAlmostEqual(lunging[4], mine[1] + (theirs[1] - mine[1]) * 0.22)
         struck = _resting(self.stage, start + 220, 'foe')[0]
         q = (0.22 - plan.HIT_AT) / 0.25
         self.assertEqual(struck[7], 1.0)                                 # a flash, twice; and a shake
-        self.assertAlmostEqual(struck[3] - 421, (1 - q) * 7 * math.sin(q * math.pi * 6))
+        self.assertAlmostEqual(struck[3] - theirs[0], (1 - q) * 7 * math.sin(q * math.pi * 6))
         self.assertEqual(_resting(self.stage, start + 300, 'foe')[0][7], 0.0)
         self.assertEqual(_resting(self.stage, start + 330, 'foe')[0][7], 1.0)
         r = (0.22 - plan.HIT_AT) / (0.5 - 0.05 - plan.HIT_AT)
-        self.assertEqual([what for what in _whats(self.stage, start + 220) if what[0] == 'burst'], [('burst', 421, 144, r, (9, 8, 7))])
+        self.assertEqual([what for what in _whats(self.stage, start + 220) if what[0] == 'burst'], [('burst', theirs[0], theirs[1], r, (9, 8, 7))])
         self.assertEqual([what for what in _whats(self.stage, start + 460) if what[0] == 'burst'], [])
         self.stage.frame(start + 520)                                    # over: back at its own place, as it rests
-        self.assertEqual((_resting(self.stage, start + 520, 'my')[0][3:5], self.stage.run), ((210, 265), None))
+        self.assertEqual((_resting(self.stage, start + 520, 'my')[0][3:5], self.stage.run), (mine, None))
 
     def test_a_clip_is_played_frame_by_frame_with_its_sounds(self):
         start = self.clock()
@@ -509,8 +510,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual([what[:2] for what in (item['what'] for item in items)],
                          [('backdrop', 1.0), ('plane', 'plane bg'), ('pokemon', 'foe'), ('cel', 0), ('resting', 'my')])
         self.assertEqual([item['z'] for item in items], [-1000, 0, 45, 49, 50])       # the picture just under the Pokémon it lands on
-        self.assertEqual(items[2]['what'][3:], (421.0, 144.0, 1.8, 1.8, 0, False, 1.0, None, None, None))
-        self.assertEqual(items[3]['what'][2:10], (210.0, 265.0, 2.8, 2.8, 30, False, 128 / 255, 1))     # on the target, added
+        self.assertEqual(items[2]['what'][3:], (429.0, 182.0, 1.62, 1.62, 0, False, 1.0, None, None, None))
+        self.assertEqual(items[3]['what'][2:10], (159.0, 277.0, 2.8, 2.8, 30, False, 128 / 255, 1))     # on the target, added
         self.assertEqual((self.sound.played, front), ([], []))
         self.clock.advance(50)
         cam, items, front = self.stage.frame(self.clock())
@@ -547,9 +548,9 @@ class StageTests(unittest.TestCase):
         played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
         # (a Pokémon: the side, where; a picture: its number, where; and whether it is mirrored)
         self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
-                         [('pokemon', 'foe', (421.0, 144.0, 1.8, 1.8, 0, False)),      # its target's cel: the other side's, its own place
-                          ('pokemon', 'my', (210.0, 265.0, 1.8, 1.8, 0, False)),       # its user's cel: the player's, its own place
-                          ('cel', 36, (210 + 172 * 211 / 256, 265 - 74 * 121 / 128, False))])   # the leaf between, as it was made
+                         [('pokemon', 'foe', (429.0, 182.0, 1.62, 1.62, 0, False)),    # its target's cel: the other side's, its own place
+                          ('pokemon', 'my', (159.0, 277.0, 1.62, 1.62, 0, False)),     # its user's cel: the player's, its own place
+                          ('cel', 36, (159 + 172 * 270 / 256, 277 - 74 * 95 / 128, False))])   # the leaf between, as it was made
         self.assertEqual([what for what in _whats(self.stage, self.clock()) if what[0] == 'resting'], [])
         # a Move clip the other side uses is as it was: mirrored, from the other side's Pokémon
         move = _clip('move:leafblade', clip.frames, [], {36: fx_store.Cell(leaf, 96, 96)})
@@ -559,8 +560,8 @@ class StageTests(unittest.TestCase):
         self.assertEqual((mapping.user, mapping.target, mapping.mirror), ('foe', 'my', True))
         played = [what for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')]
         self.assertEqual([(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7])) for what in played],
-                         [('pokemon', 'foe', (421.0, 144.0, 1.8, 1.8, 0, False)), ('pokemon', 'my', (210.0, 265.0, 1.8, 1.8, 0, False)),
-                          ('cel', 36, (421 - 172 * 211 / 256, 144 + 74 * 121 / 128, True))])
+                         [('pokemon', 'foe', (429.0, 182.0, 1.62, 1.62, 0, False)), ('pokemon', 'my', (159.0, 277.0, 1.62, 1.62, 0, False)),
+                          ('cel', 36, (429 - 172 * 270 / 256, 182 + 74 * 95 / 128, True))])
 
     def test_a_clip_played_on_one_pokemon_shows_it_once_as_its_last_cel_says(self):
         """A move the Pokémon makes on itself (Calm Mind, Slack Off) and a common animation are played on the one
@@ -583,11 +584,11 @@ class StageTests(unittest.TestCase):
                     + [(what[0], what[1], what[3:9] if what[0] == 'pokemon' else (what[2], what[3], what[7]))
                        for what in _whats(self.stage, self.clock()) if what[0] in ('pokemon', 'cel')])
 
-        self.assertEqual(shown(10), [('resting', 'foe'), ('pokemon', 'my', (226, 279, 1.8, 1.8, 0, False)),    # once, as the last of its two cels says
-                                     ('cel', 36, (222, 241, False))])                                      # the glow by the user's slot
+        self.assertEqual(shown(10), [('resting', 'foe'), ('pokemon', 'my', (175, 291, 1.62, 1.62, 0, False)),  # once, as the last of its two cels says
+                                     ('cel', 36, (171, 253, False))])                                      # the glow by the user's slot
         self.assertEqual(shown(60), [('resting', 'foe')])                          # its last cel hides it: the one before is not drawn
-        self.assertEqual(shown(110), [('resting', 'foe'), ('pokemon', 'my', (210, 265, 1.8, 1.8, 0, False))])   # by its own slot
-        self.assertEqual(shown(160), [('resting', 'foe'), ('cel', 36, (222, 241, False))])       # a frame without a cel of it
+        self.assertEqual(shown(110), [('resting', 'foe'), ('pokemon', 'my', (159, 277, 1.62, 1.62, 0, False))])   # by its own slot
+        self.assertEqual(shown(160), [('resting', 'foe'), ('cel', 36, (171, 253, False))])       # a frame without a cel of it
         self.assertEqual(shown(210), [('resting', 'foe'), ('resting', 'my')])      # the step over: both as they rest
 
     def test_a_move_that_lands_shakes_the_field_and_the_pokemon_struck_takes_the_move_s_colour(self):
@@ -602,7 +603,7 @@ class StageTests(unittest.TestCase):
         self.stage.struck(1.0, 'foe', None)
         cam = self.stage.camera(self.clock() + 150)
         self.assertAlmostEqual(cam['z'], 1.06)                                        # a heavy one: the camera goes in toward it
-        self.assertEqual((cam['cx'], cam['cy']), (421, 144))
+        self.assertEqual((cam['cx'], cam['cy']), (429, 182))
         self.assertEqual(self.stage.camera(start + 1500), {'x': 0.0, 'y': 0.0, 'z': 1.0, 'cx': 300, 'cy': 185})
         self.assertEqual(self.stage.blows, [])
         self.clock.advance(1000)
@@ -644,19 +645,19 @@ class StageTests(unittest.TestCase):
         image = self.stage.render(start)
         self.assertEqual(image.size(), QSize(600, 370))
         self.assertEqual((_pixel(image, 300, 300), _pixel(image, 0, 0), _pixel(image, 599, 369)), ((30, 120, 60), (0, 0, 0), (0, 0, 0)))
-        self.assertEqual((_pixel(image, 421, 144), _pixel(image, 210, 265)), ((40, 40, 255), (255, 40, 40)))
+        self.assertEqual((_pixel(image, 429, 182), _pixel(image, 159, 277)), ((40, 40, 255), (255, 40, 40)))
         self.stage.struck(1.0, 'foe', (200, 100, 50))
-        self.assertEqual(_pixel(self.stage.render(start + 5), 421, 151), (200, 100, 50))         # struck: in the move's colour
+        self.assertEqual(_pixel(self.stage.render(start + 5), 429, 189), (200, 100, 50))         # struck: in the move's colour
         image = self.stage.render(start + 150)
-        self.assertEqual(_pixel(image, 421, 144), (200, 100, 50))
-        self.assertEqual(_pixel(image, 210, 265), (255, 40, 40))                                 # the camera is about the other one
+        self.assertEqual(_pixel(image, 429, 182), (200, 100, 50))
+        self.assertEqual(_pixel(image, 159, 277), (255, 40, 40))                                 # the camera is about the other one
         self.stage.blows, self.stage.tints = [], {}
         self.stage.play({'own': plan.SENDOUT, 'user': 'my', 'target': None, 'same': True, 'length': 600, 'color': None})
-        self.assertGreaterEqual(min(_pixel(self.stage.render(start + 5), 210, 265)), 245)         # the flash
+        self.assertGreaterEqual(min(_pixel(self.stage.render(start + 5), 159, 277)), 245)         # the flash
         self.stage.stop()
         self.stage.play({'own': plan.FAINT, 'user': 'foe', 'target': None, 'same': True, 'length': 700, 'color': None})
         self.stage.render(start + 900)
-        self.assertEqual(_pixel(self.stage.render(start + 900), 421, 144), (30, 120, 60))         # fainted: not there
+        self.assertEqual(_pixel(self.stage.render(start + 900), 429, 182), (30, 120, 60))         # fainted: not there
         self.assertEqual(self.stage.failed, 0)
 
     def test_a_picture_that_is_no_gif_is_left_to_the_window(self):
@@ -773,7 +774,8 @@ class PlayerTests(unittest.TestCase):
         anim, sound, speed = player.anim_box, player.sound_box, player.speed_box
         self.assertEqual([button.objectName() for button in (anim, sound, speed)], ['FxAnimation', 'FxSound', 'FxSpeed'])
         self.assertEqual([(icon_kind(button), button.isCheckable(), button.width(), button.height()) for button in (anim, sound, speed)],
-                         [('sparkle', True, ICON, ICON), ('sound', True, ICON, ICON), ('speed1', False, ICON, ICON)])
+                         [('sparkle', True, player.TOGGLE, player.TOGGLE), ('sound', True, player.TOGGLE, player.TOGGLE),
+                          ('speed1', False, player.TOGGLE, player.TOGGLE)])
         self.assertEqual((player.on, anim.isChecked(), sound.isChecked(), speed.isEnabled()), (True, True, True, True))
         anim.click()
         self.assertEqual((player.on, anim.isChecked(), sound.isChecked(), speed.isEnabled()), (False, False, False, False))
@@ -785,14 +787,16 @@ class PlayerTests(unittest.TestCase):
         sound.click()
         self.assertEqual((player.sound.on, sound.isChecked()), (True, True))
 
-    def test_the_three_buttons_stand_in_one_row_that_ends_with_the_moves(self):
-        """The row under the moves: Mega and Z-Move at its left, the three buttons at its right end, 26 pixels
-        square and 6 apart, their right edge the moves' (the window's own places are in
-        ``tests/test_ui_client.py``)."""
+    def test_the_three_buttons_stand_at_the_top_right_of_the_field(self):
+        """The three buttons are three small figures in a row at the field's top right corner, over its picture: 22 pixels
+        square and 3 apart (``Player.TOGGLES``, the page's), six after where a long row of the other side's tags ends
+        (the window's own places are in ``tests/test_ui_client.py``)."""
         anim, sound, speed = self.player.anim_box, self.player.sound_box, self.player.speed_box
+        self.assertEqual((self.player.TOGGLE, self.player.TOGGLES, self.player.TOGGLE_Y), (22, (464, 489, 514), 17))
         self.assertEqual([button.geometry().getRect() for button in (anim, sound, speed)],
-                         [(510, 598, ICON, ICON), (542, 598, ICON, ICON), (574, 598, ICON, ICON)])
-        self.assertEqual(speed.geometry().right(), 599)
+                         [(464, 17, 22, 22), (489, 17, 22, 22), (514, 17, 22, 22)])
+        self.assertEqual(speed.geometry().right() + 1, 536)
+        self.assertTrue(all(button.y() + button.height() <= 43 for button in (anim, sound, speed)))   # never over the other side's name tag (43 at the least)
 
     def test_a_message_that_is_no_beat_ends_the_beat_being_played(self):
         self._take()
@@ -828,7 +832,7 @@ class PlayerTests(unittest.TestCase):
         self._take(beat, _state(True, 1.0, 0.5))
         self.assertEqual(self.stage.blows, [])
         self._until(250)
-        self.assertEqual([(round(blow['power'], 6), blow['x'], blow['y']) for blow in self.stage.blows], [(0.42, 421, 144)])
+        self.assertEqual([(round(blow['power'], 6), blow['x'], blow['y']) for blow in self.stage.blows], [(0.42, 429, 170)])   # the stage stands 12 under the top
         self.assertEqual(self.stage.tints['foe']['rgb'], (216, 120, 68))  # a Ground move
         self._until(700)
         self.assertEqual([state['foe_team']['pkms'][0]['hp_perc'] for state, _ in self.window.updates], [0.6])
@@ -944,22 +948,50 @@ class WindowTests(unittest.TestCase):
         if getattr(self.ui, '_replay_timer', None) is not None:
             self.ui._replay_timer.stop()
 
-    def test_with_the_animations_on_the_names_and_the_hp_bars_are_on_the_other_side(self):
+    def test_with_the_animations_on_the_plates_stand_right_over_each_pokemon(self):
+        """With the animations on the stage is where the backdrop is (``fx_plan.FIELD_AT``: 12 under the window's top, as the
+        page's), each Pokémon in its zone (``fx_plan.ZONES['on']``) and its badges, name and HP bar right over what is drawn of it:
+        where the style sheet puts them for a Pokémon 150 high until its sprite is read (``fx_plan.PLATES['on']``), then the HP bar
+        ``PLATE_GAP`` over the first row its picture draws on and a row over that each.  The stage is over the backdrop and under all
+        the rest.  Off, the plates stand beside the Pokémon, as the page's do."""
         ui = self.ui
+        stage = ui.fx.stage
         self.assertTrue(ui.fx.on)
-        self.assertEqual((ui.fx.stage.isVisible(), ui.fx.stage.geometry(), ui.myPivot.isVisible(), ui.foePivot.isVisible()), (True, QRect(0, 0, 600, 370), True, True))
-        self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry()), (QRect(62, 148, 296, 234), QRect(318, 0, 206, 288)))
-        self.assertEqual((ui.myPivotCaption.pos(), ui.foePivotCaption.pos(), ui.myPivotHP.pos(), ui.foePivotHP.pos(), ui.foePivotPct.pos()),
-                         (QPoint(366, 318), QPoint(72, 118), QPoint(366, 340), QPoint(72, 140), QPoint(72, 140)))
-        self.assertEqual((ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.myPivotBadges.y(), ui.foePivotBadges.y(),
-                          ui.myPivotBadges._max_w, ui.foePivotBadges._right_limit), (366, 72, 296, 96, 224, 304))
+        self.assertEqual((stage.isVisible(), stage.geometry(), ui.myPivot.isVisible(), ui.foePivot.isVisible()),
+                         (True, QRect(0, 12, 600, 370), True, True))
+        self.assertEqual((stage.x(), stage.y()), plan.FIELD_AT)
+        self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry()), (QRect(43, 160, 232, 234), QRect(326, 69, 206, 226)))
+
+        def plates():
+            return (ui.myPivotBadges.y(), ui.foePivotBadges.y(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(),
+                    ui.myPivotHP.pos(), ui.foePivotHP.pos(), ui.foePivotPct.pos())
+
+        self.assertEqual(plates(), (143, 37, QPoint(72, 165), QPoint(354, 59), QPoint(72, 187), QPoint(354, 81), QPoint(354, 81)))   # no sprite read yet
+        self.assertEqual((ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.myPivotBadges._max_w, ui.foePivotBadges._max_w,
+                          ui.foePivotBadges._right_limit), (72, 354, 150, 150, 458))
         order = [child for child in ui.children() if isinstance(child, QWidget)]       # the stage: over the backdrop, under all the rest
-        self.assertLess(order.index(ui.bg), order.index(ui.fx.stage))
-        self.assertLess(order.index(ui.fx.stage), min(order.index(ui.foePivot), order.index(ui.log), order.index(ui.round_label)))
+        self.assertLess(order.index(ui.bg), order.index(stage))
+        self.assertLess(order.index(stage), min(order.index(ui.foePivot), order.index(ui.log), order.index(ui.round_label),
+                                                order.index(ui.left_margin), order.index(ui.fx.anim_box)))
+        ui.change_movie(True, 'Charizard')
+        ui.change_movie(False, 'Pikachu')
+        # each as big as its zone lets, at the middle of it: the player's 12 right of the zone's own (159)
+        self.assertEqual([(side.file, side.place, round(side.scale, 4)) for side in (stage.sides['my'], stage.sides['foe'])],
+                         [('back/charizard.gif', (159, 265), round(0.9 * 232 / 172, 4)), ('pikachu.gif', (429, 170), 1.62)])
+        self.assertEqual((ui.myPivot.isHidden(), ui.foePivot.isHidden()), (True, True))
+        self.assertEqual(plates(), (106, 63, QPoint(72, 128), QPoint(354, 85), QPoint(72, 150), QPoint(354, 107), QPoint(354, 107)))
+        for name, badges, caption, hp in (('my', ui.myPivotBadges, ui.myPivotCaption, ui.myPivotHP),
+                                          ('foe', ui.foePivotBadges, ui.foePivotCaption, ui.foePivotHP)):
+            ink_top = stage.y() + stage.sides[name].top                         # the first row the picture draws on, in the window
+            gap = ink_top - (hp.y() + plan.PLATE_BAR)                           # under the HP bar: the gap, and what rounding left
+            self.assertTrue(plan.PLATE_GAP <= gap < plan.PLATE_GAP + 1, (name, ink_top))
+            self.assertEqual((caption.y(), badges.y()), (hp.y() - plan.PLATE_STEP, hp.y() - 2 * plan.PLATE_STEP), name)
+            self.assertGreaterEqual(badges.y(), plan.PLATE_TOP, name)
         ui.fx.anim_box.setChecked(False)
-        self.assertEqual((ui.fx.stage.isVisible(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(), ui.myPivotHP.pos(), ui.foePivotHP.pos()),
-                         (False, QPoint(90, 160), QPoint(350, 40), QPoint(90, 180), QPoint(350, 60)))
-        self.assertEqual((ui.myPivot.geometry(), ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.foePivotBadges._right_limit), (QRect(100, 130, 250, 250), 90, 350, 518))
+        self.assertEqual((stage.isVisible(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(), ui.myPivotHP.pos(), ui.foePivotHP.pos()),
+                         (False, QPoint(72, 172), QPoint(350, 52), QPoint(72, 192), QPoint(350, 72)))
+        self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry(), ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.foePivotBadges._right_limit),
+                         (QRect(100, 142, 250, 250), QRect(370, 22, 250, 250), 72, 350, 458))
         ui._battle_started = True
         ui.fx.anim_box.setChecked(True)
         self.assertEqual(self.client.watching, [True])                    # a battle on the go: the client is asked

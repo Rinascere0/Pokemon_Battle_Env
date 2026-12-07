@@ -257,9 +257,16 @@ def run_client_online():
 
 
 def run_client_replay():
+    """The window of the replay (``--menu``, 3): a file of a replay is asked for first -- the window's menu had a
+    Load for that and has none since 2026-12-07 -- and the window plays it.  No file chosen, or one that is no
+    replay (said why): nothing is opened."""
     app = QApplication(sys.argv)
     client = Client(0)
-    Client_UI(client, 0, online=False, replay_only=True)
+    file_name, snapshots = client_ui.ask_replay_file()
+    if file_name is None:
+        return
+    window = Client_UI(client, 0, online=False, replay_only=True)
+    window.open_replay(file_name, snapshots)
     app.exec_()
 
 

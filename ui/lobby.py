@@ -12,17 +12,20 @@ It is a thin layer over three things that exist and are not rewritten here
 * the battle window, ``Client_UI``, as it is, on the page of the battle in the main area
   (``embedded=True``): the lobby stays -- its sidebar, its other pages -- while a battle or the
   replay is on.  Several windows can be on that page at once, each in a tab of its own (a strip
-  of tabs over the page, on show while there are two or more): Start opens another one, the
-  cross of a tab closes it, and a tab whose window waits for the user is marked while another
-  one is on show;
+  of tabs in the lobby's header, standing on its line, on show while there are two or more):
+  Start opens another one, the cross of a tab closes it, and a tab whose window waits for the
+  user is marked while another one is on show.  The menu of a battle -- Forfeit, Rematch,
+  Replay (and Connect online) -- is not in the window: it is a panel at the window's left,
+  which the lobby makes on that page and keeps room for (``ui/battle_widgets.py`` MenuPanel);
 * the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
   ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
-  the login was given) and the replay window.
+  the login was given) and the replay: the lobby's row of it asks for the file first, and the
+  window of the replay plays it -- it has no menu, and no Load.
 """
 import os
 import platform
 
-from PyQt5.QtCore import QSettings, QPointF, QRect, QRectF, QSize, Qt, QTimer, qVersion, pyqtSignal
+from PyQt5.QtCore import QEvent, QSettings, QPointF, QRect, QRectF, QSize, Qt, QTimer, qVersion, pyqtSignal
 from PyQt5.QtGui import (QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap, QStandardItem,
                          QStandardItemModel)
 from PyQt5.QtNetwork import QTcpSocket
@@ -39,6 +42,7 @@ from main.login_diag import LoginDialog
 from main.setup_widgets import ComboBox
 from main.team_preview import STATUS_EMPTY, STATUS_VALID
 from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
+from ui.battle_widgets import MenuPanel, WINDOW
 
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (1024, 640)                # the battle centre's page (900) beside an icon bar, the margins and the gap
@@ -349,15 +353,14 @@ class NavItem(_IconButton):
 
 
 class BattleTab(QAbstractButton):
-    """A tab of the strip over the page of the battle (``LobbyWindow``): one for each window on that
-    page, named as the lobby names it (``对战 1``, ``回放``).  Checkable: the tab of the window on show
+    """A tab of the strip of the battles in the lobby's header (``LobbyWindow``): one for each window on the
+    page of the battle, named as the lobby names it (``对战 1``, ``回放``).  Checkable: the tab of the window on show
     is marked, as a row of the navigation is.  ``waiting``: the window waits for the user while another
     one is on show -- a dot leads its name.  ``over``: its battle is over -- the name is muted.  The
     cross at its right end closes the window (``closeClicked``), as the cross of a row does.
 
-    The strip is 28 high, and a tab fills it: with the strip the page holds a window of 720 in the
-    main area the design's window leaves it (772) without scrolling.  So the tab is drawn here, to
-    the pixel, and the style sheet says nothing of it."""
+    The strip is 28 high, and a tab fills it: in the lobby's header it takes no height from the page
+    of the battle.  So the tab is drawn here, to the pixel, and the style sheet says nothing of it."""
 
     HEIGHT = 28                         # of the strip; a tab fills it
     PAD_X, GAP = 12, 8                  # before the dot (or the name), and between the name and the cross's room
@@ -565,6 +568,122 @@ class _TeamMenuDelegate(QStyledItemDelegate):
         return size
 
 
+class _Strip(QScrollArea):
+    """The strip of the tabs of the battles, in the lobby's header (``LobbyWindow.battle_tabs``): 28 high and as
+    long as its tabs, to its maximum width; more tabs than that scroll in it and nothing shows, as on the page
+    (lobby.css .battle-tabs, its bar hidden).  The wheel scrolls it -- down is to the right, as in a browser.  It
+    is not an item of the header's layout: ``LobbyWindow._place_strip`` says where it stands."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setFixedHeight(BattleTab.HEIGHT)
+        self.setWidgetResizable(False)             # the row of the tabs keeps the width of its tabs
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.NoFocus)            # Tab goes on to the tabs, not to what scrolls them
+        self.setStyleSheet('QScrollArea { background: transparent; border: none; }\n'
+                           'QScrollArea > QWidget > QWidget { background: transparent; }')
+
+    def wheelEvent(self, event):
+        bar = self.horizontalScrollBar()
+        step = event.angleDelta().y() or event.angleDelta().x()
+        if bar.maximum() > bar.minimum() and step:
+            bar.setValue(bar.value() - step)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+
+class _Row(QWidget):
+    """The row of the tabs in the strip (``LobbyWindow.tab_row``): as long as its tabs ask, whenever its layout has
+    run.  A tab asks by its size hint, and that is not the same the moment the tab is made and once the style
+    sheet's font is the tab's -- so the row does not take the hint once: each time a tab's size changes its mind
+    the layout asks to run again, and the row is sized to what its tabs ask then, and ``sized`` is called: the
+    strip is made as long, to its room."""
+
+    sized = None
+
+    def event(self, event):
+        got = super().event(event)                 # a layout request has run the layout by now
+        if event.type() == QEvent.LayoutRequest:
+            self.fit()
+        return got
+
+    def fit(self, notify=True):
+        """As long as its tabs ask, and laid out again at that length; then ``sized`` is called, unless the caller
+        goes on to do what it does (``LobbyWindow._place_strip``)."""
+        self.layout().activate()
+        hint = self.sizeHint()
+        if self.size() != hint:
+            self.resize(hint)
+        if notify and self.sized is not None:
+            self.sized()
+
+
+class _Header(QFrame):
+    """The lobby's header (``LobbyWindow._build_header``).  Its ``place`` is called with its width whenever its
+    layout has run -- the name of the app may have changed its width, and the strip of the tabs stands 24 after it
+    -- and whenever it is made another size."""
+
+    place = None
+
+    def event(self, event):
+        got = super().event(event)                 # a layout request has run the layout by now
+        if event.type() == QEvent.LayoutRequest and self.place is not None:
+            self.place(self.width())
+        return got
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.place is not None:
+            self.place(self.width())
+
+class _Holder(QWidget):
+    """The page of one window on the page of the battle (``LobbyWindow._open_window``): the window in the middle of
+    it at its own size -- Qt cannot scale a tree of widgets laid out by coordinates; where the page is smaller
+    than what the window needs, the page scrolls -- and, at the left of a battle's, the panel of its menu with
+    ``MenuPanel.AIR`` of air on either side of the two, as the page places them (app.js fit).  A window of the
+    replay has no panel.  So a battle's page is 1252 wide (1130 for the replay alone)."""
+
+    def __init__(self, window, parent=None):
+        super().__init__(parent)
+        self.setObjectName('BattleHolder')
+        self.window = window
+        window.setParent(self)
+        self.panel = None if window.replay_only else MenuPanel(window, self)
+        self.setMinimumSize(WINDOW[0] + (self.panel.ROOM if self.panel is not None else 0), WINDOW[1])
+        self._stand()
+
+    def _stand(self):
+        """The window in the middle of the page -- of the window and the panel together, where there is one."""
+        x = (self.width() - WINDOW[0]) // 2 + (MenuPanel.WIDTH // 2 if self.panel is not None else 0)
+        self.window.move(x, (self.height() - WINDOW[1]) // 2)
+        if self.panel is not None:
+            self.panel.stand(x, self.window.y())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._stand()
+
+
+class _Page(QScrollArea):
+    """The page of the battle (``LobbyWindow.battle_page``): a scroll area that the focus does not move to the right.
+
+    Qt's scroll area, when the focus moves along the chain through it, makes the widget that got the focus visible
+    with 50 px of margin round it (``QScrollArea::focusNextPrevChild``).  With the panel's room a battle's page is wider
+    than what it shows, and the focus walks the slots when an action is sent (each is disabled while the one before it
+    had the focus): it reached the last slot, at the window's right edge, and took the page to its right end -- the
+    panel out of view, in every battle once its lead was chosen (found in a real battle, 2026-12-07).  Where the page
+    was, it stays; to the left, and up and down, Qt's rule is kept (tests/test_ui_lobby.py BattlePageTests)."""
+
+    def focusNextPrevChild(self, towards_next):
+        bar, was = self.horizontalScrollBar(), self.horizontalScrollBar().value()
+        moved = super().focusNextPrevChild(towards_next)
+        bar.setValue(min(was, bar.value()))
+        return moved
+
+
 class _Open:
     """A window on the page of the battle and what the lobby keeps with it: ``window``, the ``holder`` that
     stands for it on the stack (the window in the middle of it), its ``tab`` and its ``number`` (``None`` for
@@ -640,7 +759,7 @@ class LobbyWindow(QMainWindow):
         box.addWidget(self.status)
 
     def _build_header(self):
-        header = QFrame()
+        header = _Header()
         header.setObjectName('LobbyHeader')
         header.setFixedHeight(HEADER_HEIGHT)
         box = QHBoxLayout(header)
@@ -649,16 +768,50 @@ class LobbyWindow(QMainWindow):
         mark = QLabel()
         mark.setFixedSize(32, 32)
         mark.setPixmap(QPixmap(client_ui.path + 'avatar.png').scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        brand = QLabel('Pokémon Battle Env')
+        self.brand = brand = QLabel('Pokémon Battle Env')
         brand.setObjectName('Brand')
-        badge = QLabel('GEN VII · USUM')
+        self.header_badge = badge = QLabel('GEN VII · USUM')
         badge.setObjectName('GenBadge')
         badge.setToolTip('引擎只有这一种世代和模式')
         box.addWidget(mark, 0, Qt.AlignVCenter)
         box.addWidget(brand, 0, Qt.AlignVCenter)
         box.addStretch()
         box.addWidget(badge, 0, Qt.AlignVCenter)
+        # The strip of the tabs of the battles is in the header, on its line (the line under the header: the strip
+        # is 28 and stands with its bottom edge on it), on show from the second window on.  It is not in the
+        # layout: ``_place_strip`` says where it stands -- at the main area's left edge, or after the name of the
+        # app where that is further to the left, and never past the header's badge.  (It was over the page of the
+        # battle, which made the window's page 28 shorter.)
+        self.battle_tabs = _Strip(header)
+        self.battle_tabs.setObjectName('BattleTabs')
+        self.tab_row = _Row()
+        self.tab_row.setObjectName('BattleTabRow')
+        self.tab_box = QHBoxLayout(self.tab_row)
+        self.tab_box.setContentsMargins(0, 0, 0, 0)
+        self.tab_box.setSpacing(4)                          # lobby.css .battle-tabs: 4 between the tabs
+        self.tab_box.addStretch()
+        self.battle_tabs.setWidget(self.tab_row)
+        self.battle_tabs.setVisible(False)
+        header.place = self._place_strip
+        self.tab_row.sized = lambda: self._place_strip(fit=False)     # the row has just sized itself
         return header
+
+    def _place_strip(self, width=None, fit=True):
+        """Where the strip of the tabs stands in the header, as the page places it (app.js place_strip): on show from
+        the second window on, on the header's line; it begins at the main area's left edge, or 24 after the name of the
+        app where that is further to the left (the sidebar folded); it is as long as its tabs, to where it would end
+        20 before the header's badge (120 at the least) -- more tabs than that scroll in it.  ``width``: the lobby's,
+        as the header's is the same.  ``fit``: the row of the tabs is sized to its tabs first, unless it is this that
+        asks (it has just sized itself)."""
+        strip, row = self.battle_tabs, self.tab_row
+        if fit:
+            row.fit(notify=False)               # as long as its tabs ask (a scroll area keeps the width it was given)
+        brand = self.brand.geometry()
+        after_brand = brand.right() + 1 if brand.width() > 0 else 16 + 32 + 12 + self.brand.sizeHint().width()
+        left = max(16 + (RAIL_WIDTH if self.collapsed else SIDEBAR_WIDTH) + 24, after_brand + 24)
+        room = max(120, (width if width is not None else self.header.width()) - 16 - self.header_badge.sizeHint().width()
+                   - left - 20)
+        strip.setGeometry(left, HEADER_HEIGHT - 1 - strip.height(), min(row.width(), room), strip.height())
 
     def _build_sidebar(self):
         side = QFrame()
@@ -839,32 +992,19 @@ class LobbyWindow(QMainWindow):
 
         # the battle windows: a page too (docs/LOBBY.md, section 3).  Each window is 1130 × 720 and stands at
         # its own size -- Qt cannot scale a tree of widgets laid out by coordinates -- in the middle of
-        # the page; where the main area is smaller than it the page scrolls, as this one does.  Several
-        # can be on the page at once, each in a tab of its own: the strip over the page (BattleTab) is on
-        # show while there are two or more, and the stack under it holds the one on show.
-        frame = QWidget()
-        frame_box = QVBoxLayout(frame)
-        frame_box.setContentsMargins(0, 0, 0, 0)
-        frame_box.setSpacing(0)
-        self.battle_tabs = QWidget()
-        self.battle_tabs.setObjectName('BattleTabs')
-        self.battle_tabs.setFixedHeight(BattleTab.HEIGHT)
-        self.tab_box = QHBoxLayout(self.battle_tabs)
-        self.tab_box.setContentsMargins(0, 0, 0, 0)
-        self.tab_box.setSpacing(4)
-        self.tab_box.addStretch()
-        self.battle_tabs.setVisible(False)
-        frame_box.addWidget(self.battle_tabs)
-        self.battle_page = QScrollArea()
+        # the page, with the panel of its menu at its left (a battle's: _Holder); where the main area is
+        # smaller than the two the page scrolls, as this one does.  Several can be on the page at once,
+        # each in a tab of its own: the tabs are in the lobby's header (the strip there is on show while
+        # there are two or more), and the stack under it holds the one on show.
+        self.battle_page = _Page()
         self.battle_page.setObjectName('BattlePage')
         self.battle_page.setWidgetResizable(True)
         self.battle_page.setFrameShape(QFrame.NoFrame)
         self.battle_page.setFocusPolicy(Qt.NoFocus)
         self.battle_stack = QStackedWidget()       # one page per window; nothing in it until one is opened
         self.battle_page.setWidget(self.battle_stack)
-        frame_box.addWidget(self.battle_page, 1)
         self._page_index['battle'] = self.pages.count()
-        self.pages.addWidget(frame)
+        self.pages.addWidget(self.battle_page)
         self.head = head
         box.addWidget(self.pages, 1)
         return main
@@ -942,6 +1082,7 @@ class LobbyWindow(QMainWindow):
             self.nav_box.setAlignment(item, align)
         self.btn_collapse.set_rail(collapsed)
         box.setAlignment(self.btn_collapse, align)
+        self._place_strip()                        # where the main area begins is another place now
 
     def set_collapsed(self, collapsed=True):
         """Fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered: the
@@ -1184,37 +1325,41 @@ class LobbyWindow(QMainWindow):
         self._open_window(window)
 
     def open_replay(self, *args):
-        """The replay window on the page of the battle, as ``run_client_replay`` opens it: in a tab of its own.
-        Asked for while it is on that page already, it is the one on show."""
+        """The row of the replay in the navigation was pressed: a file of a replay is asked for first (there is no
+        Load in a window of the replay: ui/lobby.py and main.client.run_client_replay ask so), then it is on the page
+        of the battle in a tab of its own -- in the window of the replay that is on that page already, which is
+        the one on show, or in a new one.  No file chosen, or one that is no replay (said under 'Open replay'):
+        the lobby is as it was."""
+        file_name, snapshots = client_ui.ask_replay_file(self)
+        if file_name is None:
+            return
         for opened in self._windows:
             if opened.window.replay_only:
-                self._show_window(opened)     # it is on the page already: shown, not opened again
+                self._show_window(opened)     # it is on the page already: shown, and the file takes the place of what it showed
+                opened.window.open_replay(file_name, snapshots)
                 return
         client = Client(0)
         window = BattleWindow(client, 0, online=False, replay_only=True, embedded=True)
         window.closing.connect(self._window_closing)
         self.launch_state = 'in_battle'
         self._open_window(window)
+        window.open_replay(file_name, snapshots)
 
     def _open_window(self, window):
         """The window (a battle's or the replay's) gets a tab and a page of its own on the page of the battle and
         is the one on show.  The set-up it was handed is given back: the next Start hands out another."""
-        holder = QWidget()
-        box = QVBoxLayout(holder)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setAlignment(Qt.AlignCenter)          # the window in the middle of the page at its own size
-        window.setParent(holder)
-        box.addWidget(window)
+        holder = _Holder(window)                   # the window in the middle of the page, the panel of its menu at its left
         self.battle_stack.addWidget(holder)
         number = None
         if not window.replay_only:
             number, self._next_number = self._next_number, self._next_number + 1
         opened = _Open(window, holder, number)
-        opened.tab = BattleTab('回放' if number is None else '对战 %d' % number, self.battle_tabs,
+        opened.tab = BattleTab('回放' if number is None else '对战 %d' % number, self.tab_row,
                                waits=number is not None)
         opened.tab.clicked.connect(lambda checked=False, opened=opened: self._show_window(opened))
         opened.tab.closeClicked.connect(window.close)
         self.tab_box.insertWidget(self.tab_box.count() - 1, opened.tab)      # before the stretch
+        self._place_strip()                                                    # the row is longer
         self._windows.append(opened)
         window.over.connect(lambda who: self._poll_windows())
         self._show_window(opened)
@@ -1284,11 +1429,16 @@ class LobbyWindow(QMainWindow):
         there is one, with its cross only while that one is what it closes."""
         battles = [opened for opened in self._windows if opened.number is not None]
         self.battle_tabs.setVisible(len(self._windows) >= 2)
+        self._place_strip()                        # the row of the tabs is another length now
         self.nav_battle.setVisible(bool(battles))
         self.nav_battle.set_cross_allowed(len(battles) == 1)
         self._poll_windows()                        # the marks and the count are of the windows there are now
         if self._windows:                           # the rows are marked anew for the page on (the lobby may be closing)
             self.show_page(self.page)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_strip(event.size().width())    # the header's width is the window's: the strip's room is known now
 
     def close_battle(self):
         """The cross on a row of the navigation: the window that row stands for is closed, as a window of its own

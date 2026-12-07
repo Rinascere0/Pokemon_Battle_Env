@@ -137,7 +137,7 @@ def lan_ip():
 
 
 def valid_snapshots(data):
-    """Whether ``data`` is a replay: what ``Client_UI._validate_replay_snapshots`` accepts."""
+    """Whether ``data`` is a replay: what ``client_ui.valid_replay_snapshots`` accepts."""
     if not isinstance(data, list) or not data:
         return False
     for snap in data:

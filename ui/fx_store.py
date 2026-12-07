@@ -38,9 +38,19 @@ class Clip(object):
     __slots__ = ('id', 'n', 'frames', 'cells', 'actors', 'planes', 'cues', 'keep', 'length')
 
 
+def _alpha(pic):
+    """The pixels of ``pic`` as the page's decoder gives a frame: RGBA, a row after the other (alpha fourth)."""
+    image = pic.image
+    if image.format() != ARGB32 or image.bytesPerLine() != image.width() * 4:
+        image = image.convertToFormat(ARGB32)
+    bits = image.constBits()
+    bits.setsize(image.sizeInBytes())
+    return bytes(bits.asarray())
+
+
 class Sprite(object):
     """The frames of a sprite (assets/pkm/<file>), with the time each ends at from the first."""
-    __slots__ = ('file', 'width', 'height', 'ends', 'frames')
+    __slots__ = ('file', 'width', 'height', 'ends', 'frames', 'top')      # ``top``: where what is drawn of it starts
 
 
 def cut(image, patterns):
@@ -198,4 +208,5 @@ class Store(object):
             return None
         got = Sprite()
         got.file, got.width, got.height, got.ends, got.frames = file, frames[0].width, frames[0].height, ends, frames
+        got.top = plan.ink_top(got.width, got.height, [_alpha(image) for image in frames])
         return got

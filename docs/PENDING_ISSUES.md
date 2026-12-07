@@ -136,10 +136,12 @@
 | 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
-| 141 | 桌面的回放窗口刚打开时底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
+| 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
+| 145 | `main/client_ui.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
+| 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -999,7 +1001,7 @@
 ### 74. 回放是不带版本号的 pickle 快照
 
 - 症状：回放文件是把界面积累的状态快照列表直接 `pickle.dump` 下来的。读取时先 `pickle.load`，之后才检查结构。文件里没有版本号，程序的数据结构一变，旧回放要么打不开，要么显示错乱。别人给的回放文件里如果藏了恶意对象，打开时就会被执行。
-- 位置：`main/client_ui.py` 的 `_save_replay_autosave` 和 `on_load_replay_clicked`。
+- 位置：`main/client_ui.py` 的 `_save_replay_autosave` 和 `open_replay`（回放文件是 `ask_replay_file` 读进来的；#72 以前是 `on_load_replay_clicked`）。
 - 影响：回放功能。
 - 建议：存成带版本号的 JSON（每一步的日志事件，加上旁观者看得到的状态）。
 - 验证：读代码。
@@ -1145,7 +1147,7 @@
 ### 94. 网页上没有观战，也没有棋谱列表
 
 - 症状：回放只能从自己的机器上传一个 `.pkl` 文件。对局结束自动存的回放在服务器的 `replays/` 下，页面上列不出来，也取不回来。不能看别人正在打的对局。
-- 位置：`main/web_server.py`（回放只有 `/api/replay/save` 和 `/api/replay/open`）；`web/app.js`（菜单）、`web/dialogs.js`（Load 的选文件框）。
+- 位置：`main/web_server.py`（回放只有 `/api/replay/save` 和 `/api/replay/open`）；`web/app.js`（`start('3', file)`，回放的窗口）、`web/lobby.js` 的 `open_replay` 和 `web/dialogs.js` 的 `open_file`（回放的选文件框；#72 以前是窗口菜单里的 Load）。
 - 规则：桌面客户端也没有这两样（回放窗口是选文件）。网页上天然能做：服务器上的文件列出来，点开就能看。
 - 影响：网页客户端的功能范围。
 - 连带：回放是不带版本号的 pickle（第 74 条）。网页读回放只用不加载任何类的 `Unpickler`，以后列出来的文件也要过这一道。
@@ -1524,27 +1526,26 @@
 - 级别：P3。
 - 来源：历史遗留（#50 带进来的，2026-12-03）。收口那一批（阶段 3，2026-12-05）核对自己加了多少用例时发现，没有修。
 
-### 141. 桌面的回放窗口刚打开时，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
+### 141. 桌面的对战窗口在第一个状态到来以前，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
 
-- 症状：大厅里点"回放"打开的回放窗口，底部 SWITCH 那一排是六个浅色的空块（调色板的 `#efefef` 带渐变），和对战窗口里深色的换人位不一样，和窗口其余部分也不一样。载入回放、有了状态以后 `refresh` 逐个上色，才变成深色的。网页的回放窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
-- 位置：`main/client_ui.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的；`replay_only` 的窗口在第一个状态到来之前不到那里。
+- 症状：对战窗口开出来、第一个状态还没到的时候，底部六个换人位是浅色的空块（调色板的 `#efefef` 带渐变，中心是 `#f5f5f5`），和对局里深色的换人位不一样，和窗口其余部分也不一样。状态一到，`refresh` 逐个上色，才变成深色的。网页的窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
+- 位置：`main/client_ui.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的。
 - 规则：—（观感，不是对局的问题）。界面以桌面为准，这里是网页的那一个对。
-- 影响：桌面的回放窗口，刚打开、还没有载入回放的时候。
-- 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个勾选框只剩灰方块、没有字。那是素材缺失的检出，不是支持的状态，没有另记。
+- 影响：桌面客户端，一扇窗口开出来到第一个状态之间：联机的窗口连上以前看得最久，人机的窗口是开局以前的一瞬。2026-12-06 记这一条时说的是回放窗口刚打开、还没有载入回放的那一会儿；#72（2026-12-07）起回放先问文件，窗口一开就带着回放，那一幕见不到了。
+- 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个按钮里没有图，只有按钮上写的名字（#72 起；以前是两个没有字的勾选框）。那是素材缺失的检出，不是支持的状态，没有另记。
 - 建议：换人位建出来的时候按"空位"上一次底色，或者给它们一条样式表；网页不用动。
-- 验证：2026-12-06 在 `0033fd9` 和它上面的分支上都读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）。在仓库根目录这样复现：
+- 验证：2026-12-06 在 `0033fd9` 和它上面的分支上读到了同一个值（离屏 Qt，大厅里点"回放"，读第一个换人位）；2026-12-07 在 #72 的分支上重读：联机的窗口、人机的窗口和刚建出来的回放窗口都是这个值，回放窗口有了文件以后是深色的（一条样式表，调色板 `#22242e`）。在仓库根目录这样复现（一扇联机的窗口，没有连、没有状态）：
 
       python - <<'EOF'
-      import os, tempfile
+      import os
       os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
       from unittest.mock import patch
       from PyQt5.QtWidgets import QApplication
       app = QApplication([])
       import main.client_ui as client_ui
       from main.client import Client
-      os.chdir(tempfile.mkdtemp())                  # a battle writes its log where it runs
       with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
-          window = client_ui.Client_UI(Client(0), 0, online=False, replay_only=True, ask_setup=False)
+          window = client_ui.Client_UI(Client(0), 0, online=True, ask_setup=False)
       slot = window.pkm_switch[0]
       print(repr(slot.styleSheet()), slot.palette().button().color().name(), slot.isEnabled())
       window.close()
@@ -1552,7 +1553,7 @@
 
   打印 `'' #efefef False`：没有样式表，调色板的按钮色是浅灰，不可点。
 - 级别：P3。
-- 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。
+- 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。2026-12-07 做对战窗口重排（PR #72）时回放改成先问文件，原先记的那一幕跟着不见了，条目改成还见得到的情形，仍没有修。
 
 ### 142. Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的
 
@@ -1601,3 +1602,26 @@
 - 验证：2026-12-07 在 `0033fd9` 上问 `translate`：`remove_type`、`val` 为 `'Fire'`，得到 `''`；`translate` 的源码里名字是 `add_type` 的分支有 2 支，`remove_type` 有 0 支。整局里用一次 Burn Up 是读代码，没有跑。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
+
+### 145. `main/client_ui.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `lib.const` 的星号导入
+
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `3cb2fe3` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from lib.const import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
+- 位置：`main/client_ui.py` 开头的 import 和文件末尾 `__main__` 那一段；`from lib.const import *` 及用到它的函数。
+- 规则：—（代码的卫生）。
+- 影响：没有运行时的影响。
+- 连带：第 132 条（`main/server.py` 的两条 F401）。仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
+- 建议：删掉两个没用到的 import、两个没用的局部变量和那个分号，去掉两个 f-string 的 `f` 前缀（共七处，只动这几行，跑 `tests.test_ui_client`、`tests.test_ui_status`）；`sys.path` 之后 import 和星号导入的 37 条留不改，或者另议。
+- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py`（`3cb2fe3` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
+- 级别：P3。
+- 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
+
+### 146. 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉
+
+- 症状：网页客户端开在 320×568 的屏上（iPhone SE 第一代那一类的宽度），人机对局轮到玩家出招，场地顶上那句 "Choose a move or switch" 放不进它的框：字从两头的边框上压过去，最后一个字母（"switch" 的 h）在窗口的右边缘被截掉。同一行左边的回合标记（"Round 1"）放得下。360×640 和 390×844 上都放得下。
+- 位置：`web/client.css` 手机布局里回合标记和提示的两条规则（`[data-layout="tall"] #window .round-badge` 占网格的第 1 到第 3 列，`.turn-prompt` 占第 3 到第 5 列）；`web/battle.js` 的 `_refresh_prompt` 在手机上从 9 pt 起每次减半点，减到放得下为止，7 pt 就不再减。
+- 规则：—（观感，不是对局的问题）。桌面客户端没有这种布局。
+- 影响：只有页面，只有窗口不到 326 CSS 像素宽的屏。常见的手机最窄是 360，见不到。
+- 建议：提示的框在这种宽度下按它有的位置省略（末尾加省略号），或者让回合标记让出一列给提示；改了以后在 320×568、360×640、390×844 上各看一眼。
+- 验证：2026-12-07 在无头 Chromium 里量这两个元素的外框和内容的宽度（`scrollWidth`），`master` 的 `3cb2fe3` 的页面和 PR #72 的分支上一样：320×568 上回合标记 (10, 8, 178, 28)、内容 176，提示 (190, 8, 120, 28)、内容 126；360×640 上提示 160 对 158；390×844 上 190 对 188。
+- 级别：P3。
+- 来源：历史遗留。2026-12-07 做对战窗口重排（PR #72）验收时看手机的截图见到的；重排前后一样，不属于那一轮的范围，没有修。
