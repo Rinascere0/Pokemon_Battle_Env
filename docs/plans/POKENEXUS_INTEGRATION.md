@@ -1,6 +1,6 @@
 # PokeNexus 接入大厅：评估、方案和实施记录
 
-> 状态：阶段 N（PokeNexus 那一侧）和 P（本仓库的桌面）已实现并提交，各开着一个草稿 PR（PokeNexus 的 #1、本仓库的 #76），等用户看过、合并（都没有在真屏幕上验过，不是可以合并的意思）；P 的网页部分（P5）和 W（移植到网页）没有做  ·  基线：`master` 的 `158a40f`（#75；全套、语料和冒烟先在 `0bae97b` 上跑，变基以后又在 `158a40f` 上跑了一遍，第 4.2 节），PokeNexus 的 `develop` 的 `ddf2e3d`，素材仓 `Rinascere0/PBE_assets` 的 `ac85493`（#75 之前是 `da19f99`）  ·  更新：2026-12-07
+> 状态：阶段 N（PokeNexus 那一侧）和 P（本仓库的桌面）已实现并提交，各开着一个草稿 PR（PokeNexus 的 #1、本仓库的 #76），等用户看过、合并（都没有在真屏幕上验过，不是可以合并的意思）；P 的网页部分（P5）和 W（移植到网页）没有做  ·  基线：`master` 的 `158a40f`（#75；全套、语料和冒烟先在 `0bae97b` 上跑，变基以后又在 `158a40f` 上跑了一遍，第 4.2 节），PokeNexus 的 `develop` 的 `d86cda6`（它 2026-12-07 23:04 重写过历史：旧条带图、小图标和清单从全部历史里拿掉，提交号都换了；本文里它的提交号都是新的，对照表在它的 `CHANGELOG.md`），素材仓 `Rinascere0/PBE_assets` 的 `ac85493`（#75 之前是 `da19f99`）  ·  更新：2026-12-07
 > 2026-12-07 用户说"开工。先只做桌面"，并要 PokeNexus 既能作为独立的仓库运行，也能在大厅里作为一个游戏集成进来。第 7 节里当时还没定的几条，这一轮按建议取了默认值做，逐条写在那里，看过预览可以改。
 > 读者：照着它接入、或者继续后面阶段的人。第 1、2 节是评估时的现状和证据（基线是当时的 `f47dfda`，#71；本文上一版把它写作 `3cb2fe3`，那是历史重写之前的名字），第 3 节是设计（已按做出来的样子更新），第 4 节是两轮各跑了什么，第 5 节是阶段和下一步，第 6 节是顺带发现的问题，第 7 节是等用户决定的事。
 
@@ -10,9 +10,10 @@
 
 **现在到哪了（2026-12-07）。** 两边都已提交、推送，各开着一个草稿 PR，等用户看过、合并（2026-12-07 用户说"PR"之后做的）：
 
-- PokeNexus：分支 `feat/host-seams`（基线 `develop` 的 `ddf2e3d`），提交 `757ff69`（改动）和 `29d48ce`（两句说明改准确），草稿 PR 是 [`Rinascere0/PokeNexus` #1](https://github.com/Rinascere0/PokeNexus/pull/1)（它仓库的第一个 PR）。独立运行照旧（`python run.py`，主菜单、最小窗口、"退出"都没变）；另外可以被接住：`MainWindow(…, embedded=True, data_root=…, assets=…)`。全套 506 个用例在 Python 3.12 和 3.7 上各跑过一遍，都只有这台机器缺中文字体的那一条不过（配上字体就过）。按阶段门禁是 REVIEW。
+- PokeNexus：分支 `feat/host-seams`（基线 `develop` 的 `d86cda6`），提交 `3fa4bb0`（改动）、`d4e298d`（两句说明改准确）和 `956fe24`（记录它那一侧的历史重写），草稿 PR 是 [`Rinascere0/PokeNexus` #1](https://github.com/Rinascere0/PokeNexus/pull/1)（它仓库的第一个 PR）。独立运行照旧（`python run.py`，主菜单、最小窗口、"退出"都没变）；另外可以被接住：`MainWindow(…, embedded=True, data_root=…, assets=…)`。全套 506 个用例在 Python 3.12 和 3.7 上各跑过一遍，都只有这台机器缺中文字体的那一条不过（配上字体就过）。按阶段门禁是 REVIEW。
 - 本仓库：分支 `feat/pokenexus-in-lobby`（基线 `master` 的 `158a40f`），草稿 PR 是 [`#76`](https://github.com/Rinascere0/Pokemon_Battle_Env/pull/76)。大厅多一行、一页；游戏没有检出的时候没有这一行，状态栏说一句怎么取。全套测试 1,377 个通过、语料相同、冒烟如期（第 4.2 节）。只有桌面，所以是 PREVIEW：按 [`WORKFLOW.md`](../agent_docs/WORKFLOW.md) 2.1，正式交付要两边一起，网页那一行（P5）欠着。
-- 本仓库里子模块的指针指着 PokeNexus `feat/host-seams` 的 `29d48ce`，也就是它那个草稿 PR 现在的头。**那一侧用 squash 合并以后提交号会变，这里的指针要再改一次**，所以 #76 要等 PokeNexus #1 合并之后才能合并。
+- 本仓库里子模块的指针指着 PokeNexus `feat/host-seams` 的 `956fe24`，也就是它那个草稿 PR 现在的头。**那一侧用 squash 合并以后提交号会变，这里的指针要再改一次**，所以 #76 要等 PokeNexus #1 合并之后才能合并。
+- **PokeNexus 的历史重写过一次**（2026-12-07 23:04，用户说"先 PokeNexus #1，可以将 assets 仓库原有相关重复资源，从仓库历史里删去"）：旧素材管线的产物——`assets/sprites/`（31 张条带图）、`assets/icons/`（31 张）、`assets/manifest.json`，都是素材仓里已有东西的复制品——从它的每一个提交里拿掉了，`develop` 和 PR 的分支在一条推送里一起换掉，提交号都换了。它分支末梢的文件没有变（树的编号相同），所以本仓库这边的验证照旧有效；子模块的指针跟着指到新的头。做法、逐个提交的核对和对照表记在它的 `CHANGELOG.md` 和仓库外的 `histclean/README.txt`。
 
 和最初的提法不一样的三件事（评估时写的，结论没变）：
 
@@ -91,7 +92,7 @@ PokeNexus 的分层是干净的：`core` 不知道 Qt，`MatchController` 不依
 | 代价或风险 | 说明 | 怎么对待 |
 |---|---|---|
 | 两个仓库、两套测试 | PokeNexus 的 506 个用例要另起一个进程跑，不能并进本仓库那一条 `unittest discover`：两个仓库都有叫 `tests`、`tools` 的顶层目录 | 两条命令，写进了 `CLAUDE.md` 和根 README；只有游戏的代码或接缝变了才跑它那一套 |
-| 指针要跟着走 | PokeNexus 每改一次，本仓库要有一个移动指针的 PR 才到得了用户。PokeNexus 的改动如果也走 PR、squash 合并（第 7 节第 6 条），合并后提交号会变，本仓库的指针要在那之后改 | 顺序写死：先合 PokeNexus 的，再定本仓库 PR 的指针。现在指针是暂时的（`ddf2e3d`） |
+| 指针要跟着走 | PokeNexus 每改一次，本仓库要有一个移动指针的 PR 才到得了用户。PokeNexus 的改动如果也走 PR、squash 合并（第 7 节第 6 条），合并后提交号会变，本仓库的指针要在那之后改 | 顺序写死：先合 PokeNexus 的，再定本仓库 PR 的指针。现在指针指着 PokeNexus `feat/host-seams` 的头（`956fe24`），合并之前再定一次 |
 | 子模块没检出 | 本机有十几个别的工作树，用户手里的克隆在 `git submodule update --init games/pokenexus` 之前也没有它 | 没有这一行，状态栏说一句怎么取（和大厅"没有真实页面的导航项不出现"是同一条规矩，评估时写的"行在、点不了"做的时候改了）；本仓库的用例在子模块不在时跳过并说明原因；另一个工作树里按"没有游戏"跑过 |
 | 一个进程 | 游戏的槽函数里抛异常会让整个大厅进程中止（Qt 的行为），独立运行时它崩只崩自己 | 和现有的对战窗口是同一类风险，不新增机制；PokeNexus 那边靠它自己的测试 |
 | 网页端没有 | 见 3.6。现有套件里有一个用例把页面的 `PAGES` 和桌面的逐项对账。游戏的页名不进桌面的 `PAGES`（它的页头文字来自它自己的 `Game` 记录），所以那条对账照旧过 | 用户定了先只做桌面；正式交付前补 P5，或者由用户裁定（第 7 节第 1 条） |
@@ -166,7 +167,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 
 ## 4. 跑了什么
 
-### 4.1 评估那一轮（只调研，基线 `f47dfda`、`ddf2e3d`、`99380b3`）
+### 4.1 评估那一轮（只调研，基线 `f47dfda`、`d86cda6`、`99380b3`）
 
 环境：Linux，Python 3.12.3（`~/workspace/poke_envs/py312/bin/python`），PyQt5 5.15.11（运行时 Qt 5.15.19），Pillow 13.0.0，离屏 Qt。两个仓库都没有改代码。探针、截图和日志在仓库外的 `~/workspace/pbe_nexus_eval/`（`tools/`、`scratch/`、`shots/`、`verify/`），不进仓库。
 
@@ -182,7 +183,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 | PokeNexus 的两个工具：`tools/random_smoke.py 200 1000 uniform`、`tools/ai_batch.py --games 100 --seed 1 --workers 4` | 数字和它测试报告里的相同 |
 | 把游戏窗口放进大厅的一页（`tools/embed_probe.py`，五项检查） | 全过：大厅的两页在游戏窗口加进来前后逐像素相同；它是主区域的第四页；1440×900 侧栏展开时页面给 1134×714，不出滚动条；游戏窗口独立运行和内嵌时逐像素相同 |
 
-### 4.2 实施这一轮（2026-12-07 下午，基线 `0bae97b`、`ddf2e3d`、`da19f99`）
+### 4.2 实施这一轮（2026-12-07 下午，基线 `0bae97b`、`d86cda6`、`da19f99`）
 
 同一个解释器（3.12.3、PyQt5 5.15.11、Qt 5.15.19），离屏 Qt；PokeNexus 另外在 Python 3.7.12（PyQt5 5.15.9、Qt 5.15.2）上跑了一遍。两个工作树、探针、日志、截图和语料都在仓库外的 `~/workspace/pbe_nexus/`（`pbe_wt/`、`nexus_wt/`、`tools/`、`logs/`、`shots/`、`corpora/`），不进仓库。
 
@@ -204,7 +205,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 
 这一轮的测试—修复轮次，照实记：新模块 3 轮（四条、两条失败都是用例自己写错）；大厅 `TabOrderTests` 3 轮（声明的差异：多一行就多一个 Tab 站，改用例）；"没有游戏"的工作树 3 轮（一条是用例在补丁外面取值）。大厅的代码只改过一处：第一次冒烟时按属性取游戏的子包取不到，改成按名字导入。PokeNexus 那边有一处是 3.7 上真跑了一遍才看出来的：`ast.Str` 换成 `ast.Constant` 以后 3.7 上检查器报 1197 处，改成两样都认。
 
-**开 PR 之前（2026-12-07 晚上）在 `158a40f` 上又跑了一遍。** 这一轮做到一半，#74 和 #75 合并了：#74 只改文档；#75 改了对战窗口和它的测试，素材仓的指针从 `da19f99` 走到 `ac85493`。分支变基过去，游戏的子模块指到 PokeNexus 的 `29d48ce`，日志在 `logs/postrebase/`。
+**开 PR 之前（2026-12-07 晚上）在 `158a40f` 上又跑了一遍。** 这一轮做到一半，#74 和 #75 合并了：#74 只改文档；#75 改了对战窗口和它的测试，素材仓的指针从 `da19f99` 走到 `ac85493`。分支变基过去，游戏的子模块指到 PokeNexus 的 `d4e298d`，日志在 `logs/postrebase/`。
 
 | 做了什么 | 结果 |
 |---|---|
@@ -217,7 +218,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 | 大厅的走法（`tools/lobby_shot.py`） | 1440×900、1366×768、1280×720、1024×640、1600×900 上各 22 条全过 |
 | ruff（E4、E7、E9、F）在这个 PR 的五个 Python 文件上 | 1 条：#71 留在 `tests/test_ui_lobby.py` 里的一个没有用的局部变量（待修第 151 条）。这一轮自己有过一条（新模块里一个没有用的 import），开 PR 之前去掉了 |
 
-去掉那个 import、把样式表里 `GamePage` 的两条挪到 `BattlePage` 的两条之后（样式不变）以后重跑的：新模块和大厅两个模块 72 个，第一遍 71 个过，没过的 1 个是待修第 120 条那条偶发的联机用例（`[5, 7] != [6, 6]`，那时机器的负载是 25 到 37），重跑 72 个全过；没有游戏的工作树里五个模块 258 个通过、跳过 9 个。
+去掉那个 import、把样式表里 `GamePage` 的两条挪到 `BattlePage` 的两条之后（样式不变）以后重跑的：新模块和大厅两个模块 72 个，第一遍 71 个过，没过的 1 个是待修第 120 条那条偶发的联机用例（`[5, 7] != [6, 6]`，那时机器的负载是 25 到 37），重跑 72 个全过；没有游戏的工作树里五个模块 258 个通过、跳过 9 个。 PokeNexus 重写历史之后（23:04），指针指到它的 `956fe24`（比那时只多它那边一个只改文档的提交），新模块和大厅两个模块又跑了一遍：72 个全过。
 
 没有验证的：
 
@@ -251,7 +252,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 目标：`python run.py` 的大厅里多一行，点开能完整玩一局。
 
 - [ ] P1 素材仓：加属性图的目录并署名——没有做，等用户定（第 7 节第 3 条）
-- [x] P2 `git submodule add`，`.gitmodules`，`ui/games.py`（3.2），`ui/lobby.py` 的行和页（3.4），`saves/` 的忽略。指针指着 PokeNexus `feat/host-seams` 的 `29d48ce`
+- [x] P2 `git submodule add`，`.gitmodules`，`ui/games.py`（3.2），`ui/lobby.py` 的行和页（3.4），`saves/` 的忽略。指针指着 PokeNexus `feat/host-seams` 的 `956fe24`
 - [x] P3 测试：`tests/test_game_pokenexus.py`（11 个：行在对战中心之后、页面只建一次、按名字加载且根目录不上 `sys.path`、大厅交给游戏的目录和素材仓、样式只设在游戏的窗口上、"返回大厅"、和对战页互不相扰、关大厅时先存且只写进指定的目录、没检出时没有行而状态栏说一句、状态栏放不下时那一句让位）；`tests/test_ui_lobby.py` 的 `TabOrderTests` 跟着改；子模块不在时跳过并说明原因
 - [x] P4 文档：根 README、`CLAUDE.md`、[`LOBBY.md`](../LOBBY.md)、更新日志（#76 的条目）、本文件；不够格记里程碑（一个游戏的接入，等网页那一侧做完再看）
 - [ ] P5 网页的大厅：同一行、同一个图标（`web/lobby.js`、`web/index.html`、`web/lobby.css`、`web/setup.js`）。用户定了先只做桌面，没有做。游戏在网页上没有，所以这一行即使做了也点不了
@@ -276,7 +277,7 @@ PokeNexus 那一侧：`nexus/app/paths.py`（新，`Dirs`）；`nexus/presentati
 
 ### 之后
 
-- [x] 提交的顺序（2026-12-07，用户说"PR"）：先 PokeNexus（N，提交 `757ff69`，连同它的 `.gitmodules` 和素材仓的子模块一起提交、推送、开草稿 PR #1），再把这个仓库里子模块的指针指到那个分支上（先是 `757ff69`，现在 `29d48ce`），提交 P、推送、开草稿 PR（#76）
+- [x] 提交的顺序（2026-12-07，用户说"PR"）：先 PokeNexus（N，提交 `3fa4bb0`，连同它的 `.gitmodules` 和素材仓的子模块一起提交、推送、开草稿 PR #1），再把这个仓库里子模块的指针指到那个分支上（先是 `3fa4bb0`，现在 `956fe24`），提交 P、推送、开草稿 PR（#76）
 - [ ] PokeNexus #1 合并之后：它是 squash 合并的话提交号会变，把这里的指针改到 `develop` 上的新提交，然后才能合并本仓库的 PR
 - [ ] 用户看过第一版之后的打磨：两个主题的底色要不要统一、页头留不留、大厅主页的提示、小屏幕上要不要另开一扇窗口
 - [ ] 方案全部实现之后：长期的内容（第二个游戏怎么接、怎么测）已经在 `CLAUDE.md` 和 [`LOBBY.md`](../LOBBY.md) 里，那时删掉本文件
@@ -302,5 +303,5 @@ PokeNexus 仓库里的（评估时记了四条）：
 3. **18 张属性图和标题背景怎么进素材仓。** 这一轮它们和程序图标一起留在 PokeNexus 的仓库里（`assets/`，20 个文件，428 KB）。2026-12-03 定过"素材都放进 `PBE_assets` 仓库并署名"（[`BATTLE_ANIMATION.md`](BATTLE_ANIMATION.md) 开头），照它办的话 PokeNexus 自己一张图都不存，但要用户补两件事：属性图的署名（来源只有用户知道），和标题背景换不换成 `bg/` 下的一张（旧的 `bg.png` 在素材仓里是被有意去掉的）。
 4. **PokeNexus 仓库的解释器口径。** 评估时建议只认 3.12。这一轮 3.12 和 3.7 上都验了，所以代码继续不用比 3.7 新的东西，README 保留了 3.7 的说法并加上 3.12。要不要正式只认 3.12，仍由用户定。
 5. **目录名和显示名。** 按建议：`games/pokenexus`；大厅里写"超融合战棋"，小标 `POKÉNEXUS`。
-6. **PokeNexus 的分支流程。** 改动提交在它仓库的 `feat/host-seams` 分支上（`757ff69`，之后 `29d48ce` 只把两句说明改准确），按建议走 PR，开成了草稿（[`Rinascere0/PokeNexus` #1](https://github.com/Rinascere0/PokeNexus/pull/1)，它仓库的第一个 PR）。那是照本仓库的做法开的，它自己还没有定过：合不合、直接合还是 squash 合，由用户定。合并之后这里的指针改到 `develop` 上的那个提交（squash 合并的话提交号一定变，要再开一个移动指针的 PR）。
+6. **PokeNexus 的分支流程。** 改动提交在它仓库的 `feat/host-seams` 分支上（`3fa4bb0`，之后 `d4e298d` 只把两句说明改准确、`956fe24` 记录历史重写），按建议走 PR，开成了草稿（[`Rinascere0/PokeNexus` #1](https://github.com/Rinascere0/PokeNexus/pull/1)，它仓库的第一个 PR）。那是照本仓库的做法开的，它自己还没有定过：合不合、直接合还是 squash 合，由用户定。合并之后这里的指针改到 `develop` 上的那个提交（squash 合并的话提交号一定变，要再开一个移动指针的 PR）。
 7. **怎么开工、怎么收。** 做了 N 和 P 的桌面部分。2026-12-07 用户说"PR"：两边都已提交、推送，各开着一个草稿 PR（PokeNexus 的 #1、这里的 #76）。等用户的：看过两边；先合并 PokeNexus #1，再按上一条改指针、合并本仓库的 PR；在 Windows 上从大厅开一局走一遍（P 的验收标准第 4 条）；上面第 1 到 5 条的裁定。两个 PR 都只在 Linux 离屏的 Qt 上验过。
