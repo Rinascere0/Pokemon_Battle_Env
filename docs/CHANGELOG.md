@@ -8,6 +8,31 @@
 
 ## 2026-12-07
 
+### #75 — The Mega and Z-Move buttons show the picture of the stone the Pokémon on the field holds, on both clients
+
+**对战窗口的 Mega 和 Z-Move 两个按钮不再只有固定的两张标记：场上那只宝可梦带着 Mega 石，Mega 按钮就显示这块石头的图；带着 Z 纯晶，Z-Move 按钮就显示这颗纯晶的图。** 桌面和网页一起做的。图在素材仓库的 #5（47 张 Mega 石、35 张 Z 纯晶，各 80×80），这个 PR 的子模块指针指向它的那一个提交。
+
+- 是什么、怎么用：
+  - 石头从观察里的 `my_team['pkms'][pivot]['item']`（`pkm.base_item`）读，每个状态都读，石头换了才重设。带着石头的那一只一上场，按钮就换成它的图；换上带别的道具的、或什么也没带的，回到原来的标记（`powers/mega.png`、`powers/z.png`）；素材里连标记也没有时写招式的名字。
+  - 石头的图按原比例放进 48×48 的方框，原来的两张标记还是 38×38 和 40×50。出招以后、Mega 进化和 Z 招式之后、对局结束时图都还在，只有窗口重置（再开一局）时才让位给标记。悬停提示不变，仍然只写招式的名字。
+  - 图的文件名是道具名的小写，连续的其他符号换成一个下划线（`lib/functions.py` 的 `item_to_key`，网页是 `web/format.js` 的 `itemKey`）：`Charizardite X` 是 `powers/mega/charizardite_x.png`，`Electrium Z` 是 `powers/z/electrium_z.png`。两个按钮各找各的文件夹，没有表。
+  - 桌面直接问文件在不在；网页由服务器告诉它素材里有哪些（`/api/config` 的 `power_stones`），再从 `/assets/powers/mega/<名字>.png`、`/assets/powers/z/<名字>.png` 取图。这是两端唯一有意不同的地方，记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节；[`LOBBY.md`](LOBBY.md) 里写了这两个按钮。
+  - 35 张 Z 纯晶是 18 种按属性的加 17 种专属的。专属的那 17 种引擎现在还用不了（待修第 82 条），带着它们时会显示图，Z 招式仍然点不出来。
+- 素材：都是 Bulbagarden Archives 的 Global Link 精灵图。只有 Electrium Z 和 Fairium Z 有官方立绘，所以 Z 纯晶和 Mega 石一样统一用精灵图。
+- 守住它的测试（全套从 1,366 个到 1,374 个，新写 8 个）：
+  - `tests/test_ui_client.py`（38 → 43）新写 5 个：两个按钮上的石头 4 个（场上那只带的是什么；石头换了才重设；素材里没有图时是标记、连标记也没有时是名字；出招后和对局结束时还在、窗口清空时让位），`StonePicturesTests` 1 个（素材里正好是 47 + 18 + 17 张，都是 80×80 的 PNG）。
+  - `tests/test_web_client_js.py`（75 → 78）新写 3 个（`itemKey` 和 `item_to_key` 对得上；`PowerMarkTests` 2 个），改 1 个（两条样式的原文）。
+  - `tests/test_web_server.py`（64）改 2 个：`test_the_art`（两张图按文件原样给出、`/assets/powers/` 下九个不该有的地址是 404），`test_the_tables_the_page_starts_from`（`/api/config` 的 `power_stones`）。
+  - 新写的在 `9d9bf42` 上都过不去，只有"素材里没有图时是标记"那一个例外：它钉的是旧代码本来就有的退路。
+- 怎样确认（L1，Python 3.12.3）：
+  - 对战窗口这一面的十二个模块在这个提交上 471 个全过，没有跳过。
+  - 全套 `python -m unittest discover -s tests -t .`：1,374 个里通过 1,373 个、跳过 1 个（`tests/test_neural_ids.py` 要 `ai/models` 里归档的模型，它不在 git 里），503 秒。
+  - 冒烟 1a：500 局，非法动作 0，重放的 20 局都一样；`python run.py` 离屏、空的配置目录上起得来。
+  - 网页在无头 Chromium 里真打对局，每条期望打印 PASS 或 FAIL：1440×900、390×844、360×640、844×390 四个尺寸加桌面窗口离屏喂同一批状态，415 条全过；按下 Mega、按下 Z-Move 再点招式，真打完一个回合（桌面用鼠标点，390×844 上用手指点），33 条全过。
+  - 路上各碰到一次待修第 120、142 条，和这一轮无关。
+- 没有验证的：真屏幕上的桌面（这台机器没有显示器，只有离屏的截图）、Windows、真机上的手机。
+- 合并顺序：素材仓库的 #5 先合并，这个 PR 的子模块指针指向它的那一个提交（`ac85493`）。
+
 ### #73 — The sprites, backdrop and icon that #6 moved to the assets submodule are removed from the history: a clone downloads 7 MiB instead of 162
 
 **历史重写。只动提交号，不动任何一个文件的内容。** `resource/pkm`、`resource/bg.png`、`resource/icon.zip` 自 PR #6 起在素材子模块里，但更早的提交还带着它们（2,322 个对象，160 MiB 上下），每次克隆都要全部下载。2026-12-07 用 git-filter-repo 把它们从 `master` 的全部历史和标签 `0.1` 里拿掉，带租约强推：`master` 从 `73f43a6`（167 个提交）变成 `2ba4e0e`（165 个），从 GitHub 重新克隆，包是 7.3 MiB。
