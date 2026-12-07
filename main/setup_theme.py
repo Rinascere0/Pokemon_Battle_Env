@@ -112,8 +112,8 @@ def draw_icon(painter, kind, color, size):
     """Draw the icon ``kind`` in ``color`` into the square ``size`` × ``size`` at the painter's
     origin.  Kinds: check, cross, warning, info, search, star, star_outline, refresh, copy,
     export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
-    chevrons_right, chevron_right; the battle window's (ui/battle_widgets.py, ui/fx_player.py):
-    speed1, speed2, speed4, sparkle, sound, grip."""
+    chevrons_right, chevron_right (the tab of the drawer, ui/battle_widgets.py, has the chevrons too);
+    the battle window's (ui/battle_widgets.py, ui/fx_player.py): speed1, speed2, speed4, sparkle, sound."""
     s = float(size)
     painter.setRenderHint(QPainter.Antialiasing, True)
     painter.setBrush(Qt.NoBrush)
@@ -238,13 +238,6 @@ def draw_icon(painter, kind, color, size):
         painter.setPen(pen)
         painter.drawArc(QRectF(point(0.5, 0.38), point(0.74, 0.62)), 90 * 16, -180 * 16)
         painter.drawArc(QRectF(point(0.48, 0.28), point(0.92, 0.72)), 90 * 16, -180 * 16)
-    elif kind == 'grip':                              # the handle of the battle menu: three upright bars
-        painter.setBrush(QColor(color))
-        pen.setWidthF(0)
-        painter.setPen(pen)
-        for x in (22, 44, 66):
-            painter.drawRoundedRect(QRectF(point(x / 100, 0.26), point((x + 12) / 100, 0.74)), s * 0.06, s * 0.06)
-        painter.setBrush(Qt.NoBrush)
     else:
         raise ValueError('unknown icon: %r' % (kind,))
 
@@ -604,6 +597,9 @@ def lobby_stylesheet():
         text-align: left;
     }}
     {root} QPushButton#NavButton[rail="true"] {{ padding: 0; }}
+    /* a row with a badge keeps its words off it too (NavItem.set_badge): on the icon bar the rule above
+       comes first, and there the badge is a disc in the row's corner */
+    {root} QPushButton#NavButton[badge="true"] {{ padding-right: 34px; }}
     {root} QPushButton#NavButton:hover {{ background-color: {hover}; }}
     {root} QPushButton#NavButton:checked {{ color: #FFFFFF; background-color: {t('selected')}; font-weight: 600; }}
     {root} QPushButton#NavButton:focus {{ border-color: {accent}; }}
@@ -613,6 +609,9 @@ def lobby_stylesheet():
     {root} QPushButton#NavButton[cross="checked"]:checked {{ padding-right: 42px; }}
     {root} QPushButton#NavButton[cross="always"][rail="true"],
     {root} QPushButton#NavButton[cross="checked"]:checked[rail="true"] {{ padding: 0; }}
+    /* with a badge before the cross's room as well (the one battle, waiting, while the replay is on show) */
+    {root} QPushButton#NavButton[cross="always"][badge="true"],
+    {root} QPushButton#NavButton[cross="checked"]:checked[badge="true"] {{ padding-right: 64px; }}
     {root} QPushButton#CollapseButton {{
         color: {muted};
         background-color: transparent;

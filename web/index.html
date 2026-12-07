@@ -20,9 +20,12 @@
      top of the main area and the navigation a row of tabs at the bottom; on its side, the two
      picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side.
      The battle window is the third page of the main area (#stage; battle.js): it is on while a
-     battle or a replay is, and the row of the navigation for it (#lb_battle, hidden until then;
-     the replay's own row stands for the replay page) has a cross that ends what is on and goes
-     back to the lobby.  The page head is not on that page: the window takes the room.
+     battle or a replay is, and several may be on at once, each in a tab of its own in the strip
+     over that page (#battle_tabs, on show from the second on; app.js).  The row of the navigation
+     for the battles (#lb_battle, hidden until a battle is on) shows that page again from any
+     other; its cross -- on show while one battle is on -- ends that battle and, with no window
+     left, goes back to the lobby (the replay has its own row, with its cross while the replay is
+     on show).  The page head is not on that page: the windows take the room.
      The lobby is on the page from the start, but what handles it is made once the three tables
      have come from the server (app.js): until lobby.js opens it, its controls are disabled and
      the status bar says that it is loading, so that a press is not lost without a word. -->
@@ -55,7 +58,7 @@
         <button id="lb_home" class="lb-nav-item" type="button" aria-pressed="true" disabled>大厅</button>
         <button id="lb_center" class="lb-nav-item" type="button" aria-pressed="false" disabled>对战中心</button>
         <button id="lb_replay" class="lb-nav-item" type="button" data-tip="打开回放窗口" disabled>回放</button>
-        <button id="lb_battle" class="lb-nav-item hidden" type="button" aria-pressed="false" disabled>对战</button>
+        <button id="lb_battle" class="lb-nav-item hidden" type="button" aria-pressed="false" disabled>我的对战</button>
       </nav>
 
       <button id="lb_collapse" class="lb-collapse" type="button" disabled></button>
@@ -78,9 +81,14 @@
              and nothing else in the page changes.  The canvas in #bg is the stage of the
              animations (web/fx.js): it fills the backdrop and is shown only while they are on.
              The window is a page of the lobby (the third page of .lb-pages, shown while a battle or a
-             replay is on): on a desk #stage centres the window in the page and scales it where the page
-             is smaller than 1130 x 720 (app.js fit()). -->
+             replay is on): on a desk #battle_host centres the window in the page and scales it where the
+             page is smaller than 1130 x 720 (app.js fit()).  Several windows may be on at once, each in
+             a tab of its own in the strip over them (#battle_tabs, made by app.js as windows come, on
+             show from the second on): this element is the first window's, and each next one is built in
+             a copy of it with the same ids, of which only the window on show is on show. -->
         <div id="stage" class="hidden">
+          <div id="battle_tabs" class="battle-tabs hidden" role="tablist"></div>
+          <div id="battle_host">
           <div id="window" class="client-root">
             <div id="actions" class="region">
               <!-- the menu of the battle (battle.js ClientUI._menu_*): on a desk a tab on the window's right edge
@@ -174,6 +182,7 @@
                 <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>

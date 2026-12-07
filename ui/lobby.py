@@ -11,9 +11,10 @@ It is a thin layer over three things that exist and are not rewritten here
   dialog says it changed;
 * the battle window, ``Client_UI``, as it is, on the page of the battle in the main area
   (``embedded=True``): the lobby stays -- its sidebar, its other pages -- while a battle or the
-  replay is on, and the cross on the row of the navigation that stands for that page closes the
-  window.  A battle that is over does not keep another from being started over it
-  (``battle_is_over``);
+  replay is on.  Several windows can be on that page at once, each in a tab of its own (a strip
+  of tabs over the page, on show while there are two or more): Start opens another one, the
+  cross of a tab closes it, and a tab whose window waits for the user is marked while another
+  one is on show;
 * the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
   ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
   the login was given) and the replay window.
@@ -21,13 +22,15 @@ It is a thin layer over three things that exist and are not rewritten here
 import os
 import platform
 
-from PyQt5.QtCore import QSettings, QPointF, QRect, QRectF, QSize, Qt, qVersion, pyqtSignal
+from PyQt5.QtCore import QSettings, QPointF, QRect, QRectF, QSize, Qt, QTimer, qVersion, pyqtSignal
 from PyQt5.QtGui import (QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPen, QPixmap, QStandardItem,
                          QStandardItemModel)
 from PyQt5.QtNetwork import QTcpSocket
-from PyQt5.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QScrollArea,
+from PyQt5.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
+                             QScrollArea,
                              QSizePolicy, QStackedWidget, QStyledItemDelegate, QVBoxLayout, QWidget)
 
+from lib.const import Signal
 from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
 from main import client_ui, setup_theme, team_art, team_selection
 from main.client import Client
@@ -43,10 +46,11 @@ SIDEBAR_WIDTH, RAIL_WIDTH = 248, 64       # the sidebar, and folded into an icon
 HEADER_HEIGHT, STATUS_HEIGHT, PAGE_HEAD_HEIGHT = 64, 36, 56
 QWIDGETSIZE_MAX = 16777215
 
-PAGES = {'home': ('大厅', 'LOBBY'), 'center': ('对战中心', 'BATTLE CENTER'), 'battle': ('对战', 'BATTLE')}   # page: (name, small caption)
+PAGES = {'home': ('大厅', 'LOBBY'), 'center': ('对战中心', 'BATTLE CENTER'), 'battle': ('我的对战', 'BATTLES')}   # page: (name, small caption)
 MODES = {'pve': '人机 PVE', 'pvp': '联机 PVP'}                # against the computer, online
 START_TEXT = {'pve': '开始对战', 'pvp': '进入联机'}             # the Start of the quick area
-LAUNCH_STATES = ('idle', 'starting', 'in_battle', 'failed')   # a battle: not being started, being started, on, could not be
+LAUNCH_STATES = ('idle', 'starting', 'in_battle', 'failed')   # a window on the page of the battle: none, one being started, one on, one that could not be
+WAITING = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)   # what Client_UI.action_required is while the window waits for the user
 MODE_TIPS = {
     'pve': '对手是电脑：强度在对战中心里选',
     'pvp': '登录以后由服务器配对：对手的队伍看不到，也没有对手强度',
@@ -116,7 +120,7 @@ class BattleWindow(Client_UI):
         was_over = self._battle_over
         super().update(state, action_required)
         if self._battle_over and not was_over:
-            self.over.emit(self)           # the lobby lets its set-up be handed out again (LobbyWindow._battle_gone_over)
+            self.over.emit(self)           # the lobby looks at its tabs again (LobbyWindow._poll_windows)
 
     def closeEvent(self, event):
         # Before the base class, which stops the battle and joins its thread: the lobby is
@@ -171,12 +175,19 @@ class NavItem(_IconButton):
     row of the page on is marked; on the icon bar it is the icon alone, 40 × 40.
 
     ``closable``: the row has a cross (``setup_theme``'s ``cross``) at its right end that closes
-    what the page holds (``closeClicked``): on the row of the battle always, on the replay's while
-    its page is the one on (``only_when_checked``).  On the icon bar the cross is a small mark in
-    the top right corner of the row.  The property ``cross`` says which, for the style sheet of the
-    lobby, which keeps the words off the cross's room."""
+    what the page holds (``closeClicked``): on the row of the battles while one battle is on them,
+    on the replay's while its page is the one on (``only_when_checked``).  ``set_cross_allowed``
+    takes the cross off a row that has nothing for it to close (several battles: each tab of the
+    page has its own).  On the icon bar the cross is a small mark in the top right corner of the
+    row.  The property ``cross`` says which, for the style sheet of the lobby, which keeps the
+    words off the cross's room.
+
+    ``badge`` (``set_badge``): a count to be seen at a glance, in the cross's room -- on the row of
+    the battles, how many of them wait for the user while another page or window is on.  The
+    property ``badge`` makes the style sheet keep the words off its room."""
 
     CLOSE_ROOM = (24, 6)             # the cross's room: its width, and the space between it and the row's edge
+    BADGE_H = 16                    # unfolded: a pill as high; on the icon bar a disc of radius 9
 
     closeClicked = pyqtSignal()
 
@@ -184,8 +195,11 @@ class NavItem(_IconButton):
         super().__init__({'home': 'home', 'center': 'battle', 'battle': 'battle', None: 'replay'}[page], text, parent)
         self.page = page
         self.closable, self.only_when_checked = bool(closable), bool(only_when_checked)
+        self.cross_allowed = True
+        self.badge = 0
         self._over_cross = self._press_cross = False
         self.setProperty('cross', 'always' if closable and not only_when_checked else 'checked' if closable else '')
+        self.setProperty('badge', False)
         self.setObjectName('NavButton')
         self.setFixedHeight(40)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)     # a row as wide as the sidebar
@@ -203,8 +217,22 @@ class NavItem(_IconButton):
 
     # ---- the cross -------------------------------------------------------------------------------
 
+    def set_cross_allowed(self, allowed):
+        """``False``: the row has nothing for its cross to close just now -- the cross is not on show and the
+        row's words take its room back (the property ``cross`` is what the style sheet reads)."""
+        allowed = bool(allowed)
+        if allowed == self.cross_allowed:
+            return
+        self.cross_allowed = allowed
+        self._set_cross_property()
+        self.update()
+
+    def _set_cross_property(self):
+        self.setProperty('cross', ('checked' if self.only_when_checked else 'always') if self.closable and self.cross_allowed else '')
+        _repolish(self)
+
     def _shows_cross(self):
-        return self.closable and (not self.only_when_checked or self.isChecked())
+        return self.closable and self.cross_allowed and (not self.only_when_checked or self.isChecked())
 
     def _cross_room(self):
         """Where the cross is, in the row; an empty rectangle where there is none."""
@@ -215,12 +243,60 @@ class NavItem(_IconButton):
         width, edge = self.CLOSE_ROOM
         return QRect(self.width() - width - edge, (self.height() - width) // 2, width, width)
 
+    # ---- the badge -------------------------------------------------------------------------------
+
+    def set_badge(self, count):
+        """How many the row is to count (``0``: nothing is shown)."""
+        count = max(0, int(count))
+        if count == self.badge:
+            return
+        self.badge = count
+        self.setProperty('badge', count > 0)
+        _repolish(self)
+        self.update()
+
+    def _badge_centre(self):
+        """The middle of the badge: where the cross stands when the row has none (the room it keeps is the badge's);
+        with a cross on the row, just before its room; on the icon bar a corner of the row -- the top right, or
+        the top left while the cross's mark is in that one."""
+        width, edge = self.CLOSE_ROOM
+        if self.rail:
+            return QPointF(11.0 if self._shows_cross() else self.width() - 11.0, 11.0)
+        x = self.width() - edge - width / 2.0
+        if self._shows_cross():
+            x -= width + 4
+        return QPointF(x, self.height() / 2.0)
+
+    def _paint_badge(self, painter):
+        if self.badge <= 0:
+            return
+        centre = self._badge_centre()
+        font = QFont(self.font())
+        font.setPixelSize(10)
+        font.setWeight(QFont.Bold)
+        text = str(self.badge) if self.badge < 10 else '9+'
+        metrics = QFontMetrics(font)
+        half = 9.0 if self.rail else max(10.0, metrics.horizontalAdvance(text) / 2.0 + 5.0)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(setup_theme.t('danger')))
+        if self.rail:
+            painter.drawEllipse(centre, 9.0, 9.0)
+        else:
+            painter.drawRoundedRect(QRectF(centre.x() - half, centre.y() - self.BADGE_H / 2.0, 2 * half, self.BADGE_H),
+                                    self.BADGE_H / 2.0, self.BADGE_H / 2.0)
+        painter.setFont(font)
+        painter.setPen(QColor('#FFFFFF'))
+        painter.drawText(QPointF(centre.x() - metrics.horizontalAdvance(text) / 2.0,
+                                 centre.y() + (metrics.ascent() - metrics.descent()) / 2.0), text)
+
     def paintEvent(self, event):
         super().paintEvent(event)
+        painter = QPainter(self)               # one painter for the badge and the cross (a second on the widget
+        painter.setRenderHint(QPainter.Antialiasing)   # while this one is open ends in a crash)
+        if self.badge > 0:
+            self._paint_badge(painter)
         if not self._shows_cross():
             return
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
         room = self._cross_room()
         centre = QRectF(room).center()
         on = self.isChecked()
@@ -270,6 +346,128 @@ class NavItem(_IconButton):
         if self._over_cross:
             self._over_cross = False
             self.update()
+
+
+class BattleTab(QAbstractButton):
+    """A tab of the strip over the page of the battle (``LobbyWindow``): one for each window on that
+    page, named as the lobby names it (``对战 1``, ``回放``).  Checkable: the tab of the window on show
+    is marked, as a row of the navigation is.  ``waiting``: the window waits for the user while another
+    one is on show -- a dot leads its name.  ``over``: its battle is over -- the name is muted.  The
+    cross at its right end closes the window (``closeClicked``), as the cross of a row does.
+
+    The strip is 28 high, and a tab fills it: with the strip the page holds a window of 720 in the
+    main area the design's window leaves it (772) without scrolling.  So the tab is drawn here, to
+    the pixel, and the style sheet says nothing of it."""
+
+    HEIGHT = 28                         # of the strip; a tab fills it
+    PAD_X, GAP = 12, 8                  # before the dot (or the name), and between the name and the cross's room
+    CLOSE_ROOM = (20, 4)                # the cross's room: its width, and the space between it and the tab's edge
+    DOT = 6                             # the dot of a window that waits
+    RADIUS = 6.0
+
+    closeClicked = pyqtSignal()
+
+    def __init__(self, text, parent=None, waits=True):
+        """``waits``: the name is led by the room of the dot (a battle's; the replay's is not)."""
+        super().__init__(parent)
+        self.setObjectName('BattleTab')
+        self._text, self._waits = text, bool(waits)
+        self.waiting, self.over = False, False
+        self._over_cross = self._press_cross = False
+        self.setCheckable(True)
+        self.setFixedHeight(self.HEIGHT)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setMouseTracking(True)         # the cross is lit while the pointer is on it
+        self.setToolTip(text)
+
+    def sizeHint(self):
+        metrics = QFontMetrics(self._font())
+        return QSize(self._text_x() + metrics.horizontalAdvance(self._text) + self.GAP + self.CLOSE_ROOM[0] + self.CLOSE_ROOM[1],
+                     self.HEIGHT)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def _font(self):
+        font = QFont(self.font())
+        font.setPixelSize(12)
+        return font
+
+    def _text_x(self):
+        return self.PAD_X + (self.DOT + self.GAP if self._waits else 0)
+
+    def _cross_room(self):
+        width, edge = self.CLOSE_ROOM
+        return QRect(self.width() - width - edge, (self.height() - width) // 2, width, width)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        on, under = self.isChecked(), self.underMouse()
+        if on or under:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(setup_theme.t('selected') if on else setup_theme.t('hover')))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.RADIUS, self.RADIUS)
+        if self.waiting:                    # the window waits for the user, and it is not the one on show
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(setup_theme.t('danger')))
+            painter.drawEllipse(QPointF(self.PAD_X + self.DOT / 2.0, self.height() / 2.0), self.DOT / 2.0, self.DOT / 2.0)
+        font = self._font()
+        metrics = QFontMetrics(font)
+        if on:
+            colour = '#FFFFFF'
+        elif self.over:
+            colour = setup_theme.t('muted')
+        else:
+            colour = setup_theme.t('text') if under else setup_theme.t('muted')
+        painter.setFont(font)
+        painter.setPen(QColor(colour))
+        painter.drawText(QPointF(self._text_x(), (self.height() + metrics.ascent() - metrics.descent()) / 2.0), self._text)
+        room = self._cross_room()
+        centre = QRectF(room).center()
+        if self._over_cross or self._press_cross:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(255, 255, 255, 46 if self._press_cross else 28))
+            painter.drawRoundedRect(QRectF(room).adjusted(0.5, 0.5, -0.5, -0.5), 5.0, 5.0)
+        size = 10.0
+        colour = '#FFFFFF' if on else (setup_theme.t('text') if under else setup_theme.t('muted'))
+        painter.translate(centre - QPointF(size / 2.0, size / 2.0))
+        setup_theme.draw_icon(painter, 'cross', colour, size)
+
+    # the cross is pressed on its own: not a click on the tab (as on a row of the navigation)
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self._cross_room().contains(event.pos()):
+            self._press_cross = True
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._press_cross:
+            self._press_cross = False
+            self.update()
+            if event.button() == Qt.LeftButton and self._cross_room().contains(event.pos()):
+                self.closeClicked.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        over = self._cross_room().contains(event.pos())
+        if over != self._over_cross:
+            self._over_cross = over
+            self.update()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._over_cross = False
+        self.update()
 
 
 class CollapseButton(_IconButton):
@@ -367,6 +565,17 @@ class _TeamMenuDelegate(QStyledItemDelegate):
         return size
 
 
+class _Open:
+    """A window on the page of the battle and what the lobby keeps with it: ``window``, the ``holder`` that
+    stands for it on the stack (the window in the middle of it), its ``tab`` and its ``number`` (``None`` for
+    the replay).  ``waiting`` and ``over`` are what ``LobbyWindow._poll_windows`` last read of the window."""
+
+    def __init__(self, window, holder, number):
+        self.window, self.holder, self.number = window, holder, number
+        self.tab = None
+        self.waiting, self.over = False, False
+
+
 class LobbyWindow(QMainWindow):
     """The lobby: a header, a sidebar (the quick area of a battle and the navigation), the
     pages of the main area and a status bar.
@@ -376,10 +585,9 @@ class LobbyWindow(QMainWindow):
     dialog's, as ``TeamSelectionDialog`` takes it.
 
     ``mode`` is against the computer (``'pve'``) or online (``'pvp'``); ``launch_state`` says
-    whether a battle is being started (``'starting'``: Start does nothing), is on (``'in_battle'``:
-    its window is on the page of the battle), could not be (``'failed'``: ``error`` says why) or
-    none of these (``'idle'``).  A battle that is over (``battle_is_over``) does not keep another
-    from being started: that one is closed for it."""
+    whether a window is being started (``'starting'``: Start does nothing), is on the page of the
+    battle (``'in_battle'``: one at least; another may be started, in a tab of its own), could not
+    be (``'failed'``: ``error`` says why) or none of these (``'idle'``)."""
 
     def __init__(self, settings=None, setup_settings=None, parent=None):
         super().__init__(parent)
@@ -392,10 +600,14 @@ class LobbyWindow(QMainWindow):
         self.mode = 'pve'                   # 'pve' (against the computer) or 'pvp' (online); not remembered
         self.launch_state = 'idle'          # see ``LAUNCH_STATES``
         self.error = ''                     # why the last battle could not be started, '' when it could
-        self._battle = None                 # ``(client, window)`` of the battle or the replay that is on
+        self._windows = []                 # ``_Open``: the windows on the page of the battle, in the order they were opened
+        self._active = None                # the one on show
+        self._next_number = 1              # the next battle opened is 对战 this (the replay has no number)
         self._chips = []
-        self._closing = False              # the lobby itself is closing: its window on the page goes with it
-        self._retiring = False             # a window that is over is being closed for the next one (``_retire_finished``)
+        self._closing = False              # the lobby itself is closing: its windows go with it
+        self._watch = QTimer(self)         # looks at the windows four times a second (``_poll_windows``)
+        self._watch.setInterval(250)
+        self._watch.timeout.connect(self._poll_windows)
         self.setStyleSheet(setup_theme.lobby_stylesheet())
         self._build()
         self._place()
@@ -530,13 +742,15 @@ class LobbyWindow(QMainWindow):
         self.nav_center = NavItem('center', '对战中心')
         self.nav_replay = NavItem(None, '回放', closable=True, only_when_checked=True)
         self.nav_replay.setToolTip('打开回放窗口')
-        # the row of the battle page: on show while a battle is; its cross closes the window on it
-        self.nav_battle = NavItem('battle', '对战', closable=True)
+        # the row of the page of the battles: on show while a battle is on it; its cross closes the window
+        # on it while there is one (with more, each tab of the page has its own)
+        self.nav_battle = NavItem('battle', PAGES['battle'][0], closable=True)
         self.nav_battle.setVisible(False)
         self.nav_battle.closeClicked.connect(self.close_battle)
         self.nav_replay.closeClicked.connect(self.close_battle)
-        for item in (self.nav_home, self.nav_center, self.nav_battle):
+        for item in (self.nav_home, self.nav_center):
             item.clicked.connect(lambda checked=False, page=item.page: self.show_page(page))
+        self.nav_battle.clicked.connect(lambda checked=False: self.show_battles())
         self.nav_replay.clicked.connect(self.open_replay)
         for item in (self.nav_home, self.nav_center, self.nav_replay, self.nav_battle):
             self.nav_box.addWidget(item)
@@ -623,17 +837,34 @@ class LobbyWindow(QMainWindow):
         self._page_index['center'] = self.pages.count()
         self.pages.addWidget(self.center_page)
 
-        # the battle window: a page too (docs/LOBBY.md, section 3).  The window is 1130 × 720 and stands at
+        # the battle windows: a page too (docs/LOBBY.md, section 3).  Each window is 1130 × 720 and stands at
         # its own size -- Qt cannot scale a tree of widgets laid out by coordinates -- in the middle of
-        # the page; where the main area is smaller than it the page scrolls, as this one does.
+        # the page; where the main area is smaller than it the page scrolls, as this one does.  Several
+        # can be on the page at once, each in a tab of its own: the strip over the page (BattleTab) is on
+        # show while there are two or more, and the stack under it holds the one on show.
+        frame = QWidget()
+        frame_box = QVBoxLayout(frame)
+        frame_box.setContentsMargins(0, 0, 0, 0)
+        frame_box.setSpacing(0)
+        self.battle_tabs = QWidget()
+        self.battle_tabs.setObjectName('BattleTabs')
+        self.battle_tabs.setFixedHeight(BattleTab.HEIGHT)
+        self.tab_box = QHBoxLayout(self.battle_tabs)
+        self.tab_box.setContentsMargins(0, 0, 0, 0)
+        self.tab_box.setSpacing(4)
+        self.tab_box.addStretch()
+        self.battle_tabs.setVisible(False)
+        frame_box.addWidget(self.battle_tabs)
         self.battle_page = QScrollArea()
         self.battle_page.setObjectName('BattlePage')
         self.battle_page.setWidgetResizable(True)
         self.battle_page.setFrameShape(QFrame.NoFrame)
         self.battle_page.setFocusPolicy(Qt.NoFocus)
-        self.battle_page.setWidget(QWidget())      # nothing on it until a battle or the replay is opened
+        self.battle_stack = QStackedWidget()       # one page per window; nothing in it until one is opened
+        self.battle_page.setWidget(self.battle_stack)
+        frame_box.addWidget(self.battle_page, 1)
         self._page_index['battle'] = self.pages.count()
-        self.pages.addWidget(self.battle_page)
+        self.pages.addWidget(frame)
         self.head = head
         box.addWidget(self.pages, 1)
         return main
@@ -831,8 +1062,9 @@ class LobbyWindow(QMainWindow):
             self._chip('对手 %s（默认 Genius）' % AI_LEVEL_NAMES.get(level, level))
         self.btn_start.setText(START_TEXT[self.mode])
         # the quick area's Start is the battle centre's: off as well while its set-up is taken, and while a
-        # battle that is not over is on the page of the battle (one that is over is closed for the next)
-        self.btn_start.setEnabled(d.can_submit() and (self.launch_state in ('idle', 'failed') or self.battle_is_over()))
+        # window is being started.  Windows on the page of the battle do not keep another from being
+        # started: it gets a tab of its own.
+        self.btn_start.setEnabled(d.can_submit() and self.launch_state != 'starting')
 
     def _on_tier_activated(self, index):
         """Another tier in the quick area: written into the dialog, which does everything it
@@ -859,8 +1091,8 @@ class LobbyWindow(QMainWindow):
 
     def _start(self, *args):
         """The Start of the quick area: the same as the Start of the battle centre.  It does nothing
-        while a battle is being started, or one that is not over is on; one that is over makes way."""
-        if self.launch_state not in ('idle', 'failed') and not (self.launch_state == 'in_battle' and self.battle_is_over()):
+        while a window is being started."""
+        if self.launch_state == 'starting':
             return
         self.setup.submit()
 
@@ -883,19 +1115,35 @@ class LobbyWindow(QMainWindow):
 
     @property
     def battle_window(self):
-        """The window of the battle or the replay that is on, or ``None``."""
-        return self._battle[1] if self._battle is not None else None
+        """The window on show on the page of the battle (a battle's or the replay's), or ``None``."""
+        return self._active.window if self._active is not None else None
+
+    @property
+    def windows(self):
+        """The windows on the page of the battle, in the order they were opened."""
+        return [opened.window for opened in self._windows]
+
+    def show_battles(self):
+        """The row of the battles in the navigation was pressed: the page of the battle is on show with a battle on it
+        -- the window that was on show, or, while that was the replay, the last battle opened."""
+        if self._active is not None and self._active.number is not None:
+            self.show_page('battle')
+        elif self._windows:
+            self._show_window([opened for opened in self._windows if opened.number is not None][-1])
+
+    def _entry_of(self, window):
+        for opened in self._windows:
+            if opened.window is window:
+                return opened
+        return None
 
     def open_local(self, setup):
-        """Start a battle on this machine from ``setup`` (what the dialog hands out) in the
-        battle window on the page of the battle.  When the battle cannot be built the lobby
-        stays as it was, the reason in the quick area."""
-        self._retire_finished()               # the window of a battle that is over makes way for this one
+        """Start a battle on this machine from ``setup`` (what the dialog hands out) in a window of its own on
+        the page of the battle.  When the battle cannot be built the lobby stays as it was, the reason in the
+        quick area."""
         client = Client(1)
         window = BattleWindow(client, 1, ask_setup=False, embedded=True)
-        window.closing.connect(self._battle_closed)
-        window.over.connect(self._battle_gone_over)
-        self._battle = (client, window)
+        window.closing.connect(self._window_closing)
         try:
             client.start_local_battle(setup.team, setup.ai_level)
         except Exception as e:                # the set-up came out of the dialog: a defect, not something to correct
@@ -903,15 +1151,14 @@ class LobbyWindow(QMainWindow):
             self._fail(e)
             return
         self.launch_state = 'in_battle'
-        self._show_battle(window)
-        self._refresh_quick()                 # the state changed: the quick area says whether Start is back on
+        self._open_window(window)
 
     def open_online(self, setup):
-        """Go online with the team of ``setup`` (what the dialog hands out), as the battle
-        window's own Connect does: asked where to log in first.  The login cancelled, the lobby
-        is as it was and a battle may be started again.  Otherwise the battle window is on the
-        page of the battle and connects with the team; why the server cannot be reached is said
-        in that window's log, as it is there."""
+        """Go online with the team of ``setup`` (what the dialog hands out), as the battle window's own Connect
+        does: asked where to log in first.  The login cancelled, the lobby is as it was and a battle may be
+        started again.  Otherwise the battle window is on the page of the battle, in a tab of its own, and
+        connects with the team; why the server cannot be reached -- or turns this login away: an account is
+        online once -- is said in that window's log, as it is there."""
         self._refresh_quick()
         login = LoginDialog(self)
         if not login.exec_():
@@ -920,12 +1167,9 @@ class LobbyWindow(QMainWindow):
             self._refresh_quick()
             return
         username, password, host, port = login.get_user_info()
-        self._retire_finished()
         client = Client(0)
         window = BattleWindow(client, 0, online=True, embedded=True)
-        window.closing.connect(self._battle_closed)
-        window.over.connect(self._battle_gone_over)
-        self._battle = (client, window)
+        window.closing.connect(self._window_closing)
         try:
             client.set_pending_team_choice(setup.team)
             client.connect_to_server(host, int(port), username, password)   # the dialog checked the port
@@ -937,111 +1181,129 @@ class LobbyWindow(QMainWindow):
             self._fail(e)
             return
         self.launch_state = 'in_battle'
-        self._show_battle(window)
-        self._refresh_quick()
+        self._open_window(window)
 
     def open_replay(self, *args):
-        """The replay window on the page of the battle, as ``run_client_replay`` opens it; the
-        page stays until it is closed.  Asked for while it is on that page already, the page is
-        shown.  It is not opened over a battle that is not over (one that is over is closed for it)."""
-        if self._battle is not None:
-            if self.battle_window.replay_only:
-                self.show_page('battle')      # it is on the page already: shown, not opened again
+        """The replay window on the page of the battle, as ``run_client_replay`` opens it: in a tab of its own.
+        Asked for while it is on that page already, it is the one on show."""
+        for opened in self._windows:
+            if opened.window.replay_only:
+                self._show_window(opened)     # it is on the page already: shown, not opened again
                 return
-            if not self.battle_is_over():
-                return                        # not over a battle that is going on
-        self._retire_finished()
         client = Client(0)
         window = BattleWindow(client, 0, online=False, replay_only=True, embedded=True)
-        window.closing.connect(self._battle_closed)
-        self._battle = (client, window)
+        window.closing.connect(self._window_closing)
         self.launch_state = 'in_battle'
-        self._show_battle(window)
-        self._refresh_quick()
+        self._open_window(window)
 
-    def _battle_gone_over(self, window):
-        """The battle on the page is over (``BattleWindow.over``): the set-up may be handed out again,
-        and Start says so (``battle_is_over``)."""
-        if self.battle_is_over():
-            self.setup.rearm()
-            self._refresh_quick()
-
-    def battle_is_over(self):
-        """The window on the page of the battle is over, and nothing more will happen in it: a
-        replay whenever, a battle once it is ended and the line to the game server is closed
-        (online the other side may still ask for a rematch).  Another battle may be started over it."""
-        window = self.battle_window
-        if window is None:
-            return False
-        if window.replay_only:
-            return True
-        return bool(window._battle_over) and window.client.socket.state() != QTcpSocket.ConnectedState
-
-    def _retire_finished(self):
-        """The window of a battle that is over is closed for the next one (``battle_is_over``).
-        Only the page gives it up: the set-up the next one was handed stays taken, and the page
-        stays for the next window (``_battle_closed`` is told by ``_retiring``)."""
-        if self.battle_is_over():
-            self._retiring = True
-            try:
-                self.close_battle()
-            finally:
-                self._retiring = False
-
-    def close_battle(self):
-        """The cross on the row of the battle in the navigation: the window on that page is closed,
-        as a window of its own was by its close button, and the lobby is on its own page again."""
-        window = self.battle_window
-        if window is not None:
-            window.close()
-
-    def _show_battle(self, window):
-        """The window (a battle's or the replay's) is put on the page of the battle and the page is
-        shown: the window in the middle of the page at its own size (docs/LOBBY.md, section 4)."""
+    def _open_window(self, window):
+        """The window (a battle's or the replay's) gets a tab and a page of its own on the page of the battle and
+        is the one on show.  The set-up it was handed is given back: the next Start hands out another."""
         holder = QWidget()
         box = QVBoxLayout(holder)
         box.setContentsMargins(0, 0, 0, 0)
-        box.setAlignment(Qt.AlignCenter)
+        box.setAlignment(Qt.AlignCenter)          # the window in the middle of the page at its own size
         window.setParent(holder)
         box.addWidget(window)
-        old = self.battle_page.takeWidget()
-        if old is not None:
-            old.deleteLater()
-        self.battle_page.setWidget(holder)
-        self.nav_battle.setVisible(not window.replay_only)
-        self.show_page('battle')
-
-    def _battle_closed(self, window):
-        """The window of the battle or of the replay is closing (its cross, the lobby's own
-        closing, or to make way for the next one).  The page gives it up; unless the next one
-        takes the page (``_retiring``), the lobby is on its own page again, the set-up is as it
-        was, and a battle may be started from it again."""
-        if self._battle is not None and self._battle[1] is window:
-            self._battle = None
-        holder = self.battle_page.takeWidget()    # with the window in it; it is deleted once this event is over
-        if holder is not None:
-            holder.deleteLater()
-        self.battle_page.setWidget(QWidget())     # nothing on the page again
-        self.nav_battle.setVisible(False)
-        if self._retiring:
-            return                               # the next window takes the page: the set-up stays taken, the page stays
-        self.launch_state = 'idle'
-        self.setup.rearm()
-        # the battle window may have opened the set-up dialog for a rematch: what it kept there
-        # is kept where this dialog reads
-        self.setup.reload_settings()
-        if not self._closing:
-            self.show_page('home')
-            self.raise_()
-            self.activateWindow()
+        self.battle_stack.addWidget(holder)
+        number = None
+        if not window.replay_only:
+            number, self._next_number = self._next_number, self._next_number + 1
+        opened = _Open(window, holder, number)
+        opened.tab = BattleTab('回放' if number is None else '对战 %d' % number, self.battle_tabs,
+                               waits=number is not None)
+        opened.tab.clicked.connect(lambda checked=False, opened=opened: self._show_window(opened))
+        opened.tab.closeClicked.connect(window.close)
+        self.tab_box.insertWidget(self.tab_box.count() - 1, opened.tab)      # before the stretch
+        self._windows.append(opened)
+        window.over.connect(lambda who: self._poll_windows())
+        self._show_window(opened)
+        self._watch.start()
+        self.setup.rearm()                       # what this window was handed is handed out no more
         self._refresh_quick()
+        self._windows_changed()
+
+    def _show_window(self, opened):
+        """``opened`` is the window on show on the page of the battle, and that page is the one on."""
+        self._active = opened
+        self.battle_stack.setCurrentWidget(opened.holder)
+        self.show_page('battle')
+        self._poll_windows()
+
+    def _poll_windows(self):
+        """What the tabs and the row of the battles say of their windows, read from the windows as they are:
+        the tab of the window on show is marked; a dot leads the name of a window that waits for the user while
+        another one is on show; the name of one whose battle is over is muted; the row counts the ones that
+        wait.  ``_watch`` runs it while windows are on the page, and it runs whenever one comes, goes or is
+        shown."""
+        waiting = 0
+        for opened in self._windows:
+            window = opened.window
+            opened.waiting = opened.number is not None and window.action_required in WAITING
+            opened.over = bool(window._battle_over)
+            tab = opened.tab
+            tab.setChecked(opened is self._active)
+            tab.waiting = opened.waiting and opened is not self._active
+            tab.over = opened.over
+            waiting += tab.waiting
+            tab.update()
+        self.nav_battle.set_badge(waiting)
+
+    def _window_closing(self, window):
+        """A window on the page of the battle is closing (the cross of its tab, or of the row; the lobby's own
+        closing).  Its tab and its page go; the one before it is shown, else the one after.  With none left
+        the lobby is on its own page again, and a battle may be started from it as before."""
+        opened = self._entry_of(window)
+        if opened is None:
+            return
+        at, was_active = self._windows.index(opened), opened is self._active
+        self._windows.remove(opened)
+        self.tab_box.removeWidget(opened.tab)
+        opened.tab.setParent(None)
+        opened.tab.deleteLater()
+        self.battle_stack.removeWidget(opened.holder)
+        opened.holder.deleteLater()              # with the window in it: deleted once this event is over
+        if not self._windows:
+            self._active = None
+            self.launch_state = 'idle'
+            self._watch.stop()
+            # a window may have opened the set-up dialog for a rematch: what it kept there is kept where this
+            # dialog reads
+            self.setup.reload_settings()
+            self._refresh_quick()
+            if not self._closing:
+                self.show_page('home')
+                self.raise_()
+                self.activateWindow()
+        elif was_active:
+            self._show_window(self._windows[max(0, at - 1)])
+        self._windows_changed()
+
+    def _windows_changed(self):
+        """A window came or went: the strip is on show while there are two or more; the row of the battles while
+        there is one, with its cross only while that one is what it closes."""
+        battles = [opened for opened in self._windows if opened.number is not None]
+        self.battle_tabs.setVisible(len(self._windows) >= 2)
+        self.nav_battle.setVisible(bool(battles))
+        self.nav_battle.set_cross_allowed(len(battles) == 1)
+        self._poll_windows()                        # the marks and the count are of the windows there are now
+        if self._windows:                           # the rows are marked anew for the page on (the lobby may be closing)
+            self.show_page(self.page)
+
+    def close_battle(self):
+        """The cross on a row of the navigation: the window that row stands for is closed, as a window of its own
+        was by its close button -- a battle's (the one there is; with several, each tab has its own cross) or
+        the replay's."""
+        replay_only = self.sender() is self.nav_replay
+        for opened in list(self._windows):
+            if bool(opened.window.replay_only) == replay_only:
+                opened.window.close()
 
     def closeEvent(self, event):
-        """The lobby closes: the window on the page of the battle goes with it, and its battle
-        with that (its thread would keep the process up)."""
+        """The lobby closes: the windows on the page of the battle go with it, and their battles with that (their
+        threads would keep the process up)."""
         self._closing = True
-        window = self.battle_window
-        if window is not None:
+        for window in self.windows:
             window.close()
         self._closing = False
         super().closeEvent(event)

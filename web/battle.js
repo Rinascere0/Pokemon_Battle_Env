@@ -4,7 +4,10 @@
    desktop client), the dialogs in dialogs.js.
 
    The window is a page of the lobby (index.html: #stage is the third page of .lb-pages; lobby.js
-   show_page('battle'), app.js fit() scales it where the page is smaller than 1130 x 720).  The
+   show_page('battle'), app.js fit() scales it where the page is smaller than 1130 x 720).  Several
+   may be on at once, each in a tab of its own over that page (app.js): the first is built in the
+   page's own #window, the next in a copy of it with the same ids -- so a window looks its elements
+   up in its own element alone (``byId``), and client.css places a copy's widgets as the page's.  The
    menu of the battle is in a drawer at the window's right edge (_menu_open, _menu_leave,
    _menu_pin; ui/battle_widgets.py Drawer). */
 (function (root) {
@@ -89,10 +92,16 @@
 
   // ---- the window -----------------------------------------------------------------------
 
-  function ClientUI(client, uid, online, replay_only) {
+  // What the tab of the drawer says, upright: it is to be seen as a button at a glance (ui/battle_widgets.py Handle)
+  ClientUI.MENU_LABEL = 'MENU';
+
+  // ``el``: the element the window is built in -- the page's own #window, or a copy of it app.js made for a
+  // window opened while another is on (null: the page's own)
+  function ClientUI(client, uid, online, replay_only, el) {
     this.uid = uid === undefined ? 1 : uid;
     this.online = !!online;
     this.replay_only = !!replay_only;
+    this.el = el || null;
 
     this.z_mask = [false, false, false, false];
     this.move_mask = [false, false, false, false];
@@ -103,8 +112,6 @@
     this._caption_of = {my: null, foe: null};       // and whose name tags
     this._last_state = null;                        // the last state the window was set to (the conditions, once the log gives room)
     this._menu_pinned = false;                      // the drawer of the battle menu is pinned (shown for good)
-    this._over_told = false;                        // whether the battle being over was told (on_over)
-    this.on_over = null;                            // set by the lobby (app.js): called when the battle is over
     this._menu_timer = null;                        // takes the shown menu away once the pointer has left it
 
     this._replay_snapshots = [];
@@ -451,15 +458,6 @@
     this.connect_button.textContent = 'Connect';
   };
 
-  ClientUI.prototype.is_finished = function () {
-    // Nothing more will happen in this window (the lobby may start another battle over it, lobby.js go):
-    // the battle is over and the line to the game server is closed -- online, the other side may still
-    // ask for a rematch --; a replay window is one whenever nothing is played in it... it is a page
-    // that may be replaced at any time.
-    if (this.replay_only) return true;
-    return !!this._battle_over && this.client.socket.state() !== 'Connected';
-  };
-
   // ---- the menu of the battle: the drawer at the window's right edge --------------------------
   // The tab shows the panel while the pointer is on the drawer (the tab or the panel); it goes 240 ms
   // after the pointer left it, unless the tab was clicked: then it is pinned (.menu-pinned on the
@@ -526,6 +524,7 @@
       root.clearTimeout(this._menu_timer);
       this._menu_timer = null;
     }
+    if (this.fx) this.fx.unbind();                // the animations stop with the window (web/fx.js)
     this._shutdown_battle_environment();
   };
 
@@ -562,14 +561,15 @@
 
   ClientUI.prototype.init_ui = function () {
     var self = this, i;
-    this.root = byId('window');
-    root.document.title = 'Pokémon Battle Env';
+    this.root = this.el || byId('window');
+    root.document.title = 'Pokémon Battle Env';   // a window being built is the one on show (app.js show_window sets it again)
     // the lobby shows the window's page when it is told that the window is up (app.js: lobby.gone())
 
     // the menu of the battle: the tab of the drawer at the right edge (on a desk; see _menu_open)
-    this.drawer = byId('drawer');
-    this.drawerHandle = byId('drawer_handle');
-    this.drawerHandle.innerHTML = PBE.setup.icon('grip', 'currentColor', 12);
+    this.drawer = this.byId('drawer');
+    this.drawerHandle = this.byId('drawer_handle');
+    this.drawerHandle.innerHTML = '<span class="drawer-icon">' + PBE.setup.icon('chevrons', 'currentColor', 12) +
+                                  '</span><span class="drawer-label">' + ClientUI.MENU_LABEL + '</span>';
     this._menu_pinned = false;
     this._menu_timer = null;
     this.root.classList.remove('menu-open', 'menu-pinned');
@@ -581,68 +581,68 @@
     this.drawer.onmouseenter = function () { self._menu_open(); };
     this.drawer.onmouseleave = function () { self._menu_leave(); };
 
-    this.connect_button = byId('connect_button');
+    this.connect_button = this.byId('connect_button');
     this.connect_button.onclick = function () { self.toggle_connection(); };
     this.connect_button.classList.toggle('hidden', !this.online);   // setVisible(self.online)
 
-    this.surrender_button = byId('surrender_button');
+    this.surrender_button = this.byId('surrender_button');
     this.surrender_button.onclick = function () { self.on_surrender_clicked(); };
-    this.rematch_button = byId('rematch_button');
+    this.rematch_button = this.byId('rematch_button');
     this.rematch_button.onclick = function () { self.on_rematch_clicked(); };
-    this.replay_button = byId('replay_button');
+    this.replay_button = this.byId('replay_button');
     this.replay_button.onclick = function () { self.on_replay_clicked(); };
-    this.load_replay_button = byId('load_replay_button');
+    this.load_replay_button = this.byId('load_replay_button');
     this.load_replay_button.onclick = function () { self.on_load_replay_clicked(); };
 
-    this.log = byId('log_view');            // the paragraphs; #log is the frame around it
+    this.log = this.byId('log_view');            // the paragraphs; #log is the frame around it
     this.log_clear();
 
-    this.cond_field = byId('cond_field');
-    this.cond_my = byId('cond_my');
-    this.cond_foe = byId('cond_foe');
+    this.cond_field = this.byId('cond_field');
+    this.cond_my = this.byId('cond_my');
+    this.cond_foe = this.byId('cond_foe');
 
-    this.myPivot = byId('myPivot');
+    this.myPivot = this.byId('myPivot');
     this.myPivotImg = this.myPivot.querySelector('img');
-    this.myPivotCaption = byId('myPivotCaption');
-    this.myPivotBadges = byId('myPivotBadges');
-    this.myPivotMaxHP = byId('myPivotMaxHP');
-    this.myPivotHP = byId('myPivotHP');
-    this.myPivotPct = byId('myPivotPct');
+    this.myPivotCaption = this.byId('myPivotCaption');
+    this.myPivotBadges = this.byId('myPivotBadges');
+    this.myPivotMaxHP = this.byId('myPivotMaxHP');
+    this.myPivotHP = this.byId('myPivotHP');
+    this.myPivotPct = this.byId('myPivotPct');
     this.myPivotBadges._anchor_x = 90;
     this.myPivotBadges._max_w = 250;
     this.myPivotBadges._right_limit = null;
 
-    this.foePivot = byId('foePivot');
+    this.foePivot = this.byId('foePivot');
     this.foePivotImg = this.foePivot.querySelector('img');
-    this.foePivotCaption = byId('foePivotCaption');
-    this.foePivotBadges = byId('foePivotBadges');
-    this.foePivotMaxHP = byId('foePivotMaxHP');
-    this.foePivotHP = byId('foePivotHP');
-    this.foePivotPct = byId('foePivotPct');
+    this.foePivotCaption = this.byId('foePivotCaption');
+    this.foePivotBadges = this.byId('foePivotBadges');
+    this.foePivotMaxHP = this.byId('foePivotMaxHP');
+    this.foePivotHP = this.byId('foePivotHP');
+    this.foePivotPct = this.byId('foePivotPct');
     // starts above the name; if wider than the 168px to the vignette, grows left instead
     this.foePivotBadges._anchor_x = 350;
     this.foePivotBadges._max_w = 224;
     this.foePivotBadges._right_limit = 518;
 
-    this.round_label = byId('round_label');
-    this.prompt_label = byId('prompt_label');
+    this.round_label = this.byId('round_label');
+    this.prompt_label = this.byId('prompt_label');
 
     this.mypkm_mini = [];
     this.foepkm_mini = [];
     for (i = 0; i < 6; i++) {
-      this.mypkm_mini.push(byId('mypkm_mini_' + i));
-      this.foepkm_mini.push(byId('foepkm_mini_' + i));
+      this.mypkm_mini.push(this.byId('mypkm_mini_' + i));
+      this.foepkm_mini.push(this.byId('foepkm_mini_' + i));
     }
 
-    this.moves = [byId('move_0'), byId('move_1'), byId('move_2'), byId('move_3')];
+    this.moves = [this.byId('move_0'), this.byId('move_1'), this.byId('move_2'), this.byId('move_3')];
     for (i = 0; i < 4; i++) {
       this.moves[i].onclick = this._move_click(i);
       this._style_move(this.moves[i], 'idle', null);
     }
 
-    this.mega = byId('mega');
+    this.mega = this.byId('mega');
     this.mega_input = this.mega.querySelector('input');
-    this.z_move = byId('z_move');
+    this.z_move = this.byId('z_move');
     this.z_move_input = this.z_move.querySelector('input');
     this.z_move_input.onchange = function () {
       self._set_check(self.z_move, self.z_move_input, self.z_move_input.checked, !self.z_move_input.disabled);
@@ -653,7 +653,7 @@
     this.slot_icon = [];
     this.slot_text = [];
     for (i = 0; i < 6; i++) {
-      var button = byId('pkm_switch_' + i);
+      var button = this.byId('pkm_switch_' + i);
       this.pkm_switch.push(button);
       this.slot_icon.push(button.querySelector('img'));
       this.slot_text.push(button.querySelector('.txt'));
@@ -694,6 +694,20 @@
                       'Run: git submodule update --init resource/assets');
     }
     this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
+  };
+
+  // An element of this window by its id (init_ui; the player of the animations for its three buttons and
+  // its canvas): looked up in the window's own element.  The page's #window holds the first window's, a
+  // copy of it (app.js: a window opened while another is on) the next one's -- the same ids in each.
+  ClientUI.prototype.byId = function (id) {
+    return this.root.querySelector('[id="' + id + '"]');
+  };
+
+  // whether the window waits for the user -- a move or a switch is asked for: while another window is on
+  // show, the tab of this one leads its name with a dot (app.js; ui/lobby.py WAITING)
+  ClientUI.prototype.waits = function () {
+    var asked = this.action_required;
+    return !this.replay_only && (asked === SIGNAL.Move || asked === SIGNAL.Switch || asked === SIGNAL.Switch_in_turn);
   };
 
   ClientUI.prototype._move_click = function (item) {
@@ -1067,11 +1081,6 @@
 
     // inputs stay locked once the battle is over, or was stopped before a result
     var ended = game_over || (this._battle_aborted && !ro && !this._replay_active);
-    if (game_over !== this._over_told) {           // the battle is over: the lobby lets its set-up be handed out again (on_over, app.js)
-      this._over_told = game_over;
-      if (game_over && this.on_over) this.on_over();
-    }
-
     var my_pivot_alive = my_alive_ok;
     var foe_pivot_alive = foe_alive_ok;
 

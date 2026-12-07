@@ -122,8 +122,8 @@ class LobbyCase(unittest.TestCase):
     def tearDown(self):
         # Whatever failed, the windows go, and with them the battles: a game's thread would keep the process up.
         for lobby in self.lobbies:
-            if lobby.battle_window is not None:
-                quiet(lobby.battle_window.close)()
+            for window in lobby.windows:                          # every window on the page of the battle
+                quiet(window.close)()
             lobby.close()
             lobby.deleteLater()
         quiet(self.app.processEvents)()
@@ -489,7 +489,7 @@ class StartTests(LobbyCase):
         """With real threads.  The battle window is a page of the lobby (it used to be a window of its
         own that hid the lobby): the lobby stays, its window is on the page of the battle without the
         page head, and the row of the navigation for it is on show and marked.  The set-up is as it
-        was; Start is off while the battle is not over; another battle can be started once it is gone."""
+        was; another battle can be started while this one is on (BattleTabsTests) and once it is gone."""
         lobby = self.lobby()
         d = lobby.setup
         tid, _ = first_preset_that_parses()
@@ -510,7 +510,7 @@ class StartTests(LobbyCase):
         self.assertEqual((lobby.nav_battle.isVisible(), lobby.nav_battle.isChecked(),
                           lobby.nav_home.isChecked(), lobby.nav_center.isChecked(), lobby.nav_replay.isChecked()),
                          (True, True, False, False, False))
-        self.assertIs(lobby.battle_page.widget().layout().itemAt(0).widget(), window)   # on the page, in the middle
+        self.assertIs(lobby.battle_stack.currentWidget().layout().itemAt(0).widget(), window)   # on the page, in the middle
         game = window.client.game
         LocalBattleTests.once_teams_are_loaded(game)
         self.assertEqual(game.play_mode, '1p')
@@ -545,7 +545,7 @@ class StartTests(LobbyCase):
     def test_other_pages_can_be_shown_while_a_battle_is_on_and_it_stays_on_its_page(self):
         """The lobby's own page and the battle centre stay within reach while the battle is on (that
         is what the page is for): the battle goes on on its page, its row in the navigation stays, and
-        the page is shown again by that row.  Start is off all along: one battle at a time."""
+        the page is shown again by that row.  Start stays on: another battle would get a tab of its own."""
         lobby = self.lobby()
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
@@ -555,7 +555,7 @@ class StartTests(LobbyCase):
         self.assertTrue(lobby.nav_battle.isVisible())
         self.assertIs(lobby.battle_window, window)
         self.assertFalse(window.isVisible())                            # its page is not the one on
-        self.assertFalse(lobby.btn_start.isEnabled())
+        self.assertTrue(lobby.btn_start.isEnabled())
         QTest.mouseClick(lobby.nav_center, Qt.LeftButton)
         self.assertEqual(lobby.page, 'center')
         QTest.mouseClick(lobby.nav_battle, Qt.LeftButton)               # the row of the battle, not its cross
@@ -563,44 +563,6 @@ class StartTests(LobbyCase):
                          ('battle', True, True, True))
         self.assertIs(lobby.battle_window, window)
         self.assertTrue(lobby.btn_pvp.isEnabled())                      # nothing of the lobby was switched off
-
-    @quiet
-    def test_a_battle_that_is_over_makes_way_for_the_next_one(self):
-        """Start is off while the battle on the page is not over.  Once it is over -- ended, and the
-        line to the game server closed, as it is against the computer -- Start is back on, and what it
-        starts takes the page: the old window is closed and its page is the new battle's."""
-        lobby = self.lobby()
-        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
-        window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
-        self.assertFalse(lobby.battle_is_over())
-        QTest.mouseClick(lobby.nav_home, Qt.LeftButton)
-        self.assertFalse(lobby.btn_start.isEnabled())                   # on the lobby's page, the battle is still on
-        self.assertFalse(lobby.setup.can_submit())                      # its set-up was handed out
-        window.update(_state(loser='Satoshi'), None)                    # ended (a whole game is not played here)
-        self.assertTrue(lobby.battle_is_over())
-        self.assertTrue(lobby.setup.can_submit())                       # the lobby was told, and readied the set-up again
-        self.assertTrue(lobby.btn_start.isEnabled())
-        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
-        second = lobby.battle_window
-        self.assertIsNot(second, window)
-        LocalBattleTests.once_teams_are_loaded(second.client.game)
-        self.assertEqual((lobby.page, lobby.nav_battle.isChecked(), lobby.launch_state), ('battle', True, 'in_battle'))
-        QTest.mouseClick(lobby.nav_home, Qt.LeftButton)
-        self.assertFalse(lobby.btn_start.isEnabled())                   # the second battle is going on: Start is off
-        # ... and its set-up stays taken: the old window's going did not give it back, so neither
-        # Start could open a third game over the second
-        self.assertFalse(lobby.setup.can_submit())
-        self.assertFalse(lobby.setup.btn_start.isEnabled())
-        # online the other side may still ask for a rematch: a battle is not over while the line to
-        # the game server is open, and the set-up stays taken
-        with patch.object(QTcpSocket, 'state', lambda self: QTcpSocket.ConnectedState):
-            second.update(_state(loser='Satoshi'), None)
-            self.assertFalse(lobby.battle_is_over())
-            self.assertFalse(lobby.setup.can_submit())
-            self.assertFalse(lobby.btn_start.isEnabled())
-        lobby._battle_gone_over(second)                                 # told again once the line is closed
-        self.assertTrue(lobby.btn_start.isEnabled())
 
     @quiet
     def test_closing_the_lobby_closes_the_battle_on_its_page(self):
@@ -629,7 +591,7 @@ class StartTests(LobbyCase):
         self.assertEqual((lobby.btn_start.isEnabled(), lobby.setup.btn_start.isEnabled()), (True, True))
         self.assertEqual(chips(lobby), ["开局失败（ValueError: unknown AI level 'wizard'）"])
         self.assertEqual(lobby.page, 'home')                             # no page of a battle was shown
-        self.assertIsNone(lobby.battle_page.widget().layout())           # nothing was put on that page
+        self.assertEqual(lobby.battle_stack.count(), 0)                  # nothing was put on that page
         self.assertTrue(all(not window.isVisible() for window in self.app.topLevelWidgets()
                             if isinstance(window, BattleWindow)))
         lobby.setup.combo_opponent.setCurrentIndex(lobby.setup.combo_opponent.findData('smart'))
@@ -662,6 +624,153 @@ class StartTests(LobbyCase):
         self.assertIsNone(lobby.battle_window)
         self.assertEqual((lobby.page, lobby.nav_replay.isChecked(), lobby.launch_state), ('home', False, 'idle'))
         self.assertEqual([chip._text for chip in lobby._chips], [])     # nothing was said of it in the quick area
+
+class BattleTabsTests(LobbyCase):
+    """Several windows on the page of the battle at once, each in a tab of its own (docs/LOBBY.md, section 3):
+    Start opens another one, the strip over the page has a tab for each (on show while there are two or
+    more), a tab shows its window and its cross closes it, a window that waits for the user is marked while
+    another one is on show and the row of the battles counts them.  With real threads: every window here
+    waits for its lead once its teams are loaded."""
+
+    def opened(self, lobby):
+        """The quick area's Start, and the window once its teams are loaded."""
+        QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+        window = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(window.client.game)
+        self.settle()
+        return window
+
+    @staticmethod
+    def tabs(lobby):
+        return [opened.tab for opened in lobby._windows]
+
+    @quiet
+    def test_a_second_battle_gets_a_tab_of_its_own_and_start_stays_on(self):
+        lobby = self.lobby()
+        first = self.opened(lobby)
+        self.assertFalse(lobby.battle_tabs.isVisible())              # one window: no strip, the page as it was
+        self.assertEqual((lobby.nav_battle.text(), lobby.nav_battle._shows_cross(), lobby.nav_battle.badge),
+                         ('我的对战', True, 0))
+        self.assertTrue(lobby.btn_start.isEnabled())                 # a battle on the page does not keep Start
+        second = self.opened(lobby)
+        self.assertIsNot(second, first)
+        LocalBattleTests.once_teams_are_loaded(second.client.game)
+        self.assertEqual((lobby.windows, lobby.battle_window, lobby.launch_state, lobby.page),
+                         ([first, second], second, 'in_battle', 'battle'))
+        tabs = self.tabs(lobby)
+        self.assertEqual([tab._text for tab in tabs], ['对战 1', '对战 2'])
+        self.assertEqual([(tab.isChecked(), tab.waiting) for tab in tabs], [(False, True), (True, False)])
+        # the tabs stand side by side in the strip, 4 apart
+        self.assertEqual((tabs[1].x(), tabs[1].y(), tabs[1].height()), (tabs[0].width() + 4, tabs[0].y(), tabs[0].height()))
+        # the strip takes 28 of the page, and the window on show still stands whole in the middle: at the
+        # design's size (the main area 1136 x 772) nothing scrolls
+        self.assertEqual((lobby.battle_tabs.isVisible(), lobby.battle_tabs.geometry().getRect(),
+                          lobby.battle_page.geometry().getRect()), (True, (0, 0, 1136, 28), (0, 28, 1136, 744)))
+        self.assertEqual((lobby.battle_page.horizontalScrollBar().maximum(), lobby.battle_page.verticalScrollBar().maximum()),
+                         (0, 0))
+        self.assertEqual(second.geometry().getRect(), (3, 12, 1130, 720))    # in the middle of the page's 1136 x 744
+        self.assertEqual((second.isVisible(), first.isVisible()), (True, False))
+        # the row of the battles: counted is the one that waits and is not on show; its cross is gone (each
+        # tab has one)
+        self.assertEqual((lobby.nav_battle.text(), lobby.nav_battle.isChecked(), lobby.nav_battle.badge,
+                          lobby.nav_battle._shows_cross()), ('我的对战', True, 1, False))
+        # Start and the set-up: what the second window was handed is handed out no more
+        self.assertEqual((lobby.btn_start.isEnabled(), lobby.setup.btn_start.isEnabled(), lobby.setup.can_submit()),
+                         (True, True, True))
+
+    @quiet
+    def test_a_tab_shows_its_window_its_cross_closes_it_and_the_last_one_closed_leaves_the_lobby_on_its_own_page(self):
+        lobby = self.lobby()
+        first, second = self.opened(lobby), None
+        second = self.opened(lobby)
+        tabs = self.tabs(lobby)
+        QTest.mouseClick(tabs[0], Qt.LeftButton)                     # the tab of the first one
+        self.settle()
+        self.assertEqual((lobby.battle_window, lobby.page, [tab.isChecked() for tab in tabs]),
+                         (first, 'battle', [True, False]))
+        self.assertEqual(([tab.waiting for tab in tabs], lobby.nav_battle.badge), ([False, True], 1))   # now the other one waits
+        self.assertEqual((first.isVisible(), second.isVisible()), (True, False))
+        closed = []
+        second.closing.connect(lambda window: closed.append(window))
+        QTest.mouseClick(tabs[1], Qt.LeftButton, pos=tabs[1]._cross_room().center())   # the one not on show
+        self.settle()
+        self.assertEqual((closed, lobby.windows, lobby.battle_window, lobby.page), ([second], [first], first, 'battle'))
+        self.assertEqual((lobby.battle_tabs.isVisible(), lobby.nav_battle._shows_cross(), lobby.nav_battle.badge),
+                         (False, True, 0))                           # one window left: no strip, the row's cross is back
+        self.assertEqual(self.tabs(lobby), [tabs[0]])
+        QTest.mouseClick(tabs[0], Qt.LeftButton, pos=tabs[0]._cross_room().center())   # the last one
+        self.settle()
+        self.assertEqual((lobby.windows, lobby.battle_window, lobby.page, lobby.launch_state),
+                         ([], None, 'home', 'idle'))
+        self.assertEqual((lobby.nav_battle.isHidden(), lobby.nav_battle.isChecked(), lobby.battle_tabs.isVisible(),
+                          lobby.btn_start.isEnabled()), (True, False, False, True))
+        self.assertTrue(lobby.isVisible())
+
+    @quiet
+    def test_closing_the_one_on_show_shows_the_one_before_it(self):
+        lobby = self.lobby()
+        self.opened(lobby)
+        second = self.opened(lobby)
+        third = self.opened(lobby)
+        tabs = self.tabs(lobby)
+        self.assertEqual([tab._text for tab in tabs], ['对战 1', '对战 2', '对战 3'])
+        QTest.mouseClick(tabs[2], Qt.LeftButton, pos=tabs[2]._cross_room().center())   # the one on show
+        self.settle()
+        self.assertEqual((lobby.battle_window, [tab._text for tab in self.tabs(lobby)],
+                          [tab.isChecked() for tab in self.tabs(lobby)]), (second, ['对战 1', '对战 2'], [False, True]))
+        QTest.mouseClick(tabs[1], Qt.LeftButton, pos=tabs[1]._cross_room().center())   # the first of the two left
+        self.settle()
+        self.assertEqual((lobby.battle_window, lobby.battle_tabs.isVisible()), (lobby.windows[0], False))
+
+    @quiet
+    def test_the_replay_is_a_tab_too_and_the_rows_of_the_navigation_show_what_is_theirs(self):
+        """The replay is one more tab of the page, opened while battles are on.  The row of the battles shows a
+        battle again when the replay was the one on show; the replay's row shows the replay, and its cross
+        closes it."""
+        lobby = self.lobby()
+        battle = self.opened(lobby)
+        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
+        replay = lobby.battle_window
+        self.settle()
+        self.assertEqual((replay.replay_only, lobby.windows, lobby.page), (True, [battle, replay], 'battle'))
+        tabs = self.tabs(lobby)
+        self.assertEqual(([tab._text for tab in tabs], [tab.isChecked() for tab in tabs]), (['对战 1', '回放'], [False, True]))
+        self.assertEqual((lobby.nav_replay.isChecked(), lobby.nav_replay._shows_cross(), lobby.nav_battle.isChecked(),
+                          lobby.nav_battle.badge), (True, True, False, 1))
+        QTest.mouseClick(lobby.nav_battle, Qt.LeftButton)            # the row of the battles: a battle is on show again
+        self.settle()
+        self.assertEqual((lobby.battle_window, lobby.nav_battle.isChecked(), lobby.nav_replay.isChecked(),
+                          lobby.nav_replay._shows_cross()), (battle, True, False, False))
+        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)            # asked for again: shown, not opened again
+        self.settle()
+        self.assertEqual((lobby.battle_window, lobby.windows), (replay, [battle, replay]))
+        QTest.mouseClick(lobby.nav_replay, Qt.LeftButton, pos=lobby.nav_replay._cross_room().center())
+        self.settle()
+        self.assertEqual((lobby.windows, lobby.battle_window, lobby.nav_battle.badge, lobby.nav_battle._shows_cross()),
+                         ([battle], battle, 0, True))
+
+    @quiet
+    def test_the_lobby_closing_closes_every_window_on_its_page(self):
+        lobby = self.lobby()
+        first, second = self.opened(lobby), self.opened(lobby)
+        closed = []
+        for window in (first, second):
+            window.closing.connect(lambda window: closed.append(window))
+        lobby.close()
+        self.settle()
+        self.assertEqual((closed, lobby.windows, lobby.launch_state), ([first, second], [], 'idle'))
+        self.assertEqual([window._shutdown_battle_environment_done for window in (first, second)], [True, True])
+
+    @quiet
+    def test_a_tab_says_that_its_battle_is_over(self):
+        lobby = self.lobby()
+        first = self.opened(lobby)
+        self.opened(lobby)
+        first.update(_state(loser='Satoshi'), None)                  # ended (a whole game is not played here)
+        tabs = self.tabs(lobby)
+        self.assertEqual([tab.over for tab in tabs], [True, False])
+        self.assertTrue(lobby.btn_start.isEnabled())                 # the page is not kept by a battle that is over
+
 
 class OnlineTests(LobbyCase):
     """Online play from the lobby: the 联机 PVP segment, the login, and the battle window that
@@ -795,8 +904,8 @@ class OnlineTests(LobbyCase):
             QTest.mouseClick(d.btn_start, Qt.LeftButton)
             start.assert_called_once()
         lobby.launch_state = 'in_battle'
-        QTest.mouseClick(d.btn_start, Qt.LeftButton)                  # taken already: one dialog, one set-up
-        start.assert_called_once()
+        QTest.mouseClick(d.btn_start, Qt.LeftButton)                  # taken already: that start is not over (no window
+        start.assert_called_once()                                    # is up to hand the set-up back): one set-up
 
     @quiet
     def test_a_connection_that_cannot_be_asked_for_leaves_the_lobby_with_the_reason(self):
@@ -815,20 +924,20 @@ class OnlineTests(LobbyCase):
         self.assertEqual((lobby.launch_state, chips(lobby)), ('idle', []))
 
     @quiet
-    def test_while_a_battle_is_on_no_second_one_is_started_and_the_lobby_says_when_it_is_over(self):
+    def test_while_a_battle_is_on_another_is_started_in_a_tab_of_its_own(self):
         lobby = self.lobby()
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.page), ('in_battle', True, 'battle'))
-        window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
-        lobby._start()                                                # Start is taken: by hand, then
-        QTest.mouseClick(lobby.setup.btn_start, Qt.LeftButton)
-        self.assertIs(lobby.battle_window, window)
-        self.assertFalse(lobby.setup.btn_start.isEnabled())
-        window = lobby.battle_window
-        LocalBattleTests.once_teams_are_loaded(window.client.game)
-        window.close()
-        self.assertEqual(lobby.launch_state, 'idle')
+        first = lobby.battle_window
+        LocalBattleTests.once_teams_are_loaded(first.client.game)
+        self.assertTrue(lobby.setup.btn_start.isEnabled())            # the set-up was handed back once the window was up
+        QTest.mouseClick(lobby.setup.btn_start, Qt.LeftButton)        # the battle centre's Start
+        second = lobby.battle_window
+        self.assertIsNot(second, first)
+        LocalBattleTests.once_teams_are_loaded(second.client.game)
+        self.assertEqual((lobby.windows, lobby.page), ([first, second], 'battle'))
+        second.close()
+        self.assertEqual((lobby.launch_state, lobby.battle_window), ('in_battle', first))
 
 
 class OnTheServerTests(LobbyCase):
@@ -871,8 +980,8 @@ class OnTheServerTests(LobbyCase):
 
     def stop_server(self):
         for lobby in self.lobbies:                                    # whatever failed: no line is left open
-            if lobby._battle is not None:
-                lobby._battle[0].socket.abort()
+            if lobby.battle_window is not None:
+                lobby.battle_window.client.socket.abort()
         self.pump_until(lambda: not self.server.online_users)
         self.server.close()
         self.server.flush_server()                                    # what 停止服务器 does
