@@ -50,8 +50,18 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 
 /* ---- where the window stands: a page of the lobby (index.html), the window centred in it --- */
 /* The page is the third one of the lobby's main area, on while a battle or a replay is (lobby.js
-   show_page('battle')); app.js fit() scales the window down where the page is smaller than it. */
+   show_page('battle')); app.js fit() scales the window down where the page is smaller than it.
+   Several windows may be on at once, each in a tab of its own in the strip over them (#battle_tabs,
+   lobby.css, on show from the second on): the page is that strip over the room of the windows
+   (#battle_host), and only the window on show is in it on show. */
 .lb-pages > #stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#battle_host {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -93,13 +103,21 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   position: absolute;
   left: 0; top: 0;
   width: 18px; height: 88px;
-  display: flex; align-items: center; justify-content: center;
-  color: #C3C8D6;
-  background-color: rgba(52, 56, 72, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  color: #F4F6FC;
+  background-color: rgba(74, 108, 240, 0.27);   /* the accent colour, faint: seen to be a button */
+  border: 1px solid rgba(122, 148, 255, 0.55);
   border-radius: 0 9px 9px 0;
+  font-family: var(--ui);
 }
-.drawer:hover .drawer-handle, .drawer-handle:focus-visible { color: #F4F6FC; }
+.drawer:hover .drawer-handle, .drawer-handle:focus-visible { background-color: rgba(74, 108, 240, 0.59); border-color: rgba(170, 188, 255, 0.78); }
+.drawer-icon { display: block; width: 12px; height: 12px; line-height: 0; }
+.drawer-icon svg { display: block; }
+.menu-open .drawer-icon { transform: scaleX(-1); }   /* the chevrons point to where the panel is */
+.drawer-label {
+  writing-mode: vertical-rl; text-orientation: mixed;
+  font-size: 9px; font-weight: 700; line-height: 1; letter-spacing: 1.2px;
+}
 .menu-open .drawer-handle { border-radius: 0; border-right: 0; }
 .menu-pinned .drawer-handle { color: #FFFFFF; background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.19); }
 .drawer-panel {
@@ -482,11 +500,15 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
 }
 /* not the fixed 1130 x 720 any more: as wide as the page of the lobby that holds it (up to the
-   layout's most), as tall as that page, and scrolled inside where its content is taller.  The page
-   (#stage) fills what the lobby leaves (lobby.css, the rules for data-page="battle"). */
+   layout's most), as tall as that page less the strip of the tabs where it is on show, and scrolled
+   inside where its content is taller.  The page (#stage) fills what the lobby leaves (lobby.css, the
+   rules for data-page="battle"). */
 [data-layout="tall"] #stage, [data-layout="wide"] #stage {
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
+}
+[data-layout="tall"] #battle_host, [data-layout="wide"] #battle_host {
+  flex-direction: column; align-items: stretch; justify-content: flex-start;
 }
 [data-layout="tall"] #window, [data-layout="wide"] #window {
   box-sizing: border-box; width: 100%; height: auto; align-self: stretch; flex: 1 1 auto; min-height: 0;

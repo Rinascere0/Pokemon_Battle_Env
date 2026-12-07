@@ -10,11 +10,15 @@
      runs the check of the team on the server.  The quick area of the sidebar is only a view on
      it: what is chosen there is written into the dialog, and it is drawn again whenever the
      dialog says it changed;
-   * the battle window (battle.js), as it is, on the third page of the main area (#stage) while a
-     battle or a replay is on: the lobby stays -- its sidebar, its other pages -- and the row of the
-     navigation that stands for that page has a cross that closes the window (``leave``, app.js).
-     The page is shown by ``gone`` and the window stays until it is closed; a battle that is over
-     does not keep another from being started over it (``finished``, app.js says which is over);
+   * the battle windows (battle.js), as they are, on the third page of the main area (#stage) while
+     a battle or a replay is on: the lobby stays -- its sidebar, its other pages -- and several may
+     be on at once, each in a tab of its own over that page (app.js).  The battles on the page keep
+     none from being started: each Start opens another.  The row of the navigation that stands for
+     the battles (我的对战) shows that page again from any other; its cross is on show only while
+     one battle is on the page, and closes it (``leave``, app.js) -- with several, each tab has a
+     cross of its own.  The replay has its row, with its cross while the replay is on show.  A
+     window is shown by ``gone`` (it was just opened) or ``shown`` (its tab, or the row of the
+     battles), and goes by ``closed``;
    * the entries of the client (net.js): start_local_battle (against the computer),
      connect_to_server (online, once the login was given) and the replay window.  They are
      reached through ``start(mode, setup)`` of app.js, which ends by ``gone``, ``back`` or
@@ -30,7 +34,7 @@
 
   // ---- ui/lobby.py's constants and wording -------------------------------------------------
 
-  var PAGES = {'home': ['大厅', 'LOBBY'], 'center': ['对战中心', 'BATTLE CENTER'], 'battle': ['对战', 'BATTLE']};   // page: [name, small caption]
+  var PAGES = {'home': ['大厅', 'LOBBY'], 'center': ['对战中心', 'BATTLE CENTER'], 'battle': ['我的对战', 'BATTLES']};   // page: [name, small caption]
   var MODES = {'pve': '人机 PVE', 'pvp': '联机 PVP'};                // against the computer, online
   var START_TEXT = {'pve': '开始对战', 'pvp': '进入联机'};             // the Start of the quick area
   var MODE_TIPS = {
@@ -117,7 +121,8 @@
 
   // The quick area as it shows the set-up ``d`` (team_setup's state(): the tier, the source,
   // the team shown, the favourites, ...).  ``lobby`` is {mode, error, mayStart}: ``mayStart`` is
-  // whether a battle is not being started and none is on (launch_state idle or failed).
+  // whether a battle is not being started at the moment (the battles on the page keep none from
+  // being started: each is in a tab of its own, app.js).
   function view(d, lobby) {
     var config = lobby.config || {};
     var rows = teamMenu(d, config);
@@ -197,21 +202,28 @@
   function pressed(button, on) {
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
-  // the cross at the right end of a row of the navigation: it closes the window the page holds
+  // the cross at the right end of a row of the navigation: it closes what the row stands for -- the one
+  // battle on the page, or the replay (app.js)
   function close_mark() {
     return '<span class="lb-close" role="button" aria-label="关闭">' + icon('cross', 12) + '</span>';
   }
 
-  // open({config, start, leave, finished, resized}): draw the lobby in #lobby around the set-up
+  // open({config, start, leave, show, resized}): draw the lobby in #lobby around the set-up
   // built into its battle centre.  ``start(mode, setup)`` opens what the lobby starts: '1' a battle
   // against the computer from ``setup``, '2' online with its team, '3' the replay window (``setup``
-  // null).  ``leave()`` closes the window on the battle page (the cross of its row in the
-  // navigation).  ``finished()`` says whether the window on that page is over, so that another battle
-  // may be started over it.  ``resized()`` is told when the page of the window is shown or the room
-  // it has changed (app.js scales the window to that room).  ``start`` ends by what is handed back:
-  //   gone(kind)        the window is up on the lobby's page: 'battle' or 'replay'
-  //   back()            no window was opened (the login cancelled), or the window was closed: a battle may be started again
-  //   failed(error)     the battle could not be started: the lobby is back, the reason in the quick area
+  // null) -- each in a tab of its own on the page of the battle (app.js), whatever is on that page
+  // already.  ``leave(kind)`` closes what the cross of a row in the navigation stands for: a battle
+  // ('battle'), or the replay ('replay').  ``show(kind)`` is the row of a kind pressed while another
+  // window was on show: a window of that kind is on show again.  ``resized()`` is told when the page
+  // of the window is shown or the room it has changed (app.js scales the windows to that room).
+  // ``start`` ends by what is handed back:
+  //   gone(kind)          a window is up, the one on show on the lobby's page: 'battle' or 'replay'
+  //   shown(kind)         a window already on the page is the one on show (its tab, or the row of the battles)
+  //   closed(kind, left)  a window is closed; ``left`` are still on the page -- none: the lobby is on its own page again
+  //   back()              no window was opened (the login cancelled): a battle may be started again
+  //   failed(error)       the battle could not be started: the lobby is back, the reason is in the quick area
+  // and ``waiting(n)`` is told how many battles wait for the user while another window is on show: the
+  // row of the battles counts them (app.js reads the windows).
   var L = PBE.lobby;
 
   function open(options) {
@@ -225,8 +237,12 @@
     var title = byId('lb_title'), eyebrow = byId('lb_eyebrow');
     var online = !!config.game;                     // /api/config: the server it comes from has a game server
     // launch_state: 'idle' | 'starting' | 'in_battle' | 'failed'; `kind`: what the battle page holds
-    // while a window is on ('battle' or 'replay'), null when none is
-    var the = {page: 'home', collapsed: false, mode: 'pve', launch: 'idle', error: '', kind: null};
+    // while a window is on ('battle' or 'replay'), null when none is; `count`: the windows on the
+    // page of the battle of each kind (several battles may be on, and the replay among them);
+    // `waiting`: the battles that wait for the user while another window is on show (app.js says)
+    var the = {page: 'home', collapsed: false, mode: 'pve', launch: 'idle', error: '', kind: null,
+               count: {battle: 0, replay: 0}, waiting: 0};
+    var badge = null;                       // the count of the row of the battles (made below)
     var setup = null;
 
     (config.tiers || []).forEach(function (one) { option(tier_select, one.name, 'Gen 7 ' + one.label); });
@@ -239,10 +255,13 @@
     nav.home.innerHTML = icon('home') + '<span class="lb-text">大厅</span>';
     nav.center.innerHTML = icon('battle') + '<span class="lb-text">对战中心</span>';
     nav.replay.innerHTML = icon('replay') + '<span class="lb-text">回放</span>' + close_mark();
-    // the row of the battle page: on show while a battle is, with the cross that closes the window
-    nav.battle.innerHTML = icon('battle') + '<span class="lb-text">对战</span>' + close_mark();
-    nav.battle.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave(); };
-    nav.replay.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave(); };
+    // the row of the battles: on show while a battle is on the page (rows()), with the cross that closes
+    // the one battle there is, and a badge that counts the ones waiting for the user while another
+    // window is on show (waiting())
+    nav.battle.innerHTML = icon('battle') + '<span class="lb-text">我的对战</span>' + close_mark();
+    badge = el('span', 'lb-count hidden', nav.battle);
+    nav.battle.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave('battle'); };
+    nav.replay.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave('replay'); };
     U.setTip(nav.battle.querySelector('.lb-close'), '结束这一局，回到大厅');
     U.setTip(nav.replay.querySelector('.lb-close'), '关掉回放');
     rail.innerHTML = icon('bolt');
@@ -323,23 +342,31 @@
       });
     }
 
-    // the window on the battle page is over and its line to the game server closed (app.js says so):
-    // another battle may be started over it
-    function finished() {
-      return the.launch === 'in_battle' && !!options.finished && options.finished();
+    function launch_is_on() {
+      return the.count.battle + the.count.replay > 0;     // a window is on the page of the battle
     }
 
-    // the cross of a row of the navigation: the window on the battle page is closed (app.js
-    // leave_battle), and the lobby is on its own page again
-    function leave() {
-      if (options.leave) options.leave();
+    // the cross of a row of the navigation: what the row stands for is closed (app.js), and the lobby
+    // is told of it (closed)
+    function leave(kind) {
+      if (options.leave) options.leave(kind);
+    }
+
+    // the rows of the navigation as the windows on the page of the battle have them (ui/lobby.py
+    // _windows_changed): the row of the battles is on show while a battle is on the page, with its
+    // cross only while that one battle is what it closes -- with several, each tab of the page has
+    // a cross of its own
+    function rows() {
+      nav.battle.classList.toggle('hidden', the.count.battle === 0);
+      nav.battle.disabled = the.count.battle === 0;
+      nav.battle.setAttribute('data-cross', the.count.battle === 1 ? 'true' : 'false');
     }
 
     function draw() {
       // _refresh_quick: the set-up changed, or the quick area is to be drawn: it shows the dialog as it is
       if (!setup) return;                       // the dialog says it changed while it is still being built: drawn once it is
       var v = L.view(setup.state(), {mode: the.mode, error: the.error, config: config,
-                                     mayStart: the.launch === 'idle' || the.launch === 'failed' || finished()});
+                                     mayStart: the.launch !== 'starting'});
       if (tier_select.value !== v.tier) tier_select.value = v.tier;     // shown only: the dialog is not told again
       fill_menu(v.rows);
       team.value = v.on;                                                // not among the rows: nothing is shown, as a combo box shows nothing
@@ -372,9 +399,10 @@
 
     function go(held) {
       // Start was pressed (in the battle centre; the quick area's comes here through submit):
-      // a battle from what the dialog holds, online or against the computer.  One at a time: a battle
-      // that is not over keeps another from being started (one that is over is closed for it, app.js).
-      if (the.launch === 'starting' || (the.launch === 'in_battle' && !finished())) {
+      // a battle from what the dialog holds, online or against the computer -- in a tab of its own on
+      // the page of the battle, whatever is on that page already (app.js).  One at a time as to the
+      // starting: a start that is on its way keeps another from being set going.
+      if (the.launch === 'starting') {
         setup.rearm();
         return;
       }
@@ -385,11 +413,11 @@
     }
 
     function open_replay() {
-      // open_replay: the replay window on the battle page; the row of the replay stands for it.  It is
-      // not opened over a battle that is not over (one that is over is closed for it, app.js).
-      if (the.launch === 'starting' || (the.launch === 'in_battle' && !finished())) return;
-      if (the.launch === 'in_battle' && the.kind === 'replay') {      // it is on the page already
-        show_page('battle');
+      // open_replay: the replay window on the battle page, in a tab of its own; the row of the replay
+      // stands for it.  Asked for while it is on that page already, it is the one on show.
+      if (the.launch === 'starting') return;
+      if (the.count.replay) {
+        if (options.show) options.show('replay');
         return;
       }
       the.error = '';
@@ -418,7 +446,7 @@
     nav.home.onclick = function () { show_page('home'); };
     nav.center.onclick = function () { show_page('center'); };
     nav.replay.onclick = open_replay;
-    nav.battle.onclick = function () { show_page('battle'); };        // the page of the window, on whichever page one is
+    nav.battle.onclick = function () { if (options.show) options.show('battle'); };   // the battles again, from whichever page one is
 
     fold_sidebar(setting('sidebar') === true);          // as it was left: read, not written
     show_page('home');
@@ -433,47 +461,67 @@
     return {
       // the battle centre's set-up, as the page's tests may drive it
       setup: function () { return setup; },
-      // where the quick area may be reached again
-      show: function () {
-        // the window on the battle page was closed (app.js leave_battle): the lobby's own page is
-        // shown, and the row of the battle is gone
-        the.kind = null;
-        nav.battle.classList.add('hidden');
-        nav.battle.disabled = true;
-        show_page('home');
-        doc.title = 'Pokémon Battle Env';
-      },
       gone: function (kind) {
-        // the window is up on the lobby's page (app.js): a battle is on, or the replay is shown
+        // a window is up on the lobby's page, the one on show (app.js): a battle is on, or the replay is
+        // shown.  What this window was handed is handed out no more: the set-up may be started from
+        // again, and the next Start opens another window.
+        kind = kind === 'replay' ? 'replay' : 'battle';
         the.launch = 'in_battle';
-        the.kind = kind === 'replay' ? 'replay' : 'battle';
-        nav.battle.classList.toggle('hidden', the.kind !== 'battle');
-        nav.battle.disabled = the.kind !== 'battle';
+        the.kind = kind;
+        the.count[kind] += 1;
+        setup.rearm();
+        rows();
         draw();
         show_page('battle');
       },
-      over: function () {
-        // the battle on the page is over (app.js, ClientUI.on_over): the set-up may be handed out again,
-        // and Start says so -- only where the window really is over (online, a rematch may still be asked for)
-        if (finished()) {
+      shown: function (kind) {
+        // a window already on the page is the one on show (app.js: its tab, or the row of the battles)
+        the.kind = kind === 'replay' ? 'replay' : 'battle';
+        show_page('battle');
+      },
+      closed: function (kind, left) {
+        // a window is closed (app.js); ``left`` are still on the page of the battle.  None left: the
+        // lobby is on its own page again, and a battle may be started from it as before (what a
+        // battle window may have kept in the set-up dialog for a rematch is kept where this one reads
+        // it).  The set-up is as it was.
+        kind = kind === 'replay' ? 'replay' : 'battle';
+        the.count[kind] = Math.max(0, the.count[kind] - 1);
+        if (!left) {
+          the.launch = 'idle';
+          the.error = '';
+          the.kind = null;
           setup.rearm();
+          setup.reload_settings();
+          rows();
           draw();
+          show_page('home');
+          doc.title = 'Pokémon Battle Env';
+        } else {
+          rows();
         }
       },
+      waiting: function (count) {
+        // how many battles wait for the user while another window is on show (app.js reads the windows):
+        // the row of the battles counts them, in a badge in the room of its cross
+        count = Number(count) || 0;
+        if (count === the.waiting) return;
+        the.waiting = count;
+        badge.textContent = count > 9 ? '9+' : String(count);
+        badge.classList.toggle('hidden', count <= 0);
+        nav.battle.setAttribute('data-badge', count > 0 ? 'true' : 'false');
+      },
       back: function () {
-        // _battle_closed: no window was opened, or the one that was is closed.  The set-up is as
-        // it was, and a battle may be started from it again.  The battle window may have opened
-        // the set-up dialog for a rematch: what it kept there is kept where this one reads it.
-        the.launch = 'idle';
+        // no window was opened (app.js: the login was cancelled).  The set-up is as it was, and a
+        // battle may be started from it again; the windows on the page of the battle, if any, stay.
+        the.launch = launch_is_on() ? 'in_battle' : 'idle';
         the.error = '';
         setup.rearm();
-        setup.reload_settings();
         draw();
       },
       failed: function (error) {
         // a battle could not be started: the lobby stays as it was, the set-up may be started
         // from again, and the reason is in the quick area
-        the.launch = 'failed';
+        the.launch = launch_is_on() ? 'in_battle' : 'failed';
         the.error = L.failText(error && error.name, error && error.message);
         setup.rearm();
         draw();

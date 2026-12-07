@@ -175,10 +175,6 @@
       return filled(c, '<polygon points="16,38 32,38 52,20 52,80 32,62 16,62"/>') +
         stroked(c, '<path d="M62 38A12 12 0 0 1 62 62M70 28A22 22 0 0 1 70 72"/>', 9);
     },
-    grip: function (c) {               // the handle of the battle menu: three upright bars
-      return filled(c, '<rect x="22" y="26" width="12" height="48" rx="6"/><rect x="44" y="26" width="12" height="48" rx="6"/>' +
-        '<rect x="66" y="26" width="12" height="48" rx="6"/>');
-    },
   };
 
   // An icon in `kind` (see ICONS) drawn in `color`, `size` × `size` CSS pixels.

@@ -12,8 +12,8 @@ unpins it.
 The icons are drawn (``main/setup_theme.draw_icon``), not taken from a font; the page draws the same
 figures (``web/setup.js``).
 """
-from PyQt5.QtCore import QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QIcon, QPainter, QPen
+from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QFont, QFontMetricsF, QIcon, QPainter, QPen
 from PyQt5.QtWidgets import QAbstractButton, QFrame, QToolButton, QVBoxLayout, QWidget
 
 from main import setup_theme
@@ -55,7 +55,16 @@ def icon_kind(button):
 
 
 class Handle(QAbstractButton):
-    """The tab of the drawer: three upright bars.  Pinned, the tab is a mark of the accent colour."""
+    """The tab of the drawer: two chevrons that point to where the panel comes out, and under them,
+    upright, the word MENU.  It is to be seen as a button at a glance: its ground is tinted with the
+    accent colour, lighter while the pointer is on it (a grey tab with a grip on it was not found: the
+    user looked for the menu and saw nothing to press).  Pinned, the chevrons point the other way and
+    the tab is a mark of the accent colour."""
+
+    LABEL = 'MENU'
+    LABEL_PX, LABEL_SPACE = 9, 1.2     # the word: 9 px high, its letters 1.2 px apart
+    TINT, TINT_EDGE = (74, 108, 240, 70), (122, 148, 255, 140)              # the accent colour, faint
+    TINT_ON, TINT_EDGE_ON = (74, 108, 240, 150), (170, 188, 255, 200)       # the pointer on it
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -69,13 +78,39 @@ class Handle(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         under = self.underMouse() or self.isDown() or self.hasFocus()
-        if self.pinned or under:
-            painter.setPen(QPen(QColor(255, 255, 255, 48 if self.pinned else 30), 1.0))
-            painter.setBrush(QColor(ACCENT) if self.pinned else QColor(255, 255, 255, 28))
-            painter.drawRoundedRect(QRectF(1.5, 1.5, self.width() - 3.0, self.height() - 3.0), 7.0, 7.0)
-        painter.translate((self.width() - 12) // 2, (self.height() - 12) // 2)
-        colour = '#FFFFFF' if self.pinned else (LIGHT if under else '#C3C8D6')
-        setup_theme.draw_icon(painter, 'grip', colour, 12.0)
+        if self.pinned:
+            ground, edge, colour = QColor(ACCENT), QColor(255, 255, 255, 48), '#FFFFFF'
+        elif under:
+            ground, edge, colour = QColor(*self.TINT_ON), QColor(*self.TINT_EDGE_ON), LIGHT
+        else:
+            ground, edge, colour = QColor(*self.TINT), QColor(*self.TINT_EDGE), LIGHT
+        painter.setPen(QPen(edge, 1.0))
+        painter.setBrush(ground)
+        painter.drawRoundedRect(QRectF(1.5, 1.5, self.width() - 3.0, self.height() - 3.0), 7.0, 7.0)
+        painter.save()
+        painter.translate((self.width() - 12) // 2, 9)
+        setup_theme.draw_icon(painter, 'chevrons_right' if self.pinned else 'chevrons', colour, 12.0)
+        painter.restore()
+        self._paint_label(painter, colour)
+
+    def _paint_label(self, painter, colour):
+        """``LABEL`` upright in the lower part of the tab, centred both ways: the tops of the letters
+        to the window's right edge."""
+        font = QFont(self.font())
+        font.setPixelSize(self.LABEL_PX)
+        font.setWeight(QFont.Bold)
+        font.setLetterSpacing(QFont.AbsoluteSpacing, self.LABEL_SPACE)
+        metrics = QFontMetricsF(font)
+        advance = metrics.horizontalAdvance(self.LABEL)
+        top = 9 + 12 + 6                                       # under the chevrons
+        start = top + max(0.0, (self.height() - top - 8 - advance) / 2.0)
+        painter.setFont(font)
+        painter.setPen(QColor(colour))
+        painter.save()
+        painter.translate(self.width() / 2.0 - (metrics.ascent() - metrics.descent()) / 2.0, start)
+        painter.rotate(90)
+        painter.drawText(QPointF(0, 0), self.LABEL)
+        painter.restore()
 
 
 class Drawer(QWidget):
@@ -204,12 +239,12 @@ class Drawer(QWidget):
                                 self.HANDLE_W, self.HANDLE_H)
 
     def paintEvent(self, event):
+        # Closed, the tab is all there is of the drawer, and it paints itself (Handle.paintEvent).
+        # Open, the panel is a box with the tab at its right end.
+        if not self._shown:
+            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        if self._shown:
-            ground, edge = QColor(22, 24, 34, 252), QColor(255, 255, 255, 30)
-        else:
-            ground, edge = QColor(52, 56, 72, 240), QColor(255, 255, 255, 36)
-        painter.setPen(QPen(edge, 1.0))
-        painter.setBrush(ground)
+        painter.setPen(QPen(QColor(255, 255, 255, 30), 1.0))
+        painter.setBrush(QColor(22, 24, 34, 252))
         painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0), 9.0, 9.0)
