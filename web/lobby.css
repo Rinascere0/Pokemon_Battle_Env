@@ -240,17 +240,20 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 
 /* the battle window (index.html #stage, client.css): a page of the main area, on while a battle or a
    replay is.  The page head is not on it: the window is 1130 x 720 and takes the room (the whole height
-   of the main area is 772 at the lobby's size of 1440 x 900).  On a desk client.css centres the window
-   in the page and app.js fit() scales it where the page is smaller; on a phone (below) the window is
+   of the main area is 772 at the lobby's size of 1440 x 900).  On a desk app.js fit() puts the window
+   and the menu beside it (client.css .menu-panel, outside the window's left edge) in the middle of the
+   page, and scales the window where the page is smaller than the two; on a phone (below) the window is
    as tall as the page and scrolled inside. */
 #lobby[data-page="battle"] .lb-head { display: none; }
 
-/* the strip of tabs over the page of the battle (index.html #battle_tabs; app.js makes a tab for each
-   window on that page; ui/lobby.py BattleTab): on show from the second window on.  The strip is 28
-   high and a tab fills it.  The tab of the window on show is marked as a row of the navigation is
-   (.on); a window that waits for the user while another one is on show leads its name with a dot
-   (.waiting); one whose battle is over has its name muted (.over).  The cross at a tab's right end
-   closes its window.  More tabs than room: the strip scrolls, and nothing shows. */
+/* the strip of the tabs of the battles (index.html #battle_tabs; app.js makes a tab for each window on
+   the page of the battle; ui/lobby.py BattleTab): on show from the second window on.  On a desk it is
+   in the header, on its line (the rule for a desk after the tab's); on a phone, over the window (the
+   rules for a phone).  The strip is 28 high and a tab fills it.  The tab of the window on show is
+   marked as a row of the navigation is (.on); a window that waits for the user while another one is
+   on show leads its name with a dot (.waiting); one whose battle is over has its name muted (.over).
+   The cross at a tab's right end closes its window.  More tabs than room: the strip scrolls, and
+   nothing shows. */
 .battle-tabs {
   flex: none; display: flex; align-items: center; gap: 4px; height: 28px;
   padding: 0 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
@@ -271,6 +274,18 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .battle-tab .lb-close { display: flex; right: 4px; width: 20px; height: 20px; margin-top: -10px; border-radius: 5px; }
 .battle-tab .lb-close .lb-icon { color: inherit; }
 .battle-tab .lb-close:hover { color: #FFFFFF; background-color: rgba(255, 255, 255, 0.11); }
+
+/* On a desk the strip is not over the page of the battle: it is in the header, standing on its line
+   (the user's word of 2026-12-07 -- above the line that divides the main area, so that the window is
+   not made smaller for it: the page keeps its whole height).  Nothing between the strip and the lobby
+   is positioned, and the lobby is, so the strip is placed by the lobby: 35 from its top (the header is
+   64 with its line of 1 inside that; the strip is 28: its bottom edge is on the line).  Where it
+   begins and where it must end app.js says (place_strip: the main area's left edge, and before the
+   header's badge) -- more tabs than that scroll in it.  On a phone there is no header: there the strip
+   is over the window, as in the rules for a phone. */
+@media (min-width: 960px) and (min-height: 560px) {
+  #lobby .battle-tabs:not(.hidden) { position: absolute; top: 35px; }
+}
 
 /* ============================================================================================
    A phone, or any screen without room for the desk's lobby: under 960 × 560, where the battle
@@ -357,7 +372,8 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
      cross's mark is in that one (as on the icon bar) */
   #lobby .lb-count { right: 2px; top: 2px; left: auto; transform: none; }
   #lobby #lb_battle[data-cross="true"] .lb-count { right: auto; left: 2px; }
-  /* the strip of the tabs of the battles: above the window, as on a desk; the cross of a tab keeps its room.
+  /* the strip of the tabs of the battles: above the window (on a desk it is in the header); the cross
+     of a tab keeps its room.
      Where the strip is on show it brings the screen's safe area at the top and at the sides with it, and the
      window under it brings its own margins (client.css) without the top one: app.js marks the room of the
      windows (data-stripped).  Without the strip nothing changes. */

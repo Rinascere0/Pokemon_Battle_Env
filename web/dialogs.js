@@ -1,5 +1,5 @@
 /* The dialogs the window opens: the login (main/login_diag.py), QMessageBox, and the file
-   picker that stands in for the QFileDialog of "Load".  They are Qt's own windows, so they
+   picker that stands in for the QFileDialog that opens a replay.  They are Qt's own windows, so they
    keep the system's colours (dialogs.css).  The battle setup (main/team_selection.py) is
    drawn after its own design and is in setup.js.  A dialog is a promise of what it was
    closed with; null means cancelled. */
@@ -170,10 +170,10 @@
     return message_box('critical', title, text, [{text: 'OK', value: true, focus: true, escape: true}]);
   }
 
-  // ---- the file picker of "Load" -----------------------------------------------------------
+  // ---- the file picker of the replay (the lobby's row of it: lobby.js open_replay) --------------
 
   function open_file() {
-    return open('Load battle replay', function (body, dialog) {
+    return open('Open battle replay', function (body, dialog) {
       var line = el('div', 'q-row', body);
       line.textContent = 'Pokemon battle replay (*.pkl)';
       var input = el('input', 'q-file-input', body);

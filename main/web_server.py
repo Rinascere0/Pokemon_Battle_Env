@@ -106,6 +106,8 @@ _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
 # Sprite files carry '.', apostrophes and a '%' (mr.-mime, farfetch’d, zygarde-10%).
 _SPRITE_NAME = re.compile(r"[A-Za-z0-9.'’%\-]+\.gif\Z")
 _ICON_NAME = re.compile(r'[a-z0-9]+\.png\Z')
+# the marks of Mega and Z-Move on the page's two buttons (resource/assets/powers/): the two files, nothing else
+_POWER_MARKS = ('mega.png', 'z.png')
 # the files of the animations (resource/assets/fx/, written by tools/anim_import.py): their names are made
 # by the importer alone -- small letters, digits and dashes
 _FX_IMAGE = re.compile(r'[a-z0-9\-]+\.png\Z')
@@ -1315,6 +1317,8 @@ class WebServer(object):
             if data is not None:
                 handler._reply(200, data, 'image/png', [('Cache-Control', 'public, max-age=86400')], head)
                 return
+        elif len(parts) == 2 and parts[0] == 'powers' and parts[1] in _POWER_MARKS:
+            path = self._asset_root('powers', parts[1])         # the marks of Mega and Z-Move (web/battle.js)
         elif parts == ['fx', 'index.json']:
             path = self._asset_root('fx', 'index.json')
         elif len(parts) == 3 and parts[0] == 'fx' and (

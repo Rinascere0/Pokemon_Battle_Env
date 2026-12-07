@@ -8,8 +8,7 @@
    may be on at once, each in a tab of its own over that page (app.js): the first is built in the
    page's own #window, the next in a copy of it with the same ids -- so a window looks its elements
    up in its own element alone (``byId``), and client.css places a copy's widgets as the page's.  The
-   menu of the battle is in a drawer at the window's right edge (_menu_open, _menu_leave,
-   _menu_pin; ui/battle_widgets.py Drawer). */
+   menu of the battle is a panel outside the window's left edge, always on show on a desk (init_ui). */
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
@@ -92,9 +91,6 @@
 
   // ---- the window -----------------------------------------------------------------------
 
-  // What the tab of the drawer says, upright: it is to be seen as a button at a glance (ui/battle_widgets.py Handle)
-  ClientUI.MENU_LABEL = 'MENU';
-
   // ``el``: the element the window is built in -- the page's own #window, or a copy of it app.js made for a
   // window opened while another is on (null: the page's own)
   function ClientUI(client, uid, online, replay_only, el) {
@@ -110,9 +106,6 @@
     this._slot_lines = [];                          // what each switch slot was last given, to size again
     this._badge_of = {my: null, foe: null};         // the Pokémon whose badges are shown (to place them again)
     this._caption_of = {my: null, foe: null};       // and whose name tags
-    this._last_state = null;                        // the last state the window was set to (the conditions, once the log gives room)
-    this._menu_pinned = false;                      // the drawer of the battle menu is pinned (shown for good)
-    this._menu_timer = null;                        // takes the shown menu away once the pointer has left it
 
     this._replay_snapshots = [];
     this._replay_auto_saved = false;
@@ -149,7 +142,6 @@
     if (this.replay_only) return;
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
-    this.load_replay_button.disabled = true;
     if (this.fx) this.fx.arm();                     // the next battle: animated or not, as the box says
     PBE.dialogs.team_setup({choose_opponent: !this.online}).then(function (setup) {
       if (setup === null || setup.team === null) {
@@ -173,7 +165,6 @@
     // Put back what Rematch disabled while the setup dialog was open.
     this.rematch_button.disabled = false;
     this.replay_button.disabled = this._replay_snapshots.length === 0;
-    this.load_replay_button.disabled = false;
   };
 
   ClientUI.prototype._stop_replay_timer = function () {
@@ -196,7 +187,6 @@
     this.surrender_button.disabled = true;
     this.rematch_button.disabled = true;
     this.replay_button.disabled = false;
-    this.load_replay_button.disabled = false;
     this.replay_button.textContent = 'Stop';
   };
 
@@ -229,8 +219,8 @@
     for (i = 0; i < this.mypkm_mini.length; i++) this.clear_thumb(this.mypkm_mini[i]);
     for (i = 0; i < this.foepkm_mini.length; i++) this.clear_thumb(this.foepkm_mini[i]);
 
-    this._set_check_enabled(this.z_move, this.z_move_input, false);
-    this._set_check_enabled(this.mega, this.mega_input, false);
+    this._set_power(this.z_move, false, false);
+    this._set_power(this.mega, false, false);
 
     this.round_label.textContent = '';
     U.setTip(this.round_label, '');
@@ -374,8 +364,8 @@
     var i;
     for (i = 0; i < this.moves.length; i++) this.moves[i].disabled = true;
     for (i = 0; i < this.pkm_switch.length; i++) this.pkm_switch[i].disabled = true;
-    this._set_check_enabled(this.z_move, this.z_move_input, false);
-    this._set_check_enabled(this.mega, this.mega_input, false);
+    this._set_power(this.z_move, false, false);
+    this._set_power(this.mega, false, false);
   };
 
   ClientUI.prototype.lock_ui_game_over = function () {
@@ -384,7 +374,6 @@
     this.surrender_button.disabled = true;
     this.rematch_button.disabled = this.replay_only;
     this.replay_button.disabled = this._replay_snapshots.length === 0;
-    this.load_replay_button.disabled = false;
   };
 
   ClientUI.prototype._save_replay_autosave = function () {
@@ -396,33 +385,18 @@
     });
   };
 
-  ClientUI.prototype.on_load_replay_clicked = function () {
-    var self = this;
-    if (!this._load_replay_allowed()) {
-      PBE.dialogs.warning('Load replay', 'Cannot load a replay while a battle is in progress.');
-      return;
-    }
-    PBE.dialogs.open_file().then(function (file) {
-      if (!file) return;
-      return PBE.api.open_replay(file).then(function (result) {
-        if (!result.ok) {
-          if (result.problem === 'invalid') {
-            PBE.dialogs.critical('Load replay', 'Invalid replay file (expected a non-empty list of ' +
-                                 'snapshot dicts with a "state" key).');
-          } else {
-            PBE.dialogs.critical('Load replay', 'Could not read file:\n' + result.error);
-          }
-          return;
-        }
-        self._cancel_replay();
-        self._replay_snapshots = root.JSON.parse(root.JSON.stringify(result.snapshots));
-        self._replay_auto_saved = true;
-        self._rebuild_battle_log_from_snapshots();
-        self.lock_ui_game_over();
-        self.update_status('Loaded replay: ' + file.name);
-        self._begin_replay();
-      });
-    });
+  // A file of a replay opened from the lobby's row of the replay (app.js start: the file is read there, by
+  // the server).  It takes the place of what this window shows and plays from its start: a window of a
+  // replay is opened for it, or has one on already.  The menu has no Load (2026-12-07): the row is the way
+  // to a file, and a window of a replay has no menu.
+  ClientUI.prototype.open_replay = function (file_name, snapshots) {
+    this._cancel_replay();
+    this._replay_snapshots = root.JSON.parse(root.JSON.stringify(snapshots));
+    this._replay_auto_saved = true;
+    this._rebuild_battle_log_from_snapshots();
+    this.lock_ui_game_over();
+    this.update_status('Replay: ' + file_name);
+    this._begin_replay();
   };
 
   ClientUI.prototype.flush_ui = function () {
@@ -439,74 +413,13 @@
     this.surrender_button.disabled = this.replay_only;
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
-    this.load_replay_button.disabled = !this._load_replay_allowed();
     this._refresh_prompt();
-  };
-
-  ClientUI.prototype._load_replay_allowed = function () {
-    // Load is only safe when no live battle is running: replay_only, game over,
-    // or not yet started and not connected to a live online session.
-    if (this.replay_only) return true;
-    if (this._battle_over) return true;
-    if (this._battle_started) return false;
-    return this.client.socket.state() !== 'Connected';
   };
 
   ClientUI.prototype.onDisconnect = function () {
     this.flush_ui();
     this.connect_button.disabled = false;
     this.connect_button.textContent = 'Connect';
-  };
-
-  // ---- the menu of the battle: the drawer at the window's right edge --------------------------
-  // The tab shows the panel while the pointer is on the drawer (the tab or the panel); it goes 240 ms
-  // after the pointer left it, unless the tab was clicked: then it is pinned (.menu-pinned on the
-  // window: the panel stays, the log and the conditions give it room, client.css).  A click on the
-  // tab again unpins it.  On a phone there is no hovering (the pointer does not exist): the buttons are
-  // a row of their own there and the tab is not on show.
-
-  ClientUI.prototype._menu_desk = function () {
-    return !(PBE.app && PBE.app.compact && PBE.app.compact());
-  };
-
-  ClientUI.prototype._menu_open = function () {
-    if (!this._menu_desk()) return;
-    if (this._menu_timer !== null) {
-      root.clearTimeout(this._menu_timer);
-      this._menu_timer = null;
-    }
-    this.root.classList.add('menu-open');
-  };
-
-  ClientUI.prototype._menu_leave = function () {
-    var self = this;
-    if (this._menu_pinned || this._menu_timer !== null) return;
-    this._menu_timer = root.setTimeout(function () {
-      self._menu_timer = null;
-      if (!self._menu_pinned) self.root.classList.remove('menu-open');
-    }, 240);
-  };
-
-  ClientUI.prototype._menu_pin = function (pinned) {
-    pinned = !!pinned;
-    if (pinned === this._menu_pinned) return;
-    this._menu_pinned = pinned;
-    this.root.classList.toggle('menu-pinned', pinned);
-    if (pinned) this.root.classList.add('menu-open');
-    U.setTip(this.drawerHandle, pinned ? 'Battle menu: pinned. Click to unpin.' : 'Battle menu');
-    if (pinned) {
-      this._menu_open();
-      this._dock();
-    } else {
-      this._dock();
-      this._menu_leave();
-    }
-  };
-
-  // What the log and the conditions show is written again for the room they have now (the panel of
-  // conditions elides by its width).
-  ClientUI.prototype._dock = function () {
-    if (this._last_state) this._update_conditions(this._last_state);
   };
 
   ClientUI.prototype._shutdown_battle_environment = function () {
@@ -520,10 +433,6 @@
   };
 
   ClientUI.prototype.close = function () {
-    if (this._menu_timer !== null) {              // a menu still shown because the pointer left it a moment ago
-      root.clearTimeout(this._menu_timer);
-      this._menu_timer = null;
-    }
     if (this.fx) this.fx.unbind();                // the animations stop with the window (web/fx.js)
     this._shutdown_battle_environment();
   };
@@ -565,22 +474,9 @@
     root.document.title = 'Pokémon Battle Env';   // a window being built is the one on show (app.js show_window sets it again)
     // the lobby shows the window's page when it is told that the window is up (app.js: lobby.gone())
 
-    // the menu of the battle: the tab of the drawer at the right edge (on a desk; see _menu_open)
-    this.drawer = this.byId('drawer');
-    this.drawerHandle = this.byId('drawer_handle');
-    this.drawerHandle.innerHTML = '<span class="drawer-icon">' + PBE.setup.icon('chevrons', 'currentColor', 12) +
-                                  '</span><span class="drawer-label">' + ClientUI.MENU_LABEL + '</span>';
-    this._menu_pinned = false;
-    this._menu_timer = null;
-    this.root.classList.remove('menu-open', 'menu-pinned');
-    U.setTip(this.drawerHandle, 'Battle menu');
-    // The handlers are the elements' own (not listeners added): the elements are the page's, and every
-    // window made in the page -- one battle after another -- sets them anew, where a listener would stay
-    // with the window that added it.  (The leave of a window that was gone took the menu from the next.)
-    this.drawerHandle.onclick = function () { self._menu_pin(!self._menu_pinned); };
-    this.drawer.onmouseenter = function () { self._menu_open(); };
-    this.drawer.onmouseleave = function () { self._menu_leave(); };
-
+    // the menu of the battle: a panel outside the window's left edge, always on show on a desk (client.css
+    // .menu-panel); on a phone its buttons are a row of their own.  There is nothing to open or close: the
+    // buttons are reached by the pointer and by the keyboard as they are
     this.connect_button = this.byId('connect_button');
     this.connect_button.onclick = function () { self.toggle_connection(); };
     this.connect_button.classList.toggle('hidden', !this.online);   // setVisible(self.online)
@@ -591,8 +487,10 @@
     this.rematch_button.onclick = function () { self.on_rematch_clicked(); };
     this.replay_button = this.byId('replay_button');
     this.replay_button.onclick = function () { self.on_replay_clicked(); };
-    this.load_replay_button = this.byId('load_replay_button');
-    this.load_replay_button.onclick = function () { self.on_load_replay_clicked(); };
+    // the menu is a battle's: Forfeit, Rematch, Replay (Connect online).  A window of a replay has none
+    // (the lobby's row of the replay asks for the file: app.js start, open_replay here)
+    this.battle_menu = this.byId('battle_menu');
+    this.battle_menu.classList.toggle('hidden', this.replay_only);
 
     this.log = this.byId('log_view');            // the paragraphs; #log is the frame around it
     this.log_clear();
@@ -608,7 +506,7 @@
     this.myPivotMaxHP = this.byId('myPivotMaxHP');
     this.myPivotHP = this.byId('myPivotHP');
     this.myPivotPct = this.byId('myPivotPct');
-    this.myPivotBadges._anchor_x = 90;
+    this.myPivotBadges._anchor_x = 72;
     this.myPivotBadges._max_w = 250;
     this.myPivotBadges._right_limit = null;
 
@@ -619,10 +517,12 @@
     this.foePivotMaxHP = this.byId('foePivotMaxHP');
     this.foePivotHP = this.byId('foePivotHP');
     this.foePivotPct = this.byId('foePivotPct');
-    // starts above the name; if wider than the 168px to the vignette, grows left instead
+    // starts above the name; if wider than the room to the right of it, grows left instead, so that it
+    // never comes nearer than 6px to the three buttons of the animations, and never covers the round
+    // badge (_anchors)
     this.foePivotBadges._anchor_x = 350;
-    this.foePivotBadges._max_w = 224;
-    this.foePivotBadges._right_limit = 518;
+    this.foePivotBadges._max_w = 182;
+    this.foePivotBadges._right_limit = 458;
 
     this.round_label = this.byId('round_label');
     this.prompt_label = this.byId('prompt_label');
@@ -640,14 +540,18 @@
       this._style_move(this.moves[i], 'idle', null);
     }
 
+    // Mega and Z-Move are two upright buttons in a column beside the moves: one press chooses the power
+    // the move clicked next is given.  Each holds the mark of its power and no word (the assets'
+    // powers/mega.png and z.png; where the assets are not, the button says its name): the name is the
+    // button's label, the name and the state its tooltip (_set_power).
     this.mega = this.byId('mega');
-    this.mega_input = this.mega.querySelector('input');
     this.z_move = this.byId('z_move');
-    this.z_move_input = this.z_move.querySelector('input');
-    this.z_move_input.onchange = function () {
-      self._set_check(self.z_move, self.z_move_input, self.z_move_input.checked, !self.z_move_input.disabled);
-      self.set_zable_move();
-    };
+    this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',
+                     ': press, then click the move that is to use it.');
+    this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',
+                     ': press, then click a move that can become a Z move.');
+    this.mega.onclick = function () { self._press_power(self.mega, self.z_move); };
+    this.z_move.onclick = function () { self._press_power(self.z_move, self.mega); };
 
     this.pkm_switch = [];
     this.slot_icon = [];
@@ -659,6 +563,11 @@
       this.slot_text.push(button.querySelector('.txt'));
       button.onclick = this._switch_click(i);
     }
+    // the label at the left of the slots, in the column of the powers: a Poké Ball (setup.js icon `pokeball`)
+    // and no word -- it says what the row is; its tooltip names it
+    this.switch_label = this.byId('switch_label');
+    this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 32);
+    U.setTip(this.switch_label, 'Switch');
 
     this._hp_anim_my = null;
     this._hp_anim_foe = null;
@@ -685,9 +594,7 @@
       root.document.title = 'Pokémon Battle Env — Replay';
       this.surrender_button.disabled = true;
       this.rematch_button.disabled = true;
-      this.replay_button.disabled = false;
-      this.load_replay_button.disabled = false;
-      this.log_append('[Status] Replay mode: use Load to open a .pkl file.');
+      this.replay_button.disabled = true;         // until a file is opened in it (open_replay)
     }
     if (!PBE.config.assets) {
       this.log_append('[Status] Art assets not found (resource/assets). ' +
@@ -789,7 +696,6 @@
   ClientUI.prototype.relayout = function () {
     var self = this, i;
     this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
-    if (!this._menu_desk()) this._menu_pin(false);           // a phone: the buttons are a row, nothing is pinned
     for (i = 0; i < this.pkm_switch.length; i++) {
       if (this._slot_lines[i]) this._set_switch_slot_text(this.pkm_switch[i], this._slot_lines[i][0], this._slot_lines[i][1]);
     }
@@ -808,17 +714,22 @@
     });
   };
 
-  // Where the badges of a Pokémon on the field start and how wide they may grow: at the name's edge,
-  // never past the vignette.  While the battle is animated the name and the HP bar are on the other
-  // side of the field (client.css), and so are they.
+  // Where the badges of a Pokémon on the field start and how wide they may grow: at the name's edge.
+  // The player's start where all its plates do, at the round badge's left edge (72) in both layouts, and
+  // a long row grows to the right of that (250 beside the Pokémon where the animations are off, 150 over
+  // it while they are on: web/fx.js Player._plates).  The foe's start at its name tag's edge (354 over
+  // the Pokémon, 350 beside it), and a row wider than the room there is to the right of it grows left
+  // instead, so that it never passes 458: the three buttons of the animations stand at 464, at the
+  // top right of the field (client.css).  Beside the Pokémon such a row is at most 182 wide (the room
+  // between the round badge, which ends at 272, and those buttons): it never covers the round badge.
   ClientUI.prototype._anchors = function () {
     var fx = !!(this.fx && this.fx.on);
-    this.myPivotBadges._anchor_x = fx ? 366 : 90;
-    this.myPivotBadges._max_w = fx ? 224 : 250;
-    this.myPivotBadges._right_limit = fx ? 518 : null;
-    this.foePivotBadges._anchor_x = fx ? 72 : 350;
-    this.foePivotBadges._max_w = fx ? 232 : 224;
-    this.foePivotBadges._right_limit = fx ? 304 : 518;
+    this.myPivotBadges._anchor_x = 72;
+    this.myPivotBadges._max_w = fx ? 150 : 250;
+    this.myPivotBadges._right_limit = fx ? 222 : null;
+    this.foePivotBadges._anchor_x = fx ? 354 : 350;
+    this.foePivotBadges._max_w = fx ? 150 : 182;
+    this.foePivotBadges._right_limit = 458;
   };
 
   // ---- the HP bars ----------------------------------------------------------------------
@@ -947,7 +858,7 @@
   ClientUI.prototype.set_zable_move = function () {
     var i;
     if (this.replay_only) return;
-    if (this.z_move_input.checked) {
+    if (this.z_move.classList.contains('on')) {
       for (i = 0; i < this.moves.length; i++) this.moves[i].disabled = !(this.z_mask[i] && this.move_mask[i]);
     } else {
       for (i = 0; i < this.moves.length; i++) this.moves[i].disabled = !this.move_mask[i];
@@ -958,7 +869,6 @@
 
   ClientUI.prototype.update = function (state, action_required) {
     var i;
-    this._last_state = state;
     if (action_required) this.action_required = action_required;
     else action_required = this.action_required;
 
@@ -1127,8 +1037,13 @@
       this._set_move(this.moves[i], '', '', true, 'idle', null);
     }
 
-    this._set_check(this.mega, this.mega_input, false, !ro && !ended && !!mega_mask && my_pivot_alive);
-    this._set_check(this.z_move, this.z_move_input, false, !ro && !ended && z_mask.some(Boolean) && my_pivot_alive);
+    // The powers can be used while a move is asked and the one on the field can take it.  (While the
+    // turn is being played -- a state comes with every beat and nothing is asked -- they stay grey, as
+    // the moves stay disabled; they used to come back enabled between the beats, which nobody saw in a
+    // tick box and is plain in a button that turns blue.)
+    var powers_asked = !ro && !ended && asked && my_pivot_alive;
+    this._set_power(this.mega, false, powers_asked && !!mega_mask);
+    this._set_power(this.z_move, false, powers_asked && z_mask.some(Boolean));
 
     for (var k = 0; k < this.pkm_switch.length; k++) {
       var pkm = my_pkms[k], slot = this.pkm_switch[k];
@@ -1150,7 +1065,6 @@
     } else if (!this._replay_active) {
       this.rematch_button.disabled = true;
       this.replay_button.disabled = true;
-      this.load_replay_button.disabled = !this._load_replay_allowed();
       // Forfeit must stay available for the whole battle (incl. online rematch
       // where we never call flush_ui); lock_ui_game_over() disables it at end.
       if (!ro) this.surrender_button.disabled = false;
@@ -1205,7 +1119,7 @@
     // What the slot spends on everything but its widest line of text.  The client measures
     // it with a short name (its size hint is capped for long texts): the padding and the
     // border (26), the 38px icon and the 4px after it, less what the bearings spare.
-    var slot_width = 156, chrome = 26, icon_room = 38, icon_after = 4;
+    var slot_width = 157, chrome = 26, icon_room = 38, icon_after = 4;
     if (this.compact) {
       // Laid out for a phone the slot is as wide as its column, with a smaller icon: the same
       // parts, read off the slot as it is styled (an icon not yet loaded is taken for the most
@@ -1314,14 +1228,17 @@
     this._set_tokens_label(label, pkm ? F.pivotTokens(pkm, label === this.foePivotBadges) : [], '', true);
   };
 
-  // What the name tag of a Pokémon on the field shows (no Pokémon, or '', hides it).  The
-  // tag is a fixed 150px wide: a name that does not fit is elided, while its gender and
-  // level always stay, and the tag's tooltip carries the whole text.
+  // What the name tag of a Pokémon on the field shows (no Pokémon, or '', hides it).  The tag is a fixed
+  // 150px wide in two parts: the name at its left edge (.cap-name; a name that does not fit is elided)
+  // and the gender and level at its right edge (.cap-rest; they always stay).  The tag's tooltip carries
+  // the whole text.  The two parts are the elements': only what they show is written.
   ClientUI.prototype._apply_field_caption_label = function (label, pkm) {
     this._caption_of[label === this.myPivotCaption ? 'my' : 'foe'] = pkm || null;
+    var name_box = label.querySelector('.cap-name'), rest_box = label.querySelector('.cap-rest');
     if (!pkm) {
       label.classList.add('off');
-      label.textContent = '';
+      name_box.textContent = '';
+      rest_box.textContent = '';
       U.setTip(label, '');
       return;
     }
@@ -1332,8 +1249,12 @@
     var font = U.fontOf(label);
     var width = function (text) { return U.measure(text, font); };
     var room = label.offsetWidth - 16;             // the tag style's padding and border
-    var room_for_name = Math.max(room - U.inkWidth(suffix, font), 24);
-    label.textContent = U.elide(name, room_for_name, width) + suffix;
+    // the part at the right shows the gender and the level without the space the tooltip has between
+    // them and the name: the 4px before it (.cap-rest's padding) are that space
+    var rest = suffix.replace(/^ /, '');
+    var room_for_name = Math.max(room - U.inkWidth(rest, font) - 4, 24);
+    name_box.textContent = U.elide(name, room_for_name, width);
+    rest_box.textContent = rest;
     U.setTip(label, name + suffix);
   };
 
@@ -1365,26 +1286,50 @@
     return color === undefined ? null : color;
   };
 
-  // QCheckBox::setChecked() and setEnabled(): the label around the input is what is styled
-  ClientUI.prototype._set_check = function (label, input, checked, enabled) {
-    input.checked = checked;
-    input.disabled = !enabled;
-    label.classList.toggle('on', checked);
-    label.classList.toggle('off', !enabled);
+  // One of the two powers of a move (Mega, Z-Move) was pressed: it is pressed from now on and the other
+  // is not -- a move is given one power -- or given up again if it was pressed.  What cannot be used is
+  // disabled and takes no press.  With Z-Move only the moves that can be a Z move are left to click.
+  ClientUI.prototype._press_power = function (button, other) {
+    if (button.disabled) return;
+    var pressed = !button.classList.contains('on');
+    this._set_power(other, false, !other.disabled);
+    this._set_power(button, pressed, true);
+    this.set_zable_move();
   };
 
-  ClientUI.prototype._set_check_enabled = function (label, input, enabled) {
-    this._set_check(label, input, input.checked, enabled);
+  // A power button says whether it is pressed with .on (gold) and whether it can be used now with
+  // disabled (grey); neither, and it is blue (client.css).  It holds no word, so its tooltip says which
+  // power it is and whether it can be used now.
+  ClientUI.prototype._set_power = function (button, pressed, enabled) {
+    button.classList.toggle('on', !!pressed);
+    button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    button.disabled = !enabled;
+    U.setTip(button, button._power_name + (enabled ? button._power_how : ': cannot be used now.'));
+  };
+
+  // The mark of a power is its button: the picture the assets hold for it (resource/assets/powers/mega.png,
+  // z.png: the marks given for them, nothing drawn here).  Where the assets have no such file, the button
+  // says its name in `word`.  The name is the button's label.
+  ClientUI.prototype._power_mark = function (button, file, word, name, how) {
+    button._power_name = name;
+    button._power_how = how;
+    button.setAttribute('aria-label', name);
+    U.setTip(button, name);
+    button.innerHTML = '<img src="assets/powers/' + file + '" alt="">';
+    button.querySelector('img').onerror = function () {
+      button.textContent = word;
+      button.classList.add('no-mark');
+    };
   };
 
   ClientUI.prototype._style_slot = function (button, rgb_csv) {
     button.style.color = 'rgb(' + rgb_csv + ')';
   };
 
-  // generate action_type by mega and z check_box
+  // the type of the action a clicked move is: Mega or Z-Move while that button is pressed, else a common move
   ClientUI.prototype.gen_action_type = function () {
-    if (this.mega_input.checked) return ACTION.Mega;
-    if (this.z_move_input.checked) return ACTION.Z_Move;
+    if (this.mega.classList.contains('on')) return ACTION.Mega;
+    if (this.z_move.classList.contains('on')) return ACTION.Z_Move;
     return ACTION.Common;
   };
 

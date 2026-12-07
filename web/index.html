@@ -20,8 +20,9 @@
      top of the main area and the navigation a row of tabs at the bottom; on its side, the two
      picks of the quick area (.lb-pick: no box of its own elsewhere) lie side by side.
      The battle window is the third page of the main area (#stage; battle.js): it is on while a
-     battle or a replay is, and several may be on at once, each in a tab of its own in the strip
-     over that page (#battle_tabs, on show from the second on; app.js).  The row of the navigation
+     battle or a replay is, and several may be on at once, each in a tab of its own in the strip of
+     the tabs (#battle_tabs, on show from the second on; app.js: on a desk it stands in the header, on
+     its line; on a phone over that page).  The row of the navigation
      for the battles (#lb_battle, hidden until a battle is on) shows that page again from any
      other; its cross -- on show while one battle is on -- ends that battle and, with no window
      left, goes back to the lobby (the replay has its own row, with its cross while the replay is
@@ -77,35 +78,38 @@
              where Qt places it, in the order Qt stacks them.  The widgets lie in four regions (#actions,
              #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
              its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
-             exactly as the window's own; on a phone (the end of client.css) each is a block of its own,
+             exactly as the window's own (a name tag holds two spans: the name, and its gender and level),
+             and the three buttons of the animations (#fx_toggles, in #actions) are three figures at the top
+             right of the field; on a phone (the end of client.css) each is a block of its own,
              and nothing else in the page changes.  The canvas in #bg is the stage of the
              animations (web/fx.js): it fills the backdrop and is shown only while they are on.
              The window is a page of the lobby (the third page of .lb-pages, shown while a battle or a
-             replay is on): on a desk #battle_host centres the window in the page and scales it where the
-             page is smaller than 1130 x 720 (app.js fit()).  Several windows may be on at once, each in
-             a tab of its own in the strip over them (#battle_tabs, made by app.js as windows come, on
-             show from the second on): this element is the first window's, and each next one is built in
-             a copy of it with the same ids, of which only the window on show is on show. -->
+             replay is on): on a desk #battle_host centres the window and the menu beside it (#battle_menu,
+             outside the window's left edge) in the page, and app.js fit() scales both where the page is
+             smaller than their room (1130 + 122 x 720).  Several windows may be on at once, each in
+             a tab of its own in the strip of the tabs (#battle_tabs, made by app.js as windows come, on
+             show from the second on: in the header on a desk, over the window on a phone): this element
+             is the first window's, and each next one is built in a copy of it with the same ids, of
+             which only the window on show is on show. -->
         <div id="stage" class="hidden">
           <div id="battle_tabs" class="battle-tabs hidden" role="tablist"></div>
           <div id="battle_host">
           <div id="window" class="client-root">
             <div id="actions" class="region">
-              <!-- the menu of the battle (battle.js ClientUI._menu_*): on a desk a tab on the window's right edge
-                   (#drawer_handle) shows the panel (#battle_menu) while the pointer is on it, a click pins it; on a
-                   phone the buttons are a row of their own and the tab is not there -->
-              <div id="drawer" class="drawer">
-                <button id="drawer_handle" class="drawer-handle" type="button"></button>
-                <div id="battle_menu" class="drawer-panel">
-                  <button id="connect_button" class="action hidden">Connect</button>
-                  <button id="surrender_button" class="action">Forfeit</button>
-                  <button id="rematch_button" class="action" disabled>Rematch</button>
-                  <button id="replay_button" class="action" disabled>Replay</button>
-                  <button id="load_replay_button" class="action">Load</button>
-                </div>
+              <!-- the menu of the battle (battle.js init_ui): on a desk the panel (#battle_menu) stands outside the
+                   window's left edge, flush with it, and is always on show -- there is no tab that calls it up;
+                   app.js fit() keeps the page's room for it.  On a phone the buttons are a row of their own.
+                   A window of a replay has no menu: the lobby's row of the replay asks for the file first -->
+              <div id="battle_menu" class="menu-panel">
+                <button id="connect_button" class="action hidden">Connect</button>
+                <button id="surrender_button" class="action">Forfeit</button>
+                <button id="rematch_button" class="action" disabled>Rematch</button>
+                <button id="replay_button" class="action" disabled>Replay</button>
               </div>
-              <!-- the three icon buttons at the right end of the row under the moves (web/fx.js): the
-                   animations, their sounds, and the speed (a click takes the next of 1x, 2x, 4x) -->
+              <!-- the three buttons of the animations (web/fx.js): three small figures in a row at the field's top right
+                   corner (client.css places them there, over #field) -- the animations, their sounds, and the speed (a
+                   click takes the next of 1x, 2x, 4x); fx.js writes each one's figure, and its name is its label and
+                   its tooltip -->
               <div id="fx_toggles" class="fx-toggles">
                 <button id="fx_anim" class="fx-button" type="button"></button>
                 <button id="fx_sound" class="fx-button" type="button"></button>
@@ -119,7 +123,7 @@
               <div id="myPivot" class="pivot"><img alt=""></div>
               <div id="myInfo" class="pkm-info mine">
                 <div id="myPivotBadges" class="pkm-badges hidden"></div>
-                <div id="myPivotCaption" class="field-caption"></div>
+                <div id="myPivotCaption" class="field-caption"><span class="cap-name"></span><span class="cap-rest"></span></div>
                 <div id="myHP" class="hp-group">
                   <div id="myPivotMaxHP" class="hp-track"></div>
                   <div id="myPivotHP" class="hp-bar"></div>
@@ -130,7 +134,7 @@
               <div id="foePivot" class="pivot"><img alt=""></div>
               <div id="foeInfo" class="pkm-info foe">
                 <div id="foePivotBadges" class="pkm-badges hidden"></div>
-                <div id="foePivotCaption" class="field-caption"></div>
+                <div id="foePivotCaption" class="field-caption"><span class="cap-name"></span><span class="cap-rest"></span></div>
                 <div id="foeHP" class="hp-group">
                   <div id="foePivotMaxHP" class="hp-track"></div>
                   <div id="foePivotHP" class="hp-bar"></div>
@@ -162,10 +166,16 @@
               <button id="move_1" class="move"></button>
               <button id="move_2" class="move"></button>
               <button id="move_3" class="move"></button>
-              <label id="mega" class="check"><input type="checkbox"><span class="box"></span>Mega</label>
-              <label id="z_move" class="check"><input type="checkbox"><span class="box"></span>Z-Move</label>
+              <!-- Mega and Z-Move (battle.js _press_power): two upright buttons in a column at the left of the moves, one
+                   to a row, with the mark of the power in each and no word: grey where they cannot be used, blue where
+                   they can, gold (.on) while one is pressed; battle.js writes the mark (the assets' powers/mega.png and
+                   z.png, or the name where the assets have no such file) and the label -->
+              <button id="mega" class="power" type="button" aria-pressed="false"></button>
+              <button id="z_move" class="power" type="button" aria-pressed="false"></button>
 
-              <div id="switch_title" class="switch-title">SWITCH</div>
+              <!-- the label at the left of the slots, in the column of the powers: a Poké Ball and no word (battle.js
+                   writes it); the slots are as wide as they were, from the moves' left edge -->
+              <span id="switch_label" class="slot-label" aria-hidden="true"></span>
               <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
               <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
               <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>

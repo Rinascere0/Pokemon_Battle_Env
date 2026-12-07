@@ -137,6 +137,9 @@
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的回放窗口刚打开时底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
+| 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
+| 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
+| 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1550,3 +1553,51 @@
   打印 `'' #efefef False`：没有样式表，调色板的按钮色是浅灰，不可点。
 - 级别：P3。
 - 来源：历史遗留（回放窗口一直这样；#50 起它开在大厅的页上，2026-12-03）。做对战标签那一轮（PR #71）截图时看到，没有修。
+
+### 142. Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的
+
+- 症状：带 Gastrodon-East 的队伍打一局，它上场时场地上那一格是空的，正反面都一样；场地左右两列缩略图里它的位置也是空的。开着动画同样空着（画布读不到这个文件，退回 `<img>`，`<img>` 也读不到）。对战设置里同一只宝可梦的预览有图：那里没有形态自己的文件时退回物种的那一份，对战窗口不退。
+- 位置：对战窗口按显示的名字拼文件名（空格换成连字符、转小写），取不到就是取不到。桌面的 `main/client_ui.py`：`Client_UI.change_movie`，刷新里给两列缩略图的两处 `QPixmap`；网页的 `web/battle.js`：`change_movie`、`_set_movie` 和缩略图的地址，`web/fx.js` 的 `Store.sprite`。退回的规则已经有了，只差对战窗口用上：`main/team_art.py` 的 `sprite_path`、`main/web_server.py` 的 `sprite_url`。素材：`resource/assets/pkm/gastrodon.gif` 和 `back/gastrodon.gif` 在，`gastrodon-east.gif` 正反面都没有。
+- 规则：—（素材的命名）。
+- 影响：带 Gastrodon-East 的队伍，预置队伍里 2 套（041、093）。按同一条规则取不到自己正面图的图鉴名字共 79 个：极巨化形态 34 个，Pokéstar 的对手 17 个，Essentials 自带的 19 个物种，以及 Flabébé（文件名是不带重音的 `flabebe.gif`）、Type: Null、Xerneas-Neutral、Ribombee-Totem、MissingNo.，和第 18 条的三个。预置队伍里出场的只有 Gastrodon-East。
+- 连带：第 100 条（同一只宝可梦在换人位上没有小头像）、第 99 条（Flabébé、Type: Null 的小头像）、第 18 条。
+- 建议：对战窗口的两边（桌面、网页，连同动画的画布）都按 `sprite_path` 的规则取：形态没有自己的文件就退回物种的那一份。
+- 验证：2026-12-06 做对战窗口布局那一轮，网页的探针里出现 404，查到这里。用 093 号预置队伍在网页上复现了：选队时取的是 `gastrodon.gif`（对战设置的预览退回了），开打以后对战窗口取的是 `gastrodon-east.gif`，场地缩略图列里它的位置是空的；把它放上场地（`change_movie`），两面都空着，控制台里各两条 404。另外按同一条规则把图鉴的 1240 个名字和 `resource/assets/pkm` 的文件对了一遍，再把 500 套预置队伍里出场的名字对了一遍。桌面的样子是读代码，没有跑。
+- 级别：P3。
+- 来源：历史遗留。2026-12-06 做对战窗口布局那一轮时见到并定位（对战标签那一轮在探针里见到过一次，当时没有查到地址），没有修。
+
+### 143. 战报里的英文措辞：四处 `it's`（应为 its），宝可梦主人的 `'s` 前多一个空格，解冻写成 "is out of frozen!"
+
+- 症状：对战窗口的战报里有 "(BJK 's Alakazam-Mega lost 66.1% of it's health!)" 这样的句子：`it's` 应为 `its`（所有格，不是 it is），训练家的名字和 `'s` 之间多一个空格。同一个函数里还有：`was hurt by it's posion!`（poison 也拼错了）、`was hurt by it's burn!`、`was healed 50.0% of it's health!`、`is out of frozen!`（解冻），开局一行的 `X's pokemons:`，加属性时的 `X 's Entei 's type was added Fire!`。桌面和网页是同一份文字（都是 `BattleLog.translate` 拼的）。
+- 位置：`main/log.py` 的 `BattleLog.translate`：第 144、150 行给宝可梦的主人拼 `名字 + ' \'s '`（多出的空格在这里）；第 177、186 行（`lost`、`heal`）和第 296、299 行（`+psn`、`+brn`）的 `it\'s`；第 329 行（`-frz`）；第 102 行（`pokemons`）；第 211 行（`add_type`）。
+- 规则：—（措辞，不是对局的问题）。
+- 影响：每一局的战报都这样，桌面和网页一样。对局的过程和结果不受影响：动画和 HP 条按事件的名字走（`main/beats.py`），不读这些文字。
+- 连带：第 144 条（同一个函数里 `remove_type` 没有措辞）。
+- 建议：改这几处的文字。去掉 `'s` 前的空格时，`ai/arena.py` 的 `_USE`（按 `"名字 's … used …!"` 认出手的那一行，统计浪费的回合）要跟着改。钉着这些文字的用例一起改：`tests/test_beats.py`（6 处）、`tests/test_smart_ai.py`（2 处）、`tests/test_web_server.py`（1 处）。
+- 验证：2026-12-07 在 `0033fd9` 上直接问 `translate`（网页的探针打一局人机对战时，战报里也见到了同样的两行）。在仓库根目录：
+
+      python - <<'EOF'
+      from engine.events import EventMon, EventSeat
+      from lib.const import logType
+      from main.log import BattleLog
+      mon = EventMon(EventSeat(0, 'Satoshi'), 0, 'Entei')
+      log = object.__new__(BattleLog)
+      for event, val in [('lost', 100.0), ('heal', 50.0), ('+psn', 0), ('+brn', 0), ('-frz', 0)]:
+          print(repr(log.translate({'actor': mon, 'event': event, 'target': None, 'val': val, 'logType': logType.common})))
+      EOF
+
+  打印 `"(Satoshi 's Entei lost 100.0% of it's health!)"`、`"(Satoshi 's Entei was healed 50.0% of it's health!)"`、`"Satoshi 's Entei was hurt by it's posion!"`、`"Satoshi 's Entei was hurt by it's burn!"`、`"Satoshi 's Entei is out of frozen!"`。
+- 级别：P3。
+- 来源：历史遗留。2026-12-07 做对战窗口布局那一轮时，用户在预览的战报里看到（"lost 100.0% of it's health!"），同意记进来；记的时候读同一个函数见到其余几处，没有修。
+
+### 144. Burn Up 用掉火属性以后战报里没有这一句：`remove_type` 事件没有对应的措辞
+
+- 症状：一只宝可梦用了 Burn Up，它的火属性被用掉，战报里不说这件事（这一条事件是一行空的）。
+- 位置：`engine/mon.py` 的 `change_type` 在 `add=-1` 时报 `remove_type`（`main/utils.py` 里 Burn Up 调它，是唯一去掉属性的地方）。`main/log.py` 的 `BattleLog.translate` 第 210 行和第 213 行都是 `elif event == 'add_type':`：第二支（`'was removed ' + val + ' types!'`）永远走不到，`remove_type` 一支也没有。没有措辞的事件 `translate` 返回空串，照样记进战报、发出去。
+- 规则：—（战报少一句，不是对局的问题：`change_type` 确实把属性去掉了）。
+- 影响：只有 Burn Up。502 个预置队伍文件里没有带它的；自己放进 `team/` 的队伍里有才会见到。
+- 连带：第 143 条。
+- 建议：第 213 行的那一支改成 `remove_type`，文字改顺（"lost its Fire type!" 之类）；加一条用例守住 Burn Up 的这一句。
+- 验证：2026-12-07 在 `0033fd9` 上问 `translate`：`remove_type`、`val` 为 `'Fire'`，得到 `''`；`translate` 的源码里名字是 `add_type` 的分支有 2 支，`remove_type` 有 0 支。整局里用一次 Burn Up 是读代码，没有跑。
+- 级别：P3。
+- 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。

@@ -175,6 +175,11 @@
       return filled(c, '<polygon points="16,38 32,38 52,20 52,80 32,62 16,62"/>') +
         stroked(c, '<path d="M62 38A12 12 0 0 1 62 62M70 28A22 22 0 0 1 70 72"/>', 9);
     },
+    pokeball: function (c) {           // the label at the left of the slots: a Poké Ball -- its top half filled, the rim and
+      return filled(c, '<path d="M19.5 50A30.5 30.5 0 0 1 80.5 50L63 50A13 13 0 0 0 37 50Z"/>') +   // the band round the button, the button
+        stroked(c, '<circle cx="50" cy="50" r="35"/><path d="M20 50H32M68 50H80"/>', 9) +
+        filled(c, '<circle cx="50" cy="50" r="7.5"/>');
+    },
   };
 
   // An icon in `kind` (see ICONS) drawn in `color`, `size` × `size` CSS pixels.

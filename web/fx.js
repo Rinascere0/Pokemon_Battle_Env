@@ -22,7 +22,9 @@
    - ``Stage``: the canvas: the sprites as they rest, a clip as it plays.
    - ``Sound``: the clips' sounds (Web Audio).
    - ``Player``: what the window (battle.js) hands a beat to; it calls the window back to show a line, to
-     update the field as HP changes, and tells the server that a beat was shown.
+     update the field as HP changes, and tells the server that a beat was shown.  While the battle is
+     animated it also places the plates of the two Pokémon on the field (their name, badges and HP bar --
+     the window's own elements) right over each of them.
 */
 (function (root) {
   'use strict';
@@ -35,8 +37,15 @@
   var HIT_AT = 0.2;                 // fx:hit lands this many seconds after it starts
   // A Pokémon is shown SPRITE_SCALE times as big as its pixels, and where its zone has not the room for
   // that, as big as ZONE_SHARE of its zone lets it (the user found the Pokémon a little big at 2: 90 % of
-  // that, 2026-12-04).
-  var SPRITE_SCALE = 1.8, ZONE_SHARE = 0.9;
+  // that, 2026-12-04; and at 1.8 still: 90 % of that, 2026-12-06).
+  var SPRITE_SCALE = 1.62, ZONE_SHARE = 0.9;
+  // What stands over a Pokémon on the field -- its badges, its name, its HP bar (client.css) -- is put
+  // right over what is drawn of it: the HP bar (PLATE_BAR high) PLATE_GAP over its top, the name and the
+  // badges a row over the HP bar each (PLATE_STEP), all three going down together where the badges would
+  // stand over the top of the field (their top never under PLATE_TOP; the name tag so never under 43 of
+  // the window, clear of the three buttons of the animations at the top right of the field, 17 to 39).
+  // The numbers are the style's.
+  var PLATE_GAP = 10, PLATE_BAR = 16, PLATE_STEP = 22, PLATE_TOP = 7;
   var EFFECT_SCALE = 1.4;           // the pictures of a clip are this multiple of their pixels
   var CLIPS_KEPT = 48;              // the clips whose cut cells are kept in memory
   var SETTING = 'Pokemon_Battle_Env/animation';
@@ -202,6 +211,28 @@
   // fit in the part of the zone a Pokémon takes up at most (ZONE_SHARE)
   function fit(zoneW, zoneH, w, h) {
     return Math.min(SPRITE_SCALE, ZONE_SHARE * zoneW / Math.max(w, 1), ZONE_SHARE * zoneH / Math.max(h, 1));
+  }
+
+  // Where the plates of a Pokémon stand whose top-most drawn pixel is ``top`` pixels under the field's top:
+  // the tops of its badges, its name and its HP bar, in the field's own coordinates (the backdrop's box).
+  function plateTops(top) {
+    var hp = top - PLATE_GAP - PLATE_BAR, shift = Math.max(0, PLATE_TOP - (hp - 2 * PLATE_STEP));
+    return [hp - 2 * PLATE_STEP + shift, hp - PLATE_STEP + shift, hp + shift];
+  }
+
+  // the first row any frame of a sprite (w x h, RGBA) draws on: many have empty rows over the Pokémon
+  // (a bird in flight: 60 of its 190), and what stands over a Pokémon is placed from what is drawn
+  function inkTop(w, h, frames) {
+    var top = h, f, x, y, data;
+    for (f = 0; f < frames.length && top > 0; f++) {
+      data = frames[f];
+      for (y = 0; y < top; y++) {
+        for (x = 3; x < w * 4; x += 4) {
+          if (data[y * w * 4 + x]) { top = y; break; }
+        }
+      }
+    }
+    return top;
   }
 
   // The animation's own 512 x 384 screen on the field.  ``user`` and ``target`` are where the two Pokémon
@@ -486,6 +517,7 @@
           sprite.ends.push(total);
           sprite.frames.push(frame.data);
         });
+        sprite.top = inkTop(gif.width, gif.height, sprite.frames);     // what is drawn of it starts here
         return sprite;
       });
       this.sprites[file].catch(function () {});
@@ -654,7 +686,7 @@
   // How a picture is scaled onto the screen, a pixel of which is ``device`` of the canvas's units: ``0``
   // nearest (a whole number of pixels each); ``1`` smoothly as it is; or its pixels put out so many times
   // each (``2`` or more) and then smoothly by less than that -- as sharp as nearest where the scale lies
-  // between whole numbers (1.8, as the Pokémon are shown), and no pixel a pixel wider than its neighbours.
+  // between whole numbers (1.62, as the Pokémon are shown), and no pixel a pixel wider than its neighbours.
   // A picture that is not ``sharp`` (the pictures of a clip), one turned, one not as wide as tall, or one
   // made smaller than its pixels is scaled smoothly as it is.
   function sampling(zoomX, zoomY, angle, device, sharp) {
@@ -736,6 +768,8 @@
     this.zone = [0, 0, 0, 0];      // where it may stand: left, top, width, height
     this.place = [0, 0];           // its centre
     this.scale = 1;
+    this.top = null;               // the top of what is drawn of it (the field's coordinates; null: nothing yet)
+    this.picture = label.querySelector('img');    // the page's own picture of it, shown where its file is no GIF
     this.started = 0;              // when its animation was started
     this.gone = false;             // it went back, or fainted: not drawn as it rests until another sprite is set
   }
@@ -748,6 +782,9 @@
     this.h = 0;
     this.dpr = 1;
     this.origin = [0, 0];          // where the backdrop's box lies from the canvas's top-left corner
+    this.offset = [0, 0];          // and from the window's top-left corner (the plates are told from it)
+    this.window = labels.root || null;            // the window's own element
+    this.told = null;              // what is told whenever a side is fitted again (Player: where the plates stand)
     this.on = false;
     this.run = null;               // the step being played
     this.handle = null;            // the frame asked of the browser
@@ -777,7 +814,7 @@
   // are the window's own (``labels``: the window looks them up in its element, ClientUI.byId -- several
   // windows may be on the page, each with an element of the same ids).
   Stage.prototype.layout = function () {
-    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall;
+    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall, win;
     if (!rect.width || !holder.clientWidth) return;
     ratio = rect.width / holder.clientWidth;            // the scale of the window on the screen
     box = this.backdrop ? this.backdrop.getBoundingClientRect() : rect;
@@ -785,6 +822,10 @@
     this.w = box.width / ratio;
     this.h = box.height / ratio;
     this.origin = [(box.left - rect.left) / ratio, (box.top - rect.top) / ratio];
+    if (this.window) {
+      win = this.window.getBoundingClientRect();
+      this.offset = [(box.left - win.left) / ratio, (box.top - win.top) / ratio];
+    }
     dpr = Math.min(2, root.devicePixelRatio || 1);
     want = Math.round(holder.clientWidth * dpr);
     tall = Math.round(holder.clientHeight * dpr);
@@ -801,12 +842,25 @@
     this.fit();
   };
 
+  // How big each side's Pokémon is shown, and where what is drawn of it starts: the sprite's box about the
+  // place (Stage.layout), less the rows it has over its top-most pixel; a Pokémon whose file is no GIF is
+  // the page's own picture of it, its size as it is, over the middle of the zone.
   Stage.prototype.fit = function () {
     var self = this;
     ['my', 'foe'].forEach(function (name) {
-      var side = self.sides[name];
-      side.scale = side.sprite ? fit(side.zone[2], side.zone[3], side.sprite.width, side.sprite.height) : 1;
+      var side = self.sides[name], sprite = side.sprite, picture = side.picture;
+      side.top = null;
+      if (sprite) {
+        side.scale = fit(side.zone[2], side.zone[3], sprite.width, sprite.height);
+        side.top = side.place[1] + ((sprite.top || 0) - sprite.height / 2) * side.scale;
+      } else {
+        side.scale = 1;
+        if (picture && picture.naturalHeight && side.label.classList.contains('plain')) {
+          side.top = side.place[1] - picture.naturalHeight / 2;
+        }
+      }
     });
+    if (this.told) this.told();
   };
 
   // The sprite of one side as the window shows it (``file``: what ClientUI._set_movie set; '': none)
@@ -828,6 +882,7 @@
     }, function () {
       if (one.file !== file) return;
       one.label.classList.add('plain');                 // no GIF: the <img> shows what it can, as it did
+      self.fit();
     });
   };
 
@@ -1222,9 +1277,9 @@
     this.last = null;              // the last state of a battle the window was set to (the weather, the terrain)
   }
 
-  // Three small icon buttons at the right end of the row under the moves -- Animation and Sound, a click
-  // switching each, and Speed, a click taking the next of 1, 2 and 4 times (one, two or three triangles;
-  // ui/fx_player.py) -- and the settings are kept from one visit to the next, on unless they were switched
+  // Three buttons, three small figures in a row at the top right of the field -- Animate and Sound, a
+  // click switching each, and Speed, a click taking the next of 1, 2 and 4 times (one, two or three
+  // triangles; ui/fx_player.py) -- and the settings are kept from one visit to the next, on unless they were switched
   // off.  A window without animations to play (the assets have none; online the server sends no beats) shows
   // the buttons greyed, with why, and leaves the choice as it is: nothing is written until the user changes
   // something.  The system's "reduce motion" is kept to: nothing then shakes, pushes in or lunges, and what
@@ -1282,11 +1337,14 @@
     } catch (e) { /* kept for this visit only */ }
   };
 
-  // the figure of one of the three buttons (setup.js draws it)
+  // the figure of one of the three buttons (setup.js draws it).  The button has no word: its name is its
+  // label, and what it does is in its tooltip (bind, _show)
+  var BUTTON_NAMES = {sparkle: 'Animate', sound: 'Sound', speed1: 'Speed 1×', speed2: 'Speed 2×', speed4: 'Speed 4×'};
   Player.prototype._icon = function (button, kind) {
     if (button._kind === kind) return;
     button._kind = kind;
     button.innerHTML = PBE.setup.icon(kind, 'currentColor', 14);
+    button.setAttribute('aria-label', BUTTON_NAMES[kind]);
   };
 
   // a button shows whether it is on by .on, and whether it can be pressed by .off (client.css)
@@ -1327,14 +1385,15 @@
   // them: the page says the server to send the events one by one again, and a beat being played is shown to
   // its end at once.
   Player.prototype._apply = function () {
-    var on = this.wanted && this.usable;
+    var self = this, on = this.wanted && this.usable;
     if (on !== this.on) {
       this.interrupt();
       this.on = on;
       this.ui.root.setAttribute('data-fx', on ? 'on' : 'off');    // on the window's own element (client.css): each window as it plays
       if (on) {
         if (!this.stage) {
-          this.stage = new Stage(this.ui.byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot});
+          this.stage = new Stage(this.ui.byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot, root: this.ui.root});
+          this.stage.told = function () { self._plates(); };        // the plates follow wherever a side is fitted again
         }
         this.stage.on = true;
         this.stage.speed = this.speed;
@@ -1348,6 +1407,7 @@
       } else if (this.stage) {
         this.stage.on = false;
       }
+      this._plates();                               // over the Pokémon, or back where client.css has them
       if (this.ui._battle_started && !this.ui._battle_over) this.arm();     // a battle on the server, now
       if (this.ui.relayout) this.ui.relayout();
     }
@@ -1386,9 +1446,28 @@
     }
   };
 
-  // the window was laid out again (another size, a phone turned): where the Pokémon stand
+  // the window was laid out again (another size, a phone turned): where the Pokémon stand, and so their plates
   Player.prototype.layout = function () {
     if (this.on && this.stage) this.stage.layout();
+    this._plates();
+  };
+
+  // Where the plates of the two Pokémon on the field stand: right over each of them while the battle is
+  // animated (plateTops of the top Stage.fit found; the tops in the window's own pixels, the field's turned
+  // by where the backdrop stands in the window), and what a side has was kept where its sprite is not read
+  // yet.  Otherwise -- the animations off, a phone (the plates are blocks of their own there), a side that
+  // shows nothing -- nothing is written of it, so client.css places it.
+  Player.prototype._plates = function () {
+    var ui = this.ui, stage = this.stage, live = this.on && !!stage && !!stage.sides && !ui.compact;
+    ['my', 'foe'].forEach(function (name) {
+      var plates = [ui.byId(name + 'PivotBadges'), ui.byId(name + 'PivotCaption'), ui.byId(name + 'PivotMaxHP'),
+                    ui.byId(name + 'PivotHP'), ui.byId(name + 'PivotPct')];
+      var top = live ? stage.sides[name].top : null;
+      var tops = top === null || top === undefined ? null : plateTops(top);
+      plates.forEach(function (plate, i) {
+        if (plate && plate.style) plate.style.top = tops === null ? '' : Math.round(stage.offset[1] + tops[Math.min(i, 2)]) + 'px';
+      });
+    });
   };
 
   // the window shows another sprite on a side (ClientUI._set_movie): the player's own are pkm/back/
@@ -1614,8 +1693,10 @@
   PBE.fx = {
     OWN: OWN, LATENCY: LATENCY, AFTER_CLIP: AFTER_CLIP, MOST_LINES: MOST_LINES, HIT_AT: HIT_AT,
     SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE, SPEEDS: SPEEDS,
+    PLATE_GAP: PLATE_GAP, PLATE_BAR: PLATE_BAR, PLATE_STEP: PLATE_STEP, PLATE_TOP: PLATE_TOP,
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
-    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, sampling: sampling, mapper: mapper,
+    plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, plateTops: plateTops, inkTop: inkTop,
+    sampling: sampling, mapper: mapper,
     layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway, actors: actors,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };

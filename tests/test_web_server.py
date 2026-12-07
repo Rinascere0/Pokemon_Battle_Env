@@ -808,11 +808,16 @@ class PageTests(unittest.TestCase):
         else:
             self.assertEqual(_http(self.port, '/assets/bg.png')[0], 404)
         self.assertEqual(_http(self.port, '/assets/avatar.png')[0], 200)     # the program icon
+        for name in ('mega.png', 'z.png'):                                 # the marks of Mega and Z-Move, as the files hold them
+            with open(os.path.join(ROOT, 'resource', 'assets', 'powers', name), 'rb') as f:
+                status, headers, body = _http(self.port, '/assets/powers/' + name)
+                self.assertEqual((status, headers['content-type'], body), (200, 'image/png', f.read()), name)
         for path in ('/assets/pkm/../../main/server.py', '/assets/pkm/..%2f..%2fmain%2fserver.py',
                      '/assets/pkm/..%5c..%5cmain%5cserver.py', '/assets/pkm/nothing.gif', '/assets/pkm/sub/x.gif',
                      '/assets/pkm/back/sub/x.gif', '/assets/nope.png', '/assets/icon/../../x.png',
                      '/assets/pkm/diancie.png', '/assets/icon/nope.gif', '/assets/pkm/../avatar.png',
-                     '/assets/avatar.png/x'):
+                     '/assets/avatar.png/x', '/assets/powers/nope.png', '/assets/powers/mega.gif',
+                     '/assets/powers/sub/mega.png'):
             status, _, _ = _http(self.port, path)
             self.assertEqual(status, 404, path)
         # the switch icons come out of the zip, as the desktop client unpacks it on its first start

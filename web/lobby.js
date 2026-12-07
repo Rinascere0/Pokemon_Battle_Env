@@ -413,17 +413,20 @@
     }
 
     function open_replay() {
-      // open_replay: the replay window on the battle page, in a tab of its own; the row of the replay
-      // stands for it.  Asked for while it is on that page already, it is the one on show.
+      // open_replay: a file of a replay is asked for first (PBE.dialogs.open_file; the window's menu had a
+      // Load for that, and has none since 2026-12-07), then the replay window on the battle page, in a tab
+      // of its own, plays it; the row of the replay stands for it.  Asked for while the replay is on that
+      // page already, the file chosen takes the place of the one on show there.  No file chosen: nothing
+      // changes.  What becomes of the file is app.js's (start: it is read there; one that is no replay
+      // opens nothing).
       if (the.launch === 'starting') return;
-      if (the.count.replay) {
-        if (options.show) options.show('replay');
-        return;
-      }
-      the.error = '';
-      the.launch = 'starting';
-      draw();
-      options.start('3', null);
+      PBE.dialogs.open_file().then(function (file) {
+        if (!file || the.launch === 'starting') return;
+        the.error = '';
+        the.launch = 'starting';
+        draw();
+        options.start('3', file);
+      });
     }
 
     function setup_changed() {
