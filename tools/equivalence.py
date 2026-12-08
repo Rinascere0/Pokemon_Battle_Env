@@ -1050,10 +1050,17 @@ class _MessageSink:
             with self.lock:
                 self.messages.append([None, {'text': str(message)}])
             return
-        msg = _read_message(message)
+        self.take(uid, _read_message(message))
+
+    def take(self, uid, msg):
+        """A message as the client of seat ``uid`` reads it -- from the text the server wrote to its socket, or
+        straight from a local game (``_LocalSeat``): kept in its stream.  A beat it carries (a seat that animates
+        the battle, ``play_threaded(animate=True)``) is kept with it."""
         tree = freeze(msg['state'])[0]        # a copy: the state itself changes as the game goes on
         entry = {'log': msg.get('log'), 'action_required': msg.get('action_required'),
                  'state': encode_obs(self.last.get(uid), tree)}
+        if 'beat' in msg:
+            entry['beat'] = freeze(msg['beat'])[0]
         self.last[uid] = tree
         with self.lock:
             self.streams[uid].append(['msg', entry])
@@ -1078,6 +1085,18 @@ class _MessageSink:
         pass
 
 
+class _LocalSeat:
+    """A client of a local battle as ``main.client.Client`` is to the game (``Game(mode='1p')`` tells its
+    clients straight, not through a socket): what the game sends goes to the sink as what the server
+    would write."""
+
+    def __init__(self, sink, uid):
+        self.sink, self.uid = sink, uid
+
+    def recv_msg(self, msg):
+        self.sink.take(self.uid, msg)
+
+
 def _script_of(recorded):
     """From the points of a record: ``(script, wait)``, what each seat is asked in order and where
     the other seat's asks fall before its own."""
@@ -1090,7 +1109,7 @@ def _script_of(recorded):
     return script, wait
 
 
-def play_threaded(recorded, job, script=None, wait=None):
+def play_threaded(recorded, job, script=None, wait=None, animate=False):
     """One game as the real one is played: ``Game.mainloop`` in its thread and a thread per seat.
 
     The seats are ``_ScriptedPlayer``: they play the actions of ``recorded`` (a game
@@ -1104,10 +1123,18 @@ def play_threaded(recorded, job, script=None, wait=None):
     fixed scenarios), and where the messages of the interface baselines come from.
     The threaded game has no round limit, so a record that ran into it is refused.
 
+    With ``animate`` the seats are clients that animate the battle (a window that switched the
+    animations on, ``Client.watch``): the game is then a local one (its clients are told straight,
+    not through a socket -- only a local game sends beats) whose log keeps a director
+    (``Game.watch`` with the catalog of the assets), and every message carries the beat the seat is
+    to play (``main/beats.py``); the battle is not kept waiting for a beat to be shown.  The events the
+    log gives the seats are then grouped as beats, so the messages are not those of the same game
+    without ``animate``: it is a record of its own.
+
     Returns ``{'points', 'trees', 'others', 'final', 'streams', 'messages', 'ended'}``.
     """
     import threading
-    from main.game import Game
+    from main.game import Game, OFFLINE
     if recorded['final'].get('outcome') == 'timeout':
         raise RecordError('the recorded game ran into the round limit, which the threaded game has not: '
                           'it cannot play it to the end')
@@ -1120,6 +1147,20 @@ def play_threaded(recorded, job, script=None, wait=None):
     game.players.clear()
     sink = _MessageSink()
     game.set_server(sink)
+    if animate:
+        from main import beats
+        clips = beats.catalog(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json'))
+        if not clips.get('clips'):
+            raise RecordError('the assets hold no animations (resource/assets/fx/index.json): a battle cannot be '
+                              'recorded as a seat that animates it takes it (git submodule update --init '
+                              'resource/assets)')
+        game.mode, game.client = OFFLINE, [_LocalSeat(sink, uid) for uid in (0, 1)]
+        game.watch(clips)
+        # These seats show a beat at once, so the battle is not kept waiting for it (``BattleLog._wait``).
+        # Saying so from inside ``recv_msg`` (``log.presented``) is too early: the log clears what was said
+        # only once the beat is sent (``_send``), and then waits the beat's length and its grace -- hours
+        # over a sample.  The wait is timing alone: no message depends on it.
+        game.log._wait = lambda beats, seconds: None
     players = []
     for pid, text in enumerate(job['teams']):
         player = seat_class(script[pid], wait[pid], text, job['seed'], sink)
@@ -1955,8 +1996,9 @@ def _again(streams, again):
     stream.append(['msg', dict(stream[index][1])])
 
 
-def play_ui_sample(sample, jobs):
-    """One sample of what the clients are sent, played: ``{'games', 'streams', 'live'}``.
+def play_ui_sample(sample, jobs, animate=False):
+    """One sample of what the clients are sent, played: ``{'games', 'streams', 'live'}`` (``animate``:
+    as seats that animate the battle are sent it, ``play_threaded``).
 
     Every game is played twice: through ``BattleEnv``, which gives the actions, and by
     the threaded game with those actions (``play_threaded``), which sends the messages.
@@ -1980,7 +2022,7 @@ def play_ui_sample(sample, jobs):
             script, wait = _script_of(recorded)
             if give_up is not None:
                 _give_up(script, recorded, give_up)
-            played = play_threaded(recorded, job, script, wait)
+            played = play_threaded(recorded, job, script, wait, animate)
         fault = _held_to(recorded, played, give_up is not None)
         if fault is not None:
             raise RecordError('the scenario %s: the threaded game is not the game BattleEnv played (%s)'
@@ -2002,8 +2044,10 @@ def full_stream(stream):
     for event in stream:
         if event[0] == 'msg':
             before = decode_obs(before, event[1]['state'])
-            out.append(['msg', {'log': event[1]['log'], 'action_required': event[1]['action_required'],
-                                'state': before}])
+            full = {'log': event[1]['log'], 'action_required': event[1]['action_required'], 'state': before}
+            if 'beat' in event[1]:
+                full['beat'] = event[1]['beat']
+            out.append(['msg', full])
         else:
             out.append(list(event))
     return out
@@ -2014,7 +2058,8 @@ def write_corpus(folder, name, streams):
 
     One JSON object a line, ``{"msg": {...}}``, ``{"sent": {"type", "item"}}``,
     ``{"forfeit": true}``, ``{"rematch": true}``, ``{"offline": true}``: what a client is
-    driven with to see what it shows.
+    driven with to see what it shows.  A message of a record made with ``--animate`` carries
+    the beat too (``"beat"``): what a window that animates the battle is given.
     """
     if not os.path.isdir(folder):
         os.makedirs(folder)
@@ -2033,17 +2078,17 @@ def write_corpus(folder, name, streams):
 
 
 def _ui_task(args):
-    index, sample, jobs = args
+    index, sample, jobs, animate = args
     try:
-        return index, play_ui_sample(sample, jobs)
+        return index, play_ui_sample(sample, jobs, animate)
     except RecordError as exc:
         return index, exc
 
 
 def _ui_verify_task(args):
     """In a worker: the sample recorded, played again; ``(index, the first Mismatch or None)``."""
-    index, sample, jobs, recorded = args
-    played = play_ui_sample(sample, jobs)
+    index, sample, jobs, recorded, animate = args
+    played = play_ui_sample(sample, jobs, animate)
     if len(recorded['games']) != len(played['games']):
         return index, Mismatch('games', '$.games', '%d games' % len(recorded['games']),
                                '%d games' % len(played['games']))
@@ -2097,11 +2142,13 @@ def cmd_ui(args):
                     {'samples': samples, 'file': UI_FILE, 'scenarios': args.scenarios})
     head['format'] = UI_FORMAT
     head['samples'] = samples                # what every line of the record holds, by number of sample
+    if args.animate:
+        head['animate'] = True               # the seats animate the battle: every message carries its beat
     folder = os.path.dirname(os.path.abspath(args.out))
     if not os.path.isdir(folder):
         os.makedirs(folder)
     with contextlib.redirect_stdout(sys.stderr):     # the engine prints; its output is not the record
-        records = _parallel(_ui_task, [(index, sample, jobs) for index, sample in enumerate(samples)],
+        records = _parallel(_ui_task, [(index, sample, jobs, args.animate) for index, sample in enumerate(samples)],
                             args.workers, 'playing')
     records.sort(key=lambda item: item[0])
     failed = [(index, why) for index, why in records if isinstance(why, RecordError)]
@@ -2142,7 +2189,8 @@ def _verify_ui(args, head, games, jobs, known, started):
                 or len(samples[index]['games']) != len(record['games'])):
             raise RecordError('%s: sample %r is not one of the %d samples of the manifest, or its games are not '
                               'among the %d jobs' % (args.infile, index, len(samples), len(jobs)))
-    work = [(index, samples[index], jobs, record) for index, record in games]
+    animate = bool(head.get('animate'))       # a record made with --animate is played again as it was made
+    work = [(index, samples[index], jobs, record, animate) for index, record in games]
     with contextlib.redirect_stdout(sys.stderr):
         results = _parallel(_ui_verify_task, work, args.workers, 'verifying')
     same, by_field, expected, shown, failed = 0, {}, 0, 0, 0
@@ -2163,7 +2211,7 @@ def _verify_ui(args, head, games, jobs, known, started):
     print('%s: %d samples, %d same, %d differ%s%s  (threaded game, %s, %.0fs)' % (
         os.path.basename(args.infile), len(results), same, len(results) - same - expected,
         ', %d as known' % expected if expected else '', '  FAILED' if failed else '',
-        head['commit'][:7] or 'no commit', time.time() - started))
+        (head['commit'][:7] or 'no commit') + (', animated' if animate else ''), time.time() - started))
     if by_field:
         print('  by field: %s' % _counts(by_field))
     if known:
@@ -2412,6 +2460,10 @@ def main(argv=None):
     ui.add_argument('--corpus', default='',
                     help='also write <corpus>/<sample>.seat<N>.jsonl.gz: what each client gets, every state in '
                          'full, to drive a client with')
+    ui.add_argument('--animate', action='store_true',
+                    help='the seats animate the battle, as a window that switched the animations on: the events '
+                         'reach them in beats and every message carries its beat (needs the assets of the tree); '
+                         'a record of its own -- not the messages of the same samples without it')
     ver = commands.add_parser('verify', help='play the games of a record again and compare')
     ver.add_argument('infile', help='the record (also one made by ui: what the clients are sent)')
     ver.add_argument('--mode', choices=('engine', 'ai'), default=None, help='default: the mode the record was made in')

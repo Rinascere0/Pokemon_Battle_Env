@@ -1,7 +1,7 @@
 # 阶段 4 的方案：会话、展示器、协议和回放
 
-> 状态：待定（方案写好了，没有动代码）  ·  基线：`0bae97b`  ·  更新：2026-12-07
-> 等用户决定：这一份方案和第一批（4a）是否照此开工；节奏那一批（4j）做不做；收尾的搬动（4k）放在阶段 4 还是阶段 6；第 75 条在竞技场那一头什么时候关
+> 状态：进行中——方案 2026-12-07 合入（PR #74），第一批 4a 护栏 2026-12-07 到 12-08 做完，记录在第 10 节  ·  基线：界面、两个界面的 dump 和线上的记录是 `158a40f`（第 5 节）；引擎和 AI 的仍是 `9bd1b52` 上录的三份  ·  更新：2026-12-08
+> 等用户决定：节奏那一批（4j）做不做；收尾的搬动（4k）放在阶段 4 还是阶段 6；第 75 条在竞技场那一头什么时候关
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的"阶段 4"一行写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的"提案"指那份文件，"第 N 条"指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号。代码块都是示意，用来说明接口的形状。
 
@@ -48,7 +48,7 @@
 | 页面 | `web/battle.js`（1,440 行）是窗口的移植，自己算显示什么；`web/format.js`（406 行）是窗口里格式化函数的移植，`battle.js`、`fx.js`、`app.js` 都用它 | `web/` |
 | 引擎这一头已经就绪 | `Battle(game, env, players)` 包着流程：`step(request_id, actions)` 先整批查再交，`legal(seat)`，`observe(seat)`，每一步答一个 `Transition`。流程从它的壳上只读 `Round`、`utils`、`status`、`players`、`log_text`、`log`、`env`、`end`。`BattleEnv` 今天就拿一个不造玩家的 `Game(mode='online')` 当壳 | `engine/battle.py:44–64`、`86–172`；`ai/neural/env.py:281`、`339` |
 | 守着这些的用例 | `tests/test_engine_turn.py` 的 `TheThreadedGame`（线程版对新内核，91 个用例的模块）；`tests/test_equivalence.py`（70 个）；`tests/test_server.py`（25 个）；`tests/test_web_server.py`（64 个）；`tests/test_ui_client.py`（38 个）；`tests/test_ui_lobby.py`（54 个）；`tests/test_game_shutdown.py`（8 个） | `tests/` |
-| 界面的基线 | `tools/equivalence.py ui` 录 9 个样本（`tests/equivalence_ui_samples.json`）每个座位的消息流。2026-12-07 在 `0bae97b` 上试了一遍：10 局、两个座位合计 2,821 条消息，录 6 秒、验 6 秒，`verify` 的结果是 9 个样本 0 differ。两个界面各自显示什么的对账脚本不在仓库里，最近一次用在阶段 3 收口，大厅的标签页（#71）和对战窗口的菜单面板（#72）之后没有用过；2026-12-01 的那份 dump 是 `9bd1b52` 上的 | [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5 节 |
+| 界面的基线 | `tools/equivalence.py ui` 录 9 个样本（`tests/equivalence_ui_samples.json`）每个座位的消息流。2026-12-07 在 `0bae97b` 上试了一遍：10 局、两个座位合计 2,821 条消息，录 6 秒、验 6 秒，`verify` 的结果是 9 个样本 0 differ。两个界面各自显示什么的对账脚本不在仓库里，最近一次用在阶段 3 收口，大厅的标签页（#71）和对战窗口的菜单面板（#72）之后没有用过；2026-12-01 的那份 dump 是 `9bd1b52` 上的（4a 起：对账的脚本是 `tools/ui_dump.py`，基线按 `158a40f` 重录，另有经真的服务器的记录 `tools/wire.py`，见第 5 节） | [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5 节 |
 
 ## 3. 设计
 
@@ -166,17 +166,21 @@ UTF-8 的 JSON，一帧一行。协议带上版本号，不认识的版本拒绝
   2. `tools/equivalence.py` 的 `ui` 子命令加两种录法：开着动画也录一份（这时座位收到的是节拍）；经真的联机服务器录线上两个方向（`Server` 加两个照脚本行动的客户端；Redis 用替身、Qt 的事件循环用手摇的 `processEvents`，和 `tests/test_web_server.py` 的 `GameServerTests` 一样）。另加一条经网页服务器 `/ws/pve` 的记录：一个 WebSocket 客户端替页面打，录它收到的每一条 JSON。
   3. 用例 `tests/test_ui_dump.py`：比对逻辑（纯 Python，手造的 dump）；改了一个字段，报得出它的路径；一边是 `null` 或 `NaN`、另一边是数的，报为不同；桌面 dump 在一份小的手造消息流上跑得出该有的键（要 PyQt5）；网页的 hook 在页面上 dump 得出同样的键（要浏览器；缺的时候写明跳过的原因，汇报里记作没验）。
   4. 在当时的 `master` 上录基线，放仓库外：`~/workspace/pbe_equivalence/<日期>_master_<提交号>/stage4/`。`EQUIVALENCE_TOOL.md` 第 5 节和验收文档 5.7 节的末句改成引用 `tools/`。
-- **验收。**
-  - [ ] `python -m unittest tests.test_ui_dump tests.test_equivalence` 通过。
-  - [ ] `python tools/equivalence.py ui` 在当时的 `master` 上录两份（不开动画、开动画），各自 `verify` 0 differ。
-  - [ ] `tools/ui_dump.py run` 出桌面和网页各 25 份 dump；同一棵树录两遍，各自之间 0 行不同。
-  - [ ] `tools/ui_dump.py compare` 桌面对网页：不同的行只落在登记过的字段上。2026-12-01 登记的是五个：`/foe/badges/4`、`/my/badges/4`、`/my/hp_w`、`/foe/hp_w`、`/prompt/2`，都是几何和字号。多出来的逐个说明，按验收文档 5.8 节要么先告诉用户、写进 [`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节，要么改掉。
-  - [ ] 变异检查：把窗口里一个控件的文字改掉，对账报出那个字段的路径。
-  - [ ] 联机的线上记录：同一棵树录两遍，服务器发给每个座位的对局消息逐行相同。
-  - [ ] `/ws/pve` 的记录：同一棵树录两遍逐条相同。
-  - [ ] 全套测试通过；冒烟 1a、1b、2a、2b、3 通过。
-  - [ ] 基线的位置、数字和复现的命令写进本文件第 5 节。
+- **验收。** 括号里是 2026-12-07 在 `158a40f` 上的结果，细目在 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5 节。
+  - [x] `python -m unittest tests.test_ui_dump tests.test_equivalence` 通过。（20 加 72 个用例；页面的 dump 那一条要一台在服务的网页服务器和浏览器，单独在这样的环境里跑过）
+  - [x] `python tools/equivalence.py ui` 在当时的 `master` 上录两份（不开动画、开动画），各自 `verify` 0 differ。（各 9 samples, 9 same, 0 differ）
+  - [x] `tools/ui_dump.py run` 出桌面和网页各 25 份 dump；同一棵树录两遍，各自之间 0 行不同。（不开动画 4,633 行、开着动画 2,574 行，两个客户端都是 0）
+  - [x] `tools/ui_dump.py compare` 桌面对网页：不同的行只落在登记过的字段上。2026-12-01 登记的是五个：`/foe/badges/4`、`/my/badges/4`、`/my/hp_w`、`/foe/hp_w`、`/prompt/2`，都是几何和字号。多出来的逐个说明，按验收文档 5.8 节要么先告诉用户、写进 [`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节，要么改掉。（不开动画：2,075 行不同，留下登记的字段之后 0 行。比 2026-12-01 多出三处：`/icons/sound/1` 是录基线的这台机器的环境（离屏的 Qt 没有声音）；`/foe/badges/3` 是徽标那一行的横坐标，跟着宽度走；联机窗口 `initial` 那一行的 `/prompt/0`、`/1`，是桌面漏了一步，记在待修第 155 条。三处都在 4a 的 Checkpoint 里告诉了用户，写进了第 4 节。开着动画的语料要另加 `--no-beats`，原因记在待修第 152 条）
+  - [x] 变异检查：把窗口里一个控件的文字改掉，对账报出那个字段的路径。（两个客户端各把回合数的文字改掉一个字符，对基线比，报出的是 `/round/0`；另撤了三个工具里的十处，九处各有用例失败，一处对记录是等价的）
+  - [x] 联机的线上记录：同一棵树录两遍，服务器发给每个座位的对局消息逐行相同。（9 samples, 9 same, 0 differ；和 `ui` 的记录也逐条相同）
+  - [x] `/ws/pve` 的记录：同一棵树录两遍逐条相同。（7 samples, 7 same, 0 differ；开着动画的一份也是）
+  - [x] 全套测试通过；冒烟 1a、1b、2a、2b、3 通过。（全套 1,415 个：通过 1,413 个、跳过 2 个、失败 0 个，535 秒，第一次跑就过；跳过的是 `tests/test_neural_ids.py` 的一条，要不在 git 里的模型，和页面的 dump 那一条，单独在有网页服务器和浏览器的环境里跑过。冒烟五条都过，1b 里打到回合上限的那一局是已知的，待修第 36 条）
+  - [x] 基线的位置、数字和复现的命令写进本文件第 5 节。
   5. 旧的对账脚本有一处漏洞，进仓库时补上。页面的 hook 读标记行（`badges`）的位置和宽度，读的是行内样式（`left`、`width`），而页面只在标记行有内容的时候才设这两项（`web/battle.js:1195–1196`）：这一行还没显示过的时候读到的是空的，写出 `NaN`。旧的对比脚本对带小数的一对写的是"差的绝对值大于 0.011 才算不同"，`NaN` 比出来是假，所以不报。2026-12-01 的 25 份 dump（4,633 行）里，这样的行对方有 917 行、我方有 704 行，落在 `/foe/badges/3`、`/my/badges/3` 和 `/foe/badges/4`、`/my/badges/4` 上，前两个不在登记的五个字段里。改法：两边的 dump 对藏着的控件不写位置和宽度（写 `null`）；对比时 `null` 和 `NaN` 对任何数都算不同。这是对账工具自己的改动，不是程序的，PR 的说明里写明；查这几行数字的脚本和输出在 `~/workspace/pbe_equivalence/20261201_master_ce71285/branches-20261202/stage4-plan-0bae97b/`（`nan_in_dumps.py`）。
+- **和上面写的不同的三处（做的结果，2026-12-07，`158a40f`）。**
+  - 经联机服务器和 `/ws/pve` 的记录没有做成 `tools/equivalence.py` 的子命令，是另一个脚本 `tools/wire.py`（那个文件只要引擎和 numpy，这两样要 Qt、redis 和网页服务器）。开着动画的录法是 `tools/equivalence.py ui --animate`，`verify` 照记录头重放。
+  - `tests/test_web_server.py` 里的三个替身（`_ThreadedSocket`、`_FakeRedis`、`WsClient`）原文搬到 `tools/standins.py`，测试和工具都从那里导入；线上记录另配了 `tests/test_wire.py`。
+  - 对账的 `compare` 多了两样：`--skip 阶段:/路径`（只在那一类事件的行里留下一个字段）和 `--no-beats`（开着动画的语料里带节拍的行先不比，原因记在待修第 152 条）。开着动画的 dump 按 Speed 的 1× 录，4× 下录的那一份留着当待修第 153 条的证据。桌面对网页登记的字段比 2026-12-01 多三处，在 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5.1 节和 [`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节。
 - **停下条件。** 浏览器的环境起不来：网页那一半标 BLOCKED，桌面的一半照交，不拿旧的 dump 充数。联机的记录两遍对不上：先查清是哪一类消息；查不清就只录服务器到客户端这一个方向，并写明。
 
 ### 4b 会话（L3，新代码，还没有使用方）
@@ -315,6 +319,27 @@ L3 的批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节�
 
 基线跟着 `master` 走。界面的基线钉在录它的提交号上：别的会话合并了改界面的 PR，先在新的 `master` 上验旧基线（应当 0 differ；那个 PR 改了显示的，由它的记录说明），再在新的 `master` 上重录一份、注明原因，旧的留着不覆盖。
 
+**基线现在在哪（`158a40f`，4a，2026-12-07）。** `~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`（仓库外，不覆盖）：`ui/` 和 `ui-animate/` 是 `tools/equivalence.py ui` 不开、开着动画的两份（记录加 18 个语料文件）；`dumps/plain/{a,b}` 和 `dumps/animate/{a,b}` 是 `tools/ui_dump.py run` 在两个客户端上各录的两遍；`online/{a,b}`、`pve/{a,b}`、`pve-animate/{a,b}` 是 `tools/wire.py` 录的。每一份的数字在 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5.3 节。从仓库根目录这样重验（都是 0 differ）：
+
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/ui/messages.jsonl.gz
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/ui-animate/messages.jsonl.gz
+    python tools/wire.py verify ~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/online/a.jsonl.gz
+    python tools/wire.py verify ~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/pve/a.jsonl.gz
+    python tools/wire.py verify ~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/pve-animate/a.jsonl.gz
+
+动了窗口或页面的批次，另外把两个客户端重新 dump 一遍，各和基线比（网页那一半要浏览器工具的环境）：
+
+    source ~/workspace/poke_envs/web_env.sh
+    B=~/workspace/pbe_equivalence/20261207_master_158a40f/stage4
+    python tools/ui_dump.py run $B/ui/corpus <临时目录>/plain --no-shots --fontconfig tools/fonts.conf --no-compare
+    python tools/ui_dump.py compare <临时目录>/plain/qt $B/dumps/plain/a/qt        # 桌面对桌面
+    python tools/ui_dump.py compare <临时目录>/plain/web $B/dumps/plain/a/web      # 网页对网页
+    python tools/ui_dump.py run $B/ui-animate/corpus <临时目录>/animate --no-shots --fontconfig tools/fonts.conf --no-compare
+    python tools/ui_dump.py compare <临时目录>/animate/qt $B/dumps/animate/a/qt
+    python tools/ui_dump.py compare <临时目录>/animate/web $B/dumps/animate/a/web
+
+桌面对网页时登记的字段、以及开着动画的语料为什么要加 `--no-beats`，在 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 5.1 节。基线录在这台机器上：桌面的 dump 是离屏的 Qt，页面用的是顶替 Windows 字体的字体，换一台机器，文字量出来的宽窄会不同，要各自重录。
+
 ## 6. 先后和并行
 
 - 4a → 4b → 4c → 4d → 4e 是一条线，4e 删的是 4c、4d 换掉的代码。
@@ -352,7 +377,7 @@ L3 的批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节�
 
 ## 9. 下一步
 
-- [ ] 4a 护栏：对账脚本进 `tools/` 并配上用例；在当时的 `master` 上重录界面的基线，补联机和 `/ws/pve` 的记录。
+- [x] 4a 护栏：对账脚本进 `tools/` 并配上用例；在当时的 `master` 上重录界面的基线，补联机和 `/ws/pve` 的记录。（2026-12-07）
 - [ ] 4b 会话：`session/` 有了会话、适配器和人的邮箱，和线程版逐条对上，还没有使用方。
 - [ ] 4c 本地的对局搬到会话上；发队伍收进 `session/match.py`。
 - [ ] 4d 联机服务器搬到会话上，协议不变。
@@ -368,7 +393,20 @@ L3 的批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节�
 
 ## 10. 记录
 
-还没有批次交付。
+### 4a 护栏 · 2026-12-07 到 12-08 · `158a40f` · PR #77（分支 `refactor/stage4a-guardrails`，2026-12-08 开，等合并）
+
+- **做成了什么。** 重构阶段 4 的护栏先立起来：两个界面各自显示什么可以对账了（`tools/ui_dump.py`，进了仓库、配上用例）；同一批样本经真的联机服务器和 `/ws/pve` 的消息可以录、可以比（`tools/wire.py`）；开着动画的那一份消息也录得出来（`tools/equivalence.py ui --animate`）。基线在 `158a40f` 上录好，放仓库外（第 5 节）。对局、引擎、AI 和两个客户端的代码没有动。
+- **和方案不同的三处**写在 4a 一节里：线上的记录是另一个脚本；三个替身搬到了 `tools/standins.py`；`compare` 多了按阶段留下一个字段和 `--no-beats`。
+- **验收的结果。**
+  - 用例：`tests/test_ui_dump` 20 个、`tests/test_wire` 19 个、`tests/test_equivalence` 72 个（多 2 个）。全套 1,415 个，通过 1,413 个、跳过 2 个、失败 0 个，535 秒，第一次跑就过；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的模型）和页面的 dump 那一条（单独在有网页服务器和浏览器的环境里跑过，通过；那两个模块 92 个在这样的环境里一起跑，全过）。
+  - 等价的证据：`ui` 不开动画、开动画各 `verify` 9 same, 0 differ；同一个客户端的 dump 录两遍，不开动画 4,633 行、开着动画 2,574 行都是 0 行不同；线上三份（联机、`/ws/pve`、`/ws/pve` 开着动画）各两遍逐条相同，和 `ui` 的记录逐条相同。
+  - 桌面对网页：不开动画 2,075 行不同，全在登记的字段里，比 2026-12-01 多三处（4a 一节的验收里）；开着动画 1,156 行不同，留下登记的之后 9 行，都是待修第 152 条说的那一处，`--no-beats` 之后 0 行。
+  - 变异检查：两个客户端各把回合数的文字改掉一个字符，对基线比，报出的字段是 `/round/0`。三个工具里撤了十处：九处有用例失败（线上记录的播种、交卷的计数、`/ws/pve` 的节拍、扣住对方的答案；`ui --animate` 的节拍和导演；对账的 `null`、`阶段:` 和钩子的回合），一处对记录是等价的（把补发的那条算成新的一次问，只差一个内部的计数）。撤掉播种时发现原来没有用例守着它，补了一条。
+  - 冒烟 1a、1b、2a、2b、3 都过；1b 里 `seed 62364611 teams [209, 329]` 那一局打到回合上限是已知的（待修第 36 条），单独重放是同一个 `timeout`。
+- **顺带发现，都没有修**（Checkpoint 里逐条告诉了用户）：待修第 152 条（开着动画时桌面窗口的回合数、异常和 HP 要等下一条消息才更新）、第 153 条（倒下那一下的 HP 条被同一节拍里后面的提示点冲掉）、第 154 条（停服务器时对局的线程在 `game_end` 里 `KeyError`）、第 155 条（桌面的联机窗口在第一条消息以前不显示 Waiting for a match…）、第 156 条（这份方案 3.4 节有一句说得不准）。前两条让"开着动画时两个窗口对账"只能比到节拍之外：4f、4h 拿 dump 对的时候要记得 `--no-beats`。
+- **预算。** 按"一个问题最多修三次"算都在内（最多的一次是 `tests/test_ui_dump.py` 里 `--no-beats` 那一处，第三次才过）；按"一批的测试—修复累计最多三轮"算，这一批开发中的定向测试—修复一共 7 轮，超了。没有一轮是修不好的问题：多半是用例的数据写错、改完没有先做语法检查、改工具时漏改一条旧用例这一类疏漏（线上记录的工具有两处真要改的，和用例的疏漏在同一轮里改掉）。如实记在这里。
+- **没有验的。** 真屏幕上的桌面窗口、Windows；网页那一半只在无头的 Chromium 里；线上的记录不经过桌面客户端的窗口和真的浏览器。
+- **留给后面的批次。** 基线钉在 `158a40f` 上：别的会话合并了改界面的 PR，先在新的 `master` 上验旧基线，再重录一份、注明原因。dump 是在这台机器的字体环境下录的（桌面是离屏的 Qt，页面的 Windows 字体族由 Liberation 顶上），换一台机器，文字量出来的宽窄会不同，要各自重录。
 
 ## 附：提案里和今天对不上的地方
 

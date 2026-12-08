@@ -1,6 +1,6 @@
 # 等价比对工具：`tools/equivalence.py`
 
-> 状态：已实现，70 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-02
+> 状态：已实现，72 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`  ·  技术基线：`9bd1b52`  ·  更新：2026-12-07
 > 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。2026-12-02 起项目只用 Python 3.12（记录在方案 7.3 节）：工具读依赖版本的办法从 `pkg_resources` 换成了标准库的 `importlib.metadata`，因为 Python 3.12 的虚拟环境里默认没有 setuptools，旧办法会把每个依赖都记成没有装。
 > 工具不改引擎：只读它的状态，在日志对象上挂一个出口，在线程版对局里用按脚本行动的座位顶替客户端。按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 是 L2。
 
@@ -17,10 +17,12 @@
 
 - `--driver env`（默认）：`BattleEnv`，采集和训练环境打对局的方式。
 - `--driver arena`：`ai.arena.SyncGame`，竞技场和联赛的方式。竞技场没有按动作重演的办法，整局再打一遍，连它报告的东西（日志、统计、谁赢、为什么没赢完）一起比。
-- `ui`：线程版对局（`Game.mainloop`）发给客户端的每条消息、客户端交出的每个动作。
+- `ui`：线程版对局（`Game.mainloop`）发给客户端的每条消息、客户端交出的每个动作。`ui --animate`：座位开着动画收到的那些（带着节拍）。
 - `bench`：性能的几个数。
 
-**规模（实测）。** 工具 2,448 行，用例 70 个。2000 局随机对局录 112 秒、31 MB，259,467 个决策点；Alpha 当双方 97 秒、24.6 MB。9 个界面样本 5 秒。这是 8 个进程在一台共享主机上跑出来的，当天的 load average 在 50 到 450 之间。
+两个界面各显示什么（`tools/ui_dump.py`）和服务器放到线上的消息（`tools/wire.py`）不在这一份里，是 `tools/` 里另外的脚本，和 `ui` 用同一批样本（第 5 节）。
+
+**规模（实测）。** 工具 2,448 行，用例 70 个。2000 局随机对局录 112 秒、31 MB，259,467 个决策点；Alpha 当双方 97 秒、24.6 MB。9 个界面样本 5 秒。这是 8 个进程在一台共享主机上跑出来的，当天的 load average 在 50 到 450 之间。（2026-12-07：工具 2,515 行，用例 72 个；`tools/wire.py` 1,132 行，用例 19 个；`tools/ui_dump.py` 903 行，加一个 227 行的给页面的钩子，用例 20 个。）
 
 ## 2. 命令
 
@@ -40,6 +42,13 @@ python tools/equivalence.py record --mode ai --seats GeniusPlayer@gambler,Genius
 
 # 界面收到的消息；--corpus 另写每个座位逐条收到、交出的事，用来驱动界面
 python tools/equivalence.py ui --out <目录>/ui/messages.jsonl.gz --corpus <目录>/ui/corpus
+# 同一批样本，座位开着动画收到的那一份（节拍）：另一份记录，要素材里有动画
+python tools/equivalence.py ui --animate --out <目录>/ui-animate/messages.jsonl.gz --corpus <目录>/ui-animate/corpus
+
+# 同一批样本经真的服务器：联机服务器；网页服务器的 /ws/pve。用法在第 5 节
+python tools/wire.py online <目录>/online/a.jsonl.gz
+python tools/wire.py pve <目录>/pve/a.jsonl.gz
+python tools/wire.py pve --animate <目录>/pve-animate/a.jsonl.gz
 
 # 验证：默认按录制时的模式；--mode engine 可以验任何一份记录
 python tools/equivalence.py verify <文件>
@@ -96,7 +105,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 变异检查（用例里各有一条）：改伤害系数、屏蔽一条 `withdraw` 事件、改一个事件的文本、改观测的一个字段、翻一位掩码、改一步动作、改终局、改 AI 的一个评分，每一项都能定位到字段；撤回之后验证恢复。
 
-## 5. 界面样本与两个界面的基线
+## 5. 界面样本、两个界面的对账和线上的记录
 
 `tests/equivalence_ui_samples.json` 定了 9 个样本。每个样本是一到两局固定场景，由线程版对局（`Game.mainloop` 在自己的线程里，每个座位一个线程）照 `BattleEnv` 取得的动作打出来。座位是照脚本行动的客户端：每来一个信号就把状态作为消息发给自己的座位（和 `UI_Player.signal` 一样），每个座位收到什么、交出什么，按先后记下来。
 
@@ -110,21 +119,93 @@ python tools/equivalence.py bench --out <目录>/performance.json
 | `surrender` | 第 5 回合一方认输：日志那一行、终局、可以重赛 |
 | `rematch` | 打完一局，同一对座位再打一局 |
 | `reconnect_asked` | 被问出招时断线，回来后服务器把那条询问重发 |
-| `reconnect_answered` | 交了动作之后断线，回来后重发的还是那条询问 |
+| `reconnect_answered` | 交了动作之后断线；对方还没交、对局还在等它的时候回来，重发的还是那条询问 |
 
-重连的两个样本是这么来的：服务器给每个客户端留着最后一条状态，客户端回来时原样重发（`Server.resend`，由 `tests/test_server.py` 守着）。样本在第三次被问之后截断，插一个 `offline`，再接一遍那条消息。它记的是"窗口被告知了什么"，服务器在线上怎么认出回来的客户端不在这里。
+**重连的两个样本是手工剪出来的模型。** 服务器给每个客户端留着最后一条状态，客户端回来时原样重发（`Server.resend`，由 `tests/test_server.py` 守着）。样本在第三次被问之后截断，插一个 `offline`，再接一遍那条消息，那一条之后就不再往下记。`reconnect_answered` 对应的是"对方还没交卷"的时刻；真服务器上回来的客户端到底拿到什么，由 `tools/wire.py online` 经真的服务器录下来（5.2 节）：`reconnect_asked` 补发的确实是那一条；`reconnect_answered` 在这份样本的交卷次序下不是，对方的答案在记录里排在前面，它一答对局就往下打了，回来时给它的是下一回合的问。
 
-`ui --corpus` 为每个样本的每个座位写一个文件（`<样本>.seat<N>.jsonl.gz`），每行一件事，状态全是完整的：`{"msg": {state, log, action_required}}`、`{"sent": {"type", "item"}}`、`{"forfeit": true}`、`{"rematch": true}`、`{"offline": true}`。这是驱动界面用的。
+**开着动画的那一份**（`ui --animate`）：座位是开着动画的窗口，对局是本地的对局（只有本地的对局把节拍发给座位），战报的行并成节拍，一条消息带着一个节拍（`"beat"`），问在节拍之外；对局不等界面把节拍放完（只是时序，不影响消息）。这是另一份记录，和不开动画的那份不能互相比（`u_turn` 一局 567 条消息对 259 条）。素材里没有动画（`resource/assets` 没有检出）就拒绝。
+
+`ui --corpus` 为每个样本的每个座位写一个文件（`<样本>.seat<N>.jsonl.gz`），每行一件事，状态全是完整的：`{"msg": {state, log, action_required[, beat]}}`、`{"sent": {"type", "item"}}`、`{"forfeit": true}`、`{"rematch": true}`、`{"offline": true}`。这是驱动界面用的。
 
 **`verify` 一个界面记录**：每个样本重打，比每个决策点（这是线程版对 `BattleEnv` 的对照：样本只在两边打出同一场时才录得出来）和每条消息。消息是按座位、按先后的，内容逐字段比，路径给到 `$.streams[1][12][1].state.my_team.pkms[0].hp`。
 
-**两个界面各留各的基线。** 桌面窗口（离屏的 Qt，`Client_UI`）和网页（无头的 Chromium）用同一个座位的同一份文件驱动：消息按服务器写到套接字上的样子（字典的 `str` 加 `^`）从客户端的信号进去，动作按按钮的做法交（先勾 Mega 或 Z，再 `send_action`），认输、重赛走各自的按钮（问题和设置对话框换成桩），断线走客户端插座断了的两条线。每件事之后把每个控件的状态记一行（招式和换人按钮的文字、可用、提示、样子，Mega/Z 框，五个按钮，回合、提示语，双方场上宝可梦的图片、名字、状态、血条的宽和颜色、百分比，三个状态栏，战报全文，回放的状态和几个标志）。2026-12-01 的基线和它们之间已经有的差别在基线目录的 `ui/dumps/` 里（第 6 节）。
+### 5.1 两个界面的对账：`tools/ui_dump.py`
 
-驱动界面的脚本和对账的脚本是这一轮的临时工具，副本放在基线目录的 `ui/tools/` 里；按方案，整理进 `tools/` 并配上测试是阶段 4 切换之前的事。
+桌面窗口（离屏的 Qt，`Client_UI` 带菜单面板）和网页（无头 Chromium 里的页面）用同一个座位的同一份文件驱动，每件事之后把每个控件的状态记一行（dump），逐行比：改动前后各 dump 一遍，同一个客户端 0 行不同，就是用户看到的没有变。
+
+    python tools/ui_dump.py run     <语料目录> <输出目录> [--speed 1|2|4] [--fontconfig tools/fonts.conf] [--no-shots]
+    python tools/ui_dump.py qt      <流.jsonl.gz> <输出.jsonl> --mode online|offline --name <玩家> [--speed 1|2|4]
+    python tools/ui_dump.py web     <流.jsonl.gz> <输出.jsonl> --mode online|offline --name <玩家> [--speed 1|2|4]
+    python tools/ui_dump.py compare <a.jsonl 或目录> <b.jsonl 或目录> [--skip /路径,阶段:/路径,…] [--no-beats] [--examples N] [--verbose]
+
+- **怎么驱动。** 消息按服务器写到套接字上的样子（字典的 `str` 加 `^`）从客户端的信号进去，动作按按钮的做法交（先勾 Mega 或 Z，再 `send_action`），认输、重赛走各自的按钮（问题和设置对话框换成桩），断线走客户端插座断了的两条线。桌面窗口开在一个替身客户端上；页面经大厅自己的 start 打开（#71 起对战是大厅的一页），钩子 `tools/ui_dump_hook.js` 把页面的客户端换成替身、读每个控件。
+- **`run`** 把语料的每个流在两个客户端上各跑一趟：每个流联机一趟，1 号座位的流另打一趟人对电脑（断线的两个样本不适用），各 25 趟。输出目录里 `qt/`、`web/` 下每趟一个 `.jsonl`（每个事件之后一行 `{"i", "phase", "dump"}`），`shots/` 是截图，`RUNS.txt` 是每趟的退出码和用时，`SENT.txt` 是每趟写回的动作和流里的是不是一样。网页那一半要浏览器：这台机器上先 `source ~/workspace/poke_envs/web_env.sh`，字体用 `tools/fonts.conf`（页面点名的 Windows 字体族由 Liberation 顶上），`run` 自己用 `serve.py` 起一个网页服务器。
+- **dump 的字段**：四个招式按钮和六个换人位（文字、可用、提示、样子），Mega 和 Z-Move（勾选、可用、提示、按钮上的图），菜单面板的四个按钮，三个图标按钮，回合，提示语（文字、显示没有、字号），双方场上那只（图、名字条、标记、血条），三行状态，战报，回放，对局的几个标志。藏着的控件不写位置和宽度（`null`）。`phase` 说这一行在哪类事件之后：`initial`（联机的窗口开出来、第一条消息以前）、`msg`、`beat`（开着动画时带节拍的消息）、`sent`、`forfeit`、`rematch`、`offline`。
+- **`compare`**：按文件名配对，逐行比。数字相差不到 0.011 算相同；`null` 和 `NaN` 对任何数都算不同（2026-12-01 的脚本把带 `NaN` 的一对比成假，藏着的标记行因此对不出来，这是补上的）。报出比了多少行、多少行不同、按字段的计数和例子，路径给到 `/moves/0/text`。`--skip` 留下登记的字段不比：`/my/hp_w` 这样的路径，或者 `阶段:/路径`（只在那类事件的行里留下，例如 `initial:/prompt`）。`--no-beats` 把带节拍的行留下不比（见下面）。退出码 0 相同，1 有不同，2 读不了。
+- **速度。** `--speed` 是窗口放动画的速度（Speed 按钮的 1×、2×、4×）。基线按 1× 录：4× 下同一节拍里倒下那一下的 HP 条还没走完就被下一个提示点冲掉，页面偶尔留着 `0.0%`（[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 153 条），录两遍会差一行；1× 下两个提示点隔得远，碰不到。
+- **开着动画时两头不能全比。** 节拍末尾"lines"那一段里带着的 HP 变化（回合末的扣血、中毒），页面当场更新，桌面窗口要到下一条消息才更新（[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 152 条）：带节拍的行里桌面对网页有真的不同，所以要 `--no-beats`。各和自己的基线比是全比的。
+
+**桌面对网页，登记的字段**（不开动画的语料，25 份、4,633 行；跳过这些之后 0 行不同）：
+
+| 留下不比的 | 行数 | 不同的地方 |
+|---|---|---|
+| `/icons/sound/1` | 1,420 | 这台机器的离屏 Qt 导入不了 QtMultimedia，桌面窗口的 Sound 灰着，页面亮着（[`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节：导入不了 QtMultimedia 的机器上不出声，Sound 灰掉）。是环境，不是两个客户端的差别。 |
+| `/foe/badges/4`、`/my/badges/4` | 528、303 | 状态徽标那一行的宽度，页面宽 1 个像素（2026-12-01 登记的）。字数多时差得多：徽标多的一行，桌面 163 或 167，页面 182。文字各由自己的引擎量，这台机器上用的又是顶替 Windows 字体的字体（[`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节"文字由浏览器的引擎排"）；在 Windows 上量出来差多少，没有验过。 |
+| `/foe/badges/3` | 165 | 那一行的横坐标，跟着宽度走：303 对 302，291 对 276，320 对 311。 |
+| `/my/hp_w`、`/foe/hp_w` | 72、38 | HP 为 0 时血条的宽度，桌面 0 像素、页面 2 像素（2026-12-01 登记的）。 |
+| `initial:/prompt/0`、`/1`、`/2` | 各 18 | 联机的窗口开出来、第一条消息还没到：页面写着 Waiting for a match…（显示着，10 号字），桌面窗口什么都不写（藏着，字号 9.0）。真窗口也是这样，见 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 155 条。 |
+
+复现这一张表（基线的位置见 5.3 节）：
+
+    python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --examples 2
+    python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt
+
+**开着动画的语料上**（1× 录的，25 份、2,574 行），两头各自和自己录的另一遍比是全比的，都是 0 行不同。桌面对网页，留下上表这些字段之后还有 9 行不同，全在带节拍的行里，就是待修第 152 条说的那一处：`hazard_faint` 的人机那一局第 16、17、21、22、39、40、44、45 个事件之后，`rematch` 的人机那一局第 58 个之后（桌面还是上一个状态的回合数、徽标、HP，页面已经更新）；加 `--no-beats` 之后比的 1,204 行里 0 行不同。
+
+    python tools/ui_dump.py compare <基线>/dumps/animate/a/qt <基线>/dumps/animate/a/web --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt --no-beats
+
+这些比较的结果都在基线目录的 `log/compare-final/`（汇总 `log/compare-final-SUMMARY.txt`）；4× 下录的那一对留在 `dumps-animate-speed4/`，是待修第 152、153 条的证据（`log/compare-speed4/`）。
+
+### 5.2 线上的记录：`tools/wire.py`
+
+同一批样本、同样的队伍、种子和动作，走完服务器这一段：记下服务器发给每个座位的每一行、客户端写下的每一行。结果是又一个座位消息流，形状和 `ui` 记录的一样，另加客户端在服务器跟前做的事。
+
+    python tools/wire.py online  <out.jsonl.gz> [--only 名字,…] [--timeout 300] [--stall 60] [--log 文件]
+    python tools/wire.py pve     <out.jsonl.gz> [--animate] [同上]
+    python tools/wire.py verify  <记录.jsonl.gz>
+    python tools/wire.py compare <a.jsonl.gz> <b.jsonl.gz 或 ui 的记录>
+
+- **`online`**：`main/server.py` 的 `Server`，Redis 用替身（`tools/standins.py`），Qt 的事件循环用手摇的 `processEvents`，和 `tests/test_web_server.py` 的 `GameServerTests` 一样。座位是服务器自己的（`myPlayer`），两个客户端是照脚本说话的 TCP 连接：登录行、动作、`__SURRENDER__`、`__REMATCH__`，断线就是真的把套接字关了再登录。`pve`：网页服务器的 `/ws/pve`，一个 WebSocket 客户端替页面打，电脑的座位换成照脚本行动的；`--animate` 时页面先说要动画，记下的消息带着节拍。断线的样本在 `/ws/pve` 上没有意义（页面走了对局就结束），不录。
+- **确定性。** 线上有的东西这里怎么做到两遍相同：日志不等（延迟设 0）；引擎的发生器在记录播种的地方播种（第一个座位发队伍之前）；两个客户端什么时候写由这一个"裁判"决定，客户端不会各写各的：答案等对方座位先把记录里排在前的答案交进去，认输也等；答了才走的一方回来时，对方的答案先替它扣着，等它回来再交，它拿到的才是它答过的那条问（不扣的话对局已经往下打，它拿到的战报一行一个样）。
+- **记录**是 gzip 的 JSON 行：第一行清单（格式 `pbe-equivalence-wire`，`kind` 是 `online` 或 `pve`，`animate`，样本，提交号，工具的摘要），之后一个样本一行 `{"game": 编号, "record": {"streams": [0 号座位的流, 1 号的]}}`。流和 `ui` 记录的一样（第一个状态是全的，之后是变化），加 `login`、`start`、`watch`、`status` 这几件只有在服务器跟前才有的事。记录只写一次，文件在了就拒绝。
+- **`compare`**：两份线上记录逐条比；或者一份线上记录对一份 `ui` 记录：服务器发给座位的，应当就是不经服务器的对局发给它的。只比 `ui` 记录所有的那一段，回来的一方补发的那一条另外说明；`pve` 的只比页面那一条（电脑的座位只收到战报，没有问）。退出码 0 相同，1 有不同，2 记录做不成或读不了。`verify` 把一份记录再打一遍，比。
+
+### 5.3 阶段 4 的基线（`158a40f`）
+
+目录：`~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`（仓库外，不覆盖）。对局、引擎和 AI 的代码是 `158a40f` 原样；工具是这一批的（录的时候还没有提交）：`ui/` 是动工具之前录的（清单里 `worktree clean`），其余各份的清单里记着录它时工作区的摘要。目录里 `log/` 是每次录、比、验的输出和状态行。
+
+| 文件 | 是什么 | 数字 | 录 |
+|---|---|---|---|
+| `ui/` | `ui` 不开动画：记录和 18 个语料文件 | 9 个样本、10 局，2,821 条消息、3,195 个事件 | 5 秒；`verify` 9 same |
+| `ui-animate/` | `ui --animate`：记录和 18 个语料文件 | 9 个样本，1,401 条消息、1,775 个事件 | 2 秒；`verify` 9 same（animated） |
+| `dumps/plain/{a,b}` | 两个客户端的 dump，各两遍 | 各 25 份、4,633 行 | 一遍 12 分钟；两遍之间桌面 0 行不同、页面 0 行不同 |
+| `dumps/animate/{a,b}` | 同上，开着动画的语料，Speed 的 1× | 各 25 份、2,574 行 | 一遍 35 分钟；两遍之间各 0 行不同 |
+| `online/{a,b}.jsonl.gz` | 经联机服务器，各一遍 | 9 个样本；每个座位的消息数同 `ui/`（重连的两个录到打完为止） | 47、50 秒 |
+| `pve/{a,b}.jsonl.gz` | 经 `/ws/pve`，各一遍 | 7 个样本 | 18、19 秒 |
+| `pve-animate/{a,b}.jsonl.gz` | 经 `/ws/pve`，开着动画，各一遍 | 7 个样本 | 19、18 秒 |
+
+**每一份的结果**（2026-12-07；录、比、验的输出都在 `log/` 下）：
+
+- `ui` 和 `ui-animate`：各 `verify` 9 samples, 9 same, 0 differ。
+- dump：每一遍的 50 趟都是退出码 0，写回的动作都和流里的一样（`RUNS.txt`、`SENT.txt`）；同一个客户端的两遍之间，不开动画的 4,633 行、开着动画的 2,574 行都是 0 行不同。拿最终的脚本把一个流重新 dump 一遍（桌面、页面各一次，`surrender` 的人机那一局），和基线逐行相同；桌面窗口在测试用的环境里（`env.sh`，不带中文字体的那一份）dump 出来的也一样。
+- 线上三份：a 对 b 都是 N same, 0 differ（`online` 9、`pve` 7、`pve-animate` 7）；a 对 `ui` 的记录也都是 N same（`online` 另有两条重连样本的说明，`pve` 两份另有七条"电脑的座位不比"）；a 再打一遍（`verify`）也都是 N same。录的时候工具的输出里只有它自己的行，stderr 是空的。
+- 桌面对网页：不开动画的语料 2,075 行不同，全在登记的字段里，留下它们之后 0 行；开着动画的语料见 5.1 节末尾。
+
+录这些的时候机器的 load average 在 50 上下，时间只能当量级。
 
 ## 6. 基线：放在哪里，里面有什么（`9bd1b52`）
 
-目录：`~/workspace/pbe_equivalence/20261201_master_ce71285/`（仓库外，不覆盖），共 237 MB。引擎和 AI 的代码是 `9bd1b52` 原样，工作区里只多了工具、用例和文档。清单里的 `worktree` 是录制时整个工作区的摘要（16 份记录是同一个值），`tool` 是录制时工具的 SHA-1。目录里的 `README.md` 记着每个文件怎么来的、怎么再验一遍。
+目录：`~/workspace/pbe_equivalence/20261201_master_ce71285/`（仓库外，不覆盖），共 237 MB。引擎和 AI 的代码是 `9bd1b52` 原样，工作区里只多了工具、用例和文档。清单里的 `worktree` 是录制时整个工作区的摘要（16 份记录是同一个值），`tool` 是录制时工具的 SHA-1。目录里的 `README.md` 记着每个文件怎么来的、怎么再验一遍。阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录，`158a40f`）在 `~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`，见第 5.3 节。
 
 | 文件 | 驱动、模式 | 局数 | 决策点 | 怎么结束的 | 大小 | 录制 |
 |---|---|---|---|---|---|---|
@@ -155,7 +236,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - HP 为 0 时血条的宽度，桌面 0 像素、网页 2 像素：110 行。
 - 联机时开局之前（还没有消息）提示语的字号，桌面 9.0、网页为空：18 行。
 
-其余全部相同：文字、提示、可用与否、按钮、战报、回放的状态。两个界面写回对局的动作和样本里的一样。这些差别是登记下来的现状，不是这一轮要改的。
+其余全部相同：文字、提示、可用与否、按钮、战报、回放的状态。两个界面写回对局的动作和样本里的一样。这些差别是登记下来的现状，不是这一轮要改的。2026-12-07 在 `158a40f` 上重录的那一份（窗口重排、对战标签之后）登记的字段见第 5.1 节。
 
 **已知失败，原样录下。**
 
@@ -181,7 +262,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 ## 9. 工具自身的测试
 
-`python -m unittest tests.test_equivalence`（约 2 到 2.5 分钟，机器忙时更久）。只要引擎、numpy 和策略 AI 要的东西：不用 pytest、torch、Qt。
+`python -m unittest tests.test_equivalence`（72 个用例，约 2 分钟，机器忙时更久）。只要引擎、numpy 和策略 AI 要的东西：不用 pytest、torch、Qt。开着动画的那两个用例要素材里有动画，没有就跳过并说明。
 
 - 录了再验完全相同：同一进程、换进程、换工作进程数（1、2、4），文件逐字节相同。
 - 记录就是驱动打的那一局：env 的等于 `ai.neural.record.play_game`，arena 的等于 `ai.arena.play_one`，线程版的等于 `BattleEnv`（固定场景，另见下）。
@@ -191,13 +272,33 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 另一种版本、空文件、截断、缺字段、只有摘要的旧格式，明确报错；清单的局数和任务对不上报错。
 - 引擎变了（伤害系数、少记一条事件、文本、AI 的一个评分、引擎崩溃）能发现，撤回后恢复。
 - 界面样本：每个样本有它该有的东西（特性从记录里读回来核对）；没有认输的那局和 `BattleEnv` 逐点相同，认输的那局到认输那一点为止相同；每次被问之后座位交出的紧跟在询问消息之后；日志的每一行和事件的文本逐条对得上；改一条消息、删一个动作、改一个状态字段、改一步动作，路径报得出；样本文件写错了（没有对局、场景不存在、认输写错、回合里没被问过）明确报错。
+- 开着动画（`ui --animate`）：还是 `BattleEnv` 打的那一局，逐点相同；战报的行并成节拍，一条消息带着一个节拍，问在节拍之外，节拍里的行和事件的行逐条对得上，各座位拿到的是自己的那一份；`ui --animate` 录了再验相同，语料的文件里带着节拍；素材里没有动画就拒绝，不写文件。
+
+另外两个工具各有自己的用例。
+
+`python -m unittest tests.test_wire`（19 个用例，约 15 秒）。记录的读写和比对只要引擎；经真的服务器打样本的那几个要 PyQt5、redis、werkzeug（和 `tests/test_web_server.py` 一样），没有就跳过。它们打的是这里现做的短样本（`voluntary_switch` 的一局，一方在第几回合认输），每个几秒钟；`tests/equivalence_ui_samples.json` 的样本本身靠手工录（5.3 节）。
+
+- 流和记录：第一个状态是全的、之后是变化、再是"没变"，和 `ui` 记录一个样；元组留着；记录（压缩的和不压缩的）读了再写相同；不是这个工具的记录、别的版本、没说是哪一路的、没有样本、截断、少一条流、多一件不认得的事，都拒绝。
+- 比对：两份记录的不同报到叶子；另一个记录里没有的样本、同名不是同一路的两份记录；对 `ui` 记录只比到它所有的那一段，补发的那一条另外说明。
+- 脚本：`BattleEnv` 打出的动作、认输的位置、线上形式的队伍、后交的座位等先交的到了再交。
+- 经联机服务器：录两遍逐条相同；和不经服务器的线程版对局的消息流逐条相同（打到第 3 回合才认输：伤害的随机数也出自工具播种的发生器）；没答就走的和答了才走的两种回来；记录、再打一遍验证、改了一处的记录验证失败；工具的输出里没有引擎和服务器的线程过后打印的东西。
+- 经 `/ws/pve`：页面两遍相同，和 `ui` 记录的 1 号座位逐条相同；电脑的座位只收到战报；开着动画时消息带着节拍。
+- 变异检查（2026-12-07）：撤掉播种、不数交卷、`/ws/pve` 丢掉节拍、不扣住对方的答案，各有用例失败。
+
+`python -m unittest tests.test_ui_dump`（20 个用例）。比对逻辑、命令行的退出码、`run` 的清单、流的读法都是纯 Python、手造的 dump；桌面的 dump 在子进程里跑一个手造的四事件流（要 PyQt5）；网页的钩子那一条要浏览器工具的环境和一台本树的网页服务器（`POKE_WEB`），没有就跳过并说明，汇报里记作没验。
+
+- 两个 dump 逐字段比，路径报到叶子；数字差在 0.011 以内算相同；`null`、`NaN` 对数算不同，`null` 对 `null`、`NaN` 对 `NaN` 算相同；一个 dump 少一个键算不同。
+- 一个字段、一个阶段里的一个字段留下不比；带节拍的行留下不比，并说出留下多少。
+- 桌面窗口对一份手造的流 dump 得出该有的键；页面的钩子得出同样的键。
+- 变异检查（2026-12-07）：比对把藏着的控件（`null`）当成数、不认 `阶段:`、钩子不 dump 回合，各有用例失败；两个客户端各把回合数的文字改掉一个字符（`Round 3!`），对基线比，报出的字段是 `/round/0`（那一个流的 54 行全在它上面），没有改的同一趟和基线逐行相同。
 
 固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。场景是 2026-12-01 按 AlphaPlayer、BetaPlayer 当天打的局选出来的；旧 AI 的评分改问引擎的查询之后（2026-12-04，PR #58）它们的决策有一成上下不同，这些局会走到别的路上、显示别的东西，所以场景里的 Alpha、Beta 座位换成 `tests/equivalence_seats.py` 的 `AlphaAsItWas`、`BetaAsItWas`：今天的 AI 配当时的评分（`tests/old_ai_scoring.py`），每一局还是选它时的那一局。
 
 ## 10. 没有做的、下一步
 
 - 克隆时间：内核从架构重构的阶段 2a 起有了副本（`engine/turn.py` 的 `TurnFlow.clone()`），`bench` 还不量它，记成 `null`；手量的数字在 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 7.3 节阶段 2a 的记录里。等阶段 2 做完、对外的 `Battle` 定下来，`bench` 改量 `Battle.clone()`。
-- 界面的对账脚本还没有进仓库（阶段 4 之前），两个界面之间已知的差别只是登记，没有修。
-- 重连样本记的是窗口被告知什么，不经过真的服务器；服务器那一段靠 `tests/test_server.py` 和人工。
+- 对账的脚本 2026-12-07 进了仓库（阶段 4a，`tools/ui_dump.py`，第 5.1 节）；两个界面之间已知的差别只是登记，没有修。桌面那一半的联机窗口开在一个从没连过的替身客户端上，和桌面大厅开的真窗口一样，第一条消息以前不刷新提示语，所以 `initial` 那一行的提示语和页面不同（待修第 155 条）；那一条修掉时，`initial:/prompt` 就不用再留下。
+- `ui` 记录里的重连样本是手工剪出来的模型（第 5 节）；经真的服务器的那一段 2026-12-07 起由 `tools/wire.py` 录（第 5.2 节）。线上的记录不经过桌面客户端的窗口和真的浏览器：人用的那一段仍靠 `tests/test_ui_lobby.py` 的联机用例和人工。一个客户端一直不回来、对局被拿走座位的那一种没有样本。
+- 开着动画的 dump 只在 Speed 按钮的 1× 下录；4× 下页面有一行偶发（待修第 153 条）。
 - 阶段 1b 把竞技场接到了 `BattleEnv` 上（2026-12-02）：每一局仍按竞技场原来的次序取随机数（第 8 节第一件事），竞技场的基线照用。竞技场的行为一旦合法地变了，新基线要写明来源。
 
