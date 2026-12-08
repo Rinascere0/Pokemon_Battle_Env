@@ -1,6 +1,6 @@
 # 等价比对工具：`tools/equivalence.py`
 
-> 状态：已实现，72 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`  ·  技术基线：`9bd1b52`  ·  更新：2026-12-07
+> 状态：已实现，72 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`；阶段 4 用的引擎、竞技场和策略 AI 的基线按 `07a424a` 录在仓库外（5.4 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-08
 > 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。2026-12-02 起项目只用 Python 3.12（记录在方案 7.3 节）：工具读依赖版本的办法从 `pkg_resources` 换成了标准库的 `importlib.metadata`，因为 Python 3.12 的虚拟环境里默认没有 setuptools，旧办法会把每个依赖都记成没有装。
 > 工具不改引擎：只读它的状态，在日志对象上挂一个出口，在线程版对局里用按脚本行动的座位顶替客户端。按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 是 L2。
 
@@ -203,9 +203,40 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 录这些的时候机器的 load average 在 50 上下，时间只能当量级。
 
+### 5.4 阶段 4 用的引擎、竞技场和策略 AI 的基线（`07a424a`，2026-12-08）
+
+目录：`~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/`（仓库外，不覆盖，共 114 MB）。对局、引擎和 AI 的代码是 `master` 的 `07a424a` 原样，录在一个干净的工作树里（8 个进程，Python 3.12.3）；命令和种子同第 2 节，局数同第 6 节那 15 份，记录的格式也一样，`RECORD.txt` 是录制的输出。为什么另录一份：第 6 节的引擎、竞技场和策略 AI 那 15 份是 `9bd1b52` 上录的，录好之后合进来的 PR 改过引擎和 AI 的行为（阶段 3 的信息契约等），旧记录没有跟着重录；在今天的树上直接 `verify`，15 份都报不同（阶段 4 的 4b 试过；各份报出的头几处都落在信息契约改写过的那几项上：对方的 `is_pivot`、体重、能力值、道具。这一批没有逐类去核），当不了"0 differ"的起点。阶段 4 不动引擎和 AI 的代码，后面各批拿这一份验。
+
+| 文件 | 驱动、模式 | 局数 | 决策点 | 怎么结束的 | 大小 | 录制 |
+|---|---|---|---|---|---|---|
+| `engine/random` | env | 2,000 | 259,467 | 分出胜负 1929，打到上限 71 | 31.2 MB | 107 秒 |
+| `engine/alpha` | env | 2,000 | 197,832 | 分出胜负 1926，打到上限 74 | 24.5 MB | 100 秒 |
+| `engine/beta` | env | 200 | 3,640 | 分出胜负 40，玩家崩溃 160（第 76 条） | 0.8 MB | 3 秒 |
+| `engine/scenarios` | env | 14 | 1,188 | 分出胜负 11，中止 1，玩家崩溃 1（`beta_crash`，除零），打到上限 1 | 0.1 MB | 2 秒 |
+| `arena/random` | arena | 2,000 | 252,433 | 分出胜负 1935，打到上限 65 | 34.0 MB | 125 秒 |
+| `arena/alpha` | arena | 2,000 | 195,473 | 分出胜负 1929，打到上限 71 | 26.8 MB | 106 秒 |
+| `arena/beta` | arena | 200 | 3,560 | 分出胜负 38，玩家崩溃 162（第 76 条） | 0.9 MB | 3 秒 |
+| `ai/smart` | env，ai | 20 | 2,450 | 分出胜负 20 | 0.4 MB | 25 秒 |
+| `ai/genius` | env，ai | 10 | 1,016 | 分出胜负 10 | 0.2 MB | 63 秒 |
+| `ai/genius-gambler` | env，ai | 6 | 418 | 分出胜负 6 | 0.1 MB | 28 秒 |
+| `ai/genius-steady` | env，ai | 4 | 277 | 分出胜负 4 | 0.1 MB | 15 秒 |
+| `ai/genius-fox` | env，ai | 4 | 302 | 分出胜负 4 | 0.1 MB | 21 秒 |
+| `ai/genius-chameleon` | env，ai | 4 | 340 | 分出胜负 4 | 0.1 MB | 30 秒 |
+| `ai/genius-shallow` | env，ai | 6 | 502 | 分出胜负 6 | 0.1 MB | 19 秒 |
+| `ai/smart-vs-genius` | env，ai | 6 | 482 | 分出胜负 6 | 0.1 MB | 17 秒 |
+
+"分出胜负"里也有认输的；"打到上限"是 300 回合没打完；玩家崩溃是 `BetaPlayer` 自己的毛病（[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 76 条），记录照留。策略 AI 的几份都是无限时间预算、各 AI 默认的采样数。录制时间是 8 个进程在一台共享主机上跑出来的，只能当量级。
+
+阶段 4 的 4b（PR #79）在这一份上验过：`verify` 都是 0 differ（引擎、竞技场的 7 份各一遍；策略 AI 的 8 份在它自己的模式下各一遍、另在 `--mode engine` 下把动作重演一遍），23 次验算都是退出码 0。从仓库根目录重验（引擎、竞技场的 7 份各一遍；策略 AI 的 8 份在它自己的模式下各一遍，另在 `--mode engine` 下把动作重演一遍）：
+
+    B=~/workspace/pbe_equivalence/20261208_master_07a424a/stage4
+    python tools/equivalence.py verify $B/engine/random.jsonl.gz --workers 8
+    python tools/equivalence.py verify $B/ai/smart.jsonl.gz --workers 8
+    python tools/equivalence.py verify $B/ai/smart.jsonl.gz --mode engine --workers 8
+
 ## 6. 基线：放在哪里，里面有什么（`9bd1b52`）
 
-目录：`~/workspace/pbe_equivalence/20261201_master_ce71285/`（仓库外，不覆盖），共 237 MB。引擎和 AI 的代码是 `9bd1b52` 原样，工作区里只多了工具、用例和文档。清单里的 `worktree` 是录制时整个工作区的摘要（16 份记录是同一个值），`tool` 是录制时工具的 SHA-1。目录里的 `README.md` 记着每个文件怎么来的、怎么再验一遍。阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录，`158a40f`）在 `~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`，见第 5.3 节。
+目录：`~/workspace/pbe_equivalence/20261201_master_ce71285/`（仓库外，不覆盖），共 237 MB。引擎和 AI 的代码是 `9bd1b52` 原样，工作区里只多了工具、用例和文档。清单里的 `worktree` 是录制时整个工作区的摘要（16 份记录是同一个值），`tool` 是录制时工具的 SHA-1。目录里的 `README.md` 记着每个文件怎么来的、怎么再验一遍。阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录，`158a40f`）在 `~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`，见第 5.3 节；阶段 4 用的引擎、竞技场和策略 AI 的基线（`07a424a`）在 `~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/`，见第 5.4 节。
 
 | 文件 | 驱动、模式 | 局数 | 决策点 | 怎么结束的 | 大小 | 录制 |
 |---|---|---|---|---|---|---|
