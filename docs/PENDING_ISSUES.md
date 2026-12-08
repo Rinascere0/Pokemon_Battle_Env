@@ -150,6 +150,7 @@
 | 155 | 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…（页面显示） | 界面 | — |
 | 156 | `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准 | 文档 | — |
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
+| 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（`Game.mainloop` 两局之间不把 `Round` 归零） | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1753,7 +1754,7 @@
 - 症状：同样的队伍、种子和动作，两个座位的答案到达的先后变了，对局就变了。首发谁先出场跟着到达的次序；双方速度相同的时候谁先出手也跟着变——同速时抽的那个随机数是"这份按答案次序排的列表里的位置"，同一次抽取，次序一换，落到的座位就换。
 - 位置：`main/game.py` 的 `Game._asked`（按座位交来的次序收答案）和 `Game.append_move`；`engine/battle.py` 的 `Battle._checked` 和 `engine/turn.py` 的 `TurnFlow._take`（都照字典的次序取，不排序）；流程让首发按这份次序出场；`main/utils.py` 的 `Utils.check_prior`（速度相同时 `env.rng.randint(0, 1)`）。
 - 规则：游戏里双方的首发是同时出场的，同速时谁先出手是随机的，和谁先把动作交上去无关。同速时随机分布的算法（各一半）对不对，这一条不下结论。
-- 影响：线程版的对局（桌面、网页、联机、终端的 AI 对 AI）里，答案到达的次序看线程调度：两个电脑座位是谁先算完谁先交，两个座位的人是谁先点谁先交。所以一局线程版的结果不只由队伍、种子和动作决定。录下来的对局要逐条重放，次序也得录下来（`tools/equivalence.py` 的记录按决策点记了座位；`tools/wire.py` 让后交的客户端等前一个答案交进去再交）。别的驱动是另一种约定：训练环境（`BattleEnv.step`）和策略 AI 的模拟按座位号交，`tests/test_engine_turn.py` 里两种约定各有一条用例守着。阶段 4 之后（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 3.2 节）：会话照旧按到达的次序交给引擎，两个电脑座位按座位号依次交（4c 声明的差异）。
+- 影响：线程版的对局（桌面、网页、联机、终端的 AI 对 AI）里，答案到达的次序看线程调度：两个电脑座位是谁先算完谁先交，两个座位的人是谁先点谁先交。所以一局线程版的结果不只由队伍、种子和动作决定。录下来的对局要逐条重放，次序也得录下来（`tools/equivalence.py` 的记录按决策点记了座位；`tools/wire.py` 让后交的客户端等前一个答案交进去再交）。别的驱动是另一种约定：训练环境（`BattleEnv.step`）和策略 AI 的模拟按座位号交，`tests/test_engine_turn.py` 里两种约定各有一条用例守着。阶段 4 之后（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 3.2 节）：会话照旧按到达的次序交给引擎（`session/`，2026-12-08 的 4b），两个电脑座位依次决策、提交，次序是请求列出的座位次序（4c 声明的差异）。
 - 连带：速度不同的双方不受影响（出手先后由速度定）。首发的先后会不会改变入场特性的结算（两边的首发都带天气、覆盖之类的特性时），这里只读了代码、没有跑，不下结论。
 - 建议：定一条和线程调度无关的次序规则（按座位号，或者和到达先后无关的随机次序），几个驱动统一。它会改变已有的语料（同速、首发特性、场地效果的先后），要另开一批、事先声明差异、重录基线；阶段 5 整理规则的时候一起定。
 - 验证：从仓库根目录运行下面几行（`python -` 之后贴进去；种子 1，两边都是 `tests/test_engine_turn.py` 的 `FODDER`，首发都选 0 号位，第一回合 0 号用第 0 招、1 号用第 1 招，只换交答案的次序）。2026-12-08 在 `07a424a` 上三遍的输出相同：
@@ -1793,7 +1794,18 @@
   answers (1, 0): the leads enter in the order of the seats [1, 0]; the first turn is played [(0, 'Splash'), (1, 'Tackle')]
   ```
 
-  守着两种约定的用例：`python -m unittest tests.test_engine_turn.WhereItStops.test_the_answers_are_taken_in_the_order_the_seats_gave_them tests.test_engine_turn.WhereItStops.test_the_env_hands_the_flow_the_answers_in_the_order_of_the_seats`。另外 4a 录的界面样本（10 局）里，两个座位都被问的 167 次中 166 次是 0 号先交，1 次是 1 号先交。
+  守着两种约定的用例：`python -m unittest tests.test_engine_turn.WhereItStops.test_the_answers_are_taken_in_the_order_the_seats_gave_them tests.test_engine_turn.WhereItStops.test_the_env_hands_the_flow_the_answers_in_the_order_of_the_seats`；会话上同样的复现是 `tests.test_session.TheOrderOfTheAnswers`（两遍的输出和上面相同）。另外 4a 录的界面样本（10 局，不开动画和开动画两份记录各数了一遍）里，两个座位同在一个停顿上被问的 166 次都是 0 号先交：另一种次序在基线里一次也没出现，靠它证明不出来。（2026-12-08 更正：这里和方案里原先写的是"167 次中有 1 次是 1 号先交"，数错了：那一处是 hazard_faint 第 9 回合 1 号被连着问了两回，补位的宝可梦踩场钉倒下，再问一次。）
 - 级别：P3。
 - 来源：历史遗留。2026-12-08 另一个会话复核阶段 4 的方案时发现（方案 3.2 节原打算让会话按座位号交、又要求消息流逐条相同）；方案已按用户当天的决定修订，程序没有修。
 
+
+### 158. 连打几局时，第二局起选首发那一问带着上一局打到的回合数
+
+- 症状：一个 `Game` 连打几局（`game_nums` 大于 1：终端菜单的 0，`Game.run()` 默认 10 局）时，第二局起，选首发那一问发出去的状态里 `round` 不是 0，是上一局打到的回合数——上一局打到第 10 回合，第二局选首发的这一问就是 10。首发交上来之后 `TurnFlow.submit` 把 `Round` 置成 1，之后照常。
+- 位置：`main/game.py` 的 `Game.mainloop`（每局开头重置 `log_text`、`ended_outside`、`env` 和这一局的动作，没有 `Round`）；`main/env.py` 的 `Env.reset`（不动 `game.Round`）。对照 `ai/neural/env.py` 的 `BattleEnv.reset`（`game.Round = 0`）。阶段 4 的会话（`session/session.py` 的 `Session._game`）照 `mainloop` 的次序，也没有归零。
+- 规则：—（对局驱动）。
+- 影响：今天只有终端的 AI 对 AI 在一个 `Game` 上连打几局，没有界面读这个状态；桌面和网页的重赛都是新建一个 `Game`。窗口是按 `state['round']` 显示回合数的（`main/client_ui.py` 的 `update`），真有一个 `Game` 连打的两局送到窗口去，第二局选首发时窗口会先显示上一局的回合数。记录也受影响：一个会话连打的几局和单独打的同一局逐点比，第二局起第一个决策点的 `round` 不同（别的都相同）。
+- 建议：每局开头把 `Round` 归零（会话里是一行）。它改的是连打时第二局起第一条消息里的一个数，要事先声明；现在没有连打的记录，不用重录。
+- 验证：2026-12-08 在 `80bf7bf` 上读代码，并用会话连打三局（`short_game`、`u_turn`、`hazard_faint`）和单独打的逐局比：第二局的首发那一问带着 10，第三局带着 28，其余相同。在仓库根目录运行 `python -m unittest tests.test_session.SeveralGames`（用例里守着"只差这一处"）。
+- 级别：P3。
+- 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。

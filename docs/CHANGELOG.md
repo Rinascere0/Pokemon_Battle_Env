@@ -8,6 +8,28 @@
 
 ## 2026-12-08
 
+### #79 — Stage 4, batch 4b: the session drives a battle through `Battle.step` on one thread, and the threaded game is its counterpart (nothing uses it yet)
+
+**重构阶段 4 的第二批（4b）。** `session/` 里有了会话：`Session` 在一条线程上照 `Game.mainloop` 的次序打一局或连打几局，选首发、出招、回合内的换人、补位都经 `Battle.step` 问和收；电脑的座位经适配器 `Computer` 当场答；人的座位把答案、认输、取消经邮箱 `Mailbox` 交给会话线程，答案带着它回答的那一问的编号。还没有使用方——桌面、网页、联机和终端照旧走线程版，所以行为不变，`main/`、`ui/`、`web/`、`engine/`、`ai/`、`lib/` 一行没动。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4b 一节：做成的形状、和它 3.2 节的示意不同的五处、验收的数字在那里和它的第 10 节。
+
+- 是什么、怎么用：
+  - `Session(game, agents, games=1)`，`agents` 按座位给 `Computer(player)` 或 `Person()`。`subscribe(listener, seat, ended=…)` 接这个座位收到的消息（和今天发给它的相同）和终局；`start()` 起会话的线程，`run()` 在调用它的线程上打，`join(timeout)` 等它结束；人的座位 `answer(action)`、`give_up()`，任何线程都能 `cancel()`。`outcomes` 每局一个 `Outcome(kind, winner, loser, rounds, by, error)`（decided、surrender、aborted、crash、cancelled），`win_loss` 是战绩，数法同 `Game._count_win`。
+  - `tests/session_game.py`：对照用的夹具，`tools/equivalence.py` 里 `play_threaded`、`play_ui_sample` 的会话版——同样的场景和脚本，换由会话驱动。
+- 行为上有意改变的：没有（这一批没有使用方）。会话自己的几处约定（`ended` 每个会话一次、线程是 daemon、两个电脑座位按请求列出的次序依次决策、认输在每一种等待里当场生效）写在方案 4b 一节；使用方搬过来时该声明的差异（4c 起）在方案里另行声明。
+- 守住它的测试：`tests/test_session.py`（新，21 个）：
+  - 线程版是对照（4 个）：11 个定下的场景，每个座位的消息逐条相同（两个座位合计 4,435 条），每个决策点、给服务器的战绩相同；答案按请求的次序交的那些，和 `BattleEnv` 的记录逐点相同；9 个界面样本不开动画、开动画各一遍，流、对局和全量记录相同。
+  - 答案的次序（2 个）、答案算在哪一问上（4 个）、认输（2 个）、取消（2 个）、引擎抛异常和非法的答案（3 个）、连打几局（1 个）、电脑的座位（2 个）、构造时的检查（1 个）。
+- 变异检查：`session/agents.py` 撤 1 处、`session/human.py` 3 处、`session/session.py` 11 处，15 处都有用例失败。
+- 顺带发现、没有修：
+  - 待修清单新记第 158 条：连打几局时，第二局起选首发那一问的状态里回合数是上一局的。
+  - 待修第 157 条和方案里"4a 录的 10 局里两个座位都被问的 167 次中有 1 次是 1 号先交"数错了：是 166 次、都是 0 号先交（那一处是 1 号被连着问了两回）。两处都更正了。
+  - 方案第 5 节原先让后面各批拿 `9bd1b52` 上录的引擎和 AI 基线验"0 differ"：那 15 份录好之后引擎和 AI 的行为改过（阶段 3 的信息契约等），在今天的树上直接验 15 份都报不同。在 `07a424a` 上另录了 15 份（[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.4 节），这一批在它上面验过。
+  - 今天本地的对局等回合内的换人时不看认输（`Game._switch_in_turn`），会话里当场生效。4c 的声明里要不要加这一条，等用户的话（方案 4c 一节）。
+- 怎样确认（L3，Python 3.12.3）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,436 个里通过 1,434 个、跳过 2 个、失败 0 个，622 秒，第一次跑就过；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器，4a 时单独在这样的环境里跑过；这一批没有动那两个模块，复用那一次的结论）。
+  - 等价的证据：界面基线 `ui`、`ui-animate` 各 `verify` 9 same, 0 differ；线上三份（联机、`/ws/pve`、`/ws/pve` 开着动画）分别 9、7、7 same, 0 differ；引擎、竞技场、策略 AI 在 `07a424a` 上的 15 份 `verify` 都是 0 differ（引擎、竞技场的 7 份各一遍；策略 AI 的 8 份在它自己的模式下各一遍、另在 `--mode engine` 下把动作重演一遍），23 次验算都是退出码 0。
+  - 冒烟 1a、1b、2a、2b、3：都过（1a 用 3 秒，1b 用 2 秒，2a 用 6 秒，2b 用 25 秒，3 用 84 秒）；1b 里 seed 62364611 teams [209, 329] 那一局打到回合上限是已知的（待修第 36 条）。
+- 没有验证的：没有使用方，真屏幕上的桌面窗口、网页和联机都还没有经会话打过一局（4c、4d 的事）；会话只在这台机器的无头环境里跑过。
 - #78：阶段 4 的方案 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 按 2026-12-08 用户的决定修订（只改文档）：4b 按答案到达的次序交给引擎，4c 起两个电脑座位按座位号依次交（声明的差异）；4d 的认输事先声明生效的边界；4j 做、放最后，入队保存快照；4k 的搬目录归阶段 6。另记待修第 157 条（交答顺序影响结算顺序，确定性依赖线程调度）。
 
 ### #77 — Guardrails of stage 4: the dumps of the two clients and the records of the servers are tools of the repository, with baselines on `158a40f`
