@@ -175,7 +175,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
     python tools/wire.py verify  <记录.jsonl.gz>
     python tools/wire.py compare <a.jsonl.gz> <b.jsonl.gz 或 ui 的记录>
 
-- **`online`**：`main/server.py` 的 `Server`，Redis 用替身（`tools/standins.py`），Qt 的事件循环用手摇的 `processEvents`，和 `tests/test_web_server.py` 的 `GameServerTests` 一样。座位是服务器自己的（`myPlayer`），两个客户端是照脚本说话的 TCP 连接：登录行、动作、`__SURRENDER__`、`__REMATCH__`，断线就是真的把套接字关了再登录。`pve`：网页服务器的 `/ws/pve`，一个 WebSocket 客户端替页面打，电脑的座位换成照脚本行动的；`--animate` 时页面先说要动画，记下的消息带着节拍。断线的样本在 `/ws/pve` 上没有意义（页面走了对局就结束），不录。
+- **`online`**：`main/server.py` 的 `Server`，Redis 用替身（`tools/standins.py`），Qt 的事件循环用手摇的 `processEvents`，和 `tests/test_web_server.py` 的 `GameServerTests` 一样。座位是服务器自己的（2026-12-08 重构阶段 4d 之前是线程版对局的 `myPlayer`，之后是服务器为这一局开的会话上的 `Unnumbered`，`session/human.py`），两个客户端是照脚本说话的 TCP 连接：登录行、动作、`__SURRENDER__`、`__REMATCH__`，断线就是真的把套接字关了再登录。`pve`：网页服务器的 `/ws/pve`，一个 WebSocket 客户端替页面打，电脑的座位换成照脚本行动的；`--animate` 时页面先说要动画，记下的消息带着节拍。断线的样本在 `/ws/pve` 上没有意义（页面走了对局就结束），不录。
 - **确定性。** 线上有的东西这里怎么做到两遍相同：日志不等（延迟设 0）；引擎的发生器在记录播种的地方播种（第一个座位发队伍之前）；两个客户端什么时候写由这一个"裁判"决定，客户端不会各写各的：答案等对方座位先把记录里排在前的答案交进去，认输也等；答了才走的一方回来时，对方的答案先替它扣着，等它回来再交，它拿到的才是它答过的那条问（不扣的话对局已经往下打，它拿到的战报一行一个样）。
 - **记录**是 gzip 的 JSON 行：第一行清单（格式 `pbe-equivalence-wire`，`kind` 是 `online` 或 `pve`，`animate`，样本，提交号，工具的摘要），之后一个样本一行 `{"game": 编号, "record": {"streams": [0 号座位的流, 1 号的]}}`。流和 `ui` 记录的一样（第一个状态是全的，之后是变化），加 `login`、`start`、`watch`、`status` 这几件只有在服务器跟前才有的事。记录只写一次，文件在了就拒绝。
 - **`compare`**：两份线上记录逐条比；或者一份线上记录对一份 `ui` 记录：服务器发给座位的，应当就是不经服务器的对局发给它的。只比 `ui` 记录所有的那一段，回来的一方补发的那一条另外说明；`pve` 的只比页面那一条（电脑的座位只收到战报，没有问）。退出码 0 相同，1 有不同，2 记录做不成或读不了。`verify` 把一份记录再打一遍，比。
@@ -239,6 +239,12 @@ python tools/equivalence.py bench --out <目录>/performance.json
 本地的对局改由会话（`session/`）驱动之后（[`STAGE4_SESSION.md`](STAGE4_SESSION.md) 4c 一节），`ui` 子命令打样本的办法换了，样本、队伍、种子和动作都没有换：4b 的夹具 `tests/session_game.py` 挪了进来，是 `play_sessioned`（一个会话连打几局，座位是照脚本行动的，客户端从各自的线程上经会话交卷，到达的次序照记录）和 `play_sample`；`play_ui_sample(…, sessioned=False)` 还是线程版对局，留给对照的用例到 4e。`tools/wire.py` 录 `/ws/pve` 时，交卷改为在会话收下的那一刻数（`Mailbox.answer`、`Computer.answer`）。
 
 基线没有重录（还是 `158a40f` 上线程版录的那一份，5.3 节）：会话驱动的树上 `ui` 不开动画、开动画各 9 same, 0 differ；`/ws/pve` 的记录重录 7 same, 0 differ，开着动画 7 same, 0 differ；联机那一份 9 same, 0 differ（作对照）。两个界面的 dump 没有重跑：窗口和页面没有改，dump 喂的是录好的消息流，不经过对局驱动。
+
+### 5.6 重构阶段 4d：`online` 的记录改由会话驱动（2026-12-09）
+
+联机服务器的对局改由会话驱动之后（[`STAGE4_SESSION.md`](STAGE4_SESSION.md) 4d 一节），`online` 子命令经真的联机服务器录的那一局由服务器为它开的会话来打：`tools/wire.py` 等的是会话的线程，数的是会话取走的答案（`_count_sessioned`，和 `/ws/pve` 同一个函数），不再数线程版对局的 `game.send`。样本、队伍、种子、动作和两个客户端什么时候写都没有换。
+
+基线没有重录（还是 `158a40f` 上线程版录的那一份，5.3 节）：带 4d 改动的树上 `online` 9 same, 0 differ。重连、重赛、认输在真服务器上的那一段照旧靠它。回合进行中来的认输落在哪一行，这一份记录量不到（样本里的认输是照脚本在固定的地方写的）；那一种的量法、声明的差异和量到的数在方案 4d 一节。
 
 ## 6. 基线：放在哪里，里面有什么（`9bd1b52`）
 

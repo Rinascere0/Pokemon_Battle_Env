@@ -12,9 +12,13 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from main.game import Game
 from main.team_selection import apply_team_wire_to_my_player
 from main.ui_player import myPlayer
+from lib.const import Signal
+from session.human import Unnumbered
+from session.session import Session
 
 WAIT, START, END= 0,1,2
 DISCONNECT, READY = 0,1
+ASKS = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)      # what a seat is asked for through the wire
 class ServerSignals(QObject):
     new_message = pyqtSignal(str)
     status_updated = pyqtSignal(str)
@@ -111,6 +115,9 @@ class Server(QTcpServer):
         # RuntimeError in a slot of the server
         for game in list(self.games.values()):
             game.force_end(False)
+            session = getattr(game, 'session', None)
+            if session is not None:
+                session.cancel()              # what plays it is woken; it winds the battle up where it looks next
         print('All games forced end since server close.')
         self.games = {}
         self.game_clients = {}
@@ -175,14 +182,46 @@ class Server(QTcpServer):
         self.update_redis_result(self.games[game_id].get_player(1).name, win_loss[1], log_id)
 
     def create_game(self):
+        """A battle for the next client: listed here and played by nobody until its second client is seated
+        (``start_session``)."""
         self.game_id += 1
         game_id = self.game_id
         game = Game(self.game_id,'online')
         game.set_server(self)
-        game.start()
         self.games[game_id] = game
         self.game_clients[game_id]=[]
         return game
+
+    def start_session(self, game):
+        """The second client of ``game`` is seated: from here a session plays the battle (``session/session.py``) on a
+        thread of its own, as ``Game.mainloop`` played it on a thread per battle.  Both seats are persons whose answers
+        come through the sockets (``Unnumbered``: one that comes before the ask, or twice, is kept for the next ask, as
+        ``myPlayer`` kept it).  What the game tells a seat is written to its client here, the message as it always
+        was; what a client writes is handed to the session (``_read_move``); the session counts the result and tells
+        Redis.  Between two events the session looks for a surrender, which the thread of the event loop wrote into
+        the log itself before (docs/plans/STAGE4_SESSION.md, section 4d).  ``game.thread`` is the thread of the
+        session.  A battle whose seat was taken out between the seating and here is over already and was told so then
+        (``remove_player``): no session is started for it."""
+        agents = [Unnumbered(kept=getattr(player, 'action', None)) for player in game.players]
+        session = Session(game, agents, games=1, between_events=True)
+        game.session = session
+        for seat in (0, 1):
+            session.subscribe(self._seat_is_told(game, seat), seat=seat)
+        if game.end:
+            return
+        session.start()
+        game.thread = session.thread
+
+    def _seat_is_told(self, game, seat):
+        """What the session of ``game`` tells seat ``seat`` (``Session.subscribe``), called on the thread of the session
+        as the game sends the seat a message: the client is written it, as ``Game.send_log`` and ``Game.update`` wrote
+        it themselves while the thread of the battle played.  A request: what the client wrote before it was asked is
+        handed in now (``Unnumbered.hand_in_kept``)."""
+        def told(message, seat=seat):
+            self.send_message(str(message), game.game_id, seat)
+            if message.get('action_required') in ASKS:
+                game.session.agents[seat].hand_in_kept()
+        return told
 
     def remove_game(self,game_id):
         # A battle can be ended from two threads at once, its own and the one that takes a
@@ -329,6 +368,8 @@ class Server(QTcpServer):
                     game = self.game_waiting
                     self.game_waiting = None
                 uid = game.add_player(player=None,name=client_key)
+                if len(game.players) == 2:          # both clients are here: the battle is played from now
+                    self.start_session(game)
 
             self.game_players[client_key]={
                 'uid':uid,
@@ -387,6 +428,8 @@ class Server(QTcpServer):
                 game = self.game_waiting
                 self.game_waiting = None
             uid = game.add_player(player=None, name=client_key)
+            if len(game.players) == 2:          # both asked for the next battle: it is played from now
+                self.start_session(game)
         self.game_players[client_key] = {
             'uid': uid,
             'game_id': game.game_id,
@@ -501,13 +544,34 @@ class Server(QTcpServer):
                 return
             uid = self.game_players[client_key]['uid']
             if data_stripped == '__SURRENDER__':
-                self.games[game_id].surrender(uid)
+                self._given_up(game_id, uid)
                 self.signals.new_message.emit(f"Client: __SURRENDER__ uid={uid}")
             else:
-                self.games[game_id].send_action(uid, eval(data))
+                self._answered(game_id, uid, eval(data))
                 self.signals.new_message.emit(f"Client: {data}")
         except Exception as e:
             self._unreadable(data, e)
+
+    def _given_up(self, game_id, uid):
+        """Seat ``uid`` gives its battle up.  Played by a session, the battle takes it where the session looks next: at
+        its ask, or between two events while a turn is played (docs/plans/STAGE4_SESSION.md, 4d); a battle that has no
+        session (its second client is waited for) is told as before, which changes nothing there."""
+        game = self.games[game_id]
+        session = getattr(game, 'session', None)
+        if session is not None:
+            session.surrender(uid)
+        else:
+            game.surrender(uid)
+
+    def _answered(self, game_id, uid, action):
+        """Seat ``uid`` hands an action in.  Played by a session, the seat takes it for the request it is asked now or
+        keeps it for its next ask (``Unnumbered``); a battle that has no session keeps it as it always did."""
+        game = self.games[game_id]
+        session = getattr(game, 'session', None)
+        if session is not None:
+            session.agents[uid].answer(action)
+        else:
+            game.send_action(uid, action)
 
     def _write(self, client, cell):
         """Write ``cell`` to ``client`` on the thread that owns its socket (``_writing``); the

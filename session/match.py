@@ -1,7 +1,8 @@
 """A battle on this machine: the tier its teams come from, and how it is started.
 
 ``deal_tier`` is the rule that was ``Game.give_tier``, moved here unchanged: the game asks for it for every game it
-plays, on a session or -- online, until stage 4d of the refactor -- on ``Game.mainloop``.
+plays on a session -- every battle since batch 4d of the refactor put the server's online games there too (the
+threaded game remains as the tests' counterpart until 4e).
 
 ``play`` is how a local battle is started, on the session (``session/session.py``): the computer's seats answer
 where they are asked, the persons' seats take their answers from their clients, and every message the game sends a

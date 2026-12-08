@@ -49,6 +49,10 @@ class BattleLog:
     The log keeps a ledger of what it was told (``announced``, an ``engine.project.Told``), told by the
     engine's door with every event it takes: what a seat may be told of the other side is counted from
     it (``engine.project``).  It is made anew for every battle (``reset``).
+
+    A battle a server has on a session (stage 4, batch 4d) is looked at by that session between two events: once an
+    event was told and slept over, ``game.between_events`` is called if the game has it (what the session does there
+    is its own, ``session/session.py``).
     """
 
     def __init__(self, game, save_log=False, mode='train'):
@@ -755,6 +759,9 @@ class BattleLog:
         if beats is None:
             self.game.send_log(trans_log)
             time.sleep(self.latency)
+        between = getattr(self.game, 'between_events', None)   # a server's game: its session looks between two events,
+        if between is not None:                                # once the event was told and slept over (session/session.py)
+            between()
 
     # ---- beats: what a seat that animates the battle takes (main/beats.py) ---------------------------
     # The thread of the battle alone feeds the director and waits for the beats; ``watch`` is asked for from
