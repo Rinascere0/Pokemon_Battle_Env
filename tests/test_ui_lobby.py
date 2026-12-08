@@ -1272,14 +1272,17 @@ class TabOrderTests(LobbyCase):
     """Tab goes through the sidebar from top to bottom, as the widgets are seen: the icon that
     unfolds it, the quick area, the rows of the navigation, the fold; then on into the page.
     Nothing sets that order: the sidebar's widgets are reached in the order they were made in,
-    which is the order they are seen in.  These cases keep it so when the building is changed."""
+    which is the order they are seen in.  These cases keep it so when the building is changed.
+    The rows of the other games (``ui/games.py``) are stops too, where their repository is checked
+    out: after 对战中心, in ``nav_games``, which is empty where it is not."""
 
     def tab_chain(self, lobby):
         """What Tab reaches from the lobby's first widget of the sidebar round to it: the
-        lobby's own by name, the battle centre's as one 'set-up'."""
+        lobby's own by name, the rows of the games by their page, the battle centre's as one 'set-up'."""
         names = {'rail': lobby.btn_rail, 'pve': lobby.btn_pve, 'pvp': lobby.btn_pvp, 'tier': lobby.quick_tier,
                  'team': lobby.quick_team, 'start': lobby.btn_start, 'more': lobby.btn_more, 'home': lobby.nav_home,
                  'center': lobby.nav_center, 'replay': lobby.nav_replay, 'fold': lobby.btn_collapse}
+        names.update(dict((item.page, item) for item in lobby.nav_games))
         by_id = dict((id(widget), name) for name, widget in names.items())
         reached, widget, guard = [], lobby.btn_rail, 0
         while True:
@@ -1296,19 +1299,23 @@ class TabOrderTests(LobbyCase):
 
     def test_unfolded_on_the_lobby_page(self):
         lobby = self.lobby()
-        self.assertEqual(self.tab_chain(lobby), ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center', 'replay', 'fold'])
+        games = [item.page for item in lobby.nav_games]
+        self.assertEqual(self.tab_chain(lobby), ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center'] + games
+                         + ['replay', 'fold'])
 
     def test_folded_into_the_icon_bar(self):
         lobby = self.lobby()
         lobby.set_collapsed(True)
         self.settle()
-        self.assertEqual(self.tab_chain(lobby), ['rail', 'home', 'center', 'replay', 'fold'])
+        games = [item.page for item in lobby.nav_games]
+        self.assertEqual(self.tab_chain(lobby), ['rail', 'home', 'center'] + games + ['replay', 'fold'])
 
     def test_on_into_the_battle_centre(self):
         lobby = self.lobby()
         QTest.mouseClick(lobby.nav_center, Qt.LeftButton)
+        games = [item.page for item in lobby.nav_games]
         self.assertEqual(self.tab_chain(lobby),
-                         ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center', 'replay', 'fold', 'set-up'])
+                         ['pve', 'pvp', 'tier', 'team', 'start', 'more', 'home', 'center'] + games + ['replay', 'fold', 'set-up'])
         # the first of the set-up that is reached is the first of its own order
         widget = lobby.btn_collapse
         while not lobby.setup.isAncestorOf(widget) or widget.focusPolicy() == Qt.NoFocus or not widget.isVisible():
@@ -1316,7 +1323,7 @@ class TabOrderTests(LobbyCase):
         self.assertIs(widget, lobby.setup.combo_tier)
         lobby.set_collapsed(True)
         self.settle()
-        self.assertEqual(self.tab_chain(lobby)[:5], ['rail', 'home', 'center', 'replay', 'fold'])
+        self.assertEqual(self.tab_chain(lobby)[:5 + len(games)], ['rail', 'home', 'center'] + games + ['replay', 'fold'])
         self.assertEqual(self.tab_chain(lobby)[-1], 'set-up')
 
 

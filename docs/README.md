@@ -9,7 +9,7 @@
 | [`PENDING_ISSUES.md`](PENDING_ISSUES.md) | 发现了、能复现、还没有修的问题：会崩溃的、规则错误、AI、接口与工程 |
 | [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
 | [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个大厅和对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
-| [`LOBBY.md`](LOBBY.md) | 大厅：桌面客户端和网页客户端打开时先看到的界面。布局和尺寸、快捷区和对战中心怎么是同一份配置、三个入口和开局的状态、定下来的做法和原因、代码在哪、改它的时候要验证什么（做的时候量到的几件坑也在里面） |
+| [`LOBBY.md`](LOBBY.md) | 大厅：桌面客户端和网页客户端打开时先看到的界面。布局和尺寸、快捷区和对战中心怎么是同一份配置、三个入口和开局的状态、对战以外的游戏（导航里一行、主区域一页，第一个是超融合战棋）、定下来的做法和原因、代码在哪、改它的时候要验证什么（做的时候量到的几件坑也在里面） |
 | [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) | 信息契约：一个座位看得到什么（架构重构阶段 3 的收口）。逐项的规则——对方的队伍、对方的每只宝可梦、易变状态、场地——公开历史怎么记（账本、投影 `engine/project.py`）、编码器的带版本的映射、策略 AI 的假设、两个客户端各显示什么；按建议取定、合并时确认的五点；改一条裁定要动哪些测试 |
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |
@@ -22,6 +22,7 @@
 | [`plans/DNN_AI_PLAN.md`](plans/DNN_AI_PLAN.md) | 用深度强化学习训练对战 AI 的可行性分析和建模 / 训练方案 |
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
+| [`plans/POKENEXUS_INTEGRATION.md`](plans/POKENEXUS_INTEGRATION.md) | PokeNexus（宝可梦超融合战棋）接入大厅：评估、方案和实施记录，2026-12-07。它是自己的仓库，以子模块挂在 `games/pokenexus`，大厅的导航多一行"超融合战棋"、开在它自己的一页上，宝可梦的图运行时读素材仓。里面有评估的证据（素材逐项核对、旧条带图的残影、内嵌的试做）、定下来的设计、这一轮跑了什么；阶段 N（PokeNexus 那一侧）和 P（本仓库的桌面）已实现、还没有提交，P 的网页部分和 W（把游戏移植到网页）没有做；取了默认值的几条决定和仍等用户定的几条在末尾 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
 | [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样）；`lobby_home.jpg`、`lobby_center.jpg` 是大厅和它的对战中心（README 里用的两张；离屏渲染，1440×900，字体和 Windows 上的不完全一样） |
 

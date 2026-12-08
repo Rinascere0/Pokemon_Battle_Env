@@ -144,6 +144,8 @@
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 | 147 | `plans/AI_EXPERIMENT_AUDIT_20261130.md` 里五个链接指向仓库之外：只有仓库恰好放在那个实验目录旁边时才通 | 文档 | — |
 | 148 | 对局、服务器、客户端和窗口里九处写了定义、赋了值而没有人用的成员（`Game.set_ui`、`Client.key_id` 等） | 工程 | — |
+| 150 | 根 README 说素材仓里有背景图 `bg.png`：钉着的那个提交里没有这张图，背景是 `bg/` 下的一批 | 文档 | — |
+| 151 | `tests/test_ui_lobby.py` 里 `third` 赋了值没有人用（ruff 的 F841，#71 留下的） | 工程 | — |
 | 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
 | 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
 | 154 | 联机服务器停在一场刚认输的对局上时，对局的线程在 `game_end` 里 `KeyError` | 工程 | — |
@@ -154,6 +156,7 @@
 | 159 | 关掉一局开着动画的桌面窗口时，关窗口的那条线程被正在攒的下一拍拖住约 1.2 秒（`Game.update` 发结束之前先 `log.flush()`） | 工程 | — |
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
+| 163 | 全套测试在界面测试那一段偶发中止（退出码 134）：对战窗口的文本框销毁以后又收到一行战报 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1667,6 +1670,28 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 为阶段 4 的方案读代码（对照 `0bae97b`）时见到的；不属于那一轮的范围（只写方案），记在这里等答复。
 
+### 150. 根 README 说素材仓里有背景图 `bg.png`：钉着的那个提交里没有这张图，背景是 `bg/` 下的一批
+
+- 症状：根 README "Installation" 一节的 "Art assets" 一段写着素材仓里有 the field backdrop (`bg.png`)。本仓库钉着的素材仓提交（`ac85493`；记下这一条时是 `da19f99`，一样）里没有 `bg.png`：对战窗口的背景是 #59 起从 `bg/` 里随机抽的一张（[`CHANGELOG.md`](CHANGELOG.md) 里那一条），`bg.png` 只是 `bg/` 没有图时的回退。
+- 位置：`README.md` 的 "Art assets" 一段的第一句。
+- 规则：—（文档）。
+- 影响：只误导读 README 的人；照着去素材仓找 `bg.png` 的人找不到。
+- 连带：第 135 条（同一节附近的截图）也是早先的内容。
+- 建议：把 `(bg.png)` 改成背景目录 `bg/`。只动文档（L0）。
+- 验证：读文件：`git -C resource/assets ls-tree --name-only HEAD` 列出 `bg`、`fx`、`icon.zip`、`pkm`、`powers`，没有 `bg.png`（`da19f99`、`ac85493` 上都是这五项）。
+- 级别：P3。
+- 来源：历史遗留（素材仓 #1 有意去掉了 `bg.png`，README 没有跟着改）。2026-12-07 评估超融合战棋的素材能不能全部从素材仓读时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要顺手改，记在这里等答复。
+### 151. `tests/test_ui_lobby.py` 的 `test_closing_the_one_on_show_shows_the_one_before_it` 里，`third` 赋了值没有人用（ruff 的 F841）
+
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F tests/test_ui_lobby.py` 报 1 条：第 763 行 `third = self.opened(lobby)`，`third` 此后没有用过。用例照常过（后面用的是 `self.tabs(lobby)` 给的标签）。
+- 位置：`tests/test_ui_lobby.py` 第 763 行。
+- 规则：—（测试代码的卫生）。
+- 影响：没有运行时的影响。项目没有 lint 的配置，ruff 是各轮自己跑的；这是大厅这一侧（`ui/lobby.py`、`ui/games.py`、`main/setup_theme.py`、`tests/test_ui_lobby.py`、`tests/test_game_pokenexus.py`）仅剩的一条。
+- 建议：那一行改成不带赋值的 `self.opened(lobby)`（它的事是开出第三个窗口）。跑 `tests.test_ui_lobby`。
+- 验证：上面的命令，2026-12-07 在 `master` 的 `158a40f` 上报这 1 条；另外四个文件上是 0 条。
+- 级别：P3。
+- 来源：#71（标签页那一轮）加这个用例时留下的。2026-12-07 把超融合战棋接进大厅那一轮开 PR 之前跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
+
 ### 152. 开着动画时，桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新
 
 - 症状：动画开着的时候，一个节拍末尾那几行战报带着的变化（回合末的扣血、中毒这些 HP 和异常的变化）在桌面的对战窗口里不马上显示：回合数、状态徽标、血条和百分比、换人位上的 HP 都还是上一个状态的，直到下一条消息才换过来。页面的窗口在同一个节拍里就更新了。例：`hazard_faint` 的 1 号座位，第 2 回合末的节拍（Toxic、badly poisoned、回合末扣血）之后的"Round 3"那一行，桌面窗口还写着 Round 2、100.0%，页面已经是 Round 3、93.81%；问出招的那条消息一到，两头一样。
@@ -1847,3 +1872,28 @@
 - 验证：2026-12-08 读代码；对着两份冒烟 3 的输出数过，改动前（4c 之前的树上）那一局里这一行出现 0 次，改动后 1 次。
 - 级别：P3。
 - 来源：历史遗留（客户端一直这样）。2026-12-08 做阶段 4 的第三批 4c、交文档时对着改动前的冒烟 3 核第五条声明的差异时见到，没有修。
+
+### 163. 全套测试在界面测试那一段偶发中止（退出码 134）：对战窗口的文本框销毁以后又收到一行战报
+
+- 症状：`python -m unittest discover -s tests -t .` 整个进程中途中止，退出码 134（PyQt5 对槽里没接住的异常是这样处理的），日志的末尾是：
+
+  ```
+  Traceback (most recent call last):
+    File "main/client_ui.py", line 1670, in <lambda>
+      self.add_signal.connect(lambda x: self.add_log(x))
+    File "main/client_ui.py", line 2419, in add_log
+      self._append_battle_log_line(log)
+    File "main/client_ui.py", line 2388, in _append_battle_log_line
+      self.log.append(log)
+  RuntimeError: wrapped C/C++ object of type QTextEdit has been deleted
+  ```
+
+  窗口已经销毁了，对局那边的 `add_signal` 还排着一行战报，送到了一个只剩 Python 壳的 `Client_UI` 上。这一遍没有结论，只能重跑。
+- 位置：`main/client_ui.py` 的 `Client_UI.add_log`（`add_signal` 的槽；行号是 `7129cf4` 上的）和销毁窗口的那一处。哪一处销毁没有定位到。哪一条用例只有估计：中止前离屏平台打了 24 条提示（Qt 开窗时打的，每条用例打几条是定的），种类和条数和带名字重跑的那一遍里 `tests/test_ui_lobby.py` 的 `StartTests.test_a_battle_is_played_with_the_team_and_the_opponent_shown_on_a_page_of_the_lobby` 打完的 24 条逐一相同，所以中止在这条用例里，或者在它后面四条不开窗的用例里（`test_a_battle_that_cannot_be_built_leaves_the_lobby_as_it_was`、`test_closing_the_lobby_closes_the_battle_on_its_page`、`test_either_start_button_hands_out_the_same_setup_once`、`test_enter_and_escape_do_nothing_to_the_page`）；再往后没有对出来。
+- 规则：—（是用例或窗口收尾的竞态）。
+- 影响：全套偶发整遍中止。三遍里见到一遍。
+- 连带：第 120、130 条是别处偶发失败的记录；第 159 条是关窗口时收尾线程被拖住。4c（#80）起这一台机器上的对局由会话打，关窗口调 `Game.shutdown_and_join()`。
+- 建议：先定位（"位置"里那五条用例，带 `-v` 反复跑 `tests.test_ui_lobby`，看中止落在哪一条），再看窗口销毁前对局是不是已经收尾、排着的信号有没有被丢掉：`shutdown_and_join()` 之后把 `add_signal` 断开，或者让 `add_log` 在窗口销毁后不去动控件。
+- 验证：2026-12-08 23:21 在 #76 的分支上（`7129cf4` 加大厅里接入超融合战棋）跑全套，799 秒后中止，机器负载 290 到 350（244 核）。同一棵树上把界面的九个模块单独跑一遍（320 个，跳过 1 个）、带名字重跑一遍全套（1,481 个，1,479 个通过、跳过 2 个），都没有复现；中止前最后打印的是界面测试开窗时离屏平台的提示，落在 `tests/test_read_team.py` 之后，估计在"位置"里说的那几条里。`main/client_ui.py` 在那个分支上一行没改。
+- 级别：P3。
+- 来源：2026-12-08 把 #76 变基到 `7129cf4` 上重跑全套时见到的；不属于那一轮的范围（它只动大厅和子模块），没有修，记在这里等答复。

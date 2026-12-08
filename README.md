@@ -25,6 +25,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 |------|--------|
 | Ruleset | Gen VII–oriented; OU/UU-oriented move, ability, and item behavior (see the [changelog](docs/CHANGELOG.md) for what has been fixed and the [known issues](docs/PENDING_ISSUES.md) for what is still wrong) |
 | Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by `serve.py`) |
+| Lobby | The desktop lobby (`python run.py`): quick play, the battle centre, several battles in tabs and the replay — and the games besides the battle, each a repository of its own under `games/`; today [PokeNexus](https://github.com/Rinascere0/PokeNexus) (超融合战棋, a tactics board game), on the desktop only for now |
 | Networking | Multi-game server; login and reconnect supported; web players and desktop players meet in the same server |
 | Data | Pokémon and move datasets derived from **Pokémon Showdown**–style sources; sample teams credited below |
 | AIs | A reading AI (`GeniusPlayer`, the default computer opponent) built on a strategy AI (`SmartPlayer`), and the older heuristic AIs; see [`docs/ai/`](docs/ai/) |
@@ -60,6 +61,20 @@ icon `resource/avatar.png` stays in this repository. Fetch the assets with
 `git submodule update --init resource/assets` (or clone with `--recursive`). The client extracts
 `resource/assets/icon.zip` into `resource/icon/` automatically on first launch. If the submodule
 is not initialized, the UI shows a status line with the command above instead of failing silently.
+
+**Other games (git submodules):** `games/` holds the games the lobby lists besides the battle, each a
+repository of its own. Today there is one: `games/pokenexus` ([PokeNexus](https://github.com/Rinascere0/PokeNexus),
+超融合战棋). The commands above do not fetch it; the lobby then has no row for it and its status bar
+names the command:
+
+```bash
+git submodule update --init games/pokenexus
+```
+
+The game reads the Pokémon pictures from this repository's `resource/assets` (it keeps only pictures of
+its own) and keeps what it writes between runs (saves, replays, its settings) under `saves/pokenexus/`,
+which git ignores. A clone made with `--recursive` fetches the game's own copy of the assets repository
+too (`games/pokenexus/resource/assets`, what it uses when it runs on its own); the lobby does not need it.
 
 ---
 
@@ -181,11 +196,15 @@ python -m unittest tests.test_engine_mold_breaker -v
 python -m unittest tests.test_engine_abilities -v
 python -m unittest tests.test_engine_moves -v
 python -m unittest tests.test_web_server tests.test_web_client_js tests.test_server -v
+python -m unittest tests.test_game_pokenexus -v                        # a game in the lobby: skipped where games/pokenexus is not checked out
+python -m unittest discover -s games/pokenexus/tests -t games/pokenexus  # the game's own tests, from this directory; needs the game checked out
 ```
 
 The first two cover the strategy AIs: whole battles through the engine loop with legal actions, decisions that never modify the live battle, two AIs deciding at the same time, and the engine behaviours the opponent model relies on. The second file also checks the reading AI on paper (the four kinds of opponent and the learning) and on its fire-against-grass example of a read. `tests/test_genius_styles.py` is about the characters of the reading AI and the league: the five characters on paper and in the same example (who reads when, who learns how fast), a whole game played by each of them, and the league tool.
 
 `tests/test_web_server.py`, `tests/test_web_client_js.py` and `tests/test_server.py` are about the clients' plumbing: the web client's server over a real socket and a real engine, the page's scripts against the Python they port (run with `node`), and the game server (tested for the first time: its bookkeeping, pairing, what happens when a client leaves, and that only the thread of the event loop writes to a client's socket). The Qt platform is set to offscreen in these modules themselves; `tests/test_web_client_js.py` needs `node` on the PATH.
+
+`tests/test_game_pokenexus.py` is about the lobby's side of a game under `games/`: its row and its page, what the lobby hands it, and what the lobby does where the game is not checked out. The game's tests are the game's own, in its own repository; the last command runs them without leaving this directory (they take three to five minutes).
 
 `tests/test_engine_mold_breaker.py`, `tests/test_engine_abilities.py` and `tests/test_engine_moves.py` are about the engine itself: the damaging moves of a Mold Breaker (Teravolt / Turboblaze) user ignore the foe's ability (the regression it guards against: Excadrill's Earthquake not affecting Latias-Mega), Unaware ignores the foe's stat boosts, Shield Dust blocks secondary effects without raising an error, and single moves behave as they should: Flying Press, Rage, Sparkling Aria and the Fang moves hit with their effects, Freeze-Dry is super effective against Water, the locked moves (Outrage, Petal Dance, Thrash, Uproar) last two to three turns, and Uproar keeps the Pokemon on the field awake.
 
@@ -199,7 +218,8 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `serve.py` | The launcher of the server: the web client's page, and with `--online` the game server |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
 | `main/` | Game loop, UI client (the battle window and the setup dialog), the game server (`server.py`) and the web client's server (`web_server.py`), players |
-| `ui/` | The lobby the desktop client opens with (`lobby.py`), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the menu panel of the battle window and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here |
+| `ui/` | The lobby the desktop client opens with (`lobby.py`), the games it lists besides the battle (`games.py`: what a game is to the lobby), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the menu panel of the battle window and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here |
+| `games/` | The games besides the battle, each a repository of its own mounted as a submodule (today `games/pokenexus`, PokeNexus); this repository imports them, never the other way round |
 | `lib/` | Shared battle logic helpers (`const.py`, `functions.py`, `model.py`, `read_team.py`) and the scoring of the older heuristic AIs (`tool.py`, `tool2.py`) |
 | `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
@@ -208,6 +228,7 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `web/` | The lobby and the battle window in a browser: the page (HTML, CSS, classic JavaScript on one global, no build step), served by `main/web_server.py`; see [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) |
 | `docs/` | All documentation except this README; see the section below and [`docs/README.md`](docs/README.md) |
 | `replays/` | Typical location for replay files (if used) |
+| `saves/` | What the games under `games/` keep between runs, one directory each (`saves/pokenexus/`: saves, replays, settings); made at run time, not in the repository |
 
 ---
 
