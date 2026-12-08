@@ -8,6 +8,40 @@
 
 ## 2026-12-08
 
+### #81 — Structured policy for the neural player: shared encoders and one scorer over what an action does, with the relabelling tool and the diagnostics
+
+**神经网络对战 AI 多了一种网络：结构化策略（`ai/neural/structured.py`）。** 原来的网络把 1707 个特征当一个向量，每个动作编号一个权重，网络里没有一处说“一招按它是什么来评判，不按它排在第几个”，也没有说“换人按换上来的那只评判”。仓库外的诊断量过代价：只把己方后备的位置换个编号、局面不变，归档网络的决策大半会变（`u30` 78.5%，首发决策 97.9%）。新的网络里招式和宝可梦各用一份共享的编码器，双方十二只宝可梦和一个全局标记过自注意力（没有位置信息），十八个动作由同一个评分器按“局面 + 动作内容”打分：后备换编号，换人的分数跟着宝可梦走；招式槽换编号，招式的分数跟着槽走。同一个 PR 带上诊断用的工具（重命名、语料和配置的身份、诊断的命令行）。这是训练方案第 1、2 步的代码；方案和两份报告在仓库外（`~/workspace/pokemon_experiments/` 下的 `20261201_report/MODEL_DESIGN_AND_TRAINING_PLAN.md`、`20261208_stage0_diagnosis/DIAGNOSIS.md`、`20261208_stage0_structured/STRUCTURED.md`）。
+
+- 是什么、怎么用（设计、读法和限制在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 20 节）：
+  - `ai/neural/structured.py`（新）：`StructuredNet`，读编码器的 `x`、`ids` 和合法动作掩码，答原来的网络答的三样 `(logits, value, q)`；默认宽 192、3 层、4 个头，1,884,339 个参数。`kinds()` 由特征和掩码读出决策类型；每只宝可梦另给 30 个已知标记（HP 是不是真值、状态的回合数和各易变状态的计数有没有被告知；`flags=False` 是消融的那一支）。
+  - `ai/neural/model.py`：检查点的 `config['arch']` 说是哪一种网络，`Net.load` 和新加的 `build`、`arch_of` 按它分派；`Net.load` 里“编号表变长之后把旧行放回原处”的几行提成了 `grown_tables`，两种网络共用。`NetPlayer`、`net:<检查点>` 座位和竞技场因此不用改就认得两种检查点；旧检查点的配置里没有 `arch`，照旧是原来的网络。
+  - `ai/neural/train.py`：`--arch structured`，另有 `--width`、`--layers`、`--heads`；损失、批次的次序和中断续训和原来一样。
+
+    ```bash
+    python ai/neural/train.py --data ai/games/genius.jsonl --epochs 40 --arch structured --lr 3e-4 --out ai/models/structured.pt
+    POKE_RL_MODEL=ai/models/structured.pt python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 100
+    ```
+
+  - `ai/neural/permutation.py`（新）：重命名 `Relabel`，把观测和记忆里的后备位置、招式槽换个编号（局面不变），动作编号跟着映射；长的路（改写观测再编码）和短的路（搬编码器输出的坐标）逐个相同。排列一致性的诊断和结构化策略的验收都靠它。
+  - `ai/neural/identity.py`（新）：配置和队伍的身份、五个“没见过”的层级；`ai/neural/relabel.py`（新）：请教师的副本重新回答，看标签稳不稳；`ai/neural/diagnose.py`（新）：诊断的命令行（`sample`、`errors`、`permute`、`speed`、`manifest`、`check`、`labels`），结果写成 JSON。
+- 有意的改变（差异白名单）：
+  - 多了一种网络，不加 `--arch` 时碰不到它：结构化检查点的配置里有 `arch`；`train.py` 的参数和检查点的 meta 里多出 `arch`、`heads`、`layers`、`width` 四项。
+  - 除此之外行为不变：原来的网络走的路径（建网络、存、读、编号表变长之后加载、训练、中断续训）逐位相同，见下面“等价的证据”。引擎、策略 AI、先读 AI、竞技场和采集的代码一行没动。
+- 守住它的测试（全套从 1,452 个到 1,470 个，新写 18 个）：
+  - `tests/test_rl_structured.py`（新，10 个）：批量的形状、非法动作被掩掉、未训练时不偏不倚、存盘读盘一致（编号表变长之后旧行放回原处）；决策类型由特征读出来，和对局问的相同；每只宝可梦拿到什么、哪些被标成“已知”；排列一致性（预置队伍、都没有 PP、催眠加 U-turn 三种对局的每个决策点抽六种重命名，策略、q、价值映射回原名后相同，标记开着和关着各一遍）；在环境里打 4 局没有非法动作、局局能重放，在竞技场里被认出来；用录下来的对局训一遍，损失下降，检查点读得回来；训到一半存下完整状态再续训，和一口气训完逐位相同。
+  - `tests/test_rl_permutation.py`（新，4 个）：短的路和长的路逐个相同；引擎把重命名过的对局打得和原来一样；不点名的槽的动作（挣扎）保住名字；被重命名的只有该重命名的。`tests/test_neural_identity.py`（新，4 个）：配置是上场的那一份、队伍按次序和按集合起名、一支队伍有多新、预置队伍和队伍文本是同一支队伍。
+  - 三个新的测试模块放到 master `514fb4f` 的干净导出里跑，没有一个通过：两个模块导入就失败，`tests/test_rl_structured.py` 的 7 个用例出错、另外三个所在的类没有起来（`No module named 'ai.neural.identity'`、`No module named 'ai.neural.permutation'`、`No module named 'ai.neural.structured'`；`ai.neural.model` 里没有 `build`）。
+- 怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；分支先变基到 #79、#80 合并之后的 master `514fb4f`，下面各项都是在变基后的树上跑的）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,470 个用例，605 秒，OK（跳过 2 个）
+  - 等价的证据：
+    - 带神经网络的语料，在 `514fb4f` 的干净导出里和在这一棵树上各录一遍、逐局比（`collect.py --games 300 --seed 2026`）：两份旧的归档网络互打，22,700 个决策点，300 局，逐局相同；一份归档网络对 `AlphaPlayer`，17,613 个决策点，300 局，逐局相同。
+    - `07a424a` 上录的引擎、竞技场和策略 AI 的记录（阶段 4 的基线，仓库外 `~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/`，master `514fb4f` 自己验的也是这一批），拿这一棵树的 `tools/equivalence.py verify` 验：引擎和竞技场的 7 份共 8,414 局，每一份都是 0 differ、退出码 0；策略 AI 和先读 AI 的 5 份共 48 局，按录时的模式让 AI 重新决策、再按动作重放，10 次验算每一次都是 0 differ、退出码 0。
+    - 原来的网络在这一轮前后的两棵树上各训一遍（中断、续训），权重、优化器、学习率的日程、epoch、历史、留下的模型、最后一个检查点逐位相同，打的 6 局相同（仓库外，12 项）。
+  - 冒烟 1a、1b、2a、2b、3 都过（1b 里打到回合上限的那一局是已知的，待修第 36 条，单独重放是同一个 `timeout`）。
+  - 排列一致性（仓库外，报告第 3、5 节）：训过 40 个 epoch 的两个结构化网络，在留出对局的 4,000 个决策、每种重命名各 2 次下，六种重命名里最优动作一次都没有变，总变差最大 1.66e-06；同样的重命名下，同一次训练出来的原来的网络最优动作变了 47.1% 到 66.7%，归档的那个 53.5% 到 68.9%。1,000 局录下来的教师对局（112,681 个决策点）上，由特征读出的决策类型和记录逐个相同，教师的动作在掩码里都合法。
+  - 代价（cpu，仓库外）：一个 epoch 结构化策略约 47 秒，原来的网络约 12 秒；一次决策 1,987 微秒对 522 微秒。神经网络那一组测试（十个 `tests/test_rl_*.py` 模块）在这一棵树上 117 个用例约 71 秒。
+- 没有验证的：对 `RandomPlayer`、`AlphaPlayer` 的胜率没有量；`flags=False` 的消融没有训；自博弈和 PPO 没有对结构化网络验证；只在 cpu 上。仓库外的小流程（1,000 局，一个种子，按局留出）里，结构化策略在留出对局上比原来的网络更像教师（68.2%、69.7% 对 50.0%），但留下的检查点上首发决策不如它（63.5%、64.0% 对 72.5%）：按验证集上总的策略损失选检查点，会把只占 1.7% 的首发压后，怎样选还没有定，是下一步要带的。`ai.neural.diagnose permute` 只把策略动了的决策算作重命名过，对一个不动的策略不出数。
+
 ### #80 — Stage 4, batch 4c: the battles on this machine are played by the session; five differences are declared
 
 **重构阶段 4 的第三批（4c）。** 桌面的人机对战和本地双人、终端菜单的 0、网页的人机对战（`/ws/pve`）都改由会话（`session/`，#79）驱动；联机的对局没有动（4d）。入口是 `session/match.py` 的 `play(game, ended=None, wait=False)`，发队伍之前定分级的规则也搬了进去（`deal_tier`），规则不变。窗口和页面没有改，`Client`、`LocalBattle` 对窗口、对页面的接口照旧（`send_action`、`request_surrender`、`presented`、`watch`），关窗口、再赛照旧调 `Game.shutdown_and_join()`。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4c 一节（怎么搬、五条声明的差异、和 4b 做成的会话不同的两处），数字在它的第 10 节。

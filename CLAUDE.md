@@ -38,7 +38,7 @@ python serve.py --online  # 服务端再加联机服务器（main/server.py，�
 
 两个启动脚本都在根目录：`run.py` 是客户端，`serve.py` 是服务端（不带 `--online` 时联机不开）。
 
-测试分几组，按改动的范围挑着跑（哪些必须跑见"验收"）：引擎 `tests/test_engine_*.py`（不到 1 秒）；神经网络 `tests/test_rl_*.py`（约 45 秒，需要 torch）；策略和先读 AI `tests/test_smart_ai.py`、`test_genius_ai.py`、`test_genius_styles.py`（共 4–5 分钟）；旧 AI 和它们的视图 `tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`（共约半分钟）；界面 `tests/test_ui_*.py` 和网页客户端、联机服务器 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`（约一分钟；`tests/test_web_client_js.py` 和 `tests/test_ui_fx_plan.py` 要在 PATH 上有 `node`，`tests/test_ui_fx.py` 要 PyQt5）；会话 `tests/test_session.py`（一分半上下；样本开着动画那一条要素材里的动画，没有就跳过并说明）。神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)。
+测试分几组，按改动的范围挑着跑（哪些必须跑见"验收"）：引擎 `tests/test_engine_*.py`（不到 1 秒）；神经网络 `tests/test_rl_*.py`（约 75 秒，需要 torch）；策略和先读 AI `tests/test_smart_ai.py`、`test_genius_ai.py`、`test_genius_styles.py`（共 4–5 分钟）；旧 AI 和它们的视图 `tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`（共约半分钟）；界面 `tests/test_ui_*.py` 和网页客户端、联机服务器 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`（约一分钟；`tests/test_web_client_js.py` 和 `tests/test_ui_fx_plan.py` 要在 PATH 上有 `node`，`tests/test_ui_fx.py` 要 PyQt5）；会话 `tests/test_session.py`（一分半上下；样本开着动画那一条要素材里的动画，没有就跳过并说明）。神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)。
 
 查数据不要整份读文件：`data/moves.py` 和 `data/pokedex.py` 各是一行的超大字面量。用 Python 查，键是小写的名字、去掉连字符和空格：
 

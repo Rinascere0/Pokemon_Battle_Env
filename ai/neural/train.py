@@ -15,6 +15,10 @@ one file to see what more games buy.
 
 The checkpoint plays as ``ai.neural.player:NetPlayer`` in ``ai/arena.py``
 and ``ai/league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
+
+``--arch structured`` trains the structured policy (``ai/neural/structured``) instead of the plain
+network on the same data and with the same losses: ``--width``, ``--layers`` and ``--heads`` are its
+size.
 """
 import argparse
 import contextlib
@@ -57,6 +61,16 @@ def build(records, index, encoder, teachers, kinds, name):
 def tensors(batch, device):
     import torch
     return dict((name, torch.from_numpy(value).to(device)) for name, value in batch.items())
+
+
+def new_net(args, encoder):
+    """A new network of the architecture asked for, for the observations ``encoder`` makes: the plain one
+    (``--hidden``, ``--blocks``) or the structured one (``--width``, ``--layers``, ``--heads``)."""
+    from ai.neural.model import Net
+    if args.arch == 'mlp':
+        return Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)
+    from ai.neural.structured import StructuredNet
+    return StructuredNet.from_encoder(encoder, width=args.width, layers=args.layers, heads=args.heads)
 
 
 def losses(net, batch, weights):
@@ -166,6 +180,12 @@ def main():
     ap.add_argument('--w-v', type=float, default=0.5, help='weight of the value loss')
     ap.add_argument('--hidden', type=int, default=512)
     ap.add_argument('--blocks', type=int, default=3)
+    ap.add_argument('--arch', default='mlp', choices=('mlp', 'structured'),
+                    help='the architecture trained: the network of ai/neural/model, or the structured policy of '
+                         'ai/neural/structured (--width, --layers, --heads)')
+    ap.add_argument('--width', type=int, default=192, help='structured: the width of its representations')
+    ap.add_argument('--layers', type=int, default=3, help='structured: layers of attention over the Pokemon')
+    ap.add_argument('--heads', type=int, default=4, help='structured: attention heads a layer')
     ap.add_argument('--val', type=float, default=0.1, help='share of the games held out')
     ap.add_argument('--games', type=int, default=0,
                     help='use only this many of the recorded games, the first by their number (0: all of them)')
@@ -191,6 +211,7 @@ def main():
     from ai.neural.record import load_records
     from ai.neural.encode import MAPPING, Encoder
     from ai.neural.model import Net, device_of
+    from ai.neural.model import build as build_net
     from ai.neural.training_state import (atomic_write, save_json, identity, cache_key, cached_build,
                                           random_state, restore_random)
 
@@ -237,8 +258,8 @@ def main():
     if not len(train):
         raise ValueError('No training decisions')
 
-    net = (Net(**recovery['config']) if recovery else Net.load(args.resume, device)[0] if args.resume else
-           Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)).to(device)
+    net = (build_net(recovery['config']) if recovery else Net.load(args.resume, device)[0] if args.resume else
+           new_net(args, encoder)).to(device)
     net.train()
     print('%d parameters on %s' % (net.parameters_count(), device))
     weights = {'pi': args.w_pi, 'q': args.w_q, 'v': args.w_v}

@@ -13,6 +13,9 @@ of a table means the same name in every network.  The history of the battle is
 in the features (the memory of ``ai.neural.encode``), so this is a plain
 feed-forward network: a player needs no state between its decisions beyond that
 memory.
+
+The structured policy (``ai.neural.structured``) is another network of this interface; a checkpoint says
+which it is with the ``arch`` of its config, and ``load`` and ``build`` give the right class back.
 """
 import random
 
@@ -125,25 +128,55 @@ class Net(nn.Module):
         The network is built for ``sizes`` (default: the numbers of today) or for the
         checkpoint's own tables, whichever are longer.  A checkpoint saved when the tables were
         shorter is grown to them: its rows keep their numbers, and the rows it never had are zero,
-        which is what the network knows as an unknown name.
+        which is what the network knows as an unknown name.  A checkpoint of the structured policy
+        (``ai.neural.structured``, said by the ``arch`` of its config) is loaded by its own class.
         """
         blob = torch.load(path, map_location=device)
         config = blob['config']
+        kind = arch_of(config)
+        if kind is not Net:                                # another architecture: the one it names loads it
+            return kind.load_blob(blob, device, sizes)
         sizes = [max(now, had) for now, had in zip(sizes or cls.sizes_now(), config['sizes'])]
         net = cls(config['dim'], config['n_ids'], sizes, hidden=config['hidden'], blocks=config['blocks'],
                   emb=config['emb'])
-        state = blob['state']
-        if sizes != config['sizes']:
-            state = dict(state)
-            for table, had, now in zip(EMBEDDINGS, config['sizes'], sizes):
-                if now != had:
-                    rows = state[table + '.weight']
-                    grown = rows.new_zeros((now,) + tuple(rows.shape[1:]))
-                    grown[:had] = rows
-                    state[table + '.weight'] = grown
-        net.load_state_dict(state)
+        net.load_state_dict(grown_tables(blob['state'], config['sizes'], sizes))
         net.to(device).eval()
         return net, blob.get('meta') or {}
+
+
+def grown_tables(state, had, now):
+    """``state`` with the four embedding tables of a network saved when they were shorter (``had``) made as long
+    as they are now (``now``): the rows a table never had are zero, which is what a network knows as an
+    unknown name.  ``EMBEDDINGS`` names the tables in the order of both."""
+    if now == had:
+        return state
+    state = dict(state)
+    for table, before, after in zip(EMBEDDINGS, had, now):
+        if after != before:
+            rows = state[table + '.weight']
+            grown = rows.new_zeros((after,) + tuple(rows.shape[1:]))
+            grown[:before] = rows
+            state[table + '.weight'] = grown
+    return state
+
+
+def arch_of(config):
+    """The class of the network a checkpoint's ``config`` describes: ``Net`` unless its ``arch`` names another
+    architecture (``ai.neural.structured.StructuredNet``)."""
+    name = config.get('arch', 'mlp')
+    if name == 'mlp':
+        return Net
+    from ai.neural.structured import StructuredNet
+    if name == StructuredNet.ARCH:
+        return StructuredNet
+    raise ValueError('unknown architecture: %r' % (name,))
+
+
+def build(config, sizes=None):
+    """The network, without its weights, that a checkpoint's ``config`` describes (``arch_of``): made from the
+    config, with tables ``sizes`` long where the other architecture is asked for them."""
+    kind = arch_of(config)
+    return kind(**config) if kind is Net else kind.from_config(config, sizes)
 
 
 def device_of(name='auto'):
