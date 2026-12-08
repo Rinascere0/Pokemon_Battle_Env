@@ -8,6 +8,8 @@
 
 ## 2026-12-08
 
+- #78：阶段 4 的方案 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 按 2026-12-08 用户的决定修订（只改文档）：4b 按答案到达的次序交给引擎，4c 起两个电脑座位按座位号依次交（声明的差异）；4d 的认输事先声明生效的边界；4j 做、放最后，入队保存快照；4k 的搬目录归阶段 6。另记待修第 157 条（交答顺序影响结算顺序，确定性依赖线程调度）。
+
 ### #77 — Guardrails of stage 4: the dumps of the two clients and the records of the servers are tools of the repository, with baselines on `158a40f`
 
 **重构阶段 4 的护栏。** 两个界面各自显示什么的对账脚本、经真的联机服务器和网页服务器 `/ws/pve` 的消息记录，都进了 `tools/`，配上用例；界面的基线在 `158a40f` 上重录，放仓库外。对局、引擎、AI 和两个客户端的代码一行没动：`main/`、`ui/`、`web/`、`engine/`、`ai/`、`lib/` 都不在改动里（`tests/test_web_server.py` 里的三个替身原文搬到了 `tools/standins.py`，那个模块自己从那里导入）。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4a 一节，记录在它的第 10 节。
