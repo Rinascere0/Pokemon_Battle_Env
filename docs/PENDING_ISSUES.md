@@ -156,6 +156,7 @@
 | 159 | 关掉一局开着动画的桌面窗口时，关窗口的那条线程被正在攒的下一拍拖住约 1.2 秒（`Game.update` 发结束之前先 `log.flush()`） | 工程 | — |
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
+| 163 | 全套测试在界面测试那一段偶发中止（退出码 134）：对战窗口的文本框销毁以后又收到一行战报 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1871,3 +1872,28 @@
 - 验证：2026-12-08 读代码；对着两份冒烟 3 的输出数过，改动前（4c 之前的树上）那一局里这一行出现 0 次，改动后 1 次。
 - 级别：P3。
 - 来源：历史遗留（客户端一直这样）。2026-12-08 做阶段 4 的第三批 4c、交文档时对着改动前的冒烟 3 核第五条声明的差异时见到，没有修。
+
+### 163. 全套测试在界面测试那一段偶发中止（退出码 134）：对战窗口的文本框销毁以后又收到一行战报
+
+- 症状：`python -m unittest discover -s tests -t .` 整个进程中途中止，退出码 134（PyQt5 对槽里没接住的异常是这样处理的），日志的末尾是：
+
+  ```
+  Traceback (most recent call last):
+    File "main/client_ui.py", line 1670, in <lambda>
+      self.add_signal.connect(lambda x: self.add_log(x))
+    File "main/client_ui.py", line 2419, in add_log
+      self._append_battle_log_line(log)
+    File "main/client_ui.py", line 2388, in _append_battle_log_line
+      self.log.append(log)
+  RuntimeError: wrapped C/C++ object of type QTextEdit has been deleted
+  ```
+
+  窗口已经销毁了，对局那边的 `add_signal` 还排着一行战报，送到了一个只剩 Python 壳的 `Client_UI` 上。这一遍没有结论，只能重跑。
+- 位置：`main/client_ui.py` 的 `Client_UI.add_log`（`add_signal` 的槽；行号是 `7129cf4` 上的）和销毁窗口的那一处。哪一处销毁没有定位到。哪一条用例只有估计：中止前离屏平台打了 24 条提示（Qt 开窗时打的，每条用例打几条是定的），种类和条数和带名字重跑的那一遍里 `tests/test_ui_lobby.py` 的 `StartTests.test_a_battle_is_played_with_the_team_and_the_opponent_shown_on_a_page_of_the_lobby` 打完的 24 条逐一相同，所以中止在这条用例里，或者在它后面四条不开窗的用例里（`test_a_battle_that_cannot_be_built_leaves_the_lobby_as_it_was`、`test_closing_the_lobby_closes_the_battle_on_its_page`、`test_either_start_button_hands_out_the_same_setup_once`、`test_enter_and_escape_do_nothing_to_the_page`）；再往后没有对出来。
+- 规则：—（是用例或窗口收尾的竞态）。
+- 影响：全套偶发整遍中止。三遍里见到一遍。
+- 连带：第 120、130 条是别处偶发失败的记录；第 159 条是关窗口时收尾线程被拖住。4c（#80）起这一台机器上的对局由会话打，关窗口调 `Game.shutdown_and_join()`。
+- 建议：先定位（"位置"里那五条用例，带 `-v` 反复跑 `tests.test_ui_lobby`，看中止落在哪一条），再看窗口销毁前对局是不是已经收尾、排着的信号有没有被丢掉：`shutdown_and_join()` 之后把 `add_signal` 断开，或者让 `add_log` 在窗口销毁后不去动控件。
+- 验证：2026-12-08 23:21 在 #76 的分支上（`7129cf4` 加大厅里接入超融合战棋）跑全套，799 秒后中止，机器负载 290 到 350（244 核）。同一棵树上把界面的九个模块单独跑一遍（320 个，跳过 1 个）、带名字重跑一遍全套（1,481 个，1,479 个通过、跳过 2 个），都没有复现；中止前最后打印的是界面测试开窗时离屏平台的提示，落在 `tests/test_read_team.py` 之后，估计在"位置"里说的那几条里。`main/client_ui.py` 在那个分支上一行没改。
+- 级别：P3。
+- 来源：2026-12-08 把 #76 变基到 `7129cf4` 上重跑全套时见到的；不属于那一轮的范围（它只动大厅和子模块），没有修，记在这里等答复。
