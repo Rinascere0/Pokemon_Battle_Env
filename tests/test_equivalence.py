@@ -25,7 +25,8 @@ checked here:
 * what the clients of the threaded game are sent and what they answer, sample by
   sample (``tests/equivalence_ui_samples.json``): the opening, moves, Mega and Z, a
   switch inside the turn, both sides replacing, giving up, a rematch, a client that
-  comes back;
+  comes back -- as seats that animate the battle take it too (``ui --animate``,
+  which needs the animations of the assets);
 * a record changed at one field is told by that field: event, observation, mask,
   text, action, result, an AI's score or choice;
 * a step or a forced switch of the record that is missing, extra or not legal is an
@@ -69,6 +70,8 @@ FORCED = ('Roar', 'Whirlwind', 'Dragon Tail', 'Circle Throw')
 ASKED = {'lead': 2, 'turn': 1, 'switch': 2, 'in_turn': 4}     # what a client is sent for each kind of ask (Signal)
 MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12                       # as ai.neural.env numbers the actions
 KIND_OF_CODE = {0: 'lead', 1: 'turn', 2: 'switch', 3: 'in_turn'}
+ASSETS = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')     # the animations a seat that animates plays
+NO_ASSETS = 'the assets hold no animations (resource/assets is not checked out)'
 _CACHE = {}
 
 
@@ -1142,6 +1145,35 @@ class Commands(unittest.TestCase):
         code, text = run_command('verify', bad, '--workers', '1')
         self.assertEqual((code, '0 samples for 1 lines' in text), (2, True), text)
 
+    @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
+    def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
+        from main import beats as beats_module
+        out, corpus = self.path('ui-animate/messages.jsonl.gz'), self.path('ui-animate/corpus')
+        code, text = run_command('ui', '--workers', '4', '--out', out, '--corpus', corpus, '--animate')
+        self.assertEqual(code, 0, text)
+        self.assertIn('Recorded 9 samples', text)
+        self.assertEqual(len([name for name in os.listdir(corpus) if name.endswith('.jsonl.gz')]),
+                         2 * len(UI_SAMPLES))
+        code, text = run_command('verify', out, '--workers', '2')     # played again as it was recorded
+        self.assertEqual((code, '9 samples, 9 same, 0 differ' in text, ', animated' in text), (0, True, True), text)
+        with gzip.open(out, 'rt', encoding='utf-8') as handle:
+            head, line = json.loads(handle.readline()), json.loads(handle.readline())
+        self.assertIs(head['animate'], True)
+        self.assertEqual([sample['name'] for sample in head['samples']], sorted(UI_SAMPLES))
+        beats = [event[1] for stream in line['record']['streams'] for event in stream
+                 if event[0] == 'msg' and 'beat' in event[1]]
+        self.assertTrue(beats)                                  # the first sample has moves played: it has beats
+        self.assertTrue(all(beat['action_required'] is None and beat['beat'] for beat in beats))
+        with gzip.open(os.path.join(corpus, 'surrender.seat1.jsonl.gz'), 'rt', encoding='utf-8') as handle:
+            events = [json.loads(text) for text in handle]
+        self.assertTrue(any('beat' in event.get('msg', {}) for event in events))      # what a page is driven with
+        self.assertTrue(any('forfeit' in event for event in events))
+        none = self.path('ui-animate/none.jsonl.gz')
+        with patched(beats_module, 'catalog', lambda path: {'moves': {}, 'clips': {}}):
+            code, text = run_command('ui', '--workers', '1', '--out', none, '--animate')   # nothing to play
+        self.assertEqual((code, 'the assets hold no animations' in text), (2, True), text)
+        self.assertFalse(os.path.exists(none))
+
     def test_what_the_commands_refuse(self):
         out = self.path('none.jsonl')
         self.assertEqual(run_command('record', '--games', '3', '--mirror', '--teams', self.teams, '--seed', '1',
@@ -1334,6 +1366,46 @@ class ThreadedGame(unittest.TestCase):
             self.assertEqual([event[1] for event in stream if event[0] == 'sent'],
                              [engine_action(p['action']) for p in played['points'] if p['pid'] == uid])
 
+    @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
+    def test_the_battle_as_a_seat_that_animates_it_takes_it(self):
+        """``animate``: the seats are clients that animate the battle -- the same battle, its lines grouped
+        into beats, one message a beat that carries it, and a seat asked outside the beats."""
+        from main import beats as beats_module
+        job, record = scenario('u_turn')
+        played = quiet(E.play_threaded, record, job, animate=True)
+        found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
+                               dict(played, final=dict(played['final'], rounds=None)))
+        self.assertIsNone(found, found)                       # the same battle, point by point
+        self.assertEqual((played['final']['outcome'], played['final']['winner'], played['final']['rounds']),
+                         ('decided', record['final']['winner'], record['final']['rounds']))
+        messages = played['messages']
+        self.assertTrue(all(uid in (0, 1) and sorted(msg) in (['action_required', 'beat', 'log', 'state'],
+                                                           ['action_required', 'log', 'state'])
+                            for uid, msg in messages))
+        without = [(uid, msg) for uid, msg in messages if 'beat' not in msg]
+        # what is no beat: the three lines of the opening (to both seats), every ask, and the end
+        self.assertEqual([(uid, msg['action_required']) for uid, msg in without],
+                         [(pid, None) for _ in range(3) for pid in (0, 1)]
+                         + [(p['pid'], ASKED[p['kind']]) for p in played['points']] + [(0, 3), (1, 3)])
+        self.assertEqual([msg['log'] for uid, msg in without[:2]], ['The game between Satoshi and BJK started!'] * 2)
+        self.assertTrue(all(msg['action_required'] is None and msg['beat'] for uid, msg in messages if 'beat' in msg))
+        beats = [msg for uid, msg in messages if uid == 0 and 'beat' in msg]
+        events = [e for p in played['points'] for e in p['events']] + played['final']['events']
+        lines = [line for e in events for line in e['text'].split('\n') if line]
+        self.assertEqual([line for msg in beats for line in msg['log'].split('\n') if line], lines)   # a beat: some lines
+        self.assertLess(len(beats), len(lines))
+        self.assertTrue(all(msg['log'] for msg in beats))
+        for uid, stream in enumerate(played['streams']):       # each seat its message, with its beat
+            self.assertEqual([event[1] for event in stream if event[0] == 'msg'],
+                             [msg for that, msg in messages if that == uid])
+            self.assertEqual([event[1] for event in stream if event[0] == 'sent'],
+                             [engine_action(p['action']) for p in played['points'] if p['pid'] == uid])
+        self.assertEqual(quiet(E.play_threaded, record, job, animate=True)['messages'], messages)     # the same again
+        with patched(beats_module, 'catalog', lambda path: {'moves': {}, 'clips': {}}):
+            with self.assertRaises(E.RecordError) as caught:            # nothing to play: said so
+                quiet(E.play_threaded, record, job, animate=True)
+        self.assertIn('the assets hold no animations', str(caught.exception))
+
     def test_a_game_at_the_round_limit_is_refused(self):
         job, record = scenario('timeout')
         with self.assertRaises(E.RecordError):
@@ -1515,29 +1587,29 @@ class WhatTheClientsGet(unittest.TestCase):
         sample, item = the_sample('opening_moves_switch')
         jobs = ui_samples()[1]
         stored = {'games': item['games'], 'streams': item['streams']}
-        self.assertEqual(E._ui_verify_task((0, sample, jobs, stored)), (0, None))
+        self.assertEqual(E._ui_verify_task((0, sample, jobs, stored, False)), (0, None))
         i = next(i for i, e in enumerate(stored['streams'][1]) if e[0] == 'msg' and e[1]['log'])
         changed = deep(stored)
         changed['streams'][1][i][1]['log'] += '?'
-        found = E._ui_verify_task((0, sample, jobs, changed))[1]
+        found = E._ui_verify_task((0, sample, jobs, changed, False))[1]
         self.assertEqual((found.category, found.path), ('messages', '$.streams[1][%d][1].log' % i))
         j = next(j for j, e in enumerate(stored['streams'][0]) if e[0] == 'sent')
         changed = deep(stored)
         del changed['streams'][0][j]
-        found = E._ui_verify_task((0, sample, jobs, changed))[1]
+        found = E._ui_verify_task((0, sample, jobs, changed, False))[1]
         self.assertEqual((found.category, found.path), ('messages', '$.streams[0][%d]' % j))
         k = next(k for k, e in enumerate(stored['streams'][0])
                  if e[0] == 'msg' and isinstance(e[1]['state'], dict) and '$delta' in e[1]['state'])
         changed = deep(stored)
         changed['streams'][0][k][1]['state'] = {'$delta': [[['round'], 99]]}
-        found = E._ui_verify_task((0, sample, jobs, changed))[1]
+        found = E._ui_verify_task((0, sample, jobs, changed, False))[1]
         self.assertEqual(found.category, 'messages')                        # a field of that message's state
         self.assertTrue(found.path.startswith('$.streams[0][%d][1].state.' % k), found.path)
         changed = deep(stored)
         changed['games'][0]['points'][3].pop('action')
-        found = E._ui_verify_task((0, sample, jobs, changed))[1]
+        found = E._ui_verify_task((0, sample, jobs, changed, False))[1]
         self.assertEqual((found.category, found.path), ('action', '$.games[0].points[3].action'))
-        self.assertEqual(E._ui_verify_task((0, sample, jobs, stored)), (0, None))      # and back again
+        self.assertEqual(E._ui_verify_task((0, sample, jobs, stored, False)), (0, None))      # and back again
 
     def test_what_a_sample_must_be(self):
         scenarios = os.path.join(HERE, 'equivalence_scenarios.json')

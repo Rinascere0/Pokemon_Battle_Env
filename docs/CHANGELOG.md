@@ -6,6 +6,30 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-08
+
+### #77 — Guardrails of stage 4: the dumps of the two clients and the records of the servers are tools of the repository, with baselines on `158a40f`
+
+**重构阶段 4 的护栏。** 两个界面各自显示什么的对账脚本、经真的联机服务器和网页服务器 `/ws/pve` 的消息记录，都进了 `tools/`，配上用例；界面的基线在 `158a40f` 上重录，放仓库外。对局、引擎、AI 和两个客户端的代码一行没动：`main/`、`ui/`、`web/`、`engine/`、`ai/`、`lib/` 都不在改动里（`tests/test_web_server.py` 里的三个替身原文搬到了 `tools/standins.py`，那个模块自己从那里导入）。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4a 一节，记录在它的第 10 节。
+
+- 是什么、怎么用（细目在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 5 节）：
+  - `tools/ui_dump.py`（`run`、`qt`、`web`、`compare`）、给页面的钩子 `tools/ui_dump_hook.js` 和它用的 `tools/fonts.conf`：同一个座位的消息流喂给桌面窗口（离屏的 Qt）和页面（无头的 Chromium，经大厅自己的 start 打开），每个事件之后把每个控件记一行，逐行比。字段跟着 #71、#72 之后的窗口走（菜单面板的四个按钮、三个图标按钮、按钮上的石头）。补了旧脚本的一处漏洞：藏着的控件不写位置和宽度（`null`），对比时 `null`、`NaN` 对任何数都算不同（以前带 `NaN` 的一对比出来是假，2026-12-01 的 dump 里这样的行有 1,621 行）。`compare` 把登记的字段留下不比：`--skip /路径`，或者只在一类事件的行里留下的 `阶段:/路径`；开着动画的语料加 `--no-beats`。
+  - `tools/equivalence.py ui --animate`：座位开着动画收到的那一份（一条消息一个节拍）；`verify` 照记录头重放；素材里没有动画就拒绝。
+  - `tools/wire.py`（`online`、`pve`、`verify`、`compare`）：同一批样本经 `main/server.py`（Redis 用替身）和 `/ws/pve`，记服务器发给每个座位的每一条和客户端写下的每一条；同一棵树录两遍逐条相同，拿它对 `ui` 的记录也逐条相同。
+- 基线（`158a40f`，`~/workspace/pbe_equivalence/20261207_master_158a40f/stage4/`，仓库外）：`ui/`、`ui-animate/`（9 个样本，2,821 和 1,401 条消息），`dumps/plain/{a,b}`（各 25 份、4,633 行），`dumps/animate/{a,b}`（Speed 的 1×，各 25 份、2,574 行），`online/`、`pve/`、`pve-animate/`（9、7、7 个样本，各两遍）。
+- 桌面对网页，登记的字段在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节"对账时登记的"：不开动画的语料 4,633 行里 2,075 行不同，留下登记的字段之后 0 行。比 2026-12-01 的登记多三处：`/icons/sound/1`（这台机器的离屏 Qt 没有声音，是环境）、`/foe/badges/3`（徽标那一行的横坐标，跟着宽度走）、联机窗口 `initial` 那一行的 `/prompt/0`、`/1`（待修第 155 条）。
+- 顺带发现、没有修：待修清单新记第 152 条（开着动画时桌面窗口慢一拍）、第 153 条（倒下那一下的 HP 条被冲掉，4× 下偶发）、第 154 条（停服务器时对局的线程 `KeyError`）、第 155 条（桌面的联机窗口在第一条消息以前不显示 Waiting for a match…）、第 156 条（方案里一句说得不准）。前两条的代价：开着动画的语料上两个窗口只能比到节拍之外（留下登记的字段之后 9 行不同，`--no-beats` 之后 0 行）。
+- 守住它的测试（全套从 1,374 个到 1,415 个，新写 41 个）：
+  - `tests/test_ui_dump.py`（新，20 个）：比对（`null`、`NaN`、容差、勾选框不是 1）、按文件逐行比、按字段和按阶段留下、节拍的行留下、命令行的退出码、`run` 的清单、流的读法；桌面窗口对一份手造的流 dump 得出该有的键，页面的钩子得出同样的键（后一条要一台在服务的网页服务器和浏览器，没有就跳过并说明）。
+  - `tests/test_wire.py`（新，19 个）：流和记录的读写、比对、脚本；经联机服务器两遍相同、和不经服务器的线程版对局的消息流逐条相同、两种回来（没答就走的、答了才走的）、记录和验证；经 `/ws/pve` 两遍相同、开着动画时带着节拍。
+  - `tests/test_equivalence.py`（70 → 72）：开着动画的那一局（同一局、战报的行并成节拍、问在节拍之外）、`ui --animate` 录了再验相同；六处调用跟着 `_ui_verify_task` 多出来的一个参数改。
+  - 变异检查：两个客户端各把回合数的文字改掉一个字符，对账报出 `/round/0`；三个工具里撤了十处，九处有用例失败（撤掉线上记录的播种时原来没有用例发现，补了一条），一处对记录是等价的。
+- 怎样确认（L2，Python 3.12.3）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,415 个里通过 1,413 个、跳过 2 个（`tests/test_neural_ids.py` 要 `ai/models` 里归档的模型，它不在 git 里；页面的 dump 那一条，见下），535 秒，第一次跑就过。`python -m unittest tests.test_ui_dump tests.test_equivalence` 在有一台在服务的网页服务器和浏览器的环境里：92 个全过，没有跳过。
+  - 等价的证据：`ui` 不开动画、开动画各 `verify` 9 same, 0 differ；同一个客户端的 dump 录两遍，不开动画 4,633 行、开着动画 2,574 行都是 0 行不同；线上三份各两遍逐条相同、对 `ui` 的记录逐条相同、`verify` 也都是 0 differ（9、7、7 个样本）。
+  - 冒烟 1a、1b、2a、2b、3 都过（1b 里打到回合上限的那一局是已知的，待修第 36 条，单独重放是同一个 `timeout`）。
+- 没有验证的：真屏幕上的桌面窗口、Windows；网页那一半只在无头的 Chromium 里；线上的记录不经过桌面客户端的窗口和真的浏览器。基线是在这一台机器上录的（dump 用的字体环境见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 5 节），换机器要重录。
+
 ## 2026-12-07
 
 ### #75 — The Mega and Z-Move buttons show the picture of the stone the Pokémon on the field holds, on both clients
