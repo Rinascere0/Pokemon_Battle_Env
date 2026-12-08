@@ -1049,7 +1049,9 @@ class WindowTests(unittest.TestCase):
 
             def ui_init(self, uid):
                 pass
-        with patch.object(client_module, 'Game', Game):
+        # a fake game: starting it is left to a stand-in (a session needs the game's seats, 4c of the refactor)
+        with patch.object(client_module, 'Game', Game), \
+                patch.object(client_module, 'play_local', lambda game, **given: None):
             client = client_module.Client(1)
             client.set_ui(window)
             client.start_local_battle()

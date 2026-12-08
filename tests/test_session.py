@@ -9,7 +9,7 @@ that animate the battle take them, the animations of the assets.
 
 What is checked here:
 
-* the threaded game is the counterpart (``tests/session_game.py`` plays a game by the session as
+* the threaded game is the counterpart (``tools/equivalence.play_sessioned`` plays a game by the session as
   ``tools/equivalence.play_threaded`` plays it by ``Game.mainloop``): the fixed scenarios and the nine samples of what
   the clients are sent, plain and animated, give the same messages seat by seat, the same points and the same end
   when the answers arrive in the order the record has; answers in the order of the request give the game ``BattleEnv``
@@ -23,15 +23,27 @@ What is checked here:
 * an exception of the engine: a crash, its traceback on stderr, the subscribers told once;
 * an answer a seat cannot hand in: the game is aborted and not counted -- a person's and a computer's;
 * games in a row are counted as the threaded game counts them;
-* a computer's seat is asked as its thread asked it; two computers decide in the order the request names them.
+* a computer's seat is asked as its thread asked it; two computers decide in the order the request names them;
+* the battles on this machine are played by the session since batch 4c (``session.match.play``): started as the window
+  and the page start one, what the person is told is what the tool's records say a client is sent; closing it
+  (``Game.shutdown_and_join``) cancels it -- before the teams, at an ask, while a computer decides -- and the person
+  is told it is over once; a game ended from outside in the step that decided it is counted by neither driver;
+* the differences batch 4c declares, each with the threaded game as it was beside it: the person is told when the
+  engine raises where the thread of the battle died and told nothing; a second answer to one ask counts for nothing
+  where the threaded game kept the last; a surrender while a switch inside the turn is waited for ends the battle
+  at once where the threaded game went on (the order of two computers' answers is above, ``ComputerSeats``);
+* the terminal's games are played on the calling thread and their record printed; the tier of a game is dealt as it
+  always was, with no draw before a game whose tier is named.
 """
 import contextlib
 import io
 import json
 import os
+import random
 import sys
 import threading
 import time
+import types
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,16 +51,17 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import tools.equivalence as E                                                      # noqa: E402
-import tests.session_game as G                                                     # noqa: E402
 import main.game as main_game                                                      # noqa: E402
 import main.utils as utils_mod                                                     # noqa: E402
+import session.match as match                                                       # noqa: E402
 import session.session as session_mod                                              # noqa: E402
 from lib.const import ActionType, Signal, SwitchType                                # noqa: E402
 from lib.read_team import parse_team_sheet                                          # noqa: E402
-from main.game import END                                                          # noqa: E402
-from main.player import Player                                                     # noqa: E402
-from session import ABORTED, CANCELLED, CRASH, DECIDED, SURRENDER, Computer, Person, Session   # noqa: E402
+from main.game import END, OFFLINE, START                                           # noqa: E402
+from main.player import Player, RandomPlayer                                        # noqa: E402
+from session import ABORTED, CANCELLED, CRASH, DECIDED, SURRENDER, Computer, Outcome, Person, Session   # noqa: E402
 from tests.test_engine_turn import BREAKER, FODDER                                  # noqa: E402
+from tests.test_tiers import pin_random_tier                                        # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, 'equivalence_scenarios.json'), encoding='utf-8') as _file:
@@ -59,6 +72,9 @@ DECIDED_SCENARIOS = ['both_in_turn', 'both_replacement', 'forced_by_foe', 'hazar
 ASSETS = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')
 NO_ASSETS = 'the assets hold no animations (resource/assets is not checked out)'
 LEAD_OR_SWITCH, MOVE, IN_TURN = Signal.Switch, Signal.Move, Signal.Switch_in_turn
+
+
+G = E                                   # the session's play of the records is the tool's since batch 4c
 
 
 class patched(object):
@@ -154,7 +170,7 @@ class AtOnce(object):
 
 
 class OnAShell(unittest.TestCase):
-    """A game on a shell (``session_game.game_of``) driven by the session: its seats are scripted ones playing the
+    """A game on a shell (``tools.equivalence.game_of``) driven by the session: its seats are scripted ones playing the
     team sheets ``seats`` (or whatever makers ``seats`` hold), persons to the session unless ``agents`` says else."""
 
     def play(self, seats=(BREAKER, FODDER), how=(None, None), agents=None, animated=False, server=None, thread=False,
@@ -244,7 +260,7 @@ def samples():
     if not _SAMPLES:
         spec, jobs = E._ui_spec(os.path.join(HERE, 'equivalence_ui_samples.json'),
                                 os.path.join(HERE, 'equivalence_scenarios.json'))
-        threaded = dict((sample['name'], G.quiet(E.play_ui_sample, sample, jobs)) for sample in spec)
+        threaded = dict((sample['name'], G.quiet(E.play_ui_sample, sample, jobs, sessioned=False)) for sample in spec)
         _SAMPLES.append((spec, jobs, threaded))
     return _SAMPLES[0]
 
@@ -279,6 +295,7 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
                              ('decided', record['final']['winner'], record['final']['rounds']), name)
 
     def test_the_nine_samples_are_the_threaded_game_message_for_message(self):
+        # the threaded game plays the samples with ``sessioned=False``: ``play_ui_sample`` itself plays by the session
         """What the clients are sent, sample by sample (``tests/equivalence_ui_samples.json``: the opening, moves, Mega
         and Z, a switch inside the turn, both sides replacing, giving up, a rematch, a client that comes back): the
         stream of each seat, the games and all that was recorded in full are the threaded game's."""
@@ -297,7 +314,7 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
         spec, jobs, _ = samples()
         for sample in spec:
             where = sample['name']
-            threaded = G.quiet(E.play_ui_sample, sample, jobs, True)
+            threaded = G.quiet(E.play_ui_sample, sample, jobs, True, sessioned=False)
             mine = G.quiet(G.play_sample, sample, jobs, animate=True)
             self.assertEqual(mine['streams'], threaded['streams'], where)
             self.assertEqual(mine['live'], threaded['live'], where)
@@ -747,6 +764,564 @@ class WhatASessionRefuses(unittest.TestCase):
             session.start()
         session.cancel()
         self.assertTrue(session.join(10))
+
+
+# ---------------------------------------------------------------- the battles on this machine are played by the session
+# Batch 4c of the refactor: what ``Client.start_local_battle``, the page's ``LocalBattle`` and the terminal start is
+# played by ``session.match.play``.
+def wait_for(condition, timeout=10.0):
+    """``condition()`` came true within ``timeout`` seconds."""
+    deadline = time.time() + timeout
+    while time.time() < deadline and not condition():
+        time.sleep(0.005)
+    return bool(condition())
+
+
+def let_out(redirect, quiet):
+    """The engine's prints reach the output again (what ``LocalGames.make`` sent away)."""
+    redirect.__exit__(None, None, None)
+    quiet.close()
+
+
+class LocalSeat(object):
+    """A client of a battle on this machine as ``Client`` is to the game (``Game.set_client``): what the game sends it
+    is kept, message by message."""
+
+    def __init__(self):
+        self.game, self.told = None, []
+
+    def set_game(self, game):
+        self.game = game
+
+    def recv_msg(self, msg):
+        self.told.append(msg)
+
+
+def signals_of(seat):
+    """What a seat was sent, message by message: ``None`` for a line of the battle, the signal for an ask, the End."""
+    return [message['action_required'] for message in seat.told]
+
+
+def ends_of(seat):
+    """The messages that told a seat the battle is over."""
+    return [message for message in seat.told if message['action_required'] == Signal.End]
+
+
+class Clicker(threading.Thread):
+    """The answers of a person's seat from a thread of its own, as a window's clicks are.  Every ask the client ``seat``
+    is sent is answered with ``action(ask, signal)`` -- ``ask`` counts the seat's asks -- after ``before(ask, signal)``
+    ran; ``answer(session, seat, action)`` hands it in and says whether it was taken.  ``handed`` is ``(ask, taken)`` an
+    answer.  ``session_of`` gives the session once there is one.  A daemon: it ends when ``over(session)`` says so."""
+
+    def __init__(self, session_of, seat, number, action, before=None, answer=None, over=None):
+        threading.Thread.__init__(self, name='clicker')
+        self.daemon = True
+        self.session_of, self.seat, self.number, self.action, self.before = session_of, seat, number, action, before
+        self.answer = answer or (lambda session, number, action: session.agents[number].answer(action))
+        self.over = over or (lambda session: session.join(0.005))
+        self.seen, self.handed = 0, []
+
+    def run(self):
+        ask = 0
+        while True:
+            session = self.session_of()
+            if session is None:
+                time.sleep(0.005)
+                continue
+            for message in self.seat.told[self.seen:]:
+                signal = message.get('action_required')
+                if signal in G.ASKS:
+                    if self.before is not None:
+                        self.before(ask, signal)
+                    taken = self.answer(session, self.number, self.action(ask, signal))
+                    self.handed.append((ask, taken))
+                    ask += 1
+            self.seen = len(self.seat.told)
+            if self.over(session):
+                return
+
+
+def first_move(player):
+    """The first move, or the first Pokemon that may come in."""
+    def action(ask, signal):
+        if signal == MOVE:
+            return {'type': ActionType.Common, 'item': 0}
+        return {'type': ActionType.Switch, 'item': Fixed.switch_to(player)}
+    return action
+
+
+def what_a_click_did(game, number, action):
+    """A click on the threaded game: what ``Client.send_action`` does there."""
+    game.send_action(number, action)
+    return True
+
+
+class Book(object):
+    """What the tool's scripted seat asks of the recorder of its points (``_GamePoints``): the number of its point."""
+
+    points = []
+
+    def visit(self, pid, kind):
+        self.points.append({'pid': pid, 'kind': kind})      # what the seat writes its action into
+        return len(self.points) - 1
+
+    def seal(self, i):
+        pass
+
+
+class ScriptedComputer(E._scripted_class()):
+    """The tool's scripted seat as the computer of a battle on this machine: what it handed in is counted, by seat, as
+    ``tools/wire.py`` counts it."""
+
+    def _answer(self, kind):
+        action = E._scripted_class()._answer(self, kind)
+        if action is not None:
+            self.arrived[0] += 1
+        return action
+
+
+def from_ask_to_surrender(stream):
+    """How many messages a seat is sent between its ask for the switch inside the turn and the line of the surrender."""
+    messages = [(event[1]['action_required'], event[1]['log']) for event in stream if event[0] == 'msg']
+    ask = messages.index((IN_TURN, ''))
+    return next(i for i, (_, line) in enumerate(messages) if line.endswith('surrendered!')) - ask
+
+
+class LocalGames(unittest.TestCase):
+    """A battle on this machine -- ``Game(mode='1p')``, the computer against a person, as ``Client.start_local_battle``
+    and the page's ``LocalBattle`` start one -- played by ``session.match.play``.  Whatever fails, the battle is stopped
+    when the test ends, and the engine's prints never reach the output of the tests."""
+
+    def make(self, mode='1p', game_class=None, team=FODDER, persons=(1,)):
+        """The game (its prints sent to /dev/null until the test ends); the seats ``persons`` are given the team ``team``
+        (``team_choice``), as the setup dialog hands it to a person's seat."""
+        quiet = open(os.devnull, 'w')
+        with contextlib.redirect_stdout(quiet):
+            game = (game_class or main_game.Game)(mode=mode, ai_level='random')
+        game.log.set_latency(0)
+        for seat in persons:
+            game.players[seat].apply_team_choice(team_choice('text', text=team))
+        redirect = contextlib.redirect_stdout(quiet)
+        redirect.__enter__()
+        self.addCleanup(let_out, redirect, quiet)
+        self.game, self.seats = game, None
+        return game
+
+    def clients(self, game):
+        """A client for each seat of ``game``, as ``Client.start_local_battle`` gives them."""
+        self.seats = [LocalSeat(), LocalSeat()]
+        for seat in self.seats:
+            game.set_client(seat)
+        return self.seats
+
+    def play(self, game=None, **how):
+        """``session.match.play`` on the game, with a client for each seat unless ``clients`` gave them.  The battle is
+        stopped when the test ends.  Returns the session."""
+        game = self.game if game is None else game
+        if self.seats is None:
+            self.clients(game)
+        self.session = match.play(game, **how)
+        self.addCleanup(game.shutdown_and_join, 30)
+        return self.session
+
+    def against_the_record(self, answer=None, **how):
+        """A battle against the computer where the computer plays the record of the ``short_game`` scenario -- its seat is
+        put where ``build_ai`` puts the computer -- and the person answers from the record on a thread of its own
+        (``Clicker``), in the order of arrival the record has.  ``answer(session, seat, action, taken)`` replaces the
+        person's handing in (``taken`` is it); ``how`` goes to ``play``.  Returns ``(clicker, arrived, script)``: what
+        the seats handed in, by seat, and the person's part of the record.  The record is ``self.record``, its job
+        ``self.job``."""
+        from ai.neural.env import engine_action
+        self.job, self.record, _, _ = plays()['short_game']
+        script, wait = E._script_of(self.record)
+        arrived = [0, 0]
+        computer = ScriptedComputer(script[0], wait[0], self.job['teams'][0], self.job['seed'], E._MessageSink())
+        computer.rec, computer.arrived = Book(), arrived
+        with patched(main_game, 'build_ai', lambda level=None: computer):
+            game = self.make(team=self.job['teams'][1])
+        seats = self.clients(game)
+        clicker = None
+
+        def before(ask, signal):
+            aid = script[1][ask][1]                       # what the record has the person answer to this ask ...
+            clicker.action = lambda ask, signal, aid=aid: engine_action(aid)      # (called with the ask and the signal)
+            if not wait_for(lambda: arrived[0] >= wait[1][ask], 30):      # ... after the computer's the record has before it
+                raise AssertionError('the computer did not hand in what the record has before the person\'s ask %d' % ask)
+
+        def taken(session, seat, action):
+            ok = session.agents[seat].answer(action)
+            if ok:
+                arrived[1] += 1
+            return ok
+
+        clicker = Clicker(lambda: getattr(game, 'session', None), seats[1], 1, None, before=before,
+                          answer=(lambda session, seat, action: answer(session, seat, action, taken)) if answer else taken)
+        clicker.start()
+        self.play(game, **how)
+        return clicker, arrived, script
+
+    def test_a_battle_on_this_machine_is_played_by_the_session(self):
+        """Started as the window and the page start one: the computer's seat is a ``Computer`` and the person's a
+        ``Person``; what the game sends a seat goes to the client of that seat; no thread of the game was started.  The
+        person is sent the lines of the opening and then the ask for the lead; the computer's seat the lines and no ask
+        (it is asked through its adapter)."""
+        game = self.make()
+        session = self.play()
+        self.assertIs(game.session, session)
+        self.assertEqual([type(agent).__name__ for agent in session.agents], ['Computer', 'Person'])
+        self.assertFalse(hasattr(game, 'thread'))
+        self.assertTrue(wait_for(lambda: signals_of(self.seats[1])[-1:] == [LEAD_OR_SWITCH]))
+        self.assertEqual((signals_of(self.seats[1]), signals_of(self.seats[0])), ([None, None, None, LEAD_OR_SWITCH], [None, None, None]))
+        self.assertEqual((session.battle.pending.kind, session.request_of(0), session.request_of(1)), ('lead', 1, 1))
+
+    def test_closing_the_battle_cancels_the_session_and_the_person_is_told_it_is_over_once(self):
+        """``Game.shutdown_and_join`` -- the window closes -- while the person is asked for its lead: it returns at once,
+        the session is over and nothing is counted; the person's seat got the End once, after the ask, and nothing more;
+        the computer's seat was told nothing."""
+        game = self.make()
+        session = self.play()
+        self.assertTrue(wait_for(lambda: signals_of(self.seats[1])[-1:] == [LEAD_OR_SWITCH]))
+        game.shutdown_and_join(10)
+        self.assertEqual((game.end, game.status, session.running, session.join(0)), (True, END, False, True))
+        self.assertEqual((session.outcomes, session.win_loss), ([(CANCELLED, None, None, 0, None, None)], [0, 0]))
+        time.sleep(0.2)
+        self.assertEqual((signals_of(self.seats[1]), signals_of(self.seats[0])),
+                         ([None, None, None, LEAD_OR_SWITCH, Signal.End], [None, None, None]))
+        self.assertEqual([(message['log'], message['state']['loser']) for message in ends_of(self.seats[1])], [('', None)])
+
+    def test_closing_the_battle_while_the_computer_decides_tells_the_person_at_once(self):
+        """The computer is asked and held in its decision, and the window closes meanwhile: the person is told the End at
+        once.  The decision is not interrupted (it never was): ``shutdown_and_join`` waits only its timeout, the answer
+        is not handed to the engine once it is made, and the session ends as cancelled, nothing counted."""
+        deciding, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+
+        class Slow(RandomPlayer):
+            def gen_switch(self, switch_type):
+                deciding.set()
+                go.wait(10)
+                return RandomPlayer.gen_switch(self, switch_type)
+
+        with patched(main_game, 'build_ai', lambda level=None: Slow()):
+            game = self.make()
+        session = self.play()
+        self.assertTrue(deciding.wait(10))
+        self.assertEqual(signals_of(self.seats[1])[-1], LEAD_OR_SWITCH)
+        lead = session.battle.pending.id
+        game.shutdown_and_join(0.5)
+        self.assertEqual((signals_of(self.seats[1])[-2:], session.running, session.outcome), ([LEAD_OR_SWITCH, Signal.End], True, None))
+        go.set()
+        self.assertTrue(session.join(10))
+        self.assertEqual((session.outcome.kind, session.win_loss, session.battle.pending.id), (CANCELLED, [0, 0], lead))
+        self.assertEqual(signals_of(self.seats[1])[-3:], [None, LEAD_OR_SWITCH, Signal.End])
+
+    def test_closing_the_battle_while_the_teams_are_waited_for_ends_it_at_once(self):
+        """Two persons and no team chosen yet (the local two-player entry waits for both windows): neither seat was sent
+        anything.  Closing ends the battle at once, as cancelled before a round was played, and neither seat is told
+        anything -- there is no state to send (``Game.update``), as before."""
+        game = self.make(mode='2p', persons=())
+        session = self.play()
+        time.sleep(0.2)
+        self.assertEqual((session.battle, game.status, session.request_of(0), session.request_of(1)), (None, START, None, None))
+        game.shutdown_and_join(10)
+        self.assertEqual((session.outcomes, session.win_loss, session.running), ([(CANCELLED, None, None, 0, None, None)], [0, 0], False))
+        self.assertEqual((signals_of(self.seats[0]), signals_of(self.seats[1])), ([], []))
+
+    def test_a_game_ended_from_outside_in_the_step_that_decided_it_is_counted_by_neither(self):
+        """The window closes just as the last blow lands -- ``Game.force_end`` from another thread while the step that
+        ends the battle is played: nothing is counted and the server is not told.  ``Game.mainloop`` always did so; so
+        does the session, with the look it takes right after a step (batch 4b).
+
+        Since batch 4c the session looks once more right before it counts a decided game, for a window that closes in
+        the moment between those two looks.  No test holds that second look: the session reads that the battle is
+        over inside the step already, so a hook on that read closes the window in the first moment (the mutation check
+        of batch 4c did not find the second look taken out).  To hold it, hook ``Game.ended_from_outside``: the
+        window closes right after the look after the step answered no."""
+        job, record, _, _ = plays()['short_game']
+        battle = session_mod.Battle
+
+        class Closing(battle):
+            def step(self, request_id, actions):
+                out = battle.step(self, request_id, actions)
+                if self.done:
+                    self.game.force_end()
+                return out
+
+        with patched(session_mod, 'Battle', Closing):
+            mine = G.quiet(G.play_sessioned, [(record, job)])
+        self.assertEqual(([outcome.kind for outcome in mine['outcomes']], mine['win_loss'], mine['ended']), ([CANCELLED], [0, 0], None))
+        flow = main_game.TurnFlow
+
+        class ClosingFlow(flow):
+            def submit(self, actions, request_id=None):
+                out = flow.submit(self, actions, request_id)
+                if self.done:
+                    self.game.force_end()
+                return out
+
+        with patched(main_game, 'TurnFlow', ClosingFlow):
+            theirs = G.quiet(E.play_threaded, record, job)
+        self.assertEqual((theirs['ended'], [theirs['streams'][uid][-1][1]['action_required'] for uid in (0, 1)]), (None, [Signal.End] * 2))
+
+    def test_what_the_person_is_told_is_what_the_tool_says_a_client_is_sent(self):
+        """The computer plays a record and the person answers from the record through ``Person.answer``: the battle is the
+        record's, and the person's client is sent, message for message, what ``play_sessioned`` sends it -- the two
+        scripted persons the ``ui`` records are made with stand for this arrangement of a real battle.  To the first ask
+        the person hands in an answer for another request first and a second answer after its own: neither is taken."""
+        strays = []
+
+        def answer(session, seat, action, taken):
+            if not strays:                                # an answer to the request after the one the seat is asked
+                strays.append(session.submit(seat, session.request_of(seat) + 1, action))
+            ok = taken(session, seat, action)
+            if len(strays) == 1:                          # a second answer to the same ask
+                strays.append(session.agents[seat].answer(action))
+            return ok
+
+        clicker, arrived, script = self.against_the_record(answer=answer)
+        session = self.session
+        self.assertTrue(session.join(60))
+        clicker.join(10)
+        final = self.record['final']
+        want = [0, 0]
+        want[final['winner']] += 1
+        self.assertEqual((session.outcome, session.win_loss, self.game.match_tier),
+                         ((DECIDED, final['winner'], 1 - final['winner'], final['rounds'], None, None), want, 'ou'))
+        self.assertEqual((strays, [ok for _, ok in clicker.handed], arrived),
+                         ([False, False], [True] * len(script[1]), [len(script[0]), len(script[1])]))
+        mine = G.quiet(G.play_sessioned, [(self.record, self.job)])
+        want = [event for event in E.full_stream(mine['streams'][1]) if event[0] == 'msg']
+        got = [['msg', {'log': message['log'], 'action_required': message['action_required'], 'state': E.freeze(message['state'])[0]}]
+               for message in self.seats[1].told]
+        self.assertEqual((len(got), len(want)), (85, 85))
+        self.assertEqual(got, want)
+
+    def test_the_end_is_told_to_a_person_s_seat_and_wait_plays_the_games_on_the_calling_thread(self):
+        """``play(ended=…)`` tells the outcome to a person's seat, not to a computer's.  With ``wait`` the games are
+        played on the calling thread and ``play`` returns when they are over (the terminal's entry); the game is closed
+        by ``Game.shutdown_and_join`` from that thread too."""
+        told = []
+        clicker, arrived, script = self.against_the_record(ended=told.append, wait=True)
+        session = self.session
+        final = self.record['final']
+        self.assertEqual((session.running, len(told), told[0] is session.outcome), (False, 1, True))
+        self.assertEqual(session.outcome, (DECIDED, final['winner'], 1 - final['winner'], final['rounds'], None, None))
+        clicker.join(10)
+        self.assertEqual((clicker.is_alive(), [ok for _, ok in clicker.handed], arrived),
+                         (False, [True] * len(script[1]), [len(script[0]), len(script[1])]))
+        self.game.shutdown_and_join(10)
+        self.assertEqual((self.game.end, session.running), (True, False))
+
+    def test_a_game_without_a_client_for_each_seat_is_refused_and_nothing_is_started(self):
+        """No client for a seat, or an ``ended`` that does not name a seat each: ``ValueError`` before anything is made
+        -- the game is as it was, with no session."""
+        game = self.make()
+        with self.assertRaises(ValueError):
+            match.play(game)                               # no client at all
+        game.set_client(LocalSeat())
+        with self.assertRaises(ValueError):
+            match.play(game)                               # one client for two seats
+        self.clients(game)
+        with self.assertRaises(ValueError):
+            match.play(game, ended=[None])                # ``ended`` names a seat each, or is one callable
+        self.assertEqual((game.session, len(game.client), game.mode), (None, 3, OFFLINE))
+
+    # ---- the differences batch 4c declares, each with the threaded game as it was
+    def test_the_engine_raising_tells_the_person_it_is_over_where_the_threaded_game_told_it_nothing(self):
+        """The engine raises in the second round.  On the session: the traceback is on stderr, the battle is a crash that
+        keeps the error, the person is told the End once -- with no loser -- and nothing after it, nothing is counted.
+        On the threaded game the thread of the battle died there and the person was told nothing, so a window waited
+        for ever (PENDING_ISSUES 73): the difference batch 4c declares."""
+        def dying(base):
+            class Dying(base):
+                def send_log(self, log):
+                    if self.Round >= 2:
+                        raise RuntimeError('the engine failed')
+                    return base.send_log(self, log)
+            return Dying
+
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            game = self.make(game_class=dying(main_game.Game))
+            session = self.play()
+            seat = self.seats[1]                     # (the second game below gives the test other seats)
+            Clicker(lambda: session, seat, 1, first_move(game.players[1])).start()
+            self.assertTrue(session.join(60), 'the battle did not reach the second round')
+            old = self.make(game_class=dying(main_game.Game))
+            seats = self.clients(old)
+            old.start()
+            Clicker(lambda: old, seats[1], 1, first_move(old.players[1]), answer=what_a_click_did,
+                    over=lambda session: not old.thread.is_alive()).start()
+            old.thread.join(60)
+        self.addCleanup(old.shutdown_and_join, 30)
+        self.assertIn('RuntimeError: the engine failed', said.getvalue())
+        self.assertEqual((session.outcome.kind, type(session.outcome.error).__name__, str(session.outcome.error), session.outcome.error is None,
+                         session.win_loss, game.end, session.running), (CRASH, 'RuntimeError', 'the engine failed', False, [0, 0], True, False))
+        self.assertEqual([(message['log'], message['state']['loser']) for message in ends_of(seat)], [('', None)])
+        self.assertEqual(signals_of(seat)[-1], Signal.End)
+        self.assertEqual((old.thread.is_alive(), old.end, Signal.End in signals_of(seats[1])), (False, False, False))
+        old.shutdown_and_join(10)
+        self.assertEqual((old.end, signals_of(seats[1])[-1]), (True, Signal.End))
+
+    def test_a_second_answer_to_one_ask_counts_for_nothing_where_the_threaded_game_kept_the_last(self):
+        """Two persons are asked for the lead, and seat 1 answers twice before seat 0 does.  On the session the first
+        answer is its lead and the second is not taken.  On the threaded game the last answer a seat handed in was kept
+        (``Game.append_move``): its lead is the second -- the difference batch 4c declares.  (A window's buttons lock
+        after one click, so a person could not hand in two; the game did not refuse the second.)"""
+        first, second, other = [{'type': ActionType.Switch, 'item': place} for place in (1, 2, 1)]
+        both = [[LEAD_OR_SWITCH], [LEAD_OR_SWITCH]]       # what each seat was sent so far ends with the ask
+
+        def leads_are_in(game, seats):
+            return game.Round == 1 and [signals_of(seat)[-1] for seat in seats] == [MOVE, MOVE]
+
+        game = self.make(mode='2p', persons=(0, 1))
+        session = self.play()
+        self.assertTrue(wait_for(lambda: [signals_of(seat)[-1:] for seat in self.seats] == both))
+        self.assertEqual((session.agents[1].answer(first), session.agents[1].answer(second), session.agents[0].answer(other)),
+                         (True, False, True))
+        self.assertTrue(wait_for(lambda: leads_are_in(game, self.seats)))
+        self.assertEqual((game.players[0].pivot, game.players[1].pivot), (1, 1))
+
+        old = self.make(mode='2p', persons=(0, 1))
+        seats = self.clients(old)
+        old.start()
+        self.addCleanup(old.shutdown_and_join, 30)
+        self.assertTrue(wait_for(lambda: [signals_of(seat)[-1:] for seat in seats] == both))
+        old.send(1, dict(first))                          # what a player's thread hands in (``Game.send``)
+        old.send(1, dict(second))
+        old.send(0, dict(other))
+        self.assertTrue(wait_for(lambda: leads_are_in(old, seats)))
+        self.assertEqual((old.players[0].pivot, old.players[1].pivot), (1, 2))
+
+    def test_a_surrender_while_a_switch_inside_the_turn_is_waited_for_ends_the_battle_at_once(self):
+        """Seat 1 is asked for the switch inside the turn and the other side clicks Forfeit.  The session ends the battle
+        there: the ask, the line of the surrender, the End.  The threaded game saw no surrender there
+        (``Game._switch_in_turn`` looked for none): the switch was handed in and played, and the battle ended at the
+        next ask -- the difference batch 4c declares."""
+        job, record, _, _ = plays()['u_turn']
+        battle, seen = session_mod.Battle, []
+
+        class Asked(battle):
+            def step(self, request_id, actions):
+                out = battle.step(self, request_id, actions)
+                pending = self.pending
+                if pending is not None and pending.kind == session_mod.IN_TURN and not seen:
+                    seen.append(pending.seats[0])
+                    self.game.client[1 - pending.seats[0]]._session.surrender(1 - pending.seats[0])
+                return out
+
+        with patched(session_mod, 'Battle', Asked):
+            mine = G.quiet(G.play_sessioned, [(record, job)])
+        seat = seen[0]
+        self.assertEqual((mine['outcomes'][-1], mine['win_loss'], from_ask_to_surrender(mine['streams'][seat])),
+                         ((SURRENDER, seat, 1 - seat, 1, 1 - seat, None), [0, 1] if seat == 1 else [1, 0], 1))
+        real = main_game.Game._switch_in_turn
+
+        def surrender_too(game, pid):
+            if len(seen) == 1:                            # asked for the switch: the other side clicks Forfeit
+                seen.append(pid)
+                game.request_surrender(1 - pid)
+            return real(game, pid)
+
+        with patched(main_game.Game, '_switch_in_turn', surrender_too):
+            theirs = G.quiet(E.play_threaded, record, job)
+        self.assertEqual((seen, theirs['ended']['win_loss']), ([seat, seat], mine['win_loss']))
+        self.assertGreater(from_ask_to_surrender(theirs['streams'][seat]), 1)     # the switch was handed in and played
+
+
+# ---------------------------------------------------------------- the terminal, and the tier of a game
+class TheTerminal(unittest.TestCase):
+    """The terminal's AI against AI (the menu's 0): ``run_client_test`` and ``Game.run`` play it on a session."""
+
+    def test_the_games_are_played_on_this_thread_and_their_record_is_printed(self):
+        """``Game(mode='test')``, a client for each seat, ``session.match.play(game, wait=True)``; the record of the
+        games is printed when the last one was decided or given up, and not when they were cancelled."""
+        import main.client as client_module
+        made, how = [], {'outcome': Outcome(DECIDED, 0, 1, 4, None, None)}
+
+        class Game(object):
+            def __init__(self, mode=None):
+                self.mode, self.clients, self.printed = mode, [], []
+                self.env = types.SimpleNamespace(outlet=self.printed.append)
+
+            def set_client(self, client):
+                self.clients.append(client.uid)
+                client.set_game(self)
+
+        class Client(object):
+            def __init__(self, uid):
+                self.uid, self.game = uid, None
+
+            def set_game(self, game):
+                self.game = game
+
+        def play(game, ended=None, wait=False):
+            made.append((game, wait))
+            game.session = types.SimpleNamespace(outcome=how['outcome'], win_loss=[1, 0])
+            return game.session
+
+        with patched(client_module, 'Game', Game), patched(client_module, 'Client', Client), \
+                patched(client_module, 'play_local', play):
+            client_module.run_client_test()
+            how['outcome'] = Outcome(CANCELLED, None, None, 4, None, None)
+            client_module.run_client_test()
+        self.assertEqual([(game.mode, game.clients, wait, game.printed) for game, wait in made],
+                         [('test', [0, 1], True, [[1, 0]]), ('test', [0, 1], True, [])])
+        ran = []
+        with patched(client_module, 'run_client_test', lambda: ran.append(True)):
+            main_game.run()
+        self.assertEqual(ran, [True])
+
+
+class TheTierOfTheGame(unittest.TestCase):
+    """``Game.give_tier`` deals the tier through ``session.match.deal_tier`` since batch 4c: the rule is the one it
+    always had, and a game whose tier is named draws no random number before the teams."""
+
+    def test_the_tier_is_that_of_a_named_preset_then_the_one_chosen_then_one_drawn(self):
+        class Seat(object):
+            def __init__(self, named=None, chosen=None):
+                self.named, self.chosen, self.team_tier = named, chosen, None
+
+            def team_tiers(self):
+                return self.named, self.chosen
+
+        seats = [Seat(chosen='uu'), Seat(named='ou')]
+        self.assertEqual((match.deal_tier(seats), [seat.team_tier for seat in seats]), ('ou', ['ou', 'ou']))
+        seats = [Seat(named='no-such-tier'), Seat(chosen='ubers')]
+        self.assertEqual((match.deal_tier(seats), [seat.team_tier for seat in seats]), ('ubers', ['ubers', 'ubers']))
+        with patched(random, 'choice', lambda tiers: list(tiers)[-1]):
+            seats = [Seat(chosen='no-such-tier'), Seat()]
+            self.assertEqual((match.deal_tier(seats), [seat.team_tier for seat in seats]), ('uu', ['uu', 'uu']))
+
+    def test_nothing_is_drawn_for_a_game_whose_tier_is_named(self):
+        """The seats of the records name theirs; a person's names it by a preset or by the tier chosen in the dialog: one
+        random number drawn there would move the engine's stream and no record could be replayed."""
+        def drawn(tiers):
+            raise AssertionError('a tier was drawn')
+
+        for choice, want in ((team_choice('preset', preset=300), 'ubers'), (team_choice('random', tier='uu'), 'uu'),
+                             (team_choice('text', text=FODDER, tier='ou'), 'ou')):
+            game = make_quietly()
+            game.players[1].apply_team_choice(choice)
+            with patched(random, 'choice', drawn):
+                game.give_tier()
+            self.assertEqual((game.match_tier, game.players[0].team_tier, game.players[1].team_tier), (want,) * 3, choice)
+        game = make_quietly()
+        with pin_random_tier(other_than=None):            # nothing asked for: the draw decides
+            game.give_tier()
+        self.assertEqual((game.match_tier, game.players[0].team_tier, game.players[1].team_tier), ('ou',) * 3)
+
+
+def team_choice(mode, text=None, preset=None, tier=None):
+    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``main/team_selection.py`` imports Qt: these
+    tests do not)."""
+    return types.SimpleNamespace(mode=mode, showdown_text=text, preset_id=preset, tier=tier)
+
+
+def make_quietly():
+    """A battle against the random computer, made with its prints sent to /dev/null."""
+    with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
+        return main_game.Game(mode='1p', ai_level='random')
 
 
 if __name__ == '__main__':

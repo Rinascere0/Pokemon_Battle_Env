@@ -37,10 +37,13 @@ MODULE_RANDOM = random                      # the module every engine module imp
 # the tier and the opponent of a game are drawn) or the player's own (a built-in AI picks a move)
 MODULE_DRAWS = {
     'main/pokemon.py': ('__init__',),
-    'main/game.py': ('genius_style', 'give_tier'),
+    'main/game.py': ('genius_style',),
     'main/player.py': ('gen_action', 'gen_switch', 'gen_move'),
+    'session/match.py': ('deal_tier',),           # the tier of a game, drawn there since stage 4c of the refactor
 }
-ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/game.py', 'main/player.py')
+# the engine's files, and where the tier of a game is dealt (a draw before a battle exists, on purpose)
+ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/game.py', 'main/player.py',
+                'session/match.py')
 DRAW = ('choice', 'choices', 'randint', 'uniform', 'random', 'sample', 'shuffle', 'randrange')
 
 

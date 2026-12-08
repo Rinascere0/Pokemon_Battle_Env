@@ -6,7 +6,8 @@
     python tools/wire.py verify  <record.jsonl.gz> [--timeout 300] [--log FILE]
     python tools/wire.py compare <a.jsonl.gz> <b.jsonl.gz | a record of ui>
 
-The ``ui`` record is made by the threaded game without a server: every message it would send is kept, by seat
+The ``ui`` record is made by the game on this machine without a server (the session's since batch 4c of the
+refactor; the threaded game before): every message it would send is kept, by seat
 (``_MessageSink``), and a client that comes back is cut out of its stream by hand.  Here the same samples -- the
 same teams, seeds and actions -- go the whole way:
 
@@ -223,6 +224,29 @@ def _count(game, arrived):
         return out
 
     game.send = send
+
+
+def _count_sessioned(arrived):
+    """``_count`` for a battle the page plays against the computer since batch 4c of the refactor: a session plays
+    it (``session/match.py`` through ``LocalBattle``), and what a seat hands in is counted, by seat, as the session
+    takes it (``Mailbox.answer`` for a person's seat, ``Computer.answer`` for a computer's) -- the list is kept
+    for every game of the recording, and zeroed in place."""
+    from session.agents import Computer
+    from session.human import Mailbox
+    take, decide = Mailbox.answer, Computer.answer
+
+    def answer(self, seat, request_id, action):      # a person's seat: what its client handed in was taken
+        taken = take(self, seat, request_id, action)
+        if taken:
+            arrived[seat] += 1               # a switch inside the turn counts too: the record counts every ask
+        return taken
+
+    def decided(self, request):                     # a computer's seat: it answered where it was asked
+        action = decide(self, request)
+        if action is not None:
+            arrived[self.player.pid] += 1
+        return action
+    return [patch.object(Mailbox, 'answer', answer), patch.object(Computer, 'answer', decided)]
 
 
 def _open(own, arrived, pid, index):
@@ -713,12 +737,11 @@ def _pve_factory(real_game, current, animate):
     """What ``main/web_server.py`` makes its battles with, for a recording; with ``animate`` the battle is not
     kept waiting for a beat to be shown (``BattleLog._wait``: timing alone, no message depends on it)."""
     def make_game(*args, **kwargs):
-        current['arrived'] = [0, 0]            # before the game builds its seats: the computer's keeps this list
+        current['arrived'][:] = [0, 0]        # in place: the computer's seat and the count of the session keep it
         game = real_game(*args, **kwargs)
         game.log.set_latency(0)
         if animate:
             game.log._wait = lambda beats, seconds: None
-        _count(game, current['arrived'])
         current['game'] = game
         current['games'].append(game)
         return game
@@ -745,7 +768,7 @@ def _pve(sample, plans, animate, limit, stall):
     import main.web_server as web_server
     from tools.standins import WsClient
 
-    current = {'games': []}
+    current = {'games': [], 'arrived': [0, 0]}    # what the seats handed in, by seat: kept for every game
     computer, page_stream = Stream(), Stream()
     before = set(threading.enumerate())      # the threads the sample starts are told by not being among these
     web = web_server.WebServer('127.0.0.1', 0, game_host=None)
@@ -759,7 +782,7 @@ def _pve(sample, plans, animate, limit, stall):
 
     patchers = [patch.object(web_server, 'Game', _pve_factory(real_game, current, animate)),
                 patch.object(game_mod, 'build_ai', build),
-                patch.object(web_server, '_Sink', lambda: _Ear(computer))]
+                patch.object(web_server, '_Sink', lambda: _Ear(computer))] + _count_sessioned(current['arrived'])
     page = None
     try:
         for patcher in patchers:

@@ -10,6 +10,8 @@ from main import beats
 from main import client_ui
 from main.client_ui import Client_UI
 from main.game import Game
+from session.match import play as play_local
+from session.session import DECIDED, SURRENDER
 
 LOG, STATE = 0, 1
 
@@ -135,8 +137,11 @@ class Client(QObject):
         self._watch_game()                        # what was asked holds for every battle that follows
         if team_choice is not None:
             self.apply_team_choice_to_player(team_choice)
-        game.start()
-        game.ui_init(self.uid)
+        # The session plays it (session/session.py): the computer's seat answers where it is asked, this
+        # client's answers through ``send_action``, and what the game tells a seat goes to the client of that
+        # seat.  It ends the battle itself should the engine raise (the window used to wait for ever,
+        # PENDING_ISSUES 73).
+        play_local(game)
         if rematch:
             self.signals.status_updated.emit('New battle started.')
 
@@ -170,8 +175,16 @@ class Client(QObject):
         self.send_message(f'__REMATCH__|TEAM|{tw}')
         self.signals.status_updated.emit('Waiting for opponent…')
 
+    def _session(self):
+        """The session that plays this client's local battle (``session/match.py``), None for any other."""
+        game = self.game
+        return getattr(game, 'session', None) if game is not None else None
+
     def request_surrender(self):
-        if self.game:
+        session = self._session()
+        if session is not None:                 # handed to the session: seen to where it looks next
+            session.surrender(self.uid)
+        elif self.game:
             self.game.request_surrender(self.uid)
         elif self.socket.state() == QTcpSocket.ConnectedState:
             self.send_message('__SURRENDER__')
@@ -186,8 +199,11 @@ class Client(QObject):
     # send action to server, activated by ui signal
     def send_action(self,action_type,item):
         action = {'type':action_type,'item':item}
+        session = self._session()
+        if session is not None:                 # a battle on this machine: this seat's answer to the request
+            session.agents[self.uid].answer(action)   # it is asked now, and to no other (session/human.py)
         # offline
-        if self.game:
+        elif self.game:
             self.game.send_action(self.uid,action)
         # online
         else:
@@ -196,14 +212,16 @@ class Client(QObject):
 
 
 def run_client_test():
+    """The terminal's AI against AI (the menu's 0): printed as each game goes, played by a session on this
+    thread until the games are over.  The record of the games is printed at the end as the thread of the battle
+    printed it; the lines that thread wrote of its own (what each seat handed in) are not: the session writes
+    none."""
     game = Game(mode='test')
-    game.start()
-    # add client0
-    client0 = Client(0)
-    # add client1
-    client1 = Client(1)
-    game.set_client(client0)
-    game.set_client(client1)
+    game.set_client(Client(0))
+    game.set_client(Client(1))
+    session = play_local(game, wait=True)
+    if session.outcome is not None and session.outcome.kind in (DECIDED, SURRENDER):
+        game.env.outlet(session.win_loss)
 
 def run_client_1p():
     app = QApplication(sys.argv)
@@ -226,7 +244,7 @@ def run_client_2p():
     client1 = Client(1)
     game.set_client(client0)
     game.set_client(client1)
-    game.start()
+    play_local(game)                           # it waits for both teams; stopped by ``shutdown_and_join``
     # two humans: each window asks for its player's team; there is no computer
     # opponent to set up.  The game is of the tier the first player chose, so the
     # second sets up in that tier.

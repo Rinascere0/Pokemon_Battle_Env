@@ -7,7 +7,9 @@ battle up, a cancel -- and the session reads it on its own, in the order it arri
 An answer counts for the request it names and for nothing else.  A person's client hands the number of the ask it is
 answering in with the click (``Person.asked`` when the seat is told), so a late answer (to the ask before), a second
 answer to one ask, and a click while the seat is asked for nothing are neither taken nor kept for the next ask.  The
-window of today keeps an action set before the ask for the next ask (``myPlayer._wait_for_action``, PENDING_ISSUES 95).
+window of a game that still runs ``Game.mainloop`` keeps an action set before the ask for the next ask
+(``myPlayer._wait_for_action``, PENDING_ISSUES 95: a server's online games until batch 4d of the refactor; the battles
+on this machine hand their answers in here since batch 4c).
 """
 import collections
 import threading

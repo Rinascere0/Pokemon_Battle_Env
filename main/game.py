@@ -12,7 +12,6 @@ from engine.project import project
 from engine.turn import IN_TURN, TURN, TurnFlow
 from engine.events import emit
 from lib.functions import *
-from lib.read_team import TIERS
 from ai.genius_ai.temperament import LEAGUE, STYLES
 
 from threading import Lock, Thread
@@ -105,6 +104,7 @@ class Game:
 
         self.client = []
         self.server = None
+        self.session = None             # a local game played by a session (session/match.py); None while mainloop drives
         self.surrender_requested_uid = None
         # change to your own player class!
         if mode == '2p':
@@ -265,8 +265,18 @@ class Game:
             self.server.remove_game(self.game_id)
 
     def shutdown_and_join(self, timeout=5.0):
-        """Stop battle threads and wait for the game mainloop to exit (e.g. on GUI close)."""
+        """Stop the battle and wait for the game to be over (e.g. on GUI close).
+
+        The game is ended from outside first (``force_end``), whoever drives it: the seats are told that it is
+        over at once and nothing more is sent.  A local game played by a session (``session/match.py``) is then
+        cancelled -- the session's thread winds it up where it looks next -- and waited for; one driven by
+        ``mainloop`` waits for that thread to return."""
         self.force_end()
+        session = self.session
+        if session is not None:
+            session.cancel()
+            session.join(timeout)
+            return
         t = getattr(self, 'thread', None)
         if t is not None and t.is_alive():
             t.join(timeout=timeout)
@@ -441,14 +451,10 @@ class Game:
 
         The tier is that of a team a player plays by its preset number (that team cannot
         change), else the tier a player chose for its random team, else one drawn at random.
+        The rule is ``session.match.deal_tier``'s, where a session asks for it too.
         """
-        asked = [player.team_tiers() for player in self.players]
-        tier = (next((named for named, _ in asked if named in TIERS), None)
-                or next((chosen for _, chosen in asked if chosen in TIERS), None)
-                or random.choice(TIERS))
-        self.match_tier = tier
-        for player in self.players:
-            player.team_tier = tier
+        from session.match import deal_tier            # here, not above: the session imports this module
+        self.match_tier = deal_tier(self.players)
 
     def mainloop(self):
         self.env.outlet(self.players)
@@ -515,8 +521,10 @@ class Game:
 
 
 def run():
-    game = Game()
-    game.start()
+    """A battle of the computer against the computer, printed in the terminal: the menu's 0 (``main.client.
+    run_client_test``), played by a session on this thread; it returns when the games are over."""
+    from main.client import run_client_test             # here, not above: main.client imports this module
+    run_client_test()
 
 
 if __name__ == '__main__':
