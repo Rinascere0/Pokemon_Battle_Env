@@ -35,7 +35,8 @@ the thread; the end is wound up once: the outcome is kept, and the subscribers a
     session.join(10)
     session.outcome, session.outcomes, session.win_loss
 
-Nothing uses the session yet (stage 4 of the refactor, batch 4b).
+The battles on this machine are played by it since batch 4c of the refactor (``session/match.py``: the desktop window,
+the page and the terminal); a server's online games still by ``Game.mainloop`` until batch 4d.
 """
 import threading
 import traceback
@@ -114,6 +115,7 @@ class Session(object):
         self._on = False                    # a battle is on: its teams are dealt and its log reset
         self._outcome = None
         self._thread, self._state = None, 'new'         # new, running, done
+        self._over = threading.Event()                  # set once the session is over and its end is wound up
         self._lock = threading.Lock()
         game.mode = OFFLINE
         game.client = [_Receiver(self, 0), _Receiver(self, 1)]
@@ -150,14 +152,15 @@ class Session(object):
         self._play()
 
     def join(self, timeout=None):
-        """Wait for the session's end.  True when it has ended, False when ``timeout`` ran out first."""
-        thread = self._thread
-        if thread is None:
+        """Wait for the session's end -- that being when its end is wound up, whoever's thread played it (``start`` or
+        ``run``), not when that thread is gone -- and say whether it has ended (``False``: ``timeout`` ran out first).
+        From the thread that plays it (``run``) nothing can be waited for: ended or not as it is, so that
+        ``Game.shutdown_and_join`` closes such a game too (the terminal's, batch 4c of the refactor)."""
+        if self._thread is None:
             return True
-        if thread is threading.current_thread():
-            raise RuntimeError('a session does not join itself')
-        thread.join(timeout)
-        return not thread.is_alive()
+        if self._thread is threading.current_thread():
+            return not self.running
+        return self._over.wait(timeout)
 
     @property
     def running(self):
@@ -208,9 +211,12 @@ class Session(object):
         except Exception as exc:
             self._crashed(exc)
         finally:
-            self._finish()
-            with self._lock:
-                self._state = 'done'
+            try:
+                self._finish()
+                with self._lock:
+                    self._state = 'done'
+            finally:
+                self._over.set()                       # whoever waits with ``join`` wakes, however this ended
 
     def _game(self):
         """One game, from the teams to the end: how it ended.  What ``Game.mainloop`` does for one of its games, with
@@ -237,6 +243,14 @@ class Session(object):
             request = battle.pending
             if request is None:                            # a round just ended: the session looks before the next opens
                 if battle.done:
+                    # A side lost.  Nothing is counted when the game was ended from outside while the step that
+                    # decided it was played (``Game.force_end`` from another thread: a window that closed then) or a
+                    # cancel was asked for meanwhile: as ``Game.mainloop`` counts no game it did not play to its end.
+                    if game.ended_from_outside():
+                        self._wind_up(Outcome(CANCELLED, None, None, game.Round, None, None))
+                        return CANCELLED
+                    if self._look():
+                        return self.outcomes[-1].kind
                     self._decided()
                     return DECIDED
                 if self._look():
@@ -370,8 +384,8 @@ class Session(object):
     def _crashed(self, exc):
         """The engine (or a seat, or a subscriber) raised in the game: the game is a crash.  The traceback goes where
         Python prints that of a thread that died (stderr) and the exception stays with the outcome; the seats are told
-        the game is over, as a page's battle does (``LocalBattle._watch``) and a desktop's does not (PENDING_ISSUES
-        73); nothing is counted."""
+        the game is over (``_finish`` ends the game) -- for the desktop window too since batch 4c of the refactor,
+        where the thread of the battle used to die and tell it nothing (PENDING_ISSUES 73); nothing is counted."""
         traceback.print_exc()
         self._wind_up(Outcome(CRASH, None, None, self.game.Round, None, exc))
 

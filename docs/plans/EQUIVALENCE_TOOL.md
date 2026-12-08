@@ -1,6 +1,6 @@
 # 等价比对工具：`tools/equivalence.py`
 
-> 状态：已实现，72 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`；阶段 4 用的引擎、竞技场和策略 AI 的基线按 `07a424a` 录在仓库外（5.4 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-08
+> 状态：已实现，72 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`；阶段 4 用的引擎、竞技场和策略 AI 的基线按 `07a424a` 录在仓库外（5.4 节）；`ui` 子命令和 `/ws/pve` 的记录自重构阶段 4c（2026-12-08）起由会话驱动，对线程版录下的基线逐条相同（5.5 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-08
 > 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。2026-12-02 起项目只用 Python 3.12（记录在方案 7.3 节）：工具读依赖版本的办法从 `pkg_resources` 换成了标准库的 `importlib.metadata`，因为 Python 3.12 的虚拟环境里默认没有 setuptools，旧办法会把每个依赖都记成没有装。
 > 工具不改引擎：只读它的状态，在日志对象上挂一个出口，在线程版对局里用按脚本行动的座位顶替客户端。按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 是 L2。
 
@@ -17,7 +17,7 @@
 
 - `--driver env`（默认）：`BattleEnv`，采集和训练环境打对局的方式。
 - `--driver arena`：`ai.arena.SyncGame`，竞技场和联赛的方式。竞技场没有按动作重演的办法，整局再打一遍，连它报告的东西（日志、统计、谁赢、为什么没赢完）一起比。
-- `ui`：线程版对局（`Game.mainloop`）发给客户端的每条消息、客户端交出的每个动作。`ui --animate`：座位开着动画收到的那些（带着节拍）。
+- `ui`：本地的对局发给客户端的每条消息、客户端交出的每个动作——2026-12-08 重构阶段 4c 起由会话驱动（`play_sessioned`），线程版对局（`Game.mainloop`）是它的对照，到 4e 删；基线是线程版录的，没有重录（5.5 节）。`ui --animate`：座位开着动画收到的那些（带着节拍）。
 - `bench`：性能的几个数。
 
 两个界面各显示什么（`tools/ui_dump.py`）和服务器放到线上的消息（`tools/wire.py`）不在这一份里，是 `tools/` 里另外的脚本，和 `ui` 用同一批样本（第 5 节）。
@@ -107,7 +107,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 ## 5. 界面样本、两个界面的对账和线上的记录
 
-`tests/equivalence_ui_samples.json` 定了 9 个样本。每个样本是一到两局固定场景，由线程版对局（`Game.mainloop` 在自己的线程里，每个座位一个线程）照 `BattleEnv` 取得的动作打出来。座位是照脚本行动的客户端：每来一个信号就把状态作为消息发给自己的座位（和 `UI_Player.signal` 一样），每个座位收到什么、交出什么，按先后记下来。
+`tests/equivalence_ui_samples.json` 定了 9 个样本。每个样本是一到两局固定场景，由对局照 `BattleEnv` 取得的动作打出来：录基线时是线程版对局（`Game.mainloop` 在自己的线程里，每个座位一个线程），重构阶段 4c（2026-12-08）起是会话驱动的对局（`play_sessioned`：座位是照脚本行动的 `Player`，会话把它当作人的座位，它的客户端从一条线程上经会话交卷；线程版仍是对照，`play_ui_sample(…, sessioned=False)`，5.5 节）。座位是照脚本行动的客户端：每来一个信号就把状态作为消息发给自己的座位（和 `UI_Player.signal` 一样），每个座位收到什么、交出什么，按先后记下来。
 
 | 样本 | 给界面看的 |
 |---|---|
@@ -127,7 +127,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 
 `ui --corpus` 为每个样本的每个座位写一个文件（`<样本>.seat<N>.jsonl.gz`），每行一件事，状态全是完整的：`{"msg": {state, log, action_required[, beat]}}`、`{"sent": {"type", "item"}}`、`{"forfeit": true}`、`{"rematch": true}`、`{"offline": true}`。这是驱动界面用的。
 
-**`verify` 一个界面记录**：每个样本重打，比每个决策点（这是线程版对 `BattleEnv` 的对照：样本只在两边打出同一场时才录得出来）和每条消息。消息是按座位、按先后的，内容逐字段比，路径给到 `$.streams[1][12][1].state.my_team.pkms[0].hp`。
+**`verify` 一个界面记录**：每个样本重打，比每个决策点（这是对局驱动（先是线程版，4c 起是会话）对 `BattleEnv` 的对照：样本只在两边打出同一场时才录得出来）和每条消息。消息是按座位、按先后的，内容逐字段比，路径给到 `$.streams[1][12][1].state.my_team.pkms[0].hp`。
 
 ### 5.1 两个界面的对账：`tools/ui_dump.py`
 
@@ -233,6 +233,12 @@ python tools/equivalence.py bench --out <目录>/performance.json
     python tools/equivalence.py verify $B/engine/random.jsonl.gz --workers 8
     python tools/equivalence.py verify $B/ai/smart.jsonl.gz --workers 8
     python tools/equivalence.py verify $B/ai/smart.jsonl.gz --mode engine --workers 8
+
+### 5.5 重构阶段 4c：`ui` 和 `/ws/pve` 的记录改由会话驱动（2026-12-08）
+
+本地的对局改由会话（`session/`）驱动之后（[`STAGE4_SESSION.md`](STAGE4_SESSION.md) 4c 一节），`ui` 子命令打样本的办法换了，样本、队伍、种子和动作都没有换：4b 的夹具 `tests/session_game.py` 挪了进来，是 `play_sessioned`（一个会话连打几局，座位是照脚本行动的，客户端从各自的线程上经会话交卷，到达的次序照记录）和 `play_sample`；`play_ui_sample(…, sessioned=False)` 还是线程版对局，留给对照的用例到 4e。`tools/wire.py` 录 `/ws/pve` 时，交卷改为在会话收下的那一刻数（`Mailbox.answer`、`Computer.answer`）。
+
+基线没有重录（还是 `158a40f` 上线程版录的那一份，5.3 节）：会话驱动的树上 `ui` 不开动画、开动画各 9 same, 0 differ；`/ws/pve` 的记录重录 7 same, 0 differ，开着动画 7 same, 0 differ；联机那一份 9 same, 0 differ（作对照）。两个界面的 dump 没有重跑：窗口和页面没有改，dump 喂的是录好的消息流，不经过对局驱动。
 
 ## 6. 基线：放在哪里，里面有什么（`9bd1b52`）
 

@@ -1519,8 +1519,8 @@ class OpponentLevelTests(unittest.TestCase):
 
 
 class LocalBattleTests(unittest.TestCase):
-    """``Client.start_local_battle`` with a real (threaded) game: the first battle and
-    a rematch both come from the chosen team and opponent level."""
+    """``Client.start_local_battle`` with a real game -- played by a session since stage 4c of the refactor
+    (``session/match.py``): the first battle and a rematch both come from the chosen team and opponent level."""
 
     @classmethod
     def setUpClass(cls):
@@ -1533,8 +1533,7 @@ class LocalBattleTests(unittest.TestCase):
 
     @staticmethod
     def once_teams_are_loaded(game, timeout=10.0):
-        """Wait for the game's thread to give both seats their team.  Ending a game
-        before that raises inside the engine's own loop (see the tests of that fix)."""
+        """Wait for both seats to be given their team: the tests look at them."""
         deadline = time.time() + timeout
         while time.time() < deadline:
             if all(len(getattr(p, 'pkms', [])) == 6 for p in game.players):
@@ -1666,7 +1665,8 @@ class LocalBattleTests(unittest.TestCase):
         client.start_local_battle(loadable_team(), 'alpha', rematch=True)
         self.once_teams_are_loaded(client.game)
         self.assertTrue(old.end)
-        self.assertFalse(old.thread.is_alive())
+        self.assertFalse(old.session.running)         # played by a session: it has wound up
+        self.assertTrue(old.session.join(0))
         self.assertIsNot(client.game, old)
         self.assertIs(type(client.game.players[0]), AlphaPlayer)
 
@@ -1676,6 +1676,48 @@ class LocalBattleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.start_local_battle(loadable_team(), 'wizard')
         self.assertIsNone(client.game)
+
+    def once(self, condition, timeout=10.0, what='it did not happen in time'):
+        """Wait for ``condition`` to come true; the test fails saying ``what`` when it does not."""
+        deadline = time.time() + timeout
+        while time.time() < deadline and not condition():
+            time.sleep(0.01)
+        self.assertTrue(condition(), what)
+
+    def test_a_click_is_the_answer_to_the_ask_that_is_on_and_a_second_click_counts_for_nothing(self):
+        """The window's click (``Client.send_action``) is this seat's answer to the request it is asked now, through
+        the session that plays the battle since stage 4c of the refactor: taken once.  A second click on the same ask
+        is neither taken nor kept for the next ask -- the battle waits for a click there --, and the first click is
+        what is played."""
+        from lib.const import ActionType
+        from session.session import Session
+        client = self.client()
+        handed = []
+        submit = Session.submit
+
+        def recording(session, seat, request_id, action):
+            taken = submit(session, seat, request_id, action)
+            handed.append((request_id, action['item'], taken))
+            return taken
+
+        with patch.object(Session, 'submit', recording), contextlib.redirect_stdout(io.StringIO()):
+            client.start_local_battle(loadable_team(), 'random')
+            game = client.game
+            game.log.set_latency(0)
+            session = game.session
+            self.once(lambda: session.request_of(1) == 1, what='the person was not asked for the lead')
+            client.send_action(ActionType.Switch, 1)
+            client.send_action(ActionType.Switch, 2)
+            self.assertEqual(handed, [(1, 1, True), (1, 2, False)])
+            self.once(lambda: session.request_of(1) == 2, what='the person was not asked for a move')
+            time.sleep(0.3)
+            self.assertEqual((session.request_of(1), game.Round, handed[2:], game.players[1].pivot), (2, 1, [], 1))
+            client.send_action(ActionType.Common, 0)
+            self.assertEqual(handed[2:], [(2, 0, True)])
+            self.once(lambda: session.request_of(1) not in (None, 2), timeout=30, what='the battle did not go on')
+            client.request_surrender()
+            self.assertTrue(session.join(10))
+        self.assertEqual((session.outcome.kind, session.outcome.by), ('surrender', 1))
 
     @staticmethod
     @quiet

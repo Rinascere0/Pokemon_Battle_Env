@@ -66,6 +66,8 @@ from lib.read_team import (
 )
 from main import beats
 from main.game import AI_LEVELS, Game
+from session.match import play as play_local
+from session.session import CRASH
 from main.team_browser import TAGS, load_presets
 from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
 from main.team_preview import (
@@ -690,7 +692,7 @@ class LocalBattle(object):
                 action_type, item = message.get('type'), message.get('item')
                 if (_is_int(action_type) and _is_int(item) and 0 <= action_type <= 4
                         and 0 <= item <= 5 and self.game is not None):
-                    self.game.send_action(self.uid, {'type': action_type, 'item': item})
+                    self.answer(action_type, item)
             elif kind == 'surrender':
                 self.request_surrender()
 
@@ -719,14 +721,11 @@ class LocalBattle(object):
         game.set_client(self)
         self.apply_team_choice_to_player(team_choice)
         self._watch_game(game)               # what the page asked for before: it holds for every battle
-        game.start()
-        game.ui_init(self.uid)
-        # The desktop window waits for ever when the battle's thread dies on an engine
-        # error (PENDING_ISSUES 73).  Here that would leave the seat's two threads and
-        # this object behind for as long as the page stays open, so the battle is ended.
-        watcher = threading.Thread(target=self._watch, args=(game,), name='web-pve-watch')
-        watcher.daemon = True
-        watcher.start()
+        # The session plays it (session/session.py): the computer's seat answers where it is asked, the page's
+        # answers come in through ``answer``, and what the game tells a seat goes to the client of that seat.
+        # It ends the battle itself should the engine raise: the page is told that it is over (the desktop
+        # window used to wait for ever, PENDING_ISSUES 73), and in words when it ended before it began.
+        play_local(game, ended=[None, self._ended])
 
     def apply_team_choice_to_player(self, choice):
         if self.game is None or self.uid >= len(self.game.players):
@@ -734,6 +733,12 @@ class LocalBattle(object):
         player = self.game.players[self.uid]
         if hasattr(player, 'apply_team_choice'):
             player.apply_team_choice(choice)
+
+    def answer(self, action_type, item):
+        """The page chose a move or a Pokémon to come in: this seat's answer to the request it is asked now, and
+        to no other (``session/human.py``), as the desktop window's click is."""
+        session = self.game.session
+        session.agents[self.uid].answer({'type': action_type, 'item': item})
 
     def watch(self, on):
         """The page animates the battle from now on (``on``) or takes it event by event again.  It holds
@@ -754,7 +759,7 @@ class LocalBattle(object):
 
     def request_surrender(self):
         if self.game is not None:
-            self.game.request_surrender(self.uid)
+            self.game.session.surrender(self.uid)      # handed to the session: seen to where it looks next
 
     def close(self):
         """The page went away: stop its battle (``Client_UI._shutdown_battle_environment``)."""
@@ -762,19 +767,13 @@ class LocalBattle(object):
         if game is not None:
             game.shutdown_and_join()
 
-    def _watch(self, game):
-        thread = getattr(game, 'thread', None)
-        if thread is None:
-            return
-        thread.join()
-        try:
-            if not game.end:
-                game.force_end()                # tells the page "Battle ended" (Signal.End)
-                if not all(player.pkms for player in game.players):
-                    # no team, no state to send: the page would wait for the first one for ever
-                    self._status('The battle ended before it started.')
-        except Exception:
-            pass
+    def _ended(self, outcome):
+        """The session is over (``Outcome`` of the game that ended last).  A battle the engine's error ended before
+        the teams were there sends the page no state to show -- a seat is told nothing before it has a team -- so
+        it is told in words."""
+        game = self.game
+        if outcome.kind == CRASH and game is not None and not all(player.pkms for player in game.players):
+            self._status('The battle ended before it started.')
 
     def _status(self, text):
         self._ws.send_json({'kind': 'status', 'text': text})

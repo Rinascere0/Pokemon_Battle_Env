@@ -1030,7 +1030,7 @@ class PveChannelTests(unittest.TestCase):
         self.assertEqual(len(self.battles), 1)
         battle = self.battles[0]
         self.assertTrue(battle.game.end)
-        self.assertTrue(_until(lambda: not battle.game.thread.is_alive(), 10))   # told the page, then gone
+        self.assertTrue(_until(lambda: not battle.game.session.running, 10))   # told the page, then wound up
         # Rematch plays the same seats again, as the window's Rematch does
         old = battle.game
         self._start(client, rematch=True)
@@ -1045,7 +1045,7 @@ class PveChannelTests(unittest.TestCase):
         self.assertEqual(self.web.pve_open, 1)
         client.close()
         # stopped with the page: its place is given back by the thread that served it, once the
-        # battle's thread has ended (so a moment after that thread is gone on a busy machine)
+        # battle is wound up (so a moment after that on a busy machine)
         self.assertTrue(_until(lambda: self.web.pve_open == 0, 20))
         self.assertIsNone(battle.game)
 
@@ -1124,11 +1124,11 @@ class PveChannelTests(unittest.TestCase):
         with _quiet():
             self._lead(client)
             battle = self.battles[-1]
-            thread = battle.game.thread
-            self.assertTrue(thread.is_alive())
+            session = battle.game.session             # what plays the battle since stage 4c (session/match.py)
+            self.assertTrue(session.running)
             client.close()
-            self.assertTrue(_until(lambda: not thread.is_alive(), 20))
-        self.assertFalse(thread.is_alive())
+            self.assertTrue(_until(lambda: not session.running, 20))
+        self.assertFalse(session.running)
         self.assertIsNone(battle.game)
         # ... and the thread that served the page gives the page's place back after that join: on
         # a busy machine that is a moment after the battle's thread has ended
@@ -1207,9 +1207,10 @@ class PveChannelTests(unittest.TestCase):
         battle = self.battles[0]
         self.assertTrue(_until(lambda: battle.game is None, 20))
 
-    def test_a_battle_whose_thread_dies_is_ended(self):
-        # PENDING_ISSUES 73: the window waits for ever when the engine's thread dies; the page
-        # is told that the battle ended
+    def test_a_battle_whose_engine_fails_is_ended(self):
+        # PENDING_ISSUES 73, the page's half: the engine's failing is caught and the page is
+        # told that the battle ended (the session does it since stage 4c of the refactor, and
+        # the desktop window gets the same)
         class Dying(Game):
             def send_log(self, log):
                 if self.Round >= 2:
@@ -1217,7 +1218,7 @@ class PveChannelTests(unittest.TestCase):
                 Game.send_log(self, log)
 
         class DeadOnArrival(Game):
-            def mainloop(self):
+            def give_tier(self):                       # where the session first touches the game
                 raise RuntimeError('the engine failed')
 
         client = self.page()
@@ -1230,7 +1231,7 @@ class PveChannelTests(unittest.TestCase):
         self.assertGreaterEqual(got[-1]['state']['round'], 2)
         battle = self.battles[-1]
         self.assertTrue(battle.game.end)
-        self.assertTrue(_until(lambda: not battle.game.thread.is_alive(), 10))
+        self.assertTrue(_until(lambda: not battle.game.session.running, 10))
         client.close()
         # dead before the teams were there: no state could be sent, so it is said in words
         client = self.page()
