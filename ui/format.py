@@ -376,3 +376,18 @@ def pkm_to_tip(pkm):
             tip += 'VStatus: ' + ', '.join(vstatus) + '\n'
 
     return tip[:-1]
+
+
+def move_to_tip(move):
+    """The hover text of a move button from the move's row in ``data/moves.py``: its type, its category, its base
+    power where it has one, its accuracy and, where the data has it, its description.  The page's is ``moveToTip``
+    in ``web/format.js`` (``tests/test_web_client_js.py`` runs both on every move)."""
+    s = ''
+    s += 'Type: ' + move['type'] + '\n'
+    s += 'Category: ' + move['category'] + '\n'
+    if move['category'] != 'Status':
+        s += 'BasePower: ' + str(move['basePower']) + '\n'
+    s += 'Accuracy: ' + str(move['accuracy']) + '\n'
+    if 'desc' in move:
+        s += 'Desc: ' + move['desc']
+    return s

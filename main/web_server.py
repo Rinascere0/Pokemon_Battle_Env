@@ -1172,7 +1172,7 @@ class WebServer(object):
             return self._fx
 
     def moves(self):
-        """``data/moves.py`` as the tooltips read it (``Client_UI.update``, ``move_to_tip``):
+        """``data/moves.py`` as the tooltips read it (``ui/presenter.py``, ``ui.format.move_to_tip``):
         only the fields they show, and numbers as ``str()`` writes them ("True" for a
         move that cannot miss)."""
         with self._lock:

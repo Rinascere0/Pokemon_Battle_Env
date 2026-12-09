@@ -10,26 +10,15 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from lib.functions import item_to_key, move_to_key, pkm_to_key
+from lib.functions import item_to_key
 from main import setup_theme
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
 from ui import fx_plan
 from ui.battle_widgets import Frame, WINDOW
 from ui.fx_player import Player
-from ui.format import (
-    _pivot_field_caption_parts,
-    _C_PLAIN,
-    _COND_EMPTY_HTML,
-    _esc,
-    _NNBSP,
-    _tokens_html,
-    _tokens_tip,
-    _pivot_tokens,
-    _field_tokens,
-    _side_tokens,
-    _turn_prompt,
-    pkm_to_tip)
+from ui.format import _C_PLAIN, _COND_EMPTY_HTML, _esc, _NNBSP, _tokens_html, _tokens_tip
+from ui.presenter import Presenter
 from ui.styles import (
     _ui_font_family,
     _accent_font_pointsize,
@@ -199,19 +188,19 @@ def _make_field_caption(parent=None):
     return label
 
 
-def _apply_field_caption_label(label, pkm):
-    """Name tag of the Pokémon on the field (no Pokémon, or '', hides it).  The tag is
+def _apply_field_caption_label(label, caption):
+    """Name tag of the Pokémon on the field (no caption, or None, hides it).  The tag is
     a fixed 150px wide with two parts: the Pokémon's name at the left, elided where it does not fit
     beside the other part, and that part -- the gender sign and the level -- at the right, always whole.
-    The tag's tooltip carries the whole text."""
-    if not pkm:
+    The tag's tooltip carries the whole text.  ``caption`` is what the view model says, in its two parts."""
+    if not caption:
         label.setStyleSheet(_field_caption_style_hidden())
         label.setText("")
         label.setToolTip("")
         label._rest.setText("")
         label._rest.setVisible(False)
         return
-    name, suffix = _pivot_field_caption_parts(pkm)
+    name, suffix = caption
     # The visible style also sets the font (heavier than the widget's own), so measure
     # with the style already in place.
     label.setStyleSheet(_field_caption_style_active())
@@ -300,7 +289,6 @@ def _set_switch_slot_text(button, name, hp_line):
     button.setText(shown + '\n' + hp_line)
 
 
-from data.moves import Moves
 from lib.const import *
 
 
@@ -357,9 +345,10 @@ def _set_tokens_label(label, tokens, empty_html='', snug=False):
     label.setToolTip(_tokens_tip(tokens))
 
 
-def _set_pivot_badges(label, pkm, foe=False):
-    """Status / stat stages / volatiles of the Pokémon on the field, or none; ``foe``: the other side's."""
-    _set_tokens_label(label, _pivot_tokens(pkm, foe) if pkm else [], snug=True)
+def _set_pivot_badges(label, tokens):
+    """Status / stat stages / volatiles of the Pokémon on the field -- the tokens as the view model gives
+    them -- or none."""
+    _set_tokens_label(label, tokens or [], snug=True)
 
 class Client_UI(QWidget):
     add_signal = pyqtSignal(dict)
@@ -477,7 +466,7 @@ class Client_UI(QWidget):
 
         self.myPivotMaxHP.setText('')
         self.myPivotPct.setText('')
-        _apply_field_caption_label(self.myPivotCaption, "")
+        _apply_field_caption_label(self.myPivotCaption, None)
         self.myPivot.setToolTip('')
         self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.myPivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
@@ -486,23 +475,18 @@ class Client_UI(QWidget):
         self.foePivot.setToolTip('')
         self.foePivotMaxHP.setText('')
         self.foePivotPct.setText('')
-        _apply_field_caption_label(self.foePivotCaption, "")
+        _apply_field_caption_label(self.foePivotCaption, None)
         self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
 
         self._stop_hp_anim('my')
         self._stop_hp_anim('foe')
-        self._prev_my_field_key = None
-        self._prev_my_field_alive = False
-        self._prev_foe_field_key = None
-        self._prev_foe_field_alive = False
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
-        self._last_my_hp_field_key = None
-        self._last_foe_hp_field_key = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
+        self._presenter.reset_field()        # nothing was on the field at the last message
 
     def on_replay_clicked(self):
         if self._replay_active:
@@ -657,6 +641,7 @@ class Client_UI(QWidget):
         self._battle_aborted = False
         self._last_loser = None
         self._replay_done = False
+        self._presenter.reset()           # another battle: nothing was seen of it yet
         self.action_required = None       # the next battle has not asked for anything yet
         self._reset_battle_field_state()
         self.surrender_button.setEnabled(not self.replay_only)
@@ -843,6 +828,7 @@ class Client_UI(QWidget):
         self._last_loser = None
         self._last_round = None
         self._replay_done = False        # a replay just ended; live state resumes on its next update
+        self._presenter = Presenter(online=online)     # the view models of the messages (ui/presenter.py)
 
         self.action_required = False
         self.fx = None                # the battle animated (ui/fx_player.py): made by init_ui
@@ -961,7 +947,7 @@ class Client_UI(QWidget):
 
         self.myPivotCaption = _make_field_caption(self)
         self.myPivotCaption.setGeometry(*plates['my']['caption'], 150, 18)
-        _apply_field_caption_label(self.myPivotCaption, "")
+        _apply_field_caption_label(self.myPivotCaption, None)
 
         # status / stat stages / volatiles of the Pokémon on the field: a pill one row
         # above its name, hidden while there is nothing to show.
@@ -989,7 +975,7 @@ class Client_UI(QWidget):
 
         self.foePivotCaption = _make_field_caption(self)
         self.foePivotCaption.setGeometry(*plates['foe']['caption'], 150, 18)
-        _apply_field_caption_label(self.foePivotCaption, "")
+        _apply_field_caption_label(self.foePivotCaption, None)
 
         # the foe's row starts above the name; wider than the room to the three buttons of the
         # animations, it grows to the left instead (its anchor and limits: ui/fx_plan.py ANCHORS)
@@ -1106,14 +1092,8 @@ class Client_UI(QWidget):
 
         self._hp_anim_my = None
         self._hp_anim_foe = None
-        self._prev_my_field_key = None
-        self._prev_my_field_alive = False
-        self._prev_foe_field_key = None
-        self._prev_foe_field_alive = False
         self._my_ko_cleared = True
         self._foe_ko_cleared = True
-        self._last_my_hp_field_key = None
-        self._last_foe_hp_field_key = None
         self._my_hp_display_perc = 1.0
         self._foe_hp_display_perc = 1.0
 
@@ -1168,7 +1148,7 @@ class Client_UI(QWidget):
         if self.fx is not None and self.fx.stage is not None:
             self.fx.stage.layout(fx_plan.ZONES[mode])
         for side in ('my', 'foe'):          # the bars are so many pixels of a track that has moved
-            if getattr(self, '_prev_%s_field_key' % side) is not None and getattr(self, '_hp_anim_%s' % side) is None:
+            if self._presenter.on_field(side) is not None and getattr(self, '_hp_anim_%s' % side) is None:
                 self._stop_hp_anim(side, (getattr(self, side + 'PivotMaxHP'), getattr(self, side + 'PivotHP'), side))
 
     def _make_cond_row(self, caption, y):
@@ -1185,51 +1165,10 @@ class Client_UI(QWidget):
         val.setText(_COND_EMPTY_HTML)
         return val
 
-    def _update_conditions(self, state):
-        """Condition panel: field-wide effects, then each side's own."""
-        env = (state or {}).get('env') or {}
-        pkms = ((state or {}).get('my_team') or {}).get('pkms') or []
-        my_pid = pkms[0].get('belong') if pkms else 0
-        sides = env.get('sidecond') or []
-        slots = env.get('slotcond') or []
-        if not (type(my_pid) is int and 0 <= my_pid < len(sides)):
-            my_pid = 0
-        foe_pid = 1 - my_pid
-        _set_tokens_label(self.cond_field, _field_tokens(env), _COND_EMPTY_HTML)
-        _set_tokens_label(
-            self.cond_my,
-            _side_tokens(sides[my_pid] if my_pid < len(sides) else {},
-                         slots[my_pid] if my_pid < len(slots) else None),
-            _COND_EMPTY_HTML)
-        _set_tokens_label(
-            self.cond_foe,
-            _side_tokens(sides[foe_pid] if foe_pid < len(sides) else {},
-                         slots[foe_pid] if foe_pid < len(slots) else None),
-            _COND_EMPTY_HTML)
-
-    def _prompt_phase(self):
-        """Which turn-prompt wording fits the UI right now."""
-        if self._replay_active:
-            return 'replay'
-        if self._replay_done:
-            return 'replay_done'
-        if self._battle_over:
-            loser, mine = self._last_loser, self.client.my_player_name()
-            if loser is None or not mine:
-                return 'over'
-            return 'lost' if loser == mine else 'won'
-        if self._battle_aborted:
-            return 'ended'
-        if self.action_required == Signal.Move:
-            return 'move'
-        if self.action_required in (Signal.Switch, Signal.Switch_in_turn):
-            return 'switch'
-        if self._battle_started:
-            return 'waiting'
-        return 'matchmaking' if self.online else 'idle'
-
     def _refresh_prompt(self):
-        kind, text = _turn_prompt(self._prompt_phase(), self.online, self._last_round)
+        kind, text = self._presenter.prompt(
+            self.action_required, replaying=self._replay_active, replay_done=self._replay_done,
+            me=self.client.my_player_name(), round_no=self._last_round)
         self.prompt_label.setText(text)
         self.prompt_label.setVisible(bool(text))
         # Fonts differ between machines (the Windows one is narrow, a fallback may
@@ -1296,7 +1235,7 @@ class Client_UI(QWidget):
         self.chg_pivot_signal.emit(True, 'none')
         self.myPivotMaxHP.setText('')
         self.myPivotPct.setText('')
-        _apply_field_caption_label(self.myPivotCaption, "")
+        _apply_field_caption_label(self.myPivotCaption, None)
         _set_pivot_badges(self.myPivotBadges, None)
         self.myPivot.setToolTip('')
         self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
@@ -1311,7 +1250,7 @@ class Client_UI(QWidget):
         self.foePivot.setToolTip('')
         self.foePivotMaxHP.setText('')
         self.foePivotPct.setText('')
-        _apply_field_caption_label(self.foePivotCaption, "")
+        _apply_field_caption_label(self.foePivotCaption, None)
         _set_pivot_badges(self.foePivotBadges, None)
         self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
         self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
@@ -1388,91 +1327,67 @@ class Client_UI(QWidget):
             for i, move in enumerate(self.moves):
                 move.setEnabled(self.move_mask[i])
 
-    def update(self, state, action_required=None):
+    def present(self, state, action_required=None):
+        """The view model of a message of the seat (ui/presenter.py): what each control is to show from it.
+        What was asked lasts until the window is told otherwise."""
         if action_required:
             self.action_required = action_required
         else:
             action_required = self.action_required
+        return self._presenter.feed(
+            state, action_required, replay_only=self.replay_only, replaying=self._replay_active,
+            replay_done=self._replay_done, me=self.client.my_player_name())
 
+    def update(self, state, action_required=None):
+        self._last_state = state
+        self.apply(self.present(state, action_required))
+
+    def apply(self, view):
+        """Set a view model onto the controls.  What is the window's own is done here and nothing else: what a
+        message does not say is left as it was (the tooltip of a move button that shows no move), what has to be
+        measured is measured (the name tag, the tokens, the two lines of a switch slot), the pictures are read,
+        and each HP bar walks from where it stands to where the view model says -- a Pokémon that has just
+        fainted keeps its place until its bar has run out (``fainted``, ``changed``)."""
         ro = self.replay_only
 
-        self._last_state = state
-        Round = state['round']
+        Round = view['round']
         self._last_round = Round
         self.round_label.setText('Round ' + str(Round))
 
         # the same field-wide list the condition panel shows, for hovering the badge
-        self.round_label.setToolTip(_tokens_tip(_field_tokens(state['env'])))
-        self._update_conditions(state)
-
-        my_team = state['my_team']
-        my_pkms = my_team['pkms']
-
-        foe_team = state['foe_team']
-        foe_pkms = foe_team['pkms']
-
-        masks = my_team['masks']
-        switch_mask = masks['switch']
-        move_mask = masks['move']
-        mega_mask = masks['mega']
-        z_mask = masks['z']
-
-        def move_to_tip(move):
-            s = ''
-            s += 'Type: ' + move['type'] + '\n'
-            s += 'Category: ' + move['category'] + '\n'
-            if move['category'] != 'Status':
-                s += 'BasePower: ' + str(move['basePower']) + '\n'
-            s += 'Accuracy: ' + str(move['accuracy']) + '\n'
-            if 'desc' in move:
-                s += 'Desc: ' + move['desc']
-            return s
+        self.round_label.setToolTip(view['round_tip'])
+        for row, tokens in zip((self.cond_field, self.cond_my, self.cond_foe), view['cond']):
+            _set_tokens_label(row, tokens, _COND_EMPTY_HTML)
 
         # show pivots
-        pivot = my_pkms[my_team['pivot']]
-        my_idx = my_team['pivot']
-        my_field_key = (my_idx, pivot['name']) if my_idx != -1 else None
-        my_alive_ok = bool(my_field_key and pivot['alive'])
-        if my_field_key != self._prev_my_field_key:
+        my = view['my']
+        my_field_key = my['field']
+        if my['changed']:
             self._my_ko_cleared = False
-        my_faint_edge = (
-            my_field_key
-            and not my_alive_ok
-            and self._prev_my_field_alive
-            and self._prev_my_field_key == my_field_key
-        )
+        my_faint_edge = my['fainted']
         anim_my_running = self._hp_anim_my is not None
         show_my_pivot = bool(
             my_field_key
             and (
-                my_alive_ok
+                my['alive']
                 or (not self._my_ko_cleared and (my_faint_edge or anim_my_running))
             )
         )
-        my_hp_identity_changed = my_field_key != self._last_my_hp_field_key
 
         if show_my_pivot:
-            if my_alive_ok:
-                self.z_mask = z_mask
-                self.move_mask = move_mask
-            else:
-                self.z_mask = [False for _ in range(4)]
-                self.move_mask = [False for _ in range(4)]
+            self.z_mask = view['masks']['z']
+            self.move_mask = view['masks']['move']
 
-            if pivot['vstatus']['substitute']:
-                self.chg_pivot_signal.emit(True, 'substitute')
-            else:
-                self.chg_pivot_signal.emit(True, pivot['name'])
-
-            self.myPivot.setToolTip(pkm_to_tip(pivot))
-            _apply_field_caption_label(self.myPivotCaption, pivot)
+            self.chg_pivot_signal.emit(True, my['sprite'])
+            self.myPivot.setToolTip(my['tip'])
+            _apply_field_caption_label(self.myPivotCaption, my['caption'])
             self.myPivotMaxHP.setStyleSheet(_hp_track_style_active())
             # a fainting Pokémon keeps its sprite until the HP bar runs out, but has nothing left to show
-            _set_pivot_badges(self.myPivotBadges, pivot if my_alive_ok else None)
+            _set_pivot_badges(self.myPivotBadges, my['badges'] if my['alive'] else None)
 
-            if my_alive_ok:
+            if my['alive']:
                 self._update_pivot_hp_bar(
-                    'my', self.myPivotMaxHP, self.myPivotHP, pivot['hp_perc'], my_hp_identity_changed
+                    'my', self.myPivotMaxHP, self.myPivotHP, my['hp'], my['changed']
                 )
             elif my_faint_edge:
                 if self._my_hp_display_perc <= 1e-6:
@@ -1488,52 +1403,37 @@ class Client_UI(QWidget):
             self.chg_pivot_signal.emit(True, 'none')
             self.myPivotMaxHP.setText('')
             self.myPivotPct.setText('')
-            _apply_field_caption_label(self.myPivotCaption, "")
+            _apply_field_caption_label(self.myPivotCaption, None)
             _set_pivot_badges(self.myPivotBadges, None)
             self.myPivot.setToolTip('')
             self.myPivotHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.myPivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.myPivotPct.setStyleSheet("background-color: transparent; border: none;")
 
-        self._last_my_hp_field_key = my_field_key
-        self._prev_my_field_key = my_field_key
-        self._prev_my_field_alive = my_alive_ok
-
-        foe_pivot = foe_pkms[foe_team['pivot']]
-        foe_idx = foe_team['pivot']
-        foe_field_key = (foe_idx, foe_pivot['name']) if foe_idx != -1 else None
-        foe_alive_ok = bool(foe_field_key and foe_pivot['alive'])
-        if foe_field_key != self._prev_foe_field_key:
+        foe = view['foe']
+        foe_field_key = foe['field']
+        if foe['changed']:
             self._foe_ko_cleared = False
-        foe_faint_edge = (
-            foe_field_key
-            and not foe_alive_ok
-            and self._prev_foe_field_alive
-            and self._prev_foe_field_key == foe_field_key
-        )
+        foe_faint_edge = foe['fainted']
         anim_foe_running = self._hp_anim_foe is not None
         show_foe_pivot = bool(
             foe_field_key
             and (
-                foe_alive_ok
+                foe['alive']
                 or (not self._foe_ko_cleared and (foe_faint_edge or anim_foe_running))
             )
         )
-        foe_hp_identity_changed = foe_field_key != self._last_foe_hp_field_key
 
         if show_foe_pivot:
-            if foe_pivot['vstatus']['substitute']:
-                self.chg_pivot_signal.emit(False, 'substitute')
-            else:
-                self.chg_pivot_signal.emit(False, foe_pivot['name'])
-            self.foePivot.setToolTip(pkm_to_tip(foe_pivot))
-            _apply_field_caption_label(self.foePivotCaption, foe_pivot)
+            self.chg_pivot_signal.emit(False, foe['sprite'])
+            self.foePivot.setToolTip(foe['tip'])
+            _apply_field_caption_label(self.foePivotCaption, foe['caption'])
             self.foePivotMaxHP.setStyleSheet(_hp_track_style_active())
-            _set_pivot_badges(self.foePivotBadges, foe_pivot if foe_alive_ok else None, foe=True)
+            _set_pivot_badges(self.foePivotBadges, foe['badges'] if foe['alive'] else None)
 
-            if foe_alive_ok:
+            if foe['alive']:
                 self._update_pivot_hp_bar(
-                    'foe', self.foePivotMaxHP, self.foePivotHP, foe_pivot['hp_perc'], foe_hp_identity_changed
+                    'foe', self.foePivotMaxHP, self.foePivotHP, foe['hp'], foe['changed']
                 )
             elif foe_faint_edge:
                 if self._foe_hp_display_perc <= 1e-6:
@@ -1549,150 +1449,90 @@ class Client_UI(QWidget):
             self.foePivot.setToolTip('')
             self.foePivotMaxHP.setText('')
             self.foePivotPct.setText('')
-            _apply_field_caption_label(self.foePivotCaption, "")
+            _apply_field_caption_label(self.foePivotCaption, None)
             _set_pivot_badges(self.foePivotBadges, None)
             self.foePivotHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.foePivotMaxHP.setStyleSheet(_QSS_HP_HIDDEN)
             self.foePivotPct.setStyleSheet("background-color: transparent; border: none;")
 
-        self._last_foe_hp_field_key = foe_field_key
-        self._prev_foe_field_key = foe_field_key
-        self._prev_foe_field_alive = foe_alive_ok
-
-        game_over = state.get('loser') is not None
-
-        if not ro and not self._replay_active:
-            self._battle_started = True
-            self._battle_over = game_over
-            self._last_loser = state.get('loser')
+        # a live message says how the battle stands; one that is replayed does not touch what the battle said
+        if view['buttons'] is not None and not ro:
+            flags = view['flags']
+            self._battle_started = flags['started']
+            self._battle_over = flags['over']
+            self._last_loser = flags['loser']
             self._replay_done = False
-            # End without a loser: the battle was stopped, not finished.  Nothing will
-            # ask for an action again, so the inputs must not come back on that message.
-            self._battle_aborted = not game_over and action_required == Signal.End
+            self._battle_aborted = flags['aborted']
+        # the inputs stay locked once the battle is over, or was stopped before a result
+        ended = view['ended']
 
-        # inputs stay locked once the battle is over, or was stopped before a result
-        ended = game_over or (self._battle_aborted and not ro and not self._replay_active)
-
-        my_pivot_alive = my_alive_ok
-        foe_pivot_alive = foe_alive_ok
+        my_pivot_alive = my['alive']
 
         # show my moves
-        for i, move in enumerate(pivot['moves']):
+        for i, move in enumerate(view['moves']):
             self.setBold(self.moves[i], False)
-            if ro:
-                name = move.get('name') or ''
-                if not name or name == 'unrevealed':
-                    self.moves[i].setText('')
-                    self.moves[i].setToolTip('')
-                    self.moves[i].setEnabled(False)
-                    self.moves[i].setStyleSheet(_qss_move_idle())
-                    continue
-                try:
-                    move_info = Moves[move_to_key(name)]
-                except KeyError:
-                    self.moves[i].setText(
-                        name + '\n' + str(move.get('pp', '')) + '/' + str(move.get('maxpp', ''))
-                    )
-                    self.moves[i].setToolTip('')
-                    self.moves[i].setStyleSheet(_qss_move_idle())
-                    self.moves[i].setEnabled(False)
-                    continue
-                attr_key = move_info['type'].lower()
-                self.moves[i].setText(name + '\n' + str(move['pp']) + '/' + str(move['maxpp']))
-                self.moves[i].setToolTip(move_to_tip(move_info))
-                self.moves[i].setStyleSheet(_qss_move_typed(Color[attr_key]))
-                self.moves[i].setEnabled(False)
-                continue
-            if ended or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe_pivot_alive:
-                self.moves[i].setText('')
-                self.moves[i].setEnabled(False)
-                self.moves[i].setStyleSheet(_qss_move_idle())
-                self._move_colors[i] = None
-            else:
-                move_info = Moves[move_to_key(move['name'])]
-                attr_key = move_info['type'].lower()
-                self.moves[i].setText(move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']))
-                self.moves[i].setToolTip(move_to_tip(move_info))
-                self.moves[i].setStyleSheet(_qss_move_typed(Color[attr_key]))
-                self._move_colors[i] = Color[attr_key]
-                if action_required is not None:
-                    self.moves[i].setEnabled(move_mask[i])
-
-        for j in range(len(pivot['moves']), len(self.moves)):
-            self.setBold(self.moves[j], False)
-            self.moves[j].setText('')
-            self.moves[j].setToolTip('')
-            self.moves[j].setEnabled(False)
-            self.moves[j].setStyleSheet(_qss_move_idle())
-            self._move_colors[j] = None
+            self.moves[i].setText(move['text'])
+            if move['tip'] is not None:
+                self.moves[i].setToolTip(move['tip'])
+            self.moves[i].setStyleSheet(_qss_move_typed(move['colour']) if move['colour'] else _qss_move_idle())
+            if not ro:
+                self._move_colors[i] = move['colour']
+            if move['enabled'] is not None:
+                self.moves[i].setEnabled(move['enabled'])
 
         # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
         # is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the moves
         # stay disabled; they used to come back enabled between the beats, which nobody saw in a tick box and
         # is plain in a button that turns blue.)
-        powers_asked = not ro and not ended and action_required is not None and my_pivot_alive
-        self._set_power(self.mega, False, powers_asked and bool(mega_mask))
-        self._set_power(self.z_move, False, powers_asked and any(z_mask))
+        self._set_power(self.mega, False, view['powers']['mega'])
+        self._set_power(self.z_move, False, view['powers']['z'])
         # The stone the one on the field holds is the mark of the powers it can be given (_power_stone): a
         # Mega Stone that of Mega, a Z-Crystal that of Z-Move.
-        held = pivot.get('item') if my_field_key else None
-        self._power_stone(self.mega, held)
-        self._power_stone(self.z_move, held)
+        self._power_stone(self.mega, view['my']['item'])
+        self._power_stone(self.z_move, view['my']['item'])
 
-        for pkm_switch, pkm in zip(self.pkm_switch, my_pkms):
-            pkm_switch.setEnabled(
-                not ro and not ended and (action_required is not None and (
-                        switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn]) and pkm['alive']))
-            pkm_switch.setToolTip(pkm_to_tip(pkm))
-            hp_perc = pkm['hp'] / pkm['maxhp'] if 'hp' in pkm else pkm['hp_perc']
-
-            if hp_perc > 0.5:
-                hp_color = '83,121,28'  # green
-            elif hp_perc > 0.25:
-                hp_color = '164,161,31'  # yellow
-            elif hp_perc > 0:
-                hp_color = '255,0,0'
-            else:
-                hp_color = '145,153,161'
-            pkm_switch.setStyleSheet(_qss_switch_slot(hp_color))
-            pkm_switch.setIcon(QIcon(icon_path + pkm_to_key(pkm['name']) + '.png'))
+        for pkm_switch, slot in zip(self.pkm_switch, view['switch']):
+            pkm_switch.setEnabled(slot['enabled'])
+            pkm_switch.setToolTip(slot['tip'])
+            pkm_switch.setStyleSheet(_qss_switch_slot(slot['colour']))
+            pkm_switch.setIcon(QIcon(icon_path + slot['picture']))
 
         if my_pivot_alive and not ended:
-            self.pkm_switch[my_team['pivot']].setEnabled(False)
+            self.pkm_switch[my_field_key[0]].setEnabled(False)
 
-        if ended:
-            if not self._replay_active:
-                self.lock_ui_game_over()
-        else:
-            if not self._replay_active:
-                self.rematch_button.setEnabled(False)
-                self.replay_button.setEnabled(False)
-                # Forfeit must stay available for the whole battle (incl. online rematch
-                # where we never call flush_ui); lock_ui_game_over() disables it at end.
-                if not ro:
-                    self.surrender_button.setEnabled(True)
+        buttons = view['buttons']            # None while a replay is on: its lock stays as it is
+        if buttons is not None:
+            if ended:
+                self.disable_buttons()
+                self.rematch_button.setEnabled(buttons['rematch'])
+                # Replay can be used where there is one to show
+                self.replay_button.setEnabled(buttons['replay'] and bool(self._replay_snapshots))
+            else:
+                self.rematch_button.setEnabled(buttons['rematch'])
+                self.replay_button.setEnabled(buttons['replay'])
+            # Forfeit must stay available for the whole battle (incl. online rematch
+            # where we never call flush_ui); it is not at the end of a battle.
+            self.surrender_button.setEnabled(buttons['surrender'])
 
         # show my mini teams
-        for i, pkm in enumerate(my_pkms):
-            name = pkm['name']
+        for i, one in enumerate(view['team']):
             self.setBold(self.pkm_switch[i], False)
-            _set_switch_slot_text(self.pkm_switch[i], name, str(pkm['hp']) + '/' + str(pkm['maxhp']))
-            pixmap = QPixmap(pkm_path + name.replace(' ', '-').lower() + '.gif')
-            if not pkm['alive']:
+            _set_switch_slot_text(self.pkm_switch[i], one['name'], one['hp_line'])
+            pixmap = QPixmap(pkm_path + one['picture'])
+            if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.mypkm_mini[i].setPixmap(pixmap)
             self.mypkm_mini[i].setScaledContents(True)
-            self.mypkm_mini[i].setToolTip(pkm_to_tip(pkm))
+            self.mypkm_mini[i].setToolTip(one['tip'])
 
         # show foe mini team
-        for i, pkm in enumerate(foe_pkms):
-            name = pkm['name']
-            pixmap = QPixmap(pkm_path + name.replace(' ', '-').lower() + '.gif')
-            if not pkm['alive']:
+        for i, one in enumerate(view['foe_team']):
+            pixmap = QPixmap(pkm_path + one['picture'])
+            if one['faint']:
                 pixmap = self.get_faint_pkm_mini(pixmap)
             self.foepkm_mini[i].setPixmap(pixmap)
             self.foepkm_mini[i].setScaledContents(True)
-            self.foepkm_mini[i].setToolTip(pkm_to_tip(pkm))
+            self.foepkm_mini[i].setToolTip(one['tip'])
 
         if self._replay_active:
             self._apply_replay_playback_lock()

@@ -1637,6 +1637,7 @@
 - 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py`（`f47dfda` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
+- 进展（2026-12-09，重构阶段 4f-1 和 4f-2，PR #87、#88）：重新数过，没有修。4f-1 把样式函数搬走之后是 37 条：`main/client_ui.py` 34 条（建议里的两个 f-string、没用的 `ff` 和那个分号跟着样式函数到了 `ui/styles.py`，那里现在是 3 条：两个 f-string、一个没用的局部变量），`ui/format.py` 没有条。4f-2 把展示器搬走之后是 25 条：`main/client_ui.py` 22 条（F401 两条 `QComboBox`、`QRect`；F841 一条 `app`；E703 一条；E402 4 条；F403 一条和 F405 13 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；两批都没有新的发现。建议里那几处现在分散在两个文件里，条数要照上面的重新对；星号导入和从它来的名字（F403 加 F405，共 14 条）还在窗口里。
 
 ### 146. 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉
 
@@ -1753,6 +1754,7 @@
   打印 `'' True matchmaking`，然后是 `'Waiting for a match…' False`：按它自己的状态，提示语该是那一句，只是没有人刷新。
 - 级别：P3。
 - 来源：历史遗留（哪一次改动引入的没有查，#71 把对战开在大厅的页上之后是这样）。2026-12-07 做阶段 4 的第一批 4a 时见到，没有修。
+- 进展（2026-12-09，重构阶段 4f-2，PR #88）：没有修，症状不变。这一条点名的 `Client_UI._prompt_phase` 已经不在窗口里：判断阶段的那一段是 `ui/presenter.py` 的 `Presenter.prompt_kind`，窗口的 `_refresh_prompt` 问它。上面那段代码里打印的最后一项改成 `window._presenter.prompt_kind(window.action_required, replaying=window._replay_active, replay_done=window._replay_done, me=window.client.my_player_name())`，`flush_ui()` 前后打印的还是那两行（2026-12-09 在 4f-2 的树上看过）；位置里写的行号是当时的。
 
 ### 156. `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准
 

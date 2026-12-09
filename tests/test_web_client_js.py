@@ -589,21 +589,18 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, tip(pkm), (pkm['name'], 'hp' in pkm))
 
     def test_the_hover_text_of_every_move(self):
+        """The page's ``moveToTip`` says what the window says: ``ui.format.move_to_tip`` -- since batch 4f-2 of the
+        refactor the window's presenter asks it (``ui/presenter.py``) -- on the rows the page is given.  (The
+        table's own rows are what the presenter reads; tests/test_ui_presenter.py holds what the window showed.)"""
         from main.web_server import WebServer
+        from ui.format import move_to_tip
         rows = WebServer(game_host=None).moves()
         self.assertGreater(len(rows), 500)
         got = self._run({'rows': rows}, "var out = {}; Object.keys(INPUT.rows).forEach(function (k) { out[k] = F.moveToTip(INPUT.rows[k]); });"
                                   "process.stdout.write(JSON.stringify(out));")
         self.assertEqual(len(got), len(rows))
         for key, row in rows.items():
-            s = 'Type: ' + str(row['type']) + '\n'
-            s += 'Category: ' + str(row['category']) + '\n'
-            if row['category'] != 'Status':
-                s += 'BasePower: ' + str(row['basePower']) + '\n'
-            s += 'Accuracy: ' + str(row['accuracy']) + '\n'
-            if 'desc' in row:
-                s += 'Desc: ' + row['desc']
-            self.assertEqual(got[key], s, key)
+            self.assertEqual(got[key], move_to_tip(row), key)
         self.assertNotIn('desc', rows['hiddenpowerfire'])          # no description in data/moves.py
         self.assertEqual(rows['thunderbolt']['accuracy'], '100')
 
