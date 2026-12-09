@@ -38,7 +38,7 @@ def sha256(path):
 def identity(args, root):
     """Bind recovery to data, numerical settings, and all replay/training source files."""
     import torch
-    ignored = {'data', 'out', 'resume', 'resume_training', 'cache_dir', 'stop_after'}
+    ignored = {'data', 'out', 'resume', 'resume_training', 'warm_start', 'cache_dir', 'stop_after'}
     settings = {k: v for k, v in vars(args).items() if k not in ignored}
     settings['threads'] = args.threads or min(8, os.cpu_count() or 1)
     source = {}
@@ -46,8 +46,9 @@ def identity(args, root):
         for path in sorted((Path(root) / folder).rglob('*')):
             if path.is_file() and (path.suffix == '.py' or folder == 'team') and '__pycache__' not in path.parts:
                 source[str(path.relative_to(root))] = sha256(path)
+    begun = args.resume or getattr(args, 'warm_start', '')     # the checkpoint the weights began from, either way
     return dict(settings=settings, data=[sha256(p) for p in args.data], source=source,
-                torch_version=str(torch.__version__), warm_start=sha256(args.resume) if args.resume else None)
+                torch_version=str(torch.__version__), warm_start=sha256(begun) if begun else None)
 
 
 def cache_key(binding, indices, teachers, kinds, encoder):
