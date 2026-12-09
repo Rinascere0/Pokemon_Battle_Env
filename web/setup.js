@@ -160,6 +160,11 @@
     chevron_right: function (c) {
       return stroked(c, '<polyline points="38.9,25 63.9,50 38.9,75"/>');
     },
+    cards: function (c) {               // the row of a game of the lobby (ui/games.py): two cards, the one in front with a diamond
+      return stroked(c, '<polyline points="52.2,14.4 77.2,14.4 77.2,45.6"/>' +                  // of the one behind: its top and right edges
+        '<rect x="22.8" y="28.9" width="43.9" height="56.7" rx="6.7"/>') +
+        filled(c, '<polygon points="44.7,46.7 56.4,57.2 44.7,67.8 33.1,57.2"/>');
+    },
     // The battle window's (battle.js, fx.js; ui/battle_widgets.py, ui/fx_player.py), back on the 100-unit grid
     speed1: function (c) { return filled(c, '<polygon points="34,26 74,50 34,74"/>'); },
     speed2: function (c) { return filled(c, '<polygon points="20,30 46,50 20,70"/><polygon points="54,30 80,50 54,70"/>'); },

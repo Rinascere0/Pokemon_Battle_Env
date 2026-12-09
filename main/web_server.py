@@ -4,7 +4,8 @@
 One HTTP port carries three things:
 
 * **The page**: the files of ``web/`` and the art of ``resource/assets/`` (sprites,
-  switch icons, the backdrop).  ``web/`` is a port of ``main/client_ui.py``.
+  switch icons, the backdrop), and under ``/shark/`` the files of the page of PokeShark
+  (below).  ``web/`` is a port of ``main/client_ui.py``.
 * **``/ws/online``**: a WebSocket that stands in for the desktop client's TCP socket.
   The page speaks JSON; every message is checked here, written in the wire format of
   ``main/server.py`` and sent to the game server over TCP.  Nothing in the game server
@@ -13,6 +14,13 @@ One HTTP port carries three things:
 * **``/ws/pve``**: a battle against the computer.  The engine cannot run in a browser,
   so the battle is played on this machine by ``Game(mode='1p')``, the way
   ``Client.start_local_battle`` plays it in the desktop client.
+* **``/shark/ws``**: a game of PokeShark, the card game the lobby lists besides the battle
+  (its own repository, mounted at ``games/pokeshark``).  The game is played in this
+  process, and what the page and the game say to each other is handled in one place of
+  the game's own (``pokeshark.server.SharkLink``): this module hands that link the
+  connection -- the same one as every WebSocket here, checks and limits included -- and
+  counts the games on.  What the lobby knows of the game is in ``ui/games.py``, which is
+  written to be read without Qt: no page is made for it here.
 
 Small HTTP endpoints do what the dialogs of the desktop client do in Python, each by
 calling the function the dialog calls: checking and previewing a team
@@ -70,6 +78,7 @@ from session.match import play as play_local
 from session.session import CRASH
 from main.team_browser import TAGS, load_presets
 from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
+from ui import games as lobby_games    # the lobby's games besides the battle: read without Qt, as this module is run
 from main.team_preview import (
     STATS, STATUS_UNCHECKED, STATUS_VALID, check_team, describe_check, dex_key, gender_symbol,
     mega_form, nature_text, sheet_heads, stat_line,
@@ -81,6 +90,16 @@ DEFAULT_GAME_PORT = 12345
 # own, and the reading AI takes seconds to decide: a limit keeps a few visitors from
 # owning the machine.
 DEFAULT_MAX_PVE = 8
+# A game of PokeShark is played on this machine for the page that asked for it, on the thread of its
+# connection as every link here is: a limit keeps a crowd from holding them all.
+DEFAULT_MAX_SHARK = 16
+SHARK_WS = '/shark/ws'             # a page's game of PokeShark (SharkGame)
+SHARK_FILES = '/shark/'            # the files of that game's page, from its repository (ui/games.py)
+# the name of one file straight in that directory: no slash, nothing that begins with a dot
+_SHARK_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\Z')
+# What the game's page is told in its own words (that page is Chinese, whatever this server's others say)
+BUSY_SHARK = '同时开的牌局太多，请稍后再试。'
+NO_SHARK = '这个服务器上没有 PokeShark 的网页（games/pokeshark 没有检出，或者检出的是还没有网页的版本）。'
 
 MAX_TEAM_TEXT = 256 * 1024       # bytes of Showdown text accepted as a team
 MAX_REPLAY_BYTES = 64 * 1024 * 1024
@@ -102,6 +121,9 @@ _STATIC_TYPES = {
     '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml',
 }
+# The files of PokeShark's page (SHARK_FILES) are given in the kinds the lobby's own files are, but never as
+# HTML: the lobby is the page, and the game's page is mounted on it
+_SHARK_TYPES = dict((ext, kind) for ext, kind in _STATIC_TYPES.items() if ext != '.html')
 # The battle BGs of resource/assets/bg/ the page's backdrop is drawn from at random;
 # secrets keeps the pick off the random sequence of a local game in this process.
 _BACKDROP_EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.gif')
@@ -779,6 +801,56 @@ class LocalBattle(object):
         self._ws.send_json({'kind': 'status', 'text': text})
 
 
+# ---------------------------------------------------------------------------
+# A game of PokeShark for one page: the connection of the game's own link
+# ---------------------------------------------------------------------------
+
+class SharkGame(object):
+    """One page's game of PokeShark (``/shark/ws``).  What the page and the game say to each other is the
+    game's own to handle: ``ui/games.py`` loads its package, and ``pokeshark.server.SharkLink`` takes what the
+    page sends, checks it, hands it to the game and sends the page what to draw -- nothing of it is looked at
+    here.  This carries what the connection yields to that link and ends the game with the page, as the game's
+    own ``serve.py`` does.  One connection is one game: a game that ended is kept under ``saves/pokeshark``
+    (where the desktop lobby keeps it), one that did not end is dropped.  ``table`` is the game being played,
+    for a test to look at."""
+
+    def __init__(self, web, ws, game):
+        self._ws = ws
+        self._gone = game.Gone                     # the link's word for a page that can no longer be written to
+        self.link = game.SharkLink(self._send, data_dir=os.path.join(web.project_root, lobby_games.POKESHARK_RECORDS),
+                                   where='lobby')
+
+    def _send(self, message):
+        """Put one message of the link on the wire; ``Gone`` when that could not be (the WebSocket here says so
+        by its return, the link by an exception)."""
+        if not self._ws.send_json(message):
+            raise self._gone('the page is gone')
+
+    @property
+    def table(self):
+        return self.link.table
+
+    def run(self):
+        link = self.link
+        try:
+            link.hello()                          # what the set-up offers: the page is at its set-up then
+            for opcode, payload in self._ws.messages():
+                if opcode != _WebSocket.TEXT:
+                    continue
+                try:
+                    message = json.loads(payload.decode('utf-8'))
+                except (UnicodeDecodeError, ValueError):
+                    link.refuse('a message is JSON')
+                    continue
+                link.handle(message)
+        except self._gone:
+            pass
+
+    def close(self):
+        """The page went away (or the server stops): the game is dropped, one that had ended being kept."""
+        self.link.close()
+
+
 def team_choice(obj):
     """The team a page sends for a local battle, as ``TeamChoice``, or None when it is none.
     Only what the setup dialog would have let through gets through here: the tier is one of
@@ -937,6 +1009,8 @@ class _RequestHandler(BaseHTTPRequestHandler):
                 self._fail(404, 'no such endpoint', head)
             elif path.startswith('/assets/'):
                 self.web.asset(self, path[len('/assets/'):], head)
+            elif path.startswith(SHARK_FILES):
+                self.web.shark_file(self, path[len(SHARK_FILES):], head)
             else:
                 self.web.page_file(self, path, head)
         except (BrokenPipeError, ConnectionResetError):
@@ -1006,20 +1080,23 @@ class WebServer(object):
     """
 
     def __init__(self, web_host='0.0.0.0', web_port=DEFAULT_WEB_PORT, game_host='127.0.0.1',
-                 game_port=DEFAULT_GAME_PORT, project_root=None, max_pve=DEFAULT_MAX_PVE):
+                 game_port=DEFAULT_GAME_PORT, project_root=None, max_pve=DEFAULT_MAX_PVE,
+                 max_shark=DEFAULT_MAX_SHARK):
         self.web_host = web_host
         self.web_port = web_port
         self.game_host = game_host
         self.game_port = game_port
         self.project_root = os.path.normpath(project_root) if project_root else _project_root()
         self.max_pve = max_pve
+        self.max_shark = max_shark
         self.port = None
-        self.ws_paths = ('/ws/online', '/ws/pve')
+        self.ws_paths = ('/ws/online', '/ws/pve', SHARK_WS)
         self._http = None
         self._thread = None
         self._links = set()
-        self._lock = threading.RLock()         # _links, _pve, _icons, _sprites, _moves, the gzip cache
+        self._lock = threading.RLock()         # _links, _pve, _shark, _icons, _sprites, _moves, the gzip cache
         self._pve = 0
+        self._shark = 0
         self._icons = None                     # name -> bytes, read from icon.zip on first use
         self._sprites = None                   # the names of the files under pkm/, listed once
         self._moves = None                     # the move table, plain and gzipped
@@ -1037,6 +1114,12 @@ class WebServer(object):
         """Battles against the computer being played right now (at most ``max_pve``)."""
         with self._lock:
             return self._pve
+
+    @property
+    def shark_open(self):
+        """Games of PokeShark on the pages right now (at most ``max_shark``)."""
+        with self._lock:
+            return self._shark
 
     @property
     def url(self):
@@ -1083,21 +1166,32 @@ class WebServer(object):
         """Run the endpoint of ``path`` for ``ws`` until the connection is gone."""
         link = None
         pve = path == '/ws/pve'
+        shark = path == SHARK_WS
+        game = self.shark_page() if shark else False    # False: not looked for; None: the game has no page here
         with self._lock:
             if self._http is None:                 # stopped while the handshake was under way
                 ws.close(1001, 'server stopped')
                 return
             self._links.add(ws)
-            busy = pve and self._pve >= self.max_pve
+            busy = (pve and self._pve >= self.max_pve) or (shark and self._shark >= self.max_shark)
             if pve and not busy:
                 self._pve += 1
+            if shark and not busy:
+                self._shark += 1
         try:
             if busy:
-                ws.send_json({'kind': 'status', 'text': 'Too many battles against the computer are being played; try again later.'})
+                ws.send_json({'kind': 'status', 'text': BUSY_SHARK if shark else
+                              'Too many battles against the computer are being played; try again later.'})
                 ws.close(1013, 'busy')
                 return
             if pve:
                 link = LocalBattle(self, ws)
+            elif shark:
+                if game is None:                   # its repository is not checked out, or has no page for a browser yet
+                    ws.send_json({'kind': 'status', 'text': NO_SHARK})
+                    ws.close(1000, 'no game')
+                    return
+                link = SharkGame(self, ws, game)
             elif self.game_host is None:
                 ws.send_json({'kind': 'status', 'text': 'Online play is not running on this server.'})
                 ws.close(1000, 'no online play')
@@ -1114,8 +1208,25 @@ class WebServer(object):
             with self._lock:
                 if pve and not busy:
                     self._pve -= 1
+                if shark and not busy:
+                    self._shark -= 1
                 self._links.discard(ws)
             ws.close()
+
+    # ---- the lobby's other games (ui/games.py) -------------------------------------
+
+    def games(self):
+        """The games the lobby lists besides the battle, as its page in a browser needs to know them
+        (``web/lobby.js``): a row each -- the page it is on, what its row and its page are called, its icon --
+        and whether its page for a browser is here; where it is not, the sentence that says how to get it
+        (the desktop's status bar says the same, ``ui/games.py``)."""
+        return [{'page': game.page, 'name': game.name, 'caption': game.caption, 'icon': game.icon,
+                 'here': bool(game.web and game.web()), 'missing': game.missing} for game in lobby_games.GAMES]
+
+    def shark_page(self):
+        """What handles the messages of PokeShark's page in a browser (the game's ``server`` module), or
+        ``None`` where the game's page for a browser is not here (``ui/games.py``)."""
+        return lobby_games.pokeshark_page()
 
     # ---- what the dialogs of the desktop client do in Python -----------------------
 
@@ -1146,6 +1257,8 @@ class WebServer(object):
             # mega/ and powers/z/): the page's two powers show them on their buttons (web/battle.js _power_stone)
             'power_stones': self.power_stones(),
             'max_replay_bytes': MAX_REPLAY_BYTES,
+            # the games the lobby lists besides the battle (ui/games.py): a row each where its page for a browser is here
+            'games': self.games(),
         }
 
     def power_stones(self):
@@ -1319,6 +1432,17 @@ class WebServer(object):
             headers += [('Content-Security-Policy', policy), ('X-Frame-Options', 'DENY')]
         self._send_file(handler, target, kind, 'no-cache', headers, head, revalidate=True)
 
+    def shark_file(self, handler, name, head):
+        """``/shark/<file>``: a file of the page of PokeShark, straight from its directory in the game's repository
+        (``ui/games.py`` POKESHARK_WEB) and only where that page is here: one file of that directory, by its name
+        and in a kind the lobby's own files are given in -- never a page of its own."""
+        kind = _SHARK_TYPES.get(os.path.splitext(name)[1])
+        if kind is None or not (_SHARK_NAME.match(name) and lobby_games.POKESHARK.web()):
+            handler._reply(404, 'Not found\n', head=head)
+            return
+        self._send_file(handler, os.path.join(lobby_games.POKESHARK_WEB, name), kind, 'no-cache', [], head,
+                        revalidate=True)
+
     def asset(self, handler, rest, head):
         """``/assets/...``: the art under ``resource/`` (and the animations of ``resource/assets/fx/``)."""
         parts = rest.split('/')
@@ -1487,6 +1611,8 @@ def main(argv=None):
                         help='port of Redis, with --online (default %(default)s)')
     parser.add_argument('--max-pve', type=int, default=DEFAULT_MAX_PVE,
                         help='battles against the computer played at the same time (default %(default)s)')
+    parser.add_argument('--max-shark', type=int, default=DEFAULT_MAX_SHARK,
+                        help='games of PokeShark played at the same time (default %(default)s)')
     args = parser.parse_args(argv)
 
     # Started with its output going to a file or a pipe (nohup, a service manager) rather than
@@ -1525,7 +1651,7 @@ def main(argv=None):
 
     web = WebServer(args.web_host, args.web_port,
                     game_host='127.0.0.1' if game is not None else None, game_port=args.port,
-                    max_pve=args.max_pve)
+                    max_pve=args.max_pve, max_shark=args.max_shark)
     try:
         web.start()
     except OSError as e:

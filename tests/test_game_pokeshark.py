@@ -266,6 +266,45 @@ class GameTests(GameCase):
         with patch.object(games, 'POKESHARK_ROOT', os.path.join(self.root, 'nowhere')), patch.object(games, '_package', None):
             self.assertIsNone(games._load_pokeshark())
 
+    def test_what_the_lobby_knows_of_the_game_is_read_without_qt(self):
+        """The server of the lobby's page in a browser (``main/web_server.py``) asks this module for the same --
+        what the row is called, whether the game's page for a browser is here, the module that handles what that
+        page says -- where no page is ever made: in a process of its own, where Qt cannot be imported, all of it
+        is had (Qt is imported where a desktop page is made, not above)."""
+        code = '\n'.join([
+            'import sys',
+            'class NoQt:',
+            '    def find_spec(self, name, path=None, target=None):',
+            '        if name == "PyQt5" or name.startswith("PyQt5."):',
+            '            raise ImportError("Qt is not needed for what the lobby knows of a game")',
+            'sys.meta_path.insert(0, NoQt())',
+            'import ui.games as games',
+            'game = games.POKESHARK',
+            'print(game.page, game.name, game.caption, game.icon, game.checked_out(), game.web())',
+            'print(games.pokeshark_page().__name__, games.pokeshark_page().SharkLink.__name__)',
+            'print([name for name in sys.modules if name.split(".")[0] == "PyQt5"])',
+        ])
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        done = subprocess.run([sys.executable, '-c', code], cwd=games.ROOT, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.strip().splitlines()),
+                         (0, ['pokeshark PokeShark CARD GAME cards True True', 'pokeshark.server SharkLink', '[]']),
+                         done.stderr[-2000:])
+
+    def test_whether_its_page_for_a_browser_is_here(self):
+        """Checked out at a version that has the desktop page and no page for a browser yet: the desktop keeps its
+        row, and the lobby's page in a browser is told that the game's is not here.  What the game writes between
+        runs is one directory of this repository, for the desktop page and for the server alike."""
+        self.assertEqual((games.POKESHARK.web(), games.pokeshark_page().__name__), (True, 'pokeshark.server'))
+        with patch.object(games, 'POKESHARK_PAGE_FILES', ('shark.js', 'a file of a later version.css')):
+            self.assertEqual((games.POKESHARK.checked_out(), games.POKESHARK.web(), games.pokeshark_page()),
+                             (True, False, None))
+        with patch.object(games, 'POKESHARK_ROOT', os.path.join(self.root, 'nowhere')):
+            self.assertEqual((games.POKESHARK.checked_out(), games.POKESHARK.web(), games.pokeshark_page()),
+                             (False, False, None))
+        self.assertEqual((games.POKESHARK_RECORDS, games.pokeshark_page().__name__),
+                         ('saves/pokeshark', 'pokeshark.server'))              # as they were
+
     def test_the_row_has_the_icon_of_two_cards_and_it_is_not_one_blob(self):
         """The icon at the size the rows draw it (two device pixels to one): the card in front outlined with its
         diamond, the top and right edge of the card behind it, and clear pixels between them."""

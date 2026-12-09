@@ -20,14 +20,19 @@ PokeShark is its own repository, mounted as a submodule at ``games/pokeshark``. 
 
 Where the submodule is not checked out -- or is checked out at a version that has no desktop page yet -- the lobby
 has no row for it and the status bar says how to get it.
+
+The lobby's page in a browser (``web/lobby.js``) lists the same games from what ``main/web_server.py`` tells it of
+them (``Game.web``: whether the game's page for a browser is here).  The server needs no Qt, and this module needs
+none either to be read: Qt is imported where a desktop page is made, not above (as ``main/client.py`` imports
+``ui.lobby`` where the lobby is opened).
 """
+from __future__ import annotations
+
 import importlib
 import importlib.util
 import os
 import sys
-
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QFrame, QScrollArea
+import threading
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
@@ -41,12 +46,14 @@ class Game(object):
     no row and shows ``missing`` in the status bar instead.  ``open(parent, leave)`` makes its page -- a scroll
     area with the game in it, as the battle window is on its page -- and is given in ``leave`` what to call when
     the player says they are done with the game (its own "back to the lobby" button).  ``close(page)`` ends what is
-    on the page when the lobby closes.
+    on the page when the lobby closes.  ``web()`` says whether the game's page for a browser is here (``None``: the
+    game has none); the lobby's page in a browser is told of it by ``main/web_server.py``.
     """
 
-    def __init__(self, page, name, caption, icon, checked_out, open, missing='', close=None):
+    def __init__(self, page, name, caption, icon, checked_out, open, missing='', close=None, web=None):
         self.page, self.name, self.caption, self.icon = page, name, caption, icon
         self.checked_out, self.open, self.missing, self.close = checked_out, open, missing, close
+        self.web = web
 
 
 # ---- PokeShark -------------------------------------------------------------------------------
@@ -54,9 +61,16 @@ class Game(object):
 #: The submodule: the game's repository, with its package ``pokeshark`` at its root
 POKESHARK_ROOT = os.path.join(ROOT, 'games', 'pokeshark')
 #: What the game writes between runs: the records of the games that ended, under one directory of this repository
-POKESHARK_DATA = os.path.join(ROOT, 'saves', 'pokeshark')
+#: (of its root, so that ``main/web_server.py`` keeps them under the root it was given: a test's stay out of here)
+POKESHARK_RECORDS = os.path.join('saves', 'pokeshark')
+POKESHARK_DATA = os.path.join(ROOT, POKESHARK_RECORDS)
+#: The page of the game in a browser: its files in the game's repository, ``main/web_server.py`` gives them under
+#: ``/shark/`` and the lobby's page loads them when the game's row is first clicked (``web/lobby.js``)
+POKESHARK_WEB = os.path.join(POKESHARK_ROOT, 'pokeshark', 'web')
+POKESHARK_PAGE_FILES = ('shark.js', 'shark.css')
 
 _package = None                                  # the game's package once it is loaded
+_loading = threading.Lock()                      # the server's threads may ask for it at the same time
 
 
 def _pokeshark_checked_out() -> bool:
@@ -64,32 +78,50 @@ def _pokeshark_checked_out() -> bool:
     return os.path.isfile(os.path.join(POKESHARK_ROOT, 'pokeshark', 'ui', 'page.py'))
 
 
+def _pokeshark_web_here() -> bool:
+    """Whether the game's page for a browser is here: the submodule is checked out, and at a version that has it."""
+    return (os.path.isfile(os.path.join(POKESHARK_ROOT, 'pokeshark', 'server.py'))
+            and all(os.path.isfile(os.path.join(POKESHARK_WEB, name)) for name in POKESHARK_PAGE_FILES))
+
+
 def _load_pokeshark():
     """The game's package ``pokeshark``, or ``None`` when the submodule is not checked out.  It is loaded by name from
-    the submodule and once per process (``sys.modules['pokeshark']``): the game imports itself absolutely."""
+    the submodule and once per process (``sys.modules['pokeshark']``): the game imports itself absolutely.  The
+    desktop asks from one thread; the server's threads may ask at once, so loading is under a lock."""
     global _package
-    if _package is not None:
-        return _package
-    if not _pokeshark_checked_out():
+    with _loading:
+        if _package is not None:
+            return _package
+        if not _pokeshark_checked_out():
+            return None
+        folder = os.path.join(POKESHARK_ROOT, 'pokeshark')
+        spec = importlib.util.spec_from_file_location('pokeshark', os.path.join(folder, '__init__.py'),
+                                                      submodule_search_locations=[folder])
+        package = importlib.util.module_from_spec(spec)
+        sys.modules['pokeshark'] = package
+        try:
+            spec.loader.exec_module(package)
+        except BaseException:
+            del sys.modules['pokeshark']              # a half-loaded package must not be answered the next time
+            raise
+        _package = package
+        return package
+
+
+def pokeshark_page():
+    """The game's ``server`` module -- what handles the messages of its page in a browser (``SharkLink``) -- or
+    ``None`` where the game's page for a browser is not here.  The package is loaded as the desktop page loads it."""
+    if not _pokeshark_web_here() or _load_pokeshark() is None:
         return None
-    folder = os.path.join(POKESHARK_ROOT, 'pokeshark')
-    spec = importlib.util.spec_from_file_location('pokeshark', os.path.join(folder, '__init__.py'),
-                                                  submodule_search_locations=[folder])
-    package = importlib.util.module_from_spec(spec)
-    sys.modules['pokeshark'] = package
-    try:
-        spec.loader.exec_module(package)
-    except BaseException:
-        del sys.modules['pokeshark']                  # a half-loaded package must not be answered the next time
-        raise
-    _package = package
-    return package
+    return importlib.import_module('pokeshark.server')
 
 
-def _open_pokeshark(parent, leave) -> QScrollArea:
+def _open_pokeshark(parent, leave):
     """The game's page: its page control in a scroll area, as the battle window is on its page (the game takes its
     own least size, 900 × 560, and the page scrolls where the main area is smaller).  The game is loaded here, the
     first time only, and its "返回大厅" calls ``leave``."""
+    from PyQt5.QtCore import Qt                     # here and not above: the server reads this module without Qt
+    from PyQt5.QtWidgets import QFrame, QScrollArea
     if _load_pokeshark() is None:
         raise RuntimeError('PokeShark is not checked out: git submodule update --init games/pokeshark')
     # The package's own name is now in ``sys.modules``, so the game's modules are imported by their absolute names
@@ -112,7 +144,8 @@ def _close_pokeshark(page) -> None:
 
 
 POKESHARK = Game('pokeshark', 'PokeShark', 'CARD GAME', 'cards', _pokeshark_checked_out, _open_pokeshark,
-                 '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark', _close_pokeshark)
+                 '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark', _close_pokeshark,
+                 web=_pokeshark_web_here)
 
 #: The games the lobby lists, in the order of their rows (after 对战中心)
 GAMES = (POKESHARK,)
