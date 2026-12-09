@@ -8,7 +8,7 @@
 
 ## 2026-12-09
 
-### #83 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end)
+### #84 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end)
 
 **大厅里多了一个对战之外的游戏：PokeShark。** 它是三国杀一类的卡牌游戏，是自己一个仓库（`Rinascere0/PokeShark`，MIT），作为子模块挂在 `games/pokeshark`。导航在"对战中心"之后多一行，点开是它的开局页和牌桌，在大厅里能打完一局。网页的大厅里还没有（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节；等那个游戏有了网页页面一起接，这个 PR 到那时是草稿）。说明在 [`LOBBY.md`](LOBBY.md) 第 9 节。
 
