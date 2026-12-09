@@ -47,6 +47,22 @@ plan, section 3.1): whether the HP is known, whether the turns of the status are
 volatile status whether its count is told.  What was explicit already stays as it is (the ability
 known, the item known or gone, the stats known, each move revealed).  ``flags=False`` leaves the new
 ones out: that is the ablation.  No place of a team and no slot of a set is an input anywhere.
+
+Ablations.  Four switches take one of the ideas out.  The default of each is the network above, and a checkpoint
+made before they existed has them by default:
+
+* ``moves='ordered'``: the four slots of a set are not pooled as a set; their representations are concatenated
+  in the order of the slots, so a Pokemon depends on that order;
+* ``entity='summary'``: a Pokemon attends to the global token only and the global token to every token (a mask
+  on the attention; the parameters are the default's);
+* ``scorer='flat'``: the eighteen actions are not scored one by one from what each does; two heads read one
+  hidden layer of the state alone, widened to the parameters of the scorer (an action is then known by its
+  number only);
+* ``flags=False``: the known flags are not inputs.
+
+``ai/neural/train.py`` has ``--structured-moves``, ``--structured-entity``, ``--structured-scorer`` and
+``--structured-flags`` for them.  ``tests/test_rl_structured_ablations.py`` holds what each switch changes,
+what it leaves, and that the defaults are the network it was.
 """
 import torch
 from torch import nn
@@ -91,6 +107,29 @@ KINDS = ('lead', 'turn', 'replace', 'forced')  # the codes of ``ai.neural.decisi
 MARKS = (0,) * SLOTS + (1,) * SLOTS + (2,) * SLOTS + (3,) * PLACES      # a move, a Mega move, a Z move, a switch
 TOLD = [float(name in encode.COUNTED) for name in VSTATUS]              # of a foe: the count of these is told
 ASLEEP = AT['status'] + STATUSES.index('slp')
+MOVES, ENTITIES, SCORERS = ('pooled', 'ordered'), ('full', 'summary'), ('structured', 'flat')   # the ablation switches
+
+
+def scorer_size(width, emb):
+    """The parameters of the scorer: its shared layer (the state, who acts, what it does, against whom, the kind of
+    action) and its two heads."""
+    return (4 * width + emb) * 2 * width + 2 * width + 2 * (2 * width + 1)
+
+
+def flat_width(width, emb):
+    """The hidden width at which ``scorer='flat'`` has about as many parameters as the scorer has: a layer from
+    the state, and two heads of ``N_ACTIONS``."""
+    return max(1, round((scorer_size(width, emb) - 2 * N_ACTIONS) / (width + 1 + 2 * N_ACTIONS)))
+
+
+def _sight():
+    """``float[13, 13]``: what the attention adds to its scores under ``entity='summary'`` -- 0 where a token may
+    look, -inf where it may not.  Given as numbers: ``nn.MultiheadAttention`` reads a boolean mask as ``True`` =
+    not allowed to look, the other way round from ``scaled_dot_product_attention``.  The global token (the row 0)
+    sees every token; a Pokemon sees the global token only.  No row is all -inf."""
+    allowed = torch.ones(2 * PLACES + 1, 2 * PLACES + 1, dtype=torch.bool)
+    allowed[1:, 1:] = False
+    return torch.zeros_like(allowed, dtype=torch.float32).masked_fill(~allowed, float('-inf'))
 
 
 def _mon(x):
@@ -171,7 +210,8 @@ def parts(x, ids, mask):
 
 
 class _Layer(nn.Module):
-    """One layer of self-attention over a set: every token looks at every token, and no token is told its place."""
+    """One layer of self-attention over a set: every token looks at every token, and no token is told its place.
+    ``sight`` (``float[L, L]``, added to the scores: ``_sight``) narrows that to what each token may see."""
 
     def __init__(self, width, heads):
         super(_Layer, self).__init__()
@@ -179,9 +219,9 @@ class _Layer(nn.Module):
         self.attention = nn.MultiheadAttention(width, heads, batch_first=True)
         self.ff = nn.ModuleList([nn.Linear(width, 4 * width), nn.Linear(4 * width, width)])
 
-    def forward(self, tokens):
+    def forward(self, tokens, sight=None):
         asked = self.norm[0](tokens)
-        tokens = tokens + self.attention(asked, asked, asked, need_weights=False)[0]
+        tokens = tokens + self.attention(asked, asked, asked, attn_mask=sight, need_weights=False)[0]
         return tokens + self.ff[1](F.relu(self.ff[0](self.norm[1](tokens))))
 
 
@@ -191,59 +231,80 @@ class StructuredNet(Net):
 
     ARCH = 'structured'                       # what the ``arch`` of its checkpoints says
 
-    def __init__(self, dim, n_ids, sizes, width=192, layers=3, heads=4, move_width=96, emb=(16, 16, 8, 8), flags=True):
+    def __init__(self, dim, n_ids, sizes, width=192, layers=3, heads=4, move_width=96, emb=(16, 16, 8, 8), flags=True,
+                 moves='pooled', entity='full', scorer='structured'):
         """``sizes`` and ``emb`` are what ``Net`` takes: the lengths of the four tables, the unknown 0 included, and
         the widths of their embeddings ``(species, move, item, ability)``.  ``width`` is the width of every
         representation; ``layers`` of attention of ``heads`` heads over the twelve Pokemon and the global token;
         ``move_width`` the width of a move's own representation; ``flags``: the known flags are inputs.
+        ``moves``, ``entity`` and ``scorer`` are the ablation switches of the module (``MOVES``, ``ENTITIES``,
+        ``SCORERS``).
         """
         nn.Module.__init__(self)
         if dim != encode.Encoder.DIM or n_ids != 2 * PLACES * PER_MON + 2:
             raise ValueError('%d features and %d ids: expected the layout of ai.neural.encode' % (dim, n_ids))
         if width % heads or layers < 1:
             raise ValueError('%d places do not split into %d heads, and there must be a layer' % (width, heads))
+        if moves not in MOVES or entity not in ENTITIES or scorer not in SCORERS:
+            raise ValueError('moves %r, entity %r, scorer %r: expected one of %s, %s, %s' % (moves, entity, scorer, MOVES, ENTITIES, SCORERS))
         n_species, n_moves, n_items, n_abilities = sizes
         self.config = dict(arch=self.ARCH, dim=dim, n_ids=n_ids, sizes=list(sizes), width=width, layers=layers, heads=heads,
-                           move_width=move_width, emb=list(emb), flags=bool(flags))
+                           move_width=move_width, emb=list(emb), flags=bool(flags), moves=moves, entity=entity, scorer=scorer)
         self.width, self.flags = width, bool(flags)
+        self.moves, self.entity, self.scorer = moves, entity, scorer
+        flat = scorer == 'flat'                               # the eighteen actions from the state alone: nothing tells what one does
         self.species = nn.Embedding(n_species, emb[0], padding_idx=0)
         self.ability = nn.Embedding(n_abilities, emb[3], padding_idx=0)
         self.item = nn.Embedding(n_items, emb[2], padding_idx=0)
         self.move = nn.Embedding(n_moves, emb[1], padding_idx=0)
-        self.kinds = nn.Embedding(len(set(MARKS)), emb[1])       # what an action is: a move, a Mega move, a Z move, a switch
-        self.struggle = nn.Embedding(1, width)                   # what Struggle does, which is no move of the set
-        self.register_buffer('marks', torch.tensor(MARKS), persistent=False)
+        if not flat:
+            self.kinds = nn.Embedding(len(set(MARKS)), emb[1])   # what an action is: a move, a Mega move, a Z move, a switch
+            self.struggle = nn.Embedding(1, width)               # what Struggle does, which is no move of the set
+            self.register_buffer('marks', torch.tensor(MARKS), persistent=False)
         # a slot: the nine features of its move, whether it is usable and can be a Z move, and the move's number;
-        # a set of slots: its mean and its best
+        # a set of slots: its mean and its best, or under ``moves='ordered'`` the four in the order of the slots
+        set_width = (SLOTS if moves == 'ordered' else 2) * move_width
         self.move_in = nn.Linear(SLOT_FEATS + emb[1], move_width)
         self.move_out = nn.Linear(move_width, move_width)
-        self.move_set = nn.LayerNorm(2 * move_width)
-        self.move_to = nn.Linear(move_width, width)            # a move's own representation, the width of the others
-        self.move_own = nn.LayerNorm(width)
+        self.move_set = nn.LayerNorm(set_width)
+        if not flat:
+            self.move_to = nn.Linear(move_width, width)        # a move's own representation, the width of the others
+            self.move_own = nn.LayerNorm(width)
         # a Pokemon
-        seen = PLAIN + (FLAGS if flags else 0) + emb[0] + emb[2] + emb[3] + 2 * move_width + 2 + ROLES
+        seen = PLAIN + (FLAGS if flags else 0) + emb[0] + emb[2] + emb[3] + set_width + 2 + ROLES
         self.mon_in = nn.Linear(seen, 3 * width // 2)
         self.mon_out = nn.Linear(3 * width // 2, width)
         # the global token, and the layers every token goes through
         self.field_in = nn.Linear(encode.FIELD_FEATS + encode.MEM_FEATS + len(KINDS) + 2 * emb[1], width)
         self.layers = nn.ModuleList(_Layer(width, heads) for _ in range(layers))
         self.norm = nn.LayerNorm(width)                          # the output, at a scale the heads can count on
-        # one scorer for the eighteen actions: the state, who acts, what it does, against whom, and what kind of action
-        self.score_in = nn.Linear(4 * width + emb[1], 2 * width)
-        self.policy = nn.Linear(2 * width, 1)
-        self.q = nn.Linear(2 * width, 1)
+        if entity == 'summary':
+            self.register_buffer('sight', _sight(), persistent=False)
+        # the eighteen actions.  One scorer from the state and what an action does: who acts, what it does, against
+        # whom, and what kind of action.  Or (``scorer='flat'``) two heads on one hidden layer of the state.
+        if flat:
+            self.flat_in = nn.Linear(width, flat_width(width, emb[1]))
+            self.policy = nn.Linear(self.flat_in.out_features, N_ACTIONS)
+            self.q = nn.Linear(self.flat_in.out_features, N_ACTIONS)
+        else:
+            self.score_in = nn.Linear(4 * width + emb[1], 2 * width)
+            self.policy = nn.Linear(2 * width, 1)
+            self.q = nn.Linear(2 * width, 1)
         self.value = nn.Linear(width, 1)
         # He's weights for what feeds a ReLU; the heads keep PyTorch's small ones, so that an untrained
         # network is undecided (as in ``Net``); the attention keeps what PyTorch gives it.
-        for layer in (self.move_in, self.move_out, self.move_to, self.mon_in, self.mon_out, self.field_in, self.score_in):
+        fed = [self.move_in, self.move_out] + ([] if flat else [self.move_to]) + [
+            self.mon_in, self.mon_out, self.field_in, self.flat_in if flat else self.score_in]
+        for layer in fed:
             nn.init.kaiming_normal_(layer.weight, nonlinearity='relu')
             nn.init.zeros_(layer.bias)
         for table in (self.species, self.ability, self.item, self.move):
             nn.init.normal_(table.weight, std=0.05)              # small next to the plain features
             with torch.no_grad():
                 table.weight[0].zero_()                          # the unknown name: no embedding
-        for table in (self.kinds, self.struggle):                # every row is a meaning of its own
-            nn.init.normal_(table.weight, std=1.0)
+        if not flat:
+            for table in (self.kinds, self.struggle):            # every row is a meaning of its own
+                nn.init.normal_(table.weight, std=1.0)
         with torch.no_grad():                                   # the value begins well inside -1..1, wherever it looks
             self.value.weight.mul_(0.5)
 
@@ -259,7 +320,8 @@ class StructuredNet(Net):
         sizes = [max(now, had) for now, had in zip(sizes or cls.sizes_now(), config['sizes'])]
         return cls(config['dim'], config['n_ids'], sizes, width=config['width'], layers=config['layers'],
                    heads=config['heads'], move_width=config['move_width'], emb=config['emb'],
-                   flags=config.get('flags', True))
+                   flags=config.get('flags', True), moves=config.get('moves', MOVES[0]),
+                   entity=config.get('entity', ENTITIES[0]), scorer=config.get('scorer', SCORERS[0]))
 
     @classmethod
     def load_blob(cls, blob, device='cpu', sizes=None):
@@ -283,7 +345,10 @@ class StructuredNet(Net):
         mask = torch.as_tensor(mask, dtype=torch.bool)
         # every move, and the set of moves of every Pokemon
         move = self.move_out(F.relu(self.move_in(torch.cat([p['move_x'], self.move(p['moves'])], dim=-1))))
-        pooled = self.move_set(torch.cat([move.mean(dim=2), move.amax(dim=2)], dim=-1))
+        if self.moves == 'ordered':                            # the four slots where they sit, not a set
+            pooled = self.move_set(move.flatten(2))
+        else:
+            pooled = self.move_set(torch.cat([move.mean(dim=2), move.amax(dim=2)], dim=-1))
         # every Pokemon by one encoder, the global token, and the layers they go through together
         plain = [p['mon']] + ([p['known']] if self.flags else []) + [
             self.species(p['species']), self.item(p['item']), self.ability(p['ability']), pooled, p['summary'], p['role']]
@@ -291,10 +356,15 @@ class StructuredNet(Net):
         globe = self.field_in(torch.cat([p['field'], p['memory'], p['kind_x'],
                                          self.move(p['last_move']).flatten(1)], dim=-1))
         tokens = torch.cat([globe[:, None], entity], dim=1)
+        sight = self.sight if self.entity == 'summary' else None   # a Pokemon sees the global token only
         for layer in self.layers:
-            tokens = layer(tokens)
+            tokens = layer(tokens, sight)
         tokens = self.norm(tokens)
         state, entity = tokens[:, 0], tokens[:, 1:]
+        if self.scorer == 'flat':                              # every action by its number, from the state
+            hidden = F.relu(self.flat_in(state))
+            return (self.policy(hidden).masked_fill(~mask, LOGIT_OFF),
+                    torch.tanh(self.value(state)).squeeze(-1), self.q(hidden))
         active = entity[rows, p['active']] * p['has_active'][:, None].to(entity.dtype)     # nothing on the field: zeros
         against = entity[rows, p['foe_active']] * p['has_foe_active'][:, None].to(entity.dtype)
         # what each of the eighteen actions does.  A move: its own representation, the same whether it is

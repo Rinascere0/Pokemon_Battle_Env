@@ -8,6 +8,45 @@
 
 ## 2026-12-09
 
+### #85 — Ablation switches for the structured policy: the moves of a set concatenated in slot order, a Pokemon that attends to the global token only, a scorer that reads the state alone, and the known flags from the command line
+
+**结构化策略多了四个消融开关；开关都在默认值上时，网络和原来逐位相同。** 训练方案第 4 步要回答：招式当集合、宝可梦之间互相看、动作按内容评分、已知标记，这四样各值多少。为此 `StructuredNet` 的构造函数多了三个参数（`moves`、`entity`、`scorer`），和原有的 `flags` 一起是四个开关，每个把一样换成更简单的做法；`ai/neural/train.py` 多了四个命令行参数。方案和实验在仓库外（`~/workspace/pokemon_experiments/20261209_step4/PLAN.md`）。
+
+- 是什么、怎么用（表和细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 20 节“消融开关”）：
+
+    ```bash
+    python ai/neural/train.py --data ai/games/smart_1000.jsonl --arch structured --lr 3e-4 --epochs 34 \
+        --structured-scorer flat --out <仓库外的路径>/ablation.pt
+    ```
+
+  - `--structured-moves ordered`（默认 `pooled`）：一只宝可梦的 4 个招式位不当集合取平均和最大，表示按槽的次序拼接。参数 1,940,019 个（多 55,680，+2.95%）。
+  - `--structured-entity summary`（默认 `full`）：宝可梦在注意力里只看得到全局标记，全局标记看得到所有。只加一个掩码，参数一个不变。
+  - `--structured-scorer flat`（默认 `structured`）：18 个动作不由评分器按“局面 + 谁、做什么、对谁、哪一类动作”逐个打分，改由两个头读一层只吃局面向量的隐层（宽 1320），动作只凭编号区分。评分部分的参数量和评分器相当（302,316 对 302,210）；只用来描述动作的 `kinds`、`struggle`、`move_to`、`move_own` 不再有，整个网络 1,865,181 个参数（少 19,158，−1.02%）。
+  - `--structured-flags filled`（默认 `known`）：不给已知标记，就是原有的 `flags=False`，补上了命令行。
+  - 检查点的 `config` 多记三项（`moves`、`entity`、`scorer`），`Net.load`、`build` 照它重建；开关之前存下的检查点读进来是默认的网络。这四个参数是训练状态身份的一部分：换了一个再 `--resume-training`，会被拒。
+- 有意的改变（差异白名单）：
+  - 多了四个开关、四个命令行参数；检查点的 `config` 多出 `moves`、`entity`、`scorer` 三项，`train.py` 的 meta 里多出四个参数。
+  - 开关都在默认值上时行为不变：默认的结构化策略在 master `dacbee4` 的干净导出里和在这一棵树上逐位相同，见下面“等价的证据”。
+  - 引擎、策略 AI、先读 AI、竞技场、采集和原来的网络（`model.py`）一行没动。
+- 守住它的测试：`tests/test_rl_structured_ablations.py`（新，9 个；全套从 1,484 个到 1,493 个）：
+  - 开关的取值、存进配置、由配置重建；开关之前存下的检查点读进来是默认的网络。
+  - 默认的网络还是 `7129cf4` 的那一个：参数量；编号表之外的 1,847,107 个参数；种子 0 下每个层开头的三个权重是 `7129cf4` 打印的那几个数；一场对局 40 个决策点上的输出，和照这个模块的说明另写一遍的算法（一只宝可梦、一层、一个动作一次算）相差不到 2e-6。这一条在 master 上也通过：它守的是默认，开关不许碰它。
+  - `ordered`：集合那一层的输入是 4 个槽的表示按次序拼起来的；除 `move_set` 和 `mon_in` 外参数的形状不变。
+  - `summary`：掩码的形状和内容；参数和默认的相同，同一种子下逐位相同；一层在掩码下算出来的就是按定义写的注意力（训练、推理两种状态各验一遍）；只改己方后备上一只宝可梦的 HP，一层之后其余十一只的表示一个数都没变。
+  - `flat`：评分部分的参数量和评分器相差不到 1%（四种宽度各查一遍）；两个头读的就是价值头读的那个局面向量；未训练时不偏不倚。
+  - 换编号：`summary` 和默认的一样不动；`ordered` 只有换招式槽的重命名动它；`flat` 是己方后备和招式槽。
+  - 每个变体的每个参数都有有限的梯度；五个变体各从命令行训 4 个 epoch，三项损失都降，检查点读得回来、打得成一局；`summary` 的训练状态换一个开关续训被拒，原样续训和一口气训完逐位相同。
+- 怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；分支摘到 master `dacbee4` 上之后跑的，#82、#83 是做准备的时候合并的）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,493 个里通过 1,491 个、跳过 2 个、失败 0 个，622 秒（跳过的两个和 #81 相同）
+  - 新的测试模块放到 `dacbee4` 的干净导出里跑：9 个里 8 个出错，通过的那一个是守着默认网络的那一条（它在 master 上本来就该通过）
+  - 等价的证据：
+    - 默认的结构化策略，在 `dacbee4` 的干净导出里和在这一棵树上各算一遍，逐位相同（仓库外）：种子 0 下全部 1,884,339 个参数；一场随机对局 129 个决策点上的 `(logits, value, q)`；从命令行训 3 个 epoch（中断、续训）之后的权重、优化器状态和每一步的损失。
+    - 带神经网络的语料，前后各录一遍、逐局比（`collect.py --games 300 --seed 2026`）：两份旧的归档网络互打，300 局、22,700 个决策点，逐局相同；一份归档网络对 `AlphaPlayer`，300 局、17,613 个决策点，逐局相同；第 3 步的两个结构化检查点互打，300 局、24,222 个决策点，逐局相同；一个结构化检查点对 `AlphaPlayer`，300 局、15,789 个决策点，逐局相同。
+    - `07a424a` 上录的引擎、竞技场和策略 AI 的记录（#80 到 #83 验的也是这一批），拿这一棵树的 `tools/equivalence.py verify` 验：引擎和竞技场的 7 份共 8,414 局，每一份都是 0 differ、退出码 0；策略 AI 和先读 AI 的 5 份共 48 局，10 次验算每一次都是 0 differ、退出码 0。
+  - 冒烟 1a、1b、2a、2b、3 都过。
+  - 代价（cpu）：神经网络那一组测试（十一个 `tests/test_rl_*.py` 模块）在这一棵树上 126 个用例约 98 秒（#81 时是十个模块、117 个、约 71 秒）；新模块单独跑 9 个用例约 15 秒。
+- 没有验证的：四个变体还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）；测试只在 cpu 的 torch 上跑过（显卡上只核过五个变体的前向和 cpu 相差不到 2e-6，仓库外）；Windows 没有跑。
+
 ### #83 — Stage 4, batch 4e: the threaded game is deleted; what it played is kept as the session's counterpart
 
 **重构阶段 4 的第五批（4e）。** 最后一个使用方（4d 的联机）搬走之后，线程版的对局驱动删除：`Game.mainloop` 和只给它用的问、等、收、发，玩家和窗口的玩家自己的线程、轮询和等待。对局的行为不变：删的是 4c、4d 已经换掉的代码，这一台机器上的对局和联机服务器的对局从 4d 起都由会话（`session/`，#79）驱动。线程版打出来的东西在删除之前录进了仓库：`tests/equivalence_threaded_game.json.gz`（在 PR #82 的树 `2b91354` 上录了四遍，逐部分相同），此后"会话和线程版逐条相同"就是"会话和这份记录逐条相同"。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4e 一节，工具的说法在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.7 节。
