@@ -154,6 +154,8 @@
 | 159 | 关掉一局开着动画的桌面窗口时，关窗口的那条线程被正在攒的下一拍拖住约 1.2 秒（`Game.update` 发结束之前先 `log.flush()`） | 工程 | — |
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
+| 164 | 大厅的测试偶发整个进程中止：对战窗口销毁以后，对局线程排着队的一行战报还是送到了它的槽里 | 工程 | — |
+| 165 | `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
 
 ## 一、会崩溃的（对局直接中断）
@@ -1863,6 +1865,28 @@
 - 验证：2026-12-08 读代码；对着两份冒烟 3 的输出数过，改动前（4c 之前的树上）那一局里这一行出现 0 次，改动后 1 次。
 - 级别：P3。
 - 来源：历史遗留（客户端一直这样）。2026-12-08 做阶段 4 的第三批 4c、交文档时对着改动前的冒烟 3 核第五条声明的差异时见到，没有修。
+
+### 164. 大厅的测试偶发整个进程中止：对战窗口销毁以后，对局线程排着队的一行战报还是送到了它的槽里
+
+- 症状：`tests/test_ui_lobby.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）。打印的是 `RuntimeError: wrapped C/C++ object of type QTextEdit has been deleted`，栈在 `main/client_ui.py`：`add_signal` 上接的 lambda → `add_log` → `_append_battle_log_line` → `self.log.append(log)`。2026-12-09 01:23:02 和 01:23:46 连着两次，中止在第 45 个用例（`OnlineTests.test_while_a_battle_is_on_another_is_started_in_a_tab_of_its_own`）前后；之后同一棵树 6 次、`7129cf4` 的干净检出 3 次都没有再出现。那时机器的负载在 300 到 450 之间。
+- 位置：`main/client_ui.py` 的 `Client_UI.__init__`：`self.add_signal.connect(lambda x: self.add_log(x))`。槽是一个 lambda，不挂在窗口这个接收者上。`tests/test_ui_lobby.py` 的 `LobbyCase.tearDown` 关掉窗口和大厅、`deleteLater()` 之后再处理事件，窗口的 C++ 对象被销毁。
+- 规则：—（客户端的收尾）。
+- 影响：测试偶发中止，只能重跑（PyQt 在槽里遇到异常就结束进程）。真实的使用里是同一条路径——关窗口的时候还有一行战报排着队——没有在真机上见到过。
+- 建议：把 lambda 换成绑定的方法（`self.add_signal.connect(self.add_log)`）：接收者销毁以后，Qt 会丢下排着队的调用。改完把 `tests.test_ui_lobby` 连着多跑几遍（机器忙的时候也跑）。
+- 验证：2026-12-09 读代码；两份中止运行的日志；复现是偶发的，这个模块 9 次里 2 次。
+- 级别：P2（测试不稳，不影响对局）。
+- 来源：历史遗留（这行连接一直这样写）。2026-12-09 把 PokeShark 接进大厅（阶段 P）跑定向测试时见到，不在那个阶段的范围里，没有修。
+
+### 165. `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5
+
+- 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
+- 位置：`main/web_server.py` 顶上的 `from main.team_browser import TAGS, load_presets`。`main/team_browser.py` 顶上导入 `PyQt5.QtCore`、`QtGui`、`QtWidgets`（预置队伍的浏览器控件），服务器只用它那两个不碰 Qt 的函数（`TAGS` 和 `load_presets`）。
+- 规则：—（服务器的依赖）。
+- 影响：服务器多依赖一个它用不到的界面库，文档和事实不一致；装了 PyQt5 的机器上（包括这台开发机）没有任何影响。
+- 建议：把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里（浏览器控件也从那里取），或者在服务器里到用时才导入；改完对着代码把"只用标准库"那两句核一遍。
+- 验证：2026-12-09 读代码；在 Python 3.12.3 上拦掉 `PyQt5` 的导入以后 `import main.web_server` 报 `ImportError`，放开以后正常。
+- 级别：P3。
+- 来源：#29（2026-12-02）把重建的设置对话框移植到网页时带进来的。2026-12-09 做 PokeShark 阶段 W 的 W2（服务器的 `/api/config` 多读 `ui/games.py`）时见到，不在那个阶段的范围里，没有修。
 
 ### 163. 联机：一个人在等对手的时候离开，之后来的两个客户端各等各的，碰不上
 

@@ -7,6 +7,8 @@
   module, with a real game of the engine;
 * ``/ws/online``: the gateway to the game server, first over a stand-in for its wire protocol
   and then against the real ``Server`` with a stand-in for Redis;
+* ``/shark/ws``: a game of PokeShark, a game of the lobby that is not the battle, played over a
+  WebSocket by a client of this module with the game's own link;
 * the entry point: ``python serve.py``, without and with ``--online`` (the game server then).
 
 The WebSocket client speaks the protocol (RFC 6455) by hand with the standard library, so
@@ -25,6 +27,7 @@ import io
 import json
 import os
 import pickle
+import shutil
 import signal
 import socket
 import struct
@@ -50,11 +53,24 @@ from main.web_server import (
 from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 from main.game import Game
 from main.team_selection import TeamChoice
+from ui import games as lobby_games
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASK = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)
 SWITCH, MOVE = 3, 0                  # ActionType.Switch, ActionType.Common
 PVE, ONLINE = '/ws/pve', '/ws/online'
+# a game of PokeShark on a page, and the files of its page (ui/games.py: the game's own repository, games/pokeshark)
+SHARK, SHARK_FILES = '/shark/ws', '/shark/'
+# whether the game is checked out with its page for a browser: the three files ui/games.py looks for
+SHARK_HERE = all(os.path.isfile(os.path.join(ROOT, 'games', 'pokeshark', 'pokeshark', *parts))
+                 for parts in (('server.py',), ('web', 'shark.js'), ('web', 'shark.css')))
+# a five-seat game as the page sends it to be opened; the whole of it under the computer is a known game
+SHARK_GAME = {'mode': 'five_player_identity', 'difficulty': 'medium', 'hero': 'ganning', 'identity': 'rebel',
+              'seed': 20261207}
+# the same as a duel: a duel has no identities to choose, and the player leads
+SHARK_DUEL = {'mode': 'duel', 'identity': None, 'seed': 5}
+BUSY_SHARK = '同时开的牌局太多，请稍后再试。'
+NO_SHARK = '这个服务器上没有 PokeShark 的网页（games/pokeshark 没有检出，或者检出的是还没有网页的版本）。'
 NOT_ON_OFFER = 'The battle was not started: the team or the opponent is not one on offer.'
 NOT_STARTED = 'The battle was not started: one is already being played.'
 NO_ONLINE = 'Online play is not running on this server.'
@@ -489,13 +505,65 @@ class PageTests(unittest.TestCase):
         status, _, body = _http(self.port, '/api/nothing')
         self.assertEqual((status, json.loads(body)), (404, {'error': 'no such endpoint'}))
 
+    @unittest.skipUnless(SHARK_HERE, 'PokeShark is not checked out with its page for a browser')
+    def test_the_files_of_pokesharks_page(self):
+        """``/shark/``: the page of a game of the lobby, given as the lobby's own files are and from where the
+        game's repository is mounted (``ui/games.py``) -- and nothing else from there."""
+        folder = os.path.join(ROOT, 'games', 'pokeshark', 'pokeshark', 'web')
+        for name, kind in (('shark.js', 'application/javascript'), ('shark.css', 'text/css')):
+            with open(os.path.join(folder, name), 'rb') as f:
+                disk = f.read()
+            status, headers, body = _http(self.port, SHARK_FILES + name)
+            self.assertEqual((status, body, int(headers['content-length'])), (200, disk, len(disk)), name)
+            self.assertTrue(headers['content-type'].startswith(kind), (name, headers))
+            # the policy of what may be loaded is the lobby page's own (the game is mounted on it)
+            self.assertEqual((headers['cache-control'], 'content-security-policy' in headers,
+                              'x-frame-options' in headers), ('no-cache', False, False))
+            self.assertNotIn('content-encoding', headers)
+            status, _, body = _http(self.port, SHARK_FILES + name, method='HEAD')
+            self.assertEqual((status, body), (200, b''), name)
+        status, headers, _ = _http(self.port, SHARK_FILES + 'shark.js')
+        status, _, body = _http(self.port, SHARK_FILES + 'shark.js',
+                                headers={'If-Modified-Since': headers['last-modified']})
+        self.assertEqual((status, body), (304, b''))                   # asked again before it is used
+        with open(os.path.join(folder, 'shark.js'), 'rb') as f:
+            script = f.read()
+        status, headers, packed = _http(self.port, SHARK_FILES + 'shark.js', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual((status, headers['content-encoding'], headers['vary']), (200, 'gzip', 'Accept-Encoding'))
+        self.assertEqual(gzip.decompress(packed), script)                # what is on the disk, unpacked
+        self.assertLess(len(packed), len(script) // 3)                   # a third of it on the wire
+        # no page of the game's own (the lobby is the page), nothing of its code, nothing from under another
+        # directory or with another name
+        for name in ('', 'index.html', 'nope.js', 'server.py', 'ui/page.py', '../web/app.js', '..%2fweb%2fapp.js',
+                     '%2e%2e/web/app.js', 'sub/x.js', '.hidden.js', 'shark.js%00', 'SHARK.JS', 'shark%20js',
+                     'shark.js.', 'shark.js;x'):
+            status, _, body = _http(self.port, SHARK_FILES + name)
+            self.assertEqual((status, body), (404, b'Not found\n'), name)
+
+    def test_where_pokeshark_is_not_nothing_of_its_page_is_given(self):
+        """The submodule not checked out, or at a version that has no page for a browser: the lobby's page is
+        told so (no row: ui/games.py's sentence says how to get it), and what would ask for it gets nothing."""
+        with patch.object(lobby_games, 'POKESHARK_ROOT', os.path.join(ROOT, 'games', 'nowhere')):
+            status, _, body = _http(self.port, '/api/config')
+            self.assertEqual((status, json.loads(body)['games']), (200, [{
+                'page': 'pokeshark', 'name': 'PokeShark', 'caption': 'CARD GAME', 'icon': 'cards', 'here': False,
+                'missing': '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark'}]))
+            status, _, body = _http(self.port, SHARK_FILES + 'shark.js')
+            self.assertEqual((status, body), (404, b'Not found\n'))
+            client = WsClient(self.port, SHARK)
+            self.assertEqual((client.status, client.recv(5), client.recv(5), client.close_code),
+                             (101, {'kind': 'status', 'text': NO_SHARK}, None, 1000))
+            self.assertTrue(_until(lambda: self.web.shark_open == 0, 10))     # nothing of it stays counted
+        status, _, body = _http(self.port, '/api/config')
+        self.assertEqual(json.loads(body)['games'][0]['here'], SHARK_HERE)     # as it was before
+
     def test_head(self):
         status, headers, body = _http(self.port, '/', method='HEAD')
         self.assertEqual((status, body), (200, b''))
         self.assertGreater(int(headers['content-length']), 1000)
 
     def test_a_websocket_address_is_not_a_page(self):
-        for path in (PVE, ONLINE):
+        for path in (PVE, ONLINE, SHARK):
             status, _, body = _http(self.port, path)
             self.assertEqual(status, 426, path)
             self.assertIn(b'WebSocket', body)
@@ -609,6 +677,11 @@ class PageTests(unittest.TestCase):
             # Stone of the engine's table, and its Z-Crystals and those of single species
             'power_stones': {'mega': sorted(item_to_key(stone) for stone in mega_stones),
                              'z': sorted(item_to_key(stone) for stone in list(z_crystals) + Z_CRYSTALS_OF_SINGLE_SPECIES)},
+            # the games the lobby lists besides the battle (ui/games.py): one row each, and whether its page for
+            # a browser is in this checkout
+            'games': [{'page': 'pokeshark', 'name': 'PokeShark', 'caption': 'CARD GAME', 'icon': 'cards',
+                       'here': SHARK_HERE,
+                       'missing': '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark'}],
         })
         self.assertTrue(config['presets'])
         self.assertTrue(all(config['tiers'][i]['presets'] for i in range(len(TIERS))))
@@ -1240,6 +1313,200 @@ class PveChannelTests(unittest.TestCase):
             self.assertEqual(client.recv(20), {'kind': 'status', 'text': 'The battle ended before it started.'})
         self.assertIsNone(client.recv(1))
         client.close()
+
+
+def _refused(request, reason, detail):
+    """What the game's page is told when what it sent was not taken (the shape is the game's, ``SharkLink``)."""
+    return {'v': 1, 'kind': 'refused', 'request': request, 'reason': reason, 'detail': detail}
+
+
+@unittest.skipUnless(SHARK_HERE, 'PokeShark is not checked out with its page for a browser')
+class SharkChannelTests(unittest.TestCase):
+    """``/shark/ws``: PokeShark, a game of the lobby that is not the battle, on the page of the lobby in a
+    browser.  What the page and the game say to each other is the game's own (its ``tests/test_shark_server.py``);
+    here is whether this server carries it whole, as the game's own ``serve.py`` does: what the page is told
+    first, what it may not send, a whole game and the record kept of it, a page that goes away, how many games
+    at once, and who may connect.  Each test gives the server a root of its own: the records of the games end up
+    there, never in the repository."""
+
+    def setUp(self):
+        self.here, self.root = os.getcwd(), tempfile.mkdtemp()
+        os.chdir(self.root)                     # whatever the game writes goes here as well
+        self.web = WebServer('127.0.0.1', 0, game_host=None, project_root=self.root)
+        self.web.start()
+        self.clients = []
+
+    def tearDown(self):
+        for client in self.clients:
+            client.drop()
+        self.web.stop()
+        os.chdir(self.here)
+        shutil.rmtree(self.root, True)
+
+    def page(self, origin=None):
+        client = WsClient(self.web.port, SHARK, origin=origin)
+        self.clients.append(client)
+        return client
+
+    def _opened(self, client, **changes):
+        """Open a game as the page asks for one (``SHARK_GAME`` with ``changes``): the first model of it."""
+        client.send(dict({'v': 1, 'kind': 'open'}, **dict(SHARK_GAME, **changes)))
+        message = client.recv(30)
+        self.assertEqual(message['kind'], 'table', message)
+        return message['view']
+
+    def _played(self, client, view):
+        """Play on from the model ``view`` under the computer (托管) until the game is over: the requests that were
+        answered, by kind, and the last model.  The request of each model is answered as it comes -- a pause is
+        acknowledged at once and a spectator's stop is answered: a page holds the pauses itself."""
+        answered = collections.Counter()
+        while True:
+            request = view['request']
+            self.assertIsNotNone(request, 'a model that neither ended the game nor waits for an answer')
+            answered[request['kind']] += 1
+            client.send({'v': 1, 'kind': 'answer', 'request': request['id'],
+                         'answer': {'present': {'type': 'presented'}, 'spectate': {'type': 'next'}}.get(
+                             request['kind'], {'type': 'auto'})})
+            message = client.recv(30)
+            self.assertIsNotNone(message, 'the server fell silent after %d answers' % sum(answered.values()))
+            self.assertEqual(message['kind'], 'table', message)
+            view = message['view']
+            if view['result'] is not None:
+                return answered, view
+
+    def _kept(self):
+        """The records of the games that ended, as the game writes them (one JSON line a game)."""
+        path = os.path.join(self.root, 'saves', 'pokeshark', 'records.jsonl')
+        if not os.path.isfile(path):
+            return None                               # nothing was kept
+        with open(path, encoding='utf-8') as f:
+            return [json.loads(line) for line in f]
+
+    def test_the_page_is_told_what_the_set_up_offers(self):
+        client = self.page()
+        self.assertEqual((client.status, client.accept), (101, _ws_accept(client.key)))
+        message = client.recv(10)
+        self.assertEqual((message['v'], message['kind'], message['name'], message['stats']),
+                         (1, 'form', '标准：三国杀', {'games': 0, 'win': 0, 'loss': 0, 'draw': 0, 'unfinished': 0}))
+        self.assertEqual(sorted(message['form']), ['difficulties', 'heroes', 'modes', 'roles', 'view'])
+        self.assertEqual([mode['id'] for mode in message['form']['modes']],
+                         ['duel', 'two_heroes', 'five_player_identity'])
+        # the page's game is counted where a battle against the computer is not
+        self.assertEqual((self.web.shark_open, self.web.pve_open), (1, 0))
+
+    def test_what_a_page_may_not_send(self):
+        client = self.page()
+        client.recv(10)
+        for raw in (b'\xff\xfe\xfd', b'not json'):                     # not UTF-8, not JSON
+            client.send_frame(True, 0x1, raw)
+            self.assertEqual(client.recv(5), _refused(None, 'message', 'a message is JSON'), raw)
+        for message, detail in (([1, 2], 'a message is an object'),
+                                ({'v': 2, 'kind': 'leave'}, 'a message is one of open, answer, leave of version 1'),
+                                ({'v': 1, 'kind': 'nope'}, 'a message is one of open, answer, leave of version 1'),
+                                ({'v': 1, 'kind': 'leave', 'more': 1}, 'a message of kind leave has the keys v, kind')):
+            client.send(message)
+            self.assertEqual(client.recv(5), _refused(None, 'message', detail), message)
+        self.assertIsNone(client.recv(0.2))                           # each was said once, and the page stays
+        # a set-up: its shape is looked at here, whether the game knows its words is the game's to say
+        for changes, detail in (({'mode': 'x' * 65}, 'mode is a word of the form'),
+                                ({'mode': 'no_such_mode'}, 'unknown mode: no_such_mode'),
+                                ({'seed': 10 ** 9}, 'seed is a whole number from 0 to 999999999, or nothing'),
+                                ({'mode': 'duel'}, 'an identity is chosen in five_player_identity only')):
+            client.send(dict({'v': 1, 'kind': 'open'}, **dict(SHARK_GAME, **changes)))
+            self.assertEqual(client.recv(5), _refused(None, 'setup', detail), changes)
+        client.send({'v': 1, 'kind': 'answer', 'request': 1, 'answer': {'type': 'next'}})
+        self.assertEqual(client.recv(5), _refused(1, 'no_request', 'no game is waiting for an answer'))
+        client.send_frame(True, 0x2, b'\x00\x01')                      # a binary frame is no message
+        self.assertIsNone(client.recv(0.5))
+        # none of it began a game: the page is at its set-up still and may open one
+        self.assertEqual(self._opened(client)['request']['id'], 1)
+
+    def test_a_whole_game_under_the_computer_is_carried_whole_and_kept(self):
+        client = self.page()
+        form = client.recv(10)
+        view = self._opened(client)
+        # the first model is the opening pause, which the page holds itself (request.ms)
+        self.assertEqual((view['seq'], view['seed'], view['result'], len(view['log'])), (6, 20261207, None, 3))
+        self.assertEqual((view['request']['id'], view['request']['kind'], view['request']['ms']),
+                         (1, 'present', 950))
+        answered, last = self._played(client, view)
+        # the game the table plays with these answers is a known one (PokeShark's tests/test_shark_server.py):
+        # every one of its 518 steps came through, and it came out the same
+        self.assertEqual(answered, {'present': 453, 'prompt': 4, 'spectate': 61})
+        self.assertEqual({key: last['result'][key] for key in ('outcome', 'result', 'end_reason', 'turns')},
+                         {'outcome': 'loss', 'result': 'turncoat_side_win', 'end_reason': 'normal', 'turns': 65})
+        self.assertEqual((last['seed'], self.web.shark_open), (20261207, 1))
+        # kept as the desktop lobby keeps it: under saves/pokeshark, and said to be a game of the lobby
+        kept = self._kept()
+        self.assertEqual((len(kept), kept[0]['where'], kept[0]['seed'], kept[0]['outcome']['turns']),
+                         (1, 'lobby', 20261207, 65))
+        # the page leaves the game that ended: the set-up again, this game among the kept ones
+        client.send({'v': 1, 'kind': 'leave'})
+        self.assertEqual(client.recv(5), {'v': 1, 'kind': 'form', 'form': form['form'], 'name': '标准：三国杀',
+                                          'stats': {'games': 1, 'win': 0, 'loss': 1, 'draw': 0, 'unfinished': 0}})
+        self.assertEqual(len(self._kept()), 1)
+
+    def test_an_answer_is_checked_before_anything_moves(self):
+        client = self.page()
+        client.recv(10)
+        view = self._opened(client, seed=7)
+        number = view['request']['id']
+
+        def say(request, answer):
+            client.send({'v': 1, 'kind': 'answer', 'request': request, 'answer': answer})
+            return client.recv(5)
+
+        self.assertEqual(say(number + 5, {'type': 'presented'}),
+                         _refused(number + 5, 'stale_request', 'waiting for %d, not %d' % (number, number + 5)))
+        for answer, reason, detail in (
+                ('resign', 'bad_answer', 'an answer is an object with a type'),
+                ({'type': 'auto'}, 'not_allowed', "the computer answers for the player's own play or prompt only"),
+                ({'type': 'end'}, 'not_allowed', "a present request takes presented, resign, not 'end'")):
+            self.assertEqual(say(number, answer), _refused(number, reason, detail), answer)
+        # nothing moved: the request refused three times is the one still waited for
+        message = say(number, {'type': 'resign'})
+        self.assertEqual((message['kind'], message['view']['result']['end_reason']), ('table', 'resigned'))
+        self.assertIsNone(client.recv(0.5))                            # nothing follows the game's last model
+        kept = self._kept()
+        self.assertEqual((len(kept), kept[0]['outcome']['result']), (1, 'player_side_loss'))
+
+    def test_a_page_that_goes_away_drops_its_game(self):
+        client = self.page()
+        client.recv(10)
+        view = self._opened(client, **SHARK_DUEL)
+        self.assertEqual((view['seq'], view['seed'], view['request']['kind'], view['request']['seat']),
+                         (4, 5, 'play', 'P1'))                         # in a duel the player leads
+        client.drop()                                                  # the browser is closed: no word is said
+        self.assertTrue(_until(lambda: self.web.shark_open == 0, 10))
+        self.assertIsNone(self._kept())                                # a game that did not end is not kept
+        next_page = self.page()
+        self.assertEqual((next_page.recv(10)['stats']['games'], self.web.shark_open), (0, 1))
+
+    def test_how_many_games_are_played_at_once(self):
+        self.web.stop()
+        self.web = WebServer('127.0.0.1', 0, game_host=None, project_root=self.root, max_shark=1)
+        self.web.start()
+        self.assertEqual(self.page().recv(10)['kind'], 'form')
+        second = self.page()
+        self.assertEqual((second.status, second.recv(5), second.recv(5), second.close_code),
+                         (101, {'kind': 'status', 'text': BUSY_SHARK}, None, 1013))    # "try again later"
+        self.assertEqual(self.web.shark_open, 1)
+        self.clients[0].close()
+        self.assertTrue(_until(lambda: self.web.shark_open == 0, 10))
+        self.assertEqual(self.page().recv(10)['kind'], 'form')        # a place is free again
+        battle = WsClient(self.web.port, PVE)                         # a battle is not counted with the games
+        self.assertIsNone(battle.recv(1))
+        self.assertEqual((self.web.pve_open, self.web.shark_open), (1, 1))
+        battle.close()
+        self.assertEqual(WebServer('127.0.0.1', 0, game_host=None).max_shark, 16)
+
+    def test_who_may_open_the_games_socket(self):
+        for origin in ('https://evil.example', 'null', 'http://127.0.0.1:%d.example.com' % self.web.port):
+            client = WsClient(self.web.port, SHARK, origin=origin)
+            self.assertEqual((client.status, client.body), (403, 'This page is served elsewhere.\n'), origin)
+        client = self.page(origin='http://127.0.0.1:%d' % self.web.port)
+        self.assertEqual((client.status, client.accept), (101, _ws_accept(client.key)))
+        self.assertEqual(client.recv(10)['kind'], 'form')
 
 
 class OnlineGatewayTests(unittest.TestCase):
@@ -2045,7 +2312,8 @@ class EntryPointTests(unittest.TestCase):
         code, out = self._ended(['--help'])
         self.assertEqual(code, 0, out[-2000:])
         self.assertIn('usage: serve.py', out)
-        for option in ('--online', '--web-host', '--web-port', '--port', '--redis-host', '--redis-port', '--max-pve'):
+        for option in ('--online', '--web-host', '--web-port', '--port', '--redis-host', '--redis-port', '--max-pve',
+                       '--max-shark'):
             self.assertIn(option, out)
 
     def test_what_it_prints_comes_out_line_by_line_without_a_terminal(self):

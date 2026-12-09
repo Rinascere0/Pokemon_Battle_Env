@@ -27,6 +27,12 @@
      other; its cross -- on show while one battle is on -- ends that battle and, with no window
      left, goes back to the lobby (the replay has its own row, with its cross while the replay is
      on show).  The page head is not on that page: the windows take the room.
+     The games the lobby lists besides the battle (ui/games.py: PokeShark, games/pokeshark) have
+     a row of their own after 对战中心 and a page of their own before the battle window's; both
+     are made by lobby.js from what the server says of them (/api/config), so they are not in
+     this file -- where a game is not checked out there is no row, and the status bar says how
+     to get it (#lb_games).  A game is loaded, from /shark/, when its row is first pressed, and
+     styles its own page itself.
      The lobby is on the page from the start, but what handles it is made once the three tables
      have come from the server (app.js): until lobby.js opens it, its controls are disabled and
      the status bar says that it is loading, so that a press is not lost without a word. -->
@@ -202,7 +208,7 @@
 
   <footer class="lb-status">
     <span id="lb_asset_dot" class="lb-dot hidden"></span><span id="lb_assets" class="lb-fact">正在载入…</span><span id="lb_presets"
-      class="lb-fact lb-presets"></span>
+      class="lb-fact lb-presets"></span><span id="lb_games" class="lb-fact hidden"></span>
     <span class="lb-space"></span><span id="lb_online_off" class="lb-fact hidden">联机未开启</span>
   </footer>
 </div>

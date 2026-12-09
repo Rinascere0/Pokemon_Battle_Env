@@ -112,8 +112,12 @@ class PageFilesTests(unittest.TestCase):
                        'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
                        'lb_home', 'lb_center', 'lb_replay', 'lb_battle', 'lb_collapse', 'lb_title', 'lb_eyebrow',
                        'lb_page_home', 'lb_page_center', 'lb_home_hint', 'lb_asset_dot', 'lb_assets',
-                       'lb_presets', 'lb_online_off'):
+                       'lb_presets', 'lb_games', 'lb_online_off'):
             self.assertIn(needed, ids)
+        # a game the lobby lists besides the battle has no element in the page: lobby.js makes its row and its
+        # page from what the server says of it (the test after the next one)
+        for made in ('lb_pokeshark', 'lb_page_pokeshark'):
+            self.assertNotIn(made, ids)
         for gone in ('drawer', 'drawer_handle', 'load_replay_button', 'switch_label_old'):      # no tab that calls the menu up, no Load
             self.assertNotIn(gone, ids)
         # the lobby is what the page opens on; the window, a page of it, once a window is up
@@ -137,6 +141,8 @@ class PageFilesTests(unittest.TestCase):
         looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
         html, page, css, app = _read('index.html'), _read('lobby.js'), _read('lobby.css'), _read('app.js')
         self.assertNotIn('lobby_button', html)
+        # the lobby's own: a game of the lobby may have a button of that name on its page, but it is the game's,
+        # drawn by the game's own script (lobby.js hands it ``leave``: test_the_games_of_the_lobby_...)
         self.assertNotIn('返回大厅', html + page + app)
         home, centre = html.index('<section id="lb_page_home"'), html.index('<section id="lb_page_center"')
         stage = html.index('<div id="stage" class="hidden">')
@@ -235,6 +241,73 @@ class PageFilesTests(unittest.TestCase):
         bare = re.search(r'\.pkm-badges \{(.*?)\}', css, re.S).group(1)
         self.assertRegex(bare, r'background-color: transparent;')
         self.assertRegex(bare, r'padding: 0;')
+
+    def test_the_games_of_the_lobby_are_a_row_and_a_page_made_from_what_the_server_says(self):
+        """A game the lobby lists besides the battle (ui/games.py: PokeShark) has a row of the navigation after
+        对战中心 and a page of the main area before the battle window's, as on the desktop (ui/lobby.py
+        ``show_page``) -- both made by lobby.js from what the server says of it (/api/config's ``games``), so the
+        page has neither in it.  Nothing of the game is loaded with the lobby: its own files are asked for under
+        /shark/ -- the addresses are the server's (main/web_server.py), and the page says the same two -- when its
+        row is first pressed, and its own script mounts the game on its page and styles it.  Where a game is not
+        checked out there is no row, and the status bar says how to get it.  What is done with elements (the
+        loading, the mounting, the scroll area) is looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
+        html, page, css = _read('index.html'), _read('lobby.js'), _read('lobby.css')
+        with open(os.path.join(ROOT, 'main', 'web_server.py'), encoding='utf-8') as f:
+            server = f.read()
+        for made in ('lb_pokeshark', 'lb_page_pokeshark', 'shark.js', 'shark.css'):
+            self.assertNotIn(made, html, made)            # the row and the page are made; the game is not loaded with the lobby
+        self.assertNotRegex(html, r'<(script|link)[^>]+(?:src|href)="/shark/')
+        self.assertIn('<span id="lb_games" class="lb-fact hidden"></span>', html)      # the sentence about a missing game
+        # where the server keeps the page of the game and where that page plays: said in main/web_server.py ...
+        self.assertEqual(sorted(re.findall(r"^(SHARK_FILES|SHARK_WS) = '([^']+)'", server, re.M)),
+                         [('SHARK_FILES', '/shark/'), ('SHARK_WS', '/shark/ws')])
+        self.assertIn("var SHARK_FILES = '/shark/', SHARK_WS = '/shark/ws';", page)   # ... and the same here
+        self.assertIn("Promise.all([load_file(L.SHARK_FILES + 'shark.js', 'script'),", page)
+        self.assertIn("load_file(L.SHARK_FILES + 'shark.css', 'stylesheet')]).then(function () {", page)
+        self.assertIn("if (game_state[game.page]) return;", page)          # once: a later press only shows the page again
+        # the game's own script mounts it on an element of its own in the page (its own sheet gives that its
+        # height: the page is the scroll area), and is told the way back
+        self.assertIn("root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true,", page)
+        self.assertIn("leave: function () { show_page('home'); }});", page)
+        self.assertIn("byId('lb_games').textContent = listed.missing;", page)
+        self.assertIn("byId('lb_games').classList.toggle('hidden', !listed.missing);", page)
+        # the row after the battle centre and before 回放, the page before the battle window's; the server's word
+        # for the game is written as text, never as markup
+        self.assertIn("nav.replay.parentNode.insertBefore(row, nav.replay);", page)
+        self.assertIn("pages.battle.parentNode.insertBefore(page, pages.battle);", page)
+        self.assertIn("row.id = 'lb_' + game.page;", page)
+        self.assertIn("page.id = 'lb_page_' + game.page;", page)
+        self.assertIn("el('span', 'lb-text', row).textContent = game.name;", page)
+        # the head of a page and the row that is marked: the lobby's own pages as before, a game's from what the
+        # server says (``pageHead``: LobbyTests)
+        self.assertIn("var head = L.pageHead(config, page);", page)
+        self.assertIn("if (!head) throw new Error('no such page: ' + page);", page)
+        self.assertIn("title.textContent = head[0];", page)
+        self.assertIn("listed.rows.forEach(function (game) { pressed(nav[game.page], page === game.page); });", page)
+        # the game styles itself: its page in the lobby is a scroll area, what the page says of a button is taken
+        # back inside it, and the lobby's focus ring does not reach into it
+        self.assertIn('.lb-game { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-user-select: auto; user-select: auto; }',
+                      css)
+        self.assertIn(':where(.lb-game) button, :where(.lb-game) input, :where(.lb-game) textarea, '
+                      ':where(.lb-game) select { all: revert; }', css)
+        self.assertIn('#lobby :focus-visible:where(:not(.lb-game *)) { outline: 2px solid var(--accent); outline-offset: 1px; }',
+                      css)
+        self.assertNotIn('#lobby :focus-visible {', css)
+        self.assertLess(_read('client.css').find('\nbutton {'), css.find(':where(.lb-game) button'))   # after that reset, in the page's order
+        self.assertLess(_read('index.html').find('href="client.css"'), _read('index.html').find('href="lobby.css"'))
+        # on a phone a game's page has the room the battle window has there: no header, no status bar, no quick card;
+        # the lobby marks the page it shows (data-game), so no rule names a game
+        phone = re.search(r'@media \(max-width: 959px\), \(max-height: 559px\) \{(.*?)\n\}', css, re.S).group(1)
+        for rule in ('#lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }',
+                     '#lobby[data-game="true"] .lb-header, #lobby[data-game="true"] .lb-status { display: none; }',
+                     '#lobby[data-game="true"] .lb-body { overflow: hidden; padding-bottom: 0; }',
+                     '#lobby[data-game="true"] .lb-quick { display: none; }',
+                     '#lobby[data-game="true"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; '
+                     'width: 100%; max-width: none; }',
+                     '#lobby[data-game="true"] .lb-pages { flex: 1 1 auto; min-height: 0; }'):
+            self.assertIn(rule, phone, rule)
+        self.assertIn("host.setAttribute('data-game', L.PAGES[page] ? 'false' : 'true');", page)
+        self.assertNotIn('data-page="pokeshark"', css)           # the style names no game: the games are the server's
 
     def test_nothing_of_the_lobby_can_be_pressed_before_it_is_opened(self):
         """The lobby is on the page from the start, but what handles it is made once the three tables
@@ -1256,6 +1329,7 @@ process.stdout.write(JSON.stringify(out));""")
         kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
                  'export', 'dice', 'lock',                          # setup_theme.draw_icon's kinds
                  'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right',   # the lobby's
+                 'cards',                                           # the row of a game of the lobby (ui/games.py)
                  'pokeball']                                                      # the battle window's (the label of the slots)
         got = _run_setup({'kinds': kinds, 'tokens': theme.TOKENS}, """
 var out = {icons: [], unknown: null};
@@ -2885,6 +2959,54 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (one) {
         # on a phone the quick area is above the main area, not on its left: the page says so there
         self.assertEqual(got['home_phone'], hint.text().replace('左侧', '上面'))
         self.assertEqual(got['online_off'], '此服务器未开启联机')   # the page's own: its server runs no game server
+
+    def test_the_games_are_listed_as_the_desktop_lists_them(self):
+        """The games the lobby lists besides the battle (ui/games.py) as /api/config tells them to the page
+        (``main/web_server.py`` ``games()``): where a game's page for a browser is on the server it has a row --
+        the desktop's words for it (ui/lobby.py ``nav_games``) -- and where it is not there is no row and the
+        sentence of the status bar says how to get it (``lbl_games``, the sentences joined by a blank).  The head
+        of a game's page is its name and its caption (``LobbyWindow._words``); the lobby's own pages keep theirs.
+        The icon of the row is the desktop's figure (``setup_theme.draw_icon`` 'cards': the 18-unit grid of the
+        lobby's design, drawn in a square of 100) for the colour and the size asked for."""
+        import ui.games as games
+        shark = {'page': 'pokeshark', 'name': 'PokeShark', 'caption': 'CARD GAME', 'icon': 'cards', 'here': True,
+                 'missing': '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark'}
+        chess = {'page': 'chess', 'name': 'Chess', 'caption': 'BOARD GAME', 'icon': 'cards', 'here': True,
+                 'missing': '缺少 Chess'}
+        got = _run_lobby({'shark': shark, 'chess': chess}, """var gone = Object.assign({}, INPUT.shark, {here: false});
+process.stdout.write(JSON.stringify({
+  here: L.games({games: [INPUT.shark]}), gone: L.games({games: [gone]}), none: L.games({}), nothing: L.games(undefined),
+  both: L.games({games: [gone, INPUT.chess]}),
+  heads: ['home', 'center', 'battle', 'pokeshark', 'nope'].map(function (page) { return L.pageHead({games: [INPUT.shark]}, page); }),
+  head_of_no_page: L.pageHead(undefined, 'home'),
+  cards: [S.icon('cards', '#FFFFFF', 18), S.icon('cards', '#123456', 10), S.icon('home', '#FFFFFF', 18)],
+  files: [L.SHARK_FILES, L.SHARK_WS, L.GAME_LOADING], not_loaded: L.gameNotLoaded('PokeShark', '/shark/shark.js')}));""")
+        self.assertEqual(got['here'], {'rows': [dict((key, shark[key]) for key in ('page', 'name', 'caption', 'icon'))],
+                                       'missing': ''})
+        self.assertEqual(got['gone'], {'rows': [], 'missing': shark['missing']})
+        self.assertEqual((got['none'], got['nothing']), ({'rows': [], 'missing': ''}, {'rows': [], 'missing': ''}))
+        self.assertEqual(got['both'], {'rows': [dict((key, chess[key]) for key in ('page', 'name', 'caption', 'icon'))],
+                                       'missing': shark['missing']})        # one sentence a game that is not here
+        for page, words in zip(('home', 'center', 'battle', 'pokeshark'), got['heads']):
+            self.assertEqual(words, list(self.lobby._words(page)), page)   # the head of the page, as the desktop words it
+        self.assertEqual(got['heads'][3], ['PokeShark', 'CARD GAME'])
+        self.assertIsNone(got['heads'][4])                                 # no such page: show_page throws
+        self.assertEqual(got['head_of_no_page'], list(self.lobby._words('home')))
+        # the desktop's rows: one for each game that is checked out, in the order of ui/games.py
+        checked = [game for game in self.lobby.games if game.checked_out()]
+        self.assertEqual([(item.text(), game.icon) for item, game in zip(self.lobby.nav_games, checked)],
+                         [(row['name'], row['icon']) for row in got['here']['rows']] if checked else [])
+        with patch.object(games, 'POKESHARK_ROOT', os.path.join(os.getcwd(), 'nowhere')):
+            self.assertEqual(' '.join(game.missing for game in games.GAMES if not game.checked_out()), got['gone']['missing'])
+        figure = ('<svg width="%d" height="%d" viewBox="0 0 100 100" aria-hidden="true" focusable="false">'
+                  '<g fill="none" stroke="%s" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">'
+                  '<polyline points="52.2,14.4 77.2,14.4 77.2,45.6"/>'
+                  '<rect x="22.8" y="28.9" width="43.9" height="56.7" rx="6.7"/></g>'
+                  '<g fill="%s" stroke="none"><polygon points="44.7,46.7 56.4,57.2 44.7,67.8 33.1,57.2"/></g></svg>')
+        self.assertEqual(got['cards'][:2], [figure % (18, 18, '#FFFFFF', '#FFFFFF'), figure % (10, 10, '#123456', '#123456')])
+        self.assertNotEqual(got['cards'][0], got['cards'][2])               # not another lobby icon
+        self.assertEqual(got['files'], ['/shark/', '/shark/ws', '正在载入…'])
+        self.assertEqual(got['not_loaded'], 'PokeShark的页面没有载入（/shark/shark.js）。再按一次它的那一行；还是不行，请刷新页面。')
 
     def test_the_status_bar_s_facts_and_why_a_start_failed(self):
         import main.team_art as team_art

@@ -48,6 +48,7 @@ Create and activate a Python 3.12 virtual environment, then clone the repository
 git clone https://github.com/Rinascere0/Pokemon_Battle_Env.git
 cd Pokemon_Battle_Env
 git submodule update --init resource/assets
+git submodule update --init games/pokeshark       # optional: the card game in the lobby
 python -m pip install -r requirements.txt
 ```
 
@@ -79,6 +80,8 @@ python serve.py --online  # the server: the page and the game server, for online
 `python serve.py --help` lists the ports and the other options.
 
 `python run.py` opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. What it is made of, and why it is the way it is, is in [`docs/LOBBY.md`](docs/LOBBY.md) (in Chinese).
+
+**PokeShark**, a card game of the Three Kingdoms kind (三国杀) that is a project of its own mounted at `games/pokeshark`, is a game of the lobby, in the desktop client and in the web client: its row, after 对战中心, opens its page (the set-up, then the table); in a browser the game's two files are loaded the first time its row is clicked. Its submodule is optional: `git submodule update --init games/pokeshark` gets it, and where it is not checked out the lobby (the window's and the page's) has no row for it and the status bar says how to get it. What the game is and how to run it on its own is in its own README.
 
 - **Quick battle**, in the sidebar, is the set-up of a battle in short: the mode (*PVE* against the computer, *PVP* online), the tier, the team (a menu of the team on, the favourites, the presets used lately, a team pasted or imported, a random one, and *more*), Start, and a line on what is not the default (the opponent's level, the team drawn) or on what keeps a battle from starting.
 - **Battle centre** is the whole set-up: the setup dialog as a page of the main area (next section). It and the quick area are one set-up: what is changed on one side is shown on the other, and either Start starts the same battle.
@@ -199,7 +202,8 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `serve.py` | The launcher of the server: the web client's page, and with `--online` the game server |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
 | `main/` | Game loop, UI client (the battle window and the setup dialog), the game server (`server.py`) and the web client's server (`web_server.py`), players |
-| `ui/` | The lobby the desktop client opens with (`lobby.py`), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the menu panel of the battle window and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here |
+| `ui/` | The lobby the desktop client opens with (`lobby.py`), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the menu panel of the battle window and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here; `games.py` is the table of the games besides the battle and how the lobby opens each of them |
+| `games/` | The games besides the battle, each a repository of its own mounted as a submodule: `games/pokeshark` (PokeShark, a card game; its README is there). Not the recorded battles, which are in `ai/games/` |
 | `lib/` | Shared battle logic helpers (`const.py`, `functions.py`, `model.py`, `read_team.py`) and the scoring of the older heuristic AIs (`tool.py`, `tool2.py`) |
 | `ai/` | The computer opponents that decide by calculation: the strategy AI (`smart_ai/`) behind `SmartPlayer`, the reading AI (`genius_ai/`) behind `GeniusPlayer`, the neural player (`neural/`: training environment, observation encoder, network, `NetPlayer` and its two command lines), the headless `arena.py` and `league.py` benchmarks, the recorded games (`games/`) and the trained networks (`models/`); see [`ai/README.md`](ai/README.md) and [`docs/ai/`](docs/ai/README.md) |
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |

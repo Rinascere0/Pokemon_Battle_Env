@@ -41,7 +41,8 @@
 }
 #lobby *, #lobby *::before, #lobby *::after { box-sizing: border-box; }
 #lobby h1, #lobby h2, #lobby p { margin: 0; }
-#lobby :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* not inside a game's page (.lb-game): a game draws its own focus ring, and the page's would cover it */
+#lobby :focus-visible:where(:not(.lb-game *)) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lb-icon { flex: none; display: inline-flex; line-height: 0; color: var(--muted); }   /* the icon takes its own colour, as on the desktop */
 .lb-icon svg { display: block; }
 
@@ -238,6 +239,20 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
    scrolls inside where the page is smaller than the dialog, and its footer stays where it is */
 .lb-center { flex: 1 1 auto; min-height: 0; }
 
+/* a game of the lobby that is not the battle (lobby.js; ui/games.py, ui/lobby.py's games): a row of the
+   navigation of its own after the battle centre, and this page in the main area before the battle window's.
+   The game is mounted on its page by its own script (given under /shark/ when the row is first pressed) -- on
+   an element of its own in the page (lobby.js .lb-game-room), which its own sheet makes as high as the page
+   and never shorter than its least height -- and styles itself, as a control on the desktop does: the page
+   is the scroll area, and it scrolls under that least height as the desktop's does.  What this page says of
+   a button (client.css, the reset for the battle window's) is taken back inside a game's page -- the rule is
+   of the same weight as that one and comes after it -- and its words may be selected there as anywhere
+   outside the lobby: what the game's sheet does not say is the browser's, as where the game runs on its own. */
+.lb-game { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-user-select: auto; user-select: auto; }
+:where(.lb-game) button, :where(.lb-game) input, :where(.lb-game) textarea, :where(.lb-game) select { all: revert; }
+/* what the page says while the game's files are on their way, or when they could not be had */
+.lb-game-note { padding: 24px; color: var(--muted); }
+
 /* the battle window (index.html #stage, client.css): a page of the main area, on while a battle or a
    replay is.  The page head is not on it: the window is 1130 x 720 and takes the room (the whole height
    of the main area is 772 at the lobby's size of 1440 x 900).  On a desk app.js fit() puts the window
@@ -340,6 +355,16 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby[data-page="center"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
   #lobby[data-page="center"] .lb-head { flex: none; }
   #lobby[data-page="center"] .lb-pages { flex: 1 1 auto; min-height: 0; }
+  /* a game's page (lobby.js; .lb-game): the page head stays -- the game leaves its title to it --; the quick
+     card is not on this page, and the header and the status bar give it their room as they do the battle
+     window's.  The game's page fills what is left and scrolls inside where the game is taller than the screen
+     (the lobby marks its page, data-game: the games are the server's, not this file's). */
+  #lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }
+  #lobby[data-game="true"] .lb-header, #lobby[data-game="true"] .lb-status { display: none; }
+  #lobby[data-game="true"] .lb-body { overflow: hidden; padding-bottom: 0; }
+  #lobby[data-game="true"] .lb-quick { display: none; }
+  #lobby[data-game="true"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; }
+  #lobby[data-game="true"] .lb-pages { flex: 1 1 auto; min-height: 0; }
 
   /* the status bar: one line.  The fact about the art is elided where it is long: all of it is
      in its tool tip.  The presets are not counted here. */

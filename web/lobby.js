@@ -22,11 +22,22 @@
    * the entries of the client (net.js): start_local_battle (against the computer),
      connect_to_server (online, once the login was given) and the replay window.  They are
      reached through ``start(mode, setup)`` of app.js, which ends by ``gone``, ``back`` or
-     ``failed`` of what open() hands back.
+     ``failed`` of what open() hands back;
+   * the games the lobby lists besides the battle (ui/games.py: PokeShark), each with a row of
+     the navigation of its own after the battle centre and a page of the main area of its own.
+     What they are -- the page, the words of its row, its icon, whether its page for a browser
+     is on this server -- the server says (/api/config's ``games``; ``games()`` below).  A
+     game's page is made the first time its row is pressed, which is when the game is loaded:
+     its own files from /shark/ (main/web_server.py gives them from the game's repository),
+     and its own script mounts the game on that page and talks to /shark/ws itself -- the
+     lobby hands it ``leave`` (what the game's own button back to the lobby calls) and
+     styles nothing of it.  A game in progress stays on its page while the player is
+     elsewhere, as on the desktop.
 
    What touches no element (the rows of the quick area's menu of teams, its chips, whether
-   Start is on, the facts of the status bar) is a plain function of the set-up as plain data
-   (``view``), so tests can run it under node on the same inputs as the desktop's. */
+   Start is on, the facts of the status bar, the games and the head of a page) is a plain
+   function of the set-up as plain data (``view``), so tests can run it under node on the same
+   inputs as the desktop's. */
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, S = PBE.setup;
@@ -49,6 +60,9 @@
   var HOME_HINT = '一局对战从左侧的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。';
   var HOME_HINT_PHONE = '一局对战从上面的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。';   // there the quick area is on top
   var SETTINGS = 'Pokemon_Battle_Env/lobby/';   // QSettings('Pokemon_Battle_Env', 'lobby'): the browser's own storage
+  // where the server keeps the page of PokeShark and plays its game (main/web_server.py: SHARK_FILES, SHARK_WS)
+  var SHARK_FILES = '/shark/', SHARK_WS = '/shark/ws';
+  var GAME_LOADING = '正在载入…';                // a game's page while its files are on their way
 
   // ---- what is worked out without an element ------------------------------------------------
 
@@ -155,6 +169,33 @@
     return '开局失败（' + name + ': ' + message + '）';
   }
 
+  // The games the lobby lists besides the battle (ui/lobby.py: a row in the navigation after the battle centre
+  // and a page in the main area; what they are is ui/games.py's, and the server tells the page in /api/config's
+  // ``games``).  A game whose page for a browser is on this server has its row: ``page`` is the page of the
+  // main area its row shows, ``name`` its row and the title of its page, ``caption`` the small line of the
+  // page's head, ``icon`` what setup.js draws on the row.  Where a game is not (its submodule not checked out,
+  // or checked out at a version without a page for a browser) it has no row, and ``missing`` is the sentence
+  // that says how to get it -- the status bar's, as the desktop's (ui/lobby.py: the sentences joined by a blank).
+  function games(config) {
+    var rows = [], missing = [];
+    ((config && config.games) || []).forEach(function (game) {
+      if (game.here) rows.push({page: game.page, name: game.name, caption: game.caption, icon: game.icon});
+      else missing.push(game.missing);
+    });
+    return {rows: rows, missing: missing.join(' ')};
+  }
+  // _words: the head of a page of the main area, [name, small caption] -- the lobby's own pages (PAGES) as
+  // the desktop words them, a game's its own name and caption; null where there is no such page
+  function pageHead(config, page) {
+    if (PAGES[page]) return PAGES[page];
+    var game = games(config).rows.filter(function (one) { return one.page === page; })[0];
+    return game ? [game.name, game.caption] : null;
+  }
+  // what a game's page says when its files could not be had (the page's own: the server's address that failed)
+  function gameNotLoaded(name, address) {
+    return name + '的页面没有载入（' + address + '）。再按一次它的那一行；还是不行，请刷新页面。';
+  }
+
   function setting(key) {
     try {
       var text = root.localStorage.getItem(SETTINGS + key);
@@ -176,6 +217,8 @@
     NO_TEAM: NO_TEAM, NOT_PASSED: NOT_PASSED, PAIRED: PAIRED, HOME_HINT: HOME_HINT, HOME_HINT_PHONE: HOME_HINT_PHONE,
     teamOn: teamOn, teamMenu: teamMenu, chips: chips, view: view,
     assetFact: assetFact, presetFact: presetFact, failText: failText,
+    SHARK_FILES: SHARK_FILES, SHARK_WS: SHARK_WS, GAME_LOADING: GAME_LOADING,
+    games: games, pageHead: pageHead, gameNotLoaded: gameNotLoaded,
   };
   PBE.lobby.setting = setting;
   PBE.lobby.remember = remember;
@@ -206,6 +249,20 @@
   // battle on the page, or the replay (app.js)
   function close_mark() {
     return '<span class="lb-close" role="button" aria-label="关闭">' + icon('cross', 12) + '</span>';
+  }
+
+  // The file of a game's page (``kind`` is 'script' or 'stylesheet'), loaded when it is first wanted -- a game's
+  // row pressed -- so that where the game is not, the page asks for nothing that is not there.  The Promise is
+  // kept once the file is loaded, and broken with its address where it could not be had.
+  function load_file(url, kind) {
+    return new Promise(function (resolve, reject) {
+      var node = doc.createElement(kind === 'script' ? 'script' : 'link');
+      node.onload = function () { resolve(); };
+      node.onerror = function () { reject(new Error(url)); };
+      if (kind === 'script') node.src = url;
+      else { node.rel = kind; node.href = url; }
+      doc.head.appendChild(node);
+    });
   }
 
   // open({config, start, leave, show, resized}): draw the lobby in #lobby around the set-up
@@ -244,6 +301,8 @@
                count: {battle: 0, replay: 0}, waiting: 0};
     var badge = null;                       // the count of the row of the battles (made below)
     var setup = null;
+    var listed = L.games(config);           // the games with their page on this server (rows), and what is missing
+    var game_state = {};                    // a game's page: 0 nothing asked for yet, 1 its files on their way, 2 the game is on it
 
     (config.tiers || []).forEach(function (one) { option(tier_select, one.name, 'Gen 7 ' + one.label); });
     U.setTip(tier_select, L.TIER_TIP);
@@ -264,6 +323,25 @@
     nav.replay.querySelector('.lb-close').onclick = function (event) { event.stopPropagation(); leave('replay'); };
     U.setTip(nav.battle.querySelector('.lb-close'), '结束这一局，回到大厅');
     U.setTip(nav.replay.querySelector('.lb-close'), '关掉回放');
+    // the games: a row after the battle centre and a page before the battle window's, made here from what the
+    // server says of them (ui/lobby.py makes them from ui/games.py).  A game is loaded and mounted -- on an
+    // element of its own in its page -- when its row is first pressed (open_game); what its row is called is
+    // the server's word, put in as text
+    listed.rows.forEach(function (game) {
+      var row = el('button', 'lb-nav-item'), page = el('section', 'lb-game hidden');
+      row.id = 'lb_' + game.page;
+      row.type = 'button';
+      row.setAttribute('aria-pressed', 'false');
+      row.innerHTML = icon(game.icon);
+      el('span', 'lb-text', row).textContent = game.name;
+      nav.replay.parentNode.insertBefore(row, nav.replay);
+      page.id = 'lb_page_' + game.page;
+      page.setAttribute('aria-label', game.name);
+      pages.battle.parentNode.insertBefore(page, pages.battle);
+      nav[game.page] = row;
+      pages[game.page] = page;
+      row.onclick = function () { open_game(game, page); };
+    });
     rail.innerHTML = icon('bolt');
     U.setTip(rail, '快捷对战：展开侧栏');
     U.setTip(pve, L.MODE_TIPS.pve);
@@ -278,23 +356,55 @@
     byId('lb_asset_dot').setAttribute('data-bad', asset.fine ? 'false' : 'true');
     byId('lb_presets').textContent = L.presetFact(config);
     byId('lb_online_off').classList.toggle('hidden', online);
+    // a game the lobby lists whose page is not on this server: the status bar says how to get it (as the desktop's)
+    byId('lb_games').textContent = listed.missing;
+    byId('lb_games').classList.toggle('hidden', !listed.missing);
+    U.setTip(byId('lb_games'), listed.missing);
 
     // ---- pages and the sidebar ------------------------------------------------------------
 
     function show_page(page) {
-      // show_page: 'home' (the lobby), 'center' (the battle centre) or 'battle' (the battle window, a
-      // battle or the replay: the row of the navigation that stands for it is the one marked)
-      if (!L.PAGES[page]) throw new Error('no such page: ' + page);
+      // show_page: 'home' (the lobby), 'center' (the battle centre), 'battle' (the battle window, a battle or the
+      // replay: the row of the navigation that stands for it is the one marked), or a game's (its row's)
+      var head = L.pageHead(config, page);
+      if (!head) throw new Error('no such page: ' + page);
       the.page = page;
       Object.keys(pages).forEach(function (name) { pages[name].classList.toggle('hidden', name !== page); });
-      title.textContent = L.PAGES[page][0];
-      eyebrow.textContent = L.PAGES[page][1];
+      title.textContent = head[0];
+      eyebrow.textContent = head[1];
       pressed(nav.home, page === 'home');
       pressed(nav.center, page === 'center');
       pressed(nav.battle, page === 'battle' && the.kind === 'battle');
       pressed(nav.replay, page === 'battle' && the.kind === 'replay');
+      listed.rows.forEach(function (game) { pressed(nav[game.page], page === game.page); });
       host.setAttribute('data-page', page);
+      host.setAttribute('data-game', L.PAGES[page] ? 'false' : 'true');   // a game's page: lobby.css gives it the room on a phone
       if (page === 'battle' && options.resized) options.resized();     // the window is scaled to the room its page has
+    }
+
+    function open_game(game, page) {
+      // a game's row was pressed: its page is shown -- made the first time, which is when the game is loaded.
+      // Its own files are had from where the server keeps them, and its own script mounts the game on the page
+      // and plays it (/shark/ws): the lobby gives it ``leave`` -- what the game's own button back to
+      // the lobby calls -- and nothing else.  From then on the game stays on its page, in progress or not, while the player is
+      // elsewhere; a press of its row only shows the page again.
+      show_page(game.page);
+      if (game_state[game.page]) return;         // on its way, or on the page already
+      game_state[game.page] = 1;
+      el('p', 'lb-game-note', page).textContent = L.GAME_LOADING;
+      Promise.all([load_file(L.SHARK_FILES + 'shark.js', 'script'),
+                   load_file(L.SHARK_FILES + 'shark.css', 'stylesheet')]).then(function () {
+        game_state[game.page] = 2;
+        page.textContent = '';                   // the note goes: the game builds its own page in the element
+        // The game is mounted on an element of its own inside the page: its own sheet makes that as high as the
+        // page and never shorter than its least height, and the page -- the scroll area -- scrolls under it.
+        root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true,
+                                                              leave: function () { show_page('home'); }});
+      }, function (error) {
+        game_state[game.page] = 0;               // a next press of the row asks for the files again
+        page.textContent = '';                   // (the note again, saying what went wrong)
+        el('p', 'lb-game-note', page).textContent = L.gameNotLoaded(game.name, error.message);
+      });
     }
 
     function fold_sidebar(flag) {
