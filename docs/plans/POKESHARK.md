@@ -417,7 +417,7 @@ P 的结果（2026-12-09，PREVIEW 的 Checkpoint 交的时候两棵树都还没
 
 顺带发现的问题（都不在这一阶段的范围里，没有修）：大厅的测试偶发整个进程中止，记在待修清单第 164 条；`OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 在 `7129cf4` 的干净检出上失败过一次，`PveChannelTests.test_the_battle_is_of_the_tier_the_dialog_chose` 失败过一次，之后都没有再出现，只记在这里。
 
-交付 PREVIEW（2026-12-09 02:35 的 Checkpoint）。用户说“PR，下一步”之后：PokeShark 的 `feat/desktop-page` 上三个提交（`5232968` 展示模型、节奏和主题；`cb323d3` 页面；`e7ac62a` 文档），每一个的树上跑过它自己的全量，PR #1（草稿）；本仓库的 `feat/pokeshark-in-lobby`，gitlink 指向 `e7ac62a`，PR #84（草稿）。两个 PR 在 W 补齐之前都是草稿（2026-12-09 傍晚转正式，见下面 W 的末尾）。本仓库的 PR 合并之前，gitlink 要改成 PokeShark 那边 squash 合并之后的提交。
+交付 PREVIEW（2026-12-09 02:35 的 Checkpoint）。用户说“PR，下一步”之后：PokeShark 的 `feat/desktop-page` 上三个提交（`5232968` 展示模型、节奏和主题；`cb323d3` 页面；`e7ac62a` 文档），每一个的树上跑过它自己的全量，PR #1（草稿）；本仓库的 `feat/pokeshark-in-lobby`，gitlink 指向 `e7ac62a`，PR #84（草稿）。两个 PR 在 W 补齐之前都是草稿（2026-12-09 傍晚转正式，见下面 W 的末尾）。本仓库的 PR 合并之前，gitlink 要改成 PokeShark 那边合并之后的提交。
 
 ### W：网页端（两个仓库各一个 PR，或并进 P 的那两个）
 
@@ -473,7 +473,7 @@ W 的结果（2026-12-09，REVIEW 的 Checkpoint 交的时候 W 的两个部分�
 
 交付 REVIEW（2026-12-09 下午的 Checkpoint）。两个仓库里 W2、W3 的改动都没有提交：游戏的在子模块的工作树里（`1c8a243` 之上），本仓库的在分支 `feat/pokeshark-web-in-lobby` 的工作树里（P 的 `0df538b` 之上）。做 W 的时候 master 往前走了：#82、#83、#85 合并了，`master` 从 `7129cf4` 到 `368f912`；Checkpoint 之后 #87、#88 也合并了，现在是 `dbf48ec`，并上去的树在它上面重验过（见上面门禁的最后两条）。两个草稿 PR 的头没有动（PokeShark #1 在 `e7ac62a`，是 P 的分支，W1 的七个提交在另一条分支 `feat/web-page` 上；本仓库 #84 在 `0df538b`）。按本机的 `git merge-tree` 算，#84 的头和现在的 `master` 在 `CLAUDE.md`、更新日志、待修清单三处冲突（两边在同一天、同一处加了条目），加上 W 以后 `WEB_CLIENT.md` 也是（在 `dbf48ec` 上重算过，还是这几处）；代码和测试的文件都是自动合并得开的。转正式之前两个分支都要先并上 master（第 7 节第 18 条）。本仓库的 PR 合并之前，gitlink 还要改成 PokeShark 那边合并之后的提交。
 
-之后（2026-12-09 傍晚）。用户说“效果ok，可以提交推送PR”（那时 W2 的预览开着）。照第 7 节第 18 条的建议办了：PokeShark 的 W2 提交到 `feat/web-page`（`ec53bc5` 页面、`84aa1b9` 文档）并推送，#1 的分支 `feat/desktop-page` 快进到它上面（两个分支一脉相承，不用强推）；本仓库的 W2、W3 提交到 #84 的分支 `feat/pokeshark-in-lobby` 上，master 并了进来，并出来的那一棵树上整套门禁又跑了一遍（见上面最后一条）。两个 PR 的标题和说明改成两端的，转正式。合并的次序：先 PokeShark #1，再把 #84 的 gitlink 改到那边 squash 合并以后的提交，后合 #84
+之后（2026-12-09 傍晚）。用户说“效果ok，可以提交推送PR”（那时 W2 的预览开着）。照第 7 节第 18 条的建议办了：PokeShark 的 W2 提交到 `feat/web-page`（`ec53bc5` 页面、`84aa1b9` 文档）并推送，#1 的分支 `feat/desktop-page` 快进到它上面（两个分支一脉相承，不用强推）；本仓库的 W2、W3 提交到 #84 的分支 `feat/pokeshark-in-lobby` 上，master 并了进来，并出来的那一棵树上整套门禁又跑了一遍（见上面最后一条）。两个 PR 的标题和说明改成两端的，转正式。合并的次序是先 PokeShark #1，再把 #84 的 gitlink 改到那边合并以后的提交，后合 #84：#1 已于 2026-12-09 17:47 由用户合并（是一个合并提交 `0a8fcdd`，它的树同 #1 的头 `84aa1b9` 的树逐字节相同），gitlink 已改到它
 ### T：宝可梦主题（W 之后；PokeShark 仓库一个 PR，素材仓一个 PR，本仓库跟一个移动指针的 PR）
 
 - [ ] T1 词表：请用户定杀、闪、桃这些牌，25 个武将，四个阵营，四种身份各换成什么
@@ -544,6 +544,6 @@ sanguosha-zhongduanban：
 15. **#76 和这一份谁先合**（同第 6 条）。两份改的是同一批文件（`.gitmodules`、`ui/games.py`、`ui/lobby.py`、`main/setup_theme.py`、`tests/test_ui_lobby.py` 和几份文档），通用的那部分做法相同。#76 先合，这一份就在它上面重放：`ui/games.py` 里只留 PokeShark 那一项、`cards` 图标、gitlink、自己的用例和文档里的几行；这一份先合，#76 照此办理。
 16. **待修 165（`main/web_server.py` 导入起来要有 PyQt5）修不修。** P3，不急。建议单独一个 PR：按那一条写的，把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里，再把“只用标准库”那两句对着代码核一遍。
 17. **游戏的页窄时牌桌挤（游戏那一侧待修清单第 34 条）走哪条路。** 900 到大约 1060 宽之间桌面排法是挤的，挂在大厅的网页里、大厅的窗口不大时才看得到。两条路：给桌面排法补一个窄一点的容器查询；或者把网页的最小宽度提到不挤的地方（1062 上下，小了由大厅的页滚动）。建议先请用户在大厅窗口不大的时候看一眼再定。
-18. **两个草稿 PR 怎么并上 master，W 并进哪两个 PR。已定（2026-12-09 傍晚，用户说“效果ok，可以提交推送PR”，照建议办）。** W 并进原来那两个 PR：PokeShark 的 W2 提交到 `feat/web-page` 并推送，#1 的分支 `feat/desktop-page` 快进到它上面（两个分支一脉相承，不用强推），#1 的标题和说明改成两端的；本仓库的 W2、W3 提交到 #84 的分支上，master（`9ec4e1b`）并了进来（不用强推），#84 的标题和说明改成两端的，两个 PR 转正式。合并的次序：先 PokeShark #1，再把 #84 的 gitlink 改到那边 squash 合并以后的提交，后合 #84。
+18. **两个草稿 PR 怎么并上 master，W 并进哪两个 PR。已定（2026-12-09 傍晚，用户说“效果ok，可以提交推送PR”，照建议办）。** W 并进原来那两个 PR：PokeShark 的 W2 提交到 `feat/web-page` 并推送，#1 的分支 `feat/desktop-page` 快进到它上面（两个分支一脉相承，不用强推），#1 的标题和说明改成两端的；本仓库的 W2、W3 提交到 #84 的分支上，master（`9ec4e1b`）并了进来（不用强推），#84 的标题和说明改成两端的，两个 PR 转正式。合并的次序：先 PokeShark #1，再把 #84 的 gitlink 改到那边合并以后的提交，后合 #84（#1 已合并，gitlink 已改好）。
 19. **W2 的预览什么时候停。** 大厅的网页里游戏的那一页从 2026-12-09 15:15 起在给用户的预览服务器上（端口 30061，用户 15:14 的话“w2起预览”；从这一棵工作树起的，`python serve.py --web-host 0.0.0.0 --web-port 30061`，和 W1 的 :30060 一样；地址记在这一轮的记录里）。它跑着的时候这一棵工作树的 Python 不改；停它等用户的话。各个尺寸的画面另在 `~/workspace/pbe_shark_w/gallery_stage_w.html` 里。
 20. **W1 的那处修复要不要补一条测试（游戏那一侧待修清单第 35 条）。** 画元素的那一段没有测试（第 25 条）；补的话是在它的 node 测试里走一遍“结算 → 返回开局”，看那一层收起了。建议和第 25 条一起定。
