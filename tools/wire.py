@@ -7,16 +7,17 @@
     python tools/wire.py compare <a.jsonl.gz> <b.jsonl.gz | a record of ui>
 
 The ``ui`` record is made by the game on this machine without a server (the session's since batch 4c of the
-refactor; the threaded game before): every message it would send is kept, by seat
+refactor): every message it would send is kept, by seat
 (``_MessageSink``), and a client that comes back is cut out of its stream by hand.  Here the same samples -- the
 same teams, seeds and actions -- go the whole way:
 
 ``online``   the game server of ``main/server.py`` and two clients on TCP sockets that say what the script has
              them say.  Redis is the stand-in of ``tools/standins.py`` and the Qt event loop is turned by hand
              (``processEvents``), as in ``tests/test_web_server.py``'s ``GameServerTests``.  The seats are the
-             server's own (``myPlayer``): a client is asked through the socket and answers through it.  A sample
-             with a client that comes back loses its line for real and logs in again; a rematch is asked for with
-             ``__REMATCH__``; a forfeit with ``__SURRENDER__``.
+             server's own (``myPlayer``): a client is asked through the socket and answers through it; the battle
+             is played by a session since batch 4d of the refactor.  A sample with a client that comes back loses
+             its line for real and logs in again; a rematch is asked for with ``__REMATCH__``; a forfeit with
+             ``__SURRENDER__``.
 ``pve``      the web server's ``/ws/pve`` with a WebSocket client where the page is.  The computer's seat is one
              that plays the actions of the record (``build_ai`` is replaced for the recording); the page answers
              as the script has it.  ``--animate``: the page asked to animate the battle, so it is sent beats.
@@ -212,25 +213,12 @@ def _sent(aid):
     return {'type': int(action['type']), 'item': int(action['item'])}
 
 
-def _count(game, arrived):
-    """Wrap ``game.send``: what the seats hand in is counted, by seat -- what a client's waiting for the other
-    seat is measured with (``_open``)."""
-    hand_in = game.send
-
-    def send(pid, move, in_turn=False):
-        out = hand_in(pid, move, in_turn)
-        if move:                              # a switch inside the turn counts too: the record counts every ask
-            arrived[pid] += 1
-        return out
-
-    game.send = send
-
-
 def _count_sessioned(arrived):
-    """``_count`` for a battle the page plays against the computer since batch 4c of the refactor: a session plays
-    it (``session/match.py`` through ``LocalBattle``), and what a seat hands in is counted, by seat, as the session
-    takes it (``Mailbox.answer`` for a person's seat, ``Computer.answer`` for a computer's) -- the list is kept
-    for every game of the recording, and zeroed in place."""
+    """What the seats hand in is counted, by seat, as the session takes it (``Mailbox.answer`` for a person's seat,
+    ``Computer.answer`` for a computer's) -- what a client's waiting for the other seat is measured with (``_open``).
+    A battle the page plays against the computer is on a session since batch 4c of the refactor (``session/match.py``
+    through ``LocalBattle``), and one the game server plays since batch 4d (``main/server.py``): the list is kept for
+    every game of the recording, and zeroed in place."""
     from session.agents import Computer
     from session.human import Mailbox
     take, decide = Mailbox.answer, Computer.answer
@@ -292,7 +280,7 @@ def _computer_class():
                 for pkm in self.pkms:
                     pkm.calc_stat(self.env)
 
-            def gen_valid_action(self):         # the game asks through these (Player.mainloop): checked here, once
+            def gen_valid_action(self):         # the session asks through these: checked here, once
                 return self._answer('turn')
 
             def gen_valid_switch(self, switch_type):
@@ -308,8 +296,8 @@ def _computer_class():
 
             def _answer(self, kind):
                 """The action of the record for this ask, checked as the game checks what a seat hands in.  A
-                fault is kept (``fault``) and the game ended: the player's thread would die on it, and the page
-                would wait for ever."""
+                fault is kept (``fault``) and the game ended: the player's thread used to die on it (until batch 4e
+                of the refactor), and the page would wait for ever."""
                 try:
                     return self._take(kind)
                 except Exception as exc:
@@ -332,14 +320,8 @@ def _computer_class():
                     raise _Stalled('asked for a %s, the script of the seat has a %s here' % (kind, want))
                 self.asks += 1
                 if aid == E.SURRENDER:
-                    self.stream.note('forfeit')
-                    self.game.request_surrender(self.pid)
-                    deadline = time.time() + 60
-                    while not self.game.end and time.time() < deadline:
-                        time.sleep(0.001)
-                    if not self.game.end:
-                        raise _Stalled('asked to give up, and the game did not end')
-                    return None
+                    raise _Stalled('asked for a %s, and the script has the computer give up here: a computer of a battle '
+                                 'against the page cannot (the page does, Person.give_up)' % kind)
                 if aid is None:
                     raise _Stalled('the script has the seat hand nothing in: no battle against the page')
                 action = _engine_action(aid)
@@ -452,26 +434,25 @@ class _Seat(object):
 
 
 def _online_factory(real_game, current):
-    """What ``main/server.py`` makes its games with, for a recording: the game as it is, its lines not paced,
-    what its seats hand in counted, and the engine's generator seeded where the record seeds it (in the first
-    seat's ``set_team``, before the teams are read)."""
+    """What ``main/server.py`` makes its games with, for a recording: the game as it is, its lines not paced, and the
+    engine's generator seeded where the record seeds it (in the first seat's ``set_team``, before the teams are read).
+    What the seats hand in is counted as the session takes it (``_count_sessioned``): the game server plays its
+    battles on a session since batch 4d of the refactor."""
     def make_game(game_id, mode='test', ai_level=None):
         game = real_game(game_id, mode, ai_level)
         game.log.set_latency(0)
-        _count(game, current['arrived'])
+
         add = game.add_player
 
         def add_player(player=None, name=None):
             uid = add(player, name)
-            seat = game.get_player(uid)
             if uid == 0:
-                set_team = seat.set_team
+                set_team = game.get_player(uid).set_team
 
                 def seeded():
                     random.seed(current['seed'])
                     set_team()
-
-                seat.set_team = seeded
+                game.get_player(uid).set_team = seeded
             return uid
 
         game.add_player = add_player
@@ -547,7 +528,7 @@ def _online(sample, plans, limit, stall):
     if not server.listen(QHostAddress.Any, 0):
         raise E.RecordError('the game server did not listen on the loopback interface')
     port = server.serverPort()
-    real_game, current = server_mod.Game, {'games': []}
+    real_game, current = server_mod.Game, {'games': [], 'arrived': [0, 0]}
     again = sample.get('again')
     streams = [Stream(), Stream()]
     seats = [_Seat(0, plans[0][1][0], plans[0][2][0]), _Seat(1, plans[0][1][1], plans[0][2][1])]
@@ -657,7 +638,8 @@ def _online(sample, plans, limit, stall):
     def rematch():
         """Both ask for the next game: seat 0 first, so that it is seat 0 of that game too."""
         old = place(0).get('game_id')
-        current['seed'], current['arrived'] = plans[state['number'] + 1][0]['seed'], [0, 0]
+        current['seed'] = plans[state['number'] + 1][0]['seed']
+        current['arrived'][:] = [0, 0]       # in place: the count of the session keeps the list
         for pid in (0, 1):
             seat = seats[pid]
             seat.sock.sendall(('__REMATCH__|TEAM|' + _wire(plans[state['number'] + 1][0], pid)).encode('utf-8'))
@@ -675,9 +657,10 @@ def _online(sample, plans, limit, stall):
 
     started = last = time.time()
     last_mark = mark()
+    count = _count_sessioned(current['arrived'])
     try:
-        with patch.object(server_mod, 'Game', _online_factory(real_game, current)):
-            current['arrived'] = [0, 0]
+        with patch.object(server_mod, 'Game', _online_factory(real_game, current)), count[0], count[1]:
+            current['arrived'][:] = [0, 0]
             current['seed'] = plans[0][0]['seed']
             for pid in (0, 1):                 # seat 0 logs in first: it is Satoshi in this game, as in the record
                 seats[pid].connect(port, NAMES[pid], _wire(plans[0][0], pid), streams[pid])
@@ -711,12 +694,15 @@ def _online(sample, plans, limit, stall):
                                         % (stall, left, len(server.games)))
                 time.sleep(0.002)
     finally:
-        for game in current['games']:          # a battle that is over ends by itself and counts itself in the
-            game.thread.join(3)                # server's book: it must not be cut off by the server being stopped
-        for game in current['games']:          # one that is not over (the sample was given up) is ended as a
-            if game.thread.is_alive():         # stopped server ends it, and waited for for the same reason
+        threads = [(game, getattr(game, 'thread', None)) for game in current['games']]
+        for game, thread in threads:           # a battle that is over ends by itself and counts itself in the
+            if thread is not None:             # server's book: it must not be cut off by the server being stopped
+                thread.join(3)                 # (the thread of its session; one that never had both clients has none)
+        for game, thread in threads:           # one that is not over (the sample was given up) is ended as a
+            if thread is not None and thread.is_alive():      # stopped server ends it, and waited for for the same reason
                 game.force_end(False)
-                game.thread.join(3)
+                game.session.cancel()
+                thread.join(3)
         for seat in seats:
             seat.close()
         for _ in range(300):                   # the server is told of every line that went

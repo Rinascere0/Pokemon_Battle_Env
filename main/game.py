@@ -1,5 +1,4 @@
 import random
-import time
 
 from main.env import Env
 # import your own player class
@@ -9,12 +8,11 @@ from main.log import BattleLog
 from main import beats
 from main.utils import Utils
 from engine.project import project
-from engine.turn import IN_TURN, TURN, TurnFlow
 from engine.events import emit
 from lib.functions import *
 from ai.genius_ai.temperament import LEAGUE, STYLES
 
-from threading import Lock, Thread
+from threading import Lock
 
 # set total game nums
 game_nums = 10
@@ -87,10 +85,6 @@ class Game:
         self.log = BattleLog(self, save_log, mode)
         self.utils = Utils(self.log)
         self.players = []
-        self.moves = []
-        self.move_exist_pid = -1
-        self.round_players = []
-        self.switch_in_turn = []
         self.Round = 0
         self.end = False
         self.status = WAIT
@@ -104,8 +98,11 @@ class Game:
 
         self.client = []
         self.server = None
-        self.session = None             # a local game played by a session (session/match.py); None while mainloop drives
-        self.surrender_requested_uid = None
+        self.session = None             # the session that plays this game (session/match.py for a local game, main/server.py
+                                        # for a server's)
+        # a server's game: what its session looks at between two events (``Session``'s ``between_events``), called by
+        # ``BattleLog.add`` once an event was told; None for any other game
+        self.between_events = None
         # change to your own player class!
         if mode == '2p':
             self.add_player(myPlayer())
@@ -169,6 +166,9 @@ class Game:
         with self._seats_lock:
             if self.status == START or len(self.players) > 1:
                 self.force_end()
+                session = self.session
+                if session is not None:
+                    session.cancel()        # what plays it is woken; it winds the battle up where it looks next
                 return
             for place, player in enumerate(self.players):
                 if player.pid == uid:
@@ -176,10 +176,6 @@ class Game:
                     break
             self.uid[uid] = 0
             self.env.outlet(f'remove player {uid}')
-
-    # decprated
-    def set_ui(self, ui):
-        self.ui.append(ui)
 
     # used in online mode
     def set_server(self, server):
@@ -189,11 +185,6 @@ class Game:
     def set_client(self, client):
         self.client.append(client)
         client.set_game(self)
-
-    def get_ui_player(self, uid=1):
-        # print('uid',uid)
-        # print('nums',len(self.players))
-        return self.players[uid]
 
     def ended_from_outside(self):
         """The battle was ended from outside its own thread (``force_end``: a window that
@@ -268,32 +259,19 @@ class Game:
         """Stop the battle and wait for the game to be over (e.g. on GUI close).
 
         The game is ended from outside first (``force_end``), whoever drives it: the seats are told that it is
-        over at once and nothing more is sent.  A local game played by a session (``session/match.py``) is then
-        cancelled -- the session's thread winds it up where it looks next -- and waited for; one driven by
-        ``mainloop`` waits for that thread to return."""
+        over at once and nothing more is sent.  The session that plays it (``session/match.py`` for a battle on this
+        machine, ``main/server.py`` for a server's) is then cancelled -- its thread winds the battle up where it
+        looks next -- and waited for."""
         self.force_end()
         session = self.session
         if session is not None:
             session.cancel()
             session.join(timeout)
-            return
-        t = getattr(self, 'thread', None)
-        if t is not None and t.is_alive():
-            t.join(timeout=timeout)
-
-    def request_surrender(self, uid):
-        if self.status != START or self.end:
-            return
-        self.surrender_requested_uid = uid
-
-    def _drain_surrender_request(self):
-        if self.surrender_requested_uid is None:
-            return
-        uid = self.surrender_requested_uid
-        self.surrender_requested_uid = None
-        self.surrender(uid)
 
     def surrender(self, uid):
+        """Seat ``uid`` gives the battle up: the log is told and the seats that it is over (``Signal.End``).  The
+        session that plays the game calls it when a seat's client asks (``Session._given_up``) and counts the game
+        there; nothing comes of it once the battle is over or is not on."""
         if self.status != START or self.end or self.log.loser:
             return
         if uid < 0 or uid >= len(self.players):
@@ -313,21 +291,14 @@ class Game:
         if self.log.loser is not None:
             win_loss[1 if self.log.loser == self.players[0].name else 0] += 1
 
-    def _finalize_aborted_round(self, win_loss, game_id):
-        if self.log.loser:
-            self._count_win(win_loss)
-            if self.server:
-                self.server.game_end(self.game_id, win_loss, self.log_text)
-        self.force_end()
-
-    def force_wait(self):
-        for player in self.players:
-            player.signal(Signal.Wait)
-
     def send_action(self, uid, action):
+        """What a client wrote while its battle had no session yet (a server's, its opponent still waited for):
+        kept by the seat for its first ask (``myPlayer.action``, ``session.human.Unnumbered``)."""
         self.players[uid].set_action(action['type'], action['item'])
 
     def update(self, uid, status):
+        """What a seat is asked through (``Player.signal`` passes the signal on): the state as it is now, an empty log
+        line and the ``Signal`` -- to the client of that seat in a local game, to the server for a server's."""
         if not all(player.pkms for player in self.players):
             return              # a seat has not been given its team: there is no state to send
         self.log.flush()        # a seat that animates has all that was told before it is asked for anything
@@ -339,112 +310,6 @@ class Game:
         else:
             self.server.send_message(str(msg), self.game_id, uid)
 
-    def append_move(self, pid, move):
-        if self.move_exist_pid == pid:
-            self.moves[0] = move
-        else:
-            self.moves.append(move)
-            self.round_players.append(self.players[pid])
-            self.move_exist_pid = pid
-        # self.env.outlet('moves',len(self.moves))
-        self.env.outlet(self.moves)
-
-    def send(self, pid, move, in_turn=False):
-        """What a player's thread hands in (``Player.mainloop``).  An action of a turn or a lead is kept for
-        the flow to take (``_asked``); a switch inside the turn for ``_switch_in_turn``.  A Z move is
-        converted by the flow, not here.  Nothing handed in ends the game."""
-        self.env.outlet(f'new move from {pid}:{move}')
-        if not move:
-            self.end = True
-            return
-        if move['type'] == ActionType.Switch:
-            # in turn switch
-            if in_turn:
-                self.switch_in_turn.append(move)
-                self.env.outlet('in turn')
-            else:
-                self.append_move(pid,move)
-        else:
-            # use move
-            self.append_move(pid,move)
-
-    def reset_round(self):
-        self.round_players = []
-        self.moves = []
-        self.move_exist_pid = -1
-
-    def _play(self, flow, win_loss, game_id):
-        """Drive ``flow`` for this game until the battle is over.  Returns False when the game was ended while
-        the flow waited for an answer (``_finalize_aborted_round`` was called then, and the caller has nothing
-        left to do); True otherwise: a side lost, or the game was ended from outside while a turn was played
-        or between two rounds (the caller tells those apart).
-
-        What is asked for, and how: the leads and the replacements are asked for with ``Signal.Switch``, the
-        actions of a turn with ``Signal.Move``, and the answers are taken in the order the seats handed them
-        in, as this game always took them.  A switch the engine forces inside a turn (U-turn, Emergency Exit
-        ...) is asked for with ``Signal.Switch_in_turn``; when the game is ended while it is waited for, the
-        engine goes on without the switch.  The engine calls nothing back: every switch is a request.
-        """
-        while True:
-            request = flow.pending
-            if request is None:                            # a round just ended: go on, unless the game was ended
-                if flow.done or self.status == END:
-                    return True
-                self._drain_surrender_request()
-                flow.next_round()
-                request = flow.pending
-            if request.kind == IN_TURN:
-                action = self._switch_in_turn(request.seats[0])
-                if action is None:
-                    flow.served()                          # the game was ended: nobody switches
-                else:
-                    flow.submit({request.seats[0]: action}, request.id)
-                continue
-            self.reset_round()
-            actions = self._asked(request)
-            if actions is None:
-                self._finalize_aborted_round(win_loss, game_id)
-                return False
-            flow.submit(actions, request.id)
-
-    def _asked(self, request):
-        """Ask the seats of ``request`` for their answers and wait for them (a surrender asked for meanwhile is
-        seen to).  ``{pid: action}``, in the order the seats answered; None when the game was ended while it
-        waited."""
-        seats = set(request.seats)
-        sign = Signal.Move if request.kind == TURN else Signal.Switch
-        self.log.flush()            # what was told of the battle is shown before a seat is asked
-        for pid in request.seats:
-            self.players[pid].signal(sign)
-        while True:
-            self._drain_surrender_request()
-            time.sleep(0.01)
-            if self.end:
-                return None
-            actions = dict((player.pid, move) for player, move in zip(self.round_players, self.moves))
-            if seats <= set(actions):
-                return dict((pid, action) for pid, action in actions.items() if pid in seats)
-
-    def _switch_in_turn(self, pid):
-        """Ask seat ``pid`` for the Pokémon that comes in, inside the turn, and wait for it.  The action, or
-        None when the game was ended while it waited."""
-        self.log.flush()            # what was told of the battle is shown before the seat is asked
-        self.players[pid].signal(Signal.Switch_in_turn)
-        while len(self.switch_in_turn) == 0:
-            if self.end:
-                return None
-            time.sleep(0.01)
-        action, self.switch_in_turn = self.switch_in_turn[0], []
-        return action
-
-    def start(self):
-        self.thread = Thread(target=self.mainloop, args=())
-        self.thread.start()
-
-    def ui_init(self, uid):
-        if hasattr(self.players[uid], 'ui_init'):
-            self.players[uid].ui_init()
-
     def give_tier(self):
         """Deal the tier of this game's teams: every player's random preset team is drawn from it
         from now on, so both sides always play teams of one tier.
@@ -455,64 +320,6 @@ class Game:
         """
         from session.match import deal_tier            # here, not above: the session imports this module
         self.match_tier = deal_tier(self.players)
-
-    def mainloop(self):
-        self.env.outlet(self.players)
-        while len(self.players) < 2:
-            self._drain_surrender_request()
-            if self.end:
-                return              # given up while the second seat was still waited for
-            time.sleep(0.01)
-
-        for player in self.players:
-            player.start()
-        time.sleep(0.01)
-        self.status = START
-
-        for uid in range(len(self.players)):
-            self.ui_init(uid)
-
-        win_loss = [0, 0]
-
-        for game_id in range(self.game_nums):
-            self.env.outlet('Game', game_id)
-            for player in self.players:
-                player.wait_team_config_if_needed()
-            if self.end:
-                return              # given up before the teams were there: nothing to signal
-            self.give_tier()
-            for player in self.players:
-                player.set_team()
-            if self.end:
-                return              # given up while the teams were dealt: no opening log either
-            self.log.reset(self.players)
-            self.log_text = ''
-            self.ended_outside = False
-            self.env.reset()
-
-            # The battle is engine/turn.py's (``TurnFlow``): the leads, the turns and the replacements,
-            # stopped at every request.  This game asks its players and hands their answers in (``_play``).
-            # Between two rounds the flow stops, and whether the battle goes on is decided here.
-            self.reset_round()
-            self.flow = TurnFlow(self, self.env, self.players)
-            self.flow.stop_between_rounds = True
-            self.flow.begin()
-            if not self._play(self.flow, win_loss, game_id):
-                return              # given up or ended while an answer was waited for
-
-            if self.ended_from_outside():
-                # while the turn was being played (a window that closed, a seat taken out,
-                # the server being stopped): the battle is off the server since then (force_end), and
-                # counting it went on to look it up there: KeyError.
-                return
-            self._count_win(win_loss)
-
-            if self.server:
-                self.server.game_end(self.game_id,win_loss, self.log_text)
-            if self.status == END:
-                break
-        self.force_end()
-        self.env.outlet(win_loss)
 
     def get_state(self, pid):
         """What player ``pid`` is told of the battle (``engine.project.project``, under the information

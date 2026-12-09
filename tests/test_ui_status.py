@@ -7,9 +7,13 @@ tested without widgets.  The rest drives Client_UI offscreen.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
+import ast
+import inspect
 import itertools
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,13 +27,15 @@ from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 from engine.project import LEFT
 from lib.const import Signal, ActionType
 from main import client_ui
-from main.client_ui import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
+from ui import format as ui_format
+from ui import styles as ui_styles
+from ui.format import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
 from ui import fx_player
 from tests.test_ui_client import FakeClient, _StubTeamDialog, _make_ui
 
 
 def _plain(text, tip=None):
-    return client_ui._plain_token(text, tip or (text + ' tip'), '#ffffff')
+    return ui_format._plain_token(text, tip or (text + ' tip'), '#ffffff')
 
 
 def _texts(tokens):
@@ -128,14 +134,14 @@ class PivotTokensTests(unittest.TestCase):
             'Confused 2', 'Leech Seed', 'Stockpile', 'Focused', 'Weird Thing'])
         # boosts read red, drops blue
         html = [t[2] for t in _pivot_tokens(pkm)]
-        self.assertIn(client_ui._C_BOOST, html[1])
-        self.assertIn(client_ui._C_DROP, html[2])
+        self.assertIn(ui_format._C_BOOST, html[1])
+        self.assertIn(ui_format._C_DROP, html[2])
 
     def test_the_other_side_is_shown_a_count_only_where_it_is_told(self):
         """Under the information contract a seat is told a flag for what is drawn in the dark (a confusion, a trap) and
         the count only of what the public history counts: the icon stays, the count goes."""
-        self.assertEqual(client_ui._VSTATUS_TOLD, tuple(sorted(LEFT)))
-        self.assertEqual(client_ui._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock', 'taunt'))
+        self.assertEqual(ui_format._VSTATUS_TOLD, tuple(sorted(LEFT)))
+        self.assertEqual(ui_format._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock', 'taunt'))
         pkm = {'vstatus': {'confusion': 1, 'partiallytrapped': 1, 'taunt': 2, 'disable': 1, 'telekinesis': 1}}
         self.assertEqual(_texts(_pivot_tokens(pkm, foe=True)),
                          ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis'])
@@ -211,12 +217,12 @@ class TokenLabelTests(unittest.TestCase):
         label = self._pill(90, 250, None)
         client_ui._set_tokens_label(label, [burnt, boost], snug=True)
         tag = '<span style="background-color:%s;">&nbsp;%s&nbsp;</span>'
-        self.assertEqual(label.text(), burnt[2] + '&nbsp;&nbsp;' + tag % (client_ui._TAG_GROUND, boost[2]))
+        self.assertEqual(label.text(), burnt[2] + '&nbsp;&nbsp;' + tag % (ui_format._TAG_GROUND, boost[2]))
         self.assertEqual(label.toolTip(), 'Burned\nAtk +2')
         self.assertFalse(bool(label.property('wrapped')))                 # bare
         self.assertEqual((label.x(), label.width()), (86, 166))
         # the style sheet: the label's own ground and padding are for what was elided only
-        qss = client_ui._main_window_stylesheet()
+        qss = ui_styles._main_window_stylesheet()
         bare = re.search(r'QLabel#PkmBadges \{(.*?)\}', qss, re.S).group(1)
         self.assertRegex(bare, r'background-color: transparent;')
         self.assertRegex(bare, r'border: none;')
@@ -354,7 +360,7 @@ class StatusWidgetsTests(unittest.TestCase):
         del st['env']['sidecond'], st['env']['slotcond'], st['env']['pseudo_weather']
         ui.update(st, Signal.Move)
         for row in (ui.cond_field, ui.cond_my, ui.cond_foe):
-            self.assertEqual(row.text(), client_ui._COND_EMPTY_HTML)
+            self.assertEqual(row.text(), ui_format._COND_EMPTY_HTML)
             self.assertEqual(row.toolTip(), '')
 
     def test_switch_phase_prompt_and_waiting_after_the_choice(self):
@@ -432,12 +438,12 @@ class StatusWidgetsTests(unittest.TestCase):
         me['status'], me['stat_lv']['atk'], me['vstatus']['confusion'] = 'brn', 2, 2
         st['foe_team']['pkms'][0]['status'] = 'psn'
         ui.update(st, Signal.Move)
-        self.assertEqual(ui.myPivotBadges.text(), client_ui._tokens_html(client_ui._pivot_tokens(me), tagged=True))
-        self.assertEqual(ui.foePivotBadges.text(), client_ui._tokens_html(client_ui._pivot_tokens(st['foe_team']['pkms'][0]), tagged=True))
+        self.assertEqual(ui.myPivotBadges.text(), ui_format._tokens_html(ui_format._pivot_tokens(me), tagged=True))
+        self.assertEqual(ui.foePivotBadges.text(), ui_format._tokens_html(ui_format._pivot_tokens(st['foe_team']['pkms'][0]), tagged=True))
         self.assertTrue(ui.myPivotBadges.text().startswith(
             '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>'))
         self.assertIn('background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>'
-                      % client_ui._TAG_GROUND, ui.myPivotBadges.text())
+                      % ui_format._TAG_GROUND, ui.myPivotBadges.text())
         self.assertEqual(ui.foePivotBadges.text(),
                          '<span style="background-color:#c88cff; color:#1d0a33; font-weight:700;">&nbsp;PSN&nbsp;</span>')
         self.assertEqual((bool(ui.myPivotBadges.property('wrapped')), bool(ui.foePivotBadges.property('wrapped'))), (False, False))
@@ -458,7 +464,7 @@ class StatusWidgetsTests(unittest.TestCase):
         self.assertEqual((row._anchor_x, row._max_w, row._right_limit, other._anchor_x, other._max_w, other._right_limit),
                          (72, 150, 222, 354, 150, 458))
         self.assertEqual((bool(row.property('wrapped')), row.isHidden()), (True, False))   # six tags: no room for them as tags
-        self.assertEqual(row.toolTip().split('\n'), client_ui._tokens_tip(client_ui._pivot_tokens(me)).split('\n'))
+        self.assertEqual(row.toolTip().split('\n'), ui_format._tokens_tip(ui_format._pivot_tokens(me)).split('\n'))
         self.assertLessEqual(row.geometry().right(), 222)
         self.assertGreaterEqual(row.x(), 72)
         self.assertEqual((bool(other.property('wrapped')), other.text()),
@@ -488,7 +494,7 @@ class StatusWidgetsTests(unittest.TestCase):
         self.assertTrue(ui.myPivotBadges.isHidden())
         self.assertTrue(ui.foePivotBadges.isHidden())
         for row in (ui.cond_field, ui.cond_my, ui.cond_foe):
-            self.assertEqual(row.text(), client_ui._COND_EMPTY_HTML)
+            self.assertEqual(row.text(), ui_format._COND_EMPTY_HTML)
             self.assertEqual(row.toolTip(), '')
         self.assertFalse(ui._battle_over)
         self.assertIsNone(ui.action_required)
@@ -551,3 +557,58 @@ class MyPlayerNameTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WhereTheFormattingLivesTests(unittest.TestCase):
+    """Since batch 4f-1 of the refactor (2026-12-09) what the window says is computed in ``ui/format.py``, which
+    needs no Qt, and its styles are in ``ui/styles.py``; the window (``main/client_ui.py``) imports both and keeps
+    no copy of its own."""
+
+    @staticmethod
+    def _defined_at_top_level(module):
+        names = set()
+        for node in ast.parse(inspect.getsource(module)).body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        return names
+
+    def test_the_half_that_computes_words_imports_and_works_where_pyqt5_is_not_importable(self):
+        """A process in which ``import PyQt5`` fails (the Python of a server, a machine without the Qt of the
+        window): ``ui/format.py`` is imported and answers."""
+        code = (
+            "import sys\n"
+            "for name in list(sys.modules):\n"
+            "    assert not name.startswith('PyQt5')\n"
+            "sys.modules['PyQt5'] = None                  # import PyQt5 raises ImportError from here on\n"
+            "import ui.format as fmt\n"
+            "tokens = fmt._pivot_tokens({'status': 'tox', 'stat_lv': {'atk': 2}})\n"
+            "field = fmt._field_tokens({'weather': {'name': 'RainDance', 'remain': 3}})\n"
+            "print(fmt._turn_prompt('move', False)[1], '|', tokens[0][0], tokens[1][0], '|', field[0][0])\n"
+        )
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        done = subprocess.run([sys.executable, '-Wignore', '-c', code], cwd=root, capture_output=True, text=True, timeout=300)
+        self.assertEqual((done.returncode, done.stdout.strip(), done.stderr.strip()),
+                         (0, 'Choose a move or switch | TOX +2 Atk | Rain 3', ''))
+
+    def test_the_window_defines_none_of_it_and_what_it_uses_is_the_one_copy(self):
+        """Nothing of the two modules is defined a second time in the window, and a name of them the window has is
+        the very function or table of the module (not a copy made when the file was split)."""
+        window = self._defined_at_top_level(client_ui)
+        for module in (ui_format, ui_styles):
+            held = self._defined_at_top_level(module)
+            self.assertTrue(held, module.__name__)
+            self.assertEqual(sorted(held & window), [], 'defined in the window as well: ' + module.__name__)
+            for name in sorted(held):
+                if hasattr(client_ui, name):
+                    self.assertIs(getattr(client_ui, name), getattr(module, name), name)
+        self.assertFalse(hasattr(client_ui.Client_UI, 'pkm_to_tip'), 'the hover text is a function of ui/format.py now')
+
+    def test_the_styles_take_their_two_helpers_from_the_formatting_and_make_no_copy(self):
+        """``ui/styles.py`` builds on ``ui/format.py`` (the text colour that reads on a type colour, the looks of the
+        turn prompt): what it has of it is the module's own, and it defines none of it."""
+        shared = self._defined_at_top_level(ui_format) & self._defined_at_top_level(ui_styles)
+        self.assertEqual(sorted(shared), [])
+        for name in ('_move_btn_text_color', '_PROMPT_LOOKS'):
+            self.assertIs(getattr(ui_styles, name), getattr(ui_format, name), name)

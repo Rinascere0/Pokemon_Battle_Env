@@ -1190,8 +1190,10 @@ class OnTheServerTests(LobbyCase):
         self.pump_until(lambda: not self.server.online_users)
         self.server.close()
         self.server.flush_server()                                    # what 停止服务器 does
-        for game in list(self.server.game_temp.values()):
-            game.thread.join(10)
+        for game in list(self.server.game_temp.values()):    # a battle that never got both clients has no thread
+            thread = getattr(game, 'thread', None)
+            if thread is not None:
+                thread.join(10)
         self.redis.stop()
         self.app.processEvents()
         self.assertEqual(dict(_FROM_ANOTHER_THREAD), {}, 'a socket of a client was used from another thread')

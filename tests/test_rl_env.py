@@ -541,7 +541,7 @@ class FailureReports(unittest.TestCase):
 
     def test_invalid_action_of_a_builtin_player_aborts_the_battle(self):
         class Bully(Player):
-            """Hands in a Mega Evolution it can not do; ``Game.mainloop`` would stop the battle here too."""
+            """Hands in a Mega Evolution it can not do; a session's game stops the battle here too."""
 
             def gen_action(self):
                 return {'type': ActionType.Mega, 'item': 0}

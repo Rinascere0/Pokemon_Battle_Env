@@ -8,6 +8,122 @@
 
 ## 2026-12-09
 
+### #88 — Stage 4, batch 4f-2: the presenter: the window's update is present + apply
+
+**重构阶段 4 的第七批（4f-2，展示器 4f 的后一半）。** 一条消息里每个控件该显示什么，从对战窗口 `main/client_ui.py` 的 `update` 里搬进 `ui/presenter.py` 的 `Presenter`：一条消息喂进去，答一份视图模型（普通的字典和列表，写得成 JSON）。窗口的 `update(state, action_required)` 还在，就是两步：`present` 问展示器要视图模型，`apply` 把它设到控件上。窗口显示的东西、对局都没有变（声明的差异一条，见下）。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
+
+- `ui/presenter.py`（273 行；不导入 PyQt5，只导入 `ui/format.py`、`lib.const`、`lib.functions` 和 `data.moves`）：`Presenter.feed(state, action_required, replay_only, replaying, replay_done, me)` 答视图模型——`round`、`cond`（条件面板三行）、`my` 和 `foe`（场上那一只：`field`、`alive`、`fainted`、`changed`、`hp`、`sprite`、`tip`、`caption`、`badges`）、`moves`（四个招式按钮）、`masks`、`powers`（Mega、Z 两个按钮现在能不能点，和场上那一只带着的石头的钥匙 `stone`）、`switch`（六个换人位）、`team`、`foe_team`、`ended`、`flags`、`buttons`、`prompt`。它记着两条消息之间才定得下的两样：两边上一条消息时场上是谁、活没活着，和对局的四个标记（`started`、`over`、`loser`、`aborted`，只在不是回放的消息上更新，规则和原来窗口里的四个属性相同）。`prompt_kind` 是原来 `_prompt_phase` 那一段，`conditions` 是原来 `_update_conditions`。
+- 窗口留下的：设控件，和要 Qt 才做得成的那几件（量宽度后省略、样式表、取图和图标）；血条的状态机原样留着，读视图模型的 `field`、`alive`、`fainted`、`changed`、`hp`；终局和回放的上锁；`_fx_layout`；提示条按宽度降字号。`_update_conditions`、`_prompt_phase` 和窗口自己记场上那两只的六个属性删掉，`_fx_layout` 改问 `self._presenter.on_field(side)`。窗口的 `_battle_started` 等四个属性和 `_last_round` 留着（大厅、动画播放器、dump 工具和用例在读），每一条不是回放的消息之后从视图模型照写一遍。窗口从 1,805 行到 1645 行。
+- 招式按钮的悬停文字原来是 `update` 里的一个内嵌函数，现在是 `ui/format.py` 的 `move_to_tip`（语法树和原来相同）；`tests/test_web_client_js.py` 里对着页面 `moveToTip` 的那条用例改成调它，不再自己写一遍公式。`main/web_server.py` 和 `web/format.js` 各改了一行说明（它们说原件在窗口模块里）。
+- 夹具和用例（全套多 11 条，`tests/test_ui_presenter.py`）：`tests/presenter_<样本>.json.gz` 五份（`hazard_faint`、`mega_z`、`opening_moves_switch`、`in_turn_switch`、`rematch`，1 号座位的本机对局，共 298 KB、1068 条消息）是改动之前的窗口（`670a752`）读了每一条消息之后的控件、血条的走法和喂血条的调用，由新工具 `tools/ui_fixture.py`（564 行，读控件的那一段也在它里面）生成；生成的时候拿展示器对过，语料里的九个样本都对过一遍（1299 条消息、132479 个字段，没有一个对不上；另外四份不进仓库）。用例三组：不开窗口，夹具里每一条消息喂给展示器，视图模型按字段对上夹具（对不上时报出是哪个字段）；同样的消息流喂给窗口，读完控件和夹具逐项相同，血条和喂血条的调用也在内；其余是手写的几条（一条消息的视图模型、场上那一只记到下一条消息、四个标记、提示的各个阶段、`PyQt5` 导不进来的进程里照样答得出、只放回放的窗口）。
+- 行为上有意改变的，一条：一条算不出来的消息（比如招式表里没有的那一招）原来让窗口改到一半才停下，现在在碰任何控件之前就出错、什么都不改。有用例守着（`TheWindow.test_a_message_that_cannot_be_computed_changes_nothing`）。
+- 待修清单：第 145 条记一行（重新数过：37 条到 25 条）；第 155 条记一行（它点名的 `_prompt_phase` 搬进了展示器，没有修）。
+- 怎样确认（L3，Python 3.12.3；最后的树）：
+  - 两个界面的 dump 对 4a 的基线（`158a40f` 上录的）：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同。网页那两份是复跑确认（这一批没有动页面的脚本，只改了一行注释）。dump 是在挪到新底座之前的树上跑的：之后并进来的只有文档、4f-1 补的一个样本和 PR #85 的文件，dump 用到的程序文件没有变。
+  - 定向的七个模块（`tests.test_ui_presenter`、`tests.test_ui_client`、`tests.test_ui_status`、`tests.test_ui_switch_slots`、`tests.test_ui_fx`、`tests.test_ui_lobby`、`tests.test_web_client_js`）268 个全过（50 秒；也在挪到新底座之前的树上，全套的下面一条是挪之后的）。
+  - 全套 `python -m unittest discover -s tests -t .`：1507 个里通过 1505 个、跳过 2 个、失败 0 个、错误 0 个，632 秒（树里有 #85 带来的用例 9 条）；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - 冒烟 1a、1b、2a、2b、3 都过；28 份基线记录都是 0 differ、退出码 0；变异检查 10 处（展示器 6 处、窗口的 `apply` 3 处、`move_to_tip` 1 处），10 处都有用例失败（每处 1 到 3 个）；展示器那六处里 5 处，夹具那条用例报出了对不上的字段。
+  - ruff（第 145 条的那一组选择）：37 条到 25 条——`main/client_ui.py` 从 34 条到 22 条（跟展示器走的那段代码带走了 E402 1 条和 F405 11 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；这一批新增和改动的别的文件上没有新的发现。
+
+### #87 — Stage 4, batch 4f-1: the styles and the formatting functions move out of the window
+
+**重构阶段 4 的第六批（4f-1，展示器 4f 的前一半）。** 对战窗口 `main/client_ui.py` 里两半和窗口本身无关的代码原样搬到两个新模块，逻辑一行不改：从状态算文字的纯函数和它们的表搬到 `ui/format.py`，这个模块不导入 PyQt5，是 `web/format.js` 的 Python 原件；样式函数和主窗口的样式表搬到 `ui/styles.py`。窗口从 2,470 行到 1,805 行；窗口显示的东西、对局都没有变。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
+
+- 搬动是脚本做的，核对过：搬走的每个函数、每张表在 `main/client_ui.py` 里（`dacbee4`）和新模块里的语法树逐个相同；窗口文件里除了删掉的段、导入的 25 个名字、五处调用和删掉的两行 import 之外一个记号不变。
+- 搬到 `ui/format.py` 的（33 个名字，带着各自的注释）：`_pivot_gender_symbol`、`_pivot_field_caption_parts`、`_move_btn_text_color`；颜色 `_C_HAZARD` 到 `_C_PLAIN`、`_C_EMPTY`、`_COND_EMPTY_HTML`；表 `_STATUS_BADGES`、`_VSTATUS_NAMES`、`_VSTATUS_TURNS`、`_VSTATUS_TOLD`、`_WEATHER_NAMES`、`_PSEUDO_NAMES`、`_SIDE_NAMES`、`_PROMPT_LOOKS`；`_esc`、`_to_int`、`_plain_token`、`_timed_token`、`_TAG_GROUND`、`_NNBSP`、`_tokens_html`、`_tokens_tip`、`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`。它只导入 `html`、`engine.project.LEFT` 和 `lib.const` 的 `upper_stat`、`WeatherNames`。
+- `pkm_to_tip`：原先是 `Client_UI` 的方法（不用 `self`），现在是 `ui/format.py` 的函数，内容逐行不变、只去掉参数里的 `self`；窗口里调它的五处改成直接调函数。`Client_UI.pkm_to_tip` 没有了。
+- 搬到 `ui/styles.py` 的（14 个名字）：`_ui_font_family`、`_accent_font_stack_qss`、`_accent_font_pointsize`、`_qss_move_idle`、`_qss_move_typed`、`_qss_move_chosen`、`_qss_switch_slot`、`_QSS_HP_HIDDEN`、`_hp_track_style_active`、`_hp_pct_overlay_style`、`_field_caption_style_active`、`_field_caption_style_hidden`、`_main_window_stylesheet`、`_qss_turn_prompt`。它因为 `QFont` 导入 PyQt5，从 `ui/format.py` 取 `_move_btn_text_color` 和 `_PROMPT_LOOKS`。`_qss_move_idle` 里没用的 `ff` 原样带走（第 145 条留给 4f-2 重新数）。
+- 留在窗口里的：要 Qt 量宽度、画图的几个（名字标签的省略、换人位的两行字、条件标签、力量的图标）、战报的两条常量和 `Client_UI` 自己；类里读着 `self` 的算法留给 4f-2 的展示器。窗口只导入它还用的名字；`import html` 和 `from engine.project import LEFT` 不再有谁用，删掉。
+- 用例（全套的个数多 3 条）：原有用例从两个新模块导入搬走的函数，断言一条没动；`pkm_to_tip` 的三处调用改成调函数（两条量悬停文字的用例不再为此建一扇窗口）。`tests/test_ui_status.py` 新增 `WhereTheFormattingLivesTests`：`ui/format.py` 在 `PyQt5` 导不进来的进程里照样导入、算得出文字；窗口模块的顶层不再定义这些名字、用到的就是新模块里的同一个对象、`Client_UI` 没有 `pkm_to_tip`；`ui/styles.py` 从 `ui/format.py` 取那两个、自己不留一份。`tests/test_web_client_js.py` 的 `test_the_hover_text_of_a_pokemon` 样本里多了一只特性公开的宝可梦（变异检查指出原来的样本没有走到特性那一行），断言没动。
+- 工具和网页：`tools/ui_dump.py` 比较血条轨道样式的那一处改问 `ui.styles`；`web/format.js` 只改了头注释和 `pkmToTip` 前的注释两处（它们说原件在窗口模块里），脚本一个记号没动。
+- 行为上有意改变的：没有。
+- 没有补的：样式的值原来就没有用例逐条钉着（只有 `PkmBadges` 那一段有），这一批照旧，靠语法树的核对和两个界面的 dump。第 145 条（窗口文件里 ruff 的旧发现）这一批之后是 `main/client_ui.py` 34 条、`ui/styles.py` 3 条（搬过去的），没有新的发现；那一条按方案留到 4f-2 重新数。
+- 待修清单：第 120 条记一行（这一批第一次跑定向的模块又见了一次）。
+- 怎样确认（L3，Python 3.12.3；最后的树）：
+  - 两个界面的 dump 对 4a 的基线（`158a40f` 上录的）：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同。网页那两份是复跑确认（这一批的脚本只改了两行注释）。
+  - 全套 `python -m unittest discover -s tests -t .`：1487 个里通过 1485 个、跳过 2 个、失败 0 个、错误 0 个，565 秒；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - 冒烟 1a、1b、2a、2b、3 都过；28 份基线记录都是 0 differ、退出码 0；变异检查 6 处，6 处都有用例失败（每处 1 到 5 个）。变异检查的第一遍是 5 处：改特性行结尾的那一处没有被发现，`test_the_hover_text_of_a_pokemon` 的样本里没有一只特性公开的宝可梦，用例走不到那一行；样本加了一只（断言没动），之后两遍 6 处都发现。
+  - 门禁跑了三遍，上面是第三遍（11:19:12 到 11:42:09）。第一遍被会话的重启截在基线那一步。第二遍作废：变异检查的工具有一个漏洞——同样大小的变异在同一秒放回原处时，Python 把按改过的文件编的字节码缓存当成原文件自己的，冒烟和全套带着一处变异跑；工具修了（`~/workspace/pbe_stage4f1/tools/mutate.py`，在仓库外），树里的缓存清掉，从头再跑。细目在方案第 10 节这一批的记录里。
+
+### #86 — Experts and a router on the scorer of the structured policy, a wider scorer, and a warm start from a checkpoint
+
+**结构化策略多了三样可以往上加的东西：评分器隐层上的专家和路由（MoE）、加宽的评分器、从一个检查点续训的 `--warm-start`；什么都不加的时候，网络和原来逐位相同。** 训练方案第 4 步要回答：在结构化策略上挂动态路由的专家，收益有没有超过它的额外成本。量它就缺这三样。为此 `StructuredNet` 的构造函数多了三个参数（`experts`、`routing`、`scorer_width`），`ai/neural/train.py` 多了六个命令行参数。方案和实验在仓库外（`~/workspace/pokemon_experiments/20261209_step4/PLAN.md`）。
+
+- 是什么、怎么用（表和细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 21 节“专家和路由”）：
+
+    ```bash
+    python ai/neural/train.py --data ai/games/smart_1000.jsonl --arch structured --lr 3e-4 --epochs 34 \
+        --warm-start <练好的检查点> --structured-experts 4 --out <仓库外的路径>/mixture.pt
+    ```
+
+  - **专家**（`--structured-experts N`）：N 个小网络挂在评分器的隐层上，每个读“评分器对某一个动作的结论”（宽 384），答这个动作的逻辑值加多少：384 → 64 → 384 的两层（各带 ReLU）加一个线性的读出；不合法的动作修正是 0。四个专家多出 199,940 个参数（每个 49,985）。
+  - **路由**（`--structured-routing soft`，默认；`uniform` 是各专家固定各占 1/N，不建路由器）：一个线性层给每个决策算一组权重（softmax，温度 1），逻辑值是评分器的加上 α 乘以加了权的修正；带路由的四个专家一共多 200,744 个参数（路由器 804）。路由器读注意力层的输出、决策类型（4 个独热）和合法掩码按动作类别合并之后的 4 个数——普通招式、Mega 招式、Z 招式各有几个合法，能换上来的有几只。**不读 18 个合法位**：掩码是按动作的编号给的，读它就破了换编号等价（未训练的网络上量过，仓库外：只换己方后备的编号，473 次里 254 次让策略动了；改成合并后的 4 个数是 0 次）。
+  - **加宽的评分器**（`--structured-scorer-width 638`）：隐层从 384 加宽，多出来的单元进门是随机权重、出门（`policy`、`q` 两个头）为零（多 199,898 个参数）：从一个检查点开始时，答的就是检查点答的。
+  - **从一个检查点续训**（`--warm-start <检查点>`）：按命令行的网络建，把两边都有的权重原样拷过来（加宽的拷前几行、前几列），其余的按上面说的开始；优化器和学习率日程是新的，同 `--resume`。它和 `--resume`（只拿权重，网络不变）、`--resume-training`（留着训练状态）三者互斥。第一步之前在 cpu 上用双精度核一遍“新网络答的就是检查点答的”（训练部分的前 2,048 个决策，差超过 1e-5 就停、不训）。检查点必须是不带专家、开关和尺寸都相同的结构化策略，否则拒绝，网络一个数都不改；编号表比今天的短就补零行。
+  - **α 的爬升**（`--alpha-start`，默认 0.1；`--alpha-epochs`，默认 3）：专家的修正一开始只算 α，在头几个 epoch 里按优化步数线性升到 1。α 存在权重里（`state` 里的 `alpha`）：检查点按它被量时的样子上场，分段续训接着爬。不带专家的网络不存 α。同一个种子下，带路由的和不带路由的两个网络除了路由器之外逐位相同。
+  - 检查点的 `config` 只在不等于默认时才多记这三项；没有专家、评分器不加宽的检查点，`config` 和 `state` 和原来的一样。这几个参数是训练状态身份的一部分：换了一个再 `--resume-training` 会被拒。带专家的网络，每个 epoch 的验证行末尾多一段（各专家占多少、路由的熵、修正相差多少、挪动逻辑值多少），`meta['validation']['experts']` 和训练状态的 `history` 里有同样的数。
+- 有意的改变（差异白名单）：
+  - 多了三个构造参数、六个命令行参数；带专家或加宽的检查点，`config` 多出相应的项，`state` 里多出 `experts.*`、`alpha`（带路由的还有 `router.*`）；`train.py` 的 meta 里多出六个参数。
+  - 什么都不加时行为不变：默认的结构化策略在 master `dbf48ec` 的干净导出里和在这一棵树上逐位相同，见下面“等价的证据”。
+  - 引擎、策略 AI、先读 AI、竞技场、采集和原来的网络（`model.py`）一行没动。
+- 守住它的测试：`tests/test_rl_structured_mixture.py`（新，11 个；全套从 1,507 个到 1,518 个）：
+  - 选项的取值（`experts` 不能是负数和 1，`routing` 只认两个词，`flat` 的评分器不能配专家、也不能加宽，宽度不能小于 2 倍的 `--width`），存进配置（只存不是默认的），由配置重建之后答得一样；一份路由的检查点带着路由器改成 `uniform` 读不进来，去掉路由器之后读得进来，答的就是评分器的逻辑值加四份修正的平均。
+  - 什么都不加：1,884,339 个参数，`state` 里没有 `alpha`、`experts.*`、`router.*`；把三项按默认值写出来建的网络和什么都不写的逐位相同（同一种子下全部参数、40 个决策点上的输出）。和 master 的网络逐位相同是下面“等价的证据”里仓库外的那一遍量的。
+  - 四组各多多少参数（0、199,898、200,744、199,940；三种宽度下每个专家和路由器的参数数）；逻辑值就是评分器的加 α 乘以加了权的修正（照模块一层层算出来对得上，α 取 0、0.3、1）；价值头和 q 头不随 α 变；`explain` 给出的就是前向算的那一份。
+  - 路由器读的是注意力层的输出、决策类型和合并后的掩码（拦下它被喂的张量来对），不是 18 个合法位；一开始给的权重离各占 1/4 不远。
+  - 换编号：带路由的、固定权重的、加宽的三种网络六种重命名下最远 1.7e-07，路由给的权重最远 1.2e-07。三组的每个参数都有梯度。
+  - 从一个检查点开始：三种都答检查点所答（双精度下最远 4.4e-16，其余是 0）；加宽的单元进门随机、出门为零；同一种子下带路由和不带路由的除了路由器逐位相同；编号表短三行的检查点补零行之后同样开始；不是这样的检查点（带专家的、更宽的、别的开关、别的尺寸、原来的网络、缺一个张量的）都被拒；动了权重的、和检查点无关的网络过不了自检。
+  - α 的爬升（按步数列的几个点；0 个 epoch 就是一开始为 1）；四组各从命令行续训 4 个 epoch（自检那一行、策略损失下降、meta 里的六个参数、`state` 里的 α、带专家的两组每个 epoch 的验证里有专家的数、检查点上得了场；训好的带路由的检查点去掉路由器之后也上得了场）；路由混合训 3 个 epoch，第 1 个之后停下、续训，和一口气训完逐位相同，带着启动检查点再续训、换爬升的任何一项或网络再续训都被拒，被拒时不动训练状态。
+- 怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；在 master `dbf48ec` 上跑的）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,518 个里通过 1,516 个、跳过 2 个、失败 0 个，575 秒
+  - 新的测试模块放到 `dbf48ec` 的干净导出里跑：11 个全部出错，没有一个通过
+  - 等价的证据：
+    - 默认的结构化策略，在 `dbf48ec` 的干净导出里和在这一棵树上各算一遍，逐位相同（仓库外）：种子 0 下全部 1,884,339 个参数；一场随机对局 129 个决策点上的 `(logits, value, q)`；从命令行训 3 个 epoch 之后的权重、优化器状态和每个 epoch 的损失。
+    - 带神经网络的语料，前后各录一遍、逐局比（`collect.py --games 300 --seed 2026`）：两份旧的归档网络互打，300 局、22,700 个决策点，逐局相同；一份归档网络对 `AlphaPlayer`，300 局、17,613 个决策点，逐局相同；第 3 步的两个结构化检查点互打，300 局、24,222 个决策点，逐局相同；一个结构化检查点对 `AlphaPlayer`，300 局、15,789 个决策点，逐局相同。
+    - `07a424a` 上录的引擎、竞技场和策略 AI 的记录（#80 到 #85 验的也是这一批），拿这一棵树的 `tools/equivalence.py verify` 验：引擎和竞技场的 7 份共 8,414 局，每一份都是 0 differ、退出码 0；策略 AI 和先读 AI 的 5 份共 48 局，10 次验算每一次都是 0 differ、退出码 0
+  - 冒烟 1a、1b、2a、2b、3 都过。
+  - 代价（cpu）：神经网络那一组测试（十二个 `tests/test_rl_*.py` 模块）在这一棵树上 137 个用例约 105 秒（#85 时是十一个模块、126 个、约 98 秒）。
+- 没有验证的：这些网络还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）；测试只在 cpu 的 torch 上跑过（显卡上只跑过四组各续训 2 个 epoch 的一小段，仓库外）；Windows 没有跑。
+
+### #85 — Ablation switches for the structured policy: the moves of a set concatenated in slot order, a Pokemon that attends to the global token only, a scorer that reads the state alone, and the known flags from the command line
+
+**结构化策略多了四个消融开关；开关都在默认值上时，网络和原来逐位相同。** 训练方案第 4 步要回答：招式当集合、宝可梦之间互相看、动作按内容评分、已知标记，这四样各值多少。为此 `StructuredNet` 的构造函数多了三个参数（`moves`、`entity`、`scorer`），和原有的 `flags` 一起是四个开关，每个把一样换成更简单的做法；`ai/neural/train.py` 多了四个命令行参数。方案和实验在仓库外（`~/workspace/pokemon_experiments/20261209_step4/PLAN.md`）。
+
+- 是什么、怎么用（表和细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 20 节“消融开关”）：
+
+    ```bash
+    python ai/neural/train.py --data ai/games/smart_1000.jsonl --arch structured --lr 3e-4 --epochs 34 \
+        --structured-scorer flat --out <仓库外的路径>/ablation.pt
+    ```
+
+  - `--structured-moves ordered`（默认 `pooled`）：一只宝可梦的 4 个招式位不当集合取平均和最大，表示按槽的次序拼接。参数 1,940,019 个（多 55,680，+2.95%）。
+  - `--structured-entity summary`（默认 `full`）：宝可梦在注意力里只看得到全局标记，全局标记看得到所有。只加一个掩码，参数一个不变。
+  - `--structured-scorer flat`（默认 `structured`）：18 个动作不由评分器按“局面 + 谁、做什么、对谁、哪一类动作”逐个打分，改由两个头读一层只吃局面向量的隐层（宽 1320），动作只凭编号区分。评分部分的参数量和评分器相当（302,316 对 302,210）；只用来描述动作的 `kinds`、`struggle`、`move_to`、`move_own` 不再有，整个网络 1,865,181 个参数（少 19,158，−1.02%）。
+  - `--structured-flags filled`（默认 `known`）：不给已知标记，就是原有的 `flags=False`，补上了命令行。
+  - 检查点的 `config` 多记三项（`moves`、`entity`、`scorer`），`Net.load`、`build` 照它重建；开关之前存下的检查点读进来是默认的网络。这四个参数是训练状态身份的一部分：换了一个再 `--resume-training`，会被拒。
+- 有意的改变（差异白名单）：
+  - 多了四个开关、四个命令行参数；检查点的 `config` 多出 `moves`、`entity`、`scorer` 三项，`train.py` 的 meta 里多出四个参数。
+  - 开关都在默认值上时行为不变：默认的结构化策略在 master `dacbee4` 的干净导出里和在这一棵树上逐位相同，见下面“等价的证据”。
+  - 引擎、策略 AI、先读 AI、竞技场、采集和原来的网络（`model.py`）一行没动。
+- 守住它的测试：`tests/test_rl_structured_ablations.py`（新，9 个；全套从 1,484 个到 1,493 个）：
+  - 开关的取值、存进配置、由配置重建；开关之前存下的检查点读进来是默认的网络。
+  - 默认的网络还是 `7129cf4` 的那一个：参数量；编号表之外的 1,847,107 个参数；种子 0 下每个层开头的三个权重是 `7129cf4` 打印的那几个数；一场对局 40 个决策点上的输出，和照这个模块的说明另写一遍的算法（一只宝可梦、一层、一个动作一次算）相差不到 2e-6。这一条在 master 上也通过：它守的是默认，开关不许碰它。
+  - `ordered`：集合那一层的输入是 4 个槽的表示按次序拼起来的；除 `move_set` 和 `mon_in` 外参数的形状不变。
+  - `summary`：掩码的形状和内容；参数和默认的相同，同一种子下逐位相同；一层在掩码下算出来的就是按定义写的注意力（训练、推理两种状态各验一遍）；只改己方后备上一只宝可梦的 HP，一层之后其余十一只的表示一个数都没变。
+  - `flat`：评分部分的参数量和评分器相差不到 1%（四种宽度各查一遍）；两个头读的就是价值头读的那个局面向量；未训练时不偏不倚。
+  - 换编号：`summary` 和默认的一样不动；`ordered` 只有换招式槽的重命名动它；`flat` 是己方后备和招式槽。
+  - 每个变体的每个参数都有有限的梯度；五个变体各从命令行训 4 个 epoch，三项损失都降，检查点读得回来、打得成一局；`summary` 的训练状态换一个开关续训被拒，原样续训和一口气训完逐位相同。
+- 怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；分支摘到 master `dacbee4` 上之后跑的，#82、#83 是做准备的时候合并的）：
+  - 全套 `python -m unittest discover -s tests -t .`：1,493 个里通过 1,491 个、跳过 2 个、失败 0 个，622 秒（跳过的两个和 #81 相同）
+  - 新的测试模块放到 `dacbee4` 的干净导出里跑：9 个里 8 个出错，通过的那一个是守着默认网络的那一条（它在 master 上本来就该通过）
+  - 等价的证据：
+    - 默认的结构化策略，在 `dacbee4` 的干净导出里和在这一棵树上各算一遍，逐位相同（仓库外）：种子 0 下全部 1,884,339 个参数；一场随机对局 129 个决策点上的 `(logits, value, q)`；从命令行训 3 个 epoch（中断、续训）之后的权重、优化器状态和每一步的损失。
+    - 带神经网络的语料，前后各录一遍、逐局比（`collect.py --games 300 --seed 2026`）：两份旧的归档网络互打，300 局、22,700 个决策点，逐局相同；一份归档网络对 `AlphaPlayer`，300 局、17,613 个决策点，逐局相同；第 3 步的两个结构化检查点互打，300 局、24,222 个决策点，逐局相同；一个结构化检查点对 `AlphaPlayer`，300 局、15,789 个决策点，逐局相同。
+    - `07a424a` 上录的引擎、竞技场和策略 AI 的记录（#80 到 #83 验的也是这一批），拿这一棵树的 `tools/equivalence.py verify` 验：引擎和竞技场的 7 份共 8,414 局，每一份都是 0 differ、退出码 0；策略 AI 和先读 AI 的 5 份共 48 局，10 次验算每一次都是 0 differ、退出码 0。
+  - 冒烟 1a、1b、2a、2b、3 都过。
+  - 代价（cpu）：神经网络那一组测试（十一个 `tests/test_rl_*.py` 模块）在这一棵树上 126 个用例约 98 秒（#81 时是十个模块、117 个、约 71 秒）；新模块单独跑 9 个用例约 15 秒。
+- 没有验证的：四个变体还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）；测试只在 cpu 的 torch 上跑过（显卡上只核过五个变体的前向和 cpu 相差不到 2e-6，仓库外）；Windows 没有跑。
+
 ### #84 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end and the web end)
 
 **大厅里多了一个对战之外的游戏：PokeShark。** 它是三国杀一类的卡牌游戏，是自己一个仓库（`Rinascere0/PokeShark`，MIT），作为子模块挂在 `games/pokeshark`。导航在"对战中心"之后多一行，点开是它的开局页和牌桌，在大厅里能打完一局。桌面的大厅和网页的大厅里都是（网页是同一天下午接上的，见下面“网页的大厅里也接上了”）。说明在 [`LOBBY.md`](LOBBY.md) 第 9 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 3、4 节。
@@ -34,6 +150,65 @@
 - **文档**：[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、3 到 7 节、`CLAUDE.md`、[`plans/POKESHARK.md`](plans/POKESHARK.md)（W 的结果和轮次）。
 - **待修清单**：新增第 165 条（`main/web_server.py` 说它只用标准库，导入它却要有 PyQt5），这一轮接网页时见到的，没有在这里修。游戏那一侧新记两条，在它自己的待修清单里（第 34 条：挂在大厅的网页里、页窄时牌桌挤；第 35 条：一局打完点“返回开局”以后结局那一层还盖在开局页上——这个修了，没有测试）。
 - **怎样确认的**（网页这一端，L2，Python 3.12.3；这一棵树是 `7129cf4` 加上 #84 的两个提交和 W2，机器的 load average 在 120 上下）：全量 1,497 个里通过 1,495 个、跳过 2 个、失败 0 个、错误 0 个，646 秒，第一次就过（跳过的两个同 #83：`tests/test_neural_ids.py` 的一条，要不在 git 里的归档模型；页面的 dump 那一条要一个开着的服务器，它另外对着这棵树自己的服务器跑过，通过）。差异白名单是空的（没有动引擎、AI 和对局流程）：`ai/neural/collect.py` 的两份语料（RandomPlayer、AlphaPlayer 各 2,000 局，基线录在 `7129cf4` 的干净导出上）在这棵树上各 0 处不同；P 录的两份（AlphaPlayer 镜像 2,000 局、场景 14 局）各 0 differ。冒烟 1a、1b、2a、2b 都过（1b 里打到回合上限的那一局是待修第 36 条）。`attach()` 改过，`tools/wire.py verify` 对阶段 4 在 `158a40f` 上录的 `/ws/pve` 两份记录（不开动画、开着动画，各 7 个样本）：各 7 same, 0 differ。界面的 dump：对战窗口那一页在无头 Chromium 里对着阶段 4 的 25 份记录各走了一遍（`tools/ui_dump.py run --only web`，用基线录的时候那一份字体 `tools/fonts.conf`），同 `158a40f` 上录的基线逐行比：4,633 行，0 行不同。桌面那一半没有重录：这次没有动对战窗口的文件（`ui/` 里改过的只有 `ui/games.py` 和 `ui/lobby.py`，都是 P 的；对战窗口的页面文件同基线）。改动前失败、改动后通过：把这三个测试文件放进 `0df538b`（P 的树，没有 W2）里跑，169 个里 18 个不过（失败 10、错误 8）——新写的 13 个，和跟着改了的 5 个老用例（帮助里的 `--max-shark`、WebSocket 的地址不是页面、`/api/config` 的表、`cards` 图标、只检出桌面页的版本）；在这棵树上全过。子模块没有检出的树里这三个模块照跑：169 个，全过，22 个跳过并说明原因（14 个“缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark”，8 个“PokeShark is not checked out with its page for a browser”）。游戏自己的全量在改过的两个页面文件上 356 个过、跳过 1 个。在无头浏览器里走的（取证，不是测试；每一条期望打印 PASS 或 FAIL，有 FAIL 退出 1）：从大厅点开那一行、开局、托管下打完一局、返回开局、返回大厅，1440×900、1366×768、1024×640、390×844、360×640、844×390 各一遍，侧栏折起的 1024×760 和 1024×640 各一遍；画出来的和读数逐项比，没有横向滚动，手指点到的东西不小于 40×40，控制台干净。master 在做 W 的时候往前走了（#82、#83、#85 合并，`7129cf4` 到 `368f912`），所以同一套门禁也在“master 加上这一棵树”上跑了一遍：一棵临时的合并树（本机 `git merge-tree` 算出 `CLAUDE.md`、更新日志、待修清单、`WEB_CLIENT.md` 四处冲突，都是两边在同一处加了条目，手工并好；代码和测试的文件自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。全量 1,520 个里通过 1,518 个、跳过 2 个（同上）、失败 0 个、错误 0 个，744 秒，第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过；`/ws/pve` 两份记录各 7 same, 0 differ。`web/` 和 `ui/` 的文件在这两棵树上逐字节相同。在那时的 master 上把 master 并进分支，得到的就是这样的一棵树（之后 master 又往前走了，见下一条）。Checkpoint 之后 master 又往前走了一次（#87、#88 合并，`368f912` 到 `dbf48ec`），所以同一套门禁在“新的 master 加上这一棵树”上又跑了一遍：临时的合并树重建在 `dbf48ec` 上（本机 `git merge-tree` 算出来冲突还是那四份文档，都是两边在同一处加了条目、或改了同一段长文字；按子句并的，两边的子句一条没有丢；#87、#88 和这一棵树都改过的 `main/web_server.py`、`tests/test_web_client_js.py` 自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。先单跑受影响的四个模块（`tests.test_web_server`、`tests.test_web_client_js`、`tests.test_ui_lobby`、`tests.test_game_pokeshark`）：231 个全过，81 秒。全量 1,534 个里通过 1,532 个、跳过 2 个、失败 0 个、错误 0 个，575 秒（15:55 到 16:05），第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过（3、2、8、27 秒）；`/ws/pve` 两份记录各 7 same, 0 differ；对战窗口那一页的 dump 同 `158a40f` 上录的基线比：4,633 行，0 行不同（#87、#88 在 `web/` 里只改了 `web/format.js` 的 7 行，页面的文件没有动）。现在的 master 并进分支，代码和测试得到的就是这样的一棵树。
+
+### #83 — Stage 4, batch 4e: the threaded game is deleted; what it played is kept as the session's counterpart
+
+**重构阶段 4 的第五批（4e）。** 最后一个使用方（4d 的联机）搬走之后，线程版的对局驱动删除：`Game.mainloop` 和只给它用的问、等、收、发，玩家和窗口的玩家自己的线程、轮询和等待。对局的行为不变：删的是 4c、4d 已经换掉的代码，这一台机器上的对局和联机服务器的对局从 4d 起都由会话（`session/`，#79）驱动。线程版打出来的东西在删除之前录进了仓库：`tests/equivalence_threaded_game.json.gz`（在 PR #82 的树 `2b91354` 上录了四遍，逐部分相同），此后"会话和线程版逐条相同"就是"会话和这份记录逐条相同"。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4e 一节，工具的说法在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.7 节。
+
+- 行为上有意改变的：没有。跟着变的、不是对局行为的三样：`ui` 新记录的 `driver` 一栏是 `session`（旧记录照旧能验）；全套测试的个数（见下面"用例"）；`tools/equivalence.py` 没有 `play_threaded` 了。只在工作的人看得到的地方另有两样：`ui` 记录 `verify` 时那一行里的说法从 `threaded game` 换成 `session`；两个工具的脚本座位不再让电脑认输（脚本里写到就报错；样本里认输的都是人或页面那一方）。终端 AI 对 AI 的输出照旧是 4c 第五条声明的差异，线程版自己的诊断行没有补回来。
+- 删了什么：
+  - `main/game.py`：`Game.mainloop`、`_play`、`_asked`、`_switch_in_turn`、`send`、`append_move`、`reset_round`、`start`、`ui_init`、`force_wait`、`set_ui`、`get_ui_player`、`request_surrender`、`_drain_surrender_request`、`_finalize_aborted_round`，收答案的四个属性（`moves`、`move_exist_pid`、`round_players`、`switch_in_turn`）和 `surrender_requested_uid`。`shutdown_and_join` 只做三件事：先 `force_end()`（座位当场被告知结束），再取消会话、等它收尾。留着的是还在用的：`surrender`（会话的 `_given_up` 调它）、`send_action`（对手入座之前客户端写来的动作）、`update`、`_count_win`、`force_end`。
+  - `main/player.py`、`main/ui_player.py`：`Player.mainloop`、`start`、`wait_team_config_if_needed`、`game_ended`；`UI_Player` 的线程、`last_status`、`gen_valid_action`、`gen_valid_switch`，`myPlayer` 的 `_wait_for_action`（`gen_action`、`gen_switch` 留着，改成报错：窗口的座位经会话交答案）。`Player.signal`、`UI_Player.signal`、`myPlayer.set_action` 留着。
+  - `main/client.py`：`run_client_2p` 不再调 `ui_init`。`Client.request_surrender` 照旧：有会话交给会话；客户端还没有对局、又连着服务器时发 `__SURRENDER__`。
+  - `ai/neural/env.py`：`BattleEnv.reset` 里给那四个属性赋值的一行。`session/session.py`：`Session._play` 开头替每个座位 `ui_init` 的那一段。
+- 是什么、怎么用：
+  - 记录 `tests/equivalence_threaded_game.json.gz`（554 KB）：11 个分出胜负的固定场景、被 Roar 换下那一局开着动画的消息、"两回合之间认输"那一局、9 个界面样本（带不带动画各一份）和 `tools/wire.py` 的 `short` 所对照的那一局。`tools/equivalence.py` 的 `threaded_record()` 读它，`compare_game(recorded, played)` 比。录的工具在仓库外（`~/workspace/pbe_stage4e/tools/record_threaded.py`），只能对着还有线程版的树跑。这份记录从此是冻住的：以后哪一批改了引擎、固定场景跟着变，对照要换成会话自己录的基线。
+  - `tools/equivalence.py`：`play_ui_sample(sample, jobs, animate)` 就是 `play_sample`（会话打的）。
+- 用例（全套 1,488 个变成 1,484 个）：
+  - 退役 10 条，主语都是线程版自己的等待，每一处这样接替：`tests/test_engine_turn.py` 的 `TheThreadedGame` 5 条（答案按交来的次序交给流程 → `tests/test_session.py` 的 `TheOrderOfTheAnswers`；两回合之间被结束的不带进下一回合 → `Cancelling` 里新加的那一条；交不出答案的一局结束 → `WhenItGoesWrong`；对局结束了等待就结束 → `Cancelling`；回合内的换人不等到对局结束 → `LocalGames` 里认输的那一条）；`tests/test_equivalence.py` 的 `ThreadedGame.test_a_game_at_the_round_limit_is_refused`（拒的是线程版自己，没有接替）；`tests/test_game_shutdown.py` 3 条（等队伍的轮询、等窗口的轮询、玩家的循环 → 这个模块里改成会话开局的两条和 `LocalGames` 里关对局的几条）；`tests/test_server.py` 的 `_switch_in_turn` 等到对局结束那一条（→ `LocalGames` 里认输的那一条）。
+  - 新增 6 条：`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame`（4 条：`main/game.py`、`main/player.py`、`main/ui_player.py` 里没有 `sleep`、没有起线程；`main/`、`session/` 里没有 `mainloop`，`Game`、`Player`、`UI_Player`、`myPlayer` 没有随它删掉的名字，`Signal` 的数值不动）；同一个模块的 `EndedGameTests.test_closing_a_game_whose_battle_is_in_a_turn_tells_the_window_at_once_and_waits_for_the_session`（对局在一个回合里的时候关掉它：窗口当场被告知结束，`shutdown_and_join` 等够它的时间才返回）；`tests/test_session.py` 的 `Cancelling.test_a_cancel_that_comes_while_a_round_is_played_is_seen_before_the_next_round_opens`。`PlayerOfAnEndedBattleTests.test_nothing_is_handed_in_once_the_game_is_over` 从 `tests/test_server.py` 挪到 `tests/test_game_shutdown.py`，改成会话上的。
+  - 对着记录比的：`tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart`（11 个固定场景、9 个界面样本带不带动画，每个座位的消息流）、`GivingUp` 里"两回合之间认输"那一条、`tests/test_wire.py` 里对着两个服务器的那一条；`TheThreadedGame` 换成 `TheSessionGame`（会话驱动的对局直接对 `BattleEnv`，场景不变），`ThreadedGame` 换成 `SessionedGame`。4c 声明的三条差异各去掉"线程版当时怎样"的那一半，会话这一半原样留着。
+  - 引擎的测试里拿 `g.send`、`g.reset_round` 当装答案的袋子用的（`tests/test_engine_moves.py`、`tests/test_engine_rng.py`、`tests/test_smart_ai.py`）：测试自己攒答案，断言不变；出口那一条只少了数的两行诊断（线程版自己的）。
+- 变异检查：14 处，14 处都有用例失败（每处 1 到 2 个）：`main/game.py` 4 处、`main/player.py` 2 处、`main/ui_player.py` 1 处、`main/client.py` 1 处、`session/session.py` 3 处、`ai/neural/env.py` 1 处、`tools/equivalence.py` 1 处、`tools/wire.py` 1 处。第一遍 13 处里有两处没有查出来，都是用例的事：等队伍时关对局的那一条其实没有证明会话在等（改成等到会话看邮箱的那一刻才往下，再查出来）；会话在一步打完之后、在数胜负之前各看一次"对局是不是被外面结束的"，拿掉任意一处另一处顶着（4c 的变异检查就见过），两处一起拿掉才查得出来。做完之后的一次独立复查又补了一条用例（一个回合在打的时候来的取消），配一处变异。
+- 没有单独用例的两处：工具里那两处报错（脚本让电脑认输）。它们旁边的几种报错本来也没有单独的用例。
+- 待修清单：第 36、73、95、121、148、154、157、158、159 条各写一行进展。第 148 条原有九处，随这一批删了四处，剩五处；`Server.start_session` 给 `game.thread` 赋的值从此只有用例读，记在那一条里，没有动。第 36 条的复现脚本改成了会话的打法，在会话上照旧复现。
+- 怎样确认（L3，Python 3.12.3；最后的树是独立复查之后的改动都进了之后的那一棵，全套测试、冒烟和 `GameServerTests` 在它上面跑，基线跑在注释和说明之外与它相同的程序上）：
+  - 全套 `python -m unittest discover -s tests -t .`：1484 个里通过 1482 个、跳过 2 个、失败 0 个、错误 0 个，624 秒；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - `GameServerTests` 连着跑五遍，每遍 12 个都通过；冒烟 1a、1b、2a、2b、3 都过（1a 用 3 秒，1b 用 2 秒，2a 用 7 秒，2b 用 29 秒，3 用 55 秒）；1b 里打到回合上限的那一局是已知的（待修第 36 条）。
+  - 等价的证据：28 份基线记录都是 0 differ——`ui` 不开动画 9 same、开动画 9 same，`online` 9 same，`/ws/pve` 7 和开着动画 7 same（对 `158a40f` 上录的基线）；引擎 4 份（2000、2000、200、14 局）、竞技场 3 份（2000、2000、200 局）、策略 AI 16 份 `verify` 都是 0 differ（对 `07a424a` 上录的基线），退出码都是 0。
+
+### #82 — Stage 4, batch 4d: the game server's battles are played by the session; four differences are declared (protocol unchanged)
+
+**重构阶段 4 的第四批（4d）。** 联机服务器的对局改由会话（`session/`，#79）驱动：第二个客户端入座的时候，服务器为这一局开一个会话（`main/server.py` 的 `start_session`），两个座位都是 `session/human.py` 的 `Unnumbered`；客户端写来的认输和答案交给会话；会话在两条事件之间看一眼有没有认输；拿走座位、停服务器时会话取消。线上的协议一个字节没改，旧客户端照常能连。线程版对局（`Game.mainloop`）从此没有使用方，留作会话的对照到 4e。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4d 一节（声明的四处、改动之前量到的样子、改动之后量到的），数字在它的第 10 节。
+
+- 行为上有意改变的（四处：第一处原先写下，其余三处是动代码之前的测量和读代码补上的）：
+  1. 回合进行中来的认输，"某某 surrendered!"那一行落在事件的边界上。原先可能落在一条事件的几行中间：一条事件发给两个座位之间的时候认输到，1 号座位先收到认输和结束，那条事件在结束之后才到，战报里它排在认输那一行之后。
+  2. 认输那一行和结束之间没有下一问了。原先倒下那一方的座位在两者之间还被要求补位或者出招，点了也没有用（待修清单原第 162 条，随这一条删掉）。
+  3. 引擎在对局里抛异常时，两个座位被告知对局结束，这一局从服务器上拿下，不记战绩。原先对局线程带着堆栈死掉，客户端什么也收不到，对局留在服务器上（待修第 73 条线程那一部分的联机一半；条目留着，口令那一件事还在）。
+  4. 服务器的控制台少了线程版自己打的几行诊断：开头的 `Game N`、每份答案的 `new move from …` 和动作表。
+- 时序上量到、原先的声明里没有写、按用户的话（2026-12-09）算进第 1、2 处的两处（方案 4d 一节"允许的差异"下面补的那一句）：
+  - 服务器不留停顿的时候（只在测量工具的一种模式里有），认输是在会话已经发出下一问之后才被读到的：那一行落在下一问之后，认输那一行和结束之间仍然没有东西。两份记录里都是六遍中 3 遍，其中一遍的下一问发给留在局里的座位，两遍发给已经认输的座位。今天的版本在同样的时序下也偶发（机器空时录的六遍里 1 遍），只是少；服务器带着 0.2 秒的停顿时 12 局里没有出现。
+  - 开局时两个首发答案都比认输先到的（只在脚本的客户端上见得到，人要在 20 毫秒内答完又认输）：对局的第一行先发给两个座位、记进战报，认输那一行落在它之后，战报 2 行。今天的 12 局里没有见到。
+- 是什么、怎么用：
+  - `Server.start_session(game)`：在 `verify_client` 和 `handle_rematch` 里第二个客户端入座的地方调用（都在 `_waiting_lock` 里）；已经结束的对局不起会话。`game.thread` 是会话的线程；`create_game` 不再起线程，还在等对手的那一局没有线程。对手来之前客户端写来的答案照旧留在座位里，开会话的时候交给它。
+  - `Unnumbered`（`session/human.py`）：服务器这一头的座位。答案算在座位当前被问的那一问上；没被问的时候来的、同一问的第二个留给下一问，和线程版 `myPlayer` 一样（待修第 95 条：线上的协议到 4g 才带编号）。
+  - `Session(..., between_events=True)`：把 `_between` 挂在 `game.between_events` 上，`BattleLog.add` 在一条事件发出去、停顿过之后调它；会话线程在那里看一眼邮箱，有认输就在那里落地。开回合那一行之后多看一次。
+  - `remove_player`、`flush_server` 结束对局之后取消会话；`tools/wire.py` 的联机记录数会话取走的答案，等会话的线程（[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.6 节）。
+- 守住它的测试：
+  - `tests/test_server_session.py`（新，12 个）：真的 `Server`、Redis 的替身、手摇的事件循环、两个说桌面客户端那套协议的客户端。第二个客户端入座才有会话；对手来之前写的答案答第一问；同一问的第二个答案留给下一问；不合法的答案对局中止、不记战绩；等对手的那一局照旧；已经结束的对局不起会话；回合进行中来的认输三种来法都是那一行紧跟着结束、中间没有提问；引擎抛异常时两个座位被告知结束；拿走座位、停服务器时会话取消，之后还能重赛。
+  - `tests/test_session.py` 的 `LookedAtBetweenTwoEvents`（6 个）：认输落在两条事件之间、开回合那一行之后；没有开关的时候等这一步打完；认输那一行正在发时从外面取消；认输之后引擎抛异常；两条事件之间取消。
+  - `tests/test_wire.py` 里数 `game.send` 的那一条改成数会话取走的答案；`tests/test_web_server.py`、`tests/test_ui_lobby.py` 的收尾各改一行（还在等对手的那一局没有线程可等）。
+- 变异检查：`session/session.py` 6 处、`main/log.py` 1 处、`main/game.py` 2 处、`main/server.py` 10 处、`session/human.py` 2 处、`tools/wire.py` 1 处，共 22 处，22 处都有用例失败（每处 1 到 3 个）。
+- 顺带发现、没有修：待修清单新记第 163 条：一个人在等对手的时候断开，之后来的两个客户端被放进两局、各等各的。今天就有的，在 `7129cf4` 上经真的联机服务器量过；修不修等用户的话。
+- 怎样确认（L3，Python 3.12.3；最后的树是笔误改掉、文档改齐之后的那一棵，各项都在它上面重跑过）：
+  - 定向的 14 个模块：通过 527 个、失败 0 个、跳过 0 个（在全套里数的）。
+  - 全套 `python -m unittest discover -s tests -t .`：1,488 个里通过 1,486 个、跳过 2 个、失败 0 个、错误 0 个，839 秒；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条），不同的用例 1,480 个。
+  - `GameServerTests` 连着跑十遍（笔误改掉前后各五遍），每遍 12 个都通过。
+  - 等价的证据：线上记录 `online` 9 same, 0 differ，界面两份各 9 same, 0 differ，`/ws/pve` 两份各 7 same, 0 differ（对 4a 在 `158a40f` 上录的基线）；引擎 4 份、竞技场 3 份、策略 AI 16 份 `verify` 都是 0 differ（对 4b 在 `07a424a` 上录的基线）：28 份记录，退出码都是 0。
+  - 回合进行中认输和引擎出错：经真的联机服务器量，改动前后两个方向各三遍（认输落在停顿里、落在一条事件发给两个座位之间和之后、开局就认输、引擎抛异常），改后三遍都相同，和改前比不同只在声明的四处之内；服务器控制台少的只有线程版自己的诊断。细目和另两处时序在方案 4d 一节。
+  - 冒烟 1a、1b、2a、2b、3：都过（1a 用 3 秒，1b 用 2 秒，2a 用 9 秒，2b 用 31 秒，3 用 51 秒）；1b 里 seed 62364611 teams [209, 329] 那一局打到回合上限是已知的（待修第 36 条）。
+- 预算：三轮测试—修复用满，第三轮（定向 527 个）里剩一处新用例的笔误（把会话当成了终局），停下交了 BLOCKED 的 Checkpoint。用户的话之后（2026-12-09）改掉那一处：那个模块 12 个一次通过，它的变异重跑查出来了，全套和上面各项在最后的树上重跑。
+- 没有验证的：用户联机打几局（配对、认输、重赛、对局进行中断开再回来）还没有做，合并之前请打几局；服务器带着真实停顿时，回合进行中的认输只试了一个到来的时刻。
 
 ## 2026-12-08
 

@@ -22,8 +22,7 @@ How it is driven
 ----------------
 * The whole battle, a request at a time: ``begin()``, then ``submit(actions)`` for whatever
   ``pending`` is, until ``done`` (through ``engine.battle.Battle``, which ``ai.neural.env.BattleEnv``
-  drives; and ``Game.mainloop``, which asks its players from their threads and hands their answers
-  in: ``Game._play`` in ``main/game.py``).
+  drives; and ``Session`` in ``session/session.py``, which asks the seats and hands their answers in).
 * A battle taken over where it stands, for the length of a turn: ``resume()`` puts the flow at the
   request for the actions of the turn, then ``submit`` and ``served`` as above, until the flow
   stands at the next such request or the battle is over (the strategy AI's simulations,
@@ -75,10 +74,10 @@ What is not here yet
   An order of magnitude less is not to be had by copying better: the state would have to be
   represented differently.
 * What a seat may do is not asked here.  An answer is checked by ``engine/actions.py`` -- the seat's
-  own checks, and ``engine.battle.Battle`` before it hands a batch to the flow; ``Game.mainloop``'s
-  seats check their own before they hand them in.  The flow itself takes what it is given.
-* Between the rounds nothing happens but what the flow does: a game of several battles (the
-  thread of ``Game.mainloop``), a round limit and an end from outside are the drivers' to
+  own checks, and ``engine.battle.Battle`` before it hands a batch to the flow; the seats of a
+  ``Session`` check their own before they hand them in.  The flow itself takes what it is given.
+* Between the rounds nothing happens but what the flow does: a game of several battles (a
+  session's thread), a round limit and an end from outside are the drivers' to
   decide, each at its stop.
 """
 import copy

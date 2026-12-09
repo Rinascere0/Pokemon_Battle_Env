@@ -15,7 +15,7 @@
 | `ai/neural/ids.py` | 编号表：宝可梦、招式、道具、特性各自的编号，写在文件里，只往后追加。网络的一行嵌入对应一个编号，所以数据里加了新东西之后旧的检查点照常能用（见第 2 节"编号"） |
 | `ai/neural/record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
 | `ai/neural/model.py` | 网络：物种、招式、道具、特性的查表嵌入 + 多层感知机，三个头：策略（18 个动作）、价值（输赢）、每个动作的评分 q。默认约 311 万参数。`load` 和 `build` 按检查点 `config` 里的 `arch` 认得两种网络 |
-| `ai/neural/structured.py` | 结构化策略 `StructuredNet`：招式和宝可梦各一份共享的编码器，十二只宝可梦加一个全局标记经自注意力交互，十八个动作由同一个评分器按"局面 + 动作内容"打分。读同样的特征、掩码，答同样的 `(logits, value, q)`；后备换编号、招式槽换编号，策略不变（第 20 节） |
+| `ai/neural/structured.py` | 结构化策略 `StructuredNet`：招式和宝可梦各一份共享的编码器，十二只宝可梦加一个全局标记经自注意力交互，十八个动作由同一个评分器按"局面 + 动作内容"打分。读同样的特征、掩码，答同样的 `(logits, value, q)`；后备换编号、招式槽换编号，策略不变（第 20 节）。带四个消融开关：招式集合、实体交互、动作评分、已知标记各可以换成更简单的做法，默认值就是上面这个网络。评分器上可以挂专家和路由、可以加宽，从一个检查点续训（第 21 节） |
 | `ai/neural/permutation.py` | 重命名 `Relabel`：把观测和记忆里的后备位置、招式槽换个编号（局面不变），把动作编号跟着映射；长的路（改写观测再编码）和短的路（搬编码器输出的坐标）逐个相同。排列一致性的诊断和结构化策略的验收都靠它 |
 | `ai/neural/diagnose.py` | 诊断的命令行：`sample` 重放录下的对局，留下每个决策的特征和教师的评分；`errors` 按教师做了什么分类，说网络在哪里和教师不一样、代价多大；`permute` 量换编号之后策略动多少；`speed` 计时；`manifest` 记一份语料的身份（`identity.py`）；`check` 核对重命名的两条路；`labels` 复核教师的标签稳不稳（`relabel.py`）。结果都写成 JSON，数字从文件里读 |
 | `ai/neural/player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
@@ -33,8 +33,8 @@
 都从仓库根目录运行，用 Python 3.12.x；先核实解释器版本、路径和依赖。缺 torch 而跳过必要用例不算验证通过。旧环境中的历史训练数字不代表已在 3.12 上复验。
 
 ```bash
-# 测试（约 65 秒；需要 torch 的部分没有 torch 时会跳过）
-python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model tests.test_neural_ids tests.test_rl_structured tests.test_rl_permutation -v
+# 测试（约 90 秒；需要 torch 的部分没有 torch 时会跳过）
+python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model tests.test_neural_ids tests.test_rl_structured tests.test_rl_permutation tests.test_rl_structured_ablations tests.test_rl_structured_mixture -v
 
 # 数据或预置队伍里来了新的宝可梦、招式、道具、特性：先看哪些还没有编号，再接到编号表末尾
 python -m ai.neural.ids
@@ -52,6 +52,9 @@ python ai/neural/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/mode
 
 # 结构化策略（第 20 节）：同一份数据、同样的损失和恢复，网络换成 ai/neural/structured.py 的；它下的棋同样是 NetPlayer
 python ai/neural/train.py --data ai/games/genius.jsonl --epochs 40 --arch structured --lr 3e-4 --out ai/models/structured.pt
+
+# 接着一个练好的结构化策略续训，加上四个专家和路由器（第 21 节）：新的优化器，修正从 0.1 起爬到 1
+python ai/neural/train.py --data ai/games/genius.jsonl --epochs 34 --arch structured --lr 3e-4 --warm-start ai/models/structured.pt --structured-experts 4 --out <仓库外的路径>/mixture.pt
 
 # 只用前 N 局训练：同一份数据取越来越大的 N 各训一次，就是学习曲线
 python ai/neural/train.py --data ai/games/genius.jsonl --games 150 --out ai/models/genius_150.pt
@@ -720,3 +723,87 @@ python -m ai.neural.diagnose speed --sample <仓库外的路径>/sample.npz --ne
 - 没有上场打过，对 `RandomPlayer`、`AlphaPlayer` 的胜率没有量；`flags=False` 的消融和自博弈（`selfplay.py`、`ppo.py`）没有接。
 
 **速度**（cpu）。单独计时，一个 epoch 结构化策略约 47 秒，原来的网络约 12 秒（1000 局里的 101,125 个决策，每批 512）。训练之后一次一个决策 1987 微秒对 522 微秒；512 个一起、8 个线程，每秒 5,698 次对 52,795 次。
+
+**消融开关（2026-12-09）。** 结构化策略靠四样东西：招式当集合、宝可梦之间互相看、动作按内容评分、已知标记。要知道每一样值多少，`StructuredNet` 多了三个构造参数 `moves`、`entity`、`scorer`，加上原有的 `flags`，一共四个开关。每个的默认值就是上面这个网络；开关之前存下的检查点，配置里没有这几项，读进来就是默认的网络。训练时在命令行上给，各给一个值是只换一样，也可以合着给：
+
+```bash
+python ai/neural/train.py --data ai/games/smart_1000.jsonl --arch structured --lr 3e-4 --epochs 34 \
+    --structured-moves ordered --structured-entity summary --structured-scorer flat --structured-flags filled \
+    --out <仓库外的路径>/ablation.pt
+```
+
+| 开关 | 默认 | 换成 | 参数量（宽 192） | 换编号之下（`ai/neural/permutation.py`） |
+|---|---|---|---|---|
+| `--structured-moves` | `pooled`：一只宝可梦的 4 个招式位当集合，取平均和最大 | `ordered`：4 个招式位的表示按槽的次序拼接，宝可梦的表示从此认槽的次序 | 1,940,019（多 55,680，+2.95%） | 换招式槽（己方的、对方的）策略会变；后备换编号不变 |
+| `--structured-entity` | `full`：每个标记看得到所有标记 | `summary`：宝可梦只看得到全局标记，全局标记看得到所有。只给注意力加一个掩码，参数一个不变，同一种子下初始权重和默认的逐位相同 | 1,884,339 | 不变 |
+| `--structured-scorer` | `structured`：18 个动作由同一个评分器按“局面 + 谁、做什么、对谁、哪一类动作”逐个打分 | `flat`：两个头读一层只吃局面的隐层（宽 1320），动作只凭编号区分。评分的参数和评分器相当（302,316 对 302,210）；只用来描述动作的几个模块（`kinds`、`struggle`、`move_to`、`move_own`）不再有 | 1,865,181（少 19,158，−1.02%） | 己方后备换编号、招式槽换编号，策略都会变 |
+| `--structured-flags` | `known`：已知标记是输入 | `filled`：不给标记（`flags=False`） | 1,875,699（少 8,640，−0.46%） | 不变 |
+
+- 掩码是加到注意力分数上的数（0 和 −inf，`_sight`），不是布尔掩码：`nn.MultiheadAttention` 读布尔掩码是 `True` 为不许看，和 `scaled_dot_product_attention` 正相反。
+- 检查点的 `config` 记着这三个开关（`moves`、`entity`、`scorer`），`Net.load`、`build` 照它重建，上场和诊断不用管是哪个变体。训练状态的身份里有这四个命令行参数：换了一个再 `--resume-training`，会被拒（`Training state is incompatible with this data, source or configuration`）。
+- **默认的网络一个数都没变。** 在 master `7129cf4` 的干净导出里和改过之后的树上各算一遍，逐位相同：种子 0 下全部 1,884,339 个参数；一场随机对局 129 个决策点上的 `(logits, value, q)`；从命令行训 3 个 epoch 之后的权重、优化器状态和每一步的损失。带神经网络的语料前后各录一遍，逐局相同（见更新日志里这一条）。
+- 守着它的测试：`tests/test_rl_structured_ablations.py`，9 个：
+  1. 开关的取值、存进配置、由配置重建；开关之前存下的检查点读进来是默认的网络。
+  2. 默认的网络还是原来那一个：参数量；编号表之外的 1,847,107 个参数；种子 0 下每个层开头的三个权重是 `7129cf4` 打印的那几个数；一场对局 40 个决策点上的输出，和照这个模块的说明另写一遍的算法（一只宝可梦、一层、一个动作一次算的参照）相差不到 2e-6。这一条在 master 上也通过：它守的是默认，开关不许碰它。
+  3. `ordered`：招式集合那一层的输入是 4 个槽的表示按次序拼起来的；除 `move_set` 和 `mon_in` 之外参数的形状不变；参数多 55,680。
+  4. `summary`：掩码的形状和内容；参数和默认的相同，同一种子下逐位相同；一层在掩码下算出来的，就是按定义写的注意力（训练和推理两种状态各验一遍）；一层里全局标记两种接法算出来相同、宝可梦不同；只改己方后备上一只宝可梦的 HP，一层之后全局标记和它自己变了，其余十一只一个数都没变（默认的接线里十一只都变了）。
+  5. `flat`：评分部分的参数量和评分器相差不到 1%（宽 32、64、128、192 各查一遍），隐层宽 1320；少掉的正是那几个模块；两个头读的就是价值头读的那一个局面向量；未训练时不偏不倚。
+  6. 换编号：`summary` 和默认的一样不动；`ordered` 是换招式槽的三种重命名和“全部一起换”会动它（九成以上），两种换后备的不动；`flat` 是己方后备、招式槽和“全部一起换”会动它（八成八以上），对方后备和对方的招式槽不动它。
+  7. 每个变体的每个参数都有有限的梯度，没有用不上的。
+  8. 五个变体（含默认）各从命令行训 4 个 epoch：三项损失都降；检查点经 `Net.load` 读得回来，配置和 meta 里记着开关；每个都打得成一局，没有非法动作。
+  9. `summary` 的训练状态：换一个开关续训被拒，按默认续训被拒；原样续训和一口气训完逐位相同。
+- 没有验证的：这些变体还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）；测试只在一棵 cpu 的树上跑过。
+
+## 21. 专家和路由（MoE，2026-12-09）
+
+**为什么。** 训练方案第 4 步要回答：在结构化策略上挂动态路由的专家（MoE），收益有没有超过它的额外成本。为此结构化策略多了三样可以往上加的东西，都是接着一个练好的检查点续训时用的；不带它们的时候，网络就是第 20 节的那一个，逐位相同。
+
+**加的是什么。**
+
+- **专家**（`experts`，构造参数；`--structured-experts`）。挂在评分器的隐层上：`scored` 是评分器读完了“局面 + 谁、做什么、对谁、哪一类动作”之后、交给 `policy` 和 `q` 之前的那一层（宽 384），十八个动作各一份。每个专家读其中一份，答一个数 Δℓ_k：这个动作的逻辑值加多少。专家是 384 → 64 → 384 的两层（后面各带 ReLU）加一个线性的读出。
+- **路由**（`routing`，`--structured-routing`）。`soft`：一个线性的路由器给每个决策算一组权重 g_k（专家上的 softmax，温度 1），逻辑值是评分器的加上 α · Σ_k g_k · Δℓ_k。路由器读三样：注意力层的输出（全局标记，对实体的次序不变）、决策类型（4 个独热）、合法掩码按动作类别合并之后的 4 个数——普通招式、Mega 招式、Z 招式各有几个合法，能换上来的有几只（`pooled_mask`）。它不读队伍里的位置，也不读招式槽：带专家的策略在换编号之下和原来一样不动。`uniform`：不建路由器，各专家固定各占 1/K。每个决策所有的专家都算。
+- **加宽的评分器**（`scorer_width`，`--structured-scorer-width`）。评分器的隐层从 384 加宽（默认是宽度的两倍）。多出来的单元进门（`score_in`）是随机权重，出门（`policy`、`q`）是零：从一个检查点开始时，加宽的网络答的就是检查点答的，直到它被训练。它是混合的“容量相当”的对照。
+- 价值头和 q 头都不变。非法动作照旧掩掉。
+
+| 加什么 | 命令行 | 多出的参数（宽 192） |
+|---|---|---|
+| 四个专家，带路由 | `--structured-experts 4` | 200,744：每个专家 49,985（24,640 + 24,960 + 385），路由器 804 = (192 + 4 + 4 + 1) × 4 |
+| 同样四个专家，权重固定 | `--structured-experts 4 --structured-routing uniform` | 199,940 |
+| 评分器加宽到 638 | `--structured-scorer-width 638` | 199,898：254 个单元，进门 (784 + 1) × 254，出门 2 × 254 |
+
+路由器为什么不读 18 个合法位：合法掩码是按动作的编号给的，换编号就把它重排了。量过（未训练的网络，三个随机对局的决策点，`tests/test_rl_structured.py` 的换编号）：路由器读 18 个合法位的时候，只换己方后备的编号，473 次里 254 次让策略动了（总变差最远 8.6e-03），第 20 节的换编号等价就破了；换成按动作类别合并的 4 个数之后是 0 次。
+
+**从一个检查点续训：`--warm-start`。** `--resume` 是留着的：按检查点的 `config` 重建网络，只拿它的权重。`--warm-start <检查点>` 则按命令行的网络建，把两边都有的权重原样拷过来，其余的按上面说的开始（`StructuredNet.start_from`）：专家和路由器是它们的初始值，加宽的单元进门随机、出门为零。所以第一步之前，新网络答的就是检查点答的。
+
+```bash
+# 四组对照，各续训 34 个 epoch：<base> 是练好的结构化策略的检查点（新的优化器和学习率日程，同 --resume）
+python ai/neural/train.py --data ai/games/genius.jsonl --arch structured --lr 3e-4 --epochs 34 --warm-start <base> --out <仓库外的路径>/continued.pt
+python ai/neural/train.py --data ai/games/genius.jsonl --arch structured --lr 3e-4 --epochs 34 --warm-start <base> --structured-scorer-width 638 --out <仓库外的路径>/wide.pt
+python ai/neural/train.py --data ai/games/genius.jsonl --arch structured --lr 3e-4 --epochs 34 --warm-start <base> --structured-experts 4 --out <仓库外的路径>/soft.pt
+python ai/neural/train.py --data ai/games/genius.jsonl --arch structured --lr 3e-4 --epochs 34 --warm-start <base> --structured-experts 4 --structured-routing uniform --out <仓库外的路径>/uniform.pt
+```
+
+- **启动自检**。第一步之前，`begins_as` 在 cpu 上用双精度读两份拷贝——检查点的一份，和新建的网络（带专家的把 α 置 0）——在训练部分按存下的次序的前 2,048 个决策上比逻辑值、价值和 q，差超过 1e-5 就停、不训（`ValueError`）。用双精度是为了只比权重，不比形状不同的矩阵乘法各自的舍入。打印一行 `warm start from <检查点>: on N decisions this network and the checkpoint differ at most …`：什么都没加是 0，加宽的是 1e-16 上下，带专家的是 0。
+- **检查点要是哪一种**。不带专家的结构化策略，开关（`moves`、`entity`、`scorer`、`flags`）和尺寸都相同，评分器不比现在的宽；编号表比今天的短，就按 `Net.load` 的办法补零行。不是的话拒绝（`ValueError`），而且网络一个数都不改。`--warm-start`、`--resume`、`--resume-training` 三者互斥；中途停下再续训用 `--resume-training`，不再带 `--warm-start`。
+- **α 的爬升**（`--alpha-start`，默认 0.1；`--alpha-epochs`，默认 3）。带专家的网络，修正一开始只算 α，在头几个 epoch 里按优化步数线性升到 1，之后不变（`--alpha-epochs 0` 是第一步就是 1）。两组都这样，固定权重的也是。α 存在权重里（`state` 里的 `alpha`）：检查点按它被量时的那个 α 上场——爬升途中存下的“最佳 epoch”也一样；训练状态带着它，分段续训接着爬。
+- **同一个种子下**，带路由的和不带路由的两个网络除了路由器之外是同一个网络：编码器、评分器、四个专家的初始权重逐位相同。路由器的数最后抽。
+- **检查点的 `config`** 只在不等于默认时才记这三项（`experts`、`routing`、`scorer_width`）；没有专家、评分器不加宽的网络，`config` 和 `state` 和消融开关那个 PR（#85）的相同。训练状态的身份里有这些命令行参数（还有 α 的两个）：换了一个再 `--resume-training` 会被拒。
+- **每个 epoch 报的**。带专家的网络，验证那一行末尾多一段：`experts counted a% / b% / c% / d% (routing entropy e nats); their corrections are f apart and move a legal logit by g`——在留出的决策上，各专家平均占多少；路由的熵（各占四分之一时是 1.39）；专家的修正相差多少（合法动作上，几个专家修正的标准差的平均）；合起来把一个合法动作的逻辑值挪了多少（含 α）。`meta['validation']['experts']` 和训练状态的 `history` 里有同样的数，另有按决策类型分开的占比（`by_kind`）。这些数只拿来解释。
+- **把练好的混合改成均匀权重上场**（诊断用）：检查点的 `config['routing']` 改成 `'uniform'`、`state` 里去掉 `router.weight` 和 `router.bias`，存一份。
+- **未训练时的样子**（宽 64，三个随机对局的决策点）：路由器是 PyTorch 的默认初值，四个专家平均各占 0.19、0.15、0.15、0.51（离四分之一平均 0.13）；四个专家的修正相差 0.75，合起来（α = 1）最多把一个逻辑值挪 0.32。α 从 0.1 起爬，第一步最多挪 0.03。
+
+**守着它的测试。** `tests/test_rl_structured_mixture.py`，11 个：
+
+1. 选项的取值（专家只能是 0 或至少 2 个；带专家不能配 `flat` 的评分器；评分器只能加宽），存进配置（只存不是默认的），由配置重建；一份路由的检查点留着路由器的权重会被拒，去掉路由器、改成均匀权重之后读得进来，答的就是“评分器的逻辑值加四份修正的平均”。
+2. 没有专家、评分器不加宽：1,884,339 个参数（#85 的数），`state` 里没有新东西；把三项按默认值写出来建的网络（`experts=0`、评分器宽 384）和什么都不写的逐位相同（同一种子下全部参数和 40 个决策点上的输出）。
+3. 四组各多多少参数（全尺寸：0、199,898、200,744、199,940；宽 32、64、192 下专家和路由器的算法），专家三层的宽，加宽的 254 个单元怎么进出。
+4. 逻辑值就是评分器的加 α 乘以加了权重的修正（带路由的、固定权重的各一遍，α 取 0、0.3、1）：照模块一层层算出来对得上；非法动作掩掉；`explain` 给的就是 `forward` 和专家做的事；价值和 q 里没有 α、没有专家；同一种子下带路由和不带路由的价值、q 相同。
+5. 路由器读的是注意力层的输出、决策类型和合并后的掩码（在它的输入上钩了一下），不是 18 个合法位；权重加起来是 1；未训练时大致平均。
+6. 换编号：带路由的、固定权重的、加宽的三种网络，六种重命名下最远 1.7e-07；路由给的权重最远 1.2e-07。
+7. 三种网络的每个参数都有有限的梯度。
+8. 从一个检查点开始：加宽的、带路由的、固定权重的三种都答检查点所答（双精度下最远 4.4e-16），float32 下也相同；加宽的单元进门随机、出门为零；同一种子下带路由和不带路由的除了路由器逐位相同；检查点的编号表短三行也行；动了 `policy` 的一个权重、或者根本不是从它开始的，自检拒绝；带专家的检查点、更宽的检查点、别的开关、别的尺寸、原来的网络、缺一个张量的检查点，`start_from` 都拒绝。
+9. α 的爬升：第 0 步 0.1，一个 epoch 后 0.4，三个 epoch 后 1.0，中间是直线；`--alpha-epochs 0` 一直是 1。
+10. 四组各从命令行续训 4 个 epoch：打印的那一行自检（什么都没加是 0，加宽的是 3e-16，两组专家是 0）；策略损失下降；检查点的 `config` 和 meta 里记着选项；`state` 里的 α 是那个 epoch 结束时爬升到的值，最后一个 epoch 之后是 1；带专家的两组在留出的对局上报了专家的数（几个专家加起来是 1、熵在 0 到 ln 4 之间），另外两组没有；四个检查点都打得成一局，没有非法动作；练好的路由混合去掉路由器之后也打得成一局。
+11. 路由混合训 1 个 epoch 之后停下、续训：和一口气训完的逐位相同（权重、优化器、学习率、α）；停下时 α 是 0.25（每个 epoch 两批，爬升到六分之一）；换 α 的起点、爬升的长度、专家的个数、路由的方式再续训都被拒，`--warm-start` 和 `--resume-training` 不能一起给；训练状态的身份里记着起点的检查点的哈希。
+
+- 没有验证的：这些网络还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）。测试只在一棵 cpu 的树上跑过；显卡上只跑过一小段（四组各在一个 RTX 5090 上从同一个检查点续训 2 个 epoch，仓库外）：前向、反向和启动自检都对，自检的差是 0。

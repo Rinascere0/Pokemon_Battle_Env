@@ -86,9 +86,9 @@ from main.team_preview import (
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
 DEFAULT_GAME_PORT = 12345
-# A battle against the computer is played on this machine, with a set of threads of its
-# own, and the reading AI takes seconds to decide: a limit keeps a few visitors from
-# owning the machine.
+# A battle against the computer is played on this machine by a session on a thread of its own (session/session.py;
+# until batch 4e of the refactor, 2026-12-09, by the game's own thread and one per player), and the reading AI
+# takes seconds to decide: a limit keeps a few visitors from owning the machine.
 DEFAULT_MAX_PVE = 8
 # A game of PokeShark is played on this machine for the page that asked for it, on the thread of its
 # connection as every link here is: a limit keeps a crowd from holding them all.
@@ -1285,7 +1285,7 @@ class WebServer(object):
             return self._fx
 
     def moves(self):
-        """``data/moves.py`` as the tooltips read it (``Client_UI.update``, ``move_to_tip``):
+        """``data/moves.py`` as the tooltips read it (``ui/presenter.py``, ``ui.format.move_to_tip``):
         only the fields they show, and numbers as ``str()`` writes them ("True" for a
         move that cannot miss)."""
         with self._lock:

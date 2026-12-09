@@ -31,7 +31,7 @@ LIB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 def _as_it_was(name, scoring):
     """A copy of ``lib/<name>.py`` with globals of its own, in which the functions named in ``scoring`` are the old
     scoring: the policy of today run on the scoring of the way it was.  Nothing is shared with the module the other
-    players use, so two such seats may decide at the same time, each in its thread of the threaded game."""
+    players use, so two such seats may decide at the same time, each on the thread of its own session."""
     spec = importlib.util.spec_from_file_location('tests._%s_as_it_was' % name, os.path.join(LIB, name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

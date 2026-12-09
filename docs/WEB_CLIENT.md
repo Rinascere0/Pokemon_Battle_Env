@@ -51,9 +51,9 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 ## 2. 页面有什么
 
 - `web/index.html`：大厅（`#lobby`：顶栏、侧栏、主工作区、状态栏，大厅和对战中心两页；对战窗口 `#stage` 是主工作区的第三页：`#battle_host` 里是 `#window`，之后开的窗口是它的一份拷贝，由 `app.js` 放进去；`#battle_tabs` 是标签条，桌面尺寸上在大厅的顶栏里，手机上盖在窗口上面），对战窗口（`Client_UI.init_ui` 里每个控件对应一个元素，ID 就是控件名，如 `move_0`、`pkm_switch_3`、`myPivotHP`），放对话框和提示的容器。窗口的控件分在四个区域里（按钮、场地、出招和换人、战报和场上状态），一只宝可梦的名字、状态标签和 HP 条归成一组：桌面上这几个容器不占地方，控件的位置和以前一样；手机上每个容器排成一块。
-- `web/client.css`：窗口的样子。`main/client_ui.py` 的样式表和 `setGeometry()` 的位置，逐条搬到这里；窗口固定 1130×720，菜单的面板在它左边缘外 110 宽（只有回放窗口没有面板），两个一起在大厅的"我的对战"页里居中。那一页（扣掉大厅的顶栏、状态栏和侧栏，再扣掉面板连间隔的 122）比它小的时候整体等比缩小；小于 960×560 起缩小了也看不清，换成手机布局（文件末尾）：竖着的时候是一栏，横过来是左右两块。用哪一种由 `web/app.js` 的 `fit()` 写在 `<html data-layout="…">` 上，样式表和窗口（哪些字要按实际宽度量）看的是同一个记号。
+- `web/client.css`：窗口的样子。`ui/styles.py` 的样式表（#87 之前在 `main/client_ui.py` 里）和 `main/client_ui.py` 里 `setGeometry()` 的位置，逐条搬到这里；窗口固定 1130×720，菜单的面板在它左边缘外 110 宽（只有回放窗口没有面板），两个一起在大厅的"我的对战"页里居中。那一页（扣掉大厅的顶栏、状态栏和侧栏，再扣掉面板连间隔的 122）比它小的时候整体等比缩小；小于 960×560 起缩小了也看不清，换成手机布局（文件末尾）：竖着的时候是一栏，横过来是左右两块。用哪一种由 `web/app.js` 的 `fit()` 写在 `<html data-layout="…">` 上，样式表和窗口（哪些字要按实际宽度量）看的是同一个记号。
 - `web/pbe.js`：各家共用的小件：Python 的 `round()`、`repr()`、`str.title()` 在 JavaScript 里的写法，文字测量（`QFontMetrics` 的活：宽度、省略号），信号（`pyqtSignal`），悬停提示（`QToolTip`）和触屏上代替悬停的点一下、按住，精灵图的第一帧。
-- `web/format.js`：`main/client_ui.py` 里只做格式化的那一半（`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`、`pkm_to_tip`、`move_to_tip`），同样的输入给出同样的文字和 HTML。
+- `web/format.js`：只做格式化的那一半 `ui/format.py`（#87 之前在 `main/client_ui.py` 里；`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`、`pkm_to_tip`、`move_to_tip`），同样的输入给出同样的文字和 HTML。
 - `web/battle.js`：对战窗口 `ClientUI`，`Client_UI` 的移植：状态机、HP 条的动画、场上状态、回放；Mega 和 Z-Move 两个按钮（`_power_mark`、`_power_stone`、`_press_power`），回放窗口里菜单的面板藏起来（`ui/battle_widgets.py` 的 `MenuPanel`）；`byId(id)` 在窗口自己的元素里找它的控件（之后开的窗口建在 `#window` 的一份拷贝里，编号相同），`waits()` 说它是不是在等玩家出手。
 - `web/dialogs.js`、`web/dialogs.css`：对话框的框子和系统配色的那几个：用户登录（`main/login_diag.py`）、消息框（`QMessageBox`）、回放的选文件框（`PBE.dialogs.open_file`；桌面上是 `client_ui.ask_replay_file` 的 `QFileDialog`）。它们在 Qt 里是系统自己的窗口，所以用的是系统的配色，不是对战窗口的深色。
 - `web/setup.js`、`web/setup.css`：对战设置，`main/team_selection.py` 的 `TeamSelectionDialog` 和它由来的几样的移植：队伍的预览和检查（`main/team_preview.py`）、预置队伍的浏览器（`main/team_browser.py`）、"Midnight Arena" 的样子（`main/setup_theme.py`）、小控件（`main/setup_widgets.py`）和素材（`main/team_art.py`）。函数名和桌面的一样（`choose`、`fill_presets`、`show_check`、`set_status`……），可以对着读。`PBE.dialogs.team_setup()` 建在模态框里（对战窗口的 Connect 和 Rematch 用）；`PBE.setup.team_setup({embedded: true, container, changed, on_start})` 把同一个对话框建进给定的元素，对战中心那一页用它，`web/setup.css` 末尾的 `.setup-embedded` 是它和模态框的差别。
@@ -157,7 +157,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 **实现上的**
 
 - **网关只转发校验过的东西**。页面发来的动作必须是两个整数（类型 0–4、序号 0–5），队伍必须是线上形式，别的到不了对战服务器；对战服务器回来的东西在这里拆开（一次读到的两条消息拆成两条），读不懂的丢掉。对战服务器那一侧对发来的动作仍然是 `eval`（[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 72 条），网关保证从浏览器过去的东西不会被当成别的。
-- **对局线程死掉的一局会被结束**。引擎在对局线程里抛异常时，桌面窗口会一直等下去（第 73 条）；网页这里服务器守着对局线程，它死了就告诉页面 "Battle ended"（还没有队伍的时候是 "The battle ended before it started."），不然那一局的线程会一直留着。
+- **引擎出错的一局会被结束**。引擎在对局里抛异常时会话自己收尾，座位被告知对局结束（页面是 "Battle ended"；还没有队伍的时候是 "The battle ended before it started."），这一局不会留着。桌面窗口也一样（重构阶段 4c 起；在那之前对局线程带着异常死掉、窗口一直等下去，第 73 条）。
 - **JSON 里的数字不分整数和小数**：`2.0` 到了页面是 `2`。战报是服务器拼好的文字，不受影响；只有直接把状态里的数字印出来的地方（场上状态的几个计数）会少一个 `.0`，引擎里这些计数是整数。
 - **文字由浏览器的引擎排**。省略号的位置、标签的宽度都按浏览器的测量算，算法和 Qt 的一样，量出来的数会差零点几像素：名字正好卡在边上的时候省略号可能差一个字符，状态标签可能差一像素。
 
@@ -188,7 +188,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | WebSocket 帧 | 一帧不超过 1 MiB；120 秒没有收到东西就发一个 ping，连续三次没有回音就断开 |
 | `/shark/ws` 上的消息（PokeShark） | 这里不打开看：同源检查、一帧的上限、空转时发的 ping 和别的 WebSocket 一样，另外同时最多 `--max-shark` 局。消息本身由游戏自己的 `SharkLink` 检查（它仓库里的 `pokeshark/server.py`）：不是 JSON、不是它认得的那几种带版本号的消息、键多了少了的，回一句 `refused`；开局的设置是不是它表单里的、请求的编号对不对、答复在不在选项里，交给对局对象查，什么都没动才算（托管只许用在玩家自己的出牌和应答上）。游戏自己的测试守着这些；这里在真的连接上再过一遍（`tests/test_web_server.py` 的 `SharkChannelTests`） |
 
-页面的 HTTP 回复带 CSP（脚本、样式、连接都只限自己这个地址，不许被别的网页套进框里）和 `X-Content-Type-Options: nosniff`。同一个进程里同时打的人机对战最多 `--max-pve` 局（默认 8）：每一局是对局线程加两个玩家线程，先读 AI 一步要想几秒，不设上限的话几个访客就能把机器占满。同一个进程里同时打的 PokeShark 牌局最多 `--max-shark` 局（默认 16）：一局是在它那条连接的线程上走到要人回答就停下的一段流程，比一场人机对战轻得多，多了回一句"同时开的牌局太多"并关掉连接。`/shark/` 只给那一个目录里直系的、大厅自己的文件那几种类型的文件，没有 HTML，出不了那个目录。页面文件里超过 1 KiB 的文本、招式表和预置表按 gzip 发。
+页面的 HTTP 回复带 CSP（脚本、样式、连接都只限自己这个地址，不许被别的网页套进框里）和 `X-Content-Type-Options: nosniff`。同一个进程里同时打的人机对战最多 `--max-pve` 局（默认 8）：每一局由会话的一条线程打，先读 AI 一步要想几秒，不设上限的话几个访客就能把机器占满。同一个进程里同时打的 PokeShark 牌局最多 `--max-shark` 局（默认 16）：一局是在它那条连接的线程上走到要人回答就停下的一段流程，比一场人机对战轻得多，多了回一句"同时开的牌局太多"并关掉连接。`/shark/` 只给那一个目录里直系的、大厅自己的文件那几种类型的文件，没有 HTML，出不了那个目录。页面文件里超过 1 KiB 的文本、招式表和预置表按 gzip 发。
 
 ## 6. 测试
 
@@ -197,7 +197,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | 模块 | 测什么 | 需要 |
 |---|---|---|
 | `tests/test_web_server.py` | `main/web_server.py`：WebSocket 的帧和掩码，队伍的校验，回放的读取，HTTP 这一侧（页面、素材和它们的地址、接口、拒绝什么；`/api/config` 的内容，`/api/presets` 列出的每套预置和桌面浏览器读到的一样，`/api/team/preview` 的检查和各处的结果，只有通过检查的队伍才开得了一局），`/ws/pve` 用真的引擎打完一局、按对话框选的分级组局、当场抽到的那套随机队伍就是打的那套，`/ws/online` 先对一个假的线上协议、再对着真的 `Server`（Redis 用替身）：两个页面打一局、重赛、离开再回来，还有服务器自己的配对和"只由事件循环的线程写客户端的 socket"，入口（`python serve.py`，不带和带 `--online`；带的时候页面上有一局联机、一局人机，Ctrl+C 之后进程以 0 退出）；`/shark/ws` 上的一局 PokeShark（`SharkChannelTests`，2026-12-09 起：开局页要的东西、页面不许发的、托管下打完的一局同对局对象自己打的一样、记下的战绩、页走了、同时几局、谁连得上）和 `/shark/` 下的文件、游戏不在时什么都不给（`PageTests`） | PyQt5、redis-py；游戏的用例要子模块检出，没有时跳过并说明原因 |
-| `tests/test_web_client_js.py` | 页面的脚本，在 node 里跑：`format.js` 和 `main/client_ui.py` 的纯函数对同一批状态给出同样的结果，`pbe.js` 和 Python 的 `round`、`repr`、`QFontMetrics` 一样，页面自己的完整性（脚本解析得了、`index.html` 按顺序都加载了、窗口的分组；对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素都在、页面里没有抽屉和 Load 了），页上的窗口（`BattleTabsTests`：`app.js` 跑在一个带记忆的假页面上，再开一扇建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），对战动画的三个图标按钮跟着设置走、速度一轮换一档（`AnimationTests`），标签各在自己的底色上、外头没有包着一层（`FormattingTests`，和桌面的 `_tokens_html` 对），`net.js` 把状态、状态行、服务器的一行字交给窗口，`TeamChoice` 和 Python 的写成一样的线上形式，`setup.js` 里不碰元素的那部分（搜不搜得到、怎么排、状态行怎么说、配色、图标）和桌面的 `PresetFilter`、`TeamSelectionDialog`、`setup_theme` 对同一批预置队伍和检查结果给出一样的结果；对战之外的游戏的行和页（`PageFilesTests` 读页面和样式表：行和页是 `lobby.js` 照服务器说的建的、第一次点到才从 `/shark/` 加载、大厅的样式不进游戏的页、手机上的排法；`LobbyTests.test_the_games_are_listed_as_the_desktop_lists_them` 拿桌面大厅的行、页头和状态栏的那一句对账，连同 `cards` 图标的画法） | node；和 Qt 对照的几个用例另需 PyQt5 |
+| `tests/test_web_client_js.py` | 页面的脚本，在 node 里跑：`format.js` 和 `ui/format.py` 的纯函数对同一批状态给出同样的结果，`pbe.js` 和 Python 的 `round`、`repr`、`QFontMetrics` 一样，页面自己的完整性（脚本解析得了、`index.html` 按顺序都加载了、窗口的分组；对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素都在、页面里没有抽屉和 Load 了），页上的窗口（`BattleTabsTests`：`app.js` 跑在一个带记忆的假页面上，再开一扇建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），对战动画的三个图标按钮跟着设置走、速度一轮换一档（`AnimationTests`），标签各在自己的底色上、外头没有包着一层（`FormattingTests`，和桌面的 `_tokens_html` 对），`net.js` 把状态、状态行、服务器的一行字交给窗口，`TeamChoice` 和 Python 的写成一样的线上形式，`setup.js` 里不碰元素的那部分（搜不搜得到、怎么排、状态行怎么说、配色、图标）和桌面的 `PresetFilter`、`TeamSelectionDialog`、`setup_theme` 对同一批预置队伍和检查结果给出一样的结果；对战之外的游戏的行和页（`PageFilesTests` 读页面和样式表：行和页是 `lobby.js` 照服务器说的建的、第一次点到才从 `/shark/` 加载、大厅的样式不进游戏的页、手机上的排法；`LobbyTests.test_the_games_are_listed_as_the_desktop_lists_them` 拿桌面大厅的行、页头和状态栏的那一句对账，连同 `cards` 图标的画法） | node；和 Qt 对照的几个用例另需 PyQt5 |
 | `tests/test_server.py` | `main/server.py`：战绩怎么记，一条消息发给谁（只排队，写在事件循环的线程里），读不懂的消息和两条粘在一起的消息，离开又回来的客户端（补发的是哪一条状态、对局结束了才回来），对局进行中被拿走的座位，停止服务器 | PyQt5 |
 
 ```bash

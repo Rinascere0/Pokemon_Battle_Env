@@ -109,7 +109,7 @@ def _move_action(player, name):
 
 
 def _turn(g, move_a, move_b, serve=None):
-    """Both sides use the move with that name: one round of ``Game.mainloop``, played by the flow
+    """Both sides use the move with that name: one round of a game, played by the flow
     (``tests.battle_steps.round_of``).  A switch the engine forces inside the round brings in the
     Pokemon ``serve`` says.
 

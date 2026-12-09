@@ -1720,8 +1720,10 @@ class GameServerTests(unittest.TestCase):
             client.drop()
         self.server.close()
         self.server.flush_server()           # what stopping the server does
-        for game in list(self.server.game_temp.values()):   # their threads end with the games
-            game.thread.join(10)
+        for game in list(self.server.game_temp.values()):   # their threads end with the games (a battle that never
+            thread = getattr(game, 'thread', None)          # got both clients has none: its session starts at the second)
+            if thread is not None:
+                thread.join(10)
         self.settle(lambda: not self.server.game_players)
         self.redis.stop()
         self.patcher.stop()

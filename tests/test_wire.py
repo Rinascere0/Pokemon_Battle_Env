@@ -21,6 +21,8 @@ import shutil
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -344,22 +346,32 @@ class ScriptTests(unittest.TestCase):
         self.assertTrue(W._open(wait[0], arrived, 0, 2))
         self.assertFalse(W._open(wait[1], arrived, 1, 2))
 
-    def test_what_a_game_counts(self):
-        """``_count``: what the seats hand in, by seat; nothing handed in is not counted."""
-        class Game(object):
-            def __init__(self):
-                self.handed = []
-
-            def send(self, pid, move, in_turn=False):
-                self.handed.append((pid, move, in_turn))
-
-        game, arrived = Game(), [0, 0]
-        W._count(game, arrived)
-        game.send(0, {'type': 0, 'item': 1})
-        game.send(1, None)
-        game.send(1, {'type': 3, 'item': 2}, in_turn=True)
+    def test_what_a_session_takes_is_counted(self):
+        """``_count_sessioned``: what the seats hand in, by seat, as the session takes it -- what a client's waiting
+        for the other seat is measured with.  A second answer, one for another request and nothing handed in are
+        not counted."""
+        from session.agents import Computer
+        from session.human import Mailbox
+        answers = [{'type': 0, 'item': 0}]                 # what the computer's seat answers with; nothing once empty
+        asked = SimpleNamespace(id=3, seats=(0, 1))
+        arrived = [0, 0]
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(Computer, 'answer', lambda seat, request: answers[0] if answers else None))
+            for counter in W._count_sessioned(arrived):
+                stack.enter_context(counter)
+            mailbox = Mailbox()
+            mailbox.asking(asked)
+            self.assertFalse(mailbox.answer(1, 2, {'type': 0, 'item': 0}))      # for another request
+            self.assertTrue(mailbox.answer(1, 3, {'type': 0, 'item': 1}))
+            self.assertFalse(mailbox.answer(1, 3, {'type': 0, 'item': 2}))      # a second answer
+            self.assertEqual(arrived, [0, 1])
+            Computer.answer(SimpleNamespace(player=SimpleNamespace(pid=0)), asked)
+            self.assertEqual(arrived, [1, 1])
+            answers.pop()
+            Computer.answer(SimpleNamespace(player=SimpleNamespace(pid=0)), asked)   # its own check ended the game
+            self.assertEqual(arrived, [1, 1])
+        self.assertTrue(Mailbox.answer(mailbox, 0, 3, {'type': 0, 'item': 2}))   # off again: the mailbox's own
         self.assertEqual(arrived, [1, 1])
-        self.assertEqual(game.handed, [(0, {'type': 0, 'item': 1}, False), (1, None, False), (1, {'type': 3, 'item': 2}, True)])
 
     def test_a_tuple_is_a_list_as_a_page_gets_it(self):
         frozen = E.freeze({'a': (1, 2), 'b': [(3,)], 'c': (1,), 'd': 4})[0]
@@ -534,13 +546,13 @@ class ServersTests(unittest.TestCase):
         self.assertIsNone(W._difference([computer, page], self.pve([1, 2], animate=True)))
 
     def test_what_the_servers_send_is_what_the_game_sends_without_a_server(self):
-        """Held against the threaded game played without a server (what the ``ui`` record is made of): with the teams
-        of the record, its seed and its order of answers, a seat is sent the same through the game server and the page
-        through ``/ws/pve``.  Two rounds are played before side 1 gives up, so the damage rolls come out of the
-        generator the tool seeds."""
+        """Held against what the threaded game sent without a server before batch 4e of the refactor deleted it (its
+        record, ``tests/equivalence_threaded_game.json.gz``; what the ``ui`` record was made of): with the teams of the
+        record, its seed and its order of answers, a seat is sent the same through the game server and the page through
+        ``/ws/pve``.  Two rounds are played before side 1 gives up, so the damage rolls come out of the generator the
+        tool seeds."""
         sample, plans = short([1, 3])
-        job, script, wait = plans[0]
-        played = quiet(E.play_threaded, {'final': {'outcome': 'decided'}}, job, script, wait)
+        played = E.threaded_record()['wire_short']
         wire = quiet(W._online, sample, plans, self.LIMIT, self.STALL)
         self.assertEqual([event[0] for event in wire[1] if event[0] != 'msg'],
                          ['login', 'sent', 'sent', 'sent', 'forfeit'])      # its lead, then a move of rounds 1 and 2

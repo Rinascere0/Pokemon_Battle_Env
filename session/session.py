@@ -1,19 +1,19 @@
 """One thread drives a game: the session.
 
-Today's game is driven by ``Game.mainloop`` on one thread, with a thread per player that polls its signal and hands
-its answer in (``main/game.py``, ``main/player.py``, ``main/ui_player.py``).  The session is the same game driven
-from one thread: it asks for what the battle waits for (``Battle.pending``, ``engine/battle.py``), takes the answers
-through a mailbox (``session/human.py``) and hands them to ``Battle.step``.  The seats are of two kinds
-(``agents``, by seat): a ``Computer`` answers where it is asked, as its thread used to (``session/agents.py``); a
-``Person`` answers from the thread of its client.
+Until batch 4e of the refactor (2026-12-09) the game was driven by ``Game.mainloop`` on one thread, with a thread per
+player that polled its signal and handed its answer in.  The session is the same game driven from one thread: it asks
+for what the battle waits for (``Battle.pending``, ``engine/battle.py``), takes the answers through a mailbox
+(``session/human.py``) and hands them to ``Battle.step``.  The seats are of two kinds (``agents``, by seat): a
+``Computer`` answers where it is asked, as its thread used to (``session/agents.py``); a ``Person`` answers from the
+thread of its client.
 
-What stays as it is:
+What is as the threaded game had it:
 
-* the messages.  They are made and sent by today's code (``Game.send_log``, ``send_beat``, ``update``); the session
+* the messages.  They are made and sent by the game itself (``Game.send_log``, ``send_beat``, ``update``); the session
   only is what the game tells: from its making on ``game.client`` holds a receiver per seat, which hands each message
   to the subscriber of that seat (``subscribe``), on the session's thread, as it is sent.
-* how a seat is asked.  The session signals every seat of the request, as ``Game._asked`` and ``Game._switch_in_turn``
-  did: a person's seat (``UI_Player``) passes the signal on to its client as a message; a computer's only notes it.
+* how a seat is asked.  The session signals every seat of the request, as the threaded game's ``_asked`` and
+  ``_switch_in_turn`` did: a person's seat (``UI_Player``) passes the signal on to its client as a message; a computer's only notes it.
 * the order of the answers.  They reach the engine in the order they arrive (PENDING_ISSUES 157).  A computer's answer
   arrives where it is made: after what came in before it, in the order the request names the computer's seats (the
   order ``BattleEnv`` hands answers in; batch 4c of the refactor declares it for two computer seats).
@@ -36,7 +36,9 @@ the thread; the end is wound up once: the outcome is kept, and the subscribers a
     session.outcome, session.outcomes, session.win_loss
 
 The battles on this machine are played by it since batch 4c of the refactor (``session/match.py``: the desktop window,
-the page and the terminal); a server's online games still by ``Game.mainloop`` until batch 4d.
+the page and the terminal), and a server's online games since batch 4d (``main/server.py``).  A server's game is
+looked at between two events as well (``between_events``): its surrender used to be written into the log the moment the
+server heard of it.
 """
 import threading
 import traceback
@@ -83,15 +85,23 @@ class Session(object):
     """``games`` battles of ``game`` in a row, played on one thread by ``agents``.
 
     ``game`` is the shell of the battle (a ``Game``): what the engine reads off it and what sends the messages.  The
-    session takes the place of ``Game.mainloop``: ``status`` set to START, ``ui_init`` for every seat, and for every
+    session takes the place of the threaded game (``Game.mainloop``, deleted by batch 4e of the refactor): ``status`` set
+    to START, and for every
     game the teams dealt and the log and the field reset as there, the battle (``Battle``, ``self.battle``) driven
     request by request, between two rounds stopped for the session to look at what was handed in.
 
     The session is what the game tells from its making on (``game.client``, and ``game.mode`` says a local game: a local
     game is what sends beats, ``Game.watch``); a game that still has clients of the old kind loses them here.
+
+    ``between_events``: what the seats' side hands in is looked at between two events as well, while the engine plays a
+    step -- the session's thread calls ``game.between_events`` from ``BattleLog.add`` (``main/log.py``), once an event
+    was told to the seats and slept over.  A server's game (``main/server.py``): a surrender asked for meanwhile lands
+    after that event and before the next, and the End follows it at once, where the server's own thread used to write
+    it the moment it heard of it.  Without it nothing is looked at from the moment the answers are handed to
+    ``Battle.step`` until it returns.
     """
 
-    def __init__(self, game, agents, games=1):
+    def __init__(self, game, agents, games=1, between_events=False):
         agents = list(agents)
         if sorted(player.pid for player in game.players) != [0, 1]:
             raise ValueError('a session plays a game of two seats, 0 and 1: this one has %d' % len(game.players))
@@ -114,11 +124,14 @@ class Session(object):
         self._open = False                  # a game is begun and not wound up
         self._on = False                    # a battle is on: its teams are dealt and its log reset
         self._outcome = None
+        self._in_between = False            # ``_between`` is at it: the line of a surrender calls it again from within
         self._thread, self._state = None, 'new'         # new, running, done
         self._over = threading.Event()                  # set once the session is over and its end is wound up
         self._lock = threading.Lock()
         game.mode = OFFLINE
         game.client = [_Receiver(self, 0), _Receiver(self, 1)]
+        if between_events:
+            game.between_events = self._between
 
     # ---------------------------------------------------------------- what the use gives and gets
     def subscribe(self, listener, seat, ended=None):
@@ -168,6 +181,12 @@ class Session(object):
         return self._state == 'running'
 
     @property
+    def thread(self):
+        """The thread that plays the games: the session's own since ``start``, the caller's under ``run``, None before
+        either.  What ``Game.thread`` is for a server's game (``main/server.py``)."""
+        return self._thread
+
+    @property
     def outcome(self):
         """The ``Outcome`` of the game that ended last, None before one did."""
         return self._outcome
@@ -203,8 +222,6 @@ class Session(object):
         try:
             game = self.game
             game.status = START
-            for uid in range(len(game.players)):
-                game.ui_init(uid)
             for _ in range(self.games):
                 if self._game() != DECIDED:
                     break
@@ -219,12 +236,12 @@ class Session(object):
                 self._over.set()                       # whoever waits with ``join`` wakes, however this ended
 
     def _game(self):
-        """One game, from the teams to the end: how it ended.  What ``Game.mainloop`` does for one of its games, with
-        ``Game._play``'s driving done here."""
+        """One game, from the teams to the end: how it ended.  What the threaded game (``Game.mainloop``, until batch 4e of
+        the refactor deleted it) did for one of its games, with the driving of the flow done here."""
         game = self.game
         self._open = True
         while not all(getattr(player, '_team_configured', True) for player in game.players):
-            # ``Player.wait_team_config_if_needed``, as a cancel can end it here
+            # as the threaded game's ``Player.wait_team_config_if_needed`` waited, with a look for a cancel here
             if self._look():
                 return self.outcomes[-1].kind
             self.mailbox.wait(0.05)
@@ -245,7 +262,7 @@ class Session(object):
                 if battle.done:
                     # A side lost.  Nothing is counted when the game was ended from outside while the step that
                     # decided it was played (``Game.force_end`` from another thread: a window that closed then) or a
-                    # cancel was asked for meanwhile: as ``Game.mainloop`` counts no game it did not play to its end.
+                    # cancel was asked for meanwhile: as the threaded game counted no game it did not play to its end.
                     if game.ended_from_outside():
                         self._wind_up(Outcome(CANCELLED, None, None, game.Round, None, None))
                         return CANCELLED
@@ -255,13 +272,17 @@ class Session(object):
                     return DECIDED
                 if self._look():
                     return self.outcomes[-1].kind
-                battle.next_round()
+                battle.next_round()                        # tells the line that opens the round: an event
+                if not self._open:                         # given up or ended between its events (``_between``): that end
+                    return self.outcomes[-1].kind         # stands and nobody is asked for the round
                 request = battle.pending
             if self._answers(request):                     # ended while it waited for the answers
                 return self.outcomes[-1].kind
+            if not self._open:                             # given up or ended between two events of the step (``_between``):
+                return self.outcomes[-1].kind             # that end stands -- wound up once, counted there if at all
             if game.ended_from_outside():
                 # ended by somebody else while the step was played (``Game.force_end`` from another thread): nothing is
-                # counted then, as in ``Game.mainloop``
+                # counted then, as the threaded game did
                 self._wind_up(Outcome(CANCELLED, None, None, game.Round, None, None))
                 return CANCELLED
 
@@ -308,7 +329,7 @@ class Session(object):
         taken into ``actions``; a give-up or a cancel ends the game here.  True when the game ended here.  With no
         ``request`` (between two rounds, while the teams are waited for) nothing but a give-up or a cancel can be
         there, and a give-up waits for the next ask while no battle is on (before the teams, as it did for
-        ``Game.mainloop``)."""
+        the threaded game)."""
         entries, self._later = self._later, []
         entries.extend(self.mailbox.take())
         for entry in entries:
@@ -332,9 +353,27 @@ class Session(object):
         there."""
         return self._seen(None, None)
 
+    def _between(self):
+        """``between_events``: the engine told an event and the seats have it (``BattleLog.add`` calls this through the
+        game).  What the seats' side handed in since is seen to now: a give-up lands after this event and before the
+        next -- its line and the End are told here, the game is counted here --; the engine goes on with the step, whose
+        later events the log takes none of, as it always did after a loss; the driver finds the game wound up when the
+        step returns.  Only a give-up or a cancel can be there: nobody is asked while a step is played.
+
+        The line of a surrender is an event too, and telling it calls this again from within: nothing is looked at
+        there -- what came meanwhile is not seen to a second time (the game being over, there is no look of the
+        session's own)."""
+        if self._in_between:
+            return
+        self._in_between = True
+        try:
+            self._seen(None, None)
+        finally:
+            self._in_between = False
+
     def _taken(self, seat, request, action):
         """A person's answer, as the seat's own check takes it -- what ``Player.gen_valid_action`` and
-        ``gen_valid_switch`` made of whatever a player's thread produced: the action to hand to the battle (a copy: the
+        ``gen_valid_switch`` made of what a player handed in: the action to hand to the battle (a copy: the
         check writes the move into it), or None when the seat cannot hand it in, which ends the game as aborted."""
         action = dict(action)
         player = self.game.players[seat]
@@ -346,7 +385,7 @@ class Session(object):
 
     # ---------------------------------------------------------------- the ends
     def _decided(self):
-        """A side lost: counted for the other one and told to the server, as ``Game.mainloop`` does."""
+        """A side lost: counted for the other one and told to the server, as the threaded game did."""
         game, result = self.game, self.battle.result
         game._count_win(self.win_loss)
         if game.server is not None:
@@ -356,7 +395,7 @@ class Session(object):
 
     def _given_up(self, seat):
         """Seat ``seat`` gave the battle up: ``Game.surrender`` tells the log and the seats; the game is wound up as
-        one a side lost, as ``Game._finalize_aborted_round`` does.  True when the game ended here."""
+        one a side lost, as the threaded game's ``_finalize_aborted_round`` did.  True when the game ended here."""
         game = self.game
         game.surrender(seat)
         if not game.end:                                  # nothing is left to give up: a side lost already
@@ -387,6 +426,8 @@ class Session(object):
         the game is over (``_finish`` ends the game) -- for the desktop window too since batch 4c of the refactor,
         where the thread of the battle used to die and tell it nothing (PENDING_ISSUES 73); nothing is counted."""
         traceback.print_exc()
+        if not self._open:            # given up or cancelled between two events a moment before: that end stands
+            return
         self._wind_up(Outcome(CRASH, None, None, self.game.Round, None, exc))
 
     def _wind_up(self, outcome):
@@ -398,7 +439,7 @@ class Session(object):
     def _finish(self):
         """The session is over: a game that was begun and not wound up (the thread is leaving on something that is not
         an exception of the game) is ended as cancelled; the seats are told that it is over (``Game.force_end``: after
-        a game's end they get nothing more than what the game told them), as ``Game.mainloop`` does at its end; and each
+        a game's end they get nothing more than what the game told them), as the threaded game did at its end; and each
         subscriber's ``ended`` is called once, with the outcome of the game that ended last.  What the game or a
         subscriber raises here is printed and does not stop this."""
         game = self.game

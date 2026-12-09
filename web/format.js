@@ -1,5 +1,6 @@
 /* The wording of the battle window, as pure functions of what the engine sends: a port of
-   the formatting half of main/client_ui.py, function for function, with the same output.
+   ui/format.py (the formatting half of main/client_ui.py until batch 4f-1 of the refactor),
+   function for function, with the same output.
    Nothing here touches the page, so tests can run it under node.
    configure() hands in the tables of lib/const.py (the server sends them in /api/config). */
 (function (root) {
@@ -284,7 +285,7 @@
     return [name, suffix];
   }
 
-  // What the hover text of a Pokémon says (Client_UI.pkm_to_tip).
+  // What the hover text of a Pokémon says (ui/format.py pkm_to_tip).
   function pkmToTip(pkm) {
     var tip = U.pyStr(pkm.name) + '\n';
     var statLv = pkm.stat_lv || {};
@@ -351,7 +352,7 @@
     return tip.slice(0, -1);
   }
 
-  // The hover text of a move button (Client_UI.update, move_to_tip).
+  // The hover text of a move button (the window's: ui/presenter.py, ui/format.py move_to_tip).
   function moveToTip(move) {
     var s = 'Type: ' + U.pyStr(move.type) + '\n';
     s += 'Category: ' + U.pyStr(move.category) + '\n';

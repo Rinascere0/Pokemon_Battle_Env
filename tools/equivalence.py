@@ -34,8 +34,8 @@ switch inside the turn, both sides replacing, giving up, a rematch and a client 
 comes back.  ``verify`` plays them again and compares the messages.  This is how that game
 is held to ``BattleEnv`` too: a sample is made only when both played the same battle.
 Since batch 4c of the refactor (2026-12-08) the game is the session's (``play_sessioned``);
-the threaded game (``Game.mainloop``, ``play_threaded``) is its counterpart until batch 4e,
-and the records were made by it.
+the records were made by the threaded game, which batch 4e (2026-12-09) deleted -- what it
+played is kept in ``tests/equivalence_threaded_game.json.gz`` (``threaded_record``).
 
 The fixed scenarios of ``tests/equivalence_scenarios.json`` have a record of their own,
 and so has what the engine costs: ``bench`` plays a fixed workload three times and
@@ -111,7 +111,7 @@ OUTCOMES = ('decided', 'timeout', 'aborted', 'crash', 'setup-error', 'player-cra
 _INF = float('inf')
 N_ACTIONS = 18                 # action ids as ai.neural.env numbers them (0-3 move, 4-7 mega, 8-11 Z, 12-17 switch)
 ROUND_LIMIT = 300              # BattleEnv's: a game still going in this round is a timeout
-SURRENDER = 'surrender'        # in the script of a seat of the threaded game: it gives up at this ask
+SURRENDER = 'surrender'        # in the script of a seat: it gives up at this ask
 
 
 class RecordError(Exception):
@@ -875,7 +875,7 @@ class _GamePoints(_Points):
 
 # ---------------------------------------------------------------- one game as the real one is played
 class _Fault(Exception):
-    """The threaded game asked for something the script of its seat does not have."""
+    """A seat was asked for something the script of it does not have."""
 
 
 _SCRIPTED = None
@@ -889,29 +889,29 @@ def _scripted_class():
         from main.player import Player
 
         class _ScriptedPlayer(Player):
-            """A seat of the threaded game that plays the actions of a record, and records what it is asked.
+            """A seat that plays the actions of a record, and records what it is asked.
 
-            ``Game.mainloop`` runs in its thread and asks each seat by a signal; the seat answers
-            in a thread of its own.  This is what a client is to that game with its decisions
-            taken beforehand: ``script`` is ``[(kind, action id or None), ...]`` in the order the
-            record has them (``None``: the seat handed nothing in; ``SURRENDER``: it gives up
-            here).  The game thread collects the actions of a pause in the order they come
-            in, and that order is to be the one the record has, not the one the threads wake
-            up in: a seat waits until the other has handed in as many as the record has
-            before its own ask (``wait``: one number per ask; ``arrived``: what the game has
-            been handed so far).
+            This is what a client is to a game with its decisions taken beforehand: ``script`` is ``[(kind, action
+            id or None), ...]`` in the order the record has them (``None``: the seat handed nothing in; ``SURRENDER``:
+            it gives up here -- through its client, where a seat gives up).  The answers of a pause are handed to the
+            engine in the order they arrive, and that order is to be the one the record has, not the one the seats
+            happen to answer in: a seat waits until the other has handed in as many as the record has before its own
+            ask (``wait``: one number per ask; ``arrived``: what has been handed in so far).
 
-            The seat is to the game what ``UI_Player`` is: every signal it gets is passed on
-            to its client as a message (``Game.update``), and what it hands in is written
-            down as the client's doing.  ``sink`` is where both go.  The message goes out
-            before the seat looks at the signal: a client answers what it was sent.
+            The seat is to the game what ``UI_Player`` is: every signal it gets is passed on to its client as a
+            message (``Game.update``), and what it hands in is written down as the client's doing.  ``sink`` is where
+            both go.  The message goes out before the seat looks at the signal: a client answers what it was sent.
+
+            The session (``play_sessioned``) asks it through ``signal``; the tool's thread that stands for its client
+            answers from the record through the session.  A computer's seat of a game on this machine answers through
+            ``gen_valid_action`` and ``gen_valid_switch``, as any computer does (``_answer``).  Until batch 4e of the
+            refactor (2026-12-09) the threaded game asked it from a thread of its own (``mainloop``).
             """
 
             def __init__(self, script, wait, text, seed, sink=None):
                 Player.__init__(self)
                 self.script, self.wait, self.text, self.seed, self.sink = list(script), list(wait), text, seed, sink
                 self.rec, self.asks, self.fault, self.arrived = None, 0, None, [0, 0]
-                self.last_status = Signal.Wait
 
             def team_tiers(self):
                 return None, 'ou'                  # the tier is named: the game does not draw it
@@ -928,25 +928,8 @@ def _scripted_class():
                 """As ``UI_Player.signal``: the client is told every signal, which is how it is asked for a move."""
                 if sign != Signal.End and getattr(self.game, 'end', False):
                     return                      # a game that has ended asks its players for nothing more
-                self.last_status = self.status
                 self.game.update(self.pid, sign)    # the message first: a client answers what it was sent
                 self.status = sign
-
-            def mainloop(self):
-                """``Player.mainloop``; it looks at its signal more often than a client's thread does."""
-                while True:
-                    if self.game_ended():
-                        return
-                    if self.status == Signal.Move:
-                        self.status = Signal.Wait
-                        self.game.send(self.pid, self.gen_valid_action())
-                    elif self.status == Signal.Switch:
-                        self.status = Signal.Wait
-                        self.game.send(self.pid, self.gen_valid_switch(SwitchType.End_turn))
-                    elif self.status == Signal.Switch_in_turn:
-                        self.status = Signal.Wait
-                        self.game.send(self.pid, self.gen_valid_switch(SwitchType.In_turn), in_turn=True)
-                    time.sleep(0.001)
 
             def gen_valid_action(self):
                 return self._answer('turn')
@@ -956,7 +939,7 @@ def _scripted_class():
                     return self._answer('in_turn')
                 return self._answer('lead' if self.game.Round == 0 else 'switch')
 
-            def gen_action(self):             # abstract in Player; the game asks through gen_valid_action
+            def gen_action(self):             # abstract in Player; a computer is asked through gen_valid_action
                 return self.gen_valid_action()
 
             def gen_switch(self, switch_type):
@@ -982,8 +965,8 @@ def _scripted_class():
                             raise _Fault('asked for a %s, the script of the seat has a %s here' % (kind, want))
                         self.asks += 1
                         if aid == SURRENDER:
-                            self.rec.points[i]['action'] = SURRENDER
-                            return self._give_up()
+                            raise _Fault('asked for a %s, and the script has the seat give up here: a computer cannot; '
+                                         'the seat gives up through its client (Person.give_up)' % kind)
                         if aid is not None:
                             self.rec.points[i]['action'] = aid
                             self.sink.handed(self.pid, aid)   # what its client wrote: the move by its number
@@ -994,18 +977,6 @@ def _scripted_class():
                     self.fault = exc
                     self.game.force_end()
                     return None
-
-            def _give_up(self):
-                """The forfeit button: the client asks the game to end the battle, and hands nothing in."""
-                if self.sink is not None:
-                    self.sink.note(self.pid, 'forfeit')
-                self.game.request_surrender(self.pid)
-                deadline = time.time() + 30
-                while not self.game.end and time.time() < deadline:     # the thread of the battle sees to it
-                    time.sleep(0.0005)
-                if not self.game.end:
-                    raise _Fault('asked to give up, and the game did not end')
-                return None
 
             def _take(self, kind, aid):
                 """The engine action of ``aid``, validated as the game validates what a client sends."""
@@ -1057,7 +1028,7 @@ class _MessageSink:
     def take(self, uid, msg):
         """A message as the client of seat ``uid`` reads it -- from the text the server wrote to its socket, or
         straight from a local game (``_LocalSeat``): kept in its stream.  A beat it carries (a seat that animates
-        the battle, ``play_threaded(animate=True)``) is kept with it."""
+        the battle, ``animate=True``) is kept with it."""
         tree = freeze(msg['state'])[0]        # a copy: the state itself changes as the game goes on
         entry = {'log': msg.get('log'), 'action_required': msg.get('action_required'),
                  'state': encode_obs(self.last.get(uid), tree)}
@@ -1109,117 +1080,6 @@ def _script_of(recorded):
         wait[pid].append(seen[1 - pid])
         seen[pid] += 1
     return script, wait
-
-
-def play_threaded(recorded, job, script=None, wait=None, animate=False):
-    """One game as the real one is played: ``Game.mainloop`` in its thread and a thread per seat.
-
-    The seats are ``_ScriptedPlayer``: they play the actions of ``recorded`` (a game
-    recorded with the ``env`` driver; or ``script`` and ``wait``, made from it by
-    ``_script_of`` and changed) and the engine's generator is seeded with the seed of
-    the job, so that this is the same battle with the same random stream.  The game is
-    the online one without a server: every message it would send is kept, by seat.
-
-    This is not a driver of its own for the corpora: it is how the threaded game is
-    held to what ``BattleEnv`` does with the same actions (a cross-driver check on
-    fixed scenarios), and where the messages of the interface baselines come from.
-    The threaded game has no round limit, so a record that ran into it is refused.
-
-    With ``animate`` the seats are clients that animate the battle (a window that switched the
-    animations on, ``Client.watch``): the game is then a local one (its clients are told straight,
-    not through a socket -- only a local game sends beats) whose log keeps a director
-    (``Game.watch`` with the catalog of the assets), and every message carries the beat the seat is
-    to play (``main/beats.py``); the battle is not kept waiting for a beat to be shown.  The events the
-    log gives the seats are then grouped as beats, so the messages are not those of the same game
-    without ``animate``: it is a record of its own.
-
-    Returns ``{'points', 'trees', 'others', 'final', 'streams', 'messages', 'ended'}``.
-    """
-    import threading
-    from main.game import Game, OFFLINE
-    if recorded['final'].get('outcome') == 'timeout':
-        raise RecordError('the recorded game ran into the round limit, which the threaded game has not: '
-                          'it cannot play it to the end')
-    if script is None:
-        script, wait = _script_of(recorded)
-    seat_class = _scripted_class()
-    game = Game(game_id=0, mode='online')
-    game.game_nums = 1
-    game.log.latency = 0
-    game.players.clear()
-    sink = _MessageSink()
-    game.set_server(sink)
-    if animate:
-        from main import beats
-        clips = beats.catalog(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json'))
-        if not clips.get('clips'):
-            raise RecordError('the assets hold no animations (resource/assets/fx/index.json): a battle cannot be '
-                              'recorded as a seat that animates it takes it (git submodule update --init '
-                              'resource/assets)')
-        game.mode, game.client = OFFLINE, [_LocalSeat(sink, uid) for uid in (0, 1)]
-        game.watch(clips)
-        # These seats show a beat at once, so the battle is not kept waiting for it (``BattleLog._wait``).
-        # Saying so from inside ``recv_msg`` (``log.presented``) is too early: the log clears what was said
-        # only once the beat is sent (``_send``), and then waits the beat's length and its grace -- hours
-        # over a sample.  The wait is timing alone: no message depends on it.
-        game.log._wait = lambda beats, seconds: None
-    players = []
-    for pid, text in enumerate(job['teams']):
-        player = seat_class(script[pid], wait[pid], text, job['seed'], sink)
-        player.set_game(game, pid, game.env, game.log)
-        game.players.append(player)
-        players.append(player)
-    arrived = [0, 0]
-    for player in players:
-        player.arrived = arrived
-    hand_in = game.send
-
-    def send(pid, move, in_turn=False):        # the game's own, counted: what a seat handed in is in its lists
-        out = hand_in(pid, move, in_turn)
-        if move:                              # a switch inside the turn counts too: the record counts every ask
-            arrived[pid] += 1
-        return out
-
-    game.send = send
-    tap = EventTap(game.log, lambda raw, log=game.log: log.log_text[-1] if log.log_text else None)
-    tap.install()
-    rec = _GamePoints(game, tap)
-    for player in players:
-        player.rec = rec
-    crash = []
-
-    def run():
-        try:
-            game.mainloop()
-        except BaseException as exc:       # the thread of the battle would die and the seats would wait for ever
-            crash.append(exc)
-            game.force_end()
-
-    with open(os.devnull, 'w') as sink_file, contextlib.redirect_stdout(sink_file):
-        game.thread = threading.Thread(target=run)
-        game.thread.start()
-        game.thread.join(timeout=300)
-        if game.thread.is_alive():
-            game.force_end()
-            raise RecordError('the threaded game did not end within 300 s')
-    loser = game.log.loser
-    winner = None if loser is None else (1 if loser == players[0].name else 0)
-    faults = [(player.pid, player.fault) for player in players if player.fault is not None]
-    final = {'events': tap.take(), 'outcome': 'decided', 'winner': winner, 'rounds': game.Round,
-             'aborted_by': None, 'illegal': 0, 'error': None, 'error_type': None, 'frames': None,
-             'crashed_pid': None, 'at': None}
-    if crash:
-        final['outcome'], final['at'] = 'crash', _at(rec)
-        final['error'], final['error_type'], final['frames'] = _error_parts(crash[0])
-    elif faults:
-        pid, fault = faults[0]
-        final.update(outcome='aborted', error=str(fault), error_type=type(fault).__name__, crashed_pid=pid)
-        final['aborted_by'] = pid
-    elif winner is None:
-        handed = [player.pid for player in players if player.asks and player.script[player.asks - 1][1] is None]
-        final.update(outcome='aborted' if handed else 'no-loser', aborted_by=handed[0] if handed else None)
-    return {'points': rec.points, 'trees': rec.trees, 'others': rec.others, 'final': final,
-            'streams': sink.streams, 'messages': sink.messages, 'ended': sink.ended}
 
 
 # ---------------------------------------------------------------- comparing
@@ -1943,9 +1803,9 @@ def _give_up(script, recorded, give_up):
 
 
 def _held_to(recorded, played, give_up):
-    """``None`` when the threaded game is the game ``BattleEnv`` played, else a line saying where it is not.
+    """``None`` when the game played is the game ``BattleEnv`` played, else a line saying where it is not.
 
-    Every point the threaded game came to is the same as the one ``BattleEnv`` came to
+    Every point the game played came to is the same as the one ``BattleEnv`` came to
     before it (what the seat saw, what it was allowed, the events, the action).  Where a
     seat gives up the point of it is the same but for the action, and the game ends there.
     """
@@ -1998,10 +1858,35 @@ def _again(streams, again):
     stream.append(['msg', dict(stream[index][1])])
 
 
+# ---- what the threaded game played before batch 4e of the refactor deleted it --------------------------------
+THREADED_GAME_RECORD = os.path.join('tests', 'equivalence_threaded_game.json.gz')
+_THREADED_RECORD = None
+
+
+def threaded_record():
+    """What the threaded game played (``Game.mainloop`` and a thread per seat) on the tree of PR #82, recorded before
+    batch 4e of the refactor (2026-12-09) deleted it: the counterpart the session is held to (``tests/test_session.py``,
+    ``tests/test_wire.py``).  ``THREADED_GAME_RECORD`` holds it -- its first keys say what it is --; read once.
+
+    ``scenarios``: the eleven decided scenarios as the threaded game played them (``points``, ``final``, ``streams``,
+    ``messages``, ``ended``); ``animated``: ``u_turn`` as seats that animate the battle take it (``messages``);
+    ``give_up_between_two_rounds``: ``short_game`` with a client asking to give up the moment the step that ended a
+    round is over (``streams``, ``ended``, ``rounds``); ``samples`` and ``samples_animated``: the nine samples of
+    ``tests/equivalence_ui_samples.json`` (``games``, ``streams``); ``wire_short``: the sample ``tests/test_wire.py``
+    holds the servers with (``streams``).  The full observations behind the points of a game that was played
+    (``trees``, ``others``) are not in it: ``compare_game`` reads them of the game played now.
+    """
+    global _THREADED_RECORD
+    if _THREADED_RECORD is None:
+        with gzip.open(os.path.join(ROOT, THREADED_GAME_RECORD), 'rt', encoding='utf-8') as handle:
+            _THREADED_RECORD = json.load(handle)
+    return _THREADED_RECORD
+
+
 # ---- played by the session (stage 4 of the refactor, batches 4b and 4c) --------------------------------------
-# What play_threaded is for the threaded game, for the session (``session/``): the same scripted seats, the same
-# records, the messages the clients are sent.  The ``ui`` command records and verifies with it since batch 4c; the
-# threaded game stays as the counterpart until batch 4e deletes it.
+# The game as the session (``session/``) plays it, for the records and for the messages the clients are sent: the
+# scripted seats of the records, the clients' streams.  The ``ui`` command records and verifies with it since
+# batch 4c.
 
 LIMIT = 300                       # seconds the games of one call may take
 
@@ -2018,7 +1903,8 @@ def scripted(text, seed=1):
 
 
 def game_of(makers, server=None):
-    """``(game, players, sink)``: a ``Game(mode='online')`` (no players of its own, no thread started) whose two
+    """``(game, players, sink)``: a ``Game(mode='online')`` (no players of its own; nothing plays it until a session
+    does) whose two
     seats are made by ``makers`` -- each is called with the server the game tells its result to -- and that server
     (``_MessageSink``: every message a seat is sent is kept there too, when the session's subscribers pass it on;
     ``server`` gives one of a kind of its own)."""
@@ -2046,7 +1932,7 @@ def shell(texts, seed=1, seat=None, server=None):
 
 
 def animated(game):
-    """``game`` as a window that switched the animations on has it (``play_threaded(animate=True)``): its log keeps a
+    """``game`` as a window that switched the animations on has it (``animate=True``): its log keeps a
     director, and the battle is not kept waiting for a beat to be shown."""
     from main import beats
     clips = beats.catalog(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json'))
@@ -2059,7 +1945,7 @@ def animated(game):
 
 
 def session_final(outcome, events, fault):
-    """How the session's game ended, in the shape of the tool's ``final`` (``play_threaded``)."""
+    """How the session's game ended, in the shape of the tool's ``final``."""
     if outcome is None:                                 # the session did not come to this game: a client failed
         return {'events': events, 'outcome': 'not played', 'winner': None, 'rounds': None, 'aborted_by': None,
                 'illegal': 0, 'error': str(fault[1]) if fault else None, 'error_type': type(fault[1]).__name__ if fault
@@ -2084,22 +1970,21 @@ def session_final(outcome, events, fault):
 
 
 def play_sessioned(games, animate=False, server=None):
-    """``games``: ``[(recorded, job), ...]``, played one after the other on the same seats by one session -- the
-    threaded game plays one of them a time (``play_threaded``).  Each ``recorded`` is a game recorded with the
-    ``env`` driver or the points of one the threaded game played (``script`` and ``wait`` are made from its points by
-    ``_script_of``; a third item ``script`` replaces what is made), and ``job`` its teams and its seed: the engine's
-    generator is seeded with it, so that this is the same battle with the same random stream.
+    """``games``: ``[(recorded, job), ...]``, played one after the other on the same seats by one session.  Each
+    ``recorded`` is a game recorded with the ``env`` driver or the points of a game that was played (``script`` and
+    ``wait`` are made from its points by ``_script_of``; a third item ``script`` replaces what is made), and ``job``
+    its teams and its seed: the engine's generator is seeded with it, so that this is the same battle with the same
+    random stream.
 
     The seats are the scripted ones, to the session each is a person's seat: told by its signal, as ``UI_Player``
     is, and what its client does (answering what the record has, giving up) is done from a thread of its own through
     the session, as a client's thread would.  The order in which the answers arrive is the record's: a seat waits
     until the other seat handed in as many answers as the record has before its own ask (``wait``, ``arrived``).
 
-    Returns ``{'points', 'trees', 'others', 'final', 'streams', 'messages', 'ended'}`` of the last game as
-    ``play_threaded`` does, and ``'games'``: that of every game; ``'outcomes'``: the session's, ``'win_loss'``: its
-    record.
+    Returns ``{'points', 'trees', 'others', 'final', 'streams', 'messages', 'ended'}`` of the last game, and
+    ``'games'``: that of every game; ``'outcomes'``: the session's, ``'win_loss'``: its record.
 
-    With ``animate`` the seats are clients that animate the battle (what ``play_threaded(animate=True)`` is).
+    With ``animate`` the seats are clients that animate the battle.
     ``server`` is what the game tells its result to (``game_of``).
     """
     import threading
@@ -2169,7 +2054,7 @@ def play_sessioned(games, animate=False, server=None):
             finals[before - 1] = tap.take()
 
     def client(pid):
-        """The seat's client: what ``_ScriptedPlayer.mainloop`` and ``_answer`` do, through the session."""
+        """The seat's client: the answers of its script, handed in through the session."""
         seat, other = players[pid], 1 - pid
         try:
             while True:
@@ -2182,7 +2067,7 @@ def play_sessioned(games, animate=False, server=None):
                     told[pid] = None
                 number = next(i for i in range(len(games)) if first[pid][i] <= seat.asks < first[pid][i + 1])
                 # a seat's first ask of a game is for the lead (``game.Round`` is not zeroed between the games of one
-                # session, as between those of ``Game.mainloop``: it does not say which ask this is)
+                # session, as it did not between the games of the threaded game: it does not say which ask this is)
                 kind = ('turn' if sign == 1 else 'in_turn' if sign == 4
                         else 'lead' if seat.asks == first[pid][number] else 'switch')
                 deadline = time.time() + 30
@@ -2264,10 +2149,10 @@ def _is_taken(seat, kind, aid):
 
 
 def play_sample(sample, jobs, animate=False):
-    """One sample of what the clients are sent (``tests/equivalence_ui_samples.json``), played by the session: what
-    ``play_ui_sample`` is with ``play_threaded``.  Every game is recorded through ``BattleEnv`` (which gives the
+    """One sample of what the clients are sent (``tests/equivalence_ui_samples.json``), played by the session (what
+    ``play_ui_sample`` is).  Every game is recorded through ``BattleEnv`` (which gives the
     actions) and played by the session with them, and held to the other one (``_held_to``); a game of a sample is a
-    session of its own, as a game of the threaded game was a game of its own, and ``['rematch']`` marks where the
+    session of its own, and ``['rematch']`` marks where the
     next begins.
 
     Returns ``{'games', 'streams', 'live'}`` as ``play_ui_sample`` does.
@@ -2304,51 +2189,19 @@ def _giving_up(recorded, give_up):
     return script
 
 
-def play_ui_sample(sample, jobs, animate=False, sessioned=True):
-    """One sample of what the clients are sent, played: ``{'games', 'streams', 'live'}`` (``animate``:
-    as seats that animate the battle are sent it).
+def play_ui_sample(sample, jobs, animate=False):
+    """One sample of what the clients are sent, played: ``{'games', 'streams', 'live'}`` (``animate``: as seats that
+    animate the battle are sent it) -- ``play_sample``.
 
-    Every game is played twice: through ``BattleEnv``, which gives the actions, and by
-    the session with those actions (``play_sample``), which sends the messages.  The session is
-    held to the other one (``_held_to``): it is the same battle.  The games of a sample
-    follow each other on the same seats, as they do after a rematch.
+    Every game is played twice: through ``BattleEnv``, which gives the actions, and by the session with those actions,
+    which sends the messages.  The session is held to the other one (``_held_to``): it is the same battle.  The games
+    of a sample follow each other on the same seats, as they do after a rematch.
 
-    With ``sessioned=False`` it is the threaded game that plays (``play_threaded``): the
-    counterpart the session is held to in the tests, until batch 4e of the refactor deletes it.
-
-    ``games`` holds the record of every game (``points``, ``final``) and ``streams[side]``
-    what the client of that side gets and does, in order (``_MessageSink``), with
-    ``['rematch']`` where the next game begins.  ``live`` is what the games recorded in
-    full (``trees`` and ``others`` too): what a record is compared with.
+    ``games`` holds the record of every game (``points``, ``final``) and ``streams[side]`` what the client of that side
+    gets and does, in order (``_MessageSink``), with ``['rematch']`` where the next game begins.  ``live`` is what the
+    games recorded in full (``trees`` and ``others`` too): what a record is compared with.
     """
-    if sessioned:
-        return play_sample(sample, jobs, animate)
-    records, live, streams = [], [], [[], []]
-    for number, game in enumerate(sample['games']):
-        job = jobs[game['job']]
-        give_up = game.get('give_up')
-        with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
-            recorded = record_game('env', job)
-            if recorded['final'].get('outcome') != 'decided':
-                raise RecordError('the scenario %s ends as %s: a sample is made of a battle that is decided'
-                                  % (game.get('scenario'), recorded['final'].get('outcome')))
-            script, wait = _script_of(recorded)
-            if give_up is not None:
-                _give_up(script, recorded, give_up)
-            played = play_threaded(recorded, job, script, wait, animate)
-        fault = _held_to(recorded, played, give_up is not None)
-        if fault is not None:
-            raise RecordError('the scenario %s: the threaded game is not the game BattleEnv played (%s)'
-                              % (game.get('scenario'), fault))
-        records.append({'points': played['points'], 'final': played['final']})
-        live.append({'points': played['points'], 'trees': played['trees'], 'others': played['others'],
-                     'final': played['final']})
-        for pid in (0, 1):
-            if number:
-                streams[pid].append(['rematch'])
-            streams[pid].extend(played['streams'][pid])
-    _again(streams, sample.get('again'))
-    return {'games': records, 'streams': streams, 'live': live}
+    return play_sample(sample, jobs, animate)
 
 
 def full_stream(stream):
@@ -2451,7 +2304,7 @@ def cmd_ui(args):
                 path = os.path.join(args.corpus, '%s.seat%d.jsonl.gz' % (sample['name'], uid))
                 if os.path.exists(path):
                     raise RecordError('%s exists: the messages of a sample are never overwritten' % path)
-    head = manifest('threaded', 'engine', jobs,
+    head = manifest('session', 'engine', jobs,
                     {'samples': samples, 'file': UI_FILE, 'scenarios': args.scenarios})
     head['format'] = UI_FORMAT
     head['samples'] = samples                # what every line of the record holds, by number of sample
@@ -2521,7 +2374,7 @@ def _verify_ui(args, head, games, jobs, known, started):
         if shown < args.show:
             shown += 1
             print('sample %d%s: [%s] %s' % (index, _sample_of(head, index), found.category, found))
-    print('%s: %d samples, %d same, %d differ%s%s  (threaded game, %s, %.0fs)' % (
+    print('%s: %d samples, %d same, %d differ%s%s  (session, %s, %.0fs)' % (
         os.path.basename(args.infile), len(results), same, len(results) - same - expected,
         ', %d as known' % expected if expected else '', '  FAILED' if failed else '',
         (head['commit'][:7] or 'no commit') + (', animated' if animate else ''), time.time() - started))

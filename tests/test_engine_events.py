@@ -442,8 +442,8 @@ class ACopySharesTheLog(unittest.TestCase):
 
     @quiet
     def test_the_battle_log_of_a_copy(self):
-        """The log of the threaded game archives every turn when the next one opens."""
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        """The log of a game archives every turn when the next one opens."""
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         game.log.set_latency(0)
         for player, text in zip(game.players, (door_tests.THE_LEADERS, door_tests.THE_FODDER)):
             player.load_team(parse_team_sheet(text))

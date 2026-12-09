@@ -1,0 +1,273 @@
+# -*- coding: utf-8 -*-
+"""The presenter of the battle window: what each control of the window shows, computed from what the seat is told.
+
+Pure Python (no PyQt5, no window, no network): the web server can import it on its own.  A message of the seat is
+fed one at a time (``Presenter.feed``) and each answers a view model -- plain dicts, lists and tuples, so it can be
+written as JSON: the words of the round badge and of the condition panel, what the four move buttons say, what the
+switch slots say, the two Pokémon on the field, what can be clicked, the flags of the battle and the wording of the
+turn prompt.  What is not in it, and each client works out for itself: geometry and font sizes (how wide an HP bar
+is, where a row of badges stands), and animation (an HP bar walking from its old value to its new one, and to zero
+and out when a Pokémon faints).  The desktop window (``main/client_ui.py``) sets a view model onto its controls
+(``Client_UI.apply``); until batch 4f-2 of the refactor (2026-12-09) all of this was computed in ``Client_UI.update``.
+
+The presenter remembers two things between messages, which no single message can say: which Pokémon was on the
+field for each side at the last message and whether it was alive (so it can tell that the one on the field has
+just fainted, or that another came out), and the flags of the battle (started, over, who lost, stopped without a
+result), kept as the window kept them: a live message sets them, a replayed one does not touch them.
+"""
+from data.moves import Moves
+from lib.const import Color, Signal
+from lib.functions import item_to_key, move_to_key, pkm_to_key
+from ui.format import (
+    _field_tokens,
+    _pivot_field_caption_parts,
+    _pivot_tokens,
+    _side_tokens,
+    _tokens_tip,
+    _turn_prompt,
+    move_to_tip,
+    pkm_to_tip)
+
+# how many move buttons a window has
+MOVE_BUTTONS = 4
+# a move button with nothing to show -- cleared -- and the same where the window leaves the tooltip the button had
+NO_MOVE = {'text': '', 'tip': '', 'colour': None, 'enabled': False}
+NO_MOVE_KEEPING_ITS_TIP = dict(NO_MOVE, tip=None)
+
+
+class Presenter:
+    """One seat's view models.  ``online``: the seat plays a person on a server (it is what the prompt says while
+    the seat waits for one)."""
+
+    def __init__(self, online=False):
+        self.online = online
+        self.reset()
+
+    def reset(self):
+        """Another battle (the window's ``flush_ui``): nothing was seen yet."""
+        self.reset_field()
+        self.started = False
+        self.over = False
+        self.loser = None
+        self.aborted = False
+
+    def reset_field(self):
+        """Nothing was on the field at the last message (the window shows a replay from its start)."""
+        self._on_field = {'my': (None, False), 'foe': (None, False)}
+
+    def on_field(self, side):
+        """Which Pokémon of ``side`` was on the field at the last message (its ``field``), or ``None``."""
+        return self._on_field[side][0]
+
+    # ---- what the messages say of the battle and of the prompt -----------------------------------------------
+
+    def prompt_kind(self, action_required, replaying=False, replay_done=False, me=None):
+        """Which wording of the turn prompt fits: by the replay, the result, what is asked.  ``me`` is the seat's
+        own name where it has one (a result is whose loss it is)."""
+        if replaying:
+            return 'replay'
+        if replay_done:
+            return 'replay_done'
+        if self.over:
+            loser = self.loser
+            if loser is None or not me:
+                return 'over'
+            return 'lost' if loser == me else 'won'
+        if self.aborted:
+            return 'ended'
+        if action_required == Signal.Move:
+            return 'move'
+        if action_required in (Signal.Switch, Signal.Switch_in_turn):
+            return 'switch'
+        if self.started:
+            return 'waiting'
+        return 'matchmaking' if self.online else 'idle'
+
+    def prompt(self, action_required, replaying=False, replay_done=False, me=None, round_no=None):
+        """``(kind, text)`` of the turn prompt as things stand -- also between two messages: after an answer was
+        sent, when a replay ended, when the window was cleared for another battle."""
+        kind = self.prompt_kind(action_required, replaying, replay_done, me)
+        return _turn_prompt(kind, self.online, round_no)
+
+    @staticmethod
+    def conditions(state):
+        """The three rows of the condition panel as lists of tokens: field-wide effects, then each side's own."""
+        env = (state or {}).get('env') or {}
+        pkms = ((state or {}).get('my_team') or {}).get('pkms') or []
+        my_pid = pkms[0].get('belong') if pkms else 0
+        sides = env.get('sidecond') or []
+        slots = env.get('slotcond') or []
+        if not (type(my_pid) is int and 0 <= my_pid < len(sides)):
+            my_pid = 0
+        foe_pid = 1 - my_pid
+        return [
+            _field_tokens(env),
+            _side_tokens(sides[my_pid] if my_pid < len(sides) else {},
+                         slots[my_pid] if my_pid < len(slots) else None),
+            _side_tokens(sides[foe_pid] if foe_pid < len(sides) else {},
+                         slots[foe_pid] if foe_pid < len(slots) else None),
+        ]
+
+    def on_the_field(self, side, team, foe=False):
+        """The Pokémon of one side that is on the field, as this message tells of it, and remembers it for the
+        next one.  ``field`` is which one (its place in the team and its name; nothing on the field: ``None``);
+        ``fainted``: it was on the field and alive at the last message and is not alive now; ``changed``: it is not
+        the one that was on the field at the last message.  ``caption`` is the name tag in two parts (the name, and
+        the gender sign and the level that follow it) and ``badges`` the tokens above it -- only where something is
+        on the field."""
+        index = team['pivot']
+        pkm = team['pkms'][index]
+        field = (index, pkm['name']) if index != -1 else None
+        alive = bool(field and pkm['alive'])
+        was_field, was_alive = self._on_field[side]
+        fainted = bool(field and not alive and was_alive and was_field == field)
+        changed = field != was_field
+        self._on_field[side] = (field, alive)
+        return {
+            'field': field,
+            'alive': alive,
+            'fainted': fainted,
+            'changed': changed,
+            'hp': pkm['hp_perc'],
+            'sprite': None if field is None else ('substitute' if pkm['vstatus']['substitute'] else pkm['name']),
+            'tip': pkm_to_tip(pkm) if field is not None else '',
+            'caption': _pivot_field_caption_parts(pkm) if field is not None else None,
+            'badges': _pivot_tokens(pkm, foe) if field is not None else [],
+        }
+
+    # ---- a message ---------------------------------------------------------------------------------------------
+
+    def feed(self, state, action_required=None, replay_only=False, replaying=False, replay_done=False, me=None):
+        """The view model of one message of the seat.  ``state`` is what the seat is told of the battle
+        (``Game.get_state``); ``action_required`` is what it is asked for, as the window keeps it (what it was
+        asked lasts until it is told otherwise).  ``replay_only``: a window that shows replays and nothing else,
+        which shows a move it is not told of by whatever name the state has for it.  ``replaying``: the message is
+        one a replay was saved with, not one of the battle -- the flags of the battle stay as the battle left them
+        and ``buttons`` is ``None`` (the window keeps its lock of the replay).  ``replay_done`` and ``me`` are for
+        the prompt.
+
+        ``moves[i]['enabled']`` is ``None`` where the message does not say whether the button can be clicked
+        (nothing is asked: it stays as it was), and ``moves[i]['tip']`` is ``None`` where the button shows no move
+        and the window leaves the tooltip it had.  ``buttons`` says whether Surrender, Rematch and Replay can be
+        clicked; at the end of a battle Replay can be where the client has a replay to show.
+        """
+        Round = state['round']
+        game_over = state.get('loser') is not None
+
+        my_team = state['my_team']
+        my_pkms = my_team['pkms']
+        foe_team = state['foe_team']
+
+        masks = my_team['masks']
+        switch_mask = masks['switch']
+        move_mask = masks['move']
+        mega_mask = masks['mega']
+        z_mask = masks['z']
+
+        my = self.on_the_field('my', my_team)
+        foe = self.on_the_field('foe', foe_team, foe=True)
+        pivot = my_pkms[my_team['pivot']]
+
+        # a live message says how the battle stands; one that is replayed does not touch what the battle said
+        live = not replay_only and not replaying
+        if live:
+            self.started = True
+            self.over = game_over
+            self.loser = state.get('loser')
+            self.aborted = not game_over and action_required == Signal.End
+        # the inputs stay locked once the battle is over, or was stopped before a result
+        ended = game_over or (self.aborted and live)
+
+        moves = []
+        for i, move in enumerate(pivot['moves']):
+            if replay_only:
+                name = move.get('name') or ''
+                if not name or name == 'unrevealed':
+                    moves.append(dict(NO_MOVE))
+                    continue
+                try:
+                    move_info = Moves[move_to_key(name)]
+                except KeyError:
+                    moves.append({'text': name + '\n' + str(move.get('pp', '')) + '/' + str(move.get('maxpp', '')),
+                                  'tip': '', 'colour': None, 'enabled': False})
+                    continue
+                attr_key = move_info['type'].lower()
+                moves.append({'text': name + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
+                              'tip': move_to_tip(move_info), 'colour': Color[attr_key], 'enabled': False})
+                continue
+            if ended or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe['alive']:
+                moves.append(dict(NO_MOVE_KEEPING_ITS_TIP))
+            else:
+                move_info = Moves[move_to_key(move['name'])]
+                attr_key = move_info['type'].lower()
+                moves.append({'text': move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
+                              'tip': move_to_tip(move_info), 'colour': Color[attr_key],
+                              'enabled': move_mask[i] if action_required is not None else None})
+        moves.extend(dict(NO_MOVE) for _ in range(MOVE_BUTTONS - len(moves)))
+
+        # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
+        # is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the moves
+        # stay disabled; they used to come back enabled between the beats, which nobody saw in a tick box and
+        # is plain in a button that turns blue.)
+        powers_asked = not replay_only and not ended and action_required is not None and my['alive']
+
+        switch = []
+        for pkm in my_pkms:
+            hp_perc = pkm['hp'] / pkm['maxhp'] if 'hp' in pkm else pkm['hp_perc']
+            if hp_perc > 0.5:
+                hp_color = '83,121,28'  # green
+            elif hp_perc > 0.25:
+                hp_color = '164,161,31'  # yellow
+            elif hp_perc > 0:
+                hp_color = '255,0,0'
+            else:
+                hp_color = '145,153,161'
+            switch.append({
+                'enabled': (not replay_only and not ended
+                            and (action_required is not None and (
+                                switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn]))
+                            and pkm['alive']),
+                'tip': pkm_to_tip(pkm),
+                'colour': hp_color,
+                'picture': pkm_to_key(pkm['name']) + '.png',
+                'name': pkm['name'],
+                'hp_line': str(pkm['hp']) + '/' + str(pkm['maxhp']),
+                'faint': not pkm['alive'],
+            })
+        if my['alive'] and not ended:
+            switch[my_team['pivot']]['enabled'] = False       # the one on the field cannot be switched to
+
+        # The stone the one on the field holds is the mark of the powers it can be given: a Mega Stone that of
+        # Mega, a Z-Crystal that of Z-Move (the picture is powers/<power>/<the stone's key>.png).
+        held = pivot.get('item') if my['field'] else None
+        stone = item_to_key(held) if isinstance(held, str) else None
+
+        if replaying:
+            buttons = None
+        elif ended:
+            buttons = {'surrender': False, 'rematch': not replay_only, 'replay': True}
+        else:
+            buttons = {'surrender': not replay_only, 'rematch': False, 'replay': False}
+
+        prompt = self.prompt(action_required, replaying=replaying, replay_done=False if live else replay_done,
+                             me=me, round_no=Round)
+        return {
+            'round': Round,
+            'round_tip': _tokens_tip(_field_tokens(state['env'])),
+            'cond': self.conditions(state),
+            'my': dict(my, item=held),
+            'foe': foe,
+            'moves': moves,
+            'masks': {'move': move_mask, 'z': z_mask} if my['alive'] else {'move': [False] * 4, 'z': [False] * 4},
+            'powers': {'mega': powers_asked and bool(mega_mask), 'z': powers_asked and any(z_mask), 'stone': stone},
+            'switch': switch,
+            'team': [{'picture': pkm['name'].replace(' ', '-').lower() + '.gif', 'faint': not pkm['alive'],
+                      'tip': pkm_to_tip(pkm), 'name': pkm['name'], 'hp_line': str(pkm['hp']) + '/' + str(pkm['maxhp'])}
+                     for pkm in my_pkms],
+            'foe_team': [{'picture': pkm['name'].replace(' ', '-').lower() + '.gif', 'faint': not pkm['alive'],
+                          'tip': pkm_to_tip(pkm)} for pkm in foe_team['pkms']],
+            'ended': ended,
+            'flags': {'started': self.started, 'over': self.over, 'loser': self.loser, 'aborted': self.aborted},
+            'buttons': buttons,
+            'prompt': {'kind': prompt[0], 'text': prompt[1]},
+        }

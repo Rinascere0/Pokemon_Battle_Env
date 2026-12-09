@@ -20,7 +20,8 @@
 - 立绘在各自的标签里左对齐、垂直居中（背面中心 y=255，正面 y=135）。全部立绘里最高的是大比鸟（195px）：
   背面顶部到 y=158，正面到 y=38。往战场上加东西要避开这两条线。
 - 交互链路：按钮 → `Client.send_action` →（离线 `Game.send_action`，在线 socket）→ `myPlayer.set_action`
-  → 玩家线程取出交给引擎。引擎每条日志经 `Game.send_log` → `Client.recv_msg` → `add_signal`（跨线程队列信号）
+  → 玩家线程取出交给引擎（写这一条时是这样；2026-12-08 重构阶段 4c 起，本机的对局由会话驱动：`send_action` 把答案经会话的邮箱交给会话那一条线程，玩家自己的线程在 4e 删除，见 [`STAGE4_SESSION.md`](STAGE4_SESSION.md)）。
+  引擎每条日志经 `Game.send_log` → `Client.recv_msg` → `add_signal`（跨线程队列信号）
   → `add_log` → `update(state)`，每条日志全量刷新一次界面。
 - 节奏：`BattleLog.add` 每条日志 `sleep(self.latency)`，默认 0.2 秒；回放固定 450ms 一帧（`_replay_step`）。
   `BattleLog.set_latency` 没有任何调用方。

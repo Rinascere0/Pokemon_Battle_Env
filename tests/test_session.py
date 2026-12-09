@@ -9,29 +9,33 @@ that animate the battle take them, the animations of the assets.
 
 What is checked here:
 
-* the threaded game is the counterpart (``tools/equivalence.play_sessioned`` plays a game by the session as
-  ``tools/equivalence.play_threaded`` plays it by ``Game.mainloop``): the fixed scenarios and the nine samples of what
-  the clients are sent, plain and animated, give the same messages seat by seat, the same points and the same end
-  when the answers arrive in the order the record has; answers in the order of the request give the game ``BattleEnv``
-  plays;
+* what the threaded game played is the counterpart (its record, ``tests/equivalence_threaded_game.json.gz``: batch 4e
+  of the refactor deleted the game itself; ``tools/equivalence.play_sessioned`` plays a game by the session): the
+  fixed scenarios and the nine samples of what the clients are sent, plain and animated, give the same messages seat
+  by seat, the same points and the same end when the answers arrive in the order the record has; answers in the order
+  of the request give the game ``BattleEnv`` plays;
 * the order of the answers is the engine's: they reach ``Battle.step`` as they arrive, and with equal speed that
   decides who moves first (the reproduction of PENDING_ISSUES 157);
 * an answer counts for the request it names: a late one, a second one, one given before the ask are neither taken nor
   kept; both seats are told before the session waits; what one seat answered is in nothing the other is told;
-* a surrender at every kind of request, and between two rounds as the threaded game has it;
+* a surrender at every kind of request, and between two rounds as the threaded game had it;
+* a game a server has (``between_events``, batch 4d): looked at between two events of a step too -- a give-up lands
+  between two lines with the End right after it, and what is handed in while its line is told is not seen to a second
+  time; without it nothing is looked at until the step returns;
 * ``cancel()``: whoever waits is woken, a decision a computer is making is finished first, the end is wound up once;
 * an exception of the engine: a crash, its traceback on stderr, the subscribers told once;
 * an answer a seat cannot hand in: the game is aborted and not counted -- a person's and a computer's;
-* games in a row are counted as the threaded game counts them;
+* games in a row are counted as the threaded game counted them;
 * a computer's seat is asked as its thread asked it; two computers decide in the order the request names them;
 * the battles on this machine are played by the session since batch 4c (``session.match.play``): started as the window
   and the page start one, what the person is told is what the tool's records say a client is sent; closing it
   (``Game.shutdown_and_join``) cancels it -- before the teams, at an ask, while a computer decides -- and the person
-  is told it is over once; a game ended from outside in the step that decided it is counted by neither driver;
-* the differences batch 4c declares, each with the threaded game as it was beside it: the person is told when the
-  engine raises where the thread of the battle died and told nothing; a second answer to one ask counts for nothing
-  where the threaded game kept the last; a surrender while a switch inside the turn is waited for ends the battle
-  at once where the threaded game went on (the order of two computers' answers is above, ``ComputerSeats``);
+  is told it is over once; a game ended from outside in the step that decided it is not counted;
+* the differences batch 4c declares (the threaded game as it was is described, no longer run beside them: batch 4e
+  deleted it): the person is told when the engine raises where the thread of the battle died and told nothing; a
+  second answer to one ask counts for nothing where the threaded game kept the last; a surrender while a switch
+  inside the turn is waited for ends the battle at once where the threaded game went on (the order of two
+  computers' answers is above, ``ComputerSeats``);
 * the terminal's games are played on the calling thread and their record printed; the tier of a game is dealt as it
   always was, with no draw before a game whose tier is named.
 """
@@ -174,12 +178,14 @@ class OnAShell(unittest.TestCase):
     team sheets ``seats`` (or whatever makers ``seats`` hold), persons to the session unless ``agents`` says else."""
 
     def play(self, seats=(BREAKER, FODDER), how=(None, None), agents=None, animated=False, server=None, thread=False,
-             games=1, limit=120):
+             games=1, limit=120, between=False, told=None):
         """``how[seat]`` makes the client of that seat: ``None`` answers at once with the first move, ``'silent'`` is
         told and answers nothing, a dictionary is what ``AtOnce`` takes.  The session always runs on a thread of its
         own and is stopped when the test ends (a game that waits for an answer that never comes is a failure, not a
         hang).  Without ``thread`` the game is over when this returns: it must end within ``limit`` seconds; with
-        ``thread`` this returns at once, the game on.  Returns ``(session, clients, sink)``."""
+        ``thread`` this returns at once, the game on.  ``between`` is the session's ``between_events`` (a server's
+        game); ``told(session, line)`` is called on the thread of the session as the game hands a line of the log to
+        the seats.  Returns ``(session, clients, sink)``."""
         makers = [G.scripted(seat) if isinstance(seat, str) else seat for seat in seats]
         game, players, sink = G.game_of(makers, server)
         if agents is None:
@@ -188,7 +194,7 @@ class OnAShell(unittest.TestCase):
             adapters = [Computer(players[0]), Person()]
         else:
             adapters = [Computer(players[0]), Computer(players[1])]
-        session = Session(game, adapters, games=games)
+        session = Session(game, adapters, games=games, between_events=between)
         self.session, self.game, self.players, self.sink = session, game, players, sink
         self.clients = []
         for seat in (0, 1):
@@ -198,6 +204,13 @@ class OnAShell(unittest.TestCase):
         self.ends = [[], []]
         for seat in (0, 1):
             session.subscribe(self.clients[seat].hear, seat=seat, ended=self.ends[seat].append)
+        if told is not None:
+            send = game.send_log
+
+            def send_log(line):
+                send(line)
+                told(session, line)
+            game.send_log = send_log
         if animated:
             G.animated(game)
         quiet = open(os.devnull, 'w')                    # the engine prints a lot: not into the test's output
@@ -239,15 +252,18 @@ _PLAYS = []
 
 def plays():
     """``{scenario: (job, record, threaded, mine)}``: the decided scenarios, each recorded through ``BattleEnv``, played
-    by the threaded game and by the session with the answers in the order the record has -- once for the whole run."""
+    by the session with the answers in the order the record has; ``threaded`` is what the threaded game played each of
+    them to -- its record (``E.threaded_record``), made before batch 4e of the refactor deleted it -- once for the
+    whole run."""
     if not _PLAYS:
+        recorded = E.threaded_record()['scenarios']
         out = {}
         for name in DECIDED_SCENARIOS:
             spec = SCENARIOS[name]
             job = E.job_of(spec['seats'], tuple(spec['presets']), spec['seed'], spec.get('samples'))
             played = G.quiet(E.play_env, job, spec.get('mode', 'engine'))
             record = {'points': played['points'], 'trace': played['trace'], 'final': played['final']}
-            out[name] = (job, record, G.quiet(E.play_threaded, record, job), G.quiet(G.play_sessioned, [(record, job)]))
+            out[name] = (job, record, recorded[name], G.quiet(G.play_sessioned, [(record, job)]))
         _PLAYS.append(out)
     return _PLAYS[0]
 
@@ -256,20 +272,22 @@ _SAMPLES = []
 
 
 def samples():
-    """``(spec, jobs, threaded)``: the nine samples and what the threaded game plays each of them to, once for the run."""
+    """``(spec, jobs, threaded)``: the nine samples and what the threaded game played each of them to (its record,
+    ``E.threaded_record``), once for the run."""
     if not _SAMPLES:
         spec, jobs = E._ui_spec(os.path.join(HERE, 'equivalence_ui_samples.json'),
                                 os.path.join(HERE, 'equivalence_scenarios.json'))
-        threaded = dict((sample['name'], G.quiet(E.play_ui_sample, sample, jobs, sessioned=False)) for sample in spec)
-        _SAMPLES.append((spec, jobs, threaded))
+        _SAMPLES.append((spec, jobs, E.threaded_record()['samples']))
     return _SAMPLES[0]
 
 
 class TheThreadedGameIsTheCounterpart(unittest.TestCase):
-    """``Game.mainloop`` still drives every client's game: it is what the session is held to."""
+    """The threaded game (``Game.mainloop``) is what the session is held to.  Batch 4e of the refactor deleted it: what
+    it played is kept in ``tests/equivalence_threaded_game.json.gz`` (``E.threaded_record``), and the session is held
+    to that."""
 
     def test_the_fixed_scenarios_are_the_threaded_game_message_for_message(self):
-        """The scenarios ``tests/test_engine_turn.py`` holds the threaded game to the kernel with, each played by the
+        """The scenarios ``tests/test_engine_turn.py`` holds the session's game to the kernel with, each played by the
         session with its answers arriving as the record has them: every message of every seat, what each seat did, how
         the server is told it ended -- the same as the threaded game's; the points the same too."""
         compared = 0
@@ -295,10 +313,10 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
                              ('decided', record['final']['winner'], record['final']['rounds']), name)
 
     def test_the_nine_samples_are_the_threaded_game_message_for_message(self):
-        # the threaded game plays the samples with ``sessioned=False``: ``play_ui_sample`` itself plays by the session
         """What the clients are sent, sample by sample (``tests/equivalence_ui_samples.json``: the opening, moves, Mega
         and Z, a switch inside the turn, both sides replacing, giving up, a rematch, a client that comes back): the
-        stream of each seat, the games and all that was recorded in full are the threaded game's."""
+        stream of each seat and the games are the threaded game's, and the games the session played in full are the
+        record's, point by point."""
         spec, jobs, threaded = samples()
         self.assertEqual(len(spec), 9)
         for sample in spec:
@@ -306,22 +324,26 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
             mine = G.quiet(G.play_sample, sample, jobs)
             self.assertEqual(mine['streams'], threaded[where]['streams'], where)
             self.assertEqual(mine['games'], threaded[where]['games'], where)
-            self.assertEqual(mine['live'], threaded[where]['live'], where)
+            self.assertEqual(len(mine['live']), len(threaded[where]['games']), where)
+            for want, got in zip(threaded[where]['games'], mine['live']):
+                self.assertIsNone(E.compare_game(want, got), where)
 
     @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
     def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
         """The same with seats that animate the battle (a beat a message), a scenario too -- and the same again."""
         spec, jobs, _ = samples()
+        animated = E.threaded_record()['samples_animated']
         for sample in spec:
             where = sample['name']
-            threaded = G.quiet(E.play_ui_sample, sample, jobs, True, sessioned=False)
             mine = G.quiet(G.play_sample, sample, jobs, animate=True)
-            self.assertEqual(mine['streams'], threaded['streams'], where)
-            self.assertEqual(mine['live'], threaded['live'], where)
+            self.assertEqual(mine['streams'], animated[where]['streams'], where)
+            self.assertEqual(len(mine['live']), len(animated[where]['games']), where)
+            for want, got in zip(animated[where]['games'], mine['live']):
+                self.assertIsNone(E.compare_game(want, got), where)
             beats = [event for event in mine['streams'][0] if event[0] == 'msg' and 'beat' in event[1]]
             self.assertTrue(beats, where)
         job, record, _, _ = plays()['u_turn']
-        threaded = G.quiet(E.play_threaded, record, job, animate=True)
+        threaded = E.threaded_record()['animated']['u_turn']
         mine = G.quiet(G.play_sessioned, [(record, job)], animate=True)
         again = G.quiet(G.play_sessioned, [(record, job)], animate=True)
         self.assertEqual(mine['messages'], threaded['messages'])
@@ -350,7 +372,8 @@ class TheOrderOfTheAnswers(unittest.TestCase):
 
     def test_the_answers_reach_the_engine_in_the_order_they_arrive(self):
         """Seat 1 answers first (its answer is handed in first): that is the order ``Battle.step`` is given the answers
-        of the lead request and of the first turn in.  As ``Game._asked`` handed them to the flow."""
+        of the lead request and of the first turn in.  As the threaded game's ``_asked`` handed them to the flow
+        (until batch 4e of the refactor deleted it)."""
         handed, battle = [], session_mod.Battle
 
         class Recording(battle):
@@ -400,8 +423,8 @@ class WhichRequestAnAnswerCountsFor(OnAShell):
 
     def test_an_answer_given_before_the_ask_is_not_kept_for_that_ask(self):
         """Asked for its lead, the client of seat 1 hands in a move "for the ask to come" with that ask's number: it is
-        not taken, and when the ask comes the seat is asked all the same (today ``myPlayer`` keeps an action set before
-        the ask, PENDING_ISSUES 95)."""
+        not taken, and when the ask comes the seat is asked all the same (what a server's seat keeps so is
+        ``Unnumbered``, PENDING_ISSUES 95; the thread of a ``myPlayer`` kept it until batch 4e of the refactor)."""
         asked, early = threading.Event(), []
 
         def lead_only(client, sign):
@@ -476,9 +499,9 @@ class GivingUp(OnAShell):
     def test_a_seat_may_give_up_at_every_kind_of_request(self):
         """Seat 1 gives the battle up while seat 0 is asked for its lead, for a move, for a switch inside the turn, and
         while seat 1 itself is asked for a replacement: the line of the surrender, then the End, to both seats; the
-        battle is seat 0's and counted so; the server is told once.  (Today a local game does not see a surrender
-        while it waits for a switch inside the turn: ``Game._switch_in_turn`` looks for none; the session ends the
-        battle at once.)"""
+        battle is seat 0's and counted so; the server is told once.  (The threaded game, until batch 4e of the refactor
+        deleted it, saw no surrender while it waited for a switch inside the turn; the session ends the battle at
+        once.)"""
         round_of = {'lead': 0, 'turn': 1, 'in_turn': 1, 'switch': 2}
         for kind in round_of:
             if kind == 'in_turn':                     # seat 0 is asked for the switch: its client has seat 1 give up
@@ -504,28 +527,12 @@ class GivingUp(OnAShell):
                 self.assertEqual(self.sink.streams[0][-3][1]['action_required'], IN_TURN)    # the ask, at once the end
             self.assert_told_it_is_over_once()
 
-    def test_a_give_up_between_two_rounds_is_what_the_threaded_game_makes_of_it(self):
-        """A client of seat 1 asks to give up the moment the step that ended a round is over: the threaded game
-        (``Game._play``) and the session make the same messages of it."""
+    def test_a_give_up_between_two_rounds_is_what_the_threaded_game_made_of_it(self):
+        """A client of seat 1 asks to give up the moment the step that ended a round is over: the messages the session
+        makes of it are the threaded game's (its record: the same experiment was played on it before batch 4e deleted
+        it)."""
         job, record, _, _ = plays()['short_game']
-        flow = main_game.TurnFlow
-
-        class Asking(flow):
-            """The flow of the threaded game, asked for the surrender from the game's own thread where a client's would."""
-            asked = False
-
-            def submit(self, actions, request_id=None):
-                out = flow.submit(self, actions, request_id)
-                if not Asking.asked and self.pending is None and not self.done and self._at is None:
-                    Asking.asked = True
-                    self.game.request_surrender(1)
-                return out
-
-        main_game.TurnFlow = Asking
-        try:
-            threaded = G.quiet(E.play_threaded, record, job)
-        finally:
-            main_game.TurnFlow = flow
+        theirs = E.threaded_record()['give_up_between_two_rounds']
         battle = session_mod.Battle
 
         class AskingBattle(battle):
@@ -540,10 +547,10 @@ class GivingUp(OnAShell):
 
         with patched(session_mod, 'Battle', AskingBattle):
             mine = G.quiet(G.play_sessioned, [(record, job)])
-        self.assertTrue(Asking.asked and AskingBattle.asked)
-        self.assertEqual(mine['streams'], threaded['streams'])
-        self.assertEqual(mine['ended'], threaded['ended'])
-        self.assertEqual(mine['outcomes'][-1][:5], (SURRENDER, 0, 1, threaded['final']['rounds'], 1))
+        self.assertTrue(AskingBattle.asked)
+        self.assertEqual(mine['streams'], theirs['streams'])
+        self.assertEqual(mine['ended'], theirs['ended'])
+        self.assertEqual(mine['outcomes'][-1][:5], (SURRENDER, 0, 1, theirs['rounds'], 1))
 
 
 # ---------------------------------------------------------------- cancelling
@@ -592,6 +599,32 @@ class Cancelling(OnAShell):
         self.assertEqual(self.players[0].asked_for, [(0, 'switch', SwitchType.End_turn)])
         self.assertEqual((self.session.win_loss, self.sink.ended), ([0, 0], None))
         self.assert_told_it_is_over_once(seats=(1,))            # the computer's seat is told nothing
+
+    def test_a_cancel_that_comes_while_a_round_is_played_is_seen_before_the_next_round_opens(self):
+        """The window closes while the engine plays a round (a game of this machine: nothing is looked at between two
+        events of a step): the cancel is seen the moment the step is over, before the next round opens -- nobody is
+        asked for that round and the line that opens it is not told.  (What the threaded game did with a game ended
+        between two rounds, until batch 4e of the refactor deleted it.)"""
+        test, battle, opened = self, session_mod.Battle, []
+
+        class Counting(battle):
+            def step(self, request_id, actions):
+                out = battle.step(self, request_id, actions)
+                if opened and self.pending is None and not self.done:
+                    test.session.cancel()           # a round was opened, and the step that ended it is over
+                return out
+
+            def next_round(self):
+                opened.append(self.flow.round)
+                return battle.next_round(self)
+
+        with patched(session_mod, 'Battle', Counting):
+            self.play()
+        self.assertEqual(opened, [1])                            # round 1 was opened; round 2 never
+        self.assertEqual((self.game.Round, self.session.outcome[:5]), (2, (CANCELLED, None, None, 2, None)))
+        self.assertEqual((self.session.win_loss, self.sink.ended), ([0, 0], None))    # the counter already names the round to come
+        self.assertFalse([ask for client in self.clients for ask in client.asks if ask[1] > 1])   # nobody was asked for round 2
+        self.assert_told_it_is_over_once()
 
 
 # ---------------------------------------------------------------- the engine raising, answers not taken
@@ -642,6 +675,150 @@ class WhenItGoesWrong(OnAShell):
         self.assert_told_it_is_over_once(seats=(1,))            # the computer's seat is told nothing
 
 
+# ---------------------------------------------------------------- looked at between two events: a server's game
+class After(object):
+    """What ``OnAShell.play`` is told (``told``): counts the lines the game hands the seats after the line ``marker``
+    and calls ``what(session)`` once, right after the ``after``-th of them (``0``: right after ``marker`` itself).
+    ``lines`` is every line as it was told, stripped; ``count`` is None until ``marker`` came."""
+
+    def __init__(self, marker, after, what):
+        self.marker, self.after, self.what = marker, after, what
+        self.count, self.lines = None, []
+
+    def __call__(self, session, line):
+        line = line.strip()
+        self.lines.append(line)
+        if self.count is None:
+            if line == self.marker:
+                self.count = 0
+                if self.after == 0:
+                    self.what(session)
+        else:
+            self.count += 1
+            if self.count == self.after:
+                self.what(session)
+
+
+class LookedAtBetweenTwoEvents(OnAShell):
+    """A game a server has on a session (``between_events``, batch 4d of the refactor): the session looks at what the
+    seats' side handed in between two events of a step too, not only where it waits.  The first turn of BREAKER
+    against FODDER tells ten lines after the line that opens it; the switch U-turn forces inside the turn is asked
+    for after the second, so the turn is two steps: two lines, then eight."""
+
+    def at(self, told, between=True):
+        """The game with ``told`` (an ``After``): ``(session, clients, sink, the lines told)``."""
+        session, clients, sink = self.play(between=between, told=told, limit=30)
+        return session, clients, sink, told.lines
+
+    def test_a_give_up_that_comes_while_a_turn_is_played_lands_between_two_events(self):
+        """Seat 1 gives the battle up the moment the fourth line of the first turn was told, while the engine plays
+        the step.  The line of the surrender comes right after that line and the End right after it, to both seats:
+        none of the six lines the step goes on to tell, and nobody is asked for anything in between.  Counted for
+        seat 0; the server is told once."""
+        session, clients, sink, lines = self.at(After('Round 1', 4, lambda session: session.surrender(1)))
+        self.assertEqual((len(lines) - lines.index('Round 1') - 1, lines[-1]), (5, 'BJK surrendered!'))
+        self.assertEqual(session.outcome[:5], (SURRENDER, 0, 1, 1, 1))
+        self.assertEqual((session.win_loss, sink.ended['win_loss']), ([1, 0], [1, 0]))
+        self.assertTrue(sink.ended['log'].endswith('BJK surrendered!\n'))
+        self.assertEqual((clients[0].asks[-1], clients[1].asks[-1]), ((IN_TURN, 1), (MOVE, 1)))    # nothing asked since
+        for uid in (0, 1):
+            self.assertEqual([(e[1]['log'].strip(), e[1]['action_required']) for e in sink.streams[uid][-4:]],
+                             [(lines[-3], None), (lines[-2], None), ('BJK surrendered!', None), ('', Signal.End)], uid)
+        self.assertEqual((sink.streams[0][-5][1]['log'], sink.streams[0][-5][1]['action_required']), ('', IN_TURN))
+        self.assert_told_it_is_over_once()
+
+    def test_a_give_up_right_after_a_round_opens_is_seen_before_that_round_asks(self):
+        """Seat 1 gives the battle up the moment the line that opens the second round was told: the surrender comes
+        right after it, the moves of that round are not asked for, and the session ends there."""
+        session, clients, sink, lines = self.at(After('Round 2', 0, lambda session: session.surrender(1)))
+        self.assertEqual(lines[-2:], ['Round 2', 'BJK surrendered!'])
+        self.assertEqual(session.outcome[:5], (SURRENDER, 0, 1, 2, 1))
+        self.assertEqual((session.win_loss, sink.ended['win_loss']), ([1, 0], [1, 0]))
+        self.assertEqual((clients[0].asks[-1], clients[1].asks[-1]), ((IN_TURN, 1), (MOVE, 1)))    # not the second round
+        for uid in (0, 1):
+            self.assertEqual([(e[1]['log'].strip(), e[1]['action_required']) for e in sink.streams[uid][-3:]],
+                             [('Round 2', None), ('BJK surrendered!', None), ('', Signal.End)], uid)
+        self.assert_told_it_is_over_once()
+
+    def test_without_between_events_nothing_is_looked_at_until_the_step_returns(self):
+        """The same moment on a game of this machine (no ``between_events``, as batch 4c plays it): nothing is looked
+        at from the moment the answers are handed to the step until it returns -- all ten lines of the turn are told,
+        then the surrender and the End."""
+        session, clients, sink, lines = self.at(After('Round 1', 4, lambda session: session.surrender(1)), between=False)
+        self.assertIsNone(self.game.between_events)
+        self.assertEqual((len(lines[lines.index('Round 1') + 1:-1]), lines[-1]), (10, 'BJK surrendered!'))
+        self.assertEqual(session.outcome[:5], (SURRENDER, 0, 1, 2, 1))
+        for uid in (0, 1):
+            self.assertEqual([(e[1]['log'].strip(), e[1]['action_required']) for e in sink.streams[uid][-2:]],
+                             [('BJK surrendered!', None), ('', Signal.End)], uid)
+        self.assert_told_it_is_over_once()
+
+    def test_a_cancel_that_comes_while_the_line_of_a_surrender_is_told_leaves_that_end(self):
+        """Seat 1 gives the battle up after the fourth line of the first turn, and while the line of that surrender is
+        being told -- a server's pause there is 0.2 s -- the game is ended from outside and the session cancelled, as
+        a seat taken out does it.  The surrender's end stands: the win is counted once, the server is told once, and
+        the session keeps one outcome -- what was handed in meanwhile is not seen to a second time."""
+        asked, after = [], After('Round 1', 4, lambda session: session.surrender(1))
+
+        def told(session, line):
+            after(session, line)
+            if line.strip().endswith('surrendered!'):
+                asked.append((session.game.force_end(), session.cancel()))   # from within the line's own telling
+        self.play(between=True, told=told, limit=30)
+        self.assertEqual(asked, [(None, True)])
+        self.assertEqual(self.session.outcomes, [self.session.outcome])
+        self.assertEqual(self.session.outcome[:5], (SURRENDER, 0, 1, 1, 1))
+        self.assertEqual((self.session.win_loss, self.sink.ended['win_loss']), ([1, 0], [1, 0]))
+        self.assertTrue(self.sink.ended['log'].endswith('BJK surrendered!\n'))
+        for uid in (0, 1):                         # the End of the outside end and the battle's own: as the threaded game told it
+            self.assertEqual([(e[1]['log'], e[1]['action_required']) for e in self.sink.streams[uid][-3:]],
+                             [('BJK surrendered!', None), ('', Signal.End), ('', Signal.End)], uid)
+
+    def test_the_engine_raising_after_a_give_up_between_two_events_leaves_that_end(self):
+        """Seat 1 gives the battle up the moment the first line of the first turn was told, and the surrender is seen
+        to between that line and the next; the engine raises in the damage of that very move, after it.  The game
+        stays what it was wound up as between the two events -- a surrender, counted for seat 0, the End told
+        there --: one outcome, and the traceback on stderr."""
+        error, given = RuntimeError('the engine broke after the surrender'), []
+        calc_dmg = utils_mod.Utils.calc_dmg
+
+        def broken(utils, *args, **kwargs):
+            if given:
+                raise error
+            return calc_dmg(utils, *args, **kwargs)
+
+        def told(session, line):
+            after(session, line)
+            if line.strip().endswith('surrendered!'):
+                given.append(True)
+        after = After('Round 1', 1, lambda session: session.surrender(1))
+        said = io.StringIO()
+        with patched(utils_mod.Utils, 'calc_dmg', broken), contextlib.redirect_stderr(said):
+            self.play(between=True, told=told, limit=30)
+        self.assertEqual((given, self.session.outcomes == [self.session.outcome]), ([True], True))
+        self.assertEqual(self.session.outcome[:5], (SURRENDER, 0, 1, 1, 1))
+        self.assertEqual((self.session.win_loss, self.sink.ended['win_loss']), ([1, 0], [1, 0]))
+        self.assertIn('RuntimeError: the engine broke after the surrender', said.getvalue())
+        self.assert_told_it_is_over_once()
+
+    def test_a_cancel_between_two_events_ends_the_game_there_and_the_session_with_the_step(self):
+        """``cancel()`` the moment the fourth line of the first turn was told, as a seat taken out asks for it: the
+        game is wound up as cancelled there -- the End told to both seats, nothing counted, the server not told --;
+        and when the step is played out the session is over: nothing more is told, nobody is asked for anything."""
+        session, clients, sink, lines = self.at(After('Round 1', 4, lambda session: session.cancel()))
+        self.assertEqual(session.outcomes, [session.outcome])             # wound up once, where the cancel was seen
+        self.assertEqual(session.outcome[:5], (CANCELLED, None, None, 1, None))
+        self.assertEqual((session.win_loss, sink.ended, session.running), ([0, 0], None, False))
+        self.assertEqual((clients[0].asks[-1], clients[1].asks[-1]), ((IN_TURN, 1), (MOVE, 1)))
+        opened = lines.index('Round 1')
+        self.assertEqual(len(lines[opened + 1:]), 10)                        # the step was played out; nothing more told
+        for uid in (0, 1):
+            self.assertEqual([(e[1]['log'].strip(), e[1]['action_required']) for e in sink.streams[uid][-3:]],
+                             [(lines[opened + 3], None), (lines[opened + 4], None), ('', Signal.End)], uid)
+        self.assertEqual((sink.streams[0][-4][1]['log'], sink.streams[0][-4][1]['action_required']), ('', IN_TURN))
+        self.assert_told_it_is_over_once()
+
+
 # ---------------------------------------------------------------- several games
 class Counting(E._MessageSink):
     """The game's server, keeping every ``game_end``: ``(the record it was told, the log of the game)``."""
@@ -669,10 +846,10 @@ def narratives(messages):
 
 class SeveralGames(unittest.TestCase):
 
-    def test_games_in_a_row_are_counted_as_the_threaded_game_counts_them(self):
-        """Three scenarios on one session, the seats the same: what the seats are told and asked in every game is the
-        threaded game's; the record is the sum of what the threaded game counts for each; the server is told after
-        every game; the seats are told the End once, at the end."""
+    def test_games_in_a_row_are_counted_as_the_threaded_game_counted_them(self):
+        """Three scenarios on one session, the seats the same: what the seats are told and asked in every game is
+        what the threaded game's was (batch 4e of the refactor deleted it); the record is the sum of what it counted
+        for each; the server is told after every game; the seats are told the End once, at the end."""
         played = [plays()[name] for name in ('short_game', 'u_turn', 'hazard_faint')]
         server = Counting()
         mine = G.quiet(G.play_sessioned, [(record, job) for job, record, _, _ in played], server=server)
@@ -687,7 +864,7 @@ class SeveralGames(unittest.TestCase):
                           for _, _, t, _ in played])
         self.assertEqual(narratives(mine['messages']), [narratives(t['messages'])[0] for _, _, t, _ in played])
         # The first game is the threaded game's point for point.  A later one differs in one thing: the round its
-        # first ask carries is the one the game before ended in -- ``Game.mainloop`` does not zero ``Round`` between
+        # first ask carries is the one the game before ended in -- the threaded game did not zero ``Round`` between
         # its games (PENDING_ISSUES 158); the session keeps to that.
         self.assertIsNone(E.compare_game(played[0][2], mine['games'][0]))
         for (_, _, threaded, _), game, (_, _, before, _) in zip(played[1:], mine['games'][1:], played):
@@ -704,7 +881,8 @@ class ComputerSeats(OnAShell):
 
     def test_a_computer_is_asked_as_its_thread_asked_it(self):
         """The leads and the replacements with ``SwitchType.End_turn``, the moves through ``gen_valid_action``, a
-        switch inside the turn with ``SwitchType.In_turn`` -- what ``Player.mainloop`` asked a woken player for."""
+        switch inside the turn with ``SwitchType.In_turn`` -- what the player's own thread asked it for (until
+        batch 4e of the refactor deleted the threads)."""
         self.play(seats=(lambda sink: Fixed(BREAKER), FODDER), agents='computer')
         self.assertEqual(self.players[0].asked_for[:5], [
             (0, 'switch', SwitchType.End_turn), (1, 'action'), (1, 'switch', SwitchType.In_turn),
@@ -848,12 +1026,6 @@ def first_move(player):
             return {'type': ActionType.Common, 'item': 0}
         return {'type': ActionType.Switch, 'item': Fixed.switch_to(player)}
     return action
-
-
-def what_a_click_did(game, number, action):
-    """A click on the threaded game: what ``Client.send_action`` does there."""
-    game.send_action(number, action)
-    return True
 
 
 class Book(object):
@@ -1027,10 +1199,11 @@ class LocalGames(unittest.TestCase):
         self.assertEqual((session.outcomes, session.win_loss, session.running), ([(CANCELLED, None, None, 0, None, None)], [0, 0], False))
         self.assertEqual((signals_of(self.seats[0]), signals_of(self.seats[1])), ([], []))
 
-    def test_a_game_ended_from_outside_in_the_step_that_decided_it_is_counted_by_neither(self):
+    def test_a_game_ended_from_outside_in_the_step_that_decided_it_is_not_counted(self):
         """The window closes just as the last blow lands -- ``Game.force_end`` from another thread while the step that
-        ends the battle is played: nothing is counted and the server is not told.  ``Game.mainloop`` always did so; so
-        does the session, with the look it takes right after a step (batch 4b).
+        ends the battle is played: nothing is counted and the server is not told.  The threaded game always did so
+        (until batch 4e of the refactor deleted it); so does the session, with the look it takes right after a step
+        (batch 4b).
 
         Since batch 4c the session looks once more right before it counts a decided game, for a window that closes in
         the moment between those two looks.  No test holds that second look: the session reads that the battle is
@@ -1050,18 +1223,6 @@ class LocalGames(unittest.TestCase):
         with patched(session_mod, 'Battle', Closing):
             mine = G.quiet(G.play_sessioned, [(record, job)])
         self.assertEqual(([outcome.kind for outcome in mine['outcomes']], mine['win_loss'], mine['ended']), ([CANCELLED], [0, 0], None))
-        flow = main_game.TurnFlow
-
-        class ClosingFlow(flow):
-            def submit(self, actions, request_id=None):
-                out = flow.submit(self, actions, request_id)
-                if self.done:
-                    self.game.force_end()
-                return out
-
-        with patched(main_game, 'TurnFlow', ClosingFlow):
-            theirs = G.quiet(E.play_threaded, record, job)
-        self.assertEqual((theirs['ended'], [theirs['streams'][uid][-1][1]['action_required'] for uid in (0, 1)]), (None, [Signal.End] * 2))
 
     def test_what_the_person_is_told_is_what_the_tool_says_a_client_is_sent(self):
         """The computer plays a record and the person answers from the record through ``Person.answer``: the battle is the
@@ -1126,12 +1287,13 @@ class LocalGames(unittest.TestCase):
             match.play(game, ended=[None])                # ``ended`` names a seat each, or is one callable
         self.assertEqual((game.session, len(game.client), game.mode), (None, 3, OFFLINE))
 
-    # ---- the differences batch 4c declares, each with the threaded game as it was
-    def test_the_engine_raising_tells_the_person_it_is_over_where_the_threaded_game_told_it_nothing(self):
-        """The engine raises in the second round.  On the session: the traceback is on stderr, the battle is a crash that
-        keeps the error, the person is told the End once -- with no loser -- and nothing after it, nothing is counted.
-        On the threaded game the thread of the battle died there and the person was told nothing, so a window waited
-        for ever (PENDING_ISSUES 73): the difference batch 4c declares."""
+    # ---- the differences batch 4c declares.  Each had the threaded game as it was played beside it; batch 4e of
+    # the refactor (2026-12-09) deleted that game, so what it did is said here, and the session's half is what runs
+    def test_the_engine_raising_tells_the_person_it_is_over_once_and_nothing_is_counted(self):
+        """The engine raises in the second round: the traceback is on stderr, the battle is a crash that keeps the
+        error, the person is told the End once -- with no loser -- and nothing after it, nothing is counted.  On the
+        threaded game the thread of the battle died there and the person was told nothing, so a window waited for
+        ever (PENDING_ISSUES 73): the difference batch 4c declares."""
         def dying(base):
             class Dying(base):
                 def send_log(self, log):
@@ -1144,30 +1306,20 @@ class LocalGames(unittest.TestCase):
         with contextlib.redirect_stderr(said):
             game = self.make(game_class=dying(main_game.Game))
             session = self.play()
-            seat = self.seats[1]                     # (the second game below gives the test other seats)
+            seat = self.seats[1]
             Clicker(lambda: session, seat, 1, first_move(game.players[1])).start()
             self.assertTrue(session.join(60), 'the battle did not reach the second round')
-            old = self.make(game_class=dying(main_game.Game))
-            seats = self.clients(old)
-            old.start()
-            Clicker(lambda: old, seats[1], 1, first_move(old.players[1]), answer=what_a_click_did,
-                    over=lambda session: not old.thread.is_alive()).start()
-            old.thread.join(60)
-        self.addCleanup(old.shutdown_and_join, 30)
         self.assertIn('RuntimeError: the engine failed', said.getvalue())
         self.assertEqual((session.outcome.kind, type(session.outcome.error).__name__, str(session.outcome.error), session.outcome.error is None,
                          session.win_loss, game.end, session.running), (CRASH, 'RuntimeError', 'the engine failed', False, [0, 0], True, False))
         self.assertEqual([(message['log'], message['state']['loser']) for message in ends_of(seat)], [('', None)])
         self.assertEqual(signals_of(seat)[-1], Signal.End)
-        self.assertEqual((old.thread.is_alive(), old.end, Signal.End in signals_of(seats[1])), (False, False, False))
-        old.shutdown_and_join(10)
-        self.assertEqual((old.end, signals_of(seats[1])[-1]), (True, Signal.End))
 
-    def test_a_second_answer_to_one_ask_counts_for_nothing_where_the_threaded_game_kept_the_last(self):
-        """Two persons are asked for the lead, and seat 1 answers twice before seat 0 does.  On the session the first
-        answer is its lead and the second is not taken.  On the threaded game the last answer a seat handed in was kept
-        (``Game.append_move``): its lead is the second -- the difference batch 4c declares.  (A window's buttons lock
-        after one click, so a person could not hand in two; the game did not refuse the second.)"""
+    def test_a_second_answer_to_one_ask_counts_for_nothing(self):
+        """Two persons are asked for the lead, and seat 1 answers twice before seat 0 does: the first answer is its
+        lead and the second is not taken.  On the threaded game the last answer a seat handed in was kept
+        (``Game.append_move``): its lead was the second -- the difference batch 4c declares.  (A window's buttons
+        lock after one click, so a person could not hand in two; the game did not refuse the second.)"""
         first, second, other = [{'type': ActionType.Switch, 'item': place} for place in (1, 2, 1)]
         both = [[LEAD_OR_SWITCH], [LEAD_OR_SWITCH]]       # what each seat was sent so far ends with the ask
 
@@ -1181,17 +1333,6 @@ class LocalGames(unittest.TestCase):
                          (True, False, True))
         self.assertTrue(wait_for(lambda: leads_are_in(game, self.seats)))
         self.assertEqual((game.players[0].pivot, game.players[1].pivot), (1, 1))
-
-        old = self.make(mode='2p', persons=(0, 1))
-        seats = self.clients(old)
-        old.start()
-        self.addCleanup(old.shutdown_and_join, 30)
-        self.assertTrue(wait_for(lambda: [signals_of(seat)[-1:] for seat in seats] == both))
-        old.send(1, dict(first))                          # what a player's thread hands in (``Game.send``)
-        old.send(1, dict(second))
-        old.send(0, dict(other))
-        self.assertTrue(wait_for(lambda: leads_are_in(old, seats)))
-        self.assertEqual((old.players[0].pivot, old.players[1].pivot), (1, 2))
 
     def test_a_surrender_while_a_switch_inside_the_turn_is_waited_for_ends_the_battle_at_once(self):
         """Seat 1 is asked for the switch inside the turn and the other side clicks Forfeit.  The session ends the battle
@@ -1215,18 +1356,6 @@ class LocalGames(unittest.TestCase):
         seat = seen[0]
         self.assertEqual((mine['outcomes'][-1], mine['win_loss'], from_ask_to_surrender(mine['streams'][seat])),
                          ((SURRENDER, seat, 1 - seat, 1, 1 - seat, None), [0, 1] if seat == 1 else [1, 0], 1))
-        real = main_game.Game._switch_in_turn
-
-        def surrender_too(game, pid):
-            if len(seen) == 1:                            # asked for the switch: the other side clicks Forfeit
-                seen.append(pid)
-                game.request_surrender(1 - pid)
-            return real(game, pid)
-
-        with patched(main_game.Game, '_switch_in_turn', surrender_too):
-            theirs = G.quiet(E.play_threaded, record, job)
-        self.assertEqual((seen, theirs['ended']['win_loss']), ([seat, seat], mine['win_loss']))
-        self.assertGreater(from_ask_to_surrender(theirs['streams'][seat]), 1)     # the switch was handed in and played
 
 
 # ---------------------------------------------------------------- the terminal, and the tier of a game

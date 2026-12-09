@@ -79,7 +79,7 @@ def _freeze(x):
 def _live_state(game):
     """Everything of the real battle the AI may only read: field, players, teams, round."""
     g = game.g
-    out = [_freeze(g.env.__dict__), (g.Round, len(g.moves))]
+    out = [_freeze(g.env.__dict__), g.Round]
     for player in g.players:
         out.append((player.pivot, tuple(player.alive), tuple(player.mega),
                     tuple(id(p) for p in player.pkms), _freeze(tuple(p.__dict__ for p in player.pkms))))

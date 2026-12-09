@@ -1,6 +1,6 @@
 {
   "format": "pbe-equivalence-ui",
-  "what": "The fixed samples of what the clients of a battle are sent (docs/plans/EQUIVALENCE_TOOL.md, section 5). Each game is a scenario of equivalence_scenarios.json, played by the threaded game (Game.mainloop) with the actions BattleEnv took; the games of one sample follow each other on the same seats, as after a rematch. 'give_up' is [side, round]: that side gives up at its first move of that round. 'again' is a client that loses its line after its third ask, before it answered ('asked') or after ('answered'), and is given that ask again when it comes back. 'shows' is what tests/test_equivalence.py reads back from the sample.",
+  "what": "The fixed samples of what the clients of a battle are sent (docs/plans/EQUIVALENCE_TOOL.md, section 5). Each game is a scenario of equivalence_scenarios.json, played by the game of this machine with the actions BattleEnv took (driven by the session since batch 4c of the refactor, 2026-12-08; until then by the threaded game, Game.mainloop); the games of one sample follow each other on the same seats, as after a rematch. 'give_up' is [side, round]: that side gives up at its first move of that round. 'again' is a client that loses its line after its third ask, before it answered ('asked') or after ('answered'), and is given that ask again when it comes back. 'shows' is what tests/test_equivalence.py reads back from the sample.",
   "features": {
     "lead_asked": "a client is asked for its lead",
     "move_asked": "a client is asked for a move",

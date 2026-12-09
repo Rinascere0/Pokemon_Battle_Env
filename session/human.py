@@ -7,9 +7,11 @@ battle up, a cancel -- and the session reads it on its own, in the order it arri
 An answer counts for the request it names and for nothing else.  A person's client hands the number of the ask it is
 answering in with the click (``Person.asked`` when the seat is told), so a late answer (to the ask before), a second
 answer to one ask, and a click while the seat is asked for nothing are neither taken nor kept for the next ask.  The
-window of a game that still runs ``Game.mainloop`` keeps an action set before the ask for the next ask
-(``myPlayer._wait_for_action``, PENDING_ISSUES 95: a server's online games until batch 4d of the refactor; the battles
-on this machine hand their answers in here since batch 4c).
+window of the threaded game (until batch 4e of the refactor deleted it) kept an action set before the ask for
+the next ask (PENDING_ISSUES 95); the battles on this machine hand their answers in here since
+batch 4c of the refactor.  A server's clients cannot name the ask they answer until the protocol carries the number
+(batch 4g), so their seats are ``Unnumbered``: an answer counts for the request the seat is asked now, and one that
+comes early or twice is kept for the next ask, as the window's was.
 """
 import collections
 import threading
@@ -135,3 +137,43 @@ class Person(object):
 
     def __repr__(self):
         return 'Person(seat %r)' % (self.seat,)
+
+
+class Unnumbered(Person):
+    """A person's seat whose answers carry no number: a server's clients, until the online protocol carries the number
+    of the ask in an answer (batch 4g of the refactor).  An answer counts for the request the seat is asked now.  One
+    that comes while the seat is asked for nothing, or a second one to a request, is kept for its next ask and handed
+    in then (``hand_in_kept``): the last one kept wins, as ``myPlayer.action`` kept what the window wrote while the
+    player's own thread waited for it (until batch 4e of the refactor deleted it; PENDING_ISSUES 95).
+
+    ``answer`` is called from the thread that reads the clients and ``hand_in_kept`` from the session's: what is kept
+    is under a lock.  ``kept`` is what a client wrote before the seat had a session (its opponent was waited for).
+    """
+
+    def __init__(self, kept=None):
+        Person.__init__(self)
+        self._lock = threading.Lock()
+        self._kept = None if kept is None else dict(kept)
+
+    def answer(self, action):
+        """Hand ``action`` in for the request the seat is asked now: True when it was taken.  False when the seat is
+        asked for nothing or answered already -- it is kept for the next ask then."""
+        if Person.answer(self, action):
+            return True
+        self.keep(action)
+        return False
+
+    def keep(self, action):
+        """Keep ``action`` (a copy) for the seat's next ask, whatever was kept before."""
+        with self._lock:
+            self._kept = dict(action)
+
+    def hand_in_kept(self):
+        """The seat's client was sent its request: what was kept is handed in for it.  True when something was kept
+        and the session took it."""
+        with self._lock:
+            action, self._kept = self._kept, None
+        return action is not None and Person.answer(self, action)
+
+    def __repr__(self):
+        return 'Unnumbered(seat %r)' % (self.seat,)
