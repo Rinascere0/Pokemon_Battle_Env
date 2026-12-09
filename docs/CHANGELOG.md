@@ -8,6 +8,26 @@
 
 ## 2026-12-09
 
+### #87 — Stage 4, batch 4f-1: the styles and the formatting functions move out of the window
+
+**重构阶段 4 的第六批（4f-1，展示器 4f 的前一半）。** 对战窗口 `main/client_ui.py` 里两半和窗口本身无关的代码原样搬到两个新模块，逻辑一行不改：从状态算文字的纯函数和它们的表搬到 `ui/format.py`，这个模块不导入 PyQt5，是 `web/format.js` 的 Python 原件；样式函数和主窗口的样式表搬到 `ui/styles.py`。窗口从 2,470 行到 1,805 行；窗口显示的东西、对局都没有变。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
+
+- 搬动是脚本做的，核对过：搬走的每个函数、每张表在 `main/client_ui.py` 里（`dacbee4`）和新模块里的语法树逐个相同；窗口文件里除了删掉的段、导入的 25 个名字、五处调用和删掉的两行 import 之外一个记号不变。
+- 搬到 `ui/format.py` 的（33 个名字，带着各自的注释）：`_pivot_gender_symbol`、`_pivot_field_caption_parts`、`_move_btn_text_color`；颜色 `_C_HAZARD` 到 `_C_PLAIN`、`_C_EMPTY`、`_COND_EMPTY_HTML`；表 `_STATUS_BADGES`、`_VSTATUS_NAMES`、`_VSTATUS_TURNS`、`_VSTATUS_TOLD`、`_WEATHER_NAMES`、`_PSEUDO_NAMES`、`_SIDE_NAMES`、`_PROMPT_LOOKS`；`_esc`、`_to_int`、`_plain_token`、`_timed_token`、`_TAG_GROUND`、`_NNBSP`、`_tokens_html`、`_tokens_tip`、`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`。它只导入 `html`、`engine.project.LEFT` 和 `lib.const` 的 `upper_stat`、`WeatherNames`。
+- `pkm_to_tip`：原先是 `Client_UI` 的方法（不用 `self`），现在是 `ui/format.py` 的函数，内容逐行不变、只去掉参数里的 `self`；窗口里调它的五处改成直接调函数。`Client_UI.pkm_to_tip` 没有了。
+- 搬到 `ui/styles.py` 的（14 个名字）：`_ui_font_family`、`_accent_font_stack_qss`、`_accent_font_pointsize`、`_qss_move_idle`、`_qss_move_typed`、`_qss_move_chosen`、`_qss_switch_slot`、`_QSS_HP_HIDDEN`、`_hp_track_style_active`、`_hp_pct_overlay_style`、`_field_caption_style_active`、`_field_caption_style_hidden`、`_main_window_stylesheet`、`_qss_turn_prompt`。它因为 `QFont` 导入 PyQt5，从 `ui/format.py` 取 `_move_btn_text_color` 和 `_PROMPT_LOOKS`。`_qss_move_idle` 里没用的 `ff` 原样带走（第 145 条留给 4f-2 重新数）。
+- 留在窗口里的：要 Qt 量宽度、画图的几个（名字标签的省略、换人位的两行字、条件标签、力量的图标）、战报的两条常量和 `Client_UI` 自己；类里读着 `self` 的算法留给 4f-2 的展示器。窗口只导入它还用的名字；`import html` 和 `from engine.project import LEFT` 不再有谁用，删掉。
+- 用例（全套的个数多 3 条）：原有用例从两个新模块导入搬走的函数，断言一条没动；`pkm_to_tip` 的三处调用改成调函数（两条量悬停文字的用例不再为此建一扇窗口）。`tests/test_ui_status.py` 新增 `WhereTheFormattingLivesTests`：`ui/format.py` 在 `PyQt5` 导不进来的进程里照样导入、算得出文字；窗口模块的顶层不再定义这些名字、用到的就是新模块里的同一个对象、`Client_UI` 没有 `pkm_to_tip`；`ui/styles.py` 从 `ui/format.py` 取那两个、自己不留一份。`tests/test_web_client_js.py` 的 `test_the_hover_text_of_a_pokemon` 样本里多了一只特性公开的宝可梦（变异检查指出原来的样本没有走到特性那一行），断言没动。
+- 工具和网页：`tools/ui_dump.py` 比较血条轨道样式的那一处改问 `ui.styles`；`web/format.js` 只改了头注释和 `pkmToTip` 前的注释两处（它们说原件在窗口模块里），脚本一个记号没动。
+- 行为上有意改变的：没有。
+- 没有补的：样式的值原来就没有用例逐条钉着（只有 `PkmBadges` 那一段有），这一批照旧，靠语法树的核对和两个界面的 dump。第 145 条（窗口文件里 ruff 的旧发现）这一批之后是 `main/client_ui.py` 34 条、`ui/styles.py` 3 条（搬过去的），没有新的发现；那一条按方案留到 4f-2 重新数。
+- 待修清单：第 120 条记一行（这一批第一次跑定向的模块又见了一次）。
+- 怎样确认（L3，Python 3.12.3；最后的树）：
+  - 两个界面的 dump 对 4a 的基线（`158a40f` 上录的）：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同。网页那两份是复跑确认（这一批的脚本只改了两行注释）。
+  - 全套 `python -m unittest discover -s tests -t .`：1487 个里通过 1485 个、跳过 2 个、失败 0 个、错误 0 个，565 秒；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - 冒烟 1a、1b、2a、2b、3 都过；28 份基线记录都是 0 differ、退出码 0；变异检查 6 处，6 处都有用例失败（每处 1 到 5 个）。变异检查的第一遍是 5 处：改特性行结尾的那一处没有被发现，`test_the_hover_text_of_a_pokemon` 的样本里没有一只特性公开的宝可梦，用例走不到那一行；样本加了一只（断言没动），之后两遍 6 处都发现。
+  - 门禁跑了三遍，上面是第三遍（11:19:12 到 11:42:09）。第一遍被会话的重启截在基线那一步。第二遍作废：变异检查的工具有一个漏洞——同样大小的变异在同一秒放回原处时，Python 把按改过的文件编的字节码缓存当成原文件自己的，冒烟和全套带着一处变异跑；工具修了（`~/workspace/pbe_stage4f1/tools/mutate.py`，在仓库外），树里的缓存清掉，从头再跑。细目在方案第 10 节这一批的记录里。
+
 ### #85 — Ablation switches for the structured policy: the moves of a set concatenated in slot order, a Pokemon that attends to the global token only, a scorer that reads the state alone, and the known flags from the command line
 
 **结构化策略多了四个消融开关；开关都在默认值上时，网络和原来逐位相同。** 训练方案第 4 步要回答：招式当集合、宝可梦之间互相看、动作按内容评分、已知标记，这四样各值多少。为此 `StructuredNet` 的构造函数多了三个参数（`moves`、`entity`、`scorer`），和原有的 `flags` 一起是四个开关，每个把一样换成更简单的做法；`ai/neural/train.py` 多了四个命令行参数。方案和实验在仓库外（`~/workspace/pokemon_experiments/20261209_step4/PLAN.md`）。

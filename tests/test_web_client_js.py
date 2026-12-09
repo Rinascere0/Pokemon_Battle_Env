@@ -3,8 +3,8 @@
 ``web/lobby.js``) against the Python they port, of the page's own consistency, and of what its
 client hands its window.
 
-``format.js`` is what the formatting half of ``main/client_ui.py`` is for the desktop
-window (``_pivot_tokens``, ``_field_tokens``, ``_side_tokens``, ``_turn_prompt``,
+``format.js`` is what ``ui/format.py`` is for the desktop window (the formatting half of
+``main/client_ui.py`` until batch 4f-1 of the refactor, ``_pivot_tokens``, ``_field_tokens``, ``_side_tokens``, ``_turn_prompt``,
 ``pkm_to_tip``, ``move_to_tip``), and ``pbe.js`` holds what Python's ``round()``, ``repr()``
 and ``str.title()`` do.  The scripts are run with node on the same inputs as Python and the
 outputs have to be equal.  With PyQt5 the eliding of a name is compared with
@@ -392,7 +392,7 @@ def _qfont(pt):
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class FormattingTests(unittest.TestCase):
-    """format.js against the pure functions of main/client_ui.py on the same states."""
+    """format.js against the pure functions of ui/format.py on the same states."""
 
     @classmethod
     def setUpClass(cls):
@@ -417,7 +417,7 @@ class FormattingTests(unittest.TestCase):
 
     def test_what_is_on_a_pokemon(self):
         from engine.project import LEFT
-        from main.client_ui import _pivot_tokens
+        from ui.format import _pivot_tokens
         cases = [
             {},
             {'status': 'brn'}, {'status': 'TOX'}, {'status': 'Par'}, {'status': 'frz'},
@@ -453,8 +453,8 @@ class FormattingTests(unittest.TestCase):
     def test_the_tags_of_a_pokemon_are_each_on_their_own_ground_as_in_the_window(self):
         """A row of tags, as the badges of a Pokémon on the field are (``tagged``): each on a ground of its own
         -- a status condition in its colour, the rest on a dark tag -- and nothing round the row.  The same
-        on the page as in the window (``main/client_ui.py``: ``_tokens_html``)."""
-        from main.client_ui import _TAG_GROUND, _pivot_tokens, _tokens_html
+        on the page as in the window (``ui/format.py``: ``_tokens_html``)."""
+        from ui.format import _TAG_GROUND, _pivot_tokens, _tokens_html
         cases = [{}, {'status': 'brn'}, {'status': 'psn', 'stat_lv': {'atk': -2, 'spe': 1}, 'vstatus': {'taunt': 3}},
                  {'stat_lv': {'atk': 2}, 'vstatus': {'confusion': 2}}]
         pkms = [self.pkm('Pikachu', 1, **case) for case in cases]
@@ -475,7 +475,7 @@ class FormattingTests(unittest.TestCase):
                          ['pkm, label === this.foePivotBadges'])
 
     def test_what_is_on_the_field(self):
-        from main.client_ui import _field_tokens
+        from ui.format import _field_tokens
         envs = [
             {},
             {'weather': {'name': None, 'remain': 0}},
@@ -497,7 +497,7 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(F.fieldTokens(null)));"), [])
 
     def test_what_is_on_a_side(self):
-        from main.client_ui import _side_tokens
+        from ui.format import _side_tokens
         sides = [
             ({}, {}),
             ({'spikes': 2, 'stealthrock': 1, 'toxicspikes': 1, 'stickyweb': 0}, {}),
@@ -514,24 +514,24 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, _py_tokens(_side_tokens(sidecond, slotcond)), sidecond)
 
     def test_the_empty_marker_and_the_html_of_a_row(self):
-        from main import client_ui
-        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(F.COND_EMPTY_HTML));"), client_ui._COND_EMPTY_HTML)
+        from ui import format as ui_format
+        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(F.COND_EMPTY_HTML));"), ui_format._COND_EMPTY_HTML)
         env = {'weather': {'name': 'RainDance', 'remain': 4},
                'sidecond': [{'spikes': 2, 'reflect': 3}, {'stealthrock': 1}], 'slotcond': [{'wish': {'turn': 1}}, {}]}
-        tokens = [client_ui._field_tokens(env),
-                  client_ui._side_tokens(env['sidecond'][0], env['slotcond'][0]),
-                  client_ui._pivot_tokens(self.pkm('Pikachu', 1, status='tox', stat_lv={'atk': 1}))]
+        tokens = [ui_format._field_tokens(env),
+                  ui_format._side_tokens(env['sidecond'][0], env['slotcond'][0]),
+                  ui_format._pivot_tokens(self.pkm('Pikachu', 1, status='tox', stat_lv={'atk': 1}))]
         got = self._run({'tokens': [_py_tokens(t) for t in tokens]},
                    "process.stdout.write(JSON.stringify(INPUT.tokens.map(function (rows) {"
                    "var t = rows.map(function (r) { return {text: r[0], tip: r[1], html: r[2]}; });"
                    "return [F.tokensHtml(t), F.tokensTip(t)]; })));")
         for token, row in zip(tokens, got):
-            self.assertEqual(row, [client_ui._tokens_html(token), client_ui._tokens_tip(token)])
+            self.assertEqual(row, [ui_format._tokens_html(token), ui_format._tokens_tip(token)])
 
     # ---- the prompt, the name tag, the tooltips -----------------------------------------
 
     def test_the_turn_prompt(self):
-        from main.client_ui import _turn_prompt
+        from ui.format import _turn_prompt
         phases = ['move', 'switch', 'waiting', 'matchmaking', 'won', 'lost', 'over', 'ended', 'replay',
                   'replay_done', 'idle', 'nonsense', None]
         cases = [[p, o, r] for p in phases for o in (True, False) for r in (None, 0, 7)]
@@ -542,7 +542,7 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(tuple(row), _turn_prompt(phase, online, round_no), (phase, online, round_no))
 
     def test_the_look_of_the_prompt(self):
-        from main.client_ui import _PROMPT_LOOKS
+        from ui.format import _PROMPT_LOOKS
         got = self._run({'kinds': list(_PROMPT_LOOKS) + ['idle', 'nonsense']},
                    "process.stdout.write(JSON.stringify(INPUT.kinds.map(function (k) { return F.promptLook(k); })));")
         for kind, row in zip(list(_PROMPT_LOOKS) + ['idle', 'nonsense'], got):
@@ -550,7 +550,7 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, list(look), kind)
 
     def test_the_name_tag(self):
-        from main.client_ui import _pivot_field_caption_parts
+        from ui.format import _pivot_field_caption_parts
         pkms = [self.pkm('Pikachu', 1, gender=g, lv=lv) for g in ('M', 'F', None, '') for lv in (100, 50, 1, None, '')]
         pkms += [dict(self.pkm('Mr. Mime', 1), name=None), dict(self.pkm('X', 1), name=''), self.pkm('Nidoran-F', 1)]
         got = self._run({'pkms': pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(F.fieldCaptionParts)));")
@@ -558,14 +558,14 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, list(_pivot_field_caption_parts(pkm)))
 
     def test_the_hover_text_of_a_pokemon(self):
-        from main.client_ui import Client_UI
-        tip = Client_UI.pkm_to_tip
+        from ui.format import pkm_to_tip as tip
         own = [
             {},
             {'status': 'par', 'stat_lv': {'atk': 2, 'def': -1, 'accuracy': 1, 'evasion': -2, 'ct': 0}},
             {'vstatus': {'confusion': 1, 'substitute': 2, 'taunt': 0}, 'alive': False},
             {'ability': 'unrevealed', 'item': 'unrevealed', 'type': [None, 'Electric']},
             {'ability': None, 'item': 'Static <b>', 'type': []},
+            {'ability': 'Lightning Rod', 'item': 'Light Ball'},      # told of both: each line ends where the next begins
             {'moves': [{'name': 'unrevealed', 'pp': 0, 'maxpp': 0}, {'name': 'Thunderbolt', 'pp': 15, 'maxpp': 24}]},
             {'hp': 0, 'maxhp': 100, 'atk': 55.5, 'spe': 90.25},
         ]
@@ -586,7 +586,7 @@ class FormattingTests(unittest.TestCase):
         all_pkms = pkms + foe
         got = self._run({'pkms': all_pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(F.pkmToTip)));")
         for pkm, row in zip(all_pkms, got):
-            self.assertEqual(row, tip(None, pkm), (pkm['name'], 'hp' in pkm))
+            self.assertEqual(row, tip(pkm), (pkm['name'], 'hp' in pkm))
 
     def test_the_hover_text_of_every_move(self):
         from main.web_server import WebServer
@@ -633,7 +633,8 @@ class FormattingTests(unittest.TestCase):
                          ['charizardite_x', 'mewtwonite_y', 'electrium_z'])
 
     def test_the_colours(self):
-        from main.client_ui import _move_btn_text_color, _qss_move_typed
+        from ui.format import _move_btn_text_color
+        from ui.styles import _qss_move_typed
         from lib.const import Color
         got = self._run({'colors': dict(Color)},
                    "process.stdout.write(JSON.stringify(INPUT.colors));")
@@ -661,7 +662,7 @@ class FormattingTests(unittest.TestCase):
         self.assertEqual(got, [bool(_BATTLE_LOG_ROUND_LINE.match(line)) for line in lines])
 
     def test_whole_numbers(self):
-        from main.client_ui import _to_int
+        from ui.format import _to_int
         values = [True, False, 3, 2.7, -2.7, 0, 1.5, -0.5, '5', ' 7 ', '+3', '-4', 'abc', None, '', '3.0', '1e3', '  ', '0x10', [1]]
         got = self._run({'values': values}, "process.stdout.write(JSON.stringify(INPUT.values.map(F.toInt)));")
         for value, row in zip(values, got):

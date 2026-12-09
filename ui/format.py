@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+"""What the battle window says, as pure functions of what the engine sends: the tokens of the condition panel and
+of the badges above a Pokémon on the field, the parts of its name tag, the wording of the turn prompt, and the
+hover text of a Pokémon.  Nothing here needs Qt, so it imports without PyQt5 (tests/test_ui_status.py).
+
+The page ports this file function for function in ``web/format.js`` (``tests/test_web_client_js.py`` runs both on the
+same inputs).  The desktop window (``main/client_ui.py``) imports what it shows from here; the styles of its
+controls are in ``ui/styles.py``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in
+``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
+"""
+import html
+
+from engine.project import LEFT
+from lib.const import WeatherNames, upper_stat
+
+
+def _pivot_gender_symbol(gender):
+    if gender == "M":
+        return "\u2642"
+    if gender == "F":
+        return "\u2640"
+    return ""
+
+
+def _pivot_field_caption_parts(pkm):
+    """What the name tag of a Pokémon on the field shows: its name, then the text
+    that follows it (gender sign and level), as two separate pieces."""
+    name = pkm.get("name") or ""
+    sym = _pivot_gender_symbol(pkm.get("gender"))
+    lv = pkm.get("lv")
+    suffix = ""
+    if sym:
+        suffix += " " + sym
+    if lv is not None and lv != "":
+        suffix += f" Lv.{lv}"
+    return name, suffix
+
+
+def _move_btn_text_color(rgb_csv):
+    r, g, b = (int(x.strip()) for x in rgb_csv.split(","))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "#0e1118" if lum > 155 else "#f4f6fc"
+
+
+# ---------------------------------------------------------------------------
+# Battle-status formatting.  Pure functions on the state dict: the condition
+# panel, the pivot badges and the turn prompt all read from here, so the
+# wording can be unit-tested without a QApplication.
+# ---------------------------------------------------------------------------
+
+_C_HAZARD = '#ff9d7a'
+_C_SCREEN = '#8fd0ff'
+_C_FIELD = '#ffe08a'
+_C_BOOST = '#ff9494'
+_C_DROP = '#8fb8ff'
+_C_VOLATILE = '#ffcf7a'
+_C_PLAIN = '#d8dce8'
+_C_EMPTY = 'rgba(160, 166, 190, 0.45)'
+_COND_EMPTY_HTML = '<span style="color:%s">—</span>' % _C_EMPTY
+
+# status condition -> (token, full name, background, foreground)
+_STATUS_BADGES = {
+    'brn': ('BRN', 'Burned', '#ff8a5c', '#2a1200'),
+    'par': ('PAR', 'Paralyzed', '#ffe066', '#2a2000'),
+    'psn': ('PSN', 'Poisoned', '#c88cff', '#1d0a33'),
+    'tox': ('TOX', 'Badly poisoned', '#9a5cff', '#f7f2ff'),
+    'slp': ('SLP', 'Asleep', '#aab2c8', '#141824'),
+    'frz': ('FRZ', 'Frozen', '#8fe3ff', '#03222e'),
+}
+
+# volatile statuses worth a token.  A key the engine sets but this table does
+# not know still shows up, prettified, so nothing active is hidden.
+_VSTATUS_NAMES = {
+    'confusion': 'Confused', 'taunt': 'Taunt', 'encore': 'Encore', 'disable': 'Disable',
+    'attract': 'Infatuated', 'partiallytrapped': 'Trapped', 'uproar': 'Uproar',
+    'nightmare': 'Nightmare', 'leechseed': 'Leech Seed', 'substitute': 'Substitute',
+    'mustrecharge': 'Recharging', 'destinybond': 'Destiny Bond', 'focusenergy': 'Focused',
+    'lockon': 'Lock-On', 'rage': 'Rage', 'curse': 'Cursed', 'ingrain': 'Ingrain',
+    'aquaring': 'Aqua Ring', 'charge': 'Charged', 'stockpile': 'Stockpile',
+    'magnetrise': 'Levitating', 'telekinesis': 'Telekinesis', 'healblock': 'Heal Block',
+    'embargo': 'Embargo', 'torment': 'Torment', 'protect': 'Protected', 'endure': 'Enduring',
+    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat',
+}
+# volatiles whose value is a number of turns (the others count layers or hold HP).  On my side every one the
+# engine counts; on the other side only those whose count the public history gives (``engine.project.LEFT``):
+# of the rest a seat is told a flag under the information contract, and a flag is no count.
+_VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partiallytrapped',
+                  'uproar', 'nightmare', 'healblock', 'embargo', 'telekinesis')
+_VSTATUS_TOLD = tuple(sorted(LEFT))
+
+_WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}
+_PSEUDO_NAMES = {
+    'trickroom': 'Trick Room', 'magicroom': 'Magic Room', 'wonderroom': 'Wonder Room',
+    'fairylock': 'Fairy Lock', 'gravity': 'Gravity', 'iondeluge': 'Ion Deluge',
+    'mudsport': 'Mud Sport', 'watersport': 'Water Sport',
+}
+
+# side condition -> (name, kind).  The kind tells what the number in the state
+# means: layers of a hazard, turns left on a wall, or just "set" for a hazard
+# that stays until cleared.
+_SIDE_NAMES = {
+    'stealthrock': ('Stealth Rock', 'hazard'),
+    'spikes': ('Spikes', 'layers'),
+    'toxicspikes': ('Toxic Spikes', 'layers'),
+    'stickyweb': ('Sticky Web', 'hazard'),
+    'reflect': ('Reflect', 'turns'),
+    'lightscreen': ('Light Screen', 'turns'),
+    'auroraveil': ('Aurora Veil', 'turns'),
+    'safeguard': ('Safeguard', 'turns'),
+    'mist': ('Mist', 'turns'),
+    'tailwind': ('Tailwind', 'turns'),
+    'luckychant': ('Lucky Chant', 'turns'),
+    'quickguard': ('Quick Guard', 'turns'),
+    'wideguard': ('Wide Guard', 'turns'),
+    'matblock': ('Mat Block', 'turns'),
+    'craftyshield': ('Crafty Shield', 'turns'),
+}
+
+# turn-prompt look by phase kind: (text, border, background)
+_PROMPT_LOOKS = {
+    'action': ('#eafff5', 'rgba(120, 220, 180, 0.60)', 'rgba(20, 70, 55, 0.55)'),
+    'waiting': ('rgba(236, 240, 255, 0.82)', 'rgba(255, 255, 255, 0.14)', 'rgba(0, 0, 0, 0.35)'),
+    'won': ('#dff7ee', 'rgba(120, 220, 180, 0.60)', 'rgba(30, 110, 80, 0.55)'),
+    'lost': ('#ffd6d6', 'rgba(255, 120, 130, 0.55)', 'rgba(120, 40, 50, 0.55)'),
+    'ended': ('rgba(236, 240, 255, 0.88)', 'rgba(255, 255, 255, 0.20)', 'rgba(0, 0, 0, 0.40)'),
+    'replay': ('#e8ecff', 'rgba(150, 170, 255, 0.50)', 'rgba(60, 70, 130, 0.50)'),
+}
+
+
+def _esc(text):
+    return html.escape(str(text), quote=False)
+
+
+def _to_int(val):
+    if type(val) is bool:
+        return 0
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _plain_token(text, tip, color):
+    """One coloured item of a status row; `tip` is its line in the tooltip."""
+    return (str(text), str(tip),
+            '<span style="color:%s; font-weight:600;">%s</span>' % (color, _esc(text)))
+
+
+def _timed_token(name, turns, color):
+    """'Rain 3' when a turn count is known, the bare name otherwise."""
+    if turns > 0:
+        return _plain_token('%s %d' % (name, turns), '%s: %d turns left' % (name, turns), color)
+    return _plain_token(name, name, color)
+
+
+# What a tag that brings no colour of its own is written on (a stat stage, a volatile status)
+_TAG_GROUND = 'rgba(14, 17, 27, 0.78)'
+_NNBSP = '\u00a0'
+
+
+def _tokens_html(tokens, tagged=False):
+    """The tokens as rich text.  ``tagged``: each on a ground of its own, as the badges of a Pokémon
+    on the field are -- a status condition in its colour, anything else on a dark tag -- and nothing
+    around the row (it used to be one grey pill round all of them)."""
+    if not tagged:
+        return '&nbsp;&nbsp;'.join(t[2] for t in tokens)
+    out = []
+    for token in tokens:
+        body = token[2]
+        if 'background-color' not in body:
+            body = '<span style="background-color:%s;">&nbsp;%s&nbsp;</span>' % (_TAG_GROUND, body)
+        out.append(body)
+    return '&nbsp;&nbsp;'.join(out)
+
+
+def _tokens_tip(tokens):
+    return '\n'.join(t[1] for t in tokens)
+
+
+def _pivot_tokens(pkm, foe=False):
+    """What is on one Pokémon right now: status condition, stat stages, volatiles.  ``foe``: a Pokémon of the other
+    side, whose counts are shown where alone they are told."""
+    tokens = []
+    status = pkm.get('status')
+    if status:
+        badge = _STATUS_BADGES.get(str(status).lower())
+        if badge:
+            token, full, bg, fg = badge
+            tokens.append((token, full, (
+                '<span style="background-color:%s; color:%s; font-weight:700;">&nbsp;%s&nbsp;</span>'
+                % (bg, fg, token))))
+        else:
+            tokens.append(_plain_token(str(status).upper(), 'Status: ' + str(status), _C_VOLATILE))
+    stat_lv = pkm.get('stat_lv') or {}
+    for key in stat_lv:                        # engine order, the same as the tooltip
+        lv = _to_int(stat_lv.get(key))
+        if not lv:
+            continue
+        name = upper_stat.get(key, str(key).title())
+        tokens.append(_plain_token('%+d %s' % (lv, name), '%s %+d' % (name, lv),
+                                   _C_BOOST if lv > 0 else _C_DROP))
+    vstatus = pkm.get('vstatus') or {}
+    for key, val in vstatus.items():
+        if not val:
+            continue
+        name = _VSTATUS_NAMES.get(key, str(key).replace('_', ' ').title())
+        if key in (_VSTATUS_TOLD if foe else _VSTATUS_TURNS) and type(val) is int:
+            tokens.append(_timed_token(name, val, _C_VOLATILE))
+        else:
+            tokens.append(_plain_token(name, name, _C_VOLATILE))
+    return tokens
+
+
+def _field_tokens(env):
+    """Field-wide conditions: weather, terrain, pseudo-weather."""
+    env = env or {}
+    tokens = []
+    weather = env.get('weather') or {}
+    key = weather.get('name')
+    if key:
+        name = _WEATHER_NAMES.get(key, WeatherNames.get(key, str(key)))
+        tokens.append(_timed_token(name, _to_int(weather.get('remain')), _C_FIELD))
+    terrain = env.get('terrain') or {}
+    key = terrain.get('name')
+    if key:
+        name = WeatherNames.get(key, str(key).title())
+        tokens.append(_timed_token(name, _to_int(terrain.get('remain')), _C_FIELD))
+    for key, val in (env.get('pseudo_weather') or {}).items():
+        if val:
+            name = _PSEUDO_NAMES.get(key, WeatherNames.get(key, str(key).title()))
+            tokens.append(_timed_token(name, _to_int(val), _C_FIELD))
+    return tokens
+
+
+def _side_tokens(sidecond, slotcond=None):
+    """One side's conditions: hazards first, then walls, then its slot (Wish)."""
+    tokens = []
+    sidecond = sidecond or {}
+    for key in _SIDE_NAMES:
+        val = sidecond.get(key, 0)
+        if not val:
+            continue
+        name, kind = _SIDE_NAMES[key]
+        if kind == 'layers':
+            n = _to_int(val)
+            tokens.append(_plain_token(
+                name if n <= 1 else '%s ×%d' % (name, n),
+                '%s: %d layer%s' % (name, n, '' if n == 1 else 's'), _C_HAZARD))
+        elif kind == 'turns':
+            tokens.append(_timed_token(name, _to_int(val), _C_SCREEN))
+        else:
+            tokens.append(_plain_token(name, name, _C_HAZARD))
+    for key, val in sidecond.items():          # engine keys the table does not know
+        if val and key not in _SIDE_NAMES:
+            tokens.append(_plain_token(str(key).title(), str(key), _C_SCREEN))
+    for key, val in (slotcond or {}).items():
+        if not val:
+            continue
+        turns = _to_int(val.get('turn')) if isinstance(val, dict) else 0
+        tokens.append(_timed_token(str(key).title(), turns, _C_FIELD))
+    return tokens
+
+
+def _turn_prompt(phase, online, round_no=None):
+    """(kind, text) of the turn prompt for a UI phase; ('idle', '') hides it."""
+    if phase == 'waiting':
+        return 'waiting', 'Waiting for the opponent…' if online else 'Resolving turn…'
+    return {
+        'move': ('action', 'Choose a move or switch'),
+        'switch': ('action', 'Choose a Pokémon to send out'),
+        'matchmaking': ('waiting', 'Waiting for a match…'),
+        'won': ('won', 'Victory!'),
+        'lost': ('lost', 'You lost the battle'),
+        'over': ('ended', 'Battle over'),
+        'ended': ('ended', 'Battle ended'),
+        'replay': ('replay', 'Replay · Round %s' % round_no),
+        'replay_done': ('replay', 'Replay finished'),
+    }.get(phase, ('idle', ''))
+
+
+# generate pkm info to display as tip
+def pkm_to_tip(pkm):
+    tip = ""
+    tip += pkm['name'] + '\n'
+    stat_lv = pkm['stat_lv']
+
+    def lv_to_str(lv):
+        if lv > 0:
+            return '(+' + str(lv) + ')'
+        elif lv < 0:
+            return '(' + str(lv) + ')'
+        else:
+            return ""
+
+    def gen_lv_str(key):
+        if stat_lv[key]:
+            return upper_stat[key] + ': ' + lv_to_str(stat_lv[key]) + '\n'
+        else:
+            return ""
+
+    def gen_stat_str(key):
+        if key in ['accuracy', 'evasion', 'ct']:
+            return gen_lv_str(key)
+        else:
+            return upper_stat[key] + ': ' + str(pkm[key]) + lv_to_str(stat_lv[key]) + '\n'
+
+    def gen_type_str():
+        s = "Type:"
+        for type in pkm['type']:
+            if type:
+                s += ' ' + type + ','
+            else:
+                s += ' ' + 'None' + ','
+        return s[:-1] + "\n"
+
+    def gen_move_str():
+        s = ""
+        for move in pkm['moves']:
+            name = move['name']
+            if name == 'unrevealed':
+                continue
+            s += '- ' + name + ' ' + str(move['pp']) + '/' + str(move['maxpp']) + '\n'
+
+        return s
+
+    def gen_ability_str():
+        if pkm['ability'] == 'unrevealed':
+            return ""
+        elif pkm['ability']:
+            return 'Ability: ' + pkm['ability'] + '\n'
+        else:
+            return 'Ability: None\n'
+
+    def gen_item_str():
+        if pkm['item'] == 'unrevealed':
+            return ""
+        elif pkm['item']:
+            return 'Item: ' + pkm['item'] + '\n'
+        else:
+            return 'Item: None\n'
+
+    # my_pkm
+    if 'hp' in pkm:
+        if not pkm['alive']:
+            tip += '(faint)\n'
+        tip += gen_type_str()
+        tip += gen_ability_str()
+        tip += gen_item_str()
+        tip += 'HP: ' + str(pkm['hp']) + '/' + str(pkm['maxhp']) + '\n'
+
+        for key in pkm['stat_lv']:
+            tip += gen_stat_str(key)
+        tip += gen_move_str()
+        if pkm['status']:
+            tip += 'Status: ' + pkm['status'] + '\n'
+
+        vstatus = [key for key, turn in pkm['vstatus'].items() if turn]
+        if vstatus:
+            tip += 'VStatus: ' + ', '.join(vstatus) + '\n'
+
+
+    else:
+        if not pkm['alive']:
+            tip += '(faint)\n'
+        tip += gen_type_str()
+        tip += gen_ability_str()
+        tip += gen_item_str()
+        tip += 'HP: ' + str(round(pkm['hp_perc'] * 100, 2)) + '%\n'
+        for key in stat_lv:
+            tip += gen_lv_str(key)
+        tip += gen_move_str()
+        if pkm['status']:
+            tip += 'Status: ' + pkm['status'] + '\n'
+        vstatus = [key for key, turn in pkm['vstatus'].items() if turn]
+        if vstatus:
+            tip += 'VStatus: ' + ', '.join(vstatus) + '\n'
+
+    return tip[:-1]
