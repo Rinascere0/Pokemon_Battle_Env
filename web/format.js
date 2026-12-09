@@ -352,7 +352,7 @@
     return tip.slice(0, -1);
   }
 
-  // The hover text of a move button (Client_UI.update, move_to_tip).
+  // The hover text of a move button (the window's: ui/presenter.py, ui/format.py move_to_tip).
   function moveToTip(move) {
     var s = 'Type: ' + U.pyStr(move.type) + '\n';
     s += 'Category: ' + U.pyStr(move.category) + '\n';

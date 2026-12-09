@@ -8,6 +8,23 @@
 
 ## 2026-12-09
 
+### #88 — Stage 4, batch 4f-2: the presenter: the window's update is present + apply
+
+**重构阶段 4 的第七批（4f-2，展示器 4f 的后一半）。** 一条消息里每个控件该显示什么，从对战窗口 `main/client_ui.py` 的 `update` 里搬进 `ui/presenter.py` 的 `Presenter`：一条消息喂进去，答一份视图模型（普通的字典和列表，写得成 JSON）。窗口的 `update(state, action_required)` 还在，就是两步：`present` 问展示器要视图模型，`apply` 把它设到控件上。窗口显示的东西、对局都没有变（声明的差异一条，见下）。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
+
+- `ui/presenter.py`（273 行；不导入 PyQt5，只导入 `ui/format.py`、`lib.const`、`lib.functions` 和 `data.moves`）：`Presenter.feed(state, action_required, replay_only, replaying, replay_done, me)` 答视图模型——`round`、`cond`（条件面板三行）、`my` 和 `foe`（场上那一只：`field`、`alive`、`fainted`、`changed`、`hp`、`sprite`、`tip`、`caption`、`badges`）、`moves`（四个招式按钮）、`masks`、`powers`（Mega、Z 两个按钮现在能不能点，和场上那一只带着的石头的钥匙 `stone`）、`switch`（六个换人位）、`team`、`foe_team`、`ended`、`flags`、`buttons`、`prompt`。它记着两条消息之间才定得下的两样：两边上一条消息时场上是谁、活没活着，和对局的四个标记（`started`、`over`、`loser`、`aborted`，只在不是回放的消息上更新，规则和原来窗口里的四个属性相同）。`prompt_kind` 是原来 `_prompt_phase` 那一段，`conditions` 是原来 `_update_conditions`。
+- 窗口留下的：设控件，和要 Qt 才做得成的那几件（量宽度后省略、样式表、取图和图标）；血条的状态机原样留着，读视图模型的 `field`、`alive`、`fainted`、`changed`、`hp`；终局和回放的上锁；`_fx_layout`；提示条按宽度降字号。`_update_conditions`、`_prompt_phase` 和窗口自己记场上那两只的六个属性删掉，`_fx_layout` 改问 `self._presenter.on_field(side)`。窗口的 `_battle_started` 等四个属性和 `_last_round` 留着（大厅、动画播放器、dump 工具和用例在读），每一条不是回放的消息之后从视图模型照写一遍。窗口从 1,805 行到 1645 行。
+- 招式按钮的悬停文字原来是 `update` 里的一个内嵌函数，现在是 `ui/format.py` 的 `move_to_tip`（语法树和原来相同）；`tests/test_web_client_js.py` 里对着页面 `moveToTip` 的那条用例改成调它，不再自己写一遍公式。`main/web_server.py` 和 `web/format.js` 各改了一行说明（它们说原件在窗口模块里）。
+- 夹具和用例（全套多 11 条，`tests/test_ui_presenter.py`）：`tests/presenter_<样本>.json.gz` 五份（`hazard_faint`、`mega_z`、`opening_moves_switch`、`in_turn_switch`、`rematch`，1 号座位的本机对局，共 298 KB、1068 条消息）是改动之前的窗口（`670a752`）读了每一条消息之后的控件、血条的走法和喂血条的调用，由新工具 `tools/ui_fixture.py`（564 行，读控件的那一段也在它里面）生成；生成的时候拿展示器对过，语料里的九个样本都对过一遍（1299 条消息、132479 个字段，没有一个对不上；另外四份不进仓库）。用例三组：不开窗口，夹具里每一条消息喂给展示器，视图模型按字段对上夹具（对不上时报出是哪个字段）；同样的消息流喂给窗口，读完控件和夹具逐项相同，血条和喂血条的调用也在内；其余是手写的几条（一条消息的视图模型、场上那一只记到下一条消息、四个标记、提示的各个阶段、`PyQt5` 导不进来的进程里照样答得出、只放回放的窗口）。
+- 行为上有意改变的，一条：一条算不出来的消息（比如招式表里没有的那一招）原来让窗口改到一半才停下，现在在碰任何控件之前就出错、什么都不改。有用例守着（`TheWindow.test_a_message_that_cannot_be_computed_changes_nothing`）。
+- 待修清单：第 145 条记一行（重新数过：37 条到 25 条）；第 155 条记一行（它点名的 `_prompt_phase` 搬进了展示器，没有修）。
+- 怎样确认（L3，Python 3.12.3；最后的树）：
+  - 两个界面的 dump 对 4a 的基线（`158a40f` 上录的）：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同。网页那两份是复跑确认（这一批没有动页面的脚本，只改了一行注释）。dump 是在挪到新底座之前的树上跑的：之后并进来的只有文档、4f-1 补的一个样本和 PR #85 的文件，dump 用到的程序文件没有变。
+  - 定向的七个模块（`tests.test_ui_presenter`、`tests.test_ui_client`、`tests.test_ui_status`、`tests.test_ui_switch_slots`、`tests.test_ui_fx`、`tests.test_ui_lobby`、`tests.test_web_client_js`）268 个全过（50 秒；也在挪到新底座之前的树上，全套的下面一条是挪之后的）。
+  - 全套 `python -m unittest discover -s tests -t .`：1507 个里通过 1505 个、跳过 2 个、失败 0 个、错误 0 个，632 秒（树里有 #85 带来的用例 9 条）；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - 冒烟 1a、1b、2a、2b、3 都过；28 份基线记录都是 0 differ、退出码 0；变异检查 10 处（展示器 6 处、窗口的 `apply` 3 处、`move_to_tip` 1 处），10 处都有用例失败（每处 1 到 3 个）；展示器那六处里 5 处，夹具那条用例报出了对不上的字段。
+  - ruff（第 145 条的那一组选择）：37 条到 25 条——`main/client_ui.py` 从 34 条到 22 条（跟展示器走的那段代码带走了 E402 1 条和 F405 11 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；这一批新增和改动的别的文件上没有新的发现。
+
 ### #87 — Stage 4, batch 4f-1: the styles and the formatting functions move out of the window
 
 **重构阶段 4 的第六批（4f-1，展示器 4f 的前一半）。** 对战窗口 `main/client_ui.py` 里两半和窗口本身无关的代码原样搬到两个新模块，逻辑一行不改：从状态算文字的纯函数和它们的表搬到 `ui/format.py`，这个模块不导入 PyQt5，是 `web/format.js` 的 Python 原件；样式函数和主窗口的样式表搬到 `ui/styles.py`。窗口从 2,470 行到 1,805 行；窗口显示的东西、对局都没有变。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
