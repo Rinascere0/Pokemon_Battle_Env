@@ -20,6 +20,17 @@ and ``ai/league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
 network on the same data and with the same losses: ``--width``, ``--layers`` and ``--heads`` are its
 size.  ``--structured-moves``, ``--structured-entity``, ``--structured-scorer`` and ``--structured-flags``
 take one of its ideas out, for an ablation; they are part of what a resumed training must agree on.
+``--structured-experts`` puts a mixture of small experts on its scorer (``--structured-routing`` weighs them),
+``--structured-scorer-width`` makes the scorer wider.
+
+``--warm-start <checkpoint>`` continues a training of the structured policy from the weights of a
+checkpoint, in the network the command line asks for: with experts or a wider scorer than the
+checkpoint, what the two have in common is copied and the rest begins as ``ai/neural/structured.py``
+says, so that the network answers what the checkpoint answered -- looked at on a fixed batch
+before the first step, and the training does not start if it does not.  The optimizer and the
+schedule are new (as with ``--resume``, which keeps the checkpoint's network as it was).  With
+experts their correction is weighed ``--alpha-start`` at the first step, rising linearly to 1 over
+``--alpha-epochs`` epochs.
 """
 import argparse
 import contextlib
@@ -67,14 +78,52 @@ def tensors(batch, device):
 def new_net(args, encoder):
     """A new network of the architecture asked for, for the observations ``encoder`` makes: the plain one
     (``--hidden``, ``--blocks``) or the structured one (``--width``, ``--layers``, ``--heads``, and its
-    switches ``--structured-moves``, ``--structured-entity``, ``--structured-scorer``, ``--structured-flags``)."""
+    switches ``--structured-moves``, ``--structured-entity``, ``--structured-scorer``, ``--structured-flags``,
+    ``--structured-experts``, ``--structured-routing``, ``--structured-scorer-width``)."""
     from ai.neural.model import Net
     if args.arch == 'mlp':
         return Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)
     from ai.neural.structured import StructuredNet
     return StructuredNet.from_encoder(
         encoder, width=args.width, layers=args.layers, heads=args.heads, flags=args.structured_flags == 'known',
-        moves=args.structured_moves, entity=args.structured_entity, scorer=args.structured_scorer)
+        moves=args.structured_moves, entity=args.structured_entity, scorer=args.structured_scorer,
+        experts=args.structured_experts, routing=args.structured_routing, scorer_width=args.structured_scorer_width or None)
+
+
+def has_experts(net):
+    """Whether ``net`` is a structured policy with experts: what it prints of them and ``alpha`` are then its to keep."""
+    return bool(len(getattr(net, 'experts', ())))
+
+
+def alpha_at(step, per_epoch, start=0.1, epochs=3.0):
+    """How much the experts' correction counts at optimizer step ``step`` (the first is 0): ``start`` at the
+    first step, rising linearly to 1 over ``epochs`` epochs of ``per_epoch`` steps, 1 from then on."""
+    if epochs <= 0:
+        return 1.0
+    return start + (1.0 - start) * min(1.0, step / (epochs * per_epoch))
+
+
+def begins_as(net, blob, batch, tolerance=1e-5):
+    """Whether ``net``, begun from the checkpoint ``blob`` (``StructuredNet.start_from``), answers what the
+    checkpoint answers on ``batch`` (a batch as ``tensors`` makes it): the first step of a continued training
+    must not begin anywhere else.  Both are read in double precision on the cpu, so that only the weights can
+    differ; with experts their correction weighs nothing here.  ``{'logits', 'value', 'q'}``: the greatest
+    difference over the batch; ``ValueError`` when one is above ``tolerance``."""
+    import copy
+    import torch
+    from ai.neural.structured import StructuredNet
+    base, mine = StructuredNet.load_blob(blob, 'cpu')[0], copy.deepcopy(net).cpu().eval()
+    inputs = tuple(value.cpu() for value in batch)
+    if has_experts(mine):
+        mine.alpha.zero_()
+    with torch.no_grad():
+        want = [value.double() for value in base.double()(*inputs)]
+        got = [value.double() for value in mine.double()(*inputs)]
+    far = dict(zip(('logits', 'value', 'q'), [float((a - b).abs().max()) for a, b in zip(want, got)]))
+    if max(far.values()) > tolerance:
+        raise ValueError('the network does not begin as the checkpoint: on %d decisions they differ at most %s, more than '
+                         '%g' % (len(inputs[0]), ', '.join('%s %.3g' % (name, value) for name, value in far.items()), tolerance))
+    return far
 
 
 def losses(net, batch, weights):
@@ -100,10 +149,28 @@ def measure(net, part, device, soft, tau, q_scale, size=4096, near=0.1):
     sums, count = [0.0] * 4, 0
     hits, scored_hits, q_error, q_count, sq, decided, right = [0] * 4, 0, 0.0, 0, 0.0, 0, 0
     scored_n, listed, close, regret_sum, ties = 0, 0, 0, 0.0, 0
+    experts = has_experts(net)          # with experts: what they did on these decisions as well, to explain and not to choose by
+    weighed = np.zeros(len(net.experts)) if experts else None
+    by_kind = [np.zeros(len(net.experts)) for _ in range(4)] if experts else None
+    kinds_n, entropy, spread, shift, legal_n = [0] * 4, 0.0, 0.0, 0.0, 0
     with torch.no_grad():
         for start in range(0, len(part), size):
             batch = tensors(part.batch(slice(start, start + size), soft, tau, q_scale), device)
-            logits, value, q = net(batch['x'], batch['ids'], batch['mask'])
+            out = net.explain(batch['x'], batch['ids'], batch['mask']) if experts else net(
+                batch['x'], batch['ids'], batch['mask'])
+            logits, value, q = out[:3]
+            if experts:                # how much each expert counted; how much the experts differ and move the logits
+                gate, delta = out[3], out[4]
+                legal = batch['mask'] > 0.5
+                weighed += gate.sum(dim=0).cpu().numpy()
+                entropy += float(-(gate * torch.log(gate.clamp_min(1e-30))).sum())
+                for code in range(4):
+                    mine = batch['kind'] == code
+                    by_kind[code] += gate[mine].sum(dim=0).cpu().numpy()
+                    kinds_n[code] += int(mine.sum())
+                spread += float(delta.std(dim=1)[legal].sum())
+                shift += float((net.alpha * (gate[:, :, None] * delta).sum(dim=1)).abs()[legal].sum())
+                legal_n += int(legal.sum())
             policy = -(batch['pi'] * torch.log_softmax(logits, dim=-1)).sum(dim=-1).mean()
             known = batch['has_q']
             squared = (q - batch['q']).pow(2) * known
@@ -140,26 +207,39 @@ def measure(net, part, device, soft, tau, q_scale, size=4096, near=0.1):
             regret_sum += float(regret.sum())
             two = ranked[:, -2] > -np.inf         # a second candidate, to be nearly tied with the best
             ties += int((ranked[two, -1] - ranked[two, -2] <= near).sum())
-    return {'loss': sums[0] / max(1, count), 'policy': sums[1] / max(1, count),
-            'q': sums[2] / max(1, count), 'value': sums[3] / max(1, count),
-            'hit': sum(hits) / max(1, count),
-            'hit_kind': [hits[code] / max(1, len(part.which(code))) for code in range(4)],
-            'hit_scored': scored_hits / max(1, scored_n), 'scored': scored_n,
-            'listed': listed / max(1, scored_n), 'near': close / max(1, scored_n),
-            'regret': regret_sum / max(1, scored_n), 'ties': ties / max(1, scored_n),
-            'q_rmse': math.sqrt(q_error / max(1, q_count)), 'value_mse': sq / max(1, count),
-            'value_right': right / max(1, decided)}
+    found = {'loss': sums[0] / max(1, count), 'policy': sums[1] / max(1, count),
+             'q': sums[2] / max(1, count), 'value': sums[3] / max(1, count),
+             'hit': sum(hits) / max(1, count),
+             'hit_kind': [hits[code] / max(1, len(part.which(code))) for code in range(4)],
+             'hit_scored': scored_hits / max(1, scored_n), 'scored': scored_n,
+             'listed': listed / max(1, scored_n), 'near': close / max(1, scored_n),
+             'regret': regret_sum / max(1, scored_n), 'ties': ties / max(1, scored_n),
+             'q_rmse': math.sqrt(q_error / max(1, q_count)), 'value_mse': sq / max(1, count),
+             'value_right': right / max(1, decided)}
+    if experts:
+        found['experts'] = dict(
+            usage=(weighed / max(1, count)).tolist(),                        # how much of every decision each expert was
+            entropy=entropy / max(1, count),                                 # nats a decision is unsure of its expert
+            by_kind=[(by_kind[code] / max(1, kinds_n[code])).tolist() for code in range(4)],
+            spread=spread / max(1, legal_n),                                 # how far apart the experts' corrections are
+            shift=shift / max(1, legal_n))                                   # how far they move a legal action's logit
+    return found
 
 
 def line(name, m):
     kinds = ' / '.join('%.0f%%' % (100 * hit) for hit in m['hit_kind'])
-    return ('  %-5s loss %.3f (policy %.3f, q %.3f, value %.3f) | takes the action that was taken: %.1f%% of all, '
+    line = ('  %-5s loss %.3f (policy %.3f, q %.3f, value %.3f) | takes the action that was taken: %.1f%% of all, '
             '%s by kind, %.1f%% of the %d scored turns | scored turns: its action is one of the candidates %.1f%%, '
             'within 0.1 of the best %.1f%% (mean regret %.2f; the AI itself had a near tie %.1f%%) | '
             'q rmse %.2f | value mse %.3f, sees the winner %.1f%%' % (
                 name, m['loss'], m['policy'], m['q'], m['value'], 100 * m['hit'], kinds, 100 * m['hit_scored'],
                 m['scored'], 100 * m['listed'], 100 * m['near'], m['regret'], 100 * m['ties'], m['q_rmse'],
                 m['value_mse'], 100 * m['value_right']))
+    if 'experts' in m:
+        line += (' | experts counted %s (routing entropy %.2f nats); their corrections are %.2f apart and move a '
+                 'legal logit by %.2f' % (' / '.join('%.0f%%' % (100 * share) for share in m['experts']['usage']),
+                                          m['experts']['entropy'], m['experts']['spread'], m['experts']['shift']))
+    return line
 
 
 def main():
@@ -190,7 +270,7 @@ def main():
     ap.add_argument('--width', type=int, default=192, help='structured: the width of its representations')
     ap.add_argument('--layers', type=int, default=3, help='structured: layers of attention over the Pokemon')
     ap.add_argument('--heads', type=int, default=4, help='structured: attention heads a layer')
-    from ai.neural.structured import ENTITIES, MOVES, SCORERS       # the words the switches of the structured policy take
+    from ai.neural.structured import ENTITIES, MOVES, ROUTINGS, SCORERS   # the words the options of the structured policy take
     ap.add_argument('--structured-moves', default=MOVES[0], choices=MOVES,
                     help='structured: the four moves of a Pokemon pooled as a set (pooled) or concatenated in the '
                          'order of their slots (ordered)')
@@ -202,6 +282,18 @@ def main():
                          'eighteen read from the state alone (flat)')
     ap.add_argument('--structured-flags', default='known', choices=('known', 'filled'),
                     help='structured: the known flags are inputs (known) or left out (filled)')
+    ap.add_argument('--structured-experts', type=int, default=0,
+                    help='structured: this many small experts correct the logits, each reading what the scorer made of '
+                         'an action (0: none)')
+    ap.add_argument('--structured-routing', default=ROUTINGS[0], choices=ROUTINGS,
+                    help='structured: how much each expert counts in a decision -- by a router on the position (soft), '
+                         'or the same for all (uniform)')
+    ap.add_argument('--structured-scorer-width', type=int, default=0,
+                    help='structured: the width of the scorer\'s hidden layer (0: twice --width)')
+    ap.add_argument('--alpha-start', type=float, default=0.1,
+                    help='with experts: how much their correction counts at the first step, rising linearly to 1')
+    ap.add_argument('--alpha-epochs', type=float, default=3.0,
+                    help='with experts: over how many epochs --alpha-start rises to 1 (0: 1 from the first step)')
     ap.add_argument('--val', type=float, default=0.1, help='share of the games held out')
     ap.add_argument('--games', type=int, default=0,
                     help='use only this many of the recorded games, the first by their number (0: all of them)')
@@ -209,12 +301,20 @@ def main():
     ap.add_argument('--device', default='auto', help='auto, cpu or cuda')
     ap.add_argument('--threads', type=int, default=0, help='torch threads on the cpu (0: up to eight)')
     ap.add_argument('--resume', default='', help='weights-only warm start (new optimizer and schedule)')
+    ap.add_argument('--warm-start', default='',
+                    help='begin with the weights of this checkpoint of the structured policy, in the network the command '
+                         'line asks for: with experts or a wider scorer than the checkpoint, what they share is copied and '
+                         'the rest begins as ai/neural/structured.py says (new optimizer and schedule)')
     ap.add_argument('--resume-training', default='', help='complete epoch state from <out>.training')
     ap.add_argument('--cache-dir', default='', help='persistent replay cache, bound to data and source hashes')
     ap.add_argument('--stop-after', type=int, default=0, help='stop after this epoch without changing the total schedule')
     args = ap.parse_args()
-    if args.resume and args.resume_training:
-        ap.error('--resume and --resume-training are mutually exclusive')
+    if sum(1 for option in (args.resume, args.resume_training, args.warm_start) if option) > 1:
+        ap.error('--resume, --resume-training and --warm-start are mutually exclusive')
+    if args.warm_start and args.arch != 'structured':
+        ap.error('--warm-start begins a training of the structured policy (--arch structured)')
+    if args.alpha_start < 0 or args.alpha_start > 1 or args.alpha_epochs < 0:
+        ap.error('alpha-start must be in [0, 1] and alpha-epochs at least 0')
     if args.epochs < 1 or args.batch < 1 or not 0 <= args.val < 1:
         ap.error('epochs/batch must be positive and val must be in [0, 1)')
     args.kinds = parse_kinds(args.kinds)
@@ -276,8 +376,16 @@ def main():
 
     net = (build_net(recovery['config']) if recovery else Net.load(args.resume, device)[0] if args.resume else
            new_net(args, encoder)).to(device)
+    begun = torch.load(args.warm_start, map_location='cpu') if args.warm_start else None
+    if begun is not None:
+        net.start_from(begun)
     net.train()
     print('%d parameters on %s' % (net.parameters_count(), device))
+    if begun is not None:                          # looked at before the first step: a training that does not begin as its checkpoint does not start
+        fixed = tensors(train.batch(list(range(min(len(train), 2048))), args.soft, args.tau, args.q_scale), device)
+        far = begins_as(net, begun, (fixed['x'], fixed['ids'], fixed['mask']))
+        print('warm start from %s: on %d decisions this network and the checkpoint differ at most %s' % (
+            args.warm_start, len(fixed['x']), ', '.join('%s %.3g' % (name, value) for name, value in far.items())))
     weights = {'pi': args.w_pi, 'q': args.w_q, 'v': args.w_v}
     optimizer = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     per_epoch = max(1, (len(train) + args.batch - 1) // args.batch)
@@ -294,6 +402,7 @@ def main():
         restore_random(recovery['rng'], rng)
         atomic_write(args.out, lambda stream: torch.save(best_model, stream))
         print('Resumed complete training state after epoch %d' % recovery['epoch'], flush=True)
+    mixture = has_experts(net)
     for epoch in range(first, args.epochs + 1):
         epoch_started = time.time()
         last_progress = 0
@@ -304,6 +413,9 @@ def main():
         running = [0.0] * 4
         for start in range(0, len(order), args.batch):
             batch = tensors(train.batch(order[start:start + args.batch], args.soft, args.tau, args.q_scale), device)
+            if mixture:
+                net.alpha.fill_(alpha_at((epoch - 1) * per_epoch + start // args.batch, per_epoch, args.alpha_start,
+                                         args.alpha_epochs))
             numbers = losses(net, batch, weights)
             optimizer.zero_grad()
             numbers[0].backward()
