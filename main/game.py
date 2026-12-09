@@ -104,7 +104,11 @@ class Game:
 
         self.client = []
         self.server = None
-        self.session = None             # a local game played by a session (session/match.py); None while mainloop drives
+        self.session = None             # the session that plays this game (session/match.py for a local game, main/server.py
+                                        # for a server's); None while mainloop drives
+        # a server's game: what its session looks at between two events (``Session``'s ``between_events``), called by
+        # ``BattleLog.add`` once an event was told; None for any other game
+        self.between_events = None
         self.surrender_requested_uid = None
         # change to your own player class!
         if mode == '2p':
@@ -169,6 +173,9 @@ class Game:
         with self._seats_lock:
             if self.status == START or len(self.players) > 1:
                 self.force_end()
+                session = self.session
+                if session is not None:
+                    session.cancel()        # what plays it is woken; it winds the battle up where it looks next
                 return
             for place, player in enumerate(self.players):
                 if player.pid == uid:
