@@ -8,7 +8,7 @@
 |---|---|---|
 | `smart_ai/` | 策略 AI，`SmartPlayer` 的脑子：把每个候选回合在副本上真打一遍再比较。`brain.py` 决策、`sim.py` 副本回放、`evaluate.py` 局面估值、`model.py` 从观测建立模型、`knowledge.py` 先验 | [`SMART_AI.md`](../docs/ai/SMART_AI.md) |
 | `genius_ai/` | 先读 AI，`GeniusPlayer` 的脑子：在策略 AI 之上预测对方、按性格取舍。`belief.py` 预测、`temperament.py` 性格、`brain.py` 决策 | [`GENIUS_AI.md`](../docs/ai/GENIUS_AI.md) |
-| `neural/` | 神经网络对战 AI：`env.py` 训练环境、`encode.py` 观测编码、`record.py` 把一局记成数据、`decisions.py` 训练数组、`model.py` 网络、`structured.py` 结构化策略（按动作内容评分的那个）、`permutation.py` 重命名（排列一致性的诊断和验收）、`diagnose.py` 诊断的命令行（错在哪里、换编号、计时、语料的身份、标签稳不稳）、`player.py` 玩家 `NetPlayer`、`rollout.py` + `ppo.py` + `selfplay.py` 自博弈强化学习 | [`DNN_AI.md`](../docs/ai/DNN_AI.md) |
+| `neural/` | 神经网络对战 AI：`env.py` 训练环境、`encode.py` 观测编码、`record.py` 把一局记成数据、`decisions.py` 训练数组、`model.py` 网络、`structured.py` 结构化策略（按动作内容评分的那个；带四个消融开关）、`permutation.py` 重命名（排列一致性的诊断和验收）、`diagnose.py` 诊断的命令行（错在哪里、换编号、计时、语料的身份、标签稳不稳）、`player.py` 玩家 `NetPlayer`、`rollout.py` + `ppo.py` + `selfplay.py` 自博弈强化学习 | [`DNN_AI.md`](../docs/ai/DNN_AI.md) |
 | `arena.py` | 命令行：两个玩家无界面对战，出胜率 | [`docs/ai/README.md`](../docs/ai/README.md) 第 3 节 |
 | `league.py` | 命令行：先读 AI 的几种性格和其他玩家的循环赛，出一张表 | [`GENIUS_AI.md`](../docs/ai/GENIUS_AI.md) |
 | `games/` | 录下的对局和赛果，每局一行 JSON。值得留的可以提交进 git | |

@@ -18,7 +18,8 @@ and ``ai/league.py`` (name it in the environment variable ``POKE_RL_MODEL``).
 
 ``--arch structured`` trains the structured policy (``ai/neural/structured``) instead of the plain
 network on the same data and with the same losses: ``--width``, ``--layers`` and ``--heads`` are its
-size.
+size.  ``--structured-moves``, ``--structured-entity``, ``--structured-scorer`` and ``--structured-flags``
+take one of its ideas out, for an ablation; they are part of what a resumed training must agree on.
 """
 import argparse
 import contextlib
@@ -65,12 +66,15 @@ def tensors(batch, device):
 
 def new_net(args, encoder):
     """A new network of the architecture asked for, for the observations ``encoder`` makes: the plain one
-    (``--hidden``, ``--blocks``) or the structured one (``--width``, ``--layers``, ``--heads``)."""
+    (``--hidden``, ``--blocks``) or the structured one (``--width``, ``--layers``, ``--heads``, and its
+    switches ``--structured-moves``, ``--structured-entity``, ``--structured-scorer``, ``--structured-flags``)."""
     from ai.neural.model import Net
     if args.arch == 'mlp':
         return Net.from_tables(encoder, hidden=args.hidden, blocks=args.blocks)
     from ai.neural.structured import StructuredNet
-    return StructuredNet.from_encoder(encoder, width=args.width, layers=args.layers, heads=args.heads)
+    return StructuredNet.from_encoder(
+        encoder, width=args.width, layers=args.layers, heads=args.heads, flags=args.structured_flags == 'known',
+        moves=args.structured_moves, entity=args.structured_entity, scorer=args.structured_scorer)
 
 
 def losses(net, batch, weights):
@@ -186,6 +190,18 @@ def main():
     ap.add_argument('--width', type=int, default=192, help='structured: the width of its representations')
     ap.add_argument('--layers', type=int, default=3, help='structured: layers of attention over the Pokemon')
     ap.add_argument('--heads', type=int, default=4, help='structured: attention heads a layer')
+    from ai.neural.structured import ENTITIES, MOVES, SCORERS       # the words the switches of the structured policy take
+    ap.add_argument('--structured-moves', default=MOVES[0], choices=MOVES,
+                    help='structured: the four moves of a Pokemon pooled as a set (pooled) or concatenated in the '
+                         'order of their slots (ordered)')
+    ap.add_argument('--structured-entity', default=ENTITIES[0], choices=ENTITIES,
+                    help='structured: every token attends to every token (full), or a Pokemon attends to the global '
+                         'token only (summary)')
+    ap.add_argument('--structured-scorer', default=SCORERS[0], choices=SCORERS,
+                    help='structured: every action scored from the state and what it does (structured), or the '
+                         'eighteen read from the state alone (flat)')
+    ap.add_argument('--structured-flags', default='known', choices=('known', 'filled'),
+                    help='structured: the known flags are inputs (known) or left out (filled)')
     ap.add_argument('--val', type=float, default=0.1, help='share of the games held out')
     ap.add_argument('--games', type=int, default=0,
                     help='use only this many of the recorded games, the first by their number (0: all of them)')

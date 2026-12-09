@@ -15,7 +15,7 @@
 | `ai/neural/ids.py` | 编号表：宝可梦、招式、道具、特性各自的编号，写在文件里，只往后追加。网络的一行嵌入对应一个编号，所以数据里加了新东西之后旧的检查点照常能用（见第 2 节"编号"） |
 | `ai/neural/record.py` | 把一局记成数据：动作序列、种子、队伍，以及策略 AI 对每个候选动作的评分 |
 | `ai/neural/model.py` | 网络：物种、招式、道具、特性的查表嵌入 + 多层感知机，三个头：策略（18 个动作）、价值（输赢）、每个动作的评分 q。默认约 311 万参数。`load` 和 `build` 按检查点 `config` 里的 `arch` 认得两种网络 |
-| `ai/neural/structured.py` | 结构化策略 `StructuredNet`：招式和宝可梦各一份共享的编码器，十二只宝可梦加一个全局标记经自注意力交互，十八个动作由同一个评分器按"局面 + 动作内容"打分。读同样的特征、掩码，答同样的 `(logits, value, q)`；后备换编号、招式槽换编号，策略不变（第 20 节） |
+| `ai/neural/structured.py` | 结构化策略 `StructuredNet`：招式和宝可梦各一份共享的编码器，十二只宝可梦加一个全局标记经自注意力交互，十八个动作由同一个评分器按"局面 + 动作内容"打分。读同样的特征、掩码，答同样的 `(logits, value, q)`；后备换编号、招式槽换编号，策略不变（第 20 节）。带四个消融开关：招式集合、实体交互、动作评分、已知标记各可以换成更简单的做法，默认值就是上面这个网络 |
 | `ai/neural/permutation.py` | 重命名 `Relabel`：把观测和记忆里的后备位置、招式槽换个编号（局面不变），把动作编号跟着映射；长的路（改写观测再编码）和短的路（搬编码器输出的坐标）逐个相同。排列一致性的诊断和结构化策略的验收都靠它 |
 | `ai/neural/diagnose.py` | 诊断的命令行：`sample` 重放录下的对局，留下每个决策的特征和教师的评分；`errors` 按教师做了什么分类，说网络在哪里和教师不一样、代价多大；`permute` 量换编号之后策略动多少；`speed` 计时；`manifest` 记一份语料的身份（`identity.py`）；`check` 核对重命名的两条路；`labels` 复核教师的标签稳不稳（`relabel.py`）。结果都写成 JSON，数字从文件里读 |
 | `ai/neural/player.py` | `NetPlayer`：一个普通的 `Player`，能进竞技场、联赛和游戏 |
@@ -33,8 +33,8 @@
 都从仓库根目录运行，用 Python 3.12.x；先核实解释器版本、路径和依赖。缺 torch 而跳过必要用例不算验证通过。旧环境中的历史训练数字不代表已在 3.12 上复验。
 
 ```bash
-# 测试（约 65 秒；需要 torch 的部分没有 torch 时会跳过）
-python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model tests.test_neural_ids tests.test_rl_structured tests.test_rl_permutation -v
+# 测试（约 75 秒；需要 torch 的部分没有 torch 时会跳过）
+python -m unittest tests.test_rl_env tests.test_rl_encode tests.test_rl_collect tests.test_rl_model tests.test_neural_ids tests.test_rl_structured tests.test_rl_permutation tests.test_rl_structured_ablations -v
 
 # 数据或预置队伍里来了新的宝可梦、招式、道具、特性：先看哪些还没有编号，再接到编号表末尾
 python -m ai.neural.ids
@@ -720,3 +720,33 @@ python -m ai.neural.diagnose speed --sample <仓库外的路径>/sample.npz --ne
 - 没有上场打过，对 `RandomPlayer`、`AlphaPlayer` 的胜率没有量；`flags=False` 的消融和自博弈（`selfplay.py`、`ppo.py`）没有接。
 
 **速度**（cpu）。单独计时，一个 epoch 结构化策略约 47 秒，原来的网络约 12 秒（1000 局里的 101,125 个决策，每批 512）。训练之后一次一个决策 1987 微秒对 522 微秒；512 个一起、8 个线程，每秒 5,698 次对 52,795 次。
+
+**消融开关（2026-12-09）。** 结构化策略靠四样东西：招式当集合、宝可梦之间互相看、动作按内容评分、已知标记。要知道每一样值多少，`StructuredNet` 多了三个构造参数 `moves`、`entity`、`scorer`，加上原有的 `flags`，一共四个开关。每个的默认值就是上面这个网络；开关之前存下的检查点，配置里没有这几项，读进来就是默认的网络。训练时在命令行上给，各给一个值是只换一样，也可以合着给：
+
+```bash
+python ai/neural/train.py --data ai/games/smart_1000.jsonl --arch structured --lr 3e-4 --epochs 34 \
+    --structured-moves ordered --structured-entity summary --structured-scorer flat --structured-flags filled \
+    --out <仓库外的路径>/ablation.pt
+```
+
+| 开关 | 默认 | 换成 | 参数量（宽 192） | 换编号之下（`ai/neural/permutation.py`） |
+|---|---|---|---|---|
+| `--structured-moves` | `pooled`：一只宝可梦的 4 个招式位当集合，取平均和最大 | `ordered`：4 个招式位的表示按槽的次序拼接，宝可梦的表示从此认槽的次序 | 1,940,019（多 55,680，+2.95%） | 换招式槽（己方的、对方的）策略会变；后备换编号不变 |
+| `--structured-entity` | `full`：每个标记看得到所有标记 | `summary`：宝可梦只看得到全局标记，全局标记看得到所有。只给注意力加一个掩码，参数一个不变，同一种子下初始权重和默认的逐位相同 | 1,884,339 | 不变 |
+| `--structured-scorer` | `structured`：18 个动作由同一个评分器按“局面 + 谁、做什么、对谁、哪一类动作”逐个打分 | `flat`：两个头读一层只吃局面的隐层（宽 1320），动作只凭编号区分。评分的参数和评分器相当（302,316 对 302,210）；只用来描述动作的几个模块（`kinds`、`struggle`、`move_to`、`move_own`）不再有 | 1,865,181（少 19,158，−1.02%） | 己方后备换编号、招式槽换编号，策略都会变 |
+| `--structured-flags` | `known`：已知标记是输入 | `filled`：不给标记（`flags=False`） | 1,875,699（少 8,640，−0.46%） | 不变 |
+
+- 掩码是加到注意力分数上的数（0 和 −inf，`_sight`），不是布尔掩码：`nn.MultiheadAttention` 读布尔掩码是 `True` 为不许看，和 `scaled_dot_product_attention` 正相反。
+- 检查点的 `config` 记着这三个开关（`moves`、`entity`、`scorer`），`Net.load`、`build` 照它重建，上场和诊断不用管是哪个变体。训练状态的身份里有这四个命令行参数：换了一个再 `--resume-training`，会被拒（`Training state is incompatible with this data, source or configuration`）。
+- **默认的网络一个数都没变。** 在 master `7129cf4` 的干净导出里和改过之后的树上各算一遍，逐位相同：种子 0 下全部 1,884,339 个参数；一场随机对局 129 个决策点上的 `(logits, value, q)`；从命令行训 3 个 epoch 之后的权重、优化器状态和每一步的损失。带神经网络的语料前后各录一遍，逐局相同（见更新日志里这一条）。
+- 守着它的测试：`tests/test_rl_structured_ablations.py`，9 个：
+  1. 开关的取值、存进配置、由配置重建；开关之前存下的检查点读进来是默认的网络。
+  2. 默认的网络还是原来那一个：参数量；编号表之外的 1,847,107 个参数；种子 0 下每个层开头的三个权重是 `7129cf4` 打印的那几个数；一场对局 40 个决策点上的输出，和照这个模块的说明另写一遍的算法（一只宝可梦、一层、一个动作一次算的参照）相差不到 2e-6。这一条在 master 上也通过：它守的是默认，开关不许碰它。
+  3. `ordered`：招式集合那一层的输入是 4 个槽的表示按次序拼起来的；除 `move_set` 和 `mon_in` 之外参数的形状不变；参数多 55,680。
+  4. `summary`：掩码的形状和内容；参数和默认的相同，同一种子下逐位相同；一层在掩码下算出来的，就是按定义写的注意力（训练和推理两种状态各验一遍）；一层里全局标记两种接法算出来相同、宝可梦不同；只改己方后备上一只宝可梦的 HP，一层之后全局标记和它自己变了，其余十一只一个数都没变（默认的接线里十一只都变了）。
+  5. `flat`：评分部分的参数量和评分器相差不到 1%（宽 32、64、128、192 各查一遍），隐层宽 1320；少掉的正是那几个模块；两个头读的就是价值头读的那一个局面向量；未训练时不偏不倚。
+  6. 换编号：`summary` 和默认的一样不动；`ordered` 是换招式槽的三种重命名和“全部一起换”会动它（九成以上），两种换后备的不动；`flat` 是己方后备、招式槽和“全部一起换”会动它（八成八以上），对方后备和对方的招式槽不动它。
+  7. 每个变体的每个参数都有有限的梯度，没有用不上的。
+  8. 五个变体（含默认）各从命令行训 4 个 epoch：三项损失都降；检查点经 `Net.load` 读得回来，配置和 meta 里记着开关；每个都打得成一局，没有非法动作。
+  9. `summary` 的训练状态：换一个开关续训被拒，按默认续训被拒；原样续训和一口气训完逐位相同。
+- 没有验证的：这些变体还没有在正经的数据上训过、上场量过，那是训练方案第 4 步的事（仓库外）；测试只在一棵 cpu 的树上跑过。
