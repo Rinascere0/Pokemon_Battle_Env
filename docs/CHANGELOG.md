@@ -6,6 +6,24 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-09
+
+### #83 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end)
+
+**大厅里多了一个对战之外的游戏：PokeShark。** 它是三国杀一类的卡牌游戏，是自己一个仓库（`Rinascere0/PokeShark`，MIT），作为子模块挂在 `games/pokeshark`。导航在"对战中心"之后多一行，点开是它的开局页和牌桌，在大厅里能打完一局。网页的大厅里还没有（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节；等那个游戏有了网页页面一起接，这个 PR 到那时是草稿）。说明在 [`LOBBY.md`](LOBBY.md) 第 9 节。
+
+- **`ui/games.py`（新增）**：对战之外的游戏的一张表。每一项是一个 `Game`：页名、行的字、英文小标、图标、在不在、怎么开它的页、不在时状态栏说什么、关大厅时怎么收尾。现在只有 PokeShark 一项，第二个游戏加一项就行。
+- **`ui/lobby.py`**：导航行不写死（`nav_rows()`），游戏的行在 `nav_games`；主区域的页面栈多出它们的页（第一次点那一行时才建，也就是那一刻才装载这个游戏，`_game_pages`）；页头的字由 `_words()` 给；状态栏多一件事实（第 5 节）；关大厅时对每一个开过页的游戏调它的收尾。
+- **装载**：本仓库导入游戏，游戏不知道大厅。按名字装载（`sys.modules` 里的 `pokeshark`，一个进程里只装一次），子模块的根不放进 `sys.path`。交给它的是数据目录 `saves/pokeshark`（git 不管，`.gitignore`）和 `embedded=True`。
+- **子模块是可选的**：`git submodule update --init games/pokeshark`。没有检出的时候没有这一行，状态栏写一句怎么取。
+- **图标**：`main/setup_theme.py` 多一个 `cards`（两张牌）。
+- **大小**：最小尺寸由游戏自己说（900×560）；1440×900 和 1366×768 整页放下，1024×640 两个方向都滚。
+- **测试**：`tests/test_game_pokeshark.py` 14 个（全量从 1,470 个到 1,484 个）；`tests/test_ui_lobby.py` 的 `TabOrderTests` 把游戏的行也算进去。那个游戏自己的测试在它的仓库里。
+- **文档**：根 `README.md`、`CLAUDE.md`、[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节、[`README.md`](README.md)。
+- **待修清单**：新增第 164 条（大厅的测试偶发整个进程中止），这一轮接进这个游戏时见到的，没有在这里修。
+- **方案**：[`plans/POKESHARK.md`](plans/POKESHARK.md) 第一次进这个仓库：E 和 P 两段的结果，W、T、C 的下一步和验收标准。
+- **怎样确认的**：全量 1,484 个过，跳过 2 个，都是环境的原因；从 `7129cf4` 的干净检出上录的两份语料（AlphaPlayer 镜像 2,000 局、场景 14 局）在这棵树上 0 处不同；冒烟 1a、1b、2a、2b 都过。两个测试文件放进 `7129cf4` 的干净检出里跑不起来（新模块导入不到 `ui.games`，`TabOrderTests` 的 3 个报大厅没有 `nav_games`）；子模块没有检出的树里两个相关模块照跑，12 个跳过并说明原因。
+
 ## 2026-12-08
 
 ### #81 — Structured policy for the neural player: shared encoders and one scorer over what an action does, with the relabelling tool and the diagnostics
