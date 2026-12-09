@@ -33,6 +33,8 @@ from lib import const
 from lib.const import Signal, ActionType
 from main import client_ui
 from main.client_ui import Client_UI
+from ui import styles as ui_styles
+from ui.format import pkm_to_tip
 from main.team_selection import BattleSetup, TeamChoice
 
 
@@ -359,17 +361,15 @@ class PokemonTooltipTests(unittest.TestCase):
 
     def test_opponent_lines_have_a_space_after_the_colon(self):
         from tests.test_ui_status import _pkm
-        ui = _make_ui()
         foe = _pkm('Raichu', 0, status='par', vstatus=dict(self.VOLATILES))
         del foe['hp'], foe['maxhp']            # the other side is only known as a percentage
-        tip = ui.pkm_to_tip(foe)
+        tip = pkm_to_tip(foe)
         self.assertIn('\nStatus: par\n', tip)
         self.assertTrue(tip.endswith('\nVStatus: confusion, leechseed'), tip)
 
     def test_own_side_lists_them_the_same_way(self):
         from tests.test_ui_status import _pkm
-        ui = _make_ui()
-        tip = ui.pkm_to_tip(_pkm('Pikachu', 1, status='brn', vstatus=dict(self.VOLATILES)))
+        tip = pkm_to_tip(_pkm('Pikachu', 1, status='brn', vstatus=dict(self.VOLATILES)))
         self.assertIn('\nStatus: brn\n', tip)
         self.assertTrue(tip.endswith('\nVStatus: confusion, leechseed'), tip)
 
@@ -390,7 +390,7 @@ class ChoiceFeedbackTests(unittest.TestCase):
             ui.send_action(action_type, 2)
             self.assertFalse(ui.moves[2].isEnabled(), action_type)
             self.assertEqual(ui.moves[2].styleSheet(),
-                             client_ui._qss_move_chosen(const.Color['bug']), action_type)
+                             ui_styles._qss_move_chosen(const.Color['bug']), action_type)
             # the next state from the engine takes the mark off again
             ui.update(_state(), None)
             self.assertEqual(ui.moves[2].styleSheet(), plain, action_type)

@@ -167,7 +167,7 @@
 
 ### 6.4 两个客户端
 
-桌面的 `main/client_ui.py` 和网页的 `web/format.js` 各有一张表：我方的易变状态照旧显示计数（"Confused 2"）；**对方的只对公开历史数得出的那五种（`LEFT`）显示计数**，其余只留图标（"Confused"）。天气、场地、屏幕的剩余回合显示观察给的数。对方的提示里，道具被公告之后写出名字（`Item: X`），公告说没有了的写 `Item: None`，没有公告过的和以前一样不写。两边的表和调用都有用例对账（`tests/test_ui_status.py`、`tests/test_web_client_js.py`）。
+桌面的 `ui/format.py`（#87 之前在 `main/client_ui.py` 里）和网页的 `web/format.js` 各有一张表：我方的易变状态照旧显示计数（"Confused 2"）；**对方的只对公开历史数得出的那五种（`LEFT`）显示计数**，其余只留图标（"Confused"）。天气、场地、屏幕的剩余回合显示观察给的数。对方的提示里，道具被公告之后写出名字（`Item: X`），公告说没有了的写 `Item: None`，没有公告过的和以前一样不写。两边的表和调用都有用例对账（`tests/test_ui_status.py`、`tests/test_web_client_js.py`）。
 
 ### 6.5 声明过的差异
 

@@ -332,6 +332,7 @@ def cmd_qt(args, scratch):
     from lib.const import ActionType
     from main import client_ui
     from main.client_ui import Client_UI
+    from ui import styles as ui_styles
     from main.team_selection import BattleSetup, TeamChoice
     def replays_dir():                       # what the window saves goes with the run, not into the tree
         path = os.path.join(scratch, 'replays')
@@ -482,7 +483,7 @@ def cmd_qt(args, scratch):
                  ui.foePivotPct)):
             movie = pivot.movie()
             shown = not badges.isHidden()
-            active = track.styleSheet() == client_ui._hp_track_style_active()
+            active = track.styleSheet() == ui_styles._hp_track_style_active()
             d[side] = {
                 'movie': os.path.basename(movie.fileName()), 'running': movie.isValid() and movie.frameCount() > 0,
                 'tip': pivot.toolTip(),

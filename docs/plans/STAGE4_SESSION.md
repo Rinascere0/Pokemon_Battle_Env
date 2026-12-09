@@ -1,6 +1,6 @@
 # 阶段 4 的方案：会话、展示器、协议和回放
 
-> 状态：进行中——方案 2026-12-07 合入（PR #74），2026-12-08 按用户当天的决定修订（PR #78 的文档随 #79 合入；第 10 节）；第一批 4a 护栏 2026-12-08 合入（PR #77，`07a424a`），第二批 4b 会话 2026-12-08 做完、合入（PR #79，`330207d`；第 10 节），第三批 4c 本地的对局 2026-12-08 做完、合入（PR #80，第 10 节），第四批 4d 联机服务器 2026-12-09 做完（PR #82：声明的四处照写的做了，两处时序上的样子按用户的话补进声明；按预算停在第三轮测试—修复之后，用户的话之下改掉新写用例里的一处笔误、验收重跑；用户联机打几局还没有做；4d 一节），第五批 4e 删线程版 2026-12-09 做完（PR #83：对照换成线程版留下的记录，然后删除；第 10 节）  ·  基线：界面、两个界面的 dump 和线上的记录是 `158a40f`；引擎、竞技场和策略 AI 的是 `07a424a` 上 2026-12-08 录的（第 5 节）  ·  更新：2026-12-09
+> 状态：进行中——方案 2026-12-07 合入（PR #74），2026-12-08 按用户当天的决定修订（PR #78 的文档随 #79 合入；第 10 节）；第一批 4a 护栏 2026-12-08 合入（PR #77，`07a424a`），第二批 4b 会话 2026-12-08 做完、合入（PR #79，`330207d`；第 10 节），第三批 4c 本地的对局 2026-12-08 做完、合入（PR #80，第 10 节），第四批 4d 联机服务器 2026-12-09 做完（PR #82：声明的四处照写的做了，两处时序上的样子按用户的话补进声明；按预算停在第三轮测试—修复之后，用户的话之下改掉新写用例里的一处笔误、验收重跑；用户联机打几局还没有做；4d 一节），第五批 4e 删线程版 2026-12-09 做完（PR #83：对照换成线程版留下的记录，然后删除；第 10 节），第六批 4f-1 样式和格式化函数搬出窗口 2026-12-09 做完（PR #87：`ui/format.py` 和 `ui/styles.py`，展示器 4f 的前一半；第 10 节）  ·  基线：界面、两个界面的 dump 和线上的记录是 `158a40f`；引擎、竞技场和策略 AI 的是 `07a424a` 上 2026-12-08 录的（第 5 节）  ·  更新：2026-12-09
 > 等用户决定：第 75 条在竞技场那一头什么时候关；4c 的声明里第四条（等回合内的换人时对方认输，当场生效，做 4b 时发现）和第五条（终端的 AI 对 AI 的输出：少了五样诊断、开头多一行 `path`，做 4c 时和交文档时发现）是按建议写进去、照着做的，用户不要哪一条就改回；数胜负之前的那一次看和第五条都还没有专门的用例，补不补等用户的话（4c 一节）；4b、4c 已合入（#79、#80）；4d 在 PR #82 里，做 4d 时见到的待修第 163 条修不修等用户的话（4d 一节）。四处声明的差异是把用户 2026-12-08 的"更新最新master，然后继续"读作确认之后照着做的，这个读法在 4d 一节里写明了。（4j 做不做、4k 放哪里，2026-12-08 已经定了，见第 1 节）。4e 里等用户的话的几件（4e 一节的记录）：`Server.start_session` 给 `game.thread` 赋的值现在只有用例读，现在删还是等 4g 一起看（待修第 148 条）；会话开在已经结束的对局上会一直等下去（今天没有入口这样调它），记不记进待修清单；共用的测试护栏看不见 `-W ignore` 这样起的全套测试，改好的那一份要不要换上去。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的"阶段 4"一行写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的"提案"指那份文件，"第 N 条"指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号。代码块都是示意，用来说明接口的形状。
@@ -373,6 +373,16 @@ UTF-8 的 JSON，一帧一行。协议带上版本号，不认识的版本拒绝
 ### 4f 展示器，桌面先（L3，两个 PR）
 
 - **4f-1 样式和格式化函数（纯搬动）。** `main/client_ui.py` 模块一级的样式函数和主窗口的样式表搬到 `ui/styles.py`；从状态算文字的纯函数（`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`、`pkm_to_tip` 一类，`tests/test_ui_status.py` 不开窗口就测它们）搬到一个不导入 PyQt 的模块。要 Qt 来量宽度、画图的那几个（称号的省略、换人位的两行字、条件标签）留在窗口里。逻辑一行不改。
+  - **动代码之前定下的做法（2026-12-09，对着 PR #83 合并之后的 `master`（`dacbee4`）读代码）。** 原来的三句话按这里落实。
+    - **两个新模块。** `ui/format.py`：从状态算文字的纯函数和它们的表，不导入 PyQt5，是 `web/format.js` 的 Python 原件（名字照 `ui/fx_plan.py` 对 `web/fx.js` 的样子取）。`ui/styles.py`：窗口的样式函数和主窗口的样式表；`_ui_font_family`、`_accent_font_pointsize` 要 `QFont`，所以这个模块导入 PyQt5。样式依赖文字那一半（`_move_btn_text_color`、`_PROMPT_LOOKS` 在 `ui/format.py`），反过来不依赖；两个模块都不导入窗口。
+    - **搬进 `ui/format.py` 的**（原次序不变，带着各自的注释）：`_pivot_gender_symbol`、`_pivot_field_caption_parts`、`_move_btn_text_color`；颜色 `_C_HAZARD` 到 `_C_PLAIN`、`_C_EMPTY`、`_COND_EMPTY_HTML`；表 `_STATUS_BADGES`、`_VSTATUS_NAMES`、`_VSTATUS_TURNS`、`_VSTATUS_TOLD`、`_WEATHER_NAMES`、`_PSEUDO_NAMES`、`_SIDE_NAMES`、`_PROMPT_LOOKS`；函数 `_esc`、`_to_int`、`_plain_token`、`_timed_token`、`_TAG_GROUND`、`_NNBSP`、`_tokens_html`、`_tokens_tip`、`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`。它从别处只取用到的东西：`html`、`engine.project.LEFT`、`lib.const` 的 `upper_stat` 和 `WeatherNames`（星号导入留在窗口里）。
+    - **`pkm_to_tip` 从类里出来。** 它是 `Client_UI` 的方法，不用 `self`，是 `web/format.js` 的 `pkmToTip` 的原件：搬成 `ui/format.py` 的函数，内容逐行不变，只去掉参数里的 `self`；窗口里调它的五处改成直接调函数，方法删除。
+    - **搬进 `ui/styles.py` 的**（原次序不变）：`_ui_font_family`、`_accent_font_stack_qss`、`_accent_font_pointsize`、`_qss_move_idle`、`_qss_move_typed`、`_qss_move_chosen`、`_qss_switch_slot`、`_QSS_HP_HIDDEN`、`_hp_track_style_active`、`_hp_pct_overlay_style`、`_field_caption_style_active`、`_field_caption_style_hidden`、`_main_window_stylesheet`、`_qss_turn_prompt`。`_qss_move_idle` 里那个没用的 `ff` 原样带走（第 145 条不在这里修）。
+    - **留在窗口里的。** 要 Qt 量宽度、画图的 `_make_field_caption`、`_apply_field_caption_label`、`_faint_mark`、`_power_icon`（和 `_power_icons`、`_STONE_BOX`、`_CAPTION_REST_X`、`_CAPTION_REST_W`）、`_set_switch_slot_text`、`_set_tokens_label`、`_set_pivot_badges`；战报的 `_BATTLE_LOG_ROUND_LINE`、`_BATTLE_LOG_HR_HTML`；类里读着 `self` 的算法（`_prompt_phase`、`_hp_zone_rgb`、`_hp_apply_bar`、`update`）留给 4f-2 的展示器。`main/client_ui.py` 只导入它自己还用的名字；`import html` 和 `from engine.project import LEFT` 不再有谁用，删掉。
+    - **用例跟着搬动走。** 原有用例从新模块导入搬走的函数（`tests/test_ui_status.py`、`tests/test_ui_client.py`、`tests/test_web_client_js.py` 的 `FormattingTests`），`pkm_to_tip` 的三处调用改成调函数，断言一条不动。新增（`tests/test_ui_status.py`）：`ui/format.py` 在 `PyQt5` 导不进来的进程里照样导入、算得出文字；窗口模块的顶层不再定义这些名字、`Client_UI` 没有 `pkm_to_tip`、窗口用到的那几个就是 `ui/format.py`、`ui/styles.py` 里的同一个对象。样式的值原来就没有用例逐条钉着（只有 `PkmBadges` 那一段有），这一批不补，搬动前后一样，靠下面两条核对。
+    - **"逻辑一行不改"怎么核对。** 搬走的每个函数、每张表，在 `dacbee4` 的 `main/client_ui.py` 里和新模块里的语法树逐个相同（不看位置；`pkm_to_tip` 只少一个参数）；窗口文件里除了删掉的段、导入的两行、五处调用和删掉的两行 import 之外一个记号不变。
+    - **网页。** `web/` 只改 `web/format.js` 的两行注释（它们说原件在窗口模块里）。网页的 dump 照跑一遍，是复跑确认。
+    - **4f-1 单独交付时跑什么（L3）。** 两个界面的 dump，不开动画、开动画各一份，对 4a 的基线：桌面的两份是门禁，网页的两份是复跑确认；`ui` 两份记录 `verify`；定向的模块（`tests.test_ui_client`、`tests.test_ui_status`、`tests.test_ui_switch_slots`、`tests.test_ui_fx`、`tests.test_ui_lobby`、`tests.test_ui_setup`、`tests.test_web_client_js`）；全套；五条冒烟；变异检查：`ui/format.py`、`ui/styles.py`、`main/client_ui.py` 各至少一处有用例失败；ruff 在动过的文件上没有新的发现（第 145 条留到 4f-2 重新数）。其余 26 份基线记录不重跑：这一批不碰对局、会话、引擎和 AI 的文件，它们和 PR #83 的树逐字节相同。
 - **4f-2 展示器。** `ui/presenter.py`（3.4 节）。`update` 里从状态算出每个控件该显示什么的那一部分挪进去，成为视图模型。窗口的 `update(state, action_required)` 还在，变成"算出视图模型，再设到控件上"，所以大厅的 `BattleWindow` 对它的覆盖、`tests/test_ui_status.py` 里直接调它的用例都不用改；动画播放器放完一个节拍之后改为应用那一条消息的视图模型。`log.txt` 的追加不动（界面审查第 17 条，未做）。
 - **特征测试。** 挑两三个样本的座位消息流和它们在改动前的视图模型，存成 `tests/` 下的夹具（压缩的 JSON，百 KB 上下），`tests/test_ui_presenter.py` 拿它喂展示器，逐字段比。夹具在改动之前的代码上生成，生成之后人工看一眼。
 - **声明的差异。** 无。第 145 条（这个文件里 ruff 的旧发现）不在这里修：搬走的代码只带走它用到的东西，4f-2 的 Checkpoint 里把那一条重新数一遍、更新它。
@@ -406,7 +416,7 @@ UTF-8 的 JSON，一帧一行。协议带上版本号，不认识的版本拒绝
 
 - **做什么。** 网页服务器给两条通道各挂一个展示器：`LocalBattle` 和 `OnlineLink` 把收到的每一条消息喂进去，发给页面的是视图模型（动画要的节拍照旧一起发）。`web/battle.js` 改为把视图模型设到各个控件上；`web/format.js` 里只有 `fx.js` 和 `app.js` 还用的函数留下；`web/net.js` 认新的那一种消息。手机布局的字号和几何留在页面里算。
 - **声明的差异。** 无：同一条消息，页面显示的和今天一样。
-- **用例。** `tests/test_web_client_js.py` 的 `FormattingTests` 今天拿 node 跑 `web/format.js`，和 `client_ui.py` 的纯函数逐个对照；这些函数只剩 Python 的一份之后，那部分用例并进 `tests/test_ui_presenter.py`。`ClientWiringTests`（在 node 里驱动页面的客户端）跟着新的消息改。页面把视图模型设到控件上的那部分没有 node 里的用例（它碰 DOM），由 `tools/ui_dump.py` 在浏览器里对。
+- **用例。** `tests/test_web_client_js.py` 的 `FormattingTests` 今天拿 node 跑 `web/format.js`，和 Python 的纯函数（`ui/format.py`，4f-1 起）逐个对照；这些函数只剩 Python 的一份之后，那部分用例并进 `tests/test_ui_presenter.py`。`ClientWiringTests`（在 node 里驱动页面的客户端）跟着新的消息改。页面把视图模型设到控件上的那部分没有 node 里的用例（它碰 DOM），由 `tools/ui_dump.py` 在浏览器里对。
 - **验收。**
   - [ ] 网页的 dump 和 4a 的基线 0 行不同；桌面对网页，不同的行仍然只在登记过的字段上。
   - [ ] 手机的三种尺寸（390×844、360×640、844×390）各截一张图看一眼，没有横向滚动条（验收文档 5.8 节）。
@@ -524,7 +534,7 @@ L3 的批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节�
 - [x] 4c 本地的对局搬到会话上；发队伍收进 `session/match.py`。（2026-12-08 做完，PR #80）
 - [x] 4d 联机服务器搬到会话上，协议不变。（2026-12-08 做完、按预算停在第三轮测试—修复；2026-12-09 用户的话之后收尾，PR #82；用户联机打几局还没有做）
 - [x] 4e 删 `Game.mainloop` 和玩家的线程；冒烟 3、验收文档跟着改。（2026-12-09 做完，PR #83）
-- [ ] 4f-1 样式和格式化函数搬出窗口。
+- [x] 4f-1 样式和格式化函数搬出窗口。（2026-12-09 做完，PR #87）
 - [ ] 4f-2 `ui/presenter.py`，桌面照视图模型渲染。
 - [ ] 4g 协议第 2 版，直接切换。
 - [ ] 4h 网页渲染同一份视图模型。
@@ -660,6 +670,25 @@ L3 的批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节�
 - **没有验的。** 真屏幕上的桌面窗口、Windows；用户联机打几局（4d 留下的）；删掉线程版之后没有人在真窗口里打过一局（只有无头的用例、冒烟 3 和两份界面基线）；延迟是在忙的机器上量的。
 - **留给后面的批次。** 记录是冻住的：哪一批改了引擎、固定场景跟着变，对照要换成会话自己录的基线；`game.thread` 等 4g 动 `start_session` 时一起看；待修第 163 条修不修等用户的话。
 - **记录在哪。** `~/workspace/pbe_stage4e/evidence/`：`tests/`（`r1-record`、`r2-after-deletion-A`、`r3-shutdown-new-test`、`r4-after-review-first`、`r4-after-review`、`suite-4e-first`、`suite-4e-stopped-1`、`suite-4e-stopped-2`、`suite-4e`、`gs4e-1` 到 `gs4e-5`）、`smokes/`（`first/` 里是第一遍的）、`baselines/final-4e/`、`mutations/`（`first-run-` 开头的是头一遍没查出来的）、`latency/`、`gate-4e.txt`、`gate-4e-final.txt`、`static/after-the-gate.txt`。这个目录在仓库外，不随 PR 走。
+
+### 4f-1 样式和格式化函数搬出窗口 · 2026-12-09 · `dacbee4` · 做完（PR #87）
+
+- **做成了什么。** 用户在 PR #83 开出之后说"然后下一步"（09:03）。按动代码之前写进 4f 一节的做法做：`main/client_ui.py` 里从状态算文字的纯函数和它们的表（33 个名字）搬到 `ui/format.py`，不导入 PyQt5，是 `web/format.js` 的 Python 原件；样式函数和主窗口的样式表（14 个名字）搬到 `ui/styles.py`；`Client_UI.pkm_to_tip` 成为 `ui/format.py` 的函数。窗口从 2,470 行到 1805 行。搬动由脚本做（`~/workspace/pbe_stage4f1/tools/move_4f1.py`）：搬走的每个函数、每张表新旧语法树逐个相同；窗口文件里除了删掉的段、导入的 25 个名字、五处调用和删掉的两行 import 之外一个记号不变。用例跟着搬动走（从新模块导入，断言一条没动），新增 3 条。细目在更新日志里。
+- **验收（最后的树，2026-12-09）。**
+  - 两个界面的 dump 对 4a 的基线（`158a40f` 上录的，第 5 节）：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同；每个客户端、每一份各 50 次运行都退出 0（不开动画用了 11 分钟，开着动画 34 分钟）。改动之前的树上没有单独再录一遍：改动之后对基线就是 0，用不着分辨是基线旧了还是搬动坏了。
+  - 全套（第三遍）：1487 个里通过 1485 个、跳过 2 个、失败 0 个、错误 0 个，565 秒（11:21:21 到 11:30:50，机器负载 157.14 起）。跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要网页服务器和浏览器；这一批没有动那两个模块）。`LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - 定向的七个模块（`tests.test_ui_status`、`tests.test_ui_client`、`tests.test_ui_switch_slots`、`tests.test_ui_lobby`、`tests.test_web_client_js`、`tests.test_ui_setup`、`tests.test_ui_fx`）341 个：搬完第一遍失败 1 个，是待修第 120 条那个已知的偶发（`[5, 7] != [6, 6]`），什么都没改，重跑一遍就过（32 秒）。
+  - 冒烟 1a、1b、2a、2b、3 都过（3、1、7、28、67 秒）。
+  - 28 份基线记录都是 0 differ、退出码 0：`ui` 两份是这一批要验的；其余 26 份（对局、会话、引擎、AI）的文件这一批不碰，动代码之前的笔记说的是不重跑，门禁脚本照第 5 节把它们一并跑了。
+  - 变异检查：6 处，6 处都有用例失败（每处 1 到 5 个）：main/client_ui.py 2 处、ui/format.py 3 处、ui/styles.py 1 处。样式里只有 `PkmBadges` 那一段的值有用例钉着，对 `ui/styles.py` 用的就是那一段。第一遍（10:19）是 5 处：m03（`ui/format.py`，宝可梦的悬停文字不结束特性行）没有被发现——`tests/test_web_client_js.py` 的 `test_the_hover_text_of_a_pokemon` 当时的样本里没有一只特性公开的宝可梦，用例走不到那一行。是用例偏弱，不是搬动丢了东西（dump 是 0，`web/format.js` 的同一个函数另有样本）。给样本加了一只（`{'ability': 'Lightning Rod', 'item': 'Light Ball'}`，断言没动），第二遍、第三遍 6 处都发现。
+  - 门禁的三遍。第一遍（10:19 到 10:32）变异、冒烟、全套都过，被会话的重启（10:50）截在基线那一步。第二遍（11:02 到 11:15）作废：变异检查的工具把一处同样大小的变异（`ui/styles.py` 的 `padding: 0px 6px;` 改成 `0px 8px`）在同一秒放回原处，Python 把按改过的文件编的字节码缓存当成原文件自己的（`.pyc` 的头记的是源文件的秒数和大小，两样都没变），冒烟和全套都带着这处变异跑，全套在钉着这个值的那一条用例上失败，基线那一步停下。那一遍的证据挪到名字里带 `second-pass-poisoned-cache` 的地方，不算数。工具修了（改过的文件不写字节码缓存，放回之后删掉这个文件的缓存，写上删了几个），两棵树里的缓存清掉，第三遍（11:19:12 起，就是上面这些数）从第一步重跑。会话在 11:33 又重启了一次：那时第三遍正在基线那一步，它在上一个进程的名下照常跑完（11:42:09），记录和后面的收尾由接手的进程做（交接的笔记 `HANDOVER-1133.md`，在轮次目录里）。之前各批的轮次目录里复制出去的旧工具还是老的：在那些树里跑变异检查之前先清缓存。
+  - ruff（第 145 条的那一组选择，窗口和两个新模块）：44 条到 37 条——`main/client_ui.py` 34 条，`ui/styles.py` 3 条（跟着样式函数过去的），`ui/format.py` 没有条；没有新的发现。那一条按方案留到 4f-2 重新数。
+- **没有验的。** 真屏幕上的桌面窗口、Windows；用户在桌面上看一局是 4f-2 的验收项，4f-1 之后也值得看一次。
+- **顺带见到，没有修。** 待修第 120 条又见一次（上面那一行）。
+- **预算。** 用了一轮修复：变异检查的第一遍指出一条用例的样本没走到它守的那一行（上面），补了样本。其余没有修复循环：dump 一遍就是 0，第一遍定向运行的那一个失败是已知的偶发，重跑即过。门禁多跑的两遍不是修复：一遍是会话重启截断，一遍是工具的漏洞。
+- **留给后面的批次。** 4f-2 的展示器建在 `ui/format.py` 上；4f 的六条验收到 4f-2 做完再勾；第 145 条在 4f-2 的 Checkpoint 重新数。
+- **挪过一次（12:50）。** 另一个会话的 PR #85 在 12:21 合入之后，这一批的分支从 `dacbee4` 挪到了新的 `master`（`368f912`）上。这一批的补丁挪前挪后逐文件相同，和挪之前那个提交比，树里多出来的正好是 #85 的七个文件（`ai/neural/`、它的用例模块和文档），没有一项读数用到它们；上面的读数是挪之前那棵树上的。更新日志里两头都往同一天的标题下插了一条，#85 的条目排在这一批的下面。
+- **记录在哪。** `~/workspace/pbe_stage4f1/evidence/`：`move-4f1.log`、`tests/`（`r0-new-tests`、`r1-after-the-move`、`r1-after-the-move-b`、`suite-4f1`、`suite-4f1-final`）、`dumps/after-the-move/`（两份运行、四次比较）和 `dumps/after-the-move.status`、`smokes/`、`baselines/final-4f1/`、`mutations/`（第三遍）、`mutations-first-pass/`、`mutations-second-pass/`、`static/`（ruff 前后）、`gate-4f1.txt`（第一遍，被截）、`gate-4f1-second-pass-poisoned-cache.txt` 和 `SECOND-PASS-INVALID.txt`（第二遍，作废）、`gate-4f1-final.txt`（第三遍）。这个目录在仓库外，不随 PR 走。
 
 ## 附：提案里和今天对不上的地方
 
