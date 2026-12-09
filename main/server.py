@@ -194,7 +194,7 @@ class Server(QTcpServer):
 
     def start_session(self, game):
         """The second client of ``game`` is seated: from here a session plays the battle (``session/session.py``) on a
-        thread of its own, as ``Game.mainloop`` played it on a thread per battle.  Both seats are persons whose answers
+        thread of its own.  Both seats are persons whose answers
         come through the sockets (``Unnumbered``: one that comes before the ask, or twice, is kept for the next ask, as
         ``myPlayer`` kept it).  What the game tells a seat is written to its client here, the message as it always
         was; what a client writes is handed to the session (``_read_move``); the session counts the result and tells

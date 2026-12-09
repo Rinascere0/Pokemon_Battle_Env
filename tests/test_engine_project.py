@@ -236,7 +236,7 @@ class TheLedger(unittest.TestCase):
 
     @quiet
     def test_the_two_logs_keep_one_a_log_that_keeps_nothing_keeps_none(self):
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         first = game.log.announced
         self.assertIsInstance(first, Told)
         game.log.reset(game.players)                           # a new battle: a new ledger

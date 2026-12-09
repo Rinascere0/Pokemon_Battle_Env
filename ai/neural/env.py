@@ -1,6 +1,6 @@
 """Synchronous battle environment for training and evaluating neural players.
 
-``BattleEnv`` drives the real engine with the same calls as ``Game.mainloop``,
+``BattleEnv`` drives the real engine with the same calls as the session (``session/``),
 but without threads and without the text log, and hands out what a learning
 agent needs at every decision point: the public observation of
 ``Game.get_state``, the mask of the legal actions and, at the end, who won.
@@ -91,7 +91,7 @@ class IllegalAction(Exception):
 
 
 class Aborted(Exception):
-    """A built-in player handed in an action the engine refused.  ``Game.mainloop`` stops there too."""
+    """A built-in player handed in an action the engine refused.  The session stops there too."""
 
     def __init__(self, pid):
         Exception.__init__(self, 'player %d made an invalid move' % pid)
@@ -239,7 +239,7 @@ def builtin_action(env, player):
     """What a built-in player (Random / Alpha / Smart / Genius) does at the current decision point.
 
     The player validates its own action; if the engine refuses it the game is
-    aborted, exactly as ``Game.mainloop`` would stop.
+    aborted, exactly as the session stops.
     """
     if env.kind == TURN:
         action = player.gen_valid_action()
@@ -329,7 +329,6 @@ class BattleEnv:
         game.log_text = ''                          # the text of this battle starts with its opening lines
         log.reset(game.players)
         game.env.reset()
-        game.moves, game.move_exist_pid, game.round_players = [], -1, []
         game.Round = 0
         game.end = False
         game.status = _game_mod.WAIT
@@ -515,7 +514,7 @@ class BattleEnv:
 
     def _refused(self, pid):
         """A built-in player handed in nothing for a switch the engine forces inside a turn:
-        the battle is aborted, as ``Game.mainloop`` ends there."""
+        the battle is aborted, as the session ends it."""
         raise Aborted(pid)
 
     # ---------------------------------------------------------------- what the agent sees
@@ -595,7 +594,7 @@ class BattleEnv:
         """What every built-in player in ``to_act`` does now: the ``actions`` of the next ``step``.
 
         A built-in player that hands in an invalid action aborts the battle
-        (``done`` is set and ``{}`` is returned), as ``Game.mainloop`` would stop.
+        (``done`` is set and ``{}`` is returned), as the session stops.
         """
         actions = {}
         for pid in self.to_act:

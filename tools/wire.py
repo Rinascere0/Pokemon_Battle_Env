@@ -7,7 +7,7 @@
     python tools/wire.py compare <a.jsonl.gz> <b.jsonl.gz | a record of ui>
 
 The ``ui`` record is made by the game on this machine without a server (the session's since batch 4c of the
-refactor; the threaded game before): every message it would send is kept, by seat
+refactor): every message it would send is kept, by seat
 (``_MessageSink``), and a client that comes back is cut out of its stream by hand.  Here the same samples -- the
 same teams, seeds and actions -- go the whole way:
 
@@ -280,7 +280,7 @@ def _computer_class():
                 for pkm in self.pkms:
                     pkm.calc_stat(self.env)
 
-            def gen_valid_action(self):         # the game asks through these (Player.mainloop): checked here, once
+            def gen_valid_action(self):         # the session asks through these: checked here, once
                 return self._answer('turn')
 
             def gen_valid_switch(self, switch_type):
@@ -296,8 +296,8 @@ def _computer_class():
 
             def _answer(self, kind):
                 """The action of the record for this ask, checked as the game checks what a seat hands in.  A
-                fault is kept (``fault``) and the game ended: the player's thread would die on it, and the page
-                would wait for ever."""
+                fault is kept (``fault``) and the game ended: the player's thread used to die on it (until batch 4e
+                of the refactor), and the page would wait for ever."""
                 try:
                     return self._take(kind)
                 except Exception as exc:
@@ -320,14 +320,8 @@ def _computer_class():
                     raise _Stalled('asked for a %s, the script of the seat has a %s here' % (kind, want))
                 self.asks += 1
                 if aid == E.SURRENDER:
-                    self.stream.note('forfeit')
-                    self.game.request_surrender(self.pid)
-                    deadline = time.time() + 60
-                    while not self.game.end and time.time() < deadline:
-                        time.sleep(0.001)
-                    if not self.game.end:
-                        raise _Stalled('asked to give up, and the game did not end')
-                    return None
+                    raise _Stalled('asked for a %s, and the script has the computer give up here: a computer of a battle '
+                                 'against the page cannot (the page does, Person.give_up)' % kind)
                 if aid is None:
                     raise _Stalled('the script has the seat hand nothing in: no battle against the page')
                 action = _engine_action(aid)

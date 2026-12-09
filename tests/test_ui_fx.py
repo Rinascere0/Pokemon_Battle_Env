@@ -1043,12 +1043,6 @@ class WindowTests(unittest.TestCase):
 
             def watch(self, clips):
                 calls.append(clips)
-
-            def start(self):
-                pass
-
-            def ui_init(self, uid):
-                pass
         # a fake game: starting it is left to a stand-in (a session needs the game's seats, 4c of the refactor)
         with patch.object(client_module, 'Game', Game), \
                 patch.object(client_module, 'play_local', lambda game, **given: None):

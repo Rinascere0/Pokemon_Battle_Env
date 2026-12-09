@@ -1,10 +1,8 @@
 import copy
 import random
-import time
 from abc import ABC, abstractmethod
 
 from lib.const import *
-from threading import Thread
 from lib.read_team import preset_tier, read_team
 from lib import tool, tool2
 from engine import actions
@@ -44,17 +42,6 @@ class Player(ABC):
         game did."""
         return read_team(tid=0, tier=self.team_tier)
 
-    def wait_team_config_if_needed(self):
-        while not self._team_configured:
-            if getattr(self.game, 'end', False):
-                return                  # the game was given up while its teams were waited for
-            time.sleep(0.05)
-
-    def game_ended(self):
-        """Whether the game is over for this player.  Its own status alone does not say:
-        a signal that was already on its way can reach it after ``Signal.End`` did."""
-        return self.status == Signal.End or getattr(self.game, 'end', False)
-
     def load_team(self, team):
         self.pkms = team
         self.alive = [1 for _ in range(6)]
@@ -88,11 +75,11 @@ class Player(ABC):
             if pkm.alive:
                 return pkm
 
-    def start(self):
-        thread = Thread(target=self.mainloop, args=())
-        thread.start()
-
     def signal(self, sign):
+        """What the game asks the seat: the leads and the replacements with ``Switch``, the actions of a turn with
+        ``Move``, a switch inside the turn with ``Switch_in_turn``, ``End`` when the battle is over.  A seat that
+        answers through a window passes it on to the window (``UI_Player.signal``); a computer is told the same
+        way (its status is set) and answers through the session (``session.agents.Computer``)."""
         if sign != Signal.End and getattr(self.game, 'end', False):
             return                      # a game that has ended asks its players for nothing more
         self.status = sign
@@ -166,21 +153,6 @@ class Player(ABC):
             return action
         else:
             self.game.force_end()
-
-    def mainloop(self):
-        while True:
-            time.sleep(0.01)
-            if self.game_ended():
-                return
-            if self.status == Signal.Move:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_action())
-            elif self.status == Signal.Switch:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_switch(SwitchType.End_turn))
-            elif self.status == Signal.Switch_in_turn:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_switch(SwitchType.In_turn), in_turn=True)
 
     def switch(self, env, pivot, foe=None, withdraw=False):
         if withdraw:

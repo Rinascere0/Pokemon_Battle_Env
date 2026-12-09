@@ -1,21 +1,17 @@
-import time
-import copy
-
 from lib.const import *
-from threading import Thread
 from lib.read_team import read_team, read_team_by_id, parse_team_sheet, preset_tier
 
 from main.player import Player
 
 
 class UI_Player(Player):
-    def __init__(self):
-        super(UI_Player, self).__init__()
-        self.last_status = Signal.Wait
-        self.ui_inited = False
+    """A person's seat: asked through its window, answered through the session.  It has no thread of its own.
 
-    def ui_init(self):
-        self.ui_inited = True
+    What the game asks the seat (``signal``) goes to the seat's client as the message that asks it
+    (``Game.update``); the answer comes back through the session (``session/human.py``), which hands it in after
+    the seat's own check (``check_valid_action``, ``check_valid_switch``).  Until batch 4e of the refactor
+    (2026-12-09) a thread of the player's polled its signal and waited for the window to set an action.
+    """
 
     def set_game(self, game, pid, env, log, name=None):
         self.game = game
@@ -43,51 +39,11 @@ class UI_Player(Player):
         else:
             return True
 
-    def gen_valid_action(self):
-        action = self.gen_action()
-        # The battle may be over without this player's status saying so yet (Game.force_end
-        # ends it before it signals the seats): then there is no action to look at.
-        if self.game_ended():
-            return
-        if self.check_valid_action(action):
-            return action
-        else:
-            self.game.force_end()
-
-    def gen_valid_switch(self, switch_type):
-        action = self.gen_switch(switch_type)
-        if self.game_ended():
-            return
-        if self.check_valid_switch(action):
-            return action
-        else:
-            self.game.force_end()
-
     def signal(self, sign):
         if sign != Signal.End and getattr(self.game, 'end', False):
             return                      # a game that has ended asks its players for nothing more
-        self.last_status = self.status
         self.status = sign
-        while not self.ui_inited:
-            time.sleep(0.1)
-            if self.status == Signal.End:
-                return
         self.game.update(self.pid, self.status)
-
-    def mainloop(self):
-        while True:
-            time.sleep(0.1)
-            if self.game_ended():
-                return
-            if self.status == Signal.Move:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_action())
-            elif self.status == Signal.Switch:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_switch(SwitchType.End_turn))
-            elif self.status == Signal.Switch_in_turn:
-                self.status = Signal.Wait
-                self.game.send(self.pid, self.gen_valid_switch(SwitchType.In_turn), in_turn=True)
 
     # Change tid into your own team name!
     def set_team(self):
@@ -151,28 +107,13 @@ class myPlayer(UI_Player):
             pkm.calc_stat(self.env)
 
     def set_action(self, action_type, item):
+        """What the window wrote while the battle had no session yet (a server's, its opponent still waited for):
+        the session's seat hands it in for the first ask (``session.human.Unnumbered``)."""
         self.action = {'type': action_type, 'item': item}
 
-    def _wait_for_action(self):
-        """Wait for the window to hand in an action.  False once the game is over, even
-        if a signal that was on its way made this player's status say otherwise."""
-        while not self.action:
-            time.sleep(0.1)
-            if self.game_ended():
-                return False
-        return True
-
+    # abstract in ``Player``: a window's seat is not asked through these
     def gen_action(self):
-        if not self._wait_for_action():
-            return
-        temp = copy.deepcopy(self.action)
-        self.action = None
-        print(f'actrion{temp}')
-        return temp
+        raise NotImplementedError('a window\'s seat answers through the session')
 
     def gen_switch(self, switch_type):
-        if not self._wait_for_action():
-            return
-        temp = copy.deepcopy(self.action)
-        self.action = None
-        return temp
+        raise NotImplementedError('a window\'s seat answers through the session')

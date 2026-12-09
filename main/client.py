@@ -184,10 +184,9 @@ class Client(QObject):
         session = self._session()
         if session is not None:                 # handed to the session: seen to where it looks next
             session.surrender(self.uid)
-        elif self.game:
-            self.game.request_surrender(self.uid)
-        elif self.socket.state() == QTcpSocket.ConnectedState:
-            self.send_message('__SURRENDER__')
+        elif self.game is None and self.socket.state() == QTcpSocket.ConnectedState:
+            self.send_message('__SURRENDER__')  # online, to the server (a battle on this machine that has no
+                                             # session yet is not on: nothing to give up)
 
     # used in local mode
     # receive message from server, flush ui state or add log(or both)
@@ -213,9 +212,9 @@ class Client(QObject):
 
 def run_client_test():
     """The terminal's AI against AI (the menu's 0): printed as each game goes, played by a session on this
-    thread until the games are over.  The record of the games is printed at the end as the thread of the battle
-    printed it; the lines that thread wrote of its own (what each seat handed in) are not: the session writes
-    none."""
+    thread until the games are over.  The record of the games is printed at the end as the threaded game (until batch 4e of
+    the refactor) printed it; the lines that thread wrote of its own (what each seat handed in) are not: the
+    session writes none."""
     game = Game(mode='test')
     game.set_client(Client(0))
     game.set_client(Client(1))
@@ -257,9 +256,6 @@ def run_client_2p():
             return
         client.apply_team_choice_to_player(setup.team)
         tier = setup.team.tier
-    game.ui_init(0)
-    game.ui_init(1)
-
     app.exec_()
     live = client0.game
     if live is not None:

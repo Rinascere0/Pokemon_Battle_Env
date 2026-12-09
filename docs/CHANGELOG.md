@@ -8,6 +8,32 @@
 
 ## 2026-12-09
 
+### #83 — Stage 4, batch 4e: the threaded game is deleted; what it played is kept as the session's counterpart
+
+**重构阶段 4 的第五批（4e）。** 最后一个使用方（4d 的联机）搬走之后，线程版的对局驱动删除：`Game.mainloop` 和只给它用的问、等、收、发，玩家和窗口的玩家自己的线程、轮询和等待。对局的行为不变：删的是 4c、4d 已经换掉的代码，这一台机器上的对局和联机服务器的对局从 4d 起都由会话（`session/`，#79）驱动。线程版打出来的东西在删除之前录进了仓库：`tests/equivalence_threaded_game.json.gz`（在 PR #82 的树 `2b91354` 上录了四遍，逐部分相同），此后"会话和线程版逐条相同"就是"会话和这份记录逐条相同"。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4e 一节，工具的说法在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.7 节。
+
+- 行为上有意改变的：没有。跟着变的、不是对局行为的三样：`ui` 新记录的 `driver` 一栏是 `session`（旧记录照旧能验）；全套测试的个数（见下面"用例"）；`tools/equivalence.py` 没有 `play_threaded` 了。只在工作的人看得到的地方另有两样：`ui` 记录 `verify` 时那一行里的说法从 `threaded game` 换成 `session`；两个工具的脚本座位不再让电脑认输（脚本里写到就报错；样本里认输的都是人或页面那一方）。终端 AI 对 AI 的输出照旧是 4c 第五条声明的差异，线程版自己的诊断行没有补回来。
+- 删了什么：
+  - `main/game.py`：`Game.mainloop`、`_play`、`_asked`、`_switch_in_turn`、`send`、`append_move`、`reset_round`、`start`、`ui_init`、`force_wait`、`set_ui`、`get_ui_player`、`request_surrender`、`_drain_surrender_request`、`_finalize_aborted_round`，收答案的四个属性（`moves`、`move_exist_pid`、`round_players`、`switch_in_turn`）和 `surrender_requested_uid`。`shutdown_and_join` 只做三件事：先 `force_end()`（座位当场被告知结束），再取消会话、等它收尾。留着的是还在用的：`surrender`（会话的 `_given_up` 调它）、`send_action`（对手入座之前客户端写来的动作）、`update`、`_count_win`、`force_end`。
+  - `main/player.py`、`main/ui_player.py`：`Player.mainloop`、`start`、`wait_team_config_if_needed`、`game_ended`；`UI_Player` 的线程、`last_status`、`gen_valid_action`、`gen_valid_switch`，`myPlayer` 的 `_wait_for_action`（`gen_action`、`gen_switch` 留着，改成报错：窗口的座位经会话交答案）。`Player.signal`、`UI_Player.signal`、`myPlayer.set_action` 留着。
+  - `main/client.py`：`run_client_2p` 不再调 `ui_init`。`Client.request_surrender` 照旧：有会话交给会话；客户端还没有对局、又连着服务器时发 `__SURRENDER__`。
+  - `ai/neural/env.py`：`BattleEnv.reset` 里给那四个属性赋值的一行。`session/session.py`：`Session._play` 开头替每个座位 `ui_init` 的那一段。
+- 是什么、怎么用：
+  - 记录 `tests/equivalence_threaded_game.json.gz`（554 KB）：11 个分出胜负的固定场景、被 Roar 换下那一局开着动画的消息、"两回合之间认输"那一局、9 个界面样本（带不带动画各一份）和 `tools/wire.py` 的 `short` 所对照的那一局。`tools/equivalence.py` 的 `threaded_record()` 读它，`compare_game(recorded, played)` 比。录的工具在仓库外（`~/workspace/pbe_stage4e/tools/record_threaded.py`），只能对着还有线程版的树跑。这份记录从此是冻住的：以后哪一批改了引擎、固定场景跟着变，对照要换成会话自己录的基线。
+  - `tools/equivalence.py`：`play_ui_sample(sample, jobs, animate)` 就是 `play_sample`（会话打的）。
+- 用例（全套 1,488 个变成 1,484 个）：
+  - 退役 10 条，主语都是线程版自己的等待，每一处这样接替：`tests/test_engine_turn.py` 的 `TheThreadedGame` 5 条（答案按交来的次序交给流程 → `tests/test_session.py` 的 `TheOrderOfTheAnswers`；两回合之间被结束的不带进下一回合 → `Cancelling` 里新加的那一条；交不出答案的一局结束 → `WhenItGoesWrong`；对局结束了等待就结束 → `Cancelling`；回合内的换人不等到对局结束 → `LocalGames` 里认输的那一条）；`tests/test_equivalence.py` 的 `ThreadedGame.test_a_game_at_the_round_limit_is_refused`（拒的是线程版自己，没有接替）；`tests/test_game_shutdown.py` 3 条（等队伍的轮询、等窗口的轮询、玩家的循环 → 这个模块里改成会话开局的两条和 `LocalGames` 里关对局的几条）；`tests/test_server.py` 的 `_switch_in_turn` 等到对局结束那一条（→ `LocalGames` 里认输的那一条）。
+  - 新增 6 条：`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame`（4 条：`main/game.py`、`main/player.py`、`main/ui_player.py` 里没有 `sleep`、没有起线程；`main/`、`session/` 里没有 `mainloop`，`Game`、`Player`、`UI_Player`、`myPlayer` 没有随它删掉的名字，`Signal` 的数值不动）；同一个模块的 `EndedGameTests.test_closing_a_game_whose_battle_is_in_a_turn_tells_the_window_at_once_and_waits_for_the_session`（对局在一个回合里的时候关掉它：窗口当场被告知结束，`shutdown_and_join` 等够它的时间才返回）；`tests/test_session.py` 的 `Cancelling.test_a_cancel_that_comes_while_a_round_is_played_is_seen_before_the_next_round_opens`。`PlayerOfAnEndedBattleTests.test_nothing_is_handed_in_once_the_game_is_over` 从 `tests/test_server.py` 挪到 `tests/test_game_shutdown.py`，改成会话上的。
+  - 对着记录比的：`tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart`（11 个固定场景、9 个界面样本带不带动画，每个座位的消息流）、`GivingUp` 里"两回合之间认输"那一条、`tests/test_wire.py` 里对着两个服务器的那一条；`TheThreadedGame` 换成 `TheSessionGame`（会话驱动的对局直接对 `BattleEnv`，场景不变），`ThreadedGame` 换成 `SessionedGame`。4c 声明的三条差异各去掉"线程版当时怎样"的那一半，会话这一半原样留着。
+  - 引擎的测试里拿 `g.send`、`g.reset_round` 当装答案的袋子用的（`tests/test_engine_moves.py`、`tests/test_engine_rng.py`、`tests/test_smart_ai.py`）：测试自己攒答案，断言不变；出口那一条只少了数的两行诊断（线程版自己的）。
+- 变异检查：14 处，14 处都有用例失败（每处 1 到 2 个）：`main/game.py` 4 处、`main/player.py` 2 处、`main/ui_player.py` 1 处、`main/client.py` 1 处、`session/session.py` 3 处、`ai/neural/env.py` 1 处、`tools/equivalence.py` 1 处、`tools/wire.py` 1 处。第一遍 13 处里有两处没有查出来，都是用例的事：等队伍时关对局的那一条其实没有证明会话在等（改成等到会话看邮箱的那一刻才往下，再查出来）；会话在一步打完之后、在数胜负之前各看一次"对局是不是被外面结束的"，拿掉任意一处另一处顶着（4c 的变异检查就见过），两处一起拿掉才查得出来。做完之后的一次独立复查又补了一条用例（一个回合在打的时候来的取消），配一处变异。
+- 没有单独用例的两处：工具里那两处报错（脚本让电脑认输）。它们旁边的几种报错本来也没有单独的用例。
+- 待修清单：第 36、73、95、121、148、154、157、158、159 条各写一行进展。第 148 条原有九处，随这一批删了四处，剩五处；`Server.start_session` 给 `game.thread` 赋的值从此只有用例读，记在那一条里，没有动。第 36 条的复现脚本改成了会话的打法，在会话上照旧复现。
+- 怎样确认（L3，Python 3.12.3；最后的树是独立复查之后的改动都进了之后的那一棵，全套测试、冒烟和 `GameServerTests` 在它上面跑，基线跑在注释和说明之外与它相同的程序上）：
+  - 全套 `python -m unittest discover -s tests -t .`：1484 个里通过 1482 个、跳过 2 个、失败 0 个、错误 0 个，624 秒；跳过的是 `tests/test_neural_ids.py` 的一条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器和浏览器；这一批没有动那两个模块）。其中 `LocalBattleTests` 的 8 个被收了两遍（待修第 140、160 条）。
+  - `GameServerTests` 连着跑五遍，每遍 12 个都通过；冒烟 1a、1b、2a、2b、3 都过（1a 用 3 秒，1b 用 2 秒，2a 用 7 秒，2b 用 29 秒，3 用 55 秒）；1b 里打到回合上限的那一局是已知的（待修第 36 条）。
+  - 等价的证据：28 份基线记录都是 0 differ——`ui` 不开动画 9 same、开动画 9 same，`online` 9 same，`/ws/pve` 7 和开着动画 7 same（对 `158a40f` 上录的基线）；引擎 4 份（2000、2000、200、14 局）、竞技场 3 份（2000、2000、200 局）、策略 AI 16 份 `verify` 都是 0 differ（对 `07a424a` 上录的基线），退出码都是 0。
+
 ### #82 — Stage 4, batch 4d: the game server's battles are played by the session; four differences are declared (protocol unchanged)
 
 **重构阶段 4 的第四批（4d）。** 联机服务器的对局改由会话（`session/`，#79）驱动：第二个客户端入座的时候，服务器为这一局开一个会话（`main/server.py` 的 `start_session`），两个座位都是 `session/human.py` 的 `Unnumbered`；客户端写来的认输和答案交给会话；会话在两条事件之间看一眼有没有认输；拿走座位、停服务器时会话取消。线上的协议一个字节没改，旧客户端照常能连。线程版对局（`Game.mainloop`）从此没有使用方，留作会话的对照到 4e。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4d 一节（声明的四处、改动之前量到的样子、改动之后量到的），数字在它的第 10 节。

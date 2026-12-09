@@ -27,7 +27,7 @@
 都对过代码。
 
 - **引擎的出口只有一处**：`engine/events.py` 的 `emit`，交给日志的是数据（座位、队伍里的位置、当时的名字、事件名、值）。字面写死的事件名有 125 个，另外能力名、天气名、能力升降的级数是拼出来的；带符号前缀：`+x` 开始、`-x` 结束、`++x` 每回合结算。完整的一份见证据目录的 `event_vocabulary.txt`，一局真实对局的前 96 条见 `events_alpha_vs_random.txt`。
-- **界面和联机拿到的是文本，不是事件。** 线程版的 `main/log.py` `BattleLog.add` 把一条事件拼成一行字，交给 `Game.send_log`，然后 `time.sleep(latency)`（0.2 秒）。`send_log` 发出的消息是 `{'state', 'log', 'action_required'}`，每条事件一个消息。联机服务器原样转发（`str(消息) + '^'`）；网页的 `/ws/pve` 转成 `{'kind': 'game', 'state', 'log', 'action_required'}`。**结构化的事件不出 Python 进程。**
+- **界面和联机拿到的是文本，不是事件。** 对局的 `main/log.py` `BattleLog.add` 把一条事件拼成一行字，交给 `Game.send_log`，然后 `time.sleep(latency)`（0.2 秒）。`send_log` 发出的消息是 `{'state', 'log', 'action_required'}`，每条事件一个消息。联机服务器原样转发（`str(消息) + '^'`）；网页的 `/ws/pve` 转成 `{'kind': 'game', 'state', 'log', 'action_required'}`。**结构化的事件不出 Python 进程。**
 - **两端界面的动画只有 HP 条**：网页 350 毫秒的补间（`web/battle.js` 的 `HpAnimation`），桌面是 `QVariantAnimation`。精灵是动图（桌面的 `QLabel` 加 `QMovie`，网页的 `<img>`），除此之外没有任何动效；回放是按存下来的快照一条条显示。
 - **场地**：600×370，桌面窗口 1130×720，手机上换一种排法并整体缩小。精灵按 GIF 的原尺寸显示（喷火龙 133×140，皮卡丘 60×60），我方用背面图，对方用正面图。`resource/assets` 里只有精灵、背景和图标，没有任何特效素材。
 - **依赖**：`PyQt5 5.15.11`，没有装 `QtWebEngine`，所以桌面客户端嵌不了一个网页画面；`QtMultimedia` 随 PyQt5 带着但这台机器上缺系统库加载不了。网页端是普通脚本，没有构建步骤。
@@ -250,7 +250,7 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 
 ### 4.9 和架构方案的关系
 
-[`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 4 阶段要做的展示器（把事件和观察值翻译成视图模型）就是节拍层的归宿，第 6 阶段的 JSON 协议给节拍一个正式的消息类型。在那之前，节拍层先做成一个独立的纯 Python 模块，接口按将来的样子定，到时候整体搬进展示器；它不依赖 `Game.mainloop` 的任何细节。动画这件事不需要等重构做完，但第 4.5 节的第二步（确认）要等 `Session`。
+[`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 4 阶段要做的展示器（把事件和观察值翻译成视图模型）就是节拍层的归宿，第 6 阶段的 JSON 协议给节拍一个正式的消息类型。在那之前，节拍层先做成一个独立的纯 Python 模块，接口按将来的样子定，到时候整体搬进展示器；它不依赖对局驱动（写这一句时是 `Game.mainloop`）的任何细节。动画这件事不需要等重构做完，但第 4.5 节的第二步（确认）要等 `Session`。
 
 ## 5. 风险
 
