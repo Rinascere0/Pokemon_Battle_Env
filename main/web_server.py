@@ -77,9 +77,9 @@ from main.team_preview import (
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
 DEFAULT_GAME_PORT = 12345
-# A battle against the computer is played on this machine, with a set of threads of its
-# own, and the reading AI takes seconds to decide: a limit keeps a few visitors from
-# owning the machine.
+# A battle against the computer is played on this machine by a session on a thread of its own (session/session.py;
+# until batch 4e of the refactor, 2026-12-09, by the game's own thread and one per player), and the reading AI
+# takes seconds to decide: a limit keeps a few visitors from owning the machine.
 DEFAULT_MAX_PVE = 8
 
 MAX_TEAM_TEXT = 256 * 1024       # bytes of Showdown text accepted as a team

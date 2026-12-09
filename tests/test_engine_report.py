@@ -262,7 +262,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
 
     @quiet
     def test_the_battle_log_says_who_lost_by_its_field(self):
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         game.log.set_latency(0)
         self.assertIsNone(game.log.loser)
         game.env.loser = 'Somebody'
@@ -325,7 +325,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
         the batch named the loser only after the log had heard of the loss: the last message of
         every battle of the threaded game said that nobody had lost, and the window client took
         a finished battle for one that was stopped."""
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         game.log.set_latency(0)
         for player, text in zip(game.players, (THE_LEADERS, THE_FODDER)):
             player.load_team(parse_team_sheet(text))
@@ -346,7 +346,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
     def test_the_battle_log_takes_the_loss_and_nothing_after(self):
         """The loser is on the field before the log is told, so the log cannot ask the field whether
         the game is over: it counts the loss itself."""
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         game.log.set_latency(0)
         sent = []
         game.send_log = sent.append
@@ -386,7 +386,7 @@ class TheLogsReadItOffTheField(unittest.TestCase):
 
     @quiet
     def test_a_surrender_of_the_threaded_game_names_the_loser(self):
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
+        game = main_game.Game(mode='test', ai_level='random')   # nothing plays it: no session is started for it
         game.log.set_latency(0)
         game.status = main_game.START
         game.surrender(1)

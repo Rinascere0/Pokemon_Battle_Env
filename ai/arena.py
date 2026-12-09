@@ -1,6 +1,6 @@
 """Headless AI vs AI arena: fast and reproducible benchmark of player classes.
 
-The real ``Game`` loop sleeps / polls between threads (seconds per turn); this
+A battle played for a window is paced by its log (seconds per turn); this
 runner plays on ``ai.neural.env.BattleEnv``, the engine's one synchronous loop
 (no threads, no sleeping), so a battle takes well under a second and thousands
 of games can be played in parallel.
@@ -129,7 +129,7 @@ class _ArenaBattle(BattleEnv):
 
     def _deal(self, teams):
         # Both teams are the match's (``load_player`` gave each seat its own).  A seat that picks
-        # its team itself plays in the tier dealt to the game first, as in ``Game.mainloop``.
+        # its team itself plays in the tier dealt to the game first, as a session's game does.
         if any('set_team' not in vars(player) for player in self.players):
             self.game.give_tier()
         for player in self.players:
@@ -225,7 +225,7 @@ class SyncGame:
             ask = player.gen_valid_action if battle.kind == TURN else (
                 lambda: player.gen_valid_switch(SwitchType.End_turn))
             action = self._ask(player, ask)
-            if battle.game.end or action is None:     # the seat handed in nothing: Game.mainloop stops there too
+            if battle.game.end or action is None:     # the seat handed in nothing: a session's game stops there too
                 self.aborted_by = pid
                 battle.abort(pid)
                 return False

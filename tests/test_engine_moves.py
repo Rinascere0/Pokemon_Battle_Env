@@ -93,22 +93,31 @@ def _move_action(player, name):
     return {'type': ActionType.Common, 'item': pivot.move_infos[pivot.moves.index(name)]}
 
 
+def _hand_in(g, pid, move):
+    """What a seat hands in for the coming round.  The tests used to hand it to the game itself (``Game.send``),
+    which kept it until the round was played; the game keeps no answers since batch 4e of the refactor deleted
+    the threaded game, so the tests keep them here: seat by seat, the last one of a seat winning."""
+    handed = dict(getattr(g, 'handed', None) or [])
+    handed[pid] = move
+    g.handed = handed
+
+
 def _play(g, serve=None):
-    """The round both players have sent their action for (``g.send``, seat 0 first), played by the flow
+    """The round both players have sent their action for (``_hand_in``, seat 0 first), played by the flow
     (``round_of``); a switch the engine forces inside the round brings in the Pokemon ``serve`` says.
     Returns the text lines of the round."""
     n = len(g.log.log_text)
-    actions = [move for _, move in sorted((player.pid, move) for player, move in zip(g.round_players, g.moves))]
+    actions = [g.handed[pid] for pid in sorted(g.handed)]
+    g.handed = {}
     with contextlib.redirect_stdout(io.StringIO()):
         round_of(g, actions, serve=serve)
-        g.reset_round()
     return [line.strip() for line in g.log.log_text[n:] if line.strip()]
 
 
 def _switch(g, to, foe_move):
     """One turn in which player 0 switches to the Pokemon number ``to`` of its team."""
-    g.send(g.players[0].pid, {'type': ActionType.Switch, 'item': to})
-    g.send(g.players[1].pid, _move_action(g.players[1], foe_move))
+    _hand_in(g, g.players[0].pid, {'type': ActionType.Switch, 'item': to})
+    _hand_in(g, g.players[1].pid, _move_action(g.players[1], foe_move))
     return _play(g)
 
 
@@ -534,8 +543,8 @@ class ZPartingShotTests(unittest.TestCase):
         g = _battle(_team(INCINEROAR, HURT_SNORLAX), _team())
         g.players[0].pkms[1].HP = g.players[0].pkms[1].maxHP // 3       # Snorlax will come in hurt
         g.players[0].pkms[1].status = 'psn'                             # and poisoned
-        g.send(g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
-        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        _hand_in(g, g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
+        _hand_in(g, g.players[1].pid, _move_action(g.players[1], 'Splash'))
         with _Pinned():
             lines = _play(g)
         self.assertTrue(_mentions(lines, 'Parting Shot'))
@@ -553,8 +562,8 @@ class MegaEvolutionTests(unittest.TestCase):
     def _mega_and_play(self, g):
         """Player 0 orders a mega evolution with its first move, the foe uses Splash; the turn is played."""
         lead = _pivot(g, 0)
-        g.send(g.players[0].pid, {'type': ActionType.Mega, 'item': lead.move_infos[0]})
-        g.send(g.players[1].pid, _move_action(g.players[1], 'Splash'))
+        _hand_in(g, g.players[0].pid, {'type': ActionType.Mega, 'item': lead.move_infos[0]})
+        _hand_in(g, g.players[1].pid, _move_action(g.players[1], 'Splash'))
         with _Pinned():
             return _play(g)
 

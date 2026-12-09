@@ -546,13 +546,13 @@ class ServersTests(unittest.TestCase):
         self.assertIsNone(W._difference([computer, page], self.pve([1, 2], animate=True)))
 
     def test_what_the_servers_send_is_what_the_game_sends_without_a_server(self):
-        """Held against the threaded game played without a server (what the ``ui`` record is made of): with the teams
-        of the record, its seed and its order of answers, a seat is sent the same through the game server and the page
-        through ``/ws/pve``.  Two rounds are played before side 1 gives up, so the damage rolls come out of the
-        generator the tool seeds."""
+        """Held against what the threaded game sent without a server before batch 4e of the refactor deleted it (its
+        record, ``tests/equivalence_threaded_game.json.gz``; what the ``ui`` record was made of): with the teams of the
+        record, its seed and its order of answers, a seat is sent the same through the game server and the page through
+        ``/ws/pve``.  Two rounds are played before side 1 gives up, so the damage rolls come out of the generator the
+        tool seeds."""
         sample, plans = short([1, 3])
-        job, script, wait = plans[0]
-        played = quiet(E.play_threaded, {'final': {'outcome': 'decided'}}, job, script, wait)
+        played = E.threaded_record()['wire_short']
         wire = quiet(W._online, sample, plans, self.LIMIT, self.STALL)
         self.assertEqual([event[0] for event in wire[1] if event[0] != 'msg'],
                          ['login', 'sent', 'sent', 'sent', 'forfeit'])      # its lead, then a move of rounds 1 and 2

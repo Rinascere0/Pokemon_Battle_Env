@@ -61,7 +61,7 @@ python -m unittest tests.test_genius_styles -v   # 五种性格和联赛
 - `test_genius_ai.py`：同样的整局检查，加上在纸面上检查对对手的预测和学习（四类对手），以及"火系对草系"这个先读的例子。
 - `test_genius_styles.py`：五种性格在同一局面里谁何时先读、谁学得多快，每个性格各打一整局，以及联赛工具。
 
-基准（不开界面、不用线程；真实的 `Game` 轮询很慢，不适合跑几百局）：
+基准（不开界面、不起会话；真实的 `Game` 每条事件都要拼战报、停 0.2 秒，一局要一分钟上下，不适合跑几百局）：
 
 ```bash
 python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100

@@ -143,14 +143,14 @@
 | 145 | `main/client_ui.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 | 147 | `plans/AI_EXPERIMENT_AUDIT_20261130.md` 里五个链接指向仓库之外：只有仓库恰好放在那个实验目录旁边时才通 | 文档 | — |
-| 148 | 对局、服务器、客户端和窗口里九处写了定义、赋了值而没有人用的成员（`Game.set_ui`、`Client.key_id` 等） | 工程 | — |
+| 148 | 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员（`Client.key_id` 等；原有九处，4e 随线程版对局删了四处） | 工程 | — |
 | 152 | 开着动画时桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新 | 界面 | — |
 | 153 | 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`（两头都有，Speed 4× 下偶发） | 界面 | — |
-| 154 | 联机服务器停在一场刚认输的对局上时，对局的线程在 `game_end` 里 `KeyError` | 工程 | — |
+| 154 | 联机服务器停在一场刚认输的对局上时，对局的线程（4e 起是会话的线程）在 `game_end` 里 `KeyError` | 工程 | — |
 | 155 | 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…（页面显示） | 界面 | — |
 | 156 | `plans/STAGE4_SESSION.md` 3.4 节说"联机线上走了 JSON，元组到了客户端是列表"，说得不准 | 文档 | — |
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
-| 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（`Game.mainloop` 两局之间不把 `Round` 归零） | 工程 | — |
+| 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（会话两局之间不把 `Round` 归零；4e 之前是 `Game.mainloop`） | 工程 | — |
 | 159 | 关掉一局开着动画的桌面窗口时，关窗口的那条线程被正在攒的下一拍拖住约 1.2 秒（`Game.update` 发结束之前先 `log.flush()`） | 工程 | — |
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
@@ -372,17 +372,20 @@
 - 位置：`engine/actions.py` 的 `take_move`（`Player.check_valid_action` 问它；阶段 3c 之前写在 `main/player.py` 里）把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
 - 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
 - 影响：所有拖到没 PP 的对局。
-- 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。
+- 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。（2026-12-09，重构阶段 4e：`Game.mainloop` 删除了，会话的 `Session._game` 同样没有回合上限，这一部分照旧；下面的脚本改成了会话的打法，在 4e 的树上 50 局里 20 秒后还在打的一遍有 1 局、一遍有 4 局，都在第 7,300 回合以后。）
 - 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。竞技场里拖到回合上限的一局（2026-12-04 记；冒烟 1b 在默认种子下踩到的就是它，见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 8 节）：从仓库根目录跑 `python ai/arena.py --a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，打印 `undecided: {'timeout': 1}`：双方最后一只 Magearna 和 Bronzong 从第 180 回合起都只用 Struggle、靠 Leftovers 回血，拖满 300 回合；这一条修掉以后它应当分出胜负。连带的那一部分，从仓库根目录跑：
 
   ```python
   import os
   os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
   from main.game import Game
+  from main.client import Client
+  from session.match import play
   for k in range(50):
       game = Game(mode='test', ai_level='random'); game.game_nums = 1; game.log.set_latency(0)
-      game.start(); game.thread.join(20)
-      if game.thread.is_alive(): print(k, 'still on at round', game.Round)
+      game.set_client(Client(0)); game.set_client(Client(1))
+      session = play(game); session.join(20)
+      if session.running: print(k, 'still on at round', game.Round)
       game.shutdown_and_join()
   ```
 
@@ -1012,6 +1015,7 @@
 - 验证：读代码。引擎异常是在无界面的环境里复现的，"线程退出后界面卡住"没有在界面里实际复现。
 - 进展（2026-12-08，重构阶段 4c，PR #80）：线程那一条的后果在本地的对局上没有了——桌面和网页的人机对战、终端改由会话驱动，引擎抛异常时会话自己收尾，窗口被告知对局结束（`tests/test_session.py` 里有线程版对局放在旁边对照的用例）。联机的对局（服务器造的 `Game`）还走线程版，等 4d。口令那一条没有动。
 - 进展（2026-12-09，重构阶段 4d，PR #82）：联机的对局也改由会话驱动（`main/server.py` 在第二个客户端入座时为每一局开会话，协议不变）：引擎抛异常时会话自己收尾，两个座位被告知对局结束，这一局从服务器上拿下、不记战绩（`tests/test_server_session.py`）。线程那一条的后果因此在任何使用方上都没有了；线程版对局留作会话的对照，4e 删。口令那一条没有动。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：线程版对局删除（`Game.mainloop`、`Player.mainloop` 和它们的线程都不在了，`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame` 守着），位置里 `main/game.py`、`main/player.py` 那两处跟着没有了。口令那一条没有动，这一条为它留着。
 
 ### 74. 回放是不带版本号的 pickle 快照
 
@@ -1179,6 +1183,7 @@
 - 建议：重连的时候，如果这个座位的玩家已经交了这一回合的动作，补发一条不要求动作的状态（`action_required` 为空）；或者玩家线程在被问之前收到的动作直接丢掉。
 - 验证：2026-12-01 实测前半句。两个网页登录进同一局，都选出首发、都被问第一回合的招之后，甲点一个招，乙先不点；甲刷新页面、用同一个名字登录回来，页面又提示"Choose a move or switch"，四个招式按钮都能点。乙点了招、这一回合打完之后，甲不用再点，下一回合的招就已经交出去了（这一句是读代码）。
 - 进展（2026-12-08，重构阶段 4c，PR #80）：本地的对局改由会话驱动后，窗口和页面的点击带着当前这一问的编号交进去：迟到的、第二次的、没被问时的那一下都不算，也不留给下一问（`tests/test_session.py`、`tests/test_ui_setup.py` 的 `LocalBattleTests`）。联机的对局还走线程版，照旧；补发那一条是服务器的事，等 4d 和协议第 2 版（4g）。
+- 进展（2026-12-09，重构阶段 4d、4e，PR #82、#83）：联机的对局 4d 起由服务器为这一局开的会话驱动，座位是 `session/human.py` 的 `Unnumbered`：没被问时来的、同一问的第二个留给下一问，和线程版的 `myPlayer` 一样，症状不变；线程版对局 4e 删除。补发那一条仍是服务器的事，等协议第 2 版（4g）。
 
 ### 96. 联机服务器有过一次两分钟不接受连接（只见到一次，没有复现）
 
@@ -1357,6 +1362,7 @@
 - 验证：—（偶发，三遍里见到一遍）。
 - 级别：P3。
 - 来源：待确认。在做对战动画阶段 C 的分支 `feat/battle-fx-b`（rebase 到 `2f6545c` 之后）上见到的；更早在旧代码上的那一遍是带着错误退出的，说明不了问题。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：对局线程和玩家线程删除了，会话的线程是 daemon，"位置"里猜的那两类线程从此不在代码里。删除之后的整套测试跑了一遍（1,483 个，666 秒），打印结果后正常退出。位置仍然没有查到，偶发，这一条留着。
 
 ### 128. 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了
 
@@ -1653,7 +1659,7 @@
 - 级别：P3。
 - 来源：历史遗留（文档写于 2026-11-30，当时仓库和实验目录放在一起）。2026-12-07 历史重写之后核对文档（PR #73 那一轮）时见到，在 Checkpoint 里披露过，没有答复；写阶段 4 的方案那一轮记在这里。
 
-### 148. 对局、服务器、客户端和窗口里九处写了定义、赋了值而没有人用的成员
+### 148. 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员
 
 - 症状：这些成员在 `master` 的 `0bae97b` 上只有定义或赋值，没有一处读它，`tests/` 里也没有：
   - `main/game.py`：`Game.set_ui`（第 181 行；它往里添的 `self.ui` 在 `Game` 里从来没有赋过值）、`Game.get_ui_player`（193）、`Game.force_wait`（313）；
@@ -1668,6 +1674,7 @@
 - 验证：对每个名字在非测试的源码里数它作为属性或名字出现的行，只剩定义或赋值那一行（2026-12-07，`0bae97b`）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 为阶段 4 的方案读代码（对照 `0bae97b`）时见到的；不属于那一轮的范围（只写方案），记在这里等答复。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.set_ui`、`Game.get_ui_player`、`Game.force_wait` 和 `UI_Player.last_status`（等价工具里照着写的那个一起）随线程版对局删除，`tests/test_game_shutdown.py` 的 `NoThreadOfTheGame` 守着 `Game`、`Player` 和窗口的玩家里没有它们。另有一处同类的、这一批没有动：`main/server.py` 的 `start_session` 给 `game.thread` 赋的值，`shutdown_and_join` 不再等它之后只有 `tests/test_server_session.py` 读。其余五处在 4e 的树上数过，照旧只有定义或赋值（`Server.users`、`Client.inited`、`Client.key_id`、`Client._offline_team_choice`、`_BATTLE_LOG_HR_HTML`），没有动。
 
 ### 152. 开着动画时，桌面窗口的回合数、异常标记和 HP 要等下一条消息才更新；页面当场更新
 
@@ -1716,6 +1723,7 @@
 - 验证：读代码。另外 2026-12-07 `tools/wire.py` 有一版收尾时先停服务器、后等对局的线程，跑 `tests/test_wire.py` 时碰到过一次（对局线程的回溯，`KeyError: 1`）；工具改成先等对局的线程结束、再停服务器以后不再出现。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做阶段 4 的第一批 4a（`tools/wire.py`）时见到，没有修。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：`Game._finalize_aborted_round` 随线程版对局删除。认输的那一局改由会话的线程记（`session/session.py` 的 `Session._given_up` 调 `Server.game_end`）；`Server.flush_server` 照旧先结束对局、取消会话，不等它收尾就清账，同样的先后在读得到的代码里还在。没有复现，级别不变。
 
 ### 155. 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…
 
@@ -1804,6 +1812,7 @@
   守着两种约定的用例：`python -m unittest tests.test_engine_turn.WhereItStops.test_the_answers_are_taken_in_the_order_the_seats_gave_them tests.test_engine_turn.WhereItStops.test_the_env_hands_the_flow_the_answers_in_the_order_of_the_seats`；会话上同样的复现是 `tests.test_session.TheOrderOfTheAnswers`（两遍的输出和上面相同）。另外 4a 录的界面样本（10 局，不开动画和开动画两份记录各数了一遍）里，两个座位同在一个停顿上被问的 166 次都是 0 号先交：另一种次序在基线里一次也没出现，靠它证明不出来。（2026-12-08 更正：这里和方案里原先写的是"167 次中有 1 次是 1 号先交"，数错了：那一处是 hazard_faint 第 9 回合 1 号被连着问了两回，补位的宝可梦踩场钉倒下，再问一次。）
 - 级别：P3。
 - 来源：历史遗留。2026-12-08 另一个会话复核阶段 4 的方案时发现（方案 3.2 节原打算让会话按座位号交、又要求消息流逐条相同）；方案已按用户当天的决定修订，程序没有修。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：位置里 `main/game.py` 的 `Game._asked`、`Game.append_move` 随线程版对局删除；按到达的次序收答案的换成了 `session/session.py` 的 `Session._answers`（它把答案按到达的次序交给 `Battle.step`），`engine/battle.py`、`engine/turn.py`、`main/utils.py` 三处和验证命令照旧。会话上两个电脑座位按座位号依次交（4c 声明的差异），两个座位的人仍是谁先点谁先交。
 
 
 ### 158. 连打几局时，第二局起选首发那一问带着上一局打到的回合数
@@ -1816,6 +1825,7 @@
 - 验证：2026-12-08 在 `80bf7bf` 上读代码，并用会话连打三局（`short_game`、`u_turn`、`hazard_faint`）和单独打的逐局比：第二局的首发那一问带着 10，第三局带着 28，其余相同。在仓库根目录运行 `python -m unittest tests.test_session.SeveralGames`（用例里守着"只差这一处"）。
 - 级别：P3。
 - 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.mainloop` 删除；会话的 `Session._game` 照旧不归零，症状和验证命令都不变，没有修。
 
 ### 159. 关掉一局开着动画的桌面窗口时，关窗口的那条线程被正在攒的下一拍拖住约 1.2 秒
 
@@ -1827,6 +1837,7 @@
 - 验证：2026-12-08 读代码，并在无头的桌面窗口里对着线程版量了四次（1× 速，放过 4 个节拍之后关）：没有节拍在放时 `shutdown_and_join` 用 4 毫秒，有一拍在放时三次都是 1.22 秒；四次里窗口在关之后都只收到"结束"这一条。
 - 级别：P3。
 - 来源：历史遗留（动画是 2026-12-04 前后加的）。2026-12-08 做阶段 4 的第三批 4c、量"关掉一局开着动画的对局"时见到，没有修。
+- 进展（2026-12-09，重构阶段 4e，PR #83）：线程版对局删除；`Game.force_end` → `UI_Player.signal` → `Game.update` → `BattleLog.flush` 这一条路上，4e 只去掉了 `UI_Player.signal` 里记 `last_status` 和等窗口初始化的那几行。验证里的四个数是删除之前对着线程版量的，会话上没有重量。
 
 ### 160. 全套测试把 `LocalBattleTests` 收了两遍：报出的个数多 8 个，时间多一份
 

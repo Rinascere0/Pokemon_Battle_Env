@@ -20,9 +20,9 @@ checked here:
 * a record verifies against the game played again: in the same process, in other
   processes and with other numbers of workers;
 * the record is the game its driver plays: ``BattleEnv`` as ``ai.neural.record``
-  plays it, the arena as ``ai.arena.play_one`` reports it, the threaded game as
-  ``Game.mainloop`` plays it;
-* what the clients of the threaded game are sent and what they answer, sample by
+  plays it, the arena as ``ai.arena.play_one`` reports it, the session as the game
+  plays it (``play_sessioned``);
+* what the clients of the session's game are sent and what they answer, sample by
   sample (``tests/equivalence_ui_samples.json``): the opening, moves, Mega and Z, a
   switch inside the turn, both sides replacing, giving up, a rematch, a client that
   comes back -- as seats that animate the battle take it too (``ui --animate``,
@@ -1115,7 +1115,7 @@ class Commands(unittest.TestCase):
         self.assertFalse(os.path.exists(other))            # the messages of a seat are never overwritten either
         with gzip.open(out, 'rt', encoding='utf-8') as handle:
             head, line = json.loads(handle.readline()), json.loads(handle.readline())
-        self.assertEqual((head['format'], head['driver'], head['mode']), (E.UI_FORMAT, 'threaded', 'engine'))
+        self.assertEqual((head['format'], head['driver'], head['mode']), (E.UI_FORMAT, 'session', 'engine'))
         self.assertEqual([sample['name'] for sample in head['samples']], sorted(UI_SAMPLES))
         self.assertEqual(len(head['jobs']), sum(len(sample['games']) for sample in head['samples']))
         with gzip.open(os.path.join(corpus, 'surrender.seat1.jsonl.gz'), 'rt', encoding='utf-8') as handle:
@@ -1317,12 +1317,17 @@ class Values(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- the game as the real one is played
-class ThreadedGame(unittest.TestCase):
+class SessionedGame(unittest.TestCase):
+    """The game as the session plays it (``play_sessioned``): the actions of a record, the messages the clients
+    are sent.  Until batch 4e of the refactor (2026-12-09) this was the threaded game's; the thread of its own that
+    asked the seats is gone with it, and so is the refusal of a record that ran into the round limit (the session has
+    no round limit)."""
 
-    def test_the_threaded_game_plays_the_recorded_actions(self):
+
+    def test_the_session_game_plays_the_recorded_actions(self):
         for name in ('u_turn', 'hazard_faint'):
             job, record = scenario(name)
-            played = quiet(E.play_threaded, record, job)
+            played = quiet(E.play_sessioned, [(record, job)])
             self.assertEqual([(p['kind'], p['pid'], p['round']) for p in played['points']],
                              [(p['kind'], p['pid'], p['round']) for p in record['points']], name)
             found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
@@ -1330,13 +1335,13 @@ class ThreadedGame(unittest.TestCase):
             self.assertIsNone(found, '%s: %s' % (name, found))
             self.assertEqual((played['final']['outcome'], played['final']['winner'], played['final']['rounds']),
                              ('decided', record['final']['winner'], record['final']['rounds']), name)
-            if name == 'u_turn':                        # threads or not: the same messages
-                again = quiet(E.play_threaded, record, job)
+            if name == 'u_turn':                        # the same messages again
+                again = quiet(E.play_sessioned, [(record, job)])
                 self.assertEqual(again['messages'], played['messages'])
 
     def test_the_messages_the_clients_would_get(self):
         job, record = scenario('u_turn')
-        played = quiet(E.play_threaded, record, job)
+        played = quiet(E.play_sessioned, [(record, job)])
         messages = played['messages']
         self.assertGreater(len(messages), 100)
         self.assertTrue(all(uid in (0, 1) and sorted(msg) == ['action_required', 'log', 'state']
@@ -1372,7 +1377,7 @@ class ThreadedGame(unittest.TestCase):
         into beats, one message a beat that carries it, and a seat asked outside the beats."""
         from main import beats as beats_module
         job, record = scenario('u_turn')
-        played = quiet(E.play_threaded, record, job, animate=True)
+        played = quiet(E.play_sessioned, [(record, job)], animate=True)
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
                                dict(played, final=dict(played['final'], rounds=None)))
         self.assertIsNone(found, found)                       # the same battle, point by point
@@ -1400,17 +1405,11 @@ class ThreadedGame(unittest.TestCase):
                              [msg for that, msg in messages if that == uid])
             self.assertEqual([event[1] for event in stream if event[0] == 'sent'],
                              [engine_action(p['action']) for p in played['points'] if p['pid'] == uid])
-        self.assertEqual(quiet(E.play_threaded, record, job, animate=True)['messages'], messages)     # the same again
+        self.assertEqual(quiet(E.play_sessioned, [(record, job)], animate=True)['messages'], messages)   # the same again
         with patched(beats_module, 'catalog', lambda path: {'moves': {}, 'clips': {}}):
             with self.assertRaises(E.RecordError) as caught:            # nothing to play: said so
-                quiet(E.play_threaded, record, job, animate=True)
+                quiet(E.play_sessioned, [(record, job)], animate=True)
         self.assertIn('the assets hold no animations', str(caught.exception))
-
-    def test_a_game_at_the_round_limit_is_refused(self):
-        job, record = scenario('timeout')
-        with self.assertRaises(E.RecordError):
-            quiet(E.play_threaded, record, job)
-
 
 # ---------------------------------------------------------------- what the clients are sent
 _SAMPLES = []
@@ -1486,7 +1485,7 @@ def full_state(stream):
 
 
 class WhatTheClientsGet(unittest.TestCase):
-    """The threaded game as its clients see it: the samples of ``tests/equivalence_ui_samples.json``."""
+    """The session's game as its clients see it: the samples of ``tests/equivalence_ui_samples.json``."""
 
     def test_every_sample_shows_what_it_is_for(self):
         samples, _, played = ui_samples()

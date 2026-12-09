@@ -27,9 +27,9 @@ both go on the same way.  These hold:
   the shape names all the engine gives these objects, and copies once what it hands from one
   Pokemon to another;
 * that the training environment hands the flow the answers in the order of the seats it asked;
-* that the threaded game (``Game.mainloop``) and the flow log the same for the same teams, the same
-  seed and the same actions: the game asks its players and hands the answers to the flow, and
-  nothing of the turns is played in ``main/game.py``;
+* that the session's game (``session/``: it asks the seats and hands the answers to ``Battle.step``) and
+  the flow log the same for the same teams, the same seed and the same actions, and nothing of the turns
+  is played in ``main/game.py``;
 * that a Z move is converted once, however the action comes in;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine calls nothing back for a switch: Emergency Exit is a request like the others,
@@ -51,10 +51,9 @@ import inspect
 import os
 import random
 import sys
-import threading
-import time
 from types import BuiltinFunctionType, FunctionType, MethodType, ModuleType
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -68,6 +67,7 @@ from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER               
 from lib.const import ActionType, Signal                                     # noqa: E402
 from lib.functions import gen_z_move                                         # noqa: E402
 import main.game as main_game                                                # noqa: E402
+import session.session as session_mod                                         # noqa: E402
 from main.env import Env                                                     # noqa: E402
 from main.pokemon import Pokemon                                             # noqa: E402
 from main.player import Player                                               # noqa: E402
@@ -1107,8 +1107,8 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
             self.assertIsNot(getattr(mine, name), getattr(ditto, name))
 
     @quiet
-    def test_a_battle_of_the_arena_with_the_threaded_game_s_log(self):
-        """The arena's battles (``SyncGame``): the ``BattleLog`` of the threaded game and a flow that draws from the
+    def test_a_battle_of_the_arena_with_a_game_s_log(self):
+        """The arena's battles (``SyncGame``): the ``BattleLog`` of a game and a flow that draws from the
         module's ``random``; stopped inside a turn by the Eject Button of a side that gives way to Pursuit.  The two
         copies are made at every one of forty stops."""
         import ai.arena as arena
@@ -2303,7 +2303,7 @@ class WrittenOnce(unittest.TestCase):
     def test_the_game_of_a_copy_has_what_the_engine_touches_of_a_game(self):
         def of_a_game(node):
             return isinstance(node, ast.Name) and node.id == 'game' or isinstance(node, ast.Attribute) and node.attr == 'game'
-        read = self._attributes_read(of_a_game) - {'send', 'force_end'}      # the threads of the seats', not the engine's
+        read = self._attributes_read(of_a_game) - {'force_end'}      # the seat's own check, not the engine's
         shell = turn_mod._Shell()
         for name in sorted(read):
             self.assertTrue(hasattr(shell, name), 'the game of a copy lacks %r' % name)
@@ -2313,35 +2313,29 @@ THE_TURNS = ('match_up', 'check_switch', 'finish_turn', 'switch', 'switch_on', '
              'step_print')
 
 
-def _wait_until(condition, timeout=20.0):
-    end = time.time() + timeout
-    while time.time() < end:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return condition()
+class TheSessionGame(unittest.TestCase):
+    """``Session`` (``session/session.py``) drives the flow through ``engine.battle.Battle``, a request at a time: it
+    asks the seats of a request as the game always did (a signal to each seat, which a seat passes on to its client as
+    a message) and gives the answers to the battle as they arrive.  So for the same teams, the same seed and the same
+    actions the session's game logs what the training environment logs when it drives the flow itself.
 
-
-
-class TheThreadedGame(unittest.TestCase):
-    """``Game.mainloop`` drives the flow (``Game._play``): it asks its players as it always did (a signal to each
-    player's thread, then a wait for what the seat hands in) and gives the answers to the flow.  So for the same
-    teams, the same seed and the same actions the threaded game logs what the training environment logs when it
-    drives the flow itself."""
+    Until batch 4e of the refactor (2026-12-09) this was the threaded game's (``Game.mainloop``): what it played is
+    kept in ``tests/equivalence_threaded_game.json.gz``, and ``tests/test_session.py`` holds the session to it.
+    """
 
     @quiet
-    def test_same_teams_seed_and_actions_the_threaded_game_and_the_env_log_the_same(self):
-        """The seats of the threaded game play the actions the env took (``play_threaded`` of the equivalence
-        tool); at every decision point what each seat is asked, what it sees, what it may do, what happened and
-        what it did are compared, and how the game ended."""
+    def test_same_teams_seed_and_actions_the_session_game_and_the_env_log_the_same(self):
+        """The seats of the session's game play the actions the env took (``play_sessioned`` of the equivalence tool),
+        arriving as the record has them; at every decision point what each seat is asked, what it sees, what it may
+        do, what happened and what it did are compared, and how the game ended."""
         jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
         compared, records = [], {}
         for name, job in zip(config['scenarios'], jobs):
             record = E.play_env(job)
             if record['final']['outcome'] != 'decided':
-                continue        # a seat that handed in nothing or crashed, or the round limit (the threaded game has none)
+                continue        # a seat that handed in nothing or crashed, or the round limit (the session has none)
             records[name] = record
-            played = E.play_threaded(record, job)
+            played = E.play_sessioned([(record, job)])
             found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
                                    dict(played, final=dict(played['final'], rounds=None)))
             self.assertIsNone(found, '%s: %s' % (name, found))
@@ -2355,24 +2349,23 @@ class TheThreadedGame(unittest.TestCase):
 
     @quiet
     def test_the_same_when_emergency_exit_sends_a_pokemon_out(self):
-        """Golisopod is hit below half in the first turn: the flow asks its seat for the Pokemon that comes in
-        (as it does for U-turn), the thread of the battle asks the seat's thread, and what is logged is what
-        the env logs with the same answers."""
+        """Golisopod is hit below half in the first turn: the flow asks its seat for the Pokemon that comes in (as it
+        does for U-turn), the session asks the seat, and what is logged is what the env logs with the same answers."""
         job = E.job_of(*EXIT_JOB)
         record = E.play_env(job)
         exits = [point for point in record['points'] if point['kind'] == 'in_turn'
                  and any(event.get('event') == 'Emergency Exit' for event in point['events'])]
         self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 9, 1, 1))
-        played = E.play_threaded(record, job)
+        played = E.play_sessioned([(record, job)])
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
                                dict(played, final=dict(played['final'], rounds=None)))
         self.assertIsNone(found, found)
         self.assertEqual(played['final']['rounds'], record['final']['rounds'])
 
     def test_nothing_of_the_turns_is_played_in_the_game(self):
-        """The turns are the flow's: ``Game.mainloop`` and what it calls ask for answers and hand them in.  Of
-        the turns ``main/game.py`` plays nothing itself (it used to answer one switch by a call back,
-        Emergency Exit: that is a request now too)."""
+        """The turns are the flow's: ``Session`` and what it calls ask for answers and hand them in.  Of the turns
+        ``main/game.py`` plays nothing itself (it used to answer one switch by a call back, Emergency Exit: that is a
+        request now too)."""
         tree = ast.parse(inspect.getsource(main_game))
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
         played = ['%s: self.%s.%s' % (method.name, call.func.value.attr, call.func.attr)
@@ -2385,189 +2378,50 @@ class TheThreadedGame(unittest.TestCase):
         self.assertEqual(played, [])
 
     @quiet
-    def test_the_answers_are_handed_to_the_flow_in_the_order_the_seats_gave_them(self):
-        """The order is the seats' (the threads wake as they wake), not the flow's to choose: seat 1 answers
-        first here, so it is first in what the game hands in."""
-        game = main_game.Game(mode='online')                 # no players of its own, no thread started
-        handed = []
-
-        class Seat(object):
-            def __init__(self, pid, after):
-                self.pid, self.after, self.answered = pid, after, False
-
-            def signal(self, sign):
-                thread = threading.Thread(target=self.answer)
-                thread.start()
-
-            def answer(self):
-                while self.after is not None and not self.after.answered:
-                    time.sleep(0.001)
-                self.answered = True
-                game.send(self.pid, {'type': ActionType.Switch, 'item': self.pid})
-
-        first, late = Seat(1, None), Seat(0, None)
-        late.after = first                                     # seat 0 waits for seat 1's answer
-        game.players = [late, first]
-
-        class Asking(object):
-            """A flow that waits for the leads."""
-            pending, done = turn_mod.Request(LEAD, (0, 1), 1), False
-
-            def submit(self, actions, request_id=None):
-                handed.append((list(actions), request_id))
-                self.pending, self.done = None, True
-
-        game._play(Asking(), [0, 0], 0)
-        self.assertEqual(handed, [([1, 0], 1)])
-
-    def test_a_game_ended_between_two_rounds_is_not_taken_into_another(self):
-        """The battle is over for this game (a window that closed, the server stopped): when the flow stopped
-        between two rounds the game does not open the next one for it."""
-        game = main_game.Game(mode='online')
-
-        class BetweenTwoRounds(object):
-            done, pending, opened = False, None, 0
-
-            def next_round(self):
-                self.opened += 1
-
-        flow = BetweenTwoRounds()
-        game.status = main_game.END
-        self.assertTrue(game._play(flow, [0, 0], 0))
-        self.assertEqual(flow.opened, 0)
-
-    @staticmethod
-    def _within(seconds, call):
-        """What ``call`` returns, in a thread of its own, within ``seconds``; ``'<still waiting>'`` when it does not
-        return (a game that waits for a seat it never asked is what these guard against)."""
-        out = []
-        thread = threading.Thread(target=lambda: out.append(call()))
-        thread.daemon = True
-        thread.start()
-        thread.join(seconds)
-        return out[0] if out else '<still waiting>'
-
     def test_each_seat_of_the_request_is_asked_as_the_request_says(self):
         """The leads and the replacements are asked for with ``Signal.Switch``, the actions of a turn with
-        ``Signal.Move``: every seat of the request, and nobody else."""
-        game = main_game.Game(mode='online')
+        ``Signal.Move``, a switch inside the turn with ``Signal.Switch_in_turn``: every seat of the request, in the
+        order the request names them, and nobody else -- then the End, once to each.  What the game tells the seats'
+        clients (``Game.update``) says so."""
         asked = []
-        switch = {'type': ActionType.Switch, 'item': 0}
-        move = {'type': ActionType.Common, 'item': 0}
+        update = main_game.Game.update
 
-        class Seat(object):
-            def __init__(self, pid, action):
-                self.pid, self.action = pid, action
+        def noting(game, uid, status):
+            asked.append((uid, status))
+            return update(game, uid, status)
 
-            def signal(self, sign):
-                asked.append((self.pid, sign))
-                game.send(self.pid, self.action)
-
-        for kind, seats, action, sign in ((LEAD, (0, 1), switch, Signal.Switch), (REPLACE, (1,), switch, Signal.Switch),
-                                          (TURN, (0, 1), move, Signal.Move)):
-            game.reset_round()
-            game.players = [Seat(0, action), Seat(1, action)]
-            del asked[:]
-            out = self._within(5, lambda: game._asked(turn_mod.Request(kind, seats, 1)))
-            self.assertEqual((asked, out), ([(pid, sign) for pid in seats], dict((pid, action) for pid in seats)))
-
-    def _asking_for_the_leads(self, game, seats, end_after=None):
-        """``Game._play`` on a flow that waits for the leads, with stub seats: what it returned and what was
-        finalized.  With ``end_after`` the game is ended from outside that many seconds into the wait."""
-        finalized = []
-        game._finalize_aborted_round = lambda win_loss, game_id: finalized.append((win_loss, game_id))
-        game.players = seats
-        if end_after is not None:
-            ender = threading.Timer(end_after, setattr, args=(game, 'end', True))
-            ender.daemon = True
-            ender.start()
-            self.addCleanup(ender.cancel)
-
-        class Asking(object):
-            """A flow that waits for the leads."""
-            pending, done = turn_mod.Request(LEAD, (0, 1), 1), False
-
-        game.reset_round()
-        return self._within(5, lambda: game._play(Asking(), [0, 0], 7)), finalized
-
-    def test_a_seat_that_hands_in_nothing_ends_the_game(self):
-        """A player's thread that has nothing to hand in (it ended, or failed) ends the game: the wait for the
-        answers is given up and the round is finalized as aborted."""
-        game = main_game.Game(mode='online')
-
-        class Seat(object):
-            def __init__(self, pid, action):
-                self.pid, self.action = pid, action
-
-            def signal(self, sign):
-                game.send(self.pid, self.action)
-
-        played, finalized = self._asking_for_the_leads(
-            game, [Seat(0, {'type': ActionType.Switch, 'item': 0}), Seat(1, None)])
-        self.assertEqual((played, finalized, game.end), (False, [([0, 0], 7)], True))
-
-    def test_the_wait_for_answers_ends_once_the_game_is_ended(self):
-        """The game is ended from outside while it waits for answers (a window that closed, the server stopped):
-        the seats' threads hand nothing in then, and the wait ends all the same."""
-        game = main_game.Game(mode='online')
-
-        class Silent(object):
-            def __init__(self, pid):
-                self.pid = pid
-
-            def signal(self, sign):
-                pass
-
-        played, finalized = self._asking_for_the_leads(game, [Silent(0), Silent(1)], end_after=0.3)
-        self.assertEqual((played, finalized), (False, [([0, 0], 7)]))
+        jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
+        signal = {'lead': Signal.Switch, 'switch': Signal.Switch, 'turn': Signal.Move, 'in_turn': Signal.Switch_in_turn}
+        with mock.patch.object(main_game.Game, 'update', noting):
+            for name in ('u_turn', 'both_replacement', 'both_in_turn'):
+                job = jobs[config['scenarios'].index(name)]
+                record = E.play_env(job)
+                del asked[:]
+                played = E.play_sessioned([(record, job)])
+                self.assertEqual(asked, [(point['pid'], signal[point['kind']]) for point in played['points']]
+                                 + [(0, Signal.End), (1, Signal.End)], name)
 
     @quiet
     def test_the_game_opens_each_round_itself(self):
-        """Between two rounds the flow stops (``stop_between_rounds``): whether the battle goes on is the game's to
-        decide, and it opens the next round (``TurnFlow.next_round``), once a round.  With the flag off the flow
-        would go from one round to the next by itself and nothing would show it today: the game ended from
-        outside would be seen a moment later, with the same result.  This holds the contract."""
+        """Between two rounds the flow stops (``stop_between_rounds``): whether the battle goes on is the driver's to
+        decide, and it opens the next round (``Battle.next_round``), once a round.  With the flag off the flow would go
+        from one round to the next by itself and nothing would show it today: the game ended from outside would be
+        seen a moment later, with the same result.  This holds the contract."""
         opened = []
-        real = main_game.TurnFlow
+        battle = session_mod.Battle
 
-        class Counting(real):
+        class Counting(battle):
             def next_round(self):
-                opened.append(self.round)
-                real.next_round(self)
+                opened.append(self.flow.round)
+                return battle.next_round(self)
 
         jobs, config = E._scenario_jobs(os.path.join(ROOT, 'tests', 'equivalence_scenarios.json'))
         job = jobs[config['scenarios'].index('short_game')]
         record = E.play_env(job)
         self.assertEqual(record['final']['outcome'], 'decided')
-        saved, main_game.TurnFlow = main_game.TurnFlow, Counting
-        try:
-            played = E.play_threaded(record, job)
-        finally:
-            main_game.TurnFlow = saved
+        with mock.patch.object(session_mod, 'Battle', Counting):
+            played = E.play_sessioned([(record, job)])
         self.assertEqual(opened, list(range(1, played['final']['rounds'])))   # a round a time, the first included
-
-    @quiet
-    def test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over(self):
-        """The flow asks for a switch inside the turn (U-turn and the like) and the game waits for the seat's
-        thread.  When the battle is given up meanwhile, the seat hands nothing in: the game must stop waiting."""
-        game = main_game.Game(mode='test', ai_level='random')   # the players' threads are never started
-        game.log.set_latency(0)
-        asked, back = [], threading.Event()
-
-        def asked_for(sign):
-            asked.append(sign)
-        for player in game.players:
-            player.signal = asked_for                           # nobody answers
-        game.status = main_game.START
-
-        def ask():
-            game._switch_in_turn(0)
-            back.set()
-        threading.Thread(target=ask, daemon=True).start()
-        self.assertTrue(_wait_until(lambda: asked == [Signal.Switch_in_turn]), 'the seat was not asked')
-        self.assertFalse(back.wait(0.2), 'the game did not wait for the switch')
-        game.surrender(1)                                       # the other seat gives up meanwhile
-        self.assertTrue(back.wait(5), "the battle's thread still waits for the switch")
 
 
 class AZMoveIsConvertedOnce(unittest.TestCase):

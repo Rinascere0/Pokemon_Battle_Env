@@ -205,8 +205,8 @@ class OfThisDecision(object):
     """For the time of one decision of an AI: ``ask`` is asked of the same Pokemon and the same field many times
     over (every move of a user against a target, twice or more), and answers with what it worked out the first
     time.  The dictionaries are those of one observation and nothing writes to them while the decision is made, so
-    the answer is the same; nothing is kept past the block, and a thread keeps its own (each player of the
-    threaded game decides in a thread of its own)."""
+    the answer is the same; nothing is kept past the block, and a thread keeps its own (each game is decided on
+    the thread of its own session)."""
 
     def __enter__(self):
         self._before = getattr(_thread, 'views', None)

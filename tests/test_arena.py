@@ -141,7 +141,7 @@ class ForcedSwitch(unittest.TestCase):
 
     @quiet
     def test_a_plain_battle_env_aborts_there(self):
-        """What the arena is spared by its adapter: ``Game.mainloop`` ends there, and so does a ``BattleEnv``."""
+        """What the arena is spared by its adapter: a session's game ends there, and so does a ``BattleEnv``."""
         env = BattleEnv([RefusesTheForcedSwitch(), RandomPlayer()]).reset((TURNER, FODDER), 1)
         for _ in requests(env):
             env.step(env.builtin_actions(),

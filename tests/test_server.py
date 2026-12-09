@@ -40,6 +40,13 @@ which sits on both:
 No Redis and no event loop are needed: the server is given the few attributes these
 methods read, and a battle records its result itself.  The web client's own tests, with
 the real server and a stand-in for Redis, are in ``tests/test_web_server.py``.
+
+The battles these tests start are played by a session (``session/match.py``; since batch 4e of the
+refactor, 2026-12-09; until then a thread of the game did).  Two tests whose subject was a wait of the threaded game
+went with it (4e, 2026-12-09): a switch asked for inside a turn that was waited for once the battle was
+over (``tests/test_session.py`` has the session's: the battle ends at once) and a window's player that
+waited for the window's answer (``tests/test_game_shutdown.py`` has the session's: nothing is handed in
+once the game is over).
 """
 import contextlib
 import io
@@ -53,11 +60,12 @@ from PyQt5.QtNetwork import QTcpSocket
 
 import lib.read_team as read_team_mod
 import main.player as player_mod
-from lib.const import Signal, SwitchType
+from lib.const import ActionType, Signal
 from main.game import Game
 from main.server import DISCONNECT, END, READY, START, WAIT, Server
 from main.team_selection import TeamChoice
-from main.ui_player import myPlayer
+import session.match as match
+from session import CANCELLED
 from tests.test_engine_mold_breaker import _Pin, _Pinned
 
 
@@ -142,7 +150,7 @@ class ResultCountTests(unittest.TestCase):
     def battle(self):
         chance = _no_chance()
         chance.__enter__()
-        self.addCleanup(chance.__exit__, None, None, None)   # after the battle's threads have stopped
+        self.addCleanup(chance.__exit__, None, None, None)   # after the battle is over
         game = Game(mode='test', ai_level='random')
         game.game_nums = 1
         game.log.set_latency(0)                 # the window paces its lines; a test need not
@@ -152,24 +160,23 @@ class ResultCountTests(unittest.TestCase):
         seats = [_Seat(), _Seat()]
         for seat in seats:
             game.set_client(seat)
-        game.start()
-        self.addCleanup(game.shutdown_and_join)  # whatever fails, the threads of the battle stop
+        match.play(game)                          # a session plays it
+        self.addCleanup(game.shutdown_and_join, 30)   # whatever fails, the battle stops
         return game, server, seats
 
     def test_a_battle_that_is_given_up_is_a_win_for_the_other_seat(self):
         game, server, seats = self.battle()
         with _quiet():
             self.assertTrue(_wait_until(lambda: all(seat.asked for seat in seats)))   # the leads are asked for
-            game.surrender(1)
-            game.thread.join(20)
+            self.assertTrue(game.session.surrender(1))       # a client's forfeit: handed to the session
+            self.assertTrue(game.session.join(20))
         self.assertEqual(game.log.loser, game.players[1].name)
         self.assertEqual(server.results, [[1, 0]])          # used to be [0, 1]: the seat that gave up
 
     def test_a_battle_that_is_played_out_is_a_win_for_the_seat_that_did_not_lose(self):
         game, server, seats = self.battle()
         with _quiet():
-            game.thread.join(120)
-        self.assertFalse(game.thread.is_alive(), 'the pinned battle did not end')
+            self.assertTrue(game.session.join(120), 'the pinned battle did not end')
         loser = game.log.loser
         # the round limit leaves nobody the loser: nobody has won either (it used to be seat 1)
         self.assertEqual(server.results, [[0, 0] if loser is None else
@@ -579,8 +586,8 @@ class LeavingMidBattleTests(unittest.TestCase):
         for uid, seat in enumerate(seats):
             game.set_client(seat)
             game.players[uid].apply_team_choice(TeamChoice(mode='preset', preset_id=uid + 1))
-        game.start()
-        self.addCleanup(game.shutdown_and_join)     # whatever fails, the threads of the battle stop
+        self.addCleanup(game.shutdown_and_join, 30)     # whatever fails, the battle stops
+        match.play(game)                                # a session plays it
         with _quiet():
             self.assertTrue(_wait_until(lambda: all(seat.asked for seat in seats)), 'the leads were not asked for')
         self.assertEqual(game.status, START)
@@ -600,7 +607,8 @@ class LeavingMidBattleTests(unittest.TestCase):
     def test_one_that_leaves_as_the_second_client_comes(self):
         """Both clients are there and the battle is not marked as started yet (a moment
         after the second login): the one that leaves takes the battle down with it.  It
-        used to be left with one player, going on to die in its thread."""
+        used to be left with one player, going on to die in its thread.  Nothing starts a
+        session for a battle that is over."""
         game = Game(mode='2p')
         server = _Recording()
         server.games[game.game_id] = game
@@ -609,15 +617,15 @@ class LeavingMidBattleTests(unittest.TestCase):
             game.set_client(_Seat())
             game.players[uid].apply_team_choice(TeamChoice(mode='preset', preset_id=uid + 1))
         self.assertEqual((game.status, len(game.players)), (WAIT, 2))
-        self.addCleanup(game.shutdown_and_join)
+        self.addCleanup(game.shutdown_and_join, 30)
         with _quiet():
             game.remove_player(0)
         self.assertTrue(game.end)
-        self.assertEqual([player.pid for player in game.players], [0, 1])   # left as it is: its thread may still be in it
+        self.assertEqual([player.pid for player in game.players], [0, 1])   # left as it is
         self.assertEqual(server.games, {})
-        game.start()                                 # its thread finds the battle over and returns
-        game.thread.join(20)
-        self.assertFalse(game.thread.is_alive())
+        with _quiet():
+            game.shutdown_and_join(10)            # closing it again hurts nothing: there is nothing playing it
+        self.assertEqual((game.end, game.session), (True, None))
 
     def test_a_battle_that_waits_for_its_second_client_keeps_waiting(self):
         """A client that leaves while no opponent is there is taken out of the battle, which
@@ -631,69 +639,36 @@ class LeavingMidBattleTests(unittest.TestCase):
         self.assertEqual(game.add_player(name='bob'), 0)            # the next client to log in
         self.assertEqual([player.name for player in game.players], ['bob'])
 
-    def test_a_switch_asked_for_inside_a_turn_is_not_waited_for_once_the_battle_is_over(self):
-        """U-turn and the like: the turn flow asks a seat for its next Pokémon inside the turn and the
-        game waits for it (``Game._switch_in_turn``).  When the battle ends meanwhile (a surrender,
-        a window that closes), the seat's thread hands nothing in: the thread of the battle
-        used to wait for ever, and so did every process that had started such a battle."""
-        game, server, seats = self.battle()
-        back = threading.Event()
-
-        def ask():
-            with _quiet():
-                game._switch_in_turn(0)
-            back.set()
-        asker = threading.Thread(target=ask, daemon=True)
-        asker.start()
-        self.assertTrue(_wait_until(lambda: game.players[0].status == Signal.Switch_in_turn), 'the seat was not asked')
-        with _quiet():
-            game.surrender(1)                     # the other seat gives up while the choice is waited for
-        self.assertTrue(back.wait(5), "the battle's thread still waits for the switch")
-        game.thread.join(5)
-        self.assertFalse(game.thread.is_alive())
-
     def test_a_seat_taken_out_while_the_battle_is_in_a_turn(self):
-        """The thread of the battle is in the middle of a turn when the server takes a seat
-        out.  The players that are left are found by their place (``get_state``): with the
-        seat gone the thread raised IndexError.  What it went on to do was to count the
-        battle, which ``force_end`` had taken off the server: KeyError."""
+        """The session's thread is in the middle of a turn when the server takes a seat out.  The
+        players that are left are found by their place (``get_state``): with the seat gone the
+        thread raised IndexError.  What it went on to do was to count the battle, which
+        ``force_end`` had taken off the server: KeyError."""
         chance = _no_chance()
         chance.__enter__()
         self.addCleanup(chance.__exit__, None, None, None)
-        outcome, finished = [], threading.Event()
-        real_mainloop = Game.mainloop
+        game, server, seats = self.battle()
+        session = game.session
+        inside, go = threading.Event(), threading.Event()
+        real_move = game.utils.use_move         # the first move of the turn is where the battle is held
 
-        def noted(game):
-            try:
-                real_mainloop(game)
-            except Exception as e:                 # what the thread would only print
-                outcome.append(repr(e))
-            else:
-                outcome.append('ended')
-            finally:
-                finished.set()
-        with patch.object(Game, 'mainloop', noted):
-            game, server, seats = self.battle()
-            inside, go = threading.Event(), threading.Event()
-            real_move = game.utils.use_move        # the first move of the turn is where the battle is held
-
-            def held_move(*args, **kwargs):
-                inside.set()                       # the battle is in its turn, and stays there ...
-                go.wait(20)
-                return real_move(*args, **kwargs)
-            game.utils.use_move = held_move
-            with _quiet():
-                for uid in (0, 1):                 # both leads are handed in ...
-                    game.send_action(uid, {'type': 3, 'item': 0})
-                self.assertTrue(_wait_until(lambda: [seat.asked[-1] for seat in seats] == [Signal.Move] * 2),
-                                'the moves were not asked for')
-                for uid in (0, 1):                 # ... and both moves: the turn is played
-                    game.send_action(uid, {'type': 0, 'item': 0})
-                self.assertTrue(inside.wait(20), 'the battle did not get to its turn')
-                game.remove_player(0)              # the server takes seat 0 out meanwhile
-                go.set()                           # ... until the seat is out
-            self.assertTrue(finished.wait(20), 'the thread of the battle did not end')
-        self.assertEqual(outcome, ['ended'])
+        def held_move(*args, **kwargs):
+            inside.set()                       # the battle is in its turn, and stays there ...
+            go.wait(20)
+            return real_move(*args, **kwargs)
+        game.utils.use_move = held_move
+        with _quiet():
+            for uid in (0, 1):                 # both leads are handed in, as the windows hand them in ...
+                self.assertTrue(session.agents[uid].answer({'type': ActionType.Switch, 'item': 0}))
+            self.assertTrue(_wait_until(lambda: [seat.asked[-1] for seat in seats] == [Signal.Move] * 2),
+                            'the moves were not asked for')
+            for uid in (0, 1):                 # ... and both moves: the turn is played
+                self.assertTrue(session.agents[uid].answer({'type': ActionType.Common, 'item': 0}))
+            self.assertTrue(inside.wait(20), 'the battle did not get to its turn')
+            game.remove_player(0)              # the server takes seat 0 out meanwhile
+            go.set()                           # ... until the seat is out
+            self.assertTrue(session.join(20), 'the session did not end')
+        self.assertEqual(session.outcome.kind, CANCELLED)   # ended there: no turn of it raised
         self.assertEqual([player.pid for player in game.players], [0, 1])    # a battle that is over is left as it is
         self.assertEqual((server.games, server.results), ({}, []))            # off the server, and not counted
         self.assertEqual([seat.asked[-1] for seat in seats], [Signal.End] * 2)
@@ -749,24 +724,6 @@ class LeavingMidBattleTests(unittest.TestCase):
         self.assertEqual(server.game_players, {})  # it used to keep the seat: dan could never log in again
 
 
-class _EndedBattle(object):
-    """What a player reads of its game: over, without the player's own status saying so."""
-
-    def __init__(self):
-        self.end = True
-
-
-class PlayerOfAnEndedBattleTests(unittest.TestCase):
-    """A window's player waits for the window's answer; the battle may end while it does."""
-
-    def test_nothing_is_handed_in_once_the_battle_is_over(self):
-        player = myPlayer()
-        player.set_game(_EndedBattle(), 0, None, None, 'ann')
-        with _quiet():
-            player.status = Signal.Switch          # asked for a lead; the window never answered
-            self.assertIsNone(player.gen_valid_switch(SwitchType.End_turn))   # used to raise TypeError
-            player.status = Signal.Move
-            self.assertIsNone(player.gen_valid_action())
 
 
 if __name__ == '__main__':

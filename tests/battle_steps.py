@@ -23,7 +23,7 @@ returns then, and no loop of a test is reached: that is pending issue 113.
 
 A round of the engine's own ``Game``, for the tests of the engine
 ---------------------------------------------------------------
-``round_of(game, actions)`` plays one round of a ``Game`` the way ``Game.mainloop`` would (through
+``round_of(game, actions)`` plays one round of a ``Game`` one request at a time (through
 ``TurnFlow``: a request at a time) and answers on the spot what the flow asks inside the round.
 
     n = len(g.log.log_text)
@@ -101,7 +101,7 @@ def _first_living(player):
 
 def round_of(game, actions, serve=None, send_in=None):
     """One round of ``game``, the engine's ``Game`` of a battle at rest between two of its rounds
-    (``Game.mainloop`` not running), played as the flow plays a round.
+    (nothing driving the game), played as the flow plays a round.
 
     ``actions`` is the action of each seat, seat 0 first, as a seat hands it in (a Z move is converted
     by the flow).  A round is what the flow makes of them: the turn, every switch the engine forces
