@@ -27,6 +27,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | `--port` | `12345` | 联机服务器的端口（带 `--online` 时） |
 | `--redis-host`、`--redis-port` | `127.0.0.1`、`6380` | Redis（带 `--online` 时） |
 | `--max-pve` | `8` | 同时进行的人机对战的上限，见第 5 节 |
+| `--max-shark` | `16` | 同时进行的 PokeShark 牌局的上限，见第 5 节（2026-12-09 起） |
 
 带了 `--online`：Redis 连不上、或者联机服务器的端口被占着时，它打一行原因，以退出码 1 结束，网页也不起——要的是联机，联机不起来就不算起来。网页的端口被占着时同样退出。起来之后先打一行 `Game server listening on port …`，再打一行 `Web client: http://…/`；不带 `--online` 只有后一行。联机服务器自己的那些行（谁连上了、谁走了、谁的战绩）都打在输出里。Ctrl+C 停掉：先停网页，等联机服务器看到页面的连接断了，再停联机服务器（进行中的对局结束），最后才退出事件循环。这几步都趁事件循环还开着的时候做：先退出循环再停的话，已登录的页面断开时服务器已经被销毁，PyQt5 会让进程异常终止。输出是一行一行写出来的：重定向到文件、交给 nohup 或者 systemd 的时候马上能看到。
 
@@ -56,27 +57,29 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - `web/battle.js`：对战窗口 `ClientUI`，`Client_UI` 的移植：状态机、HP 条的动画、场上状态、回放；Mega 和 Z-Move 两个按钮（`_power_mark`、`_power_stone`、`_press_power`），回放窗口里菜单的面板藏起来（`ui/battle_widgets.py` 的 `MenuPanel`）；`byId(id)` 在窗口自己的元素里找它的控件（之后开的窗口建在 `#window` 的一份拷贝里，编号相同），`waits()` 说它是不是在等玩家出手。
 - `web/dialogs.js`、`web/dialogs.css`：对话框的框子和系统配色的那几个：用户登录（`main/login_diag.py`）、消息框（`QMessageBox`）、回放的选文件框（`PBE.dialogs.open_file`；桌面上是 `client_ui.ask_replay_file` 的 `QFileDialog`）。它们在 Qt 里是系统自己的窗口，所以用的是系统的配色，不是对战窗口的深色。
 - `web/setup.js`、`web/setup.css`：对战设置，`main/team_selection.py` 的 `TeamSelectionDialog` 和它由来的几样的移植：队伍的预览和检查（`main/team_preview.py`）、预置队伍的浏览器（`main/team_browser.py`）、"Midnight Arena" 的样子（`main/setup_theme.py`）、小控件（`main/setup_widgets.py`）和素材（`main/team_art.py`）。函数名和桌面的一样（`choose`、`fill_presets`、`show_check`、`set_status`……），可以对着读。`PBE.dialogs.team_setup()` 建在模态框里（对战窗口的 Connect 和 Rematch 用）；`PBE.setup.team_setup({embedded: true, container, changed, on_start})` 把同一个对话框建进给定的元素，对战中心那一页用它，`web/setup.css` 末尾的 `.setup-embedded` 是它和模态框的差别。
-- `web/lobby.js`、`web/lobby.css`：大厅，`ui/lobby.py` 和它的样式表（`main/setup_theme.py` 的 `lobby_stylesheet()`）的移植：侧栏的快捷区是大厅里那一份对战设置的视图（和桌面一样，不另存配置），和对战中心同一个信号重画；导航、换页、侧栏的折叠、状态栏的两件事实；开局的状态（没在开、正在开、在对局里、开局失败）；对战那一页（`gone(kind)` 一扇窗口刚开上来，`shown(kind)` 换了正开着的那扇，`closed(kind, left)` 一扇关了，`waiting(n)` 是等着玩家出手的局数，`back()` 是登录取消了）、导航里"我的对战"那一行（它的 × 和计数）和标签条的样子。不碰元素的那一部分（两个下拉里列什么、芯片写什么、开始按钮的文字、状态栏的事实）是导出的纯函数，`tests/test_web_client_js.py` 拿它和桌面的 `LobbyWindow` 对同一批输入对账。
+- `web/lobby.js`、`web/lobby.css`：大厅，`ui/lobby.py` 和它的样式表（`main/setup_theme.py` 的 `lobby_stylesheet()`）的移植：侧栏的快捷区是大厅里那一份对战设置的视图（和桌面一样，不另存配置），和对战中心同一个信号重画；导航、换页、侧栏的折叠、状态栏的两件事实；开局的状态（没在开、正在开、在对局里、开局失败）；对战那一页（`gone(kind)` 一扇窗口刚开上来，`shown(kind)` 换了正开着的那扇，`closed(kind, left)` 一扇关了，`waiting(n)` 是等着玩家出手的局数，`back()` 是登录取消了）、导航里"我的对战"那一行（它的 × 和计数）和标签条的样子。不碰元素的那一部分（两个下拉里列什么、芯片写什么、开始按钮的文字、状态栏的事实）是导出的纯函数，`tests/test_web_client_js.py` 拿它和桌面的 `LobbyWindow` 对同一批输入对账。对战之外的游戏也在这个脚本里（[`LOBBY.md`](LOBBY.md) 第 9 节，2026-12-09 起）：服务器在 `/api/config` 的 `games` 里说了有哪些游戏、它的行叫什么、图标是什么、它的网页在不在；`open()` 照这个给每一个在的游戏在导航里"对战中心"之后建一行、在主区域里对战窗口那一页之前建一页（`index.html` 里没有它们的元素）。第一次点那一行才向 `/shark/` 要这个游戏自己的两个文件（`shark.js`、`shark.css`），要到了由游戏自己的脚本把牌桌建进这一页（`PokeShark.mount`，大厅只交给它 WebSocket 的地址、`embedded: true` 和"返回大厅"时做什么），画什么、怎么画大厅不管；以后再点只是回到这一页。不在的游戏没有行，状态栏写一句怎么取。这一部分不碰元素的是 `games()`（有哪些行、缺的那一句）和 `pageHead()`（一页的页头）。
 - `web/net.js`：`Client`，`main/client.py` 的 `Client` 的移植。窗口调它的方法一样（`start_local_battle`、`connect_to_server`、`send_action`……），背后换成 WebSocket 和 HTTP。
 - `web/app.js`：启动：取三张表（`/api/config`、`/api/moves`、`/api/presets`），出大厅；大厅要开什么，按模式开窗口（人机带着大厅的设置，联机先登录，回放）：每开一次多一扇，都在大厅的"我的对战"页上（第一扇在页面自己的 `#window` 里，之后的是它的拷贝），各占一个标签，大厅留着；`leave_battle(kind)` 是导航行上的 ×，`show_again(kind)` 是导航行被点，`marks` 每 250 ms 读一遍窗口（红点、灰字、计数），`fit()` 把窗口缩到它的页里（开着对局时给菜单的面板留出 122，窗口往右挪面板的一半），`place_strip()` 把标签条摆进顶栏；回放先让服务器把文件读出来（`PBE.api.open_replay`），读不出来的什么都不开。
 
-十个脚本是普通的脚本，共用一个全局对象 `PBE`，`index.html` 按依赖顺序加载；其中 `web/gif.js`、`web/fx.js` 是对战动画（第 4 节），`web/lobby.js`、`web/lobby.css` 是大厅。
+十个脚本是普通的脚本，共用一个全局对象 `PBE`，`index.html` 按依赖顺序加载；其中 `web/gif.js`、`web/fx.js` 是对战动画（第 4 节），`web/lobby.js`、`web/lobby.css` 是大厅。对战之外的游戏的脚本不在这十个里，也不写进 `index.html`：它是那个游戏自己的仓库里的普通脚本，挂在自己的全局对象（`PokeShark`）上，第一次点到它的那一行时才加载（第 3 节的 `/shark/`）。
 
 对战设置和桌面客户端一样以分级行打头（`Game.give_tier`）：这一局双方的队伍都来自选中的分级，预置队伍只列出它的，电脑对手和随机队伍也从里面抽；点了一套预置，分级就是这套预置的。队伍是在服务器上读、按桌面对话框同一个函数检查的（`check_team`），页面自己不判规则：每换一支队伍问一次 `/api/team/preview`，回来的路上卡片变暗、状态行写"校验中…"，开始按钮不可点。对战设置里上一次的选择（分级、队伍来源、选中的预置、收藏和最近使用、粘贴过的文本、上次导入的文件的名字和内容、对手强度）记在浏览器的本地存储里（`Pokemon_Battle_Env/battle setup/`）；桌面客户端记在 `QSettings` 里，各记各的。
 
 ## 3. 它是怎么做的
 
-`main/web_server.py` 的 `WebServer` 在一个 HTTP 端口上提供三样东西：
+`main/web_server.py` 的 `WebServer` 在一个 HTTP 端口上提供三样东西（页面、人机对战、联机；2026-12-09 起另加对战之外的一个游戏的网页和它的连接）：
 
 | 地址 | 是什么 |
 |---|---|
 | `/`、`web/` 下的文件 | 页面本身 |
 | `/assets/…` | 素材：`resource/assets/` 里的背景、精灵图（`pkm/`、`pkm/back/`）、`icon.zip` 里的换人图标、`powers/` 里 Mega、Z-Move 两个按钮的两张图（`/assets/powers/mega.png` 和 `z.png`），和场上宝可梦带着的石头的图（`/assets/powers/mega/<道具名>.png`、`/assets/powers/z/<道具名>.png`，第 4 节）。图标从压缩包里读进内存，不像桌面客户端那样解压到 `resource/icon/` |
-| `/api/config`、`/api/moves`、`/api/presets` | 页面启动时要的三张表：分级和每个分级下预置队伍的编号、电脑对手的档位和它的说明、预置队伍的标签、颜色和名字（`lib/const.py`）；`data/moves.py` 里提示要用的那几列；预置队伍每套的名字、六只精灵和各自的小图标、标签（`main.team_browser.load_presets`，每次现读，服务器运行中加进 `team/` 的也在列表里）；素材里有哪些石头的图（`power_stones`，每次现读）。图标和精灵图在素材里的地址由服务器给出（`WebServer.sprite_url`、`icon_url`，找法和桌面的一样：没有自己那份的形态用物种的），页面不去猜文件名 |
+| `/api/config`、`/api/moves`、`/api/presets` | 页面启动时要的三张表：分级和每个分级下预置队伍的编号、电脑对手的档位和它的说明、预置队伍的标签、颜色和名字（`lib/const.py`）；`data/moves.py` 里提示要用的那几列；预置队伍每套的名字、六只精灵和各自的小图标、标签（`main.team_browser.load_presets`，每次现读，服务器运行中加进 `team/` 的也在列表里）；素材里有哪些石头的图（`power_stones`，每次现读）；对战之外的游戏（`games`，2026-12-09 起：每一项的页名、行的字、英文小标、图标、它的网页在不在这台服务器上、不在时那句怎么说——读的是 `ui/games.py`，不用 Qt）。图标和精灵图在素材里的地址由服务器给出（`WebServer.sprite_url`、`icon_url`，找法和桌面的一样：没有自己那份的形态用物种的），页面不去猜文件名 |
 | `/api/team/preview` | 对战设置对话框在 Python 里做的事：按来源读出队伍（预置的编号，或者页面发来的文本），用桌面对话框同一个函数检查（`main.team_preview.check_team`），回给页面文本、检查的结果（每只精灵、每个问题在哪）和文字视图。读不出来的时候回 `{"error": 原因}` |
 | `/api/replay/save`、`/api/replay/open` | 回放文件的存和读：按桌面客户端的格式写进服务器上的 `replays/`；把浏览器上传的 `.pkl` 读成 JSON 交给页面播放 |
 | `/ws/pve` | 人机对战：对局在这台机器上由 `Game(mode='1p')` 打，和桌面客户端的 `Client.start_local_battle` 一样；人是 1 号位 |
 | `/ws/online` | 联机：一条网关。页面发来 JSON，这里校验、写成 `main/server.py` 的线上格式，用 TCP 交给对战服务器；对战服务器回来的东西拆开、整理成 JSON 交给页面 |
+| `/shark/shark.js`、`/shark/shark.css` | PokeShark 的网页要的两个文件（2026-12-09 起），直接从它的仓库里给（`games/pokeshark/pokeshark/web/`，子模块检出的那个版本）：只给这一个目录里直系的文件，只按大厅自己的文件的那几种类型（`_STATIC_TYPES`，唯独不给 HTML——大厅才是页面），别的都是 404；子模块没检出、或检出的那个版本里还没有网页时也是 404。缓存同页面自己的文件（`no-cache`，超过 1 KiB 的按 gzip 发） |
+| `/shark/ws` | PokeShark 的一局牌（2026-12-09 起）：在这个进程里打。页面和游戏之间说什么由游戏自己的一处处理（它仓库里的 `pokeshark.server.SharkLink`，和它单独运行时是同一份），这里只把连接交给它（`SharkGame`）：同源检查、一帧的上限、同时最多 `--max-shark` 局、断开和停服务器时的收尾，和别的 WebSocket 一样。打完的局记进服务器上的 `saves/pokeshark/`（桌面大厅记的也是这里），没打完的不记 |
 
 页面一打开大厅就在，但这时还点不了：三张表回来之前，大厅的控件是灰的、两个下拉是空的，状态栏写"正在载入…"；`app.js` 等三张表都回来了才建对战中心、挂上处理程序、放开控件（`lobby.js` 的 `open()`）。所以加载慢的时候（隔着网络、服务器刚启动、机器忙）第一次点不会没有反应。以前的菜单在这一段点得动却没有人处理（待修清单原第 114 条），大厅换掉菜单时没有带上这个毛病。
 
@@ -88,6 +91,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | `/ws/pve` → 页面 | `{"kind": "game", "state": …, "log": …, "action_required": …}`（和桌面窗口 `add_log` 收到的一样）、`{"kind": "status", "text": …}` |
 | 页面 → `/ws/online` | `{"kind": "login", "username": …, "password": …, "team": …}`、`action`、`surrender`、`{"kind": "rematch", "team": …}`、`{"kind": "disconnect"}` |
 | `/ws/online` → 页面 | `{"kind": "open"}`、`{"kind": "error", "text": …}`、`{"kind": "closed"}`、`{"kind": "text", "text": …}`（服务器发来的一行字，不是对局状态：密码错了、管理员发的消息）、`{"kind": "game", …}` |
+| 页面 ↔ `/shark/ws` | 带版本号的 JSON，形状和意思在那个游戏自己的仓库里（`pokeshark/server.py`）：页面发 `open`（开局）、`answer`（答复，或 `auto` 托管）、`leave`；服务器发 `form`（开局页要的东西）、`table`（一局的一个模型）、`refused`（哪一条、为什么）、`status`（一句话）。这里不打开看，只原样搬运 |
 
 `team` 是 `TeamChoice` 的 JSON 形式（`{"mode": "random"|"preset"|"text", "preset_id": …, "tier": …}`；随机队伍可以带上对话框当场抽出来并展示的那套预置的编号，人机对战打的就是这一套）或者它的线上形式（`RANDOM|分级`、`PRESET|编号`、`TEXT|分级|base64`；不带分级的 `RANDOM` 和 `TEXT|base64` 照旧认，和桌面客户端、对战服务器一样）。
 
@@ -102,6 +106,10 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - **`data/moves.py` 里没有的招式**：桌面的对战窗口刷新到这里会 `KeyError`，回放窗口则不显示它的类型、照常显示名字和 PP。网页两种窗口都按回放窗口的做法。
 - **不提供模式 0 和本地双人**（`run.py` 的菜单里也没有后者）。
 - **对战那一页上窗口等比缩小，菜单的面板另算**。对战窗口是大厅的一页（2026-12-05 起，两边都是），大厅在对局时留着，关掉窗口是标签上的 ×，只剩一局时是导航里"我的对战"那一行行尾的 ×（回放开着时是"回放"那一行的），不再有单独的按钮。对战窗口固定 1130×720，菜单的面板在它左边缘外（110 宽），两个一起占 1252×720；只有回放开着时没有面板，是 1130。桌面上两个按原尺寸放在那一页的滚动区里，主区域不到 1252 宽就横向滚动（1440×900、侧栏展开时滚 116，侧栏折起后不用滚；数字在 [`LOBBY.md`](LOBBY.md) 第 3 节）。页面缩得动：给面板留出 122（面板加两侧各 6 的间隔），窗口按剩下的地方缩、往右挪面板的一半，两个在页面上居中，不出滚动条（`fit()`）：1440×900、侧栏展开时缩到 0.907 倍，1280×720 上 0.780 倍，侧栏折起后的 1440×900 和 1920×1080 以上是原尺寸。标签条不占这一页的高度：桌面上它在大厅的顶栏里（2026-12-07 起；#71 时它在这一页的顶上，占 28 高，第二扇窗口一开，窗口就跟着变小），从主区域的左边缘起到顶栏的徽章前 20 为止，标签多了在条里横向滚动，条自己的滚动条两端都不显示（页面 `scrollbar-width: none`，桌面 `ScrollBarAlwaysOff`），桌面用滚轮在条里滚；手机上还是盖在窗口上面。桌面上这一页不为焦点往右滚（Qt 的滚动区默认跟着焦点滚，[`LOBBY.md`](LOBBY.md) 第 3 节）。
+- **对战之外的游戏的那一页**（[`LOBBY.md`](LOBBY.md) 第 9 节，2026-12-09 起，现在只有 PokeShark）。和桌面一样的："对战中心"之后的一行、页头写游戏的名字和英文小标、第一次点那一行才装载、开着的一局留在页上（去别页再回来还是它）、最小尺寸 900×560 由游戏自己说、小了由页滚动。在这台机器的无头 Chromium 上量到游戏的页的地方：1440×900 是 1136×716，1366×768 是 1062×584，都放得下；1024×640 是 720×456，两个方向都滚（侧栏折起以后是 904×456，只向下滚）。有意不一样的三处：
+  - 游戏的脚本和样式**第一次点那一行时才从 `/shark/` 加载**，不写进 `index.html`（方案里原先写的是 `index.html` 多一行 script、一行 link）：游戏不在的服务器上页面什么都不去要，控制台里也就没有 404。
+  - 大厅的样式表不进游戏的页（`web/lobby.css` 的 `.lb-game` 那三条）：对战窗口那份对按钮的重置（`web/client.css` 开头）在游戏的页里撤回，大厅的焦点框只到它的边上，文字在游戏的页里选得中（大厅里到处选不中）。量法：同一屏尺寸下开游戏自己的页和大厅里它的页，读它的七个控件（主按钮、普通按钮、下拉、输入框、模式的按钮、速度的按钮、面板）的 25 个计算样式逐项比——1440×900、390×844、844×390 上都相同；键盘 `Tab` 进游戏时第一个拿到焦点的是同一个控件，焦点框也相同。
+  - 手机上（屏幕不到 960×560）游戏的页同"我的对战"那一页：没有顶栏、状态栏、快捷卡，游戏占满剩下的地方、在页里自己滚（这台机器上量到：390×844 上它的页是 366×741，开局页不用滚，牌桌要滚 81，结算 141；360×640 上是 336×537，开局页要滚 87，牌桌 294，结算 345；844×390 上是 820×322，开局页要滚 254，牌桌和结算各要滚 34——底下让给了导航的 56 高，单独运行时横过来的这一屏是不用滚的）；页头留着（游戏把自己的标题交给它），矮而宽的屏幕上页头同别处一样不显示。导航在手机上是底下的一排标签，多一个游戏多一个（四个标签时每个 94 宽）。
 - **Mega 和 Z-Move 用不了的时候，按钮里那张图淡到什么程度，两端差一点点**：规则是同一条，颜色的 30%、不透明度的 45%。页面上由浏览器算（`web/client.css` 的 `.power:disabled img`：`opacity: 0.45; filter: saturate(0.3)`），桌面上由客户端自己算出一张淡的图（`main/client_ui.py` 的 `_faint_mark`），取整和存像素的办法不同：不透明度差不到一级（255 里的 1），同一个像素上颜色的离散程度差 3 级以内（`tests/test_ui_client.py` 的 `BattleControlsTests`）。
 - **场上宝可梦带着的石头是 Mega、Z-Move 两个按钮的图；素材里有没有这颗石头的图，两端查法不一样。** 2026-12-07 起，按钮里是场上那只宝可梦带着的石头：带 Mega 石的是 Mega 按钮里那张，带 Z 石的是 Z-Move 按钮里那张。另一个按钮，和不带石头的时候（别的道具、被打落、吃掉了，或者场上没有宝可梦），还是各自的记号（`powers/mega.png`、`z.png`）。素材里的位置是 `resource/assets/powers/mega/` 和 `powers/z/`，文件名是道具名的小写（`lib/functions.py` 的 `item_to_key`，网页是 `web/format.js` 的 `itemKey`），例如 `Charizardite X` 是 `charizardite_x.png`。82 张都是 Bulbagarden Archives 的 Global Link 精灵图，80×80：Mega 石 47 张是引擎表里的全部；Z 石 35 张是 18 颗属性的和 17 颗专属的（专属的引擎里还没有 Z 招式，待修清单第 82 条：带上它 Z-Move 照旧是灰的，图照样换）。石头的图按比例缩进一个 48×48 的方框（和按钮的内宽一样宽，两个按钮相同），不拉伸，用不了的时候和记号一样淡（上一条）；记号本身还是原来的框（38×38、40×50）。清空窗口（另一局开起来）时换回记号。两端有意不一样的只有一处：桌面上每次状态来了看文件在不在（`main/client_ui.py` 的 `_power_stone`）；网页不一颗一颗去问服务器，`/api/config` 的 `power_stones` 列出素材里有的石头（`WebServer.power_stones`，每次现读），页面照它决定（`web/battle.js` 的 `_power_stone`），图从 `/assets/powers/mega/…`、`/assets/powers/z/…` 取。悬停提示没有变，还是那一项能力的名字和用法。用例：`tests/test_ui_client.py` 的 `StonePicturesTests`、`BattleControlsTests`，`tests/test_web_client_js.py` 的 `PowerMarkTests`。
 - **对战可以带动画**（场地右上角的 Animate 图标，默认开，记在浏览器的本地存储里）：一招连同它带来的伤害、异常、能力升降，上场、退场、倒下，回合末的扣血和回血，天气和场地的开始，各放各的片段，带音效（Sound 图标按钮）。桌面窗口也有（`ui/fx_*.py`，和这里同一套时间排布和几何，`tests/test_ui_fx_plan.py` 拿两边的算法逐项对账）；两端有意不一样的几处记在这几条的末尾。开着的时候：
@@ -178,8 +186,9 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | 人机对战的 `start` | 队伍是设置对话框点得下"开始"的那几种：预置的编号存在、并且通过对话框的检查（`check_team`，#25 起不合规则的也过不去）；粘贴的文本同样要通过检查；随机队伍带的预置编号也要存在、通过检查。`tier` 要么没有、要么是 `TIERS` 之一；对手的档位在 `AI_LEVELS` 里；已经有一局在打的时候不开新的 |
 | 回放文件 | 上传不超过 64 MiB；只用不加载任何类的 `Unpickler` 读，文件里一出现类或者持久化引用就拒绝；读出来必须是"带 `state` 的字典组成的非空列表"；值的总数不超过 8,000,000（一个 pickle 可以把同一个列表引用一千次，交给页面的 JSON 就会展开一千次） |
 | WebSocket 帧 | 一帧不超过 1 MiB；120 秒没有收到东西就发一个 ping，连续三次没有回音就断开 |
+| `/shark/ws` 上的消息（PokeShark） | 这里不打开看：同源检查、一帧的上限、空转时发的 ping 和别的 WebSocket 一样，另外同时最多 `--max-shark` 局。消息本身由游戏自己的 `SharkLink` 检查（它仓库里的 `pokeshark/server.py`）：不是 JSON、不是它认得的那几种带版本号的消息、键多了少了的，回一句 `refused`；开局的设置是不是它表单里的、请求的编号对不对、答复在不在选项里，交给对局对象查，什么都没动才算（托管只许用在玩家自己的出牌和应答上）。游戏自己的测试守着这些；这里在真的连接上再过一遍（`tests/test_web_server.py` 的 `SharkChannelTests`） |
 
-页面的 HTTP 回复带 CSP（脚本、样式、连接都只限自己这个地址，不许被别的网页套进框里）和 `X-Content-Type-Options: nosniff`。同一个进程里同时打的人机对战最多 `--max-pve` 局（默认 8）：每一局是对局线程加两个玩家线程，先读 AI 一步要想几秒，不设上限的话几个访客就能把机器占满。页面文件里超过 1 KiB 的文本、招式表和预置表按 gzip 发。
+页面的 HTTP 回复带 CSP（脚本、样式、连接都只限自己这个地址，不许被别的网页套进框里）和 `X-Content-Type-Options: nosniff`。同一个进程里同时打的人机对战最多 `--max-pve` 局（默认 8）：每一局是对局线程加两个玩家线程，先读 AI 一步要想几秒，不设上限的话几个访客就能把机器占满。同一个进程里同时打的 PokeShark 牌局最多 `--max-shark` 局（默认 16）：一局是在它那条连接的线程上走到要人回答就停下的一段流程，比一场人机对战轻得多，多了回一句"同时开的牌局太多"并关掉连接。`/shark/` 只给那一个目录里直系的、大厅自己的文件那几种类型的文件，没有 HTML，出不了那个目录。页面文件里超过 1 KiB 的文本、招式表和预置表按 gzip 发。
 
 ## 6. 测试
 
@@ -187,8 +196,8 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 
 | 模块 | 测什么 | 需要 |
 |---|---|---|
-| `tests/test_web_server.py` | `main/web_server.py`：WebSocket 的帧和掩码，队伍的校验，回放的读取，HTTP 这一侧（页面、素材和它们的地址、接口、拒绝什么；`/api/config` 的内容，`/api/presets` 列出的每套预置和桌面浏览器读到的一样，`/api/team/preview` 的检查和各处的结果，只有通过检查的队伍才开得了一局），`/ws/pve` 用真的引擎打完一局、按对话框选的分级组局、当场抽到的那套随机队伍就是打的那套，`/ws/online` 先对一个假的线上协议、再对着真的 `Server`（Redis 用替身）：两个页面打一局、重赛、离开再回来，还有服务器自己的配对和"只由事件循环的线程写客户端的 socket"，入口（`python serve.py`，不带和带 `--online`；带的时候页面上有一局联机、一局人机，Ctrl+C 之后进程以 0 退出） | PyQt5、redis-py |
-| `tests/test_web_client_js.py` | 页面的脚本，在 node 里跑：`format.js` 和 `main/client_ui.py` 的纯函数对同一批状态给出同样的结果，`pbe.js` 和 Python 的 `round`、`repr`、`QFontMetrics` 一样，页面自己的完整性（脚本解析得了、`index.html` 按顺序都加载了、窗口的分组；对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素都在、页面里没有抽屉和 Load 了），页上的窗口（`BattleTabsTests`：`app.js` 跑在一个带记忆的假页面上，再开一扇建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），对战动画的三个图标按钮跟着设置走、速度一轮换一档（`AnimationTests`），标签各在自己的底色上、外头没有包着一层（`FormattingTests`，和桌面的 `_tokens_html` 对），`net.js` 把状态、状态行、服务器的一行字交给窗口，`TeamChoice` 和 Python 的写成一样的线上形式，`setup.js` 里不碰元素的那部分（搜不搜得到、怎么排、状态行怎么说、配色、图标）和桌面的 `PresetFilter`、`TeamSelectionDialog`、`setup_theme` 对同一批预置队伍和检查结果给出一样的结果 | node；和 Qt 对照的几个用例另需 PyQt5 |
+| `tests/test_web_server.py` | `main/web_server.py`：WebSocket 的帧和掩码，队伍的校验，回放的读取，HTTP 这一侧（页面、素材和它们的地址、接口、拒绝什么；`/api/config` 的内容，`/api/presets` 列出的每套预置和桌面浏览器读到的一样，`/api/team/preview` 的检查和各处的结果，只有通过检查的队伍才开得了一局），`/ws/pve` 用真的引擎打完一局、按对话框选的分级组局、当场抽到的那套随机队伍就是打的那套，`/ws/online` 先对一个假的线上协议、再对着真的 `Server`（Redis 用替身）：两个页面打一局、重赛、离开再回来，还有服务器自己的配对和"只由事件循环的线程写客户端的 socket"，入口（`python serve.py`，不带和带 `--online`；带的时候页面上有一局联机、一局人机，Ctrl+C 之后进程以 0 退出）；`/shark/ws` 上的一局 PokeShark（`SharkChannelTests`，2026-12-09 起：开局页要的东西、页面不许发的、托管下打完的一局同对局对象自己打的一样、记下的战绩、页走了、同时几局、谁连得上）和 `/shark/` 下的文件、游戏不在时什么都不给（`PageTests`） | PyQt5、redis-py；游戏的用例要子模块检出，没有时跳过并说明原因 |
+| `tests/test_web_client_js.py` | 页面的脚本，在 node 里跑：`format.js` 和 `main/client_ui.py` 的纯函数对同一批状态给出同样的结果，`pbe.js` 和 Python 的 `round`、`repr`、`QFontMetrics` 一样，页面自己的完整性（脚本解析得了、`index.html` 按顺序都加载了、窗口的分组；对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素都在、页面里没有抽屉和 Load 了），页上的窗口（`BattleTabsTests`：`app.js` 跑在一个带记忆的假页面上，再开一扇建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），对战动画的三个图标按钮跟着设置走、速度一轮换一档（`AnimationTests`），标签各在自己的底色上、外头没有包着一层（`FormattingTests`，和桌面的 `_tokens_html` 对），`net.js` 把状态、状态行、服务器的一行字交给窗口，`TeamChoice` 和 Python 的写成一样的线上形式，`setup.js` 里不碰元素的那部分（搜不搜得到、怎么排、状态行怎么说、配色、图标）和桌面的 `PresetFilter`、`TeamSelectionDialog`、`setup_theme` 对同一批预置队伍和检查结果给出一样的结果；对战之外的游戏的行和页（`PageFilesTests` 读页面和样式表：行和页是 `lobby.js` 照服务器说的建的、第一次点到才从 `/shark/` 加载、大厅的样式不进游戏的页、手机上的排法；`LobbyTests.test_the_games_are_listed_as_the_desktop_lists_them` 拿桌面大厅的行、页头和状态栏的那一句对账，连同 `cards` 图标的画法） | node；和 Qt 对照的几个用例另需 PyQt5 |
 | `tests/test_server.py` | `main/server.py`：战绩怎么记，一条消息发给谁（只排队，写在事件循环的线程里），读不懂的消息和两条粘在一起的消息，离开又回来的客户端（补发的是哪一条状态、对局结束了才回来），对局进行中被拿走的座位，停止服务器 | PyQt5 |
 
 ```bash
@@ -264,5 +273,5 @@ python -m unittest tests.test_web_server tests.test_web_client_js tests.test_ser
 - **动画只在人机对局和回放里**：联机不播（联机服务器不认识节拍）。素材里是表上引擎认得的 790 个招式（860 个里的 92%，预置队伍的招式全有），其余 70 个（Let's Go 伊布的专属招式、千万伏特、一些极巨化和第九世代的招式）是页面自己画的"冲一下"。多段攻击是一个片段放一次、血一次扣完；Mega、Z 招式和蓄力招式没有专门的演出；命中帧是导入时从片段读出来的，只有常用的几个手工校对过。桌面上只在 Linux 上离屏看过（Windows 上的观感、声音没有验证）。见 [`plans/BATTLE_ANIMATION.md`](plans/BATTLE_ANIMATION.md) 第 8–10 节。
 - **对战服务器的旧问题照旧**：动作靠 `eval`（第 72 条）、口令明文（第 73 条）。网页客户端没有改对战服务器的线上协议。
 - **没有观战、没有棋谱列表**：回放只能从自己的机器上传一个文件，服务器存下的回放拿不回自己的机器（2026-12-07 评估菜单面板里放什么的时候向用户提过，没有做）。
-- **对战之外的游戏不在网页的大厅里**：PokeShark 只有桌面的一页（[`LOBBY.md`](LOBBY.md) 第 9 节）；它有了网页页面的时候一起接进来。
+- **对战之外的游戏在网页大厅里的那一页，碰元素的部分没有进测试**（2026-12-09 接进来的，[`LOBBY.md`](LOBBY.md) 第 9 节）：加载、挂载、滚动区、手机上的排法是在无头浏览器里走的（第 6 节），`tests/` 里守着的只是读文件的那几条和不碰元素的纯函数。游戏自己的网页同桌面有意不一样的地方、它还没做的，在它自己的仓库的待修清单里（`games/pokeshark/docs/PENDING_ISSUES.md`）；它单独运行时窄屏走的是手机的一栏，桌面排法不到 1062 宽是这次挂进大厅才头一回看到的：904 宽（1024×760、侧栏折起）上舞台比一张牌还窄，牌被裁掉两侧（记在那边，第 34 条）。
 - **矮窗口里悬停出来的配置浮层盖住旁边的卡片**（高不过 560 的窗口，用鼠标的时候）：[`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 97 条。

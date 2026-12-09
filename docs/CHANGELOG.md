@@ -8,9 +8,9 @@
 
 ## 2026-12-09
 
-### #84 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end)
+### #84 — PokeShark in the lobby: a card game mounted at games/pokeshark, with a row and a page (the desktop end and the web end)
 
-**大厅里多了一个对战之外的游戏：PokeShark。** 它是三国杀一类的卡牌游戏，是自己一个仓库（`Rinascere0/PokeShark`，MIT），作为子模块挂在 `games/pokeshark`。导航在"对战中心"之后多一行，点开是它的开局页和牌桌，在大厅里能打完一局。网页的大厅里还没有（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节；等那个游戏有了网页页面一起接，这个 PR 到那时是草稿）。说明在 [`LOBBY.md`](LOBBY.md) 第 9 节。
+**大厅里多了一个对战之外的游戏：PokeShark。** 它是三国杀一类的卡牌游戏，是自己一个仓库（`Rinascere0/PokeShark`，MIT），作为子模块挂在 `games/pokeshark`。导航在"对战中心"之后多一行，点开是它的开局页和牌桌，在大厅里能打完一局。桌面的大厅和网页的大厅里都是（网页是同一天下午接上的，见下面“网页的大厅里也接上了”）。说明在 [`LOBBY.md`](LOBBY.md) 第 9 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 3、4 节。
 
 - **`ui/games.py`（新增）**：对战之外的游戏的一张表。每一项是一个 `Game`：页名、行的字、英文小标、图标、在不在、怎么开它的页、不在时状态栏说什么、关大厅时怎么收尾。现在只有 PokeShark 一项，第二个游戏加一项就行。
 - **`ui/lobby.py`**：导航行不写死（`nav_rows()`），游戏的行在 `nav_games`；主区域的页面栈多出它们的页（第一次点那一行时才建，也就是那一刻才装载这个游戏，`_game_pages`）；页头的字由 `_words()` 给；状态栏多一件事实（第 5 节）；关大厅时对每一个开过页的游戏调它的收尾。
@@ -18,11 +18,22 @@
 - **子模块是可选的**：`git submodule update --init games/pokeshark`。没有检出的时候没有这一行，状态栏写一句怎么取。
 - **图标**：`main/setup_theme.py` 多一个 `cards`（两张牌）。
 - **大小**：最小尺寸由游戏自己说（900×560）；1440×900 和 1366×768 整页放下，1024×640 两个方向都滚。
-- **测试**：`tests/test_game_pokeshark.py` 14 个（全量从 1,470 个到 1,484 个）；`tests/test_ui_lobby.py` 的 `TabOrderTests` 把游戏的行也算进去。那个游戏自己的测试在它的仓库里。
+- **测试**（桌面这一端）：`tests/test_game_pokeshark.py` 14 个（全量从 1,470 个到 1,484 个）；`tests/test_ui_lobby.py` 的 `TabOrderTests` 把游戏的行也算进去。那个游戏自己的测试在它的仓库里。
 - **文档**：根 `README.md`、`CLAUDE.md`、[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节、[`README.md`](README.md)。
 - **待修清单**：新增第 164 条（大厅的测试偶发整个进程中止），这一轮接进这个游戏时见到的，没有在这里修。
-- **方案**：[`plans/POKESHARK.md`](plans/POKESHARK.md) 第一次进这个仓库：E 和 P 两段的结果，W、T、C 的下一步和验收标准。
-- **怎样确认的**：全量 1,484 个过，跳过 2 个，都是环境的原因；从 `7129cf4` 的干净检出上录的两份语料（AlphaPlayer 镜像 2,000 局、场景 14 局）在这棵树上 0 处不同；冒烟 1a、1b、2a、2b 都过。两个测试文件放进 `7129cf4` 的干净检出里跑不起来（新模块导入不到 `ui.games`，`TabOrderTests` 的 3 个报大厅没有 `nav_games`）；子模块没有检出的树里两个相关模块照跑，12 个跳过并说明原因。
+- **方案**：[`plans/POKESHARK.md`](plans/POKESHARK.md) 第一次进这个仓库：E、P、W 三段的结果，T、C 的下一步和验收标准。
+- **怎样确认的**（桌面这一端，01:30 到 02:02 的树上）：全量 1,484 个过，跳过 2 个，都是环境的原因；从 `7129cf4` 的干净检出上录的两份语料（AlphaPlayer 镜像 2,000 局、场景 14 局）在这棵树上 0 处不同；冒烟 1a、1b、2a、2b 都过。两个测试文件放进 `7129cf4` 的干净检出里跑不起来（新模块导入不到 `ui.games`，`TabOrderTests` 的 3 个报大厅没有 `nav_games`）；子模块没有检出的树里两个相关模块照跑，12 个跳过并说明原因。
+
+**网页的大厅里也接上了**（2026-12-09 下午，方案 W 的第二部分；第一部分——游戏自己的网页——在它自己的仓库里，PokeShark #1）：
+
+- **`main/web_server.py`**：`/api/config` 多一项 `games`，是 `ui/games.py` 那张表给页面的样子（页名、行的字、英文小标、图标、它的网页在不在、不在时怎么说）；`/shark/ws` 是游戏的页面和服务器之间的 WebSocket，连接交给游戏自己的服务器对象（PokeShark 的 `SharkLink`，同它单独运行时的那一份），这里只管同源检查、一帧的上限、同时最多 `--max-shark` 局（默认 16，满了回 1013；游戏的网页不在时回 1000）和收尾；`/shark/<文件>` 给它页面上的两个文件（`shark.js`、`shark.css`，从子模块里直接读，不缓存；只给这一个目录里直系的、大厅自己的文件那几种类型，没有 HTML）。打完的局记在 `saves/pokeshark/`（桌面大厅记的也是这里），`where` 是 `lobby`。
+- **`web/lobby.js`、`web/lobby.css`、`web/index.html`、`web/setup.js`**：游戏的行和页不写死在 `index.html` 里，`open()` 照 `config.games` 给每一个在的游戏建一行、一页；头一回点那一行才向 `/shark/` 要它的两个文件，由游戏自己的脚本把牌桌建进这一页（`PokeShark.mount`：大厅只交给它 WebSocket 的地址、`embedded: true` 和“返回大厅”时做什么），以后再点只是回去。开着的一局留在页上，去别页再回来还是它。大厅的样式表不进游戏的页（对战窗口那份对按钮的重置在这一页里撤回）；`#lobby` 上记下“正在游戏里”（`data-game`），手机布局照这一条把地方让给游戏。图标 `cards`（`web/setup.js`）。
+- **`ui/games.py`**：`Game` 多一项 `web`（它的网页在不在），`pokeshark_page()` 给它的服务器模块。读这个模块不需要 Qt（开桌面页的地方才导入），服务器就是这么读它的。
+- **有意不同的两处**（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节）：游戏的两个文件在头一回点那一行时才加载（方案里原先写的是 `index.html` 多一行 script、一行 link）；挂在大厅的网页里，游戏的页最矮 560、最窄 900，小了由大厅的页滚动（同桌面的大厅；它单独运行时窗口不到 960 宽走的是手机的一栏）。
+- **测试**（网页这一端）：多 13 个，全量从 1,484 个到 1,497 个。`tests/test_web_server.py` 9 个（`/shark/` 下的文件和游戏不在时什么都不给；那一条 WebSocket 上的开局页、页面不许发的、托管下打完的一局同对局对象自己打的一样并记下战绩、答复先查再动、页面走了、同时几局、谁连得上）；`tests/test_web_client_js.py` 2 个（读页面和样式表：行和页是照服务器说的建的、第一次点到才加载、大厅的样式不进游戏的页、手机上的规则；导航的字和图标同桌面逐项相同）；`tests/test_game_pokeshark.py` 2 个（不开 Qt 读得出来；它的网页在不在）。
+- **文档**：[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、3 到 7 节、`CLAUDE.md`、[`plans/POKESHARK.md`](plans/POKESHARK.md)（W 的结果和轮次）。
+- **待修清单**：新增第 165 条（`main/web_server.py` 说它只用标准库，导入它却要有 PyQt5），这一轮接网页时见到的，没有在这里修。游戏那一侧新记两条，在它自己的待修清单里（第 34 条：挂在大厅的网页里、页窄时牌桌挤；第 35 条：一局打完点“返回开局”以后结局那一层还盖在开局页上——这个修了，没有测试）。
+- **怎样确认的**（网页这一端，L2，Python 3.12.3；这一棵树是 `7129cf4` 加上 #84 的两个提交和 W2，机器的 load average 在 120 上下）：全量 1,497 个里通过 1,495 个、跳过 2 个、失败 0 个、错误 0 个，646 秒，第一次就过（跳过的两个同 #83：`tests/test_neural_ids.py` 的一条，要不在 git 里的归档模型；页面的 dump 那一条要一个开着的服务器，它另外对着这棵树自己的服务器跑过，通过）。差异白名单是空的（没有动引擎、AI 和对局流程）：`ai/neural/collect.py` 的两份语料（RandomPlayer、AlphaPlayer 各 2,000 局，基线录在 `7129cf4` 的干净导出上）在这棵树上各 0 处不同；P 录的两份（AlphaPlayer 镜像 2,000 局、场景 14 局）各 0 differ。冒烟 1a、1b、2a、2b 都过（1b 里打到回合上限的那一局是待修第 36 条）。`attach()` 改过，`tools/wire.py verify` 对阶段 4 在 `158a40f` 上录的 `/ws/pve` 两份记录（不开动画、开着动画，各 7 个样本）：各 7 same, 0 differ。界面的 dump：对战窗口那一页在无头 Chromium 里对着阶段 4 的 25 份记录各走了一遍（`tools/ui_dump.py run --only web`，用基线录的时候那一份字体 `tools/fonts.conf`），同 `158a40f` 上录的基线逐行比：4,633 行，0 行不同。桌面那一半没有重录：这次没有动对战窗口的文件（`ui/` 里改过的只有 `ui/games.py` 和 `ui/lobby.py`，都是 P 的；对战窗口的页面文件同基线）。改动前失败、改动后通过：把这三个测试文件放进 `0df538b`（P 的树，没有 W2）里跑，169 个里 18 个不过（失败 10、错误 8）——新写的 13 个，和跟着改了的 5 个老用例（帮助里的 `--max-shark`、WebSocket 的地址不是页面、`/api/config` 的表、`cards` 图标、只检出桌面页的版本）；在这棵树上全过。子模块没有检出的树里这三个模块照跑：169 个，全过，22 个跳过并说明原因（14 个“缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark”，8 个“PokeShark is not checked out with its page for a browser”）。游戏自己的全量在改过的两个页面文件上 356 个过、跳过 1 个。在无头浏览器里走的（取证，不是测试；每一条期望打印 PASS 或 FAIL，有 FAIL 退出 1）：从大厅点开那一行、开局、托管下打完一局、返回开局、返回大厅，1440×900、1366×768、1024×640、390×844、360×640、844×390 各一遍，侧栏折起的 1024×760 和 1024×640 各一遍；画出来的和读数逐项比，没有横向滚动，手指点到的东西不小于 40×40，控制台干净。master 在做 W 的时候往前走了（#82、#83、#85 合并，`7129cf4` 到 `368f912`），所以同一套门禁也在“master 加上这一棵树”上跑了一遍：一棵临时的合并树（本机 `git merge-tree` 算出 `CLAUDE.md`、更新日志、待修清单、`WEB_CLIENT.md` 四处冲突，都是两边在同一处加了条目，手工并好；代码和测试的文件自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。全量 1,520 个里通过 1,518 个、跳过 2 个（同上）、失败 0 个、错误 0 个，744 秒，第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过；`/ws/pve` 两份记录各 7 same, 0 differ。`web/` 和 `ui/` 的文件在这两棵树上逐字节相同。在那时的 master 上把 master 并进分支，得到的就是这样的一棵树（之后 master 又往前走了，见下一条）。Checkpoint 之后 master 又往前走了一次（#87、#88 合并，`368f912` 到 `dbf48ec`），所以同一套门禁在“新的 master 加上这一棵树”上又跑了一遍：临时的合并树重建在 `dbf48ec` 上（本机 `git merge-tree` 算出来冲突还是那四份文档，都是两边在同一处加了条目、或改了同一段长文字；按子句并的，两边的子句一条没有丢；#87、#88 和这一棵树都改过的 `main/web_server.py`、`tests/test_web_client_js.py` 自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。先单跑受影响的四个模块（`tests.test_web_server`、`tests.test_web_client_js`、`tests.test_ui_lobby`、`tests.test_game_pokeshark`）：231 个全过，81 秒。全量 1,534 个里通过 1,532 个、跳过 2 个、失败 0 个、错误 0 个，575 秒（15:55 到 16:05），第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过（3、2、8、27 秒）；`/ws/pve` 两份记录各 7 same, 0 differ；对战窗口那一页的 dump 同 `158a40f` 上录的基线比：4,633 行，0 行不同（#87、#88 在 `web/` 里只改了 `web/format.js` 的 7 行，页面的文件没有动）。现在的 master 并进分支，代码和测试得到的就是这样的一棵树。
 
 ## 2026-12-08
 

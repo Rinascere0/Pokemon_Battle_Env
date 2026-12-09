@@ -155,6 +155,7 @@
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
 | 164 | 大厅的测试偶发整个进程中止：对战窗口销毁以后，对局线程排着队的一行战报还是送到了它的槽里 | 工程 | — |
+| 165 | `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1859,3 +1860,14 @@
 - 验证：2026-12-09 读代码；两份中止运行的日志；复现是偶发的，这个模块 9 次里 2 次。
 - 级别：P2（测试不稳，不影响对局）。
 - 来源：历史遗留（这行连接一直这样写）。2026-12-09 把 PokeShark 接进大厅（阶段 P）跑定向测试时见到，不在那个阶段的范围里，没有修。
+
+### 165. `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5
+
+- 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
+- 位置：`main/web_server.py` 顶上的 `from main.team_browser import TAGS, load_presets`。`main/team_browser.py` 顶上导入 `PyQt5.QtCore`、`QtGui`、`QtWidgets`（预置队伍的浏览器控件），服务器只用它那两个不碰 Qt 的函数（`TAGS` 和 `load_presets`）。
+- 规则：—（服务器的依赖）。
+- 影响：服务器多依赖一个它用不到的界面库，文档和事实不一致；装了 PyQt5 的机器上（包括这台开发机）没有任何影响。
+- 建议：把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里（浏览器控件也从那里取），或者在服务器里到用时才导入；改完对着代码把"只用标准库"那两句核一遍。
+- 验证：2026-12-09 读代码；在 Python 3.12.3 上拦掉 `PyQt5` 的导入以后 `import main.web_server` 报 `ImportError`，放开以后正常。
+- 级别：P3。
+- 来源：#29（2026-12-02）把重建的设置对话框移植到网页时带进来的。2026-12-09 做 PokeShark 阶段 W 的 W2（服务器的 `/api/config` 多读 `ui/games.py`）时见到，不在那个阶段的范围里，没有修。

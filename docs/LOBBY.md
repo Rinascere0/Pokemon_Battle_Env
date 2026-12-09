@@ -79,7 +79,7 @@
 
 - **素材在不在**：查的是 `main/team_art.py` 的 `SPRITE_DIR`（`resource/assets/pkm`），和对战窗口查的是同一个目录。缺了写 `git submodule update --init resource/assets`。
 - **预置队伍的总数和各分级的套数**。`team/` 读不出来就写"读不到预置队伍"，不写成 0 套。
-- **对战之外的游戏在不在**（桌面）：它的子模块没有检出的游戏没有行，这里写一句怎么取，例如 `缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark`（`ui/games.py` 里每一项的 `missing`）。几件事实里它最先让位：状态栏窄的时候出省略号，整句在提示里。
+- **对战之外的游戏在不在**：它的子模块没有检出的游戏没有行，这里写一句怎么取，例如 `缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark`（`ui/games.py` 里每一项的 `missing`）。几件事实里它最先让位：状态栏窄的时候出省略号，整句在提示里。网页的状态栏写同一句（`#lb_games`），问的是那个游戏的**网页**在不在（2026-12-09 起，第 9 节）。
 
 右边是 Python 和 Qt 的版本（运行时的 `platform.python_version()` 和 `qVersion()`）：仓库里没有版本号。网页的状态栏不写版本（浏览器里查不出来），联机没开的服务器（不带 `--online`）上多一句"联机未开启"；三张表还在路上的时候写"正在载入…"。
 
@@ -101,16 +101,16 @@
 | `main/setup_theme.py`：两个 token、大厅的七个图标、对战窗口的六个（`speed1`、`speed2`、`speed4`、`sparkle`、`sound`、`pokeball`；原来还有一个 `grip`，抽屉的标签改用 `chevrons`，2026-12-06 去掉）、`lobby_stylesheet()` | `web/app.js`：打开大厅（`page_ready`），页上的窗口（`app.windows`：`start(mode, setup)` 开一扇、`show_window`、`close_window`、`leave_battle(kind)` 是导航行上的 ×、`show_again(kind)` 是导航行被点、`marks` 每 250 ms 读一遍窗口）、`page_resized()`（`fit()` 把窗口缩到它的页里，开着对局时给菜单面板留出 122）、`place_strip()`（标签条摆进顶栏）；`web/battle.js`：`go_online(team, login)`、`byId(id)`（在自己的根元素里找）、`waits()`、`open_replay(名字, 快照)`；`web/fx.js`：`unbind()`（窗口关了，画布不再画，挂在页面上的两个监听器摘掉） |
 | `ui/battle_widgets.py`：对战窗口的菜单面板（`MenuPanel`、`menu_stylesheet`）、单独开的窗口和面板的外框（`Frame`）和画出来的图标按钮（`icon_button`），`ui/fx_player.py` 用它做 Animate、Sound、Speed 三个 | `web/battle.js` 的 `_power_mark`、`_power_stone`、`_press_power`（Mega 和 Z-Move 两个按钮）、`web/fx.js` 的 `bind()`；`web/client.css` 的 `.menu-panel`、`.power`、`.slot-label`、`.fx-toggles`、`.fx-button` |
 | `main/client.py` 的 `run_client_lobby()`、`run_client_replay()`（先问文件）和 `run.py` | `web/index.html` 的 `#lobby`（对战窗口 `#stage` 是它主区域的第三页：`#battle_host` 里是 `#window`，之后开的窗口是它的拷贝，`app.js` 放进去；`#battle_tabs` 标签条在顶栏里，手机上盖在窗口上面） |
-| `ui/games.py`：对战之外的游戏（`Game`、`GAMES`，第 9 节）；游戏自己的仓库在 `games/pokeshark`（子模块，它自己的 README 和 CLAUDE.md） | —（网页的大厅里还没有） |
+| `ui/games.py`：对战之外的游戏（`Game`、`GAMES`，第 9 节）；游戏自己的仓库在 `games/pokeshark`（子模块，它自己的 README 和 CLAUDE.md） | `web/lobby.js` 的 `games()`、`pageHead()`、`open_game()`（行和页是它照 `/api/config` 的 `games` 建的，游戏第一次点到才从 `/shark/` 加载）、`web/lobby.css` 的 `.lb-game`；服务器那一侧是 `main/web_server.py` 的 `/shark/`、`/shark/ws`（`SharkGame`）——第 9 节 |
 
-记住的选择：队伍、分级、对手是对话框原来那一处（`battle setup`）；大厅自己只记侧栏折没折（桌面 `QSettings('Pokemon_Battle_Env', 'lobby')`，网页 `localStorage` 的 `Pokemon_Battle_Env/lobby/`），而且只在折或展的时候写：只是打开、关掉大厅，两边都不写任何东西。`main/web_server.py` 没有为大厅改过：页面不需要新的接口（2026-12-07 起它多给出 Mega 和 Z-Move 两个按钮用的图：`/assets/powers/` 里的两张和场上宝可梦带着的石头的图，`/api/config` 多一项 `power_stones`，见 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节）。
+记住的选择：队伍、分级、对手是对话框原来那一处（`battle setup`）；大厅自己只记侧栏折没折（桌面 `QSettings('Pokemon_Battle_Env', 'lobby')`，网页 `localStorage` 的 `Pokemon_Battle_Env/lobby/`），而且只在折或展的时候写：只是打开、关掉大厅，两边都不写任何东西。`main/web_server.py` 没有为大厅改过：页面不需要新的接口（2026-12-07 起它多给出 Mega 和 Z-Move 两个按钮用的图：`/assets/powers/` 里的两张和场上宝可梦带着的石头的图，`/api/config` 多一项 `power_stones`，见 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节）。对战之外的游戏接进来以后（2026-12-09）它多了三样：`/api/config` 的 `games`，`/shark/` 下游戏的两个文件，和 `/shark/ws`（第 9 节）。
 
 ## 8. 改它的时候
 
 **两边一起改**（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1）：大厅在桌面和网页各有一份，一份是另一份的移植，进同一个 PR。验收按 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7、5.8：
 
 - **桌面**：`tests/test_ui_lobby.py`（布局、两边同步、两处开始开同一局、从大厅联机、关掉窗口回到大厅、对局那一页——窗口开在大厅的页上、行上的 × 关掉它、`BattleTabsTests`（再开一局多一个标签、开始还亮着、点标签换窗口、标签上的 × 关窗口、关掉正开着的换到前面那一扇、回放也是一个标签、关大厅连窗口一起关、打完的一局标签是灰的）、`BattlePageTests`（窗口连同面板在页上、标签条在顶栏的分割线上、标签多了在条里滚、回放先问文件、页面不为焦点往右滚）、`run.py`）和 `tests/test_ui_setup.py` 的 `EmbeddedDialogTests`（内嵌的对话框），离屏 Qt。对战窗口自己的是 `tests/test_ui_client.py` 的 `BattleControlsTests`（窗口照页面的样式表摆、招式的位置、换人位和它的精灵球、Mega 和 Z-Move 两个按钮、窗口左边的菜单面板、回放窗口没有菜单、单独开的窗口的外框）、`WindowPlacementTests`、`PowerTests`、`FieldCaptionTests`（两段式的名字条），`tests/test_ui_fx.py`（场地右上角的三个图标按钮、名字和血条在宝可梦正上方）和 `tests/test_ui_status.py`（标签）；`tests/test_ui_fx_plan.py` 把桌面的排布和页面的逐项对账。对战之外的游戏在大厅里的行和页是 `tests/test_game_pokeshark.py`（第 9 节）。
-- **网页**：`tests/test_web_client_js.py` 的 `LobbyTests` 拿桌面的大厅和对话框做输入（同一批输入交给页面的 `view()`，比队伍下拉的各行、芯片、开始按钮），另外在浏览器里把涉及的路径真的点一遍：桌面的尺寸和手机的三个尺寸（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节）。改了页面里的脚本或元素的编号，`tests/test_web_client_js.py` 里的脚本清单和元素的检查跟着改。`PageFilesTests` 读页面和样式表（对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素在、页面里没有抽屉和 Load 了），`BattleTabsTests` 在 node 里拿一个带记忆的假页面走 `app.js`（再开一扇窗口建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），`AnimationTests` 在 node 里走三个图标按钮和窗口关掉时的收尾；页上的操作（点标签、标签上的 ×、行上的 ×、选回放文件、按下 Mega 再点招式）碰真的元素，`tests/test_web_client_js.py` 管不到，在浏览器里走一遍。
+- **网页**：`tests/test_web_client_js.py` 的 `LobbyTests` 拿桌面的大厅和对话框做输入（同一批输入交给页面的 `view()`，比队伍下拉的各行、芯片、开始按钮），另外在浏览器里把涉及的路径真的点一遍：桌面的尺寸和手机的三个尺寸（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节）。改了页面里的脚本或元素的编号，`tests/test_web_client_js.py` 里的脚本清单和元素的检查跟着改。`PageFilesTests` 读页面和样式表（对战窗口是主区域的第三页、标签条在顶栏的分割线上、放窗口的房间给菜单面板留了位置、面板、两个按钮、三个图标按钮和换人位标签的元素在、页面里没有抽屉和 Load 了），`BattleTabsTests` 在 node 里拿一个带记忆的假页面走 `app.js`（再开一扇窗口建在拷贝里、标签的类和内容、标签条摆进顶栏、给面板留位置、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、缩放和手机布局、关标签页），`AnimationTests` 在 node 里走三个图标按钮和窗口关掉时的收尾；页上的操作（点标签、标签上的 ×、行上的 ×、选回放文件、按下 Mega 再点招式）碰真的元素，`tests/test_web_client_js.py` 管不到，在浏览器里走一遍。对战之外的游戏在网页大厅里的那一行和那一页（第 9 节）：`PageFilesTests` 读页面（行和页是 `lobby.js` 建的、第一次点到才加载、样式上的三条规矩），`LobbyTests.test_the_games_are_listed_as_the_desktop_lists_them` 拿桌面的大厅对账，`tests/test_web_server.py` 的 `SharkChannelTests` 在真的连接上打完一局；在浏览器里从大厅点开游戏打一局，桌面的三个尺寸加手机的竖屏、横屏。
 - **启动冒烟**：`python run.py`、`python run.py --menu` 的 1、2、3，离屏 Qt 上都起得来（3 先弹系统的选文件框，离屏上它停在那儿，到时限结束）；配置目录指到别处（`XDG_CONFIG_HOME`），看它没有往玩家自己的设置里写东西。
 
 做的时候量到、以后容易再碰上的几件事：
@@ -138,7 +138,7 @@
 - **Qt 的滚动区会把沿着焦点链拿到焦点的控件连周围 50 像素滚进视野**，焦点从这一页里面的控件出发时才这样（第 3 节）。页面上放的东西比显示的宽时，只量各控件的位置看不出问题：架在假客户端上的窗口里焦点不走动，这一类的问题只有真打一局才看得出来（`tests/test_ui_lobby.py` 的 `BattlePageTests.test_the_page_does_not_go_to_its_right_end_for_the_focus`；真打的对局在验收里另外用探针看）。
 - **用例里别让对战窗口去问设置**：`Client_UI(…, online=False)` 默认 `ask_setup=True`，一构造就弹真的设置对话框（写到玩家自己的设置那一处），离屏上它一直等着。要一扇不联网的窗口就传 `ask_setup=False`，或者像 `_offline_ui()` 那样换上替身。
 
-## 9. 对战之外的游戏（桌面）
+## 9. 对战之外的游戏
 
 对战之外的游戏各自是一个仓库，作为子模块挂在 `games/` 下。大厅只认一张表：`ui/games.py` 的 `GAMES`，每一项是一个 `Game`（页名、行的字、英文小标、图标、在不在、怎么开它的页、不在时状态栏说什么、关大厅时怎么收尾）。现在有一项：PokeShark（`games/pokeshark`，三国杀一类的卡牌游戏；它是什么、怎么单独运行，在它自己的 README 里）。整个怎么做（它以后换成宝可梦主题、网页上的页面）在 [`plans/POKESHARK.md`](plans/POKESHARK.md)。
 
@@ -147,5 +147,9 @@
 - **大小。** 最小尺寸由游戏自己说（PokeShark 是 900×560）：主区域去掉页头比它大就整页放下，小了由滚动区出滚动条。1440×900 的窗口里主区域是 1136×716，1366×768 里是 1062×584，都放得下；1024×640 里是 720×456，两个方向都滚。
 - **和对局互不相干。** 对局开在"我的对战"页上，游戏开在它自己的页上，各留各的状态。关大厅时先关每一扇对局窗口，再对每一个开过页的游戏调它的收尾（PokeShark 停掉它的定时器；没打完的一局不保留，和它自己的窗口一样）。
 - **不在就没有这一行**，不灰着：状态栏写一句怎么取（第 5 节）。子模块检出了、但那个版本里还没有桌面页面，也是这样。
-- **网页上还没有。** `web/lobby.js` 没有这一行和这一页；等那个游戏有了网页页面，一起接（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 7 节）。
+- **网页上的一样**（2026-12-09 起；地址和消息在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 2、3 节，和桌面不一样的几处在它第 4 节）。行、页头、第一次点那一行才装载、开着的一局留在页上、最小尺寸由游戏自己说、小了由页滚动，都同桌面：1440×900 里游戏的页是 1136×716，1366×768 里是 1062×584，都放得下；1024×640 里是 720×456，两个方向都滚。做的时候定下来的几件事：
+  - 游戏的网页是它自己的两个文件（`shark.js`、`shark.css`），服务器从它的仓库里给（`main/web_server.py` 的 `/shark/`），**第一次点那一行时才加载**，不写进 `index.html`：游戏不在的服务器上页面什么都不去要。牌局走 `/shark/ws`，服务器只把连接交给游戏自己的那一处消息处理（`SharkGame` 交给它仓库里的 `SharkLink`），同时最多 `--max-shark` 局（默认 16），战绩写进 `saves/pokeshark`（桌面大厅写的也是这里）。`ui/games.py` 的 `Game` 多一项 `web()`（这个游戏的网页在不在）；这个模块不再在顶上 import Qt，服务器读它不用 Qt（Qt 挪进了开桌面页面的那个函数里）。
+  - 大厅给游戏的页（`.lb-game`，一块滚动区）里再放一个元素，游戏挂在那上面（`.lb-game-room`）：高度（和页一样高、最矮 560）和最窄的宽 900 是游戏自己的样式表给它的，页在它外面滚。不能把游戏直接挂在滚动区上——滚动区自己会被游戏的最小高度撑开：做的时候量到 1024×640 里它的底下 104 像素被状态栏盖住。
+  - 大厅的样式表不进游戏的页：对战窗口那份对按钮的重置（`web/client.css` 开头的两条）在游戏的页里撤回（`all: revert`，同权重、排在它后面），大厅的焦点框只到游戏页的边上，文字在游戏的页里选得中（大厅里到处选不中）。在游戏自己的页上和在大厅里量它的七个控件，计算样式逐项相同。
+  - 手机上（屏幕不到 960×560）游戏的页同"我的对战"那一页：没有顶栏、状态栏、快捷卡，游戏占满剩下的地方、在页里自己滚；页头留着（游戏把自己的标题交给它）。大厅用 `data-game` 标出当前是不是游戏的页，样式表里不写哪个游戏。
 - **游戏的测试在它自己的仓库里**，在它自己的进程里跑（`python -m unittest discover -s games/pokeshark/tests -t games/pokeshark`）。这里只测大厅这一边：`tests/test_game_pokeshark.py`——行在不在；那一页点开是它的设置页、页头是它的名字；大厅自己的页在它加进来前后逐像素相同（一个没有父窗口就被显示的控件会抢走窗口的焦点，那一行就少了焦点框：游戏那边有它自己的测试守着）；1366×768 起不出滚动条；它只写进交给它的目录，设置不碰玩家自己的；开一局、人不在时它自己往下走、托管下打到结束被记下；和对局互不相干；关大厅停掉它；另起一个进程开了局再关大厅，进程能退出。子模块不在时这些跳过并说明原因，另两条照跑（没有行、状态栏怎么说、窄的时候怎么让位）。
