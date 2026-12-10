@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Tests of the web battle client's server (``main/web_server.py``).
 
-* the helpers that need no socket: the WebSocket frame, the check of a team, the replay reader;
+* the helpers that need no socket: the WebSocket frame, the check of a team, what counts as a replay
+  (the file of one is ``session/replay.py``: ``tests/test_replay.py``);
 * the HTTP side over a real socket: the page, the art, the endpoints and what they refuse;
 * ``/ws/pve``: a battle against the computer, played over a WebSocket by a client of this
   module, with a real game of the engine;
@@ -47,7 +48,7 @@ from data.moves import Moves
 from lib.const import Signal, names
 from main import web_server
 from main.web_server import (
-    DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, ReplayUnpickler, WebServer, _ws_accept,
+    DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, WebServer, _ws_accept,
     connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
 )
 from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
@@ -55,8 +56,11 @@ from main.game import Game
 from main.team_selection import TeamChoice
 from ui import games as lobby_games
 from net import protocol
+from session import replay as pbr
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OLD_REPLAY = os.path.join(ROOT, 'tests', 'replay_old_format.pkl.gz')     # a replay as saved until batch 4i of the refactor
+NEW_REPLAY = os.path.join(ROOT, 'tests', 'replay_new_format.pbr.gz')     # the same, converted (tools/convert_replay.py)
 ASK = (Signal.Move, Signal.Switch, Signal.Switch_in_turn)
 SWITCH, MOVE = 3, 0                  # ActionType.Switch, ActionType.Common
 PVE, ONLINE = '/ws/pve', '/ws/online'
@@ -417,18 +421,26 @@ class TeamAndErrorTests(unittest.TestCase):
 
 class ReplayFileTests(unittest.TestCase):
 
-    def test_plain_data_is_read_and_nothing_else_is(self):
-        replay = [{'state': {'round': 1}, 'action_required': 2, 'log': ''},
-                  {'state': {'round': 2}, 'action_required': None, 'log': 'Round 1'}]
-        data = pickle.dumps(replay, protocol=4)                 # what the desktop client writes
-        self.assertEqual(ReplayUnpickler(io.BytesIO(data)).load(), replay)
-        self.assertTrue(valid_snapshots(ReplayUnpickler(io.BytesIO(data)).load()))
-        for hostile in (pickle.dumps(os.system),                 # a function
-                        b"cos\nsystem\n(S'echo hi'\ntR.",        # the same, written out
-                        b"S'x'\nP0\n.",                          # a persistent id
-                        pickle.dumps(eval)):
-            with self.assertRaises(pickle.UnpicklingError):
-                ReplayUnpickler(io.BytesIO(hostile)).load()
+    def test_no_pickle_is_read(self):
+        """Until stage 4, batch 4i of the refactor the server read a replay with an unpickler that refused every class
+        (``ReplayUnpickler``).  A replay is JSON lines since (``session/replay.py``): no pickle is read at all.  A file
+        that begins as the old ones did is refused with what to do, and nothing in it is run."""
+        self.assertFalse(hasattr(web_server, 'ReplayUnpickler'))
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = os.path.join(tmp, 'MARKER')
+            body = b"cos\nsystem\n(S'touch %s'\ntR." % marker.encode('utf-8')        # os.system('touch <the marker>')
+            hostile = b'\x80\x04\x95' + struct.pack('<Q', len(body)) + body + b'.'    # as the clients wrote their pickles
+            path = os.path.join(tmp, 'battle.pkl')
+            with open(path, 'wb') as f:
+                f.write(hostile)
+            with open(path, 'rb') as f:
+                pickle.load(f)                                  # a plain reader runs what the file holds
+            self.assertTrue(os.path.exists(marker))
+            os.remove(marker)
+            with self.assertRaises(pbr.ReplayError) as caught:
+                pbr.read(path)
+            self.assertEqual(str(caught.exception), pbr.OLD_FORMAT)
+            self.assertFalse(os.path.exists(marker))            # nothing of it was run
 
     def test_what_counts_as_a_replay(self):
         self.assertTrue(valid_snapshots([{'state': 1}]))
@@ -1070,23 +1082,50 @@ class ReplayEndpointTests(unittest.TestCase):
             web.stop()
 
     def test_a_replay_round_trip_and_what_is_refused(self):
+        """``/api/replay/save`` writes the file of a replay as ``session/replay.py`` writes it (since stage 4, batch 4i
+        of the refactor: JSON lines gzipped, ``.pbr.gz``, a header with the seat's name -- a pickle until then);
+        ``/api/replay/open`` reads one: saved here, or converted from the old format by the script.  What cannot be
+        read or saved is refused with the reason."""
         root = tempfile.mkdtemp()
         web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
         web.start()
         try:
-            replay = [dict(snapshot, action_required=1) for snapshot in self._snapshots(40)]
-            status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replay})
-            self.assertEqual(status, 200, body)
+            saved_replays = os.path.join(root, 'replays')
+            replayed = [dict(snapshot, action_required=1) for snapshot in self._snapshots(40)]
+            status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replayed, 'seat': 'BJK'})
+            self.assertEqual((status, sorted(json.loads(body))), (200, ['path']), body)
             path = json.loads(body)['path']
-            self.assertEqual(os.path.dirname(path), os.path.join(root, 'replays'))
-            self.assertRegex(os.path.basename(path), r'^battle_\d{8}_\d{6}_\d{6}\.pkl$')   # as the desktop client
+            self.assertEqual(os.path.dirname(path), saved_replays)
+            self.assertRegex(os.path.basename(path), r'^battle_\d{8}_\d{6}_\d{6}\.pbr\.gz$')   # as the desktop client
             with open(path, 'rb') as f:
                 written = f.read()
-            self.assertEqual(pickle.loads(written), replay)            # what the desktop client reads
+            header, saved = pbr.loads(written)                  # what the desktop client reads (session/replay.py)
+            self.assertEqual((pbr.is_gzipped(written), saved, header['format'], header['version'], header['seat'],
+                              header['messages']), (True, replayed, 'pbe-replay', 1, 'BJK', 40))
+            # the seat's name is the header's; nothing, or what is no name, is no seat
+            for given, said in (({'seat': 'BJK'}, 'BJK'), ({'seat': ''}, None), ({'seat': None}, None), ({'seat': 7}, None),
+                                ({'seat': ['x']}, None), ({}, None)):
+                status, _, body = _json_post(web.port, '/api/replay/save', dict({'snapshots': self._snapshots(1)}, **given))
+                with open(json.loads(body)['path'], 'rb') as f:
+                    self.assertEqual((status, pbr.loads(f.read())[0]['seat']), (200, said), given)
+            invalid = 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).'
+            for name, given in (('no snapshots', {}), ('a number', {'snapshots': 7}), ('no state', {'snapshots': [{'log': ''}]}),
+                                ('nothing', {'snapshots': []})):
+                status, _, body = _json_post(web.port, '/api/replay/save', given)
+                self.assertEqual((status, json.loads(body)['error']), (400, invalid), name)
+            # a state that holds a NaN is not saved either since the batch: the reason is said, and nothing is left behind
+            before = sorted(os.listdir(saved_replays))
+            status, _, body = _http(web.port, '/api/replay/save', 'POST',         # JSON's own writers let a NaN by
+                                    b'{"snapshots": [{"state": {"hp": NaN}}], "seat": "BJK"}',
+                                    {'Content-Type': 'application/json'})
+            self.assertEqual((status, json.loads(body)['error']), (400, 'Could not save replay:\nthe replay holds a number '
+                             'that is not a number (NaN or an infinity): it cannot be saved (Out of range float values '
+                             'are not JSON compliant: nan)'))
+            self.assertEqual(sorted(os.listdir(saved_replays)), before)
             status, _, body = _http(web.port, '/api/replay/open', 'POST', written)
             opened = json.loads(body)
             self.assertEqual(status, 200, body)
-            self.assertEqual(opened.pop('snapshots'), replay)
+            self.assertEqual(opened.pop('snapshots'), replayed)
             self.assertEqual([(view['round'], view['prompt']) for view in opened['views'][:2]], [
                 (0, {'kind': 'replay', 'text': 'Replay · Round 0'}), (1, {'kind': 'replay', 'text': 'Replay · Round 1'})])
             self.assertEqual(len(opened['views']), 40)
@@ -1094,37 +1133,57 @@ class ReplayEndpointTests(unittest.TestCase):
             # for a move (a window that shows battles too lights what a snapshot asks for: the test of /api/replay/views)
             self.assertEqual((opened['views'][0]['buttons'], [move['enabled'] for move in opened['views'][0]['moves']],
                               [slot['enabled'] for slot in opened['views'][0]['switch']]), (None, [False] * 4, [False] * 6))
-            # a file of the desktop client's opens for the page (one snapshot is enough to be a replay)
-            desktop = [{'state': dict(self._snapshots(1)[0]['state'], round=7), 'action_required': 2, 'log': ''}]
-            status, _, body = _http(web.port, '/api/replay/open', 'POST', pickle.dumps(desktop, protocol=4))
+            status, _, body = _http(web.port, '/api/replay/open', 'POST', pbr.dumps(replayed, 'BJK', None))
+            self.assertEqual((status, json.loads(body)['snapshots']), (200, replayed))            # plain, not gzipped
+            # a file of the desktop client's, converted from the old format by tools/convert_replay.py (165 messages of
+            # a real battle, 119 with a beat), opens as any other
+            with open(NEW_REPLAY, 'rb') as f:
+                status, _, body = _http(web.port, '/api/replay/open', 'POST', f.read())
             opened = json.loads(body)
-            self.assertEqual((status, opened['snapshots'], opened['views'][0]['round'],
-                              opened['views'][0]['prompt'], opened['cues']), (
-                200, desktop, 7, {'kind': 'replay', 'text': 'Replay · Round 7'}, [None]))
-            refused = [('empty', b'', 'Could not read file'), ('not a pickle', b'(((', 'Could not read file'),
-                       ('a number', pickle.dumps(7), 'Invalid replay file'),
-                       ('no state', pickle.dumps([{'log': ''}]), 'Invalid replay file'),
-                       ('a function', pickle.dumps(os.system), 'Could not read file'),
-                       ('a persistent id', b"S'x'\nP0\n.", 'Could not read file'),
-                       # a snapshot whose state no window can read (since batch 4h the server works out what the
-                       # window shows of each snapshot, and cannot of this one; the page used to stop on it while
-                       # playing, in the browser)
-                       ('a state no window can read', pickle.dumps([{'state': {'round': 1}, 'action_required': 2, 'log': ''}]),
-                        "Could not read file:\n'my_team'")]
+            self.assertEqual((status, [len(opened[key]) for key in ('snapshots', 'views', 'prompts', 'cues')],
+                              sum(1 for snapshot in opened['snapshots'] if snapshot.get('beat')),
+                              sum(1 for cues in opened['cues'] if cues)), (200, [165] * 4, 119, 119))
+            head, one = pbr.dumps(self._snapshots(1), 'BJK', None).split(b'\n')[:2]
+            says_two = json.dumps(dict(json.loads(head), messages=2), separators=(',', ':')).encode('utf-8') + b'\n' + one
+            with open(OLD_REPLAY, 'rb') as f:
+                old_format = f.read()
+            refused = [
+                ('empty', b'', 'Could not read file:\nthe file is empty: it holds no replay'),
+                ('no text of any replay', b'(((', 'Could not read file:\nthis is no replay of this format: its first '
+                                                 'line is not whole JSON ('),
+                ('a number', b'7', 'Could not read file:\nthe first line is not the header of a replay (no "format")'),
+                ('another format', b'{"format": "x", "version": 1}',
+                 "Could not read file:\nthe file is of the format 'x', not 'pbe-replay'"),
+                ('version 2', b'{"format": "pbe-replay", "version": 2}',
+                 'Could not read file:\nthis program reads version 1 of the replay format; the file has 2'),
+                ('the header alone', head, 'Could not read file:\nthe replay holds no message'),
+                ('a line with no state', head + b'\n{"log": ""}',
+                 'Could not read file:\nline 2 is no message of a seat (it has no state)'),
+                ('says two, holds one', says_two,
+                 'Could not read file:\nthe file holds 1 messages; its header says 2'),
+                ('cut', pbr.dumps(self._snapshots(40))[:-30],
+                 'Could not read file:\nline 41 is not whole JSON (Unterminated string'),
+                ('not UTF-8', b'\xff\xfe', "Could not read file:\nthe file is not text in the UTF-8 encoding ("),
+                ('NaN in a line', head + b'\n{"state": {"hp": NaN}}',
+                 'Could not read file:\nline 2 is not whole JSON (NaN has no place in a replay)'),
+                # a file of the old format (a pickle) is not opened since batch 4i: the page says to convert it
+                ('the old format', old_format, 'Could not read file:\n' + pbr.OLD_FORMAT),
+                # a snapshot whose state no window can read (since batch 4h the server works out what the
+                # window shows of each snapshot, and cannot of this one; the page used to stop on it while
+                # playing, in the browser)
+                ('a state no window can read', pbr.dumps([{'state': {'round': 1}, 'action_required': 2, 'log': ''}]),
+                 "Could not read file:\n'my_team'")]
             for name, data, error in refused:
                 status, _, body = _http(web.port, '/api/replay/open', 'POST', data)
-                self.assertEqual(status, 400, name)
-                self.assertTrue(json.loads(body)['error'].startswith(error), (name, body))
-            # one list met a thousand times is a thousand lists in the JSON the page gets
-            deep = [1]
-            for _ in range(22):                        # 3 * 2^22 - 1 values in a file of a few hundred bytes
-                deep = [deep, deep]
-            with patch.object(web_server, 'MAX_REPLAY_NODES', 1000000):
-                status, _, body = _http(web.port, '/api/replay/open', 'POST', pickle.dumps([{'state': deep}]))
-            self.assertEqual(status, 400)
-            self.assertTrue(json.loads(body)['error'].startswith('Could not read file:\nthe replay holds more than '
-                                                                 '1000000 values'), body)
-            self.assertEqual(os.listdir(os.path.join(root, 'replays')), [os.path.basename(path)])
+                self.assertEqual((status, json.loads(body)['error'].startswith(error)), (400, True), (name, body))
+            # a bound on what a page sends: the values of what it opens are counted (written out, a value that is met
+            # twice is there twice)
+            with patch.object(web_server, 'MAX_REPLAY_NODES', 3000):
+                status, _, body = _http(web.port, '/api/replay/open', 'POST',
+                                        pbr.dumps([{'state': {'x': list(range(3000))}}]))
+            self.assertTrue((status == 400 and json.loads(body)['error'].startswith(
+                'Could not read file:\nthe replay holds more than 3000 values')), body)
+            self.assertEqual(len(os.listdir(saved_replays)), 7)        # what was saved, and nothing else
         finally:
             web.stop()
 

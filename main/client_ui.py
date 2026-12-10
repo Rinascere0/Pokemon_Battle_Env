@@ -3,7 +3,6 @@ import os
 import re
 import secrets
 import copy
-import pickle
 import zipfile
 from datetime import datetime
 
@@ -14,6 +13,7 @@ from lib.functions import item_to_key
 from main import setup_theme
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
+from session import replay
 from ui import fx_plan
 from ui.battle_widgets import Frame, WINDOW
 from ui.fx_player import Player
@@ -52,36 +52,25 @@ def _replays_dir():
     return d
 
 
-def valid_replay_snapshots(data):
-    """Whether ``data`` is a replay: a non-empty list of snapshots, each a dict with a ``state``.  What the page's
-    server accepts too (``main.web_server.valid_snapshots``)."""
-    if not isinstance(data, list) or not data:
-        return False
-    for snap in data:
-        if not isinstance(snap, dict) or 'state' not in snap:
-            return False
-    return True
+valid_replay_snapshots = replay.valid_replay_snapshots    # what a replay is: session/replay.py (the page's server's rule too)
 
 
 def ask_replay_file(parent=None):
     """Ask for a file of a replay and read it: ``(the file's name, its snapshots)``, or ``(None, None)`` where none
-    was chosen or the file could not be read or is no replay -- then a message box under 'Open replay' says why.
+    was chosen or the file could not be read or is no replay -- then a message box under 'Open replay' says why
+    (``session/replay.py`` says the reason: a file of the old format, one that is cut, one that is no replay).
     This is the way to a file: the lobby's row of the replay asks so (ui/lobby.py open_replay), and the window of
     the replay opened from the terminal (main.client.run_client_replay); the window's menu had a Load for that, and
-    has none since 2026-12-07.  A file of a replay is a pickle of this project's: open only your own."""
+    has none since 2026-12-07.  A file of the old format (.pkl, a pickle) is not opened by the program since stage 4,
+    batch 4i: chosen under All files, the message says to convert it (tools/convert_replay.py)."""
     path, _ = QFileDialog.getOpenFileName(parent, 'Open battle replay', _replays_dir(),
-                                          'Pokemon battle replay (*.pkl);;All files (*)')
+                                          'Pokemon battle replay (*.pbr *.pbr.gz);;All files (*)')
     if not path:
         return None, None
     try:
-        with open(path, 'rb') as f:
-            data = pickle.load(f)
-    except Exception as e:
-        QMessageBox.critical(parent, 'Open replay', f'Could not read file:\n{e}')
-        return None, None
-    if not valid_replay_snapshots(data):
-        QMessageBox.critical(parent, 'Open replay',
-                             'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).')
+        _, data = replay.read(path)
+    except replay.ReplayError as e:
+        QMessageBox.critical(parent, 'Open replay', 'Could not read file:\n%s' % (e,))
         return None, None
     return os.path.basename(path), data
 #path = os.path.dirname(os.path.abspath(__file__)) + '/../resource/'
@@ -605,14 +594,17 @@ class Client_UI(QWidget):
         self.replay_button.setEnabled(bool(self._replay_snapshots))
 
     def _save_replay_autosave(self):
+        """The replay of the battle, saved as the page's does (``session/replay.py``): ``.pbr.gz`` under ``replays/``,
+        with the seat's name in the header.  A state with a number that is not a number (a NaN) is not saved and
+        nothing is left on disk -- the window says why."""
         if not self._replay_snapshots:
             return
         try:
             out_dir = _replays_dir()
-            name = datetime.now().strftime('battle_%Y%m%d_%H%M%S_%f') + '.pkl'
+            name = datetime.now().strftime('battle_%Y%m%d_%H%M%S_%f') + replay.SAVE_SUFFIX
             fp = os.path.join(out_dir, name)
-            with open(fp, 'wb') as f:
-                pickle.dump(self._replay_snapshots, f, protocol=4)
+            named = getattr(self.client, 'my_player_name', None)   # Client.my_player_name: the seat's name
+            replay.write(fp, self._replay_snapshots, named() if callable(named) else None)
             self.update_status(f'Replay saved: {fp}')
         except Exception as e:
             QMessageBox.warning(self, 'Save replay', f'Could not save replay:\n{e}')

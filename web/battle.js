@@ -424,7 +424,9 @@
   ClientUI.prototype._save_replay_autosave = function () {
     var self = this;
     if (!this._replay_snapshots.length) return;
-    PBE.api.save_replay(this._replay_snapshots).then(function (result) {
+    // the seat's name goes into the header of the file (Client.my_player_name, as the desktop window's)
+    var named = this.client && this.client.my_player_name ? this.client.my_player_name() : null;
+    PBE.api.save_replay(this._replay_snapshots, named).then(function (result) {
       if (result.ok) self.update_status('Replay saved: ' + result.path);
       else PBE.dialogs.warning('Save replay', 'Could not save replay:\n' + result.error);
     });

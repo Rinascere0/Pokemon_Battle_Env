@@ -16,6 +16,9 @@ on their own with a stand-in for the canvas.
 ``net.js`` (the client) is run with a WebSocket that is open at once, to see that a state,
 a status line and a line of the server reach the window, and the team of the setup dialog
 (``PBE.TeamChoice``) is written as ``main.team_selection.TeamChoice`` writes it.
+Since stage 4, batch 4i of the refactor (2026-12-11) a replay is the file of ``session/replay.py``: ``ReplayFileTests``
+runs the two endpoints' functions (``net.js``), the window's saving of a replay with the seat's name (``battle.js``)
+and the picker of a file (``dialogs.js``) over elements with a memory.
 ``gif.js`` and ``fx.js`` (the battle animated) are run on the frames of the sprites and on beats as
 ``main/beats.py`` times them.
 
@@ -944,6 +947,220 @@ def _preset_text(tier):
     raise AssertionError('no preset of the %s tier parses' % tier)
 
 
+# the picker of a file (web/dialogs.js open_file) over elements with a memory: ``node()`` is an element -- its children,
+# its classes, its attributes, what it is told --, ``element(id)`` the page's element of that id, ``page`` what keys it.
+# What the browser draws is looked at by hand (docs/WEB_CLIENT.md, section 6).
+_PICKER_PAGE = r"""var page = {ids: {}, serial: 0, focused: null, key: null}, out = [], p6 = null, sixth = null;
+function node(tag) {
+  var e = {tag: tag, children: [], parentNode: null, textContent: '', type: '', accept: '', files: [], style: {},
+           _classes: [], _attrs: {}, on: {},
+           classList: {add: function (c) { if (e._classes.indexOf(c) < 0) e._classes.push(c); },
+                      remove: function (c) { var i = e._classes.indexOf(c); if (i >= 0) e._classes.splice(i, 1); }},
+           setAttribute: function (name, value) { e._attrs[name] = String(value); },
+           appendChild: function (c) { c.parentNode = e; e.children.push(c); return c; },
+           removeChild: function (c) { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; return c; },
+           addEventListener: function (kind, one) { e.on[kind] = one; },
+           removeEventListener: function (kind) { delete e.on[kind]; },
+           contains: function (c) { return c === e || e.children.some(function (x) { return x.contains(c); }); },
+           focus: function () { page.focused = e; },
+           scrollIntoView: function () {}};
+  Object.defineProperty(e, 'className', {get: function () { return e._classes.join(' '); },
+                                      set: function (value) { e._classes = value ? value.split(/\s+/) : []; }});
+  return e;
+}
+function element(id) { return page.ids[id] || (page.ids[id] = node('div')); }
+globalThis.document = {getElementById: element, createElement: function (tag) { return node(tag); }, title: '',
+                       activeElement: null, addEventListener: function (kind, one) { page.key = one; },
+                       removeEventListener: function () { page.key = null; }};
+function picker() {                    // the dialog on top: its line, its input, its buttons
+  var host = element('modal-root'), wrap = host.children[host.children.length - 1], all = [];
+  (function walk(e) { all.push(e); e.children.forEach(walk); })(wrap);
+  function by(tag, text) {
+    return all.filter(function (e) { return e.tag === tag && (text === undefined || e.textContent === text); })[0];
+  }
+  return {wrap: wrap, line: all.filter(function (e) { return e._classes.indexOf('q-row') >= 0; })[0], input: by('input'),
+          buttons: all.filter(function (e) { return e.tag === 'button'; }).map(function (b) { return [b.textContent, b.type, b.className]; }),
+          open: by('button', 'Open'), cancel: by('button', 'Cancel'), cross: by('button', '✕')};
+}
+function pressed(button) { button.onclick(); }
+function shape(e) { return [e._classes.slice(), e.children[0]._classes.slice(), e.children[0].children[0].children[0].textContent]; }
+"""
+
+
+@unittest.skipIf(_node() is None, 'node is not on the PATH')
+class ReplayFileTests(unittest.TestCase):
+    """The replay on the page since stage 4, batch 4i of the refactor: the file is the one of ``session/replay.py``
+    (JSON lines, ``.pbr.gz``).  The two endpoints are asked as the server takes them and what it refuses comes back
+    with its reason (``web/net.js``, over a stand-in for ``fetch``); the window saves a replay with the seat's name
+    (``web/battle.js``); the picker of a file names the new format and still lets a file of the old one be chosen
+    (``web/dialogs.js``) -- the page then says to convert it (``BattleTabsTests``)."""
+
+    def _run(self, scripts, body):
+        program = ''.join(_read(name) + '\n' for name in scripts) + body + '\n'
+        result = subprocess.run([_node(), '-'], input=program, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=60, encoding='utf-8')
+        if result.returncode != 0:
+            raise AssertionError('node failed:\n' + result.stderr[-2000:])
+        return json.loads(result.stdout)
+
+    def test_what_the_page_asks_of_the_two_endpoints_and_what_it_is_told(self):
+        """``PBE.api.save_replay`` posts the snapshots with the seat's name and gives ``{ok, path}``; a refusal comes
+        without the server's title line (the page adds its own).  ``PBE.api.open_replay`` sends the file and gives what
+        the window shows with the snapshots; what cannot be read is ``{ok: false, error}`` with the reason -- a file of
+        the old format among them --, and a request refused before it is read is said as the server says it."""
+        got = self._run(('pbe.js', 'net.js'), _STUBS + r"""var CALLS = [], ANSWER = {status: 200, text: '{"path": "/tmp/replays/battle_1.pbr.gz"}'}, out = [];
+globalThis.fetch = function (url, options) {
+  CALLS.push([url, options.method, options.headers ? options.headers['Content-Type'] : null,
+              typeof options.body === 'string' ? options.body : 'a file']);
+  return Promise.resolve({status: ANSWER.status, text: function () { return Promise.resolve(ANSWER.text); }});
+};
+var snapshots = [{state: {round: 1}, log: '', action_required: null}];
+PBE.api.save_replay(snapshots, 'BJK').then(function (r) {
+  out.push(['saved with a seat', r]);
+  return PBE.api.save_replay(snapshots);
+}).then(function (r) {
+  out.push(['saved, no seat', r]);
+  ANSWER = {status: 400, text: JSON.stringify({error: 'Could not save replay:\nthe replay holds a number that is not a number'})};
+  return PBE.api.save_replay(snapshots, 'BJK');
+}).then(function (r) {
+  out.push(['not saved', r]);
+  ANSWER = {status: 200, text: JSON.stringify({snapshots: snapshots, views: [{round: 1}], prompts: [{sent: null}], cues: [null]})};
+  return PBE.api.open_replay({name: 'a.pbr.gz'});
+}).then(function (r) {
+  out.push(['opened', r]);
+  ANSWER = {status: 400, text: JSON.stringify({error: 'Could not read file:\nThis file is a replay of the old format (a pickle, .pkl). Convert it first.'})};
+  return PBE.api.open_replay({name: 'old.pkl'});
+}).then(function (r) {
+  out.push(['the old format', r]);
+  ANSWER = {status: 413, text: JSON.stringify({error: 'the request holds more than 67108864 bytes'})};
+  return PBE.api.open_replay({name: 'big.pbr'});
+}).then(function (r) {
+  out.push(['too big', r]);
+  globalThis.fetch = function () { return Promise.reject(new Error('server gone')); };
+  return PBE.api.save_replay(snapshots);
+}).then(function (r) {
+  out.push(['no server', r, PBE.api.pending, CALLS]);
+  process.stdout.write(JSON.stringify(out));
+});
+""")
+        self.assertEqual(got, [
+            ['saved with a seat', {'ok': True, 'path': '/tmp/replays/battle_1.pbr.gz'}],
+            ['saved, no seat', {'ok': True, 'path': '/tmp/replays/battle_1.pbr.gz'}],
+            ['not saved', {'ok': False, 'error': 'the replay holds a number that is not a number'}],
+            ['opened', {'ok': True, 'snapshots': [{'state': {'round': 1}, 'log': '', 'action_required': None}],
+                        'views': [{'round': 1}], 'prompts': [{'sent': None}], 'cues': [None]}],
+            ['the old format', {'ok': False, 'error': 'This file is a replay of the old format (a pickle, .pkl). '
+                                                     'Convert it first.'}],
+            ['too big', {'ok': False, 'error': 'the request holds more than 67108864 bytes'}],
+            ['no server', {'ok': False, 'error': 'Error: server gone'}, 0, [
+                # what went over: the body as JSON, with the seat's name -- or null
+                ['api/replay/save', 'POST', 'application/json',
+                 '{"snapshots":[{"state":{"round":1},"log":"","action_required":null}],"seat":"BJK"}'],
+                ['api/replay/save', 'POST', 'application/json',
+                 '{"snapshots":[{"state":{"round":1},"log":"","action_required":null}],"seat":null}'],
+                ['api/replay/save', 'POST', 'application/json',
+                 '{"snapshots":[{"state":{"round":1},"log":"","action_required":null}],"seat":"BJK"}'],
+                ['api/replay/open', 'POST', None, 'a file'],          # the file itself, as the browser sends it
+                ['api/replay/open', 'POST', None, 'a file'], ['api/replay/open', 'POST', None, 'a file']]]])
+
+    def test_the_window_saves_the_replay_with_the_seat_s_name(self):
+        """``ClientUI._save_replay_autosave``: the snapshots with the seat's name (``Client.my_player_name``, as the
+        desktop window's); a client that says no name saves without one; nothing kept, nothing asked; what the server
+        refused is said under 'Save replay'."""
+        got = self._run(('pbe.js', 'format.js', 'battle.js'), 'var out = [];\n' + r"""var ui = Object.create(PBE.ClientUI.prototype);
+ui._replay_snapshots = [{state: {round: 1}, log: '', action_required: null}];
+ui.client = {my_player_name: function () { return 'BJK'; }};
+ui.status = [];
+ui.update_status = function (text) { ui.status.push(text); };
+PBE.dialogs = {warning: function (title, text) { out.push(['warning', title, text]); }};
+PBE.api = {save_replay: function (snapshots, seat) { out.push(['asked', snapshots, seat]); return Promise.resolve({ok: true, path: '/tmp/x.pbr.gz'}); }};
+ui._save_replay_autosave();
+var bare = Object.create(PBE.ClientUI.prototype);       // a client that says no name (none is known yet)
+bare._replay_snapshots = [{state: {round: 2}, log: '', action_required: null}];
+bare.client = {};
+bare.update_status = function () {};
+bare._save_replay_autosave();
+var none = Object.create(PBE.ClientUI.prototype);       // nothing kept: nothing is asked
+none._replay_snapshots = [];
+none.client = {my_player_name: function () { return 'BJK'; }};
+none.update_status = function () { out.push(['saved though nothing is kept']); };
+none._save_replay_autosave();
+PBE.api.save_replay = function () { return Promise.resolve({ok: false, error: 'the replay holds a number that is not a number'}); };
+ui._save_replay_autosave();
+setTimeout(function () { out.push(['status', ui.status]); process.stdout.write(JSON.stringify(out)); }, 0);
+""")
+        self.assertEqual(got, [
+            ['asked', [{'state': {'round': 1}, 'log': '', 'action_required': None}], 'BJK'],
+            ['asked', [{'state': {'round': 2}, 'log': '', 'action_required': None}], None],
+            ['warning', 'Save replay', 'Could not save replay:\nthe replay holds a number that is not a number'],
+            ['status', ['Replay saved: /tmp/x.pbr.gz']]])
+
+    def test_the_picker_of_a_file_names_the_new_format_and_lets_an_old_one_be_chosen(self):
+        """``PBE.dialogs.open_file``: 'Pokemon battle replay (*.pbr, *.pbr.gz)' over an input that takes ``.pbr``,
+        ``.pbr.gz`` and ``.pkl`` -- a file of the old format can be chosen, and the page then says to convert it.
+        Open with no file chosen keeps the picker open; Open gives the file chosen; Cancel, Escape and the cross give
+        null; with two open, Escape closes the one on top."""
+        got = self._run(('pbe.js', 'format.js', 'dialogs.js'), _PICKER_PAGE + r"""var first = PBE.dialogs.open_file(), shown = picker();
+out.push(['the picker', shown.line.textContent, shown.input.type, shown.input.accept, shown.buttons,
+          element('modal-root')._classes.slice(), typeof page.key]);
+out.push(['the dialog', shape(shown.wrap)]);
+pressed(shown.open);                                  // no file chosen: the picker stays open
+out.push(['Open with no file chosen', element('modal-root').children.length]);
+shown.input.files = [{name: 'battle.pbr.gz'}];
+pressed(shown.open);
+first.then(function (file) {
+  out.push(['chosen', file, element('modal-root').children.length, element('modal-root')._classes.slice(), page.key]);
+  var second = PBE.dialogs.open_file(), p2 = picker();
+  p2.input.files = [{name: 'old.pkl'}];                 // a file of the old format can be chosen
+  pressed(p2.open);
+  return second;
+}).then(function (file) {
+  out.push(['chosen, a file of the old format', file]);
+  var third = PBE.dialogs.open_file();
+  pressed(picker().cancel);
+  return third;
+}).then(function (file) {
+  out.push(['cancelled', file]);
+  var fourth = PBE.dialogs.open_file();
+  page.key({key: 'Escape', preventDefault: function () {}});
+  return fourth;
+}).then(function (file) {
+  out.push(['escaped', file]);
+  var fifth = PBE.dialogs.open_file();
+  pressed(picker().cross);
+  return fifth;
+}).then(function (file) {
+  out.push(['crossed', file, element('modal-root').children.length]);
+  sixth = PBE.dialogs.open_file();
+  p6 = picker();
+  var seventh = PBE.dialogs.open_file();
+  var top = seventh.then(function (f) { out.push(['the one on top', f]); return f; });
+  page.key({key: 'Escape', preventDefault: function () {}});           // the one on top closes
+  return top;
+}).then(function () {
+  out.push(['the one below stays open', element('modal-root').children.length, element('modal-root')._classes.slice()]);
+  pressed(p6.cancel);
+  return sixth;
+}).then(function (f) {
+  out.push(['closed by Cancel', f, element('modal-root').children.length, element('modal-root')._classes.slice(), page.key]);
+}).then(function () { process.stdout.write(JSON.stringify(out)); });
+""")
+        self.assertEqual(got, [
+            ['the picker', 'Pokemon battle replay (*.pbr, *.pbr.gz)', 'file', '.pbr,.pbr.gz,.pkl',
+             [['\u2715', 'button', 'close'], ['Open', 'button', 'q-button default'], ['Cancel', 'button', 'q-button']],
+             [], 'function'],                # the page's room for dialogs: on show; a key is listened for
+            ['the dialog', [['dialog-wrap'], ['dialog'], 'Open battle replay']],
+            ['Open with no file chosen', 1],                         # the picker is still there: it ended with nothing
+            ['chosen', {'name': 'battle.pbr.gz'}, 0, ['hidden'], None],      # the room is hidden again, nothing listened
+            ['chosen, a file of the old format', {'name': 'old.pkl'}],
+            ['cancelled', None],
+            ['escaped', None],
+            ['crossed', None, 0],
+            ['the one on top', None],
+            ['the one below stays open', 1, []],
+            ['closed by Cancel', None, 0, ['hidden'], None]])
+
+
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class TeamChoiceTests(unittest.TestCase):
     """``PBE.TeamChoice`` next to ``main.team_selection.TeamChoice``: the team the setup dialog
@@ -1386,7 +1603,7 @@ setTimeout(function () {
             cross.innerHTML.indexOf('<svg') > 0, typeof cross.onclick]);
   // the replay: the lobby's row of it asked for a file first (lobby.js open_replay, PBE.dialogs.open_file) and hands it to start; the
   // server reads the file (PBE.api.open_replay) before a window is made
-  start('3', {name: 'a_replay.pkl'});
+  start('3', {name: 'a_replay.pbr.gz'});
   out.push(['the file is read first', app.windows.length, page.made.length, host.children.length, told(), page.files.slice()]);
   setTimeout(after_the_file, 0);
 }, 20);
@@ -1402,17 +1619,18 @@ function after_the_file() {
                  views: [{round: 2, prompt: {kind: 'replay', text: 'Replay · Round 2'}}],
                  prompts: [{sent: {kind: 'idle', text: ''}, replay: {kind: 'replay', text: 'Replay · Round 2'}, replay_done: {kind: 'replay', text: 'Replay finished'}}],
                  cues: [null]};
-  start('3', {name: 'another.pkl'});                 // a file chosen while the replay is on the page: it takes the place of what the window showed
+  start('3', {name: 'another.pbr.gz'});              // a file chosen while the replay is on the page: it takes the place of what the window showed
   setTimeout(after_another_file, 0);
 }
 function after_another_file() {
   out.push(['another file', app.windows.length, page.made.length, at(), page.made[2].opened_with, told(), page.files.slice(-1)]);
-  page.replay = {ok: false, problem: 'invalid', error: null};
-  start('3', {name: 'no.pkl'});                      // a file that is no replay: nothing is opened, the lobby is told back, and it is said
+  page.replay = {ok: false, error: 'This file is a replay of the old format (a pickle, .pkl). Convert it first with '
+                 + '"python tools/convert_replay.py <the file>"; the converted file opens.'};
+  start('3', {name: 'old.pkl'});                     // a file of the old format: nothing is opened, the lobby is told back, and it is said
   setTimeout(after_no_replay, 0);
 }
 function after_no_replay() {
-  out.push(['no replay', app.windows.length, page.made.length, at(), told(), page.said]);
+  out.push(['old format', app.windows.length, page.made.length, at(), told(), page.said]);
   page.replay = undefined;
   var event = {stopped: 0, stopPropagation: function () { this.stopped += 1; }};
   app.windows[2].tab.children[1].onclick(event);     // the cross of the replay's tab (its last child: no dot before the name): the window is closed, the tab is not pressed
@@ -1529,7 +1747,7 @@ class BattleTabsTests(unittest.TestCase):
         # what a tab is: a button of role tab, holding the cross as a row of the navigation does
         self.assertEqual(got[6], ['the tab holds', 'button', 'button', 'tab', 'button', '关闭', True, 'function'])
         # the replay: the file the row chose is read by the server first -- no window until it is read
-        self.assertEqual(got[7], ['the file is read first', 2, 2, 2, [], [{'name': 'a_replay.pkl'}]])
+        self.assertEqual(got[7], ['the file is read first', 2, 2, 2, [], [{'name': 'a_replay.pbr.gz'}]])
         # … then one more tab, without the room of a dot, and the window plays the file from what the server worked out for it
         # (open_replay is given it with the snapshots); the two battles wait while it is on show; the title of the page says so
         self.assertEqual([w[:5] for w in got[8][1]], [[1, 'own', 'hidden', 'waiting', 'false'],
@@ -1538,19 +1756,21 @@ class BattleTabsTests(unittest.TestCase):
         self.assertEqual(got[8][1][2][5], 'battle-name lb-close::回放')
         self.assertEqual(got[8][2:], [[own, int(copy1[5:]), int(copy2[5:])], [['shown', 'replay'], ['waiting', 2], ['gone', 'replay']],
                                       'Pokémon Battle Env — Replay', True, 0, 2,
-                                      ['a_replay.pkl', [{'state': {'round': 1}}],
-                                       dict(opened(1), name='a_replay.pkl', snapshots=[{'state': {'round': 1}}])]])
+                                      ['a_replay.pbr.gz', [{'state': {'round': 1}}],
+                                       dict(opened(1), name='a_replay.pbr.gz', snapshots=[{'state': {'round': 1}}])]])
         # the row of the battles, then the replay's: what each stands for is on show again (the last battle opened), none is opened again
         self.assertEqual(got[9], ['row again', 1, [['shown', 'battle'], ['waiting', 1]], 'Pokémon Battle Env'])
         self.assertEqual(got[10], ['replay again', 2, '', 3, 3, [['shown', 'replay'], ['waiting', 2]]])     # the replay's element has no class: it is on show
         # a file chosen while the replay is on the page: the server reads it, the window of the replay is the one on show and plays the
         # file in the place of what it showed, and the lobby is told back; no window is added
         self.assertEqual(got[11], ['another file', 3, 3, 2,
-                                  ['another.pkl', [{'state': {'round': 2}}], dict(opened(2), ok=True, snapshots=[{'state': {'round': 2}}])],
-                                  [['shown', 'replay'], ['waiting', 2], ['back']], [{'name': 'another.pkl'}]])
-        # a file that is no replay: nothing is opened, the replay that was on goes on as it was, it is said, and the lobby is told back
-        self.assertEqual(got[12], ['no replay', 3, 3, 2, [['back']],
-                                  [['Open replay', 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).']]])
+                                  ['another.pbr.gz', [{'state': {'round': 2}}], dict(opened(2), ok=True, snapshots=[{'state': {'round': 2}}])],
+                                  [['shown', 'replay'], ['waiting', 2], ['back']], [{'name': 'another.pbr.gz'}]])
+        # a file of the old format (a pickle, not opened since batch 4i of the refactor): nothing is opened, the replay that
+        # was on goes on as it was, the page says what the server said of it (to convert it), and the lobby is told back
+        self.assertEqual(got[12], ['old format', 3, 3, 2, [['back']],
+                                  [['Open replay', 'Could not read file:\nThis file is a replay of the old format (a pickle, .pkl). '
+                                    'Convert it first with "python tools/convert_replay.py <the file>"; the converted file opens.']]])
         # the cross of a tab: its window is closed -- the replay in it cancelled first, its line shut -- and the tab is not pressed;
         # the copy of the element goes with it, the page's own stays for the next window.  The replay was the one on show: the battle
         # before it is on show now, and the other battle waits

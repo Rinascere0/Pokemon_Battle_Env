@@ -175,10 +175,11 @@
   function open_file() {
     return open('Open battle replay', function (body, dialog) {
       var line = el('div', 'q-row', body);
-      line.textContent = 'Pokemon battle replay (*.pkl)';
+      line.textContent = 'Pokemon battle replay (*.pbr, *.pbr.gz)';
       var input = el('input', 'q-file-input', body);
       input.type = 'file';
-      input.accept = '.pkl';
+      // a file of the old format (.pkl) can be chosen: the page then says to convert it
+      input.accept = '.pbr,.pbr.gz,.pkl';
       var row = el('div', 'q-buttons', body);
       var ok = el('button', 'q-button default', row);
       ok.type = 'button';

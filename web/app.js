@@ -309,10 +309,8 @@
       // window of the replay on already: the file takes the place of what it shows, and it is the one on
       // show; no window is added.
       PBE.api.open_replay(setup).then(function (result) {
-        if (!result.ok) {
-          PBE.dialogs.critical('Open replay', result.problem === 'invalid'
-            ? 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).'
-            : 'Could not read file:\n' + result.error);
+        if (!result.ok) {                    // the server says why of every file it cannot read (an old .pkl too)
+          PBE.dialogs.critical('Open replay', 'Could not read file:\n' + result.error);
           app.lobby.back();
           return;
         }
