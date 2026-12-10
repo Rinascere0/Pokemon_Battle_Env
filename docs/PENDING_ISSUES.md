@@ -154,6 +154,7 @@
 | 164 | 大厅的测试偶发整个进程中止：对战窗口销毁以后，对局线程排着队的一行战报还是送到了它的槽里 | 工程 | — |
 | 165 | `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
+| 166 | 一招还剩 1 点 PP 时对着有 Pressure 的对手用，PP 变成 −1，这一招就再也用不完 | 规则错误 | 4 套（012、014、039、045） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1846,3 +1847,14 @@
 - 验证：2026-12-08 在 `7129cf4` 上经真的联机服务器量过（仓库外的探针，不在仓库里）：甲走后那一局是空的、仍然是 `game_waiting`；乙登录后被放进这一局（座位表里只有乙），`game_waiting` 变成空；丙登录后另开一局。两局各一个座位，之后三秒里乙和丙什么都没收到。
 - 级别：P2。
 - 来源：历史遗留。2026-12-08 做阶段 4 的第四批 4d 写用例时撞上的（那条用例已经改成不走这条路），没有修：不在这一批的范围里。
+
+### 166. 一招还剩 1 点 PP 时对着有 Pressure 的对手用，PP 变成 −1，这一招就再也用不完
+
+- 症状：一招的 PP 剩 1 点，这一回合对方在场的是 Pressure 的宝可梦：用完 PP 是 −1，此后这一招一直能选、一直能用。Altaria（497 号预置）的 Roost 是 16 点 PP，2026-12-10 的一局里用了 388 次。
+- 位置：`main/utils.py` 的 `resolve_move` 出招时扣 PP（对方有 Pressure 扣 2，否则扣 1），`main/pokemon.py` 的 `loss_pp` 直接减，没有下限；`engine/legality.py` 的 `move_limits` 以 `pkm.pp[move_id] == 0` 判断“没有 PP”，训练环境的掩码和 `Game.get_state` 的限制都从这里来。剩 1 点时扣 2，跳过了 0。
+- 规则：Pressure 让对方每用一招多扣 1 点 PP；PP 为 0 的招式不能再选。
+- 影响：对着 Pressure 的宝可梦、打到一招只剩 1 点 PP 的对局。预置队伍里带 Pressure 的：001–051 中 4 套（012、014、039、045），全部预置队伍里 65 套（含 437 的 Suicune）。真实对局没有回合上限（第 36 条的连带），回复招这样用不完时两边可能都打不死对方，这一局就不会结束：2026-12-10 冒烟 3 抽到的一局（497 对 437，两边都是 `AlphaPlayer`）里，一方最后剩下的 Altaria-Mega 每回合 Roost 或 Refresh，另一方每回合在 Suicune 和 Mantine 之间换来换去，到第 517 回合被冒烟的时限截断时还没有结束。这一局的日志里没有 PP，“经过了 1 点再被 Pressure 扣成 −1”是照代码推的。
+- 建议：`move_limits` 里改成不大于 0，扣 PP 时最多扣到 0；在 `tests/test_engine_legal.py` 补一个场面（剩 1 点 PP，对方有 Pressure）。
+- 验证：2026-12-10 在 `5a1fca6` 上，从仓库根目录：`python -c "from data.moves import Moves; from engine import legality; from lib.read_team import read_team_by_id as r; p=[x for x in r(497) if x.name=='Altaria'][0]; s=p.moves.index('Roost'); p.pp[s]=1; p.loss_pp(Moves['roost'],2); print(p.pp[s], legality.move_limits(p)[s])"` 打印 `-1 None`；把最后的 `2` 换成 `1`（没有 Pressure）打印 `0 no pp`。
+- 级别：P2。
+- 来源：历史遗留。2026-12-10 给训练的重放存储跑合并门禁时冒烟 3 超时，看那一局的日志发现的，不在那一轮的范围里，没有修。

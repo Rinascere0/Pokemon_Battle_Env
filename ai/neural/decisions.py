@@ -18,6 +18,11 @@ saw and what it did:
 
 The features are made here, not stored with the games: the engine replays a
 game exactly, so they are always the ones the current encoder makes.
+
+A ``Decisions`` holds these arrays, or it is a *view*: the rows of some games of
+another one, taken from it as they are asked for and not copied -- how a
+training reads the games of a file that other trainings read at the same time
+(``ai.neural.training_state.Store``).
 """
 import numpy as np
 
@@ -26,6 +31,25 @@ from ai.neural.encode import Encoder, Memory
 from ai.neural.env import DECIDED, N_ACTIONS, TIMEOUT, since
 
 FIELDS = ('x', 'ids', 'mask', 'action', 'q', 'value', 'z', 'kind', 'game', 'step', 'seat')
+
+
+def rows_of(starts, lengths):
+    """``starts[0] .. starts[0] + lengths[0] - 1``, then the rows of the next start, and so on."""
+    position = np.arange(int(lengths.sum()), dtype=np.int64)
+    return position + np.repeat(starts - (np.cumsum(lengths) - lengths), lengths)
+
+
+def named(n, index):
+    """What ``numpy.arange(n)[index]`` is -- the row numbers a slice, a mask or numbers name -- made without
+    making ``arange(n)``: over a file of twenty million decisions that array was the dearer half of a batch."""
+    if isinstance(index, slice):
+        return np.arange(*index.indices(n))
+    if isinstance(index, (int, np.integer)):
+        return int(index)
+    index = np.asarray(index)
+    if index.dtype == bool:
+        return np.flatnonzero(index)
+    return index if len(index) else np.zeros(0, dtype=np.int64)
 
 
 class Decisions:
@@ -38,10 +62,29 @@ class Decisions:
             if len(arrays[name]) != n:
                 raise ValueError('%s has %d rows, the actions %d' % (name, len(arrays[name]), n))
         self.n = n
+        self.source = None                        # the store a view takes its rows from; None when the arrays are its own
         self.__dict__.update(arrays)
 
     def __len__(self):
         return self.n
+
+    @classmethod
+    def view(cls, source, games, rows, own_game):
+        """A ``Decisions`` that holds no array: the rows ``rows`` of ``source`` (which answers ``column``), which
+        are the games ``games`` one after another -- what ``from_records`` gives for those games alone, the game
+        numbers (``own_game``) too.  The rows are taken from ``source`` when they are asked for."""
+        self = cls.__new__(cls)
+        self.games, self.n, self.source, self.rows, self.own_game = list(games), len(rows), source, rows, own_game
+        return self
+
+    def column(self, name, index=slice(None)):
+        """Rows ``index`` of the field ``name``, as an array: a view answers with its rows of the source."""
+        if self.source is None:
+            return getattr(self, name)[index]
+        index = named(self.n, index)
+        if name == 'game':
+            return self.own_game[index]
+        return self.source.column(name, self.rows[index])
 
     @classmethod
     def from_records(cls, records, encoder=None, teachers=None, kinds=None):
@@ -125,11 +168,11 @@ class Decisions:
         games = []
         for part in parts:
             games += part.games
-        return cls(dict((name, np.concatenate([getattr(part, name) for part in parts])) for name in FIELDS), games)
+        return cls(dict((name, np.concatenate([part.column(name) for part in parts])) for name in FIELDS), games)
 
     def which(self, code):
         """The rows of the decisions of kind ``code``."""
-        return np.flatnonzero(self.kind == code)
+        return np.flatnonzero(self.column('kind') == code)
 
     def batch(self, index, soft=0.0, tau=0.1, q_scale=3.0):
         """Rows ``index`` as the network is trained on them, numpy arrays.
@@ -141,8 +184,8 @@ class Decisions:
         Pokemon or two either way, a won or lost game some thirty.  Where no
         score was given ``q`` is 0, and ``has_q`` tells.
         """
-        index = np.arange(self.n)[index]        # slices and masks become row numbers
-        action, mask, q = self.action[index], self.mask[index], self.q[index]
+        index = named(self.n, index)             # slices and masks become row numbers
+        action, mask, q = self.column('action', index), self.column('mask', index), self.column('q', index)
         pi = np.zeros((len(index), N_ACTIONS), dtype=np.float32)
         pi[np.arange(len(index)), action] = 1.0
         known = ~np.isnan(q)
@@ -153,27 +196,30 @@ class Decisions:
             weights = np.exp(scores) * known[scored]
             weights /= weights.sum(axis=1, keepdims=True)
             pi[scored] = (1.0 - soft) * pi[scored] + soft * weights
-        return {'x': self.x[index].astype(np.float32), 'ids': self.ids[index], 'mask': mask, 'pi': pi,
+        return {'x': self.column('x', index).astype(np.float32), 'ids': self.column('ids', index), 'mask': mask, 'pi': pi,
                 'q': np.where(known, np.tanh(q / q_scale), 0.0), 'has_q': known,
-                'value': np.tanh(self.value[index] / q_scale), 'z': self.z[index], 'kind': self.kind[index],
+                'value': np.tanh(self.column('value', index) / q_scale), 'z': self.column('z', index),
+                'kind': self.column('kind', index),
                 'action': action}
 
     def summary(self):
         """A few lines on what is in it."""
         out = ['%d decisions in %d games' % (self.n, len(self.games))]
+        kind, q = self.column('kind'), self.column('q')
         names = ('lead', 'turn', 'replacement', 'forced switch')
         for code, name in enumerate(names):
-            rows = self.which(code)
+            rows = np.flatnonzero(kind == code)
             if len(rows):
                 out.append('  %-14s %7d' % (name, len(rows)))
-        known = ~np.isnan(self.q)
+        known = ~np.isnan(q)
         if known.any():
-            scores = self.q[known]
+            scores = q[known]
             out.append('  scored decisions %d; candidate scores: mean %.2f, 10%% %.2f, 90%% %.2f' % (
                 int(known.any(axis=1).sum()), scores.mean(), np.percentile(scores, 10), np.percentile(scores, 90)))
-        if not np.isnan(self.value).all():
-            out.append('  expected value of the action taken: mean %.2f, std %.2f' % (
-                np.nanmean(self.value), np.nanstd(self.value)))
+        value = self.column('value')
+        if not np.isnan(value).all():
+            out.append('  expected value of the action taken: mean %.2f, std %.2f' % (np.nanmean(value), np.nanstd(value)))
+        z = self.column('z')
         out.append('  outcomes: %d wins, %d losses, %d undecided' % (
-            int((self.z > 0).sum()), int((self.z < 0).sum()), int((self.z == 0).sum())))
+            int((z > 0).sum()), int((z < 0).sum()), int((z == 0).sum())))
         return '\n'.join(out)

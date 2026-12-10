@@ -39,6 +39,7 @@ read the observation, and the checkpoint keeps the mapping it was trained under 
 The scores are in "fraction of a Pokemon": what the AI expects to be ahead by
 after the turn, positive or negative (``ai/smart_ai/evaluate.state_value``).
 """
+import array
 import json
 import random
 import time
@@ -188,10 +189,19 @@ def load_records(*paths):
 
     A line cut short is left out.  A record of an older form (a label of three
     fields) is brought up to date: its expected value is "not given".
+
+    While a file is read nothing is kept for a line but its record: the number of
+    the line is kept as a C integer.  A Python object held for every line -- that
+    number as an int, a tuple of it and the record -- leaves a free slot a line
+    among the records once it is let go of, and a small object made while the
+    records are held (a training makes one a game when it opens a replay store)
+    takes one of those slots and keeps the allocator from giving back the
+    megabyte it lies in: with the 204,700 games of a big file, 19.7 GB of them
+    then stayed after they were let go of; with no slot left, 0.57 GB (2026-12-10).
     """
     records = []
     for path in paths:
-        saved = []
+        saved, numbers = [], array.array('q')
         with open(path, encoding='utf-8') as handle:
             for line in handle:
                 try:
@@ -202,8 +212,9 @@ def load_records(*paths):
                     for label in side:
                         if len(label) == 3:
                             label.append(None)
-                saved.append((number, record))
-        records += [record for _, record in sorted(saved, key=lambda item: item[0])]
+                saved.append(record)
+                numbers.append(number)
+        records += [saved[i] for i in sorted(range(len(saved)), key=numbers.__getitem__)]
     return records
 
 

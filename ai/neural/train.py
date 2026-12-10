@@ -31,6 +31,13 @@ before the first step, and the training does not start if it does not.  The opti
 schedule are new (as with ``--resume``, which keeps the checkpoint's network as it was).  With
 experts their correction is weighed ``--alpha-start`` at the first step, rising linearly to 1 over
 ``--alpha-epochs`` epochs.
+
+``--cache-dir <folder>`` keeps on disk what replaying the games costs: a store of the decisions of the
+whole file, read through the page cache and shared by every training of that file, whatever its seed and
+its split.  A training maps the store instead of holding a copy of the arrays, so the trainings of a file
+hold the data once between them (``ai/neural/training_state``).  The games themselves are read as Python
+objects while the decisions are found -- 20 GB for the 204,700 games of a big file -- and are let go of
+before the first epoch, with or without ``--cache-dir``.
 """
 import argparse
 import contextlib
@@ -66,7 +73,8 @@ def build(records, index, encoder, teachers, kinds, name):
     started = time.time()
     with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink):
         part = Decisions.from_records([records[i] for i in index], encoder, teachers, kinds)
-    print('%s: %d games, %d decisions, made in %.0fs' % (name, len(index), len(part), time.time() - started))
+    if name:
+        print('%s: %d games, %d decisions, made in %.0fs' % (name, len(index), len(part), time.time() - started))
     return part
 
 
@@ -193,7 +201,7 @@ def measure(net, part, device, soft, tau, q_scale, size=4096, near=0.1):
             decided += int((z != 0).sum())
             right += int(((v > 0) == (z > 0))[z != 0].sum())
             # the scores the strategy AI gave, next to what the network would do
-            raw = part.q[start:start + size]
+            raw = part.column('q', slice(start, start + size))
             rated = ~np.isnan(raw)
             some = rated.any(axis=1)
             ranked = np.sort(np.where(rated, raw, -np.inf), axis=1)
@@ -306,7 +314,9 @@ def main():
                          'line asks for: with experts or a wider scorer than the checkpoint, what they share is copied and '
                          'the rest begins as ai/neural/structured.py says (new optimizer and schedule)')
     ap.add_argument('--resume-training', default='', help='complete epoch state from <out>.training')
-    ap.add_argument('--cache-dir', default='', help='persistent replay cache, bound to data and source hashes')
+    ap.add_argument('--cache-dir', default='',
+                    help='keep the decisions of the games on disk in a replay store, read through the page cache and '
+                         'shared by every training of that data; bound to data and source hashes')
     ap.add_argument('--stop-after', type=int, default=0, help='stop after this epoch without changing the total schedule')
     args = ap.parse_args()
     if sum(1 for option in (args.resume, args.resume_training, args.warm_start) if option) > 1:
@@ -328,7 +338,7 @@ def main():
     from ai.neural.encode import MAPPING, Encoder
     from ai.neural.model import Net, device_of
     from ai.neural.model import build as build_net
-    from ai.neural.training_state import (atomic_write, save_json, identity, cache_key, cached_build,
+    from ai.neural.training_state import (atomic_write, save_json, identity, store_key, cached_store,
                                           random_state, restore_random)
 
     recovery = torch.load(args.resume_training, map_location='cpu', weights_only=False) if args.resume_training else None
@@ -349,27 +359,71 @@ def main():
     torch.manual_seed(args.seed)
     rng = random.Random(args.seed)
     device = device_of(args.device)
-    records = [r for r in load_records(*args.data) if r.get('outcome') in ('decided', 'timeout')]
-    if args.games:
-        records = records[:args.games]
-    print('%d games that can be replayed, from %s' % (len(records), ', '.join(args.data)))
-    # a record older than the mapping says nothing of it (0): those seats read the counts as the truth made them
-    under = {}
-    for record in records:
-        under[record.get('mapping', 0)] = under.get(record.get('mapping', 0), 0) + 1
-    print('The seats read the observation under encoder mapping %s; the features are made under %d' % (
-        ', '.join('%d: %d games' % (version, under[version]) for version in sorted(under)), MAPPING))
-    order = rng.sample(range(len(records)), len(records))
-    held = int(round(len(records) * args.val))
     encoder = Encoder()
-    def part(indices, name):
-        key = cache_key(binding, indices, args.teachers, args.kinds, encoder)
-        return cached_build(args.cache_dir, key,
-                            lambda: build(records, indices, encoder, args.teachers, args.kinds, name))
 
-    train = part(order[held:], 'training on')
-    print(train.summary())
-    val = part(order[:held], 'held out') if held else None
+    def decisions():
+        """``(train, val, held, games)``: the decisions of the recorded games, how many of them are held out
+        (``--val``) and how many games there are.
+
+        The games as Python objects -- 20 GB for the 204,700 games of a big file -- are not held while the training
+        runs.  With ``--cache-dir`` they are let go of as soon as the count of them is known, before anything that
+        lives as long as the training is made (a small object made in a slot the games leave among them keeps their
+        memory from being given back: ``ai.neural.record.load_records``); the training that has to build the store
+        reads them once more for that and lets them go of once it is built.  Without a cache they are let go of once
+        the two parts are made."""
+        def read():
+            """The games that can be trained on: the first ``--games`` of them by their number, if that is given."""
+            records = [r for r in load_records(*args.data) if r.get('outcome') in ('decided', 'timeout')]
+            return records[:args.games] if args.games else records
+
+        def under_of(records):
+            """How many games were played under each version of the encoder's mapping."""
+            under = {}
+            for record in records:
+                under[record.get('mapping', 0)] = under.get(record.get('mapping', 0), 0) + 1
+            return under
+
+        def said(games, under):
+            print('%d games that can be replayed, from %s' % (games, ', '.join(args.data)))
+            # a record older than the mapping says nothing of it (0): those seats read the counts as the truth made them
+            print('The seats read the observation under encoder mapping %s; the features are made under %d' % (
+                ', '.join('%d: %d games' % (version, under[version]) for version in sorted(under)), MAPPING))
+
+        if args.cache_dir:
+            # one store for the file, whatever the split: every training of the file reads the same pages of it, and
+            # the games are replayed once for all of them, not once a seed (ai.neural.training_state.Store)
+            read_games = read()
+            games, under = len(read_games), under_of(read_games)
+            del read_games                # nothing more is asked of them once the store is there: let go of before it is opened
+            said(games, under)
+            key = store_key(binding, games, args.teachers, args.kinds, encoder)
+            order, held = rng.sample(range(games), games), int(round(games * args.val))
+            kept = []
+
+            def from_the_games(first, size):
+                """A chunk of the store: the games are read again here, once, by the training that has to build it."""
+                if not kept:
+                    kept.append(read())
+                return build(kept[0], range(first, first + size), encoder, args.teachers, args.kinds, '')
+
+            whole, built = cached_store(args.cache_dir, key, games, from_the_games)
+            train, val = whole.part(order[held:]), whole.part(order[:held]) if held else None
+            print(train.summary())
+        else:
+            records = read()
+            games, under = len(records), under_of(records)
+            said(games, under)
+            order, held = rng.sample(range(games), games), int(round(games * args.val))
+
+            def part(indices, name):
+                return build(records, indices, encoder, args.teachers, args.kinds, name)
+
+            train = part(order[held:], 'training on')
+            print(train.summary())
+            val = part(order[:held], 'held out') if held else None
+        return train, val, held, games
+
+    train, val, held, games = decisions()
     preprocessing_seconds = time.time() - started
     if not len(train):
         raise ValueError('No training decisions')
@@ -390,7 +444,7 @@ def main():
     optimizer = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     per_epoch = max(1, (len(train) + args.batch - 1) // args.batch)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.epochs * per_epoch)
-    meta = {'args': vars(args), 'train_games': len(records) - held, 'val_games': held, 'decisions': len(train),
+    meta = {'args': vars(args), 'train_games': games - held, 'val_games': held, 'decisions': len(train),
             'mapping': MAPPING}           # the mapping the features were made under (ai.neural.encode)
     best, history, best_model, first = None, [], None, 1
     if recovery:
