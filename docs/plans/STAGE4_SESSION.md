@@ -465,6 +465,23 @@ UTF-8 的 JSON，一帧一行。协议带上版本号，不认识的版本拒绝
 ### 4h 网页用同一份视图模型（L3）
 
 - **做什么。** 网页服务器给两条通道各挂一个展示器：`LocalBattle` 和 `OnlineLink` 把收到的每一条消息喂进去，发给页面的是视图模型（动画要的节拍照旧一起发）。`web/battle.js` 改为把视图模型设到各个控件上；`web/format.js` 里只有 `fx.js` 和 `app.js` 还用的函数留下；`web/net.js` 认新的那一种消息。手机布局的字号和几何留在页面里算。
+- **动代码之前定下来的做法（2026-12-10 15:45，读完代码之后记的；记的时候这一批的代码一行没有动）。** 读过的：`ui/presenter.py`，桌面窗口的 `present`、`apply`、`_refresh_prompt`、`send_action`，页面的 `web/battle.js`（`update`、回放那一段、`add_log`）、`web/net.js`、`web/fx.js` 里把消息交给窗口的那几处，`main/web_server.py` 的两条通道和回放的两个接口，`tools/ui_dump.py` 和 `tools/wire.py` 喂页面、录页面的地方。做法和为什么：
+
+  - **给页面的消息。** `/ws/pve`、`/ws/online` 发给页面的 `game` 消息，今天的样子照旧（`state`、`log`、`action_required`，开着动画时有 `beat`），另带两样：`view`，这一条消息的视图模型（`ui/presenter.py` 的 `Presenter.feed` 算的，和桌面窗口的 `present` 是同一份代码）；`prompts`，答出去以后、回放的时候、回放放完的时候提示语各是什么（下面"两条消息之间"）。`state` 留在消息里，两个用处：页面存的回放快照就是这些消息（格式是桌面客户端的，4i 才换），动画（`web/fx.js`）从它读场地上的天气和地形。`action_required` 也照旧，快照里有它。
+  - **展示器挂在服务器上，一条通道一个。** `LocalBattle`（人机对战）一个 `Presenter(online=False)`，`OnlineLink`（联机）一个 `Presenter(online=True)`，都是这条连接自己的，和它同生同灭。
+    - `me`（结局是谁输的那两句话要它）：人机是 1 号座位的名字（页面坐在 1 号），联机是登录的用户名。桌面 `Client.my_player_name` 也是这两种取法。
+    - **被问的是哪一问，记到页面答了为止。** 桌面的窗口记着最近一次被问的是哪一种（`action_required`），答出去的时候清掉；所以出招以后、这一回合里再来的事件消息不让招式按钮亮。展示器搬到服务器上，这份记忆跟着搬：通道收到页面的 `action` 就清掉；新的一局开始时展示器 `reset()`、这份记忆也清掉（人机是每一条 `start`，联机是每一帧 `hello`），对应页面自己的 `flush_ui`。页面在设置对话框里点了取消不会发 `start`、`rematch`，不会错清。
+    - 一个通道一个展示器、页面一个窗口：页面同时开几局是几条连接，和今天一样。
+  - **回放的视图模型也是展示器算的，页面不算。** 页面今天把每一条消息存成快照，回放时逐条 `update(snap.state, …)`。回放时的视图模型必须带着回放的标志算（`replaying=True`：`buttons` 是 `None`，对局的四个标记不动，提示语是回放的那一句；从大厅打开的回放窗口还有 `replay_only=True`），实时收到的那一份不是这一种，不能拿来回放。定下来：
+    - 自己这一局的回放（窗口上的 Replay）：开始放之前，页面把快照交给服务器，`POST /api/replay/views`（新接口，只算不存），带上这个窗口的 `online`、`replay_only`；服务器用一个新展示器按 `replaying=True` 逐条算，答 `views`（每条一个视图模型）和 `prompts`。页面拿到才开始放。
+    - 大厅那一行打开的回放文件：`/api/replay/open` 读出快照时一并算好（`replaying=True`、`replay_only=True`），答里多一个 `views`；页面的 `open_replay` 多收这一样。
+    - 回放的快照格式不变（那是 4i 的事）；存回放（`/api/replay/save`）不变。
+  - **两条消息之间。** 桌面的窗口在答出去以后、回放放完时、清空窗口时各刷新一次提示语，字是 `Presenter.prompt` 按当时的情况现算的。页面上没有展示器，所以字都随消息来：`prompts` 里三句，`sent`（答出去以后：等对方，或者等配对）、`replay`（`Replay · Round N`）、`replay_done`；窗口刚开、第一条消息还没到，和清空了窗口的时候要的那一句（等配对，或者不出字）只和联机与人机有关，随 `/api/config` 来一次。页面的 `_refresh_prompt` 只在这几样里挑：在回放是 `replay`，回放刚放完是 `replay_done`，对局结束了或者没被问是 `sent`，被问是 `view` 里的 `prompt`，清空过窗口是 `/api/config` 的那一句；样子（每种提示语的颜色）是页面自己的。`prompts` 由展示器的一个新方法给（`Presenter.prompts`），`feed` 答的样子不变，4f-2 的夹具和用例照旧。
+  - **页面留下的。** `web/battle.js` 的 `update(state, action_required)` 换成 `apply(view, prompts)`，是桌面 `Client_UI.apply` 的移植。血条的状态机、倒下的那一只留到血条走完、量过宽度再省略、手机布局的字号和几何，都是页面自己的，照旧。`_update_conditions`、`_prompt_phase` 和每一处从 `state` 算文字的删掉。`web/fx.js` 把一拍放完以后将窗口设到那一拍末尾的样子（今天是 `ui.update(playing.state, null)`），改成 `ui.apply(…)`，带上那一条消息。`web/net.js` 把整条消息交给窗口。`web/format.js` 只留 `fx.js` 还用的 `moveKey`、`app.js` 的 `configure` 和样式那一类（提示语的颜色、血条的颜色），其余随用例一起走。
+  - **怎么知道页面设得和桌面一样。** (1) `tools/ui_dump.py`：钩子喂页面之前给每条消息配上 `view`、`prompts`，和服务器通道调的是同一处代码；页面的 dump 对 4a 的基线 0 行不同。页面自己算的那一份换掉了，设得对不对全在这一条上。(2) 服务器这一边有用例：通道交给页面的视图模型和 `Presenter.feed` 逐字段相同（`me`、答了以后不再被问、新的一局重置各有）；回放接口给的 `views` 和带着回放标志的 `feed` 相同。(3) `tools/wire.py` 录页面这条通道照旧只记 `state`、`log`、`action_required`：4a 的 `pve`、`pve-animate` 两份记录验出来不变。
+  - **定向清单（第一次运行之前写下）。** 改到的文件的下游：`main/web_server.py` → `tests.test_web_server`、`tests.test_server`、`tests.test_game_pokeshark`、`tests.test_ui_setup`、`tests.test_web_client_js`，工具 `tools/wire.py`、`tools/ui_dump.py`；`ui/presenter.py` → `tests.test_ui_presenter`、`tests.test_ui_client`、`tests.test_ui_status`、`tests.test_ui_switch_slots`、`tests.test_ui_lobby`、`tests.test_ui_fx`、`tests.test_ui_dump`（页面的那一条要一台本树的网页服务器）；`web/` 的脚本 → `tests.test_web_client_js`，页面的 dump。
+  - **变异检查做在**：服务器上挂展示器的那一处（重置、`me`、答了以后清掉被问的那一问、`prompts`）和 `Presenter.prompts`；页面脚本没有变异（不是 Python），由 dump 守。
+
 - **声明的差异。** 无：同一条消息，页面显示的和今天一样。
 - **用例。** `tests/test_web_client_js.py` 的 `FormattingTests` 今天拿 node 跑 `web/format.js`，和 Python 的纯函数（`ui/format.py`，4f-1 起）逐个对照；这些函数只剩 Python 的一份之后，那部分用例并进 `tests/test_ui_presenter.py`。`ClientWiringTests`（在 node 里驱动页面的客户端）跟着新的消息改。页面把视图模型设到控件上的那部分没有 node 里的用例（它碰 DOM），由 `tools/ui_dump.py` 在浏览器里对。
 - **验收。**
