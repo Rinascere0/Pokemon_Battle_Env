@@ -44,6 +44,7 @@ from lib.const import Signal                                                    
 from net import protocol                                                                       # noqa: E402
 from session import Session                                                                    # noqa: E402
 from tests.test_web_server import _FROM_ANOTHER_THREAD, _Qt, _pick, _qt_messages, _quiet, _until  # noqa: E402
+from tools.ui_fixture import read_window                                                            # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -284,6 +285,16 @@ class OnTheServer(unittest.TestCase):
         qInstallMessageHandler(None)
         self.app.processEvents()
         self.assertEqual(dict(_FROM_ANOTHER_THREAD), {}, 'a socket of a client was used from another thread')
+
+    # ---------------------------------------------------------------- a window of the messages
+    def window(self, seat=1):
+        """A desktop battle window as a client that is online makes one (nothing shown yet), for messages to be set on
+        as a client sets them (``update``)."""
+        from main import client_ui
+        from main.client_ui import Client_UI
+        from tests.test_ui_client import FakeClient
+        with contextlib.redirect_stdout(io.StringIO()), patch.object(client_ui, '_ensure_icon_dir', lambda: None):
+            return Client_UI(FakeClient(), seat, online=True, ask_setup=False)
 
     # ---------------------------------------------------------------- turning the server
     def pump(self):
@@ -903,6 +914,75 @@ class OnTheSecondProtocol(OnTheServer):
         self.asked(first, second)                     # and the second turn is asked for
         self.assertEqual([line.asks for line in (first, second)], [3, 3])
 
+    def test_one_that_comes_back_as_another_client_after_it_answered_is_not_asked_again(self):
+        """The same, as a page that was reloaded: a new client that remembers nothing.  It is given all that the server
+        kept for its seat, but not the ``request`` frame of the ask it answered -- given it (as until PR #92), the ask
+        stayed standing, for a window keeps the last ask it was shown and the ``resume`` that tells the client to wait
+        says nothing of an ask, and the page came back asked again.  Nothing asks of it, as a window shows."""
+        first = self.client('Satoshi')
+        second = self.client('BJK', TEAMS[1])
+        self.asked(first, second)
+        second.answer()                               # its lead; Satoshi has not answered
+        before, dealt = list(second.messages), len(second.frames)
+        self.away(second)
+        second.anew(self.port)
+        self.until((second,), lambda: second.resumes, what='BJK was not told where its seat stands')
+        self.quietly((second,))
+        again = second.messages[len(before):]
+        # the battle from its first line as it was sent, then where its seat stands: the ask it answered is not among them
+        self.assertEqual(again[:-1], before[:-1])
+        self.assertEqual((again[-1]['log'], again[-1]['action_required'], again[-1]['state']['round']), ('', None, 0))
+        self.assertEqual((len(again), second.frames[dealt:]), (len(before), second.frames[:dealt - 1]))   # frames 1 to 3: not the ask's
+        self.assertEqual((second.asks, second.pending, second.protocol.asked, second.protocol.seq), (1, False, None, dealt))
+        # a window of a new process, given what this client was: it waits for the opponent and no move is to be chosen
+        ui = self.window()
+        for message in again:
+            ui.update(message['state'], message['action_required'])
+        shown = read_window(ui)
+        self.assertEqual((shown['action_required'], shown['prompt'], [move[2] for move in shown['moves']]),
+                         (False, ['Waiting for the opponent…', True], [False] * 4))
+        first.answer()                                # the other seat answers: the battle goes on for both
+        self.play(2, first, second)                   # the moves of the first turn
+        self.asked(first, second)                     # and the second turn is asked for
+        self.assertEqual([line.asks for line in (first, second)], [3, 3])
+
+    def test_one_that_comes_back_as_another_client_in_the_middle_of_a_battle_is_asked_for_nothing(self):
+        """The page that was reloaded after it answered a move, both Pokemon on the field.  It is given the lines of
+        the battle without the asks it answered (its lead's and its move's) and told that it waits.  A window of a
+        new process, given what this client was, waits for the opponent: the prompt says so, and no move, no power
+        and no switch is to be clicked, although the masks would allow them -- the window was asked for nothing in
+        its life (until PR #92 its buttons were lit by the masks: ``False`` is what a window starts with)."""
+        first = self.client('Satoshi')
+        second = self.client('BJK', TEAMS[1])
+        self.play(2, first, second)                   # the leads
+        self.asked(first, second)                     # the moves of the first turn
+        second.answer()                               # its move; Satoshi has not answered
+        before, dealt, asked = list(second.messages), len(second.frames), second.asks
+        self.away(second)
+        second.anew(self.port)
+        self.until((second,), lambda: second.resumes, what='BJK was not told where its seat stands')
+        self.quietly((second,))
+        told = second.told()
+        # the battle from its first line as it was sent, without the two asks it answered, then where its seat stands
+        self.assertEqual(told[len(before):], [what for what in told[:len(before)] if what[1] not in ASK] + [('', None)])
+        again = second.frames[dealt:]
+        self.assertEqual([cell for cell in again if cell[1] == 'request'], [])        # no request frame: it answered both
+        self.assertEqual([cell for cell in again if cell[1] != 'request'],
+                         [cell for cell in second.frames[:dealt] if cell[1] != 'request'])   # every other frame, in order
+        self.assertEqual((second.asks, second.pending, second.protocol.asked), (asked, False, None))
+        # a window of a new process, given what this client was
+        ui = self.window()
+        for message in second.messages[len(before):]:
+            ui.update(message['state'], message['action_required'])
+        shown = read_window(ui)
+        self.assertEqual((shown['action_required'], shown['prompt'], [move[2] for move in shown['moves']],
+                          shown['powers'][:2], [slot[0] for slot in shown['switch']]),
+                         (False, ['Waiting for the opponent…', True], [False] * 4, [False, False], [False] * 6))
+        first.answer()                                # the other seat answers: the battle goes on for both
+        self.play(2, first, second)                   # the first turn is played out, the second one's moves asked for
+        self.asked(first, second)                     # and the third turn's
+        self.assertEqual([line.asks for line in (first, second)], [4, 4])
+
     def test_one_that_missed_a_turn_is_given_what_it_missed(self):
         """Declared difference 5: it answered, its line went, and the battle played on while it was away.  It is
         given what its seat was sent since the frame it dealt with last -- in order -- and asked for what the battle
@@ -937,18 +1017,27 @@ class OnTheSecondProtocol(OnTheServer):
 
     def test_one_that_comes_back_as_another_client_is_given_all_that_was_kept(self):
         """A page that was reloaded is a new client of its gateway: its login names no frame, and it is given all
-        that the server kept for its seat -- the battle from its first line (declared difference 5), nothing else."""
+        that the server kept for its seat -- the battle from its first line (declared difference 5) --, but the
+        ``request`` frames of the asks it answered: the ask that is open for it comes again, and it is asked for it
+        (PR #92)."""
         first = self.client('Satoshi')
         second = self.client('BJK', TEAMS[1])
         self.play(4, first, second)                   # the leads and the moves of the first turn
         self.asked(first, second)                     # asked for the moves of the second: neither answers
-        before, dealt = list(second.messages), len(second.frames)
+        before, dealt, asked = list(second.messages), len(second.frames), second.asks
         self.away(second)
         second.anew(self.port)
         self.until((second,), lambda: second.pending and second.resumes, what='BJK was not given its battle again')
         self.quietly((second,))
-        self.assertEqual(second.messages[len(before):], before)     # the battle from its first line, as it was sent
-        self.assertEqual([number for number, kind in second.frames[dealt:]], list(range(1, dealt + 1)))
+        told = second.told()
+        # the battle from its first line as it was sent, without the asks it answered, and the one that is open for it
+        self.assertEqual(told[len(before):], [what for what in told[:len(before)] if what[1] not in ASK]
+                         + [told[len(before) - 1]])
+        again = second.frames[dealt:]
+        self.assertEqual([cell for cell in again if cell[1] == 'request'], [second.frames[dealt - 1]])   # the open ask's frame only
+        self.assertEqual([cell for cell in again if cell[1] != 'request'],
+                         [cell for cell in second.frames[:dealt] if cell[1] != 'request'])   # every other frame, in order
+        self.assertEqual((second.asks, second.protocol.asked), (asked + 1, 3))     # asked again once: for what is open
         self.play(2, first, second)                   # the moves of the second turn: the battle goes on
         self.asked(first, second)
         self.assertEqual(first.asks, 4)

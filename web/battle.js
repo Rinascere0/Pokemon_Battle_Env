@@ -999,7 +999,10 @@
 
     // show my moves
     var switching = action_required === SIGNAL.Switch || action_required === SIGNAL.Switch_in_turn;
-    var asked = action_required !== null && action_required !== undefined;
+    // Whether something is asked for now: false (the window's first value) and null (after an answer) both say no.
+    // A window that comes to a battle in its middle (a page reloaded after it answered) was asked for nothing
+    // yet; by "not null" its buttons were lit by the masks, as if it were asked (PR #92).
+    var asked = !!action_required;
     for (i = 0; i < pivot.moves.length; i++) {
       var move = pivot.moves[i], button = this.moves[i], name = move.name;
       var text = '', tip = '', disabled = true, look = 'idle', rgb = null, move_info = null;
@@ -1053,9 +1056,9 @@
 
     for (var k = 0; k < this.pkm_switch.length; k++) {
       var pkm = my_pkms[k], slot = this.pkm_switch[k];
-      slot.disabled = !( !ro && !ended && (action_required !== null && action_required !== undefined &&
+      slot.disabled = !( !ro && !ended && asked &&
         (switch_mask || action_required === SIGNAL.Switch || action_required === SIGNAL.Switch_in_turn) &&
-        pkm.alive));
+        pkm.alive);
       U.setTip(slot, this.pkm_to_tip(pkm));
       var hp_perc = ('hp' in pkm) ? pkm.hp / pkm.maxhp : pkm.hp_perc;
       this._style_slot(slot, F.slotHpRgb(hp_perc));

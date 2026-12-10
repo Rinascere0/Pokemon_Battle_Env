@@ -296,6 +296,32 @@ def _check_dump(test, path, side):
         test.assertEqual(json.load(handle), [[0, 0]])
 
 
+def _never_asked_stream(tmp):
+    """One message that asks for nothing, over a mid-battle state: one of those a client is given that comes back
+    after it answered -- to a window that was asked for nothing in its life (PR #92)."""
+    from tests.test_ui_status import _state
+    events = [{'msg': {'state': _state(), 'log': 'Round 3', 'action_required': None}}]
+    path = os.path.join(tmp, 'never.seat1.jsonl')
+    _write(path, [json.dumps(e, ensure_ascii=False) + '\n' for e in events])
+    return path
+
+
+def _check_never_asked(test, path):
+    """A window that was never asked shows the message and has nothing to click, although the masks allow the moves
+    and the switches: it waits for the opponent (until PR #92 the inputs were lit)."""
+    with open(path, encoding='utf-8') as handle:
+        rows = [json.loads(line) for line in handle]
+    test.assertEqual([(row['i'], row['phase']) for row in rows], [(-1, 'initial'), (0, 'msg')])
+    dump = rows[-1]['dump']
+    test.assertEqual(dump['prompt'][0], 'Waiting for the opponent…')
+    test.assertEqual([(move['text'], move['enabled']) for move in dump['moves']],
+                     [('Earthquake\n16/16', False), ('Stone Edge\n16/16', False), ('U-turn\n16/16', False),
+                      ('Stealth Rock\n16/16', False)])
+    test.assertEqual((dump['mega']['enabled'], dump['z']['enabled']), (False, False))
+    test.assertEqual([(slot['enabled'], slot['text']) for slot in dump['switch']],
+                     [(False, 'Pikachu\n100/100')] * 6)               # the team is shown all the same
+
+
 class DesktopDumpTests(unittest.TestCase):
     """The window of its own of the desktop client over the small stream, in a process of its own."""
 
@@ -308,6 +334,17 @@ class DesktopDumpTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr[-2000:])
             self.assertNotIn('MESSAGE BOX', run.stderr)
             _check_dump(self, out, 'qt')
+
+    @unittest.skipUnless(_pyqt5(), 'needs PyQt5')
+    def test_a_window_that_was_never_asked_has_nothing_to_click(self):
+        """A desktop client restarted into its battle is asked for nothing (PR #92): its window has nothing to click."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'never-qt.jsonl')
+            run = subprocess.run([sys.executable, '-W', 'ignore', TOOL, 'qt', _never_asked_stream(tmp), out, '--mode',
+                                  'online', '--name', 'BJK'], cwd=ROOT, capture_output=True, text=True, timeout=240)
+            self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+            self.assertNotIn('MESSAGE BOX', run.stderr)
+            _check_never_asked(self, out)
 
 
 class PageDumpTests(unittest.TestCase):
@@ -323,6 +360,18 @@ class PageDumpTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, (run.stdout[-1500:] + run.stderr[-2000:]))
             self.assertNotIn('[pageerror]', run.stdout)
             _check_dump(self, out, 'web')
+
+    @unittest.skipUnless(os.environ.get('POKE_WEB'), 'needs a served page: set POKE_WEB to the address of a running server')
+    @unittest.skipUnless(importlib.util.find_spec('playwright'), 'needs playwright')
+    def test_a_page_that_was_never_asked_has_nothing_to_click(self):
+        """A page reloaded after it answered is asked for nothing (PR #92): as the desktop window's, in the browser."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'never-web.jsonl')
+            run = subprocess.run([sys.executable, '-W', 'ignore', TOOL, 'web', _never_asked_stream(tmp), out, '--mode',
+                                  'online', '--name', 'BJK'], cwd=ROOT, capture_output=True, text=True, timeout=240)
+            self.assertEqual(run.returncode, 0, (run.stdout[-1500:] + run.stderr[-2000:]))
+            self.assertNotIn('[pageerror]', run.stdout)
+            _check_never_asked(self, out)
 
 
 if __name__ == '__main__':

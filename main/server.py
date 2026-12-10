@@ -324,8 +324,12 @@ class Server(QTcpServer):
 
         One that comes back to its seat (``game_players`` has its name) is given what it missed: the frames kept of
         what its seat was sent since it dealt with frame ``seq`` of battle ``game`` (all that was kept when it names
-        another battle or none), and then a ``resume``: the request open for its seat and whether it answered it.  The
-        seat gets its new socket under the lock in which a battle sends to it (``send_message``): what was sent before
+        another battle or none), and then a ``resume``: the request open for its seat and whether it answered it.  Of
+        the ``request`` frames only the one of the ask it is still waited for is given again (``protocol.waited_for``):
+        the asks it answered are not, as a window keeps what it was asked last until a message says otherwise and
+        the ``resume`` of a seat that answered says nothing of an ask (a page that was reloaded after it answered used
+        to be asked again).
+        The seat gets its new socket under the lock in which a battle sends to it (``send_message``): what was sent before
         is among the frames it is given again, what comes after goes to the new socket; in between it used to be
         dropped, and the client came back to the state from before it left.  The battle may be over and off the server
         (``remove_game``) while the client was away: then there is no socket of a seat to put it into; it keeps its
@@ -349,9 +353,10 @@ class Server(QTcpServer):
                     self.game_clients[game_id][uid]= client_socket
                 wire = seat['wire']
                 after = seq if game == game_id else None
-                for number, cell in wire.since(after):
+                frame = self._resume_frame(seat)       # as of the last frame kept, under the lock: before anything is given again
+                for number, cell in wire.since(after, protocol.waited_for(frame)):
                     self._writing.emit(client_socket, cell)
-                self._writing.emit(client_socket, protocol.encode(self._resume_frame(seat)))
+                self._writing.emit(client_socket, protocol.encode(frame))
         else:
             # new client add into game.  Two clients that log in at the same moment used to
             # each find no game waiting and each make one, and then each waited for an
