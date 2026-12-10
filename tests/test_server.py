@@ -37,6 +37,14 @@ which sits on both:
   (it was away at the time): the thread of its connection raised KeyError, and the
   client waited for a state for ever.
 
+The online protocol is version 2 since batch 4g of the refactor (``net/protocol.py``,
+``docs/ONLINE_PROTOCOL.md``): frames of JSON, one a line, numbered for each seat and kept by the
+server, so that a client that comes back is given what it missed; an answer names the request it
+answers and any other is dropped (it was kept for the next ask until then: former PENDING_ISSUES 95); a
+login is seated where it is read (former PENDING_ISSUES 91); the password is printed nowhere
+(PENDING_ISSUES 73).  What the server does with the frames on a real line -- and what the session
+makes of a state that cannot be written -- is in ``tests/test_server_session.py``.
+
 No Redis and no event loop are needed: the server is given the few attributes these
 methods read, and a battle records its result itself.  The web client's own tests, with
 the real server and a stand-in for Redis, are in ``tests/test_web_server.py``.
@@ -65,7 +73,8 @@ from main.game import Game
 from main.server import DISCONNECT, END, READY, START, WAIT, Server
 from main.team_selection import TeamChoice
 import session.match as match
-from session import CANCELLED
+from net import protocol
+from session import CANCELLED, Outcome
 from tests.test_engine_mold_breaker import _Pin, _Pinned
 
 
@@ -111,9 +120,34 @@ def _wait_until(condition, timeout=20.0):
     return condition()
 
 
-def server_last(server):
-    """The last state of alice's seat as the server keeps it."""
-    return server.last_msg['alice']
+def last_frame(server, name='alice'):
+    """The last frame of ``name``'s seat as the server keeps it (the last a client that comes back is given)."""
+    return server.game_players[name]['wire'].last()
+
+
+def seat(uid, game_id, status, socket=None):
+    """A seat's record as the server keeps it (``game_players[name]``): what its seat was sent is kept in ``wire``."""
+    return {'uid': uid, 'game_id': game_id, 'status': status, 'wire': protocol.Outgoing(), 'socket': socket}
+
+
+def message(state, log='', **more):
+    """A message of the game to a seat, as ``Game.send_log`` and ``Game.update`` make it."""
+    return dict({'state': state, 'log': log, 'action_required': None}, **more)
+
+
+def events(number, state, log=''):
+    """The frame the server makes of such a message (a line of the log with the state), numbered by the seat."""
+    return protocol.encode({'type': 'events', 'log': log, 'state': state, 'seq': number})
+
+
+def _new_battle(server):
+    """What ``Server.create_game`` makes here: a battle that waits for its clients, without the engine."""
+    server.game_id += 1
+    battle = _Battle(WAIT, players=0)
+    battle.game_id = server.game_id
+    server.games[battle.game_id] = battle
+    server.game_clients[battle.game_id] = []
+    return battle
 
 
 class _Recording(object):
@@ -187,7 +221,7 @@ class _Line(object):
     """A client's socket as ``send_message`` needs it."""
 
     def __init__(self, connected=True):
-        self.connected, self.written = connected, []
+        self.connected, self.written, self.closed = connected, [], False
 
     def state(self):
         return QTcpSocket.ConnectedState if self.connected else QTcpSocket.UnconnectedState
@@ -197,6 +231,9 @@ class _Line(object):
 
     def flush(self):
         pass
+
+    def close(self):
+        self.closed, self.connected = True, False
 
 
 class _Socket(object):
@@ -215,12 +252,49 @@ class _Socket(object):
         pass
 
 
+class _Asked(object):
+    """What the server reads of a session's mailbox: whether a seat answered."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def answered(self, uid):
+        return uid in self._session.answers
+
+
+class _Session(object):
+    """What ``Server`` reads of a battle's session: the request a seat is asked for (``asks``), whether it answered
+    it (``answers``), and ``submit``, which takes an answer only when it names the seat's open request and the seat
+    did not answer it yet (the rule of ``Session.submit``) and notes what it took in ``battle.actions``."""
+
+    def __init__(self, battle):
+        self.battle, self.asks, self.answers, self.outcome = battle, {}, set(), None
+        self.mailbox = _Asked(self)
+
+    def request_of(self, uid):
+        return self.asks.get(uid)
+
+    def submit(self, uid, request, action):
+        if self.asks.get(uid) != request or uid in self.answers:
+            return False
+        self.answers.add(uid)
+        self.battle.actions.append((uid, request, action))
+        return True
+
+    def surrender(self, uid):
+        self.battle.surrendered.append(uid)
+
+    def cancel(self):
+        pass                                  # what it does to the battle has its own tests
+
+
 class _Battle(object):
     def __init__(self, status, players=2):
         self.status, self.removed = status, []
         self.actions, self.surrendered = [], []
         self.players = [SimpleNamespace(_team_configured=False) for _ in range(players)]
         self.game_id = None
+        self.session = _Session(self)         # what plays it once its second client is seated
 
     def get_player(self, uid):
         return self.players[uid]
@@ -235,8 +309,13 @@ class _Battle(object):
     def remove_player(self, uid):
         self.removed.append(uid)
 
-    def send_action(self, uid, action):
-        self.actions.append((uid, action))
+    def legal(self, uid):
+        """What ``engine.legality.legal`` answers, as a stand-in: nothing may be chosen, and why."""
+        return SimpleNamespace(
+            moves=tuple(SimpleNamespace(may=False, why='no move') for _ in range(4)), mega=False,
+            z=(False, False, False, False), struggle=False,
+            switch=SimpleNamespace(may=False, why='trapped'),
+            bench=tuple(SimpleNamespace(may=False, why='fainted') for _ in range(6)))
 
     def surrender(self, uid):
         self.surrendered.append(uid)
@@ -250,9 +329,9 @@ class _Incoming(object):
         self.hold(data)
 
     def hold(self, data):
-        """``data`` arrives, all of it in one read."""
+        """``data`` (text or bytes) arrives, all of it in one read."""
         if data:
-            self.batches.append(data.encode('utf-8'))
+            self.batches.append(data.encode('utf-8') if isinstance(data, str) else bytes(data))
 
     def bytesAvailable(self):
         return len(self.batches)
@@ -288,13 +367,14 @@ def _server_with(clients=(), names=(), battles=None, seats=None):
     server.clients = list(clients)
     server.client_key = dict((client, name) for client, name in zip(clients, names) if name)
     server.game_clients = {1: [client for client, name in zip(clients, names) if name]}
-    server.last_msg = {}
+    server._reading = {}
     server.games = battles if battles is not None else {}
     server.game_players = seats if seats is not None else {}
+    server.game_id = 1                     # the next battle the server makes is number 2 (``_new_battle``)
+    server.create_game = lambda: _new_battle(server)
     server.pending_team_wire = {}
     server.last_team_wire = {}
     server.online_users = []
-    server.removed_socket = []
     server.game_waiting = None
     server._waiting_lock = threading.Lock()
     server._seats_lock = threading.Lock()
@@ -316,73 +396,121 @@ class _NoThread(object):
 
 
 class LinesToEverybodyTests(unittest.TestCase):
-    """What the server's threads ask to have written (``send_message``, ``resend``): who gets
-    it, and what is kept to be given again; the writing itself is ``_write``, on the thread of
-    the event loop (``tests/test_web_server.py`` has the real server)."""
+    """What the server's threads ask to have written (``send_message``): who gets it, and what is kept to be given
+    again; the writing itself is ``_write``, on the thread of the event loop (``tests/test_web_server.py`` has the
+    real server).  A message of the game is made a frame of the online protocol, version 2 (``net/protocol.py``),
+    numbered and kept by the seat's ``Outgoing``."""
 
     def test_what_is_asked_for_is_written_by_the_event_loop_s_thread_alone(self):
-        alice = _Line()
-        server = _server_with([alice], ['alice'])
+        alice = _Client()
+        server = _server_with([alice], ['alice'], seats={'alice': seat(0, 1, READY, alice)})
         asked = []
         server._writing = SimpleNamespace(emit=lambda client, cell: asked.append((client, cell)))
         with patch('builtins.print'):                 # the server says what it sends
-            Server.send_message(server, "{'state': 1}", 1, 0)
-            server.last_msg['alice'] = b"{'state': 1}^"
-            Server.resend(server, alice)
-        self.assertEqual(asked, [(alice, b"{'state': 1}^"), (alice, b"{'state': 1}^")])
+            Server.send_message(server, message({'round': 1}), 1, 0)
+        self.assertEqual(asked, [(alice, events(1, {'round': 1}))])
         self.assertEqual(alice.written, [])            # nothing was written by whoever asked
-        Server._write(server, alice, b'later^')
+        # what a client that comes back is given again: the frames of its seat, numbered
+        self.assertEqual(server.game_players['alice']['wire'].since(0), [(1, events(1, {'round': 1}))])
+        Server._write(server, alice, b'later\n')
         alice.connected = False
-        Server._write(server, alice, b'too late^')
-        self.assertEqual(alice.written, [b'later^'])    # only while the client is connected
+        Server._write(server, alice, b'too late\n')
+        self.assertEqual(alice.written, [b'later\n'])    # only while the client is connected
 
-    def test_a_line_to_everybody_leaves_the_last_state_of_a_seat_alone(self):
-        newcomer, alice, gone, bob = _Line(), _Line(), _Line(connected=False), _Line()
-        server = _server_with([newcomer, alice, gone, bob], [None, 'alice', None, 'bob'])
+    def test_a_line_to_everybody_is_not_kept_for_a_seat_that_comes_back(self):
+        newcomer, alice, gone, bob = _Client(), _Client(), _Client(connected=False), _Client()
+        server = _server_with([newcomer, alice, gone, bob], [None, 'alice', None, 'bob'],
+                              seats={'alice': seat(0, 1, READY, alice)})
         with _quiet():
-            Server.send_message(server, "{'state': 1}", 1, 0)             # a state of alice's seat
-            Server.send_message(server, '~Server goes down in a minute')   # the operator's 发送 button
-        self.assertEqual(alice.written, [b"{'state': 1}^", b'~Server goes down in a minute^'])
-        self.assertEqual(bob.written, [b'~Server goes down in a minute^'])
+            Server.send_message(server, message({'round': 1}), 1, 0)             # a state of alice's seat
+            Server.send_message(server, 'Server goes down in a minute')           # the operator's 发送 button
+        kept, notice = events(1, {'round': 1}), protocol.encode(protocol.notice('Server goes down in a minute'))
+        self.assertEqual(alice.written, [kept, notice])
+        self.assertEqual(bob.written, [notice])
         self.assertEqual((newcomer.written, gone.written), ([], []))       # not logged in yet, no longer there
-        # what a client that comes back is given again (resend) is the state of its seat, not the line
-        self.assertEqual(server.last_msg, {'alice': b"{'state': 1}^"})
+        # what a client that comes back is given again is what its seat was sent, not the line that came for everybody
+        self.assertEqual(server.game_players['alice']['wire'].since(0), [(1, kept)])
+
+    def test_the_end_of_a_battle_whose_state_cannot_be_written_is_told_without_it(self):
+        """The NaN that ends a battle is in the state its end would carry: the end is told without a state (the
+        client locks its window on the last it had), so that the battle's thread, which ends the battle there, is
+        not stopped by an error (``tests/test_server_session.py`` has it on a real line)."""
+        alice = _Client()
+        battle, outcome = _Battle(END), Outcome('crash', None, None, 4, None, None)
+        battle.session.outcome = outcome
+        server = _server_with([alice], ['alice'], battles={1: battle}, seats={'alice': seat(0, 1, READY, alice)})
+        with _quiet():
+            Server.send_message(server, message({'round': 0}, 'Round 1'), 1, 0)
+            Server.send_message(server, message({'hp': float('nan')}, '', action_required=Signal.End), 1, 0)
+        self.assertEqual(alice.written, [events(1, {'round': 0}, 'Round 1'), protocol.encode({
+            'type': 'end', 'outcome': {'kind': 'crash', 'winner': None, 'loser': None, 'by': None}, 'seq': 2})])
+        self.assertEqual((last_frame(server).get('state'), server.game_players['alice']['wire'].last_state()),
+                         (None, {'round': 0}))
 
 
 class ComingBackTests(unittest.TestCase):
-    """A client that comes back to its battle is given the newest state of its seat again.
-    The state the battle sent in the moment between the client's login and its new socket
-    being put into the seat (``verify_client``) used to be dropped, and the client was given
-    the one from before."""
+    """A client that comes back to its battle is given what it missed -- the frames kept of what its seat was sent
+    after the one it dealt with last -- and then a ``resume`` that says where its seat stands; both under the lock in
+    which a battle sends to the seat.  The state the battle sent in the moment between the client's login and its new
+    socket being put into the seat (``verify_client``) used to be dropped, and the client came back to the state from
+    before."""
 
     def setUp(self):
         self.away = _Client(connected=False)              # the socket alice left on
-        self.server = _server_with([self.away, _Client()], ['alice', 'bob'], battles={1: _Battle(START)},
-                                   seats={'alice': {'uid': 0, 'game_id': 1, 'status': DISCONNECT},
-                                          'bob': {'uid': 1, 'game_id': 1, 'status': READY}})
+        self.bob = _Client()
+        self.server = _server_with([self.away, self.bob], ['alice', 'bob'], battles={1: _Battle(START)},
+                                   seats={'alice': seat(0, 1, DISCONNECT, self.away),
+                                          'bob': seat(1, 1, READY, self.bob)})
+        self.alice = self.server.game_players['alice']
 
-    def login_again(self, socket):
-        """The login line alice writes on ``socket``, read as the server reads it."""
+    def login_again(self, socket, seq=0, game=1):
+        """The login frame alice writes on ``socket`` -- naming battle ``game`` and the last frame she dealt with
+        (``seq``) --, read as the server reads it: she is seated in the step that reads it.  Her line before went (as
+        ``client_disconnected`` notes: she is off the list of who is online), so that the login is not turned away."""
+        if 'alice' in self.server.online_users:
+            self.server.online_users.remove('alice')
         self.server.get_redis_user = lambda name: {'pwd': 'kept'}
-        socket.hold('$alice$pw|TEAM|PRESET|1')
+        socket.hold(protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1', game, seq)))
         with patch('main.server.check_password_hash', lambda kept, given: True), _quiet():
             self.server.read_client(socket)
 
-    def test_it_is_the_newest_state_of_the_seat_that_the_client_comes_back_to(self):
+    def resume(self, number, state, ask=None, answered=False):
+        """The frame the server ends what alice is given again with when her stream stood at frame ``number``."""
+        return protocol.encode(protocol.resume(1, 0, number, ask, answered, state))
+
+    def test_it_comes_back_to_the_newest_state_of_its_seat(self):
         back = _Client()
         with _quiet():
-            Server.send_message(self.server, "{'round': 2}", 1, 0)           # while alice is away
-            self.login_again(back)                                           # the server reads her line
-            Server.send_message(self.server, "{'round': 2, 'ask': 'switch'}", 1, 0)   # the battle, just before
-            Server.verify_client(self.server, back)                          # the thread of her connection
-            Server.send_message(self.server, "{'round': 3}", 1, 0)           # from now on to her new socket
+            Server.send_message(self.server, message({'round': 2}), 1, 0)           # while alice is away
+            self.login_again(back, seq=1)                                           # dealt with before her line went
+            Server.send_message(self.server, message({'round': 3}), 1, 0)           # from now on to her new socket
         self.assertEqual(self.away.written, [])                              # nobody writes to a socket that is gone
-        self.assertEqual(back.written, [b"{'round': 2, 'ask': 'switch'}^", b"{'round': 3}^"])
-        self.assertEqual(server_last(self.server), b"{'round': 3}^")
+        self.assertEqual(back.written, [self.resume(1, {'round': 2}), events(2, {'round': 3})])
+        self.assertEqual(last_frame(self.server), {'type': 'events', 'log': '', 'state': {'round': 3}, 'seq': 2})
+        self.assertEqual((self.alice['status'], self.alice['socket'], self.server.game_clients),
+                         (READY, back, {1: [back, self.bob]}))
+
+    def test_it_is_given_what_it_missed_in_order_and_then_told_where_its_seat_stands(self):
+        back = _Client()
+        with _quiet():
+            Server.send_message(self.server, message({'round': 1}, 'Round 1'), 1, 0)
+            Server.send_message(self.server, message({'round': 2}, 'Pikachu used Thunderbolt!'), 1, 0)
+            self.login_again(back)                        # it dealt with nothing: all that was kept
+            Server.send_message(self.server, message({'round': 3}), 1, 0)
+        self.assertEqual(back.written, [events(1, {'round': 1}, 'Round 1'),
+                                        events(2, {'round': 2}, 'Pikachu used Thunderbolt!'),
+                                        self.resume(2, {'round': 2}), events(3, {'round': 3})])
+        another = _Client()
+        with _quiet():
+            self.login_again(another, seq=1, game=9)      # it names another battle: all that was kept
+        self.assertEqual(another.written, [events(1, {'round': 1}, 'Round 1'),
+                                           events(2, {'round': 2}, 'Pikachu used Thunderbolt!'),
+                                           events(3, {'round': 3}), self.resume(3, {'round': 3})])
 
     def test_a_state_sent_while_the_seat_is_handed_over_is_not_lost(self):
-        """Two threads: the battle's, held in the middle of looking the seat up, and the one
-        of the client's new connection, which puts her new socket into the seat meanwhile."""
+        """Two threads: the battle's, held in the middle of looking the seat up, and the one that reads the client's
+        new login, which puts her new socket into the seat meanwhile.  What the battle sent is among the frames she
+        is given again: she has the newest state, once."""
         back = _Client()
         inside, go = threading.Event(), threading.Event()
         held = []
@@ -398,100 +526,297 @@ class ComingBackTests(unittest.TestCase):
                     inside.set()
                     go.wait(10)
                 return dict.get(self, key, default)
-        sender = threading.Thread(target=Server.send_message, args=(self.server, "{'round': 3}", 1, 0),
+        sender = threading.Thread(target=Server.send_message, args=(self.server, message({'round': 3}), 1, 0),
                                   name='the battle')
         with _quiet():
-            Server.send_message(self.server, "{'round': 2}", 1, 0)           # while alice is away
+            Server.send_message(self.server, message({'round': 2}), 1, 0)           # while alice is away
             self.server.client_key = _Held(self.server.client_key)
             sender.start()
             self.assertTrue(inside.wait(10))
-            self.login_again(back)                                           # her name goes to her new socket
-            hers = threading.Thread(target=Server.verify_client, args=(self.server, back), name='her connection')
+            hers = threading.Thread(target=self.login_again, args=(back,), kwargs={'seq': 1},   # dealt with that one
+                                    name='her connection')
             hers.start()
             go.set()
             sender.join(20)
             hers.join(20)
         self.assertEqual(held, ['the battle'])                               # it was the battle's thread that was held
         self.assertFalse(sender.is_alive() or hers.is_alive())
-        self.assertEqual((self.away.written, back.written), ([], [b"{'round': 3}^"]))   # the newest state, once
+        # what the battle sent while she was coming back, once, and where her seat stands
+        self.assertEqual((self.away.written, back.written), ([], [events(2, {'round': 3}),
+                                                                 self.resume(2, {'round': 3})]))
+
+    def test_an_ask_that_is_open_for_the_seat_goes_into_the_resume(self):
+        """What the seat was asked last is in the ``resume`` while it is the request the session waits for (with
+        what the seat may hand in), and says whether the seat answered it; asked for nothing, or for another request
+        it was not told of yet: asked for nothing."""
+        back = _Client()
+        battle = self.server.games[1]
+        battle.session.asks[0] = 5
+        with _quiet():
+            Server.send_message(self.server, message({'round': 2}), 1, 0)
+            Server.send_message(self.server, message({'round': 2}, '', action_required=Signal.Switch_in_turn), 1, 0)
+            self.login_again(back, seq=2)                    # it was given the ask before its line went
+        legal = protocol.legal_json(battle.legal(0))
+        ask = {'id': 5, 'kind': 'switch', 'legal': legal}
+        self.assertEqual(back.written, [self.resume(2, {'round': 2}, ask)])
+        another = _Client()
+        battle.session.answers.add(0)                        # it answered since
+        with _quiet():
+            self.login_again(another, seq=2)
+        self.assertEqual(another.written, [self.resume(2, {'round': 2}, ask, answered=True)])
+        third = _Client()
+        battle.session.asks[0] = 6                           # asked for something else since, and not told yet
+        with _quiet():
+            self.login_again(third, seq=2)
+        self.assertEqual(third.written, [self.resume(2, {'round': 2}, answered=True)])
+
+    def test_how_the_battle_ended_is_sent_when_the_end_did_not_know_it(self):
+        """The seat is told that the battle is over before the session wound it up (``outcome`` not known then); when
+        the session has the outcome, an ``end`` frame naming it follows -- unless the one before does already."""
+        with _quiet():
+            Server.send_message(self.server, message({'loser': 'alice'}, '', action_required=Signal.End), 1, 1)
+            Server.send_message(self.server, message({'loser': 'alice'}, '', action_required=Signal.End), 1, 0)
+            Server._outcome_told(self.server, 1, 1, Outcome('surrender', 0, 1, 9, 1, None))
+            Server._outcome_told(self.server, 1, 1, Outcome('surrender', 0, 1, 9, 1, None))     # said already
+            Server._outcome_told(self.server, 1, 0, Outcome('surrender', 0, 1, 9, 1, None))     # alice is away
+        self.assertEqual(self.bob.written, [
+            protocol.encode({'type': 'end', 'state': {'loser': 'alice'}, 'outcome': None, 'seq': 1}),
+            protocol.encode({'type': 'end', 'outcome': {'kind': 'surrender', 'winner': 0, 'loser': 1, 'by': 1},
+                             'seq': 2})])
+        self.assertEqual((self.away.written, self.alice['wire'].seq), ([], 2))   # kept: a client that comes back is told how it ended
 
     def test_one_that_comes_back_after_its_battle_is_over_and_gone(self):
-        """The battle ended and was taken off the server (``remove_game``) while the client
-        was away.  It is given the end of its battle again, keeps its seat (a rematch is how
-        it goes on, as for a client that stayed), and is put in a new battle when it asks.
-        ``verify_client`` used to raise KeyError in the thread of the connection."""
+        """The battle ended and was taken off the server (``remove_game``) while the client was away.  It is given the
+        end of its battle again, keeps its seat (a rematch is how it goes on, as for a client that stayed), and is put
+        in a new battle when it asks.  ``verify_client`` used to raise KeyError in the thread of the connection."""
         back = _Client()
         server = self.server
-        ended = b"{'state': {'loser': 'bob'}, 'action_required': 3}^"      # what its seat was told last
-        server.games, server.game_clients, server.game_id = {}, {}, 1     # the battle is over and gone
-        server.last_msg['alice'] = ended
-
-        def create_game():                     # the server's, without the engine and its thread
-            server.game_id += 1
-            battle = _Battle(WAIT, players=0)
-            battle.game_id = server.game_id
-            server.games[battle.game_id] = battle
-            server.game_clients[battle.game_id] = []
-            return battle
-        server.create_game = create_game
+        ended = protocol.encode({'type': 'end', 'state': {'loser': 'bob'}, 'outcome': None, 'seq': 1})   # told last
         with _quiet():
-            self.login_again(back)
-            Server.verify_client(server, back)                # used to raise KeyError: the battle is gone
-            self.assertEqual(back.written, [ended])           # it is told that its battle is over
-            self.assertEqual(server.game_players['alice']['status'], READY)
-            back.hold('__REMATCH__|TEAM|PRESET|1')            # and a rematch is not ignored
+            Server.send_message(server, message({'loser': 'bob'}, '', action_required=Signal.End), 1, 0)
+        server.games, server.game_clients = {}, {}        # the battle is over and gone
+        with _quiet():
+            self.login_again(back)                         # seated where the login is read
+            self.assertEqual(back.written, [ended, self.resume(1, {'loser': 'bob'})])   # it is told that its battle is over
+            self.assertEqual(self.alice['status'], READY)
+            back.hold(protocol.encode({'type': 'rematch', 'game': 1, 'team': 'PRESET|1'}))   # and a rematch is not ignored
             server.read_client(back)
-        self.assertEqual(server.game_players, {'bob': {'uid': 1, 'game_id': 1, 'status': READY},     # as it was
-                                               'alice': {'uid': 0, 'game_id': 2, 'status': READY}})
+        self.assertEqual([(one['uid'], one['game_id'], one['status']) for one in server.game_players.values()],
+                         [(1, 1, READY), (0, 2, READY)])                  # bob as it was; alice in a new battle
         self.assertEqual((server.game_waiting.game_id, server.game_clients), (2, {2: [back]}))
+        self.assertEqual(back.written[-1], protocol.encode(protocol.hello(2, 0)))
 
     def test_a_battle_the_server_lists_no_more(self):
         """Stopping the server while the thread of a battle is still sending, or a battle that is over
         and gone: there is nobody to send to.  The thread used to raise KeyError."""
-        alice = _Line()
-        server = _server_with([alice], ['alice'])
+        alice = _Client()
+        server = _server_with([alice], ['alice'], seats={'alice': seat(0, 1, READY, alice)})
         with _quiet():
-            Server.send_message(server, "{'round': 2}", 1, 0)
+            Server.send_message(server, message({'round': 2}), 1, 0)
             server.games, server.game_clients = {}, {}        # what flush_server leaves meanwhile
-            Server.send_message(server, "{'round': 3}", 1, 0)
-        self.assertEqual(alice.written, [b"{'round': 2}^"])
+            Server.send_message(server, message({'round': 3}), 1, 0)
+        self.assertEqual(alice.written, [events(1, {'round': 2})])
 
-
-class MessagesOfAClientTests(unittest.TestCase):
-    """The messages of a client, one at a time, whatever the socket handed over together."""
-
-    def test_what_arrives_together_is_read_one_message_at_a_time(self):
-        split = Server.split_messages
-        move = "{'type': 0, 'item': 3}"
-        self.assertEqual(split(move), [move])
-        self.assertEqual(split('__SURRENDER__'), ['__SURRENDER__'])
-        self.assertEqual(split(' __REMATCH__|TEAM|PRESET|7 '), ['__REMATCH__|TEAM|PRESET|7'])
-        # an action and a surrender sent one after the other: two messages, read as two
-        self.assertEqual(split(move + '__SURRENDER__'), [move, '__SURRENDER__'])
-        self.assertEqual(split(move + ' ' + move), [move, move])
-        wire = '__REMATCH__|TEAM|TEXT|' + 'cGVrYS8v' * 40
-        self.assertEqual(split(wire + move + '__SURRENDER____REMATCH__'),
-                         [wire, move, '__SURRENDER__', '__REMATCH__'])
-        self.assertEqual(split('__REMATCH__' + move), ['__REMATCH__', move])
-        for odd in ('nonsense', "{'type': 'a', 'item': 1}", "{'type': 1.5, 'item': 0}__SURRENDER__"):
-            self.assertEqual(split(odd), [odd])        # not an action as the clients write them: as before
-        self.assertEqual(split(''), [])
-
-    def test_a_message_that_cannot_be_read_is_said_not_raised(self):
-        battle = _Battle(START)
-        incoming = _Incoming("{'type': 0, 'item': 0}__SURRENDER__")     # sent one after the other
-        server = _server_with([incoming], ['alice'], battles={1: battle},
-                              seats={'alice': {'uid': 0, 'game_id': 1, 'status': READY}})
+    def test_a_state_that_cannot_be_written_raises_and_nothing_of_it_is_kept(self):
+        """A NaN in the state: the error is raised where the frame is made, and the frame is neither numbered nor
+        kept nor sent -- the session that is told it ends the battle as a crash (``tests/test_server_session.py``)."""
+        alice = _Client()
+        server = _server_with([alice], ['alice'], seats={'alice': seat(0, 1, READY, alice)})
         with _quiet():
-            server.read_client(incoming)                # used to raise SyntaxError: read as one message
-            for odd in ('nonsense', "{'type': 0, 'item': "):
-                incoming.hold(odd)                      # used to raise out of the slot of readyRead,
-                server.read_client(incoming)            # which ends the process (PyQt5)
-        self.assertEqual(battle.actions, [(0, {'type': 0, 'item': 0})])   # the move was made
+            Server.send_message(server, message({'round': 1}), 1, 0)
+            with self.assertRaises(ValueError):
+                Server.send_message(server, message({'hp': float('nan')}), 1, 0)
+            Server.send_message(server, message({'round': 2}), 1, 0)
+        self.assertEqual(alice.written, [events(1, {'round': 1}), events(2, {'round': 2})])
+
+
+class WhatAClientWritesTests(unittest.TestCase):
+    """The frames of a client that is logged in, one at a time whatever the socket handed over together; nothing a
+    client says is taken on trust -- the battle it names, the request an answer names, what it hands in
+    (``docs/plans/STAGE4_SESSION.md``, 4g)."""
+
+    ANSWER = {'type': 'answer', 'game': 1, 'request': 8, 'action': {'type': 0, 'item': 0}}
+
+    def seated(self):
+        """A server with alice on seat 0 of battle 1 (a stand-in that is on): ``(server, her socket, the battle)``."""
+        socket = _Client()
+        battle = _Battle(START)
+        server = _server_with([socket], ['alice'], battles={1: battle}, seats={'alice': seat(0, 1, READY, socket)})
+        return server, socket, battle
+
+    def send(self, server, socket, *frames):
+        """The client writes the ``frames``, all of them in one read."""
+        if frames:
+            socket.hold(b''.join(protocol.encode(frame) for frame in frames))
+            with _quiet():
+                server.read_client(socket)
+
+    def test_what_arrives_together_is_dealt_with_one_frame_at_a_time(self):
+        """An action and a surrender sent one after the other arrive as one read: two frames, dealt with as two
+        (they were read as one message, which raised out of the slot of ``readyRead`` and ended the server)."""
+        server, socket, battle = self.seated()
+        battle.session.asks[0] = 7
+        self.send(server, socket, dict(self.ANSWER, request=7), {'type': 'surrender', 'game': 1})
+        self.assertEqual(battle.actions, [(0, 7, {'type': 0, 'item': 0})])   # the move was made
         self.assertEqual(battle.surrendered, [0])                         # and then given up
-        self.assertEqual(server.said[:2], ["Client: {'type': 0, 'item': 0}", 'Client: __SURRENDER__ uid=0'])
-        self.assertEqual(len(server.said), 4)
-        self.assertTrue(all(line.startswith('Client: could not read ') for line in server.said[2:]), server.said)
+        self.assertEqual(server.said, ["Client: {'type': 0, 'item': 0}", 'Client: __SURRENDER__ uid=0'])
+
+    def test_a_line_that_is_no_frame_is_said_not_raised(self):
+        server, socket, battle = self.seated()
+        for odd in ('nonsense', "{'type': 0, 'item: "):            # used to raise out of the slot of readyRead,
+            socket.hold(odd + '\n')                                # which ends the process (PyQt5)
+            with _quiet():
+                server.read_client(socket)
+        self.assertEqual((battle.actions, battle.surrendered), ([], []))
+        self.assertEqual(len(server.said), 2)
+        self.assertTrue(all(line.startswith('Client: could not read ') for line in server.said), server.said)
+
+    def test_an_answer_is_taken_only_when_it_names_the_open_request_and_is_the_first(self):
+        server, socket, battle = self.seated()
+        battle.session.asks[0] = 8
+        answer = self.ANSWER
+        self.send(server, socket, dict(answer, request=7))          # the request before: dropped, and said so
+        self.assertEqual(server.said, ["Client: an answer to request 7 was dropped (seat 0 is not asked for it)",
+                                       "Client: {'type': 0, 'item': 0}"])
+        del server.said[:]
+        self.send(server, socket, dict(answer, game=2), dict(answer, request=1.5),
+                  dict(answer, action={'type': 9, 'item': 0}), dict(answer, action={'type': 0}),
+                  dict(answer, action=[0, 0]), {'type': 'answer', 'game': 1})       # not as an answer is written
+        self.assertEqual(battle.actions, [])
+        self.assertEqual(len(server.said), 6)                      # said on the console, each one
+        self.assertTrue(all(line.startswith('Client: could not read an answer') for line in server.said), server.said)
+        del server.said[:]
+        self.send(server, socket, answer)                         # the request the seat is asked for, the first
+        self.send(server, socket, answer)                         # answer to it: taken.  A second one: dropped (it
+        self.assertEqual(battle.actions, [(0, 8, {'type': 0, 'item': 0})])   # was kept for the next ask until protocol
+        self.assertEqual(server.said, ["Client: {'type': 0, 'item': 0}",                              # v2: former PENDING_ISSUES 95)
+                                       'Client: an answer to request 8 was dropped (seat 0 is not asked for it)',
+                                       "Client: {'type': 0, 'item': 0}"])
+
+    def test_an_answer_before_the_battle_has_a_session_is_dropped(self):
+        socket = _Client()
+        battle = _Battle(WAIT)                                   # alone in a battle that waits for its second client
+        server = _server_with([socket], ['alice'], battles={1: battle}, seats={'alice': seat(0, 1, READY, socket)})
+        battle.session = None
+        self.send(server, socket, self.ANSWER)
+        self.assertEqual(battle.actions, [])
+
+    def test_a_surrender_names_the_battle(self):
+        server, socket, battle = self.seated()
+        self.send(server, socket, {'type': 'surrender', 'game': 2}, {'type': 'surrender'},
+                 {'type': 'surrender', 'game': 'one'})
+        self.assertEqual(battle.surrendered, [])
+        self.assertTrue(all(line.startswith('Client: could not read a surrender') for line in server.said))
+        self.send(server, socket, {'type': 'surrender', 'game': 1})
+        self.assertEqual((battle.surrendered, server.said[-1]), ([0], 'Client: __SURRENDER__ uid=0'))
+
+    def test_what_only_a_server_sends_and_a_login_on_a_line_that_is_logged_in(self):
+        server, socket, battle = self.seated()
+        self.send(server, socket, {'type': 'events', 'seq': 1, 'log': 'x', 'state': {}},
+                 protocol.login(protocol.VERSION, 'mallory', 'x', 'RANDOM'))
+        self.assertEqual((server.client_key[socket], list(server.game_players), server.said),
+                         ('alice', ['alice'],
+                          ["Client: could not read a frame only a server sends ('events')"]))
+
+
+class TheLoginFrameTests(unittest.TestCase):
+    """The first frame of a connection is the login, or the line is turned away with a sentence; the password is in
+    no print; a frame longer than the protocol allows closes the line."""
+
+    SECRET = 'a-password-nobody-is-to-see'
+
+    def stranger(self):
+        """A server and a socket that said nothing yet: a new name makes an account, whatever the password."""
+        socket = _Client()
+        server = _server_with([socket], [])
+        server.game_id = 0
+        server.get_redis_user = lambda name: None
+        server.create_redis_user = lambda user, password: None
+        return server, socket
+
+    def turned_away(self, server, socket, data):
+        """The client writes ``data`` and the server reads it."""
+        socket.hold(data)
+        with _quiet():
+            server.read_client(socket)
+
+    def test_a_client_of_the_protocol_before_this_one_is_turned_away_with_a_sentence(self):
+        """Declared difference 1: it cannot read a frame, so it is given the line that protocol turned a client away
+        with (``~`` and a sentence, no end of line), which its window shows as it is."""
+        server, socket = self.stranger()
+        server.get_redis_user = lambda name: self.fail('a client of the old protocol was logged in')
+        self.turned_away(server, socket, b'$alice$pw|TEAM|PRESET|1')
+        self.assertEqual(socket.written, [protocol.old_client_line('version')])
+        self.assertEqual(socket.written[0], b'~This server speaks the online protocol version 2: update your client')
+        self.assertTrue(socket.closed)
+        self.assertEqual((server.client_key, server.game_players), ({}, {}))
+
+    def test_a_login_frame_of_another_version_is_refused_and_the_line_closed(self):
+        for version in (1, 3, 0):
+            server, socket = self.stranger()
+            server.get_redis_user = lambda name: self.fail('a login of another version was looked up')
+            self.turned_away(server, socket, protocol.encode(protocol.login(version, 'alice', 'pw', 'PRESET|1')))
+            self.assertEqual(socket.written, [protocol.encode(protocol.refused('version'))])
+            self.assertIn('version 2', socket.written[0].decode('utf-8'))
+            self.assertTrue(socket.closed)
+            self.assertEqual((server.client_key, server.game_players), ({}, {}))
+
+    def test_a_first_line_that_is_no_login_frame(self):
+        answer = {'type': 'answer', 'game': 1, 'request': 1, 'action': {'type': 0, 'item': 0}}
+        for data in (b'nonsense\n', protocol.encode(answer), protocol.encode({'type': 'login', 'version': 2,
+                                                                             'user': 'alice'}), b'\xff\xfe\n'):
+            server, socket = self.stranger()
+            self.turned_away(server, socket, data)
+            self.assertEqual(socket.written, [protocol.encode(protocol.refused('login'))], data)
+            self.assertTrue(socket.closed, data)
+            self.assertEqual(server.game_players, {})
+
+    def test_a_login_is_seated_where_it_is_read(self):
+        """No thread of a connection waits for the login frame: there was one per connection, and it gave up after
+        three seconds -- a login that came later was registered and never seated (former PENDING_ISSUES 91)."""
+        server, socket = self.stranger()
+        with patch('main.server.Thread', _NoThread), _quiet():
+            server.read_client(socket)                          # the connection said nothing yet
+            self.assertEqual((server.client_key, socket.written), ({}, []))
+            socket.hold(protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1')))
+            server.read_client(socket)
+        self.assertEqual(server.client_key, {socket: 'alice'})
+        self.assertEqual(socket.written, [protocol.encode(protocol.hello(1, 0))])
+        self.assertEqual([(one['uid'], one['game_id'], one['status']) for one in server.game_players.values()],
+                         [(0, 1, READY)])
+
+    def test_the_password_is_in_no_print(self):
+        """Declared difference 4 (PENDING_ISSUES 73): the server said the name and the password of who logged in."""
+        server, socket = self.stranger()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            socket.hold(protocol.encode(protocol.login(protocol.VERSION, 'alice', self.SECRET, 'PRESET|1')))
+            server.read_client(socket)
+        said = printed.getvalue()
+        self.assertIn('alice', said)                             # the name is said, as before
+        self.assertNotIn(self.SECRET, said)                      # the password is not
+        self.assertNotIn(self.SECRET, ' '.join(server.said))
+        self.assertEqual(server.client_key, {socket: 'alice'})   # and it was logged in all the same
+
+    def test_a_name_that_is_online_and_a_wrong_password_are_turned_away_as_before(self):
+        for online, right, reason in ((['alice'], True, 'name'), ([], False, 'password')):
+            server, socket = self.stranger()
+            server.get_redis_user = lambda name: {'pwd': 'kept'}
+            server.online_users = list(online)
+            with patch('main.server.check_password_hash', lambda kept, given: right):
+                self.turned_away(server, socket,
+                                 protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1')))
+            self.assertEqual(socket.written, [protocol.encode(protocol.refused(reason, 'alice'))])
+            self.assertTrue(socket.closed)
+            self.assertEqual((server.client_key, server.game_players, server.online_users), ({}, {}, online))
+
+    def test_a_frame_longer_than_the_protocol_allows_closes_the_line(self):
+        """Declared in the plan: a frame over ``MAX_CLIENT_FRAME`` is not waited for to its end: the line is closed."""
+        server, socket = self.stranger()
+        self.turned_away(server, socket, b'{"type": "answer", "pad": "' + b'x' * protocol.MAX_CLIENT_FRAME)
+        self.assertTrue(socket.closed)
+        self.assertEqual((server.client_key, server.game_players), ({}, {}))   # nothing of it was dealt with
+        self.assertEqual(server.said, ['Client: a frame longer than %d bytes: closed' % protocol.MAX_CLIENT_FRAME])
 
 
 class StoppingTheServerTests(unittest.TestCase):

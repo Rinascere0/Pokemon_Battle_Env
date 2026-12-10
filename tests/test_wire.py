@@ -282,6 +282,22 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('  one seat 0 [messages] [2][1].type: the wire has 3, the ui record 0', said)     # the leaf
         self.assertIn('2 samples, 1 same, 1 differ', said)
+        # a record made through the second version of the online protocol says so (``protocol``): there the client
+        # that had answered logs in again and is told to wait -- not the message the ui record has
+        anew = [asked[0], asked[1], ['sent', {'type': 0, 'item': 0}], ['offline'], ['login', {'user': 'Satoshi'}],
+                ['msg', {'log': '', 'action_required': None, 'state': {'round': 0}}], asked[4]]
+        wire = self.write('anew.jsonl.gz', samples=again, lines=[(0, [anew, plain]), (1, [plain] * 2)], protocol=2)
+        code, said = run_tool('compare', wire, ui)
+        self.assertEqual((code, said.splitlines()[1]), (0, '  one seat 0: the ui record ends with what the client is '
+            'given again; the server gave a message (action_required null) -- told to wait, not the ask it had '
+            'answered again --, and then 1 more'), said)
+        back = [asked[0], asked[1], ['offline'], ['login', {'user': 'Satoshi'}], asked[3], asked[4]]
+        again[0]['again'] = {'seat': 0, 'after': 'asked'}
+        wire = self.write('anew-asked.jsonl.gz', samples=again, lines=[(0, [back, plain]), (1, [plain] * 2)], protocol=2)
+        ui_asked = self.write_ui('ui-asked.jsonl.gz', again, [(0, [asked[:4], plain]), (1, [plain] * 2)])
+        code, said = run_tool('compare', wire, ui_asked)                 # it had not answered: its ask first, as before
+        self.assertEqual((code, said.splitlines()[1]), (0, '  one seat 0: the ui record ends with what the client is '
+            'given again; the server gave the same message again, and then 1 more'), said)
         # a record of pve: only the page's stream is next to the ui record's; the computer's seat is told no asks
         pve = self.write('pve-wire.jsonl.gz', kind='pve', samples=again, lines=[(0, [plain] * 2), (1, [plain] * 2)])
         code, said = run_tool('compare', pve, ui)
@@ -291,6 +307,60 @@ class RecordTests(unittest.TestCase):
                       "the 2 asks the ui record's seat is sent", said)
         self.assertIn("  two seat 0 (the computer's) is not compared: the game sends it the lines of the log and none of "
                       "the 0 asks the ui record's seat is sent", said)
+
+    def test_an_old_record_of_a_client_that_missed_messages(self):
+        """``verify``'s rule for a record of the protocol before when the game played on while the client was away:
+        the server before gave its next ask again and the messages before it were lost; now they are given again, and
+        nothing else may differ.  No server here: the play without a return is put in place of ``record``.  (The
+        other shape, the game having waited: ``ServersTests.test_a_record_of_the_protocol_before_is_verified_with_what_
+        batch_4g_declared``.)"""
+        rest = [('Satoshi used Sucker Punch!', None), ('Round 3', None), ('', MOVE), ('', END)]
+
+        def seat(comes_back, after, first='Round 2'):
+            """A seat's stream: ``first`` (a line), its third ask, its answer; with ``comes_back`` its line goes and
+            it logs in again; then the messages ``after``, each ``(log, action_required)`` of ``rest``.  Every message
+            has a state of its own, and the same message has the same state in every stream: its place in the play."""
+            stream = W.Stream()
+
+            def msg(number, log, required):
+                stream.msg({'state': {'said': number}, 'log': log, 'action_required': required})
+
+            stream.note('login', {'user': 'BJK', 'team': 'PRESET|8'})
+            msg(1, first, None)
+            msg(2, '', MOVE)
+            stream.note('sent', {'type': 0, 'item': 0})
+            if comes_back:
+                stream.note('offline')
+                stream.note('login', {'user': 'BJK', 'team': 'PRESET|8'})
+            for log, required in after:
+                msg(3 + rest.index((log, required)), log, required)
+            return stream.events
+
+        other, sample = seat(False, rest), {'name': 'missed', 'again': {'seat': 0, 'after': 'answered'}}
+        args = SimpleNamespace(timeout=1.0, stall=1.0, log='')
+
+        def rule(old, new, without=None):
+            """``(bad, notes)`` of the rule for the record ``[old, other]`` played as ``[new, other]``, the play
+            without a return being ``without`` (the seat's whole stream, nobody going away)."""
+            plain = [(0, {'streams': [seat(False, rest) if without is None else without, other]})]
+            with patch.object(W, 'record', lambda *a, **k: plain):
+                return W._declared_of_4g(sample, [], {'streams': [old, other]}, {'streams': [new, other]}, args)
+
+        old, new = seat(True, rest[2:]), seat(True, rest)
+        self.assertEqual(rule(old, new), ([], ['missed seat 0: the difference batch 4g declared -- after its login '
+            'the client is given the 2 message(s) it missed before the ask the protocol before gave again, and from '
+            'there it is what the seat is sent when nobody goes away']))
+        refused = 'not the difference batch 4g declared'
+        self.assertIn(refused, rule(old, seat(True, rest[1:]))[0][0])         # a message it missed is not given
+        self.assertIn(refused, rule(seat(True, rest), new)[0][0])             # the old record holds more than that one
+        another_ask = copy.deepcopy(old)
+        another_ask[6][1]['state'] = {'said': 9}                             # the ask the protocol before gave again
+        self.assertIn(refused, rule(another_ask, new)[0][0])                  # is not the one the game asked
+        self.assertIn(refused, rule(seat(False, rest), new)[0][0])            # no line going, no login again
+        self.assertIn('up to the place its line went', rule(old, new, seat(False, rest, first='Round 1'))[0][0])
+        not_the_same = copy.deepcopy(new)
+        not_the_same[1][1]['log'] = 'another line'                           # not what it was sent before its line went
+        self.assertIn('the same up to the login again', rule(old, not_the_same)[0][0])
 
 
 class ScriptTests(unittest.TestCase):
@@ -454,7 +524,8 @@ class ServersTests(unittest.TestCase):
 
     def test_a_client_that_had_answered_and_the_other_seat_had_not(self):
         """The seat that loses its line had answered; the other seat's answer of that pause comes after it in the
-        record, so the game waits for that seat: the client that comes back is given the ask it answered again,
+        record, so the game waits for that seat.  The client that comes back is told to wait -- not given the ask
+        it answered again, as the server before the online protocol's second version did (former PENDING_ISSUES 95) --,
         and answers nothing twice."""
         seat0, seat1 = self.online([1, 3], {'seat': 0, 'after': 'answered'})
         i = seat0.index(['offline'])
@@ -462,12 +533,73 @@ class ServersTests(unittest.TestCase):
         self.assertEqual(seat0[i - 2][1]['action_required'], MOVE)           # its third ask, round 2
         full = messages(seat0)
         n = sum(1 for event in seat0[:i] if event[0] == 'msg')
-        self.assertEqual((full[n - 1]['action_required'], full[n]), (MOVE, full[n - 1]))   # the same ask, again
+        self.assertEqual(seat0[i + 2][1]['state'], E.SAME)                   # with the state of that ask, again
+        self.assertEqual((full[n - 1]['action_required'], full[n]['action_required']), (MOVE, None))   # told to wait
+        self.assertEqual((seat0[i + 3][0], seat0[i + 3][1]['action_required']), ('msg', None))       # the game plays on
         self.assertEqual([msg['action_required'] for msg in full[n + 1:] if msg['action_required'] in ASKS], [MOVE])
         sent = [event[1] for event in seat0 if event[0] == 'sent']
         self.assertEqual((len(sent), sent[0]), (4, {'type': 3, 'item': 0}))  # the lead, rounds 1 to 3: once each
         self.assertEqual((full[-1]['action_required'], full[-1]['state']['loser']), (END, 'BJK'))
         self.assertNotIn(['offline'], seat1)
+
+    def test_a_record_of_the_protocol_before_is_verified_with_what_batch_4g_declared(self):
+        """A record made through the online protocol before the second version (its manifest names no protocol) is
+        played again through the second: all the same but for what batch 4g declared for a client that comes back
+        after it answered.  Here the other seat's answer is held, so the game waited: such a record holds, after
+        the login, the ask the client had answered again (the server before gave the seat's last message again) and
+        then what the game sent on.  Now the client is told to wait and is sent what the seat is sent when nobody
+        goes away.  Nothing else is allowed there, and a record of the second version is allowed nothing.  (The
+        other shape, the game having played on: ``RecordTests.test_an_old_record_of_a_client_that_missed_messages``.)"""
+        sample, plans = short([1, 3], {'seat': 0, 'after': 'answered'})
+        jobs = [plans[0][0]]
+        new = quiet(W._online, sample, plans, self.LIMIT, self.STALL)
+        plain = quiet(W._online, dict(sample, again=None), plans, self.LIMIT, self.STALL)
+        seat, full, played = new[0], E.full_stream(new[0]), E.full_stream(plain[0])
+        gone = seat.index(['offline'])
+        self.assertEqual([event[0] for event in seat[gone:gone + 4]], ['offline', 'login', 'msg', 'msg'])
+        self.assertEqual((seat[gone - 1][0], seat[gone - 2][1]['action_required'], seat[gone + 2][1]['action_required'],
+                          played[gone][1]['log'] == seat[gone + 3][1]['log']),
+                         ('sent', MOVE, None, True))       # it had answered; told to wait; then what it would have had
+        old = full[:gone + 2] + [full[gone - 2]] + played[gone:]      # the ask again, then the game's messages
+        head = {'format': W.FORMAT, 'version': E.VERSION, 'kind': 'online', 'animate': False, 'jobs': jobs,
+                'samples': [sample], 'commit': '0' * 40}
+        path = os.path.join(ServersTests.tmp, 'protocol-before.jsonl.gz')
+        E.write_record(path, head, [(0, {'streams': [old, new[1]]})])
+        code, said = run_tool('verify', path, '--stall', '20')
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said.splitlines()[0], r'^protocol-before\.jsonl\.gz: 1 samples, 0 same, 1 the same but for '
+                                                r'the difference batch 4g declared, 0 differ  \(the game server, '
+                                                r'[0-9a-f]{7}, protocol 1, \d+s\)$')
+        self.assertIn('  short seat 0: the difference batch 4g declared -- after its login the client is told to wait, '
+                      'not given the ask it answered again, and from there it is what the seat is sent when nobody '
+                      'goes away', said)
+        # the rule itself, on what was played: exactly the difference, and nothing more (the play without a return
+        # is the one made above, put in place of ``record``)
+        args, plain_record = SimpleNamespace(timeout=self.LIMIT, stall=self.STALL, log=''), [(0, {'streams': plain})]
+
+        def bad(recorded, through=None):
+            """``bad`` of the rule for the record ``[seat 0, seat 1]`` (through the second version: ``through``)."""
+            with patch.object(W, 'record', lambda *a, **k: plain_record):
+                return W._declared_of_4g(sample, jobs, {'streams': recorded},
+                                         {'streams': new if through is None else through}, args)[0]
+
+        refused = 'not the difference batch 4g declared'
+        self.assertEqual(bad([old, new[1]]), [])                             # it is met (the note is told besides)
+        self.assertTrue(bad([old, new[1][:-1]])[0].startswith('seat 1 [messages]'))     # the other seat differs
+        asked = full[:gone + 2] + [full[gone - 2]] + full[gone + 3:]       # given the ask again, as before
+        self.assertIn(refused, bad([old, new[1]], [asked, new[1]])[0])     # (not declared: the ask is had again)
+        shorter = full[:gone + 3] + full[gone + 4:]                         # a message of the play without a return
+        self.assertIn(refused, bad([old, new[1]], [shorter, new[1]])[0])   # is not sent
+        other_line = copy.deepcopy(old)
+        next(event for event in other_line[gone + 3:] if event[0] == 'msg')[1]['log'] = 'another line of the battle'
+        self.assertIn(refused, bad([other_line, new[1]])[0])                # the old record's tail is not as it was made
+        whole = full[:gone + 2] + full[gone + 3:]                           # the old record holding the play whole
+        self.assertIn(refused, bad([whole, new[1]])[0])
+        # a record of the second version is held to everything
+        E.write_record(os.path.join(ServersTests.tmp, 'second.jsonl.gz'), dict(head, protocol=2),
+                       [(0, {'streams': [old, new[1]]})])
+        code, said = run_tool('verify', os.path.join(ServersTests.tmp, 'second.jsonl.gz'), '--stall', '20')
+        self.assertEqual((code, '1 samples, 0 same, 1 differ' in said), (1, True), said)
 
     def test_the_record_and_its_verification_through_the_game_server(self):
         out = os.path.join(ServersTests.tmp, 'online.jsonl.gz')
@@ -478,6 +610,9 @@ class ServersTests(unittest.TestCase):
         self.assertEqual((head['kind'], head['animate'], len(samples)), ('online', False, 1))
         self.assertEqual((head['samples'][samples[0][0]]['name'], len(head['samples'])), ('surrender', 9))
         self.assertTrue(all(key in head for key in ('commit', 'jobs', 'tool_wire', 'python')))
+        self.assertEqual(head['protocol'], 2)                                # the protocol its clients spoke
+        written = samples[0][1]['bytes']                                     # what the server wrote each seat is kept
+        self.assertEqual((len(written), [type(n) for n in written], all(n > 0 for n in written)), (2, [int] * 2, True))
         self.assertEqual(run_tool('online', out, '--only', 'surrender')[0], 2)       # never overwritten
         code, said = run_tool('online', os.path.join(ServersTests.tmp, 'none.jsonl.gz'), '--only', 'nobody')
         self.assertEqual((code, 'no sample is called nobody' in said), (2, True), said)
@@ -486,7 +621,10 @@ class ServersTests(unittest.TestCase):
         self.assertEqual(code, 0, said)
         lines = said.splitlines()
         self.assertRegex(lines[0], r'^online\.jsonl\.gz: 1 samples, 1 same, 0 differ  \(the game server, '
-                                                r'[0-9a-f]{7}, \d+s\)$')     # the tool's own line comes first
+                                                r'[0-9a-f]{7}, protocol 2, \d+s\)$')     # the tool's own line comes first
+        self.assertRegex(next(line for line in lines if re.match(r'^  surrender\s+;  the server wrote', line)),
+                         r'^  surrender\s+;  the server wrote [\d,]+ and [\d,]+ bytes '
+                         r'\(the protocol before: [\d,]+ and [\d,]+\)$')
         streams = samples[0][1]['streams']
         told = '  surrender'.ljust(22) + ' 1 game(s), %d and %d messages, %d and %d events, ' % (
             sum(1 for event in streams[0] if event[0] == 'msg'), sum(1 for event in streams[1] if event[0] == 'msg'),

@@ -53,7 +53,6 @@ class UI_Player(Player):
 class myPlayer(UI_Player):
     def __init__(self):
         super(myPlayer, self).__init__()
-        self.action = None
         self._team_configured = False
         self._team_load_mode = None
         self._team_preset_id = None
@@ -105,11 +104,6 @@ class myPlayer(UI_Player):
             self.load_team(read_team(tid=0, tier=tier))
         for pkm in self.pkms:
             pkm.calc_stat(self.env)
-
-    def set_action(self, action_type, item):
-        """What the window wrote while the battle had no session yet (a server's, its opponent still waited for):
-        the session's seat hands it in for the first ask (``session.human.Unnumbered``)."""
-        self.action = {'type': action_type, 'item': item}
 
     # abstract in ``Player``: a window's seat is not asked through these
     def gen_action(self):

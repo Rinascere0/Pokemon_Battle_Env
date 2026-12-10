@@ -1151,6 +1151,7 @@ class OnTheServerTests(LobbyCase):
     given, a few turns are played, and one gives up.  Nothing here needs half a minute."""
 
     WATCHDOG = 180
+    PASSWORD = 'a-password-nobody-is-to-see'      # typed in the login dialog (the test of what is printed reads for it)
 
     def setUp(self):
         import main.server as server_mod
@@ -1207,13 +1208,25 @@ class OnTheServerTests(LobbyCase):
             dialog = QApplication.activeModalWidget()
             self.assertIsInstance(dialog, LoginDialog)
             dialog.username_edit.setText(name)
-            dialog.password_edit.setText('pw')
+            dialog.password_edit.setText(self.PASSWORD)
             dialog.host_edit.setText('127.0.0.1')
             dialog.port_edit.setText(str(self.port))
             dialog.accept()
         QTimer.singleShot(0, typed_in)
         QTest.mouseClick(lobby.btn_pvp, Qt.LeftButton)
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
+
+    def test_the_password_is_in_no_print_of_the_client(self):
+        """Declared difference 4 of batch 4g (PENDING_ISSUES 73): ``Client`` printed what it wrote to the game
+        server, the login frame with the password among it.  What it reads is still said."""
+        alice = self.lobby()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.go_online(alice, 'alice')
+            self.pump_until(lambda: 'read msg!' in printed.getvalue())       # the client is told its battle
+        self.assertIn('read msg!', printed.getvalue())
+        self.assertNotIn(self.PASSWORD, printed.getvalue())
+        self.assertIn('alice', self.server.game_players)                     # and it was logged in all the same
 
     @quiet
     def test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up(self):
@@ -1268,6 +1281,7 @@ class OnTheServerTests(LobbyCase):
             self.assertTrue(lobby.btn_start.isEnabled())
         self.assertEqual(dict((name, hashes['win']) for name, hashes in self.redis.hashes.items() if name.startswith('user:')),
                          {'user:alice': '0', 'user:bob': '1'})
+
 
 
 class TabOrderTests(LobbyCase):

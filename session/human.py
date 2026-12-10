@@ -8,10 +8,10 @@ An answer counts for the request it names and for nothing else.  A person's clie
 answering in with the click (``Person.asked`` when the seat is told), so a late answer (to the ask before), a second
 answer to one ask, and a click while the seat is asked for nothing are neither taken nor kept for the next ask.  The
 window of the threaded game (until batch 4e of the refactor deleted it) kept an action set before the ask for
-the next ask (PENDING_ISSUES 95); the battles on this machine hand their answers in here since
-batch 4c of the refactor.  A server's clients cannot name the ask they answer until the protocol carries the number
-(batch 4g), so their seats are ``Unnumbered``: an answer counts for the request the seat is asked now, and one that
-comes early or twice is kept for the next ask, as the window's was.
+the next ask (former PENDING_ISSUES 95); the battles on this machine hand their answers in here since
+batch 4c of the refactor, and a server's clients since batch 4g: the online protocol, version 2 (``net/protocol.py``),
+carries the number of the ask in its ``request`` frames and its ``answer`` frames name it back.  Until then a server's
+seats were ``Unnumbered``, which kept what came early or twice for the next ask.
 """
 import collections
 import threading
@@ -105,6 +105,11 @@ class Mailbox(object):
         with self._condition:
             return self._asked.get(seat)
 
+    def answered(self, seat):
+        """Whether seat ``seat`` answered the request it is asked now; False while it is asked for nothing."""
+        with self._condition:
+            return seat in self._answered
+
 
 class Person(object):
     """A person's seat among a session's ``agents``.  Its answers come in through the session (``answer``, ``give_up``),
@@ -137,43 +142,3 @@ class Person(object):
 
     def __repr__(self):
         return 'Person(seat %r)' % (self.seat,)
-
-
-class Unnumbered(Person):
-    """A person's seat whose answers carry no number: a server's clients, until the online protocol carries the number
-    of the ask in an answer (batch 4g of the refactor).  An answer counts for the request the seat is asked now.  One
-    that comes while the seat is asked for nothing, or a second one to a request, is kept for its next ask and handed
-    in then (``hand_in_kept``): the last one kept wins, as ``myPlayer.action`` kept what the window wrote while the
-    player's own thread waited for it (until batch 4e of the refactor deleted it; PENDING_ISSUES 95).
-
-    ``answer`` is called from the thread that reads the clients and ``hand_in_kept`` from the session's: what is kept
-    is under a lock.  ``kept`` is what a client wrote before the seat had a session (its opponent was waited for).
-    """
-
-    def __init__(self, kept=None):
-        Person.__init__(self)
-        self._lock = threading.Lock()
-        self._kept = None if kept is None else dict(kept)
-
-    def answer(self, action):
-        """Hand ``action`` in for the request the seat is asked now: True when it was taken.  False when the seat is
-        asked for nothing or answered already -- it is kept for the next ask then."""
-        if Person.answer(self, action):
-            return True
-        self.keep(action)
-        return False
-
-    def keep(self, action):
-        """Keep ``action`` (a copy) for the seat's next ask, whatever was kept before."""
-        with self._lock:
-            self._kept = dict(action)
-
-    def hand_in_kept(self):
-        """The seat's client was sent its request: what was kept is handed in for it.  True when something was kept
-        and the session took it."""
-        with self._lock:
-            action, self._kept = self._kept, None
-        return action is not None and Person.answer(self, action)
-
-    def __repr__(self):
-        return 'Unnumbered(seat %r)' % (self.seat,)

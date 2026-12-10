@@ -10,6 +10,7 @@
 | [`HISTORY.md`](HISTORY.md) | 原作者 2022–2025 年的开发记录，原样保留 |
 | [`WEB_CLIENT.md`](WEB_CLIENT.md) | 网页客户端：在浏览器里打开的同一个大厅和对战窗口，手机上也能用。怎么启动、和桌面客户端不一样的地方（含手机和触屏上的排法）、它是怎么做的（页面、两条 WebSocket、几个 HTTP 接口）、安全上的检查、测试 |
 | [`LOBBY.md`](LOBBY.md) | 大厅：桌面客户端和网页客户端打开时先看到的界面。布局和尺寸、快捷区和对战中心怎么是同一份配置、三个入口和开局的状态、定下来的做法和原因、代码在哪、改它的时候要验证什么（做的时候量到的几件坑也在里面）、对战之外的游戏怎么接进来 |
+| [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md) | 联机协议（第 2 版，2026-12-10 起）：桌面客户端、网页的网关和对战服务器之间的帧——每一种带什么、上限、拒绝的四句话；服务器和客户端各自怎么做、回来的客户端看到什么；怎么验证、改它要验证什么、还没有做的 |
 | [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) | 信息契约：一个座位看得到什么（架构重构阶段 3 的收口）。逐项的规则——对方的队伍、对方的每只宝可梦、易变状态、场地——公开历史怎么记（账本、投影 `engine/project.py`）、编码器的带版本的映射、策略 AI 的假设、两个客户端各显示什么；按建议取定、合并时确认的五点；改一条裁定要动哪些测试 |
 | [`ai/`](ai/) | 电脑对手（AI）的文档，从 [`ai/README.md`](ai/README.md) 开始：有哪些 AI、怎么选、怎么测试和跑基准、怎么写自己的 AI |
 | [`agent_docs/`](agent_docs/) | 给编码代理的细则，从根目录的 `CLAUDE.md` 进入：[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 是每一轮的工作流程和记录体系，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 是等价性和按改动规模分级的验收，[`agent_docs/DELIVERY.md`](agent_docs/DELIVERY.md) 是分阶段交付、预算、停止条件和 Checkpoint |

@@ -15,9 +15,11 @@ same teams, seeds and actions -- go the whole way:
              them say.  Redis is the stand-in of ``tools/standins.py`` and the Qt event loop is turned by hand
              (``processEvents``), as in ``tests/test_web_server.py``'s ``GameServerTests``.  The seats are the
              server's own (``myPlayer``): a client is asked through the socket and answers through it; the battle
-             is played by a session since batch 4d of the refactor.  A sample with a client that comes back loses
-             its line for real and logs in again; a rematch is asked for with ``__REMATCH__``; a forfeit with
-             ``__SURRENDER__``.
+             is played by a session since batch 4d of the refactor.  The clients speak the online protocol, version 2
+             (``net/protocol.py``), as ``main.client.Client`` does.  A sample with a client that comes back loses
+             its line for real and logs in again: it is given what it missed since the frame it dealt with last,
+             then told where its seat stands (``resume``); a rematch is asked for with a ``rematch`` frame, a
+             forfeit with a ``surrender`` one.
 ``pve``      the web server's ``/ws/pve`` with a WebSocket client where the page is.  The computer's seat is one
              that plays the actions of the record (``build_ai`` is replaced for the recording); the page answers
              as the script has it.  ``--animate``: the page asked to animate the battle, so it is sent beats.
@@ -29,6 +31,15 @@ record of ``ui`` next to one of these: what the server sends a seat is what the 
 or the first difference is named.  The order in which the two seats' answers reach the game decides the turn
 (the game takes them as they come in), so a client waits until the other seat has handed in what the record has
 before its own answer (``wait``): the order is the record's, not the threads'.
+
+A record made through the protocol before the second version is verified with the difference batch 4g of the
+refactor declared for a sample of a client that comes back after it answered (``docs/plans/STAGE4_SESSION.md``, 4g;
+``_declared_of_4g``): after its login it is given what the seat is sent when the sample is played without anyone
+going away -- what it missed while it was away (the server before gave the last message of its seat again), or,
+when the game had waited for the other seat, a word to wait in place of the ask it answered.  Nothing else may
+differ.  How many bytes the server wrote each seat is kept with a sample of the game server
+since the second version (``bytes``), and ``verify`` and ``record`` tell it next to what the protocol before wrote
+for the same messages.
 
 The record is never overwritten.  Exit code 0 when all is the same, 1 when something differs, 2 for a record
 that cannot be made or read.
@@ -58,6 +69,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import tools.equivalence as E     # noqa: E402
+from net import protocol           # noqa: E402
 
 FORMAT = E.FORMAT + '-wire'
 KINDS = ('online', 'pve')
@@ -341,23 +353,28 @@ def _computer_class():
 
 # ---------------------------------------------------------------- online: the game server
 class _Seat(object):
-    """One seat's client at the game server, and where it is in the script of its game."""
+    """One seat's client at the game server, and where it is in the script of its game.  It speaks the online
+    protocol, version 2 (``net/protocol.py``), as ``main.client.Client`` does: what the server sends is made
+    messages of by ``protocol.Messages`` -- the code the window's client makes them with."""
 
     def __init__(self, pid, script, wait):
         self.pid, self.script, self.wait = pid, script, wait
-        self.sock, self.buf = None, b''
+        self.sock, self.reader = None, None
+        self.protocol = protocol.Messages()
         self.next, self.asked, self.required = 0, 0, None     # the entry its next answer comes from; how often asked
         self.pending, self.ended, self.away, self.went = False, False, False, False
         self.stage, self.expect_again = None, False           # 'closing': its line is gone, it is not back yet
         self.held = False          # the other client went away while this one was asked: its answer waits for its return
-        self.last_text, self.before_away, self.back = None, None, False
+        self.back = False          # it came back since this was last asked
+        self.bytes, self.missed = 0, 0     # what the server wrote it; the frames it was given again on its return
 
     def connect(self, port, name, wire, stream):
-        """Log in as ``Client.on_connected`` does: the line with the name, the password and the team."""
+        """Log in as ``Client.on_connected`` does: the login frame with the name, the password and the team -- and,
+        for a client that comes back, its battle and the last frame it dealt with."""
         sock = socket.create_connection(('127.0.0.1', port), timeout=20)
-        sock.sendall(('$%s$%s|TEAM|%s' % (name, PASSWORD, wire)).encode('utf-8'))
+        sock.sendall(protocol.encode(self.protocol.login(name, PASSWORD, wire)))
         sock.setblocking(False)                # from here on it is looked at now and then (``take``)
-        self.sock, self.buf = sock, b''
+        self.sock, self.reader = sock, protocol.Reader()
         stream.note('login', {'user': name, 'team': wire})
 
     def close(self):
@@ -366,18 +383,20 @@ class _Seat(object):
                 self.sock.close()
             except OSError:
                 pass
-        self.sock, self.buf = None, b''
+        self.sock, self.reader = None, None
 
     def go(self, stream):
-        """Its line is lost: the socket is closed without a word.  What it is given when it comes back is the
-        message it was sent last (``Server.resend``), which is no new ask."""
+        """Its line is lost: the socket is closed without a word, and the window forgot what it was shown
+        (``Client.line_went``).  What it is given when it comes back is what it missed since the frame it dealt
+        with last, and then where its seat stands (``resume``)."""
         self.close()
         self.away, self.went, self.stage, self.expect_again = True, True, 'closing', True
-        self.before_away = self.last_text     # what it is given again, when the game waited for it
+        self.pending = False
+        self.protocol.forget()
         stream.note('offline')
 
     def take(self, stream):
-        """Read what the server wrote since; every whole message goes into ``stream``.  Whether anything came."""
+        """Read what the server wrote since; every message goes into ``stream``.  Whether anything came."""
         if self.sock is None:
             return False
         try:
@@ -389,33 +408,32 @@ class _Seat(object):
         if not data:                           # the server closed the line
             self.close()
             return False
-        self.buf += data
+        self.bytes += len(data)
         came = False
-        while b'^' in self.buf:
-            text, self.buf = self.buf.split(b'^', 1)
-            if not text.strip():
-                continue
-            if text.startswith(b'~'):
-                raise E.RecordError('the server turned %s away: %s'
-                                    % (NAMES[self.pid], text[1:].decode('utf-8', 'replace')))
-            message = E._read_message(text.decode('utf-8'))   # as the client reads it back (eval)
-            stream.msg(message)
-            self.last_text = text
-            self._told(message, text)
-            came = True
+        for frame in self.reader.feed(data):
+            kind = frame.get('type')
+            if self.expect_again and kind in ('events', 'request', 'end'):
+                self.missed += 1               # one of the frames it is given again
+            message = self.protocol.take(frame)
+            if isinstance(message, str):       # turned away, or a line for every window: no battle here
+                raise E.RecordError('the server turned %s away: %s' % (NAMES[self.pid], message))
+            if kind == 'resume' and self.expect_again:
+                self.expect_again, self.away, self.stage, self.back = False, False, None, True
+            if message is not None:
+                stream.msg(message)
+                self._told(message, kind)
+                came = True
         return came
 
-    def _told(self, message, text):
+    def _told(self, message, kind):
+        """What a message means for where the client is.  An ask is answered when the client's turn in the script
+        comes: one that came in a ``request`` frame is a new ask (counted so); the ask it went away on, unanswered,
+        is open as it was and the ``resume`` gives it that ask again -- not a new ask, as the ``ui`` record counts
+        it (``equivalence._again``); told to wait by the ``resume`` (it had answered, the game waits for the other
+        seat), nothing is asked of it.  The end of the battle."""
         required = message.get('action_required')
-        if self.expect_again:
-            # It came back: the server gives it the last message of its seat again (``Server.resend``).  The one it
-            # went away on, unanswered: the ask is open as it was, and it answers it now.  Another one: an ask it
-            # has not seen (it had answered the one before, and the game went on), or the end.
-            self.expect_again, self.away, self.stage, self.back = False, False, None, True
-            if text == self.before_away:
-                return
         if required in ASKS:
-            self.asked, self.pending, self.required = self.asked + 1, True, required
+            self.asked, self.pending, self.required = self.asked + (kind == 'request'), True, required
         elif required == END:
             self.ended, self.pending = True, False
 
@@ -424,6 +442,22 @@ class _Seat(object):
         back, self.back = self.back, False
         return back
 
+    def answer(self, action, stream):
+        """Hand ``action`` in as the answer to the request it was asked by last, as ``Client.send_action`` writes it."""
+        self.sock.sendall(protocol.encode({'type': 'answer', 'game': self.protocol.game,
+                                           'request': self.protocol.asked, 'action': action}))
+        stream.note('sent', action)
+
+    def surrender(self, stream):
+        """Give the battle up, as ``Client.request_surrender`` writes it."""
+        self.sock.sendall(protocol.encode({'type': 'surrender', 'game': self.protocol.game}))
+        stream.note('forfeit')
+
+    def rematch(self, wire, stream):
+        """Ask for the next battle with the team ``wire``, as ``Client.request_rematch_online`` writes it."""
+        self.sock.sendall(protocol.encode({'type': 'rematch', 'game': self.protocol.game, 'team': wire}))
+        stream.note('rematch')
+
     def where(self):
         if self.away:
             return 'seat %d (%s) is away' % (self.pid, NAMES[self.pid])
@@ -431,6 +465,7 @@ class _Seat(object):
             'asked %d times' % self.asked, '%d of %d answers given' % (self.next, len(self.script)),
             'an ask is open' if self.pending else '', 'held for the other client' if self.held else '',
             'told that the battle is over' if self.ended else ''])))
+
 
 
 def _online_factory(real_game, current):
@@ -505,8 +540,9 @@ def _threads_settle(before, pump=None, limit=3.0):
         time.sleep(0.01)
 
 
-def _online(sample, plans, limit, stall):
-    """The sample through the game server: ``[stream of seat 0, stream of seat 1]``."""
+def _online(sample, plans, limit, stall, facts=None):
+    """The sample through the game server: ``[stream of seat 0, stream of seat 1]``.  ``facts`` (a dictionary) is
+    told how many bytes the server wrote each seat and how many frames each client that came back was given again."""
     from PyQt5.QtCore import qInstallMessageHandler
     from PyQt5.QtNetwork import QHostAddress
     import main.server as server_mod
@@ -537,28 +573,21 @@ def _online(sample, plans, limit, stall):
     def place(pid):
         return server.game_players.get(NAMES[pid], {})
 
-    looked_at = [None, None]                  # the last message of a seat as it was read last (``back_now``)
-    asks_again = [False, False]
-
     def back_now(seat):
         """When the client that went away comes back.  It had not answered: the game waits for it -- at once.
-        It had answered: when the game waits for it again or the battle is over.  What it is given again is the
-        last message of its seat (``Server.last_msg``), and once the game plays on that is one line of the log by
-        one moment and another by the next: not a thing to record.  While the other seat's answer of that pause
-        is still out (``held``) the game waits for it, and the message is the ask the client answered."""
+        It had answered: when the game waits for it again or the battle is over -- the last frame the server kept
+        of what its seat was sent (its ``wire``) is an ask or the end, and one the client did not deal with before
+        its line went.  (It is given what it missed then; until the online protocol's second version it was given
+        the last message only.)  While the other seat's answer of that pause is still out (``held``) the game
+        waits for it, and the client is told to wait."""
         if again['after'] == 'asked':
             return True
         other = seats[1 - seat.pid]
         if other.held and other.pending:
             return True
-        last = server.last_msg.get(NAMES[seat.pid])
-        if last is None:
-            return False
-        if last is not looked_at[seat.pid]:
-            looked_at[seat.pid] = last
-            asks_again[seat.pid] = (last != seat.before_away + b'^' and E._read_message(
-                last.decode('utf-8')[:-1]).get('action_required') in ASKS + (END,))
-        return asks_again[seat.pid]
+        wire = place(seat.pid).get('wire')
+        last = None if wire is None else wire.last()
+        return last is not None and last['seq'] > seat.protocol.seq and last['type'] in ('request', 'end')
 
     def go_away(seat):
         seat.go(streams[seat.pid])
@@ -591,7 +620,8 @@ def _online(sample, plans, limit, stall):
         The other client's answer of the same pause comes after it in the record, so the game would go on as soon
         as the first client answered -- and what that client is given when it comes back would be one line of the
         log by one moment and another by the next.  So that answer waits until the client is back (``held``): the
-        game waits for it, and the client is given the ask it answered again."""
+        game waits for it, and the client is told to wait (it was given the ask it answered again until the online
+        protocol's second version)."""
         if again is not None and again['after'] == 'answered' and at_away(seats[again['seat']]):
             seat, other = seats[again['seat']], seats[1 - again['seat']]
             other.held = other.pending and other.next >= seat.wait[AWAY_AT - 1]
@@ -624,13 +654,10 @@ def _online(sample, plans, limit, stall):
         if aid is None:
             raise E.RecordError('the script has %s hand nothing in: not a battle between two clients' % NAMES[seat.pid])
         if aid == E.SURRENDER:
-            seat.sock.sendall(b'__SURRENDER__')
-            streams[seat.pid].note('forfeit')
+            seat.surrender(streams[seat.pid])
             state['forfeited'] = True
         else:
-            action = _sent(aid)
-            seat.sock.sendall(str(action).encode('utf-8'))      # as ``Client.send_action`` writes it
-            streams[seat.pid].note('sent', action)
+            seat.answer(_sent(aid), streams[seat.pid])
         seat.next, seat.pending = seat.next + 1, False
         if mine and again['after'] == 'answered':
             go_away(seat)                      # answered, and its line goes at once
@@ -642,8 +669,7 @@ def _online(sample, plans, limit, stall):
         current['arrived'][:] = [0, 0]       # in place: the count of the session keeps the list
         for pid in (0, 1):
             seat = seats[pid]
-            seat.sock.sendall(('__REMATCH__|TEAM|' + _wire(plans[state['number'] + 1][0], pid)).encode('utf-8'))
-            streams[pid].note('rematch')
+            seat.rematch(_wire(plans[state['number'] + 1][0], pid), streams[pid])
             _settle(lambda: place(pid).get('game_id') not in (None, old), 30,
                     'the server did not seat %s in the next game' % NAMES[pid])
         state['number'] += 1
@@ -715,6 +741,8 @@ def _online(sample, plans, limit, stall):
         redis.stop()
         _threads_settle(before, _pump)
         qInstallMessageHandler(None)
+    if facts is not None:
+        facts['bytes'], facts['missed'] = [seat.bytes for seat in seats], [seat.missed for seat in seats]
     return [stream.events for stream in streams]
 
 
@@ -868,14 +896,18 @@ def record(kind, samples, jobs, animate=False, names=(), limit=300.0, stall=60.0
             continue
         plans = _plans(sample, jobs)
         started = time.time()
-        streams = _online(sample, plans, limit, stall) if kind == 'online' \
+        facts, made = {}, {}
+        made['streams'] = _online(sample, plans, limit, stall, facts) if kind == 'online' \
             else _pve(sample, plans, animate, limit, stall)
-        results.append((index, {'streams': streams}))
+        if kind == 'online':
+            made['bytes'] = facts['bytes']     # what the server wrote each seat, as it was read
+        results.append((index, made))
         if told is not None:
-            told.append('  %-20s %d game(s), %s messages, %s events, %.0fs' % (
+            told.append('  %-20s %d game(s), %s messages, %s events, %.0fs%s' % (
                 sample['name'], len(plans),
-                ' and '.join(str(sum(1 for event in stream if event[0] == 'msg')) for stream in streams),
-                ' and '.join(str(len(stream)) for stream in streams), time.time() - started))
+                ' and '.join(str(sum(1 for event in stream if event[0] == 'msg')) for stream in made['streams']),
+                ' and '.join(str(len(stream)) for stream in made['streams']), time.time() - started,
+                _bytes_tell(facts)))
     return results
 
 
@@ -925,6 +957,14 @@ def _full(streams, as_page=False):
     return out
 
 
+def _bytes_tell(made):
+    """What a sample's record says of the bytes the server wrote each seat, for the end of a line of report ('' when
+    it says nothing: not the game server's)."""
+    if 'bytes' not in made:
+        return ''
+    return '; %s bytes' % ' and '.join('{:,}'.format(n) for n in made['bytes'])
+
+
 def _brief(value):
     """A value for one line of report: a string in quotes."""
     if isinstance(value, str):
@@ -948,38 +988,59 @@ def _told_of(event):
     return 'a message (action_required %s)' % _brief(event[1].get('action_required'))
 
 
-def _given_again(again, wire, ui):
+def _given_again(again, wire, ui, anew=False):
     """The note on a seat that comes back: what the ``ui`` record ends the stream of that seat with (the message
     it is given again, as that record models it) against what the server gave, and how much more the wire
-    record holds of it.  ``wire`` and ``ui`` are the two streams, every state in full."""
-    given = wire[len(ui) - 1] if len(wire) >= len(ui) else None
-    if given == ui[-1]:
+    record holds of it.  ``wire`` is that record's stream with every state in full, its logins included; ``ui``
+    the other record's.
+
+    What the server gave is what came after the client logged in again, behind the line that went (``offline``).
+    ``anew``: the record was made through the online protocol's second version; the model of the ``ui`` record is
+    the server before it, which gave the seat's last message again -- the ask the client left in both samples.  So
+    through the second version a client that had not answered is given its ask first, as before, and one that had
+    answered is told to wait and is not given that ask again (former PENDING_ISSUES 95); through the protocol before what
+    came was that message again or another one."""
+    gone = [i for i, event in enumerate(wire) if event[0] == 'offline']
+    after = wire[gone[-1] + 1:] if gone else []
+    after = after[1:] if after and after[0][0] == 'login' else after
+    first = next((i for i, event in enumerate(after) if event == ui[-1]), None)
+    if after and first == 0:
         what = 'the same message again'
+    elif anew and after and first is None and again['after'] == 'answered':
+        what = '%s -- told to wait, not the ask it had answered again --' % _told_of(after[0])
+    elif anew and after and first is None:
+        what = '%s, and never the message the ui record has' % _told_of(after[0])
+    elif anew and first is not None:
+        what = '%s, then %d message(s) the ui record does not hold, then the message it has (%s)' % (
+            _told_of(after[0]), first, _told_of(ui[-1]))
     elif again['after'] == 'answered':
         what = ('another one, %s: it had answered and the game played on, and this is the ask the game waits in '
-                'now' % (_told_of(given) if given else 'nothing'))
+                'now' % (_told_of(after[0]) if after else 'nothing'))
     else:
-        what = _told_of(given) if given else 'nothing'
+        what = _told_of(after[0]) if after else 'nothing'
+    held = sum(1 for event in wire if event[0] not in WIRE_ONLY)      # what the ui record could hold of it
     return 'seat %d: the ui record ends with what the client is given again; the server gave %s, and then %d more' % (
-        again['seat'], what, max(0, len(wire) - len(ui)))
+        again['seat'], what, max(0, held - len(ui)))
 
 
-def _against_ui(want, got, again, seats=(0, 1)):
+def _against_ui(want, got, again, seats=(0, 1), anew=False):
     """``(bad, notes)``: where the streams of a wire record's sample are not those of the ``ui`` record's, and
     what is to be known about a seat that comes back.
 
     The ``ui`` record ends the stream of a seat that comes back with the message it is given again
     (``equivalence._again``) and plays the battle no further for it; the wire record plays on.  So that stream
     is compared as far as the ``ui`` record holds it, the message given again left out and told instead
-    (``_given_again``): by the ``ui`` record it is the ask the client left, while the server gives the last
-    message of the seat -- the same ask when the game waited for the client, another one when it had answered
-    and the game played on.
+    (``_given_again``): by the ``ui`` record it is the ask the client left, while the server gives -- since the
+    online protocol's second version (batch 4g) -- what the client missed and then where its seat stands, and
+    before it the last message of the seat: the same ask when the game waited for the client, another one when
+    it had answered and the game played on.
 
     ``seats``: the streams to compare.  A record of ``pve`` holds the computer's seat too, but only the page's
     is next to the ``ui`` record's: the game tells a window's seat every time it is asked (``UI_Player.signal``)
     and a computer's seat never (the lines of the log only), while the ``ui`` record's seats are told as a
     window's are."""
     a, b = _full(want['streams'], True), _full(got['streams'], True)
+    raw = _full(want['streams'])              # with the logins: where a client that comes back is given what it missed
     bad, notes = [], []
     for pid in (0, 1):
         if pid not in seats:
@@ -994,7 +1055,7 @@ def _against_ui(want, got, again, seats=(0, 1)):
             bad.append('seat %d [messages] %s: the wire has %s, the ui record %s' % (
                 pid, E.path_text(found[0])[1:], _brief(found[1]), _brief(found[2])))
         if comes_back and held != len(b[pid]):
-            notes.append(_given_again(again, a[pid], b[pid]))
+            notes.append(_given_again(again, raw[pid], b[pid], anew))
     return bad, notes
 
 
@@ -1012,7 +1073,7 @@ def cmd_record(args):
     started, told = time.time(), []
     head = E.manifest(kind, 'engine', jobs, {'samples': samples, 'file': E.UI_FILE, 'scenarios': E.SCENARIO_FILE})
     head.update(format=FORMAT, kind=kind, animate=animate, samples=samples,     # what every line holds, by number
-                tool_wire=_digest(os.path.abspath(__file__)))
+                tool_wire=_digest(os.path.abspath(__file__)), protocol=protocol.VERSION)
     records = _quietly(lambda: record(kind, samples, jobs, animate, wanted, args.timeout, args.stall, told), args.log)
     if not records:
         raise E.RecordError('nothing was recorded')
@@ -1022,6 +1083,8 @@ def cmd_record(args):
         os.path.getsize(args.out) / 1e6))
     for line in told:
         print(line)
+    for index, made in records:
+        print('  %-20s%s' % (samples[index]['name'], _bytes_tell(made)))
     print('  commit %s, worktree %s, Python %s (%s)' % (
         head['commit'][:7] or '?', head['worktree'][:7], head['python'], head['implementation']))
     if _QT_SAID:
@@ -1030,31 +1093,128 @@ def cmd_record(args):
     return 0
 
 
+def _bytes_before(streams):
+    """How many bytes the protocol before the second version wrote each seat for the messages of ``streams``: every
+    message as the text of its dictionary and ``^``, as that server wrote it.  (A state has no tuples -- measured
+    before batch 4g --, so the record holds it as it was; the length of the text does not depend on the order of
+    the keys.)"""
+    return [sum(len(str(event[1]).encode('utf-8')) + 1 for event in events if event[0] == 'msg')
+            for events in _full(streams)]
+
+
+def _bytes_told(made, streams):
+    """The end of a sample's line in a report: what the server wrote each seat (when the record keeps it), and what
+    the protocol before wrote for the same messages."""
+    before = ' and '.join('{:,}'.format(n) for n in _bytes_before(streams))
+    if 'bytes' not in made:
+        return ';  the protocol before wrote %s bytes' % before
+    return ';  the server wrote %s bytes (the protocol before: %s)' % (
+        ' and '.join('{:,}'.format(n) for n in made['bytes']), before)
+
+
+def _login_at(events):
+    """Where the last login of a full stream stands: the index of the event after it (None: there is no login)."""
+    logins = [i for i, event in enumerate(events) if event[0] == 'login']
+    return logins[-1] + 1 if logins else None
+
+
+def _declared_of_4g(sample, jobs, want, got, args):
+    """``(bad, notes)`` for a sample of a client that comes back after it answered, in a record of the protocol before
+    the second version played through the second.  The differences batch 4g declared for it are looked for, and
+    nothing else may be there (``docs/plans/STAGE4_SESSION.md``, 4g).
+
+    ``rest`` is what the seat is sent when the sample is played without anyone going away, from the place the line
+    went.  What came while the client was away decides the shape:
+    - the game played on: the server before gave the seat's last message again (its next ask, or the end) and what
+      came before it was lost; now the client is given all of ``rest`` -- the messages it missed are the declared
+      difference -- and the old record must hold ``rest`` from that ask or end on;
+    - the game waited for the other seat: the old record holds the ask the client had answered again; now the client
+      is told to wait with the state of that ask, not asked again (former PENDING_ISSUES 95), and then gets ``rest``.
+    Either way the other seat is the same, this one the same up to its login again, and the play without a return
+    the same as the old record up to the place the line went.
+    """
+    seat, name = sample['again']['seat'], sample['name']
+    other = _difference([want['streams'][1 - seat]], [got['streams'][1 - seat]])
+    if other is not None:
+        return ['seat %d %s' % (1 - seat, other)], []
+    old, new = _full(want['streams'])[seat], _full(got['streams'])[seat]
+    at = _login_at(old)
+    gone = max((i for i, event in enumerate(old) if event[0] == 'offline'), default=-1)
+    if (at is None or gone < 0 or at != gone + 2 or at >= len(old) or at >= len(new) or old[:at] != new[:at]):
+        return ['seat %d: not the difference batch 4g declared: the streams are not the same up to the login again'
+                % seat], []
+    plain = _quietly(lambda: record('online', [dict(sample, again=None)], jobs, False, [name], args.timeout,
+                                    args.stall), args.log)
+    plain_seat = _full(plain[0][1]['streams'])[seat]
+    if plain_seat[:gone] != old[:gone]:
+        return ['seat %d: not the difference batch 4g declared: up to the place its line went it is not what the '
+                'seat is sent when nobody goes away' % seat], []
+    rest = plain_seat[gone:]
+    where = next((i for i, event in enumerate(rest) if event[0] == 'msg'
+                  and event[1].get('action_required') in ASKS + (END,)), None)
+    if where is not None and new[at:] == rest and old[at:] == rest[where:]:
+        return [], ['%s seat %d: the difference batch 4g declared -- after its login the client is given the %d '
+                    'message(s) it missed before the ask the protocol before gave again, and from there it is what '
+                    'the seat is sent when nobody goes away' % (name, seat, where)]
+    asks = [event for event in old[:gone] if event[0] == 'msg' and event[1].get('action_required') in ASKS]
+    told = new[at]
+    if (asks and told[0] == 'msg' and told[1].get('action_required') not in ASKS + (END,)
+            and told[1]['state'] == asks[-1][1]['state'] and new[at + 1:] == rest and old[at:] == [asks[-1]] + rest):
+        return [], ['%s seat %d: the difference batch 4g declared -- after its login the client is told to wait, not '
+                    'given the ask it answered again, and from there it is what the seat is sent when nobody goes '
+                    'away' % (name, seat)]
+    return ['seat %d: not the difference batch 4g declared: from its login again on it is neither what a client that '
+            'missed messages is given nor what one that is told to wait is given, or the old record is not what the '
+            'protocol before made of the same play' % seat], []
+
+
 def cmd_verify(args):
     started = time.time()
     head, recorded = read_wire(args.infile)
     samples, jobs, kind, animate = head['samples'], head['jobs'], head['kind'], bool(head.get('animate'))
+    version = head.get('protocol', 1)          # a record that does not say was made through the protocol before
     names = [samples[index]['name'] for index, _ in recorded]
-    told = []
+    told, sizes = [], []
     played = dict(_quietly(lambda: record(kind, samples, jobs, animate, names, args.timeout, args.stall, told),
                            args.log))
-    same, said = 0, []
+    same, declared, said, notes = 0, 0, [], []
     for index, want in recorded:
         if index not in played:
             raise E.RecordError('%s: sample %d was not played again' % (args.infile, index))
-        line = _difference(want['streams'], played[index]['streams'])
+        got, name = played[index], samples[index]['name']
+        again = samples[index].get('again')
+        line = _difference(want['streams'], got['streams'])
         if line is None:
             same += 1
+        elif (version != protocol.VERSION and kind == 'online' and again is not None
+              and again['after'] == 'answered'):
+            bad, told_ = _declared_of_4g(samples[index], jobs, want, got, args)
+            notes.extend(told_)
+            if bad:
+                said.extend(bad)
+            else:
+                declared += 1
         else:
-            said.append('%s %s' % (samples[index]['name'], line))
-    print('%s: %d samples, %d same, %d differ  (%s, %s, %.0fs)' % (
-        os.path.basename(args.infile), len(recorded), same, len(recorded) - same,
-        WHERE[kind] + (', animated' if animate else ''), head['commit'][:7] or 'no commit', time.time() - started))
+            said.append('%s %s' % (name, line))
+        if 'bytes' in got and 'bytes' in want and want['bytes'] != got['bytes']:
+            said.append('%s: the server wrote %s bytes, the record has %s' % (
+                name, ' and '.join(str(n) for n in got['bytes']), ' and '.join(str(n) for n in want['bytes'])))
+        sizes.append('  %-20s%s' % (name, _bytes_told(got, want['streams'])))
+    print('%s: %d samples, %d same%s, %d differ  (%s, %s, protocol %s, %.0fs)' % (
+        os.path.basename(args.infile), len(recorded), same,
+        ', %d the same but for the difference batch 4g declared' % declared if declared else '', len(said),
+        WHERE[kind] + (', animated' if animate else ''), head['commit'][:7] or 'no commit', version,
+        time.time() - started))
     for line in told:
         print(line)
+    for line in sizes:
+        print(line)
+    for line in notes:
+        print('  ' + line)
     for line in said[:args.show]:
         print('  ' + line)
     return 1 if said else 0
+
 
 
 def cmd_compare(args):
@@ -1077,7 +1237,7 @@ def cmd_compare(args):
             bad.append('%s: not in the other record' % name)
         elif ui:
             lines, told = _against_ui(want, got, head_a['samples'][index].get('again'),
-                                      (1,) if head_a['kind'] == 'pve' else (0, 1))
+                                      (1,) if head_a['kind'] == 'pve' else (0, 1), head_a.get('protocol', 1) != 1)
             bad.extend('%s %s' % (name, line) for line in lines)
             notes.extend('%s %s' % (name, line) for line in told)
             if not lines:

@@ -1833,11 +1833,14 @@ def _held_to(recorded, played, give_up):
 def _again(streams, again):
     """Cut the streams of a sample where the client of a seat loses its line, and let it come back.
 
-    The server keeps the last state it sent a client and writes it again when the client
-    comes back (``Server.resend``).  ``offline`` is the line going; the message after it is
-    what the client is given again.  It is the ask itself in both cases: after ``'asked'``
-    nothing else was sent, and after ``'answered'`` nothing is sent to a seat from its
-    answer until the other side has answered too.
+    The model of a client that comes back is the game server before the online protocol's second
+    version (``main/server.py``, ``resend``; until batch 4g of the refactor): it wrote the last
+    message of the seat again.  ``offline`` is the line going; the message after it is what the
+    client is given again.  It is the ask itself in both cases: after ``'asked'`` nothing else was
+    sent, and after ``'answered'`` nothing is sent to a seat from its answer until the other side
+    has answered too.  (Since batch 4g the server gives a client that comes back what it missed and
+    then says where its seat stands: ``tools/wire.py`` holds the record of the wire against this
+    model as far as the model goes, and tells what came instead.)
     """
     if again is None:
         return

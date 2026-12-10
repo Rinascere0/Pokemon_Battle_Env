@@ -209,7 +209,7 @@ class Game:
                 msg = {'state': self.get_state(uid),
                        'log': log,
                        'action_required': None}
-                self.server.send_message(str(msg), self.game_id, uid)
+                self.server.send_message(msg, self.game_id, uid)      # made a frame of there (net/protocol.py)
         self.log_text += log +'\n'
 
     def send_beat(self, beat):
@@ -227,7 +227,7 @@ class Game:
         else:
             for uid in range(2):
                 msg = {'state': self.get_state(uid), 'log': beats.text_of(beat), 'action_required': None}
-                self.server.send_message(str(msg), self.game_id, uid)
+                self.server.send_message(msg, self.game_id, uid)
         self.log_text += beats.text_of(beat) + '\n'
 
     def watch(self, clips):
@@ -291,11 +291,6 @@ class Game:
         if self.log.loser is not None:
             win_loss[1 if self.log.loser == self.players[0].name else 0] += 1
 
-    def send_action(self, uid, action):
-        """What a client wrote while its battle had no session yet (a server's, its opponent still waited for):
-        kept by the seat for its first ask (``myPlayer.action``, ``session.human.Unnumbered``)."""
-        self.players[uid].set_action(action['type'], action['item'])
-
     def update(self, uid, status):
         """What a seat is asked through (``Player.signal`` passes the signal on): the state as it is now, an empty log
         line and the ``Signal`` -- to the client of that seat in a local game, to the server for a server's."""
@@ -308,7 +303,7 @@ class Game:
         if self.mode == OFFLINE:
             self.client[uid].recv_msg(msg)
         else:
-            self.server.send_message(str(msg), self.game_id, uid)
+            self.server.send_message(msg, self.game_id, uid)
 
     def give_tier(self):
         """Deal the tier of this game's teams: every player's random preset team is drawn from it
