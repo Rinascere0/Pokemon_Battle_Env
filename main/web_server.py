@@ -41,10 +41,8 @@ same process (it needs Redis, see ``main/server.py``).  ``tests/test_web_server.
 this module.
 """
 import argparse
-import ast
 import base64
 import binascii
-import codecs
 import contextlib
 import gzip
 import hashlib
@@ -83,6 +81,7 @@ from main.team_preview import (
     STATS, STATUS_UNCHECKED, STATUS_VALID, check_team, describe_check, dex_key, gender_symbol,
     mega_form, nature_text, sheet_heads, stat_line,
 )
+from net import protocol
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
 DEFAULT_GAME_PORT = 12345
@@ -493,6 +492,10 @@ class OnlineLink(object):
     ``rematch`` and ``disconnect``.  What it gets back: ``open``, ``error`` and ``closed``
     for the connection itself, ``text`` for a message of the server that is not a game
     state (a wrong password, a line the operator typed), and ``game`` for a state.
+
+    To the game server it speaks the online protocol, version 2 (``net/protocol.py``: frames of JSON, one a line);
+    to the page as before this batch -- its scripts were not changed.  The page does not know the number of the
+    request it answers: the gateway does (``protocol.Messages``), and names it in the answer.
     """
 
     def __init__(self, web, ws):
@@ -500,6 +503,8 @@ class OnlineLink(object):
         self._ws = ws
         self._tcp = None                      # the _TcpSession to the game server
         self._lock = threading.Lock()
+        self.protocol = protocol.Messages()   # what the frames of the game server mean for the page
+        self._gave_up = False                 # the page gave up before the server named its battle: said then
 
     def run(self):
         for opcode, payload in self._ws.messages():
@@ -524,12 +529,12 @@ class OnlineLink(object):
         elif kind == 'action':
             self._action(message)
         elif kind == 'surrender':
-            self._to_game('__SURRENDER__')
+            self._surrender()
         elif kind == 'rematch':
             wire = message.get('team')
             problem = team_wire_problem(wire) if wire is not None else None
             if problem is None:
-                self._to_game('__REMATCH__|TEAM|' + (wire.strip() if wire else 'RANDOM'))
+                self._rematch(wire.strip() if wire else 'RANDOM')
         elif kind == 'disconnect':
             self._disconnect()
 
@@ -538,9 +543,10 @@ class OnlineLink(object):
             if self._tcp is not None:
                 return
         username, password, wire = message.get('username'), message.get('password'), message.get('team')
-        # '$' separates the fields of the login line and '|TEAM|' ends the password
-        # (Server._parse_login_payload).  The desktop client sends them unchecked and the
-        # server then reads a user name that was never typed.
+        # The page is not allowed a "$" in its name or "|TEAM|" in its password (nor may they be empty or long):
+        # the desktop client sends them unchecked.  It made no login the server could read while the login was
+        # one line of the server's own (a "$" separated its fields); the frame of the protocol takes them as they
+        # are, and the page's messages are what they were.
         if not isinstance(username, str) or not username.strip() or '$' in username or len(username) > 64:
             problem = 'the user name is empty, too long or holds a "$"'
         elif not isinstance(password, str) or '$' in password or '|TEAM|' in password or len(password) > 256:
@@ -557,29 +563,49 @@ class OnlineLink(object):
             return
         tcp.settimeout(None)
         session = _TcpSession(tcp)
+        # the login frame, as ``Client.on_connected`` sends it; a page that comes back (it was reloaded) is a new
+        # link and names no frame it dealt with: it is given all that the server kept for its seat
+        self.protocol, self._gave_up = protocol.Messages(), False
         with self._lock:
             self._tcp = session
         pump = threading.Thread(target=self._pump, args=(session,), name='web-online-link')
         pump.daemon = True
         pump.start()
         self._ws.send_json({'kind': 'open'})
-        # what Client.on_connected sends, down to the characters
-        self._to_game('$%s$%s|TEAM|%s' % (username.strip(), password, wire.strip()))
+        self._to_frame(self.protocol.login(username.strip(), password, wire.strip()))
 
     def _action(self, message):
         action_type, item = message.get('type'), message.get('item')
-        # Whole numbers only.  The game server hands what it reads to eval()
-        # (PENDING_ISSUES 72): so nothing a page sends becomes anything but a move.
+        # Whole numbers only, where a move's go.  The frame the game server answers names a request; the answer of
+        # the page names the request of the ask handed to it last -- the server drops an answer to any other.
         if not (_is_int(action_type) and _is_int(item) and 0 <= action_type <= 4 and 0 <= item <= 5):
             return
-        self._to_game(str({'type': action_type, 'item': item}))
+        game, request = self.protocol.game, self.protocol.asked
+        if game is None or request is None:
+            return                            # the page was asked for nothing: there is nothing to answer
+        self._to_frame({'type': 'answer', 'game': game, 'request': request,
+                        'action': {'type': action_type, 'item': item}})
 
-    def _to_game(self, text):
+    def _surrender(self):
+        """The page gives its battle up.  The frame names the battle, which the server says with the seat (``hello``)
+        or at the end of what a page that comes back is given again (``resume``): asked before that, it is kept
+        and handed in then -- it used to be dropped, and the page that had just come back could not give up."""
+        if self.protocol.game is None:
+            self._gave_up = True
+            return
+        self._to_frame({'type': 'surrender', 'game': self.protocol.game})
+
+    def _rematch(self, wire):
+        if self.protocol.game is not None:
+            self._to_frame({'type': 'rematch', 'game': self.protocol.game, 'team': wire})
+
+    def _to_frame(self, frame):
+        """``frame`` (``net/protocol.py``) on the line to the game server."""
         with self._lock:
             session = self._tcp
         if session is not None:
             try:
-                session.sock.sendall(text.encode('utf-8'))
+                session.sock.sendall(protocol.encode(frame))
             except OSError:
                 pass
 
@@ -597,15 +623,14 @@ class OnlineLink(object):
 
     def _pump(self, session):
         """Read the game server and hand the page what ``Client_UI.update_messages`` would get."""
-        decoder = codecs.getincrementaldecoder('utf-8')('replace')
-        buf = ''
+        reader = protocol.Reader()
         try:
             while True:
                 chunk = session.sock.recv(65536)
                 if not chunk:
                     break
-                buf = self._drain(buf + decoder.decode(chunk), final=False)
-        except OSError:
+                self._deal(reader.feed(chunk))
+        except (OSError, protocol.TooLong):
             pass
         finally:
             with contextlib.suppress(OSError):
@@ -614,33 +639,23 @@ class OnlineLink(object):
                 if self._tcp is session:
                     self._tcp = None
             if session.report:
-                self._drain(buf + decoder.decode(b'', True), final=True)
                 self._ws.send_json({'kind': 'closed'})
 
-    def _drain(self, buf, final):
-        """Deal with every complete message in ``buf`` (they end with '^'); return the rest."""
-        while True:
-            end = buf.find('^')
-            if end < 0:
-                # A line the server signals with '~' ends with '^' when the operator
-                # sends one (Server.send_message) and with the connection
-                # otherwise (Server._turn_away): what is left at the end is that line.
-                if final and buf.startswith('~'):
-                    self._ws.send_json({'kind': 'text', 'text': buf[1:]})
-                    buf = ''
-                return buf
-            piece, buf = buf[:end], buf[end + 1:]
-            if piece.startswith('~'):
-                self._ws.send_json({'kind': 'text', 'text': piece[1:]})
+    def _deal(self, frames):
+        """The frames of the game server as the page reads them: what ``protocol.Messages`` makes of them."""
+        for frame in frames:
+            message = self.protocol.take(frame)
+            if message is None:
                 continue
-            try:
-                message = ast.literal_eval(piece)          # what the window's eval() reads
-            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
-                continue
-            if isinstance(message, dict) and isinstance(message.get('state'), dict):
+            if isinstance(message, str):
+                self._ws.send_json({'kind': 'text', 'text': message})
+            else:
                 self._ws.send_json({'kind': 'game', 'state': message['state'],
                                     'log': message.get('log'),
                                     'action_required': message.get('action_required')})
+        if self._gave_up and self.protocol.game is not None:
+            self._gave_up = False                          # the page gave up while it was given what it missed
+            self._surrender()
 
 
 class _TcpSession(object):

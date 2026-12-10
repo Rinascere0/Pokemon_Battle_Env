@@ -6,6 +6,32 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-10
+
+### #89 — Stage 4, batch 4g: the online protocol, version 2
+
+**重构阶段 4 的第八批（4g，联机协议第 2 版）。** 桌面客户端、网页的网关和对战服务器之间的话，从"把字典转成文本、用 `^` 拼起来、对面 `eval` 回去"换成 UTF-8 的 JSON：一帧一行，带上版本号。读帧、写帧、校验和上限只在新的 `net/protocol.py` 一处，三处使用方和录线上的工具都经它。窗口收到的消息没有变：从帧还原出的 `{state, log, action_required}` 和第 1 版录下的线上记录逐条相同（声明的差异五条，见下）。帧的字段、上限、拒绝的说法和两边各自怎么做在 [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)；方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 3.5、4g 两节，动代码之前定下的细目在那一节里。
+
+- **帧。** 客户端发的四种：`login`（版本、名字、口令、队伍；回来的时候带对局和自己处理到的序号）、`answer`（对局、请求的编号、动作）、`surrender`、`rematch`。服务器发的七种：`refused`、`hello`、`events`、`request`（带这一问的编号和这个座位能交什么）、`resume`、`end`、`notice`。客户端发来的一帧最多 64 KiB，服务器发出的最多 1 MiB，服务器给每个座位留最近 1,024 帧、至多 8 MiB，连接进来 30 秒内要发登录帧。线上传的字节数是第 1 版的 87.6%（9 个样本合计 51,264,188 对 58,489,896）。
+- **服务器。** 登录帧在事件循环的线程上处理，不再为每条连接起线程；发给每个座位的帧编着号留下来；客户端回来时先补上它没收到的，最后一帧 `resume` 说这个座位现在的处境；对局结束的 `end` 可以有两帧（先说结束，结局定下来再说结局）；状态里出了 `NaN` 的那一帧写不出来，这一局按出错结束，线上没有 `NaN`。
+- **桌面客户端和窗口。** `new_message` 信号带的是消息本身，窗口不再切 `^`、不再 `eval`；线断了记着自己处理到哪一帧，再连上时告诉服务器。**网页的网关**跟着说第 2 版，和页面之间的消息没有变，页面的脚本没有动；它记下"服务器说出这一局是哪一局之前"页面点的认输，知道了再转（原来会丢）。
+- **行为上有意改变的，五条（每条都有用例，改动前失败）：**
+  1. 第 1 版的客户端被拒绝：收到第 1 版拒绝时的那一行（`~` 开头，"This server speaks the online protocol version 2: update your client"），它的窗口原样显示；按第 2 版的样子登录、版本不是 2 的，收到一帧 `refused`。
+  2. 回来的一方这一回合已经答过时，被告知等对方，不再把那一问问一遍（原第 95 条）。答案带着请求的编号：只有座位当前被问的、并且是它对这一问的第一个答案才算，迟到的、第二次的、没被问时来的都丢掉，不再留到下一问。
+  3. 登录帧晚到也入座；连接进来 30 秒内不发登录帧的关掉（原第 91 条）。
+  4. 口令不打印：客户端和服务器都不打印带口令的帧（原第 73 条的前一点；明文传输那一点还在，条目留着）。
+  5. 离开期间的战报，服务器缓冲里留着的，回来时补上（第 1 版只补最后一条）。网页刷新回来时战报从缓冲的开头起。
+- **待修清单：** 第 72 条（`eval`）、第 91 条、第 95 条删除；第 73 条改成只剩"口令明文传输"；第 132 条记一行进展（`ThreadPoolExecutor` 的 import 随之没有了，另两处还在）；第 145 条记一行进展（重新数过）。
+- **跟着删的：** `session/human.py` 的 `Unnumbered`，`Game.send_action` 和 `myPlayer.set_action`，`Server.split_messages`、`_parse_login_payload`、`resend`、`last_msg`，窗口的 `msg_buf`。
+- **用例。** 新的 `tests/test_net_protocol.py` 37 个（帧、校验、缓冲、客户端怎么把帧变成消息，不用 Qt）；`tests/test_server.py` 改到第 2 版（`MessagesOfAClientTests` 改成 `WhatAClientWritesTests`：两条改名挪过来，多四条；新的 `TheLoginFrameTests` 7 条；`LinesToEverybodyTests` 多 1 条、`ComingBackTests` 多 4 条）；`tests/test_server_session.py` 的 `OnTheSecondProtocol` 15 个（真的 `Server`：五处差异各一条，另有答案怎么查、状态里出了 `NaN` 的一局）；`tests/test_web_server.py` 的 `OnlineGatewayTests`；`tests/test_ui_lobby.py` 多一条（口令不在客户端的任何打印里）；`tests/test_wire.py` 多两条（工具认第 1 版的记录）。新用例查出三处真缺陷，都改了：`Server.start_session` 调 `Session.subscribe` 时 `seat` 给了两次（异常被兜住，第二个客户端永远入不了座）；网关丢认输（见上）；`tools/wire.py` 里 `_quietly` 的返回值多拆了一个。门禁的全套又查出一处：两个界面工具（`tools/ui_dump.py`、`tools/ui_fixture.py`）里替身客户端的信号还是字符串的，喂不进消息本身，改了两行。
+- **怎样确认（L3，Python 3.12.3）：**
+  - 线上的记录：第 1 版在 `158a40f` 上录的 9 个样本经这一棵树再打一遍——8 个逐条相同，`reconnect_answered` 只差声明的第 5 条（`login` 之后多出它错过的 7 条，再是提问），0 个不同；网页人机对战的记录（不开、开着动画）各 7 个样本逐条相同。
+  - 引擎、竞技场和策略 AI 的 23 份基线逐局相同。
+  - 变异检查 60 对全部查出（协议模块 35、服务器 14、邮箱 3、网关 5、录线上的工具 3）；五条冒烟通过。
+  - ruff（第 145 条的那一组选择）：这一批改动的 18 个 Python 文件，加上 `ui/format.py`、`ui/styles.py`、`ui/presenter.py`，`master` 上 39 条，这一批之后 37 条；三个新文件没有条。少掉的两条是 `main/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`；没有新的发现。
+  - 全套 `python -m unittest discover -s tests -t .`：1617 个里通过 1615 个、跳过 2 个、失败 0 个、错误 0 个，563.355 秒；跳过的是 `tests/test_neural_ids.py` 的那条（要不在 git 里的归档模型）和页面的 dump 那一条（要一台在服务的网页服务器；这一批没有动那两个模块）。
+  - 桌面客户端自己走一遍断线再连，没有专门的用例（服务器那头的每一种情形都有，经真的服务器）：留给联机的人工验收。
+
 ## 2026-12-09
 
 ### #88 — Stage 4, batch 4f-2: the presenter: the window's update is present + apply

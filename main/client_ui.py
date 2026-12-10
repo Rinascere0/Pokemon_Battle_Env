@@ -767,26 +767,11 @@ class Client_UI(QWidget):
             movie.start()
 
     def update_messages(self, message):
-        if message[0] == '~':
-            self.add_log(message[1:])
-        else:
-            # game message
-            msg_grp = message.split('^')
-            print('groups',len(msg_grp))
-            if len(msg_grp) == 1:
-                self.msg_buf += msg_grp[0]
-            else:
-                msg = self.msg_buf + msg_grp[0]
-                self.add_log(eval(msg))
-                for msg in msg_grp[1:-1]:
-                    self.add_log(eval(msg))
-                self.msg_buf = msg_grp[-1]
-                # TO DELETE
-                #  self.msg_buf += msg['val']
-                #  if msg['end'] == 0:
-                #       return
-                #   msg= self.msg_buf
-                #  self.msg_buf = ''
+        """What the client makes of a frame of the server (``main/client.py``, ``net/protocol.py``): a message of the
+        game -- a dict with ``state``, ``log`` and ``action_required``, as ``Game.send_log`` and ``Game.update`` make
+        them for a window on this machine -- or a line for this window (a string).  (Until the online protocol's
+        version 2 the socket's text was cut here and read back with ``eval``.)"""
+        self.add_log(message)
 
     def update_status(self, status):
         """更新状态显示"""
@@ -814,8 +799,6 @@ class Client_UI(QWidget):
         self.z_mask = [False for _ in range(4)]
         self.move_mask = [False for _ in range(4)]
         self._move_colors = [None for _ in range(4)]   # type colour of each move button as last shown
-
-        self.msg_buf = ''
 
         self._replay_snapshots = []
         self._replay_auto_saved = False

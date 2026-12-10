@@ -320,7 +320,7 @@ def window(scratch, replay_only=False):
     from main.client_ui import Client_UI
 
     class Signals(QObject):
-        new_message = pyqtSignal(str)
+        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of main/client.py
         status_updated = pyqtSignal(str)
 
     class Client(object):
@@ -379,7 +379,7 @@ def feed(ui, event):
     from main import client_ui
 
     if 'msg' in event:
-        ui.client.signals.new_message.emit(str(event['msg']) + '^')
+        ui.client.signals.new_message.emit(event['msg'])       # the message itself: frames are the server's business (net/protocol.py)
         return 'msg'
     if 'sent' in event:
         action = event['sent']                    # what the buttons do with a click: the Mega or Z box stands as it was

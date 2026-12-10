@@ -423,8 +423,9 @@ class WhichRequestAnAnswerCountsFor(OnAShell):
 
     def test_an_answer_given_before_the_ask_is_not_kept_for_that_ask(self):
         """Asked for its lead, the client of seat 1 hands in a move "for the ask to come" with that ask's number: it is
-        not taken, and when the ask comes the seat is asked all the same (what a server's seat keeps so is
-        ``Unnumbered``, PENDING_ISSUES 95; the thread of a ``myPlayer`` kept it until batch 4e of the refactor)."""
+        not taken, and when the ask comes the seat is asked all the same.  (What a server's seat kept so was
+        ``Unnumbered``, former PENDING_ISSUES 95, until batch 4g of the refactor gave the online protocol the number of the
+        ask; the thread of a ``myPlayer`` kept it until batch 4e.)"""
         asked, early = threading.Event(), []
 
         def lead_only(client, sign):

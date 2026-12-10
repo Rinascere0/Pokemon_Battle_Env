@@ -353,7 +353,7 @@ def cmd_qt(args, scratch):
     for kind in ('warning', 'critical', 'information'):
         setattr(QMessageBox, kind, said(kind))
     class Signals(QObject):
-        new_message = pyqtSignal(str)
+        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of main/client.py
         status_updated = pyqtSignal(str)
 
     class Client(object):
@@ -568,7 +568,7 @@ def cmd_qt(args, scratch):
                 if away:
                     status('Connected to server!')               # the socket is back: the client has logged in again
                     away = False
-                client.signals.new_message.emit(str(event['msg']) + '^')
+                client.signals.new_message.emit(event['msg'])       # the message itself: frames are the server's business (net/protocol.py)
                 phase = 'beat' if event['msg'].get('beat') else 'msg'   # a beat: what a window animating the battle plays
             elif 'sent' in event:
                 answer(event['sent'])                             # the window writes it: that is what goes into .sent

@@ -1,7 +1,7 @@
 import os
 import random
 
-from PyQt5.QtCore import QObject, pyqtSignal
+from PyQt5.QtCore import QObject, pyqtSignal, QTimer
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication
 import sys
@@ -10,14 +10,20 @@ from main import beats
 from main import client_ui
 from main.client_ui import Client_UI
 from main.game import Game
+from net import protocol
 from session.match import play as play_local
 from session.session import DECIDED, SURRENDER
 
 LOG, STATE = 0, 1
+# seconds a client waits for the server to answer its login (``hello``, ``resume`` or ``refused``) before it hangs up
+# itself: the server closes a line that says nothing for ``protocol.LOGIN_WAIT``; longer than that, for a slow answer
+LOGIN_ANSWER_WAIT = protocol.LOGIN_WAIT + 5.0
 
 
 class ClientSignals(QObject):
-    new_message = pyqtSignal(str)
+    # ``new_message``: a message of the game for the window (a dict: ``state``, ``log``, ``action_required``), or a
+    # line for it (a string: "Server: ...") -- what ``net/protocol.Messages`` makes of the frames of the server
+    new_message = pyqtSignal(object)
     status_updated = pyqtSignal(str)
 
 class Client(QObject):
@@ -39,9 +45,16 @@ class Client(QObject):
         self.signals = ClientSignals()
         # key of client socket in server
         self.key_id = random.randint(1,10000)
+        # the online protocol (net/protocol.py): what the frames of the server mean for the window, and the frames as
+        # they come over the socket
+        self.protocol = protocol.Messages()
+        self.reader = protocol.Reader()
+        self.username = self.password = None
+        self._waiting_for_login_answer = False
         self.socket.readyRead.connect(self.read_data)
         self.socket.connected.connect(self.on_connected)
         self.socket.connected.connect(lambda: self.signals.status_updated.emit("Connected to server!"))
+        self.socket.disconnected.connect(self.line_went)
         self.socket.disconnected.connect(lambda: self.signals.status_updated.emit("Disconnected from server!"))
         self.socket.errorOccurred.connect(self.handle_error)
 
@@ -53,9 +66,27 @@ class Client(QObject):
     def on_connected(self):
         self.socket.setSocketOption(QAbstractSocket.ReceiveBufferSizeSocketOption, 65536)
         tw = getattr(self, 'team_wire_payload', None) or 'RANDOM'
-        msg_key_id = f'${self.username}${self.password}|TEAM|{tw}'
-        self.send_message(msg_key_id)
+        # The login frame: the version, the name, the password and the team -- and, for a client that comes back, the
+        # battle and the frame it stopped at, so that it is given what it missed and not all that was kept for it.
+        # (None of it is printed: the frame holds the password.)
+        self.reader = protocol.Reader()
+        self._waiting_for_login_answer = True
+        self.send_frame(self.protocol.login(self.username, self.password, tw))
+        QTimer.singleShot(int(LOGIN_ANSWER_WAIT * 1000), self._no_login_answer)
 
+    def _no_login_answer(self):
+        """The server said nothing to the login within ``LOGIN_ANSWER_WAIT`` seconds: a server of the protocol before
+        this one reads no frame and answers nothing.  The line is hung up, and the window is told."""
+        if self._waiting_for_login_answer:
+            self.signals.status_updated.emit('The server did not answer the login.')
+            self.disconnect_from_server()
+
+    def line_went(self):
+        """The line to the server went: the window shows another battle from scratch when one comes (it is told by
+        ``Client_UI.onDisconnect``), so an ask it was shown is shown no more; what came over the line so far is dealt
+        with, the unfinished end of it is dropped."""
+        self.protocol.forget()
+        self.reader = protocol.Reader()
 
     def disconnect_from_server(self):
         self.socket.disconnectFromHost()
@@ -64,20 +95,31 @@ class Client(QObject):
         self.ui = ui
         self.socket.disconnected.connect(self.ui.onDisconnect)
 
-    # send message to server
-    def send_message(self, message):
+    # send a frame to the server
+    def send_frame(self, frame):
+        """``frame`` (``net/protocol.py``) on the line, ended as a frame is.  Not printed: the login holds the
+        password (it used to be printed, PENDING_ISSUES 73)."""
         if self.socket.state() == QTcpSocket.ConnectedState:
-            print(f'sent {message}')
-            self.socket.write(message.encode('utf-8'))
+            self.socket.write(protocol.encode(frame))
             self.socket.flush()
 
     # receive message from server
     def read_data(self):
         while self.socket.bytesAvailable() > 0:
             print('read msg!')
-            data = self.socket.readAll().data().decode('utf-8')
-        #    self.signals.new_message.emit(f"Server: {data}")
-            self.signals.new_message.emit(data)
+            try:
+                frames = self.reader.feed(self.socket.readAll().data())
+            except protocol.TooLong:
+                # a frame longer than any of the protocol's: not from a server that speaks it
+                self.signals.status_updated.emit('The server sent a frame longer than the protocol allows.')
+                self.disconnect_from_server()
+                return
+            for frame in frames:
+                if self._waiting_for_login_answer and frame.get('type') in ('hello', 'resume', 'refused'):
+                    self._waiting_for_login_answer = False
+                message = self.protocol.take(frame)
+                if message is not None:
+                    self.signals.new_message.emit(message)
 
     def handle_error(self, socket_error):
         self.signals.status_updated.emit(f"Error: {self.socket.errorString()}")
@@ -169,10 +211,9 @@ class Client(QObject):
             self.game.log.presented()
 
     def request_rematch_online(self):
-        if self.socket.state() != QTcpSocket.ConnectedState:
+        if self.socket.state() != QTcpSocket.ConnectedState or self.protocol.game is None:
             return
-        tw = self.team_wire_payload
-        self.send_message(f'__REMATCH__|TEAM|{tw}')
+        self.send_frame({'type': 'rematch', 'game': self.protocol.game, 'team': self.team_wire_payload})
         self.signals.status_updated.emit('Waiting for opponent…')
 
     def _session(self):
@@ -184,9 +225,11 @@ class Client(QObject):
         session = self._session()
         if session is not None:                 # handed to the session: seen to where it looks next
             session.surrender(self.uid)
-        elif self.game is None and self.socket.state() == QTcpSocket.ConnectedState:
-            self.send_message('__SURRENDER__')  # online, to the server (a battle on this machine that has no
-                                             # session yet is not on: nothing to give up)
+        elif (self.game is None and self.socket.state() == QTcpSocket.ConnectedState
+              and self.protocol.game is not None):
+            self.send_frame({'type': 'surrender', 'game': self.protocol.game})   # online, to the server, naming the
+            #                                                              battle (a battle on this machine that has no
+            #                                                              session yet is not on: nothing to give up)
 
     # used in local mode
     # receive message from server, flush ui state or add log(or both)
@@ -201,13 +244,12 @@ class Client(QObject):
         session = self._session()
         if session is not None:                 # a battle on this machine: this seat's answer to the request
             session.agents[self.uid].answer(action)   # it is asked now, and to no other (session/human.py)
-        # offline
-        elif self.game:
-            self.game.send_action(self.uid,action)
-        # online
-        else:
-            msg = action
-            self.send_message(str(msg))
+        elif self.game is None:
+            # online: the answer names the request the window was asked by last; nothing is sent while the window was
+            # asked for nothing (the server drops an answer that names no open request)
+            if self.protocol.game is not None and self.protocol.asked is not None:
+                self.send_frame({'type': 'answer', 'game': self.protocol.game, 'request': self.protocol.asked,
+                                 'action': action})
 
 
 def run_client_test():
