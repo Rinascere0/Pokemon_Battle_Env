@@ -243,6 +243,14 @@ def resume(game, seat, seq, ask, answered, state):
             'state': state}
 
 
+def waited_for(resume_frame):
+    """The request a client that comes back is still waited for, read off the ``resume`` that ends what it is given
+    again: the number of its open ask when it did not answer it, None otherwise.  It is the one ``request`` frame that
+    is given again to the client (``Outgoing.since``)."""
+    ask = resume_frame['request']
+    return ask['id'] if ask is not None and not resume_frame['answered'] else None
+
+
 def frame_of(message, request=None, legal=None, outcome=None):
     """The frame the server sends for a message the game gives a seat (``Game.send_log``, ``send_beat``, ``update``):
     ``events`` for a line of the log with the state as it is then, ``request`` when the seat is asked (``request`` is
@@ -270,6 +278,7 @@ class Outgoing(object):
         self.keep, self.size_limit = keep, size
         self.seq = 0                       # the number of the last frame added
         self.kept = collections.deque()    # ``(number, bytes)`` of the frames still kept, oldest first
+        self._requests = {}                # the number of each ``request`` frame kept -> the number of its request
         self.size = 0
         self.ask = None                    # ``{'id', 'kind', 'legal'}`` of the request last sent to the seat, None before any
         self.outcome = None                # the outcome the last ``end`` frame named
@@ -283,6 +292,7 @@ class Outgoing(object):
         self.seq += 1
         if frame['type'] == 'request':
             self.ask = dict(frame['request'], legal=frame.get('legal'))
+            self._requests[frame['seq']] = frame['request']['id']
         elif frame['type'] == 'end':
             self.outcome = frame.get('outcome')
         if 'state' in frame:
@@ -290,13 +300,20 @@ class Outgoing(object):
         self.kept.append((frame['seq'], cell))
         self.size += len(cell)
         while len(self.kept) > self.keep or self.size > self.size_limit:
-            self.size -= len(self.kept.popleft()[1])
+            number, cell = self.kept.popleft()
+            self.size -= len(cell)
+            self._requests.pop(number, None)
         return cell
 
-    def since(self, seq):
+    def since(self, seq, ask=None):
         """The kept frames after number ``seq``: ``[(number, bytes)]``, oldest first; every one kept when ``seq`` is
-        None."""
-        return list(self.kept) if seq is None else [kept for kept in self.kept if kept[0] > seq]
+        None.  A ``request`` frame is among them only when ``ask`` is the number of its request (``waited_for``): the
+        ask the client that comes back is still waited for, which it is given again with the rest.  No other request
+        is given again, whatever ``seq`` says: a window keeps what it was asked last until a message says otherwise,
+        and the ``resume`` that ends what a client is given again says nothing about an ask it answered -- a page that
+        was reloaded after it answered was asked again, and a click on a lit button went nowhere."""
+        kept = self.kept if seq is None else [cell for cell in self.kept if cell[0] > seq]
+        return [cell for cell in kept if cell[0] not in self._requests or self._requests[cell[0]] == ask]
 
     def last(self):
         """The last frame kept, as it was before it was written; None when nothing is."""
@@ -456,4 +473,4 @@ __all__ = ['VERSION', 'MAX_CLIENT_FRAME', 'MAX_SERVER_FRAME', 'KEPT_FRAMES', 'KE
            'SIGNAL_OF', 'KIND_OF', 'END', 'OUTCOMES', 'REASONS', 'CLIENT_FRAMES', 'SERVER_FRAMES', 'BadFrame',
            'TooLong', 'dumps', 'encode', 'decode', 'Lines', 'login', 'read_login', 'read_answer', 'read_surrender',
            'read_rematch', 'refused', 'old_client_line', 'hello', 'notice', 'legal_json', 'outcome_json', 'end',
-           'resume', 'frame_of', 'Outgoing', 'Messages', 'Reader']
+           'resume', 'waited_for', 'frame_of', 'Outgoing', 'Messages', 'Reader']

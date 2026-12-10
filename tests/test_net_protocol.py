@@ -33,6 +33,13 @@ class _Legal(object):
         self.bench = (_Choice(True, None), _Choice(False, 'fainted'))
 
 
+def _last_ask(messages):
+    """What a window is asked for after ``messages``: the last ask among them -- a message that asks for nothing
+    (``action_required`` None) leaves the ask before it standing (``Client_UI.present``, the page's ``update``)."""
+    return next((message['action_required'] for message in reversed(messages)
+                 if message['action_required'] is not None), None)
+
+
 class FramesTests(unittest.TestCase):
     """A frame is JSON on one line; nothing else is one."""
 
@@ -202,6 +209,14 @@ class WhatTheServerSendsTests(unittest.TestCase):
         bare = protocol.resume(1, 0, 12, None, 0, None)
         self.assertEqual((bare['request'], bare['answered'], bare['state'], bare['seq']), (None, False, None, 12))
 
+    def test_which_ask_a_client_that_comes_back_is_given_again(self):
+        """``waited_for``: the request of the ``resume`` when the seat did not answer it -- the one ``request`` frame
+        given again to the client --; none when it answered, and none when it is asked for nothing."""
+        ask = {'id': 3, 'kind': 'move', 'legal': {}}
+        self.assertEqual(protocol.waited_for(protocol.resume(1, 0, 12, ask, False, {'round': 4})), 3)
+        self.assertIsNone(protocol.waited_for(protocol.resume(1, 0, 12, ask, True, {'round': 4})))
+        self.assertIsNone(protocol.waited_for(protocol.resume(1, 0, 12, None, False, None)))
+
 
 class WhatTheServerKeepsTests(unittest.TestCase):
     """``Outgoing``: what a seat is sent, numbered and kept for a client that comes back."""
@@ -263,6 +278,26 @@ class WhatTheServerKeepsTests(unittest.TestCase):
         frame = {'type': 'notice', 'text': 'x'}
         wire.add(frame)
         self.assertNotIn('seq', frame)                          # the caller's frame is not written into
+
+    def test_a_request_frame_is_given_again_only_for_the_ask_that_is_waited_for(self):
+        """What a client that comes back is given again (``since``): a ``request`` frame only for the ask named, the
+        one the client is still waited for.  The asks the seat was sent before are left out, whatever the frame the
+        client dealt with last: a window keeps what it was asked last until a message says otherwise, and the
+        ``resume`` of a seat that answered says nothing of an ask -- given the request frame it had answered, a page
+        that was reloaded was asked again."""
+        wire = protocol.Outgoing()
+        state = {'round': 1}
+        lead = wire.add({'type': 'request', 'request': {'id': 4, 'kind': 'lead'}, 'legal': {}, 'state': state})
+        line = wire.add({'type': 'events', 'log': 'Round 1', 'state': state})
+        move = wire.add({'type': 'request', 'request': {'id': 5, 'kind': 'move'}, 'legal': {}, 'state': state})
+        self.assertEqual(wire.since(None), [(2, line)])             # asked for nothing, or it answered: no ask again
+        self.assertEqual(wire.since(None, 4), [(1, lead), (2, line)])       # still waited for its lead: that one
+        self.assertEqual(wire.since(None, 5), [(2, line), (3, move)])       # waited for its move: not the lead it answered
+        self.assertEqual(wire.since(1, 5), [(2, line), (3, move)])
+        self.assertEqual(wire.since(2, 5), [(3, move)])
+        self.assertEqual((wire.since(2), wire.since(3, 5)), ([], []))
+        self.assertEqual((wire.ask, wire.last_state(), wire.seq),       # what the seat was sent is as it was
+                         ({'id': 5, 'kind': 'move', 'legal': {}}, state, 3))
 
 
 class WhatAClientMakesOfTheFramesTests(unittest.TestCase):
@@ -374,15 +409,24 @@ class WhatAClientMakesOfTheFramesTests(unittest.TestCase):
                          {'state': state, 'log': '', 'action_required': MOVE})
         self.assertIsNone(self.back(ask, False, state))
         self.assertEqual((self.messages.asked, self.messages.seq), (6, self.wire.seq))
-        # a page that was reloaded (a new gateway) had answered that ask in the gateway before, and is given it among
-        # what its seat was sent: told that it answered, it waits
+        # a page that was reloaded (a new gateway) after it answered that ask: given what its seat was sent with the
+        # request frame left out (as the server gives it, ``Outgoing.since``), no message asks and the ``resume`` tells
+        # it to wait -- the window, which keeps the last ask it was shown, asks for nothing
         page = protocol.Messages()
         page.take(protocol.hello(1, 1))
-        for number, cell in self.wire.since(0):
-            page.take(protocol.decode(cell[:-1]))
-        self.assertEqual(page.take(protocol.resume(1, 1, self.wire.seq, ask, True, state)),
-                         {'state': state, 'log': '', 'action_required': None})
-        self.assertIsNone(page.asked)
+        shown = [page.take(protocol.decode(cell[:-1])) for number, cell in self.wire.since(0)]
+        self.assertEqual(shown, [{'state': state, 'log': 'Round 3', 'action_required': None}])
+        shown.append(page.take(protocol.resume(1, 1, self.wire.seq, ask, True, state)))
+        self.assertEqual((shown[-1], page.asked, page.seq), (
+            {'state': state, 'log': '', 'action_required': None}, None, self.wire.seq))
+        self.assertEqual(_last_ask(shown), None)
+        # given that request frame among what it missed (as the server did until PR #92), the page is asked again:
+        # the frame asks, and the ``resume`` after it, which says nothing of an ask, does not take the ask away
+        again = protocol.Messages()
+        again.take(protocol.hello(1, 1))
+        shown = [again.take(protocol.decode(cell[:-1])) for number, cell in self.wire.since(0, 6)]
+        shown.append(again.take(protocol.resume(1, 1, self.wire.seq, ask, True, state)))
+        self.assertEqual(_last_ask(shown), MOVE)
 
     def test_one_that_comes_back_while_nothing_is_asked(self):
         state = {'round': 5}

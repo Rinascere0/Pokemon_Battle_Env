@@ -570,6 +570,37 @@ class ComingBackTests(unittest.TestCase):
             self.login_again(third, seq=2)
         self.assertEqual(third.written, [self.resume(2, {'round': 2}, answered=True)])
 
+    def test_a_request_frame_is_given_again_only_while_its_ask_is_waited_for(self):
+        """A client that dealt with nothing of its battle (a page that was reloaded) is given every frame kept of its
+        seat but a ``request`` frame only for the ask it is still waited for.  The asks it answered are not given
+        again: a window keeps what it was asked last until a message says otherwise, and the ``resume`` of a seat that
+        answered says nothing of an ask, so a page that was reloaded after it answered was asked again."""
+        legal = protocol.legal_json(self.server.games[1].legal(0))
+        ask = {'id': 5, 'kind': 'lead', 'legal': legal}
+        request = protocol.encode({'type': 'request', 'request': {'id': 5, 'kind': 'lead'}, 'legal': legal,
+                                   'state': {'round': 0}, 'seq': 2})           # as ``frame_of`` makes it, numbered by the seat
+        self.server.games[1].session.asks[0] = 5             # its lead is asked
+        with _quiet():
+            Server.send_message(self.server, message({'round': 0}, 'Round 0'), 1, 0)
+            Server.send_message(self.server, message({'round': 0}, '', action_required=Signal.Switch), 1, 0)
+            Server.send_message(self.server, message({'round': 1}, 'Round 1'), 1, 0)
+        kept = [events(1, {'round': 0}, 'Round 0'), request, events(3, {'round': 1}, 'Round 1')]
+        first = _Client()
+        with _quiet():
+            self.login_again(first)                          # it dealt with nothing: all that was kept
+        self.assertEqual(first.written, kept + [self.resume(3, {'round': 1}, ask)])       # waited for its lead still
+        self.server.games[1].session.answers.add(0)          # it answered
+        second = _Client()
+        with _quiet():
+            self.login_again(second)
+        self.assertEqual(second.written, [kept[0], kept[2], self.resume(3, {'round': 1}, ask, answered=True)])
+        self.server.games[1].session.asks[0] = 6             # asked for nothing now (another request, not told yet)
+        third = _Client()
+        with _quiet():
+            self.login_again(third)
+        self.assertEqual(third.written, [kept[0], kept[2], self.resume(3, {'round': 1}, answered=True)])
+        self.assertEqual([number for number, cell in self.alice['wire'].since(0, 5)], [1, 2, 3])   # the seat's own record is whole
+
     def test_how_the_battle_ended_is_sent_when_the_end_did_not_know_it(self):
         """The seat is told that the battle is over before the session wound it up (``outcome`` not known then); when
         the session has the outcome, an ``end`` frame naming it follows -- unless the one before does already."""

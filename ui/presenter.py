@@ -177,6 +177,11 @@ class Presenter:
             self.aborted = not game_over and action_required == Signal.End
         # the inputs stay locked once the battle is over, or was stopped before a result
         ended = game_over or (self.aborted and live)
+        # Whether the seat is asked for something now.  ``None`` and ``False`` both say no: ``False`` is a window's
+        # first value and ``None`` what it has after an answer, before the next ask.  A window that comes to a battle
+        # in its middle (a client that was restarted, a page that was reloaded after it answered) was asked for nothing
+        # yet; by "not None" its buttons were lit by the masks, as if it were asked (PR #92).
+        asked = bool(action_required)
 
         moves = []
         for i, move in enumerate(pivot['moves']):
@@ -202,14 +207,14 @@ class Presenter:
                 attr_key = move_info['type'].lower()
                 moves.append({'text': move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
                               'tip': move_to_tip(move_info), 'colour': Color[attr_key],
-                              'enabled': move_mask[i] if action_required is not None else None})
+                              'enabled': move_mask[i] if asked else None})
         moves.extend(dict(NO_MOVE) for _ in range(MOVE_BUTTONS - len(moves)))
 
         # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
         # is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the moves
         # stay disabled; they used to come back enabled between the beats, which nobody saw in a tick box and
         # is plain in a button that turns blue.)
-        powers_asked = not replay_only and not ended and action_required is not None and my['alive']
+        powers_asked = not replay_only and not ended and asked and my['alive']
 
         switch = []
         for pkm in my_pkms:
@@ -224,8 +229,7 @@ class Presenter:
                 hp_color = '145,153,161'
             switch.append({
                 'enabled': (not replay_only and not ended
-                            and (action_required is not None and (
-                                switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn]))
+                            and asked and (switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn])
                             and pkm['alive']),
                 'tip': pkm_to_tip(pkm),
                 'colour': hp_color,

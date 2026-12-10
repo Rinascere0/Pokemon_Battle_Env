@@ -86,11 +86,37 @@ def fixture(sample):
     return rows[0], rows[1:]
 
 
+# The difference PR #92 declares in what a window shows, and where the fixtures hold it: (rows, readings).  The
+# window before the presenter counted its first value (``False``: asked for nothing in its life) as "asked", so the
+# six team slots were lit from a battle's first message on, before the game asked for the lead; a click then went
+# nowhere (nothing was asked).  A window that comes to a battle in its middle -- a page reloaded after it answered --
+# had its moves, powers and slots lit the same way.  Now nothing is lit until the seat is asked.
+DECLARED_ROWS, DECLARED_READINGS = 15, 90         # the first three messages of each of the five samples: measured
+
+
+def not_lit_before_the_lead_asked(shown):
+    """``(where, said, read)`` of the declared difference at a message where the old window had ``action_required``
+    ``False``: each team slot the fixture has lit (``read`` True) is not lit now (``said`` False); nothing elsewhere."""
+    if shown['action_required'] is not False:
+        return []
+    return [('switch[%d][0]' % k, False, True) for k in range(len(shown['switch'])) if shown['switch'][k][0] is True]
+
+
+def as_declared(shown):
+    """The fixture's reading with the declared difference applied (what the window shows now for that message)."""
+    expected = copy.deepcopy(shown)
+    if shown['action_required'] is False:
+        for slot in expected['switch']:
+            slot[0] = False
+    return expected
+
+
 class TheFixtures(unittest.TestCase):
-    """Message by message over the samples, the view model says what the window showed before it had a presenter."""
+    """Message by message over the samples, the view model says what the window showed before it had a presenter --
+    but for the difference PR #92 declares, and only where that is."""
 
     def test_every_message_of_the_samples_gives_what_the_window_showed(self):
-        messages = 0
+        messages, rows_declared, readings = 0, 0, 0
         for sample in F.SAMPLES:
             head, rows = fixture(sample)
             self.assertEqual((head['name'], head['mode'], head['seat']), (F.NAME, 'offline', F.SEAT), sample)
@@ -106,11 +132,15 @@ class TheFixtures(unittest.TestCase):
                 view = presenter.feed(row['msg']['state'], shown['action_required'], me=head['name'])
                 json.dumps(view)                               # it can be written as JSON
                 said = F.shown(view, shown['action_required'], memory, head['power_words'])
-                self.assertEqual(F.differences(said, shown), [], where)
+                declared = not_lit_before_the_lead_asked(shown)
+                self.assertEqual(F.differences(said, shown), declared, where)   # the declared readings, and no other
+                rows_declared, readings = rows_declared + bool(declared), readings + len(declared)
                 self.assertEqual(F.bars(view), row['bars'], where)
                 self.assertEqual(F.hp_call_gaps(view, shown['hp_calls']), [], where)
                 messages += 1
         self.assertGreater(messages, 900)                     # five samples, 184 to 368 messages each
+        # the allowance is what was measured and no more: the first three messages of the five samples, six slots each
+        self.assertEqual((rows_declared, readings), (DECLARED_ROWS, DECLARED_READINGS))
 
 
 class ByHand(unittest.TestCase):
@@ -184,6 +214,27 @@ class ByHand(unittest.TestCase):
         # so they are while a switch is asked for
         self.assertEqual(Presenter().feed(_state(), Signal.Switch)['moves'],
                          [{'text': '', 'tip': None, 'colour': None, 'enabled': False}] * 4)
+
+    def test_a_window_that_was_never_asked_has_nothing_to_click(self):
+        """``False`` is what a window starts with and ``None`` what it has after an answer: both say that nothing is
+        asked.  A window that comes to a battle in its middle (a client that was restarted, a page that was reloaded
+        after it answered) was asked for nothing yet although its Pokemon are on the field: the masks would allow the
+        moves, the powers and the switches -- by "not None" they were lit, as if the seat were asked (PR #92)."""
+        state = _state()
+        state['my_team']['pkms'][0]['item'] = 'Charizardite X'
+        state['my_team']['masks'].update(mega=True, z=[True, False, False, False])      # a power could be used
+        for never in (False, None):
+            view = Presenter(online=True).feed(state, never)
+            self.assertEqual([m['enabled'] for m in view['moves']], [None] * 4, never)      # the buttons stay as they were
+            self.assertEqual([m['text'] for m in view['moves']][0], 'Earthquake\n16/16', never)
+            self.assertEqual((view['powers']['mega'], view['powers']['z']), (False, False), never)
+            self.assertEqual([s['enabled'] for s in view['switch']], [False] * 6, never)
+            self.assertEqual((view['prompt'], view['ended']), (
+                {'kind': 'waiting', 'text': 'Waiting for the opponent…'}, False), never)
+        # asked, the masks say what can be clicked
+        asked = Presenter().feed(state, Signal.Move)
+        self.assertEqual(([m['enabled'] for m in asked['moves']], asked['powers']['mega'], asked['powers']['z']),
+                         ([True] * 4, True, True))
 
     def test_what_is_on_the_field_is_remembered_from_one_message_to_the_next(self):
         p, state = Presenter(), _state()
@@ -273,7 +324,7 @@ class ByHand(unittest.TestCase):
 
 class TheWindow(unittest.TestCase):
     """A window set the messages of the fixtures shows what they say -- read as they were read, HP bars and the
-    calls that move them included -- and the one difference the batch declares."""
+    calls that move them included -- but for the difference PR #92 declares (``as_declared``), and only where that is."""
 
     @classmethod
     def setUpClass(cls):
@@ -302,6 +353,7 @@ class TheWindow(unittest.TestCase):
             return what(*args)
 
     def test_the_window_shows_what_the_fixtures_say(self):
+        rows_declared, readings = 0, 0
         for sample in F.SAMPLES:
             head, rows = fixture(sample)
             ui, client = F.window(self.scratch)
@@ -315,12 +367,16 @@ class TheWindow(unittest.TestCase):
                     if 'msg' not in row:
                         continue
                     reading = dict(F.read_window(ui), hp_calls=calls[before:])
-                    self.assertEqual(reading, row['shown'], where)
+                    self.assertEqual(reading, as_declared(row['shown']), where)
+                    rows_declared, readings = (rows_declared + bool(not_lit_before_the_lead_asked(row['shown'])),
+                                               readings + len(not_lit_before_the_lead_asked(row['shown'])))
                     self.assertTrue(F.settle(self.app, ui), where)
                     self.assertEqual(F.read_bars(ui), row['bars'], where)
             finally:
                 ui.close()
                 self.app.processEvents()
+        # the allowance is what was measured and no more (as in TheFixtures)
+        self.assertEqual((rows_declared, readings), (DECLARED_ROWS, DECLARED_READINGS))
 
     def test_a_message_that_cannot_be_computed_changes_nothing(self):
         """The one difference batch 4f-2 declares: a move the table of moves does not have makes the window of
