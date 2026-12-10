@@ -2,7 +2,9 @@
 """The desktop window's plan of a beat and geometry of what it draws (``ui/fx_plan.py``) next to the page's
 (``web/fx.js``): every function is run on the same inputs in node and the answers have to be the same.  A beat
 timed as the page times it is timed as ``main/beats.py`` times it, which is what the battle waits for the seat
-that animates.  node has to be on the PATH; without it the cases that compare are skipped.
+that animates.  node has to be on the PATH; without it the cases that compare are skipped.  One function the page
+no longer has (``state_at``: since batch 4h of the refactor the server works the page's states out) is compared
+with what the page's answered, kept in the fixture of the wording (``tools/wording_fixture.py``).
 """
 import json
 import os
@@ -12,6 +14,7 @@ import unittest
 from main import beats
 from ui import fx_plan as plan
 
+import tools.wording_fixture as W
 from tests.test_web_client_js import _node, _run_fx
 
 CLIPS = {'clips': {'move:earthquake': {'n': 55, 'hit': 9}, 'move:icebeam': {'n': 28, 'hit': 5},
@@ -222,6 +225,22 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) {
             self.assertEqual((list(mine), page), ([user, target or user], [user, target or user]) if not str(clip or '').startswith('oppmove:')
                              else ([target or user, user], [target or user, user]), (clip, user, target))
 
+    def test_the_cues_of_a_beat_are_the_same_at_every_speed(self):
+        """Which cues a beat has -- their number, their order, what each of them tells of the field -- does not depend
+        on the speed; their times do.  The server gives a page the states its window is set to along a beat in the
+        order of the cues of the plan at speed 1 (``ui/fx_plan.cue_states``, batch 4h of the refactor), and the page
+        reads them at the number of the cue of the plan it made at its own speed (``web/fx.js`` ``_cue``): the two
+        lists go together only because of this.  On beats made by chance (the 950 beats of the animated corpus were
+        checked the same way when the batch's mutation check was made)."""
+        rng = random.Random(20261211)
+
+        def shape(cues):
+            return [(cue['phase'], cue['part'], cue['items']) for cue in cues]
+        for beat in _beats(rng, 400):
+            one = plan.plan(beat, CLIPS, 1)['cues']
+            for speed in (2, 4):
+                self.assertEqual(shape(plan.plan(beat, CLIPS, speed)['cues']), shape(one))
+
     def test_over_what_a_cel_is_drawn(self):
         got = _run_fx({}, """
 var out = [];
@@ -276,19 +295,20 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertTrue(close(mine, states), case)
 
     def test_the_field_as_it_is_at_a_point_of_the_beat(self):
-        rng = self.rng
-        cases = []
-        for _ in range(200):
-            unapplied = [['hp', rng.choice(['my', 'foe']), rng.randrange(6), round(rng.uniform(-100, 30), 2)] for _ in range(rng.randrange(0, 5))]
-            faints = [[rng.choice(['my', 'foe']), rng.randrange(6)] for _ in range(rng.randrange(0, 3))]
-            cases.append({'state': _state(rng), 'unapplied': unapplied, 'faints': faints})
-        cases.append({'state': None, 'unapplied': [['hp', 'my', 0, -10.5]], 'faints': [['foe', 1]]})
-        got = _run_fx({'cases': cases}, """
-var player = Object.create(FX.Player.prototype), before = JSON.stringify(INPUT.cases);
-process.stdout.write(JSON.stringify([INPUT.cases.map(function (c) { return player._stateAt(c.state, c.unapplied, c.faints); }), before === JSON.stringify(INPUT.cases)]));""")
-        for case, shown in zip(cases, got[0]):
-            self.assertTrue(close(plan.state_at(case['state'], case['unapplied'], case['faints']), shown), case)
-        self.assertTrue(got[1])                        # the state it was given is not changed
+        """The state of the field as it is at a point of a beat, on the cases the page's own function was run against
+        until batch 4h of the refactor (200 made by chance and one with no state).  Since the batch the server works
+        the page's states out with ``state_at`` and the page's function is gone; what it answered for them is kept in
+        the fixture of the wording (the family ``state_at``; when they were kept the cases were put against the page's
+        function once more, 201 of 201 the same).  The state given is not changed."""
+        rows = W.read()['state_at']
+        self.assertEqual(len(rows), 201)
+        self.assertIsNone(rows[-1][0][0])                                   # the one with no state comes last
+        for case, kept in rows:
+            state, unapplied, faints = case
+            before = json.loads(json.dumps(state))
+            self.assertTrue(close(plan.state_at(state, unapplied, faints), kept), case)
+            self.assertEqual(state, before)                                 # the state it was given is not changed
+        self.assertEqual(rows[-1][1], {})
         state = {'my_team': {'pivot': 0, 'pkms': [{'alive': False, 'hp_perc': 0.0}]}, 'foe_team': {'pkms': [{'alive': True, 'hp_perc': 0.4}]}}
         untouched = json.loads(json.dumps(state))
         shown = plan.state_at(state, [['hp', 'my', 0, -60.0]], [['my', 0]])

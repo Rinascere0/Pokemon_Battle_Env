@@ -3,13 +3,16 @@
 ``web/lobby.js``) against the Python they port, of the page's own consistency, and of what its
 client hands its window.
 
-``format.js`` is what ``ui/format.py`` is for the desktop window (the formatting half of
-``main/client_ui.py`` until batch 4f-1 of the refactor, ``_pivot_tokens``, ``_field_tokens``, ``_side_tokens``, ``_turn_prompt``,
-``pkm_to_tip``, ``move_to_tip``), and ``pbe.js`` holds what Python's ``round()``, ``repr()``
-and ``str.title()`` do.  The scripts are run with node on the same inputs as Python and the
-outputs have to be equal.  With PyQt5 the eliding of a name is compared with
-``QFontMetrics.elidedText`` as well, and the point sizes with what Qt makes of them,
-and the measurements of a text are checked on their own with a stand-in for the canvas.
+``pbe.js`` holds what Python's ``round()``, ``repr()`` and ``str.title()`` do, and ``format.js``
+what turns a view model into HTML and looks (``ui/format.py``, ``ui/styles.py``); the scripts are
+run with node on the same inputs as Python and the outputs have to be equal.  Until batch 4h of the
+refactor (2026-12-10) ``format.js`` was a port of the wording of ``ui/format.py`` as well, and
+``FormattingTests`` ran both on the same cases; since the batch the page's window is set from the
+view models the server works out for each message (``ui/presenter.py``, ``main/web_server.py``
+``PageView``), and those cases are kept against Python alone (``tests/test_ui_presenter.py``,
+``WordingCases``).  With PyQt5 the eliding of a name is compared with ``QFontMetrics.elidedText``
+as well, and the point sizes with what Qt makes of them, and the measurements of a text are checked
+on their own with a stand-in for the canvas.
 ``net.js`` (the client) is run with a WebSocket that is open at once, to see that a state,
 a status line and a line of the server reach the window, and the team of the setup dialog
 (``PBE.TeamChoice``) is written as ``main.team_selection.TeamChoice`` writes it.
@@ -465,63 +468,27 @@ def _qfont(pt):
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class FormattingTests(unittest.TestCase):
-    """format.js against the pure functions of ui/format.py on the same states."""
+    """What is left of format.js against the Python it ports: how a row of tokens is written as HTML
+    (``ui/format.py`` ``_tokens_html``, ``_tokens_tip``), the look of the turn prompt, the colour of an
+    HP bar, the key of a move.  Until batch 4h of the refactor (2026-12-10) format.js was a port of
+    ``ui/format.py``'s wording as well -- what is on a Pokémon, on the field and on a side, the name
+    tag, the hover texts, the turn prompt -- and this class ran both on the same cases; since the
+    batch the page's window is set from view models the server works out for each message
+    (``main/web_server.py`` ``PageView``), and those cases are kept against Python alone
+    (``tests/test_ui_presenter.py`` ``WordingCases``)."""
 
     @classmethod
     def setUpClass(cls):
         try:
-            from tests.test_ui_status import _pkm, _state
+            from tests.test_ui_status import _pkm
         except ImportError:
             raise unittest.SkipTest('PyQt5 is not installed')
-        from lib.const import WeatherNames, upper_stat
-        cls.pkm, cls.state = staticmethod(_pkm), staticmethod(_state)
-        # what /api/config hands the page (app.js); every run is a new node process
-        cls.tables = 'F.configure(%s);' % json.dumps({'upperStat': dict(upper_stat),
-                                                      'weatherNames': dict(WeatherNames)})
+        cls.pkm = staticmethod(_pkm)
 
     def _run(self, input, body):
-        return _run(input, body, self.tables)
+        return _run(input, body)
 
-    def _tokens(self, python_tokens, call):
-        got = self._run({}, "process.stdout.write(JSON.stringify(%s));" % call)
-        self.assertEqual(got, _py_tokens(python_tokens))
-
-    # ---- the three rows of tokens ------------------------------------------------------
-
-    def test_what_is_on_a_pokemon(self):
-        from engine.project import LEFT
-        from ui.format import _pivot_tokens
-        cases = [
-            {},
-            {'status': 'brn'}, {'status': 'TOX'}, {'status': 'Par'}, {'status': 'frz'},
-            {'status': 'sleep'}, {'status': ''}, {'status': None, 'status_turn': 3},
-            {'stat_lv': {'atk': 2, 'def': -1, 'spa': 0, 'spd': 6, 'spe': -6, 'evasion': -1, 'accuracy': 1, 'ct': 2}},
-            {'vstatus': {'confusion': 2, 'substitute': 1, 'taunt': 0, 'foo_bar': 1, 'Stockpile': 2,
-                         'leechseed': 15.5, 'protect': True}},
-            {'status': 'psn', 'stat_lv': {'atk': -2, 'spe': 1}, 'vstatus': {'taunt': 3, 'confusion': 1}},
-            {'stat_lv': {'atk': '3', 'def': 2.7, 'spa': -2.7, 'spd': True, 'spe': 'x', 'ct': ' 4 '}},
-            {'stat_lv': None, 'vstatus': None},
-            {'vstatus': {'confusion': '2'}},
-        ]
-        pkms = [self.pkm('Pikachu', 1, **case) for case in cases]
-        pkms.append(dict(pkms[0], name='<b> & co', status='<i>psn</i>'))
-        got = self._run({'pkms': pkms}, "var three = function (t) { return [t.text, t.tip, t.html]; };"
-                                 "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p).map(three); })));")
-        for pkm, row in zip(pkms, got):
-            self.assertEqual(row, _py_tokens(_pivot_tokens(pkm)), pkm.get('name'))
-        # the other side: a count only where the public history gives it (the information contract), the icon always
-        told = [dict(pkm, vstatus=dict(pkm.get('vstatus') or {}, **{name: 1 for name in (
-            'confusion', 'partiallytrapped', 'attract', 'telekinesis', 'taunt', 'encore', 'disable', 'healblock',
-            'embargo', 'nightmare', 'uproar')})) for pkm in pkms]
-        got = self._run({'pkms': told}, "var three = function (t) { return [t.text, t.tip, t.html]; };"
-                            "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) { return F.pivotTokens(p, true).map(three); })));")
-        for pkm, row in zip(told, got):
-            self.assertEqual(row, _py_tokens(_pivot_tokens(pkm, foe=True)), pkm.get('name'))
-        self.assertEqual([row[0] for row in got[0]],       # the icon in the engine's order, a count only where told
-                         ['Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1',
-                          'Heal Block 1', 'Embargo 1', 'Nightmare', 'Uproar'])
-        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(Object.keys(F.VSTATUS_TOLD).sort()));"),
-                         sorted(LEFT))
+    # ---- a row of tokens ----------------------------------------------------------------------
 
     def test_the_tags_of_a_pokemon_are_each_on_their_own_ground_as_in_the_window(self):
         """A row of tags, as the badges of a Pokémon on the field are (``tagged``): each on a ground of its own
@@ -531,60 +498,16 @@ class FormattingTests(unittest.TestCase):
         cases = [{}, {'status': 'brn'}, {'status': 'psn', 'stat_lv': {'atk': -2, 'spe': 1}, 'vstatus': {'taunt': 3}},
                  {'stat_lv': {'atk': 2}, 'vstatus': {'confusion': 2}}]
         pkms = [self.pkm('Pikachu', 1, **case) for case in cases]
-        got = self._run({'pkms': pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(function (p) {"
-                                 " var t = F.pivotTokens(p); return [F.tokensHtml(t), F.tokensHtml(t, true)]; })));")
-        for pkm, (plain, tagged) in zip(pkms, got):
-            tokens = _pivot_tokens(pkm)
-            self.assertEqual((plain, tagged), (_tokens_html(tokens), _tokens_html(tokens, tagged=True)), pkm.get('status'))
+        tokens = [_pivot_tokens(pkm) for pkm in pkms]           # what the server sends: a token is [text, tip, html]
+        got = self._run({'tokens': [_py_tokens(t) for t in tokens]}, "process.stdout.write(JSON.stringify(INPUT.tokens.map(function (row) {"
+                                 " var t = row.map(function (r) { return {text: r[0], tip: r[1], html: r[2]}; });"     # battle.js tokensOf
+                                 " return [F.tokensHtml(t), F.tokensHtml(t, true)]; })));")
+        for pkm, token, (plain, tagged) in zip(pkms, tokens, got):
+            self.assertEqual((plain, tagged), (_tokens_html(token), _tokens_html(token, tagged=True)), pkm.get('status'))
         self.assertEqual(got[1][1], '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
         self.assertIn('<span style="background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>' % _TAG_GROUND,
                       got[3][1])
         self.assertEqual(got[0], ['', ''])
-
-    def test_the_window_asks_for_the_other_side_s_row_under_the_other_side_s_badges(self):
-        """The battle window (``battle.js``, which needs the page's elements and is not run here) hands ``foe`` to
-        ``pivotTokens`` for the row under the other side's badges, and not under its own: its one call says so."""
-        self.assertEqual(re.findall(r'F\.pivotTokens\(([^)]*)\)', _read('battle.js')),
-                         ['pkm, label === this.foePivotBadges'])
-
-    def test_what_is_on_the_field(self):
-        from ui.format import _field_tokens
-        envs = [
-            {},
-            {'weather': {'name': None, 'remain': 0}},
-            {'weather': {'name': 'RainDance', 'remain': 5}},
-            {'weather': {'name': 'sandstorm', 'remain': 0}},
-            {'weather': {'name': 'grassyterrain', 'remain': '3'}, 'terrain': {'name': 'PsychicTerrain', 'remain': 2}},
-            {'terrain': {'name': 'nosuchthing', 'remain': 4}},
-            {'pseudo_weather': {'trickroom': 3, 'gravity': 0, 'magicroom': '2', 'someother': 1.5}},
-            {'weather': {'name': 'hail', 'remain': 7}, 'terrain': {'name': 'mistyterrain', 'remain': 1},
-             'pseudo_weather': {'fairylock': 2}},
-            {'weather': None, 'terrain': None, 'pseudo_weather': None},
-            {'weather': {'name': 'Hail'}},
-        ]
-        envs.append({'pseudo_weather': {'<script>': 1}})
-        got = self._run({'envs': envs}, "var three = function (t) { return [t.text, t.tip, t.html]; };"
-                                 "process.stdout.write(JSON.stringify(INPUT.envs.map(function (e) { return F.fieldTokens(e).map(three); })));")
-        for env, row in zip(envs, got):
-            self.assertEqual(row, _py_tokens(_field_tokens(env)), env)
-        self.assertEqual(self._run({}, "process.stdout.write(JSON.stringify(F.fieldTokens(null)));"), [])
-
-    def test_what_is_on_a_side(self):
-        from ui.format import _side_tokens
-        sides = [
-            ({}, {}),
-            ({'spikes': 2, 'stealthrock': 1, 'toxicspikes': 1, 'stickyweb': 0}, {}),
-            ({'reflect': 5, 'lightscreen': 8, 'auroraveil': '3', 'safeguard': 2, 'mist': 1}, None),
-            ({'tailwind': 3, 'luckychant': 4, 'quickguard': 1, 'wideguard': 1, 'matblock': 0, 'craftyshield': True}, {}),
-            ({'futurecard': 1, 'spikes': 3, 'wish': 2}, {'wish': {'turn': 2}}),
-            ({'unknownthing': 0, 'other': '5'}, {'wish': {'turn': 0}, 'otherslot': {'hp': 12}, 'lit': 'x'}),
-            ({'spikes': 2.9}, {}),
-        ]
-        got = self._run({'sides': [[s, c] for s, c in sides]},
-                   "var three = function (t) { return [t.text, t.tip, t.html]; };"
-                   "process.stdout.write(JSON.stringify(INPUT.sides.map(function (p) { return F.sideTokens(p[0], p[1]).map(three); })));")
-        for (sidecond, slotcond), row in zip(sides, got):
-            self.assertEqual(row, _py_tokens(_side_tokens(sidecond, slotcond)), sidecond)
 
     def test_the_empty_marker_and_the_html_of_a_row(self):
         from ui import format as ui_format
@@ -601,18 +524,7 @@ class FormattingTests(unittest.TestCase):
         for token, row in zip(tokens, got):
             self.assertEqual(row, [ui_format._tokens_html(token), ui_format._tokens_tip(token)])
 
-    # ---- the prompt, the name tag, the tooltips -----------------------------------------
-
-    def test_the_turn_prompt(self):
-        from ui.format import _turn_prompt
-        phases = ['move', 'switch', 'waiting', 'matchmaking', 'won', 'lost', 'over', 'ended', 'replay',
-                  'replay_done', 'idle', 'nonsense', None]
-        cases = [[p, o, r] for p in phases for o in (True, False) for r in (None, 0, 7)]
-        got = self._run({'cases': cases},
-                   "process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) {"
-                   "var p = F.turnPrompt(c[0], c[1], c[2]); return [p.kind, p.text]; })));")
-        for (phase, online, round_no), row in zip(cases, got):
-            self.assertEqual(tuple(row), _turn_prompt(phase, online, round_no), (phase, online, round_no))
+    # ---- the look of the prompt, small tables ------------------------------------------------
 
     def test_the_look_of_the_prompt(self):
         from ui.format import _PROMPT_LOOKS
@@ -622,85 +534,17 @@ class FormattingTests(unittest.TestCase):
             look = _PROMPT_LOOKS.get(kind, _PROMPT_LOOKS['waiting'])
             self.assertEqual(row, list(look), kind)
 
-    def test_the_name_tag(self):
-        from ui.format import _pivot_field_caption_parts
-        pkms = [self.pkm('Pikachu', 1, gender=g, lv=lv) for g in ('M', 'F', None, '') for lv in (100, 50, 1, None, '')]
-        pkms += [dict(self.pkm('Mr. Mime', 1), name=None), dict(self.pkm('X', 1), name=''), self.pkm('Nidoran-F', 1)]
-        got = self._run({'pkms': pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(F.fieldCaptionParts)));")
-        for pkm, row in zip(pkms, got):
-            self.assertEqual(row, list(_pivot_field_caption_parts(pkm)))
-
-    def test_the_hover_text_of_a_pokemon(self):
-        from ui.format import pkm_to_tip as tip
-        own = [
-            {},
-            {'status': 'par', 'stat_lv': {'atk': 2, 'def': -1, 'accuracy': 1, 'evasion': -2, 'ct': 0}},
-            {'vstatus': {'confusion': 1, 'substitute': 2, 'taunt': 0}, 'alive': False},
-            {'ability': 'unrevealed', 'item': 'unrevealed', 'type': [None, 'Electric']},
-            {'ability': None, 'item': 'Static <b>', 'type': []},
-            {'ability': 'Lightning Rod', 'item': 'Light Ball'},      # told of both: each line ends where the next begins
-            {'moves': [{'name': 'unrevealed', 'pp': 0, 'maxpp': 0}, {'name': 'Thunderbolt', 'pp': 15, 'maxpp': 24}]},
-            {'hp': 0, 'maxhp': 100, 'atk': 55.5, 'spe': 90.25},
-        ]
-        pkms = [self.pkm('Pikachu', 1, **case) for case in own]
-        for pkm in pkms:                   # the engine sends whole stats as ints (Game.get_state)
-            for key in ('atk', 'def', 'spa', 'spd', 'spe'):
-                if float(pkm[key]).is_integer():
-                    pkm[key] = int(pkm[key])
-        foe = []
-        for case in own:
-            pkm = self.pkm('Raichu', 0, **case)
-            del pkm['hp'], pkm['maxhp']
-            pkm.update({'hp_perc': 14 / 100, 'ability': 'unrevealed', 'item': 'unrevealed',
-                        'moves': [{'name': 'unrevealed', 'pp': 0, 'maxpp': 0}, {'name': 'Thunder Wave', 'pp': 56, 'maxpp': 64}]})
-            foe.append(pkm)
-        foe[1]['hp_perc'] = 1 / 3
-        foe[2]['hp_perc'] = 5 / 160
-        all_pkms = pkms + foe
-        got = self._run({'pkms': all_pkms}, "process.stdout.write(JSON.stringify(INPUT.pkms.map(F.pkmToTip)));")
-        for pkm, row in zip(all_pkms, got):
-            self.assertEqual(row, tip(pkm), (pkm['name'], 'hp' in pkm))
-
-    def test_the_hover_text_of_every_move(self):
-        """The page's ``moveToTip`` says what the window says: ``ui.format.move_to_tip`` -- since batch 4f-2 of the
-        refactor the window's presenter asks it (``ui/presenter.py``) -- on the rows the page is given.  (The
-        table's own rows are what the presenter reads; tests/test_ui_presenter.py holds what the window showed.)"""
-        from main.web_server import WebServer
-        from ui.format import move_to_tip
-        rows = WebServer(game_host=None).moves()
-        self.assertGreater(len(rows), 500)
-        got = self._run({'rows': rows}, "var out = {}; Object.keys(INPUT.rows).forEach(function (k) { out[k] = F.moveToTip(INPUT.rows[k]); });"
-                                  "process.stdout.write(JSON.stringify(out));")
-        self.assertEqual(len(got), len(rows))
-        for key, row in rows.items():
-            self.assertEqual(got[key], move_to_tip(row), key)
-        self.assertNotIn('desc', rows['hiddenpowerfire'])          # no description in data/moves.py
-        self.assertEqual(rows['thunderbolt']['accuracy'], '100')
-
-    # ---- small tables ----------------------------------------------------------------------
-
-    def test_the_keys_of_moves_and_pokemon(self):
-        from lib.functions import move_to_key, pkm_to_key
+    def test_the_key_of_a_move(self):
+        """``moveKey`` is ``lib/functions.py`` ``move_to_key``: ``web/fx.js`` reads the move table by it."""
+        from lib.functions import move_to_key
         words = ['Thunderbolt', 'Hidden Power Fire', 'U-turn', 'Dynamax Cannon', "King's Shield",
                  'Ultra Burst', '10,000,000 Volt Thunderbolt', 'Farfetch’d', 'Mr. Mime', 'Ho-Oh',
                  'Tapu Koko', ' Zygarde-10% ', 'Nidoran-F', 'a-b_c', '', 'Type: Null', '’’']
-        got = self._run({'words': words},
-                   "process.stdout.write(JSON.stringify(INPUT.words.map(function (w) { return [F.moveKey(w), F.pkmKey(w)]; })));")
-        for word, row in zip(words, got):
-            self.assertEqual(row, [move_to_key(word), pkm_to_key(word)], word)
-
-    def test_the_key_of_an_item(self):
-        """``itemKey`` is ``lib/functions.py`` ``item_to_key``: the name a stone's picture goes by under the powers
-        (resource/assets/powers/mega/, powers/z/) -- every Mega Stone and Z-Crystal, and what is none."""
-        from lib.const import mega_stones, z_crystals
-        from lib.functions import item_to_key
-        items = sorted(mega_stones) + sorted(z_crystals) + ['Mewnium Z', 'Lunalium Z', 'Leftovers', 'Choice Band',
-                                                            ' x ', '', '--', '_a_b_', 'Ábc Z', 'a-b_c', '10,000,000 Volt Thunderbolt']
-        got = self._run({'items': items}, "process.stdout.write(JSON.stringify(INPUT.items.map(F.itemKey)));")
-        for item, key in zip(items, got):
-            self.assertEqual(key, item_to_key(item), item)
-        self.assertEqual([got[items.index(name)] for name in ('Charizardite X', 'Mewtwonite Y', 'Electrium Z')],
-                         ['charizardite_x', 'mewtwonite_y', 'electrium_z'])
+        got = self._run({'words': words}, "process.stdout.write(JSON.stringify(INPUT.words.map(F.moveKey)));")
+        for word, key in zip(words, got):
+            self.assertEqual(key, move_to_key(word), word)
+        self.assertEqual([got[words.index(word)] for word in ('Hidden Power Fire', 'U-turn', 'Mr. Mime', 'Type: Null')],
+                         ['hiddenpowerfire', 'uturn', 'mr.mime', 'type:null'])
 
     def test_the_colours(self):
         from ui.format import _move_btn_text_color
@@ -717,12 +561,13 @@ class FormattingTests(unittest.TestCase):
             self.assertIn(text, _qss_move_typed(row))
 
     def test_hp_colours(self):
+        """The colour of an HP bar by how full it is (it animates between two of them).  The colour of a switch
+        slot's text is said by the view model since batch 4h (``tests/test_ui_presenter.py``)."""
         cases = [1.0, 0.75, 0.5, 0.49999, 0.25, 0.2, 0.01, 0.0, -0.1]
         got = self._run({'cases': cases},
-                   "process.stdout.write(JSON.stringify(INPUT.cases.map(function (p) { return [F.hpZoneRgb(p), F.slotHpRgb(p)]; })));")
-        bars = [(0, 255, 50), (0, 255, 50), (0, 255, 50), (255, 255, 0), (255, 255, 0), (255, 0, 0), (255, 0, 0), (255, 0, 0), (255, 0, 0)]
-        slots = ['83,121,28', '83,121,28', '164,161,31', '164,161,31', '255,0,0', '255,0,0', '255,0,0', '145,153,161', '145,153,161']
-        self.assertEqual(got, [[list(a), b] for a, b in zip(bars, slots)])
+                   "process.stdout.write(JSON.stringify(INPUT.cases.map(F.hpZoneRgb)));")
+        self.assertEqual(got, [[0, 255, 50], [0, 255, 50], [0, 255, 50], [255, 255, 0], [255, 255, 0], [255, 0, 0],
+                               [255, 0, 0], [255, 0, 0], [255, 0, 0]])
 
     def test_the_round_line(self):
         from main.client_ui import _BATTLE_LOG_ROUND_LINE
@@ -730,13 +575,6 @@ class FormattingTests(unittest.TestCase):
         got = self._run({'lines': lines},
                    "process.stdout.write(JSON.stringify(INPUT.lines.map(function (l) { return F.BATTLE_LOG_ROUND_LINE.test(l); })));")
         self.assertEqual(got, [bool(_BATTLE_LOG_ROUND_LINE.match(line)) for line in lines])
-
-    def test_whole_numbers(self):
-        from ui.format import _to_int
-        values = [True, False, 3, 2.7, -2.7, 0, 1.5, -0.5, '5', ' 7 ', '+3', '-4', 'abc', None, '', '3.0', '1e3', '  ', '0x10', [1]]
-        got = self._run({'values': values}, "process.stdout.write(JSON.stringify(INPUT.values.map(F.toInt)));")
-        for value, row in zip(values, got):
-            self.assertEqual(row, _to_int(value), repr(value))
 
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
@@ -838,19 +676,19 @@ function look(b) {
   var img = b.querySelector('img');
   return [img ? img.getAttribute('src') : null, b._classes.slice(), b.textContent, b._attrs['aria-label'], b._attrs['data-tip']];
 }
-function state(item) {                             // the next state: the one on the field holds `item`
+function state(key) {                               // the next state: the one on the field holds the stone of this key
   ASKED.length = 0;
-  UI._power_stone.call(ui, mega, item); UI._power_stone.call(ui, z, item);
+  UI._power_stone.call(ui, mega, key); UI._power_stone.call(ui, z, key);
   return [look(mega), look(z), ASKED.slice()];
 }
 var mega = power('mega.png', 'Mega', 'Mega Evolution'), z = power('z.png', 'Z-Move', 'Z-Move');
 out.start = [look(mega), look(z)];
-out.states = INPUT.items.map(state);
-out.stoneAgain = state('Abomasite');
+out.states = INPUT.keys.map(state);
+out.stoneAgain = state('abomasite');
 ASKED.length = 0;
 mega.querySelector('img').onerror();                // the picture of the stone does not come: the power's own mark
 out.afterStoneError = [look(mega), ASKED.slice()];
-out.stoneOnceMore = state(null) && state('Abomasite');
+out.stoneOnceMore = state(null) && state('abomasite');
 var late = mega.querySelector('img').onerror;      // the error of a picture whose state is gone
 out.inBetween = state(null);
 ASKED.length = 0;
@@ -859,7 +697,7 @@ out.afterLate = [look(mega), ASKED.slice()];
 ASKED.length = 0;
 z.querySelector('img').onerror();                  // the assets have no powers/z.png either: the button says its name
 out.noMark = [look(z), ASKED.slice()];
-out.stoneAfterNoMark = state('Electrium Z');
+out.stoneAfterNoMark = state('electrium_z');
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -868,19 +706,21 @@ process.stdout.write(JSON.stringify(out));
 class PowerMarkTests(unittest.TestCase):
     """The marks of Mega and Z-Move on the page (``web/battle.js``: ``_power_mark``, ``_power_picture``,
     ``_power_stone``) over elements with a memory: the picture of the stone the Pokémon on the field holds where the
-    assets carry one (what ``/api/config`` says: ``power_stones``), else the power's own mark, else its name.  What
-    a browser draws is looked at there (docs/WEB_CLIENT.md, section 6)."""
+    assets carry one (what ``/api/config`` says: ``power_stones``), else the power's own mark, else its name.  The
+    stone comes as its key (``lib/functions.py`` ``item_to_key``): since batch 4h of the refactor it is what the
+    view model says (``ui/presenter.py`` ``powers.stone``), not a name the page turns into a key.  What a browser
+    draws is looked at there (docs/WEB_CLIENT.md, section 6)."""
 
     def test_what_the_powers_show_of_the_stone_the_one_on_the_field_holds(self):
         art = 'assets/powers/'
         mega_mark = [art + 'mega.png', [], '', 'Mega Evolution', 'Mega Evolution']
         z_mark = [art + 'z.png', [], '', 'Z-Move', 'Z-Move']
 
-        def stone(kind, name):
-            return [art + kind + '/' + name + '.png', ['stone'], '', kind == 'mega' and 'Mega Evolution' or 'Z-Move',
+        def stone(kind, key):
+            return [art + kind + '/' + key + '.png', ['stone'], '', kind == 'mega' and 'Mega Evolution' or 'Z-Move',
                     kind == 'mega' and 'Mega Evolution' or 'Z-Move']
 
-        got = _run({'items': ['Abomasite', 'Abomasite', 'Electrium Z', 'Mewnium Z', None, 'Leftovers']},
+        got = _run({'keys': ['abomasite', 'abomasite', 'electrium_z', 'mewnium_z', None, 'leftovers']},
                    _POWER_BODY, _read('battle.js') + _POWER_PAGE + """
 PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_z', 'mewnium_z']}};   // /api/config
 """)
@@ -891,7 +731,7 @@ PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_
             [stone('mega', 'abomasite'), z_mark, []],                           # the same stone: nothing is set again
             [stone('mega', 'electrium_z'), stone('z', 'electrium_z'), [art + 'mega/electrium_z.png', art + 'z/electrium_z.png']],
             [mega_mark, stone('z', 'mewnium_z'), [art + 'mega.png', art + 'z/mewnium_z.png']],   # by each button's own list
-            [mega_mark, z_mark, [art + 'z.png']],                                 # nothing held: the Mega button has its mark
+            [mega_mark, z_mark, [art + 'z.png']],                                 # nothing held (the key is null): the Mega button has its mark
             [mega_mark, z_mark, []],                                           # another item: the marks, nothing asked
         ])
         self.assertEqual(got['stoneAgain'], [stone('mega', 'abomasite'), z_mark, [art + 'mega/abomasite.png']])
@@ -906,7 +746,7 @@ PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_
     def test_where_the_server_says_nothing_of_stones_no_stone_is_shown(self):
         """A page served by a server that tells nothing of stones (no ``power_stones`` in the config) shows the marks,
         whatever is held."""
-        got = _run({'items': ['Abomasite', 'Electrium Z']}, _POWER_BODY, _read('battle.js') + _POWER_PAGE +
+        got = _run({'keys': ['abomasite', 'electrium_z']}, _POWER_BODY, _read('battle.js') + _POWER_PAGE +
                    'PBE.config = {};\n')
         marks = [['assets/powers/mega.png', [], '', 'Mega Evolution', 'Mega Evolution'],
                  ['assets/powers/z.png', [], '', 'Z-Move', 'Z-Move'], []]
@@ -936,6 +776,25 @@ var ui = {
   _on_socket_connected: function () { shown.button.push('Disconnect'); },
   _on_socket_error: function () { shown.button.push('Connect'); },
 };
+"""
+
+# what the server sends a page since batch 4h of the refactor (main/web_server.py PageView) over the two channels
+_VIEW_BODY = r"""
+var client = new PBE.Client(1);
+client.set_ui(ui);
+var prompts = {sent: {kind: 'waiting', text: 'Resolving turn…'}, replay: {kind: 'replay', text: 'Replay · Round 1'},
+               replay_done: {kind: 'replay', text: 'Replay finished'}};
+client._on_pve({kind: 'game', state: {round: 1}, log: 'a beat', action_required: null,
+                beat: {v: 1, kind: 'move', parts: []},
+                view: {round: 1, prompt: {kind: 'waiting', text: 'Resolving turn…'}}, prompts: prompts,
+                cues: [null, {round: 1, my: {hp: 0.5}}, null]});
+client._on_pve({kind: 'game', state: {round: 1}, log: '', action_required: 1,
+                view: {round: 1, prompt: {kind: 'action', text: 'Choose a move or switch'}}, prompts: prompts});
+client.team_wire_payload = 'PRESET|3';
+client._on_online({kind: 'open'});
+client._on_online({kind: 'game', state: {round: 2}, log: 'x', action_required: 0,
+                   view: {round: 2}, prompts: {sent: 1}});
+process.stdout.write(JSON.stringify({log: shown.log, frames: FRAMES}));
 """
 
 
@@ -1019,6 +878,30 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES}));
         ])
         self.assertEqual([json.loads(text) for text in got['frames']], [
             {'kind': 'watch', 'on': True}, {'kind': 'presented'}, {'kind': 'watch', 'on': False}])
+
+    def test_what_the_server_worked_out_for_the_window_comes_with_the_message(self):
+        """Since batch 4h of the refactor the server sends with each message what the window shows of it
+        (``main/web_server.py`` ``PageView``): ``view``, the view model; ``prompts``, the wording of the turn prompt
+        for the moments at which no message comes; with a beat ``cues``, the view models of the points of the beat
+        at which the window is set.  The client hands all of it to the window (``ClientUI.add_log``), of a battle
+        against the computer as of one online, and nothing else of what the server sent."""
+        if _node() is None:
+            self.skipTest('node is not on the PATH')
+        got = self._run(_VIEW_BODY)
+        self.assertEqual(got['log'], [
+            {'state': {'round': 1}, 'log': 'a beat', 'action_required': None, 'beat': {'v': 1, 'kind': 'move', 'parts': []},
+             'view': {'round': 1, 'prompt': {'kind': 'waiting', 'text': 'Resolving turn…'}},
+             'prompts': {'sent': {'kind': 'waiting', 'text': 'Resolving turn…'}, 'replay': {'kind': 'replay', 'text': 'Replay · Round 1'},
+                         'replay_done': {'kind': 'replay', 'text': 'Replay finished'}},
+             'cues': [None, {'round': 1, 'my': {'hp': 0.5}}, None]},
+            {'state': {'round': 1}, 'log': '', 'action_required': 1,
+             'view': {'round': 1, 'prompt': {'kind': 'action', 'text': 'Choose a move or switch'}},
+             'prompts': {'sent': {'kind': 'waiting', 'text': 'Resolving turn…'}, 'replay': {'kind': 'replay', 'text': 'Replay · Round 1'},
+                         'replay_done': {'kind': 'replay', 'text': 'Replay finished'}}},                # no beat: no cues
+            # online: no beat, and the message as the gateway sends it (its ``kind`` is not the window's)
+            {'state': {'round': 2}, 'log': 'x', 'action_required': 0, 'view': {'round': 2}, 'prompts': {'sent': 1}},
+        ])
+        self.assertEqual(got['frames'], [])
 
     def test_what_the_window_is_told_when_a_line_is_gone(self):
         if _node() is None:
@@ -1418,8 +1301,12 @@ globalThis.setInterval = function (one, ms) { page.interval = [one, ms]; return 
 globalThis.clearInterval = function (handle) { page.cleared.push(handle); page.interval = null; };
 PBE.api = {config: function () { return Promise.resolve({fx: false}); }, moves: function () { return Promise.resolve({}); },
            presets: function () { return Promise.resolve({}); },
-           // the server reads the file of a replay the lobby's row chose (POST /api/replay/open): a replay by default, what page.replay says otherwise
-           open_replay: function (file) { page.files.push(file); return Promise.resolve(page.replay || {ok: true, snapshots: [{state: {round: 1}}]}); }};
+           // the server reads the file of a replay the lobby's row chose (POST /api/replay/open): a replay by default, what page.replay says otherwise;
+           // since batch 4h of the refactor it says with the snapshots what the window shows of each (views, prompts, cues)
+           open_replay: function (file) { page.files.push(file); return Promise.resolve(page.replay || {ok: true, snapshots: [{state: {round: 1}}],
+               views: [{round: 1, prompt: {kind: 'replay', text: 'Replay · Round 1'}}],
+               prompts: [{sent: {kind: 'idle', text: ''}, replay: {kind: 'replay', text: 'Replay · Round 1'}, replay_done: {kind: 'replay', text: 'Replay finished'}}],
+               cues: [null]}); }};
 PBE.dialogs = {login: function () { return Promise.resolve(page.login); },
                critical: function (title, text) { page.said.push([title, text]); return Promise.resolve(true); }};
 var lobby = {told: [], options: null};
@@ -1449,7 +1336,7 @@ PBE.ClientUI = function (client, uid, online, replay_only, el) {   // the window
   ui.relayout = function () { ui.relaid += 1; };
   ui.apply_setup = function (setup) { ui.set_up = setup; };
   ui.go_online = function (team, info) { ui.online_with = [team, info]; };
-  ui.open_replay = function (name, snapshots) { ui.opened_with = [name, snapshots]; };   // a file of a replay opened in it
+  ui.open_replay = function (name, snapshots, shown) { ui.opened_with = [name, snapshots, shown]; };   // a file of a replay opened in it, with what the server worked out for it
   client.set_ui(ui);                                // as the window's own constructor does
   page.made.push(ui);
   return ui;
@@ -1511,7 +1398,10 @@ function after_the_file() {
   out.push(['row again', at(), told(), document.title]);
   lobby.options.show('replay');                      // asked for again while it is on the page: shown, not opened again
   out.push(['replay again', at(), app.windows[2].el._classes.join(' '), app.windows.length, page.made.length, told()]);
-  page.replay = {ok: true, snapshots: [{state: {round: 2}}]};
+  page.replay = {ok: true, snapshots: [{state: {round: 2}}],
+                 views: [{round: 2, prompt: {kind: 'replay', text: 'Replay · Round 2'}}],
+                 prompts: [{sent: {kind: 'idle', text: ''}, replay: {kind: 'replay', text: 'Replay · Round 2'}, replay_done: {kind: 'replay', text: 'Replay finished'}}],
+                 cues: [null]};
   start('3', {name: 'another.pkl'});                 // a file chosen while the replay is on the page: it takes the place of what the window showed
   setTimeout(after_another_file, 0);
 }
@@ -1608,6 +1498,14 @@ class BattleTabsTests(unittest.TestCase):
         # two in the middle of the page; the same for every window
         desk = min(1, 1136 / (1130 + 122), 744 / 720)
         fitted = 'translateX(%rpx) scale(%r)' % (desk * 55, desk)
+
+        # what the server worked out for the snapshots of a file: a view model, the prompts and the cues of each
+        # snapshot -- one snapshot, without a beat
+        def opened(round_no):
+            text = 'Replay · Round %d' % round_no
+            return {'views': [{'round': round_no, 'prompt': {'kind': 'replay', 'text': text}}],
+                    'prompts': [{'sent': {'kind': 'idle', 'text': ''}, 'replay': {'kind': 'replay', 'text': text},
+                                 'replay_done': {'kind': 'replay', 'text': 'Replay finished'}}], 'cues': [None]}
         # one battle: built in the page's own element, with the lobby's set-up; its tab is named by its number, with the room of a dot
         # before the name and a cross after it; the strip is not on show (from the second window on)
         self.assertEqual(got[1][1], [[1, 'own', '-', 'on', 'true', 'battle-dot battle-name lb-close:对战 1:对战 1', 0, True, True]])
@@ -1632,20 +1530,23 @@ class BattleTabsTests(unittest.TestCase):
         self.assertEqual(got[6], ['the tab holds', 'button', 'button', 'tab', 'button', '关闭', True, 'function'])
         # the replay: the file the row chose is read by the server first -- no window until it is read
         self.assertEqual(got[7], ['the file is read first', 2, 2, 2, [], [{'name': 'a_replay.pkl'}]])
-        # … then one more tab, without the room of a dot, and the window plays the file; the two battles wait while it is on show; the
-        # title of the page says so
+        # … then one more tab, without the room of a dot, and the window plays the file from what the server worked out for it
+        # (open_replay is given it with the snapshots); the two battles wait while it is on show; the title of the page says so
         self.assertEqual([w[:5] for w in got[8][1]], [[1, 'own', 'hidden', 'waiting', 'false'],
                                                      [2, copy1, 'hidden', 'waiting', 'false'],
                                                      [None, copy2, '-', 'on', 'true']])
         self.assertEqual(got[8][1][2][5], 'battle-name lb-close::回放')
         self.assertEqual(got[8][2:], [[own, int(copy1[5:]), int(copy2[5:])], [['shown', 'replay'], ['waiting', 2], ['gone', 'replay']],
-                                      'Pokémon Battle Env — Replay', True, 0, 2, ['a_replay.pkl', [{'state': {'round': 1}}]]])
+                                      'Pokémon Battle Env — Replay', True, 0, 2,
+                                      ['a_replay.pkl', [{'state': {'round': 1}}],
+                                       dict(opened(1), name='a_replay.pkl', snapshots=[{'state': {'round': 1}}])]])
         # the row of the battles, then the replay's: what each stands for is on show again (the last battle opened), none is opened again
         self.assertEqual(got[9], ['row again', 1, [['shown', 'battle'], ['waiting', 1]], 'Pokémon Battle Env'])
         self.assertEqual(got[10], ['replay again', 2, '', 3, 3, [['shown', 'replay'], ['waiting', 2]]])     # the replay's element has no class: it is on show
         # a file chosen while the replay is on the page: the server reads it, the window of the replay is the one on show and plays the
         # file in the place of what it showed, and the lobby is told back; no window is added
-        self.assertEqual(got[11], ['another file', 3, 3, 2, ['another.pkl', [{'state': {'round': 2}}]],
+        self.assertEqual(got[11], ['another file', 3, 3, 2,
+                                  ['another.pkl', [{'state': {'round': 2}}], dict(opened(2), ok=True, snapshots=[{'state': {'round': 2}}])],
                                   [['shown', 'replay'], ['waiting', 2], ['back']], [{'name': 'another.pkl'}]])
         # a file that is no replay: nothing is opened, the replay that was on goes on as it was, it is said, and the lobby is told back
         self.assertEqual(got[12], ['no replay', 3, 3, 2, [['back']],
@@ -1778,6 +1679,110 @@ function shown(player) {
   return [player.animLabel, player.soundLabel, player.speedBox].map(function (b) { return [b._classes.join(' '), b.disabled]; });
 }
 function pressed(button) { button.onclick(); }
+"""
+
+
+# What the player (``web/fx.js``) is handed and what it does with it, over a player without a stage: the view
+# model, the prompts and the cues of a snapshot of a replay come from what the server worked out for the replay
+# (``ClientUI._replay_step``) and those of a message from the message itself (``ClientUI.add_log``).
+_PLAYER_BODY = r"""
+PBE.moves = {earthquake: {type: 'Ground', category: 'Physical'}, growl: {type: 'Normal', category: 'Status'}};
+PBE.config = {color: {ground: '224,192,104', normal: '168,168,120'}};
+var calls = [], player = Object.create(FX.Player.prototype), done = function () {};
+player.on = true;
+player._take = function (beat, state, then, replay, view, prompts, cues) {
+  calls.push(['take', beat, typeof then, replay, view, prompts, cues]);
+};
+player.stage = {struck: function (power, name, rgb) { calls.push(['struck', power, name, rgb]); }, field: function () {}};
+var beat = {parts: []}, state = {round: 1, env: {weather: {name: 'hail'}}};
+var shown = {views: [{round: 1, prompt: 'replaying'}], prompts: [{sent: 'a', replay: 'b', replay_done: 'c'}], cues: [[null, {round: 1}]]};
+var out = [player.replay({state: state, log: 'x'}, done, shown, 0), calls.length, player.last === state,
+           player.replay({state: state, beat: beat}, done, shown, 0), JSON.stringify(calls)];
+calls.length = 0;
+player.on = false;
+out.push(player.replay({state: state, beat: beat}, done, shown, 0), calls.length);
+calls.length = 0;
+player.on = true;
+out.push(player.takes({beat: beat, state: state, view: 'the view', prompts: 'the prompts', cues: ['a cue']}), JSON.stringify(calls));
+calls.length = 0;
+var cue = function (items) { return {items: items}; }, hp = function (seat, place, by) { return ['hp', seat, place, by]; };
+player._struck(cue([hp('my', 2, -37.5), ['log', 'lost']]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([hp('foe', 0, -10), hp('foe', 0, -10)]), {kind: 'move', move: 'earthquake'});   // a fifth together: one blow
+player._struck(cue([hp('foe', 0, -9.9)]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([['log', 'avoid']]), {kind: 'move', move: 'earthquake'});
+player._struck(cue([hp('my', 2, -50)]), {kind: 'move', move: 'growl'});
+out.push(JSON.stringify(calls));
+process.stdout.write(JSON.stringify(out));
+"""
+
+# A replay over three snapshots whose first carries a beat, the window's own replay written as the page has it
+# (ClientUI._replay_step, ClientUI._replay_after; the pause is shortened), and what cuts a beat short.  The window
+# is a record of what it is set to (``apply``); ``shown`` is what the server worked out for the replay: the view
+# model and the prompts of each snapshot, and for the one with a step the view model of the point at which the
+# window is set (``cues``, an entry a cue of the plan: the first cue is the start of the sendout).
+_CUT_BODY = r"""
+var player = Object.create(FX.Player.prototype), out = [];
+player.on = true; player.token = null; player.playing = null; player.speed = 1; player.calm = true;
+player.store = {ready: function () { return Promise.resolve(); }, index: {clips: {}}, prefetch: function () {},
+                audio: {play: function () {}}};
+player.stage = {stop: function () { out.push('stop'); }, play: function (run) { out.push('play ' + run.own); },
+                struck: function () {}, field: function () {}};
+var said = [], window = player.ui = {
+  apply: function (view, prompts) { out.push('apply ' + view.round + ' ' + view.prompt.kind + ' ' + (prompts ? prompts.replay : '-')); },
+  _append_battle_log_line: function (text) { said.push(text); }, log_scroll_end: function () {},
+  client: {presented: function () { out.push('presented'); }}};
+var sent = {kind: 'sendout', clip: 'fx:sendout', user: ['foe', 1], target: null, start: [['log', 'Foe sent out Garchomp!']],
+            hit: [], end: []};
+var snaps = [{state: {round: 0}, log: 'Foe sent out Garchomp!', action_required: null,
+              beat: {v: 1, kind: 'sendout', parts: [sent]}},
+             {state: {round: 0}, log: 'Go! Charizard!', action_required: null,
+              beat: {v: 1, kind: 'sendout', parts: [{lines: [['log', 'Go! Charizard!']]}]}},
+             {state: {round: 1}, log: '', action_required: 1}];
+var atStart = {round: 0, prompt: {kind: 'replay', text: 'the one that came out'}};
+var shown = {views: [{round: 0, prompt: {kind: 'replay', text: 'the beat is over'}},
+                     {round: 0, prompt: {kind: 'replay', text: 'a line'}},
+                     {round: 1, prompt: {kind: 'action', text: 'Choose a move or switch'}}],
+             prompts: [{sent: 's0', replay: 'r0', replay_done: 'd'}, {sent: 's1', replay: 'r1', replay_done: 'd'},
+                       {sent: 's2', replay: 'r2', replay_done: 'd'}],
+             cues: [[atStart, null, null], [null], null]};
+var shownCount = 0, at = 0, waiting = null;
+function step() {
+  shownCount++;
+  if (at >= snaps.length) { out.push('finished'); return; }
+  var snap = snaps[at], place = at; at++;
+  if (player.replay(snap, after, shown, place)) return;
+  window.apply(shown.views[place], shown.prompts[place]);
+  after();
+}
+function after() {
+  if (at < snaps.length) waiting = setTimeout(function () { waiting = null; step(); }, 60);
+  else out.push('finished');
+}
+function replay(soon, then) {            // from the first snapshot; ``soon`` happens 20 ms into the first beat
+  out.length = 0; said.length = 0; shownCount = 0; at = 0; player.on = true;
+  step();
+  setTimeout(soon, 20);
+  setTimeout(function () { clearTimeout(waiting); then(); }, 700);
+}
+var end = {state: {round: 9, loser: 'BJK'}, log: '', action_required: 3,
+           view: {round: 9, prompt: {kind: 'lost', text: 'You lost the battle'}},
+           prompts: {sent: 'sent', replay: 'replay', replay_done: 'replay done'}}, got = {};
+replay(function () {                     // the battle's End comes while the first beat is on (ClientUI.add_log)
+  if (!player.takes(end)) window.apply(end.view, end.prompts);
+}, function () {
+  got.cut = out.slice(); got.cutSaid = said.slice(); got.cutShown = shownCount;
+  replay(function () {                   // the Animation box is switched off (Player.set)
+    player.on = false; player.interrupt();
+  }, function () {
+    got.off = out.slice(); got.offShown = shownCount;
+    replay(function () {                 // the replay is stopped (ClientUI._replay_user_stop)
+      clearTimeout(waiting); player.interrupt(true);
+    }, function () {
+      got.stopped = out.slice(); got.stoppedShown = shownCount;
+      process.stdout.write(JSON.stringify(got));
+    });
+  });
+});
 """
 
 
@@ -1990,34 +1995,22 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertIn('keep', clips[clip], clip)
 
     def test_what_the_player_does_with_a_replay_and_with_a_move_that_lands(self):
-        """A snapshot of a replay that carries a beat is handed to the player (it is played again); one without is
-        not, with the animations on or off, and only sets the field.  A move that lands shakes by the HP it took
-        (nothing under a fifth), and the Pokémon struck takes the move's colour."""
-        got = _run_fx({}, """
-PBE.moves = {earthquake: {type: 'Ground', category: 'Physical'}, growl: {type: 'Normal', category: 'Status'}};
-PBE.config = {color: {ground: '224,192,104', normal: '168,168,120'}};
-var calls = [], player = Object.create(FX.Player.prototype), done = function () {};
-player.on = true;
-player._take = function (beat, state, then) { calls.push(['take', beat, then === done]); };
-player.stage = {struck: function (power, name, rgb) { calls.push(['struck', power, name, rgb]); }, field: function () {}};
-var beat = {parts: []}, state = {round: 1, env: {weather: {name: 'hail'}}};
-var out = [player.replay({state: state, log: 'x'}, done), calls.length, player.last === state,
-           player.replay({state: state, beat: beat}, done), JSON.stringify(calls)];
-calls.length = 0;
-player.on = false;
-out.push(player.replay({state: state, beat: beat}, done), calls.length);
-var cue = function (items) { return {items: items}; }, hp = function (seat, place, by) { return ['hp', seat, place, by]; };
-player._struck(cue([hp('my', 2, -37.5), ['log', 'lost']]), {kind: 'move', move: 'earthquake'});
-player._struck(cue([hp('foe', 0, -10), hp('foe', 0, -10)]), {kind: 'move', move: 'earthquake'});   // a fifth together: one blow
-player._struck(cue([hp('foe', 0, -9.9)]), {kind: 'move', move: 'earthquake'});
-player._struck(cue([['log', 'avoid']]), {kind: 'move', move: 'earthquake'});
-player._struck(cue([hp('my', 2, -50)]), {kind: 'move', move: 'growl'});
-out.push(JSON.stringify(calls));
-process.stdout.write(JSON.stringify(out));""")
+        """A snapshot of a replay that carries a beat is handed to the player with what the server worked out for
+        it (it is played again, and its window set from that); one without is not, with the animations on or off,
+        and only sets the field.  A message of the battle that is a beat is handed with the same three things of its
+        message.  A move that lands shakes by the HP it took (nothing under a fifth), and the Pokémon struck takes
+        the move's colour."""
+        got = _run_fx({}, _PLAYER_BODY)
         self.assertEqual(got[:4], [False, 0, True, True])
-        self.assertEqual(json.loads(got[4]), [['take', {'parts': []}, True]])
+        shown = {'views': [{'round': 1, 'prompt': 'replaying'}],
+                 'prompts': [{'sent': 'a', 'replay': 'b', 'replay_done': 'c'}], 'cues': [[None, {'round': 1}]]}
+        self.assertEqual(json.loads(got[4]), [['take', {'parts': []}, 'function', True, shown['views'][0],
+                                                shown['prompts'][0], shown['cues'][0]]])
         self.assertEqual(got[5:7], [False, 0])                                    # animations off: never
-        self.assertEqual(json.loads(got[7]), [['struck', 0.75, 'my', [224, 192, 104]], ['struck', 0.4, 'foe', [224, 192, 104]],
+        self.assertEqual(len(got), 10)
+        self.assertTrue(got[7])                                                   # a message of the battle: handed on
+        self.assertEqual(json.loads(got[8]), [['take', {'parts': []}, 'function', False, 'the view', 'the prompts', ['a cue']]])
+        self.assertEqual(json.loads(got[9]), [['struck', 0.75, 'my', [224, 192, 104]], ['struck', 0.4, 'foe', [224, 192, 104]],
                                               ['struck', 1, 'my', [168, 168, 120]]])
 
     def test_a_pokemon_that_went_back_or_fainted_is_not_drawn_again_until_another_is_set(self):
@@ -2066,19 +2059,6 @@ step()                                             // 1: as it rests
   });""")
         self.assertEqual(got, [1, 0, 0, 1, 0, 0, 1, 1, [True, True, False, False, False, False]])
 
-    def test_the_hp_a_beat_has_not_told_of_yet_is_put_back_as_a_share_of_the_state(self):
-        """The state of the field at a point of a beat: the HP the beat tells of later is put back.  What an item
-        tells of is in per cent and the state's ``hp_perc`` a share.  (The per cent were taken off as a share: a
-        Pokémon that was to drain a quarter of the other's HP, or to lose a tenth to recoil, was shown at no HP
-        or at all of it from the hit to the end of the move.)"""
-        got = _run_fx({'state': {'my_team': {'pkms': [{'hp_perc': 0.75}, {'hp_perc': 0.4}]}, 'foe_team': {'pkms': [{'hp_perc': 1.0}]}}}, """
-var player = Object.create(FX.Player.prototype), state = INPUT.state;
-process.stdout.write(JSON.stringify([
-  player._stateAt(state, [['hp', 'my', 0, 25.0]], []).my_team.pkms[0].hp_perc,      // a drain, told of after the hit
-  player._stateAt(state, [['hp', 'my', 0, -10.0]], []).my_team.pkms[0].hp_perc,     // a recoil
-  player._stateAt(state, [['hp', 'foe', 0, -100.0]], []).foe_team.pkms[0].hp_perc,  // a loss: the HP it had before
-  player._stateAt(state, [], []).my_team.pkms[1].hp_perc, state.my_team.pkms[0].hp_perc]));""")
-        self.assertEqual(got, [0.5, 0.85, 2.0, 0.4, 0.75])
 
     def test_a_pokemon_a_clip_poses_is_drawn_as_the_clip_poses_it_and_not_as_it_rests(self):
         """A clip that draws a Pokémon (its cels of a battler) has that Pokémon to draw for the whole step: as the
@@ -2226,68 +2206,13 @@ process.stdout.write(JSON.stringify(out));""")
         """The beat of a replay that is cut short is gone on with, so that a replay never stands still: the
         battle's End, which the server sends after the last beat, may come while the page already shows the
         replay (the window offers Replay as soon as a side has lost); so may the Animation box being switched
-        off.  The beat ends at once and the next snapshot is shown.  A replay that is stopped (or begun again)
-        is not gone on with."""
-        got = _run_fx({}, r"""
-var player = Object.create(FX.Player.prototype), out = [];
-player.on = true; player.token = null; player.playing = null; player.speed = 1; player.calm = true;
-player.store = {ready: function () { return Promise.resolve(); }, index: {clips: {}}, prefetch: function () {},
-                audio: {play: function () {}}};
-player.stage = {stop: function () { out.push('stop'); }, play: function (run) { out.push('play ' + run.own); },
-                struck: function () {}, field: function () {}};
-var said = [], window = player.ui = {
-  update: function (state, action) { out.push('update ' + state.round + ' ' + action); },
-  _append_battle_log_line: function (text) { said.push(text); }, log_scroll_end: function () {},
-  client: {presented: function () { out.push('presented'); }}};
-var sent = {kind: 'sendout', clip: 'fx:sendout', user: ['foe', 1], target: null, start: [['log', 'Foe sent out Garchomp!']],
-            hit: [], end: []};
-var snaps = [{state: {round: 0}, log: 'Foe sent out Garchomp!', action_required: null,
-              beat: {v: 1, kind: 'sendout', parts: [sent]}},
-             {state: {round: 0}, log: 'Go! Charizard!', action_required: null,
-              beat: {v: 1, kind: 'sendout', parts: [{lines: [['log', 'Go! Charizard!']]}]}},
-             {state: {round: 1}, log: '', action_required: 1}];
-// the window's replay (ClientUI._replay_step, ClientUI._replay_after), its pause shortened
-var shown = 0, at = 0, waiting = null;
-function step() {
-  shown++;
-  if (at >= snaps.length) { out.push('finished'); return; }
-  var snap = snaps[at]; at++;
-  if (player.replay(snap, after)) return;
-  window.update(snap.state, snap.action_required);
-  after();
-}
-function after() {
-  if (at < snaps.length) waiting = setTimeout(function () { waiting = null; step(); }, 60);
-  else out.push('finished');
-}
-function replay(soon, then) {            // from the first snapshot; ``soon`` happens 20 ms into the first beat
-  out.length = 0; said.length = 0; shown = 0; at = 0; player.on = true;
-  step();
-  setTimeout(soon, 20);
-  setTimeout(function () { clearTimeout(waiting); then(); }, 700);
-}
-var end = {state: {round: 9, loser: 'BJK'}, log: '', action_required: 3}, got = {};
-replay(function () {                     // the battle's End comes while the first beat is on (ClientUI.add_log)
-  if (!player.takes(end)) window.update(end.state, end.action_required);
-}, function () {
-  got.cut = out.slice(); got.cutSaid = said.slice(); got.cutShown = shown;
-  replay(function () {                   // the Animation box is switched off (Player.set)
-    player.on = false; player.interrupt();
-  }, function () {
-    got.off = out.slice(); got.offShown = shown;
-    replay(function () {                 // the replay is stopped (ClientUI._replay_user_stop)
-      clearTimeout(waiting); player.interrupt(true);
-    }, function () {
-      got.stopped = out.slice(); got.stoppedShown = shown;
-      process.stdout.write(JSON.stringify(got));
-    });
-  });
-});
-""")
-        opened = ['update 0 null', 'play fx:sendout', 'stop', 'update 0 null']   # the first beat, cut short
-        self.assertEqual(got['cut'], opened + ['update 9 3', 'stop', 'update 1 1', 'finished'])
+        off.  The beat ends at once -- the window is set to the view model of the state at its end -- and the
+        next snapshot is shown.  A replay that is stopped (or begun again) is not gone on with."""
+        got = _run_fx({}, _CUT_BODY)
+        opened = ['apply 0 replay r0', 'play fx:sendout', 'stop', 'apply 0 replay r0']     # the first beat, cut short
+        self.assertEqual(got['cut'], opened + ['apply 9 lost replay', 'stop', 'apply 1 action r2', 'finished'])
         self.assertEqual((got['cutSaid'], got['cutShown']), (['Foe sent out Garchomp!', 'Go! Charizard!'], 3))
-        self.assertEqual(got['off'], opened + ['update 0 null', 'update 1 1', 'finished'])   # the rest without animations
+        self.assertEqual(got['off'], opened + ['apply 0 replay r1', 'apply 1 action r2', 'finished'])   # the rest without animations
         self.assertEqual(got['offShown'], 3)
         self.assertEqual((got['stopped'], got['stoppedShown']), (opened, 1))
 

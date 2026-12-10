@@ -89,13 +89,25 @@
         return r.ok ? {ok: true, path: r.body.path} : {ok: false, error: r.error};
       });
     },
-    // a .pkl file opened as JSON for the page to play: {ok, snapshots}
+    // a .pkl file opened as JSON for the page to play, with what its window shows of each snapshot (the server
+    // works it out: views, prompts and cues -- the page shows replays only in a window opened from the lobby's row)
     open_replay: function (file) {
       return request('api/replay/open', {method: 'POST', body: file}).then(function (r) {
-        if (r.ok) return {ok: true, snapshots: r.body.snapshots};
+        if (r.ok) return {ok: true, snapshots: r.body.snapshots, views: r.body.views,
+                          prompts: r.body.prompts, cues: r.body.cues};
         return {ok: false, problem: r.error.indexOf('Invalid replay') === 0 ? 'invalid' : 'read',
                 error: r.error.replace(/^Could not read file:\n/, '')};
       });
+    },
+    // What the page's window is set to when it replays snapshots of its own battle (the Replay button): the
+    // server works it out for the snapshots sent (main/web_server.py views_of_replay) and keeps nothing.
+    // {ok, views, prompts, cues} or {ok, error}
+    replay_views: function (snapshots, online, replay_only) {
+      return post('api/replay/views', {snapshots: snapshots, online: !!online, replay_only: !!replay_only}).then(
+        function (r) {
+          return r.ok ? {ok: true, views: r.body.views, prompts: r.body.prompts, cues: r.body.cues}
+                      : {ok: false, error: r.error};
+        });
     },
   };
 
@@ -183,6 +195,22 @@
     else this._waiting[channel].push(text);
   };
 
+  // ---- what the two channels hand the window ---------------------------------------------
+
+  // A state the page's server sends on /ws/pve and /ws/online, as the window takes it (ClientUI.add_log): what
+  // the game said of it -- the state, its line of the log, what the seat is asked for, and the beat for a page
+  // that animates the battle (the window keeps this part as the snapshot of its replay) -- and, since batch 4h of
+  // the refactor, what the window shows of it, worked out by the server (main/web_server.py PageView): ``view``
+  // (the view model, ui/presenter.py), ``prompts`` (the wording of the turn prompt between two messages) and with
+  // a beat ``cues`` (the view models of the states the window is set to along it).
+  function gameMessage(message) {
+    var msg = {state: message.state, log: message.log, action_required: message.action_required};
+    ['beat', 'view', 'prompts', 'cues'].forEach(function (key) {
+      if (message[key] !== undefined) msg[key] = message[key];
+    });
+    return msg;
+  }
+
   // ---- /ws/online ---------------------------------------------------------------------------
 
   Client.prototype.connect_to_server = function (host, port, username, password) {
@@ -220,8 +248,7 @@
       // a line of the server that is not a game state; the window shows it as "Server: ..."
       this.signals.new_message.emit('~' + message.text);
     } else if (kind === 'game') {
-      this.recv_msg({state: message.state, log: message.log,
-                     action_required: message.action_required});
+      this.recv_msg(gameMessage(message));
     }
   };
 
@@ -242,9 +269,7 @@
 
   Client.prototype._on_pve = function (message) {
     if (message.kind === 'game') {
-      var msg = {state: message.state, log: message.log, action_required: message.action_required};
-      if (message.beat) msg.beat = message.beat;     // a beat for a page that animates the battle (web/fx.js)
-      this.recv_msg(msg);
+      this.recv_msg(gameMessage(message));
     } else if (message.kind === 'status') {
       this.signals.status_updated.emit(message.text);
     }

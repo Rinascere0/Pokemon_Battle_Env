@@ -1,7 +1,13 @@
 /* The battle window: a port of Client_UI in main/client_ui.py.  The names are the same
    (flush_ui, _replay_step, myPivotHP, ...) so that the two can be read side by side.
-   The wording is in format.js, the line to the engine in net.js (the "client", as in the
-   desktop client), the dialogs in dialogs.js.
+   What each control shows of a message is not worked out here: since batch 4h of the refactor
+   (2026-12-10) the server sends the view model of the window with each message (ui/presenter.py,
+   the desktop window's own: main/web_server.py PageView) and the wording of the turn prompt, and
+   apply() only sets them onto the controls.  What is the page's own is what the desktop window's
+   apply leaves to its controls: the HP bars' state machine (what was on the field when it was last
+   set, a bar walking from where it stands), what has to be measured, and the layout for a phone.
+   The small rendering helpers are in format.js, the line to the engine in net.js (the "client", as
+   in the desktop client), the dialogs in dialogs.js.
 
    The window is a page of the lobby (index.html: #stage is the third page of .lb-pages; lobby.js
    show_page('battle'), app.js fit() scales it where the page is smaller than 1130 x 720).  Several
@@ -24,15 +30,13 @@
     return Math.max(0, Math.min(1, x));
   }
 
-  // Python's list[i]: a negative index counts from the end
-  function py_at(list, i) {
-    return list[i < 0 ? list.length + i : i];
-  }
-
-  // the figure under a move's name: pp/maxpp; where the state holds none, what the client prints
-  function pp_of(move, move_info, key) {
-    if (move[key] === undefined) return move_info ? U.pyStr(null) : '';
-    return U.pyStr(move[key]);
+  // The tokens of a view model (ui/presenter.py: [text, tip, html] a token, as JSON carries a
+  // tuple) as _set_tokens_label and format.js read them.  ``shown`` is the text of the HTML itself,
+  // which for a status badge has a no-break space on either side; the pill is sized on it.
+  function tokensOf(tokens) {
+    return tokens.map(function (t) {
+      return {text: t[0], tip: t[1], html: t[2], shown: /&nbsp;/.test(t[2]) ? ' ' + t[0] + ' ' : t[0]};
+    });
   }
 
   // QVariantAnimation(350 ms, OutCubic) of one HP bar
@@ -115,15 +119,22 @@
     this._battle_started = false;
     this._battle_over = false;
     this._battle_aborted = false;     // the engine signalled End without a loser
-    this._last_loser = null;
-    this._last_round = null;
     this._replay_done = false;        // a replay just ended; live state resumes on its next update
+    this._replay_shown = null;        // what the server worked out for the snapshots of the replay on: views, prompts, cues
+    this._replay_asked = null;        // a request for those is on: it is dropped when the window is cleared for another battle
+    this._prompts = null;             // the prompts of the moments between messages, those of the message shown last
+    this._prompt = {kind: 'idle', text: ''};   // the turn prompt on show
 
-    this.action_required = false;
+    this.action_required = false;     // what it was asked last, until it answers (waits; the tool of the dumps reads it)
     this.client = client;
-    this.moves_table = PBE.moves;     // data/moves.py, by key (see format.moveKey)
     this.fx = PBE.config.fx && PBE.fx ? new PBE.fx.Player(this) : null;   // the animations (web/fx.js)
     this.init_ui();
+    // A window just opened has no message yet: it says what a cleared one says (``flush_ui``; the wording comes with
+    // /api/config) -- online, that it waits for a match.  The page always said so: until batch 4h of the refactor it
+    // worked its prompt out itself at every layout (``relayout`` called ``_refresh_prompt()``), and that is how the
+    // first one came up; with the wording coming from the server it must be asked for here.  (The desktop window
+    // says nothing until its first message: the difference the dump tool registers as ``initial:/prompt``.)
+    this._refresh_prompt(this._cleared_prompt());
     this.client.set_ui(this);
     if (this.fx) this.fx.bind();
   }
@@ -198,7 +209,7 @@
     this._rebuild_battle_log_from_snapshots();
     this._replay_done = true;
     this.lock_ui_game_over();
-    this._refresh_prompt();
+    this._refresh_prompt(this._prompts.replay_done);
   };
 
   ClientUI.prototype._reset_battle_field_state = function () {
@@ -262,11 +273,42 @@
     this._begin_replay();
   };
 
+  // The replay of the window's own battle.  What its window shows of each snapshot is worked out with the replay's
+  // flags -- the inputs stay locked, the prompt is the replay's -- so the view models the page was given with the
+  // messages are not the ones to show again: the server works them out for the snapshots (PBE.api.replay_views,
+  // main/web_server.py views_of_replay) and the replay begins when they come.  Until then Replay is disabled; a
+  // window cleared for another battle meanwhile drops what comes (flush_ui), and so does one that is closed.  What
+  // was worked out for snapshots that did not change since is kept: a replay shown again begins at once.
   ClientUI.prototype._begin_replay = function () {
+    var self = this, snapshots = this._replay_snapshots, kept = this._replay_shown, token = {};
     this._cancel_replay();
-    if (!this._replay_snapshots.length) return;
+    if (!snapshots.length) return;
+    if (kept && kept.of === snapshots && kept.count === snapshots.length) {
+      this._start_replay();
+      return;
+    }
+    this._replay_asked = token;
+    this.replay_button.disabled = true;
+    PBE.api.replay_views(snapshots, this.online, this.replay_only).then(function (result) {
+      if (self._replay_asked !== token) return;
+      self._replay_asked = null;
+      if (!result.ok) {
+        self.lock_ui_game_over();                  // the battle is over: its buttons as they were
+        PBE.dialogs.warning('Replay', 'Could not play the replay:\n' + result.error);
+        return;
+      }
+      self._replay_shown = {of: snapshots, count: snapshots.length, views: result.views,
+                            prompts: result.prompts, cues: result.cues};
+      self._start_replay();
+    });
+  };
+
+  ClientUI.prototype._start_replay = function () {
+    this._cancel_replay();
     this._replay_active = true;
     this._replay_done = false;
+    // the prompt of a replay that is stopped before its first snapshot is shown (the wording of its end)
+    this._prompts = this._replay_shown.prompts[0];
     this.replay_button.textContent = 'Stop';
     this.replay_button.disabled = false;
     this.rematch_button.disabled = true;
@@ -286,20 +328,21 @@
   };
 
   ClientUI.prototype._replay_step = function () {
-    var self = this;
+    var self = this, shown = this._replay_shown;
     if (this._replay_index >= this._replay_snapshots.length) {
       this._replay_finish();
       return;
     }
-    var snap = this._replay_snapshots[this._replay_index];
+    var at = this._replay_index, snap = this._replay_snapshots[at];
     this._replay_index += 1;
     // a beat of a replay saved with animations is played as it was (web/fx.js); then on to the next
-    if (this.fx && this.fx.replay(snap, function () { self._replay_after(); })) return;
+    if (this.fx && this.fx.replay(snap, function () { self._replay_after(); }, shown, at)) return;
     if (snap.log) {
       this._append_battle_log_line(snap.log);
       this.log_scroll_end();
     }
-    this.update(snap.state, snap.action_required);
+    this._keep_ask(snap.action_required);
+    this.apply(shown.views[at], shown.prompts[at]);
     this._replay_after();
   };
 
@@ -321,7 +364,7 @@
     this.replay_button.textContent = 'Replay';
     this._replay_done = true;
     this.lock_ui_game_over();
-    this._refresh_prompt();
+    this._refresh_prompt(this._prompts.replay_done);
   };
 
   ClientUI.prototype.toggle_connection = function () {
@@ -387,35 +430,40 @@
     });
   };
 
-  // A file of a replay opened from the lobby's row of the replay (app.js start: the file is read there, by
-  // the server).  It takes the place of what this window shows and plays from its start: a window of a
-  // replay is opened for it, or has one on already.  The menu has no Load (2026-12-07): the row is the way
-  // to a file, and a window of a replay has no menu.
-  ClientUI.prototype.open_replay = function (file_name, snapshots) {
+  // A file of a replay opened from the lobby's row of the replay (app.js start: the file is read there, by the
+  // server, which works out with it what the window shows of each snapshot: ``shown`` is its views, prompts and
+  // cues).  It takes the place of what this window shows and plays from its start: a window of a replay is opened
+  // for it, or has one on already.  The menu has no Load (2026-12-07): the row is the way to a file, and a window of
+  // a replay has no menu.
+  ClientUI.prototype.open_replay = function (file_name, snapshots, shown) {
     this._cancel_replay();
     this._replay_snapshots = root.JSON.parse(root.JSON.stringify(snapshots));
     this._replay_auto_saved = true;
+    this._replay_shown = {of: this._replay_snapshots, count: this._replay_snapshots.length, views: shown.views,
+                          prompts: shown.prompts, cues: shown.cues};
     this._rebuild_battle_log_from_snapshots();
     this.lock_ui_game_over();
     this.update_status('Replay: ' + file_name);
-    this._begin_replay();
+    this._start_replay();
   };
 
   ClientUI.prototype.flush_ui = function () {
     this._cancel_replay();
     this._replay_snapshots = [];
     this._replay_auto_saved = false;
+    this._replay_shown = null;          // another battle: the snapshots they were worked out for are gone
+    this._replay_asked = null;          // and what the server is working out for them is not wanted when it comes
     this._battle_started = false;
     this._battle_over = false;
     this._battle_aborted = false;
-    this._last_loser = null;
     this._replay_done = false;
+    this._prompts = null;
     this.action_required = null;       // the next battle has not asked for anything yet
     this._reset_battle_field_state();
     this.surrender_button.disabled = this.replay_only;
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
-    this._refresh_prompt();
+    this._refresh_prompt(this._cleared_prompt());
   };
 
   ClientUI.prototype.onDisconnect = function () {
@@ -436,6 +484,7 @@
 
   ClientUI.prototype.close = function () {
     if (this.fx) this.fx.unbind();                // the animations stop with the window (web/fx.js)
+    this._replay_asked = null;                    // what the server is working out for a replay is not wanted either
     this._shutdown_battle_environment();
   };
 
@@ -636,49 +685,23 @@
     this.client.start_local_battle(setup.team, setup.ai_level);
   };
 
-  ClientUI.prototype._update_conditions = function (state) {
-    state = state || {};
-    var env = state.env || {};
-    var pkms = (state.my_team || {}).pkms || [];
-    var my_pid = pkms.length ? pkms[0].belong : 0;
-    var sides = env.sidecond || [];
-    var slots = env.slotcond || [];
-    if (!(typeof my_pid === 'number' && my_pid >= 0 && my_pid < sides.length)) {
-      my_pid = 0;
-    }
-    var foe_pid = 1 - my_pid;
-    this._set_tokens_label(this.cond_field, F.fieldTokens(env), F.COND_EMPTY_HTML, false);
-    this._set_tokens_label(this.cond_my,
-      F.sideTokens(my_pid < sides.length ? sides[my_pid] : {}, my_pid < slots.length ? slots[my_pid] : null),
-      F.COND_EMPTY_HTML, false);
-    this._set_tokens_label(this.cond_foe,
-      F.sideTokens(foe_pid < sides.length ? sides[foe_pid] : {}, foe_pid < slots.length ? slots[foe_pid] : null),
-      F.COND_EMPTY_HTML, false);
+  // The turn prompt of a window that was cleared and has no message yet (flush_ui): by the mode of the window,
+  // as the server words it (/api/config cleared_prompt: ui/presenter.py).  The wording of every other moment
+  // comes with the messages -- the prompt of a message in its view model, and in ``prompts`` those of the moments
+  // between two messages (after an answer, a replay, the end of a replay).
+  ClientUI.prototype._cleared_prompt = function () {
+    return (PBE.config.cleared_prompt || {})[this.online ? 'online' : 'offline'] || {kind: 'idle', text: ''};
   };
 
-  ClientUI.prototype._prompt_phase = function () {
-    // Which turn-prompt wording fits the UI right now.
-    if (this._replay_active) return 'replay';
-    if (this._replay_done) return 'replay_done';
-    if (this._battle_over) {
-      var loser = this._last_loser, mine = this.client.my_player_name();
-      if (loser === null || loser === undefined || !mine) return 'over';
-      return loser === mine ? 'lost' : 'won';
-    }
-    if (this._battle_aborted) return 'ended';
-    if (this.action_required === SIGNAL.Move) return 'move';
-    if (this.action_required === SIGNAL.Switch || this.action_required === SIGNAL.Switch_in_turn) return 'switch';
-    if (this._battle_started) return 'waiting';
-    return this.online ? 'matchmaking' : 'idle';
-  };
-
-  ClientUI.prototype._refresh_prompt = function () {
-    var p = F.turnPrompt(this._prompt_phase(), this.online, this._last_round);
-    this.prompt_label.textContent = p.text;
-    this.prompt_label.classList.toggle('hidden', !p.text);
+  // ``prompt`` is ``{kind, text}``: the kind says how it looks (F.promptLook), the page sees that the wording
+  // fits the room it has.
+  ClientUI.prototype._refresh_prompt = function (prompt) {
+    this._prompt = prompt;
+    this.prompt_label.textContent = prompt.text;
+    this.prompt_label.classList.toggle('hidden', !prompt.text);
     // Fonts differ between machines (the Windows one is narrow, a fallback may not be):
     // step the size down until the wording fits, rather than clipping it.
-    var look = F.promptLook(p.kind);
+    var look = F.promptLook(prompt.kind);
     this.prompt_label.style.color = look[0];
     this.prompt_label.style.borderColor = look[1];
     this.prompt_label.style.backgroundColor = look[2];
@@ -688,7 +711,7 @@
     var room = this.compact && !this.prompt_label.classList.contains('hidden') ? this.prompt_label.offsetWidth : 270;
     while (true) {
       this.prompt_label.style.fontSize = U.ptPx(pt) + 'px';
-      if (U.measure(p.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
+      if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
       pt -= 0.5;
     }
     this._prompt_pt = pt;
@@ -707,7 +730,7 @@
     this._anchors();
     this._set_pivot_badges(this.myPivotBadges, this._badge_of.my);
     this._set_pivot_badges(this.foePivotBadges, this._badge_of.foe);
-    this._refresh_prompt();
+    this._refresh_prompt(this._prompt);
     if (this.fx) this.fx.layout();                  // where the animations stand (web/fx.js)
     // the bars are so many pixels of a track whose width may have changed
     ['my', 'foe'].forEach(function (side) {
@@ -868,61 +891,56 @@
     }
   };
 
-  // ---- what the engine sends: update() ---------------------------------------------------
+  // ---- what the server sends: apply() --------------------------------------------------
 
-  ClientUI.prototype.update = function (state, action_required) {
-    var i;
+  // What the window was asked lasts until it is told otherwise (Client_UI.present): a message says it only when
+  // it asks.  Kept for waits() and by the tool of the dumps; what is lit is the view model's.
+  ClientUI.prototype._keep_ask = function (action_required) {
     if (action_required) this.action_required = action_required;
-    else action_required = this.action_required;
+  };
 
-    var ro = this.replay_only;
+  ClientUI.prototype.apply = function (view, prompts) {
+    // Set a view model onto the controls: a port of Client_UI.apply (main/client_ui.py).  What is the page's own is
+    // done here and nothing else.  Of the two edges of a Pokémon on the field -- it just came out, it just fainted --
+    // the page is the one to know: they are what was on the field when the window was last set, and a beat cut short
+    // sets it at once to the state at the beat's end, which the server cannot know (the desktop's presenter is fed
+    // exactly what its window is shown).
+    var self = this, i, ro = this.replay_only;
+    if (prompts) this._prompts = prompts;
 
-    var Round = state.round;
-    this._last_round = Round;
-    this.round_label.textContent = 'Round ' + Round;
+    this.round_label.textContent = 'Round ' + view.round;
 
     // the same field-wide list the condition panel shows, for hovering the badge
-    U.setTip(this.round_label, F.tokensTip(F.fieldTokens(state.env)));
-    this._update_conditions(state);
+    U.setTip(this.round_label, view.round_tip);
+    var rows = [this.cond_field, this.cond_my, this.cond_foe];
+    for (i = 0; i < rows.length; i++) this._set_tokens_label(rows[i], tokensOf(view.cond[i]), F.COND_EMPTY_HTML, false);
 
-    var my_team = state.my_team, my_pkms = my_team.pkms;
-    var foe_team = state.foe_team, foe_pkms = foe_team.pkms;
-    var masks = my_team.masks;
-    var switch_mask = masks.switch, move_mask = masks.move, mega_mask = masks.mega, z_mask = masks.z;
-
-    // show pivots (a list indexed with -1, before the first switch-in, is its last item in Python)
-    var pivot = py_at(my_pkms, my_team.pivot);
-    var my_idx = my_team.pivot;
-    var my_field_key = my_idx !== -1 ? [my_idx, pivot.name] : null;
-    var my_alive_ok = !!(my_field_key && pivot.alive);
-    if (!this._same_key(my_field_key, this._prev_my_field_key)) this._my_ko_cleared = false;
-    var my_faint_edge = !!(my_field_key && !my_alive_ok && this._prev_my_field_alive &&
+    // show pivots
+    var my = view.my, my_field_key = my.field, my_alive = !!my.alive;
+    // (a list indexed with -1, before the first switch-in, is its last item in Python)
+    var my_changed = !this._same_key(my_field_key, this._prev_my_field_key);
+    if (my_changed) this._my_ko_cleared = false;
+    var my_faint_edge = !!(my_field_key && !my_alive && this._prev_my_field_alive &&
                            this._same_key(this._prev_my_field_key, my_field_key));
     var anim_my_running = this._hp_anim_my !== null;
     var show_my_pivot = !!(my_field_key &&
-      (my_alive_ok || (!this._my_ko_cleared && (my_faint_edge || anim_my_running))));
+      (my_alive || (!this._my_ko_cleared && (my_faint_edge || anim_my_running))));
     var my_hp_identity_changed = !this._same_key(my_field_key, this._last_my_hp_field_key);
 
     if (show_my_pivot) {
-      if (my_alive_ok) {
-        this.z_mask = z_mask;
-        this.move_mask = move_mask;
-      } else {
-        this.z_mask = [false, false, false, false];
-        this.move_mask = [false, false, false, false];
-      }
+      this.z_mask = view.masks.z;
+      this.move_mask = view.masks.move;
 
-      if (pivot.vstatus.substitute) this.change_movie(true, 'substitute');
-      else this.change_movie(true, pivot.name);
+      this.change_movie(true, my.sprite);
 
-      U.setTip(this.myPivot, this.pkm_to_tip(pivot));
-      this._apply_field_caption_label(this.myPivotCaption, pivot);
+      U.setTip(this.myPivot, my.tip);
+      this._apply_field_caption_label(this.myPivotCaption, my.caption);
       this._set_track(this.myPivotMaxHP, true);
       // a fainting Pokémon keeps its sprite until the HP bar runs out, but has nothing left to show
-      this._set_pivot_badges(this.myPivotBadges, my_alive_ok ? pivot : null);
+      this._set_pivot_badges(this.myPivotBadges, my_alive ? my.badges : null);
 
-      if (my_alive_ok) {
-        this._update_pivot_hp_bar('my', pivot.hp_perc, my_hp_identity_changed);
+      if (my_alive) {
+        this._update_pivot_hp_bar('my', my.hp, my_hp_identity_changed);
       } else if (my_faint_edge) {
         if (this._my_hp_display_perc <= 1e-6) {
           this._finish_my_ko_hp_anim();
@@ -939,30 +957,27 @@
 
     this._last_my_hp_field_key = my_field_key;
     this._prev_my_field_key = my_field_key;
-    this._prev_my_field_alive = my_alive_ok;
+    this._prev_my_field_alive = my_alive;
 
-    var foe_pivot = py_at(foe_pkms, foe_team.pivot);
-    var foe_idx = foe_team.pivot;
-    var foe_field_key = foe_idx !== -1 ? [foe_idx, foe_pivot.name] : null;
-    var foe_alive_ok = !!(foe_field_key && foe_pivot.alive);
-    if (!this._same_key(foe_field_key, this._prev_foe_field_key)) this._foe_ko_cleared = false;
-    var foe_faint_edge = !!(foe_field_key && !foe_alive_ok && this._prev_foe_field_alive &&
+    var foe = view.foe, foe_field_key = foe.field, foe_alive = !!foe.alive;
+    var foe_changed = !this._same_key(foe_field_key, this._prev_foe_field_key);
+    if (foe_changed) this._foe_ko_cleared = false;
+    var foe_faint_edge = !!(foe_field_key && !foe_alive && this._prev_foe_field_alive &&
                             this._same_key(this._prev_foe_field_key, foe_field_key));
     var anim_foe_running = this._hp_anim_foe !== null;
     var show_foe_pivot = !!(foe_field_key &&
-      (foe_alive_ok || (!this._foe_ko_cleared && (foe_faint_edge || anim_foe_running))));
+      (foe_alive || (!this._foe_ko_cleared && (foe_faint_edge || anim_foe_running))));
     var foe_hp_identity_changed = !this._same_key(foe_field_key, this._last_foe_hp_field_key);
 
     if (show_foe_pivot) {
-      if (foe_pivot.vstatus.substitute) this.change_movie(false, 'substitute');
-      else this.change_movie(false, foe_pivot.name);
-      U.setTip(this.foePivot, this.pkm_to_tip(foe_pivot));
-      this._apply_field_caption_label(this.foePivotCaption, foe_pivot);
+      this.change_movie(false, foe.sprite);
+      U.setTip(this.foePivot, foe.tip);
+      this._apply_field_caption_label(this.foePivotCaption, foe.caption);
       this._set_track(this.foePivotMaxHP, true);
-      this._set_pivot_badges(this.foePivotBadges, foe_alive_ok ? foe_pivot : null);
+      this._set_pivot_badges(this.foePivotBadges, foe_alive ? foe.badges : null);
 
-      if (foe_alive_ok) {
-        this._update_pivot_hp_bar('foe', foe_pivot.hp_perc, foe_hp_identity_changed);
+      if (foe_alive) {
+        this._update_pivot_hp_bar('foe', foe.hp, foe_hp_identity_changed);
       } else if (foe_faint_edge) {
         if (this._foe_hp_display_perc <= 1e-6) {
           this._finish_foe_ko_hp_anim();
@@ -978,135 +993,88 @@
 
     this._last_foe_hp_field_key = foe_field_key;
     this._prev_foe_field_key = foe_field_key;
-    this._prev_foe_field_alive = foe_alive_ok;
+    this._prev_foe_field_alive = foe_alive;
 
-    var game_over = state.loser !== null && state.loser !== undefined;
-
-    if (!ro && !this._replay_active) {
-      this._battle_started = true;
-      this._battle_over = game_over;
-      this._last_loser = state.loser === undefined ? null : state.loser;
+    // a live message says how the battle stands; one that is replayed does not touch what the battle said
+    if (view.buttons !== null && !ro) {
+      var flags = view.flags;
+      this._battle_started = flags.started;
+      this._battle_over = flags.over;
       this._replay_done = false;
-      // End without a loser: the battle was stopped, not finished.  Nothing will
-      // ask for an action again, so the inputs must not come back on that message.
-      this._battle_aborted = !game_over && action_required === SIGNAL.End;
+      this._battle_aborted = flags.aborted;
     }
-
     // inputs stay locked once the battle is over, or was stopped before a result
-    var ended = game_over || (this._battle_aborted && !ro && !this._replay_active);
-    var my_pivot_alive = my_alive_ok;
-    var foe_pivot_alive = foe_alive_ok;
+    var ended = view.ended;
 
     // show my moves
-    var switching = action_required === SIGNAL.Switch || action_required === SIGNAL.Switch_in_turn;
-    // Whether something is asked for now: false (the window's first value) and null (after an answer) both say no.
-    // A window that comes to a battle in its middle (a page reloaded after it answered) was asked for nothing
-    // yet; by "not null" its buttons were lit by the masks, as if it were asked (PR #92).
-    var asked = !!action_required;
-    for (i = 0; i < pivot.moves.length; i++) {
-      var move = pivot.moves[i], button = this.moves[i], name = move.name;
-      var text = '', tip = '', disabled = true, look = 'idle', rgb = null, move_info = null;
+    for (i = 0; i < this.moves.length && i < view.moves.length; i++) {
+      var move = view.moves[i], button = this.moves[i];
       button.classList.remove('bold');            // setBold(moves[i], False)
-      if (ro) {                               // a replay_only window: on show, nothing to click
-        if (!name || name === 'unrevealed') {
-          text = '';
-        } else {
-          // A move that is not in data/moves.py makes the client's refresh fail with KeyError:
-          // the replay_only window shows it without its type, and so does this one.
-          move_info = this.moves_table[F.moveKey(name)];
-          text = name + '\n' + pp_of(move, move_info, 'pp') + '/' + pp_of(move, move_info, 'maxpp');
-          if (move_info) {
-            tip = F.moveToTip(move_info);
-            rgb = this._type_color(move_info);
-            look = 'typed';
-          }
-        }
-      } else if (ended || switching || !foe_pivot_alive) {
-        this._move_colors[i] = null;
-        tip = null;                         // the client leaves the tooltip as it is here
-      } else {
-        move_info = this.moves_table[F.moveKey(name)];
-        text = name + '\n' + pp_of(move, move_info, 'pp') + '/' + pp_of(move, move_info, 'maxpp');
-        if (move_info) {
-          tip = F.moveToTip(move_info);
-          rgb = this._type_color(move_info);
-          look = 'typed';
-        }
-        this._move_colors[i] = rgb;
-        disabled = asked ? !move_mask[i] : null;   // nothing asked yet: the button stays as it is
-      }
-      this._set_move(button, text, tip, disabled, look, rgb);
-    }
-    for (i = pivot.moves.length; i < this.moves.length; i++) {
-      this.moves[i].classList.remove('bold');
-      this._move_colors[i] = null;
-      this._set_move(this.moves[i], '', '', true, 'idle', null);
+      button.textContent = move.text;
+      if (move.tip !== null) U.setTip(button, move.tip);   // null: the tooltip stays as it is
+      this._style_move(button, move.colour ? 'typed' : 'idle', move.colour);
+      if (!ro) this._move_colors[i] = move.colour;
+      if (move.enabled !== null) button.disabled = !move.enabled;   // nothing asked: the button stays as it is
     }
 
     // The powers can be used while a move is asked and the one on the field can take it.  (While the
-    // turn is being played -- a state comes with every beat and nothing is asked -- they stay grey, as
-    // the moves stay disabled; they used to come back enabled between the beats, which nobody saw in a
+    // turn is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the
+    // moves stay disabled; they used to come back enabled between the beats, which nobody saw in a
     // tick box and is plain in a button that turns blue.)
-    var powers_asked = !ro && !ended && asked && my_pivot_alive;
-    this._set_power(this.mega, false, powers_asked && !!mega_mask);
-    this._set_power(this.z_move, false, powers_asked && z_mask.some(Boolean));
+    this._set_power(this.mega, false, view.powers.mega);
+    this._set_power(this.z_move, false, view.powers.z);
     // the stone the one on the field holds is the mark of the powers it can be given (_power_stone)
-    this._power_stone(this.mega, my_field_key ? pivot.item : null);
-    this._power_stone(this.z_move, my_field_key ? pivot.item : null);
+    this._power_stone(this.mega, my_field_key ? view.powers.stone : null);
+    this._power_stone(this.z_move, my_field_key ? view.powers.stone : null);
 
-    for (var k = 0; k < this.pkm_switch.length; k++) {
-      var pkm = my_pkms[k], slot = this.pkm_switch[k];
-      slot.disabled = !( !ro && !ended && asked &&
-        (switch_mask || action_required === SIGNAL.Switch || action_required === SIGNAL.Switch_in_turn) &&
-        pkm.alive);
-      U.setTip(slot, this.pkm_to_tip(pkm));
-      var hp_perc = ('hp' in pkm) ? pkm.hp / pkm.maxhp : pkm.hp_perc;
-      this._style_slot(slot, F.slotHpRgb(hp_perc));
-      var icon = 'assets/icon/' + F.pkmKey(pkm.name) + '.png';
-      if (this.slot_icon[k].getAttribute('src') !== icon) this.slot_icon[k].setAttribute('src', icon);
+    for (i = 0; i < this.pkm_switch.length && i < view.switch.length; i++) {
+      var slot = view.switch[i], slot_button = this.pkm_switch[i];
+      slot_button.disabled = !slot.enabled;
+      U.setTip(slot_button, slot.tip);
+      this._style_slot(slot_button, slot.colour);
+      var icon = 'assets/icon/' + slot.picture;
+      if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
     }
 
+    if (my_alive && !ended) this.pkm_switch[my_field_key[0]].disabled = true;
 
-    if (my_pivot_alive && !ended) this.pkm_switch[my_team.pivot].disabled = true;
-
-    if (ended) {
-      if (!this._replay_active) this.lock_ui_game_over();
-    } else if (!this._replay_active) {
-      this.rematch_button.disabled = true;
-      this.replay_button.disabled = true;
+    var buttons = view.buttons;            // null while a replay is on: its lock stays as it is
+    if (buttons !== null) {
+      if (ended) {
+        this.disable_buttons();
+        this.rematch_button.disabled = !buttons.rematch;
+        // Replay can be used where there is one to show
+        this.replay_button.disabled = !(buttons.replay && this._replay_snapshots.length > 0);
+      } else {
+        this.rematch_button.disabled = !buttons.rematch;
+        this.replay_button.disabled = !buttons.replay;
+      }
       // Forfeit must stay available for the whole battle (incl. online rematch
       // where we never call flush_ui); lock_ui_game_over() disables it at end.
-      if (!ro) this.surrender_button.disabled = false;
+      this.surrender_button.disabled = !buttons.surrender;
     }
 
     // show my mini teams
-    for (i = 0; i < my_pkms.length; i++) {
-      var mine = my_pkms[i], hp_line = U.pyStr(mine.hp) + '/' + U.pyStr(mine.maxhp);
+    for (i = 0; i < this.mypkm_mini.length && i < view.team.length; i++) {
+      var mine = view.team[i];
       this.pkm_switch[i].classList.remove('bold');
-      this._slot_lines[i] = [mine.name, hp_line];
-      this._set_switch_slot_text(this.pkm_switch[i], mine.name, hp_line);
-      drawThumb(this.mypkm_mini[i].firstElementChild, spriteUrl(mine.name), !mine.alive);
-      U.setTip(this.mypkm_mini[i], this.pkm_to_tip(mine));
+      this._slot_lines[i] = [mine.name, mine.hp_line];
+      this._set_switch_slot_text(this.pkm_switch[i], mine.name, mine.hp_line);
+      // the picture of the view model is the file the client loads: the name with '-' for spaces, lower case
+      drawThumb(this.mypkm_mini[i].firstElementChild, 'assets/pkm/' + root.encodeURIComponent(mine.picture), mine.faint);
+      U.setTip(this.mypkm_mini[i], mine.tip);
     }
 
     // show foe mini team
-    for (i = 0; i < foe_pkms.length; i++) {
-      var theirs = foe_pkms[i];
-      drawThumb(this.foepkm_mini[i].firstElementChild, spriteUrl(theirs.name), !theirs.alive);
-      U.setTip(this.foepkm_mini[i], this.pkm_to_tip(theirs));
+    for (i = 0; i < this.foepkm_mini.length && i < view.foe_team.length; i++) {
+      var theirs = view.foe_team[i];
+      drawThumb(this.foepkm_mini[i].firstElementChild, 'assets/pkm/' + root.encodeURIComponent(theirs.picture), theirs.faint);
+      U.setTip(this.foepkm_mini[i], theirs.tip);
     }
 
     if (this._replay_active) this._apply_replay_playback_lock();
-    this._refresh_prompt();
+    this._refresh_prompt(view.prompt);
   };
-
-  function spriteUrl(name) {
-    // what the client loads: the name with '-' for spaces, lower case
-    return 'assets/pkm/' + root.encodeURIComponent(String(name).replace(/ /g, '-').toLowerCase() + '.gif');
-  }
-
-  // generate pkm info to display as tip
-  ClientUI.prototype.pkm_to_tip = F.pkmToTip;
 
   // the thumbnails (pkm/<name>.gif, the first frame; dimmed when the Pokémon has fainted)
   ClientUI.prototype.clear_thumb = function (holder) {
@@ -1231,27 +1199,30 @@
     return Math.trunc(total) + 20;
   };
 
-  // Status / stat stages / volatiles of the Pokémon on the field, or none.
-  ClientUI.prototype._set_pivot_badges = function (label, pkm) {
-    this._badge_of[label === this.myPivotBadges ? 'my' : 'foe'] = pkm || null;
-    this._set_tokens_label(label, pkm ? F.pivotTokens(pkm, label === this.foePivotBadges) : [], '', true);
+  // Status / stat stages / volatiles of the Pokémon on the field as tags, or none: the tokens of the
+  // view model (ui/presenter.py ``badges``; the other side's are worked out as the other side's).
+  ClientUI.prototype._set_pivot_badges = function (label, tokens) {
+    this._badge_of[label === this.myPivotBadges ? 'my' : 'foe'] = tokens || null;
+    this._set_tokens_label(label, tokens ? tokensOf(tokens) : [], '', true);
   };
 
-  // What the name tag of a Pokémon on the field shows (no Pokémon, or '', hides it).  The tag is a fixed
+  // What the name tag of a Pokémon on the field shows (none, or '', hides it).  The tag is a fixed
   // 150px wide in two parts: the name at its left edge (.cap-name; a name that does not fit is elided)
   // and the gender and level at its right edge (.cap-rest; they always stay).  The tag's tooltip carries
-  // the whole text.  The two parts are the elements': only what they show is written.
-  ClientUI.prototype._apply_field_caption_label = function (label, pkm) {
-    this._caption_of[label === this.myPivotCaption ? 'my' : 'foe'] = pkm || null;
+  // the whole text.  ``caption`` is the view model's: the name, then what follows it (the gender sign
+  // and the level), as two pieces (ui/presenter.py ``caption``).  The two parts are the elements':
+  // only what they show is written.
+  ClientUI.prototype._apply_field_caption_label = function (label, caption) {
+    this._caption_of[label === this.myPivotCaption ? 'my' : 'foe'] = caption || null;
     var name_box = label.querySelector('.cap-name'), rest_box = label.querySelector('.cap-rest');
-    if (!pkm) {
+    if (!caption) {
       label.classList.add('off');
       name_box.textContent = '';
       rest_box.textContent = '';
       U.setTip(label, '');
       return;
     }
-    var parts = F.fieldCaptionParts(pkm), name = parts[0], suffix = parts[1];
+    var name = caption[0], suffix = caption[1];
     // The visible style also sets the font (heavier than the widget's own), so measure
     // with the style already in place.
     label.classList.remove('off');
@@ -1368,10 +1339,12 @@
   // Mega button (powers/mega/), a Z-Crystal on the Z-Move button (powers/z/); which there are is what the
   // server says of them (power_stones of /api/config, as the desktop asks of the files: main/client_ui.py
   // _power_stone) -- it is on that button, in the stone's box; where the one on the field holds no such stone,
-  // or the assets carry no picture of it, the power's own mark is.  `item` is what the state tells of the item
-  // of my Pokémon on the field (engine/observe.py): its name, or none.  Set again where the stone changed only.
-  ClientUI.prototype._power_stone = function (button, item) {
-    var key = typeof item === 'string' ? F.itemKey(item) : '';
+  // or the assets carry no picture of it, the power's own mark is.  ``key`` is the stone's name as the clients
+  // name an item (lib/functions.py item_to_key): the view model's ``powers.stone`` for the one on the field
+  // (ui/presenter.py), none where nothing is on the field or it holds no such stone.  Set again where the
+  // stone changed only.
+  ClientUI.prototype._power_stone = function (button, key) {
+    key = typeof key === 'string' ? key : '';
     if (button._power_stone === key) return;
     button._power_stone = key;
     var kind = button._power_file.slice(0, -4);
@@ -1405,7 +1378,9 @@
     }
     this.disable_buttons();
     this.action_required = null;
-    this._refresh_prompt();
+    // what it is asked for nothing: waiting for the other seat (the prompts of the message shown last; before the
+    // first message, the wording of a cleared window)
+    this._refresh_prompt(this._prompts ? this._prompts.sent : this._cleared_prompt());
     this.client.send_action(action_type, item);
   };
 
@@ -1485,7 +1460,8 @@
     this._append_battle_log_line(log);
 
     this.log_scroll_end();
-    this.update(state, action_required);
+    this._keep_ask(action_required);
+    this.apply(msg.view, msg.prompts);
     if (!this.replay_only && state.loser !== null && state.loser !== undefined &&
         !this._replay_auto_saved && this._replay_snapshots.length) {
       this._replay_auto_saved = true;               // asked for once: the answer comes later

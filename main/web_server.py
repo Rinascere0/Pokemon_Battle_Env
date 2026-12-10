@@ -29,6 +29,14 @@ the browser of the setup dialog (``/api/presets``, ``main.team_browser.load_pres
 saving a replay in the format of the desktop client (``/api/replay/save``) and opening one
 (``/api/replay/open``).
 
+What the page's battle window shows is worked out here, not in its scripts: every state a
+seat is sent is turned into the view model of the window (``ui/presenter.py``, the desktop
+window's own: ``PageView`` below), and the page only sets it onto its controls.  The
+wording of the turn prompt for the moments at which no message comes comes with each
+message, and the one of a window that was cleared with ``/api/config``.  The view models
+of a replay are the server's too (``/api/replay/views``, and ``views`` in the answer of
+``/api/replay/open``).
+
 A page that animates the battle (``web/fx.js``) takes the events of a battle against the
 computer in beats (``main/beats.py``): it says so on ``/ws/pve`` (``{"kind": "watch"}``),
 gets one message per beat with it, and says when it has shown one (``{"kind": "presented"}``),
@@ -44,6 +52,7 @@ import argparse
 import base64
 import binascii
 import contextlib
+import copy
 import gzip
 import hashlib
 import io
@@ -65,7 +74,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlsplit
 
 from data.pokedex import pokedex
-from lib.const import Color, WeatherNames, names, upper_stat
+from lib.const import Color, names
 from lib.functions import pkm_to_key
 from lib.read_team import (
     TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path,
@@ -82,6 +91,8 @@ from main.team_preview import (
     mega_form, nature_text, sheet_heads, stat_line,
 )
 from net import protocol
+from ui import fx_plan
+from ui.presenter import Presenter
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
 DEFAULT_GAME_PORT = 12345
@@ -344,6 +355,104 @@ def team_problem(text):
 
 
 # ---------------------------------------------------------------------------
+# What the page's battle window is told of each message of its seat
+# ---------------------------------------------------------------------------
+
+def _shown_with(presenter, state, asked, beat=None, me=None, **flags):
+    """``(view, prompts, cues)`` of one message of a seat fed to ``presenter``: its view model and the prompts of the
+    moments between messages (``Presenter.feed``, ``Presenter.prompts``), and for a message that is a beat the view
+    models ``cues`` of the states the window is set to along it (``ui/fx_plan.cue_states``: a list with an entry for
+    each cue of the beat, a view model where the cue sets the window and None elsewhere) -- worked out with a copy of
+    the presenter as the beat is played to its end, from what it remembers of the message before; the state of the
+    message itself is fed to the presenter given.  ``flags`` are ``feed``'s own (``replay_only``, ``replaying``)."""
+    cues = None
+    if beat is not None:
+        along = copy.deepcopy(presenter)
+        cues = [None if at is None else along.feed(at, asked, me=me, **flags) for at in fx_plan.cue_states(beat, state)]
+    view = presenter.feed(state, asked, me=me, **flags)
+    return view, presenter.prompts(asked, me=me, round_no=view['round']), cues
+
+
+class PageView(object):
+    """What the server works out for the battle window of one page, as the desktop window works it out for itself
+    (``main/client_ui.py``: ``present`` and ``_refresh_prompt``): with each message of the seat the page is given its
+    view model (``ui/presenter.py``, ``Presenter.feed``) and the wording of the turn prompt for the moments at which no
+    message comes (``Presenter.prompts``); with a message that is a beat, the view models of the states the window is
+    set to along it (``cues``).  ``LocalBattle`` and ``OnlineLink`` have one each; ``tools/ui_dump.py`` stands in with
+    the same.
+
+    The window's memory is kept here, as the desktop window keeps it: what it was asked last, until it answers
+    (``answered``) or another battle begins (``reset``) -- a message says what it is asked only when it asks, so
+    between an answer and the next ask nothing is lit.  What was on the field at the message before, the presenter
+    remembers; the page compares that itself for the two edges of its HP bars (a beat cut short: the page was set to
+    what the server cannot know).  ``me`` is the seat's own name, for the prompts that say who lost.
+
+    A message is fed from the thread that reads the game and answered from the thread that reads the page: guarded.
+    """
+
+    def __init__(self, online, me, log=None):
+        self._lock = threading.Lock()
+        self._me = me
+        self._presenter = Presenter(online=online)
+        self._asked = None                 # what the page was asked last (an ``action_required``); None: nothing
+        self._log = log or (lambda text: None)
+
+    def reset(self):
+        """Another battle (the window's ``flush_ui``): nothing was seen of it yet, and it is asked for nothing."""
+        with self._lock:
+            self._presenter.reset()
+            self._asked = None
+
+    def answered(self):
+        """The page sent an action (``Client_UI.send_action``): it is asked for nothing until a message says so."""
+        with self._lock:
+            self._asked = None
+
+    def message(self, msg):
+        """What the page is sent for a message of the seat: ``msg`` as it was sent so far -- its ``state``, ``log``,
+        ``action_required`` and a ``beat`` (the page keeps these as the snapshots of its replay and animates from
+        them) -- with ``view`` and ``prompts``, and for a beat its ``cues``.  A state the presenter cannot read (no
+        state of this engine) is sent as it was, without them, and said in the log: the page shows of it what it can,
+        as it did when it worked the view out itself, and the battle goes on."""
+        message = {'state': msg.get('state'), 'log': msg.get('log'),
+                   'action_required': msg.get('action_required')}
+        beat = msg.get('beat')
+        if beat is not None:
+            message['beat'] = beat
+        try:
+            with self._lock:
+                if msg.get('action_required'):
+                    self._asked = msg['action_required']     # what it was asked lasts until it is told otherwise
+                view, prompts, cues = _shown_with(self._presenter, msg['state'], self._asked, beat, self._me)
+        except Exception as e:
+            self._log('the view of a message for the page could not be worked out: %r' % e)
+            return message
+        message['view'], message['prompts'] = view, prompts
+        if beat is not None:
+            message['cues'] = cues
+        return message
+
+
+def views_of_replay(snapshots, online, replay_only):
+    """``{'views', 'prompts', 'cues'}`` of the snapshots of a replay: three lists with an entry a snapshot -- what
+    ``PageView.message`` gives a page for a message of its battle, as the page's window shows a replay (``replaying``:
+    ``buttons`` is None and the flags of no battle are touched; ``replay_only``: a window opened from the lobby's row
+    of the replay).  A presenter of its own, fed the snapshots in their order and asked for nothing before the first
+    ask a snapshot comes with; the two edges of the HP bars it says are not the page's (``PageView``).  Raises on a
+    snapshot whose state the presenter cannot read."""
+    presenter, asked, out = Presenter(online=online), None, {'views': [], 'prompts': [], 'cues': []}
+    for snap in snapshots:
+        if snap.get('action_required'):
+            asked = snap['action_required']
+        view, prompts, cues = _shown_with(presenter, snap['state'], asked, snap.get('beat'), None,
+                                          replay_only=bool(replay_only), replaying=True)
+        out['views'].append(view)
+        out['prompts'].append(prompts)
+        out['cues'].append(cues)
+    return out
+
+
+# ---------------------------------------------------------------------------
 # WebSocket (RFC 6455): one accepted connection
 # ---------------------------------------------------------------------------
 
@@ -493,9 +602,10 @@ class OnlineLink(object):
     for the connection itself, ``text`` for a message of the server that is not a game
     state (a wrong password, a line the operator typed), and ``game`` for a state.
 
-    To the game server it speaks the online protocol, version 2 (``net/protocol.py``: frames of JSON, one a line);
-    to the page as before this batch -- its scripts were not changed.  The page does not know the number of the
-    request it answers: the gateway does (``protocol.Messages``), and names it in the answer.
+    To the game server it speaks the online protocol, version 2 (``net/protocol.py``: frames of JSON, one a line).
+    To the page it speaks as it did, and since batch 4h of the refactor (2026-12-10) each state goes with the view
+    model of its window (``PageView``): the page does not know the number of the request it answers -- the gateway
+    does (``protocol.Messages``), and names it in the answer.
     """
 
     def __init__(self, web, ws):
@@ -505,6 +615,8 @@ class OnlineLink(object):
         self._lock = threading.Lock()
         self.protocol = protocol.Messages()   # what the frames of the game server mean for the page
         self._gave_up = False                 # the page gave up before the server named its battle: said then
+        # what the page's window is told of each message (PageView); made anew at the login, with the seat's name
+        self._view = PageView(True, None, web.log)
 
     def run(self):
         for opcode, payload in self._ws.messages():
@@ -566,6 +678,9 @@ class OnlineLink(object):
         # the login frame, as ``Client.on_connected`` sends it; a page that comes back (it was reloaded) is a new
         # link and names no frame it dealt with: it is given all that the server kept for its seat
         self.protocol, self._gave_up = protocol.Messages(), False
+        # its window's view models from here: a page that comes back is a new link, asked for nothing yet, and it
+        # is its seat's name that says who lost (``Client.my_player_name``: the login name online)
+        self._view = PageView(True, username.strip(), self._web.log)
         with self._lock:
             self._tcp = session
         pump = threading.Thread(target=self._pump, args=(session,), name='web-online-link')
@@ -580,6 +695,8 @@ class OnlineLink(object):
         # the page names the request of the ask handed to it last -- the server drops an answer to any other.
         if not (_is_int(action_type) and _is_int(item) and 0 <= action_type <= 4 and 0 <= item <= 5):
             return
+        # the page's window keeps the ask no longer (``Client_UI.send_action``), whatever the game server does with it
+        self._view.answered()
         game, request = self.protocol.game, self.protocol.asked
         if game is None or request is None:
             return                            # the page was asked for nothing: there is nothing to answer
@@ -644,15 +761,18 @@ class OnlineLink(object):
     def _deal(self, frames):
         """The frames of the game server as the page reads them: what ``protocol.Messages`` makes of them."""
         for frame in frames:
+            # a battle of its own begins (``hello``): the page cleared its window for it when it asked for the rematch
+            if isinstance(frame, dict) and frame.get('type') == 'hello':
+                self._view.reset()
             message = self.protocol.take(frame)
             if message is None:
                 continue
             if isinstance(message, str):
                 self._ws.send_json({'kind': 'text', 'text': message})
             else:
-                self._ws.send_json({'kind': 'game', 'state': message['state'],
-                                    'log': message.get('log'),
-                                    'action_required': message.get('action_required')})
+                message = self._view.message(message)
+                message['kind'] = 'game'
+                self._ws.send_json(message)
         if self._gave_up and self.protocol.game is not None:
             self._gave_up = False                          # the page gave up while it was given what it missed
             self._surrender()
@@ -692,6 +812,9 @@ class LocalBattle(object):
         self._ws = ws
         self.game = None
         self._watching = False    # the page asked to animate the battle (``watch``)
+        # what the page's window is told of each message (PageView): the page sits at seat ``uid``, and that seat's
+        # name says who lost (``Client.my_player_name``)
+        self._view = PageView(False, names[self.uid], web.log)
 
     # ---- the side Game talks to -----------------------------------------------
 
@@ -699,10 +822,10 @@ class LocalBattle(object):
         self.game = game
 
     def recv_msg(self, msg):
-        message = {'kind': 'game', 'state': msg.get('state'), 'log': msg.get('log'),
-                   'action_required': msg.get('action_required')}
-        if msg.get('beat') is not None:
-            message['beat'] = msg.get('beat')     # a beat for a page that animates the battle (main/beats.py)
+        """A message of the seat, as the page gets it: what the game said, with the view model of the page's window
+        (``PageView.message``)."""
+        message = self._view.message(msg)
+        message['kind'] = 'game'
         self._ws.send_json(message)
 
     # ---- the side the page talks to -------------------------------------------
@@ -723,13 +846,19 @@ class LocalBattle(object):
             elif kind == 'presented':
                 self.presented()
             elif kind == 'start':
+                # another battle: the page cleared its window before it asked (``flush_ui``) -- asked for nothing yet
+                self._view.reset()
                 self.start_local_battle(team_choice(message.get('team')), message.get('ai_level'),
                                         message.get('rematch') is True)
             elif kind == 'action':
                 action_type, item = message.get('type'), message.get('item')
                 if (_is_int(action_type) and _is_int(item) and 0 <= action_type <= 4
-                        and 0 <= item <= 5 and self.game is not None):
-                    self.answer(action_type, item)
+                        and 0 <= item <= 5):
+                    # the page's window keeps the ask no longer (``Client_UI.send_action``); said before the answer
+                    # is handed in, so that what the session sends next is worked out asked for nothing
+                    self._view.answered()
+                    if self.game is not None:
+                        self.answer(action_type, item)
             elif kind == 'surrender':
                 self.request_surrender()
 
@@ -1040,7 +1169,8 @@ class _RequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         handlers = {'/api/team/preview': self.web.team_preview,
                     '/api/replay/save': self.web.replay_save,
-                    '/api/replay/open': self.web.replay_open}
+                    '/api/replay/open': self.web.replay_open,
+                    '/api/replay/views': self.web.replay_views}
         try:
             path = unquote(urlsplit(self.path).path)
             if path not in handlers:
@@ -1262,9 +1392,12 @@ class WebServer(object):
             # the tags the presets are filtered by, in the order the dialog offers them
             'preset_tags': list(TAGS),
             'color': dict(Color),
-            'upper_stat': dict(upper_stat),
-            'weather_names': dict(WeatherNames),
             'names': list(names),
+            # the turn prompt of a window that was cleared and has no message yet (web/battle.js flush_ui): by the
+            # mode of the window, as ui/presenter.py words it.  The rest of the wording comes with each message
+            # since batch 4h of the refactor, worked out by the server (PageView)
+            'cleared_prompt': {mode: Presenter(online=mode == 'online').prompts()['sent']
+                               for mode in ('offline', 'online')},
             'assets': os.path.isdir(self._asset_root('pkm')),
             # whether the assets carry battle animations (resource/assets/fx/): a page can animate then
             'fx': self.fx() is not None,
@@ -1401,7 +1534,8 @@ class WebServer(object):
         handler._json({'path': path})
 
     def replay_open(self, handler):
-        """POST the bytes of a ``.pkl`` file: the replay as JSON, for the page to play."""
+        """POST the bytes of a ``.pkl`` file: the replay as JSON, for the page to play -- with what its window is set
+        to for each snapshot (``views_of_replay``: a window of the lobby's row of the replay shows replays only)."""
         data = handler._body(MAX_REPLAY_BYTES)
         if data is None:
             return
@@ -1413,10 +1547,32 @@ class WebServer(object):
                 return
             count_nodes(snapshots)
             json.dumps(snapshots)                  # the page cannot show what JSON cannot carry
+            shown = views_of_replay(snapshots, False, True)
         except Exception as e:                     # a damaged file fails in many ways
             handler._fail(400, 'Could not read file:\n%s' % e)
             return
-        handler._json({'snapshots': snapshots})
+        handler._json(dict(shown, snapshots=snapshots))
+
+    def replay_views(self, handler):
+        """POST ``{"snapshots": [...], "online": bool, "replay_only": bool}``: what the page's window is set to when
+        it replays snapshots of its own (the Replay button of a battle: the page kept each message),
+        ``views_of_replay`` -- ``{"views", "prompts", "cues"}``; worked out here and kept nowhere.  ``{"error"}``
+        (400) for what is no replay, and for a snapshot whose state is no state of this engine."""
+        body = handler._json_body(MAX_REPLAY_BYTES)
+        if body is None:
+            return
+        snapshots = body.get('snapshots')
+        if not valid_snapshots(snapshots):
+            handler._fail(400, 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).')
+            return
+        try:
+            count_nodes(snapshots)
+            shown = views_of_replay(snapshots, body.get('online') is True, body.get('replay_only') is True)
+            json.dumps(shown)                      # the page cannot show what JSON cannot carry
+        except Exception as e:
+            handler._fail(400, 'Could not read the replay:\n%s' % e)
+            return
+        handler._json(shown)
 
     # ---- files ---------------------------------------------------------------------
 

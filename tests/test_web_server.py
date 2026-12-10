@@ -47,7 +47,7 @@ from data.moves import Moves
 from lib.const import Signal, names
 from main import web_server
 from main.web_server import (
-    DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, ReplayUnpickler, WebServer, _ws_accept,
+    DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, ReplayUnpickler, WebServer, _ws_accept,
     connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
 )
 from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
@@ -671,7 +671,7 @@ class PageTests(unittest.TestCase):
 
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
-        from lib.const import Color, WeatherNames, mega_stones, upper_stat, z_crystals
+        from lib.const import Color, mega_stones, z_crystals
         from lib.functions import item_to_key
         from lib.read_team import TIERS, TIER_LABELS
         from main.game import AI_LEVELS
@@ -685,10 +685,14 @@ class PageTests(unittest.TestCase):
             'tiers': [{'name': name, 'label': TIER_LABELS[name], 'presets': list_preset_team_ids(name)}
                      for name in TIERS],
             'ai_levels': list(AI_LEVELS),
-            'ai_labels': dict(AI_LEVEL_LABELS), 'color': dict(Color), 'upper_stat': dict(upper_stat),
-            'weather_names': dict(WeatherNames), 'names': list(names),
+            'ai_labels': dict(AI_LEVEL_LABELS), 'color': dict(Color), 'names': list(names),
             'assets': os.path.isdir(os.path.join(ROOT, 'resource', 'assets', 'pkm')),
             'max_replay_bytes': MAX_REPLAY_BYTES,
+            # what a window that was cleared, or opened and waiting for its first message, says in its turn prompt,
+            # by the mode of the window (ui/presenter.py Presenter.prompts: since batch 4h of the refactor the page
+            # works no wording out itself -- ``upper_stat`` and ``weather_names`` went with what read them)
+            'cleared_prompt': {'offline': {'kind': 'idle', 'text': ''},
+                               'online': {'kind': 'waiting', 'text': 'Waiting for a match…'}},
             # whether the assets carry battle animations (web/fx.js); what the setup dialog asks besides:
             # the name and the note of each opponent, the tags (#25)
             'ai_names': dict(AI_LEVEL_NAMES), 'ai_notes': dict(AI_LEVEL_NOTES), 'preset_tags': list(TAGS),
@@ -900,12 +904,131 @@ class PageTests(unittest.TestCase):
         self.assertFalse(other.running)
 
 
+class PageViewTests(unittest.TestCase):
+    """What the server works out for the window of a page with each message of its seat (``PageView``; batch 4h of
+    the refactor): the view model of ``ui/presenter.py`` and the wording of the prompt for the moments at which no
+    message comes, as the desktop window works them out for itself (``main/client_ui.py``).  No socket: the messages
+    are handed to it as the channels hand them (``PveChannelTests``, ``GameServerTests`` play real ones)."""
+
+    def setUp(self):
+        from tests.test_ui_presenter import _state
+        self.state = _state
+        self.said = []
+        self.view = PageView(False, 'BJK', self.said.append)
+
+    def test_a_message_is_given_its_view_model_and_the_prompts_of_the_moments_between(self):
+        from ui.presenter import Presenter
+        state = self.state()
+        message = self.view.message({'state': state, 'log': 'x', 'action_required': Signal.Move})
+        self.assertEqual(sorted(message), ['action_required', 'log', 'prompts', 'state', 'view'])
+        self.assertIs(message['state'], state)                     # the page keeps it as the snapshot of its replay
+        # what the window is set to is the presenter's, asked for a move, under the seat's own name; and what the
+        # prompt says once the page answered, while the round is played, and while a replay of it is shown
+        self.assertEqual(message['view'], Presenter().feed(state, Signal.Move, me='BJK'))
+        self.assertEqual((message['view']['prompt'], message['prompts']), (
+            {'kind': 'action', 'text': 'Choose a move or switch'},
+            {'sent': {'kind': 'waiting', 'text': 'Resolving turn…'},
+             'replay': {'kind': 'replay', 'text': 'Replay · Round 3'},
+             'replay_done': {'kind': 'replay', 'text': 'Replay finished'}}))
+        self.view.answered()                                        # the page sent its action
+        message = self.view.message({'state': self.state(loser='Raichu'), 'log': 'y', 'action_required': None})
+        self.assertEqual((message['view']['prompt'], message['prompts']['sent'], message['view']['flags']), (
+            {'kind': 'won', 'text': 'Victory!'}, {'kind': 'won', 'text': 'Victory!'},
+            {'started': True, 'over': True, 'loser': 'Raichu', 'aborted': False}))
+        self.assertEqual(message['prompts']['replay'], {'kind': 'replay', 'text': 'Replay · Round 3'})
+
+    def test_what_the_page_was_asked_lasts_until_it_answers(self):
+        """A message says what the page is asked only when it asks: one that asks nothing leaves the question open
+        (PR #92), and the page's answer closes it (``LocalBattle``, ``OnlineLink`` call ``answered``)."""
+        first = self.view.message({'state': self.state(), 'log': '', 'action_required': Signal.Switch})
+        second = self.view.message({'state': dict(self.state(), round=4), 'log': '', 'action_required': None})
+        self.assertEqual(([slot['enabled'] for slot in first['view']['switch']], first['view']['prompt']), (
+            [False, True, True, True, True, True], {'kind': 'action', 'text': 'Choose a Pokémon to send out'}))
+        self.assertEqual(second['view']['prompt'], {'kind': 'action', 'text': 'Choose a Pokémon to send out'})
+        self.assertEqual(second['prompts']['sent'], {'kind': 'waiting', 'text': 'Resolving turn…'})
+        self.view.answered()
+        third = self.view.message({'state': dict(self.state(), round=5), 'log': '', 'action_required': None})
+        self.assertEqual(([slot['enabled'] for slot in third['view']['switch']], third['view']['prompt']), (
+            [False] * 6, {'kind': 'waiting', 'text': 'Resolving turn…'}))
+
+    def test_another_battle_begins_with_nothing_remembered_and_nothing_asked(self):
+        self.view.message({'state': self.state(), 'log': '', 'action_required': Signal.Switch})   # asked, never answered
+        self.view.message({'state': self.state(loser='Raichu'), 'log': 'y', 'action_required': None})
+        self.view.reset()                                           # the window's ``flush_ui``: a rematch, a login
+        message = self.view.message({'state': self.state(), 'log': '', 'action_required': None})
+        self.assertEqual(message['view']['flags'], {'started': True, 'over': False, 'loser': None, 'aborted': False})
+        self.assertEqual([move['enabled'] for move in message['view']['moves']], [None] * 4)    # nothing is lit
+        self.assertEqual(message['view']['prompt'], {'kind': 'waiting', 'text': 'Resolving turn…'})
+        # the presenter's memory went with it: both Pokémon are ones that just came in (the message before the
+        # reset said of the same two that they were the ones already on the field)
+        self.assertEqual((message['view']['my']['changed'], message['view']['foe']['changed']), (True, True))
+
+    def test_online_the_seat_s_own_name_says_who_lost(self):
+        lost = {'kind': 'lost', 'text': 'You lost the battle'}
+        won = {'kind': 'won', 'text': 'Victory!'}
+        for me, loser, prompt in (('alice', 'alice', lost), ('alice', 'bob', won), ('BJK', 'alice', won)):
+            message = PageView(True, me).message({'state': self.state(loser=loser), 'log': '', 'action_required': None})
+            self.assertEqual((message['view']['prompt'], message['view']['flags']['loser'], message['prompts']['sent']),
+                             (prompt, loser, prompt), (me, loser))
+
+    def test_a_beat_brings_the_view_models_of_the_points_at_which_the_window_is_set(self):
+        """A message that is a beat (a page that animates the battle) comes with ``cues``: one entry for each cue of
+        the beat's plan (``ui/fx_plan.plan``), the view model of the state the window is set to at that cue where it
+        sets one and None elsewhere -- the HP the beat tells of there, and what was on the field before."""
+        from ui import fx_plan
+        beat = {'v': 1, 'kind': 'move', 'parts': [
+            {'lines': [['log', 'Round 3']]},
+            {'kind': 'move', 'clip': 'move:earthquake', 'user': ['foe', 0], 'target': ['my', 0], 'move': 'earthquake',
+             'start': [['log', 'Theirs used Earthquake!']],
+             'hit': [['log', '(Mine lost 50% of its health!)'], ['hp', 'my', 0, -50.0]], 'end': []}]}
+        state = self.state()
+        state['my_team']['pkms'][0]['hp_perc'] = 0.5
+        message = self.view.message({'state': state, 'log': 'the beat', 'action_required': None, 'beat': beat})
+        self.assertEqual(sorted(message), ['action_required', 'beat', 'cues', 'log', 'prompts', 'state', 'view'])
+        cues = message['cues']
+        self.assertEqual(len(cues), len(fx_plan.plan(beat, None, 1)['cues']))
+        self.assertEqual([k for k, at in enumerate(cues) if at is not None], [2])      # the cue at which the move lands
+        at = cues[2]
+        self.assertEqual((at['round'], at['prompt'], at['my']['hp'], at['my']['fainted'], at['my']['changed'],
+                          [move['enabled'] for move in at['moves']]),
+                         (3, {'kind': 'waiting', 'text': 'Resolving turn…'}, 0.5, False, True, [None] * 4))
+        self.assertEqual((message['view']['my']['hp'], message['view']['prompt']), (
+            0.5, {'kind': 'waiting', 'text': 'Resolving turn…'}))
+        self.assertEqual(state['my_team']['pkms'][0]['hp_perc'], 0.5)                       # the state is not touched
+        # the states along the beat are fed to a copy of the presenter: the page's own remembers the message before,
+        # not the beat's last cue -- this first message still says that its Pokémon came in
+        self.assertIs(message['view']['my']['changed'], True)
+        # without a beat there are no cues: the key is not there
+        self.assertNotIn('cues', self.view.message({'state': self.state(), 'log': '', 'action_required': None}))
+
+    def test_a_state_no_window_can_read_is_sent_as_it_was_and_said_in_the_log(self):
+        """A state that is no state of this engine (the stand-ins of the game server send such): the page is sent the
+        message as it was sent before the batch, without a view model, and the server's log says why -- the battle
+        goes on.  With a beat the beat stays: the page keeps it as the snapshot of its replay."""
+        state = {'round': 1}
+        message = self.view.message({'state': state, 'log': 'z', 'action_required': None})
+        self.assertEqual(message, {'state': state, 'log': 'z', 'action_required': None})
+        message = self.view.message({'state': state, 'log': 'z', 'action_required': None, 'beat': {'parts': []}})
+        self.assertEqual(sorted(message), ['action_required', 'beat', 'log', 'state'])
+        self.assertEqual(self.said, ["the view of a message for the page could not be worked out: KeyError('my_team')"] * 2)
+
+
 class ReplayEndpointTests(unittest.TestCase):
+
+    @staticmethod
+    def _snapshots(count, **more):
+        """``count`` snapshots of a replay over states a window can show (the shape of ``Game.get_state``)."""
+        from tests.test_ui_presenter import _state
+        return [dict({'state': dict(_state(loser=None), round=n), 'action_required': None, 'log': 'line %d\n' % n}, **more)
+                for n in range(count)]
 
     def test_a_replay_saved_while_the_page_animated_keeps_its_beats(self):
         """A page that animates the battle keeps the beat of a message with its snapshot (``web/battle.js``).
         A replay like that, saved here and opened again, comes back as it was -- the page plays its beats
-        again (``web/fx.js``) --, as a replay of the desktop client's, which carries none, does."""
+        again (``web/fx.js``) --, as a replay of the desktop client's, which carries none, does.  With the
+        snapshots come what the window is set to for each and, of a beat, the points at which it is set
+        (``views``, ``prompts``, ``cues``: batch 4h of the refactor)."""
+        from ui import fx_plan
         root = tempfile.mkdtemp()
         web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
         web.start()
@@ -916,14 +1039,33 @@ class ReplayEndpointTests(unittest.TestCase):
                  'hit': [['log', "(Alice's Talonflame lost 50.0% of it's health!)"], ['hp', 'my', 2, -50.0]], 'end': []},
                 {'kind': 'other', 'clip': None, 'user': None, 'target': None, 'start': [], 'hit': [], 'end': []},
                 {'lines': [['log', 'Round 3']]}]}
-            replay = [{'state': {'round': n, 'loser': None}, 'action_required': None, 'log': "line %d\n" % n,
-                       'beat': beat} for n in range(40)]
+            replay = self._snapshots(40, beat=beat)
             status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replay})
             self.assertEqual(status, 200, body)
             with open(json.loads(body)['path'], 'rb') as f:
                 written = f.read()
             status, _, body = _http(web.port, '/api/replay/open', 'POST', written)
-            self.assertEqual((status, json.loads(body)), (200, {'snapshots': replay}))
+            opened = json.loads(body)
+            self.assertEqual(status, 200, body)
+            self.assertEqual(opened.pop('snapshots'), replay)
+            self.assertEqual(sorted(opened), ['cues', 'prompts', 'views'])
+            self.assertEqual([len(opened[key]) for key in ('views', 'prompts', 'cues')], [40, 40, 40])
+            # a window of the lobby's row of the replay: the inputs locked, the prompt the replay's; asked for nothing
+            self.assertEqual([(view['round'], view['prompt'], view['buttons'], view['flags']) for view in opened['views'][:2]],
+                             [(0, {'kind': 'replay', 'text': 'Replay · Round 0'}, None, opened['views'][0]['flags']),
+                              (1, {'kind': 'replay', 'text': 'Replay · Round 1'}, None, opened['views'][0]['flags'])])
+            self.assertEqual(opened['views'][0]['flags'], {'started': False, 'over': False, 'loser': None, 'aborted': False})
+            self.assertEqual(opened['prompts'][0], {
+                'sent': {'kind': 'idle', 'text': ''}, 'replay': {'kind': 'replay', 'text': 'Replay · Round 0'},
+                'replay_done': {'kind': 'replay', 'text': 'Replay finished'}})
+            # the cues of each beat: one entry for each cue of the beat's plan, a view model where the beat sets the
+            # window (as the move lands) and None elsewhere
+            cues_of_the_plan = len(fx_plan.plan(beat, None, 1)['cues'])
+            self.assertEqual([(len(cues), [k for k, at in enumerate(cues) if at is not None]) for cues in opened['cues']],
+                             [(cues_of_the_plan, [1])] * 40)
+            at = opened['cues'][0][1]
+            self.assertEqual((at['round'], at['prompt'], at['buttons'], at['my']['field']), (
+                0, {'kind': 'replay', 'text': 'Replay · Round 0'}, None, [0, 'Pikachu']))
         finally:
             web.stop()
 
@@ -932,8 +1074,7 @@ class ReplayEndpointTests(unittest.TestCase):
         web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
         web.start()
         try:
-            replay = [{'state': {'round': n, 'loser': None}, 'action_required': 1, 'log': 'line %d\n' % n}
-                      for n in range(40)]
+            replay = [dict(snapshot, action_required=1) for snapshot in self._snapshots(40)]
             status, _, body = _json_post(web.port, '/api/replay/save', {'snapshots': replay})
             self.assertEqual(status, 200, body)
             path = json.loads(body)['path']
@@ -943,18 +1084,33 @@ class ReplayEndpointTests(unittest.TestCase):
                 written = f.read()
             self.assertEqual(pickle.loads(written), replay)            # what the desktop client reads
             status, _, body = _http(web.port, '/api/replay/open', 'POST', written)
-            self.assertEqual((status, json.loads(body)), (200, {'snapshots': replay}))
-            # and a file of the desktop client's opens for the page
-            desktop = pickle.dumps([{'state': {'round': 1}, 'action_required': 2, 'log': ''}], protocol=4)
-            status, _, body = _http(web.port, '/api/replay/open', 'POST', desktop)
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(body)['snapshots'],
-                             [{'state': {'round': 1}, 'action_required': 2, 'log': ''}])
+            opened = json.loads(body)
+            self.assertEqual(status, 200, body)
+            self.assertEqual(opened.pop('snapshots'), replay)
+            self.assertEqual([(view['round'], view['prompt']) for view in opened['views'][:2]], [
+                (0, {'kind': 'replay', 'text': 'Replay · Round 0'}), (1, {'kind': 'replay', 'text': 'Replay · Round 1'})])
+            self.assertEqual(len(opened['views']), 40)
+            # a file opened is shown by a window of replays only: nothing is lit in it, though every snapshot asked
+            # for a move (a window that shows battles too lights what a snapshot asks for: the test of /api/replay/views)
+            self.assertEqual((opened['views'][0]['buttons'], [move['enabled'] for move in opened['views'][0]['moves']],
+                              [slot['enabled'] for slot in opened['views'][0]['switch']]), (None, [False] * 4, [False] * 6))
+            # a file of the desktop client's opens for the page (one snapshot is enough to be a replay)
+            desktop = [{'state': dict(self._snapshots(1)[0]['state'], round=7), 'action_required': 2, 'log': ''}]
+            status, _, body = _http(web.port, '/api/replay/open', 'POST', pickle.dumps(desktop, protocol=4))
+            opened = json.loads(body)
+            self.assertEqual((status, opened['snapshots'], opened['views'][0]['round'],
+                              opened['views'][0]['prompt'], opened['cues']), (
+                200, desktop, 7, {'kind': 'replay', 'text': 'Replay · Round 7'}, [None]))
             refused = [('empty', b'', 'Could not read file'), ('not a pickle', b'(((', 'Could not read file'),
                        ('a number', pickle.dumps(7), 'Invalid replay file'),
                        ('no state', pickle.dumps([{'log': ''}]), 'Invalid replay file'),
                        ('a function', pickle.dumps(os.system), 'Could not read file'),
-                       ('a persistent id', b"S'x'\nP0\n.", 'Could not read file')]
+                       ('a persistent id', b"S'x'\nP0\n.", 'Could not read file'),
+                       # a snapshot whose state no window can read (since batch 4h the server works out what the
+                       # window shows of each snapshot, and cannot of this one; the page used to stop on it while
+                       # playing, in the browser)
+                       ('a state no window can read', pickle.dumps([{'state': {'round': 1}, 'action_required': 2, 'log': ''}]),
+                        "Could not read file:\n'my_team'")]
             for name, data, error in refused:
                 status, _, body = _http(web.port, '/api/replay/open', 'POST', data)
                 self.assertEqual(status, 400, name)
@@ -969,6 +1125,56 @@ class ReplayEndpointTests(unittest.TestCase):
             self.assertTrue(json.loads(body)['error'].startswith('Could not read file:\nthe replay holds more than '
                                                                  '1000000 values'), body)
             self.assertEqual(os.listdir(os.path.join(root, 'replays')), [os.path.basename(path)])
+        finally:
+            web.stop()
+
+    def test_the_views_of_a_replay_the_page_kept_itself(self):
+        """``POST /api/replay/views``: what the window is set to when the page replays the snapshots it kept of its
+        own battle (its Replay button; batch 4h of the refactor) -- the snapshots as the page kept them, the mode of
+        the window (online or against the computer) and whether it shows replays only; nothing is kept.  A snapshot
+        whose state no window can read is refused with the reason."""
+        root = tempfile.mkdtemp()
+        web = WebServer('127.0.0.1', 0, game_host=None, project_root=root)
+        web.start()
+        try:
+            snapshots = self._snapshots(3)
+            status, _, body = _json_post(web.port, '/api/replay/views', {'snapshots': snapshots, 'online': False,
+                                                                        'replay_only': True})
+            shown = json.loads(body)
+            self.assertEqual(status, 200, body)
+            self.assertEqual(sorted(shown), ['cues', 'prompts', 'views'])
+            self.assertEqual([(view['round'], view['prompt'], view['buttons']) for view in shown['views']], [
+                (n, {'kind': 'replay', 'text': 'Replay · Round %d' % n}, None) for n in range(3)])
+            self.assertEqual(shown['prompts'][0], {
+                'sent': {'kind': 'idle', 'text': ''}, 'replay': {'kind': 'replay', 'text': 'Replay · Round 0'},
+                'replay_done': {'kind': 'replay', 'text': 'Replay finished'}})
+            self.assertEqual(shown['cues'], [None] * 3)                # no snapshot carries a beat
+            self.assertEqual(os.listdir(root), [])                     # nothing was kept
+            # the window's mode and kind are those of the view models: a window that shows battles too lights what
+            # the snapshots ask for (the page keeps its inputs locked over them), one of replays only lights nothing;
+            # one online waits for a match
+            asked = [dict(snapshot, action_required=(Signal.Move if n == 0 else None)) for n, snapshot in enumerate(snapshots)]
+
+            def of(**more):
+                status, _, body = _json_post(web.port, '/api/replay/views', dict({'snapshots': asked}, **more))
+                self.assertEqual(status, 200, body)
+                return json.loads(body)
+            replays_only, battles, online = of(replay_only=True), of(), of(online=True)
+            def lit(shown_):                  # of each view: the switch slots and the moves, enabled
+                return [([slot['enabled'] for slot in view['switch']], [m['enabled'] for m in view['moves']])
+                        for view in shown_['views']]
+            self.assertEqual(lit(replays_only), [([False] * 6, [False] * 4)] * 3)
+            self.assertEqual(lit(battles), [([False, True, True, True, True, True], [True] * 4)] * 3)
+            self.assertEqual([prompt['sent'] for prompt in battles['prompts']], [{'kind': 'idle', 'text': ''}] * 3)
+            self.assertEqual([prompt['sent'] for prompt in online['prompts']],
+                             [{'kind': 'waiting', 'text': 'Waiting for a match…'}] * 3)
+            invalid = 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).'
+            refused = [({}, invalid), ([1], 'the body is not a JSON object'), ('x', 'the body is not a JSON object'),
+                       ({'snapshots': [{'state': 1}]}, "Could not read the replay:\n'int' object is not subscriptable"),
+                       ({'snapshots': [{'state': {'round': 1}}]}, "Could not read the replay:\n'my_team'")]
+            for body, error in refused:
+                status, _, said = _json_post(web.port, '/api/replay/views', body)
+                self.assertEqual((status, json.loads(said)['error'].startswith(error)), (400, True), (body, said))
         finally:
             web.stop()
 
@@ -1128,14 +1334,44 @@ class PveChannelTests(unittest.TestCase):
         old = battle.game
         self._start(client, rematch=True)
         with _quiet():
-            again = self._lead(client)             # (the window says "New battle started." itself)
+            reopened = client.recv(20)             # the line that opens it (the window says "New battle started." itself)
+            again = self._lead(client)
             client.send(_pick(again['state'], again['action_required']))
-            self._played(client, asked=2)
+            rest = self._played(client, asked=2)
         self.assertIsNot(battle.game, old)
         self.assertTrue(old.end)
         self.assertEqual([p['name'] for p in again['state']['my_team']['pkms']],
                          [p['name'] for p in lead['state']['my_team']['pkms']])
         self.assertEqual(self.web.pve_open, 1)
+        # Since batch 4h of the refactor every message carries what the window shows of it (``PageView``): a
+        # PageView of this test, fed the messages in their order and told of each answer as the page gave it, is told
+        # the same of every one -- of the battle and of its rematch, which begins with nothing remembered and
+        # nothing asked; nothing of the battle was a state the window could not read
+        logs = []
+        twin = PageView(False, names[1], logs.append)
+
+        def same(message):
+            mine = json.loads(json.dumps(twin.message(message)))
+            self.assertEqual((mine['view'], mine['prompts']), (message['view'], message['prompts']), message['log'][-60:])
+            self.assertEqual(sorted(message), ['action_required', 'kind', 'log', 'prompts', 'state', 'view'])
+            if message['action_required'] in ASK:
+                twin.answered()
+        for message in [opened] + got:
+            same(message)
+        twin.reset()
+        self.assertEqual(reopened['log'], OPENING)
+        for message in [reopened, again] + rest:
+            same(message)
+        self.assertEqual(logs, [])
+        # asked for its lead, the page may send out any one, and once it answered it waits; the last message says how
+        # the battle ended, under the seat's own name
+        i_lost = final['state']['loser'] == names[1]
+        ended = {'kind': 'lost', 'text': 'You lost the battle'} if i_lost else {'kind': 'won', 'text': 'Victory!'}
+        self.assertEqual((lead['view']['prompt'], [slot['enabled'] for slot in lead['view']['switch']], lead['prompts']['sent']), (
+            {'kind': 'action', 'text': 'Choose a Pokémon to send out'}, [True] * 6,
+            {'kind': 'waiting', 'text': 'Resolving turn…'}))
+        self.assertEqual((final['view']['prompt'], final['prompts']['sent'], final['view']['buttons']), (
+            ended, ended, {'rematch': True, 'replay': True, 'surrender': False}))
         client.close()
         # stopped with the page: its place is given back by the thread that served it, once the
         # battle is wound up (so a moment after that on a busy machine)
@@ -1576,6 +1812,37 @@ class OnlineGatewayTests(unittest.TestCase):
         self.assertIsNone(client.recv(2))
         client.close()
 
+    def test_what_the_page_is_told_of_a_state_a_window_can_show_and_of_one_it_cannot(self):
+        """Since batch 4h of the refactor the gateway works out for the page what its window shows of each message
+        (``PageView``: the view model and the prompts), under the name the page logged in with.  A state that is no
+        state of this engine -- the stand-in for the game server sends such -- is passed on as it was before the
+        batch, without them, and the server's log says so; the battle goes on."""
+        from tests.test_ui_presenter import _state
+        said = []
+        with patch.object(self.web, 'log', said.append):
+            client = WsClient(self.web.port, ONLINE)
+            self.assertEqual(self._login(client), {'kind': 'open'})
+            self.game.say_frame({'type': 'events', 'seq': 1, 'state': {'round': 1}, 'log': 'Round 1'})
+            self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 1}, 'log': 'Round 1',
+                                               'action_required': None})
+            self.assertEqual(said, ["the view of a message for the page could not be worked out: KeyError('my_team')"])
+            self.game.say_frame({'type': 'request', 'seq': 2, 'request': {'id': 3, 'kind': 'move'},
+                                 'legal': {'moves': []}, 'state': _state()})
+            message = client.recv(10)
+            self.assertEqual((sorted(message), message['action_required'], message['view']['prompt'],
+                              message['prompts']['sent']), (
+                ['action_required', 'kind', 'log', 'prompts', 'state', 'view'], 1,
+                {'kind': 'action', 'text': 'Choose a move or switch'},
+                {'kind': 'waiting', 'text': 'Waiting for the opponent…'}))     # what it says once the page answered
+            client.send({'kind': 'action', 'type': 0, 'item': 0})
+            self.game.say_frame({'type': 'events', 'seq': 3, 'state': _state(loser='alice'), 'log': 'alice lost!'})
+            message = client.recv(10)
+            # the page's own name says who lost
+            self.assertEqual((message['view']['prompt'], message['view']['flags']['loser'], message['prompts']['sent']), (
+                {'kind': 'lost', 'text': 'You lost the battle'}, 'alice', {'kind': 'lost', 'text': 'You lost the battle'}))
+            self.assertEqual(len(said), 1)
+            client.close()
+
     def test_a_refusal_is_shown_and_then_the_end_of_the_line(self):
         client = WsClient(self.web.port, ONLINE)
         self.assertEqual(self._login(client), {'kind': 'open'})
@@ -1856,9 +2123,24 @@ class GameServerTests(unittest.TestCase):
         for mine, foe in ((alice, bob), (bob, alice)):             # each sees the other's team as the foe's
             self.assertEqual([p['name'] for p in leads[mine]['state']['foe_team']['pkms']],
                              [p['name'] for p in leads[foe]['state']['my_team']['pkms']])
+        # since batch 4h of the refactor each page is told what its window shows of a message (``PageView``): asked
+        # for its lead it is told so, and what the prompt will say once it answered -- it waits for the other seat
+        for page in (alice, bob):
+            self.assertEqual((sorted(leads[page]), leads[page]['view']['prompt'], leads[page]['prompts']['sent']), (
+                ['action_required', 'kind', 'log', 'prompts', 'state', 'view'],
+                {'kind': 'action', 'text': 'Choose a Pokémon to send out'},
+                {'kind': 'waiting', 'text': 'Waiting for the opponent…'}))
         self.assertEqual(sorted(self.server.game_players), ['alice', 'bob'])
         alice.send({'kind': 'surrender'})
-        self._the_end((alice, bob))
+        ends = {}
+        for page, name in ((alice, 'alice'), (bob, 'bob')):
+            _, ends[name] = _wait_for([page], _is_end, 60, self.pump)
+            self.assertIsNotNone(ends[name], 'a page was not told that the battle is over')
+        # the end is told in the words of the seat's own name: the one that gave up lost
+        self.assertEqual([(ends[name]['view']['prompt'], ends[name]['prompts']['sent'], ends[name]['view']['flags']['loser'])
+                          for name in ('alice', 'bob')], [
+            ({'kind': 'lost', 'text': 'You lost the battle'}, {'kind': 'lost', 'text': 'You lost the battle'}, 'alice'),
+            ({'kind': 'won', 'text': 'Victory!'}, {'kind': 'won', 'text': 'Victory!'}, 'alice')])
         self.settle(lambda: 'log:1' in self.redis.strings and not self.server.games)
         # the result is where the game server keeps it: a win for the seat that did not lose
         users = self.redis.hashes
@@ -2491,6 +2773,7 @@ class AnimationChannelTests(unittest.TestCase):
         return out
 
     def test_a_page_that_animates_gets_beats_and_the_whole_log(self):
+        from ui import fx_plan
         catalog = self.web.fx()
         if catalog is None:                            # this checkout's assets carry no animations yet
             self.skipTest('the assets carry no animations (resource/assets/fx)')
@@ -2505,12 +2788,20 @@ class AnimationChannelTests(unittest.TestCase):
         self.assertIs(game.log.beats.director.clips, catalog)
         clips, steps = set(), set()
         for message in beats:                           # what a beat is sent as (main/beats.py for_seat)
-            self.assertEqual(sorted(message), ['action_required', 'beat', 'kind', 'log', 'state'])
+            self.assertEqual(sorted(message), ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
             self.assertIsNone(message['action_required'])     # a beat asks for nothing
             beat = message['beat']
             self.assertEqual((beat['v'], beat['kind']), (1, beat['kind']))
             self.assertIn(beat['kind'], ('move', 'sendout', 'text'))
             self.assertEqual(message['log'], '\n'.join(self._told(beat)))
+            # what the window is set to along the beat (``PageView``: batch 4h of the refactor): one entry for each
+            # cue of the beat's plan (``ui/fx_plan.plan``), a view model where the beat sets the window -- it asks
+            # for nothing, so the prompt waits or says how the battle stands -- and None elsewhere
+            cues = message['cues']
+            self.assertEqual(len(cues), len(fx_plan.plan(beat, None, 1)['cues']))
+            self.assertTrue(all(at is None or (sorted(at) == sorted(message['view'])
+                                               and at['prompt']['kind'] in ('waiting', 'won', 'lost')) for at in cues),
+                            [(at or {}).get('prompt') for at in cues])
             for part in beat['parts']:
                 if 'lines' in part:
                     self.assertEqual([it[0] for it in part['lines']][:1], ['log'] if part['lines'] else [])
@@ -2545,6 +2836,13 @@ class AnimationChannelTests(unittest.TestCase):
         self.assertTrue({'sendout', 'withdraw', 'faint', 'move'} <= steps, steps)
         self.assertTrue(clips <= set(catalog['clips']), clips - set(catalog['clips']))
         self.assertTrue(any(clip.startswith('move:') for clip in clips), clips)
+        # every message carries what the window shows of it and the prompts of the moments between (``PageView``:
+        # batch 4h of the refactor), and a beat its cues: a beat that tells of HP sets the window at its cue, a
+        # beat that tells of none (a status move, the lines of a round) at none
+        self.assertTrue(all(sorted(m) == ['action_required', 'kind', 'log', 'prompts', 'state', 'view']
+                            for m in got if 'beat' not in m))
+        told = [sum(1 for at in m['cues'] if at is not None) for m in beats]
+        self.assertGreater(sum(told), 0)
         # what the page was sent from the first Pokémon on is the battle's own log (``Game.log_text``,
         # which begins there), line for line, as without animations
         shown = ''.join(m['log'] + '\n' for m in got if m['log'])     # a question carries no line

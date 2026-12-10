@@ -8,11 +8,16 @@ presenter is fed the same messages and its view models are compared with them fi
 fixtures say, HP bars included (``TheWindow``).  The rest is by hand: what a message alone cannot settle is kept
 between messages, the two ways of a replay, and the one difference the batch declares.
 
+Since batch 4h of the refactor (2026-12-10) the page is told what to show by its server with the same presenter
+(``main/web_server.py`` ``PageView``), and the wording of the turn prompt for the moments at which no message comes
+comes with each message (``Presenter.prompts``); the page had a port of ``ui/format.py`` until then, and the cases
+that port was checked with are kept against Python alone (``WordingCases``, ``tests/wording_cases.json.gz``).
+
 Run from the repository root::
 
     python -m unittest tests.test_ui_presenter -v
 
-``TheFixtures`` and ``ByHand`` need no PyQt5; ``TheWindow`` does (offscreen, set up there).
+``TheFixtures``, ``ByHand`` and ``WordingCases`` need no PyQt5; ``TheWindow`` does (offscreen, set up there).
 """
 import ast
 import contextlib
@@ -22,6 +27,7 @@ import inspect
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,12 +38,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from data.moves import Moves                 # noqa: E402
-from lib.const import Signal, Color          # noqa: E402
-from ui import format as ui_format           # noqa: E402
-from ui import presenter                     # noqa: E402
-from ui.presenter import Presenter           # noqa: E402
-import tools.ui_fixture as F                 # noqa: E402
+from data.moves import Moves                  # noqa: E402
+from engine.project import LEFT               # noqa: E402
+from lib.const import Signal, Color           # noqa: E402
+from ui import format as ui_format            # noqa: E402
+from ui import presenter                      # noqa: E402
+from ui.presenter import Presenter            # noqa: E402
+import tools.ui_fixture as F                  # noqa: E402
+import tools.wording_fixture as W             # noqa: E402
 
 MOVES = ('Earthquake', 'Stone Edge', 'U-turn', 'Stealth Rock')
 
@@ -299,6 +307,79 @@ class ByHand(unittest.TestCase):
         self.assertEqual(Presenter(online=True).prompt(None), ('waiting', 'Waiting for a match…'))
         self.assertEqual(Presenter(online=True).feed(_state(), None)['prompt']['text'], 'Waiting for the opponent…')
 
+    def test_the_prompts_of_the_moments_between_messages(self):
+        """``prompts`` is what the page is given with each message, for the moments at which no message comes (the
+        desktop window asks its presenter then; batch 4h of the refactor): after the seat answered, while a message of
+        this round is replayed, when the replay ended.  Each as a view model's ``prompt`` is."""
+        p = Presenter()
+        self.assertEqual(p.prompts(), {
+            'sent': {'kind': 'idle', 'text': ''},                   # nothing was ever said: a cleared window
+            'replay': {'kind': 'replay', 'text': 'Replay · Round None'},
+            'replay_done': {'kind': 'replay', 'text': 'Replay finished'}})
+        p.feed(_state(), Signal.Move, me='BJK')
+        self.assertEqual(p.prompts(Signal.Move, me='BJK', round_no=3), {
+            'sent': {'kind': 'waiting', 'text': 'Resolving turn…'},  # the answer was sent: it waits for the turn
+            'replay': {'kind': 'replay', 'text': 'Replay · Round 3'},
+            'replay_done': {'kind': 'replay', 'text': 'Replay finished'}})
+        # the battle is over: "sent" says how it ended, as the window would once more; a replay says its round
+        self.assertEqual(p.feed(_state(loser='Raichu'), Signal.End, me='BJK')['prompt'],
+                         {'kind': 'won', 'text': 'Victory!'})
+        self.assertEqual(p.prompts(Signal.End, me='BJK', round_no=10), {
+            'sent': {'kind': 'won', 'text': 'Victory!'},
+            'replay': {'kind': 'replay', 'text': 'Replay · Round 10'},
+            'replay_done': {'kind': 'replay', 'text': 'Replay finished'}})
+        self.assertEqual(p.prompts(Signal.End, me=None, round_no=10)['sent'],
+                         {'kind': 'ended', 'text': 'Battle over'})    # whose loss it is, is not known
+        online = Presenter(online=True)
+        self.assertEqual(online.prompts()['sent'], {'kind': 'waiting', 'text': 'Waiting for a match…'})
+        self.assertEqual(online.feed(_state(), None)['prompt'], online.prompts(None)['sent'])
+        self.assertEqual(online.prompts(None)['sent'], {'kind': 'waiting', 'text': 'Waiting for the opponent…'})
+        # said with the flags of the message they are the prompts of, and nothing is kept: the same questions
+        # answered before the message give what the window was shown before it
+        self.assertEqual(online.feed(_state(loser='BJK'), None, me='BJK')['prompt'],
+                         {'kind': 'lost', 'text': 'You lost the battle'})
+        self.assertEqual(online.prompts(None, me='BJK')['sent'], {'kind': 'lost', 'text': 'You lost the battle'})
+
+    def test_the_colour_of_a_slot_at_the_edges_of_its_zones(self):
+        """The text of a switch slot by how much HP its Pokémon has left: green over half, yellow over a quarter,
+        red over none, grey at none -- what ``slotHpRgb`` of the page's ``web/format.js`` said until batch 4h."""
+        state = _state()
+        for pkm, hp in zip(state['my_team']['pkms'], (75000, 50000, 49999, 25000, 20000, 0)):
+            pkm.update(hp=hp, maxhp=100000)
+        self.assertEqual([(slot['colour'], slot['hp_line']) for slot in Presenter().feed(state)['switch']], [
+            ('83,121,28', '75000/100000'), ('164,161,31', '50000/100000'), ('164,161,31', '49999/100000'),
+            ('255,0,0', '25000/100000'), ('255,0,0', '20000/100000'), ('145,153,161', '0/100000')])
+
+    def test_the_other_side_s_badges_are_the_other_side_s_and_the_pictures_are_named_by_the_keys(self):
+        """The row under the other side's badges counts only what the public history gives (the information
+        contract), the one under the seat's own counts everything; the icon of a slot, the thumbnail and the mark of
+        a power are named by ``pkm_to_key`` and ``item_to_key`` (``pivotTokens``, ``pkmKey`` and ``itemKey`` of the
+        page's ``web/format.js`` until batch 4h)."""
+        state = _state()
+        state['my_team']['pkms'][0].update(item='Charizardite X', status='brn',
+                                           vstatus={'substitute': 0, 'taunt': 2, 'confusion': 1})
+        state['my_team']['pkms'][0]['stat_lv']['atk'] = 2
+        state['foe_team']['pkms'][0].update(status='tox',
+                                            vstatus={'substitute': 0, 'taunt': 3, 'confusion': 2, 'protect': True})
+        state['foe_team']['pkms'][0]['stat_lv']['spe'] = -1
+        state['foe_team']['pkms'][1].update(name='Mr. Mime', item='Electrium Z')
+        view = Presenter().feed(state, Signal.Move, me='BJK')
+        burnt = ('BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
+        boost = ('+2 Atk', 'Atk +2', '<span style="color:#ff9494; font-weight:600;">+2 Atk</span>')
+        self.assertEqual(view['my']['badges'], [burnt, boost,
+                                                ('Taunt 2', 'Taunt: 2 turns left', '<span style="color:#ffcf7a; font-weight:600;">Taunt 2</span>'),
+                                                ('Confused 1', 'Confused: 1 turns left', '<span style="color:#ffcf7a; font-weight:600;">Confused 1</span>')])
+        poisoned = ('TOX', 'Badly poisoned', '<span style="background-color:#9a5cff; color:#f7f2ff; font-weight:700;">&nbsp;TOX&nbsp;</span>')
+        drop = ('-1 Spe', 'Spe -1', '<span style="color:#8fb8ff; font-weight:600;">-1 Spe</span>')
+        self.assertEqual(view['foe']['badges'], [poisoned, drop,
+                                                 ('Taunt 3', 'Taunt: 3 turns left', '<span style="color:#ffcf7a; font-weight:600;">Taunt 3</span>'),
+                                                 ('Confused', 'Confused', '<span style="color:#ffcf7a; font-weight:600;">Confused</span>'),
+                                                 ('Protected', 'Protected', '<span style="color:#ffcf7a; font-weight:600;">Protected</span>')])
+        self.assertEqual((view['powers']['stone'], view['switch'][1]['picture'], view['team'][0]['picture'],
+                          view['foe_team'][1]['picture']), ('charizardite_x', 'pikachu.png', 'pikachu.gif', 'mr.-mime.gif'))
+        state['my_team']['pkms'][0]['item'] = 'Leftovers'
+        self.assertEqual(Presenter().feed(state, Signal.Move)['powers']['stone'], 'leftovers')
+
     def test_the_presenter_imports_no_pyqt_and_works_where_it_is_not_importable(self):
         for module in (presenter, ui_format):
             tree = ast.parse(inspect.getsource(module))
@@ -320,6 +401,176 @@ class ByHand(unittest.TestCase):
         self.assertEqual((done.returncode, done.stderr.strip()), (0, ''), done.stderr[-400:])
         here = Presenter().feed(state, Signal.Move, me='BJK')
         self.assertEqual(json.loads(done.stdout), json.loads(json.dumps(here)))
+
+
+class WordingCases(unittest.TestCase):
+    """The wording of ``ui/format.py`` and of the key functions of ``lib/functions.py`` on the cases the page's own
+    port of them was checked with (``FormattingTests`` of ``tests/test_web_client_js.py``, until batch 4h of the
+    refactor): malformed states, what the other side is told under the information contract, markup, every phase of
+    the prompt.  The port is gone -- the server works the page's view models out with these functions -- and what
+    the functions answered for the cases on 2026-12-11 is kept in ``tests/wording_cases.json.gz``
+    (``tools/wording_fixture.py``).  The answers written out below were printed.  No window, no PyQt5.  The fixture
+    holds one family that is not wording, the field as it is at a point of a beat (``ui/fx_plan.state_at``); it is
+    compared where it is used, in ``tests/test_ui_fx_plan.py``, and here only as every other family."""
+
+    COUNTS = {'on_a_pokemon': 15, 'on_a_pokemon_of_the_other_side': 15, 'on_the_field': 12, 'on_a_side': 7,
+              'the_prompt': 78, 'the_name_tag': 23, 'the_hover_text': 8, 'the_hover_text_of_the_other_side': 8,
+              'the_hover_text_of_a_move': 3, 'the_keys': 48, 'whole_numbers': 20, 'state_at': 201}
+    VOLATILE = ('Confused', 'Taunt', 'Encore', 'Disable', 'Infatuated', 'Trapped', 'Uproar', 'Nightmare',
+                'Heal Block', 'Embargo', 'Telekinesis')           # ui.format._VSTATUS_TURNS, by name: counted on the seat's own
+    TOLD = ('Taunt', 'Encore', 'Disable', 'Heal Block', 'Embargo')  # counted on the other side's: engine.project.LEFT
+
+    def setUp(self):
+        self.kept = W.read()
+
+    def test_the_fixture_holds_the_cases_it_was_made_of(self):
+        self.assertEqual(sorted(self.kept), sorted(W.FAMILIES))           # the file keeps its families by name
+        self.assertEqual({family: len(rows) for family, rows in self.kept.items()}, self.COUNTS)
+
+    def test_what_the_functions_answer_now_is_what_the_fixture_keeps(self):
+        """Every case of every family, a Pokémon built as the tests build one (``_pkm``): the case is the same and so
+        is what is answered for it."""
+        now = W.plain(W.answers(_pkm))
+        for family in W.FAMILIES:
+            self.assertEqual(len(now[family]), len(self.kept[family]), family)
+            for i, row in enumerate(self.kept[family]):
+                self.assertEqual(now[family][i], row, (family, i))
+
+    def test_what_is_on_a_pokemon(self):
+        """(text, line of the tooltip, rich text) for what is on a Pokémon: the status condition in its colour, the
+        stages, then the volatiles -- with the turns left where the value is a whole number, without it where it is
+        not (a flag, a count that is not whole); a status or a volatile the window does not know is shown
+        prettified, and markup is escaped."""
+        mine, theirs = self.kept['on_a_pokemon'], self.kept['on_a_pokemon_of_the_other_side']
+        self.assertEqual([mine[i][1] for i in (0, 6, 12)], [[], [], []])       # nothing; an empty status; None
+        self.assertEqual(mine[1][1], [
+            ['BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">'
+                              '&nbsp;BRN&nbsp;</span>']])
+        self.assertEqual([token[0] for token in mine[11][1]], ['+3 Atk', '+2 Def', '-2 SpA', '+4 Crit'])
+        self.assertEqual([token[0] for token in mine[9][1]],
+                         ['Confused 2', 'Substitute', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected'])
+        self.assertEqual(mine[14][1], [['<I>PSN</I>', 'Status: <i>psn</i>',
+                                        '<span style="color:#ffcf7a; font-weight:600;">&lt;I&gt;PSN&lt;/I&gt;</span>']])
+        # the other side: told of a count of 1 for every volatile the public history counts, and of six more
+        self.assertEqual([token[0] for token in theirs[0][1]], [
+            'Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1', 'Heal Block 1',
+            'Embargo 1', 'Nightmare', 'Uproar'])
+        self.assertEqual([token[0] for token in theirs[9][1]][:8],
+                         ['Confused', 'Substitute', 'Taunt 1', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected', 'Trapped'])
+
+        def counted(rows):               # the names that are followed by a number, over a family's answers
+            return {text.rsplit(' ', 1)[0] for _, answer in rows for text, _, _ in answer
+                    if text.rsplit(' ', 1)[-1].isdigit()}
+        # where a number comes from: on my side every volatile the engine counts the turns of (ui.format._VSTATUS_TURNS,
+        # whose names are VOLATILE; the cases set a count on Confused and Taunt only, and '2' is not a number), on the
+        # other side only those whose count the public history gives (engine.project.LEFT, the keys of _VSTATUS_TOLD)
+        self.assertEqual([token[0] for token in mine[13][1]], ['Confused'])
+        self.assertEqual(counted(mine), {'Confused', 'Taunt'})
+        self.assertEqual(counted(theirs), set(self.TOLD))
+        self.assertEqual({ui_format._VSTATUS_NAMES[key] for key in ui_format._VSTATUS_TURNS}, set(self.VOLATILE))
+        self.assertEqual(ui_format._VSTATUS_TOLD, tuple(sorted(LEFT)))
+        self.assertEqual({ui_format._VSTATUS_NAMES[key] for key in LEFT}, set(self.TOLD))
+        self.assertLessEqual(set(LEFT), set(W.TOLD))
+
+    def test_what_is_on_the_field_and_on_a_side(self):
+        field, sides = self.kept['on_the_field'], self.kept['on_a_side']
+        self.assertEqual([field[i][1] for i in (0, 11)], [[], []])             # an empty environment, and None
+        self.assertEqual(field[2][1], [['Rain 5', 'Rain: 5 turns left',
+                                        '<span style="color:#ffe08a; font-weight:600;">Rain 5</span>']])
+        self.assertEqual([token[0] for token in field[4][1]], ['Grassy Terrain 3', 'Psychicterrain 2'])
+        self.assertEqual([token[0] for token in field[6][1]], ['Trick Room 3', 'Magic Room 2', 'Someother 1'])
+        self.assertEqual(field[10][1], [['<Script> 1', '<Script>: 1 turns left',
+                                         '<span style="color:#ffe08a; font-weight:600;">&lt;Script&gt; 1</span>']])
+        self.assertEqual([token[0] for token in sides[1][1]], ['Stealth Rock', 'Spikes ×2', 'Toxic Spikes'])
+        self.assertEqual([token[0] for token in sides[2][1]],
+                         ['Reflect 5', 'Light Screen 8', 'Aurora Veil 3', 'Safeguard 2', 'Mist 1'])
+        self.assertEqual([token[0] for token in sides[3][1]],
+                         ['Tailwind 3', 'Lucky Chant 4', 'Quick Guard 1', 'Wide Guard 1', 'Crafty Shield'])
+        self.assertEqual([token[0] for token in sides[4][1]], ['Spikes ×3', 'Futurecard', 'Wish', 'Wish 2'])
+        self.assertEqual([token[0] for token in sides[5][1]], ['Other', 'Wish', 'Otherslot', 'Lit'])
+        self.assertEqual([token[0] for token in sides[6][1]], ['Spikes ×2'])
+
+    def test_the_turn_prompt(self):
+        said = {tuple(case): answer for case, answer in self.kept['the_prompt']}
+        self.assertEqual([said[phase, False, None] for phase in W.PHASES], [
+            ['action', 'Choose a move or switch'], ['action', 'Choose a Pokémon to send out'],
+            ['waiting', 'Resolving turn…'], ['waiting', 'Waiting for a match…'], ['won', 'Victory!'],
+            ['lost', 'You lost the battle'], ['ended', 'Battle over'], ['ended', 'Battle ended'],
+            ['replay', 'Replay · Round None'], ['replay', 'Replay finished'], ['idle', ''], ['idle', ''], ['idle', '']])
+        self.assertEqual(said['waiting', True, None], ['waiting', 'Waiting for the opponent…'])
+        self.assertEqual([said['replay', False, round_no] for round_no in (None, 0, 7)], [
+            ['replay', 'Replay · Round None'], ['replay', 'Replay · Round 0'], ['replay', 'Replay · Round 7']])
+        # between a window online and one against the computer only "waiting" differs, whatever the round; and no
+        # phase but the replay reads the round
+        self.assertEqual([phase for phase in W.PHASES for round_no in (None, 0, 7)
+                          if said[phase, True, round_no] != said[phase, False, round_no]], ['waiting'] * 3)
+        self.assertEqual([phase for phase in W.PHASES if phase != 'replay' for round_no in (0, 7)
+                          if said[phase, False, round_no] != said[phase, False, None]], [])
+
+    def test_the_name_tag(self):
+        tags = self.kept['the_name_tag']
+        self.assertEqual([(tags[i][0]['gender'], tags[i][0]['lv']) for i in (0, 5, 10, 15)],
+                         [('M', 100), ('F', 100), (None, 100), ('', 100)])
+        self.assertEqual([tags[i][1] for i in (0, 1, 3, 5, 8, 13, 20, 21, 22)], [
+            ['Pikachu', ' ♂ Lv.100'], ['Pikachu', ' ♂ Lv.50'], ['Pikachu', ' ♂'], ['Pikachu', ' ♀ Lv.100'],
+            ['Pikachu', ' ♀'], ['Pikachu', ''], ['', ' Lv.100'], ['', ' Lv.100'], ['Nidoran-F', ' Lv.100']])
+
+    def test_the_hover_text_of_a_pokemon(self):
+        """The seat's own Pokémon: the exact HP and every stat.  The other side's: a percentage and only the stages.
+        What is not told of (an unrevealed move, ability or item) has no line; each line ends where the next begins."""
+        own, foe = self.kept['the_hover_text'], self.kept['the_hover_text_of_the_other_side']
+        self.assertEqual(own[0][1], (
+            'Pikachu\nType: Normal\nAbility: None\nItem: None\nHP: 100/100\nAtk: 100\nDef: 100\nSpA: 100\nSpD: 100\n'
+            'Spe: 100\n- Earthquake 16/16\n- Stone Edge 16/16\n- U-turn 16/16\n- Stealth Rock 16/16'))
+        self.assertEqual(own[1][1], (
+            'Pikachu\nType: Normal\nAbility: None\nItem: None\nHP: 100/100\nAtk: 100(+2)\nDef: 100(-1)\n'
+            'Acc: (+1)\nEva: (-2)\n- Earthquake 16/16\n- Stone Edge 16/16\n- U-turn 16/16\n- Stealth Rock 16/16\n'
+            'Status: par'))
+        self.assertEqual(own[2][1].split('\n')[:4], ['Pikachu', '(faint)', 'Type: Normal', 'Ability: None'])
+        self.assertEqual(own[2][1].split('\n')[-1], 'VStatus: confusion, substitute')
+        self.assertEqual(own[3][1].split('\n')[:4], ['Pikachu', 'Type: None, Electric', 'HP: 100/100', 'Atk: 100'])
+        self.assertEqual(own[4][1].split('\n')[:4], ['Pikachu', 'Type', 'Ability: None', 'Item: Static <b>'])
+        self.assertEqual(own[6][1].split('\n')[-1], '- Thunderbolt 15/24')
+        self.assertEqual([foe[i][1] for i in (0, 1, 2)], [
+            'Raichu\nType: Normal\nHP: 14.0%\n- Thunder Wave 56/64',
+            'Raichu\nType: Normal\nHP: 33.33%\nAtk: (+2)\nDef: (-1)\nAcc: (+1)\nEva: (-2)\n- Thunder Wave 56/64\n'
+            'Status: par',
+            'Raichu\n(faint)\nType: Normal\nHP: 3.12%\n- Thunder Wave 56/64\nVStatus: confusion, substitute'])
+        for case, text in foe:
+            hp = [line for line in text.split('\n') if line.startswith('HP:')]
+            self.assertEqual((len(hp), hp[0][-1]), (1, '%'), case['hp_perc'])
+            self.assertEqual([line for line in text.split('\n') if re.match(r'(Atk|Def|SpA|SpD|Spe): \d', line)], [])
+
+    def test_the_hover_text_of_a_move(self):
+        """The presenter asks it for the buttons of a window: three moves of ``data/moves.py`` -- one with a
+        description, one without, one that cannot miss."""
+        tips = self.kept['the_hover_text_of_a_move']
+        self.assertEqual([case for case, _ in tips], ['thunderbolt', 'hiddenpowerfire', 'protect'])
+        self.assertEqual(tips[0][1], 'Type: Electric\nCategory: Special\nBasePower: 90\nAccuracy: 100\n'
+                                     'Desc: Has a 10% chance to paralyze the target.')
+        self.assertEqual(tips[1][1], 'Type: Fire\nCategory: Special\nBasePower: 60\nAccuracy: 100\n')
+        self.assertTrue(tips[2][1].startswith('Type: Normal\nCategory: Status\nAccuracy: True\nDesc: '), tips[2][1][:60])
+
+    def test_the_keys_of_moves_pokemon_and_items(self):
+        """``item_to_key`` (the picture of the stone on a power button), ``move_to_key`` and ``pkm_to_key`` (the file
+        of a slot's icon and of a thumbnail): lower case, folded, letters and digits kept."""
+        keys = {(kind, word): answer for (kind, word), answer in self.kept['the_keys']}
+        self.assertEqual([kind for kind, _ in keys], [0] * len(W.ITEMS) + [1] * len(W.WORDS) + [2] * len(W.WORDS))
+        self.assertEqual([keys[0, word] for word in (
+            'Mewnium Z', 'Choice Band', ' x ', '--', 'Ábc Z', 'a-b_c', '10,000,000 Volt Thunderbolt',
+            'Charizardite X', 'Mewtwonite Y', 'Electrium Z')], [
+            'mewnium_z', 'choice_band', 'x', '', 'bc_z', 'a_b_c', '10_000_000_volt_thunderbolt',
+            'charizardite_x', 'mewtwonite_y', 'electrium_z'])
+        self.assertEqual([keys[1, word] for word in ("King's Shield", 'Mr. Mime', ' Zygarde-10% ', '', 'Type: Null')],
+                         ['kingsshield', 'mr.mime', 'zygarde10%', '', 'type:null'])
+        self.assertEqual([keys[2, word] for word in ("King's Shield", 'Farfetch’d', '’’', 'Mr. Mime')],
+                         ["king'sshield", 'farfetchd', '', 'mr.mime'])
+
+    def test_whole_numbers(self):
+        """``_to_int``: what is not a whole number is 0 -- a bool as well as a decimal written in a string or a list."""
+        self.assertEqual([case for case, _ in self.kept['whole_numbers']], W.VALUES)
+        self.assertEqual([answer for _, answer in self.kept['whole_numbers']],
+                         [0, 0, 3, 2, -2, 0, 1, 0, 5, 7, 3, -4, 0, 0, 0, 0, 0, 0, 0, 0])
 
 
 class TheWindow(unittest.TestCase):

@@ -3,9 +3,12 @@
 of the badges above a Pokémon on the field, the parts of its name tag, the wording of the turn prompt, and the
 hover text of a Pokémon.  Nothing here needs Qt, so it imports without PyQt5 (tests/test_ui_status.py).
 
-The page ports this file function for function in ``web/format.js`` (``tests/test_web_client_js.py`` runs both on the
-same inputs).  The desktop window (``main/client_ui.py``) imports what it shows from here; the styles of its
-controls are in ``ui/styles.py``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in
+The desktop window (``main/client_ui.py``) is told what to show by the presenter, which asks these functions
+(``ui/presenter.py``); since batch 4h of the refactor (2026-12-10) the page is told the same, by its server
+(``main/web_server.py`` ``PageView``) -- it kept a port of this file in ``web/format.js`` until then, checked
+function for function by ``tests/test_web_client_js.py``; the cases of that check are kept in Python alone in
+``tests/test_ui_presenter.py`` (``WordingCases``).  The styles of the desktop window's controls are in
+``ui/styles.py``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in
 ``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
 """
 import html
@@ -380,8 +383,9 @@ def pkm_to_tip(pkm):
 
 def move_to_tip(move):
     """The hover text of a move button from the move's row in ``data/moves.py``: its type, its category, its base
-    power where it has one, its accuracy and, where the data has it, its description.  The page's is ``moveToTip``
-    in ``web/format.js`` (``tests/test_web_client_js.py`` runs both on every move)."""
+    power where it has one, its accuracy and, where the data has it, its description.  The presenter asks it for
+    the window (``ui/presenter.py``), and so for the page since batch 4h of the refactor (the page kept its own,
+    ``moveToTip`` of ``web/format.js``, until then)."""
     s = ''
     s += 'Type: ' + move['type'] + '\n'
     s += 'Category: ' + move['category'] + '\n'

@@ -731,6 +731,118 @@ class PlayerTests(unittest.TestCase):
         self._until(850)
         self.assertEqual(_hp(self.window), [(0.5, True), (0.75, True)])   # what it drains is not there before it is told
 
+    def test_the_hp_a_beat_has_not_told_of_yet_is_put_back_as_a_share_of_the_state(self):
+        """The state of the field at a point of a beat (``fx_plan.state_at``): the HP the beat tells of later is
+        put back -- what an item tells of is in per cent and the state's ``hp_perc`` a share -- and a Pokémon that
+        faints later in the beat is still up.  (The page had this of its own, ``_stateAt`` of ``web/fx.js``, checked
+        in node on these numbers until batch 4h of the refactor: the per cent were once taken off as a share, and a
+        Pokémon that was to drain a quarter of the other's HP, or to lose a tenth to recoil, was shown at no HP or
+        at all of it from the hit to the end of the move.)"""
+        state = {'my_team': {'pkms': [{'hp_perc': 0.75}, {'hp_perc': 0.4}]}, 'foe_team': {'pkms': [{'hp_perc': 1.0}]}}
+
+        def mine(unapplied):
+            return plan.state_at(state, unapplied, [])['my_team']['pkms']
+        self.assertEqual([mine([['hp', 'my', 0, 25.0]])[0]['hp_perc'],          # a drain, told of after the hit
+                          mine([['hp', 'my', 0, -10.0]])[0]['hp_perc'],         # a recoil
+                          plan.state_at(state, [['hp', 'foe', 0, -100.0]], [])['foe_team']['pkms'][0]['hp_perc'],
+                          mine([])[1]['hp_perc'], state['my_team']['pkms'][0]['hp_perc']],   # a loss: the HP it had before
+                         [0.5, 0.85, 2.0, 0.4, 0.75])
+        faint = {'my_team': {'pkms': [{'hp_perc': 0.0, 'alive': False}, {'hp_perc': 0.4, 'alive': False}]}}
+        self.assertEqual(plan.state_at(faint, [], [['my', 0]]),
+                         {'my_team': {'pkms': [{'hp_perc': 0.0, 'alive': True}, {'hp_perc': 0.4, 'alive': False}]}})
+        # a place the team has not is left alone, and no state is an empty one
+        self.assertEqual(plan.state_at(faint, [['hp', 'my', 5, -10.0], ['hp', 'foe', 0, -10.0]], [['foe', 3]]), faint)
+        self.assertEqual((plan.state_at(None, [], []), plan.state_at({}, [['hp', 'my', 0, 5.0]], [])), ({}, {}))
+
+    def test_the_states_a_page_is_set_to_along_a_beat_are_the_player_s_save_pending_152(self):
+        """``fx_plan.cue_states`` says, cue by cue, the state a window is set to along a beat that it animates --
+        since batch 4h of the refactor what the server works the page's view models out for (``main/web_server.py``
+        ``PageView``); the page kept this rule itself until then.  It is held here against the desktop's player, which
+        keeps the rule of its own: over these beats every state the player hands its window is one of them, at the
+        same cue, and they are as many -- a move that lands, a drain told of after its hit, a switch into the stones,
+        a sendout that tells of HP at its start too (the player sets its window twice there, to the same state), at
+        Speed 1 and at Speed 4.  They differ at one kind of cue only, as the two windows did before the batch
+        (pending issue 152): the HP told in the lines of no step, the end of a turn -- the page shows it at once, the
+        desktop's window only at the next message.  The state a beat is given with is not touched, and a cue that sets
+        no window has None."""
+        drain = {'v': 1, 'kind': 'move', 'parts': [
+            {'kind': 'move', 'clip': None, 'user': ['my', 0], 'target': ['foe', 0], 'move': 'gigadrain',
+             'start': [['log', 'Mine used Giga Drain!']], 'hit': [['log', '(Theirs lost 50% of its health!)'], ['hp', 'foe', 0, -50.0]],
+             'end': [['log', 'Mine drained the other'], ['hp', 'my', 0, 25.0]]}]}
+        switch = {'v': 1, 'kind': 'sendout', 'parts': [
+            {'kind': 'withdraw', 'clip': 'fx:withdraw', 'user': ['my', 0], 'target': None, 'start': [['log', 'Mine, come back!']],
+             'hit': [], 'end': []},
+            {'kind': 'sendout', 'clip': 'fx:sendout', 'user': ['my', 1], 'target': None, 'start': [['log', 'Go! Second!']],
+             'hit': [], 'end': []},
+            {'kind': 'other', 'clip': None, 'user': ['my', 1], 'target': None, 'move': None,
+             'start': [['log', 'The pointed stones dug into Second!'], ['hp', 'my', 1, -25.0]], 'hit': [], 'end': []}]}
+        poison = {'v': 1, 'kind': 'move', 'parts': [
+            {'lines': [['log', 'Round 3']]},
+            {'kind': 'move', 'clip': 'move:earthquake', 'user': ['foe', 0], 'target': ['my', 0], 'move': 'earthquake',
+             'start': [['log', 'Theirs used Earthquake!']],
+             'hit': [['log', '(Mine lost 50% of its health!)'], ['hp', 'my', 0, -50.0]], 'end': []},
+            {'lines': [['log', 'Mine is hurt by poison!'], ['hp', 'my', 0, -12.5], ['log', 'Theirs is hurt by poison!'],
+                       ['hp', 'foe', 0, -6.25]]}]}
+        both = {'v': 1, 'kind': 'sendout', 'parts': [
+            {'kind': 'sendout', 'clip': 'fx:sendout', 'user': ['my', 1], 'target': None,
+             'start': [['log', 'Go! Second!'], ['hp', 'my', 1, -25.0]], 'hit': [], 'end': [['log', 'the stones']]}]}
+
+        def state_of(my_hps, my_pivot=0, my_alive=None, foe_hps=(1.0,)):
+            """A state as ``_state`` builds one, with as many Pokémon a side as given (their HP as shares)."""
+            return {'round': 3, 'env': {'weather': None, 'terrain': None},
+                    'my_team': {'pivot': my_pivot,
+                                'pkms': [{'name': 'Mine %d' % i, 'alive': (my_alive or [True] * len(my_hps))[i], 'hp_perc': hp}
+                                         for i, hp in enumerate(my_hps)]},
+                    'foe_team': {'pivot': 0, 'pkms': [{'name': 'Theirs %d' % i, 'alive': True, 'hp_perc': hp}
+                                                      for i, hp in enumerate(foe_hps)]}}
+
+        def hp(state):
+            return ([(p['hp_perc'], p['alive']) for p in state['my_team']['pkms']],
+                    [(p['hp_perc'], p['alive']) for p in state['foe_team']['pkms']])
+
+        def once(states):                  # the player sets its window twice at one cue, to the same state
+            return [state for k, state in enumerate(states) if k == 0 or state != states[k - 1]]
+
+        def played(beat, state):
+            """The states the player hands its window while it plays ``beat`` to its end, and what ``cue_states``
+            says for the page: (the cues of the plan, the states by the number of their cue)."""
+            self.window.updates = []
+            self._take(beat, state)
+            self._until(plan.plan(beat, self.store.index.get('clips'), 1)['length'] + 50)
+            self.assertIsNone(self.player.playing)
+            said = plan.cue_states(beat, state)
+            self.assertEqual(len(said), len(plan.plan(beat, None, 1)['cues']))
+            return once([shown for shown, _ in self.window.updates]), {k: at for k, at in enumerate(said) if at is not None}
+
+        whole = ([(0.0, True)], [(1.0, True)])
+        poisoned = ([(0.375, False)], [(0.9375, True)])
+        cases = [                                # (the beat, its state, what the page is set to: the cue, the HP of both sides)
+            (_beat(), _state(), {2: [whole]}),
+            (drain, _state(True, 0.75, 0.5), {1: [([(0.5, True)], [(0.5, True)])], 2: [([(0.75, True)], [(0.5, True)])]}),
+            (switch, state_of([1.0, 0.5], my_pivot=1),
+             {3: [([(1.0, True), (0.75, True)], [(1.0, True)])], 6: [([(1.0, True), (0.5, True)], [(1.0, True)])]}),
+            (both, state_of([1.0, 0.5], my_pivot=1), {0: [([(1.0, True), (0.5, True)], [(1.0, True)])]}),
+            # the end of a turn (pending issue 152): the page is set at the hit and at each line that tells of HP,
+            # to the same state; the desktop's player set its window once there, as the move landed
+            (poison, state_of([0.375], my_alive=[False], foe_hps=(0.9375,)), {2: [poisoned], 5: [poisoned], 7: [poisoned]}),
+        ]
+        for beat, state, expected in cases:
+            before = copy.deepcopy(state)
+            theirs, ours = played(beat, state)
+            self.assertEqual({k: [hp(at)] for k, at in ours.items()}, expected)
+            self.assertEqual(state, before)                                   # the state given is not touched
+            end_of_turn = [k for k, cue in enumerate(plan.plan(beat, None, 1)['cues'])
+                           if cue['phase'] == 'lines' and any(item[0] != 'log' for item in cue['items'])]
+            self.assertEqual(end_of_turn, [5, 7] if beat is poison else [])
+            self.assertEqual([at for k, at in ours.items() if k not in end_of_turn], theirs)
+            # how many times more the player set its window than it had states to set it to (the one cue that is both)
+            self.assertEqual(len(self.window.updates) - len(theirs), 1 if beat is both else 0)
+        self.assertEqual(plan.cue_states({'v': 1, 'kind': 'text', 'parts': []}, _state()), [])
+        self.player.set_speed(4)                                               # the cues are the beat's own, not the speed's
+        theirs, ours = played(_beat(), _state())
+        self.assertEqual((theirs, ours), ([plan.state_at(_state(), [], [['my', 0]])], {2: theirs[0]}))
+        self.assertEqual(_hp(self.window), [(0.0, True)])
+
     def test_the_lines_of_no_step_are_shown_three_at_the_most_one_a_latency(self):
         beat = {'v': 1, 'kind': 'text', 'parts': [{'lines': [['log', 'a'], ['log', 'b'], ['log', 'c'], ['log', 'd'], ['log', 'e']]},
                                                   {'kind': 'other', 'clip': None, 'user': ['foe', 0], 'target': None, 'start': [], 'hit': [], 'end': [['log', 'f']]}]}

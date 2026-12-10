@@ -53,8 +53,8 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - `web/index.html`：大厅（`#lobby`：顶栏、侧栏、主工作区、状态栏，大厅和对战中心两页；对战窗口 `#stage` 是主工作区的第三页：`#battle_host` 里是 `#window`，之后开的窗口是它的一份拷贝，由 `app.js` 放进去；`#battle_tabs` 是标签条，桌面尺寸上在大厅的顶栏里，手机上盖在窗口上面），对战窗口（`Client_UI.init_ui` 里每个控件对应一个元素，ID 就是控件名，如 `move_0`、`pkm_switch_3`、`myPivotHP`），放对话框和提示的容器。窗口的控件分在四个区域里（按钮、场地、出招和换人、战报和场上状态），一只宝可梦的名字、状态标签和 HP 条归成一组：桌面上这几个容器不占地方，控件的位置和以前一样；手机上每个容器排成一块。
 - `web/client.css`：窗口的样子。`ui/styles.py` 的样式表（#87 之前在 `main/client_ui.py` 里）和 `main/client_ui.py` 里 `setGeometry()` 的位置，逐条搬到这里；窗口固定 1130×720，菜单的面板在它左边缘外 110 宽（只有回放窗口没有面板），两个一起在大厅的"我的对战"页里居中。那一页（扣掉大厅的顶栏、状态栏和侧栏，再扣掉面板连间隔的 122）比它小的时候整体等比缩小；小于 960×560 起缩小了也看不清，换成手机布局（文件末尾）：竖着的时候是一栏，横过来是左右两块。用哪一种由 `web/app.js` 的 `fit()` 写在 `<html data-layout="…">` 上，样式表和窗口（哪些字要按实际宽度量）看的是同一个记号。
 - `web/pbe.js`：各家共用的小件：Python 的 `round()`、`repr()`、`str.title()` 在 JavaScript 里的写法，文字测量（`QFontMetrics` 的活：宽度、省略号），信号（`pyqtSignal`），悬停提示（`QToolTip`）和触屏上代替悬停的点一下、按住，精灵图的第一帧。
-- `web/format.js`：只做格式化的那一半 `ui/format.py`（#87 之前在 `main/client_ui.py` 里；`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`、`pkm_to_tip`、`move_to_tip`），同样的输入给出同样的文字和 HTML。
-- `web/battle.js`：对战窗口 `ClientUI`，`Client_UI` 的移植：状态机、HP 条的动画、场上状态、回放；Mega 和 Z-Move 两个按钮（`_power_mark`、`_power_stone`、`_press_power`），回放窗口里菜单的面板藏起来（`ui/battle_widgets.py` 的 `MenuPanel`）；`byId(id)` 在窗口自己的元素里找它的控件（之后开的窗口建在 `#window` 的一份拷贝里，编号相同），`waits()` 说它是不是在等玩家出手。
+- `web/format.js`：把视图模型写成 HTML 的几样小件和外观：一排标记的 HTML 和提示（`tokensHtml`、`tokensTip`）、提示语每种样子的颜色（`promptLook`）、血条的颜色（`hpZoneRgb`）、招式的键（`moveKey`，`fx.js` 查招式表用）——`ui/format.py`、`ui/styles.py` 里管外观的那一部分。2026-12-11 之前（重构阶段 4h 之前）它还是 `ui/format.py` 逐函数的移植（`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`、`pkm_to_tip`、`move_to_tip`），页面自己从状态算文字；现在文字由服务器算好了随消息来（第 3 节），那批用例留在 `tests/test_ui_presenter.py` 的 `WordingCases`。
+- `web/battle.js`：对战窗口 `ClientUI`，`Client_UI` 的移植：状态机、HP 条的动画、场上状态、回放。每个控件显示什么不再由它从状态算（2026-12-11 起，重构阶段 4h）：服务器随每条消息给视图模型，`apply(view, prompts)` 把它设到控件上，是桌面 `Client_UI.apply` 的移植；页面自己只留血条的状态机、场上那一只"刚换上来""刚倒下"两个标记、手机布局的几何。Mega 和 Z-Move 两个按钮（`_power_mark`、`_power_stone`、`_press_power`），回放窗口里菜单的面板藏起来（`ui/battle_widgets.py` 的 `MenuPanel`）；`byId(id)` 在窗口自己的元素里找它的控件（之后开的窗口建在 `#window` 的一份拷贝里，编号相同），`waits()` 说它是不是在等玩家出手。
 - `web/dialogs.js`、`web/dialogs.css`：对话框的框子和系统配色的那几个：用户登录（`main/login_diag.py`）、消息框（`QMessageBox`）、回放的选文件框（`PBE.dialogs.open_file`；桌面上是 `client_ui.ask_replay_file` 的 `QFileDialog`）。它们在 Qt 里是系统自己的窗口，所以用的是系统的配色，不是对战窗口的深色。
 - `web/setup.js`、`web/setup.css`：对战设置，`main/team_selection.py` 的 `TeamSelectionDialog` 和它由来的几样的移植：队伍的预览和检查（`main/team_preview.py`）、预置队伍的浏览器（`main/team_browser.py`）、"Midnight Arena" 的样子（`main/setup_theme.py`）、小控件（`main/setup_widgets.py`）和素材（`main/team_art.py`）。函数名和桌面的一样（`choose`、`fill_presets`、`show_check`、`set_status`……），可以对着读。`PBE.dialogs.team_setup()` 建在模态框里（对战窗口的 Connect 和 Rematch 用）；`PBE.setup.team_setup({embedded: true, container, changed, on_start})` 把同一个对话框建进给定的元素，对战中心那一页用它，`web/setup.css` 末尾的 `.setup-embedded` 是它和模态框的差别。
 - `web/lobby.js`、`web/lobby.css`：大厅，`ui/lobby.py` 和它的样式表（`main/setup_theme.py` 的 `lobby_stylesheet()`）的移植：侧栏的快捷区是大厅里那一份对战设置的视图（和桌面一样，不另存配置），和对战中心同一个信号重画；导航、换页、侧栏的折叠、状态栏的两件事实；开局的状态（没在开、正在开、在对局里、开局失败）；对战那一页（`gone(kind)` 一扇窗口刚开上来，`shown(kind)` 换了正开着的那扇，`closed(kind, left)` 一扇关了，`waiting(n)` 是等着玩家出手的局数，`back()` 是登录取消了）、导航里"我的对战"那一行（它的 × 和计数）和标签条的样子。不碰元素的那一部分（两个下拉里列什么、芯片写什么、开始按钮的文字、状态栏的事实）是导出的纯函数，`tests/test_web_client_js.py` 拿它和桌面的 `LobbyWindow` 对同一批输入对账。对战之外的游戏也在这个脚本里（[`LOBBY.md`](LOBBY.md) 第 9 节，2026-12-09 起）：服务器在 `/api/config` 的 `games` 里说了有哪些游戏、它的行叫什么、图标是什么、它的网页在不在；`open()` 照这个给每一个在的游戏在导航里"对战中心"之后建一行、在主区域里对战窗口那一页之前建一页（`index.html` 里没有它们的元素）。第一次点那一行才向 `/shark/` 要这个游戏自己的两个文件（`shark.js`、`shark.css`），要到了由游戏自己的脚本把牌桌建进这一页（`PokeShark.mount`，大厅只交给它 WebSocket 的地址、`embedded: true` 和"返回大厅"时做什么），画什么、怎么画大厅不管；以后再点只是回到这一页。不在的游戏没有行，状态栏写一句怎么取。这一部分不碰元素的是 `games()`（有哪些行、缺的那一句）和 `pageHead()`（一页的页头）。
@@ -75,7 +75,8 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | `/assets/…` | 素材：`resource/assets/` 里的背景、精灵图（`pkm/`、`pkm/back/`）、`icon.zip` 里的换人图标、`powers/` 里 Mega、Z-Move 两个按钮的两张图（`/assets/powers/mega.png` 和 `z.png`），和场上宝可梦带着的石头的图（`/assets/powers/mega/<道具名>.png`、`/assets/powers/z/<道具名>.png`，第 4 节）。图标从压缩包里读进内存，不像桌面客户端那样解压到 `resource/icon/` |
 | `/api/config`、`/api/moves`、`/api/presets` | 页面启动时要的三张表：分级和每个分级下预置队伍的编号、电脑对手的档位和它的说明、预置队伍的标签、颜色和名字（`lib/const.py`）；`data/moves.py` 里提示要用的那几列；预置队伍每套的名字、六只精灵和各自的小图标、标签（`main.team_browser.load_presets`，每次现读，服务器运行中加进 `team/` 的也在列表里）；素材里有哪些石头的图（`power_stones`，每次现读）；对战之外的游戏（`games`，2026-12-09 起：每一项的页名、行的字、英文小标、图标、它的网页在不在这台服务器上、不在时那句怎么说——读的是 `ui/games.py`，不用 Qt）。图标和精灵图在素材里的地址由服务器给出（`WebServer.sprite_url`、`icon_url`，找法和桌面的一样：没有自己那份的形态用物种的），页面不去猜文件名 |
 | `/api/team/preview` | 对战设置对话框在 Python 里做的事：按来源读出队伍（预置的编号，或者页面发来的文本），用桌面对话框同一个函数检查（`main.team_preview.check_team`），回给页面文本、检查的结果（每只精灵、每个问题在哪）和文字视图。读不出来的时候回 `{"error": 原因}` |
-| `/api/replay/save`、`/api/replay/open` | 回放文件的存和读：按桌面客户端的格式写进服务器上的 `replays/`；把浏览器上传的 `.pkl` 读成 JSON 交给页面播放 |
+| `/api/replay/save`、`/api/replay/open` | 回放文件的存和读：按桌面客户端的格式写进服务器上的 `replays/`；把浏览器上传的 `.pkl` 读成 JSON 交给页面播放，2026-12-11 起连同每一条快照的视图模型、提示语和（带节拍时）`cues` 一起答（下面"窗口显示什么由服务器算"）；有一条快照的状态服务器算不出视图模型时答 400、说明原因，什么都不开 |
+| `/api/replay/views` | 窗口里自己那一局按 Replay 的时候（2026-12-11 起）：页面把它随消息留下的快照发来（`{"snapshots": …, "online": …, "replay_only": …}`），服务器按回放的样子（输入锁着、提示语是回放的）算出每一条快照的视图模型、提示语和 `cues`，答 `{"views": …, "prompts": …, "cues": …}`；什么都不存。算不出的快照答 400 |
 | `/ws/pve` | 人机对战：对局在这台机器上由 `Game(mode='1p')` 打，和桌面客户端的 `Client.start_local_battle` 一样；人是 1 号位 |
 | `/ws/online` | 联机：一条网关。页面发来 JSON，这里校验、写成联机协议第 2 版的帧（`net/protocol.py`，[`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)），用 TCP 交给对战服务器；对战服务器回来的帧在这里还原成消息，整理成 JSON 交给页面。页面和这条网关之间的消息没有因为协议换版改过 |
 | `/shark/shark.js`、`/shark/shark.css` | PokeShark 的网页要的两个文件（2026-12-09 起），直接从它的仓库里给（`games/pokeshark/pokeshark/web/`，子模块检出的那个版本）：只给这一个目录里直系的文件，只按大厅自己的文件的那几种类型（`_STATIC_TYPES`，唯独不给 HTML——大厅才是页面），别的都是 404；子模块没检出、或检出的那个版本里还没有网页时也是 404。缓存同页面自己的文件（`no-cache`，超过 1 KiB 的按 gzip 发） |
@@ -88,12 +89,20 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 | 方向 | 消息 |
 |---|---|
 | 页面 → `/ws/pve` | `{"kind": "start", "team": 队伍, "ai_level": 档位或 null, "rematch": true/false}`、`{"kind": "action", "type": 0–4, "item": 0–5}`、`{"kind": "surrender"}` |
-| `/ws/pve` → 页面 | `{"kind": "game", "state": …, "log": …, "action_required": …}`（和桌面窗口 `add_log` 收到的一样）、`{"kind": "status", "text": …}` |
+| `/ws/pve` → 页面 | `{"kind": "game", "state": …, "log": …, "action_required": …, "view": …, "prompts": …}`（前三样和桌面窗口 `add_log` 收到的一样，后两样是这一条消息的视图模型和提示语，2026-12-11 起；开着动画时带节拍的消息另有 `beat` 和 `cues`）、`{"kind": "status", "text": …}` |
 | 页面 → `/ws/online` | `{"kind": "login", "username": …, "password": …, "team": …}`、`action`、`surrender`、`{"kind": "rematch", "team": …}`、`{"kind": "disconnect"}` |
-| `/ws/online` → 页面 | `{"kind": "open"}`、`{"kind": "error", "text": …}`、`{"kind": "closed"}`、`{"kind": "text", "text": …}`（服务器发来的一行字，不是对局状态：密码错了、管理员发的消息）、`{"kind": "game", …}` |
+| `/ws/online` → 页面 | `{"kind": "open"}`、`{"kind": "error", "text": …}`、`{"kind": "closed"}`、`{"kind": "text", "text": …}`（服务器发来的一行字，不是对局状态：密码错了、管理员发的消息）、`{"kind": "game", …}`（同 `/ws/pve` 的那一条；联机不播动画，没有 `beat`） |
 | 页面 ↔ `/shark/ws` | 带版本号的 JSON，形状和意思在那个游戏自己的仓库里（`pokeshark/server.py`）：页面发 `open`（开局）、`answer`（答复，或 `auto` 托管）、`leave`；服务器发 `form`（开局页要的东西）、`table`（一局的一个模型）、`refused`（哪一条、为什么）、`status`（一句话）。这里不打开看，只原样搬运 |
 
 `team` 是 `TeamChoice` 的 JSON 形式（`{"mode": "random"|"preset"|"text", "preset_id": …, "tier": …}`；随机队伍可以带上对话框当场抽出来并展示的那套预置的编号，人机对战打的就是这一套）或者它的线上形式（`RANDOM|分级`、`PRESET|编号`、`TEXT|分级|base64`；不带分级的 `RANDOM` 和 `TEXT|base64` 照旧认，和桌面客户端、对战服务器一样）。
+
+**窗口显示什么由服务器算**（2026-12-11 起，重构阶段 4h）。桌面窗口每个控件该显示什么，由 `ui/presenter.py` 的 `Presenter` 从一条消息算成视图模型（普通的字典和列表），窗口把它设到控件上。页面不再自己算这一份：服务器在两条通道（`/ws/pve` 的 `LocalBattle`、`/ws/online` 的 `OnlineLink`）上各挂一个展示器（`main/web_server.py` 的 `PageView`），随每条 `game` 消息给页面三样。
+
+- `view`：这一条消息的视图模型，和桌面窗口同一条消息算出来的一样（回合、三行场上状态、双方场上那一只、招式按钮、Mega 和 Z-Move、换人位、两排小头像、提示语、回放和认输几个按钮）。被问着什么，服务器记着：页面答了（`action`）就不再算作被问，重赛、重新登录就清掉，和桌面窗口一个规矩。
+- `prompts`：两条消息之间那几句提示语，桌面窗口是到时候问自己的展示器，页面上没有展示器，所以随消息来：`sent`（答出去以后：等对方，或者等配对）、`replay`（`Replay · Round N`）、`replay_done`（`Replay finished`）。窗口刚开、清空了窗口的时候要的那一句只和联机与人机有关，在 `/api/config` 的 `cleared_prompt` 里。
+- `cues`（开着动画、消息带 `beat` 时才有）：一拍之中窗口会被设到的那些状态（招式打掉血的时候、换上来的那一只出场的时候、回合末那几行里的血）的视图模型，和这一拍的提示点一一对应的一个列表，窗口不被设的提示点上是 `null`。哪些提示点会设窗口，和以前页面的播放器是同一套规矩，现在写在 `ui/fx_plan.py` 的 `cue_states`，有用例拿桌面的播放器实测对照（只差待修第 152 条那一处，照旧）。
+
+页面上留着自己算的只有两样：血条的状态机（照旧），和场上那一只"是不是刚换上来""是不是刚倒下"两个标记——一拍放到一半被打断的时候，窗口一下子被设到这一拍末尾的状态，服务器事先不知道这一拍放到了哪里。回放也一样由服务器算：大厅的"回放"那一行打开文件时随 `/api/replay/open` 来，窗口里自己那一局按 Replay 时先向 `/api/replay/views` 要一次，拿到了才开始。状态不是一条完整的状态时（联机网关的替身会发这样的），消息照原来的样子发（不带这三样），原因写进服务器的日志，对局不受影响。
 
 ## 4. 和桌面客户端不一样的地方
 
@@ -161,14 +170,17 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - **引擎出错的一局会被结束**。引擎在对局里抛异常时会话自己收尾，座位被告知对局结束（页面是 "Battle ended"；还没有队伍的时候是 "The battle ended before it started."），这一局不会留着。桌面窗口也一样（重构阶段 4c 起；在那之前对局线程带着异常死掉、窗口一直等下去，第 73 条）。
 - **JSON 里的数字不分整数和小数**：`2.0` 到了页面是 `2`。战报是服务器拼好的文字，不受影响；只有直接把状态里的数字印出来的地方（场上状态的几个计数）会少一个 `.0`，引擎里这些计数是整数。
 - **文字由浏览器的引擎排**。省略号的位置、标签的宽度都按浏览器的测量算，算法和 Qt 的一样，量出来的数会差零点几像素：名字正好卡在边上的时候省略号可能差一个字符，状态标签可能差一像素。
+- **窗口显示什么由服务器算**（2026-12-11 起，重构阶段 4h）：桌面的窗口自己问它的展示器，页面的窗口收服务器算好的（第 3 节）。措辞和规则只有一份（`ui/format.py`、`ui/presenter.py`），改一处两边一起变。带来两处看得出的不同：
+  - **回放里有一条服务器算不出视图模型的快照**（状态不是一条完整的状态）：`/api/replay/open` 和 `/api/replay/views` 答 400、说明原因，窗口说明打不开。以前是这样的快照到那一帧时在浏览器里停住。桌面客户端存的回放和人机、联机存下的回放里都没有这样的快照。
+  - **按 Replay 开始以前多一次请求**：窗口先向服务器要这一局回放的视图模型，拿到了才开始，比桌面晚一会儿；等着的时候 Replay 按钮是灰的，要不到就说明原因。同一局再按一次不再要。
 
 **对账时登记的**
 
-两个窗口用同一个座位的同一份消息流驱动、逐个控件比（`tools/ui_dump.py`，重构成阶段 4 起每一批都比）。下面几处是 2026-12-07 在 `158a40f` 上重录时量到的不同：比的时候留下不比，登记在这里；各多少行、在哪个字段、怎么复现，见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 5.1 节。
+两个窗口用同一个座位的同一份消息流驱动、逐个控件比（`tools/ui_dump.py`，重构成阶段 4 起每一批都比）。下面几处是 2026-12-07 在 `158a40f` 上重录时量到的不同（2026-12-11 在 `8505f45` 上重录的基线上还是这几处、条数相同）：比的时候留下不比，登记在这里；各多少行、在哪个字段、怎么复现，见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 5.1 节。
 
 - **状态徽标那一行的宽度，页面宽 1 个像素**，它的横坐标跟着走。是"文字由浏览器的引擎排"那一条量出来的数：字数多时差得多，徽标多的一行桌面 163 或 167 像素、页面 182（这台机器上两头用的都是顶替 Windows 字体的字体，Windows 上差多少没有量过）。
 - **HP 为 0 时血条的宽度**：桌面 0 像素，页面 2 像素。2026-12-01 的基线里就有。
-- **联机的窗口开出来、第一条消息还没到的时候**：页面写着 Waiting for a match…（10 号字），桌面窗口什么都不写。两头的措辞表里都有这一句，页面在重新排版的时候刷新提示语，桌面的大厅开联机窗口的时候没有人刷新它——是桌面漏了一步，记在 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 155 条；那一条修掉以后，这一条删。
+- **联机的窗口开出来、第一条消息还没到的时候**：页面写着 Waiting for a match…（10 号字），桌面窗口什么都不写。两头的措辞表里都有这一句，页面开出来的时候就把这一句写上（自重构阶段 4h，2026-12-11，这一句随 `/api/config` 来，是 `cleared_prompt`；以前是每次重新排版的时候自己算的），桌面的大厅开联机窗口的时候没有人刷新它——是桌面漏了一步，记在 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 155 条；那一条修掉以后，这一条删。
 - 开着动画时还有一处真的不同，不在这里登记成有意的：节拍末尾的 HP 变化桌面窗口要到下一条消息才更新，记在 [`PENDING_ISSUES.md`](PENDING_ISSUES.md) 第 152 条。
 
 **部署上的**
@@ -267,6 +279,8 @@ python -m unittest tests.test_web_server tests.test_web_client_js tests.test_ser
 - 回放从导航的"回放"开：选文件框、取消、一个短的回放放到完、换一个文件、不是回放的文件、旁边开一局、回放换到前面、关掉，18 步照期望走完。
 - 标签条在顶栏的分割线上（1440×900 开到七扇窗口、页面缩到 960×560、侧栏折起，1920×1080，1280×720，390×844）：30 项检查全过，再开一扇窗口页面的高度不变。
 - 桌面那一头：`tests/test_ui_client.py` 的 `BattleControlsTests`、`WindowPlacementTests`、`PowerTests`，`tests/test_ui_lobby.py` 的 `BattlePageTests`、`BattleTabsTests`，在离屏 Qt 上量同一批数字；`tests/test_ui_fx_plan.py` 把两边的排布逐项对账。
+
+**网页渲染服务器算的视图模型之后（2026-12-11，重构阶段 4h）**，两个界面的 dump 对 `8505f45` 上重录的基线（PR #92 之后、动代码之前录的）：不开动画，桌面和网页各 4,633 条记录，各 0 条不同；开着动画，各 2,574 条，各 0 条不同。桌面对网页，登记的字段不比：不开动画 0 条；开着动画 2,574 条里 9 条，都是第 4 节说的那一处真的不同（待修第 152 条），`--no-beats` 之后 0 条。页面的 dump 是把每条消息经服务器同一处代码（`PageView`）配上视图模型以后，喂给无头 Chromium 里的真页面读出来的，所以它守的是"页面把视图模型设到控件上"设得对不对；服务器那一头另有 `tests/test_web_server.py` 的 `PageViewTests`。手机的三种尺寸（390×844、360×640、844×390）各量一次、各看一张截图（对局问到第一招的时候）：三个尺寸都没有横向滚动条，文档的宽就是屏幕的宽；390×844 上窗口里不用滚，360×640 上窗口里面向下滚 108 像素，844×390 上向下滚 102 像素；截图在仓库外这一轮的材料里，真机没有看。
 
 **没有自动化验证的**：页面在不同浏览器、不同系统字体下的观感（只在无头 Chromium、这台机器的字体下看过截图）；真机上的手机——软键盘弹出后对话框让位、地址栏伸缩、iOS Safari 和 Firefox——都没有看过，触屏只在无头 Chromium 的触屏模拟里走过；高不过 560 的桌面窗口（比如 1024×540）用鼠标没有走完一遍，见第 7 节。
 
