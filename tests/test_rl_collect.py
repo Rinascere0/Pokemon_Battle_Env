@@ -156,6 +156,75 @@ class Records(unittest.TestCase):
                 save_result(handle, 0, shorter)
             self.assertEqual(load_records(path), [old])
 
+    def test_nothing_but_the_record_is_kept_while_a_file_is_read(self):
+        # While a file is read nothing is kept for a line but its record: the number of the line is a C integer.  A
+        # Python object held for every line (that number as an int, a tuple of it and the record) leaves, once it is let
+        # go of, a free slot a line among the records, and a small object made while the records are held -- one a game,
+        # as a training makes them when it opens a replay store -- takes one of those slots and keeps the allocator from
+        # giving back the megabyte it lies in: with the 204,700 games of a big file, 19.7 GB of them then stayed after
+        # they were let go of; with no slot left, 0.57 GB (2026-12-10).  Counted here (sys.getallocatedblocks; the
+        # garbage collector is off, so that nothing is freed between two counts): what load_records holds when it has
+        # read the last line of a file and has let go of by the time it returns.  With the loader as it was until then
+        # that is a tuple and an int for every line, about 14,000 blocks for these 8,000; now 17, be the file 8,000 or
+        # 40,000 lines.  Where new objects land in the heap is not asked: that depends on what a process did before,
+        # and looked at that way this test failed in the whole suite.
+        import gc
+        import sys
+        import tempfile
+        from ai.neural import record as record_module
+        if not hasattr(sys, 'getallocatedblocks'):
+            self.skipTest('sys.getallocatedblocks is not there in this interpreter')
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'games.jsonl')
+            with open(path, 'w', encoding='utf-8') as handle:
+                for index in range(8000):
+                    handle.write('[%d, {"outcome": "decided", "numbers": [%s]}]\n' % (
+                        index, ','.join(str(7919 * index + step) for step in range(300))))
+            at, real_open = [], open
+
+            class Counted(object):
+                """The file of the test, counting the blocks allocated when its last line has been read."""
+
+                def __init__(self, inner):
+                    self.inner = inner
+
+                def __iter__(self):
+                    return self
+
+                def __next__(self):
+                    try:
+                        return next(self.inner)
+                    except StopIteration:
+                        at.append(sys.getallocatedblocks())
+                        raise
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return self.inner.__exit__(*exc)
+
+            def counting_open(file, *args, **kwargs):
+                handle = real_open(file, *args, **kwargs)
+                return Counted(handle) if str(file) == path else handle
+
+            gc.collect()
+            on = gc.isenabled()
+            gc.disable()
+            record_module.open = counting_open       # the module has no open of its own: this one stands in for the built-in
+            try:
+                before = sys.getallocatedblocks()
+                read = record_module.load_records(path)
+            finally:
+                del record_module.open
+                if on:
+                    gc.enable()
+            after = sys.getallocatedblocks()
+        self.assertEqual((len(at), len(read), len(read[7]['numbers']), read[7]['numbers'][0]), (1, 8000, 300, 7919 * 7))
+        self.assertGreater(after - before, 300000)   # the records are counted: 400,022 blocks
+        self.assertLess(at[0] - after, 1000, 'the reading still held %d blocks at the last line of the file that it let go of by the time '
+                         'it returned: something a line among the records' % (at[0] - after))
+
     @quiet
     def test_the_summary_of_a_batch_of_games(self):
         # ``ai/neural/collect.py`` ends every run with this; it reads every field of a record.
