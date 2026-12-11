@@ -672,13 +672,17 @@ class BattleTabsTests(LobbyCase):
     Start opens another one, the strip in the lobby's header has a tab for each (on show while there are two
     or more; where it stands is BattlePageTests), a tab shows its window and its cross closes it, a window that waits for the user is marked while
     another one is on show and the row of the battles counts them.  With real threads: every window here
-    waits for its lead once its teams are loaded."""
+    waits for its lead once its teams are loaded and the opening of the battle was shown (``opened`` waits for
+    it: the window is shown its messages at the seat's pace since batch 4j of the refactor)."""
 
     def opened(self, lobby):
-        """The quick area's Start, and the window once its teams are loaded."""
+        """The quick area's Start, and the window once its teams are loaded and it was shown the ask for its
+        lead: the fourth message the window is shown (its play queue paces them, session/play.py)."""
         QTest.mouseClick(lobby.btn_start, Qt.LeftButton)
         window = lobby.battle_window
         LocalBattleTests.once_teams_are_loaded(window.client.game)
+        self.assertTrue(_until(lambda: window.action_required in lobby_mod.WAITING, 10, self.app.processEvents),
+                        'the window was not asked for its lead')
         self.settle()
         return window
 
@@ -1252,10 +1256,16 @@ class OnTheServerTests(LobbyCase):
             window.update = ask
         answered = [0, 0]
         end = time.time() + 60
-        while sum(answered) < 12 and time.time() < end:              # the leads and five turns
+
+        def both_answered_five_turns():                             # the lead and the moves of five turns, each
+            return min(answered) >= 6
+        # Each window is shown its messages at its own pace since batch 4j of the refactor (its play queue,
+        # session/play.py): the two are not asked in the same turn of the event loop, so both are waited for --
+        # a total of twelve could be reached by one window while the other was not shown its ask yet
+        while not both_answered_five_turns() and time.time() < end:
             self.app.processEvents()
             for at, window in enumerate(windows):
-                if sum(answered) >= 12:
+                if both_answered_five_turns():
                     break
                 if len(asked[at]) <= answered[at]:
                     continue
@@ -1265,7 +1275,8 @@ class OnTheServerTests(LobbyCase):
                 pick = _pick(state, required)
                 window.client.send_action(pick['type'], pick['item'])
                 answered[at] += 1
-        self.assertEqual(answered, [6, 6], 'the seats were not asked that often')
+        # ... and a seat asked for more in between (a replacement, a forced switch) answered that too
+        self.assertGreaterEqual(min(answered), 6, 'the seats were not asked that often: %s' % (answered,))
         leads = [mine[0][0] for mine in asked]
         for mine, foe in ((0, 1), (1, 0)):                            # each sees the other's team as the foe's
             self.assertEqual([p['name'] for p in leads[mine]['foe_team']['pkms']],

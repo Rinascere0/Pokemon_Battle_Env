@@ -23,8 +23,10 @@
   → 玩家线程取出交给引擎（写这一条时是这样；2026-12-08 重构阶段 4c 起，本机的对局由会话驱动：`send_action` 把答案经会话的邮箱交给会话那一条线程，玩家自己的线程在 4e 删除，见 [`STAGE4_SESSION.md`](STAGE4_SESSION.md)）。
   引擎每条日志经 `Game.send_log` → `Client.recv_msg` → `add_signal`（跨线程队列信号）
   → `add_log` → `update(state)`，每条日志全量刷新一次界面。
+  （2026-12-11 重构阶段 4j 起：座位收到的消息先排进客户端的播放队列，在窗口自己的线程上按座位的节奏放出来，`add_signal` 删了，见 [`STAGE4_SESSION.md`](STAGE4_SESSION.md)。）
 - 节奏：`BattleLog.add` 每条日志 `sleep(self.latency)`，默认 0.2 秒；回放固定 450ms 一帧（`_replay_step`）。
   `BattleLog.set_latency` 没有任何调用方。
+  （2026-12-11 重构阶段 4j 起日志不再睡、不再等一拍放完：间隔是座位那头的播放队列给的，一行还是 0.2 秒，见 [`STAGE4_SESSION.md`](STAGE4_SESSION.md)。）
 - 做得好、应当保留的部分：HP 条的补间动画和打断时的收尾、Forfeit 二次确认、回放自动保存、队伍解析预览与
   合法性校验、日志的回合分隔线、招式按钮按属性着色、按钮启用完全由引擎的 mask 驱动（不会交出非法动作）。
 

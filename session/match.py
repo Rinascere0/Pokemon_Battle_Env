@@ -41,6 +41,8 @@ def play(game, ended=None, wait=False):
     (``Game.set_client``: what the seat is told goes to the client's ``recv_msg``), the battle animated or not
     (``Game.watch``), the team choices given to the persons' seats.  A seat whose player is a ``UI_Player`` is a
     person's -- it takes its answers from a window or a page through the session --; any other is a computer's.
+    A client that shows what the seat is told at the seat's pace has a ``play`` queue (``session/play.py``): the
+    session is given it, so that the seat's answer counts only once it was shown the ask.
 
     ``ended``, when given, is called with the outcome of the game that ended last once the session is over: a pair
     ``[of seat 0, of seat 1]`` names a callable for each seat (``None`` for a seat that is told nothing); anything
@@ -64,7 +66,8 @@ def play(game, ended=None, wait=False):
     game.session = session
     for seat, player in enumerate(players):
         session.subscribe(clients[seat].recv_msg, seat=seat,
-                          ended=ends[seat] if isinstance(player, UI_Player) or isinstance(ended, (list, tuple)) else None)
+                          ended=ends[seat] if isinstance(player, UI_Player) or isinstance(ended, (list, tuple)) else None,
+                          play=getattr(clients[seat], 'play', None))
     if wait:
         session.run()
     else:

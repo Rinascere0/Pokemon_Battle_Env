@@ -1,7 +1,8 @@
+import copy
 import os
 import random
 
-from PyQt5.QtCore import QObject, pyqtSignal, QTimer
+from PyQt5.QtCore import QObject, pyqtSignal, QTimer, Qt, QThread
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication
 import sys
@@ -12,6 +13,7 @@ from main.client_ui import Client_UI
 from main.game import Game
 from net import protocol
 from session.match import play as play_local
+from session.play import LATENCY, PlayQueue
 from session.session import DECIDED, SURRENDER
 
 LOG, STATE = 0, 1
@@ -27,6 +29,9 @@ class ClientSignals(QObject):
     status_updated = pyqtSignal(str)
 
 class Client(QObject):
+    # to the thread of the window: ``(seconds, run)``, what the play queue asks for (``_later``)
+    _due = pyqtSignal(object)
+
     def __init__(self, uid):
         super().__init__()
         # plyaer id
@@ -39,6 +44,11 @@ class Client(QObject):
         self.team_wire_payload = 'RANDOM'
         self._offline_team_choice = None
         self._watching = False        # the window animates the battle: the events reach it in beats (see ``watch``)
+        # what this seat is told of its battle, shown at the seat's pace (session/play.py): the game's messages are
+        # put here as they are told and the frames of a server as they are read; the window is shown them, one by one,
+        # on its own thread.  The engine of a battle on this machine goes on meanwhile.
+        self._due.connect(self._on_due, Qt.QueuedConnection)
+        self._play = PlayQueue(self._shown, self._later, latency=LATENCY)
 
         # online
         self.socket = QTcpSocket(self)
@@ -84,7 +94,9 @@ class Client(QObject):
     def line_went(self):
         """The line to the server went: the window shows another battle from scratch when one comes (it is told by
         ``Client_UI.onDisconnect``), so an ask it was shown is shown no more; what came over the line so far is dealt
-        with, the unfinished end of it is dropped."""
+        with -- the play queue shows what it still holds at once, before the window is cleared --, the unfinished end
+        of it is dropped."""
+        self._play.drain()
         self.protocol.forget()
         self.reader = protocol.Reader()
 
@@ -118,8 +130,10 @@ class Client(QObject):
                 if self._waiting_for_login_answer and frame.get('type') in ('hello', 'resume', 'refused'):
                     self._waiting_for_login_answer = False
                 message = self.protocol.take(frame)
-                if message is not None:
-                    self.signals.new_message.emit(message)
+                if message is not None and self.ui is not None:
+                    # a message of the game waits its turn behind what came before it (the server sends a step at
+                    # once); a line for the window is shown as soon as what came before it was
+                    self._play.put(message, pace=None if isinstance(message, dict) else 0)
 
     def handle_error(self, socket_error):
         self.signals.status_updated.emit(f"Error: {self.socket.errorString()}")
@@ -169,6 +183,7 @@ class Client(QObject):
                 self.signals.status_updated.emit('Rematch is only available in 1P vs AI.')
                 return
             old.shutdown_and_join()
+            self._play.clear()                # another battle: nothing of the one before is shown to the window
         game = Game(mode='1p', ai_level=ai_level)
         game.set_client(Client(0))
         game.set_client(self)
@@ -193,8 +208,10 @@ class Client(QObject):
         """The window animates the battle from now on (``on``) or takes it event by event again.  It holds for the
         battle being played and for those that follow; the events reach the window in beats (``main/beats.py``),
         which is what lets it play a move as one thing.  Without animations in the assets there is nothing to
-        play, and the events go on one by one."""
+        play, and the events go on one by one.  A beat the window was being shown is not waited for any more (the
+        window cut it short when its animations went off, and will not say it showed it)."""
         self._watching = bool(on)
+        self._play.beats(self._watching)
         self._watch_game()
 
     def _watch_game(self):
@@ -206,9 +223,56 @@ class Client(QObject):
         return beats.catalog(os.path.join(client_ui.assets_root, 'fx', 'index.json'))
 
     def presented(self):
-        """The window has shown the beat it was given: the battle goes on at once."""
-        if self.game is not None:
-            self.game.log.presented()
+        """The window has shown the beat it was given (``ui/fx_player.py``): what is queued behind it is shown next."""
+        self._play.shown()
+
+    def window_gone(self):
+        """The window is gone (``Client_UI._shutdown_battle_environment``): nothing more is played to it."""
+        self._play.close()
+
+    # ---- the pace of this seat (session/play.py) ------------------------------------------------------------
+    # What the seat is told is played to the window at the seat's pace: the engine of a battle on this machine no
+    # longer waits for the window (stage 4, batch 4j).  The queue is fed from the thread that tells (the battle's, the
+    # socket's) and plays on the thread of the window: what it asks for is brought there by ``_due`` and timed by a
+    # timer of the window's.
+
+    @property
+    def play(self):
+        """This seat's play queue: what the seat is told, shown at its pace.  Given to the session of a battle on this
+        machine (``session/match.py``), so that the seat's answer counts only once it was shown the ask."""
+        return self._play
+
+    def _later(self, seconds, run):
+        """The play queue asks for ``run`` in ``seconds``, on the thread of the window.  What is due now and is asked
+        for there runs at once (the line went: what is held is shown before the window is cleared for the next
+        battle); the rest is brought to the window's thread, where a timer of its own waits."""
+        if seconds <= 0 and QThread.currentThread() == self.thread():
+            run()
+        else:
+            self._due.emit((seconds, run))
+
+    def _on_due(self, job):
+        """(The thread of the window.) What the play queue asked for: now, or once a timer of the window's has waited."""
+        seconds, run = job
+        if seconds <= 0:
+            run()
+        else:
+            QTimer.singleShot(int(seconds * 1000 + 0.5), run)
+
+    def _shown(self, messages):
+        """(The thread of the window.)  The play queue shows the seat these messages, as one thing: each goes to the
+        window as a frame of the server's does (``Client_UI.update_messages``) -- at once, for this is the thread of
+        the window.  A message that asks the seat something is told to the session before the window gets it: from
+        here the seat's answer counts, and nobody can answer before the window shows the ask."""
+        for message in messages:
+            if isinstance(message, dict) and message.get('action_required'):
+                self._ask_shown()
+            self.signals.new_message.emit(message)
+
+    def _ask_shown(self):
+        session = self._session()
+        if session is not None:
+            session.ask_shown(self.uid)
 
     def request_rematch_online(self):
         if self.socket.state() != QTcpSocket.ConnectedState or self.protocol.game is None:
@@ -234,9 +298,18 @@ class Client(QObject):
     # used in local mode
     # receive message from server, flush ui state or add log(or both)
     def recv_msg(self,msg):
-        if self.ui:
-            # print(f'recv msg: {msg}')
-            self.ui.send_log(msg)
+        """A message of this seat from the battle on this machine (``Game.send_log``, ``send_beat``, ``update``), on the
+        thread that plays the battle: it goes into the play queue as a copy of itself as it is now -- the engine goes
+        on, and the state holds lists of its own --, and the window is shown it at the seat's pace (``session/play.py``).
+        How long a beat takes to show is what the queue waits for the window to say it showed it.  A client without a
+        window shows nothing: an ask is taken as shown as it comes."""
+        if self.ui is None:
+            if msg.get('action_required'):
+                self._ask_shown()
+            return
+        beat = msg.get('beat')
+        self._play.put(copy.deepcopy(msg), beat=self.game.beat_seconds(beat) if beat else None,
+                       asked=bool(msg.get('action_required')), pace=self.game.log.latency)
 
     # send action to server, activated by ui signal
     def send_action(self,action_type,item):

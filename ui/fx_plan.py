@@ -4,7 +4,7 @@ The page plays a battle animated in ``web/fx.js``; the desktop window shows the 
 (``ui/fx_stage.py``, ``ui/fx_player.py``).  What is decided there without a canvas is kept here, apart from Qt,
 as it is in the page: every function takes what its counterpart in ``web/fx.js`` takes and answers the same
 (``tests/test_ui_fx_plan.py`` runs the page's on the same inputs in node).  The times are ``main/beats.py``'s:
-what the battle waits for the seat that animates.
+what the seat's play queue waits for the seat that animates.
 
 - ``plan``: how long a beat takes, and for each part of it when its lines are shown (``cues``) and when its
   step is played (``steps``).
@@ -135,8 +135,8 @@ def plan(beat, clips, speed=1):
     """``{'length', 'cues', 'steps'}``: how long the beat takes in milliseconds, and for each part of it a cue
     ``{'t', 'phase', 'part', 'items'}`` -- when its lines are shown (phase 'start', 'hit', 'end' or 'lines'; a
     lines part shows up to MOST_LINES of them, one a latency) -- and ``{'t0', 't1', 'hit', 'part'}`` for each
-    step that is played.  The times are the director's: the battle waits no longer than this.  At a ``speed`` of
-    2 or 4 everything comes sooner by it: the battle is told a beat was shown that much sooner, and goes on."""
+    step that is played.  The times are the director's: the seat's play queue waits no longer than this.  At a
+    ``speed`` of 2 or 4 everything comes sooner by it: the client is told a beat was shown that much sooner."""
     t, cues, steps = 0.0, [], []
     speed = speed or 1
     latency, after = LATENCY / speed, AFTER_CLIP / speed

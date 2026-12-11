@@ -194,6 +194,9 @@ class Game:
         return self.ended_outside
 
     def send_log(self, log):
+        """A line of the log to each seat, with the state as it is now (the message of a seat: ``state``, ``log``,
+        ``action_required``).  Told at once and not waited for: a seat shows what it is told at its own pace
+        (``session/play.py``)."""
         if self.ended_from_outside():
             return
         if self.mode == OFFLINE:
@@ -215,7 +218,8 @@ class Game:
     def send_beat(self, beat):
         """What a seat that animates the battle takes for a number of events (``main/beats.py``): the state
         as it is now, the lines of the beat as one text, and the beat as each seat sees it (``action_required``
-        is nothing: the seats are asked through ``update``, after a ``BattleLog.flush``)."""
+        is nothing: the seats are asked through ``update``, after a ``BattleLog.flush``).  Sent, and not waited
+        for: how long a seat takes to show it is ``beat_seconds``, which the seat's play queue waits."""
         if self.ended_from_outside():
             return
         clips = self.log.beats.director.clips
@@ -230,6 +234,11 @@ class Game:
                 self.server.send_message(msg, self.game_id, uid)
         self.log_text += beats.text_of(beat) + '\n'
 
+    def beat_seconds(self, beat):
+        """How long a seat takes to show ``beat`` (``Director.seconds``): what a seat's play queue waits for the
+        seat to say it was shown.  None when the battle has no director (no seat animates it)."""
+        return self.log.beat_seconds(beat)
+
     def watch(self, clips):
         """A seat animates the battle from now on: the events reach it in beats (``main/beats.py``).
         ``clips`` is the catalog of what can be played (``beats.catalog``); ``None`` ends it."""
@@ -243,15 +252,15 @@ class Game:
         return pivot if 0 <= pivot < len(self.players[seat].pkms) else -1
 
     def force_end(self, rmv=True):
+        """End the battle from outside its own thread.  The seats are told that it is over (``Signal.End``) and
+        get nothing more from the thread of the battle; nothing is waited for on the seat's side -- a seat shows
+        what it was told at its own pace, up to the end (``session/play.py``)."""
         if not self.end:
             self.status = END
             self.end = True
             self.ended_outside = True    # by somebody else than the thread of the battle
             for player in self.players:
                 player.signal(Signal.End)
-        wake = getattr(self.log, 'presented', None)   # BattleLog: the thread of the battle may be waiting
-        if wake is not None:                            # for a beat to be shown; the other logs do not
-            wake()
         if rmv and self.server is not None and self.game_id in self.server.games:
             self.server.remove_game(self.game_id)
 
@@ -293,10 +302,12 @@ class Game:
 
     def update(self, uid, status):
         """What a seat is asked through (``Player.signal`` passes the signal on): the state as it is now, an empty log
-        line and the ``Signal`` -- to the client of that seat in a local game, to the server for a server's."""
+        line and the ``Signal`` -- to the client of that seat in a local game, to the server for a server's.  What was
+        told of the battle comes before it (``BattleLog.flush`` sends what was kept); a seat that plays what it is
+        told at its own pace shows this one in its turn, and its answer counts from then (``session/play.py``)."""
         if not all(player.pkms for player in self.players):
             return              # a seat has not been given its team: there is no state to send
-        self.log.flush()        # a seat that animates has all that was told before it is asked for anything
+        self.log.flush()        # what was kept of a beat is sent before the seat is asked for anything
         msg = {'state': self.get_state(uid),
                'log': '',
                'action_required': status}

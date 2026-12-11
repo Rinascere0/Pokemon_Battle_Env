@@ -3009,5 +3009,255 @@ class AnimationChannelTests(unittest.TestCase):
             self.assertEqual(status, 404, path)
 
 
+class _Clock(object):
+    """The play queue's ``later`` for a test of the page's channels (``session/play.py``): what the queue asks for is
+    run when the test turns the clock, and what was asked for before the queue moved on is not run."""
+
+    def __init__(self):
+        self.jobs, self.now, self.waits = [], 0.0, []
+
+    def later(self, seconds, run):
+        self.jobs.append((seconds, run))
+
+    def turn(self, queue):
+        """One step of the clock: the seconds it was turned for, None when nothing is asked for."""
+        while self.jobs:
+            seconds, run = self.jobs.pop(0)
+            if run.token != queue.token:
+                continue
+            self.now += seconds
+            self.waits.append(seconds)
+            run()
+            return seconds
+        return None
+
+
+class _Page(object):
+    """What a channel sends its page: every frame with when it was sent, on which thread, and how often the session
+    had been told of an ask by then (``told``, counted by the test)."""
+
+    def __init__(self):
+        self.sent, self.told, self._lock = [], 0, threading.Lock()
+
+    def send(self, opcode, payload):
+        with self._lock:
+            self.sent.append((time.perf_counter(), threading.current_thread().name, json.loads(payload.decode('ascii')),
+                              self.told))
+        return True
+
+    def send_json(self, message):
+        return self.send(web_server._WebSocket.TEXT, json.dumps(message).encode('ascii'))
+
+    def frames(self):
+        return [frame for _, _, frame, _ in self.sent]
+
+    def said(self):
+        """``(kind, log, text, asked)`` of every frame sent, a log cut to 34 characters."""
+        return [(frame.get('kind'), (frame.get('log') or '')[:34], frame.get('text'), frame.get('action_required'))
+                for frame in self.frames()]
+
+
+class ThePageIsPlayedItsBattle(unittest.TestCase):
+    """The page's two channels play what they are told at the page's pace (``session/play.py``; stage 4, batch 4j of
+    the refactor).  The engine of a battle against the computer no longer waits between its lines nor for a beat to
+    be shown: it tells the page's seat a whole step at once, and ``LocalBattle`` sends the page one message after
+    another -- an ask told to the session as it is sent, so that the page's answer counts from then and not before --,
+    and what it still holds is sent at once when the game is given up.  Online, the game server sends a step at once
+    and ``OnlineLink`` paces it: a line of the server and ``closed`` go right after what came before.  No socket: the
+    page is a stand-in that keeps what it is sent.  With the clock of the test in place of a channel's ticker nothing
+    is sent until the test turns it; with the ticker, the frames are timed."""
+
+    SEED = 20261211        # the engine's generator seeded before the tier is dealt: the computer's team is always the same
+    OPENED = [('game', 'The game between Satoshi and BJK s', None, None),
+              ('game', "Satoshi's pokemons: Groudon-Primal", None, None),
+              ('game', "BJK's pokemons: Magikarp/Magikarp/", None, None)]
+    LEAD_STEP = [('game', 'Satoshi sent out Necrozma-Dusk-Man', None, None), ('game', 'BJK sent out Magikarp!', None, None),
+                 ('game', '\nRound 1', None, None)]
+
+    def setUp(self):
+        self.page = _Page()
+        self.web = SimpleNamespace(log=lambda text: None, fx=lambda: None)
+
+    def battle(self, one, latency):
+        """A battle of the page's ``LocalBattle`` ``one`` against the random computer, its lines ``latency`` apart,
+        played by the session as ``LocalBattle.start_local_battle`` plays one; each time the session is told the page
+        was sent an ask is counted (``_Page.told``).  The battle is stopped when the test ends."""
+        import random
+        from session import match
+        from tests.test_engine_turn import FODDER
+        with _quiet():
+            game = Game(mode='1p', ai_level='random')
+        game.log.set_latency(latency)
+        game.players[1].apply_team_choice(SimpleNamespace(mode='text', showdown_text=FODDER, preset_id=None, tier=None))
+        give_tier = game.give_tier
+
+        def seeded():
+            random.seed(self.SEED)
+            give_tier()
+        game.give_tier = seeded
+        game.set_client(web_server._Sink())
+        game.set_client(one)
+        session = match.play(game, ended=[None, one._ended])
+        self.addCleanup(game.shutdown_and_join, 30)
+        ask_shown = game.session.ask_shown
+
+        def told(seat):
+            self.page.told += 1
+            ask_shown(seat)
+        game.session.ask_shown = told
+        return game, session
+
+    def pending(self, session, kind=None):
+        """The session's battle waits for an answer (to a request of ``kind``)."""
+        battle = getattr(session, 'battle', None)
+        return battle is not None and battle.pending is not None and (kind is None or battle.pending.kind == kind)
+
+    def turned(self, queue, clock):
+        """One turn of the clock: the seconds it was turned for, and what the channel sent with it."""
+        sent = len(self.page.sent)
+        return clock.turn(queue), self.page.said()[sent:]
+
+    def lead_asked(self):
+        return len([frame for frame in self.page.frames() if frame['action_required'] == Signal.Switch]) == 1
+
+    def test_the_engine_goes_ahead_the_page_s_answer_counts_from_the_ask_sent_to_it_and_a_give_up_shows_all_at_once(self):
+        clock = _Clock()
+        one = web_server.LocalBattle(self.web, self.page)
+        one._play._later = clock.later                      # the clock of the test instead of the ticker
+        self.assertFalse(one._ticker.alive)
+        game, session = self.battle(one, latency=0.2)
+        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        self.assertEqual((len(self.page.sent), one._play.waiting, one._play._pending), (0, 4, True))    # told all, sent none
+        one.answer(SWITCH, 1)                               # before the ask was sent to the page: it counts for nothing
+        self.assertEqual((len(self.page.sent), one._play.waiting), (0, 4))
+        self.assertEqual([self.turned(one._play, clock) for _ in range(4)],
+                         [(0.0, [self.OPENED[0]]), (0.2, [self.OPENED[1]]), (0.2, [self.OPENED[2]]),
+                          (0.2, [('game', '', None, Signal.Switch)])])
+        self.assertEqual([sent[3] for sent in self.page.sent], [0, 0, 0, 1])           # the session told as the ask was sent, not before
+        self.assertEqual((session.request_of(1), sorted(self.page.frames()[3])),
+                         (1, ['action_required', 'kind', 'log', 'prompts', 'state', 'view']))
+        one.answer(SWITCH, 1)
+        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertEqual((len(self.page.sent), one._play.waiting, session.request_of(1)), (4, 4, None))   # the engine is ahead
+        one.request_surrender()
+        self.assertTrue(_until(lambda: not session.running), 'the battle did not end')
+        self.assertEqual((len(self.page.sent), one._play.waiting, session.outcome.kind), (4, 1, 'surrender'))
+        self.assertEqual(self.turned(one._play, clock), (          # the step, the line and the end: sent at once, in order
+            0.0, self.LEAD_STEP + [('game', '', None, Signal.Move), ('game', 'BJK surrendered!', None, None),
+                                   ('game', '', None, Signal.End)]))
+        self.assertEqual((self.turned(one._play, clock), clock.turn(one._play)), ((0.2, []), None))
+        self.assertEqual(self.page.frames()[-1]['state']['loser'], names[1])
+        self.assertEqual({sent[1] for sent in self.page.sent}, {threading.current_thread().name})
+        one.close()
+        self.assertEqual((one.game, one._ticker.alive, one._play.put((b'{}', False)), len(self.page.sent)),
+                         (None, False, False, 10))
+
+    def test_the_page_that_goes_away_is_sent_nothing_more_and_its_battle_stops(self):
+        clock = _Clock()
+        one = web_server.LocalBattle(self.web, self.page)
+        one._play._later = clock.later
+        game, session = self.battle(one, latency=0.2)
+        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        for _ in range(4):
+            clock.turn(one._play)                           # the opening and the lead are sent
+        one.answer(SWITCH, 1)
+        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertEqual((len(self.page.sent), one._play.waiting, session.running), (4, 4, True))
+        one.close()                                         # the page went away (the thread that served it calls this)
+        self.assertEqual((one.game, one._play.waiting, one._play.closed, one._ticker.alive, session.running,
+                          len(self.page.sent), session.outcome.kind), (None, 0, True, False, False, 4, 'cancelled'))
+        self.assertIsNone(clock.turn(one._play))
+        self.assertEqual(len(self.page.sent), 4)
+
+    def test_the_page_is_sent_what_it_is_told_at_the_pace_by_the_channel_s_own_thread(self):
+        one = web_server.LocalBattle(self.web, self.page)
+        game, session = self.battle(one, latency=0.05)
+        self.assertTrue(_until(self.lead_asked, 30), 'the page was not asked for its lead')
+        self.assertEqual([(kind, action) for kind, _, _, action in self.page.said()],
+                         [('game', None)] * 3 + [('game', Signal.Switch)])
+        self.assertEqual((self.page.frames()[0]['log'], self.page.frames()[-1]['state']['round']), (OPENING, 0))
+        self.assertEqual({sent[1] for sent in self.page.sent}, {'web-pve'})
+        at = [sent[0] for sent in self.page.sent]
+        self.assertTrue(all(later - sooner >= 0.04 for sooner, later in zip(at, at[1:])), at)     # the game's pace, never shorter
+        self.assertEqual(session.request_of(1), session.battle.pending.id)      # the answer counts from the ask the page was sent
+        self.assertTrue(one._ticker.alive)
+        one.close()
+        self.assertEqual((one.game, one._ticker.alive, session.running, one._play.put((b'{}', False))),
+                         (None, False, False, False))
+
+    def test_online_the_link_paces_the_game_s_messages_and_a_line_of_the_server_goes_right_after_what_came_before(self):
+        from tests.test_ui_presenter import _state
+        clock = _Clock()
+        link = web_server.OnlineLink(self.web, self.page)
+        link._play._later = clock.later
+        state, pace = _state(), web_server.LATENCY
+        link._deal([{'type': 'events', 'seq': 1, 'state': state, 'log': 'Round 1'},
+                    {'type': 'request', 'seq': 2, 'state': state, 'request': {'id': 3, 'kind': 'move'}},
+                    {'type': 'notice', 'text': 'a line of the server'},
+                    {'type': 'events', 'seq': 3, 'state': state, 'log': ''}])
+        self.assertEqual((len(self.page.sent), link._play.waiting, link._ticker.alive), (0, 4, False))   # the server sends a step at once
+        self.assertEqual([self.turned(link._play, clock) for _ in range(5)], [
+            (0.0, [('game', 'Round 1', None, None)]), (pace, [('game', '', None, Signal.Move)]),
+            (pace, [('text', '', 'a line of the server', None)]), (0.0, [('game', '', None, None)]), (pace, [])])
+        self.assertEqual((sorted(self.page.frames()[0]), sorted(self.page.frames()[2])),
+                         (['action_required', 'kind', 'log', 'prompts', 'state', 'view'], ['kind', 'text']))
+        class Line(object):
+            """What ``_pump`` needs of the socket to the game server: at its end, nothing more to read."""
+            def recv(self, n):
+                return b''
+
+            def close(self):
+                pass
+        session = SimpleNamespace(sock=Line(), report=True)   # the game server went away
+        link._tcp = session
+        link._pump(session)
+        self.assertEqual((link._tcp, link._play.waiting), (None, 1))   # its end is news for the page, behind what was held
+        self.assertEqual(self.turned(link._play, clock), (0.0, [('closed', '', None, None)]))
+        self.assertEqual(self.turned(link._play, clock), (0.0, []))      # what closes that entry: nothing behind it
+        self.assertIsNone(clock.turn(link._play))
+        link.close()
+        self.assertEqual((link._ticker.alive, link._play.put(b'{"kind": "game"}'), len(self.page.sent)), (False, False, 5))
+
+    def test_the_page_is_sent_a_beat_and_the_next_waits_for_its_presented(self):
+        """A beat holds the next message back until the page says it showed it (``presented``), and at most for the
+        beat's own length and a moment more: what the battle used to wait for itself until batch 4j."""
+        from session.play import GRACE
+        from tests.test_ui_presenter import _state
+        beat = {'v': 1, 'kind': 'text', 'parts': [{'lines': [['log', 'Round 3'], ['log', 'a line of the beat']]}]}
+        for shown in (False, True):
+            self.page, clock = _Page(), _Clock()
+            one = web_server.LocalBattle(self.web, self.page)
+            one._play._later = clock.later
+            one.set_game(SimpleNamespace(beat_seconds=lambda how: 30.0, log=SimpleNamespace(latency=0.2), session=None))
+            one.recv_msg({'state': _state(), 'log': 'Round 3\na line of the beat', 'action_required': None, 'beat': beat})
+            one.recv_msg({'state': _state(), 'log': 'after the beat', 'action_required': None})
+            self.assertEqual((len(self.page.sent), one._play.waiting), (0, 2))
+            self.assertEqual(self.turned(one._play, clock), (0.0, [('game', 'Round 3\na line of the beat', None, None)]))
+            self.assertEqual((sorted(self.page.frames()[0]), self.page.frames()[0]['beat']),
+                             (['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'], beat))
+            if shown:
+                one.presented()                             # the page's player is done with it
+            self.assertEqual(self.turned(one._play, clock),
+                             (0.0 if shown else 30.0 + GRACE, [('game', 'after the beat', None, None)]))
+            self.assertEqual((self.turned(one._play, clock), one._play.waiting), ((0.2, []), 0))
+
+    def test_online_the_frames_are_sent_at_the_pace_by_the_link_s_own_thread(self):
+        from tests.test_ui_presenter import _state
+        link = web_server.OnlineLink(self.web, self.page)
+        link._deal([{'type': 'events', 'seq': 1, 'state': _state(), 'log': 'Round 1'},
+                    {'type': 'events', 'seq': 2, 'state': _state(), 'log': ''},
+                    {'type': 'notice', 'text': 'a line of the server'}])
+        link._tell({'kind': 'closed'}, pace=0)
+        self.assertTrue(_until(lambda: len(self.page.sent) == 4, 10), 'the page was not sent everything')
+        self.assertEqual(self.page.said(), [('game', 'Round 1', None, None), ('game', '', None, None),
+                                           ('text', '', 'a line of the server', None), ('closed', '', None, None)])
+        self.assertEqual({sent[1] for sent in self.page.sent}, {'web-online'})
+        at = [sent[0] for sent in self.page.sent]
+        self.assertTrue(all(later - sooner >= 0.16 for sooner, later in zip(at, at[1:3])), at)    # a game message holds the queue for the pace
+        self.assertTrue(at[3] >= at[2], at)                     # ... and what is not a game message waits only for its turn
+        link.close()
+        self.assertFalse(link._ticker.alive)
+
+
 if __name__ == '__main__':
     unittest.main()
