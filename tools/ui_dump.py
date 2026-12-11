@@ -26,7 +26,11 @@ this tree at ``POKE_WEB`` (``run`` starts one on a free port).  A window is open
 the way the real client tells it -- a message as the text the server writes to the socket, through the client's
 signal; an answer the way the buttons give it (the Mega or the Z box is ticked first, then ``send_action``); the
 Forfeit and the Rematch button through their slots with the question and the set-up dialog answered at once; a line
-that is lost through what the client's socket tells its window.
+that is lost through what the client's socket tells its window.  Since batch 4h of the refactor (2026-12-10) the
+page works nothing out from a state: its server sends the view model of the window with each message.  So a message
+of the stream is given, before it is fed to the page, what the server's channel gives it (``main/web_server.py``
+``PageView``: ``view``, ``prompts`` and the ``cues`` of a beat), by the same code; and the channel's memory of what
+the page was asked is kept for it too (``answered`` at an answer, ``reset`` at another battle and at a line lost).
 
 A line of a dump says which event it is of the stream (``i``) and of what kind (``phase``): ``initial`` (a window
 opened online, before the first message), ``msg``, ``beat`` (a message that a window animating the battle plays: the
@@ -611,6 +615,9 @@ def cmd_qt(args, scratch):
 def cmd_web(args):
     from playwright.sync_api import sync_playwright
 
+    sys.path.insert(0, ROOT)
+    from main.web_server import PageView
+    view = PageView(args.mode == 'online', args.name)   # what the page's server works out for its window: as the channel
     base = args.base or os.environ.get('POKE_WEB')
     if not base:
         print('web: give --base http://127.0.0.1:<port>/ or set POKE_WEB (run starts a server)', file=sys.stderr)
@@ -682,20 +689,23 @@ def cmd_web(args):
                 if away:
                     page.evaluate('__H.status(%s)' % json.dumps('Connected to server!'))   # logged in again
                     away = False
-                page.evaluate('__H.feed(%s)' % json.dumps(event['msg']))
+                page.evaluate('__H.feed(%s)' % json.dumps(view.message(event['msg'])))
                 phase = 'beat' if event['msg'].get('beat') else 'msg'
             elif 'sent' in event:
+                view.answered()                    # the page's action reaches the server's channel
                 page.evaluate('__H.sent(%d, %d)' % (event['sent']['type'], event['sent']['item']))
                 phase = 'sent'
             elif 'forfeit' in event:
                 page.evaluate('__H.forfeit()')
                 phase = 'forfeit'
             elif 'rematch' in event:
+                view.reset()                       # another battle: the page's start, the hello of the game server
                 page.evaluate('__H.rematch()')
                 phase = 'rematch'
             elif 'offline' in event:
                 if args.mode != 'online':
                     continue
+                view.reset()                       # the page comes back as a link of its own, asked for nothing
                 page.evaluate('__H.offline()')
                 away = True
                 phase = 'offline'

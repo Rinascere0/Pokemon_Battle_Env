@@ -159,6 +159,8 @@
 | 168 | 联机：等断开的座位回来的时候，服务器每秒在控制台上打一行 `wait reconnect` | 工程 | — |
 | 169 | 联机：每次登录，服务器在控制台上打印口令的散列值 | 接口 | — |
 | 170 | 联机：回到已结束的对局的页面，在网关说出这是哪一局之前点的重赛被丢掉（机器很忙时偶发；一条全套用例因此不稳定） | 接口 | — |
+| 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
+| 172 | 大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言，这一轮其余用例的汇总也没了 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1907,3 +1909,25 @@
 - 验证：读代码，并且跑出来了。同一个探针（仓库外的脚本，用的是这个模块里 `OnlineGatewayTests` 的替身游戏服务器）在干净的 `master` `8395a20` 上和带着 PR #92 的树上各跑一遍（2026-12-10 21:35、21:36）：页面登录以后，替身服务器发一帧 `end`（页面收到 `action_required` 是 3 的消息），页面发 `{'kind': 'rematch', 'team': 'RANDOM'}`，过半秒再发 `resume`——替身服务器收到的帧里没有重赛；同一个窗口里发的认输收到了，`resume` 之后才发的重赛也收到了。全套里失败的那一次是 2026-12-10 21:00 起在带着 PR #92 的树上跑的那一遍（`evidence/tests/suite-fix90-final.log`，在仓库外）；那一条用例单独跑 15 遍、它的类跑 2 遍都过。
 - 级别：P2（局部缺陷；它让一条全套用例在很忙的机器上不稳定）。
 - 来源：历史遗留（网页客户端的网关起就这样，#89 给认输补了这一处，重赛没有跟）。2026-12-10 做 PR #92 的门禁时见到；记于 PR #92，没有修：不在那一个修复的范围里，修不修等用户的话。
+
+### 171. `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到
+
+- 症状：ruff 报一条 `F401`：`tools/ui_dump.py` 里 `cmd_run` 开头的 `import tempfile` 没有用到。用到 `tempfile` 的是 `cmd_qt`，它自己另有一行导入。运行没有任何影响。
+- 位置：`tools/ui_dump.py` 的 `cmd_run`。
+- 规则：—（工具）。
+- 影响：多一行没有用的导入。仓库没有配置 ruff，没有哪个门禁会因此变红。
+- 建议：删掉这一行。
+- 验证：`ruff check --no-cache --isolated --select E4,E7,E9,F tools/ui_dump.py`：`master` `8505f45` 的文件和带着这一批（4h）改动的文件各跑一遍（2026-12-11），都是这一条，位置一样。
+- 级别：P3。
+- 来源：阶段 4 的 4a（`07a424a`，2026-12-08）把这个工具收进仓库时就有。2026-12-11 做阶段 4 的 4h、交文档前对改动过的文件跑 ruff 时见到，不在这一批的范围里，没有修。
+
+### 172. 大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言
+
+- 症状：`tests/test_ui_lobby.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）。2026-12-11 02:19:54 一次，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`：打印的是 `AssertionError: None is not an instance of <class 'main.login_diag.LoginDialog'>`，栈在 `go_online` 登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑，unittest 的汇总没有打出来。之后在同一棵树上这一个用例跑了 3 次（单独一次，随模块一次，随定向的 14 个模块一次），都没有再出现。四次里中止一次，那时机器的负载在 800 到 1400 之间。
+- 位置：`tests/test_ui_lobby.py` 的 `OnTheServerTests.go_online`：`typed_in` 在槽里 `assertIsInstance(QApplication.activeModalWidget(), LoginDialog)`。PyQt 5.5 起，槽里没有接住的异常在打印以后跟一个 `qFatal`，进程中止。`OnlineTests.login_as` 和 `cancelled` 是同一种写法。对话框那一刻为什么不在，没有查出来：点"开始对战"是同步打开对话框的（`ui/lobby.py` 的 `open_online` 调 `login.exec_()`），桌面的代码里没有嵌套的事件循环；一个没有证实的可能是那一瞬间开始按钮是灰的（预置队伍的文件读不出来时检查不过，`main/team_selection.py` 的 `_preset_text`）。
+- 规则：—（测试的写法）。
+- 影响：测试偶发中止，而且中止的时候其余用例的结果跟着丢了；靠全套当门禁的批次会因此多跑一轮。真实的使用不受影响。和第 164 条是同一个机制（槽里的异常结束进程），不是同一处。
+- 建议：槽里不断言：把找到的对话框记下来（没有就记 `None`，什么都不做），点过开始以后在测试里断言，并把对话框为什么没有来说出来（`lobby.launch_state`、`lobby.btn_start.isEnabled()`、`chips(lobby)`）。`login_as` 和 `cancelled` 照着改。改完把 `tests.test_ui_lobby` 连着多跑几遍，机器忙的时候也跑。
+- 验证：2026-12-11 阶段 4 的 4h 第一次验证的日志（那一轮记录里的 `evidence/tests/t1.log`：进度行到第 488 个记号，然后是这段栈和 `Aborted (core dumped)`；用 unittest 的加载器把记号对到用例名），和同一棵树上的三次重跑。复现是偶发的。
+- 级别：P2（测试不稳，不影响对局）。
+- 来源：历史遗留（这几处是 #56 写的，写法一直这样，#89 改过其中一行）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，不在这一批的范围里，没有修。

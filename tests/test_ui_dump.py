@@ -306,12 +306,14 @@ def _never_asked_stream(tmp):
     return path
 
 
-def _check_never_asked(test, path):
+def _check_never_asked(test, path, first_prompt):
     """A window that was never asked shows the message and has nothing to click, although the masks allow the moves
-    and the switches: it waits for the opponent (until PR #92 the inputs were lit)."""
+    and the switches: it waits for the opponent (until PR #92 the inputs were lit).  ``first_prompt`` is what the
+    window says as its prompt before its first message."""
     with open(path, encoding='utf-8') as handle:
         rows = [json.loads(line) for line in handle]
     test.assertEqual([(row['i'], row['phase']) for row in rows], [(-1, 'initial'), (0, 'msg')])
+    test.assertEqual(rows[0]['dump']['prompt'][0], first_prompt)
     dump = rows[-1]['dump']
     test.assertEqual(dump['prompt'][0], 'Waiting for the opponent…')
     test.assertEqual([(move['text'], move['enabled']) for move in dump['moves']],
@@ -344,7 +346,7 @@ class DesktopDumpTests(unittest.TestCase):
                                   'online', '--name', 'BJK'], cwd=ROOT, capture_output=True, text=True, timeout=240)
             self.assertEqual(run.returncode, 0, run.stderr[-2000:])
             self.assertNotIn('MESSAGE BOX', run.stderr)
-            _check_never_asked(self, out)
+            _check_never_asked(self, out, '')              # the desktop window says nothing until its first message
 
 
 class PageDumpTests(unittest.TestCase):
@@ -371,7 +373,81 @@ class PageDumpTests(unittest.TestCase):
                                   'online', '--name', 'BJK'], cwd=ROOT, capture_output=True, text=True, timeout=240)
             self.assertEqual(run.returncode, 0, (run.stdout[-1500:] + run.stderr[-2000:]))
             self.assertNotIn('[pageerror]', run.stdout)
-            _check_never_asked(self, out)
+            # a page opened online says at once that it waits for a match (the wording comes with /api/config; until
+            # batch 4h the page worked its prompt out itself at every layout): as it did before that batch.  Between
+            # that batch and its gate the first prompt was not said, and the ``initial`` records of the page's dumps
+            # differed from the baseline's (18 of them).  The desktop window says nothing there: the difference the
+            # dump tool registers as ``initial:/prompt``
+            _check_never_asked(self, out, 'Waiting for a match…')
+
+    @unittest.skipUnless(os.environ.get('POKE_WEB'), 'needs a served page: set POKE_WEB to the address of a running server')
+    @unittest.skipUnless(importlib.util.find_spec('playwright'), 'needs playwright')
+    def test_what_a_page_is_asked_after_it_answers_and_when_another_battle_begins(self):
+        """The page is fed what a channel of the server gives it (the tool keeps a ``PageView``, as ``LocalBattle``
+        and ``OnlineLink`` do; batch 4h of the refactor).  Asked for its lead, the page answers: the message after it
+        asks for nothing, and nothing is lit until a message asks again (PR #92).  The battle ends, a rematch is asked
+        for and begins: nothing of the battle before is remembered and nothing is asked.  Online, the page's line is
+        lost after it answered, and it comes back to a message that asks for nothing.  (What the page shows after
+        each event was printed before it was written here.)"""
+        from tests.test_ui_status import _state
+
+        def page(name, mode, events):
+            with tempfile.TemporaryDirectory() as tmp:
+                stream, out = os.path.join(tmp, name + '.seat1.jsonl'), os.path.join(tmp, 'web.jsonl')
+                _write(stream, [json.dumps(e, ensure_ascii=False) + '\n' for e in events])
+                run = subprocess.run([sys.executable, '-W', 'ignore', TOOL, 'web', stream, out, '--mode', mode,
+                                      '--name', 'BJK'], cwd=ROOT, capture_output=True, text=True, timeout=240)
+                self.assertEqual(run.returncode, 0, (run.stdout[-1500:] + run.stderr[-2000:]))
+                self.assertNotIn('[pageerror]', run.stdout)
+                with open(out, encoding='utf-8') as handle:
+                    rows = [json.loads(line) for line in handle]
+                with open(out + '.sent', encoding='utf-8') as handle:
+                    sent = json.load(handle)
+            return rows, sent
+
+        def shown(rows):               # of each event: the prompt, whether the moves and the switches are lit
+            return [(row['i'], row['phase'], row['dump']['prompt'][0], [move['enabled'] for move in row['dump']['moves']],
+                     [slot['enabled'] for slot in row['dump']['switch']]) for row in rows]
+
+        def enabled(row):              # what the four buttons of the menu allow
+            return {name: state[1] for name, state in row['dump']['buttons'].items()}
+
+        asked, no, off = [False, True, True, True, True, True], [False] * 4, [False] * 6
+        rows, sent = page('answered', 'offline', [
+            {'msg': {'state': _state(), 'log': 'Round 3', 'action_required': 2}},                       # asked for its lead
+            {'sent': {'type': 3, 'item': 1}},                                                         # it sends out its second
+            {'msg': {'state': dict(_state(), round=4), 'log': 'Round 4', 'action_required': None}},    # asked for nothing
+            {'msg': {'state': _state(loser='Raichu'), 'log': 'Raichu lost!', 'action_required': 3}},    # the battle is over
+            {'rematch': True},
+            {'msg': {'state': _state(), 'log': 'New battle started.', 'action_required': None}},       # another battle
+            {'msg': {'state': _state(), 'log': '', 'action_required': 2}},                            # asked for its lead
+        ])
+        self.assertEqual(sent, [[3, 1]])
+        self.assertEqual(shown(rows), [
+            (0, 'msg', 'Choose a Pokémon to send out', no, asked), (1, 'sent', 'Resolving turn…', no, off),
+            (2, 'msg', 'Resolving turn…', no, off), (3, 'msg', 'Victory!', no, off), (4, 'rematch', '', no, off),
+            (5, 'msg', 'Resolving turn…', no, off), (6, 'msg', 'Choose a Pokémon to send out', no, asked)])
+        # (begun, over): the other battle is not the one that ended
+        self.assertEqual([row['dump']['flags'][:2] for row in rows], [
+            [True, False], [True, False], [True, False], [True, True], [False, False], [True, False], [True, False]])
+        self.assertEqual((enabled(rows[3]), enabled(rows[5])), (
+            {'connect': True, 'surrender': False, 'rematch': True, 'replay': True},
+            {'connect': True, 'surrender': True, 'rematch': False, 'replay': False}))
+        rows, sent = page('came_back', 'online', [
+            {'msg': {'state': _state(), 'log': 'Round 3', 'action_required': 2}},
+            {'sent': {'type': 3, 'item': 1}},
+            {'offline': True},                                                                           # the line is lost
+            {'msg': {'state': dict(_state(), round=4), 'log': 'Round 4', 'action_required': None}},    # it comes back
+        ])
+        self.assertEqual(sent, [[3, 1]])
+        # the window opened online says first that it waits for a match (the test of the page that was never asked
+        # looks at the same line of its own stream)
+        self.assertEqual(shown(rows), [
+            (-1, 'initial', 'Waiting for a match…', no, off), (0, 'msg', 'Choose a Pokémon to send out', no, asked),
+            (1, 'sent', 'Waiting for the opponent…', no, off), (2, 'offline', 'Waiting for a match…', no, off),
+            (3, 'msg', 'Waiting for the opponent…', no, off)])
+        self.assertEqual([row['dump']['flags'][:2] for row in rows],
+                         [[False, False], [True, False], [True, False], [False, False], [True, False]])
 
 
 if __name__ == '__main__':

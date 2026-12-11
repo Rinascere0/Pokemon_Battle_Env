@@ -35,6 +35,11 @@ NO_MOVE = {'text': '', 'tip': '', 'colour': None, 'enabled': False}
 NO_MOVE_KEEPING_ITS_TIP = dict(NO_MOVE, tip=None)
 
 
+def _prompt_shown(prompt):
+    """``(kind, text)`` of a prompt as a view model carries it."""
+    return {'kind': prompt[0], 'text': prompt[1]}
+
+
 class Presenter:
     """One seat's view models.  ``online``: the seat plays a person on a server (it is what the prompt says while
     the seat waits for one)."""
@@ -88,6 +93,19 @@ class Presenter:
         sent, when a replay ended, when the window was cleared for another battle."""
         kind = self.prompt_kind(action_required, replaying, replay_done, me)
         return _turn_prompt(kind, self.online, round_no)
+
+    def prompts(self, action_required=None, me=None, round_no=None):
+        """The turn prompt at the moments no message of the seat comes with one, as the desktop window works it out
+        between two messages (``Client_UI._refresh_prompt``): ``{'sent', 'replay', 'replay_done'}``, each ``{'kind',
+        'text'}`` as a view model's ``prompt`` is.  ``sent``: the seat answered and nothing new was said yet (it is
+        asked for nothing: it waits); ``replay``: a message of this round is being replayed; ``replay_done``: the
+        replay just ended.  As things stand: after ``feed`` gave the message these are the prompts of.  For a window
+        that has no presenter of its own -- the page, whose wording comes with each message from the server."""
+        return {
+            'sent': _prompt_shown(self.prompt(None, me=me, round_no=round_no)),
+            'replay': _prompt_shown(self.prompt(action_required, replaying=True, me=me, round_no=round_no)),
+            'replay_done': _prompt_shown(self.prompt(action_required, replay_done=True, me=me, round_no=round_no)),
+        }
 
     @staticmethod
     def conditions(state):
@@ -273,5 +291,5 @@ class Presenter:
             'ended': ended,
             'flags': {'started': self.started, 'over': self.over, 'loser': self.loser, 'aborted': self.aborted},
             'buttons': buttons,
-            'prompt': {'kind': prompt[0], 'text': prompt[1]},
+            'prompt': _prompt_shown(prompt),
         }

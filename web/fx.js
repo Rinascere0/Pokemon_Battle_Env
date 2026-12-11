@@ -22,9 +22,10 @@
    - ``Stage``: the canvas: the sprites as they rest, a clip as it plays.
    - ``Sound``: the clips' sounds (Web Audio).
    - ``Player``: what the window (battle.js) hands a beat to; it calls the window back to show a line, to
-     update the field as HP changes, and tells the server that a beat was shown.  While the battle is
-     animated it also places the plates of the two Pokémon on the field (their name, badges and HP bar --
-     the window's own elements) right over each of them.
+     set the field as HP changes (``ClientUI.apply`` with the view model the server worked out for that point
+     of the beat), and tells the server that a beat was shown.  While the battle is animated it also places
+     the plates of the two Pokémon on the field (their name, badges and HP bar -- the window's own elements)
+     right over each of them.
 */
 (function (root) {
   'use strict';
@@ -1484,8 +1485,9 @@
   };
 
   // A message of the battle (ClientUI.add_log).  True when it is a beat to animate: the window shows
-  // nothing of it itself -- the player shows its lines, updates the field as its HP changes, and tells
-  // the server when it is done.  A message that is not a beat ends the beat being played first.
+  // nothing of it itself -- the player shows its lines, sets the window as its HP changes (to the view
+  // models the server sends with the beat for the points it changes at: ``cues``), and tells the server
+  // when it is done.  A message that is not a beat ends the beat being played first.
   Player.prototype.takes = function (msg) {
     var self = this;
     if (!this.on || !msg || !msg.beat) {
@@ -1493,26 +1495,29 @@
       if (msg && msg.state && this.on) this._field(msg.state);     // a question, or animations off: the weather as it is
       return false;
     }
-    this._take(msg.beat, msg.state, function () { self.ui.client.presented(); });
+    this._take(msg.beat, msg.state, function () { self.ui.client.presented(); }, false,
+               msg.view, msg.prompts, msg.cues);
     return true;
   };
 
   // One snapshot of a replay: true when its beat is played (``done`` is called then); a replay saved
   // without beats is shown as it always was, its weather and terrain on the field as they come.
-  Player.prototype.replay = function (snap, done) {
+  // ``shown`` is what the server worked out for the replay (views, prompts and cues, an entry a snapshot;
+  // ClientUI._replay_step) and ``at`` the snapshot's place in it.
+  Player.prototype.replay = function (snap, done, shown, at) {
     if (!this.on || !snap.beat) {
       this._field(snap.state);
       return false;
     }
-    this._take(snap.beat, snap.state, done, true);
+    this._take(snap.beat, snap.state, done, true, shown.views[at], shown.prompts[at], shown.cues[at]);
     return true;
   };
 
-  // The beat being played is over now: what it had not shown yet is shown at once (its lines; the field
-  // is set to the state the battle had at its end), and the server is not told of it.  The beat of a replay
-  // is gone on with (the window shows the next snapshot), so that nothing leaves a replay standing still:
-  // a message of the battle that comes while it is shown, the Animation button switched off.  Not so with
-  // ``stay``: the replay is being stopped, or another beat takes the place of this one.
+  // The beat being played is over now: what it had not shown yet is shown at once (its lines; the window
+  // is set to the view model of the state the battle had at its end), and the server is not told of it.  The
+  // beat of a replay is gone on with (the window shows the next snapshot), so that nothing leaves a replay
+  // standing still: a message of the battle that comes while it is shown, the Animation button switched
+  // off.  Not so with ``stay``: the replay is being stopped, or another beat takes the place of this one.
   Player.prototype.interrupt = function (stay) {
     var playing = this.playing, i;
     if (!playing) return;
@@ -1521,16 +1526,20 @@
     for (i = 0; i < playing.timers.length; i++) root.clearTimeout(playing.timers[i]);
     for (i = 0; i < playing.rest.length; i++) playing.rest[i].fn(true);
     if (this.stage) this.stage.stop();
-    this.ui.update(playing.state, null);
-    this._field(playing.state);
+    if (playing.view) this._window(playing, playing.view, playing.state);
+    else this._field(playing.state);                // a state the server could not work a view model out of
     if (playing.replay && !stay) playing.done();
   };
 
-  Player.prototype._take = function (beat, state, done, replay) {
-    var self = this, ui = this.ui, token = {};
+  // ``beat`` is played; the window is set along it and at its end to ``view`` (``ClientUI.apply``), with the
+  // wording of the prompt ``prompts``, and where a cue tells of HP or sends a Pokémon out to ``cues`` -- the
+  // view models of those points of the beat, one entry for each cue of the plan (``PBE.fx.plan``), null where
+  // the cue sets no window.
+  Player.prototype._take = function (beat, state, done, replay, view, prompts, cues) {
+    var self = this, token = {};
     this.interrupt(true);
     this.token = token;
-    var playing = this.playing = {timers: [], rest: [], state: state};
+    var playing = this.playing = {timers: [], rest: [], state: state, view: view, prompts: prompts, cues: cues || null};
     if (replay) {
       playing.replay = true;
       playing.done = done;         // what shows the next snapshot of the replay (ClientUI._replay_step)
@@ -1545,25 +1554,23 @@
     });
   };
 
+  // The window is set to the state of the beat as it is at a point of it (ClientUI.apply; the view model is
+  // the server's, worked out for that point) and the stage is told the weather as it is then.
+  Player.prototype._window = function (playing, view, state) {
+    this.ui.apply(view, playing.prompts);
+    this._field(state);
+  };
+
   Player.prototype._say = function (texts) {
     var ui = this.ui, i;
     for (i = 0; i < texts.length; i++) ui._append_battle_log_line(texts[i]);
     if (texts.length) ui.log_scroll_end();
   };
 
-  // The beat along its plan: a timer per cue (``skip`` when the beat is ended from outside: the lines
-  // are shown, the field is not set to a state in between) and one for its end.
+  // The beat along its plan: a timer per cue (``skip`` when the beat is ended from outside: the lines are
+  // shown, the window is not set to a state in between) and one for its end.
   Player.prototype._plan = function (playing, beat, state, done) {
-    var self = this, ui = this.ui, plan = PBE.fx.plan(beat, this.store.index.clips, this.speed), unapplied = [], faints = [];
-    (beat.parts || []).forEach(function (part) {
-      if (part.lines) return;
-      ['start', 'hit', 'end'].forEach(function (when) {
-        (part[when] || []).forEach(function (item) {
-          if (item[0] !== 'log') unapplied.push(item);       // the HP not shown yet, in order
-        });
-      });
-      if (part.kind === 'faint' && part.user) faints.push(part.user);
-    });
+    var self = this, plan = PBE.fx.plan(beat, this.store.index.clips, this.speed);
     playing.rest = [];
     var later = function (t, fn) {
       var cue = {fn: fn};
@@ -1575,8 +1582,8 @@
       playing.timers.push(cue.handle);
       playing.rest.push(cue);
     };
-    plan.cues.forEach(function (cue) {
-      later(cue.t, function () { self._cue(playing, beat, cue, state, unapplied, faints, false); });
+    plan.cues.forEach(function (cue, at) {
+      later(cue.t, function () { self._cue(playing, beat, cue, at, state, false); });
     });
     later(plan.length, function (skip) {
       if (skip) return;
@@ -1586,39 +1593,31 @@
     });
   };
 
-  // One cue: its lines go into the log; the HP it tells of is taken off the field (the state of the
-  // beat is that of its end: what was not shown yet is put back); a step starts.
-  Player.prototype._cue = function (playing, beat, cue, state, unapplied, faints, skip) {
-    var ui = this.ui, part = beat.parts[cue.part], texts = [], changed = false, i;
+  // One cue (``at``: its place in the plan's cues): its lines go into the log; where it tells of HP (or sends a
+  // Pokémon out, at the start of its step) the window is set to the state of the field as it is then -- with the
+  // view model the server worked out for that point of the beat, which comes with it at the same place
+  // (main/web_server.py PageView; which cues set the window is the rule this place kept until batch 4h of the
+  // refactor, now ui/fx_plan.py cue_states for the server); a step starts.
+  Player.prototype._cue = function (playing, beat, cue, at, state, skip) {
+    var part = beat.parts[cue.part], texts = [];
     cue.items.forEach(function (item) {
       if (item[0] === 'log') texts.push(item[1]);
-      else {
-        i = unapplied.indexOf(item);
-        if (i >= 0) unapplied.splice(i, 1);
-        changed = true;
-      }
     });
-    var shown;
     this._say(texts);
     if (skip) return;
+    var view = playing.cues ? playing.cues[at] : null;
     if (cue.phase === 'start') {
       if (part.kind === 'sendout') {                           // the one that came out
-        shown = this._stateAt(state, unapplied, faints);
-        ui.update(shown, null);
-        this._field(shown);
+        if (view) this._window(playing, view, state);
+        this._step(playing, part);
+        return;
       }
       this._step(playing, part);
     }
-    if (changed) {
-      shown = this._stateAt(state, unapplied, faints);
-      ui.update(shown, null);
-      this._field(shown);
-    }
+    if (view) this._window(playing, view, state);
     if (cue.phase === 'hit' && part.kind === 'move') this._struck(cue, part);
   };
 
-  // A move lands: by the HP it is told to take (a fifth of the Pokémon's at least shakes the field, half of
-  // it or more has the camera go in), and the Pokémon struck shows in the move's colour (Stage.struck).
   Player.prototype._struck = function (cue, part) {
     var lost = 0, name = null, rgb = null, info, i;
     if (!this.stage) return;
@@ -1632,24 +1631,6 @@
     info = PBE.moves ? PBE.moves[part.move] : null;
     rgb = info && PBE.config.color ? PBE.config.color[String(info.type).toLowerCase()] : null;
     this.stage.struck(powerOf(lost), name, rgb ? rgb.split(',').map(Number) : null);
-  };
-
-  // The state of the field as it is at a point of the beat: the HP the beat had not told of yet is put
-  // back (what an item tells of is in per cent, the state's ``hp_perc`` a share), and a Pokémon that faints
-  // later in the beat is still up (the window clears it at the end).
-  Player.prototype._stateAt = function (state, unapplied, faints) {
-    var copy = root.JSON.parse(root.JSON.stringify(state || {})), teams = {my: copy.my_team, foe: copy.foe_team}, i, team;
-    for (i = 0; i < unapplied.length; i++) {
-      team = teams[unapplied[i][1]];
-      if (team && team.pkms && team.pkms[unapplied[i][2]]) {
-        team.pkms[unapplied[i][2]].hp_perc = (team.pkms[unapplied[i][2]].hp_perc || 0) - unapplied[i][3] / 100;
-      }
-    }
-    for (i = 0; i < faints.length; i++) {
-      team = teams[faints[i][0]];
-      if (team && team.pkms && team.pkms[faints[i][1]]) team.pkms[faints[i][1]].alive = true;
-    }
-    return copy;
   };
 
   // A step of the beat starts: its clip (loaded once; a move whose clip cannot be had is drawn as one

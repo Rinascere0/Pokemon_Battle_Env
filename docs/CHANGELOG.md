@@ -6,6 +6,30 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-11
+
+### #93 — Stage 4, batch 4h: the page renders the same view model as the desktop window
+
+**重构阶段 4 的第九批（4h，网页用同一份视图模型）。** 桌面窗口自 4f-2（#88）起把"一条消息里每个控件该显示什么"交给 `ui/presenter.py` 的展示器算成视图模型；网页的窗口到这一批为止还是自己在浏览器里从状态算（`web/format.js` 是 `ui/format.py` 的移植，改一处要看另外几处）。现在服务器算、页面只设：同一条消息，两个窗口显示的一样，措辞和规则只有一份。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4h 一节，动代码之前定下的细目在那一节里。
+
+- **服务器**（`main/web_server.py` 的 `PageView`）：两条通道（`/ws/pve` 的 `LocalBattle`、`/ws/online` 的 `OnlineLink`）上各挂一个——桌面窗口的展示器，加上窗口的那份记忆（页面被问了哪一问，答了或者另一局开始才清；这一座位的名字）。发给页面的 `game` 消息照旧带 `state`、`log`、`action_required`（开着动画时带 `beat`；页面存的回放快照还是这些），另带 `view`（这一条消息的视图模型，和桌面窗口同一条消息算出来的一样）、`prompts`（答出去以后、回放的时候、回放放完的时候提示语各是什么）、开着动画时 `cues`（一拍之中窗口会被设到的那些状态的视图模型，和这一拍的提示点一一对应；哪些提示点会设窗口是 `ui/fx_plan.py` 的 `cue_states`，原来是页面播放器自己的规矩，照旧，只差待修第 152 条那一处）。状态算不出视图模型的消息照原来的样子发，不带这三样，原因写进服务器的日志。
+- **回放**：视图模型带着回放的标志由服务器算。新接口 `POST /api/replay/views`（只算不存）；`/api/replay/open` 在快照之外多答 `views`、`prompts`、`cues`。回放文件的格式这一批没有动（4i 的事）。
+- **页面**（`web/battle.js`、`web/net.js`、`web/fx.js`、`web/app.js`、`web/format.js`）：`apply(view, prompts)` 是桌面 `Client_UI.apply` 的移植；`update(state, action_required)`、`_stateAt`、`_update_conditions`、`_prompt_phase` 和每一处从状态算文字的删掉。页面自己留着的：血条的状态机，场上那一只"刚换上来""刚倒下"两个标记（一拍中途被打断的时候，服务器不知道这一拍放到了哪里），提示语的样子，手机布局的字号和几何。`web/format.js` 只剩 `fx.js` 和`app.js` 还用的几样。
+- **`/api/config`**：多 `cleared_prompt`（窗口刚开、清空窗口的时候那一句提示，联机和人机各一），少 `upper_stat`、`weather_names`（读它们的只有搬走的函数）。
+- **窗口刚开时的提示语。** 页面开出来、还没有收到消息的时候就写上那一句（联机是 Waiting for a match…）。这一批以前页面每次重新排版的时候自己算提示语，第一句就是这么来的；字改成随配置来了以后，门禁的 dump 查出联机的窗口刚开出来时那一行是空的，改在这里：窗口开出来以后（`init_ui` 之后）就设上，有用例守着。
+- **声明的差异**：显示上没有。回放的两处：一份算不出视图模型的快照，`/api/replay/views` 和 `/api/replay/open` 答 400、说明原因（原来页面在浏览器里回放到那一帧时停住）；窗口上按 Replay 开始的回放先向服务器要视图模型，等着的那一会儿 Replay 按钮是灰的，要不到就说明原因，窗口照旧。
+- **用例。** `tests/test_web_server.py`：`PageViewTests`（6 条：服务器交给页面的视图模型和 `Presenter.feed` 逐字段相同——`me`、答了以后不再被问、另一局开始时重置；回放接口给的 `views`、`prompts`、`cues` 和带着回放标志的 `feed` 相同；两条通道经真的对局）。`tests/test_ui_presenter.py`：`Presenter.prompts`；页面那份移植（`web/format.js` 的纯函数）原来的对账用例并到这里，输入输出留成夹具 `tests/wording_cases.json.gz`（新工具 `tools/wording_fixture.py` 生成）。`tests/test_ui_fx.py`、`tests/test_ui_fx_plan.py`：`cue_states` 拿桌面的播放器实测对照，页面 `_stateAt` 的 201 个答案留成夹具，节拍的提示点在 1、2、4 倍速上次序和条数一样也成了用例。`tests/test_web_client_js.py`：页面的客户端和播放器跟着新的消息改，移植的那些用例随移植走了。`tests/test_ui_dump.py`：答过之后的页面、另一局开始的时候页面被问什么，和两条联机消息流开头那一条记录的提示语。
+- **怎样确认（L3，Python 3.12.3；最后的树）：**
+  - 两个界面的 dump 对 `8505f45` 上重录的基线：不开动画，桌面 4633 条、网页 4633 条；开着动画，桌面 2574 条、网页 2574 条：都是 0 条不同。桌面对网页，登记的字段不比：不开动画 0 条；开着动画 2574 条里 9 条，都是待修第 152 条说的那一处，`--no-beats` 之后 0 条。每回 50 次运行都退出 0。
+  - 定向的 14 个模块（凡是导入改动文件的都在内，两个界面工具的替身也在内）：最后一遍 559 个全过，没有跳过的（页面的 dump 用例对着一台在服务的网页跑）。
+  - 变异检查 28 对，28 对都有用例失败（`main/web_server.py` 17 对：服务器上挂展示器的那一处 12 对、回放的视图模型 4 对、`cleared_prompt` 1 对；`ui/presenter.py` 的 `prompts` 4 对；`ui/fx_plan.py` 的 `cue_states` 4 对；对账工具 3 对），每个文件逐字节放了回去。另有一对撤了：把节拍按 4 倍速排而不是 1 倍速——提示点在 1、2、4 倍速上次序和条数都一样，这一对等于没改，它靠的那条性质写成了用例（`tests/test_ui_fx_plan.py`）。
+  - 五条冒烟（1a、1b、2a、2b、3）通过。
+  - 30 份基线记录的退出码都是 0：引擎、竞技场、策略 AI 的 23 份逐局相同；`ui`、`ui-animate` 各 9 个样本、`pve`、`pve-animate` 各 7 个样本逐条相同；第 1 版的线上记录 9 个样本里 8 个逐条相同、1 个只差 #89 声明的差异，0 个不同；第 2 版的线上记录两份各 9 个样本逐条相同。`tools/wire.py` 没有改。
+  - 全套 `python -m unittest discover -s tests -t .`，带着 `POKE_WEB`：1648 个里通过 1647 个、跳过 1 个、失败 0 个、错误 0 个，590.700 秒。跳过的是 `tests/test_neural_ids.py` 里要不在 git 里的归档模型的那一条。
+  - 手机的三种尺寸（390×844、360×640、844×390）在无头 Chromium 的触屏模拟里各量一次、各看一张截图：三个尺寸都没有横向滚动条，文档的宽就是屏幕的宽；390×844 上窗口里不用滚，360×640 上窗口里面向下滚 108 像素，844×390 上向下滚 102 像素。真机没有看。
+  - ruff（第 145 条的那一组选择）：这一批改动的 12 个 Python 文件，`master` 11 条、这一批之后 11 条，没有新的发现。（`tests/test_ui_fx.py` 5 条、`tests/test_ui_fx_plan.py` 3 条、`tests/test_web_client_js.py`、`tests/test_web_server.py`、`tools/ui_dump.py` 各 1 条）。
+- **待修清单**：新增第 171 条（`tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到）、第 172 条（大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言）。都是做这一批时见到的，没有修。
+
 ## 2026-12-10
 
 ### #92 — Fix: a client that comes back after it answered is not asked again, on the wire and in both windows

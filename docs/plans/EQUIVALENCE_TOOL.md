@@ -155,7 +155,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 | `/my/hp_w`、`/foe/hp_w` | 72、38 | HP 为 0 时血条的宽度，桌面 0 像素、页面 2 像素（2026-12-01 登记的）。 |
 | `initial:/prompt/0`、`/1`、`/2` | 各 18 | 联机的窗口开出来、第一条消息还没到：页面写着 Waiting for a match…（显示着，10 号字），桌面窗口什么都不写（藏着，字号 9.0）。真窗口也是这样，见 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 155 条。 |
 
-复现这一张表（基线的位置见 5.3 节）：
+复现这一张表（基线的位置见 5.3 节；这一张表 2026-12-11 在 `8505f45` 上重录的基线上重量过，条数相同，那份基线见 5.9 节）：
 
     python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --examples 2
     python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt
@@ -272,6 +272,20 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - **`compare` 一份线上记录对一份 `ui` 记录**：回来的一方在 `ui` 记录里的样本还是手工剪的那个模型（5.1 节）；线上这一边补的不再是一条，说明里写服务器给了什么、又给了几条。
 - **基线。** 第 1 版的那一份没有重录，还是 `158a40f` 上的：带 4g 改动的树上 `online` 9 个样本，8 个逐条相同，1 个只差声明的差异，0 个不同；`pve`、`pve-animate` 各 7 个逐条相同。第 2 版的线上基线是 #89 的提交 `98620a7` 上 2026-12-10 13:55 录的（它的树和合入之后的 `master` `30695a4` 的相同）：`~/workspace/pbe_equivalence/20261210_pr89_98620a7/stage4/online/`，`a.jsonl.gz`、`b.jsonl.gz` 两份，`compare` 9 个样本逐条相同，对 5.3 节的 `ui` 记录也逐条相同（两条回来的一方各有一条说明）；录的目录和其中的 `RECORD.txt` 在 5.3 节那个目录的旁边，第 1 版的留着不覆盖。PR #92（回来的客户端不再被补答过的 `request` 帧）没有动 `tools/wire.py`：它的客户端是同一个进程里断线再连的那一种，登录时带着处理到的序号，录下的记录在修复前后相同。
 - **PR #92 和两个界面的 dump（5.1 节的基线）。** 这一个修复改了两个窗口"被问"的规矩，连带每一局开头的三条消息里换人位不再提前亮：带它的树上 `tools/ui_dump.py compare` 对 5.3 节的 `dumps` 报不同，每个客户端 75 条记录（25 条流的前三条消息），`by field` 里只有六个换人位的 `enabled`，450 个读数全是 True 对 False；开动画的那一份一样。逐个叶子的核对（仓库外的脚本，用工具自己的 `load_dumps` 和 `diff`）确认此外 0 条。所以 4a 的 dump 基线从 #92 起不能再按"0 行不同"来对：合入之后在新的 `master` 上重录一份、注明原因，4h 对着重录的那一份比（[`STAGE4_SESSION.md`](STAGE4_SESSION.md) 第 5 节）。
+
+### 5.9 重构阶段 4h：两个界面的 dump 在新的 `master` 上重录（`8505f45`，2026-12-11）
+
+原因是 5.8 节末尾那一条：PR #92 之后，5.3 节的 `dumps` 对带它的树不再"0 行不同"（每个客户端 75 条记录，只在那六个换人位的 `enabled` 上）。2026-12-10 23:17 到 12-11 00:15 在 `master` `8505f45` 的树上重录了一份：`~/workspace/pbe_fix90/wt` 的 `4c57570`（它的树 `343d33d3` 就是那个提交的树），干净；每一趟的 Qt 用这一轮自己的 `XDG_CACHE_HOME`；录的时候机器的 load average 在 740 上下，没有别的套件在跑。
+
+- **目录**：`~/workspace/pbe_equivalence/20261210_master_8505f45/stage4/`（仓库外，不覆盖，218 MB）。`dumps/plain/a/{qt,web}` 各 25 份、4,633 行；`dumps/animate/a/{qt,web}` 各 25 份、2,574 行（Speed 的 1×）；`RUNS.txt`、`SENT.txt`、截图和每一趟的日志都在，排法同 5.3 节。另有 `RECORD.txt`（这些数）、`log/dumps.sha1`（100 个 dump 文件的 sha1）、`log/ui-dump/compare-*.out`、`log/record.status`。只录了一遍（`a`）。
+- **结果**。两份语料各 50 趟都是退出码 0，写回的动作和流里的一样。对修复那一轮门禁的录制（`~/workspace/pbe_fix90/evidence/dumps`：同一段程序、同一天录的，它是对着 4a 的基线逐个叶子核过 #92 的差异的）：不开动画 4,633 条、开动画 2,574 条，桌面和网页各 0 条不同，dump 文件的 sha1 逐个相同——所以这一遍和 5.3 节"两遍之间 0 行不同"是同一个意思。对 5.3 节的 `dumps`：每个客户端、每份语料各 75 条不同，只在六个换人位的 `enabled` 上（#92 声明的差异，450 个读数）。桌面对网页，留下 5.1 节登记的字段之后：不开动画 4,633 行里 0 行不同；开动画 2,574 行里 9 行，全在带节拍的行里（待修第 152 条，和 `158a40f` 上一样是那 9 个事件），加 `--no-beats` 之后比的 1,204 行里 0 行不同。
+- **从 4h 起对着的基线是这一份**：改动的树上两个客户端各 dump 一遍（网页那一遍要 `--fontconfig tools/fonts.conf`，和基线同一种字体），对 `dumps/<plain|animate>/a/<客户端>` 比，0 行不同；桌面对网页只在登记的字段上不同。5.3 节的 `dumps` 留着不动，给 #92 之前的树用；`ui`、`ui-animate`、`pve`、`pve-animate`（5.3 节）、引擎、竞技场和策略 AI 的各份（5.4 节）、第 2 版的 `online`（5.8 节）都还是各自的基线：4h 没有动对局、引擎，也没有动线上的消息（`tools/wire.py` 照旧只记 `state`、`log`、`action_required`、`beat`）。
+
+    B=~/workspace/pbe_equivalence/20261210_master_8505f45/stage4
+    python tools/ui_dump.py compare <改动后的树>/plain/web  $B/dumps/plain/a/web
+    python tools/ui_dump.py compare <改动后的树>/plain/qt   $B/dumps/plain/a/qt
+    python tools/ui_dump.py compare <改动后的树>/animate/web $B/dumps/animate/a/web
+    python tools/ui_dump.py compare <改动后的树>/animate/qt  $B/dumps/animate/a/qt
 
 ## 6. 基线：放在哪里，里面有什么（`9bd1b52`）
 

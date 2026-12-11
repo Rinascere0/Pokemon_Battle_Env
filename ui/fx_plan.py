@@ -14,6 +14,8 @@ what the battle waits for the seat that animates.
   is drawn.
 - ``plane_states``: the two planes of a clip (a colour or a picture over the whole field), frame by frame.
 - ``state_at``: the state of the field as it is at a point of a beat.
+- ``cue_states``: the states the page's window is set to along a beat, one for each of its cues (the server works
+  the page's view models out for them, ``main/web_server.py``; the page had the rule itself until batch 4h).
 """
 import copy
 import math
@@ -463,4 +465,37 @@ def state_at(state, unapplied, faints):
         team = teams.get(who[0])
         if team and team.get('pkms') and 0 <= who[1] < len(team['pkms']):
             team['pkms'][who[1]]['alive'] = True
+    return out
+
+
+def cue_states(beat, state):
+    """The states the page's window is set to along a beat that it animates: a list with an entry for each cue of
+    ``plan(beat)`` -- the state of the field as the window is set to it at that cue, or None where the cue sets no
+    window.  Which cues set it is the rule the page's player kept for itself until batch 4h of the refactor
+    (``_cue`` of ``web/fx.js``): where a step sends a Pokémon out (at its start), and wherever the cue tells of HP
+    (``state_at`` of what was not shown yet).  A cue that does both sets the window twice to the same state: it is
+    one here.  The HP told in the lines of no step (the end of a turn) counts too: the page shows it at once, where
+    the desktop's player (``ui/fx_player.py``) sets its window only at the next message (pending issue 152) -- the
+    one point at which the two differ.  Nothing of it depends on the clips or on the speed.  The server works the
+    page's view models out for these states (``main/web_server.py``); ``tests/test_ui_fx.py`` holds this against
+    the desktop's player."""
+    laid = plan(beat, None, 1)
+    unapplied, faints = [], []
+    out = [None] * len(laid['cues'])
+    for step in laid['steps']:
+        part = step['part']
+        for when in ('start', 'hit', 'end'):
+            unapplied.extend(item for item in part.get(when) or [] if item[0] != 'log')   # the HP not shown yet, in order
+        if part.get('kind') == 'faint' and part.get('user'):
+            faints.append(part['user'])
+    parts = beat.get('parts') or []
+    for k, cue in enumerate(laid['cues']):
+        told = False
+        for item in cue['items']:
+            if item[0] != 'log':                       # what the cue tells of the field
+                if item in unapplied:
+                    unapplied.remove(item)
+                told = True
+        if told or (cue['phase'] == 'start' and parts[cue['part']].get('kind') == 'sendout'):
+            out[k] = state_at(state, unapplied, faints)
     return out

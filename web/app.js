@@ -275,7 +275,9 @@
         } else if (mode === '2') {
           ui.go_online(setup.team, info);   // online the opponent is a person: there is no level to choose
         } else if (replay_file) {
-          ui.open_replay(replay_file.name, replay_file.snapshots);
+          // what the server worked out for the file: the snapshots, and what the window shows of each (views,
+          // prompts, cues) -- a replay is shown in a window of replays only
+          ui.open_replay(replay_file.name, replay_file.snapshots, replay_file);
         }
       } catch (error) {
         if (ui) ui.close();
@@ -317,11 +319,12 @@
         var on = app.windows.filter(function (one) { return one.number === null; })[0];
         if (on) {
           show_window(on);                     // the one on show again, its row marked
-          on.ui.open_replay(setup.name, result.snapshots);
+          on.ui.open_replay(setup.name, result.snapshots, result);
           app.lobby.back();                     // the set-up may be started from again, as after any window
           return;
         }
-        open_window(null, {name: setup.name, snapshots: result.snapshots});
+        open_window(null, {name: setup.name, snapshots: result.snapshots, views: result.views,
+                           prompts: result.prompts, cues: result.cues});
       });
     } else {
       open_window(null);
@@ -351,14 +354,13 @@
   }
 
   // The tables the page starts from: what it takes from this repository (the tiers and the
-  // levels of the setup dialog, the colours and names of the wording), the move table of the
-  // tooltips, and the presets for the browser of the setup dialog.
+  // levels of the setup dialog, the colours and names of the wording, the turn prompt of a cleared
+  // window), the move table the animations read, and the presets for the browser of the setup dialog.
+  // What the battle window shows of each message comes from the server with the message (battle.js).
   root.Promise.all([PBE.api.config(), PBE.api.moves(), PBE.api.presets()]).then(function (loaded) {
     PBE.config = loaded[0];
     PBE.moves = loaded[1];
     PBE.presets = loaded[2];
-    // what the client reads from lib/const.py: the names of the stats and of the weathers
-    PBE.format.configure({upperStat: PBE.config.upper_stat, weatherNames: PBE.config.weather_names});
     install_font_sizes();
     page_ready();
   }, function (error) {
