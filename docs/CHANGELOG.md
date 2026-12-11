@@ -18,7 +18,8 @@
 - **`NetPlayer`。** 认名字：`NetPlayer.load('newx16_s3')`、`POKE_RL_MODEL=newx16_s3`、座位 `net:newx16_s3`；多一个属性 `checkpoint`，是它实际加载的路径（网络是传进来的时候是 `None`）。
 - **声明的差异**（每一条都有用例）：模型库检出着时 `AI_LEVELS` 和 `/api/config` 的 `ai_levels` 多一项、三张表多 `net` 一项；`build_ai` 认 `net`、`net-<名字>`；`NetPlayer` 认名字、多一个属性；不认识的级别的报错文字里多了这两个级别。别处不变：语料逐局相同，其中一份改动前写检查点的路径、改动后写同一个网络的名字。
 - **用例。** 新的 `tests/test_rl_gallery.py`（10 条）。`tests/test_ui_setup.py` 里钉着 `AI_LEVELS` 的两条改成“四个，加上模型库检出着时的 `net`”；`tests/test_neural_ids.py` 一条的说明改了。
-- **文档。** 根 README（安装、内置对手的表和一段）、`CLAUDE.md`（玩家一条、测试分组的数目）、`ai/__init__.py`、`ai/README.md`、`docs/ai/README.md`、`docs/ai/DNN_AI.md`（第 24 节，第 2 节的一句）、`docs/MILESTONES.md`。
+- **顺带修的一处（挡住这一轮的全套：待修第 172 条的诱因）。** `tests/test_ui_fx.py` 的 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）给 `APP.exec_()` 留的兜底 `QTimer.singleShot(140000, APP.quit)` 在对局早些结束以后没有撤掉：那条用例里起跑以后第 140 秒，它退掉当时正在跑的事件循环。全套里正赶上登录对话框的 `exec_()`（对话框还开着就返回 0），那一条用例失败，登录对话框的辅助函数留在定时器里的断言在后面的事件循环里失败，进程中止（退出码 134，这一轮其余用例的汇总都没有了；02:19 阶段 4 的 4h 第一次验证那一次也是这个原因）。现在它是有名字的 `QTimer`，用例的 `finally` 里停掉。待修第 172 条改成只剩写法上的隐患（四处辅助函数在槽里断言），级别 P2 → P3。待修第 134 条说的就是这个定时器（它自己给了这个修法），那一条删掉。
+- **文档。** 根 README（安装、内置对手的表和一段）、`CLAUDE.md`（玩家一条、测试分组的数目）、`ai/__init__.py`、`ai/README.md`、`docs/ai/README.md`、`docs/ai/DNN_AI.md`（第 24 节，第 2 节的一句）、`docs/MILESTONES.md`、`docs/PENDING_ISSUES.md`（第 134 条删掉，第 172 条改写，新增第 194 条）。
 - **怎样确认（L2，Python 3.12.3）**：见这一条末尾的补记（门禁跑完写）。
 ### #98 — Stage 5 plan: the rule layer as registered handlers; twenty problems met while reading the rules recorded, none fixed
 

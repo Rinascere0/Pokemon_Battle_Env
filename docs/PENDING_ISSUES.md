@@ -125,7 +125,6 @@
 | 131 | 对战动画方案和文档索引里阶段 B、C 的状态还停在 #59 合并之前（写着"在 PR #59 里""在 draft PR #59 里"） | 文档 | — |
 | 132 | `main/server.py` 里的两处小卫生问题：一个没用到的 import（`QAbstractSocket`），一条状态行把 Disconnected 拼成了 Disconnectd | 工程 | — |
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
-| 134 | `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器：同一进程里后面的模态对话框到时被它关掉（约 137 秒后自己返回），窗口当作用户什么也没选 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
 | 137 | 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数 | 规则错误 | — |
@@ -157,7 +156,7 @@
 | 169 | 联机：每次登录，服务器在控制台上打印口令的散列值 | 接口 | — |
 | 170 | 联机：回到已结束的对局的页面，在网关说出这是哪一局之前点的重赛被丢掉（机器很忙时偶发；一条全套用例因此不稳定） | 接口 | — |
 | 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
-| 172 | 大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言，这一轮其余用例的汇总也没了 | 工程 | — |
+| 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
 | 174 | 带替身的宝可梦的加速（Speed Boost）一发动，回合末就崩 | 崩溃 | 无（带 Speed Boost 的 22 套里，同一只带替身的没有） |
 | 175 | Air Balloon 从不起作用：不接地，也不会被打爆 | 规则错误 | 3 套 |
@@ -179,6 +178,7 @@
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
 | 192 | Magnet Rise 永远不结束 | 规则错误 | 3 套（398、411、472 号） |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
+| 194 | 网页服务器的两条用例机器很忙时偶发失败：一条等着收一帧等了 10 秒，一条数队列里的消息时早了一步 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -1987,36 +1987,6 @@
 - 进展（2026-12-11，重构阶段 4i）：留下的文件改名了，是 `battle_<时间>.pbr.gz`（gzip 过的 JSON 行）。2026-12-11 跑完定向的 14 个测试模块（这两个模块都在内），`replays/` 下多了五个，732 到 33,258 字节（732、736、8,868、8,885、33,258）：比这一条记的三个文件（合计 0.9 到 1.5 MB）小得多，个数没有少，大厅那个模块留下的不止两个（哪几条用例各留下哪几个，没有逐条对上）。这一条没有修。
 - 进展（2026-12-11，重构阶段 4j）：门禁的全套跑完，`replays/` 下多了五个 `.pbr.gz`（732、736、8,843、9,166、25,763 字节），根目录的 `log.txt` 34,246 字节、1,206 行；个数和 4i 那一次记的一样。这一条没有修。
 
-### 134. `tests/test_ui_fx.py` 的整局用例留下一个 140 秒后让应用退出的定时器，同一进程里后面的模态对话框到时被它关掉
-
-- 症状：`tests.test_ui_fx.WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line` 跑完（约 2 秒）以后，在同一进程里构造一扇会问设置的对战窗口（`Client_UI(FakeClient(), 0, online=False)`，弹出的是真的 `TeamSelectionDialog`）：对话框的 `exec_()` 不等谁去点，137.5 秒后自己返回 `0`（Rejected），窗口当作用户没有给队伍，把自己关掉。没有跑过那条用例的进程里，这个对话框会一直等（离屏下没有人点它，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7 说的就是这个）。
-- 位置：那条用例末尾的 `QTimer.singleShot(140000, APP.quit)`。它是给用例自己的 `APP.exec_()` 留的看门狗；对局提前打完、循环先退出了，没有人停掉它，它到点照旧调 `APP.quit()`，把那时正在等的任何一个事件循环一起结束。
-- 规则：—（用例的卫生）。
-- 影响：现在的全量不受影响：模块名排在 `test_ui_fx` 后面的几个里，要弹对话框的用例都换上了替身，用的是内嵌的、不模态的对话框。往后谁在那 140 秒之内让一个模态的 `exec_()` 等着（`QMessageBox`、`QFileDialog`、真的设置对话框），它就会被悄悄关掉，看上去像用户取消了。2026-12-05 新写的三个用例忘了传 `ask_setup=False`，撞上的就是它：那一遍多等了约 137 秒（先跑的那一个等到了定时器，同一个类里接着的两个没有再等）。
-- 连带：没有。
-- 建议：看门狗留成一个 `QTimer` 对象，`APP.exec_()` 返回以后在 `finally` 里停掉它。改完跑 `tests.test_ui_fx`。
-- 验证：仓库根目录，`QT_QPA_PLATFORM=offscreen`，`XDG_CONFIG_HOME` 指到一个空目录（`setUpModule` 会再把它指到自己建的一个临时目录，设置不会写到玩家自己的那一处）。下面几行贴进 Python，约 2 分半钟：
-
-  ```python
-  import os, time, unittest
-  import tests.test_ui_fx as F
-  F.setUpModule()
-  suite = unittest.defaultTestLoader.loadTestsFromName(
-      'tests.test_ui_fx.WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line')
-  unittest.TextTestRunner(stream=open(os.devnull, 'w')).run(suite)      # 约 2 秒，末尾 APP.quit()
-  from unittest.mock import patch
-  import main.client_ui as client_ui
-  import tests.test_ui_client as C
-  with patch.object(client_ui, '_ensure_icon_dir', lambda: None):
-      start = time.time()
-      ui = client_ui.Client_UI(C.FakeClient(), 0, online=False)         # 弹出真的设置对话框
-      print(round(time.time() - start, 1), ui.isVisible())
-  ```
-
-  末尾打印 `137.6 False`：对话框等了 137 秒被关掉，窗口跟着关了。不先跑那条用例，最后那一行会一直等下去。
-- 级别：P3。
-- 来源：历史遗留（#59 的阶段 C 带进来的看门狗）。2026-12-05 改对战窗口布局那一轮（PR #69）见到并照上面的代码复现的；不属于那一轮的范围，在 Checkpoint 里问过用户要不要另行修，没有答复，按工作流程第 6 条记在这里。
-
 ### 135. 根 README 里对战窗口的截图还是 #7 时候的界面
 
 - 症状：`docs/assets/images/gui_cur.jpg`（根 README "The battle window a battle is played in" 下面那一张）画的是单独的一扇对战窗口：左下角竖着一列 Forfeit、Rematch、Replay、Load 四个按钮，招式只占它们右边那一段宽度，招式下面只有 Mega 和 Z-Move 两个勾选框，HP 条和状态标签也是早先的样子。现在的窗口里这四个按钮在右边缘的抽屉里，招式铺满左下，招式下面一行是 Mega、Z-Move 和 Animation、Sound、Speed 三个图标按钮，对局开在大厅的"对战"页上。
@@ -2492,16 +2462,18 @@
 - 级别：P3。
 - 来源：阶段 4 的 4a（`07a424a`，2026-12-08）把这个工具收进仓库时就有。2026-12-11 做阶段 4 的 4h、交文档前对改动过的文件跑 ruff 时见到，不在这一批的范围里，没有修。
 
-### 172. 大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言
+### 172. 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，其余用例的汇总也没了（已知的诱因 #99 修了）
 
-- 症状：`tests/test_ui_lobby.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）。2026-12-11 02:19:54 一次，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`：打印的是 `AssertionError: None is not an instance of <class 'main.login_diag.LoginDialog'>`，栈在 `go_online` 登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑，unittest 的汇总没有打出来。之后在同一棵树上这一个用例跑了 3 次（单独一次，随模块一次，随定向的 14 个模块一次），都没有再出现。四次里中止一次，那时机器的负载在 800 到 1400 之间。
-- 位置：`tests/test_ui_lobby.py` 的 `OnTheServerTests.go_online`：`typed_in` 在槽里 `assertIsInstance(QApplication.activeModalWidget(), LoginDialog)`。PyQt 5.5 起，槽里没有接住的异常在打印以后跟一个 `qFatal`，进程中止。`OnlineTests.login_as` 和 `cancelled` 是同一种写法。对话框那一刻为什么不在，没有查出来：点"开始对战"是同步打开对话框的（`ui/lobby.py` 的 `open_online` 调 `login.exec_()`），桌面的代码里没有嵌套的事件循环；一个没有证实的可能是那一瞬间开始按钮是灰的（预置队伍的文件读不出来时检查不过，`main/team_selection.py` 的 `_preset_text`）。
+- 症状：`tests/test_ui_lobby.py`、`tests/test_web_client_js.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）：先是一个 `F`，紧跟 `AssertionError: None is not an instance of <class 'main.login_diag.LoginDialog'>`，栈在登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。见过的都在 2026-12-11：02:19:54 一次（阶段 4 的 4h 第一次验证，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`，那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑）；16:54 一次（#99 的门禁第一次跑全套）和 17:05 前后几次（把界面和网页的 13 个模块按全套的次序单跑），都中止在 `tests/test_web_client_js.py` 的 `LobbyTests.test_the_status_bar_s_facts_and_why_a_start_failed`。unittest 的汇总都没有打出来。
+- 诱因（2026-12-11 做 #99 时查出来的）：`tests/test_ui_fx.py` 的 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）给自己的 `APP.exec_()` 留了一个兜底的 `QTimer.singleShot(140000, APP.quit)`，对局早些结束以后没有撤掉。它在那条用例里起跑以后第 140 秒触发，退掉的是那一刻正在跑的事件循环：正赶上某个测试打开的登录对话框的 `exec_()`——对话框还开着，`exec_()` 就返回了 0（跟踪：`open_online` 一进 `exec_()` 就出来，`launch_state` 回到 `idle`），那一条用例断言失败（那个 `F`）；辅助函数的 0 毫秒定时器留到了后面的事件循环里，在没有模态对话框的时候断言失败，进程中止。所以那一秒前后有没有事件循环在跑决定了出不出现：全套里出了；按全套的次序单跑 13 个模块，跑 171 到 210 秒的五次都中止，跑 125 秒的一次没有；只跑其中一半（35 到 70 秒）的三次都没有。
+- 已经修的：那个兜底的定时器改成有名字的 `QTimer`，用例的 `finally` 里停掉（#99；原第 134 条记的就是这个定时器，那一条删掉了）。修完按全套的次序从 `tests.test_play` 单跑到最后一个模块（38 个模块，远超过那条用例之后的第 140 秒）：`Ran 1058 tests in 691.645s`，没有中止；失败的 2 条都在 `tests/test_web_server.py`，是机器很忙时的两条（第 194 条），单独跑都通过。
+- 还留着的：四处辅助函数照旧在槽里断言——`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`cancelled`（这一处是 `QApplication.activeModalWidget().reject()`，没有对话框时是 `AttributeError`）、`OnTheServerTests.go_online`，`tests/test_web_client_js.py` 的 `LobbyTests.login`。PyQt 5.5 起，槽里没有接住的异常在打印以后跟一个 `qFatal`，进程中止。对话框因为别的原因没有来的时候，中止照旧会发生，只是现在没有已知的诱因了。
 - 规则：—（测试的写法）。
-- 影响：测试偶发中止，而且中止的时候其余用例的结果跟着丢了；靠全套当门禁的批次会因此多跑一轮。真实的使用不受影响。和第 164 条是同一个机制（槽里的异常结束进程），不是同一处。
-- 建议：槽里不断言：把找到的对话框记下来（没有就记 `None`，什么都不做），点过开始以后在测试里断言，并把对话框为什么没有来说出来（`lobby.launch_state`、`lobby.btn_start.isEnabled()`、`chips(lobby)`）。`login_as` 和 `cancelled` 照着改。改完把 `tests.test_ui_lobby` 连着多跑几遍，机器忙的时候也跑。
-- 验证：2026-12-11 阶段 4 的 4h 第一次验证的日志（那一轮记录里的 `evidence/tests/t1.log`：进度行到第 488 个记号，然后是这段栈和 `Aborted (core dumped)`；用 unittest 的加载器把记号对到用例名），和同一棵树上的三次重跑。复现是偶发的。
-- 级别：P2（测试不稳，不影响对局）。
-- 来源：历史遗留（这几处是 #56 写的，写法一直这样，#89 改过其中一行）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，不在这一批的范围里，没有修。
+- 影响：已知的诱因修了；写法上的隐患还在：一旦出现，其余用例的结果跟着丢，靠全套当门禁的批次会因此多跑一轮。真实的使用不受影响。和第 164 条是同一个机制（槽里的异常结束进程），不是同一处。
+- 建议：槽里不断言：把找到的对话框记下来（没有就记 `None`，什么都不做），点过开始以后在测试里断言，并把对话框为什么没有来说出来（`lobby.launch_state`、`lobby.btn_start.isEnabled()`、`chips(lobby)`）。四处照着改。改完把 `tests.test_ui_lobby`、`tests/test_web_client_js` 连着多跑几遍，机器忙的时候也跑。
+- 验证：02:19 那一次是阶段 4 的 4h 第一次验证的日志（那一轮记录里的 `evidence/tests/t1.log`）；16:54 那一次是 #99 门禁的 `suite.log`；单跑的几次，和一个把 `LobbyWindow._start`、`open_online`、`LoginDialog.exec_` 跟踪到文件里的脚本（仓库外，#99 那一轮的记录里）。修之前复现是偶发的（取决于那一秒有没有事件循环在跑）。
+- 级别：P3（已知的诱因修了；剩下的是测试写法上的隐患，不影响对局；原来是 P2）。
+- 来源：历史遗留（辅助函数是 #56 写的，写法一直这样，#89 改过其中一行；兜底的定时器是 #59 写的）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，记在这一条；同一天在 #99 的门禁里又出现，查出诱因。
 
 ### 188. 带句点、撇号、冒号或 é 的物种建不出宝可梦：Mr. Mime、Farfetch'd、Mime Jr.、Type: Null 这些进不了队伍
 
@@ -2567,3 +2539,14 @@
   （两处都还在。）
 - 级别：P3（文档）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 194. 网页服务器的两条用例机器很忙时偶发失败：一条等着收一帧等了 10 秒，一条数队列里的消息时早了一步
+
+- 症状：`tests/test_web_server.py` 的 `OnlineGatewayTests.test_what_the_page_is_told_of_a_state_a_window_can_show_and_of_one_it_cannot`（`client.recv(10)` 等不到那一帧，得到 `None`）和 `ThePageIsPlayedItsBattle.test_the_engine_goes_ahead_the_page_s_answer_counts_from_the_ask_sent_to_it_and_a_give_up_shows_all_at_once`（等到对局问首发的时候，播放队列里等着的是 3 条，期望 4 条）。2026-12-11 做 #99 时按全套的次序从 `tests.test_play` 单跑到最后一个模块（38 个模块，`Ran 1058 tests in 691.645s`），机器的负载在 375 到 514 之间，失败的只有这两条；之后这两条单独跑 3 次都通过（每次不到 1 秒）。
+- 位置：第一条在 `client.recv(10)` 这一步，等的是网关替页面算出视图模型的那一帧。第二条在 `_until(… pending(session, 'lead'))` 之后的那一句断言：对局的线程走到“问首发”和第 4 条消息进队列不是同一步，测试在两者之间看了一眼。
+- 规则：—（测试的写法）。
+- 影响：机器很忙时全套偶发失败，重跑就好；程序本身不受影响（第二条差的是测试看的时刻；这以后断言的是放进队列的全部消息）。和第 170 条（机器很忙时偶发的另一条网页用例）是不是同一个原因，没有查。
+- 建议：第一条把等待放长，或者改成等到那一帧为止；第二条在断言以前等到队列里的条数不再变（`_until(lambda: one._play.waiting == 4)`）。
+- 验证：上面那一次单跑的日志（仓库外，#99 那一轮的记录里）；单独跑复现不了。
+- 级别：P3（机器很忙时测试不稳，不影响对局）。
+- 来源：历史遗留（两条分别是阶段 4 的 4h 和 4j 写的，#93、#96）。2026-12-11 做 #99 时见到，不在那一个 PR 的范围里，没有修。
