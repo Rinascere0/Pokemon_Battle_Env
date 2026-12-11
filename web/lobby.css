@@ -34,6 +34,9 @@
   position: fixed;
   left: 0; top: 0; right: 0; bottom: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);   /* one column, never wider than the screen: the facts of the
+                                              status bar (nowrap) would otherwise size it by their own
+                                              width and push the whole lobby over the right edge */
   grid-template-rows: 64px minmax(0, 1fr) 36px;
   background-color: var(--bg);
   color: var(--ink);
@@ -69,7 +72,7 @@
 }
 .lb-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background-color: var(--success); }
 .lb-dot[data-bad="true"] { background-color: var(--danger); }
-.lb-fact { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-fact { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lb-fact[data-bad="true"] { color: #F0A3AA; }
 .lb-space { flex: 1 1 auto; }
 
