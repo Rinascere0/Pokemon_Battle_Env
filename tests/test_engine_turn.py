@@ -75,9 +75,13 @@ from main.utils import Utils                                                 # n
 from tests.battle_steps import asking                                        # noqa: E402
 from tests.test_smart_ai import quiet                                        # noqa: E402
 import tools.equivalence as E                                                # noqa: E402
+import tools.rule_names as rule_names                                        # noqa: E402
 
+# the engine's files, and with them the rule layer of stage 5 (engine/hooks.py, data/dex.py, engine/effects/,
+# engine/rules/...: registries and numbers today, the handlers of the rules from batch 5b on), listed by
+# tools/rule_names.py: what the layer is given of a seat, and how it calls for a switch, is guarded from its first day
 ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/log.py', 'main/player.py',
-                'engine/mon.py', 'engine/turn.py')
+                'engine/mon.py', 'engine/turn.py') + tuple(rule_names.layer_files(ROOT))
 METHODS_OF_A_PLAYER = ('get_pivot', 'switch', 'lose', 'faint', 'use_mega', 'use_z', 'cure_all', 'get_last_alive',
                       'get_opponent_pivot')
 

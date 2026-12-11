@@ -1,6 +1,6 @@
 # 等价比对工具：`tools/equivalence.py`
 
-> 状态：已实现，71 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`；阶段 4 用的引擎、竞技场和策略 AI 的基线按 `07a424a` 录在仓库外（5.4 节）；`ui` 子命令和 `/ws/pve` 的记录自重构阶段 4c（2026-12-08）起由会话驱动，对线程版录下的基线逐条相同（5.5 节）；线程版对局在 4e（2026-12-09）删除，它打出来的对局留在仓库里作会话的对照（5.7 节）；线上的记录自 4g（2026-12-10）起说联机协议第 2 版，清单里带 `protocol`、每个座位带 `bytes`，`verify` 认得第 1 版的记录（5.8 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-10
+> 状态：已实现，71 个用例；三类基线和性能基线按 `9bd1b52` 录在仓库外（第 6、7 节）；阶段 4 的基线（界面的消息、两个界面的 dump、线上的记录）按 `158a40f` 录在仓库外（第 5 节），另有两个工具：对账的 `tools/ui_dump.py` 和录线上消息的 `tools/wire.py`；阶段 4 用的引擎、竞技场和策略 AI 的基线按 `07a424a` 录在仓库外（5.4 节）；`ui` 子命令和 `/ws/pve` 的记录自重构阶段 4c（2026-12-08）起由会话驱动，对线程版录下的基线逐条相同（5.5 节）；线程版对局在 4e（2026-12-09）删除，它打出来的对局留在仓库里作会话的对照（5.7 节）；线上的记录自 4g（2026-12-10）起说联机协议第 2 版，清单里带 `protocol`、每个座位带 `bytes`，`verify` 认得第 1 版的记录（5.8 节）；重构阶段 5 的规则语料（562 局照脚本打的对局，`tests/equivalence_rules.json.gz`）和性能的基线按 `5e8065d` 录在仓库外，生成语料、数规则代码里按名字比较的地方、出覆盖报告的是 `tools/rule_corpus.py`、`tools/rule_names.py`、`tools/rule_coverage.py`（6.1 节）  ·  技术基线：`9bd1b52`  ·  更新：2026-12-11
 > 与 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节一起执行。命令都从仓库根目录运行。Python 3.7.12 和 3.10.21 上各跑过一遍全部用例，两份解释器都验证过全部基线。2026-12-02 起项目只用 Python 3.12（记录在方案 7.3 节）：工具读依赖版本的办法从 `pkg_resources` 换成了标准库的 `importlib.metadata`，因为 Python 3.12 的虚拟环境里默认没有 setuptools，旧办法会把每个依赖都记成没有装。
 > 工具不改引擎：只读它的状态，在日志对象上挂一个出口，在对局里用按脚本行动的座位顶替客户端（2026-12-08 重构阶段 4c 起是会话驱动的对局）。按 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 是 L2。
 
@@ -33,6 +33,11 @@ python tools/equivalence.py record --ai AlphaPlayer --games 2000 --seed 2026 --m
 python tools/equivalence.py record --seats BetaPlayer,RandomPlayer --games 200 --seed 2026 --mirror --out <目录>/beta.jsonl.gz
 python tools/equivalence.py record --scenarios tests/equivalence_scenarios.json --out <目录>/scenarios.jsonl.gz
 
+# 规则语料（重构阶段 5 的 5a）：562 局照脚本打的对局，每个名字一局。场景在仓库里，记录、清单和报告放仓库外（6.1 节）
+python tools/equivalence.py record --scenarios tests/equivalence_rules.json.gz --out <目录>/rules.jsonl.gz --workers 14
+python tools/rule_names.py . --json <目录>/rule-sites.json
+python tools/rule_coverage.py . --sites <目录>/rule-sites.json --corpus <目录>/rules.jsonl.gz --out <目录>/coverage.md --json <目录>/coverage.json --workers 14
+
 # 竞技场
 python tools/equivalence.py record --driver arena --ai AlphaPlayer --games 2000 --seed 2026 --mirror --out <目录>/arena-alpha.jsonl.gz
 
@@ -59,6 +64,7 @@ python tools/equivalence.py bench --out <目录>/performance.json
 ```
 
 - `--games` 是文件里的局数，不是对数。`--mirror` 时队伍成对，一对从两个座位各打一次，同一个种子，各有各的局号；局数必须是偶数。
+- 场景文件可以压缩（`.json.gz`，规则语料就是）。规则语料的场景比固定场景多三样：`teams` 是两个座位的队伍文本（固定场景给的是预置队伍的编号）；`scripts` 是两个座位各自的脚本，给照脚本出招的座位 `tests.equivalence_seats:Scripted`——每一步写招式名、`Z <招式名>`、`Mega <招式名>` 或者 `switch <位置>`，这一步交不出来的留在脚本里，座位交出第一个能用的招式（6.1 节）；`rounds` 是这一局的回合上限（固定场景是 300）。`shows` 在规则语料里写成 `类:名字`（`item:Choice Band`），说明这一局是给谁配的。
 - `--teams a,b` 指定两套预置队伍或队伍文件的路径，不指定就按 `ai.neural.collect.make_jobs` 的办法从全部能用的预置里抽：一局的两队来自同一个分级。验证不再抽队伍，打的是记录里存的队伍文本。
 - `--seats` 写法和 `ai.arena.load_player` 一样：`RandomPlayer`、`AlphaPlayer`、`BetaPlayer`、`SmartPlayer`、`GeniusPlayer`、`GeniusPlayer@gambler`（性格）、`GeniusPlayer@shallow`（不做第二层回看）、`net:<检查点>`，或者 `模块:类`（固定场景里的 `tests.equivalence_seats:NamesTheFaintedOne`）。
 - `--mode ai` 里有策略 AI 的必须给 `--samples`：采样多少次是固定下来的一部分。
@@ -330,6 +336,18 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 打到 300 回合上限的：env 里随机 71 局、Alpha 79 局；arena 里 65 局、73 局。
 - Smart 有 50 个出招点没有报告，都是只剩挣扎的时候，记为 `null`。
 
+### 6.1 重构阶段 5 的规则语料和性能基线（`5e8065d`，2026-12-11）
+
+目录：`~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（仓库外，不覆盖；目录名里的提交号是那一轮开工时的 `master`，代码和录的时候的 `5e8065d` 相同），共 1.9 MB，`RECORD.txt` 记着两个文件怎么来的。后面各批的方案和记录在 [`STAGE5_RULES.md`](STAGE5_RULES.md)。
+
+**规则语料 `rules.jsonl.gz`**：562 局，env 驱动，两个座位都是 `Scripted`，每局照自己的场景把回合上限设成脚本长的那一方加 2（7 到 18 回合）；32 局分出胜负，530 局打到上限，一局平均 64 行战报（35 到 159 行）。预置队伍带着招式 291 个、特性 131 个、道具 137 个；规则代码按名字比较到其中 322 个（82、119、121），每一个都有对局（`tests/test_rules_corpus.py` 守着）。有对局的名字一共 334 个：176 个一局、95 个两局、58 个三局、3 个四局、2 个五局（Dry Skin、Water Bubble：同一条规则在几处相隔很远的地方发动）；多出来的 12 个名字自己没有按名字比较的地方（Giga Impact、Judgment、Lunar Dance、Magic Coat、Magnet Rise、Gravity 这些），对局留着是因为它打到了别的留下的对局都没打到的一处。另有 18 对对局内容相同（一只宝可梦的特性和它的超级石），各在自己的名字下。和阶段 4 的语料不同，这些局不是哪一批对局里挑出来的，是给每个名字配的：生成它们的 `tools/rule_corpus.py` 读招式表，按这一条规则在哪里被问（招式打中对方、挨打、用过之后到回合末、交换道具的招式、覆盖特性的招式……）搭场面，对方挑一只这一招打得中的（幽灵系招式打不中幸福蛋，就换别的墙），需要掷骰的几局（用火系招式解冻）是按覆盖报告试出来的种子。
+
+**清单 `tools/rule_names.py`** 读语法树，数规则代码里按名字比较的地方（`--json` 存下每一处）：938 处、在读过的 99 个文件的 37 个里——规则代码 711 处（比较 564、按键查找 79、引用几个文件共用的一份名单 45、名单自己的定义 23），策略 AI 150 处，界面 77 处。每一处带着它的探针：比较的两边各一个（记下比的时候两边的值），或者整个查找一个（记下找没找到）。按类（规则代码）：特性 195、招式 127、道具 117、属性 87、回合内状态 64、天气 34、场地条件 33、异常 28、物种 13、地形 13。
+
+**覆盖 `tools/rule_coverage.py`** 把规则语料在包着探针的代码里重放一遍（只在内存里改，树不动），报三样：每一处在多少局里比到的正是它的名字（**打到了**）、多少局里问到过但比的不是它的名字（**问过**）、多少处从来没被问；预置队伍带着的每个名字，给它配的对局打到了它的哪几处；没打到的每一处逐条列出来，是没被问、问过但比的不是它，还是在别的局里打到过。重放的时候每一局都和记录比，562 局都相同（探针不改变对局）。14 个进程时每秒 70 局上下。5a 的那一份（[`STAGE5_RULES.md`](STAGE5_RULES.md) 第 10 节写着放在哪）：688 处里 471 处打到过（定义名单的 23 处不算）；招式 291 个里 209 个规则代码从来不按名字比（它们的效力在数据里：威力、属性、附加效果的几率），80 个每一处都被自己那一局打到，2 个打到一部分；特性 131 个里 12 个没有地方比它，110 个每一处，9 个一部分；道具 137 个里 16 个、30 个、91 个。没有一个名字哪儿都没打到。
+
+**性能 `bench.json`**：机器当时很忙（平均负载 390 到 512），只当量级——引擎 4042 回合每秒，录一份记录是打这一局的 32.3 倍，每 1000 局 177.1 MB；Smart 每步决策 0.091 秒、每秒 88 个样本和 1658 次模拟；Genius 每步 0.28 秒、每秒 28 个样本和 1109 次模拟；工作进程的内存峰值 123 MB。以后每一批前后各量一次，和它比。
+
 ## 7. 实测：确定性、开销、大小、性能
 
 - **确定性。** 同一份代码录两次，文件逐字节相同；1、2、4、8 个工作进程录出的对局行逐字节相同。用 Python 3.10 录、3.7 验（numpy 从 2.2.6 换成 1.21.6，torch 从 2.8.0 换成 1.13.1）：16 份记录、24 条验证全部 `0 differ`，一共 8,475 局（引擎 4,215、竞技场 4,200、AI 60），其中 AI 的 60 局各验了两遍（重新决策、只重演动作），界面样本 9 个（10 局）。线程版对局发的消息两次运行相同。两个界面的 dump 整个目录重跑一遍，9,266 行逐行相同（截图不逐字节相同：场上的精灵是动图，截到的那一帧不一样）。
@@ -377,6 +395,8 @@ python tools/equivalence.py bench --out <目录>/performance.json
 - 变异检查（2026-12-07）：比对把藏着的控件（`null`）当成数、不认 `阶段:`、钩子不 dump 回合，各有用例失败；两个客户端各把回合数的文字改掉一个字符（`Round 3!`），对基线比，报出的字段是 `/round/0`（那一个流的 54 行全在它上面），没有改的同一趟和基线逐行相同。
 
 固定场景在 `tests/equivalence_scenarios.json`，每个写明 `shows`：选首发、Mega、Z、挣扎、自主换人和被对方强制的换人、一步里几次暂停、双方补位、踩钉子再倒下、终局，以及停下来的一局：一局在第 1 回合补位时由 `tests/equivalence_seats.py` 的座位交出倒下的那一只，引擎不收，对局由它这一侧中止（修掉待修清单第 83 条以后，仓库里的玩家不再交出引擎不收的动作；原来中止的两局都是 AlphaPlayer 这样中止的）；BetaPlayer 被要求回合内换人时除零；打到 300 回合的上限。场景是 2026-12-01 按 AlphaPlayer、BetaPlayer 当天打的局选出来的；旧 AI 的评分改问引擎的查询之后（2026-12-04，PR #58）它们的决策有一成上下不同，这些局会走到别的路上、显示别的东西，所以场景里的 Alpha、Beta 座位换成 `tests/equivalence_seats.py` 的 `AlphaAsItWas`、`BetaAsItWas`：今天的 AI 配当时的评分（`tests/old_ai_scoring.py`），每一局还是选它时的那一局。
+
+规则语料（6.1 节）的用例在自己的模块里。`python -m unittest tests.test_rules_corpus`（10 条，半分钟上下，几个进程一起；只要引擎）：规则代码按名字比较到的、预置队伍带着的名字都有对局；同一局不为一个名字留两遍；每一局都是短的照脚本打的对局（两个 `Scripted` 座位、一个名字、回合上限是脚本长的加 2）；562 局打出来和录的相同（怎么结束、每一行战报、每个决策点双方的摘要）；比对看得出改了一行、少一行、多一行，改了状态、掩码和结果；`tools/rule_coverage.py` 的探针不改变对局，并且说得出每一处比到了什么。`python -m unittest tests.test_rules_registry`（25 条，六秒）是规则层自己的用例，见 [`STAGE5_RULES.md`](STAGE5_RULES.md) 3.7 节。变异检查（2026-12-11，阶段 5 的 5a）：登记表不查名字、交代表删一行、清单工具漏一类（属性）、改一条规则（剩饭回十分之一）语料报出不同的行、规则层的模块导入时抽随机数、探针什么都不记、比对不比战报的行——各有用例失败。
 
 ## 10. 没有做的、下一步
 

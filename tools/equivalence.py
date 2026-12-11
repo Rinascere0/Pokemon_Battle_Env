@@ -591,7 +591,8 @@ def _thought(seat):
 def play_env(job, mode='engine', follow=None):
     """One game through ``BattleEnv``: ``ai.neural.record.play_game`` with a record at every decision point.
 
-    ``job`` is ``{'seats': [spec, spec], 'seed': int, 'teams': [text, text], 'samples': int or None}``.
+    ``job`` is ``{'seats': [spec, spec], 'seed': int, 'teams': [text, text], 'samples': int or None}``, and may say
+    ``scripts`` (what a seat that takes one plays) and ``rounds`` (the limit BattleEnv is given; 300 without).
     Every seat asked at a decision point is a point, in the order the engine asks: the
     leads, each turn's moves, a replacement after a faint, a switch inside a turn.
 
@@ -619,12 +620,15 @@ def play_env(job, mode='engine', follow=None):
     random.seed(seed)                       # the built-in players draw from the module's generator
     try:
         seats = [R.build_seat(specs[0], seed, job.get('samples')), R.build_seat(specs[1], seed + 1, job.get('samples'))]
+        for seat, script in zip(seats, job.get('scripts') or ()):
+            if script and hasattr(seat, 'take_script'):    # a seat that plays what a script says
+                seat.take_script(script)
         for seat in seats:
             ai = getattr(seat, 'ai', None)
             if ai is not None:
                 ai.time_budget = float('inf')        # the clock never cuts the search short
         # strict: an exception of the engine is raised here, where its class is known, not kept as text
-        env = BattleEnv(seats, ROUND_LIMIT, strict=True).reset(job['teams'], seed)
+        env = BattleEnv(seats, job.get('rounds') or ROUND_LIMIT, strict=True).reset(job['teams'], seed)
     except Exception as exc:
         return {'points': [], 'trees': [], 'others': [], 'trace': [], 'final': _final_error(exc, 'setup-error')}
 
@@ -1206,7 +1210,7 @@ def replay_env(recorded, job):
 
     ended, crash, detail = 'ended', None, None
     try:
-        env = replay_with(trace_from_json(trace), job['teams'], visit, job['seed'])
+        env = replay_with(trace_from_json(trace), job['teams'], visit, job['seed'], job.get('rounds') or ROUND_LIMIT)
     except RecordError:
         raise
     except Exception as exc:
@@ -1358,11 +1362,14 @@ def make_jobs(seats, games, teams, seed, samples=None, mirror=False):
             for spec_a, spec_b, game_seed, ta, tb, job_samples in drawn]
 
 
-def job_of(seats, teams, seed, samples=None):
+def job_of(seats, teams, seed, samples=None, scripts=None):
     """One job of two given teams: a fixed scenario.
 
     ``teams`` is a pair of preset ids, of team sheets or of the paths of team sheets
-    (one value alone: both teams).
+    (one value alone: both teams).  ``scripts`` is a pair of step lists for seats
+    that play what a script says (``tests.equivalence_seats.Scripted``); the job
+    holds them, so a record made of it can be played again in ``ai`` mode.  A job
+    without scripts has no ``scripts`` key: it is what the records of stage 4 hold.
     """
     if isinstance(teams, (str, int)):
         teams = (teams, teams)
@@ -1372,8 +1379,11 @@ def job_of(seats, teams, seed, samples=None):
             pair.append(_team(str(team)))
         else:
             pair.append((None, team))      # a team sheet
-    return {'seats': list(seats), 'seed': seed, 'presets': [tid for tid, _ in pair],
-            'tiers': [_tier(tid) for tid, _ in pair], 'teams': [text for _, text in pair], 'samples': samples}
+    job = {'seats': list(seats), 'seed': seed, 'presets': [tid for tid, _ in pair],
+           'tiers': [_tier(tid) for tid, _ in pair], 'teams': [text for _, text in pair], 'samples': samples}
+    if scripts:
+        job['scripts'] = [list(script) if script else None for script in scripts]
+    return job
 
 
 # ---------------------------------------------------------------- the manifest, the file
@@ -2456,21 +2466,36 @@ def cmd_record(args):
 
 
 def _scenario_jobs(path):
-    """The jobs of ``tests/equivalence_scenarios.json``, by name: ``(jobs, config)``.
+    """The jobs of a file of scenarios (``tests/equivalence_scenarios.json``; it may be gzipped), by name:
+    ``(jobs, config)``.
 
-    One record of them lists the known failures as they are: a game that stops is kept
-    with what made it stop, and nothing of it is skipped.
+    One record of the fixed scenarios lists the known failures as they are: a game that stops is kept
+    with what made it stop, and nothing of it is skipped.  A scripted scenario (the rule corpus of stage 5,
+    ``tests/equivalence_rules.json.gz``: ``scripts`` for seats that play what a script says) also gives its
+    team texts itself, says what it is there to show and how many rounds the game is given: ``shows`` and
+    ``rounds`` travel with its job, so a record made of it replays and is read by its names.  The job of a
+    fixed scenario is what it was when their record was made.
     """
-    with open(path, encoding='utf-8') as handle:
-        spec = json.load(handle)
+    with open(path, 'rb') as handle:
+        raw = handle.read()
+    try:
+        spec = json.loads(gzip.decompress(raw).decode('utf-8') if path.endswith('.gz') else raw.decode('utf-8'))
+    except (OSError, ValueError, EOFError) as exc:
+        raise RecordError('%s cannot be read as a file of scenarios: %s' % (path, exc))
     if not isinstance(spec, dict) or not isinstance(spec.get('scenarios'), dict):
         raise RecordError('%s holds no scenarios' % path)
     jobs = []
     for name in sorted(spec['scenarios']):
         item = spec['scenarios'][name]
-        if not isinstance(item, dict) or any(key not in item for key in ('seats', 'presets', 'seed')):
-            raise RecordError('%s: the scenario %s has no seats, presets and seed' % (path, name))
-        jobs.append(job_of(item['seats'], tuple(item['presets']), item['seed'], item.get('samples')))
+        if not isinstance(item, dict) or 'seats' not in item or 'seed' not in item or not (
+                'presets' in item or 'teams' in item):
+            raise RecordError('%s: the scenario %s has no seats, seed and teams (or presets)' % (path, name))
+        jobs.append(job_of(item['seats'], tuple(item.get('teams', item.get('presets'))), item['seed'], item.get('samples'),
+                           item.get('scripts')))
+        if item.get('scripts'):                        # a scripted scenario: what it shows and how many rounds it is given
+            jobs[-1]['shows'] = list(item.get('shows') or [])
+            if item.get('rounds'):
+                jobs[-1]['rounds'] = int(item['rounds'])
     return jobs, {'scenarios': sorted(spec['scenarios']), 'file': os.path.basename(path)}
 
 
