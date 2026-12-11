@@ -1,6 +1,7 @@
-# Trained networks are built from the recorded games and weigh 12 MB each, and a
-# training run keeps its snapshots and its log with them: not tracked.  A dataset
-# in games/ can be, when it is worth keeping (README.md says where things go).
+# models/ holds the archived networks, a submodule (Rinascere0/PBE_models; .gitmodules).
+# A network trained here and dropped beside them is not tracked, whether the submodule
+# is checked out or not: it is a file of this working tree that git has no business
+# with.  A dataset in games/ can be, when it is worth keeping (README.md says where
+# things go).
 models/*
-!models/.gitkeep
 __pycache__/

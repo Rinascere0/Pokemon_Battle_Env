@@ -26,6 +26,7 @@ from PyQt5.QtCore import QPoint, QRect, QSettings, Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDialog, QLabel, QStyleOptionViewItem
 
+from ai import gallery
 import main.game as game_mod
 import main.player as player_mod
 from main import team_selection
@@ -1103,7 +1104,8 @@ class SetupDialogTests(unittest.TestCase):
 
     def test_what_the_web_client_imports_is_still_there(self):
         """``main.web_server`` takes these from here; the web client's dialog mirrors this one."""
-        self.assertEqual(set(AI_LEVEL_LABELS), set(game_mod.AI_LEVELS))
+        # the tables name 'net' always; the list offers it only when the archived networks are checked out
+        self.assertEqual(set(AI_LEVEL_LABELS), set(game_mod.AI_LEVELS) | {'net'})
         self.assertEqual(TeamChoice(mode='random', tier='uu').to_wire(), 'RANDOM|uu')
         self.assertEqual(TeamChoice(mode='random', preset_id=500, tier='uu').to_wire(), 'RANDOM|uu')
 
@@ -1512,7 +1514,8 @@ class OpponentLevelTests(unittest.TestCase):
 
     @quiet
     def test_every_level_on_offer_can_be_built(self):
-        self.assertEqual(game_mod.AI_LEVELS, ('genius', 'smart', 'alpha', 'random'))
+        # 'net' is on offer when the archived networks are checked out (ai/models, a submodule), and only then
+        self.assertEqual(game_mod.AI_LEVELS, ('genius', 'smart', 'alpha', 'random') + (('net',) if gallery.available() else ()))
         self.assertNotIn('beta', game_mod.AI_LEVELS)         # it crashes in four games out of ten
         for level in game_mod.AI_LEVELS:
             game_mod.build_ai(level)

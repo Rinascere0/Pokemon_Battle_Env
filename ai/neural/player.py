@@ -9,7 +9,8 @@ of the log.  So the arena and the league can judge it without knowing about it::
 
 with the checkpoint named by the environment variable ``POKE_RL_MODEL``
 (what ``ai/neural/train.py --out`` wrote), or ``net:<checkpoint>`` as a seat of
-``ai/neural/collect.py``.
+``ai/neural/collect.py``.  Where a checkpoint is asked for, the name of an
+archived network does as well (``newx16_s3``: ``ai/gallery.py``).
 """
 import os
 import random
@@ -18,6 +19,7 @@ import time
 import torch
 
 from lib.const import ActionType, SwitchType
+from ai import gallery
 from ai.neural.encode import Encoder, Memory, mask_from_state
 from ai.neural.env import SWITCH, engine_action, since
 from ai.neural.model import Net
@@ -41,9 +43,11 @@ class NetPlayer(Player):
             path = checkpoint or os.environ.get(self.MODEL_VARIABLE)
             if not path:
                 raise RuntimeError('NetPlayer needs a checkpoint: give one or set %s' % self.MODEL_VARIABLE)
+            path = gallery.checkpoint_of(path)       # a path, or the name of an archived network
             net, self.meta = Net.load(path)
         else:
-            self.meta = {}
+            path, self.meta = None, {}
+        self.checkpoint = path                       # what was loaded; None when the network was given
         torch.set_num_threads(self.THREADS)
         self.net = net
         self.encoder = Encoder()

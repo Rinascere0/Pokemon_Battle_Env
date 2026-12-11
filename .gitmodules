@@ -4,3 +4,7 @@
 [submodule "games/pokeshark"]
 	path = games/pokeshark
 	url = https://github.com/Rinascere0/PokeShark.git
+[submodule "ai/models"]
+	path = ai/models
+	url = https://github.com/Rinascere0/PBE_models.git
+	ignore = untracked

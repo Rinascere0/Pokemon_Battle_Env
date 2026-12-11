@@ -8,6 +8,18 @@
 
 ## 2026-12-11
 
+### #99 — ai/models: the archived networks as a submodule; the computer opponent "Net"
+
+**内置的模型库。** 训练方案第 4、5 步数据量曲线上的 40 个网络（8 个系列 × 5 个种子；每个是那一次训练最后一个 epoch 的检查点，同评估时读的文件逐字节相同）放进了单独的仓库 [`Rinascere0/PBE_models`](https://github.com/Rinascere0/PBE_models)，作为子模块挂在 `ai/models/`；主仓库里新文件 `ai/gallery.py` 把网络的名字（`newx16_s3`）换成检查点的路径，对局、`NetPlayer`、采集的座位都认。既是训练里程碑的存档，也是现成的对手：对战设置里的“Net”。用法、每个系列有多强和这批网络标记的三个读数见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 24 节。
+
+- **子模块。** `.gitmodules` 多一项 `ai/models`（303 MB，`git clone --recursive` 会一起带上；只要代码的克隆不带，程序照常）。设了 `ignore = untracked`：自己训练的网络照旧可以放进这个目录，`git status` 不报子模块里有东西。`ai/models/.gitkeep` 和 `ai/.gitignore` 里的 `!models/.gitkeep` 删了，`models/*` 那一条留着（子模块没检出时放进来的文件也不报）。
+- **模型库（`ai/gallery.py`）。** 读 `ai/models/models.json`：`available()`、`names()`、`path(名字)`、`default()`（默认系列 `newx16` 的五个种子）、`checkpoint_of(文本)`。存在的文件、带目录分隔符的、以 `.pt` 结尾的是路径，照旧；其余当名字，没有的名字报 `ValueError`，话里说明是模型库不在（给出检出的命令）还是名字不对（列出有哪些名字）。只用到标准库：`main/game.py` 导入它，不带上 torch、numpy。
+- **电脑对手的级别。** `net`：默认系列里每一局随机取一个（同 `genius` 每一局取一个性格）；`net-<名字>`：指定的那一个，如 `net-newx16_s3`。`AI_LEVELS` 在模型库检出着时多一项 `net`，对战设置对话框的“AI 对手”里多一项“Net”，桌面和网页都有——两边的列表都照 `AI_LEVELS` 和 `main/team_selection.py` 的三张表生成（网页经 `/api/config` 拿同一份），`web/` 没有改代码。没检出时这一项不出现，`build_ai('net')` 报错说明怎么办。
+- **`NetPlayer`。** 认名字：`NetPlayer.load('newx16_s3')`、`POKE_RL_MODEL=newx16_s3`、座位 `net:newx16_s3`；多一个属性 `checkpoint`，是它实际加载的路径（网络是传进来的时候是 `None`）。
+- **声明的差异**（每一条都有用例）：模型库检出着时 `AI_LEVELS` 和 `/api/config` 的 `ai_levels` 多一项、三张表多 `net` 一项；`build_ai` 认 `net`、`net-<名字>`；`NetPlayer` 认名字、多一个属性；不认识的级别的报错文字里多了这两个级别。别处不变：语料逐局相同，其中一份改动前写检查点的路径、改动后写同一个网络的名字。
+- **用例。** 新的 `tests/test_rl_gallery.py`（10 条）。`tests/test_ui_setup.py` 里钉着 `AI_LEVELS` 的两条改成“四个，加上模型库检出着时的 `net`”；`tests/test_neural_ids.py` 一条的说明改了。
+- **文档。** 根 README（安装、内置对手的表和一段）、`CLAUDE.md`（玩家一条、测试分组的数目）、`ai/__init__.py`、`ai/README.md`、`docs/ai/README.md`、`docs/ai/DNN_AI.md`（第 24 节，第 2 节的一句）、`docs/MILESTONES.md`。
+- **怎样确认（L2，Python 3.12.3）**：见这一条末尾的补记（门禁跑完写）。
 ### #98 — Stage 5 plan: the rule layer as registered handlers; twenty problems met while reading the rules recorded, none fixed
 
 > **架构重构阶段 5（数据驱动的规则层）的方案，只改文档。** [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 第 4.4 节和第 7 节写了阶段 5 要做成什么；这份方案写照 `master` `2475423` 的代码怎么分批做过去、每一批怎么证明没有改坏。只有方案，还没有落成代码：第一批 5a（护栏）等这份方案合入之后开。写方案要通读规则代码，通读时见到的二十个问题记进了待修清单第 174–193 条，一条也没有修。
