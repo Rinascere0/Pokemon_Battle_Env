@@ -645,36 +645,40 @@ class TheSurrenderMidTurn(OnTheServer):
         self.assertTrue(self.redis.strings['log:1'].rstrip().endswith('Satoshi surrendered!'))
 
 
-class WithThePausesOfAServer(OnTheServer):
-    """The same surrender with the pauses between the lines that a server runs with."""
+class WithThePaceOfAServer(OnTheServer):
+    """The same surrender in a battle whose log has the pace a server runs with (0.2) -- which pauses nothing since
+    batch 4j of the refactor: the battle tells a whole turn at once."""
 
     LATENCY = 0.2
 
-    def test_a_surrender_written_in_a_pause_lands_after_a_whole_line_for_both_seats(self):
-        """The second client gives up 0.05 s after it was sent the first line of the first turn: in the pause after
-        that line.  Before the batch the server wrote the surrender the moment it read it, from the thread of the
-        event loop, in the middle of what the battle was telling: the seats could get it at different places, and the
-        seat that stayed was asked for its next move before it was told the battle was over.  Now it comes after a
-        whole line, the same one for both seats, and the end follows it."""
-        def in_the_turn(line):
-            lines_ = line.lines()
-            return bool(lines_) and not opens(lines_[-1]) and any(opens(text) for text in lines_)
+    def test_a_surrender_written_once_the_seats_have_the_whole_turn_lands_after_it_for_both_seats(self):
+        """The second client gives up once both seats were sent the first turn and asked for the next. Until batch 4j
+        of the refactor the server paused 0.2 s between the lines, and a surrender that came in a pause had to land
+        after a whole line, the same one for both seats: before batch 4d it was written the moment it was read, from
+        the thread of the event loop, in the middle of what the battle was telling -- the seats could get it at
+        different places, and the seat that stayed was asked for its next move before it was told the battle was over
+        (``TheSurrenderMidTurn`` holds the battle's thread by hand and says that the surrender that comes while a turn
+        is told lands after a whole line still). The server does not pause since batch 4j, so a pause is not where one
+        can come any more: it comes after all that the seats were sent, the same for both, and the end follows it;
+        nobody is asked for anything in between."""
         first = self.client('Satoshi')
         second = self.client('BJK', TEAMS[1])
         self.play(4, first, second)                   # the leads and the moves of the first turn
-        self.until((second,), lambda: in_the_turn(second), what='the first turn did not begin')
-        time.sleep(0.05)
+        self.until((first, second), lambda: first.pending and second.pending,
+                   what='the first turn was not played to its ask')
+        self.quietly((first, second), 0.3)            # nothing more comes: the battle waits for the answers
         second.surrender()
         self.over(first, second)
         game, = self.games
         game.thread.join(10)
         self.assertFalse(game.thread.is_alive())
-        streams = [turn_until(line.told(), 'BJK') for line in (first, second)]
-        for line, (before, surrender, after) in zip((first, second), streams):
-            self.assertEqual((surrender, after), (('BJK surrendered!', None), [('', END)]), line.name)
-            self.assertEqual([asked for _, asked in before if asked is not None], [MOVE], line.name)   # the turn's ask only
-            self.assertGreaterEqual(len(before), 2, line.name)                                       # ... and at least one line
-        self.assertEqual([text.strip() for text, _ in streams[0][0]], [text.strip() for text, _ in streams[1][0]])
+        told = [line.told() for line in (first, second)]
+        self.assertEqual([text.strip() for text, _ in told[0]], [text.strip() for text, _ in told[1]])   # the same, both
+        opened = [i for i, (text, _) in enumerate(told[0]) if opens(text)]
+        self.assertGreaterEqual(opened[-1] - opened[-2], 2)         # the first turn: its ask and at least one line ...
+        self.assertEqual([(text.strip(), asked) for text, asked in told[0][opened[-1]:]],
+                         [('Round 2', None), ('', MOVE), ('BJK surrendered!', None), ('', END)])   # ... then the next round's ask, the surrender, the end
+        self.assertEqual((first.asks, second.asks), (3, 3))         # the lead, the first turn's moves, the next round's
         self.assertEqual((ended(game.session.outcome), self.totals()),
                          (('surrender', 0, 1, 1), {'BJK': ('0', '1'), 'Satoshi': ('1', '1')}))
 

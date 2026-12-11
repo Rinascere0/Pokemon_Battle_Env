@@ -342,6 +342,9 @@ def window(scratch, replay_only=False):
         def presented(self):
             pass
 
+        def window_gone(self):
+            pass
+
         def set_pending_team_choice(self, choice):
             pass
 

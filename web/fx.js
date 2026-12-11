@@ -17,7 +17,7 @@
    Nothing here is needed for a battle: switched off, the window is as it was, event by event.
 
    - ``plan``: a beat as a line in time -- what is shown when (the times are main/beats.py's: what the
-     battle waits for the page).
+     page's play queue on the server waits for the page).
    - ``Store``: the catalog (fx/index.json) and the files of a clip, loaded once each.
    - ``Stage``: the canvas: the sprites as they rest, a clip as it plays.
    - ``Sound``: the clips' sounds (Web Audio).
@@ -32,7 +32,7 @@
   var PBE = root.PBE, U = PBE.util;
   var FPS = 20, FRAME = 1000 / FPS, CELL = 192;      // fx/index.json fps; a sheet's cells, five to a row
   var USER = [128, 224], TARGET = [384, 96];         // Battle::Scene::FOCUSUSER_X/Y, FOCUSTARGET_X/Y
-  // main/beats.py: how the director times a beat, which is what the battle waits
+  // main/beats.py: how the director times a beat, which is what the page's play queue waits
   var LATENCY = 200, AFTER_CLIP = 350, MOST_LINES = 3;
   var OWN = {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, other: 0.25};   // OWN_SECONDS, in seconds
   var HIT_AT = 0.2;                 // fx:hit lands this many seconds after it starts
@@ -100,9 +100,9 @@
   // ``{length, cues, steps}``: how long the beat takes in milliseconds, and for each part of it a cue
   // ``{t, phase, part, items}`` -- when its lines are shown (phase 'start', 'hit', 'end' or 'lines'; a
   // lines part shows up to MOST_LINES of them, one a latency) -- and ``{t0, t1, hit, part}`` for each
-  // step that is played.  The times are the director's: the battle waits no longer than this.  At a
-  // ``speed`` of 2 or 4 (the "Speed" menu) everything comes sooner by it: the battle is told a beat was
-  // shown that much sooner, and goes on.
+  // step that is played.  The times are the director's: the page's play queue waits no longer than this.  At a
+  // ``speed`` of 2 or 4 (the "Speed" menu) everything comes sooner by it: the server is told a beat was
+  // shown that much sooner, and sends the next message.
   function plan(beat, clips, speed) {
     var t = 0, cues = [], steps = [], latency = LATENCY / (speed || 1), after = AFTER_CLIP / (speed || 1);
     (beat.parts || []).forEach(function (part, i) {

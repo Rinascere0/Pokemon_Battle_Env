@@ -69,6 +69,9 @@ class FakeClient(object):
     def presented(self):
         self.shown += 1
 
+    def window_gone(self):
+        self.gone = getattr(self, 'gone', 0) + 1     # the window closed: nothing more is played to it
+
     def set_ui(self, ui):
         self.ui = ui
 
@@ -367,8 +370,10 @@ class BattleSetupFlowTests(unittest.TestCase):
             self.assertIsNotNone(game)
             self.assertIs(type(game.players[0]), RandomPlayer)
             LocalBattleTests.once_teams_are_loaded(game)
+            # the lines reach the window at the seat's pace (its play queue, session/play.py): the ask for the lead is
+            # the fourth message shown, not the first wording on the prompt
             deadline = time.time() + 10
-            while time.time() < deadline and not ui.prompt_label.text():
+            while time.time() < deadline and ui.prompt_label.text() != 'Choose a Pokémon to send out':
                 self.app.processEvents()
                 time.sleep(0.01)
             self.assertEqual(ui.prompt_label.text(), 'Choose a Pokémon to send out')

@@ -21,8 +21,9 @@ Pokémon lost or regained HP is told with its line (``['hp', seat, place, percen
 a beat shows the same battle log as one that takes the events one by one (``tests/test_beats.py`` holds the
 two side by side); it only spreads them over the time the steps take.
 
-A beat's own length is what a client takes to play it (``Director.seconds``); the battle waits that long for
-the seat to say it was shown, and ``GRACE`` longer.
+A beat's own length is what a client takes to play it (``Director.seconds``); the seat's play queue waits that
+long for the seat to say it was shown, and ``GRACE`` longer (until stage 4, batch 4j of the refactor, the battle
+itself did).
 
 Nothing here changes a game: the director asks which Pokémon of a seat is on the field to know who a step is
 played on, and nothing else.  The engine is not told of beats; the other drivers (the arena, the training
@@ -48,9 +49,9 @@ SENDOUT, WITHDRAW, FAINT, HIT = 'fx:sendout', 'fx:withdraw', 'fx:faint', 'fx:hit
 # how long such a step takes, in seconds, and one whose clip the catalog has not
 OWN_SECONDS = {SENDOUT: 0.6, WITHDRAW: 0.4, FAINT: 0.7, HIT: 0.5, None: 0.25}
 AFTER_CLIP = 0.35            # the HP bar (350 ms) starts as the clip lands: a step takes that much longer
-# how long the battle waits past a beat's own length for the seat to say it was shown (``presented``): the
-# message takes a moment to reach the page and its clock starts there, and a clip may come late -- without
-# this the battle went on as the page finished, and the next beat cut the last of the one before
+# how long the seat's play queue (``session/play.py``) waits past a beat's own length for the seat to say it was
+# shown (``presented``): the message takes a moment to reach the page and its clock starts there, and a clip may
+# come late -- without this the queue went on as the page finished, and the next beat cut the last of the one before
 GRACE = 1.0
 MOST_LINES = 3               # lines of no step are shown for a beat's latency each, up to this many
 
@@ -155,7 +156,8 @@ class Director:
     """Keeps what the battle told until it is a beat.  ``clips`` is the catalog (``catalog()``), which says
     how long a clip takes; ``pivot_of(seat)`` which Pokémon of a seat is on the field (its place in the
     team).  ``feed`` is called with every event as the log takes it.  ``seconds`` is how long a client takes
-    to play a beat; the battle waits that and ``grace`` (``GRACE``) for the seat to say it was shown."""
+    to play a beat; the seat's play queue waits that and ``grace`` (``GRACE``) for the seat to say it was
+    shown."""
 
     grace = GRACE
 
@@ -192,7 +194,8 @@ class Director:
         return ended
 
     def flush(self):
-        """The beat kept so far (None when there is none): the battle waits for the seats from now."""
+        """The beat kept so far (None when there is none): it is sent as it was kept, and the seats that animate
+        are shown the battle in beats from it on."""
         beat, self.beat, self.step = self.beat, None, None
         return beat
 
@@ -281,7 +284,7 @@ class Director:
     # ---- how long it takes ----------------------------------------------------------------------
 
     def seconds(self, beat):
-        """How long a client takes to play ``beat``: what the battle waits for it."""
+        """How long a client takes to play ``beat``: what the seat's play queue waits for it to say it was shown."""
         total = 0.0
         for part in beat['parts']:
             if 'lines' in part:

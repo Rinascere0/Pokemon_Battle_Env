@@ -747,15 +747,13 @@ def _online(sample, plans, limit, stall, facts=None):
 
 
 # ---------------------------------------------------------------- pve: the page's channel
-def _pve_factory(real_game, current, animate):
-    """What ``main/web_server.py`` makes its battles with, for a recording; with ``animate`` the battle is not
-    kept waiting for a beat to be shown (``BattleLog._wait``: timing alone, no message depends on it)."""
+def _pve_factory(real_game, current):
+    """What ``main/web_server.py`` makes its battles with, for a recording; the page of the recording says at once
+    that it showed a beat, and the lines are not paced (timing alone, no message depends on it)."""
     def make_game(*args, **kwargs):
         current['arrived'][:] = [0, 0]        # in place: the computer's seat and the count of the session keep it
         game = real_game(*args, **kwargs)
         game.log.set_latency(0)
-        if animate:
-            game.log._wait = lambda beats, seconds: None
         current['game'] = game
         current['games'].append(game)
         return game
@@ -794,7 +792,7 @@ def _pve(sample, plans, animate, limit, stall):
         script, wait, text, seed = current['computer']
         return seat_class(script, wait, text, seed, current['arrived'], computer)
 
-    patchers = [patch.object(web_server, 'Game', _pve_factory(real_game, current, animate)),
+    patchers = [patch.object(web_server, 'Game', _pve_factory(real_game, current)),
                 patch.object(game_mod, 'build_ai', build),
                 patch.object(web_server, '_Sink', lambda: _Ear(computer))] + _count_sessioned(current['arrived'])
     page = None

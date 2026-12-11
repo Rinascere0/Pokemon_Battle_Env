@@ -39,9 +39,14 @@ of a replay are the server's too (``/api/replay/views``, and ``views`` in the an
 
 A page that animates the battle (``web/fx.js``) takes the events of a battle against the
 computer in beats (``main/beats.py``): it says so on ``/ws/pve`` (``{"kind": "watch"}``),
-gets one message per beat with it, and says when it has shown one (``{"kind": "presented"}``),
-which lets the battle go on.  The clips it plays are served from ``resource/assets/fx/``
-(``/assets/fx/...``).
+gets one message per beat with it, and says when it has shown one (``{"kind": "presented"}``).
+The clips it plays are served from ``resource/assets/fx/`` (``/assets/fx/...``).
+
+The pace is the page's own (stage 4, batch 4j): the engine of a battle against the computer does not wait for the
+page.  What the page's seat is told goes into a play queue (``session/play.py``) as it is told and is sent to the
+page at the pace the engine used to hold it to -- a line every 0.2 seconds, a beat until the page says it showed
+it --, by ``LocalBattle`` on the page's channel and by ``OnlineLink`` for the frames of a game server (which sends a
+step at once).  ``presented`` tells the queue; it does not tell the engine.
 
 Only the standard library is needed.  ``python serve.py`` at the root of the repository runs
 ``main``: it serves the page, and with ``--online`` the game server of the online mode in the
@@ -80,6 +85,7 @@ from lib.read_team import (
 from main import beats
 from main.game import AI_LEVELS, Game
 from session.match import play as play_local
+from session.play import LATENCY, PlayQueue, Ticker
 from session.session import CRASH
 from main.team_browser import TAGS, load_presets
 from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
@@ -577,6 +583,22 @@ class OnlineLink(object):
         self._gave_up = False                 # the page gave up before the server named its battle: said then
         # what the page's window is told of each message (PageView); made anew at the login, with the seat's name
         self._view = PageView(True, None, web.log)
+        # what this link tells the page, in the order it comes to it, sent at the page's pace (session/play.py): the
+        # game server sends a step at once; a message of the game is sent 0.2 seconds after the one before it, the
+        # rest (a line of the server, ``closed``) as soon as what came before it was.  Fed on the thread that reads
+        # the game server, sent by the ticker's thread.
+        self._ticker = Ticker('web-online')
+        self._play = PlayQueue(self._send, self._ticker.later, latency=LATENCY)
+
+    def _send(self, held):
+        """(The ticker's thread.)  The play queue sends the page these frames, as one thing."""
+        for frame in held:
+            self._ws.send(_WebSocket.TEXT, frame)
+
+    def _tell(self, message, pace=None):
+        """The page is to be told ``message``: queued behind what came before it, sent after ``pace`` seconds (the
+        pace of a line when ``None``; 0 for what is not a message of the game)."""
+        self._play.put(json.dumps(message).encode('ascii'), pace=pace)
 
     def run(self):
         for opcode, payload in self._ws.messages():
@@ -591,6 +613,8 @@ class OnlineLink(object):
 
     def close(self):
         self._disconnect()
+        self._play.close()
+        self._ticker.close()
 
     # ---- what the page sends -------------------------------------------------
 
@@ -716,10 +740,11 @@ class OnlineLink(object):
                 if self._tcp is session:
                     self._tcp = None
             if session.report:
-                self._ws.send_json({'kind': 'closed'})
+                self._tell({'kind': 'closed'}, pace=0)    # after what the page was not sent yet of its battle
 
     def _deal(self, frames):
-        """The frames of the game server as the page reads them: what ``protocol.Messages`` makes of them."""
+        """The frames of the game server as the page reads them: what ``protocol.Messages`` makes of them.  Each
+        goes to the page through the play queue, in this order."""
         for frame in frames:
             # a battle of its own begins (``hello``): the page cleared its window for it when it asked for the rematch
             if isinstance(frame, dict) and frame.get('type') == 'hello':
@@ -728,11 +753,11 @@ class OnlineLink(object):
             if message is None:
                 continue
             if isinstance(message, str):
-                self._ws.send_json({'kind': 'text', 'text': message})
+                self._tell({'kind': 'text', 'text': message}, pace=0)
             else:
                 message = self._view.message(message)
                 message['kind'] = 'game'
-                self._ws.send_json(message)
+                self._tell(message)
         if self._gave_up and self.protocol.game is not None:
             self._gave_up = False                          # the page gave up while it was given what it missed
             self._surrender()
@@ -775,18 +800,47 @@ class LocalBattle(object):
         # what the page's window is told of each message (PageView): the page sits at seat ``uid``, and that seat's
         # name says who lost (``Client.my_player_name``)
         self._view = PageView(False, names[self.uid], web.log)
+        # what the page is told of its seat, sent at the seat's pace (session/play.py): put as the game tells it,
+        # on the thread of the battle, and sent by the ticker's thread when its turn comes
+        self._ticker = Ticker('web-pve')
+        self._play = PlayQueue(self._send, self._ticker.later, latency=LATENCY)
 
     # ---- the side Game talks to -----------------------------------------------
+
+    @property
+    def play(self):
+        """This seat's play queue: what the page is told, sent at its pace.  Given to the session of the battle
+        (``session/match.py``), so that the page's answer counts only once the ask was sent to it."""
+        return self._play
 
     def set_game(self, game):
         self.game = game
 
     def recv_msg(self, msg):
-        """A message of the seat, as the page gets it: what the game said, with the view model of the page's window
-        (``PageView.message``)."""
+        """A message of the seat, as the game tells it (the thread of the battle): what the game said, with the view
+        model of the page's window (``PageView.message``), worked out here and now.  It goes into the play queue as
+        the JSON the page will read -- a copy, for the engine goes on and changes the state --, and is sent when its
+        turn comes.  How long a beat takes the page to show is what the queue waits for ``presented``, and the
+        pace of a line is the game's (``BattleLog.latency``)."""
         message = self._view.message(msg)
         message['kind'] = 'game'
-        self._ws.send_json(message)
+        game = self.game
+        if game is None:
+            return                  # the page went away and its battle is being stopped: nothing more is sent
+        beat = msg.get('beat')
+        self._play.put((json.dumps(message).encode('ascii'), bool(message['action_required'])),
+                       beat=game.beat_seconds(beat) if beat else None,
+                       asked=bool(message['action_required']), pace=game.log.latency)
+
+    def _send(self, held):
+        """(The ticker's thread.)  The play queue sends the page these frames, as one thing.  An ask is told to the
+        session first: from here the page's answer counts, and the page cannot answer before it has the ask."""
+        for frame, asked in held:
+            if asked:
+                session = getattr(self.game, 'session', None)
+                if session is not None:
+                    session.ask_shown(self.uid)
+            self._ws.send(_WebSocket.TEXT, frame)
 
     # ---- the side the page talks to -------------------------------------------
 
@@ -834,6 +888,7 @@ class LocalBattle(object):
                 self._status('Rematch is only available in 1P vs AI.')
                 return
             old.shutdown_and_join()
+            self._play.clear()                  # another battle: nothing of the one before is sent to the page
         if team_choice is None or (ai_level is not None and ai_level not in AI_LEVELS):
             self._status('The battle was not started: the team or the opponent is not one on offer.')
             return
@@ -870,8 +925,11 @@ class LocalBattle(object):
         """The page animates the battle from now on (``on``) or takes it event by event again.  It holds
         for the battle being played and for those that follow; the events reach the page in beats
         (``main/beats.py``), which is what lets it play a move as one thing.  Without animations in the
-        assets there is nothing to play, and the events go on one by one."""
+        assets there is nothing to play, and the events go on one by one.  A beat the page is being sent is
+        not waited for any more (the page cut it short when its animations went off, and will not say it
+        showed it)."""
         self._watching = on
+        self._play.beats(on)
         self._watch_game(self.game)
 
     def _watch_game(self, game):
@@ -879,17 +937,20 @@ class LocalBattle(object):
             game.watch(self._web.fx() if self._watching else None)
 
     def presented(self):
-        """The page has shown the beat it was given: the battle goes on at once."""
-        if self.game is not None:
-            self.game.log.presented()
+        """The page has shown the beat it was sent (``web/fx.js``): what is queued behind it is sent next.  The
+        battle itself goes on without waiting for it (``session/play.py``)."""
+        self._play.shown()
 
     def request_surrender(self):
         if self.game is not None:
             self.game.session.surrender(self.uid)      # handed to the session: seen to where it looks next
 
     def close(self):
-        """The page went away: stop its battle (``Client_UI._shutdown_battle_environment``)."""
+        """The page went away: stop its battle (``Client_UI._shutdown_battle_environment``), and send it nothing
+        more of it."""
         game, self.game = self.game, None
+        self._play.close()
+        self._ticker.close()
         if game is not None:
             game.shutdown_and_join()
 

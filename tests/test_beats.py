@@ -16,8 +16,10 @@ What they guard:
 * what a seat is sent: its own side and the other one, the clip the catalog has for a move as that seat
   sees it, a Pokémon that came out being the seat's pivot by then (``WhatASeatIsSent``);
 * how long a beat takes a client to play (``HowLongItTakes``);
-* the log and the game in beat mode: what is kept is sent as a beat, a seat that has shown one lets the
-  battle go on, and the seats are never asked before what was told is sent (``TheLogInBeats``).
+* the log and the game in beat mode: what is kept is sent as a beat, a seat that stops watching gets what was
+  kept, and the seats are never asked before what was told is sent; the log waits for no seat -- a beat is sent
+  and the thread of the battle goes back at once (stage 4, batch 4j: the pace is the seat's own,
+  ``tests/test_play.py``) (``TheLogInBeats``).
 """
 import contextlib
 import io
@@ -38,6 +40,7 @@ if ROOT not in sys.path:
 from engine.events import EventMon, EventSeat                                     # noqa: E402
 from lib.const import Signal, logType                                             # noqa: E402
 from main import beats                                                            # noqa: E402
+from main.log import _Beats                                                       # noqa: E402
 from main.log import BattleLog                                                    # noqa: E402
 
 A, B = EventSeat(0, 'Alice'), EventSeat(1, 'Bob')
@@ -394,7 +397,6 @@ class WholeGames(unittest.TestCase):
         shown = []
         log = game.g.log
         log.watch(beats.Director(CLIPS, lambda seat: game.g._pivot(seat), latency=0))
-        log.beats.shown.wait = lambda timeout=None: True      # the seat is taken to have shown a beat at once
         game.g.send_beat = shown.append                         # and what it would be sent is kept
         taken = []
         take = log.add
@@ -448,10 +450,6 @@ class TheLogInBeats(unittest.TestCase):
         game.send_beat = lambda beat: game.sent.append(beat)
         return game
 
-    def _shown_at_once(self, game):
-        """The seat is taken to have shown every beat at once."""
-        game.log.beats.shown.wait = lambda timeout=None: True
-
     def test_nothing_is_sent_by_the_event_once_a_seat_watches(self):
         game = self._game()
         log = game.log
@@ -460,7 +458,6 @@ class TheLogInBeats(unittest.TestCase):
         self.assertIsNone(log.beats)
         log.watch(beats.Director(CLIPS, lambda seat: game._pivot(seat), latency=0))
         self.assertIs(log.beats.director.clips, CLIPS)
-        self._shown_at_once(game)
         log.add(actor=A, event='round', val=1)
         log.add(actor=GAR, event='use', val='Earthquake')
         self.assertEqual(sent, [])                             # kept, not sent by the event
@@ -477,7 +474,6 @@ class TheLogInBeats(unittest.TestCase):
         sent = []
         game.log.game.send_log = sent.append
         game.log.watch(beats.Director(CLIPS, None, latency=0))
-        self._shown_at_once(game)
         game.log.add(actor=A, event='round', val=1)
         self.assertEqual(game.sent, [])                         # kept while nothing else starts
         game.log.watch(None)
@@ -485,47 +481,6 @@ class TheLogInBeats(unittest.TestCase):
         self.assertEqual([beat['kind'] for beat in game.sent], ['text'])     # what was kept went first, as it was kept
         self.assertEqual(sent, ["Alice 's Garchomp used Earthquake!"])        # then the events again, one by one
         self.assertEqual(len(game.sent), 1)
-
-    def test_a_seat_that_stops_watching_lets_the_battle_go_on_at_once(self):
-        """A page cuts the beat it is playing short when its animations are switched off, and never says it
-        showed it: the battle, kept waiting for that beat, is let go at once.  What the director still kept
-        then is sent by the battle with its next event (it alone may read the game), as it was kept, and
-        nothing is waited for on the seat's side."""
-        game = self._game()
-        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
-        gone = []
-        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
-                                                  gone.append(True)))
-        thread.start()
-        time.sleep(0.1)                       # the battle waits for the round's beat: five seconds, and the moment more
-        self.assertEqual(gone, [])
-        started = time.perf_counter()
-        game.log.watch(None)                  # comes back at once ...
-        thread.join(1)
-        spent = time.perf_counter() - started
-        self.assertEqual(gone, [True])        # ... and the battle with it
-        self.assertLess(spent, 1.0)
-        # a beat kept by the director, as one is while nothing else starts: the seat's side is not kept
-        # waiting for it, and the battle sends it with its next event
-        game = self._game()
-        sent = []
-        game.log.game.send_log = sent.append
-        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
-        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
-                                                  gone.append(True)))
-        thread.start()
-        time.sleep(0.05)
-        game.log.presented()                  # shown: the battle goes on
-        thread.join(3)
-        game.log.add(actor=GAR, event='use', val='Earthquake')
-        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])
-        started = time.perf_counter()
-        game.log.watch(None)
-        self.assertLess(time.perf_counter() - started, 1.0)
-        self.assertEqual([beat['kind'] for beat in game.sent], ['text'])
-        game.log.add(actor=TAL, event='lost', val=50.0)
-        self.assertEqual([beat['kind'] for beat in game.sent], ['text', 'move'])
-        self.assertEqual(sent, [told('lost', actor=TAL, val=50.0)[1]])       # the events again, one by one
 
     def test_a_copy_of_the_log_keeps_no_beats_and_is_asked_for_nothing(self):
         """A copy of the battle's log, as the AIs make one, keeps no beats (``_Beats`` is not copied) and what a
@@ -541,62 +496,54 @@ class TheLogInBeats(unittest.TestCase):
         game.log.add(actor=GAR, event='use', val='Earthquake')
         self.assertEqual((sent, game.log.asked, game.log.beats), (["Alice 's Garchomp used Earthquake!"], False, None))
 
-    def test_the_battle_waits_a_moment_past_a_beat_s_own_length(self):
-        """The message takes a moment to reach the page and its clock starts there, and a clip may come late:
-        the battle waits GRACE past the beat's own length for ``presented``, and a page that says it later
-        than the beat's length is still waited for.  One that never says it is not waited for beyond that."""
-
-        class Shown(object):                       # what the battle asks of the event, without the waiting
-            waits = []
-
-            def clear(self):
-                pass
-
-            def set(self):
-                pass
-
-            def wait(self, timeout=None):
-                self.waits.append(timeout)
-
-        game = self._game()
-        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=0.2))
-        game.log.beats.shown = Shown()
-        game.log.add(actor=A, event='round', val=1)
-        game.log.flush()
-        self.assertEqual(Shown.waits, [0.2 + beats.GRACE])       # the beat's own length, and the moment more
-        # and for real: a page that comes to say it a little after the beat's own length
-        game = self._game()
-        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=0.2))
-        gone = []
-        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
-                                                  gone.append(True)))
-        thread.start()
-        time.sleep(0.2 + beats.GRACE / 2)           # past the beat's own length, within the moment
-        self.assertEqual(gone, [])                  # the battle still waits for the page
-        game.log.presented()
-        thread.join(2)
-        self.assertEqual(gone, [True])
-
-    def test_presented_lets_the_battle_go_on_and_the_end_wakes_it_too(self):
+    def test_a_beat_is_sent_and_the_thread_of_the_battle_goes_back_at_once(self):
+        """Since batch 4j of the refactor the pace is the seat's own (``session/play.py``): a beat is sent and the
+        thread of the battle goes back to the engine at once, however long the beat takes and whether or not the seat
+        ever says it showed it.  (Until then the battle waited here for ``presented``, for the beat's length and
+        ``GRACE``: five seconds and more for this one.)"""
         game = self._game()
         game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
         gone = []
+        began = time.perf_counter()
         thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=1), game.log.flush(),
                                                   gone.append(True)))
-        started = time.perf_counter()
         thread.start()
-        time.sleep(0.05)
-        game.log.presented()                                   # the seat has shown it: no five seconds of latency
-        thread.join(2)
-        self.assertEqual(gone, [True])
-        self.assertLess(time.perf_counter() - started, 2.0)
-        thread = threading.Thread(target=lambda: (game.log.add(actor=A, event='round', val=2), game.log.flush(),
-                                                  gone.append(True)))
-        thread.start()
-        time.sleep(0.05)
-        game.force_end()                                       # the battle is ended from outside: nothing is waited for
-        thread.join(2)
-        self.assertEqual(gone, [True, True])
+        thread.join(5)
+        spent = time.perf_counter() - began
+        self.assertEqual((gone, [beat['kind'] for beat in game.sent]), ([True], ['text']))
+        self.assertLess(spent, 2.0)                # neither five seconds of latency, nor the beat's length and the grace
+
+    def test_a_line_is_told_at_once_however_long_the_pace(self):
+        """One by one, the line reaches the seats as it is told: the thread of the battle does not sleep the pace
+        (``BattleLog.latency``, five seconds here) -- a seat's play queue holds it for that long instead."""
+        game = self._game()
+        sent = []
+        game.log.game.send_log = sent.append
+        game.log.set_latency(5.0)
+        game.log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=0))
+        game.log.watch(None)
+        began = time.perf_counter()
+        with contextlib.redirect_stdout(io.StringIO()):
+            game.log.add(actor=A, event='round', val=1)
+        self.assertLess(time.perf_counter() - began, 1.0)
+        self.assertEqual(sent, ['\nRound 1'])
+
+    def test_the_log_has_no_door_for_a_seat_to_say_it_showed_a_beat(self):
+        """``presented`` is the client's (``Client.presented``: it tells the seat's play queue).  How long a seat takes
+        to show a beat is asked of the game (``beat_seconds``) for that queue to wait; None when no seat animates."""
+        game = self._game()
+        log = game.log
+        self.assertEqual((log.beats, hasattr(log, 'presented'), hasattr(log, '_wait'), game.beat_seconds(None)),
+                         (None, False, False, None))
+        self.assertEqual(_Beats.__slots__, ('director', 'lock'))
+        log.watch(beats.Director({'moves': {}, 'clips': {}}, None, latency=5.0))
+        with contextlib.redirect_stdout(io.StringIO()):
+            log.add(actor=A, event='round', val=1)
+            log.flush()
+        self.assertEqual(([beat['kind'] for beat in game.sent], log.beat_seconds(game.sent[0]),
+                          game.beat_seconds(game.sent[0]), hasattr(log.beats, 'shown')), (['text'], 5.0, 5.0, False))
+        log.watch(None)
+        self.assertEqual((log.beats, game.beat_seconds(game.sent[0])), (None, None))
 
 
 if __name__ == '__main__':

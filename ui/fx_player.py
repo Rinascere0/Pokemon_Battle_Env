@@ -4,7 +4,8 @@
 While "Animation" is on, the window takes the events of the battle in beats (``main/beats.py``): what a message
 carries is shown by the player, not by the window -- the lines of the log where in the beat they were told, the
 HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen -- and when a beat was shown the
-battle is told so (``Client.presented``) and goes on.  A replay saved with beats is played again the same way.
+client is told so (``Client.presented``): its play queue shows the window what came behind the beat
+(``session/play.py``).  A replay saved with beats is played again the same way.
 
 Three small icon buttons at the field's top right corner are here -- Animation and Sound, a click switching each,
 and Speed, a click taking the next of 1, 2 and 4 times (one, two or three triangles) -- and the settings are kept

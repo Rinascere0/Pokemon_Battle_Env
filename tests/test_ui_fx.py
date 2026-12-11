@@ -12,12 +12,16 @@ are compared with (it is the import tool's dependency, not the project's).
 
 PyQt5 is needed; without it everything here is skipped.
 """
+import contextlib
 import copy
+import io
 import math
 import os
 import random
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -27,10 +31,11 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from main import beats  # noqa: E402
 
 try:
-    from PyQt5.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer
+    from PyQt5.QtCore import QPoint, QRect, QSettings, QSize, Qt, QThread, QTimer
     from PyQt5.QtGui import QColor, QImage, QPainter, QMovie, QPixmap
     from PyQt5.QtWidgets import QApplication, QLabel, QTextEdit, QWidget
     import main.client as client_module
+    from net import protocol
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
     from ui.battle_widgets import icon_kind
@@ -1148,7 +1153,7 @@ class WindowTests(unittest.TestCase):
 
         class Game(object):
             def __init__(self, mode=None, ai_level=None):
-                self.log = SimpleNamespace(presented=lambda: calls.append('presented'))
+                self.log = SimpleNamespace(latency=client_module.LATENCY)
 
             def set_client(self, client):
                 pass
@@ -1171,8 +1176,12 @@ class WindowTests(unittest.TestCase):
             client.start_local_battle()
             self.assertEqual([call is not None for call in calls], [True, True, False, True])
             client.watch(False)
+            self.assertEqual(calls[-1:], [None])
+            # ... and the client has no door to the game for a seat that says it showed a beat since batch 4j of
+            # the refactor: ``Client.presented`` tells the client's own play queue (session/play.py)
+            asked = len(calls)
             client.presented()
-            self.assertEqual(calls[-2:], [None, 'presented'])
+            self.assertEqual((len(calls), calls[-1:]), (asked, [None]))
 
     def test_a_whole_battle_against_the_computer_is_shown_line_for_line(self):
         """A battle on this machine, as the lobby starts one, animated at 4x, answered by the first move or switch
@@ -1231,6 +1240,257 @@ class WindowTests(unittest.TestCase):
         self.assertEqual([line.split("'s pokemons: ")[0] for line in shown_lines[1:3]],     # start and the two teams,
                          [player.name for player in game.players])                        # which the game does not keep
         self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots))
+
+
+def _line(text):
+    """A message of the battle that asks for nothing: ``text`` with the full state."""
+    return {'state': _full_state(), 'log': text, 'action_required': None}
+
+
+class _Socket(object):
+    """A socket that holds frames of a server for ``Client.read_data`` to read once (nothing else of a connection's)."""
+
+    def __init__(self, *frames):
+        self.data = b''.join(protocol.encode(frame) for frame in frames)
+
+    def bytesAvailable(self):
+        return len(self.data)
+
+    def readAll(self):
+        data, self.data = self.data, b''
+        return SimpleNamespace(data=lambda: data)
+
+
+def _events(seq, text):
+    """The frame of a server for a line of the game."""
+    return {'type': 'events', 'seq': seq, 'state': _full_state(), 'log': text}
+
+
+class TheWindowIsPlayedItsBattle(unittest.TestCase):
+    """A real ``Client`` of the desktop window with its play queue (``session/play.py``; stage 4, batch 4j of the
+    refactor).  The engine of a battle on this machine no longer waits for a seat: it tells the seat each message on
+    its own thread and goes on, and the client's queue shows the window what it was told on the window's thread, one
+    by one at the seat's pace; a beat holds the next one until the window says it showed it; an ask reaches the
+    session as the window is shown it.  The game is a stand-in (how long a beat takes, the seat's pace, a door to the
+    session: what the client asks of the real one), and the window's own player is off: a beat is shown as its text,
+    and the test says the window showed it (``Client.presented``), as the player does."""
+
+    PACE = 1.0                # seconds a line stays before the next: long enough to see that nothing is shown early
+
+    def setUp(self):
+        _COUNTER[0] += 1
+        settings = QSettings(os.path.join(_TMP, 'window_%d.ini' % _COUNTER[0]), QSettings.IniFormat)
+        patcher = patch.object(fx_player, 'QSettings', lambda *args: settings)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.told, self.order, self.threads, self.at, self.watches = [], [], [], [], []
+        self.ended, self.windows = [], []
+        self.window()
+
+    def tearDown(self):
+        for ui in self.windows:
+            ui.close()                      # Client_UI._shutdown_battle_environment: the client's queue is closed
+
+    def window(self, beat=None):
+        """A client and its window over a stand-in for the game (``beat``: seconds a beat takes to show): this
+        client and window from now on.  What the seat was shown an ask is told to the session (``told``); what the
+        window is shown, in order with it (``order``), on which thread (``threads``) and when (``at``); what the
+        client asks the game (``watches``)."""
+        with patch('main.client_ui._ensure_icon_dir', lambda: None), \
+                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')):
+            client = client_module.Client(1)
+            ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
+        self.windows.append(ui)
+        self.client, self.ui = client, ui
+
+        def ask_shown(seat):
+            self.told.append(seat)
+            self.order.append('told')
+        client.set_game(SimpleNamespace(beat_seconds=lambda b: None if b is None else beat,
+                                        watch=self.watches.append, session=SimpleNamespace(ask_shown=ask_shown),
+                                        log=SimpleNamespace(latency=self.PACE),
+                                        shutdown_and_join=lambda: self.ended.append(True),
+                                        players=[SimpleNamespace(name='Satoshi'), SimpleNamespace(name='BJK')]))
+        if ui.fx is not None:
+            ui.fx.set(False)                # the window's own player off: a beat is a line the window shows itself
+        show, add = client._play._show, ui.add_log
+
+        def shown(held):
+            self.threads.append(QThread.currentThread() == APP.thread())
+            self.at.append(time.perf_counter())
+            show(held)
+        client._play._show = shown
+
+        def added(message):
+            self.order.append('window')
+            add(message)
+        ui.add_log = added
+        return client, ui
+
+    def lines(self):
+        """The lines of the battle the window shows (not the status lines)."""
+        text = self.ui.log.toPlainText()
+        return [line for line in text.splitlines() if line.strip() and not line.startswith('[Status]')]
+
+    def tell(self, *messages):
+        """The battle tells the seat these messages on its own thread, as the session's does."""
+        thread = threading.Thread(target=lambda: [self.client.recv_msg(message) for message in messages])
+        thread.start()
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+
+    def feed(self, *frames):
+        """Frames of a server reach the client's socket at once, on the window's thread (``Client.read_data``)."""
+        real, self.client.socket = self.client.socket, _Socket(*frames)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):        # ``read_data`` says what it does
+                self.client.read_data()
+        finally:
+            self.client.socket = real
+
+    def until(self, condition, timeout=10.0):
+        """The window's events are turned until ``condition`` holds: False when it never does."""
+        end = time.time() + timeout
+        while time.time() < end and not condition():
+            APP.processEvents()
+            time.sleep(0.002)
+        APP.processEvents()
+        return condition()
+
+    def test_what_the_battle_tells_on_its_own_thread_is_shown_on_the_window_s_one_by_one_at_the_seat_s_pace(self):
+        client = self.client
+        self.assertIs(client.play, client._play)
+        self.tell(_line('the first line'), _line('the second line'))
+        self.assertEqual((self.lines(), client.play.waiting), ([], 2))           # not shown where it is told
+        APP.processEvents()
+        self.assertEqual((self.lines(), client.play.waiting, self.threads), (['the first line'], 1, [True]))
+        self.assertTrue(self.until(lambda: len(self.lines()) == 2))
+        self.assertEqual((self.lines(), self.threads, client.play.waiting),
+                         (['the first line', 'the second line'], [True, True], 0))
+        self.assertGreaterEqual(self.at[1] - self.at[0], self.PACE)              # the next a pace later, by a timer of the window's
+        self.assertEqual((self.told, self.watches), ([], []))                    # nothing asked, nothing asked of the game
+
+    def test_the_window_is_shown_a_copy_of_what_the_seat_was_told(self):
+        """The engine goes on as soon as it has told: the state a message carries holds lists of the engine's own."""
+        message = _line('a line')
+        self.tell(message)
+        message['state']['round'] = 99
+        message['log'] = 'changed after the telling'
+        self.assertTrue(self.until(lambda: self.lines() == ['a line']))
+        self.assertEqual((self.ui._last_state['round'], self.threads), (3, [True]))
+
+    def test_a_beat_holds_the_next_until_the_window_says_it_showed_it(self):
+        client, ui = self.window(beat=30.0)
+        self.assertIs(ui, self.ui)
+        self.tell(dict(_line('a beat as text'), beat=_beat()), _line('after the beat'))
+        APP.processEvents()
+        self.assertEqual((self.lines(), client.play.waiting), (['a beat as text'], 1))
+        self.assertEqual(client.play.on_show[0]['beat'], _beat())                # the beat as the battle sent it
+        self.assertFalse(self.until(lambda: len(self.lines()) == 2, timeout=0.3))     # 30 seconds to show: the next waits
+        client.presented()                                                       # the window's player is done with it
+        self.assertEqual((self.lines(), self.threads), (['a beat as text', 'after the beat'], [True, True]))   # at once
+
+    def test_the_animations_go_off_while_a_beat_is_shown(self):
+        client = self.window(beat=30.0)[0]
+        client.watch(True)
+        self.tell(dict(_line('a beat as text'), beat=_beat()))
+        APP.processEvents()
+        self.assertEqual(self.lines(), ['a beat as text'])
+        self.tell(_line('after'))
+        self.assertEqual((self.lines(), client.play.waiting), (['a beat as text'], 1))
+        client.watch(False)                  # the window cut the beat short and will not say it showed it
+        self.assertEqual((self.lines(), client._watching, self.watches[-1:]), (['a beat as text', 'after'], False, [None]))
+
+    def test_when_the_line_went_what_came_over_it_is_shown_before_the_window_is_dealt_with(self):
+        client = self.client
+
+        def over_the_line():
+            client._play.put('first', pace=0)
+            client._play.put('second', pace=0)
+        thread = threading.Thread(target=over_the_line)
+        thread.start()
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual((self.lines(), client.play.waiting), ([], 2))
+        client.line_went()                   # then Client_UI.onDisconnect clears the window for the battle to come
+        self.assertEqual((self.lines(), self.threads), (['Server: first', 'Server: second'], [True]))   # before it returns
+
+    def test_frames_of_a_server_wait_their_turn_and_a_line_is_shown_once_what_came_before_it_was(self):
+        """Online the server sends a step at once since batch 4j (it used to pace the lines): this window paces them."""
+        from main.player import Signal
+        client, ui = self.client, self.ui
+        self.feed(_events(1, 'the first game line'))
+        self.assertEqual((self.lines(), client.play.waiting), (['the first game line'], 0))      # nothing before it: at once
+        self.feed(_events(2, 'the second game line'), {'type': 'notice', 'text': 'a line of the server'})
+        self.assertEqual((self.lines(), client.play.waiting), (['the first game line'], 2))      # the first is on show still
+        self.assertTrue(self.until(lambda: len(self.lines()) == 3))
+        self.assertEqual(self.lines(), ['the first game line', 'the second game line', 'Server: a line of the server'])
+        self.feed({'type': 'notice', 'text': 'another'})
+        self.assertEqual((self.lines()[-1], client.play.waiting, self.threads), ('Server: another', 0, [True] * 4))
+        client.game = None                    # an ask of a server: there is no session behind this client to tell
+        self.feed({'type': 'request', 'seq': 3, 'state': _full_state(), 'request': {'kind': 'move', 'id': 1}})
+        self.assertEqual((ui.action_required, client.play.waiting, self.told), (Signal.Move, 0, []))
+
+    def test_an_ask_is_told_to_the_session_as_the_window_is_shown_it_not_before(self):
+        from main.player import Signal
+        client = self.client
+        self.tell(_line('a line before the ask'), dict(_line(''), action_required=Signal.Switch))
+        self.assertEqual((self.told, self.order, client.play.waiting), ([], [], 2))
+        APP.processEvents()
+        self.assertEqual((self.lines(), self.told, self.order), (['a line before the ask'], [], ['window']))
+        self.assertTrue(self.until(lambda: len(self.told) == 1))
+        APP.processEvents()
+        self.assertEqual((self.told, self.order, self.ui.action_required), ([1], ['window', 'told', 'window'], Signal.Switch))
+        self.assertEqual(self.lines(), ['a line before the ask'])                 # an ask brings no line
+
+    def test_a_client_without_a_window_takes_an_ask_as_shown_as_it_comes(self):
+        from main.player import Signal
+        bare = client_module.Client(0)      # the computer's seat of a battle on this machine
+        bare.set_game(self.client.game)
+        bare.recv_msg(dict(_line('a line nobody shows'), action_required=Signal.End))
+        self.assertEqual((self.told, bare.ui, bare.play.waiting), ([0], None, 0))
+
+    def test_the_window_gone_nothing_more_is_shown(self):
+        client = self.client
+        self.tell(_line('never shown'))
+        self.ui.close()                     # Client_UI._shutdown_battle_environment
+        APP.processEvents()
+        self.assertEqual((self.lines(), client.play.closed), ([], True))
+        self.assertFalse(client.play.put('never either', pace=0))
+        self.tell(_line('not this either'))
+        client.line_went()
+        APP.processEvents()
+        self.assertEqual((self.lines(), client.play.waiting), ([], 0))
+
+    def test_a_rematch_shows_nothing_of_the_battle_before(self):
+        """The battle before is stopped while it still holds two lines for the window: the same queue goes on
+        emptied -- nothing of that battle is shown after the rematch."""
+        client, made, ended, pace = self.client, [], self.ended, self.PACE
+        self.tell(_line('held by the battle before'), _line('held behind it'))
+        self.assertEqual((self.lines(), client.play.waiting), ([], 2))           # told, not shown yet
+
+        class Game(object):
+            def __init__(self, mode=None, ai_level=None):
+                made.append(self)
+                self.log = SimpleNamespace(latency=pace)
+                self.play_mode = '1p'
+
+            def set_client(self, client):
+                pass
+
+            def watch(self, clips):
+                pass
+
+            def shutdown_and_join(self):
+                ended.append('the battle before')
+        with patch.object(client_module, 'Game', Game), \
+                patch.object(client_module, 'play_local', lambda game, **given: None):
+            client.start_local_battle(rematch=True)
+        self.assertEqual((len(made), client.game is made[0]), (1, True))
+        self.assertEqual((ended, client.play is client._play), ([True], True))    # the battle before was stopped
+        self.assertEqual(client.play.waiting, 0)                                 # what it held is gone before anything is shown
+        APP.processEvents()
+        self.assertEqual((self.lines(), client.play.waiting), ([], 0))
 
 
 if __name__ == '__main__':

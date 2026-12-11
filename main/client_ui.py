@@ -340,7 +340,6 @@ def _set_pivot_badges(label, tokens):
     _set_tokens_label(label, tokens or [], snug=True)
 
 class Client_UI(QWidget):
-    add_signal = pyqtSignal(dict)
     chg_pivot_signal = pyqtSignal(bool, str)
 
     def on_surrender_clicked(self):
@@ -656,6 +655,7 @@ class Client_UI(QWidget):
         c = self.client
         if c is None:
             return
+        c.window_gone()                    # nothing more is played to this window (Client.play: session/play.py)
         try:
             if c.socket.state() == QTcpSocket.ConnectedState:
                 c.disconnect_from_server()
@@ -762,7 +762,8 @@ class Client_UI(QWidget):
         """What the client makes of a frame of the server (``main/client.py``, ``net/protocol.py``): a message of the
         game -- a dict with ``state``, ``log`` and ``action_required``, as ``Game.send_log`` and ``Game.update`` make
         them for a window on this machine -- or a line for this window (a string).  (Until the online protocol's
-        version 2 the socket's text was cut here and read back with ``eval``.)"""
+        version 2 the socket's text was cut here and read back with ``eval``.)  This is where the client's play queue
+        shows the seat a message (``Client.play``, session/play.py): one at a time, on the thread of the window."""
         self.add_log(message)
 
     def update_status(self, status):
@@ -1062,7 +1063,6 @@ class Client_UI(QWidget):
         self.pkm_switch[4].clicked.connect(lambda: self.send_action(ActionType.Switch, 4))
         self.pkm_switch[5].clicked.connect(lambda: self.send_action(ActionType.Switch, 5))
 
-        self.add_signal.connect(lambda x: self.add_log(x))
         self.chg_pivot_signal.connect(lambda x, y: self.change_movie(x, y))
 
         self._hp_anim_my = None
@@ -1527,10 +1527,6 @@ class Client_UI(QWidget):
         p.end()
         pMap = temp  # 获得有透明度的图片
         return pMap
-
-    # called by Log class, send log to gui display
-    def send_log(self, msg):
-        self.add_signal.emit(msg)
 
     def _append_battle_log_line(self, log):
         m = _BATTLE_LOG_ROUND_LINE.match(log)
