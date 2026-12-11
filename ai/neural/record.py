@@ -55,11 +55,15 @@ SWITCH = 12
 
 # ---------------------------------------------------------------- the players
 def build_seat(spec, seed, samples=None):
-    """A ``Player`` for a spec: what ``ai.arena.load_player`` reads, or ``net:<checkpoint>``
-    for a neural player (``ai.neural.player.NetPlayer``)."""
+    """A ``Player`` for a spec: what ``ai.arena.load_player`` reads, ``net:<checkpoint>`` for a neural player
+    (``ai.neural.player.NetPlayer``), or ``shadow:<checkpoint>`` for a neural player with the strategy AI
+    watching it (``ai.neural.shadow``)."""
     if spec.startswith('net:'):
         from ai.neural.player import NetPlayer
         return NetPlayer.load(spec[len('net:'):], seed)
+    if spec.startswith('shadow:'):
+        from ai.neural.shadow import ShadowedPlayer
+        return ShadowedPlayer.load(spec[len('shadow:'):], seed, samples)
     from ai.arena import load_player
     return load_player(spec, seed, samples=samples)
 
