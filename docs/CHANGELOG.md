@@ -8,14 +8,14 @@
 
 ## 2026-12-12
 
-### #104 — Stage 5, batch 5b (1/2): the field states declared in five tables that Env reads
+### #104 — Stage 5, batch 5b (1/3): the field states declared in five tables that Env reads
 
-**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第一个 PR。** 场地能有的每一样状态在 `engine/rules/field.py` 里各是一行声明——四种天气、四种地形、八种伪天气、十五种场地条件、四种位置条件（三种是招式设的，`heal` 是变化招式的 Z 效果写的），共 35 行——`Env` 设它、数它、清它的时候读表，不再自己拿着这些事实。行为没有变。读场地状态的规则还写在原来的地方，那是这一批的第二个 PR。方案在 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（5b 一节记着和方案不一样的地方，第 10 节记着这一批的经过）。
+**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第一个 PR。** 场地能有的每一样状态在 `engine/rules/field.py` 里各是一行声明——四种天气、四种地形、八种伪天气、十五种场地条件、四种位置条件（三种是招式设的，`heal` 是变化招式的 Z 效果写的），共 35 行——`Env` 设它、数它、清它的时候读表，不再自己拿着这些事实。行为没有变。读场地状态的规则还写在原来的地方，那是这一批的第二、第三个 PR。方案在 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（5b 一节记着和方案不一样的地方，第 10 节记着这一批的经过）。
 
 - **为什么。** 5a 放的是骨架（登记表、规则语料、清单）。要搬的第一类规则是读场地状态的；搬之前先回答“场地能有哪些状态、每一样今天怎么存、多久、谁延长它、在哪里数、哪些规则读它”，写成数据。以后“这一样今天归错了类”的时长问题（第 8、28–32 条这些）是改声明里的一行，不再是散在 `Env` 几个方法里的比较。
 - **一行说什么。** `FieldState`：`key`（存成的键）、`name`（设它的招式的名字，照招式表）、`turns`（几回合）、`longer`（哪种道具延长到几回合）、`layers`（能铺几层）、`needs`（要什么天气）、`again`（再设一次是关掉还是失败）、`counted`（`Env` 的哪个方法数它）、`initial`（没设时场地里是什么）、`keeps`（设上之后场地里存什么）、`read_by`（规则代码里读它的函数）。`CLEARED` 说 Rapid Spin 和 Defog 各从哪一侧拿走哪几样，按告诉的次序。
 - **`Env` 读表的八处。** `reset`、`set_weather`、`set_terrain`、`set_pseudo_weather`、`add_sidecond`、`add_slotcond`、`step`（数场地条件的那一段）、`clear_field`。四块石头和 Terrain Extender、Light Clay、Spikes 三层和 Toxic Spikes 两层、Aurora Veil 要冰雹、房间再设一次关掉，都是表里的一行；回合数、事件和次序都是 `master` 上的。
-- **只是声明、`Env` 还不读的。** 天气、地形、伪天气三张表的 `counted`（`Env.step` 照旧按名字数它们的回合，Wish 那一段也是）；`read_by`（56 条，`52cf2af` 上规则代码里读它的函数，给第二个 PR 当工作清单，也是一条守卫：清单工具在规则代码里找到的每一处读场地状态的，都有行点名）。两处清单看不到、也不算读者：Sand Force 在 `damage` 里问的是 `env.weather == Weather.Sandstorm`，右边是数，永远不成立（第 54 条）；治疗类招式在太阳之外的天气里回四分之一，走的是没有名字的 `elif env.weather`。
+- **只是声明、`Env` 还不读的。** 天气、地形、伪天气三张表的 `counted`（`Env.step` 照旧按名字数它们的回合，Wish 那一段也是）；`read_by`（56 条，`52cf2af` 上规则代码里读它的函数，给第二、第三个 PR 当工作清单，也是一条守卫：清单工具在规则代码里找到的每一处读场地状态的，都有行点名）。两处清单看不到、也不算读者：Sand Force 在 `damage` 里问的是 `env.weather == Weather.Sandstorm`，右边是数，永远不成立（第 54 条）；治疗类招式在太阳之外的天气里回四分之一，走的是没有名字的 `elif env.weather`。
 - **用例。** `tests/test_rules_field.py`，35 条。29 条特征测试——天气 6、地形 4、伪天气 5、一步之内告诉日志的次序 1、场地条件 10、位置条件 3、场地保存的键和次序 1——每一种状态设上、到时、被顶掉、在对的一侧和错的一侧，验留下来的状态和告诉日志的事件；它们是在 `Env` 读表之前写的，先在 `52cf2af` 上通过。6 条把表对着招式表和代码核：每一样状态是某张表的一行；招式表说设的就是表里的键，名字和招式表的一样；行的次序是场地保存和告诉的次序；一行说的时长；一行点名的读者在、读它的键；没人读的正好是那八样。`tests/test_rules_registry.py` 多一条（规则层的文件里只有场地状态的表被导入，导入它的只有 `env.py`），共 26 条。
 - **变异检查 47 处**（26 处改表、21 处改 `Env`），每处都有为它点名的用例失败，做完文件按哈希还回。
 - **待修清单第 199 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)）：Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果——公告了、数着回合，没有规则读它。回代码核过、对照过 Showdown 的数据（读文本）、照条目里的命令跑过，一条也没有修。
