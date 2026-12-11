@@ -1,0 +1,495 @@
+# 阶段 5 的方案：数据驱动的规则层
+
+> 状态：方案。2026-12-11 只调研、只规划，还没有落成代码；第一批 5a 等这份方案合入之后开。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），到阶段 4 的 4j 都逐局对得上，在 `2475423` 上还没有重新核过——5a 的第一件事（第 5 节）  ·  更新：2026-12-11
+> 等用户决定：1.2 节里我替用户定的几件默认做法；崩溃类的九条（第 1、3、19–23、26、174 条）要不要在录新基线之前先修（第 4 节末“规则修复 PR”一小节）；这一阶段先关哪些规则问题——待修清单是记录，不是执行队列。
+
+[`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
+
+## 1. 结论
+
+### 1.1 做什么，提案和验收已经定的
+
+把规则从“写在几个大文件里的按名字比较”改成“登记在表里的处理函数”，对局的过程和结果不变；然后用这些处理函数一条一条关掉待修清单里的规则问题。
+
+提案第 4.4 节给这一阶段定了四层和三样公共的东西。这份方案把它们落成可以验的批次，没有另起炉灶：
+
+| 提案里的 | 落成什么 |
+|---|---|
+| ① 数据里的一行 | `data/dex.py`：第七世代的只读视图；招式表 69 个字段、图鉴 38 个字段各写明引擎今天怎么对待它（读了、是文案、有意不看、没接） |
+| ② 通用效果 | `engine/effects/`：附加异常、附加回合内状态、能力等级、固定伤害、连续攻击、反伤、吸取、回复、守住类、换人、场地状态，各写一次 |
+| ③ 具名处理函数 | `engine/rules/moves.py`：`@move("…")`，一个函数只管一招 |
+| ④ 钩子 | `engine/hooks.py` 的登记表；特性、道具、场地状态、回合内状态都是挂在钩子点上的处理函数 |
+| 统一的时长 | `engine/rules/volatiles.py`、`engine/rules/field.py`：每一样带时间的东西写明今天在哪个边界递减、到期做什么 |
+| 数值集中 | `data/rules/gen7.py`：先收引擎今天用的常数；第七世代的数作为规则修复换进去（第 47–50 条） |
+| 三项自检 | 导入时的两项检查，加一份程序生成的覆盖报告（3.7 节） |
+
+提案和验收已经替这一阶段定了下面这些，方案照办：
+
+| 事 | 定的 | 意味着 |
+|---|---|---|
+| 次序 | 场地状态 → 异常和回合内状态 → 特性 → 道具 → 变化招式 → 攻击招式 | 前面加一批护栏（5a），后面加一批收口（5h）；第 4 节 |
+| 结构和规则修复分开 | 每一类先只搬结构，语料逐局不变、差异白名单是空的；规则的改动各开自己的 PR | 待修清单里的条目在结构 PR 里一条也不关，连已知的错也原样搬过去；第 4 节末“规则修复 PR”一小节 |
+| 旧引擎的行为是基线 | 旧引擎的行为不等于官方的规则 | Morning Sun 不回血、重力之下地面系招式打不到人（第 179、176 条），搬过去还是这样 |
+| 级别 | 每一批都是 L3（验收第 3 节：“引擎规则的大面积调整”） | 动手前写下验收口径；基线在改代码之前录好；重构之前先给要动的行为写特征测试；语料加大，比 AI 的决策和评分；冒烟 1、2、3；关键的修复做变异检查 |
+| 基线不覆盖 | 合法的行为变更之后另录一份带来源信息的新基线 | 规则修复 PR 合入后录 `stage5/` 的那一份；`07a424a` 的那一份留着 |
+| AI 跟着规则校准 | 引擎的行为一改，`ai/smart_ai`、`ai/genius_ai` 的假设、文档和测试同步改 | 每个规则修复 PR 的一部分，不另开 |
+| 不能让预置队伍突然加载不了 | 自检在兼容阶段只报告，不拒绝 | 严格模式不在这一阶段里开 |
+
+### 1.2 我替用户定的默认做法
+
+提案和验收没有替下面这些定做法，我先定了一个；都可以推翻，推翻了只改对应的那一批。
+
+| 事 | 默认 | 为什么 |
+|---|---|---|
+| 新旧两套要不要并存 | 不并存，不加上开关：登记表就地替掉按名字的比较 | 两套并存要维护一倍，语料又只能守住实际走的那一套；提案也没有要过渡期 |
+| 状态怎么存 | 不变：`Pokemon`、`Env` 还是今天的属性和字典 | 提案 6.1 节把 `Env`、`vstatus`、`ability` 这些写成“重写”，但那是表示法：改了要动复制的形状、观察和 AI 的模拟，带不来一条规则的收益。留到有需要时另案（第 8 节） |
+| 钩子点的粒度 | 今天在哪里按名字比较，哪里就是一个钩子点；一处比较里并列的几个名字算一个点 | 行为不变最容易被证明：骨架留在原处，只把分支里的内容搬进处理函数 |
+| 登记用什么做键 | 处理函数按编号登记（`@ability("sturdy")`），登记表按数据里的名字索引 | 引擎处处比的是 `name`（`Freeze-Dry` 带连字符）；查询时少一次换算 |
+| 性能的门槛 | 每一批前后各测 `tools/equivalence.py bench`；回合数每秒、Smart 和 Genius 每步决策的中位数变慢超过三次测量自身的波动就先定位；整个阶段累计不超过 10% | 提案第 7 节只说“同条件对照、不能只凭一次计时”，没有给数 |
+| 新代码放哪 | `engine/hooks.py`、`engine/effects/`、`engine/rules/`、`data/dex.py`、`data/abilities.py`、`data/items.py`、`data/rules/gen7.py` | `engine/effects/` 和 `data/` 下的四个文件是提案 3.1、6.1 节点名的；`engine/hooks.py` 和 `engine/rules/` 是我起的名 |
+| 特性、道具的名字表 | 从 `@pkmn/sim` 0.11.0 的数据生成一次（编号、名字、引入的世代），生成脚本留在 `tools/` | 提案要“名字和世代”；仓库里的图鉴只有特性名，道具连表都没有。来源和现有的 `data/moves.py` 是同一个 |
+
+### 1.3 分九批
+
+第 4 节把这一阶段分成九批：5a 护栏，5b 场地状态，5c 异常和回合内状态，5d 特性（七个 PR 上下），5e 道具，5f 变化招式，5g 攻击招式，5h 收口，再加规则修复 PR。纯结构的批次白名单是空的；规则修复 PR 事先写下允许哪些不同。每交付一批，在第 10 节记一行。
+
+### 1.4 代价
+
+- 规则代码今天约四千一百行（第 2 节的八个文件），绝大部分原样搬进处理函数，行数不减；新增的是登记表、自检、覆盖报告的工具、规则语料和每个处理函数的场景测试，估计两千行上下。
+- 每一批都是 L3：一轮验收要跑全套（1747 个用例，10 分钟上下）、23 次语料比对和五个冒烟；5a 之后再加规则语料的比对和变异检查，以实施时量到的为准。
+- 规则修复 PR 比结构 PR 贵：每一个都要声明差异、重录基线、校准 AI，还要改钉着旧行为的用例（2.9 节）。
+
+行数和用时以实施时为准。
+
+## 2. 今天的代码（`2475423`）
+
+这一节是五个读代码的助手通读之后的结论，数字都对着代码核过；标了“读代码”的是只读了没有跑的。
+
+### 2.1 规则写在哪几个文件里
+
+| 文件 | 行数 | 里头最大的几块 |
+|---|---:|---|
+| `main/utils.py` | 1,216 | 一招从出手到结算：`resolve_move` 265 行（303–567）、`effect_move` 432 行（658–1089）、`switch_on` 110 行（140–249）、`check_useful` 66 行（1094–1159）、`move_hits` 50 行（569–618） |
+| `engine/mon.py` | 993 | 作用于一只宝可梦的规则：`end_turn` 163 行（628–790）、`damage` 125 行（501–625）、`add_vstate` 99 行（280–378）、`switch` 80 行（870–949）、`boost` 76 行（423–498）、`add_status` 60 行（218–277）、`reset` 57 行（811–867） |
+| `engine/queries.py` | 765 | 纯查询：`damage` 221 行（377–597）、`power` 70 行（265–334）、`stat_values` 69 行（107–175）、`turned_away` 57 行（630–686）、`accuracy` 31 行（689–719） |
+| `engine/legality.py` | 166 | 下一回合的限制，纯查询：`move_limits`、`can_act`、`can_choose`、`switch_limit`、`legal` |
+| `main/env.py` | 238 | 场地：`reset`（49–91）、`set_weather`、`set_terrain`、`add_sidecond`、`add_slotcond`、`step`（171–212） |
+| `main/pokemon.py` | 273 | 一只宝可梦的状态：`__init__` 197 行（读图鉴、算能力值、PP、Z 掩码）；`vstatus` 的 59 个键在 196 行 |
+| `lib/const.py`、`lib/functions.py` | 316、177 | 15 张名单、相性表、`imm_ground`、`imm_poison` |
+
+### 2.2 按名字比较的地方
+
+`tools` 里还没有这份清单；这一轮用脚本从语法树里数了一遍（清单本身不进仓库，5a 会把它做成工具）。它按“被比较的那个属性”分类，数的是行，漏了比局部变量的那些（读代码的助手估计漏 25 行上下、错分 2 行），只能当量级看：
+
+| 比的是什么 | 行 | 不同的名字 | 主要在哪 |
+|---|---:|---:|---|
+| 特性 | 169 | 165（其中 `'trace'` 是个标志，不是特性） | `engine/mon.py` 60、`main/utils.py` 55、`engine/queries.py` 47、`engine/legality.py` 3、`lib/functions.py` 2 |
+| 道具 | 34 | 33（其中混着招式名 `Pursuit` 和字段名 `is_z_move`） | `main/utils.py` 13、`engine/mon.py` 12、`engine/queries.py` 3 |
+| 招式 | 98 | 109 | `main/utils.py` 74 |
+| 天气、场地 | 37、13 | 16、4 | `engine/queries.py`、`engine/mon.py`、`main/env.py`、`main/utils.py` |
+| 异常、回合内状态 | 35 | 68 | `engine/mon.py` 22 |
+| 属性相性 | 64 | 36 | `engine/queries.py` 50 |
+
+### 2.3 一招是怎么结算的（`main/utils.py`）
+
+次序在这里是行为的一部分，搬到哪儿都照这个次序：
+
+1. **先把这一回合用掉**（305–307），然后才是畏缩、睡眠、冰冻、麻痹、混乱、Taunt。这七处“不能行动”都排在 `used_move = True` 和扣 PP（378–384）之前：麻痹了的宝可梦不扣 PP，`used_move` 还是 False（Revenge 和 Payback 读它）。
+2. **每个检查走到才抽随机数**：解冻（347）在麻痹（356）之前，麻痹在混乱（362）之前。
+3. **打中之前**：改属性并深拷贝招式（389–435）→ 公告“用了”→ Burn Up、Damp → Stance Change → Protean → `last_move`、`metronome` → Z 效果 → Magic Bounce（此后 `target` 变成使用者）→ Crafty Shield → Psychic Terrain、Quick Guard → 按名字写的失败检查 → `selfdestruct: always` → 重算能力值（560–561）。
+4. **每一段**：段数（`[2, 5]` 的抽一次，678）→ 每段抽要害、抽乱数、`damage`，然后接触类特性按源码次序（Mummy、Iron Barbs、Rocky Helmet、Aftermath、Gooey、Cute Charm、Poison Point、Flame Body、Static、Effect Spore、Poison Touch）→ 对方倒下就停（772）→ 附加效果逐个抽 → Stench → Tri Attack → 吸取 → 反伤 → Life Orb → 锁定 → Rapid Spin → Shell Bell → 打中之后强迫换人的道具和招式，次序是 Eject Button、Red Card、U-turn、Dragon Tail（627–655）。
+5. **变化招式把每个通用字段走一遍，再把每个按名字写的分支走一遍**（896–1089），互相不是 `elif`：Defog 先降能力再清场。
+
+### 2.4 查询读的是留下的状态
+
+`engine/queries.py` 的函数是纯函数，但它们读的不是当场算出来的状态：
+
+- 攻防、命中、闪避、速度读的是上一次 `calc_stat` 留在宝可梦上的值；那一回调和查询之间的一次升降，查询看不见。一段多段攻击的每一段用的都是 560–561 那一次重算的值。
+- `item_in_force` 读自己上一次的答案（留在宝可梦上的 `item`）。Unnerve 在场时，带树果的宝可梦每 `calc_stat` 一次，道具在不在生效就翻一次（第 108 条）；`calc_stat` 一招里跑四到六次，每个电脑座位 `set_team` 时也跑。多调一次、少调一次，带 Unnerve 和树果的对局（预置队伍 4 套）就变。
+- Mold Breaker 的那一下，`target.ability` 被置成 `None`，直到 `AbilityBack` 那一帧才还原；中间流程停下来等答案的时候、在那里做的副本里，它都是 `None`。U-turn、Red Card、Pursuit 自己先还原。
+
+### 2.5 `damage`、`end_turn` 和换人内部的次序（`engine/mon.py`）
+
+- **`damage`（501–625）**：活着没有 → Magic Guard（只管间接伤害）→ 算数 → 隐形岩的属性倍数、Heatproof（只管间接伤害）→ 替身 → Disguise → 致命不致命 → Focus Sash、Endure（只在致命时；Sturdy 不在，第 52 条）→ 活下来才有：Air Balloon、Illusion、Color Change、Weak Armor、Sitrus Berry、几种树果 → Emergency Exit 的记号 → Rage。倒下那一段（547–567）：先 Destiny Bond（使用者跟着倒下），然后才轮到 Battle Bond、Moxie、Beast Boost（第 185 条）。交回的数当数字用：−1 是替身挡了，False 是没扣，0 是倒下了。
+- **`end_turn`（628–790）**：先回复后伤害：标志、守住计数、Leftovers → Poison Heal → Shed Skin → Grassy Terrain → Black Sludge → Nightmare → 剧毒、中毒、灼伤 → 睡眠 → Solar Power、Dry Skin、Rain Dish、Ice Body → 天气伤害 → Hydration → Leech Seed → 束缚 → 蓄力 → Speed Boost → Moody → Toxic Orb、Flame Orb → 17 个按回合计的状态各减一 → Uproar → Harvest。两只宝可梦的 `end_turn` 按座位交答案的先后跑（`engine/turn.py:936–937`），回合末所有的随机数都跟着这个次序。
+- **`add_status`（218–277）**：十一种拒绝各有次序、各有说法，然后才真加上、抽睡眠的回合数、Synchronize、Lum Berry。**`boost`（423–498）**：White Herb 先于所有特性问。
+- **`switch`（870–949）**：先 `reset` 旧的，位置条件治疗新的，它的标志、能力值，然后才是入场的钉子。
+
+### 2.6 随机数：一回合里的抽取顺序
+
+引擎从 `Env.rng` 取数；一步早、一步晚，这一局后面所有的数都挪位。读代码数出来的次序：
+
+| 在哪 | 抽什么 |
+|---|---|
+| `check_prior`（`main/utils.py:36`） | 同速时的硬币，一回合两次（换人的次序一次、出招的次序一次），不管最后用不用得上 |
+| `resolve_move` 334、347、356、362 | 睡梦的招式、解冻、麻痹、混乱 |
+| `add_status`（`engine/mon.py:262`） | 睡眠的回合数，`randint(1, 3)` |
+| `add_vstate`（323、338、348） | 混乱、守住类（成功失败都抽）、束缚 |
+| `check_useful`（`main/utils.py:1159`） | 命中，多段攻击每段一次 |
+| `calc_dmg`（1190、1201） | 要害（几率是 0 也抽）、乱数；每段两个 |
+| `effect_move`（678、719–751、803、817、827、857） | 段数、会抽的接触特性、每个附加效果一次（几率 100 也抽）、Stench、Tri Attack、Outrage 的结束 |
+| `end_turn`（652、751、785） | Shed Skin（有没有异常都抽）、Moody、Harvest |
+
+伤害公式里其余的倍数是**一个浮点数按源码次序连乘**、只在最后截断一次（`engine/queries.py:411–594`、230）：钩子换了相乘的次序，末位会变。
+
+### 2.7 看着像检查、其实在改状态
+
+`check_useful`（写 `charge`、`off_field`、守住的状态，下毒、扣血、升降）、`check_prior`（抽、打印）、`check_switch`（换人、公告胜负、调 `switch_on`）、`calc_dmg`（公告、抽两次、用掉道具）、`_turned_away`（治疗、升降、写 Flash Fire 的标记）、`to_faint`（用掉 Focus Sash）、`emit`（公告了的特性和谁输了是引擎在这里做的）、`Pokemon.calc_stat`（覆盖 `ability`、`item`、七项能力和体重）。把“问”和“做”分开是阶段 2 的事，这一阶段不往前推：处理函数照旧是“做”的那一类，查询侧的钩子才必须是只读的。
+
+### 2.8 数据表和名单
+
+- **招式表**（`data/moves.py`）：860 行、69 个字段；117 行是第八世代以后的，52 行是极巨招式；物理 378、特殊 227、变化 255。带声明式字段的行不多：`status` 15、`boosts` 68、`secondary` 不是空的 170、`drain` 11、`recoil` 11、`heal` 7、`selfSwitch` 6、`forceSwitch` 4、`slotCondition` 3、`sideCondition` 15、`weather` 4、`terrain` 4、`multihit` 27、`critRatio` 22、`stallingMove` 9、`isZ` 35。引擎今天读了其中一部分（`boosts`、`status`、`volatileStatus`、`secondary`、`self`、`drain`、`recoil`、`multihit`、`selfdestruct`、`heal`、天气场地那五样、Z 效果），`selfSwitch`、`forceSwitch`、`ignoreDefensive`、`critRatio` 一个都没读；`flinch`、`charges`、`zMovePower`、`zMoveEffect` 不是行的字段（在 `secondary`、`flags`、`zMove` 里面）。255 个变化招式里 79 个一行声明式字段都没有。
+- **图鉴**（`data/pokedex.py`）：1,240 项、38 个字段；`abilities` 按槽位列出，共 271 个特性名。
+- **道具没有表**：一条道具的规则只在代码比较它的名字的地方，或者经 `lib/const.py` 的名单（`z_crystals` 18、`mega_stones` 47、`plates` 17、`memories` 17、`hp_berry` 5、`stat_berry` 5、`attr_berry` 17、`nature_gift` 67）和 `engine/legality.py:46` 的 `CHOICE_ITEMS`。`sound_move`（31）、`pulse_move`（6）、`recoil_move`（10）、`biting_move`（10）四张名单没有文件读。
+- **名单里的错名**：`protect_moves` 里是 `Spike Shield`（第 125 条）；`vstatus_turn`（17 个名字，`lib/const.py:74`）是第 6、8、29、31、35、86、138 条说的那张手写的表。
+- **场地**：天气四个名字（`sunnyday`、`RainDance`、`Sandstorm`、`hail`，大小写不一）、场地四个、伪天气八个、每一方的场地条件十五个、位置条件四个键（其中 `heal` 是内部用的），和招式表里的 `weather`、`terrain`、`pseudoWeather`、`sideCondition`、`slotCondition` 对得上。
+- **回合内状态**：59 个键。17 个每回合末减一（`engine/mon.py:767–769`），`uproar`、`substitute` 自己计数，其余 40 个一直留到退场。其中三十多个在对局里不起作用：读代码的助手数出 34 个（31 个除了清场以外没人读，`attract`、`torment`、`healblock` 三个只有 `add_vstate` 自己的名单读），按文本数 `vstatus['键']` 则有 38 个键在初始化的表以外一处也不出现——差的几处在写法上，动手时用语法树逐个核。
+
+### 2.9 守着这些的测试、语料和工具
+
+- **测试**：71 个模块里 1747 个用例（unittest 装载时数的；文件里写着的测试方法是 1739 个，另 8 个是导入时生成的）。引擎自己的 18 个 `tests/test_engine_*.py` 共 364 个，加 `tests/test_information_boundary.py` 17 个；经驱动打真对局的五百多个（`test_equivalence` 71、`test_smart_ai` 61、`test_genius_ai` 37、`test_rl_env` 22 等；分类是读代码的助手做的）。
+- **逐分支的对照**：`tests/test_engine_queries.py` 留着 `calc_stat`、`check_prior`、`check_useful`、`calc_dmg` 原来的写法，在同一局的两份副本上新旧对照，是今天规则的主护栏；`tests/test_engine_legal.py` 留着 `_was_finish_turn`。查询只读这件事由语法树白名单守着，一个文件一份（`engine/queries.py`、`engine/legality.py`）：新的钩子模块今天不在它们的视野里。
+- **显式的文件名单**：`tests/test_engine_rng.py:45`、`tests/test_engine_turn.py:79`、`tests/test_engine_report.py:52` 各有一份引擎文件的名单，新模块要加进去。`engine/turn.py:373–411` 的形状表列着一只宝可梦、一个座位、场地各自持有什么：新加属性不加进去，`tests/test_engine_turn.py` 就失败；`ai/smart_ai/sim.py` 的 `light_copy` 按名单复制容器，名单外的容器和假设世界共用。
+- **钉着未修问题的用例**（规则修复时要跟着改，结构 PR 不能碰；位置是读代码的助手记的）：第 51、109、110 条在 `tests/test_engine_legal.py`；第 40 条在 `tests/test_engine_queries.py`；第 24、41、105、124 条在 `tests/test_engine_turn.py`；第 10、11 条在 `tests/test_smart_ai.py`；第 3、21 条在 `tests/test_views.py`。
+- **冻结的夹具**：`tests/equivalence_threaded_game.json.gz` 是线程版留下的那一局，`tests/test_session.py` 拿会话对它比。规则修复改了那一局里的某一步，夹具要跟着换并说明原因。
+- **语料**（仓库外，`~/workspace/pbe_equivalence/`）：`20261208_master_07a424a/stage4/` 的 15 份文件 114 MB——引擎 4 份（Random 和 Alpha 各 2,000 局、Beta 200 局、固定场景 14 局）、竞技场 3 份、策略 AI 8 份（smart、genius 和六种性格、smart 对 genius）；`20261210_master_8505f45/stage4/` 是两个界面的 dump。`tools/equivalence.py` 的 `verify` 逐局比到第一个不同的字段，`--known` 接规则修复事先声明的差异。
+- **覆盖不到的**：引擎语料是 Random、Alpha、Beta 打出来的。预置队伍里只在一套里的特性和招式，未必上得了场、未必碰得到发动它的局面。
+
+### 2.10 通读时发现的规则问题
+
+读规则代码的时候见到二十个问题，回代码核过、照命令跑过，记成了待修清单的第 174–193 条（一条崩溃、十七条规则错误、一条接口、一条文档）。它们不在这一轮的范围里，一条也没有修。其中几条直接关系到这一阶段怎么搬：第 174 条（加速在替身后面崩，调用处把特性的名字当成宝可梦传了）、第 176、177 条（接地判定）、第 185 条（倒下之后特性还“发动”）、第 186 条（十二个特性没有任何规则）、第 187 条（三个招式名和数据对不上）、第 192 条（设了时长却没人减）。
+
+## 3. 设计
+
+### 3.1 四层怎么分工
+
+一条规则落在哪一层，看数据表能不能表达，次序照提案 4.4 节：先是数据里的一行，数据表达不了的交给通用效果，通用效果覆盖不了的写具名处理函数；特性、道具、场地状态、回合内状态一律写成挂在钩子点上的处理函数。这一阶段加一条规矩：**搬过去的时候不换层**。今天写在 `effect_move` 里按名字分支的招式，5f、5g 之前一动不动；到了 5f、5g，它能不能由数据里的字段加通用效果表达，对着今天的实际行为逐招判断，换层而行为不变了的才算搬成了（第 46 条的 Sacred Sword 那种“数据里早有、引擎没读”的，是规则修复，不在这时做）。
+
+### 3.2 登记：`engine/hooks.py`
+
+```python
+# engine/rules/abilities.py（示意）
+@ability("speedboost")
+def speed_boost_end_of_turn(pkm, env, players, ctx):
+    """加速：自己的回合末速度升一级。"""
+    ctx.emit_ability(pkm)
+    ctx.boost(pkm, 'spe', 1)
+
+# engine/hooks.py（示意）
+ABILITY_HOOKS = {}        # 钩子点名 -> {特性的名字: 处理函数}
+
+def ability(name_id):
+    """登记一个特性的处理函数：名字必须在 data/abilities.py 里，钩子点在声明里。"""
+    ...
+
+def ask(point, pkm, **given):
+    """在一个钩子点上问一只宝可梦的特性：没有登记、或者它的特性此刻不算数，就答 None。"""
+    handler = ABILITY_HOOKS[point].get(pkm.ability)
+    return None if handler is None else handler(pkm, **given)
+```
+
+- 登记按编号（提案的写法），登记表按数据里的名字索引：`@ability("speedboost")` 在导入时查 `data/abilities.py`，拿不到名字就报错——这是三项自检的第一项。
+- 道具、场地状态、回合内状态、具名招式各有一张表，同一个装饰器的写法：`@item("focussash")`、`@field("sunnyday")`、`@volatile("taunt")`、`@move("sleeptalk")`。
+- 处理函数只拿到它那一点上手边就有的东西（今天的代码在那里有什么）：日志、这只宝可梦、场地、两个座位，加上那一点自己给的（招式、对方、这一击的伤害）。查询侧的处理函数没有日志、没有随机数、不改任何东西。
+- “此刻算不算数”：结算侧的处理函数读 `pkm.ability`、`pkm.item`，查询侧的经 `ability_in_force`、`item_in_force`（今天就在 `engine/queries.py` 里）——各自和今天那一段代码读的是同一个值。Mold Breaker 把 `target.ability` 置成 `None`、Gastro Acid 把 `current_ability` 置成 `None`，登记表自然就查不到，不需要另写开关。
+
+### 3.3 钩子点：今天在哪里比较
+
+提案列了十三个钩子点作起点，“有实际的使用方才开”。照清单（2.2 节）数，今天的代码在 23 处按特性或道具的名字比较，落在下面这些点上。表里的数字是清单数出来的比较的处数；“查询侧”是只读的，“结算侧”改状态。
+
+| 钩子点 | 侧 | 今天在哪里问 | 今天在那里比较的 |
+|---|---|---|---|
+| 上场 | 结算 | `Utils.switch_on`（`main/utils.py:140–249`） | 特性 18 处（Imposter、Trace、Download、Intimidate、Drizzle、Drought、Snow Warning、Sand Stream、Electric Surge、Grassy Surge、Misty Surge、Psychic Surge、Anticipation、Frisk、Mold Breaker、Pressure、Unnerve、Cloud Nine 和 Air Lock、Fairy Aura 和 Dark Aura）；道具 6 处（四种种子、Adrenaline Orb、Air Balloon 的公告） |
+| 下场 | 结算 | `reset`（`engine/mon.py:811–867`）、`switch`（870–949） | Natural Cure、Regenerator、Cloud Nine 和 Air Lock、Illusion |
+| 入场的钉子 | 结算 | `switch`（927–954） | Magic Guard |
+| 行动前 | 结算 | `Utils.resolve_move`（303–567）的前半 | Inner Focus、Steadfast、Pressure、Mold Breaker 一类、Unaware、六个改属性的（Aerilate 到 Normalize、Liquid Voice）、Damp、Stance Change、Protean、Magic Bounce；讲究系列（道具）；回合内状态自己的“不能行动、不能出这招”（2.8 节的 17 个） |
+| 能力值 | 查询 | `engine/queries.py` 的 `stat_values`（107–175） | 清单没数到（那里比的是局部变量）：动手时逐行核 |
+| 威力、伤害 | 查询 | `power`（265–334）、`damage`（377–597） | 攻击方 22 个（Adaptability 到 Water Bubble）、防守方 10 个（Fluffy、Thick Fat、Water Bubble、Dry Skin、Heatproof、Prism Armor、Filter、Solid Rock、Shadow Shield、Multiscale）、Infiltrator；场地那一段 542–560 |
+| 要害 | 查询、结算 | `crit_chance`（337–355）、`Utils.calc_dmg`（`main/utils.py:1191`） | Super Luck、Merciless、Sniper；Scope Lens、Razor Claw；Shell Armor、Battle Armor |
+| 命中 | 查询 | `accuracy`（689–719） | Victory Star、Compound Eyes、Wonder Skin、Hustle；Wide Lens、Zoom Lens |
+| 优先度 | 查询 | `priority`（735–745） | Prankster、Triage、Gale Wings |
+| 能否打到 | 查询 | `turned_away`（630–686）、`lib/functions.py` 的 `imm_ground`、`imm_poison`、`Utils.check_useful`（1094–1159） | Bulletproof、Soundproof、Scrappy、Wonder Guard，加两张名单 `TURNED_AWAY_BY`、`WHAT_IT_DOES`；Levitate、Immunity |
+| 道具在不在生效 | 查询 | `item_in_force`（73–81） | Klutz、Unnerve |
+| 受伤、将要倒下 | 结算 | `damage`（`engine/mon.py:501–625`）、`to_faint` | Magic Guard、Heatproof、Infiltrator、Disguise；Focus Sash |
+| 受伤之后 | 结算 | `damage`（575–612） | Illusion、Color Change、Weak Armor、Gluttony、Emergency Exit；Air Balloon、Sitrus Berry、几种树果 |
+| 造成伤害后 | 结算 | `damage`（547–567） | Battle Bond、Moxie、Beast Boost、Soul-Heart |
+| 附加异常前 | 结算 | `add_status`（218–277） | Flower Veil、Leaf Guard、Insomnia 一类、Water Bubble 一类、Immunity、Magma Armor、Limber、Synchronize；Lum Berry |
+| 附加回合内状态之前 | 结算 | `add_vstate`（280–378） | Oblivious、Own Tempo；Mental Herb |
+| 回复 | 结算 | `heal`（389–412） | Liquid Ooze；Big Root |
+| 被降能力前、能力变化后 | 结算 | `boost`（423–498） | Contrary、Simple、Flower Veil、White Smoke 一类、Mirror Armor、Keen Eye、Hyper Cutter、Big Pecks、Competitive、Defiant；White Herb |
+| 招式效果里 | 结算 | `effect_move`（`main/utils.py:658–1089`） | Skill Link、Mummy、Iron Barbs 一类、Aftermath、Gooey、Cute Charm、Poison Point、Flame Body、Static、Effect Spore、Poison Touch、Magician 一类、Sheer Force、Shield Dust、Serene Grace、Stench、Rock Head；Rocky Helmet、Life Orb、Shell Bell |
+| 回合末 | 结算 | `end_turn`（`engine/mon.py:628–790`） | 11 个特性（Poison Heal、Shed Skin、Solar Power、Dry Skin、Rain Dish、Ice Body、Overcoat、Hydration、Speed Boost、Moody、Harvest）；道具 5 个（Leftovers、Black Sludge、Safety Goggles、Toxic Orb、Flame Orb） |
+| 能否换人、能否行动 | 查询 | `engine/legality.py`（83–103）、`can_force_switch`（`engine/mon.py:988`） | Truant、Magnet Pull、Arena Trap、Suction Cups；Shed Shell |
+| 道具的用掉和失去 | 结算 | `use_item`（158–165）、`lose_item`（168–182） | Unburden |
+| 特性的替换 | 结算 | `set_ability`（28–62） | 一份“换不掉”的名单 |
+
+提案的十三个都在这张表里；“入场的钉子”“受伤之后”“要害”“命中”“优先度”“道具在不在生效”“附加回合内状态之前”“回复”“招式效果里”“道具的用掉和失去”“特性的替换”这十一个是清单要求再开的。一个点上并列的几个名字合成一个点：一只宝可梦只有一个特性、一个道具，一个点上至多一个处理函数被调用，所以登记表是一次字典查找，不是把十几个比较重做一遍。次序还在骨架手里：`end_turn` 还是今天那个 163 行的函数，只是里面“如果它带着 Leftovers”“如果它有 Poison Heal”换成了在各自的位置上问登记表。
+
+### 3.4 通用效果：`engine/effects/`
+
+今天是原语的：`damage`、`heal`、`boost`、`add_status`、`add_vstate`、`cure_status`、`cure_vstatus`、`faint`、`to_faint`、`use_item`、`lose_item`、`change_type`、`switch`。它们留在 `engine/mon.py`（对外的接口不变），`engine/effects/` 在它们之上写提案列的那几十种：固定伤害、按等级体重 HP 比例的伤害、连续攻击、一击必杀、反伤、吸取、蓄力、延迟命中、自爆、守住类、各种换人、Z 效果。每一种是“拿参数、调原语、按今天的次序公告和抽随机数”的一个函数。5a 里只立目录；真正往里搬是 5f、5g 的事，5d、5e 的处理函数直接调原语。
+
+### 3.5 数据：`data/dex.py` 和三张表
+
+- **`data/dex.py`**：招式编号和名字的对照、哪些行是第七世代的（`num` 大于 742 的 117 行不是）、每个字段的交代。字段交代是一张写死的表，三项自检的第二项守着它：
+
+  | 字段 | 引擎今天 | 以后 |
+  |---|---|---|
+  | `name`、`category`、`type`、`basePower`、`target`、`priority`、`flags`、`accuracy`、`pp`、`defensiveCategory`、`ohko`、`damage`（固定伤害，`engine/queries.py` 的 `fixed_damage`） | 读 | 照旧 |
+  | `boosts`、`status`、`volatileStatus`、`secondary`、`secondaries`、`self`、`drain`、`recoil`、`multihit`、`multiaccuracy`、`selfdestruct`、`isFutureMove`、`condition`、`heal`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`、`zMove.effect`、`zMove.boost` | 读（`main/utils.py`：`secondary` 778–782、`multihit` 671–672、`selfdestruct` 544–546、Z 效果 470–491、`drain` 836、`recoil` 841、变化招式的通用字段 896–1089） | 5f、5g 交给通用效果 |
+  | `selfSwitch`、`forceSwitch`、`ignoreDefensive`、`critRatio`、`willCrit`、`stallingMove`、`ignoreEvasion`、`ignoreImmunity`、`ignoreAbility`、`breaksProtect`、`thawsTarget`、`noPPBoosts`、`sleepUsable`、`pressureTarget`、`selfBoost`、`stealsBoosts`、`noSketch`、`noMetronome`、`nonGhostTarget`、`hasCrashDamage`、`mindBlownRecoil`、`struggleRecoil`、`onDamagePriority`、`onTryHit`、`smartTarget`、`tracksTarget`、`useSourceDefensiveAsOffensive`、`useTargetOffensive`、`zMove.basePower` | 没读（`engine`、`main`、`lib`、`ai` 里找不到这些键；`selfSwitch`、`forceSwitch` 只在一个诊断脚本里列出来） | 报告为“没接”，各是一条规则修复（第 41、46 条等） |
+  | `num`（`dex.py` 用它分世代）、`desc`、`shortDesc`、`contestType`、`isNonstandard`、`isZ`、`isMax`、`maxMove`、`realMove` | 世代号、文案或不属于第七世代 | 有意不看 |
+
+- **`data/abilities.py`、`data/items.py`**：编号、名字、引入的世代。生成脚本 `tools/make_name_tables.py` 读 `@pkmn/sim` 0.11.0 的数据（解包的目录在仓库外，不进仓库），产出两个文件进仓库；自检的第一项查这两张表。
+- **`data/rules/gen7.py`**：提案列的七个常数，每个旁边写今天的值在哪、第七世代的值是多少；结构 PR 里引擎不读它，规则修复 PR 一个一个换过去并说明差异。
+
+### 3.6 统一的时长
+
+提案的六类（本回合、到拥有者下一次行动、固定回合数、按拥有者的行动计、按回合计、到换下为止）是起点。这一阶段先做到“每一样写明今天归哪一类、在哪个边界递减”，不改任何一样：
+
+| 东西 | 今天在哪计 |
+|---|---|
+| 天气、场地 | `Env.set_weather`、`set_terrain` 定 5 或 8 回合，`Env.step` 递减 |
+| 场地条件 | 招式行的 `condition.duration`，`Env.add_sidecond` 加上去，`Env.step` 递减；Light Clay 延长三种墙 |
+| 伪天气 | 八个计数，`Env.step_pseudo_weather` |
+| 17 个回合内状态 | `end_turn` 末尾（`engine/mon.py:767–769`），在下一回合的限制定下来之前 |
+| `uproar`、`substitute` | 自己的计数 |
+| 其余 40 个回合内状态 | 不计，退场时清 |
+| 睡眠、混乱、守住、锁定、蓄力、`switch_on`、`activate` | 各自的标志和计数，各在一处 |
+
+声明表是 `engine/rules/field.py` 和 `engine/rules/volatiles.py`，`end_turn`、`add_vstate`、`finish_turn`、`move_limits` 读表而不读散写的名单。哪一样今天归错了类（第 8、28–32、35、86、88 条），是规则修复：改声明里的一行，配提案要的四类场景（先手施加、后手施加、该行动的时候不能行动、换下）。
+
+### 3.7 三项自检和覆盖报告
+
+1. **登记的名字必须在数据里存在。** 装饰器在导入时查；`tests/test_rules_registry.py` 另用假名字试它真的报错。
+2. **数据的每个字段都要有交代。** `data/dex.py` 的交代表；用例拿它和数据表的键对着比，多一个少一个都失败。
+3. **覆盖报告。** `tools/rule_coverage.py` 生成，三栏加一栏：
+
+  | 栏 | 怎么数 |
+  |---|---|
+  | 还写在代码里 | 语法树里按名字比较的地方（2.2 节那份清单），每批之后应该变少 |
+  | 实现了 | 有处理函数登记着；规则语料和用例跑的时候它被执行过（按名字记执行） |
+  | 有行为断言 | 把这个处理函数换成什么都不做，至少一个用例失败（变异检查） |
+  | 不支持 | 预置队伍带着、引擎里没有任何规则的（今天：特性 15 个、道具 18 个） |
+
+  报告每批的门禁里生成一份，放在那一轮的证据里；5h 把最后一份放进 `docs/`。执行到不等于规则对（提案的原话），所以第二栏和第三栏分开数。
+
+### 3.8 不变的：状态、接口、性能
+
+- 状态：不给 `Pokemon`、`Env`、座位加属性，不给 `vstatus` 加键。处理函数之间要传的东西走参数（“那一点自己给的”），不往宝可梦上挂。
+- 接口：`engine.queries`、`engine.legality`、`engine.mon` 的公开名字，`Utils` 的公开名字，`Battle`、观察和动作的格式，都不变。登记表是模块级的常量，对局复制时各份共用。
+- 性能：`tools/equivalence.py bench` 每批前后各一次（门槛见 1.2 节）。
+
+## 4. 批次
+
+| 批 | 做什么 | 级别 | 声明的差异 | 要用户亲手走的 |
+|---|---|---|---|---|
+| 5a 护栏 | 核对基线、量性能、规则语料、登记表和自检的骨架、清单做成工具 | L3（只动 `tools/`、`tests/`、新文件和文档；引擎现有的文件一行不改，按 L3 验是因为后面的批次都靠它） | 无 | 不用 |
+| 5b 场地状态 | 五张定义表；场地那一段的比较改成问登记表（两个 PR） | L3 | 无 | 不用 |
+| 5c 异常和回合内状态 | 定义表；“附加之前”的钩子点先给它们自己用（两个 PR） | L3 | 无 | 不用 |
+| 5d 特性 | 按钩子点一族一族搬（七个 PR） | L3 | 无 | 不用 |
+| 5e 道具 | 名字表；按钩子点搬；`lib/const.py` 的名单改成定义（三到四个 PR） | L3 | 无 | 不用 |
+| 5f 变化招式 | 字段交给通用效果，其余的是具名处理函数（三到四个 PR） | L3 | 无 | 不用 |
+| 5g 攻击招式 | 同上（三到四个 PR） | L3 | 无 | 不用 |
+| 5h 收口 | 覆盖报告进文档、改说明、名单清空 | L3 | 无 | 不用 |
+| 规则修复 | 每个或每组待修条目一个 PR（下面“规则修复 PR”一小节） | L1 到 L3 | 每一个事先写明 | 改了显示的，看一局 |
+
+按 2026-12-11 的常设指令：每一批测试过了就提交、推送、开 PR，同时在它自己的工作树里开下一批；PR 由用户合。每一批的停止条件除了下面写的，都守预算第 7 节：一个问题修三次、一批三轮测试—修复，第三次还不过就停。**每一批结构 PR 通用的一条：不动规则。** 搬的时候见到错的（待修清单里的，或者新见到的），记下来，不在这一批里改。
+
+### 5a 护栏（L3；只动 `tools/`、`tests/`、新文件和文档）
+
+- **做什么。**
+  1. 核对基线。在 `2475423` 上把 `07a424a` 那 15 份各 `verify` 一遍（引擎、竞技场的 7 份各一遍；策略 AI 的 8 份在自己的模式下各一遍、另在 `--mode engine` 下把动作重演一遍），共 23 次；两个界面的 dump 对 `8505f45` 的那一份。
+  2. 量性能。`tools/equivalence.py bench --repeats 3` 在 `2475423` 上跑一次，结果放仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`；以后每一批和它比。
+  3. 规则语料：`tests/equivalence_rules.json`。场景文件比现有的多两样——自带的队伍文本，和照本宣科的座位（`tests/equivalence_seats.py` 里加一个按脚本出招的）。预置队伍带着的每个特性、每种道具、每个招式至少一局，脚本保证那一条规则真的发动（上了场、挨了那一下、到了回合末）。录成 `rules.jsonl.gz`，放在上面第 2 条说的仓库外那一处。每个场景同时是一条用例（`tests/test_rules_corpus.py`）：照脚本打一遍，断言末局的状态和事件和录的那一局相同。**这些用例在搬任何东西之前写好、在旧代码上通过**，就是 L3 要的特征测试。
+  4. 清单做成工具。`tools/rule_names.py`：语法树里按名字比较的地方，按类、按文件列出来，比这一轮的清单准（同比局部变量的，认别名 `sk_name`）；`tools/rule_coverage.py` 在它之上出报告（3.7 节）。
+  5. 骨架。`engine/hooks.py`（四张登记表、装饰器、`ask`）、`data/dex.py`（编号和名字、世代、字段交代）、`data/abilities.py` 和 `data/items.py`（`tools/make_name_tables.py` 的产物）、`data/rules/gen7.py`（七个常数和它们的出处，引擎还不读）、`engine/effects/`、`engine/rules/`。这时登记表是空的，引擎现有的文件一行不改。
+  6. 自检的用例：`tests/test_rules_registry.py`——登记一个不在表里的名字，导入就报错；字段交代和数据表的键一一对应（招式 69 个、图鉴 38 个）；预置队伍 500 套照旧都读得进来。
+  7. 把新模块纳进现有的护栏：三份引擎文件的名单、查询只读的白名单（它守的文件从两个变成“查询侧的处理函数所在的那些”）、形状的用例。
+- **验收。**
+  - [ ] 23 次 `verify` 和两个界面的 dump 都是 0 differ。
+  - [ ] `bench` 的数字写进第 5 节。
+  - [ ] 规则语料：预置队伍带着的名字在报告里没有“语料没打到过”的（真的打不到的逐个写明原因）。
+  - [ ] 全套测试通过（新增的用例在内）；冒烟 1a、1b、2a、2b、3 通过。
+  - [ ] 变异检查：登记表的查找撤掉一处、字段交代删一行、清单工具漏一类，各有用例失败。
+  - [ ] `git diff --stat` 里没有 `engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/utils.py`、`main/env.py`、`main/pokemon.py`、`lib/const.py`、`lib/functions.py`。
+- **停下条件。** 基线在 `2475423` 上对不上：先查是哪一个 PR 改的（#95 合入之后没有跑过 `verify`，它的说明写的是基线记录没有重验、引擎、策略 AI 和流程都没有动，比过的只有训练那条线自己录的四组语料），查清、记下，再决定重录还是另案；不在这一批里顺手改引擎。规则语料里某个名字怎么也打不到：写明是哪一个、卡在哪，不编一个。
+
+### 5b 场地状态（L3，两个 PR）
+
+- **做什么。**
+  1. `engine/rules/field.py`：五张定义表——天气 4、场地 4、伪天气 8、场地条件 15、位置条件 3——每一样写着今天存成的键、显示的名字、时长今天怎么定（5 或 8，哪一种道具延长；招式行的 `condition.duration`；叠加的上限）、今天在哪里递减、哪些地方读它。`Env` 的 `set_weather`、`add_sidecond`、`add_slotcond` 读表：道具延长的条件、Light Clay、Aurora Veil 要有冰雹，都不再写在方法里。行为不变。
+  2. 第二个 PR 开“场地状态”的钩子。查询侧的几处——`power` 和 `damage` 里天气、场地对威力的倍数（`engine/queries.py:542–560`）、`accuracy` 里的天气、`add_status` 里场地的保护（`engine/mon.py:223–224`）、`end_turn` 里的天气伤害、`switch` 里入场踩的钉子——改成 `@field("sunnyday")` 这样的处理函数。清单里 37 处天气、13 处场地的比较归零。读代码时见到的“重力之下对谁都答免疫”（第 176 条）、“电气地形那半句不看接不接地”（第 177 条）、“一层墙和 Aurora Veil 各减一半”（第 189 条）原样搬进去，各自的条目记着。
+- **先写的特征测试。** 每一种场地状态几条：设上、到时、被顶掉、在对的一侧和错的一侧，各验一遍状态和事件；在旧代码上先跑。
+- **验收。** 语料（5a 起加规则语料）0 differ，白名单是空的；自检三项过；覆盖报告里场地状态这一类“还写在代码里”归零；变异检查：每一种场地状态撤掉它的处理函数，有用例失败。
+- **停下条件。** 同 5a。另外：某一种场地状态今天的读法散在几处、搬不成一个处理函数的，那一种先不搬，在第 10 节写明。
+
+### 5c 异常和回合内状态（L3，两个 PR）
+
+- **做什么。**
+  1. `engine/rules/statuses.py`（六种异常：各自挡什么、改什么、计数在哪走）和 `engine/rules/volatiles.py`（59 个键的声明：归哪一类时长、谁加上它、今天谁读它；对局里不起作用的那些标成“只公告”）。`add_vstate` 里按名字的分支、`end_turn` 末尾的递减、`finish_turn`、`move_limits` 读声明表，不读散写的名单。`lib.const.vstatus_turn` 里的错字（`spikeshield`，第 125 条）原样保留，旁边一条注释指着待修清单。
+  2. 附加异常前、附加回合内状态之前这两个钩子点先给它们自己用：替身挡不挡、场地状态的保护（从 5b 来）、回合内状态自己的规则（Taunt、Encore、Disable、守住类、畏缩、混乱、束缚怎么回答“能不能行动、能不能出这一招”）登记上去。今天写在 `add_status`、`add_vstate` 里的特性那一半等 5d-3。
+- **先写的特征测试。** 提案要的四类场景（先手施加、后手施加、该行动的时候不能行动、换下），每个按回合计的状态各一组；在旧代码上先跑，记下今天的结果——对的不对的都是基线。
+- **验收、停下条件。** 同 5b，把“场地状态”换成“异常和回合内状态”。
+
+### 5d 特性（L3，七个 PR）
+
+每一族的步骤相同：先给这一族的每个特性写场景测试（在旧代码上通过），再把分支里的内容原样搬进 `engine/rules/abilities.py` 的处理函数，骨架里那一处换成问登记表。次序从最独立的开始；表里的个数是清单数出来的（2.2 节），一个特性挂几个钩子点的，在每个点各搬一次：
+
+| PR | 钩子点 | 特性 | 为什么排在这里 |
+|---|---|---|---|
+| 5d-1 | 回合末、下场 | 16 个 | 只在 `engine/mon.py` 里，不碰任何查询 |
+| 5d-2 | 受伤、将要倒下、受伤之后、造成伤害后、入场的钉子、能否换人 | 13 个 | 都在 `damage`、`to_faint`、`switch` 里；倒下那一段的次序（2.5 节）最要紧 |
+| 5d-3 | 附加异常前、附加回合内状态之前、被降能力前和能力变化后、回复、道具的用掉和失去、特性的替换 | 38 个 | 用 5c 开出来的钩子点 |
+| 5d-4 | 上场 | 21 个 | `switch_on` 跟着 `players` 的次序；Download 读的是对方缓存的能力值，对方的 Intimidate 先跑过没有要照旧 |
+| 5d-5 | 行动前 | 17 个 | `resolve_move` 的前半；改属性的那六个在深拷贝的前后各有各的位置 |
+| 5d-6 | 招式效果里、要害（结算侧） | 21 个 | 接触类特性的源码次序，和它们各自抽不抽 |
+| 5d-7 | 查询侧：能力值、威力、伤害、要害、命中、优先度、能否打到、道具在不在生效、能否行动 | 53 个 | 最末：只读的处理函数，要先把只读的白名单扩到它们身上；`damage` 里连乘的次序照源码，一个浮点数、截断一次 |
+
+七族合起来是清单里的 164 个名字。清单漏了的那 25 行上下（比的是局部变量 `ability`）落在哪一族就补在哪一族，动手前逐行核。
+
+- **每一族的验收。** 语料 0 differ（白名单是空的）；自检三项过（登记的名字都在表里）；覆盖报告里这一族“还写在代码里”归零、“实现了”和“有行为断言”两栏各多了这一族的个数；变异检查：每个处理函数换成什么都不做，至少一条用例失败（报告的第三栏就是这么数出来的）；`bench` 在门槛之内。
+- **停下条件。** 同 5b。另外：一个特性今天在两处按不同的条件比较（比如 `damage` 里 Magic Guard 只管间接伤害、`switch` 里管钉子），搬的时候两处各是一个处理函数，条件照抄；抄不拢的先不搬，写明。
+
+### 5e 道具（L3，三到四个 PR）
+
+- **做什么。**
+  1. `engine/rules/items.py`：清单里道具的 34 处（加上清单漏了的、比局部变量的那 52 个名字）按钩子点搬，用 5d 开出来的同一批钩子点，装饰器是 `@item("focussash")`。
+  2. `lib/const.py` 的八张名单（Z 石、Mega 石、石板、记忆、三种树果、Natural Gift）改成定义，读它们的地方经一处。
+  3. “道具在不在生效”的钩子：Klutz、Unnerve、Magic Room、Embargo 今天都在 `item_in_force`（`engine/queries.py:73–81`）里，改成登记；它读自己上一次答案这件事（第 108 条）原样保留。
+- **验收。** 同 5d。另外：预置队伍带的 138 种道具在覆盖报告里各有归宿——实现了，或者列在“不支持”里（今天 18 种：Red Orb 一类的宝珠和专属 Z 石、Power Herb、Weakness Policy、Thick Club 等）。
+- **停下条件。** 同 5d。
+
+### 5f 变化招式（L3，三到四个 PR）
+
+- **做什么。** `effect_move` 里变化招式那一段（`main/utils.py:896–1089`）今天是“每个通用字段走一遍，再把每个按名字写的分支走一遍”。
+  1. 第一个 PR：通用字段那一遍交给 `engine/effects/` 里的通用效果——`boosts`、`status`、`volatileStatus`、`heal`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`、Z 效果——次序和公告照今天的。
+  2. 其余的 PR：按名字写的分支搬成 `@move("…")` 的处理函数，一个函数一招，在通用字段之后按今天的次序调用。预置队伍带着的变化招式里 42 个今天没有任何声明式的字段（Defog、Haze、Rest、Substitute、Taunt、Trick Room 等），都在这一批搬。
+- **验收。** 同 5d。另外：`effect_move` 里按招式名的比较归零（或者剩下的逐个写明为什么留）。
+- **停下条件。** 同 5d。换层的诱惑在这里最大：一招今天是按名字写的，数据里又有能表达它的字段，也不要在这一批换——那是规则修复 PR 的事（第 41 条的 Parting Shot 是例子）。
+
+### 5g 攻击招式（L3，三到四个 PR）
+
+- **做什么。** 同 5f，对象是伤害招式那一段：`secondary`、`secondaries`、`self`、`drain`、`recoil`、`multihit`、`multiaccuracy`、`selfdestruct`、`isFutureMove` 交给通用效果，随机数照 2.6 节的次序抽（每个附加效果一次，几率 100 也抽；段数在每段之前）；按名字写的分支（Brick Break、Rollout、Tri Attack、Water Shuriken、Jump Kick 和 High Jump Kick 没打中时的摔倒等）搬成具名处理函数。多段攻击每一段的骨架（2.3 节第 4 条）留在 `move_hits` 里不动。
+- **验收、停下条件。** 同 5f。
+
+### 5h 收口（L3，一到两个 PR）
+
+- **做什么。**
+  1. 覆盖报告的最后一份放进 `docs/`（`docs/RULE_COVERAGE.md`），`tools/rule_coverage.py` 的用法写进 `docs/agent_docs/`。
+  2. 说明跟上：根目录 `CLAUDE.md` 里“写一条规则”那一段改成登记的写法；验收文档里加规则批次的口径（声明差异的写法、`--known`、新基线的命名）。
+  3. `tests/test_engine_queries.py` 里留着旧写法的那些对照（`_was_calc_stat` 等四个）和 `_was_finish_turn`：那一份文件自己写着规则写成钩子之后它们可以走——删不删等用户的话。
+  4. 这份方案改状态、清点没做完的。
+- **验收。** 同 5d。另外：清单里按名字比较的地方，除了写明留下的，归零。
+- **停下条件。** 清单里剩下说不出为什么要留的：不收口，列出来交用户。
+
+### 规则修复 PR（和结构的批次分开）
+
+每一个规则修复 PR 都带下面这一整套，缺一样不算做完：
+
+1. **场景测试**，先写，在旧代码上跑应当失败。
+2. **声明的差异**，动代码之前写下来：哪些对局会变、为什么；`verify --known` 用的那份文件。
+3. **新基线**，合入之后录：`~/workspace/pbe_equivalence/<日期>_master_<提交号>/stage5/`，旧的留着不覆盖。
+4. **AI 的决策和评分**：Smart 和 Genius 的八份语料比过，差异对上声明；假设、文档、测试跟着校准。
+5. **钉着旧行为的用例**（2.9 节）改掉；固定场景变了的话，冻结的夹具换掉并写明原因。
+6. 待修清单里删掉这一条，更新日志里注明原编号；覆盖报告重新生成。
+7. 告诉训练的那条线：引擎的哪几条规则变了（神经玩家是在旧行为上训出来的）。
+
+分组和次序（动手前对着清单逐条再核一遍）：
+
+| 组 | 条目 | 先要有什么 |
+|---|---|---|
+| R0 崩溃 | 1、3、19–23、26、174 | 什么都不用等。提案第 7 节说这些是一两行的改动、不必等；要不要在 5a 录新基线之前先修，等用户的话 |
+| R1 错名和一两行 | 41、60、65、125、179、187、188 | 什么都不用等 |
+| R2 常数 | 47–50 | `data/rules/gen7.py`（5a） |
+| R3 时长 | 6、8、28–32、35、86、88、137、192 | 5c 的声明表 |
+| R4 特性 | 34、40、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | 5d 里对应的钩子点 |
+| R5 道具 | 82、84、105、175、181、183 | 5e |
+| R6 招式 | 5、7、9–11、13、24、33、36–39、43–46、66、103、138、178、180 | 5f、5g |
+| R7 场地、异常、回合内状态、数据 | 3、42、62–64、85、109、176、177、189–191 | 5b、5c；第 109 条动的是进场那一段，排在 5d-4 之后 |
+
+九十一条（崩溃 9、规则错误 82）各在一组里，只有第 3 条在两组：R0 止住除零，R7 改图鉴里极巨化形态的体重。第 188 条是接口类的，因为也是改一处名字，放在 R1。这张表照清单的总览表逐条对过（`~/workspace/pbe_stage5/tools/rtable_check.py`，这一轮的记录里有，不进仓库）。
+
+一个 PR 关几条由它们是不是同一个处理函数定：Sturdy 一个函数一条；Taunt、Encore、Disable 是同一张声明表上的三行，可以一个 PR 关三条。先关哪些由用户定。
+
+## 5. 每一批怎么证明等价
+
+结构批次一轮验收做下面这些，数字写进 Checkpoint 和第 10 节：
+
+1. **全套测试**，在 checkout 里跑，不在 `git archive` 的导出里跑。跳过的用例写明原因。
+2. **语料。** `07a424a` 那 15 份的 23 次 `verify`（引擎、竞技场、策略 AI 的决策和评分），加 5a 录的规则语料；结构 PR 一律 0 differ、白名单是空的。规则修复合入之后的那一份新基线录好、在这里登记，后面的批次比新的。
+3. **界面的 dump。** 动了公告的名字、主体或次序的批次（应当没有）把两个客户端重新 dump 一遍对 `8505f45` 的那一份；没动的写明依据。
+4. **冒烟** 1a、1b、2a、2b、3。
+5. **变异检查。** 这一批新写的每个处理函数换成什么都不做，至少一条用例失败；每一处问登记表的地方撤掉，语料报出不同或者用例失败。
+6. **三项自检**通过；覆盖报告前后各一份：“还写在代码里”少的数正是这一批声称搬走的，“实现了”和“有行为断言”多的数相同，别的栏没有变差。
+7. **性能。** `bench` 前后各一次，比 1.2 节的门槛。
+
+从仓库根目录重验 5a 之前的那一份（都是 0 differ 才算）：
+
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/engine/random.jsonl.gz --workers 8
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/engine/alpha.jsonl.gz --workers 8
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/engine/beta.jsonl.gz
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/engine/scenarios.jsonl.gz
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/arena/random.jsonl.gz --workers 8
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/arena/alpha.jsonl.gz --workers 8
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/arena/beta.jsonl.gz
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/ai/smart.jsonl.gz
+    python tools/equivalence.py verify ~/workspace/pbe_equivalence/20261208_master_07a424a/stage4/ai/smart.jsonl.gz --mode engine
+
+（策略 AI 的另外七份同样各两遍；局数和种子见 [`EQUIVALENCE_TOOL.md`](EQUIVALENCE_TOOL.md) 第 2、6 节。）
+
+## 6. 先后和并行
+
+- **一条线，串行。** 每一批都动同一批文件，后一批叠在前一批的分支上开（4i 叠在 4h 上那样）；前一批合入之后挪到新的 `master` 上再过门禁。合入之前 master 又动了（别的会话合了 PR），先在新的 `master` 上验旧基线。
+- **规则修复排在对它那一类结构批次的后面**：Sturdy 要等“将要倒下”的钩子点（5d-2），Parting Shot 要等通用效果（5f）。只有 R0、R1 不用等。
+- **别的会话。** 待修清单是各条线都在写的文件，编号接着当前最大的往下排，开 PR 之前重读远端；训练那条线合了动引擎的 PR（像 #95），基线要在新的 `master` 上重验。
+
+## 7. 风险
+
+| 风险 | 怎么防 |
+|---|---|
+| 次序：一招里的、回合末的、受伤和倒下之间的（2.3、2.5 节） | 骨架不动，只搬分支里的内容；规则语料每个名字都有照脚本打的一局 |
+| 随机数早一步晚一步（2.6 节） | 同上；“几率 100 也抽一次”这种照抄，不“优化” |
+| 浮点数连乘的次序变了，末位变了 | 查询侧的处理函数按源码次序乘在同一个数上，截断还是一次 |
+| `players` 的次序：答案先后的，不是座位号的 | 搬上场和回合末的两族时专门有用例：后交答案的座位先跑 |
+| 慢了：策略 AI 每一步决策要模拟成百上千个假设对局，登记表的查找在热路径上 | 每批 `bench`；查找是一次字典查找，登记表是模块级的，复制对局时不复制 |
+| 钉着旧行为的用例、冻结的夹具 | 结构 PR 不碰；规则修复 PR 改它们并说明 |
+| 清单不准（漏 25 行上下、错分 2 行） | 5a 把它做成工具；每一族动手前逐行核 |
+| 靠巧合成立的代码搬坏了 | 见到的两处：`Status.Sleep` 拿整数比字符串（走到那里时恰好只有醒着一种可能）、`'Air Balloon'` 用 `is`（第 175 条）。搬的时候照抄条件，不顺手改对 |
+| 处理函数读了替身对象没有的属性 | 查询是拿 `lib/views.Seen` 和策略 AI 造的宝可梦问的：处理函数只读今天那一段代码读过的属性，`tests/test_old_ai_queries.py`、`tests/test_smart_ai.py` 是护栏 |
+| 范围：待修清单里规则类的 91 条（崩溃 9、规则错误 82） | 一条也不在结构 PR 里关；先关哪些由用户定 |
+| 数据里的名字对不上：`Conversion ex`、`Natural Gift`、`Hidden Power Fire`、`spikyshield`（第 125、187 条） | 自检的第一项会报；结构 PR 里照抄今天的名字 |
+| 规则一改，训练好的模型就不匹配了 | 每个规则修复 PR 的第 7 项；基线跟着 `master` 走 |
+
+## 8. 不在阶段 5 里的
+
+- **状态的表示法**：提案 6.1 节里写成“重写”的 `FieldState`、`SideState`、`MonState.volatiles`（只存激活的）、`ability` 和 `item` 的分开存。改了要动复制的形状、观察和策略 AI 的模拟，带不来一条规则的收益。
+- **`data/teams.py`**（把队伍解析成纯描述，从 `lib/read_team.py` 来）：提案 3.1 节列了它，和规则无关。
+- **严格模式**（开局前拒绝带“没接”字段的队伍）：提案说启用它要独立声明行为变化。这一阶段只报告。
+- **预置队伍不带、引擎也没有的规则**（第八世代起的招式；图鉴里 271 个特性中预置队伍没带的 140 个）：报告的“不支持”一栏列出来；加不加是新功能，等用户的话。
+- **界面、会话、协议**：规则修复改了显示的（比如战报多一句少一句），界面那一头只是跟着变。
+- **待修清单里不是规则的条目**：AI 的 10 条、工程的 31 条、资源的 7 条、接口的另外 10 条、界面的 8 条、文档的另外 7 条、已撤销的 1 条（第 12 条）。第 193 条（验收文档两处过时）虽然是这一轮见到的，也不在这一轮里改。
+- **已知不对、但不是规则的结构**：`main/pokemon.py` 和 `lib/functions.py` 里没有调用者的几段（`can_lose_item`、`add_cond`、`switch` 的 `boton` 分支、`Entrainment` 的名单）。搬的时候原样搬成处理函数还是删掉并声明，等用户的话。
+
+## 9. 下一步
+
+1. 这份方案合入之后开 5a：自己的工作树，从当时的 `master` 开分支；第一件事是那 23 次 `verify`。
+2. 等用户的话的三件（状态行里也写着）：1.2 节里我替用户定的几件默认做法要不要改；R0 的九条崩溃要不要在录新基线之前先修；这一阶段先关哪些规则问题。
+3. 上一条线留下的、还开着等用户的话的：待修第 133、167–171 条；4h、4i、4j 的几个工作树和快照要不要删。
+
+## 10. 记录
+
+### 方案 · 2026-12-11 · `2475423` · PR #98
+
+- **做了什么。** 通读规则代码（五个读代码的助手各读一片：招式的结算、一只宝可梦和场地、查询和流程、数据和预置队伍、测试和语料），对着代码核了写进第 2 节的数字（行号、长度、表的项数都是脚本从代码里数出来的），写了这份方案。
+- **顺带见到的规则问题二十条**，回代码核过、照命令跑过，记进待修清单第 174–193 条（一条崩溃、十七条规则错误、一条接口、一条文档），一条也没有修。另见到的两处读代码时以为有问题、跑过或者对照 Pokémon Showdown 之后撤了的：“同一种天气再设一次不续时”（规则如此）、“击中要害不忽略灼伤”（Showdown 也不忽略）。
+- **待修清单自己的一处不一致，见到了、没有改。** 第 107 条（用 U-turn 的宝可梦带着逃出包带、被对方的追打触发时这一回合换两次）的正文还在“三、AI”下面，总览表里却没有它这一行，正文里也没有“级别”“来源”两项——是记下它的那一轮（#40，2026-12-02）漏的。所以上面的九十一条、分组表都不含它。它说的是引擎的事：补不补这一行、归哪一类、进了清单之后放进分组表的哪一组，等用户的话。
+- **没有验证的。** 没有跑测试（只写文档）；语料在 `2475423` 上还没有重新核过（5a 的第一件事）；第 2 节里标了“读代码”的几处（清单漏了多少、经驱动打对局的用例怎么分类、59 个回合内状态里几个不起作用）只读了没有跑。
+
+## 附：提案里和今天对不上的地方
+
+- 提案 6.1 节把今天的方法写在 `Pokemon` 上（`Pokemon.add_status`、`Pokemon.damage` 等）：自阶段 2g（2026-12-03）起它们是 `engine/mon.py` 的函数。提案说的内容不变，位置按现在的写。
+- 提案的 `engine/state.py`（`FieldState`、`MonState`）今天没有这个文件：阶段 2 之后状态还在 `Pokemon` 和 `Env` 上，复制照 `engine/turn.py` 的形状表做。这一阶段不去补它（第 8 节）。
+- 提案 4.4 节的十三个钩子点：照清单，今天的代码要在 23 处问（3.3 节）。
+- 提案 4.4 节的 `@move("sleeptalk")` 按编号登记：登记按编号，登记表按数据里的名字索引（1.2 节）。
+- 提案里说“规则问题以 Showdown 为准”的那几处，这一轮对照的是 `@pkmn/sim` 0.11.0 的数据文本，读的是文字、没有执行它。

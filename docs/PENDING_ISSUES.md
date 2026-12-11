@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -159,6 +159,26 @@
 | 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
 | 172 | 大厅的测试偶发整个进程中止：登录对话框没有来的时候，测试在定时器的槽里断言，这一轮其余用例的汇总也没了 | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
+| 174 | 带替身的宝可梦的加速（Speed Boost）一发动，回合末就崩 | 崩溃 | 无（带 Speed Boost 的 22 套里，同一只带替身的没有） |
+| 175 | Air Balloon 从不起作用：不接地，也不会被打爆 | 规则错误 | 3 套 |
+| 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
+| 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
+| 178 | Mind Blown 的使用者总是倒下 | 规则错误 | 1 套 |
+| 179 | Morning Sun 不回血 | 规则错误 | 28 套 |
+| 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
+| 181 | Eject Button 和 Red Card 被变化招式打中也会发动 | 规则错误 | Eject Button 3 套、Red Card 1 套 |
+| 182 | Color Change 把宝可梦变成 `NoAttr` 属性 | 规则错误 | 无 |
+| 183 | Big Root 让自我回复的招式也多回 30% | 规则错误 | 无 |
+| 184 | 寄生种子对带 Magic Guard 的宝可梦没扣血，种下的一方却回了 1 点 | 规则错误 | Magic Guard 36 套、Leech Seed 72 套 |
+| 185 | 被同命带走的宝可梦还会“发动”Moxie、Beast Boost、Battle Bond | 规则错误 | Battle Bond 26 套、Beast Boost 96 套、Moxie 3 套、Destiny Bond 8 套 |
+| 186 | 另外十二个特性没有任何处理 | 规则错误 | Justified 37 套、Cursed Body 12 套、其余各 1 到 5 套 |
+| 187 | 三个招式名在数据表里没有对应的招式，那几段代码永远走不到 | 规则错误 | 1 套 |
+| 188 | 带句点、撇号、冒号或 é 的物种建不出宝可梦：Mr. Mime、Farfetch'd、Mime Jr.、Type: Null 这些进不了队伍 | 接口 | 无 |
+| 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
+| 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
+| 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
+| 192 | Magnet Rise 永远不结束 | 规则错误 | 3 套（398、411、472 号） |
+| 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -234,6 +254,33 @@
 - 规则：幻术只在被招式直接造成伤害时解除；中毒、灼伤、天气、反伤这类间接伤害不解除。
 - 影响：预置队伍里没有。Zoroark 一中毒或一碰上沙暴，对局就卡死。
 - 验证：Snorlax 带 Illusion，被下了毒，回合结束即崩。
+
+### 174. 带替身的宝可梦的加速（Speed Boost）一发动，回合末就崩
+
+- 症状：带 Speed Boost 的宝可梦身上有替身时，回合末轮到加速发动就抛 `AttributeError: 'str' object has no attribute 'pid'`。引擎里的异常没有人接，对局当场结束（会话按引擎崩溃收尾、窗口被告知对局结束：这一句是读代码，没有在窗口里试）。替身在一天，每个回合末都这样。
+- 位置：`engine/mon.py:747–748` 的 `end_turn` 调的是 `boost(log, pkm, env, players, 'spe', 1, 'Speed Boost')`，把特性的名字当成“造成升降的那一只宝可梦”（参数 `src`）传了进去；`boost`（`engine/mon.py:427–430`）见宝可梦身上有替身、`src` 又不是 None，就发 `+substitute_block`、把 `src` 当作 `target`；`engine/events.py:106–107` 的 `spoken_of` 把它当座位去读 `.pid`。
+- 规则：加速在自己的回合末照常发动；替身挡的是对方造成的，自己造成的上升不受影响（对照过 Pokémon Showdown 的实现：Speed Boost 是 `this.boost({ spe: 1 })`）。
+- 影响：自己会用替身、又带 Speed Boost 的宝可梦（Ninjask 常这样配）。预置队伍里带 Speed Boost 的 22 套，同一只宝可梦同时带替身的没有，所以预置队伍之间打不到；自己组队会踩到。
+- 连带：没有。
+- 建议：调用处不要把名字传给 `src`（它要的是一只宝可梦）：传 None 或者传它自己；`boost` 里替身那一条同时改成 `src is not pkm` 才成立。替身到底挡哪些由别人造成的升降，迁特性的时候对着 Showdown 再核一遍。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出 `1`，随后第二条 `_turn` 之后栈的最后一行是 `AttributeError: 'str' object has no attribute 'pid'`：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
+  g = _battle(_mon('Ninjask', None, 'Speed Boost', ['Substitute', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
+  me = _pivot(g, 0)
+  with _Pinned(): _turn(g, 'Splash', 'Splash')      # the round goes on; Speed Boost raised Spe
+  print(me.stat_lv['spe'])
+  with _Pinned(): _turn(g, 'Substitute', 'Splash')  # raises at the end of this round
+  ```
+
+  ```
+  1
+  ```
+
+  `1` 是没有替身时加速发动后的速度等级；第二条 `_turn` 之后栈的最后一行是 `AttributeError: 'str' object has no attribute 'pid'`，最后一帧在 `engine/events.py` 的 `spoken_of`。
+- 级别：P2（崩溃，但预置队伍碰不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 ## 二、规则错误
 
@@ -450,6 +497,67 @@
 - 建议：通用分支跳过 Curse，交给按招式名的那一段。
 - 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。027 号的 Scizor 对 Magikarp 用 Curse：Scizor 的能力等级是攻击 +1、防御 +1、速度 −1，Magikarp 的 `vstatus['curse']` 是 10000；下一回合还是 10000；Magikarp 换下场再上场，还是 10000。
 
+### 177. 电气地形也让不接地的宝可梦不会睡着
+
+- 症状：场上是电气地形时，不接地的宝可梦（飞行属性、飘浮）也不会睡着：对它用催眠的招式，战报说 “was protected by Electric Terrain!”。薄雾地形那一条是对的（不接地的照常睡着）。
+- 位置：`engine/mon.py:223–224`，`if not imm_ground(pkm, env) and env.terrain == 'mistyterrain' or env.terrain == 'electricterrain' and status == 'slp'`：接地判定只管薄雾地形那半句，电气地形那半句对谁都成立。
+- 规则：电气地形之下只有接地的宝可梦不会睡着。对照过 Pokémon Showdown 的实现（`target.isGrounded()`）。
+- 影响：500 套预置队伍里带 Electric Surge 的 18 套（Tapu Koko，一上场就是电气地形）；对面带着催眠招式（Spore 17 套、Hypnosis 1 套）、又对不接地的宝可梦用的时候见得到。
+- 连带：第 176 条修好以后，这一句电气地形那半句在重力之下也会跟着错，要一起改。
+- 建议：两半句分开写，各自带接地判定。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Electric Terrain', 'Misty Terrain', 'Sleep Powder', 'Splash']))
+  seen = []
+  for terrain in ('Electric Terrain', 'Misty Terrain'):    # Bronzong hovers: it is not grounded
+      g = _battle(_mon('Bronzong', None, 'Levitate', ['Splash', 'Tackle', 'Bubble', 'Growl']), foe)
+      me = _pivot(g, 0)
+      with _Pinned(): _turn(g, 'Splash', terrain)
+      with _Pinned(): lines = _turn(g, 'Splash', 'Sleep Powder')
+      seen.append((terrain, me.status, [line for line in lines if 'Terrain' in line]))
+  print(seen)
+  ```
+
+  ```
+  [('Electric Terrain', None, ["Satoshi 's Bronzong was protected by Electric Terrain!"]), ('Misty Terrain', 'slp', [])]
+  ```
+
+  前一个是电气地形：Bronzong 被保护了（错）；后一个是薄雾地形：它睡着了（对）。
+- 级别：P3（规则错误，只在电气地形下对不接地的宝可梦用催眠招式时见到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 192. Magnet Rise 永远不结束
+
+- 症状：用了 Magnet Rise，只要不换下，地面系招式一直打不到它。
+- 位置：`vstatus['magnetrise']` 设成数据里的时长（`engine/mon.py:315–317`，数据里写的是 5），而它不在每回合末减一的名单里（`lib/const.py:74` 的 `vstatus_turn`），没有谁给它减。
+- 规则：Magnet Rise 持续 3 回合，用它的那一回合算第一回合，之后失效。
+- 影响：500 套预置队伍里带 Magnet Rise 的 3 套（398、411、472 号）。
+- 连带：Telekinesis 的计数也从不减，而且它并不让对方接地——飘浮的宝可梦被用了 Telekinesis 之后 Earthquake 照样打不到（2026-12-11 跑过）。预置队伍里没有带它的。
+- 建议：这两个状态归到“按回合计”，交给统一的计时（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 3.6 节）。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  g = _battle(_mon('Bronzong', None, 'Heatproof', ['Magnet Rise', 'Splash', 'Tackle', 'Bubble']),
+              _team(_block('Flygon', 'Leftovers', 'Levitate', ['Earthquake', 'Splash', 'Tackle', 'Bubble'])))
+  me = _pivot(g, 0)
+  with _Pinned(): _turn(g, 'Magnet Rise', 'Splash')      # the first of its turns
+  before = me.HP
+  for _ in range(2, 9):                                  # seven more rounds of Earthquake
+      with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')
+  print(before - me.HP, me.vstatus['magnetrise'], [line for line in lines if "didn't" in line])
+  ```
+
+  ```
+  0 5 ["It didn't effect Satoshi 's Bronzong ..."]
+  ```
+
+  又挨了七个回合的 Earthquake：HP 一点没掉，`magnetrise` 的计数还是设上去的那个数。
+- 级别：P3（规则错误，预置队伍里 3 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
 #### 整招没有效果
 
 ### 41. Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果
@@ -503,6 +611,115 @@
 - 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
 - 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
 
+### 179. Morning Sun 不回血
+
+- 症状：用了 Morning Sun，HP 不变，战报里连“回复了多少”都没有；Synthesis、Moonlight 照常回。
+- 位置：`main/utils.py:1033`：按天气回血的那三个名字写成了 `['Sunlight', 'Moonlight', 'Synthesis']`，没有 Morning Sun；它那一行数据里又没有 `heal` 字段（只有 `flags` 里的 `heal`），走到 `main/utils.py:1045` 的 `elif 'heal' in move` 也是 0。
+- 规则：Morning Sun 回最大 HP 的 1/2，晴天 2/3，别的天气 1/4。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里带 Morning Sun 的 28 套：这一招等于白带。
+- 连带：没有。
+- 建议：名单里的 `Sunlight` 换成 `Morning Sun`。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
+  seen = []
+  for move in ('Morning Sun', 'Synthesis'):
+      g = _battle(_mon('Starmie', None, 'Natural Cure', [move, 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
+      me = _pivot(g, 0)
+      me.HP = me.maxHP // 2
+      with _Pinned(): _turn(g, move, 'Splash')
+      seen.append((move, me.HP - me.maxHP // 2))
+  print(seen)
+  ```
+
+  ```
+  [('Morning Sun', 0), ('Synthesis', 162)]
+  ```
+
+  用了 Morning Sun 回了 0 点，用了 Synthesis 回了最大 HP 的一半。
+- 级别：P2（规则错误，28 套队伍会见；这一招等于白带）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 187. 三个招式名在数据表里没有对应的招式，那几段代码永远走不到
+
+- 症状：`main/utils.py` 里按名字分支的三个名字，`data/moves.py` 里没有一行的 `name` 和它相同，那几段代码永远走不到：`'Nature Gift'`（427 行；数据里这一招叫 `Natural Gift`：带着树果用出来只有“用了”这一句，没有伤害、树果也不消耗）、`'Conversion2'`（994 行；数据里这一招的 `name` 是 `Conversion ex`）、`'Hidden Power [Fire]'`（758 行，解冻的那一份名单；数据里的名字是 `Hidden Power Fire`）。`'Sunlight'`（1033 行）是第 179 条。
+- 位置：如上。
+- 规则：各自的常规效果（Natural Gift 按手里的树果定属性和威力，用后树果消失；Conversion 2 变成克制对方上一招的属性；被火系的招式打中解冻）。
+- 影响：500 套预置队伍里带 Natural Gift 的 1 套（471 号）；另外两招没有。
+- 连带：没有。
+- 建议：阶段 5 迁招式时，登记表的自检（登记的名字必须在数据里存在）会把它们查出来：到时候要么补上，要么删掉这几段。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
+  g = _battle(_mon('Starmie', 'Oran Berry', 'Natural Cure', ['Natural Gift', 'Splash', 'Tackle', 'Bubble']),
+               _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])))
+  with _Pinned(): lines = _turn(g, 'Natural Gift', 'Splash')   # holding a Berry
+  print(_lost(g, 1), _pivot(g, 0).item, [line for line in lines if 'Natural' in line or 'failed' in line])
+  ```
+
+  ```
+  0 Oran Berry ["Satoshi 's Starmie used Natural Gift!"]
+  ```
+
+  带着树果用 Natural Gift：对方掉了多少、树果还在不在、战报里的那几句（没有伤害，树果没消耗）。
+
+  另外运行：
+
+  ```bash
+  python -c "from data.moves import Moves; print([r['name'] for r in Moves.values() if r['name'] in ('Sunlight', 'Nature Gift', 'Conversion2', 'Hidden Power [Fire]')])"
+  ```
+
+  打出：
+
+  ```
+  []
+  ```
+
+  ```bash
+  grep -n -F -e "'Nature Gift'" -e "'Conversion2'" -e "'Hidden Power [Fire]'" -e "'Sunlight'" main/utils.py
+  ```
+
+  打出：
+
+  ```
+  427:            if move['name'] == 'Nature Gift':
+  758:                    if move['name'] in ['Scald', 'Steam Eruption', 'Hidden Power [Fire]']:
+  994:            if move['name'] == 'Conversion2':
+  1033:                if move['name'] in ['Sunlight', 'Moonlight', 'Synthesis']:
+  ```
+
+  （第一条：数据里没有一行叫这四个名字；第二条：代码里按这四个名字分支的四处。）
+- 级别：P3（规则错误，预置队伍里 1 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 191. Crafty Shield 什么变化招式也挡不住
+
+- 症状：用了 Crafty Shield，战报说全队被护住了，对方的 Thunder Wave 照常打中。
+- 位置：`main/utils.py:503`：只有 `target` 是 `common` 的招式才被挡，而数据表里没有一行招式的 `target` 是 `common`（只有合成的 Z 伤害行是）。
+- 规则：Crafty Shield 挡住那一回合对方全队打来的变化招式。
+- 影响：500 套预置队伍里没有带它的；自己组队会见。
+- 连带：没有。
+- 建议：改成按招式的类别挡（变化招式），和 Mat Block（第 42 条）那一类放在一起改。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Thunder Wave', 'Splash', 'Tackle', 'Bubble']),
+              _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Crafty Shield', 'Splash', 'Tackle', 'Bubble'])))
+  with _Pinned(): lines = _turn(g, 'Thunder Wave', 'Crafty Shield')   # a status move against a protected team
+  print(_pivot(g, 1).status, [line for line in lines if 'crafty' in line.lower() or 'Thunder' in line])
+  ```
+
+  ```
+  par ["BJK 's Magikarp used Crafty Shield!", "BJK 's team was protected by craftyshield!", "Satoshi 's Starmie used Thunder Wave!", "-craftyshield on BJK 's team ended."]
+  ```
+
+  战报说对方全队被护住了，Thunder Wave 照常打过去：Magikarp 麻痹了（`par`）。
+- 级别：P3（规则错误，预置队伍里见不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
 #### 伤害与数值
 
 ### 45. 暴击不无视能力等级和墙
@@ -552,6 +769,163 @@
 - 规则：伤害乘以 85 到 100 这 16 个等概率的百分数。
 - 影响：每一局，差 1–2 点伤害。
 - 验证：读代码。
+
+### 176. 重力（Gravity）之下地面系招式打不到任何宝可梦
+
+- 症状：场上重力在，Earthquake 打一只既不是飞行属性、也没有飘浮的宝可梦也是 “It didn't effect”；同一回合末青草场地也不回血。同一个判定的别的用处都跟着反了（这几处是读代码）：重力之下入场不踩钉子、不被 Arena Trap 困住，薄雾地形不防异常，场地对接地宝可梦的加成都不算。
+- 位置：`lib/functions.py:90–94` 的 `imm_ground`（名字是“对地面免疫”）最后一个条件是 `or env.pseudo_weather['gravity']`（一个整数计数，重力在的时候不为 0）：重力之下对谁都答“免疫”。读它的地方：`engine/queries.py:665–667`（地面系招式打得到谁）、`engine/queries.py:677`（飞行属性的相性）、`engine/queries.py:543–552`（场地的加成）、`engine/mon.py:223`（薄雾地形）、`engine/mon.py:657`（青草场地）、`engine/mon.py:927`（入场的钉子）、`engine/legality.py:97`（Arena Trap）。
+- 规则：重力之下所有宝可梦都算接地：地面系招式打得到飞行属性和飘浮的宝可梦，入场也踩钉子，青草场地给所有宝可梦回血。对照过 Pokémon Showdown 的实现（`isGrounded`）。
+- 影响：500 套预置队伍里带 Gravity 的 7 套，以及和它们对打的飞行属性、飘浮的宝可梦。
+- 连带：没有。
+- 建议：把“接不接地”和“地面对它有没有效”分开写，重力算进接地。改了行为，语料会变，单独一个 PR。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  moves = ['Splash', 'Tackle', 'Bubble', 'Growl']
+  seen = []
+  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Gravity', 'Earthquake', 'Splash', 'Tackle']))
+  g = _battle(_mon('Starmie', None, 'Natural Cure', moves), foe)
+  with _Pinned(): _turn(g, 'Splash', 'Gravity')
+  with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')    # Starmie is neither Flying nor Levitating
+  seen.append([line for line in lines if "didn't" in line])
+  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Grassy Terrain', 'Gravity', 'Splash', 'Tackle']))
+  g = _battle(_mon('Starmie', None, 'Natural Cure', moves), foe)
+  me = _pivot(g, 0)
+  with _Pinned(): _turn(g, 'Splash', 'Grassy Terrain')
+  me.HP -= 100
+  with _Pinned(): _turn(g, 'Splash', 'Gravity')   # at the end of this round Grassy Terrain heals
+  seen.append(me.HP - (me.maxHP - 100))
+  print(seen)
+  ```
+
+  ```
+  [["It didn't effect Satoshi 's Starmie ..."], 0]
+  ```
+
+  前一个是 Earthquake 的战报：对 Starmie “没效果”；后一个是重力那一回合末青草场地回了多少（没有重力时同一局回 `20` 点）。
+- 级别：P3（规则错误，预置队伍里 7 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 178. Mind Blown 的使用者总是倒下
+
+- 症状：用出 Mind Blown，使用者当场倒下（HP 归零）。
+- 位置：`main/utils.py:585–586` 写的是 `damage(self.log, user, env, players, perc=50)`；`engine/mon.py:509` 里 `val = int(pkm.maxHP * perc)`，`perc` 在别处都是比例（`1 / 8`、`1 / 2`）：这一下扣的是最大 HP 的 50 倍。
+- 规则：用出 Mind Blown，使用者失去最大 HP 的一半（四舍五入），不倒下。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里带 Mind Blown 的 1 套。
+- 连带：没有。
+- 建议：改成 `perc=1 / 2`。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
+  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Mind Blown', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
+  me = _pivot(g, 0)
+  with _Pinned(): _turn(g, 'Mind Blown', 'Splash')
+  print(me.HP, me.maxHP, me.alive)
+  ```
+
+  ```
+  0 324 False
+  ```
+
+  HP、最大 HP、还在不在场上：用了 Mind Blown 的 Starmie HP 是 0。
+- 级别：P3（规则错误，预置队伍里 1 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 180. 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点
+
+- 症状：吸取类招式（Giga Drain、Horn Leech、Drain Punch、Oblivion Wing 这些）把对方打倒的那一下，使用者只回 1 点（“was healed 0.3%”）；带反伤的招式（Brave Bird、Double-Edge、Flare Blitz、Wood Hammer 这些）把对方打倒的那一下，反伤也只有 1 点。没打倒的时候两样都照常算。
+- 位置：`main/utils.py:836–838`（吸取）和 `main/utils.py:841–846`（反伤）用的都是 `damage` 交回的数；`engine/mon.py` 的 `damage` 在对方倒下时先把 HP 置 0、再交回 `pkm.HP`（`engine/mon.py:545、569`），也就是 0；吸取那一边 `heal`（`engine/mon.py:397`）又把 0 当成至少 1。
+- 规则：吸取和反伤都按这一击实际打掉的 HP（对方倒下时就是它倒下之前的 HP）乘比例。对照过 Pokémon Showdown 的实现（`target.damage()` 交回的数）。
+- 影响：500 套预置队伍里带吸取类招式的 102 套、带反伤类招式的 102 套；凡是用它们收尾的一局。
+- 连带：替身挡下的一击也是回 1 点——`damage` 对替身挨的一击交回 −1，`int(比例 × −1)` 是 0，`heal` 又当成至少 1（Giga Drain 打在 61 点血的替身上，替身破了，使用者回了 1 点）。对照 Pokémon Showdown 的实现，这时按替身挨的那一下算。
+- 建议：`damage` 交回实际扣掉的 HP（对方倒下时也是），吸取和反伤按它算。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
+  seen = []
+  for move in ('Giga Drain', 'Wild Charge'):      # Giga Drain drains half of the damage, Wild Charge recoils a quarter
+      g = _battle(_mon('Starmie', None, 'Natural Cure', [move, 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
+      me, foe = _pivot(g, 0), _pivot(g, 1)
+      me.HP = me.maxHP // 2
+      foe.HP = 100                                   # the knock-out: 100 HP are lost
+      with _Pinned(): lines = _turn(g, move, 'Splash')
+      seen.append((move, me.HP - me.maxHP // 2, [line for line in lines if 'healed' in line or 'recoil' in line or "lost 0.3%" in line]))
+  print(seen)
+  ```
+
+  ```
+  [('Giga Drain', 1, ["(Satoshi 's Starmie was healed 0.3% of it's health!)"]), ('Wild Charge', -1, ["Satoshi 's Starmie was hurt by the recoil!", "(Satoshi 's Starmie lost 0.3% of it's health!)"])]
+  ```
+
+  Giga Drain 那一个：本该回 50 点，回了 1 点；Wild Charge 那一个：本该扣 25 点反伤，只扣了 1 点。
+- 级别：P2（规则错误，带这两类招式的队伍各 100 多套；只在打倒对方的那一下差）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 189. 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一
+
+- 症状：同一方同时有 Reflect（或者 Light Screen）和 Aurora Veil 时，伤害不是减半，是减到四分之一。
+- 位置：`engine/queries.py:585–590`：三种墙各是各的 `if`，各乘一次 0.5。
+- 规则：Reflect、Light Screen、Aurora Veil 不叠加：物理招式看 Reflect，没有 Reflect 才轮到 Aurora Veil；特殊招式看 Light Screen。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里没有带 Aurora Veil 的，也没有能下冰雹的（招式 Hail、特性 Snow Warning 都没有），所以预置队伍里见不到；自己组队会见。
+- 连带：没有。
+- 建议：三行改成只取其一。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  seen = []
+  for walls in ((), ('Reflect',), ('Hail', 'Aurora Veil'), ('Hail', 'Aurora Veil', 'Reflect')):
+      g = _battle(_mon('Starmie', None, 'Natural Cure', ['Tackle', 'Splash', 'Bubble', 'Growl']),
+                  _team(_block('Magikarp', 'Leftovers', 'Swift Swim', list(walls) + ['Splash'] * (4 - len(walls)))))
+      for wall in walls:
+          with _Pinned(): _turn(g, 'Splash', wall)
+      with _Pinned(): lines = _turn(g, 'Tackle', 'Splash')      # a Physical move
+      seen.append(('+'.join(walls) or 'none', [line for line in lines if 'lost' in line and 'Magikarp' in line][:1]))
+  print(seen)
+  ```
+
+  ```
+  [('none', ["(BJK 's Magikarp lost 18.4% of it's health!)"]), ('Reflect', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('Hail+Aurora Veil', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('Hail+Aurora Veil+Reflect', ["(BJK 's Magikarp lost 4.5% of it's health!)"])]
+  ```
+
+  四组依次是没有墙、只有 Reflect、只有 Aurora Veil、两层都有时 Tackle 打掉的最大 HP 的百分比：一层墙减半，两层减到四分之一。
+- 级别：P3（规则错误，预置队伍里见不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 190. 击中要害的一击照样被墙减半
+
+- 症状：Reflect 或者 Light Screen 在的那一方，被击中要害的一击也减了半。
+- 位置：`engine/queries.py:585–590`：墙的减半不看是不是要害；要害是 `Utils.calc_dmg`（`main/utils.py:1190`）在查询之后才抽的、最后才乘上去的。
+- 规则：击中要害的一击不受 Reflect、Light Screen、Aurora Veil 的影响。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里带 Reflect 的 20 套、Light Screen 的 22 套，被击中要害的时候。
+- 连带：第 189 条（同一段代码）。数据里写着必定要害的 `willCrit` 引擎也没读（Frost Breath、Storm Throw 两招是第七世代的），所以这几招在引擎里并不必定击中要害、只看几率；预置队伍里没有带这两招的。
+- 建议：墙的减半挪到要害抽出来之后，并且只在不是要害的时候乘。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  seen = []
+  for at, walls in ((0.5, ()), (0.5, ('Reflect',)), (0.0, ()), (0.0, ('Reflect',))):   # pinned at 0: every hit is a critical one
+      g = _battle(_mon('Starmie', None, 'Natural Cure', ['Tackle', 'Splash', 'Bubble', 'Growl']),
+                  _team(_block('Magikarp', 'Leftovers', 'Swift Swim', list(walls) + ['Splash'] * (4 - len(walls)))))
+      for wall in walls:
+          with _Pinned(at): _turn(g, 'Splash', wall)
+      with _Pinned(at): lines = _turn(g, 'Tackle', 'Splash')
+      hit = [line for line in lines if 'lost' in line and 'Magikarp' in line][:1]
+      seen.append(('+'.join(walls) or 'none', 'critical' if any('critical' in line.lower() for line in lines) else 'plain', hit))
+  print(seen)
+  ```
+
+  ```
+  [('none', 'plain', ["(BJK 's Magikarp lost 18.4% of it's health!)"]), ('Reflect', 'plain', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('none', 'critical', ["(BJK 's Magikarp lost 25.4% of it's health!)"]), ('Reflect', 'critical', ["(BJK 's Magikarp lost 12.7% of it's health!)"])]
+  ```
+
+  前两组是平常的一击，后两组是击中要害的：有 Reflect 的那一组照样减了半（12.7% 是 25.4% 的一半）。
+- 级别：P3（规则错误，要击中要害才见到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 #### 特性与道具
 
@@ -829,6 +1203,7 @@
 
 - 级别：P3（规则错误，预置队伍里 1 套会见）。
 - 来源：历史遗留。PR #57（信息契约）盘点易变状态时跑探针看到，记在 #57 的条目里；没有修。
+- 补记（2026-12-11，做架构重构阶段 5 的方案时核对）：还有第三种拼法——`lib/const.py:73` 的 `protect_moves` 里写的是 `Spike Shield`（`engine/mon.py:636`、`main/utils.py:86` 读它），所以连用 Spiky Shield 也不计入守住的连续次数。
 
 ### 126. Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果
 
@@ -862,6 +1237,219 @@
 - 验证：仓库根目录下运行 `python -c "$(cat pickpocket_probe.py)"`（探针在 PR #66 的证据目录里），四个场面各打一回合：被打的一方带着 Pickpocket——双方的道具都没变（规则上它应当拿到攻击方的 Leftovers）；攻击方带着 Pickpocket——攻击方拿到了对方的 Leftovers（规则上不应当）；攻击方带着 Magician——拿到了（对）；招式没有命中——不变。2026-12-05 在 PR #65 的末梢 `30c3c65` 上。
 - 级别：P3（规则错误，8 套队伍会见；对局不崩）。
 - 来源：历史遗留。收口那一批（阶段 3）盘点哪些事件说出道具时读代码看到，跑了探针确认；没有修。
+
+### 175. Air Balloon 从不起作用：不接地，也不会被打爆
+
+- 症状：带着 Air Balloon 的宝可梦照常被地面系招式打中，入场时也没有“飘在气球上”这一句；打中以后气球还在。
+- 位置：三处用 `is` 比较这个带空格的字符串：`lib/functions.py:93`（`imm_ground`，接地判定）、`engine/mon.py:577`（受攻击之后打爆）、`main/utils.py:236`（入场公告）。道具的名字是队伍解析用正则从队伍文本里切出来的（`lib/read_team.py:37`），和代码里的字面量不是同一个对象；Python 只驻留像标识符的字面量，带空格的不驻留，所以这三处永远是 False。
+- 规则：带着 Air Balloon 的宝可梦不接地，不受地面系招式的攻击；入场时公告（重力之下不公告）；被伤害类招式打中（隔着替身也算）气球就爆。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里带 Air Balloon 的 3 套。
+- 连带：没有。
+- 建议：三处改成 `==`，再按规则补上入场公告和“打中就爆”。这是声明的行为差异（语料会变），单独一个 PR。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
+  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Earthquake', 'Splash', 'Tackle', 'Flail']))
+  seen = []
+  for item, ability in (('Air Balloon', 'Natural Cure'), (None, 'Levitate')):   # holding the balloon, then hovering
+      g = _battle(_mon('Starmie', item, ability, ['Splash', 'Tackle', 'Bubble', 'Growl']), foe)
+      with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')   # Starmie holds the item; the foe hits with Earthquake
+      seen.append((item, _lost(g, 0), _pivot(g, 0).item, [line for line in lines if 'alloon' in line or "didn't" in line]))
+  print(seen)
+  ```
+
+  ```
+  [('Air Balloon', 24, 'Air Balloon', []), (None, 0, 'None', ["It didn't effect Satoshi 's Starmie ..."])]
+  ```
+
+  前一个是带着气球的：HP 照样掉了、气球还在、战报里没有它；后一个是同一只宝可梦换成飘浮：HP 没掉，战报说 “It didn't effect”。
+
+  另外运行：
+
+  ```bash
+  python -c "import re; print(re.search('(Air Balloon)', 'x Air Balloon').group(1) is 'Air Balloon')"
+  ```
+
+  打出：
+
+  ```
+  False
+  ```
+
+  （正则切出来的字符串和代码里的字面量不是同一个对象：打印的是 `False`。）
+- 级别：P3（规则错误，预置队伍里 3 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 181. Eject Button 和 Red Card 被变化招式打中也会发动
+
+- 症状：带着 Eject Button 的宝可梦被 Thunder Wave、Toxic 这样的变化招式打中，道具就发动、当场换人。Red Card 是同一段代码。
+- 位置：`main/utils.py:620–656` 的 `move_after_hit` 不看这一招是不是伤害类的；`move_hits`（`main/utils.py:587–590`）在每一招的效果之后都调它。
+- 规则：两个道具都是被伤害类招式打中之后才发动。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里带 Eject Button 的 3 套、Red Card 的 1 套。
+- 连带：没有。
+- 建议：`move_after_hit` 开头加上“变化招式就返回”。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  team = _team(_block('Magikarp', 'Eject Button', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble']))
+  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Thunder Wave', 'Splash', 'Tackle', 'Bubble']), team)
+  before = _pivot(g, 1).pkm_id               # where in the team the Pokemon on the field sits
+  with _Pinned(): lines = _turn(g, 'Thunder Wave', 'Splash')   # a status move hits the holder
+  print(before, _pivot(g, 1).pkm_id, [line for line in lines if 'Eject' in line or 'sent out' in line])
+  ```
+
+  ```
+  0 1 ["(BJK 's Magikarp used Eject Button!)", 'BJK sent out Magikarp!']
+  ```
+
+  头两个数是场上那一只在队伍里的位置（这一回合之前、之后）：被 Thunder Wave 打中，道具就发动、换人了。
+- 级别：P3（规则错误，预置队伍里 4 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 182. Color Change 把宝可梦变成 `NoAttr` 属性
+
+- 症状：带 Color Change 的宝可梦被打中以后，属性变成 `['NoAttr']`（相性表里这一列对谁都是 1：它从此对所有招式都是中性相性，原来的免疫和抵抗都没有了）。
+- 位置：`engine/mon.py:587–589` 把 `damage` 的参数 `attr` 当成这一招的属性交给 `change_type`；招式的伤害调 `damage` 时传的是 `attr='NoAttr'`（`main/utils.py:690`），只有隐形岩（`engine/mon.py:949`）和灼伤（`engine/mon.py:687`）两处传真正的属性。
+- 规则：变成打中它的那一招的属性。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里没有带 Color Change 的。
+- 连带：没有。
+- 建议：`damage` 另收一个“这一击的属性”，Color Change 用它。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  g = _battle(_mon('Kecleon', None, 'Color Change', ['Splash', 'Tackle', 'Bubble', 'Growl']),
+               _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Tackle', 'Splash', 'Flail', 'Bubble'])))
+  me = _pivot(g, 0)
+  with _Pinned(): _turn(g, 'Splash', 'Tackle')      # Kecleon is hit by a Normal move
+  print(me.attr)
+  ```
+
+  ```
+  ['NoAttr']
+  ```
+
+  本该是 `['Normal']`（Tackle 的属性）。
+- 级别：P3（规则错误，预置队伍里见不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 183. Big Root 让自我回复的招式也多回 30%
+
+- 症状：带着 Big Root 用 Recover，回 64.8% 而不是 50%：所有经 `heal()` 的回复都乘了 1.3。
+- 位置：`engine/mon.py:395–396`。
+- 规则：Big Root 只加强吸取类招式、寄生种子、扎根、Aqua Ring、Strength Sap 的回复（乘 1.3），对别的回复不生效。对照过 Pokémon Showdown 的实现。
+- 影响：500 套预置队伍里没有带 Big Root 的。
+- 连带：没有。
+- 建议：`heal()` 带上“是哪一种回复”，只有那几种乘 1.3。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
+  seen = []
+  for item in ('Big Root', None):
+      g = _battle(_mon('Starmie', item, 'Natural Cure', ['Recover', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
+      me = _pivot(g, 0)
+      me.HP = me.maxHP // 4
+      with _Pinned(): _turn(g, 'Recover', 'Splash')
+      seen.append((item, me.HP - me.maxHP // 4))
+  print(seen)
+  ```
+
+  ```
+  [('Big Root', 210), (None, 162)]
+  ```
+
+  带着 Big Root 用 Recover 回了多少、不带时回了多少（Recover 回的是最大 HP 的一半）。
+- 级别：P3（规则错误，预置队伍里见不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 184. 寄生种子对带 Magic Guard 的宝可梦没扣血，种下的一方却回了 1 点
+
+- 症状：被种下 Leech Seed 的宝可梦带 Magic Guard：回合末它不扣血，战报却照样有寄生种子那一句，种下的一方回 1 点（“healed 0.4%”）。
+- 位置：`engine/mon.py:727–730`：`dmg = damage(...)` 在 Magic Guard 下交回 False（`engine/mon.py:504–505`），`heal(log, target, env, players, dmg)` 把 False 当成 0、又当成至少 1（`engine/mon.py:397`）。
+- 规则：没有造成伤害就没有吸取。对照过 Pokémon Showdown 的实现。
+- 影响：带 Magic Guard 的宝可梦被种下寄生种子的对局。500 套预置队伍里带 Magic Guard 的 36 套、带 Leech Seed 的 72 套。每回合差 1 点，胜负偶尔会因此不同。
+- 连带：没有。
+- 建议：`damage` 交回 0（不再用 False 表示“没扣”），`heal` 只在大于 0 时回。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn
+  g = _battle(_mon('Starmie', None, 'Magic Guard', ['Splash', 'Tackle', 'Bubble', 'Growl']),
+               _mon('Magikarp', None, 'Swift Swim', ['Leech Seed', 'Splash', 'Tackle', 'Flail']))
+  me, foe = _pivot(g, 0), _pivot(g, 1)
+  with _Pinned(): _turn(g, 'Splash', 'Leech Seed')
+  foe.HP -= 60
+  with _Pinned(): lines = _turn(g, 'Splash', 'Splash')   # the end of this round: Leech Seed acts
+  print(me.maxHP - me.HP, foe.HP - (foe.maxHP - 60), [line for line in lines if 'leech seed' in line or 'healed' in line])
+  ```
+
+  ```
+  0 1 ["Satoshi 's Starmie 's health was sapped by leech seed!", "(BJK 's Magikarp was healed 0.4% of it's health!)"]
+  ```
+
+  被种下的 Starmie 掉了 0 点；种它的 Magikarp（缺 60 点、没有道具）回了 1 点，战报里寄生种子那一句照样有。
+- 级别：P3（规则错误，每回合差 1 点）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 185. 被同命带走的宝可梦还会“发动”Moxie、Beast Boost、Battle Bond
+
+- 症状：带 Moxie 的宝可梦打倒一只当回合用了 Destiny Bond 的宝可梦，自己也倒下；战报里同命那一句之后还有一句 “[… 's Moxie]”。Beast Boost 一样。Battle Bond 更进一步：已经倒下的 Greninja 被变成了 Greninja-Ash（名字、种族值、属性都改了）。
+- 位置：`engine/mon.py:547–564`：`damage` 里先结算同命（使用者倒下），之后没有再看 `user.alive` 就走 Battle Bond（`bond_evolve`）、Moxie、Beast Boost 那三段。`boost` 自己见了倒下的会返回，所以 Moxie、Beast Boost 只多一句战报；`bond_evolve` 没有这道检查。
+- 规则：倒下的宝可梦不发动特性。对照过 Pokémon Showdown 的实现。
+- 影响：Moxie、Beast Boost 只是战报多一句；Battle Bond 留下一只改了名字和能力的倒下的宝可梦，对局的结果应当不受影响（没有逐局比过）。500 套预置队伍里带 Battle Bond 的 26 套、Beast Boost 的 96 套、Moxie 的 3 套、Destiny Bond 的 8 套。
+- 连带：没有。
+- 建议：那三个 `if` 前加上 `user.alive`。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+  seen = []
+  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Destiny Bond', 'Splash', 'Tackle', 'Flail']))
+  for name, ability in (('Garchomp', 'Moxie'), ('Greninja', 'Battle Bond')):
+      g = _battle(_mon(name, None, ability, ['Tackle', 'Splash', 'Bubble', 'Growl']), foe)
+      me, her = _pivot(g, 0), _pivot(g, 1)
+      with _Pinned(): _turn(g, 'Splash', 'Destiny Bond')
+      her.HP = 1
+      with _Pinned(): lines = _turn(g, 'Tackle', 'Splash')   # the knock-out takes the user down with Destiny Bond
+      seen.append((me.alive, me.name, [line for line in lines if 'Moxie' in line or 'Bond' in line or 'Ash' in line]))
+  print(seen)
+  ```
+
+  ```
+  [(False, 'Garchomp', ["[Satoshi 's Garchomp 's Moxie]"]), (False, 'Greninja-Ash', ["[Satoshi 's Greninja 's Battle Bond]", "Satoshi 's Greninja transformed into Greninja-Ash!"])]
+  ```
+
+  两个都：使用者已经倒下（`False`），战报里还是有它的特性；后一个里它的名字已经是 `Greninja-Ash`。
+- 级别：P3（只多一句战报和一只倒下的宝可梦的名字）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 186. 另外十二个特性没有任何处理
+
+- 症状：这些特性在引擎里一条规则也没有，带着和没有一样：Justified、Cursed Body、Early Bird、Queenly Majesty、Telepathy、Aura Break、Bad Dreams、Corrosion、Parental Bond、Surge Surfer、Symbiosis、Neutralizing Gas。
+- 位置：`engine/`、`main/`、`lib/` 里找不到这些名字（`ai/neural/ids.py` 里有的是编号表，不是规则）；Queenly Majesty、Telepathy 各只出现一次，在 `engine/queries.py` 的 `MOLD_BREAKER_SEES_THROUGH` 名单里。
+- 规则：各自的常规效果。
+- 影响：500 套预置队伍里带 Justified 的 37 套、Cursed Body 12 套、Early Bird 5 套、Queenly Majesty 和 Telepathy 各 3 套、Aura Break、Bad Dreams、Corrosion 各 2 套、Parental Bond、Surge Surfer、Symbiosis 各 1 套；Neutralizing Gas 没有。
+- 连带：同类已经记了的：第 51 条（Shadow Tag）、第 52 条（Sturdy）、第 126 条（Desolate Land、Primordial Sea、Delta Stream）。
+- 建议：阶段 5 迁特性的时候一个特性一个钩子函数加一条用例（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）。
+- 验证：2026-12-11 在 `2475423` 上读代码，并从仓库根目录运行：
+
+  ```bash
+  grep -rn -F -e Justified -e "Cursed Body" -e "Early Bird" -e "Queenly Majesty" -e Telepathy -e "Aura Break" -e "Bad Dreams" -e Corrosion -e "Parental Bond" -e "Surge Surfer" -e Symbiosis -e "Neutralizing Gas" engine main lib | cut -d: -f1,2
+  ```
+
+  打出：
+
+  ```
+  engine/queries.py:35
+  engine/queries.py:36
+  ```
+
+  （十二个名字里只有这两个在规则代码里出现，都在 `engine/queries.py` 的名单里。）
+- 级别：P2（规则错误，带 Justified 的 37 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 ## 三、AI
 
@@ -1914,3 +2502,68 @@
 - 验证：2026-12-11 阶段 4 的 4h 第一次验证的日志（那一轮记录里的 `evidence/tests/t1.log`：进度行到第 488 个记号，然后是这段栈和 `Aborted (core dumped)`；用 unittest 的加载器把记号对到用例名），和同一棵树上的三次重跑。复现是偶发的。
 - 级别：P2（测试不稳，不影响对局）。
 - 来源：历史遗留（这几处是 #56 写的，写法一直这样，#89 改过其中一行）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，不在这一批的范围里，没有修。
+
+### 188. 带句点、撇号、冒号或 é 的物种建不出宝可梦：Mr. Mime、Farfetch'd、Mime Jr.、Type: Null 这些进不了队伍
+
+- 症状：队伍文本里有一只是 Mr. Mime、Farfetch'd、Mime Jr.、Flabébé、Type: Null（或者 Zygarde-10%、Oricorio-Pa'u）的，这一只建不出来，整份队伍读不进来，报的是 “构建宝可梦失败: 'mime'” 这样一句。预置队伍里没有这些物种；自己组的队伍会踩到。
+- 位置：两处。队伍解析里物种的名字只认字母、空格和连字符（`lib/read_team.py:37` 的 `(?P<Name>[a-zA-Z\s\-]+)`），带句点、撇号、冒号或 é 的名字读出来是残缺的；引擎给物种取键的规则也只去空格和连字符（`main/pokemon.py:66`），照它取不到的图鉴条目有 13 个：farfetchd、farfetchdgalar、mrmime、mrmimegalar、mimejr、flabebe、zygarde10、oricoriopau、typenull、sirfetchd、mrrime、missingno、pokestarufo2。`lib/functions.py:137` 的 `pkm_to_key` 多去一个弯引号，是小头像用的。
+- 规则：这些都是合法的物种名，照写就该建得出来。
+- 影响：自己组队用到这 13 个名字里任何一个的对局；报错的那一句看不出是名字的问题。第七世代里在用的有 Farfetch'd、Mr. Mime、Mime Jr.、Flabébé、Type: Null、Zygarde-10%、Oricorio-Pa'u。
+- 连带：第 99 条（同样几个名字取不到小头像）。
+- 建议：队伍解析的 `Name` 放行句点、撇号、冒号和字母上的符号；取键的规则和图鉴的键对齐；加一条用例把这 13 个名字逐个建一遍。
+- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
+
+  ```python
+  from tests.test_engine_mold_breaker import FODDER, _battle, _mon, _team
+  seen = []
+  for name, ability in (('Mr. Mime', 'Filter'), ("Farfetch'd", 'Keen Eye'), ('Mime Jr.', 'Filter'),
+                        ('Type: Null', 'Battle Armor'), ('Starmie', 'Natural Cure')):
+      try:
+          _battle(_mon(name, None, ability, ['Splash', 'Tackle', 'Bubble', 'Growl']), _team(FODDER))
+          seen.append((name, 'built'))
+      except Exception as exc:                 # the team reader's own error: the team cannot be read
+          seen.append((name, str(exc)[:22]))
+  print(seen)
+  ```
+
+  ```
+  [('Mr. Mime', "构建宝可梦失败: 'mime'"), ("Farfetch'd", "构建宝可梦失败: 'd'"), ('Mime Jr.', "构建宝可梦失败: 'NoneType' ob"), ('Type: Null', "构建宝可梦失败: 'null'"), ('Starmie', 'built')]
+  ```
+
+  前四个是建不出来的（报的是读队伍时的错），最后一个是对照。
+- 级别：P2（自己组队会踩到，报错也看不出原因；预置队伍碰不到）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 193. 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在
+
+- 症状：`docs/agent_docs/ACCEPTANCE.md` 把待修第 2 条（混乱自击的崩溃，#17 已经修了）还写成“已知的引擎崩溃”；还写着“四个对局驱动之间保持一致”——线程版（4e）和策略 AI 的模拟层（PR #63）都删了，现在只有 `BattleEnv` 和会话两个。
+- 位置：`docs/agent_docs/ACCEPTANCE.md:127`、`docs/agent_docs/ACCEPTANCE.md:73`。
+- 规则：—（文档）。
+- 影响：照着文档验收的人会去找不存在的崩溃和不存在的驱动。
+- 连带：第 119 条（同一份文档的另一处）。
+- 建议：两句改掉。
+- 验证：2026-12-11 在 `2475423` 上读代码，并从仓库根目录运行：
+
+  ```bash
+  grep -n -F "（第 2 条）" docs/agent_docs/ACCEPTANCE.md
+  ```
+
+  打出：
+
+  ```
+  127:- 已知问题会让固定的一些局每次都一样地出问题：随机对局里偶尔有引擎自己崩溃（第 2 条）。基线和改动后都一样，就不算差异。
+  ```
+
+  ```bash
+  grep -n -F "四个对局驱动" docs/agent_docs/ACCEPTANCE.md
+  ```
+
+  打出：
+
+  ```
+  73:- **等价证据**：第 5 节的全部。引擎的语料加大，另外比 AI 的决策和评分，四个对局驱动之间保持一致。
+  ```
+
+  （两处都还在。）
+- 级别：P3（文档）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
