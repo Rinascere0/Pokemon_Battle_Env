@@ -64,6 +64,17 @@
   border: 1px solid rgba(173, 145, 233, 0.4); border-radius: 11px;
   font-size: 12px; font-weight: 600;
 }
+/* the browser's fullscreen (web/pbe.js): the last thing of the header, a quiet figure that takes
+   the accent under the pointer; wired by lobby.js, hidden where the browser has no fullscreen */
+.lb-fs {
+  flex: none; width: 30px; height: 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); background: none;
+  border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer;
+}
+.lb-fs:hover { color: var(--accent); border-color: var(--accent); }
+.lb-fs svg { display: block; }
 
 .lb-status {
   display: flex; align-items: center; gap: 20px;

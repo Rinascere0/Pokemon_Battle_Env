@@ -386,14 +386,16 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-fx="on"] #myPivotCaption { top: 165px; }
 [data-fx="on"] #myPivotMaxHP, [data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { top: 187px; }
 
-/* The three buttons of the animations (web/fx.js) are three small figures in a row at the field's top
-   right corner, over its picture: the animations, their sounds, and the speed (a click takes the next of
-   1x, 2x, 4x); their names are in their tooltips.  QToolButton#FxAnimation, #FxSound, #FxSpeed of the
+/* The four buttons of the animations (web/fx.js) are four small figures in a row at the field's top
+   right corner, over its picture: the animations, their sounds, the speed (a click takes the next of
+   1x, 2x, 4x), and the browser's fullscreen (web/pbe.js -- a web-only button: the desktop window has
+   the system's own).  Their names are in their tooltips.  QToolButton#FxAnimation, #FxSound, #FxSpeed of the
    client: on (checked) is blue, what cannot be pressed is greyed.  The figures are drawn (setup.js icon:
-   sparkle, sound, speed1 to speed4).  They stand above the foe's plates: the name tag never comes higher
+   sparkle, sound, speed1 to speed4, expand and shrink).  They stand above the foe's plates: the name tag never comes higher
    than 43, and a long row of the foe's tags ends at 458, 6px before them (ClientUI._anchors).  The element
-   is in #actions, which comes before the field: its z-index lifts it over the field. */
-.fx-toggles { left: 464px; top: 17px; width: 72px; height: 22px; display: flex; gap: 3px; z-index: 3; }
+   is in #actions, which comes before the field: its z-index lifts it over the field.  (Four buttons of
+   22 in gaps of 3: 97 wide, still inside the field's 600.) */
+.fx-toggles { left: 464px; top: 17px; width: 97px; height: 22px; display: flex; gap: 3px; z-index: 3; }
 .fx-button {
   position: relative;
   flex: none;

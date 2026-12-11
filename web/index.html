@@ -40,6 +40,10 @@
   <header class="lb-header">
     <img class="lb-mark" src="assets/avatar.png" alt=""><span class="lb-brand">Pokémon Battle Env</span>
     <span class="lb-badge" data-tip="引擎只有这一种世代和模式">GEN VII · USUM</span>
+    <!-- the browser's fullscreen (web/pbe.js): wired by lobby.js.  Not on show where the browser
+         has no fullscreen (an iPhone's Safari); on the phone's page of a battle the header is not
+         on show either -- there the window's own button (fx_full, web/fx.js) stands in -->
+    <button id="lb_fullscreen" class="lb-fs hidden" type="button"></button>
   </header>
 
   <div class="lb-body">
@@ -85,8 +89,10 @@
              #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
              its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
              exactly as the window's own (a name tag holds two spans: the name, and its gender and level),
-             and the three buttons of the animations (#fx_toggles, in #actions) are three figures at the top
-             right of the field; on a phone (the end of client.css) each is a block of its own,
+             and the buttons of the animations (#fx_toggles, in #actions) are four figures at the top
+             right of the field -- the animations, their sounds, the speed, and the browser's
+             fullscreen (web/pbe.js: a web-only one, the desktop window has the system's own); on a
+             phone (the end of client.css) each is a block of its own,
              and nothing else in the page changes.  The canvas in #bg is the stage of the
              animations (web/fx.js): it fills the backdrop and is shown only while they are on.
              The window is a page of the lobby (the third page of .lb-pages, shown while a battle or a
@@ -112,14 +118,16 @@
                 <button id="rematch_button" class="action" disabled>Rematch</button>
                 <button id="replay_button" class="action" disabled>Replay</button>
               </div>
-              <!-- the three buttons of the animations (web/fx.js): three small figures in a row at the field's top right
-                   corner (client.css places them there, over #field) -- the animations, their sounds, and the speed (a
-                   click takes the next of 1x, 2x, 4x); fx.js writes each one's figure, and its name is its label and
+              <!-- the buttons of the animations (web/fx.js): four small figures in a row at the field's top right
+                   corner (client.css places them there, over #field) -- the animations, their sounds, the speed (a
+                   click takes the next of 1x, 2x, 4x), and the browser's fullscreen (web/pbe.js: hidden where the
+                   browser has none); fx.js writes each one's figure, and its name is its label and
                    its tooltip -->
               <div id="fx_toggles" class="fx-toggles">
                 <button id="fx_anim" class="fx-button" type="button"></button>
                 <button id="fx_sound" class="fx-button" type="button"></button>
                 <button id="fx_speed" class="fx-button" type="button"></button>
+                <button id="fx_full" class="fx-button hidden" type="button"></button>
               </div>
             </div>
 

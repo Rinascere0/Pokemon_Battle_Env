@@ -1278,9 +1278,10 @@
     this.last = null;              // the last state of a battle the window was set to (the weather, the terrain)
   }
 
-  // Three buttons, three small figures in a row at the top right of the field -- Animate and Sound, a
-  // click switching each, and Speed, a click taking the next of 1, 2 and 4 times (one, two or three
-  // triangles; ui/fx_player.py) -- and the settings are kept from one visit to the next, on unless they were switched
+  // Four buttons, four small figures in a row at the top right of the field -- Animate and Sound, a
+  // click switching each, Speed, a click taking the next of 1, 2 and 4 times (one, two or three
+  // triangles; ui/fx_player.py), and the browser's fullscreen (web/pbe.js; a web-only one: the desktop
+  // window has the system's own) -- and the settings are kept from one visit to the next, on unless they were switched
   // off.  A window without animations to play (the assets have none; online the server sends no beats) shows
   // the buttons greyed, with why, and leaves the choice as it is: nothing is written until the user changes
   // something.  The system's "reduce motion" is kept to: nothing then shakes, pushes in or lunges, and what
@@ -1300,6 +1301,17 @@
     this.animLabel.onclick = function () { self.set(!self.animLabel.classList.contains('on')); };
     this.soundLabel.onclick = function () { self.setSound(!self.soundLabel.classList.contains('on')); };
     this.speedBox.onclick = function () { self.setSpeed(self.nextSpeed()); };
+    // the browser's fullscreen (web/pbe.js): the state is the page's, not this window's, and the
+    // figure is painted by the one module for every button with data-fs on it.  Where the browser
+    // has no fullscreen (an iPhone's Safari) the button stays hidden.
+    this.full = ui.byId('fx_full');
+    if (PBE.fullscreen.available()) {
+      this.full.classList.remove('hidden');
+      this.full.setAttribute('data-fs', 14);
+      U.setTip(this.full, '全屏显示');
+      this.full.onclick = function () { PBE.fullscreen.toggle(); };
+      PBE.fullscreen.init();
+    }
     U.setTip(this.animLabel, this.usable ? 'Play the battle as it happens: every move, a Pokémon coming out or fainting.' :
              ui.online ? 'The animations are not played online: the game server sends the battle event by event.' :
              'The assets carry no animations (resource/assets/fx).');
