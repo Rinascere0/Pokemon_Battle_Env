@@ -136,6 +136,7 @@ EOF
     ```
 
     第一处不同的局号、决策点（回合、种类、座位）和字段路径会打印出来（`$.points[12].obs.foe_team.pkms[0].hp: recorded 251, played 238`），退出码 0 相同、1 有差异、2 出错。记录只录一次、不覆盖；`--known <规则.json>` 登记一次规则修复事先声明的差异。
+- **规则语料**（2026-12-11，架构重构阶段 5 的 5a 起）：`tests/equivalence_rules.json.gz` 里 562 局照脚本打的对局，预置队伍带着、规则代码按名字比较到的每个招式、特性和道具都有对局（[`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 6.1 节）。`tests/test_rules_corpus.py` 在全套里把它们打一遍，和录下的结果逐行比（怎么结束、每一行战报、每个决策点双方看到的）：动了引擎规则的改动在这里就报出哪一行变了，不用另外录。结构批次里它必须原样通过；规则修复有自己的 PR，改了之后用 `tools/rule_corpus.py --expected` 重做对照的结果，仓库外的那一份记录不覆盖。它只配了预置队伍带着的名字：预置队伍里没有的（Moody、Nightmare 这些）没有对局。
 
 ### 5.4 AI：决策和评分
 

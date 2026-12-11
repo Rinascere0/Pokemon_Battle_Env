@@ -8,6 +8,28 @@
 
 ## 2026-12-11
 
+### #100 — Stage 5, batch 5a: the guardrails — the rule layer's skeleton, the rule corpus, the inventory and the coverage of the rules
+
+**架构重构阶段 5（数据驱动的规则层）的第一批（5a，护栏）。** 引擎的规则代码一行没改，没有任何地方问新的登记表；这一批放的是后面七批要用的东西：规则层的骨架、一份照脚本打的对局语料（规则一动它就报出哪一行变了）、数“规则代码在哪里按名字比较”的清单和“语料打到了哪一处”的覆盖报告。方案在 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)，这一批的记录、和方案不一样的地方在它的 5a 一节和第 10 节，工具的说明在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 6.1 节。
+
+- **基线核过。** 阶段 4 的 15 份语料的 23 次 `verify`、两个界面的 dump、线上的记录共 30 份，在 `5e8065d` 的代码上都是 0 differ。性能量了一次（`tools/equivalence.py bench`），以后每一批和它比。
+- **规则语料**（`tests/equivalence_rules.json.gz`，记录在仓库外）：562 局照脚本打的对局，7 到 18 回合。预置队伍带着招式 291 个、特性 131 个、道具 137 个，规则代码按名字比较到其中 322 个，每一个都有对局（`tests/test_rules_corpus.py` 守着这一点）。对局是给每个名字配的：`tools/rule_corpus.py` 读招式表，按这一条规则在哪里被问搭场面，对方挑一只这一招打得中的，需要掷骰的几局按覆盖报告试出种子。
+- **照脚本出招的座位和场景的三样新写法。** `tests/equivalence_seats.py` 的 `Scripted`（每一步写招式名、`Z <招式>`、`Mega <招式>` 或 `switch <位置>`；交不出来的一步留在脚本里，座位交出第一个能用的，对局不会因为座位停下）；场景文件里多了 `teams`、`scripts`、`rounds`（`tools/equivalence.py` 把它们交给对局），场景文件可以是压缩的。
+- **两个工具。** `tools/rule_names.py`：语法树里按名字比较的地方，938 处（规则代码 711、策略 AI 150、界面 77），每一处带探针，`python tools/rule_names.py . --name 'Speed Boost'`。`tools/rule_coverage.py`：把语料在包着探针的代码里重放（只在内存里），报每一处比到了自己的名字没有，没打到的逐处列出来；探针不改变对局（562 局都和记录相同）。
+- **骨架。** `engine/hooks.py`：招式、特性、道具、场地状态、回合内状态五张登记表，按数据里的名字索引，登记一个不在名字表里的编号当场报错；`data/dex.py`：编号和名字对起来，招式表 69 个字段、图鉴 38 个字段各有一行交代引擎今天怎么对待它；`data/abilities.py`、`data/items.py`：`tools/make_name_tables.py` 从 Pokémon Showdown 的数据（`@pkmn/sim` 0.11.0，当文本读、不运行）生成的名字表；`data/rules/gen7.py`：第七世代数值的七个常数和出处，引擎还不读；`engine/effects/`、`engine/rules/`：空的包。
+- **用例。** `tests/test_rules_registry.py`（25 条）：两项自检、字段交代和数据表的键一一对应、预置队伍 500 套照旧读得进来、清单工具找得到每一类名字、规则层的文件不打印、不抽随机数、不读时钟、不开文件、登记表是空的且引擎不问它。`tests/test_rules_corpus.py`（10 条）。`tests/test_engine_rng.py`、`tests/test_engine_turn.py` 守着的文件名单加上规则层的文件。变异检查七处，各有用例失败。
+- **待修清单第 195–198 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)）：击落、戏法和 Magician 拿得走带不走的东西（195；`Pokemon.can_lose_item` 写着这条规则，没有调用者）；戏法的结算顺序反了（196）；Thief 和 Covet 只有伤害（197）；一只宝可梦写了五个招式时多出来的悄悄丢掉、检查说合法（198）。回代码核过、对照过 Showdown、照命令跑过，一条也没有修。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)（规则层、规则层的用例、名字表）；[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.3 节（规则语料怎么用）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（命令、6.1 节、第 9 节）；[`README.md`](README.md)。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `2fe956e` 上，就是 `master` `5d0399d` 加这一批）**：
+  - 全套（工作树里，三个子模块都检出着，页面的服务器开着）：`Ran 1792 tests in 929.992s`，`OK`——失败 0、错误 0、跳过 0。
+  - 语料：阶段 4 的 30 份记录都是 0 differ；规则语料的记录 562 局、562 局相同、0 differ。动手之前先在 `5e8065d` 的代码上验过那 30 份，也是 0 differ。#99 合入之后分支变基到 `5d0399d`，上面这些是变基之后的树上跑的。
+  - 界面的 dump 对 `8505f45`：不带动画 4633 条、带动画 2574 条，桌面和网页各自对基线都是 0 differ；带动画时桌面对网页有 9 条不同，是第 152 条登记的。
+  - 冒烟 1a（随机座位 500 局，被环境替换的非法动作 0；重放 20 局都相同）、1b、2a、2b、3：退出码都是 0（1b 默认的 20 局里 1 局打到回合上限，第 119 条）。
+  - 变异检查七处，各有用例失败：登记表不查名字、交代表删一行、清单工具漏一类、改一条规则（剩饭回十分之一）时语料的对局报出不同的行、规则层的模块导入时抽随机数、探针什么都不记、比对不比战报的行。
+  - 定向：`tests.test_rules_corpus`、`tests.test_rules_registry`、`tests.test_equivalence`、`tests.test_engine_rng`、`tests.test_engine_turn` 共 200 条通过；`tests.test_wire`、`tests.test_ui_dump` 44 条，通过 41、跳过 3（没有起页面的服务器时页面那三条跳过；门禁的全套里都跑了）。
+  - 门禁第一次跑的时候全套那一步没有起来（本轮的日志目录没有建，一条用例都没执行），补上后单独重跑；上面的数字是重跑的那一次。
+  - 没有验证的：覆盖报告的后三栏（实现了、有行为断言、不支持）现在还没有东西可数；规则语料只配预置队伍带着的名字；性能的数字是量级（量了两次，两种策略 AI 的每秒样本数差 9% 到 13%，方向不一）；这一批不动界面，没有开给人看的服务器。
+
 ### #99 — ai/models: the archived networks as a submodule; the computer opponent "Net"
 
 **内置的模型库。** 训练方案第 4、5 步数据量曲线上的 12 个网络（8 个系列各留种子 0，默认系列 `newx16` 留全 5 个种子；每个系列都是用 5 个种子训练和评估的，分数按五个种子记在 `models.json` 里；每个文件是那一次训练最后一个 epoch 的检查点，同评估时读的文件逐字节相同）放进了单独的仓库 [`Rinascere0/PBE_models`](https://github.com/Rinascere0/PBE_models)，作为子模块挂在 `ai/models/`；主仓库里新文件 `ai/gallery.py` 把网络的名字（`newx16_s3`）换成检查点的路径，对局、`NetPlayer`、采集的座位都认。既是训练里程碑的存档，也是现成的对手：对战设置里的“Net”。用法、每个系列有多强和这批网络标记的三个读数见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 24 节。

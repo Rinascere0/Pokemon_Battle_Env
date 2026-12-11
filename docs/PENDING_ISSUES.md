@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条、第 195–198 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -179,6 +179,10 @@
 | 192 | Magnet Rise 永远不结束 | 规则错误 | 3 套（398、411、472 号） |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 | 194 | 网页服务器的两条用例机器很忙时偶发失败：一条等着收一帧等了 10 秒，一条数队列里的消息时早了一步 | 工程 | — |
+| 195 | 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠 | 规则错误 | 石板 170 套、红宝珠 201 套、蓝宝珠 17 套、白金宝珠 32 套；Knock Off 194 套、Trick 27 套 |
+| 196 | 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去 | 规则错误 | Trick 27 套 |
+| 197 | Thief 和 Covet 只有伤害，不拿对方的道具 | 规则错误 | 无 |
+| 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -719,6 +723,45 @@
   战报说对方全队被护住了，Thunder Wave 照常打过去：Magikarp 麻痹了（`par`）。
 - 级别：P3（规则错误，预置队伍里见不到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 197. Thief 和 Covet 只有伤害，不拿对方的道具
+
+- 症状：用 Thief（小偷）或 Covet（乞讨）打中带道具的对方，只结算伤害，双方的道具都不动，战报里也没有一句。
+- 位置：规则代码里没有任何一处写这两个名字（`engine/`、`main/`、`lib/` 里搜 `'Thief'`、`'Covet'`）；击落和 Magician 的那两段（`main/utils.py:761–769`）里没有它们。它们是攻击招式，所以不在第 43 条（没有处理的变化招式）的清单里。
+- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：打中之后，用招式的一方没带道具时拿走对方的道具；对方带 Z 石、对得上的超级石、石板、记忆、驱动器、宝珠，或者带 Sticky Hold 时拿不走，只有伤害。
+- 影响：预置队伍里没有带它们的；自己组队会用到。
+- 连带：第 43 条（同样没有效果的 Switcheroo 在那边的清单里）；第 195 条（哪些道具拿不走）；第 139 条（被打的一方丢了道具没有事件）。
+- 建议：和击落、戏法一起修：同一处“拿得走吗”，拿得走就从对方转给自己，并交事件。
+- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
+
+  每行是（被打的 Snorlax 之后的道具，用招式的 Blissey 之后的道具）和战报里说到 Blissey 的其余各行。
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
+  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
+  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
+      lines = [species] if item is None else ['%s @ %s' % (species, item)]
+      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
+      return '\n\n'.join(text for _ in range(6))
+  out = []
+  for move in ('Knock Off', 'Thief', 'Covet'):
+      g = _battle(sheet('Snorlax', 'Leftovers', 'Thick Fat', PASS), sheet('Blissey', None, 'Healer', [move] + PASS[:3]))
+      with _Pinned(): lines = _turn(g, 'Splash', move)
+      out.append('%s by a Blissey with no item -> %r' % (
+          move, ((_pivot(g, 0).item, _pivot(g, 1).item), [line for line in lines if 'Blissey' in line][1:])))
+  print('\n'.join(out))
+  ```
+
+  打出的最后 3 行是：
+
+  ```
+  Knock Off by a Blissey with no item -> ((None, None), ["BJK 's Blissey knocked off Satoshi 's Snorlax's Leftovers!"])
+  Thief by a Blissey with no item -> (('Leftovers', None), [])
+  Covet by a Blissey with no item -> (('Leftovers', None), [])
+  ```
+
+- 级别：P3（规则错误，预置队伍碰不到；对局不崩）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
 
 #### 伤害与数值
 
@@ -1450,6 +1493,124 @@
   （十二个名字里只有这两个在规则代码里出现，都在 `engine/queries.py` 的名单里。）
 - 级别：P2（规则错误，带 Justified 的 37 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
+
+### 195. 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠
+
+- 症状：规则上拿不走的道具，在引擎里照拿。击落（Knock Off）打中带 Sticky Hold 的宝可梦，道具被打掉（战报照常是"knocked off …'s Leftovers!"），特性一声不响；也打得掉阿尔宙斯（Arceus）的石板（打掉以后它的属性不变，只是没了石板）、盖欧卡（Kyogre）的蓝宝珠、固拉多（Groudon）的红宝珠、起源形态骑拉帝纳（Giratina-Origin）的白金宝珠。戏法（Trick）和它们照常交换；带 Magician 的攻击方把它们偷走（引擎把 Pickpocket 也写在攻击方那一段里，第 127 条，结果相同）。超级石和 Z 石不会丢；带在别的宝可梦身上的超级石（本来拿得走）也丢不了。击落打在带石板的 `Arceus-Fire` 上威力还乘了 1.5（规则上石板拿不走，不该乘）。
+- 位置：`engine/mon.py:168–182` 的 `lose_item` 只拦超级石和 Z 石（第 169 行）；调它的三处都不再问别的：击落 `main/utils.py:761–764`，Magician 和 Pickpocket `main/utils.py:766–769`，戏法 `main/utils.py:965–971`。Sticky Hold、Silvally 的记忆、阿尔宙斯的石板这三条写在 `main/pokemon.py:270–273` 的 `can_lose_item` 里，仓库里没有任何文件调用它；击落威力那头另有一份（`engine/queries.py:270–276`），它认的是名字正好是 `Arceus`、`Silvally` 的，预置队伍里的形态（`Arceus-Fire` 这些）不认；蓝宝珠、红宝珠、驱动器（Drive）哪里都没有写。
+- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：拿走道具都要过 `TakeItem` 这一道，拒绝的拿不走。Sticky Hold：别的宝可梦来拿、或者招式是击落时拒绝。石板：持有方是阿尔宙斯就不给拿；记忆：持有方是 Silvally；驱动器：持有方是 Genesect；蓝宝珠、红宝珠：持有方是对应的盖欧卡、固拉多。Z 石谁都拿不走。超级石只替对得上那一只拒绝，别的宝可梦拿着就拿得走。击落只在道具拿得走时威力乘 1.5。引擎自己的招式表里击落的说明写的也是这些（`Moves['knockoff']['desc']`，白金宝珠也在里面）；Showdown 0.11.0 的白金宝珠没有“拿不走”这一条，两边的出处不一致，修的时候定一个。
+- 影响：预置队伍里阿尔宙斯带石板的 170 套、盖欧卡带蓝宝珠的 17 套、固拉多带红宝珠的 201 套、骑拉帝纳带白金宝珠的 32 套，都在 Ubers；带击落的 194 套（其中 Ubers 25 套）、带戏法的 27 套、带 Magician 的 3 套、带 Pickpocket 的 5 套。Ubers 的预置队伍之间打得到（带击落的队伍对上带石板的阿尔宙斯、带宝珠的盖欧卡和固拉多）。带 Sticky Hold 的、Silvally 带记忆的、Genesect 带驱动器的预置队伍没有（带 Genesect 的进不了场，第 20 条，驱动器那一条没有跑）。
+- 连带：第 127 条（Pickpocket 和 Magician 写在同一段，偷的时候一样不问）；第 126 条（原初回归没有机制，宝珠在引擎里是死道具：拿走了只影响击落的威力和戏法，威力那一句是读 `engine/queries.py:270–276` 看的）；第 196 条（戏法换不成时的结算）。
+- 建议：把“这只宝可梦的这件道具拿不走吗”写成一处（Sticky Hold、石板、记忆、驱动器、宝珠、Z 石、对得上的超级石），`lose_item`、戏法、Magician 和 Pickpocket、`engine/queries.py` 里击落的威力都问它；`can_lose_item` 删掉或者并进那一份。阶段 5 迁道具规则时一起做，或者单独修（规则修复单独开 PR、带测试和新基线）。
+- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
+
+  前十四行每行是（被打的一方之后的道具，用招式的一方之后的道具）；用招式的一方是 Blissey，带 Sitrus Berry（带 Magician 那几行不带道具）。规则上前十二行里被打的一方的道具都该留着。最后一行：石板拿不走，击落的威力不该乘 1.5，`Arceus-Fire` 带着石板时却乘了（名字正好是 `Arceus` 的才不乘）。
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
+  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
+  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
+      lines = [species] if item is None else ['%s @ %s' % (species, item)]
+      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
+      return '\n\n'.join(text for _ in range(6))
+  def after(holder, move, ability='Healer', item='Sitrus Berry'):
+      g = _battle(sheet(holder[0], holder[1], holder[2], PASS), sheet('Blissey', item, ability, [move] + PASS[:3]))
+      target, user = _pivot(g, 0), _pivot(g, 1)
+      with _Pinned(): _turn(g, 'Splash', move)
+      return target.item, user.item          # what the one hit holds afterwards, what the user holds afterwards
+  ARCEUS = ('Arceus-Fire', 'Flame Plate', 'Multitype')
+  SILVALLY, GOLEM = ('Silvally', 'Fire Memory', 'RKS System'), ('Golem', 'Leftovers', 'Sticky Hold')
+  out = []                    # gathered: the engine prints its own lines between the battles
+  for holder in (ARCEUS, SILVALLY, GOLEM):
+      for move in ('Knock Off', 'Trick'):
+          out.append('%s hit by %s -> %r' % (holder[0], move, after(holder, move)))
+      out.append('%s hit by Magician Quick Attack -> %r' % (holder[0], after(holder, 'Quick Attack', 'Magician', None)))
+  for holder in (('Kyogre', 'Blue Orb', 'Drizzle'), ('Groudon', 'Red Orb', 'Drought'),
+                 ('Giratina-Origin', 'Griseous Orb', 'Levitate')):
+      out.append('%s hit by Knock Off -> %r' % (holder[0], after(holder, 'Knock Off')))
+  out.append('Charizard hit by Knock Off -> %r' % (after(('Charizard', 'Charizardite X', 'Blaze'), 'Knock Off'),))
+  out.append('Snorlax holding the stone of another Pokemon, hit by Knock Off -> %r'
+             % (after(('Snorlax', 'Charizardite X', 'Thick Fat'), 'Knock Off'),))
+
+
+  def lost(holder):                           # the HP a Knock Off takes from the one that holds it
+      g = _battle(sheet(holder[0], holder[1], holder[2], PASS), sheet('Blissey', 'Sitrus Berry', 'Healer', ['Knock Off'] + PASS[:3]))
+      me = _pivot(g, 0)
+      with _Pinned(): _turn(g, 'Splash', 'Knock Off')
+      return me.maxHP - me.HP
+
+
+  out.append('Knock Off takes %d HP of Arceus-Fire @ Flame Plate, %d of the same with no item, %d of Arceus @ Draco Plate'
+             % (lost(ARCEUS), lost(('Arceus-Fire', None, 'Multitype')), lost(('Arceus', 'Draco Plate', 'Multitype'))))
+  print('\n'.join(out))
+  ```
+
+  打出的最后 15 行是：
+
+  ```
+  Arceus-Fire hit by Knock Off -> (None, 'Sitrus Berry')
+  Arceus-Fire hit by Trick -> ('Sitrus Berry', 'Flame Plate')
+  Arceus-Fire hit by Magician Quick Attack -> (None, 'Flame Plate')
+  Silvally hit by Knock Off -> (None, 'Sitrus Berry')
+  Silvally hit by Trick -> ('Sitrus Berry', 'Fire Memory')
+  Silvally hit by Magician Quick Attack -> (None, 'Fire Memory')
+  Golem hit by Knock Off -> (None, 'Sitrus Berry')
+  Golem hit by Trick -> ('Sitrus Berry', 'Leftovers')
+  Golem hit by Magician Quick Attack -> (None, 'Leftovers')
+  Kyogre hit by Knock Off -> (None, 'Sitrus Berry')
+  Groudon hit by Knock Off -> (None, 'Sitrus Berry')
+  Giratina-Origin hit by Knock Off -> (None, 'Sitrus Berry')
+  Charizard hit by Knock Off -> ('Charizardite X', 'Sitrus Berry')
+  Snorlax holding the stone of another Pokemon, hit by Knock Off -> ('Charizardite X', 'Sitrus Berry')
+  Knock Off takes 18 HP of Arceus-Fire @ Flame Plate, 13 of the same with no item, 13 of Arceus @ Draco Plate
+  ```
+
+- 级别：P2（规则错误；Ubers 的预置队伍之间打得到，对局的结果会不一样）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
+
+
+### 196. 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去
+
+- 症状：(1) 对方带着它自己的超级石或 Z 石，戏法之后对方还带着，用戏法的一方手里多出同一块（战报是"switched its item with …"、"obtained Charizardite X!"），自己原来的道具没了。(2) 对方没带道具，戏法不失败，把自己的道具送给对方（"Satoshi 's Snorlax obtained Sitrus Berry!"），自己变成没带道具。(3) 对方带 Sticky Hold 的道具照样换走（第 195 条）。用戏法的一方自己带超级石或 Z 石时才是失败的（"But it failed!"），双方的道具都不变。
+- 位置：`main/utils.py:965–971`：先把对方的道具给自己（`lose_item(self.log, user, env, players, target.item)`——对方的道具拿不走时这一步也照做），再把自己的给对方（到这一步才问对方拿不拿得走）；之前也不看对方有没有道具。
+- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：对方带 Sticky Hold 时招式失败（`onTryImmunity`）；双方都没带道具时失败；两样道具先各自试着拿下（`takeItem`），有一样拿不下就都放回去、招式失败，都拿得走才交换。
+- 影响：带戏法的 27 套（OU 12 套、UU 15 套）；同一分级里带超级石的队伍 OU 145 套、UU 97 套，带 Z 石的 OU 141 套、UU 75 套：戏法碰上超级石和 Z 石的对方是常事，结果和规则不同。
+- 连带：第 43 条（Switcheroo 完全没有效果：戏法的恶属性版本）；第 195 条（哪些道具拿不走）；第 197 条（Thief 和 Covet）。
+- 建议：照 Showdown 的次序：对方没有道具或带 Sticky Hold 就失败；两样都先问拿不拿得走（用第 195 条的那一处），拿不成都放回去；都拿得走再换。
+- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
+
+  每行是（对方之后的道具，用戏法的 Blissey 之后的道具）和战报里说到 Blissey 的各行。规则上前两行招式失败、双方的道具都不变，第三行也是。
+
+  ```python
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
+  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
+  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
+      lines = [species] if item is None else ['%s @ %s' % (species, item)]
+      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
+      return '\n\n'.join(text for _ in range(6))
+  def trick(target, user_item='Sitrus Berry'):
+      g = _battle(target, sheet('Blissey', user_item, 'Healer', ['Trick'] + PASS[:3]))
+      with _Pinned(): lines = _turn(g, 'Splash', 'Trick')
+      return (_pivot(g, 0).item, _pivot(g, 1).item), [line for line in lines if 'Blissey' in line or 'failed' in line]
+  out = ['at Charizard @ Charizardite X -> %r' % (trick(sheet('Charizard', 'Charizardite X', 'Blaze', PASS)),),
+         'at Charizard @ Firium Z -> %r' % (trick(sheet('Charizard', 'Firium Z', 'Blaze', PASS)),),
+         'at a Snorlax with no item -> %r' % (trick(sheet('Snorlax', None, 'Thick Fat', PASS)),),
+         'by a Blissey @ Charizardite X at Snorlax @ Leftovers -> %r'
+         % (trick(sheet('Snorlax', 'Leftovers', 'Thick Fat', PASS), 'Charizardite X'),)]
+  print('\n'.join(out))
+  ```
+
+  打出的最后 4 行是：
+
+  ```
+  at Charizard @ Charizardite X -> (('Charizardite X', 'Charizardite X'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Charizard!", "BJK 's Blissey obtained Charizardite X!"])
+  at Charizard @ Firium Z -> (('Firium Z', 'Firium Z'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Charizard!", "BJK 's Blissey obtained Firium Z!"])
+  at a Snorlax with no item -> (('Sitrus Berry', None), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Snorlax!"])
+  by a Blissey @ Charizardite X at Snorlax @ Leftovers -> (('Leftovers', 'Charizardite X'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Snorlax!", 'But it failed!'])
+  ```
+
+- 级别：P2（规则错误，带戏法的 27 套会见）。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
 
 ## 三、AI
 
@@ -2550,3 +2711,44 @@
 - 验证：上面那一次单跑的日志（仓库外，#99 那一轮的记录里）；单独跑复现不了。
 - 级别：P3（机器很忙时测试不稳，不影响对局）。
 - 来源：历史遗留（两条分别是阶段 4 的 4h 和 4j 写的，#93、#96）。2026-12-11 做 #99 时见到，不在那一个 PR 的范围里，没有修。
+
+
+### 198. 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个
+
+- 症状：队伍文本里一只宝可梦下面写了五个招式（Showdown 导出不会这样，自己粘贴、编辑时会），读进来只有前四个，没有任何提示；对战设置里的队伍检查答 `valid`、`issues` 为空；对局里这只宝可梦只有前四个招式。写六个也一样。少于四个是拦住的（"Hawlucha 没有读到 4 个招式（读到 3 个）…"）。
+- 位置：`lib/read_team.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`lib/read_team.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`main/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
+- 规则：—（接口）。
+- 影响：预置队伍 500 套的 3000 只都是四个招式，碰不到；自己写的队伍会带着少掉的招式进对局，而且检查不提醒。
+- 连带：没有。
+- 建议：`_parse_set` 数这一段里以 `- ` 开头的行，多于四个也报错；队伍检查就跟着拦住。
+- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行。
+
+  这一段没有打对局，引擎不往标准输出打调试信息。前两行：多写的招式行没有读进来，检查照样说合法。第三行是对照：少于四个招式是拦住的。
+
+  ```python
+  from lib.read_team import list_preset_team_ids, preset_team_path
+  from main.team_preview import check_team
+  head = open(preset_team_path(list_preset_team_ids()[0]), encoding='utf-8').read()      # preset 1
+  lead = head.split('\n\n')[0]                                                           # the set of its lead
+  written = [line for line in lead.split('\n') if line.startswith('- ')]                  # the move lines it has
+  rest = [line for line in lead.split('\n') if not line.startswith('- ')]
+  out = []
+  for move_lines in (written + ['- Celebrate'], written + ['- Celebrate', '- Hold Hands'], written[:3]):
+      text = head.replace(lead, '\n'.join(rest + move_lines), 1)
+      checked = check_team(text)
+      out.append('%d move lines: built with %s, check %s %s' % (
+          len(move_lines), checked.sets[0][0].moves if checked.sets[0][0] else None, checked.status,
+          [issue.message for issue in checked.issues]))
+  print('\n'.join(out))
+  ```
+
+  打出的最后 3 行是：
+
+  ```
+  5 move lines: built with ['Acrobatics', 'High Jump Kick', 'Swords Dance', 'Substitute'], check valid []
+  6 move lines: built with ['Acrobatics', 'High Jump Kick', 'Swords Dance', 'Substitute'], check valid []
+  3 move lines: built with None, check invalid ['Hawlucha 没有读到 4 个招式（读到 3 个）: 引擎按 4 个招式槽运作，每只宝可梦都要写满']
+  ```
+
+- 级别：P3。
+- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配队伍时见到（给一只宝可梦写了六个招式，被悄悄截成四个），回代码核对并照下面“验证”里的命令跑过，不在那一批的范围里，没有修。
