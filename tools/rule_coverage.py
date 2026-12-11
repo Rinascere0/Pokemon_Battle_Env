@@ -14,6 +14,12 @@ only was ASKED; one whose probes saw nothing never ran in that game.
 That the wraps change nothing is checked on every run: each game replayed under them is compared with its record,
 and the report says how many came out the same.
 
+The handlers registered for a state of the field are sites of the report too (stage 5, batch 5b: the plan's section 9,
+item 2).  A read that became a handler is not in the inventory any more -- nothing compares the key --; so for every
+handler ``engine.hooks`` has registered the report has one site of its own: it is REACHED in a game when the handler
+ran (the state was on when its point was asked), ASKED when the point was asked with the state off, and never asked
+when the point was not asked at all.  The workers watch them as they watch the places of the inventory: in memory only.
+
 Each game is replayed by its actions alone (``tools/equivalence.py``'s ``replay_env``): no seat decides.  For every
 move, ability and item the preset teams carry the report says how many of its sites were reached in a game made for
 that name (a rule corpus names the rules it is made for in ``shows``), in some other game, or in none.  A name
@@ -152,11 +158,110 @@ def install(tree, sites, scopes):
 
 
 def prepare(tree, sites_path, scopes):
-    """What a process needs before it replays: the tree on the path, the modules wrapped."""
+    """What a process needs before it replays: the tree on the path, the modules wrapped, the handlers watched."""
     os.chdir(tree)
     if os.getcwd() not in sys.path:
         sys.path.insert(0, os.getcwd())
-    install(os.getcwd(), read_sites(sites_path), scopes)
+    real = read_sites(sites_path)
+    install(os.getcwd(), real, scopes)
+    if _STATE.get('handlers') is None:
+        watch_handlers(_registered_here(), _STATE['recorder'], first=len(real))
+        _STATE['handlers'] = True
+
+
+# ---------------------------------------------------------------- the handlers registered for the field
+def _registered_here():
+    """The sites of the handlers registered for a state of the field, read from ``engine.hooks`` of this process -- which
+    must have imported it after ``install`` wrapped the modules with sites (a worker), or be a process of its own (the
+    one ``registered_sites`` starts): a process that means to replay a game in itself must not import the engine before
+    its sites are wrapped."""
+    import engine.hooks as hooks
+    import engine.rules.field as field_states
+    out = []
+    for point, by_key in hooks.FIELD_HOOKS.items():
+        for key, handler in by_key.items():
+            kind = field_states.kind_of(key)
+            out.append({'file': handler.__module__.replace('.', '/') + '.py', 'line': handler.__code__.co_firstlineno,
+                        'function': handler.__name__, 'class': kind if kind in ('weather', 'terrain') else 'field',
+                        'names': [key], 'kind': 'handler', 'ops': 'registered',
+                        'expr': '@field(%r, %r)' % (point, key), 'probes': [[VALUE, 0, 0, 0, 0], [RESULT, 0, 0, 0, 0]],
+                        'scope': 'rule', 'registered': [point, key, kind]})
+    return out
+
+
+def registered_sites(tree):
+    """A site for every handler registered for a state of the field (stage 5, batch 5b), in the order ``engine.hooks``
+    keeps them -- the same in every process of one run, so the index of a site is the same everywhere.  Its two probes
+    are not places in a file: the first is written when the handler runs, the second when its point is asked with the
+    state off.  The registries are read in a process of their own, so that this process may still replay a game."""
+    import subprocess
+    asked = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
+                            'import json, sys; sys.path.insert(0, "."); import tools.rule_coverage as R; '
+                            'print(json.dumps(R._registered_here()))'],
+                           cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+    if asked.returncode != 0:
+        raise RuntimeError('the handlers registered could not be read: %s' % asked.stderr.decode('utf-8', 'replace')[-400:])
+    return json.loads(asked.stdout.decode('utf-8').strip().splitlines()[-1])
+
+
+def watch_handlers(sites, recorder, first):
+    """In this process, from now on: every handler of a site made by ``_registered_here`` notes that it ran, and
+    every ask of the field notes the handlers of that point whose state was off.  ``first`` is the index the first of
+    these sites has in the run (they follow the sites of the inventory).  The handlers answer what they answered and
+    the asks what they answered; the files are not touched."""
+    import engine.hooks as hooks
+    watched = collections.defaultdict(dict)          # {hook point: {the key: (the site's index, the kind of the state)}}
+    for index, site in enumerate(sites, first):
+        if site['kind'] == 'handler':
+            point, key, kind = site['registered']
+            watched[point][key] = (index, kind)
+
+    def on(env, kind, key, pkm=None):
+        """Whether the state is on, as the registries read it."""
+        if kind == 'weather':
+            return env.weather == key
+        if kind == 'terrain':
+            return env.terrain == key
+        if kind == 'pseudo':
+            return bool(env.pseudo_weather[key])
+        return bool((env.get_sidecond if kind == 'side' else env.get_slotcond)(pkm)[key])
+
+    for point, by_key in watched.items():
+        for key, (index, kind) in by_key.items():
+            def running(*args, handler=hooks.FIELD_HOOKS[point][key], probe=index * PROBES, name=key, **given):
+                recorder(probe, name)
+                return handler(*args, **given)
+            hooks.FIELD_HOOKS[point][key] = running
+            if kind in hooks.ONE_AT_A_TIME:                     # looked up by the state in force
+                hooks.FIELD_AT[point][kind][key] = running
+            else:                                              # a tuple of (the key, its handler): made anew
+                hooks.FIELD_AT[point][kind] = tuple((other, running if other == key else was)
+                                                    for other, was in hooks.FIELD_AT[point][kind])
+    ask_field, ask_side, ask_slot = hooks.ask_field, hooks.ask_side, hooks.ask_slot
+
+    def field_asked(point, env, kinds=hooks.THE_FIELD, *given, **named):
+        out = ask_field(point, env, kinds, *given, **named)
+        for key, (index, kind) in watched.get(point, {}).items():
+            if kind in kinds and not on(env, kind, key):
+                recorder(index * PROBES + 1, False)
+        return out
+
+    def side_asked(point, env, pkm, *given, **named):
+        out = ask_side(point, env, pkm, *given, **named)
+        for key, (index, kind) in watched.get(point, {}).items():
+            if kind == 'side' and not on(env, kind, key, pkm):
+                recorder(index * PROBES + 1, False)
+        return out
+
+    def slot_asked(point, env, pkm, *given, **named):
+        out = ask_slot(point, env, pkm, *given, **named)
+        for key, (index, kind) in watched.get(point, {}).items():
+            if kind == 'slot' and not on(env, kind, key, pkm):
+                recorder(index * PROBES + 1, False)
+        return out
+
+    hooks.ask_field, hooks.ask_side, hooks.ask_slot = field_asked, side_asked, slot_asked
 
 
 # ---------------------------------------------------------------- one game
@@ -293,6 +398,11 @@ def report(tree, sites, scopes, carried, games, reach, asked):
                len(shown), sum(1 for site in sites if site['scope'] in scopes and site['kind'] == 'table'),
                sum(1 for i in shown if sites[i]['probes']), len(games), len({g[0] for g in games}),
                ', '.join('%s %d' % pair for pair in sorted(collections.Counter(g[0] for g in games).items())), same)]
+    handlers = [i for i in shown if sites[i]['kind'] == 'handler']
+    if handlers:
+        out.append('%d of the sites are handlers registered for a state of the field (``engine.hooks``): a read that became a '
+                   'handler is in no inventory any more, so each has a site of its own here -- REACHED when the handler '
+                   'ran, ASKED when its point was asked with the state off.\n' % len(handlers))
     if other:
         out.append('**Under the wraps %d games came out other than recorded: %s.**\n' % (
             len(other), ', '.join('%s %s' % (g[2], g[3]) for g in other[:12])))
@@ -307,6 +417,15 @@ def report(tree, sites, scopes, carried, games, reach, asked):
             cls, len(mine), sum(1 for i in mine if reach[i]), sum(1 for i in mine if not reach[i] and asked[i]),
             sum(1 for i in mine if not asked[i] and sites[i]['probes']),
             sum(1 for i in mine if not sites[i]['probes'])))
+    if handlers:
+        out += ['', '## The handlers registered for a state of the field', '',
+                '| hook point | state | handler | ran in games | asked with the state off only | never asked |',
+                '|---|---|---|---:|---:|---|']
+        for i in handlers:
+            point, key, _ = sites[i]['registered']
+            out.append('| %s | %s | %s:%d %s | %d | %d | %s |' % (
+                point, key, sites[i]['file'], sites[i]['line'], sites[i]['function'], len(set(reach[i])),
+                len(set(asked[i]) - set(reach[i])), 'never asked' if not asked[i] else ''))
     out += ['', '## The names the 500 preset teams carry', '',
             '| class | names | no site in the rule code | every site reached in a game made for them | some of their sites | '
             'reached in another game only | reached nowhere |',
@@ -364,7 +483,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     scopes = {'all': ('rule', 'ai', 'ui')}.get(args.scopes, tuple(s for s in args.scopes.split(',') if s))
     os.chdir(args.tree)
-    sites = read_sites(args.sites)
+    sites = read_sites(args.sites) + registered_sites(os.getcwd())     # the inventory, then the handlers registered
     sys.path.insert(0, os.getcwd())
     import tools.rule_corpus as rule_corpus            # before the games: nothing of the tree changes while they run
     carried = rule_corpus.what_the_presets_carry()

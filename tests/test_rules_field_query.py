@@ -21,6 +21,10 @@ the TARGET is on the ground and the other three the user, the sports halve and d
 Air Balloon stands on the ground as far as ``imm_ground`` says (pending issue 175).  ``imm_ground`` answers whatever
 its last comparison yields -- ``True``, ``1``, or the rounds Gravity has left --: every caller asks only whether it
 is truthy, so its scenarios record ``bool(...)``.
+
+Twenty-four scenarios (their names end with "asked of a view of the field") ask the same questions of the old AI's
+view of the field -- ``lib/views.py`` ``Field``, what Alpha and Beta hand to the queries, built as the observation
+gives it: the registries have to read a view as they read an ``Env``.
 """
 import contextlib
 import io
@@ -36,6 +40,7 @@ from data.moves import Moves                                               # noq
 from engine import queries                                                # noqa: E402
 from lib.const import ActionType                                          # noqa: E402
 from lib.functions import imm_ground                                      # noqa: E402
+from lib import views                                                      # noqa: E402
 from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
 from tests.test_smart_ai import quiet                                      # noqa: E402
 
@@ -260,6 +265,75 @@ def _scenarios():
                 _pseudo(env, gravity=on)
                 return bool(imm_ground(pkm, env))
             add('imm_ground: %s, Gravity %s' % (said, 'on' if on else 'off'), answer)
+
+    # the same questions asked of the old AI's view of the field (lib/views.py ``Field``: what Alpha and Beta hand to
+    # the queries, built as the observation gives it): the answers are those of the field itself.  The registries
+    # read the view as they read an ``Env`` -- the first code of this pull request read the side conditions of the
+    # view by a name it does not have, and the old AIs would have failed on every move they looked at.
+    def seen(env):
+        return views.Field({'weather': {'name': env.weather}, 'terrain': {'name': env.terrain},
+                            'pseudo_weather': env.pseudo_weather, 'sidecond': env.side_condition,
+                            'slotcond': env.slot_condition})
+
+    def _hit_seen(move, field):
+        """As ``_hit``, with the field given to ``damage`` being the view of the battle's field once ``field`` set it."""
+        def answer():
+            env, user, target = _world()
+            field(env, user, target)
+            return queries.damage(user, target, Moves[move], seen(env), False).other
+        return answer
+
+    SAID = ', asked of a view of the field'
+    for on in (0, 3):
+        def answer(on=on):
+            env, pkm, _ = _world()
+            _pseudo(env, magicroom=on)
+            return queries.item_in_force(pkm, seen(env))
+        add('item_in_force: a Pokemon with Swift Swim, Magic Room %s%s' % ('on' if on else 'off', SAID), answer)
+    for weather, ability in (('sunnyday', 'Solar Power'), ('RainDance', 'Swift Swim'), ('Sandstorm', 'Sand Rush'),
+                             ('hail', 'Slush Rush')):
+        def answer(weather=weather, ability=ability):
+            env, pkm, _ = _world()
+            _weather(env, weather)
+            return queries.stat_values(pkm, seen(env), ability, 'Leftovers')
+        add('stat_values: a Pokemon with %s under %s%s' % (ability, WEATHERS[weather], SAID), answer)
+    for on in (0, 3):
+        def answer(on=on):
+            env, pkm, _ = _world()
+            _pseudo(env, wonderroom=on)
+            return queries.stat_values(pkm, seen(env), 'Intimidate', 'Leftovers')
+        add('stat_values: a Pokemon with Intimidate, Wonder Room %s%s' % ('on' if on else 'off', SAID), answer)
+    for key, wall in WALLS.items():
+        def on_target(env, user, target, key=key):
+            _walls(env, target.pid, **{key: 3})
+        for kind in ('Fire', 'Normal'):
+            add('damage: a %s move through %s on the target\'s side%s' % (kind, wall, SAID),
+                _hit_seen(BY_TYPE[kind], on_target))
+    add('damage: an Ember in the sun through Light Screen on the target\'s side' + SAID,
+        _hit_seen('ember', lambda env, user, target: (_weather(env, 'sunnyday'), _walls(env, target.pid, lightscreen=3))))
+    add('damage: a Grass move under the Grassy Terrain' + SAID,
+        _hit_seen('magicalleaf', lambda env, user, target: _terrain(env, 'grassyterrain')))
+    add('damage: a Electric move with Mud Sport' + SAID,
+        _hit_seen('shockwave', lambda env, user, target: _pseudo(env, mudsport=3)))
+    for key, weather in (('thunder', 'sunnyday'), ('thunder', 'RainDance'), ('blizzard', 'hail')):
+        def answer(key=key, weather=weather):
+            env, user, target = _world()
+            _weather(env, weather)
+            return queries.accuracy(user, target, Moves[key], seen(env), False)
+        add('accuracy: %s under %s%s' % (Moves[key]['name'], WEATHERS[weather], SAID), answer)
+    for on in (0, 3):
+        def answer(on=on):
+            env, user, target = _world()
+            user.Spe, target.Spe = 120, 60
+            _pseudo(env, trickroom=on)
+            return queries.order_of([user, target], seen(env), [_action('tackle'), _action('tackle')], None)
+        add('order_of: Trick Room %s, the user quicker, both use Tackle%s' % ('on' if on else 'off', SAID), answer)
+    for on in (0, 3):
+        def answer(on=on):
+            env, pkm, _ = _world()
+            _pseudo(env, gravity=on)
+            return bool(imm_ground(pkm, seen(env)))
+        add('imm_ground: a grounded Pokemon, Gravity %s%s' % ('on' if on else 'off', SAID), answer)
     return out
 
 
@@ -707,6 +781,54 @@ ANSWERS = {
     'imm_ground: a Flying Pokemon that used Roost, Gravity on':
         True,
     'imm_ground: a Flying Pokemon hit by Smack Down, Gravity on':
+        True,
+    'item_in_force: a Pokemon with Swift Swim, Magic Room off, asked of a view of the field':
+        'Leftovers',
+    'item_in_force: a Pokemon with Swift Swim, Magic Room on, asked of a view of the field':
+        None,
+    'stat_values: a Pokemon with Solar Power under the sun, asked of a view of the field':
+        (61, 146, 118, 76, 196, 1.0, 1.0),
+    'stat_values: a Pokemon with Swift Swim under the rain, asked of a view of the field':
+        (61, 146, 59, 76, 392, 1.0, 1.0),
+    'stat_values: a Pokemon with Sand Rush under a sandstorm, asked of a view of the field':
+        (61, 146, 59, 76, 392, 1.0, 1.0),
+    'stat_values: a Pokemon with Slush Rush under hail, asked of a view of the field':
+        (61, 146, 59, 76, 392, 1.0, 1.0),
+    'stat_values: a Pokemon with Intimidate, Wonder Room off, asked of a view of the field':
+        (61, 146, 59, 76, 196, 1.0, 1.0),
+    'stat_values: a Pokemon with Intimidate, Wonder Room on, asked of a view of the field':
+        (61, 76, 59, 146, 196, 1.0, 1.0),
+    "damage: a Fire move through Light Screen on the target's side, asked of a view of the field":
+        0.5,
+    "damage: a Normal move through Light Screen on the target's side, asked of a view of the field":
+        1,
+    "damage: a Fire move through Reflect on the target's side, asked of a view of the field":
+        1,
+    "damage: a Normal move through Reflect on the target's side, asked of a view of the field":
+        0.5,
+    "damage: a Fire move through Aurora Veil on the target's side, asked of a view of the field":
+        0.5,
+    "damage: a Normal move through Aurora Veil on the target's side, asked of a view of the field":
+        0.5,
+    "damage: an Ember in the sun through Light Screen on the target's side, asked of a view of the field":
+        0.75,
+    'damage: a Grass move under the Grassy Terrain, asked of a view of the field':
+        1.3,
+    'damage: a Electric move with Mud Sport, asked of a view of the field':
+        0.5,
+    'accuracy: Thunder under the sun, asked of a view of the field':
+        0.5,
+    'accuracy: Thunder under the rain, asked of a view of the field':
+        1.0,
+    'accuracy: Blizzard under hail, asked of a view of the field':
+        1.0,
+    'order_of: Trick Room off, the user quicker, both use Tackle, asked of a view of the field':
+        0,
+    'order_of: Trick Room on, the user quicker, both use Tackle, asked of a view of the field':
+        1,
+    'imm_ground: a grounded Pokemon, Gravity off, asked of a view of the field':
+        False,
+    'imm_ground: a grounded Pokemon, Gravity on, asked of a view of the field':
         True,
 }
 # ---- the end of the block the tool prints ----

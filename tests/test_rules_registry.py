@@ -17,7 +17,10 @@ What they guard:
 * the inventory finds every class of name when it reads the code (``TheInventoryTool``);
 * the numbers of the seventh generation are written down and say where the engine differs today
   (``TheNumbersOfTheSeventhGeneration``);
-* the state of batch 5a: the registries are empty and nothing in the engine asks them (``TheStateOfBatch5a``);
+* the state of the batches: only the field has handlers, where the query side reads the field (batch 5b); only
+  ``engine/queries.py`` and ``lib/functions.py`` ask the registries (``TheStateOfTheBatch``);
+* a handler of the field is registered for a key of the field's tables only, the field is asked as states that may
+  be on together, and the handler modules load whichever module is imported first (``TheFieldIsAsked``);
 * every file of the rule layer is entered in the test, imports only what it is given, and tells nothing, draws
   nothing, reads no clock and opens no file (``TheLayerIsInnocuous``).
 """
@@ -69,12 +72,16 @@ class TheFirstSelfCheck(unittest.TestCase):
     """A handler is registered for a name the engine can meet: anything else is refused when it is registered."""
 
     def test_an_id_that_is_not_in_the_tables_is_refused_for_every_kind(self):
-        # the decorator refuses when it is called, before a handler is even given
+        # the decorator refuses when it is called, before a handler is even given; nothing is registered by what
+        # was refused
+        before = hooks.registered()
         for refuse in (lambda: hooks.ability('end_of_turn', 'nosuchability'), lambda: hooks.item('damage', 'nosuchitem'),
-                       lambda: hooks.move('nosuchmove')):
+                       lambda: hooks.move('nosuchmove'), lambda: hooks.field('stats', 'sunny')):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
-        self.assertEqual(hooks.registered(), {'move': {'move': []}, 'ability': {}, 'item': {}, 'field': {}, 'volatile': {}})
+        self.assertEqual(hooks.registered(), before)
+        self.assertEqual((before['move'], before['ability'], before['item'], before['volatile']),
+                         ({'move': []}, {}, {}, {}))
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -268,32 +275,220 @@ class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
         self.assertEqual((gen7.TERRAIN_POWER, gen7.CONFUSION_SELF_HIT, gen7.PP_MULTIPLIER), (1.5, 1 / 3, 1.6))
 
 
-class TheStateOfBatch5a(unittest.TestCase):
-    """Batch 5a lays the skeleton down and changes no line of the engine's rule code: the registries are empty and
-    nothing asks them.  The first batch that moves a rule in (5b) changes this test with its first ask."""
+class TheStateOfTheBatch(unittest.TestCase):
+    """What the batches of stage 5 have moved so far.  5a laid the skeleton down.  The first pull request of 5b
+    declares the field states in ``engine/rules/field.py`` and ``Env`` reads the tables.  Its second makes the QUERY
+    side ask the registry of the field: only the field has handlers, at the points where ``engine/queries.py`` and
+    ``lib/functions.py`` read the field; the moves, the abilities, the items and the volatile statuses have none and
+    nothing asks for them.  The settle side (``engine/mon.py``, ``main/utils.py``) reads the field as before: the
+    pull request after it changes this test with its first handler."""
 
-    def test_the_registries_are_empty(self):
-        self.assertEqual(hooks.registered(), {'move': {'move': []}, 'ability': {}, 'item': {}, 'field': {}, 'volatile': {}})
+    FIELD = {
+        'stats': ['RainDance', 'Sandstorm', 'hail', 'sunnyday', 'wonderroom'],
+        'power_and_damage': ['RainDance', 'auroraveil', 'electricterrain', 'grassyterrain', 'lightscreen',
+                             'mistyterrain', 'mudsport', 'psychicterrain', 'reflect', 'sunnyday', 'watersport'],
+        'accuracy': ['RainDance', 'hail', 'sunnyday'],
+        'priority': ['trickroom'],
+        'grounded': ['gravity'],
+        'item_in_force': ['magicroom'],
+    }
 
-    def test_no_file_of_the_rule_code_imports_the_registries(self):
-        for path in rule_files():
-            with open(path, encoding='utf-8') as handle:
-                source = handle.read()
-            self.assertIsNone(re.search(r'^\s*(from|import)\s+engine\.hooks\b|^\s*from\s+engine\s+import\s+.*\bhooks\b',
-                                        source, re.M), os.path.basename(path))
+    @staticmethod
+    def rule_code_outside_the_layer():
+        """The files of the rule code that are not the rule layer's own (a handler module is of the layer)."""
+        layer = set(rule_names.layer_files(ROOT))
+        return [path for path in rule_files() if os.path.relpath(path, ROOT) not in layer]
 
-    def test_of_the_layer_only_the_tables_of_the_field_are_imported_and_by_env_only(self):
-        """Batch 5b, its first pull request: ``Env`` reads the declaration tables of the field states
-        (``engine/rules/field.py``) and nothing else of the rule code imports anything of the layer.  The second
-        pull request of 5b changes this with its first handler module."""
+    def what_they_import(self, paths):
+        """``{the file: what it imports of the rule layer}`` -- the registries and the packages of effects and rules."""
         importers = {}
-        for path in rule_files():
+        for path in paths:
             with open(path, encoding='utf-8') as handle:
                 source = handle.read()
             for module in re.findall(r'^\s*(?:from\s+(engine\.(?:hooks|rules|effects)[\w.]*)\s+import|import\s+'
-                                     r'(engine\.(?:hooks|rules|effects)[\w.]*))', source, re.M):
-                importers.setdefault(os.path.basename(path), set()).add(module[0] or module[1])
-        self.assertEqual(importers, {'env.py': {'engine.rules.field'}})
+                                     r'(engine\.(?:hooks|rules|effects)[\w.]*))|^\s*from\s+engine\s+import\s+(hooks)\b',
+                                     source, re.M):
+                importers.setdefault(os.path.basename(path), set()).add(
+                    module[0] or module[1] or 'engine.' + module[2])
+        return importers
+
+    def test_only_the_field_has_handlers(self):
+        self.assertEqual(hooks.registered(), {'move': {'move': []}, 'ability': {}, 'item': {}, 'volatile': {},
+                                              'field': self.FIELD})
+
+    def test_the_ones_who_ask_the_registries(self):
+        """Two files of the rule code import the registries -- the query side -- and nothing else; of the layer the
+        rule code imports the tables of the field (``Env``) and the registries (the query side)."""
+        paths = self.rule_code_outside_the_layer()
+        importers = self.what_they_import(paths)
+        self.assertEqual(importers, {'env.py': {'engine.rules.field'}, 'queries.py': {'engine.hooks'},
+                                     'functions.py': {'engine.hooks'}})
+
+    def test_the_settle_side_still_reads_the_field_as_before(self):
+        """Nothing of the settle side asks yet: the next pull request moves ``engine/mon.py`` and ``main/utils.py``."""
+        importers = self.what_they_import(rule_files())
+        for name in ('mon.py', 'utils.py', 'pokemon.py', 'legality.py', 'turn.py'):
+            self.assertNotIn('engine.hooks', importers.get(name, set()), name)
+
+
+class TheFieldIsAsked(unittest.TestCase):
+    """The field is not one name but states that may be on together: they are asked by kind, in the order their
+    handlers registered, and only those that are on answer."""
+
+    def setUp(self):
+        from main.env import Env
+        self.env = Env()
+
+    def on(self, **states):
+        """Set states as the engine leaves them: ``weather=…``, ``terrain=…``, ``pseudo={'key': rounds}``,
+        ``side=(pid, {'key': rounds})``, ``slot=(pid, {'key': value})``."""
+        if 'weather' in states:
+            self.env.weather = self.env.real_weather = states['weather']
+        if 'terrain' in states:
+            self.env.terrain = states['terrain']
+        for key, value in states.get('pseudo', {}).items():
+            self.env.pseudo_weather[key] = value
+        pid, told = states.get('side', (0, {}))
+        self.env.side_condition[pid].update(told)
+        pid, told = states.get('slot', (0, {}))
+        self.env.slot_condition[pid].update(told)
+
+    def test_a_key_that_is_not_a_state_of_the_field_is_refused(self):
+        for refuse in (lambda: hooks.field('stats', 'sunny'), lambda: hooks.field('stats', 'Weather.Sandstorm'),
+                       lambda: hooks.field('stats', 'Speed Boost')):
+            with self.assertRaises(hooks.UnknownName):
+                refuse()
+
+    def test_every_handler_of_the_field_is_on_the_query_side(self):
+        # the handlers there are read-only; a settle-side handler (it may tell the log) comes with the next pull request
+        for point, keys in TheStateOfTheBatch.FIELD.items():
+            self.assertIn(point, hooks.QUERY_POINTS, point)
+            self.assertTrue(keys, point)
+
+    def test_the_one_in_force_answers_and_the_others_do_not(self):
+        grounded = lambda pkm: True                                  # noqa: E731  (the point gives it; here: always)
+        self.assertEqual(hooks.ask_field('priority', self.env), [])
+        self.on(pseudo={'trickroom': 3})
+        self.assertEqual(hooks.ask_field('priority', self.env), [True])
+        self.on(pseudo={'trickroom': 0, 'fairylock': 3})
+        self.assertEqual(hooks.ask_field('priority', self.env), [])             # registered for nothing at this point
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, move_type='Fire', category='Special',
+                                         grounded=grounded), [])
+        self.on(weather='sunnyday')
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, move_type='Fire', category='Special',
+                                         grounded=grounded), [1.5])
+        self.on(terrain='grassyterrain')
+        grass = dict(move_type='Grass', category='Physical', user='the user', target='the target')
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=grounded, **grass),
+                         [1.3])                # the grassy terrain answers for Grass; the sun does not (it answers Fire)
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=lambda pkm: False, **grass),
+                         [])                   # the user is not on the ground: nothing answers for Grass
+        fire = dict(move_type='Fire', category='Special', user='the user', target='the target')
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=grounded, **fire),
+                         [1.5])                # the terrain answers nothing for Fire; the sun does
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, ('pseudo',), move_type='Grass',
+                                         category='Physical', grounded=grounded), [])
+        self.on(pseudo={'mudsport': 3, 'watersport': 3})
+        fire = dict(move_type='Fire', category='Special', grounded=grounded)
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, ('pseudo',), **fire), [0.5])   # water sport
+        self.on(weather=None)
+        self.assertEqual(hooks.ask_field('power_and_damage', self.env, ('pseudo',), move_type='Electric',
+                                         category='Special', grounded=grounded), [0.5])             # mud sport
+
+    def test_a_side_is_asked_by_its_pokemon_and_a_slot_too(self):
+        # the conditions of a side are had from the field by the Pokemon that sits there, as the rule had them
+        # (``env.get_sidecond(pkm)``): a field may answer that its own way
+        class There(object):
+            pid = 1
+
+        class Here(object):
+            pid = 0
+
+        self.on(side=(1, {'lightscreen': 3, 'reflect': 3}))
+        given = dict(move_type='Normal', category='Physical')
+        self.assertEqual(hooks.ask_side('power_and_damage', self.env, Here, **given), [])
+        self.assertEqual(hooks.ask_side('power_and_damage', self.env, There, **given), [0.5])
+
+        class OfTheOtherSide(object):              # a field that answers for the side it is asked of, whoever asks
+            def __init__(self, field, pid):
+                self._field, self._pid = field, pid
+
+            def __getattr__(self, name):
+                return getattr(self._field, name)
+
+            def get_sidecond(self, pkm):
+                return self._field.side_condition[self._pid]
+
+        self.assertEqual(hooks.ask_side('power_and_damage', OfTheOtherSide(self.env, 1), Here, **given), [0.5])
+        self.assertEqual(hooks.ask_side('power_and_damage', OfTheOtherSide(self.env, 0), There, **given), [])
+        # no slot condition has a handler yet (the settle side): one put by hand, in both places the registry keeps
+        # (the states that may be on together are a tuple of (the key, its handler))
+        def wish(env, **given):
+            return 'heals'
+        hooks.FIELD_HOOKS['switch_in']['Wish'] = wish
+        hooks.FIELD_AT['switch_in']['slot'] = (('Wish', wish),)
+        try:
+            self.assertEqual(hooks.ask_slot('switch_in', self.env, Here), [])
+            self.on(slot=(0, {'Wish': {'turn': 2, 'val': 50}}))
+            self.assertEqual(hooks.ask_slot('switch_in', self.env, Here), ['heals'])
+        finally:
+            del hooks.FIELD_HOOKS['switch_in']['Wish']
+            hooks.FIELD_AT['switch_in']['slot'] = ()
+        self.assertEqual(hooks.ask_slot('switch_in', self.env, Here), [])
+
+    def test_what_the_point_gives_is_handed_on_positionally_or_by_keyword(self):
+        # the questions the engine asks most pass what the point gives positionally (a third less than by keyword)
+        seen = []
+        SPE = 5
+
+        def taking(env, ability, values, **rest):
+            seen.append((ability, list(values), rest))
+            values[SPE] = values[SPE] * 2
+
+        hooks.FIELD_HOOKS['stats']['fairylock'] = taking
+        hooks.FIELD_AT['stats']['pseudo'] += (('fairylock', taking),)
+        try:
+            self.on(pseudo={'fairylock': 1})
+            values = [1, 2, 3, 4, 5, 6, 7]
+            self.assertEqual(hooks.ask_field('stats', self.env, ('pseudo',), 'Swift Swim', values), [])     # it answers nothing: left out
+            self.assertEqual(seen, [('Swift Swim', [1, 2, 3, 4, 5, 6, 7], {})])
+            self.assertEqual(hooks.ask_field('stats', self.env, ('pseudo',), ability='Chlorophyll', values=values), [])
+            self.assertEqual(hooks.ask_field('stats', self.env, ('pseudo',), 'Sand Rush', [9] * 7, extra='kept'), [])
+        finally:
+            del hooks.FIELD_HOOKS['stats']['fairylock']
+            hooks.FIELD_AT['stats']['pseudo'] = hooks.FIELD_AT['stats']['pseudo'][:-1]
+        self.assertEqual(seen[1:], [('Chlorophyll', [1, 2, 3, 4, 5, 12, 7], {}),
+                                    ('Sand Rush', [9] * 7, {'extra': 'kept'})])
+        self.assertEqual((values, hooks.registered()['field']), ([1, 2, 3, 4, 5, 24, 7], TheStateOfTheBatch.FIELD))
+
+    def test_where_factors_multiply_the_handlers_are_asked_in_the_order_the_rules_multiplied(self):
+        # the order of the lines of ``damage`` before the move: the terrain (Psychic, Electric, Grassy, Misty), the
+        # weather (sun, rain), Mud Sport, Water Sport; and the walls of the side that is hit: Light Screen, Reflect,
+        # Aurora Veil.  Today every factor but two is a half, which commutes exactly; a handler that answers anything
+        # else depends on this order, so it is held.
+        at = hooks.FIELD_AT['power_and_damage']
+        self.assertEqual(list(at['terrain']), ['psychicterrain', 'electricterrain', 'grassyterrain', 'mistyterrain'])
+        self.assertEqual(list(at['weather']), ['sunnyday', 'RainDance'])
+        self.assertEqual([key for key, _ in at['pseudo']], ['mudsport', 'watersport'])
+        self.assertEqual([key for key, _ in at['side']], ['lightscreen', 'reflect', 'auroraveil'])
+        self.assertEqual(hooks.THE_FIELD, ('terrain', 'weather', 'pseudo'))
+        self.assertEqual(list(hooks.FIELD_AT['stats']['weather']), ['sunnyday', 'RainDance', 'Sandstorm', 'hail'])
+
+    def test_whichever_module_is_imported_first_the_handlers_are_there(self):
+        # the registries import the handler modules at their end, and a handler module takes its decorator from the
+        # registries: each of these was a way to make a cycle
+        import json
+        import subprocess
+        import sys
+        for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.queries', 'engine.mon',
+                      'main.utils'):
+            done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
+                                   'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
+                                  cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+            self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
+            self.assertEqual(json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])['field'],
+                             TheStateOfTheBatch.FIELD, first)
 
 
 class TheLayerIsInnocuous(unittest.TestCase):
@@ -303,10 +498,11 @@ class TheLayerIsInnocuous(unittest.TestCase):
     is guarded from the day it is added, and must be entered here first."""
 
     GIVEN = {
-        'engine/hooks.py': {'data.dex'},
+        'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/field.py': set(),
+        'engine/rules/field_query.py': {'engine.hooks'},
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),
         'data/rules/gen7.py': set(),

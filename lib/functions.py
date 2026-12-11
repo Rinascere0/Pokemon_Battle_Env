@@ -4,6 +4,8 @@ import re
 
 from lib.const import *
 
+from engine import hooks
+
 
 def gen_z_move(move):
     sk_ctg = move['category']
@@ -88,10 +90,13 @@ def imm_poison(pkm):
 
 
 def imm_ground(pkm, env):
+    """Whether ``pkm`` is off the ground as far as the rules ask: not by Smack Down, a Flying type that did not
+    use Roost, Levitate, an Air Balloon, Magnet Rise, Telekinesis, or a state of the field (Gravity: asked of the
+    rule layer).  Every caller asks only whether it is true."""
     return not pkm.vstatus[
         'smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus[
         'roost'] or pkm.ability == 'Levitate' or pkm.item is 'Air Balloon' or pkm.vstatus[
-               'magnetrise'] or pkm.vstatus['telekinesis'] or env.pseudo_weather['gravity']
+               'magnetrise'] or pkm.vstatus['telekinesis'] or hooks.ask_field('grounded', env, ('pseudo',))
 
 
 # stat related
