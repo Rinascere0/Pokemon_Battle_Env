@@ -200,8 +200,9 @@ class PageFilesTests(unittest.TestCase):
     def test_the_menu_of_the_battle_is_a_panel_beside_the_window_and_its_settings_are_icon_buttons(self):
         """In the page as in the window (``ui/battle_widgets.py``, ``ui/fx_player.py``, ``main/client_ui.py``): the menu of the battle
         is a panel outside the window's left edge, always on show on a desk (``#battle_menu``: Connect, Forfeit, Rematch, Replay --
-        and no Load: the lobby's row of the replay asks for the file, and a window of the replay has no menu); Animation, Sound and
-        Speed are three icon buttons at the field's top right (``#fx_toggles``); Mega and Z-Move are two upright buttons at the left
+        and no Load: the lobby's row of the replay asks for the file, and a window of the replay has no menu); Animation, Sound,
+        Speed and the browser's fullscreen are four icon buttons at the field's top right (``#fx_toggles``; the fourth is the
+        page's own, hidden until web/fx.js finds the Fullscreen API -- PR #103); Mega and Z-Move are two upright buttons at the left
         of the moves with the marks of the assets in them and no word; the label of the slots is a Poké Ball with no box of its own;
         the tags of a Pokémon have no pill round them.  What the buttons do is fx.js and battle.js -- in node (AnimationTests) and in
         a browser."""
@@ -213,7 +214,10 @@ class PageFilesTests(unittest.TestCase):
                                   r'<button id="replay_button" class="action" disabled>Replay</button>\s*</div>')
         self.assertRegex(actions, r'<div id="fx_toggles" class="fx-toggles">\s*<button id="fx_anim" class="fx-button" type="button"></button>\s*'
                                   r'<button id="fx_sound" class="fx-button" type="button"></button>\s*'
-                                  r'<button id="fx_speed" class="fx-button" type="button"></button>\s*</div>')
+                                  r'<button id="fx_speed" class="fx-button" type="button"></button>\s*'
+                                  r'<button id="fx_full" class="fx-button hidden" type="button"></button>\s*</div>')
+        # the fullscreen button is the page's own (web/pbe.js PBE.fullscreen): fx.js shows it where the browser has the API
+        self.assertIn("if (PBE.fullscreen.available()) {\n      this.full.classList.remove('hidden');", _read('fx.js'))
         # no drawer and no tab that showed it, no Load, no title over the slots -- in the page, in its style, in the window's script
         for gone in ('id="drawer', 'load_replay_button', 'switch-title'):
             self.assertNotIn(gone, html, gone)
@@ -238,7 +242,7 @@ class PageFilesTests(unittest.TestCase):
                      '.power.on { background-color: #e2b53b;', '.power:disabled { background-color: rgba(34, 36, 46, 0.8);',
                      '.power:disabled img { opacity: 0.45; filter: saturate(0.3); }',
                      '.slot-label {', '  left: 10px; top: 644px; width: 52px; height: 62px;', 'color: #8B91A7;',
-                     '.fx-toggles { left: 464px; top: 17px; width: 72px; height: 22px;',
+                     '.fx-toggles { left: 464px; top: 17px; width: 97px; height: 22px;',   # four buttons of 22 in gaps of 3
                      '.fx-button.on { background-color: #4a6cf0;',
                      '[data-fx="on"] #myPivot { left: 43px; top: 160px; width: 232px; height: 234px; }',
                      '.field-backdrop { left: 0; top: 12px; width: 600px; height: 370px;',
