@@ -255,7 +255,8 @@ class LoadingTests(unittest.TestCase):
             self.assertTrue(self.torch.equal(value, reloaded.state_dict()[name]), name)
 
     def test_an_archived_checkpoint_loads(self):
-        """Where the archived weights are (``ai/models``, not in git): one of them loads unchanged."""
+        """Where the archived weights are (``ai/models``: the archived networks of the submodule, or a checkpoint
+        dropped there): one of them loads unchanged.  Every archived one is read in ``tests/test_rl_gallery.py``."""
         folder = os.path.join(ROOT, 'ai', 'models')
         archived = [n for n in sorted(os.listdir(folder)) if n.endswith('.pt')] if os.path.isdir(folder) else []
         if not archived:

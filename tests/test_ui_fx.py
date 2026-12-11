@@ -1222,11 +1222,15 @@ class WindowTests(unittest.TestCase):
             timer = QTimer()
             timer.timeout.connect(tick)
             timer.start(40)
-            QTimer.singleShot(140000, APP.quit)
+            stopper = QTimer()                 # the way out if the battle never ends; stopped below, for left armed it
+            stopper.setSingleShot(True)        # would quit the application in the middle of a later test (its event loop)
+            stopper.timeout.connect(APP.quit)
+            stopper.start(140000)
             try:
                 APP.exec_()
             finally:
                 timer.stop()
+                stopper.stop()
                 client.presented, ui._append_battle_log_line = said, tell
                 game.shutdown_and_join()
         self.assertTrue(given_up[0])

@@ -10,6 +10,7 @@ from main.utils import Utils
 from engine.project import project
 from engine.events import emit
 from lib.functions import *
+from ai import gallery
 from ai.genius_ai.temperament import LEAGUE, STYLES
 
 from threading import Lock
@@ -35,13 +36,19 @@ WAIT, START,END = 0, 1, 2
 #              picks the best outcome (ai/smart_ai)
 #   'alpha'  - AlphaPlayer: the previous default, a random mix of simple heuristics
 #   'beta'   - BetaPlayer, 'random' - RandomPlayer
+#   'net'    - NetPlayer: a trained network, one of the archived networks of the
+#              default series (ai/models, ai/gallery.py), drawn at random from
+#              its seeds when the player is built; on offer only when the
+#              archived networks are checked out
+#   'net-<name>' - the archived network of that name, e.g. 'net-newx16_s3'
 AI_LEVEL = 'genius'
 
 # The levels a player can pick for the computer opponent in the game: the setup
 # dialog of the '1p' mode offers these.  AI_LEVEL stays the default.  'beta' is left
 # out on purpose, it crashes in about four random games out of ten (PENDING_ISSUES.md,
-# issue 76); the genius characters are left out to keep the list short.
-AI_LEVELS = ('genius', 'smart', 'alpha', 'random')
+# issue 76); the genius characters are left out to keep the list short; 'net' is
+# here when the archived networks are checked out (ai/models, a submodule).
+AI_LEVELS = ('genius', 'smart', 'alpha', 'random') + (('net',) if gallery.available() else ())
 
 # old switch, kept for existing code: True is the same as AI_LEVEL = 'beta'
 BETA = False
@@ -61,6 +68,18 @@ def genius_style(level):
     return level if level in STYLES else None
 
 
+def net_model(level):
+    """The name of the archived network that ``level`` asks for, None if it asks for none.
+
+    ``'net'`` is one drawn at random from the default series, ``'net-newx16_s3'``
+    that one.  Case and blanks do not matter.
+    """
+    level = str(level).strip().lower()
+    if level == 'net':
+        return random.choice(gallery.default())
+    return level[len('net-'):].strip() if level.startswith('net-') else None
+
+
 def build_ai(level=None):
     """A new computer player of ``level``, the level set by ``AI_LEVEL`` when none is given."""
     if level is None:
@@ -71,9 +90,13 @@ def build_ai(level=None):
         return {'smart': SmartPlayer, 'alpha': AlphaPlayer, 'beta': BetaPlayer, 'random': RandomPlayer}[level]()
     except KeyError:
         pass
+    model = net_model(level)
+    if model:                              # 'net-' with no name is no level, as below
+        from ai.neural.player import NetPlayer
+        return NetPlayer.load(model)
     style = genius_style(level)
     if style is None:
-        raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random)'
+        raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random, net, net-<model>)'
                          % (level,))
     return GeniusPlayer(style=style)
 

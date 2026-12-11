@@ -12,7 +12,8 @@
 | `arena.py` | 命令行：两个玩家无界面对战，出胜率 | [`docs/ai/README.md`](../docs/ai/README.md) 第 3 节 |
 | `league.py` | 命令行：先读 AI 的几种性格和其他玩家的循环赛，出一张表 | [`GENIUS_AI.md`](../docs/ai/GENIUS_AI.md) |
 | `games/` | 录下的对局和赛果，每局一行 JSON。值得留的可以提交进 git | |
-| `models/` | 训练出来的网络（`.pt`）。不进 git，见 `.gitignore` | |
+| `models/` | 内置的模型库：训练这条线留下的网络（`.pt`）和点名它们的 `models.json`，是单独的仓库 [`Rinascere0/PBE_models`](https://github.com/Rinascere0/PBE_models)，作为子模块挂在这里。自己训练的网络也可以放进这个目录，不进 git（见 `.gitignore`） | [`DNN_AI.md`](../docs/ai/DNN_AI.md) 第 24 节 |
+| `gallery.py` | 模型库里网络的名字：`newx16_s3` 这样的名字换成一个检查点的路径，`NetPlayer`、电脑对手的级别 `net`、`net-<名字>` 和采集的座位 `net:<名字>` 都认 | [`DNN_AI.md`](../docs/ai/DNN_AI.md) 第 24 节 |
 
 `SmartPlayer`、`GeniusPlayer` 这两个 `Player` 类本身在 `main/player.py`，和 `RandomPlayer`、`AlphaPlayer`、`BetaPlayer` 放在一起，由 `main/game.py` 的 `build_ai()` 选用；旧的 `AlphaPlayer`、`BetaPlayer` 怎么选在 `lib/tool.py`、`lib/tool2.py`，一招会做什么、够不够得着和对方的能力值问 `engine/queries.py`（经 `lib/views.py` 从观察拼出的视图，一次决策里问过的留着用）。测试都在仓库的 `tests/` 里：`tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py`、`tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`。
 
@@ -27,6 +28,14 @@ python ai/neural/collect.py --seats GeniusPlayer,GeniusPlayer --games 1000 --wor
 python ai/neural/train.py --data ai/games/genius.jsonl --epochs 30 --out ai/models/genius.pt
 POKE_RL_MODEL=ai/models/genius.pt python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 100
 ```
+
+内置的模型库（`ai/models`，子模块；没检出时先 `git submodule update --init ai/models`）里的网络按名字用：
+
+```bash
+python -c "from main.game import build_ai; print(type(build_ai('net-newx16_s3')).__name__)"   # NetPlayer：名字见 ai/models/models.json
+```
+
+`net` 是默认系列里随机取的一个，和对局设置里的“Net”是同一个；`net-<名字>` 是指定的那一个。
 
 ## 数据不要放进系统的临时目录
 

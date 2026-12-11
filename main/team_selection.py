@@ -106,19 +106,23 @@ def team_base_dir():
 
 
 # how the opponent's levels are named.  ``AI_LEVEL_LABELS`` is the whole line each level
-# used to be shown as; ``main.web_server`` prints it too.
+# used to be shown as; ``main.web_server`` prints it too.  'net' is on offer only when
+# the archived networks are checked out (``main.game.AI_LEVELS``); the page is told
+# the same tables and builds its list from ``AI_LEVELS``.
 AI_LEVEL_LABELS = {
     'genius': 'Genius — 会预读你的出招（默认）',
     'smart': 'Smart — 逐个推演这一回合的走法',
     'alpha': 'Alpha — 简单的经验规则',
     'random': 'Random — 随机出招',
+    'net': 'Net — 训练出来的神经网络',
 }
-AI_LEVEL_NAMES = {'genius': 'Genius', 'smart': 'Smart', 'alpha': 'Alpha', 'random': 'Random'}
+AI_LEVEL_NAMES = {'genius': 'Genius', 'smart': 'Smart', 'alpha': 'Alpha', 'random': 'Random', 'net': 'Net'}
 AI_LEVEL_NOTES = {                       # what the dialog says under the list of levels
     'genius': '会预读你的出招：先猜你这一回合怎么做，再选最好的应对。',
     'smart': '逐个推演这一回合的走法，按固定的概率假设你的回应。',
     'alpha': '按招式的威力和属性相性打分的经验规则。',
     'random': '在合法的动作里随机选。',
+    'net': '训练出来的神经网络，跟着 Smart 的出招学出来的；每一局从内置的模型里随机取一个。',
 }
 
 # what the status line says while no team is chosen, per source
