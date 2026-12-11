@@ -20,6 +20,15 @@
 - **用例。** `tests/test_rules_registry.py`（25 条）：两项自检、字段交代和数据表的键一一对应、预置队伍 500 套照旧读得进来、清单工具找得到每一类名字、规则层的文件不打印、不抽随机数、不读时钟、不开文件、登记表是空的且引擎不问它。`tests/test_rules_corpus.py`（10 条）。`tests/test_engine_rng.py`、`tests/test_engine_turn.py` 守着的文件名单加上规则层的文件。变异检查七处，各有用例失败。
 - **待修清单第 195–198 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)）：击落、戏法和 Magician 拿得走带不走的东西（195；`Pokemon.can_lose_item` 写着这条规则，没有调用者）；戏法的结算顺序反了（196）；Thief 和 Covet 只有伤害（197）；一只宝可梦写了五个招式时多出来的悄悄丢掉、检查说合法（198）。回代码核过、对照过 Showdown、照命令跑过，一条也没有修。
 - **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)（规则层、规则层的用例、名字表）；[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.3 节（规则语料怎么用）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（命令、6.1 节、第 9 节）；[`README.md`](README.md)。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `2fe956e` 上，就是 `master` `5d0399d` 加这一批）**：
+  - 全套（工作树里，三个子模块都检出着，页面的服务器开着）：`Ran 1792 tests in 929.992s`，`OK`——失败 0、错误 0、跳过 0。
+  - 语料：阶段 4 的 30 份记录都是 0 differ；规则语料的记录 562 局、562 局相同、0 differ。动手之前先在 `5e8065d` 的代码上验过那 30 份，也是 0 differ。#99 合入之后分支变基到 `5d0399d`，上面这些是变基之后的树上跑的。
+  - 界面的 dump 对 `8505f45`：不带动画 4633 条、带动画 2574 条，桌面和网页各自对基线都是 0 differ；带动画时桌面对网页有 9 条不同，是第 152 条登记的。
+  - 冒烟 1a（随机座位 500 局，被环境替换的非法动作 0；重放 20 局都相同）、1b、2a、2b、3：退出码都是 0（1b 默认的 20 局里 1 局打到回合上限，第 119 条）。
+  - 变异检查七处，各有用例失败：登记表不查名字、交代表删一行、清单工具漏一类、改一条规则（剩饭回十分之一）时语料的对局报出不同的行、规则层的模块导入时抽随机数、探针什么都不记、比对不比战报的行。
+  - 定向：`tests.test_rules_corpus`、`tests.test_rules_registry`、`tests.test_equivalence`、`tests.test_engine_rng`、`tests.test_engine_turn` 共 200 条通过；`tests.test_wire`、`tests.test_ui_dump` 44 条，通过 41、跳过 3（没有起页面的服务器时页面那三条跳过；门禁的全套里都跑了）。
+  - 门禁第一次跑的时候全套那一步没有起来（本轮的日志目录没有建，一条用例都没执行），补上后单独重跑；上面的数字是重跑的那一次。
+  - 没有验证的：覆盖报告的后三栏（实现了、有行为断言、不支持）现在还没有东西可数；规则语料只配预置队伍带着的名字；性能的数字是量级（量了两次，两种策略 AI 的每秒样本数差 9% 到 13%，方向不一）；这一批不动界面，没有开给人看的服务器。
 
 ### #99 — ai/models: the archived networks as a submodule; the computer opponent "Net"
 
