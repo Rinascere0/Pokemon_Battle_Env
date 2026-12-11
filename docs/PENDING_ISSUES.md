@@ -997,7 +997,7 @@
 - 影响：各检查点里的价值头不能用：训练方案第 6 步的搜索（叶子上的估值）和受约束的强化学习都要站在它上面。出招的时候策略不读价值头的输出，第 1 到 5 步的结论都是用策略打出来的对局量的，照旧成立；价值损失当辅助损失对策略是好是坏，没有量过。
 - 连带：为什么背得下来是推测，没有验证：一个座位在一局里的约 80 个决策共用一个标签（这一局的胜负），而网络从队伍就能认出这是哪一局，34 遍下来把每一局的标签记住了。教师的动作因局面而异，策略背不动。
 - 建议：价值头单独训（编码器冻结）、在留出对局上早停，或者不给它能认出对局的输入；哪一种有用要先量。
-- 验证：2026-12-11 在 `35e0548` 上跑过一遍（输出放在仓库之外）：`python ai/neural/collect.py --seats SmartPlayer,SmartPlayer --games 200 --workers 8 --save <仓库外>/value.jsonl --check 0`（约 3 分钟），然后 `python ai/neural/train.py --data <仓库外>/value.jsonl --arch structured --lr 3e-4 --epochs 4 --out <仓库外>/value.pt`（75 秒，内存 1.2 GB），再读检查点里的 `meta['history']`：留出的 20 局上的误差 0.873、0.991、1.031、1.061（第 1 到第 4 个 epoch），训练对局上的 0.632、0.476、0.342、0.250。方向相同；4 个 epoch 里训练对局上的误差还没有降到底。
+- 验证：2026-12-11 在影子座位那一个 PR 的树上跑过一遍（#95 的 `5bc2f50`；输出放在仓库之外）：`python ai/neural/collect.py --seats SmartPlayer,SmartPlayer --games 200 --workers 8 --save <仓库外>/value.jsonl --check 0`（约 3 分钟），然后 `python ai/neural/train.py --data <仓库外>/value.jsonl --arch structured --lr 3e-4 --epochs 4 --out <仓库外>/value.pt`（75 秒，内存 1.2 GB），再读检查点里的 `meta['history']`：留出的 20 局上的误差 0.873、0.991、1.031、1.061（第 1 到第 4 个 epoch），训练对局上的 0.632、0.476、0.342、0.250。方向相同；4 个 epoch 里训练对局上的误差还没有降到底。
 - 级别：P2（搜索和强化学习要用它；现在的对局不受影响）。
 - 来源：历史遗留（`ai/neural/train.py` 进仓库的时候，`6b7a0ac`，就带着 `value_loss`）。2026-12-11 读第 5 步各模型的训练记录时见到，不在影子座位那一个 PR（#95）的范围里，没有修。
 
