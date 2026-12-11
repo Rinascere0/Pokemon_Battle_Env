@@ -8,6 +8,29 @@
 
 ## 2026-12-12
 
+### #104 — Stage 5, batch 5b (1/2): the field states declared in five tables that Env reads
+
+**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第一个 PR。** 场地能有的每一样状态在 `engine/rules/field.py` 里各是一行声明——四种天气、四种地形、八种伪天气、十五种场地条件、四种位置条件（三种是招式设的，`heal` 是变化招式的 Z 效果写的），共 35 行——`Env` 设它、数它、清它的时候读表，不再自己拿着这些事实。行为没有变。读场地状态的规则还写在原来的地方，那是这一批的第二个 PR。方案在 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（5b 一节记着和方案不一样的地方，第 10 节记着这一批的经过）。
+
+- **为什么。** 5a 放的是骨架（登记表、规则语料、清单）。要搬的第一类规则是读场地状态的；搬之前先回答“场地能有哪些状态、每一样今天怎么存、多久、谁延长它、在哪里数、哪些规则读它”，写成数据。以后“这一样今天归错了类”的时长问题（第 8、28–32 条这些）是改声明里的一行，不再是散在 `Env` 几个方法里的比较。
+- **一行说什么。** `FieldState`：`key`（存成的键）、`name`（设它的招式的名字，照招式表）、`turns`（几回合）、`longer`（哪种道具延长到几回合）、`layers`（能铺几层）、`needs`（要什么天气）、`again`（再设一次是关掉还是失败）、`counted`（`Env` 的哪个方法数它）、`initial`（没设时场地里是什么）、`keeps`（设上之后场地里存什么）、`read_by`（规则代码里读它的函数）。`CLEARED` 说 Rapid Spin 和 Defog 各从哪一侧拿走哪几样，按告诉的次序。
+- **`Env` 读表的八处。** `reset`、`set_weather`、`set_terrain`、`set_pseudo_weather`、`add_sidecond`、`add_slotcond`、`step`（数场地条件的那一段）、`clear_field`。四块石头和 Terrain Extender、Light Clay、Spikes 三层和 Toxic Spikes 两层、Aurora Veil 要冰雹、房间再设一次关掉，都是表里的一行；回合数、事件和次序都是 `master` 上的。
+- **只是声明、`Env` 还不读的。** 天气、地形、伪天气三张表的 `counted`（`Env.step` 照旧按名字数它们的回合，Wish 那一段也是）；`read_by`（56 条，`52cf2af` 上规则代码里读它的函数，给第二个 PR 当工作清单，也是一条守卫：清单工具在规则代码里找到的每一处读场地状态的，都有行点名）。两处清单看不到、也不算读者：Sand Force 在 `damage` 里问的是 `env.weather == Weather.Sandstorm`，右边是数，永远不成立（第 54 条）；治疗类招式在太阳之外的天气里回四分之一，走的是没有名字的 `elif env.weather`。
+- **用例。** `tests/test_rules_field.py`，35 条。29 条特征测试——天气 6、地形 4、伪天气 5、一步之内告诉日志的次序 1、场地条件 10、位置条件 3、场地保存的键和次序 1——每一种状态设上、到时、被顶掉、在对的一侧和错的一侧，验留下来的状态和告诉日志的事件；它们是在 `Env` 读表之前写的，先在 `52cf2af` 上通过。6 条把表对着招式表和代码核：每一样状态是某张表的一行；招式表说设的就是表里的键，名字和招式表的一样；行的次序是场地保存和告诉的次序；一行说的时长；一行点名的读者在、读它的键；没人读的正好是那八样。`tests/test_rules_registry.py` 多一条（规则层的文件里只有场地状态的表被导入，导入它的只有 `env.py`），共 26 条。
+- **变异检查 47 处**（26 处改表、21 处改 `Env`），每处都有为它点名的用例失败，做完文件按哈希还回。
+- **待修清单第 199 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)）：Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果——公告了、数着回合，没有规则读它。回代码核过、对照过 Showdown 的数据（读文本）、照条目里的命令跑过，一条也没有修。
+- **声明的差异**：无（结构批次，白名单是空的）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)（规则层一条、规则层的用例）；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（3.6 节、5b 一节、第 9、10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `931f463` 上，就是 `master` `cc6df5e` 加这一批；这一条所在的提交只动文档）**：
+  - 全套（工作树里，三个子模块都检出着，页面的服务器开着）：`Ran 1838 tests in 1171.194s`，`OK`——失败 0、错误 0、跳过 0。
+  - 语料：阶段 4 的 30 份记录和规则语料的记录共 31 份，都是 0 differ（1174 秒；规则语料 562 局、562 局相同）。动手之前在 `52cf2af` 上验过一遍，也是 0 differ。#101 在这一批做到一半时合入了，分支变基到 `cc6df5e`，上面这些是变基之后的树上跑的。
+  - 界面的 dump 没有重录：这一批没有改任何公告的名字、主体和次序（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条）。依据：动的八个方法告诉日志的每一条事件（设上、到时、被顶掉、清掉，和一步之内的次序）被 29 条特征测试逐条钉着，`git diff` 里 `emit` 的调用只换了取值的地方；31 份记录里两个界面和线上收到什么的那 7 份逐行比对都是 0 differ。
+  - 冒烟 1a（随机座位 500 局，被环境替换的非法动作 0；重放 20 局都相同）、1b（10 局里 1 局打到回合上限，第 119 条）、2a、2b、3：退出码都是 0，AI 内部错误 0。
+  - 这个测试模块放进 `cc6df5e` 的干净导出里：导入不成功（没有 `engine.rules.field`）；给那个名字放一个空模块，它的 29 条特征测试在旧代码上 `Ran 29 tests in 0.139s`，`OK`。
+  - 性能 `bench` 前后各一次（`52cf2af` 上和门禁之后），只当量级：引擎每秒 4210 → 4072 回合，Smart 每步 0.11 → 0.11 秒，Genius 每步 0.36 → 0.37 秒；都在 5a 量到的测量自身的波动里（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 1.2 节的门槛，数在第 10 节）。
+  - 门禁之后 #102（大厅的样式，只动了 `web/lobby.css` 的两行）合入了，分支变基到 `05aca72`。门禁没有重跑：这一批的程序文件和门禁那棵树上是同一批对象，记录重放的对局和消息没有一份读样式表。变基之后的树上重跑了读那份样式表的两个模块（`tests/test_web_server.py`、`tests/test_web_client_js.py`）、大厅的模块和这一批的两个模块：`Ran 224 tests in 145.549s` 和 `Ran 61 tests in 17.710s`，都是 `OK`，没有跳过的。
+  - 预算：这一批写特征测试的时候越了测试—修复的预算（新测试跑了九遍没有计数，00:10 停下，用户的“好的，继续”之后从授权那一轮的第一遍重新数起），经过记在方案第 10 节；九遍里每一处失败都是测试自己的笔误，没有一处是对引擎的发现。
+
 ### #102 — The lobby holds one column as wide as the screen: the nowrap facts of the status bar no longer push the whole page over the right edge of a phone
 
 **修复：窄屏上整个大厅被状态栏的一句话推出屏幕右缘。** 修复前：大厅的网格只声明了行、没有声明列，单根隐式列按内容取宽；games/pokeshark 未检出的服务器上状态栏有一条 404px 宽、不换行的「缺少 PokeShark……」，列被撑到 559px——390 宽的手机上头部（徽章已在屏外）、快捷对战卡和开始按钮都够不着；事实条目的省略号是它设计的退化方式，但列本身不受屏幕约束，永远轮不到生效。修复后（`web/lobby.css`）：`#lobby` 显式 `grid-template-columns: minmax(0, 1fr)`——一根列，永不宽于屏幕；`.lb-fact` 加 `min-width: 0`，省略号接手。桌面不受影响（列本来就等于视口宽）；games 检出着的服务器不显现这条提示，所以此前没被发现。
