@@ -6,6 +6,14 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-12
+
+### #102 — The lobby holds one column as wide as the screen: the nowrap facts of the status bar no longer push the whole page over the right edge of a phone
+
+**修复：窄屏上整个大厅被状态栏的一句话推出屏幕右缘。** 修复前：大厅的网格只声明了行、没有声明列，单根隐式列按内容取宽；games/pokeshark 未检出的服务器上状态栏有一条 404px 宽、不换行的「缺少 PokeShark……」，列被撑到 559px——390 宽的手机上头部（徽章已在屏外）、快捷对战卡和开始按钮都够不着；事实条目的省略号是它设计的退化方式，但列本身不受屏幕约束，永远轮不到生效。修复后（`web/lobby.css`）：`#lobby` 显式 `grid-template-columns: minmax(0, 1fr)`——一根列，永不宽于屏幕；`.lb-fact` 加 `min-width: 0`，省略号接手。桌面不受影响（列本来就等于视口宽）；games 检出着的服务器不显现这条提示，所以此前没被发现。
+- **怎样发现的**：2026-12-12 给 :30010 加网页全屏按钮时（games 未检出正是让提示显形的条件）。
+- **怎样确认**：仓库没有浏览器层的自动测试设施，网页观感按约定在浏览器里看：无头 Chromium 在 1280×720（与改前一致）和 390×844（头部 0–390，徽章、快捷卡、开始按钮全部回到屏内）两档逐项量过。
+
 ## 2026-12-11
 
 ### #101 — ai/neural: a search player -- the network's own candidates replayed one turn ahead, the leaves valued by a network
