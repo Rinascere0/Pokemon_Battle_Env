@@ -80,16 +80,16 @@ _KINDS = (ActionType.Common, ActionType.Mega, ActionType.Z_Move)
 class SearchLog:
     """What a simulated turn reports to when a network has to read where the turn ended.
 
-    It keeps what it is told (``keeps_events``: the engine hands it records, ``engine.events.emit``), so
-    that the events of the turn can feed the memory of the encoder; and it holds the ledger of what was
-    announced (``announced``, an ``engine.project.Told``), a copy of the live battle's, so that the leaf is
-    projected by the public history the seat's own observations are projected by -- told, besides, of the
-    turn's own announcements by ``emit`` and counted down a round by ``Env.step``, as every ledger is.
-    Nothing of the live battle is in it.
+    It keeps what it is told, so that the events of the turn can feed the memory of the encoder: as every
+    log is that does not say ``keeps_events`` (``engine.events.emit`` looks the attribute up with a default of
+    true), the engine hands it records, never its objects.  And it holds the ledger of what was announced
+    (``announced``, an ``engine.project.Told``), a copy of the live battle's, so that the leaf is projected
+    by the public history the seat's own observations are projected by -- told, besides, of the turn's own
+    announcements by ``emit`` and counted down a round by ``Env.step``, as every ledger is.  Nothing of the
+    live battle is in it.
     """
 
     latency = 0
-    keeps_events = True
     loser = None
 
     def __init__(self, told):
