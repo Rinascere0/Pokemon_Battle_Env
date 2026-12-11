@@ -8,7 +8,7 @@
 
 ## 2026-12-11
 
-### #100 — ai/neural: a search player -- the network's own candidates replayed one turn ahead, the leaves valued by a network
+### #101 — ai/neural: a search player -- the network's own candidates replayed one turn ahead, the leaves valued by a network
 
 **往前看一回合的网络选手（`SearchPlayer`，训练方案第 6 步的量具）。** 策略网给出候选和对方的回应，策略 AI 的假设世界和模拟把这一回合一格格回放，价值网给叶子上的数；候选里最好的被选上，除非它赢策略网自己的第一选择不到 0.02。做法、座位、代价和没验证的见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 25 节。
 
@@ -18,7 +18,14 @@
 - **声明的差异**：新模块 `ai/neural/search.py`；`NetPlayer` 多一个方法 `_keep`（`_catch_up` 末了调它，`NetPlayer` 和 `ShadowedPlayer` 的行为不变）；`build_seat` 多认一种座位写法。其余的座位（`net:`、`shadow:`、各个内置选手）走原来的路，下面的语料逐局相同。
 - **用例。** `tests/test_rl_search.py`，10 条（没有 torch 时都跳过）：同一局打两遍逐项相同、动作合法；候选只有一个时就是 `NetPlayer`；搜索失败只丢那一步的搜索；决策前后座位的观察、记忆、公开历史的账、日志、模块的随机数发生器都没变；做的就是说的（`last_report` 对得上）；对方的回应和概率；对照臂的叶子是 `state_value`；对方那一份记忆喂的是同一串事件；座位按写法造出来；模型库检出着时归档的网络带对照臂打一局。
 - **文档。** `docs/ai/DNN_AI.md`（第 25 节；第 24 节“没有放进来的”里价值网络那一句）、`CLAUDE.md`（玩家一条、测试分组的数目）、`ai/README.md`、`docs/ai/README.md`。
-- **怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6）：**（门禁跑完以后，由这一轮的工具从门禁的文件里填：这一条在的时候，PR 不算准备好。）
+- **怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；门禁跑了三轮：第一轮在 `bf9d0ca` 上，第二轮在 `c46593c` 上，第三轮在 `e389a82` 上——就是这一棵树去掉这一条所在的、只动 `docs/CHANGELOG.md` 的那个提交；基线是 `master` `52cf2af`）。** 下面各项是第三轮的数。经过：第一轮（基线 `5d0399d`）的全套里有一条失败：`tests/test_engine_events.py` 守着 `keeps_events` 只在 `ai/smart_ai/sim.py` 里赋值，`SearchLog` 也赋了它（赋的是不赋时的默认值）；去掉那一行是 `c46593c`（只动 `ai/neural/search.py` 的一行和注释），第二轮在它上面重跑了那个文件够得着的几项，都过了（全套 `Ran 1767 tests in 1026.982s, OK (skipped=3)`）。之后 #100 并进了 `master`，动了引擎和数据表（`engine/hooks.py`、`engine/effects`、`data/dex.py`），这一条变基到 `52cf2af` 上：我改的另外七个文件同变基前逐字节相同，`CLAUDE.md` 和这一份各并了两边。基线动了谁都依赖的模块，所以第三轮把整个门禁从头跑了一遍；前两轮的数不再作数，只留在这里当经过。
+  - 冒烟（第三轮）：1a、1b、2a、2b，和走搜索的两道——1a: Illegal actions the environment had to replace: 0; Replayed 20 games: 20 came out the same.; 1b: undecided: {'timeout': 1}；avg rounds of decided games: 39.2；AI internal errors: 0; 2a: undecided: none；avg rounds of decided games: 33.4；AI internal errors: 0; 2b: undecided: none；avg rounds of decided games: 107.2；AI internal errors: 0; 4search (the seat search:newx16_s0+hand through the collector): Illegal actions the environment had to replace: 0; 5arena (the arena's SearchPlayer, both networks by their variables, against RandomPlayer): undecided: none；avg rounds of decided games: 33.8；AI internal errors: 0。
+  - 新的测试模块放进 `52cf2af` 的干净导出里跑：退出码 1，模块没有导入成功（`ImportError: Failed to import test module: test_rl_search`）；`Ran 1 test in 0.000s`，`FAILED (errors=1)`，0 个通过。
+  - 语料，改动前（`52cf2af` 的导出）和改动后（第三轮的树）各录一份、逐局比对，允许的差异在比对之前写下（五份为空）：随机座位 2,000 局、138,997 个决策：0 条不同；AlphaPlayer 的座位 2,000 局、110,568 个决策：0 条不同；两个结构化网络（按检查点的路径） 300 局、24,688 个决策：0 条不同；影子座位（`shadow:<路径>` 对策略 AI） 40 局、3,223 个决策：0 条不同；策略 AI 对不带第二眼的先读 AI 40 局、2,803 个决策：0 条不同。只作参考、不是门禁的一项：第三轮的“改动前”同第一轮的“改动前”逐局比（random 0 条不同；alpha 0 条不同；neural-by-path 0 条不同；shadow 0 条不同；smart 0 条不同）——#100 没有改变这五种座位的任何一局。
+  - 搜索的座位（`search:newx16_s3+<仓库外的一个价值网>` 对策略 AI，20 局）：第三轮录了两遍，两遍之间 0 条不同；同第一轮、第二轮的录逐局比，都是 0 条不同——基线动了，搜索选手打的局一局没变。对照臂（`+hand`）：Illegal actions the environment had to replace: 0。
+  - 全套（工作树里，三个子模块都检出着）：`Ran 1802 tests in 1097.578s`，`OK (skipped=3)`，失败 0、错误 0。跳过的 3 个都在 `tests/test_ui_dump.py` 里，是要有网页服务器的页面（没设 `POKE_WEB` 时跳过；不设它单跑这一个模块是 `Ran 23 tests in 1.630s`、`OK (skipped=3)`，跳过的理由都是这一条）。对着从这一棵树起的服务器（端口 30041，树 `e389a82`，没有未提交的改动）设了 `POKE_WEB` 再跑这一个模块：`Ran 23 tests in 11.110s`，`OK`。
+  - 模型库没有检出的检出里（同一提交的另一棵工作树，没有子模块）跑新的模块和 `tests.test_rl_gallery`：`Ran 20 tests in 43.171s`，`OK (skipped=6)`；14 个通过、跳过 6 个（新模块里要模型库的 1 个，`tests/test_rl_gallery.py` 里要的 5 个）。
+  - 神经网络那一组 15 个模块：`Ran 173 tests in 282.294s`；ruff（F、E9）All checks passed!，4 个改动的 Python 文件。
 
 ### #100 — Stage 5, batch 5a: the guardrails — the rule layer's skeleton, the rule corpus, the inventory and the coverage of the rules
 
