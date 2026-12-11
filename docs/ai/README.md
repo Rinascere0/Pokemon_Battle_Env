@@ -94,6 +94,6 @@ python ai/league.py --save ai/games/league.jsonl                                
 | `ai/genius_ai/` | 先读 AI：`belief.py` 预测对方、`brain.py` 决策、`temperament.py` 性格 |
 | `main/player.py`、`main/game.py` | `SmartPlayer`、`GeniusPlayer`；`AI_LEVEL` 和 `build_ai()` |
 | `ai/arena.py`、`ai/league.py` | 竞技场和联赛 |
-| `ai/neural/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`，采集和训练的两个命令行；录下的对局在 `ai/games/`，自己训练的模型和内置的模型库（子模块 `ai/models`，归档的网络按名字用，`ai/gallery.py`；对手的级别 `net`）都在 `ai/models/`。见 [DNN_AI.md](DNN_AI.md) |
+| `ai/neural/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`、往前看一回合的搜索选手 `SearchPlayer`，采集和训练的两个命令行；录下的对局在 `ai/games/`，自己训练的模型和内置的模型库（子模块 `ai/models`，归档的网络按名字用，`ai/gallery.py`；对手的级别 `net`）都在 `ai/models/`。见 [DNN_AI.md](DNN_AI.md) |
 | `tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py` | 测试 |
 | `data/moveset.py`、`team/ou.py` | AI 用来猜对方配招的使用率统计：这是数据，不是文档 |
