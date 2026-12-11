@@ -104,7 +104,11 @@ class NetPlayer(Player):
         else:                                             # EventLog
             events, self.seen = since(log, self.seen)
         if events:
-            self.memory.feed(events)
+            self._keep(events)
+
+    def _keep(self, events):
+        """Take note of the public events read since the last decision: the memory of the encoder is fed them."""
+        self.memory.feed(events)
 
     def decide(self, in_turn=False):
         """The action id the network takes now (``in_turn``: a switch the engine forces inside a turn)."""

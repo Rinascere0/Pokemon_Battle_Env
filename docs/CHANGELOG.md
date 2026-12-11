@@ -8,6 +8,18 @@
 
 ## 2026-12-11
 
+### #100 — ai/neural: a search player -- the network's own candidates replayed one turn ahead, the leaves valued by a network
+
+**往前看一回合的网络选手（`SearchPlayer`，训练方案第 6 步的量具）。** 策略网给出候选和对方的回应，策略 AI 的假设世界和模拟把这一回合一格格回放，价值网给叶子上的数；候选里最好的被选上，除非它赢策略网自己的第一选择不到 0.02。做法、座位、代价和没验证的见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 25 节。
+
+- **为什么。** 策略网追平了教师，教师靠多采样没有余量；带着价值损失早停的价值头靠得住。下一步是让网络用上搜索，这一条 PR 只放那件东西进来；它比裸的策略网强多少，读数在仓库外（训练这条线的实验目录），不随这条 PR。
+- **用法。** 座位 `search:<策略网>[+<价值网>]`（`ai.neural.record` 读，各是路径或模型库里的名字）；竞技场里 `ai.neural.search:SearchPlayer`，两个网络读 `POKE_RL_MODEL` 和 `POKE_RL_VALUE`。`SearchPlayer(checkpoint, value, candidates, samples, seed)`。首发、补位、被强制的换人照旧是策略网自己的；采样数是定数，同一局每次打出来相同；搜索出错照策略网的，记 `search.errors`。
+- **对照臂。** `search:<策略网>+hand`：叶子用策略 AI 自己的估值（`ai.smart_ai.evaluate.state_value`），余量 0.1。
+- **声明的差异**：新模块 `ai/neural/search.py`；`NetPlayer` 多一个方法 `_keep`（`_catch_up` 末了调它，`NetPlayer` 和 `ShadowedPlayer` 的行为不变）；`build_seat` 多认一种座位写法。其余的座位（`net:`、`shadow:`、各个内置选手）走原来的路，下面的语料逐局相同。
+- **用例。** `tests/test_rl_search.py`，10 条（没有 torch 时都跳过）：同一局打两遍逐项相同、动作合法；候选只有一个时就是 `NetPlayer`；搜索失败只丢那一步的搜索；决策前后座位的观察、记忆、公开历史的账、日志、模块的随机数发生器都没变；做的就是说的（`last_report` 对得上）；对方的回应和概率；对照臂的叶子是 `state_value`；对方那一份记忆喂的是同一串事件；座位按写法造出来；模型库检出着时归档的网络带对照臂打一局。
+- **文档。** `docs/ai/DNN_AI.md`（第 25 节；第 24 节“没有放进来的”里价值网络那一句）、`CLAUDE.md`（玩家一条、测试分组的数目）、`ai/README.md`、`docs/ai/README.md`。
+- **怎样确认（L2，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6）：**（门禁跑完以后，由这一轮的工具从门禁的文件里填：这一条在的时候，PR 不算准备好。）
+
 ### #100 — Stage 5, batch 5a: the guardrails — the rule layer's skeleton, the rule corpus, the inventory and the coverage of the rules
 
 **架构重构阶段 5（数据驱动的规则层）的第一批（5a，护栏）。** 引擎的规则代码一行没改，没有任何地方问新的登记表；这一批放的是后面七批要用的东西：规则层的骨架、一份照脚本打的对局语料（规则一动它就报出哪一行变了）、数“规则代码在哪里按名字比较”的清单和“语料打到了哪一处”的覆盖报告。方案在 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)，这一批的记录、和方案不一样的地方在它的 5a 一节和第 10 节，工具的说明在 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 6.1 节。
