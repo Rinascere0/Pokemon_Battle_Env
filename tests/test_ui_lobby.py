@@ -94,7 +94,7 @@ def replay_file(snapshots=_A_BATTLE, asked=None):
     def ask(parent=None):
         if asked is not None:
             asked.append(parent)
-        return (None, None) if snapshots is None else ('a_replay.pkl', [replay_snapshot()] if snapshots is _A_BATTLE else snapshots)
+        return (None, None) if snapshots is None else ('a_replay.pbr.gz', [replay_snapshot()] if snapshots is _A_BATTLE else snapshots)
     with patch.object(client_ui, 'ask_replay_file', ask):
         yield
 

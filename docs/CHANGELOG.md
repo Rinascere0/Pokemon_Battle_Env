@@ -8,6 +8,29 @@
 
 ## 2026-12-11
 
+### #94 — Stage 4, batch 4i: the file of a replay is the seat's message stream, one message a line in JSON after a header
+
+**重构阶段 4 的第十批（4i，回放）。** 回放文件原来是把窗口积累的快照列表直接 `pickle.dump` 下来的（原待修清单第 74 条）：没有版本号，数据结构一变旧回放就打不开；别人给的文件里藏了什么，打开时就执行什么。现在是读得懂的文本：一个消息一行 JSON，第一行是头。**叠在 #93（4h）上，合并的次序是先 #93、后这一个。** 方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 3.6 节和 4i 一节。
+
+- **格式**（新文件 `session/replay.py`）：第一行是头 `{"format":"pbe-replay","version":1,"seat":…,"program":…,"messages":N}`——格式的名字、版本、座位的名字（不知道就是 `null`）、存它的程序的版本（从 `.git/HEAD` 读，读不到是 `null`）、消息数；之后一个消息一行，就是这一座位的消息流（`state`、`log`、`action_required`，开着动画存的带 `beat`），别的字段不写。整个文件可以 gzip，是不是由头两个字节认（`1f 8b`），不看扩展名：`.pbr` 是不压缩的，`.pbr.gz` 是压缩的，**两个客户端存的都是 `.pbr.gz`**。先写 `<文件>.tmp`、写完了再改名，存不成的回放不留东西；gzip 里不带时间（`mtime=0`），同一份回放是同一串字节。
+- **读不了的说原因**（都是 `ReplayError`，两个窗口各说一句，不抛异常）：不是这个格式的、别的格式名、这一版程序不读的版本、截断的（一行不是完整的 JSON，或者条数比头里说的少）、没有 `state` 的行、超过 64 MiB（解压后算）、值的总数超过 8,000,000。**旧格式的 `.pkl` 认得出来**（看协议 0 到 5 的头几个字节），说的是先用 `python tools/convert_replay.py <文件>` 转换。
+- **存不成也说原因**：状态里有 `NaN` 或无穷大（`allow_nan=False`），或者有 JSON 写不了的东西（集合、字节、对象）。
+- **程序不再读 pickle。** `main/client_ui.py` 和 `main/web_server.py` 里的 `ReplayUnpickler` 都删了。`tools/convert_replay.py`（新）是唯一读 pickle 的地方，只对自己的旧文件用：读的时候不加载任何类、不认持久化引用（文件里要一个类就拒绝，什么都不执行），先数值的总数，每个快照只取一个消息有的四个字段；新文件默认放在旧文件旁边（`x.pkl` 变成 `x.pbr.gz`），已经有了的不覆盖，除非 `--force`；`--seat` 写座位的名字；头里的 `program` 写 `converted from <旧文件名>`。
+- **两个接口的请求几乎不变**：`/api/replay/save` 收的还是 JSON 的快照（服务器写成文件；请求里可以多带一个 `seat`，是座位的名字，写进文件的头里），`/api/replay/open` 收的还是文件本身（`.pbr` 或 `.pbr.gz`）。存下来的名字是 `replays/battle_<时间>.pbr.gz`。页面的选文件框写着新格式，也认 `.pkl`（选了它，页面说去转换）。
+- **声明的差异**：新存的回放是新格式、新的扩展名；旧的 `.pkl` 两个客户端都不再打开，要先用脚本转换一次，窗口说明原因。别的不变：同一份回放转换前后，视图模型在 165 帧上都相同，桌面的回放窗口 165 个快照的读数都相同（对的是改动之前的那棵树存下来的结果）。
+- **文件大小**：原来两个客户端存的 `.pkl` 不压缩，一局 165 条消息的回放 1,002,177 字节；现在的 `.pbr.gz` 是 43,450 到 43,454 字节（磁盘上小了，约 23 倍）。新格式不压缩的 `.pbr` 是 2,824,300 字节，比 pickle 大（pickle 把重复的对象只存一次）；和“自己 gzip 过的旧 pickle”（19,326 字节）比，`.pbr.gz` 是它的 2.25 倍。
+- **用例。** 新的 `tests/test_replay.py`（41 条，三份夹具：旧格式的自动保存、转换后的文件、改动之前那棵树算出的视图模型和窗口读数）：文件怎么写、怎么读、什么读不了、什么存不了、`program` 怎么读、转换脚本；旧回放转换前后视图模型在 165 帧上相同；桌面回放窗口 165 个快照的读数相同；12 局播种的对局 2,564 个状态写了读回来相同。`tests/test_web_server.py`：两个接口带着座位、什么被拒绝、一个手造的 pickle 不被执行。`tests/test_ui_client.py`：打开回放的几种结果、存下来的文件带着座位的名字。`tests/test_web_client_js.py`：页面的两个接口、窗口存回放、选文件框。
+- **怎样确认（L3，Python 3.12.3；最后的树）：**
+  - 定向的 14 个模块（凡是导入改动文件的都在内）：最后一遍 577 个全过，没有跳过的。
+  - 变异检查 52 对，52 对都有用例失败（`session/replay.py` 27 对、`main/web_server.py` 5 对、`main/client_ui.py` 5 对、`tools/convert_replay.py` 8 对、页面脚本 7 对），每个文件逐字节放了回去。两对第一次放进去的时候没有查出来：选文件框里没选文件就按 Open（一条已有的用例加了断言）；`read` 向文件要多少字节（一条新写的用例——这一对在说出来的话上是等价的，上限在 `loads` 里也守着，差的只是先读进来多少）。再放进去都查出来。
+  - 五条冒烟（1a、1b、2a、2b、3）通过。
+  - 30 份基线记录的退出码都是 0：引擎、竞技场、策略 AI 的 23 份逐局相同；`ui`、`ui-animate` 各 9 个样本、`pve`、`pve-animate` 各 7 个样本逐条相同；第 1 版的线上记录 9 个样本里 8 个逐条相同、1 个只差 #89 声明的差异，0 个不同；第 2 版的线上记录两份各 9 个样本逐条相同。`tools/wire.py` 没有改。
+  - 全套 `python -m unittest discover -s tests -t .`，带着 `POKE_WEB`：1693 个里通过 1692 个、跳过 1 个、失败 0 个、错误 0 个，584.332 秒。跳过的是 `tests/test_neural_ids.py` 里要不在 git 里的归档模型的那一条。
+  - 真的页面上（无头 Chromium）从大厅的“回放”打开一份新格式的回放：选文件框写着 Pokemon battle replay (*.pbr, *.pbr.gz)，认 .pbr、.pbr.gz 和 .pkl；没选文件就按 Open，框不关；Cancel 关掉，不开窗口。选夹具那一份（`tests/replay_new_format.pbr.gz`，165 条消息）：回放窗口开在大厅的回放页上，放到第 6 条时是 Round 1、Replay · Round 1，招式都不亮；放完是 Round 38、Replay finished，战报 392 行，最后是 Latias-Mega fainted!、Satoshi lost!。回放放完还在页面上的时候，再按导航的“回放”选一份旧格式的（不压缩的 `.pkl` 和 gzip 过的各试一次）：页面说 Could not read file: This file is a replay of the old format (a pickle, .pkl). Convert it first with "python tools/convert_replay.py <the file>"; the converted file opens.，页面上原来那一份照旧；选一个不是回放的文本文件：页面说 this is no replay of this format: its first line is not whole JSON (Expecting value: line 1 column 1 (char 0))。
+  - ruff（第 145 条的那一组选择）：这一批改动的 9 个 Python 文件，`b93364a` 上 25 条、这一批之后 25 条（`main/client_ui.py` 22 条，`tests/test_ui_lobby.py`、`tests/test_web_client_js.py`、`tests/test_web_server.py` 各 1 条），没有新的发现。
+  - 两个界面的 dump 这一批没有重跑（这一批不改窗口显示的东西；理由在方案第 10 节 4i 的记录里）。
+- **待修清单**：删第 74 条（原编号）；第 94 条、第 133 条各记一行进展。
+
 ### #93 — Stage 4, batch 4h: the page renders the same view model as the desktop window
 
 **重构阶段 4 的第九批（4h，网页用同一份视图模型）。** 桌面窗口自 4f-2（#88）起把"一条消息里每个控件该显示什么"交给 `ui/presenter.py` 的展示器算成视图模型；网页的窗口到这一批为止还是自己在浏览器里从状态算（`web/format.js` 是 `ui/format.py` 的移植，改一处要看另外几处）。现在服务器算、页面只设：同一条消息，两个窗口显示的一样，措辞和规则只有一份。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4h 一节，动代码之前定下的细目在那一节里。

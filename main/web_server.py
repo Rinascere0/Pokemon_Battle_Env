@@ -26,8 +26,8 @@ Small HTTP endpoints do what the dialogs of the desktop client do in Python, eac
 calling the function the dialog calls: checking and previewing a team
 (``/api/team/preview``, ``main.team_preview.check_team``) and listing the preset teams for
 the browser of the setup dialog (``/api/presets``, ``main.team_browser.load_presets``);
-saving a replay in the format of the desktop client (``/api/replay/save``) and opening one
-(``/api/replay/open``).
+saving a replay as the desktop client saves one (``/api/replay/save``, the format of ``session/replay.py``
+since stage 4, batch 4i) and opening one (``/api/replay/open``).
 
 What the page's battle window shows is worked out here, not in its scripts: every state a
 seat is sent is turned into the view model of the window (``ui/presenter.py``, the desktop
@@ -55,10 +55,8 @@ import contextlib
 import copy
 import gzip
 import hashlib
-import io
 import json
 import os
-import pickle
 import re
 import secrets
 import signal
@@ -92,6 +90,7 @@ from main.team_preview import (
 )
 from net import protocol
 from ui import fx_plan
+from session import replay
 from ui.presenter import Presenter
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
@@ -174,53 +173,14 @@ def lan_ip():
         return '127.0.0.1'
 
 
-def valid_snapshots(data):
-    """Whether ``data`` is a replay: what ``client_ui.valid_replay_snapshots`` accepts."""
-    if not isinstance(data, list) or not data:
-        return False
-    for snap in data:
-        if not isinstance(snap, dict) or 'state' not in snap:
-            return False
-    return True
-
-
-MAX_REPLAY_NODES = 8000000          # a battle of 400 moves holds about a million
+valid_snapshots = replay.valid_replay_snapshots    # what a replay is: session/replay.py (the desktop client's rule too)
+MAX_REPLAY_NODES = replay.MAX_NODES                # a battle of 400 moves holds about a million
 
 
 def count_nodes(data, limit=None):
-    """How many values ``data`` holds, a shared one counted as often as it is met; ValueError
-    past ``limit`` (``MAX_REPLAY_NODES`` unless given).  A pickle may say "the same list" a
-    thousand times, and the JSON the page gets then repeats it a thousand times."""
-    if limit is None:
-        limit = MAX_REPLAY_NODES
-    count = 0
-    stack = [data]
-    while stack:
-        value = stack.pop()
-        count += 1
-        if count > limit:
-            raise ValueError('the replay holds more than %d values' % limit)
-        if type(value) is dict:
-            stack.extend(value.keys())
-            stack.extend(value.values())
-        elif type(value) in (list, tuple):
-            stack.extend(value)
-    return count
-
-
-class ReplayUnpickler(pickle.Unpickler):
-    """Reads a replay file without running anything in it.
-
-    A replay holds plain data only (dicts, lists, strings, numbers), and plain data
-    needs no class to be loaded.  A file that asks for one is not a replay but code,
-    and a replay opened through ``/api/replay/open`` comes from whoever is browsing.
-    """
-
-    def find_class(self, module, name):
-        raise pickle.UnpicklingError('replay files hold plain data only (%s.%s)' % (module, name))
-
-    def persistent_load(self, pid):
-        raise pickle.UnpicklingError('replay files hold plain data only')
+    """``session.replay.count_nodes`` with this module's limit unless one is given: a bound on what a page sends or
+    opens, whatever the file (written out, a value that is met twice is there twice)."""
+    return replay.count_nodes(data, MAX_REPLAY_NODES if limit is None else limit)
 
 
 def team_wire_problem(wire):
@@ -1516,39 +1476,46 @@ class WebServer(object):
                        'text_view': describe_check(check, [head[1] for head in heads])})
 
     def replay_save(self, handler):
-        """POST ``{"snapshots": [...]}``: a replay, written as the desktop client writes it."""
+        """POST ``{"snapshots": [...], "seat": <the seat's name>}``: a replay, written as the desktop client writes it
+        (``session/replay.py``: ``.pbr.gz`` under ``replays/``); ``{"path"}`` is answered.  ``{"error"}`` (400) for
+        what is no replay, and for a state that holds what a replay cannot carry (a NaN): nothing is left on disk."""
         body = handler._json_body(MAX_REPLAY_BYTES)
         if body is None:
             return
-        snapshots = body.get('snapshots')
+        snapshots, seat = body.get('snapshots'), body.get('seat')
         if not valid_snapshots(snapshots):
-            handler._fail(400, 'Invalid replay file (expected a non-empty list of snapshot dicts '
-                               'with a "state" key).')
+            handler._fail(400, 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).')
             return
         out_dir = os.path.join(self.project_root, 'replays')
         os.makedirs(out_dir, exist_ok=True)
-        name = datetime.now().strftime('battle_%Y%m%d_%H%M%S_%f') + '.pkl'   # as the desktop client
+        name = datetime.now().strftime('battle_%Y%m%d_%H%M%S_%f') + replay.SAVE_SUFFIX   # as the desktop client
         path = os.path.join(out_dir, name)
-        with open(path, 'wb') as f:
-            pickle.dump(snapshots, f, protocol=4)
+        try:
+            replay.write(path, snapshots, seat if isinstance(seat, str) else None, limit=MAX_REPLAY_BYTES)
+        except replay.ReplayError as e:
+            handler._fail(400, 'Could not save replay:\n%s' % (e,))
+            return
         handler._json({'path': path})
 
     def replay_open(self, handler):
-        """POST the bytes of a ``.pkl`` file: the replay as JSON, for the page to play -- with what its window is set
-        to for each snapshot (``views_of_replay``: a window of the lobby's row of the replay shows replays only)."""
+        """POST the bytes of a file of a replay (``.pbr`` or ``.pbr.gz``, ``session/replay.py``; until batch 4i of the
+        refactor a pickle ``.pkl``, which the program no longer opens -- ``tools/convert_replay.py`` turns it into
+        this): the replay as JSON for the page to play -- with what its window is set to on each snapshot
+        (``views_of_replay``: a window of the lobby's row of the replay shows replays only).  ``{"error"}`` (400) with
+        the reason for what cannot be read: a file of the old format, a damaged or cut one, one that is no replay,
+        and a snapshot whose state is no state of this engine."""
         data = handler._body(MAX_REPLAY_BYTES)
         if data is None:
             return
-        invalid = 'Invalid replay file (expected a non-empty list of snapshot dicts with a "state" key).'
         try:
-            snapshots = ReplayUnpickler(io.BytesIO(data)).load()
-            if not valid_snapshots(snapshots):
-                handler._fail(400, invalid)
-                return
+            header, snapshots = replay.loads(data, MAX_REPLAY_BYTES)
             count_nodes(snapshots)
             json.dumps(snapshots)                  # the page cannot show what JSON cannot carry
             shown = views_of_replay(snapshots, False, True)
-        except Exception as e:                     # a damaged file fails in many ways
+        except replay.ReplayError as e:            # said with its reason (the old format among them)
+            handler._fail(400, 'Could not read file:\n%s' % (e,))
+            return
+        except Exception as e:                     # a state the window cannot read, or what JSON cannot carry
             handler._fail(400, 'Could not read file:\n%s' % e)
             return
         handler._json(dict(shown, snapshots=snapshots))

@@ -83,20 +83,23 @@
     // what the preview of a team shows, checked as the desktop dialog checks it:
     // {ok, body: {text, check, text_view}} or {ok, body: {error}} (a preset that cannot be read)
     team_preview: function (body) { return post('api/team/preview', body); },
-    // a replay written to replays/ as the desktop client writes it: {ok, path}
-    save_replay: function (snapshots) {
-      return post('api/replay/save', {snapshots: snapshots}).then(function (r) {
-        return r.ok ? {ok: true, path: r.body.path} : {ok: false, error: r.error};
+    // a replay written to replays/ as the desktop client writes it (session/replay.py: .pbr.gz): {ok, path}, or
+    // {ok: false, error} with the reason (a state that holds a NaN is not saved)
+    save_replay: function (snapshots, seat) {
+      return post('api/replay/save', {snapshots: snapshots, seat: seat || null}).then(function (r) {
+        return r.ok ? {ok: true, path: r.body.path}
+                    : {ok: false, error: r.error.replace(/^Could not save replay:\n/, '')};
       });
     },
-    // a .pkl file opened as JSON for the page to play, with what its window shows of each snapshot (the server
-    // works it out: views, prompts and cues -- the page shows replays only in a window opened from the lobby's row)
+    // a file of a replay (.pbr or .pbr.gz: session/replay.py) opened as JSON for the page to play, with what its
+    // window shows of each snapshot (the server works it out: views, prompts and cues -- the page shows replays
+    // only in a window opened from the lobby's row).  One of the old format (.pkl), a damaged one, one that is
+    // no replay: {ok: false, error} with the reason
     open_replay: function (file) {
       return request('api/replay/open', {method: 'POST', body: file}).then(function (r) {
         if (r.ok) return {ok: true, snapshots: r.body.snapshots, views: r.body.views,
                           prompts: r.body.prompts, cues: r.body.cues};
-        return {ok: false, problem: r.error.indexOf('Invalid replay') === 0 ? 'invalid' : 'read',
-                error: r.error.replace(/^Could not read file:\n/, '')};
+        return {ok: false, error: r.error.replace(/^Could not read file:\n/, '')};
       });
     },
     // What the page's window is set to when it replays snapshots of its own battle (the Replay button): the

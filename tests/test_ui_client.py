@@ -6,8 +6,9 @@ Covers three P0 fixes from docs/plans/UI_UX_REVIEW.md:
   * the Connect button shows a pending state and recovers on error,
   * the setup dialog is asked before a local battle and a cancelled one closes the window.
 Plus the bundled-icon auto-extraction helper; the way to a file of a replay since the window's menu lost its Load
-(``ask_replay_file``, ``open_replay``); the name tag of a Pokémon on the field in two parts; where the window opens
-(in a frame with the panel of its menu); and the window's layout, read from the page's style sheet.
+(``ask_replay_file``, ``open_replay``) and how one is saved (the file of ``session/replay.py``, stage 4, batch 4i);
+the name tag of a Pokémon on the field in two parts; where the window opens (in a frame with the panel of its menu);
+and the window's layout, read from the page's style sheet.
 
 Run with a Qt-capable interpreter and QT_QPA_PLATFORM=offscreen (set here).
 """
@@ -36,6 +37,7 @@ from main.client_ui import Client_UI
 from ui import styles as ui_styles
 from ui.format import pkm_to_tip
 from main.team_selection import BattleSetup, TeamChoice
+from session import replay as pbr
 
 
 class FakeSignals(QObject):
@@ -182,7 +184,7 @@ class ClientUIStateTests(unittest.TestCase):
         ui._replay_snapshots = [{'state': {}, 'log': 'old', 'action_required': None}]
         ui.log.append('old battle line')
         snaps = [{'state': state, 'log': 'Round 1', 'action_required': None}]
-        ui.open_replay('a_replay.pkl', snaps)
+        ui.open_replay('a_replay.pbr.gz', snaps)
         self.assertEqual(ui._replay_snapshots, snaps)
         self.assertIsNot(ui._replay_snapshots[0], snaps[0])            # the window's own copy of the file
         self.assertTrue(ui._replay_auto_saved)
@@ -194,30 +196,78 @@ class ClientUIStateTests(unittest.TestCase):
         self.assertFalse(ui.mega.isEnabled() or ui.z_move.isEnabled() or ui.mega.isChecked() or ui.z_move.isChecked())
 
     def test_the_way_to_a_replay_file_says_why_a_file_is_none(self):
-        """``ask_replay_file``: a file of a replay is asked for under 'Open battle replay' (*.pkl) and read.  None chosen, one that
-        cannot be read, one that is no replay: ``(None, None)`` -- and why, under 'Open replay'."""
+        """``ask_replay_file``: a file of a replay is asked for under 'Open battle replay' (*.pbr, *.pbr.gz) and read
+        through ``session/replay.py`` (stage 4, batch 4i).  None chosen, one that cannot be read, one that is no replay,
+        one of the old format: ``(None, None)`` -- and why, under 'Open replay'; of the old format it says to convert it."""
         self.assertEqual([client_ui.valid_replay_snapshots(data) for data in (None, [], [1], [{'state': {}}], [{'log': 'x'}])],
                          [False, False, False, True, False])
         asked, said = [], []
         with tempfile.TemporaryDirectory() as tmp:
-            no_replay, good, unreadable = (os.path.join(tmp, name) for name in ('no.pkl', 'good.pkl', 'broken.pkl'))
+            no_replay, good, unreadable, old = (os.path.join(tmp, name) for name in
+                                                ('no_replay.pbr', 'good.pbr.gz', 'broken.pbr', 'old.pkl'))
             with open(no_replay, 'wb') as f:
-                pickle.dump([{'no_state': 1}], f)
-            with open(good, 'wb') as f:
-                pickle.dump([{'state': {}}], f)
+                f.write(b'{"format": "pbe-replay", "version": 1, "messages": 1}\n{"log": ""}\n')
+            pbr.write(good, [{'state': {}}])
             with open(unreadable, 'wb') as f:
-                f.write(b'not a pickle at all')
-            for chosen, want, why in (('', ''), (None, None), None), ((no_replay, ''), (None, None), 'Invalid replay file'), \
-                                    ((unreadable, ''), (None, None), 'Could not read file'), ((good, ''), ('good.pkl', [{'state': {}}]), None):
+                f.write(b'not a replay at all')
+            with open(old, 'wb') as f:
+                pickle.dump([{'state': {}}], f, protocol=4)              # what the window saved until batch 4i
+            cases = [('none chosen', ('', ''), (None, None), None),
+                     ('no replay', (no_replay, ''), (None, None),
+                      'Could not read file:\nline 2 is no message of a seat (it has no state)'),
+                     ('unreadable', (unreadable, ''), (None, None),
+                      'Could not read file:\nthis is no replay of this format: its first line is not whole JSON ('),
+                     ('the old format', (old, ''), (None, None), 'Could not read file:\n' + pbr.OLD_FORMAT),
+                     ('a file of the new format', (good, ''), ('good.pbr.gz', [{'state': {}}]), None)]
+            for name, chosen, want, why in cases:
                 with patch.object(QFileDialog, 'getOpenFileName', staticmethod(lambda *a, **k: asked.append(a) or chosen)), \
                         patch.object(QMessageBox, 'critical', staticmethod(lambda *a, **k: said.append(a[1:]))):
-                    self.assertEqual(client_ui.ask_replay_file(None), want, chosen[0])
-                self.assertEqual((asked[-1][1], asked[-1][3]), ('Open battle replay', 'Pokemon battle replay (*.pkl);;All files (*)'))
+                    self.assertEqual(client_ui.ask_replay_file(None), want, name)
+                self.assertEqual((asked[-1][1], asked[-1][3]),
+                                 ('Open battle replay', 'Pokemon battle replay (*.pbr *.pbr.gz);;All files (*)'))
                 if why is None:
-                    self.assertEqual(said, [], chosen[0])
+                    self.assertEqual(said, [], name)
                 else:
-                    self.assertEqual((len(said), said[0][0], said[0][1].startswith(why)), (1, 'Open replay', True), chosen[0])
+                    self.assertEqual((len(said), said[0][0], said[0][1].startswith(why)), (1, 'Open replay', True), (name, said))
                 said.clear()
+
+    def test_the_replay_is_saved_as_the_file_of_the_new_format_with_the_seat_s_name(self):
+        """``_save_replay_autosave`` (stage 4, batch 4i): the replay of the battle is saved as ``session/replay.py``
+        writes it -- ``.pbr.gz`` under replays/, a header with the seat's name -- and the status line says where; the
+        window's own file is one ``ask_replay_file`` reads.  A state that holds a NaN is not saved: nothing is left,
+        and the window says why."""
+        ui = _make_ui()
+        ui._replay_snapshots = [{'state': {'round': 1}, 'log': 'line', 'action_required': None, 'beat': None}]
+        ui.client.my_name = 'BJK'
+        said, status = [], []
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(client_ui, '_replays_dir', lambda: tmp), \
+                    patch.object(QMessageBox, 'warning', staticmethod(lambda *a, **k: said.append(a[1:]))), \
+                    patch.object(ui, 'update_status', status.append):
+                ui._save_replay_autosave()
+                self.assertEqual(len(os.listdir(tmp)), 1)
+                name = os.listdir(tmp)[0]
+                self.assertRegex(name, r'^battle_\d{8}_\d{6}_\d{6}\.pbr\.gz$')
+                path = os.path.join(tmp, name)
+                header, snapshots = pbr.read(path)
+                with open(path, 'rb') as f:
+                    self.assertEqual((pbr.is_gzipped(f.read()), header, snapshots), (
+                        True, {'format': 'pbe-replay', 'version': 1, 'seat': 'BJK', 'program': pbr.program_version(),
+                               'messages': 1}, ui._replay_snapshots))
+                self.assertEqual((status, said), (['Replay saved: ' + path], []))
+                # a state that holds a NaN is not saved: nothing is left, and the window says why
+                ui._replay_snapshots.append({'state': {'hp': float('nan')}, 'log': 'x', 'action_required': None})
+                ui._save_replay_autosave()
+                self.assertEqual((os.listdir(tmp), status, said), ([name], ['Replay saved: ' + path], [
+                    ('Save replay', 'Could not save replay:\nthe replay holds a number that is not a number (NaN or an '
+                     'infinity): it cannot be saved (Out of range float values are not JSON compliant: nan)')]))
+                # nothing kept of a battle: nothing is asked, nothing is said
+                ui._replay_snapshots = []
+                ui._save_replay_autosave()
+                self.assertEqual((os.listdir(tmp), len(status), len(said)), ([name], 1, 1))
+                # the window reads its own file again as a replay
+                with patch.object(QFileDialog, 'getOpenFileName', staticmethod(lambda *a, **k: (path, ''))):
+                    self.assertEqual(client_ui.ask_replay_file(None), (name, snapshots))
 
 
 class BattleSetupFlowTests(unittest.TestCase):
