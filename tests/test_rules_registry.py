@@ -282,6 +282,19 @@ class TheStateOfBatch5a(unittest.TestCase):
             self.assertIsNone(re.search(r'^\s*(from|import)\s+engine\.hooks\b|^\s*from\s+engine\s+import\s+.*\bhooks\b',
                                         source, re.M), os.path.basename(path))
 
+    def test_of_the_layer_only_the_tables_of_the_field_are_imported_and_by_env_only(self):
+        """Batch 5b, its first pull request: ``Env`` reads the declaration tables of the field states
+        (``engine/rules/field.py``) and nothing else of the rule code imports anything of the layer.  The second
+        pull request of 5b changes this with its first handler module."""
+        importers = {}
+        for path in rule_files():
+            with open(path, encoding='utf-8') as handle:
+                source = handle.read()
+            for module in re.findall(r'^\s*(?:from\s+(engine\.(?:hooks|rules|effects)[\w.]*)\s+import|import\s+'
+                                     r'(engine\.(?:hooks|rules|effects)[\w.]*))', source, re.M):
+                importers.setdefault(os.path.basename(path), set()).add(module[0] or module[1])
+        self.assertEqual(importers, {'env.py': {'engine.rules.field'}})
+
 
 class TheLayerIsInnocuous(unittest.TestCase):
     """Every file of the rule layer is known here and imports only what it is given; nothing in the layer tells, draws,
@@ -293,6 +306,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/hooks.py': {'data.dex'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
+        'engine/rules/field.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),
         'data/rules/gen7.py': set(),
