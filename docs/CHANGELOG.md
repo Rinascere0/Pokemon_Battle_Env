@@ -8,6 +8,30 @@
 
 ## 2026-12-13
 
+### #121 — Stage 5, batch 5g (1/2): move tables, generic attack effects and 42 settle-side move rules
+
+**架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第一个 PR（叠在 PR #120 `refactor/stage5f-status-moves` 上）：招式声明表、通用攻击效果与全部 42 个结算侧招式处理函数。** 对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/moves.py`（零导入声明模块）：收纳 `PROTECT_MOVES`、`PULSE_MOVES`、`RECOIL_MOVES`、`BITING_MOVES`、`CRIT_MOVES`（`lib/const.py` 原名重导出同一对象，原样保留 `'Spike Shield'` 与 `'Double Edge'`）、`Z_POWER_OVERRIDES`（`lib/functions.py:gen_z_move` 改读表，消除 7 处 `if/elif`）、`SELF_DESTRUCT_MOVES`、`CHARGE_SUN_MOVES` 与 `OFF_FIELD_MOVES`。
+  - `engine/effects/attack.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：收纳七个通用攻击效果解释器——`apply_self_destruct`、`apply_charge_and_off_field`、`apply_hit_count`、`apply_contact`、`apply_secondaries`、`apply_drain`、`apply_recoil`；随机数函数由调用方经参数传入，严格保持原抽数次序与报告次序。
+  - `engine/hooks.py` 与 `engine/rules/moves_settle.py`（纳入 `SETTLE` 与 `test_engine_report.py` 守卫）：`hooks.py` 新增 `MOVE_POINT_HOOKS` 与双参数 `@move(point, id)`（保留 5f 的单参数 `@move(id)` / `MOVE_HOOKS`），登记全部 **42 个**结算侧招式处理函数（13 个钩子点：`move_type`、`before_move_use`、`before_move_gate`、`before_hit_effect`、`on_miss`、`break_protect`、`before_hits`、`hit_count`、`on_hit`、`secondary_effect`、`after_attack`、`after_attack_item`、`after_hit_switch`）；无法命中数据表的遗留错名（`'Nature Gift'` 第 187 条、`'Hidden Power [Fire]'`、`'Boton Pass'` 第 41 条）保持在调用处注释留存而不按错名登记。
+  - 接线、元数据与工具：`main/utils.py` 再删 230 余行招式分支；`engine/rules/field.py`、`statuses.py`、`volatiles.py` 与 `data/dex.py` 同步更新读方（`field.py` 中不再残留非旧测试的 `main/utils.py` 读方）；`tools/rule_coverage.py` 补齐 `MOVE_POINT_HOOKS` 监视；`tools/rule_names.py` 修正仅跳过 `data/moves.py` 而不跳过 `engine/rules/moves.py`。
+  - 守卫与测试：新增 `tests/test_rules_settle_moves.py` + 旧代码 `4237f26` 录制的 `tests/settle_moves.json.gz`（73 个场面）、`tests/test_rules_move_tables.py`（3 条声明表与 Z 招式威力校验）；同步更新 `tests/test_engine_report.py`、`tests/test_rules_registry.py`、`tests/test_rules_corpus.py`（随着 463 条规则迁入 O(1) 登记表，单测内剩余字面量询问下限同步调至 `>= 150`）。
+- **清单与覆盖报告。** 清单从 #120 的 577 处（规则代码 340）降至 **547 处（规则代码 310、策略 AI 152、界面 85）**；规则代码招式位置从 99 处降至 **69 处**（`main/utils.py` 35 → 5，`lib/functions.py` 9 → 3）。覆盖报告 748 处（746 处监视，含 **463 个登记处理函数**：特性 211、道具 106、招式 75、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 73 组旧代码录制场面 + 3 条表测试；变异检查逐一撤掉 `MOVE_POINT_HOOKS` 全部 42 个结算侧招式处理函数并恢复字典次序，**42/42 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #120（`4237f26` 对 `7e27bea`）：中位数 0.7147 → 0.7293 秒，**+2.0%**（95% 区间 −1.0% 到 +4.4%；均值 **−0.1%**）。
+  - 相对 5a 基线（`52cf2af` 对 `7e27bea`）：累计中位数 0.6884 → 0.7185 秒，**+4.4%**（95% 区间 +1.4% 到 +7.1%；均值 +4.0%），463 个处理函数落地后仍不到 10% 预算的一半。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5g 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `7e27bea` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30041` 开着）：`Ran 1933 tests in 940.953s`，`OK`——通过 1933、失败 0、错误 0、跳过 0（#120 为 1929，多的 4 条是 `tests/test_rules_settle_moves.py` 1 条与 `tests/test_rules_move_tables.py` 3 条）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（814 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 45 秒；AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`attack.py` 导入形式与语料 `asked` 阈值随 O(1) 登记表同步），1 个修复循环；首轮门禁因缺少 `evidence/tests/` 目录未启动 `suite`（0 用例运行），补建目录后单步补跑通过。
+
 ### #120 — Stage 5, batch 5f: extract status-move effects and register 33 status moves (closes 5f)
 
 **架构重构阶段 5（数据驱动的规则层）第六批 5f（变化招式，叠在 PR #119 `refactor/stage5e-query-items` 上）：5f 收尾。** 把 `Utils.resolve_move` 的 Z 变化招式效果、`Utils.effect_move` 变化招式段的全部通用字段和通用回复迁入 `engine/effects/status.py`，把全部 33 个具名变化招式经 `@move(...)` 登记进 `engine/rules/moves_status.py`；对局的过程和结果不变（L3，差异白名单为空）。
