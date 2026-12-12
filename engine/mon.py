@@ -643,11 +643,12 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event='+nightmare', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
 
-    weather_protected = hooks.ask(hooks.ABILITY_HOOKS, 'weather_at_end_of_turn', pkm.ability, log=log,
-                                  pkm=pkm, env=env, players=players, damage=damage, heal=heal,
-                                  cure_status=cure_status)
-    hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
-                    damage=damage, weather_protected=weather_protected)
+    if env.weather:
+        weather_ability = hooks.ABILITY_HOOKS['weather_at_end_of_turn'].get(pkm.ability)
+        protected = weather_ability(log, pkm, env, players, damage=damage, heal=heal,
+                                    cure_status=cure_status) if weather_ability is not None else False
+        hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
+                        damage=damage, weather_protected=protected)
 
     if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
         emit(log, actor=pkm, event='+leechseed', players=players)

@@ -63,7 +63,7 @@ def ice_body(log, pkm, env, players, heal, **given):
 
 
 @ability('weather_at_end_of_turn', 'overcoat')
-def overcoat(env, **given):
+def overcoat(log, pkm, env, players, **given):
     return env.weather in ('hail', 'Sandstorm')
 
 
