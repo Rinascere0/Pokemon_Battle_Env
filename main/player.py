@@ -1,4 +1,3 @@
-import copy
 import random
 from abc import ABC, abstractmethod
 
@@ -261,7 +260,7 @@ class RandomPlayer(Player):
             return self.gen_move()
 
     def gen_switch(self, switch_type):
-        p = copy.deepcopy(self.alive)
+        p = list(self.alive)
         if self.pivot != -1:
             p[self.pivot] = 0
         if not any(p):

@@ -251,50 +251,96 @@ def ask_field(point, env, kinds=THE_FIELD, /, *given, **named):
     handlers were registered), an answer that is ``None`` left out.  What the point gives is handed to every handler
     after ``env``, as it was given: positionally (``given``) or by keyword (``named``)."""
     at = FIELD_AT[point]
-    answers = []
-    for kind in kinds:
+    if len(kinds) == 1:
+        kind = kinds[0]
+        if kind == 'weather':
+            state = env.weather
+            if state is None:
+                return []
+            handler = at['weather'].get(state)
+            if handler is None:
+                return []
+            answer = handler(env, *given, **named)
+            return [] if answer is None else [answer]
         if kind == 'pseudo':
-            for key, handler in at[kind]:
-                if env.pseudo_weather[key]:
+            pw = env.pseudo_weather
+            answers = None
+            for key, handler in at['pseudo']:
+                if pw[key]:
                     answer = handler(env, *given, **named)
                     if answer is not None:
-                        answers.append(answer)
+                        if answers is None:
+                            answers = [answer]
+                        else:
+                            answers.append(answer)
+            return [] if answers is None else answers
+        state = env.terrain
+        if state is None:
+            return []
+        handler = at['terrain'].get(state)
+        if handler is None:
+            return []
+        answer = handler(env, *given, **named)
+        return [] if answer is None else [answer]
+    answers = None
+    for kind in kinds:
+        if kind == 'pseudo':
+            pw = env.pseudo_weather
+            for key, handler in at[kind]:
+                if pw[key]:
+                    answer = handler(env, *given, **named)
+                    if answer is not None:
+                        if answers is None:
+                            answers = [answer]
+                        else:
+                            answers.append(answer)
         else:
-            handler = at[kind].get(env.weather if kind == 'weather' else env.terrain)
-            if handler is not None:
-                answer = handler(env, *given, **named)
-                if answer is not None:
-                    answers.append(answer)
-    return answers
+            state = env.weather if kind == 'weather' else env.terrain
+            if state is not None:
+                handler = at[kind].get(state)
+                if handler is not None:
+                    answer = handler(env, *given, **named)
+                    if answer is not None:
+                        if answers is None:
+                            answers = [answer]
+                        else:
+                            answers.append(answer)
+    return [] if answers is None else answers
 
 
 def ask_side(point, env, pkm, /, *given, **named):
     """The same for the side conditions that are on on the side ``pkm`` sits at, in the order their handlers were
     registered (where the rules multiplied factors, it is the order they multiplied them in).  The conditions of that
     side are had from the field as the rule had them before it moved here: ``env.get_sidecond(pkm)``."""
-    answers = []
+    answers = None
     conditions = env.get_sidecond(pkm)
     for key, handler in FIELD_AT[point]['side']:
         if conditions[key]:
             answer = handler(env, *given, **named)
             if answer is not None:
-                answers.append(answer)
-    return answers
+                if answers is None:
+                    answers = [answer]
+                else:
+                    answers.append(answer)
+    return [] if answers is None else answers
 
 
 def ask_slot(point, env, pkm, /, *given, first=False, **named):
     """The same for the slot conditions of the Pokemon ``pkm`` that are on (``env.get_slotcond(pkm)``).  With
     ``first=True``, stops after the first handler that answers something other than ``None``."""
-    answers = []
+    answers = None
     conditions = env.get_slotcond(pkm)
     for key, handler in FIELD_AT[point]['slot']:
         if conditions[key]:
             answer = handler(env, *given, **named)
             if answer is not None:
-                answers.append(answer)
                 if first:
-                    break
-    return answers
+                    return [answer]
+                if answers is None:
+                    answers = [answer]
+                else:
+                    answers.append(answer)
+    return [] if answers is None else answers
 
 
 def registered():

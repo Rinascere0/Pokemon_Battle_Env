@@ -5,7 +5,6 @@ import random
 from data.moves import Moves
 from data.pokedex import pokedex
 from lib.functions import *
-import copy
 from lib.const import *
 from engine import queries
 from engine.rules import volatiles
@@ -45,7 +44,7 @@ class Pokemon:
         self.move_infos = [Moves[move_to_key(move)] for move in self.moves]
 
         self.pp = [int(move['pp'] * 1.6) for move in self.move_infos]
-        self.maxpp = copy.deepcopy(self.pp)
+        self.maxpp = self.pp.copy()
         self.lv = info['Lv']
 
         # item carried
@@ -80,7 +79,7 @@ class Pokemon:
             self.base_attr = [plates[self.item]]
 
         # types of pkm in battle, could be temporarily changed, e.g. soak
-        self.attr = copy.deepcopy(self.base_attr)
+        self.attr = list(self.base_attr)
 
         # weight in dex
         self.base_weight = pkm_info['weightkg']
@@ -91,7 +90,7 @@ class Pokemon:
         #  base stats
         self.base_stats = gen_stats(self.sp, self.evs, self.ivs, self.lv, self.nature)
         # stats in battle, calculated before any move
-        self.stats = copy.deepcopy(self.base_stats)
+        self.stats = self.base_stats.copy()
 
         # HP
         self.maxHP = self.stats['hp']

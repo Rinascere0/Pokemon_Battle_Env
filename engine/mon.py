@@ -55,12 +55,12 @@ def stance_change(log, pkm, env, players):
     pkm_info = pokedex[target.replace('-', '').lower()]
     pkm.sp = pkm_info['baseStats']
     pkm.base_attr = pkm_info['types']
-    pkm.attr = copy.deepcopy(pkm.base_attr)
+    pkm.attr = list(pkm.base_attr)
     pkm.base_weight = pkm_info['weightkg']
 
     # state
     pkm.base_stats = gen_stats(pkm.sp, pkm.evs, pkm.ivs, pkm.lv, pkm.nature)
-    pkm.stats = copy.deepcopy(pkm.base_stats)
+    pkm.stats = pkm.base_stats.copy()
 
 
 # for ditto
@@ -81,8 +81,8 @@ def transpose(log, pkm, env, players, target):
 
     pkm.name = target.name
     pkm.gender = target.gender
-    pkm.stats = copy.deepcopy(target.stats)
-    pkm.stat_lv = copy.deepcopy(target.stat_lv)
+    pkm.stats = target.stats.copy()
+    pkm.stat_lv = target.stat_lv.copy()
     pkm.attr = target.attr
     set_ability(log, pkm, env, players, move=None, sub=target.current_ability)
     pkm.lv = target.lv
@@ -103,12 +103,12 @@ def bond_evolve(log, pkm, env, players):
         pkm_info = pokedex['greninjaash']
         pkm.sp = pkm_info['baseStats']
         pkm.base_attr = pkm_info['types']
-        pkm.attr = copy.deepcopy(pkm.base_attr)
+        pkm.attr = list(pkm.base_attr)
         pkm.base_weight = pkm_info['weightkg']
 
         # state
         pkm.base_stats = gen_stats(pkm.sp, pkm.evs, pkm.ivs, pkm.lv, pkm.nature)
-        pkm.stats = copy.deepcopy(pkm.base_stats)
+        pkm.stats = pkm.base_stats.copy()
 
 
 def mega_evolve(log, pkm, env, players):
@@ -128,12 +128,12 @@ def mega_evolve(log, pkm, env, players):
 
     pkm.sp = pkm_info['baseStats']
     pkm.base_attr = pkm_info['types']
-    pkm.attr = copy.deepcopy(pkm.base_attr)
+    pkm.attr = list(pkm.base_attr)
     pkm.base_weight = pkm_info['weightkg']
 
     # stat
     pkm.base_stats = gen_stats(pkm.sp, pkm.evs, pkm.ivs, pkm.lv, pkm.nature)
-    pkm.stats = copy.deepcopy(pkm.base_stats)
+    pkm.stats = pkm.base_stats.copy()
     pkm.activate = True
 
 
@@ -640,7 +640,7 @@ def reset(log, pkm, env, players):
 
         # a list of its own: ``base_attr`` is the dex's, and a move that adds or removes a type
         # (Trick-or-Treat, Burn Up) edits ``attr`` in place
-        pkm.attr = copy.deepcopy(pkm.base_attr)
+        pkm.attr = list(pkm.base_attr)
 
         # the counter of a status is put back when the Pokemon leaves: the status's row in
         # engine/rules/statuses.py (Toxic)
@@ -727,7 +727,7 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
     pkm.turn = False
     pkm.last_move = None
 
-    pkm.stats = copy.deepcopy(pkm.base_stats)
+    pkm.stats = pkm.base_stats.copy()
 
     hooks.ask_side('entry_hazards', env, pkm, log=log, pkm=pkm, players=players,
                    grounded=not imm_ground(pkm, env), imm_poison=imm_poison,

@@ -26,7 +26,7 @@ from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, im
 from engine import hooks
 
 # the abilities a Mold Breaker user's damaging move does not ask of its target
-MOLD_BREAKER_SEES_THROUGH = (
+MOLD_BREAKER_SEES_THROUGH = {
     'Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire', 'Flower Gift', 'Heatproof',
     'Hyper Cutter', 'Immunity', 'Inner Focus', 'Insomnia', 'Keen Eye', 'Leaf Guard', 'Levitate',
     'Lightning Rod', 'Limber', 'Magma Armor', 'Marvel Scale', 'Motor Drive', 'Oblivious', 'Own Tempo',
@@ -36,7 +36,7 @@ MOLD_BREAKER_SEES_THROUGH = (
     'Big Pecks', 'Contrary', 'Friend Guard', 'Heavy Metal', 'Light Metal', 'Magic Bounce', 'Multiscale',
     'Sap Sipper', 'Telepathy', 'Wonder Skin', 'Aroma Veil', 'Bulletproof', 'Flower Veil', 'Fur Coat',
     'Overcoat', 'Sweet Veil', 'Dazzling', 'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble',
-    'Mirror Armor', 'Punk Rock', 'Ice Scales', 'Ice Face', 'Pastel Veil')
+    'Mirror Armor', 'Punk Rock', 'Ice Scales', 'Ice Face', 'Pastel Veil'}
 
 # the abilities that turn a move of a type away, by the type of the move, in the order the rules ask
 TURNED_AWAY_BY = {
@@ -116,28 +116,34 @@ def stat_values(pkm, env, ability, item, raw=False):
     Atk_lv, Def_lv, Satk_lv, Sdef_lv, Spe_lv, Eva_lv, Acc_lv, _ = pkm.stat_lv.values()
 
     if not raw:
-        Atk *= calc_stat_lv(Atk_lv)
-        Def *= calc_stat_lv(Def_lv)
-        Satk *= calc_stat_lv(Satk_lv)
-        Sdef *= calc_stat_lv(Sdef_lv)
-    Spe *= calc_stat_lv(Spe_lv)
-    Eva = calc_stat_lv(Eva_lv)
-    Acc = calc_stat_lv(Acc_lv)
+        if Atk_lv:
+            Atk *= calc_stat_lv(Atk_lv)
+        if Def_lv:
+            Def *= calc_stat_lv(Def_lv)
+        if Satk_lv:
+            Satk *= calc_stat_lv(Satk_lv)
+        if Sdef_lv:
+            Sdef *= calc_stat_lv(Sdef_lv)
+    if Spe_lv:
+        Spe *= calc_stat_lv(Spe_lv)
+    Eva = calc_stat_lv(Eva_lv) if Eva_lv else 1.0
+    Acc = calc_stat_lv(Acc_lv) if Acc_lv else 1.0
 
     # ability
-    if ability == 'Defeatist' and pkm.HP / pkm.maxHP <= 1 / 2:
-        Atk *= 0.5
-        Satk *= 0.5
-    if ability in ['Huge Power', 'Pure Power']:
-        Atk *= 2
-    if ability == 'Guts' and pkm.status:
-        Atk *= 1.5
-    if ability == 'Marvel Scale' and pkm.status:
-        Def *= 1.5
-    if ability == 'Quick Feet' and pkm.status:
-        Spe *= 1.5
-    if ability == 'Tangled Feet' and pkm.vstatus['confusion']:
-        Eva *= 2
+    if ability:
+        if ability == 'Defeatist' and pkm.HP / pkm.maxHP <= 1 / 2:
+            Atk *= 0.5
+            Satk *= 0.5
+        if ability in ('Huge Power', 'Pure Power'):
+            Atk *= 2
+        if ability == 'Guts' and pkm.status:
+            Atk *= 1.5
+        if ability == 'Marvel Scale' and pkm.status:
+            Def *= 1.5
+        if ability == 'Quick Feet' and pkm.status:
+            Spe *= 1.5
+        if ability == 'Tangled Feet' and pkm.vstatus['confusion']:
+            Eva *= 2
     # the weather: what it does to a Pokemon's stats is asked of the rule layer
     values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
     hooks.ask_field('stats', env, ('weather',), ability, values)      # what the point gives, positionally: asked most
@@ -146,17 +152,18 @@ def stat_values(pkm, env, ability, item, raw=False):
         Spe *= 2
 
     # item
-    if item == 'Choice Band':
-        Atk *= 1.5
-    if item == 'Choice Specs':
-        Satk *= 1.5
-    if item == 'Choice Scarf':
-        Spe *= 1.5
-    if item == 'Assault Vest':
-        Sdef *= 1.5
-    if item == 'Eviolite' and pkm.can_evo:
-        Def *= 1.5
-        Sdef *= 1.5
+    if item:
+        if item == 'Choice Band':
+            Atk *= 1.5
+        if item == 'Choice Specs':
+            Satk *= 1.5
+        if item == 'Choice Scarf':
+            Spe *= 1.5
+        if item == 'Assault Vest':
+            Sdef *= 1.5
+        if item == 'Eviolite' and pkm.can_evo:
+            Def *= 1.5
+            Sdef *= 1.5
 
     # status
     if pkm.status == 'par' and ability != 'Quick Feet':
