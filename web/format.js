@@ -68,13 +68,25 @@
     return [145, 153, 161];
   }
 
+  // A move's card: how much of the move's type's colour its ground takes (TYPE_TINT; client.css .move.typed), and
+  // the colour the type is named in where the card is wide enough for it -- ui/format.py TYPE_TINT and type_ink
+  // (the user's trial of the window, 2026-12-12)
+  var TYPE_TINT = 0.10;
+  var TYPE_INK_LIGHT = 0.38;
+  function typeInk(rgb) {
+    return String(rgb).split(',').map(function (part) {
+      var c = parseFloat(part);
+      return String(Math.round(c + (255 - c) * TYPE_INK_LIGHT));
+    }).join(',');
+  }
+
   // Lines from log.translate(event=='round') look like "\nRound 3" (main/client_ui.py _BATTLE_LOG_ROUND_LINE).
   var BATTLE_LOG_ROUND_LINE = /^(\s*)(Round \d+)(\s*)$/i;
 
   PBE.format = {
     C: C, COND_EMPTY_HTML: COND_EMPTY_HTML, BATTLE_LOG_ROUND_LINE: BATTLE_LOG_ROUND_LINE, PROMPT_LOOKS: PROMPT_LOOKS,
     tokensHtml: tokensHtml, tokensTip: tokensTip, promptLook: promptLook, moveKey: moveKey,
-    hpZoneRgb: hpZoneRgb,
+    hpZoneRgb: hpZoneRgb, TYPE_TINT: TYPE_TINT, typeInk: typeInk,
   };
   if (typeof module === 'object' && module.exports) module.exports = PBE.format;
 })(typeof window !== 'undefined' ? window : globalThis);

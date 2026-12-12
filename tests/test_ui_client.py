@@ -26,7 +26,7 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt5.QtCore import QObject, QPoint, QSize, pyqtSignal, qInstallMessageHandler
-from PyQt5.QtGui import QColor, QFontMetrics, QIcon, QImage, QPainter
+from PyQt5.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QPainter
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QFrame, QMessageBox
 
@@ -652,32 +652,102 @@ class CardTests(unittest.TestCase):
         self.app.processEvents()
         return widget.grab().toImage().pixelColor(x, y)
 
+    @staticmethod
+    def _tinted(rgb, ground, share):
+        """``ground`` with ``share`` of the type's colour ``'r,g,b'`` in it: the card's ground as it is painted."""
+        r, g, b = (int(v) for v in rgb.split(','))
+        return tuple(round(share * c + (1 - share) * d) for c, d in zip((r, g, b), QColor(ground).getRgb()[:3]))
+
+    def _near(self, got, want):
+        return max(abs(g - w) for g, w in zip(got, want)) <= 1
+
+    def _in_the_ink(self, card):
+        """What the type's name on a card is painted with.  The card is grabbed as it is and again with the colour the
+        type is named in (``ui.format.type_ink``) forced to another: the pixels that changed are the type's word, if
+        nothing else on the card takes that colour.  Says where they are and how much of the ink the most covered of
+        them carries."""
+        self.app.processEvents()
+        plain = card.grab().toImage()
+        with patch.object(battle_widgets.ui_format, 'type_ink', lambda rgb: '255,0,255'):
+            forced = card.grab().toImage()
+        self.assertEqual(plain.size(), forced.size())
+        changed = [(x, y) for y in range(plain.height()) for x in range(plain.width()) if plain.pixel(x, y) != forced.pixel(x, y)]
+        return plain, changed
+
     def test_a_move_card_is_a_dark_card_with_a_strip_of_its_type_its_name_and_its_type_and_pp_under(self):
         from tests.test_ui_status import _state
+        from ui.format import TYPE_TINT
         ui = _make_ui()
         ui.update(_state(), Signal.Move)
-        ground = QColor(ui_styles.C_CARD)
         for i, (name, colour, info) in enumerate((
                 ('Earthquake', const.Color['ground'], 'Ground · Physical'), ('Stone Edge', const.Color['rock'], 'Rock · Physical'),
                 ('U-turn', const.Color['bug'], 'Bug · Physical'), ('Stealth Rock', const.Color['rock'], 'Rock · Status'))):
             card = ui.moves[i]
             self.assertEqual((card.text(), card._info, card.look()), (name + '\n16/16', info, 'typed:' + colour), name)
             r, g, b = (int(v) for v in colour.split(','))
-            # the strip of the type down the left edge; the card's ground beside it; the disabled one (no PP asked for: not
-            # its turn's move) keeps its strip at 55 %, on the panel's ground
+            # the strip of the type down the left edge; the card's ground beside it with a tenth of the type's colour in
+            # it (the page's .move.typed: the same share, tests/test_web_client_js.py)
             self.assertEqual(tuple(self._pixel(card, 2, 40).getRgb()[:3]), (r, g, b), name)
-            self.assertEqual(self._pixel(card, card.width() - 12, 8).name(), ground.name(), name)
+            self.assertTrue(self._near(self._pixel(card, card.width() - 12, 8).getRgb()[:3], self._tinted(colour, ui_styles.C_CARD, TYPE_TINT)), name)
         # one that cannot be clicked now (the engine's mask says so: the page's .move.typed:disabled): its strip is 55 % of
-        # the type's colour and its card is on the panel's ground
+        # the type's colour, over its ground -- the panel's with half the tint of that colour (the page paints the strip
+        # over the tinted background, the same way)
         state = _state()
         state['my_team']['masks']['move'][3] = False
         ui.update(state, Signal.Move)
         card = ui.moves[3]
         r, g, b = (int(v) for v in const.Color['rock'].split(','))
         self.assertEqual([m.isEnabled() for m in ui.moves], [True, True, True, False])
-        for got, want in zip(self._pixel(card, 2, 40).getRgb()[:3], (0.55 * r + 0.45 * 27, 0.55 * g + 0.45 * 35, 0.55 * b + 0.45 * 49)):
+        ground = self._tinted(const.Color['rock'], ui_styles.C_PANEL, TYPE_TINT * 0.5)
+        for got, want in zip(self._pixel(card, 2, 40).getRgb()[:3], (0.55 * r + 0.45 * ground[0], 0.55 * g + 0.45 * ground[1],
+                                                                      0.55 * b + 0.45 * ground[2])):
             self.assertLessEqual(abs(got - want), 1)
-        self.assertEqual(self._pixel(card, card.width() - 12, 8).name(), QColor(ui_styles.C_PANEL).name())
+        self.assertTrue(self._near(self._pixel(card, card.width() - 12, 8).getRgb()[:3], ground))
+        # a blank card (a switch is asked for; the other side has fainted): no strip of a type, nothing of a move
+        state = _state()
+        state['foe_team']['pkms'][0]['alive'] = False
+        ui.update(state, Signal.Move)
+        self.assertEqual([(m.text(), m._info, m.look()) for m in ui.moves], [('', None, 'idle')] * 4)
+        self.assertEqual(self._pixel(ui.moves[0], 2, 40).name(), QColor(ui_styles.C_LINE).name())
+
+    def test_a_move_card_names_its_type_in_its_colour_and_takes_more_of_it_where_it_is_chosen(self):
+        """The user's trial of the window (2026-12-12): four cards on one ground could not be told apart.  Under the
+        move's name its type is written in the type's colour taken towards white (``ui.format.type_ink``), at the start
+        of the second line, and nothing else on the card is in that colour; the card that was clicked (``chosen``) takes
+        1.6 of the tint of its type's colour in its ground.  The page's cards say the same (web/client.css ``.move``,
+        ``.m-sub``; tests/test_web_client_js.py keeps its sum of the colour like this one)."""
+        from tests.test_ui_status import _state
+        from ui.format import TYPE_TINT, type_ink
+        ui = _make_ui()
+        ui.update(_state(), Signal.Move)
+        for i, name in enumerate(('Earthquake', 'Stone Edge', 'U-turn')):
+            card = ui.moves[i]
+            colour, info = card._rgb, card._info
+            plain, changed = self._in_the_ink(card)
+            self.assertGreater(len(changed), 100, name)                           # the type's word is painted in the ink
+            xs, ys = zip(*changed)
+            small, big = card._font(9), card._font(11, QFont.DemiBold)
+            fm_small, fm_big = QFontMetrics(small), QFontMetrics(big)
+            top = (card.height() - (fm_big.height() + 3 + fm_small.height())) / 2
+            line, left = top + fm_big.height() + 3, card.STRIP + card.RADIUS - 2
+            self.assertLessEqual(min(xs), left + 1, name)                        # the first thing on the second line
+            self.assertLess(max(xs), left + fm_small.horizontalAdvance(info.partition(' · ')[0] + ' · '), name)
+            self.assertGreaterEqual(min(ys), line, name)                          # and on that line alone
+            self.assertLess(max(ys), line + fm_small.height(), name)
+            ground, ink = self._tinted(colour, ui_styles.C_CARD, TYPE_TINT), tuple(int(v) for v in type_ink(colour).split(','))
+            covered = max(sum((p - g) * (c - g) for p, g, c in zip(plain.pixelColor(x, y).getRgb()[:3], ground, ink))
+                           for x, y in changed) / sum((c - g) ** 2 for g, c in zip(ground, ink))
+            self.assertGreaterEqual(covered, 0.6, name)                          # a pixel of the word is the ink over the ground
+        # the one that was clicked: its ground is framed and takes 1.6 of the tint over the chosen ground
+        card = ui.moves[1]
+        colour = card._rgb
+        card.click()
+        self.assertEqual(card.look(), 'chosen:' + colour)
+        self.assertTrue(self._near(self._pixel(card, card.width() - 12, 8).getRgb()[:3], self._tinted(colour, '#2B374B', TYPE_TINT * 1.6)))
+        self.assertEqual(tuple(self._pixel(card, 1, card.height() // 2).getRgb()[:3]), tuple(int(v) for v in colour.split(',')))
+        _, changed = self._in_the_ink(card)
+        self.assertGreater(len(changed), 100)
+        self.assertEqual(min(x for x, _ in changed), 15)                         # inside the frame: three to the right
         # a blank card (a switch is asked for; the other side has fainted): no strip of a type, nothing of a move
         state = _state()
         state['foe_team']['pkms'][0]['alive'] = False

@@ -35,6 +35,7 @@ from PyQt5.QtGui import QColor, QCursor, QFont, QFontMetrics, QIcon, QPainter, Q
 from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from main import setup_theme
+from ui import format as ui_format
 from ui import styles as ui_styles
 
 LIGHT, DIM = '#F4F6FC', '#6B7186'       # an icon as it is, and as it is where it cannot be pressed
@@ -161,9 +162,11 @@ class _Card(QPushButton):
 
 class MoveCard(_Card):
     """A move's card.  The text of the button is what it always was (``'Earthquake\\n16/16'``); ``info`` is the
-    move's type and category (the view model since 2026-12-12), drawn before the PP; ``look`` is ``'idle'`` (no
-    move, or one the window says nothing of), ``'typed'`` (a move, with a strip of its type's colour
-    ``rgb`` down the left edge) or ``'chosen'`` (the one the player just clicked, framed in its type's colour)."""
+    move's type and category (the view model since 2026-12-12), drawn before the PP -- the type in the colour of
+    ``ui.format.type_ink``, the category as the rest of the line; ``look`` is ``'idle'`` (no move, or one the
+    window says nothing of), ``'typed'`` (a move, with a strip of its type's colour ``rgb`` down the left edge and
+    a little of that colour in its ground, ``ui.format.TYPE_TINT``: the user's trial of 2026-12-12) or ``'chosen'``
+    (the one the player just clicked, framed in its type's colour)."""
     STRIP = 4
 
     def __init__(self, parent=None):
@@ -206,6 +209,12 @@ class MoveCard(_Card):
         painter.save()
         painter.setClipPath(path)
         painter.setPen(Qt.NoPen)
+        if rgb:
+            # the type's colour over the ground: the share of ui.format.TYPE_TINT, half of it where the card cannot
+            # be clicked and more where it is the one chosen (the page's cards say so too, client.css .move)
+            tint = ui_format.TYPE_TINT * (0.5 if not enabled and look != 'chosen' else 1.6 if look == 'chosen' else 1)
+            painter.setBrush(_ink(rgb, tint))
+            painter.drawRect(rect)
         painter.setBrush(QColor(strip))
         painter.drawRect(QRectF(0, 0, self.STRIP, h))
         painter.restore()
@@ -215,7 +224,9 @@ class MoveCard(_Card):
             painter.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), self.RADIUS - 1, self.RADIUS - 1)
         name, _, pp = self.text().partition('\n')
         big, small = self._font(11, QFont.DemiBold), self._font(9)
-        line = ((self._info + ' · ') if self._info else '') + pp + (' PP' if pp and self._info else '')
+        kind, _, category = (self._info or '').partition(' · ')
+        head = kind + ' · ' if kind else ''         # the type, named in its colour
+        tail = ((category + ' · ') if category else '') + pp + (' PP' if pp and self._info else '')
         x = 15 if look == 'chosen' else self.STRIP + self.RADIUS - 2
         room = max(w - x - 12, 1)
         fm_big, fm_small = QFontMetrics(big), QFontMetrics(small)
@@ -226,10 +237,22 @@ class MoveCard(_Card):
                        QColor(226, 232, 240, 140) if dim else QColor(ui_styles.C_INK))
         painter.drawText(QRectF(x, top, room, fm_big.height()), Qt.AlignLeft | Qt.AlignVCenter,
                          fm_big.elidedText(name, Qt.ElideRight, room))
-        painter.setFont(small)
-        painter.setPen(QColor(155, 169, 189, int(0.7 * 255)) if dim else QColor(ui_styles.C_MUTED))
-        painter.drawText(QRectF(x, top + fm_big.height() + 3, room, fm_small.height()), Qt.AlignLeft | Qt.AlignVCenter,
-                         fm_small.elidedText(line, Qt.ElideRight, room) if line else '')
+        # the second line in two pieces, cut as one line where the card is narrow: the type, then the rest
+        line = QRectF(x, top + fm_big.height() + 3, room, fm_small.height())
+        muted = QColor(155, 169, 189, int(0.7 * 255)) if dim else QColor(ui_styles.C_MUTED)
+        shown = fm_small.elidedText(head, Qt.ElideRight, room) if head else ''
+        used = fm_small.horizontalAdvance(shown)
+        if shown:
+            painter.setFont(small)
+            painter.setPen(_ink(ui_format.type_ink(rgb), 0.7) if (dim and rgb) else
+                           _ink(ui_format.type_ink(rgb), 1) if rgb else muted)
+            painter.drawText(QRectF(line.left(), line.top(), max(used, 1), line.height()), Qt.AlignLeft | Qt.AlignVCenter, shown)
+        if tail:
+            painter.setFont(small)
+            painter.setPen(muted)
+            painter.drawText(QRectF(line.left() + used, line.top(), max(room - used, 1), line.height()),
+                             Qt.AlignLeft | Qt.AlignVCenter,
+                             fm_small.elidedText(tail, Qt.ElideRight, max(room - used, 1)))
         painter.end()
 
 
