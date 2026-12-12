@@ -131,7 +131,7 @@ WEATHER = _table(
         'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage', 'engine/rules/field_query.py:the_sun_in_the_accuracy',
         'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
-        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move', 'main/utils.py:Utils.check_useful')),
+        'engine/rules/moves_status.py:weather_heal', 'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.check_useful')),
     # read by: the stats (Swift Swim), the damage of Water moves, Thunder and Hurricane, Weather Ball, the end of
     # the turn (Dry Skin, Rain Dish, Hydration); the healing moves heal a quarter in it without naming it (any
     # weather but the sun)
@@ -146,7 +146,7 @@ WEATHER = _table(
     FieldState('Sandstorm', 'Sandstorm', turns=5, longer={'Smooth Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
         'engine/rules/abilities.py:overcoat',
-        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move')),
+        'engine/rules/moves_status.py:shore_up', 'main/utils.py:Utils.resolve_move')),
     # read by: the stats (Slush Rush, Snow Clock: pending issue 60), Blizzard, Weather Ball, the end of the turn
     # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
     FieldState('hail', 'Hail', turns=5, longer={'Icy Rock': 8}, counted=STEP, read_by=(

@@ -49,13 +49,14 @@ STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'numb
 
 
 def rule_files():
-    """The path of every Python file of the rule code (the data tables and the rule layer's own new files left out)."""
+    """The path of every Python file of the rule code (the registries and package markers left out)."""
     found = []
     for one in RULE_CODE:
         path = os.path.join(ROOT, one)
         if os.path.isdir(path):
-            found += [os.path.join(path, name) for name in sorted(os.listdir(path))
-                      if name.endswith('.py') and name not in ('hooks.py', '__init__.py')]
+            for base, _, names in sorted(os.walk(path)):
+                found += [os.path.join(base, name) for name in sorted(names)
+                          if name.endswith('.py') and name not in ('hooks.py', '__init__.py')]
         else:
             found.append(path)
     return found
@@ -81,7 +82,6 @@ class TheFirstSelfCheck(unittest.TestCase):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual(before['move'], {'move': []})
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -117,7 +117,7 @@ class TheRegistriesAreIndexedByTheNamesOfTheData(unittest.TestCase):
     def test_the_name_keeps_what_the_data_writes(self):
         hooks.move('freezedry')(lambda **given: 4)
         try:
-            self.assertEqual(list(hooks.MOVE_HOOKS), ['Freeze-Dry'])
+            self.assertIn('Freeze-Dry', hooks.MOVE_HOOKS)
             self.assertEqual(hooks.ask_move('Freeze-Dry'), 4)
         finally:
             del hooks.MOVE_HOOKS['Freeze-Dry']
@@ -256,11 +256,13 @@ def f(pkm, move, env, target, players):
             by_class.setdefault(site['class'], set()).update(site['names'])
         # Migrated handlers are tracked in the registry instead of literal comparisons.
         known_abilities = by_class['ability'].union(*hooks.registered()['ability'].values())
+        known_items = by_class['item'].union(*hooks.registered()['item'].values())
+        known_moves = by_class['move'].union(*hooks.registered()['move'].values())
         self.assertGreater(len(known_abilities), 150)
-        self.assertGreater(len(by_class['item']), 30)
-        self.assertGreater(len(by_class['move']), 90)
+        self.assertGreater(len(known_items), 30)
+        self.assertGreater(len(known_moves), 90)
         self.assertIn('Speed Boost', known_abilities)
-        self.assertIn('Freeze-Dry', by_class['move'])
+        self.assertIn('Freeze-Dry', known_moves)
 
 
 class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
@@ -460,9 +462,19 @@ class TheStateOfTheBatch(unittest.TestCase):
         'after_move_heal': ['Shell Bell'],
     }
 
+    MOVE = {
+        'move': [
+            'Aromatherapy', 'Belly Drum', 'Block', 'Conversion', 'Curse', 'Defog', "Forest's Curse",
+            'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Mean Look', 'Moonlight',
+            'Pain Split', 'Power Swap', 'Psych Up', 'Rest', 'Roar', 'Roost', 'Shore Up', 'Simple Beam',
+            'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Strength Sap', 'Synthesis', 'Topsy-Turvy',
+            'Trick', 'Trick-or-Treat', 'Whirlwind', 'Worry Seed',
+        ],
+    }
+
     def test_field_status_and_ability_registrations(self):
         self.assertEqual(hooks.registered(), {
-            'move': {'move': []}, 'ability': self.ABILITY, 'item': self.ITEM, 'field': self.FIELD,
+            'move': self.MOVE, 'ability': self.ABILITY, 'item': self.ITEM, 'field': self.FIELD,
             'status': self.STATUS, 'volatile': self.VOLATILE,
         })
         for point, keys in self.VOLATILE.items():
@@ -474,7 +486,8 @@ class TheStateOfTheBatch(unittest.TestCase):
     def test_the_ones_who_ask_the_registries(self):
         """Six files import the registries (query side: queries.py, legality.py, functions.py; settle side:
         mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the tables of 5c/5e
-        (``engine.rules``), pokemon.py the volatile table, and lib/const.py re-exports the item tables."""
+        (``engine.rules``), pokemon.py the volatile table, utils.py the shared move effects (``engine.effects``),
+        and lib/const.py re-exports the item tables."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
         self.assertEqual(importers, {'const.py': {'engine.rules.items'},
@@ -484,7 +497,7 @@ class TheStateOfTheBatch(unittest.TestCase):
                                      'functions.py': {'engine.hooks'},
                                      'mon.py': {'engine.hooks', 'engine.rules'},
                                      'pokemon.py': {'engine.rules'},
-                                     'utils.py': {'engine.hooks'}})
+                                     'utils.py': {'engine.effects', 'engine.hooks'}})
 
     def test_the_rest_of_the_rule_code_does_not_ask_yet(self):
         """Pokemon and turn flow still ask no registry (their batches come later)."""
@@ -656,18 +669,19 @@ class TheFieldIsAsked(unittest.TestCase):
         import json
         import subprocess
         import sys
-        for first in ('lib.const', 'lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
-                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
-                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.rules.ability_query',
+        for first in ('lib.const', 'lib.functions', 'engine.hooks', 'engine.effects.status', 'engine.rules.field_query',
+                      'engine.rules.field_settle', 'engine.rules.status_query', 'engine.rules.status_settle',
+                      'engine.rules.abilities', 'engine.rules.ability_status', 'engine.rules.ability_entry',
+                      'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.rules.ability_query',
                       'engine.rules.items', 'engine.rules.item_settle', 'engine.rules.item_query',
-                      'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+                      'engine.rules.moves_status', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
             registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
-            for kind in ('ability', 'item', 'field', 'status', 'volatile'):
+            for kind in ('move', 'ability', 'item', 'field', 'status', 'volatile'):
                 self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
@@ -682,8 +696,10 @@ class TheLayerIsInnocuous(unittest.TestCase):
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
                            'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                            'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
-                           'engine.rules.ability_query', 'engine.rules.item_settle', 'engine.rules.item_query'},
+                           'engine.rules.ability_query', 'engine.rules.item_settle', 'engine.rules.item_query',
+                           'engine.rules.moves_status'},
         'engine/effects/__init__.py': set(),
+        'engine/effects/status.py': {'engine.events'},
         'engine/rules/__init__.py': set(),
         'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'lib.const'},
@@ -697,6 +713,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/item_query.py': {'engine.hooks', 'engine.rules.items'},
         'engine/rules/item_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items'},
         'engine/rules/items.py': set(),
+        'engine/rules/moves_status.py': {'engine.events', 'engine.hooks'},
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
         'engine/rules/status_settle.py': {'math', 'engine.events', 'engine.hooks', 'lib.const'},
@@ -708,8 +725,10 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py', 'engine/rules/field_settle.py',
-              'engine/rules/item_settle.py', 'engine/rules/status_settle.py'}
+    SETTLE = {'engine/effects/status.py', 'engine/rules/ability_entry.py', 'engine/rules/abilities.py',
+              'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py',
+              'engine/rules/field_settle.py', 'engine/rules/item_settle.py', 'engine/rules/moves_status.py',
+              'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:

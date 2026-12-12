@@ -51,7 +51,7 @@ THE_FODDER = _team(FODDER)
 THE_LEADERS = _team(INTIMIDATOR)
 SPEAKING = ('main/env.py', 'main/utils.py', 'engine/mon.py', 'engine/rules/field_settle.py', 'engine/rules/status_settle.py',
             'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_entry.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py',
-            'engine/rules/item_settle.py',
+            'engine/rules/item_settle.py', 'engine/rules/moves_status.py', 'engine/effects/status.py',
             'main/player.py', 'engine/turn.py', 'ai/smart_ai/sim.py', 'main/game.py')
 
 
