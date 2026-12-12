@@ -460,7 +460,7 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
 def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=None, category=None):
     if not pkm.alive:
         return False
-    if pkm.ability == 'Magic Guard' and not user:
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, user):
         return False
     if val < 0:
         return False
@@ -479,23 +479,22 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
             for my_attr in pkm.attr:
                 val *= get_attr_fac(attr, my_attr)
         # brn
-        if attr == 'Fire' and pkm.ability == 'Heatproof':
-            val *= 0.5
+        if attr == 'Fire':
+            modified = hooks.ask(hooks.ABILITY_HOOKS, 'damage', pkm.ability, val)
+            if modified is not None:
+                val = modified
 
     val = int(val)
     foe_pivot = players[1 - pkm.pid].get_pivot()
     # substitute block damage
-    if user and user.ability != 'Infiltrator' and pkm.vstatus['substitute'] > 0:
+    if (user and pkm.vstatus['substitute'] > 0
+            and not hooks.ask(hooks.ABILITY_HOOKS, 'bypass_substitute', user.ability)):
         pkm.vstatus['substitute'] = max(0, pkm.vstatus['substitute'] - val)
         emit(log, actor=pkm, event='+substitute', players=players)
         if pkm.vstatus['substitute'] == 0:
             emit(log, actor=pkm, event='-substitute', players=players)
         return -1
-    elif user and pkm.name == 'Mimikyu' and pkm.ability == 'Disguise':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        emit(log, actor=pkm, event='+disguise', players=players)
-        pkm.name = 'Mimikyu-Busted'
-        # TODO: should be no damage rather than false
+    elif user and hooks.ask(hooks.ABILITY_HOOKS, 'block_hit', pkm.ability, log, pkm, players):
         return False
     elif pkm.HP <= val:
         emit(log, actor=pkm, event='lost', val=round(pkm.HP / pkm.maxHP * 100, 1), players=players)
@@ -507,23 +506,11 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
                 if pkm.vstatus['destinybond']:
                     emit(log, actor=pkm, event='destinybond', target=user, players=players)
                     faint(log, user, env, players)
-                if user.ability == 'Battle Bond':
-                    bond_evolve(log, user, env, players)
-                if user.ability == 'Moxie':
-                    emit(log, actor=user, event='Moxie', type=logType.ability, players=players)
-                    boost(log, user, env, players, 'atk', 1)
-                if user.ability == 'Beast Boost':
-                    max_stat = 'atk'
-                    max_val = 0
-                    for stat, val in user.base_stats.items():
-                        if stat != 'hp' and val > max_val:
-                            max_stat = stat
-                            max_val = val
-                    emit(log, actor=user, event='Beast Boost', type=logType.ability, players=players)
-                    boost(log, user, env, players, max_stat, 1)
-            if foe_pivot.alive and foe_pivot.ability == 'Soul-Heart':
-                emit(log, actor=foe_pivot, event='Soul Heart', type=logType.ability, players=players)
-                boost(log, foe_pivot, env, players, 'spa', 1)
+                hooks.ask(hooks.ABILITY_HOOKS, 'after_dealing_damage', user.ability,
+                          log, user, env, players, bond_evolve=bond_evolve, boost=boost)
+            if foe_pivot.alive:
+                hooks.ask(hooks.ABILITY_HOOKS, 'after_opponent_faints', foe_pivot.ability,
+                          log, foe_pivot, env, players, boost)
             # return w/o following process if faint
             return pkm.HP
         else:
@@ -537,38 +524,26 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
         use_item(log, pkm, env, players)
         emit(log, actor=pkm, event='-balloon', players=players)
 
-    # announced of the Pokemon whose ability it is (the text and the mark name that one: contract 3.4)
-    if pkm.ability == 'Illusion':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        pkm.name = pkm.base_name
-        emit(log, actor=pkm, event='+illusion', players=players)
-
-    if pkm.ability == 'Color Change' and user:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        change_type(log, pkm, env, players, attr)
-
-    if category == 'Physical' and pkm.ability == 'Weak Armor':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        boost(log, pkm, env, players, 'def', -1)
-        boost(log, pkm, env, players, 'spe', 2)
+    hooks.ask(hooks.ABILITY_HOOKS, 'after_damage', pkm.ability, log, pkm, env, players,
+              user=user, attr=attr, category=category, change_type=change_type, boost=boost)
 
     # eat HP restore berry
     if pkm.HP <= 1 / 2 * pkm.maxHP and pkm.item == 'Sitrus Berry':
         use_item(log, pkm, env, players)
         heal(log, pkm, env, players, perc=1 / 4)
 
-    if pkm.HP <= 1 / 4 * pkm.maxHP or pkm.HP <= 1 / 2 * pkm.maxHP and pkm.ability == 'Gluttony':
+    if pkm.HP <= pkm.maxHP / 4 or (pkm.HP <= pkm.maxHP / 2
+                                 and hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability)):
         if pkm.item in hp_berry:
             use_item(log, pkm, env, players)
             heal(log, pkm, env, players, perc=1 / 3)
 
     # Emergency Exit judges HP berry first: the berries above are eaten before this is looked at
-    if pkm.ability == 'Emergency Exit' and pkm.HP < pkm.maxHP / 2 <= pkm.HP + val:
-        pkm.to_give_way = True           # damage can land in the middle of any effect: the turn flow switches
-        env.marks += 1               # it out once the move is over (engine/turn.py, ``_exits_first``)
+    hooks.ask(hooks.ABILITY_HOOKS, 'after_recovery_berries', pkm.ability, pkm, env, val)
 
     # eat ability boost berry
-    if pkm.HP <= 1 / 4 * pkm.maxHP or pkm.HP <= 1 / 2 * pkm.maxHP and pkm.ability == 'Gluttony':
+    if pkm.HP <= pkm.maxHP / 4 or (pkm.HP <= pkm.maxHP / 2
+                                 and hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability)):
         if pkm.item in stat_berry:
             berry = pkm.item            # use_item() empties the hand: which stat, read before it is eaten
             use_item(log, pkm, env, players)
@@ -864,9 +839,6 @@ def get_random_move(log, pkm, env, players, neq=None):
 
 # if pkm can be forced to switch, e.g. red card
 def can_force_switch(log, pkm, env, players):
-    if pkm.ability == 'Suction Cups':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        emit(log, actor=pkm, event='-forceswitch', players=players)
-    elif pkm.alive:
-        return True
-    return False
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_forced_switch', pkm.ability, log, pkm, players):
+        return False
+    return bool(pkm.alive)

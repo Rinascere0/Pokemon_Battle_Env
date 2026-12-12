@@ -106,3 +106,93 @@ def regenerator(log, pkm, env, players, heal, **given):
     if pkm.HP < pkm.maxHP:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         heal(log, pkm, env, players, perc=1 / 3)
+
+
+@ability('before_damage', 'magicguard')
+def magic_guard(user):
+    return not user
+
+
+@ability('damage', 'heatproof')
+def heatproof(value):
+    return value * 0.5
+
+
+@ability('bypass_substitute', 'infiltrator')
+@ability('berry_threshold', 'gluttony')
+def grants_exception():
+    return True
+
+
+@ability('block_hit', 'disguise')
+def disguise(log, pkm, players):
+    if pkm.name != 'Mimikyu':
+        return False
+    emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    emit(log, actor=pkm, event='+disguise', players=players)
+    pkm.name = 'Mimikyu-Busted'
+    return True
+
+
+@ability('after_dealing_damage', 'battlebond')
+def battle_bond(log, user, env, players, bond_evolve, **given):
+    bond_evolve(log, user, env, players)
+
+
+@ability('after_dealing_damage', 'moxie')
+def moxie(log, user, env, players, boost, **given):
+    emit(log, actor=user, event='Moxie', type=logType.ability, players=players)
+    boost(log, user, env, players, 'atk', 1)
+
+
+@ability('after_dealing_damage', 'beastboost')
+def beast_boost(log, user, env, players, boost, **given):
+    max_stat, max_value = 'atk', 0
+    for stat, value in user.base_stats.items():
+        if stat != 'hp' and value > max_value:
+            max_stat, max_value = stat, value
+    emit(log, actor=user, event='Beast Boost', type=logType.ability, players=players)
+    boost(log, user, env, players, max_stat, 1)
+
+
+@ability('after_opponent_faints', 'soulheart')
+def soul_heart(log, pkm, env, players, boost):
+    emit(log, actor=pkm, event='Soul Heart', type=logType.ability, players=players)
+    boost(log, pkm, env, players, 'spa', 1)
+
+
+@ability('after_damage', 'illusion')
+def break_illusion(log, pkm, env, players, **given):
+    emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    pkm.name = pkm.base_name
+    emit(log, actor=pkm, event='+illusion', players=players)
+
+
+@ability('after_damage', 'colorchange')
+def color_change(log, pkm, env, players, user, attr, change_type, **given):
+    if user:
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        change_type(log, pkm, env, players, attr)
+
+
+@ability('after_damage', 'weakarmor')
+def weak_armor(log, pkm, env, players, category, boost, **given):
+    if category == 'Physical':
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        boost(log, pkm, env, players, 'def', -1)
+        boost(log, pkm, env, players, 'spe', 2)
+
+
+@ability('after_recovery_berries', 'emergencyexit')
+def emergency_exit(pkm, env, value):
+    if pkm.HP < pkm.maxHP / 2 <= pkm.HP + value:
+        # TurnFlow acts on the marker after the move.
+        pkm.to_give_way = True
+        env.marks += 1
+
+
+@ability('before_forced_switch', 'suctioncups')
+def suction_cups(log, pkm, players):
+    emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    emit(log, actor=pkm, event='-forceswitch', players=players)
+    return True

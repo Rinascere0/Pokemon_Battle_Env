@@ -281,6 +281,16 @@ class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
     ABILITY = {
+        'before_damage': ['Magic Guard'],
+        'damage': ['Heatproof'],
+        'bypass_substitute': ['Infiltrator'],
+        'block_hit': ['Disguise'],
+        'after_dealing_damage': ['Battle Bond', 'Beast Boost', 'Moxie'],
+        'after_opponent_faints': ['Soul-Heart'],
+        'after_damage': ['Color Change', 'Illusion', 'Weak Armor'],
+        'berry_threshold': ['Gluttony'],
+        'after_recovery_berries': ['Emergency Exit'],
+        'before_forced_switch': ['Suction Cups'],
         'before_residual': ['Poison Heal', 'Shed Skin'],
         'poison_damage': ['Poison Heal'],
         'weather_at_end_of_turn': ['Dry Skin', 'Hydration', 'Ice Body', 'Overcoat', 'Rain Dish', 'Solar Power'],
