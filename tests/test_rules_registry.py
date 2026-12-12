@@ -81,7 +81,7 @@ class TheFirstSelfCheck(unittest.TestCase):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual((before['move'], before['ability'], before['item']), ({'move': []}, {}, {}))
+        self.assertEqual((before['move'], before['item']), ({'move': []}, {}))
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -278,6 +278,15 @@ class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
 class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
+    ABILITY = {
+        'before_residual': ['Poison Heal', 'Shed Skin'],
+        'poison_damage': ['Poison Heal'],
+        'weather_at_end_of_turn': ['Dry Skin', 'Hydration', 'Ice Body', 'Overcoat', 'Rain Dish', 'Solar Power'],
+        'boost_at_end_of_turn': ['Moody', 'Speed Boost'],
+        'end_of_turn': ['Harvest'],
+        'before_switch_out': ['Air Lock', 'Cloud Nine'],
+        'switch_out': ['Natural Cure', 'Regenerator'],
+    }
     STATUS = {'before_move': ['frz', 'par', 'slp']}
     VOLATILE = {
         'before_status': ['substitute', 'uproar'],
@@ -299,7 +308,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'grounded': ['gravity'],
         'item_in_force': ['magicroom'],
         'before_status': ['electricterrain', 'mistyterrain', 'sunnyday'],
-        'end_of_turn': ['RainDance', 'Sandstorm', 'Wish', 'grassyterrain', 'hail', 'sunnyday'],
+        'end_of_turn': ['Sandstorm', 'Wish', 'grassyterrain', 'hail'],
         'switch_in': ['electricterrain', 'grassyterrain', 'heal', 'healingwish', 'lunardance', 'mistyterrain',
                       'psychicterrain'],
         'entry_hazards': ['spikes', 'stealthrock', 'stickyweb', 'toxicspikes'],
@@ -326,9 +335,9 @@ class TheStateOfTheBatch(unittest.TestCase):
                     module[0] or module[1] or 'engine.' + module[2])
         return importers
 
-    def test_field_and_status_registrations(self):
+    def test_field_status_and_ability_registrations(self):
         self.assertEqual(hooks.registered(), {
-            'move': {'move': []}, 'ability': {}, 'item': {}, 'field': self.FIELD,
+            'move': {'move': []}, 'ability': self.ABILITY, 'item': {}, 'field': self.FIELD,
             'status': self.STATUS, 'volatile': self.VOLATILE,
         })
         for point, keys in self.VOLATILE.items():
@@ -522,7 +531,7 @@ class TheFieldIsAsked(unittest.TestCase):
         import subprocess
         import sys
         for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
-                      'engine.rules.status_query', 'engine.rules.status_settle',
+                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities',
                       'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
@@ -530,7 +539,7 @@ class TheFieldIsAsked(unittest.TestCase):
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
             registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
-            for kind in ('field', 'status', 'volatile'):
+            for kind in ('ability', 'field', 'status', 'volatile'):
                 self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
@@ -543,9 +552,10 @@ class TheLayerIsInnocuous(unittest.TestCase):
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
-                           'engine.rules.status_settle'},
+                           'engine.rules.status_settle', 'engine.rules.abilities'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
+        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
@@ -560,7 +570,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/field_settle.py', 'engine/rules/status_settle.py'}
+    SETTLE = {'engine/rules/abilities.py', 'engine/rules/field_settle.py', 'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:

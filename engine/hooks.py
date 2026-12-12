@@ -68,6 +68,7 @@ class RegisteredTwice(ValueError):
 # the hook points of the plan's section 3.3: (name, side, where the code compared names on 2026-12-11)
 HOOK_POINTS = (
     ('switch_in', 'settle', 'Utils.switch_on: entry abilities, the seeds, the Air Balloon announcement'),
+    ('before_switch_out', 'settle', 'engine/mon.py switch: before resetting the outgoing Pokemon'),
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
     ('entry_hazards', 'settle', 'switch: the spikes a Pokemon is sent into'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
@@ -90,6 +91,10 @@ HOOK_POINTS = (
     ('heal', 'settle', 'engine/mon.py heal'),
     ('boost', 'settle', 'engine/mon.py boost: before a stat falls, after it changed'),
     ('move_effect', 'settle', 'Utils.effect_move: inside what a move does'),
+    ('before_residual', 'settle', 'engine/mon.py end_turn: after Leftovers and before terrain'),
+    ('poison_damage', 'query', 'engine/mon.py end_turn: whether poison damage is skipped'),
+    ('weather_at_end_of_turn', 'settle', 'engine/mon.py end_turn: before weather damage'),
+    ('boost_at_end_of_turn', 'settle', 'engine/mon.py end_turn: after charge and before orb effects'),
     ('end_of_turn', 'settle', 'engine/mon.py end_turn'),
     ('may_switch_or_act', 'query', 'engine/legality.py, engine/mon.py can_force_switch'),
     ('item_used_or_lost', 'settle', 'engine/mon.py use_item and lose_item'),
@@ -274,3 +279,4 @@ import engine.rules.field_query  # noqa: E402,F401
 import engine.rules.field_settle  # noqa: E402,F401
 import engine.rules.status_query  # noqa: E402,F401
 import engine.rules.status_settle  # noqa: E402,F401
+import engine.rules.abilities  # noqa: E402,F401

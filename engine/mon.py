@@ -604,13 +604,10 @@ def end_turn(log, pkm, env, players, target):
             emit(log, actor=pkm, event='leftovers', players=players)
             heal(log, pkm, env, players, 0, perc=1 / 16)
 
-    if pkm.ability == 'Poison Heal' and pkm.status in ['tox', 'psn'] and pkm.HP < pkm.maxHP:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        heal(log, pkm, env, players, perc=1 / 8)
-
-    if pkm.ability == 'Shed Skin' and env.rng.uniform(0, 1) < 1 / 3:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        cure_status(log, pkm, env, players)
+    before_residual = hooks.ABILITY_HOOKS['before_residual'].get(pkm.ability)
+    if before_residual is not None:
+        before_residual(log, pkm, env, players, heal=heal, cure_status=cure_status,
+                        toss=lambda a, b: env.rng.uniform(a, b))
 
     hooks.ask_field('end_of_turn', env, ('terrain',), log=log, pkm=pkm, players=players,
                     imm_ground=imm_ground, heal=heal)
@@ -629,12 +626,12 @@ def end_turn(log, pkm, env, players, target):
 
     if pkm.status == 'tox' and pkm.alive:
         pkm.status_turn += 1
-        if pkm.ability != 'Poison Heal':
+        if not hooks.ask(hooks.ABILITY_HOOKS, 'poison_damage', pkm.ability):
             emit(log, actor=pkm, event='+psn', players=players)
             damage(log, pkm, env, players, val=0, perc=(pkm.status_turn - 1) / 16)
 
     if pkm.status == 'psn' and pkm.alive:
-        if pkm.ability != 'Poison Heal':
+        if not hooks.ask(hooks.ABILITY_HOOKS, 'poison_damage', pkm.ability):
             emit(log, actor=pkm, event='+psn', players=players)
             damage(log, pkm, env, players, val=0, perc=1 / 8)
 
@@ -646,8 +643,11 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event='+nightmare', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
 
+    weather_protected = hooks.ask(hooks.ABILITY_HOOKS, 'weather_at_end_of_turn', pkm.ability, log=log,
+                                  pkm=pkm, env=env, players=players, damage=damage, heal=heal,
+                                  cure_status=cure_status)
     hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
-                    damage=damage, heal=heal, cure_status=cure_status)
+                    damage=damage, weather_protected=weather_protected)
 
     if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
         emit(log, actor=pkm, event='+leechseed', players=players)
@@ -663,14 +663,10 @@ def end_turn(log, pkm, env, players, target):
             pkm.charge = None
             pkm.charge_round = 0
 
-    if pkm.ability == 'Speed Boost' and pkm.alive:
-        boost(log, pkm, env, players, 'spe', 1, 'Speed Boost')
-
-    if pkm.ability == 'Moody' and pkm.alive:
-        inc, dec = env.rng.sample(['atk', 'def', 'spa', 'spd', 'spe'])
-        emit(log, actor=pkm, event='moody', type=logType.ability, players=players)
-        boost(log, pkm, env, players, inc, 2)
-        boost(log, pkm, env, players, dec, -1)
+    if pkm.alive:
+        boost_at_end = hooks.ABILITY_HOOKS['boost_at_end_of_turn'].get(pkm.ability)
+        if boost_at_end is not None:
+            boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values))
 
     if pkm.item == 'Toxic Orb' and pkm.alive:
         if not pkm.status:
@@ -701,11 +697,10 @@ def end_turn(log, pkm, env, players, target):
             if not pkm.vstatus['uproar']:
                 pkm.set_lock()
 
-    if pkm.alive and pkm.ability == 'Harvest' and pkm.used_item and 'Berry' in pkm.use_item:
-        if env.weather == 'sunnyday' or env.rng.randint(0, 1) == 0:
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            lose_item(log, pkm, env, players, pkm.used_item)
-            pkm.used_item = None
+    if pkm.alive:
+        at_end = hooks.ABILITY_HOOKS['end_of_turn'].get(pkm.ability)
+        if at_end is not None:
+            at_end(log, pkm, env, players, lose_item=lose_item, draw=lambda a, b: env.rng.randint(a, b))
 
     pkm.round_dmg = {'Physical': 0, 'Special': 0}
 
@@ -776,15 +771,8 @@ def reset(log, pkm, env, players):
         pkm.used_move = False
         pkm.retalitate = False
 
-        if pkm.ability == 'Natural Cure':
-            if pkm.status:
-                emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-                cure_status(log, pkm, env, players)
-
-        if pkm.ability == 'Regenerator':
-            if pkm.HP < pkm.maxHP:
-                emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-                heal(log, pkm, env, players, perc=1 / 3)
+        hooks.ask(hooks.ABILITY_HOOKS, 'switch_out', pkm.ability, log=log, pkm=pkm, env=env, players=players,
+                  cure_status=cure_status, heal=heal)
 
         pkm.current_ability = pkm.base_ability
         pkm.ability = pkm.base_ability
@@ -796,8 +784,9 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
             pkm.stat_lv = old_pivot.stat_lv
             pkm.vstatus['substitute'] = copy.deepcopy(old_pivot['substitute'])
             pkm.vstatus['leechseed'] = copy.deepcopy(old_pivot['leechseed'])
-        if old_pivot.ability in ['Cloud Nine', 'Air Lock']:
-            env.set_air_lock(-1)
+        before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(old_pivot.ability)
+        if before_switch is not None:
+            before_switch(env.set_air_lock)
         reset(log, old_pivot, env, players)
         if old_pivot.transform:
             old_pivot.transform = False
