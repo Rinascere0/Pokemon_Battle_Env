@@ -36,6 +36,8 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from ui.format import hp_rgb                  # noqa: E402
+
 
 SAMPLES = ('hazard_faint', 'mega_z', 'opening_moves_switch', 'in_turn_switch', 'rematch')
 SEAT, NAME = 1, 'BJK'                 # the stream of seat 1 against the computer (the name the samples give it)
@@ -51,7 +53,10 @@ def _background(css):
 
 
 def _look(button):
-    """A move button's look as the dump reads it: idle, typed in its type's colour, or chosen."""
+    """A move button's look as the dump reads it: idle, typed in its type's colour, or chosen.  A move card
+    (ui/battle_widgets.py MoveCard, since 2026-12-12) says it; before, the button's style sheet did."""
+    if hasattr(button, 'look'):
+        return button.look()
     css = button.styleSheet()
     if 'border: 2px' in css:
         return 'chosen:' + _background(css)
@@ -61,6 +66,8 @@ def _look(button):
 
 
 def _slot_colour(button):
+    if hasattr(button, 'colour'):          # a team card (ui/battle_widgets.py TeamCard): the colour of its HP bar
+        return button.colour()
     m = re.search(r'QPushButton \{[^}]*?(?<![\w-])color:\s*(rgba?\([^)]*\))', button.styleSheet())
     if not m:
         return None
@@ -140,12 +147,8 @@ def _tokens_tip(tokens):
 
 
 def zone(hp_perc):
-    """The colour of an HP bar by where its value stands (the window's ``_hp_zone_rgb``)."""
-    if hp_perc >= 0.5:
-        return '0,255,50'
-    if hp_perc >= 0.25:
-        return '255,255,0'
-    return '255,0,0'
+    """The colour of an HP bar by where its value stands (``ui.format.hp_rgb``: the window's ``_hp_zone_rgb`` asks it)."""
+    return '%d,%d,%d' % hp_rgb(hp_perc)
 
 
 def kept(ui):

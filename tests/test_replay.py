@@ -24,6 +24,7 @@ Run from the repository root::
 Nothing here needs PyQt5 but ``TheWindow`` (offscreen, set up there).
 """
 import contextlib
+import copy
 import gzip
 import hashlib
 import io
@@ -43,6 +44,7 @@ if ROOT not in sys.path:
 
 from session import replay  # noqa: E402
 import tools.ui_fixture as F  # noqa: E402
+from tests.test_ui_presenter import bars_as_designed, hp_rgb  # noqa: E402   # the HP colours the redesign declares
 
 OLD = os.path.join(ROOT, 'tests', 'replay_old_format.pkl.gz')
 NEW = os.path.join(ROOT, 'tests', 'replay_new_format.pbr.gz')
@@ -72,8 +74,52 @@ def _digest(snapshots):
     return hashlib.sha256(json.dumps(snapshots, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
 
 
+# What the redesign of the battle window (2026-12-12, docs/plans/BATTLE_UI_DESIGN.md) changed in a view model, and so in
+# what the window reads of it -- the differences that round declares, and the only ones the oracle may differ in by:
+#   * a stat chip says 'Atk ↓1' where it said '-1 Atk' (its hover text as it was);
+#   * a move says its type and its category (``info``);
+#   * a team slot says how full its HP is (``hp``), whether it is the one on the field, its status condition and, where it
+#     cannot be switched out, why (``on_field``, ``status``, ``lock``); ``masks.mega`` says whether the one on the field can
+#     Mega Evolve;
+#   * the colour of an HP bar -- a team slot's and the one on the field -- is ``ui.format.hp_rgb`` (quieter colours, and
+#     the lines where they change where the games have them: half and a fifth).
+# The oracle was recorded before, on ``91c07fd``: the tests take the first three off what they compare, and check the
+# colours apart -- what a bar is coloured now is worked out from the HP the oracle has.
+_CHIP = re.compile(r'^([A-Za-z]+) ([↑↓])(\d+)$')          # a stat chip since the redesign: 'Atk ↓1'
+
+
+def _without_the_redesign(shown):
+    """A view model (or a list of them, as the cues of a frame are) without what the redesign added or reworded, its
+    colours of HP bars taken off: comparable with the oracle's, treated the same."""
+    if shown is None:                         # a frame with no cue
+        return None
+    if isinstance(shown, list):
+        return [_without_the_redesign(one) for one in shown]
+    out = copy.deepcopy(shown)
+    for side in ('my', 'foe'):
+        for token in out[side].get('badges', []):
+            chip = _CHIP.match(token[0])
+            if chip:
+                name, sign, times = chip.groups()
+                was = ('+' if sign == '↑' else '-') + times + ' ' + name
+                token[0], token[2] = was, token[2].replace(token[0], was)
+    for move in out.get('moves', []):
+        move.pop('info', None)
+    for slot in out.get('switch', []):
+        for key in ('colour', 'on_field', 'hp', 'status', 'lock'):
+            slot.pop(key, None)
+    out.get('masks', {}).pop('mega', None)
+    return out
+
+
 def _written(snapshots, seat=None, program='a program'):
     return replay.dumps(snapshots, seat, program)
+
+
+def _colour_of_hp(hp_line):
+    """The colour of an HP bar as it is now, from a line of HP ('279/297'): what the oracle has of a team slot."""
+    hp, _, most = hp_line.partition('/')
+    return '%d,%d,%d' % hp_rgb(int(hp) / int(most))
 
 
 class TheFile(unittest.TestCase):
@@ -489,8 +535,17 @@ class TheOldReplayConverted(unittest.TestCase):
         it goes on the wire, where a tuple in a view model and its list in the file are the same."""
         from main import web_server
         shown = json.loads(json.dumps(web_server.views_of_replay(self.new, False, True)))
-        for key in ('views', 'prompts', 'cues'):
-            self.assertEqual([n for n, (a, b) in enumerate(zip(shown[key], self.oracle[key])) if a != b], [], key)
+        for key in ('views', 'cues'):          # apart from what the redesign of the window changed (_without_the_redesign)
+            self.assertEqual([n for n, (a, b) in enumerate(zip(shown[key], self.oracle[key]))
+                              if _without_the_redesign(a) != _without_the_redesign(b)], [], key)
+        self.assertEqual(shown['prompts'], self.oracle['prompts'])
+        # ... and the colours of the HP bars as the redesign has them, from the HP the oracle has
+        self.assertEqual([n for n, (a, b) in enumerate(zip(shown['views'], self.oracle['views']))
+                          if [slot['colour'] for slot in a['switch']] != [_colour_of_hp(slot['hp_line']) for slot in b['switch']]], [])
+        # what the redesign added is said where there is something to say
+        self.assertTrue(all('info' in move for view in shown['views'] for move in view['moves']))
+        self.assertEqual([view['switch'][0]['on_field'] for view in shown['views']][::40], [False, True, False, False, False])
+        self.assertEqual(sorted({slot['status'] for view in shown['views'] for slot in view['switch']}), ['', 'PSN'])
         self.assertEqual([view['round'] for view in shown['views']][::40], [0, 8, 18, 27, 37])
         self.assertEqual(sum(1 for cues in shown['cues'] if cues), 119)
 
@@ -768,6 +823,11 @@ class TheWindow(unittest.TestCase):
                     break
                 ui._replay_step()
         self.assertEqual((len(readings), ui._replay_done, ui._replay_active), (165, True, False))
+        # the colours of the HP bars are as the redesign has them: from the HP the oracle's reading has
+        for before in was:
+            before['bars'] = bars_as_designed(before['bars'])
+            for slot in before['switch']:
+                slot[2] = _colour_of_hp(slot[3])           # the reading's slot: its line of HP is its fourth
         self.assertEqual([n for n, (mine, before) in enumerate(zip(readings, was)) if mine != before], [])
         # the first snapshot (nothing on the field yet), the foe's send-out, the first round with both on the field,
         # the last one: the round, the prompt, what the window asked of its HP bars and where they stopped
@@ -775,11 +835,11 @@ class TheWindow(unittest.TestCase):
                           for n in (0, 4, 5, 164)], [
             (['Round 0', ''], ['Replay · Round 0', True], [], {'foe': [False, '', None], 'my': [False, '', None]}),
             (['Round 0', ''], ['Replay · Round 0', True], [['foe', 1.0, True, False]],
-             {'foe': [True, '100.0%', '0,255,50'], 'my': [False, '', None]}),
+             {'foe': [True, '100.0%', '101,196,140'], 'my': [False, '', None]}),
             (['Round 1', ''], ['Replay · Round 1', True], [['my', 1.0, True, False], ['foe', 1.0, False, False]],
-             {'foe': [True, '100.0%', '0,255,50'], 'my': [True, '100.0%', '0,255,50']}),
+             {'foe': [True, '100.0%', '101,196,140'], 'my': [True, '100.0%', '101,196,140']}),
             (['Round 38', ''], ['Replay finished', True], [['my', 0.4903047091412742, False, False]],
-             {'foe': [False, '', None], 'my': [True, '49.03%', '255,255,0']})])
+             {'foe': [False, '', None], 'my': [True, '49.03%', '223,185,87']})])
 
 
 if __name__ == '__main__':

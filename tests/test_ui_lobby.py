@@ -535,7 +535,7 @@ class StartTests(LobbyCase):
         self.assertEqual((lobby.nav_battle.isVisible(), lobby.nav_battle.isChecked(),
                           lobby.nav_home.isChecked(), lobby.nav_center.isChecked(), lobby.nav_replay.isChecked()),
                          (True, True, False, False, False))
-        self.assertIs(lobby.battle_stack.currentWidget().window, window)   # on the page, in the middle, with the panel of its menu at its left
+        self.assertIs(lobby.battle_stack.currentWidget().window, window)   # on the page, in the middle of it
         game = window.client.game
         LocalBattleTests.once_teams_are_loaded(game)
         self.assertEqual(game.play_mode, '1p')
@@ -646,7 +646,7 @@ class StartTests(LobbyCase):
         self.assertEqual((window._replay_snapshots, window._replay_done, window.log.toPlainText().strip().splitlines()[-1]),
                          (snapshots, True, 'Round 3'))                 # one snapshot: played at once, and over
         holder = lobby._windows[0].holder
-        self.assertEqual((holder.panel, holder.minimumWidth()), (None, 1130))     # no menu in a window of the replay
+        self.assertEqual((holder.minimumWidth(), holder.minimumHeight()), (1130, 744))   # the window alone (no menu beside any since 2026-12-12)
         self.assertEqual((lobby.page, lobby.head.isHidden(), lobby.nav_replay.isChecked(), lobby.nav_replay._shows_cross(),
                           lobby.nav_battle.isHidden(), lobby.btn_start.isEnabled()), ('battle', True, True, True, True, True))
         QTest.mouseClick(lobby.nav_home, Qt.LeftButton)
@@ -695,8 +695,8 @@ class BattleTabsTests(LobbyCase):
         lobby = self.lobby()
         first = self.opened(lobby)
         self.assertFalse(lobby.battle_tabs.isVisible())              # one window: no strip, the page as it was
-        self.assertEqual((lobby.nav_battle.text(), lobby.nav_battle._shows_cross(), lobby.nav_battle.badge),
-                         ('我的对战', True, 0))
+        self.assertEqual((lobby.collapsed, lobby.nav_battle._text, lobby.nav_battle._shows_cross(), lobby.nav_battle.badge),
+                         (True, '我的对战', True, 0))                    # the sidebar is folded by itself: on the icon bar the row is its icon alone
         self.assertTrue(lobby.btn_start.isEnabled())                 # a battle on the page does not keep Start
         second = self.opened(lobby)
         self.assertIsNot(second, first)
@@ -708,24 +708,26 @@ class BattleTabsTests(LobbyCase):
         self.assertEqual([(tab.isChecked(), tab.waiting) for tab in tabs], [(False, True), (True, False)])
         # the tabs stand side by side in the strip, 4 apart
         self.assertEqual((tabs[1].x(), tabs[1].y(), tabs[1].height()), (tabs[0].width() + 4, tabs[0].y(), tabs[0].height()))
-        # the strip is in the lobby's header, standing on its line and beginning at the main area's left edge: the page of the
-        # battle keeps its whole height (the main area is 1136 x 772)
+        # the strip is in the lobby's header, standing on its line: with the sidebar folded (as it is by itself while a battle is
+        # on show) it begins 24 after the name of the app; the page of the battle keeps its whole height
         strip_at, main_at = lobby.battle_tabs.mapTo(lobby, QPoint(0, 0)), lobby.main.mapTo(lobby, QPoint(0, 0))
         self.assertEqual((lobby.battle_tabs.isVisible(), lobby.battle_tabs.parent(), lobby.battle_tabs.height()), (True, lobby.header, 28))
-        self.assertEqual((strip_at.x(), strip_at.y() + 28, main_at.x(), lobby.header.height()), (main_at.x(), 63, main_at.x(), 64))
-        self.assertEqual(lobby.battle_page.geometry().getRect(), (0, 0, 1136, 772))
-        # the window stands at its own size in the middle of its page, with the panel of its menu at its left: at the design's size,
-        # the sidebar unfolded, the page scrolls sideways by the panel's room and not up and down
+        self.assertEqual((strip_at.y() + 28, main_at.x(), lobby.header.height()), (63, 104, 64))
+        self.assertEqual(strip_at.x(), max(104, lobby.brand.geometry().right() + 1 + 24))
+        self.assertEqual(lobby.battle_page.geometry().getRect(), (0, 0, 1320, 772))    # the main area with the sidebar folded
+        # the window (1130 x 744 since the redesign of 2026-12-12) stands at its own size in the middle of its page: the sidebar is
+        # folded by itself for the battle, the page has room for it and nothing to scroll; its menu is in its toolbar behind its
+        # figure (until the redesign the panel of it stood at the window's left, and the page scrolled sideways by its room)
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, True))
         self.assertEqual((lobby.battle_page.horizontalScrollBar().maximum(), lobby.battle_page.verticalScrollBar().maximum()),
-                         (116, 0))
-        self.assertEqual(second.geometry().getRect(), (116, 21, 1130, 720))    # the page shows 762 of its 772 under its scroll bar
-        panel = lobby._windows[1].holder.panel
-        self.assertEqual((panel.geometry().getRect(), [b.text() for b in panel.buttons() if not b.isHidden()]),
-                         ((6, 414, 110, 116), ['Forfeit', 'Rematch', 'Replay']))
+                         (0, 0))
+        self.assertEqual(second.geometry().getRect(), (95, 14, 1130, 744))
+        self.assertEqual((second.more_button.isHidden(), [b.isHidden() for b in (
+            second.connect_button, second.surrender_button, second.rematch_button, second.replay_button)]), (False, [True] * 4))
         self.assertEqual((second.isVisible(), first.isVisible()), (True, False))
         # the row of the battles: counted is the one that waits and is not on show; its cross is gone (each
         # tab has one)
-        self.assertEqual((lobby.nav_battle.text(), lobby.nav_battle.isChecked(), lobby.nav_battle.badge,
+        self.assertEqual((lobby.nav_battle._text, lobby.nav_battle.isChecked(), lobby.nav_battle.badge,
                           lobby.nav_battle._shows_cross()), ('我的对战', True, 1, False))
         # Start and the set-up: what the second window was handed is handed out no more
         self.assertEqual((lobby.btn_start.isEnabled(), lobby.setup.btn_start.isEnabled(), lobby.setup.can_submit()),
@@ -828,9 +830,9 @@ class BattleTabsTests(LobbyCase):
 
 
 class BattlePageTests(LobbyCase):
-    """The page of the battle as the page's is (docs/LOBBY.md, section 3): a battle's window at its own size with the panel of its
-    menu at its left -- the page keeps room for the two and scrolls sideways where the main area is narrower --, a window of the
-    replay without a panel; the strip of the tabs in the lobby's header, standing on its line, from the main area's left edge to
+    """The page of the battle as the page's is (docs/LOBBY.md, section 3): a battle's window at its own size (1130 x 744) in
+    the middle of the page, which scrolls where the main area is smaller (until the redesign of 2026-12-12 the panel of the
+    window's menu stood at its left and the page was 1252 wide), a window of the replay likewise; the strip of the tabs in the lobby's header, standing on its line, from the main area's left edge to
     before the header's badge, scrolling in itself where the tabs are more than that (the page's app.js fit and place_strip).
     The windows stand on a client that plays nothing (tests/test_ui_client.py FakeClient): the places are what is asked of here."""
 
@@ -846,28 +848,80 @@ class BattlePageTests(LobbyCase):
     def rect(widget):
         return widget.geometry().getRect()
 
-    def test_a_battle_s_window_stands_whole_with_the_panel_of_its_menu_at_its_left(self):
+
+    def test_a_battle_s_window_stands_whole_in_the_middle_of_its_page_and_the_sidebar_folds_by_itself(self):
+        """Since the redesign of 2026-12-12 the window (1130 x 744) has the page to itself: when the page of a battle comes on
+        the sidebar folds into its icon bar (the main area is 1320 wide then) and the window stands in the middle of the page,
+        with nothing to scroll.  The player may unfold the sidebar meanwhile: the page is 1136 wide and still has room, and
+        the lobby does not fold it again for that battle.  At the lobby's least size the page is smaller than the window and
+        scrolls both ways.  (Until the redesign the panel of the window's menu stood at its left, the page was 1252 wide and
+        scrolled sideways at the design's size.)"""
         lobby = self.lobby()
         page = lobby.battle_page
+        self.assertEqual((self.rect(lobby.main), lobby.collapsed, lobby.folded_for_battle), ((288, 16, 1136, 772), False, False))
         first = self.opened(lobby)
-        self.assertEqual(self.rect(page), (0, 0, 1136, 772))          # the page takes the whole main area
-        holder, panel = lobby._windows[0].holder, lobby._windows[0].holder.panel
+        holder = lobby._windows[0].holder
         self.assertFalse(lobby.battle_tabs.isVisible())                # one window: no strip
-        self.assertEqual((holder.minimumWidth(), holder.minimumHeight()), (1252, 720))     # 1130 + the panel and its air (122)
-        self.assertEqual((page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum(), page.horizontalScrollBar().value()),
-                         (116, 0, 0))                                 # at the design's size the page scrolls sideways by the panel's room
-        self.assertEqual((self.rect(first), self.rect(panel), first.parent(), panel.parent()), ((116, 21, 1130, 720), (6, 414, 110, 116), holder, holder))
-        self.assertEqual([b.text() for b in panel.buttons() if not b.isHidden()], ['Forfeit', 'Rematch', 'Replay'])
-        # flush with the window's left edge, 6 of air outside it, its middle level with the middle of the first row of the moves
-        self.assertEqual((first.x() - panel.geometry().right() - 1, panel.x(), panel.y() + panel.height() // 2 - first.y()), (0, 6, 451))
-        lobby.set_collapsed(True)
-        self.settle()
-        self.assertEqual((lobby.main.width(), page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum()), (1320, 0, 0))
-        self.assertEqual((self.rect(first), self.rect(panel)), ((150, 26, 1130, 720), (40, 419, 110, 116)))   # the two in the middle of the wider page
+        self.assertEqual((self.rect(page), lobby.collapsed, lobby.folded_for_battle), ((0, 0, 1320, 772), True, True))
+        self.assertEqual((holder.minimumWidth(), holder.minimumHeight()), (1130, 744))
+        self.assertEqual((page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum(),
+                          page.horizontalScrollBar().value(), page.verticalScrollBar().value()), (0, 0, 0, 0))
+        self.assertEqual((self.rect(first), first.parent(), hasattr(holder, 'panel')), ((95, 14, 1130, 744), holder, False))
+        self.assertNotIn('sidebar/collapsed', lobby._settings.allKeys())      # the lobby's own fold is not remembered
+        # the player unfolds the sidebar meanwhile: 1136 wide, still room for the window, nothing to scroll, and the lobby
+        # no longer says the fold is its own (set_collapsed forgets it)
         lobby.set_collapsed(False)
         self.settle()
-        self.assertEqual((self.rect(first), page.horizontalScrollBar().maximum()), ((116, 21, 1130, 720), 116))
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle, lobby.main.width()), (False, False, 1136))
+        self.assertEqual((self.rect(first), page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum()),
+                         ((3, 14, 1130, 744), 0, 0))
+        lobby.set_collapsed(True)
+        self.settle()
+        self.assertEqual((self.rect(first), lobby.main.width(), page.horizontalScrollBar().maximum()), ((95, 14, 1130, 744), 1320, 0))
+        # the lobby's least size: the page is smaller than the window, and it scrolls both ways
+        lobby.resize(1024, 640)
+        self.settle()
+        self.assertEqual((self.rect(page), page.viewport().geometry().getRect(), self.rect(holder), self.rect(first)),
+                         ((0, 0, 904, 512), (0, 0, 894, 502), (0, 0, 1130, 744), (0, 0, 1130, 744)))
+        self.assertEqual((page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum()), (236, 242))
 
+    def test_the_sidebar_folds_by_itself_for_the_page_of_a_battle_and_unfolds_after_it_unless_the_player_decided(self):
+        """``folded_for_battle`` says that the sidebar is folded because the page of a battle is on show, not because the player
+        folded it (the design of 2026-12-12; the page's lobby.js ``fold_for_battle``).  Coming to that page from another folds
+        the sidebar unless it is folded already; leaving the page unfolds it again unless the player unfolded it meanwhile --
+        and a fold of the player's own before the battle stays through it.  ``set_collapsed`` is the player's: it forgets that
+        the lobby folded the sidebar, and writes the setting, which the lobby's own folds never do."""
+        lobby = self.lobby()
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (False, False))
+        first = self.opened(lobby)                                    # from the lobby's own page: it folds by itself
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, True))
+        lobby.show_page('home')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (False, False))
+        lobby.show_page('battle')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, True))
+        lobby.set_collapsed(False)                                    # the player unfolds it in the battle
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (False, False))
+        lobby.show_page('home')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (False, False))     # left as the player put it
+        lobby.show_page('battle')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, True))       # and folded again, the lobby's
+        lobby.set_collapsed(True)                                     # the player folds it in the battle
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, False))
+        lobby.show_page('home')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, False))      # the player's fold stays
+        self.assertEqual(lobby._settings.value('sidebar/collapsed'), True)               # the player's alone is written
+        lobby.show_page('battle')
+        self.assertEqual((lobby.collapsed, lobby.folded_for_battle), (True, False))     # folded by the player: not the lobby's to unfold
+        lobby.set_collapsed(False)                                    # the player unfolds it before the lobby is closed
+        second = self.lobby()                                        # opened as it was left: unfolded
+        self.assertEqual(second.collapsed, False)
+        second.set_collapsed(True)
+        third = self.lobby()                                         # a player who keeps the sidebar folded
+        self.assertTrue(third.collapsed)
+        self.opened(third)
+        self.assertEqual((third.collapsed, third.folded_for_battle), (True, False))     # folded already: not the lobby's doing
+        third.show_page('home')
+        self.assertEqual((third.collapsed, third.folded_for_battle), (True, False))     # and so it stays
     def test_the_strip_of_the_tabs_is_in_the_header_on_its_line(self):
         lobby = self.lobby()
         self.opened(lobby)
@@ -876,10 +930,9 @@ class BattlePageTests(LobbyCase):
         tabs = [opened.tab for opened in lobby._windows]
         self.assertEqual((strip.isVisible(), strip.parent(), strip.y(), strip.height()), (True, header, header.height() - 1 - 28, 28))
         self.assertEqual(tabs[0].pos(), QPoint(0, 0))                  # the strip begins where its first tab does
-        self.assertEqual(strip.mapTo(lobby, QPoint(0, 0)).x(), lobby.main.mapTo(lobby, QPoint(0, 0)).x())     # at the main area's left edge
         badge_left = lobby.header_badge.mapTo(lobby, QPoint(0, 0)).x()
-        self.assertEqual((badge_left - strip.x() - 20, strip.x() + strip.width() <= badge_left - 20), (978, True))
-        self.assertEqual(self.rect(lobby.battle_page), (0, 0, 1136, 772))   # the strip takes nothing from the page of the battle
+        self.assertEqual((badge_left - strip.x() - 20, strip.x() + strip.width() <= badge_left - 20), (989, True))   # the sidebar folded by itself
+        self.assertEqual(self.rect(lobby.battle_page), (0, 0, 1320, 772))   # the strip takes nothing from the page of the battle
         self.assertEqual([t._text for t in tabs], ['对战 1', '对战 2'])
         self.assertEqual(tabs[1].pos(), QPoint(tabs[0].width() + 4, 0))
         self.assertEqual((strip.width(), lobby.tab_row.width(), tabs[-1].geometry().right() + 1, strip.horizontalScrollBar().maximum()),
@@ -913,23 +966,29 @@ class BattlePageTests(LobbyCase):
                                                                  Qt.NoModifier, Qt.ScrollUpdate, False))
             self.assertEqual(bar.value(), want)
 
+
     def test_the_page_does_not_go_to_its_right_end_for_the_focus(self):
         """Qt's scroll area makes visible, with 50 px of margin round it, the widget that gets the focus along the chain
-        (``QScrollArea::focusNextPrevChild``).  With the panel's room the page is wider than what it shows, and when an action is sent
-        the focus walks the slots (each is disabled while the one before it had the focus): it reached the last slot, at the window's
-        right edge, and the page went to its right end -- the panel out of view, in every battle once its lead was chosen (found in a
-        real battle, 2026-12-07).  The page is not moved to the right for the focus: where the player left it, it stays; to the left, up
-        and down it follows the focus as Qt's does."""
+        (``QScrollArea::focusNextPrevChild``).  While the panel of the menu stood at the window's left (until the redesign of
+        2026-12-12) the page was wider than what it showed, and when an action was sent the focus walked the slots (each is
+        disabled while the one before it had the focus): it reached the last slot, at the window's right edge, and the page went
+        to its right end -- the panel out of view, in every battle once its lead was chosen (found in a real battle,
+        2026-12-07).  Now the window has the page to itself at the design's size (nothing to scroll); where the lobby is smaller
+        than the window the page is narrower than it, and the rule is kept: the page is not moved to the right for the focus --
+        where the player left it, it stays; to the left, up and down it follows the focus as Qt's does."""
         from lib.const import Signal
         lobby = self.lobby()
         page, focus = lobby.battle_page, self.app.focusWidget
         window = self.opened(lobby)
         across, down = page.horizontalScrollBar(), page.verticalScrollBar()
-        self.assertEqual((across.maximum(), across.value()), (116, 0))
+        self.assertEqual((across.maximum(), across.value(), down.maximum()), (0, 0, 0))   # at the design's size: nothing to scroll
         window.update(_state(), Signal.Switch)                       # a switch is asked for: the slots are to be pressed
         window.pkm_switch[3].setFocus()
         window.disable_buttons()                                     # as send_action does: the slots are disabled in order, the focus walking them
-        self.assertEqual((focus(), across.value()), (window.fx.anim_box, 0))   # the focus got round to the first button to be pressed; the page did not move
+        self.assertEqual((focus(), across.value()), (window.fx.anim_box, 0))   # the focus got round to the first button to be pressed
+        lobby.resize(1024, 640)                                      # the least size of the lobby: the page is smaller than the window
+        self.settle()
+        self.assertEqual((across.maximum(), down.maximum(), across.value()), (236, 242, 0))
 
         def tab_until(widget, back=False):
             """Tab (Shift+Tab when ``back``) from where the focus is until it is ``widget``: whether it got there in sixteen."""
@@ -939,32 +998,29 @@ class BattlePageTests(LobbyCase):
                     return True
             return False
 
-        # Tab from the three buttons of the animations goes out into the lobby's sidebar and comes back to the panel (Forfeit) and
-        # the log, at the window's right edge: 50 px beyond it is past what the page shows -- the page does not go to the right for it
-        surrender = [button for button in lobby._windows[0].holder.panel.buttons() if button.objectName() == 'SurrenderBtn'][0]
+        # Tab from the three buttons of the animations goes out into the lobby's sidebar and comes back to the figure of the
+        # menu and the log, at the window's right edge: 50 px beyond it is past what the page shows -- the page does not go to
+        # the right for it (nor down for the log)
         self.assertIs(focus(), window.fx.anim_box)
-        self.assertTrue(tab_until(surrender))
+        self.assertTrue(tab_until(window.more_button))
         self.assertTrue(tab_until(window.log))
         self.assertEqual((across.value(), down.value()), (0, 0))
-        # scrolled to its right end by hand, then Shift+Tab from the log back to Forfeit, at the left: the page comes back for it
-        # (Qt's own rule, kept: it applies where the focus sets out inside the page)
+        # scrolled to its right end by hand, then -- a move being asked for -- Tab from the log past the three buttons of the
+        # animations to the first move card, at the window's left edge: the page comes back for it (Qt's own rule, kept: it
+        # applies where the focus sets out inside the page)
+        window.update(_state(), Signal.Move)
         across.setValue(across.maximum())
-        self.assertTrue(tab_until(surrender, back=True))
-        self.assertEqual((focus(), across.value()), (surrender, 0))
-        # the least size of the lobby: the page scrolls up and down too.  A switch asked for, Shift+Tab from the last slot to the one
-        # before it -- low in the window, and its 50 px of margin past what the page shows sideways: it is brought in up and down, as
-        # Qt does; sideways the page stays where it was
-        lobby.resize(1024, 640)
-        self.settle()
+        self.assertTrue(tab_until(window.moves[0]))
+        self.assertEqual((focus(), across.value()), (window.moves[0], 0))
+        # A switch asked for, Shift+Tab from the last slot to the one before it -- low in the window, and its 50 px of margin past
+        # what the page shows sideways: it is brought in up and down, as Qt does; sideways the page stays where it was
         window.update(_state(), Signal.Switch)
-        self.assertEqual((across.maximum(), down.maximum(), across.value()), (542, 218, 0))
         window.pkm_switch[5].setFocus()
         self.assertTrue(tab_until(window.pkm_switch[4], back=True))
         top = window.pkm_switch[4].mapTo(page.widget(), QPoint(0, 0)).y()
         self.assertEqual((across.value(), down.value()),
                          (0, min(down.maximum(), top + window.pkm_switch[4].height() + 50 - page.viewport().height() + 1)))   # as far as it goes
-
-    def test_a_window_of_the_replay_has_no_panel_and_the_file_is_asked_for_first(self):
+    def test_a_window_of_the_replay_has_nothing_beside_it_and_the_file_is_asked_for_first(self):
         lobby = self.lobby()
         self.opened(lobby)
         with replay_file(None):
@@ -973,8 +1029,8 @@ class BattlePageTests(LobbyCase):
         with replay_file():
             QTest.mouseClick(lobby.nav_replay, Qt.LeftButton)
         replay = lobby.battle_window
-        self.assertEqual((replay.replay_only, len(lobby.windows), lobby._windows[-1].holder.panel, lobby._windows[-1].holder.minimumWidth()),
-                         (True, 2, None, 1130))
+        self.assertEqual((replay.replay_only, len(lobby.windows), lobby._windows[-1].holder.minimumWidth(), lobby._windows[-1].holder.minimumHeight()),
+                         (True, 2, 1130, 744))
         self.assertEqual([t._text for t in (lobby._windows[0].tab, lobby._windows[1].tab)], ['对战 1', '回放'])
 
 
@@ -1066,10 +1122,13 @@ class OnlineTests(LobbyCase):
         self.assertEqual((client.team_wire_payload, client.username, client.password),
                          (team.to_wire(), 'alice', 'pw'))
         self.assertEqual((lobby.launch_state, lobby.isVisible(), lobby.page), ('in_battle', True, 'battle'))
-        # the Connect button is the first of the panel of the menu the lobby made beside the window, always on show
-        panel = lobby._windows[0].holder.panel
-        self.assertEqual([b.objectName() for b in panel.buttons()], ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn'])
-        self.assertEqual((panel.height(), all(b.isVisible() for b in panel.buttons())), (150, True))
+        # the Connect button is the first of the window's menu, in its toolbar behind the figure (shut until the figure is
+        # pressed; until the redesign of 2026-12-12 the lobby made a panel beside the window, always on show)
+        menu = (window.connect_button, window.surrender_button, window.rematch_button, window.replay_button)
+        self.assertEqual([b.objectName() for b in menu], ['ConnectBtn', 'SurrenderBtn', 'RematchBtn', 'ReplayBtn'])
+        self.assertEqual((window.menu_is_open, [b.isHidden() for b in menu]), (False, [True] * 4))
+        window.menu_toggle()
+        self.assertEqual([b.isVisible() for b in menu], [True] * 4)
         self.assertEqual((window.connect_button.text(), window.connect_button.isEnabled(), window.connect_button.isHidden()),
                          ('Connecting...', False, False))
         self.assertTrue(_until(lambda: 'Connection refused' in window.log.toPlainText(), 10, self.app.processEvents))

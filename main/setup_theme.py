@@ -114,7 +114,7 @@ def draw_icon(painter, kind, color, size):
     export, dice, lock; the lobby's (ui/lobby.py): home, battle, replay, bolt, chevrons,
     chevrons_right, chevron_right, cards (the row of a game, ui/games.py);
     the battle window's (ui/battle_widgets.py, ui/fx_player.py): pokeball, speed1, speed2, speed4, sparkle,
-    sound."""
+    sound, more."""
     s = float(size)
     painter.setRenderHint(QPainter.Antialiasing, True)
     painter.setBrush(Qt.NoBrush)
@@ -179,6 +179,11 @@ def draw_icon(painter, kind, color, size):
     elif kind == 'lock':
         painter.drawRoundedRect(QRectF(point(0.2, 0.46), point(0.8, 0.88)), s * 0.08, s * 0.08)
         painter.drawArc(QRectF(point(0.33, 0.12), point(0.67, 0.58)), 0, 180 * 16)
+    elif kind == 'more':                            # three dots in a row: the menu of the battle is behind it
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(color))
+        for x in (0.2, 0.5, 0.8):
+            painter.drawEllipse(QRectF(point(x - 0.1, 0.4), point(x + 0.1, 0.6)))
     # The lobby's icons are drawn on the 18-unit grid of its design (docs/LOBBY.md, section 4).
     elif kind == 'home':
         painter.drawPolyline(QPolygonF([point(3 / 18, 8.6 / 18), point(9 / 18, 3.4 / 18), point(15 / 18, 8.6 / 18)]))

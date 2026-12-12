@@ -1,8 +1,10 @@
 /* The battle window of main/client_ui.py in a browser.
 
-   Every rule below is a rule of _main_window_stylesheet() or of one of the _qss_* functions
-   of that file, and the positions are the setGeometry() calls of init_ui().  Qt counts a
-   widget's border and padding inside its size; so does box-sizing: border-box. */
+   What the window says comes from one view model for both (ui/presenter.py; battle.js apply sets it onto the
+   controls), so this file is the window's looks: the field's widgets are placed as init_ui() places them in the
+   desktop's 600 x 370 field, and everything round them is laid out for the screen it is on.  Qt counts a widget's
+   border and padding inside its size; so does box-sizing: border-box.  The layouts are at the end: a desk's, a
+   phone's held upright and a phone's on its side; app.js fit() says which is on in <html data-layout>. */
 
 :root {
   /* The font stacks the client asks for.  On Windows they resolve to its fonts. */
@@ -21,6 +23,15 @@
   --pt-13: 17px;
   --pt-15: 20px;
   --pt-16: 21px;
+  /* The tokens of the window round the field (2026-12-12): the lobby's theme again, that the two read as one. */
+  --c-bg: #121722;
+  --c-panel: #1B2331;
+  --c-card: #252F40;
+  --c-line: #354155;
+  --c-accent: #5276E8;
+  --c-ink: #E2E8F0;
+  --c-muted: #9BA9BD;
+  --c-log: #8D9BB0;
 }
 
 html, body { margin: 0; height: 100%; overscroll-behavior: none; }   /* a pull on a phone scrolls the window, not the page */
@@ -45,16 +56,17 @@ button {
   touch-action: manipulation;                 /* a phone: no wait for a second tap that will not come */
   -webkit-tap-highlight-color: transparent;
 }
+button:disabled { cursor: default; }
 img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows its tooltip, not a menu */
 .hidden { display: none !important; }
 
-/* ---- where the window stands: a page of the lobby (index.html), the window centred in it --- */
+/* ---- where the window stands: a page of the lobby (index.html) -------------------------------- */
 /* The page is the third one of the lobby's main area, on while a battle or a replay is (lobby.js
-   show_page('battle')); app.js fit() scales the window down where the page is smaller than it.
-   Several windows may be on at once, each in a tab of its own in the strip of the tabs (#battle_tabs,
-   lobby.css, on show from the second on: on a desk it stands in the lobby's header, on a phone over
-   the window): the page is the room of the windows (#battle_host), with that strip over it on a
-   phone, and only the window on show is in it on show. */
+   show_page('battle')).  It fills its page, and the window fills it (the end of this file says how, for each
+   layout).  Several windows may be on at once, each in a tab of its own in the strip of the tabs (#battle_tabs,
+   lobby.css, on show from the second on: on a desk it stands in the lobby's header, on a phone over the
+   window): the page is the room of the windows (#battle_host), with that strip over it on a phone, and only
+   the window on show is in it on show. */
 .lb-pages > #stage {
   flex: 1 1 auto;
   min-width: 0;
@@ -67,92 +79,183 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   min-width: 0;
   min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
 }
-/* QWidget#ClientRoot, setFixedSize(1130, 720) */
+/* QWidget#ClientRoot: a grid -- the toolbar over two columns, the field's column and the log's, and the team's
+   row as wide as the window under both (the client's window has the team so, and the design's PC picture: the
+   six cards are as wide as the client's or wider, where six in the field's column were 128 wide at 1400 and
+   names were elided further than the client's).  Its regions (.region, .column) are no box of their own: what
+   they hold is placed in the grid as if it were the window's own children. */
 #window {
   position: relative;
-  flex: none;
-  width: 1130px;
-  height: 720px;
-  background-color: #1f2230;
-  transform-origin: center center;
-}
-/* The four regions, and the group of one Pokémon's name, badges and HP bar (index.html), are
-   no box of their own on a desk (display: contents): their widgets are placed in the window
-   and where Qt places them, as if they were the window's own children, which is what they were
-   before there were regions.  (A box of their own, a transparent layer over the window, would
-   do as well to the eye, but the browser then draws the text of the window without its
-   subpixel antialiasing.)  On a phone each is laid out as a block (the end of this file). */
-.region, .pkm-info, .hp-group { display: contents; }
-.region > *, .pkm-info > *, .hp-group > * { position: absolute; box-sizing: border-box; }
-
-/* ---- the menu of the battle: a panel outside the window's left edge (battle.js init_ui) -----
-   #battle_menu is 110 wide, outside the window and flush with its left edge, and always on show on a
-   desk: its buttons (84 x 28) in a column -- Forfeit, Rematch, Replay; Connect online --, their middle
-   (451) level with the middle of the first row of the moves.  A window of a replay has no menu (battle.js
-   init_ui hides it; the lobby's row of the replay asks for the file), and app.js fit() keeps no room for
-   one while only a replay is on.  It lies over nothing of the window and over nothing of the lobby's sidebar: the page
-   keeps its room -- app.js fit() (MENU_ROOM) scales the window to the page less its 110 and 6 of air
-   on either side, and puts the window and the panel in the middle of the page.  (There was a tab that showed it while
-   the pointer was on it, and before that a drawer in the window's right edge over the log.)  On a phone
-   there is no room outside the window: the buttons are a row of their own (the end of this file). */
-.menu-panel {
-  position: absolute;
-  left: -110px; top: 451px;
-  width: 110px;
-  transform: translate(0, -50%);
-  z-index: 1;
   box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 9px 12px;                          /* its 1px edge counts */
-  background-color: #1b1e2a;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px 0 0 12px;
-  border-right: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  background-color: var(--c-bg);
+  color: var(--c-ink);
+  --field-share: 0.65; --log-min: 300px;     /* what the field's column may take of the width and what the log keeps (battle.js _fit_field) */
+  display: grid;
+  grid-template-columns: minmax(0, 65fr) minmax(300px, 35fr);   /* the field's column and the log's: about 65 : 35, until the field is fitted */
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 10px 14px;
+  padding: 6px 14px 14px;
 }
-/* QPushButton#ConnectBtn / #SurrenderBtn / #RematchBtn / #ReplayBtn: the panel's width less its padding */
+.column, .region, .pkm-info, .hp-group { display: contents; }
+/* Once the field is fitted (battle.js _fit_field writes --s, --fw and sets .fitted), its room is as large as the
+   field is and no larger, and stands in the middle of its column: the dark of the room is never seen beside or
+   under the picture (the user's trial of 2026-12-12 saw two black bands beside the field on a wide screen).  The
+   field's column is as wide as the field, but keeps 57 % of the width at the least (the four moves under it need
+   it on a small desk, where the field is the smaller for the height it has); the width that is left is the
+   log's -- 560 at the most; where more than that is left, the window stands centred in its page.
+   --states-take-room says that the states of the field stand under the room and take of the height the field
+   may have (a desk's: on its side they lie over the field). */
+[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }
+[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {
+  flex: none; align-self: center;
+  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));
+}
+[data-layout="wide"] #window.fitted .field-box { justify-content: center; }
+#battle_bar { grid-column: 1 / 3; grid-row: 1; }
+#field_box { grid-column: 1; grid-row: 2; min-width: 0; min-height: 0; }
+#controls { grid-column: 1; grid-row: 3; min-width: 0; }
+#team { grid-column: 1 / 3; grid-row: 4; min-width: 0; }
+#log { grid-column: 2; grid-row: 2 / 4; min-height: 0; }
+.live-log { display: none; }                  /* the last lines of the log: a phone's (the layouts at the end) */
+
+/* ---- the toolbar ------------------------------------------------------------------------ */
+/* What stood over the field and beside the window is one row now: at its left the way back to the lobby's
+   page (a phone only), the mode and the round (QLabel#RoundBadge; its hover text is the field's states), in the
+   middle what the window is asked for (QLabel#TurnPrompt; the colour and the font size are set by battle.js),
+   at its right the four buttons of the animations and, behind a figure, the menu of the battle. */
+.battle-bar {
+  position: relative; z-index: 6;
+  display: flex; align-items: center; gap: 8px;
+  min-height: 36px;
+}
+.bb-btn {
+  flex: none;
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--c-muted);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bb-btn:hover { color: var(--c-ink); background-color: var(--c-card); }
+.bb-btn svg { display: block; }
+.bb-btn[aria-expanded="true"] { color: var(--c-ink); background-color: var(--c-card); }
+#battle_back { display: none; }               /* a phone's: the layouts at the end show it */
+.bb-mode { flex: none; color: var(--c-muted); white-space: nowrap; }
+.bb-mode:empty { display: none; }
+.bb-tools { order: 2; flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+/* QLabel#RoundBadge */
+.round-badge {
+  position: static; flex: none;
+  display: inline-flex; align-items: center;
+  height: 26px; padding: 0 10px;
+  color: var(--c-ink); font-family: var(--ui); font-size: var(--pt-10); font-weight: 600; white-space: nowrap;
+  background-color: var(--c-card); border: 1px solid var(--c-line); border-radius: 13px;
+  cursor: default;
+}
+.round-badge:empty { display: none; }
+
+/* QLabel#TurnPrompt */
+.turn-prompt {
+  position: static; flex: 1 1 auto; min-width: 0;
+  height: 28px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--ui); font-weight: 600; white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
+}
+.turn-prompt:not(.hidden) { max-width: 460px; margin: 0 auto; }
+
+/* The menu of the battle: Connect, Forfeit, Rematch, Replay (QPushButton#ConnectBtn, #SurrenderBtn, #RematchBtn,
+   #ReplayBtn).  While the battle is on it is a list under the "more" figure, opened and shut by it (battle.js
+   menu_toggle); once the battle is over it is no list: Rematch and Replay stand in the toolbar itself, where the
+   eye already is (client.css: #window.over), and a window of a replay has its Replay/Stop there.  A window of a
+   replay has no other menu (the lobby's row of the replay asks for the file). */
+.menu-pop {
+  position: absolute; right: 0; top: calc(100% - 4px); z-index: 30;
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 150px; padding: 6px;
+  background-color: var(--c-panel); border: 1px solid var(--c-line); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
 .action {
   flex: none;
-  width: 84px;
-  height: 28px;
-  font-family: var(--ui);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0 8px;
+  width: 100%; height: 34px;
+  font-family: var(--ui); font-size: var(--pt-9); font-weight: 600; white-space: nowrap;
+  text-align: left;
+  border: 1px solid transparent; border-radius: 7px;
+  padding: 0 12px;
+  cursor: pointer;
 }
-#connect_button { color: #f0f4ff; background-image: linear-gradient(#4a6cf0, #3558d6); border-color: rgba(255, 255, 255, 0.22); }
-#connect_button:hover { background-image: linear-gradient(#5a7aff, #4568e8); border-color: rgba(255, 255, 255, 0.35); }
-#connect_button:active { background-image: none; background-color: #2f4cb8; }
+#connect_button { color: #f0f4ff; background-color: rgba(74, 108, 240, 0.85); border-color: rgba(255, 255, 255, 0.22); }
+#connect_button:hover { background-color: rgba(90, 122, 255, 0.95); border-color: rgba(255, 255, 255, 0.35); }
+#connect_button:active { background-color: #2f4cb8; }
+#connect_button:disabled { color: rgba(240, 244, 255, 0.6); background-color: rgba(74, 108, 240, 0.35); cursor: default; }
 
-#surrender_button { color: #ffd0d0; background-color: rgba(180, 60, 70, 0.35); border-color: rgba(255, 120, 130, 0.45); }
-#surrender_button:hover:enabled { background-color: rgba(200, 70, 82, 0.5); border-color: rgba(255, 150, 160, 0.55); }
-#surrender_button:active:enabled { background-color: rgba(160, 50, 60, 0.55); }
-#surrender_button:disabled { color: rgba(255, 200, 200, 0.35); background-color: rgba(80, 45, 50, 0.35); border-color: rgba(255, 100, 110, 0.15); }
+#surrender_button { color: #F0A3AA; background-color: rgba(220, 112, 121, 0.12); border-color: transparent; }
+#surrender_button:hover:enabled { background-color: rgba(220, 112, 121, 0.26); border-color: rgba(220, 112, 121, 0.55); }
+#surrender_button:active:enabled { background-color: rgba(200, 90, 100, 0.4); }
+#surrender_button:disabled { color: rgba(240, 163, 170, 0.4); background-color: transparent; cursor: default; }
 
 #rematch_button { color: #dff7ee; background-color: rgba(50, 140, 110, 0.4); border-color: rgba(120, 220, 180, 0.45); }
 #rematch_button:hover:enabled { background-color: rgba(60, 160, 125, 0.52); border-color: rgba(150, 235, 200, 0.55); }
 #rematch_button:active:enabled { background-color: rgba(40, 110, 88, 0.55); }
-#rematch_button:disabled { color: rgba(200, 230, 215, 0.3); background-color: rgba(45, 65, 58, 0.35); border-color: rgba(100, 160, 130, 0.12); }
+#rematch_button:disabled { color: rgba(200, 230, 215, 0.3); background-color: rgba(45, 65, 58, 0.35); border-color: transparent; }
 
 #replay_button { color: #e8ecff; background-color: rgba(90, 110, 200, 0.38); border-color: rgba(150, 170, 255, 0.42); }
 #replay_button:hover:enabled { background-color: rgba(105, 128, 220, 0.5); border-color: rgba(170, 190, 255, 0.55); }
 #replay_button:active:enabled { background-color: rgba(70, 88, 170, 0.52); }
-#replay_button:disabled { color: rgba(210, 220, 245, 0.3); background-color: rgba(45, 52, 80, 0.35); border-color: rgba(100, 120, 180, 0.15); }
+#replay_button:disabled { color: rgba(210, 220, 245, 0.3); background-color: rgba(45, 52, 80, 0.35); border-color: transparent; }
 
+/* the battle is over: Rematch and Replay (and Connect, online) stand in the toolbar; a window of a replay: its
+   Replay/Stop there and nothing else of the menu */
+#window.over #battle_menu, #window.replay-only #battle_menu, #window.replaying #battle_menu {
+  position: static; order: 1; flex-direction: row; gap: 6px; min-width: 0; padding: 0;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+#window.over #battle_menu .action, #window.replay-only #battle_menu .action, #window.replaying #battle_menu .action {
+  width: auto; height: 32px; padding: 0 14px; text-align: center;
+}
+#window.over #surrender_button, #window.over #battle_more,
+#window.replay-only #surrender_button, #window.replay-only #rematch_button, #window.replay-only #battle_more,
+#window.replaying #surrender_button, #window.replaying #rematch_button, #window.replaying #battle_more { display: none; }
 
-/* ---- the field ---------------------------------------------------------------------- */
-/* ---- the left column of the window: the field, the moves and the team.  It stands 12 px under the
-   window's top, as the log does on the right, and 14 px over its bottom: the window's two margins are
-   then much the same (the field used to stand flush with the top, with 26 px left under the team).  Every
-   top below counts that 12. */
+/* ---- the field ------------------------------------------------------------------------- */
+/* The field is the client's: a 600 x 370 picture of the backdrop with the widgets over it, at the places
+   init_ui() gives them (every top below counts the window's 12 px of margin, which the canvas keeps above its
+   backdrop).  In #field_room it is one canvas (#field): scaled as a whole picture to the room it has, as wide or
+   as high as the room allows and never cropped (battle.js _fit_field writes --s; a desk's and a phone on its
+   side), or -- a phone held upright -- its widgets are blocks of their own (the end of this file). */
+.field-box {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 0; min-height: 0;
+}
+.field-room {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0; min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: var(--c-panel);
+}
+#field {
+  position: absolute;
+  display: block;                 /* a box of its own, not the contents-less region the others are */
+  width: 600px; height: 382px;
+  left: calc((100% - 600px * var(--s, 1)) / 2);
+  top: calc((100% - 370px * var(--s, 1)) / 2 - 12px * var(--s, 1));
+  transform: scale(var(--s, 1));
+  transform-origin: 0 0;
+}
+#field > *, .pkm-info > *, .hp-group > * { position: absolute; box-sizing: border-box; }
 
 /* QLabel#FieldBackdrop: the picture fills the label inside its border */
-.field-backdrop { left: 0; top: 12px; width: 600px; height: 370px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; }
+.field-backdrop { left: 0; top: 12px; width: 600px; height: 370px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; overflow: hidden; }
 .field-backdrop img { position: absolute; left: 1px; top: 1px; width: 598px; height: 368px; display: block; }
 
 /* QLabel#SideVignette: a strip of shade down either edge of the field, both flush with their edge, each
@@ -180,43 +283,14 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #foepkm_mini_4 { left: 548px; top: 217px; }
 #foepkm_mini_5 { left: 548px; top: 267px; }
 
-/* QLabel#RoundBadge */
-.round-badge {
-  left: 72px; top: 24px; width: 200px; height: 48px;
-  display: flex; align-items: center; justify-content: center;
-  color: #f2f5ff;
-  font-family: var(--accent);
-  font-size: var(--pt-16);
-  font-weight: 600;
-  font-style: italic;
-  letter-spacing: 0.03em;
-  background-color: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
-  padding: 8px 14px;
-}
-
-/* QLabel#TurnPrompt; the colour and the font size (from ten points down to seven) are set by battle.js */
-.turn-prompt {
-  left: 72px; top: 74px; width: 270px; height: 26px;
-  display: flex; align-items: center; justify-content: center;
-  white-space: nowrap;
-  font-family: var(--ui);
-  font-size: var(--pt-10);
-  font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 9px;
-  padding: 0 10px;
-}
-
 /* the two Pokémon on the field: QLabel with a QMovie, left-aligned and vertically centred */
 .pivot { width: 250px; height: 250px; display: flex; align-items: center; }
 .pivot img { display: block; }
 #myPivot { left: 100px; top: 142px; }
 #foePivot { left: 370px; top: 22px; }
 
-/* The player's plates (badges, name, HP bar) start at the round badge's left edge (72) here too, where the
-   animations are off: as over the Pokémon while they are on ([data-fx="on"] below).
+/* The player's plates (badges, name, HP bar) start where the round badge's left edge was (72), as over the
+   Pokémon while they are on ([data-fx="on"] below).
    QLabel#FieldPkmCaption, 150px wide: the Pokémon's name at the tag's left edge and its gender and level at
    its right edge (.cap-name, .cap-rest; battle.js _apply_field_caption_label), a name that does not fit elided */
 .field-caption {
@@ -261,92 +335,26 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 #myPivotBadges { left: 72px; top: 150px; }
 #foePivotBadges { left: 350px; top: 30px; }
 
-/* the HP bar: a track (QLabel, _hp_track_style_active), the bar and the percentage on top */
+/* the HP bar: a track (QLabel, _hp_track_style_active), the bar in it and the percentage at its right.  The track is
+   a dark tag like the name above it (it was white); the bar stands 2 within it and is at most 96 wide (of the
+   client's 150: 150 less the frame and the 48 the percentage takes), so that the number is beside the bar and not
+   on it (the design of 2026-12-12); the bar's colour is the HP's (battle.js _hp_apply_bar, ui/format.py hp_rgb) */
 .hp-track { width: 150px; height: 16px; border-radius: 5px; }
-.hp-track.on { background-color: rgba(252, 252, 255, 0.94); border: 1px solid rgba(20, 24, 40, 0.22); }
-.hp-bar { height: 15px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 4px; }
+.hp-track.on { background-color: rgba(10, 12, 22, 0.58); border: 1px solid rgba(255, 255, 255, 0.12); }
+.hp-bar { margin: 2px 0 0 2px; height: 12px; border-radius: 3px; }
 .hp-pct {
   width: 150px; height: 16px;
-  color: #0d101a;
+  padding-right: 4px;
+  color: #f4f6ff;
   font-family: var(--ui);
   font-size: var(--pt-8);
   font-weight: 900;
   line-height: 16px;
-  text-align: center;
+  text-align: right;
   pointer-events: none;                       /* Qt.WA_TransparentForMouseEvents */
 }
 #myPivotMaxHP, #myPivotHP, #myPivotPct { left: 72px; top: 192px; }
 #foePivotMaxHP, #foePivotHP, #foePivotPct { left: 350px; top: 72px; }
-
-/* ---- the log and the condition panel ------------------------------------------------ */
-/* The column is 10px longer than the client's (the log 524, the panel at 544): the two rows of the moves end
-   at 632 now (they were 102 high), and the bottom of the condition panel is level with them (the user's word
-   of 2026-12-07).  QTextEdit#BattleLog: the frame with its 10px padding, and inside it the scrolling view */
-.battle-log {
-  left: 612px; top: 12px; width: 506px; height: 534px;
-  background-color: #161822;
-  color: #d8dce8;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  padding: 10px;
-  font-family: var(--mono);
-  font-size: var(--pt-10);
-}
-.log-view {
-  box-sizing: border-box;
-  height: 100%;
-  padding: 4px 4px 0;              /* the document margin of a QTextEdit (the view scrolls past its end) */
-  overflow-y: auto;
-  overflow-wrap: break-word;
-  cursor: text;
-  -webkit-user-select: text;
-  user-select: text;
-}
-.log-view p { margin: 0; white-space: pre-wrap; }
-/* an empty paragraph is a blank line in a QTextDocument, where in HTML it has no height */
-.log-view p:empty::before { content: '\200B'; }
-.log-view .divider { color: rgb(80, 84, 102); }
-.log-view .bold { font-weight: 700; }
-.log-view::selection { background: #3d4f7a; }
-
-/* QFrame#CondPanel and its three rows (_make_cond_row) */
-.cond-panel { left: 612px; top: 554px; width: 506px; height: 78px; background-color: #161822; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; }
-.cond-panel > * { position: absolute; box-sizing: border-box; height: 22px; line-height: 22px; }
-.cond-panel > :nth-child(-n+2) { top: 3px; }
-.cond-panel > :nth-child(n+3):nth-child(-n+4) { top: 27px; }
-.cond-panel > :nth-child(n+5) { top: 51px; }
-.cond-caption { left: 12px; width: 46px; color: rgba(160, 166, 190, 0.85); font-family: var(--ui); font-size: var(--pt-8); font-weight: 700; }
-.cond-value { left: 62px; width: 432px; color: #d8dce8; font-family: var(--ui); font-size: var(--pt-9); white-space: nowrap; overflow: hidden; }
-.cond-value span { font-weight: 600; }
-/* (The menu of the battle is outside the window, under "the menu of the battle": the log keeps its width.) */
-
-/* ---- the move buttons: _qss_move_idle(), _qss_move_typed(), _qss_move_chosen() --------
-   Two rows under the field, 114 high each and 10 apart, from the column of the two powers (which ends
-   at 62, 8 before) to the field's right edge: 259 wide, 12 between the two of a row.  (They were 289 x 98
-   from x = 10, with the powers in a row of their own under them.  The powers stand in a column at the
-   left now, one to a row, and the two rows take what that row took, so that the gaps down the column are
-   12, 10 and 12 again.) */
-.move {
-  width: 259px; height: 114px;
-  display: flex; flex-direction: column; justify-content: center;
-  font-family: var(--mono);
-  font-size: var(--pt-12);
-  white-space: pre;
-  border-radius: 14px;
-  padding: 12px 16px;
-}
-.move.idle { background-color: rgba(52, 56, 72, 0.92); color: rgba(230, 233, 245, 0.28); border: 1px solid rgba(255, 255, 255, 0.09); }
-.move.idle:disabled { background-color: rgba(44, 47, 60, 0.85); color: rgba(230, 233, 245, 0.22); border-color: rgba(255, 255, 255, 0.06); }
-/* --rgb is the type's colour "r,g,b" (lib/const.py Color), --fg the text colour that reads on it */
-.move.typed { background-color: rgba(var(--rgb), 0.76471); color: var(--fg); border: 1px solid rgba(0, 0, 0, 0.22); font-weight: 600; }
-.move.typed:hover:enabled { border-color: rgba(255, 255, 255, 0.42); }
-.move.typed:disabled { background-color: rgba(44, 47, 60, 0.88); color: rgba(230, 233, 245, 0.3); border-color: rgba(255, 255, 255, 0.06); }
-.move.chosen { background-color: rgba(var(--rgb), 0.76471); color: var(--fg); border: 2px solid rgba(255, 255, 255, 0.92); font-weight: 600; }
-.move.bold, .move.chosen.bold { font-weight: 700; }
-#move_0 { left: 70px; top: 394px; }
-#move_1 { left: 341px; top: 394px; }
-#move_2 { left: 70px; top: 518px; }
-#move_3 { left: 341px; top: 518px; }
 
 /* ---- the battle animated (web/fx.js): only while "Animation" is on ---------------------- */
 /* The canvas in #bg is the stage: the backdrop itself (the page's own picture of the field, which the
@@ -369,10 +377,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-fx="on"] #bg > img { visibility: hidden; }
 [data-fx="on"] .pivot img { visibility: hidden; }
 [data-fx="on"] .pivot.plain img { visibility: visible; }   /* a file that is no GIF: shown as without animations */
-/* The player's zone is where the plates over its Pokémon start at the round badge's left edge (72), its
-   middle 12 right of theirs (159: the user's word of 2026-12-07, "a little to the right"), and no wider
-   than keeps the widest Pokémon from reaching far under the party's column (232: a Pokémon is at most
-   209 wide there, and so comes no nearer to the window's edge than 54). */
+/* The player's zone is where the plates over its Pokémon start (72), its middle 12 right of theirs (159:
+   the user's word of 2026-12-07, "a little to the right"), and no wider than keeps the widest Pokémon from
+   reaching far under the party's column (232: a Pokémon is at most 209 wide there, and so comes no nearer
+   to the field's edge than 54). */
 [data-fx="on"] #myPivot { left: 43px; top: 160px; width: 232px; height: 234px; }
 [data-fx="on"] #foePivot { left: 326px; top: 69px; width: 206px; height: 226px; }
 [data-fx="on"] #foePivotBadges, [data-fx="on"] #foePivotCaption, [data-fx="on"] #foePivotMaxHP,
@@ -386,314 +394,626 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-fx="on"] #myPivotCaption { top: 165px; }
 [data-fx="on"] #myPivotMaxHP, [data-fx="on"] #myPivotHP, [data-fx="on"] #myPivotPct { top: 187px; }
 
-/* The three buttons of the animations (web/fx.js) are three small figures in a row at the field's top
-   right corner, over its picture: the animations, their sounds, and the speed (a click takes the next of
-   1x, 2x, 4x); their names are in their tooltips.  QToolButton#FxAnimation, #FxSound, #FxSpeed of the
-   client: on (checked) is blue, what cannot be pressed is greyed.  The figures are drawn (setup.js icon:
-   sparkle, sound, speed1 to speed4).  They stand above the foe's plates: the name tag never comes higher
-   than 43, and a long row of the foe's tags ends at 458, 6px before them (ClientUI._anchors).  The element
-   is in #actions, which comes before the field: its z-index lifts it over the field. */
-.fx-toggles { left: 464px; top: 17px; width: 72px; height: 22px; display: flex; gap: 3px; z-index: 3; }
+/* ---- the four buttons of the animations (web/fx.js), in the toolbar ---------------------- */
+/* Animate, Sound, Speed (a click takes the next of 1x, 2x, 4x) and the browser's fullscreen (web/pbe.js -- a
+   web-only button: the desktop window has the system's own).  Their names are in their tooltips.  QToolButton
+   #FxAnimation, #FxSound, #FxSpeed of the client: on (checked) is blue, what cannot be pressed is greyed.  The
+   figures are drawn (setup.js icon: sparkle, sound, speed1 to speed4, expand and shrink). */
+.fx-toggles { position: static; display: flex; gap: 3px; }
 .fx-button {
   position: relative;
   flex: none;
-  width: 22px; height: 22px;
+  width: 28px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center;
-  color: #F4F6FC;
-  background-color: rgba(16, 18, 28, 0.6);       /* its own ground over the picture of the field */
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
+  color: var(--c-ink);
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 7px;
+  cursor: pointer;
 }
 .fx-button svg { display: block; flex: none; }
-.fx-button:hover:enabled { background-color: rgba(40, 44, 60, 0.9); border-color: rgba(120, 160, 255, 0.55); }
-.fx-button:active:enabled { background-color: rgba(24, 26, 36, 0.95); }
+.fx-button:hover:enabled { background-color: #2E3A4F; border-color: rgba(120, 160, 255, 0.55); }
+.fx-button:active:enabled { background-color: #1D2534; }
 .fx-button.on { background-color: #4a6cf0; border-color: rgba(255, 255, 255, 0.35); }
-.fx-button.off { color: #6B7186; background-color: rgba(16, 18, 28, 0.55); border-color: rgba(255, 255, 255, 0.08); }
+.fx-button.off { color: #6B7186; background-color: var(--c-panel); border-color: var(--c-line); }
 
-/* Mega and Z-Move, the two powers a move can be given: two upright buttons in a column at the left of
-   the moves, one to a row, as high as the row, with the mark of the power in them and no word (they were
-   tick boxes, then a worded button each on a row of their own).  The marks are the assets'
-   (resource/assets/powers/mega.png, z.png), nothing drawn on the page; where the assets have no such
-   file, a button says its name (.no-mark).  Grey where they cannot be used now, blue where they can, gold
-   while one is pressed: the move that is clicked then is given that power, and the press is given up
-   again with it.  A press on the other takes this one back.  The page says which with .on (pressed),
-   disabled (grey) and neither (blue); the name and the state are in the tooltip.
-   The stone the Pokémon on the field holds is the mark where the assets have a picture of it
-   (resource/assets/powers/mega/ and powers/z/, battle.js _power_stone): the button has .stone then, and
-   its picture is drawn in a square box as wide as the button's inside (48 x 48, the same on both buttons),
-   fitted into it keeping its proportions -- a Mega Stone is a round orb, a Z-Crystal a small figure with
-   air round it, and in the marks' boxes they were too small to tell apart; the mark itself fills the box
-   the rules below give it.  (main/client_ui.py _STONE_BOX is the desktop's.) */
+/* ---- the moves and the team -------------------------------------------------------------- */
+/* Two titles (ui/format.py LABELS, written by battle.js) over a grid of twelve: a move card takes six, a
+   team card two; the moves are #controls and the team #team (on a desk the team's row is as wide as the window,
+   over both columns; the moves stay in the field's column).  A desk's screen that is not high has less in it
+   (the rule for a short desk, below). */
+#controls, #team {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px 10px;
+  min-width: 0;
+}
+#controls { container-type: inline-size; }      /* what follows is asked of the column's own width, not the screen's */
+/* a desk whose column is narrow (1024 wide and the like: the field's column is 580 there) */
+@container (max-width: 640px) {
+  /* the four cards in a row are narrow here: the category and the PP, without the type (the strip's colour is
+     it) and without the word PP.  The column of a phone is this narrow too, and its layouts say what its cards
+     show further down */
+  [data-layout="desktop"] .m-sub[data-type]::before { content: none; }
+  [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) ' · '; }
+  [data-layout="desktop"] .m-pp::after { content: none; }
+}
+.panel-head {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 8px;
+  height: 22px;
+  color: var(--c-ink); font-size: var(--pt-10); font-weight: 600; white-space: nowrap;
+}
+.ph-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+/* A move card (QPushButton, _qss_move_idle / _qss_move_typed / _qss_move_chosen): a dark card with a strip of
+   the move's type down its left edge (--rgb is the type's colour "r,g,b", lib/const.py Color; --fg the text
+   colour that reads on it) and a little of that colour in its ground (ui/format.py TYPE_TINT; the user's trial of
+   2026-12-12: four cards on one ground could not be told apart), its name and under that its second line.  A card
+   with no move, or one that cannot be clicked, is dimmed and still reads.  The one that was clicked is framed in
+   its type's colour (.chosen).  The second line is .m-sub and the name .m-name; between them the line break the
+   text of the button has (battle.js _set_move_text).  The second line is the move's type, its category and its
+   PP (the design of 2026-12-12): the text of the button has the PP only, as the client's does, and the type and
+   the category come before it from data-type and data-cat of .m-sub (battle.js writes them from the view model);
+   a narrow card has the category only (data-short: the type is told by the card's colour), the narrowest the PP
+   alone. */
+.move {
+  position: relative;
+  grid-column: span 6;
+  min-width: 0; min-height: 66px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+  padding: 8px 12px 8px 16px;
+  text-align: left; white-space: normal; overflow-wrap: break-word;
+  color: var(--c-ink);
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line); border-left: 4px solid var(--c-line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.move.idle { color: rgba(226, 232, 240, 0.3); background-color: var(--c-panel); cursor: default; }
+/* the type's colour over whatever ground the card's state gives it (the client's MoveCard paints the same share) */
+.move.typed { border-left-color: rgba(var(--rgb), 1); background-image: linear-gradient(rgba(var(--rgb), 0.10), rgba(var(--rgb), 0.10)); }
+.move.typed:hover:enabled { background-color: #2B374B; border-color: rgba(120, 160, 255, 0.55); border-left-color: rgba(var(--rgb), 1); }
+.move.typed:active:enabled { background-color: #1F2836; }
+.move.typed:disabled { color: rgba(226, 232, 240, 0.55); background-color: var(--c-panel); background-image: linear-gradient(rgba(var(--rgb), 0.05), rgba(var(--rgb), 0.05)); border-color: var(--c-line); border-left-color: rgba(var(--rgb), 0.55); }
+.move.chosen { border: 2px solid rgba(var(--rgb), 1); border-left-width: 4px; padding-left: 15px; background-color: #2B374B; background-image: linear-gradient(rgba(var(--rgb), 0.16), rgba(var(--rgb), 0.16)); }
+.move.chosen:disabled { color: var(--c-ink); }
+.move.bold .m-name, .move.chosen .m-name { font-weight: 700; }
+.m-name { max-width: 100%; font-size: var(--pt-11); line-height: 1.2; font-weight: 600; }
+/* The second line is a row of three pieces round the PP (the text of the button, in .m-pp): before it the move's
+   type -- named in the colour of ui/format.py type_ink, --rgb-ink (battle.js _style_move) -- and its category,
+   after it the word PP.  They are placed by order, so that what is not in the text of the button can stand before
+   what is; what does not fit is cut at the edge of the card. */
+.m-sub {
+  max-width: 100%; min-width: 0;
+  display: flex; align-items: baseline;
+  overflow: hidden; font-size: var(--pt-9); line-height: 1.3; color: var(--c-muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.m-sub::before, .m-sub::after, .m-pp { flex: none; }
+.m-sub[data-type]::before { content: attr(data-type) ' · '; order: 1; color: rgb(var(--rgb-ink)); font-weight: 600; }
+.m-sub[data-cat]::after { content: attr(data-cat) ' · '; order: 2; }
+.m-pp { order: 3; }
+.m-pp::after { content: ' PP'; }
+.move.idle .m-sub, .move.typed:disabled .m-sub { color: rgba(155, 169, 189, 0.7); }
+.move.typed:disabled .m-sub::before { color: rgba(var(--rgb-ink), 0.6); }
+
+/* Mega and Z-Move, the two powers a move can be given: two small switches at the right of the moves' title,
+   on show only where the one on the field can take the power (view.masks.mega, view.masks.z; battle.js
+   _sync_powers), and grey while it cannot be used now.  One press chooses the power the move clicked next is
+   given; blue where it can, gold (.on) while one is pressed.  The mark in each is the picture of the stone the
+   Pokémon on the field holds where the assets carry one (resource/assets/powers/mega/, powers/z/, battle.js
+   _power_stone), else the assets' powers/mega.png and z.png; where the assets have neither, the switch says
+   the power's name (.no-mark).  The name and the state are in the tooltip. */
 .power {
-  width: 52px; height: 114px;
-  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; height: 26px; min-width: 26px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 0 9px 0 5px;
   background-color: #4a6cf0;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 10px;
+  border-radius: 13px;
+  cursor: pointer;
 }
-.power.no-mark { color: #E6EBF4; font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center; padding: 0 3px; }
+.power .pw-word { color: #E6EBF4; font-family: var(--ui); font-size: var(--pt-8); font-weight: 600; line-height: 1; white-space: nowrap; }
+.power.no-mark { color: #E6EBF4; font-size: var(--pt-8); font-weight: 600; line-height: 1.25; padding: 0 8px; }
 .power.no-mark:disabled { color: rgba(230, 235, 244, 0.45); }
-.power img { display: block; flex: none; }
-#mega { left: 10px; top: 394px; }
-#z_move { left: 10px; top: 518px; }
-#mega img { width: 38px; height: 38px; }
-#z_move img { width: 40px; height: 50px; }       /* the crystal is 320 x 403 */
-#mega.stone img, #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }   /* a stone's picture */
+.power img { display: block; flex: none; width: 18px; height: 18px; object-fit: contain; }
 .power:hover:enabled { background-color: #5a7aff; border-color: rgba(255, 255, 255, 0.4); }
 .power:active:enabled { background-color: #3558d6; }
 .power.on { background-color: #e2b53b; border-color: rgba(255, 238, 190, 0.9); }
 .power.on:hover:enabled { background-color: #ecc257; }
-.power:disabled { background-color: rgba(34, 36, 46, 0.8); border-color: rgba(255, 255, 255, 0.08); }
+.power:disabled { background-color: rgba(37, 47, 64, 0.9); border-color: var(--c-line); cursor: default; }
 .power:disabled img { opacity: 0.45; filter: saturate(0.3); }   /* grey, as the ground is */
 
-/* the switch slots: _qss_switch_slot().  The icon is drawn at its own size (Qt never blows
-   an icon up to iconSize), the two lines of text follow 4px after it.  Six in the row from the
-   moves' left edge (70) to 1120, 157 wide as they were -- not made wider to fill it (the user's
-   word of 2026-12-07) -- and so 21.6 apart; at their left, in the column of the powers, the label
-   #switch_label with the figure of a switch says what the row is. */
+/* A team card (QPushButton, _qss_switch_slot): the icon at its left (drawn at its own size) and the two lines
+   of text after it -- the name and the HP; a name that does not fit is elided (battle.js _set_switch_slot_text;
+   the tooltip has the whole of it).  The one on the field has the accent's edge (.active) and cannot be clicked;
+   one that fainted is greyed (.faint) -- not the one on the field, which reads as the others (it used to grey
+   with it); the others are dimmed only while nothing is asked.  The HP's colour the page keeps as the button's
+   own colour (battle.js _style_slot), for the tool of the dumps and for the card's bar, which is currentColor;
+   the text reads in the window's (it used to read in the HP's colour, a dark green that was hard to read: the
+   design of 2026-12-12).
+   Three things more are on the card (battle.js _slot_card): its HP bar, a line along the bottom edge as wide as
+   the HP is full (.bar); its status condition as a coloured tag (.tag, the colours of the badges of a Pokémon on
+   the field: BRN, PAR, PSN, TOX, SLP, FRZ) set on the card's top right corner, half over its edge -- a card is
+   narrow, and the name needs its whole width (a tag in the corner took a third of it); and where the one on the
+   field cannot be switched out while a move is asked for, a lock at the bottom right whose hover text says why
+   (.lock). */
 .slot {
-  top: 644px; width: 157px; height: 62px;
-  display: flex; align-items: center;
+  position: relative;
+  grid-column: span 2;
+  min-width: 0; min-height: 58px;
+  display: flex; align-items: center; gap: 8px;
   text-align: left;
-  font-family: var(--mono);
-  font-size: var(--pt-10);
-  background-color: rgba(40, 43, 56, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 10px;
-  padding: 7px 10px 7px 14px;
+  color: var(--c-ink);
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line); border-radius: 10px;
+  padding: 6px 8px 10px;
+  cursor: pointer;
 }
-.slot .icon { flex: none; margin-right: 4px; }
-.slot .icon img { display: block; max-width: 38px; max-height: 38px; }
-.slot:disabled .icon img { filter: grayscale(1); }   /* QIcon's Disabled mode */
-.slot .txt { white-space: pre; }
-.slot:hover:enabled { background-color: rgba(52, 56, 72, 0.98); border-color: rgba(120, 160, 255, 0.35); }
-.slot:disabled { background-color: rgba(34, 36, 46, 0.92); color: rgba(180, 186, 202, 0.45) !important; border-color: rgba(255, 255, 255, 0.05); }
+.slot .icon { flex: none; }
+.slot .icon img { display: block; width: 34px; height: 34px; object-fit: contain; }
+.slot .txt { min-width: 0; color: var(--c-ink); font-family: var(--ui); font-size: var(--pt-9); line-height: 1.3; white-space: pre; overflow: hidden; }
+.slot .txt * { color: inherit; }
+.slot .bar { position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.07); overflow: hidden; pointer-events: none; }
+.slot .bar i { display: block; width: 0; height: 100%; border-radius: 2px; background-color: currentColor; }
+.slot .tag {
+  position: absolute; right: 5px; top: -8px; padding: 0 5px; border-radius: 4px; pointer-events: none; z-index: 1;
+  box-shadow: 0 0 0 2px var(--c-bg);               /* set off from what is under it: the card's edge and the gap */
+  font-family: var(--ui); font-size: 10px; font-weight: 700; line-height: 15px; letter-spacing: 0.02em;
+  background-color: #2E3A4F; color: var(--c-ink);
+}
+.slot .tag[data-status="brn"] { background-color: #ff8a5c; color: #2a1200; }
+.slot .tag[data-status="par"] { background-color: #ffe066; color: #2a2000; }
+.slot .tag[data-status="psn"] { background-color: #c88cff; color: #1d0a33; }
+.slot .tag[data-status="tox"] { background-color: #9a5cff; color: #f7f2ff; }
+.slot .tag[data-status="slp"] { background-color: #aab2c8; color: #141824; }
+.slot .tag[data-status="frz"] { background-color: #8fe3ff; color: #03222e; }
+.slot .lock { position: absolute; right: 8px; bottom: 10px; width: 9px; height: 7px; border-radius: 1.5px; background-color: var(--c-muted); }
+.slot .lock::before { content: ''; position: absolute; left: 1.5px; top: -4px; width: 6px; height: 6px; box-sizing: border-box; border: 1.5px solid var(--c-muted); border-bottom: 0; border-radius: 4px 4px 0 0; }
+.slot:hover:enabled { background-color: #2E3A4F; border-color: rgba(120, 160, 255, 0.5); }
+.slot:active:enabled { background-color: #1F2836; }
+.slot:disabled { cursor: default; }
+.slot.active { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
+.slot.active::after {                      /* the mark of the one on the field: the accent's edge is thick at its left */
+  content: ''; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0;
+  background-color: var(--c-accent);
+}
+.slot.faint { opacity: 0.5; filter: saturate(0.2); }
+.slot.faint .icon img { filter: grayscale(1); }   /* QIcon's Disabled mode */
 .slot.bold .txt { font-weight: 700; }
-#pkm_switch_0 { left: 70px; }
-#pkm_switch_1 { left: 248.6px; }
-#pkm_switch_2 { left: 427.2px; }
-#pkm_switch_3 { left: 605.8px; }
-#pkm_switch_4 { left: 784.4px; }
-#pkm_switch_5 { left: 963px; }
-/* the label of the row: as high as a slot and as wide as a power (52 x 62 at 10, 644), a Poké Ball 32px in it;
-   no box of its own -- no edge, no ground (the user's word of 2026-12-07) -- and nothing to press */
+/* the figure before the team's title: a Poké Ball 14px (setup.js icon `pokeball`), as wide as a power's mark;
+   no box of its own, and nothing to press -- its tooltip names the row */
 .slot-label {
-  left: 10px; top: 644px; width: 52px; height: 62px;
-  display: flex; align-items: center; justify-content: center;
-  color: #8B91A7;
+  position: static; flex: none;
+  width: 20px; height: 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--c-muted);
 }
 .slot-label svg { display: block; }
 
+/* ---- the states of the field ------------------------------------------------------------ */
+/* QFrame#CondPanel and its three groups (_make_cond_row): field-wide effects, this side's own, the other
+   side's -- tokens as coloured rich text (ui/format.py), each group named.  A group that has nothing is not on
+   show, and the strip takes no room where none has (battle.js _sync_cond: .empty).  Under the field, in the
+   room it leaves. */
+.cond-panel {
+  flex: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px;
+  min-height: 24px; padding: 2px 10px;
+  background-color: var(--c-panel); border-radius: 8px;
+  cursor: default;
+}
+.cond-panel.empty { display: none; }
+.cond-group { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.cond-group.empty { display: none; }
+.cond-caption { color: var(--c-muted); font-family: var(--ui); font-size: var(--pt-8); font-weight: 700; }
+.cond-value { min-width: 0; color: var(--c-ink); font-family: var(--ui); font-size: var(--pt-9); white-space: nowrap; overflow: hidden; }
+.cond-value span { font-weight: 600; }
+
+/* ---- the battle log: a QTextEdit whose blocks are the paragraphs -------------------------- */
+/* Every line the seat is told, by rounds (the dividers are battle.js _append_battle_log_line).  On a desk it is
+   the column at the right; on a phone it is a sheet over the page, shut until the last lines of it are opened
+   (battle.js log_open).  The words are the window's own font: the log is to be read, not debugged (2026-12-12;
+   it was set in the monospaced one). */
+.battle-log {
+  position: static;
+  display: flex; flex-direction: column;
+  min-height: 0;
+  background-color: var(--c-panel);
+  border: 1px solid var(--c-line); border-radius: 10px;
+}
+/* The pill at the foot of the log while its reader is back in the history (battle.js _log_follow; the desktop
+   window's LogNew): how many lines are new, and the way to the latest.  A desk's: on a phone the last lines are
+   always on show (the live log) and the whole log is a sheet that is shut. */
+[data-layout="desktop"] .battle-log { position: relative; }
+.log-new {
+  position: absolute; z-index: 5; left: 50%; bottom: 12px; transform: translateX(-50%);
+  height: 28px; padding: 0 14px; border-radius: 14px;
+  color: var(--c-ink); font-family: var(--ui); font-size: var(--pt-9); font-weight: 600; white-space: nowrap;
+  background-color: #4a6cf0; border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.log-new:hover { background-color: #5a7aff; }
+[data-layout="tall"] .log-new, [data-layout="wide"] .log-new { display: none; }
+.log-head {
+  position: relative;
+  flex: none;
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--c-line);
+  font-size: var(--pt-10); font-weight: 600;
+}
+.log-round { color: var(--c-accent); font-weight: 600; }
+.log-round:empty { display: none; }
+.log-close { display: none; margin-left: auto; }   /* a phone's: the layouts at the end show it */
+.log-grip { display: none; }                       /* the handle of the log on a phone: the layouts at the end place it */
+/* On a phone the log's button says what it does -- the window's word for closing (ui/format.py LABELS) and the
+   figure -- and is as large as a finger; the head it stands in is 44 high, with the grip on it, and is what a
+   finger draws to shut the log (battle.js _log_gesture: a drag is not to be taken for a scroll).  The figure
+   alone, 14 px and grey, was not found on a phone (the user's trial of 2026-12-12). */
+[data-layout="tall"] .log-close, [data-layout="wide"] .log-close {
+  display: inline-flex; align-items: center; gap: 5px;
+  width: auto; height: 44px; padding: 0 10px 0 8px; margin: 0 -4px 0 auto;
+  color: var(--c-accent);
+  font-size: var(--pt-9); font-weight: 600;
+}
+[data-layout="tall"] .log-head, [data-layout="wide"] .log-head { height: 44px; padding-top: 6px; touch-action: none; }
+[data-layout="tall"] .log-grip, [data-layout="wide"] .log-grip {
+  display: block; position: absolute; pointer-events: none;
+  background-color: rgba(155, 169, 189, 0.55); border-radius: 2px;
+}
+[data-layout="tall"] .log-grip { left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; }
+[data-layout="wide"] .log-grip { left: 5px; top: 50%; width: 4px; height: 36px; margin-top: -18px; }
+.log-view {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  color: var(--c-log);
+  font-family: var(--ui);
+  font-size: var(--pt-9);
+  line-height: 1.55;
+  overscroll-behavior: contain;
+}
+.log-view p { margin: 0; white-space: pre-wrap; }
+/* an empty paragraph is a blank line in a QTextDocument, where in HTML it has no height */
+.log-view p:empty::before { content: '\200B'; }
+.log-view .divider { color: rgb(80, 84, 102); }
+.log-view .bold { color: var(--c-ink); font-weight: 700; }
+.log-view::selection { background: #3d4f7a; }
+
+/* the lobby's own fullscreen button is not on show over a battle's page: the window's toolbar has one there */
+#lobby[data-page="battle"] .lb-fs { display: none; }
+
+/* the last lines of the log, on a phone: as many of those the seat was told last as the box has room for (battle.js
+   _live_show keeps thirty and scrolls to them), and the way to the whole of it (.ll-more).  Where the box stands
+   and how tall it is, the layouts at the end say */
+.live-log {
+  flex: none;
+  flex-direction: column; gap: 2px;
+  min-height: 0;
+  padding: 6px 10px 7px;
+  background-color: var(--c-panel); border-radius: 10px;
+}
+.ll-head { flex: none; display: flex; align-items: center; gap: 8px; height: 20px; font-size: var(--pt-9); font-weight: 600; }
+.ll-round { color: var(--c-accent); }
+.ll-round:empty { display: none; }
+.ll-more {
+  margin: -6px -6px -6px auto; padding: 6px;       /* its figure is small; what a finger may press is not */
+  color: var(--c-accent); font-size: var(--pt-8); font-weight: 600;
+  cursor: pointer;
+}
+.ll-more:hover { color: #7FA0FF; }
+.ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.ll-lines::-webkit-scrollbar { display: none; }
+.ll-lines p {
+  margin: 0;
+  color: var(--c-log); font-size: var(--pt-9); line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer;                     /* a press opens the whole log */
+}
+.ll-lines p:last-child { color: var(--c-ink); }
+.ll-lines p:only-child { color: var(--c-ink); }
+
 /* ============================================================================================
-   A phone.  The client's window is one fixed 1130 x 720: on a screen that has room for a desk's
-   window (app.js fit(): 960 x 560 at least) that is what is shown, scaled down where the page of
-   the lobby that holds it is smaller than that.  Smaller, the same widgets are laid out another
-   way, and nothing else changes: the window is still ClientUI and is handed the same messages.
-   Which layout is on, <html data-layout="..."> says (fit() writes it, so the two cannot disagree):
+   The layouts.  Which is on, <html data-layout> says (fit() writes it, so the style sheet and the windows
+   cannot disagree):
 
-     "tall"  the screen is taller than it is wide: one column.  The round and what to do, the
-             field with a team's thumbnails down either edge (as on a desk), the moves with Mega
-             and Z-Move, the six to switch to in three columns of two, the buttons, the log with
-             the conditions under it.  What does not fit is scrolled (the log is the last).
-     "wide"  a phone on its side: the field on the left, the buttons, the moves, the team and the
-             log on the right.
+     "desktop"  a screen with room for the field, the moves and the team under it and the log beside them:
+                the rules above.
+     "tall"     a phone held upright: one column that scrolls only where the screen is very small.  The
+                toolbar in two lines, the field with its widgets as blocks (the plates are read at their own
+                size there, not scaled down), the states, the last lines of the log, the moves, the team.
+     "wide"     a phone on its side: one screen, no scrolling -- the field at the left, the last lines of the
+                log over the moves at the right, the team in a row under both; the field scaled as on a desk.
 
-   Sizes here are whole pixels for a finger and a phone's screen, not Qt's points.  A rule with
-   #window in it outranks the rules above, which place the same widgets by id.
+   Sizes on a phone are whole pixels for a finger, not Qt's points.  A rule with [data-layout] outranks the
+   rules above, which place the same widgets.
    ============================================================================================ */
 
-/* ---- both layouts: the layers become blocks, their widgets flow ------------------------ */
-
-[data-layout="tall"] #window .region, [data-layout="tall"] #window .pkm-info, [data-layout="tall"] #window .hp-group,
-[data-layout="wide"] #window .region, [data-layout="wide"] #window .pkm-info, [data-layout="wide"] #window .hp-group {
-  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
-}
-[data-layout="tall"] #window .region > *, [data-layout="tall"] #window .pkm-info > *, [data-layout="tall"] #window .hp-group > *,
-[data-layout="wide"] #window .region > *, [data-layout="wide"] #window .pkm-info > *, [data-layout="wide"] #window .hp-group > * {
-  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
-}
-/* not the fixed 1130 x 720 any more: as wide as the page of the lobby that holds it (up to the
-   layout's most), as tall as that page less the strip of the tabs where it is on show, and scrolled
-   inside where its content is taller.  The page (#stage) fills what the lobby leaves (lobby.css, the
-   rules for data-page="battle"). */
-[data-layout="tall"] #stage, [data-layout="wide"] #stage {
-  flex: 1 1 auto; min-height: 0;
-  display: flex; flex-direction: column;
-}
-[data-layout="tall"] #battle_host, [data-layout="wide"] #battle_host {
-  flex-direction: column; align-items: stretch; justify-content: flex-start;
-}
-[data-layout="tall"] #window, [data-layout="wide"] #window {
-  box-sizing: border-box; width: 100%; height: auto; align-self: stretch; flex: 1 1 auto; min-height: 0;
-  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-}
-[data-layout="tall"] #window .region, [data-layout="wide"] #window .region { display: flex; flex-direction: column; gap: 6px; }
-[data-layout="tall"] #window .action, [data-layout="wide"] #window .action {
-  flex: 1 1 0; min-width: 0; width: auto; font-size: 13px; padding: 2px 4px;
-}
-/* the menu of the battle is a row of buttons here (above): there is no room outside the window on a
-   phone, so the panel is no box of its own */
-[data-layout="tall"] #window .menu-panel, [data-layout="wide"] #window .menu-panel { display: contents; }
-[data-layout="tall"] #window .battle-log, [data-layout="wide"] #window .battle-log,
-[data-layout="tall"] #window .cond-panel, [data-layout="wide"] #window .cond-panel { width: auto; }
-[data-layout="tall"] #window .cond-value, [data-layout="wide"] #window .cond-value { width: auto; }
-
-/* the field: the round and what to do on top; a team's six thumbnails down either edge; between
-   them the other side's name, badges and HP, then its sprite, and below that one's own */
-[data-layout="tall"] #window #field, [data-layout="wide"] #window #field {
-  display: grid; gap: 0 2px; overflow: hidden; border-radius: 12px; flex: none;
-  grid-template-columns: 28px minmax(150px, auto) minmax(0, 1fr) 28px;
-}
-[data-layout="tall"] #window #bg, [data-layout="wide"] #window #bg { grid-area: 2 / 1 / 8 / 5; border-radius: 0; }
-[data-layout="tall"] #window #bg img, [data-layout="wide"] #window #bg img { left: 0; top: 0; width: 100%; height: 100%; }
-[data-layout="tall"] #window .side-vignette, [data-layout="wide"] #window .side-vignette { height: auto; }
-[data-layout="tall"] #window #left_margin, [data-layout="wide"] #window #left_margin { grid-area: 2 / 1 / 8 / 2; }
-[data-layout="tall"] #window #right_margin, [data-layout="wide"] #window #right_margin { grid-area: 2 / 4 / 8 / 5; }
-[data-layout="tall"] #window .round-badge, [data-layout="wide"] #window .round-badge {
-  grid-area: 1 / 1 / 2 / 3; height: 30px; margin: 2px 0 0 2px; padding: 0 10px; font-size: 15px;
-  justify-content: flex-start; border-radius: 8px; align-self: start; white-space: nowrap;
-}
-[data-layout="tall"] #window .turn-prompt, [data-layout="wide"] #window .turn-prompt {
-  grid-area: 1 / 3 / 2 / 5; height: 30px; margin: 2px 2px 0 0; padding: 0 6px; border-radius: 8px; align-self: start;
-}
-[data-layout="tall"] #window #foeInfo, [data-layout="wide"] #window #foeInfo { grid-area: 2 / 2 / 5 / 3; }
-[data-layout="tall"] #window #foePivot, [data-layout="wide"] #window #foePivot { grid-area: 2 / 3 / 5 / 4; }
-[data-layout="tall"] #window #myInfo, [data-layout="wide"] #window #myInfo { grid-area: 5 / 2 / 8 / 3; }
-[data-layout="tall"] #window #myPivot, [data-layout="wide"] #window #myPivot { grid-area: 5 / 3 / 8 / 4; }
-[data-layout="tall"] #window .pkm-info, [data-layout="wide"] #window .pkm-info {
-  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0;
-}
-[data-layout="tall"] #window .pivot, [data-layout="wide"] #window .pivot { min-width: 0; justify-content: center; }
-[data-layout="tall"] #window .pivot img, [data-layout="wide"] #window .pivot img { max-width: 100%; max-height: 100%; }
-[data-layout="tall"] #window [id^="mypkm_mini"], [data-layout="wide"] #window [id^="mypkm_mini"] { grid-column: 1; }
-[data-layout="tall"] #window [id^="foepkm_mini"], [data-layout="wide"] #window [id^="foepkm_mini"] { grid-column: 4; }
-[data-layout="tall"] #window [id$="mini_0"], [data-layout="wide"] #window [id$="mini_0"] { grid-row: 2; }
-[data-layout="tall"] #window [id$="mini_1"], [data-layout="wide"] #window [id$="mini_1"] { grid-row: 3; }
-[data-layout="tall"] #window [id$="mini_2"], [data-layout="wide"] #window [id$="mini_2"] { grid-row: 4; }
-[data-layout="tall"] #window [id$="mini_3"], [data-layout="wide"] #window [id$="mini_3"] { grid-row: 5; }
-[data-layout="tall"] #window [id$="mini_4"], [data-layout="wide"] #window [id$="mini_4"] { grid-row: 6; }
-[data-layout="tall"] #window [id$="mini_5"], [data-layout="wide"] #window [id$="mini_5"] { grid-row: 7; }
-[data-layout="tall"] #window .pkm-thumb, [data-layout="wide"] #window .pkm-thumb {
-  width: 26px; height: 26px; border-radius: 6px; align-self: center; justify-self: center;
-}
-[data-layout="tall"] #window .pkm-thumb canvas, [data-layout="wide"] #window .pkm-thumb canvas { width: 24px; height: 24px; }
-[data-layout="tall"] #window .pkm-badges, [data-layout="wide"] #window .pkm-badges {
-  order: 0; height: auto; min-height: 17px; max-width: 100%; font-size: 11px; line-height: 17px; border-radius: 8px;
-}
-[data-layout="tall"] #window .field-caption, [data-layout="wide"] #window .field-caption {
-  order: 1; max-width: 100%; height: 18px; font-size: 12px;
-}
-[data-layout="tall"] #window .hp-group, [data-layout="wide"] #window .hp-group { order: 2; display: flex; align-items: center; width: 100%; height: 16px; }
-[data-layout="tall"] #window .hp-track, [data-layout="wide"] #window .hp-track { flex: 1 1 auto; height: 16px; }
-[data-layout="tall"] #window .hp-bar, [data-layout="wide"] #window .hp-bar { position: absolute; left: 0; top: 0; height: 15px; }
-[data-layout="tall"] #window .hp-pct, [data-layout="wide"] #window .hp-pct {
-  position: absolute; left: 0; top: 0; height: 16px; font-size: 11px; line-height: 16px;
+/* ---- a desk that is not high: less in the cards, that the field keeps its room ---------------- */
+@media (max-height: 820px) {
+  #window { gap: 8px 14px; padding-bottom: 10px; }
+  .move { min-height: 58px; padding: 6px 12px 6px 16px; }
+  /* the four moves in one row: a screen this high has no room for two rows of them under the field without
+     making the field small (a 1280 x 720 desk: the field 0.75 of the client's in two rows, 0.92 in one).  A desk's
+     layout only: a phone held upright is this high too, and there the cards are two to a row */
+  [data-layout="desktop"] .move { grid-column: span 3; }
+  .slot { min-height: 50px; padding: 4px 8px; }
+  .slot .icon img { width: 30px; height: 30px; }
+  .panel-head { height: 20px; }
 }
 
-/* the moves in two columns of two, Mega and Z-Move under them (the buttons of the desk, as wide as
-   their column), the six to switch to in three columns of two (there is no title over them: the prompt
-   asks for the switch) */
-[data-layout="tall"] #window #controls, [data-layout="wide"] #window #controls {
-  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
-}
-[data-layout="tall"] #window .move, [data-layout="wide"] #window .move {
-  grid-column: span 3; min-height: 60px; padding: 8px 10px; border-radius: 10px; font-size: 14px;
-  white-space: pre-wrap; overflow-wrap: break-word; text-align: left;
-}
-[data-layout="tall"] #window .power, [data-layout="wide"] #window .power {
-  grid-column: span 3; border-radius: 9px;
-}
-[data-layout="tall"] #window .slot, [data-layout="wide"] #window .slot {
-  grid-column: span 2; min-height: 50px; padding: 5px 6px; border-radius: 9px; font-size: 12px; line-height: 16px;
-}
-[data-layout="tall"] #window .slot-label, [data-layout="wide"] #window .slot-label { display: none; }
-[data-layout="tall"] #window .slot .icon, [data-layout="wide"] #window .slot .icon { margin-right: 4px; }
-[data-layout="tall"] #window .slot .icon img, [data-layout="wide"] #window .slot .icon img { max-width: 30px; max-height: 30px; }
-
-[data-layout="tall"] #window .battle-log, [data-layout="wide"] #window .battle-log {
-  width: auto; height: auto; padding: 6px 8px; border-radius: 9px; font-size: 12px;
-}
-[data-layout="tall"] #window .cond-panel > *, [data-layout="wide"] #window .cond-panel > * {
-  position: relative; top: auto; left: auto; width: auto; height: 21px; line-height: 21px;
-}
-[data-layout="tall"] #window .cond-caption, [data-layout="wide"] #window .cond-caption { padding-left: 8px; font-size: 11px; }
-[data-layout="tall"] #window .cond-value, [data-layout="wide"] #window .cond-value { font-size: 12px; }
-
-/* ---- tall: one column ------------------------------------------------------------------- */
+/* ============================================================================================
+   A phone held upright ("tall")
+   ============================================================================================ */
 
 [data-layout="tall"] #window {
-  max-width: 760px; display: flex; flex-direction: column; gap: 6px;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+  display: flex; flex-direction: column; gap: 6px;
+  width: 100%; max-width: 760px; margin: 0 auto;
+  padding: calc(4px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
           calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
-[data-layout="tall"] #window #field { order: 1; grid-template-rows: 30px repeat(6, minmax(28px, auto)); }
+[data-layout="tall"] #battle_bar { order: 1; }
+[data-layout="tall"] #field_box { order: 2; flex: none; }
+/* the last lines of the log take the room that is left under the team (flex: 1; two lines at the least), so
+   that nothing of the screen is blank where the cards end (the user's trial of 2026-12-12) */
+[data-layout="tall"] #live_log { order: 3; display: flex; flex: 1 1 auto; min-height: 66px; }
+[data-layout="tall"] #controls { order: 4; flex: none; }
+[data-layout="tall"] #team { order: 5; flex: none; }
+
+/* the toolbar in two lines: the way back, the mode and the buttons; the round and what is asked over the
+   width of the second.  Once the battle is over its Rematch and Replay take a third */
+[data-layout="tall"] .battle-bar {
+  display: grid; flex: none;             /* never squeezed by a window taller than the screen (it shrank to 36) */
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: 34px auto;
+  gap: 4px 6px;
+}
+[data-layout="tall"] #battle_back { display: inline-flex; grid-column: 1; grid-row: 1; width: 34px; height: 34px; margin-left: -4px; }
+[data-layout="tall"] .bb-mode { grid-column: 2; grid-row: 1; align-self: center; }
+[data-layout="tall"] .bb-tools { grid-column: 3; grid-row: 1; align-self: center; }
+[data-layout="tall"] .round-badge { grid-column: 1; grid-row: 2; height: 28px; border-radius: 8px; justify-self: start; }
+[data-layout="tall"] .turn-prompt { grid-column: 2 / 4; grid-row: 2; height: 28px; max-width: none; }
+[data-layout="tall"] #window.over #battle_menu, [data-layout="tall"] #window.replay-only #battle_menu,
+[data-layout="tall"] #window.replaying #battle_menu {
+  grid-column: 1 / 4; grid-row: 3; flex-wrap: wrap;
+}
+[data-layout="tall"] #window.over #battle_menu .action, [data-layout="tall"] #window.replay-only #battle_menu .action,
+[data-layout="tall"] #window.replaying #battle_menu .action { flex: 1 1 content; height: 36px; }
+[data-layout="tall"] .menu-pop { right: 0; left: auto; }
+/* under 350 wide the four buttons and the figure of the menu stand over the edge with the mode said (a 320): it is
+   not said there; the round and what is asked take the second line whole */
+@media (max-width: 350px) {
+  [data-layout="tall"] .bb-mode { display: none; }
+}
+[data-layout="tall"] .fx-button { width: 30px; height: 30px; }
+[data-layout="tall"] .bb-more { width: 30px; height: 30px; }
+
+/* the field: a team's six thumbnails down either edge; between them the other side's name, badges and HP,
+   then its sprite, and below that one's own.  The backdrop is cropped to the room (cover), never stretched. */
+[data-layout="tall"] .field-room { flex: none; overflow: hidden; border-radius: 12px; }
+[data-layout="tall"] #field {
+  position: relative; left: auto; top: auto; transform: none;
+  width: auto; height: auto;
+  display: grid; gap: 0 2px; overflow: hidden; border-radius: 0;
+  grid-template-columns: 28px minmax(150px, auto) minmax(0, 1fr) 28px;
+  grid-template-rows: repeat(6, minmax(30px, auto));
+}
+[data-layout="tall"] #field > *, [data-layout="tall"] #window .pkm-info > *, [data-layout="tall"] #window .hp-group > * {
+  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
+}
+[data-layout="tall"] #window .pkm-info, [data-layout="tall"] #window .hp-group {
+  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;
+}
+[data-layout="tall"] #bg { grid-area: 1 / 1 / 7 / 5; border-radius: 0; }
+[data-layout="tall"] #bg img { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-layout="tall"] .side-vignette { height: auto; }
+[data-layout="tall"] #left_margin { grid-area: 1 / 1 / 7 / 2; }
+[data-layout="tall"] #right_margin { grid-area: 1 / 4 / 7 / 5; }
+[data-layout="tall"] #foeInfo { grid-area: 1 / 2 / 4 / 3; }
+[data-layout="tall"] #foePivot { grid-area: 1 / 3 / 4 / 4; }
+[data-layout="tall"] #myInfo { grid-area: 4 / 2 / 7 / 3; }
+[data-layout="tall"] #myPivot { grid-area: 4 / 3 / 7 / 4; }
+[data-layout="tall"] #window .pkm-info { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+[data-layout="tall"] #window .pivot { min-width: 0; justify-content: center; }
+[data-layout="tall"] #window .pivot img { max-width: 100%; max-height: 100%; }
+[data-layout="tall"] #window [id^="mypkm_mini"] { grid-column: 1; }
+[data-layout="tall"] #window [id^="foepkm_mini"] { grid-column: 4; }
+[data-layout="tall"] #window [id$="mini_0"] { grid-row: 1; }
+[data-layout="tall"] #window [id$="mini_1"] { grid-row: 2; }
+[data-layout="tall"] #window [id$="mini_2"] { grid-row: 3; }
+[data-layout="tall"] #window [id$="mini_3"] { grid-row: 4; }
+[data-layout="tall"] #window [id$="mini_4"] { grid-row: 5; }
+[data-layout="tall"] #window [id$="mini_5"] { grid-row: 6; }
+[data-layout="tall"] #window .pkm-thumb { width: 26px; height: 26px; border-radius: 6px; align-self: center; justify-self: center; }
+[data-layout="tall"] #window .pkm-thumb canvas { width: 24px; height: 24px; }
+[data-layout="tall"] #window .pkm-badges { order: 0; height: auto; min-height: 17px; max-width: 100%; font-size: 11px; line-height: 17px; border-radius: 8px; }
+[data-layout="tall"] #window .field-caption { order: 1; max-width: 100%; height: 18px; font-size: 12px; }
+[data-layout="tall"] #window .hp-group { order: 2; position: relative; display: block; width: 100%; height: 16px; }
+[data-layout="tall"] #window .hp-track { width: 100%; height: 16px; }
+[data-layout="tall"] #window .hp-bar { position: absolute; left: 2px; top: 2px; height: 12px; margin: 0; }
+[data-layout="tall"] #window .hp-pct { position: absolute; left: 0; top: 0; width: 100%; height: 16px; padding-right: 4px; font-size: 11px; line-height: 16px; }
 [data-layout="tall"] #window .pivot img { max-height: 104px; }
-[data-layout="tall"] #window #controls { order: 3; flex: none; }
-[data-layout="tall"] #window .power { min-height: 40px; }
-[data-layout="tall"] #window #actions { order: 4; flex-direction: row; flex: none; }
-[data-layout="tall"] #window .action { height: 40px; }
-/* the log takes what is left, and is scrolled to when that is little: the conditions (three
-   lines) keep their height, the log gives way, down to 64px; under that the window scrolls */
-[data-layout="tall"] #window #side { order: 5; flex: 1 1 170px; min-height: 140px; }
-[data-layout="tall"] #window .battle-log { flex: 1 1 auto; min-height: 64px; }
-[data-layout="tall"] #window .cond-panel { flex: none; display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-rows: 21px; padding: 1px 4px; border-radius: 9px; }
-/* a short one (360 x 640 and the like): the sprites and the buttons a little smaller, so that
-   the moves, the team and the buttons are on the first screen and only the log is below */
+
+/* the states under the field: a strip as long as the field, its chips wrapping to another line where they do
+   not fit on one (the field's own first: the weather and the terrain are what matters most) */
+[data-layout="tall"] .field-box { gap: 6px; }
+[data-layout="tall"] .cond-panel { flex-wrap: wrap; gap: 2px 14px; padding: 3px 10px; border: 1px solid var(--c-line); }
+[data-layout="tall"] .cond-group { flex: 0 0 auto; }
+[data-layout="tall"] .cond-caption { display: none; }        /* the tokens say whose they are */
+
+/* the moves in two columns of two, the six to switch to in three of two */
+[data-layout="tall"] #controls, [data-layout="tall"] #team { gap: 6px 8px; }
+[data-layout="tall"] #window .move { min-height: 58px; padding: 6px 10px 6px 14px; border-radius: 9px; }
+[data-layout="tall"] #window .m-name { font-size: 14px; }
+[data-layout="tall"] #window .m-sub { font-size: 12px; }
+/* a card two to a row of a phone's width has the category and the PP (the type is the colour of the card and of
+   its strip) */
+[data-layout="tall"] .m-sub[data-type]::before { content: none; }
+[data-layout="tall"] #window .slot { grid-column: span 4; min-height: 52px; padding: 5px 6px; border-radius: 9px; gap: 6px; }   /* three of two */
+[data-layout="tall"] #window .slot .icon img { width: 30px; height: 30px; }
+[data-layout="tall"] #window .slot .txt { font-size: 12px; line-height: 1.25; }
+[data-layout="tall"] .panel-head { height: 24px; }
+[data-layout="tall"] .power { height: 28px; }
+
+/* the whole log: a sheet over the page from its bottom edge, shut (slid out) until the last lines of it are
+   opened; the page under it is shaded (battle.js log_open) */
+[data-layout="tall"] #log {
+  position: fixed; z-index: 60;
+  left: 0; right: 0; bottom: 0;
+  height: min(76dvh, 620px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: 14px 14px 0 0;
+  border-bottom: 0;
+  transform: translateY(103%);
+  transition: transform 0.22s ease-out;
+}
+[data-layout="tall"] #window.log-open #log { transform: none; }
+[data-layout="tall"] #window.log-open::after {
+  content: ''; position: fixed; z-index: 55; left: 0; top: 0; right: 0; bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+/* a tall one (390 x 844 and the like): room to spare under the team, and the field takes it -- the sprites stand
+   taller, and the last lines of the log are three */
+@media (min-height: 780px) {
+  [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(42px, auto)); }
+  [data-layout="tall"] #window .pivot img { max-height: 150px; }
+}
+
+/* a small one (360 x 640 and the like): the sprites, the buttons and the cards a little smaller, that the
+   moves and the team are on the first screen and little is below it */
 @media (max-height: 700px) {
-  [data-layout="tall"] #window #field { grid-template-rows: 28px repeat(6, minmax(23px, auto)); }
-  [data-layout="tall"] #window .round-badge, [data-layout="tall"] #window .turn-prompt { height: 28px; font-size: 13px; }
-  [data-layout="tall"] #window .pivot img { max-height: 70px; }
+  [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(24px, auto)); }
   [data-layout="tall"] #window .pkm-thumb { width: 22px; height: 22px; }
   [data-layout="tall"] #window .pkm-thumb canvas { width: 20px; height: 20px; }
   [data-layout="tall"] #window .pkm-badges { min-height: 15px; font-size: 10px; line-height: 15px; }
   [data-layout="tall"] #window .field-caption { height: 16px; font-size: 11px; }
-  [data-layout="tall"] #window .move { min-height: 52px; padding: 6px 10px; font-size: 13px; }
-  [data-layout="tall"] #window .power { min-height: 36px; }
-  [data-layout="tall"] #window .slot { min-height: 44px; }
+  [data-layout="tall"] #window .pivot img { max-height: 72px; }
+  [data-layout="tall"] #window .move { min-height: 50px; padding: 5px 10px 5px 14px; }
+  [data-layout="tall"] #window .m-name { font-size: 13px; }
+  [data-layout="tall"] #window .slot { min-height: 46px; }
+  [data-layout="tall"] #window .slot .icon img { width: 26px; height: 26px; }
+  [data-layout="tall"] #window .slot .txt { font-size: 11px; }
+  [data-layout="tall"] .panel-head { height: 22px; }
 }
 
-/* the three buttons of the animations (web/fx.js): a row of three figures of their own under the buttons, both
-   layouts; a finger needs more room than the desk's 22 px */
-[data-layout="tall"] #window #actions, [data-layout="wide"] #window #actions { flex-wrap: wrap; }
-[data-layout="tall"] #window .fx-toggles, [data-layout="wide"] #window .fx-toggles {
-  flex: 1 0 100%; display: flex; flex-direction: row; justify-content: center; gap: 6px;
-}
-[data-layout="tall"] #window .fx-button, [data-layout="wide"] #window .fx-button {
-  position: relative; left: auto; top: auto; flex: 0 0 auto; width: 38px; height: 38px;
-}
-[data-layout="tall"] #window .fx-button svg, [data-layout="wide"] #window .fx-button svg { width: 18px; height: 18px; }
+/* ============================================================================================
+   A phone on its side ("wide"): one screen, nothing scrolled
+   ============================================================================================ */
 
-/* ---- wide: a phone on its side ----------------------------------------------------------- */
-
+/* Four regions, as a handheld's screen has them (the user's trial of 2026-12-12: the log to read at the top
+   right, the moves for the thumb at the bottom right, the team at the bottom left under the field, and the field
+   at the top left): the field over the team in the first column, the last lines of the log over the moves in the
+   second.  The cards are as high as the style sheet says and no higher (a card squeezed to half of what its two
+   lines need cut the second one off: 800 x 360, the user's trial), so that the rows are known without measuring:
+   the moves stand in rows 3 and 4 and the team in row 4, each as high as its cards, and the field and the log
+   take all that is left -- the field every pixel above the team, the log every pixel above the moves.  Until the
+   field is fitted (battle.js _fit_field) the columns share the width 53 : 47; from then on the field's column
+   is as wide as the field is. */
 [data-layout="wide"] #window {
-  max-width: 1100px; display: grid; gap: 6px;
-  grid-template-columns: minmax(290px, 44%) minmax(0, 1fr); grid-template-rows: auto auto minmax(64px, 1fr);
-  padding: calc(6px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
-          calc(6px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+  --field-share: 0.53; --log-min: 0px;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;   /* the toolbar; the field beside the last lines of the log; the team begins under the field (the moves go on over this row); the team goes on */
+  gap: 6px 8px;
+  padding: calc(4px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
+          calc(4px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+  overflow: hidden;
 }
-[data-layout="wide"] #window #field { grid-area: 1 / 1 / 4 / 2; grid-template-rows: 30px repeat(6, minmax(34px, 1fr)); }
-[data-layout="wide"] #window .pivot img { max-height: 150px; }
-[data-layout="wide"] #window #actions { grid-area: 1 / 2 / 2 / 3; flex-direction: row; flex: none; }
-[data-layout="wide"] #window .action { height: 36px; }
-[data-layout="wide"] #window #controls { grid-area: 2 / 2 / 3 / 3; flex: none; }
-[data-layout="wide"] #window .move { min-height: 54px; padding: 6px 10px; }
-[data-layout="wide"] #window .power { min-height: 36px; }
-[data-layout="wide"] #window .slot { min-height: 46px; }
-/* the short side of a phone on its side (844 x 390 and the like): all of the right column, the
-   conditions included, on the one screen */
-@media (max-height: 420px) {
-  [data-layout="wide"] #window .action { height: 34px; }
-  [data-layout="wide"] #window .move { min-height: 50px; }
-  [data-layout="wide"] #window .power { min-height: 34px; }
-  [data-layout="wide"] #window .slot { min-height: 44px; }
+[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }   /* the field's column as wide as the field is (a desk's: the rule at the top) */
+[data-layout="wide"] #battle_bar { grid-column: 1 / 3; grid-row: 1; min-height: 34px; gap: 6px; }
+[data-layout="wide"] #battle_back { display: inline-flex; width: 30px; height: 30px; }
+[data-layout="wide"] .fx-button { width: 30px; height: 30px; }
+[data-layout="wide"] .bb-more { width: 30px; height: 30px; }
+[data-layout="wide"] .round-badge { height: 26px; }
+[data-layout="wide"] .turn-prompt { height: 28px; }
+[data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }
+[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }
+[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }
+[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }
+[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0; padding: 6px 10px 6px 14px; }
+/* the six to switch to, three over three under the field: a compact card (44 high) with its icon, its name and
+   its HP on two lines and its bar along the bottom edge; no title over them -- the height is the field's */
+[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0; padding: 3px 8px 8px; gap: 6px; }
+[data-layout="wide"] #window .slot .icon img { width: 26px; height: 26px; }
+[data-layout="wide"] #window .slot .txt { font-size: 12px; line-height: 1.2; }
+[data-layout="wide"] .panel-head { height: 22px; }
+[data-layout="wide"] #team .panel-head { display: none; }
+/* two to a row of less than half a phone's width: the category and the PP (the type is the colour of the card) */
+[data-layout="wide"] .m-sub[data-type]::before { content: none; }
+
+/* the states of the field lie over the top left of the field, where the round badge used to stand: nothing
+   of the height goes to them, and the field keeps its room (the box of the field is what they are placed in;
+   --s is the field's scale, battle.js _fit_field).  One line, as wide as the room before the other side's name
+   tag: the field's own states first, and what does not fit a finger scrolls to (no bar is drawn) or reads in
+   the hover text of a chip, which a press shows (on a phone the weather and the terrain come first) */
+[data-layout="wide"] .field-box { position: relative; }
+[data-layout="wide"] .cond-panel {
+  position: absolute; z-index: 4;
+  left: calc((100% - 600px * var(--s, 1)) / 2 + 10px * var(--s, 1));
+  top: calc((100% - 370px * var(--s, 1)) / 2 - 12px * var(--s, 1) + 6px * var(--s, 1));
+  max-width: calc(336px * var(--s, 1));
+  flex-wrap: nowrap; gap: 12px; padding: 2px 8px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  background-color: rgba(18, 23, 34, 0.74);
+  cursor: default;
 }
-[data-layout="wide"] #window #side { grid-area: 3 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
-/* three buttons in a row (four online) are too narrow to read on a phone: each keeps what its
-   words need, and the row wraps (#actions is told to wrap above) where they do not fit side by side */
-[data-layout="tall"] #window .action, [data-layout="wide"] #window .action { flex: 1 1 content; min-width: auto; white-space: nowrap; }
-[data-layout="wide"] #window .battle-log { flex: 1 1 auto; min-height: 40px; }
-/* the three rows of conditions side by side: the log keeps the height */
-[data-layout="wide"] #window .cond-panel {
-  flex: none; display: grid; grid-template-columns: 38px minmax(0, 1fr) 34px minmax(0, 1fr) 36px minmax(0, 1fr); border-radius: 7px;
+[data-layout="wide"] .cond-panel::-webkit-scrollbar { display: none; }
+[data-layout="wide"] .cond-caption { display: none; }        /* the tokens say whose they are */
+[data-layout="wide"] .cond-group { flex: none; }
+
+/* the whole log: a panel over the field (the team, the log's last lines and the moves stay where they are),
+   slid out to the left until the last lines of it are opened; what is under it is shaded */
+[data-layout="wide"] #log {
+  position: fixed; z-index: 60;
+  left: 0; top: 0; bottom: 0;
+  width: min(56vw, 520px);
+  padding-left: env(safe-area-inset-left, 0px);
+  border-radius: 0 12px 12px 0;
+  border-left: 0;
+  transform: translateX(-103%);
+  transition: transform 0.2s ease-out;
 }
-[data-layout="wide"] #window .cond-panel > * { height: 22px; line-height: 22px; }
+[data-layout="wide"] #window.log-open #log { transform: none; }
+[data-layout="wide"] #window.log-open::after {
+  content: ''; position: fixed; z-index: 55; left: 0; top: 0; right: 0; bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+/* a small phone on its side (640 x 360 and the like): less in everything -- the toolbar's buttons 28 and the
+   mode not said, the moves' cards 52 high with the PP alone under the name, the team's cards 40 -- that the
+   field and the log keep their share of the height */
+@media (max-height: 420px) and (max-width: 760px) {
+  [data-layout="wide"] #window { --field-share: 0.55; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 4px 6px; }
+  [data-layout="wide"] #battle_bar { min-height: 30px; gap: 4px; }
+  [data-layout="wide"] .bb-mode { display: none; }
+  [data-layout="wide"] .fx-button, [data-layout="wide"] .bb-more, [data-layout="wide"] #battle_back { width: 28px; height: 28px; }
+  [data-layout="wide"] .fx-button svg, [data-layout="wide"] .bb-btn svg { width: 15px; height: 15px; }
+  [data-layout="wide"] #controls { gap: 4px 8px; }
+  [data-layout="wide"] #window .move { height: 52px; padding: 4px 8px 4px 12px; }
+  [data-layout="wide"] #window .m-name { font-size: var(--pt-10); }
+  [data-layout="wide"] #window .m-sub { font-size: var(--pt-8); }
+  [data-layout="wide"] #team { gap: 4px; }
+  [data-layout="wide"] #window .slot { height: 40px; padding: 2px 6px 7px; gap: 4px; }
+  [data-layout="wide"] #window .slot .icon img { width: 22px; height: 22px; }
+  [data-layout="wide"] #window .slot .txt { font-size: 11px; }
+  [data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }   /* the PP only */
+  [data-layout="wide"] .slot .tag { top: -3px; right: -3px; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--c-bg); font-size: 9px; line-height: 12px; }
+  [data-layout="wide"] .slot .lock { bottom: 8px; right: 4px; }
+  [data-layout="wide"] .live-log { padding: 4px 8px 5px; gap: 0; }
+  [data-layout="wide"] .ll-head { height: 16px; }
+  [data-layout="wide"] .ll-lines p { line-height: 1.3; }
+  [data-layout="wide"] .log-head, [data-layout="wide"] .log-close { height: 40px; }
+  [data-layout="wide"] .log-head { padding-top: 0; }
+  [data-layout="wide"] .log-grip { margin-top: -20px; height: 40px; }
+  [data-layout="wide"] .cond-panel { display: none !important; }   /* over a field this small: the round's hover text has them (battle.js) */
+}

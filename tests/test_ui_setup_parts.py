@@ -91,7 +91,7 @@ class ThemeTests(unittest.TestCase):
 
     def test_icons_are_drawn_for_every_kind_the_dialog_uses(self):
         kinds = ('check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy', 'export',
-                 'dice', 'lock')
+                 'dice', 'lock', 'more')                 # more: the figure of the battle window's menu (2026-12-12)
         for kind in kinds:
             pixmap = setup_theme.icon(kind, '#FFFFFF', 16)
             self.assertFalse(pixmap.isNull(), kind)
