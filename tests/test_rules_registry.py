@@ -81,7 +81,7 @@ class TheFirstSelfCheck(unittest.TestCase):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual((before['move'], before['ability'], before['item']), ({'move': []}, {}, {}))
+        self.assertEqual((before['move'], before['item']), ({'move': []}, {}))
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -254,10 +254,12 @@ def f(pkm, move, env, target, players):
         by_class = {}
         for site in sites:
             by_class.setdefault(site['class'], set()).update(site['names'])
-        self.assertGreater(len(by_class['ability']), 150)
+        # Migrated handlers are tracked in the registry instead of literal comparisons.
+        known_abilities = by_class['ability'].union(*hooks.registered()['ability'].values())
+        self.assertGreater(len(known_abilities), 150)
         self.assertGreater(len(by_class['item']), 30)
         self.assertGreater(len(by_class['move']), 90)
-        self.assertIn('Speed Boost', by_class['ability'])
+        self.assertIn('Speed Boost', known_abilities)
         self.assertIn('Freeze-Dry', by_class['move'])
 
 
@@ -278,6 +280,66 @@ class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
 class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
+    ABILITY = {
+        'hit_count': ['Skill Link'],
+        'contact_before_item': ['Iron Barbs', 'Mummy', 'Rough Skin'],
+        'contact_after_item': ['Aftermath', 'Cute Charm', 'Effect Spore', 'Flame Body', 'Gooey', 'Poison Point',
+                               'Poison Touch', 'Static'],
+        'item_after_hit': ['Magician', 'Pickpocket'],
+        'remove_secondary_effects': ['Sheer Force'],
+        'prevent_secondary_effect': ['Shield Dust'],
+        'secondary_chance': ['Serene Grace'],
+        'after_secondary_effect': ['Stench'],
+        'prevent_recoil': ['Rock Head'],
+        'block_critical_hit': ['Battle Armor', 'Shell Armor'],
+        'ignore_target_ability': ['Mold Breaker', 'Teravolt', 'Turboblaze'],
+        'ignore_stat_stages': ['Unaware'],
+        'prevent_flinch': ['Inner Focus'],
+        'after_flinch': ['Steadfast'],
+        'pp_cost': ['Pressure'],
+        'move_type': ['Aerilate', 'Galvanize', 'Liquid Voice', 'Normalize', 'Pixilate', 'Refrigerate'],
+        'block_self_destruct': ['Damp'],
+        'prepare_move': ['Protean', 'Stance Change'],
+        'reflect_move': ['Magic Bounce'],
+        'before_entry_hazards': ['Illusion'],
+        'switch_in': ['Air Lock', 'Anticipation', 'Cloud Nine', 'Dark Aura', 'Download', 'Drizzle', 'Drought',
+                      'Electric Surge', 'Fairy Aura', 'Frisk', 'Grassy Surge', 'Imposter', 'Intimidate',
+                      'Misty Surge', 'Mold Breaker', 'Pressure', 'Psychic Surge', 'Sand Stream', 'Snow Warning',
+                      'Trace', 'Unnerve'],
+        'before_field_status': ['Flower Veil', 'Leaf Guard'],
+        'before_status': ['Immunity', 'Insomnia', 'Sweet Veil', 'Vital Spirit', 'Water Bubble', 'Water Veil'],
+        'after_status_type': ['Limber', 'Magma Armor'],
+        'after_status': ['Synchronize'],
+        'before_volatile': ['Oblivious'],
+        'before_volatile_duration': ['Own Tempo'],
+        'heal': ['Liquid Ooze'],
+        'boost': ['Contrary', 'Simple'],
+        'before_stat_drop': ['Big Pecks', 'Clear Body', 'Flower Veil', 'Full Metal Body', 'Hyper Cutter',
+                             'Keen Eye', 'Mirror Armor', 'White Smoke'],
+        'after_stat_drop': ['Competitive', 'Defiant'],
+        'item_used_or_lost': ['Unburden'],
+        'before_ability_replaced': ['Battle Bond', 'Comatose', 'Disguise', 'Flower Gift', 'Forecast', 'Illusion',
+                                    'Multitype', 'Power Construct', 'Power of Alchemy', 'RKS System', 'Receiver',
+                                    'Schooling', 'Shields Down', 'Stance Change', 'Trace', 'Truant', 'Zen Mode'],
+        'ability_replaced': ['Air Lock', 'Cloud Nine'],
+        'before_damage': ['Magic Guard'],
+        'damage': ['Heatproof'],
+        'bypass_substitute': ['Infiltrator'],
+        'block_hit': ['Disguise'],
+        'after_dealing_damage': ['Battle Bond', 'Beast Boost', 'Moxie'],
+        'after_opponent_faints': ['Soul-Heart'],
+        'after_damage': ['Color Change', 'Illusion', 'Weak Armor'],
+        'berry_threshold': ['Gluttony'],
+        'after_recovery_berries': ['Emergency Exit'],
+        'before_forced_switch': ['Suction Cups'],
+        'before_residual': ['Poison Heal', 'Shed Skin'],
+        'poison_damage': ['Poison Heal'],
+        'weather_at_end_of_turn': ['Dry Skin', 'Hydration', 'Ice Body', 'Overcoat', 'Rain Dish', 'Solar Power'],
+        'boost_at_end_of_turn': ['Moody', 'Speed Boost'],
+        'end_of_turn': ['Harvest'],
+        'before_switch_out': ['Air Lock', 'Cloud Nine'],
+        'switch_out': ['Natural Cure', 'Regenerator'],
+    }
     STATUS = {'before_move': ['frz', 'par', 'slp']}
     VOLATILE = {
         'before_status': ['substitute', 'uproar'],
@@ -298,8 +360,8 @@ class TheStateOfTheBatch(unittest.TestCase):
         'priority': ['trickroom'],
         'grounded': ['gravity'],
         'item_in_force': ['magicroom'],
-        'before_status': ['electricterrain', 'mistyterrain', 'sunnyday'],
-        'end_of_turn': ['RainDance', 'Sandstorm', 'Wish', 'grassyterrain', 'hail', 'sunnyday'],
+        'before_status': ['electricterrain', 'mistyterrain'],
+        'end_of_turn': ['Sandstorm', 'Wish', 'grassyterrain', 'hail'],
         'switch_in': ['electricterrain', 'grassyterrain', 'heal', 'healingwish', 'lunardance', 'mistyterrain',
                       'psychicterrain'],
         'entry_hazards': ['spikes', 'stealthrock', 'stickyweb', 'toxicspikes'],
@@ -326,9 +388,9 @@ class TheStateOfTheBatch(unittest.TestCase):
                     module[0] or module[1] or 'engine.' + module[2])
         return importers
 
-    def test_field_and_status_registrations(self):
+    def test_field_status_and_ability_registrations(self):
         self.assertEqual(hooks.registered(), {
-            'move': {'move': []}, 'ability': {}, 'item': {}, 'field': self.FIELD,
+            'move': {'move': []}, 'ability': self.ABILITY, 'item': {}, 'field': self.FIELD,
             'status': self.STATUS, 'volatile': self.VOLATILE,
         })
         for point, keys in self.VOLATILE.items():
@@ -522,15 +584,15 @@ class TheFieldIsAsked(unittest.TestCase):
         import subprocess
         import sys
         for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
-                      'engine.rules.status_query', 'engine.rules.status_settle',
-                      'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
+                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
             registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
-            for kind in ('field', 'status', 'volatile'):
+            for kind in ('ability', 'field', 'status', 'volatile'):
                 self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
@@ -543,9 +605,14 @@ class TheLayerIsInnocuous(unittest.TestCase):
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
-                           'engine.rules.status_settle'},
+                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status', 'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
+        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
@@ -560,7 +627,8 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/field_settle.py', 'engine/rules/status_settle.py'}
+    SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py', 'engine/rules/field_settle.py',
+              'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:

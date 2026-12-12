@@ -126,7 +126,7 @@ def _table(*rows):
 VOLATILES = _table(
     Volatile('aquaring', ('Aqua Ring',)),                                                  # announced only (pending 42)
     Volatile('attract', ('Attract',), turns=UNTIL_SWITCH, taken_off_by_herb=True, needs='the genders differ',
-             read_by=(MON + 'add_vstate',)),
+             read_by=(SETTLE + 'apply_attract', 'engine/rules/ability_status.py:oblivious')),
     Volatile('banefulbunker', ('Baneful Bunker',), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'bunker_contact',)),
     Volatile('bide', ('Bide',)),                                                          # announced only
@@ -137,7 +137,7 @@ VOLATILES = _table(
     Volatile('charge', ('Charge',)),                                                      # announced only: the two-turn moves keep their own
     Volatile('confusion', ('Confuse Ray', 'Flatter', 'Supersonic', 'Swagger', 'Sweet Kiss', 'Teeter Dance'),
              BY_ROUND, ('random', 1, 4), counted=True, kept_off_by_substitute=True,
-             read_by=(MON + 'add_vstate', QUERIES + 'stat_values', RESOLVE_MOVE, SETTLE + 'confusion_stops_move')),
+             read_by=(SETTLE + 'apply_confusion', 'engine/rules/ability_status.py:own_tempo', QUERIES + 'stat_values', RESOLVE_MOVE, SETTLE + 'confusion_stops_move')),
     Volatile('curse', ('Curse',), turns=UNTIL_SWITCH),                                    # announced only (pending 42)
     Volatile('defensecurl', ('Defense Curl',)),                                           # announced only
     Volatile('destinybond', ('Destiny Bond',), read_by=(MON + 'damage',)),
@@ -196,7 +196,7 @@ VOLATILES = _table(
                       QUERIES + 'power')),
     Volatile('tarshot', ('Tar Shot',)),                                                   # announced only
     Volatile('taunt', ('Taunt',), BY_ROUND, counted=True, end_told='-taunt', taken_off_by_herb=True,
-             read_by=(MON + 'add_vstate', STATUS_QUERY + 'taunt_limits_move', RESOLVE_MOVE)),
+             read_by=('engine/rules/ability_status.py:oblivious', STATUS_QUERY + 'taunt_limits_move', RESOLVE_MOVE)),
     Volatile('telekinesis', ('Telekinesis',), kept_off_by_substitute=True,             # its row says three rounds: never counted
              read_by=('lib/functions.py:imm_ground',)),
     Volatile('torment', ('Torment',), taken_off_by_herb=True),                             # no rule reads it (pending 32)

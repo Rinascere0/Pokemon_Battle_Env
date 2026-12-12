@@ -2274,7 +2274,14 @@ class WrittenOnce(unittest.TestCase):
         self.assertFalse(hasattr(turn_mod._Shell(), 'call_switch'))
         damage = next(node for node in ast.walk(self._tree('engine.mon'))
                       if isinstance(node, ast.FunctionDef) and node.name == 'damage')
-        self.assertIn('to_give_way', {target.attr for target in ast.walk(damage)
+        post_recovery_calls = [call for call in ast.walk(damage) if isinstance(call, ast.Call)
+                               and ast.unparse(call.func) == 'hooks.ask'
+                               and any(isinstance(arg, ast.Constant) and arg.value == 'after_recovery_berries'
+                                       for arg in call.args)]
+        self.assertEqual(len(post_recovery_calls), 1)
+        exit_rule = next(node for node in ast.walk(self._tree('engine.rules.abilities'))
+                         if isinstance(node, ast.FunctionDef) and node.name == 'emergency_exit')
+        self.assertIn('to_give_way', {target.attr for target in ast.walk(exit_rule)
                                       if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)})
         utils = self._tree('main.utils')
         handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)

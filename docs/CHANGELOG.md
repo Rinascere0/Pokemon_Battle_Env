@@ -8,6 +8,29 @@
 
 ## 2026-12-12
 
+### #112 — Stage 5, batch 5d (1/2): register settle-side ability rules (5d-1 through 5d-6)
+
+**架构重构阶段 5（数据驱动的规则层）第四批 5d（特性）的第一个 PR：按用户确认合并 5d-1 至 5d-6 全部结算侧特性为一个 PR，变基到 `master` `1429598`（#110、#106、#111 合入之后）之上。** 结算侧读特性的 136 处登记（122 个不同特性、51 个钩子点）搬进五个模块，由 `engine/hooks.py` 登记分发，`engine/mon.py`、`main/utils.py` 和 `engine/rules/field_settle.py` 不再按特性名分支。对局的过程和结果不变。
+
+- **五个特性处理模块（均纳入 `tests/test_engine_report.py` 与 `TheLayerIsInnocuous.SETTLE` 守卫）：**
+  - `engine/rules/abilities.py`（5d-1 回合末与下场 + 5d-2 受伤、倒下与强制换人，30 处登记 / 29 个特性）：Poison Heal、Shed Skin、Solar Power、Dry Skin、Rain Dish、Hydration、Ice Body、Overcoat、Speed Boost、Moody、Harvest、Cloud Nine、Air Lock、Natural Cure、Regenerator、Magic Guard、Heatproof、Infiltrator、Gluttony、Disguise、Battle Bond、Moxie、Beast Boost、Soul-Heart、Illusion、Color Change、Weak Armor、Emergency Exit、Suction Cups；`engine/mon.py` 在晴朗无天气时跳过天气钩子分发，保持原有先后次序和 `to_give_way` 记号。
+  - `engine/rules/ability_status.py`（5d-3 异常、能力变化、回复、道具失去与特性替换，46 处登记 / 45 个特性）：Flower Veil、Leaf Guard、Insomnia、Vital Spirit、Sweet Veil、Water Bubble、Water Veil、Immunity、Magma Armor、Limber、Synchronize、Oblivious（保留第 59 条现行行为）、Own Tempo、Liquid Ooze、Contrary、Simple、White Smoke、Full Metal Body、Clear Body、Mirror Armor、Keen Eye、Hyper Cutter、Big Pecks、Competitive、Defiant、Unburden、Air Lock/Cloud Nine 替换处理，以及 17 个受 Simple Beam / Worry Seed / Skill Swap / Gastro Acid / Entrainment 保护的特性替换策略。
+  - `engine/rules/ability_entry.py`（5d-4 上场特性，22 处登记 / 22 个特性）：按旧源码激活次序登记 Imposter、Trace、Anticipation、Frisk、Mold Breaker、Pressure、Unnerve、四种天气、四种场地、Download（保留第 20 条读缓存属性）、Intimidate（含 Adrenaline Orb）、Cloud Nine、Air Lock、Fairy Aura、Dark Aura，以及入场钉子前的 Illusion。
+  - `engine/rules/ability_move.py`（5d-5 行动前特性，17 处登记 / 17 个特性）：Mold Breaker、Teravolt、Turboblaze、Unaware、Inner Focus、Steadfast、Pressure、Aerilate、Galvanize、Refrigerate、Pixilate、Normalize（保留原有字符串乘浮点异常）、Liquid Voice、Damp、Stance Change、Protean、Magic Bounce。
+  - `engine/rules/ability_hit.py`（5d-6 命中、接触、附加效果与要害结算，21 处登记 / 21 个特性）：Skill Link、Mummy、Iron Barbs、Rough Skin、Aftermath、Gooey、Cute Charm、Poison Point、Flame Body、Static、Effect Spore、Poison Touch（保留原有目标判定与使用者公告）、Magician、Pickpocket、Sheer Force、Shield Dust、Serene Grace、Stench、Rock Head、Battle Armor、Shell Armor。
+- **跟着改的。** `engine/rules/field_settle.py` 移出由特性拥有的 3 个天气处理函数（Leaf Guard、晴天/雨天特性段，场地处理函数 45 → 42）；`engine/rules/field.py`、`engine/rules/statuses.py`、`engine/rules/volatiles.py` 的 `read_by` 指向新的特性处理函数；`tests/test_rules_field.py` 允许非场地处理函数模块（`engine/rules/abilities.py`、`engine/rules/ability_status.py`）按字面量核对天气键；`tests/test_engine_report.py` 纳入五个新模块并逐文件守卫 `emit` 门；`tests/test_engine_turn.py` 改在 `engine/rules/abilities.py` 的 `emergency_exit` 核对 `to_give_way` 记号；`tests/test_rules_registry.py` 更新登记清单与导入守卫。
+- **清单与覆盖报告。** 清单从 #110 的 861 处（规则代码 624）降到 **756 处（规则代码 519、策略 AI 152、界面 85）**；规则代码里按特性名比较的地方从 196 处降到 **89 处**（主要剩 5d-7 查询侧的 `engine/queries.py` 63 处）。覆盖报告 702 处（含 207 个登记处理函数：场地 42、异常 3、回合内状态 26、特性 136），562 局规则语料在包装下重放全部与记录相同，136 个特性处理函数中 89 个在语料跑过，全部 136 个均由特征测试与变异检查覆盖。
+- **特征测试与变异检查。** 新增 6 组在旧代码上录制的特征测试模块（`tests/test_rules_end_turn_abilities.py` 42 场面、`tests/test_rules_damage_abilities.py` 35 场面、`tests/test_rules_status_abilities.py` 50 场面 + 3,210 组特性替换组合、`tests/test_rules_entry_abilities.py` 41 场面、`tests/test_rules_before_move_abilities.py` 31 场面、`tests/test_rules_hit_abilities.py` 35 场面，共 234 场面 + 3,210 替换组合）。变异检查逐一撤掉 `ABILITY_HOOKS` 里全部 136 个登记处理函数（恢复原字典次序），**136/136 全部被对应特征测试察觉（0 漏网）**。
+- **声明的差异**：无（结构批次，白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5d 一节、第 9、10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；全套测试跑在 `fc012b3` 上，31 份历史记录与 5 项冒烟跑在程序树逐字节相同的 `4c98043` 上；随后无冲突变基到合入 #106/#111 PokeShark 后的 `master` `1429598`，所有引擎/规则/特性测试文件与门禁树逐字节相同，本提交只动文档）**：
+  - 全套（三个子模块检出着，页面服务器开着）：`Ran 1914 tests in 803.277s`，`OK`——通过 1914、失败 0、错误 0、跳过 0（#110 为 1907，多的 7 条是本 PR 的 6 个特性特征测试模块）。
+  - 语料：31 份记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（729 秒；协议第 1 版线上为 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：没有改任何公告的名字、主体或次序（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（48 秒；1a 500 局非法替换 0、重放 20/20 相同；1b 1 局超时系第 119 条；2a/2b/3 的 AI 内部错误 0）。
+  - 性能（两份干净导出交替成对 CPU 时间实测，单线程数学库，每轮 4 遍）：相对 #110（`093df35`，32 轮 / 128 遍）中位数 0.7276 → 0.7470 秒，**+2.7%**（整轮自举 95% 区间 +1.4% 到 +3.7%；均值 +2.6%）；相对 5a（`52cf2af`，24 轮 / 96 遍）累计中位数 0.6171 → 0.7387 秒，**+19.7%**（95% 区间 +16.1% 到 +20.9%；均值 +17.8%），超出 10% 阶段预算——按用户裁定，紧接着的下一个 PR 专门做干净的查询与拷贝热路径优化，把累计成本压回 10% 预算以内后再推进 5d-7 查询侧特性。
+  - 预算：1 次失败运行（门禁初跑 `4c98043` 全套 1913/1914 通过、仅 `tests/test_rules_field.py` 1 条 `read_by` 守卫失败），1 个修复循环（更新守卫后定向 229/229、变异 136/136、全套 1914/1914 一次通过）。
+
 ### #111 — PokeShark in the lobby: no head over a game's page while a game is on; the submodule at the sixth list (PokeShark #5)
 
 **把游戏的第六份清单接进大厅（用户 2026-12-12 的六条：第 1 条是规则，在 PokeShark #4；第 2 到第 6 条是界面，在 PokeShark #5）。** 大厅自己只改一件事：一局里游戏那一页没有页头，多出来的 56 高归游戏（第 4 条：“PokeShark标题可以像PBE对战一样，进入游戏就不显示了，给游戏画面足够空间”）。其余四条在游戏自己的页面里（只涉及自己牌的应答在手牌里答、应答盘各栏平齐、答案是角色时点角色卡、空装备栏的灰字），桌面和网页都变了，本仓库的代码不改。

@@ -585,9 +585,10 @@ class TheDeclarationTables(unittest.TestCase):
                         continue
                     literals = {node.value for node in ast.walk(functions[function])
                                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
-                    if rel.startswith('engine/rules/'):
-                        # a handler of the field reads its state by being registered for it (the query side, the
-                        # second pull request of 5b): the key is the one it is registered with
+                    if rel in ('engine/rules/field_query.py', 'engine/rules/field_settle.py'):
+                        # a handler of the field reads its state by being registered for it (batch 5b): the key is
+                        # the one it is registered with; handlers of other kinds (such as weather abilities in
+                        # engine/rules/abilities.py) read the field state by its literal, checked in the branch below
                         registered = [decorator.args[1].value for decorator in functions[function].decorator_list
                                       if isinstance(decorator, ast.Call) and ast.unparse(decorator.func).endswith('field')
                                       and len(decorator.args) == 2 and isinstance(decorator.args[1], ast.Constant)]

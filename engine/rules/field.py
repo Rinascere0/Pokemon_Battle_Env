@@ -129,27 +129,30 @@ WEATHER = _table(
     # the healing moves, Solar Beam, Leaf Guard, the end of the turn (Solar Power, Dry Skin, Harvest)
     FieldState('sunnyday', 'Sunny Day', turns=5, longer={'Heat Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage', 'engine/rules/field_query.py:the_sun_in_the_accuracy',
-        'engine/rules/field_settle.py:the_sun_before_status', 'engine/rules/field_settle.py:the_sun_at_end_of_turn',
-        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move', 'main/utils.py:Utils.check_useful',
-        'engine/mon.py:end_turn')),
+        'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
+        'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
+        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move', 'main/utils.py:Utils.check_useful')),
     # read by: the stats (Swift Swim), the damage of Water moves, Thunder and Hurricane, Weather Ball, the end of
     # the turn (Dry Skin, Rain Dish, Hydration); the healing moves heal a quarter in it without naming it (any
     # weather but the sun)
     FieldState('RainDance', 'Rain Dance', turns=5, longer={'Damp Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:the_rain_in_the_stats', 'engine/rules/field_query.py:the_rain_in_the_damage', 'engine/rules/field_query.py:the_rain_in_the_accuracy',
-        'engine/rules/field_settle.py:the_rain_at_end_of_turn', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:rain_dish',
+        'engine/rules/abilities.py:hydration', 'main/utils.py:Utils.resolve_move')),
     # read by: the stats (Sand Rush, Sand Veil), Weather Ball, Shore Up, the damage of the end of the turn (the
     # healing moves heal a quarter in it without naming it).  Not among them: Sand Force's rule in ``damage``
     # (engine/queries.py) asks for this weather by a comparison that never holds -- ``Weather.Sandstorm`` is a
     # number --, pending issue 54
     FieldState('Sandstorm', 'Sandstorm', turns=5, longer={'Smooth Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
+        'engine/rules/abilities.py:overcoat',
         'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move')),
     # read by: the stats (Slush Rush, Snow Clock: pending issue 60), Blizzard, Weather Ball, the end of the turn
     # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
     FieldState('hail', 'Hail', turns=5, longer={'Icy Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:hail_in_the_stats', 'engine/rules/field_query.py:hail_in_the_accuracy',
-        'engine/rules/field_settle.py:hail_at_end_of_turn', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/field_settle.py:hail_at_end_of_turn', 'engine/rules/abilities.py:ice_body',
+        'engine/rules/abilities.py:overcoat', 'main/utils.py:Utils.resolve_move')),
 )
 
 TERRAIN = _table(

@@ -18,7 +18,7 @@ hook point            given besides ``env``                                   ef
                       ``imm_ground``                                          status is turned away
 ``end_of_turn``       terrain: ``log``, ``pkm``, ``players``, ``imm_ground``, heals, hurts or cures status; Wish counts
                       ``heal``; weather: ``log``, ``pkm``, ``players``,       down and heals when its turn reaches 0
-                      ``damage``, ``heal``, ``cure_status``; slot (Wish):
+                      ``damage``, ``weather_protected``; slot (Wish):
                       ``log``, ``player``, ``players``, ``heal``
 ``switch_in``         slot: ``log``, ``pkm``, ``players``, ``heal``,          slot (asked with ``first=True``): heals,
                       ``cure_status``; terrain: ``log``, ``pkm``,             cures status, clears itself and returns
@@ -30,7 +30,7 @@ hook point            given besides ``env``                                   ef
 ====================  ======================================================  =========================================
 
 Not here, on purpose (the plan's section 10): rules owned by an ability or move rather than by the field state --
-Harvest's sun (``engine/mon.py:end_turn``, 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
+the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
 Sunlight/Moonlight/Synthesis and Shore Up (``main/utils.py``, 5f), Brick Break/Psychic Fangs breaking screens
 (``main/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
 Known quirks carried verbatim: Electric Terrain stops sleep regardless of groundedness (pending 177), Crafty Shield
@@ -59,13 +59,6 @@ def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
         return True
 
 
-@field('before_status', 'sunnyday')
-def the_sun_before_status(env, log, pkm, players, **given):
-    if pkm.ability == 'Leaf Guard':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        return True
-
-
 # ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
 
 
@@ -77,44 +70,17 @@ def the_grassy_terrain_at_end_of_turn(env, log, pkm, players, imm_ground, heal, 
         heal(log, pkm, env, players, 0, 1 / 16)
 
 
-@field('end_of_turn', 'sunnyday')
-def the_sun_at_end_of_turn(env, log, pkm, players, damage, **given):
-    if pkm.ability == 'Solar Power' and pkm.alive:
-        emit(log, actor=pkm, event='solarpower', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-    if pkm.ability == 'Dry Skin' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-
-
-@field('end_of_turn', 'RainDance')
-def the_rain_at_end_of_turn(env, log, pkm, players, heal, cure_status, **given):
-    if pkm.ability == 'Dry Skin' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        heal(log, pkm, env, players, 0, 1 / 8)
-    if pkm.ability == 'Rain Dish' and pkm.alive:
-        emit(log, actor=pkm, event='Rain Dish', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-    if pkm.ability == 'Hydration' and pkm.alive:
-        if pkm.status:
-            emit(log, actor=pkm, event='Hydration', type=logType.ability, players=players)
-            cure_status(log, pkm, env, players)
-
-
 @field('end_of_turn', 'hail')
-def hail_at_end_of_turn(env, log, pkm, players, heal, damage, **given):
-    if pkm.ability == 'Ice Body' and pkm.alive:
-        emit(log, actor=pkm, event='Ice Body', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
+def hail_at_end_of_turn(env, log, pkm, players, damage, weather_protected=False, **given):
+    if not weather_protected and pkm.item != 'Safety Goggles' and pkm.alive:
         if 'Ice' not in pkm.attr:
             emit(log, actor=pkm, event='+hail', players=players)
             damage(log, pkm, env, players, 0, 1 / 16)
 
 
 @field('end_of_turn', 'Sandstorm')
-def a_sandstorm_at_end_of_turn(env, log, pkm, players, damage, **given):
-    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
+def a_sandstorm_at_end_of_turn(env, log, pkm, players, damage, weather_protected=False, **given):
+    if not weather_protected and pkm.item != 'Safety Goggles' and pkm.alive:
         if not set(pkm.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
             emit(log, actor=pkm, event='+Sandstorm', players=players)
             damage(log, pkm, env, players, 0, 1 / 16)
