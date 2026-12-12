@@ -8,7 +8,25 @@
 
 ## 2026-12-12
 
-### #107 — Stage 5, batch 5b (3/3): the settle side's reads of the field are handlers the registry asks
+### #108 — Stage 5, batch 5c (1/2): the statuses and the volatile statuses are declared in tables
+
+**架构重构阶段 5（数据驱动的规则层）的第三批（5c，异常和回合内状态）的第一个 PR，立在 #107 的分支（`46912f3`）之上，不在 `master` 上；#107 合入之后变基。** 六种异常和一只宝可梦带着的 59 个回合内状态各有一张声明表：`engine/rules/statuses.py`、`engine/rules/volatiles.py`。今天散写在代码里的名单和数字，六个地方改读表：`Pokemon.__init__`（键）、`add_status`（挡住异常的属性、睡眠的计数抽多少）、`add_vstate`（替身挡住哪些、守住类、Mental Herb 拿掉哪些、各存几回合）、`end_turn`（数哪些、到 0 报什么）、`finish_turn`（Roost）、`reset`（毒的计数）。对局的过程和结果不变。
+
+- **表里有什么。** `engine/rules/statuses.py` 6 行：存成的键、日志怎么说它、计数从几起（睡眠抽 1 到 3，其余是 1）、计数在哪走、换下时回不回到 1（只有毒）、`add_status` 挡住哪些属性（火不被灼伤，毒和钢不被中毒；电会被麻痹、冰会被冰冻，第 62 条原样）、哪些函数读它。`engine/rules/volatiles.py` 59 行，按 `Pokemon.vstatus` 的次序：哪些招式的行按名字给它（8 个是引擎自己设的，没有招式的行点名）；今天归哪一类——17 个回合末递减（就是 `lib.const.vstatus_turn`）、2 个自己计数（Uproar、替身）、40 个到换下为止，和方案 3.6 节数的一样；`add_vstate` 为它存什么（1、10000、抽的范围、Disable 5、Encore 3、替身的血量。Magnet Rise 和 Telekinesis 的招式行写着 5 回合和 3 回合，引擎存下这个数却从不数）；到 0 报什么；替身挡不挡；Mental Herb 拿不拿掉；是不是守住类；哪些函数读它。**32 个键只公告、没有规则读**（`announced_only()`）。规则层不抽随机数：要抽的范围由行声明（`drawn_from()`），抽在结算的代码里，次序不变。
+- **有意留下的。** 没有登记任何处理函数：异常和回合内状态自己的规则（Taunt、Encore、Disable、守住类、畏缩、混乱、束缚、睡眠、冰冻、麻痹）是 5c 的第二个 PR。写在 `add_status`、`add_vstate` 里的特性和道具（Insomnia、Water Bubble、Immunity、Magma Armor、Limber、Own Tempo、Oblivious、Synchronize、Lum Berry、Mental Herb）原样，等 5d-3 和 5e。`engine/legality.py` 的 `move_limits`、`can_act`、`switch_limit` 不动：方案把 `move_limits` 列在读表的地方里，但它们不持有名单，只有四处按键的读法、各带自己的规则（Encore 和 `lock_move`、Taunt 和招式的类别、`mustrecharge`、`partiallytrapped`），由第二个 PR 登记——和方案的措辞不一样，在这里说明。没有修任何规则。拼错的 `spikeshield` 原样留在 `NOT_KEYS` 里；**它只在 `add_vstate` 的守住名单里**（第 125 条说的也是这里）。方案 5c 一节说 `lib.const.vstatus_turn` 里也有这个错字，不对：那里和招式表一样拼作 `spikyshield`，所以 Spiky Shield 的键会被数下去，丢掉的只是守住——不查连续使用，`protect_move` 也不设成它。
+- **跟着改的。** `engine/hooks.py` 的 `volatile()` 拒绝不是一行的键（和 `field()` 一样），给第二个 PR 用。`tests/test_rules_registry.py` 登记两个新模块（都不导入任何东西）和读它们的 `engine/mon.py`、`main/pokemon.py`。**阶段 4d 的一条守卫改了**：`tests/test_engine_legal.py` 的 `test_the_rule_that_acts_holds_no_rule_of_its_own` 原先期望 `finish_turn` 点名且只点名 `'roost'`，现在它什么都不点名（Roost 是表里的一行）。清单 871 → 863 处（规则代码 642 → 634、策略 AI 152、界面 77）：少的 8 处是 `add_status` 的睡眠计数和火属性、`reset` 的毒、`add_vstate` 的四个名单（替身挡住的十个名字、到换下为止的三个、守住类、Mental Herb 的六个）和 `finish_turn` 的 Roost；没有新增，表是声明而不是比较。覆盖报告 664 → 656 处（清单的 619 → 611，加 45 个登记的场地处理函数），562 局在包装之下重放全部与记录相同；异常 26 处（22 处打到过、0 处只问过、4 处从没问），属性 83 处（59 处打到过、11 处只问过、12 处从没问、1 处没法看），回合内状态 59 处（29 处打到过、21 处只问过、9 处从没问）；预置队伍带着的名字那三张表没有变。
+- **用例。** `tests/test_rules_volatiles.py`（8 条，286 个场面：`add_vstate` 152、`end_turn` 67、`finish_turn` 9、`reset` 5、`add_status` 53），答案由探针录自旧代码 `46912f3`，先在旧代码上通过（提交 1），再放表（提交 2）；今天的两件事各有一条测试照实说：Nightmare 让引擎崩溃（第 1 条）；`drowsy` 和 `spikeshield` 是名单里的名字却不是键，引擎在读到名单之前就对它们报错。`tests/test_rules_status_tables.py`（13 条）拿两张表对着数据、对着代码：键和次序、名字、三类时长、引擎原来持有的名单、存什么、读者、只公告的键。
+- **变异检查。** 旧代码上 75 处（引擎原来持有的每一个名单、数字和读法）全部被点名的场面看见；新代码上 64 处（表的行和读表的地方）全部被看见；每次按哈希还回。第一遍在旧代码上找到我场面里的两个漏洞、在新代码上找到其中一个（另两处是我点名的场面不对）：`reset` 的答案没有记异常和它的计数；没有锁着招式的场面，看不出 Uproar 结束时放开锁。补了场面再查，全部看见。
+- **声明的差异**：无（结构批次，白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5c 一节、第 9、10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `bc6dcf5` 上；这一条所在的提交只动文档；#107 还开着，所以门禁跑在叠在 #107 分支上的树上）**：
+  - 全套（工作树里，三个子模块检出着，页面服务器开着）：`Ran 1881 tests in 1224.258s`，`OK`——通过 1881、失败 0、错误 0、跳过 0（#107 的树上是 1860，多的 21 条是这一批的两个模块：特征测试 8 条、表测试 13 条）。
+  - 语料：31 份记录（阶段 4 的 30 份和规则语料）都是 0 differ（1091 秒；规则语料 562 局、562 局相同；协议第 1 版的线上那一份是它的工具说的“除了 4g 声明的差异之外相同”）；“退出码 0 而不是 0 differ 的记录：0”。
+  - 界面的 dump 没有重录：没有改任何公告的名字、主体和次序（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），286 个场面钉着这六处告诉日志的每一条事件，7 份界面与线上记录都是 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码都是 0（1a 随机座位 500 局，被环境替换的非法动作 0，重放 20 局、20 局相同；1b 的 20 局里 1 局打到回合上限，是第 119 条记的；2a、2b、3 的 AI 内部错误 0）。
+  - 性能：`bench` 跑在 `bc6dcf5` 的一份干净导出上（`bench-bc6dcf5.json`：引擎 3728 回合每秒、录一份记录是打这一局的 32.0 倍；Smart 每步 0.12 秒（每秒 66 个样本、1246 次模拟）、Genius 每步 0.38 秒（20、808）；工作进程的内存峰值 123 MB；负载 738/703/617，量完时 580/652/608）。动手之前那一份是 5b 第三个 PR 的 `bench-483537d.json`（同一份代码；引擎 3535 回合每秒、31.3 倍；Smart 每步 0.12 秒（66、1248）、Genius 每步 0.40 秒（19、768）；内存峰值 114 MB；负载（量完时）805/513/292）。两遍的负载不同，`bench` 在这台机器上分不清一成以内的差别：只当量级，成对的测量才是比得出的那一个；两份干净导出成对对量（`tools/ab_engine_5c.py`：两棵树各起新进程、交替着打基准那 60 局，比 CPU 时间；64 轮、每棵树 320 遍）：中位数 1.1134 → 1.1174 秒，**+0.4%**（平均数 −0.3%；最小值 0.9114 → 0.9150 秒；墙钟时间的中位数 −0.3%）；按整轮自举的 95% 区间，中位数 −0.8% 到 +1.7%，平均数 −1.9% 到 +1.3%。
+  - 预算：失败的运行 1 次（第 2 次，439 条里 3 条失败、1 条错误：三条是新写的表测试自己的笔误，一条是上面说的阶段 4d 的守卫），修复循环 1 个；之后旧代码上 8/8、新代码上 439/439 通过，门禁一次通过。
+
 
 **架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第三个、也是收尾 PR，立在 `master` `d75221d`（#104、#105 合入之后）之上。** 结算侧读场地状态的 23 处成了登记的处理函数：`engine/mon.py` 的 `add_status`、`end_turn`、`switch`，`main/env.py` 的 `Env.step`（许愿），以及 `main/utils.py` 的 `switch_on`（四种种子）和 `resolve_move`（Crafty Shield、Psychic Terrain、Quick Guard）不再按名字比天气、地形、场地条件和位置条件，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
