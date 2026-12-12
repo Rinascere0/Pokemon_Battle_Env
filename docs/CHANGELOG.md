@@ -51,6 +51,11 @@
   - 性能 `bench` 前后各一次（`52cf2af` 上和门禁之后），只当量级：引擎每秒 4210 → 4072 回合，Smart 每步 0.11 → 0.11 秒，Genius 每步 0.36 → 0.37 秒；都在 5a 量到的测量自身的波动里（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 1.2 节的门槛，数在第 10 节）。
   - 门禁之后 #102（大厅的样式，只动了 `web/lobby.css` 的两行）合入了，分支变基到 `05aca72`。门禁没有重跑：这一批的程序文件和门禁那棵树上是同一批对象，记录重放的对局和消息没有一份读样式表。变基之后的树上重跑了读那份样式表的两个模块（`tests/test_web_server.py`、`tests/test_web_client_js.py`）、大厅的模块和这一批的两个模块：`Ran 224 tests in 145.549s` 和 `Ran 61 tests in 17.710s`，都是 `OK`，没有跳过的。
   - 预算：这一批写特征测试的时候越了测试—修复的预算（新测试跑了九遍没有计数，00:10 停下，用户的“好的，继续”之后从授权那一轮的第一遍重新数起），经过记在方案第 10 节；九遍里每一处失败都是测试自己的笔误，没有一处是对引擎的发现。
+### #103 — The browser's fullscreen has a button in the lobby's header and a fourth one in the window's row of toggles
+
+**小功能：浏览器的全屏有了自己的按钮，两处入口、全状态常驻。** 大厅头部右端一枚（`web/lobby.js` 接线）；对战窗口的动画面板行多一枚第四枚（`web/fx.js`：Animate、Sound、Speed、Fullscreen）——手机的对战页上头部本来就不在，窗口这一枚顶上；回放和联机的窗口是同一行。状态是整个页面的，逻辑在一处：`web/pbe.js` 新增 `PBE.fullscreen`，点击进入/退出，`fullscreenchange` 时页面上每一枚带 `data-fs` 的按钮一起重画，Esc 和浏览器自带菜单改变状态时按钮跟着翻；模块在 `init()` 之前不碰文档，无浏览器的脚本读取（`tests/test_web_client_js.py`）照旧安全。图标两枚新画（`web/setup.js`：expand 四角向外、shrink 向内收回）。浏览器没有这个 API（iPhone 的 Safari）时两枚都自动隐藏，不显示死控件。桌面窗口没有这枚：系统自己的控制在那里，有意不一样记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节。
+- **排布不受影响**：桌面的行从 72px 加宽到 97px（四枚 22、间隔 3），叠在场地背景图的空处（对方名牌最右到 458，行从 464 起）；手机的行本来就是整行居中；窗口尺寸与缩放不变。
+- **验证**：无头 Chromium 1280×720、390×844 两档：两枚各自进入/退出、图标与 aria 状态随每次变化翻转（重画走 `fullscreenchange`，Esc 与浏览器菜单同路），回放与联机窗口可用，全屏中新开的窗口按钮直接画对（`init()` 每次调用都以重画收尾）。自动化测试最初按用户的话豁免；变基到 `05aca72` 之后补跑了 `tests.test_web_client_js`（Python 3.12.3，node）：第一次 73 条里 1 条失败——`PageFilesTests` 钉着动画面板行「三枚按钮、72 宽」的结构，是本 PR 改掉而没有跟着改的；两处断言按新结构更新（四枚、97 宽），并多钉一条「`fx.js` 只在浏览器有 Fullscreen API 时显示第四枚」，重跑 73 条通过、失败 0、错误 0、跳过 0。同轮发现并另行修复的窄屏大厅溢出见 #102，手机档的验证依赖它。
 
 ### #102 — The lobby holds one column as wide as the screen: the nowrap facts of the status bar no longer push the whole page over the right edge of a phone
 
