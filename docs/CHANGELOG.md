@@ -8,6 +8,29 @@
 
 ## 2026-12-13
 
+### #120 — Stage 5, batch 5f: extract status-move effects and register 33 status moves (closes 5f)
+
+**架构重构阶段 5（数据驱动的规则层）第六批 5f（变化招式，叠在 PR #119 `refactor/stage5e-query-items` 上）：5f 收尾。** 把 `Utils.resolve_move` 的 Z 变化招式效果、`Utils.effect_move` 变化招式段的全部通用字段和通用回复迁入 `engine/effects/status.py`，把全部 33 个具名变化招式经 `@move(...)` 登记进 `engine/rules/moves_status.py`；对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/effects/status.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：收纳三个通用变化招式解释器——`apply_z_status`（六种 `zMove['effect']` 与 `zMove['boost']`）、`apply_status_fields`（`boosts`、`status`、`volatileStatus`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`）、`apply_generic_heal`（`heal` 比例回复）。
+  - `engine/rules/moves_status.py`（纳入 `SETTLE` 与 `test_engine_report.py` 守卫）：经 `@move(...)` 登记全部 **33 个**具名变化招式（`Belly Drum`、`Topsy-Turvy`、`Psych Up`、`Defog`、`Trick`、`Heart Swap`、`Power Swap`、`Guard Swap`、`Speed Swap`、`Conversion`、`Pain Split`、`Haze`、`Curse`、`Heal Bell`、`Aromatherapy`、`Moonlight`、`Synthesis`、`Shore Up`、`Roost`、`Rest`、`Strength Sap`、`Soak`、`Forest's Curse`、`Trick-or-Treat`、`Roar`、`Whirlwind`、`Skill Swap`、`Simple Beam`、`Worry Seed`、`Gastro Acid`、`Mean Look`、`Spider Web`、`Block`）；`Roar`/`Whirlwind` 强制换人返回 `('switch', target.pid)` 由 `effect_move` 包装为 `Switch`，其余返回 `True` 区分命中具名处理函数；`apply_status_fields` 仍先于 `hooks.ask_move` 运行以保持 `Curse` / `Gastro Acid` 先触发 `volatileStatus` 的既有次序；待修第 187 条中无法命中数据名的 `'Conversion2'`（数据名 `'Conversion ex'`）保留死分支注释，`'Sunlight'`（未实现的 `'Morning Sun'`）不进入登记表。
+  - `engine/hooks.py`、`main/utils.py`、`engine/rules/field.py`、`data/dex.py`、`tools/rule_coverage.py`：`hooks.py` 导入 `moves_status`；`main/utils.py` 删除 217 行变化招式分支；`field.py` 将 `sunnyday` 与 `Sandstorm` 的 `read_by` 更新至 `moves_status.py:weather_heal` 与 `shore_up`；`data/dex.py` 更新通用字段阅读位置说明；`tools/rule_coverage.py` 补齐对 `hooks.MOVE_HOOKS` 的监视与统计。
+  - 守卫与测试：新增 `tests/test_rules_status_moves.py` + 旧代码 `7c5053e` 录制的 `tests/status_moves.json.gz`（68 个场面覆盖全部 Z 变化效果、全部通用字段、通用回复与全部 33 个具名变化招式）；更新 `tests/test_engine_report.py` 与 `tests/test_rules_registry.py`（`rule_files()` 递归扫描 `engine/` 子目录以持续校验搬入 `engine/effects/` 的数据字段读取，`TheStateOfTheBatch.MOVE` 锁定 33 个招式登记）。
+- **清单与覆盖报告。** 清单从 #119 的 606 处（规则代码 369）降至 **577 处（规则代码 340、策略 AI 152、界面 85）**；规则代码招式位置从 128 处降至 **99 处**（`main/utils.py` 64 → 35，变化招式分支仅余未命中死分支 `'Conversion2'` 与 5 处 `resolve_move` 命中前门控）。覆盖报告 740 处（738 处监视，含 **421 个登记处理函数**：特性 211、道具 106、场地 42、招式 33、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 68 组旧代码录制场面覆盖全部通用字段与全部 33 个具名变化招式；变异检查逐一撤掉 `MOVE_HOOKS` 全部 33 个登记项并恢复字典次序，**33/33 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #119（`7c5053e` 对 `b0a2763`）：中位数 0.6327 → 0.6355 秒，**+0.4%**（95% 区间 −0.3% 到 +2.4%；均值 +0.7%）。
+  - 相对 5a 基线（`52cf2af` 对 `b0a2763`）：累计中位数 0.6734 → 0.6997 秒，**+3.9%**（95% 区间 +1.5% 到 +5.8%；均值 +2.3%），仍稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5f 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `b0a2763` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30039` 开着）：`Ran 1929 tests in 933.611s`，`OK`——通过 1929、失败 0、错误 0、跳过 0（#119 为 1928，多的 1 条是本 PR 的 `tests/test_rules_status_moves.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（819 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 44 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 281/281、变异 33/33 与全量 L3 门禁一次通过）。
+
 ### #119 — Stage 5, batch 5e (2/2): register query-side item rules (closes 5e)
 
 **架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第二个也是最后一个 PR（叠在 PR #118 `refactor/stage5e-items` 上）：5e 收尾。** 查询侧读道具的全部 76 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/item_query.py`，`engine/queries.py`、`engine/legality.py` 与 `lib/functions.py` 不再散落按道具名分支。对局的过程和结果不变（L3，差异白名单为空）。
