@@ -6,9 +6,9 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
-## 未发布
+## 2026-12-12
 
-### PokeShark in the lobby: the theme's art, the sprites of the wild kingdom, the interface redesigned after the user's review; the lobby's gate no longer crashes (PokeShark #3)
+### #106 — PokeShark in the lobby: the theme's art, the sprites of the wild kingdom, the interface redesigned after the user's review; the lobby's gate no longer crashes (PokeShark #3)
 
 **把 PokeShark 从 2026-12-10 夜里到 12-12 的改动接进大厅：主题的图位、野之国度的五十个武将、牌面、战报和应答盘、按用户的评审意见做的界面整体改版（都在它自己的仓库里，PokeShark #3）。** 大厅自己的界面没有变。本仓库改的是子模块的指针、一条给主题的图的路由、把精灵图的目录交给游戏的页面，和跟着改的两个测试文件。游戏那一侧的每一条在它自己的 `docs/CHANGELOG.md` 的 #3 下面。
 
@@ -21,7 +21,7 @@
 - **没有做的**：本仓库的整套测试没有在这一版的树上重跑——带着这条线的改动的上一次是 2026-12-11 以前的树；这四个模块是读到这次改动的几个。没有在 Windows 上、真的屏幕和手机上看过。预览服务器上没有一局打到结束。
 - **文档**：[`CLAUDE.md`](../CLAUDE.md)、[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 2 到 6 节、[`plans/POKESHARK.md`](plans/POKESHARK.md) 第 5 节的 C1。
 
-## 2026-12-12
+- **提交和 PR**（2026-12-12，用户说“一直推进你的进程，并阶段性PR”之后）：PokeShark #3 先开（两个提交：`6b6aa77` 这一线的全部改动连同第 76 条的修复，`fbf3ace` 更新日志挪到 PR 的编号下），本仓库 #106（分支 `feat/pokeshark-ui-and-wild-kingdom`，从 `d75221d` 起）。合并的次序同 #84、#90；两个都不由开 PR 的人合。
 
 ### #105 — Stage 5, batch 5b (2/3): the query side's reads of the field are handlers the registry asks
 
