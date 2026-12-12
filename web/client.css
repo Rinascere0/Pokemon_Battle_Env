@@ -95,12 +95,15 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   width: 100%;
   background-color: var(--c-bg);
   color: var(--c-ink);
-  --field-share: 0.65; --log-min: 300px;     /* what the field's column may take of the width and what the log keeps (battle.js _fit_field) */
+  --field-share: 0.76; --log-min: 314px;     /* what the field's column may take of the width and what the log keeps (battle.js _fit_field).
+                                                The 314 is the log's 300 and the columns' 14 of gap: the fitted field may take
+                                                everything but the log's least, and never push it under (the user's word of 2026-12-13:
+                                                the picture was left with room to grow beside it) */
   display: grid;
-  grid-template-columns: minmax(0, 65fr) minmax(300px, 35fr);   /* the field's column and the log's: about 65 : 35, until the field is fitted */
+  grid-template-columns: minmax(0, 76fr) minmax(300px, 24fr);   /* the field's column and the log's, until the field is fitted */
   grid-template-rows: auto minmax(0, 1fr) auto auto;
-  gap: 10px 14px;
-  padding: 6px 14px 14px;
+  gap: 8px 14px;
+  padding: 6px 14px 10px;
 }
 .column, .region, .pkm-info, .hp-group { display: contents; }
 /* Once the field is fitted (battle.js _fit_field writes --s, --fw and sets .fitted), its room is as large as the
@@ -132,11 +135,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .battle-bar {
   position: relative; z-index: 6;
   display: flex; align-items: center; gap: 8px;
-  min-height: 36px;
+  min-height: 32px;
 }
 .bb-btn {
   flex: none;
-  width: 32px; height: 32px;
+  width: 28px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--c-muted);
   border-radius: 8px;
@@ -438,6 +441,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) ' · '; }
   [data-layout="desktop"] .m-pp::after { content: none; }
 }
+[data-layout="desktop"] .move { grid-column: span 3; }        /* the four in one row, at every desk height now (it was a screen shorter than 820's): the row the two of two needed is the field's */
+[data-layout="desktop"] #team .panel-head { display: none; }  /* the six cards say what the row is; the title's 30 of height are the field's (the user's word of 2026-12-13; the moves' title stays: the Mega and Z switches stand in it) */
 .panel-head {
   grid-column: 1 / -1;
   display: flex; align-items: center; gap: 8px;
@@ -460,7 +465,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .move {
   position: relative;
   grid-column: span 6;
-  min-width: 0; min-height: 66px;
+  min-width: 0; min-height: 60px;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
   padding: 8px 12px 8px 16px;
   text-align: left; white-space: normal; overflow-wrap: break-word;
@@ -541,13 +546,13 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .slot {
   position: relative;
   grid-column: span 2;
-  min-width: 0; min-height: 58px;
+  min-width: 0; min-height: 52px;
   display: flex; align-items: center; gap: 8px;
   text-align: left;
   color: var(--c-ink);
   background-color: var(--c-card);
   border: 1px solid var(--c-line); border-radius: 10px;
-  padding: 6px 8px 10px;
+  padding: 4px 8px 8px;
   cursor: pointer;
 }
 .slot .icon { flex: none; }
@@ -742,12 +747,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 
 /* ---- a desk that is not high: less in the cards, that the field keeps its room ---------------- */
 @media (max-height: 820px) {
-  #window { gap: 8px 14px; padding-bottom: 10px; }
   .move { min-height: 58px; padding: 6px 12px 6px 16px; }
-  /* the four moves in one row: a screen this high has no room for two rows of them under the field without
-     making the field small (a 1280 x 720 desk: the field 0.75 of the client's in two rows, 0.92 in one).  A desk's
-     layout only: a phone held upright is this high too, and there the cards are two to a row */
-  [data-layout="desktop"] .move { grid-column: span 3; }
   .slot { min-height: 50px; padding: 4px 8px; }
   .slot .icon img { width: 30px; height: 30px; }
   .panel-head { height: 20px; }

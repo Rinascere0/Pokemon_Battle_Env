@@ -982,9 +982,13 @@
       this.root.classList.remove('fitted');
     } else {
       cs = root.getComputedStyle(box);
-      whole = this.root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
-              - (parseFloat(cs.columnGap) || 0);
-      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),
+      var rs = root.getComputedStyle(this.root);      // the window's padding and columns' gap: they are the grid's,
+                                                      // and the box (a flex column of its own) says none of them --
+                                                      // whole was read off the box and ran 34px too wide, past the
+                                                      // log's least (found at 1024 x 768, 2026-12-13)
+      whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)
+              - (parseFloat(rs.columnGap) || 0);
+      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),
                             whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);
       h = box.clientHeight;
       if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {

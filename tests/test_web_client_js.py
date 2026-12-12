@@ -326,7 +326,10 @@ class PageFilesTests(unittest.TestCase):
         for wire in ('s = h > 0 ? Math.min(w / 600, h / 370) : 1;',
                      "box.style.setProperty('--s', String(s));",
                      'cs = root.getComputedStyle(box);',
-                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),\n"
+                     'var rs = root.getComputedStyle(this.root);',
+                     "whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)\n"
+                     "              - (parseFloat(rs.columnGap) || 0);",
+                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),\n"
                      "                            whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);",
                      'h = box.clientHeight;',
                      "if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {",
@@ -336,7 +339,7 @@ class PageFilesTests(unittest.TestCase):
                      "this.root.classList.remove('fitted');"):
             self.assertIn(wire, fit, wire)
         self.assertRegex(fit, r"if \(this\.compact\) \{\n      s = 1;\n      this\.root\.classList\.remove\('fitted'\);\n    \} else \{")
-        for rule in ('--field-share: 0.65; --log-min: 300px;',
+        for rule in ('--field-share: 0.76; --log-min: 314px;',      # the log's 300 and the columns' 14 of gap: the field never pushes it under
                      '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }',
                      '[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {\n'
                      '  flex: none; align-self: center;\n'
@@ -385,7 +388,7 @@ class PageFilesTests(unittest.TestCase):
                      '[data-layout="wide"] .m-sub[data-type]::before { content: none; }',
                      # a small phone on its side (640 x 360 and the like): the PP alone
                      '[data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }',
-                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only
+                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk, at every height now (the row two of two needed is the field's)
             self.assertIn(rule, css, rule)
         # a team card: the icon and its text, then the bar, the tag and the lock
         for i in range(6):
@@ -696,6 +699,9 @@ process.stdout.write(JSON.stringify(out));
         self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
+        # a desk's team has no title row either (the user's word of 2026-12-13: its 30 of height are the field's;
+        # the moves' title stays, the Mega and Z switches stand in it)
+        self.assertIn('[data-layout="desktop"] #team .panel-head { display: none; }', css)
         # the two columns are half each, fitted or not (the user's trial of 2026-12-12 evening: the field was a
         # fifth narrower than the log once fitted, and too small with it); and a taller viewport is the log's,
         # not the field's (fullscreen on a phone held upright)
