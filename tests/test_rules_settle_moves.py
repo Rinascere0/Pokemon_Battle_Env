@@ -225,7 +225,7 @@ def build_cases():
     # 9. on_hit (6 moves): trapping, thaw, Knock Off
     cases['thousandwaves'] = _use(tank, tank, 'thousandwaves', seed=32)
     cases['anchorshot'] = _use(tank, tank, 'anchorshot', seed=33)
-    cases['spiritshackle'] = _use(tank, tank, 'spiritshackle', seed=34)
+    cases['spiritshackle'] = _use(tank, char, 'spiritshackle', seed=34)
     cases['scald-thaw'] = _use(tank, tank, 'scald', seed=35, setup=lambda e, u, t, p, m: setattr(t, 'status', 'frz'))
     cases['steameruption-thaw'] = _use(
         tank, tank, 'steameruption', seed=36, setup=lambda e, u, t, p, m: setattr(t, 'status', 'frz'))

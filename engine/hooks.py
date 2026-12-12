@@ -78,12 +78,17 @@ HOOK_POINTS = (
     ('after_flinch', 'settle', 'Utils.resolve_move: reacting to flinch after its announcement'),
     ('pp_cost', 'query', 'Utils.resolve_move: extra PP charged by the target'),
     ('move_type', 'query', 'Utils.resolve_move: type and power changes before copying the move'),
+    ('before_move_use', 'settle', 'Utils.resolve_move: move fails right after use announcement'),
     ('block_self_destruct', 'settle', 'Utils.resolve_move: ability prevents explosive moves'),
     ('prepare_move', 'settle', 'Utils.resolve_move: the user changes its type or forme'),
     ('reflect_move', 'settle', 'Utils.resolve_move: ability reflects a reflectable move'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
     ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
+    ('break_protect', 'settle', 'Utils.check_useful: move breaks through Protect'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
+    ('before_move_gate', 'settle', 'Utils.resolve_move: pre-hit move gate before move_hits'),
+    ('before_hit_effect', 'settle', 'Utils.move_hits: move side effect on Hit before effect_move'),
+    ('on_miss', 'settle', 'Utils.move_hits: move crash penalty when useful != Hit'),
     ('block_held_item', 'query', 'engine/queries.py item_in_force: the holder cannot use its item'),
     ('block_berry_use', 'query', 'engine/queries.py item_in_force: one side prevents berries'),
     ('keep_item', 'query', 'engine/queries.py keeps_item / Pokemon.can_lose_item: the holder keeps its item'),
@@ -142,17 +147,22 @@ HOOK_POINTS = (
     ('boost', 'settle', 'engine/mon.py boost: change the attempted stat delta'),
     ('before_stat_drop', 'settle', 'engine/mon.py boost: protection against a negative stat change'),
     ('after_stat_drop', 'settle', 'engine/mon.py boost: response after a stat fell'),
-    ('hit_count', 'query', 'Utils.effect_move: fixed multi-hit count from an ability'),
+    ('hit_count', 'query', 'Utils.effect_move: fixed multi-hit count from an ability or move'),
+    ('before_hits', 'settle', 'Utils.effect_move: attacking move setup before the damage loop'),
+    ('on_hit', 'settle', 'Utils.effect_move: attacking move effect on each landed hit'),
     ('contact_before_item', 'settle', 'Utils.effect_move: contact reactions before Rocky Helmet'),
     ('contact_item', 'settle', 'Utils.effect_move: defending item contact reaction'),
     ('contact_after_item', 'settle', 'Utils.effect_move: contact reactions after Rocky Helmet'),
     ('item_after_hit', 'settle', 'Utils.effect_move: ability may take the target item after a hit'),
-    ('after_hit_switch', 'settle', 'Utils.move_after_hit: held item switch after a hit'),
+    ('after_hit_switch', 'settle', 'Utils.move_after_hit: held item or move switch after a hit'),
     ('after_move_damage', 'settle', 'Utils.effect_move: attacker item damage after an attacking move'),
+    ('after_attack', 'settle', 'Utils.effect_move: attacking move lock/cleanup before Shell Bell'),
     ('after_move_heal', 'settle', 'Utils.effect_move: attacker item heal after an attacking move'),
+    ('after_attack_item', 'settle', 'Utils.effect_move: attacking move effects after Shell Bell'),
     ('remove_secondary_effects', 'query', 'Utils.effect_move: ability drops secondary effects'),
     ('prevent_secondary_effect', 'settle', 'Utils.effect_move: ability blocks an effect on the target'),
     ('secondary_chance', 'query', 'Utils.effect_move: modify chance of a secondary effect'),
+    ('secondary_effect', 'settle', 'Utils.effect_move: custom secondary effect when secondary procs'),
     ('after_secondary_effect', 'settle', 'Utils.effect_move: additional ability effect after a secondary proc'),
     ('prevent_recoil', 'settle', 'Utils.effect_move: ability prevents recoil'),
     ('block_critical_hit', 'query', 'Utils.calc_dmg: the rolled critical hit is suppressed'),
@@ -177,7 +187,8 @@ ITEM_HOOKS = {point: {} for point in POINTS}           # {hook point: {the item'
 FIELD_HOOKS = {point: {} for point in POINTS}          # {hook point: {the field state's key: its handler}}
 STATUS_HOOKS = {point: {} for point in POINTS}         # {hook point: {the status key: its handler}}
 VOLATILE_HOOKS = {point: {} for point in POINTS}       # {hook point: {the volatile status's key: its handler}}
-MOVE_HOOKS = {}                                        # {the move's name: its handler}
+MOVE_HOOKS = {}                                        # {the move's name: its handler} (5f status moves)
+MOVE_POINT_HOOKS = {point: {} for point in POINTS}     # {hook point: {the move's name: its handler}} (5g moves)
 # the handlers of the field states by kind, as they register: {hook point: {the kind of the state: its handlers}}.
 # The weather and the terrain have one state in force: {the key: its handler}, looked up by it.  The pseudo-weathers,
 # the side conditions and the slot conditions may be on together: a tuple of (the key, its handler) in the order the
@@ -256,10 +267,13 @@ def volatile(point, key):
     return lambda handler: _put(VOLATILE_HOOKS, point, key, handler)
 
 
-def move(name_id):
-    """Register the handler of one move."""
+def move(name_or_point, name_id=None):
+    """Register a move handler: ``@move(name_id)`` for ``MOVE_HOOKS``, or ``@move(point, name_id)`` for a hook point."""
+    if name_id is None:
+        name = _named('move', name_or_point)
+        return lambda handler: _put(MOVE_HOOKS, None, name, handler)
     name = _named('move', name_id)
-    return lambda handler: _put(MOVE_HOOKS, None, name, handler)
+    return lambda handler: _put(MOVE_POINT_HOOKS, name_or_point, name, handler)
 
 
 def ask(registry, point, name, *args, **given):
@@ -379,7 +393,11 @@ def ask_slot(point, env, pkm, /, *given, first=False, **named):
 
 def registered():
     """``{kind: {hook point or 'move': [the names registered there]}}``: what the coverage report counts as implemented."""
-    out = {'move': {'move': sorted(MOVE_HOOKS)}}
+    move_reg = {'move': sorted(MOVE_HOOKS)}
+    for point, names in MOVE_POINT_HOOKS.items():
+        if names:
+            move_reg[point] = sorted(names)
+    out = {'move': move_reg}
     for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS),
                        ('status', STATUS_HOOKS), ('volatile', VOLATILE_HOOKS)):
         out[kind] = {point: sorted(names) for point, names in table.items() if names}
@@ -402,3 +420,4 @@ import engine.rules.ability_query  # noqa: E402,F401
 import engine.rules.item_settle  # noqa: E402,F401
 import engine.rules.item_query  # noqa: E402,F401
 import engine.rules.moves_status  # noqa: E402,F401
+import engine.rules.moves_settle  # noqa: E402,F401

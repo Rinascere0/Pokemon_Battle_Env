@@ -10,7 +10,8 @@ from main.env import Env
 from main.log import BattleLog
 from engine.events import emit
 from engine import hooks, queries
-from engine.effects import status as status_effects
+from engine.effects import attack as attack_effects, status as status_effects
+from engine.rules.moves import SELF_DESTRUCT_MOVES
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
                         transpose, use_item)
@@ -275,18 +276,11 @@ class Utils:
             if conversion is not None:
                 sk_type, power = conversion
 
-            if move['name'] == 'Weather Ball':
-                if env.weather is 'hail':
-                    sk_type = 'Ice'
-                elif env.weather is 'sunnyday':
-                    sk_type = 'Fire'
-                elif env.weather is 'RainDance':
-                    sk_type = 'Water'
-                elif env.weather is 'Sandstorm':
-                    sk_type = 'Rock'
-                if sk_type != 'Normal':
-                    power = 100
+            move_conv = hooks.ask(hooks.MOVE_POINT_HOOKS, 'move_type', move['name'], env, sk_type, power)
+            if move_conv is not None:
+                sk_type, power = move_conv
 
+            # Pending issue 187: data/moves.py names this 'Natural Gift', so this branch never runs.
             if move['name'] == 'Nature Gift':
                 if user.item in nature_gift:
                     real_move = nature_gift[user.item]
@@ -299,11 +293,10 @@ class Utils:
 
         emit(self.log, actor=user, event='use', val=move['name'], players=players)
 
-        if move['name'] == 'Burn Up' and 'Fire' not in user.attr:
-            emit(self.log, event='fail')
+        if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_use', move['name'], self.log, user):
             return
 
-        if move['name'] in ['Mind Blown', 'Explosion', 'Self-Destruct']:
+        if move['name'] in SELF_DESTRUCT_MOVES:
             if (hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', user.ability, self.log, user, players)
                     or hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', target.ability, self.log, target, players)):
                 return
@@ -340,39 +333,13 @@ class Utils:
             if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
                 return
 
-        if move['name'] == 'Natural Gift' and user.item not in nature_gift:
-            emit(self.log, event='fail')
-
-        if move['name'] == 'Sleep Talk' and user.status != Status.Sleep:
-            emit(self.log, event='fail')
-
-        if move['name'] == 'Splash':
-            emit(self.log, event='splash')
+        if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
+                     self.log, user, target, env, players, last, transpose):
             return
-
-        if move['name'] in ['Celebrate', 'Happy Hour']:
-            return
-
-        if move['name'] == 'Transform':
-            transpose(self.log, user, env, players, target)
-            return
-
-        if move['name'] in ['Fake Out', 'First Impression'] and not user.switch_on:
-            emit(self.log, event='fail')
-            return
-
-        # check if sucker is useful
-        if move['name'] == 'Sucker Punch':
-            if last or target.next_move and target.next_move['category'] == 'Status':
-                emit(self.log, event='fail')
-                return
 
         # check if always suicide
-        self_destruct = None
-        if 'selfdestruct' in move:
-            self_destruct = move['selfdestruct']
-            if self_destruct == 'always':
-                damage(self.log, user, env, players, 0, 100)
+        self_destruct = move.get('selfdestruct')
+        attack_effects.apply_self_destruct(self.log, user, env, players, self_destruct, 'always', damage=damage)
 
         # check move count, e.g. triple kick
         if 'multiaccuracy' in move:
@@ -409,10 +376,9 @@ class Utils:
             useful = self.check_useful(env, players, user, target, move, last)
 
             if useful == Hit:
-                if self_destruct == 'ifHit':
-                    damage(self.log, user, env, players, 0, 100)
-                if move['name'] == 'Mind Blown':
-                    damage(self.log, user, env, players, perc=50)
+                attack_effects.apply_self_destruct(self.log, user, env, players, self_destruct, 'ifHit', damage=damage)
+                hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_hit_effect', move['name'],
+                          self.log, user, env, players, damage)
                 switch = self.effect_move(user, target, move, env, players, last)
                 after = MoveFrame(AFTER_HIT, user, target, move, env, players, last, i, count, self_destruct)
                 if switch is None:
@@ -440,9 +406,7 @@ class Utils:
                 break
 
             if useful != Hit:
-                if move['name'] in ['Jump Kick', 'High Jump Kick']:
-                    emit(self.log, actor=user, event='drop', players=players)
-                    damage(self.log, user, env, players, 0, 1 / 2)
+                hooks.ask(hooks.MOVE_POINT_HOOKS, 'on_miss', move['name'], self.log, user, env, players, damage)
             i += 1
         return None
 
@@ -459,7 +423,9 @@ class Utils:
         if item_switch is not None:
             return Switch(item_switch[0], after) if item_switch else None
 
-        if move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
+        move_switch = hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_hit_switch', move['name'])
+        # Pending issue 41: data/moves.py names this 'Baton Pass', so 'Boton Pass' cannot be registered.
+        if move_switch == 'pivot' or move['name'] == 'Boton Pass':
             if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
                 pursuit = self.use_move(target, user, target.next_move, env, players, True)
                 if pursuit is not None:
@@ -472,7 +438,7 @@ class Utils:
                 target.ability = target.current_ability
                 return UsersOwn(user.pid, after)
 
-        elif move['name'] in ['Dragon Tail', 'Circle Throw']:
+        elif move_switch == 'phaze':
             if can_force_switch(self.log, target, env, players) and target.alive:
                 return Switch(target.pid, after)
         return None
@@ -486,23 +452,10 @@ class Utils:
             if 'isFutureMove' in move:
                 add_future(self.log, target, env, players, user, move['name'])
 
-            if move['name'] in ['Rollout', 'Ice Ball']:
-                user.set_lock(move['name'])
+            hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_hits', move['name'],
+                      self.log, user, target, env, players, move)
 
-            count = 1
-            if 'multihit' in move and 'multiaccuracy' not in move:
-                count = hooks.ask(hooks.ABILITY_HOOKS, 'hit_count', user.ability) or move['multihit']
-                if user.name == 'Greninja-Ash' and move['name'] == 'Water Shuriken':
-                    count = 3
-                elif type(count) is list:
-                    count = env.rng.choices([2, 3, 4, 5], [1 / 3, 1 / 3, 1 / 6, 1 / 6])[0]
-
-            target_sidecond = env.get_sidecond(target)
-            if move['name'] in ['Psychic Fangs', 'Brick Break']:
-                for wall in ['lightscreen', 'reflect', 'auroraveil']:
-                    if target_sidecond[wall]:
-                        emit(self.log, actor=players[target.pid], event='--' + wall)
-                    target_sidecond[wall] = 0
+            count = attack_effects.apply_hit_count(move, user, env.rng.choices)
 
             total_damage = 0
             for _ in range(count):
@@ -514,30 +467,16 @@ class Utils:
                 if dmg >= 0:
                     total_damage += dmg
                     if 'contact' in move['flags']:
+                        attack_effects.apply_contact(
+                            self.log, user, target, env, players,
+                            damage=damage, boost=boost, add_vstate=add_vstate, add_status=add_status,
+                            toss=env.rng.uniform)
 
-                        before_item = hooks.ABILITY_HOOKS['contact_before_item'].get(target.ability)
-                        if before_item is not None:
-                            before_item(self.log, user, target, env, players, damage=damage)
-
-                        if target.item:
-                            hooks.ask(hooks.ITEM_HOOKS, 'contact_item', target.item,
-                                      self.log, user, target, env, players, damage)
-
-                        after_item = hooks.ABILITY_HOOKS['contact_after_item'].get(target.ability)
-                        if after_item is not None:
-                            after_item(self.log, user, target, env, players, damage=damage, boost=boost,
-                                       toss=env.rng.uniform, add_vstate=add_vstate, add_status=add_status)
-
-                    if move['name'] in ['Thousand Waves', 'Anchor Shot', 'Spirit Shackle']:
-                        add_vstate(self.log, target, env, players, 'cantescape')
-
-                    if move['name'] in ['Scald', 'Steam Eruption', 'Hidden Power [Fire]']:
+                    hooks.ask(hooks.MOVE_POINT_HOOKS, 'on_hit', move['name'],
+                              self.log, user, target, env, players, add_vstate, cure_status, lose_item)
+                    # Legacy bracketed spelling ('Hidden Power Fire' in data/moves.py), never matches.
+                    if move['name'] == 'Hidden Power [Fire]':
                         cure_status(self.log, target, env, players, 'frz')
-
-                    if move['name'] == 'Knock Off' and target and target.alive and target.base_item:
-                        item = lose_item(self.log, target, env, players)
-                        if item:
-                            emit(self.log, actor=user, event='knockoff', target=target, val=item, players=players)
 
                     hooks.ask(hooks.ABILITY_HOOKS, 'item_after_hit', user.ability,
                               self.log, user, target, env, players, lose_item)
@@ -545,123 +484,28 @@ class Utils:
                 if not target.alive:
                     break
 
-            # sec_target means the secondary effect target
-            sec_target = target
-            effects = []
-            if 'secondary' in move and move['secondary']:
-                effects.append(move['secondary'])
-            elif 'secondaries' in move:
-                # several secondary effects that are rolled one by one (Fire Fang: burn, flinch)
-                effects += move['secondaries']
-            elif 'volatileStatus' in move:
-                effects.append({'volatileStatus': move['volatileStatus']})
+            attack_effects.apply_secondaries(
+                self.log, user, target, env, players, move, dmg,
+                add_status=add_status, add_vstate=add_vstate, boost=boost,
+                choices=env.rng.choices, toss=env.rng.uniform, roll_int=env.rng.randint)
 
-            # Q: Does it exist move that have side effects to both?
-            # A: No
-            elif 'self' in move and move['self']:
-                effects.append(move['self'])
-                sec_target = user
-
-            if hooks.ask(hooks.ABILITY_HOOKS, 'remove_secondary_effects', user.ability):
-                effects = None
-
-            if effects and not (sec_target == target and hooks.ask(
-                    hooks.ABILITY_HOOKS, 'prevent_secondary_effect', target.ability, self.log, target, players)):
-                for effect in effects:
-                    # calc the chance of effect
-                    chance = effect['chance'] / 100 if 'chance' in effect else 1
-                    adjusted = hooks.ask(hooks.ABILITY_HOOKS, 'secondary_chance', user.ability, chance)
-                    if adjusted is not None:
-                        chance = adjusted
-                    hit = env.rng.choices([True, False], [chance, 1 - chance])[0]
-                    if hit:
-                        if 'self' in effect:
-                            effect = effect['self']
-                            sec_target = user
-                        if sec_target is user or dmg >= 0:
-                            if 'status' in effect:
-                                add_status(self.log, sec_target, env, players, effect['status'], user)
-
-                            flinch = False
-                            if 'volatileStatus' in effect:
-                                add_vstate(self.log, sec_target, env, players, effect['volatileStatus'], user=user)
-                                if effect['volatileStatus'] == 'flinch':
-                                    flinch = True
-                            after_secondary = hooks.ABILITY_HOOKS['after_secondary_effect'].get(user.ability)
-                            if not flinch and after_secondary is not None:
-                                after_secondary(self.log, user, target, env, players, env.rng.uniform, add_vstate)
-
-                            if 'boosts' in effect:
-                                for stat, lv in effect['boosts'].items():
-                                    boost(self.log, sec_target, env, players, stat, lv)
-
-                            # specific effects
-                            if move['name'] == 'Tri Attack':
-                                status = env.rng.randint(0, 2)
-                                if status == 0:
-                                    add_status(self.log, sec_target, env, players, 'par', user)
-                                elif status == 1:
-                                    add_status(self.log, sec_target, env, players, 'brn', user)
-                                else:
-                                    add_status(self.log, sec_target, env, players, 'frz', user)
-
-            # drain move
-            if 'drain' in move:
-                drained = int(move['drain'][0] / move['drain'][1] * dmg)
-                heal(self.log, user, env, players, drained, False, target)
-
-            # recoil move
-            if 'recoil' in move:
-                if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, self.log, user, players):
-                    recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
-                    emit(self.log, actor=user, event='recoil', players=players)
-                    damage(self.log, user, env, players, recoil)
+            attack_effects.apply_drain(self.log, user, target, env, players, move, dmg, heal=heal)
+            attack_effects.apply_recoil(self.log, user, env, players, move, dmg, damage=damage)
 
             if user.item:
                 hooks.ask(hooks.ITEM_HOOKS, 'after_move_damage', user.item, self.log, user, env, players, damage)
 
-            # lock round move.  set_lock counts the turns the move went through, so it comes
-            # first: the rampage of Outrage and its kin lasts two or three turns, Uproar three
-            if move['name'] in ['Outrage', 'Petal Dance', 'Thrash']:
-                user.set_lock(move['name'])
-                # after the second turn it is over half of the time, after the third for sure
-                if user.lock_round >= 2 and (user.lock_round >= 3 or env.rng.uniform(0, 1) < 0.5):
-                    add_vstate(self.log, user, env, players, 'confusion')
-                    user.set_lock()
-
-            if move['name'] == 'Uproar':
-                if not user.vstatus['uproar']:
-                    # the uproar starts.  It lasts three turns, this one included (counted down
-                    # in Pokemon.end_turn), wakes everybody on the field up, and keeps everybody
-                    # awake while it lasts (Pokemon.add_status)
-                    user.vstatus['uproar'] = 3
-                    for pkm in (user, target):
-                        if pkm.alive and pkm.status == 'slp':
-                            cure_status(self.log, pkm, env, players, 'slp')
-                            pkm.vstatus['nightmare'] = 0
-                user.set_lock(move['name'])
-
-            if move['name'] in ['Rollout', 'Ice Ball']:
-                if user.lock_round == 5:
-                    user.set_lock()
-
-            # same round move
-            if move['name'] in ['Triple Axel', 'Triple Kick']:
-                user.multi_count += 1
-
-            if move['name'] == 'Rapid Spin':
-                env.clear_field(players[user.pid], type='spike', log=self.log)
+            hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_attack', move['name'],
+                      self.log, user, target, env, players, move,
+                      add_vstate=add_vstate, cure_status=cure_status, change_type=change_type,
+                      lose_item=lose_item, toss=env.rng.uniform)
 
             if user.item:
                 hooks.ask(hooks.ITEM_HOOKS, 'after_move_heal', user.item, self.log, user, env, players,
                           total_damage, heal)
 
-            if move['name'] == 'Burn Up':
-                change_type(self.log, user, env, players, attr='Fire', add=-1)
-
-            if move['name'] == 'Incinerate' and target.item and ('Berry' in target.item or 'Gem' in target.item):
-                emit(self.log, actor=target, event='burn_item', val=target.item, players=players)
-                lose_item(self.log, target, env, players)
+            hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_attack_item', move['name'],
+                      self.log, user, target, env, players, change_type, lose_item)
 
         # status move
         else:
@@ -705,33 +549,15 @@ class Utils:
         move it turns away, and the roll of the accuracy."""
         sk_name = move['name']
 
-        # check charge move
-        if 'charge' in move['flags']:
-            if user.charge is None:
-                user.charge = move['name']
-                if move['name'] in ['Solar Beam', 'Solar Blade']:
-                    emit(self.log, actor=user, event='solar', players=players)
-                    if env.weather is 'sunnyday':
-                        user.charge = None
-                if user.charge is not None:
-                    return Onhold
-            else:
-                user.charge = None
-
-        # check off field
-        if sk_name in ['Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce']:
-            if not user.off_field:
-                user.off_field = sk_name
-            else:
-                user.off_field = None
+        if attack_effects.apply_charge_and_off_field(self.log, user, env, players, move):
+            return Onhold
 
         # check protect
         if target.protect_move:
             env.outlet('move',target.protect_move)
             if target is not user and 'protect' in move['flags']:
-                if sk_name == 'Feint':
-                    emit(self.log, actor=user, event='feint', target=target, players=players)
-                    target.vstatus[target.protect_move] = 0
+                if hooks.ask(hooks.MOVE_POINT_HOOKS, 'break_protect', sk_name, self.log, user, target, players):
+                    pass
                 elif 'is_z_move' in move:
                     emit(self.log, actor=user, event='zprotect', players=players)
                 else:

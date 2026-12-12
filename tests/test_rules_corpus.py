@@ -203,15 +203,15 @@ class TheWrapsChangeNothing(unittest.TestCase):
         self.assertEqual([game[4] for game in self.found['games']], [True, True, True])
 
     def test_the_wraps_tell_what_was_compared(self):
-        # these three games made the rule code compare a few dozen names with the name at hand (43 when this was
-        # written) and ask about a thousand; a wrap that notes nothing (the recorder handing the value back without
-        # keeping it) leaves nothing here and fails this test
+        # these three games made the rule code compare a few dozen names with the name at hand (43 when 5a was
+        # written) and ask hundreds of remaining literal sites (down from ~1,000 in 5a as batches 5b–5g moved rules
+        # into O(1) registries); a wrap that notes nothing leaves zero here and fails this test
         self.assertEqual(self.failed, '', self.failed)
         sites = self.found['sites'].values()
         reached = sum(len(site['reached']) for site in sites)
         asked = sum(len(site['asked']) for site in sites)
         self.assertGreaterEqual(reached, 20, '%d places reached, %d asked' % (reached, asked))
-        self.assertGreaterEqual(asked, 400, '%d places reached, %d asked' % (reached, asked))
+        self.assertGreaterEqual(asked, 150, '%d places reached, %d asked' % (reached, asked))
 
 
 if __name__ == '__main__':

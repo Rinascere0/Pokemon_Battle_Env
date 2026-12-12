@@ -5,6 +5,7 @@ import re
 from lib.const import *
 
 from engine import hooks
+from engine.rules.moves import Z_POWER_OVERRIDES
 
 
 def gen_z_move(move):
@@ -37,20 +38,9 @@ def gen_z_move(move):
         else:
             power = 200
 
-        if move['name'] == 'Mega Drain':
-            power = 120
-        elif move['name'] == 'Weather Ball':
-            power = 160
-        elif move['name'] == 'Hex':
-            power = 160
-        elif move['name'] == 'Gear Grind':
-            power = 180
-        elif move['name'] == 'V-create':
-            power = 220
-        elif move['name'] == 'Flying Press':
-            power = 170
-        elif move['name'] == 'Core Enforcer':
-            power = 140
+        override = Z_POWER_OVERRIDES.get(move['name'])
+        if override is not None:
+            power = override
         elif 'ohko' in move:
             power = 180
 

@@ -131,14 +131,15 @@ WEATHER = _table(
         'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage', 'engine/rules/field_query.py:the_sun_in_the_accuracy',
         'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
-        'engine/rules/moves_status.py:weather_heal', 'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.check_useful')),
+        'engine/rules/moves_status.py:weather_heal', 'engine/rules/moves_settle.py:weather_ball',
+        'engine/effects/attack.py:apply_charge_and_off_field')),
     # read by: the stats (Swift Swim), the damage of Water moves, Thunder and Hurricane, Weather Ball, the end of
     # the turn (Dry Skin, Rain Dish, Hydration); the healing moves heal a quarter in it without naming it (any
     # weather but the sun)
     FieldState('RainDance', 'Rain Dance', turns=5, longer={'Damp Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:the_rain_in_the_stats', 'engine/rules/field_query.py:the_rain_in_the_damage', 'engine/rules/field_query.py:the_rain_in_the_accuracy',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:rain_dish',
-        'engine/rules/abilities.py:hydration', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/abilities.py:hydration', 'engine/rules/moves_settle.py:weather_ball')),
     # read by: the stats (Sand Rush, Sand Veil), Weather Ball, Shore Up, the damage of the end of the turn (the
     # healing moves heal a quarter in it without naming it).  Not among them: Sand Force's rule in ``sand_force``
     # (engine/rules/ability_query.py) asks for this weather by a comparison that never holds -- ``Weather.Sandstorm``
@@ -146,13 +147,13 @@ WEATHER = _table(
     FieldState('Sandstorm', 'Sandstorm', turns=5, longer={'Smooth Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
         'engine/rules/abilities.py:overcoat',
-        'engine/rules/moves_status.py:shore_up', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/moves_status.py:shore_up', 'engine/rules/moves_settle.py:weather_ball')),
     # read by: the stats (Slush Rush, Snow Clock: pending issue 60), Blizzard, Weather Ball, the end of the turn
     # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
     FieldState('hail', 'Hail', turns=5, longer={'Icy Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:hail_in_the_stats', 'engine/rules/field_query.py:hail_in_the_accuracy',
         'engine/rules/field_settle.py:hail_at_end_of_turn', 'engine/rules/abilities.py:ice_body',
-        'engine/rules/abilities.py:overcoat', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/abilities.py:overcoat', 'engine/rules/moves_settle.py:weather_ball')),
 )
 
 TERRAIN = _table(
@@ -186,16 +187,16 @@ PSEUDO_WEATHER = _table(
 
 SIDE_CONDITIONS = _table(
     FieldState('auroraveil', 'Aurora Veil', longer={'Light Clay': 8}, needs='hail', counted=STEP, read_by=(
-        'engine/rules/field_query.py:an_aurora_veil_in_the_damage', 'main/utils.py:Utils.effect_move')),
+        'engine/rules/field_query.py:an_aurora_veil_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
     FieldState('craftyshield', 'Crafty Shield', counted=STEP, read_by=('engine/rules/field_settle.py:crafty_shield_before_move',)),
     FieldState('lightscreen', 'Light Screen', longer={'Light Clay': 8}, counted=STEP, read_by=(
-        'engine/rules/field_query.py:a_light_screen_in_the_damage', 'main/utils.py:Utils.effect_move')),
+        'engine/rules/field_query.py:a_light_screen_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
     FieldState('luckychant', 'Lucky Chant', counted=STEP),                              # read by no rule
     FieldState('matblock', 'Mat Block', counted=STEP),                                  # read by no rule (pending issue 42)
     FieldState('mist', 'Mist', counted=STEP),                                           # read by no rule (pending issue 42)
     FieldState('quickguard', 'Quick Guard', counted=STEP, read_by=('engine/rules/field_settle.py:quick_guard_before_priority',)),
     FieldState('reflect', 'Reflect', longer={'Light Clay': 8}, counted=STEP, read_by=(
-        'engine/rules/field_query.py:a_reflect_in_the_damage', 'main/utils.py:Utils.effect_move')),
+        'engine/rules/field_query.py:a_reflect_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
     FieldState('safeguard', 'Safeguard', counted=STEP),                                 # read by no rule (pending issue 42)
     FieldState('spikes', 'Spikes', layers=3, read_by=('engine/rules/field_settle.py:spikes_on_entry',)),
     FieldState('stealthrock', 'Stealth Rock', read_by=('engine/rules/field_settle.py:stealth_rock_on_entry',)),
