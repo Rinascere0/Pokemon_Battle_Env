@@ -3,8 +3,9 @@ section 3.2).
 
 A rule of an ability, an item, a field state or a volatile status is a handler registered for its NAME at one of the
 HOOK POINTS: the places where the code compared names before.  A rule of one move is a handler registered for the
-move's name.  Until the batches after 5a move the rules in, the registries are empty and nothing in the engine asks
-them: no file of the engine imports this module yet.
+move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states on the
+query side (batch 5b, ``engine/rules/field_query.py``), which ``engine/queries.py`` and ``lib/functions.py`` ask
+for; the other registries stay empty until their batch comes.
 
 How a handler is registered (the names are the data's ids; the registries are indexed by the names the engine
 compares by)::
@@ -30,10 +31,26 @@ point, or ``None``.  A handler gets only what is at hand at its point (the log, 
 seats, and what the point itself gives), never asks a registry itself, and a handler at a query-side point (the
 ones marked ``query`` in ``HOOK_POINTS``) neither tells the log, nor draws a random number, nor changes anything.
 
-The tables of the volatile statuses and of the field states are made in the batches 5c and 5b; until then
-``volatile`` and ``field`` check the hook point only.
+The keys of the field states are those of ``engine/rules/field.py`` (batch 5b): ``field`` refuses a key that is not
+a state of the field, as the others refuse an id that is not in the tables of names.  The table of the volatile
+statuses comes with batch 5c; until then ``volatile`` checks the hook point only.
+
+The field is not one name but states that may be on together, so it is asked otherwise::
+
+    ask_field('power_and_damage', env, move_type=sk_type, category=ctg)      # the terrain, the weather, the pseudo-weathers
+    ask_field('stats', env, ('weather',), ability, values)                   # the weather only, what the point gives positionally
+    ask_side('power_and_damage', env, target.pid, category=ctg)              # the side conditions of one side
+
+Each answers a list: in the order the handlers were registered within a kind and the kinds in the order named, what
+the handlers of the states that are ON answer that is not ``None`` (``[]`` when nothing is).  A state is on as the
+code read it before: the terrain and the weather that are in force, and for the others the value the field keeps
+being truthy.  What the point gives is handed to every handler after ``env``, by keyword or positionally; the
+questions the engine asks most (``stat_values`` and ``item_in_force``: close to a hundred thousand times in sixty
+games) pass it positionally, which costs a third less.  The handler modules are imported at the bottom of this file,
+so that a process that asks a registry has the handlers; nobody else imports them.
 """
 import data.dex as dex
+import engine.rules.field as field_states
 
 
 class UnknownName(ValueError):
@@ -55,7 +72,8 @@ HOOK_POINTS = (
     ('critical_hit', 'query', 'engine/queries.py crit_chance, Utils.calc_dmg'),
     ('accuracy', 'query', 'engine/queries.py accuracy'),
     ('priority', 'query', 'engine/queries.py priority'),
-    ('turned_away', 'query', 'engine/queries.py turned_away, lib/functions.py imm_ground and imm_poison, Utils.check_useful'),
+    ('turned_away', 'query', 'engine/queries.py turned_away, lib/functions.py imm_poison, Utils.check_useful'),
+    ('grounded', 'query', 'lib/functions.py imm_ground: whether a state of the field keeps every Pokemon off the ground'),
     ('item_in_force', 'query', 'engine/queries.py item_in_force'),
     ('damage', 'settle', 'engine/mon.py damage and to_faint: a Pokemon is hurt, is about to faint'),
     ('after_damage', 'settle', 'engine/mon.py damage: a Pokemon was hurt'),
@@ -79,6 +97,15 @@ ITEM_HOOKS = {point: {} for point in POINTS}           # {hook point: {the item'
 FIELD_HOOKS = {point: {} for point in POINTS}          # {hook point: {the field state's key: its handler}}
 VOLATILE_HOOKS = {point: {} for point in POINTS}       # {hook point: {the volatile status's key: its handler}}
 MOVE_HOOKS = {}                                        # {the move's name: its handler}
+# the handlers of the field states by kind, as they register: {hook point: {the kind of the state: its handlers}}.
+# The weather and the terrain have one state in force: {the key: its handler}, looked up by it.  The pseudo-weathers,
+# the side conditions and the slot conditions may be on together: a tuple of (the key, its handler) in the order the
+# handlers registered (the order of the module of the handlers: where the rules multiplied factors, it is the order
+# they multiplied them in).
+ONE_AT_A_TIME = ('weather', 'terrain')
+TOGETHER = ('pseudo', 'side', 'slot')
+FIELD_AT = {point: {kind: ({} if kind in ONE_AT_A_TIME else ()) for kind in field_states.TABLES} for point in POINTS}
+FIELD_KINDS = tuple(field_states.TABLES)              # weather, terrain, pseudo, side, slot
 
 
 def _put(table, point, name, handler):
@@ -89,6 +116,12 @@ def _put(table, point, name, handler):
         raise RegisteredTwice('%s has two handlers at %s: %r and %r' % (name, point or 'its move', where[name].__name__,
                                                                        handler.__name__))
     where[name] = handler
+    if table is FIELD_HOOKS:
+        kind = field_states.kind_of(name)
+        if kind in ONE_AT_A_TIME:
+            FIELD_AT[point][kind][name] = handler
+        else:
+            FIELD_AT[point][kind] += ((name, handler),)
     return handler
 
 
@@ -116,7 +149,13 @@ def item(point, name_id):
 
 
 def field(point, key):
-    """Register a handler for a field state at a hook point (the table of the keys comes with batch 5b)."""
+    """Register a handler for a field state at a hook point: ``key`` is the key the state is stored under in
+    ``engine/rules/field.py``; anything else is refused when it is registered."""
+    try:
+        field_states.kind_of(key)
+    except KeyError:
+        raise UnknownName('%r is not a state of the field: a handler can only be registered for a key of the tables '
+                          'of engine/rules/field.py' % (key,))
     return lambda handler: _put(FIELD_HOOKS, point, key, handler)
 
 
@@ -144,9 +183,68 @@ def ask_move(name, **given):
     return None if handler is None else handler(**given)
 
 
+THE_FIELD = ('terrain', 'weather', 'pseudo')          # the states of the whole field, in the order the rules asked
+
+
+def ask_field(point, env, kinds=THE_FIELD, *given, **named):
+    """At ``point``, what the handlers registered for the states of the whole field that are ON answer with what the
+    point gives and ``env``: a list, a kind at a time in the order of ``kinds`` (the terrain and the weather: the one
+    that is in force, if a handler is registered for it; the pseudo-weathers: those that are on, in the order their
+    handlers were registered), an answer that is ``None`` left out.  What the point gives is handed to every handler
+    after ``env``, as it was given: positionally (``given``) or by keyword (``named``)."""
+    at = FIELD_AT[point]
+    answers = []
+    for kind in kinds:
+        if kind == 'pseudo':
+            for key, handler in at[kind]:
+                if env.pseudo_weather[key]:
+                    answer = handler(env, *given, **named)
+                    if answer is not None:
+                        answers.append(answer)
+        else:
+            handler = at[kind].get(env.weather if kind == 'weather' else env.terrain)
+            if handler is not None:
+                answer = handler(env, *given, **named)
+                if answer is not None:
+                    answers.append(answer)
+    return answers
+
+
+def ask_side(point, env, pkm, *given, **named):
+    """The same for the side conditions that are on on the side ``pkm`` sits at, in the order their handlers were
+    registered (where the rules multiplied factors, it is the order they multiplied them in).  The conditions of that
+    side are had from the field as the rule had them before it moved here: ``env.get_sidecond(pkm)``."""
+    answers = []
+    conditions = env.get_sidecond(pkm)
+    for key, handler in FIELD_AT[point]['side']:
+        if conditions[key]:
+            answer = handler(env, *given, **named)
+            if answer is not None:
+                answers.append(answer)
+    return answers
+
+
+def ask_slot(point, env, pkm, *given, **named):
+    """The same for the slot conditions of the Pokemon ``pkm`` that are on (``env.get_slotcond(pkm)``)."""
+    answers = []
+    conditions = env.get_slotcond(pkm)
+    for key, handler in FIELD_AT[point]['slot']:
+        if conditions[key]:
+            answer = handler(env, *given, **named)
+            if answer is not None:
+                answers.append(answer)
+    return answers
+
+
 def registered():
     """``{kind: {hook point or 'move': [the names registered there]}}``: what the coverage report counts as implemented."""
     out = {'move': {'move': sorted(MOVE_HOOKS)}}
     for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS), ('volatile', VOLATILE_HOOKS)):
         out[kind] = {point: sorted(names) for point, names in table.items() if names}
     return out
+
+
+# The handlers of the rule layer, imported here and nowhere else: a process that asks a registry has them.  At the
+# end of the file because the handler modules take their decorators from it (batch 5b: the field states on the query
+# side; the settle side and the other kinds come with their batches).
+import engine.rules.field_query  # noqa: E402,F401

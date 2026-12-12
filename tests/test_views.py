@@ -9,7 +9,8 @@ field of the observation.  What is guarded here:
 
 - every attribute ``engine/queries.py`` (and the two helpers it asks of ``lib/functions.py``) reads of a Pokemon
   is on a ``Seen`` -- the list is read off the source, so that a query that starts reading something new fails
-  here until the views carry it;
+  here until the views carry it; and what the queries -- with the registries that read the field for them since
+  batch 5b of the refactor -- ask of the field is on a ``Field``;
 - an own view answers as the Pokemon does: on the twelve battles of ``tests/test_engine_turn.py``, at every stop,
   ``queries.damage`` and ``queries.turned_away`` answer the same for the views as for the real objects, except
   where the observation does not say what the real object holds (the neutral defaults of ``lib/views.py``: nothing
@@ -47,6 +48,8 @@ import tests.test_engine_turn as flow_tests                            # noqa: E
 
 QUERIES = os.path.join(ROOT, 'engine', 'queries.py')
 FUNCTIONS = os.path.join(ROOT, 'lib', 'functions.py')
+HOOKS = os.path.join(ROOT, 'engine', 'hooks.py')                       # the registries read the field for the queries
+HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'field_query.py')     # the handlers of the field on the query side
 THE_POKEMON = ('pkm', 'user', 'target', 'first', 'second')       # what engine/queries.py calls a Pokemon
 THE_ASKED_MOVES = ('earthquake', 'thunderbolt', 'pursuit', 'closecombat', 'knockoff', 'heavyslam', 'psychic',
                    'return', 'thunderwave')
@@ -115,8 +118,18 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
 
     def test_the_field_has_what_the_queries_ask_of_it(self):
         asked = _read_of(_tree(QUERIES), ('env',))
-        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather', 'get_sidecond'})
-        self.assertLessEqual(asked - {'get_sidecond'}, set(views.Field.__slots__))
+        # since batch 5b of the refactor the registries read the field FOR the queries (the asks of the field in
+        # engine/hooks.py and the handlers of the field states on the query side): a view is handed to them as an Env.
+        # A module of the settle side is not to be added here: the old AIs ask the queries only.
+        tree = _tree(HOOKS)
+        read = ast.Module(body=[_function(tree, name) for name in ('ask_field', 'ask_side', 'ask_slot')]
+                          + list(_tree(HANDLERS).body), type_ignores=[])
+        asked |= _read_of(read, ('env',))
+        # the registries ask a side's and a slot's conditions of the field itself (``get_sidecond``, ``get_slotcond``),
+        # as the rule did before it moved: a field may answer them its own way (tests/test_old_ai_queries.py does)
+        how = {'get_sidecond', 'get_slotcond'}
+        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather'} | how)
+        self.assertLessEqual(asked - how, set(views.Field.__slots__))
         self.assertTrue(callable(views.Field.__getattribute__))
 
 

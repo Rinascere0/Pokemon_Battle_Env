@@ -16,12 +16,14 @@ the whole of its rule.  ``tests/test_engine_queries.py`` keeps the way each was 
 that the way it was and the way it is give the same answer, on two copies of one battle.
 
 Nothing here imports ``main``, and nothing here tells or draws: the module has the tables and the small
-helpers of ``lib/`` only.
+helpers of ``lib/``, and asks ``engine.hooks`` for what a state of the field does (stage 5, batch 5b: the rules
+that read the weather, the terrain, a pseudo-weather or a wall are handlers of the rule layer).
 """
 import math
 
 from lib.const import ActionType, attr_berry, ct_move, mega_stones, memories, plates, Weather
 from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
+from engine import hooks
 
 # the abilities a Mold Breaker user's damaging move does not ask of its target
 MOLD_BREAKER_SEES_THROUGH = (
@@ -75,7 +77,8 @@ def item_in_force(pkm, env, target=None):
     under Unnerve (its own, or its foe ``target``'s).  Whether it holds a berry is read off the item that
     was in force until now, as the rule always did (pending issue 108: so it is in force every other
     time the stats are worked out)."""
-    if env.pseudo_weather['magicroom'] or pkm.ability == 'Klutz' or pkm.vstatus['embargo'] or pkm.item and \
+    if hooks.ask_field('item_in_force', env, ('pseudo',)) or pkm.ability == 'Klutz' or \
+            pkm.vstatus['embargo'] or pkm.item and \
             'Berry' in pkm.item and (pkm.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
         return None
     return pkm.base_item
@@ -135,20 +138,10 @@ def stat_values(pkm, env, ability, item, raw=False):
         Spe *= 1.5
     if ability == 'Tangled Feet' and pkm.vstatus['confusion']:
         Eva *= 2
-    if ability == 'Solar Power' and env.weather == 'sunnyday':
-        Satk *= 2
-    if ability == 'Chlorophyll' and env.weather == 'sunnyday':
-        Spe *= 2
-    if ability == 'Swift Swim' and env.weather == 'RainDance':
-        Spe *= 2
-    if ability == 'Sand Rush' and env.weather == 'Sandstorm':
-        Spe *= 2
-    if ability == 'Slush Rush' and env.weather == 'hail':
-        Spe *= 2
-    if ability == 'Snow Clock' and env.weather == 'hail':
-        Eva *= 1.25
-    if ability == 'Sand Veil' and env.weather == 'Sandstorm':
-        Eva *= 1.25
+    # the weather: what it does to a Pokemon's stats is asked of the rule layer
+    values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
+    hooks.ask_field('stats', env, ('weather',), ability, values)      # what the point gives, positionally: asked most
+    Atk, Def, Satk, Sdef, Spe, Eva, Acc = values
     if pkm.unburden:
         Spe *= 2
 
@@ -169,8 +162,11 @@ def stat_values(pkm, env, ability, item, raw=False):
     if pkm.status == 'par' and ability != 'Quick Feet':
         Spe *= 0.5
 
-    if env.pseudo_weather['wonderroom']:
-        Def, Sdef = Sdef, Def
+    # Wonder Room is asked where its rule was written, after the status: one ask for it and the weather would
+    # move its swap before the multipliers of the items
+    values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
+    hooks.ask_field('stats', env, ('pseudo',), ability, values)
+    Atk, Def, Satk, Sdef, Spe, Eva, Acc = values
 
     return int(Atk), int(Def), int(Satk), int(Sdef), int(Spe), Eva, Acc
 
@@ -539,25 +535,14 @@ def damage(user, target, move, env, last):
         item_of_target = None
         other_buff *= 0.5
 
-    # the field
-    if not imm_ground(user, env) and env.terrain == 'psychicterrain' and sk_type == 'Psychic':
-        other_buff *= 1.3
-    if not imm_ground(user, env) and env.terrain == 'electricterrain' and sk_type == 'Electric':
-        other_buff *= 1.3
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Grass':
-        other_buff *= 1.3
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Ground':
-        other_buff *= 0.5
-    if not imm_ground(target, env) and env.terrain == 'mistyterrain' and sk_type == 'Dragon':
-        other_buff *= 0.5
-    if env.weather == 'sunnyday' and sk_type == 'Fire':
-        other_buff *= 1.5
-    if env.weather == 'RainDance' and sk_type == 'Water':
-        other_buff *= 1.5
-    if env.pseudo_weather['mudsport'] and sk_type == 'Electric':
-        other_buff *= 0.5
-    if env.pseudo_weather['watersport'] and sk_type == 'Fire':
-        other_buff *= 0.5
+    # the field: asked of the rule layer in the order the rules were written in -- the terrain, the weather, the
+    # pseudo-weathers; whether the user and the target are on the ground is worked out only when a terrain asks
+    def grounded(pkm):
+        return not imm_ground(pkm, env)
+
+    for factor in hooks.ask_field('power_and_damage', env, move_type=sk_type, category=ctg, user=user,
+                                  target=target, grounded=grounded):
+        other_buff *= factor
 
     # the target
     if target.ability == 'Fluffy':
@@ -581,14 +566,11 @@ def damage(user, target, move, env, last):
     if target.ability in ['Shadow Shield', 'Multiscale'] and target.maxHP == target.HP:
         other_buff *= 0.5
 
-    target_sidecond = env.get_sidecond(target)
+    # the walls of the side that is hit: asked of the rule layer (a move that passes them asks nothing)
     if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit':
-        if target_sidecond['lightscreen'] and ctg == 'Special':
-            other_buff *= 0.5
-        if target_sidecond['reflect'] and ctg == 'Physical':
-            other_buff *= 0.5
-        if target_sidecond['auroraveil']:
-            other_buff *= 0.5
+        for factor in hooks.ask_side('power_and_damage', env, target, move_type=sk_type, category=ctg,
+                                     user=user, target=target, grounded=grounded):
+            other_buff *= factor
 
     if target.vstatus['protect'] and 'is_z_move' in move:
         other_buff *= 0.25
@@ -693,13 +675,9 @@ def accuracy(user, target, move, env, last):
     acc = move['accuracy']
     acc_buff = 1
 
-    if move['name'] in ['Thunder', 'Hurricane']:
-        if env.weather is 'sunnyday':
-            acc = 50
-        if env.weather is 'RainDance':
-            acc = 100
-    if move['name'] == 'Blizzard' and env.weather is 'hail':
-        acc = 100
+    # the weather (Thunder, Hurricane, Blizzard): asked of the rule layer
+    for told in hooks.ask_field('accuracy', env, ('weather',), move_name=move['name']):
+        acc = told
 
     if user.item == 'Wide Lens':
         acc_buff *= 1.1
@@ -757,7 +735,7 @@ def order_of(pkms, env, moves=(None, None), coin=None):
         return either[0] if either[0] == either[1] else None
     prior = [0, 0]
     prior[quicker if quicker is not None else coin] += 0.1
-    if env.pseudo_weather['trickroom'] > 0:
+    if hooks.ask_field('priority', env, ('pseudo',)):          # Trick Room: a handler answers that it is on
         prior = [-p for p in prior]
     for pkm_id, (pkm, move_set) in enumerate(zip(pkms, moves or (None, None))):
         if move_set is not None and move_set['type'] != ActionType.Switch:

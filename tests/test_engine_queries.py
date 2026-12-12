@@ -974,13 +974,15 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_tables_and_the_helpers_only(self):
-        """``math``, ``lib.const`` and ``lib.functions``, at the top of the module and nowhere else: nothing of
-        ``main``, nothing of the other engines (not ``engine.events``, which is the door to the log),
-        nothing that draws."""
+        """``math``, ``lib.const``, ``lib.functions`` and ``engine.hooks`` (the registries of the rule layer, which
+        answer what a state of the field does since batch 5b of stage 5), at the top of the module and nowhere
+        else: nothing of ``main``, nothing of the other engines (not ``engine.events``, which is the door to the
+        log), nothing that draws."""
         tree = self._tree('engine/queries.py')
-        modules = {node.module for node in tree.body if isinstance(node, ast.ImportFrom)}
+        modules = {'%s.%s' % (node.module, alias.name) if node.module == 'engine' else node.module
+                   for node in tree.body if isinstance(node, ast.ImportFrom) for alias in node.names}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'math', 'lib.const', 'lib.functions'})
+        self.assertEqual(modules, {'math', 'lib.const', 'lib.functions', 'engine.hooks'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)
@@ -988,7 +990,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
     def test_nothing_in_it_tells_draws_or_writes(self):
         """No ``emit``, no ``print``, no ``random``; no field's generator or outlet is looked at.  In the
         queries the rules ask nothing is written: no attribute, no slot; and they call their own functions,
-        the five helpers of ``lib`` and the builtins only."""
+        the five helpers of ``lib``, the two asks of the field's registry and the builtins only."""
         tree = self._tree('engine/queries.py')
         own = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
         classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
@@ -1021,24 +1023,31 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                     on = (ast.unparse(node.func.value), node.func.attr)
                     self.assertIn(on, (('spends', 'append'), ('TURNED_AWAY_BY', 'get'), ('math', 'pow'),
                                      ('pkm.stats', 'values'), ('pkm.stat_lv', 'values'),
-                                     ('user.stat_lv', 'items'), ('env', 'get_sidecond')),
+                                     ('user.stat_lv', 'items'), ('hooks', 'ask_field'), ('hooks', 'ask_side')),
                                   (fn.name, node.lineno))
 
     def test_the_rules_that_act_hold_no_rule_of_their_own(self):
         """In ``main/utils.py`` and ``main/pokemon.py`` none of the abilities and items the queries read is
-        compared any more; and the four rules ask the queries."""
+        compared any more; and the four rules ask the queries.  The abilities that answer to the weather are
+        compared by the handlers of the field since batch 5b of stage 5: they are looked for there."""
         names = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw', 'Huge Power',
-                  'Marvel Scale', 'Slush Rush', 'Snow Clock', 'Sand Veil', 'Assault Vest', 'Eviolite', 'Prankster',
-                  'Triage', 'Gale Wings', 'Compound Eyes', 'Victory Star', 'Wonder Skin', 'Hustle', 'Wide Lens',
+                  'Marvel Scale', 'Assault Vest', 'Eviolite', 'Prankster', 'Triage', 'Gale Wings', 'Compound Eyes',
+                  'Victory Star', 'Wonder Skin', 'Hustle', 'Wide Lens',
                   'Zoom Lens', 'Scope Lens', 'Razor Claw', 'Super Luck', 'Merciless', 'Sniper', 'Muscle Band',
                   'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Fluffy', 'Heatproof', 'Multiscale', 'Water Absorb',
                   'Volt Absorb', 'Sap Sipper', 'Bulletproof', 'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator',
-                  'Defeatist', 'Solar Power', 'Chlorophyll', 'Swift Swim', 'Sand Rush', 'Heavy Metal', 'Light Metal',
-                  'Klutz', 'Chilan Berry')
+                  'Defeatist', 'Heavy Metal', 'Light Metal', 'Klutz', 'Chilan Berry')
         literals = {node.value for node in ast.walk(self._tree('engine/queries.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        with_the_weather = ('Slush Rush', 'Snow Clock', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
+                            'Sand Rush')
+        handlers = {node.value for node in ast.walk(self._tree('engine/rules/field_query.py'))
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        for name in with_the_weather:
+            self.assertIn(name, handlers, 'not compared by a handler of the field: %s' % name)
         for name in names:
             self.assertIn(name, literals, name)
+        for name in names + with_the_weather:
             for path in ('main/utils.py', 'main/pokemon.py'):
                 text = open(os.path.join(ROOT, path), encoding='utf-8').read()
                 self.assertNotIn("'%s'" % name, text, (name, path))
@@ -1059,8 +1068,10 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
 # given a name (``pkm``: the Pokemon whose stats were worked out; ``utils``: the rule object) and the
 # function renamed.  The rules ask ``engine/queries.py`` now; these are what the queries are held against
 # (``TheWayItWasAndTheWayItIs``) until the rules are written as hooks (phase 5 of the refactor), when
-# this goes with them.  To be changed only with ``engine/queries.py``, and only by adding what was
-# changed there.
+# this goes with them.  Stage 5 (2026-12-12, batch 5b): the reads of the field on the query side are handlers
+# of the rule layer now; this stays until the stage closes, as the reference that still reads the weather, the
+# terrain and the walls by name -- what the handlers answer is held against it as before.  To be changed
+# only with ``engine/queries.py``, and only by adding what was changed there.
 # =====================================================================================
 def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
     _, pkm.Atk, pkm.Def, pkm.Satk, pkm.Sdef, pkm.Spe = pkm.stats.values()

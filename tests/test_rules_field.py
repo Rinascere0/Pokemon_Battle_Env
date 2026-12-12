@@ -585,7 +585,15 @@ class TheDeclarationTables(unittest.TestCase):
                         continue
                     literals = {node.value for node in ast.walk(functions[function])
                                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
-                    if key not in literals:
+                    if rel.startswith('engine/rules/'):
+                        # a handler of the field reads its state by being registered for it (the query side, the
+                        # second pull request of 5b): the key is the one it is registered with
+                        registered = [decorator.args[1].value for decorator in functions[function].decorator_list
+                                      if isinstance(decorator, ast.Call) and ast.unparse(decorator.func).endswith('field')
+                                      and len(decorator.args) == 2 and isinstance(decorator.args[1], ast.Constant)]
+                        if key not in registered:
+                            wrong.append('%s names %s, which is not a handler registered for it' % (key, reader))
+                    elif key not in literals:
                         wrong.append('%s names %s, which does not hold the key' % (key, reader))
         self.assertEqual(wrong, [])
 
@@ -607,6 +615,13 @@ class TheDeclarationTables(unittest.TestCase):
                   for key, state in table.items() if not state.read_by}
         self.assertEqual(sorted(unread), sorted(UNREAD))                 # the eight the engine announces and never reads
         self.assertTrue(all(state.read_by for state in list(field.WEATHER.values()) + list(field.TERRAIN.values())))
+        # and the other way round: a read that became a handler is named by the row of its state (the inventory
+        # cannot see it any more -- nothing compares the key --, so the registry says who reads)
+        import engine.hooks as hooks
+        for point, by_key in hooks.FIELD_HOOKS.items():
+            for key, handler in by_key.items():
+                reader = '%s:%s' % (handler.__module__.replace('.', '/') + '.py', handler.__name__)
+                self.assertIn(reader, classes.get(field.kind_of(key), classes['field'])[key].read_by, (point, key))
 
 
 if __name__ == '__main__':
