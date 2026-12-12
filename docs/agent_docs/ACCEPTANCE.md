@@ -216,6 +216,44 @@ EOF
 - **只动了桌面**（比如 Qt 自己的绘制）：也在网页里找到对应的部分，确认它本来就一致，或者一并列进改动。汇报里写明网页那一半做了什么。
 - **只动了网页**（比如手机的布局）：反过来核对桌面是不是缺同样的信息。
 
+### 5.9 规则层批次与规则修复 PR
+
+架构重构阶段 5（[`../plans/STAGE5_RULES.md`](../plans/STAGE5_RULES.md)，结构批次 5a–5h 覆盖报告见 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)）把具名规则收进 `engine/hooks.py`、`engine/rules/`、`engine/effects/` 和 `data/dex.py`。之后动规则层按两类走：**纯结构批次**（不改对局行为）和**规则修复 PR**（有意改变规则行为），不得混在同一个 PR 里。
+
+**两样核查工具（均从仓库根目录在 Python 3.12 下运行）：**
+
+```bash
+# 清单扫描：规则代码（默认）、AI 或全部文件里按名字比较/查表的位置
+python tools/rule_names.py .
+python tools/rule_names.py . --name 'Speed Boost'
+python tools/rule_names.py . --class move --scope rule
+
+# 覆盖报告：先导出清单 JSON，再拿 tools/equivalence.py 录制的规则语料记录带探针重放，输出全部登记处理函数与剩余位置的命中明细
+python tools/rule_names.py . --json <仓库外路径>/sites.json
+python tools/rule_coverage.py . --sites <仓库外路径>/sites.json --corpus ~/workspace/pbe_equivalence/20261211_master_2475423/stage5/rules.jsonl.gz --out <仓库外路径>/coverage.md
+```
+
+- 详细格式与原理解释见 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 6.1 节。
+- 规则层的纯净性（禁止打印、抽随机数、读时钟、开文件，允许的导入列表 `GIVEN`、唯一报告出口 `SETTLE`、`data/dex.py` 字段交代表同步）由 `tests/test_rules_registry.py`、`tests/test_engine_report.py` 与 `tests/test_views.py` 强制守卫；新增规则模块或钩子点必须同步更新相应守卫清单。
+
+**纯结构批次（不改行为，L3）：**
+
+1. **特征测试先行**：在旧代码干净导出上录制涵盖每个待迁处理函数的场景测试，先提交并通过。
+2. **差异白名单为空**：`tests/test_rules_corpus.py`（562 局规则语料）与 30 份历史基线（阶段 4 引擎/策略 AI/界面/联机记录）必须全部 0 differ，未改公告时界面 dump 可按规则说明免重录。
+3. **变异检查 100% 察觉**：对本批每个新增/改动处理函数逐一撤项（并恢复注册表字典次序），确认特征测试能察觉（0 漏网）；做完按文件哈希还回并清理 `__pycache__`。
+4. **成对性能实测**：两份 `git archive` 干净导出在单线程数学库下交替成对测基准 60 局 CPU 时间，相对 5a 累计中位数须守在 10% 阶段预算以内。
+
+**规则修复 PR（有意改变行为，与结构批次分开）：**
+
+1. **先写失败的场景测试**：按官方规则（Showdown / 神奇宝贝百科）写场景回归测试，先在旧代码上跑并确认失败，修复后通过。
+2. **先写声明差异白名单，并用 `--known` 验证**：动代码前写下本次修复预期影响的对局特征与原因，并写成 `tools/equivalence.py verify --known <差异说明.json>` 的声明文件；对旧基线运行 `verify --known <差异说明.json>`，确保每一处差异都落在声明范围内，无任何未声明差异。
+3. **更新规则语料与新基线（不覆盖旧基线）**：
+   - 更新仓库内的规则语料对照结果：`python tools/rule_corpus.py --expected`（提交进同一 PR）。
+   - 若将 `data/dex.py` 中某字段从 `unwired` 改为 `read`，同步更新 `MOVE_FIELDS` / `DEX_FIELDS`。
+   - 规则修复合入 `master` 后，在仓库外按新命名录一份新基线：`~/workspace/pbe_equivalence/<YYYYMMDD>_master_<短提交号>/stage5/`；**旧基线目录保留不覆盖**。
+4. **AI 与下游校准**：规则变化牵动策略 AI、旧 AI（`tests/test_old_ai_queries.py`）或文档（`docs/PENDING_ISSUES.md` 挪到 `docs/CHANGELOG.md` 注明原编号）时，在同一 PR 内一并校准并说明。
+5. **变异检查**：把修复逐项撤掉，确认新增的场景回归测试会失败。
+
 ## 6. 优化
 
 以提速为目的的改动也是重构：先按第 5 节证明结果不变，再证明确实快了。
