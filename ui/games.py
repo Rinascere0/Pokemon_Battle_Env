@@ -10,8 +10,9 @@ PokeShark is its own repository, mounted as a submodule at ``games/pokeshark``. 
 * **This repository imports the game, never the other way round.**  The game does not know it is in the lobby.
   What it needs from here goes in as arguments: where it keeps what it writes between runs (``saves/pokeshark`` of
   this repository, which git ignores), and ``embedded=True``: it styles itself, leaves the application alone, and
-  leaves the title of its page to the head of the page.  (Its first theme has no pictures; when it has one, the
-  assets repository -- the one the battle window reads its sprites from -- is handed in here as well.)
+  leaves the title of its page to the head of the page.  The art of its theme -- its pictures and its font -- is
+  the game's own, in its repository; the lobby's server gives it to the game's page in a browser by asking the
+  game which files it has (``pokeshark_art``).
 * **It is imported when its row is clicked, not before**, and by name: the submodule's root has ``tests`` and
   ``tools`` directories named as this repository's, so it is never put on ``sys.path``.
 * **Its tests are its own**, in its own repository, and run in their own process from its directory::
@@ -68,6 +69,9 @@ POKESHARK_DATA = os.path.join(ROOT, POKESHARK_RECORDS)
 #: ``/shark/`` and the lobby's page loads them when the game's row is first clicked (``web/lobby.js``)
 POKESHARK_WEB = os.path.join(POKESHARK_ROOT, 'pokeshark', 'web')
 POKESHARK_PAGE_FILES = ('shark.js', 'shark.css')
+#: Under ``/shark/``: the art of the game's theme (its pictures and its font), asked for by the addresses its model
+#: carries (``art/card/tao.png``); which files there are is the game's own to say (``pokeshark_art``)
+POKESHARK_ART = 'art/'
 
 _package = None                                  # the game's package once it is loaded
 _loading = threading.Lock()                      # the server's threads may ask for it at the same time
@@ -116,6 +120,26 @@ def pokeshark_page():
     return importlib.import_module('pokeshark.server')
 
 
+def pokeshark_art(address):
+    """A file of the theme's art of PokeShark that ``address`` names -- ``(path, kind)`` -- or ``None`` where the
+    game's page for a browser is not here, is at a version without art, or its theme has no such file.  The game
+    looks the address up among its own (``pokeshark.server.art_file``): a page cannot name any file but a picture
+    or a font the theme has."""
+    module = pokeshark_page()
+    if module is None or not hasattr(module, 'art_file'):
+        return None
+    return module.art_file(address)
+
+
+def sprite_dir():
+    """Where this repository keeps the sprites of the Pokemon (``resource/assets/pkm``) -- for the page of PokeShark, whose
+    heroes named after Pokemon have no portrait in the theme of that game and take the sprite of their namesake (2026-12-11,
+    on the user's word: the pictures stay in the assets of this repository and never go into the game's).  None where the
+    assets are not checked out: the page then draws those heroes without a portrait."""
+    from main import team_art
+    return team_art.SPRITE_DIR if os.path.isdir(team_art.SPRITE_DIR) else None
+
+
 def _open_pokeshark(parent, leave):
     """The game's page: its page control in a scroll area, as the battle window is on its page (the game takes its
     own least size, 900 × 560, and the page scrolls where the main area is smaller).  The game is loaded here, the
@@ -125,7 +149,8 @@ def _open_pokeshark(parent, leave):
     if _load_pokeshark() is None:
         raise RuntimeError('PokeShark is not checked out: git submodule update --init games/pokeshark')
     # The package's own name is now in ``sys.modules``, so the game's modules are imported by their absolute names
-    shark = importlib.import_module('pokeshark.ui.page').SharkPage(parent, data_dir=POKESHARK_DATA, embedded=True)
+    shark = importlib.import_module('pokeshark.ui.page').SharkPage(parent, data_dir=POKESHARK_DATA, embedded=True,
+                                                                sprites=sprite_dir())
     shark.leave.connect(leave)
     page = QScrollArea(parent)
     page.setObjectName('GamePage')

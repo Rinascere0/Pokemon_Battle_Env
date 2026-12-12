@@ -50,7 +50,8 @@ ROW = ('pokeshark', 'PokeShark', 'cards', True)
 MISSING_ROWS = [('大厅', True), ('对战中心', True), ('回放', True), ('我的对战', False)]
 OWN_ROWS = [('home', '大厅', 'home', True), ('center', '对战中心', 'battle', True)]
 LAST_ROWS = [(None, '回放', 'replay', True), ('battle', '我的对战', 'battle', False)]
-FIVE = {'mode': 'five_player_identity', 'difficulty': 'medium', 'hero': 'ganning', 'identity': 'rebel', 'seed': 20261207}
+FIVE = {'mode': 'five_player_identity', 'difficulty': 'medium', 'hero': 'ganning', 'identity': 'rebel', 'pool': 'standard',
+        'seed': 20261207}          # 甘宁 is of the Three Kingdoms: the game names its pool, for the page chooses 宝可梦 where nothing is kept (2026-12-11)
 STYLE_ROLES = (QPalette.Window, QPalette.WindowText, QPalette.Base, QPalette.Text, QPalette.Button, QPalette.ButtonText,
                QPalette.Highlight, QPalette.HighlightedText, QPalette.ToolTipBase, QPalette.ToolTipText)
 
@@ -179,7 +180,7 @@ class GameTests(GameCase):
     def start(self, lobby):
         """Begin a five-player game from the widgets of the set-up, on a fixed seed."""
         panel = lobby._game_pages[PAGE][1].shark.setup_panel
-        panel.select({key: FIVE[key] for key in ('mode', 'difficulty', 'hero', 'identity')})
+        panel.select({key: FIVE[key] for key in ('mode', 'difficulty', 'hero', 'identity', 'pool')})
         panel.seed.setText(str(FIVE['seed']))
         panel.btn_start.click()
         self.settle()
@@ -449,7 +450,7 @@ class GameTests(GameCase):
             '    lobby.nav_games[0].click()',
             '    app.processEvents()',
             '    shark = lobby._game_pages["pokeshark"][1].shark',
-            '    shark.setup_panel.select(%r)' % {key: FIVE[key] for key in ('mode', 'difficulty', 'hero', 'identity')},
+            '    shark.setup_panel.select(%r)' % {key: FIVE[key] for key in ('mode', 'difficulty', 'hero', 'identity', 'pool')},
             '    shark.setup_panel.seed.setText(%r)' % str(FIVE['seed']),
             '    shark.setup_panel.btn_start.click()',
             '    for _ in range(20):',

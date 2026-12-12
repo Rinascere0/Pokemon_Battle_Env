@@ -6,6 +6,21 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 未发布
+
+### PokeShark in the lobby: the theme's art, the sprites of the wild kingdom, the interface redesigned after the user's review; the lobby's gate no longer crashes (PokeShark #3)
+
+**把 PokeShark 从 2026-12-10 夜里到 12-12 的改动接进大厅：主题的图位、野之国度的五十个武将、牌面、战报和应答盘、按用户的评审意见做的界面整体改版（都在它自己的仓库里，PokeShark #3）。** 大厅自己的界面没有变。本仓库改的是子模块的指针、一条给主题的图的路由、把精灵图的目录交给游戏的页面，和跟着改的两个测试文件。游戏那一侧的每一条在它自己的 `docs/CHANGELOG.md` 的 #3 下面。
+
+- **子模块** `games/pokeshark`：`8e674d6` → `fbf3ace`（PokeShark #3 分支的头）。合并的次序同 #84、#90：先合 PokeShark #3，再把这里的指针改到那边合并出来的提交，后合这里。
+- **`/shark/art/<地址>`**（`main/web_server.py`，`ui/games.py` 的 `POKESHARK_ART`、`pokeshark_art`，`web/lobby.js` 的 `SHARK_ART`）：游戏主题的图（牌桌、武将的像、牌面的图、卡背、按键的框和字体）由大厅的服务器给游戏的网页，按它的模型里带的地址（`art/table.jpg`、`art/card/tao.png`）。哪个文件有、各是什么类型由游戏自己说（它仓库里的 `pokeshark.server.art_file`），大厅不看它的目录；主题没有的地址、想借地址出那个目录的、它的代码，都是 404。缓存的头同页面自己的文件（`no-cache`），图片和字体不压缩。桌面那一页自己读它自己的目录。
+- **精灵图交给游戏的页面**：野之国度的武将用宝可梦的名字，游戏的主题没有它们的像。桌面开那一页时把这个仓库的精灵图目录交给它（`ui/games.py` 的 `sprite_dir()` → `SharkPage(sprites=…)`；素材没有检出时是 None），网页挂载时交给它 `/assets/pkm/`。图片留在这个仓库的素材里，不进游戏的仓库（用户的话，2026-12-11）。
+- **大厅的门禁崩过一次，已修**。修复前：本仓库读大厅和游戏的四个模块第一次运行，3 秒后进程崩掉（段错误）——`tests/test_game_pokeshark.py` 的“开了一局牌、人去看别的页、牌局自己往下走”用 `quick()` 把每种停顿都设成 0，游戏的页面在这样的节奏下同时进行几十项动效。原因在游戏仓库的 `pokeshark/ui/fx.py`：登记动效的那一段把目标控件存进动画的动态属性，开一项新的之前再一项一项读回来；PyQt 把存进去的控件留作指针，控件销毁以后（零停顿下一张手牌还在滑就被移走了）再读就是读已释放的内存。修复后：进行中的动效记在 Python 对象里，控件销毁时那一项当场收掉，同时进行的最多 32 项（`CAP`）；按真的停顿打完的整局同时进行的最多 11 项，玩的人碰不到这个崩溃。守住它的：游戏仓库的 `tests/test_shark_ui_parts.py` 多 4 个（滑行中的牌被移走、翻面中的牌被销毁、超过上限、零停顿下托管打完一整局），本仓库的那一个用例本身就是回归。量到的：同一个场景（页面可见、零停顿）修复前 10 次里 10 次崩，修复后 40 次里 0 次。
+- **跟着改的测试**（`tests/test_web_server.py`、`tests/test_game_pokeshark.py`）：`PageTests` 多 1 个（`/shark/art/`：按地址给的图和字体同磁盘上的文件逐字节相同、类型和缓存的头对，主题没有的地址、出目录的、它的代码都是 404，游戏不在时也是 404）；钉着开局表单的键的那一行加上 `art` 和 `pools`；它固定的一局（甘宁）写明武将池是 `standard`——页面在什么都没记着时选的是宝可梦（游戏的更新日志，2026-12-11）。
+- **怎样确认**（阶段门禁：读大厅和游戏的四个模块，同 #84、#90；2026-12-12，跑在 `master` `d75221d` 加这一版的树上）：`tests.test_game_pokeshark tests.test_ui_lobby tests.test_web_client_js tests.test_web_server` 共 241 个，通过 241、失败 0、错误 0、跳过 0（130 秒）。真页面在无头的浏览器里对着这一版的预览服务器各走了一遍：大厅（1440×900）开一局三国的、一局野之国度的、调到 4× 托管以后去别的一页再回来、离开，30 项检查都过（控制台没有报错，主题的图和精灵图每个都答 200）；游戏自己的页面（1240×820）同样的走法，23 项都过。主题的 44 个图在两个服务器上按模型带的地址逐个答 200，出目录的地址是 404。游戏仓库自己的门禁记在 PokeShark #3 里（全量 846 个，两份语料逐局相同）。
+- **没有做的**：本仓库的整套测试没有在这一版的树上重跑——带着这条线的改动的上一次是 2026-12-11 以前的树；这四个模块是读到这次改动的几个。没有在 Windows 上、真的屏幕和手机上看过。预览服务器上没有一局打到结束。
+- **文档**：[`CLAUDE.md`](../CLAUDE.md)、[`LOBBY.md`](LOBBY.md) 第 9 节、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 2 到 6 节、[`plans/POKESHARK.md`](plans/POKESHARK.md) 第 5 节的 C1。
+
 ## 2026-12-12
 
 ### #105 — Stage 5, batch 5b (2/3): the query side's reads of the field are handlers the registry asks
