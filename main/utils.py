@@ -311,62 +311,30 @@ class Utils:
             if user.ability == 'Inner Focus':
                 emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
             else:
-                emit(self.log, actor=user, event='+flinch', players=players)
+                hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
                 if user.ability == 'Steadfast':
                     emit(self.log, actor=user, event='Steadfast', type=logType.ability, players=players)
                     boost(self.log, user, env, players, 'spe', 1)
                 return
 
-        # check if pkm is asleep, and step the status
-        if user.status is 'slp':
-            if user.status_turn > 0:
-                emit(self.log, actor=user, event='+slp', players=players)
-                user.status_turn -= 1
-                if move['name'] == 'Sleep Talk':
-                    emit(self.log, actor=user, event='use', val='Sleep Talk', players=players)
-                    move = get_random_move(self.log, user, env, players, neq='Sleep Talk')
-                else:
-                    return
-            else:
-                emit(self.log, actor=user, event='-slp', players=players)
-                user.status = None
-                user.vstatus['nightmare'] = 0
-
-        # check if pkm is frozen, and step the status
-        if user.status is 'frz':
-            if move['name'] in ['Fusion Flare', 'Flare Blitz', 'Flame Wheel', 'Scald', 'Steam Eruption', 'Burn Up',
-                                'Sacred Fire']:
-                emit(self.log, actor=user, event='-frz', players=players)
-            if env.rng.uniform(0, 1) <= 0.2:
-                emit(self.log, actor=user, event='-frz', players=players)
-                user.status = None
-            else:
-                emit(self.log, actor=user, event='+frz', players=players)
+        # Sleep Talk may replace the chosen move. No later check runs if this status stops it.
+        if user.status:
+            result = hooks.ask(hooks.STATUS_HOOKS, 'before_move', user.status, self.log, user, move, env, players,
+                               get_random_move, env.rng.uniform)
+            if result is False:
                 return
+            if result is not None:
+                move = result
 
-        # check if pkm is paralysed
-        if user.status is 'par':
-            if env.rng.uniform(0, 1) <= 0.25:
-                emit(self.log, actor=user, event='+par', players=players)
-                return
+        if user.vstatus['confusion'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'confusion', self.log, user, target, env, players,
+                env.rng.uniform, self._confusion_hit):
+            return
 
-        # check if pkm is confused, and step the vstatus
-        if user.vstatus['confusion']:
-            if env.rng.uniform(0, 1) <= 0.3:
-                emit(self.log, actor=user, event='+confusion', players=players)
-                # it hits itself with its own boosted stats: Unaware only concerns the exchange
-                # with the foe (calc_stat above may have left the user's stats without boosts)
-                user.calc_stat(env, target)
-                dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, players=players, last=False)
-                damage(self.log, user, env, players, dmg)
-                return
-
-        # check if pkm is taunted before using move
         z_move = 'is_z_move' in move
-        if user.vstatus['taunt']:
-            if move['category'] == 'Status' and not z_move:
-                emit(self.log, actor=user, event='+taunt', val=move['name'], players=players)
-                return
+        if user.vstatus['taunt'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'taunt', self.log, user, move, z_move, players):
+            return
 
         user.used_move = True
 
@@ -1081,6 +1049,12 @@ class Utils:
         # contact move
         # TODO: Multi-count move should judge each time!
 
+    def _confusion_hit(self, user, target, env, players):
+        # Unaware only concerns the exchange with the foe. Self-damage uses the user's boosts.
+        user.calc_stat(env, target)
+        dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, players=players, last=False)
+        damage(self.log, user, env, players, dmg)
+
     def check_useful(self, env, players, user, target, move, last):
         """Whether ``move`` of ``user`` reaches ``target`` on this hit: ``Hit`` (the hit goes on), ``Miss``,
         ``NoEffect`` (the target turns it away), ``Onhold`` (the first turn of a charge move) or ``NoLog``
@@ -1123,12 +1097,8 @@ class Utils:
                     emit(self.log, actor=target, event='+protect', players=players)
                     user.off_field = None
                     if 'contact' in move['flags']:
-                        if target.protect_move == 'banefulbunker':
-                            add_status(self.log, user, env, players, 'psn', user)      # the call the contact abilities make
-                        elif target.protect_move == 'spikyshield':
-                            damage(self.log, user, env, players, perc=1 / 8)
-                        elif target.protect_move == 'kingsshield':
-                            boost(self.log, user, env, players, 'atk', -1)
+                        hooks.ask(hooks.VOLATILE_HOOKS, 'protect_contact', target.protect_move,
+                                  self.log, user, env, players, add_status, damage, boost)
                     return NoLog
 
         always_hit = queries.always_hits(user, target)

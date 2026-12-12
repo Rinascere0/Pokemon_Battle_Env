@@ -232,11 +232,11 @@ class TheRegistryRefusesWhatIsNoRow(unittest.TestCase):
         before = hooks.registered()
         try:
             hooks.volatile('before_volatile', 'taunt')(lambda pkm, **given: None)
-            self.assertEqual(hooks.registered()['volatile'], {'before_volatile': ['taunt']})
+            self.assertEqual(hooks.registered()['volatile']['before_volatile'],
+                             sorted(before['volatile']['before_volatile'] + ['taunt']))
         finally:
-            hooks.VOLATILE_HOOKS['before_volatile'].clear()
+            del hooks.VOLATILE_HOOKS['before_volatile']['taunt']
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual(before['volatile'], {})                           # batch 5c's first pull request registers none
 
 
 if __name__ == '__main__':

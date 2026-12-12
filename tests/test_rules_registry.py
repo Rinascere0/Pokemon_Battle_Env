@@ -76,12 +76,12 @@ class TheFirstSelfCheck(unittest.TestCase):
         # was refused
         before = hooks.registered()
         for refuse in (lambda: hooks.ability('end_of_turn', 'nosuchability'), lambda: hooks.item('damage', 'nosuchitem'),
-                       lambda: hooks.move('nosuchmove'), lambda: hooks.field('stats', 'sunny')):
+                       lambda: hooks.move('nosuchmove'), lambda: hooks.field('stats', 'sunny'),
+                       lambda: hooks.status('before_move', 'sleep')):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual((before['move'], before['ability'], before['item'], before['volatile']),
-                         ({'move': []}, {}, {}, {}))
+        self.assertEqual((before['move'], before['ability'], before['item']), ({'move': []}, {}, {}))
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -276,13 +276,19 @@ class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
 
 
 class TheStateOfTheBatch(unittest.TestCase):
-    """What the batches of stage 5 have moved so far.  5a laid the skeleton down.  5b declared the field states in
-    ``engine/rules/field.py`` (PR 1), moved the query side's reads of the field into ``engine/rules/field_query.py``
-    (PR 2), and moved the settle side's reads of the field into ``engine/rules/field_settle.py`` (PR 3): only the
-    field has handlers; the moves, the abilities, the items and the volatile statuses have none and nothing asks for
-    them yet.  The first pull request of 5c declared the six statuses and the 59 volatile statuses
-    (``engine/rules/statuses.py``, ``engine/rules/volatiles.py``) and the engine reads those tables: neither has a
-    handler yet."""
+    """Registrations after field-state and status migration."""
+
+    STATUS = {'before_move': ['frz', 'par', 'slp']}
+    VOLATILE = {
+        'before_status': ['substitute', 'uproar'],
+        'before_volatile_guard': ['substitute'],
+        'before_volatile': ['attract', 'banefulbunker', 'confusion', 'disable', 'encore', 'endure', 'kingsshield',
+                            'nightmare', 'partiallytrapped', 'protect', 'substitute'],
+        'before_move': ['confusion', 'flinch', 'taunt'],
+        'protect_contact': ['banefulbunker', 'kingsshield', 'spikyshield'],
+        'end_of_turn': ['partiallytrapped'],
+        'may_switch_or_act': ['disable', 'encore', 'mustrecharge', 'partiallytrapped', 'taunt'],
+    }
 
     FIELD = {
         'stats': ['RainDance', 'Sandstorm', 'hail', 'sunnyday', 'wonderroom'],
@@ -320,27 +326,35 @@ class TheStateOfTheBatch(unittest.TestCase):
                     module[0] or module[1] or 'engine.' + module[2])
         return importers
 
-    def test_only_the_field_has_handlers(self):
-        self.assertEqual(hooks.registered(), {'move': {'move': []}, 'ability': {}, 'item': {}, 'volatile': {},
-                                              'field': self.FIELD})
+    def test_field_and_status_registrations(self):
+        self.assertEqual(hooks.registered(), {
+            'move': {'move': []}, 'ability': {}, 'item': {}, 'field': self.FIELD,
+            'status': self.STATUS, 'volatile': self.VOLATILE,
+        })
+        for point, keys in self.VOLATILE.items():
+            module = 'status_query' if point in hooks.QUERY_POINTS else 'status_settle'
+            for key in keys:
+                self.assertEqual(hooks.VOLATILE_HOOKS[point][key].__module__, 'engine.rules.' + module)
+
 
     def test_the_ones_who_ask_the_registries(self):
-        """Five files of the rule code import the registries (query side: queries.py, functions.py; settle side:
+        """Six files import the registries (query side: queries.py, legality.py, functions.py; settle side:
         mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the two tables of 5c
         (``engine.rules``), and pokemon.py the table of the volatile statuses and no registry."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
         self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
                                      'queries.py': {'engine.hooks'},
+                                     'legality.py': {'engine.hooks'},
                                      'functions.py': {'engine.hooks'},
                                      'mon.py': {'engine.hooks', 'engine.rules'},
                                      'pokemon.py': {'engine.rules'},
                                      'utils.py': {'engine.hooks'}})
 
     def test_the_rest_of_the_rule_code_does_not_ask_yet(self):
-        """Pokemon, legality and turn flow still ask no registry (their batches come later)."""
+        """Pokemon and turn flow still ask no registry (their batches come later)."""
         importers = self.what_they_import(rule_files())
-        for name in ('pokemon.py', 'legality.py', 'turn.py'):
+        for name in ('pokemon.py', 'turn.py'):
             self.assertNotIn('engine.hooks', importers.get(name, set()), name)
 
 
@@ -508,14 +522,16 @@ class TheFieldIsAsked(unittest.TestCase):
         import subprocess
         import sys
         for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
+                      'engine.rules.status_query', 'engine.rules.status_settle',
                       'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
-            self.assertEqual(json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])['field'],
-                             TheStateOfTheBatch.FIELD, first)
+            registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
+            for kind in ('field', 'status', 'volatile'):
+                self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
 class TheLayerIsInnocuous(unittest.TestCase):
@@ -526,13 +542,16 @@ class TheLayerIsInnocuous(unittest.TestCase):
 
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
-                           'engine.rules.volatiles'},
+                           'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
+                           'engine.rules.status_settle'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/statuses.py': set(),
+        'engine/rules/status_query.py': {'engine.hooks'},
+        'engine/rules/status_settle.py': {'math', 'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),
@@ -541,7 +560,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/field_settle.py'}
+    SETTLE = {'engine/rules/field_settle.py', 'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:

@@ -89,9 +89,9 @@ STATUSES = _table(
            takes='an eighth of its HP while it has Nightmare',
            does='it cannot act until the counter is out (Sleep Talk goes on); waking clears Nightmare; an uproar on '
                 'the field keeps it from falling asleep; its counter is not shown to the other side (engine/project.py)',
-           read_by=('engine/mon.py:add_status', 'engine/mon.py:add_vstate', END_TURN, 'engine/project.py:_tell_mon',
+           read_by=('engine/mon.py:add_status', 'engine/rules/status_settle.py:apply_nightmare', END_TURN, 'engine/project.py:_tell_mon',
                     'engine/rules/field_settle.py:the_electric_terrain_before_status', 'main/utils.py:Utils.effect_move',
-                    RESOLVE_MOVE)),
+                    'engine/rules/status_settle.py:before_sleep_move')),
     Status('tox', 'badly poisoned', counted=END_TURN, back_on_switch=True, immune_types=('Poison', 'Steel'),
            takes='(n - 1) sixteenths of its HP, n one more each round -- not with Poison Heal',
            does='Merciless always crits it (engine/queries.py crit_chance); its counter is not shown to the other side',
@@ -106,10 +106,10 @@ STATUSES = _table(
            does='its speed halved, not with Quick Feet (engine/queries.py stat_values); a quarter of the time it '
                 'cannot act (Utils.resolve_move)',
            read_by=('engine/mon.py:add_status', 'engine/queries.py:stat_values', 'engine/queries.py:turned_away',
-                    RESOLVE_MOVE)),
+                    'engine/rules/status_settle.py:before_paralyzed_move')),
     Status('frz', 'frozen',
            takes='nothing',
            does='it cannot act until it thaws: a fifth of the time each time it is to act; seven fire moves only tell '
                 '-frz (pending issue 63)',
-           read_by=('engine/mon.py:add_status', RESOLVE_MOVE)),
+           read_by=('engine/mon.py:add_status', 'engine/rules/status_settle.py:before_frozen_move')),
 )

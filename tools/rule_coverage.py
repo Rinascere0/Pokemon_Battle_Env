@@ -171,29 +171,35 @@ def prepare(tree, sites_path, scopes):
 
 # ---------------------------------------------------------------- the handlers registered for the field
 def _registered_here():
-    """The sites of the handlers registered for a state of the field, read from ``engine.hooks`` of this process -- which
+    """The sites of the registered handlers, read from ``engine.hooks`` of this process -- which
     must have imported it after ``install`` wrapped the modules with sites (a worker), or be a process of its own (the
     one ``registered_sites`` starts): a process that means to replay a game in itself must not import the engine before
     its sites are wrapped."""
     import engine.hooks as hooks
     import engine.rules.field as field_states
     out = []
-    for point, by_key in hooks.FIELD_HOOKS.items():
-        for key, handler in by_key.items():
-            kind = field_states.kind_of(key)
-            out.append({'file': handler.__module__.replace('.', '/') + '.py', 'line': handler.__code__.co_firstlineno,
-                        'function': handler.__name__, 'class': kind if kind in ('weather', 'terrain') else 'field',
-                        'names': [key], 'kind': 'handler', 'ops': 'registered',
-                        'expr': '@field(%r, %r)' % (point, key), 'probes': [[VALUE, 0, 0, 0, 0], [RESULT, 0, 0, 0, 0]],
-                        'scope': 'rule', 'registered': [point, key, kind]})
+    for family, registry in (('field', hooks.FIELD_HOOKS), ('status', hooks.STATUS_HOOKS),
+                             ('volatile', hooks.VOLATILE_HOOKS), ('ability', hooks.ABILITY_HOOKS)):
+        for point, by_key in registry.items():
+            for key, handler in by_key.items():
+                kind = field_states.kind_of(key) if family == 'field' else family
+                label = kind if family != 'field' or kind in ('weather', 'terrain') else 'field'
+                probes = [[VALUE, 0, 0, 0, 0]]
+                if family == 'field':
+                    probes.append([RESULT, 0, 0, 0, 0])
+                out.append({'file': handler.__module__.replace('.', '/') + '.py', 'line': handler.__code__.co_firstlineno,
+                            'function': handler.__name__, 'class': label,
+                            'names': [key], 'kind': 'handler', 'ops': 'registered',
+                            'expr': '@%s(%r, %r)' % (family, point, key), 'probes': probes,
+                            'scope': 'rule', 'registered': [point, key, kind]})
     return out
 
 
 def registered_sites(tree):
-    """A site for every handler registered for a state of the field (stage 5, batch 5b), in the order ``engine.hooks``
+    """A site for every registered handler, in the order ``engine.hooks``
     keeps them -- the same in every process of one run, so the index of a site is the same everywhere.  Its two probes
-    are not places in a file: the first is written when the handler runs, the second when its point is asked with the
-    state off.  The registries are read in a process of their own, so that this process may still replay a game."""
+    are not places in a file: the first is written when the handler runs, and field handlers have a second probe when
+    their point is asked with the state off.  The registries are read in a process of their own, so that this process may still replay a game."""
     import subprocess
     asked = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                             'import json, sys; sys.path.insert(0, "."); import tools.rule_coverage as R; '
@@ -211,11 +217,21 @@ def watch_handlers(sites, recorder, first):
     these sites has in the run (they follow the sites of the inventory).  The handlers answer what they answered and
     the asks what they answered; the files are not touched."""
     import engine.hooks as hooks
+    named = {'status': hooks.STATUS_HOOKS, 'volatile': hooks.VOLATILE_HOOKS, 'ability': hooks.ABILITY_HOOKS}
     watched = collections.defaultdict(dict)          # {hook point: {the key: (the site's index, the kind of the state)}}
     for index, site in enumerate(sites, first):
         if site['kind'] == 'handler':
             point, key, kind = site['registered']
-            watched[point][key] = (index, kind)
+            if kind in named:
+                by_key = named[kind][point]
+
+                def applied(*args, handler=by_key[key], probe=index * PROBES, name=key, **given):
+                    recorder(probe, name)
+                    return handler(*args, **given)
+
+                by_key[key] = applied
+            else:
+                watched[point][key] = (index, kind)
 
     def on(env, kind, key, pkm=None):
         """Whether the state is on, as the registries read it."""
@@ -400,9 +416,9 @@ def report(tree, sites, scopes, carried, games, reach, asked):
                ', '.join('%s %d' % pair for pair in sorted(collections.Counter(g[0] for g in games).items())), same)]
     handlers = [i for i in shown if sites[i]['kind'] == 'handler']
     if handlers:
-        out.append('%d of the sites are handlers registered for a state of the field (``engine.hooks``): a read that became a '
+        out.append('%d of the sites are handlers registered in ``engine.hooks``: a read that became a '
                    'handler is in no inventory any more, so each has a site of its own here -- REACHED when the handler '
-                   'ran, ASKED when its point was asked with the state off.\n' % len(handlers))
+                   'ran. Field handlers also record an ask with the state off.\n' % len(handlers))
     if other:
         out.append('**Under the wraps %d games came out other than recorded: %s.**\n' % (
             len(other), ', '.join('%s %s' % (g[2], g[3]) for g in other[:12])))
@@ -418,7 +434,7 @@ def report(tree, sites, scopes, carried, games, reach, asked):
             sum(1 for i in mine if not asked[i] and sites[i]['probes']),
             sum(1 for i in mine if not sites[i]['probes'])))
     if handlers:
-        out += ['', '## The handlers registered for a state of the field', '',
+        out += ['', '## Registered handlers', '',
                 '| hook point | state | handler | ran in games | asked with the state off only | never asked |',
                 '|---|---|---|---:|---:|---|']
         for i in handlers:
