@@ -71,8 +71,10 @@ PLATES = {'off': {'my': {'badges': (72, 150), 'caption': (72, 172), 'hp': (72, 1
           'on': {'my': {'badges': (72, 143), 'caption': (72, 165), 'hp': (72, 187)},
                  'foe': {'badges': (354, 37), 'caption': (354, 59), 'hp': (354, 81)}}}
 # where the badges of a Pokémon on the field start, how wide they may grow, and where they must end
-# (ClientUI._anchors of the page): the foe's long row never covers the round badge (which ends at 272) with
-# the animations off, and never reaches the three buttons at the field's top right (from 464) while they are on
+# (ClientUI._anchors of the page): the foe's long row never covered the round badge (which ended at 272) with
+# the animations off, and never reached the three buttons of the animations at the field's top right (from 464)
+# while they were on.  Both have stood in the toolbar since the redesign of 2026-12-12; the limits of the field's
+# picture are kept as they were.
 ANCHORS = {'off': {'my': (72, 250, None), 'foe': (350, 182, 458)},
            'on': {'my': (72, 150, 222), 'foe': (354, 150, 458)}}
 # What stands over a Pokémon on the field -- its badges, its name, its HP bar -- is put right over what is

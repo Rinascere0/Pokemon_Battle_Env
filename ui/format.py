@@ -12,6 +12,7 @@ function for function by ``tests/test_web_client_js.py``; the cases of that chec
 ``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
 """
 import html
+import math
 
 from engine.project import LEFT
 from lib.const import WeatherNames, upper_stat
@@ -39,10 +40,73 @@ def _pivot_field_caption_parts(pkm):
     return name, suffix
 
 
-def _move_btn_text_color(rgb_csv):
-    r, g, b = (int(x.strip()) for x in rgb_csv.split(","))
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    return "#0e1118" if lum > 155 else "#f4f6fc"
+# ---------------------------------------------------------------------------
+# The words of the window's own chrome: the titles of its sections and the names of the ways into what
+# is not on show (2026-12-12, the redesign of the battle window).  They are written here once: the desktop
+# window (main/client_ui.py) reads them, and the page takes them with its tables (/api/config ``labels``:
+# main/web_server.py) -- a section is called the same on both.  What the window says of the battle comes from
+# the functions below, in English as the rest of its wording; these are the names of the furniture round it,
+# in the words of the lobby it stands in.
+# ---------------------------------------------------------------------------
+LABELS = {
+    'moves': '选择招式',            # over the four move buttons
+    'team': '队伍切换',             # over the six to switch to
+    'log': '战报',                  # the battle log, and the last lines of it on a phone
+    'all': '全部记录',              # the way from the last lines to the whole log
+    'field': '场上状态',             # the states of the field, of each side
+    'back': '返回',                 # a phone: from the window's page to the lobby's (the battle goes on)
+    'more': '更多操作',             # the menu of the battle behind its figure
+    'close': '关闭',
+    'online': '联机',               # the toolbar of a window that plays online (no tier is the page's to say)
+    'replay': '回放',               # the toolbar of a window of a replay
+    'log_new': '{n} 条新战报',       # the pill at the foot of the log while its reader is back in its history: the lines since
+    'log_jump': '跳至最新',          # ... and what a press on it does
+    'tier_prefix': 'Gen 7 ',        # before the tier's name in the toolbar, as the lobby's list has it
+}
+
+
+# ---------------------------------------------------------------------------
+# The HP bar.  How full a bar is decides its colour (``hp_rgb``): the design of the battle window (2026-12-12)
+# took the three bright colours the games use for quieter ones that read on the window's dark panels, and set
+# the lines where they change where the games have them: more than half, a fifth to a half, a fifth or less.
+# The bar of a Pokémon on the field and the bar of a team slot take it from here (both windows), and the page's
+# ``web/format.js`` has the same table (``hpZoneRgb``; tests/test_web_client_js.py keeps the two alike).
+# ---------------------------------------------------------------------------
+HP_GREEN = (101, 196, 140)         # #65C48C
+HP_YELLOW = (223, 185, 87)         # #DFB957
+HP_RED = (219, 113, 120)           # #DB7178
+HP_FAINT = (145, 153, 161)         # a Pokémon that fainted: no bar, the grey its slot is drawn in
+
+
+def hp_rgb(hp):
+    """``(r, g, b)`` of the HP bar of a Pokémon whose HP is ``hp`` of its maximum (0 to 1): green above half,
+    yellow down to a fifth, red below, grey at nought."""
+    if hp > 0.5:
+        return HP_GREEN
+    if hp > 0.2:
+        return HP_YELLOW
+    if hp > 0:
+        return HP_RED
+    return HP_FAINT
+
+
+# A move's card says its type twice more than by the strip of the type's colour at its left edge (the user's trial
+# of the window, 2026-12-12: four cards on one ground could not be told apart): its ground takes a little of the
+# type's colour (``TYPE_TINT``, a share of it over the card's own), and where the card is wide enough to name the
+# type, the name is written in the type's colour taken towards white (``type_ink``).  The desktop's MoveCard
+# (ui/battle_widgets.py) and the page's style sheet (client.css .move.typed, .m-sub) take both from here; the
+# page's sum of the second is web/format.js ``typeInk`` (tests/test_web_client_js.py keeps the two alike).
+TYPE_TINT = 0.10
+TYPE_INK_LIGHT = 0.38
+
+
+def type_ink(rgb):
+    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, lib/const.py Color)
+    taken ``TYPE_INK_LIGHT`` of the way to white, that it reads on the card's dark ground.  A channel is rounded
+    half up, as web/format.js ``typeInk`` rounds it (JavaScript's ``Math.round``; Python's ``round`` takes an
+    exact half to the even neighbour -- a channel of 80 or 180 is one)."""
+    channels = [float(v) for v in rgb.split(',')]
+    return ','.join(str(int(math.floor(c + (255 - c) * TYPE_INK_LIGHT + 0.5))) for c in channels)
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +264,9 @@ def _pivot_tokens(pkm, foe=False):
         if not lv:
             continue
         name = upper_stat.get(key, str(key).title())
-        tokens.append(_plain_token('%+d %s' % (lv, name), '%s %+d' % (name, lv),
+        # a chip says its stat and then the change, with an arrow (the design of 2026-12-12: "Atk ↓1"); the
+        # tooltip says it as it always did
+        tokens.append(_plain_token('%s %s%d' % (name, '↑' if lv > 0 else '↓', abs(lv)), '%s %+d' % (name, lv),
                                    _C_BOOST if lv > 0 else _C_DROP))
     vstatus = pkm.get('vstatus') or {}
     for key, val in vstatus.items():

@@ -1,5 +1,6 @@
 import random
 
+from engine import hooks
 from engine.events import emit
 from engine.mon import heal
 from engine.rules.field import CLEARED, PSEUDO_WEATHER, SIDE_CONDITIONS, SLOT_CONDITIONS, TERRAIN, WEATHER
@@ -157,13 +158,7 @@ class Env:
                     if sidecond[cond] == 0:
                         emit(log, actor=player, event='-' + cond)
 
-            slotcond = self.slot_condition[pid]
-            if slotcond['Wish']:
-                slotcond['Wish']['turn'] -= 1
-                if slotcond['Wish']['turn'] == 0:
-                    emit(log, actor=player.get_pivot(), event='+wish', players=players)
-                    heal(log, player.get_pivot(), self, players, slotcond['Wish']['val'])
-                    slotcond['Wish'] = None
+            hooks.ask_slot('end_of_turn', self, player, log=log, player=player, players=players, heal=heal)
 
         if self.weather_turn > 0:
             self.weather_turn -= 1

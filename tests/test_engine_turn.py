@@ -1655,7 +1655,7 @@ class APokemonHoldsNoBattle(unittest.TestCase):
         those names only: none of them is read as an attribute of anything in there (a seat is ``players[pkm.pid]``)."""
         tree = WrittenOnce._tree('engine.mon')
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
-        self.assertGreaterEqual(len(functions), 25)
+        self.assertGreaterEqual(len(functions), 24)  # Uproar is served by a registered handler.
         for func in functions:
             self.assertEqual([arg.arg for arg in func.args.args[:4]], ['log', 'pkm', 'env', 'players'], func.name)
         self.assertEqual(self._touched(tree, self.BATTLE + ('players',)), [])

@@ -637,12 +637,12 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_helpers_only(self):
-        """``typing`` and ``lib.functions``, at the top of the module and nowhere else: nothing of ``main``,
+        """The registry, ``typing`` and ``lib.functions``, at the top of the module and nowhere else: nothing of ``main``,
         nothing of the other engines (not ``engine.events``, which is the door to the log), nothing that draws."""
         tree = self._tree('engine/legality.py')
         modules = {node.module for node in tree.body if isinstance(node, ast.ImportFrom)}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'typing', 'lib.functions'})
+        self.assertEqual(modules, {'typing', 'lib.functions', 'engine.hooks'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)
@@ -677,6 +677,8 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                 if isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Name):
                         self.assertIn(node.func.id, own | classes | {'imm_ground'} | builtins_, (fn.name, node.lineno))
+                    elif isinstance(node.func, ast.Subscript):
+                        self.assertEqual(ast.unparse(node.func.value), 'STATUS_LIMITS', (fn.name, node.lineno))
                     else:
                         # the calls on something given: the Pokemon on the field of a seat, and a local list
                         self.assertIn((ast.unparse(node.func.value), node.func.attr),
@@ -685,7 +687,8 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                                       (fn.name, node.lineno))
 
     def test_the_rule_that_acts_holds_no_rule_of_its_own(self):
-        """``finish_turn`` names no ability, item or move any more, and asks the four queries.  (Elsewhere in
+        """``finish_turn`` names no ability, item, move or volatile status any more (since stage 5, batch 5c: the
+        volatile status it ends, Roost, is read from ``engine/rules/volatiles.py``), and asks the four queries.  (Elsewhere in
         ``engine/mon.py`` Truant is still named, by the rule that changes an ability.  Shadow Tag is named
         nowhere: the condition that was written for it could never be true, pending issue 51.)"""
         names = ('Magnet Pull', 'Arena Trap', 'Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell', 'Truant')
@@ -701,7 +704,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                   if isinstance(node, ast.FunctionDef) and node.name == 'finish_turn')
         said = [node.value for part in fn.body[1:] for node in ast.walk(part)        # the docstring aside
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)]
-        self.assertEqual(said, ['roost'], 'the rule names nothing but the volatile status Roost, which ends here')
+        self.assertEqual(said, [], 'the rule names nothing: even the volatile status it ends is a row of the table')
         asked = {node.func.attr for part in fn.body for node in ast.walk(part)
                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                  and ast.unparse(node.func.value) == 'legality'}

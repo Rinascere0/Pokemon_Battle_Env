@@ -15,13 +15,13 @@ A Pokemon is told of in an event by where it sits, and the name of its seat is t
 of a Pokemon gives ``emit`` the seats too (``engine.events``).
 """
 import copy
-import math
 
 from data.pokedex import pokedex
-from engine import legality
+from engine import hooks, legality
 from engine.events import emit
+from engine.rules import statuses, volatiles
 from lib.const import (full_stat, full_status, hp_berry, logType, mega_stones, protect_moves, stat_berry,
-                       vstatus_turn, z_crystals)
+                       z_crystals)
 from lib.functions import gen_stats, get_attr_fac, imm_ground, imm_poison
 
 
@@ -197,12 +197,6 @@ def faint(log, pkm, env, players):
     emit(log, actor=pkm, event='faint', players=players)
 
 
-def uproar_on_field(log, pkm, env, players):
-    """A Pokemon on the field is making an uproar: nobody can fall asleep while it lasts."""
-    foe = players[1 - pkm.pid].get_pivot()
-    return any(pkm and pkm.vstatus['uproar'] for pkm in (pkm, foe))
-
-
 def cure_status(log, pkm, env, players, status=None):
     if pkm.status and (not status or pkm.status == status):
         emit(log, actor=pkm, event='-status', val=pkm.status, players=players)
@@ -218,36 +212,34 @@ def cure_vstatus(log, pkm, env, players, vs):
 def add_status(log, pkm, env, players, status, user=None):
     if not pkm.alive:
         return False
-    if pkm.vstatus['substitute'] and user:
+    if hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'substitute', pkm, user):
         return False
-    if not imm_ground(
-            pkm, env) and env.terrain == 'mistyterrain' or env.terrain == 'electricterrain' and status == 'slp':
-        emit(log, actor=pkm, event='+' + env.terrain, players=players)
+    if hooks.ask_field('before_status', env, ('terrain',), log=log, pkm=pkm, players=players,
+                       status=status, imm_ground=imm_ground):
         return False
     if pkm.ability == 'Flower Veil' and 'Grass' in pkm.attr:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
-    if pkm.ability == 'Leaf Guard' and env.weather == 'sunnyday':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask_field('before_status', env, ('weather',), log=log, pkm=pkm, players=players):
         return False
     if status == 'slp' and pkm.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
-    if status == 'slp' and uproar_on_field(log, pkm, env, players):
-        emit(log, actor=pkm, event='+uproar', players=players)
+    if status == 'slp' and hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'uproar', log, pkm, players):
         return False
     if status == 'brn':
         if pkm.ability in ['Water Bubble', 'Water Veil']:
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
             return False
-        if 'Fire' in pkm.attr:
-            return False
     if status in ['psn', 'tox']:
         if pkm.ability == 'Immunity':
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
             return False
-        if {'Poison', 'Steel'}.intersection(pkm.attr):
-            return False
+    # the types a status cannot touch (the Fire type is not burned, Poison and Steel are not poisoned): the
+    # status's row in engine/rules/statuses.py
+    kept_off = statuses.STATUSES[status].immune_types if status in statuses.STATUSES else ()
+    if set(kept_off).intersection(pkm.attr):
+        return False
     if status == 'frz' and pkm.ability == 'Magma Armor':
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
@@ -258,10 +250,10 @@ def add_status(log, pkm, env, players, status, user=None):
     if not pkm.status:
         pkm.status = status
         emit(log, actor=pkm, event='status', val=full_status[pkm.status], players=players)
-        if status == 'slp':
-            pkm.status_turn = env.rng.randint(1, 3)
-        else:
-            pkm.status_turn = 1
+        # 1 to 3 drawn for sleep, 1 for the rest: the status's row in engine/rules/statuses.py declares the
+        # range; the draw is made here, the layer does not draw
+        drawn = statuses.STATUSES[status].drawn_from() if status in statuses.STATUSES else None
+        pkm.status_turn = env.rng.randint(*drawn) if drawn else 1
 
         if user and user != pkm and pkm.ability == 'Synchronize' and status in ['brn', 'psn', 'tox', 'par']:
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
@@ -298,9 +290,9 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
         # here True means no log
         return True
 
-    if pkm.vstatus['substitute'] and vstatus in ['confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare',
-                                                  'lockon', 'healblock', 'embargo',
-                                                  'telekinesis', 'cantescape']:
+    # what a substitute on the Pokemon keeps off: engine/rules/volatiles.py
+    if hooks.ask(hooks.VOLATILE_HOOKS, 'before_volatile_guard', 'substitute', pkm, vstatus,
+                 volatiles.kept_off_by_a_substitute):
         return False
 
     # oblivous immues attract and taunt
@@ -316,54 +308,20 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     if cond and 'duration' in cond:
         turn = cond['duration']
 
-    if vstatus == 'confusion':
-        if pkm.ability == 'Own Tempo':
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            return False
-        turn = env.rng.randint(1, 4)
-    elif vstatus in ['smackdown', 'foresight', 'curse']:
-        turn = 10000
-    elif vstatus == 'attract':
-        if pkm.gender and user.gender and pkm.gender != user.gender:
-            turn = 10000
-        else:
-            return False
-    elif vstatus == 'nightmare':
-        if pkm.status['slp'] > 0:
-            turn = 10000
-        else:
-            return False
-    elif vstatus in ['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']:
-        # TODO: Quick Guard etc. are also influenced by chance, but don't count up
-        if env.rng.uniform(0, 1) >= math.pow(1 / 3, pkm.protect_turn):
-            pkm.protect_turn = 0
-            env.outlet('fail')
-            return False
-        else:
-            pkm.protect_turn += 1
-            if vstatus != 'endure':
-                pkm.protect_move = vstatus
-
-    elif vstatus == 'partiallytrapped':
-        turn = env.rng.randint(4, 5)
-        trap_move = user.next_move['name']
-        pkm.trap_move = trap_move
-        pkm.trap_user = user
-        val = trap_move
-
-    elif vstatus == 'substitute':
-        if pkm.HP > pkm.maxHP / 4:
-            damage(log, pkm, env, players, perc=1 / 4)
-            turn = pkm.maxHP / 4
-        else:
-            emit(log, actor=pkm, event='--substitute', players=players)
-            return True
-    elif vstatus == 'disable':
-        pkm.disable_move = pkm.last_move
-        turn = 5
-    elif vstatus == 'encore':
-        pkm.lock_move = pkm.last_move
-        turn = 3
+    # Abilities keep their place relative to the status's own application rule.
+    row = volatiles.VOLATILES[vstatus]
+    if vstatus == 'confusion' and pkm.ability == 'Own Tempo':
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        return False
+    if row.turns == volatiles.UNTIL_SWITCH and not row.needs:  # Smack Down, Foresight, Curse
+        turn = volatiles.UNTIL_SWITCH
+    handler = hooks.VOLATILE_HOOKS['before_volatile'].get(vstatus)
+    if handler is not None:
+        outcome = handler(log=log, pkm=pkm, env=env, players=players, user=user, row=row, turn=turn,
+                          draw=env.rng.randint, toss=env.rng.uniform, tell=env.outlet, damage=damage)
+        if isinstance(outcome, bool):
+            return outcome
+        turn, val = outcome
 
     emit(log, actor=pkm, event=vstatus, val=val, players=players)
     pkm.vstatus[vstatus] = turn
@@ -371,7 +329,8 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     env.outlet(vstatus, pkm.vstatus[vstatus])
 
     # remove bad v-status
-    if pkm.item == 'Mental Herb' and vstatus in ['attract', 'disable', 'encore', 'healblock', 'taunt', 'torment']:
+    # what Mental Herb takes off: engine/rules/volatiles.py
+    if pkm.item == 'Mental Herb' and vstatus in volatiles.taken_off_by_mental_herb():
         use_item(log, pkm, env, players)
         cure_vstatus(log, pkm, env, players, vstatus)
 
@@ -653,11 +612,8 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         cure_status(log, pkm, env, players)
 
-    if env.terrain == 'grassyterrain' and pkm.alive:
-        if not imm_ground(pkm, env):
-            if pkm.HP < pkm.maxHP:
-                emit(log, actor=pkm, event='+grassyterrain', players=players)
-            heal(log, pkm, env, players, 0, 1 / 16)
+    hooks.ask_field('end_of_turn', env, ('terrain',), log=log, pkm=pkm, players=players,
+                    imm_ground=imm_ground, heal=heal)
 
     if pkm.item == 'Black Sludge':
         if 'Poison' in pkm.attr:
@@ -690,39 +646,8 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event='+nightmare', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
 
-    if pkm.ability == 'Solar Power' and env.weather is 'sunnyday' and pkm.alive:
-        emit(log, actor=pkm, event='solarpower', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-
-    if pkm.ability == 'Dry Skin' and env.weather is 'sunnyday' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-
-    if pkm.ability == 'Dry Skin' and env.weather is 'RainDance' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        heal(log, pkm, env, players, 0, 1 / 8)
-
-    if env.weather == 'RainDance' and pkm.ability == 'Rain Dish' and pkm.alive:
-        emit(log, actor=pkm, event='Rain Dish', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-
-    if env.weather == 'hail' and pkm.ability == 'Ice Body' and pkm.alive:
-        emit(log, actor=pkm, event='Ice Body', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-
-    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
-        if env.weather == 'hail' and 'Ice' not in pkm.attr:
-            emit(log, actor=pkm, event='+hail', players=players)
-            damage(log, pkm, env, players, 0, 1 / 16)
-
-        if env.weather == 'Sandstorm' and not set(pkm.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
-            emit(log, actor=pkm, event='+Sandstorm', players=players)
-            damage(log, pkm, env, players, 0, 1 / 16)
-
-    if env.weather == 'RainDance' and pkm.ability == 'Hydration' and pkm.alive:
-        if pkm.status:
-            emit(log, actor=pkm, event='Hydration', type=logType.ability, players=players)
-            cure_status(log, pkm, env, players)
+    hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
+                    damage=damage, heal=heal, cure_status=cure_status)
 
     if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
         emit(log, actor=pkm, event='+leechseed', players=players)
@@ -730,13 +655,7 @@ def end_turn(log, pkm, env, players, target):
         heal(log, target, env, players, dmg)
 
     if pkm.vstatus['partiallytrapped'] and pkm.alive:
-        if not target.alive or target is not pkm.trap_user:
-            pkm.trap_move = None
-            pkm.trap_user = None
-            pkm.vstatus['partiallytrapped'] = 0
-        else:
-            emit(log, actor=pkm, event='+partiallytrapped', val=pkm.trap_move, players=players)
-            damage(log, pkm, env, players, perc=1 / 8)
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'partiallytrapped', log, pkm, env, players, target, damage)
 
     if pkm.charge and pkm.alive:
         pkm.charge_round += 1
@@ -764,15 +683,16 @@ def end_turn(log, pkm, env, players, target):
             add_status(log, pkm, env, players, 'brn')
 
     if pkm.alive:
-        for vs in vstatus_turn:
+        # what is counted down at the end of a round and what is told when it ends: engine/rules/volatiles.py
+        for vs in volatiles.COUNTED:
             if pkm.vstatus[vs] > 0:
                 pkm.vstatus[vs] -= 1
                 if pkm.vstatus[vs] == 0:
-                    if vs == 'taunt':
-                        emit(log, actor=pkm, event='-taunt', players=players)
+                    ended = volatiles.VOLATILES[vs]
+                    if ended.end_told:
+                        emit(log, actor=pkm, event=ended.end_told, players=players)
 
-                    if vs == 'partiallytrapped':
-                        emit(log, actor=pkm, event='-partiallytrapped', players=players)
+                    if ended.untraps:
                         pkm.trap_move = None
 
         if pkm.vstatus['uproar']:
@@ -804,7 +724,8 @@ def finish_turn(log, pkm, env, players, target):
     pkm.can_gen_move = legality.can_choose(pkm)
     pkm.can_switch = legality.switch_limit(pkm, env, target) is None
 
-    pkm.vstatus['roost'] = False
+    for ended in volatiles.ENDED_AT_FINISH:      # Roost is over
+        pkm.vstatus[ended] = False
     pkm.calc_stat(env)
 
 
@@ -818,7 +739,9 @@ def reset(log, pkm, env, players):
         # (Trick-or-Treat, Burn Up) edits ``attr`` in place
         pkm.attr = copy.deepcopy(pkm.base_attr)
 
-        if pkm.status == 'tox':
+        # the counter of a status is put back when the Pokemon leaves: the status's row in
+        # engine/rules/statuses.py (Toxic)
+        if pkm.status in statuses.STATUSES and statuses.STATUSES[pkm.status].back_on_switch:
             pkm.status_turn = 1
         pkm.protect_move = 0
         pkm.protect_turn = 0
@@ -891,21 +814,8 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
             old_pivot.pp = base_info['pp']
             old_pivot.maxpp = base_info['maxpp']
 
-        slotcond = env.get_slotcond(pkm)
-        if slotcond['healingwish']:
-            emit(log, actor=pkm, event='+healingwish', players=players)
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['healingwish'] = 0
-        elif slotcond['lunardance']:
-            emit(log, actor=pkm, event='+lunardance', players=players)
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['lunardance'] = 0
-        elif slotcond['heal']:                  # Z-Memento, Z-Parting Shot: the replacement
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['heal'] = 0
+        hooks.ask_slot('switch_in', env, pkm, first=True, log=log, pkm=pkm, players=players,
+                       heal=heal, cure_status=cure_status)
 
         if not old_pivot.alive:
             pkm.retalitate = True
@@ -923,30 +833,9 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
 
     pkm.stats = copy.deepcopy(pkm.base_stats)
 
-    sidecond = env.get_sidecond(pkm)
-    if not imm_ground(pkm, env):
-        if sidecond['toxicspikes'] > 0:
-            if 'Poison' in pkm.attr:
-                sidecond['toxicspikes'] = 0
-                emit(log, actor=pkm, event='-toxicspikes', players=players)
-            elif not imm_poison(pkm):
-                emit(log, actor=pkm, event='+toxicspikes', players=players)
-                if sidecond['toxicspikes'] == 1:
-                    add_status(log, pkm, env, players, 'psn')
-                else:
-                    add_status(log, pkm, env, players, 'tox')
-        if sidecond['spikes'] > 0:
-            if pkm.ability != 'Magic Guard':
-                emit(log, actor=pkm, event='+spikes', players=players)
-                damage(log, pkm, env, players, 0, perc=sidecond['spikes'] / 8)
-        if sidecond['stickyweb'] > 0:
-            emit(log, actor=pkm, event='+stickyweb', players=players)
-            boost(log, pkm, env, players, 'spe', -1)
-
-    if sidecond['stealthrock'] > 0:
-        if pkm.ability != 'Magic Guard':
-            emit(log, actor=pkm, event='+stealthrock', players=players)
-            damage(log, pkm, env, players, 0, perc=1 / 8, attr='Rock')
+    hooks.ask_side('entry_hazards', env, pkm, log=log, pkm=pkm, players=players,
+                   grounded=not imm_ground(pkm, env), imm_poison=imm_poison,
+                   add_status=add_status, damage=damage, boost=boost)
 
 
 def to_faint(log, pkm, env, players):
