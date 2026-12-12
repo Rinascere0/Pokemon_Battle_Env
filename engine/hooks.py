@@ -113,6 +113,16 @@ HOOK_POINTS = (
     ('boost', 'settle', 'engine/mon.py boost: change the attempted stat delta'),
     ('before_stat_drop', 'settle', 'engine/mon.py boost: protection against a negative stat change'),
     ('after_stat_drop', 'settle', 'engine/mon.py boost: response after a stat fell'),
+    ('hit_count', 'query', 'Utils.effect_move: fixed multi-hit count from an ability'),
+    ('contact_before_item', 'settle', 'Utils.effect_move: contact reactions before Rocky Helmet'),
+    ('contact_after_item', 'settle', 'Utils.effect_move: contact reactions after Rocky Helmet'),
+    ('item_after_hit', 'settle', 'Utils.effect_move: ability may take the target item after a hit'),
+    ('remove_secondary_effects', 'query', 'Utils.effect_move: ability drops secondary effects'),
+    ('prevent_secondary_effect', 'settle', 'Utils.effect_move: ability blocks an effect on the target'),
+    ('secondary_chance', 'query', 'Utils.effect_move: modify chance of a secondary effect'),
+    ('after_secondary_effect', 'settle', 'Utils.effect_move: additional ability effect after a secondary proc'),
+    ('prevent_recoil', 'settle', 'Utils.effect_move: ability prevents recoil'),
+    ('block_critical_hit', 'query', 'Utils.calc_dmg: the rolled critical hit is suppressed'),
     ('move_effect', 'settle', 'Utils.effect_move: inside what a move does'),
     ('before_residual', 'settle', 'engine/mon.py end_turn: after Leftovers and before terrain'),
     ('poison_damage', 'query', 'engine/mon.py end_turn: whether poison damage is skipped'),
@@ -307,3 +317,4 @@ import engine.rules.abilities  # noqa: E402,F401
 import engine.rules.ability_status  # noqa: E402,F401
 import engine.rules.ability_entry  # noqa: E402,F401
 import engine.rules.ability_move  # noqa: E402,F401
+import engine.rules.ability_hit  # noqa: E402,F401

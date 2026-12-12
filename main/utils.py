@@ -517,9 +517,7 @@ class Utils:
 
             count = 1
             if 'multihit' in move and 'multiaccuracy' not in move:
-                count = move['multihit']
-                if user.ability == 'Skill Link':
-                    count = 5
+                count = hooks.ask(hooks.ABILITY_HOOKS, 'hit_count', user.ability) or move['multihit']
                 if user.name == 'Greninja-Ash' and move['name'] == 'Water Shuriken':
                     count = 3
                 elif type(count) is list:
@@ -543,62 +541,18 @@ class Utils:
                     total_damage += dmg
                     if 'contact' in move['flags']:
 
-                        if target.ability == 'Mummy':
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                            user.current_ability = 'Mummy'
-                            user.ability = 'Mummy'
-
-                        if target.ability in ['Iron Barbs', 'Rough Skin']:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                            damage(self.log, user, env, players, 0, perc=1 / 8)
+                        before_item = hooks.ABILITY_HOOKS['contact_before_item'].get(target.ability)
+                        if before_item is not None:
+                            before_item(self.log, user, target, env, players, damage=damage)
 
                         if target.item == 'Rocky Helmet':
                             emit(self.log, actor=user, event='rockyhelmet', target=target, players=players)
                             damage(self.log, user, env, players, 0, perc=1 / 6)
 
-                        if target.ability == 'Aftermath' and not target.alive:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                            damage(self.log, user, env, players, perc=1 / 4)
-                        if target.ability == 'Gooey':
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                            boost(self.log, user, env, players, 'spe', -1)
-
-                        if target.ability == 'Cute Charm':
-                            if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_vstate(self.log, user, env, players, 'attract', cond=None, user=user)
-
-                        if target.ability == 'Poison Point':
-                            if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'psn', user)
-
-                        if target.ability == 'Flame Body':
-                            if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'brn', user)
-
-                        if target.ability == 'Static':
-                            if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'par', user)
-
-                        if target.ability == 'Effect Spore':
-                            rnd = env.rng.uniform(0, 1)
-                            if rnd < 0.1:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'psn', user)
-                            elif rnd < 0.2:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'par', user)
-                            elif rnd < 0.3:
-                                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                                add_status(self.log, user, env, players, 'slp', user)
-
-                        if target.ability == 'Poison Touch':
-                            if env.rng.uniform(0, 1) < 0.3:
-                                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
-                                add_status(self.log, target, env, players, 'psn', user)
+                        after_item = hooks.ABILITY_HOOKS['contact_after_item'].get(target.ability)
+                        if after_item is not None:
+                            after_item(self.log, user, target, env, players, damage=damage, boost=boost,
+                                       toss=env.rng.uniform, add_vstate=add_vstate, add_status=add_status)
 
                     if move['name'] in ['Thousand Waves', 'Anchor Shot', 'Spirit Shackle']:
                         add_vstate(self.log, target, env, players, 'cantescape')
@@ -611,11 +565,8 @@ class Utils:
                         if item:
                             emit(self.log, actor=user, event='knockoff', target=target, val=item, players=players)
 
-                    if user.ability in ['Magician', 'Pickpocket'] and not user.base_item:
-                        item = lose_item(self.log, target, env, players)
-                        if item:
-                            emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                            lose_item(self.log, user, env, players, item)
+                    hooks.ask(hooks.ABILITY_HOOKS, 'item_after_hit', user.ability,
+                              self.log, user, target, env, players, lose_item)
 
                 if not target.alive:
                     break
@@ -637,17 +588,17 @@ class Utils:
                 effects.append(move['self'])
                 sec_target = user
 
-            if user.ability == 'Sheer Force':
+            if hooks.ask(hooks.ABILITY_HOOKS, 'remove_secondary_effects', user.ability):
                 effects = None
 
-            if sec_target == target and effects and target.ability == 'Shield Dust':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            elif effects:
+            if effects and not (sec_target == target and hooks.ask(
+                    hooks.ABILITY_HOOKS, 'prevent_secondary_effect', target.ability, self.log, target, players)):
                 for effect in effects:
                     # calc the chance of effect
                     chance = effect['chance'] / 100 if 'chance' in effect else 1
-                    if user.ability == 'Serene Grace':
-                        chance = min(1, 2 * chance)
+                    adjusted = hooks.ask(hooks.ABILITY_HOOKS, 'secondary_chance', user.ability, chance)
+                    if adjusted is not None:
+                        chance = adjusted
                     hit = env.rng.choices([True, False], [chance, 1 - chance])[0]
                     if hit:
                         if 'self' in effect:
@@ -662,9 +613,9 @@ class Utils:
                                 add_vstate(self.log, sec_target, env, players, effect['volatileStatus'], user=user)
                                 if effect['volatileStatus'] == 'flinch':
                                     flinch = True
-                            if user.ability == 'Stench' and not flinch and env.rng.uniform(0, 1) < 0.1:
-                                emit(self.log, actor=user, event=user.ability, target=target, players=players)
-                                add_vstate(self.log, target, env, players, 'flinch', user=user)
+                            after_secondary = hooks.ABILITY_HOOKS['after_secondary_effect'].get(user.ability)
+                            if not flinch and after_secondary is not None:
+                                after_secondary(self.log, user, target, env, players, env.rng.uniform, add_vstate)
 
                             if 'boosts' in effect:
                                 for stat, lv in effect['boosts'].items():
@@ -687,9 +638,7 @@ class Utils:
 
             # recoil move
             if 'recoil' in move:
-                if user.ability == 'Rock Head':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
-                else:
+                if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, self.log, user, players):
                     recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
                     emit(self.log, actor=user, event='recoil', players=players)
                     damage(self.log, user, env, players, recoil)
@@ -1038,7 +987,7 @@ class Utils:
         if asked.type_buff < 1:
             emit(self.log, event='neffect')
         crit = env.rng.choices([asked.crit, 1], [asked.crit_rate, 1 - asked.crit_rate])[0]
-        if target.ability in ['Shell Armor', 'Battle Armor']:
+        if hooks.ask(hooks.ABILITY_HOOKS, 'block_critical_hit', target.ability):
             crit = 1
         if crit > 1:
             emit(self.log, event='ct')

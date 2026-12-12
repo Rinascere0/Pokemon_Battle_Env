@@ -281,6 +281,17 @@ class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
     ABILITY = {
+        'hit_count': ['Skill Link'],
+        'contact_before_item': ['Iron Barbs', 'Mummy', 'Rough Skin'],
+        'contact_after_item': ['Aftermath', 'Cute Charm', 'Effect Spore', 'Flame Body', 'Gooey', 'Poison Point',
+                               'Poison Touch', 'Static'],
+        'item_after_hit': ['Magician', 'Pickpocket'],
+        'remove_secondary_effects': ['Sheer Force'],
+        'prevent_secondary_effect': ['Shield Dust'],
+        'secondary_chance': ['Serene Grace'],
+        'after_secondary_effect': ['Stench'],
+        'prevent_recoil': ['Rock Head'],
+        'block_critical_hit': ['Battle Armor', 'Shell Armor'],
         'ignore_target_ability': ['Mold Breaker', 'Teravolt', 'Turboblaze'],
         'ignore_stat_stages': ['Unaware'],
         'prevent_flinch': ['Inner Focus'],
@@ -574,7 +585,7 @@ class TheFieldIsAsked(unittest.TestCase):
         import sys
         for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
                       'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
-                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -594,11 +605,12 @@ class TheLayerIsInnocuous(unittest.TestCase):
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
-                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status', 'engine.rules.ability_entry', 'engine.rules.ability_move'},
+                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status', 'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/field.py': set(),
@@ -615,7 +627,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/field_settle.py',
+    SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py', 'engine/rules/field_settle.py',
               'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
