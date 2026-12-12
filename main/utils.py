@@ -1,5 +1,3 @@
-import copy
-
 from data.moves import Moves
 
 from lib.functions import *
@@ -294,7 +292,7 @@ class Utils:
                     sk_type = real_move['attr']
                     power = real_move['pow']
 
-            move = copy.deepcopy(move)
+            move = move.copy()
             move['type'] = sk_type
             move['basePower'] = power
 
@@ -751,7 +749,7 @@ class Utils:
                     target.stat_lv[stat] = -target.stat_lv[stat]
 
             if move['name'] == 'Psych Up':
-                user.stat_lv = copy.deepcopy(target.stat_lv)
+                user.stat_lv = target.stat_lv.copy()
 
             if move['name'] == 'Defog':
                 boost(self.log, target, env, players, 'evasion', -1)
