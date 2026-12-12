@@ -254,10 +254,12 @@ def f(pkm, move, env, target, players):
         by_class = {}
         for site in sites:
             by_class.setdefault(site['class'], set()).update(site['names'])
-        self.assertGreater(len(by_class['ability']), 150)
+        # Migrated handlers are tracked in the registry instead of literal comparisons.
+        known_abilities = by_class['ability'].union(*hooks.registered()['ability'].values())
+        self.assertGreater(len(known_abilities), 150)
         self.assertGreater(len(by_class['item']), 30)
         self.assertGreater(len(by_class['move']), 90)
-        self.assertIn('Speed Boost', by_class['ability'])
+        self.assertIn('Speed Boost', known_abilities)
         self.assertIn('Freeze-Dry', by_class['move'])
 
 
