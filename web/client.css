@@ -441,7 +441,6 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) ' · '; }
   [data-layout="desktop"] .m-pp::after { content: none; }
 }
-[data-layout="desktop"] .move { grid-column: span 3; }        /* the four in one row, at every desk height now (it was a screen shorter than 820's): the row the two of two needed is the field's */
 [data-layout="desktop"] #team .panel-head { display: none; }  /* the six cards say what the row is; the title's 30 of height are the field's (the user's word of 2026-12-13; the moves' title stays: the Mega and Z switches stand in it) */
 .panel-head {
   grid-column: 1 / -1;
@@ -748,6 +747,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 /* ---- a desk that is not high: less in the cards, that the field keeps its room ---------------- */
 @media (max-height: 820px) {
   .move { min-height: 58px; padding: 6px 12px 6px 16px; }
+  /* the four moves in one row: a screen this high has no room for two rows of them under the field without
+     making the field small (a 1280 x 720 desk: the field 0.75 of the client's in two rows, 0.92 in one).  A desk's
+     layout only: a phone held upright is this high too, and there the cards are two to a row.  A desk with room
+     keeps two rows of two (the user's word of 2026-12-13: the moves are to stay 2 x 2) */
+  [data-layout="desktop"] .move { grid-column: span 3; }
   .slot { min-height: 50px; padding: 4px 8px; }
   .slot .icon img { width: 30px; height: 30px; }
   .panel-head { height: 20px; }

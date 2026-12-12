@@ -388,7 +388,7 @@ class PageFilesTests(unittest.TestCase):
                      '[data-layout="wide"] .m-sub[data-type]::before { content: none; }',
                      # a small phone on its side (640 x 360 and the like): the PP alone
                      '[data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }',
-                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk, at every height now (the row two of two needed is the field's)
+                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only (one with room keeps two of two: the user's word of 2026-12-13)
             self.assertIn(rule, css, rule)
         # a team card: the icon and its text, then the bar, the tag and the lock
         for i in range(6):
