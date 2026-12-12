@@ -6,6 +6,18 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-13
+
+### #117 — PokeShark in the lobby: full-viewport mobile gaming while playing; submodule at PokeShark #6
+
+**接入 PokeShark 手机端单屏画面格局重设计（PokeShark #6），并在大厅网页侧于对局期间释放手机全屏视口。** 桌面客户端（PyQt）与桌面端网页（≥960×560）不变，引擎/AI/联机协议不变。
+
+- **子模块** `games/pokeshark`：`d8c569c` → `d0bbb58`（PokeShark #6：横屏优先单屏无滚动牌桌 + 竖屏单屏无滚动排布、74×104 单行手牌含借出牌、mini 牌居中浮窗应答盘、右侧滑出战报抽屉含暗底遮罩与「关闭」键，并修复手机端 `layoutTable` 清 `cssText` 导致对手立绘与势力色丢失的问题）。
+- **大厅手机端对局全视口**（`web/lobby.css`）：在 `@media (max-width: 959px), (max-height: 559px)` 下新增 `#lobby[data-game="true"][data-playing="true"]` 4 条规则，对局期间隐藏 50 px 底部导航栏 `.lb-nav`、去除 `.lb-body` 外边距并锁 `.lb-game` 不外滚（离开对局点游戏顶条「离开」或结算页「返回开局」，开局设置页底部导航保持可见）。
+- **测试**：`tests/test_web_client_js.py` 钉住新增 4 条 CSS 规则。
+- **怎样确认**（首次验证一次全过，0 轮修复循环）：读大厅与游戏的四个模块 `tests.test_game_pokeshark tests.test_ui_lobby tests.test_web_client_js tests.test_web_server` 共 254 个全过（139.6 s，OK）；游戏仓库定向 3 模块 137 OK、全量 + 双语料 865 OK、样例 8/8 不变；大厅网页无头 Chromium 实测 9 种尺寸（932×430 / 844×390 / 800×360 / 667×375 / 640×360 / 390×844 / 360×640 及桌面 1440×900 / 1366×768）全部 0 失败并逐张看图确认。未重跑与大厅/网页无关的引擎与 AI 全量套件，未在真机实测。
+- **文档**：[`LOBBY.md`](LOBBY.md)（第 9 节）、[`WEB_CLIENT.md`](WEB_CLIENT.md)（第 4 节）、[`plans/POKESHARK.md`](plans/POKESHARK.md)（第 7 节第 25 条）。
+
 ## 2026-12-12
 
 ### #113 — Stage 5 perf: fast-path hook field dispatch, stat_values stages and flat copies
