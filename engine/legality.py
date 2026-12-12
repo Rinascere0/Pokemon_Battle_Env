@@ -25,7 +25,7 @@ The volatile restrictions ask the query-side registry. The rest uses the small h
 """
 from typing import NamedTuple, Optional, Tuple
 
-from engine.hooks import VOLATILE_HOOKS
+from engine.hooks import ABILITY_HOOKS, VOLATILE_HOOKS, ask
 from lib.functions import imm_ground
 
 # why a move may not be chosen
@@ -82,7 +82,7 @@ def can_act(pkm):
 
 def can_choose(pkm):
     """Whether the Pokemon can choose a move at its next turn: it is not about to loaf around (Truant)."""
-    return not (pkm.next_move and pkm.ability == 'Truant')
+    return not ask(ABILITY_HOOKS, 'can_choose', pkm.ability, pkm)
 
 
 def switch_limit(pkm, env, target):
@@ -94,10 +94,9 @@ def switch_limit(pkm, env, target):
     could be true, so it is not written here; pending issue 110: Arena Trap is asked of whether ``target``
     stands on the ground, not ``pkm``)."""
     if pkm.item != 'Shed Shell':
-        if target.ability == 'Magnet Pull' and 'Steel' in target.attr:
-            return 'Magnet Pull'
-        if target.ability == 'Arena Trap' and not imm_ground(target, env):
-            return 'Arena Trap'
+        trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, target, env, imm_ground)
+        if trapped is not None:
+            return trapped
         if STATUS_LIMITS['partiallytrapped'](pkm):
             return TRAPPED
     if pkm.lock_move or STATUS_LIMITS['mustrecharge'](pkm):

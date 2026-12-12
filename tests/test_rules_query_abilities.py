@@ -17,6 +17,8 @@ FIXTURE = Path(__file__).with_name('query_abilities.json.gz')
 
 
 def _move(key):
+    if key == '_recoil_flag':
+        return dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
     return Moves[key]
 
 
@@ -212,7 +214,8 @@ CASES = (
                                  'move': 'thunderbolt'}),
     ('neuroforce-neutral', 'damage', {'user': {'ability': 'Neuroforce'}, 'target': {'attr': ['Normal']},
                                       'move': 'thunderbolt'}),
-    ('reckless-recoil', 'damage', {'user': {'ability': 'Reckless'}, 'move': 'doubleedge'}),
+    ('reckless-recoil-flag', 'damage', {'user': {'ability': 'Reckless'}, 'move': '_recoil_flag'}),
+    ('reckless-double-edge-no-flag', 'damage', {'user': {'ability': 'Reckless'}, 'move': 'doubleedge'}),
     ('reckless-non-recoil', 'damage', {'user': {'ability': 'Reckless'}, 'move': 'tackle'}),
     ('rivalry-same', 'damage', {'user': {'ability': 'Rivalry', 'gender': 'M'}, 'target': {'gender': 'M'},
                                 'move': 'tackle'}),

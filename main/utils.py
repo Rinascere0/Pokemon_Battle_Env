@@ -403,7 +403,8 @@ class Utils:
         # and for the damaging move of a Mold Breaker user the target's ability stays switched off
         # (otherwise e.g. Levitate would block the move after all)
         damaging = move['category'] != 'Status'
-        user.calc_stat(env, target, raw=damaging and target.ability == 'Unaware')
+        user.calc_stat(env, target, raw=damaging and bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages',
+                                                                    target.ability)))
         target.calc_stat(env, user, raw=damaging and raw, moldbreak=damaging and moldbreak)
 
         # check the move target

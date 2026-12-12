@@ -50,6 +50,7 @@ QUERIES = os.path.join(ROOT, 'engine', 'queries.py')
 FUNCTIONS = os.path.join(ROOT, 'lib', 'functions.py')
 HOOKS = os.path.join(ROOT, 'engine', 'hooks.py')                       # the registries read the field for the queries
 HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'field_query.py')     # the handlers of the field on the query side
+ABILITY_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'ability_query.py')  # the handlers of abilities on the query side
 THE_POKEMON = ('pkm', 'user', 'target', 'first', 'second')       # what engine/queries.py calls a Pokemon
 THE_ASKED_MOVES = ('earthquake', 'thunderbolt', 'pursuit', 'closecombat', 'knockoff', 'heavyslam', 'psychic',
                    'return', 'thunderwave')
@@ -107,6 +108,14 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
 
     def test_it_is(self):
         read = _read_of(_tree(QUERIES), THE_POKEMON)
+        # since batch 5d-7 the ability handlers of engine/rules/ability_query.py read Pokemon attributes FOR the
+        # queries; loafs is asked only by engine/legality.py:can_choose (which does not take a Seen view)
+        ability_tree = _tree(ABILITY_HANDLERS)
+        query_handlers = ast.Module(
+            body=[node for node in ability_tree.body
+                  if not (isinstance(node, ast.FunctionDef) and node.name == 'loafs')],
+            type_ignores=[])
+        read |= _read_of(query_handlers, THE_POKEMON)
         functions = _tree(FUNCTIONS)
         for name in ('calc_type_buff', 'imm_ground'):
             read |= _read_of(_function(functions, name), THE_POKEMON)
@@ -118,12 +127,12 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
 
     def test_the_field_has_what_the_queries_ask_of_it(self):
         asked = _read_of(_tree(QUERIES), ('env',))
-        # since batch 5b of the refactor the registries read the field FOR the queries (the asks of the field in
-        # engine/hooks.py and the handlers of the field states on the query side): a view is handed to them as an Env.
+        # since batch 5b/5d-7 of the refactor the registries read the field FOR the queries (the asks of the field in
+        # engine/hooks.py and the query-side handlers of the rule layer): a view is handed to them as an Env.
         # A module of the settle side is not to be added here: the old AIs ask the queries only.
         tree = _tree(HOOKS)
         read = ast.Module(body=[_function(tree, name) for name in ('ask_field', 'ask_side', 'ask_slot')]
-                          + list(_tree(HANDLERS).body), type_ignores=[])
+                          + list(_tree(HANDLERS).body) + list(_tree(ABILITY_HANDLERS).body), type_ignores=[])
         asked |= _read_of(read, ('env',))
         # the registries ask a side's and a slot's conditions of the field itself (``get_sidecond``, ``get_slotcond``),
         # as the rule did before it moved: a field may answer them its own way (tests/test_old_ai_queries.py does)

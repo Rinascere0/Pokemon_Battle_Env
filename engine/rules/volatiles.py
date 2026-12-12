@@ -137,7 +137,8 @@ VOLATILES = _table(
     Volatile('charge', ('Charge',)),                                                      # announced only: the two-turn moves keep their own
     Volatile('confusion', ('Confuse Ray', 'Flatter', 'Supersonic', 'Swagger', 'Sweet Kiss', 'Teeter Dance'),
              BY_ROUND, ('random', 1, 4), counted=True, kept_off_by_substitute=True,
-             read_by=(SETTLE + 'apply_confusion', 'engine/rules/ability_status.py:own_tempo', QUERIES + 'stat_values', RESOLVE_MOVE, SETTLE + 'confusion_stops_move')),
+             read_by=(SETTLE + 'apply_confusion', 'engine/rules/ability_status.py:own_tempo',
+                      'engine/rules/ability_query.py:tangled_feet', RESOLVE_MOVE, SETTLE + 'confusion_stops_move')),
     Volatile('curse', ('Curse',), turns=UNTIL_SWITCH),                                    # announced only (pending 42)
     Volatile('defensecurl', ('Defense Curl',)),                                           # announced only
     Volatile('destinybond', ('Destiny Bond',), read_by=(MON + 'damage',)),

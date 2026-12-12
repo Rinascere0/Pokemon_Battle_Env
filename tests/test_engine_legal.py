@@ -676,7 +676,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                             self.fail('%s writes %s, line %d' % (fn.name, ast.unparse(target), node.lineno))
                 if isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Name):
-                        self.assertIn(node.func.id, own | classes | {'imm_ground'} | builtins_, (fn.name, node.lineno))
+                        self.assertIn(node.func.id, own | classes | {'imm_ground', 'ask'} | builtins_, (fn.name, node.lineno))
                     elif isinstance(node.func, ast.Subscript):
                         self.assertEqual(ast.unparse(node.func.value), 'STATUS_LIMITS', (fn.name, node.lineno))
                     else:
@@ -694,7 +694,10 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         names = ('Magnet Pull', 'Arena Trap', 'Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell', 'Truant')
         literals = {node.value for node in ast.walk(self._tree('engine/legality.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
-        for name in names:
+        for name in ('Magnet Pull', 'Arena Trap'):
+            self.assertIn(name, legality.ABILITY_HOOKS['trap_opponent'])
+        self.assertIn('Truant', legality.ABILITY_HOOKS['can_choose'])
+        for name in ('Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell'):
             self.assertIn(name, literals, name)
         source = open(os.path.join(ROOT, 'engine/mon.py'), encoding='utf-8').read()
         for name in names[:-1] + ('Shadow Tag',):

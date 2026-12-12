@@ -261,4 +261,4 @@ class Pokemon:
     def can_lose_item(self):
         return self.item and self.item not in mega_stones and self.item not in z_crystals and not (
                 self.name == 'Silvally' and self.item in memories) and not (
-                self.name == 'Arceus' and self.item in plates) and self.ability != 'Sticky Hold'
+                self.name == 'Arceus' and self.item in plates) and not queries.keeps_item(self)
