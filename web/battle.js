@@ -770,14 +770,19 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    // the field's canvas is measured by the room it is given: a ResizeObserver of that room fits it again
+    // the field's canvas is measured by the room it is given: a ResizeObserver of the room and of the box it
+    // stands in fits it again.  Both, because once the field is fitted the style sheet pins the room's size to
+    // the field's (client.css #window.fitted .field-room): the room then no longer changes when the window
+    // does, and the observer of the room alone never spoke again -- a resized browser left the picture at its
+    // first size (the user's word of 2026-12-12, late).  The box is the grid's cell: it moves with the window
+    // in every layout that fits the field (a phone held upright does not fit it, and there _fit_field leaves).
     this.field_box = this.byId('field_box');
     this.field_room = this.byId('field_room');
     this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;
     this._field_s = null;
     this._set_layout();
     this._sync_menu();
-    if (this._field_watch) this._field_watch.observe(this.field_room);
+    if (this._field_watch) { this._field_watch.observe(this.field_room); this._field_watch.observe(this.field_box); }
   };
 
   // Which layout the screen has (app.js fit: <html data-layout>) and what follows for the window: laid out for a

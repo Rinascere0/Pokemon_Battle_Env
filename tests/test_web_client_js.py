@@ -346,6 +346,10 @@ class PageFilesTests(unittest.TestCase):
             self.assertIn(rule, css, rule)
         self.assertIn('this.compact = this.layout === \'tall\';', battle)
         self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
+        # the observer watches the room AND the box: once fitted, the room's size is pinned to the field's and it
+        # no longer moves with the window -- the box (the grid's cell) is what says the window has changed (a
+        # resized browser had left the picture at its first size)
+        self.assertIn('if (this._field_watch) { this._field_watch.observe(this.field_room); this._field_watch.observe(this.field_box); }', battle)
 
     def test_the_move_cards_the_team_cards_and_the_hp_plates(self):
         """The visual part of the redesign (2026-12-12; docs/plans/BATTLE_UI_DESIGN.md), read from the files -- what
