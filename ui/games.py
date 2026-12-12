@@ -10,7 +10,9 @@ PokeShark is its own repository, mounted as a submodule at ``games/pokeshark``. 
 * **This repository imports the game, never the other way round.**  The game does not know it is in the lobby.
   What it needs from here goes in as arguments: where it keeps what it writes between runs (``saves/pokeshark`` of
   this repository, which git ignores), and ``embedded=True``: it styles itself, leaves the application alone, and
-  leaves the title of its page to the head of the page.  The art of its theme -- its pictures and its font -- is
+  leaves the title of its page to the head of the page -- which the lobby takes away while a game is on, the page
+  then taking the whole height of the main area (``Game.playing``; 2026-12-12).  The art of its theme -- its
+  pictures and its font -- is
   the game's own, in its repository; the lobby's server gives it to the game's page in a browser by asking the
   game which files it has (``pokeshark_art``).
 * **It is imported when its row is clicked, not before**, and by name: the submodule's root has ``tests`` and
@@ -48,13 +50,16 @@ class Game(object):
     area with the game in it, as the battle window is on its page -- and is given in ``leave`` what to call when
     the player says they are done with the game (its own "back to the lobby" button).  ``close(page)`` ends what is
     on the page when the lobby closes.  ``web()`` says whether the game's page for a browser is here (``None``: the
-    game has none); the lobby's page in a browser is told of it by ``main/web_server.py``.
+    game has none); the lobby's page in a browser is told of it by ``main/web_server.py``.  ``playing(opened)`` is
+    what the page made says of a game being on it: a Qt signal that carries a bool, or ``None`` where nothing says
+    (the game's page has no such signal at the version checked out).  While a game is on, the lobby's page has no
+    head, as the battle's page has none (``LobbyWindow.show_page``; 2026-12-12, the user's sixth list, item 4).
     """
 
-    def __init__(self, page, name, caption, icon, checked_out, open, missing='', close=None, web=None):
+    def __init__(self, page, name, caption, icon, checked_out, open, missing='', close=None, web=None, playing=None):
         self.page, self.name, self.caption, self.icon = page, name, caption, icon
         self.checked_out, self.open, self.missing, self.close = checked_out, open, missing, close
-        self.web = web
+        self.web, self.playing = web, playing
 
 
 # ---- PokeShark -------------------------------------------------------------------------------
@@ -162,6 +167,12 @@ def _open_pokeshark(parent, leave):
     return page
 
 
+def _pokeshark_playing(page):
+    """What the game's page says of a game being on it (``Game.playing``): the signal ``playing`` of the game's page
+    -- it is given as the game is, and a page of a version without it says nothing (``None``)."""
+    return getattr(page.shark, 'playing', None)
+
+
 def _close_pokeshark(page) -> None:
     """The lobby closes: the game stops what answered by itself.  A game in progress is not kept, as the game's
     own window does not keep it; nothing is asked."""
@@ -170,7 +181,7 @@ def _close_pokeshark(page) -> None:
 
 POKESHARK = Game('pokeshark', 'PokeShark', 'CARD GAME', 'cards', _pokeshark_checked_out, _open_pokeshark,
                  '缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark', _close_pokeshark,
-                 web=_pokeshark_web_here)
+                 web=_pokeshark_web_here, playing=_pokeshark_playing)
 
 #: The games the lobby lists, in the order of their rows (after 对战中心)
 GAMES = (POKESHARK,)

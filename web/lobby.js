@@ -303,6 +303,7 @@
     var setup = null;
     var listed = L.games(config);           // the games with their page on this server (rows), and what is missing
     var game_state = {};                    // a game's page: 0 nothing asked for yet, 1 its files on their way, 2 the game is on it
+    var game_on = {};                       // a game's page: whether a game is being played on it (the game said so: open_game)
 
     (config.tiers || []).forEach(function (one) { option(tier_select, one.name, 'Gen 7 ' + one.label); });
     U.setTip(tier_select, L.TIER_TIP);
@@ -379,6 +380,9 @@
       listed.rows.forEach(function (game) { pressed(nav[game.page], page === game.page); });
       host.setAttribute('data-page', page);
       host.setAttribute('data-game', L.PAGES[page] ? 'false' : 'true');   // a game's page: lobby.css gives it the room on a phone
+      // ... and while a game is on it, the page has no head, as the battle's page has none (lobby.css; 2026-12-12, the user's
+      // sixth list): the lobby marks it by the page it shows, so that the head is back on the lobby's own pages
+      host.setAttribute('data-playing', game_on[page] ? 'true' : 'false');
       if (page === 'battle' && options.resized) options.resized();     // the window is scaled to the room its page has
     }
 
@@ -387,8 +391,8 @@
       // Its own files are had from where the server keeps them, and its own script mounts the game on the page
       // and plays it (/shark/ws): the lobby gives it ``leave`` -- what the game's own button back to
       // the lobby calls -- and ``art``, where the pictures and the font of the game's theme are kept.  From then on
-      // the game stays on its page, in progress or not, while the player is
-      // elsewhere; a press of its row only shows the page again.
+      // the game stays on its page, in progress or not, while the player is elsewhere; a press of its row only shows
+      // the page again.  ``playing``: the game says whether a game is on -- its page then has no head (show_page).
       show_page(game.page);
       if (game_state[game.page]) return;         // on its way, or on the page already
       game_state[game.page] = 1;
@@ -404,7 +408,11 @@
         // assets of this repository (2026-12-11)
         root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true, art: L.SHARK_FILES + 'art/',
                                                               sprites: '/assets/pkm/',
-                                                              leave: function () { show_page('home'); }});
+                                                              leave: function () { show_page('home'); },
+                                                              playing: function (on) {
+                                                                game_on[game.page] = !!on;
+                                                                if (the.page === game.page) host.setAttribute('data-playing', on ? 'true' : 'false');
+                                                              }});
       }, function (error) {
         game_state[game.page] = 0;               // a next press of the row asks for the files again
         page.textContent = '';                   // (the note again, saying what went wrong)

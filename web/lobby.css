@@ -263,6 +263,10 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
    page, and scales the window where the page is smaller than the two; on a phone (below) the window is
    as tall as the page and scrolled inside. */
 #lobby[data-page="battle"] .lb-head { display: none; }
+/* ... and a game's page while a game is on it (2026-12-12, the user's sixth list): the game's own script says so through the
+   ``playing`` the lobby gives it as it mounts it (lobby.js open_game), and the lobby marks the page it shows (data-playing,
+   on no page of its own): no head there either -- the game has the room of it */
+#lobby[data-playing="true"] .lb-head { display: none; }
 
 /* the strip of the tabs of the battles (index.html #battle_tabs; app.js makes a tab for each window on
    the page of the battle; ui/lobby.py BattleTab): on show from the second window on.  On a desk it is
@@ -358,7 +362,8 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby[data-page="center"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
   #lobby[data-page="center"] .lb-head { flex: none; }
   #lobby[data-page="center"] .lb-pages { flex: 1 1 auto; min-height: 0; }
-  /* a game's page (lobby.js; .lb-game): the page head stays -- the game leaves its title to it --; the quick
+  /* a game's page (lobby.js; .lb-game): the page head stays while the game's set-up is on -- the game leaves its title to
+     it --, and goes while a game is on (data-playing, above); the quick
      card is not on this page, and the header and the status bar give it their room as they do the battle
      window's.  The game's page fills what is left and scrolls inside where the game is taller than the screen
      (the lobby marks its page, data-game: the games are the server's, not this file's). */

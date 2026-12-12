@@ -7,7 +7,8 @@ which is when the game is loaded, by name and without the root of its repository
 what the lobby hands the game (a directory of its own for what the game writes; the game keeps its
 own settings and styles itself, and the application's style and the lobby's own pages are the same
 with the game loaded); that the page fits the main area where the lobby's window is 1366 × 768 or
-larger and scrolls under it; that a game in progress goes on while the player is on another page
+larger and scrolls under it, and that while a game is on its page has no head -- the game then has the
+whole height of the main area (2026-12-12); that a game in progress goes on while the player is on another page
 and that a game the computer plays out to its end is kept where the lobby said; the game's
 "返回大厅"; that a battle on its page and the game on its own stay apart; that closing the lobby
 stops the page and the process can end; and that where the submodule is not checked out there is no
@@ -224,6 +225,46 @@ class GameTests(GameCase):
         self.assertEqual((shark.width(), shark.height()), (900, 560))
         self.assertGreater(page.horizontalScrollBar().maximum(), 0)
         self.assertGreater(page.verticalScrollBar().maximum(), 0)
+
+    @quiet
+    def test_while_a_game_is_on_the_page_of_the_game_has_no_head_and_the_game_has_the_whole_height(self):
+        """The user's sixth list, item 4 (2026-12-12): the head of the page -- PokeShark, CARD GAME -- is on the page while
+        its set-up is and goes while a game is on, as it is gone on the page of a battle: the game then has the whole height of
+        the main area.  The game's page says so (``Game.playing``: the signal ``playing`` of the game), and the lobby keeps what
+        was said: shown again while the game goes on elsewhere, the page has no head still; the lobby's own pages keep theirs;
+        back at the set-up (the game's 离开), the head is back and the page has the room of the set-up again."""
+        lobby = self.lobby()
+        page = self.game_page(lobby)
+        shark = page.shark
+        heard = []
+        told = games.POKESHARK.playing(page)                    # what the game gives is the page's own signal: the lobby hears it
+        self.assertIsNotNone(told)
+        self.assertEqual(told.signal, shark.playing.signal)
+        told.connect(heard.append)
+        self.assertEqual((lobby._game_on, lobby.head.isHidden()), ({}, False))
+        for patcher in self.held():                                           # an opening pause is being held, whenever this reads
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.start(lobby)
+        self.assertEqual((lobby._game_on, lobby.head.isHidden(), heard), ({PAGE: True}, True, [True]))
+        for size, room in (((1440, 900), (1136, 772)), ((1366, 768), (1062, 640))):
+            lobby.resize(*size)                                  # the head's room is the game's
+            self.settle()
+            self.assertEqual((page.viewport().width(), page.viewport().height()), room, size)
+            self.assertEqual((shark.width(), shark.height()), room, size)
+            self.assertEqual((page.horizontalScrollBar().maximum(), page.verticalScrollBar().maximum()), (0, 0), size)
+        QTest.mouseClick(lobby.nav_home, Qt.LeftButton)         # elsewhere in the lobby: its own page keeps its head
+        self.settle()
+        self.assertEqual((lobby.page, lobby.head.isHidden(), lobby._game_on), ('home', False, {PAGE: True}))
+        self.assertIs(self.game_page(lobby), page)                # the game's page again, the game still on: no head still
+        self.assertEqual((lobby.page, lobby.head.isHidden(), shark.isVisible()), (PAGE, True, True))
+        shark.top_bar.leave_clicked.emit()                        # the game's 离开: back at its set-up
+        self.settle()
+        self.assertEqual((heard, lobby._game_on, lobby.head.isHidden(), shark.showing_setup()), ([True, False], {PAGE: False}, False, True))
+        self.assertEqual((lobby.page, lobby.lbl_page.text(), lobby.lbl_eyebrow.text()), (PAGE, 'PokeShark', 'CARD GAME'))
+        lobby.resize(1366, 768)
+        self.settle()
+        self.assertEqual((shark.width(), shark.height()), (1062, 584))        # the room of the set-up again
 
     def test_the_lobby_hands_the_game_a_directory_of_its_own_and_leaves_the_rest_to_it(self):
         page = self.game_page(self.lobby())
