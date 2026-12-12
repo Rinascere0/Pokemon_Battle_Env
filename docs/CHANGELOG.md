@@ -131,6 +131,36 @@
   - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
   - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等待守卫后实际运行 49 秒；AI 内部错误 0）。
   - 预算：1 次失败定向运行（`tests/test_rules_registry.py` 仍期望 `item` 登记表为空、`tests/test_engine_turn.py` 计数 5 处 `Switch` 返回因 Eject Button/Red Card 共用 1 处变为 4），1 个修复循环；此后定向、30/30 变异与全量 L3 门禁一次通过。
+### #114 — ai/models: the distilled networks and the search player's value networks as two new series
+
+训练这条线的第 6 步留下的网络进了模型库：蒸馏出来的五个策略（训练方案 7.5 节）和搜索选手用的五个价值网。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交 `e04e736`（Rinascere0/PBE_models#1），`tests/test_rl_search.py` 多一条，文档记读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
+
+- **模型库多了两个系列**（22 个网络，167 MB；原来是 12 个、91 MB）。`distill_s0` 到 `distill_s4`：模型库里的 `newx16_s<k>` 在新旧各 100,000 局上再训 3 个 epoch 的权重，逐字节同评估时读的文件。`value_s0` 到 `value_s4`：给搜索选手估叶子用的价值网（同 `newx16_s<k>` 的训练，停在第 1 个 epoch 的第 5 到 7 个十分之一）。`models.json` 的格式升到 2；曲线的八个系列和它们的十二个网络同原来逐键相同。
+- **读数**（500 组换边对子，同 #101；得分是百分数，方括号里是 95% 区间）：蒸馏出来的策略对策略 AI 52.73 [49.13, 56.12]，对 Genius 48.13 [44.89, 51.45]；出发的 `newx16` 是 49.50 [45.91, 53.07] 和 44.94 [41.74, 48.17]；搜索选手是 67.42 [64.13, 70.70] 和 57.45 [54.53, 60.63]。蒸馏 − 裸策略：对策略 AI **+3.23 [+0.08, +6.33]**，对 Genius **+3.19 [+0.65, +5.48]**；蒸馏 − 搜索选手：对策略 AI -14.69 [-19.01, -10.35]。预先写下的线（+3.0 以上、区间不含零，不明确比搜索选手差，对 Genius 不整个在零以下）：没过。
+- **默认系列没有动**（还是 `newx16`）：蒸馏出来的策略没有过预先写下的线。
+- **搜索选手的价值网按名字**：`search:newx16_s0+value_s0`、`POKE_RL_VALUE=value_s0`；第 24、25 节里说价值网在仓库外的几句改了。
+- **文档**：[`MILESTONES.md`](MILESTONES.md) 的神经网络那一条补了第 6 步；根 `README.md` 的 AI 表、`CLAUDE.md` 的玩家一节指向第 26 节。
+- **测试**：`tests/test_rl_search.py` 多 1 条（`TheGameTests.test_the_archived_value_network_is_taken_by_name`）：价值网按名字打一局，同两个文件按路径打的那一局逐项相同。
+- **顺带记下的**：待修第 202 条（竞技场一侧的玩家建不出来时汇总自己崩了）。不在这一条的范围里，没有修。
+
+- **怎样确认（L1，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；门禁跑在 `991a272` 上，基线 `c1096d8`）**：
+
+  - 冒烟：0 line(s) not as expected; 1a: Illegal actions the environment had to replace: 0;Replayed 20 games: 20 came out the same.; 1b:   undecided: {'timeout': 1} | avg rounds of decided games: 39.2 | AI internal errors: 0; 2a:   undecided: none | avg rounds of decided games: 33.4 | AI internal errors: 0; 2b:   undecided: none | avg rounds of decided games: 107.2 | AI internal errors: 0; 4distill (a distilled network by name through the collector): Illegal actions the environment had to replace: 0; 5search (the search seat with both networks by name): Illegal actions the environment had to replace: 0; 6arena (a distilled network by its variable, against RandomPlayer):   undecided: none | avg rounds…
+  - 新用例在基线上：exit 1 in the export of c1096d8 with the published archive and the new test file: Ran 11 tests in 34.695s FAILED (errors=1) ; the one error is the test that was added (ERROR: test_the_archived_value_network_is_taken_by_name (tests.test_rl_search.TheGameTests.test_the_archived_value_network_is_taken_by_name) ), 0 failures, 10 pass, 0 skipped of 11
+  - 语料，随机座位，2,000 局：2000 games in each, 138997 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，`AlphaPlayer` 对 `AlphaPlayer`，2,000 局：2000 games in each, 110568 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，两个结构化网络按检查点的路径，300 局：300 games in each, 24688 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，同样两个网络按名字，300 局：300 games in each, 24688 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，影子座位对策略 AI，40 局：40 games in each, 3223 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，策略 AI 对先读 AI，40 局：40 games in each, 2803 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，搜索座位按名字（`search:newx16_s3+value_s3`）对同一座位按两个文件的路径，20 局：20 games in each, 1806 decision points; 0 differ; the recordings: by path exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c…
+  - 语料，搜索座位按名字，20 局，录两遍：20 games in each, 1806 decision points; 0 differ
+  - 语料，蒸馏出来的网络对策略 AI，20 局，录两遍：20 games in each, 1722 decision points; 0 differ; Illegal actions the environment had to replace: 0;
+  - 神经网络测试组：15 modules; Ran 174 tests in 217.555s OK  skipped: 0 lines of 'skipped'; load 144.08 144.60 143.66
+  - 没有模型库的检出：exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt_plain at the same commit (991a272), the archive absent: Ran 21 tests in 30.451s OK (skipped=7) ; skipped 7, passed 14
+  - ruff：All checks passed! on 1 changed Python files (F, E9)
+  - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：六个前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
+
 
 ## 2026-12-12
 
