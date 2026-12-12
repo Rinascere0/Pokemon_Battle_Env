@@ -59,18 +59,13 @@
     return String(move).replace(/ /g, '').replace(/-/g, '').replace(/\[/g, '').replace(/\]/g, '').replace(/'/g, '').toLowerCase();
   }
 
-  // the colour of an HP bar by how full it is (the bar animates between two of them): green, yellow, red
+  // the colour of an HP bar by how full it is (the bar animates between two of them): ui/format.py hp_rgb, which the
+  // desktop asks -- green over half, yellow down to a fifth, red below, grey at nought (the design of 2026-12-12)
   function hpZoneRgb(hpPerc) {
-    if (hpPerc >= 0.5) return [0, 255, 50];
-    if (hpPerc >= 0.25) return [255, 255, 0];
-    return [255, 0, 0];
-  }
-
-  // the text colour that reads on a type colour (ui/format.py _move_btn_text_color)
-  function moveTextColor(rgbCsv) {
-    var rgb = rgbCsv.split(',');
-    var lum = 0.2126 * (+rgb[0]) + 0.7152 * (+rgb[1]) + 0.0722 * (+rgb[2]);
-    return lum > 155 ? '#0e1118' : '#f4f6fc';
+    if (hpPerc > 0.5) return [101, 196, 140];
+    if (hpPerc > 0.2) return [223, 185, 87];
+    if (hpPerc > 0) return [219, 113, 120];
+    return [145, 153, 161];
   }
 
   // Lines from log.translate(event=='round') look like "\nRound 3" (main/client_ui.py _BATTLE_LOG_ROUND_LINE).
@@ -79,7 +74,7 @@
   PBE.format = {
     C: C, COND_EMPTY_HTML: COND_EMPTY_HTML, BATTLE_LOG_ROUND_LINE: BATTLE_LOG_ROUND_LINE, PROMPT_LOOKS: PROMPT_LOOKS,
     tokensHtml: tokensHtml, tokensTip: tokensTip, promptLook: promptLook, moveKey: moveKey,
-    hpZoneRgb: hpZoneRgb, moveTextColor: moveTextColor,
+    hpZoneRgb: hpZoneRgb,
   };
   if (typeof module === 'object' && module.exports) module.exports = PBE.format;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,8 +19,8 @@ same when the dumps are.
                                     [--no-compare] [--skip ...] [--no-beats] [--examples N] [--speed 1|2|4]
                                     [--fontconfig fonts.conf]
 
-``qt`` is the window of its own of the desktop client (``Client_UI`` with its frame and the panel of its menu,
-ui/battle_widgets.py) on an offscreen Qt.  ``web`` is the page in a headless Chromium, served by the web server of
+``qt`` is the window of its own of the desktop client (``Client_UI`` in its frame, ui/battle_widgets.py; the menu
+of the battle stands in its toolbar since 2026-12-12) on an offscreen Qt.  ``web`` is the page in a headless Chromium, served by the web server of
 this tree at ``POKE_WEB`` (``run`` starts one on a free port).  A window is opened over a client that stands in for
 ``main.client.Client`` (``PBE.Client`` on the page) and does nothing: what the window is told comes from the stream,
 the way the real client tells it -- a message as the text the server writes to the socket, through the client's
@@ -437,6 +437,8 @@ def cmd_qt(args, scratch):
         return ','.join(x.strip() for x in m.group(1).split(',')[:3]) if m else None
 
     def move_look(btn):
+        if hasattr(btn, 'look'):               # a move card (ui/battle_widgets.py MoveCard): idle, typed:r,g,b, chosen:r,g,b
+            return btn.look()
         css = btn.styleSheet()
         if 'border: 2px' in css:
             return 'chosen:' + bg_of(css)
@@ -445,6 +447,8 @@ def cmd_qt(args, scratch):
         return 'idle'
 
     def slot_look(btn):
+        if hasattr(btn, 'colour'):             # a team card (ui/battle_widgets.py TeamCard): the colour of its HP bar
+            return btn.colour()
         css = btn.styleSheet()
         m = re.search(r'QPushButton \{[^}]*?(?<![\w-])color:\s*(rgba?\([^)]*\))', css)
         return rgb_in(m.group(1)) if m else None

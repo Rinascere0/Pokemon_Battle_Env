@@ -108,11 +108,16 @@ class PageFilesTests(unittest.TestCase):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window and the lobby are built in the page, not by a script: the ids of the battle
-        # window (its menu in a panel beside it, its three icon buttons, the label of the slots), and of the lobby
+        # window (its toolbar -- the way back, the mode, the "more" figure of its menu and the four icon
+        # buttons of the animations --, the room of the field, the states of the field, the switches of the
+        # powers, the label of the slots, the last lines of the log and the log's cross), and of the lobby
         # (ui/lobby.py's widgets, ``lb_`` for its own; the row of the battle page among them)
         for needed in ('window', 'battle_host', 'battle_tabs', 'stage', 'lobby', 'log', 'log_view', 'myPivotHP', 'foePivotHP', 'fxBack',
-                       'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move', 'switch_label',
-                       'cond_field', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
+                       'battle_bar', 'battle_back', 'battle_more', 'battle_mode', 'main_col', 'field_box', 'field_room',
+                       'controls', 'team',
+                       'move_0', 'move_3', 'pkm_switch_0', 'pkm_switch_5', 'mega', 'z_move', 'powers_box', 'switch_label',
+                       'cond_panel', 'cond_field', 'cond_my', 'cond_foe', 'prompt_label', 'round_label', 'tooltip',
+                       'live_log', 'live_open', 'log_close',
                        'modal-root', 'replay_button',
                        'battle_menu', 'fx_toggles',
                        'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
@@ -124,7 +129,7 @@ class PageFilesTests(unittest.TestCase):
         # page from what the server says of it (the test after the next one)
         for made in ('lb_pokeshark', 'lb_page_pokeshark'):
             self.assertNotIn(made, ids)
-        for gone in ('drawer', 'drawer_handle', 'load_replay_button', 'switch_label_old'):      # no tab that calls the menu up, no Load
+        for gone in ('drawer', 'drawer_handle', 'load_replay_button', 'switch_label_old', 'actions'):   # no tab that calls the menu up, no Load, no region of the buttons of the field: they are the toolbar's
             self.assertNotIn(gone, ids)
         # the lobby is what the page opens on; the window, a page of it, once a window is up
         self.assertRegex(html, r'<div id="lobby" class="lobby">')
@@ -134,6 +139,10 @@ class PageFilesTests(unittest.TestCase):
         # an element the scripts show and hide starts hidden where the client's starts hidden
         self.assertRegex(html, r'<div id="stage" class="hidden">')
         self.assertRegex(html, r'<div id="prompt_label" class="turn-prompt hidden">')
+        # the way back to the lobby's page starts hidden too (battle.js shows it when the window is built;
+        # whether it is on show is the layout's to say, client.css), and so does the menu of the battle
+        self.assertRegex(html, r'<button id="battle_back" class="bb-btn hidden" type="button"></button>')
+        self.assertRegex(html, r'<div id="battle_menu" class="menu-pop hidden">')
 
     def test_the_battle_window_is_the_third_page_of_the_lobby(self):
         """The battle window (``#stage``) is a page of the lobby's main area, after the lobby's two pages, and
@@ -172,16 +181,15 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn('leave: leave_battle,', app)                     # the cross closes what its row stands for
         self.assertIn('show: show_again,', app)                       # a row shows the window it stands for again
         self.assertNotIn('battle_finished', app)
-        # the room of the windows is what is centred on a desk and what fills the page on a phone (the window in it as before)
+        # the room of the windows fills the page, and the window in it is laid out for the screen it has -- one
+        # of three layouts (a desk's, a phone held upright, a phone on its side: the two tests below): it is no
+        # longer scaled as one picture and moved right by half a panel's width (until 2026-12-12 the menu of the
+        # battle was a panel beside the window; it is in the window's toolbar now)
         client = _read('client.css')
-        self.assertIn('#battle_host {', client)
-        self.assertRegex(client, r'\[data-layout="tall"\] #battle_host, \[data-layout="wide"\] #battle_host \{')
-        self.assertIn("var host = byId('battle_host'), scale = 1, transform = '';", app)   # the windows are scaled to that room
-        # the menu of a battle is a panel outside the window's left edge: the page keeps its room while a battle is on (the panel and 6
-        # of air on either side of the two), and the window is moved right by half the panel's width, the two in the middle of the page
-        self.assertIn('var MENU_WIDTH = 110, MENU_AIR = 6, MENU_ROOM = MENU_WIDTH + 2 * MENU_AIR;', app)
-        self.assertIn('var room = app.windows.some(function (one) { return one.number !== null; }) ? MENU_ROOM : 0;', app)
-        self.assertIn("transform = room ? 'translateX(' + (scale * MENU_WIDTH / 2) + 'px)' : '';", app)
+        host = re.search(r'\n#battle_host \{(.*?)\}', client, re.S).group(1)
+        self.assertRegex(host, r'display: flex;\s*flex-direction: column;')      # a column: the strip's room (if any) over the window's
+        for gone in ('MENU_WIDTH', 'MENU_ROOM', '.style.transform', 'menuRoom'):
+            self.assertNotIn(gone, app, gone)
         # on a desk the strip is in the lobby's header, standing on its line (35 from the top in a header of 64 with its line of 1
         # inside that): where it begins and where it must end place_strip says -- the main area's left edge, or after the name of the
         # app where that is further to the left, and 20 before the header's badge
@@ -197,53 +205,76 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn('#lobby .battle-tabs:not(.hidden) {\n    height: calc(28px + env(safe-area-inset-top, 0px));', css)
         self.assertIn('#lobby #battle_host[data-stripped="true"] #window { padding-top: 6px; }', css)
 
-    def test_the_menu_of_the_battle_is_a_panel_beside_the_window_and_its_settings_are_icon_buttons(self):
-        """In the page as in the window (``ui/battle_widgets.py``, ``ui/fx_player.py``, ``main/client_ui.py``): the menu of the battle
-        is a panel outside the window's left edge, always on show on a desk (``#battle_menu``: Connect, Forfeit, Rematch, Replay --
-        and no Load: the lobby's row of the replay asks for the file, and a window of the replay has no menu); Animation, Sound,
-        Speed and the browser's fullscreen are four icon buttons at the field's top right (``#fx_toggles``; the fourth is the
-        page's own, hidden until web/fx.js finds the Fullscreen API -- PR #103); Mega and Z-Move are two upright buttons at the left
-        of the moves with the marks of the assets in them and no word; the label of the slots is a Poké Ball with no box of its own;
-        the tags of a Pokémon have no pill round them.  What the buttons do is fx.js and battle.js -- in node (AnimationTests) and in
-        a browser."""
+    def test_the_menu_of_the_battle_is_behind_a_figure_in_the_toolbar_and_the_settings_are_icon_buttons(self):
+        """The chrome of the battle is one toolbar over the window (``#battle_bar``, 2026-12-12: what in the
+        client's window stands over the field and beside it): the way back to the lobby's page (a phone's),
+        the mode and the round (``#round_label``: its hover text is the field's states), what the window is
+        asked for (``#prompt_label``), and at its right Animation, Sound, Speed and the browser's fullscreen
+        as four icon buttons (``#fx_toggles``; the fourth is the page's own, hidden until web/fx.js finds the
+        Fullscreen API -- PR #103) and the menu of the battle behind a "more" figure (``#battle_menu``:
+        Connect, Forfeit, Rematch, Replay -- and no Load: the lobby's row of the replay asks for the file, and
+        a window of the replay has no menu); once the battle is over, Rematch and Replay stand in the toolbar
+        itself.  Mega and Z-Move are two small switches at the right of the moves' title (``#powers_box``), on
+        show only where the one on the field can take them; the figure of the team's title is a Poké Ball with
+        no box of its own; the tags of a Pokémon have no pill round them.  What the buttons do is fx.js and
+        battle.js -- in node (AnimationTests) and in a browser."""
         html, css, battle, setup = _read('index.html'), _read('client.css'), _read('battle.js'), _read('setup.js')
-        actions = re.search(r'<div id="actions" class="region">(.*?)<div id="field"', html, re.S).group(1)
-        self.assertRegex(actions, r'<div id="battle_menu" class="menu-panel">\s*<button id="connect_button" class="action hidden">Connect</button>\s*'
-                                  r'<button id="surrender_button" class="action">Forfeit</button>\s*'
-                                  r'<button id="rematch_button" class="action" disabled>Rematch</button>\s*'
-                                  r'<button id="replay_button" class="action" disabled>Replay</button>\s*</div>')
-        self.assertRegex(actions, r'<div id="fx_toggles" class="fx-toggles">\s*<button id="fx_anim" class="fx-button" type="button"></button>\s*'
-                                  r'<button id="fx_sound" class="fx-button" type="button"></button>\s*'
-                                  r'<button id="fx_speed" class="fx-button" type="button"></button>\s*'
-                                  r'<button id="fx_full" class="fx-button hidden" type="button"></button>\s*</div>')
+        bar = html[html.index('<div id="battle_bar" class="battle-bar">'):html.index('<div id="main_col"')]
+        self.assertRegex(bar, r'<button id="battle_back" class="bb-btn hidden" type="button"></button>\s*'
+                              r'<span id="battle_mode" class="bb-mode"></span>\s*'
+                              r'<div id="round_label" class="round-badge"></div>\s*'
+                              r'<div id="prompt_label" class="turn-prompt hidden"></div>\s*'
+                              r'<div class="bb-tools">\s*'
+                              r'<div id="fx_toggles" class="fx-toggles">\s*<button id="fx_anim" class="fx-button" type="button"></button>\s*'
+                              r'<button id="fx_sound" class="fx-button" type="button"></button>\s*'
+                              r'<button id="fx_speed" class="fx-button" type="button"></button>\s*'
+                              r'<button id="fx_full" class="fx-button hidden" type="button"></button>\s*</div>\s*'
+                              r'<button id="battle_more" class="bb-btn bb-more" type="button" aria-haspopup="true" aria-expanded="false">'
+                              r'</button>\s*</div>\s*'
+                              r'<div id="battle_menu" class="menu-pop hidden">\s*<button id="connect_button" class="action hidden">Connect</button>\s*'
+                              r'<button id="surrender_button" class="action">Forfeit</button>\s*'
+                              r'<button id="rematch_button" class="action" disabled>Rematch</button>\s*'
+                              r'<button id="replay_button" class="action" disabled>Replay</button>\s*</div>\s*</div>')
         # the fullscreen button is the page's own (web/pbe.js PBE.fullscreen): fx.js shows it where the browser has the API
         self.assertIn("if (PBE.fullscreen.available()) {\n      this.full.classList.remove('hidden');", _read('fx.js'))
         # no drawer and no tab that showed it, no Load, no title over the slots -- in the page, in its style, in the window's script
         for gone in ('id="drawer', 'load_replay_button', 'switch-title'):
             self.assertNotIn(gone, html, gone)
-        for gone in ('.drawer', '.menu-pinned', '.switch-title', '#load_replay_button'):
+        for gone in ('.drawer', '.menu-pinned', '.menu-panel', '.switch-title', '#load_replay_button'):
             self.assertNotIn(gone, css, gone)
         self.assertNotIn('on_load_replay_clicked', battle)
-        # the window of the replay has no menu; the marks are the assets' pictures, the label's figure is drawn
-        self.assertIn("this.battle_menu.classList.toggle('hidden', this.replay_only);", battle)
-        self.assertRegex(html, r'<button id="mega" class="power" type="button" aria-pressed="false"></button>\s*'
-                               r'<button id="z_move" class="power" type="button" aria-pressed="false"></button>')
-        self.assertIn('<span id="switch_label" class="slot-label" aria-hidden="true"></span>', html)
+        # the menu is opened and shut by the figure (Escape and a press outside shut it too); the window of the
+        # replay has no menu, and a battle that is over has Rematch and Replay in the toolbar: said on the
+        # window's own element (client.css #window.over, #window.replay-only, #window.replaying)
+        self.assertIn("this.battle_more.onclick = function () { self.menu_toggle(); };", battle)
+        self.assertIn("this.root.classList.toggle('replay-only', this.replay_only);", battle)
+        self.assertIn("this.root.classList.toggle('over', over);", battle)
+        self.assertNotIn("this.battle_menu.classList.toggle('hidden', this.replay_only);", battle)
+        # the two powers are on show only where the one on the field can take them; the marks are the assets'
+        # pictures with the power's name beside them, the label's figure is drawn
+        self.assertRegex(html, r'<span id="powers_box" class="ph-tools">\s*'
+                               r'<button id="mega" class="power" type="button" aria-pressed="false"></button>\s*'
+                               r'<button id="z_move" class="power" type="button" aria-pressed="false"></button>\s*</span>')
+        self.assertIn("this._sync_powers(null, null);", battle)                    # none on show until a view says so
+        self.assertIn("this.mega.classList.toggle('hidden', !mega);", battle)
+        self.assertIn("this._sync_powers(my_field_key, view.masks);", battle)
+        self.assertIn('<span id="switch_label" class="slot-label" aria-hidden="true"></span><span class="ph-title" data-label="team"></span>',
+                      html)
         self.assertIn("this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',", battle)
         self.assertIn("this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',", battle)
-        self.assertIn("this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 32);", battle)
+        self.assertIn("this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);", battle)
+        self.assertIn("this.battle_more.innerHTML = PBE.setup.icon('more', 'currentColor', 18);", battle)
         self.assertIn('pokeball: function (c) {', setup)
-        for rule in ('.menu-panel {', '  left: -110px; top: 451px;', '  width: 110px;', 'padding: 9px 12px;',
-                     'border-radius: 12px 0 0 12px;',
-                     '.power {', '#mega { left: 10px; top: 394px; }', '#z_move { left: 10px; top: 518px; }',
-                     '#mega img { width: 38px; height: 38px; }', '#z_move img { width: 40px; height: 50px; }',
-                     '.power img { display: block; flex: none; }',
-                     '#mega.stone img, #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }',
-                     '.power.on { background-color: #e2b53b;', '.power:disabled { background-color: rgba(34, 36, 46, 0.8);',
+        for rule in ('.menu-pop {', '  position: absolute; right: 0; top: calc(100% - 4px); z-index: 30;',
+                     '.fx-toggles { position: static; display: flex; gap: 3px; }',
+                     '.power {', '.power .pw-word {',
+                     '.power img { display: block; flex: none; width: 18px; height: 18px; object-fit: contain; }',
+                     '.power.on { background-color: #e2b53b;', '.power:disabled { background-color: rgba(37, 47, 64, 0.9);',
                      '.power:disabled img { opacity: 0.45; filter: saturate(0.3); }',
-                     '.slot-label {', '  left: 10px; top: 644px; width: 52px; height: 62px;', 'color: #8B91A7;',
-                     '.fx-toggles { left: 464px; top: 17px; width: 97px; height: 22px;',   # four buttons of 22 in gaps of 3
+                     '.slot-label {', '  position: static; flex: none;',
                      '.fx-button.on { background-color: #4a6cf0;',
+                     '#window.over #surrender_button, #window.over #battle_more,',
+                     '#window.replay-only #surrender_button, #window.replay-only #rematch_button, #window.replay-only #battle_more,',
                      '[data-fx="on"] #myPivot { left: 43px; top: 160px; width: 232px; height: 234px; }',
                      '.field-backdrop { left: 0; top: 12px; width: 600px; height: 370px;',
                      '.pkm-badges.wrapped { background-color: rgba(10, 12, 22, 0.62); padding: 0 6px; }'):
@@ -251,6 +282,93 @@ class PageFilesTests(unittest.TestCase):
         bare = re.search(r'\.pkm-badges \{(.*?)\}', css, re.S).group(1)
         self.assertRegex(bare, r'background-color: transparent;')
         self.assertRegex(bare, r'padding: 0;')
+
+    def test_the_window_is_laid_out_for_the_screen_in_one_of_three_ways(self):
+        """app.js ``fit()`` says which of three layouts is on in ``<html data-layout``: a desk's (a screen
+        with room for the client's window beside the lobby's sidebar: at least 960 x 560), and for a smaller
+        screen, by its shape, a phone's held upright ("tall") or on its side ("wide").  client.css lays each
+        one out from that attribute, and every window on the page is laid out again when it changes (the screen
+        turned): the page is never scaled as one picture (until 2026-12-12 it was, with the menu panel beside
+        it).  What each looks like is looked at in a browser (docs/WEB_CLIENT.md, section 4)."""
+        html, app, css = _read('index.html'), _read('app.js'), _read('client.css')
+        self.assertNotIn('data-layout', re.search(r'<html[^>]*>', html).group())   # the attribute is written by fit(), not in the page
+        self.assertIn('var DESKTOP_LEAST = [960, 560];', app)
+        self.assertIn("var layout = wide >= DESKTOP_LEAST[0] && tall >= DESKTOP_LEAST[1] ? 'desktop' : wide > tall ? 'wide' : 'tall';",
+                      app)
+        self.assertIn("app.layout = function () { return doc.documentElement.getAttribute('data-layout'); };", app)
+        self.assertIn("app.windows.forEach(function (one) { if (one.ui.relayout) one.ui.relayout(); });", app)
+        self.assertIn("if (app.lobby) app.lobby.layout(layout !== 'desktop');", app)     # the lobby is told what the windows were
+        self.assertIn("return doc.documentElement.getAttribute('data-layout') !== 'desktop';", app)    # app.compact()
+        # a phone's layouts are laid out by rules that name the attribute (a desk's is mostly what the rules
+        # without it say, and what is a desk's alone names it too)
+        for rule in ('[data-layout="tall"] #window {', '[data-layout="wide"] #window {', '[data-layout="desktop"] .move { grid-column: span 3; }'):
+            self.assertIn(rule, css, rule)
+        self.assertGreaterEqual(css.count('[data-layout="tall"]'), 60)
+        self.assertGreaterEqual(css.count('[data-layout="wide"]'), 30)
+        # the field is the client's canvas, scaled as one picture where the widgets keep the client's places
+        # (battle.js _fit_field writes --s: the room's width and height say how, 1.3 at the most)
+        field = re.search(r'\n#field \{(.*?)\}', css, re.S).group(1)
+        self.assertRegex(field, r'display: block;')
+        self.assertRegex(field, r'width: 600px; height: 382px;')
+        self.assertRegex(field, r'transform: scale\(var\(--s, 1\)\);')
+        self.assertRegex(field, r'left: calc\(\(100% - 600px \* var\(--s, 1\)\) / 2\);')
+        battle = _read('battle.js')
+        self.assertIn('s = h > 0 ? Math.min(w / 600, h / 370, 1.3) : 1;', battle)
+        self.assertIn("this.field_box.style.setProperty('--s', String(s));", battle)
+        self.assertIn('this.compact = this.layout === \'tall\';', battle)
+        self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
+
+    def test_the_move_cards_the_team_cards_and_the_hp_plates(self):
+        """The visual part of the redesign (2026-12-12; docs/plans/BATTLE_UI_DESIGN.md), read from the files -- what
+        it looks like is looked at in a browser.  A move card: its type and category before its PP, from ``info`` of
+        the view model (``ui/presenter.py``), kept as data of the card's second line -- the text of the button stays
+        what the view model says, as the client's does (the tool of the dumps reads it).  A team card: the HP bar, the
+        tag of the status condition and the mark of one that cannot be switched out (``_slot_card``), each its own
+        element round the button's text.  The HP plate on the field: a dark track, the bar within it less the room of
+        the percentage, which stands beside the bar."""
+        html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
+        # a move card's two lines and what is kept of the view model on the second
+        self.assertIn("this._set_move_text(button, move.text, move.info);", battle)
+        self.assertIn("sub.setAttribute('data-info', info);", battle)
+        self.assertIn("sub.setAttribute('data-short', info.split(' \\u00b7 ').pop());", battle)
+        self.assertIn("sub.removeAttribute('data-info');", battle)
+        for rule in (".m-sub[data-info]::before { content: attr(data-info) ' · '; }", ".m-sub[data-info]::after { content: ' PP'; }",
+                     "[data-layout=\"desktop\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
+                     "[data-layout=\"tall\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
+                     "[data-layout=\"wide\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
+                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only
+            self.assertIn(rule, css, rule)
+        # a team card: the icon and its text, then the bar, the tag and the lock
+        for i in range(6):
+            self.assertRegex(html, r'<button id="pkm_switch_%d" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span>'
+                                  r'<span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>' % i)
+        for wire in ("this.slot_bar.push(button.querySelector('.bar i'));", "this.slot_tag.push(button.querySelector('.tag'));",
+                     "this.slot_lock.push(button.querySelector('.lock'));", "this._slot_card(i, slot);", "this._slot_card(i, null);"):
+            self.assertIn(wire, battle, wire)
+        card = re.search(r'ClientUI\.prototype\._slot_card = function \(i, slot\) \{(.*?)\n  \};', battle, re.S).group(1)
+        self.assertIn("bar.style.width = (Math.round(hp * 1000) / 10) + '%';", card)
+        self.assertIn("if (word) tag.setAttribute('data-status', word.toLowerCase()); else tag.removeAttribute('data-status');", card)
+        self.assertIn("lock.classList.toggle('hidden', !slot.lock);", card)
+        self.assertIn("U.setTip(lock, slot.lock || '');", card)
+        for rule in ('.slot .bar i { display: block; width: 0; height: 100%; border-radius: 2px; background-color: currentColor; }',
+                     '.slot .tag[data-status="brn"] { background-color: #ff8a5c; color: #2a1200; }',
+                     '.slot .tag[data-status="tox"] { background-color: #9a5cff; color: #f7f2ff; }',
+                     '.slot.active { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }',
+                     '.slot.faint { opacity: 0.5; filter: saturate(0.2); }',
+                     '.hp-track.on { background-color: rgba(10, 12, 22, 0.58); border: 1px solid rgba(255, 255, 255, 0.12); }',
+                     '.hp-bar { margin: 2px 0 0 2px; height: 12px; border-radius: 3px; }',
+                     '.cond-panel.empty { display: none; }', '.cond-group.empty { display: none; }',
+                     '.cond-value span { font-weight: 600; }'):
+            self.assertIn(rule, css, rule)
+        # the percentage stands beside the bar: the bar fills the track less a frame of 2 on either side and its 50
+        self.assertIn("var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - 54);", battle)
+        pct = re.search(r'\n\.hp-pct \{(.*?)\}', css, re.S).group(1)
+        self.assertRegex(pct, r'width: 150px; height: 16px;')
+        self.assertRegex(pct, r'text-align: right;')
+        # a row of the states strip is as wide as its tokens (it was elided to the width of a label that is empty)
+        tokens = re.search(r'ClientUI\.prototype\._set_tokens_label = function \(label, tokens, empty_html, snug\) \{(.*?)\n  \};', battle, re.S).group(1)
+        self.assertIn("text = F.tokensHtml(tokens);\n    }", tokens)
+        self.assertNotIn('label.clientWidth - 6', tokens)
 
     def test_the_games_of_the_lobby_are_a_row_and_a_page_made_from_what_the_server_says(self):
         """A game the lobby lists besides the battle (ui/games.py: PokeShark) has a row of the navigation after
@@ -306,9 +424,10 @@ class PageFilesTests(unittest.TestCase):
         self.assertLess(_read('client.css').find('\nbutton {'), css.find(':where(.lb-game) button'))   # after that reset, in the page's order
         self.assertLess(_read('index.html').find('href="client.css"'), _read('index.html').find('href="lobby.css"'))
         # on a phone a game's page has the room the battle window has there: no header, no status bar, no quick card;
-        # the lobby marks the page it shows (data-game), so no rule names a game
+        # the lobby marks the page it shows (data-game), so no rule names a game.  The navigation's row is 50 high
+        # (until 2026-12-12 it was 56: the battle window's toolbar and cards wanted the room)
         phone = re.search(r'@media \(max-width: 959px\), \(max-height: 559px\) \{(.*?)\n\}', css, re.S).group(1)
-        for rule in ('#lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }',
+        for rule in ('#lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(50px + env(safe-area-inset-bottom, 0px)); }',
                      '#lobby[data-game="true"] .lb-header, #lobby[data-game="true"] .lb-status { display: none; }',
                      '#lobby[data-game="true"] .lb-body { overflow: hidden; padding-bottom: 0; }',
                      '#lobby[data-game="true"] .lb-quick { display: none; }',
@@ -366,17 +485,35 @@ class PageFilesTests(unittest.TestCase):
             self.assertIn('--pt-%s:' % used, css)
 
     def test_the_window_is_grouped_as_the_phone_layout_needs_it(self):
-        """The widgets lie in four regions and, per Pokémon, one group with its HP bar (index.html):
-        on a desk these are no box of their own, on a phone each is laid out as a block."""
+        """The widgets lie in four regions -- the field, the moves (``#controls``, with the two switches of the
+        powers), the team (``#team``), the log (``#side``) -- and, per Pokémon, one group with its HP bar
+        (index.html).  On a desk, and on a phone on
+        its side, the regions are no box of their own: the window's grid places what they hold, and the field is
+        the client's canvas, its widgets at the client's places (``position: absolute``).  On a phone held
+        upright each is laid out as a block, the field's widgets included."""
         css = _read('client.css')
-        self.assertRegex(css, r'\.region, \.pkm-info, \.hp-group \{ display: contents; \}')
-        for region in ('actions', 'field', 'controls', 'side'):
-            self.assertRegex(css, r'\[data-layout="tall"\] #window #%s' % region)
-            self.assertRegex(css, r'\[data-layout="wide"\] #window #%s' % region)
+        self.assertIn('.column, .region, .pkm-info, .hp-group { display: contents; }', css)
+        self.assertIn('#field > *, .pkm-info > *, .hp-group > * { position: absolute; box-sizing: border-box; }', css)
+        # held upright: the field's widgets are blocks of their own, in the field's grid; the moves and the team, a grid of their own
+        self.assertIn('[data-layout="tall"] #field {', css)
+        self.assertIn('  position: relative; left: auto; top: auto; transform: none;', css)
+        self.assertIn('[data-layout="tall"] #field > *, [data-layout="tall"] #window .pkm-info > *, '
+                      '[data-layout="tall"] #window .hp-group > * {', css)
+        self.assertIn('  position: relative; left: auto; top: auto; width: auto; height: auto; pointer-events: auto;', css)
+        self.assertIn('[data-layout="tall"] #window .pkm-info, [data-layout="tall"] #window .hp-group {', css)
+        for layout in ('tall', 'wide'):
+            self.assertRegex(css, r'\[data-layout="%s"\] #controls \{' % layout)
+            self.assertRegex(css, r'\[data-layout="%s"\] #team \{' % layout)
+            self.assertRegex(css, r'\[data-layout="%s"\] #log \{' % layout)       # the whole log: a sheet over the page
+        # on its side: the field is still the client's canvas; the states of the field lie over its top left
+        self.assertIn('[data-layout="wide"] .cond-panel {', css)
         html = _read('index.html')
+        window = html[html.index('<div id="window" class="client-root">'):html.index('</main>')]
+        self.assertEqual(re.findall(r'<div id="([a-z_]+)" class="region">', window), ['field', 'controls', 'team', 'side'])
+        self.assertIn('<div id="main_col" class="column">', window)
         # the HP bar of a Pokémon, its name and its badges are in one group, which is in the field
         for side in ('my', 'foe'):
-            info = re.search(r'<div id="%sInfo" class="pkm-info[^"]*">(.*?)\n      </div>' % side, html, re.S)
+            info = re.search(r'<div id="%sInfo" class="pkm-info[^"]*">(.*?)\n[ \t]*</div>' % side, html, re.S)
             self.assertIsNotNone(info, side)
             self.assertIn('<div id="%sPivotBadges"' % side, info.group(1))
             self.assertIn('<div id="%sHP" class="hp-group">' % side, info.group(1))
@@ -384,6 +521,43 @@ class PageFilesTests(unittest.TestCase):
             self.assertIsNotNone(hp, side)
             for part in ('%sPivotMaxHP', '%sPivotHP', '%sPivotPct'):
                 self.assertIn('<div id="%s"' % (part % side), hp.group(1))
+
+    def test_on_a_desk_the_team_is_a_row_as_wide_as_the_window_and_on_a_phone_it_is_with_the_moves(self):
+        """The team is a region of its own (``#team``: its title and the six cards), apart from the moves
+        (``#controls``: their title, the two switches of the powers and the four cards).  On a desk it is a row as
+        wide as the window under the field's column and the log -- the client's window has it so, and the design's
+        PC picture: six cards across the bottom, each as wide as the client's cards (176) or wider, where six in
+        the field's column were 128 wide at 1400 and names were elided further than the client's (the dumps of
+        stage E: ``/switch/N/text``, 4,062 records of 4,633).  On a phone on its side the moves stand beside the
+        upper half of the field and the team beside its lower half, both in the right column; held upright, the
+        team comes after the moves in the one column.  Upright, the toolbar is never squeezed by a window taller
+        than the screen (it shrank to its least height, 36, and its second line stood over the field: 360 x 600),
+        and under 350 wide the mode is not said (the buttons stood 10 over the edge of a 320)."""
+        css, html = _read('client.css'), _read('index.html')
+        window = html[html.index('<div id="window" class="client-root">'):html.index('</main>')]
+        moves = window[window.index('<div id="controls" class="region">'):window.index('<div id="team" class="region">')]
+        team = window[window.index('<div id="team" class="region">'):window.index('<div id="side"')]
+        self.assertEqual(re.findall(r'<button id="(\w+)"', moves), ['mega', 'z_move', 'move_0', 'move_1', 'move_2', 'move_3'])
+        self.assertEqual(re.findall(r'<button id="(\w+)"', team), ['pkm_switch_%d' % i for i in range(6)])
+        self.assertIn('<span id="switch_label" class="slot-label" aria-hidden="true"></span>', team)   # the figure of the row's title
+        self.assertEqual(html.count('id="switch_label"'), 1)
+        # a desk: the moves in the field's column, the team over both columns, the log over the field and the moves
+        self.assertIn('#controls { grid-column: 1; grid-row: 3; min-width: 0; }\n'
+                      '#team { grid-column: 1 / 3; grid-row: 4; min-width: 0; }\n'
+                      '#log { grid-column: 2; grid-row: 2 / 4; min-height: 0; }', css)
+        self.assertIn('#controls, #team {\n  display: grid;\n  grid-template-columns: repeat(12, minmax(0, 1fr));', css)
+        # a phone on its side
+        self.assertIn('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n'
+                      '  grid-column: 2; align-self: stretch;\n', css)
+        self.assertIn('[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }', css)
+        # a phone held upright: after the moves, in the one column; the cards three of two (it was the query of the
+        # column's width that made them so while they were in #controls)
+        self.assertIn('[data-layout="tall"] #controls { order: 4; flex: none; }\n'
+                      '[data-layout="tall"] #team { order: 5; flex: none; }', css)
+        self.assertIn('[data-layout="tall"] #window .slot { grid-column: span 4;', css)
+        tall_bar = re.search(r'\[data-layout="tall"\] \.battle-bar \{[^}]*\}', css).group()
+        self.assertIn('flex: none;', tall_bar)
+        self.assertIn('@media (max-width: 350px) {\n  [data-layout="tall"] .bb-mode { display: none; }\n}', css)
 
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
@@ -512,7 +686,7 @@ class FormattingTests(unittest.TestCase):
         for pkm, token, (plain, tagged) in zip(pkms, tokens, got):
             self.assertEqual((plain, tagged), (_tokens_html(token), _tokens_html(token, tagged=True)), pkm.get('status'))
         self.assertEqual(got[1][1], '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
-        self.assertIn('<span style="background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>' % _TAG_GROUND,
+        self.assertIn('<span style="background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">Atk ↑2</span>&nbsp;</span>' % _TAG_GROUND,
                       got[3][1])
         self.assertEqual(got[0], ['', ''])
 
@@ -554,27 +728,26 @@ class FormattingTests(unittest.TestCase):
                          ['hiddenpowerfire', 'uturn', 'mr.mime', 'type:null'])
 
     def test_the_colours(self):
-        from ui.format import _move_btn_text_color
-        from ui.styles import _qss_move_typed
+        """The type colours are the engine's table (``lib/const.py`` ``Color``), on the page too: a move card's
+        strip is its type's.  (Until the redesign of 2026-12-12 a move button was ground of that colour with a text
+        colour chosen to read on it -- ``moveTextColor`` here, ``_move_btn_text_color`` in ui/format.py -- and this
+        test compared the two; the cards write light on dark, and neither function is.)"""
         from lib.const import Color
         got = self._run({'colors': dict(Color)},
                    "process.stdout.write(JSON.stringify(INPUT.colors));")
         self.assertEqual(got, dict(Color))
-        rows = list(Color.values()) + ['0,0,0', '255,255,255', '200,200,200', '154,154,154', '155,155,155',
-                                       '156,156,156', '1,2,3', '300,0,0', '255,255,0', '0,255,0', '0,0,255', '100,100,100']
-        got = self._run({'rows': rows}, "process.stdout.write(JSON.stringify(INPUT.rows.map(F.moveTextColor)));")
-        for row, text in zip(rows, got):
-            self.assertEqual(text, _move_btn_text_color(row), row)
-            self.assertIn(text, _qss_move_typed(row))
 
     def test_hp_colours(self):
-        """The colour of an HP bar by how full it is (it animates between two of them).  The colour of a switch
-        slot's text is said by the view model since batch 4h (``tests/test_ui_presenter.py``)."""
-        cases = [1.0, 0.75, 0.5, 0.49999, 0.25, 0.2, 0.01, 0.0, -0.1]
+        """The colour of an HP bar by how full it is, as ``ui.format.hp_rgb`` has it on the desktop (the design of
+        2026-12-12: green over half, yellow down to a fifth, red below, grey at nought; a bar animates between two
+        of them).  The colour of a switch slot's HP bar is said by the view model (``tests/test_ui_presenter.py``)."""
+        from ui.format import hp_rgb
+        cases = [1.0, 0.75, 0.5, 0.49999, 0.25, 0.2, 0.19999, 0.01, 0.0, -0.1]
         got = self._run({'cases': cases},
                    "process.stdout.write(JSON.stringify(INPUT.cases.map(F.hpZoneRgb)));")
-        self.assertEqual(got, [[0, 255, 50], [0, 255, 50], [0, 255, 50], [255, 255, 0], [255, 255, 0], [255, 0, 0],
-                               [255, 0, 0], [255, 0, 0], [255, 0, 0]])
+        self.assertEqual(got, [list(hp_rgb(case)) for case in cases])
+        self.assertEqual(got[:6], [[101, 196, 140], [101, 196, 140], [223, 185, 87], [223, 185, 87], [223, 185, 87],
+                                   [219, 113, 120]])
 
     def test_the_round_line(self):
         from main.client_ui import _BATTLE_LOG_ROUND_LINE
@@ -1715,11 +1888,10 @@ class BattleTabsTests(unittest.TestCase):
         # the page is ready: the lobby is given what it may call; nothing is open; the window of the page is in the room of the windows
         self.assertEqual(got[0], ['ready', 0, ['config', 'leave', 'resized', 'show', 'start'], 1, True, 'hidden', 'function', None, 'desktop', None, None])   # the strip starts hidden (index.html)
         own, copy1, copy2 = got[1][2][0], got[3][1][1][1], got[8][1][2][1]     # the elements, by the numbers the page gave them
-        # the lobby has told that the page of the window is shown (as show_page does): the window is scaled to the page less the
-        # panel's room (the page of the harness is 1136 x 744, as node() has every element) and moved right by half the panel -- the
-        # two in the middle of the page; the same for every window
-        desk = min(1, 1136 / (1130 + 122), 744 / 720)
-        fitted = 'translateX(%rpx) scale(%r)' % (desk * 55, desk)
+        # the lobby has told that the page of the window is shown (as show_page does): the window is laid out for the
+        # screen it has and is not scaled -- until 2026-12-12 it was scaled to the page less the panel's room and moved
+        # right by half the panel (the menu of the battle stood in it); nothing is written on the element's style
+        fitted = None
 
         # what the server worked out for the snapshots of a file: a view model, the prompts and the cues of each
         # snapshot -- one snapshot, without a beat
@@ -1791,13 +1963,11 @@ class BattleTabsTests(unittest.TestCase):
         self.assertEqual(got[16], ['over', [[3, 'over', 0], [4, 'on', 0]],
                                   [['shown', 'battle'], ['waiting', 0], ['gone', 'battle'], ['shown', 'battle'], ['waiting', 0], ['gone', 'battle'],
                                    ['waiting', 0]]])
-        # the windows are scaled to the room of their page -- less the panel's room, while a battle is on -- and moved right by half of
-        # the panel's width, each of them; on a phone each is laid out again, and laid out again on a desk
-        scale = min(1, 900 / 1252, 500 / 720)
-        moved = 'translateX(%rpx) scale(%r)' % (scale * 55, scale)
-        self.assertEqual(got[17], ['scaled', moved, moved, [0, 0]])
-        self.assertEqual(got[18], ['phone', '', '', [1, 1], 'tall', [['layout', True]], ['', '']])
-        self.assertEqual(got[19], ['desk again', moved, [2, 2], [['layout', False]], ['284px', '978px']])
+        # the window is not scaled to the room of its page (it is laid out for the screen it has: fit()); on a phone each
+        # is laid out again for it -- "tall" for 390 x 844 -- and laid out again on a desk, and the lobby is told each time
+        self.assertEqual(got[17], ['scaled', None, None, [0, 0]])
+        self.assertEqual(got[18], ['phone', None, None, [1, 1], 'tall', [['layout', True]], ['', '']])
+        self.assertEqual(got[19], ['desk again', None, [2, 2], [['layout', False]], ['284px', '978px']])
         # the tab of the browser is closed: every window on the page is closed with it (its battle stopped)
         self.assertEqual(got[20], ['unload', [1, 1, 1, 1, 1]])
         # the cross of a row: nothing of that kind on the page, nothing happens; with battles on it, each is closed
@@ -3298,6 +3468,82 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.assertIsNotNone(rule)
         self.assertEqual(re.findall(r'#lobby \.lb-quick > :nth-child\(\d\) \{ grid-area: \d / \d; \}', rule.group(1)),
                          ['#lobby .lb-quick > :nth-child(3) { grid-area: 3 / 1; }', '#lobby .lb-quick > :nth-child(4) { grid-area: 3 / 2; }'])
+
+
+
+class LogReaderTests(unittest.TestCase):
+    """The log waits for its reader (the design of 2026-12-12, its document 4.3; the desktop window's ``Client_UI._log_follow``):
+    lines come, the log goes to its end -- unless its reader scrolled back into the history to read it: then it stays where
+    they put it, and the pill at the foot of the log says how many lines came since and goes to the latest when pressed.  The
+    functions are cut out of ``web/battle.js`` and run on a log that stands still (400 pixels of lines in a view 100 high);
+    what it looks like is looked at in a browser."""
+
+    FUNCTIONS = ('log_scroll_end', '_log_follow', '_log_moved', '_log_pill_away', '_log_to_end', '_new_paragraph', 'log_append')
+
+    @unittest.skipIf(_node() is None, 'node is not on the PATH')
+    def test_the_log_follows_the_battle_unless_its_reader_is_back_in_the_history(self):
+        battle = _read('battle.js')
+        cut = ''
+        for name in self.FUNCTIONS:
+            found = re.search(r'  ClientUI\.prototype\.%s = function \([^)]*\) \{.*?\n  \};' % name, battle, re.S)
+            self.assertIsNotNone(found, name)
+            cut += found.group(0) + '\n'
+        got = _run({}, r"""
+var ClientUI = function () {}, hidden = true, texts = [];
+var root = {document: {createElement: function () { return {}; }}};
+var log = {childNodes: [], scrollTop: 0, scrollHeight: 500, clientHeight: 100,
+           appendChild: function (p) { this.childNodes.push(p); }};
+var pill = {textContent: '', classList: {add: function () { hidden = true; }, remove: function () { hidden = false; }}};
+var ui = new ClientUI();
+ui.log = log; ui.log_new = pill; ui._live_add = function () {};
+ui._log_new = 0; ui._log_reading = false;
+ui.labels = {log_new: '{n} 条新战报', log_jump: '跳至最新'};
+""" + cut + r"""
+function state() { return [log.scrollTop, hidden ? '' : pill.textContent]; }
+var out = [state()];
+ui.log_append('the first line'); out.push(state());                 // at its end: it follows
+ui.log_append('a second'); out.push(state());
+log.scrollTop = 0; ui._log_moved(); out.push(state());               // the reader goes back into the history
+ui.log_append('one'); out.push(state());
+ui.log_append('two\nthree'); out.push(state());                      // one call, three paragraphs... two lines
+ui._log_follow(1, ui._log_reading); out.push(state());               // a round's divider: one line
+log.scrollTop = log.scrollHeight; ui._log_moved(); out.push(state());   // back at its end by hand: following again
+log.scrollTop = 0; ui._log_moved(); ui.log_append('four'); out.push(state());
+ui._log_to_end(); out.push(state());                                // the pill was pressed
+out.push([ui._log_reading, ui._log_new, ui.labels.log_new, ui.labels.log_jump]);
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, [
+            [0, ''], [500, ''], [500, ''],            # it follows
+            [0, ''],                                  # the reader is back in the history
+            [0, '1 条新战报 · 跳至最新'],
+            [0, '3 条新战报 · 跳至最新'],              # two lines came in one call
+            [0, '4 条新战报 · 跳至最新'],
+            [500, ''],                                 # at its end again
+            [0, '1 条新战报 · 跳至最新'],
+            [500, ''],
+            [False, 0, '{n} 条新战报', '跳至最新'],
+        ])
+
+    def test_the_log_s_pill_is_in_the_page_and_what_the_window_no_longer_does(self):
+        html, css, battle, fx = _read('index.html'), _read('client.css'), _read('battle.js'), _read('fx.js')
+        self.assertRegex(html, r'<div id="log_view" class="log-view" aria-label="Battle log"></div>\s*'
+                                r'<button id="log_new" class="log-new hidden" type="button"></button>')
+        for wire in ("this.log_new = this.byId('log_new');",
+                     "this.log_new.onclick = function () { self._log_to_end(); };",
+                     "this.log.addEventListener('scroll', function () { self._log_moved(); });",
+                     "this._log_follow(this.log.childNodes.length - before, reading);",
+                     "this._log_reading = false;                    // nothing in it: its end is where the reader is"):
+            self.assertIn(wire, battle, wire)
+        # no window's code scrolls the log to its end after a line any more: each line follows, or waits, by itself
+        for name in ('add_log', '_rebuild_battle_log_from_snapshots', '_replay_step', 'log_append'):
+            body = re.search(r'  ClientUI\.prototype\.%s = function \([^)]*\) \{.*?\n  \};' % name, battle, re.S)
+            self.assertIsNotNone(body, name)
+            self.assertNotIn('log_scroll_end();', body.group(0).replace('this._log_follow(', '('), name)
+        self.assertNotIn('ui.log_scroll_end();', fx)
+        for rule in ('[data-layout="desktop"] .battle-log { position: relative; }',
+                     '[data-layout="tall"] .log-new, [data-layout="wide"] .log-new { display: none; }'):
+            self.assertIn(rule, css, rule)
 
 
 if __name__ == '__main__':

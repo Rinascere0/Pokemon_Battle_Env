@@ -160,6 +160,12 @@
     chevron_right: function (c) {
       return stroked(c, '<polyline points="38.9,25 63.9,50 38.9,75"/>');
     },
+    chevron_left: function (c) {         // the way back, in the toolbar of a window on a phone (battle.js)
+      return stroked(c, '<polyline points="61.1,25 36.1,50 61.1,75"/>');
+    },
+    more: function (c) {                 // the menu of a battle behind it, in the toolbar of its window: three dots
+      return filled(c, '<circle cx="22" cy="50" r="7"/><circle cx="50" cy="50" r="7"/><circle cx="78" cy="50" r="7"/>');
+    },
     expand: function (c) {              // the browser's fullscreen, to go in: four brackets opening to the corners
       return stroked(c, '<path d="M14 32L14 14L32 14M68 14L86 14L86 32M86 68L86 86L68 86M32 86L14 86L14 68"/>');
     },

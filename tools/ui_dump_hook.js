@@ -157,6 +157,10 @@
     function tip(e) { return e.getAttribute('data-tip') || ''; }
     function css(e) { return getComputedStyle(e); }
     function shown(e) { return !e.classList.contains('hidden'); }
+    // on show in the window: the element is drawn -- neither it nor what it is in (the menu of the battle, a list
+    // under its figure since 2026-12-12: shut, none of its buttons is on show) is hidden, and no rule of the
+    // layout's hides it.  The desktop's dump reads ``not.isHidden()`` of buttons the window shows and hides by hand
+    function drawn(e) { return e.getClientRects().length > 0; }
     var d = {};
     d.moves = ui.moves.map(function (m) {
       var look = m.classList.contains('chosen') ? 'chosen' : m.classList.contains('typed') ? 'typed' : 'idle';
@@ -179,7 +183,7 @@
     d.buttons = {};
     [['connect', ui.connect_button], ['surrender', ui.surrender_button], ['rematch', ui.rematch_button],
      ['replay', ui.replay_button]].forEach(function (pair) {
-      d.buttons[pair[0]] = [pair[1].textContent, !pair[1].disabled, shown(pair[1])];
+      d.buttons[pair[0]] = [pair[1].textContent, !pair[1].disabled, drawn(pair[1])];
     });
     if (fx) {
       d.icons = {animate: [fx.animLabel.classList.contains('on'), !fx.animLabel.disabled, shown(fx.animLabel)],

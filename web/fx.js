@@ -44,7 +44,8 @@
   // right over what is drawn of it: the HP bar (PLATE_BAR high) PLATE_GAP over its top, the name and the
   // badges a row over the HP bar each (PLATE_STEP), all three going down together where the badges would
   // stand over the top of the field (their top never under PLATE_TOP; the name tag so never under 43 of
-  // the window, clear of the three buttons of the animations at the top right of the field, 17 to 39).
+  // the window, as when it had to keep clear of the three buttons of the animations at the top right of the
+  // field, 17 to 39 -- they stand in the toolbar since 2026-12-12; the picture keeps its limits).
   // The numbers are the style's.
   var PLATE_GAP = 10, PLATE_BAR = 16, PLATE_STEP = 22, PLATE_TOP = 7;
   var EFFECT_SCALE = 1.4;           // the pictures of a clip are this multiple of their pixels
@@ -784,7 +785,7 @@
     this.dpr = 1;
     this.origin = [0, 0];          // where the backdrop's box lies from the canvas's top-left corner
     this.offset = [0, 0];          // and from the window's top-left corner (the plates are told from it)
-    this.window = labels.root || null;            // the window's own element
+    this.plate_frame = labels.plate_frame || null;  // the field (ClientUI.byId('field')): what its plates are placed in
     this.told = null;              // what is told whenever a side is fitted again (Player: where the plates stand)
     this.on = false;
     this.run = null;               // the step being played
@@ -823,8 +824,10 @@
     this.w = box.width / ratio;
     this.h = box.height / ratio;
     this.origin = [(box.left - rect.left) / ratio, (box.top - rect.top) / ratio];
-    if (this.window) {
-      win = this.window.getBoundingClientRect();
+    if (this.plate_frame) {
+      // The backdrop's top left from where the field's plates are placed (the field: the canvas scaled with them,
+      // 2026-12-12 -- it was the window's own element when the window itself was the canvas), in the field's own pixels.
+      win = this.plate_frame.getBoundingClientRect();
       this.offset = [(box.left - win.left) / ratio, (box.top - win.top) / ratio];
     }
     dpr = Math.min(2, root.devicePixelRatio || 1);
@@ -1278,7 +1281,8 @@
     this.last = null;              // the last state of a battle the window was set to (the weather, the terrain)
   }
 
-  // Four buttons, four small figures in a row at the top right of the field -- Animate and Sound, a
+  // Four buttons, four small figures in a row at the right of the window's toolbar (until the redesign of
+  // 2026-12-12 at the top right of the field) -- Animate and Sound, a
   // click switching each, Speed, a click taking the next of 1, 2 and 4 times (one, two or three
   // triangles; ui/fx_player.py), and the browser's fullscreen (web/pbe.js; a web-only one: the desktop
   // window has the system's own) -- and the settings are kept from one visit to the next, on unless they were switched
@@ -1405,7 +1409,7 @@
       this.ui.root.setAttribute('data-fx', on ? 'on' : 'off');    // on the window's own element (client.css): each window as it plays
       if (on) {
         if (!this.stage) {
-          this.stage = new Stage(this.ui.byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot, root: this.ui.root});
+          this.stage = new Stage(this.ui.byId('fxBack'), this.store, {my: this.ui.myPivot, foe: this.ui.foePivot, plate_frame: this.ui.byId('field')});
           this.stage.told = function () { self._plates(); };        // the plates follow wherever a side is fitted again
         }
         this.stage.on = true;
@@ -1575,8 +1579,7 @@
 
   Player.prototype._say = function (texts) {
     var ui = this.ui, i;
-    for (i = 0; i < texts.length; i++) ui._append_battle_log_line(texts[i]);
-    if (texts.length) ui.log_scroll_end();
+    for (i = 0; i < texts.length; i++) ui._append_battle_log_line(texts[i]);   // the log follows each line, or waits for its reader
   };
 
   // The beat along its plan: a timer per cue (``skip`` when the beat is ended from outside: the lines are

@@ -689,6 +689,7 @@ class PageTests(unittest.TestCase):
         from main.game import AI_LEVELS
         from main.team_browser import TAGS
         from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
+        from ui import format as ui_format
         status, headers, body = _http(self.port, '/api/config')
         config = json.loads(body)
         self.assertEqual((status, headers['cache-control']), (200, 'no-cache'))
@@ -705,6 +706,8 @@ class PageTests(unittest.TestCase):
             # works no wording out itself -- ``upper_stat`` and ``weather_names`` went with what read them)
             'cleared_prompt': {'offline': {'kind': 'idle', 'text': ''},
                                'online': {'kind': 'waiting', 'text': 'Waiting for a match…'}},
+            # the words of the window's own chrome (ui/format.py LABELS)
+            'labels': dict(ui_format.LABELS),
             # whether the assets carry battle animations (web/fx.js); what the setup dialog asks besides:
             # the name and the note of each opponent, the tags (#25)
             'ai_names': dict(AI_LEVEL_NAMES), 'ai_notes': dict(AI_LEVEL_NOTES), 'preset_tags': list(TAGS),

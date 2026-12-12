@@ -14,9 +14,10 @@ It is a thin layer over three things that exist and are not rewritten here
   replay is on.  Several windows can be on that page at once, each in a tab of its own (a strip
   of tabs in the lobby's header, standing on its line, on show while there are two or more):
   Start opens another one, the cross of a tab closes it, and a tab whose window waits for the
-  user is marked while another one is on show.  The menu of a battle -- Forfeit, Rematch,
-  Replay (and Connect online) -- is not in the window: it is a panel at the window's left,
-  which the lobby makes on that page and keeps room for (``ui/battle_widgets.py`` MenuPanel);
+  user is marked while another one is on show.  While that page is on show the sidebar
+  folds by itself into its icon bar (``_fold_for_battle``, 2026-12-12).  The menu of a
+  battle -- Forfeit, Rematch, Replay (and Connect online) -- is in the window's toolbar,
+  behind a figure (``ui/battle_widgets.py``; until 2026-12-12 it was a panel at its left);
 * the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
   ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
   the login was given) and the replay: the lobby's row of it asks for the file first, and the
@@ -45,7 +46,7 @@ from main.login_diag import LoginDialog
 from main.setup_widgets import ComboBox, ElidedLabel
 from main.team_preview import STATUS_EMPTY, STATUS_VALID
 from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
-from ui.battle_widgets import MenuPanel, WINDOW
+from ui.battle_widgets import WINDOW
 from ui.games import GAMES
 
 DEFAULT_SIZE = (1440, 900)
@@ -647,26 +648,21 @@ class _Header(QFrame):
 
 class _Holder(QWidget):
     """The page of one window on the page of the battle (``LobbyWindow._open_window``): the window in the middle of
-    it at its own size -- Qt cannot scale a tree of widgets laid out by coordinates; where the page is smaller
-    than what the window needs, the page scrolls -- and, at the left of a battle's, the panel of its menu with
-    ``MenuPanel.AIR`` of air on either side of the two, as the page places them (app.js fit).  A window of the
-    replay has no panel.  So a battle's page is 1252 wide (1130 for the replay alone)."""
+    it at its own size -- Qt cannot scale a tree of widgets laid out by coordinates; where the page is smaller than
+    what the window needs, the page scrolls.  (Until the redesign of 2026-12-12 the panel of the window's menu
+    stood at its left here, with air on either side of the two, and a battle's page was 1252 wide.)"""
 
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.setObjectName('BattleHolder')
         self.window = window
         window.setParent(self)
-        self.panel = None if window.replay_only else MenuPanel(window, self)
-        self.setMinimumSize(WINDOW[0] + (self.panel.ROOM if self.panel is not None else 0), WINDOW[1])
+        self.setMinimumSize(*WINDOW)
         self._stand()
 
     def _stand(self):
-        """The window in the middle of the page -- of the window and the panel together, where there is one."""
-        x = (self.width() - WINDOW[0]) // 2 + (MenuPanel.WIDTH // 2 if self.panel is not None else 0)
-        self.window.move(x, (self.height() - WINDOW[1]) // 2)
-        if self.panel is not None:
-            self.panel.stand(x, self.window.y())
+        """The window in the middle of the page."""
+        self.window.move((self.width() - WINDOW[0]) // 2, (self.height() - WINDOW[1]) // 2)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -677,10 +673,12 @@ class _Page(QScrollArea):
     """The page of the battle (``LobbyWindow.battle_page``): a scroll area that the focus does not move to the right.
 
     Qt's scroll area, when the focus moves along the chain through it, makes the widget that got the focus visible
-    with 50 px of margin round it (``QScrollArea::focusNextPrevChild``).  With the panel's room a battle's page is wider
-    than what it shows, and the focus walks the slots when an action is sent (each is disabled while the one before it
-    had the focus): it reached the last slot, at the window's right edge, and took the page to its right end -- the
-    panel out of view, in every battle once its lead was chosen (found in a real battle, 2026-12-07).  Where the page
+    with 50 px of margin round it (``QScrollArea::focusNextPrevChild``).  While the panel of the menu stood at the
+    window's left (until the redesign of 2026-12-12) a battle's page was wider than what it showed, and the focus
+    walks the slots when an action is sent (each is disabled while the one before it had the focus): it reached the
+    last slot, at the window's right edge, and took the page to its right end -- the panel out of view, in every
+    battle once its lead was chosen (found in a real battle, 2026-12-07).  Now the page is narrower than the window
+    only where the lobby is smaller than the window.  Where the page
     was, it stays; to the left, and up and down, Qt's rule is kept (tests/test_ui_lobby.py BattlePageTests)."""
 
     def focusNextPrevChild(self, towards_next):
@@ -727,6 +725,7 @@ class LobbyWindow(QMainWindow):
         self._settings = settings if settings is not None else QSettings('Pokemon_Battle_Env', 'lobby')
         self._setup_settings = setup_settings
         self.page, self.collapsed = 'home', False
+        self.folded_for_battle = False      # the sidebar is folded because a battle's page is on show, not because the player folded it
         self.mode = 'pve'                   # 'pve' (against the computer) or 'pvp' (online); not remembered
         self.launch_state = 'idle'          # see ``LAUNCH_STATES``
         self.error = ''                     # why the last battle could not be started, '' when it could
@@ -1010,10 +1009,9 @@ class LobbyWindow(QMainWindow):
         self._page_index['center'] = self.pages.count()
         self.pages.addWidget(self.center_page)
 
-        # the battle windows: a page too (docs/LOBBY.md, section 3).  Each window is 1130 × 720 and stands at
+        # the battle windows: a page too (docs/LOBBY.md, section 3).  Each window is 1130 × 744 and stands at
         # its own size -- Qt cannot scale a tree of widgets laid out by coordinates -- in the middle of
-        # the page, with the panel of its menu at its left (a battle's: _Holder); where the main area is
-        # smaller than the two the page scrolls, as this one does.  Several can be on the page at once,
+        # the page (_Holder); where the main area is smaller the page scrolls, as this one does.  Several can be on the page at once,
         # each in a tab of its own: the tabs are in the lobby's header (the strip there is on show while
         # there are two or more), and the stack under it holds the one on show.
         self.battle_page = _Page()
@@ -1089,12 +1087,13 @@ class LobbyWindow(QMainWindow):
             self.pages.addWidget(opened)
             self._page_index[page] = self.pages.count() - 1
             self._game_pages[page] = (game, opened)
-        self.page = page
+        was, self.page = self.page, page
+        self._fold_for_battle(page, was)
         self.pages.setCurrentIndex(self._page_index[page])
         name, caption = self._words(page)
         self.lbl_page.setText(name)
         self.lbl_eyebrow.setText(caption)
-        # the battle window is 1130 × 720 and takes the whole height of the main area: its page has no head
+        # the battle window (1130 × 744) has the whole page to itself: the page has no head
         self.head.setVisible(page != 'battle')
         on = self.battle_window
         for item in (self.nav_home, self.nav_center) + tuple(self.nav_games):
@@ -1107,6 +1106,20 @@ class LobbyWindow(QMainWindow):
         """``(name, caption)`` of the page's head: the battle's pages are ``PAGES``, a game's are its own."""
         game = self.game(page)
         return (game.name, game.caption) if game is not None else PAGES[page]
+
+    def _fold_for_battle(self, page, was):
+        """The sidebar folds into its icon bar by itself while the page of a battle (a battle or the replay) is on
+        show and unfolds when that page is left -- unless it was folded already, or the player folded or unfolded
+        it themselves meanwhile (``set_collapsed`` forgets that the lobby folded it): the battle then has the
+        main area to itself, and what it does not need -- the quick area, the whole of the navigation -- is out
+        of its way (the design of 2026-12-12; the page's lobby.js ``fold_for_battle``).  Nothing is written to
+        the settings."""
+        if page == 'battle' and was != 'battle' and not self.collapsed:
+            self._fold_sidebar(True)
+            self.folded_for_battle = True
+        elif page != 'battle' and was == 'battle' and self.folded_for_battle:
+            self._fold_sidebar(False)
+            self.folded_for_battle = False
 
     def _fold_sidebar(self, collapsed):
         """Fold the sidebar into an icon bar 64 wide, or unfold it, and nothing else: what
@@ -1129,12 +1142,17 @@ class LobbyWindow(QMainWindow):
         self.btn_collapse.set_rail(collapsed)
         box.setAlignment(self.btn_collapse, align)
         self._place_strip()                        # where the main area begins is another place now
+        # The rows of the navigation are laid out at once, in the step of the fold: a row's words are back, or gone,
+        # with its width (a press on a row the moment after is read where the row is now -- the room of its cross is
+        # counted from the width it has).
+        box.activate()
 
     def set_collapsed(self, collapsed=True):
         """Fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered: the
         settings are written here and only here, so a lobby that is opened and closed writes
         nothing."""
         self._fold_sidebar(collapsed)
+        self.folded_for_battle = False                # the player's own fold or unfolding: no longer the lobby's
         self._settings.setValue('sidebar/collapsed', self.collapsed)
         self._settings.sync()
 
@@ -1394,7 +1412,7 @@ class LobbyWindow(QMainWindow):
     def _open_window(self, window):
         """The window (a battle's or the replay's) gets a tab and a page of its own on the page of the battle and
         is the one on show.  The set-up it was handed is given back: the next Start hands out another."""
-        holder = _Holder(window)                   # the window in the middle of the page, the panel of its menu at its left
+        holder = _Holder(window)                   # the window in the middle of the page
         self.battle_stack.addWidget(holder)
         number = None
         if not window.replay_only:

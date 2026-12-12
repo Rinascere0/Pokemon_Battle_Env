@@ -130,8 +130,13 @@ class PivotTokensTests(unittest.TestCase):
                'vstatus': {'confusion': 2, 'leechseed': 1, 'substitute': 0, 'flinch': False,
                            'stockpile': 2, 'focusenergy': 1, 'weird_thing': 3}}
         self.assertEqual(_texts(_pivot_tokens(pkm)), [
-            'BRN', '+2 Atk', '-1 Def', '+1 Spe', '-1 Acc',
+            'BRN', 'Atk ↑2', 'Def ↓1', 'Spe ↑1', 'Acc ↓1',
             'Confused 2', 'Leech Seed', 'Stockpile', 'Focused', 'Weird Thing'])
+        # a stat stage is a chip that names the stat and then the change with an arrow (since 2026-12-12 it was
+        # '+2 Atk'); its line in the tooltip says it as it always did
+        self.assertEqual([t[1] for t in _pivot_tokens(pkm)], [
+            'Burned', 'Atk +2', 'Def -1', 'Spe +1', 'Acc -1',
+            'Confused: 2 turns left', 'Leech Seed', 'Stockpile', 'Focused', 'Weird Thing'])
         # boosts read red, drops blue
         html = [t[2] for t in _pivot_tokens(pkm)]
         self.assertIn(ui_format._C_BOOST, html[1])
@@ -213,7 +218,7 @@ class TokenLabelTests(unittest.TestCase):
         is on a ground of its own -- a status condition in its colour, the rest on a dark tag -- and the label
         itself is bare.  What does not fit is elided on one dark pill, the one case with a ground round it."""
         burnt = ('BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
-        boost = _plain('+2 Atk', 'Atk +2')
+        boost = _plain('Atk ↑2', 'Atk +2')
         label = self._pill(90, 250, None)
         client_ui._set_tokens_label(label, [burnt, boost], snug=True)
         tag = '<span style="background-color:%s;">&nbsp;%s&nbsp;</span>'
@@ -331,7 +336,7 @@ class StatusWidgetsTests(unittest.TestCase):
 
         self.assertFalse(ui.myPivotBadges.isHidden())
         self.assertIn('BRN', ui.myPivotBadges.text())
-        self.assertIn('+2 Atk', ui.myPivotBadges.text())
+        self.assertIn('Atk ↑2', ui.myPivotBadges.text())
         self.assertIn('Confused 2', ui.myPivotBadges.text())
         self.assertIn('PAR', ui.foePivotBadges.text())
         self.assertIn('Taunt 2', ui.foePivotBadges.text())
@@ -442,7 +447,7 @@ class StatusWidgetsTests(unittest.TestCase):
         self.assertEqual(ui.foePivotBadges.text(), ui_format._tokens_html(ui_format._pivot_tokens(st['foe_team']['pkms'][0]), tagged=True))
         self.assertTrue(ui.myPivotBadges.text().startswith(
             '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>'))
-        self.assertIn('background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">+2 Atk</span>&nbsp;</span>'
+        self.assertIn('background-color:%s;">&nbsp;<span style="color:#ff9494; font-weight:600;">Atk ↑2</span>&nbsp;</span>'
                       % ui_format._TAG_GROUND, ui.myPivotBadges.text())
         self.assertEqual(ui.foePivotBadges.text(),
                          '<span style="background-color:#c88cff; color:#1d0a33; font-weight:700;">&nbsp;PSN&nbsp;</span>')
@@ -590,7 +595,7 @@ class WhereTheFormattingLivesTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         done = subprocess.run([sys.executable, '-Wignore', '-c', code], cwd=root, capture_output=True, text=True, timeout=300)
         self.assertEqual((done.returncode, done.stdout.strip(), done.stderr.strip()),
-                         (0, 'Choose a move or switch | TOX +2 Atk | Rain 3', ''))
+                         (0, 'Choose a move or switch | TOX Atk ↑2 | Rain 3', ''))
 
     def test_the_window_defines_none_of_it_and_what_it_uses_is_the_one_copy(self):
         """Nothing of the two modules is defined a second time in the window, and a name of them the window has is
@@ -606,9 +611,9 @@ class WhereTheFormattingLivesTests(unittest.TestCase):
         self.assertFalse(hasattr(client_ui.Client_UI, 'pkm_to_tip'), 'the hover text is a function of ui/format.py now')
 
     def test_the_styles_take_their_two_helpers_from_the_formatting_and_make_no_copy(self):
-        """``ui/styles.py`` builds on ``ui/format.py`` (the text colour that reads on a type colour, the looks of the
-        turn prompt): what it has of it is the module's own, and it defines none of it."""
+        """``ui/styles.py`` builds on ``ui/format.py`` (the looks of the turn prompt): what it has of it is the
+        module's own, and it defines none of it."""
         shared = self._defined_at_top_level(ui_format) & self._defined_at_top_level(ui_styles)
         self.assertEqual(sorted(shared), [])
-        for name in ('_move_btn_text_color', '_PROMPT_LOOKS'):
+        for name in ('_PROMPT_LOOKS',):
             self.assertIs(getattr(ui_styles, name), getattr(ui_format, name), name)
