@@ -185,6 +185,7 @@
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 | 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 | 200 | 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到 | 工程 | — |
+| 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -2835,3 +2836,12 @@
 - 验证：那一次的输出没有留档（打在终端上，失败的两行就是上面引的那句和 `Lists differ: [] != ['uu']`）；单独重跑复现不了。
 - 级别：P3（测试不稳，不影响对局）。
 - 来源：历史遗留（这条用例是重构阶段 4h 写的，#93）。2026-12-12 做对战窗口改版时见到，不在那一个 PR 的范围里，没有修。
+
+### 201. `ai/arena.py`：一侧的玩家建不出来时，汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到
+
+- 症状：给竞技场一个造不出来的座位（比如不设 `POKE_RL_MODEL` 就用 `ai.neural.player:NetPlayer`），一局也没有打，末尾本该列出的 `setup-error: …` 没有打出来，汇总自己崩在 `KeyError: 'crashed_pid'`，后面的战绩和用时也没有打。
+- 位置：`ai/arena.py` 的 `play_one`：`load_player` 抛异常时返回的那一份结果没有 `aborted_by`、`crashed_pid`、`names` 三个键（打完的那一份有，`ai/league.py` 的 `_unfinished` 也有）；`main` 列没打完的对局时读 `r['crashed_pid']` 和 `r['aborted_by']`。
+- 影响：只影响基准工具的出错路径（座位写错、检查点路径不对、预置队伍读不出来）。游戏不受影响。
+- 验证：从仓库根目录运行 `python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 4 --workers 4`（不设 `POKE_RL_MODEL`）：每一局都是 `setup-error: NetPlayer needs a checkpoint: give one or set POKE_RL_MODEL`，随后是上面的 `KeyError`。
+- 级别：P3。
+- 来源：历史遗留（汇总里的 `crashed_pid` 是 2026-11-28 加的，设置出错时返回的那一份结果没有跟上）。2026-12-12 给模型库加第 6 步的网络（#0）时试跑冒烟见到，回代码核对并照上面的命令跑过；不在那一条的范围里，没有修。
