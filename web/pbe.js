@@ -385,6 +385,67 @@
     }
   }
 
+  // ---- the browser's own fullscreen (Element.requestFullscreen).  The state is the page's, not
+  //      a widget's: a click on any button wired to it asks in or out, and every button in the
+  //      page with ``data-fs`` on it (its value the size of its figure) is repainted -- Esc and
+  //      the browser's own menu change the state too, and the buttons have to follow.  Where the
+  //      buttons stand is where they are wired (lobby.js in the header, fx.js in the window); a
+  //      browser without the API (an iPhone's Safari) takes none of them: available() is false
+  //      and the wiring leaves its button hidden.  Nothing here touches the document before
+  //      init(): the scripts are read in a browserless page too (tests/test_web_client_js.py).
+  PBE.fullscreen = (function () {
+    var listening = false;                          // init() ran: the listeners of the change are on
+    function element() {
+      var doc = root.document;
+      return doc ? (doc.fullscreenElement || doc.webkitFullscreenElement || null) : null;
+    }
+    function available() {
+      var top = root.document && root.document.documentElement;
+      return !!(top && (top.requestFullscreen || top.webkitRequestFullscreen));
+    }
+    function on() { return !!element(); }
+    function paint() {
+      if (!PBE.setup || !root.document) return;     // no figures before the icons have come (setup.js)
+      var full = on(), buttons = root.document.querySelectorAll('[data-fs]');
+      for (var i = 0; i < buttons.length; i++) {
+        var button = buttons[i], kind = full ? 'shrink' : 'expand';
+        button.setAttribute('aria-pressed', full ? 'true' : 'false');
+        button.setAttribute('aria-label', full ? '退出全屏' : '进入全屏');
+        if (button._kind === kind) continue;        // painted already: the same figure would be set again
+        button._kind = kind;
+        button.innerHTML = PBE.setup.icon(kind, 'currentColor',
+          parseInt(button.getAttribute('data-fs'), 10) || 14);
+      }
+    }
+    function toggle() {
+      var doc = root.document, top = doc && doc.documentElement;
+      if (!top) return;
+      try {
+        if (element()) {
+          var out = doc.exitFullscreen || doc.webkitExitFullscreen;
+          if (out) { var left = out.call(doc); if (left && left.catch) left.catch(function () {}); }
+        } else {
+          var into = top.requestFullscreen || top.webkitRequestFullscreen;
+          if (into) { var asked = into.call(top); if (asked && asked.catch) asked.catch(function () {}); }
+        }
+      } catch (e) {
+        // a browser that refuses (no user gesture behind the call): nothing happens
+      }
+    }
+    function init() {                               // the listeners once; every call repaints (a button
+      if (listening || !root.document) {            // wired after the first has painted would stay empty)
+        paint();
+        return;
+      }
+      listening = true;
+      var changed = function () { paint(); };
+      root.document.addEventListener('fullscreenchange', changed);
+      root.document.addEventListener('webkitfullscreenchange', changed);
+      paint();
+    }
+    return { available: available, on: on, toggle: toggle, paint: paint, init: init };
+  })();
+
   PBE.util = {
     pyFloat: pyFloat, pyRound: pyRound, pyRoundStr: pyRoundStr, pyRoundInt: pyRoundInt,
     pyTitle: pyTitle, pyStr: pyStr, esc: esc,

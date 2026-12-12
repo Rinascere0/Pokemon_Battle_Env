@@ -344,6 +344,17 @@
     });
     rail.innerHTML = icon('bolt');
     U.setTip(rail, '快捷对战：展开侧栏');
+    // the browser's fullscreen (web/pbe.js): a button at the right end of the header.  On the page of a
+    // battle on a phone the header is not on show (lobby.css): there the window's own fx_full stands in.
+    // Where the browser has no fullscreen (an iPhone's Safari) the button stays hidden.
+    var fs = byId('lb_fullscreen');
+    if (PBE.fullscreen.available()) {
+      fs.classList.remove('hidden');
+      fs.setAttribute('data-fs', 16);
+      U.setTip(fs, '全屏显示');
+      fs.onclick = function () { PBE.fullscreen.toggle(); };
+      PBE.fullscreen.init();                       // once: repaint every data-fs button on a change
+    }
     U.setTip(pve, L.MODE_TIPS.pve);
     U.setTip(pvp, online ? L.MODE_TIPS.pvp : L.ONLINE_OFF);
     pvp.disabled = !online;
