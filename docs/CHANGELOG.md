@@ -10,7 +10,7 @@
 
 ### #105 — Stage 5, batch 5b (2/3): the query side's reads of the field are handlers the registry asks
 
-**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第二个 PR，叠在 #104 的分支上（先合 #104；#104 合入之后这一支变基到 `master` 再过门禁）。** 查询侧读场地状态的 22 处成了登记的处理函数：`engine/queries.py` 的 `item_in_force`、`stat_values`、`damage`、`accuracy`、`order_of` 和 `lib/functions.py` 的 `imm_ground` 不再比天气、地形、伪天气和墙的名字，改问登记表（`engine.hooks`）。对局的过程和结果不变。
+**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第二个 PR，立在 #104 之上（#104 已合入，`master` `c0927e5`；这一支变基到它上面，树逐字节相同）。** 查询侧读场地状态的 22 处成了登记的处理函数：`engine/queries.py` 的 `item_in_force`、`stat_values`、`damage`、`accuracy`、`order_of` 和 `lib/functions.py` 的 `imm_ground` 不再比天气、地形、伪天气和墙的名字，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
 - **为什么。** 5b 的第一个 PR（#104）把“场地能有哪些状态、每一样怎么存”写成了表，读它们的规则还照旧在原处按名字比。第二批先搬查询侧（纯函数，只读场地）：动手之前写下特征测试（244 个场面，答案从旧代码录），再一个钩子点一个钩子点地搬，搬完答案一个不变。结算侧是第三个 PR。
 - **处理函数。** `engine/rules/field_query.py`，22 个，六个钩子点：`stats`（太阳、雨、沙暴、冰雹对能力值——答它们的特性——和 Wonder Room）、`power_and_damage`（四种地形、太阳、雨、Mud Sport、Water Sport、三种墙）、`accuracy`（太阳、雨、冰雹）、`priority`（Trick Room）、`grounded`（重力）、`item_in_force`（Magic Room）。一个处理函数只拿那一点手边的东西——场地和那一点给的——，答那一段代码原来答的。
@@ -21,7 +21,7 @@
 - **变异检查 36 处**（处理函数 22、问登记表的地方 14），每处都有为它点名的场面答案变，做完文件按哈希还回。
 - **声明的差异**：无（结构批次，白名单是空的）。
 - **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)（规则层一条、规则层的用例）；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（3.7 节、5b 一节、第 9、10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
-- **怎样确认（L3，Python 3.12.3；门禁跑在 `78dfbeb` 上，就是 #104 的 `152c214` 加这一批的两个提交；这一条所在的提交只动文档）**：
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `78dfbeb` 上，就是 #104 的 `152c214` 加这一批的两个提交；这一条所在的提交只动文档。#104 合入之后分支变基到 `c0927e5` 上，树逐字节相同，门禁没有重跑）**：
   - 全套（工作树里，三个子模块都检出着，页面的服务器开着）：`Ran 1852 tests in 1017.729s`，`OK`——失败 0、错误 0、跳过 0。
   - 语料：都是 0 differ（886 秒；规则语料 562 局、562 局相同；协议第 1 版的线上那一份照旧是“除了 4g 声明的差异之外相同”）。
   - 界面的 dump 没有重录：这一批没有改任何公告的名字、主体和次序（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条）。依据：244 个场面逐个钉着查询侧对每种场地状态的答案；31 份记录里两个界面和线上收到什么的那 7 份也是 0 differ。
