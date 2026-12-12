@@ -18,7 +18,7 @@ import copy
 import math
 
 from data.pokedex import pokedex
-from engine import legality
+from engine import hooks, legality
 from engine.events import emit
 from lib.const import (full_stat, full_status, hp_berry, logType, mega_stones, protect_moves, stat_berry,
                        vstatus_turn, z_crystals)
@@ -220,15 +220,13 @@ def add_status(log, pkm, env, players, status, user=None):
         return False
     if pkm.vstatus['substitute'] and user:
         return False
-    if not imm_ground(
-            pkm, env) and env.terrain == 'mistyterrain' or env.terrain == 'electricterrain' and status == 'slp':
-        emit(log, actor=pkm, event='+' + env.terrain, players=players)
+    if hooks.ask_field('before_status', env, ('terrain',), log=log, pkm=pkm, players=players,
+                       status=status, imm_ground=imm_ground):
         return False
     if pkm.ability == 'Flower Veil' and 'Grass' in pkm.attr:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
-    if pkm.ability == 'Leaf Guard' and env.weather == 'sunnyday':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask_field('before_status', env, ('weather',), log=log, pkm=pkm, players=players):
         return False
     if status == 'slp' and pkm.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
@@ -653,11 +651,8 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         cure_status(log, pkm, env, players)
 
-    if env.terrain == 'grassyterrain' and pkm.alive:
-        if not imm_ground(pkm, env):
-            if pkm.HP < pkm.maxHP:
-                emit(log, actor=pkm, event='+grassyterrain', players=players)
-            heal(log, pkm, env, players, 0, 1 / 16)
+    hooks.ask_field('end_of_turn', env, ('terrain',), log=log, pkm=pkm, players=players,
+                    imm_ground=imm_ground, heal=heal)
 
     if pkm.item == 'Black Sludge':
         if 'Poison' in pkm.attr:
@@ -690,39 +685,8 @@ def end_turn(log, pkm, env, players, target):
         emit(log, actor=pkm, event='+nightmare', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
 
-    if pkm.ability == 'Solar Power' and env.weather is 'sunnyday' and pkm.alive:
-        emit(log, actor=pkm, event='solarpower', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-
-    if pkm.ability == 'Dry Skin' and env.weather is 'sunnyday' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
-
-    if pkm.ability == 'Dry Skin' and env.weather is 'RainDance' and pkm.alive:
-        emit(log, actor=pkm, event='dryskin', players=players)
-        heal(log, pkm, env, players, 0, 1 / 8)
-
-    if env.weather == 'RainDance' and pkm.ability == 'Rain Dish' and pkm.alive:
-        emit(log, actor=pkm, event='Rain Dish', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-
-    if env.weather == 'hail' and pkm.ability == 'Ice Body' and pkm.alive:
-        emit(log, actor=pkm, event='Ice Body', players=players)
-        heal(log, pkm, env, players, 0, 1 / 16)
-
-    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
-        if env.weather == 'hail' and 'Ice' not in pkm.attr:
-            emit(log, actor=pkm, event='+hail', players=players)
-            damage(log, pkm, env, players, 0, 1 / 16)
-
-        if env.weather == 'Sandstorm' and not set(pkm.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
-            emit(log, actor=pkm, event='+Sandstorm', players=players)
-            damage(log, pkm, env, players, 0, 1 / 16)
-
-    if env.weather == 'RainDance' and pkm.ability == 'Hydration' and pkm.alive:
-        if pkm.status:
-            emit(log, actor=pkm, event='Hydration', type=logType.ability, players=players)
-            cure_status(log, pkm, env, players)
+    hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
+                    damage=damage, heal=heal, cure_status=cure_status)
 
     if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
         emit(log, actor=pkm, event='+leechseed', players=players)
@@ -891,21 +855,8 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
             old_pivot.pp = base_info['pp']
             old_pivot.maxpp = base_info['maxpp']
 
-        slotcond = env.get_slotcond(pkm)
-        if slotcond['healingwish']:
-            emit(log, actor=pkm, event='+healingwish', players=players)
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['healingwish'] = 0
-        elif slotcond['lunardance']:
-            emit(log, actor=pkm, event='+lunardance', players=players)
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['lunardance'] = 0
-        elif slotcond['heal']:                  # Z-Memento, Z-Parting Shot: the replacement
-            heal(log, pkm, env, players, pkm.maxHP)
-            cure_status(log, pkm, env, players)
-            slotcond['heal'] = 0
+        hooks.ask_slot('switch_in', env, pkm, first=True, log=log, pkm=pkm, players=players,
+                       heal=heal, cure_status=cure_status)
 
         if not old_pivot.alive:
             pkm.retalitate = True
@@ -923,30 +874,9 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
 
     pkm.stats = copy.deepcopy(pkm.base_stats)
 
-    sidecond = env.get_sidecond(pkm)
-    if not imm_ground(pkm, env):
-        if sidecond['toxicspikes'] > 0:
-            if 'Poison' in pkm.attr:
-                sidecond['toxicspikes'] = 0
-                emit(log, actor=pkm, event='-toxicspikes', players=players)
-            elif not imm_poison(pkm):
-                emit(log, actor=pkm, event='+toxicspikes', players=players)
-                if sidecond['toxicspikes'] == 1:
-                    add_status(log, pkm, env, players, 'psn')
-                else:
-                    add_status(log, pkm, env, players, 'tox')
-        if sidecond['spikes'] > 0:
-            if pkm.ability != 'Magic Guard':
-                emit(log, actor=pkm, event='+spikes', players=players)
-                damage(log, pkm, env, players, 0, perc=sidecond['spikes'] / 8)
-        if sidecond['stickyweb'] > 0:
-            emit(log, actor=pkm, event='+stickyweb', players=players)
-            boost(log, pkm, env, players, 'spe', -1)
-
-    if sidecond['stealthrock'] > 0:
-        if pkm.ability != 'Magic Guard':
-            emit(log, actor=pkm, event='+stealthrock', players=players)
-            damage(log, pkm, env, players, 0, perc=1 / 8, attr='Rock')
+    hooks.ask_side('entry_hazards', env, pkm, log=log, pkm=pkm, players=players,
+                   grounded=not imm_ground(pkm, env), imm_poison=imm_poison,
+                   add_status=add_status, damage=damage, boost=boost)
 
 
 def to_faint(log, pkm, env, players):

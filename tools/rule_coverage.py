@@ -240,21 +240,21 @@ def watch_handlers(sites, recorder, first):
                                                     for other, was in hooks.FIELD_AT[point][kind])
     ask_field, ask_side, ask_slot = hooks.ask_field, hooks.ask_side, hooks.ask_slot
 
-    def field_asked(point, env, kinds=hooks.THE_FIELD, *given, **named):
+    def field_asked(point, env, kinds=hooks.THE_FIELD, /, *given, **named):
         out = ask_field(point, env, kinds, *given, **named)
         for key, (index, kind) in watched.get(point, {}).items():
             if kind in kinds and not on(env, kind, key):
                 recorder(index * PROBES + 1, False)
         return out
 
-    def side_asked(point, env, pkm, *given, **named):
+    def side_asked(point, env, pkm, /, *given, **named):
         out = ask_side(point, env, pkm, *given, **named)
         for key, (index, kind) in watched.get(point, {}).items():
             if kind == 'side' and not on(env, kind, key, pkm):
                 recorder(index * PROBES + 1, False)
         return out
 
-    def slot_asked(point, env, pkm, *given, **named):
+    def slot_asked(point, env, pkm, /, *given, **named):
         out = ask_slot(point, env, pkm, *given, **named)
         for key, (index, kind) in watched.get(point, {}).items():
             if kind == 'slot' and not on(env, kind, key, pkm):
