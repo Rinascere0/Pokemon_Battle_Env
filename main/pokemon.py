@@ -8,6 +8,7 @@ from lib.functions import *
 import copy
 from lib.const import *
 from engine import queries
+from engine.rules import volatiles
 
 Burn, Sleep, Toxic, Poison, Paralyse, Frozen = range(6)
 
@@ -192,17 +193,8 @@ class Pokemon:
         # dmg bear this turn
         self.round_dmg = {'Physical': 0, 'Special': 0}
 
-        # volatile status
-        self.vstatus = {'aquaring': 0, 'attract': 0, 'banefulbunker': 0, 'bide': 0, 'partiallytrapped': 0, 'charge': 0,
-                        'confusion': 0, 'curse': 0, 'defensecurl': 0, 'destinybond': 0, 'protect': 0, 'cantescape': 0,
-                        'disable': 0, 'electrify': 0, 'embargo': 0, 'encore': 0, 'endure': 0, 'flinch': 0,
-                        'focusenergy': 0, 'followme': 0, 'foresight': 0, 'gastroacid': 0, 'grudge': 0, 'healblock': 0,
-                        'helpinghand': 0, 'imprison': 0, 'ingrain': 0, 'kingsshield': 0, 'laserfocus': 0,
-                        'leechseed': 0, 'lockedmove': 0, 'magiccoat': 0, 'lockon': 0, 'rage': 0,
-                        'magnetrise': 0, 'maxguard': 0, 'minimize': 0, 'miracleeye': 0, 'nightmare': 0, 'noretreat': 0,
-                        'obstruct': 0, 'octolock': 0, 'powder': 0, 'powertrick': 0, 'ragepowder': 0, 'smackdown': 0,
-                        'snatch': 0, 'spikyshield': 0, 'spotlight': 0, 'stockpile': 0, 'substitute': 0, 'tarshot': 0,
-                        'taunt': 0, 'telekinesis': 0, 'torment': 0, 'uproar': 0, 'yawn': 0, 'roost': 0, 'mustrecharge': 0}
+        # volatile status: the keys and their order are those of engine/rules/volatiles.py
+        self.vstatus = dict.fromkeys(volatiles.VOLATILES, 0)
 
         # where it sits, as values: its place in the team and its seat (``setup`` gives them).  A Pokemon holds
     # no log, no field and no seat: what happens to it is asked with them (engine/mon.py).
