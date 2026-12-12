@@ -6,9 +6,12 @@ import json
 from pathlib import Path
 import unittest
 
+from data.moves import Moves
 from engine.rules.volatiles import COUNTED
 from lib.const import ActionType
+from main.utils import NoLog, Utils
 from tests.test_engine_turn import Steady, Tape, _battle, _freeze, _sheet
+from tests.test_rules_volatiles import _world
 
 
 FIXTURE = Path(__file__).with_name('status_handler_turns.json.gz')
@@ -144,3 +147,15 @@ class StatusTurns(unittest.TestCase):
 
     def test_switches_out_with_a_status(self):
         self.compare_turns('switch')
+
+
+    def test_contact_with_an_active_spiky_shield(self):
+        # Setting this marker normally has a known typo (pending issue 125). Test the
+        # contact path directly, as the engine did before moving the registered rule.
+        env, players, user, target, log, outlet = _world()
+        target.protect_move = 'spikyshield'
+        start_hp = user.HP
+        result = Utils(log).check_useful(env, players, user, target, Moves['tackle'], False)
+        self.assertEqual(result, NoLog)
+        self.assertEqual(user.HP, start_hp - user.maxHP // 8)
+        self.assertEqual(outlet, [(('move', 'spikyshield'), ())])
