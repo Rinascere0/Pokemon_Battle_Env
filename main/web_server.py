@@ -5,7 +5,9 @@ One HTTP port carries three things:
 
 * **The page**: the files of ``web/`` and the art of ``resource/assets/`` (sprites,
   switch icons, the backdrop), and under ``/shark/`` the files of the page of PokeShark
-  (below).  ``web/`` is a port of ``main/client_ui.py``.
+  (below) and, under ``/shark/art/``, the art of its theme -- which files there are is
+  the game's own to say (``ui/games.py``, ``pokeshark_art``).  ``web/`` is a port of
+  ``main/client_ui.py``.
 * **``/ws/online``**: a WebSocket that stands in for the desktop client's TCP socket.
   The page speaks JSON; every message is checked here, written in the wire format of
   ``main/server.py`` and sent to the game server over TCP.  Nothing in the game server
@@ -110,6 +112,7 @@ DEFAULT_MAX_PVE = 8
 DEFAULT_MAX_SHARK = 16
 SHARK_WS = '/shark/ws'             # a page's game of PokeShark (SharkGame)
 SHARK_FILES = '/shark/'            # the files of that game's page, from its repository (ui/games.py)
+SHARK_ART = '/shark/art/'          # the art of the game's theme (its pictures and its font), which the game says it has
 # the name of one file straight in that directory: no slash, nothing that begins with a dot
 _SHARK_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\Z')
 # What the game's page is told in its own words (that page is Chinese, whatever this server's others say)
@@ -1634,7 +1637,17 @@ class WebServer(object):
     def shark_file(self, handler, name, head):
         """``/shark/<file>``: a file of the page of PokeShark, straight from its directory in the game's repository
         (``ui/games.py`` POKESHARK_WEB) and only where that page is here: one file of that directory, by its name
-        and in a kind the lobby's own files are given in -- never a page of its own."""
+        and in a kind the lobby's own files are given in -- never a page of its own.  ``/shark/art/<address>``: a
+        picture or the font of the game's theme, by an address of its model -- only what the game says it has."""
+        if name.startswith(lobby_games.POKESHARK_ART):
+            # the art of the game's theme: the game says which files it has and in what kind (ui/games.py) -- a
+            # picture or a font of its theme, never anything else from its repository
+            found = lobby_games.pokeshark_art(name[len(lobby_games.POKESHARK_ART):])
+            if found is None:
+                handler._reply(404, 'Not found\n', head=head)
+                return
+            self._send_file(handler, str(found[0]), found[1], 'no-cache', [], head, revalidate=True)
+            return
         kind = _SHARK_TYPES.get(os.path.splitext(name)[1])
         if kind is None or not (_SHARK_NAME.match(name) and lobby_games.POKESHARK.web()):
             handler._reply(404, 'Not found\n', head=head)

@@ -69,6 +69,11 @@ SHARK, SHARK_FILES = '/shark/ws', '/shark/'
 # whether the game is checked out with its page for a browser: the three files ui/games.py looks for
 SHARK_HERE = all(os.path.isfile(os.path.join(ROOT, 'games', 'pokeshark', 'pokeshark', *parts))
                  for parts in (('server.py',), ('web', 'shark.js'), ('web', 'shark.css')))
+# whether the game's theme has its art with it (ui/games.py gives it under /shark/art/): two files every theme with
+# art has
+SHARK_ART_HERE = SHARK_HERE and all(os.path.isfile(os.path.join(ROOT, 'games', 'pokeshark', 'pokeshark', 'themes',
+                                                                'sanguosha', 'art', *parts))
+                                    for parts in (('table.jpg',), ('card', 'tao.png')))
 # a five-seat game as the page sends it to be opened; the whole of it under the computer is a known game
 SHARK_GAME = {'mode': 'five_player_identity', 'difficulty': 'medium', 'hero': 'ganning', 'identity': 'rebel',
               'seed': 20261207}
@@ -571,6 +576,36 @@ class PageTests(unittest.TestCase):
                      'shark.js.', 'shark.js;x'):
             status, _, body = _http(self.port, SHARK_FILES + name)
             self.assertEqual((status, body), (404, b'Not found\n'), name)
+
+    @unittest.skipUnless(SHARK_ART_HERE, 'PokeShark is not checked out with art in its theme')
+    def test_the_art_of_pokesharks_theme(self):
+        """``/shark/art/``: the pictures and the font of the game's theme, by the addresses its model carries, as
+        the game says they are (``ui/games.py`` ``pokeshark_art`` asks it: where the file is and its kind) -- and
+        nothing else: not a file the theme does not have, not a way out of its directory, not its code."""
+        asked = [('art/table.jpg', 'image/jpeg'), ('art/card/tao.png', 'image/png'), ('art/hero/guanyu.png', 'image/png'),
+                 ('art/card_back.png', 'image/png'), ('art/key.png', 'image/png'), ('art/key_gold.png', 'image/png')]
+        font = lobby_games.pokeshark_art('art/display.ttf')
+        if font is not None:                                   # the theme has a font: given in a kind of a font
+            asked.append(('art/display.ttf', 'font/ttf' if font[0].suffix == '.ttf' else 'font/otf'))
+        self.assertGreaterEqual(len(asked), 6)
+        for address, kind in asked:
+            found = lobby_games.pokeshark_art(address)
+            self.assertIsNotNone(found, address)
+            with open(found[0], 'rb') as f:
+                disk = f.read()
+            status, headers, body = _http(self.port, SHARK_FILES + 'art/' + address)
+            self.assertEqual((status, body, int(headers['content-length'])), (200, disk, len(disk)), address)
+            self.assertEqual((headers['content-type'], headers['cache-control'], 'content-encoding' in headers,
+                              headers['x-content-type-options']), (kind, 'no-cache', False, 'nosniff'), address)
+            status, _, body = _http(self.port, SHARK_FILES + 'art/' + address, method='HEAD')
+            self.assertEqual((status, body), (200, b''), address)
+        for address in ('', 'art', 'art/', 'art/nope.png', 'art/display.ttf%00', 'art/../serve.py', 'art/art/../../serve.py',
+                        'art/serve.py', 'art/pokeshark/presenter.py', 'art/ART/table.jpg', 'art//table.jpg', 'art/card/tao.png;x'):
+            status, _, body = _http(self.port, SHARK_FILES + 'art/' + address)
+            self.assertEqual((status, body), (404, b'Not found\n'), address)
+        with patch.object(lobby_games, 'POKESHARK_ROOT', os.path.join(ROOT, 'games', 'nowhere')):
+            status, _, body = _http(self.port, SHARK_FILES + 'art/art/table.jpg')
+            self.assertEqual((status, body), (404, b'Not found\n'))
 
     def test_where_pokeshark_is_not_nothing_of_its_page_is_given(self):
         """The submodule not checked out, or at a version that has no page for a browser: the lobby's page is
@@ -1703,7 +1738,8 @@ class SharkChannelTests(unittest.TestCase):
         message = client.recv(10)
         self.assertEqual((message['v'], message['kind'], message['name'], message['stats']),
                          (1, 'form', '标准：三国杀', {'games': 0, 'win': 0, 'loss': 0, 'draw': 0, 'unfinished': 0}))
-        self.assertEqual(sorted(message['form']), ['difficulties', 'heroes', 'modes', 'roles', 'view'])
+        # ... and its pools of heroes (2026-12-11: the form says which heroes a game may be drawn from)
+        self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'pools', 'roles', 'view'])
         self.assertEqual([mode['id'] for mode in message['form']['modes']],
                          ['duel', 'two_heroes', 'five_player_identity'])
         # the page's game is counted where a battle against the computer is not

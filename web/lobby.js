@@ -386,7 +386,8 @@
       // a game's row was pressed: its page is shown -- made the first time, which is when the game is loaded.
       // Its own files are had from where the server keeps them, and its own script mounts the game on the page
       // and plays it (/shark/ws): the lobby gives it ``leave`` -- what the game's own button back to
-      // the lobby calls -- and nothing else.  From then on the game stays on its page, in progress or not, while the player is
+      // the lobby calls -- and ``art``, where the pictures and the font of the game's theme are kept.  From then on
+      // the game stays on its page, in progress or not, while the player is
       // elsewhere; a press of its row only shows the page again.
       show_page(game.page);
       if (game_state[game.page]) return;         // on its way, or on the page already
@@ -398,7 +399,11 @@
         page.textContent = '';                   // the note goes: the game builds its own page in the element
         // The game is mounted on an element of its own inside the page: its own sheet makes that as high as the
         // page and never shorter than its least height, and the page -- the scroll area -- scrolls under it.
-        root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true,
+        // sprites: where this server keeps the sprites of the Pokemon (/assets/pkm/, main/web_server.py) -- the heroes of
+        // PokeShark's wild kingdom are named after them and its theme has no portrait of them; the pictures stay in the
+        // assets of this repository (2026-12-11)
+        root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true, art: L.SHARK_FILES + 'art/',
+                                                              sprites: '/assets/pkm/',
                                                               leave: function () { show_page('home'); }});
       }, function (error) {
         game_state[game.page] = 0;               // a next press of the row asks for the files again
