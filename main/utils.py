@@ -11,7 +11,7 @@ from main.player import Player
 from main.env import Env
 from main.log import BattleLog
 from engine.events import emit
-from engine import queries
+from engine import hooks, queries
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
                         transpose, use_item)
@@ -236,15 +236,8 @@ class Utils:
                 if user.item is 'Air Balloon':
                     emit(self.log, actor=user, event='balloon', players=seats)
 
-                if user.item == 'Electric Seed' and env.terrain == 'electricterrain' or user.item == 'Grassy Seed' and env.terrain == 'grassyterrain':
-                    emit(self.log, actor=user, event='use item', players=seats)
-                    use_item(self.log, user, env, seats)
-                    boost(self.log, user, env, seats, 'def', 1)
-
-                if user.item == 'Psychic Seed' and env.terrain == 'psychicterrain' or user.item == 'Misty Seed' and env.terrain == 'mistyterrain':
-                    emit(self.log, actor=user, event='use item', players=seats)
-                    use_item(self.log, user, env, seats)
-                    boost(self.log, user, env, seats, 'spd', 1)
+                hooks.ask_field('switch_in', env, ('terrain',), log=self.log, pkm=user, players=seats,
+                                use_item=use_item, boost=boost)
 
             user.activate = False
 
@@ -500,16 +493,13 @@ class Utils:
                 emit(self.log, actor=target, event='+magiccoat', val=move['name'], players=players)
                 target = user
 
-        if move['target'] == 'common' and env.get_sidecond(target)['craftyshield']:
-            emit(self.log, actor=target, event='+craftyshield', players=players)
+        if hooks.ask_side('before_move', env, target, log=self.log, target=target, move=move, players=players):
             return
 
         if move['priority'] and move['target'] not in ['self', 'allySide']:
-            if env.terrain == 'psychicterrain':
-                emit(self.log, actor=target, event='+psychicterrain', players=players)
+            if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players):
                 return
-            if env.get_sidecond(target)['quickguard']:
-                emit(self.log, actor=target, event='+quickguard', players=players)
+            if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
                 return
 
         if move['name'] == 'Natural Gift' and user.item not in nature_gift:

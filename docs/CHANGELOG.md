@@ -8,6 +8,25 @@
 
 ## 2026-12-12
 
+### #107 — Stage 5, batch 5b (3/3): the settle side's reads of the field are handlers the registry asks
+
+**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第三个、也是收尾 PR，立在 `master` `d75221d`（#104、#105 合入之后）之上。** 结算侧读场地状态的 23 处成了登记的处理函数：`engine/mon.py` 的 `add_status`、`end_turn`、`switch`，`main/env.py` 的 `Env.step`（许愿），以及 `main/utils.py` 的 `switch_on`（四种种子）和 `resolve_move`（Crafty Shield、Psychic Terrain、Quick Guard）不再按名字比天气、地形、场地条件和位置条件，改问登记表（`engine.hooks`）。对局的过程和结果不变。
+
+- **处理函数。** `engine/rules/field_settle.py`，23 个，六个结算侧钩子点：`before_status`（Misty Terrain 接地、Electric Terrain 催眠不看接地——第 177 条、太阳下的 Leaf Guard）、`end_of_turn`（Grassy Terrain 接地回 1/16、四种天气的回合末结算块、许愿的倒计时和回复）、`switch_in`（`healingwish`、`lunardance`、Z 效果 `heal` 按源码 `elif` 次序，`ask_slot(..., first=True)` 只触发第一个在着的；四种地形的四种种子）、`entry_hazards`（`toxicspikes`、`spikes`、`stickyweb`、`stealthrock` 按源码次序，接地判定在三者之前算一次）、`before_move`（`craftyshield`，第 191 条）、`before_priority`（新开结算侧钩子点：`psychicterrain` 与 `quickguard`，严格保持 `craftyshield` → `psychicterrain` → `quickguard` 的次序）。处理函数只导入 `engine.events.emit`、`engine.hooks.field`、`lib.const.logType`，所需原语（`damage`、`heal`、`boost`、`add_status`、`cure_status`、`use_item`、`imm_ground`、`imm_poison`）由询问处传入，任意导入顺序无循环导入。
+- **登记表的小增补。** `engine/hooks.py` 的 `ask_field`、`ask_side`、`ask_slot`（及 `tools/rule_coverage.py` 的包装函数）把前面的路由参数定为仅位置参数（`/`），让结算侧调用方可以经关键字传 `pkm=` 而不撞参；`ask_slot` 加仅关键字参数 `first=False`，为 `True` 时在第一个返回非 `None` 的处理函数后停下。
+- **有意留下的。** 归属特性或招式自身的读取留给各自批次：Harvest 的太阳（`engine/mon.py:end_turn`，中间隔着 Moody 的抽取，5d）、Weather Ball 与 Solar Beam/Solar Blade（5g）、按天气回复的招式（5f）、Brick Break / Psychic Fangs 破墙（5g）、Sand Force（第 54 条，5d），以及只在 `__main__` 调用的旧测试方法 `Utils.step_turn_pkm`。本 PR 之后，地形和位置条件在规则代码里归零，场地状态清单从 44 处降到 9 处（5b 动手前 80 处）。
+- **跟着改的。** `engine/rules/field.py` 的 `read_by` 改为点名 `engine/rules/field_settle.py` 的 23 个处理函数；`tests/test_engine_report.py` 的 `SPEAKING` 加入 `engine/rules/field_settle.py`（共 236 处 `emit` 门）；`tests/test_rules_registry.py` 更新 `TheStateOfTheBatch`（12 个钩子点、45 个场地处理函数、五个询问模块）、`TheFieldIsAsked`（查询/结算分文件、位置条件与钉子次序、`ask_slot(..., first=True)`、八种导入次序）与 `TheLayerIsInnocuous`（登记 `field_settle.py`，仅 `SETTLE` 允许调用 `emit`，仍禁止打印、抽随机数、读时钟、开文件）。清单总计 900 → 871 处（规则代码 671 → 642）；覆盖报告 664 处含 45 个登记的场地处理函数（22 查询 + 23 结算），562 局重放全部相同；45 个里 39 个在某一局跑过（没跑到的 6 个都在特征测试里）。预置队伍带着的名字里，Wish 从“哪儿都没打到”变成 7 处里 4 处打到；Dry Skin、Overcoat、Electric Seed、Psychic Seed 的比较现在写在天气或地形的处理函数里，状态在着才问得到，给它们配的对局里没有那时候（特征测试里有）。
+- **用例。** `tests/test_rules_field_settle.py`（8 条，168 个场面：`add_status` 34、`end_turn` 40、`switch_slot` 14、`switch_hazards` 38、`env_step` 7、`switch_on` 17、`resolve_move` 18），先在旧代码 `d75221d` 上录答案并通过（提交 1），再搬入处理函数（提交 2）。
+- **变异检查。** 搬之前在旧代码上做 28 处变异全部被特征测试看见；搬之后做 38 处（23 个处理函数逐个撤掉、15 处询问破坏含去掉 `first=True` / 问错一侧 / 接地恒真）全部被点名场面看见，每次按哈希还回。
+- **声明的差异**：无（结构批次，白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、3.7 节、5b 一节、第 9、10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `483537d` 上；这一条所在的提交只动文档）**：
+  - 全套（工作树里，三个子模块检出着，页面服务器开着）：`Ran 1860 tests in 819.884s`，`OK`——通过 1860、失败 0、错误 0、跳过 0（第二个 PR 之后是 1852，多的 8 条是这一批的特征测试）。
+  - 语料：31 份记录（阶段 4 的 30 份和规则语料）都是 0 differ（700 秒；规则语料 562 局、562 局相同；协议第 1 版的线上那一份是它的工具说的“除了 4g 声明的差异之外相同”）；“退出码 0 而不是 0 differ 的记录：0”。
+  - 界面的 dump 没有重录：没有改任何公告的名字、主体和次序（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），168 个结算场面钉着每一条事件，7 份界面与线上记录都是 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码都是 0（1a 随机座位 500 局，被环境替换的非法动作 0，重放 20 局、20 局相同；1b 的 20 局里 1 局打到回合上限，是第 119 条记的；2a、2b、3 的 AI 内部错误 0）。
+  - 性能：`bench` 跑在 `483537d`（引擎 3535 回合每秒、录一份记录是打这一局的 31.3 倍；Smart 每步 0.12 秒（每秒 66 个样本、1248 次模拟）、Genius 每步 0.40 秒（19、768）；工作进程的内存峰值 114 MB；负载 560/384/229，量完时 805/513/292。和 `bench-78dfbeb.json`（负载 152 到 202 时量的）不可比：机器忙了三四倍，所以另做成对的测量），另成对交替实测三遍（`tools/ab_engine_5b3.py`：两棵树各起新进程、交替着打基准那 60 局，比 CPU 时间。① `master` `d75221d` 的一份干净导出对工作树里的这棵树（16 轮、每棵树 80 遍）：中位数 1.0978 → 1.1200 秒，+2.0%（平均数 +3.8%；最小值 0.9217 → 1.0195 秒；墙钟时间的中位数 +1.0%）。② 这棵树的一份干净导出对工作树里的它，代码相同（8 轮、每棵树 40 遍）：+1.3%（平均数 +2.9%）——①里有多少是代码的，说不清。③ 两份干净导出对量（64 轮、每棵树 320 遍）：中位数 1.0922 → 1.1099 秒，**+1.6%**（平均数 +0.9%；墙钟时间的中位数 +1.1%）；按整轮自举的 95% 区间，中位数 +0.8% 到 +2.7%，平均数 −0.7% 到 +2.6%。所以结算侧的处理函数让引擎在基准这份活计上多花约 +1.6% 的 CPU 时间（查询侧 #105 量到的是 +10.5%；两处前后相乘约 +12.3%，两遍不是同一时段量的）：它们都在冷路径上（一次异常、一回合、一次换人、一招各问几次，不在 `stat_values` 里），不多，但不是零。#105 留下的查询侧性能预算问题不受这个 PR 影响，仍等用户裁定。
+
 ### #105 — Stage 5, batch 5b (2/3): the query side's reads of the field are handlers the registry asks
 
 **架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第二个 PR，立在 #104 之上（#104 已合入，`master` `c0927e5`；这一支变基到它上面，树逐字节相同）。** 查询侧读场地状态的 22 处成了登记的处理函数：`engine/queries.py` 的 `item_in_force`、`stat_values`、`damage`、`accuracy`、`order_of` 和 `lib/functions.py` 的 `imm_ground` 不再比天气、地形、伪天气和墙的名字，改问登记表（`engine.hooks`）。对局的过程和结果不变。

@@ -49,8 +49,8 @@ SWEEPER = _block('Mamoswine', 'Leftovers', 'Thick Fat', ['Earthquake', 'Ice Shar
 ABSORBER = _block('Vaporeon', 'Leftovers', 'Water Absorb', ['Wish', 'Scald', 'Ice Beam', 'Protect'])
 THE_FODDER = _team(FODDER)
 THE_LEADERS = _team(INTIMIDATOR)
-SPEAKING = ('main/env.py', 'main/utils.py', 'engine/mon.py', 'main/player.py', 'engine/turn.py',
-            'ai/smart_ai/sim.py', 'main/game.py')
+SPEAKING = ('main/env.py', 'main/utils.py', 'engine/mon.py', 'engine/rules/field_settle.py',
+            'main/player.py', 'engine/turn.py', 'ai/smart_ai/sim.py', 'main/game.py')
 
 
 class _Sink(object):
