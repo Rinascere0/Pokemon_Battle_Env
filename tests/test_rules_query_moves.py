@@ -225,8 +225,11 @@ def build_cases():
     cases['status-twave-ok'] = _away_snap(env, u, t, 'thunderwave')
 
     # 7. type_effectiveness (2 handlers): Flying Press, Freeze-Dry
+    grass = _mon('Tangrowth', 'Regenerator', None)
     env, u, t = _pair(tank, steel)
     cases['type-flyingpress-steel'] = calc_type_buff(Moves['flyingpress'], t)
+    env, u, t = _pair(tank, grass)
+    cases['type-flyingpress-grass'] = calc_type_buff(Moves['flyingpress'], t)
     env, u, t = _pair(tank, water)
     cases['type-freezedry-water'] = calc_type_buff(Moves['freezedry'], t)
     env, u, t = _pair(tank, ground)

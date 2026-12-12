@@ -52,6 +52,7 @@ HOOKS = os.path.join(ROOT, 'engine', 'hooks.py')                       # the reg
 HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'field_query.py')     # the handlers of the field on the query side
 ABILITY_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'ability_query.py')  # the handlers of abilities on the query side
 ITEM_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'item_query.py')  # the handlers of items on the query side
+MOVE_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'moves_query.py')  # the handlers of moves on the query side
 THE_POKEMON = ('pkm', 'user', 'target', 'first', 'second')       # what engine/queries.py calls a Pokemon
 THE_ASKED_MOVES = ('earthquake', 'thunderbolt', 'pursuit', 'closecombat', 'knockoff', 'heavyslam', 'psychic',
                    'return', 'thunderwave')
@@ -109,15 +110,17 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
 
     def test_it_is(self):
         read = _read_of(_tree(QUERIES), THE_POKEMON)
-        # since batch 5d-7/5e-2 the query-side ability and item handlers read Pokemon attributes FOR the queries;
-        # loafs and choice_lock_move are asked only by engine/legality.py (which does not take a Seen view)
+        # since batch 5d-7/5e-2/5g-2 the query-side ability, item and move handlers read Pokemon attributes FOR the
+        # queries; loafs and choice_lock_move are asked only by engine/legality.py (which does not take a Seen view)
         ability_tree = _tree(ABILITY_HANDLERS)
         item_tree = _tree(ITEM_HANDLERS)
+        move_tree = _tree(MOVE_HANDLERS)
         query_handlers = ast.Module(
             body=[node for node in ability_tree.body
                   if not (isinstance(node, ast.FunctionDef) and node.name == 'loafs')]
                  + [node for node in item_tree.body
-                    if not (isinstance(node, ast.FunctionDef) and node.name == 'choice_lock_move')],
+                    if not (isinstance(node, ast.FunctionDef) and node.name == 'choice_lock_move')]
+                 + list(move_tree.body),
             type_ignores=[])
         read |= _read_of(query_handlers, THE_POKEMON)
         functions = _tree(FUNCTIONS)

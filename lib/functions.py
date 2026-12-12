@@ -60,15 +60,8 @@ def calc_type_buff(move, target):
             continue
         type_buff *= get_attr_fac(sk_type, attr)
 
-    if sk_name == 'Flying Press':
-        # the move counts as Fighting and as Flying: get_attr_fac takes the names of the types
-        for attr in target.attr:
-            type_buff *= get_attr_fac('Flying', attr)
-
-    if sk_name == 'Freeze-Dry' and 'Water' in target.attr:
-        # the name of the move has a hyphen (see data/moves.py): this never matched before
-        type_buff *= 4
-    return type_buff
+    adjusted = hooks.ask(hooks.MOVE_POINT_HOOKS, 'type_effectiveness', sk_name, type_buff, target, get_attr_fac)
+    return type_buff if adjusted is None else adjusted
 
 
 def get_attr_fac(atk_type, def_type):

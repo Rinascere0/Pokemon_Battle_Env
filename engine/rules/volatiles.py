@@ -195,7 +195,7 @@ VOLATILES = _table(
     Volatile('stockpile', ('Stockpile',)),                                                # announced only
     Volatile('substitute', ('Substitute',), ITS_OWN, 'pool',
              read_by=(SETTLE + 'substitute_blocks_status', SETTLE + 'substitute_blocks_volatile', MON + 'boost', MON + 'damage', MON + 'switch',
-                      QUERIES + 'power')),
+                      'engine/rules/moves_query.py:knock_off_power')),
     Volatile('tarshot', ('Tar Shot',)),                                                   # announced only
     Volatile('taunt', ('Taunt',), BY_ROUND, counted=True, end_told='-taunt', taken_off_by_herb=True,
              read_by=('engine/rules/ability_status.py:oblivious', STATUS_QUERY + 'taunt_limits_move', RESOLVE_MOVE)),
