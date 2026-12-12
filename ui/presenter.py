@@ -19,20 +19,47 @@ from data.moves import Moves
 from lib.const import Color, Signal
 from lib.functions import item_to_key, move_to_key, pkm_to_key
 from ui.format import (
+    _STATUS_BADGES,
     _field_tokens,
     _pivot_field_caption_parts,
     _pivot_tokens,
     _side_tokens,
     _tokens_tip,
     _turn_prompt,
+    hp_rgb,
     move_to_tip,
     pkm_to_tip)
 
 # how many move buttons a window has
 MOVE_BUTTONS = 4
 # a move button with nothing to show -- cleared -- and the same where the window leaves the tooltip the button had
-NO_MOVE = {'text': '', 'tip': '', 'colour': None, 'enabled': False}
+NO_MOVE = {'text': '', 'tip': '', 'colour': None, 'enabled': False, 'info': None}
 NO_MOVE_KEEPING_ITS_TIP = dict(NO_MOVE, tip=None)
+
+
+def _rgb_csv(rgb):
+    return '%d,%d,%d' % rgb
+
+
+def _switch_lock(pivot, masks, action_required, alive_others):
+    """Why the one on the field cannot be switched out while a move is asked for (``''`` where it can, where
+    nothing else is asked, or where there is nobody to send in).  The seat is told whether it may
+    (``masks['switch']``) and not why: the reason is named where the Pokémon's own volatiles say it, and otherwise
+    said in a word of the window's.  It is for the mark on the card of the one on the field (2026-12-12)."""
+    if not alive_others or masks.get('switch') or action_required != Signal.Move:
+        return ''
+    vstatus = pivot.get('vstatus') or {}
+    if vstatus.get('mustrecharge'):
+        return 'It must recharge: it cannot switch out this turn'
+    if vstatus.get('partiallytrapped'):
+        return 'It is trapped: it cannot switch out this turn'
+    return 'It cannot switch out this turn'
+
+
+def move_info_line(move_info):
+    """The smaller line of a move's card: its type and its category (``'Ground · Physical'``).  The PP are the
+    second line of the button's text, as they always were; the card shows them after this (2026-12-12)."""
+    return move_info['type'] + ' · ' + move_info['category']
 
 
 def _prompt_shown(prompt):
@@ -212,11 +239,12 @@ class Presenter:
                     move_info = Moves[move_to_key(name)]
                 except KeyError:
                     moves.append({'text': name + '\n' + str(move.get('pp', '')) + '/' + str(move.get('maxpp', '')),
-                                  'tip': '', 'colour': None, 'enabled': False})
+                                  'tip': '', 'colour': None, 'enabled': False, 'info': None})
                     continue
                 attr_key = move_info['type'].lower()
                 moves.append({'text': name + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
-                              'tip': move_to_tip(move_info), 'colour': Color[attr_key], 'enabled': False})
+                              'tip': move_to_tip(move_info), 'colour': Color[attr_key], 'enabled': False,
+                              'info': move_info_line(move_info)})
                 continue
             if ended or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe['alive']:
                 moves.append(dict(NO_MOVE_KEEPING_ITS_TIP))
@@ -225,7 +253,7 @@ class Presenter:
                 attr_key = move_info['type'].lower()
                 moves.append({'text': move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
                               'tip': move_to_tip(move_info), 'colour': Color[attr_key],
-                              'enabled': move_mask[i] if asked else None})
+                              'enabled': move_mask[i] if asked else None, 'info': move_info_line(move_info)})
         moves.extend(dict(NO_MOVE) for _ in range(MOVE_BUTTONS - len(moves)))
 
         # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
@@ -234,27 +262,32 @@ class Presenter:
         # is plain in a button that turns blue.)
         powers_asked = not replay_only and not ended and asked and my['alive']
 
+        # The six slots are cards (2026-12-12): beside what they always said -- whether they can be clicked, their
+        # hover text, the line of their HP and the colour of their HP bar -- which of them is on the field, how full
+        # its bar is, its status condition as a tag (BRN, PAR ...; of a Pokémon that is alive), and for the one on
+        # the field why it cannot be switched out where it cannot (``lock``).
+        on_field = my_team['pivot']
+        lock = '' if replay_only or replaying or ended else _switch_lock(
+            pivot, masks, action_required, any(pkm['alive'] for i, pkm in enumerate(my_pkms) if i != on_field))
         switch = []
-        for pkm in my_pkms:
+        for index, pkm in enumerate(my_pkms):
             hp_perc = pkm['hp'] / pkm['maxhp'] if 'hp' in pkm else pkm['hp_perc']
-            if hp_perc > 0.5:
-                hp_color = '83,121,28'  # green
-            elif hp_perc > 0.25:
-                hp_color = '164,161,31'  # yellow
-            elif hp_perc > 0:
-                hp_color = '255,0,0'
-            else:
-                hp_color = '145,153,161'
+            badge = _STATUS_BADGES.get(str(pkm['status']).lower()) if pkm.get('status') else None
+            mine = index == on_field and on_field != -1
             switch.append({
                 'enabled': (not replay_only and not ended
                             and asked and (switch_mask or action_required in [Signal.Switch, Signal.Switch_in_turn])
                             and pkm['alive']),
                 'tip': pkm_to_tip(pkm),
-                'colour': hp_color,
+                'colour': _rgb_csv(hp_rgb(hp_perc)),
                 'picture': pkm_to_key(pkm['name']) + '.png',
                 'name': pkm['name'],
                 'hp_line': str(pkm['hp']) + '/' + str(pkm['maxhp']),
                 'faint': not pkm['alive'],
+                'on_field': mine,
+                'hp': hp_perc,
+                'status': (badge[0] if badge else str(pkm['status']).upper()) if pkm.get('status') and pkm['alive'] else '',
+                'lock': lock if mine else '',
             })
         if my['alive'] and not ended:
             switch[my_team['pivot']]['enabled'] = False       # the one on the field cannot be switched to
@@ -280,7 +313,11 @@ class Presenter:
             'my': dict(my, item=held),
             'foe': foe,
             'moves': moves,
-            'masks': {'move': move_mask, 'z': z_mask} if my['alive'] else {'move': [False] * 4, 'z': [False] * 4},
+            # ``masks.mega`` says whether the one on the field can take a Mega Evolution at all (it holds the stone and has not
+            # already evolved), ``masks.z`` the same for each move: the window shows the way to a power only where the
+            # power can be had (2026-12-12), as it says so before anything is asked.
+            'masks': ({'move': move_mask, 'z': z_mask, 'mega': mega_mask} if my['alive']
+                      else {'move': [False] * 4, 'z': [False] * 4, 'mega': False}),
             'powers': {'mega': powers_asked and bool(mega_mask), 'z': powers_asked and any(z_mask), 'stone': stone},
             'switch': switch,
             'team': [{'picture': pkm['name'].replace(' ', '-').lower() + '.gif', 'faint': not pkm['alive'],

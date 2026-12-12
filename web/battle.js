@@ -10,11 +10,15 @@
    in the desktop client), the dialogs in dialogs.js.
 
    The window is a page of the lobby (index.html: #stage is the third page of .lb-pages; lobby.js
-   show_page('battle'), app.js fit() scales it where the page is smaller than 1130 x 720).  Several
+   show_page('battle'), and the lobby folds its sidebar by itself so that the window has the main area
+   to itself).  It fills its page in one of three layouts -- a desk's, a phone held upright, a phone on
+   its side -- that app.js fit() chooses by the screen and client.css lays out (the redesign of
+   2026-12-12; until then fit() scaled a window of 1130 x 720 down where the page was smaller).  Several
    may be on at once, each in a tab of its own over that page (app.js): the first is built in the
    page's own #window, the next in a copy of it with the same ids -- so a window looks its elements
    up in its own element alone (``byId``), and client.css places a copy's widgets as the page's.  The
-   menu of the battle is a panel outside the window's left edge, always on show on a desk (init_ui). */
+   menu of the battle is in the window, in its toolbar: a list under the "more" figure while the battle
+   is on, and Rematch and Replay standing in the toolbar itself once it is over (init_ui, _sync_menu). */
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
@@ -106,7 +110,11 @@
     this.z_mask = [false, false, false, false];
     this.move_mask = [false, false, false, false];
     this._move_colors = [null, null, null, null];   // type colour of each move button as last shown
-    this.compact = false;                           // laid out for a phone, not as the client's fixed window
+    this.compact = false;                           // laid out with the field's widgets as blocks (a phone held upright)
+    this._live = [];                                // the last lines the seat was told, for a phone (log_append)
+    this._live_round = 0;                           // the round the log is in
+    this._field_s = null;                           // the scale of the field as last fitted (_fit_field)
+    this.menu_is_open = false;                      // the menu of the battle is open under its figure (menu_toggle)
     this._slot_lines = [];                          // what each switch slot was last given, to size again
     this._badge_of = {my: null, foe: null};         // the Pokémon whose badges are shown (to place them again)
     this._caption_of = {my: null, foe: null};       // and whose name tags
@@ -142,6 +150,7 @@
   ClientUI.prototype.on_surrender_clicked = function () {
     var self = this;
     if (this.replay_only) return;
+    this.menu_shut();
     PBE.dialogs.question('Surrender', 'Are you sure you want to surrender? The battle will end ' +
                          'immediately and the log will record your surrender.').then(function (yes) {
       if (yes) self.client.request_surrender();
@@ -151,6 +160,7 @@
   ClientUI.prototype.on_rematch_clicked = function () {
     var self = this;
     if (this.replay_only) return;
+    this.menu_shut();
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
     if (this.fx) this.fx.arm();                     // the next battle: animated or not, as the box says
@@ -176,6 +186,7 @@
     // Put back what Rematch disabled while the setup dialog was open.
     this.rematch_button.disabled = false;
     this.replay_button.disabled = this._replay_snapshots.length === 0;
+    this._sync_menu();
   };
 
   ClientUI.prototype._stop_replay_timer = function () {
@@ -190,6 +201,7 @@
     if (this.fx) this.fx.interrupt(true);          // the beat of the replay is not gone on with (web/fx.js)
     this._replay_active = false;
     this.replay_button.textContent = 'Replay';
+    this._sync_menu();
   };
 
   ClientUI.prototype._apply_replay_playback_lock = function () {
@@ -199,6 +211,7 @@
     this.rematch_button.disabled = true;
     this.replay_button.disabled = false;
     this.replay_button.textContent = 'Stop';
+    this._sync_menu();
   };
 
   ClientUI.prototype._replay_user_stop = function () {
@@ -210,22 +223,26 @@
     this._replay_done = true;
     this.lock_ui_game_over();
     this._refresh_prompt(this._prompts.replay_done);
+    this._sync_menu();
   };
 
   ClientUI.prototype._reset_battle_field_state = function () {
     var i;
     for (i = 0; i < this.moves.length; i++) {
-      this.moves[i].textContent = '';
+      this._set_move_text(this.moves[i], '', null);
       this.moves[i].disabled = true;
       this._style_move(this.moves[i], 'idle', null);
     }
     for (i = 0; i < this.pkm_switch.length; i++) {
       this.pkm_switch[i].disabled = true;
       this.pkm_switch[i].classList.remove('bold');
+      this.pkm_switch[i].classList.remove('active');
+      this.pkm_switch[i].classList.remove('faint');
       this.slot_text[i].textContent = '';
       this._slot_lines[i] = null;
       this.slot_icon[i].removeAttribute('src');
       this._style_slot(this.pkm_switch[i], '145,153,161');
+      this._slot_card(i, null);
     }
     for (i = 0; i < this.mypkm_mini.length; i++) this.clear_thumb(this.mypkm_mini[i]);
     for (i = 0; i < this.foepkm_mini.length; i++) this.clear_thumb(this.foepkm_mini[i]);
@@ -265,6 +282,7 @@
   };
 
   ClientUI.prototype.on_replay_clicked = function () {
+    this.menu_shut();
     if (this._replay_active) {
       this._replay_user_stop();
       return;
@@ -315,6 +333,7 @@
     this._reset_battle_field_state();
     this._replay_index = 0;
     this.log_clear();
+    this._sync_menu();
     this._replay_step();
   };
 
@@ -324,7 +343,6 @@
       var line = this._replay_snapshots[i].log;
       if (line) this._append_battle_log_line(line);
     }
-    this.log_scroll_end();
   };
 
   ClientUI.prototype._replay_step = function () {
@@ -337,10 +355,7 @@
     this._replay_index += 1;
     // a beat of a replay saved with animations is played as it was (web/fx.js); then on to the next
     if (this.fx && this.fx.replay(snap, function () { self._replay_after(); }, shown, at)) return;
-    if (snap.log) {
-      this._append_battle_log_line(snap.log);
-      this.log_scroll_end();
-    }
+    if (snap.log) this._append_battle_log_line(snap.log);
     this._keep_ask(snap.action_required);
     this.apply(shown.views[at], shown.prompts[at]);
     this._replay_after();
@@ -365,11 +380,13 @@
     this._replay_done = true;
     this.lock_ui_game_over();
     this._refresh_prompt(this._prompts.replay_done);
+    this._sync_menu();
   };
 
   ClientUI.prototype.toggle_connection = function () {
     var self = this;
     if (this.replay_only) return;
+    this.menu_shut();
     if (this.client.socket.state() !== 'Connected') {
       PBE.dialogs.login().then(function (info) {
         if (info === null) return;
@@ -419,6 +436,7 @@
     this.surrender_button.disabled = true;
     this.rematch_button.disabled = this.replay_only;
     this.replay_button.disabled = this._replay_snapshots.length === 0;
+    this._sync_menu();
   };
 
   ClientUI.prototype._save_replay_autosave = function () {
@@ -446,6 +464,8 @@
     this._rebuild_battle_log_from_snapshots();
     this.lock_ui_game_over();
     this.update_status('Replay: ' + file_name);
+    this._set_mode((this.labels || {}).replay || '');
+    this._sync_menu();
     this._start_replay();
   };
 
@@ -465,6 +485,7 @@
     this.surrender_button.disabled = this.replay_only;
     this.rematch_button.disabled = true;
     this.replay_button.disabled = true;
+    this._sync_menu();
     this._refresh_prompt(this._cleared_prompt());
   };
 
@@ -486,6 +507,12 @@
 
   ClientUI.prototype.close = function () {
     if (this.fx) this.fx.unbind();                // the animations stop with the window (web/fx.js)
+    if (root.document.removeEventListener) {
+      root.document.removeEventListener('click', this._menu_outside);
+      root.document.removeEventListener('keydown', this._on_key);
+    }
+    if (this._field_watch) this._field_watch.disconnect();
+    this.log_open(false);
     this._replay_asked = null;                    // what the server is working out for a replay is not wanted either
     this._shutdown_battle_environment();
   };
@@ -522,14 +549,48 @@
   // ---- building the window: init_ui() ---------------------------------------------------
 
   ClientUI.prototype.init_ui = function () {
-    var self = this, i;
+    var self = this, i, open, shut, name, sub;
     this.root = this.el || byId('window');
     root.document.title = 'Pokémon Battle Env';   // a window being built is the one on show (app.js show_window sets it again)
     // the lobby shows the window's page when it is told that the window is up (app.js: lobby.gone())
 
-    // the menu of the battle: a panel outside the window's left edge, always on show on a desk (client.css
-    // .menu-panel); on a phone its buttons are a row of their own.  There is nothing to open or close: the
-    // buttons are reached by the pointer and by the keyboard as they are
+    // the toolbar (client.css .battle-bar): the words of its chrome are the window's (ui/format.py LABELS), the
+    // way back to the lobby's page is a phone's, and the menu of the battle is behind the "more" figure
+    this.labels = (PBE.config && PBE.config.labels) || {};
+    this._write_labels();
+    this.mode_label = this.byId('battle_mode');
+    this.back_button = this.byId('battle_back');
+    this.back_button.innerHTML = PBE.setup.icon('chevron_left', 'currentColor', 18);
+    this.back_button.setAttribute('aria-label', this.labels.back || '');
+    this.back_button.classList.remove('hidden');       // whether it is on show is the layout's to say (client.css)
+    this.back_button.onclick = function () {
+      if (PBE.app && PBE.app.lobby && PBE.app.lobby.home) PBE.app.lobby.home();
+    };
+    this.battle_more = this.byId('battle_more');
+    this.battle_more.innerHTML = PBE.setup.icon('more', 'currentColor', 18);
+    this.battle_more.setAttribute('aria-label', this.labels.more || '');
+    this.battle_more.onclick = function () { self.menu_toggle(); };
+    this._menu_outside = function (event) {           // a press anywhere else shuts the menu, and the log's shade the log
+      var target = event.target, inside, on_more;
+      if (self.root.classList.contains('log-open') && target === self.root) self.log_open(false);
+      if (!self.menu_is_open) return;
+      inside = self.battle_menu.contains ? self.battle_menu.contains(target) : true;
+      on_more = target === self.battle_more || (self.battle_more.contains && self.battle_more.contains(target));
+      if (!inside && !on_more) self.menu_shut();
+    };
+    this._on_key = function (event) {
+      if (event.key !== 'Escape' && event.keyCode !== 27) return;
+      if (self.menu_is_open) self.menu_shut();
+      else if (self.root.classList.contains('log-open')) self.log_open(false);
+    };
+    if (root.document.addEventListener) {
+      root.document.addEventListener('click', this._menu_outside);
+      root.document.addEventListener('keydown', this._on_key);
+    }
+
+    // the menu of the battle: Connect, Forfeit, Rematch and Replay, behind the "more" figure while the battle is
+    // on, in the toolbar once it is over (_sync_menu; client.css .menu-pop).  A window of a replay has none but
+    // its Replay/Stop (the lobby's row of the replay asks for the file: app.js start, open_replay here)
     this.connect_button = this.byId('connect_button');
     this.connect_button.onclick = function () { self.toggle_connection(); };
     this.connect_button.classList.toggle('hidden', !this.online);   // setVisible(self.online)
@@ -540,14 +601,32 @@
     this.rematch_button.onclick = function () { self.on_rematch_clicked(); };
     this.replay_button = this.byId('replay_button');
     this.replay_button.onclick = function () { self.on_replay_clicked(); };
-    // the menu is a battle's: Forfeit, Rematch, Replay (Connect online).  A window of a replay has none
-    // (the lobby's row of the replay asks for the file: app.js start, open_replay here)
     this.battle_menu = this.byId('battle_menu');
-    this.battle_menu.classList.toggle('hidden', this.replay_only);
 
     this.log = this.byId('log_view');            // the paragraphs; #log is the frame around it
+    // The log follows the battle -- it goes to its end as lines come -- unless its reader scrolled back into the
+    // history to read it: then it stays where they put it, and the pill at the foot of the log says how many lines
+    // came since and goes to the latest when pressed (_log_follow; client.css .log-new).
+    this.log_new = this.byId('log_new');
+    this._log_new = 0;
+    this._log_reading = false;
     this.log_clear();
+    this.log_new.onclick = function () { self._log_to_end(); };
+    this.log.addEventListener('scroll', function () { self._log_moved(); });
 
+    // the last lines of the log and the way to the whole of it (a phone: client.css .live-log), the log's own cross
+    this.live_lines = this.root.querySelector('.ll-lines');
+    this.live_round = this.root.querySelector('.ll-round');
+    this.log_round = this.root.querySelector('.log-round');
+    open = this.byId('live_open');
+    open.onclick = function () { self.log_open(true); };
+    shut = this.byId('log_close');
+    shut.innerHTML = PBE.setup.icon('cross', 'currentColor', 14);
+    shut.setAttribute('aria-label', this.labels.close || '');
+    shut.onclick = function () { self.log_open(false); };
+    this.byId('live_log').onclick = function () { self.log_open(true); };
+
+    this.cond_panel = this.byId('cond_panel');
     this.cond_field = this.byId('cond_field');
     this.cond_my = this.byId('cond_my');
     this.cond_foe = this.byId('cond_foe');
@@ -570,9 +649,9 @@
     this.foePivotMaxHP = this.byId('foePivotMaxHP');
     this.foePivotHP = this.byId('foePivotHP');
     this.foePivotPct = this.byId('foePivotPct');
-    // starts above the name; if wider than the room to the right of it, grows left instead, so that it
-    // never comes nearer than 6px to the three buttons of the animations, and never covers the round
-    // badge (_anchors)
+    // starts above the name; if wider than the room to the right of it, grows left instead, as in the
+    // client, where it never comes nearer than 6px to the three buttons of the animations and never covers
+    // the round badge (_anchors; in the page those stand in the toolbar, and the room is the client's)
     this.foePivotBadges._anchor_x = 350;
     this.foePivotBadges._max_w = 182;
     this.foePivotBadges._right_limit = 458;
@@ -589,38 +668,60 @@
 
     this.moves = [this.byId('move_0'), this.byId('move_1'), this.byId('move_2'), this.byId('move_3')];
     for (i = 0; i < 4; i++) {
+      // a move card's two lines, and the line break between them that the text of the button keeps (_set_move_text)
+      this.moves[i].textContent = '';
+      if (root.document.createElement && this.moves[i].appendChild) {
+        name = root.document.createElement('span');
+        name.className = 'm-name';
+        sub = root.document.createElement('span');
+        sub.className = 'm-sub';
+        this.moves[i].appendChild(name);
+        this.moves[i]._move_parts = [name, sub, root.document.createTextNode('')];   // the line break comes with a second line
+        this.moves[i].appendChild(this.moves[i]._move_parts[2]);
+        this.moves[i].appendChild(sub);
+      }
       this.moves[i].onclick = this._move_click(i);
       this._style_move(this.moves[i], 'idle', null);
     }
 
-    // Mega and Z-Move are two upright buttons in a column beside the moves: one press chooses the power
-    // the move clicked next is given.  Each holds the mark of its power and no word: the picture of the
-    // stone the Pokémon on the field holds where the assets carry one (_power_stone), else the assets'
-    // powers/mega.png and z.png; where the assets are not, the button says its name.  The name is the
-    // button's label, the name and the state its tooltip (_set_power).
+    // Mega and Z-Move are two small switches at the right of the moves' title (client.css .power; in the
+    // client's window they are two upright buttons in a column beside the moves): one press chooses the
+    // power the move clicked next is given.  Each holds the mark of its power: the picture of the stone the
+    // Pokémon on the field holds where the assets carry one (_power_stone), else the assets' powers/mega.png
+    // and z.png with the power's name beside it; where the assets are not, the switch says its name only.
+    // On show only where the one on the field can take the power (_sync_powers).  The name and the state are
+    // in the tooltip (_set_power).
     this.mega = this.byId('mega');
     this.z_move = this.byId('z_move');
     this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',
-                     ': press, then click the move that is to use it.');
+                     ': press, then click the move that is to use it.', 'Mega');
     this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',
-                     ': press, then click a move that can become a Z move.');
+                     ': press, then click a move that can become a Z move.', 'Z');
     this.mega.onclick = function () { self._press_power(self.mega, self.z_move); };
     this.z_move.onclick = function () { self._press_power(self.z_move, self.mega); };
+    this.powers_box = this.byId('powers_box');
+    this._sync_powers(null, null);
 
     this.pkm_switch = [];
     this.slot_icon = [];
     this.slot_text = [];
+    this.slot_bar = [];
+    this.slot_tag = [];
+    this.slot_lock = [];
     for (i = 0; i < 6; i++) {
       var button = this.byId('pkm_switch_' + i);
       this.pkm_switch.push(button);
       this.slot_icon.push(button.querySelector('img'));
       this.slot_text.push(button.querySelector('.txt'));
+      this.slot_bar.push(button.querySelector('.bar i'));       // the card's HP bar (.bar), its tag of status (.tag)
+      this.slot_tag.push(button.querySelector('.tag'));          // and the mark of one that cannot be switched out
+      this.slot_lock.push(button.querySelector('.lock'));       // (.lock): _slot_card
       button.onclick = this._switch_click(i);
     }
-    // the label at the left of the slots, in the column of the powers: a Poké Ball (setup.js icon `pokeball`)
-    // and no word -- it says what the row is; its tooltip names it
+    // the figure before the team's title: a Poké Ball (setup.js icon `pokeball`) and no box of its own --
+    // the title's word is the window's (data-label, _write_labels); its tooltip names the row
     this.switch_label = this.byId('switch_label');
-    this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 32);
+    this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);
     U.setTip(this.switch_label, 'Switch');
 
     this._hp_anim_my = null;
@@ -642,6 +743,7 @@
     this._set_tokens_label(this.cond_field, [], F.COND_EMPTY_HTML, false);
     this._set_tokens_label(this.cond_my, [], F.COND_EMPTY_HTML, false);
     this._set_tokens_label(this.cond_foe, [], F.COND_EMPTY_HTML, false);
+    this._sync_cond();
 
     this.disable_buttons();
     if (this.replay_only) {
@@ -654,7 +756,22 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
+    // the field's canvas is measured by the room it is given: a ResizeObserver of that room fits it again
+    this.field_box = this.byId('field_box');
+    this.field_room = this.byId('field_room');
+    this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;
+    this._field_s = null;
+    this._set_layout();
+    this._sync_menu();
+    if (this._field_watch) this._field_watch.observe(this.field_room);
+  };
+
+  // Which layout the screen has (app.js fit: <html data-layout>) and what follows for the window: laid out for a
+  // phone held upright, the field's widgets are blocks of their own and are not scaled (compact); elsewhere the
+  // field is the client's canvas.  fit() says so when the screen turns (relayout).
+  ClientUI.prototype._set_layout = function () {
+    this.layout = (PBE.app && PBE.app.layout) ? PBE.app.layout() : 'desktop';
+    this.compact = this.layout === 'tall';
   };
 
   // An element of this window by its id (init_ui; the player of the animations for its three buttons and
@@ -683,8 +800,169 @@
 
   ClientUI.prototype.apply_setup = function (setup) {
     // Start the local battle that was set up: the player's team and the opponent's level.
+    this._set_mode(this._tier_label(setup.team));
     if (this.fx) this.fx.arm();                     // says first whether the page animates (web/fx.js)
     this.client.start_local_battle(setup.team, setup.ai_level);
+  };
+
+  // ---- the chrome round the field: the toolbar, the menu, the last lines of the log (2026-12-12) ----------
+
+  // What the toolbar says of the battle's mode: the tier the teams were set up for, as the lobby's list has it
+  // (TeamChoice.tier is the tier's name; /api/config tiers its label), or a word of the window's own (online, a
+  // replay) -- the words are the window's (ui/format.py LABELS).
+  ClientUI.prototype._tier_label = function (team) {
+    var tiers = (PBE.config && PBE.config.tiers) || [], name = team ? team.tier : null, i;
+    for (i = 0; i < tiers.length; i++) {
+      if (tiers[i].name === name) return (this.labels.tier_prefix || '') + tiers[i].label;
+    }
+    return '';
+  };
+
+  ClientUI.prototype._set_mode = function (text) {
+    this.mode_label.textContent = text || '';
+  };
+
+  // The words of the window's chrome (ui/format.py LABELS, with the page's tables): what an element with
+  // data-label says.  Written once, when the window is built.
+  ClientUI.prototype._write_labels = function () {
+    if (!this.root.querySelectorAll) return;
+    this.root.querySelectorAll('[data-label]').forEach(function (one) {
+      one.textContent = this.labels[one.getAttribute('data-label')] || '';
+    }, this);
+  };
+
+  // Whether the menu of the battle is no menu: the battle is over and Rematch and Replay stand in the toolbar
+  // (client.css #window.over); a window of a replay, and a window while it replays its battle, have Replay/Stop
+  // there.  Otherwise it is a list under the "more" figure, open while menu_is_open.  Said again wherever the
+  // state of its buttons may have changed.
+  ClientUI.prototype._sync_menu = function () {
+    var over = !this.replay_only && this.surrender_button.disabled && !this.rematch_button.disabled;
+    var inline = over || this.replay_only || !!this._replay_active;
+    this.root.classList.toggle('over', over);
+    this.root.classList.toggle('replay-only', this.replay_only);
+    this.root.classList.toggle('replaying', !!this._replay_active);
+    if (inline) {
+      this.battle_menu.classList.remove('hidden');   // it stands in the toolbar, open or not
+      this.menu_shut();
+    } else if (!this.menu_is_open) {
+      this.battle_menu.classList.add('hidden');
+    }
+  };
+
+  ClientUI.prototype.menu_shut = function () {
+    var inline = this.root.classList.contains('over') || this.replay_only || !!this._replay_active;
+    this.menu_is_open = false;
+    this.battle_more.setAttribute('aria-expanded', 'false');
+    if (!inline) this.battle_menu.classList.add('hidden');
+  };
+
+  ClientUI.prototype.menu_toggle = function () {
+    if (this.menu_is_open) {
+      this.menu_shut();
+      return;
+    }
+    this.menu_is_open = true;
+    this.battle_menu.classList.remove('hidden');
+    this.battle_more.setAttribute('aria-expanded', 'true');
+  };
+
+  // The two powers are on show only where the one on the field can take them (view.masks.mega, view.masks.z:
+  // true while it holds the stone, whatever is asked), and grey while they cannot be used now (_set_power).
+  ClientUI.prototype._sync_powers = function (on_field, masks) {
+    var mega = !this.replay_only && !!(on_field && masks && masks.mega);
+    var z = !this.replay_only && !!(on_field && masks && masks.z && masks.z.some(Boolean));
+    this.mega.classList.toggle('hidden', !mega);
+    this.z_move.classList.toggle('hidden', !z);
+    this.powers_box.classList.toggle('hidden', !(mega || z));
+  };
+
+  // The states of the field: a row that has nothing is not on show, and the strip neither where none has
+  // (client.css .empty).  _set_tokens_label says of each row whether it is empty.
+  ClientUI.prototype._sync_cond = function () {
+    var rows = [this.cond_field, this.cond_my, this.cond_foe], any = false, i, empty;
+    for (i = 0; i < rows.length; i++) {
+      empty = rows[i]._empty !== false;            // nothing said of the row yet: as empty
+      any = any || !empty;
+      if (rows[i].parentNode.classList) rows[i].parentNode.classList.toggle('empty', empty);
+    }
+    this.cond_panel.classList.toggle('empty', !any);
+  };
+
+  // The two lines of a move card: its name and what follows it (the PP), each its own element (.m-name, .m-sub),
+  // the line break between them kept -- the text of the button is what the view model says, as the client's is.
+  // ``info`` is the move's type and category (the view model since 2026-12-12: ``'Ground · Physical'``): it is
+  // kept as data of the second line and put before the PP by the style sheet (client.css .m-sub; a narrow card
+  // has the category only), so that the text of the button is not changed by it.
+  ClientUI.prototype._set_move_text = function (button, text, info) {
+    var parts = button._move_parts, cut, sub;
+    if (!parts) {
+      button.textContent = text;
+      return;
+    }
+    cut = text.indexOf('\n');
+    parts[0].textContent = cut < 0 ? text : text.slice(0, cut);
+    parts[1].textContent = cut < 0 ? '' : text.slice(cut + 1);
+    parts[2].nodeValue = cut < 0 ? '' : '\n';       // a card of one line (a blank one) has no line break, as the client's button
+    sub = parts[1];
+    if (info) {
+      sub.setAttribute('data-info', info);
+      sub.setAttribute('data-short', info.split(' \u00b7 ').pop());
+    } else if (sub.removeAttribute) {
+      sub.removeAttribute('data-info');
+      sub.removeAttribute('data-short');
+    }
+  };
+
+  // What a team card shows beside its text (2026-12-12): its HP bar as wide as the HP is full, in the colour the
+  // view model gives the slot (``hp``; ``colour``), its status condition as a tag (``status``: BRN, PAR ...; the
+  // style sheet colours each), and on the one on the field, where it cannot be switched out while a move is asked
+  // for, the mark of a lock whose hover text says why (``lock``).  ``slot`` null: the card is cleared.
+  ClientUI.prototype._slot_card = function (i, slot) {
+    var bar = this.slot_bar[i], tag = this.slot_tag[i], lock = this.slot_lock[i], hp, word;
+    if (!bar) return;
+    if (!slot) {
+      slot = {hp: 0, status: '', lock: ''};
+    }
+    hp = Math.max(0, Math.min(1, +slot.hp || 0));
+    bar.style.width = (Math.round(hp * 1000) / 10) + '%';
+    word = slot.status || '';
+    tag.textContent = word;
+    tag.classList.toggle('hidden', !word);
+    if (word) tag.setAttribute('data-status', word.toLowerCase()); else tag.removeAttribute('data-status');
+    this.pkm_switch[i].classList.toggle('tagged', !!word);     // said for the style sheet and the probes
+    lock.classList.toggle('hidden', !slot.lock);
+    U.setTip(lock, slot.lock || '');
+  };
+
+  // The field is one canvas where its widgets keep the client's places (client.css #field): scaled to the room
+  // it has, as large as fits and never cropped -- the width and the height of #field_room say how (a desk's and a
+  // phone on its side; 1.3 at the most, that a big screen's picture is not blown up too far), 1 where the widgets
+  // are blocks of their own (a phone held upright).  The scale is the box's --s; where it changed, the animations
+  // are told where things stand again (web/fx.js layout).
+  ClientUI.prototype._fit_field = function () {
+    var room = this.field_room, w, h, s;
+    if (!room || !this.field_box || !room.clientWidth) return;
+    if (this.compact) {
+      s = 1;
+    } else {
+      w = room.clientWidth;
+      h = room.clientHeight;
+      s = h > 0 ? Math.min(w / 600, h / 370, 1.3) : 1;
+      s = Math.floor(s * 1000) / 1000;
+    }
+    if (s === this._field_s) return;
+    this._field_s = s;
+    this.field_box.style.setProperty('--s', String(s));
+    if (this.fx) this.fx.layout();
+  };
+
+  // The whole log is a sheet over a phone's page (client.css #window.log-open): open (the last lines of it, or
+  // the log's own button), or shut (its cross, a press outside it, Escape).  On a desk the log is a column and
+  // nothing opens.
+  ClientUI.prototype.log_open = function (on) {
+    on = !!on;
+    this.root.classList.toggle('log-open', on);
+    if (on) this.log_scroll_end();
   };
 
   // The turn prompt of a window that was cleared and has no message yet (flush_ui): by the mode of the window,
@@ -707,10 +985,12 @@
     this.prompt_label.style.color = look[0];
     this.prompt_label.style.borderColor = look[1];
     this.prompt_label.style.backgroundColor = look[2];
-    // The label is 270 wide.  Laid out for a phone it is as wide as its row and starts at nine
-    // points: that row it measures itself (while it is shown; hidden it has no width).
+    // The client's label is 270 wide, and its font steps down from ten points until the wording fits.  Here the
+    // label is as wide as the toolbar's middle (client.css .turn-prompt), measured while it is shown: the wording
+    // fits that room, and no larger than the client's -- a phone held upright starts at nine points.
+    var shown = !this.prompt_label.classList.contains('hidden');
     var pt = this.compact ? 9 : 10;
-    var room = this.compact && !this.prompt_label.classList.contains('hidden') ? this.prompt_label.offsetWidth : 270;
+    var room = shown ? Math.min(this.prompt_label.offsetWidth || 270, 270) : 270;
     while (true) {
       this.prompt_label.style.fontSize = U.ptPx(pt) + 'px';
       if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
@@ -723,7 +1003,7 @@
   // it had is written again for the room it has.  The states are not looked at again for it.
   ClientUI.prototype.relayout = function () {
     var self = this, i;
-    this.compact = !!(PBE.app && PBE.app.compact && PBE.app.compact());
+    this._set_layout();
     for (i = 0; i < this.pkm_switch.length; i++) {
       if (this._slot_lines[i]) this._set_switch_slot_text(this.pkm_switch[i], this._slot_lines[i][0], this._slot_lines[i][1]);
     }
@@ -740,6 +1020,7 @@
       var running = side === 'my' ? self._hp_anim_my : self._hp_anim_foe;
       if (shown !== null && running === null) self._stop_hp_anim(side, true);
     });
+    this._fit_field();
   };
 
   // Where the badges of a Pokémon on the field start and how wide they may grow: at the name's edge.
@@ -747,9 +1028,10 @@
   // a long row grows to the right of that (250 beside the Pokémon where the animations are off, 150 over
   // it while they are on: web/fx.js Player._plates).  The foe's start at its name tag's edge (354 over
   // the Pokémon, 350 beside it), and a row wider than the room there is to the right of it grows left
-  // instead, so that it never passes 458: the three buttons of the animations stand at 464, at the
-  // top right of the field (client.css).  Beside the Pokémon such a row is at most 182 wide (the room
-  // between the round badge, which ends at 272, and those buttons): it never covers the round badge.
+  // instead, so that it never passes 458: until the redesign of 2026-12-12 the client's window had the three
+  // buttons of the animations at 464, at the top right of the field, and its round badge ending at 272.  Both
+  // stand in the toolbar since; the limits are kept: the field is the client's picture, unaltered.
+  // Beside the Pokémon such a row is at most 182 wide.
   ClientUI.prototype._anchors = function () {
     var fx = !!(this.fx && this.fx.on);
     this.myPivotBadges._anchor_x = 72;
@@ -767,7 +1049,10 @@
   ClientUI.prototype._hp_apply_bar = function (side, track, bar, hp_perc, rgb, update_pct_label) {
     bar.classList.remove('hidden');
     // the track is 150 wide, as the client's is; laid out for a phone it is as wide as its column
-    var w = clamp01(hp_perc) * track.offsetWidth;
+    // the track is the client's 150, as the page's is; laid out for a phone it is as wide as its column.  The bar
+    // fills it less a frame of 2 on either side and the room of the percentage at its right (50: the number is
+    // outside the bar, since 2026-12-12), so 96 of the client's
+    var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - 54);
     bar.style.backgroundColor = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',220)';
     bar.style.width = U.pyRoundInt(w) + 'px';
     if (!update_pct_label) return;
@@ -916,6 +1201,7 @@
     U.setTip(this.round_label, view.round_tip);
     var rows = [this.cond_field, this.cond_my, this.cond_foe];
     for (i = 0; i < rows.length; i++) this._set_tokens_label(rows[i], tokensOf(view.cond[i]), F.COND_EMPTY_HTML, false);
+    this._sync_cond();
 
     // show pivots
     var my = view.my, my_field_key = my.field, my_alive = !!my.alive;
@@ -1012,7 +1298,7 @@
     for (i = 0; i < this.moves.length && i < view.moves.length; i++) {
       var move = view.moves[i], button = this.moves[i];
       button.classList.remove('bold');            // setBold(moves[i], False)
-      button.textContent = move.text;
+      this._set_move_text(button, move.text, move.info);
       if (move.tip !== null) U.setTip(button, move.tip);   // null: the tooltip stays as it is
       this._style_move(button, move.colour ? 'typed' : 'idle', move.colour);
       if (!ro) this._move_colors[i] = move.colour;
@@ -1028,16 +1314,21 @@
     // the stone the one on the field holds is the mark of the powers it can be given (_power_stone)
     this._power_stone(this.mega, my_field_key ? view.powers.stone : null);
     this._power_stone(this.z_move, my_field_key ? view.powers.stone : null);
+    this._sync_powers(my_field_key, view.masks);
 
     for (i = 0; i < this.pkm_switch.length && i < view.switch.length; i++) {
       var slot = view.switch[i], slot_button = this.pkm_switch[i];
       slot_button.disabled = !slot.enabled;
       U.setTip(slot_button, slot.tip);
       this._style_slot(slot_button, slot.colour);
+      this._slot_card(i, slot);
       var icon = 'assets/icon/' + slot.picture;
       if (this.slot_icon[i].getAttribute('src') !== icon) this.slot_icon[i].setAttribute('src', icon);
     }
 
+    for (i = 0; i < this.pkm_switch.length; i++) this.pkm_switch[i].classList.remove('active');
+    // the one on the field is marked for what it is (.active), and cannot be switched to while it is alive
+    if (my_alive && my_field_key) this.pkm_switch[my_field_key[0]].classList.add('active');
     if (my_alive && !ended) this.pkm_switch[my_field_key[0]].disabled = true;
 
     var buttons = view.buttons;            // null while a replay is on: its lock stays as it is
@@ -1060,6 +1351,7 @@
     for (i = 0; i < this.mypkm_mini.length && i < view.team.length; i++) {
       var mine = view.team[i];
       this.pkm_switch[i].classList.remove('bold');
+      this.pkm_switch[i].classList.toggle('faint', !!mine.faint);    // greyed: one that fainted (.faint)
       this._slot_lines[i] = [mine.name, mine.hp_line];
       this._set_switch_slot_text(this.pkm_switch[i], mine.name, mine.hp_line);
       // the picture of the view model is the file the client loads: the name with '-' for spaces, lower case
@@ -1076,6 +1368,7 @@
 
     if (this._replay_active) this._apply_replay_playback_lock();
     this._refresh_prompt(view.prompt);
+    this._sync_menu();
   };
 
   // the thumbnails (pkm/<name>.gif, the first frame; dimmed when the Pokémon has fainted)
@@ -1099,10 +1392,9 @@
     // it with a short name (its size hint is capped for long texts): the padding and the
     // border (26), the 38px icon and the 4px after it, less what the bearings spare.
     var slot_width = 157, chrome = 26, icon_room = 38, icon_after = 4;
-    if (this.compact) {
-      // Laid out for a phone the slot is as wide as its column, with a smaller icon: the same
-      // parts, read off the slot as it is styled (an icon not yet loaded is taken for the most
-      // it can be).
+    if (root.getComputedStyle) {
+      // The slot is as wide as its card, with the icon its card gives it (2026-12-12: in every layout): the same
+      // parts, read off the slot as it is styled (an icon not yet loaded is taken for the most it can be).
       var style = root.getComputedStyle(button), icon = this.slot_icon[index];
       var limit = parseFloat(root.getComputedStyle(icon).maxWidth) || 38;
       slot_width = button.offsetWidth;
@@ -1128,6 +1420,7 @@
   // when it is wider than the room to the right of that anchor.  What does not fit as tags is
   // elided on one dark pill instead (.wrapped).
   ClientUI.prototype._set_tokens_label = function (label, tokens, empty_html, snug) {
+    label._empty = !tokens.length;                // read by _sync_cond (a row with nothing is not on show)
     if (!tokens.length) {
       label.innerHTML = empty_html;
       U.setTip(label, '');
@@ -1150,16 +1443,19 @@
       anchor = 0;
       right_limit = null;
     }
-    var avail = snug ? max_w - 20 : label.clientWidth - 6;
+    var avail = snug ? max_w - 20 : 0;
     // a tag is its text with a no-break space on either side (a status badge's HTML has them), two between tags
     var wide = snug ? tokens.map(function (one) { return /&nbsp;/.test(one.html) ? one.shown : '\u00a0' + one.shown + '\u00a0'; }) : [];
     var tagged = snug && U.inkWidth(wide.join('\u00a0\u00a0'), font) + 12 <= avail;   // QFontMetrics::boundingRect().width()
     var text;
     if (tagged) {
       text = F.tokensHtml(tokens, true);
-    } else if (snug || U.inkWidth(plain, font) + 12 > avail) {
+    } else if (snug) {
       text = '<span style="color:' + F.C.PLAIN + '">' + U.esc(U.elide(plain, avail, width)) + '</span>';
     } else {
+      // A row of the states strip (2026-12-12) is as wide as its tokens, and the style sheet clips it where the
+      // strip is narrow (client.css .cond-value).  It was a label of a fixed width, and what did not fit in it
+      // was elided here, to its own width -- which is nought while it is empty.
       text = F.tokensHtml(tokens);
     }
     label.innerHTML = text;
@@ -1247,7 +1543,7 @@
   // text, hover text and look of a move button; `disabled` null leaves the button as it
   // is, and so does a `tip` of null
   ClientUI.prototype._set_move = function (button, text, tip, disabled, look, rgb) {
-    button.textContent = text;
+    this._set_move_text(button, text);
     if (tip !== null) U.setTip(button, tip);
     this._style_move(button, look, rgb);
     if (disabled !== null) button.disabled = disabled;
@@ -1258,7 +1554,6 @@
     button.classList.add(look);
     if (rgb) {
       button.style.setProperty('--rgb', rgb);
-      button.style.setProperty('--fg', F.moveTextColor(rgb));
     }
   };
 
@@ -1294,11 +1589,12 @@
   // says its name in `word`.  The name is the button's label.  The stone the one on the field holds takes
   // the mark's place (_power_stone): its picture is looked for under powers/, in a folder of the mark's own
   // name (powers/mega/, powers/z/).
-  ClientUI.prototype._power_mark = function (button, file, word, name, how) {
+  ClientUI.prototype._power_mark = function (button, file, word, name, how, chip) {
     button._power_name = name;
     button._power_how = how;
     button._power_file = file;
     button._power_word = word;
+    button._power_chip = chip || '';              // what the switch says beside its mark (.pw-word)
     button._power_stone = null;
     button.setAttribute('aria-label', name);
     U.setTip(button, name);
@@ -1319,10 +1615,15 @@
     button.classList.toggle('stone', !!stone);
     var img = button.querySelector('img');
     if (!img) {
+      var word_box;
       button.textContent = '';
       img = root.document.createElement('img');
       img.alt = '';
       button.appendChild(img);
+      word_box = root.document.createElement('span');   // the power's name beside its mark: a switch says what it is
+      word_box.className = 'pw-word';
+      word_box.textContent = button._power_chip || '';
+      button.appendChild(word_box);
     }
     img.onerror = function () {
       if (button._power_src !== src) return;      // the picture of a state that is gone
@@ -1390,6 +1691,33 @@
 
   ClientUI.prototype.log_clear = function () {
     this.log.textContent = '';                    // QTextEdit.clear(): one empty block
+    this._live = [];
+    this._live_round = 0;
+    this._live_show();
+    this._log_reading = false;                    // nothing in it: its end is where the reader is
+    this._log_pill_away();
+  };
+
+  // What the log was told last, for a phone (client.css .live-log): the last lines of the battle -- not a
+  // round's divider nor what the window says of itself ([Status]) -- two of them; and the round the log is in.
+  ClientUI.prototype._live_add = function (line) {
+    if (!line || /^\[Status\]|^Server:/.test(line)) return;
+    this._live.push(line);
+    if (this._live.length > 4) this._live.shift();
+    this._live_show();
+  };
+
+  ClientUI.prototype._live_show = function () {
+    var self = this;
+    if (this.live_round) this.live_round.textContent = this._live_round ? '· Round ' + this._live_round : '';
+    if (this.log_round) this.log_round.textContent = this._live_round ? '· Round ' + this._live_round : '';
+    if (!this.live_lines || !root.document.createElement) return;
+    while (this.live_lines.firstChild) this.live_lines.removeChild(this.live_lines.firstChild);
+    this._live.slice(-2).forEach(function (line) {
+      var p = root.document.createElement('p');
+      p.textContent = line;
+      self.live_lines.appendChild(p);
+    });
   };
 
   ClientUI.prototype.log_text = function () {
@@ -1400,6 +1728,36 @@
 
   ClientUI.prototype.log_scroll_end = function () {       // moveCursor(QTextCursor.End)
     this.log.scrollTop = this.log.scrollHeight;
+  };
+
+  // The log follows the battle -- it goes to its end as lines come -- unless its reader scrolled back into the
+  // history to read it: then it stays where they put it, and the pill at the foot of the log counts the lines they
+  // have not seen and goes to the latest when pressed (client.css .log-new; the desktop window's does the same:
+  // Client_UI._log_follow).  Until the redesign of 2026-12-12 it went to its end after every message, and the history
+  // could not be read while the battle went on.  ``_log_reading`` says where the reader is; the log's scroll event
+  // says it again whenever the log is scrolled (_log_moved) -- by the reader, or to its end, which is following again.
+  ClientUI.prototype._log_follow = function (added, reading) {
+    if (!reading) {
+      this.log_scroll_end();
+      return;
+    }
+    var labels = this.labels || {};
+    this._log_new += added;
+    this.log_new.textContent = (labels.log_new || '{n}').replace('{n}', this._log_new) + ' · ' + (labels.log_jump || '');
+    this.log_new.classList.remove('hidden');
+  };
+  ClientUI.prototype._log_moved = function () {
+    this._log_reading = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight > 1;
+    if (!this._log_reading) this._log_pill_away();
+  };
+  ClientUI.prototype._log_pill_away = function () {
+    this._log_new = 0;
+    this.log_new.classList.add('hidden');
+  };
+  ClientUI.prototype._log_to_end = function () {           // the pill was pressed: the log to its end, following from here
+    this._log_pill_away();
+    this._log_reading = false;
+    this.log_scroll_end();
   };
 
   ClientUI.prototype._new_paragraph = function (text) {
@@ -1414,12 +1772,13 @@
     // adds a block first, even when the text is empty (the client shows that as a blank
     // line), and a '\n' in the text starts a further block.  The view follows only when
     // it was scrolled to the end.
-    var at_end = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight <= 1;
+    var reading = this._log_reading, before = this.log.childNodes.length;
     var block = this._new_paragraph('');
     var lines = String(text).split('\n');
     block.textContent = lines[0];
     for (var i = 1; i < lines.length; i++) this._new_paragraph(lines[i]);
-    if (at_end) this.log_scroll_end();
+    for (i = 0; i < lines.length; i++) this._live_add(lines[i]);
+    this._log_follow(this.log.childNodes.length - before, reading);
   };
 
   ClientUI.prototype._append_battle_log_line = function (log) {
@@ -1428,7 +1787,10 @@
       this.log_append(log);
       return;
     }
+    var reading = this._log_reading, before = this.log.childNodes.length;
     var n = parseInt(m[2].split(/\s+/)[1], 10);
+    this._live_round = n;
+    this._live_show();
     // as QTextCursor::insertText would: the new lines end the paragraphs before them
     if (log.charAt(0) === '\n') this._new_paragraph('');
     var p = this._new_paragraph('');
@@ -1440,14 +1802,14 @@
     bold.textContent = 'Round ' + n;
     p.appendChild(divider);
     p.appendChild(bold);
+    this._log_follow(this.log.childNodes.length - before, reading);
   };
 
   // add log to gui textbox
   ClientUI.prototype.add_log = function (msg) {
     var state, log, action_required;
     if (typeof msg !== 'object' || msg === null) {
-      this.log_append('Server: ' + msg);            // differs msg and log
-      this.log_scroll_end();
+      this.log_append('Server: ' + msg);            // differs msg and log (it follows, or waits, by itself)
       return;
     }
     state = msg.state;
@@ -1460,8 +1822,6 @@
       {state: state, action_required: action_required, log: log})));
     if (this.fx && this.fx.takes(msg)) return;      // played as one thing (web/fx.js): it shows the lines
     this._append_battle_log_line(log);
-
-    this.log_scroll_end();
     this._keep_ask(action_required);
     this.apply(msg.view, msg.prompts);
     if (!this.replay_only && state.loser !== null && state.loser !== undefined &&

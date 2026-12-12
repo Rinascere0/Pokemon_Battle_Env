@@ -298,7 +298,8 @@
     // page of the battle of each kind (several battles may be on, and the replay among them);
     // `waiting`: the battles that wait for the user while another window is on show (app.js says)
     var the = {page: 'home', collapsed: false, mode: 'pve', launch: 'idle', error: '', kind: null,
-               count: {battle: 0, replay: 0}, waiting: 0};
+               count: {battle: 0, replay: 0}, waiting: 0,
+               folded_for_battle: false};   // the sidebar is folded because a battle is on show, not because the player folded it
     var badge = null;                       // the count of the row of the battles (made below)
     var setup = null;
     var listed = L.games(config);           // the games with their page on this server (rows), and what is missing
@@ -379,6 +380,7 @@
       // replay: the row of the navigation that stands for it is the one marked), or a game's (its row's)
       var head = L.pageHead(config, page);
       if (!head) throw new Error('no such page: ' + page);
+      var was = the.page;
       the.page = page;
       Object.keys(pages).forEach(function (name) { pages[name].classList.toggle('hidden', name !== page); });
       title.textContent = head[0];
@@ -390,7 +392,26 @@
       listed.rows.forEach(function (game) { pressed(nav[game.page], page === game.page); });
       host.setAttribute('data-page', page);
       host.setAttribute('data-game', L.PAGES[page] ? 'false' : 'true');   // a game's page: lobby.css gives it the room on a phone
-      if (page === 'battle' && options.resized) options.resized();     // the window is scaled to the room its page has
+      fold_for_battle(page, was);
+      if (page === 'battle' && options.resized) options.resized();     // the window is laid out to the room its page has
+    }
+
+    // A battle on show, and the sidebar folds into its icon bar: the window has the room, and the quick area,
+    // the set-up and the teams cost none while a battle is (2026-12-12).  On a desk only.  It is the lobby's doing,
+    // not the player's: nothing is remembered for it, and it comes back unfolded when the page of the battle is
+    // left -- unless the player folded it before (it was folded already), or unfolds it meanwhile: then it stays
+    // as the player left it (set_collapsed) until the page of the battle is left and shown again.
+    function fold_for_battle(page, was) {
+      var desk = !(root.PBE.app && root.PBE.app.compact && root.PBE.app.compact());
+      if (page === 'battle') {
+        if (desk && was !== 'battle' && !the.collapsed) {
+          the.folded_for_battle = true;
+          fold_sidebar(true);
+        }
+      } else if (was === 'battle' && the.folded_for_battle) {
+        the.folded_for_battle = false;
+        fold_sidebar(false);
+      }
     }
 
     function open_game(game, page) {
@@ -432,6 +453,7 @@
     function set_collapsed(flag) {
       // set_collapsed: fold the sidebar into an icon bar 64 wide, or unfold it.  It is remembered:
       // the storage is written here and only here, so a page that is opened and closed writes nothing.
+      the.folded_for_battle = false;                  // the player's own fold or unfolding: no longer the lobby's
       fold_sidebar(flag);
       remember('sidebar', the.collapsed);
       if (the.page === 'battle' && options.resized) options.resized();   // the page of the window is wider or narrower
@@ -585,6 +607,11 @@
     return {
       // the battle centre's set-up, as the page's tests may drive it
       setup: function () { return setup; },
+      home: function () {
+        // the way back of a window's toolbar (a phone, where the navigation is not on show while a battle is):
+        // the lobby's own page, as a row of the navigation shows it.  The windows on the page of the battle stay.
+        show_page('home');
+      },
       gone: function (kind) {
         // a window is up on the lobby's page, the one on show (app.js): a battle is on, or the replay is
         // shown.  What this window was handed is handed out no more: the set-up may be started from

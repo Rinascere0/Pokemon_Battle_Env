@@ -22,11 +22,17 @@
      The battle window is the third page of the main area (#stage; battle.js): it is on while a
      battle or a replay is, and several may be on at once, each in a tab of its own in the strip of
      the tabs (#battle_tabs, on show from the second on; app.js: on a desk it stands in the header, on
-     its line; on a phone over that page).  The row of the navigation
+     its line; on a phone over that page).  The window fills its page and is laid out for the screen
+     it has, in one of three layouts (app.js fit(): <html data-layout>; the comment at the window
+     says them).  On a desk the lobby's sidebar folds by itself while the page of a battle is on
+     (lobby.js fold_for_battle) and unfolds when it is left, unless the player folded it themselves.
+     The row of the navigation
      for the battles (#lb_battle, hidden until a battle is on) shows that page again from any
      other; its cross -- on show while one battle is on -- ends that battle and, with no window
      left, goes back to the lobby (the replay has its own row, with its cross while the replay is
-     on show).  The page head is not on that page: the windows take the room.
+     on show).  The page head is not on that page: the windows take the room; the window's toolbar
+     has its own way back to the lobby's page for a phone on its side, where the navigation is not
+     on show over a battle.
      The games the lobby lists besides the battle (ui/games.py: PokeShark, games/pokeshark) have
      a row of their own after 对战中心 and a page of their own before the battle window's; both
      are made by lobby.js from what the server says of them (/api/config), so they are not in
@@ -84,53 +90,63 @@
         </section>
         <section id="lb_page_center" class="lb-center hidden" aria-label="对战中心"></section>
 
-        <!-- The battle window: one element per widget of Client_UI.init_ui, placed by client.css
-             where Qt places it, in the order Qt stacks them.  The widgets lie in four regions (#actions,
-             #field, #controls, #side), and a Pokémon's name, badges and HP bar lie in one .pkm-info with
-             its .hp-group: on a desk these groups are no box of their own, so the widgets are placed
-             exactly as the window's own (a name tag holds two spans: the name, and its gender and level),
-             and the buttons of the animations (#fx_toggles, in #actions) are four figures at the top
-             right of the field -- the animations, their sounds, the speed, and the browser's
-             fullscreen (web/pbe.js: a web-only one, the desktop window has the system's own); on a
-             phone (the end of client.css) each is a block of its own,
-             and nothing else in the page changes.  The canvas in #bg is the stage of the
-             animations (web/fx.js): it fills the backdrop and is shown only while they are on.
-             The window is a page of the lobby (the third page of .lb-pages, shown while a battle or a
-             replay is on): on a desk #battle_host centres the window and the menu beside it (#battle_menu,
-             outside the window's left edge) in the page, and app.js fit() scales both where the page is
-             smaller than their room (1130 + 122 x 720).  Several windows may be on at once, each in
-             a tab of its own in the strip of the tabs (#battle_tabs, made by app.js as windows come, on
-             show from the second on: in the header on a desk, over the window on a phone): this element
-             is the first window's, and each next one is built in a copy of it with the same ids, of
-             which only the window on show is on show. -->
+        <!-- The battle window: one element per widget of Client_UI.init_ui.  Three layouts share it (app.js fit()
+             says which in <html data-layout>, client.css lays it out): a desk's (the window fills its page: a
+             toolbar over the field's column -- the field, the states of the field, the moves -- and the battle log
+             at the right, and the team in a row as wide as the window under both), a phone on its side (one screen: the field and the last lines of the log
+             at the left, the moves and the team at the right, no page of the lobby but the toolbar) and a phone
+             held upright (one column: the field, the states, the last lines of the log, the moves, the team; the
+             whole log is a sheet over it).  The field is the same 600 x 370 canvas of widgets in the desk's and the
+             side layouts (placed as main/client_ui.py places them, in #field), scaled as one picture to the room
+             it has; upright, its widgets are blocks of their own.  The words of the section titles (data-label)
+             are the window's (ui/format.py LABELS, /api/config): battle.js writes them, as the desktop's do.
+             Several windows may be on at once, each in a tab of its own in the strip of the tabs (#battle_tabs,
+             on show from the second on: on a desk it stands in the header, on its line; on a phone over that
+             page): this element is the first window's, and each next one is built in a copy of it with the same
+             ids, of which only the window on show is on show.  On a desk the team is a row as wide as the window
+             under the field's column and the log (the client's window has it so, and the design's PC picture: six
+             cards across the bottom, each as wide as the client's cards or wider, that no name is elided where
+             the client's is whole); on a phone the team is in the column it shares with the moves. -->
         <div id="stage" class="hidden">
           <div id="battle_tabs" class="battle-tabs hidden" role="tablist"></div>
           <div id="battle_host">
           <div id="window" class="client-root">
-            <div id="actions" class="region">
-              <!-- the menu of the battle (battle.js init_ui): on a desk the panel (#battle_menu) stands outside the
-                   window's left edge, flush with it, and is always on show -- there is no tab that calls it up;
-                   app.js fit() keeps the page's room for it.  On a phone the buttons are a row of their own.
-                   A window of a replay has no menu: the lobby's row of the replay asks for the file first -->
-              <div id="battle_menu" class="menu-panel">
+
+            <!-- the toolbar (web/battle.js, web/fx.js): what used to stand over the field and beside the window.
+                 At its left the way back to the lobby's page (a phone: the navigation is not on show there while
+                 a battle is), the mode and the round (#round_label: its hover text is the field's states), then
+                 what the window is asked for (#prompt_label).  At its right the four buttons of the animations
+                 -- the animations, their sounds, the speed (a click takes the next of 1x, 2x, 4x) and the
+                 browser's fullscreen --, and the menu of the battle behind a "more" figure: Connect, Forfeit,
+                 Rematch, Replay (#battle_menu: battle.js init_ui).  Once the battle is over the menu is no menu:
+                 Rematch and Replay stand in the toolbar itself (client.css), and a window of a replay has its
+                 Replay/Stop there. -->
+            <div id="battle_bar" class="battle-bar">
+              <button id="battle_back" class="bb-btn hidden" type="button"></button>
+              <span id="battle_mode" class="bb-mode"></span>
+              <div id="round_label" class="round-badge"></div>
+              <div id="prompt_label" class="turn-prompt hidden"></div>
+              <div class="bb-tools">
+                <div id="fx_toggles" class="fx-toggles">
+                  <button id="fx_anim" class="fx-button" type="button"></button>
+                  <button id="fx_sound" class="fx-button" type="button"></button>
+                  <button id="fx_speed" class="fx-button" type="button"></button>
+                  <button id="fx_full" class="fx-button hidden" type="button"></button>
+                </div>
+                <button id="battle_more" class="bb-btn bb-more" type="button" aria-haspopup="true" aria-expanded="false"></button>
+              </div>
+              <div id="battle_menu" class="menu-pop hidden">
                 <button id="connect_button" class="action hidden">Connect</button>
                 <button id="surrender_button" class="action">Forfeit</button>
                 <button id="rematch_button" class="action" disabled>Rematch</button>
                 <button id="replay_button" class="action" disabled>Replay</button>
               </div>
-              <!-- the buttons of the animations (web/fx.js): four small figures in a row at the field's top right
-                   corner (client.css places them there, over #field) -- the animations, their sounds, the speed (a
-                   click takes the next of 1x, 2x, 4x), and the browser's fullscreen (web/pbe.js: hidden where the
-                   browser has none); fx.js writes each one's figure, and its name is its label and
-                   its tooltip -->
-              <div id="fx_toggles" class="fx-toggles">
-                <button id="fx_anim" class="fx-button" type="button"></button>
-                <button id="fx_sound" class="fx-button" type="button"></button>
-                <button id="fx_speed" class="fx-button" type="button"></button>
-                <button id="fx_full" class="fx-button hidden" type="button"></button>
-              </div>
             </div>
 
+            <!-- the left column: the field in its box, then the moves -->
+            <div id="main_col" class="column">
+            <div id="field_box" class="field-box">
+            <div id="field_room" class="field-room">
             <div id="field" class="region">
               <div id="bg" class="field-backdrop"><img src="assets/bg.png" alt=""><canvas id="fxBack" width="600" height="370"></canvas></div>
 
@@ -156,8 +172,6 @@
                 </div>
               </div>
 
-              <div id="round_label" class="round-badge"></div>
-              <div id="prompt_label" class="turn-prompt hidden"></div>
               <div id="left_margin" class="side-vignette"></div>
               <div id="right_margin" class="side-vignette"></div>
 
@@ -174,37 +188,69 @@
               <div id="foepkm_mini_4" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
               <div id="foepkm_mini_5" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>
             </div>
+            </div>
 
+            <!-- the states of the field, under it: field-wide (weather, terrain), own side, the other side's
+                 (#cond_panel; ui/presenter.py ``cond``: what the seat is told, counts only where it can know them).  A
+                 group that has nothing is not on show, and the strip neither where none has (battle.js _sync_cond);
+                 on a phone on its side it lies over the top left of the field, where the round badge used to -->
+            <div id="cond_panel" class="cond-panel">
+              <span class="cond-group"><span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div></span>
+              <span class="cond-group"><span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div></span>
+              <span class="cond-group"><span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div></span>
+            </div>
+            </div>
+
+            <!-- the moves, each a card with its name and, under it, the move's type and category (ui/presenter.py
+                 ``moves``: ``info``, kept as data-* of the second line by battle.js, drawn by client.css) and its
+                 PP (the second line of the button's text, web/battle.js apply); over them the title of the section
+                 and, at its right, the two powers a move can be given (#mega, #z_move): small switches, on show
+                 only where the one on the field can take them.  The marks are the assets' (powers/mega/,
+                 powers/z/, powers/mega.png and z.png), else the name (battle.js _power_stone, _power_mark).
+                 Grey where they cannot be used now, gold (.on) while one is pressed. -->
             <div id="controls" class="region">
+              <div class="panel-head">
+                <span class="ph-title" data-label="moves"></span>
+                <span id="powers_box" class="ph-tools">
+                  <button id="mega" class="power" type="button" aria-pressed="false"></button>
+                  <button id="z_move" class="power" type="button" aria-pressed="false"></button>
+                </span>
+              </div>
               <button id="move_0" class="move"></button>
               <button id="move_1" class="move"></button>
               <button id="move_2" class="move"></button>
               <button id="move_3" class="move"></button>
-              <!-- Mega and Z-Move (battle.js _press_power): two upright buttons in a column at the left of the moves, one
-                   to a row, with the mark of the power in each and no word: grey where they cannot be used, blue where
-                   they can, gold (.on) while one is pressed; battle.js writes the mark -- the picture of the stone the
-                   Pokémon on the field holds where the assets carry one (powers/mega/, powers/z/, _power_stone), else
-                   the assets' powers/mega.png and z.png, or the name where the assets have no such file -- and the label -->
-              <button id="mega" class="power" type="button" aria-pressed="false"></button>
-              <button id="z_move" class="power" type="button" aria-pressed="false"></button>
-
-              <!-- the label at the left of the slots, in the column of the powers: a Poké Ball and no word (battle.js
-                   writes it); the slots are as wide as they were, from the moves' left edge -->
-              <span id="switch_label" class="slot-label" aria-hidden="true"></span>
-              <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-              <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-              <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-              <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-              <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
-              <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span></button>
             </div>
 
+            <!-- the team: the title of the row with the figure of a Poké Ball (#switch_label) and six cards
+                 (#pkm_switch_N: the icon; .txt, the name and the HP as the button's text; .bar, the HP bar; .tag,
+                 the status condition; .lock, the mark of the one on the field where it cannot be switched out,
+                 its hover text saying why) -->
+            <div id="team" class="region">
+              <div class="panel-head">
+                <span id="switch_label" class="slot-label" aria-hidden="true"></span><span class="ph-title" data-label="team"></span>
+              </div>
+              <button id="pkm_switch_0" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+              <button id="pkm_switch_1" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+              <button id="pkm_switch_2" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+              <button id="pkm_switch_3" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+              <button id="pkm_switch_4" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+              <button id="pkm_switch_5" class="slot"><span class="icon"><img alt=""></span><span class="txt"></span><span class="bar"><i></i></span><span class="tag"></span><span class="lock"></span></button>
+            </div>
+            </div>
+
+            <!-- the right column: the battle log (#log: every line the seat was told, by rounds); on a phone the last
+                 lines of it (#live_log) stand under the field, and the whole log is a sheet over the page (battle.js
+                 log_open) -->
             <div id="side" class="region">
-              <div id="log" class="battle-log"><div id="log_view" class="log-view" aria-label="Battle log"></div></div>
-              <div id="cond_panel" class="cond-panel">
-                <span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div>
-                <span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div>
-                <span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div>
+              <div id="live_log" class="live-log">
+                <div class="ll-head"><span class="ph-title" data-label="log"></span><span class="ll-round"></span><button id="live_open" class="ll-more" type="button" data-label="all"></button></div>
+                <div class="ll-lines"></div>
+              </div>
+              <div id="log" class="battle-log">
+                <div class="log-head"><span class="ph-title" data-label="log"></span><span class="log-round"></span><button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭"></button></div>
+                <div id="log_view" class="log-view" aria-label="Battle log"></div>
+                <button id="log_new" class="log-new hidden" type="button"></button>
               </div>
             </div>
           </div>
