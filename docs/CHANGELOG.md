@@ -8,6 +8,18 @@
 
 ## 2026-12-12
 
+### #111 — PokeShark in the lobby: no head over a game's page while a game is on; the submodule at the sixth list (PokeShark #5)
+
+**把游戏的第六份清单接进大厅（用户 2026-12-12 的六条：第 1 条是规则，在 PokeShark #4；第 2 到第 6 条是界面，在 PokeShark #5）。** 大厅自己只改一件事：一局里游戏那一页没有页头，多出来的 56 高归游戏（第 4 条：“PokeShark标题可以像PBE对战一样，进入游戏就不显示了，给游戏画面足够空间”）。其余四条在游戏自己的页面里（只涉及自己牌的应答在手牌里答、应答盘各栏平齐、答案是角色时点角色卡、空装备栏的灰字），桌面和网页都变了，本仓库的代码不改。
+
+- **子模块** `games/pokeshark`：`fbf3ace` → `d8c569c`（PokeShark #5 分支的头，摞在 #4、#3 上面）。合并的次序：先合 PokeShark #3、#4、#5，再把这里的指针改到那边合并出来的提交，后合这里；本 PR 的分支摞在 #106 的分支上，#106 先合。
+- **一局里没有页头**（桌面 `ui/games.py`、`ui/lobby.py`；网页 `web/lobby.js`、`web/lobby.css`）：`Game` 多一项 `playing(opened)`，页面建好以后交出它的一个 Qt 信号（`None` 是游戏的这个版本不说）。大厅建那一页时接上它（`LobbyWindow._hear_playing`）；牌桌在那一页上的时候页头藏起来，同“我的对战”那一页；说过的话记着（`_game_on`），人去了别的页再回来照旧没有页头，大厅自己的页各有各的页头。网页上大厅挂载游戏时把 `playing` 交给它（`open_game`），根元素上标 `data-playing`，`lobby.css` 由此不画页头。游戏的地方：1440×900 里 1136×716 → 1136×772，1366×768 里 1062×584 → 1062×640（`tests/test_game_pokeshark.py` 量桌面；无头 Chromium 里量大厅的网页，也是这两个数）；手机上 390×844、360×640 里页头那一行（35 高）同样归它。
+- **跟着改的测试**（多 3 个）：`tests/test_ui_lobby.py` 的 `GamePageTests` 多 2 个（一个会说话的假游戏：说牌桌在它的页上，页头没有了、说牌桌走了又有了，人不在那一页时说过的话留着；不说话的游戏大厅照旧）；`tests/test_game_pokeshark.py` 多 1 个（开了一局：那一页没有页头，游戏拿了整块高度——1440×900 里 1136×772，1366×768 里 1062×640，不出滚动条；人去大厅再回来照旧；游戏的“离开”以后页头回来）；`tests/test_web_client_js.py` 不多用例，钉着页面文件的那一条多了五句（挂载时交给游戏的 `playing`、`game_on`、两处 `data-playing`、样式表的那一条）。
+- **怎样确认**（阶段门禁，2026-12-12，跑在 #106 的分支加这一版的树上；子模块在 PokeShark #5 的头上）：读大厅和游戏的四个模块 `tests.test_game_pokeshark tests.test_ui_lobby tests.test_web_client_js tests.test_web_server`，Ran 244 tests in 149.417s，OK；本仓库的整套，Ran 1856 tests in 1008.214s，OK (skipped=10)。真页面在无头的浏览器里看的是大厅的网页（1440×900、1366×768、1024×640、390×844、360×640、844×390），各从大厅点开那一行、开一局，再把这一轮的六个模型交给页面：一局里没有页头；没有横向滚动条，没有哪两块盒子互相压着，手机上手要点的都不小于 40×40。桌面的大厅离屏画了 1440×900 和 1366×768（开局页、一局里、一局进行着时人回到大厅）。图在那一轮的证据目录里，不在仓库里。
+- **顺带改正的一处**：[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节说游戏那一页同桌面“有意不一样的三处”，#106 加上第四处的时候没有改这个数，这里是“四处”。
+- **没有做的**：没有在 Windows 上、真的屏幕和手机上看过。1024×640 的大厅网页上，一局开始以后游戏的页还停在点“开始对局”时滚到的位置（游戏待修清单第 37 条，等用户定在哪一边改）。
+- **文档**：[`CLAUDE.md`](../CLAUDE.md)（大厅那一段）、[`LOBBY.md`](LOBBY.md)（第 1 节的主区域、第 9 节）、[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节、[`plans/POKESHARK.md`](plans/POKESHARK.md) 第 7 节第 24 条。
+
 ### #106 — PokeShark in the lobby: the theme's art, the sprites of the wild kingdom, the interface redesigned after the user's review; the lobby's gate no longer crashes (PokeShark #3)
 
 **把 PokeShark 从 2026-12-10 夜里到 12-12 的改动接进大厅：主题的图位、野之国度的五十个武将、牌面、战报和应答盘、按用户的评审意见做的界面整体改版（都在它自己的仓库里，PokeShark #3）。** 大厅自己的界面没有变。本仓库改的是子模块的指针、一条给主题的图的路由、把精灵图的目录交给游戏的页面，和跟着改的两个测试文件。游戏那一侧的每一条在它自己的 `docs/CHANGELOG.md` 的 #3 下面。
