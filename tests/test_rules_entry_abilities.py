@@ -39,7 +39,8 @@ CASES = tuple((name.lower().replace(' ', '-'), name, 'Pressure', {}) for name in
     ('download-physical', 'Download', 'Intimidate', {'cache': (20, 40)}),
     ('download-special', 'Download', 'Intimidate', {'cache': (40, 20)}),
     ('download-after-intimidate', 'Download', 'Intimidate', {'cache': (40, 20), 'reverse': True}),
-    ('illusion-before-hazards', 'Illusion', 'Pressure', {'hazards': True}),
+    ('illusion-without-hazards', 'Illusion', 'Pressure', {'illusion_switch': True}),
+    ('illusion-before-hazards', 'Illusion', 'Pressure', {'illusion_switch': True, 'hazards': True}),
 )
 
 
@@ -61,10 +62,10 @@ def record(ability, foe_ability, setup):
         foe.Def, foe.SpD = setup['cache']
     error = None
     try:
-        if setup.get('hazards'):
-            bench = next(pkm for pkm in seats[0].pkms if pkm is not user)
-            bench.name = 'Crobat'
-            env.get_sidecond(user)['stealthrock'] = 1
+        if setup.get('illusion_switch'):
+            seats[0].get_last_alive().name = 'Crobat'
+            if setup.get('hazards'):
+                env.get_sidecond(user)['stealthrock'] = 1
             mon.switch(log, user, env, seats, foe=foe)
         else:
             order = seats[::-1] if setup.get('reverse') else seats
