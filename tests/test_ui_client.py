@@ -709,6 +709,7 @@ class CardTests(unittest.TestCase):
         ui.update(state, Signal.Move)
         self.assertEqual([(m.text(), m._info, m.look()) for m in ui.moves], [('', None, 'idle')] * 4)
         self.assertEqual(self._pixel(ui.moves[0], 2, 40).name(), QColor(ui_styles.C_LINE).name())
+        self.assertEqual(self._pixel(ui.moves[0], ui.moves[0].width() - 12, 8).name(), QColor(ui_styles.C_PANEL).name())   # no tint either
 
     def test_a_move_card_names_its_type_in_its_colour_and_takes_more_of_it_where_it_is_chosen(self):
         """The user's trial of the window (2026-12-12): four cards on one ground could not be told apart.  Under the
@@ -730,7 +731,8 @@ class CardTests(unittest.TestCase):
             fm_small, fm_big = QFontMetrics(small), QFontMetrics(big)
             top = (card.height() - (fm_big.height() + 3 + fm_small.height())) / 2
             line, left = top + fm_big.height() + 3, card.STRIP + card.RADIUS - 2
-            self.assertLessEqual(min(xs), left + 1, name)                        # the first thing on the second line
+            # the first thing on the second line, where the pen is put (a font may start its first glyph a pixel or two to the right)
+            self.assertTrue(left <= min(xs) <= left + 3, (name, min(xs), left))
             self.assertLess(max(xs), left + fm_small.horizontalAdvance(info.partition(' · ')[0] + ' · '), name)
             self.assertGreaterEqual(min(ys), line, name)                          # and on that line alone
             self.assertLess(max(ys), line + fm_small.height(), name)
@@ -747,13 +749,8 @@ class CardTests(unittest.TestCase):
         self.assertEqual(tuple(self._pixel(card, 1, card.height() // 2).getRgb()[:3]), tuple(int(v) for v in colour.split(',')))
         _, changed = self._in_the_ink(card)
         self.assertGreater(len(changed), 100)
-        self.assertEqual(min(x for x, _ in changed), 15)                         # inside the frame: three to the right
-        # a blank card (a switch is asked for; the other side has fainted): no strip of a type, nothing of a move
-        state = _state()
-        state['foe_team']['pkms'][0]['alive'] = False
-        ui.update(state, Signal.Move)
-        self.assertEqual([(m.text(), m._info, m.look()) for m in ui.moves], [('', None, 'idle')] * 4)
-        self.assertEqual(self._pixel(ui.moves[0], 2, 40).name(), QColor(ui_styles.C_LINE).name())
+        first = min(x for x, _ in changed)
+        self.assertTrue(15 <= first <= 18, first)                     # inside the frame: three to the right of the others
 
     def test_a_team_card_has_its_icon_its_name_and_hp_its_hp_bar_its_status_and_says_which_one_is_on_the_field(self):
         from tests.test_ui_status import _pkm
