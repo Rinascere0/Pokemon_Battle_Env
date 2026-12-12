@@ -12,6 +12,7 @@ function for function by ``tests/test_web_client_js.py``; the cases of that chec
 ``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
 """
 import html
+import math
 
 from engine.project import LEFT
 from lib.const import WeatherNames, upper_stat
@@ -87,6 +88,25 @@ def hp_rgb(hp):
     if hp > 0:
         return HP_RED
     return HP_FAINT
+
+
+# A move's card says its type twice more than by the strip of the type's colour at its left edge (the user's trial
+# of the window, 2026-12-12: four cards on one ground could not be told apart): its ground takes a little of the
+# type's colour (``TYPE_TINT``, a share of it over the card's own), and where the card is wide enough to name the
+# type, the name is written in the type's colour taken towards white (``type_ink``).  The desktop's MoveCard
+# (ui/battle_widgets.py) and the page's style sheet (client.css .move.typed, .m-sub) take both from here; the
+# page's sum of the second is web/format.js ``typeInk`` (tests/test_web_client_js.py keeps the two alike).
+TYPE_TINT = 0.10
+TYPE_INK_LIGHT = 0.38
+
+
+def type_ink(rgb):
+    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, lib/const.py Color)
+    taken ``TYPE_INK_LIGHT`` of the way to white, that it reads on the card's dark ground.  A channel is rounded
+    half up, as web/format.js ``typeInk`` rounds it (JavaScript's ``Math.round``; Python's ``round`` takes an
+    exact half to the even neighbour -- a channel of 80 or 180 is one)."""
+    channels = [float(v) for v in rgb.split(',')]
+    return ','.join(str(int(math.floor(c + (255 - c) * TYPE_INK_LIGHT + 0.5))) for c in channels)
 
 
 # ---------------------------------------------------------------------------

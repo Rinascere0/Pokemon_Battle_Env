@@ -92,21 +92,24 @@
 
         <!-- The battle window: one element per widget of Client_UI.init_ui.  Three layouts share it (app.js fit()
              says which in <html data-layout>, client.css lays it out): a desk's (the window fills its page: a
-             toolbar over the field's column -- the field, the states of the field, the moves -- and the battle log
-             at the right, and the team in a row as wide as the window under both), a phone on its side (one screen: the field and the last lines of the log
-             at the left, the moves and the team at the right, no page of the lobby but the toolbar) and a phone
-             held upright (one column: the field, the states, the last lines of the log, the moves, the team; the
-             whole log is a sheet over it).  The field is the same 600 x 370 canvas of widgets in the desk's and the
-             side layouts (placed as main/client_ui.py places them, in #field), scaled as one picture to the room
-             it has; upright, its widgets are blocks of their own.  The words of the section titles (data-label)
-             are the window's (ui/format.py LABELS, /api/config): battle.js writes them, as the desktop's do.
-             Several windows may be on at once, each in a tab of its own in the strip of the tabs (#battle_tabs,
-             on show from the second on: on a desk it stands in the header, on its line; on a phone over that
-             page): this element is the first window's, and each next one is built in a copy of it with the same
-             ids, of which only the window on show is on show.  On a desk the team is a row as wide as the window
-             under the field's column and the log (the client's window has it so, and the design's PC picture: six
-             cards across the bottom, each as wide as the client's cards or wider, that no name is elided where
-             the client's is whole); on a phone the team is in the column it shares with the moves. -->
+             toolbar over the field -- in a column as wide as the field is -- the states of the field and the moves,
+             and the battle log at the right, and the team in a row as wide as the window under both), a phone on its
+             side (one screen in four: the field at the top left with the team under it, the last lines of the log
+             at the top right with the moves under them; no page of the lobby but the toolbar) and a phone held
+             upright (one column: the field, the states, the last lines of the log as tall as the room left under
+             the team, the moves, the team; the whole log is a sheet over it).  The field is the same 600 x 370
+             canvas of widgets in the desk's and the side layouts (placed as main/client_ui.py places them, in
+             #field), scaled as one picture to the room it has -- on a desk the room is then as large as the field
+             (battle.js _fit_field); upright, its widgets are blocks of their own.  The words of the section titles
+             (data-label) are the window's (ui/format.py LABELS, /api/config): battle.js writes them, as the
+             desktop's do.  Several windows may be on at once, each in a tab of its own in the strip of the tabs
+             (#battle_tabs, on show from the second on: on a desk it stands in the header, on its line; on a phone
+             over that page): this element is the first window's, and each next one is built in a copy of it with
+             the same ids, of which only the window on show is on show.  On a desk the team is a row as wide as the
+             window under the field's column and the log (the client's window has it so, and the design's PC
+             picture: six cards across the bottom, each as wide as the client's cards or wider, that no name is
+             elided where the client's is whole); on a phone held upright the team is in the column it shares with
+             the moves, on its side it is three cards over three under the field. -->
         <div id="stage" class="hidden">
           <div id="battle_tabs" class="battle-tabs hidden" role="tablist"></div>
           <div id="battle_host">
@@ -240,15 +243,17 @@
             </div>
 
             <!-- the right column: the battle log (#log: every line the seat was told, by rounds); on a phone the last
-                 lines of it (#live_log) stand under the field, and the whole log is a sheet over the page (battle.js
-                 log_open) -->
+                 lines of it (#live_log) are the log one reads while the battle goes on -- under the field where it
+                 is held upright, at the right over the moves where it is on its side -- and the whole log is a
+                 sheet over the page (battle.js log_open), shut by its button that says so, by a drag of its head
+                 (the grip on it) or by a press outside it -->
             <div id="side" class="region">
               <div id="live_log" class="live-log">
                 <div class="ll-head"><span class="ph-title" data-label="log"></span><span class="ll-round"></span><button id="live_open" class="ll-more" type="button" data-label="all"></button></div>
                 <div class="ll-lines"></div>
               </div>
               <div id="log" class="battle-log">
-                <div class="log-head"><span class="ph-title" data-label="log"></span><span class="log-round"></span><button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭"></button></div>
+                <div class="log-head"><span class="log-grip" aria-hidden="true"></span><span class="ph-title" data-label="log"></span><span class="log-round"></span><button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭"><span class="log-shut-word" data-label="close"></span></button></div>
                 <div id="log_view" class="log-view" aria-label="Battle log"></div>
                 <button id="log_new" class="log-new hidden" type="button"></button>
               </div>

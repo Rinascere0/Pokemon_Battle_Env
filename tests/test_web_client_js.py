@@ -306,15 +306,42 @@ class PageFilesTests(unittest.TestCase):
         self.assertGreaterEqual(css.count('[data-layout="tall"]'), 60)
         self.assertGreaterEqual(css.count('[data-layout="wide"]'), 30)
         # the field is the client's canvas, scaled as one picture where the widgets keep the client's places
-        # (battle.js _fit_field writes --s: the room's width and height say how, 1.3 at the most)
+        # (battle.js _fit_field writes --s: the width the field's column may take --field-share and the height left
+        # over the toolbar, the moves and the team say how, 1.6 at the most).  Then it writes --fw, the width of the
+        # field, and sets .fitted: the field's column is as wide as the field and its room as large as the field, so
+        # that the dark of the room is not seen beside or under the picture (the user's trial of 2026-12-12 saw it in
+        # two bands on a wide screen); the width that is left goes to the log, 560 at the most, and where more than
+        # that is left the window stands in the middle of its page.  The states of the field stand under the room on a
+        # desk and take of its height (--states-take-room); on a phone they lie over the field.  A phone's field is
+        # not scaled: nothing is fitted there
         field = re.search(r'\n#field \{(.*?)\}', css, re.S).group(1)
         self.assertRegex(field, r'display: block;')
         self.assertRegex(field, r'width: 600px; height: 382px;')
         self.assertRegex(field, r'transform: scale\(var\(--s, 1\)\);')
         self.assertRegex(field, r'left: calc\(\(100% - 600px \* var\(--s, 1\)\) / 2\);')
         battle = _read('battle.js')
-        self.assertIn('s = h > 0 ? Math.min(w / 600, h / 370, 1.3) : 1;', battle)
-        self.assertIn("this.field_box.style.setProperty('--s', String(s));", battle)
+        fit = re.search(r'ClientUI\.prototype\._fit_field = function \(\) \{(.*?)\n  \};', battle, re.S).group(1)
+        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;',
+                     "box.style.setProperty('--s', String(s));",
+                     'cs = root.getComputedStyle(box);',
+                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),\n"
+                     "                            whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);",
+                     'h = box.clientHeight;',
+                     "if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {",
+                     'h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);',
+                     "this.root.style.setProperty('--fw', (Math.floor(600 * s * 10) / 10) + 'px');",
+                     "this.root.classList.add('fitted');",
+                     "this.root.classList.remove('fitted');"):
+            self.assertIn(wire, fit, wire)
+        self.assertRegex(fit, r"if \(this\.compact\) \{\n      s = 1;\n      this\.root\.classList\.remove\('fitted'\);\n    \} else \{")
+        for rule in ('--field-share: 0.65; --log-min: 300px;',
+                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }',
+                     '[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {\n'
+                     '  flex: none; align-self: center;\n'
+                     '  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));\n'
+                     '}',
+                     '[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }'):
+            self.assertIn(rule, css, rule)
         self.assertIn('this.compact = this.layout === \'tall\';', battle)
         self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
 
@@ -330,12 +357,28 @@ class PageFilesTests(unittest.TestCase):
         # a move card's two lines and what is kept of the view model on the second
         self.assertIn("this._set_move_text(button, move.text, move.info);", battle)
         self.assertIn("sub.setAttribute('data-info', info);", battle)
-        self.assertIn("sub.setAttribute('data-short', info.split(' \\u00b7 ').pop());", battle)
-        self.assertIn("sub.removeAttribute('data-info');", battle)
-        for rule in (".m-sub[data-info]::before { content: attr(data-info) ' · '; }", ".m-sub[data-info]::after { content: ' PP'; }",
-                     "[data-layout=\"desktop\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
-                     "[data-layout=\"tall\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
-                     "[data-layout=\"wide\"] .m-sub[data-info]::before { content: attr(data-short) ' · '; }",
+        self.assertIn("sub.setAttribute('data-short', pair[pair.length - 1]);", battle)
+        for wire in ("pair = info.split(' \\u00b7 ');", "sub.setAttribute('data-type', pair[0]);",
+                     "sub.setAttribute('data-cat', pair.length > 1 ? pair[1] : '');", "sub.removeAttribute('data-info');",
+                     "sub.removeAttribute('data-type');", "sub.removeAttribute('data-cat');"):
+            self.assertIn(wire, battle, wire)
+        # the second line is a row: the type and the category that the style sheet puts before the PP (the text of the
+        # button, in .m-pp) from data-type and data-cat, placed by order; after it the word PP
+        for rule in (".m-sub[data-type]::before { content: attr(data-type) ' · '; order: 1; color: rgb(var(--rgb-ink)); font-weight: 600; }",
+                     ".m-sub[data-cat]::after { content: attr(data-cat) ' · '; order: 2; }",
+                     ".m-pp { order: 3; }\n.m-pp::after { content: ' PP'; }",
+                     '.m-sub::before, .m-sub::after, .m-pp { flex: none; }',
+                     # a desk whose column is narrow (1024 wide and the like): the category and the PP, without the type
+                     # (the strip and the ground of the card are its colour) and without the word PP
+                     '@container (max-width: 640px) {',
+                     '[data-layout="desktop"] .m-sub[data-type]::before { content: none; }\n'
+                     '  [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) \' · \'; }\n'
+                     '  [data-layout="desktop"] .m-pp::after { content: none; }',
+                     # a phone's card, two to a row: the category and the PP (the type is the colour of the card)
+                     '[data-layout="tall"] .m-sub[data-type]::before { content: none; }',
+                     '[data-layout="wide"] .m-sub[data-type]::before { content: none; }',
+                     # a small phone on its side (640 x 360 and the like): the PP alone
+                     '[data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }',
                      '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only
             self.assertIn(rule, css, rule)
         # a team card: the icon and its text, then the bar, the tag and the lock
@@ -369,6 +412,86 @@ class PageFilesTests(unittest.TestCase):
         tokens = re.search(r'ClientUI\.prototype\._set_tokens_label = function \(label, tokens, empty_html, snug\) \{(.*?)\n  \};', battle, re.S).group(1)
         self.assertIn("text = F.tokensHtml(tokens);\n    }", tokens)
         self.assertNotIn('label.clientWidth - 6', tokens)
+
+    def test_a_move_card_takes_a_little_of_its_type_s_colour_and_names_its_type_in_it(self):
+        """The user's trial of the window (2026-12-12): four cards on one ground could not be told apart.  A card's
+        ground takes a share of its type's colour -- ``ui/format.py`` ``TYPE_TINT``, as the client's MoveCard paints
+        it: half of it where the card cannot be clicked, 1.6 of it where it is the one chosen -- and where the card is
+        wide enough its type is named in that colour taken towards white (``type_ink``).  The page's sum of the
+        second is web/format.js ``typeInk``: the same as the window's for every value a channel takes (an exact half
+        is rounded up on both)."""
+        from lib.const import Color
+        from ui.format import TYPE_TINT, type_ink
+        css, battle = _read('client.css'), _read('battle.js')
+        plain, disabled, chosen = (re.search(r'\n\.move\.typed \{(.*?)\}', css, re.S).group(1),
+                                   re.search(r'\n\.move\.typed:disabled \{(.*?)\}', css, re.S).group(1),
+                                   re.search(r'\n\.move\.chosen \{(.*?)\}', css, re.S).group(1))
+        for body, times in ((plain, 1), (disabled, 0.5), (chosen, 1.6)):
+            self.assertIn('background-image: linear-gradient(rgba(var(--rgb), %.2f), rgba(var(--rgb), %.2f));' % ((TYPE_TINT * times,) * 2), body)
+        self.assertIn("button.style.setProperty('--rgb-ink', F.typeInk(rgb));", battle)
+        self.assertIn('.m-sub[data-type]::before { content: attr(data-type) \' · \'; order: 1; color: rgb(var(--rgb-ink)); font-weight: 600; }', css)
+        self.assertIn('.move.typed:disabled .m-sub::before { color: rgba(var(--rgb-ink), 0.6); }', css)
+        if _node() is None:
+            self.skipTest('node is not on the PATH')
+        cases = list(dict(Color).values())                             # the engine's type colours
+        cases += ['%d,0,0' % v for v in range(256)] + ['0,%d,0' % v for v in range(256)] + ['0,0,%d' % v for v in range(256)]
+        cases += ['80,180,30', '230,130,25', '255,255,255', '0,0,0', '254,156,84']
+        got = _run({'cases': cases}, "process.stdout.write(JSON.stringify([INPUT.cases.map(F.typeInk), F.TYPE_TINT]));")
+        self.assertEqual(got[1], TYPE_TINT)
+        self.assertEqual(got[0], [type_ink(case) for case in cases])
+        self.assertEqual(type_ink('80,0,0'), '147,97,97')              # 80 taken 38 % of the way to 255 is 146.5
+
+    def test_a_move_card_s_text_is_the_view_model_s_and_the_rest_is_kept_beside_it(self):
+        """A move card is four pieces -- its name, the second line (``.m-sub``), the line break between them and the
+        PP (``.m-pp``, within the second line) -- that the text of the button is what the view model says
+        (``'Flamethrower\\n16/16'``), as the client's is: the type and the category that the style sheet puts before the
+        PP come from ``data-type`` and ``data-cat`` and are in no text.  ``_set_move_text`` and the making of the
+        pieces are cut out of ``web/battle.js`` and run on a make-believe page."""
+        battle = _read('battle.js')
+        self.assertIn("pp.className = 'm-pp';", battle)
+        self.assertIn("sub.appendChild(pp);", battle)
+        made = re.search(r"this\.moves\[i\]\._move_parts = \[name, sub, root\.document\.createTextNode\(''\), pp\];", battle)
+        self.assertIsNotNone(made)
+        self.assertRegex(battle, r"this\.moves\[i\]\._move_parts = \[name, sub, root\.document\.createTextNode\(''\), pp\];[^\n]*\n"
+                                 r"        this\.moves\[i\]\.appendChild\(this\.moves\[i\]\._move_parts\[2\]\);\n"
+                                 r"        this\.moves\[i\]\.appendChild\(sub\);")
+        if _node() is None:
+            self.skipTest('node is not on the PATH')
+        cut = re.search(r'  ClientUI\.prototype\._set_move_text = function \([^)]*\) \{.*?\n  \};', battle, re.S).group(0)
+        got = _run({}, r"""
+var ClientUI = function () {};
+function element() { var attrs = {}; return {textContent: '', attrs: attrs, children: [],
+  setAttribute: function (k, v) { attrs[k] = String(v); }, getAttribute: function (k) { return attrs[k] === undefined ? null : attrs[k]; },
+  removeAttribute: function (k) { delete attrs[k]; }}; }
+""" + cut + r"""
+var ui = new ClientUI(), out = [];
+function make() { var name = element(), sub = element(), br = {nodeValue: 'old'}, pp = element();
+  sub.children.push(pp); return {_move_parts: [name, sub, br, pp], textContent: 'set at once'}; }
+function text(b) { return b._move_parts[0].textContent + b._move_parts[2].nodeValue + b._move_parts[3].textContent; }
+function kept(b) { var copy = {}, k; for (k in b._move_parts[1].attrs) copy[k] = b._move_parts[1].attrs[k]; return copy; }   // as they are now
+var b = make(); ui._set_move_text(b, 'Flamethrower\n16/16', 'Fire · Special · 16/16');
+out.push([text(b), b._move_parts[0].textContent, b._move_parts[3].textContent, kept(b)]);
+ui._set_move_text(b, 'Fire Blast\n3/5', 'Fire · Special · 3/5'); out.push([text(b), b._move_parts[3].textContent]);
+ui._set_move_text(b, 'Struggle\n--', 'Normal · Physical · --'); out.push([text(b), kept(b)]);
+ui._set_move_text(b, 'Hex\n16/16', 'Ghost'); out.push([text(b), kept(b)]);                 // no category said
+ui._set_move_text(b, 'Thunderbolt\n24/24', null); out.push([text(b), kept(b)]);            // a window told nothing of it
+ui._set_move_text(b, '', null); out.push([text(b), b._move_parts[2].nodeValue, kept(b)]);  // a blank card
+ui._set_move_text(b, 'Earthquake\n16/16', 'Ground · Physical · 16/16'); out.push([text(b)]);
+var bare = {textContent: 'as it was', setAttribute: function () {}};
+ui._set_move_text(bare, 'U-turn\n32/32', 'Bug · Physical');
+out.push([bare.textContent]);                                                            // a button without its pieces: its text as it is
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, [
+            ['Flamethrower\n16/16', 'Flamethrower', '16/16', {'data-info': 'Fire · Special · 16/16', 'data-short': '16/16', 'data-type': 'Fire', 'data-cat': 'Special'}],
+            ['Fire Blast\n3/5', '3/5'],
+            ['Struggle\n--', {'data-info': 'Normal · Physical · --', 'data-short': '--', 'data-type': 'Normal', 'data-cat': 'Physical'}],
+            ['Hex\n16/16', {'data-info': 'Ghost', 'data-short': 'Ghost', 'data-type': 'Ghost', 'data-cat': ''}],
+            ['Thunderbolt\n24/24', {}],
+            ['', '', {}],
+            ['Earthquake\n16/16'],
+            ['U-turn\n32/32'],
+        ])
 
     def test_the_games_of_the_lobby_are_a_row_and_a_page_made_from_what_the_server_says(self):
         """A game the lobby lists besides the battle (ui/games.py: PokeShark) has a row of the navigation after
@@ -528,11 +651,13 @@ class PageFilesTests(unittest.TestCase):
         wide as the window under the field's column and the log -- the client's window has it so, and the design's
         PC picture: six cards across the bottom, each as wide as the client's cards (176) or wider, where six in
         the field's column were 128 wide at 1400 and names were elided further than the client's (the dumps of
-        stage E: ``/switch/N/text``, 4,062 records of 4,633).  On a phone on its side the moves stand beside the
-        upper half of the field and the team beside its lower half, both in the right column; held upright, the
-        team comes after the moves in the one column.  Upright, the toolbar is never squeezed by a window taller
-        than the screen (it shrank to its least height, 36, and its second line stood over the field: 360 x 600),
-        and under 350 wide the mode is not said (the buttons stood 10 over the edge of a 320)."""
+        stage E: ``/switch/N/text``, 4,062 records of 4,633).  On a phone on its side the field is at the left over the
+        team (three cards over three) and the log's last lines at the right over the moves (the user's trial of
+        2026-12-12); held upright, the team comes after the moves in the one column, and the log's last lines take
+        what is left of the screen under it (``test_the_whole_log_has_its_way_out_on_a_phone``).  Upright, the toolbar is
+        never squeezed by a window taller than the screen (it shrank to its least height, 36, and its second line
+        stood over the field: 360 x 600), and under 350 wide the mode is not said (the buttons stood 10 over the edge
+        of a 320)."""
         css, html = _read('client.css'), _read('index.html')
         window = html[html.index('<div id="window" class="client-root">'):html.index('</main>')]
         moves = window[window.index('<div id="controls" class="region">'):window.index('<div id="team" class="region">')]
@@ -546,10 +671,21 @@ class PageFilesTests(unittest.TestCase):
                       '#team { grid-column: 1 / 3; grid-row: 4; min-width: 0; }\n'
                       '#log { grid-column: 2; grid-row: 2 / 4; min-height: 0; }', css)
         self.assertIn('#controls, #team {\n  display: grid;\n  grid-template-columns: repeat(12, minmax(0, 1fr));', css)
-        # a phone on its side
-        self.assertIn('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n'
-                      '  grid-column: 2; align-self: stretch;\n', css)
-        self.assertIn('[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }', css)
+        # a phone on its side (the user's trial of 2026-12-12: the log to read at the top right, the moves for the
+        # thumb at the bottom right, the team at the bottom left): the field over the team -- three cards over three,
+        # with no title over them -- in the first column, the log's last lines over the moves in the second.  The
+        # cards are as high as the style sheet says and no higher (a card squeezed to half its height cut its second
+        # line off: 800 x 360), so that the rows are known without measuring
+        self.assertIn('[data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }\n'
+                      '[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }\n'
+                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }\n'
+                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }', css)
+        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0;', css)
+        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0;', css)
+        self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
+        for gone in ('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n  grid-column: 2; align-self: stretch;',
+                     '[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }'):
+            self.assertNotIn(gone, css)                    # it was: the moves beside the upper half of the field, the team beside its lower half
         # a phone held upright: after the moves, in the one column; the cards three of two (it was the query of the
         # column's width that made them so while they were in #controls)
         self.assertIn('[data-layout="tall"] #controls { order: 4; flex: none; }\n'
@@ -558,6 +694,125 @@ class PageFilesTests(unittest.TestCase):
         tall_bar = re.search(r'\[data-layout="tall"\] \.battle-bar \{[^}]*\}', css).group()
         self.assertIn('flex: none;', tall_bar)
         self.assertIn('@media (max-width: 350px) {\n  [data-layout="tall"] .bb-mode { display: none; }\n}', css)
+
+    def test_the_whole_log_has_its_way_out_on_a_phone(self):
+        """On a phone the whole log is a sheet (held upright: over the page from its bottom edge; on its side: a panel
+        from the left) opened from the last lines of the log.  The user's trial of 2026-12-12 could not find the way
+        out of it: its only ways were the figure of a cross, 14 px and grey, and a press on the shade.  Now the head
+        of the log says what it does -- a button with the window's word for closing (``ui/format.py`` ``LABELS``) and
+        the figure, as large as a finger -- and there is a grip on the head: the head is what a finger draws along
+        the way out to shut the log (battle.js ``_log_gesture``: ``LOG_DRAG`` px at the least, else it springs back;
+        the click of that finger is not taken for a press on the shade).  What it looks like is looked at in a
+        browser (the round's probe drew the log in headless Chromium at 360 x 800 and at 800 x 360)."""
+        from ui.format import LABELS
+        html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
+        self.assertRegex(html, r'<div class="log-head"><span class="log-grip" aria-hidden="true"></span>'
+                               r'<span class="ph-title" data-label="log"></span><span class="log-round"></span>'
+                               r'<button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭">'
+                               r'<span class="log-shut-word" data-label="close"></span></button></div>\s*'
+                               r'<div id="log_view" class="log-view" aria-label="Battle log"></div>')
+        self.assertEqual(LABELS['close'], '关闭')
+        for wire in ("open = this.byId('live_open');", "open.onclick = function () { self.log_open(true); };",
+                     "shut = this.byId('log_close');",
+                     "shut.insertAdjacentHTML('afterbegin', PBE.setup.icon('cross', 'currentColor', 14));",
+                     "shut.setAttribute('aria-label', this.labels.close || '');",
+                     "shut.onclick = function () { self.log_open(false); };",
+                     "this.byId('live_log').onclick = function () { self.log_open(true); };",
+                     "this._log_gesture();",
+                     'var LOG_DRAG = 72;',
+                     "if (self.root.classList.contains('log-open') && target === self.root) self.log_open(false);"):
+            self.assertIn(wire, battle, wire)
+        # the finger that let go of the log: its click lands on what is under the log, and is nobody's press
+        outside = re.search(r'this\._menu_outside = function \(event\) \{(.*?)\n    \};', battle, re.S).group(1)
+        self.assertIn("var target = event.target, inside, on_more;\n"
+                      "      if (self._log_swallow) {                        // the click of the finger that let go of the log (_log_gesture)\n"
+                      "        self._log_swallow = false;\n"
+                      "        return;\n"
+                      "      }", outside)
+        gesture = re.search(r'  ClientUI\.prototype\._log_gesture = function \(\) \{.*?\n  \};', battle, re.S).group(0)
+        for wire in ("var self = this, log = this.byId('log'), head = log && log.querySelector('.log-head'), drag = null;",
+                     "var far = drag.axis === 'y' ? event.clientY - drag.from : drag.from - event.clientX;",
+                     "shutIt = !!drag.held && drag.far >= LOG_DRAG;",
+                     "log.style.transition = '';\n      log.style.transform = '';",
+                     "self._log_swallow = true;",
+                     "if (!self.root.classList.contains('log-open') || event.button > 0",
+                     "|| (event.target.closest && event.target.closest('button'))) return;",
+                     "axis: self.compact ? 'y' : 'x', from: self.compact ? event.clientY : event.clientX,",
+                     "if (along(event) < 6) return;",
+                     "if (head.setPointerCapture) head.setPointerCapture(drag.id);",
+                     "log.style.transform = drag.axis === 'y' ? 'translateY(' + drag.far + 'px)' : 'translateX(' + (-drag.far) + 'px)';",
+                     "head.addEventListener('pointerup', letGo);",
+                     "head.addEventListener('pointercancel', letGo);"):
+            self.assertIn(wire, gesture, wire)
+        self.assertLess(gesture.index("head.addEventListener('pointermove'"), gesture.index("head.addEventListener('pointerup', letGo);"))
+        for rule in ('.log-close { display: none; margin-left: auto; }',              # a desk's log is always there
+                     '.log-grip { display: none; }',
+                     '[data-layout="tall"] .log-close, [data-layout="wide"] .log-close {\n'
+                     '  display: inline-flex; align-items: center; gap: 5px;\n'
+                     '  width: auto; height: 44px; padding: 0 10px 0 8px; margin: 0 -4px 0 auto;\n'
+                     '  color: var(--c-accent);',
+                     '[data-layout="tall"] .log-head, [data-layout="wide"] .log-head { height: 44px; padding-top: 6px; touch-action: none; }',
+                     '[data-layout="tall"] .log-grip { left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; }',
+                     '[data-layout="wide"] .log-grip { left: 5px; top: 50%; width: 4px; height: 36px; margin-top: -18px; }',
+                     '[data-layout="tall"] #window.log-open #log { transform: none; }',
+                     '[data-layout="wide"] #window.log-open #log { transform: none; }'):
+            self.assertIn(rule, css, rule)
+
+    def test_the_log_s_last_lines_on_a_phone_take_what_is_left_and_end_at_the_latest(self):
+        """The last lines of the log on a phone (``#live_log``: the way to the whole of it, and as many lines as it
+        has room for).  The user's trial of 2026-12-12 saw the screen dark under them on a phone held upright: since
+        then they take all that is left under the team, and the lines scroll within what the box has.  Thirty lines
+        are kept and shown, the latest at the end (battle.js ``_live_add``, ``_live_show``, cut out and run on a
+        make-believe page); what does not fit is scrolled to, not cut off."""
+        css, battle = _read('client.css'), _read('battle.js')
+        self.assertIn('.live-log { display: none; }', css)                              # a desk's: the whole log is there
+        self.assertIn('[data-layout="tall"] #live_log { order: 3; display: flex; flex: 1 1 auto; min-height: 66px; }', css)
+        self.assertIn('[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }', css)
+        live = re.search(r'\n\.live-log \{\n(.*?)\}', css, re.S).group(1)            # the block of a phone's; a desk's is the one line above
+        self.assertRegex(live, r'flex: none;\n  flex-direction: column; gap: 2px;\n  min-height: 0;')
+        for rule in ('.ll-head { flex: none;', '.ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto;'):
+            self.assertIn(rule, css, rule)
+        if _node() is None:
+            self.skipTest('node is not on the PATH')
+        cut = ''
+        for name in ('_live_add', '_live_show'):
+            found = re.search(r'  ClientUI\.prototype\.%s = function \([^)]*\) \{.*?\n  \};' % name, battle, re.S)
+            self.assertIsNotNone(found, name)
+            cut += found.group(0) + '\n'
+        got = _run({}, r"""
+var ClientUI = function () {};
+function element() { return {children: [], textContent: '',
+  appendChild: function (c) { this.children.push(c); },
+  get firstChild() { return this.children[0] || null; },
+  removeChild: function (c) { this.children.splice(this.children.indexOf(c), 1); }}; }
+var root = {document: {createElement: function () { return element(); }}};
+var ui = new ClientUI();
+ui.live_lines = element(); ui.live_lines.scrollTop = 0;
+Object.defineProperty(ui.live_lines, 'scrollHeight', {get: function () { return this.children.length * 20; }});
+ui.live_round = element(); ui.log_round = element(); ui._live = []; ui._live_round = 0;
+""" + cut + r"""
+var out = [];
+function state() { var c = ui.live_lines.children;
+  return [ui._live.length, c.length, ui.live_lines.scrollTop, c.length ? c[0].textContent : '', c.length ? c[c.length - 1].textContent : '']; }
+out.push(state());
+ui._live_add('[Status] not a line of the battle'); ui._live_add('Server: nor this'); ui._live_add(''); out.push(state());
+ui._live_add('line 1'); ui._live_add('line 2'); ui._live_add('line 3'); out.push(state());
+for (var i = 4; i <= 45; i++) ui._live_add('line ' + i);
+out.push(state());
+ui._live_round = 7; ui._live_add('line 46');
+out.push(state().concat([ui.live_round.textContent, ui.log_round.textContent]));
+ui._live_round = 0; ui._live_add('line 47');
+out.push(state().concat([ui.live_round.textContent, ui.log_round.textContent]));
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, [
+            [0, 0, 0, '', ''],
+            [0, 0, 0, '', ''],                                     # what is not a line of the battle is kept out
+            [3, 3, 60, 'line 1', 'line 3'],
+            [30, 30, 600, 'line 16', 'line 45'],                   # thirty are kept and shown, the latest at the end
+            [30, 30, 600, 'line 17', 'line 46', '· Round 7', '· Round 7'],
+            [30, 30, 600, 'line 18', 'line 47', '', ''],
+        ])
 
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')

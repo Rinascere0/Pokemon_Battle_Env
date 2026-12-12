@@ -24,6 +24,7 @@
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
   var SIGNAL = {Wait: 0, Move: 1, Switch: 2, End: 3, Switch_in_turn: 4};   // lib.const.Signal
   var ACTION = {Common: 0, Mega: 1, Z_Move: 2, Switch: 3, Pass: 4};       // lib.const.ActionType
+  var LOG_DRAG = 72;                 // how far (px) the whole log must be drawn along the way out to be shut (_log_gesture)
   PBE.const = {Signal: SIGNAL, ActionType: ACTION};
 
   function byId(id) {
@@ -549,7 +550,7 @@
   // ---- building the window: init_ui() ---------------------------------------------------
 
   ClientUI.prototype.init_ui = function () {
-    var self = this, i, open, shut, name, sub;
+    var self = this, i, open, shut, name, sub, pp;
     this.root = this.el || byId('window');
     root.document.title = 'Pokémon Battle Env';   // a window being built is the one on show (app.js show_window sets it again)
     // the lobby shows the window's page when it is told that the window is up (app.js: lobby.gone())
@@ -572,6 +573,10 @@
     this.battle_more.onclick = function () { self.menu_toggle(); };
     this._menu_outside = function (event) {           // a press anywhere else shuts the menu, and the log's shade the log
       var target = event.target, inside, on_more;
+      if (self._log_swallow) {                        // the click of the finger that let go of the log (_log_gesture)
+        self._log_swallow = false;
+        return;
+      }
       if (self.root.classList.contains('log-open') && target === self.root) self.log_open(false);
       if (!self.menu_is_open) return;
       inside = self.battle_menu.contains ? self.battle_menu.contains(target) : true;
@@ -620,11 +625,15 @@
     this.log_round = this.root.querySelector('.log-round');
     open = this.byId('live_open');
     open.onclick = function () { self.log_open(true); };
+    // The log's own way out: a button that says so -- the window's word for closing (ui/format.py LABELS, written
+    // into .log-shut-word by _write_labels) and the figure -- as large as a finger (client.css .log-close on a
+    // phone).  The figure alone was not found on a phone (the user's trial of 2026-12-12).
     shut = this.byId('log_close');
-    shut.innerHTML = PBE.setup.icon('cross', 'currentColor', 14);
+    shut.insertAdjacentHTML('afterbegin', PBE.setup.icon('cross', 'currentColor', 14));
     shut.setAttribute('aria-label', this.labels.close || '');
     shut.onclick = function () { self.log_open(false); };
     this.byId('live_log').onclick = function () { self.log_open(true); };
+    this._log_gesture();
 
     this.cond_panel = this.byId('cond_panel');
     this.cond_field = this.byId('cond_field');
@@ -668,15 +677,20 @@
 
     this.moves = [this.byId('move_0'), this.byId('move_1'), this.byId('move_2'), this.byId('move_3')];
     for (i = 0; i < 4; i++) {
-      // a move card's two lines, and the line break between them that the text of the button keeps (_set_move_text)
+      // a move card's two lines, and the line break between them that the text of the button keeps (_set_move_text);
+      // the second line's own text (the PP) is in .m-pp, that the type and the category the style sheet puts
+      // before it (client.css .m-sub) are ordered round it without being in the text of the button
       this.moves[i].textContent = '';
       if (root.document.createElement && this.moves[i].appendChild) {
         name = root.document.createElement('span');
         name.className = 'm-name';
         sub = root.document.createElement('span');
         sub.className = 'm-sub';
+        pp = root.document.createElement('span');
+        pp.className = 'm-pp';
+        sub.appendChild(pp);
         this.moves[i].appendChild(name);
-        this.moves[i]._move_parts = [name, sub, root.document.createTextNode('')];   // the line break comes with a second line
+        this.moves[i]._move_parts = [name, sub, root.document.createTextNode(''), pp];   // the line break comes with a second line
         this.moves[i].appendChild(this.moves[i]._move_parts[2]);
         this.moves[i].appendChild(sub);
       }
@@ -888,28 +902,35 @@
     this.cond_panel.classList.toggle('empty', !any);
   };
 
-  // The two lines of a move card: its name and what follows it (the PP), each its own element (.m-name, .m-sub),
-  // the line break between them kept -- the text of the button is what the view model says, as the client's is.
-  // ``info`` is the move's type and category (the view model since 2026-12-12: ``'Ground · Physical'``): it is
-  // kept as data of the second line and put before the PP by the style sheet (client.css .m-sub; a narrow card
-  // has the category only), so that the text of the button is not changed by it.
+  // The two lines of a move card: its name and what follows it (the PP), each its own element (.m-name, .m-sub
+  // with the PP in .m-pp), the line break between them kept -- the text of the button is what the view model says,
+  // as the client's is.  ``info`` is the move's type and category (the view model since 2026-12-12:
+  // ``'Ground · Physical'``): it is kept as data of the second line and put before the PP by the style sheet
+  // (client.css .m-sub -- the type named in the colour of ui/format.py type_ink and the category after it, on a
+  // card wide enough for both; the category only, data-short, on one that is not), so that the text of the button
+  // is not changed by it (the user's trial of 2026-12-12: the type's name in its colour).
   ClientUI.prototype._set_move_text = function (button, text, info) {
-    var parts = button._move_parts, cut, sub;
+    var parts = button._move_parts, cut, sub, pair;
     if (!parts) {
       button.textContent = text;
       return;
     }
     cut = text.indexOf('\n');
     parts[0].textContent = cut < 0 ? text : text.slice(0, cut);
-    parts[1].textContent = cut < 0 ? '' : text.slice(cut + 1);
+    parts[3].textContent = cut < 0 ? '' : text.slice(cut + 1);
     parts[2].nodeValue = cut < 0 ? '' : '\n';       // a card of one line (a blank one) has no line break, as the client's button
     sub = parts[1];
     if (info) {
+      pair = info.split(' \u00b7 ');
       sub.setAttribute('data-info', info);
-      sub.setAttribute('data-short', info.split(' \u00b7 ').pop());
+      sub.setAttribute('data-short', pair[pair.length - 1]);
+      sub.setAttribute('data-type', pair[0]);
+      sub.setAttribute('data-cat', pair.length > 1 ? pair[1] : '');
     } else if (sub.removeAttribute) {
       sub.removeAttribute('data-info');
       sub.removeAttribute('data-short');
+      sub.removeAttribute('data-type');
+      sub.removeAttribute('data-cat');
     }
   };
 
@@ -935,30 +956,93 @@
   };
 
   // The field is one canvas where its widgets keep the client's places (client.css #field): scaled to the room
-  // it has, as large as fits and never cropped -- the width and the height of #field_room say how (a desk's and a
-  // phone on its side; 1.3 at the most, that a big screen's picture is not blown up too far), 1 where the widgets
-  // are blocks of their own (a phone held upright).  The scale is the box's --s; where it changed, the animations
-  // are told where things stand again (web/fx.js layout).
+  // it has, as large as fits and never cropped -- the height of the field's box (less the states of the field
+  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; 1.5 at
+  // 1.6 at the most, that a big screen's picture is not blown up too far), 1 where the widgets are blocks of their own
+  // (a phone held upright).  Once the field is fitted, its room is as large as the field is and no larger
+  // (client.css #window.fitted .field-room), so that the dark of the room is never seen beside or under the
+  // picture (the user's trial of 2026-12-12: two black bands beside the field on a wide screen), and its column is
+  // as wide as the field: --fw (px) and the class "fitted" on the window say both to the style sheet.  The room is
+  // not asked how large it may be -- a room as large as its field could never grow again: the height is the box's,
+  // the width the window's, less what the style sheet says the other column keeps (--log-min) and at most its
+  // share of it (--field-share).  The scale is the box's --s; where it changed, the animations are told where
+  // things stand again (web/fx.js layout).
   ClientUI.prototype._fit_field = function () {
-    var room = this.field_room, w, h, s;
-    if (!room || !this.field_box || !room.clientWidth) return;
+    var room = this.field_room, box = this.field_box, cs, whole, w, h, s;
+    if (!room || !box || !room.clientWidth || !box.clientWidth) return;
     if (this.compact) {
       s = 1;
+      this.root.classList.remove('fitted');
     } else {
-      w = room.clientWidth;
-      h = room.clientHeight;
-      s = h > 0 ? Math.min(w / 600, h / 370, 1.3) : 1;
+      cs = root.getComputedStyle(box);
+      whole = this.root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
+              - (parseFloat(cs.columnGap) || 0);
+      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),
+                            whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);
+      h = box.clientHeight;
+      if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {
+        h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);
+      }
+      s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;
       s = Math.floor(s * 1000) / 1000;
+      this.root.style.setProperty('--fw', (Math.floor(600 * s * 10) / 10) + 'px');
+      this.root.classList.add('fitted');
     }
     if (s === this._field_s) return;
     this._field_s = s;
-    this.field_box.style.setProperty('--s', String(s));
+    box.style.setProperty('--s', String(s));
     if (this.fx) this.fx.layout();
   };
 
+  // The whole log, open on a phone, is shut by a drag too: its head drawn down where the log is a sheet over the
+  // foot of the page (a phone held upright), drawn to the left where it is a panel over the field (on its side) --
+  // the way a sheet is shut that has no edge in sight (the user's trial of 2026-12-12: no way out was found).  The
+  // log follows the finger from its head (the grip on it, client.css .log-grip); let go LOG_DRAG px along the way
+  // out or further, and it is shut; nearer, and it comes back.  A press that does not drag is a press as before.
+  ClientUI.prototype._log_gesture = function () {
+    var self = this, log = this.byId('log'), head = log && log.querySelector('.log-head'), drag = null;
+    if (!head || !head.addEventListener) return;
+
+    function along(event) {          // how far along the way out the finger is (px; 0 before it sets out)
+      var far = drag.axis === 'y' ? event.clientY - drag.from : drag.from - event.clientX;
+      return Math.max(0, far);
+    }
+    function letGo(event) {
+      var shutIt;
+      if (!drag || event.pointerId !== drag.id) return;
+      shutIt = !!drag.held && drag.far >= LOG_DRAG;
+      drag = null;
+      log.style.transition = '';
+      log.style.transform = '';
+      if (shutIt) {
+        self._log_swallow = true;    // the click of this finger lands on what is under the log: not a press on the shade
+        self.log_open(false);
+      }
+    }
+    head.addEventListener('pointerdown', function (event) {
+      if (!self.root.classList.contains('log-open') || event.button > 0
+          || (event.target.closest && event.target.closest('button'))) return;
+      drag = {id: event.pointerId, axis: self.compact ? 'y' : 'x', from: self.compact ? event.clientY : event.clientX,
+              far: 0, held: false};
+    });
+    head.addEventListener('pointermove', function (event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (!drag.held) {
+        if (along(event) < 6) return;               // not a drag yet
+        drag.held = true;
+        log.style.transition = 'none';
+        if (head.setPointerCapture) head.setPointerCapture(drag.id);
+      }
+      drag.far = along(event);
+      log.style.transform = drag.axis === 'y' ? 'translateY(' + drag.far + 'px)' : 'translateX(' + (-drag.far) + 'px)';
+    });
+    head.addEventListener('pointerup', letGo);
+    head.addEventListener('pointercancel', letGo);
+  };
+
   // The whole log is a sheet over a phone's page (client.css #window.log-open): open (the last lines of it, or
-  // the log's own button), or shut (its cross, a press outside it, Escape).  On a desk the log is a column and
-  // nothing opens.
+  // the log's own button), or shut (its button, a drag of its head, a press outside it, Escape).  On a desk the
+  // log is a column and nothing opens.
   ClientUI.prototype.log_open = function (on) {
     on = !!on;
     this.root.classList.toggle('log-open', on);
@@ -1554,6 +1638,7 @@
     button.classList.add(look);
     if (rgb) {
       button.style.setProperty('--rgb', rgb);
+      button.style.setProperty('--rgb-ink', F.typeInk(rgb));     // the type named in it (client.css .m-sub)
     }
   };
 
@@ -1699,11 +1784,14 @@
   };
 
   // What the log was told last, for a phone (client.css .live-log): the last lines of the battle -- not a
-  // round's divider nor what the window says of itself ([Status]) -- two of them; and the round the log is in.
+  // round's divider nor what the window says of itself ([Status]) -- as many as the box has room for (it keeps
+  // the last thirty and is scrolled to them; the user's trial of 2026-12-12 asked for more of the log where a
+  // phone held upright had room to spare, and on its side the log is a quarter of the screen), and the round the
+  // log is in.
   ClientUI.prototype._live_add = function (line) {
     if (!line || /^\[Status\]|^Server:/.test(line)) return;
     this._live.push(line);
-    if (this._live.length > 4) this._live.shift();
+    if (this._live.length > 30) this._live.shift();
     this._live_show();
   };
 
@@ -1713,11 +1801,12 @@
     if (this.log_round) this.log_round.textContent = this._live_round ? '· Round ' + this._live_round : '';
     if (!this.live_lines || !root.document.createElement) return;
     while (this.live_lines.firstChild) this.live_lines.removeChild(this.live_lines.firstChild);
-    this._live.slice(-2).forEach(function (line) {
+    this._live.slice(-30).forEach(function (line) {
       var p = root.document.createElement('p');
       p.textContent = line;
       self.live_lines.appendChild(p);
     });
+    this.live_lines.scrollTop = this.live_lines.scrollHeight;      // the last lines are at the end of it
   };
 
   ClientUI.prototype.log_text = function () {
