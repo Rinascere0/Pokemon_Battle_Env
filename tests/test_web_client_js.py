@@ -519,7 +519,14 @@ process.stdout.write(JSON.stringify(out));
         # the game's own script mounts it on an element of its own in the page (its own sheet gives that its
         # height: the page is the scroll area), and is told the way back
         self.assertIn("root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true,", page)
-        self.assertIn("leave: function () { show_page('home'); }});", page)
+        self.assertIn("leave: function () { show_page('home'); },", page)
+        # the game says whether a game is on (``playing``, as its script is mounted), and while one is its page has no head,
+        # as the battle's page has none: the lobby marks the page it shows (data-playing), on none of its own (2026-12-12)
+        self.assertIn("playing: function (on) {", page)
+        self.assertIn("game_on[game.page] = !!on;", page)
+        self.assertIn("if (the.page === game.page) host.setAttribute('data-playing', on ? 'true' : 'false');", page)
+        self.assertIn("host.setAttribute('data-playing', game_on[page] ? 'true' : 'false');", page)
+        self.assertIn('#lobby[data-playing="true"] .lb-head { display: none; }', css)
         self.assertIn("byId('lb_games').textContent = listed.missing;", page)
         self.assertIn("byId('lb_games').classList.toggle('hidden', !listed.missing);", page)
         # the row after the battle centre and before 回放, the page before the battle window's; the server's word

@@ -24,8 +24,10 @@ It is a thin layer over three things that exist and are not rewritten here
   window of the replay plays it -- it has no menu, and no Load;
 * the games besides the battle (``ui/games.py``): a row of the navigation after 对战中心 and a page of the main
   area each.  PokeShark is its own repository, mounted as a submodule: it is loaded when its row is first
-  clicked, and where it is not checked out the lobby has no row for it and says so in the status bar.
+  clicked, and where it is not checked out the lobby has no row for it and says so in the status bar.  While a
+  game is on, its page has no head, as the battle's page has none: the game's page says so (``Game.playing``).
 """
+import functools
 import os
 import platform
 
@@ -719,6 +721,7 @@ class LobbyWindow(QMainWindow):
         super().__init__(parent)
         self.games = tuple(games)            # in the order of their rows
         self._game_pages = {}                # a game's page -> ``(game, the scroll area it is on)``, from its first show
+        self._game_on = {}                  # a game's page -> whether a game is on it (what the page said: Game.playing)
         self.setObjectName('LobbyRoot')
         self.setWindowTitle('Pokémon Battle Env')
         self.setWindowIcon(QIcon(client_ui.path + 'avatar.png'))
@@ -1087,14 +1090,16 @@ class LobbyWindow(QMainWindow):
             self.pages.addWidget(opened)
             self._page_index[page] = self.pages.count() - 1
             self._game_pages[page] = (game, opened)
+            self._hear_playing(game, opened)
         was, self.page = self.page, page
         self._fold_for_battle(page, was)
         self.pages.setCurrentIndex(self._page_index[page])
         name, caption = self._words(page)
         self.lbl_page.setText(name)
         self.lbl_eyebrow.setText(caption)
-        # the battle window (1130 × 744) has the whole page to itself: the page has no head
-        self.head.setVisible(page != 'battle')
+        # the battle window (1130 × 744) has the whole page to itself: the page has no head -- and
+        # a game's page has none while a game is on it (what the game's page said: ``_game_is_on``)
+        self.head.setVisible(page != 'battle' and not self._game_on.get(page, False))
         on = self.battle_window
         for item in (self.nav_home, self.nav_center) + tuple(self.nav_games):
             item.setChecked(item.page == page)
@@ -1106,6 +1111,21 @@ class LobbyWindow(QMainWindow):
         """``(name, caption)`` of the page's head: the battle's pages are ``PAGES``, a game's are its own."""
         game = self.game(page)
         return (game.name, game.caption) if game is not None else PAGES[page]
+
+    def _hear_playing(self, game, opened):
+        """Listen to a game's page for whether a game is on it, as the page is made (``Game.playing``: its signal, or
+        ``None`` where the page says nothing)."""
+        told = game.playing(opened) if game.playing is not None else None
+        if told is not None:
+            told.connect(functools.partial(self._game_is_on, game.page))
+
+    def _game_is_on(self, page, on):
+        """A game's page said whether a game is on it (``Game.playing``).  While one is, its page has no head, as the
+        battle's page has none: the game has the whole height of the main area (2026-12-12, the user's sixth list,
+        item 4).  What was said is kept: the page may be shown again while its game goes on elsewhere in the lobby."""
+        self._game_on[page] = bool(on)
+        if self.page == page:
+            self.head.setVisible(not on)
 
     def _fold_for_battle(self, page, was):
         """The sidebar folds into its icon bar by itself while the page of a battle (a battle or the replay) is on

@@ -29,16 +29,17 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PyQt5.QtCore import QPoint, QRect, QSettings, Qt, QTimer, qVersion
+from PyQt5.QtCore import QPoint, QRect, QSettings, Qt, QTimer, pyqtSignal, qVersion
 from PyQt5.QtGui import QWheelEvent
 from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QScrollArea, QWidget
 
 import main.client as client_mod
 import main.client_ui as client_ui
 import main.team_selection as team_selection
 import run
+import ui.games as games
 import ui.lobby as lobby_mod
 from main import setup_theme
 from lib.read_team import TIERS, list_preset_team_ids
@@ -1032,6 +1033,66 @@ class BattlePageTests(LobbyCase):
         self.assertEqual((replay.replay_only, len(lobby.windows), lobby._windows[-1].holder.minimumWidth(), lobby._windows[-1].holder.minimumHeight()),
                          (True, 2, 1130, 744))
         self.assertEqual([t._text for t in (lobby._windows[0].tab, lobby._windows[1].tab)], ['对战 1', '回放'])
+
+
+class _ToldGamePage(QWidget):
+    """The page of a stand-in game that says whether a game is on it, as the page of PokeShark does (``playing``)."""
+    playing = pyqtSignal(bool)
+
+
+class GamePageTests(LobbyCase):
+    """A game's page and the head of the page (docs/LOBBY.md, section 9; the user's sixth list, item 4, 2026-12-12): the
+    head is on the page while no game is on it and goes while one is, as it is gone on the page of a battle -- the game's page
+    says so (``Game.playing``: the signal of the page made), and what was said is kept while the player is on another page.
+    A game whose page says nothing (no ``playing``, or none on the page) is as it was: the head stays.  The games are
+    stand-ins: the lobby asks nothing else of them."""
+
+    def stand_in(self, told=True):
+        """A game whose page is a scroll area over a plain widget that carries the signal ``playing`` -- or one that does not."""
+        def open(parent, leave):
+            page = QScrollArea(parent)
+            page.setWidget(_ToldGamePage() if told else QWidget())
+            return page
+        return games.Game('told', 'Told', 'A GAME', 'cards', lambda: True, open,
+                          playing=lambda page: getattr(page.widget(), 'playing', None))
+
+    def lobby_of(self, game):
+        with contextlib.redirect_stdout(io.StringIO()):
+            lobby = LobbyWindow(settings=self.settings, setup_settings=self.setup_settings, games=(game,))
+        self.lobbies.append(lobby)
+        lobby.show()
+        self.app.processEvents()
+        return lobby
+
+    def test_the_head_of_a_game_s_page_goes_while_a_game_is_on_and_comes_back(self):
+        lobby = self.lobby_of(self.stand_in())
+        self.assertEqual((lobby.head.isHidden(), lobby._game_on), (False, {}))
+        lobby.show_page('told')
+        page, told = lobby._game_pages['told'][1], lobby._game_pages['told'][1].widget()
+        self.assertEqual((lobby.head.isHidden(), lobby._game_on, lobby.lbl_page.text()), (False, {}, 'Told'))   # nothing is on yet
+        told.playing.emit(True)
+        self.assertEqual((lobby.head.isHidden(), lobby._game_on), (True, {'told': True}))
+        lobby.show_page('home')
+        self.assertEqual((lobby.page, lobby.head.isHidden(), lobby._game_on), ('home', False, {'told': True}))   # the lobby's own page: its head
+        lobby.show_page('told')
+        self.assertEqual((lobby.page, lobby.head.isHidden()), ('told', True))            # the game still on: no head again
+        told.playing.emit(False)
+        self.assertEqual((lobby.head.isHidden(), lobby._game_on), (False, {'told': False}))
+        lobby.show_page('home')
+        told.playing.emit(True)                                    # said while another page is on: kept, not shown there
+        self.assertEqual((lobby.page, lobby.head.isHidden(), lobby._game_on), ('home', False, {'told': True}))
+        lobby.show_page('told')
+        self.assertEqual((lobby.page, lobby.head.isHidden()), ('told', True))
+        told.playing.emit(False)
+        self.assertEqual(lobby.head.isHidden(), False)
+
+    def test_a_game_whose_page_says_nothing_leaves_the_head_where_it_is(self):
+        lobby = self.lobby_of(self.stand_in(told=False))
+        lobby.show_page('told')
+        self.assertEqual((lobby.head.isHidden(), lobby._game_on, lobby.lbl_page.text()), (False, {}, 'Told'))
+        lobby.show_page('home')
+        self.assertEqual((lobby.page, lobby.head.isHidden()), ('home', False))
+        self.assertEqual(lobby.games[0].playing(lobby._game_pages['told'][1]), None)    # the page has no signal: nothing is heard
 
 
 class OnlineTests(LobbyCase):
