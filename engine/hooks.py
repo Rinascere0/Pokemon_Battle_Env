@@ -92,11 +92,17 @@ HOOK_POINTS = (
     ('berry_threshold', 'query', 'engine/mon.py damage: whether a berry can be used at half health'),
     ('after_recovery_berries', 'settle', 'engine/mon.py damage: after recovery berries and before stat berries'),
     ('before_forced_switch', 'settle', 'engine/mon.py can_force_switch: what prevents a forced switch'),
+    ('before_field_status', 'settle', 'engine/mon.py add_status: ability protection after terrain'),
     ('before_status', 'settle', 'engine/mon.py add_status'),
+    ('after_status_type', 'settle', 'engine/mon.py add_status: protection after type immunity'),
+    ('after_status', 'settle', 'engine/mon.py add_status: a newly applied status'),
     ('before_volatile_guard', 'settle', 'engine/mon.py add_vstate: protection before choosing the duration'),
     ('before_volatile', 'settle', 'engine/mon.py add_vstate'),
+    ('before_volatile_duration', 'settle', 'engine/mon.py add_vstate: protection before a duration is drawn'),
     ('heal', 'settle', 'engine/mon.py heal'),
-    ('boost', 'settle', 'engine/mon.py boost: before a stat falls, after it changed'),
+    ('boost', 'settle', 'engine/mon.py boost: change the attempted stat delta'),
+    ('before_stat_drop', 'settle', 'engine/mon.py boost: protection against a negative stat change'),
+    ('after_stat_drop', 'settle', 'engine/mon.py boost: response after a stat fell'),
     ('move_effect', 'settle', 'Utils.effect_move: inside what a move does'),
     ('before_residual', 'settle', 'engine/mon.py end_turn: after Leftovers and before terrain'),
     ('poison_damage', 'query', 'engine/mon.py end_turn: whether poison damage is skipped'),
@@ -105,6 +111,7 @@ HOOK_POINTS = (
     ('end_of_turn', 'settle', 'engine/mon.py end_turn'),
     ('may_switch_or_act', 'query', 'engine/legality.py, engine/mon.py can_force_switch'),
     ('item_used_or_lost', 'settle', 'engine/mon.py use_item and lose_item'),
+    ('before_ability_replaced', 'query', 'engine/mon.py set_ability: whether a move can replace an ability'),
     ('ability_replaced', 'settle', 'engine/mon.py set_ability'),
 )
 POINTS = tuple(point for point, _, _ in HOOK_POINTS)
@@ -287,3 +294,4 @@ import engine.rules.field_settle  # noqa: E402,F401
 import engine.rules.status_query  # noqa: E402,F401
 import engine.rules.status_settle  # noqa: E402,F401
 import engine.rules.abilities  # noqa: E402,F401
+import engine.rules.ability_status  # noqa: E402,F401

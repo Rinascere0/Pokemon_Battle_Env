@@ -26,37 +26,19 @@ from lib.functions import gen_stats, get_attr_fac, imm_ground, imm_poison
 
 
 def set_ability(log, pkm, env, players, move=None, sub=None):
-    if move in ['Simple Beam', 'Worry Seed']:
-        if {pkm.ability, sub}.intersection(
-                {'Truant', 'Stance Change', 'Multitype', 'Comatose', 'Shields Down', 'Disguise',
-                 'Schooling', 'RKS System', 'Battle Bond', 'Power Construct'}):
-            return False
-    if move == 'Skill Swap':
-        if {pkm.ability, sub}.intersection(
-                {'Zen Mode', 'Illusion', 'Stance Change', 'Multitype', 'Comatose', 'Shields Down',
-                 'Disguise', 'Schooling', 'RKS System', 'Battle Bond', 'Power Construct'}):
-            return False
-    if move == 'Gastro Acid':
-        if pkm.ability in ['Stance Change', 'Multitype', 'Comatose', 'Shields Down', 'Disguise', 'Schooling',
-                            'RKS System', 'Battle Bond', 'Power Construct']:
-            return False
-    if move == 'Entrainment':
-        if sub in ['Illusion', 'Power of Alchemy', 'Zen Mode', 'Trace', 'Flower Gift', 'Forecast', 'Disguise',
-                   'Power Construct', 'Receiver'] or pkm.ability in ['Truant', 'Stance Change', 'Comatose',
-                                                                      'Multitype', 'Zen Mode', 'Shields Down',
-                                                                      'Disguise',
-                                                                      'Schooling', 'RKS System', 'Battle Bond']:
-            return False
+    if (hooks.ask(hooks.ABILITY_HOOKS, 'before_ability_replaced', pkm.ability, move, False)
+            or hooks.ask(hooks.ABILITY_HOOKS, 'before_ability_replaced', sub, move, True)):
+        return False
 
     temp = pkm.current_ability
     pkm.current_ability = sub
     pkm.ability = sub
     # TODO: Moldbreak?
-    # air lock
-    if temp in ('Air Lock', 'Cloud Nine'):
-        env.set_air_lock(-1)
-    if sub in ('Air Lock', 'Cloud Nine'):
-        env.set_air_lock(1)
+    changed = hooks.ABILITY_HOOKS['ability_replaced']
+    if temp in changed:
+        changed[temp](env.set_air_lock, -1)
+    if sub in changed:
+        changed[sub](env.set_air_lock, 1)
     emit(log, actor=pkm, event='change_ability', val=sub, players=players)
     return temp
 
@@ -161,8 +143,7 @@ def use_item(log, pkm, env, players, add_log=True):
     pkm.used_item = pkm.item
     pkm.base_item = None
     pkm.item = None
-    if pkm.ability == 'Unburden':
-        pkm.unburden = True
+    hooks.ask(hooks.ABILITY_HOOKS, 'item_used_or_lost', pkm.ability, pkm)
 
 
 def lose_item(log, pkm, env, players, sub=None):
@@ -177,8 +158,7 @@ def lose_item(log, pkm, env, players, sub=None):
     else:
         pkm.base_item = None
         pkm.item = None
-        if pkm.ability == 'Unburden':
-            pkm.unburden = True
+        hooks.ask(hooks.ABILITY_HOOKS, 'item_used_or_lost', pkm.ability, pkm)
     return temp
 
 
@@ -217,34 +197,18 @@ def add_status(log, pkm, env, players, status, user=None):
     if hooks.ask_field('before_status', env, ('terrain',), log=log, pkm=pkm, players=players,
                        status=status, imm_ground=imm_ground):
         return False
-    if pkm.ability == 'Flower Veil' and 'Grass' in pkm.attr:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_field_status', pkm.ability, log, pkm, env, players):
         return False
-    if hooks.ask_field('before_status', env, ('weather',), log=log, pkm=pkm, players=players):
-        return False
-    if status == 'slp' and pkm.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_status', pkm.ability, log, pkm, players, status):
         return False
     if status == 'slp' and hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'uproar', log, pkm, players):
         return False
-    if status == 'brn':
-        if pkm.ability in ['Water Bubble', 'Water Veil']:
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            return False
-    if status in ['psn', 'tox']:
-        if pkm.ability == 'Immunity':
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            return False
     # the types a status cannot touch (the Fire type is not burned, Poison and Steel are not poisoned): the
     # status's row in engine/rules/statuses.py
     kept_off = statuses.STATUSES[status].immune_types if status in statuses.STATUSES else ()
     if set(kept_off).intersection(pkm.attr):
         return False
-    if status == 'frz' and pkm.ability == 'Magma Armor':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        return False
-    if status == 'par' and pkm.ability == 'Limber':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask(hooks.ABILITY_HOOKS, 'after_status_type', pkm.ability, log, pkm, players, status):
         return False
 
     if not pkm.status:
@@ -255,9 +219,7 @@ def add_status(log, pkm, env, players, status, user=None):
         drawn = statuses.STATUSES[status].drawn_from() if status in statuses.STATUSES else None
         pkm.status_turn = env.rng.randint(*drawn) if drawn else 1
 
-        if user and user != pkm and pkm.ability == 'Synchronize' and status in ['brn', 'psn', 'tox', 'par']:
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            add_status(log, user, env, players, status)
+        hooks.ask(hooks.ABILITY_HOOKS, 'after_status', pkm.ability, log, pkm, env, players, status, user, add_status)
     else:
         emit(log, actor=pkm, event='++status', val=full_status[pkm.status], players=players)
         return True
@@ -295,9 +257,7 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
                  volatiles.kept_off_by_a_substitute):
         return False
 
-    # oblivous immues attract and taunt
-    if pkm.ability == 'Oblivious' and vstatus in ['attract', 'taunt']:
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    hooks.ask(hooks.ABILITY_HOOKS, 'before_volatile', pkm.ability, log, pkm, players, vstatus)
 
     # the turn of v-status, default 1
     turn = 1
@@ -310,8 +270,7 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
 
     # Abilities keep their place relative to the status's own application rule.
     row = volatiles.VOLATILES[vstatus]
-    if vstatus == 'confusion' and pkm.ability == 'Own Tempo':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_volatile_duration', pkm.ability, log, pkm, players, vstatus):
         return False
     if row.turns == volatiles.UNTIL_SWITCH and not row.needs:  # Smack Down, Foresight, Curse
         turn = volatiles.UNTIL_SWITCH
@@ -354,10 +313,8 @@ def heal(log, pkm, env, players, val=0, perc=0, target=None, move=False):
         if pkm.item == 'Big Root':
             val = val * 1.3
         val = max(int(val), 1)
-        if target and target.ability == 'Liquid Ooze':
-            emit(log, actor=pkm, event='ooze', type=logType.ability, players=players)
-            damage(log, pkm, env, players, val)
-        else:
+        if not (target and hooks.ask(hooks.ABILITY_HOOKS, 'heal', target.ability,
+                                     log, pkm, env, players, val, damage)):
             val = min(val, pkm.maxHP - pkm.HP)
             if val == 0:
                 return False
@@ -402,13 +359,9 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
         emit(log, actor=pkm, event=lv, val=full_stat[stat], players=players)
 
     def handle_boost(stat, lv, src=src, val=None):
-        if pkm.ability == 'Contrary':
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            lv = -lv
-
-        if pkm.ability == 'Simple':
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            lv = 2 * lv
+        delta = hooks.ask(hooks.ABILITY_HOOKS, 'boost', pkm.ability, log, pkm, players, lv)
+        if delta is not None:
+            lv = delta
         if lv > 0:
             if pkm.stat_lv[stat] == 6:
                 lv_log(stat, 7)
@@ -420,24 +373,8 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
                 use_item(log, pkm, env, players)
                 emit(log, event='+whiteherb')
                 return
-            if pkm.ability == 'Flower Veil' and 'Grass' in pkm.attr:
-                ability_log(stat)
-                return
-            if pkm.ability in ['White Smoke', 'Full Metal Body', 'Clear Body'] and src:
-                ability_log(stat)
-                return
-            if pkm.ability == 'Mirror Armor' and src:
-                emit(log, actor=pkm, event='Mirror Armor', type=logType.ability, players=players)
-                boost(log, src, env, players, stat, lv)
-                return
-            if pkm.ability == 'Keen Eye' and stat == 'accuracy' and src:
-                ability_log(stat)
-                return
-            if pkm.ability == 'Hyper Cutter' and stat == 'atk' and src:
-                ability_log(stat)
-                return
-            if pkm.ability == 'Big Pecks' and stat == 'atk':
-                ability_log(stat)
+            if hooks.ask(hooks.ABILITY_HOOKS, 'before_stat_drop', pkm.ability, log=log, pkm=pkm, env=env,
+                         players=players, stat=stat, delta=lv, source=src, boost=boost, announce=ability_log):
                 return
 
             if pkm.stat_lv[stat] == -6:
@@ -446,13 +383,8 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
                 pkm.stat_lv[stat] = max(pkm.stat_lv[stat] + lv, -6)
                 lv_log(stat, lv)
                 val = min(-lv, 6 + pkm.stat_lv[stat])
-                if pkm.ability == 'Competitive' and src is not None:
-                    emit(log, actor=pkm, event='Competitive', type=logType.ability, players=players)
-                    boost(log, pkm, env, players, 'spa', 2 * val)
-
-                if pkm.ability == 'Defiant' and src is not None:
-                    emit(log, actor=pkm, event='Defiant', type=logType.ability, players=players)
-                    boost(log, pkm, env, players, 'atk', 2 * val)
+                if src is not None:
+                    hooks.ask(hooks.ABILITY_HOOKS, 'after_stat_drop', pkm.ability, log, pkm, env, players, val, boost)
 
     handle_boost(stat, lv, src)
 

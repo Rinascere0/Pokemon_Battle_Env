@@ -59,13 +59,6 @@ def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
         return True
 
 
-@field('before_status', 'sunnyday')
-def the_sun_before_status(env, log, pkm, players, **given):
-    if pkm.ability == 'Leaf Guard':
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-        return True
-
-
 # ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
 
 

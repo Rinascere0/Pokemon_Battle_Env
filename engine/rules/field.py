@@ -129,7 +129,7 @@ WEATHER = _table(
     # the healing moves, Solar Beam, Leaf Guard, the end of the turn (Solar Power, Dry Skin, Harvest)
     FieldState('sunnyday', 'Sunny Day', turns=5, longer={'Heat Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage', 'engine/rules/field_query.py:the_sun_in_the_accuracy',
-        'engine/rules/field_settle.py:the_sun_before_status', 'engine/rules/abilities.py:solar_power',
+        'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
         'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move', 'main/utils.py:Utils.check_useful')),
     # read by: the stats (Swift Swim), the damage of Water moves, Thunder and Hurricane, Weather Ball, the end of

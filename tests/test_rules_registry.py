@@ -281,6 +281,22 @@ class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
     ABILITY = {
+        'before_field_status': ['Flower Veil', 'Leaf Guard'],
+        'before_status': ['Immunity', 'Insomnia', 'Sweet Veil', 'Vital Spirit', 'Water Bubble', 'Water Veil'],
+        'after_status_type': ['Limber', 'Magma Armor'],
+        'after_status': ['Synchronize'],
+        'before_volatile': ['Oblivious'],
+        'before_volatile_duration': ['Own Tempo'],
+        'heal': ['Liquid Ooze'],
+        'boost': ['Contrary', 'Simple'],
+        'before_stat_drop': ['Big Pecks', 'Clear Body', 'Flower Veil', 'Full Metal Body', 'Hyper Cutter',
+                             'Keen Eye', 'Mirror Armor', 'White Smoke'],
+        'after_stat_drop': ['Competitive', 'Defiant'],
+        'item_used_or_lost': ['Unburden'],
+        'before_ability_replaced': ['Battle Bond', 'Comatose', 'Disguise', 'Flower Gift', 'Forecast', 'Illusion',
+                                    'Multitype', 'Power Construct', 'Power of Alchemy', 'RKS System', 'Receiver',
+                                    'Schooling', 'Shields Down', 'Stance Change', 'Trace', 'Truant', 'Zen Mode'],
+        'ability_replaced': ['Air Lock', 'Cloud Nine'],
         'before_damage': ['Magic Guard'],
         'damage': ['Heatproof'],
         'bypass_substitute': ['Infiltrator'],
@@ -319,7 +335,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'priority': ['trickroom'],
         'grounded': ['gravity'],
         'item_in_force': ['magicroom'],
-        'before_status': ['electricterrain', 'mistyterrain', 'sunnyday'],
+        'before_status': ['electricterrain', 'mistyterrain'],
         'end_of_turn': ['Sandstorm', 'Wish', 'grassyterrain', 'hail'],
         'switch_in': ['electricterrain', 'grassyterrain', 'heal', 'healingwish', 'lunardance', 'mistyterrain',
                       'psychicterrain'],
@@ -543,7 +559,7 @@ class TheFieldIsAsked(unittest.TestCase):
         import subprocess
         import sys
         for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
-                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities',
+                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                       'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
@@ -564,10 +580,11 @@ class TheLayerIsInnocuous(unittest.TestCase):
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
-                           'engine.rules.status_settle', 'engine.rules.abilities'},
+                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
@@ -582,7 +599,8 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/abilities.py', 'engine/rules/field_settle.py', 'engine/rules/status_settle.py'}
+    SETTLE = {'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/field_settle.py',
+              'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:
