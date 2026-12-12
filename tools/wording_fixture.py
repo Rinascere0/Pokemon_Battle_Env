@@ -16,6 +16,11 @@ The fixture committed by batch 4h was made on 2026-12-11.  ``answers`` takes the
 tests have one of their own (``_pkm`` of tests/test_ui_presenter.py, the shape of ``Game.get_state``): the fixture
 made with ``pkm`` here is compared in the tests with what the same cases give with theirs.
 
+It was made again on 2026-12-12, for the redesign of the battle window (docs/plans/BATTLE_UI_DESIGN.md): a stat
+stage is a chip that names the stat and then the change with an arrow (``Atk ↑2``, where it was ``+2 Atk``;
+``ui.format._pivot_tokens``).  Compared leaf by leaf with the one of batch 4h, 52 leaves differ, the text and the
+HTML of the stat tokens in the two families of what is on a Pokémon, and the date of making; nothing else.
+
 One family is not wording: ``state_at``, the field as it is at a point of a beat (``ui/fx_plan.state_at``).  The page
 had a function of its own for it (``_stateAt`` of ``web/fx.js``) and ``tests/test_ui_fx_plan.py`` ran both on cases
 made by chance; since the batch the page's is gone and what ``state_at`` answers for the cases of a fixed seed is

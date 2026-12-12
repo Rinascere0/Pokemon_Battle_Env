@@ -7,7 +7,8 @@ HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen 
 client is told so (``Client.presented``): its play queue shows the window what came behind the beat
 (``session/play.py``).  A replay saved with beats is played again the same way.
 
-Three small icon buttons at the field's top right corner are here -- Animation and Sound, a click switching each,
+Three small icon buttons are here, at the right of the window's toolbar (until the redesign of 2026-12-12 at its
+field's top right corner) -- Animation and Sound, a click switching each,
 and Speed, a click taking the next of 1, 2 and 4 times (one, two or three triangles) -- and the settings are kept
 from one
 visit to the next, on unless they were switched off.  A window without animations to play (the assets have none;
@@ -33,7 +34,7 @@ from ui import fx_plan as plan
 from ui import fx_sound
 from ui import fx_stage
 from ui import fx_store
-from ui.battle_widgets import icon_button, set_icon
+from ui.battle_widgets import BUTTON, TOOLBAR, icon_button, set_icon, HP_INSET
 
 SETTING = ('Pokemon_Battle_Env', 'animation')
 TICK = 10                          # ms: how often the player looks whether a cue is due
@@ -78,25 +79,31 @@ class Player(object):
 
     # ---- the icon buttons and their settings --------------------------------------------------------
 
-    # where the three icon buttons stand: small figures in a row at the field's top right corner, over its
-    # picture (the page's web/client.css .fx-toggles): their left edges, and their top
-    TOGGLES = (464, 489, 514)
-    TOGGLE_Y, TOGGLE = 17, 22           # 22 the side of one; its icon is 2 less (the border)
+    # where the three icon buttons stand: a row at the right of the window's toolbar, before the figure of the
+    # menu (ui/battle_widgets.py TOOLBAR; the page's web/client.css .fx-toggles).  Until the redesign of
+    # 2026-12-12 they stood at the field's top right corner, over its picture.
+    TOGGLE = BUTTON                      # the side of one (28); its icon is 2 less (the border)
+    TOGGLE_Y = (TOOLBAR[3] - BUTTON) // 2
+
+    @staticmethod
+    def toggles_at(width):
+        """The left edges of the three in a toolbar ``width`` wide: 3 apart (the page's .fx-toggles), the last 6
+        before the figure of the menu (a button's side, 14 from the toolbar's right edge: client_ui.init_ui)."""
+        figure = width - 14 - BUTTON
+        return [figure - 6 - BUTTON - (2 - i) * (BUTTON + 3) for i in range(3)]
 
     def bind(self):
-        """The three icon buttons at the field's top right corner (Animation, Sound, Speed), as the settings
-        left them."""
+        """The three icon buttons in the toolbar (Animation, Sound, Speed), as the settings left them."""
         ui = self.ui
         has = self.store.has()
         self.usable = has and not ui.online
-        self.anim_box = icon_button('FxAnimation', 'sparkle', ui, side=self.TOGGLE)
+        self.anim_box = icon_button('FxAnimation', 'sparkle', ui.toolbar, side=self.TOGGLE)
         self.anim_box.setCheckable(True)
-        self.sound_box = icon_button('FxSound', 'sound', ui, side=self.TOGGLE)
+        self.sound_box = icon_button('FxSound', 'sound', ui.toolbar, side=self.TOGGLE)
         self.sound_box.setCheckable(True)
-        self.speed_box = icon_button('FxSpeed', 'speed1', ui, side=self.TOGGLE)
-        for box, x in zip((self.anim_box, self.sound_box, self.speed_box), self.TOGGLES):
+        self.speed_box = icon_button('FxSpeed', 'speed1', ui.toolbar, side=self.TOGGLE)
+        for box, x in zip((self.anim_box, self.sound_box, self.speed_box), self.toggles_at(ui.toolbar.width())):
             box.move(x, self.TOGGLE_Y)
-            box.raise_()                 # over the field's plates, which may grow up this far
         for widget in (self.anim_box, self.sound_box, self.speed_box):
             widget.setVisible(has)
         self.anim_box.toggled.connect(self.set)
@@ -204,7 +211,9 @@ class Player(object):
             for group, i in (('Badges', 0), ('Caption', 1), ('MaxHP', 2), ('HP', 2), ('Pct', 2)):
                 label = getattr(ui, name + 'Pivot' + group, None)
                 if label is not None:               # a window without its plates (the stand-in of the tests) is not asked
-                    label.move(label.x(), plan.js_round(stage.y() + tops[i]))
+                    # the HP bar stands 2 within its track (HP_INSET: the redesign of 2026-12-12), as it does while
+                    # the animations are off and as the page's does (client.css .hp-bar)
+                    label.move(label.x(), plan.js_round(stage.y() + tops[i]) + (HP_INSET if group == 'HP' else 0))
 
     def set_sound(self, on):
         """The Sound button: whether the sounds that go with the animations are played."""
@@ -224,14 +233,14 @@ class Player(object):
 
     def _make_stage(self):
         ui = self.ui
-        stage = self.stage = fx_stage.Stage(ui, self.store, self.sound, self.clock)
+        stage = self.stage = fx_stage.Stage(ui.field, self.store, self.sound, self.clock)   # in the field's box
         stage.setGeometry(plan.FIELD_AT[0], plan.FIELD_AT[1], plan.FIELD_W, plan.FIELD_H)   # over the backdrop's box
         stage.fitted = self.plates
         stage.drawn = self._drawn
         stage.tips = {'my': ui.myPivot.toolTip, 'foe': ui.foePivot.toolTip}
         stage.set_backdrop(ui.bg.pixmap())
         stage.layout(plan.ZONES['on'])
-        siblings = [child for child in ui.children() if hasattr(child, 'stackUnder')]
+        siblings = [child for child in ui.field.children() if hasattr(child, 'stackUnder')]
         above = siblings.index(ui.bg) + 1                         # over the backdrop, under all the rest
         if above < len(siblings):
             stage.stackUnder(siblings[above])
@@ -333,10 +342,9 @@ class Player(object):
         self._plan(playing, beat, state, done)
 
     def _say(self, texts):
+        # the window's log follows the lines itself, or waits for its reader (Client_UI._append_battle_log_line)
         for text in texts:
             self.ui._append_battle_log_line(text)
-        if texts:
-            self.ui.log.moveCursor(QTextCursor.End)
 
     def _later(self, playing, t, fn):
         """``fn(skip)`` when the beat is ``t`` milliseconds old (``skip`` when the beat is ended from outside: the

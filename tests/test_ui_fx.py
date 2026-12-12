@@ -38,6 +38,7 @@ try:
     from net import protocol
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
+    from ui import battle_widgets
     from ui.battle_widgets import icon_kind
     from ui.fx_player import Player
 except ImportError:
@@ -186,7 +187,12 @@ class _Window(QWidget):
         self.watching, self.shown = [], 0
         self.client = SimpleNamespace(watch=self.watch, presented=self.presented)
         self.fx = None
-        self.bg = QLabel(self)
+        # the toolbar over the window and the box of the field (ui/battle_widgets.py, since the redesign of 2026-12-12):
+        # the buttons of the animations stand in the one, the backdrop and the stage are the other's
+        self.toolbar = QWidget(self)
+        self.toolbar.resize(battle_widgets.TOOLBAR[2], battle_widgets.TOOLBAR[3])
+        self.field = QWidget(self)
+        self.bg = QLabel(self.field)
         self.bg.setGeometry(0, 0, 600, 370)
         self.myPivot, self.foePivot = QLabel(self), QLabel(self)
         self.myPivot.setMovie(QMovie(os.path.join(_TMP, 'back', 'none.gif')))
@@ -904,17 +910,17 @@ class PlayerTests(unittest.TestCase):
         sound.click()
         self.assertEqual((player.sound.on, sound.isChecked()), (True, True))
 
-    def test_the_three_buttons_stand_at_the_top_right_of_the_field(self):
-        """The three buttons are three small figures in a row at the field's top right corner, over its picture: 22 pixels
-        square and 3 apart (``Player.TOGGLES``, the page's), six after where a long row of the other side's tags ends
-        (the window's own places are in ``tests/test_ui_client.py``)."""
-        anim, sound, speed = self.player.anim_box, self.player.sound_box, self.player.speed_box
-        self.assertEqual((self.player.TOGGLE, self.player.TOGGLES, self.player.TOGGLE_Y), (22, (464, 489, 514), 17))
-        self.assertEqual([button.geometry().getRect() for button in (anim, sound, speed)],
-                         [(464, 17, 22, 22), (489, 17, 22, 22), (514, 17, 22, 22)])
-        self.assertEqual(speed.geometry().right() + 1, 536)
-        self.assertTrue(all(button.y() + button.height() <= 43 for button in (anim, sound, speed)))   # never over the other side's name tag (43 at the least)
 
+    def test_the_three_buttons_stand_in_a_row_at_the_right_of_the_toolbar(self):
+        """Since the redesign of 2026-12-12 the three buttons are three figures in the toolbar's row at its right: 28 square and
+        3 apart (``Player.TOGGLE``, ``Player.toggles_at``; the page's .fx-toggles and .fx-button), the last 6 before the figure of
+        the menu, a button's side in from the toolbar's right edge.  (Until then they were three small figures at the field's top
+        right corner, over its picture: 22 square.)  Where they stand in the window is in tests/test_ui_client.py."""
+        player = self.player
+        self.assertEqual((player.TOGGLE, player.TOGGLE_Y, player.toggles_at(1130)), (28, 6, [992, 1023, 1054]))
+        self.assertEqual(player.toggles_at(1130)[2] + player.TOGGLE + 6, 1130 - 14 - player.TOGGLE)   # 6 before the figure
+        self.assertEqual([b - a for a, b in zip(player.toggles_at(1130), player.toggles_at(1130)[1:])], [31, 31])   # 28 and 3 apart
+        self.assertEqual(player.toggles_at(900), [762, 793, 824])                 # from the toolbar's right edge, wherever that is
     def test_a_message_that_is_no_beat_ends_the_beat_being_played(self):
         self._take()
         self._until(1000)
@@ -1079,17 +1085,23 @@ class WindowTests(unittest.TestCase):
         self.assertEqual((stage.x(), stage.y()), plan.FIELD_AT)
         self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry()), (QRect(43, 160, 232, 234), QRect(326, 69, 206, 226)))
 
+        inset = battle_widgets.HP_INSET       # since the redesign of 2026-12-12 the HP bar stands 2 within its track (HP_INSET)
+
         def plates():
+            """Where the three plates stand; the HP bar's place is its track's, as the plan says it (the bar itself is inset)."""
             return (ui.myPivotBadges.y(), ui.foePivotBadges.y(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(),
-                    ui.myPivotHP.pos(), ui.foePivotHP.pos(), ui.foePivotPct.pos())
+                    ui.myPivotHP.pos() - QPoint(inset, inset), ui.foePivotHP.pos() - QPoint(inset, inset), ui.foePivotPct.pos())
 
         self.assertEqual(plates(), (143, 37, QPoint(72, 165), QPoint(354, 59), QPoint(72, 187), QPoint(354, 81), QPoint(354, 81)))   # no sprite read yet
         self.assertEqual((ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.myPivotBadges._max_w, ui.foePivotBadges._max_w,
                           ui.foePivotBadges._right_limit), (72, 354, 150, 150, 458))
-        order = [child for child in ui.children() if isinstance(child, QWidget)]       # the stage: over the backdrop, under all the rest
-        self.assertLess(order.index(ui.bg), order.index(stage))
-        self.assertLess(order.index(stage), min(order.index(ui.foePivot), order.index(ui.log), order.index(ui.round_label),
-                                                order.index(ui.left_margin), order.index(ui.fx.anim_box)))
+        # the stage: over the backdrop, under all the rest.  The field's widgets are in a box of their own since the redesign of
+        # 2026-12-12 (ui.field), the stage with them; the box itself is under the toolbar and the log
+        field = [child for child in ui.field.children() if isinstance(child, QWidget)]
+        self.assertLess(field.index(ui.bg), field.index(stage))
+        self.assertTrue(all(field.index(stage) < field.index(w) for w in (ui.foePivot, ui.myPivot, ui.left_margin, ui.foePivotCaption)))
+        window = [child for child in ui.children() if isinstance(child, QWidget)]
+        self.assertTrue(all(window.index(ui.field) < window.index(w) for w in (ui.log, ui.cond_panel, ui.moves_title)))
         ui.change_movie(True, 'Charizard')
         ui.change_movie(False, 'Pikachu')
         # each as big as its zone lets, at the middle of it: the player's 12 right of the zone's own (159)
@@ -1100,13 +1112,13 @@ class WindowTests(unittest.TestCase):
         for name, badges, caption, hp in (('my', ui.myPivotBadges, ui.myPivotCaption, ui.myPivotHP),
                                           ('foe', ui.foePivotBadges, ui.foePivotCaption, ui.foePivotHP)):
             ink_top = stage.y() + stage.sides[name].top                         # the first row the picture draws on, in the window
-            gap = ink_top - (hp.y() + plan.PLATE_BAR)                           # under the HP bar: the gap, and what rounding left
+            gap = ink_top - (hp.y() - inset + plan.PLATE_BAR)                   # under the HP bar's track: the gap, and what rounding left
             self.assertTrue(plan.PLATE_GAP <= gap < plan.PLATE_GAP + 1, (name, ink_top))
-            self.assertEqual((caption.y(), badges.y()), (hp.y() - plan.PLATE_STEP, hp.y() - 2 * plan.PLATE_STEP), name)
+            self.assertEqual((caption.y(), badges.y()), (hp.y() - inset - plan.PLATE_STEP, hp.y() - inset - 2 * plan.PLATE_STEP), name)
             self.assertGreaterEqual(badges.y(), plan.PLATE_TOP, name)
         ui.fx.anim_box.setChecked(False)
         self.assertEqual((stage.isVisible(), ui.myPivotCaption.pos(), ui.foePivotCaption.pos(), ui.myPivotHP.pos(), ui.foePivotHP.pos()),
-                         (False, QPoint(72, 172), QPoint(350, 52), QPoint(72, 192), QPoint(350, 72)))
+                         (False, QPoint(72, 172), QPoint(350, 52), QPoint(72 + inset, 192 + inset), QPoint(350 + inset, 72 + inset)))
         self.assertEqual((ui.myPivot.geometry(), ui.foePivot.geometry(), ui.myPivotBadges._anchor_x, ui.foePivotBadges._anchor_x, ui.foePivotBadges._right_limit),
                          (QRect(100, 142, 250, 250), QRect(370, 22, 250, 250), 72, 350, 458))
         ui._battle_started = True

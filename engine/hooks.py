@@ -3,9 +3,10 @@ section 3.2).
 
 A rule of an ability, an item, a field state or a volatile status is a handler registered for its NAME at one of the
 HOOK POINTS: the places where the code compared names before.  A rule of one move is a handler registered for the
-move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states on the
-query side (batch 5b, ``engine/rules/field_query.py``), which ``engine/queries.py`` and ``lib/functions.py`` ask
-for; the other registries stay empty until their batch comes.
+move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states (batch 5b:
+``engine/rules/field_query.py`` on the query side and ``engine/rules/field_settle.py`` on the settle side), which
+``engine/queries.py``, ``lib/functions.py``, ``engine/mon.py``, ``main/env.py`` and ``main/utils.py`` ask for; the
+other registries stay empty until their batch comes.
 
 How a handler is registered (the names are the data's ids; the registries are indexed by the names the engine
 compares by)::
@@ -33,7 +34,8 @@ ones marked ``query`` in ``HOOK_POINTS``) neither tells the log, nor draws a ran
 
 The keys of the field states are those of ``engine/rules/field.py`` (batch 5b): ``field`` refuses a key that is not
 a state of the field, as the others refuse an id that is not in the tables of names.  The table of the volatile
-statuses comes with batch 5c; until then ``volatile`` checks the hook point only.
+statuses is that of ``engine/rules/volatiles.py`` (batch 5c): ``volatile`` refuses a key that is not there, as
+the others refuse an id that is not in the tables of names.
 
 The field is not one name but states that may be on together, so it is asked otherwise::
 
@@ -51,6 +53,8 @@ so that a process that asks a registry has the handlers; nobody else imports the
 """
 import data.dex as dex
 import engine.rules.field as field_states
+import engine.rules.statuses as status_states
+import engine.rules.volatiles as volatile_statuses
 
 
 class UnknownName(ValueError):
@@ -67,6 +71,8 @@ HOOK_POINTS = (
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
     ('entry_hazards', 'settle', 'switch: the spikes a Pokemon is sent into'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
+    ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
+    ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
     ('stats', 'query', 'engine/queries.py stat_values'),
     ('power_and_damage', 'query', 'engine/queries.py power and damage'),
     ('critical_hit', 'query', 'engine/queries.py crit_chance, Utils.calc_dmg'),
@@ -79,6 +85,7 @@ HOOK_POINTS = (
     ('after_damage', 'settle', 'engine/mon.py damage: a Pokemon was hurt'),
     ('after_dealing_damage', 'settle', 'engine/mon.py damage: the other Pokemon fainted'),
     ('before_status', 'settle', 'engine/mon.py add_status'),
+    ('before_volatile_guard', 'settle', 'engine/mon.py add_vstate: protection before choosing the duration'),
     ('before_volatile', 'settle', 'engine/mon.py add_vstate'),
     ('heal', 'settle', 'engine/mon.py heal'),
     ('boost', 'settle', 'engine/mon.py boost: before a stat falls, after it changed'),
@@ -95,6 +102,7 @@ KINDS = dex.KINDS                                      # what has a table of nam
 ABILITY_HOOKS = {point: {} for point in POINTS}        # {hook point: {the ability's name: its handler}}
 ITEM_HOOKS = {point: {} for point in POINTS}           # {hook point: {the item's name: its handler}}
 FIELD_HOOKS = {point: {} for point in POINTS}          # {hook point: {the field state's key: its handler}}
+STATUS_HOOKS = {point: {} for point in POINTS}         # {hook point: {the status key: its handler}}
 VOLATILE_HOOKS = {point: {} for point in POINTS}       # {hook point: {the volatile status's key: its handler}}
 MOVE_HOOKS = {}                                        # {the move's name: its handler}
 # the handlers of the field states by kind, as they register: {hook point: {the kind of the state: its handlers}}.
@@ -159,8 +167,19 @@ def field(point, key):
     return lambda handler: _put(FIELD_HOOKS, point, key, handler)
 
 
+def status(point, key):
+    """Register a handler for a major status by its stored key."""
+    if key not in status_states.STATUSES:
+        raise UnknownName('%r is not a status of the table in engine/rules/statuses.py' % (key,))
+    return lambda handler: _put(STATUS_HOOKS, point, key, handler)
+
+
 def volatile(point, key):
-    """Register a handler for a volatile status at a hook point (the table of the keys comes with batch 5c)."""
+    """Register a handler for a volatile status at a hook point: ``key`` is a key of ``engine/rules/volatiles.py``
+    (batch 5c); anything else is refused when it is registered."""
+    if key not in volatile_statuses.VOLATILES:
+        raise UnknownName('%r is not a volatile status: a handler can only be registered for a key of the table of '
+                          'engine/rules/volatiles.py' % (key,))
     return lambda handler: _put(VOLATILE_HOOKS, point, key, handler)
 
 
@@ -170,11 +189,11 @@ def move(name_id):
     return lambda handler: _put(MOVE_HOOKS, None, name, handler)
 
 
-def ask(registry, point, name, **given):
+def ask(registry, point, name, *args, **given):
     """At ``point``, what the handler registered for ``name`` answers with what the point gives; ``None`` when no
     handler is registered for it (also when the name is ``None``: the ability or the item is not in force)."""
     handler = registry[point].get(name)
-    return None if handler is None else handler(**given)
+    return None if handler is None else handler(*args, **given)
 
 
 def ask_move(name, **given):
@@ -186,7 +205,7 @@ def ask_move(name, **given):
 THE_FIELD = ('terrain', 'weather', 'pseudo')          # the states of the whole field, in the order the rules asked
 
 
-def ask_field(point, env, kinds=THE_FIELD, *given, **named):
+def ask_field(point, env, kinds=THE_FIELD, /, *given, **named):
     """At ``point``, what the handlers registered for the states of the whole field that are ON answer with what the
     point gives and ``env``: a list, a kind at a time in the order of ``kinds`` (the terrain and the weather: the one
     that is in force, if a handler is registered for it; the pseudo-weathers: those that are on, in the order their
@@ -210,7 +229,7 @@ def ask_field(point, env, kinds=THE_FIELD, *given, **named):
     return answers
 
 
-def ask_side(point, env, pkm, *given, **named):
+def ask_side(point, env, pkm, /, *given, **named):
     """The same for the side conditions that are on on the side ``pkm`` sits at, in the order their handlers were
     registered (where the rules multiplied factors, it is the order they multiplied them in).  The conditions of that
     side are had from the field as the rule had them before it moved here: ``env.get_sidecond(pkm)``."""
@@ -224,8 +243,9 @@ def ask_side(point, env, pkm, *given, **named):
     return answers
 
 
-def ask_slot(point, env, pkm, *given, **named):
-    """The same for the slot conditions of the Pokemon ``pkm`` that are on (``env.get_slotcond(pkm)``)."""
+def ask_slot(point, env, pkm, /, *given, first=False, **named):
+    """The same for the slot conditions of the Pokemon ``pkm`` that are on (``env.get_slotcond(pkm)``).  With
+    ``first=True``, stops after the first handler that answers something other than ``None``."""
     answers = []
     conditions = env.get_slotcond(pkm)
     for key, handler in FIELD_AT[point]['slot']:
@@ -233,18 +253,24 @@ def ask_slot(point, env, pkm, *given, **named):
             answer = handler(env, *given, **named)
             if answer is not None:
                 answers.append(answer)
+                if first:
+                    break
     return answers
 
 
 def registered():
     """``{kind: {hook point or 'move': [the names registered there]}}``: what the coverage report counts as implemented."""
     out = {'move': {'move': sorted(MOVE_HOOKS)}}
-    for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS), ('volatile', VOLATILE_HOOKS)):
+    for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS),
+                       ('status', STATUS_HOOKS), ('volatile', VOLATILE_HOOKS)):
         out[kind] = {point: sorted(names) for point, names in table.items() if names}
     return out
 
 
 # The handlers of the rule layer, imported here and nowhere else: a process that asks a registry has them.  At the
 # end of the file because the handler modules take their decorators from it (batch 5b: the field states on the query
-# side; the settle side and the other kinds come with their batches).
+# side and on the settle side; the other kinds come with their batches).
 import engine.rules.field_query  # noqa: E402,F401
+import engine.rules.field_settle  # noqa: E402,F401
+import engine.rules.status_query  # noqa: E402,F401
+import engine.rules.status_settle  # noqa: E402,F401

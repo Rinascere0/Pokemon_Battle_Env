@@ -1,0 +1,259 @@
+"""The handlers of the field states on the SETTLE side (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md,
+section 5b).
+
+Where ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``main/env.py`` (``Env.step``) and
+``main/utils.py`` (``switch_on``, ``resolve_move``) compared the weather, the terrain, a side condition or a slot
+condition by name, they ask the registry of the field now (``engine.hooks``: ``ask_field``, ``ask_side``,
+``ask_slot``).  A handler is one function for one state of the field at one hook point.  It gets only what is at hand
+at its point -- the field, the log, the Pokemon/seats and the primitives/helpers the point passes --, tells the log
+through ``engine.events.emit`` (guarded by ``tests/test_engine_report.py``), never draws a random number, and imports
+nothing of ``engine.mon``, ``main.*`` or ``lib.functions``.
+
+What a handler does at each point:
+
+====================  ======================================================  =========================================
+hook point            given besides ``env``                                   effect / answer
+====================  ======================================================  =========================================
+``before_status``     ``log``, ``pkm``, ``players``; terrain: ``status``,     emits and returns ``True`` when the
+                      ``imm_ground``                                          status is turned away
+``end_of_turn``       terrain: ``log``, ``pkm``, ``players``, ``imm_ground``, heals, hurts or cures status; Wish counts
+                      ``heal``; weather: ``log``, ``pkm``, ``players``,       down and heals when its turn reaches 0
+                      ``damage``, ``heal``, ``cure_status``; slot (Wish):
+                      ``log``, ``player``, ``players``, ``heal``
+``switch_in``         slot: ``log``, ``pkm``, ``players``, ``heal``,          slot (asked with ``first=True``): heals,
+                      ``cure_status``; terrain: ``log``, ``pkm``,             cures status, clears itself and returns
+                      ``players``, ``use_item``, ``boost``                    ``True``; terrain: consumes matching seed
+``entry_hazards``     ``log``, ``pkm``, ``players``, ``grounded``,            applies hazard in source order
+                      ``imm_poison``, ``add_status``, ``damage``, ``boost``   (toxicspikes, spikes, stickyweb, rock)
+``before_move``       ``log``, ``target``, ``move``, ``players``              emits and returns ``True`` when stopped
+``before_priority``   ``log``, ``target``, ``players``                        emits and returns ``True`` when stopped
+====================  ======================================================  =========================================
+
+Not here, on purpose (the plan's section 10): rules owned by an ability or move rather than by the field state --
+Harvest's sun (``engine/mon.py:end_turn``, 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
+Sunlight/Moonlight/Synthesis and Shore Up (``main/utils.py``, 5f), Brick Break/Psychic Fangs breaking screens
+(``main/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
+Known quirks carried verbatim: Electric Terrain stops sleep regardless of groundedness (pending 177), Crafty Shield
+checks ``move['target'] == 'common'`` (pending 191), and Psychic Terrain stops any non-zero priority move regardless
+of groundedness.
+"""
+from engine.events import emit
+from engine.hooks import field
+from lib.const import logType
+
+
+# ---- before a status is applied (engine/mon.py add_status)
+
+
+@field('before_status', 'mistyterrain')
+def the_misty_terrain_before_status(env, log, pkm, players, imm_ground, **given):
+    if not imm_ground(pkm, env):
+        emit(log, actor=pkm, event='+mistyterrain', players=players)
+        return True
+
+
+@field('before_status', 'electricterrain')
+def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
+    if status == 'slp':
+        emit(log, actor=pkm, event='+electricterrain', players=players)
+        return True
+
+
+@field('before_status', 'sunnyday')
+def the_sun_before_status(env, log, pkm, players, **given):
+    if pkm.ability == 'Leaf Guard':
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        return True
+
+
+# ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
+
+
+@field('end_of_turn', 'grassyterrain')
+def the_grassy_terrain_at_end_of_turn(env, log, pkm, players, imm_ground, heal, **given):
+    if pkm.alive and not imm_ground(pkm, env):
+        if pkm.HP < pkm.maxHP:
+            emit(log, actor=pkm, event='+grassyterrain', players=players)
+        heal(log, pkm, env, players, 0, 1 / 16)
+
+
+@field('end_of_turn', 'sunnyday')
+def the_sun_at_end_of_turn(env, log, pkm, players, damage, **given):
+    if pkm.ability == 'Solar Power' and pkm.alive:
+        emit(log, actor=pkm, event='solarpower', players=players)
+        damage(log, pkm, env, players, 0, 1 / 8)
+    if pkm.ability == 'Dry Skin' and pkm.alive:
+        emit(log, actor=pkm, event='dryskin', players=players)
+        damage(log, pkm, env, players, 0, 1 / 8)
+
+
+@field('end_of_turn', 'RainDance')
+def the_rain_at_end_of_turn(env, log, pkm, players, heal, cure_status, **given):
+    if pkm.ability == 'Dry Skin' and pkm.alive:
+        emit(log, actor=pkm, event='dryskin', players=players)
+        heal(log, pkm, env, players, 0, 1 / 8)
+    if pkm.ability == 'Rain Dish' and pkm.alive:
+        emit(log, actor=pkm, event='Rain Dish', players=players)
+        heal(log, pkm, env, players, 0, 1 / 16)
+    if pkm.ability == 'Hydration' and pkm.alive:
+        if pkm.status:
+            emit(log, actor=pkm, event='Hydration', type=logType.ability, players=players)
+            cure_status(log, pkm, env, players)
+
+
+@field('end_of_turn', 'hail')
+def hail_at_end_of_turn(env, log, pkm, players, heal, damage, **given):
+    if pkm.ability == 'Ice Body' and pkm.alive:
+        emit(log, actor=pkm, event='Ice Body', players=players)
+        heal(log, pkm, env, players, 0, 1 / 16)
+    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
+        if 'Ice' not in pkm.attr:
+            emit(log, actor=pkm, event='+hail', players=players)
+            damage(log, pkm, env, players, 0, 1 / 16)
+
+
+@field('end_of_turn', 'Sandstorm')
+def a_sandstorm_at_end_of_turn(env, log, pkm, players, damage, **given):
+    if pkm.ability not in ['Overcoat'] and pkm.item != 'Safety Goggles' and pkm.alive:
+        if not set(pkm.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
+            emit(log, actor=pkm, event='+Sandstorm', players=players)
+            damage(log, pkm, env, players, 0, 1 / 16)
+
+
+@field('end_of_turn', 'Wish')
+def a_wish_at_end_of_turn(env, log, player, players, heal, **given):
+    slot = env.get_slotcond(player)
+    slot['Wish']['turn'] -= 1
+    if slot['Wish']['turn'] == 0:
+        emit(log, actor=player.get_pivot(), event='+wish', players=players)
+        heal(log, player.get_pivot(), env, players, slot['Wish']['val'])
+        slot['Wish'] = None
+
+
+# ---- switching in: slot conditions (engine/mon.py switch, asked with first=True in source elif order)
+
+
+@field('switch_in', 'healingwish')
+def healing_wish_on_switch(env, log, pkm, players, heal, cure_status, **given):
+    emit(log, actor=pkm, event='+healingwish', players=players)
+    heal(log, pkm, env, players, pkm.maxHP)
+    cure_status(log, pkm, env, players)
+    env.get_slotcond(pkm)['healingwish'] = 0
+    return True
+
+
+@field('switch_in', 'lunardance')
+def lunar_dance_on_switch(env, log, pkm, players, heal, cure_status, **given):
+    emit(log, actor=pkm, event='+lunardance', players=players)
+    heal(log, pkm, env, players, pkm.maxHP)
+    cure_status(log, pkm, env, players)
+    env.get_slotcond(pkm)['lunardance'] = 0
+    return True
+
+
+@field('switch_in', 'heal')
+def z_heal_on_switch(env, log, pkm, players, heal, cure_status, **given):
+    heal(log, pkm, env, players, pkm.maxHP)
+    cure_status(log, pkm, env, players)
+    env.get_slotcond(pkm)['heal'] = 0
+    return True
+
+
+# ---- switching in: terrain seeds (main/utils.py switch_on)
+
+
+@field('switch_in', 'electricterrain')
+def the_electric_terrain_on_switch(env, log, pkm, players, use_item, boost, **given):
+    if pkm.item == 'Electric Seed':
+        emit(log, actor=pkm, event='use item', players=players)
+        use_item(log, pkm, env, players)
+        boost(log, pkm, env, players, 'def', 1)
+
+
+@field('switch_in', 'grassyterrain')
+def the_grassy_terrain_on_switch(env, log, pkm, players, use_item, boost, **given):
+    if pkm.item == 'Grassy Seed':
+        emit(log, actor=pkm, event='use item', players=players)
+        use_item(log, pkm, env, players)
+        boost(log, pkm, env, players, 'def', 1)
+
+
+@field('switch_in', 'psychicterrain')
+def the_psychic_terrain_on_switch(env, log, pkm, players, use_item, boost, **given):
+    if pkm.item == 'Psychic Seed':
+        emit(log, actor=pkm, event='use item', players=players)
+        use_item(log, pkm, env, players)
+        boost(log, pkm, env, players, 'spd', 1)
+
+
+@field('switch_in', 'mistyterrain')
+def the_misty_terrain_on_switch(env, log, pkm, players, use_item, boost, **given):
+    if pkm.item == 'Misty Seed':
+        emit(log, actor=pkm, event='use item', players=players)
+        use_item(log, pkm, env, players)
+        boost(log, pkm, env, players, 'spd', 1)
+
+
+# ---- entry hazards (engine/mon.py switch, registered in source order: toxicspikes, spikes, stickyweb, stealthrock)
+
+
+@field('entry_hazards', 'toxicspikes')
+def toxic_spikes_on_entry(env, log, pkm, players, grounded, imm_poison, add_status, **given):
+    if not grounded:
+        return
+    side = env.get_sidecond(pkm)
+    if 'Poison' in pkm.attr:
+        side['toxicspikes'] = 0
+        emit(log, actor=pkm, event='-toxicspikes', players=players)
+    elif not imm_poison(pkm):
+        emit(log, actor=pkm, event='+toxicspikes', players=players)
+        if side['toxicspikes'] == 1:
+            add_status(log, pkm, env, players, 'psn')
+        else:
+            add_status(log, pkm, env, players, 'tox')
+
+
+@field('entry_hazards', 'spikes')
+def spikes_on_entry(env, log, pkm, players, grounded, damage, **given):
+    if not grounded:
+        return
+    if pkm.ability != 'Magic Guard':
+        emit(log, actor=pkm, event='+spikes', players=players)
+        damage(log, pkm, env, players, 0, perc=env.get_sidecond(pkm)['spikes'] / 8)
+
+
+@field('entry_hazards', 'stickyweb')
+def sticky_web_on_entry(env, log, pkm, players, grounded, boost, **given):
+    if not grounded:
+        return
+    emit(log, actor=pkm, event='+stickyweb', players=players)
+    boost(log, pkm, env, players, 'spe', -1)
+
+
+@field('entry_hazards', 'stealthrock')
+def stealth_rock_on_entry(env, log, pkm, players, damage, **given):
+    if pkm.ability != 'Magic Guard':
+        emit(log, actor=pkm, event='+stealthrock', players=players)
+        damage(log, pkm, env, players, 0, perc=1 / 8, attr='Rock')
+
+
+# ---- before a move executes (main/utils.py resolve_move)
+
+
+@field('before_move', 'craftyshield')
+def crafty_shield_before_move(env, log, target, move, players, **given):
+    if move['target'] == 'common':
+        emit(log, actor=target, event='+craftyshield', players=players)
+        return True
+
+
+@field('before_priority', 'psychicterrain')
+def the_psychic_terrain_before_priority(env, log, target, players, **given):
+    emit(log, actor=target, event='+psychicterrain', players=players)
+    return True
+
+
+@field('before_priority', 'quickguard')
+def quick_guard_before_priority(env, log, target, players, **given):
+    emit(log, actor=target, event='+quickguard', players=players)
+    return True
