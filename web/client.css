@@ -712,6 +712,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .ll-lines::-webkit-scrollbar { display: none; }
 .ll-lines p {
+  flex: none;                          /* a line keeps its height: the box scrolls past it (they are items of this
+                                          flex column, and with overflow on them their automatic minimum is 0 --
+                                          without this the lines were squeezed to slivers, a dot matrix a screen
+                                          tall in lines: the user's trial of 2026-12-12 evening) */
   margin: 0;
   color: var(--c-log); font-size: var(--pt-9); line-height: 1.4;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -881,16 +885,18 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   background-color: rgba(0, 0, 0, 0.5);
 }
 
-/* a tall one (390 x 844 and the like): room to spare under the team, and the field takes it -- the sprites stand
-   taller, and the last lines of the log are three */
-@media (min-height: 780px) {
-  [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(42px, auto)); }
-  [data-layout="tall"] #window .pivot img { max-height: 150px; }
-}
+/* A taller screen (fullscreen on a phone, a tablet held upright) gives its extra height to the last lines of
+   the log, which take what is left anyway (#live_log flex: 1 1 auto): the field keeps its size.  It was the
+   other way -- a @media (min-height: 780px) rule drew the field's rows 42 high and the sprites 150 -- and the
+   user's trial of 2026-12-12 evening asked the log to be the one that grows in fullscreen, not the battle
+   picture.  The rule is gone. */
 
-/* a small one (360 x 640 and the like): the sprites, the buttons and the cards a little smaller, that the
-   moves and the team are on the first screen and little is below it */
-@media (max-height: 700px) {
+/* a narrow one (360 across and the like): the sprites, the buttons and the cards a little smaller, that the
+   moves and the team are on the first screen and little is below it.  It is the screen's WIDTH that says this,
+   not its height (it was max-height: 700px): fullscreen on a phone adds height and none of width, and the field
+   jumped the moment it was switched on -- the user's trial of 2026-12-12 evening asked the extra height to go to
+   the last lines of the log, and the field to keep its size */
+@media (max-width: 430px) {
   [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(24px, auto)); }
   [data-layout="tall"] #window .pkm-thumb { width: 22px; height: 22px; }
   [data-layout="tall"] #window .pkm-thumb canvas { width: 20px; height: 20px; }
@@ -915,38 +921,40 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
    second.  The cards are as high as the style sheet says and no higher (a card squeezed to half of what its two
    lines need cut the second one off: 800 x 360, the user's trial), so that the rows are known without measuring:
    the moves stand in rows 3 and 4 and the team in row 4, each as high as its cards, and the field and the log
-   take all that is left -- the field every pixel above the team, the log every pixel above the moves.  Until the
-   field is fitted (battle.js _fit_field) the columns share the width 53 : 47; from then on the field's column
-   is as wide as the field is. */
+   take all that is left -- the field every pixel above the team, the log every pixel above the moves.  The two
+   columns are half the width each (the user's trial of 2026-12-12 evening: the field was a fifth narrower than
+   the log once fitted, and too small with it); until the field is fitted they share the width 1 : 1, and from
+   then on the field's column is at least as wide as the field is and at least its half -- where the screen's
+   height leaves the field narrower than its half, the room stands in the middle of its column. */
 [data-layout="wide"] #window {
-  --field-share: 0.53; --log-min: 0px;
+  --field-share: 0.5; --log-min: 0px;
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+  grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto;   /* the toolbar; the field beside the last lines of the log; the team begins under the field (the moves go on over this row); the team goes on */
-  gap: 6px 8px;
-  padding: calc(4px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
-          calc(4px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+  gap: 4px 8px;
+  padding: calc(3px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
+          calc(3px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
   overflow: hidden;
 }
-[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }   /* the field's column as wide as the field is (a desk's: the rule at the top) */
-[data-layout="wide"] #battle_bar { grid-column: 1 / 3; grid-row: 1; min-height: 34px; gap: 6px; }
-[data-layout="wide"] #battle_back { display: inline-flex; width: 30px; height: 30px; }
-[data-layout="wide"] .fx-button { width: 30px; height: 30px; }
-[data-layout="wide"] .bb-more { width: 30px; height: 30px; }
-[data-layout="wide"] .round-badge { height: 26px; }
-[data-layout="wide"] .turn-prompt { height: 28px; }
+[data-layout="wide"] #window.fitted { grid-template-columns: minmax(var(--fw), 1fr) minmax(0, 1fr); }   /* the field's column at least the field and at least its half: the two read 1 : 1 */
+[data-layout="wide"] #battle_bar { grid-column: 1 / 3; grid-row: 1; min-height: 30px; gap: 4px; }
+[data-layout="wide"] #battle_back { display: inline-flex; width: 28px; height: 28px; }
+[data-layout="wide"] .fx-button { width: 28px; height: 28px; }
+[data-layout="wide"] .bb-more { width: 28px; height: 28px; }
+[data-layout="wide"] .round-badge { height: 24px; }
+[data-layout="wide"] .turn-prompt { height: 26px; }
 [data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }
 [data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }
-[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }
-[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }
-[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0; padding: 6px 10px 6px 14px; }
-/* the six to switch to, three over three under the field: a compact card (44 high) with its icon, its name and
+[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 4px 8px; }
+[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 4px; }
+[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0; padding: 5px 10px 5px 14px; }
+/* the six to switch to, three over three under the field: a compact card (40 high) with its icon, its name and
    its HP on two lines and its bar along the bottom edge; no title over them -- the height is the field's */
-[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0; padding: 3px 8px 8px; gap: 6px; }
-[data-layout="wide"] #window .slot .icon img { width: 26px; height: 26px; }
+[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0; padding: 2px 6px 7px; gap: 5px; }
+[data-layout="wide"] #window .slot .icon img { width: 24px; height: 24px; }
 [data-layout="wide"] #window .slot .txt { font-size: 12px; line-height: 1.2; }
-[data-layout="wide"] .panel-head { height: 22px; }
+[data-layout="wide"] .panel-head { height: 20px; }
 [data-layout="wide"] #team .panel-head { display: none; }
 /* two to a row of less than half a phone's width: the category and the PP (the type is the colour of the card) */
 [data-layout="wide"] .m-sub[data-type]::before { content: none; }
@@ -989,26 +997,26 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   background-color: rgba(0, 0, 0, 0.5);
 }
 
-/* a small phone on its side (640 x 360 and the like): less in everything -- the toolbar's buttons 28 and the
-   mode not said, the moves' cards 52 high with the PP alone under the name, the team's cards 40 -- that the
+/* a small phone on its side (640 x 360 and the like): less in everything -- the toolbar's buttons 26 and the
+   mode not said, the moves' cards 46 high with the PP alone under the name, the team's cards 36 -- that the
    field and the log keep their share of the height */
 @media (max-height: 420px) and (max-width: 760px) {
-  [data-layout="wide"] #window { --field-share: 0.55; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 4px 6px; }
-  [data-layout="wide"] #battle_bar { min-height: 30px; gap: 4px; }
+  [data-layout="wide"] #window { gap: 3px 6px; padding-top: calc(2px + env(safe-area-inset-top, 0px)); padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+  [data-layout="wide"] #battle_bar { min-height: 28px; gap: 3px; }
   [data-layout="wide"] .bb-mode { display: none; }
-  [data-layout="wide"] .fx-button, [data-layout="wide"] .bb-more, [data-layout="wide"] #battle_back { width: 28px; height: 28px; }
+  [data-layout="wide"] .fx-button, [data-layout="wide"] .bb-more, [data-layout="wide"] #battle_back { width: 26px; height: 26px; }
   [data-layout="wide"] .fx-button svg, [data-layout="wide"] .bb-btn svg { width: 15px; height: 15px; }
-  [data-layout="wide"] #controls { gap: 4px 8px; }
-  [data-layout="wide"] #window .move { height: 52px; padding: 4px 8px 4px 12px; }
+  [data-layout="wide"] .round-badge { height: 22px; }
+  [data-layout="wide"] .turn-prompt { height: 24px; }
+  [data-layout="wide"] #window .move { height: 46px; padding: 3px 8px 3px 12px; }
   [data-layout="wide"] #window .m-name { font-size: var(--pt-10); }
   [data-layout="wide"] #window .m-sub { font-size: var(--pt-8); }
-  [data-layout="wide"] #team { gap: 4px; }
-  [data-layout="wide"] #window .slot { height: 40px; padding: 2px 6px 7px; gap: 4px; }
-  [data-layout="wide"] #window .slot .icon img { width: 22px; height: 22px; }
+  [data-layout="wide"] #window .slot { height: 36px; padding: 1px 5px 6px; gap: 4px; }
+  [data-layout="wide"] #window .slot .icon img { width: 20px; height: 20px; }
   [data-layout="wide"] #window .slot .txt { font-size: 11px; }
   [data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }   /* the PP only */
   [data-layout="wide"] .slot .tag { top: -3px; right: -3px; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--c-bg); font-size: 9px; line-height: 12px; }
-  [data-layout="wide"] .slot .lock { bottom: 8px; right: 4px; }
+  [data-layout="wide"] .slot .lock { bottom: 7px; right: 4px; }
   [data-layout="wide"] .live-log { padding: 4px 8px 5px; gap: 0; }
   [data-layout="wide"] .ll-head { height: 16px; }
   [data-layout="wide"] .ll-lines p { line-height: 1.3; }

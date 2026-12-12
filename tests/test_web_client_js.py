@@ -307,7 +307,9 @@ class PageFilesTests(unittest.TestCase):
         self.assertGreaterEqual(css.count('[data-layout="wide"]'), 30)
         # the field is the client's canvas, scaled as one picture where the widgets keep the client's places
         # (battle.js _fit_field writes --s: the width the field's column may take --field-share and the height left
-        # over the toolbar, the moves and the team say how, 1.6 at the most).  Then it writes --fw, the width of the
+        # over the toolbar, the moves and the team say how; no cap of its own -- it grows with the screen as far as
+        # that width and height let it, the user's word of 2026-12-12 evening that a big screen's picture was left
+        # small).  Then it writes --fw, the width of the
         # field, and sets .fitted: the field's column is as wide as the field and its room as large as the field, so
         # that the dark of the room is not seen beside or under the picture (the user's trial of 2026-12-12 saw it in
         # two bands on a wide screen); the width that is left goes to the log, 560 at the most, and where more than
@@ -321,7 +323,7 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(field, r'left: calc\(\(100% - 600px \* var\(--s, 1\)\) / 2\);')
         battle = _read('battle.js')
         fit = re.search(r'ClientUI\.prototype\._fit_field = function \(\) \{(.*?)\n  \};', battle, re.S).group(1)
-        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;',
+        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370) : 1;',
                      "box.style.setProperty('--s', String(s));",
                      'cs = root.getComputedStyle(box);',
                      "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),\n"
@@ -340,7 +342,7 @@ class PageFilesTests(unittest.TestCase):
                      '  flex: none; align-self: center;\n'
                      '  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));\n'
                      '}',
-                     '[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }'):
+                     '[data-layout="wide"] #window.fitted { grid-template-columns: minmax(var(--fw), 1fr) minmax(0, 1fr); }'):
             self.assertIn(rule, css, rule)
         self.assertIn('this.compact = this.layout === \'tall\';', battle)
         self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
@@ -685,11 +687,18 @@ process.stdout.write(JSON.stringify(out));
         # line off: 800 x 360), so that the rows are known without measuring
         self.assertIn('[data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }\n'
                       '[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }\n'
-                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }\n'
-                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }', css)
-        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0;', css)
-        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0;', css)
+                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 4px 8px; }\n'
+                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 4px; }', css)
+        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0;', css)
+        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
+        # the two columns are half each, fitted or not (the user's trial of 2026-12-12 evening: the field was a
+        # fifth narrower than the log once fitted, and too small with it); and a taller viewport is the log's,
+        # not the field's (fullscreen on a phone held upright)
+        self.assertIn('--field-share: 0.5; --log-min: 0px;', css)
+        self.assertIn('grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);', css)
+        self.assertNotIn('grid-template-rows: repeat(6, minmax(42px, auto));', css)
+        self.assertNotIn('[data-layout="tall"] #window .pivot img { max-height: 150px; }', css)   # the rule that made a taller viewport the field's, not the log's
         for gone in ('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n  grid-column: 2; align-self: stretch;',
                      '[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }'):
             self.assertNotIn(gone, css)                    # it was: the moves beside the upper half of the field, the team beside its lower half
@@ -779,6 +788,10 @@ process.stdout.write(JSON.stringify(out));
         self.assertRegex(live, r'flex: none;\n  flex-direction: column; gap: 2px;\n  min-height: 0;')
         for rule in ('.ll-head { flex: none;', '.ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto;'):
             self.assertIn(rule, css, rule)
+        # a line keeps its height (they are items of that flex column, and with overflow on them their automatic
+        # minimum is 0: once there were more lines than room they were squeezed to slivers, a dot matrix -- the
+        # user's trial of 2026-12-12 evening); the box scrolls past them instead
+        self.assertIn('.ll-lines p {\n  flex: none;', css)
         if _node() is None:
             self.skipTest('node is not on the PATH')
         cut = ''

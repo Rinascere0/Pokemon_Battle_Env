@@ -957,9 +957,11 @@
 
   // The field is one canvas where its widgets keep the client's places (client.css #field): scaled to the room
   // it has, as large as fits and never cropped -- the height of the field's box (less the states of the field
-  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; 1.5 at
-  // 1.6 at the most, that a big screen's picture is not blown up too far), 1 where the widgets are blocks of their own
-  // (a phone held upright).  Once the field is fitted, its room is as large as the field is and no larger
+  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; it
+  // grows with the screen as far as that width and height let it, no cap of its own any more: the user's word of
+  // 2026-12-12 evening was that a big screen's picture stayed small while the window grew), 1 where the widgets
+  // are blocks of their own (a phone held upright).  Once the field is fitted, its room is as large as the field
+  // is and no larger
   // (client.css #window.fitted .field-room), so that the dark of the room is never seen beside or under the
   // picture (the user's trial of 2026-12-12: two black bands beside the field on a wide screen), and its column is
   // as wide as the field: --fw (px) and the class "fitted" on the window say both to the style sheet.  The room is
@@ -983,7 +985,7 @@
       if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {
         h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);
       }
-      s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;
+      s = h > 0 ? Math.min(w / 600, h / 370) : 1;
       s = Math.floor(s * 1000) / 1000;
       this.root.style.setProperty('--fw', (Math.floor(600 * s * 10) / 10) + 'px');
       this.root.classList.add('fitted');
