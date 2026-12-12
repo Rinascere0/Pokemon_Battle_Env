@@ -95,7 +95,8 @@ def imm_ground(pkm, env):
     rule layer).  Every caller asks only whether it is true."""
     return not pkm.vstatus[
         'smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus[
-        'roost'] or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability)) or pkm.item is 'Air Balloon' or pkm.vstatus[
+        'roost'] or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability)) or bool(
+        pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'grounded', pkm.item, pkm)) or pkm.vstatus[
                'magnetrise'] or pkm.vstatus['telekinesis'] or hooks.ask_field('grounded', env, ('pseudo',))
 
 

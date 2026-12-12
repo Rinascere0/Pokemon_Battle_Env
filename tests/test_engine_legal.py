@@ -692,13 +692,12 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         ``engine/mon.py`` Truant is still named, by the rule that changes an ability.  Shadow Tag is named
         nowhere: the condition that was written for it could never be true, pending issue 51.)"""
         names = ('Magnet Pull', 'Arena Trap', 'Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell', 'Truant')
-        literals = {node.value for node in ast.walk(self._tree('engine/legality.py'))
-                    if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         for name in ('Magnet Pull', 'Arena Trap'):
             self.assertIn(name, legality.ABILITY_HOOKS['trap_opponent'])
         self.assertIn('Truant', legality.ABILITY_HOOKS['can_choose'])
-        for name in ('Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell'):
-            self.assertIn(name, literals, name)
+        for name in ('Choice Band', 'Choice Specs', 'Choice Scarf'):
+            self.assertIn(name, legality.ITEM_HOOKS['may_switch_or_act'])
+        self.assertIn('Shed Shell', legality.ITEM_HOOKS['bypass_trap'])
         source = open(os.path.join(ROOT, 'engine/mon.py'), encoding='utf-8').read()
         for name in names[:-1] + ('Shadow Tag',):
             self.assertNotIn("'%s'" % name, source, name)

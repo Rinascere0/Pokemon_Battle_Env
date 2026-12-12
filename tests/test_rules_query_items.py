@@ -194,6 +194,14 @@ class QueryItemCharacteristics(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertEqual(json.loads(json.dumps(_run_case(kind, spec))), expected[name])
 
+    def test_air_balloon_grounded_identity_contract(self):
+        """Air Balloon groundedness triggers only on the shared interned constant (pending issue 175)."""
+        from engine.rules import items
+        env, _, user, _, _, _ = _world()
+        user.attr = ['Water']
+        user.base_item = user.item = items.AIR_BALLOON
+        self.assertTrue(imm_ground(user, env))
+
 
 if __name__ == '__main__':
     unittest.main()

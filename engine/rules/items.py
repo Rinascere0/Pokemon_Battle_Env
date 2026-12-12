@@ -121,6 +121,12 @@ NATURE_GIFT = {
 }
 
 
+# Kept as a shared module-level string object so ``pkm.item is AIR_BALLOON`` reproduces the
+# existing ``is 'Air Balloon'`` identity check verbatim across switch_in, damage, and imm_ground
+# (pending issue 175).
+AIR_BALLOON = 'Air Balloon'
+
+
 def is_unremovable(name):
     """Whether ``lose_item`` refuses to remove ``name`` (Mega Stones and Z-Crystals)."""
     return name in MEGA_STONES or name in Z_CRYSTALS

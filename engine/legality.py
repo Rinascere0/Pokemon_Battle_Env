@@ -25,7 +25,7 @@ The volatile restrictions ask the query-side registry. The rest uses the small h
 """
 from typing import NamedTuple, Optional, Tuple
 
-from engine.hooks import ABILITY_HOOKS, VOLATILE_HOOKS, ask
+from engine.hooks import ABILITY_HOOKS, ITEM_HOOKS, VOLATILE_HOOKS, ask
 from lib.functions import imm_ground
 
 # why a move may not be chosen
@@ -44,7 +44,6 @@ RECHARGE = 'recharge'        # it has to recharge (Hyper Beam ...)
 FAINTED = 'fainted'
 ON_THE_FIELD = 'on the field'
 
-CHOICE_ITEMS = ('Choice Band', 'Choice Specs', 'Choice Scarf')
 STATUS_LIMITS = VOLATILE_HOOKS['may_switch_or_act']
 
 
@@ -57,7 +56,7 @@ def move_limits(pkm):
     for move_id, move in enumerate(pkm.moves):
         if pkm.lock_move and move != pkm.lock_move:
             why = LOCKED
-        elif pkm.choice_move and pkm.item in CHOICE_ITEMS and move != pkm.choice_move:
+        elif pkm.choice_move and pkm.item and ask(ITEM_HOOKS, 'may_switch_or_act', pkm.item, pkm, move):
             why = BY_AN_ITEM
         elif STATUS_LIMITS['encore'](pkm, move):
             why = ENCORED
@@ -93,7 +92,7 @@ def switch_limit(pkm, env, target):
     issue 51: Magnet Pull is asked of ``target``'s own types, and Shadow Tag holds nobody -- its condition never
     could be true, so it is not written here; pending issue 110: Arena Trap is asked of whether ``target``
     stands on the ground, not ``pkm``)."""
-    if pkm.item != 'Shed Shell':
+    if not (pkm.item and ask(ITEM_HOOKS, 'bypass_trap', pkm.item)):
         trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, target, env, imm_ground)
         if trapped is not None:
             return trapped

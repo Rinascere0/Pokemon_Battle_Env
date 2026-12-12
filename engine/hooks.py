@@ -92,6 +92,7 @@ HOOK_POINTS = (
     ('poison_immunity', 'query', 'lib/functions.py imm_poison'),
     ('can_choose', 'query', 'engine/legality.py can_choose: whether a move may be selected'),
     ('trap_opponent', 'query', 'engine/legality.py switch_limit: an opposing ability prevents switching'),
+    ('bypass_trap', 'query', 'engine/legality.py switch_limit: held item lets the holder escape traps'),
     ('always_hits', 'query', 'engine/queries.py always_hits: bypass the accuracy check'),
     ('critical_stage', 'query', 'engine/queries.py crit_chance: additional critical stages'),
     ('stab', 'query', 'engine/queries.py damage: an ability changes the same-type multiplier'),
@@ -99,6 +100,8 @@ HOOK_POINTS = (
     ('offensive_damage_early', 'query', 'engine/queries.py damage: attacker ability before aura'),
     ('damage_aura', 'query', 'engine/queries.py damage: aura present on either side'),
     ('offensive_damage_late', 'query', 'engine/queries.py damage: attacker ability after aura'),
+    ('offensive_damage_item', 'query', 'engine/queries.py damage: attacker held item multiplier and spend'),
+    ('defensive_damage_item', 'query', 'engine/queries.py damage: defender held resist berry multiplier and spend'),
     ('defensive_damage', 'query', 'engine/queries.py damage: defender modifiers after the field'),
     ('absorb_move', 'query', 'engine/queries.py turned_away: type absorption before groundedness'),
     ('block_by_move_flag', 'query', 'engine/queries.py turned_away: immunity based on a move flag'),
@@ -397,3 +400,4 @@ import engine.rules.ability_move  # noqa: E402,F401
 import engine.rules.ability_hit  # noqa: E402,F401
 import engine.rules.ability_query  # noqa: E402,F401
 import engine.rules.item_settle  # noqa: E402,F401
+import engine.rules.item_query  # noqa: E402,F401
