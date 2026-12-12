@@ -8,6 +8,27 @@
 
 ## 2026-12-12
 
+### #113 — Stage 5 perf: fast-path hook field dispatch, stat_values stages and flat copies
+
+**架构重构阶段 5 性能收口 PR（不破坏任何规则层边界，把阶段 5 累计引擎 CPU 成本从 +19.7% 压到比 5a 基线快 3.2%，重新满足 10% 预算并为 5d-7 及 5e–5h 留出余量）。** 对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么（6 个文件，零接口变化、零规则清单污染、零覆盖工具特判）：**
+  - `engine/hooks.py`：`ask_field` 针对单类查询（`len(kinds) == 1`）走快速路径（天气/地形为 `None` 时直接返回 `[]`，不查字典）；`ask_field`、`ask_side`、`ask_slot` 仅在有非空返回值时才分配结果列表。`engine/queries.py` 不读 `env.weather`、`env.pseudo_weather` 或 `hooks.FIELD_AT`。
+  - `engine/queries.py`：`stat_values` 跳过零能力等级的 `calc_stat_lv(0)` 恒等乘法（每 60 局省去约 33 万次调用），`if ability:` / `if item:` 守卫跳过空值下的连续字符串比较，`('Huge Power', 'Pure Power')` 改用元组字面量；`MOLD_BREAKER_SEES_THROUGH` 改为集合字面量（保持 `tools/rule_names.py` 清单完全一致且 O(1) 查找）。
+  - `main/utils.py`、`main/pokemon.py`、`engine/mon.py`、`main/player.py`：把热点里对扁平原始列表/字典的 `copy.deepcopy` 替换为浅拷贝——`resolve_move` 的 `move.copy()`（全仓库仅修改顶层 `type`/`basePower`）、`Psych Up` 的 `target.stat_lv.copy()`、`Pokemon.__init__` 的 `self.pp.copy()` / `list(self.base_attr)` / `self.base_stats.copy()`、`engine/mon.py` 形态变化/换人/重置的 `list(...)` / `.copy()`、`RandomPlayer.gen_switch` 的 `list(self.alive)`；清理三处不再使用的 `copy` 导入。
+- **清单与覆盖。** `tools/rule_names.py` 与 PR #112 逐行一致（756 处，规则代码 519 处）；`tools/rule_coverage.py` 562/562 局规则语料在包装下逐局相同。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #112（`f08c96e` 对 `abd03a4`）：中位数 0.7250 → 0.6084 秒，**−16.1%**（整轮自举 95% 区间 −17.8% 到 −14.5%；均值 −16.1%）。
+  - 相对 5a 基线（`52cf2af` 对 `abd03a4`）：累计中位数 0.6280 → 0.6079 秒，**−3.2%**（95% 区间 −4.7% 到 −1.8%；均值 −3.1%）——不仅回到方案 1.2 节的 10% 预算内，而且快于阶段 5 动手前。
+- **声明的差异**：无（白名单为空）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `3011f17` 上，#112 合入后变基到 `master` `e8f836d` 得 `d243199`，文件树 `dbbbdee2` 逐字节相同；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器开着）：`Ran 1918 tests in 794.236s`，`OK`——通过 1918、失败 0、错误 0、跳过 0。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（694 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（36 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 482/482、全量门禁一次通过）。
+
+
 ### #112 — Stage 5, batch 5d (1/2): register settle-side ability rules (5d-1 through 5d-6)
 
 **架构重构阶段 5（数据驱动的规则层）第四批 5d（特性）的第一个 PR：按用户确认合并 5d-1 至 5d-6 全部结算侧特性为一个 PR，变基到 `master` `1429598`（#110、#106、#111 合入之后）之上。** 结算侧读特性的 136 处登记（122 个不同特性、51 个钩子点）搬进五个模块，由 `engine/hooks.py` 登记分发，`engine/mon.py`、`main/utils.py` 和 `engine/rules/field_settle.py` 不再按特性名分支。对局的过程和结果不变。
