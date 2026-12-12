@@ -21,10 +21,11 @@ stands.
 Before the leads are chosen the parts about the Pokemon on the field are read off the last Pokemon of the team,
 as ``Game.get_state`` reads them; the request is for a lead, and they mean nothing.
 
-Nothing here imports ``main``, and nothing here tells or draws: the module has the small helpers of ``lib/`` only.
+The volatile restrictions ask the query-side registry. The rest uses the small helpers of ``lib/``.
 """
 from typing import NamedTuple, Optional, Tuple
 
+from engine.hooks import VOLATILE_HOOKS
 from lib.functions import imm_ground
 
 # why a move may not be chosen
@@ -44,6 +45,7 @@ FAINTED = 'fainted'
 ON_THE_FIELD = 'on the field'
 
 CHOICE_ITEMS = ('Choice Band', 'Choice Specs', 'Choice Scarf')
+STATUS_LIMITS = VOLATILE_HOOKS['may_switch_or_act']
 
 
 def move_limits(pkm):
@@ -57,13 +59,13 @@ def move_limits(pkm):
             why = LOCKED
         elif pkm.choice_move and pkm.item in CHOICE_ITEMS and move != pkm.choice_move:
             why = BY_AN_ITEM
-        elif pkm.vstatus['encore'] and move != pkm.lock_move:
+        elif STATUS_LIMITS['encore'](pkm, move):
             why = ENCORED
         elif pkm.charge and move != pkm.charge:
             why = CHARGING
-        elif move == pkm.disable_move:
+        elif STATUS_LIMITS['disable'](pkm, move):
             why = DISABLED
-        elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
+        elif STATUS_LIMITS['taunt'](pkm, move_id):
             why = TAUNTED
         elif pkm.pp[move_id] == 0:
             why = NO_PP
@@ -75,7 +77,7 @@ def move_limits(pkm):
 
 def can_act(pkm):
     """Whether the Pokemon can act at all at its next turn: it does not have to recharge."""
-    return not pkm.vstatus['mustrecharge']
+    return not STATUS_LIMITS['mustrecharge'](pkm)
 
 
 def can_choose(pkm):
@@ -96,9 +98,9 @@ def switch_limit(pkm, env, target):
             return 'Magnet Pull'
         if target.ability == 'Arena Trap' and not imm_ground(target, env):
             return 'Arena Trap'
-        if pkm.vstatus['partiallytrapped']:
+        if STATUS_LIMITS['partiallytrapped'](pkm):
             return TRAPPED
-    if pkm.lock_move or pkm.vstatus['mustrecharge']:
+    if pkm.lock_move or STATUS_LIMITS['mustrecharge'](pkm):
         return LOCKED if pkm.lock_move else RECHARGE
     return None
 

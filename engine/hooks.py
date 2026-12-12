@@ -53,6 +53,7 @@ so that a process that asks a registry has the handlers; nobody else imports the
 """
 import data.dex as dex
 import engine.rules.field as field_states
+import engine.rules.statuses as status_states
 import engine.rules.volatiles as volatile_statuses
 
 
@@ -70,6 +71,7 @@ HOOK_POINTS = (
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
     ('entry_hazards', 'settle', 'switch: the spikes a Pokemon is sent into'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
+    ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
     ('stats', 'query', 'engine/queries.py stat_values'),
     ('power_and_damage', 'query', 'engine/queries.py power and damage'),
@@ -83,6 +85,7 @@ HOOK_POINTS = (
     ('after_damage', 'settle', 'engine/mon.py damage: a Pokemon was hurt'),
     ('after_dealing_damage', 'settle', 'engine/mon.py damage: the other Pokemon fainted'),
     ('before_status', 'settle', 'engine/mon.py add_status'),
+    ('before_volatile_guard', 'settle', 'engine/mon.py add_vstate: protection before choosing the duration'),
     ('before_volatile', 'settle', 'engine/mon.py add_vstate'),
     ('heal', 'settle', 'engine/mon.py heal'),
     ('boost', 'settle', 'engine/mon.py boost: before a stat falls, after it changed'),
@@ -99,6 +102,7 @@ KINDS = dex.KINDS                                      # what has a table of nam
 ABILITY_HOOKS = {point: {} for point in POINTS}        # {hook point: {the ability's name: its handler}}
 ITEM_HOOKS = {point: {} for point in POINTS}           # {hook point: {the item's name: its handler}}
 FIELD_HOOKS = {point: {} for point in POINTS}          # {hook point: {the field state's key: its handler}}
+STATUS_HOOKS = {point: {} for point in POINTS}         # {hook point: {the status key: its handler}}
 VOLATILE_HOOKS = {point: {} for point in POINTS}       # {hook point: {the volatile status's key: its handler}}
 MOVE_HOOKS = {}                                        # {the move's name: its handler}
 # the handlers of the field states by kind, as they register: {hook point: {the kind of the state: its handlers}}.
@@ -163,6 +167,13 @@ def field(point, key):
     return lambda handler: _put(FIELD_HOOKS, point, key, handler)
 
 
+def status(point, key):
+    """Register a handler for a major status by its stored key."""
+    if key not in status_states.STATUSES:
+        raise UnknownName('%r is not a status of the table in engine/rules/statuses.py' % (key,))
+    return lambda handler: _put(STATUS_HOOKS, point, key, handler)
+
+
 def volatile(point, key):
     """Register a handler for a volatile status at a hook point: ``key`` is a key of ``engine/rules/volatiles.py``
     (batch 5c); anything else is refused when it is registered."""
@@ -178,11 +189,11 @@ def move(name_id):
     return lambda handler: _put(MOVE_HOOKS, None, name, handler)
 
 
-def ask(registry, point, name, **given):
+def ask(registry, point, name, *args, **given):
     """At ``point``, what the handler registered for ``name`` answers with what the point gives; ``None`` when no
     handler is registered for it (also when the name is ``None``: the ability or the item is not in force)."""
     handler = registry[point].get(name)
-    return None if handler is None else handler(**given)
+    return None if handler is None else handler(*args, **given)
 
 
 def ask_move(name, **given):
@@ -250,7 +261,8 @@ def ask_slot(point, env, pkm, /, *given, first=False, **named):
 def registered():
     """``{kind: {hook point or 'move': [the names registered there]}}``: what the coverage report counts as implemented."""
     out = {'move': {'move': sorted(MOVE_HOOKS)}}
-    for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS), ('volatile', VOLATILE_HOOKS)):
+    for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS),
+                       ('status', STATUS_HOOKS), ('volatile', VOLATILE_HOOKS)):
         out[kind] = {point: sorted(names) for point, names in table.items() if names}
     return out
 
@@ -260,3 +272,5 @@ def registered():
 # side and on the settle side; the other kinds come with their batches).
 import engine.rules.field_query  # noqa: E402,F401
 import engine.rules.field_settle  # noqa: E402,F401
+import engine.rules.status_query  # noqa: E402,F401
+import engine.rules.status_settle  # noqa: E402,F401

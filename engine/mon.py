@@ -15,7 +15,6 @@ A Pokemon is told of in an event by where it sits, and the name of its seat is t
 of a Pokemon gives ``emit`` the seats too (``engine.events``).
 """
 import copy
-import math
 
 from data.pokedex import pokedex
 from engine import hooks, legality
@@ -198,12 +197,6 @@ def faint(log, pkm, env, players):
     emit(log, actor=pkm, event='faint', players=players)
 
 
-def uproar_on_field(log, pkm, env, players):
-    """A Pokemon on the field is making an uproar: nobody can fall asleep while it lasts."""
-    foe = players[1 - pkm.pid].get_pivot()
-    return any(pkm and pkm.vstatus['uproar'] for pkm in (pkm, foe))
-
-
 def cure_status(log, pkm, env, players, status=None):
     if pkm.status and (not status or pkm.status == status):
         emit(log, actor=pkm, event='-status', val=pkm.status, players=players)
@@ -219,7 +212,7 @@ def cure_vstatus(log, pkm, env, players, vs):
 def add_status(log, pkm, env, players, status, user=None):
     if not pkm.alive:
         return False
-    if pkm.vstatus['substitute'] and user:
+    if hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'substitute', pkm, user):
         return False
     if hooks.ask_field('before_status', env, ('terrain',), log=log, pkm=pkm, players=players,
                        status=status, imm_ground=imm_ground):
@@ -232,8 +225,7 @@ def add_status(log, pkm, env, players, status, user=None):
     if status == 'slp' and pkm.ability in ['Insomnia', 'Vital Spirit', 'Sweet Veil']:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
-    if status == 'slp' and uproar_on_field(log, pkm, env, players):
-        emit(log, actor=pkm, event='+uproar', players=players)
+    if status == 'slp' and hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'uproar', log, pkm, players):
         return False
     if status == 'brn':
         if pkm.ability in ['Water Bubble', 'Water Veil']:
@@ -299,7 +291,8 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
         return True
 
     # what a substitute on the Pokemon keeps off: engine/rules/volatiles.py
-    if pkm.vstatus['substitute'] and vstatus in volatiles.kept_off_by_a_substitute():
+    if hooks.ask(hooks.VOLATILE_HOOKS, 'before_volatile_guard', 'substitute', pkm, vstatus,
+                 volatiles.kept_off_by_a_substitute):
         return False
 
     # oblivous immues attract and taunt
@@ -315,57 +308,20 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     if cond and 'duration' in cond:
         turn = cond['duration']
 
-    # what is stored for it and what is drawn: the key's row in engine/rules/volatiles.py.  The branches keep
-    # the order they had: it is the order the generator is asked in.
+    # Abilities keep their place relative to the status's own application rule.
     row = volatiles.VOLATILES[vstatus]
-    if vstatus == 'confusion':
-        if pkm.ability == 'Own Tempo':
-            emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
-            return False
-        turn = env.rng.randint(*row.drawn_from())
-    elif row.turns == volatiles.UNTIL_SWITCH and not row.needs:        # Smack Down, Foresight, the Curse
+    if vstatus == 'confusion' and pkm.ability == 'Own Tempo':
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        return False
+    if row.turns == volatiles.UNTIL_SWITCH and not row.needs:  # Smack Down, Foresight, Curse
         turn = volatiles.UNTIL_SWITCH
-    elif vstatus == 'attract':
-        if pkm.gender and user.gender and pkm.gender != user.gender:
-            turn = volatiles.UNTIL_SWITCH
-        else:
-            return False
-    elif vstatus == 'nightmare':
-        if pkm.status['slp'] > 0:              # crashes today: pending issue 1
-            turn = volatiles.UNTIL_SWITCH
-        else:
-            return False
-    elif row.protects:                       # Protect, King's Shield, Baneful Bunker, Endure: the table's protections
-        # TODO: Quick Guard etc. are also influenced by chance, but don't count up
-        if env.rng.uniform(0, 1) >= math.pow(1 / 3, pkm.protect_turn):
-            pkm.protect_turn = 0
-            env.outlet('fail')
-            return False
-        else:
-            pkm.protect_turn += 1
-            if vstatus != 'endure':
-                pkm.protect_move = vstatus
-
-    elif vstatus == 'partiallytrapped':
-        turn = env.rng.randint(*row.drawn_from())
-        trap_move = user.next_move['name']
-        pkm.trap_move = trap_move
-        pkm.trap_user = user
-        val = trap_move
-
-    elif vstatus == 'substitute':
-        if pkm.HP > pkm.maxHP / 4:
-            damage(log, pkm, env, players, perc=1 / 4)
-            turn = pkm.maxHP / 4
-        else:
-            emit(log, actor=pkm, event='--substitute', players=players)
-            return True
-    elif vstatus == 'disable':
-        pkm.disable_move = pkm.last_move
-        turn = row.turns
-    elif vstatus == 'encore':
-        pkm.lock_move = pkm.last_move
-        turn = row.turns
+    handler = hooks.VOLATILE_HOOKS['before_volatile'].get(vstatus)
+    if handler is not None:
+        outcome = handler(log=log, pkm=pkm, env=env, players=players, user=user, row=row, turn=turn,
+                          draw=env.rng.randint, toss=env.rng.uniform, tell=env.outlet, damage=damage)
+        if isinstance(outcome, bool):
+            return outcome
+        turn, val = outcome
 
     emit(log, actor=pkm, event=vstatus, val=val, players=players)
     pkm.vstatus[vstatus] = turn
@@ -699,13 +655,7 @@ def end_turn(log, pkm, env, players, target):
         heal(log, target, env, players, dmg)
 
     if pkm.vstatus['partiallytrapped'] and pkm.alive:
-        if not target.alive or target is not pkm.trap_user:
-            pkm.trap_move = None
-            pkm.trap_user = None
-            pkm.vstatus['partiallytrapped'] = 0
-        else:
-            emit(log, actor=pkm, event='+partiallytrapped', val=pkm.trap_move, players=players)
-            damage(log, pkm, env, players, perc=1 / 8)
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'partiallytrapped', log, pkm, env, players, target, damage)
 
     if pkm.charge and pkm.alive:
         pkm.charge_round += 1
