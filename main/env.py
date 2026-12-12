@@ -1,8 +1,8 @@
 import random
 
-from data.moves import Moves
 from engine.events import emit
 from engine.mon import heal
+from engine.rules.field import CLEARED, PSEUDO_WEATHER, SIDE_CONDITIONS, SLOT_CONDITIONS, TERRAIN, WEATHER
 
 
 class Env:
@@ -20,6 +20,10 @@ class Env:
 
     The field also says who lost the battle (``loser``): the engine writes it when the first loss
     is reported (``engine/events.py``).
+
+    What a state of the field is -- its key, its name, how long it lasts, what makes it last longer, where it is
+    counted down and who reads it -- is declared in ``engine/rules/field.py``; this class reads the tables when it
+    sets, counts down and clears a state, and keeps nothing of those facts itself (batch 5b of stage 5).
     """
 
     default_rng = random
@@ -47,24 +51,10 @@ class Env:
         self._outlet = outlet
 
     def reset(self):
-        self.side_condition = []
-        # player1 side
-        self.side_condition.append({'auroraveil': 0, 'craftyshield': 0, 'lightscreen': 0,
-                                    'luckychant': 0, 'matblock': 0,
-                                    'mist': 0, 'quickguard': 0, 'reflect': 0, 'safeguard': 0,
-                                    'spikes': 0, 'stealthrock': 0,
-                                    'stickyweb': 0, 'tailwind': 0, 'toxicspikes': 0,
-                                    'wideguard': 0})
-        # player2 side
-        self.side_condition.append({'auroraveil': 0, 'craftyshield': 0, 'lightscreen': 0,
-                                    'luckychant': 0, 'matblock': 0,
-                                    'mist': 0, 'quickguard': 0, 'reflect': 0, 'safeguard': 0,
-                                    'spikes': 0, 'stealthrock': 0,
-                                    'stickyweb': 0, 'tailwind': 0, 'toxicspikes': 0,
-                                    'wideguard': 0})
-
-        self.slot_condition = [{'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0},
-                               {'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0}]
+        # what is on the field starts empty; the keys and their order are those of engine/rules/field.py
+        self.side_condition = [{key: 0 for key in SIDE_CONDITIONS}, {key: 0 for key in SIDE_CONDITIONS}]
+        self.slot_condition = [{key: row.initial for key, row in SLOT_CONDITIONS.items()},
+                               {key: row.initial for key, row in SLOT_CONDITIONS.items()}]
         # real weather
         self.real_weather = None
         # effect weather (effected by air lock)
@@ -72,8 +62,7 @@ class Env:
         self.weather_turn = 0
         # {'hail': 0, 'RainDance': 0, 'Sandstorm': 0, 'sunnyday': 0}
 
-        self.pseudo_weather = {'fairylock': 0, 'gravity': 0, 'iondeluge': 0, 'magicroom': 0, 'mudsport': 0,
-                               'trickroom': 0, 'watersport': 0, 'wonderroom': 0}
+        self.pseudo_weather = {key: 0 for key in PSEUDO_WEATHER}
 
         self.terrain = None
         self.terrain_turn = 0
@@ -91,10 +80,7 @@ class Env:
         self.loser = None
 
     def set_weather(self, weather, item, log):
-        if weather == 'hail' and item == 'Icy Rock' or weather == 'sunnyday' and item == 'Heat Rock' or weather == 'Sandstorm' and item == 'Smooth Rock' or weather == 'RainDance' and item == 'Damp Rock':
-            turn = 8
-        else:
-            turn = 5
+        turn = WEATHER[weather].turns_with(item)     # five rounds, eight with its rock
         if self.real_weather == weather:
             return False
         else:
@@ -107,10 +93,7 @@ class Env:
         return True
 
     def set_terrain(self, terrain, item, log):
-        if item == 'Terrain Extender':
-            turn = 8
-        else:
-            turn = 5
+        turn = TERRAIN[terrain].turns_with(item)     # five rounds, eight with a Terrain Extender
         if self.terrain == terrain:
             return False
         else:
@@ -129,28 +112,17 @@ class Env:
         mySlotcond = self.get_slotcond(pkm)
         if mySlotcond[slotcond]:
             return False
-        if slotcond == 'Wish':
-            mySlotcond['Wish'] = {'turn': 2, 'val': pkm.maxHP / 2}
-        else:
-            mySlotcond[slotcond] = 1
+        # a Wish: two rounds and half of what its user has; the others: a mark that waits for the next Pokemon
+        mySlotcond[slotcond] = SLOT_CONDITIONS[slotcond].kept(pkm)
         return True
 
     def add_sidecond(self, sidecond, pkm, cond, log, players):
         my_sidecond = self.get_sidecond(pkm)
-        if sidecond == 'toxicspikes' and my_sidecond[sidecond] > 1 \
-                or sidecond == 'spikes' and my_sidecond[sidecond] > 2 \
-                or 'spikes' not in sidecond and my_sidecond[sidecond] > 0:
-            return False
-        if sidecond == 'auroraveil' and self.weather != 'hail':
-            return False
+        row = SIDE_CONDITIONS[sidecond]
+        if my_sidecond[sidecond] > row.layers - 1 or row.needs is not None and self.weather != row.needs:
+            return False            # as many layers as may be laid are; or the weather it needs is not in force
 
-        turn = 1
-        if cond:
-            turn = cond['duration']
-            if sidecond in ['lightscreen', 'reflect', 'auroraveil'] and pkm.item == 'Light Clay':
-                turn = 8
-
-        my_sidecond[sidecond] += turn
+        my_sidecond[sidecond] += row.rounds_of(cond, pkm.item)      # what its move row says; Light Clay makes a wall last
         emit(log, actor=players[pkm.pid], event=sidecond)
         return True
 
@@ -179,9 +151,8 @@ class Env:
         for player in players:
             pid = player.pid
             sidecond = self.side_condition[pid]
-            for cond in ['auroraveil', 'craftyshield', 'lightscreen', 'luckychant', 'matblock', 'mist', 'quickguard',
-                         'reflect', 'safeguard', 'tailwind', 'wideguard']:
-                if sidecond[cond] > 0:
+            for cond, row in SIDE_CONDITIONS.items():
+                if row.counted and sidecond[cond] > 0:          # what lasts is counted down; the hazards stay
                     sidecond[cond] -= 1
                     if sidecond[cond] == 0:
                         emit(log, actor=player, event='-' + cond)
@@ -212,8 +183,9 @@ class Env:
         self.step_pseudo_weather(log)
 
     def set_pseudo_weather(self, pseudo_weather, log):
+        row = PSEUDO_WEATHER[pseudo_weather]
         if self.pseudo_weather[pseudo_weather]:
-            if 'room' in pseudo_weather:
+            if row.again == 'off':                 # a room is switched off by setting it again
                 emit(log, event='-' + pseudo_weather)
                 self.pseudo_weather[pseudo_weather] = 0
             else:
@@ -221,18 +193,11 @@ class Env:
                 return
         else:
             emit(log, event=pseudo_weather)
-            if pseudo_weather in ['fairylock', 'iondeluge']:
-                self.pseudo_weather[pseudo_weather] = 1
-            else:
-                self.pseudo_weather[pseudo_weather] = 5
+            self.pseudo_weather[pseudo_weather] = row.turns
 
     def clear_field(self, player, type, log):
         pid = player.pid
-        if type == 'spike':
-            sideconds = ['stealthrock', 'toxicspikes', 'spikes', 'stickyweb']
-        if type == 'wall':
-            sideconds = ['reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist']
-        for sidecond in sideconds:
+        for sidecond in CLEARED[type]:
             if self.side_condition[pid][sidecond] > 0:
-                emit(log, actor=player, event='clear', val=Moves[sidecond]['name'])
+                emit(log, actor=player, event='clear', val=SIDE_CONDITIONS[sidecond].name)
                 self.side_condition[pid][sidecond] = 0

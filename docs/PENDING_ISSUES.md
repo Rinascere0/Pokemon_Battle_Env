@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条、第 195–198 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条、第 195–198 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数；第 199 条统计的是 2026-12-12 的全部 500 套，办法相同。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -183,6 +183,7 @@
 | 196 | 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去 | 规则错误 | Trick 27 套 |
 | 197 | Thief 和 Covet 只有伤害，不拿对方的道具 | 规则错误 | 无 |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
+| 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -762,6 +763,75 @@
 
 - 级别：P3（规则错误，预置队伍碰不到；对局不崩）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
+
+### 199. Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果
+
+- 症状：
+  - Fairy Lock（妖精锁）：用完的这一回合末就结束了，下一回合对方照样换人。
+  - Ion Deluge（等离子阵雨）：之后这一回合里用出的一般属性招式还是一般属性。Plasma Fists（等离子闪电拳）打中之后本该设下同一场阵雨，它只有伤害。
+  - Lucky Chant（幸运咒语）：之后对方打自己这一方，击中要害的几率不变。
+  - Wide Guard（广域防守）：之后对方的地震照样打中。
+  - 四个都照常公告、照常记回合，战报上看不出不对。
+- 位置：`main/env.py` 的 `set_pseudo_weather`（`fairylock`、`iondeluge` 记 1 回合）和 `Env.step`（场地条件的递减）只管记和公告；除了日志的文字（`main/log.py`）和界面，没有一处读这四个键（`engine/`、`main/`、`lib/` 里搜 `fairylock`、`iondeluge`、`luckychant`、`wideguard`）。招式的 `pseudoWeather` 只在变化招式那一支里读（`main/utils.py:924–926`，`effect_move` 的 `else` 之下），Plasma Fists 是攻击招式，走不到。
+- 规则：对照过 Pokémon Showdown 的数据（npm 包 `@pkmn/sim` 0.11.0 的 `data/moves.mjs`，读的是文字）。Fairy Lock：两回合内场上的宝可梦不能换下（`duration: 2`）。Ion Deluge：这一回合之后用出的一般属性招式变成电属性；Plasma Fists 的行也写着 `pseudoWeather: iondeluge`。Lucky Chant：5 回合内自己这一方不会被击中要害（`onCriticalHit: False`）。Wide Guard：这一回合挡下打多个目标的招式（`allAdjacent`、`allAdjacentFoes`，单打里的地震、冲浪也在内）。
+- 影响：预置队伍 500 套里没有带这四个招式的；带 Plasma Fists 的有 3 套（430、434、491 号），它的伤害照常。自己组队会用到。
+- 连带：第 42 条（同样只公告、没有人读的 Tailwind、Safeguard、Mat Block、Mist）；第 191 条（Crafty Shield 只挡住一种招式）；第 43 条。
+- 建议：规则修复，排在阶段 5 把场地状态改成登记的处理函数之后（`docs/plans/STAGE5_RULES.md` 的 5b）：Fairy Lock 归“能否换人”（`engine/legality.py` 的 `switch_limit`），Ion Deluge 归改属性那一段（`main/utils.py` 的 `resolve_move`），Lucky Chant 归 `crit_chance`，Wide Guard 归 `Utils.check_useful`。
+- 验证：2026-12-12 在 `2f53184` 上跑过（它的程序和 `master` 的 `52cf2af` 相同）。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
+
+  每一行是一场：括号里是这一回合战报里说到掉血的几行。
+
+  ```python
+  import contextlib, io
+  from data.moves import Moves
+  from engine import queries
+  from lib.const import ActionType
+  from tests.battle_steps import round_of
+  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _move_action, _pivot, _team
+
+  KARP = _block('Magikarp', 'Expert Belt', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
+
+  def round(g, a, b):
+      handed = [{'type': ActionType.Switch, 'item': x[1]} if isinstance(x, tuple) else _move_action(player, x)
+                for player, x in zip(g.players, (a, b))]
+      with _Pinned(), contextlib.redirect_stdout(io.StringIO()):
+          n = len(g.log.log_text)
+          round_of(g, handed)
+      return [line.strip() for line in g.log.log_text[n:] if 'lost' in line or 'tected' in line or 'shielded' in line]
+
+  g = _battle(_team(_block('Clefable', 'Expert Belt', 'Unaware', ['Fairy Lock', 'Splash', 'Tackle', 'Bubble'])), _team(KARP))
+  print('Fairy Lock, then a switch ->', round(g, 'Fairy Lock', 'Splash'), '| fairylock after the round:', g.env.pseudo_weather['fairylock'])
+  print('   the next round the other side switches ->', round(g, 'Splash', ('switch', 1)), '| its pivot is Pokemon number', g.players[1].pivot)
+
+  g = _battle(_team(_block('Garchomp', 'Expert Belt', 'Rough Skin', ['Ion Deluge', 'Plasma Fists', 'Splash', 'Bubble'])), _team(KARP))
+  print('Ion Deluge, then Tackle (Normal) on a Ground Pokemon ->', round(g, 'Ion Deluge', 'Tackle'))
+  g = _battle(_team(_block('Garchomp', 'Expert Belt', 'Rough Skin', ['Ion Deluge', 'Plasma Fists', 'Splash', 'Bubble'])),
+              _team(_block('Clefable', 'Expert Belt', 'Unaware', ['Tackle', 'Splash', 'Flail', 'Bubble'])))
+  print('Plasma Fists, then Tackle (Normal) on a Ground Pokemon ->', round(g, 'Plasma Fists', 'Tackle'), '| iondeluge:', g.env.pseudo_weather['iondeluge'])
+
+  g = _battle(_team(_block('Clefable', 'Expert Belt', 'Unaware', ['Lucky Chant', 'Splash', 'Tackle', 'Bubble'])), _team(KARP))
+  before = queries.crit_chance(_pivot(g, 1), _pivot(g, 0), Moves['slash'])[0]
+  print('Lucky Chant ->', round(g, 'Lucky Chant', 'Splash'), '| the chance of a critical hit with Slash before %.3f, after %.3f'
+        % (before, queries.crit_chance(_pivot(g, 1), _pivot(g, 0), Moves['slash'])[0]))
+
+  g = _battle(_team(_block('Snorlax', 'Expert Belt', 'Thick Fat', ['Wide Guard', 'Splash', 'Tackle', 'Bubble'])),
+              _team(_block('Magikarp', 'Expert Belt', 'Swift Swim', ['Earthquake', 'Splash', 'Flail', 'Bubble'])))
+  print('Wide Guard, then Earthquake from the other side ->', round(g, 'Wide Guard', 'Earthquake'))
+  ```
+
+  打出的 6 行是（Garchomp 是地面属性：一般属性的 Tackle 打得动，电属性的打不动；第二行是 1：换上来了）：
+
+  ```
+  Fairy Lock, then a switch -> [] | fairylock after the round: 0
+     the next round the other side switches -> [] | its pivot is Pokemon number 1
+  Ion Deluge, then Tackle (Normal) on a Ground Pokemon -> ["(Satoshi 's Garchomp lost 2.4% of it's health!)", "(BJK 's Magikarp lost 12.3% of it's health!)"]
+  Plasma Fists, then Tackle (Normal) on a Ground Pokemon -> ["(BJK 's Clefable lost 35.5% of it's health!)", "(Satoshi 's Garchomp lost 6.7% of it's health!)", "(BJK 's Clefable lost 12.4% of it's health!)"] | iondeluge: 0
+  Lucky Chant -> ["Lucky Chant shielded Satoshi 's team from critical hits!"] | the chance of a critical hit with Slash before 0.125, after 0.125
+  Wide Guard, then Earthquake from the other side -> ["Wide Guard protected Satoshi 's team!", "(Satoshi 's Snorlax lost 5.7% of it's health!)"]
+  ```
+
+- 级别：P3（规则错误，预置队伍碰不到；对局不崩）。
+- 来源：历史遗留。2026-12-12 做架构重构阶段 5 的第二批（场地状态，`docs/plans/STAGE5_RULES.md` 第 5b 节）、给五张定义表写“哪些地方读它”时见到，回代码核对、对照 Pokémon Showdown 的数据并照上面“验证”里的片段跑过，不在那一批的范围里（结构批次不动规则），没有修。
 
 #### 伤害与数值
 
