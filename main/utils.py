@@ -149,87 +149,12 @@ class Utils:
             # activate abilities
             if user.activate:
                 env.outlet(user.ability, user.ability == 'trace')
-                if user.ability == 'Imposter':      # was misspelt "Transposer": no Pokemon has that
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    transpose(self.log, user, env, seats, target)
-                if user.ability == 'Trace':
-                    # the foe's real ability: its ability may be switched off (None) while a Mold
-                    # Breaker move is resolved, and switches do happen during a move (e.g. U-turn)
-                    emit(self.log, actor=user, event='Trace', type=logType.ability, players=seats)
-                    emit(self.log, actor=user, event='+trace', val=target.current_ability, players=seats)
-                    set_ability(self.log, user, env, seats, move=None, sub=target.current_ability)
-
-                if user.ability == 'Anticipation':
-                    for move in target.move_infos:
-                        if calc_type_buff(move, user) > 1 or 'ohko' in move:
-                            emit(self.log, actor=user, event='anticipate', type=logType.ability, players=seats)
-                            break
-
-                if user.ability == 'Frisk':
-                    if target.item:
-                        emit(self.log, actor=user, event='Frisk', type=logType.ability, players=seats)
-                        emit(self.log, actor=user, event='identify', val=target.item, players=seats)
-
-                if user.ability == 'Mold Breaker':
-                    emit(self.log, actor=user, event='Mold Breaker', type=logType.ability, players=seats)
-                    emit(self.log, actor=user, event='+moldbreaker', players=seats)
-
-                if user.ability == 'Pressure':
-                    emit(self.log, actor=user, event='Pressure', type=logType.ability, players=seats)
-                    emit(self.log, actor=user, event='+pressure', players=seats)
-
-                if user.ability == 'Unnerve':
-                    emit(self.log, actor=user, event='Unnerve', type=logType.ability, players=seats)
-                    emit(self.log, actor=user, event='+unnerve', players=seats)
-
-                if user.ability == 'Drizzle':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_weather(weather='RainDance', item=user.item, log=self.log)
-
-                if user.ability == 'Drought':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_weather(weather='sunnyday', item=user.item, log=self.log)
-
-                if user.ability == 'Snow Warning':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_weather(weather='hail', item=user.item, log=self.log)
-
-                if user.ability == 'Sand Stream':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_weather(weather='Sandstorm', item=user.item, log=self.log)
-
-                if user.ability == 'Electric Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_terrain(terrain='electricterrain', item=user.item, log=self.log)
-
-                if user.ability == 'Grassy Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_terrain(terrain='grassyterrain', item=user.item, log=self.log)
-
-                if user.ability == 'Misty Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_terrain(terrain='mistyterrain', item=user.item, log=self.log)
-
-                if user.ability == 'Psychic Surge':
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
-                    env.set_terrain(terrain='psychicterrain', item=user.item, log=self.log)
-
-                if user.ability == 'Download':
-                    emit(self.log, actor=user, event='download', type=logType.ability, players=seats)
-                    if target.Def > target.SpD:
-                        boost(self.log, user, env, seats, 'spa', 1)
-                    else:
-                        boost(self.log, user, env, seats, 'atk', 1)
-
-                if user.ability == 'Intimidate':
-                    emit(self.log, actor=user, event='intimidate', type=logType.ability, players=seats)
-                    boost(self.log, target, env, seats, 'atk', -1, src=user)
-                    if target.item == 'Adrenaline Orb':
-                        use_item(self.log, target, env, seats)
-                        boost(self.log, target, env, seats, 'spe', 1)
-
-                if user.ability in ('Cloud Nine', 'Air Lock', 'Fairy Aura', 'Dark Aura'):
-                    emit(self.log, actor=user, event=user.ability, type=logType.ability, players=seats)
+                # Trace and Imposter can change the ability before a later handler.
+                for name, handler in hooks.ABILITY_HOOKS['switch_in'].items():
+                    if user.ability == name:
+                        handler(log=self.log, user=user, target=target, env=env, players=seats,
+                                transpose=transpose, set_ability=set_ability, calc_type_buff=calc_type_buff,
+                                boost=boost, use_item=use_item)
 
             # show switch on prompts and use items
             if user.switch_on:

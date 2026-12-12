@@ -67,6 +67,7 @@ class RegisteredTwice(ValueError):
 
 # the hook points of the plan's section 3.3: (name, side, where the code compared names on 2026-12-11)
 HOOK_POINTS = (
+    ('before_entry_hazards', 'settle', 'engine/mon.py switch: before settling entry hazards'),
     ('switch_in', 'settle', 'Utils.switch_on: entry abilities, the seeds, the Air Balloon announcement'),
     ('before_switch_out', 'settle', 'engine/mon.py switch: before resetting the outgoing Pokemon'),
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
@@ -295,3 +296,4 @@ import engine.rules.status_query  # noqa: E402,F401
 import engine.rules.status_settle  # noqa: E402,F401
 import engine.rules.abilities  # noqa: E402,F401
 import engine.rules.ability_status  # noqa: E402,F401
+import engine.rules.ability_entry  # noqa: E402,F401

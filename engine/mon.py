@@ -717,8 +717,7 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
         if not old_pivot.alive:
             pkm.retalitate = True
 
-    if pkm.ability == 'Illusion':
-        pkm.name = players[pkm.pid].get_last_alive().name
+    hooks.ask(hooks.ABILITY_HOOKS, 'before_entry_hazards', pkm.ability, pkm, players)
     pkm.can_switch = True
     pkm.to_switch = False
     pkm.to_give_way = False         # what comes in owes no switch: one that was marked and left another way
