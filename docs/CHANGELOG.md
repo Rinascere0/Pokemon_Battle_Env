@@ -8,6 +8,28 @@
 
 ## 2026-12-12
 
+### #115 — Stage 5, batch 5d (2/2): register query-side ability rules (5d-7)
+
+**架构重构阶段 5（数据驱动的规则层）第四批 5d（特性）的第二个也是最后一个 PR：5d 收尾。** 查询侧读特性的 75 处登记（27 个查询钩子点）搬进纯查询模块 `engine/rules/ability_query.py`，并收尾 `main/utils.py:406` 的 `Unaware`；`engine/queries.py`、`engine/legality.py`、`lib/functions.py`、`main/pokemon.py` 全程经 `hooks.ask` 分发，不再散落按特性名比较。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/ability_query.py`（纯查询模块，不进 `TheLayerIsInnocuous.SETTLE`，严禁 `emit` / 抽随机数 / 写状态）：登记 75 处查询侧特性处理函数，覆盖 `block_held_item`（Klutz）、`block_berry_use`（Unnerve）、`keep_item`（Sticky Hold）、`paralysis_speed`（Quick Feet）、`grounded`（Levitate）、`poison_immunity`（Immunity）、`always_hits`（No Guard）、`ignore_burn_damage_penalty`（Guts）、`can_choose`（Truant）、`trap_opponent`（Arena Trap / Magnet Pull，保留第 110 条现行判定）、`stats`（Defeatist / Huge Power / Pure Power / Guts / Marvel Scale / Quick Feet / Tangled Feet）、`weight`（Heavy Metal / Light Metal）、`critical_stage`（Super Luck）、`critical_hit`（Merciless / Sniper）、`stab`（Adaptability）、`offensive_damage_early`（10 个，含 Sheer Force / Flare Boost / Toxic Boost / Flash Fire / Mega Launcher / Analytic / Blaze / Overgrow / Torrent / Swarm）、`damage_aura`（Dark Aura / Fairy Aura）、`offensive_damage_late`（10 个，含 Sand Force 保留第 54 条与 Reckless 保留现行 `recoil` 标志读法）、`defensive_damage`（10 个）、`absorb_move`（8 个）、`block_by_move_flag`（Bulletproof / Soundproof）、`bypass_type_immunity`（Scrappy）、`block_by_effectiveness`（Wonder Guard）、`accuracy` / `accuracy_target` / `accuracy_late`（Victory Star / Compound Eyes / Wonder Skin / Hustle）、`priority`（Prankster / Triage / Gale Wings）。
+  - `engine/queries.py`、`engine/legality.py`、`lib/functions.py`、`main/pokemon.py`、`main/utils.py`：全部改为经 `hooks.ask`（热路径用位置参数，避免每次构造关键字字典；`stat_values` 与 `ask_field` 共用同一个 `values` 列表）询问登记表；移除 `TURNED_AWAY_BY`、`WHAT_IT_DOES` 与未使用的 `Weather` 导入；保留 `MOLD_BREAKER_SEES_THROUGH` 集合字面量；`main/utils.py:406` 改问已登记的 `ignore_stat_stages`；`engine/queries.py` 伤害计算中的 `Infiltrator` 复用已登记的 `bypass_substitute`。
+  - 声明表与守卫：`engine/rules/statuses.py`（`brn` 增 `flare_boost`，`psn`/`tox` 改指 `merciless`）、`engine/rules/volatiles.py`（`confusion` 改指 `tangled_feet`）、`engine/rules/field.py`（更新 `Sandstorm` 注释）；`tests/test_engine_queries.py` 仅放行 `('hooks', 'ask')`，无任何注册表旁路或回调函数名特判；`tests/test_engine_legal.py`、`tests/test_rules_registry.py`、`tests/test_views.py`（把 `ability_query.py` 纳入 `Seen`/`Field` 属性槽位检查）同步更新。
+- **清单与覆盖报告。** 清单从 #113 的 756 处（规则代码 519）降至 **682 处（规则代码 445、策略 AI 152、界面 85）**；规则代码里按特性名比较的地方从 **90 处降至 22 处**，且全部有主：`engine/queries.py` 2 处（`MOLD_BREAKER_SEES_THROUGH` 表定义与 `ability_in_force` 查表）、`engine/rules/field_query.py` 7 处（天气查询处理函数）、`engine/rules/field_settle.py` 2 处（钉子 `Magic Guard`）、`engine/project.py` 1 处（`Illusion` 投影）、`main/utils.py` 1 处（历史调试输出 `user.ability == 'trace'`）、`engine/mon.py` 5 处与 `main/utils.py` 4 处动态分发（字面量名单为空）。覆盖报告 705 处（含 282 个登记处理函数：特性 211 / 183 个特性 / 78 个钩子点、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 新增 `tests/test_rules_query_abilities.py` 与旧代码 `b837006` 录制的 `tests/query_abilities.json.gz`（135 个场面，覆盖全部 75 处新登记及复用的 `Infiltrator`、`Unaware`）。变异检查逐一撤掉 75 个新查询处理函数和 2 个复用查询处理函数并恢复字典次序，**77/77 全部被察觉（0 漏网）**（其中由变异检查定位并补齐了 `Reckless` 的 `flags['recoil']` 场景）。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #113（`b837006` 对 `2fa88e0`）：中位数 0.6095 → 0.6370 秒，**+4.5%**（整轮自举 95% 区间 +3.3% 到 +5.8%；均值 +4.8%）。
+  - 相对 5a 基线（`52cf2af` 对 `2fa88e0`）：累计中位数 0.6430 → 0.6350 秒，**−1.2%**（95% 区间 −2.5% 到 +0.2%；均值 −0.9%）——5b、5c 与整个 5d 全部落地后，仍快于阶段 5 动手前，稳稳低于方案 1.2 节的 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5d 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `2fa88e0` 上，#113 合入后变基到 `master` `c1096d8` 得 `ab9ec4a`，文件树 `a6f59577` 逐字节相同；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30036` 开着）：`Ran 1919 tests in 824.136s`，`OK`——通过 1919、失败 0、错误 0、跳过 0（#113 为 1918，多的 1 条是本 PR 的 `tests/test_rules_query_abilities.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（700 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（40 秒；1a 500 局非法替换 0、重放 20/20 相同；1b 1 局超时系第 119 条；2a/2b/3 的 AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`tests/test_views.py` 需把 `ability_query.py` 纳入 `Seen`/`Field` 槽位检查），1 个修复循环；此后定向 270/270、变异 77/77 与全量 L3 门禁一次通过。
+
 ### #113 — Stage 5 perf: fast-path hook field dispatch, stat_values stages and flat copies
 
 **架构重构阶段 5 性能收口 PR（不破坏任何规则层边界，把阶段 5 累计引擎 CPU 成本从 +19.7% 压到比 5a 基线快 3.2%，重新满足 10% 预算并为 5d-7 及 5e–5h 留出余量）。** 对局的过程和结果不变（L3，差异白名单为空）。
