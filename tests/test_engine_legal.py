@@ -685,7 +685,8 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                                       (fn.name, node.lineno))
 
     def test_the_rule_that_acts_holds_no_rule_of_its_own(self):
-        """``finish_turn`` names no ability, item or move any more, and asks the four queries.  (Elsewhere in
+        """``finish_turn`` names no ability, item, move or volatile status any more (since stage 5, batch 5c: the
+        volatile status it ends, Roost, is read from ``engine/rules/volatiles.py``), and asks the four queries.  (Elsewhere in
         ``engine/mon.py`` Truant is still named, by the rule that changes an ability.  Shadow Tag is named
         nowhere: the condition that was written for it could never be true, pending issue 51.)"""
         names = ('Magnet Pull', 'Arena Trap', 'Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell', 'Truant')
@@ -701,7 +702,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                   if isinstance(node, ast.FunctionDef) and node.name == 'finish_turn')
         said = [node.value for part in fn.body[1:] for node in ast.walk(part)        # the docstring aside
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)]
-        self.assertEqual(said, ['roost'], 'the rule names nothing but the volatile status Roost, which ends here')
+        self.assertEqual(said, [], 'the rule names nothing: even the volatile status it ends is a row of the table')
         asked = {node.func.attr for part in fn.body for node in ast.walk(part)
                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                  and ast.unparse(node.func.value) == 'legality'}
