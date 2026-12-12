@@ -268,11 +268,11 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
 .lb-game-note { padding: 24px; color: var(--muted); }
 
 /* the battle window (index.html #stage, client.css): a page of the main area, on while a battle or a
-   replay is.  The page head is not on it: the window is 1130 x 720 and takes the room (the whole height
-   of the main area is 772 at the lobby's size of 1440 x 900).  On a desk app.js fit() puts the window
-   and the menu beside it (client.css .menu-panel, outside the window's left edge) in the middle of the
-   page, and scales the window where the page is smaller than the two; on a phone (below) the window is
-   as tall as the page and scrolled inside. */
+   replay is.  The page head is not on it: the window takes the room of the page, in the layout app.js
+   fit() chooses for the screen (a desk's: the window fills the page; a phone's, below: the page scrolls).
+   While this page is on the sidebar is folded into its icon bar by itself (lobby.js fold_for_battle,
+   2026-12-12), so that the window has the main area to itself; until then a window of 1130 x 720 stood
+   in the page with the panel of its menu beside it, scaled down where the page was smaller. */
 #lobby[data-page="battle"] .lb-head { display: none; }
 
 /* the strip of the tabs of the battles (index.html #battle_tabs; app.js makes a tab for each window on
@@ -327,7 +327,7 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
    ============================================================================================ */
 
 @media (max-width: 959px), (max-height: 559px) {
-  #lobby { grid-template-rows: 48px minmax(0, 1fr) 24px calc(56px + env(safe-area-inset-bottom, 0px)); }
+  #lobby { grid-template-rows: 48px minmax(0, 1fr) 24px calc(50px + env(safe-area-inset-bottom, 0px)); }
   .lb-header {
     gap: 8px;
     padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
@@ -359,7 +359,12 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
      header and the status bar are not on this page either -- on a screen this small the window needs
      their room --, so the tabs at the bottom are what is left of the lobby: the battle's tab with
      its cross is there. */
-  #lobby[data-page="battle"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }
+  #lobby[data-page="battle"] { grid-template-rows: minmax(0, 1fr) calc(50px + env(safe-area-inset-bottom, 0px)); }
+  /* a phone on its side: the page of the battle is one screen with nothing of the lobby round it -- the
+     navigation is not on show either (2026-12-12: it was, and took a sixth of the height from the battle); the
+     way back is the window's toolbar (client.css shows #battle_back there, battle.js: the lobby's home()) */
+  [data-layout="wide"] #lobby[data-page="battle"] { grid-template-rows: minmax(0, 1fr); }
+  [data-layout="wide"] #lobby[data-page="battle"] .lb-nav { display: none; }
   #lobby[data-page="battle"] .lb-header, #lobby[data-page="battle"] .lb-status { display: none; }
   #lobby[data-page="battle"] .lb-body { overflow: hidden; padding: 0; }
   #lobby[data-page="battle"] .lb-quick { display: none; }
@@ -373,7 +378,7 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
      card is not on this page, and the header and the status bar give it their room as they do the battle
      window's.  The game's page fills what is left and scrolls inside where the game is taller than the screen
      (the lobby marks its page, data-game: the games are the server's, not this file's). */
-  #lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(56px + env(safe-area-inset-bottom, 0px)); }
+  #lobby[data-game="true"] { grid-template-rows: minmax(0, 1fr) calc(50px + env(safe-area-inset-bottom, 0px)); }
   #lobby[data-game="true"] .lb-header, #lobby[data-game="true"] .lb-status { display: none; }
   #lobby[data-game="true"] .lb-body { overflow: hidden; padding-bottom: 0; }
   #lobby[data-game="true"] .lb-quick { display: none; }
@@ -390,7 +395,7 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby .lb-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
     display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0;
-    height: calc(56px + env(safe-area-inset-bottom, 0px));      /* the line on top is inside the 56 */
+    height: calc(50px + env(safe-area-inset-bottom, 0px));      /* the line on top is inside the 50 */
     padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
     background-color: var(--surface); border-top: 1px solid var(--border);
   }
@@ -398,8 +403,8 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
     width: auto; height: auto; padding: 0 2px; flex-direction: column; justify-content: center; gap: 2px;
     border: 0; border-radius: 0; color: var(--muted); font-size: 12px; text-align: center;
   }
-  #lobby .lb-nav-item .lb-icon { position: static; width: 22px; height: 22px; color: inherit; }
-  #lobby .lb-nav-item .lb-icon svg { width: 22px; height: 22px; }
+  #lobby .lb-nav-item .lb-icon { position: static; width: 20px; height: 20px; color: inherit; }
+  #lobby .lb-nav-item .lb-icon svg { width: 20px; height: 20px; }
   #lobby .lb-nav-item:hover { background-color: transparent; }
   #lobby .lb-nav-item[aria-pressed="true"] { color: var(--accent); background-color: transparent; }
   /* the cross of a tab (the battle's, or the replay's while it is on): a mark of its own in the tab's

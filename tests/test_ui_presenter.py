@@ -43,6 +43,7 @@ from engine.project import LEFT               # noqa: E402
 from lib.const import Signal, Color           # noqa: E402
 from ui import format as ui_format            # noqa: E402
 from ui import presenter                      # noqa: E402
+from ui.format import hp_rgb                   # noqa: E402
 from ui.presenter import Presenter            # noqa: E402
 import tools.ui_fixture as F                  # noqa: E402
 import tools.wording_fixture as W             # noqa: E402
@@ -111,12 +112,34 @@ def not_lit_before_the_lead_asked(shown):
 
 
 def as_declared(shown):
-    """The fixture's reading with the declared difference applied (what the window shows now for that message)."""
+    """The fixture's reading with the declared differences applied (what the window shows now for that message)."""
     expected = copy.deepcopy(shown)
     if shown['action_required'] is False:
         for slot in expected['switch']:
             slot[0] = False
+    for slot in expected['switch']:
+        slot[2] = slot_colour_as_designed(slot)
     return expected
+
+
+# The differences the redesign of the battle window declares (2026-12-12, docs/plans/BATTLE_UI_DESIGN.md): the
+# colour of an HP bar -- the bar in a team slot and the one on the field -- is ``ui.format.hp_rgb`` (quieter colours,
+# and the lines where they change where the games have them: half and a fifth).  The fixtures were made before, and
+# have the old colours in them: the colour the window shows now is worked out from the HP the same reading has (the
+# slot's line of HP, the bar's percentage), so that nothing else in them is touched.
+def slot_colour_as_designed(slot):
+    """What the HP bar of a team slot is coloured now, from the line of HP the fixture has (``slot[3]``)."""
+    hp, _, most = slot[3].partition('/')
+    return '%d,%d,%d' % hp_rgb(int(hp) / int(most))
+
+
+def bars_as_designed(bars):
+    """The two HP bars as the fixture has them, their colours as they are now (from the percentage it has)."""
+    out = copy.deepcopy(bars)
+    for bar in out.values():
+        if bar[0]:
+            bar[2] = '%d,%d,%d' % hp_rgb(float(bar[1][:-1]) / 100 if bar[1] else 0)
+    return out
 
 
 class TheFixtures(unittest.TestCase):
@@ -141,9 +164,14 @@ class TheFixtures(unittest.TestCase):
                 json.dumps(view)                               # it can be written as JSON
                 said = F.shown(view, shown['action_required'], memory, head['power_words'])
                 declared = not_lit_before_the_lead_asked(shown)
-                self.assertEqual(F.differences(said, shown), declared, where)   # the declared readings, and no other
+                # ... with the colours of the slots' HP bars as the fixture has them (they are looked at apart, below)
+                before = copy.deepcopy(said)
+                for slot, had in zip(before['switch'], shown['switch']):
+                    slot[2] = had[2]
+                self.assertEqual(F.differences(before, shown), declared, where)   # the declared readings, and no other
+                self.assertEqual([slot[2] for slot in said['switch']], [slot_colour_as_designed(s) for s in shown['switch']], where)
                 rows_declared, readings = rows_declared + bool(declared), readings + len(declared)
-                self.assertEqual(F.bars(view), row['bars'], where)
+                self.assertEqual(F.bars(view), bars_as_designed(row['bars']), where)   # the colours as the design has them
                 self.assertEqual(F.hp_call_gaps(view, shown['hp_calls']), [], where)
                 messages += 1
         self.assertGreater(messages, 900)                     # five samples, 184 to 368 messages each
@@ -175,19 +203,34 @@ class ByHand(unittest.TestCase):
         self.assertIsNone(view['foe'].get('item'))
         self.assertEqual(view['moves'], [
             {'text': 'Earthquake\n16/16', 'tip': ui_format.move_to_tip(Moves['earthquake']),
-             'colour': Color['ground'], 'enabled': True},
+             'colour': Color['ground'], 'enabled': True, 'info': 'Ground · Physical'},
             {'text': 'Stone Edge\n16/16', 'tip': ui_format.move_to_tip(Moves['stoneedge']),
-             'colour': Color['rock'], 'enabled': True},
-            {'text': 'U-turn\n16/16', 'tip': ui_format.move_to_tip(Moves['uturn']), 'colour': Color['bug'], 'enabled': True},
+             'colour': Color['rock'], 'enabled': True, 'info': 'Rock · Physical'},
+            {'text': 'U-turn\n16/16', 'tip': ui_format.move_to_tip(Moves['uturn']), 'colour': Color['bug'], 'enabled': True,
+             'info': 'Bug · Physical'},
             {'text': 'Stealth Rock\n16/16', 'tip': ui_format.move_to_tip(Moves['stealthrock']),
-             'colour': Color['rock'], 'enabled': False},
+             'colour': Color['rock'], 'enabled': False, 'info': 'Rock · Status'},
         ])
-        self.assertEqual(view['masks'], {'move': [True, True, True, False], 'z': [False, True, False, False]})
+        # masks.mega (2026-12-12): whether the one on the field can take a Mega Evolution -- said whatever is asked,
+        # as masks.z is: the window shows the way to a power only where the power can be had.  ``powers`` is still
+        # what is asked for: nothing, while nothing is
+        self.assertEqual(view['masks'], {'move': [True, True, True, False], 'z': [False, True, False, False], 'mega': True})
         self.assertEqual(view['powers'], {'mega': True, 'z': True, 'stone': 'charizardite_x'})
+        quiet = Presenter().feed(state, None, me='BJK')
+        self.assertEqual((quiet['masks'], quiet['powers']), (
+            {'move': [True, True, True, False], 'z': [False, True, False, False], 'mega': True},
+            {'mega': False, 'z': False, 'stone': 'charizardite_x'}))
         self.assertEqual([s['enabled'] for s in view['switch']], [False, True, True, True, True, True])
         self.assertEqual(view['switch'][1], {'enabled': True, 'tip': ui_format.pkm_to_tip(state['my_team']['pkms'][1]),
-                                              'colour': '83,121,28', 'picture': 'pikachu.png', 'name': 'Pikachu',
-                                              'hp_line': '100/100', 'faint': False})
+                                              'colour': '101,196,140', 'picture': 'pikachu.png', 'name': 'Pikachu',
+                                              'hp_line': '100/100', 'faint': False,
+                                              'on_field': False, 'hp': 1.0, 'status': '', 'lock': ''})
+        # the one on the field (burned, the switch open): said to be, with its status as a tag, and no lock on it
+        self.assertEqual({k: view['switch'][0][k] for k in ('enabled', 'on_field', 'hp', 'status', 'lock', 'colour')},
+                         {'enabled': False, 'on_field': True, 'hp': 1.0, 'status': 'BRN', 'lock': '', 'colour': '101,196,140'})
+        # the card's smaller line (2026-12-12): the move's type and category
+        self.assertEqual([m['info'] for m in view['moves']],
+                         ['Ground · Physical', 'Rock · Physical', 'Bug · Physical', 'Rock · Status'])
         self.assertEqual(view['team'][0], {'picture': 'pikachu.gif', 'faint': False, 'tip': ui_format.pkm_to_tip(me),
                                            'name': 'Pikachu', 'hp_line': '100/100'})
         self.assertEqual(view['foe_team'][0]['picture'], 'raichu.gif')
@@ -203,9 +246,10 @@ class ByHand(unittest.TestCase):
         team[2].update(hp=60, maxhp=300)
         team[3]['alive'] = False
         view = Presenter().feed(state, Signal.Switch)
-        self.assertEqual([(s['colour'], s['hp_line'], s['faint']) for s in view['switch']], [
-            ('83,121,28', '100/100', False), ('164,161,31', '150/300', False), ('255,0,0', '60/300', False),
-            ('83,121,28', '100/100', True), ('83,121,28', '100/100', False), ('83,121,28', '100/100', False)])
+        self.assertEqual([(s['colour'], s['hp_line'], s['faint'], s['on_field'], s['status']) for s in view['switch']], [
+            ('101,196,140', '100/100', False, True, ''), ('223,185,87', '150/300', False, False, ''),
+            ('219,113,120', '60/300', False, False, ''), ('101,196,140', '100/100', True, False, ''),
+            ('101,196,140', '100/100', False, False, ''), ('101,196,140', '100/100', False, False, '')])
         self.assertEqual([p['faint'] for p in view['team']], [False, False, False, True, False, False])
         # asked for a switch: every one that is alive can be sent out, but not the one that is on the field
         self.assertEqual([s['enabled'] for s in view['switch']], [False, True, True, False, True, True])
@@ -218,10 +262,10 @@ class ByHand(unittest.TestCase):
         state = _state()
         state['foe_team']['pkms'][0]['alive'] = False
         self.assertEqual(Presenter().feed(state, Signal.Move)['moves'],
-                         [{'text': '', 'tip': None, 'colour': None, 'enabled': False}] * 4)
+                         [{'text': '', 'tip': None, 'colour': None, 'enabled': False, 'info': None}] * 4)
         # so they are while a switch is asked for
         self.assertEqual(Presenter().feed(_state(), Signal.Switch)['moves'],
-                         [{'text': '', 'tip': None, 'colour': None, 'enabled': False}] * 4)
+                         [{'text': '', 'tip': None, 'colour': None, 'enabled': False, 'info': None}] * 4)
 
     def test_a_window_that_was_never_asked_has_nothing_to_click(self):
         """``False`` is what a window starts with and ``None`` what it has after an answer: both say that nothing is
@@ -341,14 +385,46 @@ class ByHand(unittest.TestCase):
         self.assertEqual(online.prompts(None, me='BJK')['sent'], {'kind': 'lost', 'text': 'You lost the battle'})
 
     def test_the_colour_of_a_slot_at_the_edges_of_its_zones(self):
-        """The text of a switch slot by how much HP its Pokémon has left: green over half, yellow over a quarter,
-        red over none, grey at none -- what ``slotHpRgb`` of the page's ``web/format.js`` said until batch 4h."""
+        """The colour of a switch slot's HP bar by how much HP its Pokémon has left: green over half, yellow down to
+        a fifth, red below, grey at none (``ui.format.hp_rgb``: the lines of the design of 2026-12-12, where the games
+        have them; until then the slot's text was green over half, yellow over a quarter, red over none)."""
         state = _state()
         for pkm, hp in zip(state['my_team']['pkms'], (75000, 50000, 49999, 25000, 20000, 0)):
             pkm.update(hp=hp, maxhp=100000)
-        self.assertEqual([(slot['colour'], slot['hp_line']) for slot in Presenter().feed(state)['switch']], [
-            ('83,121,28', '75000/100000'), ('164,161,31', '50000/100000'), ('164,161,31', '49999/100000'),
-            ('255,0,0', '25000/100000'), ('255,0,0', '20000/100000'), ('145,153,161', '0/100000')])
+        self.assertEqual([(slot['colour'], slot['hp_line'], slot['hp']) for slot in Presenter().feed(state)['switch']], [
+            ('101,196,140', '75000/100000', 0.75), ('223,185,87', '50000/100000', 0.5), ('223,185,87', '49999/100000', 0.49999),
+            ('223,185,87', '25000/100000', 0.25), ('219,113,120', '20000/100000', 0.2), ('145,153,161', '0/100000', 0.0)])
+
+    def test_the_one_on_the_field_says_why_it_cannot_be_switched_out(self):
+        """While a move is asked for and the one on the field cannot be switched out, its card carries the reason as
+        far as the seat is told it (``switch[i]['lock']``): named where its own volatiles say it.  Nothing is said
+        where it can be switched out, where nothing is asked, where nobody else is alive, or once the battle is over."""
+        state = _state()
+        me = state['my_team']['pkms'][0]
+        state['my_team']['masks']['switch'] = False
+        me['vstatus']['partiallytrapped'] = 1
+        view = Presenter().feed(state, Signal.Move)
+        self.assertEqual([s['lock'] for s in view['switch']],
+                         ['It is trapped: it cannot switch out this turn', '', '', '', '', ''])
+        del me['vstatus']['partiallytrapped']
+        me['vstatus']['mustrecharge'] = 1
+        self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'],
+                         'It must recharge: it cannot switch out this turn')
+        del me['vstatus']['mustrecharge']
+        view = Presenter().feed(state, Signal.Move)                # held by an ability, by a Choice item ...: not told
+        self.assertEqual((view['switch'][0]['lock'], [s['enabled'] for s in view['switch']]),
+                         ('It cannot switch out this turn', [False] * 6))
+        self.assertEqual(Presenter().feed(state, None)['switch'][0]['lock'], '')            # nothing is asked
+        self.assertEqual(Presenter().feed(state, Signal.Switch)['switch'][0]['lock'], '')   # a switch is asked for
+        state['my_team']['masks']['switch'] = True
+        self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'], '')     # it can be switched out
+        state['my_team']['masks']['switch'] = False
+        for other in state['my_team']['pkms'][1:]:
+            other['alive'] = False
+        self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'], '')     # nobody to send in
+        state = _state(loser='Satoshi')
+        state['my_team']['masks']['switch'] = False
+        self.assertEqual(Presenter().feed(state, Signal.Move)['switch'][0]['lock'], '')     # the battle is over
 
     def test_the_other_side_s_badges_are_the_other_side_s_and_the_pictures_are_named_by_the_keys(self):
         """The row under the other side's badges counts only what the public history gives (the information
@@ -365,12 +441,12 @@ class ByHand(unittest.TestCase):
         state['foe_team']['pkms'][1].update(name='Mr. Mime', item='Electrium Z')
         view = Presenter().feed(state, Signal.Move, me='BJK')
         burnt = ('BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">&nbsp;BRN&nbsp;</span>')
-        boost = ('+2 Atk', 'Atk +2', '<span style="color:#ff9494; font-weight:600;">+2 Atk</span>')
+        boost = ('Atk ↑2', 'Atk +2', '<span style="color:#ff9494; font-weight:600;">Atk ↑2</span>')
         self.assertEqual(view['my']['badges'], [burnt, boost,
                                                 ('Taunt 2', 'Taunt: 2 turns left', '<span style="color:#ffcf7a; font-weight:600;">Taunt 2</span>'),
                                                 ('Confused 1', 'Confused: 1 turns left', '<span style="color:#ffcf7a; font-weight:600;">Confused 1</span>')])
         poisoned = ('TOX', 'Badly poisoned', '<span style="background-color:#9a5cff; color:#f7f2ff; font-weight:700;">&nbsp;TOX&nbsp;</span>')
-        drop = ('-1 Spe', 'Spe -1', '<span style="color:#8fb8ff; font-weight:600;">-1 Spe</span>')
+        drop = ('Spe ↓1', 'Spe -1', '<span style="color:#8fb8ff; font-weight:600;">Spe ↓1</span>')
         self.assertEqual(view['foe']['badges'], [poisoned, drop,
                                                  ('Taunt 3', 'Taunt: 3 turns left', '<span style="color:#ffcf7a; font-weight:600;">Taunt 3</span>'),
                                                  ('Confused', 'Confused', '<span style="color:#ffcf7a; font-weight:600;">Confused</span>'),
@@ -446,7 +522,8 @@ class WordingCases(unittest.TestCase):
         self.assertEqual(mine[1][1], [
             ['BRN', 'Burned', '<span style="background-color:#ff8a5c; color:#2a1200; font-weight:700;">'
                               '&nbsp;BRN&nbsp;</span>']])
-        self.assertEqual([token[0] for token in mine[11][1]], ['+3 Atk', '+2 Def', '-2 SpA', '+4 Crit'])
+        # a stat stage names its stat and then the change with an arrow (2026-12-12: it was '+3 Atk')
+        self.assertEqual([token[0] for token in mine[11][1]], ['Atk ↑3', 'Def ↑2', 'SpA ↓2', 'Crit ↑4'])
         self.assertEqual([token[0] for token in mine[9][1]],
                          ['Confused 2', 'Substitute', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected'])
         self.assertEqual(mine[14][1], [['<I>PSN</I>', 'Status: <i>psn</i>',
@@ -622,7 +699,7 @@ class TheWindow(unittest.TestCase):
                     rows_declared, readings = (rows_declared + bool(not_lit_before_the_lead_asked(row['shown'])),
                                                readings + len(not_lit_before_the_lead_asked(row['shown'])))
                     self.assertTrue(F.settle(self.app, ui), where)
-                    self.assertEqual(F.read_bars(ui), row['bars'], where)
+                    self.assertEqual(F.read_bars(ui), bars_as_designed(row['bars']), where)   # the colours as the design has them
             finally:
                 ui.close()
                 self.app.processEvents()

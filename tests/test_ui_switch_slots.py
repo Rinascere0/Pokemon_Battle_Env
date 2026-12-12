@@ -80,7 +80,7 @@ class SwitchSlotTextHelperTests(unittest.TestCase):
 
     def test_the_text_never_gets_wider_than_the_slot(self):
         slot = make_window().pkm_switch[0]
-        self.assertEqual(slot.width(), 157)              # as the page's slots are (client.css .slot)
+        self.assertEqual(slot.width(), 176)              # a team card since the redesign of 2026-12-12 (ui/battle_widgets.py SLOT)
         for length in range(1, 61):
             name = 'X' * length
             _set_switch_slot_text(slot, name, '343/343')
@@ -92,8 +92,10 @@ class SwitchSlotTextHelperTests(unittest.TestCase):
                 self.assertTrue(name.startswith(shown[:-1]), (length, shown))
 
     def test_a_name_is_cut_no_earlier_than_it_has_to_be(self):
-        """With one letter more before the ellipsis, the line would not fit."""
+        """With one letter more before the ellipsis, the line would not fit the card's room for its text (the card
+        is 176 wide and spends the rest on its icon, the edges and the air: ``TeamCard.text_room``)."""
         slot = make_window().pkm_switch[0]
+        fm = QFontMetrics(slot.font())
         for name in ('Landorus-Therian', 'Necrozma-Dusk-Mane', 'X' * 40):
             _set_switch_slot_text(slot, name, '343/343')
             shown = slot.text().split('\n')[0]
@@ -101,8 +103,7 @@ class SwitchSlotTextHelperTests(unittest.TestCase):
                 continue
             kept = shown[:-1]
             longer = kept + name[len(kept)] + '…'
-            slot.setText(longer + '\n343/343')
-            self.assertGreater(slot.sizeHint().width(), slot.width(), name)
+            self.assertGreater(fm.boundingRect(longer).width(), slot.text_room(), name)
 
 
 if __name__ == '__main__':

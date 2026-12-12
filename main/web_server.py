@@ -98,6 +98,7 @@ from net import protocol
 from ui import fx_plan
 from session import replay
 from ui.presenter import Presenter
+from ui.format import LABELS
 
 DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
 DEFAULT_GAME_PORT = 12345
@@ -1419,6 +1420,9 @@ class WebServer(object):
             # since batch 4h of the refactor, worked out by the server (PageView)
             'cleared_prompt': {mode: Presenter(online=mode == 'online').prompts()['sent']
                                for mode in ('offline', 'online')},
+            # the words of the window's own chrome (ui/format.py LABELS: the titles of its sections and the names
+            # of its ways into what is not on show), that the page and the desktop window say the same
+            'labels': dict(LABELS),
             'assets': os.path.isdir(self._asset_root('pkm')),
             # whether the assets carry battle animations (resource/assets/fx/): a page can animate then
             'fx': self.fx() is not None,

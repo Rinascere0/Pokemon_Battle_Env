@@ -27,44 +27,23 @@
     return e;
   }
 
-  // The window is a fixed 1130x720, as the client's is, with the menu beside it (MENU_ROOM), the two
-  // in the middle of their page in the lobby.  A screen too small for them by a little (a small
-  // laptop, a tablet on its side) gets the window scaled down to fit the page, which is the screen
-  // less the lobby's header, status bar and sidebar (on a phone the strip of the tabs too: on a desk
-  // it is in the header and costs the page nothing); the menu beside it is scaled with it, as part
-  // of the window's element.  A screen with much less room (a phone) gets another
-  // layout of the same widgets (client.css, "A phone"): stacked when the screen is taller than it
-  // is wide, in two blocks when it is wider.  fit() says which is on in <html data-layout>, so the
-  // style sheet and the windows (what each sizes to the room it has, ClientUI.relayout) cannot
-  // disagree.
-  var DESKTOP_LEAST = [960, 560];           // the least screen that gets the desk's window
-  // The menu of the battle stands beside the window on a desk, outside its left edge and always on show
-  // (client.css .menu-panel): MENU_WIDTH wide.  The room of the two in the page is the window's and
-  // MENU_ROOM more -- the panel and MENU_AIR on either side of the two --, in the window's own pixels.
-  var MENU_WIDTH = 110, MENU_AIR = 6, MENU_ROOM = MENU_WIDTH + 2 * MENU_AIR;
-  app.menuRoom = function () { return MENU_ROOM; };
+  // The window fills its page in the lobby, in one of three layouts (client.css): a desk's, where the field is
+  // under the toolbar with the moves and the team under it and the log beside them; a phone held upright
+  // ("tall"), one column; a phone on its side ("wide"), one screen with the field at the left and the moves and
+  // the team at the right.  A screen with room for a desk's window (DESKTOP_LEAST) has it, whatever its shape;
+  // a smaller one has the two columns of a phone on its side or the one of a phone held upright.  fit() says
+  // which is on in <html data-layout>, so the style sheet and the windows (ClientUI.relayout) cannot disagree.
+  var DESKTOP_LEAST = [960, 560];           // the least screen that gets the desk's layout
+  app.layout = function () { return doc.documentElement.getAttribute('data-layout'); };
 
   function fit() {
     var wide = root.innerWidth, tall = root.innerHeight, html = doc.documentElement;
-    var layout = wide >= DESKTOP_LEAST[0] && tall >= DESKTOP_LEAST[1] ? 'desktop' : wide >= 560 ? 'wide' : 'tall';
+    var layout = wide >= DESKTOP_LEAST[0] && tall >= DESKTOP_LEAST[1] ? 'desktop' : wide > tall ? 'wide' : 'tall';
     if (html.getAttribute('data-layout') !== layout) {
       html.setAttribute('data-layout', layout);
-      app.windows.forEach(function (one) { if (one.ui.relayout) one.ui.relayout(); });   // each window sizes to the room it has
+      app.windows.forEach(function (one) { if (one.ui.relayout) one.ui.relayout(); });   // each window is laid out again for the screen it has
       if (app.lobby) app.lobby.layout(layout !== 'desktop');
     }
-    var host = byId('battle_host'), scale = 1, transform = '';
-    if (layout === 'desktop' && host.clientWidth) {   // scaled to the room of its page; not: laid out to the screen instead, or that page is not on show
-      // a window of a replay has no menu (battle.js init_ui): the room is kept while a battle is on, so
-      // that the windows on show do not change size as one passes from one to the other, and not while
-      // only the replay is
-      var room = app.windows.some(function (one) { return one.number !== null; }) ? MENU_ROOM : 0;
-      scale = Math.min(1, host.clientWidth / (1130 + room), host.clientHeight / 720);
-      // moved right by half the panel's width, the window and the panel are in the middle of the page
-      // (the page centres the window alone), with MENU_AIR on either side where the page is full
-      transform = room ? 'translateX(' + (scale * MENU_WIDTH / 2) + 'px)' : '';
-      if (scale < 1) transform += ' scale(' + scale + ')';
-    }
-    app.windows.forEach(function (one) { one.el.style.transform = transform; });
     place_strip();
   }
   app.fit = fit;
@@ -87,13 +66,13 @@
     strip.style.left = (left - 4) + 'px';                    // 4: the strip's own padding, that the first tab begins there
     strip.style.maxWidth = Math.max(120, badge.left - here.left - left - 20) + 'px';
   }
-  // whether the window is laid out for a phone (sized to the room it has), as fit() last said
+  // whether the page is laid out for a phone (the sidebar is no bar at its left there), as fit() last said
   app.compact = function () {
     return doc.documentElement.getAttribute('data-layout') !== 'desktop';
   };
 
   // The page of the window is shown, or the room it has changed (the window turned, the sidebar
-  // folded, another window came on show): the windows are scaled to that room again, and what was
+  // folded, another window came on show): the layout is chosen again for the screen, and what was
   // written for the room it had is written again in the one on show.
   function page_resized() {
     fit();
