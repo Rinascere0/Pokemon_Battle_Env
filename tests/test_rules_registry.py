@@ -280,7 +280,9 @@ class TheStateOfTheBatch(unittest.TestCase):
     ``engine/rules/field.py`` (PR 1), moved the query side's reads of the field into ``engine/rules/field_query.py``
     (PR 2), and moved the settle side's reads of the field into ``engine/rules/field_settle.py`` (PR 3): only the
     field has handlers; the moves, the abilities, the items and the volatile statuses have none and nothing asks for
-    them yet."""
+    them yet.  The first pull request of 5c declared the six statuses and the 59 volatile statuses
+    (``engine/rules/statuses.py``, ``engine/rules/volatiles.py``) and the engine reads those tables: neither has a
+    handler yet."""
 
     FIELD = {
         'stats': ['RainDance', 'Sandstorm', 'hail', 'sunnyday', 'wonderroom'],
@@ -324,13 +326,15 @@ class TheStateOfTheBatch(unittest.TestCase):
 
     def test_the_ones_who_ask_the_registries(self):
         """Five files of the rule code import the registries (query side: queries.py, functions.py; settle side:
-        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables."""
+        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the two tables of 5c
+        (``engine.rules``), and pokemon.py the table of the volatile statuses and no registry."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
         self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
                                      'queries.py': {'engine.hooks'},
                                      'functions.py': {'engine.hooks'},
-                                     'mon.py': {'engine.hooks'},
+                                     'mon.py': {'engine.hooks', 'engine.rules'},
+                                     'pokemon.py': {'engine.rules'},
                                      'utils.py': {'engine.hooks'}})
 
     def test_the_rest_of_the_rule_code_does_not_ask_yet(self):
@@ -521,12 +525,15 @@ class TheLayerIsInnocuous(unittest.TestCase):
     is guarded from the day it is added, and must be entered here first."""
 
     GIVEN = {
-        'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle'},
+        'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
+                           'engine.rules.volatiles'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/statuses.py': set(),
+        'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),
         'data/rules/gen7.py': set(),

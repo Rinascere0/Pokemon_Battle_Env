@@ -20,8 +20,9 @@ import math
 from data.pokedex import pokedex
 from engine import hooks, legality
 from engine.events import emit
+from engine.rules import statuses, volatiles
 from lib.const import (full_stat, full_status, hp_berry, logType, mega_stones, protect_moves, stat_berry,
-                       vstatus_turn, z_crystals)
+                       z_crystals)
 from lib.functions import gen_stats, get_attr_fac, imm_ground, imm_poison
 
 
@@ -238,14 +239,15 @@ def add_status(log, pkm, env, players, status, user=None):
         if pkm.ability in ['Water Bubble', 'Water Veil']:
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
             return False
-        if 'Fire' in pkm.attr:
-            return False
     if status in ['psn', 'tox']:
         if pkm.ability == 'Immunity':
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
             return False
-        if {'Poison', 'Steel'}.intersection(pkm.attr):
-            return False
+    # the types a status cannot touch (the Fire type is not burned, Poison and Steel are not poisoned): the
+    # status's row in engine/rules/statuses.py
+    kept_off = statuses.STATUSES[status].immune_types if status in statuses.STATUSES else ()
+    if set(kept_off).intersection(pkm.attr):
+        return False
     if status == 'frz' and pkm.ability == 'Magma Armor':
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
@@ -256,10 +258,10 @@ def add_status(log, pkm, env, players, status, user=None):
     if not pkm.status:
         pkm.status = status
         emit(log, actor=pkm, event='status', val=full_status[pkm.status], players=players)
-        if status == 'slp':
-            pkm.status_turn = env.rng.randint(1, 3)
-        else:
-            pkm.status_turn = 1
+        # 1 to 3 drawn for sleep, 1 for the rest: the status's row in engine/rules/statuses.py declares the
+        # range; the draw is made here, the layer does not draw
+        drawn = statuses.STATUSES[status].drawn_from() if status in statuses.STATUSES else None
+        pkm.status_turn = env.rng.randint(*drawn) if drawn else 1
 
         if user and user != pkm and pkm.ability == 'Synchronize' and status in ['brn', 'psn', 'tox', 'par']:
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
@@ -296,9 +298,8 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
         # here True means no log
         return True
 
-    if pkm.vstatus['substitute'] and vstatus in ['confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare',
-                                                  'lockon', 'healblock', 'embargo',
-                                                  'telekinesis', 'cantescape']:
+    # what a substitute on the Pokemon keeps off: engine/rules/volatiles.py
+    if pkm.vstatus['substitute'] and vstatus in volatiles.kept_off_by_a_substitute():
         return False
 
     # oblivous immues attract and taunt
@@ -314,24 +315,27 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     if cond and 'duration' in cond:
         turn = cond['duration']
 
+    # what is stored for it and what is drawn: the key's row in engine/rules/volatiles.py.  The branches keep
+    # the order they had: it is the order the generator is asked in.
+    row = volatiles.VOLATILES[vstatus]
     if vstatus == 'confusion':
         if pkm.ability == 'Own Tempo':
             emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
             return False
-        turn = env.rng.randint(1, 4)
-    elif vstatus in ['smackdown', 'foresight', 'curse']:
-        turn = 10000
+        turn = env.rng.randint(*row.drawn_from())
+    elif row.turns == volatiles.UNTIL_SWITCH and not row.needs:        # Smack Down, Foresight, the Curse
+        turn = volatiles.UNTIL_SWITCH
     elif vstatus == 'attract':
         if pkm.gender and user.gender and pkm.gender != user.gender:
-            turn = 10000
+            turn = volatiles.UNTIL_SWITCH
         else:
             return False
     elif vstatus == 'nightmare':
-        if pkm.status['slp'] > 0:
-            turn = 10000
+        if pkm.status['slp'] > 0:              # crashes today: pending issue 1
+            turn = volatiles.UNTIL_SWITCH
         else:
             return False
-    elif vstatus in ['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']:
+    elif row.protects:                       # Protect, King's Shield, Baneful Bunker, Endure: the table's protections
         # TODO: Quick Guard etc. are also influenced by chance, but don't count up
         if env.rng.uniform(0, 1) >= math.pow(1 / 3, pkm.protect_turn):
             pkm.protect_turn = 0
@@ -343,7 +347,7 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
                 pkm.protect_move = vstatus
 
     elif vstatus == 'partiallytrapped':
-        turn = env.rng.randint(4, 5)
+        turn = env.rng.randint(*row.drawn_from())
         trap_move = user.next_move['name']
         pkm.trap_move = trap_move
         pkm.trap_user = user
@@ -358,10 +362,10 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
             return True
     elif vstatus == 'disable':
         pkm.disable_move = pkm.last_move
-        turn = 5
+        turn = row.turns
     elif vstatus == 'encore':
         pkm.lock_move = pkm.last_move
-        turn = 3
+        turn = row.turns
 
     emit(log, actor=pkm, event=vstatus, val=val, players=players)
     pkm.vstatus[vstatus] = turn
@@ -369,7 +373,8 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     env.outlet(vstatus, pkm.vstatus[vstatus])
 
     # remove bad v-status
-    if pkm.item == 'Mental Herb' and vstatus in ['attract', 'disable', 'encore', 'healblock', 'taunt', 'torment']:
+    # what Mental Herb takes off: engine/rules/volatiles.py
+    if pkm.item == 'Mental Herb' and vstatus in volatiles.taken_off_by_mental_herb():
         use_item(log, pkm, env, players)
         cure_vstatus(log, pkm, env, players, vstatus)
 
@@ -728,15 +733,16 @@ def end_turn(log, pkm, env, players, target):
             add_status(log, pkm, env, players, 'brn')
 
     if pkm.alive:
-        for vs in vstatus_turn:
+        # what is counted down at the end of a round and what is told when it ends: engine/rules/volatiles.py
+        for vs in volatiles.COUNTED:
             if pkm.vstatus[vs] > 0:
                 pkm.vstatus[vs] -= 1
                 if pkm.vstatus[vs] == 0:
-                    if vs == 'taunt':
-                        emit(log, actor=pkm, event='-taunt', players=players)
+                    ended = volatiles.VOLATILES[vs]
+                    if ended.end_told:
+                        emit(log, actor=pkm, event=ended.end_told, players=players)
 
-                    if vs == 'partiallytrapped':
-                        emit(log, actor=pkm, event='-partiallytrapped', players=players)
+                    if ended.untraps:
                         pkm.trap_move = None
 
         if pkm.vstatus['uproar']:
@@ -768,7 +774,8 @@ def finish_turn(log, pkm, env, players, target):
     pkm.can_gen_move = legality.can_choose(pkm)
     pkm.can_switch = legality.switch_limit(pkm, env, target) is None
 
-    pkm.vstatus['roost'] = False
+    for ended in volatiles.ENDED_AT_FINISH:      # Roost is over
+        pkm.vstatus[ended] = False
     pkm.calc_stat(env)
 
 
@@ -782,7 +789,9 @@ def reset(log, pkm, env, players):
         # (Trick-or-Treat, Burn Up) edits ``attr`` in place
         pkm.attr = copy.deepcopy(pkm.base_attr)
 
-        if pkm.status == 'tox':
+        # the counter of a status is put back when the Pokemon leaves: the status's row in
+        # engine/rules/statuses.py (Toxic)
+        if pkm.status in statuses.STATUSES and statuses.STATUSES[pkm.status].back_on_switch:
             pkm.status_turn = 1
         pkm.protect_move = 0
         pkm.protect_turn = 0

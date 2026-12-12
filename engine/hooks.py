@@ -34,7 +34,8 @@ ones marked ``query`` in ``HOOK_POINTS``) neither tells the log, nor draws a ran
 
 The keys of the field states are those of ``engine/rules/field.py`` (batch 5b): ``field`` refuses a key that is not
 a state of the field, as the others refuse an id that is not in the tables of names.  The table of the volatile
-statuses comes with batch 5c; until then ``volatile`` checks the hook point only.
+statuses is that of ``engine/rules/volatiles.py`` (batch 5c): ``volatile`` refuses a key that is not there, as
+the others refuse an id that is not in the tables of names.
 
 The field is not one name but states that may be on together, so it is asked otherwise::
 
@@ -52,6 +53,7 @@ so that a process that asks a registry has the handlers; nobody else imports the
 """
 import data.dex as dex
 import engine.rules.field as field_states
+import engine.rules.volatiles as volatile_statuses
 
 
 class UnknownName(ValueError):
@@ -162,7 +164,11 @@ def field(point, key):
 
 
 def volatile(point, key):
-    """Register a handler for a volatile status at a hook point (the table of the keys comes with batch 5c)."""
+    """Register a handler for a volatile status at a hook point: ``key`` is a key of ``engine/rules/volatiles.py``
+    (batch 5c); anything else is refused when it is registered."""
+    if key not in volatile_statuses.VOLATILES:
+        raise UnknownName('%r is not a volatile status: a handler can only be registered for a key of the table of '
+                          'engine/rules/volatiles.py' % (key,))
     return lambda handler: _put(VOLATILE_HOOKS, point, key, handler)
 
 
