@@ -156,8 +156,8 @@ class Utils:
 
             # show switch on prompts and use items
             if user.switch_on:
-                if user.item is 'Air Balloon':
-                    emit(self.log, actor=user, event='balloon', players=seats)
+                if user.item:
+                    hooks.ask(hooks.ITEM_HOOKS, 'switch_in', user.item, self.log, user, seats)
 
                 hooks.ask_field('switch_in', env, ('terrain',), log=self.log, pkm=user, players=seats,
                                 use_item=use_item, boost=boost)
@@ -259,8 +259,8 @@ class Utils:
         pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', target.ability) or 1
         user.loss_pp(move, pp_cost)
 
-        if not user.choice_move and user.item in ['Choice Band', 'Choice Scarf', 'Choice Specs']:
-            user.choice_move = move['name']
+        if not user.choice_move and user.item:
+            hooks.ask(hooks.ITEM_HOOKS, 'before_move', user.item, user, move['name'])
 
         # check if z-move, and transform move_name and power for attack move
         if z_move:
@@ -471,20 +471,13 @@ class Utils:
         it was made; None when the hit forces none.
         """
         # handle switch after move effect
-        if target.item == 'Eject Button':
-            use_item(self.log, target, env, players)
-            if target.alive:
-                return Switch(target.pid, after)
+        item_switch = (hooks.ask(hooks.ITEM_HOOKS, 'after_hit_switch', target.item,
+                                 self.log, user, target, env, players, use_item, can_force_switch)
+                       if target.item else None)
+        if item_switch is not None:
+            return Switch(item_switch[0], after) if item_switch else None
 
-        # switch if not opponent eject button
-        # TODO: Actually could only switch when opponent didn't switch during the move
-        elif target.item == 'Red Card':
-            use_item(self.log, target, env, players)
-            if can_force_switch(self.log, user, env, players) and user.alive:
-                target.ability = target.current_ability       # Mold Breaker is over, see U-turn
-                return Switch(user.pid, after)
-
-        elif move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
+        if move['name'] in ['U-turn', 'Volt Switch', 'Boton Pass']:
             if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
                 pursuit = self.use_move(target, user, target.next_move, env, players, True)
                 if pursuit is not None:
@@ -544,9 +537,9 @@ class Utils:
                         if before_item is not None:
                             before_item(self.log, user, target, env, players, damage=damage)
 
-                        if target.item == 'Rocky Helmet':
-                            emit(self.log, actor=user, event='rockyhelmet', target=target, players=players)
-                            damage(self.log, user, env, players, 0, perc=1 / 6)
+                        if target.item:
+                            hooks.ask(hooks.ITEM_HOOKS, 'contact_item', target.item,
+                                      self.log, user, target, env, players, damage)
 
                         after_item = hooks.ABILITY_HOOKS['contact_after_item'].get(target.ability)
                         if after_item is not None:
@@ -642,8 +635,8 @@ class Utils:
                     emit(self.log, actor=user, event='recoil', players=players)
                     damage(self.log, user, env, players, recoil)
 
-            if user.item == 'Life Orb':
-                damage(self.log, user, env, players, perc=1 / 10)
+            if user.item:
+                hooks.ask(hooks.ITEM_HOOKS, 'after_move_damage', user.item, self.log, user, env, players, damage)
 
             # lock round move.  set_lock counts the turns the move went through, so it comes
             # first: the rampage of Outrage and its kin lasts two or three turns, Uproar three
@@ -677,9 +670,9 @@ class Utils:
             if move['name'] == 'Rapid Spin':
                 env.clear_field(players[user.pid], type='spike', log=self.log)
 
-            if user.item == 'Shell Bell':
-                emit(self.log, actor=user, event='shellbell', players=players)
-                heal(self.log, user, env, players, total_damage / 8)
+            if user.item:
+                hooks.ask(hooks.ITEM_HOOKS, 'after_move_heal', user.item, self.log, user, env, players,
+                          total_damage, heal)
 
             if move['name'] == 'Burn Up':
                 change_type(self.log, user, env, players, attr='Fire', add=-1)
