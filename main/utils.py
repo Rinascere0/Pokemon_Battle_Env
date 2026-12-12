@@ -225,22 +225,17 @@ class Utils:
         user.turn = False
 
         user.ability = user.current_ability
-        moldbreak = user.ability in ['Mold Breaker', 'Teravolt', 'Turboblaze']
-        raw = user.ability == 'Unaware'
+        moldbreak = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_target_ability', user.ability))
+        raw = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', user.ability))
 
         target.calc_stat(env, raw=raw, moldbreak=moldbreak)
-        user.calc_stat(env, raw=target.ability == 'Unaware')
+        user.calc_stat(env, raw=bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', target.ability)))
 
-        # check if pkm is flinched
-        if user.vstatus['flinch']:
-            if user.ability == 'Inner Focus':
-                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
-            else:
-                hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
-                if user.ability == 'Steadfast':
-                    emit(self.log, actor=user, event='Steadfast', type=logType.ability, players=players)
-                    boost(self.log, user, env, players, 'spe', 1)
-                return
+        if user.vstatus['flinch'] and not hooks.ask(
+                hooks.ABILITY_HOOKS, 'prevent_flinch', user.ability, self.log, user, players):
+            hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
+            hooks.ask(hooks.ABILITY_HOOKS, 'after_flinch', user.ability, self.log, user, env, players, boost)
+            return
 
         # Sleep Talk may replace the chosen move. No later check runs if this status stops it.
         if user.status:
@@ -263,11 +258,8 @@ class Utils:
 
         user.used_move = True
 
-        # lose pp
-        if target.ability == 'Pressure':
-            user.loss_pp(move, 2)
-        else:
-            user.loss_pp(move, 1)
+        pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', target.ability) or 1
+        user.loss_pp(move, pp_cost)
 
         if not user.choice_move and user.item in ['Choice Band', 'Choice Scarf', 'Choice Specs']:
             user.choice_move = move['name']
@@ -280,23 +272,9 @@ class Utils:
             sk_type = move['type']
             power = move['basePower']
 
-            if user.ability == 'Aerilate' and sk_type == 'Normal':
-                sk_type = 'Flying'
-                power *= 1.2
-            if user.ability == 'Galvanize' and sk_type == 'Normal':
-                sk_type = 'Electric'
-                power *= 1.2
-            if user.ability == 'Refrigerate' and sk_type == 'Normal':
-                sk_type = 'Ice'
-                power *= 1.2
-            if user.ability == 'Pixilate' and sk_type == 'Normal':
-                sk_type = 'Fairy'
-                power *= 1.2
-            if user.ability == 'Normalize':
-                sk_type = 'Normal'
-                sk_type *= 1.2
-            if user.ability == 'Liquid Voice' and 'sound' in move['flags']:
-                sk_type = 'Water'
+            conversion = hooks.ask(hooks.ABILITY_HOOKS, 'move_type', user.ability, sk_type, power, move)
+            if conversion is not None:
+                sk_type, power = conversion
 
             if move['name'] == 'Weather Ball':
                 if env.weather is 'hail':
@@ -327,23 +305,13 @@ class Utils:
             return
 
         if move['name'] in ['Mind Blown', 'Explosion', 'Self-Destruct']:
-            if user.ability == 'Damp':
-                emit(self.log, actor=user, event=user.ability, type=logType.ability, players=players)
-                emit(self.log, event='fail')
-                return
-            if target.ability == 'Damp':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                emit(self.log, event='fail')
+            if (hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', user.ability, self.log, user, players)
+                    or hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', target.ability, self.log, target, players)):
                 return
 
-        if user.ability == 'Stance Change' and (
-                move['name'] == 'King\'s Shield' and user.name == 'Aegislash-Blade' or move[
-            'category'] != 'Status' and user.name == 'Aegislash'):
-            stance_change(self.log, user, env, players)
-
-        if user.ability == 'Protean':
-            emit(self.log, actor=user, event='Protean', type=logType.ability, players=players)
-            change_type(self.log, user, env, players, move['type'])
+        prepare = hooks.ABILITY_HOOKS['prepare_move'].get(user.ability)
+        if prepare is not None:
+            prepare(self.log, user, env, players, move, change_form=stance_change, change_type=change_type)
 
         if move['name'] == user.last_move:
             user.metronome += 1
@@ -378,10 +346,7 @@ class Utils:
 
         # reflect status move if magic bounce/coat
         if 'reflectable' in move['flags']:
-            reflect = False
-            if target.ability == 'Magic Bounce':
-                emit(self.log, actor=target, event=target.ability, type=logType.ability, players=players)
-                reflect = True
+            reflect = hooks.ask(hooks.ABILITY_HOOKS, 'reflect_move', target.ability, self.log, target, players)
             if reflect or target.vstatus['magiccoat']:
                 emit(self.log, actor=target, event='+magiccoat', val=move['name'], players=players)
                 target = user

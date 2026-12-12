@@ -72,6 +72,15 @@ HOOK_POINTS = (
     ('before_switch_out', 'settle', 'engine/mon.py switch: before resetting the outgoing Pokemon'),
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
     ('entry_hazards', 'settle', 'switch: the spikes a Pokemon is sent into'),
+    ('ignore_target_ability', 'query', 'Utils.resolve_move: whether a move suppresses the target ability'),
+    ('ignore_stat_stages', 'query', 'Utils.resolve_move: whether the opposing stat stages are ignored'),
+    ('prevent_flinch', 'settle', 'Utils.resolve_move: ability prevents flinch'),
+    ('after_flinch', 'settle', 'Utils.resolve_move: reacting to flinch after its announcement'),
+    ('pp_cost', 'query', 'Utils.resolve_move: extra PP charged by the target'),
+    ('move_type', 'query', 'Utils.resolve_move: type and power changes before copying the move'),
+    ('block_self_destruct', 'settle', 'Utils.resolve_move: ability prevents explosive moves'),
+    ('prepare_move', 'settle', 'Utils.resolve_move: the user changes its type or forme'),
+    ('reflect_move', 'settle', 'Utils.resolve_move: ability reflects a reflectable move'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
     ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
@@ -297,3 +306,4 @@ import engine.rules.status_settle  # noqa: E402,F401
 import engine.rules.abilities  # noqa: E402,F401
 import engine.rules.ability_status  # noqa: E402,F401
 import engine.rules.ability_entry  # noqa: E402,F401
+import engine.rules.ability_move  # noqa: E402,F401
