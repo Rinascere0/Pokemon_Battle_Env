@@ -328,15 +328,71 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
             for want, got in zip(threaded[where]['games'], mine['live']):
                 self.assertIsNone(E.compare_game(want, got), where)
 
+    def _beat_as_v1(self, beat, where):
+        """Validate PR #125's declared v2 beat-cue patches and project a beat back to the frozen v1 wire shape
+        recorded in ``tests/equivalence_threaded_game.json.gz`` before PR #125.
+
+        Returns ``(v1_beat, non_null_cue_patches)``.
+        """
+        from ui import fx_plan
+        version = beat.get('v')
+        if version == 1:
+            self.assertEqual(sorted(beat), ['kind', 'parts', 'v'], where)
+            return beat, 0
+        self.assertEqual(version, 2, where)
+        self.assertEqual(sorted(beat), ['cues', 'kind', 'parts', 'v'], where)
+        cues = beat['cues']
+        self.assertIsInstance(cues, list, where)
+        self.assertEqual(len(cues), len(fx_plan.plan(beat, None, 1)['cues']), where)
+        non_null = 0
+        for patch in cues:
+            if patch is None:
+                continue
+            self.assertIsInstance(patch, list, where)
+            self.assertTrue(patch, where)
+            for change in patch:
+                self.assertIsInstance(change, list, where)
+                self.assertIn(len(change), (2, 3), where)
+                self.assertIsInstance(change[0], list, where)
+                self.assertTrue(change[0], where)
+            non_null += 1
+        projected = dict(beat, v=1)
+        del projected['cues']
+        return projected, non_null
+
+    def _msg_as_v1(self, msg, where):
+        """Return ``(msg_with_v1_beat, non_null_cue_patches)`` without mutating ``msg``."""
+        if not isinstance(msg, dict) or 'beat' not in msg:
+            return msg, 0
+        projected, non_null = self._beat_as_v1(msg['beat'], where)
+        return dict(msg, beat=projected), non_null
+
     @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
     def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
-        """The same with seats that animate the battle (a beat a message), a scenario too -- and the same again."""
+        """The same with seats that animate the battle (a beat a message), a scenario too -- and the same again.
+
+        The frozen counterpart in ``tests/equivalence_threaded_game.json.gz`` predates PR #125 (``beat.v == 1``);
+        since PR #125 animated beats carry per-cue standing patches (``beat.v == 2``, ``beat['cues']``).  Each beat's
+        v2 cues are validated here and projected back to v1 so everything else stays held to the frozen recording,
+        while the repeat check compares the full v2 messages verbatim."""
         spec, jobs, _ = samples()
         animated = E.threaded_record()['samples_animated']
         for sample in spec:
             where = sample['name']
             mine = G.quiet(G.play_sample, sample, jobs, animate=True)
-            self.assertEqual(mine['streams'], animated[where]['streams'], where)
+            projected_streams, v2_patches = [], 0
+            for stream in mine['streams']:
+                projected = []
+                for event in stream:
+                    if event[0] == 'msg':
+                        msg, non_null = self._msg_as_v1(event[1], where)
+                        v2_patches += non_null
+                        projected.append([event[0], msg])
+                    else:
+                        projected.append(event)
+                projected_streams.append(projected)
+            self.assertEqual(projected_streams, animated[where]['streams'], where)
+            self.assertGreater(v2_patches, 0, where)
             self.assertEqual(len(mine['live']), len(animated[where]['games']), where)
             for want, got in zip(animated[where]['games'], mine['live']):
                 self.assertIsNone(E.compare_game(want, got), where)
@@ -346,7 +402,13 @@ class TheThreadedGameIsTheCounterpart(unittest.TestCase):
         threaded = E.threaded_record()['animated']['u_turn']
         mine = G.quiet(G.play_sessioned, [(record, job)], animate=True)
         again = G.quiet(G.play_sessioned, [(record, job)], animate=True)
-        self.assertEqual(mine['messages'], threaded['messages'])
+        projected_msgs, u_turn_patches = [], 0
+        for uid, msg in mine['messages']:
+            projected, non_null = self._msg_as_v1(msg, 'u_turn')
+            u_turn_patches += non_null
+            projected_msgs.append([uid, projected])
+        self.assertEqual(projected_msgs, threaded['messages'])
+        self.assertGreater(u_turn_patches, 0)
         self.assertEqual(again['messages'], mine['messages'])
 
 

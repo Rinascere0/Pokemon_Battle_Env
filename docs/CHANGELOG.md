@@ -8,6 +8,15 @@
 
 ## 2026-12-13
 
+### #133 — tests/test_session: validate v2 beat.cues patches against the frozen threaded-game baseline
+
+- **修复前（部分关闭原 `PENDING_ISSUES.md` 第 202 条中的单元测试失败）：** PR #125（`831ac10`）在 `main/beats.py` 为带动画的节拍新增逐 cue 状态补丁（`beat.v == 2`、`beat['cues']`），而重构阶段 4e 留下的历史线程版冻结记录 `tests/equivalence_threaded_game.json.gz`（录于 `2b91354`，`beat.v == 1`）不含该字段，导致 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 在检出 `resource/assets` 时固定失败，并令 CI `group / tools` 与汇总检查 `tests` 变红。
+- **修复后（仅改测试与文档，产品代码与冻结记录 `tests/equivalence_threaded_game.json.gz` 均不动）：**
+  - 在 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart` 新增 `_beat_as_v1` / `_msg_as_v1`：严格校验每条 v2 节拍的键集（`['cues', 'kind', 'parts', 'v']`）、`len(beat['cues']) == len(ui.fx_plan.plan(beat, None, 1)['cues'])` 及每条非空补丁的 `[path, value]` 结构，并要求全部 9 个样本与 `u_turn` 均实际产出非空 v2 补丁；随后仅撤除 PR #125 声明的 `v: 2 -> 1` 与 `cues`，其余全部消息与字段继续同冻结的线程版记录逐条精准比对。
+  - `u_turn` 的重复执行一致性断言（`again['messages'] == mine['messages']`）仍保留完整 v2 消息原样比对。
+  - 更新 `docs/PENDING_ISSUES.md` 第 202 条（移除已修复的 `tests/test_session.py` 部分，仅留仓库外 `158a40f/stage4/` 历史动画基线备忘）以及 `CLAUDE.md`、`docs/plans/TESTS_OVERHAUL.md` 中的对应说明。
+- **怎样确认：** `tests.test_session` 42/42 通过；4 项变异检查全见（`for_seat` 退回 v1 丢弃 `cues`、截短 `cues` 长度、注入空补丁 `[]`、改动 `beat.kind` 均失败）；`tools` 全组 6 模块 184 条（181 通过 + 3 预期跳过精准匹配，0 失败）；`tools/test_groups.py --check`（99 模块 / 8 组）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；冒烟 1a、1b 通过。
+
 ### #131 — Add observation-mode GitHub Actions CI workflow and test-group runner
 
 - **做了什么（测试整治第 2 步；观察模式，不改产品代码与现行 `ACCEPTANCE.md` 第 4 节口径）：**

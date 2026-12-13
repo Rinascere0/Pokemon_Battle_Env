@@ -170,7 +170,7 @@
 | 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 | 200 | 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到 | 工程 | — |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
-| 202 | `tests/test_session.py` 动画样本对照与 `ui-animate` / `pve-animate` 基线因 PR #125 新增 `beat.cues` 失败 | 工程 | — |
+| 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
 | 203 | White Herb 发动时在 `BattleLog` 下崩（`emit` 漏传 `actor`，翻译 `+whiteherb` 时 `None + str` 抛 `TypeError`） | 崩溃 | 无（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
@@ -2588,12 +2588,10 @@
 - 级别：P3。
 - 来源：历史遗留（汇总里的 `crashed_pid` 是 2026-11-28 加的，设置出错时返回的那一份结果没有跟上）。2026-12-12 给模型库加第 6 步的网络（#0）时试跑冒烟见到，回代码核对并照上面的命令跑过；不在那一条的范围里，没有修。
 
-### 202. `tests/test_session.py` 动画样本对照与 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 失败
+### 202. 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 部分已于 PR #133 修复）
 
-- 症状：在 `master`（`831ac10` 及之后）上运行 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 失败，以及 `tools/equivalence.py verify` 校验 `158a40f/stage4/ui-animate/messages.jsonl.gz`（9/9 differ）与 `tools/wire.py verify` 校验 `158a40f/stage4/pve-animate/a.jsonl.gz`（7/7 differ）均在第一处带节拍消息上报告 `beat.cues: recorded <missing>, played [null,null,null]`。非动画对照（`test_the_nine_samples_are_the_threaded_game_message_for_message` 与 `ui`/`pve`/`online`/`online-v2`）均正常通过。
-- 位置：PR #125（`831ac10`）在 `main/beats.py` 为每个节拍新增了 `beat['cues']`（v2 逐 cue 补丁），但未同步更新 `tests/test_session.py`（比较前声明/过滤 `cues` 或重录 `tests/equivalence_threaded_game.json.gz`）与阶段 4 动画基线。
-- 影响：导致主干全套单元测试在动画素材检出时出现 1 条固定失败（`1,974/1,975`），并使阶段 4 动画等价基线无法零差异通过；不影响实际对局和动画播放。
-- 建议：单独开 PR 按 PR #125 的声明差异在 `tests/test_session.py` 处理 `beat.cues`（或重录 `tests/equivalence_threaded_game.json.gz`）并补录动画等价基线。
-- 验证：2026-12-13 在阶段 5 规则修复 R1 门禁（基于 `master 6579e27`）运行全套单元测试与 31 份历史基线时复现，确认 `beat.cues` 系 PR #125（`831ac10`）引入，与 R1 无关。
-- 级别：P2（主干全套测试存在 1 条固定失败）。
-- 来源：主干回归（PR #125 `831ac10` 引入）。2026-12-13 做阶段 5 规则修复 R1 门禁时顺带发现，不属于 R1 范围，按工作流程第 6 节记入待修清单并向用户披露。
+- 现状（2026-12-13，PR #133 修复部分后）：主干单元测试 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 已在 PR #133 中按 PR #125 的声明差异校验 v2 `beat['cues']` 后投影至冻结的 v1 线程版记录比对（保留原封冻结的 `tests/equivalence_threaded_game.json.gz`，并保持全量 v2 消息重复一致性断言），单元测试与 CI 均已恢复全绿。
+- 剩余部分：仓库外历史基线 `158a40f/stage4/ui-animate/messages.jsonl.gz`（9/9 differ）与 `158a40f/stage4/pve-animate/a.jsonl.gz`（7/7 differ）在 `tools/equivalence.py verify` / `tools/wire.py verify` 时仍因录于 PR #125 之前而报告 `beat.cues: recorded <missing>, played [null,null,null]`（属于 PR #125 声明的 v2 节拍格式变更）。
+- 建议：下次大改动画/会话前在仓库外基线目录补录一份基于当前 v2 节拍格式的新动画基线。
+- 级别：P3（不影响主干单元测试、CI 或实际对局）。
+- 来源：PR #125（`831ac10`）引入 v2 `beat['cues']`；PR #133 已关闭其中 `tests/test_session.py` 的单元测试失败部分。
