@@ -223,12 +223,18 @@ def shared_tables(tree, files, tables):
     name, and a use of one in another file is a use of the table.  A name that is given anything else anywhere (another
     table, or a plain value) is left out."""
     found = {}
+    aliases = []
     for rel in files:
         source = read_source(tree, rel)
         if source is None:
             continue
         module = ast.parse(source, rel)
         for node in module.body:
+            if isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.asname and alias.asname != alias.name:
+                        aliases.append((alias.name, alias.asname))
+                continue
             if not isinstance(node, (ast.Assign, ast.AnnAssign)):
                 continue
             got = literal_names(node.value) if node.value is not None else None
@@ -241,6 +247,13 @@ def shared_tables(tree, files, tables):
                             found[one.id] = AMBIGUOUS              # another table, or no table of names, somewhere
                         else:
                             found.setdefault(one.id, got if got is not None else AMBIGUOUS)
+    for src_name, dst_name in aliases:
+        got = found.get(src_name)
+        if got is not None and got is not AMBIGUOUS:
+            if dst_name in found and found[dst_name] is not AMBIGUOUS and set(found[dst_name]) != set(got):
+                found[dst_name] = AMBIGUOUS
+            else:
+                found.setdefault(dst_name, got)
     return found
 
 

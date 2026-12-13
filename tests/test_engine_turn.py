@@ -2286,7 +2286,10 @@ class WrittenOnce(unittest.TestCase):
         utils = self._tree('main.utils')
         handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                        and node.func.id in ('Switch', 'UsersOwn')]
-        self.assertGreaterEqual(len(handed_back), 5)
+        # Eject Button and Red Card share one Switch(...) return via after_hit_switch since batch 5e-1.
+        self.assertGreaterEqual(len(handed_back), 4)
+        from engine import hooks
+        self.assertEqual(sorted(hooks.ITEM_HOOKS['after_hit_switch']), ['Eject Button', 'Red Card'])
 
     def _attributes_read(self, receivers):
         """``attribute`` names read off whatever ``receivers`` names in the engine's files."""

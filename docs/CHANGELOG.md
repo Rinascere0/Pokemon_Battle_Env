@@ -6,6 +6,31 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-13
+
+### #118 — Stage 5, batch 5e (1/2): item declaration tables and settle-side item rules
+
+**架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第一个 PR（叠在 PR #115 `refactor/stage5d-query-abilities-pr` 上）：把八张道具分类表迁入规则层声明模块 `engine/rules/items.py`，并把 `engine/mon.py` 与 `main/utils.py` 里全部 30 处结算侧道具规则迁入 `engine/rules/item_settle.py`。** 对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/items.py`（零导入声明模块）：收纳原 `lib/const.py` 的八张道具表（`Z_CRYSTALS` 18、`MEGA_STONES` 47、`MEMORIES` 17、`TYPE_PLATES` 17、`HP_BERRIES` 5、`STAT_BERRIES` 5、`ATTR_BERRIES` 17、`NATURE_GIFT` 67）与 `is_unremovable` 辅助函数；`lib/const.py` 原名重导出同一对象，AI、界面、工具与测试零改动；保留现行遗留项（`Coba Berry -> 'Fighting'`）。
+  - `engine/rules/item_settle.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：在 `hooks.ITEM_HOOKS` 上登记 30 处结算侧道具处理函数（29 个道具、17 个钩子点，新增 9 个结算钩子点：`after_volatile`、`recovery_berry`、`stat_berry`、`after_terrain_end_of_turn`、`before_faint`、`after_hit_switch`、`contact_item`、`after_move_damage`、`after_move_heal`），覆盖 Lum Berry、Mental Herb、Big Root、White Herb（保持无 `actor`/`players` 报告）、Air Balloon（上下场与受伤均保留 `is AIR_BALLOON` 恒等判定以保持第 175 条现行行为）、Sitrus Berry、5 种回复树果、5 种能力树果（严格保持 Emergency Exit 夹在回复果与能力果之间）、Leftovers、Black Sludge、Toxic Orb、Flame Orb、Focus Sash（保持先于 Endure）、Choice Band/Scarf/Specs 锁招、Eject Button / Red Card（返回 `(pid,)` / `()` 区分无处理，保持触发但未换人时仍跳过 U-turn）、Rocky Helmet、Life Orb、Shell Bell。
+  - `engine/mon.py` 与 `main/utils.py`：全部 14 处（`mon.py`）和 8 处（`utils.py`）结算侧道具分支改为经 `hooks.ask(hooks.ITEM_HOOKS, ...)` 分发，`lose_item` 改用 `items.is_unremovable`。
+  - 工具与守卫：`tools/rule_coverage.py` 补齐对 `hooks.ITEM_HOOKS` 的监视与统计；`tools/rule_names.py` 的 `shared_tables` 追踪重导出别名（并采用 `TYPE_PLATES` 避开 `ui/fx_plan.py` 的 `PLATES` 命名冲突）；同步更新 `tests/test_engine_report.py`、`tests/test_engine_turn.py`、`tests/test_rules_registry.py`，新增 `tests/test_rules_item_tables.py` 与 `tests/test_rules_settle_items.py`。
+- **清单与覆盖报告。** 清单从 #115 的 682 处（规则代码 445）降至 **661 处（规则代码 424、策略 AI 152、界面 85）**；规则代码道具位置从 114 处降至 **92 处**（`engine/mon.py` 16 → 0，`main/utils.py` 12 → 5，剩余集中在 5e-2 查询侧 `engine/queries.py` 40 处与 5g 招式相关逻辑）。覆盖报告 714 处（713 处监视，含 **312 个登记处理函数**：特性 211、道具 30、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 新增 `tests/test_rules_settle_items.py` + 旧代码 `624e3e1` 录制的 `tests/settle_items.json.gz`（57 个场面 + Air Balloon 恒等契约测试）以及 `tests/test_rules_item_tables.py`（5 条表校验）。变异检查逐一撤掉 `ITEM_HOOKS` 全部 30 个登记项并恢复字典次序，**30/30 全部被察觉（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #115（`624e3e1` 对 `86d9a13`）：中位数 0.8665 → 0.8635 秒，**−0.3%**（95% 区间 −4.2% 到 +4.7%；均值 +1.7%，冷路径无明显增量）。
+  - 相对 5a 基线（`52cf2af` 对 `86d9a13`）：累计中位数 0.7720 → 0.7970 秒，**+3.2%**（95% 区间 −0.1% 到 +6.1%；均值 +3.3%），稳稳低于方案 1.2 节的 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5e 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `86d9a13` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30037` 开着）：`Ran 1926 tests in 1029.919s`，`OK`——通过 1926、失败 0、错误 0、跳过 0（#115 为 1919，多的 7 条是本 PR 新增的 2 条结算道具用例与 5 条道具声明表用例）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（866 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等待守卫后实际运行 49 秒；AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`tests/test_rules_registry.py` 仍期望 `item` 登记表为空、`tests/test_engine_turn.py` 计数 5 处 `Switch` 返回因 Eject Button/Red Card 共用 1 处变为 4），1 个修复循环；此后定向、30/30 变异与全量 L3 门禁一次通过。
+
 ## 2026-12-12
 
 ### #115 — Stage 5, batch 5d (2/2): register query-side ability rules (5d-7)

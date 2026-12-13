@@ -19,9 +19,8 @@ import copy
 from data.pokedex import pokedex
 from engine import hooks, legality
 from engine.events import emit
-from engine.rules import statuses, volatiles
-from lib.const import (full_stat, full_status, hp_berry, logType, mega_stones, protect_moves, stat_berry,
-                       z_crystals)
+from engine.rules import items, statuses, volatiles
+from lib.const import full_stat, full_status, logType, protect_moves
 from lib.functions import gen_stats, get_attr_fac, imm_ground, imm_poison
 
 
@@ -147,7 +146,7 @@ def use_item(log, pkm, env, players, add_log=True):
 
 
 def lose_item(log, pkm, env, players, sub=None):
-    if pkm.item in mega_stones or pkm.item in z_crystals:
+    if items.is_unremovable(pkm.item):
         return False
 
     temp = pkm.base_item
@@ -224,9 +223,8 @@ def add_status(log, pkm, env, players, status, user=None):
         emit(log, actor=pkm, event='++status', val=full_status[pkm.status], players=players)
         return True
 
-    if pkm.item == 'Lum Berry':
-        use_item(log, pkm, env, players)
-        cure_status(log, pkm, env, players)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'after_status', pkm.item, log, pkm, env, players, use_item, cure_status)
 
     return True
 
@@ -289,9 +287,9 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
 
     # remove bad v-status
     # what Mental Herb takes off: engine/rules/volatiles.py
-    if pkm.item == 'Mental Herb' and vstatus in volatiles.taken_off_by_mental_herb():
-        use_item(log, pkm, env, players)
-        cure_vstatus(log, pkm, env, players, vstatus)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'after_volatile', pkm.item, log, pkm, env, players, vstatus,
+                  volatiles.taken_off_by_mental_herb, use_item, cure_vstatus)
 
     return True
 
@@ -310,8 +308,10 @@ def heal(log, pkm, env, players, val=0, perc=0, target=None, move=False):
             return True
         if perc:  # 百分比治疗
             val = pkm.maxHP * perc
-        if pkm.item == 'Big Root':
-            val = val * 1.3
+        if pkm.item:
+            scaled = hooks.ask(hooks.ITEM_HOOKS, 'heal', pkm.item, val)
+            if scaled is not None:
+                val = scaled
         val = max(int(val), 1)
         if not (target and hooks.ask(hooks.ABILITY_HOOKS, 'heal', target.ability,
                                      log, pkm, env, players, val, damage)):
@@ -369,9 +369,7 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
                 pkm.stat_lv[stat] = min(pkm.stat_lv[stat] + lv, 6)
                 lv_log(stat, lv)
         else:
-            if pkm.item == 'White Herb':
-                use_item(log, pkm, env, players)
-                emit(log, event='+whiteherb')
+            if pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'before_stat_drop', pkm.item, log, pkm, env, players, use_item):
                 return
             if hooks.ask(hooks.ABILITY_HOOKS, 'before_stat_drop', pkm.ability, log=log, pkm=pkm, env=env,
                          players=players, stat=stat, delta=lv, source=src, boost=boost, announce=ability_log):
@@ -452,34 +450,24 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
         pkm.HP = pkm.HP - val
         emit(log, actor=pkm, event='lost', val=round(val / pkm.maxHP * 100, 1), players=players)
 
-    if pkm.item is 'Air Balloon':
-        use_item(log, pkm, env, players)
-        emit(log, actor=pkm, event='-balloon', players=players)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'after_damage', pkm.item, log, pkm, env, players, use_item)
 
     hooks.ask(hooks.ABILITY_HOOKS, 'after_damage', pkm.ability, log, pkm, env, players,
               user=user, attr=attr, category=category, change_type=change_type, boost=boost)
 
     # eat HP restore berry
-    if pkm.HP <= 1 / 2 * pkm.maxHP and pkm.item == 'Sitrus Berry':
-        use_item(log, pkm, env, players)
-        heal(log, pkm, env, players, perc=1 / 4)
-
-    if pkm.HP <= pkm.maxHP / 4 or (pkm.HP <= pkm.maxHP / 2
-                                 and hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability)):
-        if pkm.item in hp_berry:
-            use_item(log, pkm, env, players)
-            heal(log, pkm, env, players, perc=1 / 3)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'recovery_berry', pkm.item, log, pkm, env, players, use_item, heal,
+                  lambda: hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability))
 
     # Emergency Exit judges HP berry first: the berries above are eaten before this is looked at
     hooks.ask(hooks.ABILITY_HOOKS, 'after_recovery_berries', pkm.ability, pkm, env, val)
 
     # eat ability boost berry
-    if pkm.HP <= pkm.maxHP / 4 or (pkm.HP <= pkm.maxHP / 2
-                                 and hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability)):
-        if pkm.item in stat_berry:
-            berry = pkm.item            # use_item() empties the hand: which stat, read before it is eaten
-            use_item(log, pkm, env, players)
-            boost(log, pkm, env, players, stat_berry[berry], 1)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'stat_berry', pkm.item, log, pkm, env, players, use_item, boost,
+                  lambda: hooks.ask(hooks.ABILITY_HOOKS, 'berry_threshold', pkm.ability))
 
     # Rage: every hit of the foe's move raises the Attack, until this pkm switches out
     if user and user is not pkm and pkm.vstatus['rage']:
@@ -506,10 +494,8 @@ def end_turn(log, pkm, env, players, target):
     pkm.retalitate = False
     pkm.can_switch = True
 
-    if pkm.item == 'Leftovers':
-        if pkm.HP < pkm.maxHP:
-            emit(log, actor=pkm, event='leftovers', players=players)
-            heal(log, pkm, env, players, 0, perc=1 / 16)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'before_residual', pkm.item, log, pkm, env, players, heal)
 
     before_residual = hooks.ABILITY_HOOKS['before_residual'].get(pkm.ability)
     if before_residual is not None:
@@ -519,13 +505,8 @@ def end_turn(log, pkm, env, players, target):
     hooks.ask_field('end_of_turn', env, ('terrain',), log=log, pkm=pkm, players=players,
                     imm_ground=imm_ground, heal=heal)
 
-    if pkm.item == 'Black Sludge':
-        if 'Poison' in pkm.attr:
-            emit(log, actor=pkm, event='+blacksludge', players=players)
-            heal(log, pkm, env, players, 0, perc=1 / 16)
-        else:
-            emit(log, actor=pkm, event='-blacksludge', players=players)
-            damage(log, pkm, env, players, 0, perc=1 / 8)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'after_terrain_end_of_turn', pkm.item, log, pkm, env, players, heal, damage)
 
     if pkm.vstatus['nightmare']:
         emit(log, actor=pkm, event='+nightmare', players=players)
@@ -576,15 +557,8 @@ def end_turn(log, pkm, env, players, target):
         if boost_at_end is not None:
             boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values))
 
-    if pkm.item == 'Toxic Orb' and pkm.alive:
-        if not pkm.status:
-            emit(log, actor=pkm, event='toxicorb', players=players)
-            add_status(log, pkm, env, players, 'tox')
-
-    if pkm.item == 'Flame Orb' and pkm.alive:
-        if not pkm.status:
-            emit(log, actor=pkm, event='flameorb', players=players)
-            add_status(log, pkm, env, players, 'brn')
+    if pkm.item and pkm.alive:
+        hooks.ask(hooks.ITEM_HOOKS, 'end_of_turn', pkm.item, log, pkm, env, players, add_status)
 
     if pkm.alive:
         # what is counted down at the end of a round and what is told when it ends: engine/rules/volatiles.py
@@ -736,14 +710,12 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
 
 def to_faint(log, pkm, env, players):
     env.outlet(pkm.HP,pkm.maxHP,pkm.item)
-    if pkm.HP == pkm.maxHP and pkm.item == 'Focus Sash':
-     #   log.add(actor=pkm, event='sash')
-        use_item(log, pkm, env, players)
-    elif pkm.vstatus['endure']:
+    if pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'before_faint', pkm.item, log, pkm, env, players, use_item):
+        return False
+    if pkm.vstatus['endure']:
         emit(log, actor=pkm, event='endure', players=players)
-    else:
-        return True
-    return False
+        return False
+    return True
 
 
 def change_type(log, pkm, env, players, attr, add=False):

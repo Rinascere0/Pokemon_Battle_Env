@@ -179,7 +179,8 @@ def _registered_here():
     import engine.rules.field as field_states
     out = []
     for family, registry in (('field', hooks.FIELD_HOOKS), ('status', hooks.STATUS_HOOKS),
-                             ('volatile', hooks.VOLATILE_HOOKS), ('ability', hooks.ABILITY_HOOKS)):
+                             ('volatile', hooks.VOLATILE_HOOKS), ('ability', hooks.ABILITY_HOOKS),
+                             ('item', hooks.ITEM_HOOKS)):
         for point, by_key in registry.items():
             for key, handler in by_key.items():
                 kind = field_states.kind_of(key) if family == 'field' else family
@@ -217,7 +218,8 @@ def watch_handlers(sites, recorder, first):
     these sites has in the run (they follow the sites of the inventory).  The handlers answer what they answered and
     the asks what they answered; the files are not touched."""
     import engine.hooks as hooks
-    named = {'status': hooks.STATUS_HOOKS, 'volatile': hooks.VOLATILE_HOOKS, 'ability': hooks.ABILITY_HOOKS}
+    named = {'status': hooks.STATUS_HOOKS, 'volatile': hooks.VOLATILE_HOOKS,
+             'ability': hooks.ABILITY_HOOKS, 'item': hooks.ITEM_HOOKS}
     watched = collections.defaultdict(dict)          # {hook point: {the key: (the site's index, the kind of the state)}}
     for index, site in enumerate(sites, first):
         if site['kind'] == 'handler':

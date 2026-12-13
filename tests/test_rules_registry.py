@@ -81,7 +81,7 @@ class TheFirstSelfCheck(unittest.TestCase):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual((before['move'], before['item']), ({'move': []}, {}))
+        self.assertEqual(before['move'], {'move': []})
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -419,9 +419,29 @@ class TheStateOfTheBatch(unittest.TestCase):
                     module[0] or module[1] or 'engine.' + module[2])
         return importers
 
+    ITEM = {
+        'after_status': ['Lum Berry'],
+        'after_volatile': ['Mental Herb'],
+        'heal': ['Big Root'],
+        'before_stat_drop': ['White Herb'],
+        'after_damage': ['Air Balloon'],
+        'recovery_berry': ['Aguav Berry', 'Figy Berry', 'Iapapa Berry', 'Mago Berry', 'Sitrus Berry', 'Wiki Berry'],
+        'stat_berry': ['Apicot Berry', 'Ganlon Berry', 'Liechi Berry', 'Petaya Berry', 'Salac Berry'],
+        'before_residual': ['Leftovers'],
+        'after_terrain_end_of_turn': ['Black Sludge'],
+        'end_of_turn': ['Flame Orb', 'Toxic Orb'],
+        'before_faint': ['Focus Sash'],
+        'switch_in': ['Air Balloon'],
+        'before_move': ['Choice Band', 'Choice Scarf', 'Choice Specs'],
+        'after_hit_switch': ['Eject Button', 'Red Card'],
+        'contact_item': ['Rocky Helmet'],
+        'after_move_damage': ['Life Orb'],
+        'after_move_heal': ['Shell Bell'],
+    }
+
     def test_field_status_and_ability_registrations(self):
         self.assertEqual(hooks.registered(), {
-            'move': {'move': []}, 'ability': self.ABILITY, 'item': {}, 'field': self.FIELD,
+            'move': {'move': []}, 'ability': self.ABILITY, 'item': self.ITEM, 'field': self.FIELD,
             'status': self.STATUS, 'volatile': self.VOLATILE,
         })
         for point, keys in self.VOLATILE.items():
@@ -432,11 +452,12 @@ class TheStateOfTheBatch(unittest.TestCase):
 
     def test_the_ones_who_ask_the_registries(self):
         """Six files import the registries (query side: queries.py, legality.py, functions.py; settle side:
-        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the two tables of 5c
-        (``engine.rules``), and pokemon.py the table of the volatile statuses and no registry."""
+        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the tables of 5c/5e
+        (``engine.rules``), pokemon.py the volatile table, and lib/const.py re-exports the item tables."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
-        self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
+        self.assertEqual(importers, {'const.py': {'engine.rules.items'},
+                                     'env.py': {'engine.hooks', 'engine.rules.field'},
                                      'queries.py': {'engine.hooks'},
                                      'legality.py': {'engine.hooks'},
                                      'functions.py': {'engine.hooks'},
@@ -614,9 +635,10 @@ class TheFieldIsAsked(unittest.TestCase):
         import json
         import subprocess
         import sys
-        for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
+        for first in ('lib.const', 'lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
                       'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                       'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.rules.ability_query',
+                      'engine.rules.items', 'engine.rules.item_settle',
                       'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
@@ -624,7 +646,7 @@ class TheFieldIsAsked(unittest.TestCase):
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
             registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
-            for kind in ('ability', 'field', 'status', 'volatile'):
+            for kind in ('ability', 'item', 'field', 'status', 'volatile'):
                 self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
@@ -639,7 +661,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
                            'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                            'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
-                           'engine.rules.ability_query'},
+                           'engine.rules.ability_query', 'engine.rules.item_settle'},
         'engine/effects/__init__.py': set(),
         'engine/rules/__init__.py': set(),
         'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
@@ -651,6 +673,8 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/item_settle.py': {'engine.events', 'engine.hooks'},
+        'engine/rules/items.py': set(),
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
         'engine/rules/status_settle.py': {'math', 'engine.events', 'engine.hooks', 'lib.const'},
@@ -663,7 +687,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
     SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py', 'engine/rules/field_settle.py',
-              'engine/rules/status_settle.py'}
+              'engine/rules/item_settle.py', 'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:
