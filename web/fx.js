@@ -1414,7 +1414,7 @@
     if (PBE.fullscreen.available()) {
       this.full.classList.remove('hidden');
       this.full.setAttribute('data-fs', 14);
-      U.setTip(this.full, '全屏显示');
+      U.setTip(this.full, 'Fullscreen');
       this.full.onclick = function () { PBE.fullscreen.toggle(); };
       PBE.fullscreen.init();
     }

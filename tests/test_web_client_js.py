@@ -749,10 +749,10 @@ process.stdout.write(JSON.stringify(out));
         html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
         self.assertRegex(html, r'<div class="log-head"><span class="log-grip" aria-hidden="true"></span>'
                                r'<span class="ph-title" data-label="log"></span><span class="log-round"></span>'
-                               r'<button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭">'
+                               r'<button id="log_close" class="bb-btn log-close" type="button" aria-label="Close">'
                                r'<span class="log-shut-word" data-label="close"></span></button></div>\s*'
                                r'<div id="log_view" class="log-view" aria-label="Battle log"></div>')
-        self.assertEqual(LABELS['close'], '关闭')
+        self.assertEqual(LABELS['close'], 'Close')
         for wire in ("open = this.byId('live_open');", "open.onclick = function () { self.log_open(true); };",
                      "shut = this.byId('log_close');",
                      "shut.insertAdjacentHTML('afterbegin', PBE.setup.icon('cross', 'currentColor', 14));",
@@ -3841,7 +3841,7 @@ var pill = {textContent: '', classList: {add: function () { hidden = true; }, re
 var ui = new ClientUI();
 ui.log = log; ui.log_new = pill; ui._live_add = function () {};
 ui._log_new = 0; ui._log_reading = false;
-ui.labels = {log_new: '{n} 条新战报', log_jump: '跳至最新'};
+ui.labels = {log_new: '{n} unread', log_jump: 'Jump to latest'};
 """ + cut + r"""
 function state() { return [log.scrollTop, hidden ? '' : pill.textContent]; }
 var out = [state()];
@@ -3860,13 +3860,13 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(got, [
             [0, ''], [500, ''], [500, ''],            # it follows
             [0, ''],                                  # the reader is back in the history
-            [0, '1 条新战报 · 跳至最新'],
-            [0, '3 条新战报 · 跳至最新'],              # two lines came in one call
-            [0, '4 条新战报 · 跳至最新'],
+            [0, '1 unread · Jump to latest'],
+            [0, '3 unread · Jump to latest'],               # two lines came in one call
+            [0, '4 unread · Jump to latest'],
             [500, ''],                                 # at its end again
-            [0, '1 条新战报 · 跳至最新'],
+            [0, '1 unread · Jump to latest'],
             [500, ''],
-            [False, 0, '{n} 条新战报', '跳至最新'],
+            [False, 0, '{n} unread', 'Jump to latest'],
         ])
 
     def test_the_log_s_pill_is_in_the_page_and_what_the_window_no_longer_does(self):
