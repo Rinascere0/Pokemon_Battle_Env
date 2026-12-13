@@ -45,7 +45,7 @@
   - `test_a_page_that_was_never_asked_has_nothing_to_click`
   - `test_what_a_page_is_asked_after_it_answers_and_when_another_battle_begins`
   - 原因均为 `'needs a served page: set POKE_WEB to the address of a running server'`（需运行中的网页服务与 Playwright 浏览器）。
-- **`*` 已知主干失败（[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条）：** `tools` 组中 `tests.test_session.TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 因 PR #125（`831ac10`）在 `main/beats.py` 新增 `beat.cues` 而未更新 `tests/equivalence_threaded_game.json.gz` 固定失败。本 PR 不顺手修复该历史条目，也不弱化用例；在观察模式下它会直接令 `group / tools` 与汇总检查 `tests` 变红，同时作为转为必过检查前必须先清掉的已知阻塞项之一。
+- **`*` 已知主干失败（[`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条）：** PR #131 实测时，`tools` 组中 `tests.test_session.TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 因 PR #125（`831ac10`）在 `main/beats.py` 新增 `beat.cues` 而固定失败（该单元测试失败已在 PR #133 修复，主干 CI 随后全绿）。
 - **子模块隔离要点：** `desktop` 故意不检出 `ai/models`（否则 `test_ui_setup.test_every_level_on_offer_can_be_built` 会把 `'net'` 纳入可选 AI 列表并在无 `torch` 环境下尝试构建）；`neural` 检出 `ai/models` 并装有 CPU `torch` 与 `PyQt5`，因此 `test_neural_ids`、`test_rl_gallery`、`test_rl_search` 的归档模型用例均实际运行、0 跳过。`test_ui_fx_plan` 归入 `web` 组后，仅 `web` 组显式配置 `actions/setup-node`。
 - **反向验证（容器内 5 项均以非零退出并报 `SKIP_MISMATCH`）：** 缺 `numpy`（`test_engine_legal`）、缺 `node`（`test_ui_fx_plan`）、缺 `ai/models`（`test_neural_ids`）、缺 `games/pokeshark`（`test_game_pokeshark`）、缺 `resource/assets`（`test_ui_setup_parts`）。
 
@@ -74,7 +74,7 @@ PR #131 首次在 GitHub 托管 `ubuntu-24.04` runner 上触发执行（总墙�
 
 当前 CI 仅观察、不拦截合并；以下各项全部在真实 GitHub runner 上证实并经用户决定后，再将固定名称检查 `tests` 设为 `master` 分支保护必过项并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：
 
-1. **修复主干已知阻塞项：** 关闭 [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条（`test_session.py` 动画对照）及观察期内暴露的其他偶发/固定失败（如第 170 条等）。
+1. **修复主干已知阻塞项：** [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条的 `test_session.py` 动画对照已在 PR #133 修复；继续观察并清理观察期内暴露的其他偶发失败（如第 170、194、200 条等）。
 2. **真实 PR 负面验证：** 在真实 GitHub PR 上确认缺依赖、缺分片（或空矩阵）、用例失败三种情况都会使汇总检查 `tests` 变红，且纯文档 PR 走 `docs` 路径后 `tests` 变绿。
 3. **真实 runner 耗时校准：** 收集若干次真实 PR 上 `tests` 汇总表输出的排队、准备、测试执行和最慢分片耗时，按实测更新 `CLAUDE.md`（若 `neural` 在 runner 上显著长于其他分片，可在此阶段再拆分）。
 4. **后续工作（观察稳定后）：** 夜间定时重复运行与冒烟（不放进本 PR）；第 3 步夹具解耦与建议型选测器；第 4 步旧代码对照与未引用文件清理。
