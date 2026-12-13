@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）、规则修复 R0（PR #127 `6579e27`）与 R1（PR #128 `fd67066`，六条错名/一两行）均已合入 `master`。** 规则修复 **R1-b（原 #41 独立 PR：Baton Pass、Parting Shot、Healing Wish、Lunar Dance，PR #130）** 已完成全部修复、先失败回归测试（13/13）、变异检查（12/12）与完整 L3 门禁（1,987/1,988 通过，唯一失败为主干预存 #202 `test_session.py` 动画 `beat.cues`；31 份历史基线 9,155 局/样本逐局核查 0 未声明差异，相对 R1 新增 61 处全部来自 #41；5/5 冒烟过）并开出等待合入；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（507 个登记处理函数、规则层外 118 处残余 0 未解释、566 局规则语料）。接下来继续按序推进 **R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料初始 562 局录在 `5e8065d` 上、R1 扩至 566 局（第 5 节、第 10 节）  ·  更新：2026-12-13（R1-b 原 #41 换人与牺牲招式 PR #130）
-> 等用户决定：① 合并 PR #130（R1-b 原 #41）；② 是否另开独立 PR 修复主干预存的 #202（PR #125 引入的 `test_session.py` 动画 `beat.cues` 失败）与本次测试顺带发现的 #203（`item_settle.py:white_herb` 漏传 `actor` 在 `BattleLog` 下崩溃）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
+> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）与规则修复 R0（PR #127 `6579e27`）、R1（PR #128 `fd67066`）、R1-b（PR #130 `0396594`）均已合入 `master`。** 规则修复 **R2（第七世代全局常数：原 #47–#50，PR #134）** 已完成全部接入 `data/rules/gen7.py` 与 AI 校准（`FixedRandom`、`act_prob`）、先失败回归测试（10/10）、566/566 内存消融零回归证明、变异检查（14/14）与完整 L3 门禁（`gate-r2b` 全套 **1,997/1,997 通过、0 失败、0 错误、0 跳过**；冒烟 5/5 过；变基 `eeb81fc` 后 CI 分组检查与 121 条关联用例全过）并开出等待合入；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（507 个登记处理函数、规则层外 118 处残余 0 未解释、566 局规则语料）。合入 R2 后将按第 4 节第 3 条另录 `stage5/` 新基线，并继续按序推进 **R3–R7**。  ·  基线：阶段 4 旧基线录在 `07a424a` 上（2026-12-08，不覆盖），R2 合入后另录 `stage5/` 新基线（第 5 节、第 10 节）  ·  更新：2026-12-13（R2 第七世代全局常数 PR #134）
+> 等用户决定：① 合并 PR #134（R2 原 #47–#50），合入后按第 4 节第 3 条录 `stage5/` 新基线；② 是否另开独立 PR 修复顺带发现的 P1 崩溃 #203（`item_settle.py:white_herb` 漏传 `actor` 在 `BattleLog` 下崩溃；原 #202 的单元测试部分已由 PR #133 修复）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -20,7 +20,7 @@
 | ③ 具名处理函数 | `engine/rules/moves.py`：`@move("…")`，一个函数只管一招 |
 | ④ 钩子 | `engine/hooks.py` 的登记表；特性、道具、场地状态、回合内状态都是挂在钩子点上的处理函数 |
 | 统一的时长 | `engine/rules/volatiles.py`、`engine/rules/field.py`：每一样带时间的东西写明今天在哪个边界递减、到期做什么 |
-| 数值集中 | `data/rules/gen7.py`：先收引擎今天用的常数；第七世代的数作为规则修复换进去（第 47–50 条） |
+| 数值集中 | `data/rules/gen7.py`：先收引擎今天用的常数；第七世代的数作为规则修复换进去（原 #47–#50，已于 R2 PR #134 接入） |
 | 三项自检 | 导入时的两项检查，加一份程序生成的覆盖报告（3.7 节） |
 
 提案和验收已经替这一阶段定了下面这些，方案照办：
@@ -461,8 +461,8 @@ def ask(point, pkm, **given):
 |---|---|---|
 | R0 崩溃 | 1、3、19–23、26、174 | **已合入（2026-12-13，PR #127 `6579e27`）**：原 #1、#19–#23、#26、#174 已关闭并移出待修清单；#3 除零已止住，图鉴体重本身留归 R7 |
 | R1 错名和一两行 | 60、65、125、179、187、188 | **已合入（2026-12-13，PR #128 `fd67066`）**：原 #60、#65、#125、#179、#187、#188 已关闭并移出待修清单 |
-| R1-b 换人与牺牲四招 | 原 #41 | **已完成（2026-12-13，PR #130）**：Baton Pass、Parting Shot、Healing Wish、Lunar Dance 全机制实现并移出待修清单（原归 R1 拆分独立 PR） |
-| R2 常数 | 47–50 | `data/rules/gen7.py`（5a） |
+| R1-b 换人与牺牲四招 | 原 #41 | **已合入（2026-12-13，PR #130 `0396594`）**：Baton Pass、Parting Shot、Healing Wish、Lunar Dance 全机制实现并移出待修清单 |
+| R2 常数 | 原 #47–#50 | **已完成（2026-12-13，PR #134）**：地形 1.5 倍与青草场地三招减半、暴击 1/24 与混乱 1/3、命中/闪避以 3 为底、伤害 16 档全部接入 `data/rules/gen7.py` 并同步校准策略 AI，移出待修清单 |
 | R3 时长 | 6、8、28–32、35、86、88、137、192 | 5c 的声明表 |
 | R4 特性 | 34、40、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | 5d 里对应的钩子点 |
 | R5 道具 | 82、84、105、175、181、183 | 5e |
@@ -820,6 +820,18 @@ def ask(point, pkm, **given):
   - 变基复验：期间 `master` 合入 PR #129（`911be07`，仅改 `tests/test_ui_fx.py` 与 `docs/CHANGELOG.md`，零文件重叠）；分支变基至 `911be07`（`ae49a34`，19 个改动文件逐字节相同）后重跑 `test_rules_fixes_41`、`test_rules_registry` 与 `test_ui_fx` 共 **94/94 OK**（11.8 s）。
 - **清单与覆盖报告：** 清单 519 → 517 处（规则代码 282 → 280 = 规则层内 162 + 规则层外 118，较 R1 规则层外再降 2 处，0 未解释）；覆盖报告 762 处（761 处监视，含 **507 个登记处理函数**），566/566 局语料在探针下逐局相同。
 - **顺带发现、策略 AI 与训练线：** 编写 Parting Shot 对 White Herb 场景测试时顺带发现 `engine/rules/item_settle.py:29` 的 `white_herb` 调用 `emit(log, event='+whiteherb')` 漏传 `actor=pkm, players=players`，在 `BattleLog` 下必抛 `TypeError`；按工作流程第 6 节未顺手修，已定级 P1 记入待修清单 #203 并向用户披露。`SmartAI`/`GeniusAI` 模拟经 `SimPlayer.switch(..., baton=...)` 直接运行真实引擎已自动反映四招规则（`ai-genius-fox-ai` 第 3 局即体现 Healing Wish 估值变化）；已提示训练线预置队伍中有 29 套带 Healing Wish、3 套带 Lunar Dance（0 套带 Baton Pass / Parting Shot）。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
+
+### R2（第七世代全局常数：原 #47–#50）· 2026-12-13 · 立在 `master` `eeb81fc` 上 · PR #134
+
+- **做了什么。** 关闭待修清单原 #47–#50 四条全局常数条目（全部移出待修清单），统一接入零导入单点真值模块 `data/rules/gen7.py` 并校准策略 AI：`data/rules/gen7.py` 补入 `GRASSY_TERRAIN_HALVED = ('Earthquake', 'Bulldoze', 'Magnitude')` 并更新文档；`engine/rules/field_query.py` 与 `engine/queries.py:damage` 将三大场地加成从 `1.3` 改为 `TERRAIN_POWER = 1.5`，青草场地仅在目标接地时减半上述三招；`lib/functions.py:get_ct` 改读 `CRIT_RATE`（0 级 `1/16 → 1/24`），`engine/rules/status_settle.py:confusion_stops_move` 改读 `CONFUSION_SELF_HIT = 1/3`，`ai/smart_ai/evaluate.py:act_prob` 同步校准混乱行动概率为 `1 - CONFUSION_SELF_HIT = 2/3`；`lib/functions.py` 新增 `calc_acc_lv` 委托 `ACC_STAGE_MULT`（`calc_stat_lv` 委托 `STAGE_MULT`），接入 `engine/queries.py:stat_values` 与 `lib/views.py:_own`；`main/utils.py:calc_dmg` 改为 `env.rng.choice(DAMAGE_ROLLS) / 100`（85–100 共 16 档），同步校准 `ai/smart_ai/sim.py:FixedRandom`（`choice`/`randint` 按 `self.roll` 夹紧，使 `Evaluator` 的 `FixedRandom(1.0)` 取得真实最大档 `100`）。新增 `tests/test_rules_fixes_r2.py`（10 条先失败回归测试）并登记进 `tools/test_groups.py`（100 模块 / 8 组）；按方案第 4 节更新受声明全局常数影响的测试与夹具（含 9 份规则特征夹具、566 局规则语料预期 502/566 局更新、`tests/equivalence_scenarios.json` 3 条特征种子与 `tests/equivalence_threaded_game.json.gz` [动画节拍保持 v1 兼容 PR #133]）。本轮证据在 `~/workspace/pbe_stage5r2/evidence/`。
+- **门禁、消融与变基复验：**
+  - **566 局规则语料消融证明：** 在不改磁盘代码的前提下，仅于内存中临时将四组声明常数还原为 R1-b 旧值，566/566 局与 `0396594` 预期逐局零差异，证明除四项声明常数外零意外改动。
+  - **变异检查（`tools/mutations_r2.py`）：** 14 处逐项撤回并 SHA-256 核对原样恢复，**14/14 全见（0 漏网）**（首轮借变异检查发现并修正 `test_rules_fixes_r2.py` 中 1 处自比断言）。
+  - **冒烟 1a、1b、2a、2b、3（`gate-r2`，`881fec9`）：** 5/5 退出码 0（37 s；`1a` 非法动作 0、20/20 重放相同；`1b` `undecided: none`；`2a`/`2b` AI 内部错误 0）。
+  - **全套单元测试：** `gate-r2`（`881fec9`）1,991/1,997 通过，6 处失败均属新伤害档位下的随机对局旧计数/特征种子（零产品代码问题）；更新 5 份测试/夹具后 `gate-r2b`（`fa3bd61`，三子模块检出，`web-r2` `:30047` 已停）**`Ran 1997 tests in 811.791s — OK`（1,997 通过、0 失败、0 错误、0 跳过）**。
+  - **31 份旧历史基线（`gate-r2`，`881fec9`）：** 全量 9,155 局/样本运行 0 崩溃、0 异常、0 AI 内部错误；所有含伤害对局（含 8 份 Smart/Genius AI 语料）按声明在首个伤害/暴击/场地结算处自然分叉。合并 R2 后按第 4 节第 3 条另录 `stage5/` 新基线，不覆盖 `07a424a`。
+  - **变基复验：** 期间 `master` 合入 PR #131（CI 分组）与 PR #133（`test_session` v2 `beat.cues` 校验）；分支变基至 `eeb81fc`（`3437276`），将 `tests.test_rules_fixes_r2` 归入 `tools/test_groups.py` 并使动画样本保持 v1 线形以保留 PR #133 校验；复跑 `tools/test_groups.py --check`（100 模块 / 8 组）与 `test_ci_tools` + `test_session` + `test_wire` + `test_rules_fixes_r2` + `test_rules_registry` **121/121 OK**（50.6 s）。
+- **清单、覆盖报告与训练线：** 清单 517 → 516 处（规则代码 280 → 279 = 规则层内 161 + 规则层外 118，0 未解释）；覆盖报告 761 处（760 处监视，507 个登记处理函数），566/566 局语料在探针下逐局相同。预算：门禁后仅用 1 轮测试/夹具修复即 1,997/1,997 全绿。已提示训练线 R2 为全局数值变更，建议合入后按新 `master` 采集与评估。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
 
 ## 附：提案里和今天对不上的地方
 

@@ -8,6 +8,24 @@
 
 ## 2026-12-13
 
+### #134 — Stage 5, rule fixes R2: wire Gen 7 global constants into the engine (pending issues 47–50)
+
+**架构重构阶段 5 规则修复 R2（第七世代全局常数，4 条）：** 关闭待修清单原 #47、#48、#49、#50 四条全局常数条目（全部移出待修清单），将引擎与策略 AI 统一接入零导入的第七世代常数单点真值模块 `data/rules/gen7.py`。全部修复均带有先失败回归测试（10/10）、逐项撤回变异检查（14/14 全见）以及 566 局规则语料内存消融零回归证明（仅撤回本次声明的四组常数时 566/566 逐局零差异）。
+
+- **修复内容（附原编号、症状、修复后行为与 AI 校准）：**
+  - **原 #47（场地加成 1.3 倍与青草场地地面减半范围）：** 修复前 `engine/rules/field_query.py` 使用第八世代 `1.3` 倍场地加成，且青草场地在攻击方接地时将全部地面属性招式减半。修复后接入 `data/rules/gen7.py` 的 `TERRAIN_POWER = 1.5` 与 `GRASSY_TERRAIN_HALVED = ('Earthquake', 'Bulldoze', 'Magnitude')`（`engine/queries.py:damage` 传入 `move_name`）：电气/青草/精神场地对接地攻击方对应属性招式加成为第七世代 `1.5` 倍；青草场地仅在**目标接地**时将 `Earthquake`、`Bulldoze`、`Magnitude` 三招减半（对齐 Pokémon Showdown 第七世代实现，`Earth Power` / `Mud Shot` 等不再减半）。
+  - **原 #48（第六世代基础暴击率与混乱自击率）：** 修复前 `lib/functions.py:get_ct(0)` 返回 `1/16`，`engine/rules/status_settle.py:confusion_stops_move` 使用 `0.3`，`ai/smart_ai/evaluate.py:act_prob` 硬编码 `0.7`。修复后统一接入 `data/rules/gen7.py` 的 `CRIT_RATE = (1/24, 1/8, 1/2, 1)` 与 `CONFUSION_SELF_HIT = 1/3`，并同步将 `SmartAI` 估值 `act_prob` 的混乱行动概率校准为 `1 - CONFUSION_SELF_HIT`（`2/3`）。
+  - **原 #49（命中与闪避等级误用能力等级公式）：** 修复前 `engine/queries.py:stat_values` 与 `lib/views.py:_own` 对命中/闪避使用 `calc_stat_lv`（以 2 为底，`+1` 为 `3/2`、`−1` 为 `2/3`）。修复后在 `lib/functions.py` 新增 `calc_acc_lv` 委托 `data/rules/gen7.py:ACC_STAGE_MULT`（以 3 为底，`+1` 为 `4/3`、`+2` 为 `5/3`、`−1` 为 `3/4`；`calc_stat_lv` 同步委托 `STAGE_MULT`），并在 `engine/queries.py` 与 `lib/views.py` 统一改调 `calc_acc_lv`。
+  - **原 #50（伤害乱数非 16 档离散值）：** 修复前 `main/utils.py:calc_dmg` 使用连续 `env.rng.uniform(0.85, 1)`（最大值 `1.00` 实际不可达），且 `ai/smart_ai/sim.py:FixedRandom.choice` 固定返回 `seq[0]`（若直接切换会使 `Evaluator` 的 `FixedRandom(1.0)` 错拿最低档 `85/100`）。修复后 `calc_dmg` 改为 `env.rng.choice(DAMAGE_ROLLS) / 100`（85–100 共 16 个等概率离散档位，含 100%），同步校准 `FixedRandom.choice` / `randint` 按 `self.roll` 夹紧索引（`FixedRandom(1.0)` 准确返回最大档 `100`）。
+- **回归测试、夹具重录与 CI 分组：**
+  - 新增 `tests/test_rules_fixes_r2.py`（10 条先失败回归测试，旧代码 `0396594` 上 10/10 失败、修复后 10/10 通过；`mutations_r2.py` 14 项变异检查 **14/14 全见**），并同步登记进 `tools/test_groups.py`（`rules` 组，全仓 100 模块 / 8 组，`--check` 通过）。
+  - 按方案第 4 节更新受声明全局常数影响的测试与夹具：`tests/test_engine_abilities.py`（#49）、`tests/test_engine_queries.py`（`_was_*` 与 `WhatTheQueriesSay` 同步 #47–#50）、`tests/test_rules_registry.py`（`TheNumbersOfTheSeventhGeneration` 与 `TheLayerIsInnocuous.GIVEN` 允许 `data.rules.gen7`）、`tests/test_engine_turn.py`（`Steady.choice` 与 `EXIT_JOB` 触发数）、`tests/test_engine_mold_breaker.py`（`_Pin` 夹紧）、`tests/test_engine_battle.py`、`tests/test_old_ai.py`、`tests/test_old_ai_queries.py`（修复 `target_old['item']` 已为 `None` 时 `knock_off` 夹具误还原 `UNREVEALED` 的测试假设）、`tests/test_beats.py`、`tests/test_equivalence.py`、`tests/test_replay.py`、`tests/test_session.py`；重选 `tests/equivalence_scenarios.json` 中 3 条特征种子（`both_in_turn → 66`、`several_pauses → 56`、`struggle → 11`）；重录 9 份规则特征夹具（`_Rng`/`RecordedRolls` 同步记录 `choice`）、566 局规则语料预期 `tests/equivalence_rules.expected.json.gz`（502/566 局更新）与 `tests/equivalence_threaded_game.json.gz`（11 场景逐一验证 `Session == BattleEnv`，动画节拍保持 v1 形态以兼容 PR #133 `_beat_as_v1` 校验）。
+- **验证与训练线说明：**
+  - **566 局规则语料消融证明：** 仅在内存中将四组声明常数临时还原为 R1-b 旧值时，**566/566 局与 `0396594` 预期逐局零差异**，证明除四项声明常数外零意外改动。
+  - **完整 L3 门禁 `gate-r2` / `gate-r2b`：** 冒烟 5/5 退出码 0（37 s，`1a` 0 非法动作 20/20 重放相同、`1b` `undecided: none`、`2a`/`2b` 0 AI 内部错误）；全套单元测试 `gate-r2b`（`fa3bd61`，三子模块检出，`web-r2` `:30047` 已停）**`Ran 1997 tests in 811.791s — OK`（1,997 通过、0 失败、0 错误、0 跳过）**；31 份旧历史基线（`07a424a` / `5e8065d`，9,155 局/样本）全量运行 0 崩溃、0 AI 内部错误，所有含伤害对局按声明在首个伤害/暴击/场地结算处预期分叉（合入 `master` 后将按方案第 4 节第 3 条另录 `stage5/` 新基线，不覆盖旧基线）；566 局新规则语料在探针下 **566/566 逐局相同**（761 处 / 760 处监视 / 507 个处理函数）。
+  - 期间 `master` 合入 PR #131（CI 分组）与 PR #133（`test_session` v2 `beat.cues` 校验）；分支变基至 `eeb81fc`（`3437276`）后运行 `tools/test_groups.py --check`（100 模块 / 8 组）与 `test_ci_tools` + `test_session` + `test_wire` + `test_rules_fixes_r2` + `test_rules_registry` **121/121 OK**（50.6 s），`tools/check_docs.py` 与 `l0_docs.py` 全通。
+  - **通知训练线（全局规则变更）：** 原 #47–#50 影响几乎全部对局的暴击期望（1/16 → 1/24）、伤害离散分布（16 档含 100%）、混乱自击率（30% → 1/3）、命中/闪避等级倍率（3 为底）及三大场地 1.5 倍加成/青草场地减半范围；既有神经网络检查点均训练于旧常数引擎，建议后续采集与评估基于合入 R2 后的新 `master` 进行。
+
 ### #133 — tests/test_session: validate v2 beat.cues patches against the frozen threaded-game baseline
 
 - **修复前（部分关闭原 `PENDING_ISSUES.md` 第 202 条中的单元测试失败）：** PR #125（`831ac10`）在 `main/beats.py` 为带动画的节拍新增逐 cue 状态补丁（`beat.v == 2`、`beat['cues']`），而重构阶段 4e 留下的历史线程版冻结记录 `tests/equivalence_threaded_game.json.gz`（录于 `2b91354`，`beat.v == 1`）不含该字段，导致 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 在检出 `resource/assets` 时固定失败，并令 CI `group / tools` 与汇总检查 `tests` 变红。
