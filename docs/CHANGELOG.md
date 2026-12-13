@@ -8,7 +8,7 @@
 
 ## 2026-12-13
 
-### #NNN — 对战窗口的栏目名用英文：Moves、Switch、Battle Log
+### #126 — 对战窗口的栏目名用英文：Moves、Switch、Battle Log
 
 **照用户 2026-12-13 的要求，对战窗口里的字都是英文（大厅暂时还是中文）。** 量过范围：窗口里对局的文字——提示语、提示框、招式信息、战报正文——本来就是英文；中文的只有 2026-12-12 改版时照设计文档写下的栏目名。两端共用的一张表 `ui/format.py` 的 `LABELS`（桌面窗口读它，网页经 `/api/config` 取）十二个词换成英文：Moves、Switch、Battle Log、Full log、Back、More、Close、Online、Replay、Field、`{n} unread`、`Jump to latest`；网页另有三处零散的字（关闭按钮的读屏标签、全屏按钮的提示和读屏标签）。大厅里那一枚全屏按钮的读屏标签跟着变成英文（同一个函数画的，看不见）。
 
