@@ -180,7 +180,7 @@ def rated(pair, move, env, off=()):
                 setattr(mine, ON_THE_VIEW[stat], pair.stats_of_user[stat])
     if 'user_item' in off:
         mine.item = mine.base_item
-    if 'knock_off' in off and foe.item is None and pair.stats_of_target is not None:
+    if 'knock_off' in off and foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None:
         foe.item = UNREVEALED          # the other side's item is never told: the old way found that, not nothing
     if 'triple' in off and move['name'] in TRIPLE:
         mine.multi_count = math.log2(6)
@@ -230,7 +230,7 @@ def could_matter(pair, move, field):
                 category == 'Special' and here['lightscreen'] != there['lightscreen'] or \
                 category == 'Physical' and here['reflect'] != there['reflect']:
             could.append('screens')
-    if name == 'Knock Off' and foe.item is None and pair.stats_of_target is not None:
+    if name == 'Knock Off' and foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None:
         could.append('knock_off')
     if name in LOW_KICKS or name in HEAVY_SLAMS:
         could.append('weight_moves')

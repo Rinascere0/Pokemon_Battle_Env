@@ -104,6 +104,11 @@ class _Rng(object):
         self.draws.append(('uniform', a, b, round(value, 6)))
         return value
 
+    def choice(self, seq):
+        value = self._random.choice(seq)
+        self.draws.append(('choice', len(seq), value))
+        return value
+
     def sample(self, population, k):
         value = self._random.sample(population, k)
         self.draws.append(('sample', tuple(population), k, tuple(value)))

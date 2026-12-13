@@ -38,10 +38,10 @@ class _Pin(object):
         return self.t
 
     def randint(self, a, b):
-        return a + int(self.t * (b - a + 1))
+        return min(b, a + int(self.t * (b - a + 1)))
 
     def choice(self, seq):
-        return seq[int(self.t * len(seq))]
+        return seq[min(len(seq) - 1, int(self.t * len(seq)))]
 
     def choices(self, population, weights=None, cum_weights=None, k=1):
         out = []

@@ -94,10 +94,10 @@ class FixedRandom:
         return self.roll
 
     def randint(self, a, b):
-        return a + int(self.roll * (b - a + 1))
+        return min(b, a + int(self.roll * (b - a + 1)))
 
     def choice(self, seq):
-        return seq[0]
+        return seq[min(len(seq) - 1, int(self.roll * len(seq)))]
 
     def choices(self, population, weights=None, cum_weights=None, k=1):
         return [population[-1]] * k

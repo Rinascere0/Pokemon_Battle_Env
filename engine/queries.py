@@ -20,7 +20,7 @@ helpers of ``lib/``, and asks ``engine.hooks`` for what a state of the field doe
 that read the weather, the terrain, a pseudo-weather or a wall are handlers of the rule layer).
 """
 from lib.const import ActionType, ct_move
-from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
+from lib.functions import calc_acc_lv, calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
 from engine import hooks
 
 # the abilities a Mold Breaker user's damaging move does not ask of its target
@@ -115,8 +115,8 @@ def stat_values(pkm, env, ability, item, raw=False):
             Sdef *= calc_stat_lv(Sdef_lv)
     if Spe_lv:
         Spe *= calc_stat_lv(Spe_lv)
-    Eva = calc_stat_lv(Eva_lv) if Eva_lv else 1.0
-    Acc = calc_stat_lv(Acc_lv) if Acc_lv else 1.0
+    Eva = calc_acc_lv(Eva_lv) if Eva_lv else 1.0
+    Acc = calc_acc_lv(Acc_lv) if Acc_lv else 1.0
 
     # ability, weather, item, status and pseudo-weather (Wonder Room): all operate on one ``values`` list
     values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
@@ -347,8 +347,8 @@ def damage(user, target, move, env, last):
     def grounded(pkm):
         return not imm_ground(pkm, env)
 
-    for factor in hooks.ask_field('power_and_damage', env, move_type=sk_type, category=ctg, user=user,
-                                  target=target, grounded=grounded):
+    for factor in hooks.ask_field('power_and_damage', env, move_type=sk_type, move_name=sk_name, category=ctg,
+                                  user=user, target=target, grounded=grounded):
         other_buff *= factor
 
     # the target

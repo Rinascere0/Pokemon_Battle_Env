@@ -2,6 +2,7 @@
 
 import math
 
+from data.rules.gen7 import CONFUSION_SELF_HIT
 from engine.events import emit
 from engine.hooks import status, volatile
 from lib.const import logType
@@ -150,7 +151,7 @@ def before_paralyzed_move(log, user, move, env, players, choose_move, toss):
 
 @volatile('before_move', 'confusion')
 def confusion_stops_move(log, user, target, env, players, toss, self_hit):
-    if toss(0, 1) <= 0.3:
+    if toss(0, 1) <= CONFUSION_SELF_HIT:
         emit(log, actor=user, event='+confusion', players=players)
         self_hit(user, target, env, players)
         return True

@@ -31,7 +31,7 @@ import threading
 
 from engine import queries
 from engine.observe import UNREVEALED
-from lib.functions import calc_stat_lv, dex_key
+from lib.functions import calc_acc_lv, calc_stat_lv, dex_key
 from data.pokedex import pokedex
 
 # the keys of ``Pokemon.stats``, in their order (``lib.functions.gen_stats``)
@@ -135,8 +135,8 @@ def _own(info):
     seen.HP = info['hp']
     seen.maxHP = info['maxhp']
     seen.Atk, seen.Def, seen.Satk, seen.Sdef, seen.Spe = (info[stat] for stat in STATS[1:])
-    seen.Eva = calc_stat_lv(seen.stat_lv['evasion'])
-    seen.Acc = calc_stat_lv(seen.stat_lv['accuracy'])
+    seen.Eva = calc_acc_lv(seen.stat_lv['evasion'])
+    seen.Acc = calc_acc_lv(seen.stat_lv['accuracy'])
     return seen
 
 

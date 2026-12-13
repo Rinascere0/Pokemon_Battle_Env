@@ -483,7 +483,7 @@ class TheTransitionOfAStep(unittest.TestCase):
         self.assertGreaterEqual(inside[0], 5)                           # switches inside the turn handed to step
         self.assertGreaterEqual(inside[1], 5)                           # ... and made by the driver, then served
         self.assertGreaterEqual(between, 5)
-        self.assertGreaterEqual(ended, 8)                              # the other battles are cut at 90 stops
+        self.assertGreaterEqual(ended, 7)                              # the other battles are cut at 90 stops
 
     @quiet
     def test_a_whole_battle_each_event_once_in_order(self):

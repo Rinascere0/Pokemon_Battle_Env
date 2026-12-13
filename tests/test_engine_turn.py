@@ -246,6 +246,9 @@ class Steady(random.Random):
     def uniform(self, a, b):
         return a + (b - a) * self.t
 
+    def choice(self, seq):
+        return seq[min(len(seq) - 1, int(self.t * len(seq)))]
+
     def choices(self, population, weights):
         up, whole = 0.0, self.t * sum(weights)
         for item, weight in zip(population, weights):
@@ -2365,7 +2368,7 @@ class TheSessionGame(unittest.TestCase):
         record = E.play_env(job)
         exits = [point for point in record['points'] if point['kind'] == 'in_turn'
                  and any(event.get('event') == 'Emergency Exit' for event in point['events'])]
-        self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 9, 1, 1))
+        self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 6, 1, 1))
         played = E.play_sessioned([(record, job)])
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
                                dict(played, final=dict(played['final'], rounds=None)))

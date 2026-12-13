@@ -5,6 +5,7 @@ import unicodedata
 
 from lib.const import *
 
+from data.rules.gen7 import ACC_STAGE_MULT, CRIT_RATE, STAGE_MULT
 from engine import hooks
 from engine.rules.moves import Z_POWER_OVERRIDES
 
@@ -101,21 +102,15 @@ def gen_stats(sp, evs, ivs, lv, nature):
 
 
 def get_ct(lv):
-    if lv == 0:
-        return 1 / 16
-    elif lv == 1:
-        return 1 / 8
-    elif lv == 2:
-        return 1 / 2
-    else:
-        return 1
+    return CRIT_RATE[min(max(lv, 0), len(CRIT_RATE) - 1)]
 
 
 def calc_stat_lv(lv):
-    if lv >= 0:
-        return (lv + 2) / 2
-    else:
-        return 2 / (2 - lv)
+    return STAGE_MULT(lv)
+
+
+def calc_acc_lv(lv):
+    return ACC_STAGE_MULT(lv)
 
 
 # key related
