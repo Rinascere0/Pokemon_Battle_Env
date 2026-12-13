@@ -1041,9 +1041,9 @@ class BattleControlsTests(unittest.TestCase):
             'mode_label', 'round_label', 'prompt_label', 'more_button')], [(16, 0, 150, 40), (170, 7, 120, 26), (300, 6, 440, 28), (1088, 6, 28, 28)])
         # the board: the log under its head, the states under the field, the moves' title and cards, the team
         self.assertEqual([getattr(ui, name).geometry().getRect() for name in (
-            'log_head', 'log', 'cond_panel', 'moves_title', 'powers_box', 'switch_label', 'team_title')],
-                         [(612, 40, 506, 28), (612, 68, 506, 578), (12, 420, 600, 28), (12, 456, 600, 22), (12, 454, 600, 26),
-                          (12, 653, 20, 20), (40, 652, 400, 22)])
+            'log_head', 'log', 'cond_panel', 'moves_label', 'moves_title', 'powers_box', 'switch_label', 'team_title')],
+                         [(612, 40, 506, 28), (612, 68, 506, 578), (12, 420, 600, 28), (12, 457, 20, 20), (40, 456, 572, 22),
+                          (12, 454, 600, 26), (12, 653, 20, 20), (40, 652, 400, 22)])
         self.assertEqual([move.geometry().getRect() for move in ui.moves],
                          [(12, 484, 295, 76), (317, 484, 295, 76), (12, 568, 295, 76), (317, 568, 295, 76)])
         # a team card is 176 x 58 as it is seen; the 8 above are the room of its tag, set half over the card's edge
@@ -1053,12 +1053,34 @@ class BattleControlsTests(unittest.TestCase):
         self.assertEqual(self._rects((ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box)), [(992, 6, 28, 28), (1023, 6, 28, 28), (1054, 6, 28, 28)])
         for box in (ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box, ui.more_button, ui.round_label, ui.prompt_label, ui.mode_label):
             self.assertIs(box.parent(), ui.toolbar, box.objectName())
-        for widget in (ui.log, ui.log_head, ui.cond_panel, ui.moves_title, ui.powers_box, ui.switch_label, ui.team_title) + tuple(ui.moves) + tuple(ui.pkm_switch):
+        for widget in (ui.log, ui.log_head, ui.cond_panel, ui.moves_label, ui.moves_title, ui.powers_box, ui.switch_label,
+                       ui.team_title) + tuple(ui.moves) + tuple(ui.pkm_switch):
             self.assertIs(widget.parent(), ui, widget.objectName())
         # what says what the sections are: the window's words (ui/format.py LABELS), as the page's are
         from ui.format import LABELS
         self.assertEqual((ui.moves_title.text(), ui.team_title.text(), ui.log_head.text()), (LABELS['moves'], LABELS['team'], LABELS['log']))
         self.assertFalse(hasattr(ui, 'drawer') or hasattr(ui, 'load_replay_button'))       # no drawer, no Load
+
+    def test_the_label_of_the_moves_is_two_swords_and_says_nothing(self):
+        """Before the title of the moves: the lobby's figure of a battle, two swords crossed, 14 pixels, with no
+        box of its own and no word -- as the team's is a Poké Ball (the user's word of 2026-12-13); its tooltip
+        names the row (the page's #moves_label, before the title's word).  It stands above the box of the powers,
+        which lies over the title's whole row: the tooltip is the figure's, not the box's."""
+        ui = self._window(online=False)
+        label = ui.moves_label
+        self.assertEqual((label.objectName(), label.geometry().getRect(), label.text(), label.toolTip()),
+                         ('MovesLabel', (12, 457, 20, 20), '', 'Moves'))
+        pixmap = label.pixmap()
+        self.assertFalse(pixmap.isNull())
+        self.assertEqual((round(pixmap.width() / pixmap.devicePixelRatio()), round(pixmap.height() / pixmap.devicePixelRatio())), (14, 14))
+        # the order of the window's children is the order they are painted in: raise_ moved the figure past the box of
+        # the powers when it was raised (the box was made before it) -- above it; the widgets made after it follow
+        # it in the order, and none of them lies over it
+        order = ui.children()
+        self.assertGreater(order.index(label), order.index(ui.powers_box))
+        self.assertNotIn('MovesLabel', ui.styleSheet())
+        # the title's word stands 28 right of the figure, as the team's does
+        self.assertEqual((ui.moves_title.geometry().x() - label.geometry().x(), ui.team_title.geometry().x() - ui.switch_label.geometry().x()), (28, 28))
 
     def test_the_label_of_the_team_is_a_poke_ball_and_says_nothing(self):
         """Before the title of the team: a drawn Poké Ball, 14 pixels, with no box of its own and no word; its tooltip names the

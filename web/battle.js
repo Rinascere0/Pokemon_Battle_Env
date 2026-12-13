@@ -737,6 +737,11 @@
     this.switch_label = this.byId('switch_label');
     this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);
     U.setTip(this.switch_label, 'Switch');
+    // the moves' title has a figure before its word too: two swords crossed, the lobby's figure of a battle (the
+    // user's word of 2026-12-13) -- as the team's, nothing to press, and its tooltip names the row
+    this.moves_label = this.byId('moves_label');
+    this.moves_label.innerHTML = PBE.setup.icon('battle', 'currentColor', 14);
+    U.setTip(this.moves_label, 'Moves');
 
     this._hp_anim_my = null;
     this._hp_anim_foe = null;
@@ -782,7 +787,15 @@
     this._field_s = null;
     this._set_layout();
     this._sync_menu();
-    if (this._field_watch) { this._field_watch.observe(this.field_room); this._field_watch.observe(this.field_box); }
+    // The strip of the field's states is watched too: on a desk it stands under the field and takes of its
+    // height (--states-take-room), and when it is shown, hidden or grown to another line the box's own size does
+    // not change -- the field was not fitted again, its room kept the height of a moment before, and the strip
+    // stood over the moves' title (the user's word of 2026-12-13: a state set in fullscreen).
+    if (this._field_watch) {
+      this._field_watch.observe(this.field_room);
+      this._field_watch.observe(this.field_box);
+      if (this.cond_panel) this._field_watch.observe(this.cond_panel);
+    }
   };
 
   // Which layout the screen has (app.js fit: <html data-layout>) and what follows for the window: laid out for a

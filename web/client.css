@@ -441,7 +441,13 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) ' · '; }
   [data-layout="desktop"] .m-pp::after { content: none; }
 }
-[data-layout="desktop"] #team .panel-head { display: none; }  /* the six cards say what the row is; the title's 30 of height are the field's (the user's word of 2026-12-13; the moves' title stays: the Mega and Z switches stand in it) */
+/* the team's row on a desk: no title row (its 30 of height are the field's -- the user's word of 2026-12-13),
+   and the figure alone at the left of the cards, in a strip of its own: the word is not said, the ball still
+   says what the row is (the user's word of the same day) */
+[data-layout="desktop"] #team { position: relative; padding-left: 22px; }
+[data-layout="desktop"] #team .panel-head { position: absolute; left: 0; top: 0; bottom: 0; width: 22px; height: auto; }
+[data-layout="desktop"] #team .panel-head .ph-title { display: none; }
+/* the moves' title stays: the Mega and Z switches stand in it */
 .panel-head {
   grid-column: 1 / -1;
   display: flex; align-items: center; gap: 8px;
@@ -585,8 +591,9 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .slot.faint { opacity: 0.5; filter: saturate(0.2); }
 .slot.faint .icon img { filter: grayscale(1); }   /* QIcon's Disabled mode */
 .slot.bold .txt { font-weight: 700; }
-/* the figure before the team's title: a Poké Ball 14px (setup.js icon `pokeball`), as wide as a power's mark;
-   no box of its own, and nothing to press -- its tooltip names the row */
+/* the figure before a section's title (a desk's and a phone held upright): the team's a Poké Ball, the moves'
+   two swords crossed (setup.js icons `pokeball` and `battle`), 14px and as wide as a power's mark; no box of
+   its own, and nothing to press -- its tooltip names the row */
 .slot-label {
   position: static; flex: none;
   width: 20px; height: 20px;
@@ -853,9 +860,23 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 /* the states under the field: a strip as long as the field, its chips wrapping to another line where they do
    not fit on one (the field's own first: the weather and the terrain are what matters most) */
 [data-layout="tall"] .field-box { gap: 6px; }
-[data-layout="tall"] .cond-panel { flex-wrap: wrap; gap: 2px 14px; padding: 3px 10px; border: 1px solid var(--c-line); }
-[data-layout="tall"] .cond-group { flex: 0 0 auto; }
-[data-layout="tall"] .cond-caption { display: none; }        /* the tokens say whose they are */
+[data-layout="tall"] .cond-panel { flex-wrap: wrap; gap: 3px 12px; padding: 4px 10px; border: 1px solid var(--c-line); }
+[data-layout="tall"] .cond-group { flex: 0 0 auto; gap: 5px; }
+[data-layout="tall"] .cond-group[data-side="foe"] { order: 1; }      /* a line of its own goes as the field goes: FIELD, FOE, YOU (the other side over this one) */
+[data-layout="tall"] .cond-group[data-side="you"] { order: 2; }
+/* On a phone every group says whose it is, as a desk's does (the user's word of 2026-12-13: all the states in
+   one line, and nothing to tell this side's from the other's).  The picture has no room for them (its two
+   halves are the sprites and their plates), so held upright they stay in the strip under it, each group behind
+   a small tag: FIELD on the window's grey, YOU in the accent's blue (the edge of the one of the team that is on
+   the field), FOE in the red of the window's Forfeit (the colour of danger, as the other side is). */
+[data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption {   /* a phone's: a desk's are the plain words (the base .cond-caption rule) */
+  display: inline-flex; align-items: center; flex: none;
+  height: 15px; padding: 0 5px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; line-height: 15px; letter-spacing: 0.04em;
+}
+[data-layout="tall"] .cond-group[data-side="field"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="field"] > .cond-caption { color: var(--c-muted); background-color: rgba(155, 169, 189, 0.18); }
+[data-layout="tall"] .cond-group[data-side="you"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="you"] > .cond-caption { color: #97AFFF; background-color: rgba(82, 118, 232, 0.30); }
+[data-layout="tall"] .cond-group[data-side="foe"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="foe"] > .cond-caption { color: #F4A6AD; background-color: rgba(220, 112, 121, 0.26); }
 
 /* the moves in two columns of two, the six to switch to in three of two */
 [data-layout="tall"] #controls, [data-layout="tall"] #team { gap: 6px 8px; }
@@ -965,23 +986,31 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 
 /* the states of the field lie over the top left of the field, where the round badge used to stand: nothing
    of the height goes to them, and the field keeps its room (the box of the field is what they are placed in;
-   --s is the field's scale, battle.js _fit_field).  One line, as wide as the room before the other side's name
-   tag: the field's own states first, and what does not fit a finger scrolls to (no bar is drawn) or reads in
-   the hover text of a chip, which a press shows (on a phone the weather and the terrain come first) */
+   --s is the field's scale, battle.js _fit_field).  Up to three lines in the corner that is free there -- past
+   the column of this side's thumbnails (64 of the canvas), as far as the other side's name tag (350), and over
+   this side's plates (143): 140 of the canvas's height, where the lines (17 each, 65 with three) fit at every
+   scale a phone's screen gives -- one for each group that has tokens, FIELD at the top, FOE under it, YOU at
+   the bottom, as the two sides stand on the field.  It was one line that a finger scrolled (the user's word of
+   2026-12-13: it told neither whose the states were nor what had been scrolled away).  A line longer than the
+   corner is still scrolled by a finger (no bar is drawn), and a chip's hover text says what it is, a press
+   showing it */
 [data-layout="wide"] .field-box { position: relative; }
 [data-layout="wide"] .cond-panel {
   position: absolute; z-index: 4;
-  left: calc((100% - 600px * var(--s, 1)) / 2 + 10px * var(--s, 1));
-  top: calc((100% - 370px * var(--s, 1)) / 2 - 12px * var(--s, 1) + 6px * var(--s, 1));
-  max-width: calc(336px * var(--s, 1));
-  flex-wrap: nowrap; gap: 12px; padding: 2px 8px;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  left: calc((100% - 600px * var(--s, 1)) / 2 + 64px * var(--s, 1));
+  top: calc((100% - 370px * var(--s, 1)) / 2 + 3px * var(--s, 1));
+  width: calc(278px * var(--s, 1));
+  flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 3px; padding: 4px 6px;
+  border-radius: 8px;
   background-color: rgba(18, 23, 34, 0.74);
   cursor: default;
 }
-[data-layout="wide"] .cond-panel::-webkit-scrollbar { display: none; }
-[data-layout="wide"] .cond-caption { display: none; }        /* the tokens say whose they are */
-[data-layout="wide"] .cond-group { flex: none; }
+[data-layout="wide"] .cond-group { flex: none; gap: 5px; min-width: 0; max-width: 100%; }
+[data-layout="wide"] .cond-group[data-side="foe"] { order: 1; }
+[data-layout="wide"] .cond-group[data-side="you"] { order: 2; }
+[data-layout="wide"] .cond-value { overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+[data-layout="wide"] .cond-value::-webkit-scrollbar { display: none; }
 
 /* the whole log: a panel over the field (the team, the log's last lines and the moves stay where they are),
    slid out to the left until the last lines of it are opened; what is under it is shaded */
@@ -1027,5 +1056,8 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="wide"] .log-head, [data-layout="wide"] .log-close { height: 40px; }
   [data-layout="wide"] .log-head { padding-top: 0; }
   [data-layout="wide"] .log-grip { margin-top: -20px; height: 40px; }
-  [data-layout="wide"] .cond-panel { display: none !important; }   /* over a field this small: the round's hover text has them (battle.js) */
+  /* the states' lines over so small a field (it was: not shown at all, the round's hover text had them): three
+     lines of 15 are 55, and the corner has 140 * 0.53 = 74 */
+  [data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption { height: 13px; padding: 0 4px; font-size: 9px; line-height: 13px; }
+  [data-layout="wide"] .cond-value { font-size: 11px; }
 }

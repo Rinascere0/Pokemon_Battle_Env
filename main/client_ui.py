@@ -1082,9 +1082,17 @@ class Client_UI(QWidget):
             label.setObjectName("PkmThumb")
             label.setGeometry(548, 17 + 50 * i, 45, 45)
 
-        # the moves: two rows of two cards under the title of the section, as wide as the field's column
+        # the moves: two rows of two cards under the title of the section, as wide as the field's column.  Before
+        # the title's word the section's figure: two swords crossed (the lobby's figure of a battle), 14 pixels
+        # and no word -- as the team's is a Poké Ball; its tooltip names the row (the user's word of 2026-12-13)
+        self.moves_label = QLabel(self)
+        self.moves_label.setObjectName('MovesLabel')
+        self.moves_label.setGeometry(MOVES_TITLE[0], MOVES_TITLE[1] + 1, 20, 20)
+        self.moves_label.setPixmap(setup_theme.icon('battle', '#9BA9BD', 14))
+        self.moves_label.setAlignment(Qt.AlignCenter)
+        self.moves_label.setToolTip('Moves')
         self.moves_title = section_title(self.labels['moves'], self)
-        self.moves_title.setGeometry(*MOVES_TITLE)
+        self.moves_title.setGeometry(MOVES_TITLE[0] + 28, MOVES_TITLE[1], MOVES_TITLE[2] - 28, MOVES_TITLE[3])
         self.moves_title.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.moves = [MoveCard(self) for _ in range(4)]
         for move, (x, y) in zip(self.moves, MOVES):
@@ -1120,6 +1128,8 @@ class Client_UI(QWidget):
         self._power_mark(self.z_move, 'z.png', 'Z-Move', 'Z-Move',
                          ': press, then click a move that can become a Z move.', (18, 18))
         self.powers_box.hide()
+        self.moves_label.raise_()                    # the box of the powers lies over the title's whole row: the
+                                                     # figure stands above it, that its tooltip is the one asked
 
         # the six to switch to: one row as wide as the window under the title of the team, whose figure is a
         # Poké Ball with no word (its tooltip names the row)
