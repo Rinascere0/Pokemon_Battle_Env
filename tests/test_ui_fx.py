@@ -1243,28 +1243,59 @@ class WindowTests(unittest.TestCase):
             client.presented()
             self.assertEqual((len(calls), calls[-1:]), (asked, [None]))
 
+    # The battle of the test below is one that can be played again.  Both teams are presets by their number
+    # (ACCEPTANCE 5.7: a random preset makes a game nobody can replay), and the engine's and the computer's numbers
+    # come from the module's ``random``, seeded before the battle starts.  A failure of the test says the seed, the
+    # teams, what the window was doing, what it was told last and the lines it showed last.
+    WHOLE_BATTLE = {'mine': 1, 'foe': 2, 'seed': 20261213, 'beats': 6, 'tick_ms': 40, 'tick_cap': 4000, 'stop_ms': 140000}
+
     def test_a_whole_battle_against_the_computer_is_shown_line_for_line(self):
         """A battle on this machine, as the lobby starts one, animated at 4x, answered by the first move or switch
-        the window offers, given up after some beats: what the window shows is the battle's log line for line, every
-        beat is told of once, no frame failed, and the replay keeps the beats."""
-        from main.player import Signal
+        the window offers, given up by the window once six beats were shown and it is asked for something with all
+        it was told shown: what the window shows is the battle's log line for line, the six beats were played to
+        their ends (the window told the client of each), no frame failed, and the replay keeps the beats.  The
+        window leaves its event loop only once the battle is over and its seat was shown all it was told."""
+        from lib.read_team import read_team_by_id
+        from main.player import RandomPlayer, Signal
         from main.team_selection import TeamChoice
+        setup = self.WHOLE_BATTLE
         client = client_module.Client(1)
         with patch('main.client_ui._ensure_icon_dir', lambda: None), \
-                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')):
+                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')), \
+                patch.object(RandomPlayer, 'random_preset_team',
+                             lambda player: read_team_by_id(setup['foe'])):      # the computer's team, by number too
             ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
             ui.fx.set_speed(4)
-            lines, shown = [], []
-            tell, said = ui._append_battle_log_line, client.presented
+            lines, shown, told = [], [], []
+            tell, said, take = ui._append_battle_log_line, client.presented, ui.add_log
             ui._append_battle_log_line = lambda line: (lines.append(line), tell(line))
             client.presented = lambda: (shown.append(1), said())
-            client.start_local_battle(TeamChoice(mode='random', tier='ou'), ai_level='random')
+
+            def taken(msg):
+                """A message as the window takes it (for a failure to say what it was told last)."""
+                if isinstance(msg, dict):
+                    told.append('%s %r %s' % ('beat' if msg.get('beat') else 'told',
+                                              (msg.get('log') or '').split('\n')[0][:50], msg.get('action_required')))
+                else:
+                    told.append('line %r' % (msg,))
+                take(msg)
+            ui.add_log = taken
+            random.seed(setup['seed'])
+            client.start_local_battle(TeamChoice(mode='preset', preset_id=setup['mine']), ai_level='random')
             game = client.game
-            ticks, given_up = [0], [False]
+            ticks, given_up, left = [0], [False], [None]
+
+            def shown_all():
+                """The seat was shown all it was told so far and the window plays nothing (session/play.py)."""
+                return client.play.on_show is None and not client.play.waiting and ui.fx.playing is None
 
             def tick():
                 ticks[0] += 1
-                if ui.action_required == Signal.Move:
+                asked = ui.action_required in (Signal.Move, Signal.Switch, Signal.Switch_in_turn)
+                if asked and len(shown) >= setup['beats'] and shown_all() and not given_up[0]:
+                    given_up[0] = True             # asked, with all it was told shown: the end cuts no beat short
+                    client.request_surrender()
+                elif ui.action_required == Signal.Move:
                     for move in ui.moves:
                         if move.isEnabled():
                             move.click()
@@ -1274,36 +1305,51 @@ class WindowTests(unittest.TestCase):
                         if slot.isEnabled():
                             slot.click()
                             break
-                if len(shown) >= 6 and not given_up[0]:
-                    given_up[0] = True
-                    client.request_surrender()
-                if ui._battle_over or ticks[0] > 4000:
+                if ui._battle_over and shown_all():
+                    left[0] = 'the battle is over and all it told the seat is shown'
+                elif ticks[0] > setup['tick_cap']:
+                    left[0] = 'the battle was not over and shown after %d ticks' % ticks[0]
+                if left[0] is not None:
                     APP.quit()
             timer = QTimer()
             timer.timeout.connect(tick)
-            timer.start(40)
+            timer.start(setup['tick_ms'])
             stopper = QTimer()                 # the way out if the battle never ends; stopped below, for left armed it
             stopper.setSingleShot(True)        # would quit the application in the middle of a later test (its event loop)
             stopper.timeout.connect(APP.quit)
-            stopper.start(140000)
+            stopper.start(setup['stop_ms'])
             try:
                 APP.exec_()
             finally:
                 timer.stop()
                 stopper.stop()
-                client.presented, ui._append_battle_log_line = said, tell
+                client.presented, ui._append_battle_log_line, ui.add_log = said, tell, take
                 game.shutdown_and_join()
-        self.assertTrue(given_up[0])
-        self.assertTrue(ui._battle_over)
-        self.assertGreaterEqual(len(shown), 6)
-        self.assertEqual(ui.fx.stage.failed, 0)
+
+        def about(text):
+            """``text`` with what the window was doing: what a failed assertion says."""
+            return ('%s (seed %d, presets %d and %d, %d ticks, given up %s, left because %s; asked %s, a beat playing %s, '
+                    'on show %s, waiting %d, over %s; told last %s)' % (
+                        text, setup['seed'], setup['mine'], setup['foe'], ticks[0], given_up[0],
+                        left[0] or 'its stopper fired', ui.action_required, ui.fx.playing is not None,
+                        client.play.on_show is not None, client.play.waiting, ui._battle_over, told[-6:]))
+        self.assertTrue(given_up[0], about('the window never gave the battle up'))
+        self.assertTrue(ui._battle_over, about('the battle was not over when the window left its event loop'))
+        self.assertGreaterEqual(len(shown), setup['beats'], about('too few beats were played to their end'))
+        self.assertEqual(ui.fx.stage.failed, 0, about('frames of the stage could not be drawn'))
         shown_lines = [line for line in '\n'.join(lines).split('\n') if line.strip()]
         kept = [line for line in game.log_text.split('\n') if line.strip()]
-        self.assertEqual(shown_lines[3:], kept)             # the battle's log, line for line
+        self.assertGreaterEqual(len(shown_lines), 3, about('the window was not told the start of the game and the teams'))
+        shown_of_battle, log_lines = shown_lines[3:], kept
+        at = next((i for i, pair in enumerate(zip(shown_of_battle, log_lines)) if pair[0] != pair[1]),
+                  min(len(shown_of_battle), len(log_lines)))
+        self.assertEqual(shown_of_battle, log_lines, about(              # the battle's log, line for line
+            'the window showed last %s; the log holds last %s; they part at line %d, where the window shows %r and the log '
+            'says %r' % (shown_of_battle[-6:], log_lines[-6:], at, shown_of_battle[at:at + 1], log_lines[at:at + 1])))
         self.assertRegex(shown_lines[0], r'^The game between \S+ and \S+ started!$')   # and before it, the game's
         self.assertEqual([line.split("'s pokemons: ")[0] for line in shown_lines[1:3]],     # start and the two teams,
                          [player.name for player in game.players])                        # which the game does not keep
-        self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots))
+        self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots), about('the replay keeps no beat'))
 
 
 def _line(text):
