@@ -35,6 +35,35 @@
   - 更新 `docs/PENDING_ISSUES.md` 第 202 条（移除已修复的 `tests/test_session.py` 部分，仅留仓库外 `158a40f/stage4/` 历史动画基线备忘）以及 `CLAUDE.md`、`docs/plans/TESTS_OVERHAUL.md` 中的对应说明。
 - **怎样确认：** `tests.test_session` 42/42 通过；4 项变异检查全见（`for_seat` 退回 v1 丢弃 `cues`、截短 `cues` 长度、注入空补丁 `[]`、改动 `beat.kind` 均失败）；`tools` 全组 6 模块 184 条（181 通过 + 3 预期跳过精准匹配，0 失败）；`tools/test_groups.py --check`（99 模块 / 8 组）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；冒烟 1a、1b 通过。
 
+### #132 — ai/models: the series b2 of the confirmed recipe of B-prime
+
+训练线 B′（改判标签的对照）确认的配方进了模型库：`b2_structured_s0.ep3.pt` 到 `b2_structured_s4.ep3.pt`（五个，37.8 MB；模型库一共 27 个网络、204.3 MB）。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交（Rinascere0/PBE_models#2，已按合并提交合入），`tests/` 相对基线零差异，文档记 B′ 的读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
+- **配方**：数据、划分、顺序、优化器、学习率和更新数同 `distill`；策略动作损失把确认的改判标签（搜索改掉自己策略网的第一选择、存储的 float16 特征在原则上分不出先后的近并列不算）加权 4 倍并归一化（加权平均；其余损失和一切度量不动）。加权本身在仓库外（包装仓库自己的 `train.py` 实现），没有进仓库。
+- **读数**（500 组开发对子）：B2 − B0 对策略 AI **+3.64 [+0.40, +6.67]**（筛选线 ≥ +2.0：过），对 Genius +2.51 [+0.10, +4.99]；B1 +1.26 [-0.53, +3.18]，没入围。**独立确认**（冻结赛程 `99ab5ddf0bee460b…`，500 组这条线没用过的队伍，种子 20261299/20261300，四方同赛程）：对策略 AI **+3.34 [+0.40, +6.23]**（过），对 Genius **+1.65 [-0.90, +4.09]**（过）——**B2 确认**。一致率诊断（同批留出新局）：改判决策上一致 B0 25.0% → B2 39.1%，未改判 91.0% → 86.0%。对搜索选手 -13.15 [-17.06, -9.34]。
+- **默认系列没有动**（还是 `newx16`）：`b2` 没有过预先写下的第 6 步原线（对搜索的差距还在）；`b2` 照样归档、带着读数，对手级别可按名字取（`POKE_RL_MODEL=b2_s0`）。
+- **文档**：[`MILESTONES.md`](MILESTONES.md) 的神经网络那一条补了 B′ 的一句；[`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节多了 B′ 的小节。
+- **测试**：本 PR 没有加新用例、也没有改任何测试（`tests/` 相对基线零差异）；`tests/test_rl_gallery.py` 照旧读得进 27 个网络。
+- **顺带记下的**：没有。
+
+- **怎样确认（L1，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；门禁跑在 `edd9011` 上，基线 `eeb81fc`）**：
+
+  - 冒烟：0 line(s) not as expected; 1a: Illegal actions the environment had to replace: 0;Replayed 20 games: 20 came out the same.; 1b:   undecided: {'timeout': 1} | avg rounds of decided games: 41.8 | AI internal errors: 0; 2a:   undecided: none | avg rounds of decided games: 33.4 | AI internal errors: 0; 2b:   undecided: none | avg rounds of decided games: 106.8 | 
+  - 用例：no file under tests/ differs from the base eeb81fc (the pull request adds no test and changes none)
+  - 语料，随机座位，2,000 局：2000 games in each, 139405 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，`AlphaPlayer` 对 `AlphaPlayer`，2,000 局：2000 games in each, 111095 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，两个结构化网络按检查点的路径，300 局：300 games in each, 24676 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，同样两个网络按名字，300 局：300 games in each, 24676 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，影子座位对策略 AI，40 局：40 games in each, 3262 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，策略 AI 对先读 AI，40 局：40 games in each, 2806 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，搜索座位按名字对按两个文件的路径，20 局：20 games in each, 1874 decision points; 0 differ; the recordings: by path exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt, by name exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt; errors in the recordings: /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/gate_b2/corpora/s
+  - 语料，搜索座位按名字，20 局，录两遍：20 games in each, 1874 decision points; 0 differ
+  - 语料，蒸馏出来的网络对策略 AI，20 局，录两遍：20 games in each, 1738 decision points; 0 differ; Illegal actions the environment had to replace: 0;
+  - 神经网络测试组：15 modules; Ran 174 tests in 186.825s OK  skipped: 0 lines of 'skipped'; load 11.25 21.35 32.91
+  - 没有模型库的检出：exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt_plain at the same commit (edd9011), the archive absent: Ran 21 tests in 26.844s OK (skipped=7) ; skipped 7, 
+  - ruff：All checks passed! on 1 changed Python files (F, E9)（脚本点名的那个测试文件相对基线未变，这一跑只是走个过场）。
+  - 树没被动：0 entries in git status at the end, 0 at the start。
+  - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：九组前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
+
 ### #131 — Add observation-mode GitHub Actions CI workflow and test-group runner
 
 - **做了什么（测试整治第 2 步；观察模式，不改产品代码与现行 `ACCEPTANCE.md` 第 4 节口径）：**
@@ -44,6 +73,7 @@
   - 新增 [`.github/workflows/tests.yml`](../.github/workflows/tests.yml)：代码 PR 与 `master` 推送跑完整 8 组矩阵（各组显式准备 Python 3.12、所需子模块、`node`、Qt 系统库、CPU `torch`），纯文档 PR 跑 `docs` 校验，两条路径统一汇聚到固定检查名 `tests`；暂不设分支必过检查，暂不加夜间定时任务。
   - 新增 `tests/test_ci_tools.py`（16 条测试，归入 `tools` 组）；按 4 核容器实测更新 `CLAUDE.md`“命令”一节的分组与耗时说明；新增 [`docs/plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 并在 [`docs/README.md`](README.md) 登记。
 - **怎样确认：** `tests.test_ci_tools` 16/16 通过；`tools/test_groups.py --check`（99 模块 / 8 组，含 #130 新增的 `tests/test_rules_fixes_41.py`）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；8 组在隔离的 4 核 `ubuntu:24.04` 容器中按各自最小依赖与子模块全部实跑（基线 `fd67066` 98 模块 1,991 条：1,987 通过、3 预期跳过逐条 ID+原因匹配、1 失败为既有主干待修第 202 条 `test_session.py` 动画对照，未弱化亦未顺手修改；合入 #129 后 `desktop` 在 `911be07` 复跑 448/448 通过；合入 #130 变基至 `0396594` 后 `rules` 25 模块 / 182 条容器实跑全过）；5 项反向缺依赖/缺子模块/缺 `node` 校验全部以非零退出并报 `SKIP_MISMATCH`；冒烟 1a、1b 通过；PR #131 首次在 GitHub Actions 真实 `ubuntu-24.04` runner 实跑（run `49099278686`，全轮总墙钟 7 分 09 秒，最慢分片 `neural` 测试 294s / 总计 343s）：7/8 分片绿、`group / tools` 仅因第 202 条红，固定汇总检查 `tests` 经 Actions Jobs API 输出耗时表并准确拉红。
+
 
 ### #130 — Stage 5, rule fixes R1-b: fix Baton Pass, Parting Shot, Healing Wish and Lunar Dance (pending issue 41)
 
