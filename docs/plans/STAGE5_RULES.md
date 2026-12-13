@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h 已全部合入 `master`（至 PR #123 `00f7b5b`）；规则修复阶段已启动。** 规则修复第一组 **R0（九条崩溃：第 1、3 除零一半、19–23、26、174 条，PR #127）** 已完成全部修复、变异检查（10/10）与门禁验证（1,949/1,949 OK，31/31 基线 0 differ，5/5 冒烟过）并开出等待合入（另 PR #124 已单独合入关闭 R6 中的原第 39 条 Pain Split）；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（497 个登记处理函数）。接下来继续按序推进 **R1（错名和一两行）→ R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料 562 局录在 `5e8065d` 上，放在仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（第 5 节、第 10 节）  ·  更新：2026-12-13（R0 九条崩溃 PR #127）
-> 等用户决定：① 合并 PR #127（R0）；② `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；③ 1.2 节里其余默认做法；④ 已合入的旧轮次工作树目录是否清理。
+> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）与规则修复 R0（PR #127 `6579e27`）已合入 `master`。** 规则修复第二组 **R1（错名和一两行：原 #60、#65、#125、#179、#187、#188，PR #128）** 已完成全部修复、先失败回归测试（13/13）、变异检查（14/14）与完整 L3 门禁（1,974/1,975 通过，1 条为主干 PR #125 引入的 `test_session.py` 动画 `beat.cues` 预存失败，已记待修 #202；31 份历史基线 9,155 局/样本逐局核查 0 未声明差异；5/5 冒烟过）并开出等待合入（原 #41 需新增完整接棒/抛下狠话/治愈之愿与新月舞机制，留作独立 PR）；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（502 个登记处理函数、566 局规则语料）。接下来继续按序推进 **#41 独立 PR → R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料初始 562 局录在 `5e8065d` 上、R1 扩至 566 局（第 5 节、第 10 节）  ·  更新：2026-12-13（R1 错名和一两行 PR #128）
+> 等用户决定：① 合并 PR #128（R1）；② 是否另开独立 PR 修复主干 #202（PR #125 引入的 `test_session.py` 动画 `beat.cues` 失败）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -459,8 +459,8 @@ def ask(point, pkm, **given):
 
 | 组 | 条目 | 先要有什么 |
 |---|---|---|
-| R0 崩溃 | 1、3、19–23、26、174 | **已完成（2026-12-13，PR #127）**：原 #1、#19–#23、#26、#174 已关闭并移出待修清单；#3 除零已止住，图鉴体重本身留归 R7 |
-| R1 错名和一两行 | 41、60、65、125、179、187、188 | 什么都不用等 |
+| R0 崩溃 | 1、3、19–23、26、174 | **已合入（2026-12-13，PR #127 `6579e27`）**：原 #1、#19–#23、#26、#174 已关闭并移出待修清单；#3 除零已止住，图鉴体重本身留归 R7 |
+| R1 错名和一两行 | 41、60、65、125、179、187、188 | **已完成 6 条（2026-12-13，PR #128）**：原 #60、#65、#125、#179、#187、#188 已关闭并移出待修清单；#41（Baton Pass / Parting Shot / Healing Wish / Lunar Dance）需新增完整机制，拆独立 PR 延后 |
 | R2 常数 | 47–50 | `data/rules/gen7.py`（5a） |
 | R3 时长 | 6、8、28–32、35、86、88、137、192 | 5c 的声明表 |
 | R4 特性 | 34、40、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | 5d 里对应的钩子点 |
@@ -795,6 +795,18 @@ def ask(point, pkm, **given):
   - 变基复验：期间 `master` 合入 #124（Pain Split）与 #125（逐 cue 刷新与动画），零文件重叠；分支变基至 `831ac10`（`6675b71`）后重跑 16 个规则与引擎受影响模块（含更新后的 562 局 `test_rules_corpus`）：**207/207 OK**（59.7s）。
 - **清单与覆盖报告**（`evidence/inventory-r0-rebased.txt`、`evidence/coverage-r0.md`）：清单 519 → 520 处（规则代码 282 → 283 = 规则层内 160 + 规则层外 123，较 5h 规则层外再降 2 处，0 未解释）；覆盖报告 755 处（753 处监视，含 **497 个登记处理函数**），562/562 局相同。
 - **预算与后续。** 全套首跑 1 次失败（钉 Moody 旧崩溃的 `test_rl_env.FailureReports`），1 轮修复后 `gate-r0b` 1,949/1,949 一次通过。由于 31 份历史基线全部 0 differ（九条原崩溃路径均不在预置语料内），无需另录新基线；已告知训练线该批次不影响预置队伍对局与旧基线。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
+
+### R1（错名和一两行：原 #60、#65、#125、#179、#187、#188）· 2026-12-13 · 立在 `master` `1c0867c` 上 · PR #128
+
+- **做了什么。** 关闭 R1 中全部 6 条真正的错名与一两行条目（原 #60、#65、#125、#179、#187、#188 移出待修清单；原 #41 因需新增完整接棒、换人降攻防与治愈之愿/新月舞结算时机机制，拆独立 PR 延后）：`field_query.py` 修 `'Snow Clock'` → `'Snow Cloak'`，`items.py` 修 `Coba Berry` `'Fighting'` → `'Flying'`，`volatiles.py` / `status_settle.py` / `moves.py` 统一 `Spiky Shield` 三处拼写并登记 `@volatile('before_volatile', 'spikyshield')`，`moves_status.py` 登记 `@move('morningsun')` 与 `@move('conversion2')`（含 `move_to_key()` 修正、`last_move` 守卫与 `env.rng` 抽取），`moves_settle.py` 登记 `@move('move_type', 'naturalgift')`、`natural_gift_gate` 失败中止与消耗树果、`@move('on_hit', 'hiddenpowerfire')`（删除 `main/utils.py` 三处死分支，登记处理函数总数 497 → 502），`lib/functions.py` 新增 `dex_key` 并同步扩展 `lib/read_team.py` 与 6 处图鉴查表（原 13 个带标点/重音/数字物种均可构建与校验，不动界面 `pkm_to_key`）。新增 `tests/test_rules_fixes_r1.py`（13 条先失败场景回归），更新钉旧错名的 8 份测试模块与 3 份夹具（仅声明修复场景变化），规则语料扩入 `Morning Sun` 与 `Spiky Shield` 各 2 场景（562 → 566 局）并重录预期（旧 562 局中仅 20 局 `Natural Gift` 变化）。本轮证据在 `~/workspace/pbe_stage5r1/evidence/`。
+- **门禁与全量基线核查（`2e926bc`）：**
+  - 冒烟 1a、1b、2a、2b、3：5/5 退出码 0（42 s；1a 非法动作 0、20/20 重放相同；2a/2b AI 内部错误 0）。
+  - 全套单元测试（三子模块检出着，页面服务器 `:30045` 开着）：`Ran 1975 tests in 902.419s`——通过 1,974、失败 1、错误 0、跳过 0。唯一失败的 `tests/test_session.py:test_the_samples_as_seats_that_animate_the_battle_take_them` 系主干已合入的 PR #125（`831ac10`）在 `main/beats.py` 新增 `beat.cues` 未同步更新对照夹具所致（与 R1 无关，已记入待修清单 #202 并向用户披露）。
+  - 31 份历史基线全量核查（`--show 9999`，`audit_baselines_r1.py`）：共核查 **9,155 局/样本**，其中 841 处差异 **100% 归因明确、0 处未声明差异**——R1 声明修复占 324 处（Morning Sun 277、Natural Gift 26、Spiky Shield 14、Hidden Power Fire 解冻 7），合入在前的 #124（Pain Split 整数向下取整）占 501 处、#125（`beat.cues`）占 16 处；规则语料 `rules.jsonl.gz` 经 `--known evidence/known-r1-rules.json` 校验 `562 games, 541 same, 0 differ, 21 as known`（退出码 0）。
+  - 变异检查（`tools/mutations_r1.py`）：14 处逐项撤回并 SHA-256 核对原样恢复，**14/14 全见（0 漏网）**。
+  - 变基复验：期间 `master` 合入 #126（对战窗口英文标签，零文件重叠）；分支变基至 `1c0867c`（`98886be`）后重跑 4 个受影响模块（`test_rules_fixes_r1`、`test_rules_registry`、`test_web_client_js`、`test_ui_client`）**184/184 OK**（18.0 s）。
+- **清单与覆盖报告：** 清单 520 → 519 处（规则代码 283 → 282 = 规则层内 162 + 规则层外 120，较 R0 规则层外再降 3 处，0 未解释）；覆盖报告 759 处（758 处监视，含 **502 个登记处理函数**），566/566 局语料在探针下逐局相同。
+- **策略 AI 与训练线：** `SmartAI`/`GeniusAI` 模拟直接走真实引擎，已自动反映 R1 修复，无需改动 AI 代码；已提示训练线 Morning Sun（28 套）、Spiky Shield（1 套）、Natural Gift（1 套）与 Hidden Power Fire（91 套）在预置队伍中存在预期规则变化。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
 
 ## 附：提案里和今天对不上的地方
 

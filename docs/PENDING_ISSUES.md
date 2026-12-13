@@ -55,12 +55,10 @@
 | 57 | Big Pecks 保护的是攻击 | 规则错误 | 无 |
 | 58 | Cute Charm 永远不触发 | 规则错误 | 无 |
 | 59 | Oblivious 不拦截挑拨和着迷 | 规则错误 | 无 |
-| 60 | Snow Cloak 拼成了 Snow Clock | 规则错误 | 无 |
 | 61 | 清净之躯等特性不挡黏黏网 | 规则错误 | 1 套 |
 | 62 | 冰属性会被冻结，电属性会被麻痹 | 规则错误 | 冰系 / 电系 |
 | 63 | 冰冻时用能解冻的招式只提示不解冻 | 规则错误 | 18 套带这些招式 |
 | 64 | 精神场地挡下了负先制的招式 | 规则错误 | 无 |
-| 65 | Coba Berry 挂错了属性 | 规则错误 | 无 |
 | 66 | 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败 | 规则错误 | 5 套 |
 | 67 | AI 对"对方刚上场"的判断和引擎不一致 | AI | — |
 | 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
@@ -108,7 +106,6 @@
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
 | 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数；带它们的宝可梦下场之后，这一局再换的天气只公告、不生效 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
-| 125 | Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血 | 规则错误 | 1 套（按 500 套数） |
 | 126 | Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果 | 规则错误 | 180 套（按 500 套数，带原始固拉多、原始盖欧卡的） |
 | 127 | Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具 | 规则错误 | 8 套（按 500 套数，OU 7 套、Ubers 1 套） |
 | 128 | 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了（脚下的一团火到了头顶），方向类的图片是左右镜像、不是转过去 | 界面 | — |
@@ -154,7 +151,6 @@
 | 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
 | 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
 | 178 | Mind Blown 的使用者总是倒下 | 规则错误 | 1 套 |
-| 179 | Morning Sun 不回血 | 规则错误 | 28 套 |
 | 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
 | 181 | Eject Button 和 Red Card 被变化招式打中也会发动 | 规则错误 | Eject Button 3 套、Red Card 1 套 |
 | 182 | Color Change 把宝可梦变成 `NoAttr` 属性 | 规则错误 | 无 |
@@ -162,8 +158,6 @@
 | 184 | 寄生种子对带 Magic Guard 的宝可梦没扣血，种下的一方却回了 1 点 | 规则错误 | Magic Guard 36 套、Leech Seed 72 套 |
 | 185 | 被同命带走的宝可梦还会“发动”Moxie、Beast Boost、Battle Bond | 规则错误 | Battle Bond 26 套、Beast Boost 96 套、Moxie 3 套、Destiny Bond 8 套 |
 | 186 | 另外十二个特性没有任何处理 | 规则错误 | Justified 37 套、Cursed Body 12 套、其余各 1 到 5 套 |
-| 187 | 三个招式名在数据表里没有对应的招式，那几段代码永远走不到 | 规则错误 | 1 套 |
-| 188 | 带句点、撇号、冒号或 é 的物种建不出宝可梦：Mr. Mime、Farfetch'd、Mime Jr.、Type: Null 这些进不了队伍 | 接口 | 无 |
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
@@ -177,6 +171,7 @@
 | 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 | 200 | 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到 | 工程 | — |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
+| 202 | `tests/test_session.py` 动画样本对照与 `ui-animate` / `pve-animate` 基线因 PR #125 新增 `beat.cues` 失败 | 工程 | — |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -518,89 +513,6 @@
 - 规则：被指定的宝可梦 5 回合内不能恢复 HP，也用不出替身。
 - 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
 - 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
-
-### 179. Morning Sun 不回血
-
-- 症状：用了 Morning Sun，HP 不变，战报里连“回复了多少”都没有；Synthesis、Moonlight 照常回。
-- 位置：`main/utils.py:1033`：按天气回血的那三个名字写成了 `['Sunlight', 'Moonlight', 'Synthesis']`，没有 Morning Sun；它那一行数据里又没有 `heal` 字段（只有 `flags` 里的 `heal`），走到 `main/utils.py:1045` 的 `elif 'heal' in move` 也是 0。
-- 规则：Morning Sun 回最大 HP 的 1/2，晴天 2/3，别的天气 1/4。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Morning Sun 的 28 套：这一招等于白带。
-- 连带：没有。
-- 建议：名单里的 `Sunlight` 换成 `Morning Sun`。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  seen = []
-  for move in ('Morning Sun', 'Synthesis'):
-      g = _battle(_mon('Starmie', None, 'Natural Cure', [move, 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-      me = _pivot(g, 0)
-      me.HP = me.maxHP // 2
-      with _Pinned(): _turn(g, move, 'Splash')
-      seen.append((move, me.HP - me.maxHP // 2))
-  print(seen)
-  ```
-
-  ```
-  [('Morning Sun', 0), ('Synthesis', 162)]
-  ```
-
-  用了 Morning Sun 回了 0 点，用了 Synthesis 回了最大 HP 的一半。
-- 级别：P2（规则错误，28 套队伍会见；这一招等于白带）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 187. 三个招式名在数据表里没有对应的招式，那几段代码永远走不到
-
-- 症状：`main/utils.py` 里按名字分支的三个名字，`data/moves.py` 里没有一行的 `name` 和它相同，那几段代码永远走不到：`'Nature Gift'`（427 行；数据里这一招叫 `Natural Gift`：带着树果用出来只有“用了”这一句，没有伤害、树果也不消耗）、`'Conversion2'`（994 行；数据里这一招的 `name` 是 `Conversion ex`）、`'Hidden Power [Fire]'`（758 行，解冻的那一份名单；数据里的名字是 `Hidden Power Fire`）。`'Sunlight'`（1033 行）是第 179 条。
-- 位置：如上。
-- 规则：各自的常规效果（Natural Gift 按手里的树果定属性和威力，用后树果消失；Conversion 2 变成克制对方上一招的属性；被火系的招式打中解冻）。
-- 影响：500 套预置队伍里带 Natural Gift 的 1 套（471 号）；另外两招没有。
-- 连带：没有。
-- 建议：阶段 5 迁招式时，登记表的自检（登记的名字必须在数据里存在）会把它们查出来：到时候要么补上，要么删掉这几段。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
-  g = _battle(_mon('Starmie', 'Oran Berry', 'Natural Cure', ['Natural Gift', 'Splash', 'Tackle', 'Bubble']),
-               _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])))
-  with _Pinned(): lines = _turn(g, 'Natural Gift', 'Splash')   # holding a Berry
-  print(_lost(g, 1), _pivot(g, 0).item, [line for line in lines if 'Natural' in line or 'failed' in line])
-  ```
-
-  ```
-  0 Oran Berry ["Satoshi 's Starmie used Natural Gift!"]
-  ```
-
-  带着树果用 Natural Gift：对方掉了多少、树果还在不在、战报里的那几句（没有伤害，树果没消耗）。
-
-  另外运行：
-
-  ```bash
-  python -c "from data.moves import Moves; print([r['name'] for r in Moves.values() if r['name'] in ('Sunlight', 'Nature Gift', 'Conversion2', 'Hidden Power [Fire]')])"
-  ```
-
-  打出：
-
-  ```
-  []
-  ```
-
-  ```bash
-  grep -n -F -e "'Nature Gift'" -e "'Conversion2'" -e "'Hidden Power [Fire]'" -e "'Sunlight'" main/utils.py
-  ```
-
-  打出：
-
-  ```
-  427:            if move['name'] == 'Nature Gift':
-  758:                    if move['name'] in ['Scald', 'Steam Eruption', 'Hidden Power [Fire]']:
-  994:            if move['name'] == 'Conversion2':
-  1033:                if move['name'] in ['Sunlight', 'Moonlight', 'Synthesis']:
-  ```
-
-  （第一条：数据里没有一行叫这四个名字；第二条：代码里按这四个名字分支的四处。）
-- 级别：P3（规则错误，预置队伍里 1 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 ### 191. Crafty Shield 什么变化招式也挡不住
 
@@ -1009,14 +921,6 @@
 - 影响：预置队伍里没有。
 - 验证：带 Oblivious 的 Mew 被 Taunt 之后 `vstatus['taunt']` 是 2。
 
-### 60. Snow Cloak 拼成了 Snow Clock
-
-- 症状：冰雹下 Snow Cloak 的闪避加成没有生效。
-- 位置：`engine/queries.py` 的 `stat_values`，`ability == 'Snow Clock'`。紧挨着的 `'Sand Veil'` 是对的。
-- 规则：冰雹下闪避提高一级。
-- 影响：预置队伍里没有。
-- 验证：冰雹下用 Power Gem（命中 100）打带 Snow Cloak 的 Shuckle，固定随机数 0.9，命中了；对照组 Sand Veil 在沙暴下是 miss。
-
 ### 61. 清净之躯等特性不挡黏黏网
 
 - 症状：带 Clear Body、White Smoke、Full Metal Body 的宝可梦踩到黏黏网照样降速度。
@@ -1048,14 +952,6 @@
 - 规则：精神场地上，先制度大于 0 的招式不能以地面上的宝可梦为目标。
 - 影响：预置队伍里没有。
 - 验证：Tapu Lele（Psychic Surge）在场，Clefable 用 Circle Throw（先制 −6），提示被保护。
-
-### 65. Coba Berry 挂错了属性
-
-- 症状：Coba Berry 被飞行属性的克制招式打时不会减半伤害。
-- 位置：`lib/const.py` 的 `attr_berry`，`'Coba Berry': 'Fighting'`，应该是 `'Flying'`。同一个文件的 `nature_gift` 里是对的。
-- 规则：被效果绝佳的招式击中时，那一次伤害减半。
-- 影响：预置队伍里没有。
-- 验证：Brave Bird 打带 Coba Berry 的 Shuckle，和不带时伤害相同。
 
 ### 82. 八种专属 Z 石不在引擎的 Z 石表里，带它们的宝可梦点不出 Z 招式
 
@@ -1197,29 +1093,6 @@
 - 连带（2026-12-05 收口那一批的探针看到的，这是它下场之后的另一半）：带这两个特性之一的宝可梦每下场一次，计数就减一；成了负数之后 `Env.set_weather` 不再把新天气写成生效的那一个（它只在计数为 0 时写）。这一局后面再换的天气就只公告、不生效：场地上生效的还是原来那个（原来的天气计时走完就成了没有天气），伤害和速度照它算，战报和 `real_weather` 说的却是新天气。探针在基线 `engine/alpha` 的 2,000 局里见到 1 局：第 12 回合起公告的是日光，场上生效的一直是沙暴，两个座位 24 个决策点；基线其余 28 份记录里没有。真值在改动前后两棵树上相同，不是投影带来的。
 - 级别：P2（规则错误，15 套队伍会见；它下场之后这一局的天气全错。2026-12-05 探针看到后半段之前记的是 P3）。
 - 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
-
-### 125. Spiky Shield 在引擎里拼成了 `spikeshield`：连用不会失败，打它的攻击者也不掉血
-
-- 症状：连续用 Spiky Shield，每次都成功（Protect 连用到第二次多半失败）；被它挡下的接触招式，攻击者不掉最大 HP 的八分之一。
-- 位置：招式表里这一招的 `volatileStatus` 是 `'spikyshield'`（`data/moves.py`）。`engine/mon.py` 的 `add_vstate` 把连用会衰减的守住类招式列成 `['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']`，少一个 y，`'spikyshield'` 不在其中：失败的概率不走，`protect_turn` 不加，`protect_move` 也不记。反伤的那一处（`main/utils.py` 的 `check_useful`，`target.protect_move == 'spikyshield'`）要看 `protect_move`，所以走不到。
-- 规则：守住的效果同 Protect，连用时成功率同样逐次降到三分之一；挡下接触招式时，攻击者受到自己最大 HP 八分之一的伤害（多段攻击只算一次）。对照过神奇宝贝百科。
-- 影响：500 套预置队伍里 1 套带着它（391 号，Ubers）；自定义队伍里有。
-- 连带：没有。
-- 建议：`add_vstate` 那张表里的 `'spikeshield'` 改成 `'spikyshield'`。这是改规则，带着它的对局会变，要声明差异、带回归用例（连用失败、反伤）。
-- 验证：仓库根目录下运行下面三行，打出 `spikyshield True False`（招式表里的名字；`add_vstate` 里有拼错的那个，没有拼对的这个；2026-12-05 在 PR #65 的末梢 `30c3c65` 上）：
-
-  ```python
-  from data.moves import Moves
-  from engine import mon
-  import inspect
-  print(Moves['spikyshield']['volatileStatus'], "'spikeshield'" in inspect.getsource(mon.add_vstate), "'spikyshield'" in inspect.getsource(mon.add_vstate))
-  ```
-
-  对局里的复现（连用五次每次都答成功）：PR #57 的证据目录里的 `spiky_shield_probe.py`。
-
-- 级别：P3（规则错误，预置队伍里 1 套会见）。
-- 来源：历史遗留。PR #57（信息契约）盘点易变状态时跑探针看到，记在 #57 的条目里；没有修。
-- 补记（2026-12-11，做架构重构阶段 5 的方案时核对）：还有第三种拼法——`lib/const.py:73` 的 `protect_moves` 里写的是 `Spike Shield`（`engine/mon.py:636`、`main/utils.py:86` 读它），所以连用 Spiky Shield 也不计入守住的连续次数。
 
 ### 126. Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果
 
@@ -2609,37 +2482,6 @@
 - 级别：P3（已知的诱因修了；剩下的是测试写法上的隐患，不影响对局；原来是 P2）。
 - 来源：历史遗留（辅助函数是 #56 写的，写法一直这样，#89 改过其中一行；兜底的定时器是 #59 写的）。2026-12-11 做阶段 4 的 4h 的第一次验证时见到，记在这一条；同一天在 #99 的门禁里又出现，查出诱因。
 
-### 188. 带句点、撇号、冒号或 é 的物种建不出宝可梦：Mr. Mime、Farfetch'd、Mime Jr.、Type: Null 这些进不了队伍
-
-- 症状：队伍文本里有一只是 Mr. Mime、Farfetch'd、Mime Jr.、Flabébé、Type: Null（或者 Zygarde-10%、Oricorio-Pa'u）的，这一只建不出来，整份队伍读不进来，报的是 “构建宝可梦失败: 'mime'” 这样一句。预置队伍里没有这些物种；自己组的队伍会踩到。
-- 位置：两处。队伍解析里物种的名字只认字母、空格和连字符（`lib/read_team.py:37` 的 `(?P<Name>[a-zA-Z\s\-]+)`），带句点、撇号、冒号或 é 的名字读出来是残缺的；引擎给物种取键的规则也只去空格和连字符（`main/pokemon.py:66`），照它取不到的图鉴条目有 13 个：farfetchd、farfetchdgalar、mrmime、mrmimegalar、mimejr、flabebe、zygarde10、oricoriopau、typenull、sirfetchd、mrrime、missingno、pokestarufo2。`lib/functions.py:137` 的 `pkm_to_key` 多去一个弯引号，是小头像用的。
-- 规则：这些都是合法的物种名，照写就该建得出来。
-- 影响：自己组队用到这 13 个名字里任何一个的对局；报错的那一句看不出是名字的问题。第七世代里在用的有 Farfetch'd、Mr. Mime、Mime Jr.、Flabébé、Type: Null、Zygarde-10%、Oricorio-Pa'u。
-- 连带：第 99 条（同样几个名字取不到小头像）。
-- 建议：队伍解析的 `Name` 放行句点、撇号、冒号和字母上的符号；取键的规则和图鉴的键对齐；加一条用例把这 13 个名字逐个建一遍。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import FODDER, _battle, _mon, _team
-  seen = []
-  for name, ability in (('Mr. Mime', 'Filter'), ("Farfetch'd", 'Keen Eye'), ('Mime Jr.', 'Filter'),
-                        ('Type: Null', 'Battle Armor'), ('Starmie', 'Natural Cure')):
-      try:
-          _battle(_mon(name, None, ability, ['Splash', 'Tackle', 'Bubble', 'Growl']), _team(FODDER))
-          seen.append((name, 'built'))
-      except Exception as exc:                 # the team reader's own error: the team cannot be read
-          seen.append((name, str(exc)[:22]))
-  print(seen)
-  ```
-
-  ```
-  [('Mr. Mime', "构建宝可梦失败: 'mime'"), ("Farfetch'd", "构建宝可梦失败: 'd'"), ('Mime Jr.', "构建宝可梦失败: 'NoneType' ob"), ('Type: Null', "构建宝可梦失败: 'null'"), ('Starmie', 'built')]
-  ```
-
-  前四个是建不出来的（报的是读队伍时的错），最后一个是对照。
-- 级别：P2（自己组队会踩到，报错也看不出原因；预置队伍碰不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 ### 193. 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在
 
 - 症状：`docs/agent_docs/ACCEPTANCE.md` 把待修第 2 条（混乱自击的崩溃，#17 已经修了）还写成“已知的引擎崩溃”；还写着“四个对局驱动之间保持一致”——线程版（4e）和策略 AI 的模拟层（PR #63）都删了，现在只有 `BattleEnv` 和会话两个。
@@ -2746,3 +2588,13 @@
 - 验证：从仓库根目录运行 `python ai/arena.py --a ai.neural.player:NetPlayer --b RandomPlayer --games 4 --workers 4`（不设 `POKE_RL_MODEL`）：每一局都是 `setup-error: NetPlayer needs a checkpoint: give one or set POKE_RL_MODEL`，随后是上面的 `KeyError`。
 - 级别：P3。
 - 来源：历史遗留（汇总里的 `crashed_pid` 是 2026-11-28 加的，设置出错时返回的那一份结果没有跟上）。2026-12-12 给模型库加第 6 步的网络（#0）时试跑冒烟见到，回代码核对并照上面的命令跑过；不在那一条的范围里，没有修。
+
+### 202. `tests/test_session.py` 动画样本对照与 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 失败
+
+- 症状：在 `master`（`831ac10` 及之后）上运行 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 失败，以及 `tools/equivalence.py verify` 校验 `158a40f/stage4/ui-animate/messages.jsonl.gz`（9/9 differ）与 `tools/wire.py verify` 校验 `158a40f/stage4/pve-animate/a.jsonl.gz`（7/7 differ）均在第一处带节拍消息上报告 `beat.cues: recorded <missing>, played [null,null,null]`。非动画对照（`test_the_nine_samples_are_the_threaded_game_message_for_message` 与 `ui`/`pve`/`online`/`online-v2`）均正常通过。
+- 位置：PR #125（`831ac10`）在 `main/beats.py` 为每个节拍新增了 `beat['cues']`（v2 逐 cue 补丁），但未同步更新 `tests/test_session.py`（比较前声明/过滤 `cues` 或重录 `tests/equivalence_threaded_game.json.gz`）与阶段 4 动画基线。
+- 影响：导致主干全套单元测试在动画素材检出时出现 1 条固定失败（`1,974/1,975`），并使阶段 4 动画等价基线无法零差异通过；不影响实际对局和动画播放。
+- 建议：单独开 PR 按 PR #125 的声明差异在 `tests/test_session.py` 处理 `beat.cues`（或重录 `tests/equivalence_threaded_game.json.gz`）并补录动画等价基线。
+- 验证：2026-12-13 在阶段 5 规则修复 R1 门禁（基于 `master 6579e27`）运行全套单元测试与 31 份历史基线时复现，确认 `beat.cues` 系 PR #125（`831ac10`）引入，与 R1 无关。
+- 级别：P2（主干全套测试存在 1 条固定失败）。
+- 来源：主干回归（PR #125 `831ac10` 引入）。2026-12-13 做阶段 5 规则修复 R1 门禁时顺带发现，不属于 R1 范围，按工作流程第 6 节记入待修清单并向用户披露。
