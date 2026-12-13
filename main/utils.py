@@ -174,7 +174,7 @@ class Utils:
             # show switch on prompts and use items
             if user.switch_on:
                 if user.item:
-                    hooks.ask(hooks.ITEM_HOOKS, 'switch_in', user.item, self.log, user, seats)
+                    hooks.ask(hooks.ITEM_HOOKS, 'switch_in', user.item, self.log, user, env, seats)
 
                 hooks.ask_field('switch_in', env, ('terrain',), log=self.log, pkm=user, players=seats,
                                 use_item=use_item, boost=boost)
@@ -473,10 +473,13 @@ class Utils:
         Returns that switch (``engine.turn.Switch``), with ``after``: where the move goes on once
         it was made; None when the hit forces none.
         """
-        # handle switch after move effect
-        item_switch = (hooks.ask(hooks.ITEM_HOOKS, 'after_hit_switch', target.item,
-                                 self.log, user, target, env, players, use_item, can_force_switch)
-                       if target.item else None)
+        # handle switch after move effect (Eject Button / Red Card only on damaging hits while target stays active)
+        item_switch = (
+            hooks.ask(hooks.ITEM_HOOKS, 'after_hit_switch', target.item,
+                      self.log, user, target, env, players, use_item, can_force_switch)
+            if (move['category'] != 'Status' and target.item and target.alive
+                and players[target.pid].get_pivot() is target)
+            else None)
         if item_switch is not None:
             return Switch(item_switch[0], after) if item_switch else None
 
@@ -521,8 +524,9 @@ class Utils:
                 dmg = self.calc_dmg(user, target, move, env, players, last)
                 if hit_idx > 0 and second_hit is not None and queries.fixed_damage(user, target, move) is None:
                     dmg = max(1, int(dmg * second_hit))
+                eff = 1 if queries.fixed_damage(user, target, move) is not None else calc_type_buff(move, target, env)
                 dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr=move['type'], user=user, category=ctg,
-                             suppress_exit=sheer_force_active)
+                             suppress_exit=sheer_force_active, effectiveness=eff)
                 # if attack didn't effect target body, dmg=-1
                 # Q: Why not 0?
                 # A: Endure/Disguise etc. deals 0 dmg, but effect still work
@@ -568,7 +572,7 @@ class Utils:
             hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_attack', move['name'],
                       self.log, user, target, env, players, move,
                       add_vstate=add_vstate, cure_status=cure_status, change_type=change_type,
-                      lose_item=lose_item, toss=env.rng.uniform)
+                      lose_item=lose_item, toss=env.rng.uniform, boost=boost)
 
             if user.item:
                 hooks.ask(hooks.ITEM_HOOKS, 'after_move_heal', user.item, self.log, user, env, players,
@@ -591,7 +595,7 @@ class Utils:
                 move['name'], log=self.log, user=user, target=target, env=env, players=players, move=move,
                 damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
                 lose_item=lose_item, change_type=change_type, can_force_switch=can_force_switch,
-                set_ability=set_ability, resist_type=_resist_type)
+                set_ability=set_ability, resist_type=_resist_type, keeps_item=queries.keeps_item)
             if isinstance(handled, tuple):
                 if handled[0] == 'switch':
                     return Switch(handled[1])
@@ -619,7 +623,7 @@ class Utils:
         move it turns away, and the roll of the accuracy."""
         sk_name = move['name']
 
-        if attack_effects.apply_charge_and_off_field(self.log, user, env, players, move):
+        if attack_effects.apply_charge_and_off_field(self.log, user, env, players, move, use_item=use_item):
             return Onhold
 
         # check protect

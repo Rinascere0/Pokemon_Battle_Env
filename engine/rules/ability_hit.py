@@ -2,6 +2,7 @@
 
 from engine.events import emit
 from engine.hooks import ability
+from engine.rules.items import is_unremovable
 from lib.const import logType
 
 
@@ -81,8 +82,8 @@ def poison_touch(log, user, target, env, players, toss, add_status, **given):
 
 @ability('contact_after_item', 'pickpocket')
 def pickpocket(log, user, target, env, players, lose_item, **given):
-    if target.alive and not target.base_item:
-        item = lose_item(log, user, env, players)
+    if target.alive and not target.base_item and user.base_item and not is_unremovable(user.base_item, target.name):
+        item = lose_item(log, user, env, players, source=target)
         if item:
             emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
             emit(log, actor=target, event='steal', target=user, val=item, players=players)
@@ -91,8 +92,8 @@ def pickpocket(log, user, target, env, players, lose_item, **given):
 
 @ability('item_after_hit', 'magician')
 def magician(log, user, target, env, players, lose_item):
-    if user.alive and not user.base_item:
-        item = lose_item(log, target, env, players)
+    if user.alive and not user.base_item and target.base_item and not is_unremovable(target.base_item, user.name):
+        item = lose_item(log, target, env, players, source=user)
         if item:
             emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
             emit(log, actor=user, event='steal', target=target, val=item, players=players)

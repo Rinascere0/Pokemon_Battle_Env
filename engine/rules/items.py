@@ -12,6 +12,41 @@ Z_CRYSTALS = {
     'Steelium Z': 'Steel', 'Waterium Z': 'Water',
 }
 
+# All 17 Gen 7 species-exclusive Z-Crystals (pending issue 82):
+# crystal name -> (allowed species tuple, signature base move name, Z-move key in data/moves.py).
+# Ultra Burst is not yet implemented, so Necrozma-Dusk-Mane and Necrozma-Dawn-Wings are allowed to
+# fire Light That Burns the Sky from Photon Geyser when holding Ultranecrozium Z.
+EXCLUSIVE_Z_CRYSTALS = {
+    'Pikanium Z': (('Pikachu',), 'Volt Tackle', 'catastropika'),
+    'Pikashunium Z': (('Pikachu-Original', 'Pikachu-Hoenn', 'Pikachu-Sinnoh', 'Pikachu-Unova',
+                       'Pikachu-Kalos', 'Pikachu-Alola', 'Pikachu-Partner'), 'Thunderbolt', '10000000voltthunderbolt'),
+    'Eevium Z': (('Eevee',), 'Last Resort', 'extremeevoboost'),
+    'Snorlium Z': (('Snorlax',), 'Giga Impact', 'pulverizingpancake'),
+    'Mewnium Z': (('Mew',), 'Psychic', 'genesissupernova'),
+    'Decidium Z': (('Decidueye',), 'Spirit Shackle', 'sinisterarrowraid'),
+    'Incinium Z': (('Incineroar',), 'Darkest Lariat', 'maliciousmoonsault'),
+    'Primarium Z': (('Primarina',), 'Sparkling Aria', 'oceanicoperetta'),
+    'Lycanium Z': (('Lycanroc', 'Lycanroc-Midnight', 'Lycanroc-Dusk'), 'Stone Edge', 'splinteredstormshards'),
+    'Kommonium Z': (('Kommo-o', 'Kommo-o-Totem'), 'Clanging Scales', 'clangoroussoulblaze'),
+    'Mimikium Z': (('Mimikyu', 'Mimikyu-Busted', 'Mimikyu-Totem', 'Mimikyu-Busted-Totem'),
+                   'Play Rough', 'letssnuggleforever'),
+    'Tapunium Z': (('Tapu Koko', 'Tapu Lele', 'Tapu Bulu', 'Tapu Fini'), "Nature's Madness", 'guardianofalola'),
+    'Marshadium Z': (('Marshadow',), 'Spectral Thief', 'soulstealing7starstrike'),
+    'Solganium Z': (('Solgaleo', 'Necrozma-Dusk-Mane'), 'Sunsteel Strike', 'searingsunrazesmash'),
+    'Lunalium Z': (('Lunala', 'Necrozma-Dawn-Wings'), 'Moongeist Beam', 'menacingmoonrazemaelstrom'),
+    'Aloraichium Z': (('Raichu-Alola',), 'Thunderbolt', 'stokedsparksurfer'),
+    'Ultranecrozium Z': (('Necrozma-Ultra', 'Necrozma-Dusk-Mane', 'Necrozma-Dawn-Wings'),
+                         'Photon Geyser', 'lightthatburnsthesky'),
+}
+
+DRIVES = frozenset(('Burn Drive', 'Chill Drive', 'Douse Drive', 'Shock Drive'))
+
+SPECIES_ORBS = {
+    'Blue Orb': ('Kyogre', 'Kyogre-Primal'),
+    'Red Orb': ('Groudon', 'Groudon-Primal'),
+    'Griseous Orb': ('Giratina', 'Giratina-Origin'),
+}
+
 MEGA_STONES = {
     'Abomasite': 'Abomasnow', 'Absolite': 'Absol', 'Aerodactylite': 'Aerodactyl', 'Aggronite': 'Aggron',
     'Alakazite': 'Alakazam', 'Altarianite': 'Altaria', 'Ampharosite': 'Ampharos', 'Audinite': 'Audino',
@@ -119,12 +154,49 @@ NATURE_GIFT = {
 }
 
 
-# Kept as a shared module-level string object so ``pkm.item is AIR_BALLOON`` reproduces the
-# existing ``is 'Air Balloon'`` identity check verbatim across switch_in, damage, and imm_ground
-# (pending issue 175).
-AIR_BALLOON = 'Air Balloon'
+def z_move_compatible(name, species, move):
+    """Whether ``move`` can be upgraded to a Z-Move by ``species`` holding ``name`` (pending issue 82)."""
+    if name in Z_CRYSTALS:
+        return move['type'] == Z_CRYSTALS[name]
+    if name in EXCLUSIVE_Z_CRYSTALS:
+        users, base_move, _ = EXCLUSIVE_Z_CRYSTALS[name]
+        return species in users and move['name'] == base_move
+    return False
 
 
-def is_unremovable(name):
-    """Whether ``lose_item`` refuses to remove ``name`` (Mega Stones and Z-Crystals)."""
-    return name in MEGA_STONES or name in Z_CRYSTALS
+def _species_key(name):
+    return name.lower().replace('-', '').replace(' ', '')
+
+
+_SPECIES_ORB_KEYS = {
+    orb: frozenset(_species_key(sp) for sp in holders)
+    for orb, holders in SPECIES_ORBS.items()
+}
+
+
+def is_unremovable(name, holder=None):
+    """Whether ``name`` cannot be removed from ``holder`` (or from anyone when ``holder`` is None).
+
+    Protects type and species-exclusive Z-Crystals, matching Mega Stones, Arceus Plates,
+    Silvally Memories, Genesect Drives, and Primal/Griseous Orbs (pending issues 82 & 195).
+    Accepts both display names (``Garchomp-Mega``) and normalized dex keys (``garchompmega``).
+    """
+    if not name:
+        return False
+    if name in Z_CRYSTALS or name in EXCLUSIVE_Z_CRYSTALS:
+        return True
+    key = None if holder is None else _species_key(holder)
+    if name in MEGA_STONES:
+        if key is None:
+            return True
+        base = _species_key(MEGA_STONES[name])
+        return key == base or key.startswith(base + 'mega')
+    if name in TYPE_PLATES:
+        return key is None or key.startswith('arceus')
+    if name in MEMORIES:
+        return key is None or key.startswith('silvally')
+    if name in DRIVES:
+        return key is None or key.startswith('genesect')
+    if name in _SPECIES_ORB_KEYS:
+        return key is None or key in _SPECIES_ORB_KEYS[name]
+    return False

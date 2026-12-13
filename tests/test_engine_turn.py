@@ -628,16 +628,15 @@ class WhereItStops(unittest.TestCase):
 
     @quiet
     def test_what_follows_the_effect_of_a_hit_runs_once_its_switch_was_made(self):
-        """Roar forces the target out; what follows the effect of the hit runs then, as the engine always
-        played it: the Pokemon that was forced out is looked at for its item, though it sits on the bench, and
-        its Eject Button is used, so its side gives way again at once (``docs/PENDING_ISSUES.md``, 105)."""
+        """Roar forces the target out; once its switch is made, the Pokemon that was forced onto the bench
+        no longer triggers its Eject Button (pending issues 105 & 181 fixed in R5)."""
         flow = _battle(ROARER, EJECT).flow
         self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
         forced = flow.players[1].pkms[0]
         flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
-        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (IN_TURN, (1,), 4))
+        self.assertEqual(flow.pending.kind, TURN)
         self.assertEqual(flow.players[1].pivot, 1)                   # the first switch was made ...
-        self.assertIsNone(forced.item)                                # ... and the button of the one on the bench was used
+        self.assertEqual(forced.item, 'Eject Button')                 # ... and the benched mon kept its button
 
     @quiet
     def test_the_ability_is_put_back_when_what_follows_a_declined_switch_raises(self):

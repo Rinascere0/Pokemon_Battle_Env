@@ -496,6 +496,10 @@ def accuracy(user, target, move, env, last):
         buff = hooks.ask(ITEMS, 'accuracy', user.item, acc_buff, last)
         if buff is not None:
             acc_buff = buff
+    if target.item:
+        buff = hooks.ask(ITEMS, 'accuracy_target', target.item, acc_buff)
+        if buff is not None:
+            acc_buff = buff
     if user.ability:
         buff = hooks.ask(ABILITIES, 'accuracy', user.ability, acc_buff, move)
         if buff is not None:

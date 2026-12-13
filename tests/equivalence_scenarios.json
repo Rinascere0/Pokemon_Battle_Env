@@ -98,17 +98,17 @@
     },
     "hazard_faint": {
       "outcome": "decided",
-      "points": 45,
+      "points": 79,
       "presets": [
         279,
         254
       ],
-      "rounds": 18,
+      "rounds": 34,
       "seats": [
         "RandomPlayer",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 2,
+      "seed": 31,
       "shows": [
         "replacement_faints",
         "outcome:decided"
@@ -138,17 +138,17 @@
     },
     "several_pauses": {
       "outcome": "decided",
-      "points": 49,
+      "points": 65,
       "presets": [
         308,
         341
       ],
-      "rounds": 20,
+      "rounds": 27,
       "seats": [
         "RandomPlayer",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 57,
+      "seed": 88,
       "shows": [
         "several_pauses_in_a_step",
         "outcome:decided"
@@ -270,6 +270,6 @@
       "what": "a switch chosen as the move of a turn (the withdraw event)"
     }
   },
-  "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got.",
-  "seats": "the Alpha and Beta seats are tests/equivalence_seats.py's AlphaAsItWas and BetaAsItWas: the AIs of today on the scoring they had when these scenarios were chosen (tests/old_ai_scoring.py), so that each game is the one it was chosen for.  Since the main batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a move through the engine's queries and decide differently in about a tenth of the decision points."
+  "seats": "the Alpha and Beta seats are tests/equivalence_seats.py's AlphaAsItWas and BetaAsItWas: the AIs of today on the scoring they had when these scenarios were chosen (tests/old_ai_scoring.py), so that each game is the one it was chosen for.  Since the main batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a move through the engine's queries and decide differently in about a tenth of the decision points.",
+  "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
 }

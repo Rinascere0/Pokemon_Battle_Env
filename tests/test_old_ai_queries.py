@@ -41,6 +41,7 @@ from data.moves import Moves                                                # no
 from engine import queries                                                  # noqa: E402
 from engine.observe import UNREVEALED                                        # noqa: E402
 from lib import tool, tool2, views                                           # noqa: E402
+from lib.const import mega_stones, memories, plates                          # noqa: E402
 from lib.functions import move_to_key, pkm_to_key                            # noqa: E402
 from tests import old_ai_scoring as old                                      # noqa: E402
 
@@ -121,6 +122,20 @@ class _ScreensOfTheAttacker(object):
         return self._field.sides[self._pid]
 
 
+def _knockoff_as_it_was(base_fn):
+    def wrapped(user, target, move, last):
+        if move['name'] == 'Knock Off':
+            if (target.item and target.item not in mega_stones
+                    and not (target.name == 'Arceus' and target.item in plates)
+                    and not (target.name == 'Silvally' and target.item in memories)
+                    and 'ium Z' not in target.item
+                    and not target.vstatus['substitute']):
+                return move['basePower'] * 1.5
+            return move['basePower']
+        return base_fn(user, target, move, last)
+    return wrapped
+
+
 def _power_as_it_was(user, target, move, last):
     power = POWER(user, target, move, last)
     if move['name'] in LOW_KICKS:
@@ -192,8 +207,11 @@ def rated(pair, move, env, off=()):
     if 'sports' in off:
         field.pseudo_weather = dict(field.pseudo_weather, mudsport=1, watersport=1)
     with ExitStack() as stack:
-        if 'weight_moves' in off:
-            stack.enter_context(mock.patch.object(queries, 'power', _power_as_it_was))
+        power_fn = _power_as_it_was if 'weight_moves' in off else POWER
+        if 'knock_off' in off:
+            power_fn = _knockoff_as_it_was(power_fn)
+        if power_fn is not POWER:
+            stack.enter_context(mock.patch.object(queries, 'power', power_fn))
         if 'fraction_twice' in off:
             stack.enter_context(mock.patch.object(queries, 'fixed_damage', _fixed_with_the_fraction_twice(pair.target_new['hp_perc'])))
         elif 'fixed' in off:
@@ -234,7 +252,9 @@ def could_matter(pair, move, field):
                 category == 'Special' and here['lightscreen'] != there['lightscreen'] or \
                 category == 'Physical' and here['reflect'] != there['reflect']:
             could.append('screens')
-    if name == 'Knock Off' and foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None:
+    if name == 'Knock Off' and (
+            (foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None)
+            or foe.item is not None):
         could.append('knock_off')
     if name in LOW_KICKS or name in HEAVY_SLAMS:
         could.append('weight_moves')

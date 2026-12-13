@@ -197,7 +197,9 @@ TERRAIN = _table(
 
 PSEUDO_WEATHER = _table(
     FieldState('fairylock', 'Fairy Lock', turns=1, counted=PSEUDO_STEP),                # read by no rule
-    FieldState('gravity', 'Gravity', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:gravity_on_the_ground',)),
+    FieldState('gravity', 'Gravity', turns=5, counted=PSEUDO_STEP, read_by=(
+        'engine/rules/field_query.py:gravity_on_the_ground',
+        'engine/rules/item_settle.py:air_balloon_switch_in')),
     FieldState('iondeluge', 'Ion Deluge', turns=1, counted=PSEUDO_STEP),                # read by no rule
     FieldState('magicroom', 'Magic Room', turns=5, again='off', counted=PSEUDO_STEP,
                read_by=('engine/rules/field_query.py:a_magic_room_in_the_items',)),
