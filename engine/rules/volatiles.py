@@ -65,11 +65,10 @@ What a row says
                              ``Utils.check_useful`` for the protections, which it reads off ``protect_move`` and the
                              inventory cannot see
 
-Two names are in the lists of ``add_vstate`` and are no key of ``Pokemon.vstatus``: ``drowsy`` (the list of what a
-substitute keeps off) and ``spikeshield`` (the list of the protections: the move table and ``vstatus_turn`` spell the
-key ``spikyshield`` -- pending issue 125).  No move names either; the engine would raise on the first one it met,
-before it reads its list (``tests/test_rules_volatiles.py`` says so).  They are kept where they were, in
-``NOT_KEYS``, so that the day they are set right is a declared difference.
+One name is in the lists of ``add_vstate`` and is no key of ``Pokemon.vstatus``: ``drowsy`` (the list of what a
+substitute keeps off).  No move names it; the engine would raise on it before reading its list
+(``tests/test_rules_volatiles.py`` says so).  It is kept in ``NOT_KEYS`` so that the day it is cleaned up is a
+declared difference.
 """
 UNTIL_SWITCH = 10000
 BY_ROUND = 'round'             # counted down at the end of a round
@@ -190,8 +189,8 @@ VOLATILES = _table(
     Volatile('smackdown', ('Smack Down', 'Thousand Arrows'), turns=UNTIL_SWITCH,
              read_by=('lib/functions.py:imm_ground',)),
     Volatile('snatch', ('Snatch',)),                                                      # announced only; its row says one round
-    Volatile('spikyshield', ('Spiky Shield',), BY_ROUND, counted=True,
-             read_by=(SETTLE + 'spikes_contact',)),       # set like any other volatile status: pending 125
+    Volatile('spikyshield', ('Spiky Shield',), BY_ROUND, counted=True, protects=True,
+             read_by=(SETTLE + 'spikes_contact',)),
     Volatile('spotlight', ('Spotlight',)),                                                # announced only; its row says one round
     Volatile('stockpile', ('Stockpile',)),                                                # announced only
     Volatile('substitute', ('Substitute',), ITS_OWN, 'pool',
@@ -220,7 +219,7 @@ COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable
 # what ``finish_turn`` ends once the limits of the next turn are decided
 ENDED_AT_FINISH = ('roost',)
 # the names that are in the lists of ``add_vstate`` and are no key of ``Pokemon.vstatus`` (above)
-NOT_KEYS = ('drowsy', 'spikeshield')
+NOT_KEYS = ('drowsy',)
 # the functions that read the table instead of a list or a number of their own
 READ_BY_TABLE = ('main/pokemon.py:Pokemon.__init__', MON + 'add_vstate', END_TURN, MON + 'finish_turn', MON + 'reset')
 

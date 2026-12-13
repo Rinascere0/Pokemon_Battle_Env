@@ -150,8 +150,8 @@ class StatusTurns(unittest.TestCase):
 
 
     def test_contact_with_an_active_spiky_shield(self):
-        # Setting this marker normally has a known typo (pending issue 125). Test the
-        # contact path directly, as the engine did before moving the registered rule.
+        # Pending issue 125 fixed in R1: spikyshield now sets protect_move normally; keep
+        # this direct contact-path check as well.
         env, players, user, target, log, outlet = _world()
         target.protect_move = 'spikyshield'
         start_hp = user.HP

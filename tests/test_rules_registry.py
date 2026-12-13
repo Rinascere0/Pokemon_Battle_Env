@@ -378,7 +378,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'before_status': ['substitute', 'uproar'],
         'before_volatile_guard': ['substitute'],
         'before_volatile': ['attract', 'banefulbunker', 'confusion', 'disable', 'encore', 'endure', 'kingsshield',
-                            'nightmare', 'partiallytrapped', 'protect', 'substitute'],
+                            'nightmare', 'partiallytrapped', 'protect', 'spikyshield', 'substitute'],
         'before_move': ['confusion', 'flinch', 'taunt'],
         'protect_contact': ['banefulbunker', 'kingsshield', 'spikyshield'],
         'end_of_turn': ['nightmare', 'partiallytrapped'],
@@ -464,13 +464,13 @@ class TheStateOfTheBatch(unittest.TestCase):
 
     MOVE = {
         'move': [
-            'Aromatherapy', 'Belly Drum', 'Block', 'Conversion', 'Curse', 'Defog', "Forest's Curse",
-            'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Mean Look', 'Moonlight',
+            'Aromatherapy', 'Belly Drum', 'Block', 'Conversion', 'Conversion ex', 'Curse', 'Defog', "Forest's Curse",
+            'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Mean Look', 'Moonlight', 'Morning Sun',
             'Pain Split', 'Power Swap', 'Psych Up', 'Rest', 'Roar', 'Roost', 'Shore Up', 'Simple Beam',
             'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Strength Sap', 'Synthesis', 'Topsy-Turvy',
             'Trick', 'Trick-or-Treat', 'Whirlwind', 'Worry Seed',
         ],
-        'move_type': ['Weather Ball'],
+        'move_type': ['Natural Gift', 'Weather Ball'],
         'before_move_use': ['Burn Up'],
         'break_protect': ['Feint'],
         'before_move_gate': [
@@ -481,7 +481,10 @@ class TheStateOfTheBatch(unittest.TestCase):
         'on_miss': ['High Jump Kick', 'Jump Kick'],
         'hit_count': ['Water Shuriken'],
         'before_hits': ['Brick Break', 'Ice Ball', 'Psychic Fangs', 'Rollout'],
-        'on_hit': ['Anchor Shot', 'Knock Off', 'Scald', 'Spirit Shackle', 'Steam Eruption', 'Thousand Waves'],
+        'on_hit': [
+            'Anchor Shot', 'Hidden Power Fire', 'Knock Off', 'Scald', 'Spirit Shackle', 'Steam Eruption',
+            'Thousand Waves',
+        ],
         'after_hit_switch': ['Circle Throw', 'Dragon Tail', 'U-turn', 'Volt Switch'],
         'after_attack': [
             'Ice Ball', 'Outrage', 'Petal Dance', 'Rapid Spin', 'Rollout', 'Thrash',

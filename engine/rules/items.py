@@ -2,7 +2,6 @@
 
 Pure data tables with no imports: the eight item classifications previously defined in ``lib/const.py``
 (which re-exports them under their original names for backwards compatibility across AI, UI, tools and tests).
-Existing quirks are preserved verbatim (e.g. Coba Berry mapped to ``'Fighting'`` in ``ATTR_BERRIES``).
 """
 
 Z_CRYSTALS = {
@@ -62,7 +61,6 @@ STAT_BERRIES = {
     'Apicot Berry': 'spd',
 }
 
-# Keep the existing Coba Berry -> 'Fighting' entry verbatim (structural batch 5e).
 ATTR_BERRIES = {
     'Occa Berry': 'Fire',
     'Passho Berry': 'Water',
@@ -72,7 +70,7 @@ ATTR_BERRIES = {
     'Chople Berry': 'Fighting',
     'Kebia Berry': 'Poison',
     'Shuca Berry': 'Ground',
-    'Coba Berry': 'Fighting',
+    'Coba Berry': 'Flying',
     'Payapa Berry': 'Psychic',
     'Tanga Berry': 'Bug',
     'Charti Berry': 'Rock',

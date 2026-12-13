@@ -31,7 +31,7 @@ import threading
 
 from engine import queries
 from engine.observe import UNREVEALED
-from lib.functions import calc_stat_lv, pkm_to_key
+from lib.functions import calc_stat_lv, dex_key
 from data.pokedex import pokedex
 
 # the keys of ``Pokemon.stats``, in their order (``lib.functions.gen_stats``)
@@ -45,7 +45,7 @@ def _dex_facts(name):
     try:
         return _dex[name]
     except KeyError:
-        entry = pokedex[pkm_to_key(name)]
+        entry = pokedex[dex_key(name)]
         _dex[name] = (entry['weightkg'], 'evos' in entry)
         return _dex[name]
 

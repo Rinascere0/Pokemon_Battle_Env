@@ -148,7 +148,7 @@ WEATHER = _table(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
         'engine/rules/abilities.py:overcoat',
         'engine/rules/moves_status.py:shore_up', 'engine/rules/moves_settle.py:weather_ball')),
-    # read by: the stats (Slush Rush, Snow Clock: pending issue 60), Blizzard, Weather Ball, the end of the turn
+    # read by: the stats (Slush Rush, Snow Cloak), Blizzard, Weather Ball, the end of the turn
     # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
     FieldState('hail', 'Hail', turns=5, longer={'Icy Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:hail_in_the_stats', 'engine/rules/field_query.py:hail_in_the_accuracy',

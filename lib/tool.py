@@ -14,7 +14,7 @@ from data.moves import Moves
 from data.pokedex import pokedex
 from engine import queries
 from lib import views
-from lib.functions import move_to_key, pkm_to_key, allowed_move
+from lib.functions import dex_key, move_to_key, pkm_to_key, allowed_move
 from lib.const import *
 
 
@@ -25,7 +25,7 @@ def gen_setting_from_import(user):
     evs = {
         'hp': 0, 'atk': 0, 'def': 0, 'spa': 0, 'spd': 0, 'spe': 0
     }
-    sp = pokedex[pkm_to_key(user['name'])]['baseStats']
+    sp = pokedex[dex_key(user['name'])]['baseStats']
 
     return sp, ivs, evs
 
