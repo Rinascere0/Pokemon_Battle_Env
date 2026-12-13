@@ -128,8 +128,10 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
             read |= _read_of(_function(functions, name), THE_POKEMON)
         self.assertEqual(read - set(views.Seen.__slots__), set())
         # the list was read off the source: it holds what the queries ask of a Pokemon
+        # (poison and toxic left it with issue 21's fix: the queries read `status` again;
+        # the views keep their own derived slots for the old AIs' scoring)
         self.assertLessEqual({'Atk', 'Satk', 'Def', 'Sdef', 'Spe', 'Acc', 'Eva', 'stats', 'stat_lv', 'vstatus',
-                              'status', 'round_dmg', 'weight', 'base_weight', 'current_ability', 'poison', 'toxic',
+                              'status', 'round_dmg', 'weight', 'base_weight', 'current_ability',
                               'off_field', 'to_switch', 'used_move', 'lock_round', 'metronome', 'multi_count'}, read)
 
     def test_the_field_has_what_the_queries_ask_of_it(self):

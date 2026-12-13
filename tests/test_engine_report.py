@@ -535,7 +535,9 @@ class WrittenOnce(unittest.TestCase):
         self.assertEqual(direct, {})
         # Shared ability handlers now announce several rules from one call site. The scripted
         # ability tests separately compare event subjects, values and order with old-engine recordings.
-        self.assertGreaterEqual(doors, 216)
+        # 216 -> 215: the two end-of-turn nightmare emits of engine/mon.py moved into one handler
+        # (issue 1), which speaks once through the same door.
+        self.assertGreaterEqual(doors, 215)
 
     def test_what_tells_of_a_pokemon_gives_the_seats(self):
         """A Pokemon is told of by its seat, which it does not hold: every ``emit`` of the engine that tells of

@@ -12,8 +12,7 @@
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
-| 1 | Nightmare 一用就崩 | 崩溃 | 无 |
-| 3 | 极巨化形态体重为 0，Heavy Slam 除零 | 崩溃 | 无（没有极巨化目标） |
+| 3 | 极巨化形态的图鉴体重是 0（除零已由阶段 5 规则修复 R0 加护栏挡住，体重本身待 R7 补官方数值） | 规则错误 | 无（没有极巨化目标） |
 | 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
 | 6 | Yawn 完全无效 | 规则错误 | 无 |
 | 7 | 睡着的宝可梦不能用 Snore | 规则错误 | 无 |
@@ -25,13 +24,7 @@
 | 13 | Uproar 每回合都扣 PP | 规则错误 | 无 |
 | 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
-| 19 | Moody 的宝可梦在场过一个回合就崩 | 崩溃 | 无 |
-| 20 | Download 的宝可梦一入场就崩 | 崩溃 | 无 |
-| 21 | Toxic Boost 的宝可梦用物理招就崩 | 崩溃 | 无 |
-| 22 | Normalize 的宝可梦用任何招式都崩 | 崩溃 | 无 |
-| 23 | Harvest 的宝可梦吃过树果后回合结束就崩 | 崩溃 | 无 |
 | 24 | Future Sight / Doom Desire 当回合就打中，两回合后不再结算（一用就崩的部分已修，见 #17） | 规则错误 | 无 |
-| 26 | 幻术的宝可梦受间接伤害时崩 | 崩溃 | 无 |
 | 28 | Encore 结束后仍被锁在原来那一招 | 规则错误 | 1 套 |
 | 29 | Destiny Bond 用过之后一直有效 | 规则错误 | 无 |
 | 30 | Lock-On / Mind Reader 没有效果 | 规则错误 | 无 |
@@ -157,7 +150,6 @@
 | 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
 | 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
-| 174 | 带替身的宝可梦的加速（Speed Boost）一发动，回合末就崩 | 崩溃 | 无（带 Speed Boost 的 22 套里，同一只带替身的没有） |
 | 175 | Air Balloon 从不起作用：不接地，也不会被打爆 | 规则错误 | 3 套 |
 | 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
 | 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
@@ -188,61 +180,7 @@
 
 ## 一、会崩溃的（对局直接中断）
 
-### 1. Nightmare 一用就崩
-
-- 症状：对睡着的对手使用 Nightmare 就抛 `TypeError: string indices must be integers`，对局中断。
-- 位置：`engine/mon.py`，`add_vstate` 的 nightmare 分支。`if pkm.status['slp'] > 0:` 把状态码当字典用。
-- 规则：Nightmare 只对睡着的宝可梦有效。睡着期间每回合结束损失 1/4 最大 HP，醒来即结束。
-- 影响：51 套预置队伍里没有带它的，自定义队伍会踩到。
-- 连带：这一处修好后还有第二个问题。醒着的宝可梦身上若带着噩梦，回合结束照样扣 1/4 HP。这一条是给醒着的 Snorlax 直接设上噩梦验证的。
-- 验证：Gengar 对睡着的 Snorlax 用 Nightmare。
-
-### 3. 极巨化形态体重为 0，Heavy Slam 除零
-
-- 症状：对 `*-Gmax` 形态用 Heavy Slam 或 Heat Crash，抛 `ZeroDivisionError: division by zero`。
-- 位置：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0；`engine/queries.py` 的 `power` 里是 `user.weight / target.weight`。
-- 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析。从图鉴里随机抽形态的工具和测试会踩到。
-- 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam。
-
-### 19. Moody 的宝可梦在场过一个回合就崩
-
-- 症状：带 Moody 的宝可梦在场过一个回合，回合结束时抛 `TypeError: sample() missing 1 required positional argument: 'k'`，对局中断。
-- 位置：`engine/mon.py`，`end_turn` 的 Moody 分支，`random.sample([...])` 少传了抽几个。
-- 规则：回合结束时随机把一项能力升 2 级，再随机把另一项降 1 级。
-- 影响：预置队伍里没有。
-- 验证：Mew 带 Moody 用一次 Tackle，回合结束即崩。
-
-### 20. Download 的宝可梦一入场就崩
-
-- 症状：首发带 Download，开局就抛 `AttributeError: 'Pokemon' object has no attribute 'SpD'`。
-- 位置：`main/utils.py`，`Utils.switch_on` 的 Download 分支，`target.Def > target.SpD`；属性名是 `Sdef`。
-- 规则：入场时比较对方的防御和特防，防御高就把自己的特攻升 1 级，否则升攻击（相同也升攻击）。
-- 影响：预置队伍里没有。Porygon2、Porygon-Z 常带这个特性。
-- 验证：Mew 带 Download 作为首发。
-
-### 21. Toxic Boost 的宝可梦用物理招就崩
-
-- 症状：抛 `AttributeError: 'Pokemon' object has no attribute 'poison'`。
-- 位置：`engine/queries.py`，`damage` 的 Toxic Boost 分支，`user.poison or user.toxic`。宝可梦身上没有这两个属性，应该看 `status`。
-- 规则：中毒或剧毒时，物理招式威力 ×1.5。
-- 影响：预置队伍里没有。
-- 验证：Mew 带 Toxic Boost 用 Tackle。
-
-### 22. Normalize 的宝可梦用任何招式都崩
-
-- 症状：抛 `TypeError: can't multiply sequence by non-int of type 'float'`。
-- 位置：`main/utils.py`，`Utils.resolve_move` 的 Normalize 分支写成了 `sk_type *= 1.2`，本意是给威力乘 1.2。
-- 规则：自己的招式全部变成一般属性，威力 ×1.2。
-- 影响：预置队伍里没有。
-- 验证：Mew 带 Normalize 用 Tackle。
-
-### 23. Harvest 的宝可梦吃过树果后回合结束就崩
-
-- 症状：抛 `TypeError: argument of type 'method' is not iterable`。
-- 位置：`engine/mon.py`，`end_turn` 的 Harvest 分支，`'Berry' in pkm.use_item`。`use_item` 是 `engine/mon.py` 的函数，应该看 `used_item`。
-- 规则：回合结束时有 50% 概率拿回本局用掉的树果，大晴天下是 100%。
-- 影响：预置队伍里没有。
-- 验证：Mew 带 Harvest 和 Sitrus Berry，被打到半血以下、吃过树果之后的那个回合结束。
+> 阶段 5 规则修复 R0（2026-12-13，PR #127）已关闭本节全部 9 条崩溃条目（原 #1、#19–#23、#26、#174 已移入 [`CHANGELOG.md`](CHANGELOG.md)，原 #3 除零已止住并移至下方“二、规则错误”等待 R7 补齐官方体重）。本节仅余 #24（一用就崩的部分已在 #17 修掉，余下两回合后结算归 R6）。
 
 ### 24. Future Sight / Doom Desire 当回合就打中，两回合后不再结算
 
@@ -253,42 +191,14 @@
 - 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
 - 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
 
-### 26. 幻术的宝可梦受间接伤害时崩
-
-- 症状：带 Illusion 的宝可梦在回合结束吃中毒、灼伤、天气这类间接伤害时抛 `TypeError: can only concatenate str (not "NoneType") to str`，对局中断。由对方造成的间接伤害（反伤、凸凸头盔）不崩，但会解除幻术。
-- 位置：`engine/mon.py`，`damage` 的 Illusion 分支。它不看有没有攻击者，就把 `actor=user` 交给日志，而间接伤害的 `user` 是 `None`。
-- 规则：幻术只在被招式直接造成伤害时解除；中毒、灼伤、天气、反伤这类间接伤害不解除。
-- 影响：预置队伍里没有。Zoroark 一中毒或一碰上沙暴，对局就卡死。
-- 验证：Snorlax 带 Illusion，被下了毒，回合结束即崩。
-
-### 174. 带替身的宝可梦的加速（Speed Boost）一发动，回合末就崩
-
-- 症状：带 Speed Boost 的宝可梦身上有替身时，回合末轮到加速发动就抛 `AttributeError: 'str' object has no attribute 'pid'`。引擎里的异常没有人接，对局当场结束（会话按引擎崩溃收尾、窗口被告知对局结束：这一句是读代码，没有在窗口里试）。替身在一天，每个回合末都这样。
-- 位置：`engine/mon.py:747–748` 的 `end_turn` 调的是 `boost(log, pkm, env, players, 'spe', 1, 'Speed Boost')`，把特性的名字当成“造成升降的那一只宝可梦”（参数 `src`）传了进去；`boost`（`engine/mon.py:427–430`）见宝可梦身上有替身、`src` 又不是 None，就发 `+substitute_block`、把 `src` 当作 `target`；`engine/events.py:106–107` 的 `spoken_of` 把它当座位去读 `.pid`。
-- 规则：加速在自己的回合末照常发动；替身挡的是对方造成的，自己造成的上升不受影响（对照过 Pokémon Showdown 的实现：Speed Boost 是 `this.boost({ spe: 1 })`）。
-- 影响：自己会用替身、又带 Speed Boost 的宝可梦（Ninjask 常这样配）。预置队伍里带 Speed Boost 的 22 套，同一只宝可梦同时带替身的没有，所以预置队伍之间打不到；自己组队会踩到。
-- 连带：没有。
-- 建议：调用处不要把名字传给 `src`（它要的是一只宝可梦）：传 None 或者传它自己；`boost` 里替身那一条同时改成 `src is not pkm` 才成立。替身到底挡哪些由别人造成的升降，迁特性的时候对着 Showdown 再核一遍。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出 `1`，随后第二条 `_turn` 之后栈的最后一行是 `AttributeError: 'str' object has no attribute 'pid'`：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  g = _battle(_mon('Ninjask', None, 'Speed Boost', ['Substitute', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Splash', 'Splash')      # the round goes on; Speed Boost raised Spe
-  print(me.stat_lv['spe'])
-  with _Pinned(): _turn(g, 'Substitute', 'Splash')  # raises at the end of this round
-  ```
-
-  ```
-  1
-  ```
-
-  `1` 是没有替身时加速发动后的速度等级；第二条 `_turn` 之后栈的最后一行是 `AttributeError: 'str' object has no attribute 'pid'`，最后一帧在 `engine/events.py` 的 `spoken_of`。
-- 级别：P2（崩溃，但预置队伍碰不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 ## 二、规则错误
+
+### 3. 极巨化形态的图鉴体重是 0（除零已挡住，体重待 R7 补官方数值）
+
+- 症状：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0。阶段 5 规则修复 R0（2026-12-13，PR #127）之后，Heavy Slam / Heat Crash 对体重为 0 的目标不再抛 `ZeroDivisionError`，改按“与攻击方同重”的最低档威力 40 结算（声明差异）；但图鉴体重本身仍为 0，威力档位不对。
+- 位置：`data/pokedex.py` 的 `*-Gmax` 形态行；除零护栏在 `engine/rules/moves_query.py` 的 `weight_ratio_power`。官方体重待 R7 从数据补齐。
+- 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析；从图鉴里随机抽形态的工具和测试会落入威力 40 档。
+- 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam，回合正常打完、威力按 40 结算（`tests/test_rules_fixes_r0.py` 的 `ZeroTargetWeightDoesNotDivideByZero`）。
 
 ### 5. Rest 带着异常也回满血
 

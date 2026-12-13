@@ -178,8 +178,9 @@ VOLATILES = _table(
     Volatile('minimize', ('Minimize',)),                                                  # announced only
     Volatile('miracleeye', ('Miracle Eye',)),                                             # announced only
     Volatile('nightmare', ('Nightmare',), turns=UNTIL_SWITCH, kept_off_by_substitute=True, needs='it is asleep',
-             read_by=(SETTLE + 'apply_nightmare', END_TURN, 'engine/rules/moves_settle.py:uproar_after_attack',
-                      SETTLE + 'before_sleep_move')),   # crashes (pending 1)
+             read_by=(SETTLE + 'apply_nightmare', SETTLE + 'nightmare_at_end_of_turn', END_TURN,
+                      'engine/rules/moves_settle.py:uproar_after_attack',
+                      SETTLE + 'before_sleep_move')),   # set on a sleeping bearer only; awake it ends (issue 1)
     Volatile('noretreat', ('No Retreat',)),                                               # announced only
     Volatile('obstruct', ('Obstruct',)),                                                  # announced only; its row says one round
     Volatile('octolock', ('Octolock',)),                                                  # announced only

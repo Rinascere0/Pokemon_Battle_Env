@@ -8,6 +8,25 @@
 
 ## 2026-12-13
 
+### #127 — Fix the nine crashes of pending issues 1, 3, 19–23, 26, 174 (stage 5 rule fixes, group R0)
+
+**架构重构阶段 5 规则修复第一组 R0（九条崩溃）：** 修复待修清单中全部 9 条导致对局中断的引擎崩溃（原 #1、#19、#20、#21、#22、#23、#26、#174 移出待修清单；原 #3 止住除零，图鉴中 `*-Gmax` 体重本身保留待 R7 补齐官方数值）。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（10/10 全见）。
+
+- **修复内容（附原编号、症状与修复后行为）：**
+  - **原 #1（Nightmare）：** 修复前 `engine/rules/status_settle.py:apply_nightmare` 把状态字符串当字典下标读（`pkm.status['slp']`）直接抛 `TypeError`，且 `engine/mon.py:end_turn` 对醒着的宝可梦也扣 1/4 HP、睡着时再重复扣 1/8 HP。修复后改为按状态码比较 `pkm.status == 'slp'`，并把回合末噩梦结算登记进 `engine/rules/status_settle.py:nightmare_at_end_of_turn`（登记处理函数总数 496 → 497）：睡着时回合末扣 1/4 最大 HP，醒着时自动清除噩梦且不扣血；同步更新 `statuses.py`/`volatiles.py` `read_by`。
+  - **原 #3（Heavy Slam / Heat Crash 除零，R0 一半）：** 修复前对图鉴体重为 0 的 `*-Gmax` 形态抛 `ZeroDivisionError`。修复后 `engine/rules/moves_query.py:weight_ratio_power` 在 `target.weight <= 0` 时按与攻击方同重（比值 `1.0`，最低威力档 40）结算；图鉴体重本身留待 R7。
+  - **原 #19（Moody）：** 修复前 `engine/mon.py:end_turn` 传给 `moody` 的采样回调调用 `env.rng.sample(values)` 少传 `k` 抛 `TypeError`。修复后传 `k=2` 抽取两项不同能力（一项 +2、另一项 −1）。
+  - **原 #20（Download）：** 修复前 `engine/rules/ability_entry.py:download` 读不存在的 `target.SpD` 抛 `AttributeError`。修复后改读缓存属性 `target.Sdef`（防御高于特防升特攻，否则升攻击）。
+  - **原 #21（Toxic Boost）：** 修复前 `engine/rules/ability_query.py:toxic_boost` 读不存在的 `user.poison or user.toxic` 抛 `AttributeError`。修复后改为 `user.status in ('psn', 'tox')`，同步更新 `statuses.py` `read_by` 与 `tests/test_views.py` `Seen` 槽位检查。
+  - **原 #22（Normalize）：** 修复前 `engine/rules/ability_move.py:normalize` 写 `move_type *= 1.2` 对字符串乘浮点抛 `TypeError`。修复后返回 `('Normal', power * 1.2)`。
+  - **原 #23（Harvest）：** 修复前 `engine/rules/abilities.py:harvest` 检查 `'Berry' in pkm.use_item`（方法/不存在属性）抛异常。修复后改为 `'Berry' in pkm.used_item`，吃过树果回合末按规则回收（大晴天 100%，否则 50%）。
+  - **原 #26（Illusion）：** 修复前 `engine/rules/abilities.py:break_illusion` 不区分直接/间接伤害，中毒、天气、反伤、凸凸头盔等 `user is None` 的间接伤害也会解除幻术。修复后仅在 `user is not None`（招式直接伤害）时解除幻术。
+  - **原 #174（Speed Boost + 替身）：** 修复前 `engine/rules/abilities.py:speed_boost` 把特性名 `'Speed Boost'` 当作造成升降的宝可梦传给 `boost(..., src='Speed Boost')`，带替身时替身拦截分支把字符串当作座位发事件导致 `AttributeError`。修复后不再传 `src`（默认 `None` 表示自身发动），带替身回合末照常提速。
+- **回归测试与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_r0.py`（14 条场景测试，全部先在旧代码失败、修复后通过；10/10 逐项撤掉变异全见）。
+  - 按方案第 4 节第 5 条更新钉着旧崩溃的用例与夹具：`tests/test_rl_env.py`（`FailureReports` 改用注入异常测试崩溃上报路径）、`tests/test_rules_volatiles.py`（`NightmareToday`）、`tests/test_engine_queries.py`、`tests/test_engine_report.py`（`doors >= 215`）、`tests/test_rules_registry.py`（497 个处理函数）及 5 份能力特征测试夹具（148 个场景中仅 9 个声明修复场景变化，其余 139 个逐字节未变）。
+- **验证：** 全套单元测试 `1,949/1,949 OK`（0 失败、0 错误、0 跳过，937.9s，含 562 局规则语料）；31 份历史基线（阶段 4 的 30 份引擎/策略 AI/界面/联机记录 + 规则语料）全部 `0 differ`（837s）；5 项冒烟全过（44s，0 非法动作、0 AI 内部错误）；变基至最新 `master` `831ac10`（含 #124、#125，零文件重叠）后重跑 16 个规则与引擎受影响测试模块 `207/207 OK`（59.7s，含更新后的 562 局规则语料）。通知训练线：九条变更均为原先崩溃/预置队伍未携带的路径，预置队伍对局与 31 份历史基线均无行为变化。
+
 ### #125 — Live per-cue battle UI updates, Poké Ball sendout/withdraw animation, and Struggle button
 
 - **形态 / 血量 / 濒死即时刷新（双端同步）：**

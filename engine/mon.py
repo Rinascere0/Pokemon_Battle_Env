@@ -509,8 +509,7 @@ def end_turn(log, pkm, env, players, target):
         hooks.ask(hooks.ITEM_HOOKS, 'after_terrain_end_of_turn', pkm.item, log, pkm, env, players, heal, damage)
 
     if pkm.vstatus['nightmare']:
-        emit(log, actor=pkm, event='+nightmare', players=players)
-        damage(log, pkm, env, players, perc=1 / 4)
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'nightmare', log, pkm, env, players, damage)
 
     if pkm.status == 'tox' and pkm.alive:
         pkm.status_turn += 1
@@ -526,10 +525,6 @@ def end_turn(log, pkm, env, players, target):
     if pkm.status == 'brn':
         emit(log, actor=pkm, event='+brn', players=players)
         damage(log, pkm, env, players, val=0, perc=1 / 16, attr='Fire')
-
-    if pkm.status == 'slp' and pkm.vstatus['nightmare'] and pkm.alive:
-        emit(log, actor=pkm, event='+nightmare', players=players)
-        damage(log, pkm, env, players, 0, 1 / 8)
 
     if env.weather:
         weather_ability = hooks.ABILITY_HOOKS['weather_at_end_of_turn'].get(pkm.ability)
@@ -555,7 +550,7 @@ def end_turn(log, pkm, env, players, target):
     if pkm.alive:
         boost_at_end = hooks.ABILITY_HOOKS['boost_at_end_of_turn'].get(pkm.ability)
         if boost_at_end is not None:
-            boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values))
+            boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values, 2))
 
     if pkm.item and pkm.alive:
         hooks.ask(hooks.ITEM_HOOKS, 'end_of_turn', pkm.item, log, pkm, env, players, add_status)

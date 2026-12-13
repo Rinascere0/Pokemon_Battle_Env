@@ -40,9 +40,19 @@ def apply_attract(pkm, user, row, **_):
 
 @volatile('before_volatile', 'nightmare')
 def apply_nightmare(pkm, row, **_):
-    if pkm.status['slp'] > 0:  # Pending issue 1: the engine currently raises here.
+    if pkm.status == 'slp':  # pending issue 1 fixed: the status code compared by name
         return row.turns, ''
     return False
+
+
+@volatile('end_of_turn', 'nightmare')
+def nightmare_at_end_of_turn(log, pkm, env, players, damage):
+    # pending issue 1 fixed: a quarter of max HP while the bearer sleeps; awake, it ends
+    if pkm.status == 'slp' and pkm.alive:
+        emit(log, actor=pkm, event='+nightmare', players=players)
+        damage(log, pkm, env, players, perc=1 / 4)
+        return
+    pkm.vstatus['nightmare'] = 0
 
 
 @volatile('before_volatile', 'banefulbunker')

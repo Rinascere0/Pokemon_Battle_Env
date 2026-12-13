@@ -20,8 +20,8 @@ written by ``tools/probe_volatiles_5c.py`` of the round between the two marks (c
 nothing else writes in that block.  What it says is what the engine does today, right or wrong: a Pokemon behind a
 substitute is kept off nine volatile statuses, Spiky Shield is set like any other volatile status (pending issue
 125), Oblivious is told and Attract and Taunt are set all the same (pending issue 59), an Electric type is
-paralysed and an Ice type frozen (pending issue 62).  Nightmare is not among the scenarios: it crashes the game
-today (pending issue 1), which ``NightmareToday`` says.
+paralysed and an Ice type frozen (pending issue 62).  Nightmare was not among the scenarios: it used to crash the
+game (pending issue 1, fixed 2026-12-13 in the R0 batch); ``NightmareToday`` now says what it does.
 """
 import contextlib
 import io
@@ -1001,17 +1001,18 @@ class WhatTheEngineMakesOfThem(unittest.TestCase):
 
 
 class NightmareToday(unittest.TestCase):
-    """Nightmare crashes the game today (pending issue 1): ``add_vstate`` asks ``pkm.status['slp']`` of a string or
-    of None.  Said here so that the day it is fixed is a declared difference."""
+    """Nightmare used to crash the game (pending issue 1: ``pkm.status['slp']`` of a string or of None).
+    Fixed 2026-12-13 (declared difference): it is now set only on a sleeping bearer, refused on an
+    awake one, and its end-of-turn rule lives in ``engine/rules/status_settle.py``."""
 
     @quiet
-    def test_it_crashes_whether_the_pokemon_sleeps_or_not(self):
+    def test_it_applies_to_a_sleeper_and_is_refused_on_an_awake_one(self):
         for sleeping in (False, True):
             env, players, pkm, foe, log, outlet = _world()
             if sleeping:
                 pkm.status, pkm.status_turn = 'slp', 2
-            with self.assertRaises(TypeError):
-                mon.add_vstate(log, pkm, env, players, 'nightmare', None, foe)
+            self.assertEqual(mon.add_vstate(log, pkm, env, players, 'nightmare', None, foe), sleeping)
+            self.assertEqual(bool(pkm.vstatus['nightmare']), sleeping)
 
 
 class NamesThatAreNoKeyToday(unittest.TestCase):
