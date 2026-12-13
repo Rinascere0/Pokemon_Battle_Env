@@ -1083,23 +1083,19 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
     @quiet
     def test_with_what_transform_and_baton_pass_hand_over(self):
         """Ditto with Imposter transposes as it comes in: the types and the moves with their PP are the foe's, one
-        object on the two, and what they were is kept in ``base_info``; they are one object in the copy too.  Baton
-        Pass hands the stat levels over, but no move of the table reaches that line (the engine compares the name
-        with a misspelt one: ``docs/PENDING_ISSUES.md``, 41): the hand-over is made here by hand, as the engine
-        makes it."""
+        object on the two, and what they were is kept in ``base_info``; they are one object in the copy too.
+        (Baton Pass was fixed in issue 41 to copy ``stat_lv`` instead of sharing the dict, so ``stat_lv`` is in
+        ``MON_OWN`` rather than ``MON_ONCE``.)"""
         flow = _battle(DITTO, SEER).flow
         _submit(flow, Plan({}))
-        ditto, foe, bench = flow.players[0].get_pivot(), flow.players[1].get_pivot(), flow.players[1].pkms[1]
+        ditto, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
         self.assertTrue(ditto.transform)
-        bench.stat_lv = foe.stat_lv
         other = self._same(flow, 'Ditto transposed')
-        mine, theirs, second = other.players[0].get_pivot(), other.players[1].get_pivot(), other.players[1].pkms[1]
+        mine, theirs = other.players[0].get_pivot(), other.players[1].get_pivot()
         for name in ('attr', 'moves', 'move_infos', 'pp', 'maxpp'):
             self.assertIs(getattr(ditto, name), getattr(foe, name))
             self.assertIs(getattr(mine, name), getattr(theirs, name))
             self.assertIsNot(getattr(mine, name), getattr(foe, name))
-        self.assertIs(theirs.stat_lv, second.stat_lv)
-        self.assertIsNot(theirs.stat_lv, foe.stat_lv)
         _submit(flow, Plan({0: ['switch'], 1: ['Slack Off']}))           # Ditto gives way: its own moves are back
         ditto = flow.players[0].pkms[0]
         self.assertFalse(ditto.transform)

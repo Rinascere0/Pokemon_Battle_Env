@@ -161,17 +161,17 @@ class MoveFrame(_Frame):
 class PursuitTail(_Frame):
     """U-turn and the like: the foe's Pursuit (a move of its own) stopped for a switch.  Once it
     is over the user gives way, as it would have right away."""
-    __slots__ = ('user', 'target', 'after')
+    __slots__ = ('user', 'target', 'after', 'baton')
 
-    def __init__(self, user, target, after):
-        self.user, self.target, self.after = user, target, after
+    def __init__(self, user, target, after, baton=False):
+        self.user, self.target, self.after, self.baton = user, target, after, baton
 
     def go(self, utils):
         if self.user.alive:
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
             self.target.ability = self.target.current_ability
-            return UsersOwn(self.user.pid, self.after)
+            return (BatonPass if self.baton else UsersOwn)(self.user.pid, self.after)
         return None
 
 
@@ -222,9 +222,14 @@ class Switch(object):
 
 
 class UsersOwn(Switch):
-    """The switch a move makes its user make (U-turn, Volt Switch).  It is not made when another
-    seat gives way to Emergency Exit over that move: by the rules the user stays then, and only
-    what followed the switch goes on (``TurnFlow._exits_first``)."""
+    """The switch a move makes its user make (U-turn, Volt Switch, Parting Shot, Baton Pass).  It is
+    not made when another seat gives way to Emergency Exit over that move: by the rules the user stays
+    then, and only what followed the switch goes on (``TurnFlow._exits_first``)."""
+
+
+class BatonPass(UsersOwn):
+    """Baton Pass: like ``UsersOwn``, and when the switch is made the outgoing Pokemon's stat stages
+    and copyable volatile statuses are transferred to the replacement (``engine.mon.switch(..., boton=True)``)."""
 
 
 class Then(_Frame):
@@ -378,12 +383,13 @@ MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item',
              'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
              'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
-MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future')
+MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future', 'stat_lv')
 # Containers that may be one object on two Pokemon, or on a Pokemon and in what it keeps of itself: Transform
 # hands over the types (``attr``) and the moves with their PP (``moves``, ``move_infos``, ``pp``, ``maxpp``) and
-# keeps what they were, with its stats, in ``base_info``; Baton Pass hands over the stat levels.  Copied once,
-# through the memo: what is one object in the battle is one object in the copy.
-MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats', 'stat_lv')
+# keeps what they were, with its stats, in ``base_info``.  Copied once, through the memo: what is one object in
+# the battle is one object in the copy.  (Baton Pass copies ``stat_lv`` instead of sharing it, so ``stat_lv`` is
+# in ``MON_OWN``.)
+MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats')
 # The dex's: shared with the battle, as the move table's dicts in ``move_infos`` are.
 MON_TABLE = ('sp', 'base_attr')
 # Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
@@ -751,7 +757,8 @@ class TurnFlow(object):
             self._replace(pairs)
         else:
             player, action = pairs[0]
-            self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None], check=False)
+            self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None],
+                                    check=False, baton=isinstance(self._switch, BatonPass))
             self._proceed()
 
     def served(self):

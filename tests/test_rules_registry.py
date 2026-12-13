@@ -466,7 +466,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'move': [
             'Aromatherapy', 'Belly Drum', 'Block', 'Conversion', 'Conversion ex', 'Curse', 'Defog', "Forest's Curse",
             'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Mean Look', 'Moonlight', 'Morning Sun',
-            'Pain Split', 'Power Swap', 'Psych Up', 'Rest', 'Roar', 'Roost', 'Shore Up', 'Simple Beam',
+            'Pain Split', 'Parting Shot', 'Power Swap', 'Psych Up', 'Rest', 'Roar', 'Roost', 'Shore Up', 'Simple Beam',
             'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Strength Sap', 'Synthesis', 'Topsy-Turvy',
             'Trick', 'Trick-or-Treat', 'Whirlwind', 'Worry Seed',
         ],
@@ -474,8 +474,8 @@ class TheStateOfTheBatch(unittest.TestCase):
         'before_move_use': ['Burn Up'],
         'break_protect': ['Feint'],
         'before_move_gate': [
-            'Celebrate', 'Fake Out', 'First Impression', 'Happy Hour', 'Natural Gift',
-            'Sleep Talk', 'Splash', 'Sucker Punch', 'Transform',
+            'Baton Pass', 'Celebrate', 'Fake Out', 'First Impression', 'Happy Hour', 'Healing Wish', 'Lunar Dance',
+            'Natural Gift', 'Sleep Talk', 'Splash', 'Sucker Punch', 'Transform',
         ],
         'before_hit_effect': ['Mind Blown'],
         'on_miss': ['High Jump Kick', 'Jump Kick'],
@@ -485,7 +485,7 @@ class TheStateOfTheBatch(unittest.TestCase):
             'Anchor Shot', 'Hidden Power Fire', 'Knock Off', 'Scald', 'Spirit Shackle', 'Steam Eruption',
             'Thousand Waves',
         ],
-        'after_hit_switch': ['Circle Throw', 'Dragon Tail', 'U-turn', 'Volt Switch'],
+        'after_hit_switch': ['Baton Pass', 'Circle Throw', 'Dragon Tail', 'U-turn', 'Volt Switch'],
         'after_attack': [
             'Ice Ball', 'Outrage', 'Petal Dance', 'Rapid Spin', 'Rollout', 'Thrash',
             'Triple Axel', 'Triple Kick', 'Uproar',

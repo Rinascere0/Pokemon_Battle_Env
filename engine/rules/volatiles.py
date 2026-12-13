@@ -167,7 +167,7 @@ VOLATILES = _table(
     Volatile('kingsshield', ("King's Shield",), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'shield_contact',)),
     Volatile('laserfocus', ('Laser Focus',)),                                             # announced only; its row says two rounds
-    Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(END_TURN, MON + 'switch')),
+    Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(END_TURN,)),
     Volatile('lockedmove', ()),                                                           # announced only: the lock keeps its own
     Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=(RESOLVE_MOVE,)),
     Volatile('lockon', (), BY_ROUND, counted=True, kept_off_by_substitute=True, read_by=(QUERIES + 'always_hits',)),
@@ -194,7 +194,7 @@ VOLATILES = _table(
     Volatile('spotlight', ('Spotlight',)),                                                # announced only; its row says one round
     Volatile('stockpile', ('Stockpile',)),                                                # announced only
     Volatile('substitute', ('Substitute',), ITS_OWN, 'pool',
-             read_by=(SETTLE + 'substitute_blocks_status', SETTLE + 'substitute_blocks_volatile', MON + 'boost', MON + 'damage', MON + 'switch',
+             read_by=(SETTLE + 'substitute_blocks_status', SETTLE + 'substitute_blocks_volatile', MON + 'boost', MON + 'damage',
                       'engine/rules/moves_query.py:knock_off_power')),
     Volatile('tarshot', ('Tar Shot',)),                                                   # announced only
     Volatile('taunt', ('Taunt',), BY_ROUND, counted=True, end_told='-taunt', taken_off_by_herb=True,
@@ -218,10 +218,17 @@ COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable
            'endure')
 # what ``finish_turn`` ends once the limits of the next turn are decided
 ENDED_AT_FINISH = ('roost',)
+# volatile statuses transferred by Baton Pass (Gen 7 copyvolatile)
+BATON_PASS = (
+    'aquaring', 'cantescape', 'confusion', 'curse', 'embargo', 'focusenergy',
+    'gastroacid', 'healblock', 'ingrain', 'leechseed', 'lockon', 'magnetrise',
+    'powertrick', 'substitute', 'telekinesis',
+)
 # the names that are in the lists of ``add_vstate`` and are no key of ``Pokemon.vstatus`` (above)
 NOT_KEYS = ('drowsy',)
 # the functions that read the table instead of a list or a number of their own
-READ_BY_TABLE = ('main/pokemon.py:Pokemon.__init__', MON + 'add_vstate', END_TURN, MON + 'finish_turn', MON + 'reset')
+READ_BY_TABLE = ('main/pokemon.py:Pokemon.__init__', MON + 'add_vstate', END_TURN, MON + 'finish_turn', MON + 'reset',
+                 MON + 'switch')
 
 
 def kept_off_by_a_substitute():

@@ -243,3 +243,16 @@ def gastro_acid(log, target, env, players, set_ability, **given):
 def trap_target(log, target, env, players, add_vstate, **given):
     add_vstate(log, target, env, players, 'cantescape')
     return True
+
+
+@move('partingshot')
+def parting_shot(log, user, target, env, players, boost, **given):
+    before_atk, before_spa = target.stat_lv['atk'], target.stat_lv['spa']
+    before_item = target.item
+    boost(log, target, env, players, 'atk', -1, src=user, bypass_sub=True)
+    boost(log, target, env, players, 'spa', -1, src=user, bypass_sub=True)
+    if (target.stat_lv['atk'] == before_atk and target.stat_lv['spa'] == before_spa
+            and target.item == before_item):
+        emit(log, event='fail')
+        return True
+    return ('pivot', user.pid)

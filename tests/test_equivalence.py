@@ -273,13 +273,13 @@ def without_withdraw():
     """``Player.switch`` as it is, without the line that logs the withdraw: an event the engine no longer logs."""
     from main.player import Player
 
-    def switch(self, env, pivot, foe=None, withdraw=False):
+    def switch(self, env, pivot, foe=None, withdraw=False, baton=False):
         from engine.mon import switch
         self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe, boton=baton)
         else:
-            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe, boton=baton)
         self.pivot = pivot
 
     return patched(Player, 'switch', switch)

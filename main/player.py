@@ -153,14 +153,14 @@ class Player(ABC):
         else:
             self.game.force_end()
 
-    def switch(self, env, pivot, foe=None, withdraw=False):
+    def switch(self, env, pivot, foe=None, withdraw=False, baton=False):
         if withdraw:
             emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
         emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe, boton=baton)
         else:
-            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe, boton=baton)
         self.pivot = pivot
 
     # Change tid into your own team name!

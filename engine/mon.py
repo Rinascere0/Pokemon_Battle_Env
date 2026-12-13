@@ -176,6 +176,19 @@ def faint(log, pkm, env, players):
     emit(log, actor=pkm, event='faint', players=players)
 
 
+def sacrifice(log, pkm, env, players):
+    """Unconditional self-KO (Healing Wish, Lunar Dance): ignores Magic Guard, Focus Sash and Endure."""
+    if not pkm.alive:
+        return
+    emit(log, actor=pkm, event='lost', val=round(pkm.HP / pkm.maxHP * 100, 1), players=players)
+    pkm.HP = 0
+    faint(log, pkm, env, players)
+    foe_pivot = players[1 - pkm.pid].get_pivot()
+    if foe_pivot and foe_pivot.alive:
+        hooks.ask(hooks.ABILITY_HOOKS, 'after_opponent_faints', foe_pivot.ability,
+                  log, foe_pivot, env, players, boost)
+
+
 def cure_status(log, pkm, env, players, status=None):
     if pkm.status and (not status or pkm.status == status):
         emit(log, actor=pkm, event='-status', val=pkm.status, players=players)
@@ -336,11 +349,11 @@ Inputs:
     src: the pkm  the boost
 '''
 
-def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None):
+def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, bypass_sub=False):
     if not pkm.alive:
         return
 
-    if pkm.vstatus['substitute'] and src is not None:
+    if pkm.vstatus['substitute'] and src is not None and not bypass_sub:
         emit(log, actor=pkm, event='+substitute_block', target=src, val=stat, players=players)
         return
 
@@ -658,9 +671,9 @@ def reset(log, pkm, env, players):
 def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
     if old_pivot:
         if boton:
-            pkm.stat_lv = old_pivot.stat_lv
-            pkm.vstatus['substitute'] = copy.deepcopy(old_pivot['substitute'])
-            pkm.vstatus['leechseed'] = copy.deepcopy(old_pivot['leechseed'])
+            pkm.stat_lv = old_pivot.stat_lv.copy()
+            for key in volatiles.BATON_PASS:
+                pkm.vstatus[key] = old_pivot.vstatus[key]
         before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(old_pivot.ability)
         if before_switch is not None:
             before_switch(env.set_air_lock)
