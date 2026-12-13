@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）与规则修复 R0（PR #127 `6579e27`）已合入 `master`。** 规则修复第二组 **R1（错名和一两行：原 #60、#65、#125、#179、#187、#188，PR #128）** 已完成全部修复、先失败回归测试（13/13）、变异检查（14/14）与完整 L3 门禁（1,974/1,975 通过，1 条为主干 PR #125 引入的 `test_session.py` 动画 `beat.cues` 预存失败，已记待修 #202；31 份历史基线 9,155 局/样本逐局核查 0 未声明差异；5/5 冒烟过）并开出等待合入（原 #41 需新增完整接棒/抛下狠话/治愈之愿与新月舞机制，留作独立 PR）；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（502 个登记处理函数、566 局规则语料）。接下来继续按序推进 **#41 独立 PR → R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料初始 562 局录在 `5e8065d` 上、R1 扩至 566 局（第 5 节、第 10 节）  ·  更新：2026-12-13（R1 错名和一两行 PR #128）
-> 等用户决定：① 合并 PR #128（R1）；② 是否另开独立 PR 修复主干 #202（PR #125 引入的 `test_session.py` 动画 `beat.cues` 失败）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
+> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）、规则修复 R0（PR #127 `6579e27`）与 R1（PR #128 `fd67066`，六条错名/一两行）均已合入 `master`。** 规则修复 **R1-b（原 #41 独立 PR：Baton Pass、Parting Shot、Healing Wish、Lunar Dance，PR #130）** 已完成全部修复、先失败回归测试（13/13）、变异检查（12/12）与完整 L3 门禁（1,987/1,988 通过，唯一失败为主干预存 #202 `test_session.py` 动画 `beat.cues`；31 份历史基线 9,155 局/样本逐局核查 0 未声明差异，相对 R1 新增 61 处全部来自 #41；5/5 冒烟过）并开出等待合入；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（507 个登记处理函数、规则层外 118 处残余 0 未解释、566 局规则语料）。接下来继续按序推进 **R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料初始 562 局录在 `5e8065d` 上、R1 扩至 566 局（第 5 节、第 10 节）  ·  更新：2026-12-13（R1-b 原 #41 换人与牺牲招式 PR #130）
+> 等用户决定：① 合并 PR #130（R1-b 原 #41）；② 是否另开独立 PR 修复主干预存的 #202（PR #125 引入的 `test_session.py` 动画 `beat.cues` 失败）与本次测试顺带发现的 #203（`item_settle.py:white_herb` 漏传 `actor` 在 `BattleLog` 下崩溃）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -152,7 +152,7 @@
 - **测试**：71 个模块里 1747 个用例（unittest 装载时数的；文件里写着的测试方法是 1739 个，另 8 个是导入时生成的）。引擎自己的 18 个 `tests/test_engine_*.py` 共 364 个，加 `tests/test_information_boundary.py` 17 个；经驱动打真对局的五百多个（`test_equivalence` 71、`test_smart_ai` 61、`test_genius_ai` 37、`test_rl_env` 22 等；分类是读代码的助手做的）。
 - **逐分支的对照**：`tests/test_engine_queries.py` 留着 `calc_stat`、`check_prior`、`check_useful`、`calc_dmg` 原来的写法，在同一局的两份副本上新旧对照，是今天规则的主护栏；`tests/test_engine_legal.py` 留着 `_was_finish_turn`。查询只读这件事由语法树白名单守着，一个文件一份（`engine/queries.py`、`engine/legality.py`）：新的钩子模块今天不在它们的视野里。
 - **显式的文件名单**：`tests/test_engine_rng.py:45`、`tests/test_engine_turn.py:79`、`tests/test_engine_report.py:52` 各有一份引擎文件的名单，新模块要加进去。`engine/turn.py:373–411` 的形状表列着一只宝可梦、一个座位、场地各自持有什么：新加属性不加进去，`tests/test_engine_turn.py` 就失败；`ai/smart_ai/sim.py` 的 `light_copy` 按名单复制容器，名单外的容器和假设世界共用。
-- **钉着未修问题的用例**（规则修复时要跟着改，结构 PR 不能碰；位置是读代码的助手记的）：第 51、109、110 条在 `tests/test_engine_legal.py`；第 40 条在 `tests/test_engine_queries.py`；第 24、41、105、124 条在 `tests/test_engine_turn.py`；第 10、11 条在 `tests/test_smart_ai.py`；第 3、21 条在 `tests/test_views.py`。
+- **钉着未修问题的用例**（规则修复时要跟着改，结构 PR 不能碰；位置是读代码的助手记的）：第 51、109、110 条在 `tests/test_engine_legal.py`；第 40 条在 `tests/test_engine_queries.py`；第 24、105、124 条（及原 #41）在 `tests/test_engine_turn.py`；第 10、11 条在 `tests/test_smart_ai.py`；第 3、21 条在 `tests/test_views.py`。
 - **冻结的夹具**：`tests/equivalence_threaded_game.json.gz` 是线程版留下的那一局，`tests/test_session.py` 拿会话对它比。规则修复改了那一局里的某一步，夹具要跟着换并说明原因。
 - **语料**（仓库外，`~/workspace/pbe_equivalence/`）：`20261208_master_07a424a/stage4/` 的 15 份文件 114 MB——引擎 4 份（Random 和 Alpha 各 2,000 局、Beta 200 局、固定场景 14 局）、竞技场 3 份、策略 AI 8 份（smart、genius 和六种性格、smart 对 genius）；`20261210_master_8505f45/stage4/` 是两个界面的 dump。`tools/equivalence.py` 的 `verify` 逐局比到第一个不同的字段，`--known` 接规则修复事先声明的差异。
 - **覆盖不到的**：引擎语料是 Random、Alpha、Beta 打出来的。预置队伍里只在一套里的特性和招式，未必上得了场、未必碰得到发动它的局面。
@@ -241,7 +241,7 @@ def ask(point, pkm, **given):
   |---|---|---|
   | `name`、`category`、`type`、`basePower`、`target`、`priority`、`flags`、`accuracy`、`pp`、`defensiveCategory`、`ohko`、`damage`（固定伤害，`engine/queries.py` 的 `fixed_damage`） | 读 | 照旧 |
   | `boosts`、`status`、`volatileStatus`、`secondary`、`secondaries`、`self`、`drain`、`recoil`、`multihit`、`multiaccuracy`、`selfdestruct`、`isFutureMove`、`condition`、`heal`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`、`zMove.effect`、`zMove.boost` | 读（`main/utils.py`：`secondary` 778–782、`multihit` 671–672、`selfdestruct` 544–546、Z 效果 470–491、`drain` 836、`recoil` 841、变化招式的通用字段 896–1089） | 5f、5g 交给通用效果 |
-  | `selfSwitch`、`forceSwitch`、`ignoreDefensive`、`critRatio`、`willCrit`、`stallingMove`、`ignoreEvasion`、`ignoreImmunity`、`ignoreAbility`、`breaksProtect`、`thawsTarget`、`noPPBoosts`、`sleepUsable`、`pressureTarget`、`selfBoost`、`stealsBoosts`、`noSketch`、`noMetronome`、`nonGhostTarget`、`hasCrashDamage`、`mindBlownRecoil`、`struggleRecoil`、`onDamagePriority`、`onTryHit`、`smartTarget`、`tracksTarget`、`useSourceDefensiveAsOffensive`、`useTargetOffensive`、`zMove.basePower` | 没读（`engine`、`main`、`lib`、`ai` 里找不到这些键；`selfSwitch`、`forceSwitch` 只在一个诊断脚本里列出来） | 报告为“没接”，各是一条规则修复（第 41、46 条等） |
+  | `selfSwitch`、`forceSwitch`、`ignoreDefensive`、`critRatio`、`willCrit`、`stallingMove`、`ignoreEvasion`、`ignoreImmunity`、`ignoreAbility`、`breaksProtect`、`thawsTarget`、`noPPBoosts`、`sleepUsable`、`pressureTarget`、`selfBoost`、`stealsBoosts`、`noSketch`、`noMetronome`、`nonGhostTarget`、`hasCrashDamage`、`mindBlownRecoil`、`struggleRecoil`、`onDamagePriority`、`onTryHit`、`smartTarget`、`tracksTarget`、`useSourceDefensiveAsOffensive`、`useTargetOffensive`、`zMove.basePower` | 没读（`engine`、`main`、`lib`、`ai` 里找不到这些键；`selfSwitch`、`forceSwitch` 只在一个诊断脚本里列出来） | 报告为“没接”，各是一条规则修复（第 46 条等，原 #41 已在 R1-b 用具名钩子关闭） |
   | `num`（`dex.py` 用它分世代）、`desc`、`shortDesc`、`contestType`、`isNonstandard`、`isZ`、`isMax`、`maxMove`、`realMove` | 世代号、文案或不属于第七世代 | 有意不看 |
 
 - **`data/abilities.py`、`data/items.py`**：编号、名字、引入的世代。生成脚本 `tools/make_name_tables.py` 读 `@pkmn/sim` 0.11.0 的数据（解包的目录在仓库外，不进仓库），产出两个文件进仓库；自检的第一项查这两张表。
@@ -418,7 +418,7 @@ def ask(point, pkm, **given):
   1. 第一个 PR：通用字段那一遍交给 `engine/effects/` 里的通用效果——`boosts`、`status`、`volatileStatus`、`heal`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`、Z 效果——次序和公告照今天的。
   2. 其余的 PR：按名字写的分支搬成 `@move("…")` 的处理函数，一个函数一招，在通用字段之后按今天的次序调用。预置队伍带着的变化招式里 42 个今天没有任何声明式的字段（Defog、Haze、Rest、Substitute、Taunt、Trick Room 等），都在这一批搬。
 - **验收。** 同 5d。另外：`effect_move` 里按招式名的比较归零（或者剩下的逐个写明为什么留）。
-- **停下条件。** 同 5d。换层的诱惑在这里最大：一招今天是按名字写的，数据里又有能表达它的字段，也不要在这一批换——那是规则修复 PR 的事（第 41 条的 Parting Shot 是例子）。
+- **停下条件。** 同 5d。换层的诱惑在这里最大：一招今天是按名字写的，数据里又有能表达它的字段，也不要在这一批换——那是规则修复 PR 的事（原 #41 的 Parting Shot 是例子）。
 - **5f 做到的（2026-12-13，PR #120，5f 收尾）。** 在一个内聚 PR 内完成全部变化招式提取：Z 变化招式效果与 `effect_move` 的通用字段（`boosts`、`status`、`volatileStatus`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`、`heal`）迁入 `engine/effects/status.py`，全部 33 个具名变化招式经 `@move(...)` 登记进 `engine/rules/moves_status.py`（均纳入 `SETTLE` 与 `test_engine_report.py` 守卫，`tools/rule_coverage.py` 补齐 `MOVE_HOOKS` 监视，总登记处理函数 421 个）；`effect_move` 变化招式段按名字比较清零（仅保留待修第 187 条未命中错名 `'Conversion2'` 的死分支注释）；68 场面旧代码录制特征测试与 33/33 变异检查全见；全套 1929 项、31 份历史记录 0 differ、5 项冒烟全过，相对 #119 +0.4%、相对 5a 累计 +3.9%（数字见第 10 节）。
 
 ### 5g 攻击招式（L3，三到四个 PR）
@@ -460,7 +460,8 @@ def ask(point, pkm, **given):
 | 组 | 条目 | 先要有什么 |
 |---|---|---|
 | R0 崩溃 | 1、3、19–23、26、174 | **已合入（2026-12-13，PR #127 `6579e27`）**：原 #1、#19–#23、#26、#174 已关闭并移出待修清单；#3 除零已止住，图鉴体重本身留归 R7 |
-| R1 错名和一两行 | 41、60、65、125、179、187、188 | **已完成 6 条（2026-12-13，PR #128）**：原 #60、#65、#125、#179、#187、#188 已关闭并移出待修清单；#41（Baton Pass / Parting Shot / Healing Wish / Lunar Dance）需新增完整机制，拆独立 PR 延后 |
+| R1 错名和一两行 | 60、65、125、179、187、188 | **已合入（2026-12-13，PR #128 `fd67066`）**：原 #60、#65、#125、#179、#187、#188 已关闭并移出待修清单 |
+| R1-b 换人与牺牲四招 | 原 #41 | **已完成（2026-12-13，PR #130）**：Baton Pass、Parting Shot、Healing Wish、Lunar Dance 全机制实现并移出待修清单（原归 R1 拆分独立 PR） |
 | R2 常数 | 47–50 | `data/rules/gen7.py`（5a） |
 | R3 时长 | 6、8、28–32、35、86、88、137、192 | 5c 的声明表 |
 | R4 特性 | 34、40、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | 5d 里对应的钩子点 |
@@ -807,6 +808,18 @@ def ask(point, pkm, **given):
   - 变基复验：期间 `master` 合入 #126（对战窗口英文标签，零文件重叠）；分支变基至 `1c0867c`（`98886be`）后重跑 4 个受影响模块（`test_rules_fixes_r1`、`test_rules_registry`、`test_web_client_js`、`test_ui_client`）**184/184 OK**（18.0 s）。
 - **清单与覆盖报告：** 清单 520 → 519 处（规则代码 283 → 282 = 规则层内 162 + 规则层外 120，较 R0 规则层外再降 3 处，0 未解释）；覆盖报告 759 处（758 处监视，含 **502 个登记处理函数**），566/566 局语料在探针下逐局相同。
 - **策略 AI 与训练线：** `SmartAI`/`GeniusAI` 模拟直接走真实引擎，已自动反映 R1 修复，无需改动 AI 代码；已提示训练线 Morning Sun（28 套）、Spiky Shield（1 套）、Natural Gift（1 套）与 Hidden Power Fire（91 套）在预置队伍中存在预期规则变化。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
+
+### R1-b（原 #41 独立 PR：Baton Pass、Parting Shot、Healing Wish、Lunar Dance）· 2026-12-13 · 立在 `master` `911be07` 上 · PR #130
+
+- **做了什么。** 关闭待修清单原 #41（移出待修清单），按第七世代规则完整实现四招换人与牺牲机制：`engine/rules/volatiles.py` 新增零导入元组 `BATON_PASS`（15 个第七世代可接棒易变状态，并同步 `READ_BY_TABLE`）；`engine/rules/moves_settle.py` 登记 `@move('before_move_gate', ...)`（`batonpass`、`healingwish`、`lunardance` 无存活替补时失败）与 `@move('after_hit_switch', 'batonpass')` 返回 `'baton'`（删除 `main/utils.py` 错名 `'Boton Pass'`）；`engine/rules/moves_status.py` 登记 `@move('partingshot')`（`engine/mon.py:boost` 新增 `bypass_sub=False` 穿透替身并保留 `src=user` 完整遵守 Clear Body / Hyper Cutter / Defiant / Competitive / Mirror Armor / Contrary / White Herb，仅能力实际变化或触发 White Herb 时返回 `('pivot', user.pid)`，否则失败不换）；`engine/turn.py` 新增 `BatonPass(UsersOwn)` 并将 `stat_lv` 从 `MON_ONCE` 移回 `MON_OWN`，`engine/battle.py` 新增 `Battle.baton_pass` 守住 `BattleEnv` 边界，贯穿 `TurnFlow.submit`、`BattleEnv._call_switch`、`Utils.check_switch`、`Player.switch`、`SimPlayer.switch` 与 `engine/mon.py:switch(..., boton=True)` 复制 `old_pivot.stat_lv.copy()` 与 `volatiles.BATON_PASS`；`main/utils.py` 抽出 `_pivot_switch` 对真实对手检查 `Pursuit` 截击；`engine/mon.py` 新增 `sacrifice` 并在 `engine/effects/attack.py:apply_self_destruct` 接入（无视 Magic Guard / Focus Sash / Sturdy / Endure 直接濒死并通知 `after_opponent_faints`）；`engine/rules/field_settle.py:lunar_dance_on_switch` 补齐 `pkm.pp = pkm.maxpp.copy()`；`data/dex.py` 更新 `MOVE_FIELDS['selfSwitch']` 注释。新增 `tests/test_rules_fixes_41.py`（13 条先失败场景回归），更新受声明差异影响的 `tests/test_engine_moves.py`（`ZPartingShotTests`）、`tests/status_moves.json.gz`（68 场景仅 `z-effect-healreplacement` 1 处变化）、`tests/test_engine_turn.py`（移除人工构造的旧 `stat_lv` 别名断言）与 `tests/test_rules_registry.py`（502 → 507 处理函数）。本轮证据在 `~/workspace/pbe_stage5r1b/evidence/`。
+- **门禁与全量基线核查（`5bc5cf5`）：**
+  - 冒烟 1a、1b、2a、2b、3：5/5 退出码 0（71 s；1a 非法动作 0、20/20 重放相同；1b 仅 1 局已知第 119 条超时；2a/2b AI 内部错误 0）。
+  - 全套单元测试（三子模块检出着，页面服务器 `:30046` 开着并在门禁后停止）：`Ran 1988 tests in 825.705s`——通过 1,987、失败 1、错误 0、跳过 0。唯一失败为既有主干预存待修 #202（PR #125 `beat.cues` 引起的 `tests/test_session.py` 动画样本对照），与 #41 无关。
+  - 31 份历史基线全量核查（`--show 9999`，`audit_baselines_41.py`）：共核查 **9,155 局/样本**，902 处差异 **100% 归因明确、0 处未声明差异**——相对 `master fd67066`（R1）新增 **+61 处差异**（0 处消失，61/61 全部严格来自 #41：Healing Wish 32、Lunar Dance 28、GeniusAI 模拟 Healing Wish 1，另有 2 局与既有 R1/#124 差异重叠），其余 841 处为前序 #124（Pain Split）、#125（`beat.cues`）与 #128（R1）；规则语料 `rules.jsonl.gz` 经 `--known` 校验 `562 games, 541 same, 0 differ, 21 as known`（退出码 0）。
+  - 变异检查（`tools/mutations_41.py`）：12 处逐项撤回并 SHA-256 核对原样恢复，**12/12 全见（0 漏网）**。
+  - 变基复验：期间 `master` 合入 PR #129（`911be07`，仅改 `tests/test_ui_fx.py` 与 `docs/CHANGELOG.md`，零文件重叠）；分支变基至 `911be07`（`ae49a34`，19 个改动文件逐字节相同）后重跑 `test_rules_fixes_41`、`test_rules_registry` 与 `test_ui_fx` 共 **94/94 OK**（11.8 s）。
+- **清单与覆盖报告：** 清单 519 → 517 处（规则代码 282 → 280 = 规则层内 162 + 规则层外 118，较 R1 规则层外再降 2 处，0 未解释）；覆盖报告 762 处（761 处监视，含 **507 个登记处理函数**），566/566 局语料在探针下逐局相同。
+- **顺带发现、策略 AI 与训练线：** 编写 Parting Shot 对 White Herb 场景测试时顺带发现 `engine/rules/item_settle.py:29` 的 `white_herb` 调用 `emit(log, event='+whiteherb')` 漏传 `actor=pkm, players=players`，在 `BattleLog` 下必抛 `TypeError`；按工作流程第 6 节未顺手修，已定级 P1 记入待修清单 #203 并向用户披露。`SmartAI`/`GeniusAI` 模拟经 `SimPlayer.switch(..., baton=...)` 直接运行真实引擎已自动反映四招规则（`ai-genius-fox-ai` 第 3 局即体现 Healing Wish 估值变化）；已提示训练线预置队伍中有 29 套带 Healing Wish、3 套带 Lunar Dance（0 套带 Baton Pass / Parting Shot）。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
 
 ## 附：提案里和今天对不上的地方
 

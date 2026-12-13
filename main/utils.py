@@ -4,7 +4,8 @@ from lib.functions import *
 from lib.read_team import *
 from lib.const import *
 
-from engine.turn import AFTER_EFFECT, AFTER_HIT, AbilityBack, MoveFrame, PursuitTail, Switch, SwitchTail, TurnFlow, UsersOwn
+from engine.turn import (AFTER_EFFECT, AFTER_HIT, AbilityBack, BatonPass, MoveFrame, PursuitTail, Switch,
+                         SwitchTail, TurnFlow, UsersOwn)
 from main.player import Player
 from main.env import Env
 from main.log import BattleLog
@@ -13,7 +14,7 @@ from engine import hooks, queries
 from engine.effects import attack as attack_effects, status as status_effects
 from engine.rules.moves import SELF_DESTRUCT_MOVES
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
-                        damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
+                        damage, finish_turn, get_random_move, heal, lose_item, sacrifice, set_ability, stance_change,
                         transpose, use_item)
 
 import math
@@ -107,7 +108,7 @@ class Utils:
 
     # handle switches in turn and after the end of turn, and check if any side still needs to switch after switch-on judge,
     # and check if the game ends
-    def check_switch(self, env, players, moves=[None, None], check=True):
+    def check_switch(self, env, players, moves=[None, None], check=True, baton=False):
         done = False
         to_switch = []
         for pid, (player, move) in enumerate(zip(players, moves)):
@@ -117,7 +118,7 @@ class Utils:
                 pivot = move['item']
                 if pivot == player.pivot:
                     continue
-                player.switch(env, pivot, foe, not check)
+                player.switch(env, pivot, foe, not check, baton=baton)
 
             # if pkm on field fainted, check if the side loses, otherwise need to switch on another pokemon
             if check:
@@ -369,13 +370,17 @@ class Utils:
             useful = self.check_useful(env, players, user, target, move, last)
 
             if useful == Hit:
-                attack_effects.apply_self_destruct(self.log, user, env, players, self_destruct, 'ifHit', damage=damage)
+                attack_effects.apply_self_destruct(
+                    self.log, user, env, players, self_destruct, 'ifHit',
+                    damage=damage, sacrifice=sacrifice if 'slotCondition' in move else None)
                 hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_hit_effect', move['name'],
                           self.log, user, env, players, damage)
                 switch = self.effect_move(user, target, move, env, players, last)
                 after = MoveFrame(AFTER_HIT, user, target, move, env, players, last, i, count, self_destruct)
                 if switch is None:
                     switch = self.move_after_hit(user, target, move, env, players, last, after)
+                elif isinstance(switch, UsersOwn):
+                    switch = self._pivot_switch(user, target, env, players, after, baton=isinstance(switch, BatonPass))
                 else:
                     # a switch the effect forces (Roar, Whirlwind): what follows the hit runs once it was made
                     switch = switch.under(
@@ -403,6 +408,22 @@ class Utils:
             i += 1
         return None
 
+    def _pivot_switch(self, user: Pokemon, target: Pokemon, env, players, after, baton=False):
+        """User self-switch (U-turn, Volt Switch, Baton Pass, Parting Shot), checking foe's Pursuit first."""
+        foe = target if target is not user else players[1 - user.pid].get_pivot()
+        if foe.next_move and foe.next_move['name'] == 'Pursuit' and foe.turn:
+            pursuit = self.use_move(foe, user, foe.next_move, env, players, True)
+            if pursuit is not None:
+                return pursuit.under(PursuitTail(user, foe, after, baton=baton))
+        if user.alive:
+            # The move is over and the user is replaced: what comes in (Intimidate,
+            # Trace) and the player choosing it must meet the foe's real ability, not
+            # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
+            # the foe out over this move: UsersOwn.)
+            foe.ability = foe.current_ability
+            return (BatonPass if baton else UsersOwn)(user.pid, after)
+        return None
+
     def move_after_hit(self, user: Pokemon, target: Pokemon, move, env, players, last, after):
         """What follows the effect of a hit: the switch an item or the move itself forces.
 
@@ -417,19 +438,8 @@ class Utils:
             return Switch(item_switch[0], after) if item_switch else None
 
         move_switch = hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_hit_switch', move['name'])
-        # Pending issue 41: data/moves.py names this 'Baton Pass', so 'Boton Pass' cannot be registered.
-        if move_switch == 'pivot' or move['name'] == 'Boton Pass':
-            if target.next_move and target.next_move['name'] == 'Pursuit' and target.turn:
-                pursuit = self.use_move(target, user, target.next_move, env, players, True)
-                if pursuit is not None:
-                    return pursuit.under(PursuitTail(user, target, after))
-            if user.alive:
-                # The move is over and the user is replaced: what comes in (Intimidate,
-                # Trace) and the player choosing it must meet the foe's real ability, not
-                # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
-                # the foe out over this move: UsersOwn.)
-                target.ability = target.current_ability
-                return UsersOwn(user.pid, after)
+        if move_switch in ('pivot', 'baton'):
+            return self._pivot_switch(user, target, env, players, after, baton=(move_switch == 'baton'))
 
         elif move_switch == 'phaze':
             if can_force_switch(self.log, target, env, players) and target.alive:
@@ -512,8 +522,11 @@ class Utils:
                 damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
                 lose_item=lose_item, change_type=change_type, can_force_switch=can_force_switch,
                 set_ability=set_ability, resist_type=_resist_type)
-            if isinstance(handled, tuple) and handled[0] == 'switch':
-                return Switch(handled[1])
+            if isinstance(handled, tuple):
+                if handled[0] == 'switch':
+                    return Switch(handled[1])
+                if handled[0] == 'pivot':
+                    return UsersOwn(handled[1])
             if handled is None:
                 if 'heal' in move:
                     status_effects.apply_generic_heal(self.log, target, env, players, move, heal=heal)

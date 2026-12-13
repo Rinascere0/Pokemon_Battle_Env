@@ -113,6 +113,7 @@ def lunar_dance_on_switch(env, log, pkm, players, heal, cure_status, **given):
     emit(log, actor=pkm, event='+lunardance', players=players)
     heal(log, pkm, env, players, pkm.maxHP)
     cure_status(log, pkm, env, players)
+    pkm.pp = pkm.maxpp.copy()
     env.get_slotcond(pkm)['lunardance'] = 0
     return True
 

@@ -11,10 +11,13 @@ import engine.hooks as hooks
 from engine.rules.moves import CHARGE_SUN_MOVES, OFF_FIELD_MOVES
 
 
-def apply_self_destruct(log, user, env, players, self_destruct, phase, *, damage):
+def apply_self_destruct(log, user, env, players, self_destruct, phase, *, damage, sacrifice=None):
     """Apply ``move['selfdestruct']`` on the matching phase (``'always'`` or ``'ifHit'``)."""
     if self_destruct == phase:
-        damage(log, user, env, players, 0, 100)
+        if phase == 'ifHit' and sacrifice is not None:
+            sacrifice(log, user, env, players)
+        else:
+            damage(log, user, env, players, 0, 100)
 
 
 def apply_charge_and_off_field(log, user, env, players, move):

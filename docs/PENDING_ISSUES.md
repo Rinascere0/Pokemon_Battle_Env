@@ -37,7 +37,6 @@
 | 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
 | 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
 | 40 | No Guard 下所有招式必定 miss | 规则错误 | 无 |
-| 41 | Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果 | 规则错误 | 4 套 |
 | 42 | Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果 | 规则错误 | 2 套 |
 | 43 | 另外 22 个变化招式没有任何处理 | 规则错误 | 1 套 |
 | 44 | 威力为 0 的攻击招式只打 1 点伤害 | 规则错误 | 无 |
@@ -172,6 +171,7 @@
 | 200 | 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到 | 工程 | — |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 | 202 | `tests/test_session.py` 动画样本对照与 `ui-animate` / `pve-animate` 基线因 PR #125 新增 `beat.cues` 失败 | 工程 | — |
+| 203 | White Herb 发动时在 `BattleLog` 下崩（`emit` 漏传 `actor`，翻译 `+whiteherb` 时 `None + str` 抛 `TypeError`） | 崩溃 | 无（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -185,6 +185,17 @@
 - 影响：预置队伍里没有。
 - 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
 - 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
+
+### 203. White Herb 发动时在 `BattleLog` 下崩（`emit` 漏传 `actor`，翻译 `+whiteherb` 时抛 `TypeError`）
+
+- 症状：持有 White Herb 的宝可梦能力下降触发白色香草时，凡是使用 `BattleLog` 的对局（桌面、网页、联机、终端、`SyncGame` 与带日志的引擎单元测试）立即抛出 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'` 并中断对局；仅 `EventLog`（训练环境，不翻译文本）与策略 AI 静默模拟不崩。
+- 位置：`engine/rules/item_settle.py:26-30` 的 `white_herb` 调用 `emit(log, event='+whiteherb')` 时未传 `actor=pkm, players=players`（从原 `engine/mon.py` 5e-1 搬迁时沿袭）；`main/log.py:724-728` 翻译 `+whiteherb` 时执行 `return actor + log` 而 `actor` 为 `None`。
+- 规则：白色香草消耗后应恢复下降的能力等级并正常公告该宝可梦触发了白色香草（不崩）；另注，原代码与现行规则层还存在在能力下降之前直接拦掉当次下降而非消耗后清零负等级的偏差，可一并核对。
+- 影响：2026-12-13 全量 500 套预置队伍中 0 套携带 White Herb，不触及既有基线；自建队伍携带 White Herb 时在真实对局与 `BattleLog` 场景中必崩。
+- 建议：在 `engine/rules/item_settle.py:29` 补传 `actor=pkm, players=players`（并补 `BattleLog` 回归测试；如同步校准触发时机需走规则修复口径）。
+- 验证：2026-12-13 在阶段 5 规则修复 #41（`ae49a34`）编写 Parting Shot 对手携带 White Herb 场景测试时实测复现，对持有 `White Herb` 的目标使用降能力招式（如 `Growl` / `Parting Shot`）在 `BattleLog` 模式下直接抛 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'`。
+- 级别：P1（携带 White Herb 时真实对局立即崩溃）。
+- 来源：历史遗留（5e-1 原样搬入 `engine/rules/item_settle.py`）。2026-12-13 做阶段 5 规则修复 #41 场景测试时顺带发现，不属于 #41 范围，按工作流程第 6 节记入待修清单并向用户披露。
 
 ## 二、规则错误
 
@@ -462,18 +473,6 @@
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 #### 整招没有效果
-
-### 41. Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果
-
-- 症状：
-  - Baton Pass：提示"使用了"，人不换，强化也不传。代码里招式名写成了 `'Boton Pass'`。
-  - Parting Shot：对方的能力不降，自己也不换。
-  - Healing Wish / Lunar Dance：使用者倒下，但换上来的宝可梦不回血、异常也不解。
-- 位置：`main/utils.py`。Baton Pass 的分支写成了 `'Boton Pass'`，等于没有。Parting Shot 在引擎里没有任何处理，招式数据里的 `selfSwitch` 没有代码读。Healing Wish / Lunar Dance 先在 `resolve_move` 开头让使用者倒下，走不到后面写 `slotCondition` 的地方。
-- 规则：Baton Pass 换人，并把能力等级和大部分回合内状态传给换上来的宝可梦。Parting Shot 让对方的攻击、特防各降 1 级，然后换人。Healing Wish / Lunar Dance 的使用者倒下，之后换上来的宝可梦回满 HP 并解除异常，Lunar Dance 还回复 PP。
-- 影响：预置队伍 4 套带 Healing Wish。
-- 连带：Z-Parting Shot 的 Z 效果（之后换上来的宝可梦回满 HP 并解除异常）原先一用就崩，#17 补上了，记在这一方的场地状态里，下一次换人时结算。换人本身仍然没有实现（本条）。
-- 验证：分别用这四招。Baton Pass 后场上的还是原来那只；Parting Shot 后对方的攻击、特防等级都是 0；Healing Wish / Lunar Dance 后这一侧的 slot condition 是空的。
 
 ### 42. Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果
 

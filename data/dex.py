@@ -60,7 +60,7 @@ MOVE_FIELDS = {
     'slotCondition': ('read', 'engine/effects/status.py apply_status_fields'),
     'zMove': ('read', 'engine/effects/status.py, main/utils.py: the Z move a move becomes'),
     # no code reads it: the rule it would carry is not in the engine (each is a rule fix)
-    'selfSwitch': ('unwired', 'the user leaves after the move: Baton Pass, U-turn... (pending entry 41)'),
+    'selfSwitch': ('unwired', 'the user leaves after the move: Baton Pass, Parting Shot, U-turn, Volt Switch (handled by registered move hooks)'),
     'forceSwitch': ('unwired', 'the target is sent out: Roar, Whirlwind... (they work by name)'),
     'ignoreDefensive': ('unwired', "a move that ignores the target's raised Defense (Sacred Sword, Chip Away: pending entry 46)"),
     'ignoreEvasion': ('unwired', "a move whose accuracy pays no attention to the target's evasion"),

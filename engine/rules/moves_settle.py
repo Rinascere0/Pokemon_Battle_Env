@@ -1,9 +1,7 @@
-"""Settle-side move handlers registered on multi-point move hooks (stage 5, batch 5g-1 + R1).
+"""Settle-side move handlers registered on multi-point move hooks (stage 5, batch 5g-1 + R1/41).
 
-Covers the named settle-side move handlers previously written inline across
-``Utils.resolve_move``, ``Utils.move_hits``, ``Utils.move_after_hit``,
-``Utils.effect_move``, and ``Utils.check_useful``.  ``'Boton Pass'`` (pending issue 41)
-remains unmigrated pending its full switch/handoff mechanics.
+Covers all named settle-side move handlers across ``Utils.resolve_move``, ``Utils.move_hits``,
+``Utils.move_after_hit``, ``Utils.effect_move``, and ``Utils.check_useful``.
 """
 from engine.events import emit
 from engine.hooks import move
@@ -94,6 +92,16 @@ def first_turn_only_gate(log, user, target, env, players, last, transpose, use_i
 @move('before_move_gate', 'suckerpunch')
 def sucker_punch_gate(log, user, target, env, players, last, transpose, use_item):
     if last or target.next_move and target.next_move['category'] == 'Status':
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'batonpass')
+@move('before_move_gate', 'healingwish')
+@move('before_move_gate', 'lunardance')
+def need_bench_gate(log, user, target, env, players, last, transpose, use_item):
+    if sum(players[user.pid].alive) <= 1:
         emit(log, event='fail')
         return True
     return False
@@ -249,6 +257,11 @@ def incinerate_burn_item(log, user, target, env, players, change_type, lose_item
 @move('after_hit_switch', 'voltswitch')
 def pivot_after_hit():
     return 'pivot'
+
+
+@move('after_hit_switch', 'batonpass')
+def baton_pass_after_hit():
+    return 'baton'
 
 
 @move('after_hit_switch', 'dragontail')

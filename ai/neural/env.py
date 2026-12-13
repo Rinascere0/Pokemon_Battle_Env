@@ -510,7 +510,8 @@ class BattleEnv:
         finally:
             self._forced = None
         self.trace.append((IN_TURN, pid, aid))
-        self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None], check=False)
+        self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None],
+                                     check=False, baton=self.battle.baton_pass)
 
     def _refused(self, pid):
         """A built-in player handed in nothing for a switch the engine forces inside a turn:

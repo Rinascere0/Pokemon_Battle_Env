@@ -8,6 +8,29 @@
 
 ## 2026-12-13
 
+### #130 — Stage 5, rule fixes R1-b: fix Baton Pass, Parting Shot, Healing Wish and Lunar Dance (pending issue 41)
+
+**架构重构阶段 5 规则修复 R1-b（原 #41 独立 PR：换人与牺牲招式四招）：** 关闭待修清单原 #41（移出待修清单），按第七世代规则完整实现 `Baton Pass`、`Parting Shot`、`Healing Wish` 与 `Lunar Dance`，并顺带记录测试中发现的预存白色香草 `BattleLog` 崩溃为待修 #203。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（12/12 全见）。
+
+- **修复内容（原 #41，症状、原因与修复后行为）：**
+  - **Baton Pass（接棒）：** 修复前 `main/utils.py` 写错招式名 `'Boton Pass'` 导致永不换人，且 `engine/mon.py:switch` 中 `pkm.stat_lv = old_pivot.stat_lv`（与 `reset()` 共用同一字典导致强化当场清零）及 `old_pivot['substitute']`（对 `Pokemon` 对象做下标访问必抛 `TypeError`）本身不可用。修复后：
+    - 在 `engine/rules/moves_settle.py` 登记 `@move('before_move_gate', 'batonpass')`（全队仅剩最后一只存活时失败不换）与 `@move('after_hit_switch', 'batonpass')` 返回 `'baton'`（登记处理函数 +2，删除 `main/utils.py` 死分支 `'Boton Pass'`）；
+    - 在 `engine/rules/volatiles.py` 声明零导入元组 `BATON_PASS`（第七世代 15 个可接棒易变状态：`aquaring`、`cantescape`、`confusion`、`curse`、`embargo`、`focusenergy`、`gastroacid`、`healblock`、`ingrain`、`leechseed`、`lockon`、`magnetrise`、`powertrick`、`substitute`、`telekinesis`，并同步 `READ_BY_TABLE`，规则层外清单残余再降 2 处至 118 处）；
+    - 在 `engine/turn.py` 新增 `BatonPass(UsersOwn)` 并将 `stat_lv` 从 `MON_ONCE` 迁回 `MON_OWN`（不再共享引用），在 `engine/battle.py` 暴露只读属性 `Battle.baton_pass` 守住 `BattleEnv` 边界，贯穿 `TurnFlow.submit`、`BattleEnv._call_switch`、`Utils.check_switch`、`Player.switch`、`SimPlayer.switch` 与 `engine/mon.py:switch(..., boton=True)` 复制 `old_pivot.stat_lv.copy()` 与 `volatiles.BATON_PASS`；经 `Utils._pivot_switch` 对真实对手检查 `Pursuit` 截击。
+  - **Parting Shot（抛下狠话）：** 修复前引擎无任何处理（另纠正待修原稿笔误：官方/数据描述均为降攻击与特攻而非特防）。修复后在 `engine/rules/moves_status.py` 登记 `@move('partingshot')`（登记处理函数 +1），在 `engine/mon.py:boost` 新增 `bypass_sub=False` 使声音类 `Parting Shot` 穿透替身的同时保留 `src=user`（完整遵守 Clear Body / Hyper Cutter / Defiant / Competitive / Mirror Armor / Contrary / White Herb）；仅当至少一项能力实际变化（或触发 White Herb）时返回 `('pivot', user.pid)` 经 `Utils._pivot_switch` 检查 `Pursuit` 并立即换人，否则公告失败且不换人。Z-Parting Shot 现会在立即换人后当场治疗并解除接替宝可梦的异常状态。
+  - **Healing Wish & Lunar Dance（治愈之愿与新月舞）：** 修复前使用者为全队最后一只存活宝可梦时仍自杀判负，自伤走通用 `damage` 会被 Magic Guard / Focus Sash / Endure 拦下，且 `Lunar Dance` 不回复接替宝可梦的 PP。修复后：
+    - 在 `engine/rules/moves_settle.py` 登记 `@move('before_move_gate', 'healingwish')` 与 `'lunardance'`（登记处理函数 +2），全队无存活替补时失败且不倒下、不设位置条件；
+    - 在 `engine/mon.py` 新增 `sacrifice(log, pkm, env, players)` 并在 `engine/effects/attack.py:apply_self_destruct` 接入（仅 `slotCondition` 类自杀招式传入，不新增具名分支），无视 Magic Guard / Focus Sash / Sturdy / Endure 直接濒死并正常触发 `after_opponent_faints`（Soul-Heart）；
+    - 在 `engine/rules/field_settle.py:lunar_dance_on_switch` 补齐 `pkm.pp = pkm.maxpp.copy()`（回复全部 PP；`Healing Wish` 仅回满 HP 与解除异常，不回 PP）。
+  - 同步更新 `data/dex.py` `MOVE_FIELDS['selfSwitch']` 注释（保持 `unwired` 状态）。
+- **回归测试与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_41.py`（13 条先失败场景回归测试：Baton Pass 5 条含 `BattleEnv` 与 `clone()`、Parting Shot 5 条含替身/Clear Body/Defiant/Pursuit/Z-Parting Shot、Healing Wish & Lunar Dance 3 条；旧代码 `fd67066` 上 **13/13 失败**，修复后 **13/13 通过**；`mutations_41.py` 12 处逐项撤回 **12/12 全见**）。
+  - 更新受声明差异影响的既有测试与夹具：`tests/test_engine_moves.py`（`ZPartingShotTests` 改由 `serve=lambda seat: 1` 接住立即换人并验证立刻回血解异常）、`tests/status_moves.json.gz`（68 个场景中仅 `z-effect-healreplacement` 1 处变化）、`tests/test_engine_turn.py`（移除人工构造的旧 `stat_lv` 共享别名断言）、`tests/test_rules_registry.py`（登记处理函数总数 502 → 507）。
+- **验证、全量基线核查与训练线说明：**
+  - 完整 L3 门禁 `gate-r1b`（`5bc5cf5`，三子模块检出，`web-r1b` `:30046` 已停）：冒烟 5/5 退出码 0（71 s，0 非法动作、20/20 重放相同、0 AI 内部错误）；全套单元测试 `1,987/1,988` 通过（825.7 s，0 错误、0 跳过；唯一失败为主干预存待修 #202 的 `test_session.py` 动画 `beat.cues` 对照）；31 份历史基线共 **9,155 局/样本**经 `--show 9999` 逐局全量核查（`audit_baselines_41.py`），**0 处未声明差异**——相对 `master fd67066`（R1）共新增 **+61 处差异**（0 处消失，61/61 全部严格来自 #41：Healing Wish 32、Lunar Dance 28、GeniusAI 模拟 Healing Wish 1，另有 2 局与既有 R1/#124 差异重叠），其余 841 处均为合入在前的 #124（Pain Split）、#125（`beat.cues`）与 #128（R1）；规则语料 `rules.jsonl.gz` 经 `--known` 校验 `562 games, 541 same, 0 differ, 21 as known`（退出码 0），566 局新规则语料在探针下 566/566 逐局相同。
+  - 期间 `master` 合入 PR #129（`911be07`，仅改 `tests/test_ui_fx.py` 与 `docs/CHANGELOG.md`，零文件重叠）；分支变基至 `911be07`（`ae49a34`，19 个改动文件逐字节相同）后重跑 `test_rules_fixes_41`、`test_rules_registry` 与 `test_ui_fx` 共 **94/94 OK**（11.8 s）。
+  - 策略 AI（`SmartAI` / `GeniusAI`）经 `SimPlayer.switch(..., baton=...)` 直接运行真实引擎，已自动反映四招机制（基线 `ai-genius-fox-ai` 第 3 局即体现 Healing Wish 模拟估值变化）；**通知训练线**：500 套预置队伍中 29 套携带 `Healing Wish`、3 套携带 `Lunar Dance`（`095`、`226`、`227`；0 套携带 `Baton Pass` 或 `Parting Shot`），新规则下上述对局的最后一只存活失败保护、无视 Magic Guard/Focus Sash 自伤与新月舞 PP 回复会产生预期行为差异。
+
 ### #129 — tests/test_ui_fx: the whole-battle test plays one battle that can be replayed, and leaves its event loop only once the seat was shown all it was told
 
 - **修复前：** `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）每跑一次抽一对随机的 OU 预置队伍，引擎和电脑的动作取自没有播种的 `random`：一局和一局不同，失败了没法重放（验收文档 5.7 节：对局类的用例不要用随机预置队伍）。认输在 40 毫秒一次的定时器上数够六拍就发，不看窗口是不是正在播一拍、座位手里的消息放完没有；窗口一看到对局结束就退出事件循环；断言失败时只有两份列表的差别。2026-12-06 记过它在忙机器上偶发少末尾一到三行（那时还是线程版的对局）。

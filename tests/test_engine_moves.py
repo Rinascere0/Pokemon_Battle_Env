@@ -576,20 +576,22 @@ class ZPartingShotTests(unittest.TestCase):
         """The Z effect was stored on the Pokemon itself (``user.slotCondition``), which has no
         such attribute: ``AttributeError: 'Pokemon' object has no attribute 'slotCondition'``.
         It belongs to the side's slot conditions, where the next Pokemon to come in is healed
-        and cured, as the rule says."""
+        and cured, as the rule says.  With issue 41 fixed, Parting Shot also lowers the foe's
+        Attack and Special Attack and switches the user out immediately."""
         g = _battle(_team(INCINEROAR, HURT_SNORLAX), _team())
         g.players[0].pkms[1].HP = g.players[0].pkms[1].maxHP // 3       # Snorlax will come in hurt
         g.players[0].pkms[1].status = 'psn'                             # and poisoned
+        foe = _pivot(g, 1)
         _hand_in(g, g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
         _hand_in(g, g.players[1].pid, _move_action(g.players[1], 'Splash'))
         with _Pinned():
-            lines = _play(g)
+            lines = _play(g, serve=lambda seat: 1)                      # Parting Shot switches Snorlax in at once
         self.assertTrue(_mentions(lines, 'Parting Shot'))
-        self.assertTrue(g.env.get_slotcond(_pivot(g, 0))['heal'])
-        _switch(g, 1, 'Splash')                                          # Snorlax comes in
+        self.assertEqual((foe.stat_lv['atk'], foe.stat_lv['spa']), (-2, -1))  # Intimidate (-1) + Parting Shot (-1/-1)
         self.assertEqual(_pivot(g, 0).name, 'Snorlax')
         self.assertIsNone(_pivot(g, 0).status)                           # and cured
         self.assertEqual(_lost(g, 0), 0)                                 # healed in full
+        self.assertFalse(g.env.get_slotcond(_pivot(g, 0))['heal'])       # slot condition consumed on switch-in
 
 
 SALAMENCE = _block('Salamence', 'Salamencite', 'Intimidate', ['Dragon Dance', 'Double-Edge', 'Earthquake', 'Roost'])
