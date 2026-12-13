@@ -299,6 +299,8 @@ class _FakeGameServer(_ThreadedSocket):
         """``text`` (or bytes: what is no frame, or not a whole one) goes to the gateway as it is."""
         with self.lock:
             conns = list(self.conns)
+        if not conns:
+            raise AssertionError('_FakeGameServer.say called before any gateway connection was accepted')
         for conn in conns:
             conn.sendall(text if isinstance(text, bytes) else text.encode('utf-8'))
 
@@ -306,6 +308,8 @@ class _FakeGameServer(_ThreadedSocket):
         """The game server sends the ``frames`` (``net/protocol.py``), as the lines frames are."""
         with self.lock:
             conns = list(self.conns)
+        if not conns:
+            raise AssertionError('_FakeGameServer.say_frame called before any gateway connection was accepted')
         for conn in conns:
             conn.sendall(b''.join(protocol.encode(frame) for frame in frames))
 
@@ -1480,9 +1484,9 @@ class PveChannelTests(unittest.TestCase):
         import main.player as player_mod
         import main.ui_player as ui_player_mod
         client = self.page()
-        client.send({'kind': 'start', 'team': {'mode': 'random', 'tier': 'uu'}, 'ai_level': 'random'})
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw, \
                 patch.object(ui_player_mod, 'read_team', wraps=ui_player_mod.read_team) as page_draw:
+            client.send({'kind': 'start', 'team': {'mode': 'random', 'tier': 'uu'}, 'ai_level': 'random'})
             self._lead(client)
         game = self.battles[-1].game
         self.assertEqual((game.match_tier, [player.team_tier for player in game.players]), ('uu', ['uu', 'uu']))
@@ -1493,8 +1497,8 @@ class PveChannelTests(unittest.TestCase):
         client = self.page()
         # a preset names the tier of the game, whatever the combo said (as in the client): the
         # page plays that team, the computer's is drawn from the preset's tier
-        client.send({'kind': 'start', 'team': dict(ou, tier='uu'), 'ai_level': 'random'})
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw:
+            client.send({'kind': 'start', 'team': dict(ou, tier='uu'), 'ai_level': 'random'})
             self._lead(client)
         game = self.battles[-1].game
         self.assertEqual((game.match_tier, game.players[1]._team_preset_id), ('ou', ou['preset_id']))
@@ -1920,6 +1924,7 @@ class OnlineGatewayTests(unittest.TestCase):
         with patch.object(self.web, 'log', said.append):
             client = WsClient(self.web.port, ONLINE)
             self.assertEqual(self._login(client), {'kind': 'open'})
+            self.assertTrue(self.game.said_frame_within(protocol.login(2, 'alice', 'pw', 'RANDOM')))
             self.game.say_frame({'type': 'events', 'seq': 1, 'state': {'round': 1}, 'log': 'Round 1'})
             self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 1}, 'log': 'Round 1',
                                                'action_required': None})
@@ -3166,7 +3171,8 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         one._play._later = clock.later                      # the clock of the test instead of the ticker
         self.assertFalse(one._ticker.alive)
         game, session = self.battle(one, latency=0.2)
-        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        self.assertTrue(_until(lambda: self.pending(session, 'lead') and one._play.waiting == 4),
+                        'the battle did not begin')
         self.assertEqual((len(self.page.sent), one._play.waiting, one._play._pending), (0, 4, True))    # told all, sent none
         one.answer(SWITCH, 1)                               # before the ask was sent to the page: it counts for nothing
         self.assertEqual((len(self.page.sent), one._play.waiting), (0, 4))
@@ -3177,10 +3183,11 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual((session.request_of(1), sorted(self.page.frames()[3])),
                          (1, ['action_required', 'kind', 'log', 'prompts', 'state', 'view']))
         one.answer(SWITCH, 1)
-        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertTrue(_until(lambda: self.pending(session, 'turn') and one._play.waiting == 4),
+                        'the step of the lead was not played')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.request_of(1)), (4, 4, None))   # the engine is ahead
         one.request_surrender()
-        self.assertTrue(_until(lambda: not session.running), 'the battle did not end')
+        self.assertTrue(_until(lambda: not session.running and one._play.waiting == 1), 'the battle did not end')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.outcome.kind), (4, 1, 'surrender'))
         self.assertEqual(self.turned(one._play, clock), (          # the step, the line and the end: sent at once, in order
             0.0, self.LEAD_STEP + [('game', '', None, Signal.Move), ('game', 'BJK surrendered!', None, None),
@@ -3197,11 +3204,13 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         one = web_server.LocalBattle(self.web, self.page)
         one._play._later = clock.later
         game, session = self.battle(one, latency=0.2)
-        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        self.assertTrue(_until(lambda: self.pending(session, 'lead') and one._play.waiting == 4),
+                        'the battle did not begin')
         for _ in range(4):
             clock.turn(one._play)                           # the opening and the lead are sent
         one.answer(SWITCH, 1)
-        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertTrue(_until(lambda: self.pending(session, 'turn') and one._play.waiting == 4),
+                        'the step of the lead was not played')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.running), (4, 4, True))
         one.close()                                         # the page went away (the thread that served it calls this)
         self.assertEqual((one.game, one._play.waiting, one._play.closed, one._ticker.alive, session.running,
@@ -3212,7 +3221,8 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
     def test_the_page_is_sent_what_it_is_told_at_the_pace_by_the_channel_s_own_thread(self):
         one = web_server.LocalBattle(self.web, self.page)
         game, session = self.battle(one, latency=0.05)
-        self.assertTrue(_until(self.lead_asked, 30), 'the page was not asked for its lead')
+        self.assertTrue(_until(lambda: self.lead_asked() and self.page.told == 1, 30),
+                        'the page was not asked for its lead')
         self.assertEqual([(kind, action) for kind, _, _, action in self.page.said()],
                          [('game', None)] * 3 + [('game', Signal.Switch)])
         self.assertEqual((self.page.frames()[0]['log'], self.page.frames()[-1]['state']['round']), (OPENING, 0))

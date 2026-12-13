@@ -74,7 +74,7 @@ PR #131 首次在 GitHub 托管 `ubuntu-24.04` runner 上触发执行（总墙�
 
 当前 CI 仅观察、不拦截合并；以下各项全部在真实 GitHub runner 上证实并经用户决定后，再将固定名称检查 `tests` 设为 `master` 分支保护必过项并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：
 
-1. **修复主干已知阻塞项：** [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条的 `test_session.py` 动画对照已在 PR #133 修复；继续观察并清理观察期内暴露的其他偶发失败（如第 170、194、200 条等）。
+1. **修复主干已知阻塞项：** [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条的 `test_session.py` 动画对照已在 PR #133 修复，原第 194、200 条的网页服务器测试竞态已在 PR #135 修复；继续观察并清理观察期内暴露的其他偶发失败（如第 170 条等）。
 2. **真实 PR 负面验证：** 在真实 GitHub PR 上确认缺依赖、缺分片（或空矩阵）、用例失败三种情况都会使汇总检查 `tests` 变红，且纯文档 PR 走 `docs` 路径后 `tests` 变绿。
 3. **真实 runner 耗时校准：** 收集若干次真实 PR 上 `tests` 汇总表输出的排队、准备、测试执行和最慢分片耗时，按实测更新 `CLAUDE.md`（若 `neural` 在 runner 上显著长于其他分片，可在此阶段再拆分）。
 4. **后续工作（观察稳定后）：** 夜间定时重复运行与冒烟（不放进本 PR）；第 3 步夹具解耦与建议型选测器；第 4 步旧代码对照与未引用文件清理。

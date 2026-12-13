@@ -119,6 +119,18 @@
   - 规则语料由 566 局扩至 **567 局**（补入 `move-encore-locks-and-ends`），旧 566 局中 22 局因本轮声明修复变更并全部核清；修复 #40 No Guard 后消除了原随机/场景测试中因 Doublade `No Guard` 导致连 Struggle 都必 miss 的死循环，重选真实超时种子（`tests/equivalence_scenarios.json` `timeout` 与 `tests/test_battle_steps.py` `STALLED` 改用 `[306, 201]`），并重录受声明修复影响的规则特征夹具（`settle_items` 1/57、`settle_moves` 3/73、`status_moves` 5/68、`status_handler_turns`、`test_rules_volatiles`）与 `tests/equivalence_threaded_game.json.gz`、`tests/test_replay.py`（12 局全 `'ok'`、0 diff，快照数 `1926 → 2060`）。
   - **完整 L3 门禁 `gate-r3` / `gate-r3b`（基线 `0f26775`）：** 冒烟 5/5 退出码 0（32 s）；全套单元测试 `gate-r3b`（`16bab06`，三子模块检出，`web-r3b` `:30048` 已停）**`Ran 2033 tests in 837.829s — OK`（2,033 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（录于 `0f26775`，共 9,150 局/样本）全量运行且经 `--show 9999` 逐局审计：**3,503 处差异对局/样本 100% 归因于 13 项声明修复，0 未解释、0 崩溃、0 AI 错误**；567 局规则语料在覆盖探针下 **567/567 逐局相同**（796 处 / 795 处监视 / 518 个登记处理函数）。
 
+### #135 — tests/test_web_server: eliminate thread-sync races in gateway, queue, and tier tests (pending issues 194, 200)
+
+- **修复前（关闭原 `PENDING_ISSUES.md` 第 194、200 条，移出待修清单）：**
+  - **原 #194 第一处（CI 观察期实测反复命中，如 PR #133 attempt 1 与 `master` `0f26775` run `49131918076`）：** `OnlineGatewayTests.test_what_the_page_is_told_of_a_state_a_window_can_show_and_of_one_it_cannot` 是 `OnlineGatewayTests` 里唯一在 `self._login(client)` 返回 `{'kind': 'open'}` 后未等待 `self.game.said_frame_within(protocol.login(...))` 就直接调用 `self.game.say_frame(...)` 的用例。当 `_FakeGameServer` 的 `accept()` 线程晚于 `open` 返回时，`self.conns` 为空，`say_frame` 静默发给 0 个连接，导致 `client.recv(10)` 必等满 10 秒返回 `None`。
+  - **原 #194 第二处：** `ThePageIsPlayedItsBattle` 多处仅等待 `pending(session, ...)` / `not session.running` / `lead_asked()` 就立即断言播放队列 `one._play.waiting` 或 `session.request_of(1)`，会话线程投递最后一条消息或 `ask_shown` 尚未完成时即偶发失败。
+  - **原 #200：** `PveChannelTests.test_the_battle_is_of_the_tier_the_dialog_chose` 把两处 `client.send({'kind': 'start', ...})` 写在 `patch.object(player_mod, 'read_team', ...)` 之外，会话线程在替身装上之前就抽完电脑队伍时，`computer_draw.call_args_list` 为空。
+- **修复后（仅改 `tests/test_web_server.py` 与文档，产品代码未动）：**
+  - `_FakeGameServer.say` / `say_frame` 在 `self.conns` 为空时直接抛 `AssertionError`（杜绝静默丢帧）；上述网关用例补齐 `self.assertTrue(self.game.said_frame_within(protocol.login(2, 'alice', 'pw', 'RANDOM')))`。
+  - `ThePageIsPlayedItsBattle` 在 `_until` 条件中同步等待 `one._play.waiting` 到位（及 `self.page.told == 1`）。
+  - `PveChannelTests.test_the_battle_is_of_the_tier_the_dialog_chose` 将两处 `client.send({'kind': 'start', ...})` 移入各自的 `with ... patch.object(...)` 块内。
+- **怎样确认：** 在 `_ThreadedSocket.run` 的 `accept()` 后注入 80 ms 延迟：修复前 100% 复现原 CI 报错 `None != {'kind': 'game', ...}`，修复后 5/5 通过；三条修复用例连续跑 15 轮 45/45 通过；完整 `tests.test_web_server`（89/89）与 `web` 全组（5 模块 / 258/258）通过；`tools/test_groups.py --check`（101 模块 / 8 组）与 `tools/check_docs.py` 通过；冒烟 1a、1b 通过。
+
 ## 2026-12-13
 
 ### #134 — Stage 5, rule fixes R2: wire Gen 7 global constants into the engine (pending issues 47–50)
