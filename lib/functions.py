@@ -86,7 +86,7 @@ def get_attr_fac(atk_type, def_type):
 
 
 def imm_poison(pkm):
-    return 'Steel' in pkm.attr or 'Poison' in pkm.attr or pkm.ability == 'Immunity'
+    return 'Steel' in pkm.attr or 'Poison' in pkm.attr or bool(hooks.ask(hooks.ABILITY_HOOKS, 'poison_immunity', pkm.ability))
 
 
 def imm_ground(pkm, env):
@@ -95,7 +95,7 @@ def imm_ground(pkm, env):
     rule layer).  Every caller asks only whether it is true."""
     return not pkm.vstatus[
         'smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus[
-        'roost'] or pkm.ability == 'Levitate' or pkm.item is 'Air Balloon' or pkm.vstatus[
+        'roost'] or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability)) or pkm.item is 'Air Balloon' or pkm.vstatus[
                'magnetrise'] or pkm.vstatus['telekinesis'] or hooks.ask_field('grounded', env, ('pseudo',))
 
 

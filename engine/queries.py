@@ -21,7 +21,7 @@ that read the weather, the terrain, a pseudo-weather or a wall are handlers of t
 """
 import math
 
-from lib.const import ActionType, attr_berry, ct_move, mega_stones, memories, plates, Weather
+from lib.const import ActionType, attr_berry, ct_move, mega_stones, memories, plates
 from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
 from engine import hooks
 
@@ -38,27 +38,7 @@ MOLD_BREAKER_SEES_THROUGH = {
     'Overcoat', 'Sweet Veil', 'Dazzling', 'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble',
     'Mirror Armor', 'Punk Rock', 'Ice Scales', 'Ice Face', 'Pastel Veil'}
 
-# the abilities that turn a move of a type away, by the type of the move, in the order the rules ask
-TURNED_AWAY_BY = {
-    'Water': ('Water Absorb', 'Dry Skin', 'Storm Drain'),
-    'Fire': ('Flash Fire',),
-    'Electric': ('Lightning Rod', 'Motor Drive', 'Volt Absorb'),
-    'Grass': ('Sap Sipper',),
-}
-# what each of those abilities does about it, and whether it is told before it does it
-WHAT_IT_DOES = {
-    'Water Absorb': ('heal', None, True),
-    'Dry Skin': ('heal', None, False),
-    'Storm Drain': ('boost', 'spa', True),
-    'Flash Fire': ('flash_fire', None, True),
-    'Lightning Rod': ('boost', 'spa', True),
-    'Motor Drive': ('boost', 'spe', True),
-    'Volt Absorb': ('heal', None, True),
-    'Sap Sipper': ('boost', 'atk', True),
-    'Bulletproof': (None, None, True),
-    'Soundproof': (None, None, True),
-    'Wonder Guard': (None, None, True),
-}
+ABILITIES = hooks.ABILITY_HOOKS
 
 
 # the stats of a Pokemon
@@ -77,11 +57,20 @@ def item_in_force(pkm, env, target=None):
     under Unnerve (its own, or its foe ``target``'s).  Whether it holds a berry is read off the item that
     was in force until now, as the rule always did (pending issue 108: so it is in force every other
     time the stats are worked out)."""
-    if hooks.ask_field('item_in_force', env, ('pseudo',)) or pkm.ability == 'Klutz' or \
-            pkm.vstatus['embargo'] or pkm.item and \
-            'Berry' in pkm.item and (pkm.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
+    if (hooks.ask_field('item_in_force', env, ('pseudo',))
+            or (pkm.ability and hooks.ask(ABILITIES, 'block_held_item', pkm.ability))
+            or pkm.vstatus['embargo']):
+        return None
+    if pkm.item and 'Berry' in pkm.item and (
+            (pkm.ability and hooks.ask(ABILITIES, 'block_berry_use', pkm.ability))
+            or (target and target.ability and hooks.ask(ABILITIES, 'block_berry_use', target.ability))):
         return None
     return pkm.base_item
+
+
+def keeps_item(pkm):
+    """Whether ``pkm``'s ability keeps its held item from being removed (Sticky Hold)."""
+    return bool(pkm.ability and hooks.ask(ABILITIES, 'keep_item', pkm.ability))
 
 
 class Stats:
@@ -129,23 +118,10 @@ def stat_values(pkm, env, ability, item, raw=False):
     Eva = calc_stat_lv(Eva_lv) if Eva_lv else 1.0
     Acc = calc_stat_lv(Acc_lv) if Acc_lv else 1.0
 
-    # ability
-    if ability:
-        if ability == 'Defeatist' and pkm.HP / pkm.maxHP <= 1 / 2:
-            Atk *= 0.5
-            Satk *= 0.5
-        if ability in ('Huge Power', 'Pure Power'):
-            Atk *= 2
-        if ability == 'Guts' and pkm.status:
-            Atk *= 1.5
-        if ability == 'Marvel Scale' and pkm.status:
-            Def *= 1.5
-        if ability == 'Quick Feet' and pkm.status:
-            Spe *= 1.5
-        if ability == 'Tangled Feet' and pkm.vstatus['confusion']:
-            Eva *= 2
-    # the weather: what it does to a Pokemon's stats is asked of the rule layer
+    # ability and weather: both mutate ``values`` in place when a handler is registered
     values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
+    if ability:
+        hooks.ask(ABILITIES, 'stats', ability, pkm, values)
     hooks.ask_field('stats', env, ('weather',), ability, values)      # what the point gives, positionally: asked most
     Atk, Def, Satk, Sdef, Spe, Eva, Acc = values
     if pkm.unburden:
@@ -166,7 +142,7 @@ def stat_values(pkm, env, ability, item, raw=False):
             Sdef *= 1.5
 
     # status
-    if pkm.status == 'par' and ability != 'Quick Feet':
+    if pkm.status == 'par' and not (ability and hooks.ask(ABILITIES, 'paralysis_speed', ability)):
         Spe *= 0.5
 
     # Wonder Room is asked where its rule was written, after the status: one ask for it and the weather would
@@ -181,10 +157,10 @@ def stat_values(pkm, env, ability, item, raw=False):
 def weight_of(pkm, ability):
     """What ``pkm`` weighs in this battle: twice with Heavy Metal, half with Light Metal."""
     weight = pkm.base_weight
-    if ability == 'Heavy Metal':
-        weight *= 2
-    if ability == 'Light Metal':
-        weight /= 2
+    if ability:
+        modified = hooks.ask(ABILITIES, 'weight', ability, weight)
+        if modified is not None:
+            return modified
     return weight
 
 
@@ -347,14 +323,14 @@ def crit_chance(user, target, move):
         ct_lv += 2
     if user.item in ['Scope Lens', 'Razor Claw']:
         ct_lv += 1
-    if user.ability == 'Super Luck':
-        ct_lv += 1
+    if user.ability:
+        ct_lv += hooks.ask(ABILITIES, 'critical_stage', user.ability) or 0
     ct_lv += user.stat_lv['ct']
     ct_rate = get_ct(ct_lv)
-    if user.ability == 'Merciless' and target.status in ['psn', 'tox']:
-        ct_rate = 1
-    if user.ability == 'Sniper':
-        return ct_rate, 9 / 4
+    if user.ability:
+        correction = hooks.ask(ABILITIES, 'critical_hit', user.ability, target, ct_rate, 1.5)
+        if correction is not None:
+            return correction
     return ct_rate, 1.5
 
 
@@ -404,10 +380,7 @@ def damage(user, target, move, env, last):
     # the move's type is the user's
     stab_buff = 1
     if sk_type in user.attr:
-        if user.ability == 'Adaptability':
-            stab_buff = 2
-        else:
-            stab_buff = 1.5
+        stab_buff = hooks.ask(ABILITIES, 'stab', user.ability) or 1.5 if user.ability else 1.5
 
     other_buff = 1
 
@@ -418,67 +391,26 @@ def damage(user, target, move, env, last):
         other_buff *= math.pow(2, user.multi_count)
 
     # status
-    if user.status is 'brn' and user.ability != 'Guts' and sk_name != 'Facade' and ctg == 'Physical':
+    if (user.status is 'brn' and sk_name != 'Facade' and ctg == 'Physical'
+            and not (user.ability and hooks.ask(ABILITIES, 'ignore_burn_damage_penalty', user.ability))):
         other_buff *= 0.5
     if sk_name == 'Facade' and (user.status is not None):
         other_buff *= 2
 
     # ability
-    if user.ability == 'Sheer Force':
-        effects = None
-        if 'secondary' in move:
-            effects = move['secondary']
-        elif 'secondaries' in move:
-            effects = move['secondaries']
-        if effects:
-            other_buff *= 1.3
-    if user.ability == 'Flare Boost' and user.status is 'brn' and ctg == 'Special':
-        other_buff *= 1.5
-    if user.ability == 'Toxic Boost' and (user.poison or user.toxic) and ctg == 'Physical':
-        other_buff *= 1.5
-    if user.ability == 'Flash Fire' and user.flash_fire and sk_type == 'Fire':
-        other_buff *= 1.5
-    if user.ability == 'Mega Launcher':
-        if 'pulse' in flag:
-            other_buff *= 1.5
-    if user.ability == 'Analytic' and last:
+    if user.ability:
+        buff = hooks.ask(ABILITIES, 'offensive_damage_early', user.ability, other_buff,
+                         user, move, sk_type, ctg, flag, last)
+        if buff is not None:
+            other_buff = buff
+    if (user.ability and hooks.ask(ABILITIES, 'damage_aura', user.ability, sk_type)) or (
+            target.ability and hooks.ask(ABILITIES, 'damage_aura', target.ability, sk_type)):
         other_buff *= 1.3
-    if user.ability == 'Blaze' and user.HP <= user.maxHP / 3 and sk_type == 'Fire':
-        other_buff *= 1.5
-    if user.ability == 'Overgrow' and user.HP <= user.maxHP / 3 and sk_type == 'Grass':
-        other_buff *= 1.5
-    if user.ability == 'Torrent' and user.HP <= user.maxHP / 3 and sk_type == 'Water':
-        other_buff *= 1.5
-    if user.ability == 'Swarm' and user.HP <= user.maxHP / 3 and sk_type == 'Bug':
-        other_buff *= 1.5
-    if 'Dark Aura' in [user.ability, target.ability] and sk_type == 'Dark':
-        other_buff *= 1.3
-    if 'Fairy Aura' in [user.ability, target.ability] and sk_type == 'Fairy':
-        other_buff *= 1.3
-    if user.ability == 'Iron Fist' and 'Punch' in sk_name and sk_name != 'Sucker Punch':
-        other_buff *= 1.2
-    if user.ability == 'Neuroforce' and type_buff > 1:
-        other_buff *= 1.25
-    if user.ability == 'Reckless' and 'recoil' in flag:
-        other_buff *= 1.2
-    if user.ability == 'Rivalry' and user.gender in ['M', 'F'] and target.gender in ['M', 'F']:
-        if user.gender == target.gender:
-            other_buff *= 1.25
-        else:
-            other_buff *= 0.75
-    if user.ability == 'Sand Force' and env.weather == Weather.Sandstorm:
-        if sk_type in ['Rock', 'Steel', 'Ground']:
-            other_buff *= 1.3
-    if user.ability == 'Strong Jaw' and 'bite' in flag:
-        other_buff *= 1.5
-    if user.ability == 'Technician' and power_of_move <= 60:
-        other_buff *= 1.5
-    if user.ability == 'Tinted Lens' and type_buff < 1:
-        other_buff *= 2
-    if user.ability == 'Tough Claws' and 'contact' in flag:
-        other_buff *= 1.3
-    if user.ability == 'Water Bubble' and sk_type == 'Water':
-        other_buff *= 2
+    if user.ability:
+        buff = hooks.ask(ABILITIES, 'offensive_damage_late', user.ability, other_buff,
+                         user, target, move, env, sk_type, flag, type_buff, power_of_move)
+        if buff is not None:
+            other_buff = buff
 
     # item
     if ctg == 'Physical' and item_of_user == 'Muscle Band':
@@ -552,29 +484,14 @@ def damage(user, target, move, env, last):
         other_buff *= factor
 
     # the target
-    if target.ability == 'Fluffy':
-        if sk_type == 'Fire':
-            other_buff *= 2
-        if 'contact' in flag:
-            other_buff *= 0.5
-    if target.ability == 'Thick Fat':
-        if sk_type in ['Ice', 'Fire']:
-            other_buff *= 0.5
-    if target.ability == 'Water Bubble' and sk_type == 'Fire':
-        other_buff *= 0.5
-    if target.ability == 'Dry Skin':
-        if sk_type == 'Fire':
-            other_buff *= 1.25
-    if target.ability == 'Heatproof':
-        if sk_type == 'Fire':
-            other_buff *= 0.5
-    if target.ability in ['Prism Armor', 'Filter', 'Solid Rock'] and type_buff > 1:
-        other_buff *= 0.75
-    if target.ability in ['Shadow Shield', 'Multiscale'] and target.maxHP == target.HP:
-        other_buff *= 0.5
+    if target.ability:
+        buff = hooks.ask(ABILITIES, 'defensive_damage', target.ability, other_buff,
+                         target, sk_type, flag, type_buff)
+        if buff is not None:
+            other_buff = buff
 
     # the walls of the side that is hit: asked of the rule layer (a move that passes them asks nothing)
-    if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit':
+    if sk_name != 'ConfusionHit' and not (user.ability and hooks.ask(ABILITIES, 'bypass_substitute', user.ability)):
         for factor in hooks.ask_side('power_and_damage', env, target, move_type=sk_type, category=ctg,
                                      user=user, target=target, grounded=grounded):
             other_buff *= factor
@@ -613,7 +530,9 @@ def always_hits(user, target):
     """Whether a move of ``user`` cannot miss ``target``: one of them has No Guard, or the target is
     locked on to.  (It does not reach behind a protect, and the way it is played today it misses all the
     same: pending issue 40.)"""
-    return 'No Guard' in [user.ability, target.ability] or bool(target.vstatus['lockon'])
+    return bool((user.ability and hooks.ask(ABILITIES, 'always_hits', user.ability))
+                or (target.ability and hooks.ask(ABILITIES, 'always_hits', target.ability))
+                or target.vstatus['lockon'])
 
 
 def turned_away(user, target, move, env, always_hit=False):
@@ -646,19 +565,18 @@ def turned_away(user, target, move, env, always_hit=False):
             if sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr:
                 return TurnedAway('status')
 
-    for ability in TURNED_AWAY_BY.get(sk_type, ()):
-        if target.ability == ability:
-            does, stat, tells_first = WHAT_IT_DOES[ability]
-            return TurnedAway('ability', ability, tells_first, does, stat)
+    if target.ability:
+        absorption = hooks.ask(ABILITIES, 'absorb_move', target.ability, sk_type)
+        if absorption is not None:
+            does, stat, tells_first = absorption
+            return TurnedAway('ability', target.ability, tells_first, does, stat)
 
     if sk_type == 'Ground' and sk_ctg != 'Status':
         if imm_ground(target, env):
             return TurnedAway('ground')
 
-    if target.ability == 'Bulletproof' and 'bullet' in sk_flag:
-        return TurnedAway('ability', 'Bulletproof')
-    if target.ability == 'Soundproof' and 'sound' in sk_flag:
-        return TurnedAway('ability', 'Soundproof')
+    if target.ability and hooks.ask(ABILITIES, 'block_by_move_flag', target.ability, sk_flag):
+        return TurnedAway('ability', target.ability)
 
     if sk_ctg != 'Status':
         type_buff = 1
@@ -667,10 +585,10 @@ def turned_away(user, target, move, env, always_hit=False):
                 continue
             type_buff *= get_attr_fac(sk_type, attr)
         if type_buff == 0:
-            if not (user.ability == 'Scrappy' and sk_type == 'Normal' and 'Ghost' in target.attr):
+            if not (user.ability and hooks.ask(ABILITIES, 'bypass_type_immunity', user.ability, sk_type, target)):
                 return TurnedAway('type')
-        if target.ability == 'Wonder Guard' and type_buff <= 1:
-            return TurnedAway('ability', 'Wonder Guard')
+        if target.ability and hooks.ask(ABILITIES, 'block_by_effectiveness', target.ability, type_buff):
+            return TurnedAway('ability', target.ability)
 
     return None
 
@@ -690,14 +608,18 @@ def accuracy(user, target, move, env, last):
         acc_buff *= 1.1
     if user.item == 'Zoom Lens' and last:
         acc_buff *= 1.2
-    if user.ability == 'Victory Star':
-        acc_buff *= 1.1
-    if user.ability == 'Compound Eyes':
-        acc_buff *= 1.3
-    if target.ability == 'Wonder Skin' and move['category'] == 'Status':
-        acc_buff *= 0.5
-    if user.ability == 'Hustle' and move['category'] == 'Physical':
-        acc_buff *= 0.8
+    if user.ability:
+        buff = hooks.ask(ABILITIES, 'accuracy', user.ability, acc_buff, move)
+        if buff is not None:
+            acc_buff = buff
+    if target.ability:
+        buff = hooks.ask(ABILITIES, 'accuracy_target', target.ability, acc_buff, move)
+        if buff is not None:
+            acc_buff = buff
+    if user.ability:
+        buff = hooks.ask(ABILITIES, 'accuracy_late', user.ability, acc_buff, move)
+        if buff is not None:
+            acc_buff = buff
 
     if acc is True:
         return None
@@ -721,12 +643,8 @@ def priority(pkm, move):
     """The priority of ``move`` as ``pkm`` uses it: the move's own, and what its ability makes of it
     (Prankster, Triage, Gale Wings)."""
     prior = move['priority']
-    if pkm.ability == 'Prankster' and move['category'] == 'Status':
-        prior += 1
-    if pkm.ability == 'Triage' and 'heal' in move['flags']:
-        prior += 3
-    if pkm.ability == 'Gale Wings' and move['type'] == 'Flying' and pkm.HP == pkm.maxHP:
-        prior += 1
+    if pkm.ability:
+        prior += hooks.ask(ABILITIES, 'priority', pkm.ability, pkm, move) or 0
     return prior
 
 

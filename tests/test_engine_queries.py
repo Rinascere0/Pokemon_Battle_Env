@@ -1021,33 +1021,40 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                         continue
                     self.assertIsInstance(node.func, ast.Attribute, (fn.name, node.lineno))
                     on = (ast.unparse(node.func.value), node.func.attr)
-                    self.assertIn(on, (('spends', 'append'), ('TURNED_AWAY_BY', 'get'), ('math', 'pow'),
+                    self.assertIn(on, (('spends', 'append'), ('math', 'pow'),
                                      ('pkm.stats', 'values'), ('pkm.stat_lv', 'values'),
-                                     ('user.stat_lv', 'items'), ('hooks', 'ask_field'), ('hooks', 'ask_side')),
+                                     ('user.stat_lv', 'items'), ('hooks', 'ask_field'), ('hooks', 'ask_side'),
+                                     ('hooks', 'ask')),
                                   (fn.name, node.lineno))
 
     def test_the_rules_that_act_hold_no_rule_of_their_own(self):
         """In ``main/utils.py`` and ``main/pokemon.py`` none of the abilities and items the queries read is
         compared any more; and the four rules ask the queries.  The abilities that answer to the weather are
-        compared by the handlers of the field since batch 5b of stage 5: they are looked for there."""
-        names = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw', 'Huge Power',
-                  'Marvel Scale', 'Assault Vest', 'Eviolite', 'Prankster', 'Triage', 'Gale Wings', 'Compound Eyes',
-                  'Victory Star', 'Wonder Skin', 'Hustle', 'Wide Lens',
-                  'Zoom Lens', 'Scope Lens', 'Razor Claw', 'Super Luck', 'Merciless', 'Sniper', 'Muscle Band',
-                  'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Fluffy', 'Heatproof', 'Multiscale', 'Water Absorb',
-                  'Volt Absorb', 'Sap Sipper', 'Bulletproof', 'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator',
-                  'Defeatist', 'Heavy Metal', 'Light Metal', 'Klutz', 'Chilan Berry')
+        compared by the handlers of the field since batch 5b of stage 5, and query-side abilities are registered
+        on ``hooks.ABILITY_HOOKS`` since batch 5d-7."""
+        items = ('Assault Vest', 'Eviolite', 'Wide Lens', 'Zoom Lens', 'Scope Lens', 'Razor Claw',
+                 'Muscle Band', 'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Chilan Berry')
+        abilities = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw',
+                     'Huge Power', 'Marvel Scale', 'Prankster', 'Triage', 'Gale Wings', 'Compound Eyes',
+                     'Victory Star', 'Wonder Skin', 'Hustle', 'Super Luck', 'Merciless', 'Sniper', 'Fluffy',
+                     'Heatproof', 'Multiscale', 'Water Absorb', 'Volt Absorb', 'Sap Sipper', 'Bulletproof',
+                     'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator', 'Defeatist', 'Heavy Metal',
+                     'Light Metal', 'Klutz')
         literals = {node.value for node in ast.walk(self._tree('engine/queries.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        registered = {name for point in queries.hooks.QUERY_POINTS
+                      for name in queries.hooks.ABILITY_HOOKS[point]}
         with_the_weather = ('Slush Rush', 'Snow Clock', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
                             'Sand Rush')
         handlers = {node.value for node in ast.walk(self._tree('engine/rules/field_query.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         for name in with_the_weather:
             self.assertIn(name, handlers, 'not compared by a handler of the field: %s' % name)
-        for name in names:
+        for name in items:
             self.assertIn(name, literals, name)
-        for name in names + with_the_weather:
+        for name in abilities:
+            self.assertIn(name, registered, name)
+        for name in items + abilities + with_the_weather:
             for path in ('main/utils.py', 'main/pokemon.py'):
                 text = open(os.path.join(ROOT, path), encoding='utf-8').read()
                 self.assertNotIn("'%s'" % name, text, (name, path))

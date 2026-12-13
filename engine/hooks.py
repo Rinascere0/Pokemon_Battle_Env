@@ -84,6 +84,28 @@ HOOK_POINTS = (
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
     ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
+    ('block_held_item', 'query', 'engine/queries.py item_in_force: the holder cannot use its item'),
+    ('block_berry_use', 'query', 'engine/queries.py item_in_force: one side prevents berries'),
+    ('keep_item', 'query', 'engine/queries.py keeps_item / Pokemon.can_lose_item: the holder keeps its item'),
+    ('weight', 'query', 'engine/queries.py weight_of'),
+    ('paralysis_speed', 'query', 'engine/queries.py stat_values: skip the speed penalty from paralysis'),
+    ('poison_immunity', 'query', 'lib/functions.py imm_poison'),
+    ('can_choose', 'query', 'engine/legality.py can_choose: whether a move may be selected'),
+    ('trap_opponent', 'query', 'engine/legality.py switch_limit: an opposing ability prevents switching'),
+    ('always_hits', 'query', 'engine/queries.py always_hits: bypass the accuracy check'),
+    ('critical_stage', 'query', 'engine/queries.py crit_chance: additional critical stages'),
+    ('stab', 'query', 'engine/queries.py damage: an ability changes the same-type multiplier'),
+    ('ignore_burn_damage_penalty', 'query', 'engine/queries.py damage: bypass physical damage penalty'),
+    ('offensive_damage_early', 'query', 'engine/queries.py damage: attacker ability before aura'),
+    ('damage_aura', 'query', 'engine/queries.py damage: aura present on either side'),
+    ('offensive_damage_late', 'query', 'engine/queries.py damage: attacker ability after aura'),
+    ('defensive_damage', 'query', 'engine/queries.py damage: defender modifiers after the field'),
+    ('absorb_move', 'query', 'engine/queries.py turned_away: type absorption before groundedness'),
+    ('block_by_move_flag', 'query', 'engine/queries.py turned_away: immunity based on a move flag'),
+    ('bypass_type_immunity', 'query', 'engine/queries.py turned_away: bypass a type immunity'),
+    ('block_by_effectiveness', 'query', 'engine/queries.py turned_away: immunity based on effectiveness'),
+    ('accuracy_target', 'query', 'engine/queries.py accuracy: defender multiplier'),
+    ('accuracy_late', 'query', 'engine/queries.py accuracy: attacker multiplier after defender'),
     ('stats', 'query', 'engine/queries.py stat_values'),
     ('power_and_damage', 'query', 'engine/queries.py power and damage'),
     ('critical_hit', 'query', 'engine/queries.py crit_chance, Utils.calc_dmg'),
@@ -364,3 +386,4 @@ import engine.rules.ability_status  # noqa: E402,F401
 import engine.rules.ability_entry  # noqa: E402,F401
 import engine.rules.ability_move  # noqa: E402,F401
 import engine.rules.ability_hit  # noqa: E402,F401
+import engine.rules.ability_query  # noqa: E402,F401
