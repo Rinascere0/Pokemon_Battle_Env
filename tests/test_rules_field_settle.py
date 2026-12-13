@@ -523,7 +523,7 @@ ANSWERS = {
     'add_status: Misty Terrain, a Pokemon with Levitate, brn':
         (True, 'brn', False, ((0, 'status', 'burned', 0),)),
     'add_status: Misty Terrain, one holding an Air Balloon, brn':
-        (False, None, False, ((0, '+mistyterrain', 0, 0),)),
+        (True, 'brn', False, ((0, 'status', 'burned', 0),)),
     'add_status: Misty Terrain, one under Magnet Rise, brn':
         (True, 'brn', False, ((0, 'status', 'burned', 0),)),
     'add_status: Misty Terrain, one under Telekinesis, brn':
@@ -713,7 +713,7 @@ ANSWERS = {
     'switch_hazards: Toxic Spikes 1 layer, Gravity':
         (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Toxic Spikes 1 layer, Air Balloon':
-        (244, True, 'psn', 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ((0, '+toxicspikes', 0, 0), (0, 'status', 'poisoned', 0))),
+        (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Toxic Spikes 1 layer under Misty Terrain':
         (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ((0, '+toxicspikes', 0, 0), (0, '+mistyterrain', 0, 0))),
     'switch_hazards: Toxic Spikes 1 layer on foe side only':

@@ -2,7 +2,6 @@
 
 from engine.events import emit
 from engine.hooks import item
-from engine.rules.items import AIR_BALLOON
 
 
 @item('after_status', 'lumberry')
@@ -19,22 +18,35 @@ def mental_herb(log, pkm, env, players, vstatus, taken_off, use_item, cure_vstat
 
 
 @item('heal', 'bigroot')
-def big_root(val):
-    return val * 1.3
+def big_root(val, drain=False):
+    return val * 1.3 if drain else None
 
 
-@item('before_stat_drop', 'whiteherb')
+@item('after_stat_drop', 'whiteherb')
 def white_herb(log, pkm, env, players, use_item):
+    lowered = [s for s, v in pkm.stat_lv.items() if v < 0]
+    if not lowered:
+        return False
+    for s in lowered:
+        pkm.stat_lv[s] = 0
     use_item(log, pkm, env, players)
-    emit(log, event='+whiteherb')
+    emit(log, actor=pkm, event='+whiteherb', players=players)
     return True
 
 
 @item('after_damage', 'airballoon')
-def air_balloon_pop(log, pkm, env, players, use_item):
-    if pkm.item is AIR_BALLOON:
+def air_balloon_pop(log, pkm, env, players, use_item, user=None, effectiveness=1, boost=None):
+    if user is not None:
         use_item(log, pkm, env, players)
         emit(log, actor=pkm, event='-balloon', players=players)
+
+
+@item('after_damage', 'weaknesspolicy')
+def weakness_policy(log, pkm, env, players, use_item, user=None, effectiveness=1, boost=None):
+    if user is not None and effectiveness > 1 and pkm.alive and (pkm.stat_lv['atk'] < 6 or pkm.stat_lv['spa'] < 6):
+        use_item(log, pkm, env, players)
+        boost(log, pkm, env, players, 'atk', 2)
+        boost(log, pkm, env, players, 'spa', 2)
 
 
 @item('recovery_berry', 'sitrusberry')
@@ -107,9 +119,16 @@ def focus_sash(log, pkm, env, players, use_item):
 
 
 @item('switch_in', 'airballoon')
-def air_balloon_switch_in(log, user, players):
-    if user.item is AIR_BALLOON:
+def air_balloon_switch_in(log, user, env, players):
+    if not env.pseudo_weather.get('gravity'):
         emit(log, actor=user, event='balloon', players=players)
+
+
+@item('before_charge', 'powerherb')
+def power_herb(log, pkm, env, players, use_item):
+    use_item(log, pkm, env, players)
+    emit(log, actor=pkm, event='+powerherb', players=players)
+    return True
 
 
 @item('before_move', 'choiceband')

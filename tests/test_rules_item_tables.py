@@ -29,9 +29,12 @@ class TheItemTables(unittest.TestCase):
         valid = {row[0] for row in ITEMS.values()}
         for name, table, expected_len in (
                 ('Z_CRYSTALS', items.Z_CRYSTALS, 18),
+                ('EXCLUSIVE_Z_CRYSTALS', items.EXCLUSIVE_Z_CRYSTALS, 17),
                 ('MEGA_STONES', items.MEGA_STONES, 47),
                 ('MEMORIES', items.MEMORIES, 17),
                 ('TYPE_PLATES', items.TYPE_PLATES, 17),
+                ('DRIVES', items.DRIVES, 4),
+                ('SPECIES_ORBS', items.SPECIES_ORBS, 3),
                 ('HP_BERRIES', items.HP_BERRIES, 5),
                 ('STAT_BERRIES', items.STAT_BERRIES, 5),
                 ('ATTR_BERRIES', items.ATTR_BERRIES, 17),
@@ -43,8 +46,14 @@ class TheItemTables(unittest.TestCase):
         # Pending issue 65 fixed in R1: Coba Berry resists Flying (was Fighting).
         self.assertEqual(items.ATTR_BERRIES['Coba Berry'], 'Flying')
         self.assertTrue(items.is_unremovable('Abomasite'))
-        self.assertTrue(items.is_unremovable('Firium Z'))
-        self.assertFalse(items.is_unremovable('Leftovers'))
+        self.assertTrue(items.is_unremovable('Abomasite', 'Abomasnow'))
+        self.assertFalse(items.is_unremovable('Abomasite', 'Snorlax'))
+        self.assertTrue(items.is_unremovable('Firium Z', 'Snorlax'))
+        self.assertTrue(items.is_unremovable('Mewnium Z', 'Snorlax'))
+        self.assertTrue(items.is_unremovable('Flame Plate', 'Arceus-Fire'))
+        self.assertFalse(items.is_unremovable('Flame Plate', 'Snorlax'))
+        self.assertTrue(items.is_unremovable('Red Orb', 'Groudon-Primal'))
+        self.assertFalse(items.is_unremovable('Leftovers', 'Snorlax'))
 
 
 class TheItemRegistryChecksNames(unittest.TestCase):

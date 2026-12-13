@@ -5,12 +5,20 @@ import unicodedata
 
 from lib.const import *
 
+from data.moves import Moves
 from data.rules.gen7 import ACC_STAGE_MULT, CRIT_RATE, STAGE_MULT
 from engine import hooks
 from engine.rules.moves import Z_POWER_OVERRIDES
 
 
-def gen_z_move(move):
+def gen_z_move(move, item=None):
+    if item in exclusive_z_crystals:
+        z_key = exclusive_z_crystals[item][2]
+        z_move = copy.deepcopy(Moves[z_key])
+        z_move['origin_name'] = move['name']
+        z_move['accuracy'] = True
+        z_move['is_z_move'] = True
+        return z_move
     sk_ctg = move['category']
     if sk_ctg == 'Status':
         z_move = copy.deepcopy(move)

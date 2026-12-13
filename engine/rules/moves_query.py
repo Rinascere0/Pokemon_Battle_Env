@@ -9,7 +9,7 @@ every Pokemon attribute read here is guarded by ``tests/test_views.py`` against
 import math
 
 from engine.hooks import move
-from engine.rules.items import MEGA_STONES, MEMORIES, TYPE_PLATES
+from engine.rules.items import is_unremovable
 
 
 # ---- fixed_damage (engine/queries.py fixed_damage)
@@ -43,11 +43,7 @@ def guardian_of_alola_damage(user, target):
 
 @move('power', 'knockoff')
 def knock_off_power(user, target, base, last):
-    if (target.item and target.item not in MEGA_STONES
-            and not (target.name == 'Arceus' and target.item in TYPE_PLATES)
-            and not (target.name == 'Silvally' and target.item in MEMORIES)
-            and 'ium Z' not in target.item
-            and not target.vstatus['substitute']):
+    if target.item and not is_unremovable(target.item, target.name) and not target.vstatus['substitute']:
         return base * 1.5
     return base
 

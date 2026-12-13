@@ -567,14 +567,14 @@ def _flow_copy(flow, game, env, log, utils, players, memo, walked):
     return new
 
 
-def _z_move_converted(action):
+def _z_move_converted(action, item=None):
     """The action as the engine takes it: a Z move is converted here, wherever the action comes from.  A
     player hands one in as the move it is made from; one converted already (the strategy AI's simulations
     convert theirs themselves) is kept as it is, and so is the caller's dict (a copy comes back when a move
     is converted)."""
     if action['type'] == ActionType.Z_Move and not action['item'].get('is_z_move'):
         action = dict(action)
-        action['item'] = gen_z_move(action['item'])
+        action['item'] = gen_z_move(action['item'], item)
     return action
 
 
@@ -845,7 +845,9 @@ class TurnFlow(object):
             if not action:
                 raise ValueError('seat %d handed in nothing' % pid)
             action = dict(action)                           # the caller's action is not rewritten
-            out.append((self.players[pid], _z_move_converted(action)))
+            seat = self.players[pid]
+            pivot = seat.get_pivot() if seat.pivot >= 0 else None
+            out.append((seat, _z_move_converted(action, pivot.item if pivot else None)))
         return out
 
     def _open_turn(self, pairs):

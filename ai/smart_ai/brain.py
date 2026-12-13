@@ -95,7 +95,7 @@ class _Act:
 
     __slots__ = ('type', 'mid', 'move', 'engine', 'cost', 'idx', 'label', 'rank')
 
-    def __init__(self, type_, mid=-1, move=None, cost=0.0, idx=-1, label='', rank=0):
+    def __init__(self, type_, mid=-1, move=None, cost=0.0, idx=-1, label='', rank=0, z_item=None):
         self.type = type_
         self.mid = mid
         self.move = move
@@ -105,7 +105,7 @@ class _Act:
         self.rank = rank          # tie-break preference: 0 attack, 1 status move, 2 switch
         # what the engine receives (Game.send turns Z moves into their Z form)
         self.engine = ({'type': type_, 'item': idx} if type_ == ActionType.Switch else
-                       {'type': type_, 'item': gen_z_move(move) if type_ == ActionType.Z_Move else move})
+                       {'type': type_, 'item': gen_z_move(move, z_item) if type_ == ActionType.Z_Move else move})
 
 
 def _is_clean(mv):
@@ -382,7 +382,7 @@ class SmartAI:
                     useful = not (acc in (True, None, 100) and dmg * 0.85 >= foe_scratch.HP)
                 if useful:
                     acts.append(_Act(ActionType.Z_Move, mid, mv, Z_COST_PER_FOE * n_foe_alive, -1,
-                                     'Z ' + mv['name'], rank))
+                                     'Z ' + mv['name'], rank, z_item=pivot.item))
         if masks['switch']:
             for idx in range(6):
                 if side.alive[idx] and idx != pid:

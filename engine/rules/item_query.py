@@ -1,7 +1,7 @@
 """Pure query-side rules for held items (stage 5, batch 5e-2)."""
 
 from engine.hooks import item
-from engine.rules.items import AIR_BALLOON, ATTR_BERRIES
+from engine.rules.items import ATTR_BERRIES
 
 
 @item('may_switch_or_act', 'choiceband')
@@ -18,8 +18,7 @@ def shed_shell():
 
 @item('grounded', 'airballoon')
 def air_balloon_grounded(pkm):
-    # Keep the identity check on the shared string object (pending issue 175).
-    return pkm.item is AIR_BALLOON
+    return True
 
 
 def _boost_stat(index):
@@ -37,6 +36,12 @@ def eviolite(pkm, values):
     if pkm.can_evo:
         values[1] *= 1.5
         values[3] *= 1.5
+
+
+@item('stats', 'thickclub')
+def thick_club(pkm, values):
+    if pkm.name.lower().replace('-', '').replace(' ', '') in ('cubone', 'marowak', 'marowakalola', 'marowakalolatotem'):
+        values[0] *= 2
 
 
 @item('critical_stage', 'scopelens')
@@ -73,6 +78,13 @@ def normal_gem(buff, user, move_type, category, effectiveness):
 @item('offensive_damage_item', 'metronome')
 def metronome(buff, user, move_type, category, effectiveness):
     return buff * (1 + 0.1 * user.metronome), False
+
+
+@item('offensive_damage_item', 'souldew')
+def soul_dew(buff, user, move_type, category, effectiveness):
+    if user.name.lower().replace('-', '').replace(' ', '') in ('latias', 'latios') and move_type in ('Psychic', 'Dragon'):
+        return buff * 1.2, False
+    return None
 
 
 def _type_boost(element):
@@ -129,3 +141,8 @@ def wide_lens(buff, last):
 @item('accuracy', 'zoomlens')
 def zoom_lens(buff, last):
     return buff * 1.2 if last else buff
+
+
+@item('accuracy_target', 'brightpowder')
+def bright_powder(buff):
+    return buff * 0.9

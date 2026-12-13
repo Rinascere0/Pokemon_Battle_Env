@@ -539,6 +539,13 @@ SITUATIONS += (
          field={'terrain': 'electricterrain'}),
     _sit('Corrosion against Steel', user={'current_ability': 'Corrosion'}, foe={'attr': ['Steel']}),
     _sit('Telepathy against ally', foe={'current_ability': 'Telepathy', 'pid': 0}, types=('Ground',)),
+    # R5 query branches (#84 Thick Club, Soul Dew, Bright Powder; #175 Air Balloon; #195 Knock Off)
+    _sit('Thick Club on Marowak-Alola', user=dict(_with_item('Thick Club'), name='Marowak-Alola')),
+    _sit('Soul Dew on Latias', user=dict(_with_item('Soul Dew'), name='Latias'), types=('Psychic', 'Dragon')),
+    _sit('Bright Powder on foe', foe=_with_item('Bright Powder')),
+    _sit('Air Balloon plain string', foe=_with_item('Air Balloon'), types=('Ground',)),
+    _sit('Knock Off on Arceus-Fire Plate', foe=dict(_with_item('Flame Plate'), name='Arceus-Fire'), moves='named'),
+    _sit('Knock Off on foreign Mega Stone', foe=dict(_with_item('Charizardite X'), name='Snorlax'), moves='named'),
 )
 RECOILING = dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
 MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for name in NAMED),
@@ -1198,6 +1205,9 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Def *= 1.5
         pkm.Sdef *= 1.5
 
+    if pkm.item == 'Thick Club' and pkm.name in ('Cubone', 'Marowak', 'Marowak-Alola', 'Marowak-Alola-Totem'):
+        pkm.Atk *= 2
+
     # Status Buff
 
     if pkm.status == 'par' and pkm.ability != 'Quick Feet':
@@ -1263,6 +1273,7 @@ def _was_check_useful(utils, env, players, user, target, move, last):
     always_hit = False
 
     # check charge move
+    power_herb_used = False
     if 'charge' in move['flags']:
         if user.charge is None:
             user.charge = move['name']
@@ -1270,13 +1281,18 @@ def _was_check_useful(utils, env, players, user, target, move, last):
                 emit(utils.log, actor=user, event='solar', players=players)
                 if env.weather in ('sunnyday', 'desolateland'):
                     user.charge = None
+            if user.charge is not None and user.item == 'Power Herb':
+                use_item(utils.log, user, env, players)
+                emit(utils.log, actor=user, event='+powerherb', players=players)
+                user.charge = None
+                power_herb_used = True
             if user.charge is not None:
                 return Onhold
         else:
             user.charge = None
 
     # check off field
-    if sk_name in ['Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce']:
+    if not power_herb_used and sk_name in ['Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce']:
         if not user.off_field:
             user.off_field = sk_name
         else:
@@ -1439,6 +1455,9 @@ def _was_check_useful(utils, env, players, user, target, move, last):
     if user.item == 'Zoom Lens' and last:
         acc_buff *= 1.2
 
+    if target.item == 'Bright Powder':
+        acc_buff *= 0.9
+
     if user.ability == 'Victory Star':
         acc_buff *= 1.1
 
@@ -1497,10 +1516,8 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         return target.HP
 
     if sk_name == 'Knock Off':
-        if target.item and target.item not in mega_stones and not (
-                target.name == 'Arceus' and target.item in plates) and not (
-                target.name == 'Silvally' and target.item in memories) and 'ium Z' not in target.item and not \
-                target.vstatus['substitute']:
+        from engine.rules.items import is_unremovable
+        if target.item and not is_unremovable(target.item, target.name) and not target.vstatus['substitute']:
             power *= 1.5
 
     if sk_name == 'Stored Power':
@@ -1737,6 +1754,9 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
 
     if user.item == 'Life Orb':
         other_buff *= 1.3
+
+    if user.item == 'Soul Dew' and user.name in ('Latias', 'Latios') and sk_type in ('Psychic', 'Dragon'):
+        other_buff *= 1.2
 
     if user.item == 'Normal Gem' and sk_type == 'Normal':
         use_item(utils.log, user, env, players)

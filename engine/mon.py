@@ -159,11 +159,17 @@ def use_item(log, pkm, env, players, add_log=True, allies=()):
                       log, pkm, holder, env, players, lose_item)
 
 
-def lose_item(log, pkm, env, players, sub=None):
-    if items.is_unremovable(pkm.item):
+def lose_item(log, pkm, env, players, sub=None, source=None):
+    if pkm.base_item and items.is_unremovable(pkm.base_item, pkm.name):
+        return False
+    if sub and items.is_unremovable(sub, pkm.name):
+        return False
+    if source is not None and source is not pkm and pkm.base_item and queries.keeps_item(pkm):
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         return False
 
     temp = pkm.base_item
+    pkm.choice_move = None
     if sub:
         pkm.base_item = sub
         pkm.item = sub
@@ -378,14 +384,14 @@ Inputs:
     target: the source of the heal, deal with Liquid Ooze
 '''
 
-def heal(log, pkm, env, players, val=0, perc=0, target=None, move=False):
+def heal(log, pkm, env, players, val=0, perc=0, target=None, move=False, drain=False):
     def handle_heal(val, perc, target):
         if not pkm.alive:
             return True
         if perc:  # 百分比治疗
             val = pkm.maxHP * perc
         if pkm.item:
-            scaled = hooks.ask(hooks.ITEM_HOOKS, 'heal', pkm.item, val)
+            scaled = hooks.ask(hooks.ITEM_HOOKS, 'heal', pkm.item, val, drain)
             if scaled is not None:
                 val = scaled
         val = max(int(val), 1)
@@ -412,7 +418,7 @@ Inputs:
     src: the pkm  the boost
 '''
 
-def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, bypass_sub=False):
+def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, bypass_sub=False, defer_herb=False):
     if not pkm.alive:
         return
 
@@ -445,8 +451,6 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, by
                 pkm.stat_lv[stat] = min(pkm.stat_lv[stat] + lv, 6)
                 lv_log(stat, lv)
         else:
-            if pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'before_stat_drop', pkm.item, log, pkm, env, players, use_item):
-                return
             if hooks.ask(hooks.ABILITY_HOOKS, 'before_stat_drop', pkm.ability, log=log, pkm=pkm, env=env,
                          players=players, stat=stat, delta=lv, source=src, boost=boost, announce=ability_log):
                 return
@@ -461,9 +465,12 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, by
                     hooks.ask(hooks.ABILITY_HOOKS, 'after_stat_drop', pkm.ability, log, pkm, env, players, val, boost)
 
     handle_boost(stat, lv, src)
+    if not defer_herb and pkm.alive and pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'after_stat_drop', pkm.item, log, pkm, env, players, use_item)
 
 
-def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=None, category=None, suppress_exit=False):
+def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=None, category=None, suppress_exit=False,
+           effectiveness=1):
     if not pkm.alive:
         return False
     if hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, user):
@@ -529,7 +536,8 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
         emit(log, actor=pkm, event='lost', val=round(val / pkm.maxHP * 100, 1), players=players)
 
     if pkm.item:
-        hooks.ask(hooks.ITEM_HOOKS, 'after_damage', pkm.item, log, pkm, env, players, use_item)
+        hooks.ask(hooks.ITEM_HOOKS, 'after_damage', pkm.item, log, pkm, env, players, use_item,
+                  user=user, effectiveness=effectiveness, boost=boost)
 
     hooks.ask(hooks.ABILITY_HOOKS, 'after_damage', pkm.ability, log, pkm, env, players,
               user=user, attr=attr, category=category, change_type=change_type, boost=boost)
@@ -616,7 +624,7 @@ def end_turn(log, pkm, env, players, target):
             emit(log, actor=pkm, event='+leechseed', players=players)
             dmg = damage(log, pkm, env, players, val=0, perc=1 / 8)
             if dmg > 0:
-                heal(log, target, env, players, dmg)
+                heal(log, target, env, players, dmg, drain=True)
 
     if pkm.vstatus['partiallytrapped'] and pkm.alive:
         hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'partiallytrapped', log, pkm, env, players, target, damage)

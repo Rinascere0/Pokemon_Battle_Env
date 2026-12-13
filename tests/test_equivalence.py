@@ -117,7 +117,7 @@ def features(record):
         back = i                              # the points of this step, back to the turn's own
         while back > 0 and kinds[back - 1][0] != 'turn':
             back -= 1
-        used = [e['val'] for p in points[back:i] for e in p['events'] if e['event'] == 'use']
+        used = [e['val'] for p in points[back:i + 1] for e in p['events'] if e['event'] == 'use']
         out.add('forced_by_foe' if any(name in FORCED for name in used) else 'in_turn')
         if i + 1 < len(kinds) and kinds[i + 1][0] != 'turn':
             out.add('several_pauses_in_a_step')

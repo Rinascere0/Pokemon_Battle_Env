@@ -817,6 +817,9 @@ class BattleLog:
             elif event == '+whiteherb':
                 log = 'prevented the ability decrease!'
 
+            elif event == '+powerherb':
+                log = 'became fully charged due to its Power Herb!'
+
             if log:
                 return actor + log
 
