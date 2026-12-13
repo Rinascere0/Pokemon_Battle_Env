@@ -49,6 +49,27 @@
 - **子模块隔离要点：** `desktop` 故意不检出 `ai/models`（否则 `test_ui_setup.test_every_level_on_offer_can_be_built` 会把 `'net'` 纳入可选 AI 列表并在无 `torch` 环境下尝试构建）；`neural` 检出 `ai/models` 并装有 CPU `torch` 与 `PyQt5`，因此 `test_neural_ids`、`test_rl_gallery`、`test_rl_search` 的归档模型用例均实际运行、0 跳过。`test_ui_fx_plan` 归入 `web` 组后，仅 `web` 组显式配置 `actions/setup-node`。
 - **反向验证（容器内 5 项均以非零退出并报 `SKIP_MISMATCH`）：** 缺 `numpy`（`test_engine_legal`）、缺 `node`（`test_ui_fx_plan`）、缺 `ai/models`（`test_neural_ids`）、缺 `games/pokeshark`（`test_game_pokeshark`）、缺 `resource/assets`（`test_ui_setup_parts`）。
 
+### 2.3 首次真实 GitHub Actions runner 实测（PR #131，run `49099278686`，2026-12-13）
+
+PR #131 首次在 GitHub 托管 `ubuntu-24.04` runner 上触发执行（总墙钟 7 分 09 秒，`10:38:00Z`–`10:45:09Z`；公开仓库免费额度实测同时运行 5 个分片，其余 3 个排队等待）：
+
+| 作业 | 结果 | 排队 | 准备 | 测试步骤 | 作业总耗时 |
+|---|---|---:|---:|---:|---:|
+| `plan` | success | 2.0s | - | - | 8.0s |
+| `docs` | skipped | 0.0s | - | - | 0.0s |
+| `group / rules` | success | 2.0s | 21.0s | 47.0s | 68.0s |
+| `group / engine` | success | 2.0s | 11.0s | 98.0s | 109.0s |
+| `group / desktop` | success | 2.0s | 51.0s | 69.0s | 120.0s |
+| `group / tools` | failure (`#202`) | 2.0s | 28.0s | 132.0s | 160.0s |
+| `group / web` | success | 2.0s | 58.0s | 115.0s | 173.0s |
+| `group / neural` | success | 71.0s | 49.0s | 294.0s | 343.0s |
+| `group / ai` | success | 113.0s | 11.0s | 170.0s | 181.0s |
+| `group / lib` | success | 124.0s | 10.0s | 36.0s | 46.0s |
+| `tests`（汇总） | failure（捕获 `tools` 失败） | 2.0s | - | - | 5.0s |
+
+- **最慢分片：** `group / neural`（总计 343.0s，测试步骤 294.0s；排队 71.0s、准备 49.0s）。
+- **结论：** 7/8 分片在真实 runner 上首跑即绿且 0 意外跳过；`group / tools` 180 通过 + 3 预期跳过精准匹配、仅因既有待修第 202 条（`test_session.py` 动画样本对照）失败；固定检查名 `tests` 经 Actions Jobs API 识别出 `shard 'tools' did not succeed` 并成功拉红（已实地验证"测试失败会令汇总变红"）。
+
 ## 3. 观察期与进入"必过检查"的前置条件
 
 当前 CI 仅观察、不拦截合并；以下各项全部在真实 GitHub runner 上证实并经用户决定后，再将固定名称检查 `tests` 设为 `master` 分支保护必过项并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：
