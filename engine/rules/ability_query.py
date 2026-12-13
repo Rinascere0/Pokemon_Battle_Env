@@ -104,7 +104,8 @@ def flare_boost(buff, user, move, move_type, category, flags, last):
 
 @ability('offensive_damage_early', 'toxicboost')
 def toxic_boost(buff, user, move, move_type, category, flags, last):
-    return buff * 1.5 if (user.poison or user.toxic) and category == 'Physical' else buff
+    # issue 21 fixed: the status codes are 'psn' and 'tox' (it read attributes that do not exist)
+    return buff * 1.5 if user.status in ('psn', 'tox') and category == 'Physical' else buff
 
 
 @ability('offensive_damage_early', 'flashfire')

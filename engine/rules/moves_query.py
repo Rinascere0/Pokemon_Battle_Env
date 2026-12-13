@@ -117,7 +117,9 @@ def target_weight_power(user, target, base, last):
 @move('power', 'heavyslam')
 @move('power', 'heatcrash')
 def weight_ratio_power(user, target, base, last):
-    ratio = user.weight / target.weight
+    # pending issue 3 fixed (R0 half): *-Gmax forms carry weight 0 in the dex (the data itself is
+    # the R7 fix); an unknown weight weighs as much as the user's, the lowest power tier
+    ratio = user.weight / target.weight if target.weight > 0 else 1.0
     if ratio < 2:
         return 40
     if ratio < 3:

@@ -58,8 +58,9 @@ CASES = (
 
 
 class TwoSampleRng(_Rng):
-    def sample(self, population):
-        return super().sample(population, 2)
+    # issue 19 fixed (2026-12-13): the engine itself now draws two distinct stats (sample(values, 2)),
+    # so this shim no longer has to stand in for a sampler that takes one argument
+    sample = _Rng.sample
 
 
 def record(ability, setup):
@@ -75,7 +76,8 @@ def record(ability, setup):
     if setup.get('air_lock'):
         env.set_air_lock(2 if setup.get('second') else 1)
     if setup.get('berry'):
-        pkm.used_item, pkm.use_item = True, setup['berry']
+        pkm.used_item = setup['berry']   # issue 23 fixed: the used item's NAME (the old stub had
+        pkm.use_item = setup['berry']    # to fake a ``use_item`` method the handler wrongly read)
     if setup.get('stat'):
         stat, stage = setup['stat']
         pkm.stat_lv[stat] = stage
@@ -85,12 +87,7 @@ def record(ability, setup):
         incoming = next(mon_ for mon_ in seats[0].pkms if mon_ is not pkm)
         mon.switch(log, incoming, env, seats, old_pivot=pkm, foe=foe)
     else:
-        try:
-            mon.end_turn(log, pkm, env, seats, foe)
-        except TypeError as exc:
-            if ability != 'Moody' or setup.get('two_sample'):
-                raise
-            error = str(exc)
+        mon.end_turn(log, pkm, env, seats, foe)
     return json.loads(json.dumps(_freeze((
         pkm.HP, pkm.status, pkm.status_turn, pkm.alive, pkm.ability, pkm.item, pkm.used_item, getattr(pkm, 'use_item', None),
         pkm.stat_lv, env.weather, env.real_weather, env.air_lock, env.rng.draws, outlet, log.events, error,

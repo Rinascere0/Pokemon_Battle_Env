@@ -77,8 +77,8 @@ for _key, _terrain in (
 @ability('switch_in', 'download')
 def download(log, user, target, env, players, boost, **given):
     emit(log, actor=user, event='download', type=logType.ability, players=players)
-    # Keep reading the foe's cached attributes, including issue 20 when they are missing.
-    boost(log, user, env, players, 'spa' if target.Def > target.SpD else 'atk', 1)
+    # Keep reading the foe's cached attributes (issue 20 fixed: the special one is Sdef).
+    boost(log, user, env, players, 'spa' if target.Def > target.Sdef else 'atk', 1)
 
 
 @ability('switch_in', 'intimidate')

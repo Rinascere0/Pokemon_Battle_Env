@@ -67,12 +67,9 @@ def record(ability, target_ability, move_key, setup):
     if setup.get('z'):
         move.update(is_z_move=True, basePower=120, category='Physical')
     error = None
-    try:
-        Utils(log).use_move(user, target, move, env, seats, last=False)
-    except TypeError as exc:
-        if ability != 'Normalize':
-            raise
-        error = str(exc)
+    # issue 22 fixed (2026-12-13): Normalize used to raise here (it multiplied the type string
+    # by 1.2); the engine runs the move now, so nothing is caught and ``error`` stays None
+    Utils(log).use_move(user, target, move, env, seats, last=False)
     kept = [(mon.name, mon.HP, mon.alive, mon.ability, mon.attr, mon.status, mon.stat_lv, mon.pp,
              mon.used_move, mon.last_move, mon.turn) for mon in (user, target)]
     random_state = hashlib.sha256(repr(env.rng.getstate()).encode()).hexdigest()

@@ -69,7 +69,10 @@ def overcoat(log, pkm, env, players, **given):
 
 @ability('boost_at_end_of_turn', 'speedboost')
 def speed_boost(log, pkm, env, players, boost, **given):
-    boost(log, pkm, env, players, 'spe', 1, 'Speed Boost')
+    # issue 174 fixed: no src (it passed this ability's name, and a substitute then "blocked"
+    # it, announcing the string as a seat and raising); a substitute keeps off what someone
+    # ELSE caused, and ``boost`` already takes a src of None as self-caused
+    boost(log, pkm, env, players, 'spe', 1)
 
 
 @ability('boost_at_end_of_turn', 'moody')
@@ -82,7 +85,8 @@ def moody(log, pkm, env, players, boost, sample, **given):
 
 @ability('end_of_turn', 'harvest')
 def harvest(log, pkm, env, players, lose_item, draw):
-    if pkm.used_item and 'Berry' in pkm.use_item and (env.weather == 'sunnyday' or draw(0, 1) == 0):
+    # issue 23 fixed: the used item's name is ``used_item`` (it tested a method and raised)
+    if pkm.used_item and 'Berry' in pkm.used_item and (env.weather == 'sunnyday' or draw(0, 1) == 0):
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         lose_item(log, pkm, env, players, pkm.used_item)
         pkm.used_item = None
@@ -162,7 +166,11 @@ def soul_heart(log, pkm, env, players, boost):
 
 
 @ability('after_damage', 'illusion')
-def break_illusion(log, pkm, env, players, **given):
+def break_illusion(log, pkm, env, players, user=None, **given):
+    # issue 26 fixed: only direct damage from a move breaks the illusion (poison, weather,
+    # recoil and Rocky Helmet damage come with no attacker: they keep the disguise)
+    if user is None:
+        return
     emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
     pkm.name = pkm.base_name
     emit(log, actor=pkm, event='+illusion', players=players)

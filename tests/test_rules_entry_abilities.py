@@ -59,25 +59,19 @@ def record(ability, foe_ability, setup):
     if setup.get('foe_move'):
         foe.move_infos = [Moves[setup['foe_move']]]
     if setup.get('cache'):
-        foe.Def, foe.SpD = setup['cache']
-    error = None
-    try:
-        if setup.get('illusion_switch'):
-            seats[0].get_last_alive().name = 'Crobat'
-            if setup.get('hazards'):
-                env.get_sidecond(user)['stealthrock'] = 1
-            mon.switch(log, user, env, seats, foe=foe)
-        else:
-            order = seats[::-1] if setup.get('reverse') else seats
-            Utils(log).switch_on(order, env)
-    except AttributeError as exc:
-        if ability != 'Download' or setup.get('cache'):
-            raise
-        error = str(exc)
+        foe.Def, foe.Sdef = setup['cache']   # issue 20 fixed: the cached attributes are Def and Sdef
+    if setup.get('illusion_switch'):
+        seats[0].get_last_alive().name = 'Crobat'
+        if setup.get('hazards'):
+            env.get_sidecond(user)['stealthrock'] = 1
+        mon.switch(log, user, env, seats, foe=foe)
+    else:
+        order = seats[::-1] if setup.get('reverse') else seats
+        Utils(log).switch_on(order, env)
     kept = [(mon_.name, mon_.HP, mon_.ability, mon_.current_ability, mon_.item, mon_.stat_lv,
              mon_.switch_on, mon_.activate, mon_.transform) for mon_ in (user, foe)]
     return json.loads(json.dumps(_freeze((kept, env.weather, env.real_weather, env.air_lock, env.terrain,
-                                         env.rng.draws, outlet, log.events, error))))
+                                         env.rng.draws, outlet, log.events, None))))
 
 
 class EntryAbilities(unittest.TestCase):

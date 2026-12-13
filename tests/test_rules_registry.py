@@ -381,7 +381,7 @@ class TheStateOfTheBatch(unittest.TestCase):
                             'nightmare', 'partiallytrapped', 'protect', 'substitute'],
         'before_move': ['confusion', 'flinch', 'taunt'],
         'protect_contact': ['banefulbunker', 'kingsshield', 'spikyshield'],
-        'end_of_turn': ['partiallytrapped'],
+        'end_of_turn': ['nightmare', 'partiallytrapped'],
         'may_switch_or_act': ['disable', 'encore', 'mustrecharge', 'partiallytrapped', 'taunt'],
     }
 

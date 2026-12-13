@@ -350,7 +350,7 @@ SITUATIONS = (
     _sit('poisoned, with Facade', user={'status': 'psn'}, moves='named'),
     _sit('Sheer Force', user={'current_ability': 'Sheer Force'}),
     _sit('Flare Boost', user={'current_ability': 'Flare Boost', 'status': 'brn', 'attr': ['Fire']}, types=('Fire',)),
-    _sit('Toxic Boost', user={'current_ability': 'Toxic Boost', 'poison': True, 'toxic': False}),
+    _sit('Toxic Boost', user={'current_ability': 'Toxic Boost', 'poison': True, 'toxic': False, 'status': 'psn'}),
     _sit('Flash Fire lit', user={'current_ability': 'Flash Fire', 'flash_fire': True}, types=('Fire',)),
     _sit('Mega Launcher', user={'current_ability': 'Mega Launcher'}),
     _sit('Analytic', user={'current_ability': 'Analytic'}, last=True),

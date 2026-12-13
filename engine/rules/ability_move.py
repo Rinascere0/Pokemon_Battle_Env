@@ -44,10 +44,9 @@ for _key, _type in (('aerilate', 'Flying'), ('galvanize', 'Electric'), ('refrige
 
 @ability('move_type', 'normalize')
 def normalize(move_type, power, move):
-    # Preserve the current error from multiplying the type string by a float.
-    move_type = 'Normal'
-    move_type *= 1.2
-    return move_type, power
+    # issue 22 fixed: every move becomes Normal at one and a fifth power
+    # (it multiplied the type string by 1.2 and raised)
+    return 'Normal', power * 1.2
 
 
 @ability('move_type', 'liquidvoice')
