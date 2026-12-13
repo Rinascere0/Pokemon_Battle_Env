@@ -328,19 +328,40 @@ def team_problem(text):
 # What the page's battle window is told of each message of its seat
 # ---------------------------------------------------------------------------
 
+def _field_of(shown, end):
+    """What stays on the field -- the weather and the terrain, by the engine's names -- at a point of a beat, as the
+    state of that point tells of them and the state of the beat's end does not: ``[weather, terrain]`` (None where a
+    side has none), or None where it is the same.  The page's stage is told of it as the window is set to the cue
+    (``web/fx.js``); a view model says of the weather only what the condition panel shows."""
+    env, last = (shown or {}).get('env') or {}, (end or {}).get('env') or {}
+    told = [(env.get('weather') or {}).get('name'), (env.get('terrain') or {}).get('name')]
+    was = [(last.get('weather') or {}).get('name'), (last.get('terrain') or {}).get('name')]
+    return None if told == was else told
+
+
 def _shown_with(presenter, state, asked, beat=None, me=None, **flags):
-    """``(view, prompts, cues)`` of one message of a seat fed to ``presenter``: its view model and the prompts of the
-    moments between messages (``Presenter.feed``, ``Presenter.prompts``), and for a message that is a beat the view
+    """``(view, prompts, cues, fields)`` of one message of a seat fed to ``presenter``: its view model and the prompts of
+    the moments between messages (``Presenter.feed``, ``Presenter.prompts``), and for a message that is a beat the view
     models ``cues`` of the states the window is set to along it (``ui/fx_plan.cue_states``: a list with an entry for
-    each cue of the beat, a view model where the cue sets the window and None elsewhere) -- worked out with a copy of
-    the presenter as the beat is played to its end, from what it remembers of the message before; the state of the
-    message itself is fed to the presenter given.  ``flags`` are ``feed``'s own (``replay_only``, ``replaying``)."""
-    cues = None
+    each cue of the beat) and ``fields``, what stays on the field at each cue where that is not as at the beat's end
+    (``_field_of``) -- worked out with a copy of the presenter as the beat is played to its end, from what it remembers
+    of the message before; the state of the message itself is fed to the presenter given.  A cue that sets no window
+    (a beat recorded before 2026-12-13), and a cue that comes to what the cue before did, has None: the page leaves its
+    window as it is.  ``flags`` are ``feed``'s own (``replay_only``, ``replaying``)."""
+    cues = fields = None
     if beat is not None:
         along = copy.deepcopy(presenter)
-        cues = [None if at is None else along.feed(at, asked, me=me, **flags) for at in fx_plan.cue_states(beat, state)]
+        cues, fields, fed, last = [], [], None, None
+        for at in fx_plan.cue_states(beat, state):
+            if at is None or at is last:
+                cues.append(None)                # as the window is: the cue sets nothing, or what the cue before did
+                fields.append(None)
+                continue
+            fed, last = along.feed(at, asked, me=me, **flags), at
+            cues.append(fed)
+            fields.append(_field_of(at, state))
     view = presenter.feed(state, asked, me=me, **flags)
-    return view, presenter.prompts(asked, me=me, round_no=view['round']), cues
+    return view, presenter.prompts(asked, me=me, round_no=view['round']), cues, fields
 
 
 class PageView(object):
@@ -348,8 +369,8 @@ class PageView(object):
     (``main/client_ui.py``: ``present`` and ``_refresh_prompt``): with each message of the seat the page is given its
     view model (``ui/presenter.py``, ``Presenter.feed``) and the wording of the turn prompt for the moments at which no
     message comes (``Presenter.prompts``); with a message that is a beat, the view models of the states the window is
-    set to along it (``cues``).  ``LocalBattle`` and ``OnlineLink`` have one each; ``tools/ui_dump.py`` stands in with
-    the same.
+    set to along it (``cues``) and where the weather or the terrain is another at a cue than at the beat's end
+    (``fields``).  ``LocalBattle`` and ``OnlineLink`` have one each; ``tools/ui_dump.py`` stands in with the same.
 
     The window's memory is kept here, as the desktop window keeps it: what it was asked last, until it answers
     (``answered``) or another battle begins (``reset``) -- a message says what it is asked only when it asks, so
@@ -381,9 +402,10 @@ class PageView(object):
     def message(self, msg):
         """What the page is sent for a message of the seat: ``msg`` as it was sent so far -- its ``state``, ``log``,
         ``action_required`` and a ``beat`` (the page keeps these as the snapshots of its replay and animates from
-        them) -- with ``view`` and ``prompts``, and for a beat its ``cues``.  A state the presenter cannot read (no
-        state of this engine) is sent as it was, without them, and said in the log: the page shows of it what it can,
-        as it did when it worked the view out itself, and the battle goes on."""
+        them) -- with ``view`` and ``prompts``, and for a beat its ``cues`` (and ``fields``, where any of its cues
+        has the field another than at its end).  A state the presenter cannot read (no state of this engine) is sent
+        as it was, without them, and said in the log: the page shows of it what it can, as it did when it worked the
+        view out itself, and the battle goes on."""
         message = {'state': msg.get('state'), 'log': msg.get('log'),
                    'action_required': msg.get('action_required')}
         beat = msg.get('beat')
@@ -393,13 +415,15 @@ class PageView(object):
             with self._lock:
                 if msg.get('action_required'):
                     self._asked = msg['action_required']     # what it was asked lasts until it is told otherwise
-                view, prompts, cues = _shown_with(self._presenter, msg['state'], self._asked, beat, self._me)
+                view, prompts, cues, fields = _shown_with(self._presenter, msg['state'], self._asked, beat, self._me)
         except Exception as e:
             self._log('the view of a message for the page could not be worked out: %r' % e)
             return message
         message['view'], message['prompts'] = view, prompts
         if beat is not None:
             message['cues'] = cues
+            if any(field is not None for field in fields):
+                message['fields'] = fields
         return message
 
 
@@ -407,18 +431,23 @@ def views_of_replay(snapshots, online, replay_only):
     """``{'views', 'prompts', 'cues'}`` of the snapshots of a replay: three lists with an entry a snapshot -- what
     ``PageView.message`` gives a page for a message of its battle, as the page's window shows a replay (``replaying``:
     ``buttons`` is None and the flags of no battle are touched; ``replay_only``: a window opened from the lobby's row
-    of the replay).  A presenter of its own, fed the snapshots in their order and asked for nothing before the first
-    ask a snapshot comes with; the two edges of the HP bars it says are not the page's (``PageView``).  Raises on a
-    snapshot whose state the presenter cannot read."""
+    of the replay) -- and ``fields`` where a snapshot's beat has the field another at a cue than at its end.  A
+    presenter of its own, fed the snapshots in their order and asked for nothing before the first ask a snapshot comes
+    with; the two edges of the HP bars it says are not the page's (``PageView``).  Raises on a snapshot whose state the
+    presenter cannot read."""
     presenter, asked, out = Presenter(online=online), None, {'views': [], 'prompts': [], 'cues': []}
+    fields = []
     for snap in snapshots:
         if snap.get('action_required'):
             asked = snap['action_required']
-        view, prompts, cues = _shown_with(presenter, snap['state'], asked, snap.get('beat'), None,
-                                          replay_only=bool(replay_only), replaying=True)
+        view, prompts, cues, field = _shown_with(presenter, snap['state'], asked, snap.get('beat'), None,
+                                                 replay_only=bool(replay_only), replaying=True)
         out['views'].append(view)
         out['prompts'].append(prompts)
         out['cues'].append(cues)
+        fields.append(field)
+    if any(field is not None for field in fields for field in field or []):
+        out['fields'] = fields
     return out
 
 

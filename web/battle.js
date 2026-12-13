@@ -317,7 +317,7 @@
         return;
       }
       self._replay_shown = {of: snapshots, count: snapshots.length, views: result.views,
-                            prompts: result.prompts, cues: result.cues};
+                            prompts: result.prompts, cues: result.cues, fields: result.fields};
       self._start_replay();
     });
   };
@@ -461,7 +461,7 @@
     this._replay_snapshots = root.JSON.parse(root.JSON.stringify(snapshots));
     this._replay_auto_saved = true;
     this._replay_shown = {of: this._replay_snapshots, count: this._replay_snapshots.length, views: shown.views,
-                          prompts: shown.prompts, cues: shown.cues};
+                          prompts: shown.prompts, cues: shown.cues, fields: shown.fields};
     this._rebuild_battle_log_from_snapshots();
     this.lock_ui_game_over();
     this.update_status('Replay: ' + file_name);

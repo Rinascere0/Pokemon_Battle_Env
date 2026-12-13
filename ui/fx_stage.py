@@ -494,6 +494,11 @@ class Stage(QWidget):
             rgb = run.get('color') or plan.WHITE
             q = plan.clamp01((run['t'] / 1000 - plan.HIT_AT) / (HIT_SECONDS - 0.05 - plan.HIT_AT))
             self._push(items, 80, lambda painter, device: burst(painter, cx, cy, q, rgb), ('burst', cx, cy, q, rgb))
+        if run is not None and run.get('own'):
+            pokeball = plan.ball(run, side, run['t'] / 1000, self.calm, self.w, self.h)
+            if pokeball is not None:
+                self._push(items, 80, lambda painter, device, b=pokeball: draw_ball(painter, b),
+                           ('ball', side.name, pokeball['x'], pokeball['y']))
 
     def plane(self, add, label, one, factor=None):
         """A plane over the whole field: a colour, or a picture tiled over it (the planes are made for the
@@ -598,3 +603,41 @@ def burst(painter, x, y, q, rgb):
         painter.drawLine(QPointF(x + math.cos(ang) * radius, y + math.sin(ang) * radius),
                          QPointF(x + math.cos(ang) * (radius + length), y + math.sin(ang) * (radius + length)))
     painter.restore()
+
+
+def draw_ball(painter, b):
+    """Draw a simple Poké Ball (with optional release burst or recall beam) for sendout/withdraw."""
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    beam = b.get('beam')
+    if beam is not None:
+        painter.setOpacity(beam['alpha'])
+        painter.setPen(QPen(QColor(255, 80, 100), 6, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(beam['x0'], beam['y0']), QPointF(beam['x1'], beam['y1']))
+        painter.setPen(QPen(QColor(255, 220, 225), 2, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(beam['x0'], beam['y0']), QPointF(beam['x1'], beam['y1']))
+    release = b.get('burst')
+    if release is not None:
+        painter.setOpacity(release['alpha'])
+        painter.setPen(QPen(QColor(255, 255, 255), 3))
+        painter.setBrush(QColor(255, 255, 255, 90))
+        painter.drawEllipse(QPointF(b['x'], b['y']), release['r'], release['r'])
+    if b['alpha'] > 0:
+        r = b['r']
+        painter.setOpacity(b['alpha'])
+        painter.translate(b['x'], b['y'])
+        painter.rotate(b['angle'])
+        rect = QRectF(-r, -r, 2 * r, 2 * r)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(225, 45, 50))
+        painter.drawPie(rect, 0, 180 * 16)
+        painter.setBrush(QColor(248, 248, 248))
+        painter.drawPie(rect, 180 * 16, 180 * 16)
+        painter.setPen(QPen(QColor(34, 34, 34), 2))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawEllipse(rect)
+        painter.drawLine(QPointF(-r, 0), QPointF(r, 0))
+        painter.setBrush(QColor(248, 248, 248))
+        painter.drawEllipse(QPointF(0, 0), r * 0.28, r * 0.28)
+    painter.restore()
+

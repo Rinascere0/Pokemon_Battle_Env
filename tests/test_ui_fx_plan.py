@@ -179,6 +179,18 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.pos
         rest = {'dx': 0.0, 'dy': 0.0, 'scale': 1.0, 'alpha': 1.0, 'flash': 0.0, 'solid': (255, 255, 255)}
         self.assertTrue(close(plan.pose({}, _Obj(side), 0, False, (0, 0), (0, 0)), rest))
 
+    def test_the_pokeball_on_sendout_and_withdraw_matches_the_page(self):
+        sides = [{'name': 'my', 'place': [210, 265]}, {'name': 'foe', 'place': [421, 144]}]
+        cases = [{'run': {'own': own, 'user': user}, 'side': side, 't': t, 'calm': calm, 'w': 600, 'h': 370}
+                 for own in (plan.SENDOUT, plan.WITHDRAW, plan.FAINT, plan.HIT)
+                 for user in ('my', 'foe') for side in sides for calm in (False, True)
+                 for t in (0.0, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55)]
+        got = _run_fx({'cases': cases}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.ball(c.run, c.side, c.t, c.calm, c.w, c.h); })));""")
+        for case, shown in zip(cases, got):
+            self.assertTrue(close(plan.ball(case['run'], _Obj(case['side']), case['t'], case['calm'], case['w'], case['h']), shown),
+                            case)
+
     def test_the_screen_of_a_clip_on_the_field(self):
         rng = self.rng
         users = [[210, 265], [225, 255], [210, 265.5], [300, 200], [100, 100], [0, 0]]

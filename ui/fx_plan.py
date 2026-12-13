@@ -246,6 +246,50 @@ def pose(run, side, t, calm, from_, to):
     return out
 
 
+def ball(run, side, t, calm, w, h):
+    """Poké Ball animation state for ``SENDOUT`` and ``WITHDRAW`` steps (None otherwise or when ``calm``).
+    Returns ``{'x', 'y', 'r', 'angle', 'alpha', 'burst', 'beam'}`` in stage coordinates."""
+    if calm or not run or run.get('user') != side.name:
+        return None
+    own = run.get('own')
+    if own not in (SENDOUT, WITHDRAW):
+        return None
+    tx, ty = side.place[0], side.place[1]
+    from_left = side.name == 'my'
+    edge_x = -16.0 if from_left else float(w) + 16.0
+    if own == SENDOUT:
+        p = clamp01(t / beats.OWN_SECONDS[SENDOUT])
+        if p >= 0.8:
+            return None
+        if p < 0.35:
+            q = p / 0.35
+            x = edge_x + (tx - edge_x) * q
+            y = (ty - 40.0) + 40.0 * q - 4.0 * 52.0 * q * (1.0 - q)
+            return {'x': x, 'y': y, 'r': 12.0, 'angle': q * 540.0 * (1.0 if from_left else -1.0),
+                    'alpha': 1.0, 'burst': None, 'beam': None}
+        q = (p - 0.35) / 0.45
+        return {'x': float(tx), 'y': float(ty), 'r': 12.0 * (1.0 + 0.3 * q), 'angle': 0.0,
+                'alpha': max(0.0, 1.0 - q * 1.4),
+                'burst': {'r': 10.0 + 44.0 * ease_out(q), 'alpha': (1.0 - q) * 0.85},
+                'beam': None}
+    # WITHDRAW
+    p = clamp01(t / beats.OWN_SECONDS[WITHDRAW])
+    bx = tx - 68.0 if from_left else tx + 68.0
+    by = ty - 36.0
+    if p < 0.6:
+        q = p / 0.6
+        return {'x': float(bx), 'y': float(by), 'r': 12.0, 'angle': 0.0,
+                'alpha': min(1.0, q * 3.0),
+                'burst': None,
+                'beam': {'x0': float(bx), 'y0': float(by), 'x1': float(tx), 'y1': float(ty),
+                         'alpha': (1.0 - 0.3 * q) * 0.75}}
+    q = (p - 0.6) / 0.4
+    x = bx + (edge_x - bx) * q
+    y = by - 12.0 * q
+    return {'x': x, 'y': y, 'r': 12.0, 'angle': q * 240.0 * (-1.0 if from_left else 1.0),
+            'alpha': max(0.0, 1.0 - q), 'burst': None, 'beam': None}
+
+
 # ---- where things stand --------------------------------------------------------------------
 
 def fit(zone_w, zone_h, w, h):
@@ -470,18 +514,108 @@ def state_at(state, unapplied, faints):
     return out
 
 
+def _changed(root, path, value, gone):
+    """``root`` with ``value`` at ``path`` (keys of dictionaries, indexes of lists), or with nothing there
+    (``gone``): what is on the way to it is copied, the rest is the root's own -- nothing of it is touched."""
+    if not path:
+        return None if gone else value
+    key, rest = path[0], path[1:]
+    out = list(root) if type(root) is list else dict(root)
+    if rest:
+        out[key] = _changed(root[key], rest, value, gone)
+    elif gone:
+        del out[key]
+    else:
+        out[key] = value
+    return out
+
+
+def patched(state, told):
+    """The state of an earlier point of the battle, from ``state`` (the later one) and what was other then
+    (``main/beats.changes``): what the two do not differ in is shared with ``state``, so neither is to be
+    changed.  The values of ``told`` are put in as they are."""
+    for change in told:
+        state = _changed(state, change[0], change[1], len(change) > 2)
+    return state
+
+
+def kept_up(state, who):
+    """``state`` with the Pokémon ``who`` (``[side, place]``) still on the field: it fainted, but its fainting is
+    being played.  Nothing of the state given is touched."""
+    key = who[0] + '_team'
+    team, pkm = dict(state[key]), dict(state[key]['pkms'][who[1]])
+    pkm['alive'] = True
+    team['pkms'] = list(team['pkms'])
+    team['pkms'][who[1]] = pkm
+    out = dict(state)
+    out[key] = team
+    return out
+
+
+def _fainting(beat):
+    """``{cue: the Pokémon fainted in the beat whose fainting is not over at that cue}``: a Pokémon that faints keeps
+    its place from the start of the beat to the end of the step it fainted in -- its bar runs out as the blow lands
+    and the window is told it is gone at the first cue after -- so that the step can sink and fade it."""
+    out, at = {}, 0
+    for part in beat.get('parts') or []:
+        if 'lines' in part:
+            at += len(part['lines'])
+            continue
+        if part.get('kind') == 'faint' and part.get('user'):
+            for cue in range(at + 3):
+                out.setdefault(cue, []).append(part['user'])
+        at += 3
+    return out
+
+
+def _told_along(beat, state, told):
+    """The states of the cues of a beat that says what the battle was at each of them (``v`` 2, ``main/beats.py``):
+    one a cue -- the state of the beat's end with what was other then put back (``patched``; a cue that says
+    nothing is the end's state itself) -- and the Pokémon whose fainting is not over still on the field.  Cues
+    that come to the same are given one state, the same object: a window is set where it is another."""
+    def down(shown, who):
+        team = shown.get(who[0] + '_team') or {}
+        return 0 <= who[1] < len(team.get('pkms') or []) and not team['pkms'][who[1]].get('alive')
+
+    out, up, was, base, last_patch = [], _fainting(beat), None, None, object()
+    for cue, patch in enumerate(told):
+        if patch is None:
+            shown = state                    # the end's state: nothing was other
+        elif patch != last_patch:
+            shown = patched(state, patch)
+        else:
+            shown = base                     # as the cue before
+        base, last_patch = shown, patch
+        keeping = tuple(who for who in up.get(cue, ()) if down(shown, who))
+        if was is not None and was[0] is shown and was[1] == keeping:
+            out.append(out[-1])              # as the cue before, and nobody else is kept up
+            continue
+        for who in keeping:
+            shown = kept_up(shown, who)
+        was = (base, keeping)
+        out.append(shown)
+    return out
+
+
 def cue_states(beat, state):
     """The states the page's window is set to along a beat that it animates: a list with an entry for each cue of
     ``plan(beat)`` -- the state of the field as the window is set to it at that cue, or None where the cue sets no
-    window.  Which cues set it is the rule the page's player kept for itself until batch 4h of the refactor
-    (``_cue`` of ``web/fx.js``): where a step sends a Pokémon out (at its start), and wherever the cue tells of HP
-    (``state_at`` of what was not shown yet).  A cue that does both sets the window twice to the same state: it is
-    one here.  The HP told in the lines of no step (the end of a turn) counts too: the page shows it at once, where
-    the desktop's player (``ui/fx_player.py``) sets its window only at the next message (pending issue 152) -- the
-    one point at which the two differ.  Nothing of it depends on the clips or on the speed.  The server works the
-    page's view models out for these states (``main/web_server.py``); ``tests/test_ui_fx.py`` holds this against
-    the desktop's player."""
+    window.  The desktop's player (``ui/fx_player.py``) sets its window by the same.
+
+    A beat that says what the battle was at each of its cues (``'cues'``, since 2026-12-13: ``main/beats.py``)
+    has a state for each of them, and only a Pokémon whose fainting is not over yet is kept on the field
+    (``_told_along``).
+
+    A beat that says nothing of it -- those recorded before, in replays -- is read off the state of its end as
+    the page's player kept the rule for itself until batch 4h of the refactor (``_cue`` of ``web/fx.js``): where a
+    step sends a Pokémon out (at its start), and wherever the cue tells of HP (the HP told in the lines of no step,
+    the end of a turn, counts too).  Which cues set it does not depend on the clips or on the speed.  The server
+    works the page's view models out for these states (``main/web_server.py``); ``tests/test_ui_fx.py`` holds the
+    desktop's player to it."""
     laid = plan(beat, None, 1)
+    told = beat.get('cues')
+    if told is not None and len(told) == len(laid['cues']):
+        return _told_along(beat, state or {}, told)
     unapplied, faints = [], []
     out = [None] * len(laid['cues'])
     for step in laid['steps']:
