@@ -58,6 +58,7 @@ def nightmare_at_end_of_turn(log, pkm, env, players, damage):
 @volatile('before_volatile', 'banefulbunker')
 @volatile('before_volatile', 'kingsshield')
 @volatile('before_volatile', 'protect')
+@volatile('before_volatile', 'spikyshield')
 @volatile('before_volatile', 'endure')
 def apply_protection(pkm, row, toss, tell, turn, **_):
     if toss(0, 1) >= math.pow(1 / 3, pkm.protect_turn):

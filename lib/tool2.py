@@ -16,7 +16,7 @@ from data.pokedex import pokedex
 from data.moveset import Moveset
 from engine import queries
 from lib import views
-from lib.functions import move_to_key, pkm_to_key, allowed_move
+from lib.functions import dex_key, move_to_key, pkm_to_key, allowed_move
 from lib.const import *
 
 
@@ -335,7 +335,7 @@ def gen_stats(user, moveset):
     print
     evs = moveset['spread']
     nature = moveset['nature']
-    sp = pokedex[pkm_to_key(user['name'])]['baseStats']
+    sp = pokedex[dex_key(user['name'])]['baseStats']
     stats = {'hp': int((sp['hp'] * 2 + ivs['hp'] + evs['hp'] / 4) * lv / 100 + 10 + lv)}
     for ID in ['atk', 'def', 'spa', 'spd', 'spe']:
         stats[ID] = int((sp[ID.lower()] * 2 + ivs[ID] + evs[ID] / 4) * lv / 100 + 5)

@@ -40,8 +40,8 @@ class TheItemTables(unittest.TestCase):
             self.assertEqual(set(table) - valid, set(), name)
 
     def test_legacy_quirks_and_helpers_preserved(self):
-        # Legacy mapping preserved in structural batch 5e.
-        self.assertEqual(items.ATTR_BERRIES['Coba Berry'], 'Fighting')
+        # Pending issue 65 fixed in R1: Coba Berry resists Flying (was Fighting).
+        self.assertEqual(items.ATTR_BERRIES['Coba Berry'], 'Flying')
         self.assertTrue(items.is_unremovable('Abomasite'))
         self.assertTrue(items.is_unremovable('Firium Z'))
         self.assertFalse(items.is_unremovable('Leftovers'))

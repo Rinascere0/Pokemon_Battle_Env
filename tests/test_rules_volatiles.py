@@ -565,9 +565,9 @@ ANSWERS = {
     'add_vstate: snatch with no condition':
         (True, (('snatch', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'snatch', '', 0),), ((('snatch', 1), ()),), ()),
     'add_vstate: spikyshield as Spiky Shield names it':
-        (True, (('spikyshield', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 1, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: spikyshield with no condition':
-        (True, (('spikyshield', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 1, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: spotlight as Spotlight names it':
         (True, (('spotlight', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spotlight', '', 0),), ((('spotlight', 1), ()),), ()),
     'add_vstate: spotlight with no condition':
@@ -655,7 +655,7 @@ ANSWERS = {
     'add_vstate: endure, protect_turn 4':
         (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), ((('fail',), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: Spiky Shield is set like any other volatile status (pending 125)':
-        (True, (('spikyshield', 1),), 1, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 2, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: substitute, with all its HP':
         (True, (('substitute', 61.0),), 0, None, None, None, 0, None, False, 183, None, 0, 'Leftovers', None, ((0, 'lost', 25.0, 0), (0, 'substitute', '', 0)), ((('substitute', 61.0), ()),), ()),
     'add_vstate: substitute, with a quarter of its HP left':
@@ -815,7 +815,7 @@ ANSWERS = {
     'end_turn: protect_turn 2 and its last move was Detect':
         ((), 2, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: protect_turn 2 and its last move was Spiky Shield':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 2, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: protect_turn 2 and its last move was Tackle':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: nothing on it':

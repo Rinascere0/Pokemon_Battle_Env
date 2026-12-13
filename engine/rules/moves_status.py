@@ -86,6 +86,16 @@ def conversion(log, user, env, players, change_type, **given):
     return True
 
 
+@move('conversion2')
+def conversion_2(log, user, target, env, players, change_type, resist_type, **given):
+    new_attr = resist_type(target.last_move, user.attr) if target.last_move else None
+    if not new_attr:
+        emit(log, event='fail')
+    else:
+        change_type(log, user, env, players, new_attr)
+    return True
+
+
 @move('painsplit')
 def pain_split(log, user, target, players, **given):
     emit(log, actor=user, event='painsplit', target=target, players=players)
@@ -131,6 +141,7 @@ def aromatherapy(log, user, players, **given):
 
 
 @move('moonlight')
+@move('morningsun')
 @move('synthesis')
 def weather_heal(log, target, env, players, heal, **given):
     if env.weather == 'sunnyday':

@@ -7,6 +7,7 @@ import sys
 
 from data.pokedex import pokedex
 from lib.const import Nature
+from lib.functions import dex_key
 
 #path = os.path.abspath(__file__)
 path = getattr(sys, '_MEIPASS',  os.path.dirname(os.path.abspath(__file__)))
@@ -34,7 +35,7 @@ _TEAM_NICKNAME_LINE = re.compile(r'^(.+?) \(([^()]+)\)((?: \([MF]\))?)?(?: @ (.+
 def _team_regex():
     global _TEAM_SHEET_REGEX
     if _TEAM_SHEET_REGEX is None:
-        info = r'(?P<Name>[a-zA-Z\s\-]+)?((\s)\((?P<Gender>[MF])\))?((\s@ (?P<Item>[a-zA-Z\s]+))?)'
+        info = r'^(?P<Name>[a-zA-Z0-9 \-\.\'’:%À-ɏ̀-ͯ]+?)(?: \((?P<Gender>[MF])\))?(?: @ (?P<Item>[a-zA-Z ]+))?'
         ability = r'\n(Ability:\s(?P<Ability>[a-zA-Z0-9 \-]+))'
         shiny = r'(\nShiny:\s(?P<Shiny>[a-zA-Z]+))?'
         evs = r'(\nEVs:\s((?P<hp>[0-9]+)\sHP)?(\s\/\s)?((?P<atk>[0-9]+)\sAtk)?(\s\/\s)?((?P<def>[0-9]+)\sDef)?(\s\/\s)?((?P<spa>[0-9]+)\sSpA)?(\s\/\s)?((?P<spd>[0-9]+)\sSpD)?(\s\/\s)?((?P<spe>[0-9]+)\sSpe)?)?'
@@ -106,7 +107,7 @@ def _species_abilities(key):
                 refs = [refs]
             for name in refs:
                 if isinstance(name, str):
-                    frontier.append(name.replace(' ', '').replace('-', '').lower())
+                    frontier.append(dex_key(name))
     return names or None
 
 
@@ -121,7 +122,7 @@ def legality_problems(pkms):
     ``'ivs'``).  What is checked is what ``legality_errors`` says; the messages are theirs."""
     problems = []
     for slot, p in enumerate(pkms):
-        key = p.name.replace(' ', '').replace('-', '').lower()
+        key = dex_key(p.name)
         abilities = _species_abilities(key)
         if p.nature is not None and p.nature not in Nature and p.nature not in NEUTRAL_NATURES:
             problems.append((slot, 'nature', '%s: nature %s is not a real nature' % (p.name, p.nature)))
@@ -319,7 +320,7 @@ def read_team_by_id(tid, rng=None):
 def read_set():
     with open(path+'/team/ou.txt', 'r') as f:
         s = f.read()
-    info = '(?P<Name>[a-zA-Z\s\-]+)?((\s)\((?P<Gender>[MF])\))?((\s@ (?P<Item>[a-zA-Z\s]+))?)'
+    info = r'^(?P<Name>[a-zA-Z0-9 \-\.\'’:%À-ɏ̀-ͯ]+?)(?: \((?P<Gender>[MF])\))?(?: @ (?P<Item>[a-zA-Z ]+))?'
     ability = '\n(Ability:\s(?P<Ability>[a-zA-Z0-9 \-]+))'
     shiny = '(\nShiny:\s(?P<Shiny>[a-zA-Z]+))?'
     evs = '(\nEVs:\s((?P<hp>[0-9]+)\sHP)?(\s\/\s)?((?P<atk>[0-9]+)\sAtk)?(\s\/\s)?((?P<def>[0-9]+)\sDef)?(\s\/\s)?((?P<spa>[0-9]+)\sSpA)?(\s\/\s)?((?P<spd>[0-9]+)\sSpD)?(\s\/\s)?((?P<spe>[0-9]+)\sSpe)?)?'

@@ -8,7 +8,7 @@ callers (AI, UI, tools, tests) continue referencing the same objects.
 PROTECT_MOVES = [
     'Protect',
     'Detect',
-    'Spike Shield',   # pending issue 125: misspelled in legacy engine ('Spiky Shield' in data/moves.py)
+    'Spiky Shield',
     "King's Shield",
     'Baneful Bunker',
     'Endure',

@@ -1,10 +1,9 @@
-"""Settle-side move handlers registered on multi-point move hooks (stage 5, batch 5g-1).
+"""Settle-side move handlers registered on multi-point move hooks (stage 5, batch 5g-1 + R1).
 
-Covers all 42 named settle-side move handlers previously written inline across
+Covers the named settle-side move handlers previously written inline across
 ``Utils.resolve_move``, ``Utils.move_hits``, ``Utils.move_after_hit``,
-``Utils.effect_move``, and ``Utils.check_useful``.  Unmatchable legacy typos
-(``'Nature Gift'``, ``'Hidden Power [Fire]'``, ``'Boton Pass'``) remain
-documented at their call sites without being registered under wrong names.
+``Utils.effect_move``, and ``Utils.check_useful``.  ``'Boton Pass'`` (pending issue 41)
+remains unmigrated pending its full switch/handoff mechanics.
 """
 from engine.events import emit
 from engine.hooks import move
@@ -15,7 +14,7 @@ from lib.const import Status
 # ---- move_type (Utils.resolve_move)
 
 @move('move_type', 'weatherball')
-def weather_ball(env, sk_type, power):
+def weather_ball(env, user, sk_type, power):
     if env.weather is 'hail':
         sk_type = 'Ice'
     elif env.weather is 'sunnyday':
@@ -26,6 +25,14 @@ def weather_ball(env, sk_type, power):
         sk_type = 'Rock'
     if sk_type != 'Normal':
         power = 100
+    return sk_type, power
+
+
+@move('move_type', 'naturalgift')
+def natural_gift_type(env, user, sk_type, power):
+    if user.item in NATURE_GIFT:
+        real_move = NATURE_GIFT[user.item]
+        return real_move['attr'], real_move['pow']
     return sk_type, power
 
 
@@ -42,40 +49,42 @@ def burn_up_check(log, user):
 # ---- before_move_gate (Utils.resolve_move, after Quick Guard / Psychic Terrain)
 
 @move('before_move_gate', 'naturalgift')
-def natural_gift_gate(log, user, target, env, players, last, transpose):
+def natural_gift_gate(log, user, target, env, players, last, transpose, use_item):
     if user.item not in NATURE_GIFT:
         emit(log, event='fail')
+        return True
+    use_item(log, user, env, players)
     return False
 
 
 @move('before_move_gate', 'sleeptalk')
-def sleep_talk_gate(log, user, target, env, players, last, transpose):
+def sleep_talk_gate(log, user, target, env, players, last, transpose, use_item):
     if user.status != Status.Sleep:
         emit(log, event='fail')
     return False
 
 
 @move('before_move_gate', 'splash')
-def splash_gate(log, user, target, env, players, last, transpose):
+def splash_gate(log, user, target, env, players, last, transpose, use_item):
     emit(log, event='splash')
     return True
 
 
 @move('before_move_gate', 'celebrate')
 @move('before_move_gate', 'happyhour')
-def no_effect_gate(log, user, target, env, players, last, transpose):
+def no_effect_gate(log, user, target, env, players, last, transpose, use_item):
     return True
 
 
 @move('before_move_gate', 'transform')
-def transform_gate(log, user, target, env, players, last, transpose):
+def transform_gate(log, user, target, env, players, last, transpose, use_item):
     transpose(log, user, env, players, target)
     return True
 
 
 @move('before_move_gate', 'fakeout')
 @move('before_move_gate', 'firstimpression')
-def first_turn_only_gate(log, user, target, env, players, last, transpose):
+def first_turn_only_gate(log, user, target, env, players, last, transpose, use_item):
     if not user.switch_on:
         emit(log, event='fail')
         return True
@@ -83,7 +92,7 @@ def first_turn_only_gate(log, user, target, env, players, last, transpose):
 
 
 @move('before_move_gate', 'suckerpunch')
-def sucker_punch_gate(log, user, target, env, players, last, transpose):
+def sucker_punch_gate(log, user, target, env, players, last, transpose, use_item):
     if last or target.next_move and target.next_move['category'] == 'Status':
         emit(log, event='fail')
         return True
@@ -151,6 +160,7 @@ def trap_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_i
     add_vstate(log, target, env, players, 'cantescape')
 
 
+@move('on_hit', 'hiddenpowerfire')
 @move('on_hit', 'scald')
 @move('on_hit', 'steameruption')
 def thaw_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):

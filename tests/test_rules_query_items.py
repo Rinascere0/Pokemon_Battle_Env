@@ -105,7 +105,7 @@ TYPE_BOOST_CASES = (
 )
 
 # All 17 ATTR_BERRIES: target type chosen so the move is super-effective (or Normal for Chilan Berry).
-# Coba Berry is mapped to Fighting in ATTR_BERRIES (legacy behavior preserved in batch 5e).
+# Coba Berry fixed in R1 (pending issue 65): halves super-effective Flying hits.
 RESIST_BERRY_CASES = (
     ('occa-berry', 'Occa Berry', 'flamethrower', ['Grass']),
     ('passho-berry', 'Passho Berry', 'surf', ['Fire']),
@@ -115,7 +115,7 @@ RESIST_BERRY_CASES = (
     ('chople-berry', 'Chople Berry', 'aurasphere', ['Normal']),
     ('kebia-berry', 'Kebia Berry', 'sludgebomb', ['Grass']),
     ('shuca-berry', 'Shuca Berry', 'earthquake', ['Fire']),
-    ('coba-berry-legacy-fighting', 'Coba Berry', 'aurasphere', ['Normal']),
+    ('coba-berry', 'Coba Berry', 'airslash', ['Grass']),
     ('payapa-berry', 'Payapa Berry', 'psychic', ['Poison']),
     ('tanga-berry', 'Tanga Berry', 'bugbuzz', ['Grass']),
     ('charti-berry', 'Charti Berry', 'powergem', ['Fire']),

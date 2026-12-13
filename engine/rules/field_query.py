@@ -30,8 +30,7 @@ move that no terrain touches (``damage`` is asked for every hit).
 
 Not here, on purpose (the plan's section 10): the rules that ANSWER to a state of the field but are another rule's
 own stay with that rule until the batch that moves it -- Harvest's sun (the abilities), Weather Ball's type and
-Solar Beam's charge (the moves), Sand Force's comparison with ``Weather.Sandstorm``.  ``'Snow Clock'`` below is not
-a name of the data (Snow Cloak is: pending issue 60): the line is carried as the engine had it.
+Solar Beam's charge (the moves), Sand Force's comparison with ``Weather.Sandstorm``.
 """
 from engine.hooks import field
 
@@ -67,7 +66,7 @@ def a_sandstorm_in_the_stats(env, ability, values, **given):
 def hail_in_the_stats(env, ability, values, **given):
     if ability == 'Slush Rush':
         values[SPE] *= 2
-    if ability == 'Snow Clock':
+    if ability == 'Snow Cloak':
         values[EVA] *= 1.25
 
 

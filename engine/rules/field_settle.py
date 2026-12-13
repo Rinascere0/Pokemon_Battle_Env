@@ -31,7 +31,7 @@ hook point            given besides ``env``                                   ef
 
 Not here, on purpose (the plan's section 10): rules owned by an ability or move rather than by the field state --
 the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
-Sunlight/Moonlight/Synthesis and Shore Up (``main/utils.py``, 5f), Brick Break/Psychic Fangs breaking screens
+Morning Sun/Moonlight/Synthesis and Shore Up (``engine/rules/moves_status.py``, 5f), Brick Break/Psychic Fangs breaking screens
 (``main/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
 Known quirks carried verbatim: Electric Terrain stops sleep regardless of groundedness (pending 177), Crafty Shield
 checks ``move['target'] == 'common'`` (pending 191), and Psychic Terrain stops any non-zero priority move regardless

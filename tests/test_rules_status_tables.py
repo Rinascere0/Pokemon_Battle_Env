@@ -160,12 +160,10 @@ class TheVolatiles(unittest.TestCase):
         self.assertEqual(sorted(kept), sorted(KEPT_OFF_ON_46912F3))        # the same ten names, ``drowsy`` among them
         self.assertEqual(kept[-1], 'drowsy')
         self.assertEqual(sorted(volatiles.taken_off_by_mental_herb()), sorted(THE_HERB_ON_46912F3))
-        # the old list as it was written holds five names; one is no key (pending issue 125), and the table's
-        # protections are the four that are keys: on the old code ``spikyshield`` was in no list either
-        self.assertEqual(sorted(set(THE_PROTECTIONS_ON_46912F3) - set(volatiles.NOT_KEYS)),
-                         sorted(volatiles.protections()))
-        self.assertEqual(sorted(volatiles.protections()), ['banefulbunker', 'endure', 'kingsshield', 'protect'])
-        self.assertEqual(volatiles.NOT_KEYS, ('drowsy', 'spikeshield'))
+        # Pending issue 125 fixed in R1: spikyshield is now one of the five protections (was misspelled spikeshield).
+        self.assertEqual(sorted(volatiles.protections()),
+                         ['banefulbunker', 'endure', 'kingsshield', 'protect', 'spikyshield'])
+        self.assertEqual(volatiles.NOT_KEYS, ('drowsy',))
         for name in volatiles.NOT_KEYS:
             self.assertNotIn(name, volatiles.VOLATILES)
             self.assertFalse([row['name'] for row in Moves.values() if row.get('volatileStatus') == name])

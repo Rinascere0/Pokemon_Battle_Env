@@ -293,7 +293,7 @@ TYPE_ITEMS = (
     ('Draco Plate', 'Dragon'), ('Dragon Fang', 'Dragon'), ('Silk Scarf', 'Normal'))
 # a type that takes twice the damage from every type a berry weakens
 WEAK_TO = {'Fire': 'Grass', 'Water': 'Fire', 'Electric': 'Water', 'Grass': 'Water', 'Ice': 'Grass',
-           'Fighting': 'Normal', 'Poison': 'Grass', 'Ground': 'Fire', 'Bug': 'Grass', 'Rock': 'Fire',
+           'Fighting': 'Normal', 'Flying': 'Grass', 'Poison': 'Grass', 'Ground': 'Fire', 'Bug': 'Grass', 'Rock': 'Fire',
            'Psychic': 'Psychic',
            'Ghost': 'Psychic', 'Dragon': 'Dragon', 'Dark': 'Psychic', 'Steel': 'Ice', 'Normal': 'Grass'}
 
@@ -342,7 +342,7 @@ SITUATIONS = (
     _sit('Swift Swim with no rain', user={'current_ability': 'Swift Swim'}),
     _sit('Sand Rush in the rain', user={'current_ability': 'Sand Rush'}, field={'weather': 'RainDance'}),
     _sit('Slush Rush in hail', user={'current_ability': 'Slush Rush'}, field={'weather': 'hail'}),
-    _sit('Snow Clock in hail', user={'current_ability': 'Snow Clock'}, field={'weather': 'hail'}),
+    _sit('Snow Cloak in hail', user={'current_ability': 'Snow Cloak'}, field={'weather': 'hail'}),
     _sit('Sand Veil in a sandstorm', user={'current_ability': 'Sand Veil'}, field={'weather': 'Sandstorm'}),
     # ---- what a move is made of
     _sit('Adaptability', user={'current_ability': 'Adaptability', 'attr': ['Ice']}, types=('Ice',)),
@@ -1044,7 +1044,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                             for name in queries.hooks.ITEM_HOOKS[point]}
         registered = {name for point in queries.hooks.QUERY_POINTS
                       for name in queries.hooks.ABILITY_HOOKS[point]}
-        with_the_weather = ('Slush Rush', 'Snow Clock', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
+        with_the_weather = ('Slush Rush', 'Snow Cloak', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
                             'Sand Rush')
         handlers = {node.value for node in ast.walk(self._tree('engine/rules/field_query.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
@@ -1148,7 +1148,7 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Spe *= 2
     if pkm.ability == 'Slush Rush' and env.weather == 'hail':
         pkm.Spe *= 2
-    if pkm.ability == 'Snow Clock' and env.weather == 'hail':
+    if pkm.ability == 'Snow Cloak' and env.weather == 'hail':
         pkm.Eva *= 1.25
     if pkm.ability == 'Sand Veil' and env.weather == 'Sandstorm':
         pkm.Eva *= 1.25

@@ -1,6 +1,7 @@
 import copy
 import random
 import re
+import unicodedata
 
 from lib.const import *
 
@@ -127,6 +128,19 @@ def pkm_to_key(pkm):
     return pkm.replace(' ', '').replace('-', '').replace('’','').lower()
 
 
+# the key of a species in data/pokedex.py: ASCII-folded, lower-cased, letters and digits only
+_DEX_KEY = re.compile(r'[^a-z0-9]+')
+# data/pokedex.py spells pokestarufo2's display name 'Pokestar UFO-ex'
+_DEX_ALIASES = {'pokestarufoex': 'pokestarufo2'}
+
+
+def dex_key(name):
+    """The key of a species in ``data/pokedex.py`` (handles dots, apostrophes, colons, percents and accents)."""
+    folded = unicodedata.normalize('NFKD', str(name)).encode('ascii', 'ignore').decode('ascii').lower()
+    key = _DEX_KEY.sub('', folded)
+    return _DEX_ALIASES.get(key, key)
+
+
 # the name of a picture the clients keep of an item: its name in lower case, every run of other signs one underscore
 _ITEM_KEY = re.compile(r'[^a-z0-9]+')
 
@@ -156,10 +170,12 @@ def allowed_move(moves, mask):
     return {'type': ActionType.Common, 'item': 0}
 
 
-def gen_def_type(attr):
-    type_prob = [x<1 for x in Attr_Mat[Attr_dict[attr]]]
-    type_id = random.choices(list(range(19)), [p/sum(type_prob) for p in type_prob])[0]
-    return list(Attr_dict.keys())[type_id]
+def gen_def_type(attr, exclude=(), rng=None):
+    candidates = [t for t, mult in zip(Attr_dict, Attr_Mat[Attr_dict[attr]])
+                  if t != 'NoAttr' and mult < 1 and t not in exclude]
+    if not candidates:
+        return None
+    return (rng or random).choice(candidates)
 
 
 def gen_atk_type(attr):

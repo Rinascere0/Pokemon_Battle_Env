@@ -8,6 +8,28 @@
 
 ## 2026-12-13
 
+### #128 — Stage 5, rule fixes R1: fix the six typo and one-line rule entries (pending issues 60, 65, 125, 179, 187, 188)
+
+**架构重构阶段 5 规则修复第二组 R1（错名和一两行，6 条）：** 关闭待修清单原 #60、#65、#125、#179、#187、#188 六条错名/一两行修复（均移出待修清单）。原归于 R1 列表的 #41（Baton Pass、Parting Shot、Healing Wish、Lunar Dance）经核查需新增完整接棒、换人降攻防与治愈之愿/新月舞结算时机机制，不属于改错名，保留在待修清单并延后至独立 PR。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（14/14 全见）。
+
+- **修复内容（附原编号、症状与修复后行为）：**
+  - **原 #60（Snow Cloak 拼错为 `'Snow Clock'`）：** 修复前 `engine/rules/field_query.py:hail_in_the_stats` 比较 `'Snow Clock'`，冰雹下 Snow Cloak 闪避加成从不生效。修复后改为 `'Snow Cloak'`，冰雹下闪避提高为 `1.25` 倍（100% 命中招式可打偏）。
+  - **原 #65（Coba Berry 挂错为 `'Fighting'`）：** 修复前 `engine/rules/items.py:ATTR_BERRIES` 将 Coba Berry 映射到 `'Fighting'`，飞行系克制伤害不减半、反倒对格斗系生效。修复后改为 `'Flying'`，仅在被效果绝佳的飞行系招式击中时减半伤害并消耗树果。
+  - **原 #125（Spiky Shield 三处错拼 `'spikeshield'` / `'Spike Shield'`）：** 修复前 `volatiles.py` 少标 `protects=True` 且把错拼 `'spikeshield'` 留在 `NOT_KEYS`，`status_settle.py:apply_protection` 未登记 `'spikyshield'`，`moves.py:PROTECT_MOVES` 写成 `'Spike Shield'`，导致连用不衰减且接触反伤走不到。修复后三处统一为 `'spikyshield'` / `'Spiky Shield'`（登记处理函数 +1），首次使用挡住攻击并对接触攻击者造成 1/8 最大 HP 反伤，连用按 1/3 衰减，非守住招式重置连用计数。
+  - **原 #179（Morning Sun 原名写错为 `'Sunlight'`）：** 修复前 `weather_heal` 未登记 `'morningsun'`，Morning Sun 回复 0 HP（预置队伍 28 套受影响）。修复后在 `engine/rules/moves_status.py:weather_heal` 登记 `@move('morningsun')`（登记处理函数 +1），晴天回 2/3、无天气回 1/2、其他天气回 1/4 最大 HP。
+  - **原 #187（`main/utils.py` 三个数据表不存在的招式错名死分支）：** 全部迁出 `main/utils.py` 并按正确编号登记进规则层（登记处理函数 +3，`main/utils.py` 清单残余再降 3 处至 12 处）：
+    - **Natural Gift**（原 `'Nature Gift'`）：在 `engine/rules/moves_settle.py` 新增 `@move('move_type', 'naturalgift')` 按所持树果（`NATURE_GIFT`）决定属性与威力；`natural_gift_gate` 在未持有效树果时公告失败并立即中止（原漏写 `return True` 仍打 1 点伤害），持有效树果时经 `use_item` 消耗树果。
+    - **Hidden Power Fire**（原 `'Hidden Power [Fire]'`）：在 `engine/rules/moves_settle.py:thaw_on_hit` 登记 `@move('on_hit', 'hiddenpowerfire')`，命中冰冻目标时解冻。
+    - **Conversion 2**（原 `'Conversion2'`，`data/moves.py` 名为 `'Conversion ex'`）：在 `engine/rules/moves_status.py` 登记 `@move('conversion2')`，修正原 `move_to_key[...]` 下标调用崩溃、补上目标尚未出招的失败守卫、修正取反的失败判定，并经 `env.rng` 从克制/免疫目标上一招且排除自身当前属性的类型中抽取新属性（`lib/functions.py:gen_def_type`）。
+  - **原 #188（带句点、撇号、冒号、重音或百分号的物种建不出宝可梦）：** 在 `lib/functions.py` 新增 `dex_key(name)`（NFKD 折叠 + 仅保留小写字母与数字 + `pokestarufoex` 别名），同步扩展 `lib/read_team.py` 的 `_team_regex`、`_species_abilities`、`legality_problems`、`read_set` 与 `main/pokemon.py`、`engine/mon.py`、`lib/views.py`、`lib/tool.py`、`lib/tool2.py`、`ai/smart_ai/knowledge.py` 的图鉴查表，原未命中的全部 13 个图鉴物种（`Mr. Mime`、`Farfetch'd`/`Farfetch’d`、`Mime Jr.`、`Flabébé` NFC/NFD、`Zygarde-10%`、`Oricorio-Pa'u`、`Type: Null`、`Sirfetch'd`、`Mr. Rime`、`MissingNo.`、`Pokestar UFO-ex`/`-2` 等）均可正常解析构建并走合法性校验；界面头像键 `pkm_to_key` 保持原样不触及第 99 条。
+- **回归测试、语料与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_r1.py`（13 条先失败场景回归测试，旧代码 13/13 失败、修复后 13/13 通过；`mutations_r1.py` 14 处逐项撤回 **14/14 全见**）。
+  - 按方案第 4 节更新钉着旧错名的特征测试与夹具：`tests/test_rules_field_query.py`（2 场景）、`tests/test_engine_queries.py`（Snow Cloak + `WEAK_TO['Flying']`）、`tests/test_rules_item_tables.py`、`tests/test_rules_query_items.py` + `tests/query_items.json.gz`（仅 `coba-berry` 1 场景）、`tests/test_rules_status_tables.py`、`tests/test_rules_volatiles.py`（4 处 `spikyshield`）、`tests/test_rules_status_handlers.py` + `tests/status_handler_turns.json.gz`（仅 3 处 `spikyshield`）、`tests/test_rules_move_tables.py`（纳入 `PROTECT_MOVES` 校验）、`tests/test_rules_settle_moves.py` + `tests/settle_moves.json.gz`（仅 2 处 `naturalgift`）、`tests/test_rules_registry.py`（登记处理函数总数 497 → 502）。
+  - `tests/equivalence_rules.json.gz` 新增 `Morning Sun` 与 `Spiky Shield` 各 2 个场景（562 → 566 局）并重录 `tests/equivalence_rules.expected.json.gz`（原有 562 局中仅 20 局 `Natural Gift` 变化，其余 542 局逐行相同）。
+- **验证与训练线说明：**
+  - 完整 L3 门禁 `gate-r1`（`2e926bc`）：冒烟 5/5 退出码 0（42s，0 非法动作、0 AI 错误）；全套单元测试 `1,974/1,975` 通过（902s，0 跳过、0 错误；唯一失败的 `test_session.py` 动画样本对照系主干 PR #125 `831ac10` 新增 `beat.cues` 未同步夹具所致，已顺带记入待修清单 #202）；31 份历史基线共 **9,155 局/样本**逐局全量核查（`--show 9999`，**0 处未声明差异**）：其中 R1 修复触发 324 处（Morning Sun 277、Natural Gift 26、Spiky Shield 14、Hidden Power Fire 解冻 7），合入在前的 #124（Pain Split）占 501 处、#125（`beat.cues`）占 16 处；规则语料 `rules.jsonl.gz` 经 `--known` 校验 `541 same, 0 differ, 21 as known`（退出码 0）。变基至 `master 1c0867c`（PR #126，零文件重叠）后重跑 4 个受影响测试模块 `184/184 OK`（18.0s）。
+  - 策略 AI（`SmartAI` / `GeniusAI`）直接通过真实引擎模拟，已自动反映上述修复，无需改动 AI 代码；**通知训练线**：28 套预置队伍带 Morning Sun、1 套带 Spiky Shield（391）、1 套带 Natural Gift（471）、91 套带 Hidden Power Fire，新规则下这些对局会与旧模型采集语料产生预期行为差异。
+
 ### #126 — 对战窗口的栏目名用英文：Moves、Switch、Battle Log
 
 **照用户 2026-12-13 的要求，对战窗口里的字都是英文（大厅暂时还是中文）。** 量过范围：窗口里对局的文字——提示语、提示框、招式信息、战报正文——本来就是英文；中文的只有 2026-12-12 改版时照设计文档写下的栏目名。两端共用的一张表 `ui/format.py` 的 `LABELS`（桌面窗口读它，网页经 `/api/config` 取）十二个词换成英文：Moves、Switch、Battle Log、Full log、Back、More、Close、Online、Replay、Field、`{n} unread`、`Jump to latest`；网页另有三处零散的字（关闭按钮的读屏标签、全屏按钮的提示和读屏标签）。大厅里那一枚全屏按钮的读屏标签跟着变成英文（同一个函数画的，看不见）。

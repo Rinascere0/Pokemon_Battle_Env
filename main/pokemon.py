@@ -63,7 +63,7 @@ class Pokemon:
         self.ability_revealed = False
 
         # load dex info
-        pkm_info = pokedex[self.name.replace(' ', '').replace('-', '').lower()]
+        pkm_info = pokedex[dex_key(self.name)]
         # gender
         if 'gender' not in pkm_info and not self.gender:
             # a Pokemon is built before it is part of a battle: the generator is the team builder's

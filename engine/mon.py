@@ -21,7 +21,7 @@ from engine import hooks, legality
 from engine.events import emit
 from engine.rules import items, statuses, volatiles
 from lib.const import full_stat, full_status, logType, protect_moves
-from lib.functions import gen_stats, get_attr_fac, imm_ground, imm_poison
+from lib.functions import dex_key, gen_stats, get_attr_fac, imm_ground, imm_poison
 
 
 def set_ability(log, pkm, env, players, move=None, sub=None):
@@ -120,7 +120,7 @@ def mega_evolve(log, pkm, env, players):
     emit(log, actor=pkm, event='mega', val=mega_name, players=players)
     pkm.name = mega_name
     pkm.base_name = mega_name
-    pkm_info = pokedex[pkm.name.replace(' ', '').replace('-', '').lower()]
+    pkm_info = pokedex[dex_key(pkm.name)]
     pkm.ability = pkm_info['abilities']['0']
     pkm.base_ability = pkm_info['abilities']['0']
     pkm.current_ability = pkm_info['abilities']['0']

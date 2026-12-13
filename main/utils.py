@@ -276,16 +276,9 @@ class Utils:
             if conversion is not None:
                 sk_type, power = conversion
 
-            move_conv = hooks.ask(hooks.MOVE_POINT_HOOKS, 'move_type', move['name'], env, sk_type, power)
+            move_conv = hooks.ask(hooks.MOVE_POINT_HOOKS, 'move_type', move['name'], env, user, sk_type, power)
             if move_conv is not None:
                 sk_type, power = move_conv
-
-            # Pending issue 187: data/moves.py names this 'Natural Gift', so this branch never runs.
-            if move['name'] == 'Nature Gift':
-                if user.item in nature_gift:
-                    real_move = nature_gift[user.item]
-                    sk_type = real_move['attr']
-                    power = real_move['pow']
 
             move = move.copy()
             move['type'] = sk_type
@@ -334,7 +327,7 @@ class Utils:
                 return
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
-                     self.log, user, target, env, players, last, transpose):
+                     self.log, user, target, env, players, last, transpose, use_item):
             return
 
         # check if always suicide
@@ -474,9 +467,6 @@ class Utils:
 
                     hooks.ask(hooks.MOVE_POINT_HOOKS, 'on_hit', move['name'],
                               self.log, user, target, env, players, add_vstate, cure_status, lose_item)
-                    # Legacy bracketed spelling ('Hidden Power Fire' in data/moves.py), never matches.
-                    if move['name'] == 'Hidden Power [Fire]':
-                        cure_status(self.log, target, env, players, 'frz')
 
                     hooks.ask(hooks.ABILITY_HOOKS, 'item_after_hit', user.ability,
                               self.log, user, target, env, players, lose_item)
@@ -511,24 +501,21 @@ class Utils:
         else:
             status_effects.apply_status_fields(self.log, user, target, env, players, move,
                                                boost=boost, add_status=add_status, add_vstate=add_vstate)
+            def _resist_type(move_name, current_types):
+                key = move_to_key(move_name)
+                if key not in Moves:
+                    return None
+                return gen_def_type(Moves[key]['type'], exclude=current_types, rng=env.rng)
+
             handled = hooks.ask_move(
                 move['name'], log=self.log, user=user, target=target, env=env, players=players, move=move,
                 damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
                 lose_item=lose_item, change_type=change_type, can_force_switch=can_force_switch,
-                set_ability=set_ability)
+                set_ability=set_ability, resist_type=_resist_type)
             if isinstance(handled, tuple) and handled[0] == 'switch':
                 return Switch(handled[1])
             if handled is None:
-                # Pending issue 187: data/moves.py names this 'Conversion ex', so this branch never runs.
-                if move['name'] == 'Conversion2':
-                    attr = Moves[move_to_key[target.last_move]]['type']
-                    new_attr = gen_def_type(attr)
-                    if [new_attr] != user.attr:
-                        emit(self.log, event='fail')
-                        return
-                    else:
-                        change_type(self.log, user, env, players, new_attr)
-                elif 'heal' in move:
+                if 'heal' in move:
                     status_effects.apply_generic_heal(self.log, target, env, players, move, heal=heal)
 
         # contact move

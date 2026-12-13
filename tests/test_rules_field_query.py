@@ -409,7 +409,7 @@ ANSWERS = {
     'stat_values: a Pokemon with Snow Clock under a sandstorm':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Clock under hail':
-        (61, 146, 59, 76, 196, 1.25, 1.0),
+        (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under no weather':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under the sun':
@@ -419,7 +419,7 @@ ANSWERS = {
     'stat_values: a Pokemon with Snow Cloak under a sandstorm':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under hail':
-        (61, 146, 59, 76, 196, 1.0, 1.0),
+        (61, 146, 59, 76, 196, 1.25, 1.0),
     'stat_values: a Pokemon with Sand Veil under no weather':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Sand Veil under the sun':
