@@ -817,19 +817,19 @@ ANSWERS = {
     'resolve_move: Crafty Shield on target, common-target move':
         (244, ((0, 'use', 'Tackle', 0), (1, '+craftyshield', 0, 0))),
     'resolve_move: Crafty Shield on user only, common-target move':
-        (229, ((0, 'use', 'Tackle', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Crafty Shield off, common-target move':
-        (229, ((0, 'use', 'Tackle', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Crafty Shield on target, normal-target move':
-        (229, ((0, 'use', 'Tackle', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Psychic Terrain, Quick Attack on grounded target':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: Psychic Terrain, Quick Attack on Flying target':
         (394, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: no terrain, Quick Attack on grounded target':
-        (229, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Psychic Terrain, Tackle (priority 0)':
-        (229, ((0, 'use', 'Tackle', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Psychic Terrain, Protect (priority +4, target self)':
         (244, ((0, 'use', 'Protect', 0), (0, 'protect', '', 0))),
     'resolve_move: Psychic Terrain, Quick Guard (priority +3, target allySide)':
@@ -839,9 +839,9 @@ ANSWERS = {
     'resolve_move: Quick Guard on target, Quick Attack':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+quickguard', 0, 0))),
     'resolve_move: Quick Guard on user only, Quick Attack':
-        (229, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Quick Guard on target, Tackle (priority 0)':
-        (229, ((0, 'use', 'Tackle', 0), (1, 'lost', 6.1, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Quick Guard on target, Protect (target self)':
         (244, ((0, 'use', 'Protect', 0), (0, 'protect', '', 0))),
     'resolve_move: Quick Guard on target, Roar (priority -6)':

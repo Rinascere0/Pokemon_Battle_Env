@@ -246,9 +246,9 @@ class GamesThatWereAbortedTests(unittest.TestCase):
     JOBS = ((602309627, 463, 488, 0, 23), (73104308, 289, 273, 0, 35), (73104308, 273, 289, 1, 63), (484965265, 315, 330, 1, 23),
             (1, 321, 351, 0, 20), (786918579, 330, 179, 0, 47))
     # (the seed of the game, the two preset teams, the side that was aborted, the round it was)
-    ANOTHER_PATH = ((786918579, 330, 179),)
-    # of JOBS, (the seed, the two teams): with the scoring as recorded the game ends before the round it was aborted in,
-    # because Alpha is told of the other side only what the information contract leaves (the close-out of stage 3)
+    ANOTHER_PATH = ((602309627, 463, 488), (73104308, 273, 289))
+    # of JOBS, (the seed, the two teams): with the scoring as recorded the game ends cleanly before the round it was
+    # aborted in (under stage 5 R2 Gen 7 rolls: 602309627 ends in round 21, 73104308/273/289 in round 51)
 
     def test_they_are_played_to_their_end(self):
         from ai.neural.record import play_quietly

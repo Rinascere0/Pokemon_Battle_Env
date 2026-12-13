@@ -42,7 +42,7 @@ import tools.rule_corpus as rule_corpus                                 # noqa: 
 import tools.rule_names as rule_names                                   # noqa: E402
 from data.moves import Moves                                            # noqa: E402
 from data.pokedex import pokedex                                        # noqa: E402
-from lib.functions import calc_stat_lv, get_ct                          # noqa: E402
+from lib.functions import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
 
 RULE_CODE = ['engine', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'lib']
 STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'number')
@@ -266,17 +266,16 @@ def f(pkm, move, env, target, players):
 
 
 class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
-    """The constants are written down with what the engine uses today: where the two differ it is a rule fix to come
-    (pending entries 47-50), and this test is changed with that fix, never before."""
+    """The constants of ``data/rules/gen7.py`` are wired into the engine since stage 5 rule fixes R2
+    (pending entries 47-50)."""
 
     def test_where_the_engine_already_plays_by_them(self):
         self.assertEqual([gen7.STAGE_MULT(n) for n in range(-6, 7)], [calc_stat_lv(n) for n in range(-6, 7)])
+        self.assertEqual([gen7.ACC_STAGE_MULT(n) for n in range(-6, 7)], [calc_acc_lv(n) for n in range(-6, 7)])
+        self.assertEqual(list(gen7.CRIT_RATE), [get_ct(n) for n in range(4)])
         self.assertEqual(len(gen7.DAMAGE_ROLLS), 16)
-
-    def test_where_it_does_not_yet(self):
-        self.assertNotEqual(gen7.CRIT_RATE[0], get_ct(0))            # 1/24 against 1/16
-        self.assertNotEqual(gen7.ACC_STAGE_MULT(1), calc_stat_lv(1))  # 4/3 against 3/2
-        self.assertEqual((gen7.TERRAIN_POWER, gen7.CONFUSION_SELF_HIT, gen7.PP_MULTIPLIER), (1.5, 1 / 3, 1.6))
+        self.assertEqual((gen7.TERRAIN_POWER, gen7.GRASSY_TERRAIN_HALVED, gen7.CONFUSION_SELF_HIT, gen7.PP_MULTIPLIER),
+                         (1.5, ('Earthquake', 'Bulldoze', 'Magnitude'), 1 / 3, 1.6))
 
 
 class TheStateOfTheBatch(unittest.TestCase):
@@ -592,7 +591,7 @@ class TheFieldIsAsked(unittest.TestCase):
         self.on(terrain='grassyterrain')
         grass = dict(move_type='Grass', category='Physical', user='the user', target='the target')
         self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=grounded, **grass),
-                         [1.3])                # the grassy terrain answers for Grass; the sun does not (it answers Fire)
+                         [1.5])                # the grassy terrain answers for Grass; the sun does not (it answers Fire)
         self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=lambda pkm: False, **grass),
                          [])                   # the user is not on the ground: nothing answers for Grass
         fire = dict(move_type='Fire', category='Special', user='the user', target='the target')
@@ -744,7 +743,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/ability_query.py': {'engine.hooks', 'lib.const'},
         'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/field.py': set(),
-        'engine/rules/field_query.py': {'engine.hooks'},
+        'engine/rules/field_query.py': {'data.rules.gen7', 'engine.hooks'},
         'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/item_query.py': {'engine.hooks', 'engine.rules.items'},
         'engine/rules/item_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items'},
@@ -755,7 +754,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/moves_status.py': {'engine.events', 'engine.hooks'},
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
-        'engine/rules/status_settle.py': {'math', 'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/status_settle.py': {'math', 'data.rules.gen7', 'engine.events', 'engine.hooks', 'lib.const'},
         'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),

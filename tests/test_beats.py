@@ -411,7 +411,7 @@ class WholeGames(unittest.TestCase):
         for seed, teams in enumerate([(1, 2), (3, 17), (20, 5), (40, 41), (7, 8), (12, 13)]):
             shown, taken, game = self._play(seed, *teams)
             self.assertGreater(len(shown), 20, (seed, teams))
-            self.assertGreater(len(taken), 150, (seed, teams))
+            self.assertGreater(len(taken), 120, (seed, teams))
             self.assertEqual('\n'.join(beats.text_of(beat) for beat in shown), '\n'.join(taken), (seed, teams))
             for beat in shown:
                 self.assertIn(beat['kind'], ('move', 'sendout', 'text'))

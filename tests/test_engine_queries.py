@@ -34,14 +34,15 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from data.moves import Moves                                                       # noqa: E402
+from data.rules.gen7 import DAMAGE_ROLLS, GRASSY_TERRAIN_HALVED, TERRAIN_POWER     # noqa: E402
 from engine import queries                                                         # noqa: E402
 from engine.events import emit                                                     # noqa: E402
 from engine.mon import add_status, boost, damage, heal, use_item                    # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                               # noqa: E402
 from lib.const import (ActionType, Weather, attr_berry, ct_move, logType,          # noqa: E402
                        mega_stones, memories, plates)
-from lib.functions import (calc_stat_lv, calc_type_buff, gen_z_move, get_attr_fac,  # noqa: E402
-                           get_ct, imm_ground)
+from lib.functions import (calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move,  # noqa: E402
+                           get_attr_fac, get_ct, imm_ground)
 from main.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
 from tests.test_smart_ai import quiet                                              # noqa: E402
 import tests.test_engine_turn as flow_tests                                        # noqa: E402
@@ -790,7 +791,7 @@ class WhatTheQueriesSay(unittest.TestCase):
         self.assertIsNone(asked.fixed)
         self.assertEqual((asked.power, asked.attack, asked.defense, asked.stab, asked.type_buff, asked.other),
                          (100, me.Atk, foe.Def, 1.5, 1, 1))
-        self.assertEqual((asked.crit_rate, asked.crit, asked.spends), (1 / 16, 1.5, ()))
+        self.assertEqual((asked.crit_rate, asked.crit, asked.spends), (1 / 24, 1.5, ()))
         self.assertEqual(asked.roll(1, 0.85), int(asked.before * 1.5 * 0.85))
         self.assertLessEqual(asked.roll(1, 0.85), asked.roll(asked.crit, 1))
 
@@ -824,7 +825,7 @@ class WhatTheQueriesSay(unittest.TestCase):
 
     def test_the_chance_of_a_critical_hit(self):
         flow, me, foe = self._battle()
-        self.assertEqual(queries.crit_chance(me, foe, Moves['tackle']), (1 / 16, 1.5))
+        self.assertEqual(queries.crit_chance(me, foe, Moves['tackle']), (1 / 24, 1.5))
         self.assertEqual(queries.crit_chance(me, foe, Moves['slash']), (1 / 8, 1.5))
         me.vstatus['focusenergy'] = 2
         self.assertEqual(queries.crit_chance(me, foe, Moves['slash']), (1, 1.5))
@@ -994,7 +995,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         tree = self._tree('engine/queries.py')
         own = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
         classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
-        helpers = {'calc_type_buff', 'get_attr_fac', 'imm_ground', 'get_ct', 'calc_stat_lv'}
+        helpers = {'calc_type_buff', 'get_attr_fac', 'imm_ground', 'get_ct', 'calc_stat_lv', 'calc_acc_lv'}
         builtins_ = {'int', 'max', 'min', 'tuple', 'bool', 'enumerate', 'zip'}
         asked = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ASKED_BY_THE_RULES]
         self.assertEqual(len(asked), len(ASKED_BY_THE_RULES))
@@ -1094,8 +1095,8 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Satk *= calc_stat_lv(Satk_lv)
         pkm.Sdef *= calc_stat_lv(Sdef_lv)
     pkm.Spe *= calc_stat_lv(Spe_lv)
-    pkm.Eva = calc_stat_lv(Eva_lv)
-    pkm.Acc = calc_stat_lv(Acc_lv)
+    pkm.Eva = calc_acc_lv(Eva_lv)
+    pkm.Acc = calc_acc_lv(Acc_lv)
 
     # judged on current_ability: ability is already None when this runs a second time for the
     # same move (use_move recalculates the stats), and must then stay switched off
@@ -1759,16 +1760,15 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     # env buff
 
     if not imm_ground(user, env) and env.terrain == 'psychicterrain' and sk_type == 'Psychic':
-        other_buff *= 1.3
+        other_buff *= TERRAIN_POWER
 
     if not imm_ground(user, env) and env.terrain == 'electricterrain' and sk_type == 'Electric':
-        other_buff *= 1.3
+        other_buff *= TERRAIN_POWER
 
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Grass':
-        other_buff *= 1.3
-
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Ground':
+    if not imm_ground(target, env) and env.terrain == 'grassyterrain' and sk_name in GRASSY_TERRAIN_HALVED:
         other_buff *= 0.5
+    elif not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Grass':
+        other_buff *= TERRAIN_POWER
 
     if not imm_ground(target, env) and env.terrain == 'mistyterrain' and sk_type == 'Dragon':
         other_buff *= 0.5
@@ -1825,6 +1825,6 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         other_buff *= 0.25
 
     base_dmg = dmg * stab_buff * type_buff * ct_buff * other_buff
-    rnd = env.rng.uniform(0.85, 1)
+    rnd = env.rng.choice(DAMAGE_ROLLS) / 100
 
     return int(base_dmg * rnd)

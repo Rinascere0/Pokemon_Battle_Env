@@ -66,6 +66,11 @@ class RecordedRolls(Steady):
         self.calls.append(('randint', a, b, value))
         return value
 
+    def choice(self, seq):
+        value = super().choice(seq)
+        self.calls.append(('choice', len(seq), value))
+        return value
+
     def choices(self, population, weights):
         result = super().choices(population, weights)
         self.calls.append(('choices', list(weights), population.index(result[0])))

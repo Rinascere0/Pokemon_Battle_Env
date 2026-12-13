@@ -1,4 +1,5 @@
 from data.moves import Moves
+from data.rules.gen7 import DAMAGE_ROLLS
 
 from lib.functions import *
 from lib.read_team import *
@@ -606,7 +607,7 @@ class Utils:
         and changes nothing; what the hit tells the log, draws and uses up is done here, as it was: the
         effectiveness is told of, the critical hit is drawn (and never lands on Shell Armor or Battle
         Armor), the items the hit uses up are used up (a gem; a berry that weakens the hit, told of
-        first), and the roll of 0.85 to 1 is drawn."""
+        first), and one of the sixteen discrete rolls (85..100 / 100) is drawn."""
         asked = queries.damage(user, target, move, env, last)
         if asked.fixed is not None:
             return asked.fixed
@@ -625,7 +626,7 @@ class Utils:
                 use_item(self.log, pkm, env, players, add_log=False)
             else:
                 use_item(self.log, pkm, env, players)
-        return asked.roll(crit, env.rng.uniform(0.85, 1))
+        return asked.roll(crit, env.rng.choice(DAMAGE_ROLLS) / 100)
 
 
 if __name__ == '__main__':

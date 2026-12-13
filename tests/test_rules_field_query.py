@@ -457,7 +457,7 @@ ANSWERS = {
     'damage: a Normal move, no terrain, no weather':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Pokemon with Levitate':
@@ -465,7 +465,7 @@ ANSWERS = {
     'damage: a Normal move under the Psychic Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one under Magnet Rise':
@@ -477,15 +477,15 @@ ANSWERS = {
     'damage: a Normal move under the Psychic Terrain, the user is one under Telekinesis':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Pokemon with Levitate':
@@ -493,7 +493,7 @@ ANSWERS = {
     'damage: a Normal move under the Electric Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one under Magnet Rise':
@@ -505,17 +505,17 @@ ANSWERS = {
     'damage: a Normal move under the Electric Terrain, the user is one under Telekinesis':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a grounded Pokemon':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Pokemon with Levitate':
@@ -525,9 +525,9 @@ ANSWERS = {
     'damage: a Normal move under the Grassy Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is one holding an Air Balloon':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is one under Magnet Rise':
@@ -543,15 +543,15 @@ ANSWERS = {
     'damage: a Normal move under the Grassy Terrain, the user is one under Telekinesis':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is a grounded Pokemon':
@@ -813,7 +813,7 @@ ANSWERS = {
     "damage: an Ember in the sun through Light Screen on the target's side, asked of a view of the field":
         0.75,
     'damage: a Grass move under the Grassy Terrain, asked of a view of the field':
-        1.3,
+        1.5,
     'damage: a Electric move with Mud Sport, asked of a view of the field':
         0.5,
     'accuracy: Thunder under the sun, asked of a view of the field':
