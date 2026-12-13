@@ -146,10 +146,11 @@ class PivotTokensTests(unittest.TestCase):
         """Under the information contract a seat is told a flag for what is drawn in the dark (a confusion, a trap) and
         the count only of what the public history counts: the icon stays, the count goes."""
         self.assertEqual(ui_format._VSTATUS_TOLD, tuple(sorted(LEFT)))
-        self.assertEqual(ui_format._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock', 'taunt'))
+        self.assertEqual(ui_format._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock',
+                                                   'magnetrise', 'taunt', 'telekinesis', 'yawn'))
         pkm = {'vstatus': {'confusion': 1, 'partiallytrapped': 1, 'taunt': 2, 'disable': 1, 'telekinesis': 1}}
         self.assertEqual(_texts(_pivot_tokens(pkm, foe=True)),
-                         ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis'])
+                         ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis 1'])
         self.assertEqual(_texts(_pivot_tokens(pkm)),                    # mine: every count, as before
                          ['Confused 1', 'Trapped 1', 'Taunt 2', 'Disable 1', 'Telekinesis 1'])
         self.assertEqual(_texts(_pivot_tokens({'vstatus': {'taunt': 3}}, foe=True)), ['Taunt 3'])   # a flag told as one
