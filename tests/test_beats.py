@@ -373,8 +373,9 @@ class TheCatalog(unittest.TestCase):
         named = set(beats.STATUS_CLIPS.values()) | set(beats.STAT_UP.values()) | set(beats.STAT_DOWN.values())
         self.assertEqual(sorted((named | set(beats.CLIP_OF.values()) | set(beats.OTHERS.values())) - set(clips)), [])
         # what stays on the field while a weather or a terrain lasts: the clips the field is told of say how
+        # (4 standard weathers + 2 primal weathers reusing sun/rain + 4 terrains = 10; Delta Stream has no keep clip)
         kept = [clips[clip] for event, clip in beats.OTHERS.items() if event in beats.FIELD]
-        self.assertEqual(len(kept), 8)
+        self.assertEqual(len(kept), 10)
         for info in kept:
             self.assertIn('keep', info)
             self.assertLess(info['keep'].get('hold', 0), info['n'])

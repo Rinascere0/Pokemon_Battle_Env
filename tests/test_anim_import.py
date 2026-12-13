@@ -256,7 +256,7 @@ class ImporterTests(unittest.TestCase):
         """The clip a weather or a terrain opens with says in the catalog how it stays on the field (KEEP);
         each weather and each terrain the engine has opens with one of them."""
         from main import beats
-        self.assertEqual(sorted(anim_import.KEEP), sorted(beats.FIELD.values()))
+        self.assertEqual(sorted(anim_import.KEEP), sorted(set(beats.FIELD.values())))
         for clip, keep in anim_import.KEEP.items():
             self.assertTrue(clip.startswith('common:'), clip)
             if 'loop' in keep:
