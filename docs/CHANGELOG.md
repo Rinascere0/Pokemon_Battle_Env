@@ -8,6 +8,16 @@
 
 ## 2026-12-13
 
+### #131 — Add observation-mode GitHub Actions CI workflow and test-group runner
+
+- **做了什么（测试整治第 2 步；观察模式，不改产品代码与现行 `ACCEPTANCE.md` 第 4 节口径）：**
+  - 新增 [`tools/test_groups.py`](../tools/test_groups.py)：定义全部 99 个测试模块的 8 个依赖分组（`ai`、`engine`、`rules`、`lib`、`tools`、`neural`、`desktop`、`web`），以 `unittest.TestLoader.discover` 规则校对分组完整性（`--check`），输出工作流矩阵（`--matrix`）与纯文档 PR 判定（`--docs-only`）。
+  - 新增 [`tools/run_tests.py`](../tools/run_tests.py)：标准库 `unittest` 运行器，输出每模块耗时、每模块后恢复 `stdout`/`stderr`，并按精确用例 ID 与跳过原因核对预期跳过（全仓仅 `tests/test_ui_dump.py` 的 3 条 Playwright 浏览器测试预期跳过；任何未预期跳过、原因变化、加载失败或零用例均返回非零）。
+  - 新增 [`tools/check_docs.py`](../tools/check_docs.py)（文档索引、根目录规矩、相对链接校验）与 [`tools/check_ci_run.py`](../tools/check_ci_run.py)（汇总作业 `tests` 的校验器：结合 `needs` 与 Actions Jobs API 确认全部预期分片真实运行且通过，并输出排队/准备/测试执行/最慢分片耗时表）。
+  - 新增 [`.github/workflows/tests.yml`](../.github/workflows/tests.yml)：代码 PR 与 `master` 推送跑完整 8 组矩阵（各组显式准备 Python 3.12、所需子模块、`node`、Qt 系统库、CPU `torch`），纯文档 PR 跑 `docs` 校验，两条路径统一汇聚到固定检查名 `tests`；暂不设分支必过检查，暂不加夜间定时任务。
+  - 新增 `tests/test_ci_tools.py`（16 条测试，归入 `tools` 组）；按 4 核容器实测更新 `CLAUDE.md`“命令”一节的分组与耗时说明；新增 [`docs/plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 并在 [`docs/README.md`](README.md) 登记。
+- **怎样确认：** `tests.test_ci_tools` 16/16 通过；`tools/test_groups.py --check`（99 模块 / 8 组）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；8 组在隔离的 4 核 `ubuntu:24.04` 容器中按各自最小依赖与子模块全部实跑（共 1,991 条：1,987 通过、3 预期跳过逐条 ID+原因匹配、1 失败为既有主干待修第 202 条 `test_session.py` 动画对照，未弱化亦未顺手修改；`desktop` 在合并 #129 的 `911be07` 上复跑通过）；5 项反向缺依赖/缺子模块/缺 `node` 校验全部以非零退出并报 `SKIP_MISMATCH`；冒烟 1a、1b 通过。
+
 ### #130 — Stage 5, rule fixes R1-b: fix Baton Pass, Parting Shot, Healing Wish and Lunar Dance (pending issue 41)
 
 **架构重构阶段 5 规则修复 R1-b（原 #41 独立 PR：换人与牺牲招式四招）：** 关闭待修清单原 #41（移出待修清单），按第七世代规则完整实现 `Baton Pass`、`Parting Shot`、`Healing Wish` 与 `Lunar Dance`，并顺带记录测试中发现的预存白色香草 `BattleLog` 崩溃为待修 #203。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（12/12 全见）。

@@ -27,6 +27,7 @@
 | [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) | 架构阶段 0 的等价比对工具 `tools/equivalence.py`（已实现）：录下每局每个决策点双方的观测、掩码、事件、文本和动作，改动之后重演一遍，报出第一处差异；另外让 AI 重新决策来比评分、录界面收到的消息、测性能。记录格式、固定场景、三类基线放在哪里和实测的数字都在里面；重构阶段 5 的规则语料、照脚本出招的座位和另外三个工具（`tools/rule_corpus.py`、`tools/rule_names.py`、`tools/rule_coverage.py`）在 6.1 节 |
 | [`plans/UI_UX_REVIEW.md`](plans/UI_UX_REVIEW.md) | 界面与交互审查：现状布局与交互链路、按优先级分的优化点（功能缺陷 / 核心体验 / 打磨性能）、与待修清单的边界；哪些已做、哪些待做在条目上标着，实施记录在文末 |
 | [`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md) | 对战窗口改版（2026-12-12）：用户给的三端界面设计（PC、手机竖屏、手机横屏）怎么落成代码——设计要点和这里的取舍、分阶段（A 网页的骨架、B 视图模型和卡片、C 桌面端、D 战报等着它的读者、E 收口、F 用户在真机上试玩之后的四点意见）、验收清单和量到的数字；窗口现在是什么样在大厅和网页客户端两份文档里，只属于网页的排法在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节；没做的 P3（战报按回合折叠/筛选/搜索、快捷键）在"下一步"里 |
+| [`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) | 测试整治与 CI 落地计划（2026-12-13 采纳方向；第 1 步 PR #129 已合入；第 2 步观察型 CI 在 PR #131 落地）：四步落地顺序、8 个测试分组与 4 核容器最小依赖实测耗时、严格按用例 ID 与原因核对预期跳过、纯文档 PR 与代码 PR 汇聚至固定检查名 `tests` 的设计、已知主干失败（第 202 条）及转为必过检查前的观察清单 |
 | [`assets/examples/`](assets/examples/) | 示例：一场完整对局的日志 `demo.txt`，一份 `Game.get_state` 返回值的样例 `obs_example` |
 | [`assets/images/`](assets/images/) | 截图：`gui_cur.jpg` 是现在的界面（README 里用的那张；离屏渲染，字体和 Windows 上的不完全一样）；`lobby_home.jpg`、`lobby_center.jpg` 是大厅和它的对战中心（README 里用的两张；离屏渲染，1440×900，字体和 Windows 上的不完全一样） |
 

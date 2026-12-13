@@ -21,10 +21,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 都从仓库根目录运行。下文 `python` 指已激活的 Python 3.12 环境；先运行 `python --version`，并核实解释器路径及本轮所需依赖，不硬编码旧机器路径。安装依赖用 `python -m pip`，确保和验证使用同一解释器。测试用标准库 unittest；项目没有 lint 或格式化的配置。
 
 ```bash
-python -m unittest discover -s tests -t .             # 全部测试，机器空闲时约 5 分钟
+python -m unittest discover -s tests -t .             # 全部测试（98 模块 / 1,991 用例，4 核容器串行测试步骤约 14 分钟）
+python tools/test_groups.py --groups                  # 查看 CI 的 8 个测试分组及其依赖、子模块
+python tools/run_tests.py --group engine rules        # 按分组跑，按用例 ID 与原因严格核对跳过并报每模块耗时
 python -m unittest tests.test_engine_moves -v         # 一个模块
 python -m unittest tests.test_engine_moves.FreezeDryTests -v                         # 一个类
 python -m unittest tests.test_engine_moves.FreezeDryTests.test_it_hits_water_four_times_as_hard_as_ice_does -v   # 一个测试
+python tools/check_docs.py                            # 文档索引与相对链接检查（L0 与纯文档 PR）
 
 python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 100                # 无界面对战，跑基准
 python ai/arena.py --a AlphaPlayer --b RandomPlayer --game-seed 12345 --teams 3,17 --workers 1   # 按种子重放一局
@@ -39,7 +42,16 @@ python tools/convert_replay.py <旧的.pkl>   # 把旧格式（pickle）的回�
 
 两个启动脚本都在根目录：`run.py` 是客户端，`serve.py` 是服务端（不带 `--online` 时联机不开）。
 
-测试分几组，按改动的范围挑着跑（哪些必须跑见"验收"）：引擎 `tests/test_engine_*.py`（不到 1 秒）；神经网络 `tests/test_rl_*.py`（十五个模块，约 200 秒，需要 torch；`tests/test_rl_gallery.py` 里读模型库的那几个要子模块 `ai/models` 检出着，没有就跳过）；策略和先读 AI `tests/test_smart_ai.py`、`test_genius_ai.py`、`test_genius_styles.py`（共 4–5 分钟）；旧 AI 和它们的视图 `tests/test_old_ai.py`、`tests/test_old_ai_queries.py`、`tests/test_views.py`（共约半分钟）；界面 `tests/test_ui_*.py` 和网页客户端、联机服务器 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`、`tests/test_server_session.py`（约一分多钟；联机协议的帧 `tests/test_net_protocol.py` 不用 Qt，不到 1 秒；`tests/test_web_client_js.py` 和 `tests/test_ui_fx_plan.py` 要在 PATH 上有 `node`，`tests/test_ui_fx.py` 要 PyQt5）；大厅里对战之外的游戏的行和页 `tests/test_game_pokeshark.py`（十秒上下，要 PyQt5；它的子模块没有检出时跳过并说明原因。那个游戏自己的测试在它的仓库里：`python -m unittest discover -s games/pokeshark/tests -t games/pokeshark`）；会话 `tests/test_session.py`（一分半上下；样本开着动画那一条要素材里的动画，没有就跳过并说明）；回放文件 `tests/test_replay.py`（要 PyQt5 的只有桌面回放窗口那一条）；重构阶段 5 的规则层 `tests/test_rules_*.py`（25 个模块，共 182 条，不到两分钟：登记表与护栏、场地状态、异常与回合内状态、全部特性 5d-1 至 5d-7、全部道具 5e-1 至 5e-2、全部变化招式 5f、全部攻击招式与招式表 5g-1 至 5g-2、规则修复 R0 九条崩溃回归、R1 六条错名/一两行回归、R1-b 原 #41 换人与牺牲四招回归；其中 `tests/test_rules_corpus.py` 把 566 局规则语料照脚本打一遍，几个进程一起，只要引擎）。神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)。
+测试按依赖和领域分成 8 组，唯一定义在 `tools/test_groups.py`（`python tools/test_groups.py --check` 以 `unittest` 发现规则校对，新增 `tests/test*.py` 须同步归组；CI 工作流 `.github/workflows/tests.yml` 当前以观察模式运行，详情见 [`docs/plans/TESTS_OVERHAUL.md`](docs/plans/TESTS_OVERHAUL.md)）。以下耗时为 2026-12-13 在 4 核 `ubuntu:24.04` 容器中按各组最小依赖实测的测试步骤用时（哪些必须跑仍以现行 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 为准）：
+
+- `ai`（4 模块 / 147 条，约 163 秒，仅标准库）：`test_smart_ai`、`test_genius_ai`、`test_genius_styles`、`test_arena`。
+- `engine`（20 模块 / 400 条，约 84 秒，需 `numpy`）：`tests/test_engine_*.py`、`test_battle_steps`、`test_information_boundary`（最慢 `test_engine_turn` 约 34 秒）。
+- `rules`（24 模块 / 169 条，约 45 秒，需 `numpy`）：重构阶段 5 的规则层 `tests/test_rules_*.py`（登记表与护栏、场地状态、异常与回合内状态、特性 5d-1 至 5d-7、道具 5e-1 至 5e-2、变化招式 5f、攻击招式与招式表 5g-1 至 5g-2、规则修复 R0/R1；其中 `test_rules_corpus` 多进程跑 566 局规则语料约 21 秒）。
+- `lib`（8 模块 / 164 条，约 30 秒，需 `numpy`）：旧 AI 与视图 `test_old_ai`、`test_old_ai_queries`、`test_views`、`test_smart_ai_told`，队伍解析 `test_read_team`、`test_team_text`，以及不用 Qt 的 `test_play`、`test_net_protocol`。
+- `tools`（6 模块 / 184 条，约 117 秒，需 `requirements.txt` + `numpy` + Qt + `resource/assets`）：`test_equivalence`（约 71 秒）、`test_session`（约 24 秒；开着动画的样本那一条要素材，待修清单第 202 条修复前它失败）、`test_wire`、`test_ui_dump`（只有 `PageDumpTests` 的 3 条要运行中的页面 `POKE_WEB` 和 Playwright，CI 里预期跳过）、`test_anim_import`、`test_ci_tools`。
+- `neural`（18 模块 / 221 条，约 203 秒，需 CPU `torch` + `numpy` + `PyQt5` + `ai/models`）：15 个 `test_rl_*.py`、`test_neural_identity`、`test_neural_ids`、`test_tiers`（检出 `ai/models` 后 0 跳过；神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)）。
+- `desktop`（13 模块 / 448 条，约 73 秒，需 `requirements.txt` + Qt + `resource/assets` + `games/pokeshark`；不检出 `ai/models`，不要 `node`）：`test_ui_client`、`test_ui_fx`、`test_ui_lobby`、`test_ui_presenter`、`test_ui_setup`、`test_ui_setup_parts`、`test_ui_status`、`test_ui_switch_slots`、`test_login_dialog`、`test_game_shutdown`、`test_beats`、`test_replay`、`test_game_pokeshark`（PokeShark 自己的测试在它的仓库里：`python -m unittest discover -s games/pokeshark/tests -t games/pokeshark`）。
+- `web`（5 模块 / 258 条，约 119 秒，需 `requirements.txt` + Qt + `node` + `resource/assets` + `games/pokeshark`）：`test_web_server`（约 84 秒）、`test_web_client_js`、`test_ui_fx_plan`、`test_server`、`test_server_session`。
 
 查数据不要整份读文件：`data/moves.py` 和 `data/pokedex.py` 各是一行的超大字面量。用 Python 查，键是小写的名字、去掉连字符和空格：
 
