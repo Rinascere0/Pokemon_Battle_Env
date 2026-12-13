@@ -8,6 +8,12 @@
 
 ## 2026-12-13
 
+### #124 — Fix Pain Split HP average to round down for both sides
+
+- **修复前（待修清单原 #39）：** `engine/rules/moves_status.py` 的 `pain_split` 用浮点除法 `(user.HP + target.HP) / 2` 计算平均体力，双方体力之和为奇数时产生小数体力值。
+- **修复后：** 改为整数向下取整 `(user.HP + target.HP) // 2`（仍受各自 `maxHP` 上限约束）；重录规则语料预期 `tests/equivalence_rules.expected.json.gz`（仅 `move:Pain Split (move-painsplit-attacked)` 一局摘要变化），并从 `docs/PENDING_ISSUES.md` 移除原 #39。
+- **回归测试：** `tests/test_engine_moves.py` 新增 `PainSplitTests`（奇数和、整数类型与上限截断）；`tests.test_engine_moves` 与 `tests.test_rules_corpus`（562 局）41/41 通过。
+
 ### #123 — Stage 5, batch 5h: final rule coverage report, rule-authoring docs and Stage 5 structural wrap-up (closes 5h)
 
 **架构重构阶段 5（数据驱动的规则层）最后一个纯结构批次 5h（收口，叠在 PR #122 `refactor/stage5g-query-moves` 上）：阶段 5 全部结构批次 5a–5h 收尾。** 本 PR 仅包含文档与最终覆盖报告，全部运行代码、数据与测试与通过完整 L3 门禁的 PR #122（`fc96d56`）逐字节相同。
