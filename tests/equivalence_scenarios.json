@@ -40,17 +40,17 @@
   },
   "both_in_turn": {
    "outcome": "decided",
-   "points": 96,
+   "points": 84,
    "presets": [
     352,
     385
    ],
-   "rounds": 42,
+   "rounds": 34,
    "seats": [
     "RandomPlayer",
     "tests.equivalence_seats:AlphaAsItWas"
    ],
-   "seed": 1,
+   "seed": 66,
    "shows": [
     "both_in_turn",
     "in_turn",
@@ -138,17 +138,17 @@
   },
   "several_pauses": {
    "outcome": "decided",
-   "points": 40,
+   "points": 49,
    "presets": [
     308,
     341
    ],
-   "rounds": 16,
+   "rounds": 20,
    "seats": [
     "RandomPlayer",
     "tests.equivalence_seats:AlphaAsItWas"
    ],
-   "seed": 1,
+   "seed": 56,
    "shows": [
     "several_pauses_in_a_step",
     "outcome:decided"
@@ -194,17 +194,17 @@
   },
   "struggle": {
    "outcome": "decided",
-   "points": 58,
+   "points": 53,
    "presets": [
     357,
     323
    ],
-   "rounds": 25,
+   "rounds": 22,
    "seats": [
     "tests.equivalence_seats:AlphaAsItWas",
     "tests.equivalence_seats:AlphaAsItWas"
    ],
-   "seed": 2,
+   "seed": 11,
    "shows": [
     "struggle",
     "outcome:decided"
