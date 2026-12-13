@@ -712,16 +712,10 @@ process.stdout.write(JSON.stringify(out));
         self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
-        # a desk's team has no title row either (the user's word of 2026-12-13: its 30 of height are the field's;
-        # the moves' title stays, the Mega and Z switches stand in it)
-        # a desk's team row has no title row either (the user's word of 2026-12-13: its 30 of height are the
-        # field's): the figure alone stands at the left of the cards, in a strip of its own, and the word is not
-        # said (the user's word of the same day)
-        for rule in ('[data-layout="desktop"] #team { position: relative; padding-left: 22px; }',
-                     '[data-layout="desktop"] #team .panel-head { position: absolute; left: 0; top: 0; bottom: 0; width: 22px; height: auto; }',
-                     '[data-layout="desktop"] #team .panel-head .ph-title { display: none; }'):
-            self.assertIn(rule, css, rule)
-        self.assertNotIn('[data-layout="desktop"] #team .panel-head { display: none; }', css)
+        # a desk's team row has no title row and no left icon strip either (the user's word of 2026-12-13: its 30 of
+        # height are the field's, and flush left alignment locks the team cards with the field and moves above)
+        self.assertIn('[data-layout="desktop"] #team .panel-head { display: none; }', css)
+        self.assertNotIn('[data-layout="desktop"] #team { position: relative; padding-left: 22px; }', css)
         # the two columns are half each, fitted or not (the user's trial of 2026-12-12 evening: the field was a
         # fifth narrower than the log once fitted, and too small with it); and a taller viewport is the log's,
         # not the field's (fullscreen on a phone held upright)
