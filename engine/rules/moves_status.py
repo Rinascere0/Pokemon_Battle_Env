@@ -89,7 +89,8 @@ def conversion(log, user, env, players, change_type, **given):
 @move('painsplit')
 def pain_split(log, user, target, players, **given):
     emit(log, actor=user, event='painsplit', target=target, players=players)
-    avg_hp = (user.HP + target.HP) / 2
+    # the average of the two HP, rounded down (the game's rule): a whole number, as every HP is
+    avg_hp = (user.HP + target.HP) // 2
     user.HP = min(user.maxHP, avg_hp)
     target.HP = min(target.maxHP, avg_hp)
     return True
