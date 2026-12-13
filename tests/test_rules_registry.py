@@ -489,6 +489,18 @@ class TheStateOfTheBatch(unittest.TestCase):
         ],
         'after_attack_item': ['Burn Up', 'Incinerate'],
         'secondary_effect': ['Tri Attack'],
+        'fixed_damage': ['Counter', 'Endeavor', 'Guardian of Alola', 'Mirror Coat', "Nature's Madness"],
+        'power': [
+            'Acrobatics', 'Avalanche', 'Earthquake', 'Electro Ball', 'Grass Knot', 'Gyro Ball',
+            'Heat Crash', 'Heavy Slam', 'Knock Off', 'Low Kick', 'Payback', 'Pursuit',
+            'Return', 'Revenge', 'Stored Power', 'Water Shuriken',
+        ],
+        'attack_defense': ['Foul Play'],
+        'damage_modifier': ['Facade', 'Ice Ball', 'Rollout', 'Triple Axel', 'Triple Kick'],
+        'ignore_burn_damage_penalty': ['Facade'],
+        'reaches_off_field': ['Earthquake', 'Thunder'],
+        'turned_away_status': ['Thunder Wave'],
+        'type_effectiveness': ['Flying Press', 'Freeze-Dry'],
     }
 
     def test_field_status_and_ability_registrations(self):
@@ -694,7 +706,7 @@ class TheFieldIsAsked(unittest.TestCase):
                       'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
                       'engine.rules.ability_query', 'engine.rules.items', 'engine.rules.item_settle',
                       'engine.rules.item_query', 'engine.rules.moves', 'engine.rules.moves_status',
-                      'engine.rules.moves_settle', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+                      'engine.rules.moves_settle', 'engine.rules.moves_query', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -717,7 +729,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
                            'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                            'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
                            'engine.rules.ability_query', 'engine.rules.item_settle', 'engine.rules.item_query',
-                           'engine.rules.moves_status', 'engine.rules.moves_settle'},
+                           'engine.rules.moves_status', 'engine.rules.moves_settle', 'engine.rules.moves_query'},
         'engine/effects/__init__.py': set(),
         'engine/effects/attack.py': {'engine.events', 'engine.hooks', 'engine.rules.moves'},
         'engine/effects/status.py': {'engine.events'},
@@ -735,6 +747,7 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/item_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items'},
         'engine/rules/items.py': set(),
         'engine/rules/moves.py': set(),
+        'engine/rules/moves_query.py': {'math', 'engine.hooks', 'engine.rules.items'},
         'engine/rules/moves_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items', 'lib.const'},
         'engine/rules/moves_status.py': {'engine.events', 'engine.hooks'},
         'engine/rules/statuses.py': set(),

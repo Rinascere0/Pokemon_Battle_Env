@@ -19,9 +19,7 @@ Nothing here imports ``main``, and nothing here tells or draws: the module has t
 helpers of ``lib/``, and asks ``engine.hooks`` for what a state of the field does (stage 5, batch 5b: the rules
 that read the weather, the terrain, a pseudo-weather or a wall are handlers of the rule layer).
 """
-import math
-
-from lib.const import ActionType, ct_move, mega_stones, memories, plates
+from lib.const import ActionType, ct_move
 from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
 from engine import hooks
 
@@ -40,6 +38,7 @@ MOLD_BREAKER_SEES_THROUGH = {
 
 ABILITIES = hooks.ABILITY_HOOKS
 ITEMS = hooks.ITEM_HOOKS
+MOVES = hooks.MOVE_POINT_HOOKS
 
 
 # the stats of a Pokemon
@@ -209,21 +208,13 @@ def fixed_damage(user, target, move):
     """The damage of a move whose damage is a value rather than a roll: Counter and Mirror Coat (twice
     what was taken this turn), the moves whose data gives it (``damage``), Endeavor, Nature's Madness,
     Guardian of Alola and the one-hit KOs.  None for any other move."""
-    sk_name = move['name']
-    if sk_name == 'Counter':
-        return user.round_dmg['Physical'] * 2
-    if sk_name == 'Mirror Coat':
-        return user.round_dmg['Special'] * 2
+    fixed = hooks.ask(MOVES, 'fixed_damage', move['name'], user, target)
+    if fixed is not None:
+        return fixed
     if 'damage' in move:
         if move['damage'] == 'level':
             return user.lv
         return int(move['damage'])
-    if sk_name == 'Endeavor':
-        return target.HP - user.HP
-    if sk_name == 'Nature\'s Madness':
-        return max(target.HP // 2, 1)
-    if sk_name == 'Guardian of Alola':
-        return max(target.HP * 3 // 4, 1)
     if 'ohko' in move:
         return target.HP
     return None
@@ -233,72 +224,9 @@ def power(user, target, move, last):
     """The power ``move`` is used with: its own, and what the move makes of the battle (what the user
     holds, what it took this turn, whether the target is about to leave or is off the field, how much the
     two of them weigh and how fast they are)."""
-    sk_name = move['name']
-    power = move['basePower']
-    if sk_name == 'Knock Off':
-        if target.item and target.item not in mega_stones and not (
-                target.name == 'Arceus' and target.item in plates) and not (
-                target.name == 'Silvally' and target.item in memories) and 'ium Z' not in target.item and not \
-                target.vstatus['substitute']:
-            power *= 1.5
-    if sk_name == 'Stored Power':
-        for key, raised in user.stat_lv.items():
-            if raised > 0:
-                power += raised * 20
-    if sk_name == 'Avalanche' and (user.round_dmg['Physical'] or user.round_dmg['Special']):
-        power *= 2
-    if sk_name in ['Revenge', 'Payback'] and last and target.used_move:
-        power *= 2
-    if sk_name == 'Earthquake' and target.off_field == 'Dig':
-        power *= 2
-    if sk_name == 'Pursuit' and target.to_switch:
-        power *= 2
-    if sk_name == 'Return':
-        power = 102
-    if sk_name == 'Water Shuriken' and user.name == 'Greninja-Ash':
-        power = 20
-    if sk_name == 'Acrobatics' and user.item is None:
-        power *= 2
-    if sk_name in ['Low Kick', 'Grass Knot']:
-        if target.weight < 10:
-            power = 20
-        elif 10 <= target.weight < 25:
-            power = 40
-        elif 25 <= target.weight < 50:
-            power = 60
-        elif 50 <= target.weight < 100:
-            power = 80
-        elif 100 <= target.weight < 200:
-            power = 100
-        else:
-            power = 120
-    if sk_name in ['Heavy Slam', 'Heat Crash']:
-        ratio = user.weight / target.weight
-        if ratio < 2:
-            power = 40
-        elif ratio < 3:
-            power = 60
-        elif ratio < 4:
-            power = 80
-        elif ratio < 5:
-            power = 100
-        else:
-            power = 120
-    if sk_name == 'Electro Ball':
-        ratio = user.Spe / target.Spe
-        if ratio < 1:
-            power = 40
-        elif ratio < 2:
-            power = 60
-        elif ratio < 3:
-            power = 80
-        elif ratio < 4:
-            power = 120
-        else:
-            power = 150
-    if sk_name == 'Gyro Ball':
-        power = min(150, int(25 * target.Spe / user.Spe))
-    return power
+    base = move['basePower']
+    adjusted = hooks.ask(MOVES, 'power', move['name'], user, target, base, last)
+    return base if adjusted is None else adjusted
 
 
 def crit_chance(user, target, move):
@@ -336,8 +264,9 @@ def attack_defense(user, target, move):
     if 'defensiveCategory' in move:
         if move['defensiveCategory'] == 'Physical':
             Def = target.Def
-    if move['name'] == 'Foul Play':
-        Atk = target.Atk
+    swapped = hooks.ask(MOVES, 'attack_defense', move['name'], user, target, Atk, Def)
+    if swapped is not None:
+        return swapped
     return Atk, Def
 
 
@@ -372,18 +301,15 @@ def damage(user, target, move, env, last):
 
     other_buff = 1
 
-    if sk_name in ['Rollout', 'Ice Ball']:
-        other_buff *= math.pow(2, user.lock_round - 1)
-
-    if sk_name in ['Triple Kick', 'Triple Axel']:
-        other_buff *= math.pow(2, user.multi_count)
+    mod = hooks.ask(MOVES, 'damage_modifier', sk_name, other_buff, user)
+    if mod is not None:
+        other_buff = mod
 
     # status
-    if (user.status is 'brn' and sk_name != 'Facade' and ctg == 'Physical'
+    if (user.status is 'brn' and ctg == 'Physical'
+            and not hooks.ask(MOVES, 'ignore_burn_damage_penalty', sk_name)
             and not (user.ability and hooks.ask(ABILITIES, 'ignore_burn_damage_penalty', user.ability))):
         other_buff *= 0.5
-    if sk_name == 'Facade' and (user.status is not None):
-        other_buff *= 2
 
     # ability
     if user.ability:
@@ -487,9 +413,7 @@ def turned_away(user, target, move, env, always_hit=False):
     sk_flag = move['flags']
 
     if target.off_field and not always_hit:
-        reaches_off_field = (target.off_field == 'Dig' and sk_name == 'Earthquake' or
-                             target.off_field in ['Bounce', 'Fly'] and sk_name == 'Thunder')
-        if not reaches_off_field:
+        if not hooks.ask(MOVES, 'reaches_off_field', sk_name, target):
             return TurnedAway('off field')
 
     if sk_ctg == 'Status':
@@ -503,9 +427,8 @@ def turned_away(user, target, move, env, always_hit=False):
                 return TurnedAway('status')
             if status in ['psn', 'tox'] and ('Poison' in target.attr or 'Steel' in target.attr):
                 return TurnedAway('status')
-        if sk_name == 'Thunder Wave':
-            if sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr:
-                return TurnedAway('status')
+        if hooks.ask(MOVES, 'turned_away_status', sk_name, sk_type, target):
+            return TurnedAway('status')
 
     if target.ability:
         absorption = hooks.ask(ABILITIES, 'absorb_move', target.ability, sk_type)

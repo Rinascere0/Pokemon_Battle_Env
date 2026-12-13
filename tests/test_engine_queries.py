@@ -982,7 +982,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         modules = {'%s.%s' % (node.module, alias.name) if node.module == 'engine' else node.module
                    for node in tree.body if isinstance(node, ast.ImportFrom) for alias in node.names}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'math', 'lib.const', 'lib.functions', 'engine.hooks'})
+        self.assertEqual(modules, {'lib.const', 'lib.functions', 'engine.hooks'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)

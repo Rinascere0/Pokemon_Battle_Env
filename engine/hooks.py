@@ -100,6 +100,11 @@ HOOK_POINTS = (
     ('bypass_trap', 'query', 'engine/legality.py switch_limit: held item lets the holder escape traps'),
     ('always_hits', 'query', 'engine/queries.py always_hits: bypass the accuracy check'),
     ('critical_stage', 'query', 'engine/queries.py crit_chance: additional critical stages'),
+    ('fixed_damage', 'query', 'engine/queries.py fixed_damage: move-specific fixed damage'),
+    ('power', 'query', 'engine/queries.py power: move-specific base power calculation'),
+    ('attack_defense', 'query', 'engine/queries.py attack_defense: move-specific offensive/defensive stat choice'),
+    ('damage_modifier', 'query', 'engine/queries.py damage: move-specific damage multiplier'),
+    ('type_effectiveness', 'query', 'lib/functions.py calc_type_buff: move-specific type effectiveness rule'),
     ('stab', 'query', 'engine/queries.py damage: an ability changes the same-type multiplier'),
     ('ignore_burn_damage_penalty', 'query', 'engine/queries.py damage: bypass physical damage penalty'),
     ('offensive_damage_early', 'query', 'engine/queries.py damage: attacker ability before aura'),
@@ -108,6 +113,8 @@ HOOK_POINTS = (
     ('offensive_damage_item', 'query', 'engine/queries.py damage: attacker held item multiplier and spend'),
     ('defensive_damage_item', 'query', 'engine/queries.py damage: defender held resist berry multiplier and spend'),
     ('defensive_damage', 'query', 'engine/queries.py damage: defender modifiers after the field'),
+    ('reaches_off_field', 'query', 'engine/queries.py turned_away: whether a move reaches an off-field target'),
+    ('turned_away_status', 'query', 'engine/queries.py turned_away: move-specific status immunity'),
     ('absorb_move', 'query', 'engine/queries.py turned_away: type absorption before groundedness'),
     ('block_by_move_flag', 'query', 'engine/queries.py turned_away: immunity based on a move flag'),
     ('bypass_type_immunity', 'query', 'engine/queries.py turned_away: bypass a type immunity'),
@@ -421,3 +428,4 @@ import engine.rules.item_settle  # noqa: E402,F401
 import engine.rules.item_query  # noqa: E402,F401
 import engine.rules.moves_status  # noqa: E402,F401
 import engine.rules.moves_settle  # noqa: E402,F401
+import engine.rules.moves_query  # noqa: E402,F401

@@ -8,6 +8,28 @@
 
 ## 2026-12-13
 
+### #122 — Stage 5, batch 5g (2/2): register 33 query-side move rules (closes 5g)
+
+**架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第二个也是最后一个 PR（叠在 PR #121 `refactor/stage5g-settle-moves` 上）：5g 收尾。** 查询侧读招式的全部 33 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/moves_query.py`，`engine/queries.py` 与 `lib/functions.py` 不再散落按招式名顺序分支。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/moves_query.py`（纯查询模块，排除在 `TheLayerIsInnocuous.SETTLE` 之外，纳入 `tests/test_views.py` `Seen` 槽位检查）：登记全部 **33 处**查询侧招式处理函数，覆盖 `fixed_damage`（5：`Counter`、`Mirror Coat`、`Endeavor`、`Nature's Madness`、`Guardian of Alola`）、`power`（16：`Knock Off`、`Stored Power`、`Avalanche`、`Revenge`、`Payback`、`Earthquake`、`Pursuit`、`Return`、`Water Shuriken`、`Acrobatics`、`Low Kick`、`Grass Knot`、`Heavy Slam`、`Heat Crash`、`Electro Ball`、`Gyro Ball`）、`attack_defense`（1：`Foul Play`）、`damage_modifier`（5：`Rollout`、`Ice Ball`、`Triple Kick`、`Triple Axel`、`Facade`）、`ignore_burn_damage_penalty`（1：`Facade`，复用 `Guts` 同一查询钩子点）、`reaches_off_field`（2：`Earthquake`、`Thunder`）、`turned_away_status`（1：`Thunder Wave`）、`type_effectiveness`（2：`Flying Press`、`Freeze-Dry`）。
+  - `engine/hooks.py`、`engine/queries.py`、`lib/functions.py`、`engine/rules/volatiles.py`：`hooks.py` 新增 7 个查询钩子点并导入 `moves_query`；`queries.py` 与 `functions.py:calc_type_buff` 全程经 `hooks.ask(MOVE_POINT_HOOKS, ...)` O(1) 位置参数分发，零注册表旁路，并移除 `queries.py` 未使用的 `math`/`mega_stones`/`memories`/`plates` 导入；`volatiles.py` 更新 `substitute` 读方为 `moves_query.py:knock_off_power`。
+  - 守卫与测试：新增 `tests/test_rules_query_moves.py` + 干净 `db7a62b` 录制的 `tests/query_moves.json.gz`（74 个场面）；同步更新 `tests/test_engine_queries.py`、`tests/test_views.py`、`tests/test_rules_registry.py`。
+- **清单与覆盖报告。** 清单从 #121 的 547 处（规则代码 310）降至 **519 处（规则代码 282、策略 AI 152、界面 85）**；规则代码招式位置从 69 处降至 **41 处**（`engine/queries.py` 31 → 2 仅剩 `ct_move` 与 `ConfusionHit`、`lib/functions.py` 3 → 1 仅剩 `Z_POWER_OVERRIDES`；`queries.py` 道具 5 → 1、物种 3 → 0）。覆盖报告 753 处（751 处监视，含 **496 个登记处理函数**：特性 211、招式 108、道具 106、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 74 组旧代码录制场面覆盖全部 33 个查询侧招式处理函数；变异检查逐一撤掉 `MOVE_POINT_HOOKS` 全部 33 个查询招式处理函数并恢复字典次序，**33/33 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #121（`db7a62b` 对 `fc96d56`）：中位数 0.7133 → 0.7219 秒，**+1.2%**（95% 区间 −0.8% 到 +3.5%；均值 +2.1%）。
+  - 相对 5a 基线（`52cf2af` 对 `fc96d56`）：累计中位数 0.6631 → 0.7068 秒，**+6.6%**（95% 区间 **+5.1% 到 +8.0%**；均值 +5.6%），5b–5g 全部 496 个处理函数收齐后整体 95% 置信区间稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5g 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `fc96d56` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30042` 开着）：`Ran 1934 tests in 918.603s`，`OK`——通过 1934、失败 0、错误 0、跳过 0（#121 为 1933，多的 1 条是 `tests/test_rules_query_moves.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（825 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 45 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 173/173、变异 33/33 与全量 L3 门禁一次通过）。
+
 ### #121 — Stage 5, batch 5g (1/2): move tables, generic attack effects and 42 settle-side move rules
 
 **架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第一个 PR（叠在 PR #120 `refactor/stage5f-status-moves` 上）：招式声明表、通用攻击效果与全部 42 个结算侧招式处理函数。** 对局的过程和结果不变（L3，差异白名单为空）。
