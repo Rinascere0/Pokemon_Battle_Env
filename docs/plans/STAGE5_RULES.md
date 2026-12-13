@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h 已全部完成。** 5a（护栏，PR #100 `52cf2af`）、5b（场地状态，PR #104 `c0927e5`、#105 `d75221d`、#107 `37e4796`）、5c（异常和回合内状态，PR #108 `b036b1e`、#110 `093df35`）、热路径性能优化（PR #113 `c1096d8`）与 5d 第一个 PR（结算侧特性，PR #112 `e8f836d`）均已合入；5d 第二个 PR（查询侧特性 5d-7，PR #115）、5e 两个 PR（PR #118、#119）、5f（变化招式，PR #120）、5g 两个 PR（PR #121、#122；全部 496 个处理函数累计引擎 CPU 相对 5a +6.6%）与最后一个纯结构收口批次 5h（收口，PR #123，最终覆盖报告落于 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)）均已完成并开出等待合入；结构阶段暂停交付 Checkpoint，等待用户确认合并并决定下一阶段规则修复（R0–R7）先后与遗留项。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），5a 先在 `5e8065d` 的代码上核过，#99 合入之后又在 `5d0399d` 加 5a 的树上跑了一遍门禁：阶段 4 的 30 份记录、规则语料的记录、两个界面的 dump 都是 0 differ；规则语料 562 局和性能的数字录在 `5e8065d` 上，放在仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（第 5 节、第 10 节）；5b 动手之前在 `52cf2af` 上又核过一遍，31 份记录都是 0 differ  ·  更新：2026-12-13（5h 收口 PR #123，结构批次 5a–5h 全部完成）
-> 等用户决定：① 合并 PR #115、#118–#123；② 规则修复阶段（R0–R7）先关哪一组 / 哪几条——待修清单是记录，不是执行队列；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法。（2026-12-12 21:17 用户已拍板：5d-1 至 5d-6 合并为一个结算侧特性 PR；守住 1.2 节 10% 性能预算，在 5d-7 之前单开干净的性能优化 PR；完成 5d → 5e → 5f → 5g → 5h 纯结构批次后再做 R0–R7 规则修复。）
+> 状态：**纯结构批次 5a–5h 已全部合入 `master`（至 PR #123 `00f7b5b`）；规则修复阶段已启动。** 规则修复第一组 **R0（九条崩溃：第 1、3 除零一半、19–23、26、174 条，PR #127）** 已完成全部修复、变异检查（10/10）与门禁验证（1,949/1,949 OK，31/31 基线 0 differ，5/5 冒烟过）并开出等待合入（另 PR #124 已单独合入关闭 R6 中的原第 39 条 Pain Split）；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（497 个登记处理函数）。接下来继续按序推进 **R1（错名和一两行）→ R2–R7**。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），规则语料 562 局录在 `5e8065d` 上，放在仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（第 5 节、第 10 节）  ·  更新：2026-12-13（R0 九条崩溃 PR #127）
+> 等用户决定：① 合并 PR #127（R0）；② `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；③ 1.2 节里其余默认做法；④ 已合入的旧轮次工作树目录是否清理。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -459,7 +459,7 @@ def ask(point, pkm, **given):
 
 | 组 | 条目 | 先要有什么 |
 |---|---|---|
-| R0 崩溃 | 1、3、19–23、26、174 | 什么都不用等。提案第 7 节说这些是一两行的改动、不必等；要不要在 5a 录新基线之前先修，等用户的话 |
+| R0 崩溃 | 1、3、19–23、26、174 | **已完成（2026-12-13，PR #127）**：原 #1、#19–#23、#26、#174 已关闭并移出待修清单；#3 除零已止住，图鉴体重本身留归 R7 |
 | R1 错名和一两行 | 41、60、65、125、179、187、188 | 什么都不用等 |
 | R2 常数 | 47–50 | `data/rules/gen7.py`（5a） |
 | R3 时长 | 6、8、28–32、35、86、88、137、192 | 5c 的声明表 |
@@ -782,6 +782,19 @@ def ask(point, pkm, **given):
   - 新写入文档的命令均在本树实跑通过：`python tools/rule_names.py .`（519 处：规则 282、AI 152、界面 85；规则层外 125 处 0 未解释）、`python tools/rule_names.py . --json …` + `python tools/rule_coverage.py . --sites … --corpus ~/workspace/pbe_equivalence/20261211_master_2475423/stage5/rules.jsonl.gz --out …`（753 处 / 751 处监视 / 496 个处理函数 / 562/562 局相同）、`tests/test_rules_registry.py` + `tests/test_rules_corpus.py` + `tests/test_engine_queries.py` + `tests/test_views.py`（86/86 通过）与全部 22 个 `tests/test_rules_*.py` 模块（142/142 通过，0 跳过）。
 - **预算。** 0 次失败运行。
 - **没有验证的与待用户决定。** 纯文档提交未重跑完整 30 分钟 L3 门禁（代码树与 `fc96d56` 逐字节一致）；无界面改动，未开验收服务器；PR 暂叠在 PR #122 分支上，前置 PR 合入后变基到新 `master`；规则修复（R0–R7）先后、是否删除 `_was_*` 旧对照函数与第 1.2 节剩余默认做法等待用户决定。
+
+### R0（九条崩溃修复：原 #1、#3 除零一半、#19–#23、#26、#174）· 2026-12-13 · 立在 `master` `831ac10` 上 · PR #127
+
+- **做了什么。** 关闭待修清单中全部 9 条引擎崩溃条目（原 #1、#19、#20、#21、#22、#23、#26、#174 移至更新日志；原 #3 除零止住，图鉴体重留待 R7）：`status_settle.py` 修复 `apply_nightmare` 并新增回合末处理函数 `nightmare_at_end_of_turn`（处理函数总数 496 → 497），`moves_query.py:weight_ratio_power` 防零体重除零，`engine/mon.py` 修复 Moody 采样 `k=2` 并转调噩梦处理函数，`ability_entry.py` 修复 Download 读 `Sdef`，`ability_query.py` 修复 Toxic Boost 读 `status in ('psn', 'tox')`，`ability_move.py` 修复 Normalize 乘威力，`abilities.py` 修复 Harvest 读 `used_item`、Illusion 仅直接伤害解除与 Speed Boost 去掉字符串 `src`；同步更新 `statuses.py`/`volatiles.py` `read_by`、钉旧崩溃的 5 份特征夹具（148 个场景仅 9 个声明场景变化）、`tests/test_rl_env.py`（注入异常替代 Moody 崩溃源）、`tests/test_rules_volatiles.py`、`tests/test_engine_queries.py`、`tests/test_engine_report.py`、`tests/test_rules_registry.py`、`tests/test_views.py`，新增 `tests/test_rules_fixes_r0.py`（14 条先失败回归测试）。本轮证据在 `~/workspace/pbe_stage5r0/evidence/`。
+- **门禁与复验：**
+  - 全套（`1214602`，三子模块检出着，页面服务器 `:30044` 开着）：`Ran 1949 tests in 937.902s`，`OK`——通过 1,949、失败 0、错误 0、跳过 0。
+  - 31 份历史基线（`ca7965a`，全部非测试运行代码与 `1214602` 逐字节相同）：全部 **0 differ**（837 秒，含 562 局规则语料与全部 8 份策略 AI 记录的两种模式，声明差异文件 `evidence/known-r0.json` 覆盖的 9 条路径未触及既有基线）。
+  - 冒烟 1a、1b、2a、2b、3（`ca7965a`）：退出码均为 0（44 秒；1a 非法动作 0、20/20 重放相同；1b 1 局已知第 36 条超时；2a/2b AI 内部错误 0）。
+  - 界面 dump（`ca7965a`）：与旧基线 `158a40f` 全量不符系因已合入的 #109 改版换了 dump 格式（非 R0 回归）；本轮内桌面与页面互比 `plain` 4,633 条 0 differ、`animate --no-beats` 1,204 条 0 differ，且 31 份基线里 7 份界面与线上记录全部 0 differ。
+  - 变异检查（`tools/mutations_r0.py`）：10 处逐项撤回，**10/10 全见（0 漏网）**。
+  - 变基复验：期间 `master` 合入 #124（Pain Split）与 #125（逐 cue 刷新与动画），零文件重叠；分支变基至 `831ac10`（`6675b71`）后重跑 16 个规则与引擎受影响模块（含更新后的 562 局 `test_rules_corpus`）：**207/207 OK**（59.7s）。
+- **清单与覆盖报告**（`evidence/inventory-r0-rebased.txt`、`evidence/coverage-r0.md`）：清单 519 → 520 处（规则代码 282 → 283 = 规则层内 160 + 规则层外 123，较 5h 规则层外再降 2 处，0 未解释）；覆盖报告 755 处（753 处监视，含 **497 个登记处理函数**），562/562 局相同。
+- **预算与后续。** 全套首跑 1 次失败（钉 Moody 旧崩溃的 `test_rl_env.FailureReports`），1 轮修复后 `gate-r0b` 1,949/1,949 一次通过。由于 31 份历史基线全部 0 differ（九条原崩溃路径均不在预置语料内），无需另录新基线；已告知训练线该批次不影响预置队伍对局与旧基线。文档提交后通过 `l0_docs.py` 0 断链检查，未重跑全套。
 
 ## 附：提案里和今天对不上的地方
 
