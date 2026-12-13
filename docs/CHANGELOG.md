@@ -8,6 +8,34 @@
 
 ## 2026-12-14
 
+### #137 — Stage 5, rule fixes R4-a: fix 19 broken abilities (pending issues 34, 51, 52, 54–59, 61, 106, 108, 110, 124, 127, 166, 182, 184, 185)
+
+**架构重构阶段 5 规则修复 R4-a（19 条损坏特性修复）：** 关闭待修清单原 #34、#51、#52、#54–#59、#61、#106、#108、#110、#124、#127、#166、#182、#184、#185 共十九条条目（全部移出待修清单），同步新增 6 个规则层登记处理函数（`518 → 524`，激活钩子点 `146 → 149`，新增查询钩子点 `block_ohko`）、接入 `data/dex.py` 的 `hasCrashDamage` 字段、新增 `Pokemon.truant_loaf`（同步 `MON_VALUE` 与 `SmartAI` 估值 `act_prob`）并在 `engine/project.py:Told` 登记 `+truant` 与 `steal`。全部修复均带有先失败回归测试（22/23 失败 + 1 条 Mold Breaker 对照组通过，修后 23/23 通过）、逐项撤回变异检查（23/23 全见）、完整 L3 门禁（`2,056/2,056 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（4,342 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #34（Truant 不生效）：** 在 `Pokemon` 新增驻场标记 `truant_loaf`（`reset`/`faint`/`set_ability`/`mega_evolve` 清零，纳入 `MON_VALUE`），在 `ability_move.py` 登记 `@ability('before_move', 'truant')` 隔回合懒惰并公告 `+truant`，`ability_query.py:loafs` 改为读 `pkm.truant_loaf`，`ai/smart_ai/evaluate.py:act_prob` 在懒惰回合返回 `0.0`，`Told.acted` 登记 `+truant`。
+  - **原 #51 与 #110（Shadow Tag / Magnet Pull / Arena Trap 困人判断错误）：** `engine/legality.py:switch_limit` 改为把被困宝可梦 `pkm`（而非 `target`）传给 `trap_opponent`；在 `ability_query.py` 登记 `shadow_tag`（幽灵系与同带 Shadow Tag 者可逃），同步给 `magnet_pull`（仅钢系且非幽灵）与 `arena_trap`（被困方接地且非幽灵）补齐幽灵系免疫。
+  - **原 #52（Sturdy 未实现）：** 在 `engine/hooks.py` 新增 `block_ohko` 查询钩子点并在 `ability_query.py` 登记 `sturdy`（由 `queries.turned_away` 拦截一击必杀，可被 Mold Breaker 穿透）；在 `abilities.py` 登记 `@ability('before_faint', 'sturdy')` 于满血受对手攻击致死时以 1 HP 存活（优先于 Focus Sash，同样可被 Mold Breaker 穿透）。
+  - **原 #54（Sand Force 无效且不免疫沙暴伤害）：** `ability_query.py:sand_force` 修复 `env.weather == 'Sandstorm'` 字符串比较（原误比 `Weather.Sandstorm` 整数枚举），并在 `abilities.py` 登记 `@ability('weather_at_end_of_turn', 'sandforce')` 免疫沙暴回合末伤害，同步登记至 `field.py:WEATHER['Sandstorm'].read_by`。
+  - **原 #55（Reckless 无效）：** 将 `data/dex.py` 的 `hasCrashDamage` 由 `unwired` 转为 `read`，`ability_query.py:reckless` 改为判断 `'recoil' in move or move.get('hasCrashDamage')`（排除无 `recoil` 字段的 `Struggle`）。
+  - **原 #56（Hustle 不加攻击）：** 在 `ability_query.py` 登记 `@ability('stats', 'hustle')` 使物攻 ×1.5（保留既有物理招式命中 ×0.8）。
+  - **原 #57（Big Pecks 保护的是攻击）：** `ability_status.py:big_pecks` 改为保护 `stat == 'def'`（替代原 `'atk'`）。
+  - **原 #58（Cute Charm 永远不触发）：** `ability_hit.py:cute_charm` 检查 `target.alive` 并传入 `user=target`（防守方而非攻击方自己），`status_settle.py:apply_attract` 同步要求施加方存活。
+  - **原 #59（Oblivious 不拦截挑拨和着迷）：** `ability_status.py:oblivious` 改为在 `key in ('attract', 'taunt')` 时公告特性并返回 `True`，`engine/mon.py:add_vstate` 收到 `True` 时中止挂状态并返回 `False`。
+  - **原 #61（Clear Body 等特性不挡黏黏网）：** `field_settle.py:sticky_web_on_entry` 传 `src=foe, bypass_sub=True` 调用 `boost`，使 Clear Body / White Smoke / Full Metal Body 正常拦截，且 Defiant / Competitive 正常响应。
+  - **原 #106（Emergency Exit 混乱自伤 / Sheer Force 触发异常）：** `mon.damage` 与 `abilities.py:emergency_exit` 新增 `suppress_exit` 标志；`main/utils.py` 对混乱自伤和 Sheer Force 生效招式传 `suppress_exit=True`（Mold Breaker 攻击照常触发逃脱）。
+  - **原 #108（Unnerve 下树果隔次失效）：** `engine/queries.py:item_in_force` 改为检查 `pkm.base_item`（而非上次被清空的 `pkm.item`），消除交替失效。
+  - **原 #124（Air Lock / Cloud Nine 登场不生效、下场/倒下计数失衡）：** `ability_entry.py` 新增 `suppress_weather` 在 `switch_in` 时 `env.set_air_lock(1)`；`imposter`/`trace` 传 `entering=True` 避免重复加数；`env.set_air_lock` 夹紧非负；`mon.faint` 仅在存活转倒下时执行 `before_switch_out`、`mon.switch` 仅对存活离场方执行、`mon.mega_evolve` 在脱离气闸/无关天气时同步减 1。
+  - **原 #127（Pickpocket 写成 Magician）：** 拆分为防守方接触触发的 `pickpocket`（`contact_after_item`，经 `attack.py:apply_contact` 透传 `lose_item`）与攻击方命中触发的 `magician`（`item_after_hit`），分别公告窃取者特性并报告 `steal` 事件（`Told` 同步标记被偷方道具消失）。
+  - **原 #166（Pressure 扣成负 PP 导致招式无限用）：** `main/pokemon.py:loss_pp` 夹紧至 `max(0, ...)`，`engine/legality.py:move_limits` 改为 `pkm.pp[move_id] <= 0`。
+  - **原 #182（Color Change 把宝可梦变成 `NoAttr`）：** `main/utils.py:effect_move` 调用 `damage` 时传入 `attr=move['type']`，`abilities.py:color_change` 过滤 `NoAttr` 与已有属性。
+  - **原 #184（Magic Guard 下寄生种子仍给种下者回血）：** `engine/mon.py:end_turn` 结算 `leechseed` 前检查 `before_damage` 且仅在 `dmg > 0` 时给对方回血。
+  - **原 #185（被同命带走的攻击方仍触发 Moxie / Beast Boost / Battle Bond）：** `engine/mon.py:damage` 在 Destiny Bond 带走攻击方后重新检查 `if user.alive:` 再触发 `after_dealing_damage`。
+- **回归测试、语料与基线验证：**
+  - 新增 `tests/test_rules_fixes_r4a.py`（23 条测试：旧代码 `3933430` 上 22/23 失败共 26 处断言失败 + 1 条 Mold Breaker 对照组通过，修后 23/23 通过；`mutations_r4a.py` 23 项变异检查 **23/23 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 102 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 567 局扩至 **568 局**（补入 `ability-shadowtag-traps`，旧 567 局中仅 8 局因本轮声明修复变化），并同步更新 5 份特性特征夹具、`tests/test_engine_project.py`（Kecleon 改用 `Bite`）、`tests/test_engine_queries.py`（补 `Sturdy against OHKO` 分支覆盖）、`tests/test_rules_registry.py`、`tests/equivalence_scenarios.json`（消除 #166 无限 PP 假超时并重选 `timeout`/`forced_by_foe`/`several_pauses` 种子）、`tests/equivalence_threaded_game.json.gz` 与 `tests/test_session.py`。
+  - **完整 L3 门禁 `gate-r4a`（`5a61842`，基线 `0f26775`）：** 冒烟 5/5 退出码 0（32 s）；全套单元测试（三子模块检出，`web-r4a` `:30049` 已停）**`Ran 2056 tests in 836.508s — OK`（2,056 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**4,342 处差异对局/样本 100% 归因于 R3/R4-a 声明修复（UI/线协议 4 处差异全为 #52 Skarmory Sturdy 触发），0 未解释、0 崩溃、0 AI 错误**；568 局规则语料在探针下 **568/568 逐局相同**（810 处 / 809 处监视 / 524 个登记处理函数）。
+
 ### #136 — Stage 5, rule fixes R3: fix volatile status durations, effects, No Guard, and faint cleanup (pending issues 6, 8, 28–32, 35, 40, 86, 88, 137, 192)
 
 **架构重构阶段 5 规则修复 R3（回合内状态时长、效果、No Guard 与倒下清理，13 条）：** 关闭待修清单原 #6、#8、#28、#29、#30、#31、#32、#35、#40、#86、#88、#137、#192 共十三条条目（全部移出待修清单），同步新增 11 个规则层登记处理函数（`507 → 518`，钩子点 `145 → 146`）、扩展 `engine/project.py` 公开历史账本（`Told.acted` 与 8 键 `LEFT`）、校准策略 AI 估值/模拟、界面展示（`ui/format.py`）与神经网络编码器（`ai/neural/encode.py`）。全部修复均带有先失败回归测试（19/20 失败 + 1 条先手挑拨对照组，修复后 20/20 通过）、逐项撤回变异检查（19/19 全见）、完整 L3 门禁（2,033/2,033 通过、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（3,503 处差异对局/样本 100% 归因于本轮 13 项声明修复，0 未解释、0 崩溃、0 AI 错误）。
