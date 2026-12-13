@@ -348,7 +348,8 @@ class PageFilesTests(unittest.TestCase):
             self.assertIn(wire, fit, wire)
         self.assertRegex(fit, r"if \(this\.compact\) \{\n      s = 1;\n      this\.root\.classList\.remove\('fitted'\);\n    \} else \{")
         for rule in ('--field-share: 0.76; --log-min: 314px;',      # the log's 300 and the columns' 14 of gap: the field never pushes it under
-                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }',
+                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }',
+                     '[data-layout="desktop"] #window.fitted { grid-template-columns: max(var(--fw), 57%) minmax(300px, 680px); }',   # the short desk's one-row moves keep the share floor
                      '[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {\n'
                      '  flex: none; align-self: center;\n'
                      '  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));\n'

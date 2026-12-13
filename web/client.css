@@ -109,12 +109,16 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 /* Once the field is fitted (battle.js _fit_field writes --s, --fw and sets .fitted), its room is as large as the
    field is and no larger, and stands in the middle of its column: the dark of the room is never seen beside or
    under the picture (the user's trial of 2026-12-12 saw two black bands beside the field on a wide screen).  The
-   field's column is as wide as the field, but keeps 57 % of the width at the least (the four moves under it need
-   it on a small desk, where the field is the smaller for the height it has); the width that is left is the
-   log's -- 560 at the most; where more than that is left, the window stands centred in its page.
+   field's column is as wide as the field; the width that is left is the log's -- 680 at the most (the user's word
+   of 2026-12-13: the moves narrow with the picture and nothing stands beside it, while the log takes what is
+   left up to a width a battle log reads well at, so a full-screen 1920 window is covered edge to edge);
+   where more than that is left, the window stands centred in its page.
+   The 460 floor is the short desk's (below): there the four moves stand in one row and need the room, and the
+   share floor (it was 57 %) would hold the column wide past the picture on a tall narrow window, where the
+   field's height is what bounds it -- two dark bands were seen beside it again (measured 2026-12-13).
    --states-take-room says that the states of the field stand under the room and take of the height the field
    may have (a desk's: on its side they lie over the field). */
-[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }
+[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }
 [data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {
   flex: none; align-self: center;
   width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));
@@ -755,8 +759,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   /* the four moves in one row: a screen this high has no room for two rows of them under the field without
      making the field small (a 1280 x 720 desk: the field 0.75 of the client's in two rows, 0.92 in one).  A desk's
      layout only: a phone held upright is this high too, and there the cards are two to a row.  A desk with room
-     keeps two rows of two (the user's word of 2026-12-13: the moves are to stay 2 x 2) */
+     keeps two rows of two (the user's word of 2026-12-13: the moves are to stay 2 x 2).  The one-row desk's
+     column keeps its floor in its own rule: 57 % of the window, for the four cards want it (the fitted rule's
+     460 would squeeze them) */
   [data-layout="desktop"] .move { grid-column: span 3; }
+  [data-layout="desktop"] #window.fitted { grid-template-columns: max(var(--fw), 57%) minmax(300px, 680px); }
   .slot { min-height: 50px; padding: 4px 8px; }
   .slot .icon img { width: 30px; height: 30px; }
   .panel-head { height: 20px; }
