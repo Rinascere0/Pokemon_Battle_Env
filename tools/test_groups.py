@@ -88,6 +88,7 @@ GROUPS = {
             'tests.test_rules_field',
             'tests.test_rules_field_query',
             'tests.test_rules_field_settle',
+            'tests.test_rules_fixes_41',
             'tests.test_rules_fixes_r0',
             'tests.test_rules_fixes_r1',
             'tests.test_rules_hit_abilities',

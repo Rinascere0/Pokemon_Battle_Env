@@ -7,7 +7,7 @@
 - **核心原则：** 不删有效回归测试；本地开发继续跑定向测试，把全量单元测试回归交给 GitHub Actions CI；选测器作为本地建议工具，不替代 PR 全量回归。
 - **四步顺序：**
   1. **【已完成，PR #129 `911be07`】** 单独修复 `tests/test_ui_fx.py` 的整局测试 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`：固定双方预置队伍（001 对 002）与 `random` 种子、在问询且无播拍时认输、等对局结束且队列清空再退出事件循环、失败断言附完整上下文。
-  2. **【本轮 PR #131，观察模式】** 按当前 98 个测试模块、8 个依赖分组重建 CI 工作流（`.github/workflows/tests.yml`），不改 `ACCEPTANCE.md` 第 4 节、不设分支必过检查、暂不加夜间定时任务。
+  2. **【本轮 PR #131，观察模式】** 按当前 99 个测试模块（含 #130 新增的 `tests/test_rules_fixes_41.py`）、8 个依赖分组重建 CI 工作流（`.github/workflows/tests.yml`），不改 `ACCEPTANCE.md` 第 4 节、不设分支必过检查、暂不加夜间定时任务。
   3. **【待做，独立 PR】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py`、`tests/test_engine_mold_breaker.py` 等），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。
   4. **【待做，按各自退出条件】** 清理旧代码对照与未引用文件（`tests/test_engine_*.py` 的 `_was_*` 对照、`tests/old_ai_scoring.py` 夹具替换、`temp/test.py`、`temp/request.py`、`lib/model.py`、`lib/rl_player.py`）。
 
