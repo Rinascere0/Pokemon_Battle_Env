@@ -180,7 +180,7 @@ def _registered_here():
     out = []
     for family, registry in (('field', hooks.FIELD_HOOKS), ('status', hooks.STATUS_HOOKS),
                              ('volatile', hooks.VOLATILE_HOOKS), ('ability', hooks.ABILITY_HOOKS),
-                             ('item', hooks.ITEM_HOOKS)):
+                             ('item', hooks.ITEM_HOOKS), ('move', hooks.MOVE_POINT_HOOKS)):
         for point, by_key in registry.items():
             for key, handler in by_key.items():
                 kind = field_states.kind_of(key) if family == 'field' else family
@@ -225,12 +225,13 @@ def watch_handlers(sites, recorder, first):
     the asks what they answered; the files are not touched."""
     import engine.hooks as hooks
     named = {'status': hooks.STATUS_HOOKS, 'volatile': hooks.VOLATILE_HOOKS,
-             'ability': hooks.ABILITY_HOOKS, 'item': hooks.ITEM_HOOKS}
+             'ability': hooks.ABILITY_HOOKS, 'item': hooks.ITEM_HOOKS,
+             'move': hooks.MOVE_POINT_HOOKS}
     watched = collections.defaultdict(dict)          # {hook point: {the key: (the site's index, the kind of the state)}}
     for index, site in enumerate(sites, first):
         if site['kind'] == 'handler':
             point, key, kind = site['registered']
-            if kind == 'move':
+            if kind == 'move' and point == 'move':
                 def applied_move(*args, handler=hooks.MOVE_HOOKS[key], probe=index * PROBES, name=key, **given):
                     recorder(probe, name)
                     return handler(*args, **given)

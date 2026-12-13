@@ -454,8 +454,10 @@ def files_of(tree):
         base = os.path.join(tree, folder)
         for d, _, names in os.walk(base):
             for name in sorted(names):
-                if name.endswith('.py') and name not in ('moves.py', 'pokedex.py', 'moveset.py'):
-                    files.append(os.path.relpath(os.path.join(d, name), tree))
+                if name.endswith('.py'):
+                    rel = os.path.relpath(os.path.join(d, name), tree)
+                    if rel not in ('data/moves.py', 'data/pokedex.py', 'data/moveset.py'):
+                        files.append(rel)
     return sorted(files)
 
 

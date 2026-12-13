@@ -9,6 +9,13 @@ from engine.rules.items import (
     STAT_BERRIES as stat_berry,
     Z_CRYSTALS as z_crystals,
 )
+from engine.rules.moves import (
+    BITING_MOVES as biting_move,
+    CRIT_MOVES as ct_move,
+    PROTECT_MOVES as protect_moves,
+    PULSE_MOVES as pulse_move,
+    RECOIL_MOVES as recoil_move,
+)
 
 names = ['Satoshi', 'BJK']
 
@@ -80,7 +87,6 @@ Z_MOVES = {
     'Dark': 'Black Hole Eclipse',
     'Fairy': 'Twinkle Tackle'
 }
-protect_moves = ['Protect', 'Detect', 'Spike Shield', 'King\'s Shield', 'Baneful Bunker', 'Endure']
 vstatus_turn = ['taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat', 'confusion',
                 'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield',
                 'kingsshield', 'banefulbunker', 'endure']
@@ -136,18 +142,6 @@ sound_move = ['Boomburst ', 'Bug Buzz ', 'Chatter ', 'Clanging Scales ', 'Clango
               'Howl ', 'Hyper Voice ', 'Metal Sound ', 'Noble Roar ', 'Overdrive ', 'Parting Shot ', 'Perish Song ',
               'Relic Song ', 'Roar ', 'Round ', 'Screech ', 'Shadow Panic ', 'Sing ', 'Snarl ', 'Snore ',
               'Sparkling Aria ', 'Supersonic ', 'Uproar ']
-
-pulse_move = ['Aura Sphere', 'Dark Pulse', 'Water Pulse', 'Origin Pulse', 'Dragon Pulse', 'Heal Pulse']
-
-recoil_move = ['Brave Bird', 'Double Edge', 'Flare Blitz', 'Head Charge', 'Head Smash', 'High Jump Kick', 'Jump Kick',
-               'Submission', 'Take Down', 'Wild Charge']
-
-biting_move = ['Bite', 'Crunch', 'Fire Fang', 'Thunder Fang', 'Ice Fang', 'Fishious Rend', 'Hyper Fang', 'Jaw Lock',
-               'Poison Fang', 'Psychic Fangs']
-
-ct_move = ['Slash', 'Cross Poison', 'Night Slash', 'Psycho Cut', 'Shadow Claw', 'Crabhammer', 'Cross Chop',
-           'Stone Edge', 'Spacial Rend', 'Attack Order', 'Aeroblast', 'Blaze Kick', 'Drill Run', 'Sky Attack',
-           'Razor Leaf', 'Poison Tail', 'Karate Chop', 'Razor Wind', 'Snipe Shot', 'Air Cutter']
 
 
 class Stat:

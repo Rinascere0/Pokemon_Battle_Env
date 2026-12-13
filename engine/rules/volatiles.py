@@ -178,7 +178,8 @@ VOLATILES = _table(
     Volatile('minimize', ('Minimize',)),                                                  # announced only
     Volatile('miracleeye', ('Miracle Eye',)),                                             # announced only
     Volatile('nightmare', ('Nightmare',), turns=UNTIL_SWITCH, kept_off_by_substitute=True, needs='it is asleep',
-             read_by=(SETTLE + 'apply_nightmare', END_TURN, 'main/utils.py:Utils.effect_move', SETTLE + 'before_sleep_move')),   # crashes (pending 1)
+             read_by=(SETTLE + 'apply_nightmare', END_TURN, 'engine/rules/moves_settle.py:uproar_after_attack',
+                      SETTLE + 'before_sleep_move')),   # crashes (pending 1)
     Volatile('noretreat', ('No Retreat',)),                                               # announced only
     Volatile('obstruct', ('Obstruct',)),                                                  # announced only; its row says one round
     Volatile('octolock', ('Octolock',)),                                                  # announced only
@@ -203,7 +204,7 @@ VOLATILES = _table(
     Volatile('torment', ('Torment',), taken_off_by_herb=True),                             # no rule reads it (pending 32)
     Volatile('uproar', (), ITS_OWN, turns=None,
              read_by=(SETTLE + 'uproar_blocks_sleep', MON + 'add_vstate', END_TURN, 'main/pokemon.py:Pokemon.set_lock',
-                      'main/utils.py:Utils.effect_move')),                              # handled before anything else
+                      'engine/rules/moves_settle.py:uproar_after_attack')),             # handled before anything else
     Volatile('yawn', ('Yawn',)),                                                          # no rule reads it (pending 6); its row says two rounds
     Volatile('roost', (), BY_ROUND, counted=True,
              read_by=('lib/functions.py:calc_type_buff', 'lib/functions.py:imm_ground')),

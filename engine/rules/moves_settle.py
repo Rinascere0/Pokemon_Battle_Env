@@ -1,0 +1,247 @@
+"""Settle-side move handlers registered on multi-point move hooks (stage 5, batch 5g-1).
+
+Covers all 42 named settle-side move handlers previously written inline across
+``Utils.resolve_move``, ``Utils.move_hits``, ``Utils.move_after_hit``,
+``Utils.effect_move``, and ``Utils.check_useful``.  Unmatchable legacy typos
+(``'Nature Gift'``, ``'Hidden Power [Fire]'``, ``'Boton Pass'``) remain
+documented at their call sites without being registered under wrong names.
+"""
+from engine.events import emit
+from engine.hooks import move
+from engine.rules.items import NATURE_GIFT
+from lib.const import Status
+
+
+# ---- move_type (Utils.resolve_move)
+
+@move('move_type', 'weatherball')
+def weather_ball(env, sk_type, power):
+    if env.weather is 'hail':
+        sk_type = 'Ice'
+    elif env.weather is 'sunnyday':
+        sk_type = 'Fire'
+    elif env.weather is 'RainDance':
+        sk_type = 'Water'
+    elif env.weather is 'Sandstorm':
+        sk_type = 'Rock'
+    if sk_type != 'Normal':
+        power = 100
+    return sk_type, power
+
+
+# ---- before_move_use (Utils.resolve_move, right after 'use' announcement)
+
+@move('before_move_use', 'burnup')
+def burn_up_check(log, user):
+    if 'Fire' not in user.attr:
+        emit(log, event='fail')
+        return True
+    return False
+
+
+# ---- before_move_gate (Utils.resolve_move, after Quick Guard / Psychic Terrain)
+
+@move('before_move_gate', 'naturalgift')
+def natural_gift_gate(log, user, target, env, players, last, transpose):
+    if user.item not in NATURE_GIFT:
+        emit(log, event='fail')
+    return False
+
+
+@move('before_move_gate', 'sleeptalk')
+def sleep_talk_gate(log, user, target, env, players, last, transpose):
+    if user.status != Status.Sleep:
+        emit(log, event='fail')
+    return False
+
+
+@move('before_move_gate', 'splash')
+def splash_gate(log, user, target, env, players, last, transpose):
+    emit(log, event='splash')
+    return True
+
+
+@move('before_move_gate', 'celebrate')
+@move('before_move_gate', 'happyhour')
+def no_effect_gate(log, user, target, env, players, last, transpose):
+    return True
+
+
+@move('before_move_gate', 'transform')
+def transform_gate(log, user, target, env, players, last, transpose):
+    transpose(log, user, env, players, target)
+    return True
+
+
+@move('before_move_gate', 'fakeout')
+@move('before_move_gate', 'firstimpression')
+def first_turn_only_gate(log, user, target, env, players, last, transpose):
+    if not user.switch_on:
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'suckerpunch')
+def sucker_punch_gate(log, user, target, env, players, last, transpose):
+    if last or target.next_move and target.next_move['category'] == 'Status':
+        emit(log, event='fail')
+        return True
+    return False
+
+
+# ---- before_hit_effect (Utils.move_hits, on Hit before effect_move)
+
+@move('before_hit_effect', 'mindblown')
+def mind_blown_recoil(log, user, env, players, damage):
+    damage(log, user, env, players, perc=50)
+
+
+# ---- on_miss (Utils.move_hits, when useful != Hit without break)
+
+@move('on_miss', 'jumpkick')
+@move('on_miss', 'highjumpkick')
+def crash_on_miss(log, user, env, players, damage):
+    emit(log, actor=user, event='drop', players=players)
+    damage(log, user, env, players, 0, 1 / 2)
+
+
+# ---- break_protect (Utils.check_useful, inside protect check)
+
+@move('break_protect', 'feint')
+def feint_break_protect(log, user, target, players):
+    emit(log, actor=user, event='feint', target=target, players=players)
+    target.vstatus[target.protect_move] = 0
+    return True
+
+
+# ---- before_hits (Utils.effect_move, before damage loop)
+
+@move('before_hits', 'rollout')
+@move('before_hits', 'iceball')
+def rollout_start_lock(log, user, target, env, players, move):
+    user.set_lock(move['name'])
+
+
+@move('before_hits', 'psychicfangs')
+@move('before_hits', 'brickbreak')
+def break_walls(log, user, target, env, players, move):
+    target_sidecond = env.get_sidecond(target)
+    for wall in ('lightscreen', 'reflect', 'auroraveil'):
+        if target_sidecond[wall]:
+            emit(log, actor=players[target.pid], event='--' + wall)
+        target_sidecond[wall] = 0
+
+
+# ---- hit_count (Utils.effect_move via engine/effects/attack.py)
+
+@move('hit_count', 'watershuriken')
+def water_shuriken_hits(user):
+    if user.name == 'Greninja-Ash':
+        return 3
+    return None
+
+
+# ---- on_hit (Utils.effect_move, inside damage loop when dmg >= 0)
+
+@move('on_hit', 'thousandwaves')
+@move('on_hit', 'anchorshot')
+@move('on_hit', 'spiritshackle')
+def trap_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):
+    add_vstate(log, target, env, players, 'cantescape')
+
+
+@move('on_hit', 'scald')
+@move('on_hit', 'steameruption')
+def thaw_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):
+    cure_status(log, target, env, players, 'frz')
+
+
+@move('on_hit', 'knockoff')
+def knock_off_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):
+    if target and target.alive and target.base_item:
+        item = lose_item(log, target, env, players)
+        if item:
+            emit(log, actor=user, event='knockoff', target=target, val=item, players=players)
+
+
+# ---- secondary_effect (Utils.effect_move via engine/effects/attack.py)
+
+@move('secondary_effect', 'triattack')
+def tri_attack_secondary(log, user, sec_target, env, players, *, add_status, roll_int):
+    status = roll_int(0, 2)
+    if status == 0:
+        add_status(log, sec_target, env, players, 'par', user)
+    elif status == 1:
+        add_status(log, sec_target, env, players, 'brn', user)
+    else:
+        add_status(log, sec_target, env, players, 'frz', user)
+
+
+# ---- after_attack (Utils.effect_move, after Life Orb / Shell Bell)
+
+@move('after_attack', 'outrage')
+@move('after_attack', 'petaldance')
+@move('after_attack', 'thrash')
+def rampage_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+    user.set_lock(move['name'])
+    if user.lock_round >= 2 and (user.lock_round >= 3 or toss(0, 1) < 0.5):
+        add_vstate(log, user, env, players, 'confusion')
+        user.set_lock()
+
+
+@move('after_attack', 'uproar')
+def uproar_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+    if not user.vstatus['uproar']:
+        user.vstatus['uproar'] = 3
+        for pkm in (user, target):
+            if pkm.alive and pkm.status == 'slp':
+                cure_status(log, pkm, env, players, 'slp')
+                pkm.vstatus['nightmare'] = 0
+    user.set_lock(move['name'])
+
+
+@move('after_attack', 'rollout')
+@move('after_attack', 'iceball')
+def rollout_end_lock(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+    if user.lock_round == 5:
+        user.set_lock()
+
+
+@move('after_attack', 'tripleaxel')
+@move('after_attack', 'triplekick')
+def triple_multi_count(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+    user.multi_count += 1
+
+
+@move('after_attack', 'rapidspin')
+def rapid_spin_clear(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+    env.clear_field(players[user.pid], type='spike', log=log)
+
+
+# ---- after_attack_item (Utils.effect_move, after Shell Bell)
+
+@move('after_attack_item', 'burnup')
+def burn_up_remove_type(log, user, target, env, players, change_type, lose_item):
+    change_type(log, user, env, players, attr='Fire', add=-1)
+
+
+@move('after_attack_item', 'incinerate')
+def incinerate_burn_item(log, user, target, env, players, change_type, lose_item):
+    if target.item and ('Berry' in target.item or 'Gem' in target.item):
+        emit(log, actor=target, event='burn_item', val=target.item, players=players)
+        lose_item(log, target, env, players)
+
+
+# ---- after_hit_switch (Utils.move_after_hit)
+
+@move('after_hit_switch', 'uturn')
+@move('after_hit_switch', 'voltswitch')
+def pivot_after_hit():
+    return 'pivot'
+
+
+@move('after_hit_switch', 'dragontail')
+@move('after_hit_switch', 'circlethrow')
+def phaze_after_hit():
+    return 'phaze'
