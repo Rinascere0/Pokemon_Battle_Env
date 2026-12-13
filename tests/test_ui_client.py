@@ -901,7 +901,7 @@ class LogReaderTests(unittest.TestCase):
             ui.add_log('from the server')
         self.app.processEvents()
         self.assertEqual((bar.value(), pill.isHidden(), pill.text(), pill.isVisible()),
-                         (0, False, '4 条新战报 · 跳至最新', True))
+                         (0, False, '4 unread · Jump to latest', True))
         self.assertIn('Round 5', log.toPlainText())
         x, y, w, h = pill.geometry().getRect()
         self.assertLessEqual(abs(x + w / 2 - (battle_widgets.LOG[0] + battle_widgets.LOG[2] / 2)), 1)   # the middle of the log
@@ -914,7 +914,7 @@ class LogReaderTests(unittest.TestCase):
         # back again by hand: the pill counts; the bar's coming to its end by hand does what the pill does
         bar.setValue(0)
         self._say(ui, 'One more.')
-        self.assertEqual((bar.value(), pill.text(), pill.isHidden()), (0, '1 条新战报 · 跳至最新', False))
+        self.assertEqual((bar.value(), pill.text(), pill.isHidden()), (0, '1 unread · Jump to latest', False))
         bar.setValue(bar.maximum())
         self.assertEqual((pill.isHidden(), ui._log_new, ui._log_reading), (True, 0, False))
         # another battle in the window (flush_ui): the log follows again, whatever the reader was doing

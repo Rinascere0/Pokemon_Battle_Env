@@ -410,7 +410,7 @@
       for (var i = 0; i < buttons.length; i++) {
         var button = buttons[i], kind = full ? 'shrink' : 'expand';
         button.setAttribute('aria-pressed', full ? 'true' : 'false');
-        button.setAttribute('aria-label', full ? '退出全屏' : '进入全屏');
+        button.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Enter fullscreen');
         if (button._kind === kind) continue;        // painted already: the same figure would be set again
         button._kind = kind;
         button.innerHTML = PBE.setup.icon(kind, 'currentColor',

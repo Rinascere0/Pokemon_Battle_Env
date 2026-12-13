@@ -45,23 +45,24 @@ def _pivot_field_caption_parts(pkm):
 # is not on show (2026-12-12, the redesign of the battle window).  They are written here once: the desktop
 # window (main/client_ui.py) reads them, and the page takes them with its tables (/api/config ``labels``:
 # main/web_server.py) -- a section is called the same on both.  What the window says of the battle comes from
-# the functions below, in English as the rest of its wording; these are the names of the furniture round it,
-# in the words of the lobby it stands in.
+# the functions below, in English; and since 2026-12-13 so are these, which were the only Chinese in the window
+# (they had been written in the words of the lobby it stands in): the user asked for the battle window to say it
+# all in English.  The lobby round it keeps its Chinese until it is changed in its own right.
 # ---------------------------------------------------------------------------
 LABELS = {
-    'moves': '选择招式',            # over the four move buttons
-    'team': '队伍切换',             # over the six to switch to
-    'log': '战报',                  # the battle log, and the last lines of it on a phone
-    'all': '全部记录',              # the way from the last lines to the whole log
-    'field': '场上状态',             # the states of the field, of each side
-    'back': '返回',                 # a phone: from the window's page to the lobby's (the battle goes on)
-    'more': '更多操作',             # the menu of the battle behind its figure
-    'close': '关闭',
-    'online': '联机',               # the toolbar of a window that plays online (no tier is the page's to say)
-    'replay': '回放',               # the toolbar of a window of a replay
-    'log_new': '{n} 条新战报',       # the pill at the foot of the log while its reader is back in its history: the lines since
-    'log_jump': '跳至最新',          # ... and what a press on it does
-    'tier_prefix': 'Gen 7 ',        # before the tier's name in the toolbar, as the lobby's list has it
+    'moves': 'Moves',                # over the four move buttons
+    'team': 'Switch',                # over the six to switch to
+    'log': 'Battle Log',             # the battle log, and the last lines of it on a phone
+    'all': 'Full log',               # the way from the last lines to the whole log
+    'field': 'Field',                # the states of the field, of each side
+    'back': 'Back',                  # a phone: from the window's page to the lobby's (the battle goes on)
+    'more': 'More',                  # the menu of the battle behind its figure
+    'close': 'Close',
+    'online': 'Online',              # the toolbar of a window that plays online (no tier is the page's to say)
+    'replay': 'Replay',              # the toolbar of a window of a replay
+    'log_new': '{n} unread',         # the pill at the foot of the log while its reader is back in its history: the lines since
+    'log_jump': 'Jump to latest',    # ... and what a press on it does
+    'tier_prefix': 'Gen 7 ',         # before the tier's name in the toolbar, as the lobby's list has it
 }
 
 
