@@ -201,11 +201,14 @@ class TheLedger(unittest.TestCase):
             self.assertEqual(items(((0, 0), event, (1, 2), 'Leftovers')), {}, event)
 
     def test_a_flinch_from_its_announcement_and_a_counted_status_from_its(self):
-        told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'magnetrise'), before=1)
+        told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'laserfocus'), before=1)
         self.assertEqual((told.flinched, told.counts), ({}, {}))     # the hit that wrote the flinch told nothing
-        told.note(_record((1, 0)), '+flinch', None, 0)
         told.note(_record((1, 0)), 'taunt', None, 0)
+        told.note(_record((1, 0)), '+flinch', None, 0)
         self.assertEqual((told.flinched, told.counts), ({(1, 0): 1}, {(1, 0, 'taunt'): 1}))
+        # Taunt landing AFTER the target already attempted its turn (+flinch/use) gets the 4-turn slower-Taunt duration
+        told.note(_record((1, 0)), 'taunt', None, 0)
+        self.assertEqual(told.counts[(1, 0, 'taunt')], 2)
         told.note(_record((1, 0)), '-vstatus', None, 'taunt')
         self.assertEqual(told.counts, {})
         told.note(_record((1, 0)), 'disable', None, 0)
@@ -280,10 +283,11 @@ class WhatTheLedgerReads(unittest.TestCase):
         self.assertEqual(SCREENS, ('reflect', 'lightscreen', 'auroraveil'))
 
     def test_the_statuses_that_are_counted_and_how_long_they_last(self):
-        self.assertEqual(LEFT, {'taunt': 3, 'encore': 3, 'disable': 5, 'embargo': 5, 'healblock': 5})
+        self.assertEqual(LEFT, {'taunt': 3, 'encore': 3, 'disable': 5, 'embargo': 5, 'healblock': 5,
+                                'magnetrise': 5, 'telekinesis': 3, 'yawn': 2})
         for status in LEFT:
             self.assertIn(status, vstatus_turn)                # the engine counts it down every round ...
-        for status in ('magnetrise', 'telekinesis', 'laserfocus', 'bide', 'charge', 'yawn'):
+        for status in ('laserfocus', 'bide', 'charge'):
             self.assertNotIn(status, vstatus_turn)             # ... and never these, whatever their move says
         self.assertNotIn('confusion', LEFT)                    # drawn at random
 
@@ -398,8 +402,8 @@ class WhatASeatIsTold(unittest.TestCase):
 
     @quiet
     def test_what_the_engine_keeps_after_the_announcement_is_over_is_not_told(self):
-        """A Pokemon that fainted keeps its Taunt in the engine and is not counted down; by the announcement it is
-        over three rounds after it was told, and that is what the seat is told."""
+        """A Pokemon that fainted now clears its volatile statuses immediately (pending issue 137 fixed in R3),
+        so both the engine truth and what the seat is told become 0 on faint."""
         crobat = flow_tests._sheet('Crobat', 'Leftovers', 'Inner Focus', ['Tackle', 'Taunt', 'Roost', 'Brave Bird'])
         flow = flow_tests._battle(crobat, FODDER).flow
         flow.env.rng = flow_tests.Steady()
@@ -408,9 +412,9 @@ class WhatASeatIsTold(unittest.TestCase):
         fallen = flow.players[1].pkms[0]
         self.assertFalse(fallen.alive)
         seen = lambda: project.project(flow.game, 0)['foe_team']['pkms'][0]['vstatus']['taunt']   # noqa: E731
-        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 1))      # two rounds since the Taunt was told
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (0, 0))
         flow_tests._reach(flow, plan, 'turn', 1)
-        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 0))      # the announcement leaves nothing
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (0, 0))
 
     @quiet
     def test_the_weight_is_the_dex_s_unless_the_ability_was_announced(self):

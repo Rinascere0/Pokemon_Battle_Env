@@ -87,9 +87,9 @@ Z_MOVES = {
     'Dark': 'Black Hole Eclipse',
     'Fairy': 'Twinkle Tackle'
 }
-vstatus_turn = ['taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat', 'confusion',
+vstatus_turn = ['taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat',
                 'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield',
-                'kingsshield', 'banefulbunker', 'endure']
+                'kingsshield', 'banefulbunker', 'endure', 'magnetrise', 'telekinesis', 'yawn']
 
 
 class Weather:

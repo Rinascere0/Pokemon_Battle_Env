@@ -124,6 +124,7 @@ class Pokemon:
         # move traps pkm
         self.trap_move = None
         self.trap_user = None
+        self.attract_user = None
 
         # metronome turn
         self.metronome = 0
@@ -141,6 +142,7 @@ class Pokemon:
         # lock skill e.g. outrage, ice ball
         self.lock_move = None
         self.lock_round = 0
+        self.encore_move = None
 
         # choice item locked move
         # Q: Why not use last move?

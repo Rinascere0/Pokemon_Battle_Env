@@ -256,6 +256,7 @@ class FoeMon:
         d['charge_round'] = self.charge_round
         d['off_field'] = self.off_field
         d['lock_move'], d['lock_round'] = self.lock if self.lock else (None, 0)
+        d['encore_move'] = self.last_move if self.vstatus.get('encore') else None
         # while the speed build is undecided, the static evaluation averages over both
         d['_speeds'] = ((self.stats_fast['spe'], self.stats_slow['spe'], self.p_fast)
                         if self.uncertain_speed else None)

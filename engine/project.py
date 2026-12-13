@@ -96,6 +96,7 @@ class Told(object):
     def over(self):
         """A round was counted down (``Env.step``): what is told from now on is the next round's."""
         self.rounds += 1
+        self.acted.clear()
 
     def __eq__(self, other):
         """Two ledgers told the same, in the same rounds, are the same."""
@@ -110,6 +111,7 @@ class Told(object):
         self.counts = {}
         self.flinched = {}
         self.items = {}
+        self.acted = set()
 
     def note(self, actor, event, target, val=0, type=logType.common):
         """One event as the log is given it: the records ``emit`` made (``EventSeat``, ``EventMon``), or the engine's
@@ -137,6 +139,8 @@ class Told(object):
                 self.sides.pop((actor, ended), None)
         else:
             key = actor
+            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge'):
+                self.acted.add(key)
             if event in HELD:
                 self.items[key] = (True, HELD[event])
             elif event in GONE:
@@ -150,7 +154,7 @@ class Told(object):
             elif event == '+flinch':
                 self.flinched[key] = now
             elif event in LEFT:
-                self.counts[key + (event,)] = now
+                self.counts[key + (event,)] = now + (1 if event in ('taunt', 'encore') and key in self.acted else 0)
             elif ended in LEFT or event == '-vstatus':
                 self.counts.pop(key + (val if event == '-vstatus' else ended,), None)
             elif isinstance(target, tuple):       # a Pokemon

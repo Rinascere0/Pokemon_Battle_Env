@@ -378,8 +378,8 @@ def _copy_of(rng):
 MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item', 'used_item', 'base_ability',
              'current_ability', 'ability', 'ability_revealed', 'base_weight', 'weight', 'can_evo', 'maxHP', 'HP',
              'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
-             'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'choice_move',
-             'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
+             'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'encore_move',
+             'choice_move', 'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
              'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
              'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
@@ -395,7 +395,7 @@ MON_TABLE = ('sp', 'base_attr')
 # Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
 # nothing), copied by the walk when they hold more: a move that is not one of its own (a Z move was made of
 # it; Struggle), a Pokemon of the battle (what traps it).
-MON_RARE = ('next_move', 'trap_user')
+MON_RARE = ('next_move', 'trap_user', 'attract_user')
 # Copied by the walk when the Pokemon has it: it holds containers of the Pokemon's own, which are to meet
 # their copies (they are in ``MON_ONCE``).
 MON_WALKED = ('base_info',)
@@ -636,8 +636,8 @@ def side_of(player):
             for definition in (pkm.sp, pkm.base_attr) + tuple(pkm.move_infos):
                 memo.setdefault(id(definition), definition)
     for mine, name, value in walked:
-        if name == 'trap_user':
-            mine.trap_user = None                 # the one that traps it is of the other side: no copy of it to point at
+        if name in ('trap_user', 'attract_user'):
+            setattr(mine, name, None)             # the one on the other side: no copy of it to point at
         else:
             mine.__dict__[name] = _cut_data(value, memo)
     new = object.__new__(_Seat)

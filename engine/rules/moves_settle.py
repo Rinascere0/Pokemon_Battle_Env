@@ -107,6 +107,15 @@ def need_bench_gate(log, user, target, env, players, last, transpose, use_item):
     return False
 
 
+@move('before_move_gate', 'destinybond')
+def destiny_bond_gate(log, user, target, env, players, last, transpose, use_item):
+    if user.vstatus['destinybond']:
+        user.vstatus['destinybond'] = 0
+        emit(log, event='fail')
+        return True
+    return False
+
+
 # ---- before_hit_effect (Utils.move_hits, on Hit before effect_move)
 
 @move('before_hit_effect', 'mindblown')

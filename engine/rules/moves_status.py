@@ -117,6 +117,9 @@ def haze(log, user, target, **given):
 @move('curse')
 def curse(log, user, target, env, players, damage, boost, add_vstate, **given):
     if 'Ghost' in user.attr:
+        if target.vstatus['curse']:
+            emit(log, event='fail')
+            return True
         damage(log, user, env, players, perc=1 / 2)
         add_vstate(log, target, env, players, 'curse')
     else:
@@ -256,3 +259,14 @@ def parting_shot(log, user, target, env, players, boost, **given):
         emit(log, event='fail')
         return True
     return ('pivot', user.pid)
+
+
+@move('lockon')
+@move('mindreader')
+def lock_on(log, user, target, env, players, add_vstate, **given):
+    if target.vstatus['lockon']:
+        emit(log, event='fail')
+        return True
+    if not add_vstate(log, target, env, players, 'lockon', {'duration': 2}, user):
+        emit(log, event='fail')
+    return True

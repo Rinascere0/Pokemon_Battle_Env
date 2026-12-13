@@ -212,19 +212,19 @@
    "what": "Struggle: no move left, only the first move id is allowed"
   },
   "timeout": {
-   "note": "not found in the dump when this file was made: the tests say whether it is right",
+   "note": "reselected after R3 fixed No Guard infinite-miss (#40) on old preset 417 Doublade",
    "outcome": "timeout",
    "points": null,
    "presets": [
-    417,
-    432
+    306,
+    201
    ],
    "rounds": null,
    "seats": [
     "RandomPlayer",
     "RandomPlayer"
    ],
-   "seed": 126618565,
+   "seed": 535198798,
    "shows": [
     "outcome:timeout"
    ],

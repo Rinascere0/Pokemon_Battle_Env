@@ -220,6 +220,10 @@ class Utils:
             return None
         return switch.under(back)
 
+    @staticmethod
+    def _clear_destiny_bond(user):
+        user.vstatus['destinybond'] = 0
+
     def resolve_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
         # if pkm has consumed its turn, e.g. used pursuit or has died, just pass
         if not user.turn:
@@ -233,30 +237,43 @@ class Utils:
         target.calc_stat(env, raw=raw, moldbreak=moldbreak)
         user.calc_stat(env, raw=bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', target.ability)))
 
+        if user.vstatus['mustrecharge'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'mustrecharge', self.log, user, players):
+            return self._clear_destiny_bond(user)
+
+        if user.vstatus['encore']:
+            overridden = hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'encore', user, move)
+            if overridden is not None:
+                move = overridden
+
         if user.vstatus['flinch'] and not hooks.ask(
                 hooks.ABILITY_HOOKS, 'prevent_flinch', user.ability, self.log, user, players):
             hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
             hooks.ask(hooks.ABILITY_HOOKS, 'after_flinch', user.ability, self.log, user, env, players, boost)
-            return
+            return self._clear_destiny_bond(user)
 
         # Sleep Talk may replace the chosen move. No later check runs if this status stops it.
         if user.status:
             result = hooks.ask(hooks.STATUS_HOOKS, 'before_move', user.status, self.log, user, move, env, players,
                                get_random_move, env.rng.uniform)
             if result is False:
-                return
+                return self._clear_destiny_bond(user)
             if result is not None:
                 move = result
 
         if user.vstatus['confusion'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'confusion', self.log, user, target, env, players,
                 env.rng.uniform, self._confusion_hit):
-            return
+            return self._clear_destiny_bond(user)
+
+        if user.vstatus['attract'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'attract', self.log, user, target, players, env.rng.uniform):
+            return self._clear_destiny_bond(user)
 
         z_move = 'is_z_move' in move
         if user.vstatus['taunt'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'taunt', self.log, user, move, z_move, players):
-            return
+            return self._clear_destiny_bond(user)
 
         user.used_move = True
 
@@ -289,12 +306,12 @@ class Utils:
         emit(self.log, actor=user, event='use', val=move['name'], players=players)
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_use', move['name'], self.log, user):
-            return
+            return self._clear_destiny_bond(user)
 
         if move['name'] in SELF_DESTRUCT_MOVES:
             if (hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', user.ability, self.log, user, players)
                     or hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', target.ability, self.log, target, players)):
-                return
+                return self._clear_destiny_bond(user)
 
         prepare = hooks.ABILITY_HOOKS['prepare_move'].get(user.ability)
         if prepare is not None:
@@ -320,17 +337,20 @@ class Utils:
                 target = user
 
         if hooks.ask_side('before_move', env, target, log=self.log, target=target, move=move, players=players):
-            return
+            return self._clear_destiny_bond(user)
 
         if move['priority'] and move['target'] not in ['self', 'allySide']:
             if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players):
-                return
+                return self._clear_destiny_bond(user)
             if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
-                return
+                return self._clear_destiny_bond(user)
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
                      self.log, user, target, env, players, last, transpose, use_item):
-            return
+            return self._clear_destiny_bond(user)
+
+        # Destiny Bond lasts until the user's next action (consecutive Destiny Bond already handled by its gate above)
+        self._clear_destiny_bond(user)
 
         # check if always suicide
         self_destruct = move.get('selfdestruct')
@@ -352,7 +372,7 @@ class Utils:
         target.calc_stat(env, user, raw=damaging and raw, moldbreak=damaging and moldbreak)
 
         # check the move target
-        if move['target'] in ['self', 'allySide']:
+        if move['target'] in ['self', 'allySide'] or hooks.ask(hooks.MOVE_POINT_HOOKS, 'targets_self', move['name'], user):
             target = user
 
         return self.move_hits(user, target, move, env, players, last, 0, count, self_destruct)
@@ -576,9 +596,9 @@ class Utils:
         if turned_away is not None:
             return self._turned_away(turned_away, target, env, players)
 
-        # no guard: it comes back as 1, which is Miss, as it always has (pending issue 40)
+        # No Guard / Lock-On / Mind Reader: bypass accuracy check (pending issues 30 & 40 fixed)
         if always_hit:
-            return True
+            return Hit
 
         # accuracy
         final_acc = queries.accuracy(user, target, move, env, last)

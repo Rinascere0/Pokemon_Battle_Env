@@ -282,6 +282,8 @@ def _asleep(mon):
 
 def act_prob(mon):
     """Probability the mon manages to act next turn."""
+    if mon.vstatus['mustrecharge']:
+        return 0.0
     p = 1.0
     st = mon.status
     if st == 'slp':
@@ -292,6 +294,8 @@ def act_prob(mon):
         p = 0.75
     if mon.vstatus['confusion'] and mon.ability != 'Own Tempo':
         p *= 1 - CONFUSION_SELF_HIT
+    if mon.vstatus['attract']:
+        p *= 0.5
     return p
 
 

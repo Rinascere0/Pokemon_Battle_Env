@@ -87,3 +87,8 @@ SELF_DESTRUCT_MOVES = ('Mind Blown', 'Explosion', 'Self-Destruct')
 CHARGE_SUN_MOVES = ('Solar Beam', 'Solar Blade')
 
 OFF_FIELD_MOVES = ('Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce')
+
+ENCORE_FAIL_MOVES = (
+    'Assist', 'Copycat', 'Encore', 'Me First', 'Metronome', 'Mimic',
+    'Mirror Move', 'Nature Power', 'Sketch', 'Sleep Talk', 'Struggle', 'Transform',
+)

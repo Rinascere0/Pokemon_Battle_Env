@@ -428,7 +428,7 @@ ANSWERS = {
     'add_vstate: a substitute keeps it off, cantescape':
         (False, (('substitute', 12),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: no substitute, confusion':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: no substitute, flinch':
         (True, (('flinch', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'flinch', '', 0),), ((('flinch', 1), ()),), ()),
     'add_vstate: no substitute, leechseed':
@@ -466,7 +466,7 @@ ANSWERS = {
     'add_vstate: charge with no condition':
         (True, (('charge', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'charge', '', 0),), ((('charge', 1), ()),), ()),
     'add_vstate: confusion as Confuse Ray names it':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: curse as Curse names it':
         (True, (('curse', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'curse', '', 0),), ((('curse', 10000), ()),), ()),
     'add_vstate: defensecurl as Defense Curl names it':
@@ -488,9 +488,9 @@ ANSWERS = {
     'add_vstate: embargo with no condition':
         (True, (('embargo', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'embargo', '', 0),), ((('embargo', 1), ()),), ()),
     'add_vstate: encore as Encore names it':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: encore with no condition':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: endure as Endure names it':
         (True, (('endure', 1),), 1, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'endure', '', 0),), ((('endure', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: endure with no condition':
@@ -592,7 +592,7 @@ ANSWERS = {
     'add_vstate: telekinesis with no condition':
         (True, (('telekinesis', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'telekinesis', '', 0),), ((('telekinesis', 1), ()),), ()),
     'add_vstate: torment as Torment names it':
-        (True, (('torment', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'torment', '', 0),), ((('torment', 1), ()),), ()),
+        (True, (('torment', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'torment', '', 0),), ((('torment', 10000), ()),), ()),
     'add_vstate: yawn as Yawn names it':
         (True, (('yawn', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'yawn', '', 0),), ((('yawn', 2), ()),), ()),
     'add_vstate: yawn with no condition':
@@ -610,7 +610,7 @@ ANSWERS = {
     'add_vstate: lockedmove with no condition, no move names it':
         (True, (('lockedmove', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'lockedmove', '', 0),), ((('lockedmove', 1), ()),), ()),
     'add_vstate: confusion draws from 1 to 4':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: Bind names partiallytrapped and its count is drawn':
         (True, (('partiallytrapped', 4),), 0, None, None, None, 0, 'Tackle', True, 244, None, 0, 'Leftovers', None, ((0, 'partiallytrapped', 'Tackle', 0),), ((('partiallytrapped', 4), ()),), (('randint', 4, 5, 4),)),
     'add_vstate: Fire Spin names partiallytrapped and the move is kept':
@@ -672,23 +672,23 @@ ANSWERS = {
     'add_vstate: disable with no last move':
         (True, (('disable', 5),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'disable', '', 0),), ((('disable', 5), ()),), ()),
     'add_vstate: encore keeps the last move':
-        (True, (('encore', 3),), 0, None, None, 'Flail', 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (True, (('encore', 4),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 4), ()),), ()),
     'add_vstate: encore with no last move':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: Mental Herb, attract':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'attract', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'attract', 0)), ((('attract', 10000), ()),), ()),
     'add_vstate: Mental Herb, disable':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'disable', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'disable', 0)), ((('disable', 5), ()),), ()),
     'add_vstate: Mental Herb, encore':
-        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'encore', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'encore', 0)), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, (), (), ()),
     'add_vstate: Mental Herb, healblock':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'healblock', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'healblock', 0)), ((('healblock', 1), ()),), ()),
     'add_vstate: Mental Herb, taunt':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'taunt', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'taunt', 0)), ((('taunt', 1), ()),), ()),
     'add_vstate: Mental Herb, torment':
-        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'torment', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'torment', 0)), ((('torment', 1), ()),), ()),
+        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'torment', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'torment', 0)), ((('torment', 10000), ()),), ()),
     'add_vstate: Mental Herb, confusion':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: taunt with no user':
         (True, (('taunt', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'taunt', '', 0),), ((('taunt', 1), ()),), ()),
     'end_turn: taunt at 1':
@@ -698,11 +698,11 @@ ANSWERS = {
     'end_turn: taunt at 3':
         ((('taunt', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: encore at 1':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: encore at 2':
-        ((('encore', 1),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: encore at 3':
-        ((('encore', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: flinch at 1':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: flinch at 2':
@@ -740,11 +740,11 @@ ANSWERS = {
     'end_turn: magiccoat at 3':
         ((('magiccoat', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: confusion at 1':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
-    'end_turn: confusion at 2':
         ((('confusion', 1),), 0, None, None, None, 0, None, False, 244, (), (), ()),
-    'end_turn: confusion at 3':
+    'end_turn: confusion at 2':
         ((('confusion', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+    'end_turn: confusion at 3':
+        ((('confusion', 3),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: partiallytrapped at 1':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: partiallytrapped at 2':
@@ -834,7 +834,7 @@ ANSWERS = {
     'finish_turn: Encore at 2, locked into Tackle':
         ((False, True, False, False), True, True, False, (('encore', 2),), 0, None),
     'finish_turn: Encore at 2, no move kept':
-        ((False, False, False, False), True, True, True, (('encore', 2),), 0, None),
+        ((True, True, True, True), True, True, True, (('encore', 2),), 0, None),
     'finish_turn: it has to recharge':
         ((True, True, True, True), False, True, False, (('mustrecharge', 1),), 0, None),
     'finish_turn: bound':
@@ -844,15 +844,15 @@ ANSWERS = {
     'finish_turn: Taunt at 2 and bound':
         ((False, True, True, True), True, True, False, (('partiallytrapped', 2), ('taunt', 2)), 0, None),
     'reset: everything on it':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, None, 0, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, 60, ()),
     'reset: everything on it, badly poisoned':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'tox', 1, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'tox', 1, 'Leftovers', None, 60, ()),
     'reset: everything on it, burned':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'brn', 1, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'brn', 1, 'Leftovers', None, 60, ()),
     'reset: everything on it, asleep at 3':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'slp', 3, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'slp', 3, 'Leftovers', None, 60, ()),
     'reset: everything on it but the name that is no key':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, None, 0, 'Leftovers', None, 59, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, 59, ()),
     'add_status: a Water Pokemon, brn':
         (True, 'brn', 1, 'Leftovers', None, ((0, 'status', 'burned', 0),), ()),
     'add_status: a Water Pokemon, slp':

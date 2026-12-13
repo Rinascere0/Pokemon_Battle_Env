@@ -35,6 +35,7 @@ ENCORED = 'encore'           # it is Encored into another move
 CHARGING = 'charging'        # it is in the middle of a move that takes two turns (Dig, Fly ...)
 DISABLED = 'disabled'        # the move is Disabled
 TAUNTED = 'taunt'            # it is Taunted and the move does not attack
+TORMENTED = 'torment'        # it is Tormented and used that move last
 NO_PP = 'no pp'
 NO_MOVE = 'no move'          # the Pokemon has no move in that slot
 # why a Pokemon may not be switched out by its own side
@@ -66,6 +67,8 @@ def move_limits(pkm):
             why = DISABLED
         elif STATUS_LIMITS['taunt'](pkm, move_id):
             why = TAUNTED
+        elif STATUS_LIMITS['torment'](pkm, move):
+            why = TORMENTED
         elif pkm.pp[move_id] == 0:
             why = NO_PP
         else:
