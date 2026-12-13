@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：第一批 5a（护栏，PR #100 `52cf2af`）、第二批 5b（场地状态，PR #104 `c0927e5`、#105 `d75221d`、#107 `37e4796`）、第三批 5c（异常和回合内状态，PR #108 `b036b1e`、#110 `093df35`）、热路径性能优化（PR #113 `c1096d8`）与第四批 5d 第一个 PR（结算侧特性，PR #112 `e8f836d`）均已合入；5d 第二个 PR（查询侧特性 5d-7，PR #115，5d 收尾）、第五批 5e 两个 PR（PR #118、#119 收尾 5e）、第六批 5f（变化招式，PR #120 收尾 5f）与第七批 5g 两个 PR（PR #121 招式表与结算侧招式、PR #122 查询侧招式收尾 5g；5b–5g 全部 496 个处理函数累计引擎 CPU 相对 5a +6.6%）均已通过完整 L3 门禁并开出等待合入；接下来推进最后一个纯结构收口批次 5h（收口），最后集中做规则修复（R0–R7）。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），5a 先在 `5e8065d` 的代码上核过，#99 合入之后又在 `5d0399d` 加 5a 的树上跑了一遍门禁：阶段 4 的 30 份记录、规则语料的记录、两个界面的 dump 都是 0 differ；规则语料 562 局和性能的数字录在 `5e8065d` 上，放在仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（第 5 节、第 10 节）；5b 动手之前在 `52cf2af` 上又核过一遍，31 份记录都是 0 differ  ·  更新：2026-12-13（5g 收尾 PR #122）
-> 等用户决定：1.2 节里其余默认做法；规则修复阶段（排在 5h 之后）先关哪些规则问题——待修清单是记录，不是执行队列。（2026-12-12 21:17 用户已拍板：5d-1 至 5d-6 合并为一个结算侧特性 PR；守住 1.2 节 10% 性能预算，在 5d-7 之前单开干净的性能优化 PR；完成 5d → 5e → 5f → 5g → 5h 纯结构批次后再做 R0–R7 规则修复。）
+> 状态：**纯结构批次 5a–5h 已全部完成。** 5a（护栏，PR #100 `52cf2af`）、5b（场地状态，PR #104 `c0927e5`、#105 `d75221d`、#107 `37e4796`）、5c（异常和回合内状态，PR #108 `b036b1e`、#110 `093df35`）、热路径性能优化（PR #113 `c1096d8`）与 5d 第一个 PR（结算侧特性，PR #112 `e8f836d`）均已合入；5d 第二个 PR（查询侧特性 5d-7，PR #115）、5e 两个 PR（PR #118、#119）、5f（变化招式，PR #120）、5g 两个 PR（PR #121、#122；全部 496 个处理函数累计引擎 CPU 相对 5a +6.6%）与最后一个纯结构收口批次 5h（收口，PR #123，最终覆盖报告落于 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)）均已完成并开出等待合入；结构阶段暂停交付 Checkpoint，等待用户确认合并并决定下一阶段规则修复（R0–R7）先后与遗留项。  ·  基线：引擎、竞技场、策略 AI 的语料录在 `07a424a` 上（2026-12-08），5a 先在 `5e8065d` 的代码上核过，#99 合入之后又在 `5d0399d` 加 5a 的树上跑了一遍门禁：阶段 4 的 30 份记录、规则语料的记录、两个界面的 dump 都是 0 differ；规则语料 562 局和性能的数字录在 `5e8065d` 上，放在仓库外 `~/workspace/pbe_equivalence/20261211_master_2475423/stage5/`（第 5 节、第 10 节）；5b 动手之前在 `52cf2af` 上又核过一遍，31 份记录都是 0 differ  ·  更新：2026-12-13（5h 收口 PR #123，结构批次 5a–5h 全部完成）
+> 等用户决定：① 合并 PR #115、#118–#123；② 规则修复阶段（R0–R7）先关哪一组 / 哪几条——待修清单是记录，不是执行队列；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法。（2026-12-12 21:17 用户已拍板：5d-1 至 5d-6 合并为一个结算侧特性 PR；守住 1.2 节 10% 性能预算，在 5d-7 之前单开干净的性能优化 PR；完成 5d → 5e → 5f → 5g → 5h 纯结构批次后再做 R0–R7 规则修复。）
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -437,6 +437,11 @@ def ask(point, pkm, **given):
   4. 这份方案改状态、清点没做完的。
 - **验收。** 同 5d。另外：清单里按名字比较的地方，除了写明留下的，归零。
 - **停下条件。** 清单里剩下说不出为什么要留的：不收口，列出来交用户。
+- **5h 做到的（2026-12-13，PR #123，纯文档收口，阶段 5 结构批次收尾）。**
+  1. 最终规则覆盖报告落盘至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md) 并在 [`../README.md`](../README.md) 登记：汇总 5a–5g 全部 **496 个登记处理函数**（145 个钩子点、15 个处理模块）、5 张零导入声明表、2 个通用效果模块、562 局语料覆盖（753 处 / 751 处监视，329 命中）、各批特征测试与变异检查总账、预置队伍未实现的 12 个特性与 16 种道具、`data/dex.py` 未接线字段（招式 28 / 图鉴 15）与累计 +6.6% 的成对性能轨迹。
+  2. 核清清单停下条件：`tools/rule_names.py` 规则范围内剩余 282 处 = 规则层内部（`engine/rules/`、`engine/effects/`）157 处 + 规则层外部 **125 处**，全部 125 处逐文件逐类归因记录于 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md) 第 5 节，**0 处未解释遗留**。
+  3. 更新 [`../../CLAUDE.md`](../../CLAUDE.md)（“写一条规则”改为规则层登记写法，同步 5h 状态与 `tests/test_rules_*.py` 为 22 模块 142 条）、[`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)（新增第 5.9 节：工具用法、纯结构批次与规则修复 PR 的声明差异/`--known`/新基线命名/AI 校准/变异检查口径）、[`../MILESTONES.md`](../MILESTONES.md)（新增 2026-12-13 阶段 5 结构里程碑条目）、本方案与 [`../CHANGELOG.md`](../CHANGELOG.md)。
+  4. `tests/test_engine_queries.py` 的 `_was_calc_stat`、`_was_check_prior`、`_was_check_useful`、`_was_calc_dmg` 与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 按第 3 条约定原样保留，待用户拍板是否删除。本 PR 相对已过 L3 门禁的 PR #122（`fc96d56`）零运行与测试代码改动，按 `ACCEPTANCE.md` 第 4 节与 `DELIVERY.md` 第 6 节复用 #122 完整 L3 门禁证据并完成 L0 文档链接、命令复跑与规则层定向验证（记录见第 10 节）。
 
 ### 规则修复 PR（和结构的批次分开）
 
@@ -768,6 +773,15 @@ def ask(point, pkm, **given):
   - 相对 5a（`52cf2af` 对 `fc96d56`）：累计中位数 0.6631 → 0.7068 秒，**+6.6%**（95% 区间 +5.1% 到 +8.0%；均值 +5.6%），5b–5g 全部 496 个处理函数收齐后稳稳低于第 1.2 节的 10% 预算。
 - **预算。** 0 次失败运行（定向 173/173、变异 33/33 与全量 L3 门禁一次通过）。
 - **没有验证的。** 5h 收口尚未开始；无界面改动，未开验收服务器；文档提交后未重跑全套；PR 暂叠在 PR #121 分支上，前置 PR 合入后变基到新 `master`。
+
+### 5h（收口，阶段 5 结构批次收尾）· 2026-12-13 · 立在 PR #122 `9e5d3b6` 上 · PR #123
+
+- **做了什么。** 上面 5h 一节“5h 做到的”：新增最终规则覆盖报告 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)，同步更新 [`../README.md`](../README.md)、[`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)（新增第 5.9 节）、[`../../CLAUDE.md`](../../CLAUDE.md)、[`../MILESTONES.md`](../MILESTONES.md)、本方案与 [`../CHANGELOG.md`](../CHANGELOG.md)；`tests/test_engine_queries.py` 的四个 `_was_*` 与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 原样保留待用户拍板。本轮证据在 `~/workspace/pbe_stage5h/evidence/`。
+- **验证与门禁证据复用。** 本 PR 仅修改/新增 7 份文档文件，`git diff fc96d56..HEAD -- engine main lib ai ui web session net tools tests data` 为空，全部运行代码、数据与测试与刚刚通过完整 L3 门禁的 PR #122（`fc96d56`）逐字节相同；按 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节与 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 6 节复用 PR #122 的完整 L3 证据（1,934/1,934 测试全过 0 跳过、31/31 历史基线 0 differ、5/5 冒烟退出码 0、+6.6% 累计 CPU）。另在本树实跑 L0 校验：
+  - 全部 7 份新增/改动文档的相对链接校验（`l0_docs.py`）0 断链。
+  - 新写入文档的命令均在本树实跑通过：`python tools/rule_names.py .`（519 处：规则 282、AI 152、界面 85；规则层外 125 处 0 未解释）、`python tools/rule_names.py . --json …` + `python tools/rule_coverage.py . --sites … --corpus ~/workspace/pbe_equivalence/20261211_master_2475423/stage5/rules.jsonl.gz --out …`（753 处 / 751 处监视 / 496 个处理函数 / 562/562 局相同）、`tests/test_rules_registry.py` + `tests/test_rules_corpus.py` + `tests/test_engine_queries.py` + `tests/test_views.py`（86/86 通过）与全部 22 个 `tests/test_rules_*.py` 模块（142/142 通过，0 跳过）。
+- **预算。** 0 次失败运行。
+- **没有验证的与待用户决定。** 纯文档提交未重跑完整 30 分钟 L3 门禁（代码树与 `fc96d56` 逐字节一致）；无界面改动，未开验收服务器；PR 暂叠在 PR #122 分支上，前置 PR 合入后变基到新 `master`；规则修复（R0–R7）先后、是否删除 `_was_*` 旧对照函数与第 1.2 节剩余默认做法等待用户决定。
 
 ## 附：提案里和今天对不上的地方
 

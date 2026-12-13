@@ -8,6 +8,16 @@
 
 ## 2026-12-13
 
+### #123 — Stage 5, batch 5h: final rule coverage report, rule-authoring docs and Stage 5 structural wrap-up (closes 5h)
+
+**架构重构阶段 5（数据驱动的规则层）最后一个纯结构批次 5h（收口，叠在 PR #122 `refactor/stage5g-query-moves` 上）：阶段 5 全部结构批次 5a–5h 收尾。** 本 PR 仅包含文档与最终覆盖报告，全部运行代码、数据与测试与通过完整 L3 门禁的 PR #122（`fc96d56`）逐字节相同。
+
+- **改了什么：**
+  - 新增 [`docs/RULE_COVERAGE.md`](RULE_COVERAGE.md) 并在 [`docs/README.md`](README.md) 登记：记录 5a–5g 全部 **496 个登记处理函数**（145 个钩子点、15 个处理模块）、5 个零导入声明表模块、2 个通用效果模块、562 局规则语料覆盖实测（753 处 / 751 处监视，329 个处理函数命中）、各批特征测试与变异检查总账、规则层外全部 125 处残余清单逐项核查（**0 处未解释**，满足 5h 收口停下条件）、预置队伍未实现的 12 个特性与 16 种道具、`data/dex.py` 未接线字段清单（招式 28 / 图鉴 15）及相对 5a 累计 +6.6% 的成对性能实测轨迹。
+  - 更新 [`docs/agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)（新增第 5.9 节：补全 `tools/rule_names.py` / `tools/rule_coverage.py` 用法、纯结构批次与规则修复 PR 的声明差异/`--known`/新基线命名/AI 校准/变异检查验收口径）、[`CLAUDE.md`](../CLAUDE.md)（“写一条规则”改为规则层登记写法，同步 5h 状态与规则测试数量 22 模块 142 条）、[`docs/MILESTONES.md`](MILESTONES.md)（新增 2026-12-13 阶段 5 结构批次里程碑）与 [`docs/plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态置为 5a–5h 全部完成，列出待用户决定的 R0–R7 规则修复先后与 `_was_*` 旧对照函数去留）。
+  - 按方案 5h 第 3 条，`tests/test_engine_queries.py` 的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 原样保留，待用户确认是否删除。
+- **怎样确认：** `git diff fc96d56..HEAD -- engine main lib ai ui web session net tools tests data` 为空，复用 PR #122 完整 L3 门禁证据（全套 1,934/1,934 OK 0 跳过、31/31 历史基线 0 differ、5/5 冒烟退出码 0、累计 CPU +6.6%）；另在本树实跑 7 份文档相对链接校验（0 断链）、文档中全部命令（`rule_names.py`、`rule_coverage.py`）与规则层定向测试全部通过。
+
 ### #122 — Stage 5, batch 5g (2/2): register 33 query-side move rules (closes 5g)
 
 **架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第二个也是最后一个 PR（叠在 PR #121 `refactor/stage5g-settle-moves` 上）：5g 收尾。** 查询侧读招式的全部 33 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/moves_query.py`，`engine/queries.py` 与 `lib/functions.py` 不再散落按招式名顺序分支。对局的过程和结果不变（L3，差异白名单为空）。
