@@ -263,6 +263,14 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',", battle)
         self.assertIn("this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',", battle)
         self.assertIn("this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);", battle)
+        # the moves' title has a figure before its word too: two swords crossed (the user's word of 2026-12-13:
+        # as the team's); nothing to press, its tooltip names the row
+        self.assertIn('<span id="moves_label" class="slot-label" aria-hidden="true"></span><span class="ph-title" data-label="moves"></span>',
+                      html)
+        self.assertEqual(html.count('id="moves_label"'), 1)
+        self.assertIn("this.moves_label.innerHTML = PBE.setup.icon('battle', 'currentColor', 14);", battle)
+        self.assertIn("U.setTip(this.moves_label, 'Moves');", battle)
+        self.assertIn('battle: function (c) {', setup)
         self.assertIn("this.battle_more.innerHTML = PBE.setup.icon('more', 'currentColor', 18);", battle)
         self.assertIn('pokeball: function (c) {', setup)
         for rule in ('.menu-pop {', '  position: absolute; right: 0; top: calc(100% - 4px); z-index: 30;',
@@ -307,7 +315,9 @@ class PageFilesTests(unittest.TestCase):
         self.assertGreaterEqual(css.count('[data-layout="wide"]'), 30)
         # the field is the client's canvas, scaled as one picture where the widgets keep the client's places
         # (battle.js _fit_field writes --s: the width the field's column may take --field-share and the height left
-        # over the toolbar, the moves and the team say how, 1.6 at the most).  Then it writes --fw, the width of the
+        # over the toolbar, the moves and the team say how; no cap of its own -- it grows with the screen as far as
+        # that width and height let it, the user's word of 2026-12-12 evening that a big screen's picture was left
+        # small).  Then it writes --fw, the width of the
         # field, and sets .fitted: the field's column is as wide as the field and its room as large as the field, so
         # that the dark of the room is not seen beside or under the picture (the user's trial of 2026-12-12 saw it in
         # two bands on a wide screen); the width that is left goes to the log, 560 at the most, and where more than
@@ -321,10 +331,13 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(field, r'left: calc\(\(100% - 600px \* var\(--s, 1\)\) / 2\);')
         battle = _read('battle.js')
         fit = re.search(r'ClientUI\.prototype\._fit_field = function \(\) \{(.*?)\n  \};', battle, re.S).group(1)
-        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;',
+        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370) : 1;',
                      "box.style.setProperty('--s', String(s));",
                      'cs = root.getComputedStyle(box);',
-                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),\n"
+                     'var rs = root.getComputedStyle(this.root);',
+                     "whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)\n"
+                     "              - (parseFloat(rs.columnGap) || 0);",
+                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),\n"
                      "                            whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);",
                      'h = box.clientHeight;',
                      "if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {",
@@ -334,16 +347,26 @@ class PageFilesTests(unittest.TestCase):
                      "this.root.classList.remove('fitted');"):
             self.assertIn(wire, fit, wire)
         self.assertRegex(fit, r"if \(this\.compact\) \{\n      s = 1;\n      this\.root\.classList\.remove\('fitted'\);\n    \} else \{")
-        for rule in ('--field-share: 0.65; --log-min: 300px;',
-                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }',
+        for rule in ('--field-share: 0.76; --log-min: 314px;',      # the log's 300 and the columns' 14 of gap: the field never pushes it under
+                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }',
+                     '[data-layout="desktop"] #window.fitted { grid-template-columns: max(var(--fw), 57%) minmax(300px, 680px); }',   # the short desk's one-row moves keep the share floor
                      '[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {\n'
                      '  flex: none; align-self: center;\n'
                      '  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));\n'
                      '}',
-                     '[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }'):
+                     '[data-layout="wide"] #window.fitted { grid-template-columns: minmax(var(--fw), 1fr) minmax(0, 1fr); }'):
             self.assertIn(rule, css, rule)
         self.assertIn('this.compact = this.layout === \'tall\';', battle)
         self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
+        # the observer watches the room AND the box: once fitted, the room's size is pinned to the field's and it
+        # no longer moves with the window -- the box (the grid's cell) is what says the window has changed (a
+        # resized browser had left the picture at its first size)
+        for wire in ('if (this._field_watch) {\n'
+                     '      this._field_watch.observe(this.field_room);\n'
+                     '      this._field_watch.observe(this.field_box);\n'
+                     '      if (this.cond_panel) this._field_watch.observe(this.cond_panel);\n'
+                     '    }'):
+            self.assertIn(wire, battle, wire)      # ...and the strip of the field's states: shown, hidden or grown, the field is fitted again (it stood over the moves' title)
 
     def test_the_move_cards_the_team_cards_and_the_hp_plates(self):
         """The visual part of the redesign (2026-12-12; docs/plans/BATTLE_UI_DESIGN.md), read from the files -- what
@@ -379,7 +402,7 @@ class PageFilesTests(unittest.TestCase):
                      '[data-layout="wide"] .m-sub[data-type]::before { content: none; }',
                      # a small phone on its side (640 x 360 and the like): the PP alone
                      '[data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }',
-                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only
+                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only (one with room keeps two of two: the user's word of 2026-12-13)
             self.assertIn(rule, css, rule)
         # a team card: the icon and its text, then the bar, the tag and the lock
         for i in range(6):
@@ -685,11 +708,22 @@ process.stdout.write(JSON.stringify(out));
         # line off: 800 x 360), so that the rows are known without measuring
         self.assertIn('[data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }\n'
                       '[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }\n'
-                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }\n'
-                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }', css)
-        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0;', css)
-        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0;', css)
+                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 4px 8px; }\n'
+                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 4px; }', css)
+        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0;', css)
+        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
+        # a desk's team row has no title row and no left icon strip either (the user's word of 2026-12-13: its 30 of
+        # height are the field's, and flush left alignment locks the team cards with the field and moves above)
+        self.assertIn('[data-layout="desktop"] #team .panel-head { display: none; }', css)
+        self.assertNotIn('[data-layout="desktop"] #team { position: relative; padding-left: 22px; }', css)
+        # the two columns are half each, fitted or not (the user's trial of 2026-12-12 evening: the field was a
+        # fifth narrower than the log once fitted, and too small with it); and a taller viewport is the log's,
+        # not the field's (fullscreen on a phone held upright)
+        self.assertIn('--field-share: 0.5; --log-min: 0px;', css)
+        self.assertIn('grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);', css)
+        self.assertNotIn('grid-template-rows: repeat(6, minmax(42px, auto));', css)
+        self.assertNotIn('[data-layout="tall"] #window .pivot img { max-height: 150px; }', css)   # the rule that made a taller viewport the field's, not the log's
         for gone in ('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n  grid-column: 2; align-self: stretch;',
                      '[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }'):
             self.assertNotIn(gone, css)                    # it was: the moves beside the upper half of the field, the team beside its lower half
@@ -765,6 +799,50 @@ process.stdout.write(JSON.stringify(out));
                      '[data-layout="wide"] #window.log-open #log { transform: none; }'):
             self.assertIn(rule, css, rule)
 
+    def test_the_states_of_the_field_say_whose_they_are_and_never_stand_over_the_moves(self):
+        """The strip of the field's states (``#cond_panel``: FIELD, YOU, FOE -- ``ui/presenter.py`` ``cond``).  The
+        user's third list of 2026-12-13: (1) on a PC in fullscreen a state set during the battle made the strip
+        stand over the moves' title: the field is fitted again whenever the strip is shown, hidden or grown (the
+        observer of the field watches it too -- its own box does not change when it is); (2) on a phone the states
+        were one line that said neither whose they were nor what had been scrolled away: every group carries a
+        small coloured tag on a phone (FIELD grey, YOU blue, FOE red), held upright in the strip under the picture,
+        on its side as up to three lines drawn over the field's free top-left corner, FIELD over FOE over YOU as
+        the sides stand on the field -- and no longer hidden on the smallest landscape screens.  What it looks like
+        is looked at in a browser (the round's probe: ten sizes with all three rows filled, nothing else covered)."""
+        html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
+        for side, name in (('field', 'cond_field'), ('you', 'cond_my'), ('foe', 'cond_foe')):
+            self.assertRegex(html, r'<span class="cond-group" data-side="%s"><span class="cond-caption">[A-Z]+</span>'
+                                   r'<div id="%s" class="cond-value"></div></span>' % (side, name))
+        self.assertEqual(html.count('data-side='), 3)
+        # the page writes the rows where they are whatever the layout: a group is shown and hidden as a whole
+        for wire in ("this.cond_field = this.byId('cond_field');", "this.cond_my = this.byId('cond_my');",
+                     "this.cond_foe = this.byId('cond_foe');",
+                     "if (rows[i].parentNode.classList) rows[i].parentNode.classList.toggle('empty', empty);",
+                     "this.cond_panel.classList.toggle('empty', !any);"):
+            self.assertIn(wire, battle, wire)
+        # the tags are a phone's: a desk's strip keeps the plain words
+        for rule in ('[data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption {',
+                     '[data-layout="tall"] .cond-group[data-side="field"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="field"] > .cond-caption { color: var(--c-muted);',
+                     '[data-layout="tall"] .cond-group[data-side="you"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="you"] > .cond-caption { color: #97AFFF;',
+                     '[data-layout="tall"] .cond-group[data-side="foe"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="foe"] > .cond-caption { color: #F4A6AD;',
+                     '[data-layout="tall"] .cond-group[data-side="foe"] { order: 1; }',
+                     '[data-layout="tall"] .cond-group[data-side="you"] { order: 2; }',
+                     # on its side: a column of lines in the corner past this side's thumbnails (64 of the canvas),
+                     # as far as the other side's name tag (350 less the padding)
+                     '[data-layout="wide"] .cond-panel {\n'
+                     '  position: absolute; z-index: 4;\n'
+                     '  left: calc((100% - 600px * var(--s, 1)) / 2 + 64px * var(--s, 1));\n',
+                     '  width: calc(278px * var(--s, 1));\n'
+                     '  flex-direction: column; align-items: stretch; flex-wrap: nowrap;',
+                     '[data-layout="wide"] .cond-group[data-side="foe"] { order: 1; }\n'
+                     '[data-layout="wide"] .cond-group[data-side="you"] { order: 2; }',
+                     '[data-layout="wide"] .cond-value { overflow-x: auto; overflow-y: hidden; scrollbar-width: none;'):
+            self.assertIn(rule, css, rule)
+        for gone in ('[data-layout="tall"] .cond-caption { display: none; }',       # the tokens did not say whose they were
+                     '[data-layout="wide"] .cond-caption { display: none; }',
+                     '[data-layout="wide"] .cond-panel { display: none !important; }'):   # the smallest landscape screens show them now
+            self.assertNotIn(gone, css, gone)
+
     def test_the_log_s_last_lines_on_a_phone_take_what_is_left_and_end_at_the_latest(self):
         """The last lines of the log on a phone (``#live_log``: the way to the whole of it, and as many lines as it
         has room for).  The user's trial of 2026-12-12 saw the screen dark under them on a phone held upright: since
@@ -779,6 +857,10 @@ process.stdout.write(JSON.stringify(out));
         self.assertRegex(live, r'flex: none;\n  flex-direction: column; gap: 2px;\n  min-height: 0;')
         for rule in ('.ll-head { flex: none;', '.ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto;'):
             self.assertIn(rule, css, rule)
+        # a line keeps its height (they are items of that flex column, and with overflow on them their automatic
+        # minimum is 0: once there were more lines than room they were squeezed to slivers, a dot matrix -- the
+        # user's trial of 2026-12-12 evening); the box scrolls past them instead
+        self.assertIn('.ll-lines p {\n  flex: none;', css)
         if _node() is None:
             self.skipTest('node is not on the PATH')
         cut = ''

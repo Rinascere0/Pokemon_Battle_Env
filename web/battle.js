@@ -737,6 +737,11 @@
     this.switch_label = this.byId('switch_label');
     this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);
     U.setTip(this.switch_label, 'Switch');
+    // the moves' title has a figure before its word too: two swords crossed, the lobby's figure of a battle (the
+    // user's word of 2026-12-13) -- as the team's, nothing to press, and its tooltip names the row
+    this.moves_label = this.byId('moves_label');
+    this.moves_label.innerHTML = PBE.setup.icon('battle', 'currentColor', 14);
+    U.setTip(this.moves_label, 'Moves');
 
     this._hp_anim_my = null;
     this._hp_anim_foe = null;
@@ -770,14 +775,27 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    // the field's canvas is measured by the room it is given: a ResizeObserver of that room fits it again
+    // the field's canvas is measured by the room it is given: a ResizeObserver of the room and of the box it
+    // stands in fits it again.  Both, because once the field is fitted the style sheet pins the room's size to
+    // the field's (client.css #window.fitted .field-room): the room then no longer changes when the window
+    // does, and the observer of the room alone never spoke again -- a resized browser left the picture at its
+    // first size (the user's word of 2026-12-12, late).  The box is the grid's cell: it moves with the window
+    // in every layout that fits the field (a phone held upright does not fit it, and there _fit_field leaves).
     this.field_box = this.byId('field_box');
     this.field_room = this.byId('field_room');
     this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;
     this._field_s = null;
     this._set_layout();
     this._sync_menu();
-    if (this._field_watch) this._field_watch.observe(this.field_room);
+    // The strip of the field's states is watched too: on a desk it stands under the field and takes of its
+    // height (--states-take-room), and when it is shown, hidden or grown to another line the box's own size does
+    // not change -- the field was not fitted again, its room kept the height of a moment before, and the strip
+    // stood over the moves' title (the user's word of 2026-12-13: a state set in fullscreen).
+    if (this._field_watch) {
+      this._field_watch.observe(this.field_room);
+      this._field_watch.observe(this.field_box);
+      if (this.cond_panel) this._field_watch.observe(this.cond_panel);
+    }
   };
 
   // Which layout the screen has (app.js fit: <html data-layout>) and what follows for the window: laid out for a
@@ -957,9 +975,11 @@
 
   // The field is one canvas where its widgets keep the client's places (client.css #field): scaled to the room
   // it has, as large as fits and never cropped -- the height of the field's box (less the states of the field
-  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; 1.5 at
-  // 1.6 at the most, that a big screen's picture is not blown up too far), 1 where the widgets are blocks of their own
-  // (a phone held upright).  Once the field is fitted, its room is as large as the field is and no larger
+  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; it
+  // grows with the screen as far as that width and height let it, no cap of its own any more: the user's word of
+  // 2026-12-12 evening was that a big screen's picture stayed small while the window grew), 1 where the widgets
+  // are blocks of their own (a phone held upright).  Once the field is fitted, its room is as large as the field
+  // is and no larger
   // (client.css #window.fitted .field-room), so that the dark of the room is never seen beside or under the
   // picture (the user's trial of 2026-12-12: two black bands beside the field on a wide screen), and its column is
   // as wide as the field: --fw (px) and the class "fitted" on the window say both to the style sheet.  The room is
@@ -975,15 +995,19 @@
       this.root.classList.remove('fitted');
     } else {
       cs = root.getComputedStyle(box);
-      whole = this.root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
-              - (parseFloat(cs.columnGap) || 0);
-      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),
+      var rs = root.getComputedStyle(this.root);      // the window's padding and columns' gap: they are the grid's,
+                                                      // and the box (a flex column of its own) says none of them --
+                                                      // whole was read off the box and ran 34px too wide, past the
+                                                      // log's least (found at 1024 x 768, 2026-12-13)
+      whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)
+              - (parseFloat(rs.columnGap) || 0);
+      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),
                             whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);
       h = box.clientHeight;
       if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {
         h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);
       }
-      s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;
+      s = h > 0 ? Math.min(w / 600, h / 370) : 1;
       s = Math.floor(s * 1000) / 1000;
       this.root.style.setProperty('--fw', (Math.floor(600 * s * 10) / 10) + 'px');
       this.root.classList.add('fitted');
