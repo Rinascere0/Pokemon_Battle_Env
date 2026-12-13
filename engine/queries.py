@@ -21,7 +21,7 @@ that read the weather, the terrain, a pseudo-weather or a wall are handlers of t
 """
 import math
 
-from lib.const import ActionType, attr_berry, ct_move, mega_stones, memories, plates
+from lib.const import ActionType, ct_move, mega_stones, memories, plates
 from lib.functions import calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
 from engine import hooks
 
@@ -39,6 +39,7 @@ MOLD_BREAKER_SEES_THROUGH = {
     'Mirror Armor', 'Punk Rock', 'Ice Scales', 'Ice Face', 'Pastel Veil'}
 
 ABILITIES = hooks.ABILITY_HOOKS
+ITEMS = hooks.ITEM_HOOKS
 
 
 # the stats of a Pokemon
@@ -118,40 +119,27 @@ def stat_values(pkm, env, ability, item, raw=False):
     Eva = calc_stat_lv(Eva_lv) if Eva_lv else 1.0
     Acc = calc_stat_lv(Acc_lv) if Acc_lv else 1.0
 
-    # ability and weather: both mutate ``values`` in place when a handler is registered
+    # ability, weather, item, status and pseudo-weather (Wonder Room): all operate on one ``values`` list
     values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
     if ability:
         hooks.ask(ABILITIES, 'stats', ability, pkm, values)
     hooks.ask_field('stats', env, ('weather',), ability, values)      # what the point gives, positionally: asked most
-    Atk, Def, Satk, Sdef, Spe, Eva, Acc = values
     if pkm.unburden:
-        Spe *= 2
+        values[4] *= 2
 
     # item
     if item:
-        if item == 'Choice Band':
-            Atk *= 1.5
-        if item == 'Choice Specs':
-            Satk *= 1.5
-        if item == 'Choice Scarf':
-            Spe *= 1.5
-        if item == 'Assault Vest':
-            Sdef *= 1.5
-        if item == 'Eviolite' and pkm.can_evo:
-            Def *= 1.5
-            Sdef *= 1.5
+        hooks.ask(ITEMS, 'stats', item, pkm, values)
 
     # status
     if pkm.status == 'par' and not (ability and hooks.ask(ABILITIES, 'paralysis_speed', ability)):
-        Spe *= 0.5
+        values[4] *= 0.5
 
     # Wonder Room is asked where its rule was written, after the status: one ask for it and the weather would
     # move its swap before the multipliers of the items
-    values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
     hooks.ask_field('stats', env, ('pseudo',), ability, values)
-    Atk, Def, Satk, Sdef, Spe, Eva, Acc = values
 
-    return int(Atk), int(Def), int(Satk), int(Sdef), int(Spe), Eva, Acc
+    return int(values[0]), int(values[1]), int(values[2]), int(values[3]), int(values[4]), values[5], values[6]
 
 
 def weight_of(pkm, ability):
@@ -321,8 +309,8 @@ def crit_chance(user, target, move):
         ct_lv += 1
     if user.vstatus['focusenergy'] != 0:
         ct_lv += 2
-    if user.item in ['Scope Lens', 'Razor Claw']:
-        ct_lv += 1
+    if user.item:
+        ct_lv += hooks.ask(ITEMS, 'critical_stage', user.item) or 0
     if user.ability:
         ct_lv += hooks.ask(ABILITIES, 'critical_stage', user.ability) or 0
     ct_lv += user.stat_lv['ct']
@@ -413,66 +401,20 @@ def damage(user, target, move, env, last):
             other_buff = buff
 
     # item
-    if ctg == 'Physical' and item_of_user == 'Muscle Band':
-        other_buff *= 1.1
-    if ctg == 'Special' and item_of_user == 'Wise Glasses':
-        other_buff *= 1.1
-    if item_of_user == 'Expert Belt' and type_buff > 1:
-        other_buff *= 1.2
-    if item_of_user == 'Life Orb':
-        other_buff *= 1.3
-    if item_of_user == 'Normal Gem' and sk_type == 'Normal':
-        spends.append((user, item_of_user))       # the hit uses the gem up; the rules after this see none
-        item_of_user = None
-        other_buff *= 1.3
-    if item_of_user == 'Metronome':
-        other_buff *= 1 + 0.1 * user.metronome
-    if sk_type == 'Fire' and item_of_user in ['Flame Plate', 'Charcoal']:
-        other_buff *= 1.2
-    if sk_type == 'Grass' and item_of_user in ['Meadow Plate', 'Miracle Seed', 'Rose Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Water' and item_of_user in ['Splash Plate', 'Mystic Water', 'Sea Incense', 'Wave Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Ground' and item_of_user in ['Earth Plate', 'Soft Sand']:
-        other_buff *= 1.2
-    if sk_type == 'Bug' and item_of_user in ['Insect Plate', 'Silver Powder']:
-        other_buff *= 1.2
-    if sk_type == 'Ice' and item_of_user in ['Icicle Plate', 'Never-Melt Ice']:
-        other_buff *= 1.2
-    if sk_type == 'Steel' and item_of_user in ['Iron Plate', 'Metal Coat']:
-        other_buff *= 1.2
-    if sk_type == 'Fighting' and item_of_user in ['Fist Plate', 'Black Belt']:
-        other_buff *= 1.2
-    if sk_type == 'Psychic' and item_of_user in ['Mind Plate', 'Twisted Spoon', 'Odd Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Flying' and item_of_user in ['Sky Plate', 'Sharp Beak']:
-        other_buff *= 1.2
-    if sk_type == 'Dark' and item_of_user in ['Dread Plate', 'Black Glasses']:
-        other_buff *= 1.2
-    if sk_type == 'Ghost' and item_of_user in ['Spooky Plate', 'Spell Tag']:
-        other_buff *= 1.2
-    if sk_type == 'Rock' and item_of_user in ['Stone Plate', 'Hard Stone', 'Rock Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Electric' and item_of_user in ['Zap Plate', 'Magnet']:
-        other_buff *= 1.2
-    if sk_type == 'Poison' and item_of_user in ['Toxic Plate', 'Poison Barb']:
-        other_buff *= 1.2
-    if sk_type == 'Fairy' and item_of_user == 'Pixie Plate':
-        other_buff *= 1.2
-    if sk_type == 'Dragon' and item_of_user in ['Draco Plate', 'Dragon Fang']:
-        other_buff *= 1.2
-    if sk_type == 'Normal' and item_of_user == 'Silk Scarf':
-        other_buff *= 1.2
+    if item_of_user:
+        hit = hooks.ask(ITEMS, 'offensive_damage_item', item_of_user, other_buff, user, sk_type, ctg, type_buff)
+        if hit is not None:
+            other_buff, spent = hit
+            if spent:
+                spends.append((user, item_of_user))
 
     # the target's berry
-    if item_of_target in attr_berry and sk_type == attr_berry[item_of_target] and type_buff > 1:
-        spends.append((target, item_of_target))
-        item_of_target = None
-        other_buff *= 0.5
-    if item_of_target == 'Chilan Berry' and sk_type == 'Normal':
-        spends.append((target, item_of_target))
-        item_of_target = None
-        other_buff *= 0.5
+    if item_of_target:
+        hit = hooks.ask(ITEMS, 'defensive_damage_item', item_of_target, other_buff, sk_type, type_buff)
+        if hit is not None:
+            other_buff, spent = hit
+            if spent:
+                spends.append((target, item_of_target))
 
     # the field: asked of the rule layer in the order the rules were written in -- the terrain, the weather, the
     # pseudo-weathers; whether the user and the target are on the ground is worked out only when a terrain asks
@@ -604,10 +546,10 @@ def accuracy(user, target, move, env, last):
     for told in hooks.ask_field('accuracy', env, ('weather',), move_name=move['name']):
         acc = told
 
-    if user.item == 'Wide Lens':
-        acc_buff *= 1.1
-    if user.item == 'Zoom Lens' and last:
-        acc_buff *= 1.2
+    if user.item:
+        buff = hooks.ask(ITEMS, 'accuracy', user.item, acc_buff, last)
+        if buff is not None:
+            acc_buff = buff
     if user.ability:
         buff = hooks.ask(ABILITIES, 'accuracy', user.ability, acc_buff, move)
         if buff is not None:

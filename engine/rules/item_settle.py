@@ -2,10 +2,7 @@
 
 from engine.events import emit
 from engine.hooks import item
-
-# Kept as a module-level string object so ``pkm.item is AIR_BALLOON`` reproduces the
-# existing ``is 'Air Balloon'`` identity check verbatim (pending issue 175).
-AIR_BALLOON = 'Air Balloon'
+from engine.rules.items import AIR_BALLOON
 
 
 @item('after_status', 'lumberry')

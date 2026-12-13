@@ -8,6 +8,28 @@
 
 ## 2026-12-13
 
+### #119 — Stage 5, batch 5e (2/2): register query-side item rules (closes 5e)
+
+**架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第二个也是最后一个 PR（叠在 PR #118 `refactor/stage5e-items` 上）：5e 收尾。** 查询侧读道具的全部 76 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/item_query.py`，`engine/queries.py`、`engine/legality.py` 与 `lib/functions.py` 不再散落按道具名分支。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/item_query.py`（纯查询模块，不进 `TheLayerIsInnocuous.SETTLE`，严禁 `emit` / 抽随机数 / 写状态）：登记 **76 处**查询侧道具处理函数，覆盖 `may_switch_or_act`（Choice Band / Specs / Scarf）、`bypass_trap`（Shed Shell）、`grounded`（Air Balloon，与 `item_settle.py` 共用 `engine/rules/items.py` 的 `AIR_BALLOON` 保留第 175 条）、`stats`（Choice Band / Specs / Scarf / Assault Vest / Eviolite）、`critical_stage`（Scope Lens / Razor Claw）、`offensive_damage_item`（45 个：Muscle Band、Wise Glasses、Expert Belt、Life Orb、Normal Gem、Metronome 及 18 系共 39 种属性强化石板/道具）、`defensive_damage_item`（17 种 `ATTR_BERRIES`，保留 `Coba Berry -> Fighting` 与 `Chilan Berry` 减半普通系）、`accuracy`（Wide Lens / Zoom Lens）。
+  - `engine/queries.py`、`engine/legality.py`、`lib/functions.py`：全程经 `hooks.ask(ITEMS, ...)` 位置参数分发，零注册表旁路，不放宽 `test_engine_queries.py` 守卫；`stat_values` 合并为单个 `values` 列表依次经特性、天气、Unburden、道具、麻痹与 Wonder Room（省去每调用一次的列表重建与两次 7 元解包）；`damage` 用两次 O(1) 钩子查找取代 25 处攻击道具顺序分支与 2 处减伤果分支；移除 `engine/queries.py` 未使用的 `attr_berry` 导入与 `engine/legality.py` 的 `CHOICE_ITEMS`。
+  - 守卫与测试：新增 `tests/test_rules_query_items.py` + 旧代码 `110c290` 录制的 `tests/query_items.json.gz`（87 场面 + Air Balloon 接地恒等契约）；同步更新 `tests/test_engine_queries.py`、`tests/test_engine_legal.py`、`tests/test_rules_registry.py`、`tests/test_views.py`（将 `item_query.py` 纳入 `Seen` 槽位检查）。
+- **清单与覆盖报告。** 清单从 #118 的 661 处（规则代码 424）降至 **606 处（规则代码 369、策略 AI 152、界面 85）**；规则代码道具位置从 92 处降至 **55 处**（`engine/queries.py` 40 → 5 仅剩 `item_in_force` `'Berry'` 与 `Knock Off` 4 处、`engine/legality.py` 3 → 0、`lib/functions.py` 1 → 0；其余均为 8 张声明表、投影映射、形态/建队判定、5g 招式相关与场地/特性交叉引用）。覆盖报告 736 处（734 处监视，含 **388 个登记处理函数**：特性 211、道具 106 / 99 个道具 / 25 个钩子点、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 87 组旧代码录制场面覆盖全部 76 处查询道具登记；变异检查逐一撤掉 `ITEM_HOOKS` 全部 76 个查询道具处理函数并恢复字典次序，**76/76 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #118（`110c290` 对 `665ede6`）：中位数 0.7075 → 0.7140 秒，**+0.9%**（95% 区间 −1.3% 到 +2.1%；均值 +0.3%，几乎零开销）。
+  - 相对 5a 基线（`52cf2af` 对 `665ede6`）：累计中位数 0.7120 → 0.7270 秒，**+2.1%**（95% 区间 +0.7% 到 +4.7%；均值 +4.0%），5b–5e 全部 388 个处理函数落地后仍稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5e 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `665ede6` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30038` 开着）：`Ran 1928 tests in 836.412s`，`OK`——通过 1928、失败 0、错误 0、跳过 0（#118 为 1926，多的 2 条是本 PR 的 `tests/test_rules_query_items.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（701 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等守卫后实跑 45 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 148/148、变异 76/76 与全量 L3 门禁一次通过）。
+
 ### #118 — Stage 5, batch 5e (1/2): item declaration tables and settle-side item rules
 
 **架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第一个 PR（叠在 PR #115 `refactor/stage5d-query-abilities-pr` 上）：把八张道具分类表迁入规则层声明模块 `engine/rules/items.py`，并把 `engine/mon.py` 与 `main/utils.py` 里全部 30 处结算侧道具规则迁入 `engine/rules/item_settle.py`。** 对局的过程和结果不变（L3，差异白名单为空）。

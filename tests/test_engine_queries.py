@@ -1030,8 +1030,8 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
     def test_the_rules_that_act_hold_no_rule_of_their_own(self):
         """In ``main/utils.py`` and ``main/pokemon.py`` none of the abilities and items the queries read is
         compared any more; and the four rules ask the queries.  The abilities that answer to the weather are
-        compared by the handlers of the field since batch 5b of stage 5, and query-side abilities are registered
-        on ``hooks.ABILITY_HOOKS`` since batch 5d-7."""
+        compared by the handlers of the field since batch 5b of stage 5, query-side abilities are registered
+        on ``hooks.ABILITY_HOOKS`` since batch 5d-7, and query-side items on ``hooks.ITEM_HOOKS`` since batch 5e-2."""
         items = ('Assault Vest', 'Eviolite', 'Wide Lens', 'Zoom Lens', 'Scope Lens', 'Razor Claw',
                  'Muscle Band', 'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Chilan Berry')
         abilities = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw',
@@ -1040,8 +1040,8 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                      'Heatproof', 'Multiscale', 'Water Absorb', 'Volt Absorb', 'Sap Sipper', 'Bulletproof',
                      'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator', 'Defeatist', 'Heavy Metal',
                      'Light Metal', 'Klutz')
-        literals = {node.value for node in ast.walk(self._tree('engine/queries.py'))
-                    if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        registered_items = {name for point in queries.hooks.QUERY_POINTS
+                            for name in queries.hooks.ITEM_HOOKS[point]}
         registered = {name for point in queries.hooks.QUERY_POINTS
                       for name in queries.hooks.ABILITY_HOOKS[point]}
         with_the_weather = ('Slush Rush', 'Snow Clock', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
@@ -1051,7 +1051,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         for name in with_the_weather:
             self.assertIn(name, handlers, 'not compared by a handler of the field: %s' % name)
         for name in items:
-            self.assertIn(name, literals, name)
+            self.assertIn(name, registered_items, name)
         for name in abilities:
             self.assertIn(name, registered, name)
         for name in items + abilities + with_the_weather:
