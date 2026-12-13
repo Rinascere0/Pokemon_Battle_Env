@@ -380,7 +380,7 @@ MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item',
              'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
              'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'encore_move',
              'choice_move', 'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
-             'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
+             'can_gen_action', 'can_gen_move', 'truant_loaf', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
              'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
 MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future', 'stat_lv')

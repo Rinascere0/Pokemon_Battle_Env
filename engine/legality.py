@@ -69,7 +69,7 @@ def move_limits(pkm):
             why = TAUNTED
         elif STATUS_LIMITS['torment'](pkm, move):
             why = TORMENTED
-        elif pkm.pp[move_id] == 0:
+        elif pkm.pp[move_id] <= 0:
             why = NO_PP
         else:
             why = None
@@ -89,14 +89,11 @@ def can_choose(pkm):
 
 def switch_limit(pkm, env, target):
     """Why the Pokemon may not be switched out by its own side at its next turn (``None``: it may).  The
-    Pokemon across the field, ``target``, holds it with its ability, or it is trapped by a move -- unless it
-    holds a Shed Shell; and a move it has to finish (locked into one, or recharging) keeps it whatever it
-    holds.  The abilities are asked as the rule always asked them, which is not as the game has them (pending
-    issue 51: Magnet Pull is asked of ``target``'s own types, and Shadow Tag holds nobody -- its condition never
-    could be true, so it is not written here; pending issue 110: Arena Trap is asked of whether ``target``
-    stands on the ground, not ``pkm``)."""
+    Pokemon across the field, ``target``, holds ``pkm`` with its trapping ability (Shadow Tag, Magnet Pull,
+    Arena Trap), or ``pkm`` is trapped by a move -- unless ``pkm`` holds a Shed Shell; and a move it has to
+    finish (locked into one, or recharging) keeps it whatever it holds."""
     if not (pkm.item and ask(ITEM_HOOKS, 'bypass_trap', pkm.item)):
-        trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, target, env, imm_ground)
+        trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, pkm, env, imm_ground)
         if trapped is not None:
             return trapped
         if STATUS_LIMITS['partiallytrapped'](pkm):

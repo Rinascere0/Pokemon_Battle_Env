@@ -175,6 +175,8 @@ class Pokemon:
         self.can_gen_action = True
         # True if player can gen action next turn
         self.can_gen_move = True
+        # True when a Truant Pokemon will loaf on its next move attempt
+        self.truant_loaf = False
         # True if pkm can switch
         self.can_switch = True
 
@@ -218,7 +220,7 @@ class Pokemon:
     def loss_pp(self, move, pp):
         for i, m in enumerate(self.moves):
             if m == move['name']:
-                self.pp[i] -= pp
+                self.pp[i] = max(0, self.pp[i] - pp)
 
     def add_cond(self, cond):
         if cond is not None:

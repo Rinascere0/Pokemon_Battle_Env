@@ -118,6 +118,7 @@ HOOK_POINTS = (
     ('turned_away_status', 'query', 'engine/queries.py turned_away: move-specific status immunity'),
     ('absorb_move', 'query', 'engine/queries.py turned_away: type absorption before groundedness'),
     ('block_by_move_flag', 'query', 'engine/queries.py turned_away: immunity based on a move flag'),
+    ('block_ohko', 'query', 'engine/queries.py turned_away: ability blocks OHKO moves (Sturdy)'),
     ('bypass_type_immunity', 'query', 'engine/queries.py turned_away: bypass a type immunity'),
     ('block_by_effectiveness', 'query', 'engine/queries.py turned_away: immunity based on effectiveness'),
     ('accuracy_target', 'query', 'engine/queries.py accuracy: defender multiplier'),

@@ -246,6 +246,9 @@ class Utils:
             if overridden is not None:
                 move = overridden
 
+        if hooks.ask(hooks.ABILITY_HOOKS, 'before_move', user.ability, self.log, user, players):
+            return self._clear_destiny_bond(user)
+
         if user.vstatus['flinch'] and not hooks.ask(
                 hooks.ABILITY_HOOKS, 'prevent_flinch', user.ability, self.log, user, players):
             hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
@@ -482,9 +485,13 @@ class Utils:
             count = attack_effects.apply_hit_count(move, user, env.rng.choices)
 
             total_damage = 0
+            sheer_force_active = bool(
+                hooks.ask(hooks.ABILITY_HOOKS, 'remove_secondary_effects', user.ability)
+                and (move.get('secondary') or move.get('secondaries')))
             for _ in range(count):
                 dmg = self.calc_dmg(user, target, move, env, players, last)
-                dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr='NoAttr', user=user, category=ctg)
+                dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr=move['type'], user=user, category=ctg,
+                             suppress_exit=sheer_force_active)
                 # if attack didn't effect target body, dmg=-1
                 # Q: Why not 0?
                 # A: Endure/Disguise etc. deals 0 dmg, but effect still work
@@ -494,7 +501,7 @@ class Utils:
                         attack_effects.apply_contact(
                             self.log, user, target, env, players,
                             damage=damage, boost=boost, add_vstate=add_vstate, add_status=add_status,
-                            toss=env.rng.uniform)
+                            toss=env.rng.uniform, lose_item=lose_item)
 
                     hooks.ask(hooks.MOVE_POINT_HOOKS, 'on_hit', move['name'],
                               self.log, user, target, env, players, add_vstate, cure_status, lose_item)
@@ -559,7 +566,7 @@ class Utils:
         # Unaware only concerns the exchange with the foe. Self-damage uses the user's boosts.
         user.calc_stat(env, target)
         dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, players=players, last=False)
-        damage(self.log, user, env, players, dmg)
+        damage(self.log, user, env, players, dmg, suppress_exit=True)
 
     def check_useful(self, env, players, user, target, move, last):
         """Whether ``move`` of ``user`` reaches ``target`` on this hit: ``Hit`` (the hit goes on), ``Miss``,

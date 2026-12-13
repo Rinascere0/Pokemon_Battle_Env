@@ -35,7 +35,7 @@ def apply_confusion(row, draw, **_):
 
 @volatile('before_volatile', 'attract')
 def apply_attract(pkm, user, row, **_):
-    if user and pkm.gender in ('M', 'F') and user.gender in ('M', 'F') and pkm.gender != user.gender:
+    if user and user.alive and pkm.gender in ('M', 'F') and user.gender in ('M', 'F') and pkm.gender != user.gender:
         pkm.attract_user = user
         return row.turns, ''
     return False

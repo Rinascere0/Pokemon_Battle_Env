@@ -1,7 +1,6 @@
 """Ability rules that only read battle state and return values for the engine."""
 
 from engine.hooks import ability
-from lib.const import Weather
 
 
 @ability('block_held_item', 'klutz')
@@ -11,6 +10,7 @@ from lib.const import Weather
 @ability('grounded', 'levitate')
 @ability('poison_immunity', 'immunity')
 @ability('always_hits', 'noguard')
+@ability('block_ohko', 'sturdy')
 @ability('ignore_burn_damage_penalty', 'guts')
 def applies():
     return True
@@ -18,17 +18,22 @@ def applies():
 
 @ability('can_choose', 'truant')
 def loafs(pkm):
-    return bool(pkm.next_move)
+    return bool(pkm.truant_loaf)
+
+
+@ability('trap_opponent', 'shadowtag')
+def shadow_tag(pkm, env, off_ground):
+    return 'Shadow Tag' if 'Ghost' not in pkm.attr and pkm.ability != 'Shadow Tag' else None
 
 
 @ability('trap_opponent', 'magnetpull')
-def magnet_pull(target, env, off_ground):
-    return 'Magnet Pull' if 'Steel' in target.attr else None
+def magnet_pull(pkm, env, off_ground):
+    return 'Magnet Pull' if 'Steel' in pkm.attr and 'Ghost' not in pkm.attr else None
 
 
 @ability('trap_opponent', 'arenatrap')
-def arena_trap(target, env, off_ground):
-    return 'Arena Trap' if not off_ground(target, env) else None
+def arena_trap(pkm, env, off_ground):
+    return 'Arena Trap' if not off_ground(pkm, env) and 'Ghost' not in pkm.attr else None
 
 
 @ability('stats', 'defeatist')
@@ -42,6 +47,11 @@ def defeatist(pkm, values):
 @ability('stats', 'purepower')
 def double_attack(pkm, values):
     values[0] *= 2
+
+
+@ability('stats', 'hustle')
+def hustle_attack(pkm, values):
+    values[0] *= 1.5
 
 
 def _boost_stat_if_status(index):
@@ -155,7 +165,7 @@ def neuroforce(buff, user, target, move, env, move_type, flags, effectiveness, p
 
 @ability('offensive_damage_late', 'reckless')
 def reckless(buff, user, target, move, env, move_type, flags, effectiveness, power):
-    return buff * 1.2 if 'recoil' in flags else buff
+    return buff * 1.2 if ('recoil' in move or move.get('hasCrashDamage')) else buff
 
 
 @ability('offensive_damage_late', 'rivalry')
@@ -167,8 +177,7 @@ def rivalry(buff, user, target, move, env, move_type, flags, effectiveness, powe
 
 @ability('offensive_damage_late', 'sandforce')
 def sand_force(buff, user, target, move, env, move_type, flags, effectiveness, power):
-    # Keep the current comparison to the weather constant (pending issue 54).
-    return buff * 1.3 if env.weather == Weather.Sandstorm and move_type in ('Rock', 'Steel', 'Ground') else buff
+    return buff * 1.3 if env.weather == 'Sandstorm' and move_type in ('Rock', 'Steel', 'Ground') else buff
 
 
 @ability('offensive_damage_late', 'strongjaw')

@@ -58,9 +58,7 @@ def synchronize(log, pkm, env, players, status, user, add_status):
 
 @ability('before_volatile', 'oblivious')
 def oblivious(log, pkm, players, key):
-    if key in ('attract', 'taunt'):
-        # The ability is announced, but the key is set anyway (pending issue 59).
-        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+    return _block_status(log, pkm, players, key in ('attract', 'taunt'))
 
 
 @ability('before_volatile_duration', 'owntempo')
@@ -120,8 +118,7 @@ def hyper_cutter(stat, source, announce, **given):
 
 @ability('before_stat_drop', 'bigpecks')
 def big_pecks(stat, announce, **given):
-    # Preserve the current Attack check.
-    return _block_drop(stat == 'atk', stat, announce)
+    return _block_drop(stat == 'def', stat, announce)
 
 
 def _block_drop(blocked, stat, announce):

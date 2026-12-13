@@ -140,13 +140,12 @@ WEATHER = _table(
         'engine/rules/field_query.py:the_rain_in_the_stats', 'engine/rules/field_query.py:the_rain_in_the_damage', 'engine/rules/field_query.py:the_rain_in_the_accuracy',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:rain_dish',
         'engine/rules/abilities.py:hydration', 'engine/rules/moves_settle.py:weather_ball')),
-    # read by: the stats (Sand Rush, Sand Veil), Weather Ball, Shore Up, the damage of the end of the turn (the
-    # healing moves heal a quarter in it without naming it).  Not among them: Sand Force's rule in ``sand_force``
-    # (engine/rules/ability_query.py) asks for this weather by a comparison that never holds -- ``Weather.Sandstorm``
-    # is a number --, pending issue 54
+    # read by: the stats (Sand Rush, Sand Veil), Sand Force (damage and weather immunity), Weather Ball, Shore Up,
+    # the damage of the end of the turn (the healing moves heal a quarter in it without naming it)
     FieldState('Sandstorm', 'Sandstorm', turns=5, longer={'Smooth Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
-        'engine/rules/abilities.py:overcoat',
+        'engine/rules/abilities.py:overcoat', 'engine/rules/abilities.py:sand_force_immunity',
+        'engine/rules/ability_query.py:sand_force',
         'engine/rules/moves_status.py:shore_up', 'engine/rules/moves_settle.py:weather_ball')),
     # read by: the stats (Slush Rush, Snow Cloak), Blizzard, Weather Ball, the end of the turn
     # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)

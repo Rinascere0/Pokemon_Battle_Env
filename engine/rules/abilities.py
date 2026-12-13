@@ -67,6 +67,11 @@ def overcoat(log, pkm, env, players, **given):
     return env.weather in ('hail', 'Sandstorm')
 
 
+@ability('weather_at_end_of_turn', 'sandforce')
+def sand_force_immunity(log, pkm, env, players, **given):
+    return env.weather == 'Sandstorm'
+
+
 @ability('boost_at_end_of_turn', 'speedboost')
 def speed_boost(log, pkm, env, players, boost, **given):
     # issue 174 fixed: no src (it passed this ability's name, and a substitute then "blocked"
@@ -178,7 +183,7 @@ def break_illusion(log, pkm, env, players, user=None, **given):
 
 @ability('after_damage', 'colorchange')
 def color_change(log, pkm, env, players, user, attr, change_type, **given):
-    if user:
+    if user and attr and attr != 'NoAttr' and attr not in pkm.attr:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         change_type(log, pkm, env, players, attr)
 
@@ -191,9 +196,18 @@ def weak_armor(log, pkm, env, players, category, boost, **given):
         boost(log, pkm, env, players, 'spe', 2)
 
 
+@ability('before_faint', 'sturdy')
+def sturdy(log, pkm, players, user=None):
+    if user and user is not pkm and pkm.HP == pkm.maxHP:
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        emit(log, actor=pkm, event='sturdy', players=players)
+        return True
+    return False
+
+
 @ability('after_recovery_berries', 'emergencyexit')
-def emergency_exit(pkm, env, value):
-    if pkm.HP < pkm.maxHP / 2 <= pkm.HP + value:
+def emergency_exit(pkm, env, value, suppress_exit=False):
+    if not suppress_exit and pkm.HP < pkm.maxHP / 2 <= pkm.HP + value:
         # TurnFlow acts on the marker after the move.
         pkm.to_give_way = True
         env.marks += 1

@@ -88,7 +88,7 @@ class Env:
             self.real_weather = weather
             self.weather_turn = turn
             emit(log, event=weather)
-        if not self.air_lock:
+        if self.air_lock <= 0:
             self.weather = weather
 
         return True
@@ -135,7 +135,7 @@ class Env:
                     emit(log, event='-' + pd)
 
     def set_air_lock(self, flag):
-        self.air_lock += flag
+        self.air_lock = max(0, self.air_lock + flag)
         if self.air_lock > 0:
             self.weather = None
         else:

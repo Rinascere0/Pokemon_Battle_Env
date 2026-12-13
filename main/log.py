@@ -681,6 +681,9 @@ class BattleLog:
             elif event == 'knockoff':
                 log = 'knocked off ' + target + '\'s ' + val + '!'
 
+            elif event == 'steal':
+                log = 'stole ' + target + '\'s ' + val + '!'
+
             elif event == 'trick':
                 log = 'switched its item with ' + target + '!'
 
@@ -771,6 +774,12 @@ class BattleLog:
 
             elif event == '+illusion':
                 log = '\'s illusion disappeard!'
+
+            elif event == '+truant':
+                log = 'is loafing around!'
+
+            elif event == 'sturdy':
+                log = 'endured the hit!'
 
             elif event == '+whiteherb':
                 log = 'prevented the ability decrease!'

@@ -451,6 +451,7 @@ SITUATIONS = (
     _sit('Solid Rock', foe={'current_ability': 'Solid Rock'}),
     _sit('Multiscale', foe={'current_ability': 'Multiscale'}),
     _sit('Shadow Shield', foe={'current_ability': 'Shadow Shield'}),
+    _sit('Sturdy against OHKO', foe={'current_ability': 'Sturdy'}, moves='named'),
     _sit('Multiscale, hurt', foe={'current_ability': 'Multiscale', 'hp': 0.5}),
     _sit('Shell Armor', foe={'current_ability': 'Shell Armor'}),
     _sit('Battle Armor', foe={'current_ability': 'Battle Armor'}),
@@ -1129,6 +1130,8 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Satk *= 0.5
     if pkm.ability in ['Huge Power', 'Pure Power']:
         pkm.Atk *= 2
+    if pkm.ability == 'Hustle':
+        pkm.Atk *= 1.5
     if pkm.ability == 'Guts' and pkm.status:
         pkm.Atk *= 1.5
     if pkm.ability == 'Marvel Scale' and pkm.status:
@@ -1156,7 +1159,7 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
 
     # Item Buff
     if env.pseudo_weather['magicroom'] or pkm.ability == 'Klutz' or pkm.vstatus[
-        'embargo'] or pkm.item and 'Berry' in pkm.item and (
+        'embargo'] or pkm.base_item and 'Berry' in pkm.base_item and (
             pkm.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
         pkm.item = None
     else:
@@ -1371,6 +1374,10 @@ def _was_check_useful(utils, env, players, user, target, move, last):
         return NoEffect
 
     if target.ability == 'Soundproof' and 'sound' in sk_flag:
+        emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
+        return NoEffect
+
+    if 'ohko' in move and target.ability == 'Sturdy':
         emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
         return NoEffect
 
@@ -1659,7 +1666,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if user.ability == 'Neuroforce' and type_buff > 1:
         other_buff *= 1.25
 
-    if user.ability == 'Reckless' and 'recoil' in flag:
+    if user.ability == 'Reckless' and ('recoil' in move or move.get('hasCrashDamage')):
         other_buff *= 1.2
 
     if user.ability == 'Rivalry' and user.gender in ['M', 'F'] and target.gender in ['M', 'F']:
@@ -1668,7 +1675,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         else:
             other_buff *= 0.75
 
-    if user.ability == 'Sand Force' and env.weather == Weather.Sandstorm:
+    if user.ability == 'Sand Force' and env.weather == 'Sandstorm':
         if sk_type in ['Rock', 'Steel', 'Ground']:
             other_buff *= 1.3
 

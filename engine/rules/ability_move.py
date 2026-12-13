@@ -13,6 +13,17 @@ def ignores_opposition():
     return True
 
 
+@ability('before_move', 'truant')
+def truant_before_move(log, user, players):
+    if user.truant_loaf:
+        user.truant_loaf = False
+        emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+        emit(log, actor=user, event='+truant', players=players)
+        return True
+    user.truant_loaf = True
+    return False
+
+
 @ability('prevent_flinch', 'innerfocus')
 def inner_focus(log, user, players):
     emit(log, actor=user, event=user.ability, type=logType.ability, players=players)

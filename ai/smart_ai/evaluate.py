@@ -282,7 +282,7 @@ def _asleep(mon):
 
 def act_prob(mon):
     """Probability the mon manages to act next turn."""
-    if mon.vstatus['mustrecharge']:
+    if mon.vstatus['mustrecharge'] or (mon.ability == 'Truant' and mon.truant_loaf):
         return 0.0
     p = 1.0
     st = mon.status

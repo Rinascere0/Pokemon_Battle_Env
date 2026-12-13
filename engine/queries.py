@@ -54,14 +54,12 @@ def ability_in_force(pkm, moldbreak=False):
 
 def item_in_force(pkm, env, target=None):
     """The item the rules consult for ``pkm``: none under Magic Room, with Klutz or Embargo, and a berry
-    under Unnerve (its own, or its foe ``target``'s).  Whether it holds a berry is read off the item that
-    was in force until now, as the rule always did (pending issue 108: so it is in force every other
-    time the stats are worked out)."""
+    under Unnerve (its own, or its foe ``target``'s)."""
     if (hooks.ask_field('item_in_force', env, ('pseudo',))
             or (pkm.ability and hooks.ask(ABILITIES, 'block_held_item', pkm.ability))
             or pkm.vstatus['embargo']):
         return None
-    if pkm.item and 'Berry' in pkm.item and (
+    if pkm.base_item and 'Berry' in pkm.base_item and (
             (pkm.ability and hooks.ask(ABILITIES, 'block_berry_use', pkm.ability))
             or (target and target.ability and hooks.ask(ABILITIES, 'block_berry_use', target.ability))):
         return None
@@ -441,6 +439,9 @@ def turned_away(user, target, move, env, always_hit=False):
             return TurnedAway('ground')
 
     if target.ability and hooks.ask(ABILITIES, 'block_by_move_flag', target.ability, sk_flag):
+        return TurnedAway('ability', target.ability)
+
+    if 'ohko' in move and target.ability and hooks.ask(ABILITIES, 'block_ohko', target.ability):
         return TurnedAway('ability', target.ability)
 
     if sk_ctg != 'Status':

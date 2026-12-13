@@ -139,7 +139,7 @@ class Told(object):
                 self.sides.pop((actor, ended), None)
         else:
             key = actor
-            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge'):
+            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge', '+truant'):
                 self.acted.add(key)
             if event in HELD:
                 self.items[key] = (True, HELD[event])
@@ -161,7 +161,7 @@ class Told(object):
                 where = target
                 if event in HURTS:
                     self.items[where] = (True, HURTS[event])
-                elif event == 'knockoff':
+                elif event in ('knockoff', 'steal'):
                     self.items[where] = (False, val)
                 elif event == 'trick':
                     self.items[where] = (False, None)      # what it held went to the actor; what it got is told after
