@@ -248,8 +248,9 @@ class Game:
         clips = self.log.beats.director.clips
         if self.mode == OFFLINE:
             for uid, client in enumerate(self.client):
-                msg = {'state': self.get_state(uid), 'log': beats.text_of(beat), 'action_required': None,
-                       'beat': beats.for_seat(beat, uid, clips, self._pivot)}
+                end = self.get_state(uid)                # the state of the beat's end: what its cues say is told against it
+                msg = {'state': end, 'log': beats.text_of(beat), 'action_required': None,
+                       'beat': beats.for_seat(beat, uid, clips, self._pivot, end)}
                 client.recv_msg(msg)
         else:
             for uid in range(2):
@@ -266,7 +267,16 @@ class Game:
         """A seat animates the battle from now on: the events reach it in beats (``main/beats.py``).
         ``clips`` is the catalog of what can be played (``beats.catalog``); ``None`` ends it."""
         self.log.watch(None if clips is None else beats.Director(
-            clips, lambda seat: self._pivot(seat), getattr(self.log, 'latency', 0.2)))    # its pace for lines
+            clips, lambda seat: self._pivot(seat), getattr(self.log, 'latency', 0.2), self.standing))
+
+    def standing(self):
+        """What each seat of a local game is told of the battle as it is now -- ``get_state``, a state a seat, made
+        so that nothing of it changes with the engine (``beats.detached``) -- asked by the director as each event is
+        told: what the window of a seat that animates is set to at the cues of its beat (``main/beats.py``).  None
+        while a seat has no team.  Nothing is asked of it where no seat animates: the director is made by ``watch``."""
+        if self.mode != OFFLINE or not self.client or not all(player.pkms for player in self.players):
+            return None                      # no seat takes beats (a server's game), or a seat has no team yet
+        return tuple(beats.detached(self.get_state(uid)) for uid in range(len(self.client)))
 
     def _pivot(self, seat):
         """Which Pokémon of seat ``seat`` is on the field (its place in the team), -1 before the lead is sent

@@ -35,6 +35,18 @@ MOVE_BUTTONS = 4
 # a move button with nothing to show -- cleared -- and the same where the window leaves the tooltip the button had
 NO_MOVE = {'text': '', 'tip': '', 'colour': None, 'enabled': False, 'info': None}
 NO_MOVE_KEEPING_ITS_TIP = dict(NO_MOVE, tip=None)
+# the move a Pokemon makes when none of its own may be chosen (its key in data/moves.py): it has no PP to count
+STRUGGLE = 'struggle'
+
+
+def struggle_button():
+    """The move button of Struggle: the one move a seat may hand in while none of the moves of the Pokemon on the
+    field may be chosen (the engine takes any slot as Struggle, ``engine/actions.py``).  It is not one of the
+    Pokemon's moves and has no type of its own in the game (the data's is what the engine goes by), so its card
+    carries no type's colour."""
+    info = Moves[STRUGGLE]
+    return {'text': info['name'] + '\n-/-', 'tip': move_to_tip(info), 'colour': None, 'enabled': True,
+            'info': move_info_line(info)}
 
 
 def _rgb_csv(rgb):
@@ -193,7 +205,9 @@ class Presenter:
 
         ``moves[i]['enabled']`` is ``None`` where the message does not say whether the button can be clicked
         (nothing is asked: it stays as it was), and ``moves[i]['tip']`` is ``None`` where the button shows no move
-        and the window leaves the tooltip it had.  ``buttons`` says whether Surrender, Rematch and Replay can be
+        and the window leaves the tooltip it had.  Where a move is asked for and none of the Pokemon's moves may
+        be chosen, the first button is Struggle, the only move the seat may hand in, and the other three are
+        cleared.  ``buttons`` says whether Surrender, Rematch and Replay can be
         clicked; at the end of a battle Replay can be where the client has a replay to show.
         """
         Round = state['round']
@@ -229,6 +243,7 @@ class Presenter:
         asked = bool(action_required)
 
         moves = []
+        choosing = False                    # the Pokemon's own moves are what the seat may choose among
         for i, move in enumerate(pivot['moves']):
             if replay_only:
                 name = move.get('name') or ''
@@ -249,17 +264,26 @@ class Presenter:
             if ended or action_required in [Signal.Switch, Signal.Switch_in_turn] or not foe['alive']:
                 moves.append(dict(NO_MOVE_KEEPING_ITS_TIP))
             else:
+                choosing = True
                 move_info = Moves[move_to_key(move['name'])]
                 attr_key = move_info['type'].lower()
                 moves.append({'text': move['name'] + '\n' + str(move['pp']) + '/' + str(move['maxpp']),
                               'tip': move_to_tip(move_info), 'colour': Color[attr_key],
                               'enabled': move_mask[i] if asked else None, 'info': move_info_line(move_info)})
+        # No move of the Pokemon on the field may be chosen while a move is asked for -- none of them has PP, or
+        # the one it is locked into (by a Choice item, by Encore) cannot be used and the others are locked -- so it
+        # struggles, and that is the one move the seat may hand in (the engine takes any slot as Struggle).  The
+        # window offers it alone (until 2026-12-13 the four buttons were grey and a person could not move at all).
+        struggling = choosing and asked and not any(move_mask)
+        if struggling:
+            moves = [struggle_button()] + [dict(NO_MOVE) for _ in range(MOVE_BUTTONS - 1)]
         moves.extend(dict(NO_MOVE) for _ in range(MOVE_BUTTONS - len(moves)))
 
         # The powers can be used while a move is asked and the one on the field can take it.  (While the turn
         # is being played -- a state comes with every beat and nothing is asked -- they stay grey, as the moves
         # stay disabled; they used to come back enabled between the beats, which nobody saw in a tick box and
-        # is plain in a button that turns blue.)
+        # is plain in a button that turns blue.)  The Pokemon may still Mega Evolve as it struggles; a Z move is
+        # made of one of its own moves, not of Struggle.
         powers_asked = not replay_only and not ended and asked and my['alive']
 
         # The six slots are cards (2026-12-12): beside what they always said -- whether they can be clicked, their
@@ -318,7 +342,8 @@ class Presenter:
             # power can be had (2026-12-12), as it says so before anything is asked.
             'masks': ({'move': move_mask, 'z': z_mask, 'mega': mega_mask} if my['alive']
                       else {'move': [False] * 4, 'z': [False] * 4, 'mega': False}),
-            'powers': {'mega': powers_asked and bool(mega_mask), 'z': powers_asked and any(z_mask), 'stone': stone},
+            'powers': {'mega': powers_asked and bool(mega_mask), 'z': powers_asked and any(z_mask) and not struggling,
+                       'stone': stone},
             'switch': switch,
             'team': [{'picture': pkm['name'].replace(' ', '-').lower() + '.gif', 'faint': not pkm['alive'],
                       'tip': pkm_to_tip(pkm), 'name': pkm['name'], 'hp_line': str(pkm['hp']) + '/' + str(pkm['maxhp'])}

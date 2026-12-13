@@ -36,6 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from data.moves import Moves                                                  # noqa: E402
 from engine import legality                                                   # noqa: E402
 from engine.mon import finish_turn                                            # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                           # noqa: E402
@@ -413,6 +414,28 @@ class WhatTheQueriesSay(unittest.TestCase):
         its = legality.legal(flow.players[1], flow.env, flow.players)
         self.assertEqual((its.moves, its.struggle, its.z),
                          ((legality.Choice(False, legality.NO_PP),) * 4, True, (True, True, True, False)))
+
+    @quiet
+    def test_a_pokemon_locked_by_an_item_into_a_move_it_cannot_use_struggles(self):
+        """A Choice item locks a Pokemon into the move it chose.  With that move out of PP, or Disabled, none of
+        its moves may be chosen: any slot the seat hands in is taken as Struggle, as when none of them has PP,
+        and it may still switch out.  The engine always did so; until 2026-12-13 the window offered the four
+        moves grey and nothing to click for it (``ui/presenter.py``)."""
+        for spec, why in ((dict(ITEM('Choice Scarf'), choice_move='Ice Shard', pp=[10, 0, 10, 10]), legality.NO_PP),
+                          (dict(ITEM('Choice Specs'), choice_move='Ice Shard', disable_move='Ice Shard'), legality.DISABLED)):
+            flow, me, foe = self._in({'user': spec})
+            flow.utils.finish_turn(flow.env, list(flow.players))       # what it keeps is decided at the end of a turn
+            mine = legality.legal(flow.players[0], flow.env, flow.players)
+            self.assertEqual([choice.may for choice in mine.moves], [False] * 4, why)
+            self.assertEqual([choice.why for choice in mine.moves], [legality.BY_AN_ITEM, why] + [legality.BY_AN_ITEM] * 2)
+            self.assertTrue(mine.struggle)
+            self.assertTrue(mine.switch.may)
+            for slot in range(4):                                # the seat's own check takes any slot ...
+                action = {'type': ActionType.Common, 'item': slot}
+                self.assertTrue(flow.players[0].check_valid_action(action), slot)
+                self.assertIs(action['item'], Moves['struggle'], slot)
+            # ... and the training environment's mask has the one move id stand for it
+            self.assertEqual(_mask_of(mine, TURN, flow.players[0])[MOVE:MOVE + 4], [True, False, False, False])
 
     @quiet
     def test_a_pokemon_with_three_moves(self):

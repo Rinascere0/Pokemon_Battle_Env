@@ -267,6 +267,39 @@ class ByHand(unittest.TestCase):
         self.assertEqual(Presenter().feed(_state(), Signal.Switch)['moves'],
                          [{'text': '', 'tip': None, 'colour': None, 'enabled': False, 'info': None}] * 4)
 
+    def test_with_no_move_to_choose_the_one_button_is_struggle(self):
+        """A move is asked for and none of the Pokemon's moves may be chosen -- none has PP, or the one it is locked
+        into by a Choice item has none or is Disabled and the others are locked: the seat may hand in Struggle and
+        nothing else (the engine takes any slot as Struggle, ``engine/actions.py``), so the window offers that and
+        nothing else.  Until 2026-12-13 the four buttons were grey and a person could not move at all."""
+        state = _state()
+        state['my_team']['masks'].update(move=[False] * 4, mega=True, z=[True, False, False, False])
+        view = Presenter().feed(state, Signal.Move)
+        info = Moves['struggle']
+        struggle = {'text': 'Struggle\n-/-', 'tip': ui_format.move_to_tip(info), 'colour': None, 'enabled': True,
+                    'info': 'Normal · Physical'}
+        self.assertEqual(view['moves'][0], struggle)
+        self.assertEqual(presenter.struggle_button(), struggle)
+        self.assertIn('1/4 of its maximum HP', view['moves'][0]['tip'])
+        cleared = {'text': '', 'tip': '', 'colour': None, 'enabled': False, 'info': None}
+        self.assertEqual(view['moves'], [struggle] + [cleared] * 3)
+        # the Pokemon may still Mega Evolve as it struggles; a Z move is made of one of its own moves, not of Struggle
+        self.assertEqual((view['powers']['mega'], view['powers']['z']), (True, False))
+        # the masks are the engine's, as they were, and a switch is still the seat's to make
+        self.assertEqual(view['masks']['move'], [False] * 4)
+        self.assertEqual([s['enabled'] for s in view['switch']], [False, True, True, True, True, True])
+        # one move that may be chosen is enough: the buttons are the Pokemon's moves, and its Z move can be had
+        state = _state()
+        state['my_team']['masks'].update(move=[False, True, False, False], z=[False, True, False, False])
+        view = Presenter().feed(state, Signal.Move)
+        self.assertEqual([(m['text'].split('\n')[0], m['enabled']) for m in view['moves']],
+                         [('Earthquake', False), ('Stone Edge', True), ('U-turn', False), ('Stealth Rock', False)])
+        self.assertEqual((view['powers']['mega'], view['powers']['z']), (False, True))
+        # while nothing is asked the buttons are the moves, as they were
+        state = _state()
+        state['my_team']['masks']['move'] = [False] * 4
+        self.assertEqual([m['enabled'] for m in Presenter().feed(state, None)['moves']], [None] * 4)
+
     def test_a_window_that_was_never_asked_has_nothing_to_click(self):
         """``False`` is what a window starts with and ``None`` what it has after an answer: both say that nothing is
         asked.  A window that comes to a battle in its middle (a client that was restarted, a page that was reloaded

@@ -2886,10 +2886,11 @@ class AnimationChannelTests(unittest.TestCase):
         self.assertIs(game.log.beats.director.clips, catalog)
         clips, steps = set(), set()
         for message in beats:                           # what a beat is sent as (main/beats.py for_seat)
-            self.assertEqual(sorted(message), ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
+            self.assertEqual(sorted(k for k in message if k != 'fields'),
+                             ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
             self.assertIsNone(message['action_required'])     # a beat asks for nothing
             beat = message['beat']
-            self.assertEqual((beat['v'], beat['kind']), (1, beat['kind']))
+            self.assertIn(beat['v'], (1, 2))
             self.assertIn(beat['kind'], ('move', 'sendout', 'text'))
             self.assertEqual(message['log'], '\n'.join(self._told(beat)))
             # what the window is set to along the beat (``PageView``: batch 4h of the refactor): one entry for each

@@ -8,6 +8,20 @@
 
 ## 2026-12-13
 
+### #125 — Live per-cue battle UI updates, Poké Ball sendout/withdraw animation, and Struggle button
+
+- **形态 / 血量 / 濒死即时刷新（双端同步）：**
+  - **修复前：** 一拍只下发拍末状态，Mega 进化立绘、回合内多次伤血/回血与中途濒死收回都会拖到拍末或延迟刷新。
+  - **修复后：** `main/beats.py`（`Director`）与 `main/game.py`（`Game.standing`）在每个事件记录脱离引擎引用的瞬时状态并以 v2 差异补丁（`beat['cues']`）下发；`ui/fx_plan.py`、`ui/fx_player.py`、`main/web_server.py` 与 `web/fx.js` / `web/net.js` / `web/battle.js` 在每个 cue 即时刷新界面与场地天气/地形（兼容旧版 v1 节拍）。
+  - **回归测试：** `tests/test_beats.py`（`StandingPerCue`）、`tests/test_ui_fx.py`（`test_the_states_a_window_is_set_to_along_a_beat_are_cue_states`）。
+- **精灵球放出与收回简单动画（双端同步）：**
+  - 新增 `ui/fx_plan.py:ball` 与 `web/fx.js:ball`，在 `fx:sendout`（抛球弧线旋转 + 白光爆发）与 `fx:withdraw`（红色收回光束 + 球体飞回）期间分别由 `ui/fx_stage.py:draw_ball` 与 `web/fx.js:drawBall` 绘制（减弱动效 `calm` 模式下关闭）。
+  - **回归测试：** `tests/test_ui_fx_plan.py`（`test_the_pokeball_on_sendout_and_withdraw_matches_the_page`，Python/JS 逐项对账）。
+- **无合法招式时仅显示 Struggle（双端同步）：**
+  - **修复前：** 专爱道具锁招后出现 PP 耗尽或被 Disable 等无合法招式场景时，界面未切为仅显示 Struggle。
+  - **修复后：** `ui/presenter.py` 在需要选招且 `move_mask` 全为 0 时仅显示 1 个可用的 `Struggle` 按钮并禁用 Z 招式开关（桌面与网页共用）。
+  - **回归测试：** `tests/test_ui_presenter.py`（`test_with_no_move_to_choose_the_one_button_is_struggle`）、`tests/test_engine_legal.py`（`test_a_pokemon_locked_by_an_item_into_a_move_it_cannot_use_struggles`）。
+
 ### #124 — Fix Pain Split HP average to round down for both sides
 
 - **修复前（待修清单原 #39）：** `engine/rules/moves_status.py` 的 `pain_split` 用浮点除法 `(user.HP + target.HP) / 2` 计算平均体力，双方体力之和为奇数时产生小数体力值。

@@ -195,6 +195,43 @@
     return out;
   }
 
+  // Poké Ball animation state for ``fx:sendout`` and ``fx:withdraw`` steps (null otherwise or when ``calm``).
+  function ball(run, side, t, calm, w, h) {
+    if (calm || !run || run.user !== side.name) return null;
+    var own = run.own, tx, ty, fromLeft, edgeX, p, q, x, y, bx, by;
+    if (own !== 'fx:sendout' && own !== 'fx:withdraw') return null;
+    tx = side.place[0];
+    ty = side.place[1];
+    fromLeft = side.name === 'my';
+    edgeX = fromLeft ? -16 : w + 16;
+    if (own === 'fx:sendout') {
+      p = clamp01(t / OWN['fx:sendout']);
+      if (p >= 0.8) return null;
+      if (p < 0.35) {
+        q = p / 0.35;
+        x = edgeX + (tx - edgeX) * q;
+        y = (ty - 40) + 40 * q - 4 * 52 * q * (1 - q);
+        return {x: x, y: y, r: 12, angle: q * 540 * (fromLeft ? 1 : -1), alpha: 1, burst: null, beam: null};
+      }
+      q = (p - 0.35) / 0.45;
+      return {x: tx, y: ty, r: 12 * (1 + 0.3 * q), angle: 0, alpha: Math.max(0, 1 - q * 1.4),
+              burst: {r: 10 + 44 * easeOut(q), alpha: (1 - q) * 0.85}, beam: null};
+    }
+    p = clamp01(t / OWN['fx:withdraw']);
+    bx = fromLeft ? tx - 68 : tx + 68;
+    by = ty - 36;
+    if (p < 0.6) {
+      q = p / 0.6;
+      return {x: bx, y: by, r: 12, angle: 0, alpha: Math.min(1, q * 3), burst: null,
+              beam: {x0: bx, y0: by, x1: tx, y1: ty, alpha: (1 - 0.3 * q) * 0.75}};
+    }
+    q = (p - 0.6) / 0.4;
+    x = bx + (edgeX - bx) * q;
+    y = by - 12 * q;
+    return {x: x, y: y, r: 12, angle: q * 240 * (fromLeft ? -1 : 1), alpha: Math.max(0, 1 - q),
+            burst: null, beam: null};
+  }
+
   // the lines of a beat in the order they were told (what the log shows without animations)
   function lines(beat) {
     var out = [];
@@ -1211,7 +1248,72 @@
       r = clamp01((run.t / 1000 - HIT_AT) / (OWN['fx:hit'] - 0.05 - HIT_AT));
       push(items, 80, function (ctx) { burst(ctx, cx, cy, r, rgb); });
     }
+    if (run && run.own) {
+      var pokeball = ball(run, side, run.t / 1000, this.calm, this.w, this.h);
+      if (pokeball) push(items, 80, function (ctx) { drawBall(ctx, pokeball); });
+    }
   };
+
+  function drawBall(ctx, b) {
+    ctx.save();
+    if (b.beam) {
+      ctx.globalAlpha = b.beam.alpha;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgb(255,80,100)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(b.beam.x0, b.beam.y0);
+      ctx.lineTo(b.beam.x1, b.beam.y1);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgb(255,220,225)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.beam.x0, b.beam.y0);
+      ctx.lineTo(b.beam.x1, b.beam.y1);
+      ctx.stroke();
+    }
+    if (b.burst) {
+      ctx.globalAlpha = b.burst.alpha;
+      ctx.strokeStyle = 'rgb(255,255,255)';
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.burst.r, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (b.alpha > 0) {
+      var r = b.r;
+      ctx.globalAlpha = b.alpha;
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle * Math.PI / 180);
+      ctx.fillStyle = 'rgb(225,45,50)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, Math.PI, 2 * Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgb(248,248,248)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgb(34,34,34)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, 2 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r, 0);
+      ctx.lineTo(r, 0);
+      ctx.stroke();
+      ctx.fillStyle = 'rgb(248,248,248)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   function burst(ctx, x, y, q, rgb) {
     var a = 1 - q, radius = 12 + 74 * easeOut(q), i, ang, len;
@@ -1501,9 +1603,9 @@
   };
 
   // A message of the battle (ClientUI.add_log).  True when it is a beat to animate: the window shows
-  // nothing of it itself -- the player shows its lines, sets the window as its HP changes (to the view
-  // models the server sends with the beat for the points it changes at: ``cues``), and tells the server
-  // when it is done.  A message that is not a beat ends the beat being played first.
+  // nothing of it itself -- the player shows its lines, sets the window to what the battle was at each cue of
+  // the beat (to the view models the server sends with it: ``cues``), and tells the server when it is done.  A
+  // message that is not a beat ends the beat being played first.
   Player.prototype.takes = function (msg) {
     var self = this;
     if (!this.on || !msg || !msg.beat) {
@@ -1512,7 +1614,7 @@
       return false;
     }
     this._take(msg.beat, msg.state, function () { self.ui.client.presented(); }, false,
-               msg.view, msg.prompts, msg.cues);
+               msg.view, msg.prompts, msg.cues, msg.fields);
     return true;
   };
 
@@ -1525,7 +1627,8 @@
       this._field(snap.state);
       return false;
     }
-    this._take(snap.beat, snap.state, done, true, shown.views[at], shown.prompts[at], shown.cues[at]);
+    this._take(snap.beat, snap.state, done, true, shown.views[at], shown.prompts[at], shown.cues[at],
+               shown.fields ? shown.fields[at] : null);
     return true;
   };
 
@@ -1542,20 +1645,24 @@
     for (i = 0; i < playing.timers.length; i++) root.clearTimeout(playing.timers[i]);
     for (i = 0; i < playing.rest.length; i++) playing.rest[i].fn(true);
     if (this.stage) this.stage.stop();
-    if (playing.view) this._window(playing, playing.view, playing.state);
+    if (playing.view) this._window(playing, playing.view, null);
     else this._field(playing.state);                // a state the server could not work a view model out of
     if (playing.replay && !stay) playing.done();
   };
 
   // ``beat`` is played; the window is set along it and at its end to ``view`` (``ClientUI.apply``), with the
-  // wording of the prompt ``prompts``, and where a cue tells of HP or sends a Pokémon out to ``cues`` -- the
-  // view models of those points of the beat, one entry for each cue of the plan (``PBE.fx.plan``), null where
-  // the cue sets no window.
-  Player.prototype._take = function (beat, state, done, replay, view, prompts, cues) {
+  // wording of the prompt ``prompts``, and at each cue to ``cues`` -- the view models of the battle as it was
+  // there, one entry for each cue of the plan (``PBE.fx.plan``), worked out by the server (ui/fx_plan.py
+  // cue_states); null where the cue leaves the window as it is (a beat recorded before 2026-12-13 says nothing
+  // of the battle at its cues, and is set where it tells of HP only; a cue that comes to what the cue before
+  // did).  ``fields``: a cue's entry is the weather and the terrain there, where they are another than at the
+  // beat's end; the stage is told of it as the window is set.
+  Player.prototype._take = function (beat, state, done, replay, view, prompts, cues, fields) {
     var self = this, token = {};
     this.interrupt(true);
     this.token = token;
-    var playing = this.playing = {timers: [], rest: [], state: state, view: view, prompts: prompts, cues: cues || null};
+    var playing = this.playing = {timers: [], rest: [], state: state, view: view, prompts: prompts, cues: cues || null,
+                                  fields: fields || null};
     if (replay) {
       playing.replay = true;
       playing.done = done;         // what shows the next snapshot of the replay (ClientUI._replay_step)
@@ -1571,10 +1678,12 @@
   };
 
   // The window is set to the state of the beat as it is at a point of it (ClientUI.apply; the view model is
-  // the server's, worked out for that point) and the stage is told the weather as it is then.
-  Player.prototype._window = function (playing, view, state) {
+  // the server's, worked out for that point) and the stage is told the weather as it is then (``field``:
+  // [weather, terrain] as the engine names them, where that is another than at the beat's end; null: as at
+  // the end).
+  Player.prototype._window = function (playing, view, field) {
     this.ui.apply(view, playing.prompts);
-    this._field(state);
+    this._field(field ? {env: {weather: {name: field[0]}, terrain: {name: field[1]}}} : playing.state);
   };
 
   Player.prototype._say = function (texts) {
@@ -1608,11 +1717,10 @@
     });
   };
 
-  // One cue (``at``: its place in the plan's cues): its lines go into the log; where it tells of HP (or sends a
-  // Pokémon out, at the start of its step) the window is set to the state of the field as it is then -- with the
-  // view model the server worked out for that point of the beat, which comes with it at the same place
-  // (main/web_server.py PageView; which cues set the window is the rule this place kept until batch 4h of the
-  // refactor, now ui/fx_plan.py cue_states for the server); a step starts.
+  // One cue (``at``: its place in the plan's cues): its lines go into the log, the window is set to the state of
+  // the battle as it was there -- with the view model the server worked out for that cue, which comes with the
+  // beat at the same place (main/web_server.py PageView; ui/fx_plan.py cue_states says what the battle was
+  // there) where the cue has one -- and a step starts.  The desktop's player (ui/fx_player.py) does the same.
   Player.prototype._cue = function (playing, beat, cue, at, state, skip) {
     var part = beat.parts[cue.part], texts = [];
     cue.items.forEach(function (item) {
@@ -1621,15 +1729,9 @@
     this._say(texts);
     if (skip) return;
     var view = playing.cues ? playing.cues[at] : null;
-    if (cue.phase === 'start') {
-      if (part.kind === 'sendout') {                           // the one that came out
-        if (view) this._window(playing, view, state);
-        this._step(playing, part);
-        return;
-      }
-      this._step(playing, part);
-    }
-    if (view) this._window(playing, view, state);
+    var field = playing.fields ? playing.fields[at] : null;
+    if (view) this._window(playing, view, field);
+    if (cue.phase === 'start') this._step(playing, part);       // a sendout too: the one that came out is set first
     if (cue.phase === 'hit' && part.kind === 'move') this._struck(cue, part);
   };
 
@@ -1693,7 +1795,7 @@
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, plateTops: plateTops, inkTop: inkTop,
     sampling: sampling, mapper: mapper,
-    layer: layer, blow: blow, powerOf: powerOf, pose: pose, goesAway: goesAway, actors: actors,
+    layer: layer, blow: blow, powerOf: powerOf, pose: pose, ball: ball, goesAway: goesAway, actors: actors,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
   };
 })(typeof window !== 'undefined' ? window : globalThis);
