@@ -91,6 +91,7 @@ GROUPS = {
             'tests.test_rules_fixes_41',
             'tests.test_rules_fixes_r0',
             'tests.test_rules_fixes_r1',
+            'tests.test_rules_fixes_r2',
             'tests.test_rules_hit_abilities',
             'tests.test_rules_item_tables',
             'tests.test_rules_move_tables',
