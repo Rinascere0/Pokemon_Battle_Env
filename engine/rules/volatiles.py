@@ -149,7 +149,8 @@ VOLATILES = _table(
              read_by=(QUERIES + 'damage', CHECK_USEFUL)),
     Volatile('cantescape', (), kept_off_by_substitute=True),                               # announced only
     Volatile('disable', ('Disable',), BY_ROUND, 5, counted=True, taken_off_by_herb=True,
-             read_by=(SETTLE + 'apply_disable', STATUS_QUERY + 'disable_limits_move')),
+             read_by=(SETTLE + 'apply_disable', STATUS_QUERY + 'disable_limits_move',
+                      'engine/rules/ability_hit.py:cursed_body')),
     Volatile('electrify', ('Electrify',)),                                                # announced only; its row says one round
     Volatile('embargo', ('Embargo',), BY_ROUND, counted=True, kept_off_by_substitute=True,
              read_by=(QUERIES + 'item_in_force',)),

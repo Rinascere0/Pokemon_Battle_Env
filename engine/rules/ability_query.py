@@ -12,8 +12,37 @@ from engine.hooks import ability
 @ability('always_hits', 'noguard')
 @ability('block_ohko', 'sturdy')
 @ability('ignore_burn_damage_penalty', 'guts')
+@ability('reverse_aura', 'aurabreak')
+@ability('suppress_abilities', 'neutralizinggas')
 def applies():
     return True
+
+
+@ability('sleep_countdown', 'earlybird')
+def early_bird():
+    return 2
+
+
+@ability('turned_away', 'telepathy')
+def telepathy(user, target, category):
+    return user is not target and user.pid == target.pid and category != 'Status'
+
+
+@ability('bypass_status_immunity', 'corrosion')
+def corrosion(status):
+    return status in ('psn', 'tox')
+
+
+_NO_PARENTAL_BOND = ('Counter', 'Mirror Coat', 'Bide', 'Fling', 'Natural Gift')
+
+
+@ability('extra_hit', 'parentalbond')
+def parental_bond(move):
+    if (move['category'] == 'Status' or 'multihit' in move or 'is_z_move' in move
+            or 'ohko' in move or 'selfdestruct' in move or 'isFutureMove' in move
+            or 'charge' in (move.get('flags') or {}) or move['name'] in _NO_PARENTAL_BOND):
+        return None
+    return 0.25
 
 
 @ability('can_choose', 'truant')

@@ -66,7 +66,8 @@ def _set_terrain(terrain):
 
 
 for _key, _weather in (
-        ('drizzle', 'RainDance'), ('drought', 'sunnyday'), ('snowwarning', 'hail'), ('sandstream', 'Sandstorm')):
+        ('drizzle', 'RainDance'), ('drought', 'sunnyday'), ('snowwarning', 'hail'), ('sandstream', 'Sandstorm'),
+        ('desolateland', 'desolateland'), ('primordialsea', 'primordialsea'), ('deltastream', 'deltastream')):
     ability('switch_in', _key)(_set_weather(_weather))
 for _key, _terrain in (
         ('electricsurge', 'electricterrain'), ('grassysurge', 'grassyterrain'),
@@ -99,8 +100,15 @@ def suppress_weather(log, user, env, players, **given):
 
 @ability('switch_in', 'fairyaura')
 @ability('switch_in', 'darkaura')
+@ability('switch_in', 'aurabreak')
 def announce_aura(log, user, players, **given):
     emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+
+
+@ability('switch_in', 'neutralizinggas')
+def neutralizing_gas(log, user, env, players, **given):
+    emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+    env.set_neutralizing_gas(1, players, log)
 
 
 @ability('before_entry_hazards', 'illusion')

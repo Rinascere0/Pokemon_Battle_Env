@@ -12,7 +12,7 @@ def flower_veil_status(log, pkm, env, players):
 
 @ability('before_field_status', 'leafguard')
 def leaf_guard(log, pkm, env, players):
-    return _block_status(log, pkm, players, env.weather == 'sunnyday')
+    return _block_status(log, pkm, players, env.weather in ('sunnyday', 'desolateland'))
 
 
 @ability('before_status', 'insomnia')
@@ -144,10 +144,40 @@ def unburden(pkm):
     pkm.unburden = True
 
 
+@ability('ally_item_used', 'symbiosis')
+def symbiosis(log, ally, holder, env, players, lose_item):
+    if (holder.alive and holder is not ally and holder.pid == ally.pid
+            and ally.alive and not ally.base_item and holder.base_item):
+        item = lose_item(log, holder, env, players)
+        if item:
+            emit(log, actor=holder, event=holder.ability, type=logType.ability, players=players)
+            emit(log, actor=holder, event='symbiosis', target=ally, val=item, players=players)
+            lose_item(log, ally, env, players, item)
+
+
 @ability('ability_replaced', 'airlock')
 @ability('ability_replaced', 'cloudnine')
-def weather_suppression(set_air_lock, change):
-    set_air_lock(change)
+def weather_suppression(log, pkm, env, players, change):
+    env.set_air_lock(change)
+
+
+def _primal_weather_replaced(weather):
+    def replaced(log, pkm, env, players, change):
+        if change < 0:
+            env.clear_primal_weather(weather, players, log, leaving=pkm)
+        else:
+            env.set_weather(weather, pkm.item, log)
+    return replaced
+
+
+for _key, _weather in (('desolateland', 'desolateland'), ('primordialsea', 'primordialsea'),
+                       ('deltastream', 'deltastream')):
+    ability('ability_replaced', _key)(_primal_weather_replaced(_weather))
+
+
+@ability('ability_replaced', 'neutralizinggas')
+def neutralizing_gas_replaced(log, pkm, env, players, change):
+    env.set_neutralizing_gas(change, players, log, leaving=pkm if change < 0 else None)
 
 
 _FIXED = frozenset(('stancechange', 'multitype', 'comatose', 'shieldsdown', 'disguise', 'schooling',

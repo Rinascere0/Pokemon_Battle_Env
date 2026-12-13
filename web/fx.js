@@ -63,6 +63,7 @@
   // The weather and the terrain of the engine (main/beats.py FIELD): the clip each opens with, whose look stays
   // on the field while it lasts (fx/index.json says how: ``keep``)
   var FIELD = {'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm', 'hail': 'common:hail',
+               'desolateland': 'common:sun', 'primordialsea': 'common:rain',
                'grassyterrain': 'common:grassyterrain', 'electricterrain': 'common:electricterrain',
                'mistyterrain': 'common:mistyterrain', 'psychicterrain': 'common:psychicterrain'};
   // what the 27 numbers of a cel are (AnimFrame of Essentials)

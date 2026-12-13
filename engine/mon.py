@@ -17,7 +17,7 @@ of a Pokemon gives ``emit`` the seats too (``engine.events``).
 import copy
 
 from data.pokedex import pokedex
-from engine import hooks, legality
+from engine import hooks, legality, queries
 from engine.events import emit
 from engine.rules import items, statuses, volatiles
 from lib.const import full_stat, full_status, logType, protect_moves
@@ -30,16 +30,17 @@ def set_ability(log, pkm, env, players, move=None, sub=None, entering=False):
         return False
 
     temp = pkm.current_ability
+    was_active = pkm.ability == temp
     pkm.current_ability = sub
-    pkm.ability = sub
+    pkm.ability = queries.ability_in_force(pkm, env=env)
     pkm.truant_loaf = False
     # TODO: Moldbreak?
     if not entering:
         changed = hooks.ABILITY_HOOKS['ability_replaced']
-        if temp in changed:
-            changed[temp](env.set_air_lock, -1)
-        if sub in changed:
-            changed[sub](env.set_air_lock, 1)
+        if was_active and temp in changed:
+            changed[temp](log, pkm, env, players, -1)
+        if pkm.ability == sub and sub in changed:
+            changed[sub](log, pkm, env, players, 1)
     emit(log, actor=pkm, event='change_ability', val=sub, players=players)
     return temp
 
@@ -124,13 +125,14 @@ def mega_evolve(log, pkm, env, players):
     pkm.base_name = mega_name
     pkm_info = pokedex[dex_key(pkm.name)]
     old_ability = pkm.current_ability
+    was_active = pkm.ability == old_ability
     new_ability = pkm_info['abilities']['0']
     changed = hooks.ABILITY_HOOKS['ability_replaced']
-    if old_ability in changed:
-        changed[old_ability](env.set_air_lock, -1)
-    pkm.ability = new_ability
+    if was_active and old_ability in changed:
+        changed[old_ability](log, pkm, env, players, -1)
     pkm.base_ability = new_ability
     pkm.current_ability = new_ability
+    pkm.ability = queries.ability_in_force(pkm, env=env)
     pkm.truant_loaf = False
 
     pkm.sp = pkm_info['baseStats']
@@ -144,13 +146,17 @@ def mega_evolve(log, pkm, env, players):
     pkm.activate = True
 
 
-def use_item(log, pkm, env, players, add_log=True):
+def use_item(log, pkm, env, players, add_log=True, allies=()):
     if add_log:
         emit(log, actor=pkm, event='use_item', val=pkm.item, players=players)
     pkm.used_item = pkm.item
     pkm.base_item = None
     pkm.item = None
     hooks.ask(hooks.ABILITY_HOOKS, 'item_used_or_lost', pkm.ability, pkm)
+    for holder in allies:
+        if holder is not pkm and holder.alive and holder.ability:
+            hooks.ask(hooks.ABILITY_HOOKS, 'ally_item_used', holder.ability,
+                      log, pkm, holder, env, players, lose_item)
 
 
 def lose_item(log, pkm, env, players, sub=None):
@@ -178,9 +184,9 @@ def add_future(log, pkm, env, players, user, sk_name):
 
 def faint(log, pkm, env, players):
     if pkm.alive:
-        before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(pkm.current_ability)
+        before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(pkm.ability)
         if before_switch is not None:
-            before_switch(env.set_air_lock)
+            before_switch(log, pkm, env, players)
     pkm.can_switch = True
     pkm.can_gen_move = True
     pkm.truant_loaf = False
@@ -272,7 +278,9 @@ def add_status(log, pkm, env, players, status, user=None):
     # status's row in engine/rules/statuses.py
     kept_off = statuses.STATUSES[status].immune_types if status in statuses.STATUSES else ()
     if set(kept_off).intersection(pkm.attr):
-        return False
+        if not (user and user is not pkm and user.ability
+                and hooks.ask(hooks.ABILITY_HOOKS, 'bypass_status_immunity', user.ability, status)):
+            return False
     if hooks.ask(hooks.ABILITY_HOOKS, 'after_status_type', pkm.ability, log, pkm, players, status):
         return False
 
@@ -659,7 +667,8 @@ def end_turn(log, pkm, env, players, target):
     if pkm.alive:
         at_end = hooks.ABILITY_HOOKS['end_of_turn'].get(pkm.ability)
         if at_end is not None:
-            at_end(log, pkm, env, players, lose_item=lose_item, draw=lambda a, b: env.rng.randint(a, b))
+            at_end(log, pkm, env, players, lose_item=lose_item, draw=lambda a, b: env.rng.randint(a, b),
+                   target=target, damage=damage)
 
     pkm.round_dmg = {'Physical': 0, 'Special': 0}
 
@@ -752,7 +761,7 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
         if old_pivot.alive:
             before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(old_pivot.ability)
             if before_switch is not None:
-                before_switch(env.set_air_lock)
+                before_switch(log, old_pivot, env, players)
         reset(log, old_pivot, env, players)
         opp_player = players[1 - pkm.pid]
         if opp_player.pivot >= 0:
@@ -783,7 +792,8 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
         if not old_pivot.alive:
             pkm.retalitate = True
 
-    hooks.ask(hooks.ABILITY_HOOKS, 'before_entry_hazards', pkm.ability, pkm, players)
+    if env.neutralizing_gas <= 0:
+        hooks.ask(hooks.ABILITY_HOOKS, 'before_entry_hazards', pkm.ability, pkm, players)
     pkm.can_switch = True
     pkm.to_switch = False
     pkm.to_give_way = False         # what comes in owes no switch: one that was marked and left another way

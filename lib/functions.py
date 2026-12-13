@@ -54,13 +54,16 @@ def gen_z_move(move):
 
 # type related
 
-def calc_type_buff(move, target):
+def calc_type_buff(move, target, env=None):
     sk_name, sk_type = move['name'], move['type']
     type_buff = 1
     for attr in target.attr:
         if target.vstatus['roost'] and attr == 'Flying':
             continue
-        type_buff *= get_attr_fac(sk_type, attr)
+        fac = get_attr_fac(sk_type, attr)
+        if env is not None and hooks.ask_field('type_effectiveness', env, ('weather',), def_type=attr, fac=fac):
+            fac = 1
+        type_buff *= fac
 
     adjusted = hooks.ask(hooks.MOVE_POINT_HOOKS, 'type_effectiveness', sk_name, type_buff, target, get_attr_fac)
     return type_buff if adjusted is None else adjusted

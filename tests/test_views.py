@@ -146,7 +146,7 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
         # the registries ask a side's and a slot's conditions of the field itself (``get_sidecond``, ``get_slotcond``),
         # as the rule did before it moved: a field may answer them its own way (tests/test_old_ai_queries.py does)
         how = {'get_sidecond', 'get_slotcond'}
-        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather'} | how)
+        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather', 'neutralizing_gas'} | how)
         self.assertLessEqual(asked - how, set(views.Field.__slots__))
         self.assertTrue(callable(views.Field.__getattribute__))
 

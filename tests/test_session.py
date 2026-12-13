@@ -1317,7 +1317,7 @@ class LocalGames(unittest.TestCase):
         want = [event for event in E.full_stream(mine['streams'][1]) if event[0] == 'msg']
         got = [['msg', {'log': message['log'], 'action_required': message['action_required'], 'state': E.freeze(message['state'])[0]}]
                for message in self.seats[1].told]
-        self.assertEqual((len(got), len(want)), (217, 217))
+        self.assertEqual((len(got), len(want)), (129, 129))
         self.assertEqual(got, want)
 
     def test_the_end_is_told_to_a_person_s_seat_and_wait_plays_the_games_on_the_calling_thread(self):

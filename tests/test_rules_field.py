@@ -507,14 +507,15 @@ class TheDeclarationTables(unittest.TestCase):
         return found
 
     def test_every_state_of_the_field_is_one_row_of_one_table(self):
-        for kind, n in (('weather', 4), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 4)):
+        for kind, n in (('weather', 7), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 4)):
             self.assertEqual(list(field.TABLES[kind]), [row.key for row in field.TABLES[kind].values()], kind)
             self.assertEqual(len(field.TABLES[kind]), n, kind)
             for key in field.TABLES[kind]:
                 self.assertEqual(field.kind_of(key), kind)
         keys = [key for table in field.TABLES.values() for key in table]
         self.assertEqual(len(keys), len(set(keys)))                      # no key in two tables
-        self.assertEqual((len(keys), [key for key in keys if key.lower() not in Moves]), (35, ['heal']))
+        self.assertEqual((len(keys), [key for key in keys if key.lower() not in Moves]),
+                         (38, ['desolateland', 'primordialsea', 'deltastream', 'heal']))
         with self.assertRaises(KeyError):
             field.kind_of('sunny')
 
@@ -526,7 +527,7 @@ class TheDeclarationTables(unittest.TestCase):
                 if what in row:
                     set_by[kind].add(row[what])
         for kind, table in field.TABLES.items():
-            self.assertEqual(set_by[kind], set(table) - {'heal'}, kind)             # ``heal`` is written by a Z effect
+            self.assertEqual(set_by[kind], set(table) - {'heal'} - field.PRIMAL_WEATHERS, kind)
             for key, state in table.items():
                 self.assertEqual(state.name, Moves[key.lower()]['name'] if key.lower() in Moves else None, key)
 
@@ -562,7 +563,7 @@ class TheDeclarationTables(unittest.TestCase):
         for table, where in ((field.WEATHER, 'Env.step'), (field.TERRAIN, 'Env.step'),
                              (field.PSEUDO_WEATHER, 'Env.step_pseudo_weather')):
             for key, state in table.items():
-                self.assertEqual(state.counted, where, key)
+                self.assertEqual(state.counted, None if key in field.PRIMAL_WEATHERS else where, key)
         # the slot conditions: a Wish keeps its rounds and half of what its user has; the others are a mark
         me = type('Pokemon', (), {'maxHP': 301})()
         for key, state in field.SLOT_CONDITIONS.items():

@@ -145,9 +145,9 @@ class Evaluator:
             return 1.0
         name = move['name']
         if name in ('Thunder', 'Hurricane'):
-            if env.weather == 'sunnyday':
+            if env.weather in ('sunnyday', 'desolateland'):
                 p = 0.5
-            elif env.weather == 'RainDance':
+            elif env.weather in ('RainDance', 'primordialsea'):
                 return 1.0
         elif name == 'Blizzard' and env.weather == 'hail':
             return 1.0
@@ -190,10 +190,13 @@ class Evaluator:
             eff = 1.0
             flags = mv.get('flags') or {}
             if 'charge' in flags and not user.charge:
-                eff = 1.0 if (name in ('Solar Beam', 'Solar Blade') and env.weather == 'sunnyday') else 0.5
+                eff = 1.0 if (name in ('Solar Beam', 'Solar Blade') and env.weather in ('sunnyday', 'desolateland')) else 0.5
             if 'multihit' in mv:
                 hits = mv['multihit']
                 eff *= 3.0 if isinstance(hits, list) else max(1, hits)
+            elif (user.ability == 'Parental Bond' and 'is_z_move' not in mv
+                  and 'charge' not in flags and 'isFutureMove' not in mv):
+                eff *= 1.25
             p = self.hit_prob(env, user, target, mv) * eff
             if name == 'Sucker Punch':
                 p *= 0.65

@@ -85,6 +85,7 @@ import random
 from types import BuiltinFunctionType, FunctionType
 
 from lib.const import ActionType, logType
+from engine import queries
 from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
 from engine.project import project
@@ -124,13 +125,14 @@ class _Frame(object):
 class AbilityBack(_Frame):
     """The move is over (a Mold Breaker user's damaging move switched the target's ability off):
     the target's ability is back in force.  What the ``finally`` of ``use_move`` did."""
-    __slots__ = ('target',)
+    __slots__ = ('target', 'env')
 
-    def __init__(self, target):
+    def __init__(self, target, env=None):
         self.target = target
+        self.env = env
 
     def go(self, utils):
-        self.target.ability = self.target.current_ability
+        self.target.ability = queries.ability_in_force(self.target, env=self.env)
 
 
 class MoveFrame(_Frame):
@@ -170,7 +172,7 @@ class PursuitTail(_Frame):
         if self.user.alive:
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
-            self.target.ability = self.target.current_ability
+            self.target.ability = queries.ability_in_force(self.target, env=self.after.env)
             return (BatonPass if self.baton else UsersOwn)(self.user.pid, self.after)
         return None
 
@@ -414,7 +416,8 @@ SEAT_BATTLE = ('log', 'env', 'game')
 # ``pseudo_weather`` one, copied; ``slot_condition`` is two small dicts, one of which holds a dict at times
 # (walked); the rest are values.  ``_outlet`` is a function (kept) or something else (walked).
 OF_THE_FIELD = frozenset(('_rng', '_outlet', 'side_condition', 'slot_condition', 'real_weather', 'weather',
-                           'weather_turn', 'pseudo_weather', 'terrain', 'terrain_turn', 'air_lock', 'marks', 'loser'))
+                           'weather_turn', 'pseudo_weather', 'terrain', 'terrain_turn', 'air_lock',
+                           'neutralizing_gas', 'marks', 'loser'))
 
 # The flow: ``game``, ``env``, ``log``, ``utils`` and ``players`` are the copy's own; ``pending`` is the
 # request, made again; ``_to_switch`` is the seats that have to send in a Pokemon, the copies; ``_turn`` and
