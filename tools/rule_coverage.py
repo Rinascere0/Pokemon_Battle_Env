@@ -193,6 +193,12 @@ def _registered_here():
                             'names': [key], 'kind': 'handler', 'ops': 'registered',
                             'expr': '@%s(%r, %r)' % (family, point, key), 'probes': probes,
                             'scope': 'rule', 'registered': [point, key, kind]})
+    for key, handler in hooks.MOVE_HOOKS.items():
+        out.append({'file': handler.__module__.replace('.', '/') + '.py', 'line': handler.__code__.co_firstlineno,
+                    'function': handler.__name__, 'class': 'move',
+                    'names': [key], 'kind': 'handler', 'ops': 'registered',
+                    'expr': '@move(%r)' % (key,), 'probes': [[VALUE, 0, 0, 0, 0]],
+                    'scope': 'rule', 'registered': ['move', key, 'move']})
     return out
 
 
@@ -224,7 +230,13 @@ def watch_handlers(sites, recorder, first):
     for index, site in enumerate(sites, first):
         if site['kind'] == 'handler':
             point, key, kind = site['registered']
-            if kind in named:
+            if kind == 'move':
+                def applied_move(*args, handler=hooks.MOVE_HOOKS[key], probe=index * PROBES, name=key, **given):
+                    recorder(probe, name)
+                    return handler(*args, **given)
+
+                hooks.MOVE_HOOKS[key] = applied_move
+            elif kind in named:
                 by_key = named[kind][point]
 
                 def applied(*args, handler=by_key[key], probe=index * PROBES, name=key, **given):

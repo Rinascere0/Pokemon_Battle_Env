@@ -10,6 +10,7 @@ from main.env import Env
 from main.log import BattleLog
 from engine.events import emit
 from engine import hooks, queries
+from engine.effects import status as status_effects
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, set_ability, stance_change,
                         transpose, use_item)
@@ -320,27 +321,8 @@ class Utils:
 
         # activate effects for z-status-move
         if z_move and 'zMove' in move:
-            if 'effect' in move['zMove']:
-                effect = move['zMove']['effect']
-                if effect == 'crit2':
-                    boost(self.log, user, env, players, 'ct', 2, z_move=True)
-                elif effect == 'clearnegativeboost':
-                    user.reset_stat_lv(nega=True)
-                elif effect == 'heal':
-                    heal(self.log, user, env, players, perc=100)
-                elif effect == 'healreplacement':
-                    env.get_slotcond(user)['heal'] = True     # read when the next Pokemon comes in
-                elif effect == 'redirect':
-                    add_vstate(self.log, user, env, players, 'followme')
-                elif effect == 'curse':
-                    if 'Ghost' in user.attr:
-                        heal(self.log, user, env, players, perc=100)
-                    else:
-                        boost(self.log, user, env, players, 'atk', 1)
-            elif 'boost' in move['zMove']:
-                boosts = move['zMove']['boost']
-                for stat, lv in boosts.items():
-                    boost(self.log, user, env, players, stat, lv, z_move=True)
+            status_effects.apply_z_status(self.log, user, env, players, move, boost=boost, heal=heal,
+                                          add_vstate=add_vstate)
 
         # reflect status move if magic bounce/coat
         if 'reflectable' in move['flags']:
@@ -683,199 +665,27 @@ class Utils:
 
         # status move
         else:
-            # includes info, e.g.duration
-            cond = move['condition'] if 'condition' in move else None
-
-            if 'boosts' in move:
-                boosts = move['boosts']
-                for stat in boosts:
-                    val = boosts[stat]
-
-                    if move['target'] == 'self':
-                        boost(self.log, user, env, players, stat, val)
+            status_effects.apply_status_fields(self.log, user, target, env, players, move,
+                                               boost=boost, add_status=add_status, add_vstate=add_vstate)
+            handled = hooks.ask_move(
+                move['name'], log=self.log, user=user, target=target, env=env, players=players, move=move,
+                damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
+                lose_item=lose_item, change_type=change_type, can_force_switch=can_force_switch,
+                set_ability=set_ability)
+            if isinstance(handled, tuple) and handled[0] == 'switch':
+                return Switch(handled[1])
+            if handled is None:
+                # Pending issue 187: data/moves.py names this 'Conversion ex', so this branch never runs.
+                if move['name'] == 'Conversion2':
+                    attr = Moves[move_to_key[target.last_move]]['type']
+                    new_attr = gen_def_type(attr)
+                    if [new_attr] != user.attr:
+                        emit(self.log, event='fail')
+                        return
                     else:
-                        boost(self.log, target, env, players, stat, val)
-
-            if 'status' in move:
-                status = move['status']
-                if not add_status(self.log, target, env, players, status, user):
-                    emit(self.log, event='fail')
-
-            if 'volatileStatus' in move:
-                vstatus = move['volatileStatus']
-                if not add_vstate(self.log, target, env, players, vstatus, cond, user):
-                    emit(self.log, event='fail')
-
-            if 'weather' in move:
-                weather = move['weather']
-                env.set_weather(weather, user.item, self.log)
-
-            if 'pseudoWeather' in move:
-                pseudo_weather = move['pseudoWeather']
-                env.set_pseudo_weather(pseudo_weather, self.log)
-
-            if 'terrain' in move:
-                terrain = move['terrain']
-                env.set_terrain(terrain, user.item, self.log)
-
-            if 'sideCondition' in move:
-                sidecond = move['sideCondition']
-                if not env.add_sidecond(sidecond, target, cond, self.log, players):
-                    emit(self.log, event='fail')
-
-            if 'slotCondition' in move:
-                if not env.add_slotcond(move['slotCondition'], user):
-                    emit(self.log, event='fail')
-
-            # other types of effects
-            if move['name'] == 'Belly Drum':
-                if user.HP > user.maxHP / 2:
-                    if user.stat_lv['atk'] == 6:
-                        emit(self.log, actor=user, event='belly_fail_atk', players=players)
-                    else:
-                        damage(self.log, user, env, players, 0, perc=1 / 2)
-                        boost(self.log, user, env, players, 'atk', 6)
-                else:
-                    emit(self.log, actor=user, event='belly_fail_hp', players=players)
-
-            if move['name'] == 'Topsy-Turvy':
-                for stat in target.stat_lv:
-                    target.stat_lv[stat] = -target.stat_lv[stat]
-
-            if move['name'] == 'Psych Up':
-                user.stat_lv = target.stat_lv.copy()
-
-            if move['name'] == 'Defog':
-                boost(self.log, target, env, players, 'evasion', -1)
-                env.clear_field(players[user.pid], type='spike', log=self.log)
-                env.clear_field(players[target.pid], type='spike', log=self.log)
-                env.clear_field(players[target.pid], type='wall', log=self.log)
-
-            if move['name'] == 'Trick':
-                emit(self.log, actor=user, event='trick', target=target, players=players)
-                item = lose_item(self.log, user, env, players, target.item)
-                if item != False:
-                    lose_item(self.log, target, env, players, item)
-                else:
-                    emit(self.log, event='fail')
-
-            if move['name'] == 'Heart Swap':
-                emit(self.log, actor=user, event='heartswap', target=target, players=players)
-                user.stat_lv, target.stat_lv = target.stat_lv, user.stat_lv
-
-            if move['name'] == 'Power Swap':
-                emit(self.log, actor=user, event='powerswap', target=target, players=players)
-                user.stat_lv['atk'], target.stat_lv['atk'] = target.stat_lv['atk'], user.stat_lv['atk']
-                user.stat_lv['spa'], target.stat_lv['spa'] = target.stat_lv['spa'], user.stat_lv['spa']
-
-            if move['name'] == 'Guard Swap':
-                emit(self.log, actor=user, event='guardswap', target=target, players=players)
-                user.stat_lv['def'], target.stat_lv['def'] = target.stat_lv['def'], user.stat_lv['def']
-                user.stat_lv['spd'], target.stat_lv['spd'] = target.stat_lv['spd'], user.stat_lv['spd']
-
-            if move['name'] == 'Speed Swap':
-                emit(self.log, actor=user, event='speedswap', target=target, players=players)
-                user.stats['spe'], target.stats['spe'] = target.stats['spe'], user.stats['spe']
-
-            if move['name'] == 'Conversion':
-                change_type(self.log, user, env, players, attr=user.move_infos[0]['type'])
-
-            if move['name'] == 'Conversion2':
-                attr = Moves[move_to_key[target.last_move]]['type']
-                new_attr = gen_def_type(attr)
-                if [new_attr] != user.attr:
-                    emit(self.log, event='fail')
-                    return
-                else:
-                    change_type(self.log, user, env, players, new_attr)
-
-            if move['name'] == 'Pain Split':
-                emit(self.log, actor=user, event='painsplit', target=target, players=players)
-                avg_hp = (user.HP + target.HP) / 2
-                user.HP = min(user.maxHP, avg_hp)
-                target.HP = min(target.maxHP, avg_hp)
-
-            if move['name'] == 'Haze':
-                emit(self.log, event='haze')
-                user.reset_stat_lv()
-                target.reset_stat_lv()
-
-            if move['name'] == 'Curse':
-                if 'Ghost' in user.attr:
-                    damage(self.log, user, env, players, perc=1 / 2)
-                    add_vstate(self.log, target, env, players, 'curse')
-                else:
-                    boost(self.log, user, env, players, 'atk', 1)
-                    boost(self.log, user, env, players, 'def', 1)
-                    boost(self.log, user, env, players, 'spe', -1)
-
-            if move['name'] == 'Heal Bell':
-                emit(self.log, event='healbell')
-                players[user.pid].cure_all()
-
-            if move['name'] == 'Aromatherapy':
-                emit(self.log, event='aromatherapy')
-                players[user.pid].cure_all()
-
-            if 'heal' in move or 'heal' in move['flags']:
-                perc = 0
-                if move['name'] in ['Sunlight', 'Moonlight', 'Synthesis']:
-                    if env.weather == 'sunnyday':
-                        perc = 2 / 3
-                    elif env.weather:
-                        perc = 1 / 4
-                    else:
-                        perc = 1 / 2
-                elif move['name'] == 'Shore Up':
-                    if env.weather == 'Sandstorm':
-                        perc = 2 / 3
-                    else:
-                        perc = 1 / 2
+                        change_type(self.log, user, env, players, new_attr)
                 elif 'heal' in move:
-                    perc = move['heal'][0] / move['heal'][1]
-                if perc:
-                    if heal(self.log, target, env, players, perc=perc, move=True) and move['name'] == 'Roost':
-                        add_vstate(self.log, target, env, players, 'roost')
-
-            if move['name'] == 'Rest':
-                if user.HP == user.maxHP:
-                    emit(self.log, actor=user, event='0heal', players=players)
-                elif add_status(self.log, user, env, players, 'slp'):
-                    heal(self.log, user, env, players, perc=1)
-
-            if move['name'] == 'Strength Sap':
-                heal(self.log, user, env, players, target.Atk)
-                boost(self.log, target, env, players, 'atk', -1)
-
-            if move['name'] == 'Soak':
-                change_type(self.log, target, env, players, 'Water')
-
-            if move['name'] == 'Forest\'s Curse':
-                change_type(self.log, target, env, players, 'Grass', add=True)
-
-            if move['name'] == 'Trick-or-Treat':
-                change_type(self.log, target, env, players, 'Ghost', add=True)
-
-            if move['name'] in ['Roar', 'Whirlwind']:
-                if can_force_switch(self.log, target, env, players):
-                    return Switch(target.pid)
-
-            if move['name'] == 'Skill Swap':
-                ability = set_ability(self.log, user, env, players, move='Skill Swap', sub=target.ability)
-                if ability is not False:   # an ability that cannot be swapped: the move fails, and nobody changes
-                    set_ability(self.log, target, env, players, sub=ability)
-
-            if move['name'] == 'Simple Beam':
-                set_ability(self.log, target, env, players, move='Simple Beam', sub='Simple')
-
-            if move['name'] == 'Worry Seed':
-                set_ability(self.log, target, env, players, move='Worry Seed', sub='Insomnia')
-
-            if move['name'] == 'Gastro Acid':
-                set_ability(self.log, target, env, players, move='Gastro Acid')
-
-            if move['name'] in ['Mean Look', 'Spider Web', 'Block']:
-                add_vstate(self.log, target, env, players, 'cantescape')
+                    status_effects.apply_generic_heal(self.log, target, env, players, move, heal=heal)
 
         # contact move
         # TODO: Multi-count move should judge each time!

@@ -401,3 +401,4 @@ import engine.rules.ability_hit  # noqa: E402,F401
 import engine.rules.ability_query  # noqa: E402,F401
 import engine.rules.item_settle  # noqa: E402,F401
 import engine.rules.item_query  # noqa: E402,F401
+import engine.rules.moves_status  # noqa: E402,F401
