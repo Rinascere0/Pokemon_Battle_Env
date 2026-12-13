@@ -1,4 +1,4 @@
-"""Engine tests of single moves: Flying Press, Rage, Sparkling Aria, Uproar, the locked moves
+"""Engine tests of single moves: Flying Press, Rage, Sparkling Aria, Uproar, Pain Split, the locked moves
 and the Fang moves.
 
 Run from the repository root::
@@ -7,6 +7,8 @@ Run from the repository root::
 
 What they guard against (all of it was wrong before):
 
+* ``Pain Split`` left the HP of the two as floats (the average of an odd sum is a fraction): the game
+  has the average rounded down, for both.
 * ``Flying Press`` raised a KeyError on every hit: the Flying part of its type
   effectiveness was looked up with the number of the type instead of its name.
 * ``Rage``, ``Sparkling Aria`` and ``Uproar`` raised a KeyError as soon as their effect
@@ -415,6 +417,41 @@ class UproarTests(unittest.TestCase):
         self.assertIsNone(me.lock_move)
         self.assertEqual(me.move_mask, [True, True, True, True])
         self.assertEqual(me.vstatus['uproar'], 0)                  # and nobody is kept awake any more
+
+
+class PainSplitTests(unittest.TestCase):
+    """Pain Split leaves both at the average of their HP, rounded down to a whole number, and neither above its
+    own maximum.  Until 2026-12-13 the average was a fraction whenever the sum was odd (pending issue 39), and
+    the HP of the two stayed floats for the rest of the game."""
+
+    MEW = _mon('Mew', 'Expert Belt', 'Synchronize', ['Pain Split', 'Protect', 'Splash', 'Rest'])         # 404 HP
+    SHUCKLE = _mon('Shuckle', 'Expert Belt', 'Sturdy', ['Splash', 'Protect', 'Rest', 'Splash'])          # 244 HP
+
+    def _split(self, mine, its):
+        """One round in which Mew, at ``mine`` HP, uses Pain Split on Shuckle at ``its`` HP: the two HP after it."""
+        g = _battle(self.MEW, self.SHUCKLE)
+        me, foe = _pivot(g, 0), _pivot(g)
+        me.HP, foe.HP = mine, its
+        with _Pinned():
+            _turn(g, 'Pain Split', 'Splash')
+        return me.HP, foe.HP
+
+    @quiet
+    def test_an_odd_sum_leaves_both_at_the_whole_number_below_the_average(self):
+        self.assertEqual(self._split(100, 243), (171, 171))             # the average is 171.5
+        self.assertEqual(self._split(243, 244), (243, 243))             # the user is the lower one: 243.5
+
+    @quiet
+    def test_the_hp_are_whole_numbers_afterwards(self):
+        for mine, its in ((404, 244), (404, 243), (243, 243)):
+            for hp in self._split(mine, its):
+                self.assertIsInstance(hp, int, (mine, its))
+
+    @quiet
+    def test_neither_ends_above_its_own_maximum(self):
+        self.assertEqual(self._split(301, 244), (272, 244))             # 272.5 rounded down; Shuckle is full at 244
+        self.assertEqual(self._split(404, 243), (323, 244))             # the average 323.5 is above Shuckle's maximum
+        self.assertEqual(self._split(404, 244), (324, 244))
 
 
 class StatusLogTests(unittest.TestCase):

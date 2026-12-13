@@ -43,7 +43,6 @@
 | 36 | Struggle 打不到幽灵，也没有反伤 | 规则错误 | 没 PP 时 |
 | 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
 | 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
-| 39 | Pain Split 把 HP 变成小数 | 规则错误 | 8 套 |
 | 40 | No Guard 下所有招式必定 miss | 规则错误 | 无 |
 | 41 | Baton Pass、Parting Shot、Healing Wish、Lunar Dance 没有效果 | 规则错误 | 4 套 |
 | 42 | Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果 | 规则错误 | 2 套 |
@@ -462,14 +461,6 @@
 - 规则：复制来的招式各有 5 点 PP，和对方无关。
 - 影响：预置队伍 1 套带 Transform（Ditto）。
 - 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
-
-### 39. Pain Split 把 HP 变成小数
-
-- 症状：之后双方的 HP 是浮点数（比如 `349.0`）。
-- 位置：`main/utils.py` 的 `effect_move`，Pain Split 分支，`avg_hp = (user.HP + target.HP) / 2`。
-- 规则：双方当前 HP 的平均值向下取整，再各自不超过最大 HP。
-- 影响：预置队伍 8 套带 Pain Split。目前没发现它引起的崩溃，但比较 HP 的地方都在拿浮点数比。
-- 验证：Mew（404 HP）对 Shuckle（244 HP）用 Pain Split，Mew 的 HP 变成 `349.0`。
 
 ### 40. No Guard 下所有招式必定 miss
 
