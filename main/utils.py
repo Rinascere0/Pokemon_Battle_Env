@@ -13,7 +13,7 @@ from main.log import BattleLog
 from engine.events import emit
 from engine import hooks, queries
 from engine.effects import attack as attack_effects, status as status_effects
-from engine.rules.moves import SELF_DESTRUCT_MOVES
+from engine.rules.moves import COPYCAT_SKIP_RECORD, SELF_DESTRUCT_MOVES
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, sacrifice, set_ability, stance_change,
                         transpose, use_item)
@@ -26,6 +26,7 @@ Hit, Miss, NoEffect, Onhold, NoLog = 0, 1, 2, 3, 4
 class Utils:
     def __init__(self, log):
         self.log = log
+        self._call_depth = 0
 
     # checks the move priority
     def check_prior(self, env, pkms, moves=None):
@@ -240,6 +241,9 @@ class Utils:
     @staticmethod
     def _abort_move(user):
         Utils._clear_destiny_bond(user)
+        if user.vstatus['bide']:
+            user.vstatus['bide'] = 0
+            user.bide_damage = 0
         if user.lock_move:
             user.set_lock()
         if user.charge:
@@ -350,6 +354,10 @@ class Utils:
                 hooks.VOLATILE_HOOKS, 'before_move', 'taunt', self.log, user, move, z_move, players):
             return self._abort_move(user)
 
+        if user.vstatus['healblock'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'healblock', self.log, user, move, players):
+            return self._abort_move(user)
+
         user.used_move = True
 
         # Deduct PP from the chosen move (not Sleep Talk's called move, and not continuation turns of lock/charge moves)
@@ -360,11 +368,44 @@ class Utils:
         if not user.choice_move and user.item:
             hooks.ask(hooks.ITEM_HOOKS, 'before_move', user.item, user, pp_move['name'])
 
-        # check if z-move, and transform move_name and power for attack move
+        # check if z-move, and announce before execution
         if z_move:
             emit(self.log, actor=user, event='zmove', players=players)
             players[user.pid].use_z()
-        elif 'basePower' in move:
+
+        return self._execute_move(user, target, move, env, players, last, z_move=z_move,
+                                  raw=raw, moldbreak=moldbreak, record_last=True)
+
+    def _run_called_move(self, actor: Pokemon, foe: Pokemon, called_move, env, players, last,
+                         deduct_pp=False, power_mult=None):
+        """Execute a move invoked by another move (Copycat, Mirror Move, Nature Power, Assist, Me First, Instruct)."""
+        if self._call_depth >= 2 or not actor.alive:
+            emit(self.log, event='fail')
+            return None
+        self._call_depth += 1
+        back = AbilityBack(foe, env)
+        try:
+            actor.ability = queries.ability_in_force(actor, env=env)
+            moldbreak = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_target_ability', actor.ability))
+            raw = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', actor.ability))
+            if deduct_pp:
+                pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', foe.ability) or 1
+                actor.loss_pp(called_move, pp_cost)
+            switch = self._execute_move(actor, foe, called_move, env, players, last, z_move=False,
+                                        raw=raw, moldbreak=moldbreak, record_last=deduct_pp, power_mult=power_mult)
+        except BaseException:
+            self._call_depth -= 1
+            back.go(self)
+            raise
+        self._call_depth -= 1
+        if switch is None:
+            back.go(self)
+            return None
+        return switch.under(back)
+
+    def _execute_move(self, user: Pokemon, target: Pokemon, move, env, players, last,
+                      z_move=False, raw=False, moldbreak=False, record_last=True, power_mult=None):
+        if not z_move and 'basePower' in move:
             sk_type = move['type']
             power = move['basePower']
 
@@ -377,11 +418,26 @@ class Utils:
             if move_conv is not None:
                 sk_type, power = move_conv
 
+            if not move.get('struggleRecoil'):
+                field_conv = hooks.ask_field('move_type', env, ('pseudo',), sk_type=sk_type, power=power)
+                if field_conv:
+                    sk_type, power = field_conv[-1]
+                if user.vstatus['electrify']:
+                    elec_conv = hooks.ask(hooks.VOLATILE_HOOKS, 'move_type', 'electrify', user, sk_type, power)
+                    if elec_conv is not None:
+                        sk_type, power = elec_conv
+
+            if power_mult is not None and power:
+                power = int(power * power_mult)
+
             move = move.copy()
             move['type'] = sk_type
             move['basePower'] = power
 
         emit(self.log, actor=user, event='use', val=move['name'], players=players)
+
+        if not z_move and not move.get('struggleRecoil') and move['name'] not in COPYCAT_SKIP_RECORD:
+            env.last_move = move['name']
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_use', move['name'], self.log, user):
             return self._abort_move(user)
@@ -395,12 +451,17 @@ class Utils:
         if prepare is not None:
             prepare(self.log, user, env, players, move, change_form=stance_change, change_type=change_type)
 
-        if move['name'] == user.last_move:
-            user.metronome += 1
-        else:
-            user.metronome = 0
-            user.last_move = move['name']
-            env.outlet(user.last_move)
+        if record_last:
+            if move['name'] == user.last_move:
+                user.metronome += 1
+            else:
+                user.metronome = 0
+                user.last_move = move['name']
+                env.outlet(user.last_move)
+
+        if user.vstatus['powder'] and hooks.ask(
+                hooks.VOLATILE_HOOKS, 'before_move', 'powder', self.log, user, move, env, players, damage):
+            return self._abort_move(user)
 
         # activate effects for z-status-move
         if z_move and 'zMove' in move:
@@ -413,6 +474,11 @@ class Utils:
             if reflect or target.vstatus['magiccoat']:
                 emit(self.log, actor=target, event='+magiccoat', val=move['name'], players=players)
                 target = user
+
+        # snatch steals opponent's snatchable self/team move
+        if 'snatch' in move['flags'] and target is not user and target.vstatus['snatch']:
+            if hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'snatch', self.log, user, target, move, players):
+                user, target = target, user
 
         if hooks.ask_side('before_move', env, target, log=self.log, target=target, move=move, players=players):
             return self._abort_move(user)
@@ -428,9 +494,10 @@ class Utils:
             if hooks.ask(hooks.ABILITY_HOOKS, 'before_priority', target.ability, self.log, target, players):
                 return self._abort_move(user)
 
-        if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
-                     self.log, user, target, env, players, last, transpose, use_item):
-            return self._abort_move(user)
+        gate = hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
+                         self.log, user, target, env, players, last, transpose, use_item)
+        if gate:
+            return None if gate == 'hold' else self._abort_move(user)
 
         # Destiny Bond lasts until the user's next action (consecutive Destiny Bond already handled by its gate above)
         self._clear_destiny_bond(user)
@@ -461,7 +528,8 @@ class Utils:
         target.calc_stat(env, user, raw=damaging and raw, moldbreak=damaging and moldbreak)
 
         # check the move target
-        if move['target'] in ['self', 'allySide'] or hooks.ask(hooks.MOVE_POINT_HOOKS, 'targets_self', move['name'], user):
+        ts = hooks.ask(hooks.MOVE_POINT_HOOKS, 'targets_self', move['name'], user)
+        if (ts is True) or (ts is None and move['target'] in ('self', 'allySide', 'adjacentAllyOrSelf')):
             target = user
 
         return self.move_hits(user, target, move, env, players, last, 0, count, self_destruct)
@@ -669,11 +737,27 @@ class Utils:
                     return None
                 return gen_def_type(Moves[key]['type'], exclude=current_types, rng=env.rng)
 
+            def _lookup_move(move_name):
+                key = move_to_key(move_name)
+                return Moves.get(key)
+
+            def _call_move(actor, foe, called, deduct_pp=False, power_mult=None):
+                return self._run_called_move(actor, foe, called, env, players, last,
+                                             deduct_pp=deduct_pp, power_mult=power_mult)
+
+            def _sound_blocked(mon):
+                return bool(mon.ability and hooks.ask(hooks.ABILITY_HOOKS, 'block_by_move_flag',
+                                                      mon.ability, move['flags']))
+
             handled = hooks.ask_move(
                 move['name'], log=self.log, user=user, target=target, env=env, players=players, move=move,
-                damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
-                lose_item=lose_item, change_type=change_type, can_force_switch=can_force_switch,
-                set_ability=set_ability, resist_type=_resist_type, keeps_item=queries.keeps_item)
+                last=last, damage=damage, heal=heal, boost=boost, add_status=add_status, add_vstate=add_vstate,
+                cure_status=cure_status, lose_item=lose_item, change_type=change_type,
+                can_force_switch=can_force_switch, set_ability=set_ability, resist_type=_resist_type,
+                keeps_item=queries.keeps_item, choice=env.rng.choice, lookup_move=_lookup_move,
+                call_move=_call_move, item_in_force=queries.item_in_force, sound_blocked=_sound_blocked)
+            if isinstance(handled, Switch):
+                return handled
             if isinstance(handled, tuple):
                 if handled[0] == 'switch':
                     return Switch(handled[1])

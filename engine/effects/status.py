@@ -20,14 +20,14 @@ def apply_z_status(log, user, env, players, move, boost, heal, add_vstate):
         elif effect == 'clearnegativeboost':
             user.reset_stat_lv(nega=True)
         elif effect == 'heal':
-            heal(log, user, env, players, perc=100)
+            heal(log, user, env, players, perc=100, blockable=True)
         elif effect == 'healreplacement':
             env.get_slotcond(user)['heal'] = True     # read when the next Pokemon comes in
         elif effect == 'redirect':
             add_vstate(log, user, env, players, 'followme')
         elif effect == 'curse':
             if 'Ghost' in user.attr:
-                heal(log, user, env, players, perc=100)
+                heal(log, user, env, players, perc=100, blockable=True)
             else:
                 boost(log, user, env, players, 'atk', 1)
     elif 'boost' in z_info:
@@ -46,10 +46,10 @@ def apply_status_fields(log, user, target, env, players, move, boost, add_status
             if move['target'] == 'self':
                 boost(log, user, env, players, stat, val, defer_herb=defer)
             else:
-                boost(log, target, env, players, stat, val, defer_herb=defer)
+                boost(log, target, env, players, stat, val, src=user, defer_herb=defer)
 
     if 'status' in move:
-        if not add_status(log, target, env, players, move['status'], user):
+        if not add_status(log, target, env, players, move['status'], user, self_inflicted=(user is target)):
             emit(log, event='fail')
 
     if 'volatileStatus' in move and move['name'] != 'Curse':

@@ -41,12 +41,12 @@ KEPT_OFF_ON_46912F3 = ['confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare'
                        'telekinesis', 'cantescape']
 THE_PROTECTIONS_ON_46912F3 = ['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']
 THE_HERB_ON_46912F3 = ['attract', 'disable', 'encore', 'healblock', 'taunt', 'torment']
-# the keys no rule reads: announced when they are set, and that is all (pending issues 42 and 85 name some;
-# R3 wired curse, torment, and yawn)
-ANNOUNCED_ONLY = ['aquaring', 'bide', 'charge', 'defensecurl', 'cantescape', 'electrify', 'followme',
-                  'foresight', 'gastroacid', 'grudge', 'healblock', 'helpinghand', 'imprison', 'ingrain',
-                  'laserfocus', 'lockedmove', 'maxguard', 'minimize', 'miracleeye', 'noretreat', 'obstruct',
-                  'octolock', 'powder', 'powertrick', 'ragepowder', 'snatch', 'spotlight', 'stockpile', 'tarshot']
+# the keys no rule reads: announced when they are set, and that is all
+# (R3 wired curse, torment, and yawn; R6-b wired aquaring, bide, charge, electrify, healblock, ingrain, laserfocus, powder, snatch)
+ANNOUNCED_ONLY = ['defensecurl', 'cantescape', 'followme',
+                  'foresight', 'gastroacid', 'grudge', 'helpinghand', 'imprison',
+                  'lockedmove', 'maxguard', 'minimize', 'miracleeye', 'noretreat', 'obstruct',
+                  'octolock', 'powertrick', 'ragepowder', 'spotlight', 'stockpile', 'tarshot']
 
 
 def _functions(rel):
@@ -144,10 +144,10 @@ class TheVolatiles(unittest.TestCase):
 
     def test_what_is_counted_down_and_how_long_each_lasts_today(self):
         self.assertEqual(volatiles.COUNTED, tuple(vstatus_turn))         # the list of lib.const.py
-        self.assertEqual(len(volatiles.COUNTED), 19)
+        self.assertEqual(len(volatiles.COUNTED), 28)
         classes = collections.Counter(row.lasts for row in volatiles.VOLATILES.values())
         self.assertEqual((classes[volatiles.BY_ROUND], classes[volatiles.ITS_OWN], classes[volatiles.UNTIL_IT_LEAVES]),
-                         (19, 3, 37))                                    # R3: confusion -> own; magnetrise, telekinesis, yawn -> round
+                         (28, 3, 28))                                    # R6-b: 9 #138 volatiles moved to BY_ROUND
         self.assertEqual([key for key, row in volatiles.VOLATILES.items() if row.lasts == volatiles.ITS_OWN],
                          ['confusion', 'substitute', 'uproar'])
         for key, row in volatiles.VOLATILES.items():
@@ -176,10 +176,12 @@ class TheVolatiles(unittest.TestCase):
         self.assertEqual({key: turns for key, turns in stored.items() if isinstance(turns, tuple)},
                          {'confusion': ('random', 2, 5), 'partiallytrapped': ('random', 4, 5)})
         self.assertEqual({key: stored[key] for key in ('disable', 'encore', 'substitute', 'uproar', 'taunt',
-                                                       'lockon', 'magnetrise', 'telekinesis', 'yawn')},
+                                                       'lockon', 'magnetrise', 'telekinesis', 'yawn',
+                                                       'healblock', 'laserfocus', 'bide', 'charge')},
                          {'disable': 5, 'encore': 3, 'substitute': 'pool', 'uproar': None, 'taunt': 3,
-                          'lockon': 2, 'magnetrise': 5, 'telekinesis': 3, 'yawn': 2})
-        self.assertEqual(sum(1 for turns in stored.values() if turns == 1), 41)
+                          'lockon': 2, 'magnetrise': 5, 'telekinesis': 3, 'yawn': 2,
+                          'healblock': 5, 'laserfocus': 2, 'bide': 3, 'charge': 2})
+        self.assertEqual(sum(1 for turns in stored.values() if turns == 1), 37)
         self.assertEqual(volatiles.VOLATILES['confusion'].drawn_from(), (2, 5))
         self.assertIsNone(volatiles.VOLATILES['taunt'].drawn_from())
         self.assertEqual({key: row.end_told for key, row in volatiles.VOLATILES.items() if row.end_told},
@@ -213,7 +215,7 @@ class TheVolatiles(unittest.TestCase):
 
     def test_the_keys_no_rule_reads_are_the_ones_the_table_says(self):
         self.assertEqual([key for key, row in volatiles.VOLATILES.items() if not row.read_by], ANNOUNCED_ONLY)
-        self.assertEqual(len(ANNOUNCED_ONLY), 29)
+        self.assertEqual(len(ANNOUNCED_ONLY), 20)
         # ... and the other way: what a rule reads by the table (give, count down, clear) is no read of a rule
         for reader in volatiles.READ_BY_TABLE:
             rel, _, function = reader.partition(':')

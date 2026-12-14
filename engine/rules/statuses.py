@@ -85,6 +85,7 @@ STATUSES = _table(
            does='the damage of physical moves halved, not with Guts and not Facade (engine/queries.py damage); '
                 'Facade doubled; Flare Boost: special damage x1.5; Sparkling Aria cures it (add_vstate)',
            read_by=('engine/rules/ability_status.py:block_burn', 'engine/rules/ability_status.py:synchronize',
+                    'engine/rules/moves_status.py:refresh',
                     END_TURN, 'engine/queries.py:damage', 'engine/rules/ability_query.py:flare_boost',
                     'engine/queries.py:turned_away')),
     Status('slp', 'asleep', turns=('random', 1, 3), counted=RESOLVE_MOVE,
@@ -107,6 +108,7 @@ STATUSES = _table(
            takes='(n - 1) sixteenths of its HP, n one more each round -- not with Poison Heal',
            does='Merciless always crits it (engine/rules/ability_query.py merciless); its counter is not shown to the other side',
            read_by=('engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
+                    'engine/rules/moves_status.py:venom_drench', 'engine/rules/moves_status.py:refresh',
                     END_TURN, 'engine/rules/abilities.py:poison_heal', 'engine/rules/ability_query.py:merciless',
                     'engine/rules/ability_query.py:toxic_boost', 'engine/rules/ability_query.py:corrosion',
                     'engine/queries.py:turned_away')),
@@ -114,6 +116,7 @@ STATUSES = _table(
            takes='an eighth of its HP -- not with Poison Heal',
            does='Merciless always crits it (engine/rules/ability_query.py merciless)',
            read_by=('engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
+                    'engine/rules/moves_status.py:venom_drench', 'engine/rules/moves_status.py:refresh',
                     END_TURN, 'engine/rules/abilities.py:poison_heal', 'engine/rules/ability_query.py:merciless',
                     'engine/rules/ability_query.py:toxic_boost', 'engine/rules/ability_query.py:corrosion',
                     'engine/queries.py:turned_away')),
@@ -122,6 +125,7 @@ STATUSES = _table(
            does='its speed halved, not with Quick Feet (engine/queries.py stat_values); a quarter of the time it '
                 'cannot act (Utils.resolve_move)',
            read_by=('engine/rules/ability_status.py:block_paralysis', 'engine/rules/ability_status.py:synchronize',
+                    'engine/rules/moves_status.py:refresh',
                     'engine/queries.py:stat_values', 'engine/queries.py:turned_away',
                     'engine/rules/status_settle.py:before_paralyzed_move')),
     Status('frz', 'frozen',

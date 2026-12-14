@@ -1452,7 +1452,7 @@ class AFieldAsTold(unittest.TestCase):
     the battle's field, attribute by attribute, but for what no observation tells (the generator, the outlet, the count of
     Emergency Exit, who lost); and under an Air Lock it has none of the weather the battle keeps behind it."""
 
-    HIDDEN = ('_rng', '_outlet', 'marks', 'loser')
+    HIDDEN = ('_rng', '_outlet', 'last_move', 'marks', 'loser')
 
     def _assert_the_field(self, flow, where):
         for pid in (0, 1):

@@ -674,6 +674,9 @@ class BattleLog:
             elif event == 'splash':
                 log = 'But nothing happened...'
 
+            elif event == 'perishsong':
+                log = 'All Pokémon that heard the song will faint in three turns!'
+
             elif event == 'fail':
                 log = 'But it failed!'
 
@@ -828,6 +831,69 @@ class BattleLog:
 
             elif event == '+powerherb':
                 log = 'became fully charged due to its Power Herb!'
+
+            elif event == '+safeguard':
+                log = 'was protected by Safeguard!'
+
+            elif event == '+matblock':
+                log = 'was protected by Mat Block!'
+
+            elif event == '+mist':
+                log = 'is protected by the mist!'
+
+            elif event == '+wideguard':
+                log = 'was protected by Wide Guard!'
+
+            elif event == '+curse':
+                log = 'is afflicted by the curse!'
+
+            elif event == '+ingrain':
+                log = 'absorbed nutrients with its roots!'
+
+            elif event == '+ingrain_anchor':
+                log = 'anchored itself with its roots!'
+
+            elif event == '+aquaring':
+                log = 'restored HP with Aqua Ring!'
+
+            elif event == 'perish_count':
+                log = '\'s perish count fell to ' + str(val) + '!'
+
+            elif event == '+healblock':
+                log = 'can\'t use ' + str(val) + ' because of Heal Block!'
+
+            elif event == '+healblock_heal':
+                log = 'was prevented from healing by Heal Block!'
+
+            elif event == '+powder':
+                log = 'exploded in the powder!'
+
+            elif event == '+snatch':
+                log = 'snatched ' + str(target) + '\'s move!'
+
+            elif event in ('bide', '+bide'):
+                log = 'is storing energy!'
+
+            elif event == 'powersplit':
+                log = 'shared its power with ' + str(target) + '!'
+
+            elif event == 'guardsplit':
+                log = 'shared its guard with ' + str(target) + '!'
+
+            elif event == 'bestow':
+                log = 'passed ' + str(val) + ' to ' + str(target) + '!'
+
+            elif event == 'mimic':
+                log = 'learned ' + str(val) + '!'
+
+            elif event == 'recycle':
+                log = 'found one ' + str(val) + '!'
+
+            elif event == 'reflecttype':
+                log = 'copied ' + str(target) + '\'s type!'
+
+            elif event == 'spite':
+                log = 'lost ' + str(val) + ' PP due to Spite!'
 
             if log:
                 return actor + log

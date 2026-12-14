@@ -815,7 +815,7 @@ ANSWERS = {
     'switch_on: Electric Seed on electricterrain, reversed players order':
         (None, 'Electric Seed', 1, 0, 'electricterrain', ((0, 'use item', 0, 0), (0, 'use_item', 'Electric Seed', 0), (0, '+1', 'Def', 0))),
     'resolve_move: Crafty Shield on target, common-target move':
-        (244, ((0, 'use', 'Tackle', 0), (1, '+craftyshield', 0, 0))),
+        (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Crafty Shield on user only, common-target move':
         (231, ((0, 'use', 'Tackle', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Crafty Shield off, common-target move':
@@ -849,7 +849,7 @@ ANSWERS = {
     'resolve_move: order, Psychic Terrain and Quick Guard both on, Quick Attack':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: order, Crafty Shield, Psychic Terrain and Quick Guard all on, common priority move':
-        (244, ((0, 'use', 'Quick Attack', 0), (1, '+craftyshield', 0, 0))),
+        (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
 }
 # ---- the end of the block the tool prints ----
 

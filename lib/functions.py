@@ -86,9 +86,11 @@ def imm_poison(pkm):
 
 
 def imm_ground(pkm, env):
-    """Whether ``pkm`` is off the ground as far as the rules ask: not by Smack Down, a Flying type that did not
-    use Roost, Levitate, an Air Balloon, Magnet Rise, Telekinesis, or a state of the field (Gravity: asked of the
-    rule layer).  Every caller asks only whether it is true."""
+    """Whether ``pkm`` is off the ground as far as the rules ask: grounded by Ingrain; otherwise not by
+    Smack Down, a Flying type that did not use Roost, Levitate, an Air Balloon, Magnet Rise, Telekinesis, or
+    a state of the field (Gravity: asked of the rule layer).  Every caller asks only whether it is true."""
+    if pkm.vstatus.get('ingrain'):
+        return False
     return not pkm.vstatus[
         'smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus[
         'roost'] or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability)) or bool(

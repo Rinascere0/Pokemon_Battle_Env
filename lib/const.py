@@ -93,7 +93,9 @@ Z_MOVES = {
 }
 vstatus_turn = ['taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat',
                 'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield',
-                'kingsshield', 'banefulbunker', 'endure', 'magnetrise', 'telekinesis', 'yawn']
+                'kingsshield', 'banefulbunker', 'endure', 'magnetrise', 'telekinesis', 'yawn',
+                'laserfocus', 'bide', 'charge', 'electrify', 'helpinghand', 'powder', 'ragepowder',
+                'snatch', 'spotlight']
 
 
 class Weather:

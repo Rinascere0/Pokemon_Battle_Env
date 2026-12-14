@@ -1047,7 +1047,7 @@ class TheWorldOfADecision(unittest.TestCase):
         screens = ('reflect', 'lightscreen', 'auroraveil')
         for name in vars(was_field):
             told, was = vars(ctx.env0)[name], vars(was_field)[name]
-            if name in ('_rng', '_outlet'):
+            if name in ('_rng', '_outlet', 'last_move'):
                 continue
             if name in ('weather_turn', 'terrain_turn'):
                 self.assertLessEqual(told, was, 'the field: %s' % name)

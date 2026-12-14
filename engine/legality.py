@@ -25,7 +25,7 @@ The volatile restrictions ask the query-side registry. The rest uses the small h
 """
 from typing import NamedTuple, Optional, Tuple
 
-from engine.hooks import ABILITY_HOOKS, ITEM_HOOKS, VOLATILE_HOOKS, ask
+from engine.hooks import ABILITY_HOOKS, ITEM_HOOKS, VOLATILE_HOOKS, ask, ask_field
 from lib.functions import imm_ground
 
 # why a move may not be chosen
@@ -35,6 +35,7 @@ ENCORED = 'encore'           # it is Encored into another move
 CHARGING = 'charging'        # it is in the middle of a move that takes two turns (Dig, Fly ...)
 DISABLED = 'disabled'        # the move is Disabled
 TAUNTED = 'taunt'            # it is Taunted and the move does not attack
+HEAL_BLOCKED = 'healblock'   # it is under Heal Block and the move heals HP
 TORMENTED = 'torment'        # it is Tormented and used that move last
 NO_PP = 'no pp'
 NO_MOVE = 'no move'          # the Pokemon has no move in that slot
@@ -67,6 +68,8 @@ def move_limits(pkm):
             why = DISABLED
         elif STATUS_LIMITS['taunt'](pkm, move_id):
             why = TAUNTED
+        elif STATUS_LIMITS['healblock'](pkm, move_id):
+            why = HEAL_BLOCKED
         elif STATUS_LIMITS['torment'](pkm, move):
             why = TORMENTED
         elif pkm.pp[move_id] <= 0:
@@ -96,7 +99,9 @@ def switch_limit(pkm, env, target):
         trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, pkm, env, imm_ground)
         if trapped is not None:
             return trapped
-        if STATUS_LIMITS['partiallytrapped'](pkm):
+        if STATUS_LIMITS['partiallytrapped'](pkm) or STATUS_LIMITS['ingrain'](pkm):
+            return TRAPPED
+        if 'Ghost' not in pkm.attr and any(ask_field('may_switch_or_act', env, ('pseudo',))):
             return TRAPPED
     if pkm.lock_move or STATUS_LIMITS['mustrecharge'](pkm):
         return LOCKED if pkm.lock_move else RECHARGE

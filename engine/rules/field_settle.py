@@ -59,6 +59,20 @@ def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
         return True
 
 
+@field('before_status', 'safeguard')
+def safeguard_before_status(env, log, pkm, players, bypass_sub=False, **given):
+    if not bypass_sub:
+        emit(log, actor=pkm, event='+safeguard', players=players)
+        return True
+
+
+@field('before_stat_drop', 'mist')
+def mist_before_stat_drop(env, log, pkm, players, source=None, bypass_sub=False, **given):
+    if source is not None and source is not pkm and not bypass_sub:
+        emit(log, actor=pkm, event='+mist', players=players)
+        return True
+
+
 # ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
 
 
@@ -92,7 +106,7 @@ def a_wish_at_end_of_turn(env, log, player, players, heal, **given):
     slot['Wish']['turn'] -= 1
     if slot['Wish']['turn'] == 0:
         emit(log, actor=player.get_pivot(), event='+wish', players=players)
-        heal(log, player.get_pivot(), env, players, slot['Wish']['val'])
+        heal(log, player.get_pivot(), env, players, slot['Wish']['val'], blockable=True)
         slot['Wish'] = None
 
 
@@ -221,8 +235,24 @@ def stealth_rock_on_entry(env, log, pkm, players, damage, **given):
 
 @field('before_move', 'craftyshield')
 def crafty_shield_before_move(env, log, target, move, players, **given):
-    if move['target'] == 'common':
+    if (move['category'] == 'Status'
+            and move['target'] not in ('self', 'all', 'allySide', 'allyTeam', 'foeSide', 'adjacentAllyOrSelf')):
         emit(log, actor=target, event='+craftyshield', players=players)
+        return True
+
+
+@field('before_move', 'matblock')
+def mat_block_before_move(env, log, target, move, players, **given):
+    if (move['category'] != 'Status' and 'protect' in move['flags']
+            and move['target'] not in ('self', 'all', 'allySide', 'allyTeam', 'adjacentAllyOrSelf')):
+        emit(log, actor=target, event='+matblock', players=players)
+        return True
+
+
+@field('before_move', 'wideguard')
+def wide_guard_before_move(env, log, target, move, players, **given):
+    if move['target'] in ('allAdjacent', 'allAdjacentFoes'):
+        emit(log, actor=target, event='+wideguard', players=players)
         return True
 
 

@@ -3,6 +3,11 @@
 from engine.events import emit
 from engine.hooks import move
 from engine.rules.items import is_unremovable
+from engine.rules.moves import (
+    ASSIST_FAIL_MOVES, CAMOUFLAGE_TERRAIN_TYPES, COPYCAT_FAIL_MOVES,
+    INSTRUCT_FAIL_MOVES, ME_FIRST_FAIL_MOVES, MIMIC_FAIL_MOVES,
+    NATURE_POWER_TERRAIN_MOVES,
+)
 from lib.const import logType
 
 
@@ -34,7 +39,7 @@ def psych_up(user, target, **given):
 
 @move('defog')
 def defog(log, user, target, env, players, boost, **given):
-    boost(log, target, env, players, 'evasion', -1)
+    boost(log, target, env, players, 'evasion', -1, src=user)
     env.clear_field(players[user.pid], type='spike', log=log)
     env.clear_field(players[target.pid], type='spike', log=log)
     env.clear_field(players[target.pid], type='wall', log=log)
@@ -42,6 +47,7 @@ def defog(log, user, target, env, players, boost, **given):
 
 
 @move('trick')
+@move('switcheroo')
 def trick(log, user, target, env, players, lose_item, keeps_item=None, **given):
     if not user.base_item and not target.base_item:
         emit(log, event='fail')
@@ -191,8 +197,8 @@ def rest(log, user, env, players, add_status, heal, **given):
         emit(log, actor=user, event='0heal', players=players)
     elif user.status == 'slp':
         emit(log, event='fail')
-    elif add_status(log, user, env, players, 'slp', fixed_turns=2, replace=True):
-        heal(log, user, env, players, perc=1)
+    elif add_status(log, user, env, players, 'slp', fixed_turns=2, replace=True, self_inflicted=True):
+        heal(log, user, env, players, perc=1, blockable=True)
     return True
 
 
@@ -284,4 +290,278 @@ def lock_on(log, user, target, env, players, add_vstate, **given):
         return True
     if not add_vstate(log, target, env, players, 'lockon', {'duration': 2}, user):
         emit(log, event='fail')
+    return True
+
+
+@move('perishsong')
+def perish_song(log, user, target, env, players, sound_blocked=None, **given):
+    affected = False
+    for mon in (user, target):
+        if not mon or not mon.alive:
+            continue
+        if sound_blocked is not None and sound_blocked(mon):
+            emit(log, actor=mon, event=mon.ability, type=logType.ability, players=players)
+            continue
+        if mon.perish_count == 0:
+            mon.perish_count = 4
+            affected = True
+    if affected:
+        emit(log, event='perishsong')
+    else:
+        emit(log, event='fail')
+    return True
+
+
+@move('afteryou')
+@move('quash')
+def turn_order_singles(log, last=False, **given):
+    if last:
+        emit(log, event='fail')
+    return True
+
+
+@move('instruct')
+def instruct(log, user, target, call_move=None, **given):
+    name = target.last_move if target else None
+    if (not target or not target.alive or not name or name in INSTRUCT_FAIL_MOVES
+            or name not in target.moves or call_move is None):
+        emit(log, event='fail')
+        return True
+    idx = target.moves.index(name)
+    if target.pp[idx] <= 0:
+        emit(log, event='fail')
+        return True
+    res = call_move(target, user, target.move_infos[idx], deduct_pp=True)
+    return res if res is not None else True
+
+
+@move('powersplit')
+def power_split(log, user, target, players, **given):
+    avg_atk = (user.stats['atk'] + target.stats['atk']) // 2
+    avg_spa = (user.stats['spa'] + target.stats['spa']) // 2
+    user.stats['atk'] = target.stats['atk'] = avg_atk
+    user.stats['spa'] = target.stats['spa'] = avg_spa
+    emit(log, actor=user, event='powersplit', target=target, players=players)
+    return True
+
+
+@move('guardsplit')
+def guard_split(log, user, target, players, **given):
+    avg_def = (user.stats['def'] + target.stats['def']) // 2
+    avg_spd = (user.stats['spd'] + target.stats['spd']) // 2
+    user.stats['def'] = target.stats['def'] = avg_def
+    user.stats['spd'] = target.stats['spd'] = avg_spd
+    emit(log, actor=user, event='guardsplit', target=target, players=players)
+    return True
+
+
+@move('psychoshift')
+def psycho_shift(log, user, target, env, players, add_status, cure_status=None, **given):
+    if not user.status or target.status:
+        emit(log, event='fail')
+        return True
+    st = user.status
+    if add_status(log, target, env, players, st, user):
+        if cure_status is not None:
+            cure_status(log, user, env, players, st)
+    else:
+        emit(log, event='fail')
+    return True
+
+
+@move('entrainment')
+def entrainment(log, user, target, env, players, set_ability, **given):
+    if (target.vstatus['substitute'] or target.current_ability == user.current_ability
+            or set_ability(log, target, env, players, move='Entrainment', sub=user.current_ability) is False):
+        emit(log, event='fail')
+    return True
+
+
+@move('bestow')
+def bestow(log, user, target, env, players, lose_item, **given):
+    if (not user.base_item or target.base_item
+            or is_unremovable(user.base_item, user.name)
+            or is_unremovable(user.base_item, target.name)):
+        emit(log, event='fail')
+        return True
+    item = user.base_item
+    emit(log, actor=user, event='bestow', target=target, val=item, players=players)
+    lose_item(log, user, env, players, None)
+    lose_item(log, target, env, players, item)
+    return True
+
+
+@move('venomdrench')
+def venom_drench(log, user, target, env, players, boost, **given):
+    if target.status not in ('psn', 'tox'):
+        emit(log, event='fail')
+        return True
+    boost(log, target, env, players, 'atk', -1, src=user, defer_herb=True)
+    boost(log, target, env, players, 'spa', -1, src=user, defer_herb=True)
+    boost(log, target, env, players, 'spe', -1, src=user)
+    return True
+
+
+@move('refresh')
+def refresh(log, user, env, players, cure_status=None, **given):
+    if user.status in ('brn', 'par', 'psn', 'tox') and cure_status is not None:
+        cure_status(log, user, env, players)
+    else:
+        emit(log, event='fail')
+    return True
+
+
+@move('acupressure')
+def acupressure(log, user, env, players, boost, choice=None, **given):
+    stats = [s for s in ('atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion') if user.stat_lv[s] < 6]
+    if not stats or choice is None:
+        emit(log, event='fail')
+        return True
+    boost(log, user, env, players, choice(stats), 2)
+    return True
+
+
+@move('camouflage')
+def camouflage(log, user, env, players, change_type, **given):
+    new_type = CAMOUFLAGE_TERRAIN_TYPES.get(env.terrain, 'Normal')
+    if user.attr == [new_type]:
+        emit(log, event='fail')
+    else:
+        change_type(log, user, env, players, new_type)
+    return True
+
+
+@move('copycat')
+def copycat(log, user, env, players, lookup_move=None, call_move=None, **given):
+    name = env.last_move
+    if not name or name in COPYCAT_FAIL_MOVES or lookup_move is None or call_move is None:
+        emit(log, event='fail')
+        return True
+    mv = lookup_move(name)
+    if mv is None:
+        emit(log, event='fail')
+        return True
+    foe = players[1 - user.pid].get_pivot()
+    res = call_move(user, foe, mv)
+    return res if res is not None else True
+
+
+@move('mefirst')
+def me_first(log, user, target, last=False, call_move=None, **given):
+    nxt = target.next_move if target else None
+    if (last or not nxt or nxt['category'] == 'Status' or 'is_z_move' in nxt
+            or nxt['name'] in ME_FIRST_FAIL_MOVES or call_move is None):
+        emit(log, event='fail')
+        return True
+    res = call_move(user, target, nxt, power_mult=1.5)
+    return res if res is not None else True
+
+
+@move('mimic')
+def mimic(log, user, target, players, lookup_move=None, **given):
+    name = target.last_move if target else None
+    if (not name or name in MIMIC_FAIL_MOVES or name in user.moves
+            or 'Mimic' not in user.moves or lookup_move is None):
+        emit(log, event='fail')
+        return True
+    mv = lookup_move(name)
+    if mv is None:
+        emit(log, event='fail')
+        return True
+    if not getattr(user, 'base_info', None):
+        user.base_info = {
+            'moves': user.moves,
+            'move_infos': user.move_infos,
+            'pp': user.pp,
+            'maxpp': user.maxpp,
+        }
+        user.moves = list(user.moves)
+        user.move_infos = list(user.move_infos)
+        user.pp = list(user.pp)
+        user.maxpp = list(user.maxpp)
+    idx = user.moves.index('Mimic')
+    user.moves[idx] = mv['name']
+    user.move_infos[idx] = mv
+    user.pp[idx] = 5
+    user.maxpp[idx] = 5
+    emit(log, actor=user, event='mimic', val=mv['name'], players=players)
+    return True
+
+
+@move('mirrormove')
+def mirror_move(log, user, target, lookup_move=None, call_move=None, **given):
+    name = target.last_move if target else None
+    mv = lookup_move(name) if (name and lookup_move is not None) else None
+    if mv is None or 'mirror' not in mv.get('flags', {}) or call_move is None:
+        emit(log, event='fail')
+        return True
+    res = call_move(user, target, mv)
+    return res if res is not None else True
+
+
+@move('naturepower')
+def nature_power(log, user, target, env, lookup_move=None, call_move=None, **given):
+    name = NATURE_POWER_TERRAIN_MOVES.get(env.terrain, 'Tri Attack')
+    mv = lookup_move(name) if lookup_move is not None else None
+    if mv is None or call_move is None:
+        emit(log, event='fail')
+        return True
+    res = call_move(user, target, mv)
+    return res if res is not None else True
+
+
+@move('assist')
+def assist(log, user, players, choice=None, lookup_move=None, call_move=None, **given):
+    pool = [
+        m for ally in players[user.pid].pkms if ally is not user
+        for m in ally.moves if m not in ASSIST_FAIL_MOVES
+    ]
+    if not pool or choice is None or lookup_move is None or call_move is None:
+        emit(log, event='fail')
+        return True
+    mv = lookup_move(choice(pool))
+    if mv is None:
+        emit(log, event='fail')
+        return True
+    foe = players[1 - user.pid].get_pivot()
+    res = call_move(user, foe, mv)
+    return res if res is not None else True
+
+
+@move('recycle')
+def recycle(log, user, target, env, players, item_in_force=None, **given):
+    if user.base_item is not None or not user.used_item:
+        emit(log, event='fail')
+        return True
+    item = user.used_item
+    user.base_item = item
+    user.item = item_in_force(user, env, target) if item_in_force is not None else item
+    user.used_item = None
+    emit(log, actor=user, event='recycle', val=item, players=players)
+    return True
+
+
+@move('reflecttype')
+def reflect_type(log, user, target, players, **given):
+    if not target or not target.attr:
+        emit(log, event='fail')
+        return True
+    user.attr = list(target.attr)
+    emit(log, actor=user, event='reflecttype', target=target, players=players)
+    return True
+
+
+@move('spite')
+def spite(log, user, target, players, **given):
+    name = target.last_move if target else None
+    if not name or name not in target.moves:
+        emit(log, event='fail')
+        return True
+    idx = target.moves.index(name)
+    if target.pp[idx] <= 0:
+        emit(log, event='fail')
+        return True
+    cut = min(4, target.pp[idx])
+    target.pp[idx] -= cut
+    emit(log, actor=target, event='spite', val=cut, players=players)
     return True

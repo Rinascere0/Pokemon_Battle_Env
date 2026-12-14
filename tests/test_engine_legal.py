@@ -92,6 +92,9 @@ SITUATIONS = (
      {'user': dict(ITEM('Shed Shell'), vstatus={'partiallytrapped': 3}), 'foe': {'current_ability': 'Arena Trap'}}),
     ('a Shed Shell and a move to finish', {'user': dict(ITEM('Shed Shell'), lock_move='Earthquake')}),
     ('a Shed Shell and a recharge', {'user': dict(ITEM('Shed Shell'), vstatus={'mustrecharge': 1})}),
+    ('under Heal Block', {'user': {'vstatus': {'healblock': 5}}, 'sheets': (flow_tests._sheet('Blissey', 'Leftovers', 'Natural Cure', ['Recover', 'Splash', 'Tackle', 'Growl']), flow_tests.SWEEPER)}),
+    ('rooted with Ingrain', {'user': {'vstatus': {'ingrain': 10000}}}),
+    ('trapped by Fairy Lock', {'field': {'pseudo': ['fairylock']}}),
     ('the foe too', {'foe': {'lock_move': 'Shadow Ball', 'vstatus': {'taunt': 1}, 'pp': [0, 5, 5, 5]}}),
 )
 
@@ -706,7 +709,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                             self.fail('%s writes %s, line %d' % (fn.name, ast.unparse(target), node.lineno))
                 if isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Name):
-                        self.assertIn(node.func.id, own | classes | {'imm_ground', 'ask'} | builtins_, (fn.name, node.lineno))
+                        self.assertIn(node.func.id, own | classes | {'imm_ground', 'ask', 'ask_field'} | builtins_, (fn.name, node.lineno))
                     elif isinstance(node.func, ast.Subscript):
                         self.assertEqual(ast.unparse(node.func.value), 'STATUS_LIMITS', (fn.name, node.lineno))
                     else:
@@ -762,6 +765,8 @@ def _was_finish_turn(log, pkm, env, players, target):
             pkm.move_mask[move_id] = False
         elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
             pkm.move_mask[move_id] = False
+        elif pkm.vstatus['healblock'] > 0 and 'heal' in pkm.move_infos[move_id]['flags']:
+            pkm.move_mask[move_id] = False
         elif pkm.vstatus['torment'] and pkm.last_move and pkm.last_move != 'Struggle' and move == pkm.last_move:
             pkm.move_mask[move_id] = False
         elif pkm.pp[move_id] <= 0:
@@ -777,7 +782,9 @@ def _was_finish_turn(log, pkm, env, players, target):
         pkm.can_switch = False
     if target.ability == 'Shadow Tag' and 'Ghost' not in pkm.attr and pkm.ability != 'Shadow Tag':
         pkm.can_switch = False
-    if pkm.vstatus['partiallytrapped']:
+    if pkm.vstatus['partiallytrapped'] or pkm.vstatus['ingrain']:
+        pkm.can_switch = False
+    if env.pseudo_weather['fairylock'] and 'Ghost' not in pkm.attr:
         pkm.can_switch = False
     if pkm.item == 'Shed Shell':
         pkm.can_switch = True

@@ -286,11 +286,10 @@ class WhatTheLedgerReads(unittest.TestCase):
 
     def test_the_statuses_that_are_counted_and_how_long_they_last(self):
         self.assertEqual(LEFT, {'taunt': 3, 'encore': 3, 'disable': 5, 'embargo': 5, 'healblock': 5,
-                                'magnetrise': 5, 'telekinesis': 3, 'yawn': 2})
+                                'magnetrise': 5, 'telekinesis': 3, 'yawn': 2,
+                                'laserfocus': 2, 'bide': 3, 'charge': 2})
         for status in LEFT:
             self.assertIn(status, vstatus_turn)                # the engine counts it down every round ...
-        for status in ('laserfocus', 'bide', 'charge'):
-            self.assertNotIn(status, vstatus_turn)             # ... and never these, whatever their move says
         self.assertNotIn('confusion', LEFT)                    # drawn at random
 
     def test_a_mega_form_names_its_stone(self):

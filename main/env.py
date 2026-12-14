@@ -71,6 +71,7 @@ class Env:
         # {'electricterrain': 0, 'grassyterrain': 0, 'mistyterrain': 0, 'psychicterrain': 0}
         self.air_lock = False
         self.neutralizing_gas = 0
+        self.last_move = None
 
         # How many times in this battle damage marked a Pokemon with Emergency Exit (``damage``, engine/mon.py).
         # The turn flow compares it with what it saw last and looks for a Pokemon that has to give way

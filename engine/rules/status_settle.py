@@ -234,6 +234,46 @@ def taunt_stops_move(log, user, move, z_move, players):
     return False
 
 
+@volatile('before_move', 'healblock')
+def heal_block_stops_move(log, user, move, players):
+    if 'heal' in move['flags']:
+        emit(log, actor=user, event='+healblock', val=move['name'], players=players)
+        return True
+    return False
+
+
+@volatile('before_heal', 'healblock')
+def heal_block_prevents_heal(log, pkm, players, move=False, drain=False, blockable=False):
+    if move or drain or blockable:
+        emit(log, actor=pkm, event='+healblock_heal', players=players)
+        return True
+    return False
+
+
+@volatile('before_move', 'powder')
+def powder_blocks_fire(log, user, move, env, players, damage):
+    if move['type'] == 'Fire':
+        emit(log, actor=user, event='+powder', players=players)
+        damage(log, user, env, players, perc=1 / 4)
+        return True
+    return False
+
+
+@volatile('before_move', 'snatch')
+def snatch_steals_move(log, user, target, move, players):
+    if 'snatch' in move['flags']:
+        target.vstatus['snatch'] = 0
+        emit(log, actor=target, event='+snatch', target=user, players=players)
+        return True
+    return False
+
+
+@volatile('before_forced_switch', 'ingrain')
+def ingrain_blocks_phaze(log, pkm, players):
+    emit(log, actor=pkm, event='+ingrain_anchor', players=players)
+    return True
+
+
 @volatile('protect_contact', 'banefulbunker')
 def bunker_contact(log, user, env, players, add_status, damage, boost):
     add_status(log, user, env, players, 'psn', user)
@@ -258,3 +298,24 @@ def binding_at_end_of_turn(log, pkm, env, players, target, damage):
     else:
         emit(log, actor=pkm, event='+partiallytrapped', val=pkm.trap_move, players=players)
         damage(log, pkm, env, players, perc=1 / 8)
+
+
+@volatile('end_of_turn', 'curse')
+def curse_at_end_of_turn(log, pkm, env, players, damage):
+    if pkm.alive:
+        emit(log, actor=pkm, event='+curse', players=players)
+        damage(log, pkm, env, players, perc=1 / 4)
+
+
+@volatile('end_of_turn', 'ingrain')
+def ingrain_at_end_of_turn(log, pkm, env, players, heal):
+    if pkm.alive and pkm.HP < pkm.maxHP:
+        emit(log, actor=pkm, event='+ingrain', players=players)
+        heal(log, pkm, env, players, perc=1 / 16, drain=True)
+
+
+@volatile('end_of_turn', 'aquaring')
+def aqua_ring_at_end_of_turn(log, pkm, env, players, heal):
+    if pkm.alive and pkm.HP < pkm.maxHP:
+        emit(log, actor=pkm, event='+aquaring', players=players)
+        heal(log, pkm, env, players, perc=1 / 16, drain=True)

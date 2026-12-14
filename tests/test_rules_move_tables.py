@@ -32,8 +32,10 @@ class MoveDeclarationTables(unittest.TestCase):
         for name in move_tables.Z_POWER_OVERRIDES:
             self.assertIsNotNone(dex.id_of('move', name), name)
         for group in (move_tables.PROTECT_MOVES, move_tables.SELF_DESTRUCT_MOVES, move_tables.CHARGE_SUN_MOVES,
-                      move_tables.OFF_FIELD_MOVES, move_tables.SLEEP_TALK_UNUSABLE, move_tables.PULSE_MOVES,
-                      move_tables.BITING_MOVES, move_tables.CRIT_MOVES):
+                      move_tables.OFF_FIELD_MOVES, move_tables.SLEEP_TALK_UNUSABLE, move_tables.ENCORE_FAIL_MOVES,
+                      move_tables.COPYCAT_SKIP_RECORD, move_tables.COPYCAT_FAIL_MOVES, move_tables.ASSIST_FAIL_MOVES,
+                      move_tables.INSTRUCT_FAIL_MOVES, move_tables.ME_FIRST_FAIL_MOVES, move_tables.MIMIC_FAIL_MOVES,
+                      move_tables.PULSE_MOVES, move_tables.BITING_MOVES, move_tables.CRIT_MOVES):
             for name in group:
                 self.assertIsNotNone(dex.id_of('move', name), name)
 
