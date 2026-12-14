@@ -7,7 +7,7 @@ from data.pokedex import pokedex
 from lib.functions import *
 from lib.const import *
 from engine import queries
-from engine.rules import volatiles
+from engine.rules import items, volatiles
 
 Burn, Sleep, Toxic, Poison, Paralyse, Frozen = range(6)
 
@@ -182,6 +182,10 @@ class Pokemon:
 
         # True if it's the first turn after pkm switches on
         self.switch_on = True
+        # True during the remainder of the turn a pkm switched in mid-turn (keeps switch_on for next turn)
+        self.just_switched = False
+        # True while focusing at turn start for Focus Punch
+        self.focus_punch = False
         # True if pkm is about to switch (for pursuit)
         self.to_switch = False
         # True if damage took a Pokemon with Emergency Exit below half: it gives way where the engine is next
@@ -206,12 +210,7 @@ class Pokemon:
 
         # masks of the valid move and z-use
         self.move_mask = [True for _ in range(4)]
-        self.z_mask = [False for _ in range(4)]
-        if self.item in z_crystals:
-            sk_type = z_crystals[self.item]
-            for move_id, move in enumerate(self.move_infos):
-                if move['type'] == sk_type:
-                    self.z_mask[move_id] = True
+        self.z_mask = [items.z_move_compatible(self.item, self.name, move) for move in self.move_infos]
 
     def setup(self, pkm_id, pid):
         self.pkm_id = pkm_id
@@ -238,6 +237,8 @@ class Pokemon:
     def prep(self, env, target, next_move):
         self.calc_stat(env, target)
         self.turn = True
+        self.just_switched = False
+        self.focus_punch = False
         self.next_move = None
         if next_move['type'] != ActionType.Switch:
             self.next_move = next_move['item']
@@ -263,6 +264,4 @@ class Pokemon:
                 self.stat_lv[stat] = 0
 
     def can_lose_item(self):
-        return self.item and self.item not in mega_stones and self.item not in z_crystals and not (
-                self.name == 'Silvally' and self.item in memories) and not (
-                self.name == 'Arceus' and self.item in plates) and not queries.keeps_item(self)
+        return bool(self.item) and not items.is_unremovable(self.item, self.name) and not queries.keeps_item(self)

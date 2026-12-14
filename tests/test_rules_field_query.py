@@ -465,7 +465,7 @@ ANSWERS = {
     'damage: a Normal move under the Psychic Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one holding an Air Balloon':
-        1.5,
+        1,
     'damage: a Normal move under the Psychic Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one under Magnet Rise':
@@ -493,7 +493,7 @@ ANSWERS = {
     'damage: a Normal move under the Electric Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one holding an Air Balloon':
-        1.5,
+        1,
     'damage: a Normal move under the Electric Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one under Magnet Rise':
@@ -525,7 +525,7 @@ ANSWERS = {
     'damage: a Normal move under the Grassy Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is one holding an Air Balloon':
-        1.5,
+        1,
     'damage: a Ground move under the Grassy Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Normal move under the Grassy Terrain, the user is one holding an Air Balloon':
@@ -563,7 +563,7 @@ ANSWERS = {
     'damage: a Normal move under the Misty Terrain, the target is a Pokemon with Levitate':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is one holding an Air Balloon':
-        0.5,
+        1,
     'damage: a Normal move under the Misty Terrain, the target is one holding an Air Balloon':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is one under Magnet Rise':
@@ -755,7 +755,7 @@ ANSWERS = {
     'imm_ground: a Pokemon with Levitate, Gravity off':
         True,
     'imm_ground: one holding an Air Balloon, Gravity off':
-        False,
+        True,
     'imm_ground: one under Magnet Rise, Gravity off':
         True,
     'imm_ground: one under Telekinesis, Gravity off':

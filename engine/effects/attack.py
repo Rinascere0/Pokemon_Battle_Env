@@ -20,26 +20,30 @@ def apply_self_destruct(log, user, env, players, self_destruct, phase, *, damage
             damage(log, user, env, players, 0, 100)
 
 
-def apply_charge_and_off_field(log, user, env, players, move):
+def apply_charge_and_off_field(log, user, env, players, move, *, use_item=None):
     """Advance charge and off-field move flags; return ``True`` when the move holds this turn."""
     sk_name = move['name']
     if 'charge' in move['flags']:
         if user.charge is None:
             user.charge = sk_name
+            user.charge_round = 0
             if sk_name in CHARGE_SUN_MOVES:
                 emit(log, actor=user, event='solar', players=players)
                 if env.weather in ('sunnyday', 'desolateland'):
                     user.charge = None
+            if user.charge is not None and user.item and use_item is not None:
+                if hooks.ask(hooks.ITEM_HOOKS, 'before_charge', user.item, log, user, env, players, use_item):
+                    user.charge = None
+                    return False
             if user.charge is not None:
+                if sk_name in OFF_FIELD_MOVES:
+                    user.off_field = sk_name
                 return True
         else:
             user.charge = None
-
-    if sk_name in OFF_FIELD_MOVES:
-        if not user.off_field:
-            user.off_field = sk_name
-        else:
-            user.off_field = None
+            user.charge_round = 0
+            if user.off_field:
+                user.off_field = None
     return False
 
 
@@ -115,8 +119,9 @@ def apply_secondaries(log, user, target, env, players, move, dmg, *,
                         after_secondary(log, user, target, env, players, toss, add_vstate)
 
                     if 'boosts' in effect:
-                        for stat, lv in effect['boosts'].items():
-                            boost(log, sec_target, env, players, stat, lv)
+                        items = list(effect['boosts'].items())
+                        for idx, (stat, lv) in enumerate(items):
+                            boost(log, sec_target, env, players, stat, lv, defer_herb=(idx < len(items) - 1))
 
                     hooks.ask(hooks.MOVE_POINT_HOOKS, 'secondary_effect', move['name'],
                               log, user, sec_target, env, players, add_status=add_status, roll_int=roll_int)
@@ -124,14 +129,20 @@ def apply_secondaries(log, user, target, env, players, move, dmg, *,
 
 def apply_drain(log, user, target, env, players, move, dmg, *, heal):
     """Apply ``move['drain']`` recovery."""
-    if 'drain' in move:
+    if 'drain' in move and dmg > 0:
         drained = int(move['drain'][0] / move['drain'][1] * dmg)
-        heal(log, user, env, players, drained, False, target)
+        heal(log, user, env, players, drained, False, target, drain=True)
 
 
 def apply_recoil(log, user, env, players, move, dmg, *, damage):
-    """Apply ``move['recoil']`` self-damage unless prevented by ability."""
-    if 'recoil' in move:
+    """Apply ``move['recoil']`` or ``move['struggleRecoil']`` self-damage."""
+    if 'struggleRecoil' in move:
+        if user.alive:
+            recoil = max(1, round(user.maxHP / 4))
+            emit(log, actor=user, event='recoil', players=players)
+            damage(log, user, env, players, recoil, direct=True)
+        return
+    if 'recoil' in move and dmg > 0 and user.alive:
         if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, log, user, players):
             recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
             emit(log, actor=user, event='recoil', players=players)

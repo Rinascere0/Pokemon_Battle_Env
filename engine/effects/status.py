@@ -40,13 +40,13 @@ def apply_status_fields(log, user, target, env, players, move, boost, add_status
     cond = move['condition'] if 'condition' in move else None
 
     if 'boosts' in move:
-        boosts = move['boosts']
-        for stat in boosts:
-            val = boosts[stat]
+        boosts = list(move['boosts'].items())
+        for idx, (stat, val) in enumerate(boosts):
+            defer = idx < len(boosts) - 1
             if move['target'] == 'self':
-                boost(log, user, env, players, stat, val)
+                boost(log, user, env, players, stat, val, defer_herb=defer)
             else:
-                boost(log, target, env, players, stat, val)
+                boost(log, target, env, players, stat, val, defer_herb=defer)
 
     if 'status' in move:
         if not add_status(log, target, env, players, move['status'], user):

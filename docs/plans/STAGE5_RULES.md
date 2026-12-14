@@ -1,7 +1,7 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）与规则修复 R0（PR #127 `6579e27`）、R1（PR #128 `fd67066`）、R1-b（PR #130 `0396594`）、R2（PR #134 `325227e`）均已合入 `master`，并在 `0f26775` 上另录完整 30 份 post-R2 `stage5/` 新基线。** 规则修复 **R3（PR #136，13 条易变状态/时长/No Guard）** 与 **R4-a（PR #137，19 条损坏特性：原 #34/#51/#52/#54–#59/#61/#106/#108/#110/#124/#127/#166/#182/#184/#185，叠在 PR #136 上）** 均已完成全套 L3 门禁与基线逐局审计等待合入：R4-a 新增 6 个规则处理函数（`518 → 524`）与 `block_ohko` 钩子点（激活钩子点 `146 → 149`），先失败回归测试 22/23 失败 + 1 对照（修后 23/23）、变异检查 **23/23 全见**、完整 L3 门禁 `gate-r4a` 全套 **2,056/2,056 通过、0 失败、0 错误、0 跳过**、冒烟 5/5 过、30 份 post-R2 基线 **4,342 处差异 100% 归因 0 未解释 0 崩溃**；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（524 个登记处理函数、149 个激活钩子点、规则层外 128 处残余 0 未解释、568 局规则语料）。后续按序推进 **R4-b（#126/#186）→ R5–R7**。  ·  基线：阶段 4 旧基线录在 `07a424a` 上（2026-12-08，不覆盖），post-R2 `stage5/` 新基线录在 `0f26775` 上（2026-12-14，30 份记录，不覆盖旧基线）  ·  更新：2026-12-14（R4-a 19 条损坏特性 PR #137）
-> 等用户决定：① 合并 PR #136（R3）与 PR #137（R4-a，PR #136 合入后变基至新 `master`）；② 是否另开独立 PR（或随 R5）修复顺带发现的 P1 崩溃 #203（`item_settle.py:white_herb` 漏传 `actor` 在 `BattleLog` 下崩溃）；③ `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；④ 1.2 节里其余默认做法；⑤ 已合入的旧轮次工作树目录是否清理。
+> 状态：**纯结构批次 5a–5h（至 PR #123 `00f7b5b`）与规则修复 R0（PR #127 `6579e27`）、R1（PR #128 `fd67066`）、R1-b（PR #130 `0396594`）、R2（PR #134 `325227e`）、R3（PR #136 `4676b14`）均已合入 `master`（post-R2 `stage5/` 30 份基线录在 `0f26775`）。** 规则修复 **R4-a（PR #137）**、**R4-b（PR #138）**、**R5（PR #139）** 与 **R6-a（PR #143，18 条招式机制修复：原 #5/#7/#9–#11/#13/#24/#33/#36–#38/#44–#46/#66/#178/#180/#190，叠在 PR #139 上）** 均已完成全套 L3 门禁与基线逐局审计等待合入：R6-a 新增 15 个规则处理函数（`567 → 582`）与 3 个新钩子点（`before_turn`、`future_attack`、`hit_powers`，激活钩子点 `162 → 166`），接入 `sleepUsable`/`struggleRecoil`/`ignoreDefensive` 三字段并校准 `SmartAI._track_move`，先失败回归测试 17/17 失败（修后 17/17）、变异检查 **34/34 全见**、单提交完整 L3 门禁 `gate-r6a-final` 全套 **2,108/2,108 通过、0 失败、0 错误、0 跳过**、冒烟 5/5 过、30 份 post-R2 基线 **8,974 处差异 100% 归因 0 未解释 0 崩溃**；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（582 个登记处理函数、166 个激活钩子点、规则层外 125 处残余 0 未解释、591 局规则语料）。后续按序推进 **R6-b（#42/#43/#85/#138/#191/#199）→ R7（9 条收官）**。  ·  基线：阶段 4 旧基线录在 `07a424a` 上（2026-12-08，不覆盖），post-R2 `stage5/` 新基线录在 `0f26775` 上（2026-12-14，30 份记录，不覆盖旧基线）  ·  更新：2026-12-14（R6-a 18 条招式机制 PR #143）
+> 等用户决定：① 依次合并 PR #137（R4-a）、PR #138（R4-b）、PR #139（R5）与 PR #143（R6-a）；② `tests/test_engine_queries.py` 里的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除；③ 1.2 节里其余默认做法；④ 已合入的旧轮次工作树目录是否清理。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
 
@@ -465,7 +465,7 @@ def ask(point, pkm, **given):
 | R2 常数 | 原 #47–#50 | **已完成（2026-12-13，PR #134）**：地形 1.5 倍与青草场地三招减半、暴击 1/24 与混乱 1/3、命中/闪避以 3 为底、伤害 16 档全部接入 `data/rules/gen7.py` 并同步校准策略 AI，移出待修清单 |
 | R3 时长 | 6、8、28–32、35、40、86、88、137、192 | **已完成（2026-12-14，PR #136 待合入）**：13 条易变状态时长、效果、No Guard 与倒下清理全部关闭并移出待修清单 |
 | R4 特性 | 34、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | **已完成（2026-12-14，R4-a PR #137 + R4-b PR #138 均待合入）**：19 条损坏特性 + #126 原始天气三特性 + #186 12 个未实现特性全部关闭并移出待修清单（预置 131 种特性 100% 实现） |
-| R5 道具 | 82、84、105、175、181、183 | 5e |
+| R5 道具 | 82、84、105、175、181、183、195–197、203 | **已完成（2026-12-14，PR #139 待合入）**：全部 10 条道具规则与 White Herb 崩溃关闭并移出待修清单（预置 134/137 种道具支持） |
 | R6 招式 | 5、7、9–11、13、24、33、36–39、43–46、66、103、138、178、180 | 5f、5g |
 | R7 场地、异常、回合内状态、数据 | 3、42、62–64、85、109、176、177、189–191 | 5b、5c；第 109 条动的是进场那一段，排在 5d-4 之后 |
 
@@ -871,6 +871,39 @@ def ask(point, pkm, **given):
   - **全套单元测试：** 首轮 `gate-r4b`（`6726da1`）2,071/2,073 通过，仅 `test_anim_import.py:259` 与 `test_beats.py:377` 两处 `beats.FIELD` 片段数断言未随原始天气复用片段同步；修两处测试断言提交 `50f284d` 后，`gate-r4b-suite3`（`TMPDIR=/tmp`，三子模块检出，`web-r4b3` `:30050` 已停）**`Ran 2073 tests in 818.298s — OK`（2,073 通过、0 失败、0 错误、0 跳过）**（注：期间 `gate-r4b-suite2` 曾因 `/mnt/data2` JuiceFS 瞬态缓存抖动在 `test_equivalence` 偶发 1 次空文件失败，已将 `run_suite.sh` 统一改用本地 `TMPDIR=/tmp` 彻底消除）。
   - **30 份 post-R2 基线全量审计（`gate-r4b`，`6726da1`，`audit_baselines_r4b.py` `--show 9999`）：** 覆盖全部 9,150 局/样本，**5,631 处差异对局/样本 100% 归因于 R3/R4-a/R4-b 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**。
 - **清单与覆盖报告：** 清单 554 → 571 处（规则代码 312 → 328 = 规则层内 196 + 规则层外 132，AI 158、界面 85；0 处未解释）；覆盖报告 858 处（856 处监视，**558 个登记处理函数**），571/571 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
+
+### R5（全部 10 条道具规则与 P1 崩溃：原 #82、#84、#105、#175、#181、#183、#195、#196、#197、#203）· 2026-12-14 · 叠在 PR #138（`f9e2963`）上 · PR #139
+
+- **做了什么。** 关闭待修清单全部 10 条道具相关条目（含 P1 崩溃原 #203，全部移出待修清单；全仓 500 套预置队伍携带的 137 种道具中 134/137 种已支持，仅余 3 枚传说宝珠变身机制未实现），规则层新增 9 个登记处理函数（`558 → 567`）与 1 个新钩子点 `before_charge`（激活钩子点 `160 → 162`）：
+  - **#203（White Herb 崩溃）：** 迁至 `after_stat_drop`，`emit` 补全 `actor`/`players`，多段降能力招式经 `defer_herb` 批末一次性复原全部 `< 0` 等级。
+  - **#82（专属 Z 纯晶）：** `items.py` 新增 17 种第七世代 `EXCLUSIVE_Z_CRYSTALS` 与 `z_move_compatible`（`Z_CRYSTALS` 维持 18 种属性 Z 石）；`gen_z_move(move, item=None)` 生成真实专属 Z 招式并登记 `genesissupernova`（精神场地）与 `clangoroussoulblaze`（五项 +1）。
+  - **#84（五种未实现道具）：** `Thick Club`（2× Atk）、`Soul Dew`（Gen 7：1.2× 超能/龙威力）、`Bright Powder`（0.9× 对手命中）、`Weakness Policy`（受直接效果绝佳非固定伤害 +2 Atk/+2 SpA）与 `Power Herb`（`before_charge` 跳过蓄力）。
+  - **#175（Air Balloon）：** 删去 `AIR_BALLOON` 同一性比较，正常离地、受重力约束入场公告、仅直接攻击爆裂。
+  - **#105 & #181（Eject Button / Red Card）：** `move_after_hit` 仅对非变化招式且存活在场主力触发。
+  - **#183（Big Root）：** `heal(..., drain=False)` 仅对吸取类招式、寄生种子与 `strength_sap` 放大 1.3×。
+  - **#195、#196 & #197（不可移除道具、Sticky Hold、Trick、Thief & Covet）：** 统一 `items.is_unremovable(name, holder=None)`（`_species_key` 标准化兼容 `Seen`）、`lose_item(..., source=None)` 护 Sticky Hold 并清 `choice_move`、`Trick` 先校验再交换、登记 `thief`/`covet` 命中偷取。
+  - 新增 `tests/test_rules_fixes_r5.py`（18 条测试，归入 `tools/test_groups.py` `rules` 组，全仓 104 模块 / 8 组），规则语料扩至 **583 局**（补 12 局），顺带修 `tests/test_equivalence.py:120` 被原 #105 掩盖的 `points[back:i + 1]` 切片并同步 8 份夹具、`equivalence_scenarios.json` 与 `equivalence_threaded_game.json.gz`。本轮证据在 `~/workspace/pbe_stage5r5/evidence/`。
+- **门禁与逐局基线审计：**
+  - **先失败与变异检查：** `tests.test_rules_fixes_r5` 在未改 `6726da1` 上 **18/18 失败**（34 断言失败 + 2 处 `#203` `TypeError`），修复后 18/18 通过；`tools/mutations_r5.py` 30 项逐项撤回并 SHA-256 还原，**30/30 全见（0 漏网）**。
+  - **冒烟 1a、1b、2a、2b、3（`gate-r5`，`ee857f6`）：** 5/5 退出码 0（34 s）。
+  - **全套单元测试（`gate-r5`，`ee857f6`，`TMPDIR=/tmp`，三子模块检出，`web-r5` `:30051` 已停）：** **`Ran 2091 tests in 831.726s — OK`（2,091 通过、0 失败、0 错误、0 跳过）**（首轮即全绿，0 重跑）。
+  - **30 份 post-R2 基线全量审计（`gate-r5`，`ee857f6`，`audit_baselines_r5.py` `--show 9999`）：** 覆盖全部 9,150 局/样本，**6,114 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**。
+- **清单与覆盖报告：** 清单 571 → 569 处（规则代码 328 → 326 = 规则层内 202 + 规则层外 124，AI 158、界面 85；规则层外降 8 处，0 处未解释）；覆盖报告 863 处（861 处监视，**567 个登记处理函数**），583/583 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
+
+### R6-a（18 条招式机制修复：原 #5、#7、#9–#11、#13、#24、#33、#36–#38、#44–#46、#66、#178、#180、#190）· 2026-12-14 · 叠在 PR #139（`5f7b211`）上 · PR #143
+
+- **做了什么。** 关闭待修清单全部 18 条招式机制条目（全部移出待修清单），规则层新增 15 个登记处理函数（`567 → 582`）与 3 个新钩子点（`before_turn`、`future_attack`、`hit_powers`，激活钩子点 `162 → 166`），接入 `data/dex.py` 的 `sleepUsable`、`struggleRecoil`、`ignoreDefensive` 三字段，并同步校准 `ai/smart_ai/brain.py` 的两回合蓄力/离场追踪：
+  - **#5 & #7：** `Rest` 满血/已睡校验、阻睡检查优先与固定 2 回合睡眠；`Snore` 接入 `sleepUsable` 并登记清醒门禁 `snore_gate`，同步 `sleep_talk_gate`。
+  - **#9/#10/#11/#13：** `Utils._abort_move` 统一清理打断残留；`Dive` 纳入 `OFF_FIELD_MOVES`，蓄力首回合置 `off_field`、次回合清 `charge_round` 与 `off_field`，续回合不重复扣 PP；校准 `SmartAI._track_move` 与 `tests/test_smart_ai.py`。
+  - **#24 & #33：** 新增 `'future'` 位置条件与 `future_attack` 钩子实现两回合后延时结算；新增 `Pokemon.focus_punch` 与 `before_turn` 钩子实现本体受击打断 Focus Punch。
+  - **#36/#37/#38：** `Struggle` 无视属性免疫与神奇守护、不吃 STAB 与皮肤改属性、1/4 maxHP 直接反伤；`Sleep Talk` 过滤禁招与蓄力招式并扣自身 PP/专爱锁；`Transform` 独立拷贝 `attr`/`moves`/`move_infos` 并置 5 PP。
+  - **#44/#45/#46/#190：** 实现 Super Fang / Frustration / Flail / Reversal / Wring Out / Crush Grip / Punishment / 队伍分击 Beat Up；接入 `ignoreDefensive`，要害无视攻方负等级、防方正等级与双墙/极光幕（`Damage.crit_before`/`crit_other`）。
+  - **#66/#178/#180：** 新增 `Pokemon.just_switched` 保留中盘换入首回合 `Fake Out`/`First Impression`；`Mind Blown` 反伤修正为 `1/2`；`damage()` 击倒返回实际扣血、打替身返回负值，吸取与反伤统一按 `dealt_total` 计算。
+  - 新增 `tests/test_rules_fixes_r6a.py`（17 条测试，归入 `tools/test_groups.py` `rules` 组，全仓 105 模块 / 8 组），规则语料扩至 **591 局**（补 8 局），重选 `timeout`/`both_replacement`/`smart`/`forced_by_foe` 种子并同步 `equivalence_threaded_game.json.gz` 与录制夹具。本轮证据在 `~/workspace/pbe_stage5r6a/evidence/`。
+- **门禁与逐局基线审计：**
+  - **先失败与变异检查：** `tests.test_rules_fixes_r6a` 在未改 `ee857f6` 上 **17/17 失败**（failures=18, errors=0），修复后 17/17 通过；`tools/mutations_r6a.py` 34 项逐项撤回并 SHA-256 还原，**34/34 全见（0 漏网）**。
+  - **单提交完整 L3 门禁 `gate-r6a-final`（`e7d7e39`，变基至 `5f7b211` 对应 `4a30f89` 文件树逐字节一致，`TMPDIR=/tmp`，三子模块检出，`web-r6a-3` `:30052` 已停）：** 冒烟 5/5 退出码 0（35 s）；全套单元测试 **`Ran 2108 tests in 836.018s — OK`（2,108 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `audit_baselines_r6a.py` `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5/R6-a 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**。
+- **清单与覆盖报告：** 清单 569 → 574 处（规则代码 326 → 331 = 规则层内 206 + 规则层外 125，AI 158、界面 85；0 处未解释）；覆盖报告 882 处（880 处监视，**582 个登记处理函数**），591/591 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
 
 ## 附：提案里和今天对不上的地方
 

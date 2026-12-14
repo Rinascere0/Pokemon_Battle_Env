@@ -2,6 +2,8 @@
 
 from engine.events import emit
 from engine.hooks import move
+from engine.rules.items import is_unremovable
+from lib.const import logType
 
 
 @move('bellydrum')
@@ -40,13 +42,24 @@ def defog(log, user, target, env, players, boost, **given):
 
 
 @move('trick')
-def trick(log, user, target, env, players, lose_item, **given):
-    emit(log, actor=user, event='trick', target=target, players=players)
-    item = lose_item(log, user, env, players, target.item)
-    if item != False:                                       # noqa: E712
-        lose_item(log, target, env, players, item)
-    else:
+def trick(log, user, target, env, players, lose_item, keeps_item=None, **given):
+    if not user.base_item and not target.base_item:
         emit(log, event='fail')
+        return True
+    target_keeps = bool(keeps_item(target)) if keeps_item is not None else False
+    if (target_keeps
+            or is_unremovable(user.base_item, user.name)
+            or is_unremovable(target.base_item, target.name)
+            or is_unremovable(user.base_item, target.name)
+            or is_unremovable(target.base_item, user.name)):
+        if target_keeps:
+            emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+        emit(log, event='fail')
+        return True
+    user_item, target_item = user.base_item, target.base_item
+    emit(log, actor=user, event='trick', target=target, players=players)
+    lose_item(log, user, env, players, target_item)
+    lose_item(log, target, env, players, user_item)
     return True
 
 
@@ -176,14 +189,16 @@ def roost(log, target, env, players, move, heal, add_vstate, **given):
 def rest(log, user, env, players, add_status, heal, **given):
     if user.HP == user.maxHP:
         emit(log, actor=user, event='0heal', players=players)
-    elif add_status(log, user, env, players, 'slp'):
+    elif user.status == 'slp':
+        emit(log, event='fail')
+    elif add_status(log, user, env, players, 'slp', fixed_turns=2, replace=True):
         heal(log, user, env, players, perc=1)
     return True
 
 
 @move('strengthsap')
 def strength_sap(log, user, target, env, players, heal, boost, **given):
-    heal(log, user, env, players, target.Atk)
+    heal(log, user, env, players, target.Atk, drain=True)
     boost(log, target, env, players, 'atk', -1)
     return True
 
@@ -252,7 +267,7 @@ def trap_target(log, target, env, players, add_vstate, **given):
 def parting_shot(log, user, target, env, players, boost, **given):
     before_atk, before_spa = target.stat_lv['atk'], target.stat_lv['spa']
     before_item = target.item
-    boost(log, target, env, players, 'atk', -1, src=user, bypass_sub=True)
+    boost(log, target, env, players, 'atk', -1, src=user, bypass_sub=True, defer_herb=True)
     boost(log, target, env, players, 'spa', -1, src=user, bypass_sub=True)
     if (target.stat_lv['atk'] == before_atk and target.stat_lv['spa'] == before_spa
             and target.item == before_item):

@@ -51,11 +51,9 @@ class Player(ABC):
             pkm.setup(pkm_id, self.pid)
             if pkm.item in mega_stones and pkm.name == mega_stones[pkm.item]:
                 self.mega[pkm_id] = 1
-            if pkm.item in z_crystals:
-                attr = z_crystals[pkm.item]
-                for move_id, move in enumerate(pkm.move_infos):
-                    if move['type'] == attr:
-                        self.zmove[pkm_id][move_id] = 1
+            for move_id, move in enumerate(pkm.move_infos):
+                if z_move_compatible(pkm.item, pkm.name, move):
+                    self.zmove[pkm_id][move_id] = 1
 
     @property
     def outlet(self):

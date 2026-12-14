@@ -532,13 +532,14 @@ class FutureSightTests(unittest.TestCase):
         with _Pinned():
             lines = _turn(g, 'Splash', 'Future Sight')
         self.assertTrue(_mentions(lines, 'Future Sight'))
-        aimed = g.players[0].pkms[0]                   # the lead, knocked out by it: the one it was aimed at
+        aimed = g.players[0].pkms[0]                   # Turn 0 sets slot attack without crashing or hitting yet (#24)
+        self.assertTrue(aimed.alive)
+        self.assertIsNotNone(g.env.slot_condition[0]['future'])
+        with _Pinned():                                # 2 turns later, Future Sight strikes and knocks out Magikarp
+            _turn(g, 'Splash', 'Roost')
+            _turn(g, 'Splash', 'Roost')
         self.assertFalse(aimed.alive)
-        self.assertEqual(len(aimed.future), 1)
-        with _Pinned():                                # and the battle goes on: the next Magikarp is on the field
-            lines = _turn(g, 'Splash', 'Psychic')
-        self.assertTrue(_mentions(lines, 'used Psychic'))
-        self.assertIsNot(_pivot(g, 0), aimed)
+        self.assertIsNone(g.env.slot_condition[0]['future'])
 
 
 TOXAPEX = _block('Toxapex', 'Leftovers', 'Regenerator', ['Baneful Bunker', 'Scald', 'Recover', 'Toxic'])

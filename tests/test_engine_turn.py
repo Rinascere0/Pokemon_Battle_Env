@@ -197,7 +197,7 @@ class Plan(object):
             names = self.moves.get(pid) or []
             pivot = player.get_pivot()
             name = names.pop(0) if names else next(
-                move for i, move in enumerate(pivot.moves) if pivot.move_mask[i])
+                (move for i, move in enumerate(pivot.moves) if pivot.move_mask[i]), pivot.moves[0])
             if name == 'switch':
                 action = {'type': ActionType.Switch, 'item': self._place(player)}
                 assert player.check_valid_switch(action, common_action=True), action
@@ -628,16 +628,15 @@ class WhereItStops(unittest.TestCase):
 
     @quiet
     def test_what_follows_the_effect_of_a_hit_runs_once_its_switch_was_made(self):
-        """Roar forces the target out; what follows the effect of the hit runs then, as the engine always
-        played it: the Pokemon that was forced out is looked at for its item, though it sits on the bench, and
-        its Eject Button is used, so its side gives way again at once (``docs/PENDING_ISSUES.md``, 105)."""
+        """Roar forces the target out; once its switch is made, the Pokemon that was forced onto the bench
+        no longer triggers its Eject Button (pending issues 105 & 181 fixed in R5)."""
         flow = _battle(ROARER, EJECT).flow
         self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
         forced = flow.players[1].pkms[0]
         flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
-        self.assertEqual((flow.pending.kind, flow.pending.seats, flow.pending.id), (IN_TURN, (1,), 4))
+        self.assertEqual(flow.pending.kind, TURN)
         self.assertEqual(flow.players[1].pivot, 1)                   # the first switch was made ...
-        self.assertIsNone(forced.item)                                # ... and the button of the one on the bench was used
+        self.assertEqual(forced.item, 'Eject Button')                 # ... and the benched mon kept its button
 
     @quiet
     def test_the_ability_is_put_back_when_what_follows_a_declined_switch_raises(self):
@@ -1040,7 +1039,7 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
                 mons = [pkm for player in flow.players for pkm in player.pkms]
                 rare['inside'] += flow._switch is not None                        # stopped inside a turn
                 rare['base_info'] += any('base_info' in vars(pkm) for pkm in mons)   # one that transformed
-                rare['future'] += any(pkm.future for pkm in mons)                 # Future Sight aimed at one
+                rare['future'] += any(slot.get('future') is not None for slot in flow.env.slot_condition)   # Future Sight pending on a slot
                 rare['other'] += any(pkm.next_move is not None and not any(pkm.next_move is own for own in pkm.move_infos)
                                      for pkm in mons)                            # a move that is not one of its own
                 for frame in (flow._switch.frames if flow._switch is not None else ()):
@@ -1096,9 +1095,10 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         other = self._same(flow, 'Ditto transposed')
         mine, theirs = other.players[0].get_pivot(), other.players[1].get_pivot()
         for name in ('attr', 'moves', 'move_infos', 'pp', 'maxpp'):
-            self.assertIs(getattr(ditto, name), getattr(foe, name))
-            self.assertIs(getattr(mine, name), getattr(theirs, name))
+            self.assertIsNot(getattr(ditto, name), getattr(foe, name))
+            self.assertIsNot(getattr(mine, name), getattr(theirs, name))
             self.assertIsNot(getattr(mine, name), getattr(foe, name))
+        self.assertEqual(ditto.pp, [5] * len(foe.moves))
         _submit(flow, Plan({0: ['switch'], 1: ['Slack Off']}))           # Ditto gives way: its own moves are back
         ditto = flow.players[0].pkms[0]
         self.assertFalse(ditto.transform)
@@ -1159,19 +1159,20 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         _reach(flow, Plan({0: ['Future Sight', 'Splash'], 1: ['Splash']}), TURN, 1)
         me, aimed, foe, bench = (flow.players[0].get_pivot(), flow.players[1].pkms[0], flow.players[1].get_pivot(),
                                  flow.players[1].pkms[2])
-        self.assertTrue(aimed.future)                              # the entry names the user: the Pokemon itself is the key
+        self.assertIsNotNone(flow.env.slot_condition[1]['future'])
         me.next_move = me.move_infos[2]                          # Psychic: what the engine reads of the one that traps
         for trapped in (foe, bench):
             self.assertTrue(add_vstate(flow.log, trapped, flow.env, flow.players, 'partiallytrapped', user=me))
             self.assertIs(trapped.trap_user, me)
-        other = self._same(flow, 'two Pokemon trapped, Future Sight aimed at one that fainted')
+        other = self._same(flow, 'two Pokemon trapped, Future Sight pending on slot')
         twin = other.players[0].get_pivot()
         theirs = [pkm for pkm in other.players[1].pkms if pkm.trap_user is not None]
         self.assertEqual([pkm.pkm_id for pkm in theirs], [foe.pkm_id, bench.pkm_id])
         for trapped in theirs:
             self.assertIs(trapped.trap_user, twin)
             self.assertIsNot(trapped.trap_user, me)
-        self.assertIs(other.players[1].pkms[0].future[0]['Future Sight'][twin], twin)
+        self.assertEqual(other.env.slot_condition[1]['future'], flow.env.slot_condition[1]['future'])
+        self.assertIsNot(other.env.slot_condition[1]['future'], flow.env.slot_condition[1]['future'])
 
     @quiet
     def test_with_what_is_put_beyond_the_shape(self):
@@ -1187,7 +1188,7 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         field.tags = {me: 'mine'}
         me.tags, flow.tags = {foe: 'the foe'}, {me: 'mine'}
         field.note = (['in a tuple'], {'k': {'in a set'}}, frozenset(['frozen']))
-        me.the_dex, me.their_types = foe.sp, foe.attr
+        me.the_dex, me.their_types = foe.sp, foe.moves
 
         class Outlet(object):                                       # where the field reports, not a function: walked
             said = []
@@ -1204,8 +1205,8 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         self.assertIs(next(iter(other.tags)), twin)
         self.assertEqual(other.env.note, field.note)
         self.assertIsNot(other.env.note[1]['k'], field.note[1]['k'])
-        self.assertIs(twin.their_types, other.players[1].pkms[0].attr)     # one object in the battle, one in the copy
-        self.assertIsNot(twin.their_types, foe.attr)
+        self.assertIs(twin.their_types, other.players[1].pkms[0].moves)     # one object in the battle, one in the copy
+        self.assertIsNot(twin.their_types, foe.moves)
         self.assertIs(twin.the_dex, foe.sp)
 
     @quiet
@@ -1333,7 +1334,7 @@ class TheSideOfASeat(unittest.TestCase):
                 kinds.add(request.kind)
                 rare['inside'] += flow._switch is not None
                 rare['base_info'] += any('base_info' in vars(pkm) for player in flow.players for pkm in player.pkms)
-                rare['future'] += any(pkm.future for player in flow.players for pkm in player.pkms)
+                rare['future'] += any(slot.get('future') is not None for slot in flow.env.slot_condition)
                 rare['other'] += any(pkm.next_move is not None
                                      and not any(pkm.next_move is own for own in pkm.move_infos)
                                      for player in flow.players for pkm in player.pkms)
@@ -1381,7 +1382,7 @@ class TheSideOfASeat(unittest.TestCase):
         _reach(flow, Plan({0: ['Future Sight', 'Splash'], 1: ['Splash']}), TURN, 1)
         me, aimed = flow.players[0].get_pivot(), flow.players[1].pkms[0]
         foe, bench = flow.players[1].get_pivot(), flow.players[1].pkms[2]
-        self.assertTrue(aimed.future)
+        self.assertIsNotNone(flow.env.slot_condition[1]['future'])
         me.next_move = me.move_infos[2]                          # Psychic: what the engine reads of the one that traps
         for trapped in (foe, bench):
             self.assertTrue(add_vstate(flow.log, trapped, flow.env, flow.players, 'partiallytrapped', user=me))
@@ -1391,7 +1392,6 @@ class TheSideOfASeat(unittest.TestCase):
                                 for pkm in flow.players[1].pkms if pkm.trap_move is not None])
         self.assertEqual(len(held), 2)
         self.assertTrue(all(pkm.trap_user is None for pkm in side.pkms))     # the one that traps: not in the side
-        self.assertEqual(side.pkms[0].future, [{'Future Sight': dict([(round, 2), (None, None)])}])   # the aim stays, the one that aims is cut
 
         def pointed(link):
             """One turn of a world made of the side (and of a copy of the trapper's): is the trap still held?"""
@@ -2365,7 +2365,7 @@ class TheSessionGame(unittest.TestCase):
         record = E.play_env(job)
         exits = [point for point in record['points'] if point['kind'] == 'in_turn'
                  and any(event.get('event') == 'Emergency Exit' for event in point['events'])]
-        self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 6, 1, 1))
+        self.assertEqual((record['final']['outcome'], len(exits), exits[0]['round'], exits[0]['pid']), ('decided', 9, 1, 1))
         played = E.play_sessioned([(record, job)])
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},
                                dict(played, final=dict(played['final'], rounds=None)))

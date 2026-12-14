@@ -9,7 +9,7 @@ every Pokemon attribute read here is guarded by ``tests/test_views.py`` against
 import math
 
 from engine.hooks import move
-from engine.rules.items import MEGA_STONES, MEMORIES, TYPE_PLATES
+from engine.rules.items import is_unremovable
 
 
 # ---- fixed_damage (engine/queries.py fixed_damage)
@@ -29,6 +29,7 @@ def endeavor_damage(user, target):
     return target.HP - user.HP
 
 
+@move('fixed_damage', 'superfang')
 @move('fixed_damage', 'naturesmadness')
 def natures_madness_damage(user, target):
     return max(target.HP // 2, 1)
@@ -43,11 +44,7 @@ def guardian_of_alola_damage(user, target):
 
 @move('power', 'knockoff')
 def knock_off_power(user, target, base, last):
-    if (target.item and target.item not in MEGA_STONES
-            and not (target.name == 'Arceus' and target.item in TYPE_PLATES)
-            and not (target.name == 'Silvally' and target.item in MEMORIES)
-            and 'ium Z' not in target.item
-            and not target.vstatus['substitute']):
+    if target.item and not is_unremovable(target.item, target.name) and not target.vstatus['substitute']:
         return base * 1.5
     return base
 
@@ -82,9 +79,46 @@ def pursuit_switch_power(user, target, base, last):
     return base * 2 if target.to_switch else base
 
 
+@move('power', 'frustration')
 @move('power', 'return')
 def return_power(user, target, base, last):
     return 102
+
+
+@move('power', 'flail')
+@move('power', 'reversal')
+def flail_reversal_power(user, target, base, last):
+    ratio = max(1, (48 * user.HP) // user.maxHP) if user.maxHP > 0 else 48
+    if ratio < 2:
+        return 200
+    if ratio < 5:
+        return 150
+    if ratio < 10:
+        return 100
+    if ratio < 17:
+        return 80
+    if ratio < 33:
+        return 40
+    return 20
+
+
+@move('power', 'wringout')
+@move('power', 'crushgrip')
+def wring_out_crush_grip_power(user, target, base, last):
+    if target.maxHP <= 0:
+        return 1
+    return max(1, int(math.floor(120 * target.HP / target.maxHP + 0.5)))
+
+
+@move('power', 'punishment')
+def punishment_power(user, target, base, last):
+    boosts = sum(lv for stat, lv in target.stat_lv.items() if stat != 'ct' and lv > 0)
+    return min(200, 60 + 20 * boosts)
+
+
+@move('power', 'beatup')
+def beat_up_power(user, target, base, last):
+    return base if base else 15
 
 
 @move('power', 'watershuriken')
@@ -212,6 +246,16 @@ def freeze_dry_type_buff(type_buff, target, get_attr_fac):
     if 'Water' in target.attr:
         type_buff *= 4
     return type_buff
+
+
+@move('type_effectiveness', 'struggle')
+def struggle_type_buff(type_buff, target, get_attr_fac):
+    return 1
+
+
+@move('bypass_type_immunity', 'struggle')
+def struggle_bypass_immunity():
+    return True
 
 
 # ---- targets_self (Utils.resolve_move)

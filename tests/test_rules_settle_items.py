@@ -195,10 +195,9 @@ class SettleItemCharacteristics(unittest.TestCase):
                 self.assertEqual(_run_case(kind, spec), expected[name])
 
     def test_air_balloon_identity_contract(self):
-        """Air Balloon handlers trigger only on the interned module constant (pending issue 175)."""
-        from engine.rules import item_settle
+        """Air Balloon works on any equal string (pending issue 175 fixed in R5)."""
         env, seats, user, target, log, _ = _world()
-        user.base_item = user.item = item_settle.AIR_BALLOON
+        user.base_item = user.item = ' '.join(('Air', 'Balloon'))
         user.switch_on, user.activate = True, False
         target.switch_on, target.activate = False, False
         Utils(log).switch_on(seats, env)

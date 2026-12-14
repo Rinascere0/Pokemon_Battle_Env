@@ -382,16 +382,15 @@ MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item',
              'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
              'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'encore_move',
              'choice_move', 'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
-             'can_gen_action', 'can_gen_move', 'truant_loaf', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
+             'can_gen_action', 'can_gen_move', 'truant_loaf', 'can_switch', 'switch_on', 'just_switched', 'focus_punch',
+             'to_switch', 'to_give_way', 'activate',
              'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
-MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future', 'stat_lv')
-# Containers that may be one object on two Pokemon, or on a Pokemon and in what it keeps of itself: Transform
-# hands over the types (``attr``) and the moves with their PP (``moves``, ``move_infos``, ``pp``, ``maxpp``) and
-# keeps what they were, with its stats, in ``base_info``.  Copied once, through the memo: what is one object in
-# the battle is one object in the copy.  (Baton Pass copies ``stat_lv`` instead of sharing it, so ``stat_lv`` is
-# in ``MON_OWN``.)
-MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats')
+MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future', 'stat_lv', 'attr')
+# Containers that may be shared between a Pokemon and what it keeps of itself in ``base_info`` (Transform copies
+# ``moves``, ``move_infos``, ``pp``, ``maxpp`` and ``attr`` into independent lists since R6-a #38, while keeping
+# its original lists and ``stats`` in ``base_info``).  Copied once, through the memo.
+MON_ONCE = ('moves', 'move_infos', 'pp', 'maxpp', 'stats')
 # The dex's: shared with the battle, as the move table's dicts in ``move_infos`` are.
 MON_TABLE = ('sp', 'base_attr')
 # Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
@@ -567,14 +566,14 @@ def _flow_copy(flow, game, env, log, utils, players, memo, walked):
     return new
 
 
-def _z_move_converted(action):
+def _z_move_converted(action, item=None):
     """The action as the engine takes it: a Z move is converted here, wherever the action comes from.  A
     player hands one in as the move it is made from; one converted already (the strategy AI's simulations
     convert theirs themselves) is kept as it is, and so is the caller's dict (a copy comes back when a move
     is converted)."""
     if action['type'] == ActionType.Z_Move and not action['item'].get('is_z_move'):
         action = dict(action)
-        action['item'] = gen_z_move(action['item'])
+        action['item'] = gen_z_move(action['item'], item)
     return action
 
 
@@ -672,6 +671,8 @@ def field_like(field, rng=None, outlet=None):
         slot.update(told)
         if slot['Wish'] is not None:
             slot['Wish'] = dict(slot['Wish'])              # the engine counts a Wish down where it stands
+        if slot.get('future') is not None:
+            slot['future'] = dict(slot['future'])
     mine.pseudo_weather.update(field['pseudo_weather'])
     return mine
 
@@ -845,7 +846,9 @@ class TurnFlow(object):
             if not action:
                 raise ValueError('seat %d handed in nothing' % pid)
             action = dict(action)                           # the caller's action is not rewritten
-            out.append((self.players[pid], _z_move_converted(action)))
+            seat = self.players[pid]
+            pivot = seat.get_pivot() if seat.pivot >= 0 else None
+            out.append((seat, _z_move_converted(action, pivot.item if pivot else None)))
         return out
 
     def _open_turn(self, pairs):
@@ -854,6 +857,7 @@ class TurnFlow(object):
         pkms = [players[0].get_pivot(), players[1].get_pivot()]
         pkms[0].prep(env, pkms[1], moves[0])
         pkms[1].prep(env, pkms[0], moves[1])
+        self.utils.open_turn(pkms, moves, self.players)
         self._turn = [players, moves, pkms, None, None, None]
         self._at = 'order'
 
@@ -945,6 +949,8 @@ class TurnFlow(object):
             self._at = 'faints'
             for pid, player in enumerate(players):
                 end_turn(self.log, player.get_pivot(), env, seats, players[1 - pid].get_pivot())
+            for player in seats:
+                utils.step_future(env, seats, player)
             give = self._exits_first(None)                  # before the turn is judged, one that gives way does
             if give is not None:
                 return give

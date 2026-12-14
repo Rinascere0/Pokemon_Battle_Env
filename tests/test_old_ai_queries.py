@@ -41,6 +41,7 @@ from data.moves import Moves                                                # no
 from engine import queries                                                  # noqa: E402
 from engine.observe import UNREVEALED                                        # noqa: E402
 from lib import tool, tool2, views                                           # noqa: E402
+from lib.const import mega_stones, memories, plates                          # noqa: E402
 from lib.functions import move_to_key, pkm_to_key                            # noqa: E402
 from tests import old_ai_scoring as old                                      # noqa: E402
 
@@ -71,6 +72,10 @@ DECLARED = OrderedDict((
     ('fraction_twice', "Beta took the fraction of the HP that is seen twice over for Endeavor and Nature's Madness "
                        '(the HP it had estimated for the target already held it), so a hurt target was taken for '
                        "better protected than it was"),
+    ('zero_bp', 'R6-a (#44): zero-BP moves (Super Fang, Flail, Reversal, Wring Out, Crush Grip, Punishment, '
+                'Frustration, Beat Up) now compute their true Gen 7 power/fixed damage instead of 0 BP'),
+    ('ignore_defensive', 'R6-a (#46): ignoreDefensive moves (Sacred Sword, Chip Away, Darkest Lariat) ignore target '
+                         'defensive stat stages'),
 ))
 REACH = OrderedDict((
     ('smackdown', 'a Flying Pokemon is safe from Ground unless Smack Down brought it down: it was safe only when '
@@ -79,10 +84,12 @@ REACH = OrderedDict((
 ))
 ALL = tuple(DECLARED)
 EVERYTHING = {tool: tuple(name for name in ALL if name != 'fraction_twice'), tool2: ALL}     # what each AI declares
-POWER, FIXED_DAMAGE = queries.power, queries.fixed_damage
+POWER, FIXED_DAMAGE, ATTACK_DEFENSE = queries.power, queries.fixed_damage, queries.attack_defense
 LOW_KICKS, HEAVY_SLAMS = ('Low Kick', 'Grass Knot'), ('Heavy Slam', 'Heat Crash')
 TRIPLE = ('Triple Kick', 'Triple Axel')
 FIXED_BY_NAME = ('Counter', 'Mirror Coat', 'Guardian of Alola')
+ZERO_BP_POWER = ('Flail', 'Reversal', 'Wring Out', 'Crush Grip', 'Punishment', 'Frustration', 'Beat Up')
+ZERO_BP_FIXED = ('Super Fang',)
 BY_SPEED = ('Electro Ball', 'Gyro Ball')
 BY_THE_FRACTION = ('Endeavor', "Nature's Madness")
 STATS = ('atk', 'def', 'spa', 'spd', 'spe')              # the keys the old way gave a stat, and the slot of a view
@@ -119,6 +126,42 @@ class _ScreensOfTheAttacker(object):
 
     def get_sidecond(self, pkm):
         return self._field.sides[self._pid]
+
+
+def _knockoff_as_it_was(base_fn):
+    def wrapped(user, target, move, last):
+        if move['name'] == 'Knock Off':
+            if (target.item and target.item not in mega_stones
+                    and not (target.name == 'Arceus' and target.item in plates)
+                    and not (target.name == 'Silvally' and target.item in memories)
+                    and 'ium Z' not in target.item
+                    and not target.vstatus['substitute']):
+                return move['basePower'] * 1.5
+            return move['basePower']
+        return base_fn(user, target, move, last)
+    return wrapped
+
+
+def _zero_bp_power_as_it_was(base_fn):
+    def wrapped(user, target, move, last):
+        if move['name'] in ZERO_BP_POWER:
+            return move['basePower']
+        return base_fn(user, target, move, last)
+    return wrapped
+
+
+def _zero_bp_fixed_as_it_was(base_fn):
+    def wrapped(user, target, move):
+        if move['name'] in ZERO_BP_FIXED:
+            return None
+        return base_fn(user, target, move)
+    return wrapped
+
+
+def _attack_defense_as_it_was(user, target, move, crit=False):
+    if 'ignoreDefensive' in move:
+        move = {k: v for k, v in move.items() if k != 'ignoreDefensive'}
+    return ATTACK_DEFENSE(user, target, move, crit=crit)
 
 
 def _power_as_it_was(user, target, move, last):
@@ -192,12 +235,24 @@ def rated(pair, move, env, off=()):
     if 'sports' in off:
         field.pseudo_weather = dict(field.pseudo_weather, mudsport=1, watersport=1)
     with ExitStack() as stack:
-        if 'weight_moves' in off:
-            stack.enter_context(mock.patch.object(queries, 'power', _power_as_it_was))
+        power_fn = _power_as_it_was if 'weight_moves' in off else POWER
+        if 'knock_off' in off:
+            power_fn = _knockoff_as_it_was(power_fn)
+        if 'zero_bp' in off:
+            power_fn = _zero_bp_power_as_it_was(power_fn)
+        if power_fn is not POWER:
+            stack.enter_context(mock.patch.object(queries, 'power', power_fn))
+        fixed_fn = FIXED_DAMAGE
         if 'fraction_twice' in off:
-            stack.enter_context(mock.patch.object(queries, 'fixed_damage', _fixed_with_the_fraction_twice(pair.target_new['hp_perc'])))
+            fixed_fn = _fixed_with_the_fraction_twice(pair.target_new['hp_perc'])
         elif 'fixed' in off:
-            stack.enter_context(mock.patch.object(queries, 'fixed_damage', _fixed_as_it_was))
+            fixed_fn = _fixed_as_it_was
+        if 'zero_bp' in off:
+            fixed_fn = _zero_bp_fixed_as_it_was(fixed_fn)
+        if fixed_fn is not FIXED_DAMAGE:
+            stack.enter_context(mock.patch.object(queries, 'fixed_damage', fixed_fn))
+        if 'ignore_defensive' in off:
+            stack.enter_context(mock.patch.object(queries, 'attack_defense', _attack_defense_as_it_was))
         asked = queries.damage(mine, foe, move, _ScreensOfTheAttacker(field, mine.pid) if 'screens' in off else field, False)
     if asked.fixed is not None:
         return asked.fixed
@@ -234,7 +289,9 @@ def could_matter(pair, move, field):
                 category == 'Special' and here['lightscreen'] != there['lightscreen'] or \
                 category == 'Physical' and here['reflect'] != there['reflect']:
             could.append('screens')
-    if name == 'Knock Off' and foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None:
+    if name == 'Knock Off' and (
+            (foe.item is None and pair.target_old.get('item') == UNREVEALED and pair.stats_of_target is not None)
+            or foe.item is not None):
         could.append('knock_off')
     if name in LOW_KICKS or name in HEAVY_SLAMS:
         could.append('weight_moves')
@@ -242,6 +299,10 @@ def could_matter(pair, move, field):
         could.append('triple')
     if name in FIXED_BY_NAME or 'ohko' in move:
         could.append('fixed')
+    if name in ZERO_BP_POWER or name in ZERO_BP_FIXED:
+        could.append('zero_bp')
+    if 'ignoreDefensive' in move and move['ignoreDefensive']:
+        could.append('ignore_defensive')
     # the stats of the other side's Pokemon the damage reads: of the target its defense (its attack for Foul Play;
     # its speed, by speed), of the user its attack (its speed, by speed)
     read_of_target = (['atk'] if name == 'Foul Play' else []) + ['def' if category == 'Physical' or move.get('defensiveCategory') == 'Physical' else 'spd']
@@ -547,7 +608,7 @@ class TheScoreOfTodayAgainstTheWayItWas(unittest.TestCase):
             result = self._survey(ai)
             seen |= names_in(result['differ']) | names_in(result['reach_differ'])
         self.assertEqual(seen, {'weather', 'terrain', 'sports', 'screens', 'knock_off', 'weight_moves', 'fixed',
-                                'other_stats', 'fraction_twice', 'smackdown'}, seen)
+                                'other_stats', 'fraction_twice', 'smackdown', 'zero_bp'}, seen)
 
     def test_the_two_no_game_of_these_presets_comes_across(self):
         """Triple Kick (no preset of these games has it) and the item of the AI's own Pokemon out of force (a berry

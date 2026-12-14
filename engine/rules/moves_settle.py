@@ -5,8 +5,15 @@ Covers all named settle-side move handlers across ``Utils.resolve_move``, ``Util
 """
 from engine.events import emit
 from engine.hooks import move
-from engine.rules.items import NATURE_GIFT
-from lib.const import Status
+from engine.rules.items import NATURE_GIFT, is_unremovable
+
+
+# ---- before_turn (Utils.open_turn, start of turn before moves)
+
+@move('before_turn', 'focuspunch')
+def focus_punch_prepare(log, user, players):
+    user.focus_punch = True
+    emit(log, actor=user, event='focuspunch', players=players)
 
 
 # ---- move_type (Utils.resolve_move)
@@ -57,8 +64,26 @@ def natural_gift_gate(log, user, target, env, players, last, transpose, use_item
 
 @move('before_move_gate', 'sleeptalk')
 def sleep_talk_gate(log, user, target, env, players, last, transpose, use_item):
-    if user.status != Status.Sleep:
+    if user.status != 'slp':
         emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'snore')
+def snore_gate(log, user, target, env, players, last, transpose, use_item):
+    if user.status != 'slp':
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'focuspunch')
+def focus_punch_gate(log, user, target, env, players, last, transpose, use_item):
+    if not user.focus_punch:
+        emit(log, actor=user, event='lost_focus', players=players)
+        return True
+    user.focus_punch = False
     return False
 
 
@@ -120,7 +145,7 @@ def destiny_bond_gate(log, user, target, env, players, last, transpose, use_item
 
 @move('before_hit_effect', 'mindblown')
 def mind_blown_recoil(log, user, env, players, damage):
-    damage(log, user, env, players, perc=50)
+    damage(log, user, env, players, perc=1 / 2)
 
 
 # ---- on_miss (Utils.move_hits, when useful != Hit without break)
@@ -168,6 +193,13 @@ def water_shuriken_hits(user):
     return None
 
 
+# ---- hit_powers (Utils.effect_move)
+
+@move('hit_powers', 'beatup')
+def beat_up_hit_powers(user, players):
+    return [5 + ally.sp['atk'] // 10 for ally in players[user.pid].pkms if ally.alive and not ally.status]
+
+
 # ---- on_hit (Utils.effect_move, inside damage loop when dmg >= 0)
 
 @move('on_hit', 'thousandwaves')
@@ -187,9 +219,21 @@ def thaw_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_i
 @move('on_hit', 'knockoff')
 def knock_off_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):
     if target and target.alive and target.base_item:
-        item = lose_item(log, target, env, players)
+        item = lose_item(log, target, env, players, source=user)
         if item:
             emit(log, actor=user, event='knockoff', target=target, val=item, players=players)
+
+
+@move('on_hit', 'thief')
+@move('on_hit', 'covet')
+def steal_on_hit(log, user, target, env, players, add_vstate, cure_status, lose_item):
+    if user.alive and not user.base_item and target and target.base_item:
+        if is_unremovable(target.base_item, user.name):
+            return
+        item = lose_item(log, target, env, players, source=user)
+        if item:
+            emit(log, actor=user, event='steal', target=target, val=item, players=players)
+            lose_item(log, user, env, players, item)
 
 
 # ---- secondary_effect (Utils.effect_move via engine/effects/attack.py)
@@ -210,7 +254,7 @@ def tri_attack_secondary(log, user, sec_target, env, players, *, add_status, rol
 @move('after_attack', 'outrage')
 @move('after_attack', 'petaldance')
 @move('after_attack', 'thrash')
-def rampage_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+def rampage_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
     user.set_lock(move['name'])
     if user.lock_round >= 2 and (user.lock_round >= 3 or toss(0, 1) < 0.5):
         add_vstate(log, user, env, players, 'confusion')
@@ -218,7 +262,7 @@ def rampage_after_attack(log, user, target, env, players, move, *, add_vstate, c
 
 
 @move('after_attack', 'uproar')
-def uproar_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+def uproar_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
     if not user.vstatus['uproar']:
         user.vstatus['uproar'] = 3
         for pkm in (user, target):
@@ -230,20 +274,32 @@ def uproar_after_attack(log, user, target, env, players, move, *, add_vstate, cu
 
 @move('after_attack', 'rollout')
 @move('after_attack', 'iceball')
-def rollout_end_lock(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+def rollout_end_lock(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
     if user.lock_round == 5:
         user.set_lock()
 
 
 @move('after_attack', 'tripleaxel')
 @move('after_attack', 'triplekick')
-def triple_multi_count(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+def triple_multi_count(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
     user.multi_count += 1
 
 
 @move('after_attack', 'rapidspin')
-def rapid_spin_clear(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss):
+def rapid_spin_clear(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
     env.clear_field(players[user.pid], type='spike', log=log)
+
+
+@move('after_attack', 'genesissupernova')
+def genesis_supernova_terrain(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
+    env.set_terrain('psychicterrain', user.item, log)
+
+
+@move('after_attack', 'clangoroussoulblaze')
+def clangorous_soulblaze_boost(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
+    if user.alive and boost is not None:
+        for stat in ('atk', 'def', 'spa', 'spd', 'spe'):
+            boost(log, user, env, players, stat, 1)
 
 
 # ---- after_attack_item (Utils.effect_move, after Shell Bell)
@@ -256,8 +312,9 @@ def burn_up_remove_type(log, user, target, env, players, change_type, lose_item)
 @move('after_attack_item', 'incinerate')
 def incinerate_burn_item(log, user, target, env, players, change_type, lose_item):
     if target.item and ('Berry' in target.item or 'Gem' in target.item):
-        emit(log, actor=target, event='burn_item', val=target.item, players=players)
-        lose_item(log, target, env, players)
+        item = lose_item(log, target, env, players, source=user)
+        if item:
+            emit(log, actor=target, event='burn_item', val=item, players=players)
 
 
 # ---- after_hit_switch (Utils.move_after_hit)

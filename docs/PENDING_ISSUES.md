@@ -48,8 +48,6 @@
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
-| 82 | 八种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 101 套 |
-| 84 | Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果 | 规则错误 | 43 套 |
 | 85 | Heal Block 没有效果 | 规则错误 | 1 套（UU） |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
 | 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
@@ -63,7 +61,6 @@
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
-| 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
 | 109 | 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
@@ -113,51 +110,24 @@
 | 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
 | 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
-| 175 | Air Balloon 从不起作用：不接地，也不会被打爆 | 规则错误 | 3 套 |
 | 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
 | 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
 | 178 | Mind Blown 的使用者总是倒下 | 规则错误 | 1 套 |
 | 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
-| 181 | Eject Button 和 Red Card 被变化招式打中也会发动 | 规则错误 | Eject Button 3 套、Red Card 1 套 |
-| 183 | Big Root 让自我回复的招式也多回 30% | 规则错误 | 无 |
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 | 194 | 网页服务器的两条用例机器很忙时偶发失败：一条等着收一帧等了 10 秒，一条数队列里的消息时早了一步 | 工程 | — |
-| 195 | 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠 | 规则错误 | 石板 170 套、红宝珠 201 套、蓝宝珠 17 套、白金宝珠 32 套；Knock Off 194 套、Trick 27 套 |
-| 196 | 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去 | 规则错误 | Trick 27 套 |
-| 197 | Thief 和 Covet 只有伤害，不拿对方的道具 | 规则错误 | 无 |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 | 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 | 200 | 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到 | 工程 | — |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 | 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
-| 203 | White Herb 发动时在 `BattleLog` 下崩（`emit` 漏传 `actor`，翻译 `+whiteherb` 时 `None + str` 抛 `TypeError`） | 崩溃 | 无（按 500 套数） |
 
 ## 一、会崩溃的（对局直接中断）
 
 > 阶段 5 规则修复 R0（2026-12-13，PR #127）已关闭本节全部 9 条崩溃条目（原 #1、#19–#23、#26、#174 已移入 [`CHANGELOG.md`](CHANGELOG.md)，原 #3 除零已止住并移至下方“二、规则错误”等待 R7 补齐官方体重）。本节仅余 #24（一用就崩的部分已在 #17 修掉，余下两回合后结算归 R6）。
-
-### 24. Future Sight / Doom Desire 当回合就打中，两回合后不再结算
-
-- 症状：用 Future Sight 或 Doom Desire 的当回合，对方立刻掉血；两回合之后什么也不发生。Xatu 对满血的 Magikarp 用 Future Sight，当回合就打掉 100%；Mew 对 Magikarp 用 Doom Desire，当回合打掉 62.3%，提示效果不好；对恶系的 Absol 用 Future Sight，当回合提示没有效果。
-- 位置：`main/utils.py`，`Utils.effect_move`：先用 `add_future(...)` 把招式记下，接着按普通攻击招式的流程当回合结算伤害，属性相性照常算。`engine/mon.py` 的 `add_future` 记下的东西（字典的键还写成了内置函数 `round`）之后没有代码去读，只有换下时的 `reset` 把它清空。
-- 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定；用的当回合不造成伤害。
-- 影响：预置队伍里没有。
-- 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
-- 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
-
-### 203. White Herb 发动时在 `BattleLog` 下崩（`emit` 漏传 `actor`，翻译 `+whiteherb` 时抛 `TypeError`）
-
-- 症状：持有 White Herb 的宝可梦能力下降触发白色香草时，凡是使用 `BattleLog` 的对局（桌面、网页、联机、终端、`SyncGame` 与带日志的引擎单元测试）立即抛出 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'` 并中断对局；仅 `EventLog`（训练环境，不翻译文本）与策略 AI 静默模拟不崩。
-- 位置：`engine/rules/item_settle.py:26-30` 的 `white_herb` 调用 `emit(log, event='+whiteherb')` 时未传 `actor=pkm, players=players`（从原 `engine/mon.py` 5e-1 搬迁时沿袭）；`main/log.py:724-728` 翻译 `+whiteherb` 时执行 `return actor + log` 而 `actor` 为 `None`。
-- 规则：白色香草消耗后应恢复下降的能力等级并正常公告该宝可梦触发了白色香草（不崩）；另注，原代码与现行规则层还存在在能力下降之前直接拦掉当次下降而非消耗后清零负等级的偏差，可一并核对。
-- 影响：2026-12-13 全量 500 套预置队伍中 0 套携带 White Herb，不触及既有基线；自建队伍携带 White Herb 时在真实对局与 `BattleLog` 场景中必崩。
-- 建议：在 `engine/rules/item_settle.py:29` 补传 `actor=pkm, players=players`（并补 `BattleLog` 回归测试；如同步校准触发时机需走规则修复口径）。
-- 验证：2026-12-13 在阶段 5 规则修复 #41（`ae49a34`）编写 Parting Shot 对手携带 White Herb 场景测试时实测复现，对持有 `White Herb` 的目标使用降能力招式（如 `Growl` / `Parting Shot`）在 `BattleLog` 模式下直接抛 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'`。
-- 级别：P1（携带 White Herb 时真实对局立即崩溃）。
-- 来源：历史遗留（5e-1 原样搬入 `engine/rules/item_settle.py`）。2026-12-13 做阶段 5 规则修复 #41 场景测试时顺带发现，不属于 #41 范围，按工作流程第 6 节记入待修清单并向用户披露。
 
 ## 二、规则错误
 
@@ -168,114 +138,13 @@
 - 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析；从图鉴里随机抽形态的工具和测试会落入威力 40 档。
 - 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam，回合正常打完、威力按 40 结算（`tests/test_rules_fixes_r0.py` 的 `ZeroTargetWeightDoesNotDivideByZero`）。
 
-### 5. Rest 带着异常也回满血
-
-- 症状：烧伤的 Snorlax 半血时用 Rest，提示 "is already burned!"，异常还在，HP 却回满了。
-- 位置：`engine/mon.py` 的 `add_status` 对"已经有异常"也返回 `True`，那里留着一句 `TODO: Differ between return True and Nolog`。`Utils.effect_move` 里 Rest 写的是 `elif add_status(self.log, user, env, players, 'slp', user):`，成立就回满血（阶段 2g 之前是 `elif user.add_status('slp', env): user.heal(perc=1)`）。
-- 规则：带着其他异常时 Rest 失败，不回复。
-- 影响：预置队伍 1 套带 Rest，实战里很常见。
-- 建议：`add_status` 在"已经有异常"时返回 `False`。
-- 相关：Rest 的睡眠回合数和普通睡眠一样随机（1–3 回合），游戏里固定 2 回合。这一条是读代码确认的。
-
-### 7. 睡着的宝可梦不能用 Snore
-
-- 症状：睡着的 Slowbro 选 Snore，只显示 "is fast asleep"，不造成伤害。
-- 位置：`Utils.resolve_move` 的睡眠判定只放行 Sleep Talk。
-- 规则：Snore 只能在睡着时使用，有伤害，30% 畏缩。
-- 影响：预置队伍里没有带它的。
-
-### 9. 锁定类招式被打断时不结束
-
-- 症状：Outrage 的第二回合全身麻痹，第三回合仍被锁着继续出 Outrage，直到打满回合数才结束并陷入混乱。
-- 位置：`Utils.resolve_move`。畏缩、睡眠、冰冻、麻痹、混乱自击、没有命中这几个分支直接返回，不动锁定。
-- 规则（第五到第七世代）：Outrage 因为没有成功而中断时就结束，包括没命中、睡眠、麻痹、冰冻、畏缩、被守住、被免疫。Uproar 没有完整执行时使用者立刻安静下来。守住和免疫这两种引擎已经处理了。
-- 验证：只复现了"全身麻痹"一种。其余几种按代码走的是同一条路径，没有单独验证。
-
-### 10. Fly 蓄力回合能被打，攻击之后一直打不到
-
-- 症状：Gyarados 用 Fly，第一回合（蓄力）就被 Iron Head 打掉血。第二回合攻击落地之后，接下来几回合对方的 Iron Head 一直是 "It didn't effect"，直到 Gyarados 再次用 Fly 或被换下。
-- 位置：`Utils.check_useful` 对 `off_field` 的设置和判断。
-- 规则：蓄力回合在场外，多数招式打不到。攻击回合落地，之后恢复正常。
-- 影响：预置队伍 4 套带 Fly。Smart AI 是按这个实际行为建模的，修引擎时要同步。
-- 例外（修的时候要对上）：蓄力回合里能打到它的招式。Fly / Bounce 是 Thunder、Hurricane、Gust、Twister、Sky Uppercut、Smack Down、Thousand Arrows（Gust、Twister 威力 ×2），Dig 是 Earthquake、Magnitude（威力 ×2）；Shadow Force、Phantom Force 没有例外。No Guard 的持有者和处于 Lock-On / Mind Reader 效果下的招式也能打到。引擎现在只放行了 Earthquake 和 Thunder，而且放行在了错误的回合。
-- Dig、Bounce 走的是同一段代码，没有单独验证。
-
-### 11. 第二次日光束要三回合
-
-- 症状：Venusaur 第一次用 Solar Beam，两回合落地。紧接着再用一次，三回合才落地。
-- 位置：`engine/mon.py` 的 `end_turn` 里蓄力计数器 `charge_round` 用完后没有清零。
-- 规则：每次都是两回合。
-- 影响：预置队伍 3 套带 Solar Beam。Smart AI 同样按实际行为建模了。
-
 ### 12. 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条）
 
 - 原记录：我方换人、对方用 Protect（哪怕是第一次用），提示 "But it failed!"。当时认为与规则不符。
 - 复核：这个行为符合规则。守住这类招式只在"本回合还有别的宝可梦要行动"时才成功。单打里对方主动换人，换人先结算，守住的使用者就是本回合最后一个行动的，所以失败。神奇宝贝百科"守住"页写的是"如果在本回合使用者最后行动，则招式会失败"；Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 protect）是 `return !!this.queue.willAct() && this.runEvent('StallMove', pokemon)`。
 - 结论：不用修，Smart AI 的建模是对的。引擎只处理了"对方换人"这一种情形，是简化，不是错误。
 
-### 13. Uproar 每回合都扣 PP
-
-- 症状：Uproar 三回合扣 3 点 PP。
-- 位置：`Utils.resolve_move` 开头的 `loss_pp`。
-- 规则：Uproar 只在第一回合扣 PP。Outrage 等其他锁定类招式的规则没有核对。
-- 影响：小。
-
 #### 状态与回合流程
-
-### 33. Focus Punch 没有蓄力回合
-
-- 症状：Focus Punch 直接以 150 威力、先制度 −3 打出去，先被打到也照打不误。
-- 位置：`main/utils.py` 没有 Focus Punch 的处理。招式数据里它靠 `condition` 表达蓄力，引擎只认 `flags` 里的 `charge`。
-- 规则：先制度 −3。回合开始时蓄力，之后被招式击中就散失注意力，这一回合不能攻击；没被打到才攻击。
-- 影响：预置队伍里没有。
-- 验证：更快的 Electrode 用 Tackle 打了 Mew 之后，Mew 的 Focus Punch 照常命中。
-
-### 36. Struggle 打不到幽灵，也没有反伤
-
-- 症状：没有 PP 时用 Struggle，对幽灵属性是 "It didn't effect"，使用的人自己也不掉血。
-- 位置：`engine/actions.py` 的 `take_move`（`Player.check_valid_action` 问它；阶段 3c 之前写在 `main/player.py` 里）把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
-- 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
-- 影响：所有拖到没 PP 的对局。
-- 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。（2026-12-09，重构阶段 4e：`Game.mainloop` 删除了，会话的 `Session._game` 同样没有回合上限，这一部分照旧；下面的脚本改成了会话的打法，在 4e 的树上 50 局里 20 秒后还在打的一遍有 1 局、一遍有 4 局，都在第 7,300 回合以后。）
-- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。竞技场里拖到回合上限的一局（2026-12-04 记；冒烟 1b 在默认种子下踩到的就是它，见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 8 节）：从仓库根目录跑 `python ai/arena.py --a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，打印 `undecided: {'timeout': 1}`：双方最后一只 Magearna 和 Bronzong 从第 180 回合起都只用 Struggle、靠 Leftovers 回血，拖满 300 回合；这一条修掉以后它应当分出胜负。连带的那一部分，从仓库根目录跑：
-
-  ```python
-  import os
-  os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-  from main.game import Game
-  from main.client import Client
-  from session.match import play
-  for k in range(50):
-      game = Game(mode='test', ai_level='random'); game.game_nums = 1; game.log.set_latency(0)
-      game.set_client(Client(0)); game.set_client(Client(1))
-      session = play(game); session.join(20)
-      if session.running: print(k, 'still on at round', game.Round)
-      game.shutdown_and_join()
-  ```
-
-### 37. Sleep Talk 扣错 PP，还能调出变化招式
-
-- 症状：扣的是被调出来的招式的 PP，Sleep Talk 自己的 PP 不动；招式表里有变化招式时也可能调出来。
-- 位置：`main/utils.py` 的 `resolve_move`，睡梦中的 Sleep Talk 把 `move` 换成了被调的招式，之后照常扣 PP。`engine/mon.py` 的 `get_random_move` 只排除了 Sleep Talk 自己。
-- 规则：消耗 Sleep Talk 自己的 PP（基础 10），被调的招式不扣 PP；只会调出攻击招式。
-- 影响：预置队伍 1 套带 Sleep Talk。
-- 验证：睡着的 Mew 连用三次 Sleep Talk，招式表是 Sleep Talk / Splash / Splash / Splash。Sleep Talk 的 PP 还是 16，两个 Splash 各少了 3，日志里调出来的也是 Splash。
-
-### 38. Transform 之后和对方共用 PP
-
-- 症状：变身之后自己和对方的 PP 是同一个列表，自己每用一招，对方那一招的 PP 也跟着少。复制来的 PP 是对方当前的 PP，不是每招 5 点。
-- 位置：`engine/mon.py`，`transpose`，`pkm.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表；`attr`（属性表）也是，2026-12-02 写架构重构的可复制内核时读代码看到：变身之后对其中一只用 Trick-or-Treat、Forest's Curse、Burn Up 这类原地改属性表的招，两只的属性一起变。
-- 规则：复制来的招式各有 5 点 PP，和对方无关。
-- 影响：预置队伍 1 套带 Transform（Ditto）。
-- 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
-
-### 66. 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败
-
-- 症状：宝可梦在回合中途换上场（主动换人），下一回合用 Fake Out 或 First Impression 会失败。首发和替补倒下的宝可梦上场之后都正常。
-- 位置：`main/utils.py` 的 `resolve_move`，`if move['name'] in ['Fake Out', 'First Impression'] and not user.switch_on`。换人时 `switch_on` 记成 `True`；可是同一次 `step_turn` 的末尾会对场上所有宝可梦调用 `end_turn`，这时入场特性已经触发过、`activate` 已经是 `False`，`end_turn` 就把 `switch_on` 清掉了。替补倒下的宝可梦是在回合结束之后才上场的，没有再经过 `end_turn`，所以不受影响。
-- 规则：这两招只在使用者上场后第一次行动时有效，和怎么上场无关。Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 fakeout）是 `if (source.activeMoveActions > 1) return false`：这个计数在每次上场时清零，每行动一次加一。
-- 影响：预置队伍 5 套带这两招。Smart AI 对这一点的判断和引擎不一致，见第 67 条。
-- 验证：第 1 回合 Mew 主动换上另一只 Mew，第 2 回合用 Fake Out，失败。两个对照：首发在第 1 回合用，命中；首发放倒之后替补上场，下一回合用，命中。U-turn、Dragon Tail 这类招式带来的换人走的是同一条路，没有单独验证。
 
 ### 177. 电气地形也让不接地的宝可梦不会睡着
 
@@ -331,14 +200,6 @@
 - 影响：预置队伍 1 套带 Refresh。
 - 验证：逐个用，比对用之前和用之后双方全部宝可梦和场地的状态（HP、能力等级、异常、特性、道具、招式、场地、天气、在场位置），22 个都没有变化。
 
-### 44. 威力为 0 的攻击招式只打 1 点伤害
-
-- 症状：Super Fang、Flail、Beat Up、Wring Out、Punishment、Frustration 打满血的 Shuckle，都只掉 1 点 HP。
-- 位置：`engine/queries.py` 的 `damage` 按 `basePower` 算伤害，这几招在数据里的威力是 0，需要单独算，引擎里没有对应的分支。Reversal、Crush Grip 走的是同一条路，没有单独验证。
-- 规则：Super Fang 把对方的当前 HP 减半。Flail / Reversal 按自己剩余 HP 算威力（20 到 200）。Beat Up 按队里每只能战的宝可梦各打一下。Wring Out / Crush Grip 按对方剩余 HP 算威力。Punishment 按对方能力等级之和算威力，最高 200。
-- 影响：预置队伍里没有。
-- 验证：Mew 对满血的 Shuckle 用这几招，看 HP 变化。
-
 ### 85. Heal Block 没有效果
 
 - 症状：对方用了 Heal Block，被指定的一方身上记上了 `healblock`，但之后 Recover 这类回血照样有效。日志只有"使用了"一句。
@@ -372,45 +233,6 @@
   战报说对方全队被护住了，Thunder Wave 照常打过去：Magikarp 麻痹了（`par`）。
 - 级别：P3（规则错误，预置队伍里见不到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 197. Thief 和 Covet 只有伤害，不拿对方的道具
-
-- 症状：用 Thief（小偷）或 Covet（乞讨）打中带道具的对方，只结算伤害，双方的道具都不动，战报里也没有一句。
-- 位置：规则代码里没有任何一处写这两个名字（`engine/`、`main/`、`lib/` 里搜 `'Thief'`、`'Covet'`）；击落和 Magician 的那两段（`main/utils.py:761–769`）里没有它们。它们是攻击招式，所以不在第 43 条（没有处理的变化招式）的清单里。
-- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：打中之后，用招式的一方没带道具时拿走对方的道具；对方带 Z 石、对得上的超级石、石板、记忆、驱动器、宝珠，或者带 Sticky Hold 时拿不走，只有伤害。
-- 影响：预置队伍里没有带它们的；自己组队会用到。
-- 连带：第 43 条（同样没有效果的 Switcheroo 在那边的清单里）；第 195 条（哪些道具拿不走）；第 139 条（被打的一方丢了道具没有事件）。
-- 建议：和击落、戏法一起修：同一处“拿得走吗”，拿得走就从对方转给自己，并交事件。
-- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
-
-  每行是（被打的 Snorlax 之后的道具，用招式的 Blissey 之后的道具）和战报里说到 Blissey 的其余各行。
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
-  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
-  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
-      lines = [species] if item is None else ['%s @ %s' % (species, item)]
-      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
-      return '\n\n'.join(text for _ in range(6))
-  out = []
-  for move in ('Knock Off', 'Thief', 'Covet'):
-      g = _battle(sheet('Snorlax', 'Leftovers', 'Thick Fat', PASS), sheet('Blissey', None, 'Healer', [move] + PASS[:3]))
-      with _Pinned(): lines = _turn(g, 'Splash', move)
-      out.append('%s by a Blissey with no item -> %r' % (
-          move, ((_pivot(g, 0).item, _pivot(g, 1).item), [line for line in lines if 'Blissey' in line][1:])))
-  print('\n'.join(out))
-  ```
-
-  打出的最后 3 行是：
-
-  ```
-  Knock Off by a Blissey with no item -> ((None, None), ["BJK 's Blissey knocked off Satoshi 's Snorlax's Leftovers!"])
-  Thief by a Blissey with no item -> (('Leftovers', None), [])
-  Covet by a Blissey with no item -> (('Leftovers', None), [])
-  ```
-
-- 级别：P3（规则错误，预置队伍碰不到；对局不崩）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
 
 ### 199. Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果
 
@@ -483,22 +305,6 @@
 
 #### 伤害与数值
 
-### 45. 暴击不无视能力等级和墙
-
-- 症状：对方防御 +2 时，暴击的伤害照样减半；对方开着反射壁时，暴击也减半。
-- 位置：`engine/queries.py` 的 `damage`（击中要害的倍数在 `crit_chance`）。暴击只把伤害乘 1.5，攻击方的负等级、对方的正等级、反射壁 / 光墙 / 极光幕照常生效。
-- 规则：暴击时忽略攻击方的负等级和防御方的正等级，也忽略这三种墙；烧伤、天气、道具、特性的修正照常。
-- 影响：每一局。
-- 验证：Stone Edge 对用过 Iron Defense 的 Shuckle，固定随机数让它必定暴击，伤害是没有强化时的 0.52 倍；对开着反射壁的目标是 0.50 倍。攻击方负等级的那一半是读代码确认的。
-
-### 46. Sacred Sword 等招式不无视对方的强化
-
-- 症状：对方防御 +2 之后，Sacred Sword 的伤害减半。
-- 位置：招式数据里有 `ignoreDefensive`，`engine/queries.py` 的 `damage` 不读它。
-- 规则：Sacred Sword、Chip Away、Darkest Lariat 计算伤害时无视对方的能力等级。
-- 影响：预置队伍 11 套带 Sacred Sword。
-- 验证：Sacred Sword 对用过 Iron Defense 的 Shuckle，伤害是没有强化时的 0.52 倍。另外两招读代码，没有单独验证。
-
 ### 176. 重力（Gravity）之下地面系招式打不到任何宝可梦
 
 - 症状：场上重力在，Earthquake 打一只既不是飞行属性、也没有飘浮的宝可梦也是 “It didn't effect”；同一回合末青草场地也不回血。同一个判定的别的用处都跟着反了（这几处是读代码）：重力之下入场不踩钉子、不被 Arena Trap 困住，薄雾地形不防异常，场地对接地宝可梦的加成都不算。
@@ -536,63 +342,6 @@
 - 级别：P3（规则错误，预置队伍里 7 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
-### 178. Mind Blown 的使用者总是倒下
-
-- 症状：用出 Mind Blown，使用者当场倒下（HP 归零）。
-- 位置：`main/utils.py:585–586` 写的是 `damage(self.log, user, env, players, perc=50)`；`engine/mon.py:509` 里 `val = int(pkm.maxHP * perc)`，`perc` 在别处都是比例（`1 / 8`、`1 / 2`）：这一下扣的是最大 HP 的 50 倍。
-- 规则：用出 Mind Blown，使用者失去最大 HP 的一半（四舍五入），不倒下。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Mind Blown 的 1 套。
-- 连带：没有。
-- 建议：改成 `perc=1 / 2`。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Mind Blown', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Mind Blown', 'Splash')
-  print(me.HP, me.maxHP, me.alive)
-  ```
-
-  ```
-  0 324 False
-  ```
-
-  HP、最大 HP、还在不在场上：用了 Mind Blown 的 Starmie HP 是 0。
-- 级别：P3（规则错误，预置队伍里 1 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 180. 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点
-
-- 症状：吸取类招式（Giga Drain、Horn Leech、Drain Punch、Oblivion Wing 这些）把对方打倒的那一下，使用者只回 1 点（“was healed 0.3%”）；带反伤的招式（Brave Bird、Double-Edge、Flare Blitz、Wood Hammer 这些）把对方打倒的那一下，反伤也只有 1 点。没打倒的时候两样都照常算。
-- 位置：`main/utils.py:836–838`（吸取）和 `main/utils.py:841–846`（反伤）用的都是 `damage` 交回的数；`engine/mon.py` 的 `damage` 在对方倒下时先把 HP 置 0、再交回 `pkm.HP`（`engine/mon.py:545、569`），也就是 0；吸取那一边 `heal`（`engine/mon.py:397`）又把 0 当成至少 1。
-- 规则：吸取和反伤都按这一击实际打掉的 HP（对方倒下时就是它倒下之前的 HP）乘比例。对照过 Pokémon Showdown 的实现（`target.damage()` 交回的数）。
-- 影响：500 套预置队伍里带吸取类招式的 102 套、带反伤类招式的 102 套；凡是用它们收尾的一局。
-- 连带：替身挡下的一击也是回 1 点——`damage` 对替身挨的一击交回 −1，`int(比例 × −1)` 是 0，`heal` 又当成至少 1（Giga Drain 打在 61 点血的替身上，替身破了，使用者回了 1 点）。对照 Pokémon Showdown 的实现，这时按替身挨的那一下算。
-- 建议：`damage` 交回实际扣掉的 HP（对方倒下时也是），吸取和反伤按它算。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  seen = []
-  for move in ('Giga Drain', 'Wild Charge'):      # Giga Drain drains half of the damage, Wild Charge recoils a quarter
-      g = _battle(_mon('Starmie', None, 'Natural Cure', [move, 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-      me, foe = _pivot(g, 0), _pivot(g, 1)
-      me.HP = me.maxHP // 2
-      foe.HP = 100                                   # the knock-out: 100 HP are lost
-      with _Pinned(): lines = _turn(g, move, 'Splash')
-      seen.append((move, me.HP - me.maxHP // 2, [line for line in lines if 'healed' in line or 'recoil' in line or "lost 0.3%" in line]))
-  print(seen)
-  ```
-
-  ```
-  [('Giga Drain', 1, ["(Satoshi 's Starmie was healed 0.3% of it's health!)"]), ('Wild Charge', -1, ["Satoshi 's Starmie was hurt by the recoil!", "(Satoshi 's Starmie lost 0.3% of it's health!)"])]
-  ```
-
-  Giga Drain 那一个：本该回 50 点，回了 1 点；Wild Charge 那一个：本该扣 25 点反伤，只扣了 1 点。
-- 级别：P2（规则错误，带这两类招式的队伍各 100 多套；只在打倒对方的那一下差）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 ### 189. 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一
 
 - 症状：同一方同时有 Reflect（或者 Light Screen）和 Aurora Veil 时，伤害不是减半，是减到四分之一。
@@ -624,38 +373,6 @@
 - 级别：P3（规则错误，预置队伍里见不到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
-### 190. 击中要害的一击照样被墙减半
-
-- 症状：Reflect 或者 Light Screen 在的那一方，被击中要害的一击也减了半。
-- 位置：`engine/queries.py:585–590`：墙的减半不看是不是要害；要害是 `Utils.calc_dmg`（`main/utils.py:1190`）在查询之后才抽的、最后才乘上去的。
-- 规则：击中要害的一击不受 Reflect、Light Screen、Aurora Veil 的影响。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Reflect 的 20 套、Light Screen 的 22 套，被击中要害的时候。
-- 连带：第 189 条（同一段代码）。数据里写着必定要害的 `willCrit` 引擎也没读（Frost Breath、Storm Throw 两招是第七世代的），所以这几招在引擎里并不必定击中要害、只看几率；预置队伍里没有带这两招的。
-- 建议：墙的减半挪到要害抽出来之后，并且只在不是要害的时候乘。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  seen = []
-  for at, walls in ((0.5, ()), (0.5, ('Reflect',)), (0.0, ()), (0.0, ('Reflect',))):   # pinned at 0: every hit is a critical one
-      g = _battle(_mon('Starmie', None, 'Natural Cure', ['Tackle', 'Splash', 'Bubble', 'Growl']),
-                  _team(_block('Magikarp', 'Leftovers', 'Swift Swim', list(walls) + ['Splash'] * (4 - len(walls)))))
-      for wall in walls:
-          with _Pinned(at): _turn(g, 'Splash', wall)
-      with _Pinned(at): lines = _turn(g, 'Tackle', 'Splash')
-      hit = [line for line in lines if 'lost' in line and 'Magikarp' in line][:1]
-      seen.append(('+'.join(walls) or 'none', 'critical' if any('critical' in line.lower() for line in lines) else 'plain', hit))
-  print(seen)
-  ```
-
-  ```
-  [('none', 'plain', ["(BJK 's Magikarp lost 18.4% of it's health!)"]), ('Reflect', 'plain', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('none', 'critical', ["(BJK 's Magikarp lost 25.4% of it's health!)"]), ('Reflect', 'critical', ["(BJK 's Magikarp lost 12.7% of it's health!)"])]
-  ```
-
-  前两组是平常的一击，后两组是击中要害的：有 Reflect 的那一组照样减了半（12.7% 是 25.4% 的一半）。
-- 级别：P3（规则错误，要击中要害才见到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 #### 特性与道具
 
 ### 62. 冰属性会被冻结，电属性会被麻痹
@@ -681,30 +398,6 @@
 - 规则：精神场地上，先制度大于 0 的招式不能以地面上的宝可梦为目标。
 - 影响：预置队伍里没有。
 - 验证：Tapu Lele（Psychic Surge）在场，Clefable 用 Circle Throw（先制 −6），提示被保护。
-
-### 82. 八种专属 Z 石不在引擎的 Z 石表里，带它们的宝可梦点不出 Z 招式
-
-- 症状：宝可梦携带 Mewnium Z、Kommonium Z、Lunalium Z、Marshadium Z、Solganium Z、Ultranecrozium Z、Aloraichium Z、Decidium Z 之一时 `z_mask` 全是 False，Z 招式永远不可用，道具等于白带。
-- 位置：`lib/const.py` 的 `z_crystals` 里只有 18 种按属性的晶体，没有这八种；`z_mask` 在 `main/pokemon.py` 的 `Pokemon.__init__` 里按 `z_crystals[self.item]` 的属性配招式。
-- 规则：专属 Z 石只有指定的宝可梦能用，把指定的一招升级成专属 Z 招式（Mewnium Z 是指定的属性）。Showdown 的道具数据（`data/items.ts`）里这八种都没有 `zMoveType`，只有 `zMoveFrom`：Kommonium Z 把 Clanging Scales 升级成 Clangorous Soulblaze，Lunalium Z 把 Moongeist Beam 升级成 Menacing Moonraze Maelstrom，Marshadium Z 把 Spectral Thief 升级成 Soul-Stealing 7-Star Strike，Mewnium Z 把 Mew 的超能力招式升级成 Genesis Supernova，Solganium Z 把 Sunsteel Strike 升级成 Searing Sunraze Smash，Ultranecrozium Z 把 Photon Geyser 升级成 Light That Burns the Sky，Aloraichium Z 把 Thunderbolt 升级成 Stoked Sparksurfer，Decidium Z 把 Spirit Shackle 升级成 Sinister Arrow Raid。
-- 影响：带这八种之一的预置队伍共 101 套（2026-12-01 的 500 套）：001–151 号里 5 套（037、061、077、125 号的 Kommo-o，138 号的 Mew），ubers 里 93 套（Marshadow 26 套，Necrozma-Dusk-Mane、Necrozma-Dawn-Wings、Lunala、Mew 等），UU 里 3 套（488、492 号的 Decidueye，500 号的 Raichu-Alola）。
-- 连带：引擎的 Z 招式走通用机制（`move` 加 `is_z_move` 标记），不读 `Moves` 里的 Z 专属招式条目，所以就算补上晶体，Genesis Supernova 这类专属效果（Psychic Terrain）也不会发生；Ultranecrozium Z 在官方规则里还承担 Ultra Burst，引擎没有这个机制。这八种也不受 `main/pokemon.py` 的 `lose_item` 保护（它只认 `mega_stones` 和 `z_crystals`），会被拍落；规则上 Z 晶体不能被拍落、戏法换走。
-- 建议：引擎只有按属性的通用机制（`z_crystals` 里一种晶体对应一个属性，该属性的招式都能点出 Z 版）。最近似的补法是按被升级那一招的属性补上：Kommonium Z 是 Dragon，Lunalium Z 是 Psychic，Marshadium Z 是 Ghost，Mewnium Z 是 Psychic，Solganium Z 是 Steel，Ultranecrozium Z 是 Psychic，Aloraichium Z 是 Electric，Decidium Z 是 Ghost。这样同属性的其他招式也能点出 Z 版，比规则宽。补上晶体之后，`lose_item` 的保护自动跟上来。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。`python -c "from lib.const import z_crystals; print('Mewnium Z' in z_crystals)"` 打印 False；读全部 500 套预置，带这八种的 102 只宝可梦（138 号的 Mew、37 号的 Kommo-o、158 号的 Marshadow、500 号的 Raichu-Alola、488 号的 Decidueye 等）`z_mask` 都是全 False；把 500 号的晶体换成 Electrium Z，`z_mask` 就是 `[True, False, False, False]`。拍落：一只攻击很低的 Magikarp 对 500 号的 Raichu-Alola 用 Knock Off，道具变成 `None`；换成 Electrium Z 就还在。
-
-### 84. Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果
-
-- 症状：宝可梦带着这五种道具和没带一样：数值不变，命中不变，蓄力招式照样要两回合，被效果绝佳的招式打中也不升能力，道具不会被消耗。引擎没有道具表，道具的效果都是代码里按名字写的分支，而 `main/`、`lib/`、`ai/` 的代码里没有这五个名字。
-- 位置：`engine/queries.py` 的 `stat_values` 里 Item Buff 一段只有 Choice Band、Choice Specs、Choice Scarf、Assault Vest、Eviolite，Thick Club 和 Soul Dew 该在这里；`engine/queries.py` 的 `accuracy` 算命中时只看 Wide Lens、Zoom Lens、Victory Star、Compound Eyes 这些，Bright Powder 该在这里，它处理蓄力招式（`'charge' in move['flags']`）时不看道具，Power Herb 该在这里；被效果绝佳的招式击中之后的处理（`engine/queries.py` 的 `damage`、`engine/mon.py` 的 `damage`）里没有 Weakness Policy。
-- 规则：Thick Club 让 Cubone、Marowak（含 Alola 形态）的攻击翻倍。Soul Dew 让 Latias、Latios 的特攻、特防各提高到 1.5 倍（第七世代）。Bright Powder 让以携带者为目标的招式命中乘 0.9。Weakness Policy 的携带者被效果绝佳的招式击中后，攻击、特攻各升 2 级，道具消耗掉。Power Herb 让蓄力招式在当回合完成，道具消耗掉。
-- 影响：预置队伍 43 套带这五种（2026-12-01 的 500 套）：Power Herb 26 套（都是 Xerneas），Weakness Policy 14 套（Necrozma-Dusk-Mane 10 套，Tapu Bulu 2 套，Magearna、Zygarde-Complete 各 1 套），Thick Club 2 套（431、496 号的 Marowak-Alola），Bright Powder 1 套（419 号的 Alomomola），Soul Dew 1 套（499 号的 Latias）；364 号同时带 Power Herb 和 Weakness Policy。后三种是 UU 预置带进来的，前两种 OU、ubers 的预置里就有。
-- 连带：队伍检查也不会拦写错的道具名，道理相同：引擎里没有一张合法道具的表。500 套预置里的 137 种道具名都对照过 Showdown 的道具数据，没有写错的；UU 的源数据里有三处拼错（Fightinium-Z、Fightnium Z、Leftover），导入时改掉了。使用率统计 `data/moveset.py` 里 Marowak-Alola 的道具写的就是 Thick Club。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。用预置队伍里带这个道具的那一只实测，固定随机数，各有一个换成 Leftovers 的对照，脚本不在仓库里。
-  - Thick Club：496 号的 Marowak-Alola 攻击 283，带 Leftovers 也是 283。
-  - Soul Dew：499 号的 Latias 特攻 319、特防 296，带 Leftovers 相同。
-  - Bright Powder：419 号的 Alomomola 吃命中 90 的 Rock Slide，随机数固定 0.85 时照样打中（按规则是 81%，应该打不中）；固定 0.95 才打不中，对照相同。
-  - Weakness Policy：108 号的 Magearna 吃一记效果绝佳的 Earthquake（HP 301 掉到 28），道具还在，攻击、特攻等级都是 0。
-  - Power Herb：156 号的 Xerneas 用 Geomancy，第一回合仍在蓄力，能力等级不变、道具还在，第二回合才各升 2 级。
 
 ### 103. Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机
 
@@ -746,16 +439,6 @@
   round 19: Roar used by side 0, side 1 was asked for the replacement
   ```
 
-### 105. 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带
-
-- 症状：带着逃出包带的宝可梦被 Roar、Whirlwind、Dragon Tail、Circle Throw 强制换下、替补上来之后，它的逃出包带又发动一次：道具消耗掉，刚上来的那一只马上再被换下，这一方等于连换两次。带着红牌的那一只也一样被消耗，被换下的是出招的一方。
-- 位置：`main/utils.py` 的 `move_hits`：招式的效果强制换人（`effect_move` 返回换人的请求）之后，照旧对挨招的那一只调 `move_after_hit`；它先看这一只的道具，不管这一只已经不在场上。
-- 规则：逃出包带和红牌只在携带者受到招式的伤害之后、还在场上时发动；变化招式不发动，已经换下场的不发动。
-- 影响：带逃出包带或红牌、又会被这几招换下的宝可梦。2026-12-01 的 500 套预置队伍里带逃出包带的有 3 套、带红牌的 1 套，带这四招的 118 套。等价工具的固定场景 `forced_by_foe`（453 号对 453 号，种子 1）第 19 回合就是它。
-- 连带：第 103 条（这几招换上来的该随机）。修的时候一起定：效果强制换人之后，这一招后面的事还对哪一只做。
-- 建议：效果强制换人之后，不再对挨招的那一只跑 `move_after_hit`，或者只对还在场上的做；固定场景 `forced_by_foe` 会跟着变，按声明的差异验收，另录基线。
-- 验证：2026-12-02 读代码，并在架构重构的分支 `refactor/pausable-turn` 上重放固定场景 `forced_by_foe`：第 19 回合 Rhyperior 用 Roar，对方场上的 Amoonguss（带着逃出包带）被换下、Reuniclus 上来，紧接着战报是 `Amoonguss use_item Eject Button`、`Reuniclus withdraw`，对方又被要求换人。`tests/test_engine_turn.py` 在那条分支上有一条用例把这个行为照现在的样子钉住了。
-
 ### 109. 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方
 
 - 症状：能不能主动换人（`can_switch`）是回合末由 `finish_turn` 判定的；首发进场时 `switch()` 把它直接置成 `True`，第一回合还没有判过。对方首发带 Arena Trap（按引擎自己的判定，见第 110 条）时，我方首发第一回合照样可以换人，第二回合起才困住。
@@ -766,221 +449,6 @@
 - 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `9bd1b52` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
 - 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
-
-### 175. Air Balloon 从不起作用：不接地，也不会被打爆
-
-- 症状：带着 Air Balloon 的宝可梦照常被地面系招式打中，入场时也没有“飘在气球上”这一句；打中以后气球还在。
-- 位置：三处用 `is` 比较这个带空格的字符串：`lib/functions.py:93`（`imm_ground`，接地判定）、`engine/mon.py:577`（受攻击之后打爆）、`main/utils.py:236`（入场公告）。道具的名字是队伍解析用正则从队伍文本里切出来的（`lib/read_team.py:37`），和代码里的字面量不是同一个对象；Python 只驻留像标识符的字面量，带空格的不驻留，所以这三处永远是 False。
-- 规则：带着 Air Balloon 的宝可梦不接地，不受地面系招式的攻击；入场时公告（重力之下不公告）；被伤害类招式打中（隔着替身也算）气球就爆。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Air Balloon 的 3 套。
-- 连带：没有。
-- 建议：三处改成 `==`，再按规则补上入场公告和“打中就爆”。这是声明的行为差异（语料会变），单独一个 PR。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
-  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Earthquake', 'Splash', 'Tackle', 'Flail']))
-  seen = []
-  for item, ability in (('Air Balloon', 'Natural Cure'), (None, 'Levitate')):   # holding the balloon, then hovering
-      g = _battle(_mon('Starmie', item, ability, ['Splash', 'Tackle', 'Bubble', 'Growl']), foe)
-      with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')   # Starmie holds the item; the foe hits with Earthquake
-      seen.append((item, _lost(g, 0), _pivot(g, 0).item, [line for line in lines if 'alloon' in line or "didn't" in line]))
-  print(seen)
-  ```
-
-  ```
-  [('Air Balloon', 24, 'Air Balloon', []), (None, 0, 'None', ["It didn't effect Satoshi 's Starmie ..."])]
-  ```
-
-  前一个是带着气球的：HP 照样掉了、气球还在、战报里没有它；后一个是同一只宝可梦换成飘浮：HP 没掉，战报说 “It didn't effect”。
-
-  另外运行：
-
-  ```bash
-  python -c "import re; print(re.search('(Air Balloon)', 'x Air Balloon').group(1) is 'Air Balloon')"
-  ```
-
-  打出：
-
-  ```
-  False
-  ```
-
-  （正则切出来的字符串和代码里的字面量不是同一个对象：打印的是 `False`。）
-- 级别：P3（规则错误，预置队伍里 3 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 181. Eject Button 和 Red Card 被变化招式打中也会发动
-
-- 症状：带着 Eject Button 的宝可梦被 Thunder Wave、Toxic 这样的变化招式打中，道具就发动、当场换人。Red Card 是同一段代码。
-- 位置：`main/utils.py:620–656` 的 `move_after_hit` 不看这一招是不是伤害类的；`move_hits`（`main/utils.py:587–590`）在每一招的效果之后都调它。
-- 规则：两个道具都是被伤害类招式打中之后才发动。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Eject Button 的 3 套、Red Card 的 1 套。
-- 连带：没有。
-- 建议：`move_after_hit` 开头加上“变化招式就返回”。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  team = _team(_block('Magikarp', 'Eject Button', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble']))
-  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Thunder Wave', 'Splash', 'Tackle', 'Bubble']), team)
-  before = _pivot(g, 1).pkm_id               # where in the team the Pokemon on the field sits
-  with _Pinned(): lines = _turn(g, 'Thunder Wave', 'Splash')   # a status move hits the holder
-  print(before, _pivot(g, 1).pkm_id, [line for line in lines if 'Eject' in line or 'sent out' in line])
-  ```
-
-  ```
-  0 1 ["(BJK 's Magikarp used Eject Button!)", 'BJK sent out Magikarp!']
-  ```
-
-  头两个数是场上那一只在队伍里的位置（这一回合之前、之后）：被 Thunder Wave 打中，道具就发动、换人了。
-- 级别：P3（规则错误，预置队伍里 4 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 183. Big Root 让自我回复的招式也多回 30%
-
-- 症状：带着 Big Root 用 Recover，回 64.8% 而不是 50%：所有经 `heal()` 的回复都乘了 1.3。
-- 位置：`engine/mon.py:395–396`。
-- 规则：Big Root 只加强吸取类招式、寄生种子、扎根、Aqua Ring、Strength Sap 的回复（乘 1.3），对别的回复不生效。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里没有带 Big Root 的。
-- 连带：没有。
-- 建议：`heal()` 带上“是哪一种回复”，只有那几种乘 1.3。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  seen = []
-  for item in ('Big Root', None):
-      g = _battle(_mon('Starmie', item, 'Natural Cure', ['Recover', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-      me = _pivot(g, 0)
-      me.HP = me.maxHP // 4
-      with _Pinned(): _turn(g, 'Recover', 'Splash')
-      seen.append((item, me.HP - me.maxHP // 4))
-  print(seen)
-  ```
-
-  ```
-  [('Big Root', 210), (None, 162)]
-  ```
-
-  带着 Big Root 用 Recover 回了多少、不带时回了多少（Recover 回的是最大 HP 的一半）。
-- 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 195. 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠
-
-- 症状：规则上拿不走的道具，在引擎里照拿。击落（Knock Off）打中带 Sticky Hold 的宝可梦，道具被打掉（战报照常是"knocked off …'s Leftovers!"），特性一声不响；也打得掉阿尔宙斯（Arceus）的石板（打掉以后它的属性不变，只是没了石板）、盖欧卡（Kyogre）的蓝宝珠、固拉多（Groudon）的红宝珠、起源形态骑拉帝纳（Giratina-Origin）的白金宝珠。戏法（Trick）和它们照常交换；带 Magician 的攻击方把它们偷走（引擎把 Pickpocket 也写在攻击方那一段里，第 127 条，结果相同）。超级石和 Z 石不会丢；带在别的宝可梦身上的超级石（本来拿得走）也丢不了。击落打在带石板的 `Arceus-Fire` 上威力还乘了 1.5（规则上石板拿不走，不该乘）。
-- 位置：`engine/mon.py:168–182` 的 `lose_item` 只拦超级石和 Z 石（第 169 行）；调它的三处都不再问别的：击落 `main/utils.py:761–764`，Magician 和 Pickpocket `main/utils.py:766–769`，戏法 `main/utils.py:965–971`。Sticky Hold、Silvally 的记忆、阿尔宙斯的石板这三条写在 `main/pokemon.py:270–273` 的 `can_lose_item` 里，仓库里没有任何文件调用它；击落威力那头另有一份（`engine/queries.py:270–276`），它认的是名字正好是 `Arceus`、`Silvally` 的，预置队伍里的形态（`Arceus-Fire` 这些）不认；蓝宝珠、红宝珠、驱动器（Drive）哪里都没有写。
-- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：拿走道具都要过 `TakeItem` 这一道，拒绝的拿不走。Sticky Hold：别的宝可梦来拿、或者招式是击落时拒绝。石板：持有方是阿尔宙斯就不给拿；记忆：持有方是 Silvally；驱动器：持有方是 Genesect；蓝宝珠、红宝珠：持有方是对应的盖欧卡、固拉多。Z 石谁都拿不走。超级石只替对得上那一只拒绝，别的宝可梦拿着就拿得走。击落只在道具拿得走时威力乘 1.5。引擎自己的招式表里击落的说明写的也是这些（`Moves['knockoff']['desc']`，白金宝珠也在里面）；Showdown 0.11.0 的白金宝珠没有“拿不走”这一条，两边的出处不一致，修的时候定一个。
-- 影响：预置队伍里阿尔宙斯带石板的 170 套、盖欧卡带蓝宝珠的 17 套、固拉多带红宝珠的 201 套、骑拉帝纳带白金宝珠的 32 套，都在 Ubers；带击落的 194 套（其中 Ubers 25 套）、带戏法的 27 套、带 Magician 的 3 套、带 Pickpocket 的 5 套。Ubers 的预置队伍之间打得到（带击落的队伍对上带石板的阿尔宙斯、带宝珠的盖欧卡和固拉多）。带 Sticky Hold 的、Silvally 带记忆的、Genesect 带驱动器的预置队伍没有（带 Genesect 的进不了场，第 20 条，驱动器那一条没有跑）。
-- 连带：第 127 条（Pickpocket 和 Magician 写在同一段，偷的时候一样不问）；第 126 条（原初回归没有机制，宝珠在引擎里是死道具：拿走了只影响击落的威力和戏法，威力那一句是读 `engine/queries.py:270–276` 看的）；第 196 条（戏法换不成时的结算）。
-- 建议：把“这只宝可梦的这件道具拿不走吗”写成一处（Sticky Hold、石板、记忆、驱动器、宝珠、Z 石、对得上的超级石），`lose_item`、戏法、Magician 和 Pickpocket、`engine/queries.py` 里击落的威力都问它；`can_lose_item` 删掉或者并进那一份。阶段 5 迁道具规则时一起做，或者单独修（规则修复单独开 PR、带测试和新基线）。
-- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
-
-  前十四行每行是（被打的一方之后的道具，用招式的一方之后的道具）；用招式的一方是 Blissey，带 Sitrus Berry（带 Magician 那几行不带道具）。规则上前十二行里被打的一方的道具都该留着。最后一行：石板拿不走，击落的威力不该乘 1.5，`Arceus-Fire` 带着石板时却乘了（名字正好是 `Arceus` 的才不乘）。
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
-  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
-  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
-      lines = [species] if item is None else ['%s @ %s' % (species, item)]
-      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
-      return '\n\n'.join(text for _ in range(6))
-  def after(holder, move, ability='Healer', item='Sitrus Berry'):
-      g = _battle(sheet(holder[0], holder[1], holder[2], PASS), sheet('Blissey', item, ability, [move] + PASS[:3]))
-      target, user = _pivot(g, 0), _pivot(g, 1)
-      with _Pinned(): _turn(g, 'Splash', move)
-      return target.item, user.item          # what the one hit holds afterwards, what the user holds afterwards
-  ARCEUS = ('Arceus-Fire', 'Flame Plate', 'Multitype')
-  SILVALLY, GOLEM = ('Silvally', 'Fire Memory', 'RKS System'), ('Golem', 'Leftovers', 'Sticky Hold')
-  out = []                    # gathered: the engine prints its own lines between the battles
-  for holder in (ARCEUS, SILVALLY, GOLEM):
-      for move in ('Knock Off', 'Trick'):
-          out.append('%s hit by %s -> %r' % (holder[0], move, after(holder, move)))
-      out.append('%s hit by Magician Quick Attack -> %r' % (holder[0], after(holder, 'Quick Attack', 'Magician', None)))
-  for holder in (('Kyogre', 'Blue Orb', 'Drizzle'), ('Groudon', 'Red Orb', 'Drought'),
-                 ('Giratina-Origin', 'Griseous Orb', 'Levitate')):
-      out.append('%s hit by Knock Off -> %r' % (holder[0], after(holder, 'Knock Off')))
-  out.append('Charizard hit by Knock Off -> %r' % (after(('Charizard', 'Charizardite X', 'Blaze'), 'Knock Off'),))
-  out.append('Snorlax holding the stone of another Pokemon, hit by Knock Off -> %r'
-             % (after(('Snorlax', 'Charizardite X', 'Thick Fat'), 'Knock Off'),))
-
-  def lost(holder):                           # the HP a Knock Off takes from the one that holds it
-      g = _battle(sheet(holder[0], holder[1], holder[2], PASS), sheet('Blissey', 'Sitrus Berry', 'Healer', ['Knock Off'] + PASS[:3]))
-      me = _pivot(g, 0)
-      with _Pinned(): _turn(g, 'Splash', 'Knock Off')
-      return me.maxHP - me.HP
-
-  out.append('Knock Off takes %d HP of Arceus-Fire @ Flame Plate, %d of the same with no item, %d of Arceus @ Draco Plate'
-             % (lost(ARCEUS), lost(('Arceus-Fire', None, 'Multitype')), lost(('Arceus', 'Draco Plate', 'Multitype'))))
-  print('\n'.join(out))
-  ```
-
-  打出的最后 15 行是：
-
-  ```
-  Arceus-Fire hit by Knock Off -> (None, 'Sitrus Berry')
-  Arceus-Fire hit by Trick -> ('Sitrus Berry', 'Flame Plate')
-  Arceus-Fire hit by Magician Quick Attack -> (None, 'Flame Plate')
-  Silvally hit by Knock Off -> (None, 'Sitrus Berry')
-  Silvally hit by Trick -> ('Sitrus Berry', 'Fire Memory')
-  Silvally hit by Magician Quick Attack -> (None, 'Fire Memory')
-  Golem hit by Knock Off -> (None, 'Sitrus Berry')
-  Golem hit by Trick -> ('Sitrus Berry', 'Leftovers')
-  Golem hit by Magician Quick Attack -> (None, 'Leftovers')
-  Kyogre hit by Knock Off -> (None, 'Sitrus Berry')
-  Groudon hit by Knock Off -> (None, 'Sitrus Berry')
-  Giratina-Origin hit by Knock Off -> (None, 'Sitrus Berry')
-  Charizard hit by Knock Off -> ('Charizardite X', 'Sitrus Berry')
-  Snorlax holding the stone of another Pokemon, hit by Knock Off -> ('Charizardite X', 'Sitrus Berry')
-  Knock Off takes 18 HP of Arceus-Fire @ Flame Plate, 13 of the same with no item, 13 of Arceus @ Draco Plate
-  ```
-
-- 级别：P2（规则错误；Ubers 的预置队伍之间打得到，对局的结果会不一样）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
-
-### 196. 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去
-
-- 症状：(1) 对方带着它自己的超级石或 Z 石，戏法之后对方还带着，用戏法的一方手里多出同一块（战报是"switched its item with …"、"obtained Charizardite X!"），自己原来的道具没了。(2) 对方没带道具，戏法不失败，把自己的道具送给对方（"Satoshi 's Snorlax obtained Sitrus Berry!"），自己变成没带道具。(3) 对方带 Sticky Hold 的道具照样换走（第 195 条）。用戏法的一方自己带超级石或 Z 石时才是失败的（"But it failed!"），双方的道具都不变。
-- 位置：`main/utils.py:965–971`：先把对方的道具给自己（`lose_item(self.log, user, env, players, target.item)`——对方的道具拿不走时这一步也照做），再把自己的给对方（到这一步才问对方拿不拿得走）；之前也不看对方有没有道具。
-- 规则：对照过 Pokémon Showdown 的实现（npm 包 `@pkmn/sim` 0.11.0 的招式、道具和特性数据）：对方带 Sticky Hold 时招式失败（`onTryImmunity`）；双方都没带道具时失败；两样道具先各自试着拿下（`takeItem`），有一样拿不下就都放回去、招式失败，都拿得走才交换。
-- 影响：带戏法的 27 套（OU 12 套、UU 15 套）；同一分级里带超级石的队伍 OU 145 套、UU 97 套，带 Z 石的 OU 141 套、UU 75 套：戏法碰上超级石和 Z 石的对方是常事，结果和规则不同。
-- 连带：第 43 条（Switcheroo 完全没有效果：戏法的恶属性版本）；第 195 条（哪些道具拿不走）；第 197 条（Thief 和 Covet）。
-- 建议：照 Showdown 的次序：对方没有道具或带 Sticky Hold 就失败；两样都先问拿不拿得走（用第 195 条的那一处），拿不成都放回去；都拿得走再换。
-- 验证：2026-12-11 在 `12817b3` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
-
-  每行是（对方之后的道具，用戏法的 Blissey 之后的道具）和战报里说到 Blissey 的各行。规则上前两行招式失败、双方的道具都不变，第三行也是。
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _pivot, _turn
-  PASS = ['Splash', 'Celebrate', 'Hold Hands', 'Swallow']
-  def sheet(species, item, ability, moves):        # six alike; no item line when there is no item
-      lines = [species] if item is None else ['%s @ %s' % (species, item)]
-      text = '\n'.join(lines + ['Ability: ' + ability, 'EVs: 252 HP', 'Adamant Nature'] + ['- ' + m for m in moves])
-      return '\n\n'.join(text for _ in range(6))
-  def trick(target, user_item='Sitrus Berry'):
-      g = _battle(target, sheet('Blissey', user_item, 'Healer', ['Trick'] + PASS[:3]))
-      with _Pinned(): lines = _turn(g, 'Splash', 'Trick')
-      return (_pivot(g, 0).item, _pivot(g, 1).item), [line for line in lines if 'Blissey' in line or 'failed' in line]
-  out = ['at Charizard @ Charizardite X -> %r' % (trick(sheet('Charizard', 'Charizardite X', 'Blaze', PASS)),),
-         'at Charizard @ Firium Z -> %r' % (trick(sheet('Charizard', 'Firium Z', 'Blaze', PASS)),),
-         'at a Snorlax with no item -> %r' % (trick(sheet('Snorlax', None, 'Thick Fat', PASS)),),
-         'by a Blissey @ Charizardite X at Snorlax @ Leftovers -> %r'
-         % (trick(sheet('Snorlax', 'Leftovers', 'Thick Fat', PASS), 'Charizardite X'),)]
-  print('\n'.join(out))
-  ```
-
-  打出的最后 4 行是：
-
-  ```
-  at Charizard @ Charizardite X -> (('Charizardite X', 'Charizardite X'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Charizard!", "BJK 's Blissey obtained Charizardite X!"])
-  at Charizard @ Firium Z -> (('Firium Z', 'Firium Z'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Charizard!", "BJK 's Blissey obtained Firium Z!"])
-  at a Snorlax with no item -> (('Sitrus Berry', None), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Snorlax!"])
-  by a Blissey @ Charizardite X at Snorlax @ Leftovers -> (('Leftovers', 'Charizardite X'), ["BJK 's Blissey used Trick!", "BJK 's Blissey switched its item with Satoshi 's Snorlax!", 'But it failed!'])
-  ```
-
-- 级别：P2（规则错误，带戏法的 27 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
 
 ## 三、AI
 
