@@ -44,7 +44,7 @@ from lib.const import (ActionType, Weather, attr_berry, ct_move, logType,       
 from lib.functions import (calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move,  # noqa: E402
                            get_attr_fac, get_ct, imm_ground)
 from main.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
-from tests.test_smart_ai import quiet                                              # noqa: E402
+from tests.fixtures import quiet                                                   # noqa: E402
 import tests.test_engine_turn as flow_tests                                        # noqa: E402
 
 QUERIES = os.path.join(ROOT, 'engine', 'queries.py')

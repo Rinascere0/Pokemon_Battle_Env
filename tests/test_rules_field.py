@@ -26,8 +26,8 @@ if ROOT not in sys.path:
 import engine.rules.field as field                                             # noqa: E402
 import tools.rule_names as rule_names                                          # noqa: E402
 from data.moves import Moves                                                   # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team   # noqa: E402
-from tests.test_smart_ai import quiet                                          # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                   # noqa: E402
+from tests.fixtures import quiet                                               # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
 WEATHER = (('sunnyday', 'Heat Rock'), ('RainDance', 'Damp Rock'), ('Sandstorm', 'Smooth Rock'), ('hail', 'Icy Rock'))

@@ -8,7 +8,7 @@ import unittest
 from data.moves import Moves
 from engine import legality, queries
 from lib.functions import imm_ground
-from tests.test_rules_volatiles import _world
+from tests.fixtures import _world
 
 
 FIXTURE = Path(__file__).with_name('query_items.json.gz')

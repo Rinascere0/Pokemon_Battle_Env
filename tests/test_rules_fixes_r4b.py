@@ -25,7 +25,7 @@ from engine import hooks, mon, queries                                      # no
 from engine.turn import TURN                                                # noqa: E402
 from lib.const import ActionType                                            # noqa: E402
 from lib.functions import calc_type_buff                                    # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team   # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                   # noqa: E402
 from tests.test_engine_turn import Steady, _battle as _flow_battle          # noqa: E402
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Tail Whip']

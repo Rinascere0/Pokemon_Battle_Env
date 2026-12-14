@@ -37,8 +37,8 @@ if ROOT not in sys.path:
 from data.moves import Moves                                               # noqa: E402
 from engine import mon                                                     # noqa: E402
 from main.utils import Utils                                               # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
+from tests.fixtures import quiet                                           # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
 PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Water Pokemon that stands on the ground

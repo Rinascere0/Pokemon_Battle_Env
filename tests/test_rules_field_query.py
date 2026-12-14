@@ -41,8 +41,8 @@ from engine import queries                                                # noqa
 from lib.const import ActionType                                          # noqa: E402
 from lib.functions import imm_ground                                      # noqa: E402
 from lib import views                                                      # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
+from tests.fixtures import quiet                                           # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
 PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Pokemon that stands on the ground

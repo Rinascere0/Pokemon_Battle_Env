@@ -32,9 +32,9 @@ import tools.rule_names as rule_names                                      # noq
 from data.moves import Moves                                               # noqa: E402
 from engine.rules import statuses, volatiles                               # noqa: E402
 from lib.const import full_status, vstatus_turn                            # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_rules_volatiles import THE_59                              # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
+from tests.fixtures import THE_59                                          # noqa: E402
+from tests.fixtures import quiet                                           # noqa: E402
 
 # the lists engine/mon.py held on 46912f3, as they were written
 KEPT_OFF_ON_46912F3 = ['confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare', 'lockon', 'healblock', 'embargo',

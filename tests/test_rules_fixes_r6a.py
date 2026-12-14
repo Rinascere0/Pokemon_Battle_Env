@@ -13,7 +13,7 @@ from data.moves import Moves
 from engine import mon, queries
 from lib.const import ActionType
 from main.utils import Utils
-from tests.test_engine_mold_breaker import _Pinned, _battle as _mb_battle, _pivot, _turn
+from tests.fixtures import _Pinned, _battle as _mb_battle, _pivot, _turn
 from tests.test_engine_turn import _battle as _flow_battle
 
 

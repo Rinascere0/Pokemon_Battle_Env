@@ -31,7 +31,8 @@ from lib.read_team import parse_team_sheet                               # noqa:
 import main.game as game_mod                                             # noqa: E402
 from main.game import build_ai                                           # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer, SmartPlayer           # noqa: E402
-from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,   # noqa: E402
+from tests.fixtures import (                                                                   # noqa: E402
+                                 PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,
                                  quiet)
 from ai import league as ai_league                                               # noqa: E402
 from ai.arena import SyncGame, load_player                         # noqa: E402

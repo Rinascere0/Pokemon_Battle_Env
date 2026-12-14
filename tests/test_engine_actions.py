@@ -41,7 +41,7 @@ from lib.const import ActionType                                                
 from lib.functions import gen_z_move                                             # noqa: E402
 from main.player import Player                                                   # noqa: E402
 from main.ui_player import UI_Player                                             # noqa: E402
-from tests.test_smart_ai import quiet                                            # noqa: E402
+from tests.fixtures import quiet                                                 # noqa: E402
 import tests.test_engine_legal as legal_tests                                    # noqa: E402
 import tests.test_engine_queries as query_tests                                  # noqa: E402
 import tests.test_engine_turn as flow_tests                                      # noqa: E402

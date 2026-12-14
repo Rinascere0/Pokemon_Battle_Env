@@ -45,7 +45,7 @@ from engine.turn import IN_TURN, LEAD, TURN                                     
 from lib.const import ActionType, logType                                        # noqa: E402
 from lib.functions import gen_z_move                                             # noqa: E402
 from tests.battle_steps import requests                                          # noqa: E402
-from tests.test_smart_ai import quiet                                            # noqa: E402
+from tests.fixtures import quiet                                                 # noqa: E402
 import ai.arena as arena                                                         # noqa: E402
 import ai.neural.env as neural_env                                               # noqa: E402
 from ai.smart_ai.sim import NullLog                                              # noqa: E402

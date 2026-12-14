@@ -32,8 +32,8 @@ from lib.functions import allowed_move                             # noqa: E402
 from lib.read_team import parse_team_sheet                         # noqa: E402
 from main.player import AlphaPlayer, BetaPlayer, RandomPlayer      # noqa: E402
 from ai.arena import SyncGame                                      # noqa: E402
-from tests.test_engine_mold_breaker import _Pinned, _block, _mon, _pivot, _turn   # noqa: E402
-from tests.test_smart_ai import _send_leads, quiet                 # noqa: E402
+from tests.fixtures import _Pinned, _block, _mon, _pivot, _turn                   # noqa: E402
+from tests.fixtures import _send_leads, quiet                      # noqa: E402
 
 # the Garchomp of preset team 40: Outrage is its third move, the one it could not keep to
 GARCHOMP = _mon('Garchomp', 'Yache Berry', 'Rough Skin',

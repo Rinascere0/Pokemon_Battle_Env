@@ -42,7 +42,7 @@ from engine.mon import finish_turn                                            # 
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                           # noqa: E402
 from lib.const import ActionType                                              # noqa: E402
 from lib.functions import imm_ground                                          # noqa: E402
-from tests.test_smart_ai import quiet                                         # noqa: E402
+from tests.fixtures import quiet                                              # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
 

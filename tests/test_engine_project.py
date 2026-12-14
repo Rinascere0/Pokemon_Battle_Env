@@ -34,7 +34,7 @@ from tests.test_engine_observe import _shape                                    
 import tests.test_engine_queries as query_tests                                                  # noqa: E402
 import tests.test_engine_report as report_tests                                                  # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
-from tests.test_smart_ai import quiet                                                            # noqa: E402
+from tests.fixtures import quiet                                                                 # noqa: E402
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 BITER = flow_tests._sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Bite', 'Splash', 'Growl', 'Rest'])

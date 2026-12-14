@@ -11,7 +11,7 @@ from engine.rules.volatiles import COUNTED
 from lib.const import ActionType
 from main.utils import NoLog, Utils
 from tests.test_engine_turn import Steady, Tape, _battle, _freeze, _sheet
-from tests.test_rules_volatiles import _world
+from tests.fixtures import _world
 
 
 FIXTURE = Path(__file__).with_name('status_handler_turns.json.gz')

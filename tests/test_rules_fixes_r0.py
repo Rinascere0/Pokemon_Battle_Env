@@ -6,7 +6,7 @@ records).  docs/plans/STAGE5_RULES.md section 4, group R0.
 """
 import unittest
 
-from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, _block
+from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
 
 
 def _sleeper_sheet():
@@ -202,7 +202,7 @@ class SpeedBoostFiresBehindASubstitute(unittest.TestCase):
 
 def _block_gmax():
     """Venusaur-Gmax, parseable by the team reader (the dex gives its weight as 0: issue 3)."""
-    from tests.test_engine_mold_breaker import _block
+    from tests.fixtures import _block
     return _block('Venusaur-Gmax', 'None', 'Chlorophyll', ['Tackle', 'Splash', 'Growl', 'Bubble'])
 
 

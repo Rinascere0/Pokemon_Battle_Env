@@ -52,7 +52,7 @@ if ROOT not in sys.path:
 from engine import observe, queries                                           # noqa: E402
 from engine import mon                                                           # noqa: E402
 from tests.battle_steps import requests                                          # noqa: E402
-from tests.test_smart_ai import quiet                                         # noqa: E402
+from tests.fixtures import quiet                                              # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
 
