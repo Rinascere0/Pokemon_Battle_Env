@@ -8,6 +8,11 @@
 
 ## 2026-12-14
 
+### #154 — docs: the tests overhaul plan is complete
+
+- **内容（纯文档 L0）：** [`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 状态头标为**已完成（2026-12-14）**，四步的落地链（#129；#131/#133/#135/#142/#141/#145 + #150 的每日定时；#146/#149；#152/#153）写进状态头；文件留作设计与实测数据记录（第 2 节耗时校准仍被 `CLAUDE.md` 引用）。四步至此全部收官：修复 flaky → CI 与必过检查 → 夹具解耦与选测器 → 旧代码对照与未引用文件清理。
+- **怎样确认：** `check_docs` 链接核对；纯文档 PR，全量回归由必过检查 `tests` 承担（ACCEPTANCE 第 4 节口径）。
+
 ### #153 — tests: the old AI's frozen scoring goes; the equivalence scenarios re-chosen on today's scoring
 
 **测试整治计划第 4 步收口（用户"继续"拍板；L2，引擎行为零改动；声明差异：场景语料按今日评分重录，约一成决策点换边——PR #58 曾就此预先声明）。** `tests/old_ai_scoring.py`（971 行冻结评分公式）不只是测试夹具：它是 `tests/equivalence_scenarios.json` 的座位实现（`equivalence_seats.py` 的 `AlphaAsItWas`/`BetaAsItWas`，"让每局还是被选中的那一局"）与 `test_old_ai.py` 重放旧局面的公式来源。删除它意味着场景语料按今天的评分重录，本轮照此办理：
