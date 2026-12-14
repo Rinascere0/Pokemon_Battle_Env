@@ -464,7 +464,7 @@ def ask(point, pkm, **given):
 | R1-b 换人与牺牲四招 | 原 #41 | **已合入（2026-12-13，PR #130 `0396594`）**：Baton Pass、Parting Shot、Healing Wish、Lunar Dance 全机制实现并移出待修清单 |
 | R2 常数 | 原 #47–#50 | **已完成（2026-12-13，PR #134）**：地形 1.5 倍与青草场地三招减半、暴击 1/24 与混乱 1/3、命中/闪避以 3 为底、伤害 16 档全部接入 `data/rules/gen7.py` 并同步校准策略 AI，移出待修清单 |
 | R3 时长 | 6、8、28–32、35、40、86、88、137、192 | **已完成（2026-12-14，PR #136 待合入）**：13 条易变状态时长、效果、No Guard 与倒下清理全部关闭并移出待修清单 |
-| R4 特性 | 34、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | **R4-a 已完成（2026-12-14，PR #137 待合入）**：19 条损坏特性关闭并移出待修清单；**R4-b（#126 原始天气三特性 + #186 12 个未实现特性）**紧随其后推进 |
+| R4 特性 | 34、51、52、54–59、61、106、108、110、124、126、127、166、182、184–186 | **已完成（2026-12-14，R4-a PR #137 + R4-b PR #138 均待合入）**：19 条损坏特性 + #126 原始天气三特性 + #186 12 个未实现特性全部关闭并移出待修清单（预置 131 种特性 100% 实现） |
 | R5 道具 | 82、84、105、175、181、183 | 5e |
 | R6 招式 | 5、7、9–11、13、24、33、36–39、43–46、66、103、138、178、180 | 5f、5g |
 | R7 场地、异常、回合内状态、数据 | 3、42、62–64、85、109、176、177、189–191 | 5b、5c；第 109 条动的是进场那一段，排在 5d-4 之后 |
@@ -858,6 +858,19 @@ def ask(point, pkm, **given):
   - **全套单元测试（`gate-r4a`，`5a61842`，三子模块检出，`web-r4a` `:30049` 已停）：** **`Ran 2056 tests in 836.508s — OK`（2,056 通过、0 失败、0 错误、0 跳过）**（首轮即全绿，0 重跑）。
   - **30 份 post-R2 基线全量审计（`gate-r4a`，`5a61842`，`audit_baselines_r4a.py` `--show 9999`）：** 覆盖全部 9,150 局/样本，**4,342 处差异对局/样本 100% 归因于 R3/R4-a 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**；UI/线协议 4 处差异全为 #52 Skarmory 满血触发 Sturdy 存活，其余 5/9 样本逐字节相同。
 - **清单与覆盖报告：** 清单 545 → 554 处（规则代码 304 → 312 = 规则层内 184 + 规则层外 128，AI 157、界面 85；规则层外仅增 1 处 `engine/mon.py:faint` 调用 `before_switch_out`，0 处未解释）；覆盖报告 810 处（809 处监视，**524 个登记处理函数**），568/568 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
+
+### R4-b（3 个原始天气特性 + 12 个未实现特性：原 #126、#186；R4 收尾）· 2026-12-14 · 叠在 PR #137（`3283062`）上 · PR #138
+
+- **做了什么。** 关闭待修清单原 #126（Desolate Land、Primordial Sea、Delta Stream）与原 #186（Justified、Cursed Body、Early Bird、Queenly Majesty、Telepathy、Aura Break、Bad Dreams、Corrosion、Parental Bond、Surge Surfer、Symbiosis、Neutralizing Gas）共 15 个特性（全部移出待修清单；全仓 500 套预置队伍携带的 131 种特性 100% 实现），新增 34 个规则层登记处理函数（`524 → 558`）与 7 个钩子点（`suppress_abilities`、`sleep_countdown`、`reverse_aura`、`bypass_status_immunity`、`extra_hit`、`after_hit_by_move`、`ally_item_used`，激活钩子点 `149 → 160`）：
+  - 原始天气（#126）：`field.py` 新增 3 个无回合天气行、`PRIMAL_WEATHERS`、`PRIMAL_WEATHER_ABILITY`；`main/env.py` 实现原始天气优先级与离场即收（同持该特性对方仍在场时保留）；`field_query.py` 复用晴/雨能力/伤害/命中并新增水蒸发/火熄灭与乱流抹平飞行弱点；同步 `moves_status.py`、`moves_settle.py`、`effects/attack.py`、`abilities.py`、`ability_status.py`、`main/log.py`、`ui/format.py`、`main/beats.py` & `web/fx.js`、`engine/project.py`、`ai/neural/encode.py`（保持 `FIELD_FEATS` 与 `MAPPING = 1` 不变）与 `ai/smart_ai/{evaluate,brain}.py`。
+  - 12 个未实现特性（#186）：`Justified`、`Cursed Body`、`Early Bird`、`Queenly Majesty`、`Telepathy`、`Aura Break`、`Bad Dreams`、`Corrosion`、`Parental Bond`（保持 `Utils.calc_dmg` 六参签名，二段 0.25× 结算在 `effect_move` 内完成）、`Surge Surfer`、`Symbiosis`、`Neutralizing Gas`（`Env.neutralizing_gas`、`CANT_SUPPRESS_ABILITIES`、`Utils.switch_on` Pass 0 抑制、进退场升降场上光环特性与恢复），并统一 6 个场上光环特性的 `before_switch_out` / `ability_replaced` 签名。
+  - 新增 `tests/test_rules_fixes_r4b.py`（17 条测试，归入 `tools/test_groups.py` `rules` 组，全仓 103 模块 / 8 组），规则语料扩至 **571 局**（补 3 局），同步更新 `tests/test_rules_registry.py`、`tests/test_rules_field.py`、`tests/test_views.py`、`tests/test_engine_project.py`、`tests/test_engine_queries.py`、`tests/test_old_ai_queries.py`、`tests/test_anim_import.py`、`tests/test_beats.py`、`tests/test_battle_steps.py`、`tests/test_equivalence.py`、`tests/test_session.py` 与 `tests/equivalence_threaded_game.json.gz`。本轮证据在 `~/workspace/pbe_stage5r4b/evidence/`。
+- **门禁与逐局基线审计：**
+  - **先失败与变异检查：** `tests.test_rules_fixes_r4b` 在未改 `3283062` 上 **17/17 失败**（15 处断言失败 + 2 处预期新 API 错误），修复后 17/17 通过；`tools/mutations_r4b.py` 24 项逐项撤回并 SHA-256 还原，**24/24 全见（0 漏网）**。
+  - **冒烟 1a、1b、2a、2b、3（`gate-r4b`，`6726da1`）：** 5/5 退出码 0（34 s）。
+  - **全套单元测试：** 首轮 `gate-r4b`（`6726da1`）2,071/2,073 通过，仅 `test_anim_import.py:259` 与 `test_beats.py:377` 两处 `beats.FIELD` 片段数断言未随原始天气复用片段同步；修两处测试断言提交 `50f284d` 后，`gate-r4b-suite3`（`TMPDIR=/tmp`，三子模块检出，`web-r4b3` `:30050` 已停）**`Ran 2073 tests in 818.298s — OK`（2,073 通过、0 失败、0 错误、0 跳过）**（注：期间 `gate-r4b-suite2` 曾因 `/mnt/data2` JuiceFS 瞬态缓存抖动在 `test_equivalence` 偶发 1 次空文件失败，已将 `run_suite.sh` 统一改用本地 `TMPDIR=/tmp` 彻底消除）。
+  - **30 份 post-R2 基线全量审计（`gate-r4b`，`6726da1`，`audit_baselines_r4b.py` `--show 9999`）：** 覆盖全部 9,150 局/样本，**5,631 处差异对局/样本 100% 归因于 R3/R4-a/R4-b 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**。
+- **清单与覆盖报告：** 清单 554 → 571 处（规则代码 312 → 328 = 规则层内 196 + 规则层外 132，AI 158、界面 85；0 处未解释）；覆盖报告 858 处（856 处监视，**558 个登记处理函数**），571/571 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
 
 ## 附：提案里和今天对不上的地方
 

@@ -51,7 +51,8 @@ from lib.const import logType, mega_stones, vstatus_turn
 
 # What a weather, a terrain or a screen lasts without the item that makes it last longer (eight with it).
 FIVE = 5
-WEATHERS = frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+WEATHERS = (frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+            | frozenset(('desolateland', 'primordialsea', 'deltastream')))
 TERRAINS = frozenset(move['terrain'] for move in Moves.values() if move.get('terrain'))
 # The three screens, as ``Env.add_sidecond`` names them in its announcement (the seat is the actor) and as a
 # condition of a side is keyed.  Every other condition of a side, and every pseudo-weather, lasts what its move or

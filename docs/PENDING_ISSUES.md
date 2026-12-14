@@ -76,7 +76,6 @@
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
-| 126 | Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果 | 规则错误 | 180 套（按 500 套数，带原始固拉多、原始盖欧卡的） |
 | 128 | 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了（脚下的一团火到了头顶），方向类的图片是左右镜像、不是转过去 | 界面 | — |
 | 129 | 贴着宝可梦的特效离它的距离不跟着场地缩放：只在一身上的片段保持像素数（手机上散得开），两只的片段按两个站位之间的线段缩放 | 界面 | — |
 | 130 | `tests/test_equivalence.py` 的"引擎崩溃"那条用例按对象的地址计数，全量里偶发失败（一遍里见到一次） | 工程 | — |
@@ -121,7 +120,6 @@
 | 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
 | 181 | Eject Button 和 Red Card 被变化招式打中也会发动 | 规则错误 | Eject Button 3 套、Red Card 1 套 |
 | 183 | Big Root 让自我回复的招式也多回 30% | 规则错误 | 无 |
-| 186 | 另外十二个特性没有任何处理 | 规则错误 | Justified 37 套、Cursed Body 12 套、其余各 1 到 5 套 |
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
@@ -769,27 +767,6 @@
 - 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
 
-### 126. Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果
-
-- 症状：带这三个特性之一的宝可梦上场，场上什么天气也不设（`env.weather` 还是 `None`）：非常日照、非常降雨、乱流都不会出现，水招照常打得到原始固拉多（Groudon-Primal），火招照常打得到原始盖欧卡（Kyogre-Primal）。
-- 位置：上场时带来天气的特性只在 `main/utils.py` 认四个（`user.ability == 'Drizzle'`、`'Drought'`、`'Snow Warning'`、`'Sand Stream'`）；`engine/` 和 `main/` 里没有一处写这三个名字。
-- 规则：Desolate Land 是非常日照（火招威力 ×1.5，水招失败），Primordial Sea 是非常降雨（水招威力 ×1.5，火招失败），Delta Stream 是乱流（飞行属性的弱点都不算效果拔群，天气招式和另外几个带来天气的特性失败）。三种都在带特性的宝可梦在场时持续，没有回合数；能互相取代，别的天气取代不了它们。对照过神奇宝贝百科。
-- 影响：500 套预置队伍里 180 套带着前两个（Groudon-Primal 167 只、Kyogre-Primal 13 只，都在 Ubers 分级，207 套里的 180 套；队伍文本直接写原始形态和红宝珠、蓝宝珠，不靠原初回归）。这些对局里它们照常上场、照常出手，只是特性是空的。Delta Stream 属于超级进化的烈空坐，队伍文本里没有直接带的。
-- 连带：`CLAUDE.md`"容易踩的坑"里写着原初回归没有机制、宝珠是死道具；[`HISTORY.md`](HISTORY.md) 里原作者 2023-06-03 的待办列着这三个特性，没有做完。
-- 建议：三种天气加进 `Env`（没有回合数，带特性的宝可梦下场时收走），上场时的分支、招式的威力和能不能打到里认它们，相性认乱流。这是大改规则，Ubers 分级的对局会大变，要声明差异、重录基线。
-- 验证：仓库根目录下运行下面四行，打出 `None 0`（第一回合之前场地上没有天气；换 `'Kyogre-Primal', 'Blue Orb', 'Primordial Sea'` 或 `'Rayquaza-Mega', 'Leftovers', 'Delta Stream'` 一样；2026-12-05 在 PR #65 的末梢 `30c3c65` 上，逐个回合读天气的探针把带来天气和场地的特性都试了一遍：Drizzle、Drought、Sand Stream、Snow Warning 和四种场地特性都照规则设了 5 回合、带延长道具 8 回合）：
-
-  ```python
-  import contextlib, io
-  from tests.test_smart_ai import FODDER, _sheet, _two_teams
-  with contextlib.redirect_stdout(io.StringIO()):
-      game = _two_teams(_sheet('Groudon-Primal', 'Red Orb', 'Desolate Land', '252 HP', 'Bold', ['Splash', 'Tackle', 'Growl', 'Tail Whip']), FODDER)
-  print(game.g.env.weather, game.g.env.weather_turn)
-  ```
-
-- 级别：P2（规则错误，Ubers 分级的大多数队伍带着；对局不崩）。
-- 来源：历史遗留（原作者的待办）。PR #57 的条目把"特性带来的天气和场地只有 5 回合，延长道具对特性也生效"记成了问题；#66 核对神奇宝贝百科（第六世代起就是这样，不是缺陷）之后更正了那一句，又把每个带来天气和场地的特性都试了一遍，才发现没有效果的是这三个。没有修。
-
 ### 175. Air Balloon 从不起作用：不接地，也不会被打爆
 
 - 症状：带着 Air Balloon 的宝可梦照常被地面系招式打中，入场时也没有“飘在气球上”这一句；打中以后气球还在。
@@ -888,31 +865,6 @@
 
   带着 Big Root 用 Recover 回了多少、不带时回了多少（Recover 回的是最大 HP 的一半）。
 - 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 186. 另外十二个特性没有任何处理
-
-- 症状：这些特性在引擎里一条规则也没有，带着和没有一样：Justified、Cursed Body、Early Bird、Queenly Majesty、Telepathy、Aura Break、Bad Dreams、Corrosion、Parental Bond、Surge Surfer、Symbiosis、Neutralizing Gas。
-- 位置：`engine/`、`main/`、`lib/` 里找不到这些名字（`ai/neural/ids.py` 里有的是编号表，不是规则）；Queenly Majesty、Telepathy 各只出现一次，在 `engine/queries.py` 的 `MOLD_BREAKER_SEES_THROUGH` 名单里。
-- 规则：各自的常规效果。
-- 影响：500 套预置队伍里带 Justified 的 37 套、Cursed Body 12 套、Early Bird 5 套、Queenly Majesty 和 Telepathy 各 3 套、Aura Break、Bad Dreams、Corrosion 各 2 套、Parental Bond、Surge Surfer、Symbiosis 各 1 套；Neutralizing Gas 没有。
-- 连带：同类已经记了的：第 51 条（Shadow Tag）、第 52 条（Sturdy）、第 126 条（Desolate Land、Primordial Sea、Delta Stream）。
-- 建议：阶段 5 迁特性的时候一个特性一个钩子函数加一条用例（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）。
-- 验证：2026-12-11 在 `2475423` 上读代码，并从仓库根目录运行：
-
-  ```bash
-  grep -rn -F -e Justified -e "Cursed Body" -e "Early Bird" -e "Queenly Majesty" -e Telepathy -e "Aura Break" -e "Bad Dreams" -e Corrosion -e "Parental Bond" -e "Surge Surfer" -e Symbiosis -e "Neutralizing Gas" engine main lib | cut -d: -f1,2
-  ```
-
-  打出：
-
-  ```
-  engine/queries.py:35
-  engine/queries.py:36
-  ```
-
-  （十二个名字里只有这两个在规则代码里出现，都在 `engine/queries.py` 的名单里。）
-- 级别：P2（规则错误，带 Justified 的 37 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 ### 195. 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠

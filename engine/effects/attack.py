@@ -28,7 +28,7 @@ def apply_charge_and_off_field(log, user, env, players, move):
             user.charge = sk_name
             if sk_name in CHARGE_SUN_MOVES:
                 emit(log, actor=user, event='solar', players=players)
-                if env.weather is 'sunnyday':
+                if env.weather in ('sunnyday', 'desolateland'):
                     user.charge = None
             if user.charge is not None:
                 return True

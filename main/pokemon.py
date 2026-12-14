@@ -251,7 +251,7 @@ class Pokemon:
         which answers without touching anything; keeping the answer is all that happens here.  ``raw``: an
         Unaware Pokemon is involved in the move, the four battle stats come without their boosts.
         ``moldbreak``: this is the target of the damaging move of a Mold Breaker user."""
-        self.ability = queries.ability_in_force(self, moldbreak)
+        self.ability = queries.ability_in_force(self, moldbreak, env)
         self.item = queries.item_in_force(self, env, target)
         self.Atk, self.Def, self.Satk, self.Sdef, self.Spe, self.Eva, self.Acc = queries.stat_values(
             self, env, self.ability, self.item, raw)

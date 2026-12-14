@@ -121,6 +121,7 @@ CLIP_OF = {
 # the weather and the terrain of the engine (``Env.weather``, ``Env.terrain``): what they open is played on
 # the field as a whole, and stays on it while they last (web/fx.js Stage.field)
 FIELD = {'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm', 'hail': 'common:hail',
+         'desolateland': 'common:sun', 'primordialsea': 'common:rain',
          'grassyterrain': 'common:grassyterrain', 'electricterrain': 'common:electricterrain',
          'mistyterrain': 'common:mistyterrain', 'psychicterrain': 'common:psychicterrain'}
 # the events that open a step by their own name; the weather and the terrain (``FIELD``) are told of nobody

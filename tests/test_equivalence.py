@@ -742,7 +742,7 @@ class DecidingAgain(unittest.TestCase):
         self.assertTrue(all(p.get('ai') is None for p in record['points'] if p['kind'] != 'turn'))
         self.assertEqual(sorted(turns[0]['ai']), ['options', 'probs', 'samples', 'sims', 'value'])
         self.assertEqual([turns[0]['ai']['samples'], turns[0]['ai']['sims'], len(turns[0]['ai']['probs'])], [2, 54, 3])
-        self.assertEqual(turns[0]['ai']['options'][0], [0.771, 'Earth Power'])
+        self.assertEqual(turns[0]['ai']['options'][0], [0.801, 'Earth Power'])
         self.assertEqual(SCENARIOS['smart'].get('mode'), 'ai')
         self.assertNotEqual(turns[0]['ai'], turns[1]['ai'])       # each decision has a report of its own
 
@@ -898,7 +898,7 @@ class EngineChanged(unittest.TestCase):
             played = quiet(E.play_env, job)
             final = played['final']
             self.assertEqual((final['outcome'], final['rounds'], final['at'], final['error_type'], final['error'],
-                              final['frames'][-1]), ('crash', 4, ['switch', 4], 'ValueError',
+                              final['frames'][-1]), ('crash', 4, ['turn', 4], 'ValueError',
                                                      'ValueError: a bug put here for the test', 'finish_turn'))
             record = {'points': played['points'], 'trace': played['trace'], 'final': final}
             self.assertIsNone(replay(record, job))        # the same crash at the same place

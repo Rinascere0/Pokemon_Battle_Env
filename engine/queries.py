@@ -36,6 +36,12 @@ MOLD_BREAKER_SEES_THROUGH = {
     'Overcoat', 'Sweet Veil', 'Dazzling', 'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble',
     'Mirror Armor', 'Punk Rock', 'Ice Scales', 'Ice Face', 'Pastel Veil'}
 
+# abilities that Neutralizing Gas cannot suppress (pending issue 186)
+CANT_SUPPRESS_ABILITIES = frozenset((
+    'Neutralizing Gas', 'Multitype', 'Stance Change', 'Schooling', 'Comatose',
+    'Shields Down', 'Disguise', 'RKS System', 'Battle Bond', 'Power Construct', 'Ice Face',
+))
+
 ABILITIES = hooks.ABILITY_HOOKS
 ITEMS = hooks.ITEM_HOOKS
 MOVES = hooks.MOVE_POINT_HOOKS
@@ -44,9 +50,12 @@ MOVES = hooks.MOVE_POINT_HOOKS
 # the stats of a Pokemon
 
 
-def ability_in_force(pkm, moldbreak=False):
-    """The ability the rules consult for ``pkm``: its current one, or none while the damaging move of a
-    Mold Breaker user is resolved (``moldbreak``) and the ability is one Mold Breaker sees through."""
+def ability_in_force(pkm, moldbreak=False, env=None):
+    """The ability the rules consult for ``pkm``: its current one, none under Neutralizing Gas (unless
+    unsuppressable), or none while the damaging move of a Mold Breaker user is resolved (``moldbreak``)
+    and the ability is one Mold Breaker sees through."""
+    if env is not None and env.neutralizing_gas > 0 and pkm.current_ability not in CANT_SUPPRESS_ABILITIES:
+        return None
     if moldbreak and pkm.current_ability in MOLD_BREAKER_SEES_THROUGH:
         return None
     return pkm.current_ability
@@ -120,7 +129,7 @@ def stat_values(pkm, env, ability, item, raw=False):
     values = [Atk, Def, Satk, Sdef, Spe, Eva, Acc]
     if ability:
         hooks.ask(ABILITIES, 'stats', ability, pkm, values)
-    hooks.ask_field('stats', env, ('weather',), ability, values)      # what the point gives, positionally: asked most
+    hooks.ask_field('stats', env, ('weather', 'terrain'), ability, values)
     if pkm.unburden:
         values[4] *= 2
 
@@ -152,7 +161,7 @@ def weight_of(pkm, ability):
 def stats(pkm, env, target=None, raw=False, moldbreak=False):
     """All ``calc_stat`` works out for ``pkm``, as values and without keeping them: the ability and the item
     in force, the seven stats and the weight."""
-    ability = ability_in_force(pkm, moldbreak)
+    ability = ability_in_force(pkm, moldbreak, env)
     item = item_in_force(pkm, env, target)
     Atk, Def, Satk, Sdef, Spe, Eva, Acc = stat_values(pkm, env, ability, item, raw)
     return Stats(ability, item, Atk, Def, Satk, Sdef, Spe, Eva, Acc, weight_of(pkm, ability))
@@ -284,7 +293,7 @@ def damage(user, target, move, env, last):
     item_of_target = target.item
     spends = []
 
-    type_buff = calc_type_buff(move, target)
+    type_buff = calc_type_buff(move, target, env)
 
     ct_rate, ct = crit_chance(user, target, move)
 
@@ -317,7 +326,9 @@ def damage(user, target, move, env, last):
             other_buff = buff
     if (user.ability and hooks.ask(ABILITIES, 'damage_aura', user.ability, sk_type)) or (
             target.ability and hooks.ask(ABILITIES, 'damage_aura', target.ability, sk_type)):
-        other_buff *= 1.3
+        reversed_aura = ((user.ability and hooks.ask(ABILITIES, 'reverse_aura', user.ability))
+                         or (target.ability and hooks.ask(ABILITIES, 'reverse_aura', target.ability)))
+        other_buff *= 0.75 if reversed_aura else 1.3
     if user.ability:
         buff = hooks.ask(ABILITIES, 'offensive_damage_late', user.ability, other_buff,
                          user, target, move, env, sk_type, flag, type_buff, power_of_move)
@@ -424,15 +435,23 @@ def turned_away(user, target, move, env, always_hit=False):
             if status == 'par' and 'Electric' in target.attr:
                 return TurnedAway('status')
             if status in ['psn', 'tox'] and ('Poison' in target.attr or 'Steel' in target.attr):
-                return TurnedAway('status')
+                if not (user is not target and user.ability
+                        and hooks.ask(ABILITIES, 'bypass_status_immunity', user.ability, status)):
+                    return TurnedAway('status')
         if hooks.ask(MOVES, 'turned_away_status', sk_name, sk_type, target):
             return TurnedAway('status')
+
+    weather_block = hooks.ask_field('turned_away', env, ('weather',), move_type=sk_type, category=sk_ctg)
+    if weather_block:
+        return TurnedAway('weather', does=weather_block[0])
 
     if target.ability:
         absorption = hooks.ask(ABILITIES, 'absorb_move', target.ability, sk_type)
         if absorption is not None:
             does, stat, tells_first = absorption
             return TurnedAway('ability', target.ability, tells_first, does, stat)
+        if hooks.ask(ABILITIES, 'turned_away', target.ability, user, target, sk_ctg):
+            return TurnedAway('ability', target.ability)
 
     if sk_type == 'Ground' and sk_ctg != 'Status':
         if imm_ground(target, env):
@@ -449,7 +468,10 @@ def turned_away(user, target, move, env, always_hit=False):
         for attr in target.attr:
             if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
                 continue
-            type_buff *= get_attr_fac(sk_type, attr)
+            fac = get_attr_fac(sk_type, attr)
+            if hooks.ask_field('type_effectiveness', env, ('weather',), def_type=attr, fac=fac):
+                fac = 1
+            type_buff *= fac
         if type_buff == 0:
             if not (user.ability and hooks.ask(ABILITIES, 'bypass_type_immunity', user.ability, sk_type, target)):
                 return TurnedAway('type')

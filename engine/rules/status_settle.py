@@ -159,9 +159,11 @@ SLEEP, FREEZE, PARALYSIS = 'slp', 'frz', 'par'
 
 
 @status('before_move', 'slp')
-def before_sleep_move(log, user, move, env, players, choose_move, toss):
+def before_sleep_move(log, user, move, env, players, choose_move, toss, sleep_step=1):
     if user.status is not SLEEP:
         return
+    if sleep_step > 1:
+        user.status_turn = max(0, user.status_turn - (sleep_step - 1))
     if user.status_turn > 0:
         emit(log, actor=user, event='+slp', players=players)
         user.status_turn -= 1
@@ -175,7 +177,7 @@ def before_sleep_move(log, user, move, env, players, choose_move, toss):
 
 
 @status('before_move', 'frz')
-def before_frozen_move(log, user, move, env, players, choose_move, toss):
+def before_frozen_move(log, user, move, env, players, choose_move, toss, sleep_step=1):
     if user.status is not FREEZE:
         return
     if move['name'] in ('Fusion Flare', 'Flare Blitz', 'Flame Wheel', 'Scald', 'Steam Eruption', 'Burn Up', 'Sacred Fire'):
@@ -189,7 +191,7 @@ def before_frozen_move(log, user, move, env, players, choose_move, toss):
 
 
 @status('before_move', 'par')
-def before_paralyzed_move(log, user, move, env, players, choose_move, toss):
+def before_paralyzed_move(log, user, move, env, players, choose_move, toss, sleep_step=1):
     if user.status is PARALYSIS and toss(0, 1) <= 0.25:
         emit(log, actor=user, event='+par', players=players)
         return False

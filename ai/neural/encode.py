@@ -612,6 +612,10 @@ class Encoder:
         env = state['env']
         weather, terrain = env['weather'], env['terrain']
         name = weather['name']
+        if name == 'desolateland':
+            name = 'sunnyday'
+        elif name == 'primordialsea':
+            name = 'RainDance'
         out += [1.0 if name == k else 0.0 for k in WEATHERS]
         remain = weather['remain'] or 0
         out.append(remain * 0.125 if 0 <= remain <= 8 else (1.0 if remain > 8 else 0.0))

@@ -143,6 +143,17 @@ class Utils:
         seats = [None, None]                   # the seats by pid, whatever order they came in: a Pokemon's seat is
         for player in players:                 # looked up there (engine/mon).  The pivots are gone through in the
             seats[player.pid] = player         # order given, as they always were
+        # Pass 0: abilities that suppress other abilities (Neutralizing Gas) activate first on switch-in
+        for pid, player in enumerate(players):
+            user = player.get_pivot()
+            target = players[1 - pid].get_pivot()
+            if user.activate and hooks.ask(hooks.ABILITY_HOOKS, 'suppress_abilities', user.ability):
+                handler = hooks.ABILITY_HOOKS['switch_in'].get(user.ability)
+                if handler is not None:
+                    handler(log=self.log, user=user, target=target, env=env, players=seats,
+                            transpose=transpose, set_ability=set_ability, calc_type_buff=calc_type_buff,
+                            boost=boost, use_item=use_item)
+                user.activate = False
         for pid, player in enumerate(players):
             user = player.get_pivot()
             target = players[1 - pid].get_pivot()
@@ -150,6 +161,8 @@ class Utils:
             env.outlet('switch_on', user.name, user.activate)
             # activate abilities
             if user.activate:
+                if env.neutralizing_gas > 0:
+                    user.ability = queries.ability_in_force(user, env=env)
                 env.outlet(user.ability, user.ability == 'trace')
                 # Trace and Imposter can change the ability before a later handler.
                 for name, handler in hooks.ABILITY_HOOKS['switch_in'].items():
@@ -209,7 +222,7 @@ class Utils:
         """
         # while the damaging move of a Mold Breaker user is resolved the target's ability is
         # switched off (calc_stat); it is back in force as soon as the move is over
-        back = AbilityBack(target)
+        back = AbilityBack(target, env)
         try:
             switch = self.resolve_move(user, target, move, env, players, last)
         except BaseException:
@@ -230,7 +243,7 @@ class Utils:
             return
         user.turn = False
 
-        user.ability = user.current_ability
+        user.ability = queries.ability_in_force(user, env=env)
         moldbreak = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_target_ability', user.ability))
         raw = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', user.ability))
 
@@ -257,8 +270,9 @@ class Utils:
 
         # Sleep Talk may replace the chosen move. No later check runs if this status stops it.
         if user.status:
+            sleep_step = hooks.ask(hooks.ABILITY_HOOKS, 'sleep_countdown', user.ability) or 1
             result = hooks.ask(hooks.STATUS_HOOKS, 'before_move', user.status, self.log, user, move, env, players,
-                               get_random_move, env.rng.uniform)
+                               get_random_move, env.rng.uniform, sleep_step=sleep_step)
             if result is False:
                 return self._clear_destiny_bond(user)
             if result is not None:
@@ -346,6 +360,11 @@ class Utils:
             if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players):
                 return self._clear_destiny_bond(user)
             if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
+                return self._clear_destiny_bond(user)
+
+        if (queries.priority(user, move) > 0 and target is not user
+                and move['target'] not in ('self', 'allySide', 'allyTeam', 'all')):
+            if hooks.ask(hooks.ABILITY_HOOKS, 'before_priority', target.ability, self.log, target, players):
                 return self._clear_destiny_bond(user)
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
@@ -444,7 +463,7 @@ class Utils:
             # Trace) and the player choosing it must meet the foe's real ability, not
             # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
             # the foe out over this move: UsersOwn.)
-            foe.ability = foe.current_ability
+            foe.ability = queries.ability_in_force(foe, env=env)
             return (BatonPass if baton else UsersOwn)(user.pid, after)
         return None
 
@@ -483,13 +502,25 @@ class Utils:
                       self.log, user, target, env, players, move)
 
             count = attack_effects.apply_hit_count(move, user, env.rng.choices)
+            second_hit = hooks.ask(hooks.ABILITY_HOOKS, 'extra_hit', user.ability, move)
+            if second_hit is not None:
+                count = 2
 
             total_damage = 0
             sheer_force_active = bool(
                 hooks.ask(hooks.ABILITY_HOOKS, 'remove_secondary_effects', user.ability)
                 and (move.get('secondary') or move.get('secondaries')))
-            for _ in range(count):
+            for hit_idx in range(count):
+                if hit_idx > 0 and second_hit is not None:
+                    # Recalculate stats between Parental Bond hits so hit-1 boosts/drops apply to hit 2
+                    moldbreak = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_target_ability', user.ability))
+                    raw = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', user.ability))
+                    user.calc_stat(env, target, raw=bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages',
+                                                                   target.ability)))
+                    target.calc_stat(env, user, raw=raw, moldbreak=moldbreak)
                 dmg = self.calc_dmg(user, target, move, env, players, last)
+                if hit_idx > 0 and second_hit is not None and queries.fixed_damage(user, target, move) is None:
+                    dmg = max(1, int(dmg * second_hit))
                 dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr=move['type'], user=user, category=ctg,
                              suppress_exit=sheer_force_active)
                 # if attack didn't effect target body, dmg=-1
@@ -509,16 +540,27 @@ class Utils:
                     hooks.ask(hooks.ABILITY_HOOKS, 'item_after_hit', user.ability,
                               self.log, user, target, env, players, lose_item)
 
-                if not target.alive:
+                    hooks.ask(hooks.ABILITY_HOOKS, 'after_hit_by_move', target.ability,
+                              self.log, user, target, env, players, move, env.rng.uniform, add_vstate)
+
+                if second_hit is not None and user.alive:
+                    attack_effects.apply_secondaries(
+                        self.log, user, target, env, players, move, dmg,
+                        add_status=add_status, add_vstate=add_vstate, boost=boost,
+                        choices=env.rng.choices, toss=env.rng.uniform, roll_int=env.rng.randint)
+
+                if not target.alive or (second_hit is not None and not user.alive):
                     break
 
-            attack_effects.apply_secondaries(
-                self.log, user, target, env, players, move, dmg,
-                add_status=add_status, add_vstate=add_vstate, boost=boost,
-                choices=env.rng.choices, toss=env.rng.uniform, roll_int=env.rng.randint)
+            if second_hit is None:
+                attack_effects.apply_secondaries(
+                    self.log, user, target, env, players, move, dmg,
+                    add_status=add_status, add_vstate=add_vstate, boost=boost,
+                    choices=env.rng.choices, toss=env.rng.uniform, roll_int=env.rng.randint)
 
-            attack_effects.apply_drain(self.log, user, target, env, players, move, dmg, heal=heal)
-            attack_effects.apply_recoil(self.log, user, env, players, move, dmg, damage=damage)
+            eff_dmg = total_damage if second_hit is not None else dmg
+            attack_effects.apply_drain(self.log, user, target, env, players, move, eff_dmg, heal=heal)
+            attack_effects.apply_recoil(self.log, user, env, players, move, eff_dmg, damage=damage)
 
             if user.item:
                 hooks.ask(hooks.ITEM_HOOKS, 'after_move_damage', user.item, self.log, user, env, players, damage)
@@ -617,6 +659,9 @@ class Utils:
         """A move that cannot reach its target (``engine/queries.py: turned_away`` names why): what the
         target's ability does about it is done here, and the ability is told of as it was told: before
         what it does, or after it (Dry Skin heals first)."""
+        if turned_away.why == 'weather' and turned_away.does:
+            emit(self.log, event=turned_away.does)
+            return NoLog
         if turned_away.ability is not None and turned_away.tells_first:
             emit(self.log, actor=target, event=turned_away.ability, type=logType.ability, players=players)
         if turned_away.does == 'heal':

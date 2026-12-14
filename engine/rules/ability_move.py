@@ -89,3 +89,10 @@ def protean(log, user, env, players, move, change_type, **given):
 def magic_bounce(log, target, players):
     emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
     return True
+
+
+@ability('before_priority', 'queenlymajesty')
+def queenly_majesty(log, target, players):
+    emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+    emit(log, event='fail')
+    return True

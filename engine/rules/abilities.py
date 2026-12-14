@@ -26,31 +26,31 @@ def shed_skin(log, pkm, env, players, cure_status, toss, **given):
 
 @ability('weather_at_end_of_turn', 'solarpower')
 def solar_power(log, pkm, env, players, damage, **given):
-    if env.weather == 'sunnyday' and pkm.alive:
+    if env.weather in ('sunnyday', 'desolateland') and pkm.alive:
         emit(log, actor=pkm, event='solarpower', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
 
 
 @ability('weather_at_end_of_turn', 'dryskin')
 def dry_skin(log, pkm, env, players, damage, heal, **given):
-    if env.weather == 'sunnyday' and pkm.alive:
+    if env.weather in ('sunnyday', 'desolateland') and pkm.alive:
         emit(log, actor=pkm, event='dryskin', players=players)
         damage(log, pkm, env, players, 0, 1 / 8)
-    elif env.weather == 'RainDance' and pkm.alive:
+    elif env.weather in ('RainDance', 'primordialsea') and pkm.alive:
         emit(log, actor=pkm, event='dryskin', players=players)
         heal(log, pkm, env, players, 0, 1 / 8)
 
 
 @ability('weather_at_end_of_turn', 'raindish')
 def rain_dish(log, pkm, env, players, heal, **given):
-    if env.weather == 'RainDance' and pkm.alive:
+    if env.weather in ('RainDance', 'primordialsea') and pkm.alive:
         emit(log, actor=pkm, event='Rain Dish', players=players)
         heal(log, pkm, env, players, 0, 1 / 16)
 
 
 @ability('weather_at_end_of_turn', 'hydration')
 def hydration(log, pkm, env, players, cure_status, **given):
-    if env.weather == 'RainDance' and pkm.alive and pkm.status:
+    if env.weather in ('RainDance', 'primordialsea') and pkm.alive and pkm.status:
         emit(log, actor=pkm, event='Hydration', type=logType.ability, players=players)
         cure_status(log, pkm, env, players)
 
@@ -89,18 +89,42 @@ def moody(log, pkm, env, players, boost, sample, **given):
 
 
 @ability('end_of_turn', 'harvest')
-def harvest(log, pkm, env, players, lose_item, draw):
+def harvest(log, pkm, env, players, lose_item, draw, **given):
     # issue 23 fixed: the used item's name is ``used_item`` (it tested a method and raised)
-    if pkm.used_item and 'Berry' in pkm.used_item and (env.weather == 'sunnyday' or draw(0, 1) == 0):
+    if pkm.used_item and 'Berry' in pkm.used_item and (env.weather in ('sunnyday', 'desolateland') or draw(0, 1) == 0):
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         lose_item(log, pkm, env, players, pkm.used_item)
         pkm.used_item = None
 
 
+@ability('end_of_turn', 'baddreams')
+def bad_dreams(log, pkm, env, players, target, damage, **given):
+    if target and target.alive and target.status == 'slp':
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        emit(log, actor=target, event='+baddreams', players=players)
+        damage(log, target, env, players, perc=1 / 8)
+
+
 @ability('before_switch_out', 'airlock')
 @ability('before_switch_out', 'cloudnine')
-def lift_weather_suppression(set_air_lock):
-    set_air_lock(-1)
+def lift_weather_suppression(log, pkm, env, players):
+    env.set_air_lock(-1)
+
+
+def _clear_primal_weather(weather):
+    def clear(log, pkm, env, players):
+        env.clear_primal_weather(weather, players, log, leaving=pkm)
+    return clear
+
+
+for _key, _weather in (('desolateland', 'desolateland'), ('primordialsea', 'primordialsea'),
+                       ('deltastream', 'deltastream')):
+    ability('before_switch_out', _key)(_clear_primal_weather(_weather))
+
+
+@ability('before_switch_out', 'neutralizinggas')
+def lift_neutralizing_gas(log, pkm, env, players):
+    env.set_neutralizing_gas(-1, players, log, leaving=pkm)
 
 
 @ability('switch_out', 'naturalcure')
@@ -194,6 +218,13 @@ def weak_armor(log, pkm, env, players, category, boost, **given):
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
         boost(log, pkm, env, players, 'def', -1)
         boost(log, pkm, env, players, 'spe', 2)
+
+
+@ability('after_damage', 'justified')
+def justified(log, pkm, env, players, user, attr, category, boost, **given):
+    if user and attr == 'Dark' and category in ('Physical', 'Special'):
+        emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)
+        boost(log, pkm, env, players, 'atk', 1)
 
 
 @ability('before_faint', 'sturdy')

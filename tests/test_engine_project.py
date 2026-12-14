@@ -274,8 +274,10 @@ class WhatTheLedgerReads(unittest.TestCase):
     """The tables the ledger and the projection count from are the engine's."""
 
     def test_the_names_the_engine_announces(self):
-        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')})
-        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail'})
+        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')}
+                         | {'desolateland', 'primordialsea', 'deltastream'})
+        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail',
+                                    'desolateland', 'primordialsea', 'deltastream'})
         self.assertEqual(TERRAINS, {move['terrain'] for move in Moves.values() if move.get('terrain')})
         self.assertEqual(TERRAINS, {'electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'})
         for side in Env().side_condition:

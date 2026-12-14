@@ -99,6 +99,15 @@ def magician(log, user, target, env, players, lose_item):
             lose_item(log, user, env, players, item)
 
 
+@ability('after_hit_by_move', 'cursedbody')
+def cursed_body(log, user, target, env, players, move, toss, add_vstate):
+    if (user.alive and user is not target and not user.vstatus['disable']
+            and 'is_z_move' not in move and move['name'] in user.moves
+            and toss(0, 1) < 0.3):
+        emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+        add_vstate(log, user, env, players, 'disable', user=target)
+
+
 @ability('remove_secondary_effects', 'sheerforce')
 @ability('block_critical_hit', 'shellarmor')
 @ability('block_critical_hit', 'battlearmor')
