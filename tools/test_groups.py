@@ -111,7 +111,7 @@ GROUPS = {
         'expected_skips': {},
     },
     'lib': {
-        'pip': 'none',
+        'pip': 'numpy',
         'qt': False,
         'node': False,
         'submodules': (),
@@ -185,7 +185,7 @@ GROUPS = {
         'pip': 'requirements',
         'qt': True,
         'node': False,
-        'submodules': ('resource/assets',),
+        'submodules': ('resource/assets', 'games/pokeshark'),
         'modules': (
             'tests.test_beats',
             'tests.test_game_pokeshark',

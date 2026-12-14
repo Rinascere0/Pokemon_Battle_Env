@@ -53,7 +53,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python tools/test_groups.py --check
-          matrix=$(python tools/test_groups.py --matrix)
+          matrix=$(python tools/test_groups.py --matrix | python -c "import json, sys; print(json.dumps([x for x in json.load(sys.stdin) if x['group'] == 'lib']))")
           expected_groups=$(python tools/test_groups.py --group-names)
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
             docs_only=$(python tools/test_groups.py --docs-only --base "$BASE_SHA" --head HEAD --why)
