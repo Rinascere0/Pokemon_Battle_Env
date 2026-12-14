@@ -100,14 +100,14 @@ def black_sludge(log, pkm, env, players, heal, damage):
 def toxic_orb(log, pkm, env, players, add_status):
     if not pkm.status:
         emit(log, actor=pkm, event='toxicorb', players=players)
-        add_status(log, pkm, env, players, 'tox')
+        add_status(log, pkm, env, players, 'tox', self_inflicted=True)
 
 
 @item('end_of_turn', 'flameorb')
 def flame_orb(log, pkm, env, players, add_status):
     if not pkm.status:
         emit(log, actor=pkm, event='flameorb', players=players)
-        add_status(log, pkm, env, players, 'brn')
+        add_status(log, pkm, env, players, 'brn', self_inflicted=True)
 
 
 @item('before_faint', 'focussash')

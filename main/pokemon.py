@@ -186,6 +186,10 @@ class Pokemon:
         self.just_switched = False
         # True while focusing at turn start for Focus Punch
         self.focus_punch = False
+        # Perish Song countdown (0 = inactive, 4 -> 3 -> 2 -> 1 -> 0 faint)
+        self.perish_count = 0
+        # Direct damage stored while using Bide
+        self.bide_damage = 0
         # True if pkm is about to switch (for pursuit)
         self.to_switch = False
         # True if damage took a Pokemon with Emergency Exit below half: it gives way where the engine is next

@@ -13,29 +13,12 @@
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
 | 3 | 极巨化形态的图鉴体重是 0（除零已由阶段 5 规则修复 R0 加护栏挡住，体重本身待 R7 补官方数值） | 规则错误 | 无（没有极巨化目标） |
-| 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
-| 7 | 睡着的宝可梦不能用 Snore | 规则错误 | 无 |
-| 9 | 锁定类招式被打断时不结束 | 规则错误 | 1 套（Outrage） |
-| 10 | Fly 蓄力回合能被打，攻击之后一直打不到 | 规则错误 | 4 套 |
-| 11 | 第二次日光束要三回合 | 规则错误 | 3 套 |
 | 12 | 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条） | 已撤销 | — |
-| 13 | Uproar 每回合都扣 PP | 规则错误 | 无 |
 | 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
-| 24 | Future Sight / Doom Desire 当回合就打中，两回合后不再结算（一用就崩的部分已修，见 #17） | 规则错误 | 无 |
-| 33 | Focus Punch 没有蓄力回合 | 规则错误 | 无 |
-| 36 | Struggle 打不到幽灵，也没有反伤 | 规则错误 | 没 PP 时 |
-| 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
-| 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
-| 42 | Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果 | 规则错误 | 2 套 |
-| 43 | 另外 22 个变化招式没有任何处理 | 规则错误 | 1 套 |
-| 44 | 威力为 0 的攻击招式只打 1 点伤害 | 规则错误 | 无 |
-| 45 | 暴击不无视能力等级和墙 | 规则错误 | 每一局 |
-| 46 | Sacred Sword 等招式不无视对方的强化 | 规则错误 | 11 套 |
 | 62 | 冰属性会被冻结，电属性会被麻痹 | 规则错误 | 冰系 / 电系 |
 | 63 | 冰冻时用能解冻的招式只提示不解冻 | 规则错误 | 18 套带这些招式 |
 | 64 | 精神场地挡下了负先制的招式 | 规则错误 | 无 |
-| 66 | 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败 | 规则错误 | 5 套 |
 | 67 | AI 对"对方刚上场"的判断和引擎不一致 | AI | — |
 | 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
@@ -48,7 +31,6 @@
 | 79 | `ai/arena.py` 带 `--game-seed` 时汇总行的队伍对数和场地不对 | 工程 | — |
 | 80 | 中止对局的采集汇总可能误报标签与动作轨迹不对齐 | 工程 | 已复现于多组队伍 |
 | 81 | Smart 教师采集的长进程池可能停滞 | 工程 | 多组队伍，根因未定位 |
-| 85 | Heal Block 没有效果 | 规则错误 | 1 套（UU） |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
 | 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
 | 90 | 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦 | 资源 | 71 套（OU 42，UU 29） |
@@ -81,7 +63,6 @@
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
-| 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
 | 141 | 桌面的对战窗口在第一个状态到来以前底部六个换人位是白块（没有人给它们样式）；网页上是深色的 | 工程 | — |
@@ -112,14 +93,9 @@
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
 | 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
 | 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
-| 178 | Mind Blown 的使用者总是倒下 | 规则错误 | 1 套 |
-| 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
-| 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
-| 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
-| 199 | Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果 | 规则错误 | 无（带 Plasma Fists 的 3 套：430、434、491 号，它只有伤害） |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
 | 202 | 仓库外 `158a40f/stage4/` 的 `ui-animate` / `pve-animate` 历史基线因 PR #125 新增 `beat.cues` 报差异（`tests/test_session.py` 已在 PR #133 修复） | 工程 | — |
 
@@ -174,132 +150,6 @@
   前一个是电气地形：Bronzong 被保护了（错）；后一个是薄雾地形：它睡着了（对）。
 - 级别：P3（规则错误，只在电气地形下对不接地的宝可梦用催眠招式时见到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 42. Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果
-
-- 症状：
-  - Tailwind：速度不变。
-  - Safeguard：之后照样被下异常。
-  - Mat Block：当回合对方的攻击照常命中，回合末就消失了。
-  - 鬼系的 Curse：使用者掉一半 HP，对方不掉血。
-  - Ingrain、Aqua Ring：不回血，Ingrain 也不困住自己。
-  - Perish Song：什么都不会发生。
-  - Mist：读代码确认没有效果。
-- 位置：`main/env.py` 只给这些状态记回合数；`engine/queries.py` 的 `stat_values`（`Pokemon.calc_stat` 问的）、`engine/mon.py` 的 `add_status` 和 `end_turn`、`Utils.check_useful` 里都不读它们。Mat Block 的时长是 1，当回合末就被 `Env.step` 减到 0。
-- 规则：Tailwind 4 回合内己方速度翻倍。Safeguard 5 回合内己方不被变化招式造成异常。Mat Block 在当回合挡下对方全队的攻击招式。Mist 5 回合内己方的能力等级不被对方降低。鬼系的 Curse 让对方每回合结束损失最大 HP 的 1/4。Ingrain 每回合回复 1/16，且不能主动换人；Aqua Ring 每回合回复 1/8。Perish Song 让场上所有宝可梦在 3 回合后倒下，隔音特性的不受影响。
-- 影响：预置队伍 2 套（Tailwind 1、Curse 1）。
-- 验证：逐个用，看速度、异常状态、HP 和日志。
-
-### 43. 另外 22 个变化招式没有任何处理
-
-- 症状：这些招式提示"使用了"，除此之外什么都不发生：After You、Quash、Instruct、Power Split、Guard Split、Psycho Shift、Entrainment、Bestow、Switcheroo、Venom Drench、Refresh、Acupressure、Camouflage、Copycat、Me First、Mimic、Mirror Move、Nature Power、Assist、Recycle、Reflect Type、Spite。
-- 位置：`main/utils.py` 的 `effect_move`，变化招式那一支只认数据里的几个字段和四十来个招式名，这 22 个都不在。
-- 规则：各自的常规效果。其中 Refresh 解除自己的中毒、灼伤、麻痹。
-- 影响：预置队伍 1 套带 Refresh。
-- 验证：逐个用，比对用之前和用之后双方全部宝可梦和场地的状态（HP、能力等级、异常、特性、道具、招式、场地、天气、在场位置），22 个都没有变化。
-
-### 85. Heal Block 没有效果
-
-- 症状：对方用了 Heal Block，被指定的一方身上记上了 `healblock`，但之后 Recover 这类回血照样有效。日志只有"使用了"一句。
-- 位置：`engine/mon.py` 的 `add_vstate` 把计数设上（每回合减 1，`lib/const.py` 的 `vstatus_turn` 里有它）；引擎里读它的只有两处，替身挡住它和 Mental Herb 解掉它。回血走的 `engine/mon.py` 的 `heal` 不看它。
-- 规则：被指定的宝可梦 5 回合内不能恢复 HP，也用不出替身。
-- 影响：预置队伍 1 套（458 号的 Klefki），UU 预置带进来的。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。458 号的 Klefki 用 Heal Block，对面的 Alomomola 接着每回合用 Recover：`healblock` 从 4 逐回合减到 0，HP 照样回满。
-
-### 191. Crafty Shield 什么变化招式也挡不住
-
-- 症状：用了 Crafty Shield，战报说全队被护住了，对方的 Thunder Wave 照常打中。
-- 位置：`main/utils.py:503`：只有 `target` 是 `common` 的招式才被挡，而数据表里没有一行招式的 `target` 是 `common`（只有合成的 Z 伤害行是）。
-- 规则：Crafty Shield 挡住那一回合对方全队打来的变化招式。
-- 影响：500 套预置队伍里没有带它的；自己组队会见。
-- 连带：没有。
-- 建议：改成按招式的类别挡（变化招式），和 Mat Block（第 42 条）那一类放在一起改。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Thunder Wave', 'Splash', 'Tackle', 'Bubble']),
-              _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Crafty Shield', 'Splash', 'Tackle', 'Bubble'])))
-  with _Pinned(): lines = _turn(g, 'Thunder Wave', 'Crafty Shield')   # a status move against a protected team
-  print(_pivot(g, 1).status, [line for line in lines if 'crafty' in line.lower() or 'Thunder' in line])
-  ```
-
-  ```
-  par ["BJK 's Magikarp used Crafty Shield!", "BJK 's team was protected by craftyshield!", "Satoshi 's Starmie used Thunder Wave!", "-craftyshield on BJK 's team ended."]
-  ```
-
-  战报说对方全队被护住了，Thunder Wave 照常打过去：Magikarp 麻痹了（`par`）。
-- 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 199. Fairy Lock、Ion Deluge、Lucky Chant、Wide Guard 没有效果
-
-- 症状：
-  - Fairy Lock（妖精锁）：用完的这一回合末就结束了，下一回合对方照样换人。
-  - Ion Deluge（等离子阵雨）：之后这一回合里用出的一般属性招式还是一般属性。Plasma Fists（等离子闪电拳）打中之后本该设下同一场阵雨，它只有伤害。
-  - Lucky Chant（幸运咒语）：之后对方打自己这一方，击中要害的几率不变。
-  - Wide Guard（广域防守）：之后对方的地震照样打中。
-  - 四个都照常公告、照常记回合，战报上看不出不对。
-- 位置：`main/env.py` 的 `set_pseudo_weather`（`fairylock`、`iondeluge` 记 1 回合）和 `Env.step`（场地条件的递减）只管记和公告；除了日志的文字（`main/log.py`）和界面，没有一处读这四个键（`engine/`、`main/`、`lib/` 里搜 `fairylock`、`iondeluge`、`luckychant`、`wideguard`）。招式的 `pseudoWeather` 只在变化招式那一支里读（`main/utils.py:924–926`，`effect_move` 的 `else` 之下），Plasma Fists 是攻击招式，走不到。
-- 规则：对照过 Pokémon Showdown 的数据（npm 包 `@pkmn/sim` 0.11.0 的 `data/moves.mjs`，读的是文字）。Fairy Lock：两回合内场上的宝可梦不能换下（`duration: 2`）。Ion Deluge：这一回合之后用出的一般属性招式变成电属性；Plasma Fists 的行也写着 `pseudoWeather: iondeluge`。Lucky Chant：5 回合内自己这一方不会被击中要害（`onCriticalHit: False`）。Wide Guard：这一回合挡下打多个目标的招式（`allAdjacent`、`allAdjacentFoes`，单打里的地震、冲浪也在内）。
-- 影响：预置队伍 500 套里没有带这四个招式的；带 Plasma Fists 的有 3 套（430、434、491 号），它的伤害照常。自己组队会用到。
-- 连带：第 42 条（同样只公告、没有人读的 Tailwind、Safeguard、Mat Block、Mist）；第 191 条（Crafty Shield 只挡住一种招式）；第 43 条。
-- 建议：规则修复，排在阶段 5 把场地状态改成登记的处理函数之后（`docs/plans/STAGE5_RULES.md` 的 5b）：Fairy Lock 归“能否换人”（`engine/legality.py` 的 `switch_limit`），Ion Deluge 归改属性那一段（`main/utils.py` 的 `resolve_move`），Lucky Chant 归 `crit_chance`，Wide Guard 归 `Utils.check_useful`。
-- 验证：2026-12-12 在 `2f53184` 上跑过（它的程序和 `master` 的 `52cf2af` 相同）。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭几局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。
-
-  每一行是一场：括号里是这一回合战报里说到掉血的几行。
-
-  ```python
-  import contextlib, io
-  from data.moves import Moves
-  from engine import queries
-  from lib.const import ActionType
-  from tests.battle_steps import round_of
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _move_action, _pivot, _team
-
-  KARP = _block('Magikarp', 'Expert Belt', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
-
-  def round(g, a, b):
-      handed = [{'type': ActionType.Switch, 'item': x[1]} if isinstance(x, tuple) else _move_action(player, x)
-                for player, x in zip(g.players, (a, b))]
-      with _Pinned(), contextlib.redirect_stdout(io.StringIO()):
-          n = len(g.log.log_text)
-          round_of(g, handed)
-      return [line.strip() for line in g.log.log_text[n:] if 'lost' in line or 'tected' in line or 'shielded' in line]
-
-  g = _battle(_team(_block('Clefable', 'Expert Belt', 'Unaware', ['Fairy Lock', 'Splash', 'Tackle', 'Bubble'])), _team(KARP))
-  print('Fairy Lock, then a switch ->', round(g, 'Fairy Lock', 'Splash'), '| fairylock after the round:', g.env.pseudo_weather['fairylock'])
-  print('   the next round the other side switches ->', round(g, 'Splash', ('switch', 1)), '| its pivot is Pokemon number', g.players[1].pivot)
-
-  g = _battle(_team(_block('Garchomp', 'Expert Belt', 'Rough Skin', ['Ion Deluge', 'Plasma Fists', 'Splash', 'Bubble'])), _team(KARP))
-  print('Ion Deluge, then Tackle (Normal) on a Ground Pokemon ->', round(g, 'Ion Deluge', 'Tackle'))
-  g = _battle(_team(_block('Garchomp', 'Expert Belt', 'Rough Skin', ['Ion Deluge', 'Plasma Fists', 'Splash', 'Bubble'])),
-              _team(_block('Clefable', 'Expert Belt', 'Unaware', ['Tackle', 'Splash', 'Flail', 'Bubble'])))
-  print('Plasma Fists, then Tackle (Normal) on a Ground Pokemon ->', round(g, 'Plasma Fists', 'Tackle'), '| iondeluge:', g.env.pseudo_weather['iondeluge'])
-
-  g = _battle(_team(_block('Clefable', 'Expert Belt', 'Unaware', ['Lucky Chant', 'Splash', 'Tackle', 'Bubble'])), _team(KARP))
-  before = queries.crit_chance(_pivot(g, 1), _pivot(g, 0), Moves['slash'])[0]
-  print('Lucky Chant ->', round(g, 'Lucky Chant', 'Splash'), '| the chance of a critical hit with Slash before %.3f, after %.3f'
-        % (before, queries.crit_chance(_pivot(g, 1), _pivot(g, 0), Moves['slash'])[0]))
-
-  g = _battle(_team(_block('Snorlax', 'Expert Belt', 'Thick Fat', ['Wide Guard', 'Splash', 'Tackle', 'Bubble'])),
-              _team(_block('Magikarp', 'Expert Belt', 'Swift Swim', ['Earthquake', 'Splash', 'Flail', 'Bubble'])))
-  print('Wide Guard, then Earthquake from the other side ->', round(g, 'Wide Guard', 'Earthquake'))
-  ```
-
-  打出的 6 行是（Garchomp 是地面属性：一般属性的 Tackle 打得动，电属性的打不动；第二行是 1：换上来了）：
-
-  ```
-  Fairy Lock, then a switch -> [] | fairylock after the round: 0
-     the next round the other side switches -> [] | its pivot is Pokemon number 1
-  Ion Deluge, then Tackle (Normal) on a Ground Pokemon -> ["(Satoshi 's Garchomp lost 2.4% of it's health!)", "(BJK 's Magikarp lost 12.3% of it's health!)"]
-  Plasma Fists, then Tackle (Normal) on a Ground Pokemon -> ["(BJK 's Clefable lost 35.5% of it's health!)", "(Satoshi 's Garchomp lost 6.7% of it's health!)", "(BJK 's Clefable lost 12.4% of it's health!)"] | iondeluge: 0
-  Lucky Chant -> ["Lucky Chant shielded Satoshi 's team from critical hits!"] | the chance of a critical hit with Slash before 0.125, after 0.125
-  Wide Guard, then Earthquake from the other side -> ["Wide Guard protected Satoshi 's team!", "(Satoshi 's Snorlax lost 5.7% of it's health!)"]
-  ```
-
-- 级别：P3（规则错误，预置队伍碰不到；对局不崩）。
-- 来源：历史遗留。2026-12-12 做架构重构阶段 5 的第二批（场地状态，`docs/plans/STAGE5_RULES.md` 第 5b 节）、给五张定义表写“哪些地方读它”时见到，回代码核对、对照 Pokémon Showdown 的数据并照上面“验证”里的片段跑过，不在那一批的范围里（结构批次不动规则），没有修。
 
 #### 伤害与数值
 
@@ -1004,16 +854,6 @@
 - 验证：读代码。`tests/test_information_boundary.py` 的十五项隐藏真值都写在对方和场地上；同一份对局里把 `my_team` 在场那一只的 `status_turn` 从 1 换成 3，这个座位的观察会跟着变。
 - 级别：P3。
 - 来源：信息契约的草案（2026-12-04，#57）第 9 节第 4 点建议这一版不动、记一条待修。收口那一批（阶段 3，2026-12-05）没有另外的指示，照建议取定，没有修。
-
-### 138. 九个变化招式没有任何效果：Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight
-
-- 症状：这些招式提示"使用了"，除此之外什么都不发生。招式数据给它们一个易变状态，变化招式的通用分支照写了上去（招式数据里的时长：Laser Focus 2 回合、Bide 3、Charge 2，其余 1），但引擎里没有任何一处读这些状态；回合末也不给它们倒数（不在 `lib.const.vstatus_turn` 的名单里），所以它们一直留到换下场。和第 43 条的 22 个是同一类，不在那 22 个里。
-- 位置：`engine/mon.py` 的 `add_vstate`（按招式数据的 `volatileStatus` 写）、`end_turn`（只给名单里的状态倒数）。按招式名，`main/utils.py`、`engine/`、`lib/` 里没有一处提到这九个。
-- 规则：各自的常规效果（Laser Focus：接下来的一回合自己的招式必定击中要害；Charge：下一回合电招的威力加倍、自己的特防 +1；……）。
-- 影响：502 个预置队伍文件里没有一个带着九个之中的一个；随机队伍从使用率统计里抽招式，会见。观察里这些状态都是标志 1，AI 和界面看不出异常。
-- 验证：读代码（2026-12-05）：逐个在 `main/utils.py`、`engine/`、`lib/` 里按名字搜，零处；`'laserfocus' in vstatus_turn` 是 False。没有在对局里逐个试过。
-- 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：收口那一批（阶段 3，2026-12-05）数哪些易变状态的时长数得出来时发现，原有行为，没有修。
 
 ### 139. Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知"
 

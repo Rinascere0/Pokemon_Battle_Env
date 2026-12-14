@@ -158,6 +158,7 @@ HOOK_POINTS = (
     ('before_volatile', 'settle', 'engine/mon.py add_vstate'),
     ('before_volatile_duration', 'settle', 'engine/mon.py add_vstate: protection before a duration is drawn'),
     ('after_volatile', 'settle', 'engine/mon.py add_vstate: item response after a volatile status is set'),
+    ('before_heal', 'settle', 'engine/mon.py heal: volatile prevents HP recovery (Heal Block)'),
     ('heal', 'settle', 'engine/mon.py heal'),
     ('boost', 'settle', 'engine/mon.py boost: change the attempted stat delta'),
     ('before_stat_drop', 'settle', 'engine/mon.py boost: protection against a negative stat change'),

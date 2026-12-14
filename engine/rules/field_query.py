@@ -85,6 +85,11 @@ def a_wonder_room_in_the_stats(env, ability, values, **given):
     values[DEF], values[SDEF] = values[SDEF], values[DEF]
 
 
+@field('stats', 'tailwind')
+def tailwind_in_the_stats(env, ability, values, **given):
+    values[SPE] *= 2
+
+
 # ---- the damage of a move (engine/queries.py damage): the factor of the field
 
 
@@ -226,4 +231,29 @@ def gravity_on_the_ground(env, **given):
 
 @field('item_in_force', 'magicroom')
 def a_magic_room_in_the_items(env, **given):
+    return True
+
+
+# ---- switching trap (engine/legality.py switch_limit: Fairy Lock)
+
+
+@field('may_switch_or_act', 'fairylock')
+def fairy_lock_in_the_traps(env, **given):
+    return True
+
+
+# ---- move type override (main/utils.py _execute_move: Ion Deluge)
+
+
+@field('move_type', 'iondeluge')
+def ion_deluge_move_type(env, sk_type, power, **given):
+    if sk_type == 'Normal':
+        return 'Electric', power
+
+
+# ---- critical hit suppression (engine/queries.py crit_chance: Lucky Chant)
+
+
+@field('block_critical_hit', 'luckychant')
+def lucky_chant_blocks_crit(env, **given):
     return True

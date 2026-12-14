@@ -34,14 +34,15 @@ WEATHER = (('sunnyday', 'Heat Rock'), ('RainDance', 'Damp Rock'), ('Sandstorm', 
 TERRAIN = ('electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain')
 PSEUDO = ('fairylock', 'gravity', 'iondeluge', 'magicroom', 'mudsport', 'trickroom', 'watersport', 'wonderroom')
 ROOMS = ('magicroom', 'trickroom', 'wonderroom')         # setting one again switches it off
-ONE_ROUND = ('fairylock', 'iondeluge')                  # pseudo-weathers that last one round
+ONE_ROUND = ('iondeluge',)                              # pseudo-weathers that last one round
+TWO_ROUNDS = ('fairylock',)                             # pseudo-weathers that last two rounds (pending issue 199)
 # every move that sets a side condition, by the key it is stored under, and what today's code makes of them
 SIDE = tuple(sorted((row['sideCondition'], row['name']) for row in Moves.values() if 'sideCondition' in row))
 WALLS = ('lightscreen', 'reflect', 'auroraveil')        # Light Clay makes these three last longer
 HAZARDS = ('stealthrock', 'toxicspikes', 'spikes', 'stickyweb')      # never counted down; what Rapid Spin clears
 WALL_GROUP = ('reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist')      # what Defog clears
 LAYERS = {'spikes': 3, 'toxicspikes': 2}                 # how many may be laid; one of every other
-UNREAD = ('fairylock', 'iondeluge', 'luckychant', 'matblock', 'mist', 'safeguard', 'tailwind', 'wideguard')   # read by no rule
+UNREAD = ()                                             # every field state is read by at least one rule (R6-b)
 VEILLESS = tuple(key for key, _ in SIDE if key != 'auroraveil')      # every side condition but Aurora Veil
 
 
@@ -216,7 +217,8 @@ class ThePseudoWeathers(_TheField):
         for pseudo in PSEUDO:
             self.setUp()
             self.env.set_pseudo_weather(pseudo, self.log)
-            self.assertEqual(self.env.pseudo_weather[pseudo], 1 if pseudo in ONE_ROUND else 5, pseudo)
+            want = 1 if pseudo in ONE_ROUND else 2 if pseudo in TWO_ROUNDS else 5
+            self.assertEqual(self.env.pseudo_weather[pseudo], want, pseudo)
 
     def test_setting_a_room_again_switches_it_off_and_setting_any_other_again_fails(self):
         for pseudo in PSEUDO:
@@ -235,7 +237,7 @@ class ThePseudoWeathers(_TheField):
     def test_each_is_counted_down_on_its_own_and_told_over_when_it_ends(self):
         for pseudo in PSEUDO:
             self.setUp()
-            other = 'gravity' if pseudo in ONE_ROUND else 'mudsport' if pseudo == 'gravity' else 'gravity'
+            other = 'gravity' if pseudo in ONE_ROUND + TWO_ROUNDS else 'mudsport' if pseudo == 'gravity' else 'gravity'
             self.env.set_pseudo_weather(pseudo, self.log)
             self.env.set_pseudo_weather(other, self.log)
             self.told()
@@ -244,7 +246,7 @@ class ThePseudoWeathers(_TheField):
                 self.env.step_pseudo_weather(self.log)
                 self.assertEqual((self.env.pseudo_weather[pseudo], self.told()), (left, []), (pseudo, left))
             self.env.step_pseudo_weather(self.log)
-            ending = [pseudo] if pseudo in ONE_ROUND else sorted((pseudo, other), key=PSEUDO.index)
+            ending = [pseudo] if pseudo in ONE_ROUND + TWO_ROUNDS else sorted((pseudo, other), key=PSEUDO.index)
             self.assertEqual(self.env.pseudo_weather[pseudo], 0, pseudo)
             self.assertEqual(self.told(), [(None, '-' + key, 0) for key in ending], pseudo)
             self.assertEqual(self.env.pseudo_weather[other], 5 - rounds, (pseudo, other))
@@ -255,10 +257,12 @@ class ThePseudoWeathers(_TheField):
         self.told()
         self.env.step_pseudo_weather(self.log)
         self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in ONE_ROUND])
+        self.env.step_pseudo_weather(self.log)
+        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in TWO_ROUNDS])
         self.assertEqual(self.told(), [])
-        for _ in range(4):
+        for _ in range(3):
             self.env.step_pseudo_weather(self.log)
-        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in PSEUDO if pseudo not in ONE_ROUND])
+        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in PSEUDO if pseudo not in ONE_ROUND + TWO_ROUNDS])
         self.assertEqual(self.env.pseudo_weather, {pseudo: 0 for pseudo in PSEUDO})
 
 
@@ -547,7 +551,8 @@ class TheDeclarationTables(unittest.TestCase):
             self.assertEqual((field.TERRAIN[terrain].turns, field.TERRAIN[terrain].longer),
                              (5, {'Terrain Extender': 8}), terrain)
         for pseudo in PSEUDO:
-            self.assertEqual(field.PSEUDO_WEATHER[pseudo].turns, 1 if pseudo in ONE_ROUND else 5, pseudo)
+            want = 1 if pseudo in ONE_ROUND else 2 if pseudo in TWO_ROUNDS else 5
+            self.assertEqual(field.PSEUDO_WEATHER[pseudo].turns, want, pseudo)
             self.assertEqual(field.PSEUDO_WEATHER[pseudo].again, 'off' if pseudo in ROOMS else 'fail', pseudo)
         for key, state in field.SIDE_CONDITIONS.items():
             self.assertEqual((state.layers, state.needs, state.counted,

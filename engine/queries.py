@@ -144,6 +144,7 @@ def stat_values(pkm, env, ability, item, raw=False):
     # Wonder Room is asked where its rule was written, after the status: one ask for it and the weather would
     # move its swap before the multipliers of the items
     hooks.ask_field('stats', env, ('pseudo',), ability, values)
+    hooks.ask_side('stats', env, pkm, ability, values)
 
     return int(values[0]), int(values[1]), int(values[2]), int(values[3]), int(values[4]), values[5], values[6]
 
@@ -240,17 +241,25 @@ def power(user, target, move, last):
     two of them weigh and how fast they are)."""
     base = move['basePower']
     adjusted = hooks.ask(MOVES, 'power', move['name'], user, target, base, last)
-    return base if adjusted is None else adjusted
+    base = base if adjusted is None else adjusted
+    if user.vstatus['charge']:
+        base = hooks.ask(hooks.VOLATILE_HOOKS, 'power', 'charge', user, move['type'], base)
+    return base
 
 
-def crit_chance(user, target, move):
+def crit_chance(user, target, move, env=None):
     """The chance that ``move`` hits home (``user``'s stages of a critical hit, the move, its item and its
-    ability; always with Merciless against a poisoned target) and the multiplier of a critical hit."""
+    ability; always with Merciless against a poisoned target; zero under Lucky Chant) and the multiplier of
+    a critical hit."""
+    if env is not None and bool(hooks.ask_side('block_critical_hit', env, target)):
+        return 0, 1
     ct_lv = 0
     if move['name'] in ct_move:
         ct_lv += 1
     if user.vstatus['focusenergy'] != 0:
         ct_lv += 2
+    if user.vstatus['laserfocus']:
+        ct_lv += hooks.ask(hooks.VOLATILE_HOOKS, 'critical_stage', 'laserfocus', user) or 0
     if user.item:
         ct_lv += hooks.ask(ITEMS, 'critical_stage', user.item) or 0
     if user.ability:
@@ -318,7 +327,7 @@ def damage(user, target, move, env, last):
 
     type_buff = calc_type_buff(move, target, env)
 
-    ct_rate, ct = crit_chance(user, target, move)
+    ct_rate, ct = crit_chance(user, target, move, env)
 
     Atk, Def = attack_defense(user, target, move)
     crit_atk, crit_def = attack_defense(user, target, move, crit=True)
@@ -446,6 +455,8 @@ def turned_away(user, target, move, env, always_hit=False):
     """Why ``move`` of ``user`` cannot reach ``target`` as things are: a ``TurnedAway``, or None when
     nothing turns it away (whether it then hits is ``accuracy``).  ``always_hit``: ``always_hits`` says so;
     then the target is reached even off the field.  The reasons come in the order the rules ask."""
+    if 'target' in move and move['target'] == 'all':
+        return None
     sk_type = move['type']
     sk_name = move['name']
     sk_ctg = move['category']

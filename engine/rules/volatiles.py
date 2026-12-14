@@ -123,24 +123,28 @@ def _table(*rows):
 # ---- the keys of Pokemon.vstatus, in the order of its dict ----
 # "announced only": no rule reads it.  The pending entry that names it is cited where there is one.
 VOLATILES = _table(
-    Volatile('aquaring', ('Aqua Ring',)),                                                  # announced only (pending 42)
+    Volatile('aquaring', ('Aqua Ring',),
+             read_by=(SETTLE + 'aqua_ring_at_end_of_turn', END_TURN)),
     Volatile('attract', ('Attract',), turns=UNTIL_SWITCH, taken_off_by_herb=True, needs='the genders differ',
              read_by=(SETTLE + 'apply_attract', SETTLE + 'attract_stops_move', 'engine/rules/ability_status.py:oblivious',
                       RESOLVE_MOVE, MON + 'cure_vstatus', MON + 'faint', MON + 'switch')),
     Volatile('banefulbunker', ('Baneful Bunker',), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'bunker_contact',)),
-    Volatile('bide', ('Bide',)),                                                          # announced only
+    Volatile('bide', ('Bide',), BY_ROUND, 3, counted=True,
+             read_by=('engine/rules/moves_settle.py:bide_gate', MON + 'damage', 'main/utils.py:Utils._abort_move')),
     Volatile('partiallytrapped', ('Bind', 'Clamp', 'Fire Spin', 'Infestation', 'Magma Storm', 'Sand Tomb',
                                   'Snap Trap', 'Thunder Cage', 'Whirlpool', 'Wrap'), BY_ROUND, ('random', 4, 5),
              counted=True, end_told='-partiallytrapped', untraps=True,
              read_by=(SETTLE + 'apply_binding', END_TURN, SETTLE + 'binding_at_end_of_turn', STATUS_QUERY + 'is_trapped')),
-    Volatile('charge', ('Charge',)),                                                      # announced only: the two-turn moves keep their own
+    Volatile('charge', ('Charge',), BY_ROUND, 2, counted=True,
+             read_by=(STATUS_QUERY + 'charge_power', QUERIES + 'power')),
     Volatile('confusion', ('Confuse Ray', 'Flatter', 'Supersonic', 'Swagger', 'Sweet Kiss', 'Teeter Dance'),
              ITS_OWN, ('random', 2, 5), counted=False, end_told='-confusion', kept_off_by_substitute=True,
              read_by=(SETTLE + 'apply_confusion', 'engine/rules/ability_status.py:own_tempo',
-                      'engine/rules/ability_query.py:tangled_feet', RESOLVE_MOVE, SETTLE + 'confusion_stops_move')),
+                      'engine/rules/ability_query.py:tangled_feet', RESOLVE_MOVE, SETTLE + 'confusion_stops_move',
+                      MON + 'add_vstate')),
     Volatile('curse', ('Curse',), turns=UNTIL_SWITCH,
-             read_by=('engine/rules/moves_status.py:curse',)),                             # Ghost residual damage: pending 42
+             read_by=('engine/rules/moves_status.py:curse', SETTLE + 'curse_at_end_of_turn', END_TURN)),
     Volatile('defensecurl', ('Defense Curl',)),                                           # announced only
     Volatile('destinybond', ('Destiny Bond',),
              read_by=(MON + 'damage', 'main/utils.py:Utils._clear_destiny_bond',
@@ -151,7 +155,8 @@ VOLATILES = _table(
     Volatile('disable', ('Disable',), BY_ROUND, 5, counted=True, taken_off_by_herb=True,
              read_by=(SETTLE + 'apply_disable', STATUS_QUERY + 'disable_limits_move',
                       'engine/rules/ability_hit.py:cursed_body')),
-    Volatile('electrify', ('Electrify',)),                                                # announced only; its row says one round
+    Volatile('electrify', ('Electrify',), BY_ROUND, 1, counted=True,
+             read_by=(STATUS_QUERY + 'electrify_move_type', 'main/utils.py:Utils._execute_move')),
     Volatile('embargo', ('Embargo',), BY_ROUND, counted=True, kept_off_by_substitute=True,
              read_by=(QUERIES + 'item_in_force',)),
     Volatile('encore', ('Encore',), BY_ROUND, 3, counted=True, end_told='-encore', taken_off_by_herb=True,
@@ -165,17 +170,23 @@ VOLATILES = _table(
     Volatile('foresight', ('Foresight', 'Odor Sleuth'), turns=UNTIL_SWITCH),              # announced only
     Volatile('gastroacid', ('Gastro Acid',)),                                             # announced only
     Volatile('grudge', ('Grudge',)),                                                      # announced only
-    Volatile('healblock', ('Heal Block',), BY_ROUND, counted=True, kept_off_by_substitute=True,
-             taken_off_by_herb=True),                                                     # no rule reads it (pending 85)
-    Volatile('helpinghand', ('Helping Hand',)),                                           # announced only; its row says one round
+    Volatile('healblock', ('Heal Block',), BY_ROUND, 5, counted=True, kept_off_by_substitute=True,
+             taken_off_by_herb=True,
+             read_by=(STATUS_QUERY + 'heal_block_limits_move', SETTLE + 'heal_block_stops_move',
+                      SETTLE + 'heal_block_prevents_heal', RESOLVE_MOVE, MON + 'heal')),
+    Volatile('helpinghand', ('Helping Hand',), BY_ROUND, 1, counted=True),                # doubles-only (fails in Singles)
     Volatile('imprison', ('Imprison',)),                                                  # announced only
-    Volatile('ingrain', ('Ingrain',)),                                                    # announced only (pending 42)
+    Volatile('ingrain', ('Ingrain',),
+             read_by=(SETTLE + 'ingrain_at_end_of_turn', SETTLE + 'ingrain_blocks_phaze',
+                      STATUS_QUERY + 'ingrain_traps', 'lib/functions.py:imm_ground', END_TURN,
+                      MON + 'can_force_switch')),
     Volatile('kingsshield', ("King's Shield",), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'shield_contact',)),
-    Volatile('laserfocus', ('Laser Focus',)),                                             # announced only; its row says two rounds
+    Volatile('laserfocus', ('Laser Focus',), BY_ROUND, 2, counted=True,
+             read_by=(STATUS_QUERY + 'laser_focus_crit', QUERIES + 'crit_chance')),
     Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(END_TURN,)),
     Volatile('lockedmove', ()),                                                           # announced only: the lock keeps its own
-    Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=(RESOLVE_MOVE,)),
+    Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=('main/utils.py:Utils._execute_move',)),
     Volatile('lockon', (), BY_ROUND, 2, counted=True, kept_off_by_substitute=True,
              read_by=(QUERIES + 'always_hits', 'engine/rules/moves_status.py:lock_on', MON + 'switch')),
     Volatile('rage', (), turns=UNTIL_SWITCH, read_by=(MON + 'add_vstate', MON + 'damage')),   # handled before anything else
@@ -191,19 +202,21 @@ VOLATILES = _table(
     Volatile('noretreat', ('No Retreat',)),                                               # announced only
     Volatile('obstruct', ('Obstruct',)),                                                  # announced only; its row says one round
     Volatile('octolock', ('Octolock',)),                                                  # announced only
-    Volatile('powder', ('Powder',)),                                                      # announced only; its row says one round
+    Volatile('powder', ('Powder',), BY_ROUND, 1, counted=True,
+             read_by=(SETTLE + 'powder_blocks_fire', 'main/utils.py:Utils._execute_move')),
     Volatile('powertrick', ('Power Trick',)),                                             # announced only
-    Volatile('ragepowder', ('Rage Powder',)),                                             # announced only; its row says one round
+    Volatile('ragepowder', ('Rage Powder',), BY_ROUND, 1, counted=True),                  # doubles-only redirection
     Volatile('smackdown', ('Smack Down', 'Thousand Arrows'), turns=UNTIL_SWITCH,
              read_by=('lib/functions.py:imm_ground',)),
-    Volatile('snatch', ('Snatch',)),                                                      # announced only; its row says one round
+    Volatile('snatch', ('Snatch',), BY_ROUND, 1, counted=True,
+             read_by=(SETTLE + 'snatch_steals_move', 'main/utils.py:Utils._execute_move')),
     Volatile('spikyshield', ('Spiky Shield',), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'spikes_contact',)),
-    Volatile('spotlight', ('Spotlight',)),                                                # announced only; its row says one round
+    Volatile('spotlight', ('Spotlight',), BY_ROUND, 1, counted=True),                     # doubles-only redirection
     Volatile('stockpile', ('Stockpile',)),                                                # announced only
     Volatile('substitute', ('Substitute',), ITS_OWN, 'pool',
              read_by=(SETTLE + 'substitute_blocks_status', SETTLE + 'substitute_blocks_volatile', MON + 'boost', MON + 'damage',
-                      'engine/rules/moves_query.py:knock_off_power')),
+                      'engine/rules/moves_query.py:knock_off_power', 'engine/rules/moves_status.py:entrainment')),
     Volatile('tarshot', ('Tar Shot',)),                                                   # announced only
     Volatile('taunt', ('Taunt',), BY_ROUND, 3, counted=True, end_told='-taunt', taken_off_by_herb=True,
              read_by=(SETTLE + 'apply_taunt', 'engine/rules/ability_status.py:oblivious', STATUS_QUERY + 'taunt_limits_move', RESOLVE_MOVE)),
@@ -216,7 +229,7 @@ VOLATILES = _table(
                       'main/pokemon.py:Pokemon.set_lock',
                       'engine/rules/moves_settle.py:uproar_after_attack')),             # handled before anything else
     Volatile('yawn', ('Yawn',), BY_ROUND, 2, counted=True,
-             read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN)),
+             read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN, MON + 'add_vstate')),
     Volatile('roost', (), BY_ROUND, counted=True,
              read_by=('lib/functions.py:calc_type_buff', 'lib/functions.py:imm_ground')),
     Volatile('mustrecharge', (), read_by=(STATUS_QUERY + 'must_recharge', SETTLE + 'recharge_stops_move', RESOLVE_MOVE)),
@@ -226,7 +239,8 @@ VOLATILES = _table(
 # (a test holds the two equal)
 COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat',
            'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield', 'kingsshield', 'banefulbunker',
-           'endure', 'magnetrise', 'telekinesis', 'yawn')
+           'endure', 'magnetrise', 'telekinesis', 'yawn',
+           'laserfocus', 'bide', 'charge', 'electrify', 'helpinghand', 'powder', 'ragepowder', 'snatch', 'spotlight')
 # what ``finish_turn`` ends once the limits of the next turn are decided
 ENDED_AT_FINISH = ('roost',)
 # volatile statuses transferred by Baton Pass (Gen 7 copyvolatile)

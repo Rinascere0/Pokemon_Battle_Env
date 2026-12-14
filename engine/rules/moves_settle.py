@@ -107,8 +107,43 @@ def transform_gate(log, user, target, env, players, last, transpose, use_item):
 
 @move('before_move_gate', 'fakeout')
 @move('before_move_gate', 'firstimpression')
+@move('before_move_gate', 'matblock')
 def first_turn_only_gate(log, user, target, env, players, last, transpose, use_item):
     if not user.switch_on:
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'electrify')
+def electrify_gate(log, user, target, env, players, last, transpose, use_item):
+    if last:
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'helpinghand')
+def helping_hand_gate(log, user, target, env, players, last, transpose, use_item):
+    # Doubles-only move (target: adjacentAlly): always fails in Singles
+    emit(log, event='fail')
+    return True
+
+
+@move('before_move_gate', 'bide')
+def bide_gate(log, user, target, env, players, last, transpose, use_item):
+    if user.vstatus['bide'] == 0:
+        user.vstatus['bide'] = 3
+        user.bide_damage = 0
+        user.set_lock('Bide')
+        emit(log, actor=user, event='bide', players=players)
+        return 'hold'
+    if user.vstatus['bide'] > 1:
+        emit(log, actor=user, event='+bide', players=players)
+        return 'hold'
+    user.vstatus['bide'] = 0
+    user.set_lock()
+    if user.bide_damage <= 0:
         emit(log, event='fail')
         return True
     return False
@@ -155,6 +190,11 @@ def mind_blown_recoil(log, user, env, players, damage):
 def crash_on_miss(log, user, env, players, damage):
     emit(log, actor=user, event='drop', players=players)
     damage(log, user, env, players, 0, 1 / 2)
+
+
+@move('on_miss', 'bide')
+def bide_clear_on_miss(log, user, env, players, damage):
+    user.bide_damage = 0
 
 
 # ---- break_protect (Utils.check_useful, inside protect check)
@@ -300,6 +340,16 @@ def clangorous_soulblaze_boost(log, user, target, env, players, move, *, add_vst
     if user.alive and boost is not None:
         for stat in ('atk', 'def', 'spa', 'spd', 'spe'):
             boost(log, user, env, players, stat, 1)
+
+
+@move('after_attack', 'plasmafists')
+def plasma_fists_ion_deluge(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
+    env.set_pseudo_weather('iondeluge', log)
+
+
+@move('after_attack', 'bide')
+def bide_clear_after_attack(log, user, target, env, players, move, *, add_vstate, cure_status, change_type, lose_item, toss, boost=None):
+    user.bide_damage = 0
 
 
 # ---- after_attack_item (Utils.effect_move, after Shell Bell)

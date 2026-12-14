@@ -80,7 +80,7 @@ class Seen:
     __slots__ = ('name', 'attr', 'lv', 'gender', 'ability', 'current_ability', 'item', 'base_item', 'HP', 'maxHP',
                  'status', 'status_turn', 'vstatus', 'stat_lv', 'stats', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva',
                  'Acc', 'weight', 'base_weight', 'can_evo', 'poison', 'toxic', 'unburden', 'round_dmg', 'flash_fire',
-                 'lock_round', 'multi_count', 'metronome', 'off_field', 'to_switch', 'used_move', 'pid')
+                 'lock_round', 'multi_count', 'metronome', 'off_field', 'to_switch', 'used_move', 'pid', 'bide_damage')
 
     def __repr__(self):
         return '<Seen %s>' % self.name
@@ -112,6 +112,7 @@ def _seen(info):
     seen.off_field = None
     seen.to_switch = False
     seen.used_move = None
+    seen.bide_damage = 0
     seen.stats = None
     seen.HP = seen.maxHP = 0
     seen.Atk = seen.Def = seen.Satk = seen.Sdef = seen.Spe = seen.Eva = seen.Acc = 0

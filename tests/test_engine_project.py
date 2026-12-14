@@ -290,7 +290,7 @@ class WhatTheLedgerReads(unittest.TestCase):
         for status in LEFT:
             self.assertIn(status, vstatus_turn)                # the engine counts it down every round ...
         for status in ('laserfocus', 'bide', 'charge'):
-            self.assertNotIn(status, vstatus_turn)             # ... and never these, whatever their move says
+            self.assertNotIn(status, LEFT)                     # ... short move-internal volatiles stay flags under MAPPING=1
         self.assertNotIn('confusion', LEFT)                    # drawn at random
 
     def test_a_mega_form_names_its_stone(self):

@@ -551,6 +551,12 @@ SITUATIONS += (
     _sit('Struggle vs Ghost', foe={'attr': ['Ghost']}, moves='r6a'),
     _sit('Crits with negative Atk and positive Def behind Reflect',
          user={'stages': {'atk': -2}}, foe={'stages': {'def': 2}}, field={'side': ('reflect',)}, moves='r6a'),
+    # R6-b query branches (#42 Tailwind, #138 Charge / Laser Focus / Bide, #199 Lucky Chant, target=='all')
+    _sit('Tailwind on user side', field={'side': ('tailwind',)}),
+    _sit('Charge boosting Electric move', user={'vstatus': {'charge': 1}}, types=('Electric',)),
+    _sit('Laser Focus guaranteed crit', user={'vstatus': {'laserfocus': 1}}, moves='r6b'),
+    _sit('Lucky Chant blocking crits', field={'side': ('luckychant',)}, moves='r6b'),
+    _sit('Perish Song and Bide', user={'bide_damage': 50}, moves='r6b'),
 )
 RECOILING = dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
 MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for name in NAMED),
@@ -558,6 +564,7 @@ MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for n
             'r6a': tuple(Moves[_key(name)] for name in ('Struggle', 'Sacred Sword', 'Super Fang', 'Flail',
                                                          'Wring Out', 'Punishment', 'Frustration', 'Beat Up',
                                                          'Tackle', 'Foul Play')),
+            'r6b': tuple(Moves[_key(name)] for name in ('Perish Song', 'Bide', 'Slash', 'Thunderbolt', 'Tackle')),
             'protect': tuple(Moves[_key(name)] for name in ('Protect', 'Tackle', 'Feint', 'Close Combat', 'Surf'))
             + Z_MOVES, 'type': ()}
 ASKED_BY_THE_RULES = ('ability_in_force', 'item_in_force', 'stat_values', 'weight_of', 'fixed_damage', 'power',
@@ -1224,6 +1231,9 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
     if env.pseudo_weather['wonderroom']:
         pkm.Def, pkm.Sdef = pkm.Sdef, pkm.Def
 
+    if env.get_sidecond(pkm)['tailwind']:
+        pkm.Spe *= 2
+
     pkm.weight = pkm.base_weight
     if pkm.ability == 'Heavy Metal':
         pkm.weight *= 2
@@ -1327,6 +1337,8 @@ def _was_check_useful(utils, env, players, user, target, move, last):
     if 'No Guard' in [user.ability, target.ability] or target.vstatus['lockon']:
         always_hit = True
 
+    if move['target'] == 'all':
+        return Hit
     if target.off_field and not always_hit:
         if target.off_field == 'Dig':
             if sk_name != 'Earthquake':
@@ -1517,6 +1529,9 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if sk_name == 'Guardian of Alola':
         return max(target.HP * 3 // 4, 1)
 
+    if sk_name == 'Bide':
+        return user.bide_damage * 2
+
     if 'ohko' in move:
         return target.HP
 
@@ -1607,6 +1622,9 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if sk_name == 'Gyro Ball':
         power = min(150, int(25 * target.Spe / user.Spe))
 
+    if user.vstatus['charge'] and sk_type == 'Electric':
+        power *= 2
+
     # type_buff
     type_buff = calc_type_buff(move, target, env)
 
@@ -1616,23 +1634,28 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         emit(utils.log, event='neffect')
 
     # ct
-    ct_lv = 0
-    if sk_name in ct_move:
-        ct_lv += 1
-    if user.vstatus['focusenergy'] != 0:
-        ct_lv += 2
-    if user.item in ['Scope Lens', 'Razor Claw']:
-        ct_lv += 1
-    if user.ability == 'Super Luck':
-        ct_lv += 1
-    ct_lv += user.stat_lv['ct']
-    ct_rate = get_ct(ct_lv)
-    if user.ability == 'Merciless' and target.status in ['psn', 'tox']:
-        ct_rate = 1
-    if user.ability == 'Sniper':
-        ct = 9 / 4
+    if env.get_sidecond(target)['luckychant']:
+        ct_rate, ct = 0, 1
     else:
-        ct = 1.5
+        ct_lv = 0
+        if sk_name in ct_move:
+            ct_lv += 1
+        if user.vstatus['focusenergy'] != 0:
+            ct_lv += 2
+        if user.vstatus['laserfocus']:
+            ct_lv += 3
+        if user.item in ['Scope Lens', 'Razor Claw']:
+            ct_lv += 1
+        if user.ability == 'Super Luck':
+            ct_lv += 1
+        ct_lv += user.stat_lv['ct']
+        ct_rate = get_ct(ct_lv)
+        if user.ability == 'Merciless' and target.status in ['psn', 'tox']:
+            ct_rate = 1
+        if user.ability == 'Sniper':
+            ct = 9 / 4
+        else:
+            ct = 1.5
     ct_buff = env.rng.choices([ct, 1], [ct_rate, 1 - ct_rate])[0]
     if target.ability in ['Shell Armor', 'Battle Armor']:
         ct_buff = 1

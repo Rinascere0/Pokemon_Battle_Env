@@ -40,6 +40,11 @@ def guardian_of_alola_damage(user, target):
     return max(target.HP * 3 // 4, 1)
 
 
+@move('fixed_damage', 'bide')
+def bide_damage(user, target):
+    return user.bide_damage * 2
+
+
 # ---- power (engine/queries.py power)
 
 @move('power', 'knockoff')
@@ -253,6 +258,7 @@ def struggle_type_buff(type_buff, target, get_attr_fac):
     return 1
 
 
+@move('bypass_type_immunity', 'bide')
 @move('bypass_type_immunity', 'struggle')
 def struggle_bypass_immunity():
     return True
@@ -263,3 +269,8 @@ def struggle_bypass_immunity():
 @move('targets_self', 'curse')
 def curse_targets_self(user):
     return 'Ghost' not in user.attr
+
+
+@move('targets_self', 'bide')
+def bide_targets_self(user):
+    return False

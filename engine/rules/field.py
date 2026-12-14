@@ -196,11 +196,13 @@ TERRAIN = _table(
 )
 
 PSEUDO_WEATHER = _table(
-    FieldState('fairylock', 'Fairy Lock', turns=1, counted=PSEUDO_STEP),                # read by no rule
+    FieldState('fairylock', 'Fairy Lock', turns=2, counted=PSEUDO_STEP,
+               read_by=('engine/rules/field_query.py:fairy_lock_in_the_traps',)),
     FieldState('gravity', 'Gravity', turns=5, counted=PSEUDO_STEP, read_by=(
         'engine/rules/field_query.py:gravity_on_the_ground',
         'engine/rules/item_settle.py:air_balloon_switch_in')),
-    FieldState('iondeluge', 'Ion Deluge', turns=1, counted=PSEUDO_STEP),                # read by no rule
+    FieldState('iondeluge', 'Ion Deluge', turns=1, counted=PSEUDO_STEP,
+               read_by=('engine/rules/field_query.py:ion_deluge_move_type',)),
     FieldState('magicroom', 'Magic Room', turns=5, again='off', counted=PSEUDO_STEP,
                read_by=('engine/rules/field_query.py:a_magic_room_in_the_items',)),
     FieldState('mudsport', 'Mud Sport', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:mud_sport_in_the_damage',)),
@@ -217,19 +219,19 @@ SIDE_CONDITIONS = _table(
     FieldState('craftyshield', 'Crafty Shield', counted=STEP, read_by=('engine/rules/field_settle.py:crafty_shield_before_move',)),
     FieldState('lightscreen', 'Light Screen', longer={'Light Clay': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_light_screen_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
-    FieldState('luckychant', 'Lucky Chant', counted=STEP),                              # read by no rule
-    FieldState('matblock', 'Mat Block', counted=STEP),                                  # read by no rule (pending issue 42)
-    FieldState('mist', 'Mist', counted=STEP),                                           # read by no rule (pending issue 42)
+    FieldState('luckychant', 'Lucky Chant', counted=STEP, read_by=('engine/rules/field_query.py:lucky_chant_blocks_crit',)),
+    FieldState('matblock', 'Mat Block', counted=STEP, read_by=('engine/rules/field_settle.py:mat_block_before_move',)),
+    FieldState('mist', 'Mist', counted=STEP, read_by=('engine/rules/field_settle.py:mist_before_stat_drop',)),
     FieldState('quickguard', 'Quick Guard', counted=STEP, read_by=('engine/rules/field_settle.py:quick_guard_before_priority',)),
     FieldState('reflect', 'Reflect', longer={'Light Clay': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_reflect_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
-    FieldState('safeguard', 'Safeguard', counted=STEP),                                 # read by no rule (pending issue 42)
+    FieldState('safeguard', 'Safeguard', counted=STEP, read_by=('engine/rules/field_settle.py:safeguard_before_status',)),
     FieldState('spikes', 'Spikes', layers=3, read_by=('engine/rules/field_settle.py:spikes_on_entry',)),
     FieldState('stealthrock', 'Stealth Rock', read_by=('engine/rules/field_settle.py:stealth_rock_on_entry',)),
     FieldState('stickyweb', 'Sticky Web', read_by=('engine/rules/field_settle.py:sticky_web_on_entry',)),
-    FieldState('tailwind', 'Tailwind', counted=STEP),                                   # read by no rule (pending issue 42)
+    FieldState('tailwind', 'Tailwind', counted=STEP, read_by=('engine/rules/field_query.py:tailwind_in_the_stats',)),
     FieldState('toxicspikes', 'Toxic Spikes', layers=2, read_by=('engine/rules/field_settle.py:toxic_spikes_on_entry',)),
-    FieldState('wideguard', 'Wide Guard', counted=STEP),                                 # read by no rule
+    FieldState('wideguard', 'Wide Guard', counted=STEP, read_by=('engine/rules/field_settle.py:wide_guard_before_move',)),
 )
 
 # what a side is cleared of, in the order it is told (``Env.clear_field``): of its hazards by Rapid Spin and Defog,

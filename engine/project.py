@@ -59,13 +59,16 @@ TERRAINS = frozenset(move['terrain'] for move in Moves.values() if move.get('ter
 # the engine fixes: announced when it is set, so what is left of it is public.
 SCREENS = ('reflect', 'lightscreen', 'auroraveil')
 
-# The volatile statuses the engine counts down every round (``lib.const.vstatus_turn``, in ``end_turn``) from the
-# duration the move that sets them fixes (the move table's ``condition.duration``): status -> how many rounds.
-# Every other status is told as a flag: its count is drawn at random, or the engine never counts it down.
+# The volatile statuses whose remaining turns the information contract projects to the other side
+# (docs/INFORMATION_CONTRACT.md, ai/neural/encode.py MAPPING=1, ui/format.py _VSTATUS_TOLD):
+# counted down every round in ``end_turn`` from a fixed duration.  Short move-internal volatiles
+# (``bide``, ``charge``, ``laserfocus``) are counted down by the engine (pending issue 138) but
+# kept as flags in the projection so the information contract and neural MAPPING=1 stay intact.
+_SHORT_VOLATILES = frozenset(('bide', 'charge', 'laserfocus'))
 LEFT = {}
 for _move in Moves.values():
     _status, _condition = _move.get('volatileStatus'), _move.get('condition') or {}
-    if _status in vstatus_turn and _condition.get('duration', 0) > 1:
+    if _status in vstatus_turn and _status not in _SHORT_VOLATILES and _condition.get('duration', 0) > 1:
         LEFT.setdefault(_status, set()).add(_condition['duration'])
 LEFT = dict((status, min(turns)) for status, turns in LEFT.items())
 
