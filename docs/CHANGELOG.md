@@ -10,9 +10,14 @@
 
 ### #150 — ci: nightly full-matrix run on master as a flaky watch
 
-- **内容：** [`tests.yml`](../../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
+- **内容：** [`tests.yml`](../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
 - **文档同步：** `CLAUDE.md` 的 CI 说明与 [`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节补一句每日定时；[`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 第 3 节第 5 项标记落地。
 - **怎样确认：** 工作流 YAML 结构校验通过；触发块为唯一行为改动，PR 自身按既有 `pull_request` 路径跑全矩阵全绿；schedule 生效与时间以合并后 Actions 的定时运行记录为准（首个应在次日 UTC 18:30 附近出现）。
+
+### #149 — chore: remove unreferenced legacy files (temp/, lib/model.py, lib/rl_player.py)
+
+- **内容（测试整治计划第 4 步的无争议部分；删四个零引用文件）：** `temp/test.py`（原作者的一次性数据查看脚本）与 `temp/request.py`（原作者的一次性精灵图下载脚本，带写死的 `D:/` Windows 路径）——全仓无任何引用；`lib/model.py`（242 字节，无导入方，仅 `tools/rule_names.py` 的扫描名单列了它，名单同步去掉这一项）；`lib/rl_player.py`（空文件，当年预留给强化学习玩家的位置，无引用）。`docs/plans/ARCHITECTURE_PROPOSAL.md` 的残余清单里这四项本就标了"删除"。
+- **怎样确认：** 全仓 `grep`（`*.py`/`*.md`/`*.yml`/`*.js`/`*.css`）仅余方案文档的历史记载（不改写历史方案里的行）；`python tools/rule_names.py . --name 'Speed Boost'` 删项后实跑正常；`py_compile`、`test_groups --check` OK；本机 `run_tests.py --group lib` 164/164 OK 0 跳过（改动在 `lib/`，选测器按 EVERYTHING 名单建议全量、删除路径一律全量，全量回归由必过检查 `tests` 在 CI 承担）。
 
 ### #148 — docs: record E/E′, the data-scaling round, and the confirmed low-budget search frontier (DNN_AI §27)
 
