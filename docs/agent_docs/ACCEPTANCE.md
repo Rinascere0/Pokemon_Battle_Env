@@ -47,6 +47,8 @@
 
 测试成功退出不等于覆盖完整：分别报告通过、失败、错误、跳过数量和跳过原因。缺 torch、node、Qt 等导致必要用例跳过时，该验证尚未完成；无关用例不适用时记录理由。必要人工验收待用户操作时标 PREVIEW/REVIEW，注明待验收；未完成必要验证不能标 READY。历史失败只有在来源、影响已说明且符合预先约定的门禁时才可接受，不能称全量通过。
 
+**全量回归由 CI 把关（2026-12-14 起）：** 每个代码 PR 和每次 `master` 推送都在 GitHub Actions 上按 [`tools/test_groups.py`](../../tools/test_groups.py) 的 8 个分组并行跑全部单元测试（纯文档 PR 跑 [`tools/check_docs.py`](../../tools/check_docs.py)），两条路径都汇总到固定名称的检查 `tests`——它经 Actions Jobs API 核对全部分片真实运行且成功，缺分片、缺依赖、缺子模块、用例失败都会令它变红（正反例验证记录见 [`plans/TESTS_OVERHAUL.md`](../plans/TESTS_OVERHAUL.md) 第 2.4 节）。`tests` 已设为 `master` 的分支保护必过检查，它不绿时 PR 不能合并。因此：实现过程照旧只跑定向测试；下表 L2、L3 的"全部测试"由 CI 在 PR 上跑齐（`tests` 必过）来承担，本机不重复全量；等价性证据（第 5 节）、冒烟和变异检查仍按级别在本机做。
+
 ### L0：文档、注释
 
 - 不跑测试。
