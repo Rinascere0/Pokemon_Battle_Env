@@ -8,15 +8,6 @@ Run from the repository root::
 
 What it holds:
 
-* The way it was and the way it is agree.  Before this batch ``engine/mon.py``'s ``finish_turn`` held the
-  whole of its rule: which of a Pokemon's moves it may choose next, whether it can act and choose one,
-  whether its side may switch it out.  The way it was written is kept at the end of this file, verbatim.  At
-  every third stop of the twelve battles of ``tests/test_engine_turn.py``, and in situations made by hand
-  (every limit the rule knows), the old way is run on one copy of the battle and the new way on another:
-  what the Pokemon keeps is the same, and so is everything the engine keeps after it.  While that runs, the
-  lines of the queries that run are kept: every line that runs only when a rule says so must have run in one
-  of the situations -- a rule nobody compares is held by nothing.  A new branch in ``engine/legality.py``
-  fails this until a situation is made for it.
 * What the queries say, in examples: each limit and its reason; what is kept is what the rule says, at every
   stop of those battles.
 * ``legal()`` says what is enforced: at every stop of those battles, for every action a seat can hand in, the
@@ -41,7 +32,6 @@ from engine import legality                                                   # 
 from engine.mon import finish_turn                                            # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                           # noqa: E402
 from lib.const import ActionType                                              # noqa: E402
-from lib.functions import imm_ground                                          # noqa: E402
 from tests.fixtures import quiet                                              # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
@@ -99,30 +89,8 @@ SITUATIONS = (
 )
 
 
-def _kept(pkm):
-    """What ``finish_turn`` leaves on the Pokemon."""
-    return list(pkm.move_mask), pkm.can_gen_action, pkm.can_gen_move, pkm.can_switch
-
-
 def _pivots(flow):
     return [player.get_pivot() for player in flow.players]
-
-
-def _ask_the_end_of_the_turn(two):
-    """``finish_turn`` of the Pokemon on the field, both sides, the old way on one copy and the new way on the
-    other; then ``legal()`` of both seats, which reads what was kept."""
-    a, b = two.a, two.b
-    for seat in (0, 1):
-        def was(seat=seat):
-            _was_finish_turn(a.flow.log, a.pkm[seat], a.env, a.players, a.pkm[1 - seat])
-            return _kept(a.pkm[seat])
-
-        def is_(seat=seat):
-            finish_turn(b.flow.log, b.pkm[seat], b.env, b.players, b.pkm[1 - seat])
-            return _kept(b.pkm[seat])
-        two.ask(was, is_)
-        two.ask(lambda seat=seat: legality.legal(a.players[seat], a.env, a.players),
-                lambda seat=seat: legality.legal(b.players[seat], b.env, b.players))
 
 
 def _asked(flow):
@@ -136,53 +104,6 @@ def _asked(flow):
             legality.can_choose(pkm)
             for other in flow.players:
                 legality.switch_limit(pkm, flow.env, other.get_pivot())
-
-
-def _guarded():
-    """The first line of the body of every ``if`` and every ``for`` of the queries, and of its ``else``: lines
-    that run only when a rule says so."""
-    lines = set()
-    tree = ast.parse(open(LEGALITY, encoding='utf-8').read())
-    for fn in tree.body:
-        if isinstance(fn, ast.FunctionDef) and fn.name in QUERIES:
-            for node in ast.walk(fn):
-                if isinstance(node, (ast.If, ast.For)):
-                    lines.add(node.body[0].lineno)
-                    if node.orelse and not isinstance(node.orelse[0], ast.If):
-                        lines.add(node.orelse[0].lineno)
-    return lines
-
-
-class _Traced(object):
-    """The lines of the queries that run in the block: ``sys.monitoring`` (Python 3.12), with a line event on
-    those functions and on nothing else in the interpreter."""
-
-    def __enter__(self):
-        self.seen = set()
-        self.line = sys.monitoring.events.LINE
-
-        def on_line(code, number):
-            self.seen.add(number)
-
-        # a tool is taken by its name and given back by its number (3.12 names them so; 3.13 ``use`` and
-        # ``free_tool``), and is taken by registering a callback on it in between
-        for tool in (sys.monitoring.PROFILER_ID, 5, 6):
-            try:
-                sys.monitoring.use_tool_id(tool, 'engine/legality.py')
-            except ValueError:                                      # taken: another one
-                continue
-            self.tool = tool
-            break
-        sys.monitoring.register_callback(self.tool, self.line, on_line)
-        for name in QUERIES:
-            sys.monitoring.set_local_events(self.tool, getattr(legality, name).__code__, self.line)
-        return self
-
-    def __exit__(self, *exc):
-        for name in QUERIES:
-            sys.monitoring.set_local_events(self.tool, getattr(legality, name).__code__, 0)
-        sys.monitoring.register_callback(self.tool, self.line, None)
-        sys.monitoring.free_tool_id(self.tool)
 
 
 def _taken(action, actions):
@@ -237,70 +158,6 @@ def _masks_of(flow, kind):
     for name in ('action_mask', 'switch_mask', 'in_turn_mask'):
         setattr(view, name, types.MethodType(getattr(BattleEnv, name), view))
     return view
-
-
-class TheWayItWasAndTheWayItIs(unittest.TestCase):
-    """``finish_turn`` asks ``engine/legality.py``; what the Pokemon keeps is what it was, when the rule was
-    written in it (the way it was is at the end of this file)."""
-
-    @quiet
-    def test_at_every_third_stop_of_battles_of_many_mechanics(self):
-        """The twelve battles of ``tests/test_engine_turn.py`` (U-turn, Roar, Pursuit, the Eject Button, a Mega
-        Evolution, a Z move, Emergency Exit, Imposter, Future Sight, the rocks), played on: at every third stop
-        the old way and the new way are run on two copies of the battle there."""
-        stops, compared, calls, kinds = 0, 0, 0, set()
-        for sheet_a, sheet_b, moves, kind, steady in flow_tests.BATTERY:
-            flow = flow_tests._battle(sheet_a, sheet_b).flow
-            if steady:
-                flow.env.rng = flow_tests.Steady()
-            plan = flow_tests._Showy(moves, kind)
-            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
-            for _ in range(90):
-                if flow.pending is None:
-                    if flow.done:
-                        break
-                    flow.next_round()
-                stops += 1
-                kinds.add(flow.pending.kind)
-                if stops % 3 == 0 and flow.pending.kind != LEAD and all(player.pivot >= 0 for player in flow.players):
-                    two = query_tests.TwoCopies(self, flow, '%s, stop %d' % (where, stops))
-                    _ask_the_end_of_the_turn(two)
-                    calls += two.done()
-                    compared += 1
-                flow_tests._submit(flow, plan)
-        self.assertEqual(kinds, {LEAD, TURN, REPLACE, IN_TURN})
-        self.assertGreaterEqual(compared, 200)
-        self.assertGreaterEqual(calls, 800)
-
-    @quiet
-    def test_in_situations_made_by_hand(self):
-        """Every limit the rule knows: a battle is made for each, and the old way and the new way are run on two
-        copies of it."""
-        self.assertGreaterEqual(len(SITUATIONS), 25)
-        calls = 0
-        with _Traced() as traced:
-            for name, spec in SITUATIONS:
-                two = query_tests.TwoCopies(self, query_tests._arranged(spec), name)
-                _ask_the_end_of_the_turn(two)
-                calls += two.done()
-            # a Pokemon with three moves: the fourth slot may not be chosen
-            flow = query_tests._arranged({})
-            me = flow.players[0].get_pivot()
-            for kept in ('moves', 'move_infos', 'pp', 'maxpp'):
-                getattr(me, kept).pop()
-            two = query_tests.TwoCopies(self, flow, 'three moves')
-            _ask_the_end_of_the_turn(two)
-            calls += two.done()
-            legality.legal(flow.players[0], flow.env, flow.players)
-            # a place that fainted: the other way of ``may_send_in`` (the one on the field ran with every ``legal``)
-            me = flow.players[0]
-            me.alive[2] = 0
-            legality.legal(me, flow.env, flow.players)
-        self.assertGreaterEqual(calls, 2 * (len(SITUATIONS) + 1))
-        source = open(LEGALITY, encoding='utf-8').read().split('\n')
-        missing = sorted(_guarded() - traced.seen)
-        self.assertEqual(missing, [], 'no situation runs these lines of engine/legality.py:\n' + '\n'.join(
-            '%d: %s' % (number, source[number - 1].strip()) for number in missing))
 
 
 class WhatTheQueriesSay(unittest.TestCase):
@@ -745,52 +602,3 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         self.assertEqual(asked, {'move_limits', 'can_act', 'can_choose', 'switch_limit'})
 
 
-# ---- the way it was: made by a script from 7587ed3:engine/mon.py, do not edit --------------------
-
-def _was_finish_turn(log, pkm, env, players, target):
-    """``finish_turn`` of ``engine/mon.py`` at 7587ed3, verbatim: it decided the limits here.  Nothing of this is the engine's; it is kept for the comparisons above."""
-    pkm.move_mask = [True for _ in range(4)]
-    for move_id, move in enumerate(pkm.moves):
-        if pkm.lock_move and move != pkm.lock_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.choice_move and pkm.item in ['Choice Band', 'Choice Specs',
-                                                'Choice Scarf'] and move != pkm.choice_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['encore'] and pkm.encore_move and move != pkm.encore_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.charge and move != pkm.charge:
-            pkm.move_mask[move_id] = False
-        elif move == pkm.disable_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['healblock'] > 0 and 'heal' in pkm.move_infos[move_id]['flags']:
-            pkm.move_mask[move_id] = False
-        elif pkm.vstatus['torment'] and pkm.last_move and pkm.last_move != 'Struggle' and move == pkm.last_move:
-            pkm.move_mask[move_id] = False
-        elif pkm.pp[move_id] <= 0:
-            pkm.move_mask[move_id] = False
-
-    pkm.can_gen_action = not pkm.vstatus['mustrecharge']
-    pkm.can_gen_move = not (pkm.truant_loaf and pkm.ability == 'Truant')
-
-    pkm.can_switch = True
-    if target.ability == 'Magnet Pull' and 'Steel' in pkm.attr and 'Ghost' not in pkm.attr:
-        pkm.can_switch = False
-    if target.ability == 'Arena Trap' and not imm_ground(pkm, env) and 'Ghost' not in pkm.attr:
-        pkm.can_switch = False
-    if target.ability == 'Shadow Tag' and 'Ghost' not in pkm.attr and pkm.ability != 'Shadow Tag':
-        pkm.can_switch = False
-    if pkm.vstatus['partiallytrapped'] or pkm.vstatus['ingrain']:
-        pkm.can_switch = False
-    if env.pseudo_weather['fairylock'] and 'Ghost' not in pkm.attr:
-        pkm.can_switch = False
-    if pkm.item == 'Shed Shell':
-        pkm.can_switch = True
-    if pkm.lock_move or pkm.vstatus['mustrecharge']:
-        pkm.can_switch = False
-
-    pkm.vstatus['roost'] = False
-    pkm.calc_stat(env)
-
-# ---- the end of the way it was ------------------------------------------------------------

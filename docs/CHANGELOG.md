@@ -8,6 +8,15 @@
 
 ## 2026-12-14
 
+### #152 — tests: remove the stage-3 old-vs-new oracle family (`TheWayItWasAndTheWayItIs` + `_was_*`)
+
+**测试整治计划第 4 步（用户拍板；只动 `tests/` 与文档，引擎行为零改动）。** 阶段 3 重构留下的"新旧对照" oracle：把规则改写前的旧实现逐字冻结在测试里，在一份对局的两份副本上一边问旧实现、一边问新查询，逐问对比答案与引擎状态。阶段 5 已收官（5a–5h + R0–R7），规则语料 607 局逐行比对与各直测已承担守卫，冻结旧码的对照使命结束（CLAUDE.md 原"是否删除待用户决定"由用户拍板删除）。
+
+- **删除（三文件净减约 1,470 行、8 个用例）：** `test_engine_queries.py` 的 `TheWayItWasAndTheWayItIs`（3 条）+ `_was_calc_stat` / `_was_calc_dmg` / `_was_check_useful` / `_was_check_prior`（7587ed3 冻结件，821 行）+ 仅服务于它的 `_ask_stats` / `_ask_moves` / `_ask_order` / `_guarded` / `_Traced` / `ORDER_MOVES`；`test_engine_legal.py` 的同类（3 条）+ `_was_finish_turn` + `_ask_the_end_of_the_turn` / `_kept` / `_guarded` / `_Traced`；`test_engine_actions.py` 的同类（2 条）+ `_TheWayItWas`（7587ed3 的 `Player` 校验冻结件）+ `_ask*` / `_Heard` / `_Window` / `_situations` / `_the_way_it_was` / `_concluding` / `_Traced`。**有意保留：** `test_engine_battle.py` / `test_engine_turn.py` 的 `TwoCopies` 双副本对拍原样不动——它对拍的是"裸 `TurnFlow` vs `Battle` 驱动器"，两边都是现行代码，不是旧码 oracle；三份文头同步改写。
+- **守卫不弱化的两处补写：** ① `UI_Player.check_valid_switch`（活代码，窗口玩家自己的措辞）原来在 oracle 里和规则裁定对比——瘦身为无 TwoCopies 的直测 `WhatTheWindowSays`（25+ 个手造场面 × 两座位 × 全部换人位 × common 形态逐项对比，最小 `_WindowShim` 供给抽象方法）；② oracle 顺带守的"规则每条路径都被某场面跑到"（`_concluding`/`_guarded` 的行覆盖断言）随 oracle 删除——其广度由 607 局语料、`WhatTheQueriesSay` / `LegalSaysWhatIsEnforced` / `AskingChangesNothing` 的停点扫测接住，此弱化在 PR 里明示。
+- **文档：** CLAUDE.md 删两处 oracle 记载、总数行修正为 108 模块 / 2,151 用例（#147 只更新了 rules 行，总数漏更，本 PR 一并修）、engine 组 20 / 394；plan §1 第 4 项更新（`old_ai_scoring.py` 的调查结论与重录方案记入）。
+- **怎样确认：** 三模块 50/50 OK、`test_engine_battle`（TwoCopies 使用方）17/17 OK；`py_compile`、`test_groups --check`（108/8）、loader 全量收集 108 模块 / 2,151 用例；`check_docs --base origin/master --head HEAD`（在提交后运行）；全量回归由必过检查 `tests` 在 CI 承担。
+
 ### #150 — ci: nightly full-matrix run on master as a flaky watch
 
 - **内容：** [`tests.yml`](../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
