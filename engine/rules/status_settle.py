@@ -167,9 +167,12 @@ def before_sleep_move(log, user, move, env, players, choose_move, toss, sleep_st
     if user.status_turn > 0:
         emit(log, actor=user, event='+slp', players=players)
         user.status_turn -= 1
-        if move['name'] == 'Sleep Talk':
-            emit(log, actor=user, event='use', val='Sleep Talk', players=players)
-            return choose_move(log, user, env, players, neq='Sleep Talk')
+        if move.get('sleepUsable'):
+            if move['name'] == 'Sleep Talk':
+                emit(log, actor=user, event='use', val='Sleep Talk', players=players)
+                called = choose_move(log, user, env, players, neq='Sleep Talk')
+                return 'fail' if called is None else called
+            return None
         return False
     emit(log, actor=user, event='-slp', players=players)
     user.status = None

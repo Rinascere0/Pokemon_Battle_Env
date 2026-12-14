@@ -6,7 +6,14 @@ Covers all named settle-side move handlers across ``Utils.resolve_move``, ``Util
 from engine.events import emit
 from engine.hooks import move
 from engine.rules.items import NATURE_GIFT, is_unremovable
-from lib.const import Status
+
+
+# ---- before_turn (Utils.open_turn, start of turn before moves)
+
+@move('before_turn', 'focuspunch')
+def focus_punch_prepare(log, user, players):
+    user.focus_punch = True
+    emit(log, actor=user, event='focuspunch', players=players)
 
 
 # ---- move_type (Utils.resolve_move)
@@ -57,8 +64,26 @@ def natural_gift_gate(log, user, target, env, players, last, transpose, use_item
 
 @move('before_move_gate', 'sleeptalk')
 def sleep_talk_gate(log, user, target, env, players, last, transpose, use_item):
-    if user.status != Status.Sleep:
+    if user.status != 'slp':
         emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'snore')
+def snore_gate(log, user, target, env, players, last, transpose, use_item):
+    if user.status != 'slp':
+        emit(log, event='fail')
+        return True
+    return False
+
+
+@move('before_move_gate', 'focuspunch')
+def focus_punch_gate(log, user, target, env, players, last, transpose, use_item):
+    if not user.focus_punch:
+        emit(log, actor=user, event='lost_focus', players=players)
+        return True
+    user.focus_punch = False
     return False
 
 
@@ -120,7 +145,7 @@ def destiny_bond_gate(log, user, target, env, players, last, transpose, use_item
 
 @move('before_hit_effect', 'mindblown')
 def mind_blown_recoil(log, user, env, players, damage):
-    damage(log, user, env, players, perc=50)
+    damage(log, user, env, players, perc=1 / 2)
 
 
 # ---- on_miss (Utils.move_hits, when useful != Hit without break)
@@ -166,6 +191,13 @@ def water_shuriken_hits(user):
     if user.name == 'Greninja-Ash':
         return 3
     return None
+
+
+# ---- hit_powers (Utils.effect_move)
+
+@move('hit_powers', 'beatup')
+def beat_up_hit_powers(user, players):
+    return [5 + ally.sp['atk'] // 10 for ally in players[user.pid].pkms if ally.alive and not ally.status]
 
 
 # ---- on_hit (Utils.effect_move, inside damage loop when dmg >= 0)

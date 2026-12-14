@@ -189,7 +189,9 @@ def roost(log, target, env, players, move, heal, add_vstate, **given):
 def rest(log, user, env, players, add_status, heal, **given):
     if user.HP == user.maxHP:
         emit(log, actor=user, event='0heal', players=players)
-    elif add_status(log, user, env, players, 'slp'):
+    elif user.status == 'slp':
+        emit(log, event='fail')
+    elif add_status(log, user, env, players, 'slp', fixed_turns=2, replace=True):
         heal(log, user, env, players, perc=1)
     return True
 

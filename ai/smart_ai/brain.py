@@ -73,7 +73,7 @@ _WEATHER_ABILITIES = ('Drizzle', 'Drought', 'Sand Stream', 'Snow Warning', 'Deso
                       'Delta Stream', 'Grassy Surge', 'Misty Surge', 'Electric Surge', 'Psychic Surge')
 _HAZARDS = ('Stealth Rock', 'Spikes', 'Toxic Spikes', 'Sticky Web')
 # two-turn moves of this engine (``charge`` flag) that also make the user unreachable
-_OFF_FIELD = ('Fly', 'Dig', 'Bounce', 'Shadow Force', 'Phantom Force')
+_OFF_FIELD = ('Fly', 'Dig', 'Bounce', 'Dive', 'Shadow Force', 'Phantom Force')
 _SUN_CHARGE = ('Solar Beam', 'Solar Blade')
 _REACHES_HIDDEN = (('Thunder', 'Fly'), ('Thunder', 'Bounce'), ('Earthquake', 'Dig'))
 _SELF_SIDE = ('self', 'allySide')
@@ -898,11 +898,10 @@ class SmartAI:
         """Replay the engine's turn bookkeeping for the foe's active.
 
         Its ``charge`` and ``off_field`` flags are hidden, but the engine's rules
-        are known: a charge move spends its first turn charging (the next move is
-        forced) and the charging counter only runs out *after* the attack turn,
-        which is why a later Solar Beam takes three turns.  Fly / Dig / Bounce
-        leave the user unreachable from the attack turn until it attacks with
-        that move again or switches.
+        are known (calibrated after Stage 5 R6-a #10/#11): a charge move spends its
+        first turn charging (and semi-invulnerable for Fly/Dig/Bounce/Dive/Shadow
+        Force/Phantom Force), resets ``charge_round`` to 0, and strikes and clears
+        both ``charge`` and ``off_field`` on the second turn.
         """
         mem = self.memory
         if used is None:
@@ -916,12 +915,17 @@ class SmartAI:
             if mv and 'charge' in (mv.get('flags') or {}):
                 if mem.charge.get(fidx):            # second turn: the attack lands
                     mem.charge[fidx] = None
-                    if used in _OFF_FIELD:
-                        mem.off_field[fidx] = None if mem.off_field.get(fidx) else used
+                    mem.charge_round[fidx] = 0
+                    mem.off_field[fidx] = None
                 elif not (used in _SUN_CHARGE and weather in ('sunnyday', 'desolateland')):
-                    mem.charge[fidx] = used         # first turn: charging
+                    mem.charge[fidx] = used         # first turn: charging / semi-invulnerable
+                    mem.charge_round[fidx] = 0
+                    if used in _OFF_FIELD:
+                        mem.off_field[fidx] = used
             else:
                 mem.charge[fidx] = None
+                mem.charge_round[fidx] = 0
+                mem.off_field[fidx] = None
             if used in _LOCK_MOVES:
                 count = mem.lock[fidx][1] if mem.lock.get(fidx) and mem.lock[fidx][0] == used else 0
                 mem.lock[fidx] = (used, min(3, count + 1))
@@ -932,6 +936,7 @@ class SmartAI:
             rounds += 1
             if rounds >= 2:
                 mem.charge[fidx] = None
+                mem.off_field[fidx] = None
                 rounds = 0
         mem.charge_round[fidx] = rounds
 

@@ -205,16 +205,16 @@ class BookkeepingTests(unittest.TestCase):
         track = self.ai._track_move
         track('Solar Beam', 2, None)                     # first turn: charging, forced to go on
         self.assertEqual(self.mem.charge[2], 'Solar Beam')
-        track('Solar Beam', 2, None)                     # second turn: the attack
-        self.assertIsNone(self.mem.charge.get(2))
-        self.assertEqual(self.mem.charge_round[2], 1)    # the engine leaves its counter standing
-        track('Solar Beam', 2, None)                     # so the next one runs out after one turn
+        self.assertEqual(self.mem.charge_round[2], 1)
+        track('Solar Beam', 2, None)                     # second turn: the attack lands, counter resets
         self.assertIsNone(self.mem.charge.get(2))
         self.assertEqual(self.mem.charge_round[2], 0)
-        track('Solar Beam', 2, None)                     # ... and takes three turns
+        track('Solar Beam', 2, None)                     # next Solar Beam takes two turns again (#11)
         self.assertEqual(self.mem.charge[2], 'Solar Beam')
+        self.assertEqual(self.mem.charge_round[2], 1)
         track('Solar Beam', 2, None)
         self.assertIsNone(self.mem.charge.get(2))
+        self.assertEqual(self.mem.charge_round[2], 0)
 
     def test_sun_skips_the_charging_turn(self):
         self.ai._track_move('Solar Beam', 4, 'sunnyday')
@@ -223,14 +223,12 @@ class BookkeepingTests(unittest.TestCase):
     def test_fly_leaves_the_user_unreachable_until_it_attacks_again(self):
         track = self.ai._track_move
         track('Fly', 3, None)
-        self.assertNotIn(3, self.mem.off_field)          # charging: it can still be hit
+        self.assertEqual(self.mem.off_field[3], 'Fly')   # turn 1: semi-invulnerable while charging (#10)
         track('Fly', 3, None)
-        self.assertEqual(self.mem.off_field[3], 'Fly')   # attack landed: unreachable from now on
+        self.assertIsNone(self.mem.off_field[3])         # turn 2: attack landed, reachable again
         track('Earthquake', 3, None)
-        self.assertEqual(self.mem.off_field[3], 'Fly')
-        track('Fly', 3, None)                          # the next Fly takes three turns as well
-        self.assertEqual(self.mem.off_field[3], 'Fly')
-        track('Fly', 3, None)
+        self.assertIsNone(self.mem.off_field[3])
+        track('Fly', 3, None)                            # subsequent Fly repeats cleanly every 2 turns (#11)
         self.assertEqual(self.mem.off_field[3], 'Fly')
         track('Fly', 3, None)
         self.assertIsNone(self.mem.off_field[3])
@@ -301,12 +299,11 @@ class EngineFlagTests(unittest.TestCase):
             live = game.g.players[1].get_pivot()
             seen.append((live.off_field, ai.memory.off_field.get(0), live.charge,
                          ai.memory.charge.get(0), live.charge_round, ai.memory.charge_round.get(0, 0)))
-        # first Fly: one turn charging, then the attack; it stays unreachable afterwards.
-        # The second one takes three turns (the engine's charge counter), the attack
-        # landing on turn 5 is what makes it reachable again.
-        self.assertEqual([off for off, *_ in seen], [None, 'Fly', 'Fly', 'Fly', None, None])
+        # Stage 5 R6-a (#10/#11): Fly makes the user semi-invulnerable on turn 1 (charging)
+        # and lands/clears both charge and off_field on turn 2, repeating cleanly every 2 turns.
+        self.assertEqual([off for off, *_ in seen], ['Fly', None, 'Fly', None, 'Fly', None])
         self.assertEqual([charge for _, _, charge, *_ in seen],
-                         ['Fly', None, None, 'Fly', None, None])
+                         ['Fly', None, 'Fly', None, 'Fly', None])
         for live_off, mem_off, live_charge, mem_charge, live_round, mem_round in seen:
             self.assertEqual((mem_off, mem_charge, mem_round), (live_off, live_charge, live_round))
 

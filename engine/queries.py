@@ -179,10 +179,10 @@ class Damage:
     ``spends``: the items the hit would use up, as ``(the Pokemon, the item)``, in the order the hit uses
     them (a gem, a berry that weakens the hit).  ``roll`` gives the damage of one hit."""
     __slots__ = ('fixed', 'power', 'attack', 'defense', 'before', 'stab', 'type_buff', 'other', 'crit_rate',
-                 'crit', 'spends')
+                 'crit', 'spends', 'crit_before', 'crit_other')
 
     def __init__(self, fixed=None, power=0, attack=0, defense=0, before=0.0, stab=1.0, type_buff=1.0,
-                 other=1.0, crit_rate=0.0, crit=1.5, spends=()):
+                 other=1.0, crit_rate=0.0, crit=1.5, spends=(), crit_before=None, crit_other=None):
         self.fixed = fixed
         self.power = power
         self.attack = attack
@@ -194,12 +194,19 @@ class Damage:
         self.crit_rate = crit_rate
         self.crit = crit
         self.spends = spends
+        self.crit_before = crit_before
+        self.crit_other = crit_other
 
     def roll(self, crit, rnd):
         """The damage of one hit: with the critical multiplier ``crit`` (1, or ``self.crit``) and the roll
-        ``rnd`` of 0.85 to 1."""
+        ``rnd`` of 0.85 to 1.  Critical hits ignore negative attacker stages, positive defender stages,
+        and Reflect / Light Screen / Aurora Veil."""
         if self.fixed is not None:
             return self.fixed
+        if crit > 1:
+            before = self.before if self.crit_before is None else self.crit_before
+            other = self.other if self.crit_other is None else self.crit_other
+            return int(before * self.stab * self.type_buff * crit * other * rnd)
         return int(self.before * self.stab * self.type_buff * crit * self.other * rnd)
 
     def __repr__(self):
@@ -257,23 +264,39 @@ def crit_chance(user, target, move):
     return ct_rate, 1.5
 
 
-def attack_defense(user, target, move):
+def attack_defense(user, target, move, crit=False):
     """What the damage of ``move`` is computed from: the attack of ``user`` and the defense of ``target``,
     physical or special; Psycho Burn and Secret Sword defend physically (``defensiveCategory``); Foul Play
-    attacks with the target's attack."""
+    attacks with the target's attack; ``ignoreDefensive`` moves (Sacred Sword, Chip Away, Darkest Lariat)
+    ignore the target's defensive stat stages; critical hits ignore negative attacker stages and positive
+    defender stages."""
     ctg = move['category']
-    if ctg == 'Physical':
-        Atk = user.Atk
-        Def = target.Def
-    else:
-        Atk = user.Satk
-        Def = target.Sdef
-    if 'defensiveCategory' in move:
-        if move['defensiveCategory'] == 'Physical':
-            Def = target.Def
+    atk_key = 'atk' if ctg == 'Physical' else 'spa'
+    def_key = 'def' if (ctg == 'Physical' or ('defensiveCategory' in move and move['defensiveCategory'] == 'Physical')) else 'spd'
+    Atk = user.Atk if atk_key == 'atk' else user.Satk
+    Def = target.Def if def_key == 'def' else target.Sdef
+    atk_holder = user
     swapped = hooks.ask(MOVES, 'attack_defense', move['name'], user, target, Atk, Def)
     if swapped is not None:
-        return swapped
+        Atk, Def = swapped
+        atk_holder = target
+        atk_key = 'atk'
+    user_unaware = bool(user.ability and hooks.ask(ABILITIES, 'ignore_stat_stages', user.ability))
+    target_unaware = bool(target.ability and hooks.ask(ABILITIES, 'ignore_stat_stages', target.ability))
+    ignore_def = 'ignoreDefensive' in move and move['ignoreDefensive']
+    if ignore_def and not user_unaware:
+        def_lv = target.stat_lv[def_key]
+        if def_lv:
+            Def = max(1, int(Def / calc_stat_lv(def_lv)))
+    if crit:
+        atk_unaware = user_unaware if atk_holder is target else target_unaware
+        atk_lv = atk_holder.stat_lv[atk_key]
+        if atk_lv < 0 and not atk_unaware:
+            Atk = max(1, int(Atk / calc_stat_lv(atk_lv)))
+        if not ignore_def and not user_unaware:
+            def_lv = target.stat_lv[def_key]
+            if def_lv > 0:
+                Def = max(1, int(Def / calc_stat_lv(def_lv)))
     return Atk, Def
 
 
@@ -298,12 +321,15 @@ def damage(user, target, move, env, last):
     ct_rate, ct = crit_chance(user, target, move)
 
     Atk, Def = attack_defense(user, target, move)
+    crit_atk, crit_def = attack_defense(user, target, move, crit=True)
     lv = user.lv
     dmg = (2 * lv + 10) / 250 * Atk / Def * power_of_move + 2
+    crit_before = ((2 * lv + 10) / 250 * crit_atk / crit_def * power_of_move + 2
+                   if (crit_atk, crit_def) != (Atk, Def) else dmg)
 
-    # the move's type is the user's
+    # the move's type is the user's (Struggle is typeless: no STAB)
     stab_buff = 1
-    if sk_type in user.attr:
+    if sk_type in user.attr and not ('struggleRecoil' in move and move['struggleRecoil']):
         stab_buff = hooks.ask(ABILITIES, 'stab', user.ability) or 1.5 if user.ability else 1.5
 
     other_buff = 1
@@ -367,7 +393,9 @@ def damage(user, target, move, env, last):
         if buff is not None:
             other_buff = buff
 
-    # the walls of the side that is hit: asked of the rule layer (a move that passes them asks nothing)
+    # the walls of the side that is hit: asked of the rule layer (a move that passes them asks nothing;
+    # critical hits ignore Reflect / Light Screen / Aurora Veil)
+    crit_other = other_buff
     if sk_name != 'ConfusionHit' and not (user.ability and hooks.ask(ABILITIES, 'bypass_substitute', user.ability)):
         for factor in hooks.ask_side('power_and_damage', env, target, move_type=sk_type, category=ctg,
                                      user=user, target=target, grounded=grounded):
@@ -375,9 +403,11 @@ def damage(user, target, move, env, last):
 
     if target.vstatus['protect'] and 'is_z_move' in move:
         other_buff *= 0.25
+        crit_other *= 0.25
 
     return Damage(power=power_of_move, attack=Atk, defense=Def, before=dmg, stab=stab_buff, type_buff=type_buff,
-                  other=other_buff, crit_rate=ct_rate, crit=ct, spends=tuple(spends))
+                  other=other_buff, crit_rate=ct_rate, crit=ct, spends=tuple(spends),
+                  crit_before=crit_before, crit_other=crit_other)
 
 
 # whether a move can reach its target
@@ -463,7 +493,7 @@ def turned_away(user, target, move, env, always_hit=False):
     if 'ohko' in move and target.ability and hooks.ask(ABILITIES, 'block_ohko', target.ability):
         return TurnedAway('ability', target.ability)
 
-    if sk_ctg != 'Status':
+    if sk_ctg != 'Status' and not hooks.ask(MOVES, 'bypass_type_immunity', sk_name):
         type_buff = 1
         for attr in target.attr:
             if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
