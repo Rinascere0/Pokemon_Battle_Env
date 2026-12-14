@@ -107,7 +107,7 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 10. **验收**：见下一节。
 11. **预算**：一个问题第 3 次修复验证仍失败，或者一个阶段第 3 轮测试—修复后仍未通过门禁，就停下（包含定向和全量测试；计数定义见 DELIVERY 第 7 节）：不再开新的修改，交出最近一个稳定的 Checkpoint，说明卡在哪、试过什么、还剩什么风险、建议下一步。不靠给任务改名、拆分同一个问题、不停地开子任务来绕开预算。高风险的改动不降低验证门禁；预算不足就披露未完成项并停止，不自动无限延长。
 12. **Checkpoint**：交付和汇报用 [`docs/agent_docs/DELIVERY.md`](docs/agent_docs/DELIVERY.md) 第 9 节的模板。状态是 PREVIEW、REVIEW、READY、BLOCKED 之一，写明已完成、代码状态、怎么运行、跑了什么和实际结果、没做的验证、已知问题、延后的事项。分别报告测试通过、失败、错误、跳过数量及原因；必要测试跳过、必要人工验收待完成时不标 READY。工作区成果按第 9 节保存可恢复快照，不能仅用分支名代替。PREVIEW、REVIEW、BLOCKED 不说成可以合并。
-13. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。
+13. **收尾**：清掉本轮产生的临时文件；新增的文档登记进 `docs/README.md`。文档里只有根 README 和本文件放在根目录，其余都在 `docs/` 下。**轮次工作区在用户说"已合入"后自动清理**（[`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 第 12 节）：已合入轮次的整个目录（工作树、临时脚本、证据、快照之外的东西）在下一轮开始时删除——先停自己启动的进程，再 `git worktree remove`，最后删残余目录；仓库外的等价性基线（`~/workspace/pbe_equivalence/`）一条不删，正在运行的进程的工作区不动，涉及删除命令时逐个目录点名。
 
 ## 验收：等价，并且按改动的规模来
 
@@ -148,3 +148,4 @@ python -c "from data.pokedex import pokedex; print(pokedex['landorustherian'])"
 - 不用 `git stash`、`git checkout -- <文件>`、`git reset --hard` 这类会动到别人改动的命令。要看改动前的代码，导出一份：`git archive <提交> | tar -x -C <临时目录>`。
 - 只结束自己启动的进程。自己的后台任务在跑的时候，别改它导入的模块。
 - 交付了 Checkpoint、这一轮停下来之后，不再改这份工作区，留给用户验收。用户授权在旁边接着往下做的，用独立工作树或目录；只切换分支不能隔离未提交改动。Complete 模式先保存每个阶段的恢复依据，再继续已授权阶段。
+- **已合入轮次的工作区自动清理**（用户 2026-12-14 的规则，[`docs/agent_docs/WORKFLOW.md`](docs/agent_docs/WORKFLOW.md) 第 12 节）：一个轮次的 PR 合入 `master` 后，它的轮次目录在下一轮开始时删掉，不等用户点名。
