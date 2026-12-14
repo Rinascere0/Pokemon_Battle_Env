@@ -5,7 +5,7 @@ import unittest
 
 from engine import legality, mon, queries
 from engine.turn import IN_TURN, TURN
-from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
+from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
 from tests.test_engine_turn import Plan, _battle as _flow_battle, _reach, _sheet, _submit
 
 

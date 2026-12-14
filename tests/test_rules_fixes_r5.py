@@ -16,7 +16,7 @@ from lib.functions import gen_z_move, imm_ground
 from lib.read_team import parse_team_sheet
 from main.log import BattleLog
 from main.utils import Utils
-from tests.test_engine_mold_breaker import _Pinned, _battle as _mb_battle, _pivot, _turn
+from tests.fixtures import _Pinned, _battle as _mb_battle, _pivot, _turn
 from tests.test_engine_turn import _battle as _flow_battle
 
 

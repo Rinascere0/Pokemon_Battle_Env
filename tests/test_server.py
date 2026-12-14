@@ -75,7 +75,7 @@ from main.team_selection import TeamChoice
 import session.match as match
 from net import protocol
 from session import CANCELLED, Outcome
-from tests.test_engine_mold_breaker import _Pin, _Pinned
+from tests.fixtures import _Pin, _Pinned
 
 
 class _StandIn(object):

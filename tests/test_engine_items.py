@@ -17,9 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from tests.test_engine_mold_breaker import (                     # noqa: E402
-    FODDER, _Pinned, _battle, _mon, _pivot, _team, _turn)
-from tests.test_smart_ai import quiet                           # noqa: E402
+from tests.fixtures import FODDER, _Pinned, _battle, _mon, _pivot, _team, _turn, quiet # noqa: E402
 
 STARMIE_MOVES = ['Reflect', 'Scald', 'Thunderbolt', 'Ice Beam']       # no move of it changes a stat stage
 BERRIES = (('Liechi Berry', 'atk'), ('Ganlon Berry', 'def'), ('Salac Berry', 'spe'),

@@ -32,8 +32,9 @@ from lib.read_team import parse_team_sheet, read_team_by_id   # noqa: E402
 from ai.smart_ai.brain import SmartAI                       # noqa: E402
 from ai.smart_ai.sim import Sandbox, by_pid                 # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer           # noqa: E402
-from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads,   # noqa: E402
-                                 _sheet, quiet)
+from tests.fixtures import (                                                                            # noqa: E402
+                                 PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads, _sheet,
+                                 quiet)
 from ai.arena import SyncGame, load_player             # noqa: E402
 
 WILD, MOODY, SOLID, CANNY = bl.TYPES

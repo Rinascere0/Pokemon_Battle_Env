@@ -36,20 +36,12 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                               # noqa: E402
 from engine import mon                                                     # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+from tests.fixtures import (THE_59, _Rng, _battle, _block, _pivot, _team, _world,   # noqa: E402
+                            quiet)
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # the first is a status move, the others attack
 PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Water Pokemon: nothing of its own at the end of a round
 HERB = ('Magikarp', 'Mental Herb', 'Swift Swim')
-THE_59 = ('aquaring', 'attract', 'banefulbunker', 'bide', 'partiallytrapped', 'charge', 'confusion', 'curse',
-          'defensecurl', 'destinybond', 'protect', 'cantescape', 'disable', 'electrify', 'embargo', 'encore',
-          'endure', 'flinch', 'focusenergy', 'followme', 'foresight', 'gastroacid', 'grudge', 'healblock',
-          'helpinghand', 'imprison', 'ingrain', 'kingsshield', 'laserfocus', 'leechseed', 'lockedmove', 'magiccoat',
-          'lockon', 'rage', 'magnetrise', 'maxguard', 'minimize', 'miracleeye', 'nightmare', 'noretreat', 'obstruct',
-          'octolock', 'powder', 'powertrick', 'ragepowder', 'smackdown', 'snatch', 'spikyshield', 'spotlight',
-          'stockpile', 'substitute', 'tarshot', 'taunt', 'telekinesis', 'torment', 'uproar', 'yawn', 'roost',
-          'mustrecharge')          # the keys of Pokemon.vstatus on 46912f3, in the order of its dict
 COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat', 'confusion',
            'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield', 'kingsshield', 'banefulbunker',
            'endure')               # lib.const.vstatus_turn on 46912f3: seventeen keys, all of them real
@@ -72,65 +64,6 @@ TYPES = (
     ('an Electric Pokemon', ('Pikachu', 'Leftovers', 'Static')),
     ('an Ice Pokemon', ('Lapras', 'Leftovers', 'Water Absorb')),
 )
-
-
-class _Told(object):
-    """A log that keeps what it is told: ``(seat, event, val, type)``."""
-
-    keeps_events = True
-
-    def __init__(self):
-        self.events = []
-
-    def add(self, actor=None, event=None, target=None, val=0, type=0):
-        seat = None if actor is None else actor.pid if hasattr(actor, 'pid') else actor.player.pid
-        self.events.append((seat, event, val, type))
-
-
-class _Rng(object):
-    """The field's generator with a memory: every number it is asked for, in order."""
-
-    def __init__(self, seed=1):
-        self._random = random.Random(seed)
-        self.draws = []
-
-    def randint(self, a, b):
-        value = self._random.randint(a, b)
-        self.draws.append(('randint', a, b, value))
-        return value
-
-    def uniform(self, a, b):
-        value = self._random.uniform(a, b)
-        self.draws.append(('uniform', a, b, round(value, 6)))
-        return value
-
-    def choice(self, seq):
-        value = self._random.choice(seq)
-        self.draws.append(('choice', len(seq), value))
-        return value
-
-    def sample(self, population, k):
-        value = self._random.sample(population, k)
-        self.draws.append(('sample', tuple(population), k, tuple(value)))
-        return value
-
-    def __getattr__(self, name):
-        return getattr(self._random, name)
-
-
-def _world(user=PLAIN, target=PLAIN):
-    """A silent, deterministic battle at rest: ``(env, players, the Pokemon asked about, the one across, log, outlet)``.
-    The genders are fixed here: a Pokemon whose species has both draws its own when it is made."""
-    with contextlib.redirect_stdout(io.StringIO()):
-        g = _battle(_team(_block(user[0], user[1], user[2], MOVES)),
-                    _team(_block(target[0], target[1], target[2], MOVES)))
-    g.env.rng = _Rng()
-    calls = []
-    g.env.outlet = lambda *args, **named: calls.append((args, tuple(sorted(named.items()))))
-    pkm, foe = _pivot(g, 0), _pivot(g, 1)
-    pkm.gender, foe.gender = 'M', 'F'
-    foe.next_move = ROWS['Tackle']
-    return g.env, list(g.players), pkm, foe, _Told(), calls
 
 
 def _name(what):

@@ -44,8 +44,9 @@ from lib.const import ActionType                                # noqa: E402
 from engine.mon import cure_status, cure_vstatus                # noqa: E402
 from tests.battle_steps import round_of                          # noqa: E402
 from tests.test_engine_abilities import SNORLAX, _hit, _mon      # noqa: E402
-from tests.test_engine_mold_breaker import (                     # noqa: E402
-    _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn, quiet)
+from tests.fixtures import (                                     # noqa: E402
+    _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn,
+    quiet)
 
 # Cross Chop and Flying Press have the same category, type and power: the damage of the
 # two moves differs by the effectiveness of the Flying part of Flying Press

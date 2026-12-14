@@ -40,10 +40,10 @@ from engine.turn import TurnFlow                                                
 from lib.const import logType                                                                # noqa: E402
 from lib.read_team import parse_team_sheet                                                   # noqa: E402
 import main.game as main_game                                                                # noqa: E402
-from tests.test_engine_mold_breaker import _block, _team, quiet                              # noqa: E402
+from tests.fixtures import _block, _team, quiet                                              # noqa: E402
 import tests.test_engine_report as door_tests                                                # noqa: E402
 import tests.test_engine_turn as flow_tests                                                 # noqa: E402
-from tests.test_smart_ai import _one_turn, _two_teams                                        # noqa: E402
+from tests.fixtures import _one_turn, _two_teams                                             # noqa: E402
 import tools.equivalence as E                                                                # noqa: E402
 
 MIMIKYU = _block('Mimikyu', 'Leftovers', 'Disguise', ['Play Rough', 'Protect', 'Splash', 'Shadow Claw'])

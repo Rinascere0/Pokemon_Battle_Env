@@ -24,9 +24,9 @@ if ROOT not in sys.path:
 
 from main.env import Env                                       # noqa: E402
 from tests.battle_steps import round_of                         # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _mon, _pivot  # noqa: E402
+from tests.fixtures import _battle, _mon, _pivot                  # noqa: E402
 from tests.test_engine_moves import _move_action               # noqa: E402
-from tests.test_smart_ai import quiet                          # noqa: E402
+from tests.fixtures import quiet                               # noqa: E402
 
 # both take a few hits without going down: what four turns of the battle below need
 STEELIX = _mon('Steelix', 'Leftovers', 'Sturdy', ['Earthquake', 'Iron Head', 'Protect', 'Toxic'])

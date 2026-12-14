@@ -29,8 +29,8 @@ from lib.read_team import parse_team_sheet                                   # n
 from main.player import RandomPlayer                                         # noqa: E402
 import tests.test_engine_turn as flow_tests                                  # noqa: E402
 from tests.battle_steps import LIMIT, asking, requests, round_of             # noqa: E402
-from tests.test_engine_mold_breaker import _Pinned                           # noqa: E402
-from tests.test_smart_ai import _two_teams, quiet                            # noqa: E402
+from tests.fixtures import _Pinned                                           # noqa: E402
+from tests.fixtures import _two_teams, quiet                                 # noqa: E402
 
 STALLED = (71, 71)        # with seed 13 a battle runs out of rounds (old 68/150 ended early once Struggle #36 recoiled): 334 requests
 STUCK_MESSAGE = ('the battle is not over after 25 requests: round 17 of at most 300, where it has been for the last 25 '

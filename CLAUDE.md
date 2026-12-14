@@ -21,9 +21,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 都从仓库根目录运行。下文 `python` 指已激活的 Python 3.12 环境；先运行 `python --version`，并核实解释器路径及本轮所需依赖，不硬编码旧机器路径。安装依赖用 `python -m pip`，确保和验证使用同一解释器。测试用标准库 unittest；项目没有 lint 或格式化的配置。
 
 ```bash
-python -m unittest discover -s tests -t .             # 全部测试（106 模块 / 2,130 用例；4 核容器约 14 分钟，GitHub runner 8 分片串行测试步骤中位约 14.3 分钟、并行总墙钟中位约 5 分钟）
+python -m unittest discover -s tests -t .             # 全部测试（107 模块 / 2,148 用例；4 核容器约 14 分钟，GitHub runner 8 分片串行测试步骤中位约 14.3 分钟、并行总墙钟中位约 5 分钟）
 python tools/test_groups.py --groups                  # 查看 CI 的 8 个测试分组及其依赖、子模块
 python tools/run_tests.py --group engine rules        # 按分组跑，按用例 ID 与原因严格核对跳过并报每模块耗时
+python tools/pick_tests.py --base origin/master       # 建议型选测器：这次改动建议跑哪些分组（--why 说出每个模块被哪条改动选中；建议不是门禁）
 python -m unittest tests.test_engine_moves -v         # 一个模块
 python -m unittest tests.test_engine_moves.FreezeDryTests -v                         # 一个类
 python -m unittest tests.test_engine_moves.FreezeDryTests.test_it_hits_water_four_times_as_hard_as_ice_does -v   # 一个测试
@@ -48,7 +49,7 @@ python tools/convert_replay.py <旧的.pkl>   # 把旧格式（pickle）的回�
 - `engine`（20 模块 / 400 条，测试中位 98 秒 / 作业中位 115 秒，需 `numpy`）：`tests/test_engine_*.py`、`test_battle_steps`、`test_information_boundary`（最慢 `test_engine_turn`）。
 - `rules`（32 模块 / 308 条，测试中位 49 秒 / 作业中位 66 秒，需 `numpy`）：重构阶段 5 的规则层 `tests/test_rules_*.py`（登记表与护栏、场地状态、异常与回合内状态、特性 5d-1 至 5d-7、道具 5e-1 至 5e-2、变化招式 5f、攻击招式与招式表 5g-1 至 5g-2、规则修复 R0/R1/R1-b/R2/R3/R4-a/R4-b/R5/R6-a/R6-b；其中 `test_rules_corpus` 多进程跑 607 局规则语料）。
 - `lib`（8 模块 / 164 条，测试中位 36 秒 / 作业中位 50 秒，需 `numpy`）：旧 AI 与视图 `test_old_ai`、`test_old_ai_queries`、`test_views`、`test_smart_ai_told`，队伍解析 `test_read_team`、`test_team_text`，以及不用 Qt 的 `test_play`、`test_net_protocol`。
-- `tools`（6 模块 / 184 条，测试中位 114 秒 / 作业中位 166 秒，需 `requirements.txt` + `numpy` + Qt + `resource/assets`）：`test_equivalence`（约 88 秒）、`test_session`（约 26 秒；开着动画的样本那一条要素材）、`test_wire`、`test_ui_dump`（只有 `PageDumpTests` 的 3 条要运行中的页面 `POKE_WEB` 和 Playwright，CI 里预期跳过）、`test_anim_import`、`test_ci_tools`。
+- `tools`（7 模块 / 202 条，测试中位 114 秒 / 作业中位 166 秒，需 `requirements.txt` + `numpy` + Qt + `resource/assets`）：`test_equivalence`（约 88 秒）、`test_session`（约 26 秒；开着动画的样本那一条要素材）、`test_wire`、`test_ui_dump`（只有 `PageDumpTests` 的 3 条要运行中的页面 `POKE_WEB` 和 Playwright，CI 里预期跳过）、`test_anim_import`、`test_ci_tools`、`test_pick_tests`（本地约 6 秒）。
 - `neural`（18 模块 / 221 条，测试中位 207 秒 / 作业中位 265 秒，当前最慢分片，需 CPU `torch` + `numpy` + `PyQt5` + `ai/models`）：15 个 `test_rl_*.py`、`test_neural_identity`、`test_neural_ids`、`test_tiers`（检出 `ai/models` 后 0 跳过；神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)）。
 - `desktop`（13 模块 / 448 条，测试中位 69 秒 / 作业中位 116 秒，需 `requirements.txt` + Qt + `resource/assets` + `games/pokeshark`；不检出 `ai/models`，不要 `node`）：`test_ui_client`、`test_ui_fx`、`test_ui_lobby`、`test_ui_presenter`、`test_ui_setup`、`test_ui_setup_parts`、`test_ui_status`、`test_ui_switch_slots`、`test_login_dialog`、`test_game_shutdown`、`test_beats`、`test_replay`、`test_game_pokeshark`（PokeShark 自己的测试在它的仓库里：`python -m unittest discover -s games/pokeshark/tests -t games/pokeshark`）。
 - `web`（5 模块 / 258 条，测试中位 116 秒 / 作业中位 156 秒，需 `requirements.txt` + Qt + `node` + `resource/assets` + `games/pokeshark`）：`test_web_server`、`test_web_client_js`、`test_ui_fx_plan`、`test_server`、`test_server_session`。

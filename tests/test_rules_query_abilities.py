@@ -10,7 +10,7 @@ from engine import legality, queries
 from lib.const import Weather
 from lib.functions import imm_ground, imm_poison
 from main.utils import Utils
-from tests.test_rules_volatiles import _Rng, _world
+from tests.fixtures import _Rng, _world
 
 
 FIXTURE = Path(__file__).with_name('query_abilities.json.gz')

@@ -37,9 +37,8 @@ from main.env import Env                                                        
 from main.utils import Utils                                                                      # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
 from tests.battle_steps import asking                                                            # noqa: E402
-from tests.test_engine_mold_breaker import _block, _pivot, _team, quiet                         # noqa: E402
+from tests.fixtures import _block, _pivot, _team, _two_teams, quiet                             # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
-from tests.test_smart_ai import _two_teams                                                       # noqa: E402
 import tools.equivalence as E                                                                    # noqa: E402
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']

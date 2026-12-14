@@ -1,6 +1,6 @@
 # 测试整治与 CI 落地计划
 
-> 状态：进行中（方向于 2026-12-13 采纳；第 1 步已合入 PR #129 `911be07`；第 2 步 CI 已合入 PR #131 `9d21948` 并于 2026-12-14 完成观察期实测与正反例验证、将固定检查 `tests` 设为 `master` 分支保护必过项（含 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节口径）；第 3 步夹具解耦与选测器待做）· 更新：2026-12-14
+> 状态：进行中（方向于 2026-12-13 采纳；第 1 步已合入 PR #129 `911be07`；第 2 步 CI 已合入 PR #131 `9d21948` 并于 2026-12-14 完成观察期实测与正反例验证、将固定检查 `tests` 设为 `master` 分支保护必过项（含 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节口径）；第 3 步夹具解耦与选测器已合入 PR #146，见第 4 节；第 4 步旧代码对照清理待做）· 更新：2026-12-14
 
 ## 1. 采纳的方向与四步落地顺序
 
@@ -8,7 +8,7 @@
 - **四步顺序：**
   1. **【已完成，PR #129 `911be07`】** 单独修复 `tests/test_ui_fx.py` 的整局测试 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`：固定双方预置队伍（001 对 002）与 `random` 种子、在问询且无播拍时认输、等对局结束且队列清空再退出事件循环、失败断言附完整上下文。
   2. **【已上线并完成观察验证，PR #131 `9d21948` / #133 `eeb81fc` / #135 / #142 / #141】** 按当前 105 个测试模块（8 个依赖分组）运行 CI 工作流（`.github/workflows/tests.yml`），完成多轮真实 runner 耗时校准与正反例（测试失败 / 缺依赖与缺子模块 / 缺分片 / 纯文档路径）实测；是否启用分支必过检查、更新 `ACCEPTANCE.md` 第 4 节及夜间定时任务待用户定夺。
-  3. **【待做，独立 PR】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py` 被 26 个模块导入、`tests/test_engine_mold_breaker.py` 24 个、`tests/test_engine_turn.py` 24 个、`tests/test_rules_volatiles.py` 12 个），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。
+  3. **【已完成，PR #146，见第 4 节】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py` 被 26 个模块导入、`tests/test_engine_mold_breaker.py` 24 个、`tests/test_engine_turn.py` 24 个、`tests/test_rules_volatiles.py` 12 个），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。`tests.test_engine_turn` 的整套脚本工具箱有意留在原处（约 400 处属性引用、11 个文件的 `flow_tests.*`，搬移风险大于收益），登记为后续可选项。
   4. **【待做，按各自退出条件】** 清理旧代码对照与未引用文件（`tests/test_engine_*.py` 的 `_was_*` 对照、`tests/old_ai_scoring.py` 夹具替换、`temp/test.py`、`temp/request.py`、`lib/model.py`、`lib/rl_player.py`）。
 
 ## 2. CI 设计（第 2 步）
@@ -107,4 +107,24 @@ PR #131 首次在 GitHub 托管 `ubuntu-24.04` runner 上触发执行（总墙�
 2. **【已完成】真实 PR 正反例验证：** 已在真实 GitHub PR 上完整证实测试失败、缺依赖/缺子模块（含 `SKIP_MISMATCH`）、缺分片三种负例均令 `tests` 变红，且纯文档 PR 走 `docs` 路径后 `tests` 变绿（见第 2.4 节）。
 3. **【已完成】真实 runner 耗时校准：** 已汇总 15 次真实运行数据并更新 [`CLAUDE.md`](../../CLAUDE.md)（全轮中位 5.0 分钟，最慢分片 `neural` 265s）。
 4. **【已完成】开启必过检查：** `tests` 已设为 `master` 分支保护必过项（`strict=false`、不要求最新基线；管理员未单独设限），并同步更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：全量回归由 CI 承担，本机不重复全量。
-5. **后续工作：** 第 3 步夹具解耦与建议型选测器 `tools/pick_tests.py`；后续夜间定时重复运行与第 4 步旧代码对照/未引用文件清理。
+5. **后续工作：** 夜间定时重复运行与第 4 步旧代码对照/未引用文件清理（第 3 步已完成，见第 4 节）。
+
+## 4. 第 3 步：夹具解耦与建议型选测器（PR #146）
+
+**背景：** 测试模块之间靠互相导入共享夹具，改一个夹具要牵动几十个文件：`tests/test_smart_ai.py` 被 26 个模块导入（`quiet` 25 处、`_send_leads` 4、`_two_teams` 4、`PRESETS`/`REAL_RANDOM`/`_live_state`/`_sheet` 各 2）、`tests/test_engine_mold_breaker.py` 24 个（`_battle` 23、`_block`/`_team` 20、`_pivot` 19、`_turn` 14、`_Pinned` 17）、`tests/test_engine_turn.py` 24 个（11 个文件 `import tests.test_engine_turn as flow_tests` 后约 400 处属性引用）、`tests/test_rules_volatiles.py` 12 个（`_world` 11、`_Rng` 4、`THE_59` 1）。这也让"按改动选测试"没有立足点——动任何夹具都等于动所有测试。
+
+**`tests/fixtures.py`（新增，只动 `tests/`，产品代码零改动，L2 行为不变）：** 把三个源模块里无依赖的共享夹具**原样搬出**（不重命名、不改行为）：smart_ai 的 `REAL_RANDOM`、`PRESETS`、`quiet`、`_send_leads`、`_freeze`（简版）、`_live_state`、`_sheet`、`SWEEPER`、`_action_of`、`_two_teams`、`_one_turn` 共 11 项；mold_breaker 的 `_Pin`、`_Pinned`、`_block`、`FODDER`、`_team`、`_battle`、`_move_action`、`_turn`、`_mentions`、`_pivot`、`_lost`、`_mon`、`EXCADRILL` 等 16 项；volatiles 的 `THE_59`、`_Told`、`_Rng`、`_world` 等 6 项。文件名不匹配 `tests/test*.py` 发现规则，unittest 不把它当测试模块；`tools/test_groups.py --check` 继续以发现规则校对分组（搬移后 107 模块 / 8 组不变多出）。约 53 个导入方改写为 `from tests.fixtures import ...`，别名（`_battle as _mb_battle` / `_flow_battle` 等）与注释列位保持原样；两处函数体内的行内导入（`test_arena`、`test_rules_fixes_r0`）同步改写并保持缩进。**有意不动的：** `tests.test_engine_turn` 的整套脚本工具箱（`Plan`、`FODDER`、`_battle`、`_freeze`、`Steady` 等）留在原处——它和 `fixtures.py` 里的同名物**不是同一个函数**（engine_turn 的 `_freeze` 处理 `EventMon`/`EventSeat`，`_battle` 形状不同），且 `flow_tests.*` 属性引用遍布 11 个文件，逐个换名风险远大于收益。`tests/test_smart_ai_told.py` 经 `smart_tests.BehaviourTests._battle` 的引用也保持原样。
+
+**`tools/pick_tests.py`（新增，建议型选测器）：** 回答"这次改动建议跑哪些测试"。分组只读 `tools/test_groups.py` 这一份登记表（单一事实来源，脚本与模块两种导入方式都认）；对仓库 `.py` 做 AST 导入闭包，"一个模块被谁导入"即"动它该跑哪些测试"，改动落在 `tests/` 里时它自己（和经闭包被它牵动的模块）入组。映射规则：
+
+- **EVERYTHING 名单**（一律建议全量）：`engine/`、`session/`、`net/`、`lib/`、`data/`、`team/`、`main/` 核心模块、`tests/fixtures.py`、`tools/test_groups.py`、`tools/run_tests.py`、`requirements.txt`、`.python-version`、`.github/`、`.gitmodules`。
+- **NOTHING 名单**：`docs/`、`*.md`、`.gitignore`、`.gitattributes`、`.idea/` ——不动测试。
+- **READ_BY 规则**（不进导入闭包的文件）：`web/*` → `test_ui_fx_plan`/`test_web_client_js`/`test_web_server`；`resource/assets*` 与 `resource/assets/*` → 8 个 ASSETS 模块；`run.py`/`serve.py` → 各自的入口测试；`tests/presenter_*.json.gz`、`tests/wording_cases.json.gz` 等 → `test_ui_presenter`；`tests/equivalence_threaded_game.json.gz` → `test_session`。
+- **字面量兜底**：`tests/` 下其它数据文件按字面量扫描各测试源码里点名它的（`data_readers`），谁引用谁入组。
+- **闭包阈值**：`everything_at=60`——闭包达到 60 个测试模块时扩成全量。实测桌面绘图 `ui/battle_widgets.py`、动画排布 `ui/fx_plan.py` 经 `main/game.py → main/client_ui.py` 本就通到 96/107 个测试模块，扩全量是照实说，不是保守兜底。
+- **删除的路径**：`git diff --name-status` 的 D 条目（含删除的 `tests/test_*.py`）一律全量——删除的测试没法定向。**原型缺口修补之一。**
+- **`tests/` 下无任何规则点名的新数据文件**报为 unknown 并建议全量（宁可多跑）。`--paths` 给的不存在路径按"它将会存在"理解，非 `.py` 又无人点名时同样全量。**原型缺口修补之二。**
+
+CLI（总是退出 0，`--check` 除外——它是建议，不是门禁）：`--base origin/master`（默认：与某分支比）/`--working-tree`（未提交改动，对照 HEAD）/`--paths a b`（直接给路径）/`--why`（说每个被选中的模块被哪条改动选中）/`--group rules`（只在某几组里挑）/`--groups`（列出全部 8 组及其模块）/`--check`（分组登记表与发现规则校对，不一致退出 1）。新增 `tests/test_pick_tests.py`（17 条，登记进 `tools` 组）：分组登记表核对、每条映射规则的正例、闭包与阈值行为、unknown→全量、删除路径→全量、行内导入计数、命令行输出。
+
+**验收：** 全部 `tests/*.py`、`tools/*.py` `py_compile` 通过（SyntaxWarning 仅余 `old_ai_scoring.py`、`test_engine_queries.py` 等既有项，PENDING #102）；`test_groups --check` OK 107 模块 / 8 组；`check_docs --base origin/master --head HEAD` OK 33 文件 / 790 链接；夹具直接导入方定向复跑六批本机全过（mold_breaker+volatiles+battle_steps+status_handlers 47 条、smart_ai 61 条、genius_ai+genius_styles 73 条、session+views+play 93 条 1 预期跳过、server+arena 82 条、engine_legal 21 条、test_engine_report 27 条（首推时 CI 的 engine 分片抓到本地定向批次漏掉的 `flow_tests` 导入缺失，补回后全过——EVERYTHING 名单下的必过检查按设计工作），共 404 条）；`tests.test_pick_tests` 17/17 OK；loader 全量收集 107 模块 / 2,148 用例。全量回归由必过检查 `tests` 在 CI 承担（[`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节口径）。

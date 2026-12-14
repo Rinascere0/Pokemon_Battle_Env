@@ -32,7 +32,7 @@ from ai.smart_ai.model import FoeMon, Memory, sleep_left, sleep_odds         # n
 from ai.smart_ai.sim import Sandbox, SeqRandom, SimGame, SimPlayer           # noqa: E402
 from main.player import GeniusPlayer, SmartPlayer                            # noqa: E402
 import tests.test_smart_ai as smart_tests                                     # noqa: E402
-from tests.test_smart_ai import SWEEPER, _action_of, _send_leads, quiet       # noqa: E402
+from tests.fixtures import SWEEPER, _action_of, _send_leads, quiet            # noqa: E402
 # (BehaviourTests is reached through the module, not imported by name: a TestCase class in the namespace of this file would be
 # collected from here a second time, and its tests would run twice in the whole suite)
 

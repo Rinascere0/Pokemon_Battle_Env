@@ -7,10 +7,10 @@ here fails.  docs/plans/STAGE5_RULES.md section 4.
 import unittest
 
 from lib.const import ActionType
-from tests.test_engine_mold_breaker import (
+from tests.fixtures import (
     _Pinned, _battle, _block, _lost, _mon, _move_action, _pivot, _team, _turn,
 )
-from tests.test_smart_ai import quiet
+from tests.fixtures import quiet
 
 
 class BatonPassTests(unittest.TestCase):

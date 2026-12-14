@@ -31,7 +31,7 @@ from lib.read_team import parse_team_sheet                                   # n
 from main.log import BattleLog                                               # noqa: E402
 from main.player import RandomPlayer                                         # noqa: E402
 from tests.battle_steps import requests                                      # noqa: E402
-from tests.test_smart_ai import quiet                                        # noqa: E402
+from tests.fixtures import quiet                                             # noqa: E402
 
 
 def _sheet(species, item, ability, moves, evs='252 HP', nature='Adamant', times=6):
@@ -249,7 +249,7 @@ class AsTheEngineTestsKnowIt(unittest.TestCase):
 
     @quiet
     def test_the_battle_has_no_generator_of_its_own_and_reports_as_every_game(self):
-        from tests.test_engine_mold_breaker import _Pinned
+        from tests.fixtures import _Pinned
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         _teams(game, FODDER, FODDER)
         game.start()

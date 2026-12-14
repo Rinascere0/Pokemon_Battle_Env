@@ -19,9 +19,9 @@ from engine import legality, queries                                        # no
 from lib.const import ActionType                                            # noqa: E402
 from lib.functions import imm_ground                                        # noqa: E402
 from tests.battle_steps import round_of                                     # noqa: E402
-from tests.test_engine_mold_breaker import (                                # noqa: E402
-    _Pinned, _battle, _block, _mon, _move_action, _pivot, _team, _turn,
-)
+from tests.fixtures import (                                                # noqa: E402
+    _Pinned, _battle, _block, _mon, _move_action, _pivot, _team,
+    _turn)
 
 
 def _round(g, a, b):

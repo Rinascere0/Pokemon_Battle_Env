@@ -11,7 +11,7 @@ not a corrected name.
 """
 import unittest
 
-from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
+from tests.fixtures import _Pinned, _battle, _block, _lost, _mon, _pivot, _team, _turn
 
 
 class SnowCloakRaisesEvasionInHail(unittest.TestCase):

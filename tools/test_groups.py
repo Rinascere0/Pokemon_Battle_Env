@@ -143,6 +143,7 @@ GROUPS = {
             'tests.test_anim_import',
             'tests.test_ci_tools',
             'tests.test_equivalence',
+            'tests.test_pick_tests',
             'tests.test_session',
             'tests.test_ui_dump',
             'tests.test_wire',

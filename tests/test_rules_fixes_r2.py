@@ -29,9 +29,7 @@ from engine import queries                                                   # n
 from lib import views                                                        # noqa: E402
 from lib.functions import calc_stat_lv, get_ct                               # noqa: E402
 from main.utils import Utils                                                 # noqa: E402
-from tests.test_engine_mold_breaker import (                                 # noqa: E402
-    _Pinned, _battle, _block, _mon, _pivot, _team, _turn,
-)
+from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, _turn # noqa: E402
 
 
 def _quiet_battle(sheet_a, sheet_b):

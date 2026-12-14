@@ -8,7 +8,7 @@ import unittest
 from data.moves import Moves
 from main.utils import Utils
 from tests.test_engine_turn import _freeze
-from tests.test_rules_volatiles import _Rng, _world
+from tests.fixtures import _Rng, _world
 
 
 FIXTURE = Path(__file__).with_name('status_moves.json.gz')

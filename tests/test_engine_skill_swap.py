@@ -16,8 +16,9 @@ and the game goes on; ordinary abilities are still exchanged.
 """
 import unittest
 
-from tests.test_engine_mold_breaker import (FODDER, _battle, _lost, _mentions, _mon, _pivot, _team,  # noqa: F401
-                                            _turn, _Pinned, quiet)
+from tests.fixtures import (                                                                         # noqa: F401
+                                            FODDER, _battle, _lost, _mentions, _mon, _pivot, _team, _turn, _Pinned,
+                                            quiet)
 
 STARMIE = _mon('Starmie', 'Leftovers', 'Natural Cure', ['Skill Swap', 'Scald', 'Thunderbolt', 'Ice Beam'],
                nature='Timid')

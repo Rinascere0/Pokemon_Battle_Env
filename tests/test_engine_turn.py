@@ -73,7 +73,7 @@ from main.pokemon import Pokemon                                             # n
 from main.player import Player                                               # noqa: E402
 from main.utils import Utils                                                 # noqa: E402
 from tests.battle_steps import asking                                        # noqa: E402
-from tests.test_smart_ai import quiet                                        # noqa: E402
+from tests.fixtures import quiet                                             # noqa: E402
 import tools.equivalence as E                                                # noqa: E402
 import tools.rule_names as rule_names                                        # noqa: E402
 
