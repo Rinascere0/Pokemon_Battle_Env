@@ -3,8 +3,10 @@
 # - Code pull requests and every push to master run all test groups defined in tools/test_groups.py, each in its own
 #   minimal environment (explicit Python 3.12, Node when needed, Qt system libraries when needed, CPU PyTorch when
 #   needed, and only the submodules that group reads).
+# - A daily scheduled run on master executes the same full matrix as a flaky watch (UTC 18:30; a schedule event has no
+#   pull-request base, so it always takes the full-matrix path).
 # - Docs-only pull requests run tools/check_docs.py instead of the code test matrix.
-# - Both paths converge onto the single fixed-name check job `tests`, which verifies via the Actions API that every
+# - All paths converge onto the single fixed-name check job `tests`, which verifies via the Actions API that every
 #   expected job actually ran and succeeded, and prints a timing summary (queue, setup, tests, total, slowest shard).
 name: tests
 
@@ -13,6 +15,8 @@ on:
     branches: [master]
   push:
     branches: [master]
+  schedule:
+    - cron: '30 18 * * *'
   workflow_dispatch:
 
 permissions:

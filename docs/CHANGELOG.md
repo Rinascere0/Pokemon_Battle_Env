@@ -8,6 +8,12 @@
 
 ## 2026-12-14
 
+### #150 — ci: nightly full-matrix run on master as a flaky watch
+
+- **内容：** [`tests.yml`](../../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
+- **文档同步：** `CLAUDE.md` 的 CI 说明与 [`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节补一句每日定时；[`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 第 3 节第 5 项标记落地。
+- **怎样确认：** 工作流 YAML 结构校验通过；触发块为唯一行为改动，PR 自身按既有 `pull_request` 路径跑全矩阵全绿；schedule 生效与时间以合并后 Actions 的定时运行记录为准（首个应在次日 UTC 18:30 附近出现）。
+
 ### #148 — docs: record E/E′, the data-scaling round, and the confirmed low-budget search frontier (DNN_AI §27)
 
 - **内容（纯文档 L0 改动，无代码变化）：** 把第 6 步 2026-12-13/14 的三段后续结果按仓库外的结果文件（每个数字都由生成器从 JSON 读出，无一手抄）写进 [`ai/DNN_AI.md`](ai/DNN_AI.md) 新增的第 27 节：E 与 E′ 换搜索候选两次都未过双对手确认线（+0.94 [-1.64, +3.93] 与 +0.50 [-2.39, +3.59]，迭代"搜索→蒸馏"路线不做）；C 的数据量对照（10 万 vs 20 万局，严格嵌套、等更新数约 142k）主配对差 +0.10 [-3.38, +3.22] / -0.04 [-2.94, +2.81]，硬标签配方在 10 万局饱和、停止扩采；部署预算行的价值校准核查（50,000 局严格留出搜索轨迹，MSE 0.57695、斜率 0.9707、可靠 5/5，不触发重训）与低预算搜索强度–延迟前沿及其全新独立队伍确认（`b2` K=2,S=2：66.69 [63.56, 69.73] / 58.47 [55.30, 61.83]，29.6 毫秒；`b2` K=4,S=2：68.42 [65.37, 71.57] / 57.68 [54.58, 60.70]，41.9 毫秒；两条确认线都过）。[`MILESTONES.md`](MILESTONES.md) 的第 6 步条目补一句后续；同时记下读法收紧：改判一致率不是已证实的学习上限，后续对评分遗憾与稳定大分差劣选率一起看。
