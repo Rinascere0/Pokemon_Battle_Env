@@ -34,7 +34,7 @@ import sys
 
 RULE = ('engine/', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'main/player.py', 'lib/const.py', 'lib/functions.py',
         'lib/read_team.py')
-AI = ('ai/', 'lib/tool.py', 'lib/tool2.py', 'lib/views.py', 'lib/model.py')
+AI = ('ai/', 'lib/tool.py', 'lib/tool2.py', 'lib/views.py')
 LOOKUPS = ('get', 'pop', 'setdefault')
 ENDS = collections.OrderedDict([                 # the end of an attribute chain -> the class of what it holds
     ('current_ability', 'ability'), ('base_ability', 'ability'), ('ability', 'ability'),

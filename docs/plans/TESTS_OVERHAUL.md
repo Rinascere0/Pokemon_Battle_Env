@@ -9,7 +9,7 @@
   1. **【已完成，PR #129 `911be07`】** 单独修复 `tests/test_ui_fx.py` 的整局测试 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`：固定双方预置队伍（001 对 002）与 `random` 种子、在问询且无播拍时认输、等对局结束且队列清空再退出事件循环、失败断言附完整上下文。
   2. **【已上线并完成观察验证，PR #131 `9d21948` / #133 `eeb81fc` / #135 / #142 / #141】** 按当前 105 个测试模块（8 个依赖分组）运行 CI 工作流（`.github/workflows/tests.yml`），完成多轮真实 runner 耗时校准与正反例（测试失败 / 缺依赖与缺子模块 / 缺分片 / 纯文档路径）实测；是否启用分支必过检查、更新 `ACCEPTANCE.md` 第 4 节及夜间定时任务待用户定夺。
   3. **【已完成，PR #146，见第 4 节】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py` 被 26 个模块导入、`tests/test_engine_mold_breaker.py` 24 个、`tests/test_engine_turn.py` 24 个、`tests/test_rules_volatiles.py` 12 个），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。`tests.test_engine_turn` 的整套脚本工具箱有意留在原处（约 400 处属性引用、11 个文件的 `flow_tests.*`，搬移风险大于收益），登记为后续可选项。
-  4. **【待做，按各自退出条件】** 清理旧代码对照与未引用文件（`tests/test_engine_*.py` 的 `_was_*` 对照、`tests/old_ai_scoring.py` 夹具替换、`temp/test.py`、`temp/request.py`、`lib/model.py`、`lib/rl_player.py`）。
+  4. **【进行中：未引用文件部分已合入 PR #149；其余按各自退出条件，`_was_*` 对照与 `tests/old_ai_scoring.py` 的去留待用户决定】** 清理旧代码对照与未引用文件（`tests/test_engine_*.py` 的 `_was_*` 对照、`tests/old_ai_scoring.py` 夹具替换、~~`temp/test.py`、`temp/request.py`、`lib/model.py`、`lib/rl_player.py`~~——后四项零引用，已随 PR #149 删除）。
 
 ## 2. CI 设计（第 2 步）
 
