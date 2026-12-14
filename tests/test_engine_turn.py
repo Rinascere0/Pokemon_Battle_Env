@@ -68,10 +68,10 @@ from lib.const import ActionType, Signal                                     # n
 from lib.functions import gen_z_move                                         # noqa: E402
 import main.game as main_game                                                # noqa: E402
 import session.session as session_mod                                         # noqa: E402
-from main.env import Env                                                     # noqa: E402
-from main.pokemon import Pokemon                                             # noqa: E402
+from engine.env import Env                                                     # noqa: E402
+from engine.pokemon import Pokemon                                             # noqa: E402
 from main.player import Player                                               # noqa: E402
-from main.utils import Utils                                                 # noqa: E402
+from engine.utils import Utils                                                 # noqa: E402
 from tests.battle_steps import asking                                        # noqa: E402
 from tests.fixtures import quiet                                             # noqa: E402
 import tools.equivalence as E                                                # noqa: E402
@@ -80,7 +80,7 @@ import tools.rule_names as rule_names                                        # n
 # the engine's files, and with them the rule layer of stage 5 (engine/hooks.py, data/dex.py, engine/effects/,
 # engine/rules/...: registries and numbers today, the handlers of the rules from batch 5b on), listed by
 # tools/rule_names.py: what the layer is given of a seat, and how it calls for a switch, is guarded from its first day
-ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/log.py', 'main/player.py',
+ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'main/log.py', 'main/player.py',
                 'engine/mon.py', 'engine/turn.py') + tuple(rule_names.layer_files(ROOT))
 METHODS_OF_A_PLAYER = ('get_pivot', 'switch', 'lose', 'faint', 'use_mega', 'use_z', 'cure_all', 'get_last_alive',
                       'get_opponent_pivot')
@@ -1586,8 +1586,8 @@ class TheShapeOfTheState(unittest.TestCase):
         is what the shape names, no more (a name of nothing would be a stale shape) and no less.  What a seat is
         to the engine is what the engine reads of it, and each of its names is told what it is (a value, a list
         of its own, the team, one of the battle's)."""
-        for path, name, shape in (('main.pokemon', 'Pokemon', turn_mod.OF_A_MON),
-                                  ('main.env', 'Env', turn_mod.OF_THE_FIELD),
+        for path, name, shape in (('engine.pokemon', 'Pokemon', turn_mod.OF_A_MON),
+                                  ('engine.env', 'Env', turn_mod.OF_THE_FIELD),
                                   ('engine.turn', 'TurnFlow', turn_mod.OF_A_FLOW)):
             given = self._given(path, name)
             if name == 'Pokemon':
@@ -1636,12 +1636,12 @@ class APokemonHoldsNoBattle(unittest.TestCase):
     def test_the_class_gives_a_pokemon_nothing_of_the_battle(self):
         """``Pokemon`` neither gives itself a seat, a log, a field or a game nor reads one through itself: where it
         sits is two numbers, which ``setup`` is given."""
-        klass = next(node for node in WrittenOnce._tree('main.pokemon').body
+        klass = next(node for node in WrittenOnce._tree('engine.pokemon').body
                      if isinstance(node, ast.ClassDef) and node.name == 'Pokemon')
         self.assertEqual(self._touched(klass, self.BATTLE), [])
         setup = next(node for node in klass.body if isinstance(node, ast.FunctionDef) and node.name == 'setup')
         self.assertEqual([arg.arg for arg in setup.args.args], ['self', 'pkm_id', 'pid'])
-        given = TheShapeOfTheState._given('main.pokemon', 'Pokemon')
+        given = TheShapeOfTheState._given('engine.pokemon', 'Pokemon')
         self.assertTrue({'pkm_id', 'pid'} <= given)
         self.assertFalse(given & set(self.BATTLE))
 
@@ -2235,7 +2235,7 @@ class WrittenOnce(unittest.TestCase):
         return ast.parse(inspect.getsource(__import__(path, fromlist=['*'])))
 
     def test_the_position_of_a_battle_is_never_kept_by_a_generator(self):
-        for path in ('engine.turn', 'ai.neural.env', 'main.utils'):
+        for path in ('engine.turn', 'ai.neural.env', 'engine.utils'):
             tree = self._tree(path)
             self.assertFalse([node for node in ast.walk(tree) if isinstance(node, (ast.Yield, ast.YieldFrom))], path)
         tree = self._tree('engine.turn')
@@ -2274,7 +2274,7 @@ class WrittenOnce(unittest.TestCase):
                          if isinstance(node, ast.FunctionDef) and node.name == 'emergency_exit')
         self.assertIn('to_give_way', {target.attr for target in ast.walk(exit_rule)
                                       if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)})
-        utils = self._tree('main.utils')
+        utils = self._tree('engine.utils')
         handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                        and node.func.id in ('Switch', 'UsersOwn')]
         # Eject Button and pivot moves return Switch/UsersOwn; phaze moves/Red Card switch randomly via _random_phaze (#103).

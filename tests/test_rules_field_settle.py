@@ -4,8 +4,8 @@ Run from the repository root::
 
     python -m unittest tests.test_rules_field_settle -v
 
-The settle side of the engine -- ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``main/env.py``
-(``Env.step``) and ``main/utils.py`` (``switch_on``, ``resolve_move``) -- reads the weather, the terrain, the side
+The settle side of the engine -- ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``engine/env.py``
+(``Env.step``) and ``engine/utils.py`` (``switch_on``, ``resolve_move``) -- reads the weather, the terrain, the side
 conditions and the slot conditions at six places: ``add_status`` (Misty Terrain, Electric Terrain, Leaf Guard in the
 sun), ``end_turn`` (Grassy Terrain, the four weathers' end-of-turn block), ``switch`` (Healing Wish, Lunar Dance and
 the Z-move ``heal`` slot conditions; Toxic Spikes, Spikes, Sticky Web and Stealth Rock), ``Env.step`` (Wish),
@@ -36,7 +36,7 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                               # noqa: E402
 from engine import mon                                                     # noqa: E402
-from main.utils import Utils                                               # noqa: E402
+from engine.utils import Utils                                               # noqa: E402
 from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
 from tests.fixtures import quiet                                           # noqa: E402
 

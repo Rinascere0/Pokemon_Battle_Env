@@ -260,7 +260,7 @@ class patched(object):
 
 def with_damage_changed(factor):
     """``Utils.calc_dmg`` with every damage scaled: the damage coefficient of the engine changed."""
-    from main.utils import Utils
+    from engine.utils import Utils
     original = Utils.calc_dmg
 
     def calc_dmg(this, user, target, move, env, players, last):
@@ -412,7 +412,7 @@ class Recording(unittest.TestCase):
 
     def test_events_are_frozen_as_they_are_logged(self):
         from main.player import RandomPlayer
-        from main.pokemon import Pokemon
+        from engine.pokemon import Pokemon
         mon, other, player = Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.name, player.pkms = 0, 'One', [mon, other]
         mon.pid, mon.pkm_id, mon.name, other.pid, other.pkm_id, other.name = 0, 0, 'Before', 0, 1, 'Other'
@@ -886,7 +886,7 @@ class EngineChanged(unittest.TestCase):
         self.assertIsNone(E.compare_game(record, smart_followed(), ai=True))
 
     def test_an_engine_crash_is_told_apart_and_plays_the_same_again(self):
-        from main.utils import Utils
+        from engine.utils import Utils
         job, _ = scenario('short_game')
         original, calls = Utils.finish_turn, {}
 
@@ -1275,7 +1275,7 @@ class Values(unittest.TestCase):
 
     def test_a_pokemon_is_its_seat_and_slot(self):
         from main.player import RandomPlayer
-        from main.pokemon import Pokemon
+        from engine.pokemon import Pokemon
         player, other = RandomPlayer.__new__(RandomPlayer), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.pkms, player.name = 1, [Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon)], 'BJK'
         other.pid, other.pkms, other.name = 0, [Pokemon.__new__(Pokemon)], 'Satoshi'

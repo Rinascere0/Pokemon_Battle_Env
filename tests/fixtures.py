@@ -20,12 +20,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.utils as utils_mod                                             # noqa: E402
+import engine.utils as utils_mod                                             # noqa: E402
 from ai.arena import SyncGame                                              # noqa: E402
 from data.moves import Moves                                               # noqa: E402
 from lib.const import ActionType                                           # noqa: E402
 from lib.read_team import parse_team_sheet                                 # noqa: E402
-from main.env import Env                                                   # noqa: E402
+from engine.env import Env                                                   # noqa: E402
 from main.player import RandomPlayer                                       # noqa: E402
 from tests.battle_steps import round_of                                    # noqa: E402
 

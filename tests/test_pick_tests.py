@@ -43,8 +43,8 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
 
     def test_what_every_test_is_written_on_reaches_every_test(self):
         every = sorted(pick_tests.test_modules())
-        for path in ('engine/turn.py', 'session/session.py', 'net/protocol.py', 'main/utils.py',
-                     'main/pokemon.py', 'main/game.py', 'lib/functions.py', 'data/pokedex.py',
+        for path in ('engine/turn.py', 'session/session.py', 'net/protocol.py', 'engine/utils.py',
+                     'engine/pokemon.py', 'main/game.py', 'lib/functions.py', 'data/pokedex.py',
                      'team/001_hawlucha_psychic_seed_ho.txt', 'tests/fixtures.py',
                      'tools/test_groups.py', 'tools/run_tests.py',
                      'requirements.txt', '.python-version', '.github/workflows/tests.yml'):

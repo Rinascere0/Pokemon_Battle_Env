@@ -23,9 +23,9 @@ from data.moves import Moves                                            # noqa: 
 from engine.turn import Switch, UsersOwn                                # noqa: E402
 from lib.const import Status                                            # noqa: E402
 from lib.read_team import parse_team_sheet                               # noqa: E402
-from main.env import Env                                                # noqa: E402
+from engine.env import Env                                                # noqa: E402
 from main.player import RandomPlayer                                    # noqa: E402
-from main.utils import Utils                                            # noqa: E402
+from engine.utils import Utils                                            # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settle_moves.json.gz')
 

@@ -5,7 +5,7 @@ A rule of an ability, an item, a field state or a volatile status is a handler r
 HOOK POINTS: the places where the code compared names before.  A rule of one move is a handler registered for the
 move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states (batch 5b:
 ``engine/rules/field_query.py`` on the query side and ``engine/rules/field_settle.py`` on the settle side), which
-``engine/queries.py``, ``lib/functions.py``, ``engine/mon.py``, ``main/env.py`` and ``main/utils.py`` ask for; the
+``engine/queries.py``, ``lib/functions.py``, ``engine/mon.py``, ``engine/env.py`` and ``engine/utils.py`` ask for; the
 other registries stay empty until their batch comes.
 
 How a handler is registered (the names are the data's ids; the registries are indexed by the names the engine

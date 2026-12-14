@@ -6,12 +6,12 @@ log (stage 2h of the refactor), so a decision may ask as often as it likes, of t
 asked is the battle as it stands: the ability and the item that a Pokemon's rules consult are the ones its
 last ``calc_stat`` left in force (``ability_in_force`` and ``item_in_force`` say which they are).
 
-The rules that act keep what they do to the battle to themselves.  ``main.utils.Utils.calc_dmg`` asks
+The rules that act keep what they do to the battle to themselves.  ``engine.utils.Utils.calc_dmg`` asks
 ``damage`` and then tells the log, draws the critical hit and the roll, and spends what the hit spends;
 ``Utils.check_useful`` asks ``always_hits``, ``turned_away`` and ``accuracy`` and does what the target's
 ability does about a move it turns away; ``Utils.check_prior`` asks ``quicker_of`` and ``order_of`` and
 draws the coin of every tie, as it always did;
-``main.pokemon.Pokemon.calc_stat`` asks the stats and keeps them.  Before this batch each of those held
+``engine.pokemon.Pokemon.calc_stat`` asks the stats and keeps them.  Before this batch each of those held
 the whole of its rule.  ``tests/test_engine_queries.py`` keeps the way each was written, and makes sure
 that the way it was and the way it is give the same answer, on two copies of one battle.
 

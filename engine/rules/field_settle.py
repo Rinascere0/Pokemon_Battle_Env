@@ -1,8 +1,8 @@
 """The handlers of the field states on the SETTLE side (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md,
 section 5b).
 
-Where ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``main/env.py`` (``Env.step``) and
-``main/utils.py`` (``switch_on``, ``resolve_move``) compared the weather, the terrain, a side condition or a slot
+Where ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``engine/env.py`` (``Env.step``) and
+``engine/utils.py`` (``switch_on``, ``resolve_move``) compared the weather, the terrain, a side condition or a slot
 condition by name, they ask the registry of the field now (``engine.hooks``: ``ask_field``, ``ask_side``,
 ``ask_slot``).  A handler is one function for one state of the field at one hook point.  It gets only what is at hand
 at its point -- the field, the log, the Pokemon/seats and the primitives/helpers the point passes --, tells the log
@@ -30,9 +30,9 @@ hook point            given besides ``env``                                   ef
 ====================  ======================================================  =========================================
 
 Not here, on purpose (the plan's section 10): rules owned by an ability or move rather than by the field state --
-the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
+the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``engine/utils.py``, 5g),
 Morning Sun/Moonlight/Synthesis and Shore Up (``engine/rules/moves_status.py``, 5f), Brick Break/Psychic Fangs breaking screens
-(``main/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
+(``engine/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
 Known quirks carried verbatim: Electric Terrain stops sleep regardless of groundedness (pending 177), Crafty Shield
 checks ``move['target'] == 'common'`` (pending 191), and Psychic Terrain stops any non-zero priority move regardless
 of groundedness.
@@ -73,7 +73,7 @@ def mist_before_stat_drop(env, log, pkm, players, source=None, bypass_sub=False,
         return True
 
 
-# ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
+# ---- end of the turn (engine/mon.py end_turn, engine/env.py Env.step)
 
 
 @field('end_of_turn', 'grassyterrain')
@@ -150,7 +150,7 @@ def z_heal_on_switch(env, log, pkm, players, heal, cure_status, **given):
     return True
 
 
-# ---- switching in: terrain seeds (main/utils.py switch_on)
+# ---- switching in: terrain seeds (engine/utils.py switch_on)
 
 
 @field('switch_in', 'electricterrain')
@@ -230,7 +230,7 @@ def stealth_rock_on_entry(env, log, pkm, players, damage, **given):
         damage(log, pkm, env, players, 0, perc=1 / 8, attr='Rock')
 
 
-# ---- before a move executes (main/utils.py resolve_move)
+# ---- before a move executes (engine/utils.py resolve_move)
 
 
 @field('before_move', 'craftyshield')

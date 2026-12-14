@@ -616,7 +616,7 @@ class TheDeclarationTables(unittest.TestCase):
             classes['field'].update(table)
         sites = rule_names.scan(ROOT, rule_names.files_of(ROOT), rule_names.tables_of_names(ROOT))
         for site in sites:
-            if site['scope'] != 'rule' or site['class'] not in classes or site['file'] == 'main/env.py':
+            if site['scope'] != 'rule' or site['class'] not in classes or site['file'] == 'engine/env.py':
                 continue
             for key in site['names']:
                 if key in classes[site['class']]:

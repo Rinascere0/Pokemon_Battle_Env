@@ -33,8 +33,8 @@ from engine.project import Told                                                 
 from engine.turn import TURN, TurnFlow                                                          # noqa: E402
 from lib.const import ActionType, logType                                                       # noqa: E402
 from lib.read_team import parse_team_sheet                                                      # noqa: E402
-from main.env import Env                                                                         # noqa: E402
-from main.utils import Utils                                                                      # noqa: E402
+from engine.env import Env                                                                         # noqa: E402
+from engine.utils import Utils                                                                      # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
 from tests.battle_steps import asking                                                            # noqa: E402
 from tests.fixtures import _block, _pivot, _team, _two_teams, quiet                             # noqa: E402
@@ -48,7 +48,7 @@ SWEEPER = _block('Mamoswine', 'Leftovers', 'Thick Fat', ['Earthquake', 'Ice Shar
 ABSORBER = _block('Vaporeon', 'Leftovers', 'Water Absorb', ['Wish', 'Scald', 'Ice Beam', 'Protect'])
 THE_FODDER = _team(FODDER)
 THE_LEADERS = _team(INTIMIDATOR)
-SPEAKING = ('main/env.py', 'main/utils.py', 'engine/mon.py', 'engine/rules/field_settle.py', 'engine/rules/status_settle.py',
+SPEAKING = ('engine/env.py', 'engine/utils.py', 'engine/mon.py', 'engine/rules/field_settle.py', 'engine/rules/status_settle.py',
             'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_entry.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py',
             'engine/rules/item_settle.py', 'engine/rules/moves_status.py', 'engine/rules/moves_settle.py',
             'engine/effects/status.py', 'engine/effects/attack.py',
@@ -572,7 +572,7 @@ class WrittenOnce(unittest.TestCase):
         marking = [path for path in flow_tests.ENGINE_FILES + ('engine/events.py',)
                    if any(isinstance(node, ast.Attribute) and node.attr == 'ability_revealed'
                           for node in ast.walk(self._tree(path[:-3].replace('/', '.'))))]
-        self.assertEqual(marking, ['main/pokemon.py', 'engine/events.py'])
+        self.assertEqual(marking, ['engine/pokemon.py', 'engine/events.py'])
 
 
 if __name__ == '__main__':

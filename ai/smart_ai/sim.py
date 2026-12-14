@@ -14,8 +14,8 @@ move data is shared because the engine treats it as read-only.
 import threading
 
 from lib.const import ActionType
-from main.pokemon import Pokemon
-from main.utils import Utils
+from engine.pokemon import Pokemon
+from engine.utils import Utils
 from engine.events import emit
 from engine.mon import cure_status, switch
 from engine.turn import REPLACE, TURN, TurnFlow

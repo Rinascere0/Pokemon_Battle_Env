@@ -9,7 +9,7 @@ from data.moves import Moves
 from engine import legality, queries
 from lib.const import Weather
 from lib.functions import imm_ground, imm_poison
-from main.utils import Utils
+from engine.utils import Utils
 from tests.fixtures import _Rng, _world
 
 

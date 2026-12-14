@@ -242,7 +242,7 @@ def fairy_lock_in_the_traps(env, **given):
     return True
 
 
-# ---- move type override (main/utils.py _execute_move: Ion Deluge)
+# ---- move type override (engine/utils.py _execute_move: Ion Deluge)
 
 
 @field('move_type', 'iondeluge')

@@ -1,12 +1,12 @@
 import random
 
-from main.env import Env
+from engine.env import Env
 # import your own player class
 from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
 from main.ui_player import myPlayer
 from main.log import BattleLog
 from main import beats
-from main.utils import Utils
+from engine.utils import Utils
 from engine.project import project
 from engine.events import emit
 from lib.functions import *

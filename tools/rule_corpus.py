@@ -343,7 +343,7 @@ def fill_recipes():
         into_hazards('Spikes', foe=STRONG), into_hazards('Toxic Spikes', foe=STRONG))
     add('ability', 'Poison Heal', given('Poison Powder'))        # plainly poisoned, not badly
     add('ability', 'Immunity', into_hazards('Toxic Spikes'))
-    # Damp is asked of both sides of an explosion (the user's at main/utils.py:444, the target's at 448): the holder itself
+    # Damp is asked of both sides of an explosion (the user's at engine/utils.py:444, the target's at 448): the holder itself
     # uses Explosion, so both places are reached whichever side is asked first
     add('ability', 'Damp', holder_attacks_with('uses-explosion', 'Explosion'))
     # what the code asks only in a particular company

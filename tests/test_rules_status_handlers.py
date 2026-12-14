@@ -9,7 +9,7 @@ import unittest
 from data.moves import Moves
 from engine.rules.volatiles import COUNTED
 from lib.const import ActionType
-from main.utils import NoLog, Utils
+from engine.utils import NoLog, Utils
 from tests.test_engine_turn import Steady, Tape, _battle, _freeze, _sheet
 from tests.fixtures import _world
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 from data.moves import Moves
-from main.utils import Utils
+from engine.utils import Utils
 from tests.test_engine_turn import Steady, _freeze
 from tests.fixtures import _world
 

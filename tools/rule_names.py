@@ -21,8 +21,8 @@ of a lookup (its result says whether the key was there), or of what a key is wri
 
     python tools/rule_names.py <tree> [--json <file>] [--name <Name>] [--class ability,item,...] [--scope rule|all]
 
-Without --json the summary is printed: sites by class and file for the rule code (engine, main/utils.py,
-main/env.py, main/pokemon.py, lib/const.py, lib/functions.py), and with --scope all for the AI's code too.
+Without --json the summary is printed: sites by class and file for the rule code (``engine/`` -- ``engine/pokemon.py``, ``engine/env.py`` and
+``engine/utils.py`` are in the package since stage 6a -- and lib/const.py, lib/functions.py), and with --scope all for the AI's code too.
 """
 import argparse
 import ast
@@ -32,7 +32,7 @@ import os
 import re
 import sys
 
-RULE = ('engine/', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'main/player.py', 'lib/const.py', 'lib/functions.py',
+RULE = ('engine/', 'main/player.py', 'lib/const.py', 'lib/functions.py',
         'lib/read_team.py')
 AI = ('ai/', 'lib/tool.py', 'lib/tool2.py', 'lib/views.py')
 LOOKUPS = ('get', 'pop', 'setdefault')

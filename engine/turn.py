@@ -90,8 +90,8 @@ from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
 from engine.project import project
 from lib.functions import gen_z_move, mega_stones
-from main.env import Env
-from main.pokemon import Pokemon
+from engine.env import Env
+from engine.pokemon import Pokemon
 from main.player import Player
 
 LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
@@ -358,7 +358,7 @@ def _copy_of(rng):
 
 
 # ---------------------------------------------------------------- the shape of the state
-# What a battle is made of as the engine writes it (main/pokemon.py, engine/mon.py, main/player.py, main/env.py).
+# What a battle is made of as the engine writes it (engine/pokemon.py, engine/mon.py, main/player.py, engine/env.py).
 # A copy is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by
 # attribute, whether it is a value; a container of the part's own, copied by its own copy without walking what
 # is in it; a container that may be one object on two parts, copied once; the data table's, shared with the

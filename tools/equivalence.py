@@ -148,7 +148,7 @@ def _engine_types():
     stand, and the two records an event tells of them (``engine.events``)."""
     global _ENGINE_TYPES
     if _ENGINE_TYPES is None:
-        from main.pokemon import Pokemon
+        from engine.pokemon import Pokemon
         from main.player import Player
         from engine.events import EventMon, EventSeat
         _ENGINE_TYPES = (Pokemon, Player, EventMon, EventSeat)

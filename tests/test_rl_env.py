@@ -30,9 +30,9 @@ import numpy as np                                          # noqa: E402
 
 import main.game as game_mod                                # noqa: E402
 import main.player as player_mod                            # noqa: E402
-import main.pokemon as pkm_mod                              # noqa: E402
+import engine.pokemon as pkm_mod                              # noqa: E402
 import engine.mon as engine_mon                             # noqa: E402
-import main.utils as utils_mod                              # noqa: E402
+import engine.utils as utils_mod                              # noqa: E402
 from lib.const import ActionType, SwitchType                # noqa: E402
 from lib.read_team import read_team_by_id                  # noqa: E402
 from ai.neural import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, SWITCH, TURN, Z_MOVE,

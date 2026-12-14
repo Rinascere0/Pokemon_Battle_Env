@@ -15,7 +15,7 @@ from lib.const import ActionType, SwitchType
 from lib.functions import gen_z_move, imm_ground
 from lib.read_team import parse_team_sheet
 from main.log import BattleLog
-from main.utils import Utils
+from engine.utils import Utils
 from tests.fixtures import _Pinned, _battle as _mb_battle, _pivot, _turn
 from tests.test_engine_turn import _battle as _flow_battle
 

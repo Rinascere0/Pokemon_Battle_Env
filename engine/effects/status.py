@@ -2,7 +2,7 @@
 
 Applies the data fields of status moves (``zMove``, ``boosts``, ``status``, ``volatileStatus``,
 ``weather``, ``pseudoWeather``, ``terrain``, ``sideCondition``, ``slotCondition``, and ``heal``)
-in the exact order and with the exact log events of ``main/utils.py``.
+in the exact order and with the exact log events of ``engine/utils.py``.
 """
 
 from engine.events import emit

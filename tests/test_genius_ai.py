@@ -21,8 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.pokemon as pkm_mod                               # noqa: E402
-import main.utils as utils_mod                               # noqa: E402
+import engine.pokemon as pkm_mod                               # noqa: E402
+import engine.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                                  # noqa: E402
 from engine.turn import TURN, side_of                                      # noqa: E402
 from ai.genius_ai import belief as bl                       # noqa: E402

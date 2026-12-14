@@ -28,7 +28,7 @@ from engine.events import EventMon, EventSeat, emit                             
 from engine.project import LEFT, SCREENS, STONE, TERRAINS, WEATHERS, Told                        # noqa: E402
 from engine.turn import TURN                                                                     # noqa: E402
 from lib.const import ActionType, logType, mega_stones, vstatus_turn                             # noqa: E402
-from main.env import Env                                                                         # noqa: E402
+from engine.env import Env                                                                         # noqa: E402
 import main.game as main_game                                                                    # noqa: E402
 from tests.test_engine_observe import _shape                                                     # noqa: E402
 import tests.test_engine_queries as query_tests                                                  # noqa: E402

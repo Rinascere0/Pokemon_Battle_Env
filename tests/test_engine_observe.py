@@ -373,7 +373,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         flow = query_tests._arranged({'user': {'stages': {'atk': 2}}, 'foe': {'current_ability': 'Unaware'}})
         me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
         self.assertEqual(me.Atk, 2 * me.stats['atk'])
-        me.calc_stat(flow.env, foe, raw=True)                    # as main/utils.py calc_dmg does for the attacker
+        me.calc_stat(flow.env, foe, raw=True)                    # as engine/utils.py calc_dmg does for the attacker
         self.assertEqual(me.Atk, me.stats['atk'])                 # what the move left: without the boost ...
         seen = _seen(flow.game, 0)['my_team']['pkms'][0]
         self.assertEqual((seen['atk'], seen['stat_lv']['atk']), (2 * me.stats['atk'], 2))
