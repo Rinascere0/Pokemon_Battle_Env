@@ -182,6 +182,10 @@ class Pokemon:
 
         # True if it's the first turn after pkm switches on
         self.switch_on = True
+        # True during the remainder of the turn a pkm switched in mid-turn (keeps switch_on for next turn)
+        self.just_switched = False
+        # True while focusing at turn start for Focus Punch
+        self.focus_punch = False
         # True if pkm is about to switch (for pursuit)
         self.to_switch = False
         # True if damage took a Pokemon with Emergency Exit below half: it gives way where the engine is next
@@ -233,6 +237,8 @@ class Pokemon:
     def prep(self, env, target, next_move):
         self.calc_stat(env, target)
         self.turn = True
+        self.just_switched = False
+        self.focus_punch = False
         self.next_move = None
         if next_move['type'] != ActionType.Switch:
             self.next_move = next_move['item']

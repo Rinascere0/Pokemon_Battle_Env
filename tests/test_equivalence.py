@@ -1051,7 +1051,7 @@ class Commands(unittest.TestCase):
     def test_record_and_verify(self):
         out = self.path('random.jsonl.gz')
         code, text = run_command('record', '--seats', 'RandomPlayer,RandomPlayer', '--teams', self.teams,
-                                 '--games', '2', '--seed', '5', '--workers', '1', '--out', out)
+                                 '--games', '2', '--seed', '1', '--workers', '1', '--out', out)
         self.assertEqual(code, 0, text)
         self.assertIn('Recorded 2 games of RandomPlayer, RandomPlayer (env, engine)', text)
         self.assertIn('decision points: in_turn', text)
@@ -1060,7 +1060,7 @@ class Commands(unittest.TestCase):
         self.assertIn('2 games, 2 same, 0 differ', text)
         with gzip.open(out, 'rt', encoding='utf-8') as handle:
             head = json.loads(handle.readline())
-        rng = random.Random(5)
+        rng = random.Random(1)
         seeds = [rng.randrange(1 << 30) for _ in range(2)]
         self.assertEqual([(job['presets'], job['seed']) for job in head['jobs']],
                          [(list(SCENARIOS['u_turn']['presets']), seed) for seed in seeds])

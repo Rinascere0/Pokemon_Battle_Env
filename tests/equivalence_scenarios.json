@@ -59,18 +59,19 @@
       "what": "both sides are asked for a replacement inside one turn, one after the other"
     },
     "both_replacement": {
+      "note": "reselected seed after R6-a rule fixes shifted seed 1 trajectory",
       "outcome": "decided",
-      "points": 39,
+      "points": 43,
       "presets": [
         323,
         357
       ],
-      "rounds": 15,
+      "rounds": 17,
       "seats": [
         "tests.equivalence_seats:AlphaAsItWas",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 1,
+      "seed": 27,
       "shows": [
         "both_replacement",
         "outcome:decided"
@@ -78,18 +79,19 @@
       "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
     },
     "forced_by_foe": {
+      "note": "reselected seed after R6-a rule fixes shifted seed 8 trajectory",
       "outcome": "decided",
-      "points": 76,
+      "points": 97,
       "presets": [
         453,
         453
       ],
-      "rounds": 32,
+      "rounds": 43,
       "seats": [
         "tests.equivalence_seats:AlphaAsItWas",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 8,
+      "seed": 7,
       "shows": [
         "forced_by_foe",
         "outcome:decided"
@@ -176,19 +178,20 @@
     },
     "smart": {
       "mode": "ai",
+      "note": "reselected seed 2 after R6-a #38 Transform 5-PP fix caused seed 1 Ditto-Smeargle to Struggle under Taunt",
       "outcome": "decided",
-      "points": 58,
+      "points": 38,
       "presets": [
         217,
         254
       ],
-      "rounds": 24,
+      "rounds": 15,
       "samples": 2,
       "seats": [
         "SmartPlayer",
         "SmartPlayer"
       ],
-      "seed": 1,
+      "seed": 2,
       "shows": [],
       "what": "the strategy AI deciding: every turn of the game has its report of candidates and scores"
     },
@@ -212,19 +215,19 @@
       "what": "Struggle: no move left, only the first move id is allowed"
     },
     "timeout": {
-      "note": "reselected after R4-a fixed Pressure PP underflow (#166) on old preset 306/201",
+      "note": "reselected after R6-a fixed Struggle typeless damage and recoil (#36) on old preset 417/437",
       "outcome": "timeout",
       "points": null,
       "presets": [
-        417,
-        437
+        426,
+        426
       ],
       "rounds": null,
       "seats": [
-        "RandomPlayer",
-        "RandomPlayer"
+        "tests.equivalence_seats:AlphaAsItWas",
+        "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 674540771,
+      "seed": 4,
       "shows": [
         "outcome:timeout"
       ],

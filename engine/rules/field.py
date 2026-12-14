@@ -244,6 +244,8 @@ SLOT_CONDITIONS = _table(
     FieldState('Wish', 'Wish', turns=2, counted=STEP, initial=None, keeps='wish', read_by=('engine/rules/field_settle.py:a_wish_at_end_of_turn',)),
     FieldState('lunardance', 'Lunar Dance', read_by=('engine/rules/field_settle.py:lunar_dance_on_switch',)),
     FieldState('heal', None, read_by=('engine/rules/field_settle.py:z_heal_on_switch',)),            # the Z effect of a status move writes it
+    FieldState('future', None, turns=3, counted='Utils.step_future', initial=None,
+               read_by=('engine/rules/field_settle.py:future_attack_at_end_of_turn', 'engine/mon.py:add_future')),
 )
 
 TABLES = {'weather': WEATHER, 'terrain': TERRAIN, 'pseudo': PSEUDO_WEATHER, 'side': SIDE_CONDITIONS,

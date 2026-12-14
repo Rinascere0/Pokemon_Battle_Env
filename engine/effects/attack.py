@@ -26,6 +26,7 @@ def apply_charge_and_off_field(log, user, env, players, move, *, use_item=None):
     if 'charge' in move['flags']:
         if user.charge is None:
             user.charge = sk_name
+            user.charge_round = 0
             if sk_name in CHARGE_SUN_MOVES:
                 emit(log, actor=user, event='solar', players=players)
                 if env.weather in ('sunnyday', 'desolateland'):
@@ -35,15 +36,14 @@ def apply_charge_and_off_field(log, user, env, players, move, *, use_item=None):
                     user.charge = None
                     return False
             if user.charge is not None:
+                if sk_name in OFF_FIELD_MOVES:
+                    user.off_field = sk_name
                 return True
         else:
             user.charge = None
-
-    if sk_name in OFF_FIELD_MOVES:
-        if not user.off_field:
-            user.off_field = sk_name
-        else:
-            user.off_field = None
+            user.charge_round = 0
+            if user.off_field:
+                user.off_field = None
     return False
 
 
@@ -129,14 +129,20 @@ def apply_secondaries(log, user, target, env, players, move, dmg, *,
 
 def apply_drain(log, user, target, env, players, move, dmg, *, heal):
     """Apply ``move['drain']`` recovery."""
-    if 'drain' in move:
+    if 'drain' in move and dmg > 0:
         drained = int(move['drain'][0] / move['drain'][1] * dmg)
         heal(log, user, env, players, drained, False, target, drain=True)
 
 
 def apply_recoil(log, user, env, players, move, dmg, *, damage):
-    """Apply ``move['recoil']`` self-damage unless prevented by ability."""
-    if 'recoil' in move:
+    """Apply ``move['recoil']`` or ``move['struggleRecoil']`` self-damage."""
+    if 'struggleRecoil' in move:
+        if user.alive:
+            recoil = max(1, round(user.maxHP / 4))
+            emit(log, actor=user, event='recoil', players=players)
+            damage(log, user, env, players, recoil, direct=True)
+        return
+    if 'recoil' in move and dmg > 0 and user.alive:
         if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, log, user, players):
             recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
             emit(log, actor=user, event='recoil', players=players)

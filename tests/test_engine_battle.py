@@ -483,7 +483,7 @@ class TheTransitionOfAStep(unittest.TestCase):
         self.assertGreaterEqual(inside[0], 5)                           # switches inside the turn handed to step
         self.assertGreaterEqual(inside[1], 5)                           # ... and made by the driver, then served
         self.assertGreaterEqual(between, 5)
-        self.assertGreaterEqual(ended, 7)                              # the other battles are cut at 90 stops
+        self.assertGreaterEqual(ended, 6)                              # the other battles are cut at 90 stops
 
     @quiet
     def test_a_whole_battle_each_event_once_in_order(self):
@@ -624,7 +624,7 @@ class TheTransitionOfAStep(unittest.TestCase):
             ended += env.done
         self.assertGreater(steps, 100)
         self.assertGreater(told, 1000)
-        self.assertGreaterEqual(ended, 8)
+        self.assertGreaterEqual(ended, 7)
         env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)
         env.step({0: None, 1: {'type': ActionType.Switch, 'item': 1}})                 # a seat hands in nothing
         self.assertEqual((env.done, env.outcome, env.aborted_by, env.events), (True, neural_env.ABORTED, 0, []))

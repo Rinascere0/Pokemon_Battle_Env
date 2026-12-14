@@ -546,10 +546,18 @@ SITUATIONS += (
     _sit('Air Balloon plain string', foe=_with_item('Air Balloon'), types=('Ground',)),
     _sit('Knock Off on Arceus-Fire Plate', foe=dict(_with_item('Flame Plate'), name='Arceus-Fire'), moves='named'),
     _sit('Knock Off on foreign Mega Stone', foe=dict(_with_item('Charizardite X'), name='Snorlax'), moves='named'),
+    # R6-a query branches (#36 Struggle, #44 zero-BP moves, #45/#190 crits, #46 ignoreDefensive)
+    _sit('Sacred Sword vs boosted Defense', foe={'stages': {'def': 2}}, types=('Fighting',)),
+    _sit('Struggle vs Ghost', foe={'attr': ['Ghost']}, moves='r6a'),
+    _sit('Crits with negative Atk and positive Def behind Reflect',
+         user={'stages': {'atk': -2}}, foe={'stages': {'def': 2}}, field={'side': ('reflect',)}, moves='r6a'),
 )
 RECOILING = dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
 MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for name in NAMED),
             'reckless': (RECOILING,),
+            'r6a': tuple(Moves[_key(name)] for name in ('Struggle', 'Sacred Sword', 'Super Fang', 'Flail',
+                                                         'Wring Out', 'Punishment', 'Frustration', 'Beat Up',
+                                                         'Tackle', 'Foul Play')),
             'protect': tuple(Moves[_key(name)] for name in ('Protect', 'Tackle', 'Feint', 'Close Combat', 'Surf'))
             + Z_MOVES, 'type': ()}
 ASKED_BY_THE_RULES = ('ability_in_force', 'item_in_force', 'stat_values', 'weight_of', 'fixed_damage', 'power',
@@ -1273,10 +1281,10 @@ def _was_check_useful(utils, env, players, user, target, move, last):
     always_hit = False
 
     # check charge move
-    power_herb_used = False
     if 'charge' in move['flags']:
         if user.charge is None:
             user.charge = move['name']
+            user.charge_round = 0
             if move['name'] in ['Solar Beam', 'Solar Blade']:
                 emit(utils.log, actor=user, event='solar', players=players)
                 if env.weather in ('sunnyday', 'desolateland'):
@@ -1285,18 +1293,15 @@ def _was_check_useful(utils, env, players, user, target, move, last):
                 use_item(utils.log, user, env, players)
                 emit(utils.log, actor=user, event='+powerherb', players=players)
                 user.charge = None
-                power_herb_used = True
             if user.charge is not None:
+                if sk_name in ('Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce', 'Dive'):
+                    user.off_field = sk_name
                 return Onhold
         else:
             user.charge = None
-
-    # check off field
-    if not power_herb_used and sk_name in ['Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce']:
-        if not user.off_field:
-            user.off_field = sk_name
-        else:
-            user.off_field = None
+            user.charge_round = 0
+            if user.off_field:
+                user.off_field = None
 
     # check protect
     if target.protect_move:
@@ -1428,7 +1433,7 @@ def _was_check_useful(utils, env, players, user, target, move, last):
         return NoEffect
 
     # check no effect move type
-    if sk_ctg != 'Status':
+    if sk_ctg != 'Status' and sk_name != 'Struggle':
         type_buff = 1
         for attr in target.attr:
             if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
@@ -1506,7 +1511,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if sk_name == 'Endeavor':
         return target.HP - user.HP
 
-    if sk_name == 'Nature\'s Madness':
+    if sk_name in ("Nature's Madness", 'Super Fang'):
         return max(target.HP // 2, 1)
 
     if sk_name == 'Guardian of Alola':
@@ -1537,8 +1542,21 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if sk_name == 'Pursuit' and target.to_switch:
         power *= 2
 
-    if sk_name == 'Return':
+    if sk_name in ('Return', 'Frustration'):
         power = 102
+
+    if sk_name in ('Flail', 'Reversal'):
+        ratio = max(1, (48 * user.HP) // user.maxHP) if user.maxHP > 0 else 48
+        power = 200 if ratio < 2 else 150 if ratio < 5 else 100 if ratio < 10 else 80 if ratio < 17 else 40 if ratio < 33 else 20
+
+    if sk_name in ('Wring Out', 'Crush Grip'):
+        power = max(1, int(math.floor(120 * target.HP / target.maxHP + 0.5))) if target.maxHP > 0 else 1
+
+    if sk_name == 'Punishment':
+        power = min(200, 60 + 20 * sum(lv for k, lv in target.stat_lv.items() if k != 'ct' and lv > 0))
+
+    if sk_name == 'Beat Up':
+        power = power if power else 15
 
     if sk_name == 'Water Shuriken' and user.name == 'Greninja-Ash':
         power = 20
@@ -1623,26 +1641,37 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         emit(utils.log, event='ct')
 
     # physical/special
-    if ctg == 'Physical':
-        Atk = user.Atk
-        Def = target.Def
-    else:
-        Atk = user.Satk
-        Def = target.Sdef
-
-    if 'defensiveCategory' in move:
-        if move['defensiveCategory'] == 'Physical':
-            Def = target.Def
+    atk_key = 'atk' if ctg == 'Physical' else 'spa'
+    def_key = 'def' if (ctg == 'Physical' or move.get('defensiveCategory') == 'Physical') else 'spd'
+    Atk = user.Atk if atk_key == 'atk' else user.Satk
+    Def = target.Def if def_key == 'def' else target.Sdef
+    atk_holder = user
 
     if sk_name == 'Foul Play':
         Atk = target.Atk
+        atk_holder = target
+        atk_key = 'atk'
+
+    if move.get('ignoreDefensive') and user.ability != 'Unaware':
+        def_lv = target.stat_lv[def_key]
+        if def_lv:
+            Def = max(1, int(Def / calc_stat_lv(def_lv)))
+    if ct_buff > 1:
+        atk_unaware = (user.ability == 'Unaware') if atk_holder is target else (target.ability == 'Unaware')
+        atk_lv = atk_holder.stat_lv[atk_key]
+        if atk_lv < 0 and not atk_unaware:
+            Atk = max(1, int(Atk / calc_stat_lv(atk_lv)))
+        if not move.get('ignoreDefensive') and user.ability != 'Unaware':
+            def_lv = target.stat_lv[def_key]
+            if def_lv > 0:
+                Def = max(1, int(Def / calc_stat_lv(def_lv)))
 
     lv = user.lv
     dmg = (2 * lv + 10) / 250 * Atk / Def * power + 2
 
     # 本系加成
     stab_buff = 1
-    if sk_type in user.attr:
+    if sk_type in user.attr and not move.get('struggleRecoil'):
         if user.ability == 'Adaptability':
             stab_buff = 2
         else:
@@ -1869,7 +1898,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         other_buff *= 0.5
 
     target_sidecond = env.get_sidecond(target)
-    if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit':
+    if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit' and ct_buff <= 1:
         if target_sidecond['lightscreen'] and ctg == 'Special':
             other_buff *= 0.5
         if target_sidecond['reflect'] and ctg == 'Physical':

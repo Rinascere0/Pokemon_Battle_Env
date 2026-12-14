@@ -744,6 +744,15 @@ class BattleLog:
             elif event == 'predict':
                 log = 'predicted an attack!'
 
+            elif event == '+future':
+                log = 'took the ' + str(val) + ' attack!'
+
+            elif event == 'focuspunch':
+                log = 'is tightening its focus!'
+
+            elif event == 'lost_focus':
+                log = 'lost its focus and couldn\'t move!'
+
             elif event == 'solar':
                 log = 'absorbed the light!'
 

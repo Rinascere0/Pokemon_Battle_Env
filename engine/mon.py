@@ -19,7 +19,7 @@ import copy
 from data.pokedex import pokedex
 from engine import hooks, legality, queries
 from engine.events import emit
-from engine.rules import items, statuses, volatiles
+from engine.rules import items, moves as moves_table, statuses, volatiles
 from lib.const import full_stat, full_status, logType, protect_moves
 from lib.functions import dex_key, gen_stats, get_attr_fac, imm_ground, imm_poison
 
@@ -85,15 +85,15 @@ def transpose(log, pkm, env, players, target, entering=False):
     pkm.gender = target.gender
     pkm.stats = target.stats.copy()
     pkm.stat_lv = target.stat_lv.copy()
-    pkm.attr = target.attr
+    pkm.attr = list(target.attr)
     set_ability(log, pkm, env, players, move=None, sub=target.current_ability, entering=entering)
     pkm.lv = target.lv
     pkm.nature = target.nature
     pkm.base_weight = target.base_weight
-    pkm.moves = target.moves
-    pkm.move_infos = target.move_infos
-    pkm.pp = target.pp
-    pkm.maxpp = target.maxpp
+    pkm.moves = list(target.moves)
+    pkm.move_infos = list(target.move_infos)
+    pkm.pp = [5] * len(target.moves)
+    pkm.maxpp = [5] * len(target.moves)
 
 
 def bond_evolve(log, pkm, env, players):
@@ -182,10 +182,12 @@ def lose_item(log, pkm, env, players, sub=None, source=None):
 
 
 def add_future(log, pkm, env, players, user, sk_name):
-    if sk_name not in pkm.future:
-        pkm.future.append({sk_name: {round: 2, user: user}})
-
-    emit(log, actor=pkm, event='pred', players=players)
+    slot = env.get_slotcond(pkm)
+    if slot['future'] is not None:
+        return False
+    slot['future'] = {'turn': 3, 'move': sk_name, 'user_pid': user.pid, 'user_id': user.pkm_id}
+    emit(log, actor=user, event='predict', players=players)
+    return True
 
 
 def faint(log, pkm, env, players):
@@ -213,6 +215,7 @@ def faint(log, pkm, env, players):
     pkm.charge = None
     pkm.charge_round = 0
     pkm.off_field = None
+    pkm.focus_punch = False
     opp_player = players[1 - pkm.pid]
     if opp_player.pivot >= 0:
         opp = opp_player.get_pivot()
@@ -266,7 +269,7 @@ def _sleep_blocked(log, pkm, env, players):
 
 
 # TODO: Differ between return True and Nolog
-def add_status(log, pkm, env, players, status, user=None):
+def add_status(log, pkm, env, players, status, user=None, fixed_turns=None, replace=False):
     if not pkm.alive:
         return False
     if hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'substitute', pkm, user):
@@ -290,13 +293,16 @@ def add_status(log, pkm, env, players, status, user=None):
     if hooks.ask(hooks.ABILITY_HOOKS, 'after_status_type', pkm.ability, log, pkm, players, status):
         return False
 
-    if not pkm.status:
+    if not pkm.status or replace:
         pkm.status = status
         emit(log, actor=pkm, event='status', val=full_status[pkm.status], players=players)
-        # 1 to 3 drawn for sleep, 1 for the rest: the status's row in engine/rules/statuses.py declares the
-        # range; the draw is made here, the layer does not draw
-        drawn = statuses.STATUSES[status].drawn_from() if status in statuses.STATUSES else None
-        pkm.status_turn = env.rng.randint(*drawn) if drawn else 1
+        # 1 to 3 drawn for sleep (fixed 2 for Rest), 1 for the rest: the status's row in
+        # engine/rules/statuses.py declares the range; the draw is made here, the layer does not draw
+        if fixed_turns is not None:
+            pkm.status_turn = fixed_turns
+        else:
+            drawn = statuses.STATUSES[status].drawn_from() if status in statuses.STATUSES else None
+            pkm.status_turn = env.rng.randint(*drawn) if drawn else 1
 
         hooks.ask(hooks.ABILITY_HOOKS, 'after_status', pkm.ability, log, pkm, env, players, status, user, add_status)
     else:
@@ -470,10 +476,10 @@ def boost(log, pkm, env, players, stat, lv, src=None, z_move=False, val=None, by
 
 
 def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=None, category=None, suppress_exit=False,
-           effectiveness=1):
+           effectiveness=1, direct=False):
     if not pkm.alive:
         return False
-    if hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, user):
+    if not direct and hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, user):
         return False
     if val < 0:
         return False
@@ -502,14 +508,17 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
     # substitute block damage
     if (user and pkm.vstatus['substitute'] > 0
             and not hooks.ask(hooks.ABILITY_HOOKS, 'bypass_substitute', user.ability)):
+        dealt = min(pkm.vstatus['substitute'], val)
         pkm.vstatus['substitute'] = max(0, pkm.vstatus['substitute'] - val)
         emit(log, actor=pkm, event='+substitute', players=players)
         if pkm.vstatus['substitute'] == 0:
             emit(log, actor=pkm, event='-substitute', players=players)
-        return -1
+        return -max(1, int(dealt))
     elif user and hooks.ask(hooks.ABILITY_HOOKS, 'block_hit', pkm.ability, log, pkm, players):
         return False
     elif pkm.HP <= val:
+        if user and pkm.focus_punch:
+            pkm.focus_punch = False
         emit(log, actor=pkm, event='lost', val=round(pkm.HP / pkm.maxHP * 100, 1), players=players)
         val = pkm.HP
         if to_faint(log, pkm, env, players, user=user):
@@ -526,12 +535,14 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
             if foe_pivot.alive:
                 hooks.ask(hooks.ABILITY_HOOKS, 'after_opponent_faints', foe_pivot.ability,
                           log, foe_pivot, env, players, boost)
-            # return w/o following process if faint
-            return pkm.HP
+            # return actual HP dealt even on faint so drain and recoil account for KO hits (#180)
+            return val
         else:
             pkm.HP = 1
             val -= 1
     else:
+        if user and pkm.focus_punch:
+            pkm.focus_punch = False
         pkm.HP = pkm.HP - val
         emit(log, actor=pkm, event='lost', val=round(val / pkm.maxHP * 100, 1), players=players)
 
@@ -570,8 +581,11 @@ def end_turn(log, pkm, env, players, target):
         return
     if pkm.activate:
         pkm.activate = False
+    if pkm.just_switched:
+        pkm.just_switched = False
     else:
         pkm.switch_on = False
+    pkm.focus_punch = False
     # TODO: Other forms of protect
     if pkm.last_move not in protect_moves:
         pkm.protect_turn = 0
@@ -634,6 +648,7 @@ def end_turn(log, pkm, env, players, target):
         if pkm.charge_round == 2:
             pkm.charge = None
             pkm.charge_round = 0
+            pkm.off_field = None
 
     if pkm.alive:
         boost_at_end = hooks.ABILITY_HOOKS['boost_at_end_of_turn'].get(pkm.ability)
@@ -740,12 +755,14 @@ def reset(log, pkm, env, players):
         pkm.future = []
 
         pkm.off_field = None
+        pkm.focus_punch = False
         pkm.round_dmg = {'Physical': 0, 'Special': 0}
 
         pkm.can_gen_action = True
         pkm.can_gen_move = True
         pkm.truant_loaf = False
         pkm.switch_on = False
+        pkm.just_switched = False
         pkm.can_switch = True
         pkm.to_switch = False
         pkm.activate = True
@@ -807,6 +824,7 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
     pkm.to_give_way = False         # what comes in owes no switch: one that was marked and left another way
 
     pkm.switch_on = True
+    pkm.just_switched = True
     pkm.activate = True
     pkm.turn = False
     pkm.last_move = None
@@ -845,11 +863,15 @@ def change_type(log, pkm, env, players, attr, add=False):
 # for sleep talk
 # TODO: Cat hand
 def get_random_move(log, pkm, env, players, neq=None):
-    p = [1 for _ in range(4)]
-    for move_id, move in enumerate(pkm.moves):
-        if move == neq:
-            p[move_id] = 0
-    return env.rng.choices(pkm.move_infos, [x/sum(p) for x in p])[0]
+    eligible = [
+        info for name, info in zip(pkm.moves, pkm.move_infos)
+        if name != neq
+        and name not in moves_table.SLEEP_TALK_UNUSABLE
+        and 'charge' not in info.get('flags', {})
+    ]
+    if not eligible:
+        return None
+    return env.rng.choice(eligible)
 
 
 # if pkm can be forced to switch, e.g. red card

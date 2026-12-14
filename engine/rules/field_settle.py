@@ -96,6 +96,16 @@ def a_wish_at_end_of_turn(env, log, player, players, heal, **given):
         slot['Wish'] = None
 
 
+@field('future_attack', 'future')
+def future_attack_at_end_of_turn(env, log, player, players, resolve, **given):
+    slot = env.get_slotcond(player)
+    entry = slot['future']
+    entry['turn'] -= 1
+    if entry['turn'] == 0:
+        slot['future'] = None
+        resolve(env, players, player, entry)
+
+
 # ---- switching in: slot conditions (engine/mon.py switch, asked with first=True in source elif order)
 
 

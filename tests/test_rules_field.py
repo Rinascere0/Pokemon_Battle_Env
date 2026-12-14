@@ -475,9 +475,9 @@ class WhatTheFieldKeeps(_TheField):
     def test_the_keys_and_their_order(self):
         env = self.env
         self.assertEqual(list(env.side_condition[0]), [key for key, _ in SIDE])
-        self.assertEqual(list(env.slot_condition[0]), ['healingwish', 'Wish', 'lunardance', 'heal'])
+        self.assertEqual(list(env.slot_condition[0]), ['healingwish', 'Wish', 'lunardance', 'heal', 'future'])
         self.assertEqual(list(env.pseudo_weather), list(PSEUDO))
-        self.assertEqual(env.slot_condition[0], {'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0})
+        self.assertEqual(env.slot_condition[0], {'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0, 'future': None})
         self.assertEqual(env.side_condition[1], {key: 0 for key, _ in SIDE})
         self.assertEqual(env.pseudo_weather, {pseudo: 0 for pseudo in PSEUDO})
         self.assertIsNot(env.side_condition[0], env.side_condition[1])
@@ -507,7 +507,7 @@ class TheDeclarationTables(unittest.TestCase):
         return found
 
     def test_every_state_of_the_field_is_one_row_of_one_table(self):
-        for kind, n in (('weather', 7), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 4)):
+        for kind, n in (('weather', 7), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 5)):
             self.assertEqual(list(field.TABLES[kind]), [row.key for row in field.TABLES[kind].values()], kind)
             self.assertEqual(len(field.TABLES[kind]), n, kind)
             for key in field.TABLES[kind]:
@@ -515,7 +515,7 @@ class TheDeclarationTables(unittest.TestCase):
         keys = [key for table in field.TABLES.values() for key in table]
         self.assertEqual(len(keys), len(set(keys)))                      # no key in two tables
         self.assertEqual((len(keys), [key for key in keys if key.lower() not in Moves]),
-                         (38, ['desolateland', 'primordialsea', 'deltastream', 'heal']))
+                         (39, ['desolateland', 'primordialsea', 'deltastream', 'heal', 'future']))
         with self.assertRaises(KeyError):
             field.kind_of('sunny')
 
@@ -527,14 +527,14 @@ class TheDeclarationTables(unittest.TestCase):
                 if what in row:
                     set_by[kind].add(row[what])
         for kind, table in field.TABLES.items():
-            self.assertEqual(set_by[kind], set(table) - {'heal'} - field.PRIMAL_WEATHERS, kind)
+            self.assertEqual(set_by[kind], set(table) - {'heal', 'future'} - field.PRIMAL_WEATHERS, kind)
             for key, state in table.items():
                 self.assertEqual(state.name, Moves[key.lower()]['name'] if key.lower() in Moves else None, key)
 
     def test_the_order_of_the_rows_is_the_order_the_field_keeps_and_tells_them_in(self):
         self.assertEqual(list(field.SIDE_CONDITIONS), [key for key, _ in SIDE])
         self.assertEqual(list(field.PSEUDO_WEATHER), list(PSEUDO))
-        self.assertEqual(list(field.SLOT_CONDITIONS), ['healingwish', 'Wish', 'lunardance', 'heal'])
+        self.assertEqual(list(field.SLOT_CONDITIONS), ['healingwish', 'Wish', 'lunardance', 'heal', 'future'])
         self.assertEqual(sorted(field.CLEARED), ['spike', 'wall'])
         self.assertEqual(sorted(key for group in field.CLEARED.values() for key in group), sorted(HAZARDS + WALL_GROUP))
         self.assertTrue(all(key in field.SIDE_CONDITIONS for group in field.CLEARED.values() for key in group))
@@ -567,9 +567,13 @@ class TheDeclarationTables(unittest.TestCase):
         # the slot conditions: a Wish keeps its rounds and half of what its user has; the others are a mark
         me = type('Pokemon', (), {'maxHP': 301})()
         for key, state in field.SLOT_CONDITIONS.items():
-            wish = key == 'Wish'
-            self.assertEqual((state.turns, state.counted, state.initial, state.kept(me)),
-                             (2, 'Env.step', None, {'turn': 2, 'val': 150.5}) if wish else (1, None, 0, 1), key)
+            if key == 'Wish':
+                expected = (2, 'Env.step', None, {'turn': 2, 'val': 150.5})
+            elif key == 'future':
+                expected = (3, 'Utils.step_future', None, 1)
+            else:
+                expected = (1, None, 0, 1)
+            self.assertEqual((state.turns, state.counted, state.initial, state.kept(me)), expected, key)
 
     def test_the_readers_a_row_names_are_there_and_read_its_key(self):
         # every wrong entry is collected and they are reported together: a table of rows has more than one mistake

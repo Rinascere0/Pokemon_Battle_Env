@@ -237,6 +237,57 @@ class Utils:
     def _clear_destiny_bond(user):
         user.vstatus['destinybond'] = 0
 
+    @staticmethod
+    def _abort_move(user):
+        Utils._clear_destiny_bond(user)
+        if user.lock_move:
+            user.set_lock()
+        if user.charge:
+            user.charge = None
+            user.charge_round = 0
+            user.off_field = None
+
+    def open_turn(self, pkms, moves, players):
+        """Start-of-turn move declarations before priority/switch resolution (Focus Punch)."""
+        for pkm, action in zip(pkms, moves):
+            if action['type'] != ActionType.Switch and not action['item'].get('is_z_move'):
+                hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_turn', action['item']['name'],
+                          self.log, pkm, players)
+
+    def step_future(self, env, players, player):
+        """Count down any delayed Future Sight / Doom Desire on ``player``'s slot and strike when ready."""
+        hooks.ask_slot('future_attack', env, player, log=self.log, player=player, players=players,
+                       resolve=self._resolve_future_attack)
+
+    def _resolve_future_attack(self, env, players, target_player, entry):
+        target = target_player.get_pivot()
+        if not target.alive:
+            return
+        move = Moves[move_to_key(entry['move'])]
+        user_pid = entry.get('user_pid', 1 - target_player.pid)
+        user_id = entry.get('user_id')
+        user_seat = players[user_pid]
+        if user_id is not None and 0 <= user_id < len(user_seat.pkms):
+            attacker = user_seat.pkms[user_id]
+        else:
+            attacker = user_seat.get_pivot()
+        emit(self.log, actor=target, event='+future', val=move['name'], players=players)
+        eff = calc_type_buff(move, target, env)
+        if eff == 0:
+            emit(self.log, actor=target, event='0effect', players=players)
+            return
+        moldbreak = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_target_ability', attacker.ability))
+        raw = bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', attacker.ability))
+        attacker.calc_stat(env, target, raw=(not attacker.alive) or bool(
+            hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages', target.ability)))
+        target.calc_stat(env, attacker, raw=raw, moldbreak=moldbreak)
+        try:
+            dmg = self.calc_dmg(attacker, target, move, env, players, False)
+            damage(self.log, target, env, players, val=dmg, perc=False, attr=move['type'],
+                   user=attacker, category=move['category'], effectiveness=eff)
+        finally:
+            target.ability = queries.ability_in_force(target, env=env)
+
     def resolve_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
         # if pkm has consumed its turn, e.g. used pursuit or has died, just pass
         if not user.turn:
@@ -252,21 +303,23 @@ class Utils:
 
         if user.vstatus['mustrecharge'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'mustrecharge', self.log, user, players):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         if user.vstatus['encore']:
             overridden = hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'encore', user, move)
             if overridden is not None:
                 move = overridden
 
+        pp_move = move
+
         if hooks.ask(hooks.ABILITY_HOOKS, 'before_move', user.ability, self.log, user, players):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         if user.vstatus['flinch'] and not hooks.ask(
                 hooks.ABILITY_HOOKS, 'prevent_flinch', user.ability, self.log, user, players):
             hooks.ask(hooks.VOLATILE_HOOKS, 'before_move', 'flinch', self.log, user, players)
             hooks.ask(hooks.ABILITY_HOOKS, 'after_flinch', user.ability, self.log, user, env, players, boost)
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         # Sleep Talk may replace the chosen move. No later check runs if this status stops it.
         if user.status:
@@ -274,31 +327,38 @@ class Utils:
             result = hooks.ask(hooks.STATUS_HOOKS, 'before_move', user.status, self.log, user, move, env, players,
                                get_random_move, env.rng.uniform, sleep_step=sleep_step)
             if result is False:
-                return self._clear_destiny_bond(user)
+                return self._abort_move(user)
+            if result == 'fail':
+                pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', target.ability) or 1
+                user.loss_pp(pp_move, pp_cost)
+                emit(self.log, event='fail')
+                return self._abort_move(user)
             if result is not None:
                 move = result
 
         if user.vstatus['confusion'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'confusion', self.log, user, target, env, players,
                 env.rng.uniform, self._confusion_hit):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         if user.vstatus['attract'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'attract', self.log, user, target, players, env.rng.uniform):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         z_move = 'is_z_move' in move
         if user.vstatus['taunt'] and hooks.ask(
                 hooks.VOLATILE_HOOKS, 'before_move', 'taunt', self.log, user, move, z_move, players):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         user.used_move = True
 
-        pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', target.ability) or 1
-        user.loss_pp(move, pp_cost)
+        # Deduct PP from the chosen move (not Sleep Talk's called move, and not continuation turns of lock/charge moves)
+        if user.lock_move != pp_move['name'] and user.charge != pp_move['name']:
+            pp_cost = hooks.ask(hooks.ABILITY_HOOKS, 'pp_cost', target.ability) or 1
+            user.loss_pp(pp_move, pp_cost)
 
         if not user.choice_move and user.item:
-            hooks.ask(hooks.ITEM_HOOKS, 'before_move', user.item, user, move['name'])
+            hooks.ask(hooks.ITEM_HOOKS, 'before_move', user.item, user, pp_move['name'])
 
         # check if z-move, and transform move_name and power for attack move
         if z_move:
@@ -308,9 +368,10 @@ class Utils:
             sk_type = move['type']
             power = move['basePower']
 
-            conversion = hooks.ask(hooks.ABILITY_HOOKS, 'move_type', user.ability, sk_type, power, move)
-            if conversion is not None:
-                sk_type, power = conversion
+            if not move.get('struggleRecoil'):
+                conversion = hooks.ask(hooks.ABILITY_HOOKS, 'move_type', user.ability, sk_type, power, move)
+                if conversion is not None:
+                    sk_type, power = conversion
 
             move_conv = hooks.ask(hooks.MOVE_POINT_HOOKS, 'move_type', move['name'], env, user, sk_type, power)
             if move_conv is not None:
@@ -323,12 +384,12 @@ class Utils:
         emit(self.log, actor=user, event='use', val=move['name'], players=players)
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_use', move['name'], self.log, user):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         if move['name'] in SELF_DESTRUCT_MOVES:
             if (hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', user.ability, self.log, user, players)
                     or hooks.ask(hooks.ABILITY_HOOKS, 'block_self_destruct', target.ability, self.log, target, players)):
-                return self._clear_destiny_bond(user)
+                return self._abort_move(user)
 
         prepare = hooks.ABILITY_HOOKS['prepare_move'].get(user.ability)
         if prepare is not None:
@@ -354,25 +415,31 @@ class Utils:
                 target = user
 
         if hooks.ask_side('before_move', env, target, log=self.log, target=target, move=move, players=players):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         if move['priority'] and move['target'] not in ['self', 'allySide']:
             if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players):
-                return self._clear_destiny_bond(user)
+                return self._abort_move(user)
             if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
-                return self._clear_destiny_bond(user)
+                return self._abort_move(user)
 
         if (queries.priority(user, move) > 0 and target is not user
                 and move['target'] not in ('self', 'allySide', 'allyTeam', 'all')):
             if hooks.ask(hooks.ABILITY_HOOKS, 'before_priority', target.ability, self.log, target, players):
-                return self._clear_destiny_bond(user)
+                return self._abort_move(user)
 
         if hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_move_gate', move['name'],
                      self.log, user, target, env, players, last, transpose, use_item):
-            return self._clear_destiny_bond(user)
+            return self._abort_move(user)
 
         # Destiny Bond lasts until the user's next action (consecutive Destiny Bond already handled by its gate above)
         self._clear_destiny_bond(user)
+
+        # Future Sight / Doom Desire store a delayed slot attack on turn 0 and deal no immediate damage (#24)
+        if 'isFutureMove' in move:
+            if not add_future(self.log, target, env, players, user, move['name']):
+                emit(self.log, event='fail')
+            return None
 
         # check if always suicide
         self_destruct = move.get('selfdestruct')
@@ -407,6 +474,7 @@ class Utils:
             if not target.alive and move['target'] in ['allAdjacent', 'allAdjacentFoes', 'normal']:
                 if i == 0:
                     emit(self.log, event='fail')
+                user.set_lock()
                 break
 
             # check if the move is useful, and if the move hit target
@@ -435,6 +503,7 @@ class Utils:
                 emit(self.log, actor=target, event='avoid', players=players)
                 # attack miss penalty
                 user.multi_count = 0
+                user.set_lock()
 
             elif useful == NoEffect:
                 emit(self.log, actor=target, event='0effect', players=players)
@@ -498,18 +567,25 @@ class Utils:
         ctg = move['category']
         if ctg != 'Status':
 
-            if 'isFutureMove' in move:
-                add_future(self.log, target, env, players, user, move['name'])
-
             hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_hits', move['name'],
                       self.log, user, target, env, players, move)
 
-            count = attack_effects.apply_hit_count(move, user, env.rng.choices)
-            second_hit = hooks.ask(hooks.ABILITY_HOOKS, 'extra_hit', user.ability, move)
-            if second_hit is not None:
-                count = 2
+            hit_powers = hooks.ask(hooks.MOVE_POINT_HOOKS, 'hit_powers', move['name'], user, players)
+            if hit_powers is not None:
+                if not hit_powers:
+                    emit(self.log, event='fail')
+                    return None
+                count = len(hit_powers)
+                second_hit = None
+            else:
+                count = attack_effects.apply_hit_count(move, user, env.rng.choices)
+                second_hit = hooks.ask(hooks.ABILITY_HOOKS, 'extra_hit', user.ability, move)
+                if second_hit is not None:
+                    count = 2
 
             total_damage = 0
+            dealt_total = 0
+            dmg = 0
             sheer_force_active = bool(
                 hooks.ask(hooks.ABILITY_HOOKS, 'remove_secondary_effects', user.ability)
                 and (move.get('secondary') or move.get('secondaries')))
@@ -521,13 +597,16 @@ class Utils:
                     user.calc_stat(env, target, raw=bool(hooks.ask(hooks.ABILITY_HOOKS, 'ignore_stat_stages',
                                                                    target.ability)))
                     target.calc_stat(env, user, raw=raw, moldbreak=moldbreak)
-                dmg = self.calc_dmg(user, target, move, env, players, last)
-                if hit_idx > 0 and second_hit is not None and queries.fixed_damage(user, target, move) is None:
+                hit_move = dict(move, basePower=hit_powers[hit_idx]) if hit_powers is not None else move
+                dmg = self.calc_dmg(user, target, hit_move, env, players, last)
+                if hit_idx > 0 and second_hit is not None and queries.fixed_damage(user, target, hit_move) is None:
                     dmg = max(1, int(dmg * second_hit))
-                eff = 1 if queries.fixed_damage(user, target, move) is not None else calc_type_buff(move, target, env)
-                dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr=move['type'], user=user, category=ctg,
+                eff = 1 if queries.fixed_damage(user, target, hit_move) is not None else calc_type_buff(hit_move, target, env)
+                dmg = damage(self.log, target, env, players, val=dmg, perc=False, attr=hit_move['type'], user=user, category=ctg,
                              suppress_exit=sheer_force_active, effectiveness=eff)
-                # if attack didn't effect target body, dmg=-1
+                if type(dmg) is int and dmg != 0:
+                    dealt_total += abs(dmg)
+                # if attack didn't effect target body, dmg < 0 (Substitute)
                 # Q: Why not 0?
                 # A: Endure/Disguise etc. deals 0 dmg, but effect still work
                 if dmg >= 0:
@@ -562,9 +641,8 @@ class Utils:
                     add_status=add_status, add_vstate=add_vstate, boost=boost,
                     choices=env.rng.choices, toss=env.rng.uniform, roll_int=env.rng.randint)
 
-            eff_dmg = total_damage if second_hit is not None else dmg
-            attack_effects.apply_drain(self.log, user, target, env, players, move, eff_dmg, heal=heal)
-            attack_effects.apply_recoil(self.log, user, env, players, move, eff_dmg, damage=damage)
+            attack_effects.apply_drain(self.log, user, target, env, players, move, dealt_total, heal=heal)
+            attack_effects.apply_recoil(self.log, user, env, players, move, dealt_total, damage=damage)
 
             if user.item:
                 hooks.ask(hooks.ITEM_HOOKS, 'after_move_damage', user.item, self.log, user, env, players, damage)
