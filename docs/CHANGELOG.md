@@ -36,6 +36,13 @@
 - **修复后：** `verify_run` 在纯文档路径下仅对实际执行（`conclusion != 'skipped'`）的 `group / *` 作业报错；`format_timing_report` 计算最慢分片时跳过 `conclusion == 'skipped'` 的条目。
 - **怎样确认：** 在 `tests/test_ci_tools.py` 新增 `test_docs_only_path_allows_skipped_group_placeholder_and_rejects_ran_group`（修复前失败，修复后 17/17 通过）；拿真实 run `49192693485` 的 Jobs API 返回离线复跑 `tools/check_ci_run.py` 通过（`Aggregate check OK` 且不再误报最慢分片）；`tools/test_groups.py --check`（105 模块 / 8 组）、`tools/check_docs.py` 与冒烟 1a、1b 通过。
 
+### #141 — docs: record CI observation-period timings and negative verification
+
+- **内容（纯文档 L0 改动，同步实地验证 CI 纯文档路径 `plan → docs → tests`）：**
+  - 按 2026-12-13 至 12-14 共 15 次真实 GitHub Actions `ubuntu-24.04` runner 运行（8 次首次全绿轮总墙钟中位 300 秒 / 范围 286–384 秒，8 分片测试步骤中位之和 14.3 分钟）校准 `CLAUDE.md` 的 8 组测试耗时说明。
+  - 在 `docs/plans/TESTS_OVERHAUL.md` 新增第 2.4 节，补录 15 轮实测耗时表以及真实 GitHub PR 上的全部正反例验证记录（代码 PR 全绿、测试失败拉红、缺 `numpy`/缺 `games/pokeshark` 触发 `ModuleNotFoundError` 与 `SKIP_MISMATCH` 拉红、缺分片时即便已跑分片全绿仍由 Jobs API 拉红、纯文档路径 `docs_only=true` 跳过代码矩阵并令 `tests` 变绿），并更新第 3 节前置条件状态。
+- **怎样确认：** 首次实跑（run `49192693485`）`plan`/`docs` 通过、矩阵跳过，并暴露矩阵占位作业误报问题（已在 PR #142 修复）；rebase 至 #135/#142 合入后的 `master` 复跑，`plan → docs → tests` 全绿（纯文档路径实地验证完成）。`python tools/test_groups.py --check`（105 模块 / 8 组）与 `python tools/test_groups.py --docs-only --base origin/master --head HEAD --why`（返回 `true`）、`python tools/check_docs.py --base origin/master --head HEAD` 通过。
+
 ### #139 — Stage 5, rule fixes R5: fix 10 held-item rules and White Herb crash (pending issues 82, 84, 105, 175, 181, 183, 195, 196, 197, 203)
 
 **架构重构阶段 5 规则修复 R5（全部 10 条道具规则与 P1 崩溃）：** 关闭待修清单原 #82（专属 Z 纯晶）、#84（Thick Club / Soul Dew / Bright Powder / Weakness Policy / Power Herb 五种未实现道具）、#105（被强制换下后场下误触逃出包带）、#175（Air Balloon 恒不生效）、#181（Eject Button / Red Card 被变化招式触发）、#183（Big Root 误放大自我回复）、#195（Knock Off / Trick / Magician 拿走不可移除道具与 Sticky Hold 道具）、#196（Trick 顺序反了导致复制或误移）、#197（Thief / Covet 不偷道具）及 P1 崩溃原 #203（White Herb `emit` 漏传 `actor` 致 `BattleLog` 抛 `TypeError`），全部 10 条移出待修清单（全仓 500 套预置队伍携带的 137 种道具中，除 3 枚原初/白金宝珠变身机制外 134/137 种已全部支持）。规则层新增 9 个登记处理函数（`558 → 567`）与 1 个新钩子点 `before_charge`（激活钩子点 `160 → 162`）。全部修复均带有先失败回归测试（18/18 失败，修后 18/18 通过）、逐项撤回变异检查（30/30 全见）、完整 L3 门禁（`2,091/2,091 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（6,114 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。

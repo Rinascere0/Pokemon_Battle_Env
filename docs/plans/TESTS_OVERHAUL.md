@@ -1,14 +1,14 @@
 # 测试整治与 CI 落地计划
 
-> 状态：进行中（方向于 2026-12-13 采纳；第 1 步已合入 PR #129 `911be07`；第 2 步观察型 CI 在 PR #131 落地，尚未设为分支必过检查，[`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节暂保持现行口径）· 更新：2026-12-13
+> 状态：进行中（方向于 2026-12-13 采纳；第 1 步已合入 PR #129 `911be07`；第 2 步观察型 CI 已合入 PR #131 `9d21948`，观察期实测、多轮耗时校准与正反例验证已完成，等待用户决定是否开启 `master` 分支保护必需检查 `tests` 并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节）· 更新：2026-12-14
 
 ## 1. 采纳的方向与四步落地顺序
 
 - **核心原则：** 不删有效回归测试；本地开发继续跑定向测试，把全量单元测试回归交给 GitHub Actions CI；选测器作为本地建议工具，不替代 PR 全量回归。
 - **四步顺序：**
   1. **【已完成，PR #129 `911be07`】** 单独修复 `tests/test_ui_fx.py` 的整局测试 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`：固定双方预置队伍（001 对 002）与 `random` 种子、在问询且无播拍时认输、等对局结束且队列清空再退出事件循环、失败断言附完整上下文。
-  2. **【本轮 PR #131，观察模式】** 按当前 99 个测试模块（含 #130 新增的 `tests/test_rules_fixes_41.py`）、8 个依赖分组重建 CI 工作流（`.github/workflows/tests.yml`），不改 `ACCEPTANCE.md` 第 4 节、不设分支必过检查、暂不加夜间定时任务。
-  3. **【待做，独立 PR】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py`、`tests/test_engine_mold_breaker.py` 等），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。
+  2. **【已上线并完成观察验证，PR #131 `9d21948` / #133 `eeb81fc` / #135 / #142 / #141】** 按当前 105 个测试模块（8 个依赖分组）运行 CI 工作流（`.github/workflows/tests.yml`），完成多轮真实 runner 耗时校准与正反例（测试失败 / 缺依赖与缺子模块 / 缺分片 / 纯文档路径）实测；是否启用分支必过检查、更新 `ACCEPTANCE.md` 第 4 节及夜间定时任务待用户定夺。
+  3. **【待做，独立 PR】** 抽离测试模块间耦合最重的共享夹具（`tests/test_smart_ai.py` 被 26 个模块导入、`tests/test_engine_mold_breaker.py` 24 个、`tests/test_engine_turn.py` 24 个、`tests/test_rules_volatiles.py` 12 个），并落地建议型选测工具 `tools/pick_tests.py`（修补 2026-12-06 原型的两处缺口：处理已删除/不存在的 `tests/test_*.py` 路径、补齐非导入数据文件的映射规则）。
   4. **【待做，按各自退出条件】** 清理旧代码对照与未引用文件（`tests/test_engine_*.py` 的 `_was_*` 对照、`tests/old_ai_scoring.py` 夹具替换、`temp/test.py`、`temp/request.py`、`lib/model.py`、`lib/rl_player.py`）。
 
 ## 2. CI 设计（第 2 步）
@@ -70,11 +70,40 @@ PR #131 首次在 GitHub 托管 `ubuntu-24.04` runner 上触发执行（总墙�
 - **最慢分片：** `group / neural`（总计 343.0s，测试步骤 294.0s；排队 71.0s、准备 49.0s）。
 - **结论：** 7/8 分片在真实 runner 上首跑即绿且 0 意外跳过；`group / tools` 180 通过 + 3 预期跳过精准匹配、仅因既有待修第 202 条（`test_session.py` 动画样本对照）失败；固定检查名 `tests` 经 Actions Jobs API 识别出 `shard 'tools' did not succeed` 并成功拉红（已实地验证"测试失败会令汇总变红"）。
 
+### 2.4 观察期多轮实测与正反例验证（2026-12-13 至 2026-12-14）
+
+#### 多轮真实 runner 耗时统计
+
+截至 2026-12-14，共完成 15 次正常代码分支/主干 CI 运行（不含临时负例演练），其中 PR #133 修复第 202 条后的 8 次首次全绿轮（`49122064681`、`49123991900`、`49124135254`、`49125443051`、`49138587934`、`49154301660`、`49189910104`、`49190740648`）全轮总墙钟中位数 **300 秒（5.0 分钟）**、范围 **286–384 秒（4.8–6.4 分钟）**；8 分片串行测试步骤中位之和 **860 秒（14.3 分钟）**：
+
+| 分片 | 绿跑样本数 | 排队（中位 / 最大） | 准备（中位 / 范围） | 测试步骤（中位 / 范围） | 作业总用时（中位 / 范围） |
+|---|---:|---:|---:|---:|---:|
+| `group / ai` | 15 | 2s / 113s | 11s (5–14s) | 170s (112–265s) | 181s (117–273s) |
+| `group / desktop` | 15 | 2s / 49s | 45s (27–58s) | 69s (67–85s) | 116s (96–125s) |
+| `group / engine` | 15 | 2s / 3s | 12s (9–18s) | 98s (83–155s) | 115s (97–167s) |
+| `group / lib` | 15 | 2s / 124s | 14s (8–17s) | 36s (32–60s) | 50s (43–71s) |
+| `group / neural` | 15 | 2s / 102s | 58s (42–79s) | 207s (160–300s) | 265s (207–358s) |
+| `group / rules` | 15 | 2s / 3s | 15s (9–21s) | 49s (36–72s) | 66s (46–85s) |
+| `group / tools` | 10 | 2s / 3s | 46s (22–65s) | 114s (90–162s) | 166s (112–191s) |
+| `group / web` | 13 | 2s / 3s | 39s (25–58s) | 116s (111–122s) | 156s (137–173s) |
+
+- 最慢分片仍为 `group / neural`（作业中位 265s，测试步骤中位 207s），次慢为 `group / ai`（181s / 170s）；当前全轮墙钟稳定在 5–6.5 分钟，暂无需拆分 `neural`。
+
+#### 真实 GitHub PR 正反例验证结果
+
+| 验证场景 | 真实 GitHub Actions 记录 | 实测结果 |
+|---|---|---|
+| 代码 PR 全量通过 | PR #133 (`49119228538` attempt 2)、#132 (`49123991900`)、#134 (`49124135254`)、#135 (`49138587934`、`49190740648`)、#136 (`49154301660`) 及 `master` 推送 (`49122064681`、`49125443051`、`49189910104`) | 8/8 分片全绿（仅精确匹配 3 条预期跳过），汇总检查 `tests` 变绿 |
+| 用例失败拉红 | PR #131 (`49099278686`，`group / tools` 命中 #202)、`master` `0f26775` (`49131918076`，`group / web` 命中 #194)、PR #140 (`49190957797`，`group / web` 在未合入 #135 的 `4676b14` 上命中 #200) | 对应分片失败，汇总检查 `tests` 经 Jobs API 识别并拉红 |
+| 缺依赖与缺子模块拉红 | 临时草稿 PR #140 负例 1（`b61ba17`，run `49190957797`，已关闭并删分支）：去掉 `lib` 的 `numpy` 与 `desktop` 的 `games/pokeshark` | `group / lib` 报 `ModuleNotFoundError: No module named 'numpy'` 失败；`group / desktop` 报 15 条 `SKIP_MISMATCH unexpected skip: tests.test_game_pokeshark.GameTests.*` 拒绝静默跳过并失败；汇总检查 `tests` 拉红 |
+| 缺分片拉红（即便已跑分片全绿） | 临时草稿 PR #140 负例 2（`e79352f`，run `49192043984`，已关闭并删分支）：矩阵仅保留 `lib`、`expected_groups` 仍为 8 组 | `plan` 成功、`group / lib` 成功（`needs.group.result == success`）、`docs` 跳过；汇总检查 `tests` 经 Jobs API 捕获 `missing group shard(s) in workflow attempt: ai, desktop, engine, neural, rules, tools, web` 并拉红 |
+| 纯文档 PR 走 `docs` 路径变绿 | PR #141（本轮文档校准 PR，仅修改 `CLAUDE.md`、`docs/plans/TESTS_OVERHAUL.md`、`docs/CHANGELOG.md`；首次实跑 `49192693485` 的 `plan`/`docs` 通过并暴露矩阵占位作业误报，由 PR #142 修复后 rebase 复跑） | `plan` 判定 `docs_only=true`，8 个 `group` 分片跳过，`docs` 运行 `tools/check_docs.py` 通过，汇总检查 `tests` 变绿 |
+
 ## 3. 观察期与进入"必过检查"的前置条件
 
-当前 CI 仅观察、不拦截合并；以下各项全部在真实 GitHub runner 上证实并经用户决定后，再将固定名称检查 `tests` 设为 `master` 分支保护必过项并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：
+当前 CI 仍处于观察模式、尚未拦截合并；PR #135 与 #142 均已合入 `master`，下列第 1–3 项前置验证已完成，经用户拍板后，再将固定名称检查 `tests` 设为 `master` 分支保护必过项并更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节：
 
-1. **修复主干已知阻塞项：** [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条的 `test_session.py` 动画对照已在 PR #133 修复，原第 194、200 条的网页服务器测试竞态已在 PR #135 修复；继续观察并清理观察期内暴露的其他偶发失败（如第 170 条等）。
-2. **真实 PR 负面验证：** 在真实 GitHub PR 上确认缺依赖、缺分片（或空矩阵）、用例失败三种情况都会使汇总检查 `tests` 变红，且纯文档 PR 走 `docs` 路径后 `tests` 变绿。
-3. **真实 runner 耗时校准：** 收集若干次真实 PR 上 `tests` 汇总表输出的排队、准备、测试执行和最慢分片耗时，按实测更新 `CLAUDE.md`（若 `neural` 在 runner 上显著长于其他分片，可在此阶段再拆分）。
-4. **后续工作（观察稳定后）：** 夜间定时重复运行与冒烟（不放进本 PR）；第 3 步夹具解耦与建议型选测器；第 4 步旧代码对照与未引用文件清理。
+1. **修复主干已知阻塞项：** [`PENDING_ISSUES.md`](../PENDING_ISSUES.md) 第 202 条已在 PR #133（`eeb81fc`）修复；观察期内在真实 runner 上复现的两处网页服务器测试竞态（原第 194、200 条）已在 PR #135（`326cad1`，已合入）修复（两轮全量 CI 均一次全绿）；关联的产品代码问题第 170 条仍在待修清单。
+2. **【已完成】真实 PR 正反例验证：** 已在真实 GitHub PR 上完整证实测试失败、缺依赖/缺子模块（含 `SKIP_MISMATCH`）、缺分片三种负例均令 `tests` 变红，且纯文档 PR 走 `docs` 路径后 `tests` 变绿（见第 2.4 节）。
+3. **【已完成】真实 runner 耗时校准：** 已汇总 15 次真实运行数据并更新 [`CLAUDE.md`](../../CLAUDE.md)（全轮中位 5.0 分钟，最慢分片 `neural` 265s）。
+4. **后续工作（待用户决定顺序）：** 开启 `master` 分支保护必过检查 `tests` 并同步更新 [`ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md) 第 4 节；第 3 步夹具解耦与建议型选测器 `tools/pick_tests.py`；后续夜间定时重复运行与第 4 步旧代码对照/未引用文件清理。
