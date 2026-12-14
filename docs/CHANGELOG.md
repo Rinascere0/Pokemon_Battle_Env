@@ -30,6 +30,12 @@
   - **完整单提交 L3 门禁 `gate-r6a-final`（`e7d7e39`，变基至 R5 `5f7b211` 对应 `4a30f89` 文件树逐字节一致，基线 `0f26775`）：** 冒烟 5/5 退出码 0（35 s）；全套单元测试（三子模块检出，`web-r6a-3` `:30052` 已停）**`Ran 2108 tests in 836.018s — OK`（2,108 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5/R6-a 声明修复，0 未解释、0 崩溃、0 AI 错误**；591 局规则语料在探针下 **591/591 逐局相同**（882 处 / 880 处监视 / 582 个登记处理函数）。
   - **训练线提示：** 既有神经模型检查点训练于上述 18 条招式机制修复（含要害无视墙与不利等级、KO/替身吸取反伤、Rest/Sleep Talk/Transform/Future Sight/Focus Punch/Struggle/Fake Out）之前；观测与动作编码格式不变，新旧检查点均可加载，但受影响对局的策略与估值分布会随正确规则产生预期变化。
 
+### #142 — tools/check_ci_run: allow skipped matrix placeholder job on docs-only PRs
+
+- **修复前：** 纯文档 PR 在真实 GitHub Actions 上运行时（如 PR #141 run `49192693485`），被 `if: needs.plan.outputs.docs_only != 'true'` 跳过的矩阵作业仍会在 Actions Jobs API 里返回一条占位记录 `group / ${{ matrix.group }}`（`status='completed'`、`conclusion='skipped'`）。`tools/check_ci_run.py:verify_run` 未排除 `conclusion == 'skipped'` 的条目，导致汇总检查 `tests` 误报 `unexpected group jobs ran on docs-only PR` 并失败；同时 `format_timing_report` 也会把该 0.0s 占位条目打印成最慢分片。
+- **修复后：** `verify_run` 在纯文档路径下仅对实际执行（`conclusion != 'skipped'`）的 `group / *` 作业报错；`format_timing_report` 计算最慢分片时跳过 `conclusion == 'skipped'` 的条目。
+- **怎样确认：** 在 `tests/test_ci_tools.py` 新增 `test_docs_only_path_allows_skipped_group_placeholder_and_rejects_ran_group`（修复前失败，修复后 17/17 通过）；拿真实 run `49192693485` 的 Jobs API 返回离线复跑 `tools/check_ci_run.py` 通过（`Aggregate check OK` 且不再误报最慢分片）；`tools/test_groups.py --check`（105 模块 / 8 组）、`tools/check_docs.py` 与冒烟 1a、1b 通过。
+
 ### #139 — Stage 5, rule fixes R5: fix 10 held-item rules and White Herb crash (pending issues 82, 84, 105, 175, 181, 183, 195, 196, 197, 203)
 
 **架构重构阶段 5 规则修复 R5（全部 10 条道具规则与 P1 崩溃）：** 关闭待修清单原 #82（专属 Z 纯晶）、#84（Thick Club / Soul Dew / Bright Powder / Weakness Policy / Power Herb 五种未实现道具）、#105（被强制换下后场下误触逃出包带）、#175（Air Balloon 恒不生效）、#181（Eject Button / Red Card 被变化招式触发）、#183（Big Root 误放大自我回复）、#195（Knock Off / Trick / Magician 拿走不可移除道具与 Sticky Hold 道具）、#196（Trick 顺序反了导致复制或误移）、#197（Thief / Covet 不偷道具）及 P1 崩溃原 #203（White Herb `emit` 漏传 `actor` 致 `BattleLog` 抛 `TypeError`），全部 10 条移出待修清单（全仓 500 套预置队伍携带的 137 种道具中，除 3 枚原初/白金宝珠变身机制外 134/137 种已全部支持）。规则层新增 9 个登记处理函数（`558 → 567`）与 1 个新钩子点 `before_charge`（激活钩子点 `160 → 162`）。全部修复均带有先失败回归测试（18/18 失败，修后 18/18 通过）、逐项撤回变异检查（30/30 全见）、完整 L3 门禁（`2,091/2,091 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（6,114 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。

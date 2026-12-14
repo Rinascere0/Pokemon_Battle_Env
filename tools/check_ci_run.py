@@ -95,7 +95,12 @@ def verify_run(plan_result, docs_only, group_result, docs_result, expected_group
                 f"docs job did not conclude success (status={docs_jobs[0].get('status')!r}, "
                 f"conclusion={docs_jobs[0].get('conclusion')!r})"
             )
-        ran_groups = sorted(n for n in by_name if n.startswith(GROUP_JOB_PREFIX))
+        # GitHub Actions still emits a skipped placeholder job (e.g. ``group / ${{ matrix.group }}``) when
+        # a matrix job is skipped via ``if:``; only flag group jobs that actually ran (non-skipped).
+        ran_groups = sorted(
+            n for n, entries in by_name.items()
+            if n.startswith(GROUP_JOB_PREFIX) and any(e.get('conclusion') != 'skipped' for e in entries)
+        )
         if ran_groups:
             errors.append(f'unexpected group jobs ran on docs-only PR: {ran_groups}')
         return errors
@@ -174,7 +179,10 @@ def format_timing_report(jobs, docs_only):
             f"{_fmt_sec(row['setup_s'])} | {_fmt_sec(row['test_s'])} | {_fmt_sec(row['total_s'])} |"
         )
 
-    shard_rows = [r for r in rows if r['name'].startswith(GROUP_JOB_PREFIX) and r['total_s'] is not None]
+    shard_rows = [
+        r for r in rows
+        if r['name'].startswith(GROUP_JOB_PREFIX) and r['conclusion'] != 'skipped' and r['total_s'] is not None
+    ]
     if shard_rows:
         slowest_total = max(shard_rows, key=lambda r: r['total_s'])
         lines.append('')
