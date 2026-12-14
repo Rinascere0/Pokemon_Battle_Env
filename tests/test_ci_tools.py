@@ -322,6 +322,26 @@ class CheckCiRunTests(unittest.TestCase):
         errs = check_ci_run.verify_run('success', True, 'skipped', 'failure', expected, bad_jobs)
         self.assertTrue(errs)
 
+    def test_docs_only_path_allows_skipped_group_placeholder_and_rejects_ran_group(self):
+        expected = ['ai', 'engine']
+        skipped_placeholder = {
+            'name': 'group / ${{ matrix.group }}',
+            'status': 'completed',
+            'conclusion': 'skipped',
+            'created_at': '2026-12-14T01:35:00Z',
+            'started_at': '2026-12-14T01:35:00Z',
+            'completed_at': '2026-12-14T01:35:00Z',
+            'steps': [],
+        }
+        jobs = [self._job('plan'), self._job('docs'), skipped_placeholder]
+        self.assertEqual(check_ci_run.verify_run('success', True, 'skipped', 'success', expected, jobs), [])
+        summary = check_ci_run.format_timing_report(jobs, docs_only=True)
+        self.assertNotIn('Slowest shard', summary)
+
+        ran_jobs = [self._job('plan'), self._job('docs'), self._job('group / ai')]
+        errs = check_ci_run.verify_run('success', True, 'skipped', 'success', expected, ran_jobs)
+        self.assertTrue(any('unexpected group jobs ran' in e for e in errs), errs)
+
     def test_failed_plan_fails_cli_cleanly_even_with_empty_outputs(self):
         err = io.StringIO()
         with redirect_stderr(err):
