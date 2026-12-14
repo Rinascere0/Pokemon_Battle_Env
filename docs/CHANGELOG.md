@@ -17,6 +17,10 @@
 - **文档：** CLAUDE.md 删两处 oracle 记载、总数行修正为 108 模块 / 2,151 用例（#147 只更新了 rules 行，总数漏更，本 PR 一并修）、engine 组 20 / 394；plan §1 第 4 项更新（`old_ai_scoring.py` 的调查结论与重录方案记入）。
 - **怎样确认：** 三模块 50/50 OK、`test_engine_battle`（TwoCopies 使用方）17/17 OK；`py_compile`、`test_groups --check`（108/8）、loader 全量收集 108 模块 / 2,151 用例；`check_docs --base origin/master --head HEAD`（在提交后运行）；全量回归由必过检查 `tests` 在 CI 承担。
 
+### #151 — docs: close stage 5 in the entry docs and write the stage 6 layout plan
+
+- **内容：** ① 阶段 5 收官的记录口径更新：[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 状态行改为"R7（PR #147，`master` `e404b75`）已合入"并把"等用户决定"清单收成余下的一项（1.2 节其余默认值；`_was_*` 旧对照的去留已由 #152 落定）；[`CLAUDE.md`](../CLAUDE.md) 规则层一节改为"R0–R7 已全部合入、`规则错误` 类清零"，规则语料计数 591 → 607；[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 的状态行、路线表第 5/6 行与阶段勾选表同步（阶段 5 勾完、阶段 6 挂方案）。② 新增 [`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md)：架构提案最后一段"外围和清理"的分批实施方案——`main/`（21 个文件）与 `lib/`（7 个）的逐个去向表、`pyproject.toml` 打包配置、6a–6f 六批串行的级别与验收、每批相同的等价口径（30 份基线 0 differ、607 局语料逐局、AI 决策对照、UI dump、全量 0 skip）与明确的非目标；[`README.md`](README.md) 登记新方案并更新提案行。纯文档改动（L0），不跑测试。
+
 ### #150 — ci: nightly full-matrix run on master as a flaky watch
 
 - **内容：** [`tests.yml`](../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
@@ -32,7 +36,6 @@
 
 - **内容（纯文档 L0 改动，无代码变化）：** 把第 6 步 2026-12-13/14 的三段后续结果按仓库外的结果文件（每个数字都由生成器从 JSON 读出，无一手抄）写进 [`ai/DNN_AI.md`](ai/DNN_AI.md) 新增的第 27 节：E 与 E′ 换搜索候选两次都未过双对手确认线（+0.94 [-1.64, +3.93] 与 +0.50 [-2.39, +3.59]，迭代"搜索→蒸馏"路线不做）；C 的数据量对照（10 万 vs 20 万局，严格嵌套、等更新数约 142k）主配对差 +0.10 [-3.38, +3.22] / -0.04 [-2.94, +2.81]，硬标签配方在 10 万局饱和、停止扩采；部署预算行的价值校准核查（50,000 局严格留出搜索轨迹，MSE 0.57695、斜率 0.9707、可靠 5/5，不触发重训）与低预算搜索强度–延迟前沿及其全新独立队伍确认（`b2` K=2,S=2：66.69 [63.56, 69.73] / 58.47 [55.30, 61.83]，29.6 毫秒；`b2` K=4,S=2：68.42 [65.37, 71.57] / 57.68 [54.58, 60.70]，41.9 毫秒；两条确认线都过）。[`MILESTONES.md`](MILESTONES.md) 的第 6 步条目补一句后续；同时记下读法收紧：改判一致率不是已证实的学习上限，后续对评分遗憾与稳定大分差劣选率一起看。
 - **怎样确认：** `python tools/check_docs.py --base origin/master --head HEAD` 通过（链接与命令核对）；`python tools/test_groups.py --check` 通过；纯文档 PR，全量回归由必过检查 `tests` 在 CI 承担（[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节口径）。
-
 
 ### #146 — tests: shared fixtures out of the three hottest test modules; advisory selector `tools/pick_tests.py`
 
@@ -291,7 +294,6 @@
   - 新增 `tests/test_ci_tools.py`（16 条测试，归入 `tools` 组）；按 4 核容器实测更新 `CLAUDE.md`“命令”一节的分组与耗时说明；新增 [`docs/plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 并在 [`docs/README.md`](README.md) 登记。
 - **怎样确认：** `tests.test_ci_tools` 16/16 通过；`tools/test_groups.py --check`（99 模块 / 8 组，含 #130 新增的 `tests/test_rules_fixes_41.py`）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；8 组在隔离的 4 核 `ubuntu:24.04` 容器中按各自最小依赖与子模块全部实跑（基线 `fd67066` 98 模块 1,991 条：1,987 通过、3 预期跳过逐条 ID+原因匹配、1 失败为既有主干待修第 202 条 `test_session.py` 动画对照，未弱化亦未顺手修改；合入 #129 后 `desktop` 在 `911be07` 复跑 448/448 通过；合入 #130 变基至 `0396594` 后 `rules` 25 模块 / 182 条容器实跑全过）；5 项反向缺依赖/缺子模块/缺 `node` 校验全部以非零退出并报 `SKIP_MISMATCH`；冒烟 1a、1b 通过；PR #131 首次在 GitHub Actions 真实 `ubuntu-24.04` runner 实跑（run `49099278686`，全轮总墙钟 7 分 09 秒，最慢分片 `neural` 测试 294s / 总计 343s）：7/8 分片绿、`group / tools` 仅因第 202 条红，固定汇总检查 `tests` 经 Actions Jobs API 输出耗时表并准确拉红。
 
-
 ### #130 — Stage 5, rule fixes R1-b: fix Baton Pass, Parting Shot, Healing Wish and Lunar Dance (pending issue 41)
 
 **架构重构阶段 5 规则修复 R1-b（原 #41 独立 PR：换人与牺牲招式四招）：** 关闭待修清单原 #41（移出待修清单），按第七世代规则完整实现 `Baton Pass`、`Parting Shot`、`Healing Wish` 与 `Lunar Dance`，并顺带记录测试中发现的预存白色香草 `BattleLog` 崩溃为待修 #203。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（12/12 全见）。
@@ -548,7 +550,6 @@
   - ruff：All checks passed! on 1 changed Python files (F, E9)
   - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：六个前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
 
-
 ## 2026-12-12
 
 ### #116 — 对战窗口：大屏上场地的画面随窗口放大，手机全屏时长的是战报，战报的行不再压成点阵，横屏两列 1:1
@@ -609,7 +610,6 @@
   - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
   - 冒烟 1a、1b、2a、2b、3：退出码均为 0（36 秒；AI 内部错误 0）。
   - 预算：0 次失败运行（定向 482/482、全量门禁一次通过）。
-
 
 ### #112 — Stage 5, batch 5d (1/2): register settle-side ability rules (5d-1 through 5d-6)
 
@@ -688,7 +688,6 @@
   - 冒烟 1a、1b、2a、2b、3：退出码都是 0（1a 随机座位 500 局，被环境替换的非法动作 0，重放 20 局、20 局相同；1b 的 20 局里 1 局打到回合上限，是第 119 条记的；2a、2b、3 的 AI 内部错误 0）。
   - 性能：`bench` 跑在 `bc6dcf5` 的一份干净导出上（`bench-bc6dcf5.json`：引擎 3728 回合每秒、录一份记录是打这一局的 32.0 倍；Smart 每步 0.12 秒（每秒 66 个样本、1246 次模拟）、Genius 每步 0.38 秒（20、808）；工作进程的内存峰值 123 MB；负载 738/703/617，量完时 580/652/608）。动手之前那一份是 5b 第三个 PR 的 `bench-483537d.json`（同一份代码；引擎 3535 回合每秒、31.3 倍；Smart 每步 0.12 秒（66、1248）、Genius 每步 0.40 秒（19、768）；内存峰值 114 MB；负载（量完时）805/513/292）。两遍的负载不同，`bench` 在这台机器上分不清一成以内的差别：只当量级，成对的测量才是比得出的那一个；两份干净导出成对对量（`tools/ab_engine_5c.py`：两棵树各起新进程、交替着打基准那 60 局，比 CPU 时间；64 轮、每棵树 320 遍）：中位数 1.1134 → 1.1174 秒，**+0.4%**（平均数 −0.3%；最小值 0.9114 → 0.9150 秒；墙钟时间的中位数 −0.3%）；按整轮自举的 95% 区间，中位数 −0.8% 到 +1.7%，平均数 −1.9% 到 +1.3%。
   - 预算：失败的运行 1 次（第 2 次，439 条里 3 条失败、1 条错误：三条是新写的表测试自己的笔误，一条是上面说的阶段 4d 的守卫），修复循环 1 个；之后旧代码上 8/8、新代码上 439/439 通过，门禁一次通过。
-
 
 **架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第三个、也是收尾 PR，立在 `master` `d75221d`（#104、#105 合入之后）之上。** 结算侧读场地状态的 23 处成了登记的处理函数：`engine/mon.py` 的 `add_status`、`end_turn`、`switch`，`main/env.py` 的 `Env.step`（许愿），以及 `main/utils.py` 的 `switch_on`（四种种子）和 `resolve_move`（Crafty Shield、Psychic Terrain、Quick Guard）不再按名字比天气、地形、场地条件和位置条件，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
