@@ -147,13 +147,13 @@ _VSTATUS_NAMES = {
     'aquaring': 'Aqua Ring', 'charge': 'Charged', 'stockpile': 'Stockpile',
     'magnetrise': 'Levitating', 'telekinesis': 'Telekinesis', 'healblock': 'Heal Block',
     'embargo': 'Embargo', 'torment': 'Torment', 'protect': 'Protected', 'endure': 'Enduring',
-    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat',
+    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat', 'yawn': 'Drowsy',
 }
 # volatiles whose value is a number of turns (the others count layers or hold HP).  On my side every one the
 # engine counts; on the other side only those whose count the public history gives (``engine.project.LEFT``):
 # of the rest a seat is told a flag under the information contract, and a flag is no count.
 _VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partiallytrapped',
-                  'uproar', 'nightmare', 'healblock', 'embargo', 'telekinesis')
+                  'uproar', 'nightmare', 'healblock', 'embargo', 'magnetrise', 'telekinesis', 'yawn')
 _VSTATUS_TOLD = tuple(sorted(LEFT))
 
 _WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}

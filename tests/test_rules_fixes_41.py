@@ -60,9 +60,9 @@ class BatonPassTests(unittest.TestCase):
         # Copyable volatiles transferred
         self.assertEqual(machamp.vstatus['substitute'], 85.0)
         self.assertEqual(machamp.vstatus['leechseed'], 1)
-        self.assertGreater(machamp.vstatus['confusion'], 0)   # decremented by 1 at end_turn
+        self.assertGreater(machamp.vstatus['confusion'], 0)   # decremented on move attempt (R3 #8)
         self.assertEqual(machamp.vstatus['focusenergy'], 1)
-        self.assertEqual(machamp.vstatus['magnetrise'], 5)
+        self.assertEqual(machamp.vstatus['magnetrise'], 4)    # counted down at end_turn (R3 #86/#192: 5 -> 4)
         self.assertEqual(machamp.vstatus['cantescape'], 1)
         # Non-copyable volatiles NOT transferred
         self.assertEqual(machamp.vstatus['disable'], 0)

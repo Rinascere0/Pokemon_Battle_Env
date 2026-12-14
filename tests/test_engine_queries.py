@@ -895,15 +895,13 @@ class WhatTheQueriesSay(unittest.TestCase):
 
     @quiet
     def test_no_guard_cannot_miss_and_misses_all_the_same(self):
-        """``always_hits`` says the move cannot miss.  The rule that acts comes back with ``True``, which is
-        ``Miss``: the way it always was, and pending issue 40 says so."""
+        """``always_hits`` says the move cannot miss, and ``check_useful`` now returns ``Hit`` (pending issues 30 & 40 fixed in R3)."""
         flow, me, foe = self._battle({'user': {'current_ability': 'No Guard'}})
         self.assertTrue(queries.always_hits(me, foe))
         self.assertTrue(queries.always_hits(foe, me))
         self.assertEqual(queries.accuracy(me, foe, Moves['dynamicpunch'], flow.env, False), 0.5)
         answer = flow.utils.check_useful(flow.env, flow.players, me, foe, Moves['dynamicpunch'], False)
-        self.assertEqual(answer, True)
-        self.assertEqual(answer, Miss)
+        self.assertEqual(answer, Hit)
 
     def test_the_chance_to_hit(self):
         flow, me, foe = self._battle()
@@ -1390,9 +1388,9 @@ def _was_check_useful(utils, env, players, user, target, move, last):
             emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
             return NoEffect
 
-    # no guard
+    # no guard (pending issues 30 & 40 fixed in R3)
     if always_hit:
-        return True
+        return Hit
 
     # accuracy buff
     if user.item == 'Wide Lens':

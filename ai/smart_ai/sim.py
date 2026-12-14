@@ -325,6 +325,8 @@ def link_traps(players):
         for cp in pl.pkms:
             if cp.trap_move is not None:
                 cp.trap_user = foe_pivot
+            if cp.vstatus['attract']:
+                cp.attract_user = foe_pivot
 
 
 def clone_env(env, rng=None):

@@ -5,6 +5,7 @@ import math
 from data.rules.gen7 import CONFUSION_SELF_HIT
 from engine.events import emit
 from engine.hooks import status, volatile
+from engine.rules.moves import ENCORE_FAIL_MOVES
 from lib.const import logType
 
 
@@ -34,9 +35,29 @@ def apply_confusion(row, draw, **_):
 
 @volatile('before_volatile', 'attract')
 def apply_attract(pkm, user, row, **_):
-    if pkm.gender and user.gender and pkm.gender != user.gender:
+    if user and pkm.gender in ('M', 'F') and user.gender in ('M', 'F') and pkm.gender != user.gender:
+        pkm.attract_user = user
         return row.turns, ''
     return False
+
+
+@volatile('before_volatile', 'taunt')
+def apply_taunt(pkm, turn, **_):
+    # Gen 7: 3 turns if target will still move this turn (or switched in); 4 if target already acted this turn
+    return turn + (1 if not pkm.turn and pkm.next_move is not None else 0), ''
+
+
+@volatile('before_volatile', 'yawn')
+def apply_yawn(turn, sleep_blocked=None, **_):
+    if sleep_blocked is not None and sleep_blocked():
+        return False
+    return turn, ''
+
+
+@volatile('end_of_turn', 'yawn')
+def yawn_at_end_of_turn(log, pkm, env, players, add_status):
+    if pkm.alive and not pkm.status:
+        add_status(log, pkm, env, players, 'slp')
 
 
 @volatile('before_volatile', 'nightmare')
@@ -98,8 +119,33 @@ def apply_disable(pkm, row, **_):
 
 @volatile('before_volatile', 'encore')
 def apply_encore(pkm, row, **_):
-    pkm.lock_move = pkm.last_move
-    return row.turns, ''
+    if not pkm.last_move or pkm.last_move in ENCORE_FAIL_MOVES or pkm.last_move not in pkm.moves:
+        return False
+    if pkm.pp[pkm.moves.index(pkm.last_move)] <= 0:
+        return False
+    pkm.encore_move = pkm.last_move
+    return row.turns + (0 if pkm.turn else 1), ''
+
+
+@volatile('before_move', 'mustrecharge')
+def recharge_stops_move(log, user, players):
+    emit(log, actor=user, event='+mustrecharge', players=players)
+    user.vstatus['mustrecharge'] = 0
+    return True
+
+
+@volatile('before_move', 'encore')
+def encore_overrides_move(user, move):
+    target_name = user.encore_move
+    if not target_name:
+        return None
+    if target_name not in user.moves or user.pp[user.moves.index(target_name)] <= 0:
+        user.vstatus['encore'] = 0
+        user.encore_move = None
+        return None
+    if move['name'] != target_name and move.get('origin_name') != target_name:
+        return user.move_infos[user.moves.index(target_name)]
+    return None
 
 
 @volatile('before_move', 'flinch')
@@ -151,9 +197,26 @@ def before_paralyzed_move(log, user, move, env, players, choose_move, toss):
 
 @volatile('before_move', 'confusion')
 def confusion_stops_move(log, user, target, env, players, toss, self_hit):
+    user.vstatus['confusion'] -= 1
+    if user.vstatus['confusion'] <= 0:
+        user.vstatus['confusion'] = 0
+        emit(log, actor=user, event='-confusion', players=players)
+        return False
     if toss(0, 1) <= CONFUSION_SELF_HIT:
         emit(log, actor=user, event='+confusion', players=players)
         self_hit(user, target, env, players)
+        return True
+    return False
+
+
+@volatile('before_move', 'attract')
+def attract_stops_move(log, user, target, players, toss):
+    if user.attract_user is not None and (not user.attract_user.alive or user.attract_user is not target):
+        user.vstatus['attract'] = 0
+        user.attract_user = None
+        return False
+    if toss(0, 1) < 0.5:
+        emit(log, actor=user, event='+attract', players=players)
         return True
     return False
 

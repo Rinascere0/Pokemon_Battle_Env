@@ -52,7 +52,7 @@ def apply_status_fields(log, user, target, env, players, move, boost, add_status
         if not add_status(log, target, env, players, move['status'], user):
             emit(log, event='fail')
 
-    if 'volatileStatus' in move:
+    if 'volatileStatus' in move and move['name'] != 'Curse':
         if not add_vstate(log, target, env, players, move['volatileStatus'], cond, user):
             emit(log, event='fail')
 

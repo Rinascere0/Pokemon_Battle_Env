@@ -41,12 +41,12 @@ KEPT_OFF_ON_46912F3 = ['confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare'
                        'telekinesis', 'cantescape']
 THE_PROTECTIONS_ON_46912F3 = ['protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure']
 THE_HERB_ON_46912F3 = ['attract', 'disable', 'encore', 'healblock', 'taunt', 'torment']
-# the keys no rule reads: announced when they are set, and that is all (pending issues 6, 32, 42 and 85 name some)
-ANNOUNCED_ONLY = ['aquaring', 'bide', 'charge', 'curse', 'defensecurl', 'cantescape', 'electrify', 'followme',
+# the keys no rule reads: announced when they are set, and that is all (pending issues 42 and 85 name some;
+# R3 wired curse, torment, and yawn)
+ANNOUNCED_ONLY = ['aquaring', 'bide', 'charge', 'defensecurl', 'cantescape', 'electrify', 'followme',
                   'foresight', 'gastroacid', 'grudge', 'healblock', 'helpinghand', 'imprison', 'ingrain',
                   'laserfocus', 'lockedmove', 'maxguard', 'minimize', 'miracleeye', 'noretreat', 'obstruct',
-                  'octolock', 'powder', 'powertrick', 'ragepowder', 'snatch', 'spotlight', 'stockpile', 'tarshot',
-                  'torment', 'yawn']
+                  'octolock', 'powder', 'powertrick', 'ragepowder', 'snatch', 'spotlight', 'stockpile', 'tarshot']
 
 
 def _functions(rel):
@@ -143,13 +143,13 @@ class TheVolatiles(unittest.TestCase):
                          ['cantescape', 'flinch', 'lockedmove', 'lockon', 'rage', 'uproar', 'roost', 'mustrecharge'])
 
     def test_what_is_counted_down_and_how_long_each_lasts_today(self):
-        self.assertEqual(volatiles.COUNTED, tuple(vstatus_turn))         # the list of lib.const.py, typo for typo
-        self.assertEqual(len(volatiles.COUNTED), 17)
+        self.assertEqual(volatiles.COUNTED, tuple(vstatus_turn))         # the list of lib.const.py
+        self.assertEqual(len(volatiles.COUNTED), 19)
         classes = collections.Counter(row.lasts for row in volatiles.VOLATILES.values())
         self.assertEqual((classes[volatiles.BY_ROUND], classes[volatiles.ITS_OWN], classes[volatiles.UNTIL_IT_LEAVES]),
-                         (17, 2, 40))                                    # as the plan's section 3.6 counts them
+                         (19, 3, 37))                                    # R3: confusion -> own; magnetrise, telekinesis, yawn -> round
         self.assertEqual([key for key, row in volatiles.VOLATILES.items() if row.lasts == volatiles.ITS_OWN],
-                         ['substitute', 'uproar'])
+                         ['confusion', 'substitute', 'uproar'])
         for key, row in volatiles.VOLATILES.items():
             self.assertEqual((row.counted, row.lasts == volatiles.BY_ROUND),
                              (key in volatiles.COUNTED, key in volatiles.COUNTED), key)
@@ -172,16 +172,19 @@ class TheVolatiles(unittest.TestCase):
         U = volatiles.UNTIL_SWITCH
         stored = {key: row.turns for key, row in volatiles.VOLATILES.items()}
         self.assertEqual({key for key, turns in stored.items() if turns == U},
-                         {'smackdown', 'foresight', 'curse', 'attract', 'nightmare', 'rage'})
+                         {'smackdown', 'foresight', 'curse', 'attract', 'nightmare', 'rage', 'torment'})
         self.assertEqual({key: turns for key, turns in stored.items() if isinstance(turns, tuple)},
-                         {'confusion': ('random', 1, 4), 'partiallytrapped': ('random', 4, 5)})
-        self.assertEqual({key: stored[key] for key in ('disable', 'encore', 'substitute', 'uproar', 'taunt')},
-                         {'disable': 5, 'encore': 3, 'substitute': 'pool', 'uproar': None, 'taunt': 1})
-        self.assertEqual(sum(1 for turns in stored.values() if turns == 1), 47)      # 59 keys less the twelve named here
-        self.assertEqual(volatiles.VOLATILES['confusion'].drawn_from(), (1, 4))
+                         {'confusion': ('random', 2, 5), 'partiallytrapped': ('random', 4, 5)})
+        self.assertEqual({key: stored[key] for key in ('disable', 'encore', 'substitute', 'uproar', 'taunt',
+                                                       'lockon', 'magnetrise', 'telekinesis', 'yawn')},
+                         {'disable': 5, 'encore': 3, 'substitute': 'pool', 'uproar': None, 'taunt': 3,
+                          'lockon': 2, 'magnetrise': 5, 'telekinesis': 3, 'yawn': 2})
+        self.assertEqual(sum(1 for turns in stored.values() if turns == 1), 41)
+        self.assertEqual(volatiles.VOLATILES['confusion'].drawn_from(), (2, 5))
         self.assertIsNone(volatiles.VOLATILES['taunt'].drawn_from())
         self.assertEqual({key: row.end_told for key, row in volatiles.VOLATILES.items() if row.end_told},
-                         {'taunt': '-taunt', 'partiallytrapped': '-partiallytrapped'})
+                         {'confusion': '-confusion', 'encore': '-encore', 'magnetrise': '-magnetrise',
+                          'partiallytrapped': '-partiallytrapped', 'taunt': '-taunt', 'telekinesis': '-telekinesis'})
         self.assertEqual([key for key, row in volatiles.VOLATILES.items() if row.untraps], ['partiallytrapped'])
         self.assertEqual({key: row.needs for key, row in volatiles.VOLATILES.items() if row.needs},
                          {'attract': 'the genders differ', 'nightmare': 'it is asleep'})
@@ -210,7 +213,7 @@ class TheVolatiles(unittest.TestCase):
 
     def test_the_keys_no_rule_reads_are_the_ones_the_table_says(self):
         self.assertEqual([key for key, row in volatiles.VOLATILES.items() if not row.read_by], ANNOUNCED_ONLY)
-        self.assertEqual(len(ANNOUNCED_ONLY), 32)
+        self.assertEqual(len(ANNOUNCED_ONLY), 29)
         # ... and the other way: what a rule reads by the table (give, count down, clear) is no read of a rule
         for reader in volatiles.READ_BY_TABLE:
             rel, _, function = reader.partition(':')
@@ -229,11 +232,11 @@ class TheRegistryRefusesWhatIsNoRow(unittest.TestCase):
     def test_a_key_of_the_table_is_taken_and_the_registries_are_left_as_they_were(self):
         before = hooks.registered()
         try:
-            hooks.volatile('before_volatile', 'taunt')(lambda pkm, **given: None)
+            hooks.volatile('before_volatile', 'laserfocus')(lambda pkm, **given: None)
             self.assertEqual(hooks.registered()['volatile']['before_volatile'],
-                             sorted(before['volatile']['before_volatile'] + ['taunt']))
+                             sorted(before['volatile']['before_volatile'] + ['laserfocus']))
         finally:
-            del hooks.VOLATILE_HOOKS['before_volatile']['taunt']
+            del hooks.VOLATILE_HOOKS['before_volatile']['laserfocus']
         self.assertEqual(hooks.registered(), before)
 
 

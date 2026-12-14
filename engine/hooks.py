@@ -87,6 +87,7 @@ HOOK_POINTS = (
     ('break_protect', 'settle', 'Utils.check_useful: move breaks through Protect'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
     ('before_move_gate', 'settle', 'Utils.resolve_move: pre-hit move gate before move_hits'),
+    ('targets_self', 'query', 'Utils.resolve_move: whether a move dynamically targets its user (non-Ghost Curse)'),
     ('before_hit_effect', 'settle', 'Utils.move_hits: move side effect on Hit before effect_move'),
     ('on_miss', 'settle', 'Utils.move_hits: move crash penalty when useful != Hit'),
     ('block_held_item', 'query', 'engine/queries.py item_in_force: the holder cannot use its item'),

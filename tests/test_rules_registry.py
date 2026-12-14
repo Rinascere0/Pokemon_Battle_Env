@@ -377,11 +377,11 @@ class TheStateOfTheBatch(unittest.TestCase):
         'before_status': ['substitute', 'uproar'],
         'before_volatile_guard': ['substitute'],
         'before_volatile': ['attract', 'banefulbunker', 'confusion', 'disable', 'encore', 'endure', 'kingsshield',
-                            'nightmare', 'partiallytrapped', 'protect', 'spikyshield', 'substitute'],
-        'before_move': ['confusion', 'flinch', 'taunt'],
+                            'nightmare', 'partiallytrapped', 'protect', 'spikyshield', 'substitute', 'taunt', 'yawn'],
+        'before_move': ['attract', 'confusion', 'encore', 'flinch', 'mustrecharge', 'taunt'],
         'protect_contact': ['banefulbunker', 'kingsshield', 'spikyshield'],
-        'end_of_turn': ['nightmare', 'partiallytrapped'],
-        'may_switch_or_act': ['disable', 'encore', 'mustrecharge', 'partiallytrapped', 'taunt'],
+        'end_of_turn': ['nightmare', 'partiallytrapped', 'yawn'],
+        'may_switch_or_act': ['disable', 'encore', 'mustrecharge', 'partiallytrapped', 'taunt', 'torment'],
     }
 
     FIELD = {
@@ -464,17 +464,17 @@ class TheStateOfTheBatch(unittest.TestCase):
     MOVE = {
         'move': [
             'Aromatherapy', 'Belly Drum', 'Block', 'Conversion', 'Conversion ex', 'Curse', 'Defog', "Forest's Curse",
-            'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Mean Look', 'Moonlight', 'Morning Sun',
-            'Pain Split', 'Parting Shot', 'Power Swap', 'Psych Up', 'Rest', 'Roar', 'Roost', 'Shore Up', 'Simple Beam',
-            'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Strength Sap', 'Synthesis', 'Topsy-Turvy',
-            'Trick', 'Trick-or-Treat', 'Whirlwind', 'Worry Seed',
+            'Gastro Acid', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Lock-On', 'Mean Look', 'Mind Reader',
+            'Moonlight', 'Morning Sun', 'Pain Split', 'Parting Shot', 'Power Swap', 'Psych Up', 'Rest', 'Roar',
+            'Roost', 'Shore Up', 'Simple Beam', 'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Strength Sap',
+            'Synthesis', 'Topsy-Turvy', 'Trick', 'Trick-or-Treat', 'Whirlwind', 'Worry Seed',
         ],
         'move_type': ['Natural Gift', 'Weather Ball'],
         'before_move_use': ['Burn Up'],
         'break_protect': ['Feint'],
         'before_move_gate': [
-            'Baton Pass', 'Celebrate', 'Fake Out', 'First Impression', 'Happy Hour', 'Healing Wish', 'Lunar Dance',
-            'Natural Gift', 'Sleep Talk', 'Splash', 'Sucker Punch', 'Transform',
+            'Baton Pass', 'Celebrate', 'Destiny Bond', 'Fake Out', 'First Impression', 'Happy Hour', 'Healing Wish',
+            'Lunar Dance', 'Natural Gift', 'Sleep Talk', 'Splash', 'Sucker Punch', 'Transform',
         ],
         'before_hit_effect': ['Mind Blown'],
         'on_miss': ['High Jump Kick', 'Jump Kick'],
@@ -503,6 +503,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'reaches_off_field': ['Earthquake', 'Thunder'],
         'turned_away_status': ['Thunder Wave'],
         'type_effectiveness': ['Flying Press', 'Freeze-Dry'],
+        'targets_self': ['Curse'],
     }
 
     def test_field_status_and_ability_registrations(self):
@@ -754,7 +755,8 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/moves_status.py': {'engine.events', 'engine.hooks'},
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
-        'engine/rules/status_settle.py': {'math', 'data.rules.gen7', 'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/status_settle.py': {'math', 'data.rules.gen7', 'engine.events', 'engine.hooks',
+                                          'engine.rules.moves', 'lib.const'},
         'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),

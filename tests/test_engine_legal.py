@@ -66,12 +66,13 @@ SITUATIONS = (
     ('locked, the locked move out of PP', {'user': {'lock_move': 'Earthquake', 'pp': [0, 10, 10, 10]}}),
     ('a choice item', {'user': dict(ITEM('Choice Band'), choice_move='Ice Shard')}),
     ('the choice item is gone', {'user': dict(ITEM('Leftovers'), choice_move='Ice Shard')}),
-    ('Encore, the move locked as the rule keeps it', {'user': {'lock_move': 'Ice Shard', 'vstatus': {'encore': 3}}}),
-    ('Encore without a lock', {'user': {'vstatus': {'encore': 3}}}),
+    ('Encore, the move locked as the rule keeps it', {'user': {'encore_move': 'Ice Shard', 'vstatus': {'encore': 3}}}),
+    ('Encore without a move', {'user': {'vstatus': {'encore': 3}}}),
     ('charging', {'user': {'charge': 'Ice Shard'}}),
     ('disabled', {'user': {'disable_move': 'Superpower'}}),
     ('taunted', {'user': {'vstatus': {'taunt': 2}}}),
     ('taunted and out of PP: Taunt is asked first', {'user': {'vstatus': {'taunt': 2}, 'pp': [10, 10, 10, 0]}}),
+    ('tormented', {'user': {'vstatus': {'torment': 10000}, 'last_move': 'Ice Shard'}}),
     ('out of PP', {'user': {'pp': [0, 10, 10, 10]}}),
     ('every move out of PP', {'user': {'pp': [0, 0, 0, 0]}}),
     ('must recharge', {'user': {'vstatus': {'mustrecharge': 1}}}),
@@ -316,8 +317,10 @@ class WhatTheQueriesSay(unittest.TestCase):
         self.assertEqual(legality.move_limits(me), [legality.NO_PP] + [legality.LOCKED] * 3, 'the lock comes first')
         flow, me, foe = self._in({'user': dict(ITEM('Choice Specs'), choice_move='Ice Shard')})
         self.assertEqual(legality.move_limits(me), [legality.BY_AN_ITEM, None, legality.BY_AN_ITEM, legality.BY_AN_ITEM])
-        flow, me, foe = self._in({'user': {'vstatus': {'encore': 3}}})
-        self.assertEqual(legality.move_limits(me), [legality.ENCORED] * 4)
+        flow, me, foe = self._in({'user': {'encore_move': 'Ice Shard', 'vstatus': {'encore': 3}}})
+        self.assertEqual(legality.move_limits(me), [legality.ENCORED, None, legality.ENCORED, legality.ENCORED])
+        flow, me, foe = self._in({'user': {'vstatus': {'torment': 10000}, 'last_move': 'Ice Shard'}})
+        self.assertEqual(legality.move_limits(me), [None, legality.TORMENTED, None, None])
         flow, me, foe = self._in({'user': {'charge': 'Superpower'}})
         self.assertEqual(legality.move_limits(me), [legality.CHARGING, legality.CHARGING, None, legality.CHARGING])
         flow, me, foe = self._in({'user': {'disable_move': 'Ice Shard'}})
@@ -747,13 +750,15 @@ def _was_finish_turn(log, pkm, env, players, target):
         elif pkm.choice_move and pkm.item in ['Choice Band', 'Choice Specs',
                                                 'Choice Scarf'] and move != pkm.choice_move:
             pkm.move_mask[move_id] = False
-        elif pkm.vstatus['encore'] and move!=pkm.lock_move:
+        elif pkm.vstatus['encore'] and pkm.encore_move and move != pkm.encore_move:
             pkm.move_mask[move_id] = False
         elif pkm.charge and move != pkm.charge:
             pkm.move_mask[move_id] = False
         elif move == pkm.disable_move:
             pkm.move_mask[move_id] = False
         elif pkm.vstatus['taunt'] > 0 and pkm.move_infos[move_id]['category'] == 'Status':
+            pkm.move_mask[move_id] = False
+        elif pkm.vstatus['torment'] and pkm.last_move and pkm.last_move != 'Struggle' and move == pkm.last_move:
             pkm.move_mask[move_id] = False
         elif pkm.pp[move_id] == 0:
             pkm.move_mask[move_id] = False

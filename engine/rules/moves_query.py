@@ -212,3 +212,10 @@ def freeze_dry_type_buff(type_buff, target, get_attr_fac):
     if 'Water' in target.attr:
         type_buff *= 4
     return type_buff
+
+
+# ---- targets_self (Utils.resolve_move)
+
+@move('targets_self', 'curse')
+def curse_targets_self(user):
+    return 'Ghost' not in user.attr

@@ -32,7 +32,7 @@ from tests.battle_steps import LIMIT, asking, requests, round_of             # n
 from tests.test_engine_mold_breaker import _Pinned                           # noqa: E402
 from tests.test_smart_ai import _two_teams, quiet                            # noqa: E402
 
-STALLED = (471, 452)      # with seed 22 a battle runs out of rounds: 311 requests on 2026-12-04
+STALLED = (306, 201)      # with seed 6 a battle runs out of rounds (old 471 relied on Doublade No Guard #40): 311 requests
 STUCK_MESSAGE = ('the battle is not over after 25 requests: round 17 of at most 300, where it has been for the last 25 '
                  'requests; a turn request to seats (0, 1) is pending; the last 200 requests were turn 200; the last step '
                  'told 3 events (move 2, damage 1)')
@@ -72,8 +72,8 @@ class ABattleThatEnds(unittest.TestCase):
         self.assertEqual(list(requests(env)), [])            # a battle that is over: nothing is stepped
 
     def test_the_longest_battle_there_is_stays_far_under_the_bound(self):
-        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(STALLED, 22)
-        rng = random.Random(22)
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(STALLED, 6)
+        rng = random.Random(6)
         for _ in requests(env):
             _random(env, rng)
         self.assertEqual((env.outcome, env.game.Round), (TIMEOUT, 301))

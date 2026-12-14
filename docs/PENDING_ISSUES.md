@@ -14,9 +14,7 @@
 |------|------|------|------------|
 | 3 | 极巨化形态的图鉴体重是 0（除零已由阶段 5 规则修复 R0 加护栏挡住，体重本身待 R7 补官方数值） | 规则错误 | 无（没有极巨化目标） |
 | 5 | Rest 带着异常也回满血 | 规则错误 | 1 套 |
-| 6 | Yawn 完全无效 | 规则错误 | 无 |
 | 7 | 睡着的宝可梦不能用 Snore | 规则错误 | 无 |
-| 8 | 持续 1 回合的混乱没有任何效果 | 规则错误 | 1 套（Outrage） |
 | 9 | 锁定类招式被打断时不结束 | 规则错误 | 1 套（Outrage） |
 | 10 | Fly 蓄力回合能被打，攻击之后一直打不到 | 规则错误 | 4 套 |
 | 11 | 第二次日光束要三回合 | 规则错误 | 3 套 |
@@ -25,18 +23,11 @@
 | 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
 | 24 | Future Sight / Doom Desire 当回合就打中，两回合后不再结算（一用就崩的部分已修，见 #17） | 规则错误 | 无 |
-| 28 | Encore 结束后仍被锁在原来那一招 | 规则错误 | 1 套 |
-| 29 | Destiny Bond 用过之后一直有效 | 规则错误 | 无 |
-| 30 | Lock-On / Mind Reader 没有效果 | 规则错误 | 无 |
-| 31 | Taunt 只拦住两个回合 | 规则错误 | 21 套 |
-| 32 | Torment 和 Attract 不起作用 | 规则错误 | 无 |
 | 33 | Focus Punch 没有蓄力回合 | 规则错误 | 无 |
 | 34 | Truant 不生效 | 规则错误 | 无 |
-| 35 | Hyper Beam 这类招式没有硬直回合 | 规则错误 | 无 |
 | 36 | Struggle 打不到幽灵，也没有反伤 | 规则错误 | 没 PP 时 |
 | 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
 | 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
-| 40 | No Guard 下所有招式必定 miss | 规则错误 | 无 |
 | 42 | Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果 | 规则错误 | 2 套 |
 | 43 | 另外 22 个变化招式没有任何处理 | 规则错误 | 1 套 |
 | 44 | 威力为 0 的攻击招式只打 1 点伤害 | 规则错误 | 无 |
@@ -70,9 +61,7 @@
 | 82 | 八种专属 Z 石不在引擎的 Z 石表里，带它们点不出 Z 招式 | 规则错误 | 101 套 |
 | 84 | Thick Club、Soul Dew、Bright Powder、Weakness Policy、Power Herb 五种道具没有任何效果 | 规则错误 | 43 套 |
 | 85 | Heal Block 没有效果 | 规则错误 | 1 套（UU） |
-| 86 | Magnet Rise 用过之后，不换下场就不会失效 | 规则错误 | 3 套（UU） |
 | 87 | 外观形态的名字读不进来（Florges-White 这类） | 资源 | 无（430 号导入时改写） |
-| 88 | 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记 | 规则错误 | 29 套 |
 | 89 | 联机时服务器不按分级配对，先到先配 | 工程 | —（联机的队伍由玩家自己选） |
 | 90 | 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦 | 资源 | 71 套（OU 42，UU 29） |
 | 93 | 网页客户端是明文的 HTTP，服务器不检查 Host | 接口 | —（网页客户端） |
@@ -111,7 +100,6 @@
 | 133 | 两条用例每跑一遍都往仓库的 `replays/` 里写回放文件：大厅的联机用例两个（两边对战窗口各存一份），网页的动画回放用例一个 | 工程 | — |
 | 135 | 根 README 里对战窗口的截图（`docs/assets/images/gui_cur.jpg`）还是 #7 时候的界面：左下一列按钮，没有动画的三个按钮，也不是大厅里的那一页 | 文档 | — |
 | 136 | 座位自己一方的随机时长也给了它：我方的睡眠回合、混乱和缠住的计数、替身的血量、还没发生的畏缩 | 接口 | — |
-| 137 | 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数 | 规则错误 | — |
 | 138 | Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight 九个变化招式没有任何效果：只写上一个没有人读的易变状态 | 规则错误 | 无（按 502 个队伍文件数） |
 | 139 | Frisk 看出了什么、Incinerate 烧掉了什么，战报和观察都不说；被 Magician、Pickpocket 拿走道具的一方在观察里仍是"未知" | 接口 | — |
 | 140 | 全套测试把 `tests/test_ui_setup.py` 的 `LocalBattleTests` 收集了两遍：`tests/test_ui_lobby.py` 按名字导入了这个用例类 | 工程 | — |
@@ -156,7 +144,6 @@
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
-| 192 | Magnet Rise 永远不结束 | 规则错误 | 3 套（398、411、472 号） |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 | 194 | 网页服务器的两条用例机器很忙时偶发失败：一条等着收一帧等了 10 秒，一条数队列里的消息时早了一步 | 工程 | — |
 | 195 | 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠 | 规则错误 | 石板 170 套、红宝珠 201 套、蓝宝珠 17 套、白金宝珠 32 套；Knock Off 194 套、Trick 27 套 |
@@ -211,26 +198,12 @@
 - 建议：`add_status` 在"已经有异常"时返回 `False`。
 - 相关：Rest 的睡眠回合数和普通睡眠一样随机（1–3 回合），游戏里固定 2 回合。这一条是读代码确认的。
 
-### 6. Yawn 完全无效
-
-- 症状：被用了 Yawn 的一方什么都不发生。没有日志，之后几回合也不会睡着。
-- 位置：`engine/mon.py` 的 `add_vstate` 把 `vstatus['yawn']` 设成 2（时长来自招式数据），但回合末递减的名单 `vstatus_turn`（`lib/const.py`）里没有 `yawn`，也没有任何代码读它。`main/log.py` 也没有它的文案。
-- 规则：目标这一回合不睡，下一回合结束时睡着。
-- 影响：预置队伍里没有带它的。
-
 ### 7. 睡着的宝可梦不能用 Snore
 
 - 症状：睡着的 Slowbro 选 Snore，只显示 "is fast asleep"，不造成伤害。
 - 位置：`Utils.resolve_move` 的睡眠判定只放行 Sleep Talk。
 - 规则：Snore 只能在睡着时使用，有伤害，30% 畏缩。
 - 影响：预置队伍里没有带它的。
-
-### 8. 持续 1 回合的混乱没有任何效果
-
-- 症状：混乱的持续回合数随机 1–4。抽到 1（25%）时，施加混乱的那一回合末就被清零。较慢的一方用 Confuse Ray 时，对方这一回合已经行动过，结果等于没有被混乱。Outrage 结束后的疲劳混乱同理，四分之一是无效的。
-- 位置：`engine/mon.py` 的 `add_vstate`（`turn = random.randint(1, 4)`）和 `end_turn`（当回合末就递减）。
-- 规则：持续回合数从下一回合开始算。
-- 验证：Quiet 的 Gengar 对更快的 Jolteon 用 Confuse Ray。随机数固定在 0.05（抽到 1 回合）时，回合结束后混乱已经是 0；固定在 0.95（4 回合）时还剩 3。
 
 ### 9. 锁定类招式被打断时不结束
 
@@ -270,47 +243,6 @@
 
 #### 状态与回合流程
 
-### 28. Encore 结束后仍被锁在原来那一招
-
-- 症状：Encore 的 3 回合结束后，招式掩码还是只有被锁的那一招可用，直到换人为止。直接把别的招式交给引擎是能用的，但界面和 AI 看的都是掩码。
-- 位置：`engine/mon.py`，`add_vstate` 的 encore 分支把要锁的招式写进了 `lock_move`，和 Outrage 的锁定共用一个字段；Encore 到期时没有东西清掉它。`engine/legality.py` 的 `move_limits` 按 `lock_move` 生成掩码（回合末由 `engine/mon.py` 的 `finish_turn` 问它）。
-- 规则：Encore 持续 3 回合，到期后恢复自由选择。被锁的招式没有 PP 或使用失败时立刻结束。对方本回合还没行动过时 Encore 失败。
-- 连带：对方还没行动时引擎不判失败，照常记下 Encore，但锁的对象是空的，等于什么都不锁。
-- 影响：预置队伍 1 套带 Encore。
-- 验证：更快的 Electrode 对用过 Tackle 的 Mew 用 Encore，再过 3 回合，`lock_move` 还是 `'Tackle'`，掩码是 `[True, False, False, False]`。
-
-### 29. Destiny Bond 用过之后一直有效
-
-- 症状：用过一次 Destiny Bond 之后，直到换下场为止，它每一次被击倒都会带走击倒它的对手。
-- 位置：`lib/const.py` 的 `vstatus_turn` 里没有 `destinybond`，回合结束不会递减；只有换下时的 `reset()` 会清。
-- 规则：效果持续到使用者的下一次行动。第七世代里连续使用会失败。
-- 影响：预置队伍里没有。
-- 验证：Mew 用 Destiny Bond，之后空过两回合，`vstatus['destinybond']` 还是 1。
-
-### 30. Lock-On / Mind Reader 没有效果
-
-- 症状：用了 Lock-On 或 Mind Reader，下一回合的招式照样会 miss。
-- 位置：两招的原因不同，结果一样。Mind Reader 的数据里没有时长，`add_vstate` 记成 1，而 `lib/const.py` 的 `vstatus_turn` 里有 `lockon`，施加的当回合末就减到 0。Lock-On 的时长是 2，能留到下一回合，但 `engine/queries.py` 的 `always_hits` 一看有 `lockon` 就说打得中，`main/utils.py` 的 `check_useful` 就走"必定命中"那一行，也就是第 40 条的 `return True`，同样等于 miss。
-- 规则：下一回合自己对目标的招式必定命中，对蓄力中的目标也有效。
-- 影响：预置队伍里没有。
-- 验证：Mew 先用 Mind Reader 或 Lock-On，下一回合用 Blizzard（命中 70），固定随机数 0.9，两招都 miss。
-
-### 31. Taunt 只拦住两个回合
-
-- 症状：更快的一方用 Taunt，对方之后只有两回合不能选变化招式，第三回合就恢复了，日志里 "taunt ended" 出现在第二回合末。
-- 位置：和第 8 条是同一个原因。持续回合数在施加的那一回合末就开始递减，而那时被挑拨的一方还没行动。
-- 规则：Taunt 持续 3 回合。对方本回合还没行动时，从本回合算起。
-- 影响：预置队伍 21 套带 Taunt。这一条和第 8 条是这一批里影响面最大的。
-- 验证：Jolly 的 Electrode 对 Mew 用 Taunt，之后三回合每回合都选 Swords Dance，只有前两回合被拦。
-
-### 32. Torment 和 Attract 不起作用
-
-- 症状：被 Torment 的宝可梦可以连续用同一招；被 Attract 的每回合都能行动。
-- 位置：`vstatus['torment']` 和 `vstatus['attract']` 写进去之后，引擎里没有任何地方读它们。
-- 规则：Torment 持续 3 回合，期间不能连续两回合用同一招。Attract 让对方每回合有 50% 概率无法行动，直到任一方下场。
-- 影响：预置队伍里没有。
-- 验证：被 Torment 后连续三回合用 Tackle，三次都打出来了；被 Attract 后两回合都正常行动。
-
 ### 33. Focus Punch 没有蓄力回合
 
 - 症状：Focus Punch 直接以 150 威力、先制度 −3 打出去，先被打到也照打不误。
@@ -326,14 +258,6 @@
 - 规则：每两回合只能行动一回合。
 - 影响：预置队伍里没有。Slaking 会变成没有代价的 670 种族值。
 - 验证：带 Truant 的 Mew 连续四回合用 Tackle，四次都打出来了。
-
-### 35. Hyper Beam 这类招式没有硬直回合
-
-- 症状：Hyper Beam、Giga Impact 等用完，下一回合照常行动。招式数据用 `self: {volatileStatus: 'mustrecharge'}` 表示硬直，引擎把它记进了 `vstatus['mustrecharge']`，也把 `can_gen_action` 算成了 `False`，但没有任何代码读它，也没有代码在硬直之后清掉它。
-- 位置：`engine/legality.py` 的 `can_act`（回合末 `engine/mon.py` 的 `finish_turn` 问它，记在 `can_gen_action` 上）；`lib/const.py` 的 `vstatus_turn` 里没有 `mustrecharge`。
-- 规则：使用后的下一回合不能行动，也不能换人。
-- 影响：预置队伍里没有。
-- 验证：Mew 用 Hyper Beam，下一回合用 Tackle，照常打出。
 
 ### 36. Struggle 打不到幽灵，也没有反伤
 
@@ -374,14 +298,6 @@
 - 影响：预置队伍 1 套带 Transform（Ditto）。
 - 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
 
-### 40. No Guard 下所有招式必定 miss
-
-- 症状：任意一方带 No Guard，招式就全部 miss，提示 "avoided the attack"。
-- 位置：`main/utils.py` 的 `check_useful`，必定命中时（`engine/queries.py` 的 `always_hits` 说的）写的是 `return True`。`True == 1`，而返回值 1 是 `Miss`。Lock-On 走的也是这一行。
-- 规则：No Guard 的持有者和攻击它的对方，招式必定命中；不绕过属性免疫和守住。
-- 影响：预置队伍里没有。Machamp、Golurk 一上场就废了。
-- 验证：Machamp 带 No Guard 用 Dynamic Punch（命中 50），固定随机数 0.2，结果 miss；换成 Guts 就命中。
-
 ### 66. 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败
 
 - 症状：宝可梦在回合中途换上场（主动换人），下一回合用 Fake Out 或 First Impression 会失败。首发和替补倒下的宝可梦上场之后都正常。
@@ -389,23 +305,6 @@
 - 规则：这两招只在使用者上场后第一次行动时有效，和怎么上场无关。Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 fakeout）是 `if (source.activeMoveActions > 1) return false`：这个计数在每次上场时清零，每行动一次加一。
 - 影响：预置队伍 5 套带这两招。Smart AI 对这一点的判断和引擎不一致，见第 67 条。
 - 验证：第 1 回合 Mew 主动换上另一只 Mew，第 2 回合用 Fake Out，失败。两个对照：首发在第 1 回合用，命中；首发放倒之后替补上场，下一回合用，命中。U-turn、Dragon Tail 这类招式带来的换人走的是同一条路，没有单独验证。
-
-### 86. Magnet Rise 用过之后，不换下场就不会失效
-
-- 症状：Magnet Rise 的地面免疫应该只管 3 回合。引擎里 `magnetrise` 一用就设成 5，之后没有任何地方把它减下去：连吃 6 回合 Earthquake 都是"没有效果"，第 8 回合末还是 5。换下场再上场才清掉。
-- 位置：`engine/mon.py` 的 `add_vstate` 按招式数据里的 `condition.duration` 把它设成 5；`end_turn` 只给 `lib/const.py` 的 `vstatus_turn` 名单里的状态每回合减 1，名单里没有 `magnetrise`；`lib/functions.py` 的 `imm_ground` 只要它不是 0 就给地面免疫。Telekinesis 是同一个机理，也不在名单里（读代码，没有单独验证）。
-- 规则：使用后的 3 回合内（含当回合）不受地面招式影响，换下场即解除。
-- 影响：预置队伍 3 套（398、411、472 号的 Klefki），UU 预置带进来的。这些对局里，Klefki 只要不换下场就免疫所有地面招式。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。472 号的 Klefki 第一回合用 Magnet Rise，之后每回合铺一次 Spikes，对面的 Excadrill 每回合用 Earthquake：第 2 到第 7 回合都是 `It didn't effect`，Klefki 的 HP 不掉。另一局里每回合读 `magnetrise`，8 回合都是 5；换下场再回来是 0。
-
-### 88. 非幽灵系的 Curse 用完，对方身上一直带着"被诅咒"的标记
-
-- 症状：Scizor-Mega、Snorlax 这些非幽灵系的宝可梦用 Curse，自己的攻击、防御 +1、速度 −1 是对的，但对方身上也被记上了一个 `curse` 状态（值 10000），换下场再上场也不清除。这个标记在引擎里不扣血，影响的是看状态的三处：界面把它显示成 Cursed（`main/client_ui.py`），神经网络观测的 volatile 状态一段里有它（`ai/neural/encode.py` 的 `VSTATUS`），Smart AI 的估值把带着它的宝可梦当成每回合掉 1/4 HP，扣 0.25 乘系数（`ai/smart_ai/evaluate.py` 的 `mon_value`）。后三处是读代码。
-- 位置：`main/utils.py` 的 `effect_move`。招式数据里 Curse 带 `volatileStatus: 'Curse'`，变化招式的通用分支 `if 'volatileStatus' in move` 不看使用者的属性就给 `target` 加上；前面按招式名分支的那一段（`if move['name'] == 'Curse'`）只给幽灵系加。幽灵系用的时候同一个标记被加了两次，非幽灵系用的时候被加了一次。
-- 规则：非幽灵系的 Curse 只影响使用者（攻击、防御 +1，速度 −1），对方不会被加上任何状态。
-- 影响：带 Curse 的预置队伍 29 套、共 30 只宝可梦（Scizor-Mega 18，Quagsire、Ho-Oh、Snorlax 各 3，Aggron-Mega 2，Hippowdon 1），全是非幽灵系在用。对局的伤害和结算不受影响（引擎本来就不给 `curse` 标记扣血，见第 42 条）；受影响的是显示和 AI 的判断：面对 Curse 使用者的那一只，不管是 Smart AI 自己的还是对方的，估值都被压低一截。
-- 建议：通用分支跳过 Curse，交给按招式名的那一段。
-- 验证：2026-12-01，`master` `fc6f35b` 的引擎加上这批预置队伍。027 号的 Scizor 对 Magikarp 用 Curse：Scizor 的能力等级是攻击 +1、防御 +1、速度 −1，Magikarp 的 `vstatus['curse']` 是 10000；下一回合还是 10000；Magikarp 换下场再上场，还是 10000。
 
 ### 177. 电气地形也让不接地的宝可梦不会睡着
 
@@ -437,38 +336,6 @@
   前一个是电气地形：Bronzong 被保护了（错）；后一个是薄雾地形：它睡着了（对）。
 - 级别：P3（规则错误，只在电气地形下对不接地的宝可梦用催眠招式时见到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 192. Magnet Rise 永远不结束
-
-- 症状：用了 Magnet Rise，只要不换下，地面系招式一直打不到它。
-- 位置：`vstatus['magnetrise']` 设成数据里的时长（`engine/mon.py:315–317`，数据里写的是 5），而它不在每回合末减一的名单里（`lib/const.py:74` 的 `vstatus_turn`），没有谁给它减。
-- 规则：Magnet Rise 持续 3 回合，用它的那一回合算第一回合，之后失效。
-- 影响：500 套预置队伍里带 Magnet Rise 的 3 套（398、411、472 号）。
-- 连带：Telekinesis 的计数也从不减，而且它并不让对方接地——飘浮的宝可梦被用了 Telekinesis 之后 Earthquake 照样打不到（2026-12-11 跑过）。预置队伍里没有带它的。
-- 建议：这两个状态归到“按回合计”，交给统一的计时（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 3.6 节）。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  g = _battle(_mon('Bronzong', None, 'Heatproof', ['Magnet Rise', 'Splash', 'Tackle', 'Bubble']),
-              _team(_block('Flygon', 'Leftovers', 'Levitate', ['Earthquake', 'Splash', 'Tackle', 'Bubble'])))
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Magnet Rise', 'Splash')      # the first of its turns
-  before = me.HP
-  for _ in range(2, 9):                                  # seven more rounds of Earthquake
-      with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')
-  print(before - me.HP, me.vstatus['magnetrise'], [line for line in lines if "didn't" in line])
-  ```
-
-  ```
-  0 5 ["It didn't effect Satoshi 's Bronzong ..."]
-  ```
-
-  又挨了七个回合的 Earthquake：HP 一点没掉，`magnetrise` 的计数还是设上去的那个数。
-- 级别：P3（规则错误，预置队伍里 3 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-#### 整招没有效果
 
 ### 42. Tailwind、Safeguard、Mat Block、Mist、鬼系 Curse、Ingrain、Aqua Ring、Perish Song 没有效果
 
@@ -1978,16 +1845,6 @@
 - 验证：读代码。`tests/test_information_boundary.py` 的十五项隐藏真值都写在对方和场地上；同一份对局里把 `my_team` 在场那一只的 `status_turn` 从 1 换成 3，这个座位的观察会跟着变。
 - 级别：P3。
 - 来源：信息契约的草案（2026-12-04，#57）第 9 节第 4 点建议这一版不动、记一条待修。收口那一批（阶段 3，2026-12-05）没有另外的指示，照建议取定，没有修。
-
-### 137. 引擎把定长的易变状态留在倒下的宝可梦上，在那里不倒数
-
-- 症状：一只宝可梦被 Taunt（Encore、Disable、Heal Block、Embargo 同理）之后倒下，状态留在它身上，计数不再减：三回合之后真值还是 3。换下场会清掉，所以在后排的身上看不到。
-- 位置：`engine/mon.py` 的 `end_turn` 只给在场的宝可梦倒数（`lib.const.vstatus_turn` 名单）；倒下时不清易变状态。
-- 影响：倒下的宝可梦不会再行动，对局的结果不受影响。观察里也看不到它：收口那一批起，定长的状态按公开历史告诉座位，公告满了就是 0；那一批之前观察里给的是这个数。
-- 建议：倒下时清掉易变状态。改引擎要声明差异（观察不变）。
-- 验证：`tests/test_engine_project.py` 的 `test_what_the_engine_keeps_after_the_announcement_is_over_is_not_told` 里的场面：Crobat 第一回合被 Taunt、第二回合倒下，再过一回合它的 `vstatus['taunt']` 还是 2，座位被告知的是 0。
-- 级别：P3。
-- 来源：历史遗留。收口那一批（阶段 3，2026-12-05）给公开历史的账本对钟时发现，没有修（引擎没有动）。
 
 ### 138. 九个变化招式没有任何效果：Laser Focus、Bide、Charge、Electrify、Helping Hand、Powder、Rage Powder、Snatch、Spotlight
 

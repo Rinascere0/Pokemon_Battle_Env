@@ -89,7 +89,7 @@ TERRAINS = (None, 'psychicterrain', 'electricterrain', 'mistyterrain', 'grassyte
 MAPPING = 1
 COUNTED = frozenset(LEFT)
 MEAN = {'sleep': 0.2535, 'confusion': 0.4889, 'partiallytrapped': 0.7734, 'substitute': 0.8314,
-        'curse': 1.0, 'magnetrise': 1.0, 'smackdown': 1.0}
+        'curse': 1.0, 'smackdown': 1.0}
 A_FLAG = 0.25
 
 # the type multiplier of a damaging move, and log2 of it over 3

@@ -1,7 +1,7 @@
 # 规则覆盖报告（阶段 5 结构收口）
 
-> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0（PR #127，九条崩溃）** + **R1（PR #128，六条错名/一两行）** + **R1-b（PR #130，原 #41 换人与牺牲四招）** + **R2（PR #134，原 #47–#50 第七世代全局常数）** 后的程序树（`3437276`，门禁验证树 `fa3bd61` 变基至 `master` `eeb81fc`）。
-> 语料与数据：566 局规则语料（`tests/equivalence_rules.json.gz`，R1 补入 Morning Sun 与 Spiky Shield 各 2 场景）、500 套预置队伍（`team/`）、第七世代数据表（`data/moves.py`、`data/pokedex.py`、`data/abilities.py`、`data/items.py`、`data/dex.py`）。
+> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0（PR #127，九条崩溃）** + **R1（PR #128，六条错名/一两行）** + **R1-b（PR #130，原 #41 换人与牺牲四招）** + **R2（PR #134，原 #47–#50 第七世代全局常数，已合入）** + **R3（PR #136，原 #6/#8/#28–#32/#35/#40/#86/#88/#137/#192 易变状态与时长）** 后的程序树（`16bab06`，基线 `master` `0f26775`）。
+> 语料与数据：567 局规则语料（`tests/equivalence_rules.json.gz`，R3 补入 Encore 场景 `move-encore-locks-and-ends`）、500 套预置队伍（`team/`）、第七世代数据表（`data/moves.py`、`data/pokedex.py`、`data/abilities.py`、`data/items.py`、`data/dex.py`）。
 > 工具：`tools/rule_names.py`（清单扫描）、`tools/rule_coverage.py`（带探针重放与处理函数命中统计）。详细原理与格式见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 6.1 节；规则批次与规则修复 PR 验收口径见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.9 节。
 
 ---
@@ -30,18 +30,19 @@
 | R0 九条崩溃修复 | #127 | 520（283 / 152 / 85） | 497 | 755（753） | 1,949（0） | 31/31 全 0 differ | 不变（仅修复未触及基线的崩溃路径） |
 | R1 六条错名/一两行 | #128 | 519（282 / 152 / 85） | 502 | 759（758） | 1,974/1,975\*（0） | 9,155 局/样本 0 未声明差异 | 规则修复（324 处声明修复 + 501 处 #124 + 16 处 #125） |
 | R1-b 换人与牺牲四招（原 #41） | #130 | 517（280 / 152 / 85） | 507 | 762（761） | 1,987/1,988\*（0） | 9,155 局/样本 0 未声明差异 | 规则修复（相对 R1 新增 61 处声明修复，含前序 #124/#125/#128） |
-| **R2 第七世代全局常数（原 #47–#50）** | **#134** | **516（279 / 152 / 85）** | **507** | **761（760）** | **1,997/1,997（0）** | **全局常数已声明分叉；566/566 消融 0 差异** | 规则修复（原 #47–#50 接入 `data/rules/gen7.py`；合入后录 `stage5/` 新基线） |
+| R2 第七世代全局常数（原 #47–#50） | #134 | 516（279 / 152 / 85） | 507 | 761（760） | 1,997/1,997（0） | 全局常数已声明分叉；566/566 消融 0 差异 | 规则修复（已合入 `325227e`；已在 `0f26775` 录 30 份 post-R2 `stage5/` 新基线） |
+| **R3 易变状态、时长与 No Guard（13 条）** | **#136** | **545（304 / 156 / 85）** | **518** | **796（795）** | **2,033/2,033（0）** | **30 份 post-R2 基线 3,503 差异 0 未解释** | 规则修复（原 #6/#8/#28–#32/#35/#40/#86/#88/#137/#192，19/19 变异全见） |
 
 \* 注：5b-3 合入时 `field_settle.py` 登记 23 个场地处理函数，5c-2/5d 整理后场地处理函数定格为 42 个（`field_query.py` 22 + `field_settle.py` 20）。R1（1,974/1,975）与 R1-b（1,987/1,988）的唯一 1 条预存失败为原 #202 `test_session.py` 动画对照（已于 PR #133 修复）；R2 全套门禁 `gate-r2b` 1,997/1,997 全绿 0 跳过（变基纳入 PR #131 `test_ci_tools` 16 条后全仓 100 模块 / 2,013 用例，受影响模块 121/121 全绿）。
 
 关键结论：
-- **行为受控零未声明回归**：结构批次 5a–5h 与 R0 全部 31 份历史基线 **0 differ**；R1 与 R1-b 均经 `--show 9999` 对全部 31 份历史基线共 **9,155 局/样本**逐局核查，**0 处未声明差异**；R2 因原 #47–#50 改动全部伤害乱数与暴击率，另通过 566 局规则语料内存消融证明（仅撤回四组声明常数时 **566/566 局逐局零差异**）确认零意外改动，且 31 份旧基线 9,155 局/样本运行 0 崩溃 0 AI 错误。
+- **行为受控零未声明回归**：结构批次 5a–5h 与 R0 全部 31 份历史基线 **0 differ**；R1 与 R1-b 均经 `--show 9999` 对全部 31 份历史基线共 **9,155 局/样本**逐局核查，**0 处未声明差异**；R2 通过 566 局规则语料内存消融证明（仅撤回四组声明常数时 **566/566 局逐局零差异**）并在合入后于 `0f26775` 另录 30 份 post-R2 `stage5/` 新基线；R3 在 30 份 post-R2 新基线（9,150 局/样本）上全量审计 **3,503 处差异 100% 归因于 13 项声明修复，0 未解释、0 崩溃、0 AI 错误**。
 - **性能守住 10% 预算**：496 个登记处理函数收齐后，两份干净导出成对 CPU 时间实测累计相对 5a 为 **+6.6%**（整轮自举 95% 区间 +5.1% 到 +8.0%，均值 +5.6%），整个 95% 置信区间严格低于方案第 1.2 节的 10% 预算。
-- **清单清点归零**：`tools/rule_names.py` 规则范围内剩余 279 处 = 规则层内部（`engine/rules/`、`engine/effects/`）161 处 + 规则层外 118 处（R2 将青草场地 `Ground` 比较改为读取 `data/rules/gen7.py:GRASSY_TERRAIN_HALVED` 后规则层内部再降 1 处）；规则层外全部 118 处均已逐项核实归类，**0 处说不清为什么要留**（见第 5 节）。
+- **清单清点归零**：`tools/rule_names.py` 规则范围内剩余 304 处 = 规则层内部（`engine/rules/`、`engine/effects/`）177 处 + 规则层外 127 处（R3 新增 9 处规则层外调用均为 `engine/mon.py` +5 与 `main/utils.py` +4 的核心易变状态门控/清理原语）；规则层外全部 127 处均已逐项核实归类，**0 处说不清为什么要留**（见第 5 节）。
 
 ---
 
-## 2. 规则层目录与 507 个登记处理函数分布
+## 2. 规则层目录与 518 个登记处理函数分布
 
 阶段 5 在 `engine/hooks.py`、`engine/effects/`、`engine/rules/`、`data/dex.py`、`data/rules/gen7.py` 落成完整的规则层：
 
@@ -50,12 +51,12 @@
 | 家族（注册表） | 登记数 | 涉及独立名称 | 钩子点数 | 模块明细（登记数） |
 |---|---:|---:|---:|---|
 | 特性（`ABILITY_HOOKS`） | 211 | 183 | 78 | `ability_query.py`（75，纯查询）、`ability_status.py`（46）、`abilities.py`（30）、`ability_entry.py`（22）、`ability_hit.py`（21）、`ability_move.py`（17） |
-| 招式（`MOVE_HOOKS` + `MOVE_POINT_HOOKS`） | 117 | 104 | 22 | `moves_settle.py`（48，13 个钩子点）、`moves_status.py`（36，主入口 `@move(id)`）、`moves_query.py`（33，纯查询，8 个钩子点） |
+| 招式（`MOVE_HOOKS` + `MOVE_POINT_HOOKS`） | 121 | 106 | 23 | `moves_settle.py`（49，13 个钩子点）、`moves_status.py`（38，主入口 `@move(id)`）、`moves_query.py`（34，纯查询，9 个钩子点） |
 | 道具（`ITEM_HOOKS`） | 106 | 97 | 25 | `item_query.py`（76，纯查询，8 个钩子点）、`item_settle.py`（30，17 个钩子点） |
 | 场地状态（`FIELD_HOOKS`） | 42 | 27 | 12 | `field_query.py`（22，纯查询，6 个钩子点）、`field_settle.py`（20，6 个钩子点） |
-| 回合内状态（`VOLATILE_HOOKS`） | 28 | 16 | 7 | `status_settle.py`（23）、`status_query.py`（5，纯查询） |
+| 回合内状态（`VOLATILE_HOOKS`） | 35 | 17 | 7 | `status_settle.py`（29）、`status_query.py`（6，纯查询） |
 | 异常状态（`STATUS_HOOKS`） | 3 | 3 | 1 | `status_settle.py`（3，`before_move`） |
-| **合计** | **507** | — | **145** | **15 个规则处理模块** |
+| **合计** | **518** | — | **146** | **15 个规则处理模块** |
 
 ### 2.2 声明表、通用效果与基础设施模块
 
@@ -72,11 +73,11 @@
 
 ---
 
-## 3. 566 局规则语料覆盖实测
+## 3. 567 局规则语料覆盖实测
 
-在 R2 树（`881fec9` / `3437276`）上运行 `tools/rule_coverage.py`：
-- 规则代码位置共 **761 处**（不计 `tools/rule_names.py` 扫描出的 25 张纯名字表定义），其中 **760 处可监视**（1 处为无法包装的静态检查点），包含 **507 个登记处理函数**。
-- 566 局规则语料在探针包装下重放：**566/566 局与录制基线逐局相同**。
+在 R3 树（`3933430` / `16bab06`）上运行 `tools/rule_coverage.py`：
+- 规则代码位置共 **796 处**（不计 `tools/rule_names.py` 扫描出的 26 张纯名字表定义），其中 **795 处可监视**（1 处为无法包装的静态检查点），包含 **518 个登记处理函数**。
+- 567 局规则语料在探针包装下重放：**567/567 局与录制基线逐局相同**。
 
 ### 3.1 按名称类别的规则点命中分布
 
@@ -84,17 +85,17 @@
 |---|---:|---:|---:|---:|---:|
 | `ability` | 232 | 144 | 14 | 74 | 0 |
 | `item` | 150 | 85 | 11 | 53 | 1 |
-| `move` | 147 | 96 | 1 | 50 | 0 |
-| `volatile` | 77 | 46 | 18 | 13 | 0 |
-| `type` | 56 | 37 | 9 | 10 | 0 |
+| `move` | 154 | 99 | 2 | 53 | 0 |
+| `volatile` | 104 | 59 | 21 | 24 | 0 |
+| `type` | 57 | 37 | 10 | 10 | 0 |
 | `weather` | 27 | 16 | 0 | 11 | 0 |
 | `status` | 27 | 20 | 0 | 7 | 0 |
 | `field` | 20 | 12 | 7 | 1 | 0 |
 | `species` | 13 | 9 | 2 | 2 | 0 |
 | `terrain` | 12 | 12 | 0 | 0 | 0 |
-| **合计** | **761** | **477** | **62** | **221** | **1** |
+| **合计** | **796** | **493** | **67** | **235** | **1** |
 
-### 3.2 507 个登记处理函数在 566 局语料中的命中分布
+### 3.2 518 个登记处理函数在 567 局语料中的命中分布
 
 | 模块 | 登记数 | 语料命中（ran > 0） | 仅关态问及（field off） | 语料未触发（由特征测试与变异检查守住） |
 |---|---:|---:|---:|---:|
@@ -108,14 +109,14 @@
 | `engine/rules/field_settle.py` | 20 | 17 | 3 | 0 |
 | `engine/rules/item_query.py` | 76 | 42 | 0 | 34 |
 | `engine/rules/item_settle.py` | 30 | 23 | 0 | 7 |
-| `engine/rules/moves_query.py` | 33 | 23 | 0 | 10 |
-| `engine/rules/moves_settle.py` | 48 | 24 | 0 | 24 |
-| `engine/rules/moves_status.py` | 36 | 23 | 0 | 13 |
-| `engine/rules/status_query.py` | 5 | 5 | 0 | 0 |
-| `engine/rules/status_settle.py` | 26 | 22 | 0 | 4 |
-| **合计** | **507** | **334** | **7** | **166** |
+| `engine/rules/moves_query.py` | 34 | 24 | 0 | 10 |
+| `engine/rules/moves_settle.py` | 49 | 25 | 0 | 24 |
+| `engine/rules/moves_status.py` | 38 | 23 | 0 | 15 |
+| `engine/rules/status_query.py` | 6 | 6 | 0 | 0 |
+| `engine/rules/status_settle.py` | 32 | 25 | 0 | 7 |
+| **合计** | **518** | **340** | **7** | **171** |
 
-说明：566 局规则语料严格由 500 套预置队伍构成，因此引擎实现了但预置队伍未携带（或未同时满足触发前置条件）的 166 个处理函数与 7 个场地处理函数在语料中未触发；这 173 个处理函数以及其余 334 个处理函数均已由各批次的特征测试与逐项撤掉变异检查 100% 守住（见第 4 节）。
+说明：567 局规则语料严格由 500 套预置队伍构成，因此引擎实现了但预置队伍未携带（或未同时满足触发前置条件）的 171 个处理函数与 7 个场地处理函数在语料中未触发；这 178 个处理函数以及其余 340 个处理函数均已由各批次的特征测试与逐项撤掉变异检查 100% 守住（见第 4 节）。
 
 ---
 
@@ -141,30 +142,31 @@
 | R0 九条崩溃 | #127 | `test_rules_fixes_r0.py` | 14 条先失败场景回归 | **10/10 全见** |
 | R1 六条错名/一两行 | #128 | `test_rules_fixes_r1.py` | 13 条先失败场景回归（含全部 13 个物种构建） | **14/14 全见** |
 | R1-b 换人与牺牲四招（原 #41） | #130 | `test_rules_fixes_41.py` | 13 条先失败场景回归（含 `BattleEnv`、`clone`、Pursuit、Z-Parting Shot） | **12/12 全见** |
-| **R2 第七世代全局常数（原 #47–#50）** | **#134** | `test_rules_fixes_r2.py` | 10 条先失败场景回归 + 566/566 内存消融零回归证明 | **14/14 全见** |
+| R2 第七世代全局常数（原 #47–#50） | #134 | `test_rules_fixes_r2.py` | 10 条先失败场景回归 + 566/566 内存消融零回归证明 | **14/14 全见** |
+| **R3 易变状态、时长与 No Guard（13 条）** | **#136** | `test_rules_fixes_r3.py` | 20 条先失败场景回归（19 失败 + 1 对照） + 30 份 post-R2 基线逐局审计 | **19/19 全见** |
 
-规则层测试集合（`tests/test_rules_*.py`）现包含 **26 个模块、191 条测试用例**；全仓库单元测试 **2,013 条**（100 模块 / 8 组；`gate-r2b` 1,997/1,997 全绿 0 跳过，变基纳入 PR #131 `test_ci_tools` 16 条后关联模块 121/121 全绿）。
+规则层测试集合（`tests/test_rules_*.py`）现包含 **27 个模块、211 条测试用例**；全仓库单元测试 **2,033 条**（101 模块 / 8 组；`gate-r3b` **2,033/2,033 全绿、0 失败、0 错误、0 跳过**）。
 
 ---
 
 ## 5. 规则层外残余清单逐项核查（5h 停下条件）
 
-`python tools/rule_names.py .` 在 `3437276`（R2）上共扫描出 **516 处**（规则代码 **279**、策略 AI **152**、界面 **85**）。其中规则代码的 279 处分为两部分：
-- **规则层内部 161 处**：`engine/rules/`（154 处，含 5 个声明表模块与 15 个规则处理模块自身内部比较）与 `engine/effects/`（7 处：`attack.py` 6、`status.py` 1）。
-- **规则层外部 118 处**：分布在 9 个文件中，下表逐文件逐类核清，**0 处说不清为什么要留**，满足 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 4 节 5h 的收口停下条件：
+`python tools/rule_names.py .` 在 `16bab06`（R3）上共扫描出 **545 处**（规则代码 **304**、策略 AI **156**、界面 **85**）。其中规则代码的 304 处分为两部分：
+- **规则层内部 177 处**：`engine/rules/`（169 处，含 5 个声明表模块与 15 个规则处理模块自身内部比较）与 `engine/effects/`（8 处：`attack.py` 6、`status.py` 2）。
+- **规则层外部 127 处**：分布在 9 个文件中，下表逐文件逐类核清，**0 处说不清为什么要留**，满足 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 4 节 5h 的收口停下条件：
 
 | 文件 | 残余数 | 类别分布与留存依据 |
 |---|---:|---|
-| `engine/mon.py` | 33 | **5** 处为空字面量注册表动态分发（`ABILITY_HOOKS[...].get(...)` / `VOLATILE_HOOKS['before_volatile'].get(...)`）；**2** 处形态变换专用函数入口（`stance_change` `Aegislash`、`bond_evolve` `Greninja`）；**1** 处查通用声明表（`protect_moves`）；**25** 处为核心异常与易变状态生命周期/伤害管线原语（`slp`/`psn`/`tox`/`brn`、`substitute`/`rage`/`destinybond`/`nightmare` 门控、`leechseed`/`partiallytrapped`/`uproar`/`endure`/`sparklingaria` 及 `damage` 的 `Rock`/`Fire` 结算分支；R0 迁走两处噩梦回合末读法，R1-b 将 `switch` 接棒状态读法迁入 `volatiles.BATON_PASS` 再降 2 处）。 |
+| `engine/mon.py` | 38 | **5** 处为空字面量注册表动态分发（`ABILITY_HOOKS[...].get(...)` / `VOLATILE_HOOKS['before_volatile'].get(...)`）；**2** 处形态变换专用函数入口（`stance_change` `Aegislash`、`bond_evolve` `Greninja`）；**1** 处查通用声明表（`protect_moves`）；**30** 处为核心异常与易变状态生命周期/伤害管线原语（含 R3 新增 `encore`/`yawn`/`attract`/`lockon` 清理与 `_sleep_blocked` 入口）。 |
 | `engine/queries.py` | 23 | **2** 处破格穿透总表 `MOLD_BREAKER_SEES_THROUGH` 及其查表（机制基础设施）；**1** 处 `item_in_force` 树果后缀判定（`'Berry' in pkm.item`）；**2** 处高要害招式表 `ct_move` 与混乱自伤 `ConfusionHit`；**5** 处核心异常（`par` 减速、`brn` 物理减半、异常属性免疫 `brn`/`par`/`psn`/`tox`）；**4** 处核心易变状态（`embargo`、`focusenergy`、`protect`、`lockon`）；**9** 处核心属性克制/免疫规则（`Grass`/`Fire`/`Electric`/`Poison`/`Steel`/`Ground`/`Flying`）。 |
 | `main/pokemon.py` | 15 | **4** 处物种形态初始化与不可移除判断（`Silvally`、`Arceus`）；**10** 处查 `engine/rules/items.py` 导出的通用道具表（`mega_stones`、`z_crystals`、`memories`、`plates`）；**1** 处 `set_lock` 读 `uproar`。 |
 | `lib/functions.py` | 13 | **1** 处 `gen_z_move` 查 `Z_POWER_OVERRIDES.get(...)`；**7** 处核心属性相性表与克制/免疫（`Z_MOVES`、`Attr_dict`、`Steel`/`Poison`/`Flying`）；**5** 处 `imm_ground`/`calc_type_buff` 核心接地易变状态（`roost`/`smackdown`/`magnetrise`/`telekinesis`）。 |
-| `main/utils.py` | 12 | **1** 处注册表动态分发（`prepare_move.get`）；**2** 处 `Pursuit` 换人截击主流程逻辑（`switch` 与 `_pivot_switch`）；**2** 处通用声明表查表（`protect_moves`、`SELF_DESTRUCT_MOVES`）；**4** 处行动前门控核心易变状态（`flinch`/`confusion`/`taunt`/`magiccoat`）；**1** 处 `_confusion_hit` 查 `Moves['ConfusionHit']`；**1** 处历史大小写永不命中分支 `user.ability == 'trace'`（待修清理）；**1** 处遗留测试入口 `Utils.step_turn_pkm` 读 `trickroom`。原第 187 条三处死分支（`'Nature Gift'`、`'Hidden Power [Fire]'`、`'Conversion2'`）已在 R1 迁入规则层登记，原 #41 的 `'Boton Pass'` 已在 R1-b 移除并迁入规则层登记。 |
+| `main/utils.py` | 16 | **1** 处注册表动态分发（`prepare_move.get`）；**2** 处 `Pursuit` 换人截击主流程逻辑（`switch` 与 `_pivot_switch`）；**2** 处通用声明表查表（`protect_moves`、`SELF_DESTRUCT_MOVES`）；**8** 处行动前门控核心易变状态（`flinch`/`confusion`/`taunt`/`magiccoat` + R3 新增 `mustrecharge`/`encore`/`attract`/`destinybond` 门控与清理）；**1** 处 `_confusion_hit` 查 `Moves['ConfusionHit']`；**1** 处历史大小写永不命中分支 `user.ability == 'trace'`（待修清理）；**1** 处遗留测试入口 `Utils.step_turn_pkm` 读 `trickroom`。 |
 | `engine/project.py` | 11 | **9** 处公开历史账本（`Told.note`）事件名→道具名映射表与查表（`HELD`/`GONE`/`HURTS`）；**2** 处信息契约投影规则（`_tell_mon` 隐去 `slp` 剩余回合与 `Illusion` 特性）。 |
 | `main/player.py` | 4 | **4** 处 `load_team` 查通用道具声明表（`mega_stones`、`z_crystals`）。 |
 | `engine/turn.py` | 4 | **3** 处 `field_like` 为策略 AI 假设场地拷贝 `Wish`；**1** 处 `_play` Mega 进化查 `mega_stones`。 |
 | `lib/const.py` | 3 | **3** 张非具名规则分支的基础常量表定义（`WeatherNames`、`Z_MOVES`、`Attr_dict`）。 |
-| **合计** | **118** | **118 处全部归因明确，0 处未解释遗留。** |
+| **合计** | **127** | **127 处全部归因明确，0 处未解释遗留。** |
 
 说明：`main/utils.py` 现为 643 行，其中 `Utils.effect_move` 仅保留通用分发框架与少量核心状态门控；原 #187 三处错名、原 #125 `spikeshield` 错拼与原 #41 `'Boton Pass'` 均已修齐并登记进规则层。
 

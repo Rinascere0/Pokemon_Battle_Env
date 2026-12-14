@@ -43,7 +43,7 @@ FIXTURE = os.path.join(ROOT, 'tests', 'wording_cases.json.gz')
 
 # whose counts the other side is told (engine.project.LEFT, the keys of ui.format._VSTATUS_TOLD)
 TOLD = ('confusion', 'partiallytrapped', 'attract', 'telekinesis', 'taunt', 'encore', 'disable', 'healblock',
-        'embargo', 'nightmare', 'uproar')
+        'embargo', 'magnetrise', 'yawn', 'nightmare', 'uproar')
 CASES_ON_A_POKEMON = [
     {},
     {'status': 'brn'}, {'status': 'TOX'}, {'status': 'Par'}, {'status': 'frz'},

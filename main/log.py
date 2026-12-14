@@ -316,6 +316,57 @@ class BattleLog:
             elif event == '+confusion':
                 log = 'hit itself in confusion!'
 
+            elif event == '-confusion':
+                log = 'snapped out of its confusion!'
+
+            elif event == 'yawn':
+                log = 'grew drowsy!'
+
+            elif event == '++yawn':
+                log = 'is already drowsy!'
+
+            elif event == 'encore':
+                log = 'received an encore!'
+
+            elif event == '-encore':
+                log = '\'s encore ended!'
+
+            elif event == 'torment':
+                log = 'was subjected to torment!'
+
+            elif event == '++torment':
+                log = 'is already tormented!'
+
+            elif event == 'attract':
+                log = 'fell in love!'
+
+            elif event == '+attract':
+                log = 'is immobilized by love!'
+
+            elif event == '++attract':
+                log = 'is already infatuated!'
+
+            elif event == '+mustrecharge':
+                log = 'must recharge!'
+
+            elif event == 'magnetrise':
+                log = 'levitated with electromagnetism!'
+
+            elif event == '-magnetrise':
+                log = '\'s electromagnetism wore off!'
+
+            elif event == 'telekinesis':
+                log = 'was hurled into the air!'
+
+            elif event == '-telekinesis':
+                log = 'was freed from the telekinesis!'
+
+            elif event == 'destinybond':
+                log = ('took ' + target + ' down with it!') if target else 'is trying to take its foe down with it!'
+
+            elif event == 'lockon':
+                log = 'was locked onto!'
+
             elif event == '+nightmare':
                 log = 'was tortured by nightmare!'
 

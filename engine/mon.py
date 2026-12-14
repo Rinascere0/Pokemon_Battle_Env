@@ -173,6 +173,26 @@ def faint(log, pkm, env, players):
     players[pkm.pid].faint(pkm.pkm_id)
     pkm.alive = False
     pkm.turn = False
+    # Clear active volatile statuses and per-stay bindings on faint (pending issue 137)
+    for vs, val in pkm.vstatus.items():
+        if val:
+            pkm.vstatus[vs] = 0
+    pkm.encore_move = None
+    pkm.attract_user = None
+    pkm.trap_move = None
+    pkm.trap_user = None
+    pkm.lock_move = None
+    pkm.lock_round = 0
+    pkm.disable_move = None
+    pkm.charge = None
+    pkm.charge_round = 0
+    pkm.off_field = None
+    opp_player = players[1 - pkm.pid]
+    if opp_player.pivot >= 0:
+        opp = opp_player.get_pivot()
+        if opp.attract_user is pkm:
+            opp.vstatus['attract'] = 0
+            opp.attract_user = None
     emit(log, actor=pkm, event='faint', players=players)
 
 
@@ -198,6 +218,25 @@ def cure_status(log, pkm, env, players, status=None):
 def cure_vstatus(log, pkm, env, players, vs):
     emit(log, actor=pkm, event='-vstatus', val=vs, players=players)
     pkm.vstatus[vs] = 0
+    if vs == 'encore':
+        pkm.encore_move = None
+    elif vs == 'attract':
+        pkm.attract_user = None
+
+
+def _sleep_blocked(log, pkm, env, players):
+    if pkm.status:
+        return True
+    if hooks.ask_field('before_status', env, ('terrain',), log=log, pkm=pkm, players=players,
+                       status='slp', imm_ground=imm_ground):
+        return True
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_field_status', pkm.ability, log, pkm, env, players):
+        return True
+    if hooks.ask(hooks.ABILITY_HOOKS, 'before_status', pkm.ability, log, pkm, players, 'slp'):
+        return True
+    if hooks.ask(hooks.VOLATILE_HOOKS, 'before_status', 'uproar', log, pkm, players):
+        return True
+    return False
 
 
 # TODO: Differ between return True and Nolog
@@ -288,7 +327,8 @@ def add_vstate(log, pkm, env, players, vstatus, cond=None, user=None):
     handler = hooks.VOLATILE_HOOKS['before_volatile'].get(vstatus)
     if handler is not None:
         outcome = handler(log=log, pkm=pkm, env=env, players=players, user=user, row=row, turn=turn,
-                          draw=env.rng.randint, toss=env.rng.uniform, tell=env.outlet, damage=damage)
+                          draw=env.rng.randint, toss=env.rng.uniform, tell=env.outlet, damage=damage,
+                          sleep_blocked=lambda: _sleep_blocked(log, pkm, env, players))
         if isinstance(outcome, bool):
             return outcome
         turn, val = outcome
@@ -443,10 +483,11 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
         emit(log, actor=pkm, event='lost', val=round(pkm.HP / pkm.maxHP * 100, 1), players=players)
         val = pkm.HP
         if to_faint(log, pkm, env, players):
+            had_destiny_bond = bool(pkm.vstatus['destinybond'])
             pkm.HP=0
             faint(log, pkm, env, players)
             if user and user is not pkm and user.alive:
-                if pkm.vstatus['destinybond']:
+                if had_destiny_bond:
                     emit(log, actor=pkm, event='destinybond', target=user, players=players)
                     faint(log, user, env, players)
                 hooks.ask(hooks.ABILITY_HOOKS, 'after_dealing_damage', user.ability,
@@ -569,6 +610,12 @@ def end_turn(log, pkm, env, players, target):
         hooks.ask(hooks.ITEM_HOOKS, 'end_of_turn', pkm.item, log, pkm, env, players, add_status)
 
     if pkm.alive:
+        # Encore ends early if the locked move ran out of PP
+        if pkm.vstatus['encore'] > 0 and (
+                pkm.encore_move not in pkm.moves
+                or pkm.pp[pkm.moves.index(pkm.encore_move)] <= 0):
+            pkm.vstatus['encore'] = 1
+
         # what is counted down at the end of a round and what is told when it ends: engine/rules/volatiles.py
         for vs in volatiles.COUNTED:
             if pkm.vstatus[vs] > 0:
@@ -580,6 +627,10 @@ def end_turn(log, pkm, env, players, target):
 
                     if ended.untraps:
                         pkm.trap_move = None
+                    if vs == 'encore':
+                        pkm.encore_move = None
+                    elif vs == 'yawn':
+                        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'yawn', log, pkm, env, players, add_status)
 
         if pkm.vstatus['uproar']:
             # an uproar lasts three turns, the one it started in included
@@ -638,6 +689,10 @@ def reset(log, pkm, env, players):
 
         pkm.lock_move = None
         pkm.lock_round = 0
+        pkm.encore_move = None
+        pkm.attract_user = None
+        pkm.trap_move = None
+        pkm.trap_user = None
 
         pkm.choice_move = None
         pkm.disable_move = None
@@ -678,6 +733,14 @@ def switch(log, pkm, env, players, old_pivot=None, foe=None, boton=False):
         if before_switch is not None:
             before_switch(env.set_air_lock)
         reset(log, old_pivot, env, players)
+        opp_player = players[1 - pkm.pid]
+        if opp_player.pivot >= 0:
+            opp = opp_player.get_pivot()
+            if opp.attract_user is old_pivot:
+                opp.vstatus['attract'] = 0
+                opp.attract_user = None
+            if not boton:
+                opp.vstatus['lockon'] = 0
         if old_pivot.transform:
             old_pivot.transform = False
 

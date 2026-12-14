@@ -526,8 +526,8 @@ class WordingCases(unittest.TestCase):
               'the_prompt': 78, 'the_name_tag': 23, 'the_hover_text': 8, 'the_hover_text_of_the_other_side': 8,
               'the_hover_text_of_a_move': 3, 'the_keys': 48, 'whole_numbers': 20, 'state_at': 201}
     VOLATILE = ('Confused', 'Taunt', 'Encore', 'Disable', 'Infatuated', 'Trapped', 'Uproar', 'Nightmare',
-                'Heal Block', 'Embargo', 'Telekinesis')           # ui.format._VSTATUS_TURNS, by name: counted on the seat's own
-    TOLD = ('Taunt', 'Encore', 'Disable', 'Heal Block', 'Embargo')  # counted on the other side's: engine.project.LEFT
+                'Heal Block', 'Embargo', 'Levitating', 'Telekinesis', 'Drowsy')  # ui.format._VSTATUS_TURNS, by name
+    TOLD = ('Taunt', 'Encore', 'Disable', 'Heal Block', 'Embargo', 'Levitating', 'Telekinesis', 'Drowsy')  # engine.project.LEFT
 
     def setUp(self):
         self.kept = W.read()
@@ -561,10 +561,10 @@ class WordingCases(unittest.TestCase):
                          ['Confused 2', 'Substitute', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected'])
         self.assertEqual(mine[14][1], [['<I>PSN</I>', 'Status: <i>psn</i>',
                                         '<span style="color:#ffcf7a; font-weight:600;">&lt;I&gt;PSN&lt;/I&gt;</span>']])
-        # the other side: told of a count of 1 for every volatile the public history counts, and of six more
+        # the other side: told of a count of 1 for every volatile the public history counts, and of five more
         self.assertEqual([token[0] for token in theirs[0][1]], [
-            'Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1', 'Heal Block 1',
-            'Embargo 1', 'Nightmare', 'Uproar'])
+            'Confused', 'Trapped', 'Infatuated', 'Telekinesis 1', 'Taunt 1', 'Encore 1', 'Disable 1', 'Heal Block 1',
+            'Embargo 1', 'Levitating 1', 'Drowsy 1', 'Nightmare', 'Uproar'])
         self.assertEqual([token[0] for token in theirs[9][1]][:8],
                          ['Confused', 'Substitute', 'Taunt 1', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected', 'Trapped'])
 

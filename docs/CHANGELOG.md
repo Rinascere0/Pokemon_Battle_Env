@@ -6,6 +6,32 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-14
+
+### #136 — Stage 5, rule fixes R3: fix volatile status durations, effects, No Guard, and faint cleanup (pending issues 6, 8, 28–32, 35, 40, 86, 88, 137, 192)
+
+**架构重构阶段 5 规则修复 R3（回合内状态时长、效果、No Guard 与倒下清理，13 条）：** 关闭待修清单原 #6、#8、#28、#29、#30、#31、#32、#35、#40、#86、#88、#137、#192 共十三条条目（全部移出待修清单），同步新增 11 个规则层登记处理函数（`507 → 518`，钩子点 `145 → 146`）、扩展 `engine/project.py` 公开历史账本（`Told.acted` 与 8 键 `LEFT`）、校准策略 AI 估值/模拟、界面展示（`ui/format.py`）与神经网络编码器（`ai/neural/encode.py`）。全部修复均带有先失败回归测试（19/20 失败 + 1 条先手挑拨对照组，修复后 20/20 通过）、逐项撤回变异检查（19/19 全见）、完整 L3 门禁（2,033/2,033 通过、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（3,503 处差异对局/样本 100% 归因于本轮 13 项声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown `@pkmn/sim` 0.11.0 第七世代实现）：**
+  - **原 #6（Yawn 完全无效）：** 将 `yawn` 纳入 `volatiles.COUNTED`（`turns=2`，`BY_ROUND`），在 `engine/rules/status_settle.py` 登记 `apply_yawn`（先查目标已有异常/场地/特性/喧闹阻挡睡眠）与 `yawn_at_end_of_turn`（2 回合末倒数至 0 时触发 `add_status('slp')`），并在 `engine/mon.py` 新增 `_sleep_blocked` 供其调用。
+  - **原 #8（持续 1 回合的混乱无效果）：** `volatiles.VOLATILES['confusion']` 改为 `ITS_OWN`、`('random', 2, 5)`、`counted=False`、`end_told='-confusion'`（移出 `COUNTED`），改为在 `status_settle.py:confusion_stops_move` 出招前自减并在归零时公告 `-confusion`（实际阻挡 1–4 次行动尝试）。
+  - **原 #28（Encore 结束后仍被锁招）：** 在 `Pokemon` 新增 `encore_move`（与 `MON_VALUE`、`FoeMon` 同步），`apply_encore` 拒绝未出招、0 PP 或 `ENCORE_FAIL_MOVES`（`engine/rules/moves.py`），按先/后手设为 3 或 4 回合；`encore_limits_move` 改读 `encore_move`；新增 `encore_overrides_move` 在后手已被再来一次覆盖本回合已选招式时强制改出锁定招式；`end_turn` 在锁定招式 0 PP 时提前结束并在倒数归零时清空 `encore_move` 并公告 `-encore`。
+  - **原 #29（Destiny Bond 永久有效）：** 在 `Utils` 新增 `_clear_destiny_bond`，所有行动前阻断路径与成功行动后均清除 `destinybond`；在 `moves_settle.py` 登记 `destiny_bond_gate` 拒绝连续使用同命；在 `mon.damage` 于 `faint()` 前捕获 `had_destiny_bond` 确保倒下清理易变状态后同命仍正确带走攻击方。
+  - **原 #30 与 #40（Lock-On / Mind Reader 无效 & No Guard 全 miss）：** `main/utils.py:check_useful` 的 `if always_hit: return True`（`True == 1 == Miss`）修为 `return Hit`（`0`），同时在 `moves_status.py` 登记 `lock_on`（`@move('lockon')`、`@move('mindreader')`，设为 `duration=2`、已锁定时失败），在 `mon.switch` 换下时清零对手 `lockon`（接棒除外）。
+  - **原 #31（Taunt 只拦两回合）：** 在 `status_settle.py` 登记 `apply_taunt`，目标本回合尚未出手时设 3 回合、已出手时设 4 回合（先手与后手施加均完整封锁 3 回合）；`engine/project.py:Told` 新增 `acted` 集合使公开历史投影同步区分先/后手施加的 `taunt`/`encore`。
+  - **原 #32（Torment 与 Attract 无效）：** `torment` 改为 `UNTIL_SWITCH`（第七世代规则：持续至换下，不按 3 回合倒数），在 `status_query.py` 登记 `torment_limits_move` 并在 `engine/legality.py` 接入 `TORMENTED`；`Pokemon` 新增 `attract_user`（纳入 `MON_RARE`、`side_of`、`sim.link_traps`），`apply_attract` 绑定施加者并在 `status_settle.py` 登记 `attract_stops_move`（50% 无法行动，施加者换下或倒下时自动解除），`ai/smart_ai/evaluate.py:act_prob` 同步乘 `0.5`。
+  - **原 #35（Hyper Beam 类无硬直回合）：** 在 `status_settle.py` 登记 `recharge_stops_move`（`before_move`），`Utils.resolve_move` 出招前调用并公告 `+mustrecharge`、清零 `mustrecharge` 且跳过行动；`ai/smart_ai/evaluate.py:act_prob` 在 `mustrecharge` 时返回 `0.0`。
+  - **原 #86 与 #192（Magnet Rise 与 Telekinesis 永不结束）：** 两者均纳入 `volatiles.COUNTED`（按第七世代 Showdown 设为 `magnetrise: 5`、`telekinesis: 3`，均带 `end_told`），回合末自动递减并公告失效。
+  - **原 #88（非幽灵系 Curse 给对手挂上被诅咒标记）：** 在 `engine/hooks.py` 新增 `targets_self` 查询钩子点并在 `moves_query.py` 登记 `curse_targets_self`（`'Ghost' not in user.attr`），`engine/effects/status.py` 跳过 `Curse` 的通用 `volatileStatus`，`moves_status.py:curse` 在幽灵系对已诅咒目标使用时返回失败。
+  - **原 #137（倒下宝可梦保留定长易变状态）：** `engine/mon.py:faint` 清零所有非零 `vstatus` 与驻场绑定字段（`encore_move`、`attract_user`、`trap_move`、`trap_user`、`lock_move`、`disable_move`、`charge`、`off_field`），并解除对方指向该宝可梦的 `attract`。
+- **信息契约、界面与编码器同步：**
+  - `magnetrise`、`telekinesis`、`yawn` 纳入 `volatiles.COUNTED` 后，`engine/project.py:LEFT` 自动从 5 键扩展为 8 键（`disable`、`embargo`、`encore`、`healblock`、`magnetrise`、`taunt`、`telekinesis`、`yawn`）。
+  - 同步更新 `ui/format.py`（补 `'yawn': 'Drowsy'` 与 `_VSTATUS_TURNS`）、`tools/wording_fixture.py`、`tests/wording_cases.json.gz`、`ai/neural/encode.py`（`magnetrise` 改走公开计数，移出未计数均值表 `MEAN`；`MAPPING = 1` 与既有模型检查点维度不变），以及 `main/log.py` 英文战报模板。
+- **回归测试、语料与基线验证：**
+  - 新增 `tests/test_rules_fixes_r3.py`（20 条测试：旧代码 `0f26775` 上 19 失败 + 1 条先手挑拨对照组通过，修复后 20/20 通过；`mutations_r3.py` 19 项变异检查 **19/19 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 101 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 566 局扩至 **567 局**（补入 `move-encore-locks-and-ends`），旧 566 局中 22 局因本轮声明修复变更并全部核清；修复 #40 No Guard 后消除了原随机/场景测试中因 Doublade `No Guard` 导致连 Struggle 都必 miss 的死循环，重选真实超时种子（`tests/equivalence_scenarios.json` `timeout` 与 `tests/test_battle_steps.py` `STALLED` 改用 `[306, 201]`），并重录受声明修复影响的规则特征夹具（`settle_items` 1/57、`settle_moves` 3/73、`status_moves` 5/68、`status_handler_turns`、`test_rules_volatiles`）与 `tests/equivalence_threaded_game.json.gz`、`tests/test_replay.py`（12 局全 `'ok'`、0 diff，快照数 `1926 → 2060`）。
+  - **完整 L3 门禁 `gate-r3` / `gate-r3b`（基线 `0f26775`）：** 冒烟 5/5 退出码 0（32 s）；全套单元测试 `gate-r3b`（`16bab06`，三子模块检出，`web-r3b` `:30048` 已停）**`Ran 2033 tests in 837.829s — OK`（2,033 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（录于 `0f26775`，共 9,150 局/样本）全量运行且经 `--show 9999` 逐局审计：**3,503 处差异对局/样本 100% 归因于 13 项声明修复，0 未解释、0 崩溃、0 AI 错误**；567 局规则语料在覆盖探针下 **567/567 逐局相同**（796 处 / 795 处监视 / 518 个登记处理函数）。
+
 ## 2026-12-13
 
 ### #134 — Stage 5, rule fixes R2: wire Gen 7 global constants into the engine (pending issues 47–50)
