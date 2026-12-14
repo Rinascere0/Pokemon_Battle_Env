@@ -1,280 +1,280 @@
 {
-  "format": "pbe-equivalence-scenarios",
-  "made": "2026-12-01",
-  "scenarios": {
-    "aborted": {
-      "outcome": "aborted",
-      "points": 5,
-      "presets": [
-        321,
-        351
-      ],
-      "rounds": 1,
-      "seats": [
-        "tests.equivalence_seats:NamesTheFaintedOne",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 1,
-      "shows": [
-        "outcome:aborted"
-      ],
-      "what": "side 0 is asked for a replacement in round 1 and names the Pokemon that fainted (the seat of tests/equivalence_seats.py): the engine does not take it, the game is aborted by its side.  Until pending issue 83 was fixed AlphaPlayer did so by itself, and this scenario and another one were games it aborted that way"
-    },
-    "beta_crash": {
-      "outcome": "player-crash",
-      "points": 5,
-      "presets": [
-        21,
-        134
-      ],
-      "rounds": 1,
-      "seats": [
-        "tests.equivalence_seats:BetaAsItWas",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 376493735,
-      "shows": [
-        "outcome:player-crash"
-      ],
-      "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
-    },
-    "both_in_turn": {
-      "note": "reselected seed after R7 #103 random phaze shifted seed 66 trajectory",
-      "outcome": "decided",
-      "points": 108,
-      "presets": [
-        352,
-        385
-      ],
-      "rounds": 49,
-      "seats": [
-        "RandomPlayer",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 6,
-      "shows": [
-        "both_in_turn",
-        "in_turn",
-        "outcome:decided"
-      ],
-      "what": "both sides are asked for a replacement inside one turn, one after the other"
-    },
-    "both_replacement": {
-      "note": "reselected seed after R6-a rule fixes shifted seed 1 trajectory",
-      "outcome": "decided",
-      "points": 43,
-      "presets": [
-        323,
-        357
-      ],
-      "rounds": 17,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 27,
-      "shows": [
-        "both_replacement",
-        "outcome:decided"
-      ],
-      "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
-    },
-    "forced_by_foe": {
-      "note": "reselected seed after R6-a rule fixes shifted seed 8 trajectory",
-      "outcome": "decided",
-      "points": 97,
-      "presets": [
-        453,
-        453
-      ],
-      "rounds": 43,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 7,
-      "shows": [
-        "forced_by_foe",
-        "outcome:decided"
-      ],
-      "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: forces the target onto a random bench Pokemon (pending issue 103 fixed in R7)"
-    },
-    "hazard_faint": {
-      "outcome": "decided",
-      "points": 79,
-      "presets": [
-        279,
-        254
-      ],
-      "rounds": 34,
-      "seats": [
-        "RandomPlayer",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 31,
-      "shows": [
-        "replacement_faints",
-        "outcome:decided"
-      ],
-      "what": "what comes in after a faint steps on the entry hazards and faints: the side is asked again"
-    },
-    "mega_z": {
-      "outcome": "decided",
-      "points": 28,
-      "presets": [
-        217,
-        254
-      ],
-      "rounds": 11,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "RandomPlayer"
-      ],
-      "seed": 1,
-      "shows": [
-        "mega",
-        "zmove",
-        "both_replacement",
-        "outcome:decided"
-      ],
-      "what": "a Mega Evolution and a Z move, and both sides replacing"
-    },
-    "several_pauses": {
-      "note": "reselected presets/seed after R7 #103 random phaze shifted [308,341] seed 88 trajectory",
-      "outcome": "decided",
-      "points": 131,
-      "presets": [
-        352,
-        385
-      ],
-      "rounds": 60,
-      "seats": [
-        "RandomPlayer",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 3,
-      "shows": [
-        "several_pauses_in_a_step",
-        "outcome:decided"
-      ],
-      "what": "a switch inside the turn and then a replacement after a faint, inside one step"
-    },
-    "short_game": {
-      "outcome": "decided",
-      "points": 26,
-      "presets": [
-        184,
-        230
-      ],
-      "rounds": 10,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "RandomPlayer"
-      ],
-      "seed": 1,
-      "shows": [
-        "voluntary_switch",
-        "outcome:decided"
-      ],
-      "what": "a short whole game: the last events, the loss, the winner"
-    },
-    "smart": {
-      "mode": "ai",
-      "note": "reselected seed 2 after R6-a #38 Transform 5-PP fix caused seed 1 Ditto-Smeargle to Struggle under Taunt",
-      "outcome": "decided",
-      "points": 38,
-      "presets": [
-        217,
-        254
-      ],
-      "rounds": 15,
-      "samples": 2,
-      "seats": [
-        "SmartPlayer",
-        "SmartPlayer"
-      ],
-      "seed": 2,
-      "shows": [],
-      "what": "the strategy AI deciding: every turn of the game has its report of candidates and scores"
-    },
-    "struggle": {
-      "outcome": "decided",
-      "points": 53,
-      "presets": [
-        357,
-        323
-      ],
-      "rounds": 22,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 11,
-      "shows": [
-        "struggle",
-        "outcome:decided"
-      ],
-      "what": "Struggle: no move left, only the first move id is allowed"
-    },
-    "timeout": {
-      "note": "reselected after R6-a fixed Struggle typeless damage and recoil (#36) on old preset 417/437",
-      "outcome": "timeout",
-      "points": null,
-      "presets": [
-        426,
-        426
-      ],
-      "rounds": null,
-      "seats": [
-        "tests.equivalence_seats:AlphaAsItWas",
-        "tests.equivalence_seats:AlphaAsItWas"
-      ],
-      "seed": 4,
-      "shows": [
-        "outcome:timeout"
-      ],
-      "what": "the round limit: 300 rounds and nobody has lost"
-    },
-    "u_turn": {
-      "note": "not found in the dump when this file was made: the tests say whether it is right",
-      "outcome": "decided",
-      "points": null,
-      "presets": [
-        3,
-        17
-      ],
-      "rounds": null,
-      "seats": [
-        "RandomPlayer",
-        "RandomPlayer"
-      ],
-      "seed": 1,
-      "shows": [
-        "in_turn",
-        "outcome:decided"
-      ],
-      "what": "U-turn inside the first turns: the user is asked for its replacement while the turn goes on"
-    },
-    "voluntary_switch": {
-      "outcome": "decided",
-      "points": 38,
-      "presets": [
-        148,
-        8
-      ],
-      "rounds": 16,
-      "seats": [
-        "RandomPlayer",
-        "RandomPlayer"
-      ],
-      "seed": 1,
-      "shows": [
-        "voluntary_switch",
-        "outcome:decided"
-      ],
-      "what": "a switch chosen as the move of a turn (the withdraw event)"
-    }
+ "format": "pbe-equivalence-scenarios",
+ "made": "2026-12-14",
+ "scenarios": {
+  "aborted": {
+   "outcome": "aborted",
+   "points": 5,
+   "presets": [
+    321,
+    351
+   ],
+   "rounds": 1,
+   "seats": [
+    "tests.equivalence_seats:NamesTheFaintedOne",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "outcome:aborted"
+   ],
+   "what": "side 0 is asked for a replacement in round 1 and names the Pokemon that fainted (the seat of tests/equivalence_seats.py): the engine does not take it, the game is aborted by its side.  Until pending issue 83 was fixed AlphaPlayer did so by itself, and this scenario and another one were games it aborted that way"
   },
-  "seats": "the Alpha and Beta seats are tests/equivalence_seats.py's AlphaAsItWas and BetaAsItWas: the AIs of today on the scoring they had when these scenarios were chosen (tests/old_ai_scoring.py), so that each game is the one it was chosen for.  Since the main batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a move through the engine's queries and decide differently in about a tenth of the decision points.",
-  "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
+  "beta_crash": {
+   "outcome": "player-crash",
+   "points": 5,
+   "presets": [
+    21,
+    134
+   ],
+   "rounds": 1,
+   "seats": [
+    "tests.equivalence_seats:BetaCrashOnInTurn",
+    "AlphaPlayer"
+   ],
+   "seed": 376493735,
+   "shows": [
+    "outcome:player-crash"
+   ],
+   "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
+  },
+  "both_in_turn": {
+   "note": "reselected seed after R7 #103 random phaze shifted seed 66 trajectory",
+   "outcome": "decided",
+   "points": 108,
+   "presets": [
+    352,
+    385
+   ],
+   "rounds": 55,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 179,
+   "shows": [
+    "both_in_turn",
+    "in_turn",
+    "outcome:decided"
+   ],
+   "what": "both sides are asked for a replacement inside one turn, one after the other"
+  },
+  "both_replacement": {
+   "note": "reselected seed after R6-a rule fixes shifted seed 1 trajectory",
+   "outcome": "decided",
+   "points": 43,
+   "presets": [
+    323,
+    357
+   ],
+   "rounds": 24,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 3,
+   "shows": [
+    "both_replacement",
+    "outcome:decided"
+   ],
+   "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
+  },
+  "forced_by_foe": {
+   "note": "reselected seed after R6-a rule fixes shifted seed 8 trajectory",
+   "outcome": "decided",
+   "points": 97,
+   "presets": [
+    453,
+    453
+   ],
+   "rounds": 42,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "forced_by_foe",
+    "outcome:decided"
+   ],
+   "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: forces the target onto a random bench Pokemon (pending issue 103 fixed in R7)"
+  },
+  "hazard_faint": {
+   "outcome": "decided",
+   "points": 79,
+   "presets": [
+    279,
+    254
+   ],
+   "rounds": 27,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 11,
+   "shows": [
+    "replacement_faints",
+    "outcome:decided"
+   ],
+   "what": "what comes in after a faint steps on the entry hazards and faints: the side is asked again"
+  },
+  "mega_z": {
+   "outcome": "decided",
+   "points": 28,
+   "presets": [
+    217,
+    254
+   ],
+   "rounds": 25,
+   "seats": [
+    "AlphaPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 3,
+   "shows": [
+    "mega",
+    "zmove",
+    "both_replacement",
+    "outcome:decided"
+   ],
+   "what": "a Mega Evolution and a Z move, and both sides replacing"
+  },
+  "several_pauses": {
+   "note": "reselected presets/seed after R7 #103 random phaze shifted [308,341] seed 88 trajectory",
+   "outcome": "decided",
+   "points": 131,
+   "presets": [
+    352,
+    385
+   ],
+   "rounds": 37,
+   "seats": [
+    "RandomPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 17,
+   "shows": [
+    "several_pauses_in_a_step",
+    "outcome:decided"
+   ],
+   "what": "a switch inside the turn and then a replacement after a faint, inside one step"
+  },
+  "short_game": {
+   "outcome": "decided",
+   "points": 26,
+   "presets": [
+    184,
+    230
+   ],
+   "rounds": 14,
+   "seats": [
+    "AlphaPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 3,
+   "shows": [
+    "voluntary_switch",
+    "outcome:decided"
+   ],
+   "what": "a short whole game: the last events, the loss, the winner"
+  },
+  "smart": {
+   "mode": "ai",
+   "note": "reselected seed 2 after R6-a #38 Transform 5-PP fix caused seed 1 Ditto-Smeargle to Struggle under Taunt",
+   "outcome": "decided",
+   "points": 38,
+   "presets": [
+    217,
+    254
+   ],
+   "rounds": 15,
+   "samples": 2,
+   "seats": [
+    "SmartPlayer",
+    "SmartPlayer"
+   ],
+   "seed": 2,
+   "shows": [],
+   "what": "the strategy AI deciding: every turn of the game has its report of candidates and scores"
+  },
+  "struggle": {
+   "outcome": "decided",
+   "points": 53,
+   "presets": [
+    357,
+    323
+   ],
+   "rounds": 23,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 21,
+   "shows": [
+    "struggle",
+    "outcome:decided"
+   ],
+   "what": "Struggle: no move left, only the first move id is allowed"
+  },
+  "timeout": {
+   "note": "reselected after R6-a fixed Struggle typeless damage and recoil (#36) on old preset 417/437",
+   "outcome": "timeout",
+   "points": null,
+   "presets": [
+    426,
+    426
+   ],
+   "rounds": null,
+   "seats": [
+    "AlphaPlayer",
+    "AlphaPlayer"
+   ],
+   "seed": 4,
+   "shows": [
+    "outcome:timeout"
+   ],
+   "what": "the round limit: 300 rounds and nobody has lost"
+  },
+  "u_turn": {
+   "note": "not found in the dump when this file was made: the tests say whether it is right",
+   "outcome": "decided",
+   "points": null,
+   "presets": [
+    3,
+    17
+   ],
+   "rounds": null,
+   "seats": [
+    "RandomPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "in_turn",
+    "outcome:decided"
+   ],
+   "what": "U-turn inside the first turns: the user is asked for its replacement while the turn goes on"
+  },
+  "voluntary_switch": {
+   "outcome": "decided",
+   "points": 38,
+   "presets": [
+    148,
+    8
+   ],
+   "rounds": 16,
+   "seats": [
+    "RandomPlayer",
+    "RandomPlayer"
+   ],
+   "seed": 1,
+   "shows": [
+    "voluntary_switch",
+    "outcome:decided"
+   ],
+   "what": "a switch chosen as the move of a turn (the withdraw event)"
+  }
+ },
+ "seats": "The Alpha and Beta seats are ``AlphaPlayer`` and ``BetaPlayer`` as they are.  The scenarios were chosen (2026-12-01) under the scoring the old AIs had then, and re-chosen (2026-12-14) under the scoring of today when ``tests/old_ai_scoring.py`` went: same names, same shows, other games.",
+ "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
 }

@@ -377,7 +377,7 @@ class Recording(unittest.TestCase):
         self.assertEqual((theirs['outcome'], theirs['error']), ('crash', record['final']['error']))
         self.assertEqual((record['final']['outcome'], record['final']['error_type'], record['final']['crashed_pid'],
                           record['final']['at']), ('player-crash', 'ZeroDivisionError',
-                                                   SCENARIOS['beta_crash']['seats'].index('tests.equivalence_seats:BetaAsItWas'),
+                                                   SCENARIOS['beta_crash']['seats'].index('tests.equivalence_seats:BetaCrashOnInTurn'),
                                                    ['in_turn', 1]))
 
 
@@ -842,9 +842,10 @@ class EngineChanged(unittest.TestCase):
             with with_damage_changed(1.02):
                 found = replay(record, job)
                 self.assertIsNotNone(found, name)
-                self.assertIn(found.category, ('obs', 'other'), '%s: %s' % (name, found))
-                self.assertRegex(found.path, r'^\$\.points\[\d+\]\.(obs|other)\.(my_team\.pkms\[\d+\]\.hp'
-                                 r'|foe_team\.pkms\[\d+\]\.hp_perc)$', name)
+                self.assertIn(found.category, ('obs', 'other', 'trace'), '%s: %s' % (name, found))
+                if found.category in ('obs', 'other'):
+                    self.assertRegex(found.path, r'^\$\.points\[\d+\]\.(obs|other)\.(my_team\.pkms\[\d+\]\.hp'
+                                     r'|foe_team\.pkms\[\d+\]\.hp_perc)$', name)
                 self.assertIsNotNone(arena_check(arena, job), name)
             if name == 'u_turn':                        # taken back: nothing is found any more
                 self.assertIsNone(replay(record, job), name)
