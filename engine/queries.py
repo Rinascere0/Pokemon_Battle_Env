@@ -406,9 +406,10 @@ def damage(user, target, move, env, last):
     # critical hits ignore Reflect / Light Screen / Aurora Veil)
     crit_other = other_buff
     if sk_name != 'ConfusionHit' and not (user.ability and hooks.ask(ABILITIES, 'bypass_substitute', user.ability)):
-        for factor in hooks.ask_side('power_and_damage', env, target, move_type=sk_type, category=ctg,
-                                     user=user, target=target, grounded=grounded):
-            other_buff *= factor
+        screens = hooks.ask_side('power_and_damage', env, target, move_type=sk_type, category=ctg,
+                                 user=user, target=target, grounded=grounded)
+        if screens:
+            other_buff *= screens[0]
 
     if target.vstatus['protect'] and 'is_z_move' in move:
         other_buff *= 0.25

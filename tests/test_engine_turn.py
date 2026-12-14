@@ -620,22 +620,21 @@ class WhereItStops(unittest.TestCase):
         self.assertEqual([actor for actor, event in names if event == 'lost'], [('mon', 0, 1)])
 
     @quiet
-    def test_roar_stops_the_turn_after_its_effect(self):
+    def test_roar_switches_the_target_randomly_without_stopping_the_turn(self):
+        """Pending issue 103 fixed in R7: Roar drags in a random bench Pokemon directly without an IN_TURN pause."""
         flow = _battle(ROARER, FODDER).flow
-        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
-        self.assertEqual(flow.pending.seats, (1,))
-        self.assertEqual(flow.players[1].pivot, 0)
+        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), TURN, n=1), [LEAD, TURN, TURN])
+        self.assertNotEqual(flow.players[1].pivot, 0)
 
     @quiet
     def test_what_follows_the_effect_of_a_hit_runs_once_its_switch_was_made(self):
-        """Roar forces the target out; once its switch is made, the Pokemon that was forced onto the bench
-        no longer triggers its Eject Button (pending issues 105 & 181 fixed in R5)."""
+        """Roar forces the target out randomly; the benched Pokemon keeps its Eject Button
+        (pending issues 105 & 181 fixed in R5; random phaze #103 fixed in R7)."""
         flow = _battle(ROARER, EJECT).flow
-        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN), [LEAD, TURN, IN_TURN])
+        self.assertEqual(_reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), TURN, n=1), [LEAD, TURN, TURN])
         forced = flow.players[1].pkms[0]
-        flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
         self.assertEqual(flow.pending.kind, TURN)
-        self.assertEqual(flow.players[1].pivot, 1)                   # the first switch was made ...
+        self.assertNotEqual(flow.players[1].pivot, 0)                 # the phaze switch was made ...
         self.assertEqual(forced.item, 'Eject Button')                 # ... and the benched mon kept its button
 
     @quiet
@@ -764,7 +763,7 @@ class ACopyGoesOnTheSameWay(unittest.TestCase):
     @quiet
     def test_in_the_middle_of_a_turn_roar_and_the_eject_button(self):
         flow = _battle(ROARER, FODDER).flow
-        _reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), IN_TURN)
+        _reach(flow, Plan({0: ['Roar'], 1: ['Splash']}), TURN, n=1)
         assert_same_walks(self, *_same_from(flow, {0: ['Protect', 'Earthquake'], 1: ['Splash', 'Tackle']}))
         flow = _battle(CHASER, EJECT).flow
         _reach(flow, Plan({0: ['Pursuit'], 1: ['switch']}), IN_TURN)
@@ -1908,25 +1907,23 @@ class EmergencyExitAsARequest(unittest.TestCase):
 
     @quiet
     def test_a_move_that_sends_it_out_comes_first_and_no_second_switch_is_asked(self):
-        """Dragon Tail takes it below half and sends it out: the move's switch is the one made, the ability
-        says nothing and asks for nothing more."""
+        """Dragon Tail takes it below half and phazes it randomly (pending issue 103 fixed in R7): the move's
+        forced switch happens first, the ability says nothing and asks for no second switch."""
         flow = _battle(DRAGGER, ESCAPER).flow
         flow.env.rng = Steady()
         _reach(flow, Plan({}), TURN)
         flow.players[1].get_pivot().HP = flow.players[1].get_pivot().maxHP // 2 + 1
         tape = Tape(flow)
         _submit(flow, Plan({0: ['Dragon Tail'], 1: ['Splash']}))
-        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))
-        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
-        _submit(flow, Plan({}))
         self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
-        self.assertEqual(self._of(tape, ('seat', 1), ('withdraw',)), ['withdraw'])   # one switch, not two
+        self.assertNotEqual(flow.players[1].pivot, 0)
+        self.assertEqual(self._of(tape, ('mon', 1, 0), ('lost', 'Emergency Exit')), ['lost'])
 
     @quiet
     def test_the_ability_says_nothing_of_the_pokemon_a_move_sent_out_when_the_other_side_gives_way(self):
-        """Both are marked by one move: seat 0's Golisopod by the Dragon Tail that sends it out, seat 1's by the
-        recoil of its own Life Orb.  The move's switch is seat 0's, so its ability says nothing; the other one
-        gives way first, and the move's switch follows."""
+        """Both are marked by one move: seat 0's Golisopod by the Dragon Tail that phazes it randomly (#103),
+        seat 1's by the recoil of its own Life Orb.  Dragon Tail phazes seat 0 immediately (silencing its
+        ability), then seat 1's Emergency Exit asks for its voluntary switch."""
         dragger = _sheet('Golisopod', 'Life Orb', 'Emergency Exit', ['Dragon Tail', 'Splash', 'Flail', 'Bubble'],
                          times=1)
         flow = _battle(ESCAPER, '\n\n'.join([dragger] + [KARP] * 5)).flow
@@ -1937,14 +1934,12 @@ class EmergencyExitAsARequest(unittest.TestCase):
         tape = Tape(flow)
         _submit(flow, Plan({0: ['Splash'], 1: ['Dragon Tail']}))
         told = tape.read()
-        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))     # the recoil first
+        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (1,)))     # seat 1's recoil exit
+        self.assertNotEqual(flow.players[0].pivot, 0)                                 # seat 0 already phazed
         self.assertEqual([line[1] for line in told if line[0] == ('mon', 0, 0)], ['use', 'lost'])   # sent out: the ability is silent
         self.assertEqual([line[1] for line in told if line[0] == ('mon', 1, 0)], ['use', 'lost', 'Emergency Exit'])
-        _submit(flow, Plan({}))                                       # what comes in for it
+        _submit(flow, Plan({}))                                       # what comes in for seat 1
         self.assertEqual(self._of(tape, ('seat', 1), ('withdraw', 'switch')), ['withdraw', 'switch'])
-        self.assertEqual((flow.pending.kind, flow.pending.seats), (IN_TURN, (0,)))   # then the move's own switch
-        _submit(flow, Plan({}))
-        self.assertEqual(self._of(tape, ('seat', 0), ('withdraw', 'switch')), ['withdraw', 'switch'])
         self.assertEqual((flow.pending.kind, flow.pending.seats, flow.round), (TURN, (0, 1), 2))
 
     @quiet
@@ -2157,7 +2152,7 @@ class ABattleTakenOverWhereItStands(unittest.TestCase):
         ('U-turn', TURNER, FODDER, None, {0: ['U-turn'], 1: ['Splash']},
          [(TURN, (0, 1)), (IN_TURN, (0,)), (TURN, (0, 1))]),
         ('Roar', ROARER, FODDER, None, {0: ['Roar'], 1: ['Splash']},
-         [(TURN, (0, 1)), (IN_TURN, (1,)), (TURN, (0, 1))]),
+         [(TURN, (0, 1)), (TURN, (0, 1))]),
         ('Pursuit on a seat that switches out and holds an Eject Button', CHASER, EJECT, None,
          {0: ['Pursuit'], 1: ['switch']}, [(TURN, (0, 1)), (IN_TURN, (1,)), (TURN, (0, 1))]),
         ('one replacement', SWEEPER, FODDER, None, {0: ['Earthquake'], 1: ['Splash']},
@@ -2282,8 +2277,8 @@ class WrittenOnce(unittest.TestCase):
         utils = self._tree('main.utils')
         handed_back = [node for node in ast.walk(utils) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                        and node.func.id in ('Switch', 'UsersOwn')]
-        # Eject Button and Red Card share one Switch(...) return via after_hit_switch since batch 5e-1.
-        self.assertGreaterEqual(len(handed_back), 4)
+        # Eject Button and pivot moves return Switch/UsersOwn; phaze moves/Red Card switch randomly via _random_phaze (#103).
+        self.assertGreaterEqual(len(handed_back), 3)
         from engine import hooks
         self.assertEqual(sorted(hooks.ITEM_HOOKS['after_hit_switch']), ['Eject Button', 'Red Card'])
 
@@ -2354,7 +2349,7 @@ class TheSessionGame(unittest.TestCase):
         self.assertEqual(compared, ['both_in_turn', 'both_replacement', 'forced_by_foe', 'hazard_faint', 'mega_z',
                                     'several_pauses', 'short_game', 'smart', 'struggle', 'u_turn', 'voluntary_switch'])
         asked = [point['kind'] for record in records.values() for point in record['points']]
-        self.assertGreaterEqual(asked.count('in_turn'), 10)              # switches forced inside a turn are among them
+        self.assertGreaterEqual(asked.count('in_turn'), 7)               # pivot/Eject Button switches inside a turn (phaze is random, #103)
         self.assertGreaterEqual(asked.count('switch'), 10)               # and replacements
 
     @quiet

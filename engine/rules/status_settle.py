@@ -185,6 +185,8 @@ def before_frozen_move(log, user, move, env, players, choose_move, toss, sleep_s
         return
     if move['name'] in ('Fusion Flare', 'Flare Blitz', 'Flame Wheel', 'Scald', 'Steam Eruption', 'Burn Up', 'Sacred Fire'):
         emit(log, actor=user, event='-frz', players=players)
+        user.status = None
+        return
     if toss(0, 1) <= 0.2:
         emit(log, actor=user, event='-frz', players=players)
         user.status = None

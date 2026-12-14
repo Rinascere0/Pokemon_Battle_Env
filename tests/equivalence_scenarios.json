@@ -39,18 +39,19 @@
       "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
     },
     "both_in_turn": {
+      "note": "reselected seed after R7 #103 random phaze shifted seed 66 trajectory",
       "outcome": "decided",
-      "points": 84,
+      "points": 108,
       "presets": [
         352,
         385
       ],
-      "rounds": 34,
+      "rounds": 49,
       "seats": [
         "RandomPlayer",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 66,
+      "seed": 6,
       "shows": [
         "both_in_turn",
         "in_turn",
@@ -96,7 +97,7 @@
         "forced_by_foe",
         "outcome:decided"
       ],
-      "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: the side that took the move is asked for a replacement (the old meaning, PENDING_ISSUES.md 103)"
+      "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: forces the target onto a random bench Pokemon (pending issue 103 fixed in R7)"
     },
     "hazard_faint": {
       "outcome": "decided",
@@ -139,18 +140,19 @@
       "what": "a Mega Evolution and a Z move, and both sides replacing"
     },
     "several_pauses": {
+      "note": "reselected presets/seed after R7 #103 random phaze shifted [308,341] seed 88 trajectory",
       "outcome": "decided",
-      "points": 65,
+      "points": 131,
       "presets": [
-        308,
-        341
+        352,
+        385
       ],
-      "rounds": 27,
+      "rounds": 60,
       "seats": [
         "RandomPlayer",
         "tests.equivalence_seats:AlphaAsItWas"
       ],
-      "seed": 88,
+      "seed": 3,
       "shows": [
         "several_pauses_in_a_step",
         "outcome:decided"

@@ -260,15 +260,11 @@ class EjectButtonAndRedCardTests(unittest.TestCase):
         t0 = _sheet('Snorlax', None, 'Thick Fat', ['Roar'] + PASS[:3])
         t1 = _sheet('Blissey', 'Eject Button', 'Healer', PASS)
         flow = _flow_battle(t0, t1).flow
-        _step_turn(flow, 'Roar', 'Splash')
-        self.assertEqual(flow.pending.kind, 'in_turn')
-        self.assertEqual(flow.pending.seats, (1,))
         benched = flow.players[1].pkms[0]
-        with _Pinned(), contextlib.redirect_stdout(io.StringIO()):
-            flow.submit({1: {'type': ActionType.Switch, 'item': 1}})
-        # Must go straight to next turn, NOT ask seat 1 to switch a second time
+        _step_turn(flow, 'Roar', 'Splash')
+        # Roar phazes randomly (#103): straight to next turn, benched mon keeps Eject Button
         self.assertEqual(flow.pending.kind, 'turn')
-        self.assertEqual(flow.players[1].pivot, 1)
+        self.assertNotEqual(flow.players[1].pivot, 0)
         self.assertEqual(benched.item, 'Eject Button')
 
 

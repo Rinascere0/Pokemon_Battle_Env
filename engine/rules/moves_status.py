@@ -231,7 +231,7 @@ def trick_or_treat(log, target, env, players, change_type, **given):
 @move('whirlwind')
 def force_switch_move(log, target, env, players, can_force_switch, **given):
     if can_force_switch(log, target, env, players):
-        return ('switch', target.pid)
+        return ('phaze', target.pid)
     return True
 
 

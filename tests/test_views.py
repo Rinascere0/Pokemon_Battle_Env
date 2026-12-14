@@ -345,14 +345,15 @@ class AViewIsWhatTheObservationSays(unittest.TestCase):
         self.assertEqual((seen[0]['env']['sidecond'][1]['reflect'], seen[0]['env']['sidecond'][0]['reflect']), (3, 0))
 
     def test_a_weight_of_zero_is_one(self):
-        """The Gmax forms weigh 0 in the pokedex (pending issue 3): a view takes 1, and the estimate does not divide
-        by zero."""
+        """A weight the observation hides is told as 1 in a view, and the estimate does not divide by zero.
+        (Since R7 (#3) the Gmax forms carry their species' real weights in the pokedex; the projection keeps
+        the view's fallback for a Pokemon whose weight is still hidden.)"""
         _, seen = _state({})
         field = views.Field(seen[0]['env'])
         mine, shown = _mine(seen)
         self.assertEqual(views.own(dict(mine, weight=0), field).weight, 1.0)
         gmax = views.believed(dict(shown, name='Venusaur-Gmax', weight=0, hp_perc=1.0), RAW, field)
-        self.assertEqual((gmax.weight, gmax.base_weight), (1.0, 0))
+        self.assertEqual(gmax.weight, 1.0)
         asked = queries.damage(views.own(mine, field), gmax, Moves['heavyslam'], field, False)
         self.assertEqual(asked.power, 120)            # the user (a Mamoswine, 297 kg) is the heavier by far
 

@@ -83,7 +83,7 @@ class TheStatuses(unittest.TestCase):
         for key, turns, counted, back, types in (
                 ('brn', 1, None, False, ('Fire',)), ('slp', ('random', 1, 3), RESOLVE, False, ()),
                 ('tox', 1, END, True, ('Poison', 'Steel')), ('psn', 1, None, False, ('Poison', 'Steel')),
-                ('par', 1, None, False, ()), ('frz', 1, None, False, ())):
+                ('par', 1, None, False, ('Electric',)), ('frz', 1, None, False, ('Ice',))):
             row = statuses.STATUSES[key]
             self.assertEqual((row.turns, row.counted, row.back_on_switch, row.immune_types), (turns, counted, back, types), key)
 

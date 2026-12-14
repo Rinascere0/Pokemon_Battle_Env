@@ -244,7 +244,7 @@ class AfterPivotTests(unittest.TestCase):
 
     @quiet
     def test_intimidate_after_a_red_card_switch(self):
-        # Red Card: the Mold Breaker user is forced out after its move
+        # Red Card: the Mold Breaker user is phazed to a random bench Pokemon (#103)
         excadrill = _block('Excadrill', 'Red Card', 'Mold Breaker',
                            ['Rock Slide', 'Rapid Spin', 'Swords Dance', 'Earthquake'])
         metagross = _mon('Metagross-Mega', 'Red Card', 'Clear Body',
@@ -253,8 +253,8 @@ class AfterPivotTests(unittest.TestCase):
         with _Pinned():
             _turn(g, 'Rock Slide', 'Calm Mind', serve=_slot_1)
         self.assertGreater(_lost(g), 0)
-        self.assertEqual(g.players[0].pivot, 1)
-        self.assertEqual(_pivot(g).stat_lv['atk'], 0)
+        self.assertNotEqual(g.players[0].pivot, 0)                    # it was forced out
+        self.assertEqual(_pivot(g, 0).stat_lv['atk'], 0)              # Intimidate met the real (Reset) ability
 
 
 class SuctionCupsTests(unittest.TestCase):
@@ -262,13 +262,13 @@ class SuctionCupsTests(unittest.TestCase):
 
     @quiet
     def test_circle_throw_forces_out_suction_cups(self):
-        octillery = _mon('Octillery', 'Leftovers', 'Suction Cups', ['Rest', 'Octazooka', 'Ice Beam', 'Fire Blast'])
+        octillery = _block('Octillery', 'Leftovers', 'Suction Cups', ['Rest', 'Octazooka', 'Ice Beam', 'Fire Blast'])
         for ability, forced_out in (('Mold Breaker', True), ('Iron Fist', False)):
             g = _battle(_mon('Pangoro', 'Leftovers', ability, ['Circle Throw', 'Gunk Shot', 'Toxic', 'Drain Punch']),
-                        octillery)
+                        _team(octillery))
             with _Pinned():
                 _turn(g, 'Circle Throw', 'Rest', serve=_slot_1)
-            self.assertEqual(g.players[1].pivot == 1, forced_out, ability)
+            self.assertEqual(g.players[1].pivot != 0, forced_out, ability)
 
 
 if __name__ == '__main__':

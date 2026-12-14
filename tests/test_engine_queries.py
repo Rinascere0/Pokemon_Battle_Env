@@ -1924,9 +1924,9 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit' and ct_buff <= 1:
         if target_sidecond['lightscreen'] and ctg == 'Special':
             other_buff *= 0.5
-        if target_sidecond['reflect'] and ctg == 'Physical':
+        elif target_sidecond['reflect'] and ctg == 'Physical':
             other_buff *= 0.5
-        if target_sidecond['auroraveil']:
+        elif target_sidecond['auroraveil']:
             other_buff *= 0.5
 
     if target.vstatus['protect'] and 'is_z_move' in move:

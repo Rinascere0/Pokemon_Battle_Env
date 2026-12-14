@@ -767,21 +767,21 @@ ANSWERS = {
     'imm_ground: a Flying Pokemon hit by Smack Down, Gravity off':
         False,
     'imm_ground: a grounded Pokemon, Gravity on':
-        True,
+        False,
     'imm_ground: a Pokemon with Levitate, Gravity on':
-        True,
+        False,
     'imm_ground: one holding an Air Balloon, Gravity on':
-        True,
+        False,
     'imm_ground: one under Magnet Rise, Gravity on':
-        True,
+        False,
     'imm_ground: one under Telekinesis, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon that used Roost, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon hit by Smack Down, Gravity on':
-        True,
+        False,
     'item_in_force: a Pokemon with Swift Swim, Magic Room off, asked of a view of the field':
         'Leftovers',
     'item_in_force: a Pokemon with Swift Swim, Magic Room on, asked of a view of the field':
@@ -829,7 +829,7 @@ ANSWERS = {
     'imm_ground: a grounded Pokemon, Gravity off, asked of a view of the field':
         False,
     'imm_ground: a grounded Pokemon, Gravity on, asked of a view of the field':
-        True,
+        False,
 }
 # ---- the end of the block the tool prints ----
 

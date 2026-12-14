@@ -53,8 +53,8 @@ def the_misty_terrain_before_status(env, log, pkm, players, imm_ground, **given)
 
 
 @field('before_status', 'electricterrain')
-def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
-    if status == 'slp':
+def the_electric_terrain_before_status(env, log, pkm, players, status, imm_ground, **given):
+    if status == 'slp' and not imm_ground(pkm, env):
         emit(log, actor=pkm, event='+electricterrain', players=players)
         return True
 
@@ -257,9 +257,10 @@ def wide_guard_before_move(env, log, target, move, players, **given):
 
 
 @field('before_priority', 'psychicterrain')
-def the_psychic_terrain_before_priority(env, log, target, players, **given):
-    emit(log, actor=target, event='+psychicterrain', players=players)
-    return True
+def the_psychic_terrain_before_priority(env, log, target, players, grounded=True, **given):
+    if grounded:
+        emit(log, actor=target, event='+psychicterrain', players=players)
+        return True
 
 
 @field('before_priority', 'quickguard')

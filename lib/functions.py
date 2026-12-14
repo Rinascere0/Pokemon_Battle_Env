@@ -68,6 +68,8 @@ def calc_type_buff(move, target, env=None):
     for attr in target.attr:
         if target.vstatus['roost'] and attr == 'Flying':
             continue
+        if sk_type == 'Ground' and attr == 'Flying' and env is not None and not imm_ground(target, env):
+            continue
         fac = get_attr_fac(sk_type, attr)
         if env is not None and hooks.ask_field('type_effectiveness', env, ('weather',), def_type=attr, fac=fac):
             fac = 1
@@ -86,16 +88,15 @@ def imm_poison(pkm):
 
 
 def imm_ground(pkm, env):
-    """Whether ``pkm`` is off the ground as far as the rules ask: grounded by Ingrain; otherwise not by
-    Smack Down, a Flying type that did not use Roost, Levitate, an Air Balloon, Magnet Rise, Telekinesis, or
-    a state of the field (Gravity: asked of the rule layer).  Every caller asks only whether it is true."""
-    if pkm.vstatus.get('ingrain'):
+    """Whether ``pkm`` is off the ground as far as the rules ask: grounded by Ingrain or Gravity (asked
+    of the rule layer); otherwise off the ground via Flying (unless Smack Down or Roost), Levitate, an
+    Air Balloon, Magnet Rise, or Telekinesis.  Every caller asks only whether it is true."""
+    if pkm.vstatus.get('ingrain') or hooks.ask_field('grounded', env, ('pseudo',)):
         return False
-    return not pkm.vstatus[
-        'smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus[
-        'roost'] or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability)) or bool(
-        pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'grounded', pkm.item, pkm)) or pkm.vstatus[
-               'magnetrise'] or pkm.vstatus['telekinesis'] or hooks.ask_field('grounded', env, ('pseudo',))
+    return (not pkm.vstatus['smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus['roost']
+            or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability))
+            or bool(pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'grounded', pkm.item, pkm))
+            or pkm.vstatus['magnetrise'] or pkm.vstatus['telekinesis'])
 
 
 # stat related
