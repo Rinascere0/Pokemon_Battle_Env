@@ -487,17 +487,16 @@ class WhatTheQueriesSay(unittest.TestCase):
         self.assertTrue(me.check_valid_switch({'type': ActionType.Switch, 'item': 3}, common_action=False))
 
     @quiet
-    def test_a_lead_is_not_held_before_the_first_turn_has_ended(self):
-        """Pending issue 109.  The limits are decided at the end of a turn; a lead comes in with ``can_switch``
-        set and nothing has asked the rule yet.  ``legal()`` answers what is kept -- the seat may switch out of
-        Arena Trap on the first turn -- and the reason it would give is there all the same."""
+    def test_a_lead_is_held_on_the_first_turn_once_leads_enter(self):
+        """Pending issue 109 fixed in R7: finish_turn runs once leads enter, so Arena Trap holds a
+        grounded lead already on Turn 1."""
         env = flow_tests._battle(flow_tests.FODDER, DUGTRIO)
         flow = env.flow
         flow_tests._reach(flow, flow_tests.Plan({}), TURN)
         me, dugtrio = _pivots(flow)
         self.assertEqual(legality.switch_limit(me, flow.env, dugtrio), 'Arena Trap')
         mine = legality.legal(flow.players[0], flow.env, flow.players)
-        self.assertEqual(mine.switch, legality.Choice(True, None))
+        self.assertEqual(mine.switch, legality.Choice(False, 'Arena Trap'))
         flow_tests._submit(flow, flow_tests.Plan({0: ['Tackle'], 1: ['Sand Attack']}))
         flow_tests._reach(flow, flow_tests.Plan({}), TURN)
         self.assertEqual(legality.legal(flow.players[0], flow.env, flow.players).switch,
@@ -614,7 +613,7 @@ class LegalSaysWhatIsEnforced(unittest.TestCase):
                                 late.append((flow.round, pkm.name))
                 flow_tests._submit(flow, plan)
         self.assertGreaterEqual(stops, 300)
-        self.assertTrue(all(round_ == 1 for round_, _ in late), late)
+        self.assertEqual(late, [])
 
 
 class AskingChangesNothing(unittest.TestCase):

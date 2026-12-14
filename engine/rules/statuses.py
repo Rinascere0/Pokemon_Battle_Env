@@ -120,7 +120,7 @@ STATUSES = _table(
                     END_TURN, 'engine/rules/abilities.py:poison_heal', 'engine/rules/ability_query.py:merciless',
                     'engine/rules/ability_query.py:toxic_boost', 'engine/rules/ability_query.py:corrosion',
                     'engine/queries.py:turned_away')),
-    Status('par', 'paralysed',
+    Status('par', 'paralysed', immune_types=('Electric',),
            takes='nothing',
            does='its speed halved, not with Quick Feet (engine/queries.py stat_values); a quarter of the time it '
                 'cannot act (Utils.resolve_move)',
@@ -128,9 +128,9 @@ STATUSES = _table(
                     'engine/rules/moves_status.py:refresh',
                     'engine/queries.py:stat_values', 'engine/queries.py:turned_away',
                     'engine/rules/status_settle.py:before_paralyzed_move')),
-    Status('frz', 'frozen',
+    Status('frz', 'frozen', immune_types=('Ice',),
            takes='nothing',
-           does='it cannot act until it thaws: a fifth of the time each time it is to act; seven fire moves only tell '
-                '-frz (pending issue 63)',
+           does='it cannot act until it thaws: a fifth of the time each time it is to act; seven thawing moves '
+                'clear freeze and execute (before_frozen_move)',
            read_by=('engine/rules/ability_status.py:block_freeze', 'engine/rules/status_settle.py:before_frozen_move')),
 )

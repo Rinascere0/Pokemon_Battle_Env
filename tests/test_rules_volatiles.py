@@ -831,7 +831,7 @@ ANSWERS = {
     'add_status: a Steel and Electric Pokemon, psn':
         (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: a Steel and Electric Pokemon, par':
-        (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: a Steel and Electric Pokemon, frz':
         (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
     'add_status: an Electric Pokemon, brn':
@@ -843,7 +843,7 @@ ANSWERS = {
     'add_status: an Electric Pokemon, psn':
         (True, 'psn', 1, 'Leftovers', None, ((0, 'status', 'poisoned', 0),), ()),
     'add_status: an Electric Pokemon, par':
-        (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: an Electric Pokemon, frz':
         (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
     'add_status: an Ice Pokemon, brn':
@@ -857,7 +857,7 @@ ANSWERS = {
     'add_status: an Ice Pokemon, par':
         (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
     'add_status: an Ice Pokemon, frz':
-        (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: already burned, psn':
         (True, 'brn', 1, 'Leftovers', None, ((0, '++status', 'burned', 0),), ()),
     'add_status: already asleep, slp':

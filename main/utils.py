@@ -16,7 +16,7 @@ from engine.effects import attack as attack_effects, status as status_effects
 from engine.rules.moves import COPYCAT_SKIP_RECORD, SELF_DESTRUCT_MOVES
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
                         damage, finish_turn, get_random_move, heal, lose_item, sacrifice, set_ability, stance_change,
-                        transpose, use_item)
+                        switch as mon_switch, transpose, use_item)
 
 import math
 
@@ -483,8 +483,9 @@ class Utils:
         if hooks.ask_side('before_move', env, target, log=self.log, target=target, move=move, players=players):
             return self._abort_move(user)
 
-        if move['priority'] and move['target'] not in ['self', 'allySide']:
-            if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players):
+        if queries.priority(user, move) > 0 and move['target'] not in ('self', 'allySide', 'allyTeam', 'all'):
+            if hooks.ask_field('before_priority', env, ('terrain',), log=self.log, target=target, players=players,
+                               grounded=not imm_ground(target, env)):
                 return self._abort_move(user)
             if hooks.ask_side('before_priority', env, target, log=self.log, target=target, players=players):
                 return self._abort_move(user)
@@ -604,6 +605,25 @@ class Utils:
             return (BatonPass if baton else UsersOwn)(user.pid, after)
         return None
 
+    def _random_phaze(self, env, players, victim_pid):
+        """Force ``players[victim_pid]`` onto a random alive bench Pokemon (pending issue 103).
+
+        Returns True when a bench Pokemon was dragged in and False when no other alive bench Pokemon exists.
+        """
+        victim = players[victim_pid]
+        foe = players[1 - victim_pid].get_pivot()
+        bench = [i for i in range(len(victim.pkms)) if victim.alive[i] and i != victim.pivot]
+        if not bench:
+            return False
+        foe.ability = queries.ability_in_force(foe, env=env)
+        picked = env.rng.choice(bench)
+        old = victim.get_pivot() if victim.pivot >= 0 else None
+        emit(self.log, actor=victim, event='switch', val=victim.pkms[picked].name, players=players)
+        mon_switch(self.log, victim.pkms[picked], env, players, old, foe, boton=False)
+        victim.pivot = picked
+        self.switch_on(players, env)
+        return True
+
     def move_after_hit(self, user: Pokemon, target: Pokemon, move, env, players, last, after):
         """What follows the effect of a hit: the switch an item or the move itself forces.
 
@@ -618,7 +638,12 @@ class Utils:
                 and players[target.pid].get_pivot() is target)
             else None)
         if item_switch is not None:
-            return Switch(item_switch[0], after) if item_switch else None
+            if not item_switch:
+                return None
+            if item_switch[0] == 'phaze':
+                self._random_phaze(env, players, item_switch[1])
+                return None
+            return Switch(item_switch[0], after)
 
         move_switch = hooks.ask(hooks.MOVE_POINT_HOOKS, 'after_hit_switch', move['name'])
         if move_switch in ('pivot', 'baton'):
@@ -626,7 +651,7 @@ class Utils:
 
         elif move_switch == 'phaze':
             if can_force_switch(self.log, target, env, players) and target.alive:
-                return Switch(target.pid, after)
+                self._random_phaze(env, players, target.pid)
         return None
 
     def effect_move(self, user: Pokemon, target: Pokemon, move, env, players, last):
@@ -759,6 +784,10 @@ class Utils:
             if isinstance(handled, Switch):
                 return handled
             if isinstance(handled, tuple):
+                if handled[0] == 'phaze':
+                    if not self._random_phaze(env, players, handled[1]):
+                        emit(self.log, event='fail')
+                    return None
                 if handled[0] == 'switch':
                     return Switch(handled[1])
                 if handled[0] == 'pivot':

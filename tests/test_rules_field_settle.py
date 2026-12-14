@@ -535,7 +535,7 @@ ANSWERS = {
     'add_status: Misty Terrain, a Flying Pokemon hit by Smack Down, brn':
         (False, None, True, ((0, '+mistyterrain', 0, 0),)),
     'add_status: Misty Terrain, grounded Pokemon with Gravity, brn':
-        (True, 'brn', False, ((0, 'status', 'burned', 0),)),
+        (False, None, False, ((0, '+mistyterrain', 0, 0),)),
     'add_status: Misty Terrain, grounded Pokemon, psn':
         (False, None, False, ((0, '+mistyterrain', 0, 0),)),
     'add_status: Misty Terrain, grounded Pokemon, slp':
@@ -547,11 +547,11 @@ ANSWERS = {
     'add_status: Electric Terrain, grounded Pokemon, par':
         (True, 'par', False, ((0, 'status', 'paralysed', 0),)),
     'add_status: Electric Terrain, Flying Pokemon, slp':
-        (False, None, True, ((0, '+electricterrain', 0, 0),)),
+        (True, 'slp', True, ((0, 'status', 'asleep', 0),)),
     'add_status: Electric Terrain, Flying Pokemon, brn':
         (True, 'brn', True, ((0, 'status', 'burned', 0),)),
     'add_status: Electric Terrain, Levitate Pokemon, slp':
-        (False, None, False, ((0, '+electricterrain', 0, 0),)),
+        (True, 'slp', False, ((0, 'status', 'asleep', 0),)),
     'add_status: Electric Terrain, grounded Pokemon with Gravity, slp':
         (False, None, False, ((0, '+electricterrain', 0, 0),)),
     'add_status: Leaf Guard in the sun, brn':
@@ -591,7 +591,7 @@ ANSWERS = {
     'end_turn: Grassy Terrain, hurt Levitate Pokemon':
         (204, True, None, False, ()),
     'end_turn: Grassy Terrain, hurt grounded Pokemon with Gravity':
-        (204, True, None, False, ()),
+        (219, True, None, False, ((0, '+grassyterrain', 0, 0), (0, 'heal', 6.1, 0))),
     'end_turn: Grassy Terrain, fainted Pokemon':
         (0, False, None, False, ()),
     'end_turn: no terrain, hurt grounded Pokemon':
@@ -711,7 +711,7 @@ ANSWERS = {
     'switch_hazards: Toxic Spikes 1 layer, Levitate':
         (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Toxic Spikes 1 layer, Gravity':
-        (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
+        (244, True, 'psn', 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ((0, '+toxicspikes', 0, 0), (0, 'status', 'poisoned', 0))),
     'switch_hazards: Toxic Spikes 1 layer, Air Balloon':
         (244, True, None, 0, (('toxicspikes', 1), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Toxic Spikes 1 layer under Misty Terrain':
@@ -731,7 +731,7 @@ ANSWERS = {
     'switch_hazards: Spikes 2 layers, Levitate':
         (244, True, None, 0, (('toxicspikes', 0), ('spikes', 2), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Spikes 2 layers, Gravity':
-        (244, True, None, 0, (('toxicspikes', 0), ('spikes', 2), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
+        (183, True, None, 0, (('toxicspikes', 0), ('spikes', 2), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ((0, '+spikes', 0, 0), (0, 'lost', 25.0, 0))),
     'switch_hazards: Spikes 2 layers on foe side only':
         (244, True, None, 0, (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 2), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Sticky Web, grounded plain':
@@ -743,7 +743,7 @@ ANSWERS = {
     'switch_hazards: Sticky Web, Levitate':
         (244, True, None, 0, (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 1), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
     'switch_hazards: Sticky Web, Gravity':
-        (244, True, None, 0, (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 1), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ()),
+        (244, True, None, -1, (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 1), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), ((0, '+stickyweb', 0, 0), (0, '-1', 'Spe', 0))),
     'switch_hazards: Sticky Web on foe side only':
         (244, True, None, 0, (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 0), ('stealthrock', 0)), (('toxicspikes', 0), ('spikes', 0), ('stickyweb', 1), ('stealthrock', 0)), ()),
     'switch_hazards: Stealth Rock, grounded Water':
@@ -825,7 +825,7 @@ ANSWERS = {
     'resolve_move: Psychic Terrain, Quick Attack on grounded target':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: Psychic Terrain, Quick Attack on Flying target':
-        (394, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
+        (387, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 1.8, 0))),
     'resolve_move: no terrain, Quick Attack on grounded target':
         (231, ((0, 'use', 'Quick Attack', 0), (1, 'lost', 5.3, 0))),
     'resolve_move: Psychic Terrain, Tackle (priority 0)':
@@ -835,7 +835,7 @@ ANSWERS = {
     'resolve_move: Psychic Terrain, Quick Guard (priority +3, target allySide)':
         (244, ((0, 'use', 'Quick Guard', 0), (0, 'quickguard', 0, 0))),
     'resolve_move: Psychic Terrain, Roar (priority -6, target normal)':
-        (244, ((0, 'use', 'Roar', 0), (1, '+psychicterrain', 0, 0))),
+        (244, ((0, 'use', 'Roar', 0), (1, 'switch', 'Magikarp', 0))),
     'resolve_move: Quick Guard on target, Quick Attack':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+quickguard', 0, 0))),
     'resolve_move: Quick Guard on user only, Quick Attack':
@@ -845,7 +845,7 @@ ANSWERS = {
     'resolve_move: Quick Guard on target, Protect (target self)':
         (244, ((0, 'use', 'Protect', 0), (0, 'protect', '', 0))),
     'resolve_move: Quick Guard on target, Roar (priority -6)':
-        (244, ((0, 'use', 'Roar', 0), (1, '+quickguard', 0, 0))),
+        (244, ((0, 'use', 'Roar', 0), (1, 'switch', 'Magikarp', 0))),
     'resolve_move: order, Psychic Terrain and Quick Guard both on, Quick Attack':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: order, Crafty Shield, Psychic Terrain and Quick Guard all on, common priority move':

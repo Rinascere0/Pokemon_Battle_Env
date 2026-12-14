@@ -808,6 +808,7 @@ def reset(log, pkm, env, players):
         pkm.just_switched = False
         pkm.can_switch = True
         pkm.to_switch = False
+        pkm.to_give_way = False
         pkm.activate = True
         pkm.turn = False
         pkm.used_move = False

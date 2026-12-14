@@ -150,7 +150,7 @@ def red_card(log, user, target, env, players, use_item, can_force_switch):
     use_item(log, target, env, players)
     if can_force_switch(log, user, env, players) and user.alive:
         target.ability = target.current_ability
-        return (user.pid,)
+        return ('phaze', user.pid)
     return ()
 
 

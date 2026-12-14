@@ -746,7 +746,7 @@ class TheStatesOfBattles(unittest.TestCase):
             with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), \
                     contextlib.redirect_stderr(io.StringIO()):
                 played.append(game.run())
-        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2088))
+        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2084))
         self.assertEqual(met, {'key:str', 'value:int', 'value:str', 'value:dict', 'value:bool', 'value:list',
                                'value:NoneType', 'value:float'})
 

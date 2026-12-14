@@ -876,6 +876,7 @@ class TurnFlow(object):
             return None
         if self._at == 'first turn':
             self._at = None
+            self.utils.finish_turn(self.env, list(self.players))
             self._round_is_over()
             return None
         if self._at == 'replaced':                  # what was sent in for one that fainted is on the field

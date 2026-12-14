@@ -124,7 +124,7 @@ class AnEventIsData(unittest.TestCase):
     def test_the_battle_log_holds_no_object_of_the_engine(self):
         """The other log, on the engine's ``Game``: a battle to its end, Roar sending the foe's
         Pokemon out again and again, Explosion."""
-        for sheet_a, sheet_b, turns in (('SWEEPER', 'FODDER', 8), ('BOOMER', 'FODDER', 8), ('ROARER', 'FODDER', 5)):
+        for sheet_a, sheet_b, turns in (('SWEEPER', 'FODDER', 8), ('BOOMER', 'FODDER', 8), ('ROARER', 'FODDER', 8)):
             game = _two_teams(getattr(flow_tests, sheet_a), getattr(flow_tests, sheet_b))
             for _ in range(turns):
                 if _one_turn(game, {0: 0, 1: 0}):               # the battle is over

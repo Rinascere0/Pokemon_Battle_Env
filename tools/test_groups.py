@@ -98,6 +98,7 @@ GROUPS = {
             'tests.test_rules_fixes_r5',
             'tests.test_rules_fixes_r6a',
             'tests.test_rules_fixes_r6b',
+            'tests.test_rules_fixes_r7',
             'tests.test_rules_hit_abilities',
             'tests.test_rules_item_tables',
             'tests.test_rules_move_tables',
