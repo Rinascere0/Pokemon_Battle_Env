@@ -17,6 +17,26 @@
 - **`tests/test_pick_tests.py`（新增 17 条，登记进 `tools` 组，该组现 7 模块 / 202 条，全仓 107 模块 / 2,148 用例）：** 分组登记表核对、每条映射规则的正例（docs 不动、EVERYTHING 全量、web/assets/入口/展示器夹具的 READ_BY、闭包、`tests/test_engine_turn` 经闭包入组、unknown→全量、删除→全量、行内导入计数）、命令行输出。
 - **怎样确认：** 全部 `tests/*.py`、`tools/*.py` `py_compile` 通过（SyntaxWarning 仅余 `old_ai_scoring.py`、`test_engine_queries.py` 等既有项，PENDING #102）；`test_groups --check` OK；`check_docs --base origin/master --head HEAD` OK（33 文件 / 790 链接）；夹具直接导入方定向复跑六批全过——mold_breaker+volatiles+battle_steps+status_handlers **47**、smart_ai **61**、genius_ai+genius_styles **73**、session+views+play **93**（1 预期跳过）、server+arena **82**、engine_legal **21**、test_engine_report **27**（它经 `flow_tests` 用 engine_turn 的脚本工具箱——首推时 CI 的 engine 分片抓到本地定向批次漏掉的这一处 `NameError`，补回导入后全过），共 **404 条 OK**；`tests.test_pick_tests` 17/17 OK；选测器自证 `--working-tree` 对本 PR 自身改动建议全量（`tests/fixtures.py` 在 EVERYTHING 名单）。全量回归由必过检查 `tests` 在 CI 承担（[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节口径）。
 
+### #147 — Stage 5, rule fixes R7: fix the final 9 rule issues (pending issues 3, 62, 63, 64, 103, 109, 176, 177, 189)
+
+**架构重构阶段 5 规则修复 R7（最后 9 条规则问题，规则修复批次收官）：** 关闭待修清单原 #3（34 个 Gmax / Eternamax 形态图鉴体重为 0）、#62（冰属性可被冻结、电属性可被麻痹）、#63（冰冻时解冻招式只公告不解冻）、#64（精神场地挡下负先制招式、不接地目标也被挡）、#103（Roar / Whirlwind / Dragon Tail / Circle Throw 换上的宝可梦由被换下的一方挑）、#109（首发的第一回合不判定能不能换人）、#176（重力之下地面系招式打不到任何宝可梦）、#177（电气地形也让不接地的宝可梦不会睡着）与 #189（一层墙和极光幕叠成 1/4 减伤），至此待修清单中 `规则错误` 类条目清零。全部修复均带有先失败回归测试（9/9 失败，修后 9/9 通过）、逐项撤回变异检查（14/14 全见）、单提交完整 L3 门禁（**2,140/2,140 OK**、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（8,974 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #3（Gmax / Eternamax 体重）：** `data/pokedex.py` 全部 34 个零体重条目改填各自 `baseSpecies` 的官方体重（`R0` 在 `weight_ratio_power` 留下的兜底护栏保留）；`tests/test_views.py` 的观察体重兜底用例改为断言投影对隐藏体重仍按 1.0 处理。
+  - **原 #62（类型免疫冻结与麻痹）：** `engine/rules/statuses.py` 的 `par` 行加 `immune_types=('Electric',)`、`frz` 行加 `immune_types=('Ice',)`，`add_status` 对secondary效果同样生效。
+  - **原 #63（解冻招式）：** `status_settle.py:before_frozen_move` 对 7 个解冻招式（`Fusion Flare`、`Flare Blitz`、`Flame Wheel`、`Scald`、`Steam Eruption`、`Burn Up`、`Sacred Fire`）公告 `-frz`、清空 `status` 并直接结算，不再落入 20% 自然解冻掷点。
+  - **原 #64（精神场地与快速防守）：** `main/utils.py` 优先度拦截改查 `queries.priority(user, move) > 0`（负先制的 `Circle Throw` / Roar / Dragon Tail 不再被挡）并向处理函数传 `grounded`；`field_settle.py:the_psychic_terrain_before_priority` 只保护接地的目标；Quick Guard 同样只挡正先制。
+  - **原 #103（强制换人随机拖人）：** `main/utils.py` 新增 `_random_phaze`，Roar / Whirlwind / Dragon Tail / Circle Throw 与 Red Card 直接从存活替补里随机拖一只上场（含登场钉子与上场特性，不再向被换下一方询问）；无存活替补或 Suction Cups 拒绝时失败。
+  - **原 #109（首发第一回合的限制）：** `engine/turn.py` 的 LEAD 分支在 `match_up` 之后立即 `finish_turn`，Arena Trap / Shadow Tag / Magnet Pull 困住首发从第一回合起生效（`test_a_lead_is_not_held_before_the_first_turn_has_ended` 改写为held版本）。
+  - **原 #176（重力接地）：** `lib/functions.py:imm_ground` 经 `hooks.ask_field('grounded', ...)` 让重力使所有宝可梦接地；`calc_type_buff` 对接地后的飞行属性不再免疫地面系招式。
+  - **原 #177（电气地形接地才防眠）：** `field_settle.py:the_electric_terrain_before_status` 加 `not imm_ground(pkm, env)`。
+  - **原 #189（墙与极光幕不叠加）：** `engine/queries.py:damage` 对 `ask_side('power_and_damage', ...)` 的墙因子只取第一个（反射壁/光墙/极光幕两两叠加仍为 0.5×）；`_was_calc_dmg` 对照同步改为 `elif`。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r7.py`（9 条测试：修复前 9/9 失败，修后 9/9 通过；`mutations_r7.py` 14 项变异检查 **14/14 全见**），归入 `tools/test_groups.py`（`rules` 组，全仓 107 模块 / 8 组，`--check` 通过）。
+  - 随机换人使 `forced_by_foe` / `both_in_turn` / `several_pauses` 三个固定场景的种子轨迹偏移：重选种子（分别为 7 / 6 / 3 号配对）并同步 `tests/equivalence_threaded_game.json.gz`、4 份特征夹具与 `test_engine_legal`/`test_engine_turn`/`test_engine_events`/`test_engine_mold_breaker`/`test_equivalence`/`test_session`/`test_replay`/`test_rules_field_query`/`test_rules_field_settle`/`test_rules_status_tables`/`test_rules_volatiles`/`test_rules_settle_items`/`test_rules_status_moves`/`test_rules_settle_moves` 等测试（22 处内联答案改为重力/免疫/随机拖人后的新值）。
+  - **完整单提交 L3 门禁 `gate-r7b`（`df635ed`，变基至 `master` `9dbae8c`，`web-r7b` `:30054` 已停）：** 冒烟 5/5 退出码 0（51 s）；全套单元测试（三子模块检出）**`Ran 2140 tests in 954.972s — OK`（2,140 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3–R7 声明修复，0 未解释、0 崩溃、0 AI 错误**；607 局规则语料在探针下 **607/607 逐局相同**（980 处 / 976 处监视 / 636 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于上述 9 条规则修复之前；观测与动作编码格式不变，新旧检查点均可加载，但重力、强制换人、冻结/麻痹免疫与解冻相关对局的策略与估值分布会随正确规则产生预期变化。
+
 ### #145 — docs: `tests` is now a required check on master (ACCEPTANCE §4)
 
 - **内容（纯文档 L0 改动；分支保护本身于本 PR 开启前经 REST API 落地并回读验证）：**

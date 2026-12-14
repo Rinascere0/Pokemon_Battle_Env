@@ -86,6 +86,14 @@
 - **提交**：`6a42c17`。
 - **还差什么**：第一届联赛（360 局）的结论是风格拉开了、强弱没有拉开：五个性格的总胜率都在 43%–52.5%，没有明显强过不读的 `SmartPlayer`。
 
+## 2026-12-14 — 阶段 5 规则修复收官（R0–R7，待修清单 `规则错误` 类清零）
+
+- **做了什么**：架构重构阶段 5 的规则修复批次全部完成：R0 九条引擎崩溃（PR #127）、R1 六条错名/一两行（#128）、R1-b Baton Pass 等四招（#130）、R2 第七世代全局常数（#134）、R3 易变状态时长与 No Guard（#136）、R4-a/R4-b 全部特性（#137/#138，预置 131 种特性 100% 实现）、R5 全部道具规则（#139）、R6-a 18 条招式机制（#143）、R6-b 6 条状态招式/易变状态/场地条件（#144）、R7 最后 9 条（#147：Gmax/Eternamax 体重、冻结/麻痹的类型免疫、解冻招式、精神场地/快速防守的先制与接地判定、强制换人随机拖人、首发第一回合的换人限制、重力接地、电气地形防眠、墙与极光幕不叠加）。每一批都带先失败回归测试、逐项撤回变异检查、单提交完整 L3 门禁与 30 份 post-R2 基线逐局审计（0 未解释、0 崩溃）。规则层至此 636 个登记处理函数、15 个处理模块、607 局规则语料。
+- **在哪**：`engine/rules/`、`engine/effects/`、`engine/hooks.py`、`data/dex.py`、`data/rules/gen7.py`、`data/pokedex.py`；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)、[`RULE_COVERAGE.md`](RULE_COVERAGE.md)、[`CHANGELOG.md`](CHANGELOG.md)。
+- **改变了什么**：待修清单中 `规则错误` 类条目清零（余下的是 AI、工程、接口、资源、文档类）；引擎的规则行为与 Pokémon Showdown 第七世代实现全面对齐。
+- **提交**：`6579e27`、`fd67066`、`0396594`、`325227e`、`4676b14`、`5232570`、`fa53d36`、`ba5077d`、R7 待合入（PR #147）。
+- **还差什么**：`tests/test_engine_queries.py` 的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除等用户决定（见 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 状态行）；训练线的模型检查点训练于旧规则，策略与估值分布随正确规则有预期变化。
+
 ## 2026-11-29 — 引擎的四批修复、回归测试和待修清单
 
 - **做了什么**：修了四批引擎问题，每批带自己的回归测试：Mold Breaker 一类特性重新无视对方特性；Unaware 生效；Flying Press、Rage、Sparkling Aria、Uproar 和三个牙齿招式；锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常时的日志。随后把整个引擎对照 Pokémon Showdown 的实现和神奇宝贝百科审了一遍，结论写进待修清单（到第 77 条）和一份分五层重构的架构提案。

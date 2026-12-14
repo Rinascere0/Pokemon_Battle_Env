@@ -12,13 +12,9 @@
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
-| 3 | 极巨化形态的图鉴体重是 0（除零已由阶段 5 规则修复 R0 加护栏挡住，体重本身待 R7 补官方数值） | 规则错误 | 无（没有极巨化目标） |
 | 12 | 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条） | 已撤销 | — |
 | 15 | Smart AI 不按回合数判断对方的锁定何时结束 | AI | — |
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
-| 62 | 冰属性会被冻结，电属性会被麻痹 | 规则错误 | 冰系 / 电系 |
-| 63 | 冰冻时用能解冻的招式只提示不解冻 | 规则错误 | 18 套带这些招式 |
-| 64 | 精神场地挡下了负先制的招式 | 规则错误 | 无 |
 | 67 | AI 对"对方刚上场"的判断和引擎不一致 | AI | — |
 | 68 | Smart AI 的估值函数会消耗克隆体上的道具 | AI | — |
 | 69 | 模拟里的引擎异常被吞掉，而且对局里不上报 | AI | — |
@@ -42,8 +38,6 @@
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
-| 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
-| 109 | 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
@@ -91,9 +85,6 @@
 | 171 | `tools/ui_dump.py` 的 `cmd_run` 导入了 `tempfile` 而没有用到（ruff 报 F401） | 工程 | — |
 | 172 | 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，这一轮其余用例的汇总也没了（已知的诱因 #99 修了） | 工程 | — |
 | 173 | 价值头和策略一起训到底：留出对局上的误差在第 1 个 epoch 最低、之后个个 epoch 都更高，留下的那个价值头不比恒猜 0 好 | AI | — |
-| 176 | 重力（Gravity）之下地面系招式打不到任何宝可梦 | 规则错误 | 7 套（带 Gravity 的） |
-| 177 | 电气地形也让不接地的宝可梦不会睡着 | 规则错误 | 18 套（带 Electric Surge 的） |
-| 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 193 | 验收文档两处过时：已修的第 2 条还写成已知的崩溃，“四个对局驱动”还在 | 文档 | — |
 | 198 | 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个 | 接口 | 无（3000 只都是四个招式） |
 | 201 | `ai/arena.py` 一侧的玩家建不出来时汇总自己崩了（`KeyError: 'crashed_pid'`），本该列出的 `setup-error` 看不到 | 工程 | — |
@@ -105,13 +96,6 @@
 
 ## 二、规则错误
 
-### 3. 极巨化形态的图鉴体重是 0（除零已挡住，体重待 R7 补官方数值）
-
-- 症状：`data/pokedex.py` 里 `*-Gmax` 形态的体重是 0。阶段 5 规则修复 R0（2026-12-13，PR #127）之后，Heavy Slam / Heat Crash 对体重为 0 的目标不再抛 `ZeroDivisionError`，改按“与攻击方同重”的最低档威力 40 结算（声明差异）；但图鉴体重本身仍为 0，威力档位不对。
-- 位置：`data/pokedex.py` 的 `*-Gmax` 形态行；除零护栏在 `engine/rules/moves_query.py` 的 `weight_ratio_power`。官方体重待 R7 从数据补齐。
-- 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析；从图鉴里随机抽形态的工具和测试会落入威力 40 档。
-- 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam，回合正常打完、威力按 40 结算（`tests/test_rules_fixes_r0.py` 的 `ZeroTargetWeightDoesNotDivideByZero`）。
-
 ### 12. 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条）
 
 - 原记录：我方换人、对方用 Protect（哪怕是第一次用），提示 "But it failed!"。当时认为与规则不符。
@@ -120,183 +104,9 @@
 
 #### 状态与回合流程
 
-### 177. 电气地形也让不接地的宝可梦不会睡着
-
-- 症状：场上是电气地形时，不接地的宝可梦（飞行属性、飘浮）也不会睡着：对它用催眠的招式，战报说 “was protected by Electric Terrain!”。薄雾地形那一条是对的（不接地的照常睡着）。
-- 位置：`engine/mon.py:223–224`，`if not imm_ground(pkm, env) and env.terrain == 'mistyterrain' or env.terrain == 'electricterrain' and status == 'slp'`：接地判定只管薄雾地形那半句，电气地形那半句对谁都成立。
-- 规则：电气地形之下只有接地的宝可梦不会睡着。对照过 Pokémon Showdown 的实现（`target.isGrounded()`）。
-- 影响：500 套预置队伍里带 Electric Surge 的 18 套（Tapu Koko，一上场就是电气地形）；对面带着催眠招式（Spore 17 套、Hypnosis 1 套）、又对不接地的宝可梦用的时候见得到。
-- 连带：第 176 条修好以后，这一句电气地形那半句在重力之下也会跟着错，要一起改。
-- 建议：两半句分开写，各自带接地判定。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Electric Terrain', 'Misty Terrain', 'Sleep Powder', 'Splash']))
-  seen = []
-  for terrain in ('Electric Terrain', 'Misty Terrain'):    # Bronzong hovers: it is not grounded
-      g = _battle(_mon('Bronzong', None, 'Levitate', ['Splash', 'Tackle', 'Bubble', 'Growl']), foe)
-      me = _pivot(g, 0)
-      with _Pinned(): _turn(g, 'Splash', terrain)
-      with _Pinned(): lines = _turn(g, 'Splash', 'Sleep Powder')
-      seen.append((terrain, me.status, [line for line in lines if 'Terrain' in line]))
-  print(seen)
-  ```
-
-  ```
-  [('Electric Terrain', None, ["Satoshi 's Bronzong was protected by Electric Terrain!"]), ('Misty Terrain', 'slp', [])]
-  ```
-
-  前一个是电气地形：Bronzong 被保护了（错）；后一个是薄雾地形：它睡着了（对）。
-- 级别：P3（规则错误，只在电气地形下对不接地的宝可梦用催眠招式时见到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 #### 伤害与数值
 
-### 176. 重力（Gravity）之下地面系招式打不到任何宝可梦
-
-- 症状：场上重力在，Earthquake 打一只既不是飞行属性、也没有飘浮的宝可梦也是 “It didn't effect”；同一回合末青草场地也不回血。同一个判定的别的用处都跟着反了（这几处是读代码）：重力之下入场不踩钉子、不被 Arena Trap 困住，薄雾地形不防异常，场地对接地宝可梦的加成都不算。
-- 位置：`lib/functions.py:90–94` 的 `imm_ground`（名字是“对地面免疫”）最后一个条件是 `or env.pseudo_weather['gravity']`（一个整数计数，重力在的时候不为 0）：重力之下对谁都答“免疫”。读它的地方：`engine/queries.py:665–667`（地面系招式打得到谁）、`engine/queries.py:677`（飞行属性的相性）、`engine/queries.py:543–552`（场地的加成）、`engine/mon.py:223`（薄雾地形）、`engine/mon.py:657`（青草场地）、`engine/mon.py:927`（入场的钉子）、`engine/legality.py:97`（Arena Trap）。
-- 规则：重力之下所有宝可梦都算接地：地面系招式打得到飞行属性和飘浮的宝可梦，入场也踩钉子，青草场地给所有宝可梦回血。对照过 Pokémon Showdown 的实现（`isGrounded`）。
-- 影响：500 套预置队伍里带 Gravity 的 7 套，以及和它们对打的飞行属性、飘浮的宝可梦。
-- 连带：没有。
-- 建议：把“接不接地”和“地面对它有没有效”分开写，重力算进接地。改了行为，语料会变，单独一个 PR。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  moves = ['Splash', 'Tackle', 'Bubble', 'Growl']
-  seen = []
-  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Gravity', 'Earthquake', 'Splash', 'Tackle']))
-  g = _battle(_mon('Starmie', None, 'Natural Cure', moves), foe)
-  with _Pinned(): _turn(g, 'Splash', 'Gravity')
-  with _Pinned(): lines = _turn(g, 'Splash', 'Earthquake')    # Starmie is neither Flying nor Levitating
-  seen.append([line for line in lines if "didn't" in line])
-  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Grassy Terrain', 'Gravity', 'Splash', 'Tackle']))
-  g = _battle(_mon('Starmie', None, 'Natural Cure', moves), foe)
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Splash', 'Grassy Terrain')
-  me.HP -= 100
-  with _Pinned(): _turn(g, 'Splash', 'Gravity')   # at the end of this round Grassy Terrain heals
-  seen.append(me.HP - (me.maxHP - 100))
-  print(seen)
-  ```
-
-  ```
-  [["It didn't effect Satoshi 's Starmie ..."], 0]
-  ```
-
-  前一个是 Earthquake 的战报：对 Starmie “没效果”；后一个是重力那一回合末青草场地回了多少（没有重力时同一局回 `20` 点）。
-- 级别：P3（规则错误，预置队伍里 7 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 189. 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一
-
-- 症状：同一方同时有 Reflect（或者 Light Screen）和 Aurora Veil 时，伤害不是减半，是减到四分之一。
-- 位置：`engine/queries.py:585–590`：三种墙各是各的 `if`，各乘一次 0.5。
-- 规则：Reflect、Light Screen、Aurora Veil 不叠加：物理招式看 Reflect，没有 Reflect 才轮到 Aurora Veil；特殊招式看 Light Screen。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里没有带 Aurora Veil 的，也没有能下冰雹的（招式 Hail、特性 Snow Warning 都没有），所以预置队伍里见不到；自己组队会见。
-- 连带：没有。
-- 建议：三行改成只取其一。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  seen = []
-  for walls in ((), ('Reflect',), ('Hail', 'Aurora Veil'), ('Hail', 'Aurora Veil', 'Reflect')):
-      g = _battle(_mon('Starmie', None, 'Natural Cure', ['Tackle', 'Splash', 'Bubble', 'Growl']),
-                  _team(_block('Magikarp', 'Leftovers', 'Swift Swim', list(walls) + ['Splash'] * (4 - len(walls)))))
-      for wall in walls:
-          with _Pinned(): _turn(g, 'Splash', wall)
-      with _Pinned(): lines = _turn(g, 'Tackle', 'Splash')      # a Physical move
-      seen.append(('+'.join(walls) or 'none', [line for line in lines if 'lost' in line and 'Magikarp' in line][:1]))
-  print(seen)
-  ```
-
-  ```
-  [('none', ["(BJK 's Magikarp lost 18.4% of it's health!)"]), ('Reflect', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('Hail+Aurora Veil', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('Hail+Aurora Veil+Reflect', ["(BJK 's Magikarp lost 4.5% of it's health!)"])]
-  ```
-
-  四组依次是没有墙、只有 Reflect、只有 Aurora Veil、两层都有时 Tackle 打掉的最大 HP 的百分比：一层墙减半，两层减到四分之一。
-- 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 #### 特性与道具
-
-### 62. 冰属性会被冻结，电属性会被麻痹
-
-- 症状：冰属性的宝可梦能被冻结，电属性的能被麻痹。
-- 位置：`engine/mon.py` 的 `add_status` 只看了特性，以及火 / 毒 / 钢的属性免疫。
-- 规则：冰属性不会被冻结；第六世代起电属性不会被麻痹。
-- 影响：预置队伍里的冰系、电系。
-- 验证：Freeze-Dry 的 10% 冰冻抽中 Glalie，日志是 "was frozen"；Nuzzle 打 Electrode，结果是麻痹。
-
-### 63. 冰冻时用能解冻的招式只提示不解冻
-
-- 症状：冰冻的宝可梦用 Scald，日志先说 "is out of frozen"，接着又是 "is frozen solid"，行动失败，状态还是冰冻。用名单外的火属性招式（比如 Flamethrower）时不能行动，这一半是对的。
-- 位置：`main/utils.py` 的 `resolve_move`，冰冻判定只打印了 `'-frz'`，没有把 `status` 清掉，然后继续走 20% 自然解冻的判定。
-- 规则：冰冻的宝可梦可以使用火焰轮、神圣之火、闪焰冲锋、十字火焰、热水、蒸汽爆炸、燃尽，使用前先解冻。其余招式不能使用。
-- 影响：预置队伍 18 套带这些招式（Scald 16 套），但只有使用者被冰冻时才会遇到。
-- 验证：把 Mew 设成冰冻，分别用 Scald 和 Flamethrower。
-
-### 64. 精神场地挡下了负先制的招式
-
-- 症状：精神场地上，Circle Throw 这种负先制的招式也会被"精神场地保护"而失败。
-- 位置：`main/utils.py` 的 `resolve_move`，`if move['priority'] and ...`，负数也是真值。应该判断先制度大于 0，并且只保护地面上的宝可梦。
-- 规则：精神场地上，先制度大于 0 的招式不能以地面上的宝可梦为目标。
-- 影响：预置队伍里没有。
-- 验证：Tapu Lele（Psychic Surge）在场，Clefable 用 Circle Throw（先制 −6），提示被保护。
-
-### 103. Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机
-
-- 症状：这几招打中、对方场上的宝可梦被换下之后，引擎去问挨招的一方下一只上谁，和 U-turn 之后问使用者一样。规则上这几招换上来的是随机的，轮不到被换下的一方选；自己走的招式（U-turn、Volt Switch、Baton Pass）才由使用者挑。
-- 位置：`main/utils.py` 的 `effect_move` 里 `'Dragon Tail', 'Circle Throw'` 和 `'Roar', 'Whirlwind'` 两个分支。阶段 2a 之前都是 `game.call_switch(target.player)`，几个对局驱动里的同名方法照着做；现在是 `return Switch(target.player.pid)`，对局流程（`engine/turn.py`）拿到它之后去问挨招的一方：`BattleEnv` 当场调它的回调；线程版（`Game.mainloop`）把请求变成给自己玩家的信号（`Game._switch_in_turn`，阶段 2b）；策略 AI 的模拟层（`SimGame`）经 `Utils.step_turn` 调它的 `call_switch`。问的还是挨招的一方，这一点没有变。招式数据里有 `forceSwitch` 这个字段，这四招都是 True，引擎没有读它。
-- 规则：Roar、Whirlwind、Dragon Tail、Circle Throw：对方随机换上一只（对方有 Suction Cups 这类效果拦着，或者没有别的能上场的宝可梦时无效）。
-- 影响：被换下的一方等于自己挑一只上来，比规则里强。人机、联机、竞技场和训练里都会遇到。预置队伍里带这四招之一的共 118 套（2026-12-01 的 500 套：OU 12、Ubers 89、UU 17；原有的 51 套里是 008、012 两套）。分招计：Roar 51 套，Whirlwind 37 套，Dragon Tail 42 套（都是 Ubers），三者有重叠；Circle Throw 没有。策略 AI 在副本里回放这几招时，也是按"对方来挑"算的。
-- 连带：[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 4.1、7 节把“随机强制换人”列为独立规则修复：内核提取先保留旧选择语义，结构验收通过后另开 PR 修复并建立新基线。Eject Button、Red Card 换上来的该由谁挑，动手时一并对照规则。
-- 建议：引擎在这两个分支里自己从对方存活的替补里抽一只（用引擎的随机数，录下来的对局才照样能复现），不再调 `game.call_switch`；补一条场景测试。修的时候四个驱动都要跟着看，策略 AI 的模型要校准，按 L3 验收。
-- 验证：2026-12-01，`master` `9bd1b52`。在仓库根目录粘贴运行下面几行（需要 numpy；8 号对 157 号队伍，种子 1）。`in_turn` 是引擎在回合中途要一方选出场的宝可梦时调用的。
-
-  ```python
-  import contextlib, io, random, numpy as np
-  out = []
-  with contextlib.redirect_stdout(io.StringIO()):        # 建宝可梦时引擎会打印
-      from ai.neural.env import BattleEnv, EnvPlayer
-      env = BattleEnv([EnvPlayer(), EnvPlayer()], strict=True).reset((8, 157), seed=1)
-      pick, asked = random.Random(1), []
-      def in_turn(env, pid):
-          asked.append((env.round, pid))
-          return int(np.flatnonzero(env.action_mask(pid))[0])
-      while not env.done:
-          before = len(asked)
-          acts = {pid: pick.choice([int(a) for a in np.flatnonzero(env.action_mask(pid))]) for pid in env.to_act}
-          env.step(acts, in_turn=in_turn)
-          for actor, event, target, val, kind in env.events:
-              if event == 'use' and val in ('Roar', 'Whirlwind', 'Dragon Tail', 'Circle Throw') and len(asked) > before:
-                  out.append((asked[before][0], val, actor.player.pid, asked[before][1]))
-  for turn, move, user, side in out:
-      print('round %d: %s used by side %d, side %d was asked for the replacement' % (turn, move, user, side))
-  ```
-
-  打印四行，每一行被要了选择的都是挨招的那一方：
-
-  ```text
-  round 10: Dragon Tail used by side 1, side 0 was asked for the replacement
-  round 12: Roar used by side 0, side 1 was asked for the replacement
-  round 13: Roar used by side 0, side 1 was asked for the replacement
-  round 19: Roar used by side 0, side 1 was asked for the replacement
-  ```
-
-### 109. 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方
-
-- 症状：能不能主动换人（`can_switch`）是回合末由 `finish_turn` 判定的；首发进场时 `switch()` 把它直接置成 `True`，第一回合还没有判过。对方首发带 Arena Trap（按引擎自己的判定，见第 110 条）时，我方首发第一回合照样可以换人，第二回合起才困住。
-- 位置：`engine/turn.py` 的 `TurnFlow._replacements`（回合末、补位之后才调 `Utils.finish_turn`）；`engine/mon.py` 的 `switch`（进场的宝可梦 `can_switch = True`）；`engine/mon.py` 的 `finish_turn` 问 `engine/legality.py` 的 `switch_limit`。
-- 规则：Arena Trap、Shadow Tag、Magnet Pull 从入场那一刻起就有效。
-- 影响：带 Arena Trap 的对局的第一回合。预置队伍里带 Arena Trap 的 2 套（按 500 套数）。Shadow Tag 和 Magnet Pull 在引擎里本来就不困人（第 51 条），这一条眼下只对 Arena Trap 有可见的影响。
-- 建议：进场时也问一次能不能换人（`switch()` 里问 `switch_limit`）；或者座位被问到出招时现问，不靠回合末留下的值（那是行为变更，要单独比决策和记录）。
-- 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `9bd1b52` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
-- 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
-- 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
 
 ## 三、AI
 
