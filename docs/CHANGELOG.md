@@ -8,6 +8,14 @@
 
 ## 2026-12-14
 
+### #145 — docs: `tests` is now a required check on master (ACCEPTANCE §4)
+
+- **内容（纯文档 L0 改动；分支保护本身于本 PR 开启前经 REST API 落地并回读验证）：**
+  - [`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节新增"全量回归由 CI 把关"一段：每个代码 PR 与 `master` 推送按 8 个分组在 CI 跑全部单元测试（纯文档 PR 跑文档检查），汇总到固定检查 `tests`，它已设为 `master` 分支保护必过项；下表 L2、L3 的"全部测试"由 CI 承担，本机不重复全量，等价性证据、冒烟与变异检查仍按级别在本机做。
+  - `CLAUDE.md`：CI 工作流说明由"当前以观察模式运行"改为"在每个 PR 与 `master` 推送上运行，固定检查 `tests` 是 `master` 的分支保护必过项"。
+  - [`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md)：状态头与第 3 节更新为"必过检查已开启"（`strict=false`、不要求最新基线、管理员未单独设限），第 4 项前置条件标记完成，后续工作仅余第 3 步夹具解耦/选测器与夜间定时任务。
+- **怎样确认：** `GET /repos/.../branches/master/protection` 回读显示 `required_status_checks.checks == [{context: 'tests', app_id: 15368}]`、`strict=false`、`enforce_admins=false`、`allow_force_pushes=false`；本 PR 自身作为纯文档 PR 在必过检查生效后跑 `plan → docs → tests` 全绿（门禁的实地演示）；`python tools/test_groups.py --check` 与 `python tools/check_docs.py --base origin/master --head HEAD` 通过。
+
 ### #144 — Stage 5, rule fixes R6-b: implement 6 status-move, volatile, and field-condition issues (pending issues 42, 43, 85, 138, 191, 199)
 
 **架构重构阶段 5 规则修复 R6-b（6 条状态招式、易变状态与场地条件修复）：** 关闭待修清单原 #42（Tailwind / Safeguard / Mat Block / Mist / 鬼系 Curse / Ingrain / Aqua Ring / Perish Song 八项场地与易变效果）、#43（22 个未处理变化招式：After You / Quash / Instruct / Power Split / Guard Split / Psycho Shift / Entrainment / Bestow / Switcheroo / Venom Drench / Refresh / Acupressure / Camouflage / Copycat / Me First / Mimic / Mirror Move / Nature Power / Assist / Recycle / Reflect Type / Spite）、#85（Heal Block 阻断回复招式与治疗）、#138（9 个无效果易变招式：Laser Focus / Bide / Charge / Electrify / Helping Hand / Powder / Rage Powder / Snatch / Spotlight）、#191（Crafty Shield 挡不住变化招式）与 #199（Fairy Lock / Ion Deluge & Plasma Fists / Lucky Chant / Wide Guard），全部 6 条移出待修清单（并同步清理 R6-a 总览表残留的 18 行）。规则层新增 **54** 个登记处理函数（`582 → 636`）、1 个新钩子点 `before_heal`（激活钩子点 `166 → 175`），场地状态未读清单归零（`field.UNREAD == ()`），规则语料扩至 **607 局**（607/607 一致）。全部修复均带有先失败回归测试（22/22 失败，修后 22/22 通过）、逐项撤回变异检查（51/51 全见）、单提交完整 L3 门禁（`2,130/2,130 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（8,974 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。

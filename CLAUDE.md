@@ -42,7 +42,7 @@ python tools/convert_replay.py <旧的.pkl>   # 把旧格式（pickle）的回�
 
 两个启动脚本都在根目录：`run.py` 是客户端，`serve.py` 是服务端（不带 `--online` 时联机不开）。
 
-测试按依赖和领域分成 8 组，唯一定义在 `tools/test_groups.py`（`python tools/test_groups.py --check` 以 `unittest` 发现规则校对，新增 `tests/test*.py` 须同步归组；CI 工作流 `.github/workflows/tests.yml` 当前以观察模式运行，详情见 [`docs/plans/TESTS_OVERHAUL.md`](docs/plans/TESTS_OVERHAUL.md)）。以下括号内耗时为 2026-12-13 至 12-14 在 GitHub Actions `ubuntu-24.04` 真实 runner（15 次运行统计、8 次首次全绿轮总墙钟中位 300 秒 / 范围 286–384 秒，详见 [`docs/plans/TESTS_OVERHAUL.md`](docs/plans/TESTS_OVERHAUL.md) 第 2.4 节）实测的测试步骤 / 作业总用时中位数（哪些必须跑仍以现行 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 为准）：
+测试按依赖和领域分成 8 组，唯一定义在 `tools/test_groups.py`（`python tools/test_groups.py --check` 以 `unittest` 发现规则校对，新增 `tests/test*.py` 须同步归组；CI 工作流 `.github/workflows/tests.yml` 在每个 PR 与 `master` 推送上运行，固定检查 `tests` 是 `master` 的分支保护必过项，详情见 [`docs/plans/TESTS_OVERHAUL.md`](docs/plans/TESTS_OVERHAUL.md)）。以下括号内耗时为 2026-12-13 至 12-14 在 GitHub Actions `ubuntu-24.04` 真实 runner（15 次运行统计、8 次首次全绿轮总墙钟中位 300 秒 / 范围 286–384 秒，详见 [`docs/plans/TESTS_OVERHAUL.md`](docs/plans/TESTS_OVERHAUL.md) 第 2.4 节）实测的测试步骤 / 作业总用时中位数（哪些必须跑仍以现行 [`docs/agent_docs/ACCEPTANCE.md`](docs/agent_docs/ACCEPTANCE.md) 为准）：
 
 - `ai`（4 模块 / 147 条，测试中位 170 秒 / 作业中位 181 秒，仅标准库）：`test_smart_ai`、`test_genius_ai`、`test_genius_styles`、`test_arena`。
 - `engine`（20 模块 / 400 条，测试中位 98 秒 / 作业中位 115 秒，需 `numpy`）：`tests/test_engine_*.py`、`test_battle_steps`、`test_information_boundary`（最慢 `test_engine_turn`）。
