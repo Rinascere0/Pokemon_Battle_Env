@@ -2325,7 +2325,7 @@ class TheSessionGame(unittest.TestCase):
     actions the session's game logs what the training environment logs when it drives the flow itself.
 
     Until batch 4e of the refactor (2026-12-09) this was the threaded game's (``Game.mainloop``): what it played is
-    kept in ``tests/equivalence_threaded_game.json.gz``, and ``tests/test_session.py`` holds the session to it.
+    kept in ``tests/equivalence_threaded_game.json.gz`` (still the counterpart of ``tools/wire.py``'s ``short``).
     """
 
     @quiet

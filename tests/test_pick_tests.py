@@ -68,7 +68,7 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
         self.assertEqual(reached(['tests/presenter_whatever.json.gz']), ['tests.test_ui_presenter'])
 
     def test_a_data_file_named_by_a_test_reaches_the_tests_that_name_it(self):
-        self.assertIn('tests.test_session', reached(['tests/equivalence_threaded_game.json.gz']))
+        self.assertIn('tests.test_rules_corpus', reached(['tests/equivalence_rules.json.gz']))
         self.assertEqual(reached(['tests/nope.bin']), sorted(pick_tests.test_modules()))
 
     def test_a_module_reaches_the_tests_whose_imports_hold_it(self):

@@ -8,6 +8,17 @@
 
 ## 2026-12-14
 
+### #153 — tests: the old AI's frozen scoring goes; the equivalence scenarios re-chosen on today's scoring
+
+**测试整治计划第 4 步收口（用户"继续"拍板；L2，引擎行为零改动；声明差异：场景语料按今日评分重录，约一成决策点换边——PR #58 曾就此预先声明）。** `tests/old_ai_scoring.py`（971 行冻结评分公式）不只是测试夹具：它是 `tests/equivalence_scenarios.json` 的座位实现（`equivalence_seats.py` 的 `AlphaAsItWas`/`BetaAsItWas`，"让每局还是被选中的那一局"）与 `test_old_ai.py` 重放旧局面的公式来源。删除它意味着场景语料按今天的评分重录，本轮照此办理：
+
+- **删除：** `tests/old_ai_scoring.py`（971 行）、`tests/test_old_ai_queries.py`（6 条，stage 3 的声明差异账本——账本使命随冻结件结束，#58 时的声明差异记录在更新日志）；`test_old_ai.py` 待修 #83 回归测试去掉"按录制评分重放"的旧腿（今日评分的"打到终局不中止"回归保留）；`equivalence_seats.py` 删 `AlphaAsItWas`/`BetaAsItWas` 与旧评分模块副本，`NamesTheFaintedOne` 改继承 `AlphaPlayer`，新增 `BetaCrashOnInTurn`（旧公式在回合内换人问询处的除零今天不再有玩家会犯，`beta_crash` 场景以垫片座位保留"玩家崩溃"路径的演示）。
+- **场景重录（同名字、同 `shows`、别的种子）：** 受影响 10 个场景在同 preset（个别同 seed）下按今日评分重新选局——`features()`（与 `test_equivalence.py` 同一读取）逐场景核对 `shows` ⊆ 实测、outcome 一致，14/14 全过；`timeout` 在原 presets 原 seed 下今日 Alpha 同样打满 300 回合上限。`tests/equivalence_ui_samples.json` 是按场景名引局的静态规格，无需重录。
+- **会话的线程版化石对照退场（4 条）：** `test_session.py` 的"与线程版逐消息对比"（场景 11 条、九个样本、两轮之间认输、连续对局计数）钉在 4e 冻结记录上，场景一换即不可再生（线程版实现已删）。其中**活行为保留**：`BattleEnv` 逐点对比（session == 引擎当前行为，不依赖冻结）原样保留；"两轮之间认输"与"连续对局计数"重写为对会话自身行为的结构断言；`tools/wire.py` 的 `wire_short` 因 `voluntary_switch` 场景未动而**保留**对照（`tests/equivalence_threaded_game.json.gz` 文件不删）。此弱化在 PR 里明示。
+- **`test_beats.py`：** 整局测试换 `AlphaPlayer`（断言是结构性守卫：节拍与日志逐行一致，路径随评分移动不伤守卫）。
+- **文档：** CLAUDE.md（旧 AI 评分句、lib 组 7 模块 / 158 条、总数 108 / 2,145）、`EQUIVALENCE_TOOL.md`（场景选局史一段改写）、`ACCEPTANCE.md`（线程记录的对照范围收窄）、plan §1 第 4 项标完成。PENDING #102 不涉（其清单为引擎/库文件）。
+- **怎样确认：** 场景 14/14 `features`+outcome 全过（本机脚本，与 CI 同一断言）；`test_session` 39/39 OK（assets 检出后）、`test_equivalence`/`test_wire`/`test_old_ai`/`test_beats` 定向全过；`py_compile`、`test_groups --check`（107/8）、loader 全量 107 模块 / 2,142 用例；`check_docs` 提交后运行。全量回归由必过检查 `tests` 承担。
+
 ### #152 — tests: remove the stage-3 old-vs-new oracle family (`TheWayItWasAndTheWayItIs` + `_was_*`)
 
 **测试整治计划第 4 步（用户拍板；只动 `tests/` 与文档，引擎行为零改动）。** 阶段 3 重构留下的"新旧对照" oracle：把规则改写前的旧实现逐字冻结在测试里，在一份对局的两份副本上一边问旧实现、一边问新查询，逐问对比答案与引擎状态。阶段 5 已收官（5a–5h + R0–R7），规则语料 607 局逐行比对与各直测已承担守卫，冻结旧码的对照使命结束（CLAUDE.md 原"是否删除待用户决定"由用户拍板删除）。

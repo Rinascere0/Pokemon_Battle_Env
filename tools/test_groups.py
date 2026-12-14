@@ -124,7 +124,6 @@ GROUPS = {
         'modules': (
             'tests.test_net_protocol',
             'tests.test_old_ai',
-            'tests.test_old_ai_queries',
             'tests.test_play',
             'tests.test_read_team',
             'tests.test_smart_ai_told',

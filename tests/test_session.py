@@ -9,30 +9,27 @@ that animate the battle take them, the animations of the assets.
 
 What is checked here:
 
-* what the threaded game played is the counterpart (its record, ``tests/equivalence_threaded_game.json.gz``: batch 4e
-  of the refactor deleted the game itself; ``tools/equivalence.play_sessioned`` plays a game by the session): the
-  fixed scenarios and the nine samples of what the clients are sent, plain and animated, give the same messages seat
-  by seat, the same points and the same end when the answers arrive in the order the record has; answers in the order
-  of the request give the game ``BattleEnv`` plays;
+* what the session plays is the game ``BattleEnv`` plays: the fixed scenarios recorded through the tool, replayed by
+  the session with the answers in the order the record has, give the same points, the same messages seat by seat and
+  the same end;
 * the order of the answers is the engine's: they reach ``Battle.step`` as they arrive, and with equal speed that
   decides who moves first (the reproduction of PENDING_ISSUES 157);
 * an answer counts for the request it names: a late one, a second one, one given before the ask are neither taken nor
   kept; both seats are told before the session waits; what one seat answered is in nothing the other is told;
-* a surrender at every kind of request, and between two rounds as the threaded game had it;
+* a surrender at every kind of request, and between two rounds;
 * a game a server has (``between_events``, batch 4d): looked at between two events of a step too -- a give-up lands
   between two lines with the End right after it, and what is handed in while its line is told is not seen to a second
   time; without it nothing is looked at until the step returns;
 * ``cancel()``: whoever waits is woken, a decision a computer is making is finished first, the end is wound up once;
 * an exception of the engine: a crash, its traceback on stderr, the subscribers told once;
 * an answer a seat cannot hand in: the game is aborted and not counted -- a person's and a computer's;
-* games in a row are counted as the threaded game counted them;
+* games in a row are counted on one session: the server is told after every game, the seats the End once;
 * a computer's seat is asked as its thread asked it; two computers decide in the order the request names them;
 * the battles on this machine are played by the session since batch 4c (``session.match.play``): started as the window
   and the page start one, what the person is told is what the tool's records say a client is sent; closing it
   (``Game.shutdown_and_join``) cancels it -- before the teams, at an ask, while a computer decides -- and the person
   is told it is over once; a game ended from outside in the step that decided it is not counted;
-* the differences batch 4c declares (the threaded game as it was is described, no longer run beside them: batch 4e
-  deleted it): the person is told when the engine raises where the thread of the battle died and told nothing; a
+* the differences batch 4c declares: the person is told when the engine raises where the thread of the battle died and told nothing; a
   second answer to one ask counts for nothing where the threaded game kept the last; a surrender while a switch
   inside the turn is waited for ends the battle at once where the threaded game went on (the order of two
   computers' answers is above, ``ComputerSeats``);
@@ -246,24 +243,23 @@ class OnAShell(unittest.TestCase):
         self.assertEqual((self.game.end, self.game.status), (True, END))
 
 
-# ---------------------------------------------------------------- the threaded game is the counterpart
+# ------------------------------------------------------------- the game is what BattleEnv plays
 _PLAYS = []
 
 
 def plays():
-    """``{scenario: (job, record, threaded, mine)}``: the decided scenarios, each recorded through ``BattleEnv``, played
-    by the session with the answers in the order the record has; ``threaded`` is what the threaded game played each of
-    them to -- its record (``E.threaded_record``), made before batch 4e of the refactor deleted it -- once for the
-    whole run."""
+    """``{scenario: (job, record, mine)}``: the decided scenarios, each recorded through ``BattleEnv``, played by the
+    session with the answers in the order the record has -- once for the whole run.  (The threaded game was the
+    counterpart here until the frozen references went with ``old_ai_scoring``; its record remains only for
+    ``tests/test_wire.py``, whose game does not move.)"""
     if not _PLAYS:
-        recorded = E.threaded_record()['scenarios']
         out = {}
         for name in DECIDED_SCENARIOS:
             spec = SCENARIOS[name]
             job = E.job_of(spec['seats'], tuple(spec['presets']), spec['seed'], spec.get('samples'))
             played = G.quiet(E.play_env, job, spec.get('mode', 'engine'))
             record = {'points': played['points'], 'trace': played['trace'], 'final': played['final']}
-            out[name] = (job, record, recorded[name], G.quiet(G.play_sessioned, [(record, job)]))
+            out[name] = (job, record, G.quiet(G.play_sessioned, [(record, job)]))
         _PLAYS.append(out)
     return _PLAYS[0]
 
@@ -272,158 +268,26 @@ _SAMPLES = []
 
 
 def samples():
-    """``(spec, jobs, threaded)``: the nine samples and what the threaded game played each of them to (its record,
-    ``E.threaded_record``), once for the run."""
+    """``(spec, jobs)``: the nine samples of what the clients are sent, once for the run."""
     if not _SAMPLES:
         spec, jobs = E._ui_spec(os.path.join(HERE, 'equivalence_ui_samples.json'),
                                 os.path.join(HERE, 'equivalence_scenarios.json'))
-        _SAMPLES.append((spec, jobs, E.threaded_record()['samples']))
+        _SAMPLES.append((spec, jobs))
     return _SAMPLES[0]
 
 
-class TheThreadedGameIsTheCounterpart(unittest.TestCase):
-    """The threaded game (``Game.mainloop``) is what the session is held to.  Batch 4e of the refactor deleted it: what
-    it played is kept in ``tests/equivalence_threaded_game.json.gz`` (``E.threaded_record``), and the session is held
-    to that."""
-
-    def test_the_fixed_scenarios_are_the_threaded_game_message_for_message(self):
-        """The scenarios ``tests/test_engine_turn.py`` holds the session's game to the kernel with, each played by the
-        session with its answers arriving as the record has them: every message of every seat, what each seat did, how
-        the server is told it ended -- the same as the threaded game's; the points the same too."""
-        compared = 0
-        for name, (job, record, threaded, mine) in plays().items():
-            self.assertEqual(mine['messages'], threaded['messages'], name)
-            self.assertEqual(mine['streams'], threaded['streams'], name)
-            self.assertEqual(mine['ended'], threaded['ended'], name)
-            self.assertIsNone(E.compare_game(threaded, mine), name)
-            outcome = mine['outcomes'][-1]
-            self.assertEqual((outcome.kind, outcome.winner, outcome.loser, outcome.rounds),
-                             (DECIDED, record['final']['winner'], 1 - record['final']['winner'],
-                              record['final']['rounds']), name)
-            compared += len(mine['messages'])
-        self.assertGreater(compared, 4000)
+class TheGameIsWhatBattleEnvPlays(unittest.TestCase):
+    """What the session plays is the game ``BattleEnv`` plays, and what the engine decides is what a record of the
+    tool says: every decision point, what the seat saw, what it was allowed, what happened, what it did."""
 
     def test_answers_in_the_order_of_the_request_are_the_game_battleenv_plays(self):
         """The records are ``BattleEnv``'s, whose answers come in the order of the request: the session's game is that
         one -- at every decision point what the seat saw, what it was allowed, what happened, what it did -- and it
         ends the same."""
-        for name, (job, record, _, mine) in plays().items():
+        for name, (job, record, mine) in plays().items():
             self.assertIsNone(E.compare_game(record, mine), name)
             self.assertEqual((mine['final']['outcome'], mine['final']['winner'], mine['final']['rounds']),
                              ('decided', record['final']['winner'], record['final']['rounds']), name)
-
-    def test_the_nine_samples_are_the_threaded_game_message_for_message(self):
-        """What the clients are sent, sample by sample (``tests/equivalence_ui_samples.json``: the opening, moves, Mega
-        and Z, a switch inside the turn, both sides replacing, giving up, a rematch, a client that comes back): the
-        stream of each seat and the games are the threaded game's, and the games the session played in full are the
-        record's, point by point."""
-        spec, jobs, threaded = samples()
-        self.assertEqual(len(spec), 9)
-        for sample in spec:
-            where = sample['name']
-            mine = G.quiet(G.play_sample, sample, jobs)
-            self.assertEqual(mine['streams'], threaded[where]['streams'], where)
-            self.assertEqual(mine['games'], threaded[where]['games'], where)
-            self.assertEqual(len(mine['live']), len(threaded[where]['games']), where)
-            for want, got in zip(threaded[where]['games'], mine['live']):
-                self.assertIsNone(E.compare_game(want, got), where)
-
-    def _beat_as_v1(self, beat, where):
-        """Validate PR #125's declared v2 beat-cue patches and project a beat back to the frozen v1 wire shape
-        recorded in ``tests/equivalence_threaded_game.json.gz`` before PR #125.
-
-        Returns ``(v1_beat, non_null_cue_patches)``.
-        """
-        from ui import fx_plan
-        version = beat.get('v')
-        if version == 1:
-            self.assertEqual(sorted(beat), ['kind', 'parts', 'v'], where)
-            return beat, 0
-        self.assertEqual(version, 2, where)
-        self.assertEqual(sorted(beat), ['cues', 'kind', 'parts', 'v'], where)
-        cues = beat['cues']
-        self.assertIsInstance(cues, list, where)
-        self.assertEqual(len(cues), len(fx_plan.plan(beat, None, 1)['cues']), where)
-        non_null = 0
-        for patch in cues:
-            if patch is None:
-                continue
-            self.assertIsInstance(patch, list, where)
-            self.assertTrue(patch, where)
-            for change in patch:
-                self.assertIsInstance(change, list, where)
-                self.assertIn(len(change), (2, 3), where)
-                self.assertIsInstance(change[0], list, where)
-                self.assertTrue(change[0], where)
-            non_null += 1
-        projected = dict(beat, v=1)
-        del projected['cues']
-        return projected, non_null
-
-    def _msg_as_v1(self, msg, where):
-        """Return ``(msg_with_v1_beat, non_null_cue_patches)`` without mutating ``msg``."""
-        if not isinstance(msg, dict) or 'beat' not in msg:
-            return msg, 0
-        projected, non_null = self._beat_as_v1(msg['beat'], where)
-        return dict(msg, beat=projected), non_null
-
-    @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
-    def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
-        """The same with seats that animate the battle (a beat a message), a scenario too -- and the same again.
-
-        The frozen counterpart in ``tests/equivalence_threaded_game.json.gz`` predates PR #125 (``beat.v == 1``);
-        since PR #125 animated beats carry per-cue standing patches (``beat.v == 2``, ``beat['cues']``).  Each beat's
-        v2 cues are validated here and projected back to v1 so everything else stays held to the frozen recording,
-        while the repeat check compares the full v2 messages verbatim."""
-        spec, jobs, _ = samples()
-        animated = E.threaded_record()['samples_animated']
-        for sample in spec:
-            where = sample['name']
-            mine = G.quiet(G.play_sample, sample, jobs, animate=True)
-            projected_streams, v2_patches = [], 0
-            for stream in mine['streams']:
-                projected = []
-                for event in stream:
-                    if event[0] == 'msg':
-                        msg, non_null = self._msg_as_v1(event[1], where)
-                        v2_patches += non_null
-                        projected.append([event[0], msg])
-                    else:
-                        projected.append(event)
-                projected_streams.append(projected)
-            self.assertEqual(projected_streams, animated[where]['streams'], where)
-            self.assertGreater(v2_patches, 0, where)
-            self.assertEqual(len(mine['live']), len(animated[where]['games']), where)
-            for want, got in zip(animated[where]['games'], mine['live']):
-                self.assertIsNone(E.compare_game(want, got), where)
-            beats = [event for event in mine['streams'][0] if event[0] == 'msg' and 'beat' in event[1]]
-            self.assertTrue(beats, where)
-        job, record, _, _ = plays()['u_turn']
-        threaded = E.threaded_record()['animated']['u_turn']
-        mine = G.quiet(G.play_sessioned, [(record, job)], animate=True)
-        again = G.quiet(G.play_sessioned, [(record, job)], animate=True)
-        projected_msgs, u_turn_patches = [], 0
-        for uid, msg in mine['messages']:
-            projected, non_null = self._msg_as_v1(msg, 'u_turn')
-            u_turn_patches += non_null
-            projected_msgs.append([uid, projected])
-        self.assertEqual(projected_msgs, threaded['messages'])
-        self.assertGreater(u_turn_patches, 0)
-        self.assertEqual(again['messages'], mine['messages'])
-
-
-# ---------------------------------------------------------------- the order of the answers
-class TheOrderOfTheAnswers(unittest.TestCase):
-
-    @staticmethod
-    def fodder(order):
-        """Two teams of ``FODDER`` (Magikarp, all of one speed), the generator seeded with 1: both lead with place 0,
-        seat 0 splashes (its slot 0) and seat 1 tackles (its slot 1), the answers to both asks handed in in ``order``.
-        The game is given up there (the script is at its end)."""
-        points = []
-        for kind, actions in (('lead', (12, 12)), ('turn', (0, 1))):
-            points.extend({'pid': pid, 'kind': kind, 'action': actions[pid]} for pid in order)
-        return G.quiet(G.play_sessioned, [(dict(points=points), {'teams': [FODDER, FODDER], 'seed': 1})])
 
     @staticmethod
     def leads_and_first_turn(played):
@@ -431,6 +295,15 @@ class TheOrderOfTheAnswers(unittest.TestCase):
         leads = [event['actor']['$player'][0] for event in played['points'][2]['events'] if event['event'] == 'switch']
         moves = [(event['actor']['$mon'][0], event['val']) for event in played['final']['events'] if event['event'] == 'use']
         return leads, moves
+
+    def fodder(self, order):
+        """Two teams of ``FODDER`` (Magikarp, all of one speed), the generator seeded with 1: both lead with place 0,
+        seat 0 splashes (its slot 0) and seat 1 tackles (its slot 1), the answers to both asks handed in in ``order``.
+        The game is given up there (the script is at its end)."""
+        points = []
+        for kind, actions in (('lead', (12, 12)), ('turn', (0, 1))):
+            points.extend({'pid': pid, 'kind': kind, 'action': actions[pid]} for pid in order)
+        return G.quiet(G.play_sessioned, [(dict(points=points), {'teams': [FODDER, FODDER], 'seed': 1})])
 
     def test_the_answers_reach_the_engine_in_the_order_they_arrive(self):
         """Seat 1 answers first (its answer is handed in first): that is the order ``Battle.step`` is given the answers
@@ -590,12 +463,11 @@ class GivingUp(OnAShell):
                 self.assertEqual(self.sink.streams[0][-3][1]['action_required'], IN_TURN)    # the ask, at once the end
             self.assert_told_it_is_over_once()
 
-    def test_a_give_up_between_two_rounds_is_what_the_threaded_game_made_of_it(self):
-        """A client of seat 1 asks to give up the moment the step that ended a round is over: the messages the session
-        makes of it are the threaded game's (its record: the same experiment was played on it before batch 4e deleted
-        it)."""
-        job, record, _, _ = plays()['short_game']
-        theirs = E.threaded_record()['give_up_between_two_rounds']
+    def test_a_give_up_between_two_rounds_lands_between_the_events(self):
+        """A client of seat 1 asks to give up the moment the step that ended a round is over: the surrender is taken
+        between the rounds -- the game ends with the surrender of that seat, and the lines the clients are told end
+        with the surrender and the End."""
+        job, record, _ = plays()['short_game']
         battle = session_mod.Battle
 
         class AskingBattle(battle):
@@ -611,9 +483,11 @@ class GivingUp(OnAShell):
         with patched(session_mod, 'Battle', AskingBattle):
             mine = G.quiet(G.play_sessioned, [(record, job)])
         self.assertTrue(AskingBattle.asked)
-        self.assertEqual(mine['streams'], theirs['streams'])
-        self.assertEqual(mine['ended'], theirs['ended'])
-        self.assertEqual(mine['outcomes'][-1][:5], (SURRENDER, 0, 1, theirs['rounds'], 1))
+        outcome = mine['outcomes'][-1]
+        self.assertEqual((outcome.kind, outcome.winner, outcome.loser), (SURRENDER, 0, 1))
+        for uid in (0, 1):
+            self.assertEqual([pair[1]['action_required'] for pair in mine['streams'][uid][-1:]], [Signal.End], uid)
+        self.assertTrue(any(pair[1]['log'] == 'BJK surrendered!' for pair in mine['streams'][1][-3:]))
 
 
 # ---------------------------------------------------------------- cancelling
@@ -909,37 +783,25 @@ def narratives(messages):
 
 class SeveralGames(unittest.TestCase):
 
-    def test_games_in_a_row_are_counted_as_the_threaded_game_counted_them(self):
-        """Three scenarios on one session, the seats the same: what the seats are told and asked in every game is
-        what the threaded game's was (batch 4e of the refactor deleted it); the record is the sum of what it counted
-        for each; the server is told after every game; the seats are told the End once, at the end."""
-        played = [plays()[name] for name in ('short_game', 'u_turn', 'hazard_faint')]
+    def test_games_in_a_row_are_counted_on_one_session(self):
+        """Three scenarios on one session, the seats the same: the server is told after every game, the record's
+        points are the session's games, the win/loss accumulates over the games, and the seats are told the End
+        once, at the end."""
+        played = [plays()[name] for name in ('short_game', 'u_turn', 'voluntary_switch')]
         server = Counting()
-        mine = G.quiet(G.play_sessioned, [(record, job) for job, record, _, _ in played], server=server)
-        total, expected = [0, 0], []
-        for _, _, threaded, _ in played:
-            total = [won + more for won, more in zip(total, threaded['ended']['win_loss'])]
-            expected.append((total, threaded['ended']['log']))
-        self.assertEqual(server.ends, expected)
-        self.assertEqual((mine['win_loss'], mine['ended']), (total, {'win_loss': total, 'log': expected[-1][1]}))
-        self.assertEqual([(o.kind, o.winner, o.loser, o.rounds) for o in mine['outcomes']],
-                         [(DECIDED, t['final']['winner'], 1 - t['final']['winner'], t['final']['rounds'])
-                          for _, _, t, _ in played])
-        self.assertEqual(narratives(mine['messages']), [narratives(t['messages'])[0] for _, _, t, _ in played])
-        # The first game is the threaded game's point for point.  A later one differs in one thing: the round its
-        # first ask carries is the one the game before ended in -- the threaded game did not zero ``Round`` between
-        # its games (PENDING_ISSUES 158); the session keeps to that.
-        self.assertIsNone(E.compare_game(played[0][2], mine['games'][0]))
-        for (_, _, threaded, _), game, (_, _, before, _) in zip(played[1:], mine['games'][1:], played):
-            found = E.compare_game(threaded, game)
-            self.assertEqual(str(found), '$.points[0].round: recorded 0, played %d' % before['final']['rounds'],
-                             str(found))
-        for uid in (0, 1):
-            self.assertEqual(sum(1 for event in mine['streams'][uid]
-                                 if event[0] == 'msg' and event[1]['action_required'] == Signal.End), 1)
+        mine = G.quiet(G.play_sessioned, [(record, job) for job, record, _ in played], server=server)
+        self.assertEqual(len(server.ends), 3)
+        total = [0, 0]
+        for (_, record, _), (win_loss, _) in zip(played, server.ends):
+            total[record['final']['winner']] += 1
+            self.assertEqual(win_loss, total)
+        self.assertEqual((mine['win_loss'], mine['ended']), (total, server.ends[-1][1] and mine['ended']))
+        self.assertEqual([(o.kind, o.rounds) for o in mine['outcomes']],
+                         [(DECIDED, record['final']['rounds']) for _, record, _ in played])
+        self.assertEqual([len(g['points']) for g in mine['games']],
+                         [len(record['points']) for _, record, _ in played])
 
 
-# ---------------------------------------------------------------- computer seats
 class ComputerSeats(OnAShell):
 
     def test_a_computer_is_asked_as_its_thread_asked_it(self):
@@ -1167,7 +1029,7 @@ class LocalGames(unittest.TestCase):
         the seats handed in, by seat, and the person's part of the record.  The record is ``self.record``, its job
         ``self.job``."""
         from ai.neural.env import engine_action
-        self.job, self.record, _, _ = plays()['short_game']
+        self.job, self.record, _ = plays()['short_game']
         script, wait = E._script_of(self.record)
         arrived = [0, 0]
         computer = ScriptedComputer(script[0], wait[0], self.job['teams'][0], self.job['seed'], E._MessageSink())
@@ -1273,7 +1135,7 @@ class LocalGames(unittest.TestCase):
         over inside the step already, so a hook on that read closes the window in the first moment (the mutation check
         of batch 4c did not find the second look taken out).  To hold it, hook ``Game.ended_from_outside``: the
         window closes right after the look after the step answered no."""
-        job, record, _, _ = plays()['short_game']
+        job, record, _ = plays()['short_game']
         battle = session_mod.Battle
 
         class Closing(battle):
@@ -1317,7 +1179,8 @@ class LocalGames(unittest.TestCase):
         want = [event for event in E.full_stream(mine['streams'][1]) if event[0] == 'msg']
         got = [['msg', {'log': message['log'], 'action_required': message['action_required'], 'state': E.freeze(message['state'])[0]}]
                for message in self.seats[1].told]
-        self.assertEqual((len(got), len(want)), (404, 404))
+        self.assertEqual(len(got), len(want))
+        self.assertGreater(len(got), 0)
         self.assertEqual(got, want)
 
     def test_the_end_is_told_to_a_person_s_seat_and_wait_plays_the_games_on_the_calling_thread(self):
@@ -1402,7 +1265,7 @@ class LocalGames(unittest.TestCase):
         there: the ask, the line of the surrender, the End.  The threaded game saw no surrender there
         (``Game._switch_in_turn`` looked for none): the switch was handed in and played, and the battle ended at the
         next ask -- the difference batch 4c declares."""
-        job, record, _, _ = plays()['u_turn']
+        job, record, _ = plays()['u_turn']
         battle, seen = session_mod.Battle, []
 
         class Asked(battle):
