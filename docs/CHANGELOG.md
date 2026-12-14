@@ -6,6 +6,14 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-15
+
+### #155 — refactor(stage6a): the three engine files move from main/ into engine/
+
+- **内容：** 阶段 6 第一批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6a，纯搬运、零行为变化）：`main/pokemon.py`、`main/env.py`、`main/utils.py` → `engine/pokemon.py`、`engine/env.py`、`engine/utils.py`（`git mv`，`utils.py` 仅一行随动）。54 个文件的导入随之改写；护栏读的路径表（`RULE_CODE`、`ENGINE_FILES`、`SPEAKING`、副本形状表）、规则声明表的 `read_by` 行、`data/dex.py` 的数据交代表、`tools/rule_names.py` / `tools/pick_tests.py` 的扫描范围同步；[`CLAUDE.md`](../CLAUDE.md) 的引擎一节改为新位置并注明"下面各批的记录里写的 `main/…` 是它们当时的位置"；待修清单 3 处路径提及更新。`engine/utils.py` 仍导入 `main/player.py`、`main/log.py`（6d 批次搬）。
+- **等价证据：** 基线在 `aa328ab` 上重录（`~/workspace/pbe_equivalence/20261215_master_aa328ab/stage6/`，54 文件/117 MB，旧基线目录一律未动；此前 `20261214_master_5031735` 因 #153 重选等价场景而作废场景记录，原样保留；其中 `pve-animate` 两条线流录制时 `resource/assets` 未检出、beats 缺失，补检出后重录进 `pve-animate-assets/`，旧文件未覆盖）。30 份记录在本批树上逐项 verify **21/21 全部 0 differ**（含 607 局规则语料、Smart/Genius 与六种性格的 AI 决策评分、桌面 UI 与动画样本、wire 三通道），冒烟 5/5。全套 **2,142 条：2,139 通过、0 失败、0 错误、3 条 Playwright 预期跳过**（`test_ui_dump` 的 3 条要运行中的页面，CI 口径相同）。
+- **怎样确认（失败一轮）：** 首轮全套 3 处失败均为同一环境原因——本机口径 `PYTHONDONTWRITEBYTECODE=1` 下 `serve.py` 子进程无字节码缓存、每次重编译并在 stderr 打出 `lib/read_team.py` 的转义序列告警（待修 #102）与 `engine/queries.py:351` 的 `is 'str'` 字面量告警，冲掉断言精确行数的 3 条 `EntryPointTests`；按 CI 的实际条件焐热缓存后第二轮全绿。两条告警都是既有代码的潜在隐患，本轮不修（#102 的类；`is 'str'` 一处为 #102 未覆盖的新位置，记此存照）。
+
 ## 2026-12-14
 
 ### #154 — docs: the tests overhaul plan is complete
