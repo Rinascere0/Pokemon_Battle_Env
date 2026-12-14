@@ -444,9 +444,9 @@ ANSWERS = {
     'add_vstate: no substitute, cantescape':
         (True, (('cantescape', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'cantescape', '', 0),), ((('cantescape', 1), ()),), ()),
     'add_vstate: Oblivious is told and taunt is set all the same (pending 59)':
-        (True, (('taunt', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2), (0, 'taunt', '', 0)), ((('taunt', 1), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2),), (), ()),
     'add_vstate: Oblivious is told and attract is set all the same (pending 59)':
-        (True, (('attract', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2), (0, 'attract', '', 0)), ((('attract', 10000), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2),), (), ()),
     'add_vstate: aquaring as Aqua Ring names it':
         (True, (('aquaring', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'aquaring', '', 0),), ((('aquaring', 1), ()),), ()),
     'add_vstate: attract as Attract names it':

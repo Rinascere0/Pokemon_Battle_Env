@@ -32,7 +32,7 @@ from tests.battle_steps import LIMIT, asking, requests, round_of             # n
 from tests.test_engine_mold_breaker import _Pinned                           # noqa: E402
 from tests.test_smart_ai import _two_teams, quiet                            # noqa: E402
 
-STALLED = (306, 201)      # with seed 6 a battle runs out of rounds (old 471 relied on Doublade No Guard #40): 311 requests
+STALLED = (68, 150)       # with seed 6 a battle runs out of rounds (old 306/201 ended early once Primal Weathers #126 fired): 311 requests
 STUCK_MESSAGE = ('the battle is not over after 25 requests: round 17 of at most 300, where it has been for the last 25 '
                  'requests; a turn request to seats (0, 1) is pending; the last 200 requests were turn 200; the last step '
                  'told 3 events (move 2, damage 1)')

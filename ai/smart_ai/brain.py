@@ -56,7 +56,7 @@ PROTECT_REPEAT_PENALTY = 0.12  # Protect right after Protect only works one time
 TIE_EPS = 0.004            # actions this close to the best are picked at random
 # measured damage this far from the assumed set proves the foe runs another build
 MATCH_LO, MATCH_HI = 0.62, 1.55
-_SPEED_WEATHER = ('RainDance', 'sunnyday', 'Sandstorm', 'hail')   # Swift Swim and friends
+_SPEED_WEATHER = ('RainDance', 'sunnyday', 'Sandstorm', 'hail', 'desolateland', 'primordialsea')   # Swift Swim and friends
 # Intimidate of a mon that comes in scales the physical hit it gives / takes that turn
 _INTIMIDATED, _UNMOVED, _PROVOKED = 2.0 / 3.0, 1.0, 1.5
 _DEFY_INTIMIDATE = ('Contrary', 'Clear Body', 'White Smoke', 'Hyper Cutter', 'Inner Focus', 'Own Tempo')
@@ -69,8 +69,8 @@ SETUP_FLOOR = 0.12          # least likely share of the foe's boosting moves
 
 _PROTECT = set(protect_moves) | {'Spiky Shield', "King's Shield", 'Baneful Bunker'}
 _LOCK_MOVES = ('Outrage', 'Petal Dance', 'Thrash', 'Rollout', 'Ice Ball', 'Uproar')
-_WEATHER_ABILITIES = ('Drizzle', 'Drought', 'Sand Stream', 'Snow Warning', 'Grassy Surge',
-                      'Misty Surge', 'Electric Surge', 'Psychic Surge')
+_WEATHER_ABILITIES = ('Drizzle', 'Drought', 'Sand Stream', 'Snow Warning', 'Desolate Land', 'Primordial Sea',
+                      'Delta Stream', 'Grassy Surge', 'Misty Surge', 'Electric Surge', 'Psychic Surge')
 _HAZARDS = ('Stealth Rock', 'Spikes', 'Toxic Spikes', 'Sticky Web')
 # two-turn moves of this engine (``charge`` flag) that also make the user unreachable
 _OFF_FIELD = ('Fly', 'Dig', 'Bounce', 'Shadow Force', 'Phantom Force')
@@ -918,7 +918,7 @@ class SmartAI:
                     mem.charge[fidx] = None
                     if used in _OFF_FIELD:
                         mem.off_field[fidx] = None if mem.off_field.get(fidx) else used
-                elif not (used in _SUN_CHARGE and weather == 'sunnyday'):
+                elif not (used in _SUN_CHARGE and weather in ('sunnyday', 'desolateland')):
                     mem.charge[fidx] = used         # first turn: charging
             else:
                 mem.charge[fidx] = None

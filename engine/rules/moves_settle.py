@@ -13,13 +13,13 @@ from lib.const import Status
 
 @move('move_type', 'weatherball')
 def weather_ball(env, user, sk_type, power):
-    if env.weather is 'hail':
+    if env.weather == 'hail':
         sk_type = 'Ice'
-    elif env.weather is 'sunnyday':
+    elif env.weather in ('sunnyday', 'desolateland'):
         sk_type = 'Fire'
-    elif env.weather is 'RainDance':
+    elif env.weather in ('RainDance', 'primordialsea'):
         sk_type = 'Water'
-    elif env.weather is 'Sandstorm':
+    elif env.weather == 'Sandstorm':
         sk_type = 'Rock'
     if sk_type != 'Normal':
         power = 100

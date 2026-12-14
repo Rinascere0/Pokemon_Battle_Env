@@ -1,7 +1,7 @@
 # 规则覆盖报告（阶段 5 结构收口）
 
-> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0（PR #127，九条崩溃）** + **R1（PR #128，六条错名/一两行）** + **R1-b（PR #130，原 #41 换人与牺牲四招）** + **R2（PR #134，原 #47–#50 第七世代全局常数，已合入）** + **R3（PR #136，原 #6/#8/#28–#32/#35/#40/#86/#88/#137/#192 易变状态与时长）** 后的程序树（`16bab06`，基线 `master` `0f26775`）。
-> 语料与数据：567 局规则语料（`tests/equivalence_rules.json.gz`，R3 补入 Encore 场景 `move-encore-locks-and-ends`）、500 套预置队伍（`team/`）、第七世代数据表（`data/moves.py`、`data/pokedex.py`、`data/abilities.py`、`data/items.py`、`data/dex.py`）。
+> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0（PR #127）** + **R1（PR #128）** + **R1-b（PR #130）** + **R2（PR #134，已合入）** + **R3（PR #136）** + **R4-a（PR #137）** + **R4-b（PR #138，原始天气三特性与 12 个未实现特性）** 后的程序树（`50f284d`，基线 `master` `0f26775`）。
+> 语料与数据：571 局规则语料（`tests/equivalence_rules.json.gz`，R4-b 补入 Desolate Land / Primordial Sea / Surge Surfer 3 局）、500 套预置队伍（`team/`）、第七世代数据表（`data/moves.py`、`data/pokedex.py`、`data/abilities.py`、`data/items.py`、`data/dex.py`）。
 > 工具：`tools/rule_names.py`（清单扫描）、`tools/rule_coverage.py`（带探针重放与处理函数命中统计）。详细原理与格式见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 6.1 节；规则批次与规则修复 PR 验收口径见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.9 节。
 
 ---
@@ -31,18 +31,20 @@
 | R1 六条错名/一两行 | #128 | 519（282 / 152 / 85） | 502 | 759（758） | 1,974/1,975\*（0） | 9,155 局/样本 0 未声明差异 | 规则修复（324 处声明修复 + 501 处 #124 + 16 处 #125） |
 | R1-b 换人与牺牲四招（原 #41） | #130 | 517（280 / 152 / 85） | 507 | 762（761） | 1,987/1,988\*（0） | 9,155 局/样本 0 未声明差异 | 规则修复（相对 R1 新增 61 处声明修复，含前序 #124/#125/#128） |
 | R2 第七世代全局常数（原 #47–#50） | #134 | 516（279 / 152 / 85） | 507 | 761（760） | 1,997/1,997（0） | 全局常数已声明分叉；566/566 消融 0 差异 | 规则修复（已合入 `325227e`；已在 `0f26775` 录 30 份 post-R2 `stage5/` 新基线） |
-| **R3 易变状态、时长与 No Guard（13 条）** | **#136** | **545（304 / 156 / 85）** | **518** | **796（795）** | **2,033/2,033（0）** | **30 份 post-R2 基线 3,503 差异 0 未解释** | 规则修复（原 #6/#8/#28–#32/#35/#40/#86/#88/#137/#192，19/19 变异全见） |
+| R3 易变状态、时长与 No Guard（13 条） | #136 | 545（304 / 156 / 85） | 518 | 796（795） | 2,033/2,033（0） | 30 份 post-R2 基线 3,503 差异 0 未解释 | 规则修复（原 #6/#8/#28–#32/#35/#40/#86/#88/#137/#192，19/19 变异全见） |
+| R4-a 19 条损坏特性修复 | #137 | 554（312 / 157 / 85） | 524 | 810（809） | 2,056/2,056（0） | 30 份 post-R2 基线 4,342 差异 0 未解释 | 规则修复（原 #34/#51/#52/#54–#59/#61/#106/#108/#110/#124/#127/#166/#182/#184/#185，23/23 变异全见） |
+| **R4-b 原始天气与 12 个未实现特性** | **#138** | **571（328 / 158 / 85）** | **558** | **858（856）** | **2,073/2,073（0）** | **30 份 post-R2 基线 5,631 差异 0 未解释** | 规则修复（原 #126/#186 共 15 特性，24/24 变异全见；预置 131 种特性 100% 实现） |
 
 \* 注：5b-3 合入时 `field_settle.py` 登记 23 个场地处理函数，5c-2/5d 整理后场地处理函数定格为 42 个（`field_query.py` 22 + `field_settle.py` 20）。R1（1,974/1,975）与 R1-b（1,987/1,988）的唯一 1 条预存失败为原 #202 `test_session.py` 动画对照（已于 PR #133 修复）；R2 全套门禁 `gate-r2b` 1,997/1,997 全绿 0 跳过（变基纳入 PR #131 `test_ci_tools` 16 条后全仓 100 模块 / 2,013 用例，受影响模块 121/121 全绿）。
 
 关键结论：
-- **行为受控零未声明回归**：结构批次 5a–5h 与 R0 全部 31 份历史基线 **0 differ**；R1 与 R1-b 均经 `--show 9999` 对全部 31 份历史基线共 **9,155 局/样本**逐局核查，**0 处未声明差异**；R2 通过 566 局规则语料内存消融证明（仅撤回四组声明常数时 **566/566 局逐局零差异**）并在合入后于 `0f26775` 另录 30 份 post-R2 `stage5/` 新基线；R3 在 30 份 post-R2 新基线（9,150 局/样本）上全量审计 **3,503 处差异 100% 归因于 13 项声明修复，0 未解释、0 崩溃、0 AI 错误**。
+- **行为受控零未声明回归**：结构批次 5a–5h 与 R0 全部 31 份历史基线 **0 differ**；R1 与 R1-b 均经 `--show 9999` 对全部 31 份历史基线共 **9,155 局/样本**逐局核查，**0 处未声明差异**；R2 通过 566 局规则语料内存消融证明（仅撤回四组声明常数时 **566/566 局逐局零差异**）并在合入后于 `0f26775` 另录 30 份 post-R2 `stage5/` 新基线；R3 在 30 份 post-R2 新基线（9,150 局/样本）上全量审计 **3,503 处差异 0 未解释**；R4-a 在全部 30 份 post-R2 新基线上全量审计 **4,342 处差异 100% 归因于 R3/R4-a 声明修复，0 未解释、0 崩溃、0 AI 错误**。
 - **性能守住 10% 预算**：496 个登记处理函数收齐后，两份干净导出成对 CPU 时间实测累计相对 5a 为 **+6.6%**（整轮自举 95% 区间 +5.1% 到 +8.0%，均值 +5.6%），整个 95% 置信区间严格低于方案第 1.2 节的 10% 预算。
-- **清单清点归零**：`tools/rule_names.py` 规则范围内剩余 304 处 = 规则层内部（`engine/rules/`、`engine/effects/`）177 处 + 规则层外 127 处（R3 新增 9 处规则层外调用均为 `engine/mon.py` +5 与 `main/utils.py` +4 的核心易变状态门控/清理原语）；规则层外全部 127 处均已逐项核实归类，**0 处说不清为什么要留**（见第 5 节）。
+- **清单清点归零**：`tools/rule_names.py` 规则范围内剩余 312 处 = 规则层内部（`engine/rules/`、`engine/effects/`）184 处 + 规则层外 128 处（R4-a 仅在 `engine/mon.py:faint` 新增 1 处 `before_switch_out` 钩子分发以释放倒下宝可梦的 Air Lock / Cloud Nine）；规则层外全部 128 处均已逐项核实归类，**0 处说不清为什么要留**（见第 5 节）。
 
 ---
 
-## 2. 规则层目录与 518 个登记处理函数分布
+## 2. 规则层目录与 558 个登记处理函数分布
 
 阶段 5 在 `engine/hooks.py`、`engine/effects/`、`engine/rules/`、`data/dex.py`、`data/rules/gen7.py` 落成完整的规则层：
 
@@ -50,13 +52,13 @@
 
 | 家族（注册表） | 登记数 | 涉及独立名称 | 钩子点数 | 模块明细（登记数） |
 |---|---:|---:|---:|---|
-| 特性（`ABILITY_HOOKS`） | 211 | 183 | 78 | `ability_query.py`（75，纯查询）、`ability_status.py`（46）、`abilities.py`（30）、`ability_entry.py`（22）、`ability_hit.py`（21）、`ability_move.py`（17） |
-| 招式（`MOVE_HOOKS` + `MOVE_POINT_HOOKS`） | 121 | 106 | 23 | `moves_settle.py`（49，13 个钩子点）、`moves_status.py`（38，主入口 `@move(id)`）、`moves_query.py`（34，纯查询，9 个钩子点） |
+| 特性（`ABILITY_HOOKS`） | 241 | 199 | 90 | `ability_query.py`（84，纯查询）、`ability_status.py`（51）、`abilities.py`（38）、`ability_entry.py`（27）、`ability_hit.py`（22）、`ability_move.py`（19） |
+| 招式（`MOVE_HOOKS` + `MOVE_POINT_HOOKS`） | 121 | 107 | 23 | `moves_settle.py`（49，13 个钩子点）、`moves_status.py`（38，主入口 `@move(id)`）、`moves_query.py`（34，纯查询，9 个钩子点） |
 | 道具（`ITEM_HOOKS`） | 106 | 97 | 25 | `item_query.py`（76，纯查询，8 个钩子点）、`item_settle.py`（30，17 个钩子点） |
-| 场地状态（`FIELD_HOOKS`） | 42 | 27 | 12 | `field_query.py`（22，纯查询，6 个钩子点）、`field_settle.py`（20，6 个钩子点） |
-| 回合内状态（`VOLATILE_HOOKS`） | 35 | 17 | 7 | `status_settle.py`（29）、`status_query.py`（6，纯查询） |
+| 场地状态（`FIELD_HOOKS`） | 52 | 30 | 14 | `field_query.py`（32，纯查询，8 个钩子点）、`field_settle.py`（20，6 个钩子点） |
+| 回合内状态（`VOLATILE_HOOKS`） | 35 | 18 | 7 | `status_settle.py`（29）、`status_query.py`（6，纯查询） |
 | 异常状态（`STATUS_HOOKS`） | 3 | 3 | 1 | `status_settle.py`（3，`before_move`） |
-| **合计** | **518** | — | **146** | **15 个规则处理模块** |
+| **合计** | **558** | — | **160** | **15 个规则处理模块** |
 
 ### 2.2 声明表、通用效果与基础设施模块
 
@@ -176,9 +178,9 @@
 
 遍历 `team/` 下全部 500 套预置队伍，与引擎注册表、规则代码和声明表（含 `engine/rules/field.py` `longer` 道具延长表）逐一比对：
 
-### 6.1 特性：携带 131 种，引擎支持 119 种，未实现 12 种（待修第 186 条）
+### 6.1 特性：携带 131 种，引擎支持 131 种，未实现 0 种（R4-a #137 与 R4-b #138 已全部清零）
 
-`Aura Break`、`Bad Dreams`、`Corrosion`、`Cursed Body`、`Desolate Land`、`Early Bird`、`Justified`、`Parental Bond`、`Primordial Sea`、`Shadow Tag`、`Surge Surfer`、`Symbiosis`。
+原 5h 时未实现的 12 种预置携带特性（`Shadow Tag` 已在 R4-a #137 实现；`Aura Break`、`Bad Dreams`、`Corrosion`、`Cursed Body`、`Desolate Land`、`Early Bird`、`Justified`、`Parental Bond`、`Primordial Sea`、`Surge Surfer`、`Symbiosis` 连同 `Delta Stream`、`Queenly Majesty`、`Telepathy`、`Neutralizing Gas` 已在 R4-b #138 全部实现）已全部落入规则层。
 
 ### 6.2 道具：携带 137 种，引擎支持 121 种，未实现 16 种
 

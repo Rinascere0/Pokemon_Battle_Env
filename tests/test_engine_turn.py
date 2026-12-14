@@ -1515,15 +1515,12 @@ class AFieldAsTold(unittest.TestCase):
 
     @quiet
     def test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one(self):
-        """Pelipper's Drizzle sets the rain; an Air Lock on the field hides it.  (The engine comes to that only when an
-        ability changes into an Air Lock -- ``set_ability``: one a Pokemon has from the start does not take effect when
-        it comes in, ``docs/PENDING_ISSUES.md`` -- so the lock is put on here as ``set_ability`` puts it.)  The battle
-        keeps the weather behind the lock and counts its turns, and the observation names none while counting them too.
-        The field as told has no weather -- the one thing a world made of the observation has not where the battle has
-        something -- and the engine plays a turn on it as it does on the battle's own."""
+        """Pelipper's Drizzle sets the rain; Rayquaza's Air Lock activates on entry (pending issue 124 fixed) and
+        hides it.  The battle keeps the weather behind the lock and counts its turns, and the observation names none
+        while counting them too.  The field as told has no weather -- the one thing a world made of the observation
+        has not where the battle has something -- and the engine plays a turn on it as it does on the battle's own."""
         flow = _battle(DRIZZLER, LOCKJAW).flow
         _reach(flow, Plan({}), TURN)
-        flow.env.set_air_lock(1)
         self.assertEqual((flow.env.real_weather, flow.env.weather, bool(flow.env.air_lock)), ('RainDance', None, True))
         told = flow.game.get_state(0)['env']
         self.assertEqual(told['weather'], {'name': None, 'remain': 5})

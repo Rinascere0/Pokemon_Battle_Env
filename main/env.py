@@ -1,9 +1,10 @@
 import random
 
-from engine import hooks
+from engine import hooks, queries
 from engine.events import emit
 from engine.mon import heal
-from engine.rules.field import CLEARED, PSEUDO_WEATHER, SIDE_CONDITIONS, SLOT_CONDITIONS, TERRAIN, WEATHER
+from engine.rules.field import (CLEARED, PRIMAL_WEATHERS, PRIMAL_WEATHER_ABILITY, PSEUDO_WEATHER,
+                                SIDE_CONDITIONS, SLOT_CONDITIONS, TERRAIN, WEATHER)
 
 
 class Env:
@@ -69,6 +70,7 @@ class Env:
         self.terrain_turn = 0
         # {'electricterrain': 0, 'grassyterrain': 0, 'mistyterrain': 0, 'psychicterrain': 0}
         self.air_lock = False
+        self.neutralizing_gas = 0
 
         # How many times in this battle damage marked a Pokemon with Emergency Exit (``damage``, engine/mon.py).
         # The turn flow compares it with what it saw last and looks for a Pokemon that has to give way
@@ -81,17 +83,55 @@ class Env:
         self.loser = None
 
     def set_weather(self, weather, item, log):
-        turn = WEATHER[weather].turns_with(item)     # five rounds, eight with its rock
         if self.real_weather == weather:
             return False
-        else:
-            self.real_weather = weather
-            self.weather_turn = turn
-            emit(log, event=weather)
-        if not self.air_lock:
+        if self.weather in PRIMAL_WEATHERS and weather not in PRIMAL_WEATHERS:
+            emit(log, event='fail')
+            return False
+        turn = WEATHER[weather].turns_with(item)     # five rounds, eight with its rock; 0 for permanent primal weather
+        self.real_weather = weather
+        self.weather_turn = turn
+        emit(log, event=weather)
+        if self.air_lock <= 0:
             self.weather = weather
 
         return True
+
+    def clear_primal_weather(self, weather, players, log, leaving=None):
+        if self.real_weather != weather:
+            return
+        needed = PRIMAL_WEATHER_ABILITY.get(weather)
+        for player in players:
+            if player.pivot >= 0:
+                pivot = player.get_pivot()
+                if pivot is not leaving and pivot.alive and pivot.ability == needed:
+                    return
+        emit(log, event='-' + weather)
+        self.real_weather = None
+        self.weather = None
+        self.weather_turn = 0
+
+    def set_neutralizing_gas(self, flag, players, log, leaving=None):
+        was_on = self.neutralizing_gas > 0
+        self.neutralizing_gas = max(0, self.neutralizing_gas + flag)
+        if not was_on and self.neutralizing_gas > 0:
+            for player in players:
+                if player.pivot >= 0:
+                    pivot = player.get_pivot()
+                    if (pivot.alive and pivot.ability
+                            and pivot.current_ability not in queries.CANT_SUPPRESS_ABILITIES):
+                        before_switch = hooks.ABILITY_HOOKS['before_switch_out'].get(pivot.ability)
+                        if before_switch is not None:
+                            before_switch(log, pivot, self, players)
+                        pivot.ability = None
+        elif was_on and self.neutralizing_gas == 0:
+            emit(log, event='-neutralizinggas')
+            for player in players:
+                if player.pivot >= 0:
+                    pivot = player.get_pivot()
+                    if pivot is not leaving and pivot.alive:
+                        pivot.ability = pivot.current_ability
+                        pivot.activate = True
 
     def set_terrain(self, terrain, item, log):
         turn = TERRAIN[terrain].turns_with(item)     # five rounds, eight with a Terrain Extender
@@ -135,7 +175,7 @@ class Env:
                     emit(log, event='-' + pd)
 
     def set_air_lock(self, flag):
-        self.air_lock += flag
+        self.air_lock = max(0, self.air_lock + flag)
         if self.air_lock > 0:
             self.weather = None
         else:

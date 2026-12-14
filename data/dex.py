@@ -79,7 +79,7 @@ MOVE_FIELDS = {
     'noSketch': ('unwired', 'cannot be copied by Sketch'),
     'noMetronome': ('unwired', 'cannot be called by Metronome'),
     'nonGhostTarget': ('unwired', 'its text speaks of a Ghost, but needs no Ghost as the target'),
-    'hasCrashDamage': ('unwired', 'Jump Kick and High Jump Kick when they miss'),
+    'hasCrashDamage': ('read', 'engine/rules/ability_query.py reckless: Jump Kick and High Jump Kick'),
     'mindBlownRecoil': ('unwired', 'pending entry 178'),
     'struggleRecoil': ('unwired', 'what Struggle costs its user: a quarter of its HP'),
     'onDamagePriority': ('unwired', 'a hook of the simulator the data was taken from, not a number a rule can read'),

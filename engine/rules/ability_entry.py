@@ -8,14 +8,14 @@ from lib.const import logType
 @ability('switch_in', 'imposter')
 def imposter(log, user, target, env, players, transpose, **given):
     emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
-    transpose(log, user, env, players, target)
+    transpose(log, user, env, players, target, entering=True)
 
 
 @ability('switch_in', 'trace')
 def trace(log, user, target, env, players, set_ability, **given):
     emit(log, actor=user, event='Trace', type=logType.ability, players=players)
     emit(log, actor=user, event='+trace', val=target.current_ability, players=players)
-    set_ability(log, user, env, players, sub=target.current_ability)
+    set_ability(log, user, env, players, sub=target.current_ability, entering=True)
 
 
 @ability('switch_in', 'anticipation')
@@ -66,7 +66,8 @@ def _set_terrain(terrain):
 
 
 for _key, _weather in (
-        ('drizzle', 'RainDance'), ('drought', 'sunnyday'), ('snowwarning', 'hail'), ('sandstream', 'Sandstorm')):
+        ('drizzle', 'RainDance'), ('drought', 'sunnyday'), ('snowwarning', 'hail'), ('sandstream', 'Sandstorm'),
+        ('desolateland', 'desolateland'), ('primordialsea', 'primordialsea'), ('deltastream', 'deltastream')):
     ability('switch_in', _key)(_set_weather(_weather))
 for _key, _terrain in (
         ('electricsurge', 'electricterrain'), ('grassysurge', 'grassyterrain'),
@@ -92,10 +93,22 @@ def intimidate(log, user, target, env, players, boost, use_item, **given):
 
 @ability('switch_in', 'cloudnine')
 @ability('switch_in', 'airlock')
+def suppress_weather(log, user, env, players, **given):
+    emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+    env.set_air_lock(1)
+
+
 @ability('switch_in', 'fairyaura')
 @ability('switch_in', 'darkaura')
+@ability('switch_in', 'aurabreak')
 def announce_aura(log, user, players, **given):
     emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+
+
+@ability('switch_in', 'neutralizinggas')
+def neutralizing_gas(log, user, env, players, **given):
+    emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+    env.set_neutralizing_gas(1, players, log)
 
 
 @ability('before_entry_hazards', 'illusion')

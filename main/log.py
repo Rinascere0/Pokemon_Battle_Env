@@ -528,6 +528,33 @@ class BattleLog:
             elif event == '-Sandstorm':
                 log = "The sandstorm subsided."
 
+            elif event == 'desolateland':
+                log = "The sunlight turned extremely harsh!"
+
+            elif event == '-desolateland':
+                log = "The harsh sunlight faded."
+
+            elif event == 'primordialsea':
+                log = "A heavy rain began to fall!"
+
+            elif event == '-primordialsea':
+                log = "The heavy rain has lifted!"
+
+            elif event == 'deltastream':
+                log = "Mysterious strong winds are protecting Flying-type Pokemon!"
+
+            elif event == '-deltastream':
+                log = "The mysterious strong winds have dissipated!"
+
+            elif event == 'evaporate':
+                log = "The Water-type attack evaporated in the harsh sunlight!"
+
+            elif event == 'fizzle':
+                log = "The Fire-type attack fizzled out in the heavy rain!"
+
+            elif event == '-neutralizinggas':
+                log = "The effects of the neutralizing gas wore off!"
+
             elif event == 'trickroom':
                 log = 'It twisted the dimensions!'
 
@@ -681,6 +708,9 @@ class BattleLog:
             elif event == 'knockoff':
                 log = 'knocked off ' + target + '\'s ' + val + '!'
 
+            elif event == 'steal':
+                log = 'stole ' + target + '\'s ' + val + '!'
+
             elif event == 'trick':
                 log = 'switched its item with ' + target + '!'
 
@@ -771,6 +801,18 @@ class BattleLog:
 
             elif event == '+illusion':
                 log = '\'s illusion disappeard!'
+
+            elif event == '+truant':
+                log = 'is loafing around!'
+
+            elif event == 'sturdy':
+                log = 'endured the hit!'
+
+            elif event == '+baddreams':
+                log = 'is tormented by Bad Dreams!'
+
+            elif event == 'symbiosis':
+                log = 'passed its ' + str(val) + ' to ' + str(target) + '!'
 
             elif event == '+whiteherb':
                 log = 'prevented the ability decrease!'

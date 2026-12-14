@@ -274,8 +274,10 @@ class WhatTheLedgerReads(unittest.TestCase):
     """The tables the ledger and the projection count from are the engine's."""
 
     def test_the_names_the_engine_announces(self):
-        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')})
-        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail'})
+        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')}
+                         | {'desolateland', 'primordialsea', 'deltastream'})
+        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail',
+                                    'desolateland', 'primordialsea', 'deltastream'})
         self.assertEqual(TERRAINS, {move['terrain'] for move in Moves.values() if move.get('terrain')})
         self.assertEqual(TERRAINS, {'electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'})
         for side in Env().side_condition:
@@ -618,20 +620,20 @@ class TheMarkIsTheAnnouncement(unittest.TestCase):
         return [(actor.player.pid, actor.pkm_id, event) for actor, event, target, val, type_ in _kept(flow.log)
                 if type_ == logType.ability]
 
-    def _hit(self, defender):
-        """A battle whose first round was the Tackle of a Magikarp on the Pokemon with the ability, waiting for
-        round 2."""
-        flow = flow_tests._battle(TACKLER, defender).flow
+    def _hit(self, defender, attacker=None, move='Tackle'):
+        """A battle whose first round was a hit on the Pokemon with the ability, waiting for round 2."""
+        flow = flow_tests._battle(attacker or TACKLER, defender).flow
         flow.env.rng = flow_tests.Steady()                # every move lands, nothing else follows
-        flow_tests._reach(flow, flow_tests.Plan({0: ['Tackle'], 1: ['Splash']}), TURN, 1)
+        flow_tests._reach(flow, flow_tests.Plan({0: [move], 1: ['Splash']}), TURN, 1)
         return flow
 
     @quiet
     def test_illusion_color_change_and_weak_armor_are_announced_of_their_own_pokemon(self):
-        for defender, ability in (('\n\n'.join([ZOROARK] + [KARP] * 5), 'Illusion'),
-                                  (flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT), 'Color Change'),
-                                  (flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT), 'Weak Armor')):
-            flow = self._hit(defender)
+        for defender, ability, attacker, move in (
+                ('\n\n'.join([ZOROARK] + [KARP] * 5), 'Illusion', TACKLER, 'Tackle'),
+                (flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT), 'Color Change', BITER, 'Bite'),
+                (flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT), 'Weak Armor', TACKLER, 'Tackle')):
+            flow = self._hit(defender, attacker, move)
             owner, attacker = flow.players[1].get_pivot(), flow.players[0].get_pivot()
             self.assertEqual([event for event in self._announced(flow) if event[2] == ability], [(1, 0, ability)], ability)
             self.assertEqual((owner.ability_revealed, attacker.ability_revealed), (True, False), ability)
@@ -726,8 +728,8 @@ class TheMarkIsTheAnnouncement(unittest.TestCase):
                                     (((BITER, flow_tests._sheet('Cofagrigus', 'Leftovers', 'Mummy', WAIT)),
                                       {0: ['Bite'], 1: ['Splash']}, ActionType.Common)),
                                     (((fodder, FODDER), {0: ['Skill Swap', 'Tackle'], 1: ['Splash']}, ActionType.Common)),
-                                    (((TACKLER, flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT)),
-                                      {0: ['Tackle'], 1: ['Splash']}, ActionType.Common)),
+                                    (((BITER, flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT)),
+                                      {0: ['Bite'], 1: ['Splash']}, ActionType.Common)),
                                     (((TACKLER, '\n\n'.join([ZOROARK] + [KARP] * 5)), {0: ['Tackle'], 1: ['Splash']},
                                       ActionType.Common)),
                                     (((TACKLER, flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT)),

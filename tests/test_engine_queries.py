@@ -236,6 +236,7 @@ def _arranged(spec):
     env = flow.env
     field = spec.get('field') or {}
     env.weather, env.terrain = field.get('weather'), field.get('terrain')
+    env.neutralizing_gas = field.get('neutralizing_gas', 0)
     for name in field.get('pseudo') or ():
         env.pseudo_weather[name] = 1
     for name in field.get('side') or ():
@@ -451,6 +452,7 @@ SITUATIONS = (
     _sit('Solid Rock', foe={'current_ability': 'Solid Rock'}),
     _sit('Multiscale', foe={'current_ability': 'Multiscale'}),
     _sit('Shadow Shield', foe={'current_ability': 'Shadow Shield'}),
+    _sit('Sturdy against OHKO', foe={'current_ability': 'Sturdy'}, moves='named'),
     _sit('Multiscale, hurt', foe={'current_ability': 'Multiscale', 'hp': 0.5}),
     _sit('Shell Armor', foe={'current_ability': 'Shell Armor'}),
     _sit('Battle Armor', foe={'current_ability': 'Battle Armor'}),
@@ -525,6 +527,18 @@ SITUATIONS += (
     _sit('a sandstorm as Sand Force reads it', user={'current_ability': 'Sand Force'},
          field={'weather': Weather.Sandstorm}, types=('Rock', 'Steel', 'Ground')),
     _sit('a move flagged recoil, as Reckless reads it', user={'current_ability': 'Reckless'}, moves='reckless'),
+    # R4-b query branches (#126 primal weathers, #186 Neutralizing Gas, Aura Break, Telepathy, Surge Surfer, Corrosion)
+    _sit('Neutralizing Gas', field={'neutralizing_gas': 1}, user={'current_ability': 'Huge Power'}),
+    _sit('Desolate Land', field={'weather': 'desolateland'}, types=('Water', 'Fire')),
+    _sit('Primordial Sea', field={'weather': 'primordialsea'}, types=('Fire', 'Water')),
+    _sit('Delta Stream against Flying', field={'weather': 'deltastream'}, foe={'attr': ['Flying']},
+         types=('Electric', 'Ice', 'Rock')),
+    _sit('Aura Break against Dark Aura', user={'current_ability': 'Dark Aura'}, foe={'current_ability': 'Aura Break'},
+         types=('Dark',)),
+    _sit('Surge Surfer in Electric Terrain', user={'current_ability': 'Surge Surfer'},
+         field={'terrain': 'electricterrain'}),
+    _sit('Corrosion against Steel', user={'current_ability': 'Corrosion'}, foe={'attr': ['Steel']}),
+    _sit('Telepathy against ally', foe={'current_ability': 'Telepathy', 'pid': 0}, types=('Ground',)),
 )
 RECOILING = dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
 MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for name in NAMED),
@@ -1098,7 +1112,9 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
 
     # judged on current_ability: ability is already None when this runs a second time for the
     # same move (use_move recalculates the stats), and must then stay switched off
-    if moldbreak and pkm.current_ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
+    if env.neutralizing_gas > 0 and pkm.current_ability not in queries.CANT_SUPPRESS_ABILITIES:
+        pkm.ability = None
+    elif moldbreak and pkm.current_ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
                                       'Flower Gift', 'Heatproof', 'Hyper Cutter', 'Immunity', 'Inner Focus',
                                       'Insomnia',
                                       'Keen Eye', 'Leaf Guard', 'Levitate', 'Lightning Rod', 'Limber',
@@ -1129,6 +1145,8 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Satk *= 0.5
     if pkm.ability in ['Huge Power', 'Pure Power']:
         pkm.Atk *= 2
+    if pkm.ability == 'Hustle':
+        pkm.Atk *= 1.5
     if pkm.ability == 'Guts' and pkm.status:
         pkm.Atk *= 1.5
     if pkm.ability == 'Marvel Scale' and pkm.status:
@@ -1137,11 +1155,13 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
         pkm.Spe *= 1.5
     if pkm.ability == 'Tangled Feet' and pkm.vstatus['confusion']:
         pkm.Eva *= 2
-    if pkm.ability == 'Solar Power' and env.weather == 'sunnyday':
+    if pkm.ability == 'Solar Power' and env.weather in ('sunnyday', 'desolateland'):
         pkm.Satk *= 2
-    if pkm.ability == 'Chlorophyll' and env.weather == 'sunnyday':
+    if pkm.ability == 'Chlorophyll' and env.weather in ('sunnyday', 'desolateland'):
         pkm.Spe *= 2
-    if pkm.ability == 'Swift Swim' and env.weather == 'RainDance':
+    if pkm.ability == 'Swift Swim' and env.weather in ('RainDance', 'primordialsea'):
+        pkm.Spe *= 2
+    if pkm.ability == 'Surge Surfer' and env.terrain == 'electricterrain':
         pkm.Spe *= 2
     if pkm.ability == 'Sand Rush' and env.weather == 'Sandstorm':
         pkm.Spe *= 2
@@ -1156,7 +1176,7 @@ def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
 
     # Item Buff
     if env.pseudo_weather['magicroom'] or pkm.ability == 'Klutz' or pkm.vstatus[
-        'embargo'] or pkm.item and 'Berry' in pkm.item and (
+        'embargo'] or pkm.base_item and 'Berry' in pkm.base_item and (
             pkm.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
         pkm.item = None
     else:
@@ -1248,7 +1268,7 @@ def _was_check_useful(utils, env, players, user, target, move, last):
             user.charge = move['name']
             if move['name'] in ['Solar Beam', 'Solar Blade']:
                 emit(utils.log, actor=user, event='solar', players=players)
-                if env.weather is 'sunnyday':
+                if env.weather in ('sunnyday', 'desolateland'):
                     user.charge = None
             if user.charge is not None:
                 return Onhold
@@ -1307,20 +1327,29 @@ def _was_check_useful(utils, env, players, user, target, move, last):
             if status == 'par' and 'Electric' in target.attr:
                 return NoEffect
             if status in ['psn', 'tox'] and ('Poison' in target.attr or 'Steel' in target.attr):
-                return NoEffect
+                if not (user is not target and user.ability == 'Corrosion'):
+                    return NoEffect
         if sk_name == 'Thunder Wave':
             if sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr:
                 return NoEffect
 
     # calc accuracy
     if move['name'] in ['Thunder', 'Hurricane']:
-        if env.weather is 'sunnyday':
+        if env.weather in ('sunnyday', 'desolateland'):
             acc = 50
-        if env.weather is 'RainDance':
+        if env.weather in ('RainDance', 'primordialsea'):
             acc = 100
 
     if move['name'] == 'Blizzard' and env.weather is 'hail':
         acc = 100
+
+    if sk_ctg != 'Status':
+        if env.weather == 'desolateland' and sk_type == 'Water':
+            emit(utils.log, event='evaporate')
+            return NoLog
+        if env.weather == 'primordialsea' and sk_type == 'Fire':
+            emit(utils.log, event='fizzle')
+            return NoLog
 
     if sk_type == 'Water':
         if target.ability == 'Water Absorb':
@@ -1362,6 +1391,10 @@ def _was_check_useful(utils, env, players, user, target, move, last):
             boost(utils.log, target, env, players, 'atk', 1)
             return NoEffect
 
+    if target.ability == 'Telepathy' and user is not target and user.pid == target.pid and sk_ctg != 'Status':
+        emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
+        return NoEffect
+
     if sk_type == 'Ground' and sk_ctg != 'Status':
         if imm_ground(target, env):
             return NoEffect
@@ -1374,13 +1407,20 @@ def _was_check_useful(utils, env, players, user, target, move, last):
         emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
         return NoEffect
 
+    if 'ohko' in move and target.ability == 'Sturdy':
+        emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
+        return NoEffect
+
     # check no effect move type
     if sk_ctg != 'Status':
         type_buff = 1
         for attr in target.attr:
             if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
                 continue
-            type_buff *= get_attr_fac(sk_type, attr)
+            fac = get_attr_fac(sk_type, attr)
+            if env.weather == 'deltastream' and attr == 'Flying' and fac > 1:
+                fac = 1
+            type_buff *= fac
         if type_buff == 0:
             if not (user.ability == 'Scrappy' and sk_type == 'Normal' and 'Ghost' in target.attr):
                 return NoEffect
@@ -1533,7 +1573,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         power = min(150, int(25 * target.Spe / user.Spe))
 
     # type_buff
-    type_buff = calc_type_buff(move, target)
+    type_buff = calc_type_buff(move, target, env)
 
     if type_buff > 1:
         emit(utils.log, event='effect')
@@ -1647,11 +1687,9 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if user.ability == 'Swarm' and user.HP <= user.maxHP / 3 and sk_type == 'Bug':
         other_buff *= 1.5
 
-    if 'Dark Aura' in [user.ability, target.ability] and sk_type == 'Dark':
-        other_buff *= 1.3
-
-    if 'Fairy Aura' in [user.ability, target.ability] and sk_type == 'Fairy':
-        other_buff *= 1.3
+    if (('Dark Aura' in [user.ability, target.ability] and sk_type == 'Dark')
+            or ('Fairy Aura' in [user.ability, target.ability] and sk_type == 'Fairy')):
+        other_buff *= 0.75 if 'Aura Break' in [user.ability, target.ability] else 1.3
 
     if user.ability == 'Iron Fist' and 'Punch' in sk_name and sk_name != 'Sucker Punch':
         other_buff *= 1.2
@@ -1659,7 +1697,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if user.ability == 'Neuroforce' and type_buff > 1:
         other_buff *= 1.25
 
-    if user.ability == 'Reckless' and 'recoil' in flag:
+    if user.ability == 'Reckless' and ('recoil' in move or move.get('hasCrashDamage')):
         other_buff *= 1.2
 
     if user.ability == 'Rivalry' and user.gender in ['M', 'F'] and target.gender in ['M', 'F']:
@@ -1668,7 +1706,7 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
         else:
             other_buff *= 0.75
 
-    if user.ability == 'Sand Force' and env.weather == Weather.Sandstorm:
+    if user.ability == 'Sand Force' and env.weather == 'Sandstorm':
         if sk_type in ['Rock', 'Steel', 'Ground']:
             other_buff *= 1.3
 
@@ -1771,10 +1809,10 @@ def _was_calc_dmg(utils, user, target, move, env, players, last):
     if not imm_ground(target, env) and env.terrain == 'mistyterrain' and sk_type == 'Dragon':
         other_buff *= 0.5
 
-    if env.weather == 'sunnyday' and sk_type == 'Fire':
+    if env.weather in ('sunnyday', 'desolateland') and sk_type == 'Fire':
         other_buff *= 1.5
 
-    if env.weather == 'RainDance' and sk_type == 'Water':
+    if env.weather in ('RainDance', 'primordialsea') and sk_type == 'Water':
         other_buff *= 1.5
 
     if env.pseudo_weather['mudsport'] and sk_type == 'Electric':

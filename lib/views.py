@@ -55,7 +55,7 @@ class Field:
     ``Env`` -- the weather and the terrain by name, the pseudo-weathers, and each side's conditions by the seat
     a Pokemon sits at (``get_sidecond``, ``get_slotcond``).  The condition dictionaries are the observation's
     copies; nothing here writes to them."""
-    __slots__ = ('weather', 'terrain', 'pseudo_weather', 'sides', 'slots')
+    __slots__ = ('weather', 'terrain', 'pseudo_weather', 'sides', 'slots', 'neutralizing_gas')
 
     def __init__(self, env):
         self.weather = env['weather']['name']
@@ -63,6 +63,7 @@ class Field:
         self.pseudo_weather = env['pseudo_weather']
         self.sides = env['sidecond']
         self.slots = env['slotcond']
+        self.neutralizing_gas = 0
 
     def get_sidecond(self, pkm):
         return self.sides[pkm.pid]

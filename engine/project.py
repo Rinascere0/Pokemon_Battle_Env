@@ -51,7 +51,8 @@ from lib.const import logType, mega_stones, vstatus_turn
 
 # What a weather, a terrain or a screen lasts without the item that makes it last longer (eight with it).
 FIVE = 5
-WEATHERS = frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+WEATHERS = (frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+            | frozenset(('desolateland', 'primordialsea', 'deltastream')))
 TERRAINS = frozenset(move['terrain'] for move in Moves.values() if move.get('terrain'))
 # The three screens, as ``Env.add_sidecond`` names them in its announcement (the seat is the actor) and as a
 # condition of a side is keyed.  Every other condition of a side, and every pseudo-weather, lasts what its move or
@@ -139,7 +140,7 @@ class Told(object):
                 self.sides.pop((actor, ended), None)
         else:
             key = actor
-            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge'):
+            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge', '+truant'):
                 self.acted.add(key)
             if event in HELD:
                 self.items[key] = (True, HELD[event])
@@ -161,7 +162,7 @@ class Told(object):
                 where = target
                 if event in HURTS:
                     self.items[where] = (True, HURTS[event])
-                elif event == 'knockoff':
+                elif event in ('knockoff', 'steal'):
                     self.items[where] = (False, val)
                 elif event == 'trick':
                     self.items[where] = (False, None)      # what it held went to the actor; what it got is told after

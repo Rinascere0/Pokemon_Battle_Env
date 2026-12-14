@@ -147,9 +147,9 @@ def aromatherapy(log, user, players, **given):
 @move('morningsun')
 @move('synthesis')
 def weather_heal(log, target, env, players, heal, **given):
-    if env.weather == 'sunnyday':
+    if env.weather in ('sunnyday', 'desolateland'):
         perc = 2 / 3
-    elif env.weather:
+    elif env.weather in ('RainDance', 'primordialsea', 'Sandstorm', 'hail'):
         perc = 1 / 4
     else:
         perc = 1 / 2

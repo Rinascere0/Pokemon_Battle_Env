@@ -43,6 +43,8 @@ def _setup_mon(pkm, spec):
         pkm.flash_fire = spec['flash_fire']
     if 'next_move' in spec:
         pkm.next_move = spec['next_move']
+    if 'truant_loaf' in spec:
+        pkm.truant_loaf = spec['truant_loaf']
     if 'atk_lv' in spec:
         pkm.stat_lv['atk'] = spec['atk_lv']
     if 'spe' in spec:
@@ -142,16 +144,16 @@ CASES = (
     ('no-guard-target', 'always_hits', {'user': {'ability': 'Swift Swim'}, 'target': {'ability': 'No Guard'}}),
     ('no-guard-neither', 'always_hits', {'user': {'ability': 'Swift Swim'}, 'target': {'ability': 'Swift Swim'}}),
     # legality: Truant, Magnet Pull, Arena Trap
-    ('truant-loafs', 'can_choose', {'user': {'ability': 'Truant', 'next_move': 'Tackle'}}),
-    ('truant-ready', 'can_choose', {'user': {'ability': 'Truant', 'next_move': None}}),
-    ('magnet-pull-traps-steel', 'switch_limit', {'user': {'item': None},
-                                                 'target': {'ability': 'Magnet Pull', 'attr': ['Steel']}}),
-    ('magnet-pull-non-steel', 'switch_limit', {'user': {'item': None},
-                                               'target': {'ability': 'Magnet Pull', 'attr': ['Water']}}),
-    ('arena-trap-grounded', 'switch_limit', {'user': {'item': None},
-                                             'target': {'ability': 'Arena Trap', 'attr': ['Ground']}}),
-    ('arena-trap-flying', 'switch_limit', {'user': {'item': None},
-                                           'target': {'ability': 'Arena Trap', 'attr': ['Flying']}}),
+    ('truant-loafs', 'can_choose', {'user': {'ability': 'Truant', 'truant_loaf': True}}),
+    ('truant-ready', 'can_choose', {'user': {'ability': 'Truant', 'truant_loaf': False}}),
+    ('magnet-pull-traps-steel', 'switch_limit', {'user': {'item': None, 'attr': ['Steel']},
+                                                 'target': {'ability': 'Magnet Pull', 'attr': ['Rock']}}),
+    ('magnet-pull-non-steel', 'switch_limit', {'user': {'item': None, 'attr': ['Water']},
+                                               'target': {'ability': 'Magnet Pull', 'attr': ['Steel']}}),
+    ('arena-trap-grounded', 'switch_limit', {'user': {'item': None, 'attr': ['Ground']},
+                                             'target': {'ability': 'Arena Trap', 'attr': ['Flying']}}),
+    ('arena-trap-flying', 'switch_limit', {'user': {'item': None, 'attr': ['Flying']},
+                                           'target': {'ability': 'Arena Trap', 'attr': ['Ground']}}),
     # stats & paralysis_speed
     ('defeatist-low-hp', 'stat_values', {'user': {'ability': 'Defeatist', 'hp_frac': 0.5}}),
     ('defeatist-high-hp', 'stat_values', {'user': {'ability': 'Defeatist', 'hp_frac': 0.9}}),

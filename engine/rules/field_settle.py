@@ -194,7 +194,9 @@ def sticky_web_on_entry(env, log, pkm, players, grounded, boost, **given):
     if not grounded:
         return
     emit(log, actor=pkm, event='+stickyweb', players=players)
-    boost(log, pkm, env, players, 'spe', -1)
+    opp = players[1 - pkm.pid]
+    foe = opp.get_pivot() if opp.pivot >= 0 else None
+    boost(log, pkm, env, players, 'spe', -1, src=foe, bypass_sub=True)
 
 
 @field('entry_hazards', 'stealthrock')

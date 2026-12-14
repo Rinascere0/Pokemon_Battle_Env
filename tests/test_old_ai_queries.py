@@ -75,6 +75,7 @@ DECLARED = OrderedDict((
 REACH = OrderedDict((
     ('smackdown', 'a Flying Pokemon is safe from Ground unless Smack Down brought it down: it was safe only when '
                   'Smack Down had brought it down'),
+    ('weather', 'primal weather (Desolate Land / Primordial Sea) turns away damaging Water / Fire moves'),
 ))
 ALL = tuple(DECLARED)
 EVERYTHING = {tool: tuple(name for name in ALL if name != 'fraction_twice'), tool2: ALL}     # what each AI declares
@@ -206,10 +207,13 @@ def rated(pair, move, env, off=()):
 def reaches(pair, move, env, off=()):
     """Whether the move can reach its target, as the AI says now, with ``off`` as it was."""
     mine, foe, _ = views_of(pair, env)
+    field = views.Field(env)
+    if 'weather' in off:
+        field.weather = None
     with ExitStack() as stack:
         if 'smackdown' in off:
             stack.enter_context(mock.patch.object(queries, 'imm_ground', _immune_to_ground_as_it_was))
-        return queries.turned_away(mine, foe, move, views.Field(env)) is None
+        return queries.turned_away(mine, foe, move, field) is None
 
 
 def could_matter(pair, move, field):
@@ -417,8 +421,9 @@ def survey(ai, states, stride=STRIDE, decide_too=True):
                     rated_differently = True
                     again = lambda off, pair=pair, move=move: reaches(pair, move, env, off)     # noqa: E731
                     flying = 'Flying' in pair.foe.attr and not pair.foe.vstatus['roost'] and move['type'] == 'Ground'
+                    reach_could = (('smackdown',) if flying else ()) + (('weather',) if on.field.weather is not None else ())
                     if _close(again(tuple(REACH)), reached):
-                        under = under_which(again, reached, ('smackdown',) if flying else (), tuple(REACH))
+                        under = under_which(again, reached, reach_could, tuple(REACH))
                         out['reach_differ'][' + '.join(under)] += 1
                         out['unpredicted'] += 'unpredicted' in under
                     else:

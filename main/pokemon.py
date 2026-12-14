@@ -175,6 +175,8 @@ class Pokemon:
         self.can_gen_action = True
         # True if player can gen action next turn
         self.can_gen_move = True
+        # True when a Truant Pokemon will loaf on its next move attempt
+        self.truant_loaf = False
         # True if pkm can switch
         self.can_switch = True
 
@@ -218,7 +220,7 @@ class Pokemon:
     def loss_pp(self, move, pp):
         for i, m in enumerate(self.moves):
             if m == move['name']:
-                self.pp[i] -= pp
+                self.pp[i] = max(0, self.pp[i] - pp)
 
     def add_cond(self, cond):
         if cond is not None:
@@ -249,7 +251,7 @@ class Pokemon:
         which answers without touching anything; keeping the answer is all that happens here.  ``raw``: an
         Unaware Pokemon is involved in the move, the four battle stats come without their boosts.
         ``moldbreak``: this is the target of the damaging move of a Mold Breaker user."""
-        self.ability = queries.ability_in_force(self, moldbreak)
+        self.ability = queries.ability_in_force(self, moldbreak, env)
         self.item = queries.item_in_force(self, env, target)
         self.Atk, self.Def, self.Satk, self.Sdef, self.Spe, self.Eva, self.Acc = queries.stat_values(
             self, env, self.ability, self.item, raw)

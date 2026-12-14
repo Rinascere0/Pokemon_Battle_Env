@@ -24,7 +24,6 @@
 | 18 | 16 个精灵的动态图仍然缺失 | 资源 | — |
 | 24 | Future Sight / Doom Desire 当回合就打中，两回合后不再结算（一用就崩的部分已修，见 #17） | 规则错误 | 无 |
 | 33 | Focus Punch 没有蓄力回合 | 规则错误 | 无 |
-| 34 | Truant 不生效 | 规则错误 | 无 |
 | 36 | Struggle 打不到幽灵，也没有反伤 | 规则错误 | 没 PP 时 |
 | 37 | Sleep Talk 扣错 PP，还能调出变化招式 | 规则错误 | 1 套 |
 | 38 | Transform 之后和对方共用 PP | 规则错误 | 1 套 |
@@ -33,15 +32,6 @@
 | 44 | 威力为 0 的攻击招式只打 1 点伤害 | 规则错误 | 无 |
 | 45 | 暴击不无视能力等级和墙 | 规则错误 | 每一局 |
 | 46 | Sacred Sword 等招式不无视对方的强化 | 规则错误 | 11 套 |
-| 51 | Shadow Tag 和 Magnet Pull 不困人 | 规则错误 | 2 套 |
-| 52 | Sturdy 没有实现 | 规则错误 | 无 |
-| 54 | Sand Force 无效，也不免疫沙暴伤害 | 规则错误 | 2 套 |
-| 55 | Reckless 无效 | 规则错误 | 无 |
-| 56 | Hustle 不加攻击 | 规则错误 | 无 |
-| 57 | Big Pecks 保护的是攻击 | 规则错误 | 无 |
-| 58 | Cute Charm 永远不触发 | 规则错误 | 无 |
-| 59 | Oblivious 不拦截挑拨和着迷 | 规则错误 | 无 |
-| 61 | 清净之躯等特性不挡黏黏网 | 规则错误 | 1 套 |
 | 62 | 冰属性会被冻结，电属性会被麻痹 | 规则错误 | 冰系 / 电系 |
 | 63 | 冰冻时用能解冻的招式只提示不解冻 | 规则错误 | 18 套带这些招式 |
 | 64 | 精神场地挡下了负先制的招式 | 规则错误 | 无 |
@@ -74,10 +64,7 @@
 | 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 103 | Roar、Whirlwind、Dragon Tail、Circle Throw 换上来的宝可梦由被换下的一方挑，规则是随机 | 规则错误 | 118 套（按 500 套数） |
 | 105 | 被 Roar 这类招式强制换下的宝可梦，在场下又发动一次逃出包带 | 规则错误 | 3 套（按 500 套数，带逃出包带的） |
-| 106 | Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换 | 规则错误 | 无（按 500 套数） |
-| 108 | Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替 | 规则错误 | 4 套（按 500 套数） |
 | 109 | 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
-| 110 | Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方 | 规则错误 | 2 套（按 500 套数，带 Arena Trap 的） |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
@@ -89,9 +76,6 @@
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
 | 122 | 先读 AI 的第二眼给换不了的一方可换人：被磁力抓着的宝可梦照样换下去 | AI | 带 Magnet Pull 的队伍里会见（十局里 1,418 次） |
 | 123 | 策略 AI 往假设对局的引擎对象上写自己的记号：引擎的 `clone()` 复制一个假设对局贵三倍 | 工程 | 只影响用时 |
-| 124 | Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数；带它们的宝可梦下场之后，这一局再换的天气只公告、不生效 | 规则错误 | 15 套（按 500 套数，带这两个特性之一的） |
-| 126 | Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果 | 规则错误 | 180 套（按 500 套数，带原始固拉多、原始盖欧卡的） |
-| 127 | Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具 | 规则错误 | 8 套（按 500 套数，OU 7 套、Ubers 1 套） |
 | 128 | 对方使用没有 `OppMove:` 版本的招式时，贴着一只宝可梦的特效上下也翻了（脚下的一团火到了头顶），方向类的图片是左右镜像、不是转过去 | 界面 | — |
 | 129 | 贴着宝可梦的特效离它的距离不跟着场地缩放：只在一身上的片段保持像素数（手机上散得开），两只的片段按两个站位之间的线段缩放 | 界面 | — |
 | 130 | `tests/test_equivalence.py` 的"引擎崩溃"那条用例按对象的地址计数，全量里偶发失败（一遍里见到一次） | 工程 | — |
@@ -122,7 +106,6 @@
 | 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
 | 165 | `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
-| 166 | 一招还剩 1 点 PP 时对着有 Pressure 的对手用，PP 变成 −1，这一招就再也用不完 | 规则错误 | 4 套（012、014、039、045） |
 | 167 | 联机：对局刚结束时有客户端断开，这一局第二个座位的战绩没有记进 Redis（会话的线程在 `game_end` 里 `KeyError`） | 接口 | — |
 | 168 | 联机：等断开的座位回来的时候，服务器每秒在控制台上打一行 `wait reconnect` | 工程 | — |
 | 169 | 联机：每次登录，服务器在控制台上打印口令的散列值 | 接口 | — |
@@ -136,11 +119,7 @@
 | 178 | Mind Blown 的使用者总是倒下 | 规则错误 | 1 套 |
 | 180 | 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点 | 规则错误 | 带吸取类招式的 102 套、带反伤类招式的 102 套 |
 | 181 | Eject Button 和 Red Card 被变化招式打中也会发动 | 规则错误 | Eject Button 3 套、Red Card 1 套 |
-| 182 | Color Change 把宝可梦变成 `NoAttr` 属性 | 规则错误 | 无 |
 | 183 | Big Root 让自我回复的招式也多回 30% | 规则错误 | 无 |
-| 184 | 寄生种子对带 Magic Guard 的宝可梦没扣血，种下的一方却回了 1 点 | 规则错误 | Magic Guard 36 套、Leech Seed 72 套 |
-| 185 | 被同命带走的宝可梦还会“发动”Moxie、Beast Boost、Battle Bond | 规则错误 | Battle Bond 26 套、Beast Boost 96 套、Moxie 3 套、Destiny Bond 8 套 |
-| 186 | 另外十二个特性没有任何处理 | 规则错误 | Justified 37 套、Cursed Body 12 套、其余各 1 到 5 套 |
 | 189 | 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一 | 规则错误 | 无 |
 | 190 | 击中要害的一击照样被墙减半 | 规则错误 | Reflect 20 套、Light Screen 22 套 |
 | 191 | Crafty Shield 什么变化招式也挡不住 | 规则错误 | 无 |
@@ -250,14 +229,6 @@
 - 规则：先制度 −3。回合开始时蓄力，之后被招式击中就散失注意力，这一回合不能攻击；没被打到才攻击。
 - 影响：预置队伍里没有。
 - 验证：更快的 Electrode 用 Tackle 打了 Mew 之后，Mew 的 Focus Punch 照常命中。
-
-### 34. Truant 不生效
-
-- 症状：带 Truant 的宝可梦每回合都能行动。
-- 位置：`engine/legality.py` 的 `can_choose`（回合末 `engine/mon.py` 的 `finish_turn` 问它，记在 `can_gen_move` 上）算了，但引擎、界面、AI 都不读它。
-- 规则：每两回合只能行动一回合。
-- 影响：预置队伍里没有。Slaking 会变成没有代价的 670 种族值。
-- 验证：带 Truant 的 Mew 连续四回合用 Tackle，四次都打出来了。
 
 ### 36. Struggle 打不到幽灵，也没有反伤
 
@@ -687,78 +658,6 @@
 
 #### 特性与道具
 
-### 51. Shadow Tag 和 Magnet Pull 不困人
-
-- 症状：对方有 Shadow Tag，或者对方有 Magnet Pull 而我方是钢属性，我方照样可以主动换人。
-- 位置：`engine/legality.py` 的 `switch_limit`（阶段 3a 之前在 `engine/mon.py` 的 `finish_turn` 里）。Magnet Pull 判断的是对方自己是不是钢属性，应该看我方；Shadow Tag 原来的条件写的是 `target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag'`，恒为假，阶段 3a 起这一行不写了，照样不困人。同类的还有第 110 条（Arena Trap 看错了对象）和第 109 条（第一回合不判）。
-- 规则：Shadow Tag 让对方不能主动换人。幽灵属性不受影响；Shed Shell 和 U-turn、Volt Switch、Baton Pass 这类换人招式不受影响；同样带 Shadow Tag 的也不受影响。Magnet Pull 只困住钢属性的对方。
-- 影响：预置队伍 2 套带 Magnet Pull。
-- 验证：对方带 Shadow Tag 或 Magnet Pull，一回合后我方的 `can_switch` 还是 `True`。`tests/test_engine_legal.py` 的 `test_why_it_may_not_be_switched_out` 守着现状。
-
-### 52. Sturdy 没有实现
-
-- 症状：满 HP 的宝可梦被一击打倒时直接倒下，不会剩下 1 点 HP。气势披带是对的。
-- 位置：`engine/mon.py` 的 `to_faint` 只看了 Focus Sash。
-- 规则：满 HP 时受到致命攻击会以 1 点 HP 撑住；一击必杀的招式对它无效。
-- 影响：预置队伍里没有。
-- 验证：满血、最大 HP 被调成 10 的 Skarmory（带 Sturdy）吃一记 Close Combat，倒下了；带 Focus Sash 的对照组剩 1 点 HP。
-
-### 54. Sand Force 无效，也不免疫沙暴伤害
-
-- 症状：沙暴下 Sand Force 的岩石、地面、钢属性招式没有 1.3 倍加成；它每回合还照样掉沙暴的伤害。
-- 位置：`engine/queries.py` 的 `damage` 写的是 `env.weather == Weather.Sandstorm`。`Weather.Sandstorm` 是整数 2，`env.weather` 是字符串 `'Sandstorm'`，永远不相等。`engine/mon.py` 的 `end_turn` 里，沙暴免疫的名单没有它。
-- 规则：沙暴下这三类招式威力 ×1.3，并且不受沙暴伤害。
-- 影响：预置队伍 2 套带 Sand Force。
-- 验证：沙暴下 Power Gem 的伤害和不带特性时一样；回合结束掉了 1/16 最大 HP。
-
-### 55. Reckless 无效
-
-- 症状：带 Reckless 用 Brave Bird，伤害没有 1.2 倍加成。
-- 位置：`engine/queries.py` 的 `damage` 写的是 `'recoil' in flag`。招式数据里 `recoil` 和 `flags` 是平级的字段，不在 `flags` 里。
-- 规则：有反作用力的招式和失败时自己受伤的招式（飞踢、飞膝踢）威力 ×1.2。
-- 影响：预置队伍里没有。
-- 验证：Brave Bird 的伤害和不带特性时一样，比值 1.00。
-
-### 56. Hustle 不加攻击
-
-- 症状：物理招式命中 ×0.8 有，攻击 ×1.5 没有。
-- 位置：`engine/queries.py` 的 `stat_values` 没有 Hustle；只有 `accuracy` 里命中率的 0.8。
-- 规则：攻击 ×1.5，物理招式命中 ×0.8。
-- 影响：预置队伍里没有。
-- 验证：Tackle 的伤害和不带特性时一样。
-
-### 57. Big Pecks 保护的是攻击
-
-- 症状：带 Big Pecks 的宝可梦被 Leer 降了防御，被 Growl 降了攻击。两个都反了。
-- 位置：`engine/mon.py` 的 `boost`，`pkm.ability == 'Big Pecks' and stat == 'atk'`。
-- 规则：Big Pecks 保护防御不被降低；保护攻击的是 Hyper Cutter。
-- 影响：预置队伍里没有。
-- 验证：对方先后用 Leer 和 Growl 各一次，结果防御等级 −1、攻击等级 0；按规则应该是防御 0、攻击 −1。
-
-### 58. Cute Charm 永远不触发
-
-- 症状：用接触招式打带 Cute Charm 的异性宝可梦，从来不会着迷。
-- 位置：`main/utils.py` 的 `effect_move`，Cute Charm 分支 `user.add_vstate('attract', cond=None, user=user)`。传进去的是攻击者自己，性别永远相同，于是失败；应该传 `target`。
-- 规则：被接触招式击中时，30% 概率让对方着迷，只对异性有效。
-- 影响：预置队伍里没有。
-- 验证：雄的 Mew 用 Tackle 打雌的、带 Cute Charm 的 Mew，固定随机数 0.2，攻击者的 `vstatus['attract']` 还是 0。
-
-### 59. Oblivious 不拦截挑拨和着迷
-
-- 症状：带 Oblivious 的宝可梦照样会被挑拨、会着迷。
-- 位置：`engine/mon.py` 的 `add_vstate`，Oblivious 那一行只打印了日志，没有 `return False`。
-- 规则：Oblivious 的宝可梦不会着迷，也不受 Taunt 影响。
-- 影响：预置队伍里没有。
-- 验证：带 Oblivious 的 Mew 被 Taunt 之后 `vstatus['taunt']` 是 2。
-
-### 61. 清净之躯等特性不挡黏黏网
-
-- 症状：带 Clear Body、White Smoke、Full Metal Body 的宝可梦踩到黏黏网照样降速度。
-- 位置：`engine/mon.py` 的 `switch`，黏黏网调用 `boost(log, pkm, env, players, 'spe', -1)` 时没有传 `src`，而这几个特性只在 `src` 存在时生效。
-- 规则：这三个特性不受黏黏网影响。
-- 影响：预置队伍 1 套带 Clear Body。
-- 验证：Registeel（Clear Body）踩着黏黏网换上场，速度等级 −1。
-
 ### 62. 冰属性会被冻结，电属性会被麻痹
 
 - 症状：冰属性的宝可梦能被冻结，电属性的能被麻痹。
@@ -857,38 +756,6 @@
 - 建议：效果强制换人之后，不再对挨招的那一只跑 `move_after_hit`，或者只对还在场上的做；固定场景 `forced_by_foe` 会跟着变，按声明的差异验收，另录基线。
 - 验证：2026-12-02 读代码，并在架构重构的分支 `refactor/pausable-turn` 上重放固定场景 `forced_by_foe`：第 19 回合 Rhyperior 用 Roar，对方场上的 Amoonguss（带着逃出包带）被换下、Reuniclus 上来，紧接着战报是 `Amoonguss use_item Eject Button`、`Reuniclus withdraw`，对方又被要求换人。`tests/test_engine_turn.py` 在那条分支上有一条用例把这个行为照现在的样子钉住了。
 
-### 106. Emergency Exit 在混乱中打伤自己、被 Sheer Force 的招式打中时也换人，被 Mold Breaker 的招式打中时不换
-
-- 症状：(1) 混乱中打伤自己掉到一半血以下，引擎让它换下场，规则上不换；(2) 被 Sheer Force 加强的招式打中掉到一半血以下，引擎让它换，规则上不换；(3) 被 Mold Breaker、Teravolt、Turboblaze 的攻击招式打中掉到一半血以下，引擎不让它换，规则上会换。
-- 位置：`engine/mon.py` 的 `damage` 里 `if pkm.ability == 'Emergency Exit' and pkm.HP < pkm.maxHP / 2 <= pkm.HP + val:` 这一句，只看特性名和血量。混乱中打伤自己走的也是 `damage`，所以 (1)；没有看这一招是不是 Sheer Force 的，所以 (2)；Mold Breaker 的招式结算期间目标的特性被关掉（`calc_stat` 把 `self.ability` 置空，招式结算完才放回来），所以 (3)。
-- 规则：神奇宝贝百科（英文版）的 Emergency Exit 条目：受到伤害掉到一半血以下就换人，混乱中打伤自己的不换，被 Sheer Force 的招式打中的不换。Mold Breaker 只拦会削弱或挡住招式的特性（同百科的 Mold Breaker 条目），Emergency Exit 不在其列。
-- 影响：自己组的 Golisopod。2026-12-01 的 500 套预置队伍里没有带这个特性的。
-- 连带：换人的时机（原第 104 条：伤害落下的那一刻就换）在架构重构阶段 2c 的分支上修掉了，换成招式结算完才换，见 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节；这一条说的三种情形当时没有动。
-- 建议：判断时看清伤害是怎么来的：混乱中打伤自己的不算，Sheer Force 的招式造成的伤害不算，特性在 Mold Breaker 的招式期间被关掉的那一只也要看它本来的特性（`current_ability`）。每种配一个用例。
-- 验证：2026-12-02 读代码、对照百科，没有写复现用例；(3) 的规则一条是按百科里 Mold Breaker 的表述推的，没有在官方对局里核对。
-
-### 108. Unnerve 下树果隔一次算能力值才失效，对方没有 Unnerve 之后还在交替
-
-- 症状：场上有一方带 Unnerve 时，带树果的宝可梦第一次算能力值树果被关掉（`item` 是空的），第二次算又回来了，第三次又关掉，这样交替下去；之后对方已经没有 Unnerve 了（换了特性或换了人），也还是交替。所以 Unnerve 挡树果只挡住一半的时候，挡过一次之后没有 Unnerve 也还会挡一半的时候。
-- 位置：`engine/queries.py` 的 `item_in_force`（`Pokemon.calc_stat` 问它并记住），道具那一段：`pkm.item and 'Berry' in pkm.item and (...)`。判断手里是不是树果读的是上一次算完留在 `pkm.item` 里的值，不是 `base_item`：上一次把它置空了，这一次的条件就不成立，`return pkm.base_item` 又把它放回来。
-- 规则：Unnerve 在场时（任何一方），双方的宝可梦都不能吃树果。
-- 影响：带 Unnerve 的对局里带树果的宝可梦。预置队伍里带 Unnerve 的 4 套（388、359、382、486 号；001–051 里没有）。
-- 建议：判断看 `base_item`。
-- 验证：2026-12-03 在架构重构阶段 2g 的分支上用探针跑的（Blissey 带 Sitrus Berry，对面 Mamoswine 带 Unnerve，连算六次：空、Sitrus Berry、空、Sitrus Berry、空、Sitrus Berry；对面的特性换成 Thick Fat 之后照旧交替）。不看探针的复现，在仓库根目录的 Python 里：
-
-  ```python
-  import tests.test_engine_turn as T
-  from engine.turn import TURN
-  flow = T._battle(T._sheet('Blissey', 'Sitrus Berry', 'Natural Cure', ['Soft-Boiled', 'Toxic', 'Protect', 'Splash']),
-                   T._sheet('Mamoswine', 'Leftovers', 'Unnerve', ['Earthquake', 'Ice Shard', 'Protect', 'Splash'])).flow
-  T._reach(flow, T.Plan({}), TURN)
-  me, foe = [p.get_pivot() for p in flow.players]
-  print([me.calc_stat(flow.env, foe) or me.item for _ in range(4)])   # [None, 'Sitrus Berry', None, 'Sitrus Berry']
-  ```
-
-- 级别：P2（规则错误；不影响架构重构各阶段的验收，重构不改它）。
-- 来源：历史遗留。2026-12-03 写阶段 2h 的查询对照用例时读代码发现，用探针跑出来的。
-
 ### 109. 首发的第一回合不判定能不能换人：Arena Trap 困不住第一回合的对方
 
 - 症状：能不能主动换人（`can_switch`）是回合末由 `finish_turn` 判定的；首发进场时 `switch()` 把它直接置成 `True`，第一回合还没有判过。对方首发带 Arena Trap（按引擎自己的判定，见第 110 条）时，我方首发第一回合照样可以换人，第二回合起才困住。
@@ -899,63 +766,6 @@
 - 验证：2026-12-03 在架构重构阶段 3a 的分支上：基线 `9bd1b52` 的三份无界面的快速记录（scenarios 15 局、beta 200 局、smart-vs-genius 6 局）的 9,856 个出招决策点上，留下的 `can_switch` 和现问的 `switch_limit` 有 2 处不同，都是第一回合对 Magnezone；用例 `tests/test_engine_legal.py` 的 `test_a_lead_is_not_held_before_the_first_turn_has_ended` 用 Dugtrio 守着现状。
 - 级别：P3（规则错误，只影响第一回合、带困人特性的对局；不影响架构重构各阶段的验收，重构不改它）。
 - 来源：历史遗留。2026-12-03 写架构重构阶段 3a（`engine/legality.py`）时，用探针比"留下的限制"和"现在问规则"发现的。
-
-### 110. Arena Trap 看的是带这个特性的宝可梦自己接不接地，不是对方
-
-- 症状：对方带 Arena Trap 时，飞行属性、飘浮、被电磁飘浮浮起来的宝可梦照样不能主动换人；反过来，带 Arena Trap 的宝可梦自己离地之后（Magnet Rise、Telekinesis，或者换成了飞行属性）就不困人了。
-- 位置：`engine/legality.py` 的 `switch_limit`（阶段 3a 之前在 `engine/mon.py` 的 `finish_turn` 里）：`target.ability == 'Arena Trap' and not imm_ground(target, env)`——接地与否看的是 `target`，应当看被问的那一只。
-- 规则：Arena Trap 让不能主动换人的只有站在地上的对方；飞行属性、飘浮等离地的对方不受影响。
-- 影响：预置队伍里带 Arena Trap 的 2 套（按 500 套数）；对上离地的宝可梦时多困住了对方。
-- 建议：把 `imm_ground(target, env)` 改成看被问的那一只；和第 51 条一起修，`fix/what-is-grounded` 合入之后再看一遍 `imm_ground`。
-- 验证：2026-12-03 在架构重构阶段 3a 的分支上读代码；用例 `tests/test_engine_legal.py` 的 `test_why_it_may_not_be_switched_out` 守着现状（我方飞行属性、对方带 Arena Trap：困住；对方带 Arena Trap 且是飞行属性或被电磁飘浮浮起来：不困）。没有写修复后的复现。
-- 级别：P3（规则错误，和第 51 条同类；不影响架构重构各阶段的验收，重构不改它）。
-- 来源：历史遗留。2026-12-03 把这条规则搬进 `engine/legality.py` 时读代码发现。
-
-### 124. Air Lock、Cloud Nine 登场时不生效：引擎只在特性被换成它们的时候才记数
-
-- 症状：带 Air Lock 或 Cloud Nine 的宝可梦在场时，天气的效果照常生效（雨里水招的威力、沙暴掉血、日光下的速度……）。它下场时倒会减一次计数。
-- 位置：`main/env.py` 的 `set_air_lock(flag)` 给 `air_lock` 加减计数，计数大于 0 时把 `weather` 置空；只有 `engine/mon.py` 的 `set_ability` 在特性换进、换出这两个名字时调它（Role Play、Entrainment 这类换特性的招式调 `set_ability`），`switch()` 只在带这两个特性之一的宝可梦下场时 `set_air_lock(-1)`，上场时没有一处 `set_air_lock(1)`。所以计数只会是 0 或负数，`weather` 从来不会因为它们被置空。
-- 规则：Air Lock、Cloud Nine 在场时所有天气的效果都被消除（天气本身还在，计时照走）；它下场后天气的效果恢复。
-- 影响：预置队伍里 15 套带着这两个特性之一的宝可梦（按 500 套数）。对上的对局里，本该没有的天气效果照常算。
-- 连带：观察里 `env.weather.name` 取的是 `env.weather`，这两个特性真生效时引擎把它置空，观察会说"没有天气、还剩几回合"。策略 AI 造假设场地时把这种情况当作没有天气（`engine/turn.py` 的 `field_like`；PR #65 声明的一条差异，证据的 180 局里没有出现）。修这一条时要一起看观察该怎么说背后的那个天气（[`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 第 4 节）。
-- 建议：上场时 `set_air_lock(1)`（`switch()` 里下场那一处的对面），或者不靠计数，每次问"场上有没有带这两个特性的"。`Env.set_weather` 里"计数为 0 才写生效的天气"那一句要一起改：按计数是不是 0 来写，负数的时候就不写了。
-- 验证：读代码（2026-12-04）。复现：`tests/test_engine_turn.py` 的 `AFieldAsTold.test_under_an_air_lock_it_has_no_weather_where_the_battle_keeps_one` 里，Pelipper（Drizzle）对 Rayquaza（Air Lock）首发之后，场地上 `weather` 仍是 `'RainDance'`、`air_lock` 是 0；那个用例是手工 `set_air_lock(1)` 才走到"背后有天气"的场面。
-- 连带（2026-12-05 收口那一批的探针看到的，这是它下场之后的另一半）：带这两个特性之一的宝可梦每下场一次，计数就减一；成了负数之后 `Env.set_weather` 不再把新天气写成生效的那一个（它只在计数为 0 时写）。这一局后面再换的天气就只公告、不生效：场地上生效的还是原来那个（原来的天气计时走完就成了没有天气），伤害和速度照它算，战报和 `real_weather` 说的却是新天气。探针在基线 `engine/alpha` 的 2,000 局里见到 1 局：第 12 回合起公告的是日光，场上生效的一直是沙暴，两个座位 24 个决策点；基线其余 28 份记录里没有。真值在改动前后两棵树上相同，不是投影带来的。
-- 级别：P2（规则错误，15 套队伍会见；它下场之后这一局的天气全错。2026-12-05 探针看到后半段之前记的是 P3）。
-- 来源：历史遗留。PR #65（阶段 3，模拟工厂只收授权的观察）定"观察不说的按没有造"时，要看清 Air Lock 之下观察给什么，才发现的；没有修。
-
-### 126. Desolate Land、Primordial Sea、Delta Stream 三个特性没有任何效果
-
-- 症状：带这三个特性之一的宝可梦上场，场上什么天气也不设（`env.weather` 还是 `None`）：非常日照、非常降雨、乱流都不会出现，水招照常打得到原始固拉多（Groudon-Primal），火招照常打得到原始盖欧卡（Kyogre-Primal）。
-- 位置：上场时带来天气的特性只在 `main/utils.py` 认四个（`user.ability == 'Drizzle'`、`'Drought'`、`'Snow Warning'`、`'Sand Stream'`）；`engine/` 和 `main/` 里没有一处写这三个名字。
-- 规则：Desolate Land 是非常日照（火招威力 ×1.5，水招失败），Primordial Sea 是非常降雨（水招威力 ×1.5，火招失败），Delta Stream 是乱流（飞行属性的弱点都不算效果拔群，天气招式和另外几个带来天气的特性失败）。三种都在带特性的宝可梦在场时持续，没有回合数；能互相取代，别的天气取代不了它们。对照过神奇宝贝百科。
-- 影响：500 套预置队伍里 180 套带着前两个（Groudon-Primal 167 只、Kyogre-Primal 13 只，都在 Ubers 分级，207 套里的 180 套；队伍文本直接写原始形态和红宝珠、蓝宝珠，不靠原初回归）。这些对局里它们照常上场、照常出手，只是特性是空的。Delta Stream 属于超级进化的烈空坐，队伍文本里没有直接带的。
-- 连带：`CLAUDE.md`"容易踩的坑"里写着原初回归没有机制、宝珠是死道具；[`HISTORY.md`](HISTORY.md) 里原作者 2023-06-03 的待办列着这三个特性，没有做完。
-- 建议：三种天气加进 `Env`（没有回合数，带特性的宝可梦下场时收走），上场时的分支、招式的威力和能不能打到里认它们，相性认乱流。这是大改规则，Ubers 分级的对局会大变，要声明差异、重录基线。
-- 验证：仓库根目录下运行下面四行，打出 `None 0`（第一回合之前场地上没有天气；换 `'Kyogre-Primal', 'Blue Orb', 'Primordial Sea'` 或 `'Rayquaza-Mega', 'Leftovers', 'Delta Stream'` 一样；2026-12-05 在 PR #65 的末梢 `30c3c65` 上，逐个回合读天气的探针把带来天气和场地的特性都试了一遍：Drizzle、Drought、Sand Stream、Snow Warning 和四种场地特性都照规则设了 5 回合、带延长道具 8 回合）：
-
-  ```python
-  import contextlib, io
-  from tests.test_smart_ai import FODDER, _sheet, _two_teams
-  with contextlib.redirect_stdout(io.StringIO()):
-      game = _two_teams(_sheet('Groudon-Primal', 'Red Orb', 'Desolate Land', '252 HP', 'Bold', ['Splash', 'Tackle', 'Growl', 'Tail Whip']), FODDER)
-  print(game.g.env.weather, game.g.env.weather_turn)
-  ```
-
-- 级别：P2（规则错误，Ubers 分级的大多数队伍带着；对局不崩）。
-- 来源：历史遗留（原作者的待办）。PR #57 的条目把"特性带来的天气和场地只有 5 回合，延长道具对特性也生效"记成了问题；#66 核对神奇宝贝百科（第六世代起就是这样，不是缺陷）之后更正了那一句，又把每个带来天气和场地的特性都试了一遍，才发现没有效果的是这三个。没有修。
-
-### 127. Pickpocket 写成了攻击方的 Magician：被打的一方带着它时不生效，带着它的攻击方反倒会偷道具
-
-- 症状：被打的一方带着 Pickpocket、没带道具，被接触招式打中之后不偷攻击方的道具；反过来，攻击方带着 Pickpocket、没带道具，打中对方之后把对方的道具偷走（这是 Magician 的效果）。偷的时候公告的是被打一方的特性（不管它是什么）。
-- 位置：`main/utils.py` 的 `resolve_move` 里招式命中之后的一处（`if user.ability in ['Magician', 'Pickpocket'] and not user.base_item:`）：两个特性写在同一个分支里，都按攻击方算，也不看招式带不带 `contact`；跟着的 `emit(log, actor=target, event=target.ability, type=logType.ability)` 公告的是 `target` 的特性。被打的一方失去道具没有事件说出。
-- 规则：Magician——攻击方没带道具时，打中对方就把对方的道具偷走。Pickpocket——带着它的一方没带道具时，被接触招式打中就把攻击方的道具偷走。对照过 Pokémon Showdown。
-- 影响：500 套预置队伍里 8 套带着这两个特性之一：Pickpocket 都在 Weavile 上（OU 的 48、49、50、51、150 号，都带着讲究系列道具，道具丢了之后才会生效）；Magician 在 Hoopa-Unbound 上（OU 的 16、56 号）和 Hoopa 上（Ubers 的 431 号）。带着 Pickpocket 的宝可梦被打时本该偷到道具而偷不到；它出手打中对方、自己没带道具时，反而不该偷却偷了。
-- 连带：信息契约的道具三态靠事件说出道具有没有（收口那一批）：Magician 偷到之后有一条 `obtain`（攻击方得到了什么），被打的一方丢了道具没有事件。
-- 建议：拆成两处——攻击方是 Magician 时偷对方的；被打的一方是 Pickpocket、招式带 `contact`、它没带道具时偷攻击方的。公告的是偷的那一方的特性；被打的一方丢了道具也交一条事件（像 `knockoff` 那样）。改规则，带着它的对局会变，要声明差异、带回归用例（被打的一方偷到、攻击方带着 Pickpocket 不偷、Magician 照旧）。
-- 验证：仓库根目录下运行 `python -c "$(cat pickpocket_probe.py)"`（探针在 PR #66 的证据目录里），四个场面各打一回合：被打的一方带着 Pickpocket——双方的道具都没变（规则上它应当拿到攻击方的 Leftovers）；攻击方带着 Pickpocket——攻击方拿到了对方的 Leftovers（规则上不应当）；攻击方带着 Magician——拿到了（对）；招式没有命中——不变。2026-12-05 在 PR #65 的末梢 `30c3c65` 上。
-- 级别：P3（规则错误，8 套队伍会见；对局不崩）。
-- 来源：历史遗留。收口那一批（阶段 3）盘点哪些事件说出道具时读代码看到，跑了探针确认；没有修。
 
 ### 175. Air Balloon 从不起作用：不接地，也不会被打爆
 
@@ -1027,33 +837,6 @@
 - 级别：P3（规则错误，预置队伍里 4 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
-### 182. Color Change 把宝可梦变成 `NoAttr` 属性
-
-- 症状：带 Color Change 的宝可梦被打中以后，属性变成 `['NoAttr']`（相性表里这一列对谁都是 1：它从此对所有招式都是中性相性，原来的免疫和抵抗都没有了）。
-- 位置：`engine/mon.py:587–589` 把 `damage` 的参数 `attr` 当成这一招的属性交给 `change_type`；招式的伤害调 `damage` 时传的是 `attr='NoAttr'`（`main/utils.py:690`），只有隐形岩（`engine/mon.py:949`）和灼伤（`engine/mon.py:687`）两处传真正的属性。
-- 规则：变成打中它的那一招的属性。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里没有带 Color Change 的。
-- 连带：没有。
-- 建议：`damage` 另收一个“这一击的属性”，Color Change 用它。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  g = _battle(_mon('Kecleon', None, 'Color Change', ['Splash', 'Tackle', 'Bubble', 'Growl']),
-               _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Tackle', 'Splash', 'Flail', 'Bubble'])))
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Splash', 'Tackle')      # Kecleon is hit by a Normal move
-  print(me.attr)
-  ```
-
-  ```
-  ['NoAttr']
-  ```
-
-  本该是 `['Normal']`（Tackle 的属性）。
-- 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 ### 183. Big Root 让自我回复的招式也多回 30%
 
 - 症状：带着 Big Root 用 Recover，回 64.8% 而不是 50%：所有经 `heal()` 的回复都乘了 1.3。
@@ -1082,92 +865,6 @@
 
   带着 Big Root 用 Recover 回了多少、不带时回了多少（Recover 回的是最大 HP 的一半）。
 - 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 184. 寄生种子对带 Magic Guard 的宝可梦没扣血，种下的一方却回了 1 点
-
-- 症状：被种下 Leech Seed 的宝可梦带 Magic Guard：回合末它不扣血，战报却照样有寄生种子那一句，种下的一方回 1 点（“healed 0.4%”）。
-- 位置：`engine/mon.py:727–730`：`dmg = damage(...)` 在 Magic Guard 下交回 False（`engine/mon.py:504–505`），`heal(log, target, env, players, dmg)` 把 False 当成 0、又当成至少 1（`engine/mon.py:397`）。
-- 规则：没有造成伤害就没有吸取。对照过 Pokémon Showdown 的实现。
-- 影响：带 Magic Guard 的宝可梦被种下寄生种子的对局。500 套预置队伍里带 Magic Guard 的 36 套、带 Leech Seed 的 72 套。每回合差 1 点，胜负偶尔会因此不同。
-- 连带：没有。
-- 建议：`damage` 交回 0（不再用 False 表示“没扣”），`heal` 只在大于 0 时回。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn
-  g = _battle(_mon('Starmie', None, 'Magic Guard', ['Splash', 'Tackle', 'Bubble', 'Growl']),
-               _mon('Magikarp', None, 'Swift Swim', ['Leech Seed', 'Splash', 'Tackle', 'Flail']))
-  me, foe = _pivot(g, 0), _pivot(g, 1)
-  with _Pinned(): _turn(g, 'Splash', 'Leech Seed')
-  foe.HP -= 60
-  with _Pinned(): lines = _turn(g, 'Splash', 'Splash')   # the end of this round: Leech Seed acts
-  print(me.maxHP - me.HP, foe.HP - (foe.maxHP - 60), [line for line in lines if 'leech seed' in line or 'healed' in line])
-  ```
-
-  ```
-  0 1 ["Satoshi 's Starmie 's health was sapped by leech seed!", "(BJK 's Magikarp was healed 0.4% of it's health!)"]
-  ```
-
-  被种下的 Starmie 掉了 0 点；种它的 Magikarp（缺 60 点、没有道具）回了 1 点，战报里寄生种子那一句照样有。
-- 级别：P3（规则错误，每回合差 1 点）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 185. 被同命带走的宝可梦还会“发动”Moxie、Beast Boost、Battle Bond
-
-- 症状：带 Moxie 的宝可梦打倒一只当回合用了 Destiny Bond 的宝可梦，自己也倒下；战报里同命那一句之后还有一句 “[… 's Moxie]”。Beast Boost 一样。Battle Bond 更进一步：已经倒下的 Greninja 被变成了 Greninja-Ash（名字、种族值、属性都改了）。
-- 位置：`engine/mon.py:547–564`：`damage` 里先结算同命（使用者倒下），之后没有再看 `user.alive` 就走 Battle Bond（`bond_evolve`）、Moxie、Beast Boost 那三段。`boost` 自己见了倒下的会返回，所以 Moxie、Beast Boost 只多一句战报；`bond_evolve` 没有这道检查。
-- 规则：倒下的宝可梦不发动特性。对照过 Pokémon Showdown 的实现。
-- 影响：Moxie、Beast Boost 只是战报多一句；Battle Bond 留下一只改了名字和能力的倒下的宝可梦，对局的结果应当不受影响（没有逐局比过）。500 套预置队伍里带 Battle Bond 的 26 套、Beast Boost 的 96 套、Moxie 的 3 套、Destiny Bond 的 8 套。
-- 连带：没有。
-- 建议：那三个 `if` 前加上 `user.alive`。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  seen = []
-  foe = _team(_block('Magikarp', 'Leftovers', 'Swift Swim', ['Destiny Bond', 'Splash', 'Tackle', 'Flail']))
-  for name, ability in (('Garchomp', 'Moxie'), ('Greninja', 'Battle Bond')):
-      g = _battle(_mon(name, None, ability, ['Tackle', 'Splash', 'Bubble', 'Growl']), foe)
-      me, her = _pivot(g, 0), _pivot(g, 1)
-      with _Pinned(): _turn(g, 'Splash', 'Destiny Bond')
-      her.HP = 1
-      with _Pinned(): lines = _turn(g, 'Tackle', 'Splash')   # the knock-out takes the user down with Destiny Bond
-      seen.append((me.alive, me.name, [line for line in lines if 'Moxie' in line or 'Bond' in line or 'Ash' in line]))
-  print(seen)
-  ```
-
-  ```
-  [(False, 'Garchomp', ["[Satoshi 's Garchomp 's Moxie]"]), (False, 'Greninja-Ash', ["[Satoshi 's Greninja 's Battle Bond]", "Satoshi 's Greninja transformed into Greninja-Ash!"])]
-  ```
-
-  两个都：使用者已经倒下（`False`），战报里还是有它的特性；后一个里它的名字已经是 `Greninja-Ash`。
-- 级别：P3（只多一句战报和一只倒下的宝可梦的名字）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 186. 另外十二个特性没有任何处理
-
-- 症状：这些特性在引擎里一条规则也没有，带着和没有一样：Justified、Cursed Body、Early Bird、Queenly Majesty、Telepathy、Aura Break、Bad Dreams、Corrosion、Parental Bond、Surge Surfer、Symbiosis、Neutralizing Gas。
-- 位置：`engine/`、`main/`、`lib/` 里找不到这些名字（`ai/neural/ids.py` 里有的是编号表，不是规则）；Queenly Majesty、Telepathy 各只出现一次，在 `engine/queries.py` 的 `MOLD_BREAKER_SEES_THROUGH` 名单里。
-- 规则：各自的常规效果。
-- 影响：500 套预置队伍里带 Justified 的 37 套、Cursed Body 12 套、Early Bird 5 套、Queenly Majesty 和 Telepathy 各 3 套、Aura Break、Bad Dreams、Corrosion 各 2 套、Parental Bond、Surge Surfer、Symbiosis 各 1 套；Neutralizing Gas 没有。
-- 连带：同类已经记了的：第 51 条（Shadow Tag）、第 52 条（Sturdy）、第 126 条（Desolate Land、Primordial Sea、Delta Stream）。
-- 建议：阶段 5 迁特性的时候一个特性一个钩子函数加一条用例（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）。
-- 验证：2026-12-11 在 `2475423` 上读代码，并从仓库根目录运行：
-
-  ```bash
-  grep -rn -F -e Justified -e "Cursed Body" -e "Early Bird" -e "Queenly Majesty" -e Telepathy -e "Aura Break" -e "Bad Dreams" -e Corrosion -e "Parental Bond" -e "Surge Surfer" -e Symbiosis -e "Neutralizing Gas" engine main lib | cut -d: -f1,2
-  ```
-
-  打出：
-
-  ```
-  engine/queries.py:35
-  engine/queries.py:36
-  ```
-
-  （十二个名字里只有这两个在规则代码里出现，都在 `engine/queries.py` 的名单里。）
-- 级别：P2（规则错误，带 Justified 的 37 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 ### 195. 击落、戏法和 Magician 拿得走带不走的东西：Sticky Hold 的道具、阿尔宙斯的石板、原始回归的宝珠
@@ -1208,13 +905,11 @@
   out.append('Snorlax holding the stone of another Pokemon, hit by Knock Off -> %r'
              % (after(('Snorlax', 'Charizardite X', 'Thick Fat'), 'Knock Off'),))
 
-
   def lost(holder):                           # the HP a Knock Off takes from the one that holds it
       g = _battle(sheet(holder[0], holder[1], holder[2], PASS), sheet('Blissey', 'Sitrus Berry', 'Healer', ['Knock Off'] + PASS[:3]))
       me = _pivot(g, 0)
       with _Pinned(): _turn(g, 'Splash', 'Knock Off')
       return me.maxHP - me.HP
-
 
   out.append('Knock Off takes %d HP of Arceus-Fire @ Flame Plate, %d of the same with no item, %d of Arceus @ Draco Plate'
              % (lost(ARCEUS), lost(('Arceus-Fire', None, 'Multitype')), lost(('Arceus', 'Draco Plate', 'Multitype'))))
@@ -1243,7 +938,6 @@
 
 - 级别：P2（规则错误；Ubers 的预置队伍之间打得到，对局的结果会不一样）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配对局时见到，回代码核对、对照 Pokémon Showdown 并照下面“验证”里的命令跑过，不在那一批的范围里（不动规则代码），没有修。
-
 
 ### 196. 戏法（Trick）的结算顺序反了：对方的东西先到自己手里——对方带超级石或 Z 石时自己多出一份，对方没带道具时把自己的送过去
 
@@ -1545,7 +1239,6 @@
   # OU 的 42 套
   grep -l -E '^(Weavile|Latios-Mega|Gyarados|Alakazam|Heracross-Mega|Thundurus-Therian|Hoopa-Unbound|Pinsir-Mega|Dragonite|Latios|Quagsire|Gallade-Mega|Aegislash|Blaziken)( \([MF]\))? ?@' team/0[0-9][0-9]_*.txt team/1[0-4][0-9]_*.txt team/15[0-2]_*.txt | wc -l
   ```
-
 
 ### 93. 网页客户端是明文的 HTTP，服务器不检查 Host
 
@@ -2129,7 +1822,6 @@
   import tests.test_engine_turn as t
   from tests.test_smart_ai import quiet
 
-
   @quiet
   def play(order):
       random.seed(1)
@@ -2145,7 +1837,6 @@
       flow.submit({pid: acts[pid] for pid in order})
       moves = [(actor[1], val) for actor, event, _, val, _ in tape.read() if event == 'use']
       return leads, moves
-
 
   for order in ((0, 1), (1, 0)):
       leads, moves = play(order)
@@ -2163,7 +1854,6 @@
 - 来源：历史遗留。2026-12-08 另一个会话复核阶段 4 的方案时发现（方案 3.2 节原打算让会话按座位号交、又要求消息流逐条相同）；方案已按用户当天的决定修订，程序没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：位置里 `main/game.py` 的 `Game._asked`、`Game.append_move` 随线程版对局删除；按到达的次序收答案的换成了 `session/session.py` 的 `Session._answers`（它把答案按到达的次序交给 `Battle.step`），`engine/battle.py`、`engine/turn.py`、`main/utils.py` 三处和验证命令照旧。会话上两个电脑座位按座位号依次交（4c 声明的差异），两个座位的人仍是谁先点谁先交。
 
-
 ### 158. 连打几局时，第二局起选首发那一问带着上一局打到的回合数
 
 - 症状：一个 `Game` 连打几局（`game_nums` 大于 1：终端菜单的 0，`Game.run()` 默认 10 局）时，第二局起，选首发那一问发出去的状态里 `round` 不是 0，是上一局打到的回合数——上一局打到第 10 回合，第二局选首发的这一问就是 10。首发交上来之后 `TurnFlow.submit` 把 `Round` 置成 1，之后照常。
@@ -2175,7 +1865,6 @@
 - 级别：P3。
 - 来源：历史遗留（`game_nums` 连打是项目原有的）。2026-12-08 做阶段 4 的第二批 4b、写连打几局的用例时见到，没有修。
 - 进展（2026-12-09，重构阶段 4e，PR #83）：`Game.mainloop` 删除；会话的 `Session._game` 照旧不归零，症状和验证命令都不变，没有修。
-
 
 ### 160. 全套测试把 `LocalBattleTests` 收了两遍：报出的个数多 8 个，时间多一份
 
@@ -2199,7 +1888,6 @@
 - 级别：P3。
 - 来源：历史遗留（客户端一直这样）。2026-12-08 做阶段 4 的第三批 4c、交文档时对着改动前的冒烟 3 核第五条声明的差异时见到，没有修。
 
-
 ### 165. `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5
 
 - 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
@@ -2221,17 +1909,6 @@
 - 验证：2026-12-08 在 `7129cf4` 上经真的联机服务器量过（仓库外的探针，不在仓库里）：甲走后那一局是空的、仍然是 `game_waiting`；乙登录后被放进这一局（座位表里只有乙），`game_waiting` 变成空；丙登录后另开一局。两局各一个座位，之后三秒里乙和丙什么都没收到。
 - 级别：P2。
 - 来源：历史遗留。2026-12-08 做阶段 4 的第四批 4d 写用例时撞上的（那条用例已经改成不走这条路），没有修：不在这一批的范围里。
-
-### 166. 一招还剩 1 点 PP 时对着有 Pressure 的对手用，PP 变成 −1，这一招就再也用不完
-
-- 症状：一招的 PP 剩 1 点，这一回合对方在场的是 Pressure 的宝可梦：用完 PP 是 −1，此后这一招一直能选、一直能用。Altaria（497 号预置）的 Roost 是 16 点 PP，2026-12-10 的一局里用了 388 次。
-- 位置：`main/utils.py` 的 `resolve_move` 出招时扣 PP（对方有 Pressure 扣 2，否则扣 1），`main/pokemon.py` 的 `loss_pp` 直接减，没有下限；`engine/legality.py` 的 `move_limits` 以 `pkm.pp[move_id] == 0` 判断“没有 PP”，训练环境的掩码和 `Game.get_state` 的限制都从这里来。剩 1 点时扣 2，跳过了 0。
-- 规则：Pressure 让对方每用一招多扣 1 点 PP；PP 为 0 的招式不能再选。
-- 影响：对着 Pressure 的宝可梦、打到一招只剩 1 点 PP 的对局。预置队伍里带 Pressure 的：001–051 中 4 套（012、014、039、045），全部预置队伍里 65 套（含 437 的 Suicune）。真实对局没有回合上限（第 36 条的连带），回复招这样用不完时两边可能都打不死对方，这一局就不会结束：2026-12-10 冒烟 3 抽到的一局（497 对 437，两边都是 `AlphaPlayer`）里，一方最后剩下的 Altaria-Mega 每回合 Roost 或 Refresh，另一方每回合在 Suicune 和 Mantine 之间换来换去，到第 517 回合被冒烟的时限截断时还没有结束。这一局的日志里没有 PP，“经过了 1 点再被 Pressure 扣成 −1”是照代码推的。
-- 建议：`move_limits` 里改成不大于 0，扣 PP 时最多扣到 0；在 `tests/test_engine_legal.py` 补一个场面（剩 1 点 PP，对方有 Pressure）。
-- 验证：2026-12-10 在 `5a1fca6` 上，从仓库根目录：`python -c "from data.moves import Moves; from engine import legality; from lib.read_team import read_team_by_id as r; p=[x for x in r(497) if x.name=='Altaria'][0]; s=p.moves.index('Roost'); p.pp[s]=1; p.loss_pp(Moves['roost'],2); print(p.pp[s], legality.move_limits(p)[s])"` 打印 `-1 None`；把最后的 `2` 换成 `1`（没有 Pressure）打印 `0 no pp`。
-- 级别：P2。
-- 来源：历史遗留。2026-12-10 给训练的重放存储跑合并门禁时冒烟 3 超时，看那一局的日志发现的，不在那一轮的范围里，没有修。
 
 ### 167. 联机：对局刚结束时有客户端断开，这一局第二个座位的战绩没有记进 Redis
 
@@ -2347,7 +2024,6 @@
 - 级别：P3（机器很忙时测试不稳，不影响对局）。
 - 来源：历史遗留（两条分别是阶段 4 的 4h 和 4j 写的，#93、#96）。2026-12-11 做 #99 时见到，不在那一个 PR 的范围里，没有修。
 
-
 ### 198. 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个
 
 - 症状：队伍文本里一只宝可梦下面写了五个招式（Showdown 导出不会这样，自己粘贴、编辑时会），读进来只有前四个，没有任何提示；对战设置里的队伍检查答 `valid`、`issues` 为空；对局里这只宝可梦只有前四个招式。写六个也一样。少于四个是拦住的（"Hawlucha 没有读到 4 个招式（读到 3 个）…"）。
@@ -2387,7 +2063,6 @@
 
 - 级别：P3。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的第一批（护栏和规则语料，`docs/plans/STAGE5_RULES.md` 第 5a 节）、给规则语料配队伍时见到（给一只宝可梦写了六个招式，被悄悄截成四个），回代码核对并照下面“验证”里的命令跑过，不在那一批的范围里，没有修。
-
 
 ### 200. 网页服务器的又一条用例偶发失败：替电脑抽队伍的替身装在开局之后，抽得快的时候一次也没记到
 

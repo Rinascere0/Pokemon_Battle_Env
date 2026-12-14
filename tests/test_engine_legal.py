@@ -76,15 +76,15 @@ SITUATIONS = (
     ('out of PP', {'user': {'pp': [0, 10, 10, 10]}}),
     ('every move out of PP', {'user': {'pp': [0, 0, 0, 0]}}),
     ('must recharge', {'user': {'vstatus': {'mustrecharge': 1}}}),
-    ('about to loaf around', {'user': {'next_move': 'Earthquake', 'current_ability': 'Truant'}}),
-    ('Truant, nothing chosen', {'user': {'current_ability': 'Truant'}}),
-    ('the foe holds it with Magnet Pull', {'foe': {'current_ability': 'Magnet Pull', 'attr': ['Electric', 'Steel']}}),
-    ('Magnet Pull, the foe not of Steel', {'foe': {'current_ability': 'Magnet Pull'}}),
+    ('about to loaf around', {'user': {'truant_loaf': True, 'current_ability': 'Truant'}}),
+    ('Truant, ready to move', {'user': {'current_ability': 'Truant'}}),
+    ('the foe holds it with Magnet Pull', {'user': {'attr': ['Steel']}, 'foe': {'current_ability': 'Magnet Pull'}}),
+    ('Magnet Pull, the victim not of Steel', {'foe': {'current_ability': 'Magnet Pull', 'attr': ['Electric', 'Steel']}}),
     ('Arena Trap', {'foe': {'current_ability': 'Arena Trap'}}),
-    ('Arena Trap, the Pokemon with it off the ground',
-     {'foe': {'current_ability': 'Arena Trap', 'attr': ['Flying']}}),
-    ('Arena Trap off the ground, by Magnet Rise',
-     {'foe': dict(ITEM('Leftovers'), current_ability='Arena Trap', vstatus={'magnetrise': 2})}),
+    ('Arena Trap, the victim off the ground',
+     {'user': {'attr': ['Flying']}, 'foe': {'current_ability': 'Arena Trap'}}),
+    ('Arena Trap, the victim off the ground by Magnet Rise',
+     {'user': dict(ITEM('Leftovers'), vstatus={'magnetrise': 2}), 'foe': {'current_ability': 'Arena Trap'}}),
     ('Shadow Tag', {'foe': {'current_ability': 'Shadow Tag'}}),
     ('trapped by a move', {'user': {'vstatus': {'partiallytrapped': 3}}}),
     ('a Shed Shell', {'user': ITEM('Shed Shell')}),
@@ -338,28 +338,32 @@ class WhatTheQueriesSay(unittest.TestCase):
         self.assertEqual((legality.can_act(me), legality.can_choose(me)), (True, True))
         me.vstatus['mustrecharge'] = 1
         me.current_ability = me.ability = 'Truant'
-        self.assertEqual((legality.can_act(me), legality.can_choose(me)), (False, True), 'nothing is chosen yet')
-        me.next_move = 'Earthquake'
+        self.assertEqual((legality.can_act(me), legality.can_choose(me)), (False, True), 'ready to act')
+        me.truant_loaf = True
         self.assertEqual((legality.can_act(me), legality.can_choose(me)), (False, False))
 
     def test_why_it_may_not_be_switched_out(self):
         flow, me, foe = self._in()
         env = flow.env
         self.assertIsNone(legality.switch_limit(me, env, foe))
+        # pending issue 51 fixed: Magnet Pull checks victim's Steel type (not trapper's)
         flow, me, foe = self._in({'foe': {'current_ability': 'Magnet Pull', 'attr': ['Electric', 'Steel']}})
-        self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Magnet Pull')
-        # pending issue 51: the ability is asked of the foe's own types, so it holds nobody the game holds
-        flow, me, foe = self._in({'user': {'attr': ['Steel']}, 'foe': {'current_ability': 'Magnet Pull'}})
         self.assertIsNone(legality.switch_limit(me, flow.env, foe))
+        flow, me, foe = self._in({'user': {'attr': ['Steel']}, 'foe': {'current_ability': 'Magnet Pull'}})
+        self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Magnet Pull')
         flow, me, foe = self._in({'foe': {'current_ability': 'Arena Trap'}})
         self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Arena Trap')
-        # pending issue 110: it is asked of whether the foe stands on the ground, not of this Pokemon
+        # pending issue 110 fixed: Arena Trap checks victim's groundedness (not trapper's)
         flow, me, foe = self._in({'user': {'attr': ['Flying']}, 'foe': {'current_ability': 'Arena Trap'}})
-        self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Arena Trap')
-        flow, me, foe = self._in({'foe': {'current_ability': 'Arena Trap', 'attr': ['Flying']}})
         self.assertIsNone(legality.switch_limit(me, flow.env, foe))
+        flow, me, foe = self._in({'foe': {'current_ability': 'Arena Trap', 'attr': ['Flying']}})
+        self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Arena Trap')
         flow, me, foe = self._in({'foe': {'current_ability': 'Shadow Tag'}})
-        self.assertIsNone(legality.switch_limit(me, flow.env, foe), 'pending issue 51')
+        self.assertEqual(legality.switch_limit(me, flow.env, foe), 'Shadow Tag')
+        flow, me, foe = self._in({'user': {'attr': ['Ghost']}, 'foe': {'current_ability': 'Shadow Tag'}})
+        self.assertIsNone(legality.switch_limit(me, flow.env, foe))
+        flow, me, foe = self._in({'user': {'current_ability': 'Shadow Tag'}, 'foe': {'current_ability': 'Shadow Tag'}})
+        self.assertIsNone(legality.switch_limit(me, flow.env, foe))
         flow, me, foe = self._in({'user': {'vstatus': {'partiallytrapped': 3}}})
         self.assertEqual(legality.switch_limit(me, flow.env, foe), legality.TRAPPED)
         flow, me, foe = self._in({'user': dict(ITEM('Shed Shell'), vstatus={'partiallytrapped': 3}),
@@ -718,7 +722,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         ``engine/mon.py`` Truant is still named, by the rule that changes an ability.  Shadow Tag is named
         nowhere: the condition that was written for it could never be true, pending issue 51.)"""
         names = ('Magnet Pull', 'Arena Trap', 'Choice Band', 'Choice Specs', 'Choice Scarf', 'Shed Shell', 'Truant')
-        for name in ('Magnet Pull', 'Arena Trap'):
+        for name in ('Magnet Pull', 'Arena Trap', 'Shadow Tag'):
             self.assertIn(name, legality.ABILITY_HOOKS['trap_opponent'])
         self.assertIn('Truant', legality.ABILITY_HOOKS['can_choose'])
         for name in ('Choice Band', 'Choice Specs', 'Choice Scarf'):
@@ -760,18 +764,18 @@ def _was_finish_turn(log, pkm, env, players, target):
             pkm.move_mask[move_id] = False
         elif pkm.vstatus['torment'] and pkm.last_move and pkm.last_move != 'Struggle' and move == pkm.last_move:
             pkm.move_mask[move_id] = False
-        elif pkm.pp[move_id] == 0:
+        elif pkm.pp[move_id] <= 0:
             pkm.move_mask[move_id] = False
 
     pkm.can_gen_action = not pkm.vstatus['mustrecharge']
-    pkm.can_gen_move = not (pkm.next_move and pkm.ability == 'Truant')
+    pkm.can_gen_move = not (pkm.truant_loaf and pkm.ability == 'Truant')
 
     pkm.can_switch = True
-    if target.ability == 'Magnet Pull' and 'Steel' in target.attr:
+    if target.ability == 'Magnet Pull' and 'Steel' in pkm.attr and 'Ghost' not in pkm.attr:
         pkm.can_switch = False
-    if target.ability == 'Arena Trap' and not imm_ground(target, env):
+    if target.ability == 'Arena Trap' and not imm_ground(pkm, env) and 'Ghost' not in pkm.attr:
         pkm.can_switch = False
-    if target.ability == 'Shadow Tag' and not target.ability == 'Shadow Tag':
+    if target.ability == 'Shadow Tag' and 'Ghost' not in pkm.attr and pkm.ability != 'Shadow Tag':
         pkm.can_switch = False
     if pkm.vstatus['partiallytrapped']:
         pkm.can_switch = False

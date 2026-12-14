@@ -28,7 +28,7 @@ def apply_charge_and_off_field(log, user, env, players, move):
             user.charge = sk_name
             if sk_name in CHARGE_SUN_MOVES:
                 emit(log, actor=user, event='solar', players=players)
-                if env.weather is 'sunnyday':
+                if env.weather in ('sunnyday', 'desolateland'):
                     user.charge = None
             if user.charge is not None:
                 return True
@@ -56,7 +56,7 @@ def apply_hit_count(move, user, choices):
     return count
 
 
-def apply_contact(log, user, target, env, players, *, damage, boost, add_vstate, add_status, toss):
+def apply_contact(log, user, target, env, players, *, damage, boost, add_vstate, add_status, toss, lose_item=None):
     """Run contact reactions in exact legacy order: before-item abilities, item, after-item abilities."""
     before_item = hooks.ABILITY_HOOKS['contact_before_item'].get(target.ability)
     if before_item is not None:
@@ -68,7 +68,7 @@ def apply_contact(log, user, target, env, players, *, damage, boost, add_vstate,
     after_item = hooks.ABILITY_HOOKS['contact_after_item'].get(target.ability)
     if after_item is not None:
         after_item(log, user, target, env, players, damage=damage, boost=boost,
-                   toss=toss, add_vstate=add_vstate, add_status=add_status)
+                   toss=toss, add_vstate=add_vstate, add_status=add_status, lose_item=lose_item)
 
 
 def apply_secondaries(log, user, target, env, players, move, dmg, *,

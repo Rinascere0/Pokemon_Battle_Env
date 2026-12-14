@@ -41,6 +41,7 @@ ATK, DEF, SATK, SDEF, SPE, EVA, ACC = range(7)        # the order of ``values`` 
 # ---- the stats (engine/queries.py stat_values): the weather and the abilities that answer to it
 
 
+@field('stats', 'desolateland')
 @field('stats', 'sunnyday')
 def the_sun_in_the_stats(env, ability, values, **given):
     if ability == 'Solar Power':
@@ -49,9 +50,16 @@ def the_sun_in_the_stats(env, ability, values, **given):
         values[SPE] *= 2
 
 
+@field('stats', 'primordialsea')
 @field('stats', 'RainDance')
 def the_rain_in_the_stats(env, ability, values, **given):
     if ability == 'Swift Swim':
+        values[SPE] *= 2
+
+
+@field('stats', 'electricterrain')
+def the_electric_terrain_in_the_stats(env, ability, values, **given):
+    if ability == 'Surge Surfer':
         values[SPE] *= 2
 
 
@@ -106,12 +114,14 @@ def the_misty_terrain_in_the_damage(env, move_type, target, grounded, **given):
         return 0.5
 
 
+@field('power_and_damage', 'desolateland')
 @field('power_and_damage', 'sunnyday')
 def the_sun_in_the_damage(env, move_type, **given):
     if move_type == 'Fire':
         return 1.5
 
 
+@field('power_and_damage', 'primordialsea')
 @field('power_and_damage', 'RainDance')
 def the_rain_in_the_damage(env, move_type, **given):
     if move_type == 'Water':
@@ -154,12 +164,14 @@ def an_aurora_veil_in_the_damage(env, **given):
 # ---- whether a move hits (engine/queries.py accuracy): Thunder, Hurricane and Blizzard answer to the weather
 
 
+@field('accuracy', 'desolateland')
 @field('accuracy', 'sunnyday')
 def the_sun_in_the_accuracy(env, move_name, **given):
     if move_name in ('Thunder', 'Hurricane'):
         return 50
 
 
+@field('accuracy', 'primordialsea')
 @field('accuracy', 'RainDance')
 def the_rain_in_the_accuracy(env, move_name, **given):
     if move_name in ('Thunder', 'Hurricane'):
@@ -170,6 +182,27 @@ def the_rain_in_the_accuracy(env, move_name, **given):
 def hail_in_the_accuracy(env, move_name, **given):
     if move_name == 'Blizzard':
         return 100
+
+
+# ---- whether primal weather blocks a damaging move or neutralizes Flying weaknesses (pending issue 126)
+
+
+@field('turned_away', 'desolateland')
+def desolate_land_blocks_water(env, move_type, category, **given):
+    if category != 'Status' and move_type == 'Water':
+        return 'evaporate'
+
+
+@field('turned_away', 'primordialsea')
+def primordial_sea_blocks_fire(env, move_type, category, **given):
+    if category != 'Status' and move_type == 'Fire':
+        return 'fizzle'
+
+
+@field('type_effectiveness', 'deltastream')
+def delta_stream_in_effectiveness(env, def_type, fac, **given):
+    if def_type == 'Flying' and fac > 1:
+        return True
 
 
 # ---- who goes first (engine/queries.py order_of)

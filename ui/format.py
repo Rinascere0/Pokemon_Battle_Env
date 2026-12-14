@@ -156,7 +156,10 @@ _VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partial
                   'uproar', 'nightmare', 'healblock', 'embargo', 'magnetrise', 'telekinesis', 'yawn')
 _VSTATUS_TOLD = tuple(sorted(LEFT))
 
-_WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}
+_WEATHER_NAMES = {
+    'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail',
+    'desolateland': 'Harsh Sun', 'primordialsea': 'Heavy Rain', 'deltastream': 'Strong Winds',
+}
 _PSEUDO_NAMES = {
     'trickroom': 'Trick Room', 'magicroom': 'Magic Room', 'wonderroom': 'Wonder Room',
     'fairylock': 'Fairy Lock', 'gravity': 'Gravity', 'iondeluge': 'Ion Deluge',
