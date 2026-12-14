@@ -129,15 +129,6 @@
 
 > 阶段 5 规则修复 R0（2026-12-13，PR #127）已关闭本节全部 9 条崩溃条目（原 #1、#19–#23、#26、#174 已移入 [`CHANGELOG.md`](CHANGELOG.md)，原 #3 除零已止住并移至下方“二、规则错误”等待 R7 补齐官方体重）。本节仅余 #24（一用就崩的部分已在 #17 修掉，余下两回合后结算归 R6）。
 
-### 24. Future Sight / Doom Desire 当回合就打中，两回合后不再结算
-
-- 症状：用 Future Sight 或 Doom Desire 的当回合，对方立刻掉血；两回合之后什么也不发生。Xatu 对满血的 Magikarp 用 Future Sight，当回合就打掉 100%；Mew 对 Magikarp 用 Doom Desire，当回合打掉 62.3%，提示效果不好；对恶系的 Absol 用 Future Sight，当回合提示没有效果。
-- 位置：`main/utils.py`，`Utils.effect_move`：先用 `add_future(...)` 把招式记下，接着按普通攻击招式的流程当回合结算伤害，属性相性照常算。`engine/mon.py` 的 `add_future` 记下的东西（字典的键还写成了内置函数 `round`）之后没有代码去读，只有换下时的 `reset` 把它清空。
-- 规则：招式在两回合之后才命中，命中时不看属性相性，也不做命中判定；用的当回合不造成伤害。
-- 影响：预置队伍里没有。
-- 验证：Xatu 对首发用 Future Sight，当回合对方就掉血。2026-11-30 在 #17 的引擎上跑的。
-- 已修的部分：原先首发还没换过时一用就崩（`AttributeError: 'Pokemon' object has no attribute 'future'`，`future` 只在换下时的 `reset()` 里初始化），#17 改为在 `__init__` 里初始化，回归测试是 `tests/test_engine_moves.py` 的 `FutureSightTests`。这一条原先写的"也没有任何代码结算它"不对，症状按这次复核的改了。
-
 ## 二、规则错误
 
 ### 3. 极巨化形态的图鉴体重是 0（除零已挡住，体重待 R7 补官方数值）
@@ -147,114 +138,13 @@
 - 影响：这是第七世代的引擎，正常对局里不会出现极巨化形态。但队伍表里写得进，`Venusaur-Gmax` 能通过解析；从图鉴里随机抽形态的工具和测试会落入威力 40 档。
 - 验证：Avalugg 对队伍表里的 Venusaur-Gmax 用 Heavy Slam，回合正常打完、威力按 40 结算（`tests/test_rules_fixes_r0.py` 的 `ZeroTargetWeightDoesNotDivideByZero`）。
 
-### 5. Rest 带着异常也回满血
-
-- 症状：烧伤的 Snorlax 半血时用 Rest，提示 "is already burned!"，异常还在，HP 却回满了。
-- 位置：`engine/mon.py` 的 `add_status` 对"已经有异常"也返回 `True`，那里留着一句 `TODO: Differ between return True and Nolog`。`Utils.effect_move` 里 Rest 写的是 `elif add_status(self.log, user, env, players, 'slp', user):`，成立就回满血（阶段 2g 之前是 `elif user.add_status('slp', env): user.heal(perc=1)`）。
-- 规则：带着其他异常时 Rest 失败，不回复。
-- 影响：预置队伍 1 套带 Rest，实战里很常见。
-- 建议：`add_status` 在"已经有异常"时返回 `False`。
-- 相关：Rest 的睡眠回合数和普通睡眠一样随机（1–3 回合），游戏里固定 2 回合。这一条是读代码确认的。
-
-### 7. 睡着的宝可梦不能用 Snore
-
-- 症状：睡着的 Slowbro 选 Snore，只显示 "is fast asleep"，不造成伤害。
-- 位置：`Utils.resolve_move` 的睡眠判定只放行 Sleep Talk。
-- 规则：Snore 只能在睡着时使用，有伤害，30% 畏缩。
-- 影响：预置队伍里没有带它的。
-
-### 9. 锁定类招式被打断时不结束
-
-- 症状：Outrage 的第二回合全身麻痹，第三回合仍被锁着继续出 Outrage，直到打满回合数才结束并陷入混乱。
-- 位置：`Utils.resolve_move`。畏缩、睡眠、冰冻、麻痹、混乱自击、没有命中这几个分支直接返回，不动锁定。
-- 规则（第五到第七世代）：Outrage 因为没有成功而中断时就结束，包括没命中、睡眠、麻痹、冰冻、畏缩、被守住、被免疫。Uproar 没有完整执行时使用者立刻安静下来。守住和免疫这两种引擎已经处理了。
-- 验证：只复现了"全身麻痹"一种。其余几种按代码走的是同一条路径，没有单独验证。
-
-### 10. Fly 蓄力回合能被打，攻击之后一直打不到
-
-- 症状：Gyarados 用 Fly，第一回合（蓄力）就被 Iron Head 打掉血。第二回合攻击落地之后，接下来几回合对方的 Iron Head 一直是 "It didn't effect"，直到 Gyarados 再次用 Fly 或被换下。
-- 位置：`Utils.check_useful` 对 `off_field` 的设置和判断。
-- 规则：蓄力回合在场外，多数招式打不到。攻击回合落地，之后恢复正常。
-- 影响：预置队伍 4 套带 Fly。Smart AI 是按这个实际行为建模的，修引擎时要同步。
-- 例外（修的时候要对上）：蓄力回合里能打到它的招式。Fly / Bounce 是 Thunder、Hurricane、Gust、Twister、Sky Uppercut、Smack Down、Thousand Arrows（Gust、Twister 威力 ×2），Dig 是 Earthquake、Magnitude（威力 ×2）；Shadow Force、Phantom Force 没有例外。No Guard 的持有者和处于 Lock-On / Mind Reader 效果下的招式也能打到。引擎现在只放行了 Earthquake 和 Thunder，而且放行在了错误的回合。
-- Dig、Bounce 走的是同一段代码，没有单独验证。
-
-### 11. 第二次日光束要三回合
-
-- 症状：Venusaur 第一次用 Solar Beam，两回合落地。紧接着再用一次，三回合才落地。
-- 位置：`engine/mon.py` 的 `end_turn` 里蓄力计数器 `charge_round` 用完后没有清零。
-- 规则：每次都是两回合。
-- 影响：预置队伍 3 套带 Solar Beam。Smart AI 同样按实际行为建模了。
-
 ### 12. 对方换人的那一回合 Protect 失败（复核后撤销：符合规则，见该条）
 
 - 原记录：我方换人、对方用 Protect（哪怕是第一次用），提示 "But it failed!"。当时认为与规则不符。
 - 复核：这个行为符合规则。守住这类招式只在"本回合还有别的宝可梦要行动"时才成功。单打里对方主动换人，换人先结算，守住的使用者就是本回合最后一个行动的，所以失败。神奇宝贝百科"守住"页写的是"如果在本回合使用者最后行动，则招式会失败"；Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 protect）是 `return !!this.queue.willAct() && this.runEvent('StallMove', pokemon)`。
 - 结论：不用修，Smart AI 的建模是对的。引擎只处理了"对方换人"这一种情形，是简化，不是错误。
 
-### 13. Uproar 每回合都扣 PP
-
-- 症状：Uproar 三回合扣 3 点 PP。
-- 位置：`Utils.resolve_move` 开头的 `loss_pp`。
-- 规则：Uproar 只在第一回合扣 PP。Outrage 等其他锁定类招式的规则没有核对。
-- 影响：小。
-
 #### 状态与回合流程
-
-### 33. Focus Punch 没有蓄力回合
-
-- 症状：Focus Punch 直接以 150 威力、先制度 −3 打出去，先被打到也照打不误。
-- 位置：`main/utils.py` 没有 Focus Punch 的处理。招式数据里它靠 `condition` 表达蓄力，引擎只认 `flags` 里的 `charge`。
-- 规则：先制度 −3。回合开始时蓄力，之后被招式击中就散失注意力，这一回合不能攻击；没被打到才攻击。
-- 影响：预置队伍里没有。
-- 验证：更快的 Electrode 用 Tackle 打了 Mew 之后，Mew 的 Focus Punch 照常命中。
-
-### 36. Struggle 打不到幽灵，也没有反伤
-
-- 症状：没有 PP 时用 Struggle，对幽灵属性是 "It didn't effect"，使用的人自己也不掉血。
-- 位置：`engine/actions.py` 的 `take_move`（`Player.check_valid_action` 问它；阶段 3c 之前写在 `main/player.py` 里）把招式换成 `Moves['struggle']` 之后，它按普通招式结算：数据里它的属性是 Normal；`struggleRecoil` 没有代码读。
-- 规则：Struggle 没有属性，不受属性相性影响，幽灵也吃；使用后损失最大 HP 的 1/4，魔法防守也挡不住。
-- 影响：所有拖到没 PP 的对局。
-- 连带（2026-12-01）：`Game.mainloop` 没有回合上限（`BattleEnv` 有 `max_rounds`）。双方最后一只都是幽灵系、又都没有 PP 时，谁也打不到谁，对局就一直打下去：电脑对电脑的随机对局 170 局里有 7 局 12–20 秒后还在打，都在第 1100 回合以后。人机对战和联机用的是同一个循环。修掉这一条，这类对局就能分出胜负；要不要另加回合上限是另一件事。（2026-12-09，重构阶段 4e：`Game.mainloop` 删除了，会话的 `Session._game` 同样没有回合上限，这一部分照旧；下面的脚本改成了会话的打法，在 4e 的树上 50 局里 20 秒后还在打的一遍有 1 局、一遍有 4 局，都在第 7,300 回合以后。）
-- 验证：把 Mew 的 PP 清零，对 Gengar 用 Struggle。竞技场里拖到回合上限的一局（2026-12-04 记；冒烟 1b 在默认种子下踩到的就是它，见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 8 节）：从仓库根目录跑 `python ai/arena.py --a RandomPlayer --b AlphaPlayer --game-seed 62364611 --teams 209,329 --workers 1`，打印 `undecided: {'timeout': 1}`：双方最后一只 Magearna 和 Bronzong 从第 180 回合起都只用 Struggle、靠 Leftovers 回血，拖满 300 回合；这一条修掉以后它应当分出胜负。连带的那一部分，从仓库根目录跑：
-
-  ```python
-  import os
-  os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-  from main.game import Game
-  from main.client import Client
-  from session.match import play
-  for k in range(50):
-      game = Game(mode='test', ai_level='random'); game.game_nums = 1; game.log.set_latency(0)
-      game.set_client(Client(0)); game.set_client(Client(1))
-      session = play(game); session.join(20)
-      if session.running: print(k, 'still on at round', game.Round)
-      game.shutdown_and_join()
-  ```
-
-### 37. Sleep Talk 扣错 PP，还能调出变化招式
-
-- 症状：扣的是被调出来的招式的 PP，Sleep Talk 自己的 PP 不动；招式表里有变化招式时也可能调出来。
-- 位置：`main/utils.py` 的 `resolve_move`，睡梦中的 Sleep Talk 把 `move` 换成了被调的招式，之后照常扣 PP。`engine/mon.py` 的 `get_random_move` 只排除了 Sleep Talk 自己。
-- 规则：消耗 Sleep Talk 自己的 PP（基础 10），被调的招式不扣 PP；只会调出攻击招式。
-- 影响：预置队伍 1 套带 Sleep Talk。
-- 验证：睡着的 Mew 连用三次 Sleep Talk，招式表是 Sleep Talk / Splash / Splash / Splash。Sleep Talk 的 PP 还是 16，两个 Splash 各少了 3，日志里调出来的也是 Splash。
-
-### 38. Transform 之后和对方共用 PP
-
-- 症状：变身之后自己和对方的 PP 是同一个列表，自己每用一招，对方那一招的 PP 也跟着少。复制来的 PP 是对方当前的 PP，不是每招 5 点。
-- 位置：`engine/mon.py`，`transpose`，`pkm.pp = target.pp`。`moves`、`move_infos`、`maxpp` 也是直接引用对方的列表；`attr`（属性表）也是，2026-12-02 写架构重构的可复制内核时读代码看到：变身之后对其中一只用 Trick-or-Treat、Forest's Curse、Burn Up 这类原地改属性表的招，两只的属性一起变。
-- 规则：复制来的招式各有 5 点 PP，和对方无关。
-- 影响：预置队伍 1 套带 Transform（Ditto）。
-- 验证：Ditto 对 Shuckle 变身后用 Tackle，Shuckle 那一招的 PP 从 56 变成 55。
-
-### 66. 回合中途换上场的宝可梦，下一回合用 Fake Out 会失败
-
-- 症状：宝可梦在回合中途换上场（主动换人），下一回合用 Fake Out 或 First Impression 会失败。首发和替补倒下的宝可梦上场之后都正常。
-- 位置：`main/utils.py` 的 `resolve_move`，`if move['name'] in ['Fake Out', 'First Impression'] and not user.switch_on`。换人时 `switch_on` 记成 `True`；可是同一次 `step_turn` 的末尾会对场上所有宝可梦调用 `end_turn`，这时入场特性已经触发过、`activate` 已经是 `False`，`end_turn` 就把 `switch_on` 清掉了。替补倒下的宝可梦是在回合结束之后才上场的，没有再经过 `end_turn`，所以不受影响。
-- 规则：这两招只在使用者上场后第一次行动时有效，和怎么上场无关。Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0，`data/moves.js` 的 fakeout）是 `if (source.activeMoveActions > 1) return false`：这个计数在每次上场时清零，每行动一次加一。
-- 影响：预置队伍 5 套带这两招。Smart AI 对这一点的判断和引擎不一致，见第 67 条。
-- 验证：第 1 回合 Mew 主动换上另一只 Mew，第 2 回合用 Fake Out，失败。两个对照：首发在第 1 回合用，命中；首发放倒之后替补上场，下一回合用，命中。U-turn、Dragon Tail 这类招式带来的换人走的是同一条路，没有单独验证。
 
 ### 177. 电气地形也让不接地的宝可梦不会睡着
 
@@ -309,14 +199,6 @@
 - 规则：各自的常规效果。其中 Refresh 解除自己的中毒、灼伤、麻痹。
 - 影响：预置队伍 1 套带 Refresh。
 - 验证：逐个用，比对用之前和用之后双方全部宝可梦和场地的状态（HP、能力等级、异常、特性、道具、招式、场地、天气、在场位置），22 个都没有变化。
-
-### 44. 威力为 0 的攻击招式只打 1 点伤害
-
-- 症状：Super Fang、Flail、Beat Up、Wring Out、Punishment、Frustration 打满血的 Shuckle，都只掉 1 点 HP。
-- 位置：`engine/queries.py` 的 `damage` 按 `basePower` 算伤害，这几招在数据里的威力是 0，需要单独算，引擎里没有对应的分支。Reversal、Crush Grip 走的是同一条路，没有单独验证。
-- 规则：Super Fang 把对方的当前 HP 减半。Flail / Reversal 按自己剩余 HP 算威力（20 到 200）。Beat Up 按队里每只能战的宝可梦各打一下。Wring Out / Crush Grip 按对方剩余 HP 算威力。Punishment 按对方能力等级之和算威力，最高 200。
-- 影响：预置队伍里没有。
-- 验证：Mew 对满血的 Shuckle 用这几招，看 HP 变化。
 
 ### 85. Heal Block 没有效果
 
@@ -423,22 +305,6 @@
 
 #### 伤害与数值
 
-### 45. 暴击不无视能力等级和墙
-
-- 症状：对方防御 +2 时，暴击的伤害照样减半；对方开着反射壁时，暴击也减半。
-- 位置：`engine/queries.py` 的 `damage`（击中要害的倍数在 `crit_chance`）。暴击只把伤害乘 1.5，攻击方的负等级、对方的正等级、反射壁 / 光墙 / 极光幕照常生效。
-- 规则：暴击时忽略攻击方的负等级和防御方的正等级，也忽略这三种墙；烧伤、天气、道具、特性的修正照常。
-- 影响：每一局。
-- 验证：Stone Edge 对用过 Iron Defense 的 Shuckle，固定随机数让它必定暴击，伤害是没有强化时的 0.52 倍；对开着反射壁的目标是 0.50 倍。攻击方负等级的那一半是读代码确认的。
-
-### 46. Sacred Sword 等招式不无视对方的强化
-
-- 症状：对方防御 +2 之后，Sacred Sword 的伤害减半。
-- 位置：招式数据里有 `ignoreDefensive`，`engine/queries.py` 的 `damage` 不读它。
-- 规则：Sacred Sword、Chip Away、Darkest Lariat 计算伤害时无视对方的能力等级。
-- 影响：预置队伍 11 套带 Sacred Sword。
-- 验证：Sacred Sword 对用过 Iron Defense 的 Shuckle，伤害是没有强化时的 0.52 倍。另外两招读代码，没有单独验证。
-
 ### 176. 重力（Gravity）之下地面系招式打不到任何宝可梦
 
 - 症状：场上重力在，Earthquake 打一只既不是飞行属性、也没有飘浮的宝可梦也是 “It didn't effect”；同一回合末青草场地也不回血。同一个判定的别的用处都跟着反了（这几处是读代码）：重力之下入场不踩钉子、不被 Arena Trap 困住，薄雾地形不防异常，场地对接地宝可梦的加成都不算。
@@ -476,63 +342,6 @@
 - 级别：P3（规则错误，预置队伍里 7 套会见）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
-### 178. Mind Blown 的使用者总是倒下
-
-- 症状：用出 Mind Blown，使用者当场倒下（HP 归零）。
-- 位置：`main/utils.py:585–586` 写的是 `damage(self.log, user, env, players, perc=50)`；`engine/mon.py:509` 里 `val = int(pkm.maxHP * perc)`，`perc` 在别处都是比例（`1 / 8`、`1 / 2`）：这一下扣的是最大 HP 的 50 倍。
-- 规则：用出 Mind Blown，使用者失去最大 HP 的一半（四舍五入），不倒下。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Mind Blown 的 1 套。
-- 连带：没有。
-- 建议：改成 `perc=1 / 2`。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  g = _battle(_mon('Starmie', None, 'Natural Cure', ['Mind Blown', 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-  me = _pivot(g, 0)
-  with _Pinned(): _turn(g, 'Mind Blown', 'Splash')
-  print(me.HP, me.maxHP, me.alive)
-  ```
-
-  ```
-  0 324 False
-  ```
-
-  HP、最大 HP、还在不在场上：用了 Mind Blown 的 Starmie HP 是 0。
-- 级别：P3（规则错误，预置队伍里 1 套会见）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 180. 打倒对方的那一下：吸取类招式只回 1 点 HP，带反伤的招式反伤也只有 1 点
-
-- 症状：吸取类招式（Giga Drain、Horn Leech、Drain Punch、Oblivion Wing 这些）把对方打倒的那一下，使用者只回 1 点（“was healed 0.3%”）；带反伤的招式（Brave Bird、Double-Edge、Flare Blitz、Wood Hammer 这些）把对方打倒的那一下，反伤也只有 1 点。没打倒的时候两样都照常算。
-- 位置：`main/utils.py:836–838`（吸取）和 `main/utils.py:841–846`（反伤）用的都是 `damage` 交回的数；`engine/mon.py` 的 `damage` 在对方倒下时先把 HP 置 0、再交回 `pkm.HP`（`engine/mon.py:545、569`），也就是 0；吸取那一边 `heal`（`engine/mon.py:397`）又把 0 当成至少 1。
-- 规则：吸取和反伤都按这一击实际打掉的 HP（对方倒下时就是它倒下之前的 HP）乘比例。对照过 Pokémon Showdown 的实现（`target.damage()` 交回的数）。
-- 影响：500 套预置队伍里带吸取类招式的 102 套、带反伤类招式的 102 套；凡是用它们收尾的一局。
-- 连带：替身挡下的一击也是回 1 点——`damage` 对替身挨的一击交回 −1，`int(比例 × −1)` 是 0，`heal` 又当成至少 1（Giga Drain 打在 61 点血的替身上，替身破了，使用者回了 1 点）。对照 Pokémon Showdown 的实现，这时按替身挨的那一下算。
-- 建议：`damage` 交回实际扣掉的 HP（对方倒下时也是），吸取和反伤按它算。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _mon, _pivot, _team, _turn, FODDER
-  seen = []
-  for move in ('Giga Drain', 'Wild Charge'):      # Giga Drain drains half of the damage, Wild Charge recoils a quarter
-      g = _battle(_mon('Starmie', None, 'Natural Cure', [move, 'Splash', 'Tackle', 'Bubble']), _team(FODDER))
-      me, foe = _pivot(g, 0), _pivot(g, 1)
-      me.HP = me.maxHP // 2
-      foe.HP = 100                                   # the knock-out: 100 HP are lost
-      with _Pinned(): lines = _turn(g, move, 'Splash')
-      seen.append((move, me.HP - me.maxHP // 2, [line for line in lines if 'healed' in line or 'recoil' in line or "lost 0.3%" in line]))
-  print(seen)
-  ```
-
-  ```
-  [('Giga Drain', 1, ["(Satoshi 's Starmie was healed 0.3% of it's health!)"]), ('Wild Charge', -1, ["Satoshi 's Starmie was hurt by the recoil!", "(Satoshi 's Starmie lost 0.3% of it's health!)"])]
-  ```
-
-  Giga Drain 那一个：本该回 50 点，回了 1 点；Wild Charge 那一个：本该扣 25 点反伤，只扣了 1 点。
-- 级别：P2（规则错误，带这两类招式的队伍各 100 多套；只在打倒对方的那一下差）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
 ### 189. 一层墙和极光幕（Aurora Veil）叠在一起，伤害减到四分之一
 
 - 症状：同一方同时有 Reflect（或者 Light Screen）和 Aurora Veil 时，伤害不是减半，是减到四分之一。
@@ -562,38 +371,6 @@
 
   四组依次是没有墙、只有 Reflect、只有 Aurora Veil、两层都有时 Tackle 打掉的最大 HP 的百分比：一层墙减半，两层减到四分之一。
 - 级别：P3（规则错误，预置队伍里见不到）。
-- 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
-
-### 190. 击中要害的一击照样被墙减半
-
-- 症状：Reflect 或者 Light Screen 在的那一方，被击中要害的一击也减了半。
-- 位置：`engine/queries.py:585–590`：墙的减半不看是不是要害；要害是 `Utils.calc_dmg`（`main/utils.py:1190`）在查询之后才抽的、最后才乘上去的。
-- 规则：击中要害的一击不受 Reflect、Light Screen、Aurora Veil 的影响。对照过 Pokémon Showdown 的实现。
-- 影响：500 套预置队伍里带 Reflect 的 20 套、Light Screen 的 22 套，被击中要害的时候。
-- 连带：第 189 条（同一段代码）。数据里写着必定要害的 `willCrit` 引擎也没读（Frost Breath、Storm Throw 两招是第七世代的），所以这几招在引擎里并不必定击中要害、只看几率；预置队伍里没有带这两招的。
-- 建议：墙的减半挪到要害抽出来之后，并且只在不是要害的时候乘。
-- 验证：2026-12-11 在 `2475423` 上跑过。从仓库根目录、用项目的 Python 3.12 运行下面几行（拿引擎自己的测试辅助函数搭一局，随机数钉在 0.5；引擎自己会往标准输出打几行调试信息）。打出的最后一行是：
-
-  ```python
-  from tests.test_engine_mold_breaker import _Pinned, _battle, _block, _mon, _pivot, _team, _turn
-  seen = []
-  for at, walls in ((0.5, ()), (0.5, ('Reflect',)), (0.0, ()), (0.0, ('Reflect',))):   # pinned at 0: every hit is a critical one
-      g = _battle(_mon('Starmie', None, 'Natural Cure', ['Tackle', 'Splash', 'Bubble', 'Growl']),
-                  _team(_block('Magikarp', 'Leftovers', 'Swift Swim', list(walls) + ['Splash'] * (4 - len(walls)))))
-      for wall in walls:
-          with _Pinned(at): _turn(g, 'Splash', wall)
-      with _Pinned(at): lines = _turn(g, 'Tackle', 'Splash')
-      hit = [line for line in lines if 'lost' in line and 'Magikarp' in line][:1]
-      seen.append(('+'.join(walls) or 'none', 'critical' if any('critical' in line.lower() for line in lines) else 'plain', hit))
-  print(seen)
-  ```
-
-  ```
-  [('none', 'plain', ["(BJK 's Magikarp lost 18.4% of it's health!)"]), ('Reflect', 'plain', ["(BJK 's Magikarp lost 9.0% of it's health!)"]), ('none', 'critical', ["(BJK 's Magikarp lost 25.4% of it's health!)"]), ('Reflect', 'critical', ["(BJK 's Magikarp lost 12.7% of it's health!)"])]
-  ```
-
-  前两组是平常的一击，后两组是击中要害的：有 Reflect 的那一组照样减了半（12.7% 是 25.4% 的一半）。
-- 级别：P3（规则错误，要击中要害才见到）。
 - 来源：历史遗留。2026-12-11 做架构重构阶段 5 的方案、通读规则代码时见到（`docs/plans/STAGE5_RULES.md` 第 2 节），回代码核对并照下面“验证”里的命令跑过，不在那一轮的范围里（只写文档），没有修。
 
 #### 特性与道具
