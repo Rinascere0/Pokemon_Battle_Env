@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pokemon-battle-env"
+version = "1.0.0"
+description = "A Gen-7 6v6 single-battle simulator: self-written rule engine, PyQt5 desktop client, browser client"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PyQt5>=5.15.0",
+    "redis>=4.0.0",
+    "werkzeug>=2.0.0",
+]
+
+[project.optional-dependencies]
+# the training/bench line only (docs/ai/DNN_AI.md); requirements.txt stays the source of
+# truth for the main flow and is what CI installs
+ai = ["numpy", "torch"]
+
+[project.scripts]
+pbe = "app.__main__:main"
+pbe-serve = "app.serve:main"
+
+[tool.setuptools.packages.find]
+include = ["app*", "ai*", "data*", "engine*", "net*", "session*", "ui*"]
+exclude = ["ai.models*"]
+
+# Where the data lives (stage 6 plan 2.3).  An editable install (``pip install -e .``) keeps
+# every file in place and the program finds them by repository-relative paths, so nothing here
+# copies data files:
+#   data/    python tables (the pokedex and the moves are one-line literals; read them with
+#            python, never by eye)
+#   team/    the 501 preset teams, *.txt next to their numbering
+#   resource/assets   a git submodule (the art); check it out beside the checkout
+#   games/pokeshark   a git submodule (the second game); its tests run from its own repository
+#   web/     the browser client's static files, served by app/web_server.py
+# The replay header keeps stamping the commit (session/replay.program_version) — the version
+# above is the distribution's own, not the program's.
