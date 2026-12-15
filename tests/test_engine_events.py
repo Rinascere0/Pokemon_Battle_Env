@@ -552,7 +552,7 @@ class WrittenOnce(unittest.TestCase):
         named |= set(node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom))
         named |= set(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
         named |= set(node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute))
-        self.assertTrue(named.isdisjoint({'Pokemon', 'Player', 'main.pokemon', 'main.player'}), named)
+        self.assertTrue(named.isdisjoint({'Pokemon', 'Player', 'engine.pokemon', 'main.player'}), named)
 
     def test_the_records_are_made_at_the_door_only(self):
         """``engine.events`` is the only module that makes a record: the objects of the engine

@@ -2,7 +2,7 @@
 
 Extracts the generic attacking-move pipelines (hit count, contact reactions,
 secondary effects, drain, recoil, self-destruct, and charge/off-field tracking)
-out of ``main/utils.py`` while preserving exact RNG call order and reporting.
+out of ``engine/utils.py`` while preserving exact RNG call order and reporting.
 RNG helpers and state primitives are supplied by the caller so the rule layer
 never draws randomness or imports ``engine.mon``.
 """

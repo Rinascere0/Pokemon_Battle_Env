@@ -53,7 +53,7 @@ if ROOT not in sys.path:
 
 import tools.equivalence as E                                                      # noqa: E402
 import main.game as main_game                                                      # noqa: E402
-import main.utils as utils_mod                                                     # noqa: E402
+import engine.utils as utils_mod                                                     # noqa: E402
 import session.match as match                                                       # noqa: E402
 import session.session as session_mod                                              # noqa: E402
 from lib.const import ActionType, Signal, SwitchType                                # noqa: E402

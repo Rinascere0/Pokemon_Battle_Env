@@ -1,6 +1,6 @@
 """The volatile statuses, declared (stage 5 of the refactor, batch 5c: docs/plans/STAGE5_RULES.md, sections 3.6 and 5c).
 
-A Pokemon keeps its volatile statuses in ``Pokemon.vstatus`` (main/pokemon.py): a number for each of the 59 keys, in
+A Pokemon keeps its volatile statuses in ``Pokemon.vstatus`` (engine/pokemon.py): a number for each of the 59 keys, in
 the order of the table here -- a count of rounds, a flag (1), the blood of a substitute, or 10000 for what stays
 until the Pokemon leaves.  Every key is one row here, and the row says what the engine makes of it today: which moves
 name it, how long it lasts and where it is counted down, what ``add_vstate`` stores for it, whether a substitute
@@ -79,8 +79,8 @@ MON = 'engine/mon.py:'
 QUERIES = 'engine/queries.py:'
 SETTLE = 'engine/rules/status_settle.py:'
 STATUS_QUERY = 'engine/rules/status_query.py:'
-RESOLVE_MOVE = 'main/utils.py:Utils.resolve_move'
-CHECK_USEFUL = 'main/utils.py:Utils.check_useful'
+RESOLVE_MOVE = 'engine/utils.py:Utils.resolve_move'
+CHECK_USEFUL = 'engine/utils.py:Utils.check_useful'
 END_TURN = MON + 'end_turn'
 
 
@@ -131,7 +131,7 @@ VOLATILES = _table(
     Volatile('banefulbunker', ('Baneful Bunker',), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'bunker_contact',)),
     Volatile('bide', ('Bide',), BY_ROUND, 3, counted=True,
-             read_by=('engine/rules/moves_settle.py:bide_gate', MON + 'damage', 'main/utils.py:Utils._abort_move')),
+             read_by=('engine/rules/moves_settle.py:bide_gate', MON + 'damage', 'engine/utils.py:Utils._abort_move')),
     Volatile('partiallytrapped', ('Bind', 'Clamp', 'Fire Spin', 'Infestation', 'Magma Storm', 'Sand Tomb',
                                   'Snap Trap', 'Thunder Cage', 'Whirlpool', 'Wrap'), BY_ROUND, ('random', 4, 5),
              counted=True, end_told='-partiallytrapped', untraps=True,
@@ -147,7 +147,7 @@ VOLATILES = _table(
              read_by=('engine/rules/moves_status.py:curse', SETTLE + 'curse_at_end_of_turn', END_TURN)),
     Volatile('defensecurl', ('Defense Curl',)),                                           # announced only
     Volatile('destinybond', ('Destiny Bond',),
-             read_by=(MON + 'damage', 'main/utils.py:Utils._clear_destiny_bond',
+             read_by=(MON + 'damage', 'engine/utils.py:Utils._clear_destiny_bond',
                       'engine/rules/moves_settle.py:destiny_bond_gate')),
     Volatile('protect', ('Detect', 'Protect'), BY_ROUND, counted=True, protects=True,
              read_by=(QUERIES + 'damage', CHECK_USEFUL)),
@@ -156,7 +156,7 @@ VOLATILES = _table(
              read_by=(SETTLE + 'apply_disable', STATUS_QUERY + 'disable_limits_move',
                       'engine/rules/ability_hit.py:cursed_body')),
     Volatile('electrify', ('Electrify',), BY_ROUND, 1, counted=True,
-             read_by=(STATUS_QUERY + 'electrify_move_type', 'main/utils.py:Utils._execute_move')),
+             read_by=(STATUS_QUERY + 'electrify_move_type', 'engine/utils.py:Utils._execute_move')),
     Volatile('embargo', ('Embargo',), BY_ROUND, counted=True, kept_off_by_substitute=True,
              read_by=(QUERIES + 'item_in_force',)),
     Volatile('encore', ('Encore',), BY_ROUND, 3, counted=True, end_told='-encore', taken_off_by_herb=True,
@@ -186,7 +186,7 @@ VOLATILES = _table(
              read_by=(STATUS_QUERY + 'laser_focus_crit', QUERIES + 'crit_chance')),
     Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(END_TURN,)),
     Volatile('lockedmove', ()),                                                           # announced only: the lock keeps its own
-    Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=('main/utils.py:Utils._execute_move',)),
+    Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=('engine/utils.py:Utils._execute_move',)),
     Volatile('lockon', (), BY_ROUND, 2, counted=True, kept_off_by_substitute=True,
              read_by=(QUERIES + 'always_hits', 'engine/rules/moves_status.py:lock_on', MON + 'switch')),
     Volatile('rage', (), turns=UNTIL_SWITCH, read_by=(MON + 'add_vstate', MON + 'damage')),   # handled before anything else
@@ -203,13 +203,13 @@ VOLATILES = _table(
     Volatile('obstruct', ('Obstruct',)),                                                  # announced only; its row says one round
     Volatile('octolock', ('Octolock',)),                                                  # announced only
     Volatile('powder', ('Powder',), BY_ROUND, 1, counted=True,
-             read_by=(SETTLE + 'powder_blocks_fire', 'main/utils.py:Utils._execute_move')),
+             read_by=(SETTLE + 'powder_blocks_fire', 'engine/utils.py:Utils._execute_move')),
     Volatile('powertrick', ('Power Trick',)),                                             # announced only
     Volatile('ragepowder', ('Rage Powder',), BY_ROUND, 1, counted=True),                  # doubles-only redirection
     Volatile('smackdown', ('Smack Down', 'Thousand Arrows'), turns=UNTIL_SWITCH,
              read_by=('lib/functions.py:imm_ground',)),
     Volatile('snatch', ('Snatch',), BY_ROUND, 1, counted=True,
-             read_by=(SETTLE + 'snatch_steals_move', 'main/utils.py:Utils._execute_move')),
+             read_by=(SETTLE + 'snatch_steals_move', 'engine/utils.py:Utils._execute_move')),
     Volatile('spikyshield', ('Spiky Shield',), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'spikes_contact',)),
     Volatile('spotlight', ('Spotlight',), BY_ROUND, 1, counted=True),                     # doubles-only redirection
@@ -226,7 +226,7 @@ VOLATILES = _table(
              read_by=(STATUS_QUERY + 'torment_limits_move',)),
     Volatile('uproar', (), ITS_OWN, turns=None,
              read_by=(SETTLE + 'uproar_blocks_sleep', MON + 'add_vstate', MON + '_sleep_blocked', END_TURN,
-                      'main/pokemon.py:Pokemon.set_lock',
+                      'engine/pokemon.py:Pokemon.set_lock',
                       'engine/rules/moves_settle.py:uproar_after_attack')),             # handled before anything else
     Volatile('yawn', ('Yawn',), BY_ROUND, 2, counted=True,
              read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN, MON + 'add_vstate')),
@@ -252,7 +252,7 @@ BATON_PASS = (
 # the names that are in the lists of ``add_vstate`` and are no key of ``Pokemon.vstatus`` (above)
 NOT_KEYS = ('drowsy',)
 # the functions that read the table instead of a list or a number of their own
-READ_BY_TABLE = ('main/pokemon.py:Pokemon.__init__', MON + 'add_vstate', END_TURN, MON + 'finish_turn', MON + 'reset',
+READ_BY_TABLE = ('engine/pokemon.py:Pokemon.__init__', MON + 'add_vstate', END_TURN, MON + 'finish_turn', MON + 'reset',
                  MON + 'switch')
 
 

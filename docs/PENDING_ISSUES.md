@@ -138,7 +138,7 @@
 ### 68. Smart AI 的估值函数会消耗克隆体上的道具
 
 - 症状：AI 每次决策会克隆一份对局用来估值。算伤害时用到一般宝石、属性减免树果这类"用一次就没了"的道具，引擎的 `calc_dmg` 会真的把克隆体上的道具吃掉。之后同一轮决策里再用这份克隆体估值，看到的都是没有道具的宝可梦。
-- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`main/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。阶段 2h 起有了一个不消耗的问法：`engine/queries.py` 的 `damage` 只说出这一击会用掉什么（`spends`），用掉是 `Utils.calc_dmg` 做的；让策略 AI 改问它，决策会变，要单独比决策和评分。
+- 位置：`ai/smart_ai/evaluate.py` 的 `Evaluator.damage`，它调用 `Utils.calc_dmg`；`engine/utils.py` 的 `calc_dmg` 里一般宝石那一段直接用掉宝石（`use_item(self.log, user, env, players)`），减免树果是 `use_item(self.log, target, env, players, add_log=False)`。阶段 2h 起有了一个不消耗的问法：`engine/queries.py` 的 `damage` 只说出这一击会用掉什么（`spends`），用掉是 `Utils.calc_dmg` 做的；让策略 AI 改问它，决策会变，要单独比决策和评分。
 - 影响：对局里的真实宝可梦不受影响，偏差只在估值的数字上。带一般宝石的 Mamoswine：先算 Return（伤害 786），克隆体上的宝石就没了；接着算 Body Slam 是 504，带着宝石算应该是 655。同一个局面的静态估值，宝石被消耗之后是 0.281，宝石还在时是 0.332。
 - 验证：如上。真实的那只 Mamoswine 身上的宝石还在。
 
@@ -925,7 +925,7 @@
 ### 157. 交答顺序影响结算顺序，确定性依赖线程调度
 
 - 症状：同样的队伍、种子和动作，两个座位的答案到达的先后变了，对局就变了。首发谁先出场跟着到达的次序；双方速度相同的时候谁先出手也跟着变——同速时抽的那个随机数是"这份按答案次序排的列表里的位置"，同一次抽取，次序一换，落到的座位就换。
-- 位置：`main/game.py` 的 `Game._asked`（按座位交来的次序收答案）和 `Game.append_move`；`engine/battle.py` 的 `Battle._checked` 和 `engine/turn.py` 的 `TurnFlow._take`（都照字典的次序取，不排序）；流程让首发按这份次序出场；`main/utils.py` 的 `Utils.check_prior`（速度相同时 `env.rng.randint(0, 1)`）。
+- 位置：`main/game.py` 的 `Game._asked`（按座位交来的次序收答案）和 `Game.append_move`；`engine/battle.py` 的 `Battle._checked` 和 `engine/turn.py` 的 `TurnFlow._take`（都照字典的次序取，不排序）；流程让首发按这份次序出场；`engine/utils.py` 的 `Utils.check_prior`（速度相同时 `env.rng.randint(0, 1)`）。
 - 规则：游戏里双方的首发是同时出场的，同速时谁先出手是随机的，和谁先把动作交上去无关。同速时随机分布的算法（各一半）对不对，这一条不下结论。
 - 影响：线程版的对局（桌面、网页、联机、终端的 AI 对 AI）里，答案到达的次序看线程调度：两个电脑座位是谁先算完谁先交，两个座位的人是谁先点谁先交。所以一局线程版的结果不只由队伍、种子和动作决定。录下来的对局要逐条重放，次序也得录下来（`tools/equivalence.py` 的记录按决策点记了座位；`tools/wire.py` 让后交的客户端等前一个答案交进去再交）。别的驱动是另一种约定：训练环境（`BattleEnv.step`）和策略 AI 的模拟按座位号交，`tests/test_engine_turn.py` 里两种约定各有一条用例守着。阶段 4 之后（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 3.2 节）：会话照旧按到达的次序交给引擎（`session/`，2026-12-08 的 4b），两个电脑座位依次决策、提交，次序是请求列出的座位次序（4c 声明的差异）。
 - 连带：速度不同的双方不受影响（出手先后由速度定）。首发的先后会不会改变入场特性的结算（两边的首发都带天气、覆盖之类的特性时），这里只读了代码、没有跑，不下结论。
@@ -973,7 +973,7 @@
 ### 158. 连打几局时，第二局起选首发那一问带着上一局打到的回合数
 
 - 症状：一个 `Game` 连打几局（`game_nums` 大于 1：终端菜单的 0，`Game.run()` 默认 10 局）时，第二局起，选首发那一问发出去的状态里 `round` 不是 0，是上一局打到的回合数——上一局打到第 10 回合，第二局选首发的这一问就是 10。首发交上来之后 `TurnFlow.submit` 把 `Round` 置成 1，之后照常。
-- 位置：`main/game.py` 的 `Game.mainloop`（每局开头重置 `log_text`、`ended_outside`、`env` 和这一局的动作，没有 `Round`）；`main/env.py` 的 `Env.reset`（不动 `game.Round`）。对照 `ai/neural/env.py` 的 `BattleEnv.reset`（`game.Round = 0`）。阶段 4 的会话（`session/session.py` 的 `Session._game`）照 `mainloop` 的次序，也没有归零。
+- 位置：`main/game.py` 的 `Game.mainloop`（每局开头重置 `log_text`、`ended_outside`、`env` 和这一局的动作，没有 `Round`）；`engine/env.py` 的 `Env.reset`（不动 `game.Round`）。对照 `ai/neural/env.py` 的 `BattleEnv.reset`（`game.Round = 0`）。阶段 4 的会话（`session/session.py` 的 `Session._game`）照 `mainloop` 的次序，也没有归零。
 - 规则：—（对局驱动）。
 - 影响：今天只有终端的 AI 对 AI 在一个 `Game` 上连打几局，没有界面读这个状态；桌面和网页的重赛都是新建一个 `Game`。窗口是按 `state['round']` 显示回合数的（`main/client_ui.py` 的 `update`），真有一个 `Game` 连打的两局送到窗口去，第二局选首发时窗口会先显示上一局的回合数。记录也受影响：一个会话连打的几局和单独打的同一局逐点比，第二局起第一个决策点的 `round` 不同（别的都相同）。
 - 建议：每局开头把 `Round` 归零（会话里是一行）。它改的是连打时第二局起第一条消息里的一个数，要事先声明；现在没有连打的记录，不用重录。

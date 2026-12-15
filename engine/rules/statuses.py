@@ -1,6 +1,6 @@
 """The six statuses, declared (stage 5 of the refactor, batch 5c: docs/plans/STAGE5_RULES.md, sections 3.6 and 5c).
 
-A Pokemon's status is kept in ``Pokemon.status`` (main/pokemon.py): the key of its row, or None; its counter in
+A Pokemon's status is kept in ``Pokemon.status`` (engine/pokemon.py): the key of its row, or None; its counter in
 ``Pokemon.status_turn``.  Every status is one row here, and the row says what the engine makes of it today: what the
 log is told when it is given, what its counter is set to then and where it is counted, which types ``add_status``
 keeps it off, what it takes at the end of a round, what it changes elsewhere, and which functions read it.
@@ -42,7 +42,7 @@ What a row says
 The abilities that keep a status off (Flower Veil, Insomnia, Water Bubble, Immunity, Magma Armor, Limber) and the
 items that cure one (Lum Berry) are other rules': they stay in ``add_status`` until their batches (5d, 5e).
 """
-RESOLVE_MOVE = 'main/utils.py:Utils.resolve_move'
+RESOLVE_MOVE = 'engine/utils.py:Utils.resolve_move'
 END_TURN = 'engine/mon.py:end_turn'
 
 

@@ -79,7 +79,7 @@ class TheStatuses(unittest.TestCase):
         # what add_status did on 46912f3 (tests/test_rules_volatiles.py holds it): 1 to 3 drawn for sleep and 1
         # for the rest; the counter of toxic counted at the end of a round and put back when the Pokemon leaves;
         # the Fire type, Poison and Steel kept off as the row says, Electric and Ice not (pending issue 62)
-        RESOLVE, END = 'main/utils.py:Utils.resolve_move', 'engine/mon.py:end_turn'
+        RESOLVE, END = 'engine/utils.py:Utils.resolve_move', 'engine/mon.py:end_turn'
         for key, turns, counted, back, types in (
                 ('brn', 1, None, False, ('Fire',)), ('slp', ('random', 1, 3), RESOLVE, False, ()),
                 ('tox', 1, END, True, ('Poison', 'Steel')), ('psn', 1, None, False, ('Poison', 'Steel')),

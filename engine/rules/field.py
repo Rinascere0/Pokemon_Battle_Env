@@ -1,12 +1,12 @@
 """The states of the field, declared (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md, sections 3.6 and 5b).
 
-``Env`` (main/env.py) keeps what is on the field in five places.  Every state a battle can have is one row here, and
+``Env`` (engine/env.py) keeps what is on the field in five places.  Every state a battle can have is one row here, and
 the row says what the engine makes of it today: the key it is stored under, the name of the move that sets it, how
 long it lasts and what makes it last longer, how many may be laid, where it is counted down, and which functions
 read it.  ``Env`` reads the tables when it sets a state, when it counts the round down and when it
 clears a side.  The rules that READ a state are handlers of the field registered with ``engine.hooks`` -- on the query side
 (``engine/rules/field_query.py``, second pull request of 5b) and on the settle side (``engine/rules/field_settle.py``,
-third pull request of 5b); the few reads that stay in ``engine/mon.py`` and ``main/utils.py`` belong to another rule
+third pull request of 5b); the few reads that stay in ``engine/mon.py`` and ``engine/utils.py`` belong to another rule
 (Harvest, Weather Ball, Solar Beam, the weather healing moves, Brick Break / Psychic Fangs) or the unused test helper
 ``Utils.step_turn_pkm``.  Nothing here changes what the
 engine does: tests/test_rules_field.py holds the field as it was on master ``52cf2af`` against it.
@@ -67,7 +67,7 @@ What a row says
 
 In ``read_by`` a function of ``engine/rules/`` is a handler of the field registered for the key (``field_query.py``
 on the query side, ``field_settle.py`` on the settle side); every other one is another rule's own read of the state
-still written in ``engine/mon.py`` or ``main/utils.py`` until that rule's batch moves it.  The list is both the
+still written in ``engine/mon.py`` or ``engine/utils.py`` until that rule's batch moves it.  The list is both the
 accounting of every reader and a guard: a
 reader a row names is there and reads its key, and every handler registered for a state is named by its row
 (tests/test_rules_field.py).
@@ -207,7 +207,7 @@ PSEUDO_WEATHER = _table(
                read_by=('engine/rules/field_query.py:a_magic_room_in_the_items',)),
     FieldState('mudsport', 'Mud Sport', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:mud_sport_in_the_damage',)),
     FieldState('trickroom', 'Trick Room', turns=5, again='off', counted=PSEUDO_STEP, read_by=(
-        'engine/rules/field_query.py:a_trick_room_in_the_order', 'main/utils.py:Utils.step_turn_pkm')),
+        'engine/rules/field_query.py:a_trick_room_in_the_order', 'engine/utils.py:Utils.step_turn_pkm')),
     FieldState('watersport', 'Water Sport', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:water_sport_in_the_damage',)),
     FieldState('wonderroom', 'Wonder Room', turns=5, again='off', counted=PSEUDO_STEP,
                read_by=('engine/rules/field_query.py:a_wonder_room_in_the_stats',)),

@@ -35,7 +35,7 @@ from lib.const import (ActionType, Weather, attr_berry, ct_move, logType,       
                        mega_stones, memories, plates)
 from lib.functions import (calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move,  # noqa: E402
                            get_attr_fac, get_ct, imm_ground)
-from main.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
+from engine.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
 from tests.fixtures import quiet                                                   # noqa: E402
 import tests.test_engine_turn as flow_tests                                        # noqa: E402
 
@@ -868,7 +868,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                                   (fn.name, node.lineno))
 
     def test_the_rules_that_act_hold_no_rule_of_their_own(self):
-        """In ``main/utils.py`` and ``main/pokemon.py`` none of the abilities and items the queries read is
+        """In ``engine/utils.py`` and ``engine/pokemon.py`` none of the abilities and items the queries read is
         compared any more; and the four rules ask the queries.  The abilities that answer to the weather are
         compared by the handlers of the field since batch 5b of stage 5, query-side abilities are registered
         on ``hooks.ABILITY_HOOKS`` since batch 5d-7, and query-side items on ``hooks.ITEM_HOOKS`` since batch 5e-2."""
@@ -895,12 +895,12 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         for name in abilities:
             self.assertIn(name, registered, name)
         for name in items + abilities + with_the_weather:
-            for path in ('main/utils.py', 'main/pokemon.py'):
+            for path in ('engine/utils.py', 'engine/pokemon.py'):
                 text = open(os.path.join(ROOT, path), encoding='utf-8').read()
                 self.assertNotIn("'%s'" % name, text, (name, path))
                 self.assertNotIn('"%s"' % name, text, (name, path))
-        for path, rule in (('main/pokemon.py', 'calc_stat'), ('main/utils.py', 'calc_dmg'),
-                           ('main/utils.py', 'check_useful'), ('main/utils.py', 'check_prior')):
+        for path, rule in (('engine/pokemon.py', 'calc_stat'), ('engine/utils.py', 'calc_dmg'),
+                           ('engine/utils.py', 'check_useful'), ('engine/utils.py', 'check_prior')):
             found = [node for node in ast.walk(self._tree(path)) if isinstance(node, ast.FunctionDef)
                      and node.name == rule]
             self.assertEqual(len(found), 1, (path, rule))

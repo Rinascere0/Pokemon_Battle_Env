@@ -48,7 +48,7 @@ T = 'tests.'                              # how a module is named on the command
 # What reaches every test, whatever else changed: the engine and what it is written on, the session
 # every local and online battle goes through, the protocol both clients speak, the shared fixtures,
 # the tables and the teams every test reads, the group registry and the runner the workflow executes.
-EVERYTHING = ('engine/', 'session/', 'net/', 'main/utils.py', 'main/pokemon.py', 'main/env.py',
+EVERYTHING = ('engine/', 'session/', 'net/',
               'main/log.py', 'main/player.py', 'main/game.py', 'lib/', 'data/', 'team/',
               'tests/fixtures.py', 'tools/test_groups.py', 'tools/run_tests.py',
               'requirements.txt', '.python-version', '.github/')

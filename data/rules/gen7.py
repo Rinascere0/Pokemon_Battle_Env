@@ -4,7 +4,7 @@ Each line has the number the seventh generation plays by and where it comes from
 Bulbapedia).  Since stage 5 rule fixes R2 (pending entries 47-50), the engine reads these constants directly from here:
 ``lib/functions.py`` (``CRIT_RATE``, ``STAGE_MULT``, ``ACC_STAGE_MULT``), ``engine/rules/field_query.py``
 (``TERRAIN_POWER``, ``GRASSY_TERRAIN_HALVED``), ``engine/rules/status_settle.py`` and ``ai/smart_ai/evaluate.py``
-(``CONFUSION_SELF_HIT``), and ``main/utils.py`` (``DAMAGE_ROLLS``).
+(``CONFUSION_SELF_HIT``), and ``engine/utils.py`` (``DAMAGE_ROLLS``).
 
 To review "is this the seventh generation's rule?" these numbers are read on this page only.
 """
@@ -28,7 +28,7 @@ def ACC_STAGE_MULT(stage):                                 # noqa: N802 (the nam
 
 
 # The damage of a hit is multiplied by one of sixteen equal shares, 85 to 100 percent.  Showdown.  Read by
-# ``main/utils.py`` ``calc_dmg`` via ``env.rng.choice(DAMAGE_ROLLS) / 100`` (pending entry 50 fixed).
+# ``engine/utils.py`` ``calc_dmg`` via ``env.rng.choice(DAMAGE_ROLLS) / 100`` (pending entry 50 fixed).
 DAMAGE_ROLLS = tuple(range(85, 101))
 
 # The multiplier of a move of the field's type under the three terrains (Electric, Grassy, Psychic).  Showdown:
@@ -44,6 +44,6 @@ GRASSY_TERRAIN_HALVED = ('Earthquake', 'Bulldoze', 'Magnitude')
 # (pending entry 48 fixed).
 CONFUSION_SELF_HIT = 1 / 3
 
-# Every move's PP is multiplied by this.  The project's own choice, not a rule of the game: ``main/pokemon.py``
+# Every move's PP is multiplied by this.  The project's own choice, not a rule of the game: ``engine/pokemon.py``
 # ``Pokemon.__init__``, ``int(move['pp'] * 1.6)``.
 PP_MULTIPLIER = 1.6

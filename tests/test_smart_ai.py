@@ -21,8 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.pokemon as pkm_mod                               # noqa: E402
-import main.utils as utils_mod                               # noqa: E402
+import engine.pokemon as pkm_mod                               # noqa: E402
+import engine.utils as utils_mod                               # noqa: E402
 from lib.const import ActionType                             # noqa: E402
 from engine.mon import add_status, add_vstate                            # noqa: E402
 from engine.turn import TURN, side_of                                      # noqa: E402
@@ -35,7 +35,7 @@ from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402
 from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
 from ai.smart_ai.sim import (Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player,   # noqa: E402
                              link_traps, replay_turn, simulated_battle)
-from main.env import Env                                     # noqa: E402
+from engine.env import Env                                     # noqa: E402
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
 from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
 from tests.fixtures import (PRESETS, REAL_RANDOM, SWEEPER, _action_of, _freeze, _live_state,   # noqa: F401

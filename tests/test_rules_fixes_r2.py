@@ -28,7 +28,7 @@ from data.rules import gen7                                                  # n
 from engine import queries                                                   # noqa: E402
 from lib import views                                                        # noqa: E402
 from lib.functions import calc_stat_lv, get_ct                               # noqa: E402
-from main.utils import Utils                                                 # noqa: E402
+from engine.utils import Utils                                                 # noqa: E402
 from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, _turn # noqa: E402
 
 

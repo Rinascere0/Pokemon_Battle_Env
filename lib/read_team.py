@@ -1,6 +1,6 @@
 import random
 import re
-from main.pokemon import Pokemon
+from engine.pokemon import Pokemon
 import pickle
 import os
 import sys

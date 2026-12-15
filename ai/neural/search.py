@@ -62,7 +62,7 @@ from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, by_pid, clone_env, cl
                              replay_turn, simulated_battle)
 from engine.project import Told, project
 from engine.turn import side_of
-from main.utils import Utils
+from engine.utils import Utils
 
 PREFIX = 'search:'
 HAND = 'hand'              # ... in the place of the value network: the strategy AI's own valuation

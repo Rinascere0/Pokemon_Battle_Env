@@ -8,7 +8,7 @@ from lib.const import *
 from engine.turn import (AFTER_EFFECT, AFTER_HIT, AbilityBack, BatonPass, MoveFrame, PursuitTail, Switch,
                          SwitchTail, TurnFlow, UsersOwn)
 from main.player import Player
-from main.env import Env
+from engine.env import Env
 from main.log import BattleLog
 from engine.events import emit
 from engine import hooks, queries

@@ -7,7 +7,7 @@ import unittest
 
 from data.moves import Moves
 from engine import mon
-from main.utils import Utils
+from engine.utils import Utils
 from tests.test_engine_turn import _freeze
 from tests.fixtures import _world
 

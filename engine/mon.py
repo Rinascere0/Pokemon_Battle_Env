@@ -1,13 +1,13 @@
 """What happens to one Pokemon: damage, healing, statuses, stat stages, items, forms, coming in and going
 out, the end of a turn.
 
-These were methods of ``main.pokemon.Pokemon``, and reached the log, the field and its seat through
+These were methods of ``engine.pokemon.Pokemon``, and reached the log, the field and its seat through
 ``self.log``, ``self.env`` and ``self.player``.  They are functions now, and a Pokemon holds none of that
 (stage 2g of the refactor).  Every one starts the same way: ``(log, pkm, env, players)`` -- the log, the
 Pokemon, the field and the two seats --, then what the rule took before.  A Pokemon knows where it sits as
 two values, ``pid`` (its seat) and ``pkm_id`` (its place in the team); its seat is looked up among ``players``
 by ``pid``, so ``players`` is the pair of seats as the engine keeps it, seat 0 first (never the order in
-which the answers of a turn came in).  The rule object (``main.utils.Utils``) calls these, and so do the
+which the answers of a turn came in).  The rule object (``engine.utils.Utils``) calls these, and so do the
 seats, the step of the field and the simulations of the strategy AI, each with the log, the field and the
 seats of the battle it plays.
 

@@ -23,7 +23,7 @@ from data.moves import Moves                                            # noqa: 
 from engine import queries                                              # noqa: E402
 from lib.functions import calc_type_buff                                # noqa: E402
 from lib.read_team import parse_team_sheet                              # noqa: E402
-from main.env import Env                                                # noqa: E402
+from engine.env import Env                                                # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'query_moves.json.gz')
 

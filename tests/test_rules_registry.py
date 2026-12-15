@@ -44,7 +44,7 @@ from data.moves import Moves                                            # noqa: 
 from data.pokedex import pokedex                                        # noqa: E402
 from lib.functions import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
 
-RULE_CODE = ['engine', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'lib']
+RULE_CODE = ['engine', 'lib']
 STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'number')
 
 
@@ -583,7 +583,7 @@ class TheFieldIsAsked(unittest.TestCase):
     handlers registered, and only those that are on answer."""
 
     def setUp(self):
-        from main.env import Env
+        from engine.env import Env
         self.env = Env()
 
     def on(self, **states):
@@ -748,7 +748,7 @@ class TheFieldIsAsked(unittest.TestCase):
                       'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
                       'engine.rules.ability_query', 'engine.rules.items', 'engine.rules.item_settle',
                       'engine.rules.item_query', 'engine.rules.moves', 'engine.rules.moves_status',
-                      'engine.rules.moves_settle', 'engine.rules.moves_query', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+                      'engine.rules.moves_settle', 'engine.rules.moves_query', 'engine.queries', 'engine.mon', 'engine.env', 'engine.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -762,7 +762,7 @@ class TheFieldIsAsked(unittest.TestCase):
 class TheLayerIsInnocuous(unittest.TestCase):
     """Every file of the rule layer is known here and imports only what it is given; nothing in the layer tells, draws,
     reads the clock or opens a file.  A rule that does one of these stays in the code that settles (``engine/mon.py``,
-    ``main/utils.py``) or asks for it at a hook point that says so (the plan's section 3.3); a module added to the layer
+    ``engine/utils.py``) or asks for it at a hook point that says so (the plan's section 3.3); a module added to the layer
     is guarded from the day it is added, and must be entered here first."""
 
     GIVEN = {
