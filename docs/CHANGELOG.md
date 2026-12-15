@@ -8,6 +8,15 @@
 
 ## 2026-12-15
 
+### #156 — feat(search): the selective 2-ply search as an opted-in seat (qsearch:)
+
+- **内容：** 新模块 `ai/neural/search2.py`（`TwoPlySearchAI` / `TwoPlySearchPlayer`）：搜索选手（`ai/neural/search`，未改动）的选择性 2-ply 版本——第 1 层照父类逐字；第 1 层评分前二的己方动作，在模态对手回复的延续上再往深看一小步（该处策略的前 `k2=2` 个己方动作 × 同一对手模型的回复 × 每对 `s2=1` 个新隐藏配置，价值网批量读新叶；备份 `max_a2 E_j2` 只替换该格）。第 2 层只读模拟世界里当时可见的信息（`project` + 喂了本回合公开事件的记忆副本），双方同时行动照旧。`record.build_seat` 新增 `qsearch:<策略网>[+<价值网>]` 座位（显式启用的高强度预设，参数 candidates 4 / samples 2 / top2 2 / k2 2 / s2 1）；**默认 `search:` 座位、部署配置 `k4s2_b2` 与 `k2s2_b2`、其余一切座位都不变**。`tests/test_search2.py` 8 条新用例，登记进 `tools/test_groups.py` 的 `neural` 组。设计、证据与用法见 [`docs/ai/DNN_AI.md`](ai/DNN_AI.md) 第 28 节。
+- **证据（训练线 §Q，独立赛程，树 `1776d53`）：** 相对部署基线 `k4s2_b2`：对 Smart **+3.38 [+0.61, +6.12]**、对 Genius **+3.97 [+0.99, +7.07]**（双双区间下界 > 0）——本 PR 的依据。延迟（净加载单进程单线程、逐决策中位 / P95、50 局）：`k4s2_b2` 43.1/66.2 ms，等延迟对照臂（samples=5）84.3/146.8 ms，本预设 102.2/129.9 ms。**相对等延迟 1-ply 臂的优势未达预置门槛**（开发 +3.78 [+1.31, +6.21]、独立确认 +2.23 [−0.80, +5.36] 区间跨零），如实记录、本 PR 不作此主张。
+- **三个回归点与守它们的测试：** 默认配置仍走 1-ply（`test_the_default_seat_is_the_one_ply_search`、`test_a_plain_search_report_says_nothing_of_a_second_layer`、`test_without_deepening_it_is_the_parent_search`——`top2=0` 的新模块与父类逐局逐字段相同）；显式启用才走 2-ply（`test_the_second_layer_runs_when_opted_in`、`test_what_it_says_is_what_the_backup_made`、`test_a_game_through_the_real_seat_builder`）；第 2 层只读当时可见的信息（`test_nothing_of_the_live_battle_is_touched`、`test_the_second_layer_never_projects_the_live_battle`）。
+- **怎样确认：** `test_search2` 8 条全绿；`test_rl_search` 11 条与改动前相同（2 条跳过同前）；`neural` 组本地全绿（CI `tests` 全量为必过检查）；新模块同码打过 30,000 局独立确认、0 缺。
+
+## 2026-12-15
+
 ### #155 — refactor(stage6a): the three engine files move from main/ into engine/
 
 - **内容：** 阶段 6 第一批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6a，纯搬运、零行为变化）：`main/pokemon.py`、`main/env.py`、`main/utils.py` → `engine/pokemon.py`、`engine/env.py`、`engine/utils.py`（`git mv`，`utils.py` 仅一行随动）。54 个文件的导入随之改写；护栏读的路径表（`RULE_CODE`、`ENGINE_FILES`、`SPEAKING`、副本形状表）、规则声明表的 `read_by` 行、`data/dex.py` 的数据交代表、`tools/rule_names.py` / `tools/pick_tests.py` 的扫描范围同步；[`CLAUDE.md`](../CLAUDE.md) 的引擎一节改为新位置并注明"下面各批的记录里写的 `main/…` 是它们当时的位置"；待修清单 3 处路径提及更新。`engine/utils.py` 仍导入 `main/player.py`、`main/log.py`（6d 批次搬）。
