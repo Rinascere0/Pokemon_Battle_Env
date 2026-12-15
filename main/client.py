@@ -7,9 +7,9 @@ from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication
 import sys
 
-from main import beats
-from main import client_ui
-from main.client_ui import Client_UI
+from ui import beats
+from ui import battle_window as client_ui
+from ui.battle_window import Client_UI
 from main.game import Game
 from net import protocol
 from session.match import play as play_local
@@ -202,11 +202,11 @@ class Client(QObject):
         if rematch:
             self.signals.status_updated.emit('New battle started.')
 
-    # ---- the battle animated (ui/fx_player.py, main/beats.py) -------------------------------------------
+    # ---- the battle animated (ui/fx_player.py, ui/beats.py) -------------------------------------------
 
     def watch(self, on):
         """The window animates the battle from now on (``on``) or takes it event by event again.  It holds for the
-        battle being played and for those that follow; the events reach the window in beats (``main/beats.py``),
+        battle being played and for those that follow; the events reach the window in beats (``ui/beats.py``),
         which is what lets it play a move as one thing.  Without animations in the assets there is nothing to
         play, and the events go on one by one.  A beat the window was being shown is not waited for any more (the
         window cut it short when its animations went off, and will not say it showed it)."""

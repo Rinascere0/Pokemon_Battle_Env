@@ -296,13 +296,13 @@ def quick_bars():
         def setDuration(self, msecs):
             super().setDuration(1)
 
-    from main import client_ui
+    from ui import battle_window as client_ui
     return patch.object(client_ui, 'QVariantAnimation', Quick)
 
 
 def replays_in(scratch):
     """A patch under which the replays the window saves go under ``scratch``, not into the tree."""
-    from main import client_ui
+    from ui import battle_window as client_ui
 
     def replays_dir():
         path = os.path.join(scratch, 'replays')
@@ -319,8 +319,8 @@ def window(scratch, replay_only=False):
     where ``replays_in`` says (a patch the caller keeps on)."""
     from PyQt5.QtCore import QObject, pyqtSignal
     from PyQt5.QtNetwork import QTcpSocket
-    from main import client_ui
-    from main.client_ui import Client_UI
+    from ui import battle_window as client_ui
+    from ui.battle_window import Client_UI
 
     class Signals(QObject):
         new_message = pyqtSignal(object)      # the message itself, as ClientSignals of main/client.py
@@ -384,7 +384,7 @@ def feed(ui, event):
 
     from engine.ids import ActionType
 
-    from main import client_ui
+    from ui import battle_window as client_ui
 
     if 'msg' in event:
         ui.client.signals.new_message.emit(event['msg'])       # the message itself: frames are the server's business (net/protocol.py)
@@ -416,7 +416,7 @@ def feed(ui, event):
 def team_dialog():
     """A stand-in for the set-up dialog the Rematch button opens: accepted at once with a random team."""
     from PyQt5.QtWidgets import QDialog
-    from main.team_selection import BattleSetup, TeamChoice
+    from ui.dialogs.team_selection import BattleSetup, TeamChoice
 
     class TeamDialog(object):
         def __init__(self, parent=None, **kwargs):

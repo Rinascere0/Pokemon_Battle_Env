@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The desktop window's plan of a beat and geometry of what it draws (``ui/fx_plan.py``) next to the page's
 (``web/fx.js``): every function is run on the same inputs in node and the answers have to be the same.  A beat
-timed as the page times it is timed as ``main/beats.py`` times it, which is what the battle waits for the seat
+timed as the page times it is timed as ``ui/beats.py`` times it, which is what the battle waits for the seat
 that animates.  node has to be on the PATH; without it the cases that compare are skipped.  One function the page
 no longer has (``state_at``: since batch 4h of the refactor the server works the page's states out) is compared
 with what the page's answered, kept in the fixture of the wording (``tools/wording_fixture.py``).
@@ -11,7 +11,7 @@ import os
 import random
 import unittest
 
-from main import beats
+from ui import beats
 from ui import fx_plan as plan
 
 import tools.wording_fixture as W
@@ -394,7 +394,7 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_what_the_page_and_the_window_take_from_the_same_places(self):
         """The steps the clients draw themselves, how long they take, the weather and the terrain: named as
-        ``main/beats.py`` names them on both sides."""
+        ``ui/beats.py`` names them on both sides."""
         self.assertEqual(plan.FIELD, beats.FIELD)
         self.assertEqual((plan.SENDOUT, plan.WITHDRAW, plan.FAINT, plan.HIT), (beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beats.HIT))
         got = _run_fx({}, "process.stdout.write(JSON.stringify([FX.OWN, FX.LATENCY, FX.AFTER_CLIP, FX.MOST_LINES, FX.HIT_AT, FX.SPRITE_SCALE, FX.ZONE_SHARE, FX.EFFECT_SCALE, FX.SPEEDS, FX.BLOW_SECONDS, FX.STRUCK]));")

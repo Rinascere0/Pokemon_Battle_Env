@@ -774,7 +774,7 @@ class NoTimer(object):
 
 
 class TheWindow(unittest.TestCase):
-    """The window of a replay on the desktop (``Client_UI``, ``main/client_ui.py``) opens the converted file and plays
+    """The window of a replay on the desktop (``Client_UI``, ``ui/battle_window.py``) opens the converted file and plays
     it from its first snapshot: what it shows after each of the 165 snapshots -- read off its controls as the fixtures
     of the presenter are read (``tools/ui_fixture.py``), the HP bars once they stopped, and the calls its HP bars got
     for that snapshot -- is what the tree before the batch was read to show of the old file (``window`` in
@@ -802,7 +802,7 @@ class TheWindow(unittest.TestCase):
                 os.environ[name] = value
 
     def test_the_window_shows_the_converted_replay_as_it_showed_the_old_file(self):
-        from main import client_ui
+        from ui import battle_window as client_ui
         _, snapshots = replay.read(NEW)
         was = _oracle()['window']
         readings = []

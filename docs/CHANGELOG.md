@@ -8,6 +8,15 @@
 
 ## 2026-12-15
 
+### #158 — refactor(stage6c): the dialogs and the window-side files move onto ui/
+
+- **内容：** 阶段 6 第三批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6c，纯搬运、零行为变化）：`main/ui_player.py` → `ui/ui_player.py`；`main/beats.py` → `ui/beats.py`；`main/client_ui.py` → `ui/battle_window.py`（模块随方案改名，导入方以 `import ui.battle_window as client_ui` 保留局部名）；七个对话框 `team_selection`/`team_preview`/`team_browser`/`setup_theme`/`setup_widgets`/`team_art`/`login_diag` → `ui/dialogs/`（新包，带空 `__init__.py`）。
+  - 约 90 处导入按脚本改写（仓库外 `tools/rewrite_6c.py`，模块式/别名式/`from main import X[, Y]` 四类形态；改写器曾把模块式 `from main import beats` 误写成名字式 `from ui.beats import beats`，20 行当场改正；本批没有星号式与花别名式）。`main/` 里留下的 `game.py`/`client.py`/`web_server.py`（6d 搬）的导入同步改写。
+  - 搬进 `ui/dialogs/` 的两处按 `__file__` 相对拼仓库根的路径补一层 `..`（`team_art._resource_dir` 的 `resource/`、`team_selection.team_base_dir` 的 `team/`；同层的 `ui/battle_window.py` 不受影响）；`tests/test_game_shutdown.py` 的源码扫描表跟着指到 `ui/ui_player.py`。
+  - 文档活指针同步：[`CLAUDE.md`](../CLAUDE.md) 五处、待修清单 43 处、[`LOBBY.md`](LOBBY.md)/[`WEB_CLIENT.md`](WEB_CLIENT.md)/[`MILESTONES.md`](MILESTONES.md)；历史记录（更新日志旧条目、已关闭的 plans）按"当时的位置"保留。[EQUIVALENCE_TOOL.md](plans/EQUIVALENCE_TOOL.md) 补记 ui_dump 在 `d413e97` 语料上的新口径（四个字宽类环境字段，master 逐字段计数相同）。
+- **等价证据：** 基线沿用 `d413e97`（`~/workspace/pbe_equivalence/20261215_master_d413e97/stage6/`；6b 已在它上面 21 项 verify 0 differ，本批只动使用方位置、引擎行为零改动，同一基线复用）。`tools/ui_dump.py run` 双端逐项对账（基线 `ui/corpus`，25 份 × 两座位 × online/offline）：桌面与网页各自对流的逐行比 **50/50 全同**；桌面对网页按文档口径 skip 后剩的四个字段（caption ×2、badges/1 ×2，字宽类环境差异）与 master（`168e30d`）同语料同命令**逐字段计数完全相同**（6,231 行比、4201 处原始差异两树一致）。21 份基线记录 verify 全部 0 differ、冒烟 5/5。分组 desktop+web+lib+tools：1,063 条 0 失败、0 多余跳过；全套 **2,149 条：2,146 通过、0 失败、0 错误、3 条 Playwright 预期跳过**（全套顺序下待修 #203 的偶发未出现）。
+- **怎样确认（失败一轮）：** 首轮四组 4 处失败/错误、5 个多余跳过，同一根子——七个对话框从 `main/`（1 层）搬到 `ui/dialogs/`（2 层）后按 `__file__` 拼 `..` 的路径差一层（`team_art.SPRITE_DIR` 误报"缺少素材"→ `web_server` 的 `sprite_url` 为 None、`test_ui_setup_parts` 的 5 条 ArtTests 跳过、`test_web_client_js` 的素材提示断言），加 `test_game_shutdown` 的扫描表仍指 `main/ui_player.py`；修后第二轮 0 失败。另见待修清单新记 [#203](PENDING_ISSUES.md)：`--group desktop web lib tools` 合跑时 `test_web_server` 的 `tearDownModule` 偶发 pop 空列表——master 上同命令可复现（对照树 `168e30d`），与 6c 无关；单组、`desktop+web` 两组合跑与全套 8 组顺序均绿。
+
 ### #157 — refactor(stage6b): lib/ dissolves onto the five-layer layout
 
 - **内容：** 阶段 6 第二批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6b，纯搬运、零行为变化）：`lib/` 七个文件按五层各归其位，`lib/` 目录删除。

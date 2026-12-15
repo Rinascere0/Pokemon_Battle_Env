@@ -15,12 +15,12 @@ as well, and the point sizes with what Qt makes of them, and the measurements of
 on their own with a stand-in for the canvas.
 ``net.js`` (the client) is run with a WebSocket that is open at once, to see that a state,
 a status line and a line of the server reach the window, and the team of the setup dialog
-(``PBE.TeamChoice``) is written as ``main.team_selection.TeamChoice`` writes it.
+(``PBE.TeamChoice``) is written as ``ui.dialogs.team_selection.TeamChoice`` writes it.
 Since stage 4, batch 4i of the refactor (2026-12-11) a replay is the file of ``session/replay.py``: ``ReplayFileTests``
 runs the two endpoints' functions (``net.js``), the window's saving of a replay with the seat's name (``battle.js``)
 and the picker of a file (``dialogs.js``) over elements with a memory.
 ``gif.js`` and ``fx.js`` (the battle animated) are run on the frames of the sprites and on beats as
-``main/beats.py`` times them.
+``ui/beats.py`` times them.
 
 The page's scripts are classic scripts on one global (ES2017, no modules, no build step):
 they are concatenated for node.  The server side is ``tests/test_web_server.py``.
@@ -1100,7 +1100,7 @@ class FormattingTests(unittest.TestCase):
                                    [219, 113, 120]])
 
     def test_the_round_line(self):
-        from main.client_ui import _BATTLE_LOG_ROUND_LINE
+        from ui.battle_window import _BATTLE_LOG_ROUND_LINE
         lines = ['Round 3', '\nRound 12', '  Round 3  ', 'round 3', 'Round 3 x', 'Round', 'Round 3\n', '', ' Round 3', 'Rounds 3']
         got = self._run({'lines': lines},
                    "process.stdout.write(JSON.stringify(INPUT.lines.map(function (l) { return F.BATTLE_LOG_ROUND_LINE.test(l); })));")
@@ -1692,7 +1692,7 @@ first.then(function (file) {
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class TeamChoiceTests(unittest.TestCase):
-    """``PBE.TeamChoice`` next to ``main.team_selection.TeamChoice``: the team the setup dialog
+    """``PBE.TeamChoice`` next to ``ui.dialogs.team_selection.TeamChoice``: the team the setup dialog
     chose, as the game server reads it (``to_wire``: ``RANDOM|tier``, ``PRESET|id``,
     ``TEXT|tier|base64``) and as the page's server reads it (``to_json``)."""
 
@@ -1721,7 +1721,7 @@ class TeamChoiceTests(unittest.TestCase):
     def test_the_team_on_the_wire_and_as_the_page_sends_it(self):
         import contextlib
         import io
-        from main.team_selection import TeamChoice
+        from ui.dialogs.team_selection import TeamChoice
         from main.web_server import team_choice
         got = self._run("""process.stdout.write(JSON.stringify(INPUT.map(function (fields) {
   var choice = new PBE.TeamChoice(fields);
@@ -1777,10 +1777,10 @@ UNREADABLE = '\n\n'.join(_SETS[:2] + ['Greninja @ Life Orb\nAbility: Protean\n- 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class SetupDialogTests(unittest.TestCase):
     """What ``web/setup.js`` works out without an element (``PBE.setup``), next to the Python it
-    ports: the search and the order of the presets (``main.team_browser.PresetFilter``), the
+    ports: the search and the order of the presets (``ui.dialogs.team_browser.PresetFilter``), the
     wording of the status line (``TeamSelectionDialog._show_status``, ``_invalid_title``) over
-    teams checked by ``main.team_preview.check_team`` as the page gets them
-    (``main.web_server.check_json``), and the colours of the theme (``main/setup_theme.py``).
+    teams checked by ``ui.dialogs.team_preview.check_team`` as the page gets them
+    (``main.web_server.check_json``), and the colours of the theme (``ui/dialogs/setup_theme.py``).
     What the dialog does with elements is looked at in a browser, not here."""
 
     @classmethod
@@ -1795,7 +1795,7 @@ class SetupDialogTests(unittest.TestCase):
     def _said(check, mode, rows, empty_text):
         """What the desktop dialog says of ``check`` in the source ``mode``: (state, text, note, count)."""
         from types import SimpleNamespace
-        import main.team_selection as selection
+        import ui.dialogs.team_selection as selection
         said = []
         stub = SimpleNamespace(_check=check, _mode=lambda: mode, _preset_ids=[0] * 152, _tier=lambda: 'ou',
                                filter=SimpleNamespace(rowCount=lambda: rows),
@@ -1807,8 +1807,8 @@ class SetupDialogTests(unittest.TestCase):
         return [args[0], args[1], kwargs.get('note', ''), kwargs.get('count', '')]
 
     def test_the_wording_is_the_dialog_s_own(self):
-        import main.setup_theme as theme
-        import main.team_selection as selection
+        import ui.dialogs.setup_theme as theme
+        import ui.dialogs.team_selection as selection
         got = _run_setup(None, """process.stdout.write(JSON.stringify({
           tokens: S.TOKENS, sources: S.SOURCE_LABELS, sorts: S.SORT_LABELS, hints: S.EMPTY_HINTS,
           scope: S.CHECK_SCOPE, modes: S.MODES, order: S.SOURCE_ORDER}));""")
@@ -1823,7 +1823,7 @@ class SetupDialogTests(unittest.TestCase):
         self.assertEqual(got['modes'], ['file', 'paste', 'preset', 'random'])      # as the settings keep the last one
 
     def test_a_preset_is_found_and_ordered_as_the_browser_finds_and_orders_it(self):
-        import main.team_browser as browser
+        import ui.dialogs.team_browser as browser
 
         from data.teams import list_preset_team_ids
 
@@ -1866,8 +1866,8 @@ process.stdout.write(JSON.stringify(out));""")
         import contextlib
         import io
         from types import SimpleNamespace
-        import main.team_selection as selection
-        import main.team_preview as preview
+        import ui.dialogs.team_selection as selection
+        import ui.dialogs.team_preview as preview
         from main.web_server import check_json
         teams = {'passed': '\n\n'.join(_SETS), 'refused': REFUSED, 'unreadable': UNREADABLE,
                  'short': UNREADABLE.rsplit('\n\n', 1)[0],                   # five sets, one of them with two moves
@@ -1875,7 +1875,7 @@ process.stdout.write(JSON.stringify(out));""")
         with contextlib.redirect_stdout(io.StringIO()):            # the parser says what it builds
             checks = {name: preview.check_team(text) for name, text in teams.items()}
         checks['file gone'] = preview.unreadable_check('读取失败: 没有这个文件')     # a preset that cannot be read
-        with patch('main.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
+        with patch('ui.dialogs.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
             checks['reader down'] = preview.check_team(teams['passed'])          # a check that could not be made
         self.assertEqual({name: check.status for name, check in checks.items()},
                          {'passed': 'valid', 'refused': 'invalid', 'unreadable': 'invalid', 'short': 'invalid',
@@ -1936,7 +1936,7 @@ process.stdout.write(JSON.stringify({said: said, titles: titles}));""")
         self.assertEqual(words[('refused', 'paste', 3)][2], checks['refused'].issues[0].message)
 
     def test_the_colours_are_the_theme_s(self):
-        import main.setup_theme as theme
+        import ui.dialogs.setup_theme as theme
 
         from ui.display import Color
 
@@ -1958,7 +1958,7 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_icons_and_the_art(self):
         import re
-        import main.setup_theme as theme
+        import ui.dialogs.setup_theme as theme
         kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
                  'export', 'dice', 'lock',                          # setup_theme.draw_icon's kinds
                  'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right',   # the lobby's
@@ -2539,7 +2539,7 @@ replay(function () {                     // the battle's End comes while the fir
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class AnimationTests(unittest.TestCase):
     """The battle animated (``web/fx.js``, ``web/gif.js``) next to what it is drawn for: the frames of the
-    sprites as the files hold them; a beat timed as ``main/beats.py`` times it (which is what the battle
+    sprites as the files hold them; a beat timed as ``ui/beats.py`` times it (which is what the battle
     waits); the screen of a clip mapped onto the field as Essentials' player places it."""
 
     @classmethod
@@ -2568,7 +2568,7 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertEqual(got[name], {'size': [w, h, 0, n, delay], 'crc': [first, middle, last], 'pixel': pixel}, name)
 
     def test_a_beat_is_timed_as_the_director_times_it(self):
-        from main import beats
+        from ui import beats
         clips = {'clips': {'move:earthquake': {'n': 55, 'hit': 9}, 'move:icebeam': {'n': 28, 'hit': 5}, 'oppmove:icebeam': {'n': 28, 'hit': 5},
                            'common:statup': {'n': 20, 'hit': 4}, 'move:thunderbolt': {'n': 27, 'hit': 2}},
                  'moves': {'earthquake': {'move': 'move:earthquake'}, 'icebeam': {'move': 'move:icebeam', 'opp': 'oppmove:icebeam'},
@@ -2731,9 +2731,9 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_weather_and_the_terrain_as_the_director_names_them(self):
         """What stays on the field is taken from the clip the weather or the terrain opens with: the page and the
-        director (main/beats.py) name the same ones, and the catalog says of each how it stays."""
+        director (ui/beats.py) name the same ones, and the catalog says of each how it stays."""
         import os
-        from main import beats
+        from ui import beats
         got = _run_fx({}, "process.stdout.write(JSON.stringify(FX.FIELD));")
         self.assertEqual(got, beats.FIELD)
         path = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')
@@ -3453,12 +3453,12 @@ class LobbyTests(unittest.TestCase):
         import tempfile
         from PyQt5.QtCore import QSettings
         from PyQt5.QtWidgets import QApplication
-        import main.client_ui as client_ui
-        import main.team_selection as team_selection
+        import ui.battle_window as client_ui
+        import ui.dialogs.team_selection as team_selection
 
         from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
 
-        from main.team_selection import AI_LEVEL_NAMES
+        from ui.dialogs.team_selection import AI_LEVEL_NAMES
         from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT     # a team the check takes, and one it refuses
         from ui.lobby import LobbyWindow
         self.app = QApplication.instance() or QApplication([])
@@ -3686,7 +3686,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(got['not_loaded'], 'PokeShark的页面没有载入（/shark/shark.js）。再按一次它的那一行；还是不行，请刷新页面。')
 
     def test_the_status_bar_s_facts_and_why_a_start_failed(self):
-        import main.team_art as team_art
+        import ui.dialogs.team_art as team_art
         import ui.lobby as lobby_mod
         from main.client import Client
         with patch.object(team_art, 'SPRITE_DIR', os.path.join(os.getcwd(), 'no', 'such', 'dir')):
@@ -3711,7 +3711,7 @@ process.stdout.write(JSON.stringify({
         typed a name would close it."""
         from PyQt5.QtCore import QTimer
         from PyQt5.QtWidgets import QApplication
-        from main.login_diag import LoginDialog
+        from ui.dialogs.login_diag import LoginDialog
 
         def typed_in():
             dialog = QApplication.activeModalWidget()
@@ -3750,7 +3750,7 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
     def test_the_setup_s_texts_that_follow_whether_the_opponent_is_on_offer(self):
         import contextlib
         import io
-        import main.team_selection as selection
+        import ui.dialogs.team_selection as selection
         with contextlib.redirect_stdout(io.StringIO()):
             page = selection.TeamSelectionDialog(embedded=True, settings=self.settings)
             window = selection.TeamSelectionDialog(choose_opponent=True, settings=self.settings)
@@ -3782,7 +3782,7 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.assertIn('@media (max-width: %dpx), (max-height: %dpx)' % (int(least.group(1)) - 1, int(least.group(2)) - 1), css)
         # and it keeps to the theme: every colour it names is one of the theme's tokens, or one
         # that the desktop's lobby (its style sheet, its chips) or the page's dialog already names
-        import main.setup_theme as theme
+        import ui.dialogs.setup_theme as theme
         named = set(hex_color.upper() for hex_color in theme.TOKENS.values())
         with open(os.path.join(ROOT, 'ui', 'lobby.py'), encoding='utf-8') as f:
             desktop_lobby = f.read()

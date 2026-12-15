@@ -416,7 +416,7 @@ class TheAnswerCountsFromTheAskShown(unittest.TestCase):
 
 
 def team_choice(text):
-    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``main/team_selection.py`` imports Qt: this
+    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``ui/dialogs/team_selection.py`` imports Qt: this
     module does not)."""
     return types.SimpleNamespace(mode='text', showdown_text=text, preset_id=None, tier=None)
 

@@ -1,7 +1,7 @@
-"""What the desktop window (``main/client_ui.py``) hands a beat to, that the battle is animated (the page's
+"""What the desktop window (``ui/battle_window.py``) hands a beat to, that the battle is animated (the page's
 ``Player`` in ``web/fx.js``).
 
-While "Animation" is on, the window takes the events of the battle in beats (``main/beats.py``): what a message
+While "Animation" is on, the window takes the events of the battle in beats (``ui/beats.py``): what a message
 carries is shown by the player, not by the window -- the lines of the log where in the beat they were told, the
 HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen -- and when a beat was shown the
 client is told so (``Client.presented``): its play queue shows the window what came behind the beat
@@ -31,7 +31,7 @@ from data.moves import Moves
 from ui.display import Color
 
 
-from main import beats
+from ui import beats
 from ui import fx_plan as plan
 from ui import fx_sound
 from ui import fx_stage

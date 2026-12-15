@@ -58,7 +58,7 @@ from main.web_server import (
 from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 
 from main.game import Game
-from main.team_selection import TeamChoice
+from ui.dialogs.team_selection import TeamChoice
 from ui import games as lobby_games
 from net import protocol
 from session import replay as pbr
@@ -738,8 +738,8 @@ class PageTests(unittest.TestCase):
         from data.teams import TIERS, TIER_LABELS
 
         from main.game import AI_LEVELS
-        from main.team_browser import TAGS
-        from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
+        from ui.dialogs.team_browser import TAGS
+        from ui.dialogs.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
         from ui import format as ui_format
         status, headers, body = _http(self.port, '/api/config')
         config = json.loads(body)
@@ -794,8 +794,8 @@ class PageTests(unittest.TestCase):
     def test_a_team_is_shown_with_the_check_the_dialog_makes_of_it(self):
         """``POST /api/team/preview``: what the setup dialog shows of the team its source points
         at (#25), made as the desktop dialog makes it: the text, the check of it
-        (``main.team_preview.check_team``) with each of its six places, and the text view."""
-        from main.team_preview import check_team, describe_check, sheet_heads
+        (``ui.dialogs.team_preview.check_team``) with each of its six places, and the text view."""
+        from ui.dialogs.team_preview import check_team, describe_check, sheet_heads
         text = _preset_text()
         if text is None:
             self.skipTest('no preset team parses')
@@ -889,10 +889,10 @@ class PageTests(unittest.TestCase):
 
     def test_the_presets_are_listed_for_the_browser(self):
         """``/api/presets``: what the browser of the setup dialog shows of each preset
-        (``main.team_browser.load_presets``), by id, with the icon of each of its six species as
+        (``ui.dialogs.team_browser.load_presets``), by id, with the icon of each of its six species as
         the assets have it.  Read from team/ each time, so that a preset added while the server
         runs is on the list as well."""
-        import main.team_browser as browser
+        import ui.dialogs.team_browser as browser
         with _quiet():
             presets = browser.load_presets(list_preset_team_ids())
         status, headers, body = _http(self.port, '/api/presets')
@@ -973,7 +973,7 @@ class PageTests(unittest.TestCase):
 class PageViewTests(unittest.TestCase):
     """What the server works out for the window of a page with each message of its seat (``PageView``; batch 4h of
     the refactor): the view model of ``ui/presenter.py`` and the wording of the prompt for the moments at which no
-    message comes, as the desktop window works them out for itself (``main/client_ui.py``).  No socket: the messages
+    message comes, as the desktop window works them out for itself (``ui/battle_window.py``).  No socket: the messages
     are handed to it as the channels hand them (``PveChannelTests``, ``GameServerTests`` play real ones)."""
 
     def setUp(self):
@@ -1295,7 +1295,7 @@ class ReplayEndpointTests(unittest.TestCase):
 @unittest.skipIf(_loadable_preset() is None, 'no preset team parses')
 class ArtAddressTests(unittest.TestCase):
     """Where the server says the art of a Pokémon is (``sprite_url``, ``icon_url``): found under
-    the assets as the desktop dialog finds it (``main.team_art.sprite_path`` and ``mini_icon``),
+    the assets as the desktop dialog finds it (``ui.dialogs.team_art.sprite_path`` and ``mini_icon``),
     so that the page asks for no file that is not there."""
 
     def setUp(self):
@@ -1328,7 +1328,7 @@ class ArtAddressTests(unittest.TestCase):
 
     def test_it_is_what_the_desktop_dialog_shows(self):
         try:
-            import main.team_art as team_art
+            import ui.dialogs.team_art as team_art
         except ImportError:
             self.skipTest('PyQt5 is not installed')
         _Qt.get()
@@ -1494,7 +1494,7 @@ class PveChannelTests(unittest.TestCase):
     def test_the_battle_is_of_the_tier_the_dialog_chose(self):
         """``Game.give_tier``: both teams come from the tier chosen, or from that of a preset named."""
         import main.player as player_mod
-        import main.ui_player as ui_player_mod
+        import ui.ui_player as ui_player_mod
         client = self.page()
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw, \
                 patch.object(ui_player_mod, 'read_team', wraps=ui_player_mod.read_team) as page_draw:
@@ -2831,7 +2831,7 @@ class EntryPointTests(unittest.TestCase):
 
 class AnimationChannelTests(unittest.TestCase):
     """A page that animates the battle (``web/fx.js``) on ``/ws/pve``: it says so, gets what the battle told
-    in beats (``main/beats.py``), says of each one when it has shown it, and has the files of the animations
+    in beats (``ui/beats.py``), says of each one when it has shown it, and has the files of the animations
     served (``resource/assets/fx``).  The battle is the same one ``PveChannelTests`` sets up."""
 
     @classmethod
@@ -2902,7 +2902,7 @@ class AnimationChannelTests(unittest.TestCase):
         game = self.battles[0].game
         self.assertIs(game.log.beats.director.clips, catalog)
         clips, steps = set(), set()
-        for message in beats:                           # what a beat is sent as (main/beats.py for_seat)
+        for message in beats:                           # what a beat is sent as (ui/beats.py for_seat)
             self.assertEqual(sorted(k for k in message if k != 'fields'),
                              ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
             self.assertIsNone(message['action_required'])     # a beat asks for nothing

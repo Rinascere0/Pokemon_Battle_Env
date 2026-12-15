@@ -63,7 +63,7 @@
 | 142 | Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的：形态没有自己的精灵图文件，对战窗口不退回物种的那一份（网页的控制台里是 404） | 资源 | 1 套（041）；之后加入的预置队伍里另有 093 |
 | 143 | 战报里的英文措辞：四处 `it's`（应为 its），其中一处还把 poison 拼成 posion；宝可梦主人的 `'s` 前多一个空格；解冻写成 "is out of frozen!" | 界面 | — |
 | 144 | Burn Up 用掉火属性以后战报里没有这一句：引擎报的 `remove_type` 事件在日志里没有对应的措辞，写好了的那一支因为重复的 `add_type` 永远走不到 | 界面 | 无（502 个队伍文件里没有带 Burn Up 的） |
-| 145 | `main/client_ui.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
+| 145 | `ui/battle_window.py` 里 ruff 的 44 条旧发现（没用到的 import 和局部变量、没有占位符的 f-string、多余的分号、`sys.path` 之后的 import 和星号导入） | 工程 | — |
 | 146 | 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉 | 界面 | — |
 | 147 | `plans/AI_EXPERIMENT_AUDIT_20261130.md` 里五个链接指向仓库之外：只有仓库恰好放在那个实验目录旁边时才通 | 文档 | — |
 | 148 | 对局、服务器、客户端和窗口里五处写了定义、赋了值而没有人用的成员（`Client.key_id` 等；原有九处，4e 随线程版对局删了四处） | 工程 | — |
@@ -75,7 +75,7 @@
 | 157 | 交答顺序影响结算顺序，确定性依赖线程调度：同样队伍、种子和动作，答案到达的先后变了，首发的先后和同速时谁先出手就变 | 工程 | — |
 | 158 | 连打几局时，第二局起选首发那一问的状态里回合数是上一局打到的（会话两局之间不把 `Round` 归零；4e 之前是 `Game.mainloop`） | 工程 | — |
 | 160 | 全套测试把 `LocalBattleTests` 收了两遍（`tests/test_ui_lobby.py` 为了用旁边的辅助函数导入了这个类）：报出的个数多 8 个，多跑一份 | 工程 | — |
-| 161 | `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
+| 161 | `ui/battle_window.py` 导入时在标准输出打一行 `path <资源目录>`：桌面客户端每回启动都打，4c 起冒烟 3 的命令也打 | 工程 | — |
 | 165 | `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5 | 工程 | — |
 | 163 | 联机：一个人在等对手的时候离开，之后来的两个客户端被放进两局，各等各的，碰不上 | 接口 | —（联机） |
 | 167 | 联机：对局刚结束时有客户端断开，这一局第二个座位的战绩没有记进 Redis（会话的线程在 `game_end` 里 `KeyError`） | 接口 | — |
@@ -339,7 +339,7 @@
 
   ```python
   import main.game as g
-  from main.team_selection import apply_team_wire_to_my_player
+  from ui.dialogs.team_selection import apply_team_wire_to_my_player
   game = g.Game(1, 'online')
   for wire in ('PRESET|3', 'PRESET|392'):                   # 3 号是 OU，392 号是 UU
       apply_team_wire_to_my_player(game.get_player(game.add_player()), wire)
@@ -399,7 +399,7 @@
 ### 97. 高不过 560 的窗口里，网页对战设置悬停出来的配置浮层盖住旁边的卡片
 
 - 症状：窗口高不过 560 像素、用鼠标的时候（比如桌面浏览器开成 1024×540），在一张卡片上停出它的配置：旁边放不下，浮层就盖在卡片上，右边的几张都被盖住。指针从这张卡片往被盖的卡片移，先落进浮层，浮层不收起，被盖住的卡片点不到；要先把指针移出浮层，等它收起。桌面尺寸（1280×800、900×660）和手机（844×390、667×375、915×412，触屏，浮层是贴着底边的一张卡片）上点得到。
-- 位置：`web/setup.js` 的 `present_detail`。桌面端对应的是 `main/team_preview.py` 的 `PokemonDetail.present`；桌面对话框最矮是 640，没有对照过更矮的情形。
+- 位置：`web/setup.js` 的 `present_detail`。桌面端对应的是 `ui/dialogs/team_preview.py` 的 `PokemonDetail.present`；桌面对话框最矮是 640，没有对照过更矮的情形。
 - 规则：看一只的配置不该挡住点另一只。
 - 影响：网页的对战设置，高不过 560 的窗口用鼠标的时候。
 - 建议：不是钉住的浮层（悬停出来的那一个）在窗口矮的时候不盖卡片：放到卡片下面、限高让它自己滚；或者指针从卡片直接移进浮层时不让浮层接住指针。
@@ -408,7 +408,7 @@
 ### 98. `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像
 
 - 症状：`resource/assets/icon.zip` 的 1239 个条目里有 47 个不是 PNG，是 162 字节的 "404 Not Found" 网页。带这些名字的宝可梦没有小头像：Farfetch'd（两个形态）、Sirfetch'd、Mr. Mime（两个形态）、Mr. Rime、Mime Jr.、Flabébé、Genesect-Chill、Xerneas-Neutral、Type: Null、Zygarde-10%、Oricorio-Pa'u、Pichu-Spiky-eared、Togedemaru-Totem、Toxtricity-Low-Key-Gmax、Sinistea-Antique、Polteageist-Antique、Eternatus-Eternamax、Pikachu 的七个形态、Pokéstar 的十七个，以及 MissingNo.、Miasmite、Chromera、Dorsoil。
-- 位置：`resource/assets/icon.zip`（素材）。对战窗口的换人位按 `pkm_to_key` 取 `icon/<键>.png`，不做检查：`main/client_ui.py`、`web/battle.js`（`assets/icon/…`）。对战设置走 `team_art.mini_icon` 和 `WebServer.icon_url`，加载不出来就当没有，那里本来就是空着的。
+- 位置：`resource/assets/icon.zip`（素材）。对战窗口的换人位按 `pkm_to_key` 取 `icon/<键>.png`，不做检查：`ui/battle_window.py`、`web/battle.js`（`assets/icon/…`）。对战设置走 `team_art.mini_icon` 和 `WebServer.icon_url`，加载不出来就当没有，那里本来就是空着的。
 - 规则：素材要全。
 - 影响：用到这些宝可梦的对局。现在的 500 套预置队伍里一只也没有。
 - 连带：第 99 条（其中九个名字另有键不对的问题）、第 100 条。第 18 条是精灵图那一半。
@@ -418,7 +418,7 @@
 ### 99. 九个名字的点、撇号、冒号和 é 留在键里，取不到自己的小头像
 
 - 症状：`engine/queries.py` 的 `pkm_to_key` 只去掉空格、连字符和弯引号（’）再转小写。小头像的文件名还去掉了 `.`、`'`、`:`、`%`，é 也写成了 e（`mrmime.png`、`mimejr.png`、`typenull.png`、`flabebe.png`、`zygarde10.png`、`oricoriopau.png`）。所以 Mr. Mime、Mr. Mime-Galar、Mr. Rime、Mime Jr.、MissingNo.、Type: Null、Zygarde-10%、Oricorio-Pa'u、Flabébé 这九个名字用这个键永远取不到自己的文件。图鉴 1240 个名字里 48 个没有自己的图片：这九个是键不对，38 个是第 98 条的占位文件，还有一个（Pokestar UFO-ex）素材包里没有这个条目。
-- 位置：`engine/queries.py` 的 `pkm_to_key`。拿它取小头像的是 `main/client_ui.py`（换人位）、`main/team_art.py` 的 `mini_icon`、`main/web_server.py` 的 `icon_url`。它也是 `ai/legacy/tool.py`、`ai/legacy/tool2.py` 查图鉴用的键，不能随手改。
+- 位置：`engine/queries.py` 的 `pkm_to_key`。拿它取小头像的是 `ui/battle_window.py`（换人位）、`ui/dialogs/team_art.py` 的 `mini_icon`、`main/web_server.py` 的 `icon_url`。它也是 `ai/legacy/tool.py`、`ai/legacy/tool2.py` 查图鉴用的键，不能随手改。
 - 规则：—（素材的命名）。
 - 影响：现在和第 98 条分不开：这九个的文件本身也是占位的，改对了键也还没有图片。其中 Oricorio-Pa'u、Zygarde-10% 带连字符，对战设置里退回了物种的小头像；其余七个是空的。补图片之前要先定下键怎么写。
 - 建议：小头像单独用一个键（去掉标点，重音字母还原成 ASCII），三处取小头像的都用它；或者把文件名改成和 `pkm_to_key` 一致。
@@ -427,7 +427,7 @@
 ### 100. Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像
 
 - 症状：形态没有自己的小头像时，对战设置里退回物种的那一张（`team_art.mini_icon`、`WebServer.icon_url`）；对战窗口的换人位不退：`icon/gastrodoneast.png` 不在 `icon.zip` 里，换人位就是空的。桌面和网页一样。
-- 位置：`main/client_ui.py`（换人位，`pkm_to_key(pkm['name']) + '.png'`）；`web/battle.js`（`assets/icon/` 加 `F.pkmKey(pkm.name)`）。
+- 位置：`ui/battle_window.py`（换人位，`pkm_to_key(pkm['name']) + '.png'`）；`web/battle.js`（`assets/icon/` 加 `F.pkmKey(pkm.name)`）。
 - 规则：同一个对战里，选队时看得到的小头像，换人位上也看得到。
 - 影响：带这类形态的队伍。预置队伍里是 Gastrodon-East（2 套）。图鉴里没有自己的图片、靠退回才有的三个名字是 Gastrodon-East、Oricorio-Pa'u、Zygarde-10%。
 - 连带：第 98、99 条。
@@ -449,7 +449,7 @@
 - 位置：`engine/legality.py` 的 `may_send_in`——阶段 3c 起座位的校验（`engine/actions.py` 的 `take_switch`）和 `legal()` 都问它，原来写在 `main/player.py` 的 `Player.check_valid_switch` 里：在场的那只只在还活着两只以上时才拒（`place == player.pivot and living > 1`），倒下的位置只在还有活着的时才拒（`not player.alive[place] and living > 0`）；`ai/neural/env.py` 的三个掩码：只给活着的、不在场上的位置；`engine/legality.py` 的 `legal()` 的 `bench`。
 - 规则：换人只能换上在场下的宝可梦；最后一只在场时没有可换的。一只都不剩时对局已经结束，不会再问换人。
 - 影响：人打的座位（窗口、网页、联机）交来换回它自己的动作时校验放行，引擎照一次换人结算（撤回和换上的是同一只；这一步清掉什么没有核对），界面自己挡不挡也没有核对。走掩码的座位（训练环境）踩不到；对局的结果不变，基线和记录不受影响。
-- 连带：窗口的玩家 `UI_Player.check_valid_switch`（`main/ui_player.py`）是同一个判定的另一种写法。
+- 连带：窗口的玩家 `UI_Player.check_valid_switch`（`ui/ui_player.py`）是同一个判定的另一种写法。
 - 建议：校验改成和掩码一致：在场的位置一律拒，没有活着的就拒。这是一处声明的行为差异，带回归用例；`legal()` 和 `engine/actions.py` 的 `take_switch` 都问 `may_send_in`，改那一处，座位的校验跟着变。
 - 验证：读代码；下面几行在仓库根目录、Python 3.12 下贴进解释器就能复现（第一、三个答复是 `True`，掩码全是 `False`）：
 
@@ -518,7 +518,7 @@
 编号跳过 116、117：做这一轮的时候 `master` 上另一个会话的 PR 用了这两号（旧 AI 的两条）。
 
 - 症状：开着动画打到最后一击，倒下的动画和"X lost!"那几行还在放，Replay 和 Rematch 已经能点了。这时候点 Replay：对局还在等这一个节拍，要等满它的时长（加一秒）才发 End；End 到的时候回放已经在放，正放着的那一个节拍被掐掉，回放跳过一个快照接着放。Rematch 没有看出不对。关着动画碰不上：带 `loser` 的状态之后 0.2 秒就是 End。
-- 位置：`web/battle.js` 的 `update`，`var game_over = state.loser !== null && state.loser !== undefined;` 一来就 `lock_ui_game_over()`；`main/client_ui.py` 的 `update` 同一句（`game_over = state.get('loser') is not None`）。开着动画时节拍带的状态是它结束时的，最后那个节拍第一次更新窗口时 `loser` 就在了。
+- 位置：`web/battle.js` 的 `update`，`var game_over = state.loser !== null && state.loser !== undefined;` 一来就 `lock_ui_game_over()`；`ui/battle_window.py` 的 `update` 同一句（`game_over = state.get('loser') is not None`）。开着动画时节拍带的状态是它结束时的，最后那个节拍第一次更新窗口时 `loser` 就在了。
 - 规则：—（界面）。
 - 影响：只在最后两三秒里点了 Replay 才看得见：回放里少一个节拍。`master` 上（阶段 A，对局只等名义时长）更糟：回放会停在那里不动，要按一下 Stop；对战动画阶段 B 让被掐掉的回放节拍接着放（分支 `feat/battle-fx-b`，`docs/plans/BATTLE_ANIMATION.md` 第 9.3 节），这一条说的"点得早了"本身还在。
 - 连带：没有。
@@ -631,11 +631,11 @@
 
 - 症状：跑这两条用例，仓库的 `replays/` 下多出三个 `battle_<时间>.pkl`，一遍 0.9 到 1.5 MB：`tests/test_ui_lobby.py` 的 `OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up` 留下相隔十几毫秒的两个（各 230 到 260 KB），`tests/test_web_server.py` 的 `AnimationChannelTests.test_what_an_animated_page_keeps_is_a_replay` 留下一个（0.45 到 1.03 MB，看那局打了多久）。`.gitignore` 挡着 `replays/`，`git status` 看不到，文件每跑一遍多三个；在玩家自己的检出里和自己打的回放混在一起。
 - 位置：两处。
-  - 大厅那条：两边真的对战窗口（`main/client_ui.py` 的 `Client_UI`）在对局结束时各存一份回放，`_save_replay_autosave` 经 `_replays_dir()` 存进仓库的 `replays/`。只有 `tests/test_ui_fx.py` 把 `_replays_dir` 换成了临时目录。
+  - 大厅那条：两边真的对战窗口（`ui/battle_window.py` 的 `Client_UI`）在对局结束时各存一份回放，`_save_replay_autosave` 经 `_replays_dir()` 存进仓库的 `replays/`。只有 `tests/test_ui_fx.py` 把 `_replays_dir` 换成了临时目录。
   - 网页那条：往 `/api/replay/save` 存一份回放。这个类的 `WebServer` 沿用 `PveChannelTests` 的，没有给 `project_root`，`main/web_server.py` 的 `replay_save` 就存进 `_project_root()/replays`，也就是仓库。同文件里 `ReplayEndpointTests` 的两条是给了临时目录的。
 - 规则：—（测试的卫生）。
 - 影响：只占地方、弄脏检出；用例本身没有问题，回放存进仓库的 `replays/` 是两个客户端本来的行为。
-- 连带：同一类的一处：全量跑完，工作树的根目录多一个 `log.txt`（456 字节）——`Client_UI.add_log`（`main/client_ui.py` 第 2284 行）把每一行战报追加写进当前目录的 `log.txt`，`.gitignore` 也挡着它；是哪条用例写下的没有逐条对上。第 115 条（`tests/test_web_server.py` 跑完留下没关的文件和连接）是另一个模块的同类问题。
+- 连带：同一类的一处：全量跑完，工作树的根目录多一个 `log.txt`（456 字节）——`Client_UI.add_log`（`ui/battle_window.py` 第 2284 行）把每一行战报追加写进当前目录的 `log.txt`，`.gitignore` 也挡着它；是哪条用例写下的没有逐条对上。第 115 条（`tests/test_web_server.py` 跑完留下没关的文件和连接）是另一个模块的同类问题。
 - 建议：大厅的对局类用例把 `client_ui._replays_dir` 换成临时目录（照 `tests/test_ui_fx.py` 的做法）；`AnimationChannelTests` 那条给 `WebServer` 传一个临时目录的 `project_root`，或者存完删掉。
 - 验证：`git status --short --ignored | grep replays` 先看有没有；跑 `python -m unittest tests.test_ui_lobby.OnTheServerTests.test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up tests.test_web_server.AnimationChannelTests.test_what_an_animated_page_keeps_is_a_replay`（约 7 秒），再 `ls -la replays/`：多出三个文件，时间对得上刚跑的那一遍。
 - 级别：P3。
@@ -651,7 +651,7 @@
 - 影响：只误导读 README 的人。界面本身没有问题。
 - 连带：没有。#68 删掉了另外三张早期界面的截图，这一张它当作"现在的界面"留下了。
 - 建议：换一张现在的截图：Windows 上对局中截一张，或者离屏渲染一张（README 里大厅那两张就是离屏渲染的）。只动文档，不跑测试。
-- 验证：读文件：把图片和 `main/client_ui.py` 的 `init_ui`、[`LOBBY.md`](LOBBY.md) 第 1 节对着看。
+- 验证：读文件：把图片和 `ui/battle_window.py` 的 `init_ui`、[`LOBBY.md`](LOBBY.md) 第 1 节对着看。
 - 级别：P3。
 - 来源：历史遗留（#7 换上的，大厅 #50 和对战动画 #59 之后都没有换过）。2026-12-05 改对战窗口布局那一轮（PR #69）让差别更大了；在 Checkpoint 里问过用户要不要换，没有答复，按工作流程第 6 条记在这里。
 
@@ -706,7 +706,7 @@
 ### 141. 桌面的对战窗口在第一个状态到来以前，底部六个换人位是白块（没有人给它们样式）；网页上是深色的
 
 - 症状：对战窗口开出来、第一个状态还没到的时候，底部六个换人位是浅色的空块（调色板的 `#efefef` 带渐变，中心是 `#f5f5f5`），和对局里深色的换人位不一样，和窗口其余部分也不一样。状态一到，`refresh` 逐个上色，才变成深色的。网页的窗口里它们从一开始就是深色的（`web/client.css` 的 `.slot`）。
-- 位置：`main/client_ui.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的。
+- 位置：`ui/battle_window.py` 的 `Client_UI.init_ui`：换人位（`pkm_switch_0` 到 `pkm_switch_5`）建出来时没有样式表，颜色是到 `refresh` 里按状态上的。
 - 规则：—（观感，不是对局的问题）。界面以桌面为准，这里是网页的那一个对。
 - 影响：桌面客户端，一扇窗口开出来到第一个状态之间：联机的窗口连上以前看得最久，人机的窗口是开局以前的一瞬。2026-12-06 记这一条时说的是回放窗口刚打开、还没有载入回放的那一会儿；#72（2026-12-07）起回放先问文件，窗口一开就带着回放，那一幕见不到了。
 - 连带：素材没有检出的时候（`resource/assets` 是空的），同一扇窗口里 Mega 和 Z-Move 两个按钮里没有图，只有按钮上写的名字（#72 起；以前是两个没有字的勾选框）。那是素材缺失的检出，不是支持的状态，没有另记。
@@ -719,7 +719,7 @@
       from unittest.mock import patch
       from PyQt5.QtWidgets import QApplication
       app = QApplication([])
-      import main.client_ui as client_ui
+      import ui.battle_window as client_ui
       from main.client import Client
       with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
           window = client_ui.Client_UI(Client(0), 0, online=True, ask_setup=False)
@@ -735,7 +735,7 @@
 ### 142. Gastrodon-East 在对战窗口的场地上没有图，场地两边的缩略图列里也是空的
 
 - 症状：带 Gastrodon-East 的队伍打一局，它上场时场地上那一格是空的，正反面都一样；场地左右两列缩略图里它的位置也是空的。开着动画同样空着（画布读不到这个文件，退回 `<img>`，`<img>` 也读不到）。对战设置里同一只宝可梦的预览有图：那里没有形态自己的文件时退回物种的那一份，对战窗口不退。
-- 位置：对战窗口按显示的名字拼文件名（空格换成连字符、转小写），取不到就是取不到。桌面的 `main/client_ui.py`：`Client_UI.change_movie`，刷新里给两列缩略图的两处 `QPixmap`；网页的 `web/battle.js`：`change_movie`、`_set_movie` 和缩略图的地址，`web/fx.js` 的 `Store.sprite`。退回的规则已经有了，只差对战窗口用上：`main/team_art.py` 的 `sprite_path`、`main/web_server.py` 的 `sprite_url`。素材：`resource/assets/pkm/gastrodon.gif` 和 `back/gastrodon.gif` 在，`gastrodon-east.gif` 正反面都没有。
+- 位置：对战窗口按显示的名字拼文件名（空格换成连字符、转小写），取不到就是取不到。桌面的 `ui/battle_window.py`：`Client_UI.change_movie`，刷新里给两列缩略图的两处 `QPixmap`；网页的 `web/battle.js`：`change_movie`、`_set_movie` 和缩略图的地址，`web/fx.js` 的 `Store.sprite`。退回的规则已经有了，只差对战窗口用上：`ui/dialogs/team_art.py` 的 `sprite_path`、`main/web_server.py` 的 `sprite_url`。素材：`resource/assets/pkm/gastrodon.gif` 和 `back/gastrodon.gif` 在，`gastrodon-east.gif` 正反面都没有。
 - 规则：—（素材的命名）。
 - 影响：带 Gastrodon-East 的队伍，预置队伍里 2 套（041、093）。按同一条规则取不到自己正面图的图鉴名字共 79 个：极巨化形态 34 个，Pokéstar 的对手 17 个，Essentials 自带的 19 个物种，以及 Flabébé（文件名是不带重音的 `flabebe.gif`）、Type: Null、Xerneas-Neutral、Ribombee-Totem、MissingNo.，和第 18 条的三个。预置队伍里出场的只有 Gastrodon-East。
 - 连带：第 100 条（同一只宝可梦在换人位上没有小头像）、第 99 条（Flabébé、Type: Null 的小头像）、第 18 条。
@@ -749,7 +749,7 @@
 - 症状：对战窗口的战报里有 "(BJK 's Alakazam-Mega lost 66.1% of it's health!)" 这样的句子：`it's` 应为 `its`（所有格，不是 it is），训练家的名字和 `'s` 之间多一个空格。同一个函数里还有：`was hurt by it's posion!`（poison 也拼错了）、`was hurt by it's burn!`、`was healed 50.0% of it's health!`、`is out of frozen!`（解冻），开局一行的 `X's pokemons:`，加属性时的 `X 's Entei 's type was added Fire!`。桌面和网页是同一份文字（都是 `BattleLog.translate` 拼的）。
 - 位置：`main/log.py` 的 `BattleLog.translate`：第 144、150 行给宝可梦的主人拼 `名字 + ' \'s '`（多出的空格在这里）；第 177、186 行（`lost`、`heal`）和第 296、299 行（`+psn`、`+brn`）的 `it\'s`；第 329 行（`-frz`）；第 102 行（`pokemons`）；第 211 行（`add_type`）。
 - 规则：—（措辞，不是对局的问题）。
-- 影响：每一局的战报都这样，桌面和网页一样。对局的过程和结果不受影响：动画和 HP 条按事件的名字走（`main/beats.py`），不读这些文字。
+- 影响：每一局的战报都这样，桌面和网页一样。对局的过程和结果不受影响：动画和 HP 条按事件的名字走（`ui/beats.py`），不读这些文字。
 - 连带：第 144 条（同一个函数里 `remove_type` 没有措辞）。
 - 建议：改这几处的文字。去掉 `'s` 前的空格时，`ai/arena.py` 的 `_USE`（按 `"名字 's … used …!"` 认出手的那一行，统计浪费的回合）要跟着改。钉着这些文字的用例一起改：`tests/test_beats.py`（6 处）、`tests/test_smart_ai.py`（2 处）、`tests/test_web_server.py`（1 处）。
 - 验证：2026-12-07 在 `2fb11e3` 上直接问 `translate`（网页的探针打一局人机对战时，战报里也见到了同样的两行）。在仓库根目录：
@@ -780,19 +780,19 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
 
-### 145. `main/client_ui.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `engine.ids` 的星号导入
+### 145. `ui/battle_window.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `engine.ids` 的星号导入
 
-- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from engine.ids import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
-- 位置：`main/client_ui.py` 开头的 import 和文件末尾 `__main__` 那一段；`from engine.ids import *` 及用到它的函数。
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F ui/battle_window.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from engine.ids import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
+- 位置：`ui/battle_window.py` 开头的 import 和文件末尾 `__main__` 那一段；`from engine.ids import *` 及用到它的函数。
 - 规则：—（代码的卫生）。
 - 影响：没有运行时的影响。
 - 连带：第 132 条（`main/server.py` 的两条 F401）。仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
 - 建议：删掉两个没用到的 import、两个没用的局部变量和那个分号，去掉两个 f-string 的 `f` 前缀（共七处，只动这几行，跑 `tests.test_ui_client`、`tests.test_ui_status`）；`sys.path` 之后 import 和星号导入的 37 条留不改，或者另议。
-- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py`（`f47dfda` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
+- 验证：`ruff check --isolated --no-cache --select E4,E7,E9,F ui/battle_window.py`（`f47dfda` 上 44 条；#72 的分支上也是 44 条，同样的条目）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
-- 进展（2026-12-09，重构阶段 4f-1 和 4f-2，PR #87、#88）：重新数过，没有修。4f-1 把样式函数搬走之后是 37 条：`main/client_ui.py` 34 条（建议里的两个 f-string、没用的 `ff` 和那个分号跟着样式函数到了 `ui/styles.py`，那里现在是 3 条：两个 f-string、一个没用的局部变量），`ui/format.py` 没有条。4f-2 把展示器搬走之后是 25 条：`main/client_ui.py` 22 条（F401 两条 `QComboBox`、`QRect`；F841 一条 `app`；E703 一条；E402 4 条；F403 一条和 F405 13 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；两批都没有新的发现。建议里那几处现在分散在两个文件里，条数要照上面的重新对；星号导入和从它来的名字（F403 加 F405，共 14 条）还在窗口里。
-- 进展（2026-12-10，重构阶段 4g，PR #89）：重新数过，没有修，这一批没有新的发现。窗口照旧：`main/client_ui.py` 22 条、`ui/styles.py` 3 条（4g 在窗口里只换了收消息的那一段）。这一批改动的 18 个 Python 文件和 `ui/format.py`、`ui/styles.py`、`ui/presenter.py` 一起，同一组选择（E4、E7、E9、F）：`master` 39 条，这一批之后 37 条；三个新文件（`net/` 的两个、`tests/test_net_protocol.py`）没有条。少掉的两条是 `main/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`。剩下不在窗口和 `ui/styles.py` 里的 12 条原来就有：`main/game.py` 3 条、`main/ui_player.py` 4 条（都是 `engine.ids` 的星号导入和从它来的名字），`tests/test_web_server.py` 1 条（E402），`tests/test_ui_lobby.py` 1 条（没用的局部变量 `third`），`tools/ui_dump.py` 1 条（没用的 `tempfile`），`tools/wire.py` 1 条（没用的局部变量 `real_build`），`main/server.py` 1 条（第 132 条）。
+- 进展（2026-12-09，重构阶段 4f-1 和 4f-2，PR #87、#88）：重新数过，没有修。4f-1 把样式函数搬走之后是 37 条：`ui/battle_window.py` 34 条（建议里的两个 f-string、没用的 `ff` 和那个分号跟着样式函数到了 `ui/styles.py`，那里现在是 3 条：两个 f-string、一个没用的局部变量），`ui/format.py` 没有条。4f-2 把展示器搬走之后是 25 条：`ui/battle_window.py` 22 条（F401 两条 `QComboBox`、`QRect`；F841 一条 `app`；E703 一条；E402 4 条；F403 一条和 F405 13 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；两批都没有新的发现。建议里那几处现在分散在两个文件里，条数要照上面的重新对；星号导入和从它来的名字（F403 加 F405，共 14 条）还在窗口里。
+- 进展（2026-12-10，重构阶段 4g，PR #89）：重新数过，没有修，这一批没有新的发现。窗口照旧：`ui/battle_window.py` 22 条、`ui/styles.py` 3 条（4g 在窗口里只换了收消息的那一段）。这一批改动的 18 个 Python 文件和 `ui/format.py`、`ui/styles.py`、`ui/presenter.py` 一起，同一组选择（E4、E7、E9、F）：`master` 39 条，这一批之后 37 条；三个新文件（`net/` 的两个、`tests/test_net_protocol.py`）没有条。少掉的两条是 `main/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`。剩下不在窗口和 `ui/styles.py` 里的 12 条原来就有：`main/game.py` 3 条、`ui/ui_player.py` 4 条（都是 `engine.ids` 的星号导入和从它来的名字），`tests/test_web_server.py` 1 条（E402），`tests/test_ui_lobby.py` 1 条（没用的局部变量 `third`），`tools/ui_dump.py` 1 条（没用的 `tempfile`），`tools/wire.py` 1 条（没用的局部变量 `real_build`），`main/server.py` 1 条（第 132 条）。
 
 ### 146. 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉
 
@@ -822,8 +822,8 @@
   - `main/game.py`：`Game.set_ui`（第 181 行；它往里添的 `self.ui` 在 `Game` 里从来没有赋过值）、`Game.get_ui_player`（193）、`Game.force_wait`（313）；
   - `main/server.py`：`Server.users`（56）；
   - `main/client.py`：`Client.inited`（26）、`Client.key_id`（39：每建一个客户端，从模块级的 `random` 抽一个 1 到 10000 的数，和第 75 条是同一类）、`Client._offline_team_choice`（32、103）；页面的客户端照桌面的接口写的两处同样没有人读（`web/net.js` 第 120、265 行）；
-  - `main/ui_player.py`：`UI_Player.last_status`（14、69；等价工具里照着写的座位也有，`tools/equivalence.py` 第 912、929 行）；
-  - `main/client_ui.py`：`_BATTLE_LOG_HR_HTML`（150）。
+  - `ui/ui_player.py`：`UI_Player.last_status`（14、69；等价工具里照着写的座位也有，`tools/equivalence.py` 第 912、929 行）；
+  - `ui/battle_window.py`：`_BATTLE_LOG_HR_HTML`（150）。
 - 位置：见上。
 - 规则：—（代码的卫生）。
 - 影响：没有运行时的影响，只是读代码的人会以为它们有用；`Client.key_id` 让每建一个客户端多消耗一个全局随机数。
@@ -855,7 +855,7 @@
 ### 153. 倒下那一下的 HP 条被同一节拍里后面的提示点冲掉，场上留着 `0.0%`
 
 - 症状：动画开着、Speed 调到 4× 的时候，一只宝可梦被打倒的那一个节拍里，倒下的 HP 条（走到 0 再清掉）还没走完，下一个提示点就来了：HP 条的动画被冲掉，冲掉的时候写下当时的百分数（`0.0%`），之后目标值和它相差不到 `1e-6` 就直接返回、不清场地，于是那一侧的血条旁边一直留着 `0.0%`，到下一次 HP 变化才走。例：`both_replacement` 的 1 号座位，第 4 回合 Lucario-Mega 被打倒的那一个事件之后：一遍的 dump 里是 `0.0%`，另一遍里是空的。偶发：同一个流录两遍，碰上一遍。
-- 位置：`main/client_ui.py` 的 `Client_UI._update_pivot_hp_bar`（第 1887 行起）和 `_stop_hp_anim`（第 1836 行起）；`web/battle.js` 的 `ClientUI.prototype._update_pivot_hp_bar`（第 814 行起）和 `_stop_hp_anim`（第 766 行起）。两份是同一段逻辑；4× 下只碰到过页面这一份。
+- 位置：`ui/battle_window.py` 的 `Client_UI._update_pivot_hp_bar`（第 1887 行起）和 `_stop_hp_anim`（第 1836 行起）；`web/battle.js` 的 `ClientUI.prototype._update_pivot_hp_bar`（第 814 行起）和 `_stop_hp_anim`（第 766 行起）。两份是同一段逻辑；4× 下只碰到过页面这一份。
 - 规则：—（观感）。
 - 影响：两个客户端，动画开着、速度调到 4×（或者机器慢）的时候。Speed 的 1× 下没有碰到：两个提示点隔得远。
 - 连带：`tools/ui_dump.py run` 的 `--speed` 是给开着动画的语料省时间用的；基线按 1× 录就是为了避开这一条。
@@ -885,7 +885,7 @@
 ### 155. 桌面的联机窗口在第一条消息到来以前不显示 Waiting for a match…
 
 - 症状：从大厅联机，窗口开出来、正在连服务器或者已经连上、对局的第一条消息还没到的时候，桌面窗口顶上的提示语是空的。页面的窗口在同一段时间里写着 Waiting for a match…。两头 `_prompt_phase` 的措辞表里都有这一句（`matchmaking`）：页面的窗口在重新排版（`relayout`）时刷新提示语，所以一开出来就有；桌面的大厅开联机窗口的时候只把 Connect 按钮写成 Connecting…，没有人调 `flush_ui`，要到第一条消息的 `update` 才刷新。
-- 位置：`ui/lobby.py` 开联机窗口的那一段（`window = BattleWindow(client, 0, online=True, embedded=True)` 之后，约第 1310–1318 行）；`main/client_ui.py` 的 `Client_UI._prompt_phase`（第 1777–1795 行）和 `_refresh_prompt`（第 1797 行起）；页面 `web/battle.js` 的 `relayout`（第 699 行起，里面调 `_refresh_prompt`）。
+- 位置：`ui/lobby.py` 开联机窗口的那一段（`window = BattleWindow(client, 0, online=True, embedded=True)` 之后，约第 1310–1318 行）；`ui/battle_window.py` 的 `Client_UI._prompt_phase`（第 1777–1795 行）和 `_refresh_prompt`（第 1797 行起）；页面 `web/battle.js` 的 `relayout`（第 699 行起，里面调 `_refresh_prompt`）。
 - 规则：—（观感）。
 - 影响：桌面客户端的联机窗口，从开出来到第一条消息之间（等配对的时候）。
 - 连带：两个窗口对账时，联机的 18 份 dump 的 `initial` 行在 `/prompt/0`、`/1`、`/2` 上不同，登记为留下不比的（[`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节）。
@@ -896,7 +896,7 @@
       from unittest.mock import patch
       from PyQt5.QtWidgets import QApplication
       app = QApplication([])
-      import main.client_ui as client_ui
+      import ui.battle_window as client_ui
       from main.client import Client
       with patch.object(client_ui, '_ensure_icon_dir', lambda: None):   # does not unpack the icons into the repository
           window = client_ui.Client_UI(Client(0), 0, online=True, ask_setup=False)
@@ -975,7 +975,7 @@
 - 症状：一个 `Game` 连打几局（`game_nums` 大于 1：终端菜单的 0，`Game.run()` 默认 10 局）时，第二局起，选首发那一问发出去的状态里 `round` 不是 0，是上一局打到的回合数——上一局打到第 10 回合，第二局选首发的这一问就是 10。首发交上来之后 `TurnFlow.submit` 把 `Round` 置成 1，之后照常。
 - 位置：`main/game.py` 的 `Game.mainloop`（每局开头重置 `log_text`、`ended_outside`、`env` 和这一局的动作，没有 `Round`）；`engine/env.py` 的 `Env.reset`（不动 `game.Round`）。对照 `ai/neural/env.py` 的 `BattleEnv.reset`（`game.Round = 0`）。阶段 4 的会话（`session/session.py` 的 `Session._game`）照 `mainloop` 的次序，也没有归零。
 - 规则：—（对局驱动）。
-- 影响：今天只有终端的 AI 对 AI 在一个 `Game` 上连打几局，没有界面读这个状态；桌面和网页的重赛都是新建一个 `Game`。窗口是按 `state['round']` 显示回合数的（`main/client_ui.py` 的 `update`），真有一个 `Game` 连打的两局送到窗口去，第二局选首发时窗口会先显示上一局的回合数。记录也受影响：一个会话连打的几局和单独打的同一局逐点比，第二局起第一个决策点的 `round` 不同（别的都相同）。
+- 影响：今天只有终端的 AI 对 AI 在一个 `Game` 上连打几局，没有界面读这个状态；桌面和网页的重赛都是新建一个 `Game`。窗口是按 `state['round']` 显示回合数的（`ui/battle_window.py` 的 `update`），真有一个 `Game` 连打的两局送到窗口去，第二局选首发时窗口会先显示上一局的回合数。记录也受影响：一个会话连打的几局和单独打的同一局逐点比，第二局起第一个决策点的 `round` 不同（别的都相同）。
 - 建议：每局开头把 `Round` 归零（会话里是一行）。它改的是连打时第二局起第一条消息里的一个数，要事先声明；现在没有连打的记录，不用重录。
 - 验证：2026-12-08 在 `80bf7bf` 上读代码，并用会话连打三局（`short_game`、`u_turn`、`hazard_faint`）和单独打的逐局比：第二局的首发那一问带着 10，第三局带着 28，其余相同。在仓库根目录运行 `python -m unittest tests.test_session.SeveralGames`（用例里守着"只差这一处"）。
 - 级别：P3。
@@ -993,10 +993,10 @@
 - 级别：P3。
 - 来源：大厅的测试写的时候起就有。2026-12-08 做阶段 4 的第三批 4c、核全套测试的个数为什么是 1,452 时见到，没有修。
 
-### 161. `main/client_ui.py` 导入时在标准输出打一行 `path <资源目录>`
+### 161. `ui/battle_window.py` 导入时在标准输出打一行 `path <资源目录>`
 
 - 症状：桌面客户端每回启动（`python run.py`、`python run.py --menu`）都在标准输出多打一行 `path <仓库>/main/../resource/`。重构阶段 4c 起 `Game.run()`（冒烟 3 的命令）走菜单的 0 的入口 `run_client_test`，这一行跟着出现在它的输出开头。
-- 位置：`main/client_ui.py` 模块一级的 `print('path',path)`（`run.py` 一开始就 `from main.client import …`，`main.client` 导入它）。
+- 位置：`ui/battle_window.py` 模块一级的 `print('path',path)`（`run.py` 一开始就 `from main.client import …`，`main.client` 导入它）。
 - 规则：—（客户端的启动）。
 - 影响：只多一行输出，没有别的。从终端启动时看得见；冒烟 3 的输出和改动前比多出这一行（[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 4c 一节第五条声明的差异里写明了）。
 - 建议：删掉这一句；要看资源目录的话，写进日志或者调试的时候打印。
@@ -1007,7 +1007,7 @@
 ### 165. `main/web_server.py` 说它只用标准库，导入它却要有 PyQt5
 
 - 症状：没装 PyQt5 的机器上 `python serve.py` 起不来（`ModuleNotFoundError: No module named 'PyQt5'`），而这个模块的说明和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1 节都写"服务器那一侧只用标准库"。
-- 位置：`main/web_server.py` 顶上的 `from main.team_browser import TAGS, load_presets`。`main/team_browser.py` 顶上导入 `PyQt5.QtCore`、`QtGui`、`QtWidgets`（预置队伍的浏览器控件），服务器只用它那两个不碰 Qt 的函数（`TAGS` 和 `load_presets`）。
+- 位置：`main/web_server.py` 顶上的 `from ui.dialogs.team_browser import TAGS, load_presets`。`ui/dialogs/team_browser.py` 顶上导入 `PyQt5.QtCore`、`QtGui`、`QtWidgets`（预置队伍的浏览器控件），服务器只用它那两个不碰 Qt 的函数（`TAGS` 和 `load_presets`）。
 - 规则：—（服务器的依赖）。
 - 影响：服务器多依赖一个它用不到的界面库，文档和事实不一致；装了 PyQt5 的机器上（包括这台开发机）没有任何影响。
 - 建议：把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里（浏览器控件也从那里取），或者在服务器里到用时才导入；改完对着代码把"只用标准库"那两句核一遍。
@@ -1084,7 +1084,7 @@
 
 ### 172. 登录对话框的辅助函数在定时器的槽里断言：对话框没有来的时候进程中止，其余用例的汇总也没了（已知的诱因 #99 修了）
 
-- 症状：`tests/test_ui_lobby.py`、`tests/test_web_client_js.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）：先是一个 `F`，紧跟 `AssertionError: None is not an instance of <class 'main.login_diag.LoginDialog'>`，栈在登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。见过的都在 2026-12-11：02:19:54 一次（阶段 4 的 4h 第一次验证，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`，那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑）；16:54 一次（#99 的门禁第一次跑全套）和 17:05 前后几次（把界面和网页的 13 个模块按全套的次序单跑），都中止在 `tests/test_web_client_js.py` 的 `LobbyTests.test_the_status_bar_s_facts_and_why_a_start_failed`。unittest 的汇总都没有打出来。
+- 症状：`tests/test_ui_lobby.py`、`tests/test_web_client_js.py` 偶发不是某一局失败，而是整个进程中止（退出码 134）：先是一个 `F`，紧跟 `AssertionError: None is not an instance of <class 'ui.dialogs.login_diag.LoginDialog'>`，栈在登记给 `QTimer.singleShot(0, …)` 的 `typed_in`。见过的都在 2026-12-11：02:19:54 一次（阶段 4 的 4h 第一次验证，中止在 `OnTheServerTests.test_the_password_is_in_no_print_of_the_client`，那时同一个进程里已经跑过 487 个用例，后面还有 69 个没有跑）；16:54 一次（#99 的门禁第一次跑全套）和 17:05 前后几次（把界面和网页的 13 个模块按全套的次序单跑），都中止在 `tests/test_web_client_js.py` 的 `LobbyTests.test_the_status_bar_s_facts_and_why_a_start_failed`。unittest 的汇总都没有打出来。
 - 诱因（2026-12-11 做 #99 时查出来的）：`tests/test_ui_fx.py` 的 `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）给自己的 `APP.exec_()` 留了一个兜底的 `QTimer.singleShot(140000, APP.quit)`，对局早些结束以后没有撤掉。它在那条用例里起跑以后第 140 秒触发，退掉的是那一刻正在跑的事件循环：正赶上某个测试打开的登录对话框的 `exec_()`——对话框还开着，`exec_()` 就返回了 0（跟踪：`open_online` 一进 `exec_()` 就出来，`launch_state` 回到 `idle`），那一条用例断言失败（那个 `F`）；辅助函数的 0 毫秒定时器留到了后面的事件循环里，在没有模态对话框的时候断言失败，进程中止。所以那一秒前后有没有事件循环在跑决定了出不出现：全套里出了；按全套的次序单跑 13 个模块，跑 171 到 210 秒的五次都中止，跑 125 秒的一次没有；只跑其中一半（35 到 70 秒）的三次都没有。
 - 已经修的：那个兜底的定时器改成有名字的 `QTimer`，用例的 `finally` 里停掉（#99；原第 134 条记的就是这个定时器，那一条删掉了）。修完按全套的次序从 `tests.test_play` 单跑到最后一个模块（38 个模块，远超过那条用例之后的第 140 秒）：`Ran 1058 tests in 691.645s`，没有中止；失败的 2 条都在 `tests/test_web_server.py`，是机器很忙时的两条（原第 194 条，已于 PR #135 修复），单独跑都通过。
 - 还留着的：四处辅助函数照旧在槽里断言——`tests/test_ui_lobby.py` 的 `OnlineTests.login_as`、`cancelled`（这一处是 `QApplication.activeModalWidget().reject()`，没有对话框时是 `AttributeError`）、`OnTheServerTests.go_online`，`tests/test_web_client_js.py` 的 `LobbyTests.login`。PyQt 5.5 起，槽里没有接住的异常在打印以后跟一个 `qFatal`，进程中止。对话框因为别的原因没有来的时候，中止照旧会发生，只是现在没有已知的诱因了。
@@ -1132,7 +1132,7 @@
 ### 198. 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个
 
 - 症状：队伍文本里一只宝可梦下面写了五个招式（Showdown 导出不会这样，自己粘贴、编辑时会），读进来只有前四个，没有任何提示；对战设置里的队伍检查答 `valid`、`issues` 为空；对局里这只宝可梦只有前四个招式。写六个也一样。少于四个是拦住的（"Hawlucha 没有读到 4 个招式（读到 3 个）…"）。
-- 位置：`data/teams.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`data/teams.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`main/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
+- 位置：`data/teams.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`data/teams.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`ui/dialogs/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
 - 规则：—（接口）。
 - 影响：预置队伍 500 套的 3000 只都是四个招式，碰不到；自己写的队伍会带着少掉的招式进对局，而且检查不提醒。
 - 连带：没有。
@@ -1143,7 +1143,7 @@
 
   ```python
   from lib.read_team import list_preset_team_ids, preset_team_path
-  from main.team_preview import check_team
+  from ui.dialogs.team_preview import check_team
   head = open(preset_team_path(list_preset_team_ids()[0]), encoding='utf-8').read()      # preset 1
   lead = head.split('\n\n')[0]                                                           # the set of its lead
   written = [line for line in lead.split('\n') if line.startswith('- ')]                  # the move lines it has
@@ -1185,3 +1185,12 @@
 - 建议：下次大改动画/会话前在仓库外基线目录补录一份基于当前 v2 节拍格式的新动画基线。
 - 级别：P3（不影响主干单元测试、CI 或实际对局）。
 - 来源：PR #125（`831ac10`）引入 v2 `beat['cues']`；PR #133 已关闭其中 `tests/test_session.py` 的单元测试失败部分。
+
+### 203. `--group desktop web lib tools` 四组合跑时 `tests.test_web_server` 的 `tearDownModule` 偶发 `IndexError: pop from empty list`
+
+- 症状：`python tools/run_tests.py --group desktop web lib tools` 一条进程合跑四个分组时，`tests.test_web_server` 收尾的 `_SILENCE.__exit__`（`contextlib.redirect_stdout`）偶发 `_old_targets.pop()` 空列表 `IndexError`，整轮记为 1 error；该模块单跑（89/89）与 `--group desktop web` 两组合跑（706/706）均绿。全套 8 组的 CI 顺序下也未复现。
+- 复现：master `fcc019e` 与 6c 分支上同命令均可复现（2026-12-15，本机高负载时段三次中两次；低负载单跑不复现），与重构阶段 6c 的搬动无关（对照树为合入 6c 之前的 `168e30d`）。
+- 猜测：desktop 组末尾的 Qt/对局线程与 web 组的 stdout 静默记账存在时序交互；未追根因。
+- 建议：下次动 `tools/run_tests.py` 或 `tests/test_web_server.py` 的夹具时排查；`run_tests` 的错误已把该 error 与真实失败分开计数，不挡门禁判读。
+- 级别：P3（不影响单组、CI 与实际对局）。
+- 来源：2026-12-15 重构阶段 6c 的分组验证发现（PR #158）。

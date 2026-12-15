@@ -3,7 +3,7 @@
 The page plays a battle animated in ``web/fx.js``; the desktop window shows the same battle with Qt
 (``ui/fx_stage.py``, ``ui/fx_player.py``).  What is decided there without a canvas is kept here, apart from Qt,
 as it is in the page: every function takes what its counterpart in ``web/fx.js`` takes and answers the same
-(``tests/test_ui_fx_plan.py`` runs the page's on the same inputs in node).  The times are ``main/beats.py``'s:
+(``tests/test_ui_fx_plan.py`` runs the page's on the same inputs in node).  The times are ``ui/beats.py``'s:
 what the seat's play queue waits for the seat that animates.
 
 - ``plan``: how long a beat takes, and for each part of it when its lines are shown (``cues``) and when its
@@ -20,14 +20,14 @@ what the seat's play queue waits for the seat that animates.
 import copy
 import math
 
-from main import beats
+from ui import beats
 
 FPS = 20
 FRAME = 1000 / FPS                 # fx/index.json fps
 CELL = 192                         # a sheet's cells, five to a row
 USER = (128, 224)                  # Battle::Scene::FOCUSUSER_X/Y, FOCUSTARGET_X/Y
 TARGET = (384, 96)
-LATENCY = 200                      # ms: the pace of the lines (main/beats.py Director.latency)
+LATENCY = 200                      # ms: the pace of the lines (ui/beats.py Director.latency)
 AFTER_CLIP = beats.AFTER_CLIP * 1000
 MOST_LINES = beats.MOST_LINES
 SENDOUT, WITHDRAW, FAINT, HIT = beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beats.HIT
@@ -114,7 +114,7 @@ def overshoot(p):
 # ---- a beat as a line in time --------------------------------------------------------------
 
 def seconds(part, clips):
-    """How long a step takes in seconds (main/beats.py Director._clip_seconds)."""
+    """How long a step takes in seconds (ui/beats.py Director._clip_seconds)."""
     clip = part.get('clip')
     if clip and clips and clips.get(clip):
         return clips[clip]['n'] / FPS
@@ -569,7 +569,7 @@ def _fainting(beat):
 
 
 def _told_along(beat, state, told):
-    """The states of the cues of a beat that says what the battle was at each of them (``v`` 2, ``main/beats.py``):
+    """The states of the cues of a beat that says what the battle was at each of them (``v`` 2, ``ui/beats.py``):
     one a cue -- the state of the beat's end with what was other then put back (``patched``; a cue that says
     nothing is the end's state itself) -- and the Pokémon whose fainting is not over still on the field.  Cues
     that come to the same are given one state, the same object: a window is set where it is another."""
@@ -602,7 +602,7 @@ def cue_states(beat, state):
     ``plan(beat)`` -- the state of the field as the window is set to it at that cue, or None where the cue sets no
     window.  The desktop's player (``ui/fx_player.py``) sets its window by the same.
 
-    A beat that says what the battle was at each of its cues (``'cues'``, since 2026-12-13: ``main/beats.py``)
+    A beat that says what the battle was at each of its cues (``'cues'``, since 2026-12-13: ``ui/beats.py``)
     has a state for each of them, and only a Pokémon whose fainting is not over yet is kept on the field
     (``_told_along``).
 

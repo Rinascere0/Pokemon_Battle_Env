@@ -34,7 +34,7 @@ from engine.ids import ActionType
 
 from engine.queries import gen_z_move
 
-from main.ui_player import UI_Player                                            # noqa: E402
+from ui.ui_player import UI_Player                                            # noqa: E402
 from tests.fixtures import quiet                                                 # noqa: E402
 import tests.test_engine_legal as legal_tests                                    # noqa: E402
 import tests.test_engine_queries as query_tests                                  # noqa: E402
@@ -216,7 +216,7 @@ class WhatTheRuleSays(unittest.TestCase):
         self.assertIsNone(actions.move_slot(me, Moves['splash']))             # a move the Pokemon has not
 
     def test_the_window_keeps_its_own_wording(self):
-        """``UI_Player.check_valid_switch`` is defined in ``main/ui_player.py``, and the rule is written nowhere
+        """``UI_Player.check_valid_switch`` is defined in ``ui/ui_player.py``, and the rule is written nowhere
         else any more: the comparisons above hold that the window decides as the engine does."""
         self.assertIn('check_valid_switch', vars(UI_Player))
         self.assertNotIn('check_valid_action', vars(UI_Player))

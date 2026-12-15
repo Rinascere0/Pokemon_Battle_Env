@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """The battle animated in the desktop window, drawn with Qt (``ui/fx_paint.py``, ``ui/fx_store.py``,
-``ui/fx_stage.py``, ``ui/fx_player.py``) and wired into the window and its client (``main/client_ui.py``,
+``ui/fx_stage.py``, ``ui/fx_player.py``) and wired into the window and its client (``ui/battle_window.py``,
 ``main/client.py``).  Its plan and geometry are compared with the page's in ``tests/test_ui_fx_plan.py``.
 
 Offscreen, as the tests of the desktop window are.  The stage is asked what it would draw at a moment (what
@@ -28,7 +28,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from main import beats  # noqa: E402
+from ui import beats  # noqa: E402
 
 try:
     from PyQt5.QtCore import QPoint, QRect, QSettings, QSize, Qt, QThread, QTimer
@@ -774,7 +774,7 @@ class PlayerTests(unittest.TestCase):
         2026-12-13 the player kept a rule of its own and set its window at none of the lines of no step (pending
         issue 152).
 
-        A beat since 2026-12-13 says what the battle was at each of its cues (``'cues'``, ``main/beats.py``): the
+        A beat since 2026-12-13 says what the battle was at each of its cues (``'cues'``, ``ui/beats.py``): the
         state of its end with that put back.  So a Mega Evolution is on the field from its own line, the HP before
         a blow is the HP before it, and a Pokémon that faints is still up until its fainting is over -- and gone at
         the first cue after.  Before, a beat said nothing of it: everything but HP came with the state of the end,
@@ -1108,7 +1108,7 @@ class WindowTests(unittest.TestCase):
         patcher = patch.object(fx_player, 'QSettings', lambda *args: settings)
         patcher.start()
         self.addCleanup(patcher.stop)
-        with patch('main.client_ui._ensure_icon_dir', lambda: None):
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None):
             self.ui = client_module.Client_UI(self.client, 0, online=False, ask_setup=False)
         self.clock = _Clock()
         self.ui.fx.clock = self.clock
@@ -1259,11 +1259,11 @@ class WindowTests(unittest.TestCase):
         from data.teams import read_team_by_id
 
         from main.player import RandomPlayer, Signal
-        from main.team_selection import TeamChoice
+        from ui.dialogs.team_selection import TeamChoice
         setup = self.WHOLE_BATTLE
         client = client_module.Client(1)
-        with patch('main.client_ui._ensure_icon_dir', lambda: None), \
-                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')), \
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None), \
+                patch('ui.battle_window._replays_dir', lambda: os.path.join(_TMP, 'replays')), \
                 patch.object(RandomPlayer, 'random_preset_team',
                              lambda player: read_team_by_id(setup['foe'])):      # the computer's team, by number too
             ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
@@ -1408,8 +1408,8 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         client and window from now on.  What the seat was shown an ask is told to the session (``told``); what the
         window is shown, in order with it (``order``), on which thread (``threads``) and when (``at``); what the
         client asks the game (``watches``)."""
-        with patch('main.client_ui._ensure_icon_dir', lambda: None), \
-                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')):
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None), \
+                patch('ui.battle_window._replays_dir', lambda: os.path.join(_TMP, 'replays')):
             client = client_module.Client(1)
             ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
         self.windows.append(ui)

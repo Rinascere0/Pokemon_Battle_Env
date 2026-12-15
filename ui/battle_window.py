@@ -9,9 +9,9 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from main import setup_theme
-from main.login_diag import LoginDialog
-from main.team_selection import TeamSelectionDialog
+from ui.dialogs import setup_theme
+from ui.dialogs.login_diag import LoginDialog
+from ui.dialogs.team_selection import TeamSelectionDialog
 from session import replay
 from ui import fx_plan
 from ui.battle_widgets import (

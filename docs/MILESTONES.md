@@ -15,7 +15,7 @@
 ## 2026-12-12 — 对战窗口的改版：一排工具栏压着一块棋盘，网页按屏幕排成三种布局
 
 - **做了什么**：照用户给的设计把对战窗口重排了，桌面和网页一起：顶部一排工具栏（这一局是什么和第几回合、现在该做什么，动画、音效、速度三个图标和"更多"后面的菜单），招式和队伍从按钮换成卡片，血条换了颜色，场上状态收成场地下面的一行小牌，战报不再拽着往回翻的读者走。网页的窗口不再整体缩小，按屏幕排成桌面、手机竖屏、手机横屏三种布局，横屏一屏放完。用户在真机上试玩之后的四点意见（横屏分四块，竖屏的战报占满屏幕并且找得到出口，宽屏上场地的两侧不留黑，招式卡带属性的颜色）也在里面。
-- **在哪**：桌面的 `main/client_ui.py`、`ui/battle_widgets.py`（工具栏、菜单、两张卡片）、`ui/presenter.py`（视图模型多给的字段）、`ui/format.py`（栏目名、血条的颜色、属性名的颜色）、`ui/styles.py`；网页的 `web/battle.js`、`web/client.css`（三种布局在文件末尾）、`web/app.js` 的 `fit()`。测试在 `tests/test_ui_client.py`、`tests/test_ui_lobby.py`、`tests/test_ui_presenter.py`、`tests/test_web_client_js.py`。设计要点、取舍和验证在 [`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md)；窗口现在是什么样在 [`LOBBY.md`](LOBBY.md) 第 3、4 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、4 节。
+- **在哪**：桌面的 `ui/battle_window.py`、`ui/battle_widgets.py`（工具栏、菜单、两张卡片）、`ui/presenter.py`（视图模型多给的字段）、`ui/format.py`（栏目名、血条的颜色、属性名的颜色）、`ui/styles.py`；网页的 `web/battle.js`、`web/client.css`（三种布局在文件末尾）、`web/app.js` 的 `fit()`。测试在 `tests/test_ui_client.py`、`tests/test_ui_lobby.py`、`tests/test_ui_presenter.py`、`tests/test_web_client_js.py`。设计要点、取舍和验证在 [`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md)；窗口现在是什么样在 [`LOBBY.md`](LOBBY.md) 第 3、4 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、4 节。
 - **改变了什么**：对用的人：窗口左边的菜单面板没有了，认输在"更多"后面，再战和回放在对局结束后站进工具栏；手机横屏不滚动就能看到场地、战报、四个招式和六个队员。对读代码的人：窗口显示什么仍只有一份（视图模型、`ui/format.py`），卡片的画法和布局的几何在桌面（`ui/battle_widgets.py`）和网页（`web/client.css`、`web/battle.js`）各有一份，改一处要看另一处；对账读的控件文字尽量没变，新信息放在新的属性上。
 - **PR**：#109。
 - **还差什么**：用户设计里的 P3（战报按回合折叠、筛选、搜索，快捷键，动画和战报的同步）；手机上工具栏的图标不到 44 像素；横屏小屏上场地的排法等用户定；Windows 上的桌面客户端，和真机上照试玩意见改过的那一版，都还没有看过。
@@ -47,7 +47,7 @@
 ## 2026-12-04 — 大厅
 
 - **做了什么**：桌面客户端和网页客户端打开时先看到的是大厅：顶栏、侧栏（上半是快捷对战，下半是导航）、主区域（大厅、对战中心两页）和状态栏。`python run.py` 不再在终端里问 0–3（终端菜单留作 `python run.py --menu`），网页的菜单换成了同一套。对战中心就是开局的设置对话框内嵌成的一页，侧栏的快捷区是它的视图，两处共用一份配置；人机对战、联机和回放都从这里开，对局照旧开在独立的对战窗口里，关掉回到大厅。网页在手机上另有排法。
-- **在哪**：桌面的 `ui/lobby.py`、`main/team_selection.py`（内嵌的用法）、`main/setup_theme.py`、`run.py`；网页的 `web/lobby.js`、`web/lobby.css`、`web/setup.js`、`web/app.js`。测试在 `tests/test_ui_lobby.py`、`tests/test_ui_setup.py`（`EmbeddedDialogTests`）和 `tests/test_web_client_js.py`（`LobbyTests`）。它是什么、为什么这样做、改它要验证什么在 [`LOBBY.md`](LOBBY.md)；网页一侧在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
+- **在哪**：桌面的 `ui/lobby.py`、`ui/dialogs/team_selection.py`（内嵌的用法）、`ui/dialogs/setup_theme.py`、`run.py`；网页的 `web/lobby.js`、`web/lobby.css`、`web/setup.js`、`web/app.js`。测试在 `tests/test_ui_lobby.py`、`tests/test_ui_setup.py`（`EmbeddedDialogTests`）和 `tests/test_web_client_js.py`（`LobbyTests`）。它是什么、为什么这样做、改它要验证什么在 [`LOBBY.md`](LOBBY.md)；网页一侧在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
 - **改变了什么**：打开就是一扇每一项都看得见的界面，不用先在终端里选模式、再在一个模态的对话框里配对局；对战设置从只有模态的一种用法变成既能内嵌成一页、又能照旧当对话框开。大厅这一份逻辑在桌面和网页各有实现，和对战设置、对战窗口一样，改一处要看另一处。
 - **PR**：#50（桌面的大厅和人机对战，2026-12-03 合入），#56（大厅里的联机、网页的大厅和手机上的排法、最终验收）。
 - **还差什么**：大厅主页先留空；导航只有大厅、对战中心、回放三项，对战记录和排行榜要等有了棋谱列表（待修清单第 94 条）和排成榜的接口；一扇大厅一次只开一局，联机配对的等待和取消还在对战窗口里；Windows 上的观感和高 DPI、真的手机没有看过（只在离屏 Qt 和无头 Chromium 的触屏模拟里走过）。
@@ -56,7 +56,7 @@
 
 - **做了什么**：桌面客户端的对战窗口搬进了浏览器，人机对战、联机、回放三种模式都能在网页里玩，界面和操作照着桌面客户端做。引擎不在浏览器里跑：人机对战由服务器替页面打，联机走一条网关到原来的对战服务器，桌面客户端和网页在联机里遇到的是同一个服务器。跟着把对战服务器查了一遍，修掉一批联机的问题，它第一次有了测试。
 - **在哪**：页面在 `web/`（`battle.js`、`format.js`、`pbe.js`、`net.js`、`dialogs.js`、`setup.js`、`app.js`），服务器一侧在 `main/web_server.py`，对战服务器在 `main/server.py`；测试在 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`。说明在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
-- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python main/web_server.py`）。界面这一份逻辑从此有两份实现（`main/client_ui.py` 和 `web/`），改一处要看另一处：#29 起规则是两边在同一个 PR 里一起改（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1），对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
+- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python main/web_server.py`）。界面这一份逻辑从此有两份实现（`ui/battle_window.py` 和 `web/`），改一处要看另一处：#29 起规则是两边在同一个 PR 里一起改（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1），对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
 - **PR**：#27（网页客户端），#26（对战服务器的修复），#29（对战设置按 #25 重做后的桌面端移植过来，手机布局和触屏）。
 - **还差什么**：没有观战和棋谱列表（第 94 条）；是明文的 HTTP，服务器不检查 Host，放到不可信的网络上之前前面要加 TLS（第 93 条）；重连时已经答过的出招会再问一遍（第 95 条）；高不过 560 的窗口里悬停出来的配置浮层盖住旁边的卡片（第 97 条）。只在无头 Chromium 里验证过，手机尺寸和触屏是 #29 起在它的模拟里走的；别的浏览器和真机没有看过。
 
@@ -113,7 +113,7 @@
 ## 2026-04 — 界面重做、认输和回放模式
 
 - **做了什么**：对战界面大改，加了认输，关窗口时对局线程能正常退出；存下来的战报可以在界面里回放，`run.py` 多了一个回放模式。
-- **在哪**：`main/client_ui.py`、`main/client.py`、`main/game.py`、`run.py`。
+- **在哪**：`ui/battle_window.py`、`main/client.py`、`main/game.py`、`run.py`。
 - **改变了什么**：`run.py` 的菜单从三种模式变成四种（AI 对 AI、人机、联机、回放）。
 - **提交**：`8e2372b`、`0779f2a`、`21dee6d`、`397ef2b`、`658c2ca`、`23c54df`、`54b0099`。
 - **还差什么**：界面没有自动化测试。回放是不带版本号的 pickle 快照，数据结构一变旧回放就打不开（待修清单原第 74 条：2026-12-11 的重构阶段 4i 起回放是带版本号的 JSON 行）。
@@ -121,7 +121,7 @@
 ## 2025-06 — 联机对战
 
 - **做了什么**：把界面和引擎拆开，写了 TCP 服务器和客户端：同时开多局、断线重连、登录、用 Redis 存账号和战报。路径改成打包成可执行文件也能用。
-- **在哪**：`main/server.py`、`main/client.py`、`main/login_diag.py`；根 README 的 Online play。
+- **在哪**：`main/server.py`、`main/client.py`、`ui/dialogs/login_diag.py`；根 README 的 Online play。
 - **改变了什么**：项目从单机的人机和 AI 对 AI，变成可以联机。客户端和服务器之间靠 `str(dict)` 的消息和对局日志文本同步。
 - **提交**：`5b668ff`、`341ed4e`、`c87e5f0`、`b4c6284`、`62d5b69`、`2505cbf`、`68f0c77`、`454b38a`。
 - **还差什么**：联机部分没有自动化测试。服务器和客户端用 `eval` 还原对方发来的消息，口令明文传输（待修清单第 72、73 条）。

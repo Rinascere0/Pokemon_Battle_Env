@@ -55,7 +55,7 @@ def play(game, ended=None, wait=False):
 
     What stops it is ``Game.shutdown_and_join``.
     """
-    from main.ui_player import UI_Player
+    from ui.ui_player import UI_Player
     players, clients = list(game.players), list(game.client)
     if len(players) != 2 or len(clients) < 2:
         raise ValueError('a local game is played by a session with two seats and the client of each '

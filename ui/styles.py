@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""The styles of the battle window (``main/client_ui.py``): the style sheets of its controls, each made by a function
+"""The styles of the battle window (``ui/battle_window.py``): the style sheets of its controls, each made by a function
 so that a colour or the font of the machine can go into it.  Strings, except where a font is asked of Qt
 (``_ui_font_family``, ``_accent_font_pointsize``): this module imports PyQt5.  What the window says is
 ``ui/format.py``; one of its helpers is used here (the looks of the turn prompt).  The page has the same rules in
-``web/client.css``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in ``main/client_ui.py``.
+``web/client.css``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in ``ui/battle_window.py``.
 The move cards and the team cards paint themselves (``ui/battle_widgets.py``) and set no style sheet.
 """
 from PyQt5.QtGui import QFont

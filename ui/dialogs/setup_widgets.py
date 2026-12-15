@@ -7,7 +7,7 @@ from PyQt5.QtCore import QPointF, QSize, Qt
 from PyQt5.QtGui import QColor, QFontMetrics, QFontMetricsF, QPainter, QPalette, QPen
 from PyQt5.QtWidgets import QComboBox, QLabel, QLineEdit, QSizePolicy
 
-from main import setup_theme
+from ui.dialogs import setup_theme
 
 
 class ElidedLabel(QLabel):

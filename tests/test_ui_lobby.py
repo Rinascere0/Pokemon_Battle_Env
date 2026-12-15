@@ -36,20 +36,20 @@ from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QScrollArea, QWidget
 
 import main.client as client_mod
-import main.client_ui as client_ui
-import main.team_selection as team_selection
+import ui.battle_window as client_ui
+import ui.dialogs.team_selection as team_selection
 import run
 import ui.games as games
 import ui.lobby as lobby_mod
-from main import setup_theme
+from ui.dialogs import setup_theme
 
 from data.teams import TIERS, list_preset_team_ids
 
 from main.client import Client
-from main.login_diag import LoginDialog
+from ui.dialogs.login_diag import LoginDialog
 from main.player import RandomPlayer
-from main.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
-from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
+from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
+from ui.dialogs.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
 from tests.test_ui_client import FakeClient
 from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team
@@ -1361,7 +1361,7 @@ class OnTheServerTests(LobbyCase):
 
         from net.ids import Signal
 
-        from main.client_ui import Client_UI
+        from ui.battle_window import Client_UI
         from tests.test_web_server import ASK, _pick
         alice, bob = self.lobby(), self.lobby()
         self.go_online(alice, 'alice')

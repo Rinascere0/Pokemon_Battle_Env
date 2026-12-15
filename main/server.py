@@ -8,8 +8,8 @@ from PyQt5.QtCore import pyqtSignal, QObject, Qt, QTimer
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from main.game import Game
-from main.team_selection import apply_team_wire_to_my_player
-from main.ui_player import myPlayer
+from ui.dialogs.team_selection import apply_team_wire_to_my_player
+from ui.ui_player import myPlayer
 
 from net.ids import Signal
 
