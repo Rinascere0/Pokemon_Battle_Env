@@ -33,7 +33,9 @@ if ROOT not in sys.path:
 
 from data.pokedex import pokedex                               # noqa: E402
 from engine import queries                                      # noqa: E402
-from lib.functions import calc_acc_lv, calc_stat_lv             # noqa: E402
+
+from engine.queries import calc_acc_lv, calc_stat_lv
+
 from tests.fixtures import (                                    # noqa: E402
     EXCADRILL, _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn,
     quiet)

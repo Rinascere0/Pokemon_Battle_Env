@@ -18,8 +18,10 @@ from PyQt5.QtCore import (QAbstractListModel, QEvent, QModelIndex, QPointF, QRec
 from PyQt5.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PyQt5.QtWidgets import QStyle, QStyledItemDelegate
 
-from lib import read_team
-from lib.const import mega_stones, z_crystals
+from data import teams as read_team
+
+from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
+
 from main import setup_theme, team_art
 
 PRESET_ROLE = Qt.UserRole + 1        # the Preset

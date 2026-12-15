@@ -13,7 +13,9 @@ ROOT = __file__[:__file__.rindex('/tests/')]
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib.read_team import read_team_by_id   # noqa: E402
+
+from data.teams import read_team_by_id
+
 from ai.neural.identity import Known, Team, config_key, team   # noqa: E402
 
 PRESETS = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)

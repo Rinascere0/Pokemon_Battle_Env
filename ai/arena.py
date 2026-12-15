@@ -46,8 +46,12 @@ _WASTE = ('already', "won't go", 'is already full')
 
 
 def engine_parts():
-    from lib.const import ActionType, SwitchType
-    from lib.read_team import list_preset_team_ids, read_team_by_id
+
+    from engine.ids import ActionType, SwitchType
+
+
+    from data.teams import list_preset_team_ids, read_team_by_id
+
     from main.game import Game
     return ActionType, SwitchType, Game, read_team_by_id, list_preset_team_ids
 
@@ -55,7 +59,9 @@ def engine_parts():
 def usable_team_ids():
     """Presets the engine can actually build and that belong to a tier (a broken one would crash
     the game; one of no tier would meet no team of its tier in a random pair)."""
-    from lib.read_team import preset_tier
+
+    from data.teams import preset_tier
+
     _, _, _, read_team_by_id, list_ids = engine_parts()
     ok = []
     for i in list_ids():
@@ -375,7 +381,9 @@ def main():
     ids = usable_team_ids()
     jobs = []
     rng = random.Random(args.seed)
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     for k in range(args.games):
         if args.teams:
             ta, tb = [int(x) for x in args.teams.split(',')]

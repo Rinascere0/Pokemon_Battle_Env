@@ -36,7 +36,9 @@ from engine import actions
 from engine.legality import legal
 from engine.project import project
 from engine.turn import BatonPass, IN_TURN, TURN, TurnFlow
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 
 Refused = actions.Refused
 

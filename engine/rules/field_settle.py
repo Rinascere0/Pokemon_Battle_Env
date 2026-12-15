@@ -7,7 +7,7 @@ condition by name, they ask the registry of the field now (``engine.hooks``: ``a
 ``ask_slot``).  A handler is one function for one state of the field at one hook point.  It gets only what is at hand
 at its point -- the field, the log, the Pokemon/seats and the primitives/helpers the point passes --, tells the log
 through ``engine.events.emit`` (guarded by ``tests/test_engine_report.py``), never draws a random number, and imports
-nothing of ``engine.mon``, ``main.*`` or ``lib.functions``.
+nothing of ``engine.mon``, ``main.*`` or ``engine.queries``.
 
 What a handler does at each point:
 
@@ -39,7 +39,9 @@ of groundedness.
 """
 from engine.events import emit
 from engine.hooks import field
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 # ---- before a status is applied (engine/mon.py add_status)

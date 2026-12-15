@@ -4,8 +4,10 @@ import random
 
 from data.moves import Moves
 from data.pokedex import pokedex
-from lib.functions import *
-from lib.const import *
+from data.keys import None2Zero, dex_key, move_to_key
+from data.stats import Nature, gen_stats
+from engine.ids import ActionType
+from engine.rules.items import MEMORIES as memories, TYPE_PLATES as plates, z_move_compatible
 from engine import queries
 from engine.rules import items, volatiles
 

@@ -17,8 +17,12 @@ from PyQt5.QtGui import QFont, QKeyEvent
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
-from lib.const import Color
-from lib.read_team import list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
+
+from ui.display import Color
+
+
+from data.teams import list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
+
 from main import setup_theme, team_art
 from main.setup_widgets import ElidedLabel, SearchBox
 from main.team_browser import (FAVOURITE_ROLE, PRESET_ROLE, TAGS, Preset, PresetFilter, PresetModel, display_name,

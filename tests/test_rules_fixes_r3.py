@@ -27,7 +27,9 @@ if ROOT not in sys.path:
 from ai.smart_ai import evaluate as ev                                                 # noqa: E402
 from data.moves import Moves                                                           # noqa: E402
 from engine import legality, project                                                   # noqa: E402
-from lib.const import ActionType                                                       # noqa: E402
+
+from engine.ids import ActionType
+
 from tests.battle_steps import round_of                                                # noqa: E402
 from tests.fixtures import _Pin, _Pinned, _battle, _block, _mon, _pivot, _team, _turn  # noqa: E402
 from tests.fixtures import quiet                                                       # noqa: E402

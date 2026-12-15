@@ -28,8 +28,12 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                                     # noqa: E402
 from engine import actions, legality                                             # noqa: E402
-from lib.const import ActionType                                                 # noqa: E402
-from lib.functions import gen_z_move                                             # noqa: E402
+
+from engine.ids import ActionType
+
+
+from engine.queries import gen_z_move
+
 from main.ui_player import UI_Player                                            # noqa: E402
 from tests.fixtures import quiet                                                 # noqa: E402
 import tests.test_engine_legal as legal_tests                                    # noqa: E402
@@ -267,12 +271,12 @@ class TheRuleCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_tables_and_the_legality_only(self):
-        """The move table (Struggle), ``lib.const`` and ``engine.legality``, at the top of the module and nowhere
+        """The move table (Struggle), ``engine.ids`` and ``engine.legality``, at the top of the module and nowhere
         else: nothing of ``main``, nothing that draws, no door to the log."""
         tree = self._tree('engine/actions.py')
         modules = {node.module for node in tree.body if isinstance(node, ast.ImportFrom)}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'data.moves', 'lib.const', 'engine'})
+        self.assertEqual(modules, {'data.moves', 'engine.ids', 'engine'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)

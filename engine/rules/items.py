@@ -1,6 +1,6 @@
 """Declaration tables for held items (stage 5, batch 5e).
 
-Pure data tables with no imports: the eight item classifications previously defined in ``lib/const.py``
+Pure data tables with no imports: the eight item classifications previously defined in ``engine/ids.py``
 (which re-exports them under their original names for backwards compatibility across AI, UI, tools and tests).
 """
 

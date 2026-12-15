@@ -11,9 +11,15 @@ import unittest
 from data.moves import Moves
 from engine import mon, queries
 from engine.rules import items as item_rules
-from lib.const import ActionType, SwitchType
-from lib.functions import gen_z_move, imm_ground
-from lib.read_team import parse_team_sheet
+
+from engine.ids import ActionType, SwitchType
+
+
+from engine.queries import gen_z_move, imm_ground
+
+
+from data.teams import parse_team_sheet
+
 from main.log import BattleLog
 from engine.utils import Utils
 from tests.fixtures import _Pinned, _battle as _mb_battle, _pivot, _turn

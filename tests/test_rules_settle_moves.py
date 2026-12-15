@@ -21,8 +21,12 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                            # noqa: E402
 from engine.turn import Switch, UsersOwn                                # noqa: E402
-from lib.const import Status                                            # noqa: E402
-from lib.read_team import parse_team_sheet                               # noqa: E402
+
+from engine.ids import Status
+
+
+from data.teams import parse_team_sheet
+
 from engine.env import Env                                                # noqa: E402
 from main.player import RandomPlayer                                    # noqa: E402
 from engine.utils import Utils                                            # noqa: E402

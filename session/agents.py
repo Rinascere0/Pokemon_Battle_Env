@@ -6,7 +6,9 @@ thread of the player did (``Player.mainloop``: woken by a signal, ask for an act
 with the check of its own that ends the game when its answer is not taken.
 """
 from engine.turn import IN_TURN, TURN
-from lib.const import SwitchType
+
+from engine.ids import SwitchType
+
 
 
 class Computer(object):

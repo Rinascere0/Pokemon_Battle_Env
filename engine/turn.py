@@ -84,12 +84,17 @@ import copy
 import random
 from types import BuiltinFunctionType, FunctionType
 
-from lib.const import ActionType, logType
+
+from engine.ids import ActionType, logType
+
 from engine import queries
 from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
 from engine.project import project
-from lib.functions import gen_z_move, mega_stones
+
+from engine.queries import gen_z_move
+from engine.rules.items import MEGA_STONES as mega_stones
+
 from engine.env import Env
 from engine.pokemon import Pokemon
 from main.player import Player

@@ -37,8 +37,12 @@ from engine import events as events_mod                                         
 from engine import turn as turn_mod                                                         # noqa: E402
 from engine.events import EventMon, EventSeat, spoken_of                                     # noqa: E402
 from engine.turn import TurnFlow                                                             # noqa: E402
-from lib.const import logType                                                                # noqa: E402
-from lib.read_team import parse_team_sheet                                                   # noqa: E402
+
+from engine.ids import logType
+
+
+from data.teams import parse_team_sheet
+
 import main.game as main_game                                                                # noqa: E402
 from tests.fixtures import _block, _team, quiet                                              # noqa: E402
 import tests.test_engine_report as door_tests                                                # noqa: E402

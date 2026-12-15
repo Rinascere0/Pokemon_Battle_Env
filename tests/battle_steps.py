@@ -33,7 +33,9 @@ A round of the engine's own ``Game``, for the tests of the engine
 import collections
 
 from engine.turn import IN_TURN, TurnFlow
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 
 LIMIT = 2000
 TAIL = 200             # requests of the trace the failure speaks of

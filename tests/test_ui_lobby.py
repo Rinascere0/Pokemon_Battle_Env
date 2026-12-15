@@ -42,7 +42,9 @@ import run
 import ui.games as games
 import ui.lobby as lobby_mod
 from main import setup_theme
-from lib.read_team import TIERS, list_preset_team_ids
+
+from data.teams import TIERS, list_preset_team_ids
+
 from main.client import Client
 from main.login_diag import LoginDialog
 from main.player import RandomPlayer
@@ -977,7 +979,9 @@ class BattlePageTests(LobbyCase):
         2026-12-07).  Now the window has the page to itself at the design's size (nothing to scroll); where the lobby is smaller
         than the window the page is narrower than it, and the rule is kept: the page is not moved to the right for the focus --
         where the player left it, it stays; to the left, up and down it follows the focus as Qt's does."""
-        from lib.const import Signal
+
+        from net.ids import Signal
+
         lobby = self.lobby()
         page, focus = lobby.battle_page, self.app.focusWidget
         window = self.opened(lobby)
@@ -1354,7 +1358,9 @@ class OnTheServerTests(LobbyCase):
 
     @quiet
     def test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up(self):
-        from lib.const import Signal
+
+        from net.ids import Signal
+
         from main.client_ui import Client_UI
         from tests.test_web_server import ASK, _pick
         alice, bob = self.lobby(), self.lobby()

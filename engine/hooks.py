@@ -5,7 +5,7 @@ A rule of an ability, an item, a field state or a volatile status is a handler r
 HOOK POINTS: the places where the code compared names before.  A rule of one move is a handler registered for the
 move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states (batch 5b:
 ``engine/rules/field_query.py`` on the query side and ``engine/rules/field_settle.py`` on the settle side), which
-``engine/queries.py``, ``lib/functions.py``, ``engine/mon.py``, ``engine/env.py`` and ``engine/utils.py`` ask for; the
+``engine/queries.py``, ``engine/queries.py``, ``engine/mon.py``, ``engine/env.py`` and ``engine/utils.py`` ask for; the
 other registries stay empty until their batch comes.
 
 How a handler is registered (the names are the data's ids; the registries are indexed by the names the engine
@@ -99,7 +99,7 @@ HOOK_POINTS = (
     ('keep_item', 'query', 'engine/queries.py keeps_item / Pokemon.can_lose_item: the holder keeps its item'),
     ('weight', 'query', 'engine/queries.py weight_of'),
     ('paralysis_speed', 'query', 'engine/queries.py stat_values: skip the speed penalty from paralysis'),
-    ('poison_immunity', 'query', 'lib/functions.py imm_poison'),
+    ('poison_immunity', 'query', 'engine/queries.py imm_poison'),
     ('can_choose', 'query', 'engine/legality.py can_choose: whether a move may be selected'),
     ('trap_opponent', 'query', 'engine/legality.py switch_limit: an opposing ability prevents switching'),
     ('bypass_trap', 'query', 'engine/legality.py switch_limit: held item lets the holder escape traps'),
@@ -109,7 +109,7 @@ HOOK_POINTS = (
     ('power', 'query', 'engine/queries.py power: move-specific base power calculation'),
     ('attack_defense', 'query', 'engine/queries.py attack_defense: move-specific offensive/defensive stat choice'),
     ('damage_modifier', 'query', 'engine/queries.py damage: move-specific damage multiplier'),
-    ('type_effectiveness', 'query', 'lib/functions.py calc_type_buff: move-specific type effectiveness rule'),
+    ('type_effectiveness', 'query', 'engine/queries.py calc_type_buff: move-specific type effectiveness rule'),
     ('stab', 'query', 'engine/queries.py damage: an ability changes the same-type multiplier'),
     ('ignore_burn_damage_penalty', 'query', 'engine/queries.py damage: bypass physical damage penalty'),
     ('offensive_damage_early', 'query', 'engine/queries.py damage: attacker ability before aura'),
@@ -134,8 +134,8 @@ HOOK_POINTS = (
     ('critical_hit', 'query', 'engine/queries.py crit_chance, Utils.calc_dmg'),
     ('accuracy', 'query', 'engine/queries.py accuracy'),
     ('priority', 'query', 'engine/queries.py priority'),
-    ('turned_away', 'query', 'engine/queries.py turned_away, lib/functions.py imm_poison, Utils.check_useful'),
-    ('grounded', 'query', 'lib/functions.py imm_ground: whether a state of the field keeps every Pokemon off the ground'),
+    ('turned_away', 'query', 'engine/queries.py turned_away, engine/queries.py imm_poison, Utils.check_useful'),
+    ('grounded', 'query', 'engine/queries.py imm_ground: whether a state of the field keeps every Pokemon off the ground'),
     ('item_in_force', 'query', 'engine/queries.py item_in_force'),
     ('before_damage', 'settle', 'engine/mon.py damage: whether incoming damage is blocked'),
     ('damage', 'settle', 'engine/mon.py damage: modify the damage amount'),

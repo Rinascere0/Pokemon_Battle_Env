@@ -16,7 +16,9 @@ import threading
 
 from data.moves import Moves
 from data.pokedex import pokedex
-from lib.functions import dex_key, move_to_key, pkm_to_key
+
+from data.keys import dex_key, move_to_key, pkm_to_key
+
 
 # A stock attack per (type, category): what a Pokemon of that type "usually" has.
 STAB_MOVES = {

@@ -46,7 +46,9 @@ from typing import NamedTuple, Optional
 
 from engine.battle import Battle, Refused
 from engine.turn import IN_TURN, TURN
-from lib.const import Signal
+
+from net.ids import Signal
+
 from main.game import OFFLINE, START
 from session.agents import Computer
 from session.human import ANSWER, CANCEL, GIVE_UP, Mailbox, Person

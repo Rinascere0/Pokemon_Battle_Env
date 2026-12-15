@@ -5,25 +5,10 @@ import unittest
 from data.items import ITEMS
 from engine import hooks
 from engine.rules import items
-import lib.const as const
 
 
 class TheItemTables(unittest.TestCase):
-    """The eight item tables live in ``engine/rules/items.py`` and are re-exported by ``lib/const.py``."""
-
-    def test_lib_const_reexports_the_same_objects(self):
-        pairs = (
-            ('z_crystals', 'Z_CRYSTALS'),
-            ('mega_stones', 'MEGA_STONES'),
-            ('memories', 'MEMORIES'),
-            ('plates', 'TYPE_PLATES'),
-            ('hp_berry', 'HP_BERRIES'),
-            ('stat_berry', 'STAT_BERRIES'),
-            ('attr_berry', 'ATTR_BERRIES'),
-            ('nature_gift', 'NATURE_GIFT'),
-        )
-        for old_name, new_name in pairs:
-            self.assertIs(getattr(const, old_name), getattr(items, new_name), old_name)
+    """The eight item tables live in ``engine/rules/items.py``."""
 
     def test_every_entry_is_a_known_item_in_data_tables(self):
         valid = {row[0] for row in ITEMS.values()}

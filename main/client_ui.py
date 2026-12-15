@@ -9,7 +9,6 @@ from datetime import datetime
 from PyQt5 import QtWidgets
 from PyQt5.QtNetwork import QTcpSocket
 
-from lib.functions import item_to_key
 from main import setup_theme
 from main.login_diag import LoginDialog
 from main.team_selection import TeamSelectionDialog
@@ -20,7 +19,6 @@ from ui.battle_widgets import (
     TEAM_TITLE, TITLE_H, TOOLBAR, COLUMN, Frame, MoveCard, TeamCard, WINDOW, set_icon)
 from ui.fx_player import Player
 from ui.format import LABELS, _C_PLAIN, _COND_EMPTY_HTML, _esc, _NNBSP, _tokens_html, _tokens_tip, hp_rgb
-from lib.read_team import TIER_LABELS
 from ui.presenter import Presenter
 from ui.styles import (
     _ui_font_family,
@@ -287,7 +285,9 @@ def _set_switch_slot_text(button, name, hp_line):
     button.setText(shown + '\n' + hp_line)
 
 
-from lib.const import *
+from data.keys import item_to_key
+from data.teams import TIER_LABELS, read_team
+from engine.ids import ActionType
 
 
 def _set_tokens_label(label, tokens, empty_html='', snug=False):
@@ -1268,7 +1268,7 @@ class Client_UI(QWidget):
 
     def _tier_label(self, team):
         """What the toolbar says of a battle against the computer: the tier its teams were set up for, as the
-        set-up dialog's list has it (``TIER_LABELS`` of lib/read_team.py), before it the window's own word for the
+        set-up dialog's list has it (``TIER_LABELS`` of data/teams.py), before it the window's own word for the
         generation (``LABELS``).  Nothing where the team names no tier."""
         name = getattr(team, 'tier', None)
         return (self.labels.get('tier_prefix', '') + TIER_LABELS[name]) if name in TIER_LABELS else ''

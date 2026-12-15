@@ -23,12 +23,18 @@ if ROOT not in sys.path:
 
 import engine.pokemon as pkm_mod                               # noqa: E402
 import engine.utils as utils_mod                               # noqa: E402
-from lib.const import ActionType                             # noqa: E402
+
+from engine.ids import ActionType
+
 from engine.mon import add_status, add_vstate                            # noqa: E402
 from engine.turn import TURN, side_of                                      # noqa: E402
-from lib.functions import get_attr_fac                        # noqa: E402
+
+from engine.queries import get_attr_fac
+
 from tests.battle_steps import round_of                           # noqa: E402
-from lib.read_team import parse_team_sheet, read_team_by_id  # noqa: E402
+
+from data.teams import parse_team_sheet, read_team_by_id
+
 from ai.smart_ai import knowledge as kn                     # noqa: E402
 import ai.smart_ai.brain as brain_mod                        # noqa: E402
 from ai.smart_ai.brain import SmartAI, _is_setup            # noqa: E402

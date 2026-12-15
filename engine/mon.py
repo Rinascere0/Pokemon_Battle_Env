@@ -20,8 +20,15 @@ from data.pokedex import pokedex
 from engine import hooks, legality, queries
 from engine.events import emit
 from engine.rules import items, moves as moves_table, statuses, volatiles
-from lib.const import full_stat, full_status, logType, protect_moves
-from lib.functions import dex_key, gen_stats, get_attr_fac, imm_ground, imm_poison
+
+from engine.ids import full_stat, full_status, logType
+from engine.rules.moves import PROTECT_MOVES as protect_moves
+
+
+from data.keys import dex_key
+from data.stats import gen_stats
+from engine.queries import get_attr_fac, imm_ground, imm_poison
+
 
 
 def set_ability(log, pkm, env, players, move=None, sub=None, entering=False):

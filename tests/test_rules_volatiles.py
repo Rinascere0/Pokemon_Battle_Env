@@ -44,7 +44,7 @@ PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Water Pokemon: noth
 HERB = ('Magikarp', 'Mental Herb', 'Swift Swim')
 COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat', 'confusion',
            'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield', 'kingsshield', 'banefulbunker',
-           'endure')               # lib.const.vstatus_turn on 46912f3: seventeen keys, all of them real
+           'endure')               # engine.ids.vstatus_turn on 46912f3: seventeen keys, all of them real
 KEPT_OFF_BY_A_SUBSTITUTE = ('confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare', 'lockon', 'healblock',
                             'embargo', 'telekinesis', 'cantescape')      # ``drowsy`` is no key either
 THE_PROTECT_FAMILY = ('protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure')
@@ -955,7 +955,7 @@ class NightmareToday(unittest.TestCase):
 
 class NamesThatAreNoKeyToday(unittest.TestCase):
     """``drowsy`` (in the list of what a substitute keeps off) and ``spikeshield`` (in the protect list of ``add_vstate``:
-    pending issue 125; the move table and ``lib.const.vstatus_turn`` spell it ``spikyshield``) are no key of
+    pending issue 125; the move table and ``engine.ids.vstatus_turn`` spell it ``spikyshield``) are no key of
     ``Pokemon.vstatus``: the engine would crash on either before it reads its list, and no move names either.  Said
     here so that the day the lists are made right is a declared difference."""
 

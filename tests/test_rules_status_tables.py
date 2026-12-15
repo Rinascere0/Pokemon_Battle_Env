@@ -11,7 +11,7 @@ stores for it, which lists the engine held as literals, and who reads it.  The e
 statuses by these tables -- tests/test_rules_volatiles.py holds what ``add_vstate``, ``end_turn``, ``finish_turn``,
 ``reset`` and ``add_status`` do --, so the tables are held here against the data and against the code: the keys are
 the dict's, as it was written on ``46912f3`` (``THE_59``), the names are the move table's, what is counted down is
-``lib.const.vstatus_turn``, every read the inventory (``tools/rule_names.py``) finds in the rule code is named by the
+``engine.ids.vstatus_turn``, every read the inventory (``tools/rule_names.py``) finds in the rule code is named by the
 row of what it read, every reader a row names is there and holds the key, and the keys no rule reads are the ones
 the table says.
 """
@@ -31,7 +31,9 @@ import engine.hooks as hooks                                               # noq
 import tools.rule_names as rule_names                                      # noqa: E402
 from data.moves import Moves                                               # noqa: E402
 from engine.rules import statuses, volatiles                               # noqa: E402
-from lib.const import full_status, vstatus_turn                            # noqa: E402
+
+from engine.ids import full_status, vstatus_turn
+
 from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
 from tests.fixtures import THE_59                                          # noqa: E402
 from tests.fixtures import quiet                                           # noqa: E402
@@ -67,7 +69,7 @@ def _sites():
 
 
 class TheStatuses(unittest.TestCase):
-    """``engine/rules/statuses.py``: six rows, told as ``lib.const.full_status`` tells them."""
+    """``engine/rules/statuses.py``: six rows, told as ``engine.ids.full_status`` tells them."""
 
     def test_the_six_in_the_order_of_full_status_and_told_as_it_says(self):
         self.assertEqual(list(statuses.STATUSES), list(full_status))
@@ -143,7 +145,7 @@ class TheVolatiles(unittest.TestCase):
                          ['cantescape', 'flinch', 'lockedmove', 'lockon', 'rage', 'uproar', 'roost', 'mustrecharge'])
 
     def test_what_is_counted_down_and_how_long_each_lasts_today(self):
-        self.assertEqual(volatiles.COUNTED, tuple(vstatus_turn))         # the list of lib.const.py
+        self.assertEqual(volatiles.COUNTED, tuple(vstatus_turn))         # the list of engine/ids.py
         self.assertEqual(len(volatiles.COUNTED), 28)
         classes = collections.Counter(row.lasts for row in volatiles.VOLATILES.values())
         self.assertEqual((classes[volatiles.BY_ROUND], classes[volatiles.ITS_OWN], classes[volatiles.UNTIL_IT_LEAVES]),

@@ -1,5 +1,7 @@
-from lib.const import *
-from lib.read_team import read_team, read_team_by_id, parse_team_sheet, preset_tier
+from data.teams import parse_team_sheet, preset_tier, read_team, read_team_by_id
+from engine.ids import ActionType
+from net.ids import Signal
+from ui.display import names
 
 from main.player import Player
 

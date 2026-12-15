@@ -27,7 +27,9 @@ from PyQt5.QtCore import QSettings, Qt, QTimer
 from PyQt5.QtGui import QTextCursor
 
 from data.moves import Moves
-from lib.const import Color
+
+from ui.display import Color
+
 
 from main import beats
 from ui import fx_plan as plan

@@ -71,7 +71,9 @@ def make_jobs(specs, games, ids, seed, samples=None):
     Both teams of a pair are presets of one tier: ``ids`` of one tier are paired
     as they are, of several tiers one of them is drawn for every pair.
     """
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     rng = random.Random(seed)
     jobs = []
     for i, a in enumerate(specs):

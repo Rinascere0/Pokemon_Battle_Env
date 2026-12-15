@@ -32,7 +32,9 @@ import copy
 import random
 import time
 
-from lib.const import ActionType, SwitchType
+
+from engine.ids import ActionType, SwitchType
+
 from ai.neural.encode import Memory
 from ai.neural.env import SWITCH, action_id, engine_action
 from ai.neural.player import NetPlayer

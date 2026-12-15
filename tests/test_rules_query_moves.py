@@ -21,8 +21,12 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                            # noqa: E402
 from engine import queries                                              # noqa: E402
-from lib.functions import calc_type_buff                                # noqa: E402
-from lib.read_team import parse_team_sheet                              # noqa: E402
+
+from engine.queries import calc_type_buff
+
+
+from data.teams import parse_team_sheet
+
 from engine.env import Env                                                # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'query_moves.json.gz')

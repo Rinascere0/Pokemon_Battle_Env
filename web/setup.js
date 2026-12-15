@@ -69,7 +69,7 @@
     return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
   }
 
-  // The colour of a type from the engine's own table (lib/const.py Color, "r, g, b").
+  // The colour of a type from the engine's own table (engine/ids.py Color, "r, g, b").
   function typeColor(rgb) {
     return '#' + rgb.split(',').map(function (part) {
       return ('0' + parseInt(part, 10).toString(16).toUpperCase()).slice(-2);

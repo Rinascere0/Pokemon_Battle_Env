@@ -24,14 +24,14 @@
 | `main/client_ui.py` | 对战主界面：立绘、HP 条动画、日志、根据 `state` 刷新按钮与图标。 |
 | `main/game.py` | **对局编排中心**：模式分支、`mainloop` 线程、回合与换人流程、组装 `get_state()`。 |
 | `main/env.py` | 场地：双方 **side_condition**、**slot_condition**、天气/场地/伪天气、`step()` 回合末环境推进。 |
-| `main/pokemon.py` | 单精灵状态机：能力值、HP、异常、volatile、出招、伤害与效果（体量很大，与 `data/`、`lib/functions.py` 深度耦合）。 |
+| `main/pokemon.py` | 单精灵状态机：能力值、HP、异常、volatile、出招、伤害与效果（体量很大，与 `data/`、`engine/queries.py` 深度耦合）。 |
 | `main/utils.py` | 回合内逻辑：优先度、出手顺序、换人、技能效果主流程（`step_turn`、`check_switch` 等）。 |
 | `main/player.py` | AI 玩家（`AlphaPlayer` / `BetaPlayer` / `RandomPlayer`）基类 `Player`。 |
 | `main/ui_player.py` | `UI_Player` / `myPlayer`：与 GUI 协作，用 `set_action` + 轮询等待提交操作。 |
 | `main/log.py` | `BattleLog`：结构化日志 → 文本、推送给客户端/终端。 |
-| `lib/const.py` | `Signal`、`ActionType`、名称、Z 石、保护类技能名等常量。 |
-| `lib/read_team.py` | Showdown 风格队伍文本解析 → `Pokemon` 列表；`tid=0` 时随机 `1–27` 号预设队。 |
-| `lib/functions.py` / `lib/tool.py` / `lib/tool2.py` | 伤害、属性、各类对战辅助函数。 |
+| `engine/ids.py` | `Signal`、`ActionType`、名称、Z 石、保护类技能名等常量。 |
+| `data/teams.py` | Showdown 风格队伍文本解析 → `Pokemon` 列表；`tid=0` 时随机 `1–27` 号预设队。 |
+| `engine/queries.py` / `ai/legacy/tool.py` / `ai/legacy/tool2.py` | 伤害、属性、各类对战辅助函数。 |
 | `data/moves.py` / `data/pokedex.py` | 技能图鉴与宝可梦图鉴数据（体量较大）。 |
 | `team/` | 编号队伍文件（无扩展名数字文件等），供 `read_team` 读取。 |
 
@@ -119,7 +119,7 @@
 
 - **队伍**：Showdown 导出风格；`read_team(tid=0)` 会在 `1–27` 随机选预设队文件（`team/` 下数字命名文件）。
 - **图鉴与技能**：`data/pokedex.py`、`data/moves.py` 为大规模静态数据，与 Showdown 数据同源致谢见 README。
-- **常量**：`lib/const.py` 中 `names = ['Satoshi', 'BJK']` 为默认显示名；在线模式下 `myPlayer.set_game(..., name=client_key)` 会用 **用户名** 覆盖。
+- **常量**：`engine/ids.py` 中 `names = ['Satoshi', 'BJK']` 为默认显示名；在线模式下 `myPlayer.set_game(..., name=client_key)` 会用 **用户名** 覆盖。
 
 ---
 
@@ -203,7 +203,7 @@
 
 ## 8. 推荐阅读顺序（给维护者）
 
-1. `lib/const.py` → `main/game.py`（`mainloop` + `get_state`）  
+1. `engine/ids.py` → `main/game.py`（`mainloop` + `get_state`）  
 2. `main/ui_player.py`（`myPlayer`）↔ `main/client_ui.py`（`update` / `add_log`）  
 3. `main/utils.py` 中 `step_turn`、`check_switch`  
 4. `main/pokemon.py` 与 `data/moves.py` 中具体机制时再按需深入  

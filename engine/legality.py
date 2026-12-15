@@ -26,7 +26,10 @@ The volatile restrictions ask the query-side registry. The rest uses the small h
 from typing import NamedTuple, Optional, Tuple
 
 from engine.hooks import ABILITY_HOOKS, ITEM_HOOKS, VOLATILE_HOOKS, ask, ask_field
-from lib.functions import imm_ground
+
+from engine.ids import ActionType
+from engine.queries import imm_ground
+
 
 # why a move may not be chosen
 LOCKED = 'locked'            # the Pokemon is locked into another move (Outrage, Petal Dance ...)
@@ -169,3 +172,20 @@ def legal(player, env, players):
     z = tuple(bool(in_hand) for in_hand in pkm.z_mask)
     return LegalActions(moves=moves, mega=bool(player.mega[player.pivot]), z=z,
                         struggle=not any(choice.may for choice in moves), switch=switch, bench=bench)
+
+
+# --- the old AIs' fallback chooser (was engine/queries.py, stage 6b) ---
+
+
+def allowed_move(moves, mask):
+    """The first move ``mask`` still allows, as a plain move action; move 0 when it allows none.
+
+    What the old AIs play when none of their candidates is worth choosing, e.g. a Garchomp locked
+    into Outrage with a Fairy in front of it.  The move has to be one the mask allows, or the engine
+    ends the game on an invalid action.  When nothing is allowed the engine turns move 0 into
+    Struggle (``Player.check_valid_action``).
+    """
+    for move in moves:
+        if mask[move['move_id']]:
+            return {'type': ActionType.Common, 'item': move['move_id']}
+    return {'type': ActionType.Common, 'item': 0}

@@ -23,7 +23,9 @@ import importlib.util
 import os
 
 from engine import actions
-from lib.const import ActionType, SwitchType
+
+from engine.ids import ActionType, SwitchType
+
 from main.player import AlphaPlayer, BetaPlayer, RandomPlayer
 class NamesTheFaintedOne(AlphaPlayer):
     """An Alpha seat that, the first time it is asked for a replacement (a Pokemon of its side fainted), names

@@ -56,8 +56,13 @@ import main.game as main_game                                                   
 import engine.utils as utils_mod                                                     # noqa: E402
 import session.match as match                                                       # noqa: E402
 import session.session as session_mod                                              # noqa: E402
-from lib.const import ActionType, Signal, SwitchType                                # noqa: E402
-from lib.read_team import parse_team_sheet                                          # noqa: E402
+
+from engine.ids import ActionType, SwitchType
+from net.ids import Signal
+
+
+from data.teams import parse_team_sheet
+
 from main.game import END, OFFLINE, START                                           # noqa: E402
 from main.player import Player, RandomPlayer                                        # noqa: E402
 from session import ABORTED, CANCELLED, CRASH, DECIDED, SURRENDER, Computer, Outcome, Person, Session   # noqa: E402

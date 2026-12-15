@@ -1,4 +1,4 @@
-"""What the old AIs (``lib/tool.py``, ``lib/tool2.py``) hand to the engine's queries.
+"""What the old AIs (``ai/legacy/tool.py``, ``ai/legacy/tool2.py``) hand to the engine's queries.
 
 The queries (``engine/queries.py``) are asked of Pokemon objects and of the field; Alpha and Beta know a battle
 through the observation (``engine/observe.py``), which is made of dictionaries.  This module builds what sits
@@ -31,10 +31,13 @@ import threading
 
 from engine import queries
 from engine.observe import UNREVEALED
-from lib.functions import calc_acc_lv, calc_stat_lv, dex_key
+
+from data.keys import dex_key
+from engine.queries import calc_acc_lv, calc_stat_lv
+
 from data.pokedex import pokedex
 
-# the keys of ``Pokemon.stats``, in their order (``lib.functions.gen_stats``)
+# the keys of ``Pokemon.stats``, in their order (``data.stats.gen_stats``)
 STATS = ('hp', 'atk', 'def', 'spa', 'spd', 'spe')
 
 _dex = {}          # name -> (what it weighs in the pokedex, whether its entry has evolutions): the tables do not change
@@ -73,8 +76,8 @@ class Field:
 
 
 class Seen:
-    """A Pokemon as an AI believes it is: every attribute ``engine.queries`` (and the two helpers it asks of
-    ``lib.functions``, ``calc_type_buff`` and ``imm_ground``) reads of a ``Pokemon``.  Built by ``own`` and
+    """A Pokemon as an AI believes it is: every attribute ``engine.queries`` (and the helpers it asks,
+    ``calc_type_buff`` and ``imm_ground``) reads of a ``Pokemon``.  Built by ``own`` and
     ``believed``; not to be written to once built.  ``stats`` is None on an own view and on a foe whose raw stats
     were not given."""
     __slots__ = ('name', 'attr', 'lv', 'gender', 'ability', 'current_ability', 'item', 'base_item', 'HP', 'maxHP',

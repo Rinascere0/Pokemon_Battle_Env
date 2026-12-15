@@ -75,7 +75,9 @@ import main.game as _game_mod
 from engine.battle import Battle
 from engine.project import Told
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                # noqa: F401  (REPLACE: ai.neural hands it on)
-from lib.const import ActionType, SwitchType, logType
+
+from engine.ids import ActionType, SwitchType, logType
+
 from main.game import Game
 from main.player import Player
 
@@ -227,10 +229,14 @@ def _as_team(team, rng=None):
     when it is built, and for this battle that is a draw of the battle.
     """
     if isinstance(team, int):
-        from lib.read_team import read_team_by_id
+
+        from data.teams import read_team_by_id
+
         return read_team_by_id(team, rng=rng)
     if isinstance(team, str):
-        from lib.read_team import parse_team_sheet
+
+        from data.teams import parse_team_sheet
+
         return parse_team_sheet(team, rng=rng)
     return list(team)
 

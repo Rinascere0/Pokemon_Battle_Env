@@ -16,8 +16,13 @@ just fainted, or that another came out), and the flags of the battle (started, o
 result), kept as the window kept them: a live message sets them, a replayed one does not touch them.
 """
 from data.moves import Moves
-from lib.const import Color, Signal
-from lib.functions import item_to_key, move_to_key, pkm_to_key
+
+from net.ids import Signal
+from ui.display import Color
+
+
+from data.keys import item_to_key, move_to_key, pkm_to_key
+
 from ui.format import (
     _STATUS_BADGES,
     _field_tokens,

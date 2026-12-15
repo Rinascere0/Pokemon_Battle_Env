@@ -14,13 +14,15 @@ Three things are here besides the codecs:
   same for the desktop window, the page's gateway and the tool that records the wire;
 * ``frame_of``: the frame the server makes of a message of the game.
 
-Nothing here imports Qt, the server, the window or the engine's objects: ``lib.const.Signal`` and plain data.
+Nothing here imports Qt, the server, the window or the engine's objects: ``net.ids.Signal`` and plain data.
 """
 
 import collections
 import json
 
-from lib.const import Signal
+
+from net.ids import Signal
+
 
 VERSION = 2
 MAX_CLIENT_FRAME = 64 * 1024               # bytes of one frame a client sends, the end of the line not counted

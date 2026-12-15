@@ -31,10 +31,14 @@ from engine import queries                                                      
 from engine.events import emit                                                     # noqa: E402
 from engine.mon import add_status, boost, damage, heal, use_item                    # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                               # noqa: E402
-from lib.const import (ActionType, Weather, attr_berry, ct_move, logType,          # noqa: E402
-                       mega_stones, memories, plates)
-from lib.functions import (calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move,  # noqa: E402
-                           get_attr_fac, get_ct, imm_ground)
+
+from engine.ids import ActionType, Weather, logType
+from engine.rules.items import ATTR_BERRIES as attr_berry, MEGA_STONES as mega_stones, MEMORIES as memories, TYPE_PLATES as plates
+from engine.rules.moves import CRIT_MOVES as ct_move
+
+
+from engine.queries import calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move, get_attr_fac, get_ct, imm_ground
+
 from engine.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
 from tests.fixtures import quiet                                                   # noqa: E402
 import tests.test_engine_turn as flow_tests                                        # noqa: E402
@@ -814,15 +818,18 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_tables_and_the_helpers_only(self):
-        """``math``, ``lib.const``, ``lib.functions`` and ``engine.hooks`` (the registries of the rule layer, which
-        answer what a state of the field does since batch 5b of stage 5), at the top of the module and nowhere
-        else: nothing of ``main``, nothing of the other engines (not ``engine.events``, which is the door to the
-        log), nothing that draws."""
+        """``engine.ids``, the data tables (``data.moves``, ``data.stats``, ``data.derived``, ``data.rules.gen7``),
+        the declaration tables of the rule layer (``engine.rules.moves``, ``engine.rules.items``) and
+        ``engine.hooks`` (the registries of the rule layer, which answer what a state of the field does since
+        batch 5b of stage 5), plus the stdlib ``copy``, at the top of the module and nowhere else: nothing of
+        ``main``, nothing of the other engines (not ``engine.events``, which is the door to the log), nothing
+        that draws."""
         tree = self._tree('engine/queries.py')
         modules = {'%s.%s' % (node.module, alias.name) if node.module == 'engine' else node.module
                    for node in tree.body if isinstance(node, ast.ImportFrom) for alias in node.names}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'lib.const', 'lib.functions', 'engine.hooks'})
+        self.assertEqual(modules, {'copy', 'data.derived', 'data.moves', 'data.rules.gen7', 'data.stats',
+                                   'engine.hooks', 'engine.ids', 'engine.rules.items', 'engine.rules.moves'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)

@@ -1,9 +1,12 @@
 import random
 from abc import ABC, abstractmethod
 
-from lib.const import *
-from lib.read_team import preset_tier, read_team
-from lib import tool, tool2
+from data.teams import preset_tier, read_team
+from engine.ids import ActionType, SwitchType
+from engine.rules.items import MEGA_STONES as mega_stones, z_move_compatible
+from net.ids import Signal
+from ui.display import names
+from ai.legacy import tool, tool2
 from engine import actions
 from engine.events import emit
 from engine.mon import cure_status, switch

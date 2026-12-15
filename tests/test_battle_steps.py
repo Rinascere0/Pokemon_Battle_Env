@@ -24,8 +24,13 @@ if ROOT not in sys.path:
 
 import ai.arena as arena                                                     # noqa: E402
 from ai.neural import TIMEOUT, TURN, BattleEnv, EnvPlayer                   # noqa: E402
-from lib.const import ActionType, names as GAME_NAMES                        # noqa: E402
-from lib.read_team import parse_team_sheet                                   # noqa: E402
+
+from engine.ids import ActionType
+from ui.display import names as GAME_NAMES
+
+
+from data.teams import parse_team_sheet
+
 from main.player import RandomPlayer                                         # noqa: E402
 import tests.test_engine_turn as flow_tests                                  # noqa: E402
 from tests.battle_steps import LIMIT, asking, requests, round_of             # noqa: E402

@@ -755,7 +755,9 @@ def play_arena(job, mode='engine'):
     import types
     from ai.arena import SyncGame, load_player, log_stats
     from ai.neural.env import SwitchType, action_id
-    from lib.read_team import parse_team_sheet
+
+    from data.teams import parse_team_sheet
+
     specs, seed, samples = job['seats'], job['seed'], job.get('samples')
     presets, teams = job['presets'], job['teams']
     random.seed(seed)
@@ -889,7 +891,10 @@ def _scripted_class():
     """``_ScriptedPlayer``, made once the engine is imported."""
     global _SCRIPTED
     if _SCRIPTED is None:
-        from lib.const import Signal, SwitchType
+
+        from engine.ids import SwitchType
+        from net.ids import Signal
+
         from main.player import Player
 
         class _ScriptedPlayer(Player):
@@ -921,7 +926,9 @@ def _scripted_class():
                 return None, 'ou'                  # the tier is named: the game does not draw it
 
             def set_team(self):
-                from lib.read_team import parse_team_sheet
+
+                from data.teams import parse_team_sheet
+
                 if self.pid == 0:
                     random.seed(self.seed)         # where BattleEnv seeds the generator the engine draws from
                 self.load_team(parse_team_sheet(self.text))
@@ -1289,7 +1296,9 @@ def verify_game(driver, recorded, job, mode='engine'):
 
 # ---------------------------------------------------------------- the jobs
 def _preset_text(tid):
-    from lib.read_team import preset_team_path
+
+    from data.teams import preset_team_path
+
     with open(preset_team_path(tid), encoding='utf-8', errors='replace') as handle:
         return handle.read()
 
@@ -1302,7 +1311,9 @@ def _tier(tid):
     """
     if tid is None:
         return None
-    from lib.read_team import preset_tier
+
+    from data.teams import preset_tier
+
     return preset_tier(tid)
 
 
@@ -1409,7 +1420,7 @@ def _file_digest(path):
         return hashlib.sha1(handle.read()).hexdigest()
 
 
-DATA_FILES = ('data/moves.py', 'data/pokedex.py', 'data/moveset.py', 'lib/const.py', 'ai/neural/ids.py')
+DATA_FILES = ('data/moves.py', 'data/pokedex.py', 'data/moveset.py', 'engine/ids.py', 'ai/neural/ids.py')
 
 
 def manifest(driver, mode, jobs, config=None):

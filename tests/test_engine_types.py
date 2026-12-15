@@ -15,7 +15,9 @@ import io
 import unittest
 
 from data.pokedex import pokedex
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from ai.smart_ai.sim import NullLog
 from engine.mon import change_type
 from tests.battle_steps import round_of

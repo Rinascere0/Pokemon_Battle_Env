@@ -31,7 +31,9 @@ from data.moves import Moves                                                  # 
 from engine import legality                                                   # noqa: E402
 from engine.mon import finish_turn                                            # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                           # noqa: E402
-from lib.const import ActionType                                              # noqa: E402
+
+from engine.ids import ActionType
+
 from tests.fixtures import quiet                                              # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
@@ -526,12 +528,13 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_helpers_only(self):
-        """The registry, ``typing`` and ``lib.functions``, at the top of the module and nowhere else: nothing of ``main``,
-        nothing of the other engines (not ``engine.events``, which is the door to the log), nothing that draws."""
+        """The registry, ``typing``, ``engine.ids`` and the queries, at the top of the module and nowhere else:
+        nothing of ``main``, nothing of the other engines (not ``engine.events``, which is the door to the log),
+        nothing that draws."""
         tree = self._tree('engine/legality.py')
         modules = {node.module for node in tree.body if isinstance(node, ast.ImportFrom)}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'typing', 'lib.functions', 'engine.hooks'})
+        self.assertEqual(modules, {'typing', 'engine.hooks', 'engine.ids', 'engine.queries'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)

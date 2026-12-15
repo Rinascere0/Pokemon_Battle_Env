@@ -6,7 +6,7 @@ The code of a tree is read with Python's own parser; only the data tables are im
 run.  A SITE is one place where a name of the game (an ability, an item, a move, a field state, a status, a volatile
 status, a species, a type) is compared with something, looked for in a literal of names, or read as the key of a
 lookup (``vstatus['taunt']``, ``pkm.vstatus.get('leechseed')``); a TABLE is a literal of such names assigned to a
-name (the tables of lib/const.py, the lists inside functions), and every place the name is read is a use of it.
+name (the tables of engine/ids.py, the lists inside functions), and every place the name is read is a use of it.
 
 Each site says what it compares (``expr``) and what that is (``roots``: the attribute chains it comes from, aliases
 followed inside the function: ``ability = pkm.ability`` makes ``ability == 'Intimidate'`` a comparison of an
@@ -22,7 +22,7 @@ of a lookup (its result says whether the key was there), or of what a key is wri
     python tools/rule_names.py <tree> [--json <file>] [--name <Name>] [--class ability,item,...] [--scope rule|all]
 
 Without --json the summary is printed: sites by class and file for the rule code (``engine/`` -- ``engine/pokemon.py``, ``engine/env.py`` and
-``engine/utils.py`` are in the package since stage 6a -- and lib/const.py, lib/functions.py), and with --scope all for the AI's code too.
+``engine/utils.py`` are in the package since stage 6a -- and engine/ids.py, engine/queries.py), and with --scope all for the AI's code too.
 """
 import argparse
 import ast
@@ -32,9 +32,9 @@ import os
 import re
 import sys
 
-RULE = ('engine/', 'main/player.py', 'lib/const.py', 'lib/functions.py',
-        'lib/read_team.py')
-AI = ('ai/', 'lib/tool.py', 'lib/tool2.py', 'lib/views.py')
+RULE = ('engine/', 'main/player.py', 'engine/ids.py', 'engine/queries.py',
+        'data/teams.py')
+AI = ('ai/', 'ai/legacy/tool.py', 'ai/legacy/tool2.py', 'engine/views.py')
 LOOKUPS = ('get', 'pop', 'setdefault')
 ENDS = collections.OrderedDict([                 # the end of an attribute chain -> the class of what it holds
     ('current_ability', 'ability'), ('base_ability', 'ability'), ('ability', 'ability'),
@@ -219,7 +219,7 @@ def tables_in(module, tables):
 
 def shared_tables(tree, files, tables):
     """``{name: [names]}`` of the tables defined at the top level of a file, when every file that assigns the name
-    at the top level gives it the same literal of names: the tables of lib/const.py are imported under their own
+    at the top level gives it the same literal of names: the tables of engine/ids.py are imported under their own
     name, and a use of one in another file is a use of the table.  A name that is given anything else anywhere (another
     table, or a plain value) is left out."""
     found = {}
@@ -450,7 +450,7 @@ def tables_of_names(tree):
 def files_of(tree):
     """Every Python file below the folders of the program, the data tables and tools left out."""
     files = []
-    for folder in ('engine', 'main', 'lib', 'ai', 'session', 'ui', 'net'):
+    for folder in ('engine', 'main', 'ai', 'session', 'ui', 'net', 'data'):
         base = os.path.join(tree, folder)
         for d, _, names in os.walk(base):
             for name in sorted(names):

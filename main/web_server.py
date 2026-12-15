@@ -79,11 +79,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlsplit
 
 from data.pokedex import pokedex
-from lib.const import Color, names
-from lib.functions import pkm_to_key
-from lib.read_team import (
-    TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path,
-)
+
+from ui.display import Color, names
+
+
+from data.keys import pkm_to_key
+
+
+from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
 from main import beats
 from main.game import AI_LEVELS, Game
 from session.match import play as play_local
@@ -151,7 +155,7 @@ _SPRITE_NAME = re.compile(r"[A-Za-z0-9.'’%\-]+\.gif\Z")
 _ICON_NAME = re.compile(r'[a-z0-9]+\.png\Z')
 # the marks of Mega and Z-Move on the page's two buttons (resource/assets/powers/): the two files, nothing else
 # under powers/ -- and the pictures of the stones the Pokémon on the field holds, under powers/mega/ and
-# powers/z/, named as the clients name an item (lib/functions.py item_to_key: web/battle.js _power_stone)
+# powers/z/, named as the clients name an item (engine/queries.py item_to_key: web/battle.js _power_stone)
 _POWER_MARKS = ('mega.png', 'z.png')
 _POWER_STONE_KINDS = ('mega', 'z')
 _POWER_STONE_NAME = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)*\.png\Z')
@@ -1431,7 +1435,7 @@ class WebServer(object):
 
     def config(self):
         """What the page takes from this repository: the lists and tables of its dialogs
-        and of its wording (``lib/const.py``), so they are written down once."""
+        and of its wording (``engine/ids.py``), so they are written down once."""
         return {
             'game': None if self.game_host is None else {'port': self.game_port},
             'presets': list_preset_team_ids(),

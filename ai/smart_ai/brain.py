@@ -29,8 +29,14 @@ import time
 import traceback
 import types
 
-from lib.const import ActionType, protect_moves
-from lib.functions import gen_z_move, get_attr_fac, imm_ground, pkm_to_key
+
+from engine.ids import ActionType
+from engine.rules.moves import PROTECT_MOVES as protect_moves
+
+
+from data.keys import pkm_to_key
+from engine.queries import gen_z_move, get_attr_fac, imm_ground
+
 from engine.turn import field_like, side_of
 from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn

@@ -13,7 +13,9 @@ battles with it.  ``tools/equivalence.py`` records what the clients are sent thr
 """
 import random
 
-from lib.read_team import TIERS
+
+from data.teams import TIERS
+
 from session.agents import Computer
 from session.human import Person
 from session.session import Session

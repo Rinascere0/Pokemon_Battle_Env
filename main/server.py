@@ -10,7 +10,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from main.game import Game
 from main.team_selection import apply_team_wire_to_my_player
 from main.ui_player import myPlayer
-from lib.const import Signal
+
+from net.ids import Signal
+
 from net import protocol
 from session.human import Person
 from session.session import Session

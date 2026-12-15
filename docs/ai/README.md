@@ -82,7 +82,7 @@ python ai/league.py --save ai/games/league.jsonl                                
 
 1. 继承 `main/player.py` 里的 `Player`，实现对战循环用到的接口（`gen_action`、`gen_switch`）。想把决策逻辑和玩家类分开，可以参考 `SmartPlayer`：它把决策交给 `self.ai`。
 2. 在 `main/game.py` 里注册：加进 `build_ai()`，并在 `AI_LEVEL` 的注释里写上。只在实验里用的话，也可以直接把它放进 `Game` 的 `players`。任何 `Player` 子类都能在基准里用 `--a your_module:YourClass` 来跑。
-3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。预置队伍按编号属于一个分级（`lib/read_team.py` 的 `PRESET_TIERS`）；自己加的文件，编号不在任何一段里就不属于任何分级，按编号能用，工具的随机配对不用它（会打印一行提示）。
+3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。预置队伍按编号属于一个分级（`data/teams.py` 的 `PRESET_TIERS`）；自己加的文件，编号不在任何一段里就不属于任何分级，按编号能用，工具的随机配对不用它（会打印一行提示）。
 
 想改现有 AI 的行为，不必新写一个类。常量都在各自文件的顶部：`ai/smart_ai/brain.py`、`ai/genius_ai/belief.py`、`ai/genius_ai/brain.py`；和性格有关的在 `ai/genius_ai/temperament.py`，也可以用关键字参数只替换其中一项。
 

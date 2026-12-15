@@ -4,7 +4,7 @@ Run from the repository root::
 
     python -m unittest tests.test_rules_field_query -v
 
-The query side of the engine -- ``engine/queries.py`` and ``lib/functions.py`` -- reads the weather, the terrain,
+The query side of the engine -- ``engine/queries.py`` and ``engine/queries.py`` -- reads the weather, the terrain,
 the pseudo-weathers and the walls of a side at six places: ``item_in_force`` (Magic Room), ``stat_values`` (the
 weather with seven abilities, as the engine spells them; Wonder Room), ``damage`` (the four terrains, the sun and
 the rain, Mud Sport and Water Sport, Light Screen, Reflect and Aurora Veil), ``accuracy`` (Thunder, Hurricane,
@@ -23,7 +23,7 @@ its last comparison yields -- ``True``, ``1``, or the rounds Gravity has left --
 is truthy, so its scenarios record ``bool(...)``.
 
 Twenty-four scenarios (their names end with "asked of a view of the field") ask the same questions of the old AI's
-view of the field -- ``lib/views.py`` ``Field``, what Alpha and Beta hand to the queries, built as the observation
+view of the field -- ``engine/views.py`` ``Field``, what Alpha and Beta hand to the queries, built as the observation
 gives it: the registries have to read a view as they read an ``Env``.
 """
 import contextlib
@@ -38,9 +38,13 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                               # noqa: E402
 from engine import queries                                                # noqa: E402
-from lib.const import ActionType                                          # noqa: E402
-from lib.functions import imm_ground                                      # noqa: E402
-from lib import views                                                      # noqa: E402
+
+from engine.ids import ActionType
+
+
+from engine.queries import imm_ground
+
+from engine import views# noqa: E402
 from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
 from tests.fixtures import quiet                                           # noqa: E402
 
@@ -266,7 +270,7 @@ def _scenarios():
                 return bool(imm_ground(pkm, env))
             add('imm_ground: %s, Gravity %s' % (said, 'on' if on else 'off'), answer)
 
-    # the same questions asked of the old AI's view of the field (lib/views.py ``Field``: what Alpha and Beta hand to
+    # the same questions asked of the old AI's view of the field (engine/views.py ``Field``: what Alpha and Beta hand to
     # the queries, built as the observation gives it): the answers are those of the field itself.  The registries
     # read the view as they read an ``Env`` -- the first code of this pull request read the side conditions of the
     # view by a name it does not have, and the old AIs would have failed on every move they looked at.

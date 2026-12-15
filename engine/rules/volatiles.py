@@ -22,7 +22,7 @@ residual damage, one less each round while the Pokemon is on the field at the en
 when it ends, the binding tells ``-partiallytrapped`` and forgets the move.  The number counted down from is what the
 move's row says -- ``condition.duration``: Taunt 3, Encore 3, Disable 5, Embargo 5, Heal Block 5, and 1 for the
 one-round ones -- or what the row here says when the move's row says nothing (Confusion 1 to 4 drawn, the binding 4 to
-5 drawn, the rest 1).  ``lib.const.vstatus_turn`` is the same list, read by ``engine/project.py`` too; a test holds the
+5 drawn, the rest 1).  ``engine.ids.vstatus_turn`` is the same list, read by ``engine/project.py`` too; a test holds the
 two equal.
 
 **Of their own** (``lasts == 'own'``, 2 keys): an uproar lasts three rounds, the one it started in included, and
@@ -178,7 +178,7 @@ VOLATILES = _table(
     Volatile('imprison', ('Imprison',)),                                                  # announced only
     Volatile('ingrain', ('Ingrain',),
              read_by=(SETTLE + 'ingrain_at_end_of_turn', SETTLE + 'ingrain_blocks_phaze',
-                      STATUS_QUERY + 'ingrain_traps', 'lib/functions.py:imm_ground', END_TURN,
+                      STATUS_QUERY + 'ingrain_traps', 'engine/queries.py:imm_ground', END_TURN,
                       MON + 'can_force_switch')),
     Volatile('kingsshield', ("King's Shield",), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'shield_contact',)),
@@ -191,7 +191,7 @@ VOLATILES = _table(
              read_by=(QUERIES + 'always_hits', 'engine/rules/moves_status.py:lock_on', MON + 'switch')),
     Volatile('rage', (), turns=UNTIL_SWITCH, read_by=(MON + 'add_vstate', MON + 'damage')),   # handled before anything else
     Volatile('magnetrise', ('Magnet Rise',), BY_ROUND, 5, counted=True, end_told='-magnetrise',
-             read_by=('lib/functions.py:imm_ground',)),
+             read_by=('engine/queries.py:imm_ground',)),
     Volatile('maxguard', ('Max Guard',)),                                                 # announced only; its row says one round
     Volatile('minimize', ('Minimize',)),                                                  # announced only
     Volatile('miracleeye', ('Miracle Eye',)),                                             # announced only
@@ -207,7 +207,7 @@ VOLATILES = _table(
     Volatile('powertrick', ('Power Trick',)),                                             # announced only
     Volatile('ragepowder', ('Rage Powder',), BY_ROUND, 1, counted=True),                  # doubles-only redirection
     Volatile('smackdown', ('Smack Down', 'Thousand Arrows'), turns=UNTIL_SWITCH,
-             read_by=('lib/functions.py:imm_ground',)),
+             read_by=('engine/queries.py:imm_ground',)),
     Volatile('snatch', ('Snatch',), BY_ROUND, 1, counted=True,
              read_by=(SETTLE + 'snatch_steals_move', 'engine/utils.py:Utils._execute_move')),
     Volatile('spikyshield', ('Spiky Shield',), BY_ROUND, counted=True, protects=True,
@@ -221,7 +221,7 @@ VOLATILES = _table(
     Volatile('taunt', ('Taunt',), BY_ROUND, 3, counted=True, end_told='-taunt', taken_off_by_herb=True,
              read_by=(SETTLE + 'apply_taunt', 'engine/rules/ability_status.py:oblivious', STATUS_QUERY + 'taunt_limits_move', RESOLVE_MOVE)),
     Volatile('telekinesis', ('Telekinesis',), BY_ROUND, 3, counted=True, end_told='-telekinesis', kept_off_by_substitute=True,
-             read_by=('lib/functions.py:imm_ground',)),
+             read_by=('engine/queries.py:imm_ground',)),
     Volatile('torment', ('Torment',), turns=UNTIL_SWITCH, taken_off_by_herb=True,
              read_by=(STATUS_QUERY + 'torment_limits_move',)),
     Volatile('uproar', (), ITS_OWN, turns=None,
@@ -231,11 +231,11 @@ VOLATILES = _table(
     Volatile('yawn', ('Yawn',), BY_ROUND, 2, counted=True,
              read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN, MON + 'add_vstate')),
     Volatile('roost', (), BY_ROUND, counted=True,
-             read_by=('lib/functions.py:calc_type_buff', 'lib/functions.py:imm_ground')),
+             read_by=('engine/queries.py:calc_type_buff', 'engine/queries.py:imm_ground')),
     Volatile('mustrecharge', (), read_by=(STATUS_QUERY + 'must_recharge', SETTLE + 'recharge_stops_move', RESOLVE_MOVE)),
 )
 
-# the keys ``end_turn`` counts down at the end of a round, in its order: ``lib.const.vstatus_turn`` as it stands
+# the keys ``end_turn`` counts down at the end of a round, in its order: ``engine.ids.vstatus_turn`` as it stands
 # (a test holds the two equal)
 COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat',
            'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield', 'kingsshield', 'banefulbunker',

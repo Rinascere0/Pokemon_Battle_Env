@@ -29,7 +29,9 @@ def game_score(result, seat):
 def team_pairs(ids, count, seed):
     """``count`` team pairs with an engine seed each, for the paired evaluation: both teams of
     a pair are presets of one tier."""
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     rng = random.Random(seed)
     return [(rng.sample(pool_of_one_tier(rng, ids), 2), rng.randrange(1 << 30)) for _ in range(count)]
 

@@ -1,4 +1,4 @@
-"""Tests of ``lib/views.py``: what the old AIs (``lib/tool.py``, ``lib/tool2.py``) hand to the engine's queries.
+"""Tests of ``engine/views.py``: what the old AIs (``ai/legacy/tool.py``, ``ai/legacy/tool2.py``) hand to the engine's queries.
 
 Run from the repository root::
 
@@ -7,13 +7,13 @@ Run from the repository root::
 A ``Seen`` is a Pokemon as an AI believes it is, built from the observation (dictionaries); a ``Field`` is the
 field of the observation.  What is guarded here:
 
-- every attribute ``engine/queries.py`` (and the two helpers it asks of ``lib/functions.py``) reads of a Pokemon
+- every attribute ``engine/queries.py`` (and the two helpers it asks of ``engine/queries.py``) reads of a Pokemon
   is on a ``Seen`` -- the list is read off the source, so that a query that starts reading something new fails
   here until the views carry it; and what the queries -- with the registries that read the field for them since
   batch 5b of the refactor -- ask of the field is on a ``Field``;
 - an own view answers as the Pokemon does: on the twelve battles of ``tests/test_engine_turn.py``, at every stop,
   ``queries.damage`` and ``queries.turned_away`` answer the same for the views as for the real objects, except
-  where the observation does not say what the real object holds (the neutral defaults of ``lib/views.py``: nothing
+  where the observation does not say what the real object holds (the neutral defaults of ``engine/views.py``: nothing
   has hit it this turn, it is not about to switch ...) -- and every difference there is under such an attribute;
 - a believed view made with the truth (the raw stats, the ability and the item of the real Pokemon) has the stats
   the engine works out;
@@ -41,13 +41,16 @@ if ROOT not in sys.path:
 from data.moves import Moves                                           # noqa: E402
 from data.pokedex import pokedex                                       # noqa: E402
 from engine import queries                                             # noqa: E402
-from lib import views                                                  # noqa: E402
-from lib.functions import calc_stat_lv, pkm_to_key                     # noqa: E402
+from engine import views# noqa: E402
+
+from data.keys import pkm_to_key
+from engine.queries import calc_stat_lv
+
 import tests.test_engine_queries as query_tests                        # noqa: E402
 import tests.test_engine_turn as flow_tests                            # noqa: E402
 
 QUERIES = os.path.join(ROOT, 'engine', 'queries.py')
-FUNCTIONS = os.path.join(ROOT, 'lib', 'functions.py')
+FUNCTIONS = os.path.join(ROOT, 'engine', 'queries.py')
 HOOKS = os.path.join(ROOT, 'engine', 'hooks.py')                       # the registries read the field for the queries
 HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'field_query.py')     # the handlers of the field on the query side
 ABILITY_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'ability_query.py')  # the handlers of abilities on the query side

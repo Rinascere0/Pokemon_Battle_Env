@@ -83,7 +83,9 @@ def _points(kind, battles=BATTLES):
     from ai.neural import BattleEnv, EnvPlayer
     from ai.neural.env import IN_TURN
     from ai.neural.record import KIND_CODE
-    from lib.read_team import read_team_by_id
+
+    from data.teams import read_team_by_id
+
     from tests.battle_steps import requests
     from tests.test_rl_permutation import _Battle
 

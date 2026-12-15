@@ -1,4 +1,4 @@
-"""Tests of the old AIs: ``lib/tool.py`` (``AlphaPlayer``) and ``lib/tool2.py`` (``BetaPlayer``).
+"""Tests of the old AIs: ``ai/legacy/tool.py`` (``AlphaPlayer``) and ``ai/legacy/tool2.py`` (``BetaPlayer``).
 
 Run from the repository root::
 
@@ -26,10 +26,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib import tool                                               # noqa: E402
-from lib.const import ActionType, SwitchType                       # noqa: E402
-from lib.functions import allowed_move                             # noqa: E402
-from lib.read_team import parse_team_sheet                         # noqa: E402
+from ai.legacy import tool# noqa: E402
+
+from engine.ids import ActionType, SwitchType
+
+
+from engine.legality import allowed_move
+
+
+from data.teams import parse_team_sheet
+
 from main.player import AlphaPlayer, BetaPlayer, RandomPlayer      # noqa: E402
 from ai.arena import SyncGame                                      # noqa: E402
 from tests.fixtures import _Pinned, _block, _mon, _pivot, _turn                   # noqa: E402

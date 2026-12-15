@@ -11,7 +11,9 @@ The server itself is in ``tests/test_server.py`` and ``tests/test_server_session
 """
 import unittest
 
-from lib.const import Signal
+
+from net.ids import Signal
+
 from net import protocol
 from session import Outcome
 

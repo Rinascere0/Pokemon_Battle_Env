@@ -23,12 +23,16 @@ if ROOT not in sys.path:
 
 import engine.pokemon as pkm_mod                               # noqa: E402
 import engine.utils as utils_mod                               # noqa: E402
-from lib.const import ActionType                                  # noqa: E402
+
+from engine.ids import ActionType
+
 from engine.turn import TURN, side_of                                      # noqa: E402
 from ai.genius_ai import belief as bl                       # noqa: E402
 import ai.genius_ai.brain as genius_mod                       # noqa: E402
 from ai.genius_ai.brain import GeniusAI                     # noqa: E402
-from lib.read_team import parse_team_sheet, read_team_by_id   # noqa: E402
+
+from data.teams import parse_team_sheet, read_team_by_id
+
 from ai.smart_ai.brain import SmartAI                       # noqa: E402
 from ai.smart_ai.sim import Sandbox, by_pid                 # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer           # noqa: E402

@@ -57,7 +57,9 @@ keeps none of it, and a log that took the loss is told nothing more: neither is 
 """
 from typing import NamedTuple
 
-from lib.const import logType
+
+from engine.ids import logType
+
 
 ABILITY = logType.ability
 

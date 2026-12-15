@@ -333,7 +333,9 @@ def cmd_qt(args, scratch):
                      ('Candara', 'Liberation Sans')):
         QFont.insertSubstitution(win, sub)
 
-    from lib.const import ActionType
+
+    from engine.ids import ActionType
+
     from main import client_ui
     from main.client_ui import Client_UI
     from ui import styles as ui_styles

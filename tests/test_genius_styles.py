@@ -27,7 +27,9 @@ if ROOT not in sys.path:
 from ai.genius_ai import belief as bl                                   # noqa: E402
 from ai.genius_ai import temperament as tm                              # noqa: E402
 from ai.genius_ai.brain import GeniusAI                                 # noqa: E402
-from lib.read_team import parse_team_sheet                               # noqa: E402
+
+from data.teams import parse_team_sheet
+
 import main.game as game_mod                                             # noqa: E402
 from main.game import build_ai                                           # noqa: E402
 from main.player import GeniusPlayer, RandomPlayer, SmartPlayer           # noqa: E402

@@ -30,8 +30,10 @@ from ai import gallery
 import main.game as game_mod
 import main.player as player_mod
 from main import team_selection
-from lib import read_team
-from lib.read_team import (TIERS, TIER_LABELS, list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier)
+from data import teams as read_team
+
+from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
+
 from main.client import Client
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
 from main.team_browser import FAVOURITE_ROLE, TAGS, matches
@@ -1692,7 +1694,9 @@ class LocalBattleTests(unittest.TestCase):
         the session that plays the battle since stage 4c of the refactor: taken once.  A second click on the same ask
         is neither taken nor kept for the next ask -- the battle waits for a click there --, and the first click is
         what is played."""
-        from lib.const import ActionType
+
+        from engine.ids import ActionType
+
         from session.session import Session
         client = self.client()
         handed = []

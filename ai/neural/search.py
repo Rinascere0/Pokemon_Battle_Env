@@ -50,7 +50,9 @@ import traceback
 import numpy as np
 import torch
 
-from lib.const import ActionType, logType
+
+from engine.ids import ActionType, logType
+
 from ai import gallery
 from ai.neural.encode import Memory, mask_from_state
 from ai.neural.env import MEGA, SWITCH, Z_MOVE, engine_action

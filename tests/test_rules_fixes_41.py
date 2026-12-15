@@ -6,7 +6,9 @@ here fails.  docs/plans/STAGE5_RULES.md section 4.
 """
 import unittest
 
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from tests.fixtures import (
     _Pinned, _battle, _block, _lost, _mon, _move_action, _pivot, _team, _turn,
 )

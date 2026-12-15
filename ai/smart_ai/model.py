@@ -18,7 +18,10 @@ What the contract no longer tells is hypothesised, and said here:
 * a Wish of the foe's side is told by its rounds only: in a world it heals half of the estimated maximum HP of the
   Pokemon the foe has on the field (the engine gives it the wisher's half; the seat is not told who wished).
 """
-from lib.functions import gen_stats, pkm_to_key
+
+from data.keys import pkm_to_key
+from data.stats import gen_stats
+
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.sim import SimGame, SimPlayer, clone_player, spawn
 

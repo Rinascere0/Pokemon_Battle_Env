@@ -1,7 +1,7 @@
 """The handlers of the field states on the QUERY side (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md,
 section 5b).
 
-Where ``engine/queries.py`` and ``lib/functions.py`` compared the weather, the terrain, a pseudo-weather or a wall
+Where ``engine/queries.py`` and ``engine/queries.py`` compared the weather, the terrain, a pseudo-weather or a wall
 by name, they ask the registry of the field now (``engine.hooks``: ``ask_field``, ``ask_side``).  A handler is one
 function for one state of the field at one hook point.  It gets only what is at hand at its point -- the field and
 what the point gives --, answers what the code did at that place before (line for line: ``tests/test_rules_field_query.py``
@@ -218,7 +218,7 @@ def a_trick_room_in_the_order(env, **given):
     return True
 
 
-# ---- what keeps a Pokemon off the ground (lib/functions.py imm_ground)
+# ---- what keeps a Pokemon off the ground (engine/queries.py imm_ground)
 
 
 @field('grounded', 'gravity')

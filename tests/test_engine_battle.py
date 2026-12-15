@@ -42,8 +42,12 @@ from engine import legality                                                     
 from engine.battle import Battle, Refused, Result, Transition                    # noqa: E402
 from engine.events import emit                                                   # noqa: E402
 from engine.turn import IN_TURN, LEAD, TURN                                      # noqa: E402
-from lib.const import ActionType, logType                                        # noqa: E402
-from lib.functions import gen_z_move                                             # noqa: E402
+
+from engine.ids import ActionType, logType
+
+
+from engine.queries import gen_z_move
+
 from tests.battle_steps import requests                                          # noqa: E402
 from tests.fixtures import quiet                                                 # noqa: E402
 import ai.arena as arena                                                         # noqa: E402

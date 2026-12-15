@@ -25,7 +25,10 @@ from PyQt5.QtGui import QFontMetrics, QTextDocument
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 
 from engine.project import LEFT
-from lib.const import Signal, ActionType
+
+from engine.ids import ActionType
+from net.ids import Signal
+
 from main import client_ui
 from ui import format as ui_format
 from ui import styles as ui_styles

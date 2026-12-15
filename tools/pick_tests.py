@@ -49,7 +49,7 @@ T = 'tests.'                              # how a module is named on the command
 # every local and online battle goes through, the protocol both clients speak, the shared fixtures,
 # the tables and the teams every test reads, the group registry and the runner the workflow executes.
 EVERYTHING = ('engine/', 'session/', 'net/',
-              'main/log.py', 'main/player.py', 'main/game.py', 'lib/', 'data/', 'team/',
+              'main/log.py', 'main/player.py', 'main/game.py', 'ai/legacy/', 'data/', 'team/',
               'tests/fixtures.py', 'tools/test_groups.py', 'tools/run_tests.py',
               'requirements.txt', '.python-version', '.github/')
 # What reaches no test: documentation (level L0 of docs/agent_docs/ACCEPTANCE.md).

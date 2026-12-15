@@ -7,8 +7,12 @@ import unittest
 
 from data.moves import Moves
 from engine import legality, queries
-from lib.const import Weather
-from lib.functions import imm_ground, imm_poison
+
+from engine.ids import Weather
+
+
+from engine.queries import imm_ground, imm_poison
+
 from engine.utils import Utils
 from tests.fixtures import _Rng, _world
 

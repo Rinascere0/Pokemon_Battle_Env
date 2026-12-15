@@ -8,7 +8,7 @@
 
 ## 1. 总览：阶段 5 结构演进（5a → 5h）
 
-阶段 5 的全部纯结构批次（5a 护栏、5b 场地状态、5c 异常与回合内状态、5d 特性、热路径性能优化、5e 道具、5f 变化招式、5g 攻击招式、5h 收口）在不改变任何对局过程与结果的前提下，把原先散落在 `main/utils.py`、`engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/env.py`、`lib/functions.py`、`lib/const.py` 中的具名规则按家族迁入 `engine/rules/` 与 `engine/effects/`，统一经 `engine/hooks.py` 的 O(1) 注册表分发。
+阶段 5 的全部纯结构批次（5a 护栏、5b 场地状态、5c 异常与回合内状态、5d 特性、热路径性能优化、5e 道具、5f 变化招式、5g 攻击招式、5h 收口）在不改变任何对局过程与结果的前提下，把原先散落在 `main/utils.py`、`engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/env.py`、`engine/queries.py`、`engine/ids.py` 中的具名规则按家族迁入 `engine/rules/` 与 `engine/effects/`，统一经 `engine/hooks.py` 的 O(1) 注册表分发。
 
 | 里程碑 / 批次 | PR | 清单总数（规则 / AI / 界面） | 登记处理函数 | 覆盖报告点（监视） | 全套测试（跳过） | 31 份历史基线 | 相对 5a 引擎 CPU（中位数） |
 |---|---|---:|---:|---:|---:|---|---:|
@@ -70,8 +70,8 @@
   - `engine/rules/field.py`：五张场地状态表共 35 行（天气 4、地形 4、伪天气 8、场地条件 15、位置条件 4），`Env` 设/数/清全部读表。
   - `engine/rules/statuses.py`：6 种主要异常状态声明表。
   - `engine/rules/volatiles.py`：59 种回合内状态声明表（含生命周期、替身阻挡、Mental Herb 移除、守住类别、`BATON_PASS` 15 项可接棒状态元组与 `read_by`）。
-  - `engine/rules/items.py`：8 张道具分类表（`lib/const.py` 原名重导出）+ `AIR_BALLOON` + `is_unremovable`。
-  - `engine/rules/moves.py`：5 张招式分类表（`lib/const.py` 原名重导出）+ `Z_POWER_OVERRIDES` + `SELF_DESTRUCT_MOVES` + `CHARGE_SUN_MOVES` + `OFF_FIELD_MOVES`。
+  - `engine/rules/items.py`：8 张道具分类表（`engine/ids.py` 原名重导出）+ `AIR_BALLOON` + `is_unremovable`。
+  - `engine/rules/moves.py`：5 张招式分类表（`engine/ids.py` 原名重导出）+ `Z_POWER_OVERRIDES` + `SELF_DESTRUCT_MOVES` + `CHARGE_SUN_MOVES` + `OFF_FIELD_MOVES`。
 - **两个通用效果模块**（`engine/effects/`）：
   - `engine/effects/status.py`：`apply_z_status`、`apply_status_fields`、`apply_generic_heal`（变化招式通用字段与 Z 变化效果）。
   - `engine/effects/attack.py`：`apply_self_destruct`、`apply_charge_and_off_field`、`apply_hit_count`、`apply_contact`、`apply_secondaries`、`apply_drain`、`apply_recoil`（攻击招式通用管线；RNG 回调均由调用方传入，模块自身不抽随机数）。
@@ -166,12 +166,12 @@
 | `engine/mon.py` | 38 | **5** 处为空字面量注册表动态分发（`ABILITY_HOOKS[...].get(...)` / `VOLATILE_HOOKS['before_volatile'].get(...)`）；**2** 处形态变换专用函数入口（`stance_change` `Aegislash`、`bond_evolve` `Greninja`）；**1** 处查通用声明表（`protect_moves`）；**30** 处为核心异常与易变状态生命周期/伤害管线原语（含 R3 新增 `encore`/`yawn`/`attract`/`lockon` 清理与 `_sleep_blocked` 入口）。 |
 | `engine/queries.py` | 23 | **2** 处破格穿透总表 `MOLD_BREAKER_SEES_THROUGH` 及其查表（机制基础设施）；**1** 处 `item_in_force` 树果后缀判定（`'Berry' in pkm.item`）；**2** 处高要害招式表 `ct_move` 与混乱自伤 `ConfusionHit`；**5** 处核心异常（`par` 减速、`brn` 物理减半、异常属性免疫 `brn`/`par`/`psn`/`tox`）；**4** 处核心易变状态（`embargo`、`focusenergy`、`protect`、`lockon`）；**9** 处核心属性克制/免疫规则（`Grass`/`Fire`/`Electric`/`Poison`/`Steel`/`Ground`/`Flying`）。 |
 | `main/pokemon.py` | 15 | **4** 处物种形态初始化与不可移除判断（`Silvally`、`Arceus`）；**10** 处查 `engine/rules/items.py` 导出的通用道具表（`mega_stones`、`z_crystals`、`memories`、`plates`）；**1** 处 `set_lock` 读 `uproar`。 |
-| `lib/functions.py` | 13 | **1** 处 `gen_z_move` 查 `Z_POWER_OVERRIDES.get(...)`；**7** 处核心属性相性表与克制/免疫（`Z_MOVES`、`Attr_dict`、`Steel`/`Poison`/`Flying`）；**5** 处 `imm_ground`/`calc_type_buff` 核心接地易变状态（`roost`/`smackdown`/`magnetrise`/`telekinesis`）。 |
+| `engine/queries.py` | 13 | **1** 处 `gen_z_move` 查 `Z_POWER_OVERRIDES.get(...)`；**7** 处核心属性相性表与克制/免疫（`Z_MOVES`、`Attr_dict`、`Steel`/`Poison`/`Flying`）；**5** 处 `imm_ground`/`calc_type_buff` 核心接地易变状态（`roost`/`smackdown`/`magnetrise`/`telekinesis`）。 |
 | `main/utils.py` | 16 | **1** 处注册表动态分发（`prepare_move.get`）；**2** 处 `Pursuit` 换人截击主流程逻辑（`switch` 与 `_pivot_switch`）；**2** 处通用声明表查表（`protect_moves`、`SELF_DESTRUCT_MOVES`）；**8** 处行动前门控核心易变状态（`flinch`/`confusion`/`taunt`/`magiccoat` + R3 新增 `mustrecharge`/`encore`/`attract`/`destinybond` 门控与清理）；**1** 处 `_confusion_hit` 查 `Moves['ConfusionHit']`；**1** 处历史大小写永不命中分支 `user.ability == 'trace'`（待修清理）；**1** 处遗留测试入口 `Utils.step_turn_pkm` 读 `trickroom`。 |
 | `engine/project.py` | 11 | **9** 处公开历史账本（`Told.note`）事件名→道具名映射表与查表（`HELD`/`GONE`/`HURTS`）；**2** 处信息契约投影规则（`_tell_mon` 隐去 `slp` 剩余回合与 `Illusion` 特性）。 |
 | `main/player.py` | 4 | **4** 处 `load_team` 查通用道具声明表（`mega_stones`、`z_crystals`）。 |
 | `engine/turn.py` | 4 | **3** 处 `field_like` 为策略 AI 假设场地拷贝 `Wish`；**1** 处 `_play` Mega 进化查 `mega_stones`。 |
-| `lib/const.py` | 3 | **3** 张非具名规则分支的基础常量表定义（`WeatherNames`、`Z_MOVES`、`Attr_dict`）。 |
+| `engine/ids.py` | 3 | **3** 张非具名规则分支的基础常量表定义（`WeatherNames`、`Z_MOVES`、`Attr_dict`）。 |
 | **合计** | **127** | **127 处全部归因明确，0 处未解释遗留。** |
 
 说明：`main/utils.py` 现为 643 行，其中 `Utils.effect_move` 仅保留通用分发框架与少量核心状态门控；原 #187 三处错名、原 #125 `spikeshield` 错拼与原 #41 `'Boton Pass'` 均已修齐并登记进规则层。

@@ -64,8 +64,13 @@ from ai.neural.env import BattleEnv, EnvPlayer, since                        # n
 from engine.events import EventMon, EventSeat                                             # noqa: E402
 from engine.mon import add_vstate                                                        # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN, OF_A_PLAYER                                  # noqa: E402
-from lib.const import ActionType, Signal                                     # noqa: E402
-from lib.functions import gen_z_move                                         # noqa: E402
+
+from engine.ids import ActionType
+from net.ids import Signal
+
+
+from engine.queries import gen_z_move
+
 import main.game as main_game                                                # noqa: E402
 import session.session as session_mod                                         # noqa: E402
 from engine.env import Env                                                     # noqa: E402
@@ -915,7 +920,9 @@ class ACopyTouchesNothing(unittest.TestCase):
     @quiet
     def test_a_battle_that_draws_from_the_modules_random_gets_a_copy_with_one_of_its_own(self):
         import ai.arena as arena
-        from lib.read_team import parse_team_sheet
+
+        from data.teams import parse_team_sheet
+
         from main.player import RandomPlayer
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         for player, text in zip(game.g.players, (FODDER, TURNER)):
@@ -1114,7 +1121,9 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
         module's ``random``; stopped inside a turn by the Eject Button of a side that gives way to Pursuit.  The two
         copies are made at every one of forty stops."""
         import ai.arena as arena
-        from lib.read_team import parse_team_sheet
+
+        from data.teams import parse_team_sheet
+
         from main.player import RandomPlayer
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         for player, text in zip(game.g.players, (CHASER, EJECT)):
