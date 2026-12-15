@@ -6,7 +6,7 @@ Covers all four Gen 7 constant fixes wired through ``data/rules/gen7.py`` plus A
   - #48: Base critical hit rate 1/24 (stages 1/24, 1/8, 1/2, 1) & confusion self-hit rate 1/3
     (plus SmartAI ``act_prob`` calibrated to 2/3).
   - #49: Accuracy and evasion stage multipliers use thirds ((3 + lv) / 3 vs 3 / (3 - lv)) across
-    ``engine/queries.py`` and ``lib/views.py``.
+    ``engine/queries.py`` and ``engine/views.py``.
   - #50: Damage random roll uses discrete 16-step ``85..100 / 100`` (plus SmartAI
     ``FixedRandom(1.0)`` returning max roll 100/100 for ``Evaluator.damage``).
 """
@@ -26,8 +26,10 @@ from ai.smart_ai.sim import FixedRandom                                      # n
 from data.moves import Moves                                                 # noqa: E402
 from data.rules import gen7                                                  # noqa: E402
 from engine import queries                                                   # noqa: E402
-from lib import views                                                        # noqa: E402
-from lib.functions import calc_stat_lv, get_ct                               # noqa: E402
+from engine import views# noqa: E402
+
+from engine.queries import calc_stat_lv, get_ct
+
 from engine.utils import Utils                                                 # noqa: E402
 from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, _turn # noqa: E402
 
@@ -184,7 +186,7 @@ class AccuracyEvasionStageTests(unittest.TestCase):
         foe.calc_stat(g.env, me)
         self.assertAlmostEqual(queries.accuracy(me, foe, move, g.env, False), 0.8 / (4 / 3), places=12)
 
-        # lib/views.py _own view must agree with engine/queries.py
+        # engine/views.py _own view must agree with engine/queries.py
         obs = g.get_state(0)
         me.stat_lv['accuracy'] = 2
         me.stat_lv['evasion'] = -1

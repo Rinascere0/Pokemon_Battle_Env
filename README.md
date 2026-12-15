@@ -176,8 +176,8 @@ AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta'
 | `genius` (default) | `GeniusPlayer` (`ai/genius_ai/`) | The reading AI: the `smart` AI plus a model of the opponent. It predicts the foe's next move and weighs the naive play against the read. Its character (*balanced*, *gambler*, *steady*, *fox*, *chameleon*) is drawn at random for every computer player; the terminal says which one it got |
 | `genius-gambler` | `GeniusPlayer(style=...)` | The same with one given character (the bare name works too): reads at every chance / only where it pays a lot / expects to be read and stays unpredictable / has the foe's number after a few moves |
 | `smart` | `SmartPlayer` (`ai/smart_ai/`) | Replays every candidate turn on a copy of the battle with the real engine and picks the best expected outcome |
-| `alpha` | `AlphaPlayer` (`lib/tool.py`) | The previous default: a weighted random mix of simple heuristics |
-| `beta` | `BetaPlayer` (`lib/tool2.py`) | Older variant of `alpha` |
+| `alpha` | `AlphaPlayer` (`ai/legacy/tool.py`) | The previous default: a weighted random mix of simple heuristics |
+| `beta` | `BetaPlayer` (`ai/legacy/tool2.py`) | Older variant of `alpha` |
 | `random` | `RandomPlayer` | Uniformly random legal action |
 | `net`, `net-<name>` | `NetPlayer` (`ai/neural/player.py`) | A trained network playing as it learned from the `smart` AI. The archived networks come with the repository as a submodule (`ai/models`, [PBE_models](https://github.com/Rinascere0/PBE_models), 167 MB: `git submodule update --init ai/models`): `net` takes one of the default series `newx16` for every game, `net-newx16_s3` that one, and the setup dialog offers the level as **Net** only while the submodule is checked out. A network trained here plays the same way by path (`POKE_RL_MODEL`); see [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
 

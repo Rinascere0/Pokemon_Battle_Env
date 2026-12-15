@@ -12,10 +12,10 @@ from unittest.mock import patch
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
-from lib import read_team
-from lib.read_team import (TeamParseError, legality_errors, legality_problems, list_preset_team_ids,
-                           normalize_team_text, parse_team_sheet, parse_team_sets, preset_team_path,
-                           validate_team_legality)
+from data import teams as read_team
+
+from data.teams import TeamParseError, legality_errors, legality_problems, list_preset_team_ids, normalize_team_text, parse_team_sets, parse_team_sheet, preset_team_path, validate_team_legality
+
 
 # Preset 41 used to fail on the Gastrodon-East forme missing from the pokedex
 # and 49 used to carry the fake ability "Transposer" (former PENDING_ISSUES

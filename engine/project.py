@@ -47,7 +47,10 @@ from data.moves import Moves
 from data.pokedex import pokedex
 from engine import queries
 from engine.observe import UNREVEALED, observe
-from lib.const import logType, mega_stones, vstatus_turn
+
+from engine.ids import logType, vstatus_turn
+from engine.rules.items import MEGA_STONES as mega_stones
+
 
 # What a weather, a terrain or a screen lasts without the item that makes it last longer (eight with it).
 FIVE = 5

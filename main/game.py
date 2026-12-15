@@ -9,7 +9,7 @@ from main import beats
 from engine.utils import Utils
 from engine.project import project
 from engine.events import emit
-from lib.functions import *
+from net.ids import Signal
 from ai import gallery
 from ai.genius_ai.temperament import LEAGUE, STYLES
 

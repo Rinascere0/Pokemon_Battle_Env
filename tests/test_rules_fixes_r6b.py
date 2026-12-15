@@ -16,8 +16,12 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                                # noqa: E402
 from engine import legality, queries                                        # noqa: E402
-from lib.const import ActionType                                            # noqa: E402
-from lib.functions import imm_ground                                        # noqa: E402
+
+from engine.ids import ActionType
+
+
+from engine.queries import imm_ground
+
 from tests.battle_steps import round_of                                     # noqa: E402
 from tests.fixtures import (                                                # noqa: E402
     _Pinned, _battle, _block, _mon, _move_action, _pivot, _team,

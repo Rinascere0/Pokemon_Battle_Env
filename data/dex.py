@@ -8,8 +8,8 @@ name and a name can be found back from its id.
 
 What the engine does with every FIELD of the move table and of the pokedex is written down here, one line for each
 (``MOVE_FIELDS``, ``DEX_FIELDS``): ``read`` by the rule code (``engine/``, ``engine/utils.py``, ``engine/env.py``,
-``engine/pokemon.py``, ``lib/functions.py``, ``lib/const.py``; ``read by the team reader`` for what only
-``lib/read_team.py`` looks at when a team sheet is loaded), ``unwired`` (no code of the program reads it: the rule
+``engine/pokemon.py``, ``engine/queries.py``, ``engine/ids.py``; ``read by the team reader`` for what only
+``data/teams.py`` looks at when a team sheet is loaded), ``unwired`` (no code of the program reads it: the rule
 it would carry is not there), ``text`` (shown to a person, or no bearing on a battle), ``later`` (another
 generation's mechanics) and ``number`` (the generation a row belongs to is told by it).  ``tests/test_rules_registry.py``
 holds this account against the keys of the tables: a field of the data that has no line here, or a line for a field
@@ -29,13 +29,13 @@ MOVE_FIELDS = {
     # read by the rule code
     'name': ('read', 'what the engine compares a move by, everywhere'),
     'category': ('read', 'Status or an attack: engine/queries.py, engine/legality.py, engine/utils.py'),
-    'type': ('read', 'the matchups of a move: lib/functions.py, engine/queries.py'),
+    'type': ('read', 'the matchups of a move: engine/queries.py, engine/queries.py'),
     'basePower': ('read', 'engine/queries.py power'),
     'accuracy': ('read', 'engine/queries.py accuracy'),
     'pp': ('read', 'engine/pokemon.py, engine/mon.py, engine/legality.py'),
     'priority': ('read', 'engine/queries.py priority'),
     'target': ('read', 'engine/utils.py: who a move is aimed at'),
-    'flags': ('read', 'contact, protect, bullet, sound, punch...: engine/queries.py, lib/functions.py, engine/utils.py'),
+    'flags': ('read', 'contact, protect, bullet, sound, punch...: engine/queries.py, engine/queries.py, engine/utils.py'),
     'defensiveCategory': ('read', 'engine/queries.py damage'),
     'ohko': ('read', 'engine/queries.py, engine/utils.py: a one-hit knockout move'),
     'damage': ('read', 'fixed damage: engine/queries.py fixed_damage'),
@@ -103,15 +103,15 @@ MOVE_FIELDS = {
 # ---- the fields of the pokedex
 DEX_FIELDS = {
     'name': ('read', 'the species, with its form: what the engine compares a Pokemon by'),
-    'types': ('read', 'lib/functions.py, engine/mon.py, engine/project.py, engine/pokemon.py'),
+    'types': ('read', 'engine/queries.py, engine/mon.py, engine/project.py, engine/pokemon.py'),
     'baseStats': ('read', 'engine/pokemon.py, engine/mon.py'),
     'abilities': ('read', 'the abilities a species can have: engine/mon.py (a form\'s own), the team reader\'s check'),
     'weightkg': ('read', 'engine/mon.py, engine/project.py, engine/pokemon.py'),
     'gender': ('read', 'engine/pokemon.py, engine/mon.py, engine/turn.py, engine/project.py, engine/observe.py'),
     'evos': ('read', 'engine/pokemon.py: whether a Pokemon can evolve (the engine makes no Pokemon evolve)'),
-    'baseSpecies': ('read by the team reader', 'lib/read_team.py: where a form comes from'),
-    'changesFrom': ('read by the team reader', 'lib/read_team.py'),
-    'otherFormes': ('read by the team reader', 'lib/read_team.py'),
+    'baseSpecies': ('read by the team reader', 'data/teams.py: where a form comes from'),
+    'changesFrom': ('read by the team reader', 'data/teams.py'),
+    'otherFormes': ('read by the team reader', 'data/teams.py'),
     # no code reads it
     'baseForme': ('unwired', 'the form that a form is a form of (the team reader follows baseSpecies and changesFrom)'),
     'forme': ('unwired', "the form's own name, after the species'"),

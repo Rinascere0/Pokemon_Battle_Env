@@ -30,7 +30,9 @@ if ROOT not in sys.path:
 
 import numpy as np                                          # noqa: E402
 
-from lib.read_team import list_preset_team_ids, read_team_by_id   # noqa: E402
+
+from data.teams import list_preset_team_ids, read_team_by_id
+
 from engine import observe, project                                       # noqa: E402
 from engine.events import EventMon, EventSeat, spoken_of                  # noqa: E402
 from engine.project import LEFT                                           # noqa: E402

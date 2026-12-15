@@ -75,7 +75,7 @@ FORMAT = E.FORMAT + '-wire'
 KINDS = ('online', 'pve')
 ASKS, END = (1, 2, 4), 3           # action_required: asked for a move or a switch (Signal.Move, Switch, Switch_in_turn); the battle is over
 KIND_OF = {1: ('turn',), 2: ('lead', 'switch'), 4: ('in_turn',)}     # what the script calls each kind of ask
-NAMES = ('Satoshi', 'BJK')         # lib.const.names: the seats are called so in the records of the tool
+NAMES = ('Satoshi', 'BJK')         # ui.display.names: the seats are called so in the records of the tool
 PASSWORD = 'pw'                    # the stand-in for Redis takes any password a new name comes with; it is not written down
 AWAY_AT = 3                       # a sample with a client that comes back: after its third ask (as ``_again`` cuts it)
 WIRE_ONLY = ('login', 'start', 'watch', 'status')       # what a client does at a server, and no seat of a local game does
@@ -264,8 +264,12 @@ def _computer_class():
     """``_Computer``, made once the engine is imported."""
     global _COMPUTER
     if _COMPUTER is None:
-        from lib.const import SwitchType
-        from lib.read_team import parse_team_sheet
+
+        from engine.ids import SwitchType
+
+
+        from data.teams import parse_team_sheet
+
         from main.player import Player
 
         class _Computer(Player):

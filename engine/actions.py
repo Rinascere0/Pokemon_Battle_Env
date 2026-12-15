@@ -27,7 +27,9 @@ and ``tests/test_engine_actions.py`` holds that.  An action that is not shaped l
 does this.
 """
 from data.moves import Moves
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 
 from engine import legality
 

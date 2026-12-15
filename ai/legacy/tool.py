@@ -1,6 +1,6 @@
 """AlphaPlayer's AI.  Its choices are its own (``find_best_action``, ``find_best_switch``); what it asks about
 the battle -- the stats of a Pokemon of the other side, what a move would do, whether a move can reach its
-target -- it asks the engine (``engine/queries.py``), over views built from the observation (``lib/views.py``).
+target -- it asks the engine (``engine/queries.py``), over views built from the observation (``engine/views.py``).
 Until stage 3 of the architecture refactor it kept a copy of the damage formula here; ``tests/old_ai_scoring.py``
 keeps it as it was, and ``tests/test_old_ai_queries.py`` holds the two against each other.
 
@@ -13,9 +13,15 @@ import random
 from data.moves import Moves
 from data.pokedex import pokedex
 from engine import queries
-from lib import views
-from lib.functions import dex_key, move_to_key, pkm_to_key, allowed_move
-from lib.const import *
+from engine import views
+
+from data.keys import dex_key, move_to_key, pkm_to_key
+from engine.legality import allowed_move
+
+from data.keys import dex_key, move_to_key
+from data.stats import Nature, gen_stats
+from engine.ids import ActionType, Status, SwitchType
+from engine.legality import allowed_move
 
 
 def gen_setting_from_import(user):

@@ -11,7 +11,9 @@ import os
 import random
 import unittest
 
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
+from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
 
 SET = (
     'Landorus-Therian @ Choice Scarf\n'

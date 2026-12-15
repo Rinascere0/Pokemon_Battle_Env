@@ -19,8 +19,12 @@ from data.pokedex import pokedex                                            # no
 from engine import legality, queries                                        # noqa: E402
 from engine.mon import add_status                                           # noqa: E402
 from engine.turn import IN_TURN, TURN                                       # noqa: E402
-from lib.const import ActionType                                            # noqa: E402
-from lib.functions import calc_type_buff, imm_ground                        # noqa: E402
+
+from engine.ids import ActionType
+
+
+from engine.queries import calc_type_buff, imm_ground
+
 from tests.battle_steps import round_of                                     # noqa: E402
 from tests.test_engine_mold_breaker import (                                # noqa: E402
     _Pinned, _battle, _block, _mon, _move_action, _pivot, _team, _two_teams,

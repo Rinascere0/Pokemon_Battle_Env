@@ -54,7 +54,7 @@
     return PROMPT_LOOKS[kind] || PROMPT_LOOKS.waiting;
   }
 
-  // lib/functions.py move_to_key: the key of a move in the move table (data/moves.py, PBE.moves)
+  // engine/queries.py move_to_key: the key of a move in the move table (data/moves.py, PBE.moves)
   function moveKey(move) {
     return String(move).replace(/ /g, '').replace(/-/g, '').replace(/\[/g, '').replace(/\]/g, '').replace(/'/g, '').toLowerCase();
   }

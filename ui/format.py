@@ -15,7 +15,9 @@ import html
 import math
 
 from engine.project import LEFT
-from lib.const import WeatherNames, upper_stat
+
+from ui.display import WeatherNames, upper_stat
+
 
 
 def _pivot_gender_symbol(gender):
@@ -102,7 +104,7 @@ TYPE_INK_LIGHT = 0.38
 
 
 def type_ink(rgb):
-    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, lib/const.py Color)
+    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, engine/ids.py Color)
     taken ``TYPE_INK_LIGHT`` of the way to white, that it reads on the card's dark ground.  A channel is rounded
     half up, as web/format.js ``typeInk`` rounds it (JavaScript's ``Math.round``; Python's ``round`` takes an
     exact half to the even neighbour -- a channel of 80 or 180 is one)."""

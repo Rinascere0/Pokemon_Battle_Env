@@ -381,7 +381,9 @@ def window(scratch, replay_only=False):
 
 def feed(ui, event):
     """One event of a stream into the window, as the dump tool feeds it; says what kind it was."""
-    from lib.const import ActionType
+
+    from engine.ids import ActionType
+
     from main import client_ui
 
     if 'msg' in event:

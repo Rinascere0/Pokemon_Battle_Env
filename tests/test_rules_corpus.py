@@ -38,7 +38,9 @@ if ROOT not in sys.path:
 import tools.equivalence as E                                      # noqa: E402
 import tools.rule_corpus as corpus                                 # noqa: E402
 import tools.rule_names as rule_names                              # noqa: E402
-from lib.read_team import parse_team_sheet                         # noqa: E402
+
+from data.teams import parse_team_sheet
+
 
 CORPUS = os.path.join('tests', 'equivalence_rules.json.gz')
 EXPECTED = os.path.join('tests', 'equivalence_rules.expected.json.gz')

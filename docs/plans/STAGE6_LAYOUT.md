@@ -1,6 +1,6 @@
 # 阶段 6：外围和清理（搬目录、打包、删转发）实施方案
 
-> 状态：**6a 已做完**（2026-12-15，PR #155；门禁与逐局证据见该 PR：30 份记录全部 verify 0 differ、冒烟 5/5、全套 2,142 条 0 失败 0 错误、3 条 Playwright 预期跳过）。6b–6f 依次排队。方案写于 2026-12-14，按 `master` `8f92fdc`（#149）。
+> 状态：**6a、6b 已做完**（2026-12-15，PR #155、#157；门禁与逐局证据见各 PR：6b 的 21 份记录全部 verify 0 differ、冒烟 5/5、全套 2,141 条 0 失败 0 错误、3 条 Playwright 预期跳过；方案 6b 行里的 `main/player.py → ai/players.py` 按用户裁定挪到 6d）。6c–6f 依次排队。方案写于 2026-12-14，按 `master` `8f92fdc`（#149）。
 > 上游依据：[`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 路线表第 6 行「外围和清理」与第 6 节「迁移对照」；原阶段 4 的 4k（搬目录）2026-12-08 起归本阶段。
 > 阶段 0–5 已全部合入（收口 PR #70 / #96 / #123 / #147）；本阶段是整份重构提案的最后一段。
 
@@ -35,7 +35,7 @@
 | `main/utils.py`（`Utils`） | `engine/utils.py` | 同上（87 行的 `effect_move` 与具名规则已在规则层） |
 | `main/game.py`（`Game`、`build_ai`、`AI_LEVEL`） | `session/game.py`；`build_ai` / `AI_LEVELS` 留在文件里（6.2 节"登记处"先不另建 `make_agent`，行为不变） | 对局编排门面，桌面/网页/测试都经它 |
 | `main/log.py`（`BattleLog`） | `session/log.py` | 日志由驱动给；竞技场、会话、两端的构造点都改导入 |
-| `main/player.py`（`Player` ABC 与五个内置玩家类） | `ai/players.py` | 决策方基类与内置实现；`lib/tool.py`/`lib/tool2.py` 的决策逻辑随后靠拢（6b） |
+| `main/player.py`（`Player` ABC 与五个内置玩家类） | `ai/players.py` | 决策方基类与内置实现；`ai/legacy/tool.py`/`ai/legacy/tool2.py` 的决策逻辑随后靠拢（6b） |
 | `main/ui_player.py`（`UI_Player` / `myPlayer`） | `ui/ui_player.py` | 人类座位的 Qt 实现 |
 | `main/beats.py`（`Director`） | `ui/beats.py` | 节拍是使用方一侧的整理层（`ui/fx_plan.py` 的同伴） |
 | `main/client_ui.py`（`Client_UI`） | `ui/battle_window.py` | 对战窗口控件；`ui/presenter.py` 已是它的展示器 |
@@ -49,14 +49,14 @@
 
 | 现在 | 去处 | 依据 |
 |---|---|---|
-| `lib/const.py` 的转发块（从 `engine/rules.items` / `engine.rules.moves` 原名重导出的 15 张表） | 删除；138 处调用方直接导入 `engine.rules.items` / `engine.rules.moves`（机械替换，名字映射表随 6b 提交） | 阶段 5e/5g 留下的转发 shim |
-| `lib/const.py` 的枚举（`ActionType`、`SwitchType`、`Status`、`Stat`、`Ctg`、`Weather`、`Attr`） | `engine/ids.py`（引擎在用的）；`Signal`、`State`、`logType` 若无引用则删除，有引用的随调用方搬 | 6.4 节"合并/删除" |
-| `lib/const.py` 的显示表（`Color`、`WeatherNames`、`names`、`full_status`、`full_stat`、`upper_stat`、`Nature`） | `ui/display.py`（纯数据，不导入 Qt） | 6.4 节 |
-| `lib/functions.py` 的查询分发（`calc_type_buff` 等经 `hooks.ask` 的外壳）与属性相克表 `Attr_Mat` / `get_attr_fac` | `engine/query_api.py`；相克表数值若在 `data/rules/gen7.py` 已有则读表，没有的随表搬进 `data/rules/gen7.py` | 数值来自 `data/rules/gen7.py`（R2 已接入） |
-| `lib/functions.py` 的键助手（`move_to_key`、`pkm_to_key` 等） | `data/keys.py` | 6.4 节 |
-| `lib/functions.py` 的 `gen_z_move`、`gen_stats` | 随调用方归 `data/`（表已在 `engine/rules/moves.py`） | 保留逻辑 |
-| `lib/tool.py`、`lib/tool2.py`（Alpha/Beta 决策逻辑） | `ai/legacy/tool.py`、`ai/legacy/tool2.py`；`lib/views.py` → `ai/legacy/views.py` | 6.3 节（`ai/legacy/` 先建包放旧 AI，退役另议） |
-| `lib/read_team.py` | `data/teams.py`（解析逻辑与返回的 `Pokemon` 不变；"纯队伍描述"的重写不在本阶段） | 6.4 节，按"保留"处理 |
+| `engine/ids.py` 的转发块（从 `engine/rules.items` / `engine.rules.moves` 原名重导出的 15 张表） | 删除；138 处调用方直接导入 `engine.rules.items` / `engine.rules.moves`（机械替换，名字映射表随 6b 提交） | 阶段 5e/5g 留下的转发 shim |
+| `engine/ids.py` 的枚举（`ActionType`、`SwitchType`、`Status`、`Stat`、`Ctg`、`Weather`、`Attr`） | `engine/ids.py`（引擎在用的）；`Signal`、`State`、`logType` 若无引用则删除，有引用的随调用方搬 | 6.4 节"合并/删除" |
+| `engine/ids.py` 的显示表（`Color`、`WeatherNames`、`names`、`full_status`、`full_stat`、`upper_stat`、`Nature`） | `ui/display.py`（纯数据，不导入 Qt） | 6.4 节 |
+| `engine/queries.py` 的查询分发（`calc_type_buff` 等经 `hooks.ask` 的外壳）与属性相克表 `Attr_Mat` / `get_attr_fac` | `engine/query_api.py`；相克表数值若在 `data/rules/gen7.py` 已有则读表，没有的随表搬进 `data/rules/gen7.py` | 数值来自 `data/rules/gen7.py`（R2 已接入） |
+| `engine/queries.py` 的键助手（`move_to_key`、`pkm_to_key` 等） | `data/keys.py` | 6.4 节 |
+| `engine/queries.py` 的 `gen_z_move`、`gen_stats` | 随调用方归 `data/`（表已在 `engine/rules/moves.py`） | 保留逻辑 |
+| `ai/legacy/tool.py`、`ai/legacy/tool2.py`（Alpha/Beta 决策逻辑） | `ai/legacy/tool.py`、`ai/legacy/tool2.py`；`engine/views.py` → `ai/legacy/views.py` | 6.3 节（`ai/legacy/` 先建包放旧 AI，退役另议） |
+| `data/teams.py` | `data/teams.py`（解析逻辑与返回的 `Pokemon` 不变；"纯队伍描述"的重写不在本阶段） | 6.4 节，按"保留"处理 |
 | `lib/__init__.py` | 删除（6f） | 目录消失 |
 
 ### 2.3 根目录与打包
@@ -74,7 +74,7 @@
 | 批 | 内容 | 级别 | 验收重点 |
 |---|---|---|---|
 | **6a 引擎归位** | `main/pokemon.py` / `env.py` / `utils.py` → `engine/`，全仓导入更新；`engine/__init__.py` 不变 | L3 | 波及面最大（引擎被人人导入）：语料 607 局逐局、30 份基线 0 未解释、AI 决策/评分对照、全量 0 skip |
-| **6b lib 拆解** | `lib/const.py` 转发块删除 + 枚举/显示表分流；`lib/functions.py` 拆分；`tool`/`tool2`/`views` → `ai/legacy/`；`read_team` → `data/teams.py`；`main/player.py` → `ai/players.py` | L3 | 138 处 `from lib.` 的机械替换用脚本做、`grep` 复核为 0；旧 AI 评分对照（`test_old_ai_queries` 的逐类声明差异口径不变）；`data/teams.py` 由 `test_read_team` / `test_team_text` 全量守 |
+| **6b lib 拆解** | `engine/ids.py` 转发块删除 + 枚举/显示表分流；`engine/queries.py` 拆分；`tool`/`tool2`/`views` → `ai/legacy/`；`read_team` → `data/teams.py`；`main/player.py` → `ai/players.py` | L3 | 138 处 `from lib.` 的机械替换用脚本做、`grep` 复核为 0；旧 AI 评分对照（`test_old_ai_queries` 的逐类声明差异口径不变）；`data/teams.py` 由 `test_read_team` / `test_team_text` 全量守 |
 | **6c 界面与对话框归位** | 七个对话框 → `ui/dialogs/`；`client_ui` → `ui/battle_window.py`；`beats` → `ui/beats.py`；`ui_player` → `ui/ui_player.py` | L2 | `tools/ui_dump.py` 桌面/网页逐项对账；desktop / web 分组全量；动画对照不受影响（`ui/fx_*` 不动） |
 | **6d 驱动、两端与入口归位** | `game.py` → `session/game.py`；`log.py` → `session/log.py`；`client.py` → `app/desktop.py`（+`net/client_link.py` 视拆分难度）；`server.py` → `net/server.py`；`web_server.py` → `app/web_server.py`；`run.py` / `serve.py` → `app/`（根目录留薄壳） | L2 | 冒烟 3（桌面人机、网页人机、联机各打一局）人工走一遍；`test_session` / `test_web_server` / `test_ui_client` 全量；回放存读照旧（`.pbr.gz` 头里程序版本不变） |
 | **6e 打包配置** | `pyproject.toml` + 包数据 + console 入口；`pip install -e .` 后 `python -m app`、`pbe`、`pbe-serve` 三条入口冒烟 | L1 | 安装产物只冒烟，不进 CI（CI 矩阵继续从源码跑，`requirements.txt` 不动）；`tools/check_docs.py` 里命令段落同步 |

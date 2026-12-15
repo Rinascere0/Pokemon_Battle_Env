@@ -6,7 +6,7 @@
 
 ## 2026-12-13 — 架构重构的阶段 5（结构批次）：数据驱动的规则层（5a 到 5h）
 
-- **做了什么**：按 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（2026-12-11 写成方案，PR #98）完成全部八个纯结构批次（5a 到 5h）外加一次热路径性能优化（PR #113），在不改变任何对局过程与结果的前提下，把原先散落在 `main/utils.py`、`engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/env.py`、`lib/functions.py`、`lib/const.py` 中的具名规则整体迁入声明表、通用效果与注册表处理函数。5a 放下规则层骨架、562 局规则语料和清单/覆盖工具；5b 迁移 35 行场地声明表与 42 个场地处理函数；5c 迁移 6+59 行异常与回合内状态声明表及 29 个处理函数；5d 迁移 211 个特性处理函数（78 个钩子点，含中间的热路径性能 PR #113 把累计引擎 CPU 从 +19.7% 压回 −3.2%）；5e 迁移 8 张道具分类表与 106 个道具处理函数；5f 迁移变化招式通用字段与 33 个具名变化招式；5g 迁移 5 张招式表、7 个通用攻击效果管线与 75 个攻击招式处理函数；5h 收口输出最终规则覆盖报告、补齐规则写法与验收口径，并核清规则层外全部 125 处残余清单（0 处未解释）。
+- **做了什么**：按 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（2026-12-11 写成方案，PR #98）完成全部八个纯结构批次（5a 到 5h）外加一次热路径性能优化（PR #113），在不改变任何对局过程与结果的前提下，把原先散落在 `main/utils.py`、`engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/env.py`、`engine/queries.py`、`engine/ids.py` 中的具名规则整体迁入声明表、通用效果与注册表处理函数。5a 放下规则层骨架、562 局规则语料和清单/覆盖工具；5b 迁移 35 行场地声明表与 42 个场地处理函数；5c 迁移 6+59 行异常与回合内状态声明表及 29 个处理函数；5d 迁移 211 个特性处理函数（78 个钩子点，含中间的热路径性能 PR #113 把累计引擎 CPU 从 +19.7% 压回 −3.2%）；5e 迁移 8 张道具分类表与 106 个道具处理函数；5f 迁移变化招式通用字段与 33 个具名变化招式；5g 迁移 5 张招式表、7 个通用攻击效果管线与 75 个攻击招式处理函数；5h 收口输出最终规则覆盖报告、补齐规则写法与验收口径，并核清规则层外全部 125 处残余清单（0 处未解释）。
 - **在哪**：`engine/hooks.py`（6 大家族注册表、145 个钩子点、**496 个登记处理函数**）；`engine/rules/`（5 个零导入声明表模块 `field.py`、`statuses.py`、`volatiles.py`、`items.py`、`moves.py`，以及 15 个规则处理模块）；`engine/effects/`（`status.py`、`attack.py`）；`data/dex.py`、`data/abilities.py`、`data/items.py`、`data/rules/gen7.py`；护栏与工具 `tools/rule_names.py`、`tools/rule_coverage.py`、`tools/rule_corpus.py`、`tests/test_rules_*.py`（22 个模块、142 条用例）。完整覆盖报告见 [`RULE_COVERAGE.md`](RULE_COVERAGE.md)，每批验收记录在方案第 10 节，规则批次验收口径在 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.9 节。
 - **改变了什么**：对局的过程和结果零变化——31 份历史基线（阶段 4 的 30 份引擎/AI/界面/联机记录 + 562 局规则语料）全部 0 differ，差异白名单为空；5b–5g 全部 496 个登记处理函数均经旧代码录制特征测试与逐项撤掉变异检查（0 漏网）；全仓库单元测试增至 1,934 条（0 跳过）；两份干净导出成对 CPU 实测相对 5a 累计 +6.6%（95% 区间 +5.1% 到 +8.0%，均值 +5.6%），严格守在 10% 阶段预算内。对读代码和改规则的人：`Utils.effect_move` 从 400 余行缩至 87 行；写一条新规则或修一条旧规则直接按钩子点登记进 `engine/rules/` 并遵循纯净性守卫，不再往大文件里堆字符串分支。
 - **PR**：#98（方案）、#100（5a）、#104/#105/#107（5b）、#108/#110（5c）、#112（5d 结算特性）、#113（热路径性能）已合入 `master`；#115（5d-7 查询特性）、#118/#119（5e 道具）、#120（5f 变化招式）、#121/#122（5g 攻击招式）与 #123（5h 收口）已完成验证并开出待用户合入。
@@ -97,7 +97,7 @@
 ## 2026-11-29 — 引擎的四批修复、回归测试和待修清单
 
 - **做了什么**：修了四批引擎问题，每批带自己的回归测试：Mold Breaker 一类特性重新无视对方特性；Unaware 生效；Flying Press、Rage、Sparkling Aria、Uproar 和三个牙齿招式；锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常时的日志。随后把整个引擎对照 Pokémon Showdown 的实现和神奇宝贝百科审了一遍，结论写进待修清单（到第 77 条）和一份分五层重构的架构提案。
-- **在哪**：`main/utils.py`、`main/pokemon.py`、`main/log.py`、`lib/functions.py`、`lib/tool.py`、`lib/tool2.py`；`tests/test_engine_*.py`；[`CHANGELOG.md`](CHANGELOG.md)、[`PENDING_ISSUES.md`](PENDING_ISSUES.md)、[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)。
+- **在哪**：`main/utils.py`、`main/pokemon.py`、`main/log.py`、`engine/queries.py`、`ai/legacy/tool.py`、`ai/legacy/tool2.py`；`tests/test_engine_*.py`；[`CHANGELOG.md`](CHANGELOG.md)、[`PENDING_ISSUES.md`](PENDING_ISSUES.md)、[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)。
 - **改变了什么**：引擎第一次有了回归测试。发现的问题从此有地方记：修掉的进更新日志，没修的进待修清单。
 - **提交**：`c71bb33`、`82ea4ad`。
 - **还差什么**：待修清单里 76 条还没有修（第 12 条复核后撤销），多数是没人走过的分支一走就崩，以及没实现或实现错了的规则。架构提案没有动代码。

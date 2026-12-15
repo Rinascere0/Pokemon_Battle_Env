@@ -1,9 +1,15 @@
+import random
+
 from data.moves import Moves
 from data.rules.gen7 import DAMAGE_ROLLS
 
-from lib.functions import *
-from lib.read_team import *
-from lib.const import *
+from data.keys import move_to_key
+from data.stats import Nature
+from data.teams import read_team
+from engine.ids import ActionType, Status, logType
+from engine.queries import calc_type_buff, gen_def_type, imm_ground
+from engine.pokemon import Pokemon
+from engine.rules.moves import PROTECT_MOVES as protect_moves
 
 from engine.turn import (AFTER_EFFECT, AFTER_HIT, AbilityBack, BatonPass, MoveFrame, PursuitTail, Switch,
                          SwitchTail, TurnFlow, UsersOwn)

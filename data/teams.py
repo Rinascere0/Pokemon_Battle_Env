@@ -6,8 +6,12 @@ import os
 import sys
 
 from data.pokedex import pokedex
-from lib.const import Nature
-from lib.functions import dex_key
+
+from data.stats import Nature
+
+
+from data.keys import dex_key
+
 
 #path = os.path.abspath(__file__)
 path = getattr(sys, '_MEIPASS',  os.path.dirname(os.path.abspath(__file__)))

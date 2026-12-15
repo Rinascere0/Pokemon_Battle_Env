@@ -13,7 +13,9 @@ move data is shared because the engine treats it as read-only.
 """
 import threading
 
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from engine.pokemon import Pokemon
 from engine.utils import Utils
 from engine.events import emit

@@ -1,6 +1,6 @@
 """Declaration tables for move categories and overrides (stage 5, batch 5g-1).
 
-Zero-import declarative tables owned by the rule layer.  ``lib/const.py``
+Zero-import declarative tables owned by the rule layer.  ``engine/ids.py``
 re-exports the legacy category lists under their original names so external
 callers (AI, UI, tools, tests) continue referencing the same objects.
 """

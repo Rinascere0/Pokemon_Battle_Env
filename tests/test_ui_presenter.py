@@ -40,7 +40,10 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                  # noqa: E402
 from engine.project import LEFT               # noqa: E402
-from lib.const import Signal, Color           # noqa: E402
+
+from net.ids import Signal
+from ui.display import Color
+
 from ui import format as ui_format            # noqa: E402
 from ui import presenter                      # noqa: E402
 from ui.format import hp_rgb                   # noqa: E402
@@ -513,7 +516,7 @@ class ByHand(unittest.TestCase):
 
 
 class WordingCases(unittest.TestCase):
-    """The wording of ``ui/format.py`` and of the key functions of ``lib/functions.py`` on the cases the page's own
+    """The wording of ``ui/format.py`` and of the key functions of ``engine/queries.py`` on the cases the page's own
     port of them was checked with (``FormattingTests`` of ``tests/test_web_client_js.py``, until batch 4h of the
     refactor): malformed states, what the other side is told under the information contract, markup, every phase of
     the prompt.  The port is gone -- the server works the page's view models out with these functions -- and what

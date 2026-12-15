@@ -7,7 +7,9 @@ import unittest
 
 from data.moves import Moves
 from engine import legality, queries
-from lib.functions import imm_ground
+
+from engine.queries import imm_ground
+
 from tests.fixtures import _world
 
 

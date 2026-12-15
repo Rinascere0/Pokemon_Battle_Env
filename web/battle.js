@@ -22,8 +22,8 @@
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
-  var SIGNAL = {Wait: 0, Move: 1, Switch: 2, End: 3, Switch_in_turn: 4};   // lib.const.Signal
-  var ACTION = {Common: 0, Mega: 1, Z_Move: 2, Switch: 3, Pass: 4};       // lib.const.ActionType
+  var SIGNAL = {Wait: 0, Move: 1, Switch: 2, End: 3, Switch_in_turn: 4};   // net.ids.Signal
+  var ACTION = {Common: 0, Mega: 1, Z_Move: 2, Switch: 3, Pass: 4};       // engine.ids.ActionType
   var LOG_DRAG = 72;                 // how far (px) the whole log must be drawn along the way out to be shut (_log_gesture)
   PBE.const = {Signal: SIGNAL, ActionType: ACTION};
 
@@ -1752,7 +1752,7 @@
   // server says of them (power_stones of /api/config, as the desktop asks of the files: main/client_ui.py
   // _power_stone) -- it is on that button, in the stone's box; where the one on the field holds no such stone,
   // or the assets carry no picture of it, the power's own mark is.  ``key`` is the stone's name as the clients
-  // name an item (lib/functions.py item_to_key): the view model's ``powers.stone`` for the one on the field
+  // name an item (engine/queries.py item_to_key): the view model's ``powers.stone`` for the one on the field
   // (ui/presenter.py), none where nothing is on the field or it holds no such stone.  Set again where the
   // stone changed only.
   ClientUI.prototype._power_stone = function (button, key) {

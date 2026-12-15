@@ -31,8 +31,12 @@ from ai.smart_ai.sim import NullLog, Sandbox, SeqRandom, SimGame, clone_env, clo
 from engine.events import EventMon, EventSeat, emit, spoken_of                                # noqa: E402
 from engine.project import Told                                                                  # noqa: E402
 from engine.turn import TURN, TurnFlow                                                          # noqa: E402
-from lib.const import ActionType, logType                                                       # noqa: E402
-from lib.read_team import parse_team_sheet                                                      # noqa: E402
+
+from engine.ids import ActionType, logType
+
+
+from data.teams import parse_team_sheet
+
 from engine.env import Env                                                                         # noqa: E402
 from engine.utils import Utils                                                                      # noqa: E402
 import main.game as main_game                                                                    # noqa: E402

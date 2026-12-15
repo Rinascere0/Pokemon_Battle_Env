@@ -25,7 +25,7 @@ key       told as     its counter                             kept off          
 What a row says
 ---------------
 ``key``             the key the status is stored under (the key of the table)
-``name``            what the log is told (``lib.const.full_status``; a test holds the two equal)
+``name``            what the log is told (``engine.ids.full_status``; a test holds the two equal)
 ``turns``           what ``status_turn`` is set to when the status is given: a number, or ``('random', low, high)``
                     -- the row declares the range; ``add_status`` draws (a file of the rule layer does not draw)
 ``counted``         the function that counts it down: ``None`` when nothing does
@@ -78,7 +78,7 @@ def _table(*rows):
     return {row.key: row for row in rows}
 
 
-# in the order of lib.const.full_status
+# in the order of engine.ids.full_status
 STATUSES = _table(
     Status('brn', 'burned', immune_types=('Fire',),
            takes='a sixteenth of its HP, halved for a Fire type (damage is told the type)',
@@ -107,7 +107,7 @@ STATUSES = _table(
     Status('tox', 'badly poisoned', counted=END_TURN, back_on_switch=True, immune_types=('Poison', 'Steel'),
            takes='(n - 1) sixteenths of its HP, n one more each round -- not with Poison Heal',
            does='Merciless always crits it (engine/rules/ability_query.py merciless); its counter is not shown to the other side',
-           read_by=('engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
+           read_by=('engine/views.py:_seen', 'engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
                     'engine/rules/moves_status.py:venom_drench', 'engine/rules/moves_status.py:refresh',
                     END_TURN, 'engine/rules/abilities.py:poison_heal', 'engine/rules/ability_query.py:merciless',
                     'engine/rules/ability_query.py:toxic_boost', 'engine/rules/ability_query.py:corrosion',
@@ -115,7 +115,7 @@ STATUSES = _table(
     Status('psn', 'poisoned', immune_types=('Poison', 'Steel'),
            takes='an eighth of its HP -- not with Poison Heal',
            does='Merciless always crits it (engine/rules/ability_query.py merciless)',
-           read_by=('engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
+           read_by=('engine/views.py:_seen', 'engine/rules/ability_status.py:block_poison', 'engine/rules/ability_status.py:synchronize',
                     'engine/rules/moves_status.py:venom_drench', 'engine/rules/moves_status.py:refresh',
                     END_TURN, 'engine/rules/abilities.py:poison_heal', 'engine/rules/ability_query.py:merciless',
                     'engine/rules/ability_query.py:toxic_boost', 'engine/rules/ability_query.py:corrosion',

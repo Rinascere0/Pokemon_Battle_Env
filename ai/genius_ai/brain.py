@@ -23,8 +23,12 @@ the game.  ``GeniusAI()`` has the balanced one.
 import math
 import time
 
-from lib.const import ActionType
-from lib.functions import pkm_to_key
+
+from engine.ids import ActionType
+
+
+from data.keys import pkm_to_key
+
 from ai.genius_ai import belief as bl
 from ai.genius_ai import temperament as tm
 from ai.smart_ai import evaluate as ev

@@ -19,7 +19,7 @@ What they guard against (all of it was wrong before):
   two or three, ``Uproar`` for four instead of three; Uproar neither woke anybody up nor
   kept anybody awake.
 * ``Freeze-Dry`` was a plain Ice move, in the engine and in the copies of ``calc_type_buff``
-  of the old AIs (``lib/tool.py``, ``lib/tool2.py``): its name was compared with ``Freeze
+  of the old AIs (``ai/legacy/tool.py``, ``ai/legacy/tool2.py``): its name was compared with ``Freeze
   Dry`` (a space) where the move data says ``Freeze-Dry``, so it was never super effective
   against Water.  The old AIs keep no copy since stage 3 of the architecture refactor: they
   rate a move through ``engine/queries.py``, and the two tests of them ask their ``calc_dmg``.
@@ -39,8 +39,11 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from data.moves import Moves                                    # noqa: E402
-from lib import tool, tool2                                     # noqa: E402
-from lib.const import ActionType                                # noqa: E402
+from ai.legacy import tool
+from ai.legacy import tool2# noqa: E402
+
+from engine.ids import ActionType
+
 from engine.mon import cure_status, cure_vstatus                # noqa: E402
 from tests.battle_steps import round_of                          # noqa: E402
 from tests.test_engine_abilities import SNORLAX, _hit, _mon      # noqa: E402
@@ -131,7 +134,7 @@ def _rated_by_the_old_ais(types, key, roost=0):
     """``(what Alpha rates it at, what Beta rates it at)``: the move ``key`` of the move table against a Pokemon of
     ``types`` that holds nothing a rule reads and has Roost up (``roost`` 1) or not, on the observation of
     Hawlucha against Tangrowth.  The old AIs keep no copy of the type chart since stage 3 of the architecture
-    refactor: they rate a move through ``engine/queries.py``, over views of an observation (``lib/views.py``), so
+    refactor: they rate a move through ``engine/queries.py``, over views of an observation (``engine/views.py``), so
     they are asked on a real one.  The user is Hawlucha, with neither an item nor an ability that goes by the
     type effectiveness.  Beta works from a set it guesses for the other side (the usage statistics): one is
     written in by hand."""
@@ -181,7 +184,7 @@ class FlyingPressTests(unittest.TestCase):
             self.assertTrue(_mentions(lines, "didn't effect"), move)
 
     def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
-        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        """ai.legacy.tool and ai.legacy.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
         since they ask the engine: Flying Press is rated as Fighting and as Flying, and Roost takes the Flying
         type of the target away."""
         water = _rated_by_the_old_ais(('Water',), 'flyingpress')             # neutral, as Fighting and as Flying
@@ -219,7 +222,7 @@ class FreezeDryTests(unittest.TestCase):
         self.assertTrue(_mentions(lines, "It's super effective!"))
 
     def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
-        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        """ai.legacy.tool and ai.legacy.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
         since they ask the engine: Freeze-Dry against Water is a half, four times."""
         electric = _rated_by_the_old_ais(('Electric',), 'freezedry')         # Ice as Ice
         for types, times in ((('Water',), 2), (('Grass',), 2), (('Fire',), 0.5)):

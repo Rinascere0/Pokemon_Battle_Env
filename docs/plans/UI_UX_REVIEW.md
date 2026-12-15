@@ -273,7 +273,7 @@ Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时�
   规则摘要和取消、开始。列表自己滚动，预览和状态不会被长列表挤走。
 - **主题**：颜色集中在 `main/setup_theme.py` 的 `TOKENS`，取值和设计稿一致，只多一个主按钮的深蓝
   （`#3558D6`）：设计稿的强调色 `#729FF2` 上放白字对比度只有 2.6。属性标签的颜色取引擎自己的表
-  （`lib.const.Color`）。图标都是画出来的，不依赖字体。对战窗口的样式表没有动，token 以后可以共用。
+  （`ui.display.Color`）。图标都是画出来的，不依赖字体。对战窗口的样式表没有动，token 以后可以共用。
 - **四个来源各一页**，切到别的来源时各自的草稿留着：
   - 预置队伍是一个列表（`QListView` 加模型和代理）：名称或 `Team #NNN`、编号、六只精灵的名字和小图标、
     标签、收藏的星标。可以搜索（名称、编号、精灵、标签，不分大小写，几个词都要满足，数字是编号）、按标签
@@ -312,13 +312,13 @@ Genius 第二阶段的回看又按墙钟截断，谁赢取决于测试开始时�
   （`describe_team` 多了两个可选参数：文本写在队伍里的性别，和从几开始编号；只带 `pkms` 调用时和以前一样）。
   随机的 `TeamChoice` 多带抽到的那套队伍的编号（`preset_id`，队伍串不带它）：`myPlayer` 多一个 `_team_drawn_id`，
   `apply_team_choice` 记下它，`set_team` 用它。`main/client.py` 没有改。
-  `lib/read_team.py` 多了 `parse_team_sets` 和 `legality_problems`，`parse_team_sheet` 和 `legality_errors` 的行为不变。
+  `data/teams.py` 多了 `parse_team_sets` 和 `legality_problems`，`parse_team_sheet` 和 `legality_errors` 的行为不变。
   对话框拆成了几个模块：`main/team_preview.py`（校验、卡片、详情）、`main/team_browser.py`（预置队伍的数据、
   模型、代理）、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`（精灵图和小图标）。
 
 验证（在最终的代码上）：
 
-- 级别定 L2：设置对话框整个重做并拆成几个模块，`lib/read_team.py` 多两个带位置的函数，`myPlayer` 载入随机队伍的那一段改了；
+- 级别定 L2：设置对话框整个重做并拆成几个模块，`data/teams.py` 多两个带位置的函数，`myPlayer` 载入随机队伍的那一段改了；
   引擎、AI、`main/client.py`、服务器和队伍串都没有改。
 - 测试：`tests/test_ui_setup.py` 重写成 76 个（`9a8c112` 上是 28 个），新的 `tests/test_ui_setup_parts.py` 25 个，
   `tests/test_read_team.py` 多 5 个。全套 530 个通过，跳过 1 个（`tests/test_neural_ids.py`：`ai/models` 里没有存档的检查点）。

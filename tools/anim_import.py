@@ -121,7 +121,7 @@ def _tables():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         from data.moves import Moves
-        import lib.read_team as read_team
+        from data import teams as read_team
     return Moves, read_team.list_preset_team_ids, read_team.read_team_by_id
 
 

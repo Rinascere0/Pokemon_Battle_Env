@@ -181,7 +181,9 @@ class TheThreeNamesTheDataHas(unittest.TestCase):
         self.assertIsNone(foe.status)
 
     def test_conversion_2_turns_the_user_into_a_type_that_resists_the_last_move(self):
-        from lib.functions import get_attr_fac
+
+        from engine.queries import get_attr_fac
+
         # Before the foe moves, Conversion 2 fails without changing type (Starmie moves before Shuckle)
         g_first = _battle(_mon('Starmie', None, 'Natural Cure', ['Conversion 2', 'Splash', 'Tackle', 'Bubble']),
                           _mon('Shuckle', None, 'Sturdy', ['Splash', 'Tackle', 'Bubble', 'Growl']))
@@ -235,7 +237,9 @@ class SpeciesNamesWithSignsBuild(unittest.TestCase):
     )
 
     def test_each_one_is_built_from_a_team_sheet_and_legality_checks_its_abilities(self):
-        from lib.read_team import legality_errors, parse_team_sheet
+
+        from data.teams import legality_errors, parse_team_sheet
+
         for name, ability, check_legal in self.THE_THIRTEEN:
             with self.subTest(species=name):
                 sheet = _team(_block(name, 'Leftovers', ability, ['Splash', 'Tackle', 'Bubble', 'Growl']))
@@ -249,7 +253,9 @@ class SpeciesNamesWithSignsBuild(unittest.TestCase):
         self.assertTrue(any('Mr. Mime' in msg and 'Intimidate' in msg for msg in legality_errors(bad)))
 
     def test_the_dex_key_follows_the_dex_for_every_species(self):
-        from lib.functions import dex_key
+
+        from data.keys import dex_key
+
         from data.pokedex import pokedex
         wrong = [(key, row['name']) for key, row in pokedex.items() if dex_key(row['name']) != key]
         self.assertEqual(wrong, [])

@@ -15,13 +15,23 @@ draws the coin of every tie, as it always did;
 the whole of its rule.  ``tests/test_engine_queries.py`` keeps the way each was written, and makes sure
 that the way it was and the way it is give the same answer, on two copies of one battle.
 
-Nothing here imports ``main``, and nothing here tells or draws: the module has the tables and the small
-helpers of ``lib/``, and asks ``engine.hooks`` for what a state of the field does (stage 5, batch 5b: the rules
+Nothing here imports ``main``, and nothing here tells or draws: the module holds the shared helpers, reads
+the data tables and the declaration tables of the rule layer, and asks ``engine.hooks`` for what a state of
+the field does (stage 5, batch 5b: the rules
 that read the weather, the terrain, a pseudo-weather or a wall are handlers of the rule layer).
 """
-from lib.const import ActionType, ct_move
-from lib.functions import calc_acc_lv, calc_stat_lv, calc_type_buff, get_attr_fac, get_ct, imm_ground
+
+import copy
+
+from data.derived import Z_MOVES
+from data.moves import Moves
+from data.rules.gen7 import ACC_STAGE_MULT, CRIT_RATE, STAGE_MULT
+from data.stats import Nature
 from engine import hooks
+from engine.ids import ActionType
+from engine.rules.items import EXCLUSIVE_Z_CRYSTALS as exclusive_z_crystals
+from engine.rules.moves import CRIT_MOVES as ct_move
+from engine.rules.moves import Z_POWER_OVERRIDES
 
 # the abilities a Mold Breaker user's damaging move does not ask of its target
 MOLD_BREAKER_SEES_THROUGH = {
@@ -600,3 +610,137 @@ def order_of(pkms, env, moves=(None, None), coin=None):
         if move_set is not None and move_set['type'] != ActionType.Switch:
             prior[pkm_id] += priority(pkm, move_set['item'])
     return int(prior[0] < prior[1])
+
+# --- the shared query helpers (was lib/functions.py's type tables and stat helpers, stage 6b) ---
+
+
+Attr_Mat = [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ],
+                     [1, 0.5, 2, 0.5, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1, 0.5, 1, 1, ],
+                     [1, 0.5, 0.5, 2, 1, 2, 1, 2, 1, 2, 0.5, 1, 1, 1, 1, 1, 0.5, 1, 1, ],
+                     [1, 2, 0.5, 0.5, 1, 1, 0.5, 0.5, 1, 0.5, 2, 1, 1, 1, 2, 0.5, 0.5, 1, 1, ],
+                     [1, 2, 1, 0.5, 0.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2, 0.5, 1, 1, ],
+                     [1, 0.5, 0.5, 2, 1, 0.5, 1, 1, 1, 0.5, 1, 1, 1, 1, 2, 2, 2, 1, 1, ],
+                     [1, 1, 1, 2, 1, 1, 0.5, 1, 1, 0, 0.5, 0.5, 1, 1, 0.5, 1, 1, 2, 1, ],
+                     [1, 1, 0.5, 2, 1, 1, 0.5, 1, 0.5, 0.5, 1, 0.5, 2, 2, 1, 0.5, 1, 0.5, 1, ],
+                     [1, 1, 1, 1, 1, 2, 0.5, 0.5, 1, 2, 2, 0, 0.5, 2, 1, 0.5, 1, 0.5, 2, ],
+                     [1, 0.5, 0.5, 1, 0.5, 2, 1, 1, 1, 0.5, 2, 1, 1, 1, 1, 1, 1, 2, 1, ],
+                     [1, 1, 2, 1, 1, 2, 1, 2, 0.5, 0.5, 1, 1, 1, 1, 0.5, 2, 1, 1, 1, ],
+                     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 0.5, 1, 1, 1, 1, 0, ],
+                     [1, 1, 1, 1, 1, 1, 2, 1, 2, 0.5, 1, 1, 0.5, 0, 1, 1, 1, 1, 1, ],
+                     [1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1, 1, 2, 2, 0.5, 1, 1, 1, 0.5, 1, ],
+                     [1, 1, 2, 0.5, 2, 1, 2, 0.5, 1, 2, 2, 1, 1, 1, 1, 0, 1, 1, 1, ],
+                     [1, 1, 1, 2, 0.5, 1, 1, 2, 2, 0.5, 0.5, 1, 1, 1, 1, 1, 1, 1, 1, ],
+                     [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 1, 1, 1, 1, 1, 1, 2, 0, 1, ],
+                     [1, 1, 0.5, 1, 1, 1, 0.5, 1, 2, 0.5, 1, 1, 1, 2, 1, 1, 2, 1, 1, ],
+                     [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0.5, 0, 1, 1, 1, 1, 1, 1, 1, ]]
+
+
+Attr_dict = {'NoAttr': 0,
+             "Water": 1, "Fire": 2, "Grass": 3, "Electric": 4, "Ice": 5, "Poison": 6, "Bug": 7, "Fighting": 8,
+             "Steel": 9, "Rock": 10, "Ghost": 11, "Psychic": 12, "Dark": 13, "Ground": 14, "Flying": 15, "Dragon": 16,
+             "Fairy": 17, "Normal": 18}
+
+
+def calc_type_buff(move, target, env=None):
+    sk_name, sk_type = move['name'], move['type']
+    type_buff = 1
+    for attr in target.attr:
+        if target.vstatus['roost'] and attr == 'Flying':
+            continue
+        if sk_type == 'Ground' and attr == 'Flying' and env is not None and not imm_ground(target, env):
+            continue
+        fac = get_attr_fac(sk_type, attr)
+        if env is not None and hooks.ask_field('type_effectiveness', env, ('weather',), def_type=attr, fac=fac):
+            fac = 1
+        type_buff *= fac
+
+    adjusted = hooks.ask(hooks.MOVE_POINT_HOOKS, 'type_effectiveness', sk_name, type_buff, target, get_attr_fac)
+    return type_buff if adjusted is None else adjusted
+
+
+def get_attr_fac(atk_type, def_type):
+    return Attr_Mat[Attr_dict[atk_type]][Attr_dict[def_type]]
+
+
+def imm_poison(pkm):
+    return 'Steel' in pkm.attr or 'Poison' in pkm.attr or bool(hooks.ask(hooks.ABILITY_HOOKS, 'poison_immunity', pkm.ability))
+
+
+def imm_ground(pkm, env):
+    """Whether ``pkm`` is off the ground as far as the rules ask: grounded by Ingrain or Gravity (asked
+    of the rule layer); otherwise off the ground via Flying (unless Smack Down or Roost), Levitate, an
+    Air Balloon, Magnet Rise, or Telekinesis.  Every caller asks only whether it is true."""
+    if pkm.vstatus.get('ingrain') or hooks.ask_field('grounded', env, ('pseudo',)):
+        return False
+    return (not pkm.vstatus['smackdown'] and 'Flying' in pkm.attr and not pkm.vstatus['roost']
+            or bool(hooks.ask(hooks.ABILITY_HOOKS, 'grounded', pkm.ability))
+            or bool(pkm.item and hooks.ask(hooks.ITEM_HOOKS, 'grounded', pkm.item, pkm))
+            or pkm.vstatus['magnetrise'] or pkm.vstatus['telekinesis'])
+
+
+def get_ct(lv):
+    return CRIT_RATE[min(max(lv, 0), len(CRIT_RATE) - 1)]
+
+
+def calc_stat_lv(lv):
+    return STAGE_MULT(lv)
+
+
+def calc_acc_lv(lv):
+    return ACC_STAGE_MULT(lv)
+
+
+def gen_z_move(move, item=None):
+    if item in exclusive_z_crystals:
+        z_key = exclusive_z_crystals[item][2]
+        z_move = copy.deepcopy(Moves[z_key])
+        z_move['origin_name'] = move['name']
+        z_move['accuracy'] = True
+        z_move['is_z_move'] = True
+        return z_move
+    sk_ctg = move['category']
+    if sk_ctg == 'Status':
+        z_move = copy.deepcopy(move)
+        z_move['is_z_move'] = True
+    else:
+        sk_type = move['type']
+        sk_name = Z_MOVES[sk_type]
+        power = move['basePower']
+        if power <= 55:
+            power = 100
+        elif power <= 65:
+            power = 120
+        elif power <= 75:
+            power = 140
+        elif power <= 85:
+            power = 160
+        elif power <= 95:
+            power = 175
+        elif power == 100:
+            power = 180
+        elif power == 110:
+            power = 185
+        elif power <= 125:
+            power = 190
+        elif power == 130:
+            power = 195
+        else:
+            power = 200
+
+        override = Z_POWER_OVERRIDES.get(move['name'])
+        if override is not None:
+            power = override
+        elif 'ohko' in move:
+            power = 180
+
+        z_move = {'name': sk_name, 'origin_name': move['name'], 'basePower': power, 'type': sk_type, 'accuracy': True,
+                  'category': sk_ctg, 'priority': 0,
+                  'flags': {}, 'target': 'common', 'is_z_move': True}
+    return z_move
+
+def gen_def_type(attr, exclude=(), *, rng):
+    candidates = [t for t, mult in zip(Attr_dict, Attr_Mat[Attr_dict[attr]])
+                  if t != 'NoAttr' and mult < 1 and t not in exclude]
+    if not candidates:
+        return None
+    return rng.choice(candidates)

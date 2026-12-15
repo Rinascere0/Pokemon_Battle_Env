@@ -11,7 +11,9 @@ import unittest
 
 from data.moves import Moves
 from engine import mon, queries
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from engine.utils import Utils
 from tests.fixtures import _Pinned, _battle as _mb_battle, _pivot, _turn
 from tests.test_engine_turn import _battle as _flow_battle

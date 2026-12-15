@@ -1255,7 +1255,9 @@ class WindowTests(unittest.TestCase):
         it was told shown: what the window shows is the battle's log line for line, the six beats were played to
         their ends (the window told the client of each), no frame failed, and the replay keeps the beats.  The
         window leaves its event loop only once the battle is over and its seat was shown all it was told."""
-        from lib.read_team import read_team_by_id
+
+        from data.teams import read_team_by_id
+
         from main.player import RandomPlayer, Signal
         from main.team_selection import TeamChoice
         setup = self.WHOLE_BATTLE

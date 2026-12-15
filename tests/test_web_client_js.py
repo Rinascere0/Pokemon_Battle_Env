@@ -443,7 +443,9 @@ class PageFilesTests(unittest.TestCase):
         wide enough its type is named in that colour taken towards white (``type_ink``).  The page's sum of the
         second is web/format.js ``typeInk``: the same as the window's for every value a channel takes (an exact half
         is rounded up on both)."""
-        from lib.const import Color
+
+        from ui.display import Color
+
         from ui.format import TYPE_TINT, type_ink
         css, battle = _read('client.css'), _read('battle.js')
         plain, disabled, chosen = (re.search(r'\n\.move\.typed \{(.*?)\}', css, re.S).group(1),
@@ -1060,8 +1062,10 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, list(look), kind)
 
     def test_the_key_of_a_move(self):
-        """``moveKey`` is ``lib/functions.py`` ``move_to_key``: ``web/fx.js`` reads the move table by it."""
-        from lib.functions import move_to_key
+        """``moveKey`` is ``engine/queries.py`` ``move_to_key``: ``web/fx.js`` reads the move table by it."""
+
+        from data.keys import move_to_key
+
         words = ['Thunderbolt', 'Hidden Power Fire', 'U-turn', 'Dynamax Cannon', "King's Shield",
                  'Ultra Burst', '10,000,000 Volt Thunderbolt', 'Farfetch’d', 'Mr. Mime', 'Ho-Oh',
                  'Tapu Koko', ' Zygarde-10% ', 'Nidoran-F', 'a-b_c', '', 'Type: Null', '’’']
@@ -1072,11 +1076,13 @@ class FormattingTests(unittest.TestCase):
                          ['hiddenpowerfire', 'uturn', 'mr.mime', 'type:null'])
 
     def test_the_colours(self):
-        """The type colours are the engine's table (``lib/const.py`` ``Color``), on the page too: a move card's
+        """The type colours are the engine's table (``engine/ids.py`` ``Color``), on the page too: a move card's
         strip is its type's.  (Until the redesign of 2026-12-12 a move button was ground of that colour with a text
         colour chosen to read on it -- ``moveTextColor`` here, ``_move_btn_text_color`` in ui/format.py -- and this
         test compared the two; the cards write light on dark, and neither function is.)"""
-        from lib.const import Color
+
+        from ui.display import Color
+
         got = self._run({'colors': dict(Color)},
                    "process.stdout.write(JSON.stringify(INPUT.colors));")
         self.assertEqual(got, dict(Color))
@@ -1231,7 +1237,7 @@ class PowerMarkTests(unittest.TestCase):
     """The marks of Mega and Z-Move on the page (``web/battle.js``: ``_power_mark``, ``_power_picture``,
     ``_power_stone``) over elements with a memory: the picture of the stone the Pokémon on the field holds where the
     assets carry one (what ``/api/config`` says: ``power_stones``), else the power's own mark, else its name.  The
-    stone comes as its key (``lib/functions.py`` ``item_to_key``): since batch 4h of the refactor it is what the
+    stone comes as its key (``engine/queries.py`` ``item_to_key``): since batch 4h of the refactor it is what the
     view model says (``ui/presenter.py`` ``powers.stone``), not a name the page turns into a key.  What a browser
     draws is looked at there (docs/WEB_CLIENT.md, section 6)."""
 
@@ -1455,7 +1461,9 @@ def _preset_text(tier):
     """The text of the first preset of ``tier`` the parser takes (a team a battle can load)."""
     import contextlib
     import io
-    from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
+    from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
     for tid in list_preset_team_ids(tier):
         with open(preset_team_path(tid), encoding='utf-8', errors='replace') as f:
             text = f.read()
@@ -1816,7 +1824,9 @@ class SetupDialogTests(unittest.TestCase):
 
     def test_a_preset_is_found_and_ordered_as_the_browser_finds_and_orders_it(self):
         import main.team_browser as browser
-        from lib.read_team import list_preset_team_ids
+
+        from data.teams import list_preset_team_ids
+
         presets = browser.load_presets(list_preset_team_ids('ou'))
         rows = [{'tid': p.tid, 'label': p.label, 'slug': p.slug, 'file': p.file, 'species': list(p.species),
                  'tags': list(p.tags), 'named': sorted(p.named)} for p in presets]
@@ -1927,7 +1937,9 @@ process.stdout.write(JSON.stringify({said: said, titles: titles}));""")
 
     def test_the_colours_are_the_theme_s(self):
         import main.setup_theme as theme
-        from lib.const import Color
+
+        from ui.display import Color
+
         names = sorted(Color)
         hexes = sorted(set(theme.type_color(name) for name in names) | set(theme.TOKENS.values()))
         got = _run_setup({'rgb': [Color[name] for name in names], 'hexes': hexes}, """
@@ -3443,7 +3455,9 @@ class LobbyTests(unittest.TestCase):
         from PyQt5.QtWidgets import QApplication
         import main.client_ui as client_ui
         import main.team_selection as team_selection
-        from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
+        from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
         from main.team_selection import AI_LEVEL_NAMES
         from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT     # a team the check takes, and one it refuses
         from ui.lobby import LobbyWindow

@@ -40,7 +40,9 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from lib.const import Signal                                                                   # noqa: E402
+
+from net.ids import Signal
+
 from net import protocol                                                                       # noqa: E402
 from session import Session                                                                    # noqa: E402
 from tests.test_web_server import _FROM_ANOTHER_THREAD, _Qt, _pick, _qt_messages, _quiet, _until  # noqa: E402

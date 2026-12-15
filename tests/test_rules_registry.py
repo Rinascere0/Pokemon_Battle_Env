@@ -18,7 +18,7 @@ What they guard:
 * the numbers of the seventh generation are written down and say where the engine differs today
   (``TheNumbersOfTheSeventhGeneration``);
 * the state of the batches: only the field has handlers, where the query side reads the field (batch 5b); only
-  ``engine/queries.py`` and ``lib/functions.py`` ask the registries (``TheStateOfTheBatch``);
+  ``engine/queries.py`` and ``data/keys.py`` ask the registries (``TheStateOfTheBatch``);
 * a handler of the field is registered for a key of the field's tables only, the field is asked as states that may
   be on together, and the handler modules load whichever module is imported first (``TheFieldIsAsked``);
 * every file of the rule layer is entered in the test, imports only what it is given, and tells nothing, draws
@@ -42,9 +42,9 @@ import tools.rule_corpus as rule_corpus                                 # noqa: 
 import tools.rule_names as rule_names                                   # noqa: E402
 from data.moves import Moves                                            # noqa: E402
 from data.pokedex import pokedex                                        # noqa: E402
-from lib.functions import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
+from engine.queries import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
 
-RULE_CODE = ['engine', 'lib']
+RULE_CODE = ['engine', 'main/player.py', 'data/teams.py']
 STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'number')
 
 
@@ -556,19 +556,20 @@ class TheStateOfTheBatch(unittest.TestCase):
 
 
     def test_the_ones_who_ask_the_registries(self):
-        """Six files import the registries (query side: queries.py, legality.py, functions.py; settle side:
-        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the tables of 5c/5e
+        """The files outside the layer that ask the registries (query side: queries.py, legality.py, keys.py;
+        settle side: mon.py, env.py, utils.py); env.py also reads the field tables, mon.py the tables of 5c/5e
         (``engine.rules``), pokemon.py the volatile table, utils.py the shared move effects and move tables,
-        functions.py the Z-power overrides table, and lib/const.py re-exports the item and move tables."""
+        data/derived.py the Z-power overrides table, and engine/ids.py re-exports the item and move tables."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
-        self.assertEqual(importers, {'const.py': {'engine.rules.items', 'engine.rules.moves'},
-                                     'env.py': {'engine.hooks', 'engine.rules.field'},
-                                     'queries.py': {'engine.hooks'},
+        self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
                                      'legality.py': {'engine.hooks'},
-                                     'functions.py': {'engine.hooks', 'engine.rules.moves'},
-                                     'mon.py': {'engine.hooks', 'engine.rules'},
-                                     'pokemon.py': {'engine.rules'},
+                                     'mon.py': {'engine.hooks', 'engine.rules', 'engine.rules.moves'},
+                                     'player.py': {'engine.rules.items'},
+                                     'pokemon.py': {'engine.rules', 'engine.rules.items'},
+                                     'project.py': {'engine.rules.items'},
+                                     'queries.py': {'engine.hooks', 'engine.rules.items', 'engine.rules.moves'},
+                                     'turn.py': {'engine.rules.items'},
                                      'utils.py': {'engine.effects', 'engine.hooks', 'engine.rules.moves'}})
 
     def test_the_rest_of_the_rule_code_does_not_ask_yet(self):
@@ -742,7 +743,7 @@ class TheFieldIsAsked(unittest.TestCase):
         import json
         import subprocess
         import sys
-        for first in ('lib.const', 'lib.functions', 'engine.hooks', 'engine.effects.status', 'engine.effects.attack',
+        for first in ('engine.ids', 'data.keys', 'engine.hooks', 'engine.effects.status', 'engine.effects.attack',
                       'engine.rules.field_query', 'engine.rules.field_settle', 'engine.rules.status_query',
                       'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
                       'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
@@ -776,15 +777,15 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/effects/attack.py': {'engine.events', 'engine.hooks', 'engine.rules.moves'},
         'engine/effects/status.py': {'engine.events'},
         'engine/rules/__init__.py': set(),
-        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'engine.rules.items', 'lib.const'},
-        'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'engine.rules.items', 'engine.ids'},
+        'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'engine.ids'},
         'engine/rules/ability_query.py': {'engine.hooks'},
-        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'engine.ids'},
         'engine/rules/field.py': set(),
         'engine/rules/field_query.py': {'data.rules.gen7', 'engine.hooks'},
-        'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'engine.ids'},
         'engine/rules/item_query.py': {'engine.hooks', 'engine.rules.items'},
         'engine/rules/item_settle.py': {'engine.events', 'engine.hooks'},
         'engine/rules/items.py': set(),
@@ -792,11 +793,11 @@ class TheLayerIsInnocuous(unittest.TestCase):
         'engine/rules/moves_query.py': {'math', 'engine.hooks', 'engine.rules.items'},
         'engine/rules/moves_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items'},
         'engine/rules/moves_status.py': {'engine.events', 'engine.hooks', 'engine.rules.items',
-                                         'engine.rules.moves', 'lib.const'},
+                                         'engine.rules.moves', 'engine.ids'},
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
         'engine/rules/status_settle.py': {'math', 'data.rules.gen7', 'engine.events', 'engine.hooks',
-                                          'engine.rules.moves', 'lib.const'},
+                                          'engine.rules.moves', 'engine.ids'},
         'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),

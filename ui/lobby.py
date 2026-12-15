@@ -39,8 +39,12 @@ from PyQt5.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout,
                              QScrollArea,
                              QSizePolicy, QStackedWidget, QStyledItemDelegate, QVBoxLayout, QWidget)
 
-from lib.const import Signal
-from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
+from net.ids import Signal
+
+
+from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
 from main import client_ui, setup_theme, team_art, team_selection
 from main.client import Client
 from main.client_ui import Client_UI

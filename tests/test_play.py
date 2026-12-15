@@ -31,7 +31,9 @@ if ROOT not in sys.path:
 
 import main.game as main_game  # noqa: E402
 import session.match as match  # noqa: E402
-from lib.const import Signal  # noqa: E402
+
+from net.ids import Signal
+
 from session import SURRENDER  # noqa: E402
 from session.human import Mailbox  # noqa: E402
 from session.play import GRACE, LATENCY, LIMIT, PlayQueue, Ticker  # noqa: E402

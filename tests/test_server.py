@@ -66,9 +66,12 @@ from unittest.mock import patch
 
 from PyQt5.QtNetwork import QTcpSocket
 
-import lib.read_team as read_team_mod
+import data.teams as read_team_mod
 import main.player as player_mod
-from lib.const import ActionType, Signal
+
+from engine.ids import ActionType
+from net.ids import Signal
+
 from main.game import Game
 from main.server import DISCONNECT, END, READY, START, WAIT, Server
 from main.team_selection import TeamChoice

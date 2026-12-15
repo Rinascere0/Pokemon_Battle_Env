@@ -59,7 +59,9 @@ import numpy as np                                             # noqa: E402
 import tools.equivalence as E                                  # noqa: E402
 from ai.neural import encode                                   # noqa: E402
 from ai.neural.env import engine_action                        # noqa: E402
-from lib.const import logType                                  # noqa: E402
+
+from engine.ids import logType
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, 'equivalence_scenarios.json'), encoding='utf-8') as _file:
@@ -394,7 +396,9 @@ class Recording(unittest.TestCase):
         self.assertTrue(any(isinstance(p['obs'], dict) and '$delta' in p['obs'] for p in points))   # kept as changes
 
     def test_a_preset_and_its_text_are_the_same_game(self):
-        from lib.read_team import preset_team_path
+
+        from data.teams import preset_team_path
+
         job, record = scenario('u_turn')
         texts = []
         for tid in job['presets']:

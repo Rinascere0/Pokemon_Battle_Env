@@ -126,7 +126,9 @@ def team(first, rest=None):
 def what_the_presets_carry():
     """{class: {name: the Pokemon of the presets that has it}} as ``(species, item, ability, moves)``; for a move the
     first Pokemon of the presets that has it among its moves (one whose Imposter would change it on entry is passed)."""
-    from lib.read_team import list_preset_team_ids, parse_team_sheet, preset_team_path
+
+    from data.teams import list_preset_team_ids, parse_team_sheet, preset_team_path
+
     carry = {'ability': {}, 'item': {}, 'move': {}}
     for tid in list_preset_team_ids():
         with open(preset_team_path(tid), encoding='utf-8') as handle:
@@ -156,7 +158,9 @@ def types_of(species):
 
 def lands(move_type, own_types):
     """The multiplier of a move of ``move_type`` on a Pokemon of ``own_types`` (0: it does not affect it)."""
-    from lib.functions import Attr_Mat, Attr_dict
+
+    from engine.queries import Attr_Mat, Attr_dict
+
     out = 1
     for own in own_types:
         if own in Attr_dict and move_type in Attr_dict:
@@ -187,7 +191,9 @@ def first_attack(moves):
 
 def z_move_of(item, moves):
     """The first of the moves the item turns into a Z move (the engine's own table); the first move when it does none."""
-    from lib.const import z_crystals
+
+    from engine.rules.items import Z_CRYSTALS as z_crystals
+
     kind = z_crystals.get(item)
     return next((m for m in moves if TYPES_OF.get(m) == kind), moves[0])
 
@@ -382,7 +388,9 @@ def fill_recipes():
         for item in items:
             add('item', item, holder_attacks_with('attacks-' + key(kind), WEAK[(kind, PHYSICAL)], WEAK[(kind, SPECIAL)]))
     add('item', 'Normal Gem', holder_attacks_with('attacks-normal', 'Tackle'))
-    from lib.const import nature_gift
+
+    from engine.rules.items import NATURE_GIFT as nature_gift
+
     for item in nature_gift:                                  # every berry: Natural Gift is the move it is eaten by
         add('item', item, holder_attacks_with('natural-gift', 'Natural Gift'))
     # moves
@@ -663,7 +671,9 @@ def main(argv=None):
             print('%s (%d): %s' % (kind, len(carry[kind]), ', '.join(sorted(str(n) for n in carry[kind]))))
         return 0
     if args.check:
-        from lib.read_team import parse_team_sheet
+
+        from data.teams import parse_team_sheet
+
         staged = PASS + list(WEAK.values()) + list(STRONG_MOVE.values()) + [m for _, m in EFFECT_MOVES] + [m for _, m in GIVEN]
         staged += TAKES_ITEM + sum(REPLACES_ABILITY, []) + ['False Swipe', 'Leer', 'Growl', 'Screech', 'Rest', 'Confuse Ray', 'Taunt',
                                                    'Encore', 'Disable', 'Giga Drain', 'Explosion', 'Hyper Voice', 'Fake Out',

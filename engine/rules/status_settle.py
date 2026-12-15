@@ -6,7 +6,9 @@ from data.rules.gen7 import CONFUSION_SELF_HIT
 from engine.events import emit
 from engine.hooks import status, volatile
 from engine.rules.moves import ENCORE_FAIL_MOVES
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 @volatile('before_status', 'substitute')

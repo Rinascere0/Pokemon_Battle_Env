@@ -3,7 +3,9 @@
 from engine.events import emit
 from engine.hooks import ability
 from engine.rules.items import is_unremovable
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 @ability('hit_count', 'skilllink')

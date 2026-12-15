@@ -38,7 +38,10 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from engine.events import EventMon, EventSeat                                     # noqa: E402
-from lib.const import Signal, logType                                             # noqa: E402
+
+from engine.ids import logType
+from net.ids import Signal
+
 from main import beats                                                            # noqa: E402
 from main.log import _Beats                                                       # noqa: E402
 from main.log import BattleLog                                                    # noqa: E402

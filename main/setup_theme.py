@@ -10,7 +10,9 @@ import math
 from PyQt5.QtCore import QPointF, QRectF, Qt
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
-from lib.const import Color as TYPE_RGB       # 'r, g, b' per type: what the battle window colours its move buttons with
+
+from ui.display import Color as TYPE_RGB
+
 
 TOKENS = {
     'background': '#111722',    # the window
@@ -73,7 +75,7 @@ def contrast(first, second):
 
 
 def type_color(type_name):
-    """The colour of a type, from the engine's own table (``lib.const.Color``)."""
+    """The colour of a type, from the engine's own table (``ui.display.Color``)."""
     rgb = TYPE_RGB[str(type_name).lower()]
     return '#%02X%02X%02X' % tuple(int(part) for part in rgb.split(','))
 

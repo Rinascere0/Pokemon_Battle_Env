@@ -8,7 +8,9 @@ from engine.rules.moves import (
     INSTRUCT_FAIL_MOVES, ME_FIRST_FAIL_MOVES, MIMIC_FAIL_MOVES,
     NATURE_POWER_TERRAIN_MOVES,
 )
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 @move('bellydrum')

@@ -45,13 +45,18 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from data.moves import Moves
-from lib.const import Signal, names
+
+from net.ids import Signal
+from ui.display import names
+
 from main import web_server
 from main.web_server import (
     DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, WebServer, _ws_accept,
     connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
 )
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
+from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
 from main.game import Game
 from main.team_selection import TeamChoice
 from ui import games as lobby_games
@@ -722,9 +727,16 @@ class PageTests(unittest.TestCase):
 
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
-        from lib.const import Color, mega_stones, z_crystals
-        from lib.functions import item_to_key
-        from lib.read_team import TIERS, TIER_LABELS
+
+        from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
+        from ui.display import Color
+
+
+        from data.keys import item_to_key
+
+
+        from data.teams import TIERS, TIER_LABELS
+
         from main.game import AI_LEVELS
         from main.team_browser import TAGS
         from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES

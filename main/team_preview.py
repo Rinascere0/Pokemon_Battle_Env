@@ -2,7 +2,7 @@
 """What a team text comes to, and how a team and one of its Pokémon are shown.
 
 ``check_team`` is the one place where the setup dialog parses a team and checks it.  It
-builds what the engine would load (``lib.read_team.parse_team_sets``), runs the engine's own
+builds what the engine would load (``data.teams.parse_team_sets``), runs the engine's own
 data check (``legality_problems``) and places each problem where it belongs (which Pokémon,
 which part of its set).  The dialog decides nothing about the rules itself.
 
@@ -18,8 +18,13 @@ from PyQt5.QtGui import QColor, QFontMetricsF, QIcon, QMovie, QPainter
 from PyQt5.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit,
                              QPushButton, QSizePolicy, QStackedLayout, QStackedWidget, QVBoxLayout, QWidget)
 from data.pokedex import pokedex
-from lib.const import Nature, mega_stones
-from lib.read_team import NEUTRAL_NATURES, legality_problems, parse_team_sets
+
+from data.stats import Nature
+from engine.rules.items import MEGA_STONES as mega_stones
+
+
+from data.teams import NEUTRAL_NATURES, legality_problems, parse_team_sets
+
 from main import setup_theme, team_art
 from main.setup_widgets import ElidedLabel
 

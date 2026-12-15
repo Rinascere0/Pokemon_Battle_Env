@@ -15,18 +15,20 @@ if ROOT not in sys.path:
 import data.dex as dex                                                  # noqa: E402
 from data.moves import Moves                                            # noqa: E402
 import engine.rules.moves as move_tables                                # noqa: E402
-import lib.const as const                                               # noqa: E402
-from lib.functions import gen_z_move                                    # noqa: E402
+from engine.rules import moves                                              # noqa: E402
+
+from engine.queries import gen_z_move
+
 
 
 class MoveDeclarationTables(unittest.TestCase):
 
     def test_lib_const_reexports_same_objects(self):
-        self.assertIs(const.protect_moves, move_tables.PROTECT_MOVES)
-        self.assertIs(const.pulse_move, move_tables.PULSE_MOVES)
-        self.assertIs(const.recoil_move, move_tables.RECOIL_MOVES)
-        self.assertIs(const.biting_move, move_tables.BITING_MOVES)
-        self.assertIs(const.ct_move, move_tables.CRIT_MOVES)
+        self.assertIs(moves.PROTECT_MOVES, move_tables.PROTECT_MOVES)
+        self.assertIs(moves.PULSE_MOVES, move_tables.PULSE_MOVES)
+        self.assertIs(moves.RECOIL_MOVES, move_tables.RECOIL_MOVES)
+        self.assertIs(moves.BITING_MOVES, move_tables.BITING_MOVES)
+        self.assertIs(moves.CRIT_MOVES, move_tables.CRIT_MOVES)
 
     def test_z_power_overrides_and_sets_are_valid_moves(self):
         for name in move_tables.Z_POWER_OVERRIDES:

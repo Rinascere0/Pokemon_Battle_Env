@@ -18,7 +18,9 @@ keeps of it (a preset id or a team sheet), parsed once and cached.
 import random
 from functools import lru_cache
 
-from lib.read_team import parse_team_sheet, read_team_by_id
+
+from data.teams import parse_team_sheet, read_team_by_id
+
 
 STATS = ('hp', 'atk', 'def', 'spa', 'spd', 'spe')
 LEVELS = ('team', 'combination', 'configuration', 'species')

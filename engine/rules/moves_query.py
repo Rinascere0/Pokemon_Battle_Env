@@ -1,10 +1,10 @@
 """Pure query-side move handlers registered on multi-point move hooks (stage 5, batch 5g-2, closes 5g).
 
 Read-only rules asked by ``engine/queries.py`` (``fixed_damage``, ``power``,
-``attack_defense``, ``damage``, ``turned_away``) and ``lib/functions.py``
+``attack_defense``, ``damage``, ``turned_away``) and ``engine/queries.py``
 (``calc_type_buff``).  Never emits, draws randomness, or mutates battle state;
 every Pokemon attribute read here is guarded by ``tests/test_views.py`` against
-``lib.views.Seen.__slots__``.
+``engine.views.Seen.__slots__``.
 """
 import math
 
@@ -237,7 +237,7 @@ def thunder_wave_immunity(sk_type, target):
     return sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr
 
 
-# ---- type_effectiveness (lib/functions.py calc_type_buff)
+# ---- type_effectiveness (engine/queries.py calc_type_buff)
 
 @move('type_effectiveness', 'flyingpress')
 def flying_press_type_buff(type_buff, target, get_attr_fac):

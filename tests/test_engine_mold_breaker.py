@@ -19,7 +19,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib.const import ActionType                             # noqa: E402
+
+from engine.ids import ActionType
+
 from engine.env import Env                                     # noqa: E402
 from tests.fixtures import (EXCADRILL, FODDER, _Pin, _Pinned, _battle, _block, _lost, _mentions,
                             _mon, _move_action, _pivot, _sheet, _team, _turn, _two_teams, quiet)

@@ -33,7 +33,9 @@ def preset_teams():
     """
     items, abilities = set(), set()
     try:
-        from lib.read_team import path
+
+        from data.teams import path
+
         folder = os.path.join(path, 'team')
         for name in os.listdir(folder):
             if not (name.isdigit() or name.endswith('.txt')):
@@ -53,14 +55,18 @@ def preset_teams():
 def known():
     """``{table: [names]}`` of every species, move, item and ability the data and the preset teams
     name today, by name: what a new number is given to."""
-    import lib.const as const
     from data.moves import Moves
     from data.pokedex import pokedex
+    from engine import ids as const
+    from engine.queries import Attr_dict
+    from engine.rules.items import (ATTR_BERRIES as attr_berry, HP_BERRIES as hp_berry,
+                                    MEMORIES as memories, MEGA_STONES as mega_stones, STAT_BERRIES as stat_berry,
+                                    TYPE_PLATES as plates, Z_CRYSTALS as z_crystals)
     species = set(dex['name'] for dex in pokedex.values() if dex.get('name'))
     moves = set((mv.get('name') or '').strip() for mv in Moves.values()) - {''}
     items, abilities = preset_teams()
-    names = set(const.mega_stones) | set(const.z_crystals) | set(const.memories) | set(const.plates)
-    names |= set(const.hp_berry) | set(const.stat_berry) | set(const.attr_berry) | items
+    names = set(mega_stones) | set(z_crystals) | set(memories) | set(plates)
+    names |= set(hp_berry) | set(stat_berry) | set(attr_berry) | items
     every = set(a for dex in pokedex.values() for a in (dex.get('abilities') or {}).values() if a) | abilities
     return dict(SPECIES=sorted(species), MOVES=sorted(moves), ITEMS=sorted(set(n.strip() for n in names)),
                 ABILITIES=sorted(set(a.strip() for a in every)))

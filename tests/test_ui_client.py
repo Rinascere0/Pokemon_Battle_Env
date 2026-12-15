@@ -30,8 +30,11 @@ from PyQt5.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QPainter
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QFrame, QMessageBox
 
-from lib import const
-from lib.const import Signal, ActionType
+from ui.display import Color
+
+from engine.ids import ActionType
+from net.ids import Signal
+
 from main import client_ui
 from main.client_ui import Client_UI
 from ui import battle_widgets
@@ -476,10 +479,10 @@ class ChoiceFeedbackTests(unittest.TestCase):
         for action_type in (ActionType.Common, ActionType.Z_Move, ActionType.Mega):
             ui.update(_state(), Signal.Move)
             plain = ui.moves[2].look()             # U-turn, a Bug move: its card in the type's strip (ui/battle_widgets.py MoveCard)
-            self.assertEqual(plain, 'typed:' + const.Color['bug'])
+            self.assertEqual(plain, 'typed:' + Color['bug'])
             ui.send_action(action_type, 2)
             self.assertFalse(ui.moves[2].isEnabled(), action_type)
-            self.assertEqual(ui.moves[2].look(), 'chosen:' + const.Color['bug'], action_type)   # framed in it
+            self.assertEqual(ui.moves[2].look(), 'chosen:' + Color['bug'], action_type)   # framed in it
             # the next state from the engine takes the mark off again
             ui.update(_state(), None)
             self.assertEqual(ui.moves[2].look(), plain, action_type)
@@ -680,8 +683,8 @@ class CardTests(unittest.TestCase):
         ui = _make_ui()
         ui.update(_state(), Signal.Move)
         for i, (name, colour, info) in enumerate((
-                ('Earthquake', const.Color['ground'], 'Ground · Physical'), ('Stone Edge', const.Color['rock'], 'Rock · Physical'),
-                ('U-turn', const.Color['bug'], 'Bug · Physical'), ('Stealth Rock', const.Color['rock'], 'Rock · Status'))):
+                ('Earthquake', Color['ground'], 'Ground · Physical'), ('Stone Edge', Color['rock'], 'Rock · Physical'),
+                ('U-turn', Color['bug'], 'Bug · Physical'), ('Stealth Rock', Color['rock'], 'Rock · Status'))):
             card = ui.moves[i]
             self.assertEqual((card.text(), card._info, card.look()), (name + '\n16/16', info, 'typed:' + colour), name)
             r, g, b = (int(v) for v in colour.split(','))
@@ -696,9 +699,9 @@ class CardTests(unittest.TestCase):
         state['my_team']['masks']['move'][3] = False
         ui.update(state, Signal.Move)
         card = ui.moves[3]
-        r, g, b = (int(v) for v in const.Color['rock'].split(','))
+        r, g, b = (int(v) for v in Color['rock'].split(','))
         self.assertEqual([m.isEnabled() for m in ui.moves], [True, True, True, False])
-        ground = self._tinted(const.Color['rock'], ui_styles.C_PANEL, TYPE_TINT * 0.5)
+        ground = self._tinted(Color['rock'], ui_styles.C_PANEL, TYPE_TINT * 0.5)
         for got, want in zip(self._pixel(card, 2, 40).getRgb()[:3], (0.55 * r + 0.45 * ground[0], 0.55 * g + 0.45 * ground[1],
                                                                       0.55 * b + 0.45 * ground[2])):
             self.assertLessEqual(abs(got - want), 1)
@@ -1431,8 +1434,12 @@ class StonePicturesTests(unittest.TestCase):
     (tests/test_web_server.py: ``power_stones`` of ``/api/config``)."""
 
     def test_every_stone_has_its_picture_and_nothing_else_is_there(self):
-        from lib.const import mega_stones, z_crystals
-        from lib.functions import item_to_key
+
+        from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
+
+
+        from data.keys import item_to_key
+
         from tests.test_web_server import Z_CRYSTALS_OF_SINGLE_SPECIES
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'resource', 'assets', 'powers')
         self.assertEqual((len(mega_stones), len(z_crystals), len(Z_CRYSTALS_OF_SINGLE_SPECIES)), (47, 18, 17))

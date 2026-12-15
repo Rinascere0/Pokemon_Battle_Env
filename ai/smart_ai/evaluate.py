@@ -13,7 +13,9 @@ A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
 keeps the thousands of evaluations cheap.
 """
 from data.rules.gen7 import CONFUSION_SELF_HIT
-from lib.functions import get_attr_fac, imm_ground
+
+from engine.queries import get_attr_fac, imm_ground
+
 from ai.smart_ai.sim import FixedRandom, by_pid
 
 WIN = 30.0

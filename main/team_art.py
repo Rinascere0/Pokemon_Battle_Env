@@ -10,7 +10,9 @@ import zipfile
 from PyQt5.QtCore import QRectF, QSize, Qt
 from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap
 
-from lib.functions import pkm_to_key
+
+from data.keys import pkm_to_key
+
 
 
 def _resource_dir():
@@ -95,7 +97,7 @@ def placeholder(size):
 
 
 def _icon_bytes(key):
-    """The bytes of the icon ``key`` (``lib.functions.pkm_to_key`` of a name) in ``icon.zip``,
+    """The bytes of the icon ``key`` (``data.keys.pkm_to_key`` of a name) in ``icon.zip``,
     or ``None``."""
     global _icon_zip
     try:

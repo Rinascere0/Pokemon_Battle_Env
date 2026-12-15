@@ -8,7 +8,7 @@
 
 ## 总览
 
-「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条、第 195–198 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `lib/read_team.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数；第 199 条统计的是 2026-12-12 的全部 500 套，办法相同。
+「预置队伍里」一列，以及各条「影响」里说的套数，统计的是 2026-11-30 之前就有的 51 套预置队伍（001–051 号）。之后加入的预置队伍没有逐条核对，新队伍带不带这些问题以实际为准。第 82–88 条、第 90 条和第 103 条是例外：它们统计的是发现当时的全部预置队伍，各条里写了总数。第 174–193 条、第 195–198 条也是例外：它们统计的是 2026-12-11 的全部 500 套预置队伍（用项目自己的队伍解析 `data/teams.py` 逐套数的，一套队伍里带几次都算一套），各条里写了套数；第 199 条统计的是 2026-12-12 的全部 500 套，办法相同。
 
 | 编号 | 问题 | 类别 | 预置队伍里 |
 |------|------|------|------------|
@@ -37,7 +37,7 @@
 | 98 | `icon.zip` 里 47 个条目不是图片：这些宝可梦在对战窗口的换人位上没有小头像 | 资源 | 无 |
 | 99 | 九个名字的点、撇号、冒号和 é 留在键里，找不到自己的小头像 | 资源 | 无 |
 | 100 | Gastrodon-East 在对战窗口的换人位上不退回 Gastrodon 的小头像 | 资源 | 2 套 |
-| 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`lib/read_team.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
+| 102 | 引擎和旧 AI 的文件在 Python 3.8 以上编译时有 `SyntaxWarning`，`data/teams.py` 有转义序列的 `DeprecationWarning` | 工程 | — |
 | 111 | 座位的换人校验在两处和训练环境的掩码不一致：最后一只在场时收下换回它自己的动作，一只都不剩时收任何位置 | 接口 | — |
 | 113 | 对局卡住时训练环境自己一直转：`BattleEnv._go_on` 没有上限 | 工程 | — |
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
@@ -162,11 +162,11 @@
 
 | 占 1200 局 | 什么时候 | 报错和位置 | 复现用的种子和队伍 |
 |---|---|---|---|
-| 241 局（20.1%） | 轮到它选换上谁时，对方场上是一只已经倒下的宝可梦：双方在同一回合各有宝可梦倒下（比如对方用自爆），或者它的 U-turn / Volt Switch 打倒了对方。对方还没选出替补，观测里对方在场的那只 HP 是 0 | `ZeroDivisionError`。`lib/tool2.py` 的 `find_threaten_move`，`perc = dmg / target['hp']` | `80521324`，4,38 |
+| 241 局（20.1%） | 轮到它选换上谁时，对方场上是一只已经倒下的宝可梦：双方在同一回合各有宝可梦倒下（比如对方用自爆），或者它的 U-turn / Volt Switch 打倒了对方。对方还没选出替补，观测里对方在场的那只 HP 是 0 | `ZeroDivisionError`。`ai/legacy/tool2.py` 的 `find_threaten_move`，`perc = dmg / target['hp']` | `80521324`，4,38 |
 | 88 局（7.3%） | 找不到合适的队员时，`find_best_counter` / `find_best_check` 交回占位值 `{'name': None}`，还给它一个极小的权重（千万分之一或百万分之一）。它只剩最后一只、别的候选权重也很小时，占位值就被抽中 | 选招时 `find_move_id` 返回 `None`：多数在 `masks['z'][None]` 处抛 `TypeError`；能 Mega 时交出招式编号是 `None` 的动作，在 `check_valid_action` 里抛 `TypeError`。选替补时在 `find_best_switch` 末尾的 `action['id']` 抛 `KeyError` | `634621275`，2,28；`303516320`，47,30 |
 | 48 局（4.0%） | 对方队伍里有 Salazzle 或 Aegislash（预置队伍 14、51），选首发时就崩 | `KeyError`。`get_moveset` 的 `Moveset[name]`：使用率统计 `data/moveset.py` 里没有这两种 | `14939938`，14,43 |
 | 46 局（3.8%） | 对方场上的宝可梦还活着，但 HP 不到最大值的 0.5%（比如靠气势披带剩下 1 点）。`Game.get_state` 给对方的 `hp_perc` 是 `round(pkm.HP / pkm.maxHP, 2)`，1/304 四舍五入成 0，`calc_stats` 据此把对方的 HP 算成 0 | `ZeroDivisionError`，和第一行是同一句 | `135520872`，9,37 |
-| 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`lib/const.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
+| 40 局（3.3%） | 对方队伍里有百变怪（预置队伍 49），选首发时就崩 | `KeyError: 'Hardy'`。`gen_stats` 的 `Nature[nature]`：统计里百变怪的性格写的是 Hardy，`engine/ids.py` 的性格表里只有 20 种非中性性格 | `573258819`，49,40 |
 
 - 影响：只影响 `AI_LEVEL = 'beta'` 和基准里的 `BetaPlayer`。50 套能用的预置队伍里，它对 3 套连首发都选不出来。对局线程没有异常兜底（第 73 条），按同样的机理，界面上选 beta 的对局会卡住，没有在界面里复现。2026-12-01 复核：500 套预置队伍里有 363 套至少带一只使用率统计里没有的物种（ubers 238 套、UU 110 套每套都有，OU 8 套，原有 7 套），对方是这些队伍时它选首发就崩在 `get_moveset`：`python ai/arena.py --a BetaPlayer --b RandomPlayer --game-seed 20261201 --teams 1,393 --games 1 --workers 1` 报 `KeyError: 'froslass'`，`--teams 393,392` 报 `KeyError: 'azelf'`。也就是说随机抽预置队伍时，beta 一方现在大多数对局一开始就崩。2026-12-04 再核（PR #58，按 Beta 出招时自己的查法 `get_moveset`，每套各打一局）：是 355 套——能 Mega 进化的物种它查的是 Mega 形态那一条，统计里有，所以 OU 少 7 套、Ubers 少 1 套；另有一套（49 号，百变怪）它崩在 `Nature['Hardy']`（上表第五行）。合计 356 套它选不出首发，其余 144 套（OU 143、Ubers 1）过得去第一问。
 - 建议：选替补时对方已经倒下，就不做对位计算；`hp_perc` 不要四舍五入成 0；找不到候选时不要交回占位值；`get_moveset` 查不到时退回通用配招，`ai/smart_ai/knowledge.py` 里有现成的。另一个选择是不再维护它，从 `AI_LEVEL` 的选项里拿掉。
@@ -175,7 +175,7 @@
 ### 116. 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价
 
 - 症状：`AlphaPlayer`、`BetaPlayer` 给一招打分只看伤害，不乘命中率。把 Thunderbolt 的 `accuracy` 改成 30，评分一个数都不变。
-- 位置：`lib/tool.py`、`lib/tool2.py` 的 `calc_dmg`：答案是 `queries.damage` 的 `fixed`，或者 `before * stab * type_buff * other`，没有命中这一项；策略（`find_best_action`、`find_best_switch`）里也没有读 `accuracy`。
+- 位置：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的 `calc_dmg`：答案是 `queries.damage` 的 `fixed`，或者 `before * stab * type_buff * other`，没有命中这一项；策略（`find_best_action`、`find_best_switch`）里也没有读 `accuracy`。
 - 规则：—（AI 的强弱，不是引擎的规则）。
 - 影响：`AI_LEVEL` 是 `alpha`、`beta` 的对局和基准里，Stone Edge、Fire Blast、Thunder、Focus Blast、Hydro Pump 这类招和同威力的必中招一样受青睐；一击必杀的招也一样（第 117 条）。500 套预置队伍里 472 套带着命中率不到 100 % 的攻击招式（Stone Edge 193 套、Precipice Blades 178 套、Draco Meteor 93 套）。
 - 连带：第 117 条。
@@ -197,7 +197,7 @@
 ### 117. 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中
 
 - 症状：Fissure、Horn Drill、Guillotine、Sheer Cold 这四招，`AlphaPlayer`、`BetaPlayer` 的评分是对方估计的整条 HP；只要够得着，就和打出同样伤害的必中招一个价，抽签时照样被抽中。
-- 位置：`engine/queries.py` 的 `fixed_damage`（`'ohko' in move` 时答 `target.HP`，这是引擎的规则，没有错）；`lib/tool.py`、`lib/tool2.py` 的 `calc_dmg` 直接取 `queries.damage` 的 `fixed`。
+- 位置：`engine/queries.py` 的 `fixed_damage`（`'ohko' in move` 时答 `target.HP`，这是引擎的规则，没有错）；`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的 `calc_dmg` 直接取 `queries.damage` 的 `fixed`。
 - 规则：一击必杀的招命中率是 30 %（数据里就是 30）；对等级比自己高的目标无效；Sheer Cold 对冰属性无效。后两条引擎里没有见到分支（`grep -n ohko` 只有两处：上面那个函数和 `main/utils.py` 里 Anticipation 的一处）——读代码所见，没有跑过，没有核实，记在这里。
 - 影响：只影响带这四招的队伍。500 套预置队伍里一套都没有；自定义队伍里有，`AI_LEVEL` 是 `alpha`、`beta` 的对局就会看到。2026-12-04 之前这四招按威力 0 的公式评，只有个位数（同一个局面是 8.0），从来选不中；现在会了。这是 PR #58 事先声明的差异（`tests/test_old_ai_queries.py` 的 `DECLARED`，`fixed`）。
 - 连带：第 116 条。评分乘上命中率，这一条跟着好。
@@ -284,7 +284,7 @@
 ### 78. `plans/PROJECT_ANALYSIS.md` 是按旧版代码写的
 
 - 症状：文档开头说"基于仓库当前代码整理"，但内容至少四处和现状对不上：
-  - 预置队伍写成"`read_team(tid=0)` 时随机 `1–27` 号预设队"，现在是全部预置队伍里按编号随机抽（`team/NNN_说明.txt`，`lib/read_team.py` 的 `list_preset_team_ids`）。
+  - 预置队伍写成"`read_team(tid=0)` 时随机 `1–27` 号预设队"，现在是全部预置队伍里按编号随机抽（`team/NNN_说明.txt`，`data/teams.py` 的 `list_preset_team_ids`）。
   - "缺少自动化测试"，现在 `tests/` 下有 214 个。
   - `run.py` 写成三种模式、"分支里 `if game_mode == '2p'` 永远不会成立"，现在是四种模式（0 AI 对 AI、1 人机、2 联机、3 回放），没有 `2p` 分支。
   - 玩家一览只有 `AlphaPlayer` / `BetaPlayer` / `RandomPlayer`，没有后来的 `SmartPlayer` / `GeniusPlayer` / `NetPlayer`。
@@ -292,7 +292,7 @@
 - 位置：`plans/PROJECT_ANALYSIS.md`，第 2 节的表、第 7.2.4 和 7.3.5 条。
 - 影响：只影响文档。把它当现状读会得出错误结论（比如"没有测试"）。[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 把它当作现状的逐项分析来引用。
 - 建议：按现状修订，或者在开头声明按哪个版本写成、哪些已过时（`ARCHITECTURE_PROPOSAL.md` 开头就声明了基线提交）。
-- 验证：读文档对照 `lib/read_team.py` 的 `read_team`、`tests/` 目录、`run.py`、`main/player.py`。
+- 验证：读文档对照 `data/teams.py` 的 `read_team`、`tests/` 目录、`run.py`、`main/player.py`。
 
 ### 79. `ai/arena.py` 带 `--game-seed` 时汇总行不对
 
@@ -321,7 +321,7 @@
 
 ### 87. 外观形态的名字读不进来（Florges-White 这类）
 
-- 症状：队伍文本里写 `Florges-White`、`Vivillon-Meadow`、`Deerling-Summer` 这种只差外观的形态时，整支队伍读不进来：`TeamParseError: 构建宝可梦失败: 'florgeswhite'`。凡是经 `lib/read_team.py` 的 `parse_team_sheet` 读的队伍都会遇到（预置队伍，以及训练环境里直接给的队伍文本）；Showdown 的导出里，这些形态的名字是带后缀的。
+- 症状：队伍文本里写 `Florges-White`、`Vivillon-Meadow`、`Deerling-Summer` 这种只差外观的形态时，整支队伍读不进来：`TeamParseError: 构建宝可梦失败: 'florgeswhite'`。凡是经 `data/teams.py` 的 `parse_team_sheet` 读的队伍都会遇到（预置队伍，以及训练环境里直接给的队伍文本）；Showdown 的导出里，这些形态的名字是带后缀的。
 - 位置：`main/pokemon.py` 的 `Pokemon.__init__` 用名字（去掉空格和连字符、转小写）查 `data/pokedex.py`；图鉴把这些名字列在本体条目的 `cosmeticFormes` 字段里，没有自己的条目。27 个物种共列了 105 个这样的名字（Unown 的 27 种写法、Vivillon 的 17 种花纹、Furfrou、Alcremie、Minior、Flabébé 一家、四季的 Deerling 和 Sawsbuck 等）；Gastrodon-East 是补过条目的例外。
 - 规则：外观形态和本体的能力、特性、属性完全相同，只是样子不同。
 - 影响：预置队伍里没有。UU 的 430 号在源数据里写的是 `Florges-White`，导入时按本体写成了 `Florges`（`tests/test_read_team.py` 有一条测试守着）。
@@ -349,13 +349,13 @@
 
 ### 90. 预置队伍的分级跟着队伍集走，不是按禁用表：71 套带着所在分级禁用的宝可梦
 
-- 症状：预置队伍的分级是按编号段划的（`lib/read_team.py` 的 `PRESET_TIERS`：001–152 是 OU，153–391 是 Ubers，392–501 是 UU），跟的是队伍来自哪个队伍集，没有对照禁用表。拿 Pokémon Showdown 的最终第七世代分级逐套核对 500 套预置：OU 的 152 套里有 42 套带着 UUBL 或 Uber 的宝可梦，UU 的 110 套里有 29 套带着 OU 或 UUBL 的宝可梦。Ubers 不禁宝可梦，都对得上。
+- 症状：预置队伍的分级是按编号段划的（`data/teams.py` 的 `PRESET_TIERS`：001–152 是 OU，153–391 是 Ubers，392–501 是 UU），跟的是队伍来自哪个队伍集，没有对照禁用表。拿 Pokémon Showdown 的最终第七世代分级逐套核对 500 套预置：OU 的 152 套里有 42 套带着 UUBL 或 Uber 的宝可梦，UU 的 110 套里有 29 套带着 OU 或 UUBL 的宝可梦。Ubers 不禁宝可梦，都对得上。
   - OU：Weavile（UUBL）15 套，Latios-Mega（UUBL）9 套，Gyarados、Alakazam、Heracross-Mega 各 3–4 套，Thundurus-Therian、Hoopa-Unbound、Pinsir-Mega、Dragonite 各 2 套，Latios、Quagsire、Gallade-Mega 各 1 套；原有的 051 带 Aegislash（Uber），152 带 Blaziken（Uber）。42 套里 14 套是项目原有的队伍（001、002、004、006、012、016、026、036、040、048、049、050、051、152），28 套来自 gen7ou 队伍集。多半是队伍集收集时这些宝可梦还在 OU，后来才降下去的，这一点没有逐个核对各时期的禁用表。
   - UU：Quagsire（UUBL）17 套，Kommo-o（OU）5 套，Gliscor（OU）3 套，Breloom（UUBL）2 套，Serperior（OU）、Rotom-Wash（OU）、Buzzwole（UUBL）各 1 套。
-- 位置：`team/` 下的预置队伍；`lib/read_team.py` 的 `PRESET_TIERS`。
+- 位置：`team/` 下的预置队伍；`data/teams.py` 的 `PRESET_TIERS`。
 - 规则：Showdown 的分级各有一张禁用表，队伍里只能有该分级允许的宝可梦：OU 不能用 Uber 和 UUBL，UU 不能用 Uber、OU 和 UUBL。
 - 影响：同分级对局里会遇上越级的宝可梦。OU 的 152 套里有 42 套按最终分级打不了 OU；UU 的 29 套里，19 套只带 UUBL 的宝可梦，在 OU 合法，另 10 套带着 OU 的宝可梦，按最终分级只能进 Ubers。
-- 连带：引擎本身没有禁用表，`legality_errors` 也不查分级（`lib/read_team.py` 里的说明写了不在它的范围内）。Ubers 的 179 号带 Giratina-Origin 和 Arceus-Ground，这两个名字在 Showdown 的分级数据里没有单独的条目，没有核对；216 号一只 Uber 也没有，但 Ubers 不禁宝可梦，是合法的。
+- 连带：引擎本身没有禁用表，`legality_errors` 也不查分级（`data/teams.py` 里的说明写了不在它的范围内）。Ubers 的 179 号带 Giratina-Origin 和 Arceus-Ground，这两个名字在 Showdown 的分级数据里没有单独的条目，没有核对；216 号一只 Uber 也没有，但 Ubers 不禁宝可梦，是合法的。
 - 建议：先定按哪张禁用表来分，第七世代最终的，还是队伍集收集当时的。定了之后两条路：改队伍，把越级的宝可梦换成源队伍里的替补；或者把整套队伍挪到它合法的分级（UU 的 19 套可以归 OU，其余 10 套和 OU 的 42 套只能进 Ubers，或者改）。`PRESET_TIERS` 是按编号段划的，挪队伍就得把它改成逐个编号的表。
 - 验证：2026-12-01，用 Pokémon Showdown 的分级数据（`@pkmn/dex` 的 `formats-data`，第七世代）逐套核对 500 套预置。在仓库根目录用 grep 能数出同样的套数（宝可梦的分级以 Showdown 当时的数据为准，名单变了数字也会变）：
 
@@ -417,8 +417,8 @@
 
 ### 99. 九个名字的点、撇号、冒号和 é 留在键里，取不到自己的小头像
 
-- 症状：`lib/functions.py` 的 `pkm_to_key` 只去掉空格、连字符和弯引号（’）再转小写。小头像的文件名还去掉了 `.`、`'`、`:`、`%`，é 也写成了 e（`mrmime.png`、`mimejr.png`、`typenull.png`、`flabebe.png`、`zygarde10.png`、`oricoriopau.png`）。所以 Mr. Mime、Mr. Mime-Galar、Mr. Rime、Mime Jr.、MissingNo.、Type: Null、Zygarde-10%、Oricorio-Pa'u、Flabébé 这九个名字用这个键永远取不到自己的文件。图鉴 1240 个名字里 48 个没有自己的图片：这九个是键不对，38 个是第 98 条的占位文件，还有一个（Pokestar UFO-ex）素材包里没有这个条目。
-- 位置：`lib/functions.py` 的 `pkm_to_key`。拿它取小头像的是 `main/client_ui.py`（换人位）、`main/team_art.py` 的 `mini_icon`、`main/web_server.py` 的 `icon_url`。它也是 `lib/tool.py`、`lib/tool2.py` 查图鉴用的键，不能随手改。
+- 症状：`engine/queries.py` 的 `pkm_to_key` 只去掉空格、连字符和弯引号（’）再转小写。小头像的文件名还去掉了 `.`、`'`、`:`、`%`，é 也写成了 e（`mrmime.png`、`mimejr.png`、`typenull.png`、`flabebe.png`、`zygarde10.png`、`oricoriopau.png`）。所以 Mr. Mime、Mr. Mime-Galar、Mr. Rime、Mime Jr.、MissingNo.、Type: Null、Zygarde-10%、Oricorio-Pa'u、Flabébé 这九个名字用这个键永远取不到自己的文件。图鉴 1240 个名字里 48 个没有自己的图片：这九个是键不对，38 个是第 98 条的占位文件，还有一个（Pokestar UFO-ex）素材包里没有这个条目。
+- 位置：`engine/queries.py` 的 `pkm_to_key`。拿它取小头像的是 `main/client_ui.py`（换人位）、`main/team_art.py` 的 `mini_icon`、`main/web_server.py` 的 `icon_url`。它也是 `ai/legacy/tool.py`、`ai/legacy/tool2.py` 查图鉴用的键，不能随手改。
 - 规则：—（素材的命名）。
 - 影响：现在和第 98 条分不开：这九个的文件本身也是占位的，改对了键也还没有图片。其中 Oricorio-Pa'u、Zygarde-10% 带连字符，对战设置里退回了物种的小头像；其余七个是空的。补图片之前要先定下键怎么写。
 - 建议：小头像单独用一个键（去掉标点，重音字母还原成 ASCII），三处取小头像的都用它；或者把文件名改成和 `pkm_to_key` 一致。
@@ -436,12 +436,12 @@
 
 ### 102. 引擎和旧 AI 的文件在 Python 3.8 以上编译时有警告
 
-- 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`lib/tool.py`、`lib/tool2.py`（各 3 处）、`lib/functions.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`lib/read_team.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
+- 症状（以下逐项统计来自旧环境）：项目原按 3.7 写，2026-12-02 起兼容和验证目标统一为 3.12。在 3.11 上逐个文件编译：`main/utils.py`（14 处）、`main/pokemon.py`（4 处）、`ai/legacy/tool.py`、`ai/legacy/tool2.py`（各 3 处）、`engine/queries.py`（1 处）共 25 处 `SyntaxWarning: "is" with a literal`（拿 `is`、`is not` 去比一个字符串或数字，该用 `==`）；`data/teams.py` 有 10 处 `DeprecationWarning: invalid escape sequence`（正则里的 `\s`、`-` 写在普通字符串里）。
 - 位置：上面六个文件（2026-12-03 架构重构阶段 2g、2h 之后，其中两处的位置变了：`main/pokemon.py` 的 4 处在 `engine/mon.py`，`main/utils.py` 的 14 处里 5 处在 `engine/queries.py`）。
 - 规则：—（工程）。
 - 影响：3.7 上只是默认不显示的警告，不影响运行。解释器升到 3.8 以后，导入时满屏警告；把输出接走的测试会被打扰。那 25 处里有没有哪一处现在就比较出错，没有逐条看。
 - 建议：逐处换成 `==`、`!=`（先看清每一处比的是什么）；正则加上 `r` 前缀。
-- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`lib/tool.py`、`lib/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`lib/functions.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
+- 验证：2026-12-02 在 Python 3.11.0 上编译，按文件和警告文本计数。2026-12-04（PR #58）更新：`ai/legacy/tool.py`、`ai/legacy/tool2.py` 的各 3 处写在伤害公式里，随公式删掉了；`grep -n " is '\| is not '" engine/*.py main/*.py lib/*.py` 现在是 19 行（`engine/mon.py` 4、`engine/queries.py` 5、`main/utils.py` 9、`engine/queries.py` 1）。拿 `is` 比较现在成立是因为两边是同一个驻留的字面量：`python -c "print(''.join(['b', 'r', 'n']) is 'brn')"` 打出 `False`（前面还有一行 `SyntaxWarning`）。
 
 ### 111. 座位的换人校验在两处和训练环境的掩码不一致
 
@@ -455,7 +455,7 @@
 
   ```python
   from types import SimpleNamespace as NS
-  from lib.const import ActionType
+  from engine.ids import ActionType
   from main.player import Player
   from ai.neural.env import BattleEnv
 
@@ -756,7 +756,7 @@
 
       python - <<'EOF'
       from engine.events import EventMon, EventSeat
-      from lib.const import logType
+      from engine.ids import logType
       from main.log import BattleLog
       mon = EventMon(EventSeat(0, 'Satoshi'), 0, 'Entei')
       log = object.__new__(BattleLog)
@@ -780,10 +780,10 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 记第 143 条时读同一个函数见到，没有修。
 
-### 145. `main/client_ui.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `lib.const` 的星号导入
+### 145. `main/client_ui.py` 里 ruff 的 44 条旧发现：两个没用到的 import、两个没用的局部变量、两个没有占位符的 f-string、一个多余的分号，以及文件开头 `sys.path` 之后的 import 和 `engine.ids` 的星号导入
 
-- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from lib.const import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
-- 位置：`main/client_ui.py` 开头的 import 和文件末尾 `__main__` 那一段；`from lib.const import *` 及用到它的函数。
+- 症状：`ruff check --isolated --no-cache --select E4,E7,E9,F main/client_ui.py` 报 44 条，`master` 的 `f47dfda` 上就是这 44 条：F401 两条（`QComboBox`、`QRect` 引入了没有用到；前者是 #69 把 Speed 的下拉框换成图标按钮以后留下的），F841 两条（局部变量 `ff` 和文件末尾 `__main__` 那一段的 `app` 赋了值没有用），F541 两条（没有占位符的 f-string），E703 一条（一句末尾多余的分号），E402 六条（模块顶部的 import 不在文件开头：前面有 `sys.path` 的处理），F403 一条和 F405 二十九条（`from engine.ids import *`，以及从它来的名字）。后两种共 37 条，是这个文件原来的写法。
+- 位置：`main/client_ui.py` 开头的 import 和文件末尾 `__main__` 那一段；`from engine.ids import *` 及用到它的函数。
 - 规则：—（代码的卫生）。
 - 影响：没有运行时的影响。
 - 连带：第 132 条（`main/server.py` 的两条 F401）。仓库没有 lint 的配置，别的旧文件没有查过；#62 只清了大厅那几个文件里的九处。
@@ -792,7 +792,7 @@
 - 级别：P3。
 - 来源：历史遗留。2026-12-07 做对战窗口重排那一轮（PR #72）对改过的每个 Python 文件跑 ruff 时见到的；不属于那一轮的范围，在 Checkpoint 里问用户要不要另行修，记在这里等答复。
 - 进展（2026-12-09，重构阶段 4f-1 和 4f-2，PR #87、#88）：重新数过，没有修。4f-1 把样式函数搬走之后是 37 条：`main/client_ui.py` 34 条（建议里的两个 f-string、没用的 `ff` 和那个分号跟着样式函数到了 `ui/styles.py`，那里现在是 3 条：两个 f-string、一个没用的局部变量），`ui/format.py` 没有条。4f-2 把展示器搬走之后是 25 条：`main/client_ui.py` 22 条（F401 两条 `QComboBox`、`QRect`；F841 一条 `app`；E703 一条；E402 4 条；F403 一条和 F405 13 条），`ui/styles.py` 3 条，`ui/format.py`、`ui/presenter.py` 没有条；两批都没有新的发现。建议里那几处现在分散在两个文件里，条数要照上面的重新对；星号导入和从它来的名字（F403 加 F405，共 14 条）还在窗口里。
-- 进展（2026-12-10，重构阶段 4g，PR #89）：重新数过，没有修，这一批没有新的发现。窗口照旧：`main/client_ui.py` 22 条、`ui/styles.py` 3 条（4g 在窗口里只换了收消息的那一段）。这一批改动的 18 个 Python 文件和 `ui/format.py`、`ui/styles.py`、`ui/presenter.py` 一起，同一组选择（E4、E7、E9、F）：`master` 39 条，这一批之后 37 条；三个新文件（`net/` 的两个、`tests/test_net_protocol.py`）没有条。少掉的两条是 `main/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`。剩下不在窗口和 `ui/styles.py` 里的 12 条原来就有：`main/game.py` 3 条、`main/ui_player.py` 4 条（都是 `lib.const` 的星号导入和从它来的名字），`tests/test_web_server.py` 1 条（E402），`tests/test_ui_lobby.py` 1 条（没用的局部变量 `third`），`tools/ui_dump.py` 1 条（没用的 `tempfile`），`tools/wire.py` 1 条（没用的局部变量 `real_build`），`main/server.py` 1 条（第 132 条）。
+- 进展（2026-12-10，重构阶段 4g，PR #89）：重新数过，没有修，这一批没有新的发现。窗口照旧：`main/client_ui.py` 22 条、`ui/styles.py` 3 条（4g 在窗口里只换了收消息的那一段）。这一批改动的 18 个 Python 文件和 `ui/format.py`、`ui/styles.py`、`ui/presenter.py` 一起，同一组选择（E4、E7、E9、F）：`master` 39 条，这一批之后 37 条；三个新文件（`net/` 的两个、`tests/test_net_protocol.py`）没有条。少掉的两条是 `main/server.py` 的 `ThreadPoolExecutor`（第 132 条）和 `tests/test_wire.py` 的 `re`。剩下不在窗口和 `ui/styles.py` 里的 12 条原来就有：`main/game.py` 3 条、`main/ui_player.py` 4 条（都是 `engine.ids` 的星号导入和从它来的名字），`tests/test_web_server.py` 1 条（E402），`tests/test_ui_lobby.py` 1 条（没用的局部变量 `third`），`tools/ui_dump.py` 1 条（没用的 `tempfile`），`tools/wire.py` 1 条（没用的局部变量 `real_build`），`main/server.py` 1 条（第 132 条）。
 
 ### 146. 页面上窗口不到 326 宽的手机（320×568）轮到出招时，顶上那句提示放不进它的框：最后一个字母被截掉
 
@@ -934,7 +934,7 @@
 
   ```python
   import random
-  from lib.const import ActionType
+  from engine.ids import ActionType
   import tests.test_engine_turn as t
   from tests.test_smart_ai import quiet
 
@@ -1132,7 +1132,7 @@
 ### 198. 一只宝可梦写了五个招式：多出来的那几行悄悄丢掉，检查说合法，打的时候只有前四个
 
 - 症状：队伍文本里一只宝可梦下面写了五个招式（Showdown 导出不会这样，自己粘贴、编辑时会），读进来只有前四个，没有任何提示；对战设置里的队伍检查答 `valid`、`issues` 为空；对局里这只宝可梦只有前四个招式。写六个也一样。少于四个是拦住的（"Hawlucha 没有读到 4 个招式（读到 3 个）…"）。
-- 位置：`lib/read_team.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`lib/read_team.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`main/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
+- 位置：`data/teams.py:34–52` 的 `_team_regex` 只认四行招式（`Move1`–`Move4`）；`data/teams.py:259–276` 的 `_parse_set` 数读到几个，少于四个报 `TeamParseError`，多于四个不看；`main/team_preview.py:94` 的 `check_team` 只把读到的错误列出来。
 - 规则：—（接口）。
 - 影响：预置队伍 500 套的 3000 只都是四个招式，碰不到；自己写的队伍会带着少掉的招式进对局，而且检查不提醒。
 - 连带：没有。

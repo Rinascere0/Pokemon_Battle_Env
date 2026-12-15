@@ -26,7 +26,9 @@ from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDia
                              QGridLayout, QHBoxLayout, QLabel, QListView, QPlainTextEdit, QPushButton, QScrollArea,
                              QSizePolicy, QStackedLayout, QStackedWidget, QVBoxLayout, QWidget)
 
-from lib.read_team import (TeamParseError, list_preset_team_ids, preset_team_path, preset_tier, TIERS, TIER_LABELS)
+
+from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, preset_team_path, preset_tier
+
 from main.game import AI_LEVELS
 from main import setup_theme
 from main.setup_widgets import ComboBox, ElidedLabel, SearchBox
@@ -41,7 +43,7 @@ class TeamChoice:
     mode: str  # 'random' | 'preset' | 'text'
     preset_id: int = None      # the preset; for a random team, the one the dialog drew and showed
     showdown_text: str = None
-    tier: str = None  # one of ``lib.read_team.TIERS``: the game is played in it, whoever picks a team at random
+    tier: str = None  # one of ``data.teams.TIERS``: the game is played in it, whoever picks a team at random
 
     def to_wire(self) -> str:
         """The team as a client hands it to the server: ``RANDOM|tier``, ``PRESET|id`` (its tier is

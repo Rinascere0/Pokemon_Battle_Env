@@ -27,7 +27,10 @@ import main.player as player_mod
 import main.ui_player as ui_player_mod
 import session.match as match
 import session.session as session_mod
-from lib.const import ActionType, Signal
+
+from engine.ids import ActionType
+from net.ids import Signal
+
 from session import CANCELLED
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -2,7 +2,7 @@
 is what it believes of the other side: a set from the usage statistics (``get_moveset``) and the stats worked out
 from it (``calc_stats``, ``gen_stats``).  What it asks about the battle -- what a move would do, whether a move can
 reach its target -- it asks the engine (``engine/queries.py``), over views built from the observation
-(``lib/views.py``).  Until stage 3 of the architecture refactor it kept a copy of the damage formula here;
+(``engine/views.py``).  Until stage 3 of the architecture refactor it kept a copy of the damage formula here;
 ``tests/old_ai_scoring.py`` keeps it as it was, and ``tests/test_old_ai_queries.py`` holds the two against each
 other.
 
@@ -15,9 +15,16 @@ from data.moves import Moves
 from data.pokedex import pokedex
 from data.moveset import Moveset
 from engine import queries
-from lib import views
-from lib.functions import dex_key, move_to_key, pkm_to_key, allowed_move
-from lib.const import *
+from engine import views
+
+from data.keys import dex_key, move_to_key, pkm_to_key
+from engine.legality import allowed_move
+
+from data.keys import dex_key, pkm_to_key
+from data.stats import Nature, gen_stats
+from engine.ids import ActionType, Status, SwitchType
+from engine.legality import allowed_move
+from engine.rules.items import MEGA_STONES as mega_stones
 
 
 def find_status_move(user, target, env, mask):
@@ -320,7 +327,7 @@ def calc_stats(user, moveset, env):
     reads it there): the set ``moveset`` the usage statistics give its species; its battle stats worked out from it
     by ``gen_stats`` and the engine (``queries.stat_values``: with its stages, its status and the field), and its HP
     as the estimated maximum times the fraction that is seen; and under ``'raw'`` the six raw stats, which is how a
-    view of it knows them (``lib/views.py``)."""
+    view of it knows them (``engine/views.py``)."""
     user.update(moveset)
     believed = views.believed(user, gen_stats(user, moveset), views.Field(env))
     user['raw'] = believed.stats
