@@ -58,7 +58,11 @@ def build_seat(spec, seed, samples=None):
     """A ``Player`` for a spec: what ``ai.arena.load_player`` reads, ``net:<checkpoint>`` for a neural player
     (``ai.neural.player.NetPlayer``), ``shadow:<checkpoint>`` for a neural player with the strategy AI
     watching it (``ai.neural.shadow``), or ``search:<policy>[+<value>]`` for a neural player that looks one
-    turn ahead (``ai.neural.search``)."""
+    turn ahead (``ai.neural.search``), or ``qsearch:<policy>[+<value>]`` for the same search with the
+    selective second layer (``ai.neural.search2``, the explicitly opted-in high-strength preset)."""
+    if spec.startswith('qsearch:'):
+        from ai.neural.search2 import TwoPlySearchPlayer
+        return TwoPlySearchPlayer.load(spec[len('qsearch:'):], seed)
     if spec.startswith('search:'):
         from ai.neural.search import SearchPlayer
         return SearchPlayer.load(spec[len('search:'):], seed)

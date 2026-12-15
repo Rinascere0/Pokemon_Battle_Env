@@ -181,6 +181,7 @@ GROUPS = {
             'tests.test_rl_structured_ablations',
             'tests.test_rl_structured_mixture',
             'tests.test_rl_training_state',
+            'tests.test_search2',
             'tests.test_tiers',
         ),
         'expected_skips': {},
