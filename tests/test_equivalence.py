@@ -1153,7 +1153,7 @@ class Commands(unittest.TestCase):
 
     @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
     def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
-        from main import beats as beats_module
+        from ui import beats as beats_module
         out, corpus = self.path('ui-animate/messages.jsonl.gz'), self.path('ui-animate/corpus')
         code, text = run_command('ui', '--workers', '4', '--out', out, '--corpus', corpus, '--animate')
         self.assertEqual(code, 0, text)
@@ -1381,7 +1381,7 @@ class SessionedGame(unittest.TestCase):
     def test_the_battle_as_a_seat_that_animates_it_takes_it(self):
         """``animate``: the seats are clients that animate the battle -- the same battle, its lines grouped
         into beats, one message a beat that carries it, and a seat asked outside the beats."""
-        from main import beats as beats_module
+        from ui import beats as beats_module
         job, record = scenario('u_turn')
         played = quiet(E.play_sessioned, [(record, job)], animate=True)
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},

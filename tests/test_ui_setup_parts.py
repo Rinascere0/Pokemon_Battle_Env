@@ -23,9 +23,9 @@ from ui.display import Color
 
 from data.teams import list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
 
-from main import setup_theme, team_art
-from main.setup_widgets import ElidedLabel, SearchBox
-from main.team_browser import (FAVOURITE_ROLE, PRESET_ROLE, TAGS, Preset, PresetFilter, PresetModel, display_name,
+from ui.dialogs import setup_theme, team_art
+from ui.dialogs.setup_widgets import ElidedLabel, SearchBox
+from ui.dialogs.team_browser import (FAVOURITE_ROLE, PRESET_ROLE, TAGS, Preset, PresetFilter, PresetModel, display_name,
                                forget_presets, inferred_tags, load_presets, matches, named_tags, scan_team)
 
 HAS_ASSETS = os.path.isdir(team_art.SPRITE_DIR) and os.path.isfile(team_art.ICON_ZIP)

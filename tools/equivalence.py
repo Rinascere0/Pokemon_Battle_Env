@@ -1958,7 +1958,7 @@ def shell(texts, seed=1, seat=None, server=None):
 def animated(game):
     """``game`` as a window that switched the animations on has it (``animate=True``): its log keeps a
     director, and the battle is not kept waiting for a beat to be shown."""
-    from main import beats
+    from ui import beats
     clips = beats.catalog(os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json'))
     if not clips.get('clips'):
         raise RecordError('the assets hold no animations (resource/assets/fx/index.json): a battle cannot be '

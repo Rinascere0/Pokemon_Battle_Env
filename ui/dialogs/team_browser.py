@@ -22,7 +22,7 @@ from data import teams as read_team
 
 from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
 
-from main import setup_theme, team_art
+from ui.dialogs import setup_theme, team_art
 
 PRESET_ROLE = Qt.UserRole + 1        # the Preset
 FAVOURITE_ROLE = Qt.UserRole + 2     # whether the preset is marked as a favourite

@@ -1373,7 +1373,7 @@ class TheTierOfTheGame(unittest.TestCase):
 
 
 def team_choice(mode, text=None, preset=None, tier=None):
-    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``main/team_selection.py`` imports Qt: these
+    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``ui/dialogs/team_selection.py`` imports Qt: these
     tests do not)."""
     return types.SimpleNamespace(mode=mode, showdown_text=text, preset_id=preset, tier=tier)
 

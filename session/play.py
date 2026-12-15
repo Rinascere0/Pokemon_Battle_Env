@@ -9,7 +9,7 @@ copy of the message as it was at that moment, for the engine goes on and changes
 at the seat's pace:
 
 * a line, the state as it was told with it: shown, and the next one ``latency`` later (0.2 s, as the pauses were);
-* a beat (``main/beats.py``): shown, and the next one when the seat says it was shown (``shown``), or after the
+* a beat (``ui/beats.py``): shown, and the next one when the seat says it was shown (``shown``), or after the
   beat's own length and a moment more (the director's ``grace``) -- as long as the battle waited for it;
 * an ask: shown in its turn, so the seat's input opens only when what came before it was shown -- and then the
   queue is free: what the seat is told next (its answer's step) is shown as it comes.  An ask is the last thing a

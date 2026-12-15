@@ -336,10 +336,10 @@ def cmd_qt(args, scratch):
 
     from engine.ids import ActionType
 
-    from main import client_ui
-    from main.client_ui import Client_UI
+    from ui import battle_window as client_ui
+    from ui.battle_window import Client_UI
     from ui import styles as ui_styles
-    from main.team_selection import BattleSetup, TeamChoice
+    from ui.dialogs.team_selection import BattleSetup, TeamChoice
     def replays_dir():                       # what the window saves goes with the run, not into the tree
         path = os.path.join(scratch, 'replays')
         os.makedirs(path, exist_ok=True)

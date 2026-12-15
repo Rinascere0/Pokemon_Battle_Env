@@ -25,8 +25,8 @@ from engine.rules.items import MEGA_STONES as mega_stones
 
 from data.teams import NEUTRAL_NATURES, legality_problems, parse_team_sets
 
-from main import setup_theme, team_art
-from main.setup_widgets import ElidedLabel
+from ui.dialogs import setup_theme, team_art
+from ui.dialogs.setup_widgets import ElidedLabel
 
 STATUS_EMPTY, STATUS_INVALID, STATUS_UNCHECKED, STATUS_VALID = 'empty', 'invalid', 'unchecked', 'valid'
 
@@ -131,7 +131,7 @@ def sheet_heads(text):
     in the order of ``parse_team_sets``.  The mark is ``'M'``, ``'F'`` or ``None``: what the
     engine keeps is not always it (a set of a species with two genders and no mark gets one at
     random), so the text is read again for it."""
-    from main.team_browser import _head
+    from ui.dialogs.team_browser import _head
     heads = []
     text = str(text).replace('\r\n', '\n').replace('\r', '\n')
     for block in re.split(r'\n\s*\n', text):

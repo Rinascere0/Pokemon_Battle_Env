@@ -29,7 +29,7 @@ from engine.project import LEFT
 from engine.ids import ActionType
 from net.ids import Signal
 
-from main import client_ui
+from ui import battle_window as client_ui
 from ui import format as ui_format
 from ui import styles as ui_styles
 from ui.format import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
@@ -570,7 +570,7 @@ if __name__ == '__main__':
 
 class WhereTheFormattingLivesTests(unittest.TestCase):
     """Since batch 4f-1 of the refactor (2026-12-09) what the window says is computed in ``ui/format.py``, which
-    needs no Qt, and its styles are in ``ui/styles.py``; the window (``main/client_ui.py``) imports both and keeps
+    needs no Qt, and its styles are in ``ui/styles.py``; the window (``ui/battle_window.py``) imports both and keeps
     no copy of its own."""
 
     @staticmethod

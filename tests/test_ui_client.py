@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests of the desktop battle window (``main/client_ui.py``, ``ui/battle_widgets.py``), offscreen.
+"""Tests of the desktop battle window (``ui/battle_window.py``, ``ui/battle_widgets.py``), offscreen.
 
 Covers three P0 fixes from docs/plans/UI_UX_REVIEW.md:
   * online Rematch clears the finished battle (log + replay snapshots),
@@ -35,13 +35,13 @@ from ui.display import Color
 from engine.ids import ActionType
 from net.ids import Signal
 
-from main import client_ui
-from main.client_ui import Client_UI
+from ui import battle_window as client_ui
+from ui.battle_window import Client_UI
 from ui import battle_widgets
 from ui import fx_player
 from ui import styles as ui_styles
 from ui.format import pkm_to_tip
-from main.team_selection import BattleSetup, TeamChoice
+from ui.dialogs.team_selection import BattleSetup, TeamChoice
 from session import replay as pbr
 
 class _Choice(object):

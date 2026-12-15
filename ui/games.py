@@ -141,7 +141,7 @@ def sprite_dir():
     heroes named after Pokemon have no portrait in the theme of that game and take the sprite of their namesake (2026-12-11,
     on the user's word: the pictures stay in the assets of this repository and never go into the game's).  None where the
     assets are not checked out: the page then draws those heroes without a portrait."""
-    from main import team_art
+    from ui.dialogs import team_art
     return team_art.SPRITE_DIR if os.path.isdir(team_art.SPRITE_DIR) else None
 
 

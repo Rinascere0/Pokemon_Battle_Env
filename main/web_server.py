@@ -7,7 +7,7 @@ One HTTP port carries three things:
   switch icons, the backdrop), and under ``/shark/`` the files of the page of PokeShark
   (below) and, under ``/shark/art/``, the art of its theme -- which files there are is
   the game's own to say (``ui/games.py``, ``pokeshark_art``).  ``web/`` is a port of
-  ``main/client_ui.py``.
+  ``ui/battle_window.py``.
 * **``/ws/online``**: a WebSocket that stands in for the desktop client's TCP socket.
   The page speaks JSON; every message is checked here, written in the wire format of
   ``main/server.py`` and sent to the game server over TCP.  Nothing in the game server
@@ -26,8 +26,8 @@ One HTTP port carries three things:
 
 Small HTTP endpoints do what the dialogs of the desktop client do in Python, each by
 calling the function the dialog calls: checking and previewing a team
-(``/api/team/preview``, ``main.team_preview.check_team``) and listing the preset teams for
-the browser of the setup dialog (``/api/presets``, ``main.team_browser.load_presets``);
+(``/api/team/preview``, ``ui.dialogs.team_preview.check_team``) and listing the preset teams for
+the browser of the setup dialog (``/api/presets``, ``ui.dialogs.team_browser.load_presets``);
 saving a replay as the desktop client saves one (``/api/replay/save``, the format of ``session/replay.py``
 since stage 4, batch 4i) and opening one (``/api/replay/open``).
 
@@ -40,7 +40,7 @@ of a replay are the server's too (``/api/replay/views``, and ``views`` in the an
 ``/api/replay/open``).
 
 A page that animates the battle (``web/fx.js``) takes the events of a battle against the
-computer in beats (``main/beats.py``): it says so on ``/ws/pve`` (``{"kind": "watch"}``),
+computer in beats (``ui/beats.py``): it says so on ``/ws/pve`` (``{"kind": "watch"}``),
 gets one message per beat with it, and says when it has shown one (``{"kind": "presented"}``).
 The clips it plays are served from ``resource/assets/fx/`` (``/assets/fx/...``).
 
@@ -88,15 +88,15 @@ from data.keys import pkm_to_key
 
 from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 
-from main import beats
+from ui import beats
 from main.game import AI_LEVELS, Game
 from session.match import play as play_local
 from session.play import LATENCY, PlayQueue, Ticker
 from session.session import CRASH
-from main.team_browser import TAGS, load_presets
-from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
+from ui.dialogs.team_browser import TAGS, load_presets
+from ui.dialogs.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES, TeamChoice
 from ui import games as lobby_games    # the lobby's games besides the battle: read without Qt, as this module is run
-from main.team_preview import (
+from ui.dialogs.team_preview import (
     STATS, STATUS_UNCHECKED, STATUS_VALID, check_team, describe_check, dex_key, gender_symbol,
     mega_form, nature_text, sheet_heads, stat_line,
 )
@@ -294,7 +294,7 @@ def _move_json(info):
 
 
 def check_json(check, sprite, heads=()):
-    """A checked team (``main.team_preview.TeamCheck``) for the page: how its check went, each
+    """A checked team (``ui.dialogs.team_preview.TeamCheck``) for the page: how its check went, each
     of its places, and its issues placed as the dialog's status line names them.  A place is
     ``{"pokemon": …}`` (what the engine builds from the set), ``{"problem": …}`` for a set that
     could not be read, or None for one that is not there.  ``sprite`` is
@@ -318,7 +318,7 @@ def check_json(check, sprite, heads=()):
 
 def team_problem(text):
     """Why no battle may start from the team text ``text``, as the setup dialog decides it
-    before it accepts (``main.team_preview.check_team``: a team passes its check or it is
+    before it accepts (``ui.dialogs.team_preview.check_team``: a team passes its check or it is
     refused, #25), else None."""
     check = check_team(text)
     if check.status == STATUS_VALID:
@@ -370,7 +370,7 @@ def _shown_with(presenter, state, asked, beat=None, me=None, **flags):
 
 class PageView(object):
     """What the server works out for the battle window of one page, as the desktop window works it out for itself
-    (``main/client_ui.py``: ``present`` and ``_refresh_prompt``): with each message of the seat the page is given its
+    (``ui/battle_window.py``: ``present`` and ``_refresh_prompt``): with each message of the seat the page is given its
     view model (``ui/presenter.py``, ``Presenter.feed``) and the wording of the turn prompt for the moments at which no
     message comes (``Presenter.prompts``); with a message that is a beat, the view models of the states the window is
     set to along it (``cues``) and where the weather or the terrain is another at a cue than at the beat's end
@@ -961,7 +961,7 @@ class LocalBattle(object):
     def watch(self, on):
         """The page animates the battle from now on (``on``) or takes it event by event again.  It holds
         for the battle being played and for those that follow; the events reach the page in beats
-        (``main/beats.py``), which is what lets it play a move as one thing.  Without animations in the
+        (``ui/beats.py``), which is what lets it play a move as one thing.  Without animations in the
         assets there is nothing to play, and the events go on one by one.  A beat the page is being sent is
         not waited for any more (the page cut it short when its animations went off, and will not say it
         showed it)."""
@@ -1059,7 +1059,7 @@ def team_choice(obj):
     ``TIERS`` or none, a preset is one there is, and the team passed the check the dialog
     makes before it accepts (``team_problem``).  A random team may name the preset the dialog
     drew and showed (``preset_id``): the battle plays it when the game is of its tier, as the
-    desktop client does (``main.ui_player.myPlayer.apply_team_choice``)."""
+    desktop client does (``ui.ui_player.myPlayer.apply_team_choice``)."""
     if not isinstance(obj, dict):
         return None
     mode = obj.get('mode')
@@ -1523,7 +1523,7 @@ class WebServer(object):
 
     def presets(self):
         """What the browser of the preset teams shows of each preset
-        (``main.team_browser.load_presets``, as the desktop dialog lists them): its name, its
+        (``ui.dialogs.team_browser.load_presets``, as the desktop dialog lists them): its name, its
         six species with the icon of each as the assets have it (``icon_url``), and its tags,
         by preset id.  Read from ``team/`` each time it is asked for, so a preset added while
         the server runs is on the list as well."""
@@ -1561,7 +1561,7 @@ class WebServer(object):
     def team_preview(self, handler):
         """POST ``{"mode": "preset"|"text", "preset": id, "text": str}``: the team the setup
         dialog previews, checked the one way the desktop dialog checks a team
-        (``main.team_preview.check_team``).  ``{"text", "check", "text_view"}``: what was
+        (``ui.dialogs.team_preview.check_team``).  ``{"text", "check", "text_view"}``: what was
         checked, how its check went with each of its places (``check_json``), and the text
         view of it (``describe_check``); ``{"error"}`` when a preset cannot be read."""
         body = handler._json_body(MAX_TEAM_TEXT * 4)
@@ -1734,7 +1734,7 @@ class WebServer(object):
 
     # ---- the art the page shows ---------------------------------------------------------
     # Where the page finds the art of a Pokémon, so that it does not have to guess at a file
-    # for every form: found as the desktop dialog finds it (``main.team_art.sprite_path`` and
+    # for every form: found as the desktop dialog finds it (``ui.dialogs.team_art.sprite_path`` and
     # ``mini_icon``), a form without art of its own (Gastrodon-East) getting that of its species.
 
     def _random_backdrop(self):

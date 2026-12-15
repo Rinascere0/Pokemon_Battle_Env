@@ -33,8 +33,8 @@ from data.teams import TeamParseError, preset_team_path
 import main.game as game_mod                                        # noqa: E402
 import main.player as player_mod                                    # noqa: E402
 from main.player import AlphaPlayer, RandomPlayer                   # noqa: E402
-from main.team_selection import TeamChoice, apply_team_wire_to_my_player   # noqa: E402
-from main.ui_player import myPlayer                                 # noqa: E402
+from ui.dialogs.team_selection import TeamChoice, apply_team_wire_to_my_player   # noqa: E402
+from ui.ui_player import myPlayer                                 # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
 # two presets of every tier

@@ -41,7 +41,7 @@ from PyQt5.QtWidgets import QScrollArea
 import tests.test_ui_setup as setup_tests
 import ui.games as games
 import ui.lobby as lobby_mod
-from main import setup_theme
+from ui.dialogs import setup_theme
 from tests.test_ui_lobby import LobbyCase
 from tests.test_ui_setup import quiet
 
@@ -477,7 +477,8 @@ class GameTests(GameCase):
             'import ui.games as games',
             'games.POKESHARK_DATA = os.path.join(os.getcwd(), "data", "pokeshark")',
             'import ui.lobby as lobby_mod',
-            'from main import client_ui, team_selection',
+            'from ui import battle_window as client_ui',
+            'from ui.dialogs import team_selection',
             'app = QApplication([])',
             'with patch.object(team_selection, "screen_room", lambda: (1920, 1080)), patch.object(client_ui, "_ensure_icon_dir", lambda: None):',
             '    lobby = lobby_mod.LobbyWindow(settings=QSettings("lobby.ini", QSettings.IniFormat), setup_settings=QSettings("setup.ini", QSettings.IniFormat))',

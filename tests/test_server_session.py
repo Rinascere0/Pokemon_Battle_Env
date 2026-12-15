@@ -292,8 +292,8 @@ class OnTheServer(unittest.TestCase):
     def window(self, seat=1):
         """A desktop battle window as a client that is online makes one (nothing shown yet), for messages to be set on
         as a client sets them (``update``)."""
-        from main import client_ui
-        from main.client_ui import Client_UI
+        from ui import battle_window as client_ui
+        from ui.battle_window import Client_UI
         from tests.test_ui_client import FakeClient
         with contextlib.redirect_stdout(io.StringIO()), patch.object(client_ui, '_ensure_icon_dir', lambda: None):
             return Client_UI(FakeClient(), seat, online=True, ask_setup=False)

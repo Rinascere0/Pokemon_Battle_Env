@@ -45,13 +45,14 @@ from net.ids import Signal
 
 from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
 
-from main import client_ui, setup_theme, team_art, team_selection
+from ui import battle_window as client_ui
+from ui.dialogs import setup_theme, team_art, team_selection
 from main.client import Client
-from main.client_ui import Client_UI
-from main.login_diag import LoginDialog
-from main.setup_widgets import ComboBox, ElidedLabel
-from main.team_preview import STATUS_EMPTY, STATUS_VALID
-from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
+from ui.battle_window import Client_UI
+from ui.dialogs.login_diag import LoginDialog
+from ui.dialogs.setup_widgets import ComboBox, ElidedLabel
+from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_VALID
+from ui.dialogs.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
 from ui.battle_widgets import WINDOW
 from ui.games import GAMES
 

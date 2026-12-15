@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """The beats a seat that animates the battle takes: the events of the battle gathered into what is played
-as one (``main/beats.py``).
+as one (``ui/beats.py``).
 
 Run from the repository root::
 
@@ -42,7 +42,7 @@ from engine.events import EventMon, EventSeat                                   
 from engine.ids import logType
 from net.ids import Signal
 
-from main import beats                                                            # noqa: E402
+from ui import beats                                                            # noqa: E402
 from main.log import _Beats                                                       # noqa: E402
 from main.log import BattleLog                                                    # noqa: E402
 

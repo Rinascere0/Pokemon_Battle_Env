@@ -166,6 +166,8 @@ python tools/equivalence.py bench --out <目录>/performance.json
     python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --examples 2
     python tools/ui_dump.py compare <基线>/dumps/plain/a/qt <基线>/dumps/plain/a/web --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt
 
+2026-12-15 在 `d413e97` 基线的 `ui/corpus`（25 份、6,231 行）上同样这一对命令重量过（桌面/网页各自对流的逐行比是 50/50 全同）：登记的字段之外还见四个，同一类环境差异——`/my/caption/0`（401）、`/foe/caption/0`（388）说明文字一行、`/foe/badges/1`（174）、`/my/badges/1`（81）徽标一行的又一处字宽量法，master（`168e30d`）上同语料同命令逐字段计数完全相同（这个口径是搬动批 6c 的对照，不是两客户端的差别）。
+
 **开着动画的语料上**（1× 录的，25 份、2,574 行），两头各自和自己录的另一遍比是全比的，都是 0 行不同。桌面对网页，留下上表这些字段之后还有 9 行不同，全在带节拍的行里，就是待修第 152 条说的那一处：`hazard_faint` 的人机那一局第 16、17、21、22、39、40、44、45 个事件之后，`rematch` 的人机那一局第 58 个之后（桌面还是上一个状态的回合数、徽标、HP，页面已经更新）；加 `--no-beats` 之后比的 1,204 行里 0 行不同。
 
     python tools/ui_dump.py compare <基线>/dumps/animate/a/qt <基线>/dumps/animate/a/web --skip /icons/sound/1,/foe/badges/3,/foe/badges/4,/my/badges/4,/my/hp_w,/foe/hp_w,initial:/prompt --no-beats

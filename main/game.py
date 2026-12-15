@@ -3,9 +3,9 @@ import random
 from engine.env import Env
 # import your own player class
 from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
-from main.ui_player import myPlayer
+from ui.ui_player import myPlayer
 from main.log import BattleLog
-from main import beats
+from ui import beats
 from engine.utils import Utils
 from engine.project import project
 from engine.events import emit
@@ -239,7 +239,7 @@ class Game:
         self.log_text += log +'\n'
 
     def send_beat(self, beat):
-        """What a seat that animates the battle takes for a number of events (``main/beats.py``): the state
+        """What a seat that animates the battle takes for a number of events (``ui/beats.py``): the state
         as it is now, the lines of the beat as one text, and the beat as each seat sees it (``action_required``
         is nothing: the seats are asked through ``update``, after a ``BattleLog.flush``).  Sent, and not waited
         for: how long a seat takes to show it is ``beat_seconds``, which the seat's play queue waits."""
@@ -264,7 +264,7 @@ class Game:
         return self.log.beat_seconds(beat)
 
     def watch(self, clips):
-        """A seat animates the battle from now on: the events reach it in beats (``main/beats.py``).
+        """A seat animates the battle from now on: the events reach it in beats (``ui/beats.py``).
         ``clips`` is the catalog of what can be played (``beats.catalog``); ``None`` ends it."""
         self.log.watch(None if clips is None else beats.Director(
             clips, lambda seat: self._pivot(seat), getattr(self.log, 'latency', 0.2), self.standing))
@@ -272,7 +272,7 @@ class Game:
     def standing(self):
         """What each seat of a local game is told of the battle as it is now -- ``get_state``, a state a seat, made
         so that nothing of it changes with the engine (``beats.detached``) -- asked by the director as each event is
-        told: what the window of a seat that animates is set to at the cues of its beat (``main/beats.py``).  None
+        told: what the window of a seat that animates is set to at the cues of its beat (``ui/beats.py``).  None
         while a seat has no team.  Nothing is asked of it where no seat animates: the director is made by ``watch``."""
         if self.mode != OFFLINE or not self.client or not all(player.pkms for player in self.players):
             return None                      # no seat takes beats (a server's game), or a seat has no team yet

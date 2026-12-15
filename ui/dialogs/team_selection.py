@@ -10,7 +10,7 @@ computer the player also picks how strong the opponent is.
 ``TeamSelectionDialog`` is two columns: the rules, the opponent and the source
 of the team on the left; on the right what the source needs (the browser of the
 presets, a file, an editor, a random draw) over the preview of the team.  A team
-is checked in one place (``main.team_preview.check_team``) before it is shown,
+is checked in one place (``ui.dialogs.team_preview.check_team``) before it is shown,
 and a battle starts only from the team checked last.  The dialog remembers the
 last choice, so the next battle, a rematch included, starts from what was used
 before.
@@ -30,12 +30,12 @@ from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDia
 from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, preset_team_path, preset_tier
 
 from main.game import AI_LEVELS
-from main import setup_theme
-from main.setup_widgets import ComboBox, ElidedLabel, SearchBox
-from main.team_browser import TAGS, PresetDelegate, PresetFilter, PresetModel, load_presets
-from main.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, PokemonDetail, TeamCheck, TeamPreview,
+from ui.dialogs import setup_theme
+from ui.dialogs.setup_widgets import ComboBox, ElidedLabel, SearchBox
+from ui.dialogs.team_browser import TAGS, PresetDelegate, PresetFilter, PresetModel, load_presets
+from ui.dialogs.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, PokemonDetail, TeamCheck, TeamPreview,
                                check_team, empty_check, sheet_heads, unreadable_check)
-from main.team_preview import describe_team    # noqa: F401  (re-exported: main.web_server imports it from here)
+from ui.dialogs.team_preview import describe_team    # noqa: F401  (re-exported: main.web_server imports it from here)
 
 
 @dataclass
@@ -104,7 +104,7 @@ def apply_team_wire_to_my_player(player, wire: str):
 
 def team_base_dir():
     p = os.path.dirname(os.path.abspath(__file__))
-    return os.path.normpath(os.path.join(p, '..', 'team'))
+    return os.path.normpath(os.path.join(p, '..', '..', 'team'))
 
 
 # how the opponent's levels are named.  ``AI_LEVEL_LABELS`` is the whole line each level

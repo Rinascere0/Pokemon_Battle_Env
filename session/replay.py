@@ -41,7 +41,7 @@ class ReplayError(Exception):
 
 def valid_replay_snapshots(data):
     """Whether ``data`` is a replay: a non-empty list of snapshots (messages), each a dict with a ``state``.  What both
-    clients accept (``main.client_ui.valid_replay_snapshots`` and ``main.web_server.valid_snapshots`` are this)."""
+    clients accept (``ui.battle_window.valid_replay_snapshots`` and ``main.web_server.valid_snapshots`` are this)."""
     if not isinstance(data, list) or not data:
         return False
     for snap in data:

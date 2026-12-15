@@ -42,7 +42,7 @@ class BattleLog:
     shown the battle is the seat's own (``session/play.py``).  Until that batch ``add`` slept ``latency`` after
     every line and, with a seat that animated the battle, waited until the seat had shown a beat.
 
-    A seat that animates the battle takes the events in beats (``main/beats.py``): while one does
+    A seat that animates the battle takes the events in beats (``ui/beats.py``): while one does
     (``watch``, and ``beats`` is what is kept for it), what the engine tells is kept by a
     ``Director`` and sent as a beat when the next event starts something else (``send_beat``).
     A copy of the battle shares the events (``engine/turn.py``); it is shown to nobody.
@@ -68,7 +68,7 @@ class BattleLog:
         self.announced = Told()      # what was told so far, as far as the projection reads it
 
         # the pace of the seats of this battle: how long a line is on show before the next comes.  The log itself
-        # waits for nothing; the director counts it for lines of no step (``main/beats.py``) and the seats' play
+        # waits for nothing; the director counts it for lines of no step (``ui/beats.py``) and the seats' play
         # queues are given it (``session/play.py``)
         self.latency = 0.2
         self.beats = None            # a _Beats while a seat animates the battle: see ``watch``
@@ -942,12 +942,12 @@ class BattleLog:
             between()
 
     def beat_seconds(self, beat):
-        """How long a seat takes to show ``beat`` (``main/beats.py``): what a seat's play queue waits for it to say
+        """How long a seat takes to show ``beat`` (``ui/beats.py``): what a seat's play queue waits for it to say
         the beat was shown, and the moment more.  None when the battle has no director (no seat animates it)."""
         beats = self.beats
         return None if beats is None else beats.director.seconds(beat)
 
-    # ---- beats: what a seat that animates the battle takes (main/beats.py) ---------------------------
+    # ---- beats: what a seat that animates the battle takes (ui/beats.py) ---------------------------
     # The thread of the battle alone feeds the director and sends the beats; ``watch`` is asked for from
     # the seat's side (``Game.watch``, by the thread of the server that serves that seat).  Both take the lock
     # of the beats.  A beat in the making is the battle's to send (it alone may read the game): what the seat

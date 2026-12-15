@@ -7,7 +7,7 @@ written as JSON: the words of the round badge and of the condition panel, what t
 switch slots say, the two Pokémon on the field, what can be clicked, the flags of the battle and the wording of the
 turn prompt.  What is not in it, and each client works out for itself: geometry and font sizes (how wide an HP bar
 is, where a row of badges stands), and animation (an HP bar walking from its old value to its new one, and to zero
-and out when a Pokémon faints).  The desktop window (``main/client_ui.py``) sets a view model onto its controls
+and out when a Pokémon faints).  The desktop window (``ui/battle_window.py``) sets a view model onto its controls
 (``Client_UI.apply``); until batch 4f-2 of the refactor (2026-12-09) all of this was computed in ``Client_UI.update``.
 
 The presenter remembers two things between messages, which no single message can say: which Pokémon was on the

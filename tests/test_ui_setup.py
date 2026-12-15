@@ -29,19 +29,19 @@ from PyQt5.QtWidgets import QApplication, QDialog, QLabel, QStyleOptionViewItem
 from ai import gallery
 import main.game as game_mod
 import main.player as player_mod
-from main import team_selection
+from ui.dialogs import team_selection
 from data import teams as read_team
 
 from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
 
 from main.client import Client
 from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
-from main.team_browser import FAVOURITE_ROLE, TAGS, matches
-from main.team_selection import (AI_LEVEL_LABELS, BattleSetup, TeamChoice, TeamSelectionDialog, apply_team_wire_to_my_player,
+from ui.dialogs.team_browser import FAVOURITE_ROLE, TAGS, matches
+from ui.dialogs.team_selection import (AI_LEVEL_LABELS, BattleSetup, TeamChoice, TeamSelectionDialog, apply_team_wire_to_my_player,
                                   describe_team)
-from main.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, check_team, describe_check, empty_check,
+from ui.dialogs.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, check_team, describe_check, empty_check,
                                   sheet_heads)
-from main.ui_player import myPlayer
+from ui.ui_player import myPlayer
 from tests.test_tiers import pin_random_tier, signature, tiers_of
 
 # the same set six times: enough for the parser, and every line of it is known
@@ -244,7 +244,7 @@ class TeamCheckTests(unittest.TestCase):
 
     @quiet
     def test_a_check_that_cannot_be_made_says_so_instead_of_raising(self):
-        with patch('main.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
+        with patch('ui.dialogs.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
             check = check_team(TEAM_TEXT)
         self.assertEqual(check.status, 'unchecked')
         self.assertIn('reader down', check.reason)

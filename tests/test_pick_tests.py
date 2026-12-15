@@ -75,7 +75,7 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
         """``main/web_server.py`` serves the pages: the web and interface tests, not the engine's.
 
         The desktop drawing files sit on every battle's import path (``main/game.py`` pulls in
-        ``main/client_ui.py`` for the in-game window, which draws with ``ui/battle_widgets.py`` and
+        ``ui/battle_window.py`` for the in-game window, which draws with ``ui/battle_widgets.py`` and
         plans cues with ``ui/fx_plan.py``), so a change there reaches almost every test -- that is
         what the tool says today, and the test says so too.
         """

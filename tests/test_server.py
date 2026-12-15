@@ -74,7 +74,7 @@ from net.ids import Signal
 
 from main.game import Game
 from main.server import DISCONNECT, END, READY, START, WAIT, Server
-from main.team_selection import TeamChoice
+from ui.dialogs.team_selection import TeamChoice
 import session.match as match
 from net import protocol
 from session import CANCELLED, Outcome

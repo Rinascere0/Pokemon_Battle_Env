@@ -19,7 +19,7 @@ def _resource_dir():
     root = getattr(sys, '_MEIPASS', None)
     if root:
         return os.path.join(root, 'resource')
-    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'resource'))
+    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'resource'))
 
 
 ASSETS_DIR = os.path.join(_resource_dir(), 'assets')

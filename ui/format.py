@@ -3,13 +3,13 @@
 of the badges above a Pokémon on the field, the parts of its name tag, the wording of the turn prompt, and the
 hover text of a Pokémon.  Nothing here needs Qt, so it imports without PyQt5 (tests/test_ui_status.py).
 
-The desktop window (``main/client_ui.py``) is told what to show by the presenter, which asks these functions
+The desktop window (``ui/battle_window.py``) is told what to show by the presenter, which asks these functions
 (``ui/presenter.py``); since batch 4h of the refactor (2026-12-10) the page is told the same, by its server
 (``main/web_server.py`` ``PageView``) -- it kept a port of this file in ``web/format.js`` until then, checked
 function for function by ``tests/test_web_client_js.py``; the cases of that check are kept in Python alone in
 ``tests/test_ui_presenter.py`` (``WordingCases``).  The styles of the desktop window's controls are in
 ``ui/styles.py``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in
-``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
+``ui/battle_window.py``, and ``pkm_to_tip`` was a method of its window class.
 """
 import html
 import math
@@ -45,7 +45,7 @@ def _pivot_field_caption_parts(pkm):
 # ---------------------------------------------------------------------------
 # The words of the window's own chrome: the titles of its sections and the names of the ways into what
 # is not on show (2026-12-12, the redesign of the battle window).  They are written here once: the desktop
-# window (main/client_ui.py) reads them, and the page takes them with its tables (/api/config ``labels``:
+# window (ui/battle_window.py) reads them, and the page takes them with its tables (/api/config ``labels``:
 # main/web_server.py) -- a section is called the same on both.  What the window says of the battle comes from
 # the functions below, in English; and since 2026-12-13 so are these, which were the only Chinese in the window
 # (they had been written in the words of the lobby it stands in): the user asked for the battle window to say it

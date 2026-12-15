@@ -12,7 +12,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt5.QtWidgets import QApplication, QDialog
 
-from main.login_diag import LoginDialog
+from ui.dialogs.login_diag import LoginDialog
 
 
 class LoginDialogTests(unittest.TestCase):
