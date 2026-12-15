@@ -7,7 +7,7 @@
   var PBE = root.PBE, Signal = PBE.Signal;
   var UNCONNECTED = 'Unconnected', CONNECTING = 'Connecting', CONNECTED = 'Connected';
 
-  // main/team_selection.py: TeamChoice
+  // ui/dialogs/team_selection.py: TeamChoice
   function TeamChoice(fields) {
     this.mode = fields.mode;
     this.preset_id = fields.preset_id === undefined ? null : fields.preset_id;
@@ -75,7 +75,7 @@
     moves: function () {
       return root.fetch('api/moves', {cache: 'no-cache'}).then(function (r) { return r.json(); });
     },
-    // the preset teams as the browser of the setup dialog lists them (main/team_browser.py):
+    // the preset teams as the browser of the setup dialog lists them (ui/dialogs/team_browser.py):
     // by preset id, each its name, its six species and its tags
     presets: function () {
       return root.fetch('api/presets', {cache: 'no-cache'}).then(function (r) { return r.json(); });
@@ -325,7 +325,7 @@
   };
 
   // Whether the page animates the battle against the computer (web/fx.js): from now on the server
-  // sends what the battle told in beats (main/beats.py), each with its state and the lines of its own.
+  // sends what the battle told in beats (ui/beats.py), each with its state and the lines of its own.
   Client.prototype.watch = function (on) {
     this._send('pve', {kind: 'watch', on: !!on});
   };

@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Tests for the lobby (docs/LOBBY.md): the window ``python run.py``
+"""Tests for the lobby (docs/LOBBY.md): the window ``python -m app``
 opens.
 
 What is checked, offscreen: its layout at the design's size and at the least size; that the
 quick area of the sidebar and the battle centre (the setup dialog embedded as a page) are one
 set-up, each side following the other; that both Start buttons start the same battle, with real
 threads, and that the battle window is a page of the lobby (the lobby stays; the cross on the row
-of the battle closes the window; a battle that is over makes way for the next); the replay; and ``run.py``.
+of the battle closes the window; a battle that is over makes way for the next); the replay; and the entry ``app.run``.
 Also: online play from the lobby (the login, the window that connects with the lobby's team,
 two lobbies that meet on the real game server and play); that a battle is started once at a
 time; that the lobby writes its settings only when the sidebar is folded or unfolded; the
@@ -1555,7 +1555,7 @@ class ComingBackTests(LobbyCase):
 
 
 class EntryPointTests(unittest.TestCase):
-    """``run.py`` and ``run_client_lobby``."""
+    """The entry ``app.run`` (the old root ``run.py``) and ``run_client_lobby``."""
 
     def test_without_arguments_the_lobby_opens_and_the_terminal_is_not_asked(self):
         with patch.object(run, 'run_client_lobby') as lobby, patch('builtins.input') as asked:
@@ -1600,12 +1600,12 @@ class EntryPointTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with patch('sys.stdout', out):
             self.assertEqual(run.main(['--help']), 0)
-        self.assertIn('python run.py [--menu]', out.getvalue())
+        self.assertIn('python -m app [--menu]', out.getvalue())
         self.assertIn('--menu', out.getvalue())
         with patch('sys.stderr', err):
             self.assertEqual(run.main(['--lobby']), 2)
         self.assertIn('unknown arguments: --lobby', err.getvalue())
-        self.assertIn('python run.py [--menu]', err.getvalue())
+        self.assertIn('python -m app [--menu]', err.getvalue())
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@
   and then against the real ``Server`` with a stand-in for Redis;
 * ``/shark/ws``: a game of PokeShark, a game of the lobby that is not the battle, played over a
   WebSocket by a client of this module with the game's own link;
-* the entry point: ``python serve.py``, without and with ``--online`` (the game server then).
+* the entry point: ``python -m app.serve``, without and with ``--online`` (the game server then).
 
 The WebSocket client speaks the protocol (RFC 6455) by hand with the standard library, so
 the page itself is not needed here; ``tests/test_web_client_js.py`` is about the page.
@@ -2577,15 +2577,15 @@ class GameServerTests(unittest.TestCase):
 
 
 class _Run(object):
-    """``python serve.py args``, started by a test from another directory, with what it
+    """``python -m app.serve args``, started by a test from another directory, with what it
     printed.  Its output is read by a thread of its own, and what makes a line is looked at
     only once the line is whole: the output is unbuffered, so a print is two writes, the
     text and its newline, and the two can come as two pieces."""
 
     def __init__(self, args):
         self.process = subprocess.Popen(
-            [sys.executable, os.path.join(ROOT, 'serve.py')] + args,
-            cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+            [sys.executable, '-m', 'app.serve'] + args,
+            cwd=ROOT, env=EntryPointTests._plain_env(),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self._pieces, self._lock = [], threading.Lock()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -2631,7 +2631,7 @@ class _Run(object):
 
 
 class EntryPointTests(unittest.TestCase):
-    """``python serve.py``: the page and, with ``--online``, the game server, in one process
+    """``python -m app.serve``: the page and, with ``--online``, the game server, in one process
     (``app.web_server.main``).  The script is run by its path from another directory."""
 
     @staticmethod
@@ -2647,7 +2647,7 @@ class EntryPointTests(unittest.TestCase):
 
     @staticmethod
     def _run(args, until, timeout=120):
-        """``python serve.py args`` run until a whole line of its output makes ``until`` true
+        """``python -m app.serve args`` run until a whole line of its output makes ``until`` true
         (``EntryPointTests._Run``); it is still running then."""
         run = _Run(args)
         run.until(until, timeout)
@@ -2655,9 +2655,9 @@ class EntryPointTests(unittest.TestCase):
 
     @staticmethod
     def _ended(args):
-        """``(status, output)`` of ``python serve.py args`` that ends by itself."""
-        result = subprocess.run([sys.executable, os.path.join(ROOT, 'serve.py')] + args,
-                                cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+        """``(status, output)`` of ``python -m app.serve args`` that ends by itself."""
+        result = subprocess.run([sys.executable, '-m', 'app.serve'] + args,
+                                cwd=ROOT, env=EntryPointTests._plain_env(),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
         return result.returncode, result.stdout.decode('utf-8', 'replace')
 

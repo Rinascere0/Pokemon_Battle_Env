@@ -1,4 +1,4 @@
-/* The battle window: a port of Client_UI in main/client_ui.py.  The names are the same
+/* The battle window: a port of Client_UI in ui/battle_window.py.  The names are the same
    (flush_ui, _replay_step, myPivotHP, ...) so that the two can be read side by side.
    What each control shows of a message is not worked out here: since batch 4h of the refactor
    (2026-12-10) the server sends the view model of the window with each message (ui/presenter.py,
@@ -1295,7 +1295,7 @@
   };
 
   ClientUI.prototype.apply = function (view, prompts) {
-    // Set a view model onto the controls: a port of Client_UI.apply (main/client_ui.py).  What is the page's own is
+    // Set a view model onto the controls: a port of Client_UI.apply (ui/battle_window.py).  What is the page's own is
     // done here and nothing else.  Of the two edges of a Pokémon on the field -- it just came out, it just fainted --
     // the page is the one to know: they are what was on the field when the window was last set, and a beat cut short
     // sets it at once to the state at the beat's end, which the server cannot know (the desktop's presenter is fed
@@ -1713,7 +1713,7 @@
   // The picture on a power button is the assets' powers/<file>: stretched into the box of the mark (client.css
   // #mega img, #z_move img) where it is the mark itself; fitted into a square box as wide as the button's inside,
   // keeping its proportions, where it is a stone's (the button has .stone then: `#mega.stone img,
-  // #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }`; main/client_ui.py _STONE_BOX is the
+  // #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }`; ui/battle_window.py _STONE_BOX is the
   // desktop's).  It is asked for by the <img> the button holds, which shows what it has until the new picture is
   // there, and is not asked for again where it is the same.  Where the assets have no such file, the button says
   // the power's name (`word`, .no-mark); a stone's picture that does not come gives way to the power's own mark.
@@ -1749,7 +1749,7 @@
   // The stone the Pokémon on the field holds is the mark of the powers it can be given: where the assets carry
   // a picture of it -- resource/assets/powers/<the mark's own name>/<the stone's name>.png, a Mega Stone on the
   // Mega button (powers/mega/), a Z-Crystal on the Z-Move button (powers/z/); which there are is what the
-  // server says of them (power_stones of /api/config, as the desktop asks of the files: main/client_ui.py
+  // server says of them (power_stones of /api/config, as the desktop asks of the files: ui/battle_window.py
   // _power_stone) -- it is on that button, in the stone's box; where the one on the field holds no such stone,
   // or the assets carry no picture of it, the power's own mark is.  ``key`` is the stone's name as the clients
   // name an item (engine/queries.py item_to_key): the view model's ``powers.stone`` for the one on the field

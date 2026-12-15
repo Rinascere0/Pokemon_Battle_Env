@@ -400,7 +400,7 @@ def run_client_replay():
 
 
 def run_client_lobby():
-    """The lobby (``ui/lobby.py``): the window ``python run.py`` opens.  A battle against the
+    """The lobby (``ui/lobby.py``): the window ``python -m app`` opens.  A battle against the
     computer, online play and the replay are started from it, each in the window it always
     had."""
     from ui.lobby import LobbyWindow     # imported here, not above: ui.lobby imports this module's Client

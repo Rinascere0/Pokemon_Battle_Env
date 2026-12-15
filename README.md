@@ -24,7 +24,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 | Area | Notes |
 |------|--------|
 | Ruleset | Gen VII–oriented; OU/UU-oriented move, ability, and item behavior (see the [changelog](docs/CHANGELOG.md) for what has been fixed and the [known issues](docs/PENDING_ISSUES.md) for what is still wrong) |
-| Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by `serve.py`) |
+| Clients | PyQt5-based battle UI; the same window in a browser (the [web client](docs/WEB_CLIENT.md), served by `pbe-serve`) |
 | Networking | Multi-game server; login and reconnect supported; web players and desktop players meet in the same server |
 | Data | Pokémon and move datasets derived from **Pokémon Showdown**–style sources; sample teams credited below |
 | AIs | A reading AI (`GeniusPlayer`, the default computer opponent) built on a strategy AI (`SmartPlayer`), and the older heuristic AIs; see [`docs/ai/`](docs/ai/) |
@@ -35,7 +35,7 @@ Bug reports and notes on missing or incorrect mechanics are welcome.
 
 - **Python** 3.12.x is the compatibility target and required development and validation environment; results from other Python versions do not replace validation on 3.12
 - **Operating system**: Windows is the primary development target; other platforms may work if dependencies install cleanly
-- **Online / persistence** (when enabled): **Redis**, reached at `127.0.0.1:6380` by default (`--redis-host` and `--redis-port` of `serve.py` change it)
+- **Online / persistence** (when enabled): **Redis**, reached at `127.0.0.1:6380` by default (`--redis-host` and `--redis-port` of `pbe-serve` change it)
 - **Web client**: any current browser (Chrome, Edge, Firefox, Safari); it adds no dependency, and `node` on the PATH is only needed to run its script tests
 
 ---
@@ -79,15 +79,15 @@ in the submodule's README and in [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md), secti
 The launchers are the two scripts at the repository root. From there, run:
 
 ```bash
-python run.py             # the game: the lobby
-python run.py --menu      # the game: the terminal menu, as it was before the lobby
-python serve.py           # the server: the web client's page, with battles against the computer and replays
-python serve.py --online  # the server: the page and the game server, for online play (see Online play below)
+python -m app            # the game: the lobby (or `pbe`, the console entry)
+python -m app --menu     # the game: the terminal menu, as it was before the lobby
+pbe-serve                # the server: the web client's page, with battles against the computer and replays
+pbe-serve --online       # the server: the page and the game server, for online play (see Online play below)
 ```
 
-`python serve.py --help` lists the ports and the other options.
+`pbe-serve --help` lists the ports and the other options.
 
-`python run.py` opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. What it is made of, and why it is the way it is, is in [`docs/LOBBY.md`](docs/LOBBY.md) (in Chinese).
+`python -m app` (or `pbe`) opens the **lobby** (1440 × 900 by default, 1024 × 640 at the least): a header, a sidebar, the pages of the main area and a status bar. What it is made of, and why it is the way it is, is in [`docs/LOBBY.md`](docs/LOBBY.md) (in Chinese).
 
 **PokeShark**, a card game of the Three Kingdoms kind (三国杀) that is a project of its own mounted at `games/pokeshark`, is a game of the lobby, in the desktop client and in the web client: its row, after 对战中心, opens its page (the set-up, then the table); in a browser the game's two files are loaded the first time its row is clicked. Its submodule is optional: `git submodule update --init games/pokeshark` gets it, and where it is not checked out the lobby (the window's and the page's) has no row for it and the status bar says how to get it. What the game is and how to run it on its own is in its own README.
 
@@ -98,7 +98,7 @@ python serve.py --online  # the server: the page and the game server, for online
 
 A battle opens on the lobby's own page of the battle: the battle window at its own size in the middle of the main area, the menu panel at its left (the page scrolls where the main area is smaller than 1252 × 720; a replay alone needs 1130 × 720), with the lobby still around it -- the sidebar, the other pages, and a row for the battles in the navigation. Several battles may be open at once: Start opens another one, and each window is a tab in the lobby's header, standing on its dividing line (shown from the second on; a dot marks the one waiting for a move while another is in front, and the row counts them). The × on a tab closes that battle; with one battle left it is the × at the end of the navigation row. When the last window is closed the lobby is on its own page again, with the set-up as it was. Forfeit, Rematch and Replay are in a panel at the left of the battle window, always on show (Connect is there too, online). Mega and Z-Move are two buttons at the left of the moves. Online play starts the same way: pick *PVP*, press Go online, and the login dialog asks for the user name, the password and the server's address.
 
-`python run.py --menu` keeps the terminal menu:
+`python -m app --menu` keeps the terminal menu:
 
 | Key | Mode | Description |
 |-----|------|-------------|
@@ -133,12 +133,12 @@ Outside the dialog a game is of one tier as well: in the `test` mode both AIs pl
 2. Start the server (host machine):
 
    ```bash
-   python serve.py --online
+   pbe-serve --online
    ```
 
    The game server listens on port 12345 and the page on port 8080 by default (`--port`, `--web-port`). Without Redis the server says so and ends. Ctrl+C stops it: the battles that are on are ended first, and what the game server has to say about its clients is printed meanwhile.
 
-3. Each player runs `python run.py`, picks **PVP** in the quick area, chooses a team and presses Go online: the login dialog takes the user name, the password and the server's address and port, and the battle window connects with the team and waits for the server to pair the players. (With the terminal menu, `python run.py --menu`: choose **PVP online** (`2`) and Connect.)
+3. Each player runs `pbe` (or `python -m app`), picks **PVP** in the quick area, chooses a team and presses Go online: the login dialog takes the user name, the password and the server's address and port, and the battle window connects with the team and waits for the server to pair the players. (With the terminal menu, `python -m app --menu`: choose **PVP online** (`2`) and Connect.)
 
 The server supports multiple concurrent games (the game server is `net/server.py`, the page's server `app/web_server.py`). The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
 
@@ -149,8 +149,8 @@ The server also serves the battle window as a web page, so a player needs nothin
 1. Start the server:
 
    ```bash
-   python serve.py             # the page: battles against the computer and replays (no Redis needed)
-   python serve.py --online    # the page and the game server: online play for the pages and for the desktop clients
+   pbe-serve                   # the page: battles against the computer and replays (no Redis needed)
+   pbe-serve --online          # the page and the game server: online play for the pages and for the desktop clients
    ```
 
    The page is at `http://<host>:8080/` by default (`--web-port`). On a server started without `--online` the online mode is grey and says so.
@@ -161,7 +161,7 @@ The engine runs on the server, not in the browser: a battle against the computer
 
 ### Local two-player (advanced)
 
-Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `app/desktop.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
+Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `app/desktop.py`. This path is not exposed in the default `--menu` list; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
 
 ### Built-in AIs (offline)
 
@@ -207,8 +207,8 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 
 | Path | Role |
 |------|------|
-| `run.py` | The launcher of the game: the lobby, or the terminal menu with `--menu` |
-| `serve.py` | The launcher of the server: the web client's page, and with `--online` the game server |
+| `app/run.py` | The launcher of the game: the lobby, or the terminal menu with `--menu` (`python -m app`, or the `pbe` console entry) |
+| `app/serve.py` | The launcher of the server: the web client's page, and with `--online` the game server (`pbe-serve`, or `python -m app.serve`) |
 | `CLAUDE.md` | The entry point for coding agents (Claude Code and others): the rules of a round of work in this repository; the details are in [`docs/agent_docs/`](docs/agent_docs/) |
 | `main/` | Game loop, UI client (the battle window and the setup dialog), the game server (`server.py`) and the web client's server (`web_server.py`), players |
 | `ui/` | The lobby the desktop client opens with (`lobby.py`), the battle animated (`fx_*.py`) and the small drawn controls of the battle window (`battle_widgets.py`: the menu panel of the battle window and the icon buttons); the battle window itself and the dialogs stay in `main/` until the refactor moves them here; `games.py` is the table of the games besides the battle and how the lobby opens each of them |
@@ -245,7 +245,7 @@ Everything except this README and `CLAUDE.md` lives under [`docs/`](docs/). Most
 
 ## Screenshots
 
-The lobby `python run.py` opens, with its battle centre (rendered offscreen on Linux at 1440 × 900: the fonts are not quite those of Windows):
+The lobby `python -m app` opens, with its battle centre (rendered offscreen on Linux at 1440 × 900: the fonts are not quite those of Windows):
 
 ![The lobby](docs/assets/images/lobby_home.jpg)
 

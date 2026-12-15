@@ -10,7 +10,7 @@ from app.desktop import run_client_test, run_client_1p, run_client_online, run_c
 
 valid_modes = {'0': 'test', '1': '1p', '2': 'ol', '3': 'replay'}
 runners = {'test': run_client_test, '1p': run_client_1p, 'ol': run_client_online, 'replay': run_client_replay}
-USAGE = ('usage: python run.py [--menu]\n'
+USAGE = ('usage: python -m app [--menu]\n'
          '\n'
          '  (no argument)  the lobby: a battle against the computer and the replay are started from it\n'
          '  --menu         the menu in the terminal: 0 AI vs AI, 1 PVE, 2 PVP online, 3 replay\n')

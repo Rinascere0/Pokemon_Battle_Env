@@ -200,7 +200,7 @@
   }
 
   // `source` (what firstFrame resolves to) drawn over the whole canvas, its proportions kept:
-  // as a QPixmap scaled to fit a box is (main/team_art.py: fitted).
+  // as a QPixmap scaled to fit a box is (ui/dialogs/team_art.py: fitted).
   function drawFitted(canvas, source) {
     var ctx = canvas.getContext('2d');
     var w = canvas.width, h = canvas.height;

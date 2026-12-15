@@ -809,7 +809,7 @@ def cmd_run(args):
         replays = os.path.join(ROOT, 'replays')       # where the server saves the replays the page asks it to save
         had_replays = os.path.isdir(replays)
         # the server of the web client of this tree, without the game server (online play is ``--online``)
-        server = subprocess.Popen([sys.executable, '-W', 'ignore', 'serve.py', '--web-host',
+        server = subprocess.Popen([sys.executable, '-W', 'ignore', '-m', 'app.serve', '--web-host',
                                    '127.0.0.1', '--web-port', str(port)], cwd=ROOT, stdout=server_log,
                                   stderr=subprocess.STDOUT)
         try:

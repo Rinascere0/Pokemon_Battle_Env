@@ -1,5 +1,5 @@
 /* The battle animated (docs/plans/BATTLE_ANIMATION.md).  While "Animation" is on the window takes the
-   events of a battle in beats (main/beats.py: a move with all it brought, a Pokémon coming out, the end of
+   events of a battle in beats (ui/beats.py: a move with all it brought, a Pokémon coming out, the end of
    a turn) and plays each as one thing: the lines of the log where in the beat they were told, the HP bars
    as the damage lands, and on a canvas over the field what is seen -- the two Pokémon (the frames of their
    sprites, web/gif.js), the pictures of a clip from the assets (resource/assets/fx, written by
@@ -16,7 +16,7 @@
 
    Nothing here is needed for a battle: switched off, the window is as it was, event by event.
 
-   - ``plan``: a beat as a line in time -- what is shown when (the times are main/beats.py's: what the
+   - ``plan``: a beat as a line in time -- what is shown when (the times are ui/beats.py's: what the
      page's play queue on the server waits for the page).
    - ``Store``: the catalog (fx/index.json) and the files of a clip, loaded once each.
    - ``Stage``: the canvas: the sprites as they rest, a clip as it plays.
@@ -32,7 +32,7 @@
   var PBE = root.PBE, U = PBE.util;
   var FPS = 20, FRAME = 1000 / FPS, CELL = 192;      // fx/index.json fps; a sheet's cells, five to a row
   var USER = [128, 224], TARGET = [384, 96];         // Battle::Scene::FOCUSUSER_X/Y, FOCUSTARGET_X/Y
-  // main/beats.py: how the director times a beat, which is what the page's play queue waits
+  // ui/beats.py: how the director times a beat, which is what the page's play queue waits
   var LATENCY = 200, AFTER_CLIP = 350, MOST_LINES = 3;
   var OWN = {'fx:sendout': 0.6, 'fx:withdraw': 0.4, 'fx:faint': 0.7, 'fx:hit': 0.5, other: 0.25};   // OWN_SECONDS, in seconds
   var HIT_AT = 0.2;                 // fx:hit lands this many seconds after it starts
@@ -60,7 +60,7 @@
   var STRUCK = 0.18;                // seconds the Pokémon a move landed on shows in the move's colour
   var LAYER = 0.8;                  // how strong what stays on the field is drawn, next to the clip it comes from
   var SPEEDS = [1, 2, 4];           // how fast the battle can be played (the "Speed" menu)
-  // The weather and the terrain of the engine (main/beats.py FIELD): the clip each opens with, whose look stays
+  // The weather and the terrain of the engine (ui/beats.py FIELD): the clip each opens with, whose look stays
   // on the field while it lasts (fx/index.json says how: ``keep``)
   var FIELD = {'sunnyday': 'common:sun', 'RainDance': 'common:rain', 'Sandstorm': 'common:sandstorm', 'hail': 'common:hail',
                'desolateland': 'common:sun', 'primordialsea': 'common:rain',
@@ -83,7 +83,7 @@
 
   // ---- a beat as a line in time --------------------------------------------------------------
 
-  // how long a step takes in seconds: main/beats.py Director._clip_seconds
+  // how long a step takes in seconds: ui/beats.py Director._clip_seconds
   function seconds(part, clips) {
     var clip = part.clip;
     if (clip && clips && clips[clip]) return clips[clip].n / FPS;
