@@ -48,8 +48,13 @@ T = 'tests.'                              # how a module is named on the command
 # What reaches every test, whatever else changed: the engine and what it is written on, the session
 # every local and online battle goes through, the protocol both clients speak, the shared fixtures,
 # the tables and the teams every test reads, the group registry and the runner the workflow executes.
-EVERYTHING = ('engine/', 'session/', 'net/',
-              'main/log.py', 'main/player.py', 'main/game.py', 'ai/legacy/', 'data/', 'team/',
+# ``net/`` is spelled file by file since stage 6d (2026-12-15) put the game server there: ``net/server.py``
+# is reached by the tests that import it, as ``main/server.py`` was; the two ends' entries (``app/``)
+# are reached by import as well.
+EVERYTHING = ('engine/', 'session/',
+              'net/protocol.py', 'net/ids.py', 'net/__init__.py',
+              'ai/players.py',
+              'ai/legacy/', 'data/', 'team/',
               'tests/fixtures.py', 'tools/test_groups.py', 'tools/run_tests.py',
               'requirements.txt', '.python-version', '.github/')
 # What reaches no test: documentation (level L0 of docs/agent_docs/ACCEPTANCE.md).
@@ -65,6 +70,9 @@ READ_BY = {
     '.gitmodules': ASSETS,
     'run.py': (T + 'test_ui_client', T + 'test_ui_lobby'),
     'serve.py': (T + 'test_web_server',),
+    # the entries themselves, under app/ since stage 6d (2026-12-15); the two rows above are their root launchers
+    'app/run.py': (T + 'test_ui_client', T + 'test_ui_lobby'),
+    'app/serve.py': (T + 'test_web_server',),
     'tests/presenter_*': (T + 'test_ui_presenter',),   # the fixture's name is built, not spelled out
 }
 

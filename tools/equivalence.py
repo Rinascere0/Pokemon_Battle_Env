@@ -149,7 +149,7 @@ def _engine_types():
     global _ENGINE_TYPES
     if _ENGINE_TYPES is None:
         from engine.pokemon import Pokemon
-        from main.player import Player
+        from ai.players import Player
         from engine.events import EventMon, EventSeat
         _ENGINE_TYPES = (Pokemon, Player, EventMon, EventSeat)
     return _ENGINE_TYPES
@@ -470,7 +470,7 @@ class EventTap:
 
 def _translation_log(game):
     """A ``BattleLog`` for its ``translate`` alone: nothing is printed, pushed or slept for."""
-    from main.log import BattleLog
+    from session.log import BattleLog
     return BattleLog(game, mode='train')
 
 
@@ -895,7 +895,7 @@ def _scripted_class():
         from engine.ids import SwitchType
         from net.ids import Signal
 
-        from main.player import Player
+        from ai.players import Player
 
         class _ScriptedPlayer(Player):
             """A seat that plays the actions of a record, and records what it is asked.
@@ -1070,7 +1070,7 @@ class _MessageSink:
 
 
 class _LocalSeat:
-    """A client of a local battle as ``main.client.Client`` is to the game (``Game(mode='1p')`` tells its
+    """A client of a local battle as ``app.desktop.Client`` is to the game (``Game(mode='1p')`` tells its
     clients straight, not through a socket): what the game sends goes to the sink as what the server
     would write."""
 
@@ -1855,7 +1855,7 @@ def _again(streams, again):
     """Cut the streams of a sample where the client of a seat loses its line, and let it come back.
 
     The model of a client that comes back is the game server before the online protocol's second
-    version (``main/server.py``, ``resend``; until batch 4g of the refactor): it wrote the last
+    version (``net/server.py``, ``resend``; until batch 4g of the refactor): it wrote the last
     message of the seat again.  ``offline`` is the line going; the message after it is what the
     client is given again.  It is the ask itself in both cases: after ``'asked'`` nothing else was
     sent, and after ``'answered'`` nothing is sent to a seat from its answer until the other side
@@ -1932,7 +1932,7 @@ def game_of(makers, server=None):
     seats are made by ``makers`` -- each is called with the server the game tells its result to -- and that server
     (``_MessageSink``: every message a seat is sent is kept there too, when the session's subscribers pass it on;
     ``server`` gives one of a kind of its own)."""
-    from main.game import Game
+    from session.game import Game
     game = Game(game_id=0, mode='online')
     game.game_nums = 1
     game.log.latency = 0

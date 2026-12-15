@@ -31,7 +31,7 @@ from ui.display import names as GAME_NAMES
 
 from data.teams import parse_team_sheet
 
-from main.player import RandomPlayer                                         # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 import tests.test_engine_turn as flow_tests                                  # noqa: E402
 from tests.battle_steps import LIMIT, asking, requests, round_of             # noqa: E402
 from tests.fixtures import _Pinned                                           # noqa: E402

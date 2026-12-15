@@ -3,7 +3,7 @@
 
 A name such as ``newx16_s3`` stands for one checkpoint wherever the path of a checkpoint is taken: ``NetPlayer`` takes
 it (so do the variable ``POKE_RL_MODEL`` and the seat ``net:<name>`` of ``ai.neural.record``), and the computer level
-``net-<name>`` of ``main.game.build_ai`` names one; the level ``net`` plays a network of the default series, one drawn
+``net-<name>`` of ``session.game.build_ai`` names one; the level ``net`` plays a network of the default series, one drawn
 for every game.  A path is still a path.  Nothing is imported here but the standard library, and nothing is read until
 it is asked for: a clone without the submodule answers that the networks are not here (``available()`` is False), the
 level ``net`` is not on offer there, and a name asked for raises ``ValueError`` saying why.  What the archive holds is

@@ -44,7 +44,7 @@ import random
 import numpy as np
 import torch
 
-from main.player import AlphaPlayer
+from ai.players import AlphaPlayer
 
 from ai.neural.encode import Encoder, Memory
 from ai.neural.env import (BattleEnv, EnvPlayer, N_ACTIONS, LEAD, TURN, REPLACE, IN_TURN,

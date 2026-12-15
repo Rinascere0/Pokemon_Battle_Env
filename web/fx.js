@@ -1720,7 +1720,7 @@
 
   // One cue (``at``: its place in the plan's cues): its lines go into the log, the window is set to the state of
   // the battle as it was there -- with the view model the server worked out for that cue, which comes with the
-  // beat at the same place (main/web_server.py PageView; ui/fx_plan.py cue_states says what the battle was
+  // beat at the same place (app/web_server.py PageView; ui/fx_plan.py cue_states says what the battle was
   // there) where the cue has one -- and a step starts.  The desktop's player (ui/fx_player.py) does the same.
   Player.prototype._cue = function (playing, beat, cue, at, state, skip) {
     var part = beat.parts[cue.part], texts = [];

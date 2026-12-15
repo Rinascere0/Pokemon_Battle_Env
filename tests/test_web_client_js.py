@@ -8,7 +8,7 @@ what turns a view model into HTML and looks (``ui/format.py``, ``ui/styles.py``)
 run with node on the same inputs as Python and the outputs have to be equal.  Until batch 4h of the
 refactor (2026-12-10) ``format.js`` was a port of the wording of ``ui/format.py`` as well, and
 ``FormattingTests`` ran both on the same cases; since the batch the page's window is set from the
-view models the server works out for each message (``ui/presenter.py``, ``main/web_server.py``
+view models the server works out for each message (``ui/presenter.py``, ``app/web_server.py``
 ``PageView``), and those cases are kept against Python alone (``tests/test_ui_presenter.py``,
 ``WordingCases``).  With PyQt5 the eliding of a name is compared with ``QFontMetrics.elidedText``
 as well, and the point sizes with what Qt makes of them, and the measurements of a text are checked
@@ -523,18 +523,18 @@ process.stdout.write(JSON.stringify(out));
         对战中心 and a page of the main area before the battle window's, as on the desktop (ui/lobby.py
         ``show_page``) -- both made by lobby.js from what the server says of it (/api/config's ``games``), so the
         page has neither in it.  Nothing of the game is loaded with the lobby: its own files are asked for under
-        /shark/ -- the addresses are the server's (main/web_server.py), and the page says the same two -- when its
+        /shark/ -- the addresses are the server's (app/web_server.py), and the page says the same two -- when its
         row is first pressed, and its own script mounts the game on its page and styles it.  Where a game is not
         checked out there is no row, and the status bar says how to get it.  What is done with elements (the
         loading, the mounting, the scroll area) is looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
         html, page, css = _read('index.html'), _read('lobby.js'), _read('lobby.css')
-        with open(os.path.join(ROOT, 'main', 'web_server.py'), encoding='utf-8') as f:
+        with open(os.path.join(ROOT, 'app', 'web_server.py'), encoding='utf-8') as f:
             server = f.read()
         for made in ('lb_pokeshark', 'lb_page_pokeshark', 'shark.js', 'shark.css'):
             self.assertNotIn(made, html, made)            # the row and the page are made; the game is not loaded with the lobby
         self.assertNotRegex(html, r'<(script|link)[^>]+(?:src|href)="/shark/')
         self.assertIn('<span id="lb_games" class="lb-fact hidden"></span>', html)      # the sentence about a missing game
-        # where the server keeps the page of the game and where that page plays: said in main/web_server.py ...
+        # where the server keeps the page of the game and where that page plays: said in app/web_server.py ...
         self.assertEqual(sorted(re.findall(r"^(SHARK_FILES|SHARK_WS) = '([^']+)'", server, re.M)),
                          [('SHARK_FILES', '/shark/'), ('SHARK_WS', '/shark/ws')])
         self.assertIn("var SHARK_FILES = '/shark/', SHARK_WS = '/shark/ws';", page)   # ... and the same here
@@ -1001,7 +1001,7 @@ class FormattingTests(unittest.TestCase):
     ``ui/format.py``'s wording as well -- what is on a Pokémon, on the field and on a side, the name
     tag, the hover texts, the turn prompt -- and this class ran both on the same cases; since the
     batch the page's window is set from view models the server works out for each message
-    (``main/web_server.py`` ``PageView``), and those cases are kept against Python alone
+    (``app/web_server.py`` ``PageView``), and those cases are kept against Python alone
     (``tests/test_ui_presenter.py`` ``WordingCases``)."""
 
     @classmethod
@@ -1308,7 +1308,7 @@ var ui = {
 };
 """
 
-# what the server sends a page since batch 4h of the refactor (main/web_server.py PageView) over the two channels
+# what the server sends a page since batch 4h of the refactor (app/web_server.py PageView) over the two channels
 _VIEW_BODY = r"""
 var client = new PBE.Client(1);
 client.set_ui(ui);
@@ -1386,7 +1386,7 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES, urls: URLS}))
 
     def test_the_page_says_whether_it_animates_and_gets_beats(self):
         """A page that animates (``web/fx.js``) tells the server so and says of a beat once it is shown
-        (``main/web_server.py``: ``watch``, ``presented``); what the server sends for a beat reaches the
+        (``app/web_server.py``: ``watch``, ``presented``); what the server sends for a beat reaches the
         window with the beat, and what it sends for an event as before."""
         if _node() is None:
             self.skipTest('node is not on the PATH')
@@ -1411,7 +1411,7 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES}));
 
     def test_what_the_server_worked_out_for_the_window_comes_with_the_message(self):
         """Since batch 4h of the refactor the server sends with each message what the window shows of it
-        (``main/web_server.py`` ``PageView``): ``view``, the view model; ``prompts``, the wording of the turn prompt
+        (``app/web_server.py`` ``PageView``): ``view``, the view model; ``prompts``, the wording of the turn prompt
         for the moments at which no message comes; with a beat ``cues``, the view models of the points of the beat
         at which the window is set.  The client hands all of it to the window (``ClientUI.add_log``), of a battle
         against the computer as of one online, and nothing else of what the server sent."""
@@ -1722,7 +1722,7 @@ class TeamChoiceTests(unittest.TestCase):
         import contextlib
         import io
         from ui.dialogs.team_selection import TeamChoice
-        from main.web_server import team_choice
+        from app.web_server import team_choice
         got = self._run("""process.stdout.write(JSON.stringify(INPUT.map(function (fields) {
   var choice = new PBE.TeamChoice(fields);
   return [choice.to_wire(), choice.to_json()];
@@ -1780,7 +1780,7 @@ class SetupDialogTests(unittest.TestCase):
     ports: the search and the order of the presets (``ui.dialogs.team_browser.PresetFilter``), the
     wording of the status line (``TeamSelectionDialog._show_status``, ``_invalid_title``) over
     teams checked by ``ui.dialogs.team_preview.check_team`` as the page gets them
-    (``main.web_server.check_json``), and the colours of the theme (``ui/dialogs/setup_theme.py``).
+    (``app.web_server.check_json``), and the colours of the theme (``ui/dialogs/setup_theme.py``).
     What the dialog does with elements is looked at in a browser, not here."""
 
     @classmethod
@@ -1868,7 +1868,7 @@ process.stdout.write(JSON.stringify(out));""")
         from types import SimpleNamespace
         import ui.dialogs.team_selection as selection
         import ui.dialogs.team_preview as preview
-        from main.web_server import check_json
+        from app.web_server import check_json
         teams = {'passed': '\n\n'.join(_SETS), 'refused': REFUSED, 'unreadable': UNREADABLE,
                  'short': UNREADABLE.rsplit('\n\n', 1)[0],                   # five sets, one of them with two moves
                  'nothing': 'this is not a team', 'blank': '  \n '}
@@ -3639,7 +3639,7 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (one) {
 
     def test_the_games_are_listed_as_the_desktop_lists_them(self):
         """The games the lobby lists besides the battle (ui/games.py) as /api/config tells them to the page
-        (``main/web_server.py`` ``games()``): where a game's page for a browser is on the server it has a row --
+        (``app/web_server.py`` ``games()``): where a game's page for a browser is on the server it has a row --
         the desktop's words for it (ui/lobby.py ``nav_games``) -- and where it is not there is no row and the
         sentence of the status bar says how to get it (``lbl_games``, the sentences joined by a blank).  The head
         of a game's page is its name and its caption (``LobbyWindow._words``); the lobby's own pages keep theirs.
@@ -3688,7 +3688,7 @@ process.stdout.write(JSON.stringify({
     def test_the_status_bar_s_facts_and_why_a_start_failed(self):
         import ui.dialogs.team_art as team_art
         import ui.lobby as lobby_mod
-        from main.client import Client
+        from app.desktop import Client
         with patch.object(team_art, 'SPRITE_DIR', os.path.join(os.getcwd(), 'no', 'such', 'dir')):
             missing = lobby_mod.asset_fact()
         got = _run_lobby({'config': self.config}, """process.stdout.write(JSON.stringify({

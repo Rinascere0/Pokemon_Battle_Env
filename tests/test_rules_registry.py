@@ -44,7 +44,7 @@ from data.moves import Moves                                            # noqa: 
 from data.pokedex import pokedex                                        # noqa: E402
 from engine.queries import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
 
-RULE_CODE = ['engine', 'main/player.py', 'data/teams.py']
+RULE_CODE = ['engine', 'ai/players.py', 'data/teams.py']
 STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'number')
 
 
@@ -565,7 +565,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
                                      'legality.py': {'engine.hooks'},
                                      'mon.py': {'engine.hooks', 'engine.rules', 'engine.rules.moves'},
-                                     'player.py': {'engine.rules.items'},
+                                     'players.py': {'engine.rules.items'},      # ai/players.py, the seats' base class (stage 6d)
                                      'pokemon.py': {'engine.rules', 'engine.rules.items'},
                                      'project.py': {'engine.rules.items'},
                                      'queries.py': {'engine.hooks', 'engine.rules.items', 'engine.rules.moves'},

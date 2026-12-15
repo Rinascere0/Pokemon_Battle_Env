@@ -1,6 +1,6 @@
 # SmartPlayer：会算账的策略 AI
 
-`SmartPlayer`（`main/player.py`，`AI_LEVEL = 'smart'`）是仓库里第一个"每一步都算过再走"的电脑对手，也是先读 AI `GeniusPlayer` 的底座。本文说明它为什么这样设计、每回合怎么决策、怎么估计看不见的信息、参数在哪、实测如何。先读 AI 见 [GENIUS_AI.md](GENIUS_AI.md)，总的说明见 [README.md](README.md)。
+`SmartPlayer`（`ai/players.py`，`AI_LEVEL = 'smart'`）是仓库里第一个"每一步都算过再走"的电脑对手，也是先读 AI `GeniusPlayer` 的底座。本文说明它为什么这样设计、每回合怎么决策、怎么估计看不见的信息、参数在哪、实测如何。先读 AI 见 [GENIUS_AI.md](GENIUS_AI.md)，总的说明见 [README.md](README.md)。
 
 代码在 `ai/smart_ai/`：
 

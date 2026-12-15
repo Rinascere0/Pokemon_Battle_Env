@@ -9,7 +9,7 @@ fixtures say, HP bars included (``TheWindow``).  The rest is by hand: what a mes
 between messages, the two ways of a replay, and the one difference the batch declares.
 
 Since batch 4h of the refactor (2026-12-10) the page is told what to show by its server with the same presenter
-(``main/web_server.py`` ``PageView``), and the wording of the turn prompt for the moments at which no message comes
+(``app/web_server.py`` ``PageView``), and the wording of the turn prompt for the moments at which no message comes
 comes with each message (``Presenter.prompts``); the page had a port of ``ui/format.py`` until then, and the cases
 that port was checked with are kept against Python alone (``WordingCases``, ``tests/wording_cases.json.gz``).
 

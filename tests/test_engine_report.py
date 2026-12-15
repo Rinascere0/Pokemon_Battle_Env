@@ -39,7 +39,7 @@ from data.teams import parse_team_sheet
 
 from engine.env import Env                                                                         # noqa: E402
 from engine.utils import Utils                                                                      # noqa: E402
-import main.game as main_game                                                                    # noqa: E402
+import session.game as main_game # noqa: E402
 from tests.battle_steps import asking                                                            # noqa: E402
 from tests.fixtures import _block, _pivot, _team, _two_teams, quiet                             # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
@@ -56,7 +56,7 @@ SPEAKING = ('engine/env.py', 'engine/utils.py', 'engine/mon.py', 'engine/rules/f
             'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_entry.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py',
             'engine/rules/item_settle.py', 'engine/rules/moves_status.py', 'engine/rules/moves_settle.py',
             'engine/effects/status.py', 'engine/effects/attack.py',
-            'main/player.py', 'engine/turn.py', 'ai/smart_ai/sim.py', 'main/game.py')
+            'ai/players.py', 'engine/turn.py', 'ai/smart_ai/sim.py', 'session/game.py')
 
 
 class _Sink(object):
@@ -568,7 +568,7 @@ class WrittenOnce(unittest.TestCase):
         of its own (where it is built) and at the door.  The mark is looked for in the code, as the attribute
         it is (read or written): the shape of the state in ``engine.turn`` names every attribute of a Pokemon
         in a string, this one among them."""
-        for path in ('main.log', 'ai.neural.env'):
+        for path in ('session.log', 'ai.neural.env'):
             stored = [target.attr for target in ast.walk(self._tree(path))
                       if isinstance(target, ast.Attribute) and isinstance(target.ctx, ast.Store)]
             self.assertNotIn('ability_revealed', stored, path)

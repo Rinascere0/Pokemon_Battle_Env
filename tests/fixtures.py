@@ -30,7 +30,7 @@ from engine.ids import ActionType
 from data.teams import parse_team_sheet
 
 from engine.env import Env                                                   # noqa: E402
-from main.player import RandomPlayer                                       # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 from tests.battle_steps import round_of                                    # noqa: E402
 
 # --- the strategy-AI fixtures (were tests/test_smart_ai.py) ---

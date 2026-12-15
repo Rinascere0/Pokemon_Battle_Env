@@ -28,8 +28,8 @@ if ROOT not in sys.path:
 
 import numpy as np                                          # noqa: E402
 
-import main.game as game_mod                                # noqa: E402
-import main.player as player_mod                            # noqa: E402
+import session.game as game_mod # noqa: E402
+import ai.players as player_mod # noqa: E402
 import engine.pokemon as pkm_mod                              # noqa: E402
 import engine.mon as engine_mon                             # noqa: E402
 import engine.utils as utils_mod                              # noqa: E402
@@ -42,7 +42,7 @@ from data.teams import read_team_by_id
 from ai.neural import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, SWITCH, TURN, Z_MOVE,
                     BattleEnv, EnvPlayer, IllegalAction, builtin_action, engine_action, mask_from_state,
                     scripted)                                 # noqa: E402
-from main.player import Player, RandomPlayer                # noqa: E402
+from ai.players import Player, RandomPlayer # noqa: E402
 from ai.arena import SyncGame                         # noqa: E402
 from tests.battle_steps import requests               # noqa: E402
 
@@ -595,7 +595,7 @@ class BuiltInPlayers(unittest.TestCase):
     """The existing AIs can sit at the table unchanged."""
 
     def test_random_and_alpha_play_through_the_env(self):
-        from main.player import AlphaPlayer, RandomPlayer
+        from ai.players import AlphaPlayer, RandomPlayer
         from ai.neural import builtin_in_turn
         random.seed(14)
         for cls in (RandomPlayer, AlphaPlayer):

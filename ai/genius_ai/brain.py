@@ -56,7 +56,7 @@ SWITCH_NOOP_PENALTY = 0.04   # a switch after which nothing changed (both sides 
 
 
 class GeniusAI(SmartAI):
-    """Brain of :class:`main.player.GeniusPlayer`.
+    """Brain of :class:`ai.players.GeniusPlayer`.
 
     ``style`` names a character of :mod:`ai.genius_ai.temperament` (``None``
     is the balanced one) and the keyword arguments replace single traits of it.

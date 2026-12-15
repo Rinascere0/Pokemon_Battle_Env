@@ -32,8 +32,8 @@ from engine.ids import ActionType, SwitchType
 
 from data.teams import parse_team_sheet
 
-from main.log import BattleLog                                               # noqa: E402
-from main.player import RandomPlayer                                         # noqa: E402
+from session.log import BattleLog # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 from tests.battle_steps import requests                                      # noqa: E402
 from tests.fixtures import quiet                                             # noqa: E402
 

@@ -28,7 +28,7 @@
      What they are -- the page, the words of its row, its icon, whether its page for a browser
      is on this server -- the server says (/api/config's ``games``; ``games()`` below).  A
      game's page is made the first time its row is pressed, which is when the game is loaded:
-     its own files from /shark/ (main/web_server.py gives them from the game's repository),
+     its own files from /shark/ (app/web_server.py gives them from the game's repository),
      and its own script mounts the game on that page and talks to /shark/ws itself -- the
      lobby hands it ``leave`` (what the game's own button back to the lobby calls) and
      styles nothing of it.  A game in progress stays on its page while the player is
@@ -60,7 +60,7 @@
   var HOME_HINT = '一局对战从左侧的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。';
   var HOME_HINT_PHONE = '一局对战从上面的「快捷对战」开始；要挑队伍、换对手，进「对战中心」。';   // there the quick area is on top
   var SETTINGS = 'Pokemon_Battle_Env/lobby/';   // QSettings('Pokemon_Battle_Env', 'lobby'): the browser's own storage
-  // where the server keeps the page of PokeShark and plays its game (main/web_server.py: SHARK_FILES, SHARK_WS)
+  // where the server keeps the page of PokeShark and plays its game (app/web_server.py: SHARK_FILES, SHARK_WS)
   var SHARK_FILES = '/shark/', SHARK_WS = '/shark/ws';
   var GAME_LOADING = '正在载入…';                // a game's page while its files are on their way
 
@@ -435,7 +435,7 @@
         page.textContent = '';                   // the note goes: the game builds its own page in the element
         // The game is mounted on an element of its own inside the page: its own sheet makes that as high as the
         // page and never shorter than its least height, and the page -- the scroll area -- scrolls under it.
-        // sprites: where this server keeps the sprites of the Pokemon (/assets/pkm/, main/web_server.py) -- the heroes of
+        // sprites: where this server keeps the sprites of the Pokemon (/assets/pkm/, app/web_server.py) -- the heroes of
         // PokeShark's wild kingdom are named after them and its theme has no portrait of them; the pictures stay in the
         // assets of this repository (2026-12-11)
         root.PokeShark.mount(el('div', 'lb-game-room', page), {ws: L.SHARK_WS, embedded: true, art: L.SHARK_FILES + 'art/',

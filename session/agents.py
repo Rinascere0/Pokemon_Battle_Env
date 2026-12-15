@@ -1,6 +1,6 @@
 """The seat of a computer: its answer is made where it is asked.
 
-A computer's seat keeps its ``Player`` (``main/player.py``, an AI of ``ai/``): how it decides is its own.  What the
+A computer's seat keeps its ``Player`` (``ai/players.py``, an AI of ``ai/``): how it decides is its own.  What the
 thread of the player did (``Player.mainloop``: woken by a signal, ask for an action, hand it in) is the session's now
 (``session/session.py``), and this adapter is what it calls: asked for a request, the seat answers as its thread used to (the threads went with batch 4e of the refactor),
 with the check of its own that ends the game when its answer is not taken.

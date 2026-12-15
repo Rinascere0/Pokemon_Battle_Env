@@ -2,7 +2,7 @@
 
 A seat answers a request of the battle (``engine/turn.py``) with ``{'type': ActionType, 'item': ...}``: for a
 switch the place of the Pokemon in its team, for a move the move's slot.  ``Player.check_valid_action`` and
-``Player.check_valid_switch`` (``main/player.py``) used to hold the rule themselves, each in its own ``try``.
+``Player.check_valid_switch`` (``ai/players.py``) used to hold the rule themselves, each in its own ``try``.
 They ask here now and keep what is theirs: where the message goes, and the same ``False``.  ``Battle``
 (``engine/battle.py``) asks the same of a batch of answers before any of them is handed to the turns.
 

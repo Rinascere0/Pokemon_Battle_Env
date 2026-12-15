@@ -2,9 +2,9 @@ import random
 
 from engine.env import Env
 # import your own player class
-from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
+from ai.players import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
 from ui.ui_player import myPlayer
-from main.log import BattleLog
+from session.log import BattleLog
 from ui import beats
 from engine.utils import Utils
 from engine.project import project
@@ -121,7 +121,7 @@ class Game:
 
         self.client = []
         self.server = None
-        self.session = None             # the session that plays this game (session/match.py for a local game, main/server.py
+        self.session = None             # the session that plays this game (session/match.py for a local game, net/server.py
                                         # for a server's)
         # a server's game: what its session looks at between two events (``Session``'s ``between_events``), called by
         # ``BattleLog.add`` once an event was told; None for any other game
@@ -302,7 +302,7 @@ class Game:
 
         The game is ended from outside first (``force_end``), whoever drives it: the seats are told that it is
         over at once and nothing more is sent.  The session that plays it (``session/match.py`` for a battle on this
-        machine, ``main/server.py`` for a server's) is then cancelled -- its thread winds the battle up where it
+        machine, ``net/server.py`` for a server's) is then cancelled -- its thread winds the battle up where it
         looks next -- and waited for."""
         self.force_end()
         session = self.session
@@ -367,9 +367,9 @@ class Game:
 
 
 def run():
-    """A battle of the computer against the computer, printed in the terminal: the menu's 0 (``main.client.
+    """A battle of the computer against the computer, printed in the terminal: the menu's 0 (``app.desktop.
     run_client_test``), played by a session on this thread; it returns when the games are over."""
-    from main.client import run_client_test             # here, not above: main.client imports this module
+    from app.desktop import run_client_test # here, not above: app.desktop imports this module
     run_client_test()
 
 

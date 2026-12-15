@@ -41,7 +41,7 @@ class ReplayError(Exception):
 
 def valid_replay_snapshots(data):
     """Whether ``data`` is a replay: a non-empty list of snapshots (messages), each a dict with a ``state``.  What both
-    clients accept (``ui.battle_window.valid_replay_snapshots`` and ``main.web_server.valid_snapshots`` are this)."""
+    clients accept (``ui.battle_window.valid_replay_snapshots`` and ``app.web_server.valid_snapshots`` are this)."""
     if not isinstance(data, list) or not data:
         return False
     for snap in data:
@@ -104,7 +104,7 @@ def header_of(snapshots, seat=None, program=None):
 def count_nodes(data, limit=None):
     """How many values ``data`` holds, a shared one counted as often as it is met; ``ValueError`` past ``limit``
     (``MAX_NODES`` unless given).  Written out, a value that is met twice is there twice: the bound is on what the
-    file says.  ``main.web_server.count_nodes`` is this, with the limit of that module."""
+    file says.  ``app.web_server.count_nodes`` is this, with the limit of that module."""
     if limit is None:
         limit = MAX_NODES
     count = 0

@@ -140,7 +140,7 @@ Outside the dialog a game is of one tier as well: in the `test` mode both AIs pl
 
 3. Each player runs `python run.py`, picks **PVP** in the quick area, chooses a team and presses Go online: the login dialog takes the user name, the password and the server's address and port, and the battle window connects with the team and waits for the server to pair the players. (With the terminal menu, `python run.py --menu`: choose **PVP online** (`2`) and Connect.)
 
-The server supports multiple concurrent games (the game server is `main/server.py`, the page's server `main/web_server.py`). The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
+The server supports multiple concurrent games (the game server is `net/server.py`, the page's server `app/web_server.py`). The tier chosen in the dialog travels with the team (`RANDOM|uu`, `TEXT|uu|...`; a preset's tier is its number's), so an online game is of one tier as everywhere else. The server still pairs the first two players that connect, whatever their tiers: two named presets of different tiers can meet, and a random team follows the game's tier, not necessarily the tier its player chose (pending issue 89). A random team is still the server's to draw: online it is not necessarily the team the random page showed, which is played in games on this machine only.
 
 ### In a browser
 
@@ -161,11 +161,11 @@ The engine runs on the server, not in the browser: a battle against the computer
 
 ### Local two-player (advanced)
 
-Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `main/client.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
+Local **human vs. human** on one machine is implemented via `Game(mode='2p')` and `run_client_2p()` in `app/desktop.py`. This path is not exposed in the default `run.py` menu; developers may call `run_client_2p()` from a small launcher script or extend `run.py` to expose it. The game is of the tier the first player chose; the second player's dialog opens in that tier and keeps it.
 
 ### Built-in AIs (offline)
 
-The default computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `main/game.py` with one line. In the `1p` mode the setup dialog overrides it for each battle with one of `genius`, `smart`, `alpha` and `random` (`Game(mode='1p', ai_level=...)`), and with `net` when the archived neural networks are checked out (the row below); `beta` is not offered there:
+The default computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `session/game.py` with one line. In the `1p` mode the setup dialog overrides it for each battle with one of `genius`, `smart`, `alpha` and `random` (`Game(mode='1p', ai_level=...)`), and with `net` when the archived neural networks are checked out (the row below); `beta` is not offered there:
 
 ```python
 AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta' | 'random' | 'net' | 'net-<model>'
@@ -218,7 +218,7 @@ The first two cover the strategy AIs: whole battles through the engine loop with
 | `tests/` | Unit and integration tests of the AIs and of the engine fixes |
 | `data/` | Static game data (e.g. dex, moves) and the usage statistics the AIs use to guess a foe's moveset (`moveset.py`) |
 | `team/` | Preset teams in Showdown export format, one file per team named `NNN_<slug>.txt` and picked by its number |
-| `web/` | The lobby and the battle window in a browser: the page (HTML, CSS, classic JavaScript on one global, no build step), served by `main/web_server.py`; see [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) |
+| `web/` | The lobby and the battle window in a browser: the page (HTML, CSS, classic JavaScript on one global, no build step), served by `app/web_server.py`; see [`docs/WEB_CLIENT.md`](docs/WEB_CLIENT.md) |
 | `docs/` | All documentation except this README; see the section below and [`docs/README.md`](docs/README.md) |
 | `replays/` | Typical location for replay files (if used) |
 

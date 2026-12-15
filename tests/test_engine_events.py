@@ -43,7 +43,7 @@ from engine.ids import logType
 
 from data.teams import parse_team_sheet
 
-import main.game as main_game                                                                # noqa: E402
+import session.game as main_game # noqa: E402
 from tests.fixtures import _block, _team, quiet                                              # noqa: E402
 import tests.test_engine_report as door_tests                                                # noqa: E402
 import tests.test_engine_turn as flow_tests                                                 # noqa: E402
@@ -549,14 +549,14 @@ class WrittenOnce(unittest.TestCase):
     """What the shape of the code promises."""
 
     def test_the_battle_log_knows_no_class_of_the_engine(self):
-        """``main/log.py`` neither imports nor names ``Pokemon`` or ``Player``: what it makes the
+        """``session/log.py`` neither imports nor names ``Pokemon`` or ``Player``: what it makes the
         text of an event with is the record (``EventMon``), and nothing else of the engine."""
-        tree = ast.parse(inspect.getsource(__import__('main.log', fromlist=['*'])))
+        tree = ast.parse(inspect.getsource(__import__('session.log', fromlist=['*'])))
         named = set(alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names)
         named |= set(node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom))
         named |= set(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
         named |= set(node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute))
-        self.assertTrue(named.isdisjoint({'Pokemon', 'Player', 'engine.pokemon', 'main.player'}), named)
+        self.assertTrue(named.isdisjoint({'Pokemon', 'Player', 'engine.pokemon', 'ai.players'}), named)
 
     def test_the_records_are_made_at_the_door_only(self):
         """``engine.events`` is the only module that makes a record: the objects of the engine

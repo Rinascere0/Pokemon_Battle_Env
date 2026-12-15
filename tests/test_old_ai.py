@@ -36,7 +36,7 @@ from engine.legality import allowed_move
 
 from data.teams import parse_team_sheet
 
-from main.player import AlphaPlayer, BetaPlayer, RandomPlayer      # noqa: E402
+from ai.players import AlphaPlayer, BetaPlayer, RandomPlayer # noqa: E402
 from ai.arena import SyncGame                                      # noqa: E402
 from tests.fixtures import _Pinned, _block, _mon, _pivot, _turn                   # noqa: E402
 from tests.fixtures import _send_leads, quiet                      # noqa: E402

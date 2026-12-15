@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests of the web battle client's server (``main/web_server.py``).
+"""Tests of the web battle client's server (``app/web_server.py``).
 
 * the helpers that need no socket: the WebSocket frame, the check of a team, what counts as a replay
   (the file of one is ``session/replay.py``: ``tests/test_replay.py``);
@@ -49,15 +49,15 @@ from data.moves import Moves
 from net.ids import Signal
 from ui.display import names
 
-from main import web_server
-from main.web_server import (
+from app import web_server
+from app.web_server import (
     DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, WebServer, _ws_accept,
     connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
 )
 
 from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 
-from main.game import Game
+from session.game import Game
 from ui.dialogs.team_selection import TeamChoice
 from ui import games as lobby_games
 from net import protocol
@@ -269,7 +269,7 @@ def _is_end(message):
 
 
 class _FakeGameServer(_ThreadedSocket):
-    """What ``main/server.py`` is from the other end of a socket, for the gateway alone: it
+    """What ``net/server.py`` is from the other end of a socket, for the gateway alone: it
     notes every byte it is given and says what the test tells it to (frames of the online
     protocol, ``net/protocol.py``, or raw bytes for what is not one)."""
 
@@ -737,7 +737,7 @@ class PageTests(unittest.TestCase):
 
         from data.teams import TIERS, TIER_LABELS
 
-        from main.game import AI_LEVELS
+        from session.game import AI_LEVELS
         from ui.dialogs.team_browser import TAGS
         from ui.dialogs.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
         from ui import format as ui_format
@@ -1493,7 +1493,7 @@ class PveChannelTests(unittest.TestCase):
 
     def test_the_battle_is_of_the_tier_the_dialog_chose(self):
         """``Game.give_tier``: both teams come from the tier chosen, or from that of a preset named."""
-        import main.player as player_mod
+        import ai.players as player_mod
         import ui.ui_player as ui_player_mod
         client = self.page()
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw, \
@@ -2132,10 +2132,10 @@ class GameServerTests(unittest.TestCase):
         os.chdir(cls.here)
 
     def setUp(self):
-        import main.server as server_mod
+        import net.server as server_mod
         from PyQt5.QtCore import qInstallMessageHandler
         from PyQt5.QtNetwork import QHostAddress
-        from main.server import Server
+        from net.server import Server
         qInstallMessageHandler(_qt_messages)
         _FROM_ANOTHER_THREAD.clear()
         faulthandler.dump_traceback_later(GameServerTests.WATCHDOG, exit=True)
@@ -2266,7 +2266,7 @@ class GameServerTests(unittest.TestCase):
         self.assertEqual(self.redis.lists, {'logs:alice': ['1'], 'logs:bob': ['1']})
 
     def test_a_name_taken_twice_and_a_page_that_comes_back(self):
-        from main.server import DISCONNECT
+        from net.server import DISCONNECT
         carol, twin = self.page(), self.page()
         self._login(carol, 'carol')
         self._login(twin, 'carol')
@@ -2321,7 +2321,7 @@ class GameServerTests(unittest.TestCase):
         that is played out ends the same way): it comes back to a battle that is over and gone.
         The thread of its connection used to raise KeyError, and the page then waited for a
         state for ever."""
-        from main.server import DISCONNECT, READY
+        from net.server import DISCONNECT, READY
         grace, harry = self.page(), self.page()
         self._login(grace, 'grace')
         self._login(harry, 'harry')
@@ -2387,7 +2387,7 @@ class GameServerTests(unittest.TestCase):
     def test_a_client_is_written_to_by_the_event_loop_s_thread_only(self):
         """``send_message`` is called from threads of the server (a battle's): it only asks, and
         the socket is written when the thread of the event loop gets to it."""
-        import main.server as server_mod
+        import net.server as server_mod
         alice = self.page()
         self._login(alice, 'alice')
         self.settle(lambda: 'alice' in self.server.game_players)
@@ -2526,8 +2526,8 @@ class GameServerTests(unittest.TestCase):
     def test_two_pages_that_leave_a_battle_and_do_not_come_back(self):
         """Both pages go in the middle of a battle: two minutes later the game server takes
         their seats out, and the next time they log in they are new clients again."""
-        import main.server as server_mod
-        from main.server import DISCONNECT, Server
+        import net.server as server_mod
+        from net.server import DISCONNECT, Server
 
         class _NotStarted(object):
             """The server's threads that wait the two minutes: run by hand below."""
@@ -2632,7 +2632,7 @@ class _Run(object):
 
 class EntryPointTests(unittest.TestCase):
     """``python serve.py``: the page and, with ``--online``, the game server, in one process
-    (``main.web_server.main``).  The script is run by its path from another directory."""
+    (``app.web_server.main``).  The script is run by its path from another directory."""
 
     @staticmethod
     def _plain_env():

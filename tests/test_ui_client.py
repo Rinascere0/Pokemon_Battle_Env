@@ -83,7 +83,7 @@ class FakeSignals(QObject):
 
 
 class FakeClient(object):
-    """Minimal stand-in for main.client.Client (no network, no game thread)."""
+    """Minimal stand-in for app.desktop.Client (no network, no game thread)."""
 
     def __init__(self):
         self.signals = FakeSignals()
@@ -94,7 +94,7 @@ class FakeClient(object):
         self.pending_choice = None
         self.my_name = 'BJK'          # what the engine would report as this seat's name
         self.local_battles = []       # (team, opponent level, rematch) of every battle asked for
-        self.watching = []            # what the window asked of ``watch`` (the battle animated: main/client.py)
+        self.watching = []            # what the window asked of ``watch`` (the battle animated: app/desktop.py)
         self.shown = 0                # how many beats it said were shown (``presented``)
 
     def my_player_name(self):
@@ -390,8 +390,8 @@ class BattleSetupFlowTests(unittest.TestCase):
     def test_from_the_window_to_the_first_prompt_with_a_real_game(self):
         """With real threads: the setup starts the game at the chosen level, the game
         asks the window for the lead, and closing the window stops everything."""
-        from main.client import Client
-        from main.player import RandomPlayer
+        from app.desktop import Client
+        from ai.players import RandomPlayer
         from tests.test_ui_setup import LocalBattleTests, quiet
         from tests.test_ui_setup import loadable_team
         _StubTeamDialog.setup = BattleSetup(team=loadable_team(), ai_level='random')

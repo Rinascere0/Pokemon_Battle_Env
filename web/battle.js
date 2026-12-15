@@ -2,7 +2,7 @@
    (flush_ui, _replay_step, myPivotHP, ...) so that the two can be read side by side.
    What each control shows of a message is not worked out here: since batch 4h of the refactor
    (2026-12-10) the server sends the view model of the window with each message (ui/presenter.py,
-   the desktop window's own: main/web_server.py PageView) and the wording of the turn prompt, and
+   the desktop window's own: app/web_server.py PageView) and the wording of the turn prompt, and
    apply() only sets them onto the controls.  What is the page's own is what the desktop window's
    apply leaves to its controls: the HP bars' state machine (what was on the field when it was last
    set, a bar walking from where it stands), what has to be measured, and the layout for a phone.
@@ -295,7 +295,7 @@
   // The replay of the window's own battle.  What its window shows of each snapshot is worked out with the replay's
   // flags -- the inputs stay locked, the prompt is the replay's -- so the view models the page was given with the
   // messages are not the ones to show again: the server works them out for the snapshots (PBE.api.replay_views,
-  // main/web_server.py views_of_replay) and the replay begins when they come.  Until then Replay is disabled; a
+  // app/web_server.py views_of_replay) and the replay begins when they come.  Until then Replay is disabled; a
   // window cleared for another battle meanwhile drops what comes (flush_ui), and so does one that is closed.  What
   // was worked out for snapshots that did not change since is kept: a replay shown again begins at once.
   ClientUI.prototype._begin_replay = function () {

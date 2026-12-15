@@ -52,7 +52,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import tools.equivalence as E                                                      # noqa: E402
-import main.game as main_game                                                      # noqa: E402
+import session.game as main_game # noqa: E402
 import engine.utils as utils_mod                                                     # noqa: E402
 import session.match as match                                                       # noqa: E402
 import session.session as session_mod                                              # noqa: E402
@@ -63,8 +63,8 @@ from net.ids import Signal
 
 from data.teams import parse_team_sheet
 
-from main.game import END, OFFLINE, START                                           # noqa: E402
-from main.player import Player, RandomPlayer                                        # noqa: E402
+from session.game import END, OFFLINE, START # noqa: E402
+from ai.players import Player, RandomPlayer # noqa: E402
 from session import ABORTED, CANCELLED, CRASH, DECIDED, SURRENDER, Computer, Outcome, Person, Session   # noqa: E402
 from tests.test_engine_turn import BREAKER, FODDER                                  # noqa: E402
 from tests.test_tiers import pin_random_tier                                        # noqa: E402
@@ -1296,7 +1296,7 @@ class TheTerminal(unittest.TestCase):
     def test_the_games_are_played_on_this_thread_and_their_record_is_printed(self):
         """``Game(mode='test')``, a client for each seat, ``session.match.play(game, wait=True)``; the record of the
         games is printed when the last one was decided or given up, and not when they were cancelled."""
-        import main.client as client_module
+        import app.desktop as client_module
         made, how = [], {'outcome': Outcome(DECIDED, 0, 1, 4, None, None)}
 
         class Game(object):

@@ -30,7 +30,7 @@
 
 ## 2. 怎么选
 
-游戏入口是 `main/game.py` 的一行：
+游戏入口是 `session/game.py` 的一行：
 
 ```python
 AI_LEVEL = 'genius'           # 默认：每个电脑玩家随机用联赛里的一个性格
@@ -80,8 +80,8 @@ python ai/league.py --save ai/games/league.jsonl                                
 
 ## 4. 实现自己的 AI
 
-1. 继承 `main/player.py` 里的 `Player`，实现对战循环用到的接口（`gen_action`、`gen_switch`）。想把决策逻辑和玩家类分开，可以参考 `SmartPlayer`：它把决策交给 `self.ai`。
-2. 在 `main/game.py` 里注册：加进 `build_ai()`，并在 `AI_LEVEL` 的注释里写上。只在实验里用的话，也可以直接把它放进 `Game` 的 `players`。任何 `Player` 子类都能在基准里用 `--a your_module:YourClass` 来跑。
+1. 继承 `ai/players.py` 里的 `Player`，实现对战循环用到的接口（`gen_action`、`gen_switch`）。想把决策逻辑和玩家类分开，可以参考 `SmartPlayer`：它把决策交给 `self.ai`。
+2. 在 `session/game.py` 里注册：加进 `build_ai()`，并在 `AI_LEVEL` 的注释里写上。只在实验里用的话，也可以直接把它放进 `Game` 的 `players`。任何 `Player` 子类都能在基准里用 `--a your_module:YourClass` 来跑。
 3. 队伍放在 `team/` 下，在自己的玩家类里引用，或者直接用预置队伍。预置队伍按编号属于一个分级（`data/teams.py` 的 `PRESET_TIERS`）；自己加的文件，编号不在任何一段里就不属于任何分级，按编号能用，工具的随机配对不用它（会打印一行提示）。
 
 想改现有 AI 的行为，不必新写一个类。常量都在各自文件的顶部：`ai/smart_ai/brain.py`、`ai/genius_ai/belief.py`、`ai/genius_ai/brain.py`；和性格有关的在 `ai/genius_ai/temperament.py`，也可以用关键字参数只替换其中一项。
@@ -92,7 +92,7 @@ python ai/league.py --save ai/games/league.jsonl                                
 |---|---|
 | `ai/smart_ai/` | 策略 AI：`brain.py` 决策、`sim.py` 副本回放、`evaluate.py` 局面价值、`model.py` 从观测建立模型、`knowledge.py` 先验 |
 | `ai/genius_ai/` | 先读 AI：`belief.py` 预测对方、`brain.py` 决策、`temperament.py` 性格 |
-| `main/player.py`、`main/game.py` | `SmartPlayer`、`GeniusPlayer`；`AI_LEVEL` 和 `build_ai()` |
+| `ai/players.py`、`session/game.py` | `SmartPlayer`、`GeniusPlayer`；`AI_LEVEL` 和 `build_ai()` |
 | `ai/arena.py`、`ai/league.py` | 竞技场和联赛 |
 | `ai/neural/` | 神经网络对战 AI：训练环境、观测编码、网络、`NetPlayer`、往前看一回合的搜索选手 `SearchPlayer`，采集和训练的两个命令行；录下的对局在 `ai/games/`，自己训练的模型和内置的模型库（子模块 `ai/models`，归档的网络按名字用，`ai/gallery.py`；对手的级别 `net`）都在 `ai/models/`。见 [DNN_AI.md](DNN_AI.md) |
 | `tests/test_smart_ai.py`、`tests/test_genius_ai.py`、`tests/test_genius_styles.py`、`tests/test_rl_*.py` | 测试 |

@@ -10,7 +10,7 @@ One HTTP port carries three things:
   ``ui/battle_window.py``.
 * **``/ws/online``**: a WebSocket that stands in for the desktop client's TCP socket.
   The page speaks JSON; every message is checked here, written in the wire format of
-  ``main/server.py`` and sent to the game server over TCP.  Nothing in the game server
+  ``net/server.py`` and sent to the game server over TCP.  Nothing in the game server
   knows the difference, so a browser and a desktop client meet in the same queue under
   the same accounts, and the reconnect of the one is the reconnect of the other.
 * **``/ws/pve``**: a battle against the computer.  The engine cannot run in a browser,
@@ -52,7 +52,7 @@ step at once).  ``presented`` tells the queue; it does not tell the engine.
 
 Only the standard library is needed.  ``python serve.py`` at the root of the repository runs
 ``main``: it serves the page, and with ``--online`` the game server of the online mode in the
-same process (it needs Redis, see ``main/server.py``).  ``tests/test_web_server.py`` drives
+same process (it needs Redis, see ``net/server.py``).  ``tests/test_web_server.py`` drives
 this module.
 """
 import argparse
@@ -89,7 +89,7 @@ from data.keys import pkm_to_key
 from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
 
 from ui import beats
-from main.game import AI_LEVELS, Game
+from session.game import AI_LEVELS, Game
 from session.match import play as play_local
 from session.play import LATENCY, PlayQueue, Ticker
 from session.session import CRASH
@@ -106,7 +106,7 @@ from session import replay
 from ui.presenter import Presenter
 from ui.format import LABELS
 
-DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (main/server.py)
+DEFAULT_WEB_PORT = 8080          # the page; 12345 stays the game server's (net/server.py)
 DEFAULT_GAME_PORT = 12345
 # A battle against the computer is played on this machine by a session on a thread of its own (session/session.py;
 # until batch 4e of the refactor, 2026-12-09, by the game's own thread and one per player), and the reading AI
@@ -598,7 +598,7 @@ def _ws_accept(key):
 # ---------------------------------------------------------------------------
 
 class OnlineLink(object):
-    """One page connected to the game server, as ``main.client.Client`` is one window's.
+    """One page connected to the game server, as ``app.desktop.Client`` is one window's.
 
     What the page sends: ``login`` (user name, password, team), ``action``, ``surrender``,
     ``rematch`` and ``disconnect``.  What it gets back: ``open``, ``error`` and ``closed``
@@ -823,7 +823,7 @@ class _Sink(object):
 
 
 class LocalBattle(object):
-    """One page's battles against the computer: ``Client`` of ``main/client.py`` for a seat
+    """One page's battles against the computer: ``Client`` of ``app/desktop.py`` for a seat
     that is played in a browser.  What ``Game`` needs of a client is ``set_game`` and
     ``recv_msg``; what the page needs is everything ``Client_UI`` calls on ``Client``."""
 
@@ -1278,7 +1278,7 @@ class WebServer(object):
     """Serves the page on ``web_host:web_port``.
 
     ``game_host``/``game_port`` is where the online mode finds the game server
-    (``main/server.py``): usually the same process, over the loopback interface.
+    (``net/server.py``): usually the same process, over the loopback interface.
     ``game_host=None`` offers no online play.
     """
 
@@ -1841,7 +1841,7 @@ class WebServer(object):
 
 def main(argv=None):
     """``python serve.py``: serve the page, and with ``--online`` the game server of the
-    online mode in the same process (it needs Redis, see ``main/server.py``).  Returns the
+    online mode in the same process (it needs Redis, see ``net/server.py``).  Returns the
     exit status: 0 when stopped with Ctrl+C, 1 when a port could not be served or the game
     server asked for could not start."""
     parser = argparse.ArgumentParser(
@@ -1879,7 +1879,7 @@ def main(argv=None):
     if args.online:
         # It was asked for: a game server that cannot start is an error, not a page without the online mode.
         from redis.exceptions import RedisError
-        from main.server import Server
+        from net.server import Server
         game = Server()
         try:
             game.connect_redis(args.redis_host, args.redis_port)

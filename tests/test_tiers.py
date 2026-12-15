@@ -30,9 +30,9 @@ from data import teams as read_team# noqa: E402
 
 from data.teams import TeamParseError, preset_team_path
 
-import main.game as game_mod                                        # noqa: E402
-import main.player as player_mod                                    # noqa: E402
-from main.player import AlphaPlayer, RandomPlayer                   # noqa: E402
+import session.game as game_mod # noqa: E402
+import ai.players as player_mod # noqa: E402
+from ai.players import AlphaPlayer, RandomPlayer # noqa: E402
 from ui.dialogs.team_selection import TeamChoice, apply_team_wire_to_my_player   # noqa: E402
 from ui.ui_player import myPlayer                                 # noqa: E402
 
@@ -297,7 +297,7 @@ class DealtTierTests(unittest.TestCase):
 
     @quiet
     def test_the_fixed_team_of_the_old_ai_decides_the_tier_and_is_always_played(self):
-        """``main.player.test_team`` is the team a user sets AlphaPlayer to: it is played whatever
+        """``ai.players.test_team`` is the team a user sets AlphaPlayer to: it is played whatever
         tier the game dealt, and it is its tier the game takes."""
         with patch.object(player_mod, 'test_team', 7):
             alpha = AlphaPlayer()

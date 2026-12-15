@@ -901,7 +901,7 @@ git submodule update --init ai/models                  # 约 91 MB；git clone -
 POKE_RL_MODEL=newx16_s3 python ai/arena.py --a ai.neural.player:NetPlayer --b SmartPlayer --games 100
 ```
 
-- **对局里怎么选。** 电脑对手多了一个级别 `net`：默认系列 `newx16` 的五个种子里每一局随机取一个（同 `genius` 每一局随机取一个性格）；`net-<名字>` 是指定的那一个，如 `net-newx16_s3`。`Game(mode='1p', ai_level='net-newx16_s3')`，或者把 `main/game.py` 的 `AI_LEVEL` 设成 `net`。对战设置对话框的“AI 对手”里多一项“Net”，桌面和网页都有：两边的列表都照 `AI_LEVELS` 生成，名字和说明在 `main/team_selection.py` 的三张表里，网页经 `/api/config` 拿到的是同一份。`net` 在 `AI_LEVELS` 里当且仅当模型库检出着：没检出时这一项不出现，`build_ai('net')` 报错并说明怎么办。
+- **对局里怎么选。** 电脑对手多了一个级别 `net`：默认系列 `newx16` 的五个种子里每一局随机取一个（同 `genius` 每一局随机取一个性格）；`net-<名字>` 是指定的那一个，如 `net-newx16_s3`。`Game(mode='1p', ai_level='net-newx16_s3')`，或者把 `session/game.py` 的 `AI_LEVEL` 设成 `net`。对战设置对话框的“AI 对手”里多一项“Net”，桌面和网页都有：两边的列表都照 `AI_LEVELS` 生成，名字和说明在 `ui/dialogs/team_selection.py` 的三张表里，网页经 `/api/config` 拿到的是同一份。`net` 在 `AI_LEVELS` 里当且仅当模型库检出着：没检出时这一项不出现，`build_ai('net')` 报错并说明怎么办。
 - **别处怎么用。** `NetPlayer` 认名字：`NetPlayer.load('newx16_s3')`、环境变量 `POKE_RL_MODEL=newx16_s3`、采集的座位 `net:newx16_s3`（第 2 节说的 `net:<模型路径>`，这里换成名字）。`NetPlayer.checkpoint` 是它实际加载的那个路径。
 - **自己训练的网络。** 照旧可以放进 `ai/models/`，不进 git（`ai/.gitignore`）。子模块在 `.gitmodules` 里设了 `ignore = untracked`：放进去的文件不会让 `git status` 报子模块里有东西。
 
@@ -936,7 +936,7 @@ POKE_RL_MODEL=newx16_s3 python ai/arena.py --a ai.neural.player:NetPlayer --b Sm
 4. `AI_LEVELS` 多了 `net`，对话框的三张表都有它的名字和说明。
 5. `models.json` 里名字和文件各不重复，默认系列点得出网络。
 
-模型库没有检出时这五个跳过；另外五个到处都跑：说“不在这里”、列不出模型、要名字就报错；一个列不出模型的 `models.json` 不算模型库；路径永远不当名字；`net` 造不出来而别的四个级别照旧，不认识的级别的报错里列着新的两个；`AI_LEVELS` 里有 `net` 当且仅当模型库在。引擎的文件里哪些地方还可以用模块级的 `random`，由 `tests/test_engine_rng.py` 最后一条守着：`main/game.py` 里取级别 `net` 的网络的 `net_model` 记在它的清单里，同取性格的 `genius_style`。
+模型库没有检出时这五个跳过；另外五个到处都跑：说“不在这里”、列不出模型、要名字就报错；一个列不出模型的 `models.json` 不算模型库；路径永远不当名字；`net` 造不出来而别的四个级别照旧，不认识的级别的报错里列着新的两个；`AI_LEVELS` 里有 `net` 当且仅当模型库在。引擎的文件里哪些地方还可以用模块级的 `random`，由 `tests/test_engine_rng.py` 最后一条守着：`session/game.py` 里取级别 `net` 的网络的 `net_model` 记在它的清单里，同取性格的 `genius_style`。
 
 **没有验证的、已知的。** 这些网络只在第 4、5 步的评估里量过，那次评估的脚本和结果在仓库外；这里守住的是“归档的文件就是评估过的那些”（SHA-256）和“今天的代码加载它们得到同一个网络”，没有重打对局。`net` 每一局随机取一个种子，录下来的对局要指定网络时用 `net-<名字>`。放进 `ai/models/` 的文件 `git status` 不报，这是有意的（见上）。
 

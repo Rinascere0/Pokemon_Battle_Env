@@ -23,13 +23,13 @@
 
 ### 2.1 界面改动：桌面和网页在同一个 PR 里一起改
 
-对战窗口、对战设置、登录这几处界面有两份实现，一份是另一份的移植：桌面（PyQt5：`main/client_ui.py`、`main/team_selection.py` 和它拆出去的 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`、`main/login_diag.py`），和网页（`web/`；服务器替页面做的那些事在 `main/web_server.py`）。
+对战窗口、对战设置、登录这几处界面有两份实现，一份是另一份的移植：桌面（PyQt5：`ui/battle_window.py`、`ui/dialogs/team_selection.py` 和它拆出去的 `ui/dialogs/team_preview.py`、`ui/dialogs/team_browser.py`、`ui/dialogs/setup_theme.py`、`ui/dialogs/setup_widgets.py`、`ui/dialogs/team_art.py`、`ui/dialogs/login_diag.py`），和网页（`web/`；服务器替页面做的那些事在 `app/web_server.py`）。
 
 - **什么算界面改动**：界面显示什么、怎么排、问什么、怎么校验、放行什么、记住什么、哪个按钮什么时候能点、文案和提示。优化、重做、修 bug、加功能都算，从桌面开始的和从网页开始的都算。
 - **规矩**：正式交付时两边一起完成，进同一个 PR，PR 的标题和更新日志的条目写到两边。阶段预览允许先做一边，按下面的预览规则披露；最终只做了桌面、把网页记进待修清单"以后再移植"，不算完成（原第 92 条就是这样来的）。
 - **以谁为准**：界面和操作以桌面客户端为准，网页照它移植。手机上的布局和触屏的操作是网页多出来的，不反过来要求桌面改。
 - **有意不一样的地方**只记在 [`../WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节，每处写明原因。发现两边不一样而第 4 节没有它：是漏了就本轮补上；是有意的就先告诉用户，再写进第 4 节。不留下一处没人说得清是有意还是遗漏的差别。
-- **移植的是行为**：同一条状态消息、同一份队伍文本进来，两边每个控件的文字、能不能点、悬停提示、校验结论都一样。要在 Python 里做的事（解析、校验、读预置队伍），页面通过 `main/web_server.py` 的接口调桌面用的同一个函数，不在 JavaScript 里另写一份规则。
+- **移植的是行为**：同一条状态消息、同一份队伍文本进来，两边每个控件的文字、能不能点、悬停提示、校验结论都一样。要在 Python 里做的事（解析、校验、读预置队伍），页面通过 `app/web_server.py` 的接口调桌面用的同一个函数，不在 JavaScript 里另写一份规则。
 - **网页要能在手机上用**：新写或改动的界面，在桌面的尺寸和手机的尺寸（竖屏约 390×844、横屏约 844×390）下都看得全、点得到。桌面上靠悬停才看得到的信息（招式的类型和威力、场上状态的明细），手机上要有办法看到。
 - **先给用户看方向**：新的设计先交一个最小的能体验的版本，用户看过之后再打磨（[`DELIVERY.md`](DELIVERY.md) 第 11 节）。预览只有一边时，在 Checkpoint 里明说另一边还没做；这不改变正式交付时两边都要齐。
 - **怎么确认**：[`ACCEPTANCE.md`](ACCEPTANCE.md) 第 5.8 节。

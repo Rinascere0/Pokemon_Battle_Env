@@ -44,7 +44,7 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
     def test_what_every_test_is_written_on_reaches_every_test(self):
         every = sorted(pick_tests.test_modules())
         for path in ('engine/turn.py', 'session/session.py', 'net/protocol.py', 'engine/utils.py',
-                     'engine/pokemon.py', 'main/game.py', 'engine/queries.py', 'data/pokedex.py',
+                     'engine/pokemon.py', 'session/game.py', 'engine/queries.py', 'data/pokedex.py',
                      'team/001_hawlucha_psychic_seed_ho.txt', 'tests/fixtures.py',
                      'tools/test_groups.py', 'tools/run_tests.py',
                      'requirements.txt', '.python-version', '.github/workflows/tests.yml'):
@@ -72,14 +72,14 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
         self.assertEqual(reached(['tests/nope.bin']), sorted(pick_tests.test_modules()))
 
     def test_a_module_reaches_the_tests_whose_imports_hold_it(self):
-        """``main/web_server.py`` serves the pages: the web and interface tests, not the engine's.
+        """``app/web_server.py`` serves the pages: the web and interface tests, not the engine's.
 
-        The desktop drawing files sit on every battle's import path (``main/game.py`` pulls in
+        The desktop drawing files sit on every battle's import path (``session/game.py`` pulls in
         ``ui/battle_window.py`` for the in-game window, which draws with ``ui/battle_widgets.py`` and
         plans cues with ``ui/fx_plan.py``), so a change there reaches almost every test -- that is
         what the tool says today, and the test says so too.
         """
-        got = reached(['main/web_server.py'])
+        got = reached(['app/web_server.py'])
         self.assertIn('tests.test_web_server', got)
         self.assertIn('tests.test_server_session', got)
         self.assertNotIn('tests.test_engine_turn', got)
@@ -107,8 +107,8 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
         self.assertEqual((unknown, why), ([], {}))
 
     def test_an_import_inside_a_function_counts(self):
-        """``main/player.py`` imports the strategy AIs inside functions only; they are on the way all the same."""
-        self.assertIn('ai/smart_ai/brain.py', pick_tests.graph()['main/player.py'])
+        """``ai/players.py`` imports the strategy AIs inside functions only; they are on the way all the same."""
+        self.assertIn('ai/smart_ai/brain.py', pick_tests.graph()['ai/players.py'])
         self.assertIn('tests.test_arena', reached(['ai/smart_ai/brain.py']))
 
 

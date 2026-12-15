@@ -124,4 +124,4 @@ def of(style=None, **character):
     return Temperament(style, **fields)
 
 
-LEAGUE = tuple(STYLES)      # what ``AI_LEVEL = 'genius'`` draws a character from (main/game.py)
+LEAGUE = tuple(STYLES)      # what ``AI_LEVEL = 'genius'`` draws a character from (session/game.py)

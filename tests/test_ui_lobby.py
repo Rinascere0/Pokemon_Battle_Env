@@ -35,19 +35,19 @@ from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QScrollArea, QWidget
 
-import main.client as client_mod
+import app.desktop as client_mod
 import ui.battle_window as client_ui
 import ui.dialogs.team_selection as team_selection
-import run
+import app.run as run                                   # the entry ``python run.py`` starts (the root script is its shell)
 import ui.games as games
 import ui.lobby as lobby_mod
 from ui.dialogs import setup_theme
 
 from data.teams import TIERS, list_preset_team_ids
 
-from main.client import Client
+from app.desktop import Client
 from ui.dialogs.login_diag import LoginDialog
-from main.player import RandomPlayer
+from ai.players import RandomPlayer
 from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
 from ui.dialogs.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
@@ -1274,7 +1274,7 @@ class OnlineTests(LobbyCase):
 
 
 class OnTheServerTests(LobbyCase):
-    """Two lobbies on the real game server (``main/server.py``), with a stand-in for Redis
+    """Two lobbies on the real game server (``net/server.py``), with a stand-in for Redis
     behind it: each goes online from its Start, they are paired, the leads are asked for and
     given, a few turns are played, and one gives up.  Nothing here needs half a minute."""
 
@@ -1282,11 +1282,11 @@ class OnTheServerTests(LobbyCase):
     PASSWORD = 'a-password-nobody-is-to-see'      # typed in the login dialog (the test of what is printed reads for it)
 
     def setUp(self):
-        import main.server as server_mod
+        import net.server as server_mod
         from PyQt5.QtCore import qInstallMessageHandler
         from PyQt5.QtNetwork import QHostAddress
-        from main.game import Game
-        from main.server import Server
+        from session.game import Game
+        from net.server import Server
         super().setUp()
         qInstallMessageHandler(_qt_messages)                          # as the tests of the page's server do
         self.addCleanup(qInstallMessageHandler, None)

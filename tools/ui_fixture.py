@@ -314,7 +314,7 @@ def replays_in(scratch):
 
 def window(scratch, replay_only=False):
     """A window of a local battle as ``tools/ui_dump.py`` makes one, and the client that stands in for
-    ``main.client.Client`` (no game and no network; what the window writes to it is kept).  Nothing of the user's
+    ``app.desktop.Client`` (no game and no network; what the window writes to it is kept).  Nothing of the user's
     is read or written: the icons are not unpacked, the settings are those ``environment`` made, and the replays go
     where ``replays_in`` says (a patch the caller keeps on)."""
     from PyQt5.QtCore import QObject, pyqtSignal
@@ -323,7 +323,7 @@ def window(scratch, replay_only=False):
     from ui.battle_window import Client_UI
 
     class Signals(QObject):
-        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of main/client.py
+        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of app/desktop.py
         status_updated = pyqtSignal(str)
 
     class Client(object):

@@ -97,7 +97,7 @@ from engine.rules.items import MEGA_STONES as mega_stones
 
 from engine.env import Env
 from engine.pokemon import Pokemon
-from main.player import Player
+from ai.players import Player
 
 LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
 AFTER_EFFECT, AFTER_HIT = 'after the effect', 'after the hit'
@@ -279,7 +279,7 @@ class _Shell(object):
         self.log_text += text + '\n'
 
     def send_beat(self, beat):
-        """A copy is shown to nobody: its log keeps no beats (``main/log.py``), so nothing comes here."""
+        """A copy is shown to nobody: its log keeps no beats (``session/log.py``), so nothing comes here."""
 
     def get_state(self, pid):
         """What seat ``pid`` is told of the copy (``engine.project.project``): the dictionary ``Game.get_state``
@@ -363,7 +363,7 @@ def _copy_of(rng):
 
 
 # ---------------------------------------------------------------- the shape of the state
-# What a battle is made of as the engine writes it (engine/pokemon.py, engine/mon.py, main/player.py, engine/env.py).
+# What a battle is made of as the engine writes it (engine/pokemon.py, engine/mon.py, ai/players.py, engine/env.py).
 # A copy is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by
 # attribute, whether it is a value; a container of the part's own, copied by its own copy without walking what
 # is in it; a container that may be one object on two parts, copied once; the data table's, shared with the

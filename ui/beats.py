@@ -57,7 +57,7 @@ for the event -- what each seat is told of the battle; and nothing else.  The en
 other drivers (the arena, the training environment) never make a director.
 
 What a seat is sent is made by ``for_seat``: the seats become the seat's own side (``'my'``) and the other
-one (``'foe'``), and a move becomes the clip the catalog has for it (``main/game.py``, ``send_beat``).
+one (``'foe'``), and a move becomes the clip the catalog has for it (``session/game.py``, ``send_beat``).
 """
 import json
 

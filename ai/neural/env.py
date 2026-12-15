@@ -71,15 +71,15 @@ import itertools
 import random
 import traceback
 
-import main.game as _game_mod
+import session.game as _game_mod
 from engine.battle import Battle
 from engine.project import Told
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                # noqa: F401  (REPLACE: ai.neural hands it on)
 
 from engine.ids import ActionType, SwitchType, logType
 
-from main.game import Game
-from main.player import Player
+from session.game import Game
+from ai.players import Player
 
 N_ACTIONS = 18
 MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12          # first id of each block

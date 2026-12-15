@@ -32,7 +32,7 @@ from engine.ids import ActionType, logType, vstatus_turn
 from engine.rules.items import MEGA_STONES as mega_stones
 
 from engine.env import Env                                                                         # noqa: E402
-import main.game as main_game                                                                    # noqa: E402
+import session.game as main_game # noqa: E402
 from tests.test_engine_observe import _shape                                                     # noqa: E402
 import tests.test_engine_queries as query_tests                                                  # noqa: E402
 import tests.test_engine_report as report_tests                                                  # noqa: E402

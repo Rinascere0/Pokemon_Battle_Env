@@ -1,6 +1,6 @@
 # 阶段 6：外围和清理（搬目录、打包、删转发）实施方案
 
-> 状态：**6a–6c 已做完**（2026-12-15，PR #155、#157、#158；门禁与逐局证据见各 PR：均为 21 份记录全部 verify 0 differ、冒烟 5/5、全套 0 失败 0 错误、3 条 Playwright 预期跳过；方案 6b 行里的 `main/player.py → ai/players.py` 按用户裁定挪到 6d）。6d–6f 依次排队。方案写于 2026-12-14，按 `master` `8f92fdc`（#149）。
+> 状态：**6a–6d 已做完**（2026-12-15，PR #155、#157、#158、#159；门禁与逐局证据见各 PR：均为 21 份记录全部 verify 0 differ、冒烟 5/5、全套 0 失败 0 错误、3 条 Playwright 预期跳过；方案 6b 行里的 `main/player.py → ai/players.py` 按用户裁定在 6d 搬了）。6e、6f 依次排队。6d 的实施与方案的出入记在 6d 行；6d 行验收里的“冒烟 3 人工走一遍”由用户做，自动化一侧的证据见 PR #159。方案写于 2026-12-14，按 `master` `8f92fdc`（#149）。
 > 上游依据：[`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 路线表第 6 行「外围和清理」与第 6 节「迁移对照」；原阶段 4 的 4k（搬目录）2026-12-08 起归本阶段。
 > 阶段 0–5 已全部合入（收口 PR #70 / #96 / #123 / #147）；本阶段是整份重构提案的最后一段。
 
@@ -76,9 +76,9 @@
 | **6a 引擎归位** | `main/pokemon.py` / `env.py` / `utils.py` → `engine/`，全仓导入更新；`engine/__init__.py` 不变 | L3 | 波及面最大（引擎被人人导入）：语料 607 局逐局、30 份基线 0 未解释、AI 决策/评分对照、全量 0 skip |
 | **6b lib 拆解** | `engine/ids.py` 转发块删除 + 枚举/显示表分流；`engine/queries.py` 拆分；`tool`/`tool2`/`views` → `ai/legacy/`；`read_team` → `data/teams.py`；`main/player.py` → `ai/players.py` | L3 | 138 处 `from lib.` 的机械替换用脚本做、`grep` 复核为 0；旧 AI 评分对照（`test_old_ai_queries` 的逐类声明差异口径不变）；`data/teams.py` 由 `test_read_team` / `test_team_text` 全量守 |
 | **6c 界面与对话框归位** | 七个对话框 → `ui/dialogs/`；`client_ui` → `ui/battle_window.py`；`beats` → `ui/beats.py`；`ui_player` → `ui/ui_player.py` | L2 | `tools/ui_dump.py` 桌面/网页逐项对账；desktop / web 分组全量；动画对照不受影响（`ui/fx_*` 不动） |
-| **6d 驱动、两端与入口归位** | `game.py` → `session/game.py`；`log.py` → `session/log.py`；`client.py` → `app/desktop.py`（+`net/client_link.py` 视拆分难度）；`server.py` → `net/server.py`；`web_server.py` → `app/web_server.py`；`run.py` / `serve.py` → `app/`（根目录留薄壳） | L2 | 冒烟 3（桌面人机、网页人机、联机各打一局）人工走一遍；`test_session` / `test_web_server` / `test_ui_client` 全量；回放存读照旧（`.pbr.gz` 头里程序版本不变） |
+| **6d 驱动、两端与入口归位** | `game.py` → `session/game.py`；`log.py` → `session/log.py`；`client.py` → `app/desktop.py`（+`net/client_link.py` 视拆分难度）；`server.py` → `net/server.py`；`web_server.py` → `app/web_server.py`；`run.py` / `serve.py` → `app/`（根目录留薄壳）。**实施记录（2026-12-15，PR #159）：**`client.py` 整搬进 `app/desktop.py`，`net/client_link.py` 的拆分按 2.1 节的许可留作独立小批；根薄壳只导入并调用 `main`（薄壳再导出的名字补丁不到，`tests/test_ui_lobby.py` 认 `app.run`）；`engine/turn.py` 的 `_Seat` 仍继承 `Player`，引擎因此还导入 `ai/players.py`（提案 6.3 的拆分不在本阶段），`engine/utils.py` 模块级不再导入上层；选测器 `tools/pick_tests.py` 的 `net/` 改成逐个文件，搬进来的 `net/server.py` 不被“协议改动即全量”一并算上 | L2 | 冒烟 3（桌面人机、网页人机、联机各打一局）人工走一遍；`test_session` / `test_web_server` / `test_ui_client` 全量；回放存读照旧（`.pbr.gz` 头里程序版本不变） |
 | **6e 打包配置** | `pyproject.toml` + 包数据 + console 入口；`pip install -e .` 后 `python -m app`、`pbe`、`pbe-serve` 三条入口冒烟 | L1 | 安装产物只冒烟，不进 CI（CI 矩阵继续从源码跑，`requirements.txt` 不动）；`tools/check_docs.py` 里命令段落同步 |
-| **6f 收口** | 删 `main/`、`lib/` 空目录与根目录薄壳；`grep -rn 'from main\.\|from lib\.\|import main\b'` 复核为 0；CLAUDE.md 架构节、README、docs/ 里所有旧路径引用全量清点改链接 | L0 | `check_docs.py` 0 断链；`grep` 复核 0；`MILESTONES.md` 记一条（整份重构提案收官） |
+| **6f 收口** | 删 `main/`、`lib/` 空目录与根目录薄壳；`grep -rn 'from main\.\|from lib\.\|import main\b'` 复核为 0；CLAUDE.md 架构节、README、docs/ 里所有旧路径引用全量清点改链接（含 `web/` 静态文件注释里 6a、6c 搬走的模块的旧提法，约 35 处——6c 当时只扫了 `.py`；6d 已扫本批六个模块在 `web/` 注释里的提法） | L0 | `check_docs.py` 0 断链；`grep` 复核 0；`MILESTONES.md` 记一条（整份重构提案收官） |
 
 依赖：6a → 6b → 6c → 6d → 6e → 6f 串行；6c/6d 内部的文件互不依赖时可并在一个 PR 里，但**每批不得同时动 `engine/` 的导入路径和它的行为**（本阶段没有任何行为改动，语料必须逐局原样）。
 

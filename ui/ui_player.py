@@ -3,7 +3,7 @@ from engine.ids import ActionType
 from net.ids import Signal
 from ui.display import names
 
-from main.player import Player
+from ai.players import Player
 
 
 class UI_Player(Player):

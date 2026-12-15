@@ -29,13 +29,13 @@ from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDia
 
 from data.teams import TIERS, TIER_LABELS, TeamParseError, list_preset_team_ids, preset_team_path, preset_tier
 
-from main.game import AI_LEVELS
+from session.game import AI_LEVELS
 from ui.dialogs import setup_theme
 from ui.dialogs.setup_widgets import ComboBox, ElidedLabel, SearchBox
 from ui.dialogs.team_browser import TAGS, PresetDelegate, PresetFilter, PresetModel, load_presets
 from ui.dialogs.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, PokemonDetail, TeamCheck, TeamPreview,
                                check_team, empty_check, sheet_heads, unreadable_check)
-from ui.dialogs.team_preview import describe_team    # noqa: F401  (re-exported: main.web_server imports it from here)
+from ui.dialogs.team_preview import describe_team    # noqa: F401  (re-exported: app.web_server imports it from here)
 
 
 @dataclass
@@ -66,7 +66,7 @@ class TeamChoice:
 @dataclass
 class BattleSetup:
     """What the setup dialog hands back: the team to use and, against the computer,
-    the opponent's level (one of ``main.game.AI_LEVELS``; ``None`` means the default)."""
+    the opponent's level (one of ``session.game.AI_LEVELS``; ``None`` means the default)."""
     team: TeamChoice
     ai_level: str = None
 
@@ -108,8 +108,8 @@ def team_base_dir():
 
 
 # how the opponent's levels are named.  ``AI_LEVEL_LABELS`` is the whole line each level
-# used to be shown as; ``main.web_server`` prints it too.  'net' is on offer only when
-# the archived networks are checked out (``main.game.AI_LEVELS``); the page is told
+# used to be shown as; ``app.web_server`` prints it too.  'net' is on offer only when
+# the archived networks are checked out (``session.game.AI_LEVELS``); the page is told
 # the same tables and builds its list from ``AI_LEVELS``.
 AI_LEVEL_LABELS = {
     'genius': 'Genius — 会预读你的出招（默认）',

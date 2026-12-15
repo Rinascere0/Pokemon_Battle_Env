@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The battle animated in the desktop window, drawn with Qt (``ui/fx_paint.py``, ``ui/fx_store.py``,
 ``ui/fx_stage.py``, ``ui/fx_player.py``) and wired into the window and its client (``ui/battle_window.py``,
-``main/client.py``).  Its plan and geometry are compared with the page's in ``tests/test_ui_fx_plan.py``.
+``app/desktop.py``).  Its plan and geometry are compared with the page's in ``tests/test_ui_fx_plan.py``.
 
 Offscreen, as the tests of the desktop window are.  The stage is asked what it would draw at a moment (what
 ``frame`` lists), and a few frames are painted and looked at pixel by pixel; the player runs on a clock of the
@@ -34,7 +34,7 @@ try:
     from PyQt5.QtCore import QPoint, QRect, QSettings, QSize, Qt, QThread, QTimer
     from PyQt5.QtGui import QColor, QImage, QPainter, QMovie, QPixmap
     from PyQt5.QtWidgets import QApplication, QLabel, QTextEdit, QWidget
-    import main.client as client_module
+    import app.desktop as client_module
     from net import protocol
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
@@ -178,7 +178,7 @@ class _Store(object):
 
 
 class _Window(QWidget):
-    """What ``ui/fx_player.py`` and ``main/client.py`` need of ``Client_UI``, and of its client."""
+    """What ``ui/fx_player.py`` and ``app/desktop.py`` need of ``Client_UI``, and of its client."""
 
     def __init__(self, online=False):
         super().__init__()
@@ -767,7 +767,7 @@ class PlayerTests(unittest.TestCase):
 
     def test_the_states_a_window_is_set_to_along_a_beat_are_cue_states(self):
         """``fx_plan.cue_states`` says, cue by cue, the state a window is set to along a beat that it animates.  The
-        page's server works its view models out of it (``main/web_server.py`` ``PageView``) and the desktop's player
+        page's server works its view models out of it (``app/web_server.py`` ``PageView``) and the desktop's player
         sets its window by it: over these beats every state the player hands its window is one of them, at the same
         cue -- a move that lands, a drain told of after its hit, a switch into the stones, a sendout that tells of
         HP at its start too, the end of a turn -- at Speed 1 and at Speed 4 (the cues are the beat's own).  Until
@@ -1258,7 +1258,7 @@ class WindowTests(unittest.TestCase):
 
         from data.teams import read_team_by_id
 
-        from main.player import RandomPlayer, Signal
+        from ai.players import RandomPlayer, Signal
         from ui.dialogs.team_selection import TeamChoice
         setup = self.WHOLE_BATTLE
         client = client_module.Client(1)
@@ -1529,7 +1529,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
 
     def test_frames_of_a_server_wait_their_turn_and_a_line_is_shown_once_what_came_before_it_was(self):
         """Online the server sends a step at once since batch 4j (it used to pace the lines): this window paces them."""
-        from main.player import Signal
+        from ai.players import Signal
         client, ui = self.client, self.ui
         self.feed(_events(1, 'the first game line'))
         self.assertEqual((self.lines(), client.play.waiting), (['the first game line'], 0))      # nothing before it: at once
@@ -1544,7 +1544,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual((ui.action_required, client.play.waiting, self.told), (Signal.Move, 0, []))
 
     def test_an_ask_is_told_to_the_session_as_the_window_is_shown_it_not_before(self):
-        from main.player import Signal
+        from ai.players import Signal
         client = self.client
         self.tell(_line('a line before the ask'), dict(_line(''), action_required=Signal.Switch))
         self.assertEqual((self.told, self.order, client.play.waiting), ([], [], 2))
@@ -1556,7 +1556,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual(self.lines(), ['a line before the ask'])                 # an ask brings no line
 
     def test_a_client_without_a_window_takes_an_ask_as_shown_as_it_comes(self):
-        from main.player import Signal
+        from ai.players import Signal
         bare = client_module.Client(0)      # the computer's seat of a battle on this machine
         bare.set_game(self.client.game)
         bare.recv_msg(dict(_line('a line nobody shows'), action_required=Signal.End))
