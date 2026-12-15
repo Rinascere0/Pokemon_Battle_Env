@@ -6,6 +6,16 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+### #160 — build(stage6e): the packaging config enters the repository
+
+- **内容：** 阶段 6 第五批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6e，L1）：
+  - 新增 `pyproject.toml`（setuptools）：八个 Python 包（`app/ai/data/engine/net/session/ui` 及其子包，`ai/models` 子模块排除）；依赖与 [`requirements.txt`](../requirements.txt) 一致（PyQt5/redis/werkzeug，numpy/torch 作 `ai` 可选组——`requirements.txt` 本身不动，CI 矩阵继续从源码跑）；console 入口 `pbe = app.__main__:main`、`pbe-serve = app.serve:main`；数据不打包，`pyproject.toml` 里注释说明各数据位置（`data/`、`team/`）与两个子模块（`resource/assets`、`games/pokeshark`）的检出关系；`pip install -e .` 把文件留在原地、程序照仓库相对路径找它们。版本取静态 `1.0.0`（发行版自己的；回放头仍盖提交号，`session/replay.program_version`）。
+  - 新增 `app/__main__.py`：`python -m app` 与 `run.py` 等价（同一 `app.run.main`）。
+  - [`CLAUDE.md`](../CLAUDE.md) 命令段补 `pip install -e .` 与三条入口，薄壳一段说明入口在 `app/`。
+  - 顺带自纠：6d 的文档清扫把 CLAUDE.md 三处"6c 前 `main/…`"的历史注记误换成了"6c 前 `ui/…`"，本轮改回。
+- **验收（安装产物只冒烟，不进 CI）：** `pip install -e . --no-build-isolation --no-deps` 装入本机共享环境后，`python -m app --help`、`pbe --help`、`pbe-serve --help`、`python -m app.serve --help` 四条入口全部打出用法并退出 0（首跑的 `data/teams.py` 转义序列 SyntaxWarning 是待修 #102 类已知噪音，与打包无关）；冒烟后 `pip uninstall` 恢复环境干净。全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**（从源码跑，与 CI 口径相同）。`check_docs` 通过。
+- **声明的差异：** 无行为差异——三条入口与根目录两个薄壳走同一 `main`；仓库外行为只有"多出两条命令"。
+
 ## 2026-12-15
 
 ### #159 — refactor(stage6d): the drivers, the two ends and the entries move onto the five layers
