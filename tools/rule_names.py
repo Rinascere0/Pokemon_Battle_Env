@@ -32,7 +32,7 @@ import os
 import re
 import sys
 
-RULE = ('engine/', 'main/player.py', 'engine/ids.py', 'engine/queries.py',
+RULE = ('engine/', 'ai/players.py', 'engine/ids.py', 'engine/queries.py',
         'data/teams.py')
 AI = ('ai/', 'ai/legacy/tool.py', 'ai/legacy/tool2.py', 'engine/views.py')
 LOOKUPS = ('get', 'pop', 'setdefault')

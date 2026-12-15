@@ -1,6 +1,6 @@
 """The online protocol of the battle server, version 2: the frames, how they are read and written, checked and
 limited (``docs/ONLINE_PROTOCOL.md``).  The only place that knows what is on the wire between a client and
-``main/server.py``: the desktop client (``main/client.py``), the gateway of the page (``main/web_server.py``),
+``net/server.py``: the desktop client (``app/desktop.py``), the gateway of the page (``app/web_server.py``),
 the server itself and ``tools/wire.py`` all come through here.
 
 What a frame is: UTF-8 JSON on one line, ended by a newline; an object whose ``type`` says which of the protocol's it

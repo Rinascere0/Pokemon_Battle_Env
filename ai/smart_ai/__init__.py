@@ -1,6 +1,6 @@
 """Smart battle AI for Pokemon_Battle_Env.
 
-The AI plays through the normal ``Player`` interface (``main.player.SmartPlayer``)
+The AI plays through the normal ``Player`` interface (``ai.players.SmartPlayer``)
 and only uses the public observation of ``Game.get_state`` plus what it remembers
 from earlier turns.
 

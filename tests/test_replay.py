@@ -533,7 +533,7 @@ class TheOldReplayConverted(unittest.TestCase):
         (``main.web_server.views_of_replay``) -- is what the tree before the batch worked out of the old file, for
         all 165 snapshots: the view model, the prompts between two messages and the cues of each beat.  Compared as
         it goes on the wire, where a tuple in a view model and its list in the file are the same."""
-        from main import web_server
+        from app import web_server
         shown = json.loads(json.dumps(web_server.views_of_replay(self.new, False, True)))
         for key in ('views', 'cues'):          # apart from what the redesign of the window changed (_without_the_redesign)
             self.assertEqual([n for n, (a, b) in enumerate(zip(shown[key], self.oracle[key]))

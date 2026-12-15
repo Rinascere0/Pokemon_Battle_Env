@@ -1,4 +1,4 @@
-"""Tests of the strategy AI (``main.player.SmartPlayer`` / ``ai.smart_ai``).
+"""Tests of the strategy AI (``ai.players.SmartPlayer`` / ``ai.smart_ai``).
 
 Run from the repository root::
 
@@ -42,7 +42,7 @@ from ai.smart_ai.model import FoeMon, Memory                # noqa: E402
 from ai.smart_ai.sim import (Sandbox, SeqRandom, SimGame, by_pid, clone_env, clone_player,   # noqa: E402
                              link_traps, replay_turn, simulated_battle)
 from engine.env import Env                                     # noqa: E402
-from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer   # noqa: E402
+from ai.players import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer # noqa: E402
 from ai.arena import SyncGame, load_player, log_stats  # noqa: E402
 from tests.fixtures import (PRESETS, REAL_RANDOM, SWEEPER, _action_of, _freeze, _live_state,   # noqa: F401
                             _one_turn, _send_leads, _sheet, _two_teams, quiet)
@@ -604,7 +604,7 @@ class HarnessTests(unittest.TestCase):
 
 class PlayerTests(unittest.TestCase):
     def test_default_computer_player(self):
-        import main.game as G
+        import session.game as G
         self.assertIs(type(G.build_ai()), GeniusPlayer)
         old = G.AI_LEVEL
         try:

@@ -43,8 +43,8 @@ from engine.ids import logType
 from net.ids import Signal
 
 from ui import beats                                                            # noqa: E402
-from main.log import _Beats                                                       # noqa: E402
-from main.log import BattleLog                                                    # noqa: E402
+from session.log import _Beats # noqa: E402
+from session.log import BattleLog # noqa: E402
 
 A, B = EventSeat(0, 'Alice'), EventSeat(1, 'Bob')
 GAR = EventMon(A, 2, 'Garchomp')            # Alice's third Pokémon
@@ -393,7 +393,7 @@ class WholeGames(unittest.TestCase):
 
     def _play(self, seed, team_a, team_b):
         from ai.arena import SyncGame, load_player
-        from main.player import AlphaPlayer, RandomPlayer
+        from ai.players import AlphaPlayer, RandomPlayer
         random.seed(seed)
         players = [load_player(self.ALPHA_SEAT, seed, team_a), load_player(self.ALPHA_SEAT, seed + 1, team_b)]
         game = SyncGame(players)
@@ -439,7 +439,7 @@ class TheLogInBeats(unittest.TestCase):
     """``BattleLog`` and ``Game`` when a seat animates the battle."""
 
     def _game(self):
-        import main.game as main_game
+        import session.game as main_game
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             game = main_game.Game(game_id=0, mode='test')

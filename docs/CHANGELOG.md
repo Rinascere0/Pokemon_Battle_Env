@@ -8,6 +8,19 @@
 
 ## 2026-12-15
 
+### #159 — refactor(stage6d): the drivers, the two ends and the entries move onto the five layers
+
+- **内容：** 阶段 6 第四批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6d，纯搬运、零行为变化）：驱动、两端与入口归位，`main/` 里只剩空的 `__init__.py`（6f 删）。
+  - `main/game.py` → `session/game.py`；`main/log.py` → `session/log.py`；`main/player.py` → `ai/players.py`（用户裁定的那一件）；`main/client.py` → `app/desktop.py`；`main/web_server.py` → `app/web_server.py`；`main/server.py` → `net/server.py`；根目录 `run.py`/`serve.py` → `app/run.py`/`app/serve.py`，根目录留薄壳（薄壳只导入并调用 `main`）。新增 `app/` 包。
+  - 约 120 处导入按脚本改写（模块式/别名式/`from main import X[, Y]` 三类形态，行尾注释保留换行——本批的改写器第一版在这里吞过行，22 个文件从 `HEAD` 恢复后重写，见"怎样确认"）。规格串 `main.player:AlphaPlayer` → `ai.players:AlphaPlayer`（竞技场/联赛的文档示例与 `tests/test_genius_styles` 的钉子）。
+  - 动态与路径形式的手修：`patch('main.server.…')` ×5 → `net.server`；`__import__('main.log')` 与源码串 `'main/log.py'`、`'main.player'`、`'main.game'` 等 → 新家；守卫的路径表（`ENGINE_FILES` ×2、`MODULE_DRAWS`、`RULE_CODE` → `ai/players.py`、`tools/rule_names.py` 的 `RULE`、`tools/pick_tests.py` 的范围与 `READ_BY`、`tests/test_game_shutdown.py` 的源码扫描表）；"谁在问登记表"的键 `player.py` → `players.py`。
+  - `engine/utils.py` 模块级不再导入上层（`__main__` 演示块里的 `Player`/`BattleLog` 改块内延迟导入）；`engine/turn.py` 的 `_Seat` 仍继承 `Player`——引擎因此还导入 `ai/players.py`，这一处上行导入随提案 6.3 的 `Player` 拆分（阶段外）保留，记在 CLAUDE.md 玩家一节。
+  - 选测器 `tools/pick_tests.py`：`EVERYTHING` 的 `net/` 改成逐个文件（`net/server.py` 搬进来后不再被"协议改动即全量"一并算上，恢复按导入到达）；`READ_BY` 加 `app/run.py`、`app/serve.py`（无人导入的入口）。
+  - 根薄壳只导出 `main`：`tests/test_ui_lobby.py` 改认 `app.run`（薄壳再导出的名字补丁不到，第一轮因此挂过真大厅，见"怎样确认"）。
+  - 文档活指针同步：CLAUDE.md（含薄壳一节与 `_Seat` 披露）、README、INFORMATION_CONTRACT、LOBBY、WEB_CLIENT、ONLINE_PROTOCOL、MILESTONES、待修清单 49 处、ACCEPTANCE/WORKFLOW、ai/ 三份、POKESHARK.md（含一条相对链接）、EQUIVALENCE_TOOL；历史记录（更新日志旧条目、已关闭 plans 的记述）按"当时的位置"保留。方案 6d 行补实施记录：`client.py` 整搬（`net/client_link.py` 的拆分按 2.1 节许可留作独立小批）；6f 行补记 `web/` 静态注释里 6a/6c 模块的旧提法约 35 处归 6f 清点。
+- **等价证据：** 基线沿用 `d413e97`（引擎行为零改动；6b/6c 已在它上面 21 项 verify 0 differ）。21 份记录在本批树上逐项 verify 全部 0 differ、冒烟 5/5（门禁脚本 smoke-3 的导入改指 `session.game`）。全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**。`check_docs` 832 链接 OK。入口脚本两条 CLI 路径（`run.py --nope` 用法报错、`serve.py --help`）与入口测试 5/5 另行实测。
+- **怎样确认（失败一轮 + 一次挂死）：** 第一轮全套 351 错误 + 3 失败，根子是本批改写器丢了行尾换行——带 `# noqa` 的改写行把下一行吞进注释（语法合法、语句丢失），`git diff --numstat` 的"加行 < 删行"精确点出 22 个文件，从 `HEAD` 恢复、修好改写器后重跑，随后补 `patch('main.server.…')` 字符串、动态导入、路径表三处（此前漏在四类形态之外）。改完的套件在 `test_ui_lobby` 挂死 3.5 小时：根薄壳再导出的 `run_client_lobby` 补丁不到，`run.main([])` 真开了大厅进 Qt 事件循环——根薄壳改为只导出 `main`、测试认 `app.run` 后入口测试 5/5；全套件此后经 `watchdog_suite.py` 跑（10 分钟无输出即转储全部线程栈并退出 99），本轮 13.7 分钟自然结束。守卫的修正只改期望与指向、不改守法。
+
 ### #158 — refactor(stage6c): the dialogs and the window-side files move onto ui/
 
 - **内容：** 阶段 6 第三批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6c，纯搬运、零行为变化）：`main/ui_player.py` → `ui/ui_player.py`；`main/beats.py` → `ui/beats.py`；`main/client_ui.py` → `ui/battle_window.py`（模块随方案改名，导入方以 `import ui.battle_window as client_ui` 保留局部名）；七个对话框 `team_selection`/`team_preview`/`team_browser`/`setup_theme`/`setup_widgets`/`team_art`/`login_diag` → `ui/dialogs/`（新包，带空 `__init__.py`）。

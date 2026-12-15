@@ -28,7 +28,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from ai import gallery                                                   # noqa: E402
-import main.game as game                                                 # noqa: E402
+import session.game as game # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
 QT = importlib.util.find_spec('PyQt5') is not None

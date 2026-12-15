@@ -59,7 +59,7 @@ def ask_replay_file(parent=None):
     was chosen or the file could not be read or is no replay -- then a message box under 'Open replay' says why
     (``session/replay.py`` says the reason: a file of the old format, one that is cut, one that is no replay).
     This is the way to a file: the lobby's row of the replay asks so (ui/lobby.py open_replay), and the window of
-    the replay opened from the terminal (main.client.run_client_replay); the window's menu had a Load for that, and
+    the replay opened from the terminal (app.desktop.run_client_replay); the window's menu had a Load for that, and
     has none since 2026-12-07.  A file of the old format (.pkl, a pickle) is not opened by the program since stage 4,
     batch 4i: chosen under All files, the message says to convert it (tools/convert_replay.py)."""
     path, _ = QFileDialog.getOpenFileName(parent, 'Open battle replay', _replays_dir(),
@@ -790,7 +790,7 @@ class Client_UI(QWidget):
             movie.start()
 
     def update_messages(self, message):
-        """What the client makes of a frame of the server (``main/client.py``, ``net/protocol.py``): a message of the
+        """What the client makes of a frame of the server (``app/desktop.py``, ``net/protocol.py``): a message of the
         game -- a dict with ``state``, ``log`` and ``action_required``, as ``Game.send_log`` and ``Game.update`` make
         them for a window on this machine -- or a line for this window (a string).  (Until the online protocol's
         version 2 the socket's text was cut here and read back with ``eval``.)  This is where the client's play queue

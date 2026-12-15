@@ -13,9 +13,7 @@ from engine.rules.moves import PROTECT_MOVES as protect_moves
 
 from engine.turn import (AFTER_EFFECT, AFTER_HIT, AbilityBack, BatonPass, MoveFrame, PursuitTail, Switch,
                          SwitchTail, TurnFlow, UsersOwn)
-from main.player import Player
 from engine.env import Env
-from main.log import BattleLog
 from engine.events import emit
 from engine import hooks, queries
 from engine.effects import attack as attack_effects, status as status_effects
@@ -903,6 +901,11 @@ class Utils:
 
 
 if __name__ == '__main__':
+    # the stand-alone demo; the module proper imports nothing of the players and the logs
+    # (they live above the engine)
+    from ai.players import Player
+    from session.log import BattleLog
+
     log = BattleLog()
     utils = Utils(log)
     env = Env()

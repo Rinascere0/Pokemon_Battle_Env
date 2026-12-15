@@ -26,7 +26,7 @@ from engine import actions
 
 from engine.ids import ActionType, SwitchType
 
-from main.player import AlphaPlayer, BetaPlayer, RandomPlayer
+from ai.players import AlphaPlayer, BetaPlayer, RandomPlayer
 class NamesTheFaintedOne(AlphaPlayer):
     """An Alpha seat that, the first time it is asked for a replacement (a Pokemon of its side fainted), names
     the Pokemon on its field: the engine refuses it and the game ends as aborted by its side, in every driver,

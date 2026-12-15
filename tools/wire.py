@@ -11,12 +11,12 @@ refactor): every message it would send is kept, by seat
 (``_MessageSink``), and a client that comes back is cut out of its stream by hand.  Here the same samples -- the
 same teams, seeds and actions -- go the whole way:
 
-``online``   the game server of ``main/server.py`` and two clients on TCP sockets that say what the script has
+``online``   the game server of ``net/server.py`` and two clients on TCP sockets that say what the script has
              them say.  Redis is the stand-in of ``tools/standins.py`` and the Qt event loop is turned by hand
              (``processEvents``), as in ``tests/test_web_server.py``'s ``GameServerTests``.  The seats are the
              server's own (``myPlayer``): a client is asked through the socket and answers through it; the battle
              is played by a session since batch 4d of the refactor.  The clients speak the online protocol, version 2
-             (``net/protocol.py``), as ``main.client.Client`` does.  A sample with a client that comes back loses
+             (``net/protocol.py``), as ``app.desktop.Client`` does.  A sample with a client that comes back loses
              its line for real and logs in again: it is given what it missed since the frame it dealt with last,
              then told where its seat stands (``resume``); a rematch is asked for with a ``rematch`` frame, a
              forfeit with a ``surrender`` one.
@@ -229,7 +229,7 @@ def _count_sessioned(arrived):
     """What the seats hand in is counted, by seat, as the session takes it (``Mailbox.answer`` for a person's seat,
     ``Computer.answer`` for a computer's) -- what a client's waiting for the other seat is measured with (``_open``).
     A battle the page plays against the computer is on a session since batch 4c of the refactor (``session/match.py``
-    through ``LocalBattle``), and one the game server plays since batch 4d (``main/server.py``): the list is kept for
+    through ``LocalBattle``), and one the game server plays since batch 4d (``net/server.py``): the list is kept for
     every game of the recording, and zeroed in place."""
     from session.agents import Computer
     from session.human import Mailbox
@@ -270,7 +270,7 @@ def _computer_class():
 
         from data.teams import parse_team_sheet
 
-        from main.player import Player
+        from ai.players import Player
 
         class _Computer(Player):
             """The computer's seat of a battle against the page, playing the actions of a record.
@@ -358,7 +358,7 @@ def _computer_class():
 # ---------------------------------------------------------------- online: the game server
 class _Seat(object):
     """One seat's client at the game server, and where it is in the script of its game.  It speaks the online
-    protocol, version 2 (``net/protocol.py``), as ``main.client.Client`` does: what the server sends is made
+    protocol, version 2 (``net/protocol.py``), as ``app.desktop.Client`` does: what the server sends is made
     messages of by ``protocol.Messages`` -- the code the window's client makes them with."""
 
     def __init__(self, pid, script, wait):
@@ -473,7 +473,7 @@ class _Seat(object):
 
 
 def _online_factory(real_game, current):
-    """What ``main/server.py`` makes its games with, for a recording: the game as it is, its lines not paced, and the
+    """What ``net/server.py`` makes its games with, for a recording: the game as it is, its lines not paced, and the
     engine's generator seeded where the record seeds it (in the first seat's ``set_team``, before the teams are read).
     What the seats hand in is counted as the session takes it (``_count_sessioned``): the game server plays its
     battles on a session since batch 4d of the refactor."""
@@ -549,7 +549,7 @@ def _online(sample, plans, limit, stall, facts=None):
     told how many bytes the server wrote each seat and how many frames each client that came back was given again."""
     from PyQt5.QtCore import qInstallMessageHandler
     from PyQt5.QtNetwork import QHostAddress
-    import main.server as server_mod
+    import net.server as server_mod
     from tools.standins import _FakeRedis
 
     DISCONNECT = server_mod.DISCONNECT
@@ -752,7 +752,7 @@ def _online(sample, plans, limit, stall, facts=None):
 
 # ---------------------------------------------------------------- pve: the page's channel
 def _pve_factory(real_game, current):
-    """What ``main/web_server.py`` makes its battles with, for a recording; the page of the recording says at once
+    """What ``app/web_server.py`` makes its battles with, for a recording; the page of the recording says at once
     that it showed a beat, and the lines are not paced (timing alone, no message depends on it)."""
     def make_game(*args, **kwargs):
         current['arrived'][:] = [0, 0]        # in place: the computer's seat and the count of the session keep it
@@ -765,7 +765,7 @@ def _pve_factory(real_game, current):
 
 
 class _Ear(object):
-    """The computer seat's client (``_Sink`` of ``main/web_server.py``): the engine sends it every message too,
+    """The computer seat's client (``_Sink`` of ``app/web_server.py``): the engine sends it every message too,
     and here they are kept."""
 
     def __init__(self, stream):
@@ -780,8 +780,8 @@ class _Ear(object):
 
 def _pve(sample, plans, animate, limit, stall):
     """The sample through ``/ws/pve``: ``[stream of the computer's seat, stream of the page]``."""
-    import main.game as game_mod
-    import main.web_server as web_server
+    import session.game as game_mod
+    import app.web_server as web_server
     from tools.standins import WsClient
 
     current = {'games': [], 'arrived': [0, 0]}    # what the seats handed in, by seat: kept for every game

@@ -166,7 +166,7 @@ def _turn_signature(me, foe, env):
 
 
 class SmartAI:
-    """Brain of :class:`main.player.SmartPlayer` (usable with any Player subclass)."""
+    """Brain of :class:`ai.players.SmartPlayer` (usable with any Player subclass)."""
 
     def __init__(self, samples=None, seed=None):
         self.samples = samples or DEFAULT_SAMPLES

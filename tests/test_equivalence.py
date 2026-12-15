@@ -274,7 +274,7 @@ def with_damage_changed(factor):
 
 def without_withdraw():
     """``Player.switch`` as it is, without the line that logs the withdraw: an event the engine no longer logs."""
-    from main.player import Player
+    from ai.players import Player
 
     def switch(self, env, pivot, foe=None, withdraw=False, baton=False):
         from engine.mon import switch
@@ -290,7 +290,7 @@ def without_withdraw():
 
 def with_text_changed(suffix):
     """Every line the battle log makes of an event ends differently."""
-    from main.log import BattleLog
+    from session.log import BattleLog
     original = BattleLog.translate
 
     def translate(this, raw_log):
@@ -415,7 +415,7 @@ class Recording(unittest.TestCase):
 
 
     def test_events_are_frozen_as_they_are_logged(self):
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         from engine.pokemon import Pokemon
         mon, other, player = Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.name, player.pkms = 0, 'One', [mon, other]
@@ -1278,7 +1278,7 @@ class Values(unittest.TestCase):
                 E.normalize(value)
 
     def test_a_pokemon_is_its_seat_and_slot(self):
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         from engine.pokemon import Pokemon
         player, other = RandomPlayer.__new__(RandomPlayer), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.pkms, player.name = 1, [Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon)], 'BJK'

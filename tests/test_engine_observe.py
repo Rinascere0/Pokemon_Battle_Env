@@ -466,7 +466,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         weather turned since) and on the field (a move against an Unaware Pokemon leaves the attacker without its
         boosts)."""
         from ai.neural import BattleEnv, builtin_action, builtin_in_turn
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         random.seed(16)
         presets = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)
         stops, on_field, on_bench = 0, 0, 0
@@ -727,7 +727,7 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
     def test_the_game_and_the_shell_of_a_copy_make_nothing_of_it(self):
         """``Game.get_state`` and ``_Shell.get_state`` ask ``project`` and do nothing else: neither names what is
         kept from a seat, which is written once, in ``engine/observe.py`` and ``engine/project.py``."""
-        game = open(os.path.join(ROOT, 'main/game.py'), encoding='utf-8').read()
+        game = open(os.path.join(ROOT, 'session/game.py'), encoding='utf-8').read()
         method = game[game.index('    def get_state(self, pid):\n'):]
         method = method[:method.index('\n\n', 1)].rstrip()
         self.assertTrue(method.endswith('        return project(self, pid)'), method)

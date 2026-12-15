@@ -47,7 +47,7 @@ except ImportError:                                                             
 
 ACTIONS = os.path.join(ROOT, 'engine', 'actions.py')
 LEGALITY = os.path.join(ROOT, 'engine', 'legality.py')
-PLAYER = os.path.join(ROOT, 'main', 'player.py')
+PLAYER = os.path.join(ROOT, 'ai', 'players.py')
 # the rule: (its file, its name, the function)
 RULE = ((ACTIONS, 'take_switch', actions.take_switch), (ACTIONS, 'take_move', actions.take_move),
         (ACTIONS, 'move_slot', actions.move_slot), (LEGALITY, 'may_send_in', legality.may_send_in))
@@ -321,7 +321,7 @@ class TheRuleCannotTouchAnything(unittest.TestCase):
     def test_the_seat_holds_no_rule_of_its_own(self):
         """``check_valid_action``, ``check_valid_switch`` and ``_say`` read no limit and name no message: they ask
         the rule and say what it refused."""
-        tree = self._tree('main/player.py')
+        tree = self._tree('ai/players.py')
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Player')
         asked_of = {'check_valid_action': {('actions', 'take_move'), ('self', 'check_valid_switch'), ('self', '_say')},
                     'check_valid_switch': {('actions', 'take_switch'), ('self', '_say')},

@@ -25,7 +25,7 @@ from ai import gallery
 from ai.neural.encode import Encoder, Memory, mask_from_state
 from ai.neural.env import SWITCH, engine_action, since
 from ai.neural.model import Net
-from main.player import Player
+from ai.players import Player
 
 
 class NetPlayer(Player):

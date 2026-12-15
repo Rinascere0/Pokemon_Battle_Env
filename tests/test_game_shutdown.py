@@ -22,8 +22,8 @@ import time
 import unittest
 from unittest import mock
 
-import main.game as game_mod
-import main.player as player_mod
+import session.game as game_mod
+import ai.players as player_mod
 import ui.ui_player as ui_player_mod
 import session.match as match
 import session.session as session_mod
@@ -227,7 +227,7 @@ class NoThreadOfTheGame(unittest.TestCase):
     into it that went with it are gone, and the signals are the numbers the clients read (``action_required``)."""
 
     def test_nothing_of_the_game_starts_a_thread_or_sleeps(self):
-        for folder, name in (('main', 'game.py'), ('main', 'player.py'), ('ui', 'ui_player.py')):
+        for folder, name in (('session', 'game.py'), ('ai', 'players.py'), ('ui', 'ui_player.py')):
             with open(os.path.join(ROOT, folder, name), encoding='utf-8') as handle:
                 tree = ast.parse(handle.read(), name)
             started, slept = [], []

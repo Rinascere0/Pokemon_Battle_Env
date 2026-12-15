@@ -42,7 +42,7 @@ from ai.neural.record import action_of_label, play_game
 from ai.smart_ai.brain import SmartAI, _Act
 from ai.smart_ai.sim import SIM_LOCK, Sandbox
 from engine.turn import side_of
-from main.player import Player
+from ai.players import Player
 
 PREFIX = 'shadow:'
 _WATCH = None           # while shadowed_game runs: the ShadowedPlayers it made; nothing is kept otherwise

@@ -29,7 +29,7 @@ both go on the same way.  These hold:
 * that the training environment hands the flow the answers in the order of the seats it asked;
 * that the session's game (``session/``: it asks the seats and hands the answers to ``Battle.step``) and
   the flow log the same for the same teams, the same seed and the same actions, and nothing of the turns
-  is played in ``main/game.py``;
+  is played in ``session/game.py``;
 * that a Z move is converted once, however the action comes in;
 * that answers that are not the pending request's, and looking at the battle, change nothing;
 * that the engine calls nothing back for a switch: Emergency Exit is a request like the others,
@@ -71,11 +71,11 @@ from net.ids import Signal
 
 from engine.queries import gen_z_move
 
-import main.game as main_game                                                # noqa: E402
+import session.game as main_game # noqa: E402
 import session.session as session_mod                                         # noqa: E402
 from engine.env import Env                                                     # noqa: E402
 from engine.pokemon import Pokemon                                             # noqa: E402
-from main.player import Player                                               # noqa: E402
+from ai.players import Player # noqa: E402
 from engine.utils import Utils                                                 # noqa: E402
 from tests.battle_steps import asking                                        # noqa: E402
 from tests.fixtures import quiet                                             # noqa: E402
@@ -85,7 +85,7 @@ import tools.rule_names as rule_names                                        # n
 # the engine's files, and with them the rule layer of stage 5 (engine/hooks.py, data/dex.py, engine/effects/,
 # engine/rules/...: registries and numbers today, the handlers of the rules from batch 5b on), listed by
 # tools/rule_names.py: what the layer is given of a seat, and how it calls for a switch, is guarded from its first day
-ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'main/log.py', 'main/player.py',
+ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'session/log.py', 'ai/players.py',
                 'engine/mon.py', 'engine/turn.py') + tuple(rule_names.layer_files(ROOT))
 METHODS_OF_A_PLAYER = ('get_pivot', 'switch', 'lose', 'faint', 'use_mega', 'use_z', 'cure_all', 'get_last_alive',
                       'get_opponent_pivot')
@@ -923,7 +923,7 @@ class ACopyTouchesNothing(unittest.TestCase):
 
         from data.teams import parse_team_sheet
 
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         for player, text in zip(game.g.players, (FODDER, TURNER)):
             player.load_team(parse_team_sheet(text))
@@ -1124,7 +1124,7 @@ class ACopyByTheShapeOfTheState(unittest.TestCase):
 
         from data.teams import parse_team_sheet
 
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         for player, text in zip(game.g.players, (CHASER, EJECT)):
             player.load_team(parse_team_sheet(text))
@@ -1668,7 +1668,7 @@ class APokemonHoldsNoBattle(unittest.TestCase):
         """A seat is reached as ``players[pid]``, or is the object a driver holds, never as a Pokemon's attribute:
         the name is neither read nor written in the engine's files (the battle log reads it off a record)."""
         for path in ENGINE_FILES:
-            if path == 'main/log.py':
+            if path == 'session/log.py':
                 continue                                    # ``EventMon.player``: the record's seat
             self.assertEqual(self._touched(WrittenOnce._tree(path[:-3].replace('/', '.')), ('player',)), [], path)
 
@@ -2268,7 +2268,7 @@ class WrittenOnce(unittest.TestCase):
                         and call.func.attr == 'call_switch' for call in ast.walk(node)):
                     asking.setdefault(path, []).append(node.name)
         self.assertEqual(asking, {})
-        tree = self._tree('main.game')
+        tree = self._tree('session.game')
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')
         self.assertNotIn('call_switch', [method.name for method in game.body if isinstance(method, ast.FunctionDef)])
         self.assertFalse(hasattr(turn_mod._Shell(), 'call_switch'))
@@ -2378,7 +2378,7 @@ class TheSessionGame(unittest.TestCase):
 
     def test_nothing_of_the_turns_is_played_in_the_game(self):
         """The turns are the flow's: ``Session`` and what it calls ask for answers and hand them in.  Of the turns
-        ``main/game.py`` plays nothing itself (it used to answer one switch by a call back, Emergency Exit: that is a
+        ``session/game.py`` plays nothing itself (it used to answer one switch by a call back, Emergency Exit: that is a
         request now too)."""
         tree = ast.parse(inspect.getsource(main_game))
         game = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Game')

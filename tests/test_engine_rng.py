@@ -37,15 +37,15 @@ MODULE_RANDOM = random                      # the module every engine module imp
 # the tier and the opponent of a game are drawn) or the player's own (a built-in AI picks a move)
 MODULE_DRAWS = {
     'engine/pokemon.py': ('__init__',),
-    'main/game.py': ('genius_style', 'net_model'),        # the opponent of a game: its character, or the network of level "net"
-    'main/player.py': ('gen_action', 'gen_switch', 'gen_move'),
+    'session/game.py': ('genius_style', 'net_model'),        # the opponent of a game: its character, or the network of level "net"
+    'ai/players.py': ('gen_action', 'gen_switch', 'gen_move'),
     'session/match.py': ('deal_tier',),           # the tier of a game, drawn there since stage 4c of the refactor
 }
 # the engine's files, and where the tier of a game is dealt (a draw before a battle exists, on purpose); with them
 # the rule layer of stage 5 (engine/hooks.py, data/dex.py, engine/effects/, engine/rules/...: registries and numbers
 # today, the handlers of the rules from batch 5b on), listed by tools/rule_names.py
 import tools.rule_names as rule_names                                 # noqa: E402
-ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'main/game.py', 'main/player.py',
+ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'session/game.py', 'ai/players.py',
                 'session/match.py') + tuple(rule_names.layer_files(ROOT))
 DRAW = ('choice', 'choices', 'randint', 'uniform', 'random', 'sample', 'shuffle', 'randrange')
 

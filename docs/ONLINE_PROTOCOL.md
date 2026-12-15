@@ -1,6 +1,6 @@
 # 联机协议（第 2 版）
 
-桌面客户端（`main/client.py`）、网页的网关（`main/web_server.py` 的 `OnlineLink`）和对战服务器（`main/server.py`）之间说的话。2026-12-10 起是第 2 版（重构阶段 4 的 4g，[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 3.5、4g 两节）：UTF-8 的 JSON，一帧一行，带上版本号。第 1 版是把字典转成文本、用 `^` 拼起来、对面再 `eval` 回去；第 2 版的两边都只认 JSON，第 1 版的客户端被拒绝并收到一句说明。
+桌面客户端（`app/desktop.py`）、网页的网关（`app/web_server.py` 的 `OnlineLink`）和对战服务器（`net/server.py`）之间说的话。2026-12-10 起是第 2 版（重构阶段 4 的 4g，[`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 3.5、4g 两节）：UTF-8 的 JSON，一帧一行，带上版本号。第 1 版是把字典转成文本、用 `^` 拼起来、对面再 `eval` 回去；第 2 版的两边都只认 JSON，第 1 版的客户端被拒绝并收到一句说明。
 
 线上传的是对局的信息，不是视图模型：帧里的 `state` 就是 `Game.get_state` 给窗口的观察值，客户端拿到它和战报之后喂给窗口，和本机对局走同一条路。
 
@@ -112,7 +112,7 @@
 - **帧、校验、缓冲、客户端怎么把帧变成消息**：`tests/test_net_protocol.py`（不用服务器，不到 1 秒）。缓冲里哪些 `request` 帧补给回来的客户端（`Outgoing.since`、`waited_for`）和"答过之后回来的页面收到的消息里没有提问"也在这一份里。
 - **服务器在真的连接上怎么做**：`tests/test_server.py`（用替身；回来的客户端补发里有哪些帧也在这一份里）和 `tests/test_server_session.py` 的 `OnTheSecondProtocol`（真的 `Server`，五处声明的差异各一条；另有一条是答过之后作为新客户端回来的：它收到的消息里没有提问，喂给桌面窗口，窗口显示等对方、招式按钮不亮）；网页的网关：`tests/test_web_server.py` 的 `OnlineGatewayTests`、`GameServerTests`；两个大厅经真的服务器打一局、口令不在任何打印里：`tests/test_ui_lobby.py` 的 `OnTheServerTests`。
 - **消息流没有变**（除了声明的五处）：`tools/wire.py` 把界面样本经真的服务器录下来，和录下的比（[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 5.2、5.7 两节）。记录的清单里写着协议的版本：`verify` 一份第 1 版的记录时，只允许"回来的一方已经答过"那类样本差声明的那几条，别的一样算不同。
-- **动了 `net/protocol.py`、`main/server.py`、`main/client.py` 的联机部分或网关的**：上面的用例模块、`tests/test_wire.py`，全套测试，再对着线上的记录比一遍（级别 L3，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)）。
+- **动了 `net/protocol.py`、`net/server.py`、`app/desktop.py` 的联机部分或网关的**：上面的用例模块、`tests/test_wire.py`，全套测试，再对着线上的记录比一遍（级别 L3，[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)）。
 
 ## 8. 还没有做的
 

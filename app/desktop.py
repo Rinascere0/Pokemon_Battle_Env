@@ -10,7 +10,7 @@ import sys
 from ui import beats
 from ui import battle_window as client_ui
 from ui.battle_window import Client_UI
-from main.game import Game
+from session.game import Game
 from net import protocol
 from session.match import play as play_local
 from session.play import LATENCY, PlayQueue
@@ -170,7 +170,7 @@ class Client(QObject):
 
         ``team_choice`` is what the local player uses (None keeps whatever the seat
         was given), ``ai_level`` how strong the opponent is (None: the default of
-        ``main.game.AI_LEVEL``).  With ``rematch`` the battle that was, if any, is
+        ``session.game.AI_LEVEL``).  With ``rematch`` the battle that was, if any, is
         stopped first.
         """
         if self.socket.state() == QTcpSocket.ConnectedState:

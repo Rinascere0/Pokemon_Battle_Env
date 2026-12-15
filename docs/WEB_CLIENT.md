@@ -2,9 +2,9 @@
 
 桌面客户端（`python run.py`，PyQt5 界面）能做的事，现在也可以在浏览器里做：启动服务端（`python serve.py`，要联机时带 `--online`），打开它提供的网页，先是大厅，和 `python run.py` 打开的是同一套（侧栏的快捷对战、对战中心、回放），从大厅开对战窗口：人机对战、联机、回放三种模式都在，界面和操作照着桌面客户端做。引擎不在浏览器里跑，还在服务器上跑，页面只负责显示和操作。手机的浏览器也能用：屏幕小、手指点的时候，大厅、对战窗口和对战设置各换一种排法，见第 4 节。
 
-- 页面的文件在 `web/`，提供页面的是 `main/web_server.py`。
+- 页面的文件在 `web/`，提供页面的是 `app/web_server.py`。
 - 没有新的依赖：服务器那一侧只用标准库，页面是普通的 HTML、CSS 和 JavaScript，不用构建，不用打包。
-- 网页和桌面客户端可以同时用，在联机里遇到的是同一个服务器、同一批账号：网页联机走的是一条网关，网关后面就是对战服务器 `main/server.py`，它不知道对面是浏览器还是桌面客户端（两边说的都是联机协议第 2 版，[`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)）。
+- 网页和桌面客户端可以同时用，在联机里遇到的是同一个服务器、同一批账号：网页联机走的是一条网关，网关后面就是对战服务器 `net/server.py`，它不知道对面是浏览器还是桌面客户端（两边说的都是联机协议第 2 版，[`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)）。
 
 ## 1. 怎么用
 
@@ -23,7 +23,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 |---|---|---|
 | `--web-host` | `0.0.0.0` | 网页监听的地址 |
 | `--web-port` | `8080` | 网页的端口（12345 留给联机服务器） |
-| `--online` | 关 | 起联机服务器（`main/server.py`）：大厅里的"联机 PVP"能用了，桌面客户端（`python run.py` 的联机）也连它 |
+| `--online` | 关 | 起联机服务器（`net/server.py`）：大厅里的"联机 PVP"能用了，桌面客户端（`python run.py` 的联机）也连它 |
 | `--port` | `12345` | 联机服务器的端口（带 `--online` 时） |
 | `--redis-host`、`--redis-port` | `127.0.0.1`、`6380` | Redis（带 `--online` 时） |
 | `--max-pve` | `8` | 同时进行的人机对战的上限，见第 5 节 |
@@ -58,7 +58,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - `web/dialogs.js`、`web/dialogs.css`：对话框的框子和系统配色的那几个：用户登录（`ui/dialogs/login_diag.py`）、消息框（`QMessageBox`）、回放的选文件框（`PBE.dialogs.open_file`；桌面上是 `client_ui.ask_replay_file` 的 `QFileDialog`）。它们在 Qt 里是系统自己的窗口，所以用的是系统的配色，不是对战窗口的深色。
 - `web/setup.js`、`web/setup.css`：对战设置，`ui/dialogs/team_selection.py` 的 `TeamSelectionDialog` 和它由来的几样的移植：队伍的预览和检查（`ui/dialogs/team_preview.py`）、预置队伍的浏览器（`ui/dialogs/team_browser.py`）、"Midnight Arena" 的样子（`ui/dialogs/setup_theme.py`）、小控件（`ui/dialogs/setup_widgets.py`）和素材（`ui/dialogs/team_art.py`）。函数名和桌面的一样（`choose`、`fill_presets`、`show_check`、`set_status`……），可以对着读。`PBE.dialogs.team_setup()` 建在模态框里（对战窗口的 Connect 和 Rematch 用）；`PBE.setup.team_setup({embedded: true, container, changed, on_start})` 把同一个对话框建进给定的元素，对战中心那一页用它，`web/setup.css` 末尾的 `.setup-embedded` 是它和模态框的差别。
 - `web/lobby.js`、`web/lobby.css`：大厅，`ui/lobby.py` 和它的样式表（`ui/dialogs/setup_theme.py` 的 `lobby_stylesheet()`）的移植：侧栏的快捷区是大厅里那一份对战设置的视图（和桌面一样，不另存配置），和对战中心同一个信号重画；导航、换页、侧栏的折叠、状态栏的两件事实；开局的状态（没在开、正在开、在对局里、开局失败）；对战那一页（`gone(kind)` 一扇窗口刚开上来，`shown(kind)` 换了正开着的那扇，`closed(kind, left)` 一扇关了，`waiting(n)` 是等着玩家出手的局数，`back()` 是登录取消了）、导航里"我的对战"那一行（它的 × 和计数）和标签条的样子。不碰元素的那一部分（两个下拉里列什么、芯片写什么、开始按钮的文字、状态栏的事实）是导出的纯函数，`tests/test_web_client_js.py` 拿它和桌面的 `LobbyWindow` 对同一批输入对账。对战之外的游戏也在这个脚本里（[`LOBBY.md`](LOBBY.md) 第 9 节，2026-12-09 起）：服务器在 `/api/config` 的 `games` 里说了有哪些游戏、它的行叫什么、图标是什么、它的网页在不在；`open()` 照这个给每一个在的游戏在导航里"对战中心"之后建一行、在主区域里对战窗口那一页之前建一页（`index.html` 里没有它们的元素）。第一次点那一行才向 `/shark/` 要这个游戏自己的两个文件（`shark.js`、`shark.css`），要到了由游戏自己的脚本把牌桌建进这一页（`PokeShark.mount`，大厅只交给它 WebSocket 的地址、主题的图放在哪（`art`：`/shark/art/`，2026-12-10 起）、`embedded: true` 和"返回大厅"时做什么），画什么、怎么画大厅不管；以后再点只是回到这一页。不在的游戏没有行，状态栏写一句怎么取。这一部分不碰元素的是 `games()`（有哪些行、缺的那一句）和 `pageHead()`（一页的页头）。
-- `web/net.js`：`Client`，`main/client.py` 的 `Client` 的移植。窗口调它的方法一样（`start_local_battle`、`connect_to_server`、`send_action`……），背后换成 WebSocket 和 HTTP。
+- `web/net.js`：`Client`，`app/desktop.py` 的 `Client` 的移植。窗口调它的方法一样（`start_local_battle`、`connect_to_server`、`send_action`……），背后换成 WebSocket 和 HTTP。
 - `web/app.js`：启动：取三张表（`/api/config`、`/api/moves`、`/api/presets`），出大厅；大厅要开什么，按模式开窗口（人机带着大厅的设置，联机先登录，回放）：每开一次多一扇，都在大厅的"我的对战"页上（第一扇在页面自己的 `#window` 里，之后的是它的拷贝），各占一个标签，大厅留着；`leave_battle(kind)` 是导航行上的 ×，`show_again(kind)` 是导航行被点，`marks` 每 250 ms 读一遍窗口（红点、灰字、计数），`fit()` 按屏幕在三种布局里选一种、写在 `<html data-layout>` 上，开着的窗口各自照新的重排，`place_strip()` 把标签条摆进顶栏；回放先让服务器把文件读出来（`PBE.api.open_replay`），读不出来的什么都不开。
 
 十个脚本是普通的脚本，共用一个全局对象 `PBE`，`index.html` 按依赖顺序加载；其中 `web/gif.js`、`web/fx.js` 是对战动画（第 4 节），`web/lobby.js`、`web/lobby.css` 是大厅。对战之外的游戏的脚本不在这十个里，也不写进 `index.html`：它是那个游戏自己的仓库里的普通脚本，挂在自己的全局对象（`PokeShark`）上，第一次点到它的那一行时才加载（第 3 节的 `/shark/`）。
@@ -67,7 +67,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 
 ## 3. 它是怎么做的
 
-`main/web_server.py` 的 `WebServer` 在一个 HTTP 端口上提供三样东西（页面、人机对战、联机；2026-12-09 起另加对战之外的一个游戏的网页和它的连接）：
+`app/web_server.py` 的 `WebServer` 在一个 HTTP 端口上提供三样东西（页面、人机对战、联机；2026-12-09 起另加对战之外的一个游戏的网页和它的连接）：
 
 | 地址 | 是什么 |
 |---|---|
@@ -97,7 +97,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 
 `team` 是 `TeamChoice` 的 JSON 形式（`{"mode": "random"|"preset"|"text", "preset_id": …, "tier": …}`；随机队伍可以带上对话框当场抽出来并展示的那套预置的编号，人机对战打的就是这一套）或者它的线上形式（`RANDOM|分级`、`PRESET|编号`、`TEXT|分级|base64`；不带分级的 `RANDOM` 和 `TEXT|base64` 照旧认，和桌面客户端、对战服务器一样）。
 
-**窗口显示什么由服务器算**（2026-12-11 起，重构阶段 4h）。桌面窗口每个控件该显示什么，由 `ui/presenter.py` 的 `Presenter` 从一条消息算成视图模型（普通的字典和列表），窗口把它设到控件上。页面不再自己算这一份：服务器在两条通道（`/ws/pve` 的 `LocalBattle`、`/ws/online` 的 `OnlineLink`）上各挂一个展示器（`main/web_server.py` 的 `PageView`），随每条 `game` 消息给页面三样。
+**窗口显示什么由服务器算**（2026-12-11 起，重构阶段 4h）。桌面窗口每个控件该显示什么，由 `ui/presenter.py` 的 `Presenter` 从一条消息算成视图模型（普通的字典和列表），窗口把它设到控件上。页面不再自己算这一份：服务器在两条通道（`/ws/pve` 的 `LocalBattle`、`/ws/online` 的 `OnlineLink`）上各挂一个展示器（`app/web_server.py` 的 `PageView`），随每条 `game` 消息给页面三样。
 
 - `view`：这一条消息的视图模型，和桌面窗口同一条消息算出来的一样（回合、三行场上状态、双方场上那一只、招式按钮（2026-12-12 起带这一招的属性和类别，`info`）、Mega 和 Z-Move（带用不用得上，`masks`）、换人位（带是不是出战的那只、异常状态、不能换的原因）、两排小头像、提示语、回放和认输几个按钮）。被问着什么，服务器记着：页面答了（`action`）就不再算作被问，重赛、重新登录就清掉，和桌面窗口一个规矩。
 - `prompts`：两条消息之间那几句提示语，桌面窗口是到时候问自己的展示器，页面上没有展示器，所以随消息来：`sent`（答出去以后：等对方，或者等配对）、`replay`（`Replay · Round N`）、`replay_done`（`Replay finished`）。窗口刚开、清空了窗口的时候要的那一句只和联机与人机有关，在 `/api/config` 的 `cleared_prompt` 里。
@@ -148,7 +148,7 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 - **导入文件记的是内容**：浏览器不让网页记住文件的路径，所以上次导入的队伍在本地存储里存的是文件名和当时读到的内容，下次打开还在；文件后来改了，要重新导入一次才是新的。桌面记的是路径，每次重新读。
 - **队伍在服务器上检查**：桌面每敲一个字就检查一次，网页每支队伍要问一次服务器，所以粘贴的时候停手约四分之一秒才查，查的那一小会儿卡片变暗、状态行写"校验中…"。查的时候又换了队伍，旧的那次结果不用。
 - **页面在后台标签页里的时候**，浏览器会放慢定时器，HP 条的动画直接跳到结果。
-- **开着动画时一个节拍一条消息**：页面先发 `{"kind": "watch", "on": true}`，对局就不再逐条发事件，而是把一招（连同它带来的伤害、异常、倒下）、一次换人、回合末的事各自攒成一个节拍发来，页面放完回 `{"kind": "presented"}`，下一条消息才发来（页面不回的话最多等节拍自己的时长加一秒；页面放得比时长慢一点是常有的）。2026-12-11（重构阶段 4j）起等的是服务器上这个页面的队列（`main/web_server.py` 的 `LocalBattle`），对局自己往下走；平常的一条一条也是这个队列发的，隔 0.2 秒一条，联机的帧到了网关（`OnlineLink`）同样隔 0.2 秒发，`text` 和 `closed` 紧跟在前一条后面。这时结束对局自动保存的回放每个快照多一个 `beat`，桌面客户端存下的回放也一样：重放时都带动画，没有 `beat` 的旧回放照旧。
+- **开着动画时一个节拍一条消息**：页面先发 `{"kind": "watch", "on": true}`，对局就不再逐条发事件，而是把一招（连同它带来的伤害、异常、倒下）、一次换人、回合末的事各自攒成一个节拍发来，页面放完回 `{"kind": "presented"}`，下一条消息才发来（页面不回的话最多等节拍自己的时长加一秒；页面放得比时长慢一点是常有的）。2026-12-11（重构阶段 4j）起等的是服务器上这个页面的队列（`app/web_server.py` 的 `LocalBattle`），对局自己往下走；平常的一条一条也是这个队列发的，隔 0.2 秒一条，联机的帧到了网关（`OnlineLink`）同样隔 0.2 秒发，`text` 和 `closed` 紧跟在前一条后面。这时结束对局自动保存的回放每个快照多一个 `beat`，桌面客户端存下的回放也一样：重放时都带动画，没有 `beat` 的旧回放照旧。
 - **招式卡第二行的属性名，卡窄的时候网页不写**（2026-12-12，用户试玩后的意见）。两边的卡都在属性的颜色里写属性的名字（`ui/format.py` 的 `type_ink`），底色都带一成属性的颜色（`TYPE_TINT`；点不了的卡一半，刚点下去的那张多些）。桌面客户端的四张卡并排一行，第二行放得下"属性 · 类别 · PP"，放不下时属性先写全，类别和 PP 跟在它后面省略；网页按卡所在的列自己缩：桌面布局里场地那一列窄过 640（1024 宽的屏）时是"类别 · PP"，手机的卡两张一行时也是"类别 · PP"（属性看色条和底色），640×360 这样的横屏上只剩 PP。按钮的文字两边都还是"招式名 + 换行 + PP"（对账读的就是它）。
 - **队伍那一行的标题，网页的桌面布局里不显示**（2026-12-13 起）。桌面客户端的窗口里"Switch"四个字带着精灵球站在六张卡上面（`ui/battle_window.py` 的 `team_title`、`switch_label`）；网页的桌面上标题行隐去（`[data-layout="desktop"] #team .panel-head { display: none; }`），约 30 像素的高度归场地，左端也不留单独的精灵球——六张宝可梦卡片本身已足够辨认，直接左对齐可以和场地、招式卡齐平并把 22 像素宽度还给卡片（2026-12-13 对比两种方案后定）。招式的标题（"Moves"）两端都在，前面是交叉的两剑（2026-12-13 起，两端一样，不是差异），Mega 和 Z 的开关站在它里面。手机横屏的布局里队伍同样没有标题（场地要那一行的高度）；竖屏有。
 - **对战窗口不整体缩小，按屏幕排**：桌面的布局里各块自己让地方，屏幕不到 960×560 就换成手机的两种布局（上面"对战那一页"那一条和下面"手机和触屏"）；桌面客户端的窗口是固定的 1130×744，不缩，主区域放不下时在它的那一页里出滚动条（[`LOBBY.md`](LOBBY.md) 第 3 节）。
@@ -217,9 +217,9 @@ python serve.py --online        # 网页 + 联机服务器（需要 Redis）：�
 
 | 模块 | 测什么 | 需要 |
 |---|---|---|
-| `tests/test_web_server.py` | `main/web_server.py`：WebSocket 的帧和掩码，队伍的校验，回放的读取，HTTP 这一侧（页面、素材和它们的地址、接口、拒绝什么；`/api/config` 的内容，`/api/presets` 列出的每套预置和桌面浏览器读到的一样，`/api/team/preview` 的检查和各处的结果，只有通过检查的队伍才开得了一局），`/ws/pve` 用真的引擎打完一局、按对话框选的分级组局、当场抽到的那套随机队伍就是打的那套，`/ws/online` 先对一个假的线上协议、再对着真的 `Server`（Redis 用替身）：两个页面打一局、重赛、离开再回来，还有服务器自己的配对和"只由事件循环的线程写客户端的 socket"，入口（`python serve.py`，不带和带 `--online`；带的时候页面上有一局联机、一局人机，Ctrl+C 之后进程以 0 退出）；`/shark/ws` 上的一局 PokeShark（`SharkChannelTests`，2026-12-09 起：开局页要的东西、页面不许发的、托管下打完的一局同对局对象自己打的一样、记下的战绩、页走了、同时几局、谁连得上）和 `/shark/` 下的文件、主题的图（`/shark/art/`：按地址给的图和字体，主题没有的地址和想出目录的都是 404，2026-12-10 起）、游戏不在时什么都不给（`PageTests`） | PyQt5、redis-py；游戏的用例要子模块检出，没有时跳过并说明原因 |
+| `tests/test_web_server.py` | `app/web_server.py`：WebSocket 的帧和掩码，队伍的校验，回放的读取，HTTP 这一侧（页面、素材和它们的地址、接口、拒绝什么；`/api/config` 的内容，`/api/presets` 列出的每套预置和桌面浏览器读到的一样，`/api/team/preview` 的检查和各处的结果，只有通过检查的队伍才开得了一局），`/ws/pve` 用真的引擎打完一局、按对话框选的分级组局、当场抽到的那套随机队伍就是打的那套，`/ws/online` 先对一个假的线上协议、再对着真的 `Server`（Redis 用替身）：两个页面打一局、重赛、离开再回来，还有服务器自己的配对和"只由事件循环的线程写客户端的 socket"，入口（`python serve.py`，不带和带 `--online`；带的时候页面上有一局联机、一局人机，Ctrl+C 之后进程以 0 退出）；`/shark/ws` 上的一局 PokeShark（`SharkChannelTests`，2026-12-09 起：开局页要的东西、页面不许发的、托管下打完的一局同对局对象自己打的一样、记下的战绩、页走了、同时几局、谁连得上）和 `/shark/` 下的文件、主题的图（`/shark/art/`：按地址给的图和字体，主题没有的地址和想出目录的都是 404，2026-12-10 起）、游戏不在时什么都不给（`PageTests`） | PyQt5、redis-py；游戏的用例要子模块检出，没有时跳过并说明原因 |
 | `tests/test_web_client_js.py` | 页面的脚本，在 node 里跑：`format.js` 和 `ui/format.py` 的纯函数对同一批状态给出同样的结果，`pbe.js` 和 Python 的 `round`、`repr`、`QFontMetrics` 一样，页面自己的完整性（脚本解析得了、`index.html` 按顺序都加载了、窗口的分组；对战窗口是主区域的第三页、标签条在顶栏的分割线上、工具栏、"More"后面的菜单、两个开关、三个图标按钮、战报和回到最新的那一枚、换人位标签的元素都在，页面里没有菜单面板、抽屉和 Load 了；三种布局由 `fit()` 选、样式表里各有一段规则；招式卡、队伍卡和 HP 条的规则），页上的窗口（`BattleTabsTests`：`app.js` 跑在一个带记忆的假页面上，再开一扇建在拷贝里、标签的类和内容、标签条摆进顶栏、换窗口、关窗口、行上的 ×、回放先让服务器读文件、不是回放的文件什么都不开、屏幕换了一种布局时开着的窗口各自重排、关标签页），对战动画的三个图标按钮跟着设置走、速度一轮换一档（`AnimationTests`），战报跟着对局走、读者翻回历史时停着（`LogReaderTests`：把 `battle.js` 里管这件事的几个函数切出来，在 node 里拿一个假的战报走一遍），标签各在自己的底色上、外头没有包着一层（`FormattingTests`，和桌面的 `_tokens_html` 对），`net.js` 把状态、状态行、服务器的一行字交给窗口，`TeamChoice` 和 Python 的写成一样的线上形式，`setup.js` 里不碰元素的那部分（搜不搜得到、怎么排、状态行怎么说、配色、图标）和桌面的 `PresetFilter`、`TeamSelectionDialog`、`setup_theme` 对同一批预置队伍和检查结果给出一样的结果；对战之外的游戏的行和页（`PageFilesTests` 读页面和样式表：行和页是 `lobby.js` 照服务器说的建的、第一次点到才从 `/shark/` 加载、大厅的样式不进游戏的页、手机上的排法；`LobbyTests.test_the_games_are_listed_as_the_desktop_lists_them` 拿桌面大厅的行、页头和状态栏的那一句对账，连同 `cards` 图标的画法） | node；和 Qt 对照的几个用例另需 PyQt5 |
-| `tests/test_server.py` | `main/server.py`：战绩怎么记，一条消息发给谁（只排队，写在事件循环的线程里），读不懂的消息和两条粘在一起的消息，离开又回来的客户端（补发的是哪几帧、对局结束了才回来），对局进行中被拿走的座位，停止服务器 | PyQt5 |
+| `tests/test_server.py` | `net/server.py`：战绩怎么记，一条消息发给谁（只排队，写在事件循环的线程里），读不懂的消息和两条粘在一起的消息，离开又回来的客户端（补发的是哪几帧、对局结束了才回来），对局进行中被拿走的座位，停止服务器 | PyQt5 |
 | `tests/test_net_protocol.py`、`tests/test_server_session.py` | 联机协议第 2 版（2026-12-10 起，[`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)）：帧的读写、校验、上限和客户端怎么把帧变成消息；经真的对战服务器，回来的一方被告知什么、答案怎么查、状态里出了 `NaN` 的一局怎么收尾（`OnTheSecondProtocol`） | PyQt5（`test_net_protocol` 不用） |
 
 ```bash
@@ -228,7 +228,7 @@ python -m unittest tests.test_web_server tests.test_web_client_js tests.test_ser
 
 `tests/test_web_server.py` 里对着真的 `Server` 的那一类用例（`GameServerTests`）每打一局都要跑 Qt 的事件循环。一个用例超过 4 分钟就被结束，并打印所有线程的栈：服务器的线程以前直接往客户端的 socket 里写，Qt 的事件循环偶尔会空转不停，那样的用例以前会一直挂着（留了看门狗，是因为这类问题只在几十次里出一次）。同一类用例结束时还会核对 Qt 没有报过"socket 被别的线程用了"。
 
-**对战服务器跟着修掉的问题。** `main/server.py` 原先没有自动化测试，`tests/test_server.py` 是跟着这些问题一起加的；联机的桌面客户端连的是同一个服务器，一样受益。线上协议没有变，桌面客户端不用改。更新日志里逐条写了修复前后的行为。
+**对战服务器跟着修掉的问题。** `net/server.py` 原先没有自动化测试，`tests/test_server.py` 是跟着这些问题一起加的；联机的桌面客户端连的是同一个服务器，一样受益。线上协议没有变，桌面客户端不用改。更新日志里逐条写了修复前后的行为。
 
 - 两个客户端同一时刻登录（或者一个在请求重赛）时，两边都没看到等待中的对局，各开一局等对手，谁都等不到。现在配对在一把锁里做。
 - 一个连上端口却没在三秒内登录的连接（扫端口的、卡住的客户端）会占一个没有名字的座位，下一个登录的人被配给它，一直等它出场。现在这样的连接没有座位。

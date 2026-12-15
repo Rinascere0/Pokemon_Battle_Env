@@ -3,7 +3,7 @@
 
     python -m unittest tests.test_server_session -v
 
-The real ``Server`` (``main/server.py``) with a stand-in for Redis behind it and the Qt event loop turned by hand,
+The real ``Server`` (``net/server.py``) with a stand-in for Redis behind it and the Qt event loop turned by hand,
 as ``tests/test_web_server.py``'s ``GameServerTests`` has it, and clients on the game server's own protocol -- the
 online protocol, version 2 (``net/protocol.py``, ``docs/ONLINE_PROTOCOL.md``; batch 4g), as the desktop client
 speaks it.  What ``tests/test_server.py`` checks with stand-ins for the battles (the book of the server, the frames
@@ -82,7 +82,7 @@ def ended(outcome):
 
 
 class _Line(object):
-    """A desktop client's line to the game server, as ``main.client.Client`` speaks the online protocol, version 2:
+    """A desktop client's line to the game server, as ``app.desktop.Client`` speaks the online protocol, version 2:
     it logs in as ``Client.on_connected`` does, reads what the server sends with ``protocol.Reader`` and keeps every
     message ``protocol.Messages`` makes of it (``messages``, in order), the numbered frames (``frames``:
     ``(number, kind)``) and every byte (``raw``); what it wrote is kept as the frames it wrote (``wrote``).  Nothing
@@ -218,7 +218,7 @@ class OnTheServer(unittest.TestCase):
     WATCHDOG = 120                      # a test of this class that takes longer is ended with every stack printed
 
     def setUp(self):
-        import main.server as server_mod
+        import net.server as server_mod
         from PyQt5.QtCore import qInstallMessageHandler
         from PyQt5.QtNetwork import QHostAddress
         from tools.standins import _FakeRedis
@@ -370,7 +370,7 @@ class OnTheServer(unittest.TestCase):
 
     def away(self, line):
         """``line``'s line goes, and the server noted that its client is away."""
-        from main.server import DISCONNECT
+        from net.server import DISCONNECT
         line.away()
         self.settle(lambda: self.server.game_players[line.name]['status'] == DISCONNECT,
                     what='%s was not noted as away' % line.name)
@@ -723,7 +723,7 @@ class WhenItGoesWrong(OnTheServer):
         is over, the session ends as cancelled -- nothing is counted --, and the battle is off the server.  The other
         client logs in anew and the seat that stays asks for a rematch -- the second client of that battle: they meet
         in a new battle, on a session of its own."""
-        from main.server import DISCONNECT, READY
+        from net.server import DISCONNECT, READY
         first = self.client('Satoshi')
         second = self.client('BJK', TEAMS[1])
         self.asked(first, second)
@@ -1052,7 +1052,7 @@ class OnTheSecondProtocol(OnTheServer):
     def test_one_that_comes_back_after_its_battle_ended_is_told_so_again(self):
         """The end came while it was away: it is given what it missed -- the line of the surrender and the end, and
         how the battle ended --, it keeps its seat, and it goes on by a rematch, as a client that stayed does."""
-        from main.server import READY
+        from net.server import READY
         first = self.client('Satoshi')
         second = self.client('BJK', TEAMS[1])
         self.play(4, first, second)

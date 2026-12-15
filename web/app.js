@@ -1,5 +1,5 @@
 /* Starting the page: the lobby (lobby.js), and from it the battle windows for what is started
-   there, as run_client_lobby, run_client_online and run_client_replay open one in main/client.py.
+   there, as run_client_lobby, run_client_online and run_client_replay open one in app/desktop.py.
    The windows are pages of the lobby (the third page of its main area): the lobby stays while
    battles are on, and several may be on at once, each in a tab of its own in the strip of the tabs
    (#battle_tabs, on show from the second on: on a desk it stands in the header, on a phone over the

@@ -15,7 +15,7 @@ what the seat's play queue waits for the seat that animates.
 - ``plane_states``: the two planes of a clip (a colour or a picture over the whole field), frame by frame.
 - ``state_at``: the state of the field as it is at a point of a beat.
 - ``cue_states``: the states the page's window is set to along a beat, one for each of its cues (the server works
-  the page's view models out for them, ``main/web_server.py``; the page had the rule itself until batch 4h).
+  the page's view models out for them, ``app/web_server.py``; the page had the rule itself until batch 4h).
 """
 import copy
 import math
@@ -610,7 +610,7 @@ def cue_states(beat, state):
     the page's player kept the rule for itself until batch 4h of the refactor (``_cue`` of ``web/fx.js``): where a
     step sends a Pokémon out (at its start), and wherever the cue tells of HP (the HP told in the lines of no step,
     the end of a turn, counts too).  Which cues set it does not depend on the clips or on the speed.  The server
-    works the page's view models out for these states (``main/web_server.py``); ``tests/test_ui_fx.py`` holds the
+    works the page's view models out for these states (``app/web_server.py``); ``tests/test_ui_fx.py`` holds the
     desktop's player to it."""
     laid = plan(beat, None, 1)
     told = beat.get('cues')

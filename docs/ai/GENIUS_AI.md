@@ -1,6 +1,6 @@
 # GeniusPlayer：会"先读"的策略 AI
 
-`GeniusPlayer`（`main/player.py`）是 SmartPlayer 加上"对对手的建模"，也是游戏默认的电脑对手（`AI_LEVEL = 'genius'`）。
+`GeniusPlayer`（`ai/players.py`）是 SmartPlayer 加上"对对手的建模"，也是游戏默认的电脑对手（`AI_LEVEL = 'genius'`）。
 本文说明它为什么这样设计、每回合怎么决策、参数在哪、实测如何。代码在 `ai/genius_ai/`：
 `belief.py` 是预测对手的算术（不依赖引擎），`brain.py` 的 `GeniusAI` 继承 `SmartAI`，负责决策流程，
 `temperament.py` 是玩家的性格（第 6 节：均衡、赌徒、稳健、老狐狸、变色龙）。
@@ -196,7 +196,7 @@ score(i) = (1 − α) · Σ_j r(j) · U[i][j]  +  α · min(对方招式那一�
 - **先读落空之后**：对方留在场上两次，均衡就认为它是"莽"了，赌徒仍然当它是理性玩家；老狐狸看对方换了四次人，仍然有近一半相信它会反读。
 - **对一个从不换人、只用最强攻击的对手**（各 16 局）：五个性格都赢了 15–16 局，但赌徒仍有 22–29% 的决策在先读，稳健是 0–0.5%。赌徒的开局信念和回拉让它一直把对方当成会换人的人。
 
-怎么用。游戏入口是 `main/game.py` 的 `AI_LEVEL`：
+怎么用。游戏入口是 `session/game.py` 的 `AI_LEVEL`：
 
 ```python
 AI_LEVEL = 'genius'           # 默认：每个电脑玩家随机用联赛里的一个性格
@@ -209,7 +209,7 @@ AI_LEVEL = 'genius-gambler'   # 指定一个性格：genius-balanced / genius-ga
 在代码里（比如测试和基准）：
 
 ```python
-from main.player import GeniusPlayer
+from ai.players import GeniusPlayer
 GeniusPlayer()                                   # 均衡：类本身不随机
 GeniusPlayer(style='gambler')                    # 换一个性格
 GeniusPlayer(style='steady', read_hurdle=0.03)   # 在一个性格的基础上改一项

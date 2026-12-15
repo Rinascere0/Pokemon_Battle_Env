@@ -7,7 +7,7 @@ from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QAbstractSocket
 from PyQt5.QtCore import pyqtSignal, QObject, Qt, QTimer
 from werkzeug.security import generate_password_hash, check_password_hash
 
-from main.game import Game
+from session.game import Game
 from ui.dialogs.team_selection import apply_team_wire_to_my_player
 from ui.ui_player import myPlayer
 

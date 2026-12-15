@@ -52,7 +52,7 @@ def engine_parts():
 
     from data.teams import list_preset_team_ids, read_team_by_id
 
-    from main.game import Game
+    from session.game import Game
     return ActionType, SwitchType, Game, read_team_by_id, list_preset_team_ids
 
 
@@ -78,12 +78,12 @@ def usable_team_ids():
 
 
 def load_player(spec, seed=None, team_id=0, samples=None):
-    """Build a player from a spec such as ``SmartPlayer`` or ``main.player:AlphaPlayer``.
+    """Build a player from a spec such as ``SmartPlayer`` or ``ai.players:AlphaPlayer``.
 
     ``GeniusPlayer@gambler`` is the reading AI with another character
     (``ai/genius_ai/temperament.py``), ``GeniusPlayer@shallow`` without its second look.
     """
-    from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
+    from ai.players import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
     known = {'RandomPlayer': RandomPlayer, 'AlphaPlayer': AlphaPlayer, 'BetaPlayer': BetaPlayer,
              'SmartPlayer': SmartPlayer, 'GeniusPlayer': GeniusPlayer}
     shallow = spec.endswith('@shallow')

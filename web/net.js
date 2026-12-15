@@ -1,6 +1,6 @@
-/* The line to the engine: what main/client.py's Client is for the desktop window.  The
+/* The line to the engine: what app/desktop.py's Client is for the desktop window.  The
    window calls the same methods (start_local_battle, connect_to_server, send_action, ...);
-   behind them a WebSocket carries JSON to main/web_server.py, which runs the engine for
+   behind them a WebSocket carries JSON to app/web_server.py, which runs the engine for
    the page: /ws/pve for a battle against the computer, /ws/online for the game server. */
 (function (root) {
   'use strict';
@@ -103,7 +103,7 @@
       });
     },
     // What the page's window is set to when it replays snapshots of its own battle (the Replay button): the
-    // server works it out for the snapshots sent (main/web_server.py views_of_replay) and keeps nothing.
+    // server works it out for the snapshots sent (app/web_server.py views_of_replay) and keeps nothing.
     // {ok, views, prompts, cues, fields} or {ok, error}  ``fields`` (also of open_replay): the weather and the
     // terrain at each cue of a beat, where they are another than at the beat's end; absent where none is.
     replay_views: function (snapshots, online, replay_only) {
@@ -205,7 +205,7 @@
   // A state the page's server sends on /ws/pve and /ws/online, as the window takes it (ClientUI.add_log): what
   // the game said of it -- the state, its line of the log, what the seat is asked for, and the beat for a page
   // that animates the battle (the window keeps this part as the snapshot of its replay) -- and, since batch 4h of
-  // the refactor, what the window shows of it, worked out by the server (main/web_server.py PageView): ``view``
+  // the refactor, what the window shows of it, worked out by the server (app/web_server.py PageView): ``view``
   // (the view model, ui/presenter.py), ``prompts`` (the wording of the turn prompt between two messages) and with
   // a beat ``cues`` (the view models of the states the window is set to along it; a beat since 2026-12-13 says
   // what the battle was at each cue) and ``fields`` (the weather and the terrain at a cue, where they are another
@@ -300,7 +300,7 @@
   Client.prototype.start_local_battle = function (team_choice, ai_level, rematch) {
     // Start a battle against the computer (the '1p' mode).  team_choice is what the local
     // player uses (None keeps whatever the seat was given), ai_level how strong the
-    // opponent is (None: the default of main.game.AI_LEVEL).  With rematch the battle
+    // opponent is (None: the default of session.game.AI_LEVEL).  With rematch the battle
     // that was, if any, is stopped first.
     if (this.socket.state() === CONNECTED) return;
     if (rematch) {

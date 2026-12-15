@@ -540,7 +540,7 @@ class MyPlayerNameTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_local_seat_name_and_online_username(self):
-        from main.client import Client
+        from app.desktop import Client
 
         class Seat(object):
             def __init__(self, name):

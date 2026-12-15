@@ -24,7 +24,7 @@ line, in its order, the animations skipped -- and an ask is never dropped: nothi
 The queue does not wait anywhere itself: where and when its entries are shown is the host's.  ``show(snapshots)``
 shows them where the seat is shown things (the thread of a window; the thread that writes to a page), and
 ``later(seconds, run)`` calls ``run()`` there after ``seconds``.  A window with an event loop gives it the timer of
-its own (``main/client.py``); where none runs, ``Ticker`` is a thread that calls what is due (``main/web_server.py``).
+its own (``app/desktop.py``); where none runs, ``Ticker`` is a thread that calls what is due (``app/web_server.py``).
 Any thread may ``put``; what was asked of ``later`` runs once, on the host's thread.
 
     queue = PlayQueue(show, later)                     # one for a seat

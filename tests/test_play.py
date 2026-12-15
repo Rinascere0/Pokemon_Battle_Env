@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.game as main_game  # noqa: E402
+import session.game as main_game # noqa: E402
 import session.match as match  # noqa: E402
 
 from net.ids import Signal

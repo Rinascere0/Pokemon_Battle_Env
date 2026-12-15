@@ -1,4 +1,4 @@
-"""Tests of the reading AI (``main.player.GeniusPlayer`` / ``ai.genius_ai``).
+"""Tests of the reading AI (``ai.players.GeniusPlayer`` / ``ai.genius_ai``).
 
 Run from the repository root::
 
@@ -35,7 +35,7 @@ from data.teams import parse_team_sheet, read_team_by_id
 
 from ai.smart_ai.brain import SmartAI                       # noqa: E402
 from ai.smart_ai.sim import Sandbox, by_pid                 # noqa: E402
-from main.player import GeniusPlayer, RandomPlayer           # noqa: E402
+from ai.players import GeniusPlayer, RandomPlayer # noqa: E402
 from tests.fixtures import (                                                                            # noqa: E402
                                  PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads, _sheet,
                                  quiet)
