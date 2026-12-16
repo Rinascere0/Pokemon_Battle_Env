@@ -1698,6 +1698,27 @@ class SharkChannelTests(unittest.TestCase):
     at once, and who may connect.  Each test gives the server a root of its own: the records of the games end up
     there, never in the repository."""
 
+    @classmethod
+    def setUpClass(cls):
+        # The whole game below is a known one (the game's own tests/test_shark_server.py), played by the computer
+        # of the starting point of the AI plan (the game's tests/frozen_ai.py, its own doctrine since its #27):
+        # what is pinned here is the channel, not the computer of the day (2026-12-16, submodule at f490711).
+        import importlib.util
+        from ui import games as lobby_games
+        assert lobby_games.pokeshark_page() is not None      # the game is here; every test below needs it
+        spec = importlib.util.spec_from_file_location(
+            'shark_frozen_ai', os.path.join(ROOT, 'games', 'pokeshark', 'tests', 'frozen_ai.py'))
+        cls._frozen_ai = importlib.util.module_from_spec(spec)
+        sys.modules['shark_frozen_ai'] = cls._frozen_ai
+        spec.loader.exec_module(cls._frozen_ai)
+        cls._fixed_games = cls._frozen_ai.fixed_games()
+        cls._fixed_games.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._fixed_games.stop()
+        del sys.modules['shark_frozen_ai']
+
     def setUp(self):
         self.here, self.root = os.getcwd(), tempfile.mkdtemp()
         os.chdir(self.root)                     # whatever the game writes goes here as well
@@ -1758,7 +1779,8 @@ class SharkChannelTests(unittest.TestCase):
         self.assertEqual((message['v'], message['kind'], message['name'], message['stats']),
                          (1, 'form', '标准：三国杀', {'games': 0, 'win': 0, 'loss': 0, 'draw': 0, 'unfinished': 0}))
         # ... and its pools of heroes (2026-12-11: the form says which heroes a game may be drawn from)
-        self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'pools', 'roles', 'view'])
+        # -- and its packs of the wild kingdom (PokeShark #24, 2026-12-15)
+        self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'packs', 'pools', 'roles', 'view'])
         self.assertEqual([mode['id'] for mode in message['form']['modes']],
                          ['duel', 'two_heroes', 'five_player_identity'])
         # the page's game is counted where a battle against the computer is not
@@ -1801,8 +1823,8 @@ class SharkChannelTests(unittest.TestCase):
                          (1, 'present', 950))
         answered, last = self._played(client, view)
         # the game the table plays with these answers is a known one (PokeShark's tests/test_shark_server.py):
-        # every one of its 518 steps came through, and it came out the same
-        self.assertEqual(answered, {'present': 453, 'prompt': 4, 'spectate': 61})
+        # every one of its 489 steps came through, and it came out the same
+        self.assertEqual(answered, {'present': 424, 'prompt': 4, 'spectate': 61})
         self.assertEqual({key: last['result'][key] for key in ('outcome', 'result', 'end_reason', 'turns')},
                          {'outcome': 'loss', 'result': 'turncoat_side_win', 'end_reason': 'normal', 'turns': 65})
         self.assertEqual((last['seed'], self.web.shark_open), (20261207, 1))

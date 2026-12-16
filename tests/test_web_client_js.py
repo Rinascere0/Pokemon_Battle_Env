@@ -588,7 +588,11 @@ process.stdout.write(JSON.stringify(out));
                      '#lobby[data-game="true"] .lb-quick { display: none; }',
                      '#lobby[data-game="true"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; '
                      'width: 100%; max-width: none; }',
-                     '#lobby[data-game="true"] .lb-pages { flex: 1 1 auto; min-height: 0; }'):
+                     '#lobby[data-game="true"] .lb-pages { flex: 1 1 auto; min-height: 0; }',
+                     '#lobby[data-game="true"][data-playing="true"] { grid-template-rows: minmax(0, 1fr); }',
+                     '#lobby[data-game="true"][data-playing="true"] .lb-nav { display: none; }',
+                     '#lobby[data-game="true"][data-playing="true"] .lb-body { padding: 0; }',
+                     '#lobby[data-game="true"][data-playing="true"] .lb-game { overflow: hidden; }'):
             self.assertIn(rule, phone, rule)
         self.assertIn("host.setAttribute('data-game', L.PAGES[page] ? 'false' : 'true');", page)
         self.assertNotIn('data-page="pokeshark"', css)           # the style names no game: the games are the server's

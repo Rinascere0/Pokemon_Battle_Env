@@ -636,6 +636,17 @@
   - ruff：All checks passed! on 1 changed Python files (F, E9)
   - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：六个前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
 
+### #117 — PokeShark in the lobby: full-viewport mobile gaming while playing; submodule at PokeShark #6
+
+**接入 PokeShark 手机端单屏画面格局重设计（PokeShark #6），并在大厅网页侧于对局期间释放手机全屏视口。** 桌面客户端（PyQt）与桌面端网页（≥960×560）不变，引擎/AI/联机协议不变。
+
+- **子模块** `games/pokeshark`：`d8c569c` → `f490711`（PokeShark master：#6 的横屏优先单屏无滚动牌桌 + 竖屏单屏无滚动排布、74×104 单行手牌含借出牌、mini 牌居中浮窗应答盘、右侧滑出战报抽屉含暗底遮罩与「关闭」键，并修复手机端 `layoutTable` 清 `cssText` 导致对手立绘与势力色丢失的问题；随本次冲突解决一并带入 #6 之后到 #35 的全部合入——英雄草案 #19–#22、扩展包 #24、AI 优化 #25–#33、规则修正 #34/#35）。
+- **大厅手机端对局全视口**（`web/lobby.css`）：在 `@media (max-width: 959px), (max-height: 559px)` 下新增 `#lobby[data-game="true"][data-playing="true"]` 4 条规则，对局期间隐藏 50 px 底部导航栏 `.lb-nav`、去除 `.lb-body` 外边距并锁 `.lb-game` 不外滚（离开对局点游戏顶条「离开」或结算页「返回开局」，开局设置页底部导航保持可见）。
+- **测试**：`tests/test_web_client_js.py` 钉住新增 4 条 CSS 规则。
+- **怎样确认**（首次验证一次全过，0 轮修复循环）：读大厅与游戏的四个模块 `tests.test_game_pokeshark tests.test_ui_lobby tests.test_web_client_js tests.test_web_server` 共 254 个全过（139.6 s，OK）；游戏仓库定向 3 模块 137 OK、全量 + 双语料 865 OK、样例 8/8 不变；大厅网页无头 Chromium 实测 9 种尺寸（932×430 / 844×390 / 800×360 / 667×375 / 640×360 / 390×844 / 360×640 及桌面 1440×900 / 1366×768）全部 0 失败并逐张看图确认。未重跑与大厅/网页无关的引擎与 AI 全量套件，未在真机实测。
+- **文档**：[`LOBBY.md`](LOBBY.md)（第 9 节）、[`WEB_CLIENT.md`](WEB_CLIENT.md)（第 4 节）、[`plans/POKESHARK.md`](plans/POKESHARK.md)（第 7 节第 25 条）。
+- **冲突解决（2026-12-16）：** 在 #161 之后的 master 上重放本 PR：`docs/CHANGELOG.md` 一处冲突（本条小节归位到 master 同日块的末尾），其余五处文件自动合并无损；子模块改钉 `f490711`（见上）。随指针前进，`tests/test_web_server.py` 的 SharkChannelTests 改照游戏仓库自己的做法（其 #27）在其 `tests/frozen_ai.py`（AI 起点冻结的电脑）下打整局——这里钉的是通道、不是当天的电脑：表单键多出 `packs`（PokeShark #24），整局数字照游戏自己的 `test_shark_server.py`（首拍 950 ms 不变、489 步、65 回合内奸胜不变），其余四条全屏 CSS 规则与其钉子、大厅各文档不受影响。四个模块 **255 条全过**（135.3 s，OK）。
+
 ## 2026-12-12
 
 ### #116 — 对战窗口：大屏上场地的画面随窗口放大，手机全屏时长的是战报，战报的行不再压成点阵，横屏两列 1:1

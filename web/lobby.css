@@ -389,6 +389,13 @@ button.lb-chip:hover { color: var(--ink); border-color: #FFB1B7; }
   #lobby[data-game="true"] .lb-quick { display: none; }
   #lobby[data-game="true"] .lb-main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; }
   #lobby[data-game="true"] .lb-pages { flex: 1 1 auto; min-height: 0; }
+  /* while a game is actually on its page on a phone (data-playing="true", 2026-12-13): give the game the whole screen
+     with no lobby padding and no bottom navigation bar -- just as the battle page in landscape drops it; the player
+     leaves via the game's own 离开 button (which calls leave -> home), and returning to its set-up brings the tabs back */
+  #lobby[data-game="true"][data-playing="true"] { grid-template-rows: minmax(0, 1fr); }
+  #lobby[data-game="true"][data-playing="true"] .lb-nav { display: none; }
+  #lobby[data-game="true"][data-playing="true"] .lb-body { padding: 0; }
+  #lobby[data-game="true"][data-playing="true"] .lb-game { overflow: hidden; }
 
   /* the status bar: one line.  The fact about the art is elided where it is long: all of it is
      in its tool tip.  The presets are not counted here. */
