@@ -6,7 +6,18 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
-## 2026-12-16
+## 2026-12-17
+
+### #163 — A beat without cue standings puts the Mega form on the field as its step starts
+
+- **修复前的症状：** 回放（以及一切不带逐提示点对局状态的节拍——2026-12-13 之前的录像、等价性工具 `--animate` 录的语料）里 Mega 进化时，mega 动画在旧形象上播完，形象要等后面那招打到掉血的提示点（或不掉血时到这一拍结束）才换成 Mega 形态。正在进行的对局没有这个问题：自 2026-12-13 的逐提示点状态起，活局的形象在 mega 动画开始的那一提示点就换了（桌面实测：`alakazam.gif` → `alakazam-mega.gif` 与 `common:megaevolution` 这一步同时开始）。
+- **原因：** `ui/fx_plan.py` 的 `cue_states` 对不带 `cues` 的节拍按旧规矩设窗口：只在说了 HP 的提示点、和把宝可梦换上场的步骤开头设；mega 这一步两样都没有，就一步都不设。
+- **修复后的行为：** 不带逐提示点状态的节拍，在"改变宝可梦是什么"的步骤（mega：`common:megaevolution`，`ui/beats.py` 新的 `FORM_CLIPS`）开头也设窗口——形象随动画开始就在场上，掉的血仍按原规矩等它被说到才走。活局的节拍不带这条规矩（它们自带逐提示点状态），行为不变。
+- **回归测试：** `tests/test_ui_fx.py` `PlayerTests` 新用例：mega 步 + Psychic 步的 v1 节拍，`cue_states` 在 mega 步的开头提示点给出 Mega 形态与掉血前的 HP；在 `5135d88` 上失败，随本修复通过。`web/fx.js` 只改了一行过时的注释（规矩的两端共用 `cue_states`，页面自己不算它）。
+- **验收（L1）：** `tests.test_ui_fx` + `tests.test_ui_fx_plan`（66）、`tests.test_beats`（30）、`tests.test_web_server`（89 条，9 条 Playwright 预期跳过）、`tests.test_ui_presenter` + `tests.test_views`（48）全绿；桌面端对局实测形象与 mega 步同时切换，服务端逐提示点视图模型与两端的时间排布一致（9 个提示点、时刻相同）。Python 3.12.3（`~/workspace/poke_envs/py312`）。
+- **声明的差异：** 只有不带逐提示点状态的节拍（旧回放）在被改变形态的步骤开头多设一次窗口；活局行为不变。
+
+
 
 ### #161 — chore(stage6f): the wrap-up — main/ and the root shells are gone, the docs point at the new homes
 
