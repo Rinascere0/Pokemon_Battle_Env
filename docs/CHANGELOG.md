@@ -6,6 +6,17 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-17
+
+### #162 — A pivot whose hit ended the battle does not switch its user out
+
+- **修复前的症状：** U-turn 等后攻换人的招式把对方最后一只宝可梦打倒时，对局已经分出胜负，引擎仍向出招一方的座位要补位换人，并把这次换人做掉，然后才在回合末判负：战报里"游戏已结束"之后跟着一次没有意义的换上/换下。
+- **原因：** `Utils._pivot_switch` 只看使用者自己是否还活着（倒了才不换），不看对方一侧是否已经全倒。
+- **修复后的行为：** 这一击把对方一侧打到全倒时，对局先分胜负：使用者留在场上，不再要补位、不再换人；胜负照旧在回合末由 `Utils.check_switch` 判定并宣布。对方一侧还有宝可梦时，换人照旧。Baton Pass、Parting Shot 本身不造成伤害，走同一处出口，行为不受影响；Dragon Tail / Circle Throw（`target.alive` 挡住）与 Eject Button / Red Card（持有者存活才触发）原本就不触发，未改。
+- **回归测试：** 新模块 `tests/test_rules_pivot_battle_end.py`（登记进 `tools/test_groups.py` 的 `rules` 组）：U-turn 打倒对方最后一只→使用者留下、`flow.done`；对方还有替补→照旧换上；Volt Switch 打倒对方最后一只→使用者留下。三条在 `5135d88` 上失败，随本修复通过。
+- **验收（L1，动了引擎）：** `tests.test_rules_settle_moves` + `tests.test_rules_fixes_41`（14）、`tests.test_engine_turn`（86）、`tests.test_engine_exit`（5）、`tests.test_battle_steps`（15）全绿；`tests.test_rules_corpus`（607 局规则语料）原样通过——语料里没有这一情形的对局，无差异、不重录；`tests.test_session`（39）与 `tests.test_equivalence`（71）的录像对照全绿；`tests.test_genius_ai`（37）、`tests.test_smart_ai`（61）全绿。冒烟 1a（随机 500 局）：`Illegal actions the environment had to replace: 0`、重放 20/20 一致；冒烟 2a（SmartPlayer vs AlphaPlayer 8 局）：`undecided: none`、`AI internal errors: 0`。Python 3.12.3（`~/workspace/poke_envs/py312`）。
+- **声明的差异：** 一处规则变化——决定胜负的那一击不再触发其后的换人效果（本修复要修的行为），其余对局结果与 607 局语料逐局相同。
+
 ## 2026-12-16
 
 ### #161 — chore(stage6f): the wrap-up — main/ and the root shells are gone, the docs point at the new homes
