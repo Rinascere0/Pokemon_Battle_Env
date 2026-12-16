@@ -17,9 +17,12 @@ At every turn decision
    own side as the engine copied it, the foe's team as the strategy AI estimates it.  Nothing of
    the live battle is in it;
 4. a replay that ended the battle is worth +1 or -1.  Otherwise the leaf is read as the seat would
-   read it at its next decision -- the observation of that world once the turn is over, projected
-   through a copy of the public ledger told of the turn's events, with a copy of the seat's memory
-   of the encoder fed the turn's events -- and the value head of a network says what it is worth;
+   read it at its next decision -- the observation of that world once the turn is over, in the round
+   the turn leaves the battle in (the simulated world is one ``SimGame`` shared by the whole search,
+   and its own round counts the search's replays, so every projection sets it to what the seat would
+   see there first: ``_sim_round``), projected through a copy of the public ledger told of the turn's
+   events, with a copy of the seat's memory of the encoder fed the turn's events -- and the value
+   head of a network says what it is worth;
 5. the action with the best mean value is taken, unless it beats the policy's own first choice by
    less than ``MARGIN``: the policy is right in five decisions out of six and is overruled on
    evidence only.
@@ -114,6 +117,18 @@ def _act_of(action, side, pivot):
     move = pivot.move_infos[slot]
     return _Act(_KINDS[kind], slot, move, 0.0, -1, ('', 'Mega ', 'Z ')[kind] + move['name'],
                 0 if move['category'] != 'Status' else 1)
+
+
+def _sim_round(ctx, past=0):
+    """The round a simulated world of the decision stands in, ``past`` replayed turns after it.
+
+    The whole search shares one ``SimGame`` (``Context.game``), and the engine's turn flow counts its round
+    up at the end of every replayed turn (``TurnFlow._replacements``) -- so what ``game.Round`` holds at a
+    projection is however many replays ran before it, not the battle's round.  The leaf is the seat's read of
+    the world at its next decision, and the foe's reply is its read of the decision itself: every projection
+    the search makes sets the shared game's round to what the seat would see there first.
+    """
+    return (ctx.round or 0) + past
 
 
 class SearchAI(SmartAI):
@@ -223,6 +238,7 @@ class SearchAI(SmartAI):
         """The foe's replies: ``[(kind, what, probability, label)]`` -- ``'move'`` with the move, ``'switch'`` with the
         place in the team, ``'pass'`` when it has none -- by the policy at the foe's seat, in the world as the foe
         would see it.  A Mega or a Z use of a move counts for the move.  The probabilities of those kept share one out."""
+        ctx.game.Round = _sim_round(ctx)                # the foe decides in this round (see ``_sim_round``)
         state = project(ctx.game, 1 - ctx.pid)
         mask = mask_from_state(state)
         with torch.no_grad():
@@ -273,7 +289,8 @@ class SearchAI(SmartAI):
         pickers = {me.pid: lambda seat: self._pick_me(ctx, env, me, foe, sb),
                    foe.pid: lambda seat: self._pick_foe(ctx, env, me, foe, sb)}
         sb.rng = SeqRandom(base)
-        try:
+        ctx.game.Round = _sim_round(ctx)                # the replayed turn starts at the decision; its leaf is
+        try:                                             # read one round on (see ``_sim_round``)
             over = replay_turn(battle, {me.pid: act.engine, foe.pid: theirs}, pickers)
         except Exception:
             self.engine_errors += 1
