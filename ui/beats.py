@@ -130,6 +130,9 @@ OTHERS = {'confusion': 'common:confusion', 'protect': 'common:protect',
           'hail': 'common:hail', 'mega': 'common:megaevolution', 'zmove': 'common:zpower',
           'use_item': 'common:eatberry'}
 OTHERS.update(FIELD)
+# the steps whose clip changes what a Pokemon is (Mega Evolve): a beat that says nothing of its cues
+# still sets the window at their start, so the form is there as the animation begins
+FORM_CLIPS = frozenset((OTHERS['mega'],))
 
 # the lines of no Pokémon that are said of a hit ("A critical hit!", "It's super effective!")
 HIT_TALK = {'ct', 'effect', 'neffect'}

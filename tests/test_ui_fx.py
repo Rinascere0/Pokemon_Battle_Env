@@ -902,6 +902,29 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual({k: field(at) for k, at in ours.items()}, said[id(beat)])
         self.assertEqual(_hp(self.window), [(1.0, True), (0.0, True), (0.0, False)])
 
+    def test_a_beat_without_cue_standings_shows_the_mega_form_from_its_own_step(self):
+        """A beat that says nothing of its cues (one recorded before 2026-12-13) sets the window where it tells
+        of HP and where a step sends a Pokemon out -- and, since the form-change rule, at the start of a step
+        whose clip changes what a Pokemon is: the Mega form is on the field as its animation begins, with the
+        HP the blow that follows has not taken yet, instead of only when that blow lands."""
+        mega = {'v': 1, 'kind': 'move', 'parts': [
+            {'kind': 'other', 'clip': 'common:megaevolution', 'user': ['my', 0], 'target': None,
+             'start': [['log', 'Mine evolved into Mine-Mega!']], 'hit': [], 'end': []},
+            {'kind': 'move', 'clip': None, 'user': ['my', 0], 'target': ['foe', 0], 'move': 'psychic',
+             'start': [['log', 'Mine-Mega used Psychic!']],
+             'hit': [['log', '(Theirs lost 50% of its health!)'], ['hp', 'foe', 0, -50.0]], 'end': []}]}
+        state = {'my_team': {'pivot': 0, 'pkms': [{'name': 'Mine-Mega', 'alive': True, 'hp_perc': 1.0}]},
+                 'foe_team': {'pivot': 0, 'pkms': [{'name': 'Theirs 0', 'alive': True, 'hp_perc': 0.5}]}}
+        said = plan.cue_states(mega, state)
+        self.assertEqual(len(said), 6)
+        self.assertEqual([(p['name'], p['hp_perc']) for p in (said[0]['my_team']['pkms'][0],
+                                                              said[0]['foe_team']['pkms'][0])],
+                         [('Mine-Mega', 1.0), ('Theirs 0', 1.0)])    # its own step: the form, the HP before the blow
+        self.assertIsNone(said[1])
+        self.assertIsNone(said[3])                                   # the move's start line sets nothing
+        self.assertEqual(said[4]['foe_team']['pkms'][0]['hp_perc'], 0.5)   # the blow lands at its hit
+        self.assertIsNone(said[5])
+
     def test_the_lines_of_no_step_are_shown_three_at_the_most_one_a_latency(self):
         beat = {'v': 1, 'kind': 'text', 'parts': [{'lines': [['log', 'a'], ['log', 'b'], ['log', 'c'], ['log', 'd'], ['log', 'e']]},
                                                   {'kind': 'other', 'clip': None, 'user': ['foe', 0], 'target': None, 'start': [], 'hit': [], 'end': [['log', 'f']]}]}

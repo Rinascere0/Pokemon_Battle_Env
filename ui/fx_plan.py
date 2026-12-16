@@ -608,10 +608,11 @@ def cue_states(beat, state):
 
     A beat that says nothing of it -- those recorded before, in replays -- is read off the state of its end as
     the page's player kept the rule for itself until batch 4h of the refactor (``_cue`` of ``web/fx.js``): where a
-    step sends a Pokémon out (at its start), and wherever the cue tells of HP (the HP told in the lines of no step,
-    the end of a turn, counts too).  Which cues set it does not depend on the clips or on the speed.  The server
-    works the page's view models out for these states (``app/web_server.py``); ``tests/test_ui_fx.py`` holds the
-    desktop's player to it."""
+    step sends a Pokémon out (at its start), where a step changes what a Pokémon is (a Mega Evolve: at its start,
+    so the form is there as the animation begins and not only when the blow that follows lands), and wherever the
+    cue tells of HP (the HP told in the lines of no step, the end of a turn, counts too).  Which cues set it does
+    not depend on the clips or on the speed.  The server works the page's view models out for these states
+    (``app/web_server.py``); ``tests/test_ui_fx.py`` holds the desktop's player to it."""
     laid = plan(beat, None, 1)
     told = beat.get('cues')
     if told is not None and len(told) == len(laid['cues']):
@@ -632,6 +633,8 @@ def cue_states(beat, state):
                 if item in unapplied:
                     unapplied.remove(item)
                 told = True
-        if told or (cue['phase'] == 'start' and parts[cue['part']].get('kind') == 'sendout'):
+        sets = cue['phase'] == 'start' and (parts[cue['part']].get('kind') == 'sendout'
+                                            or parts[cue['part']].get('clip') in beats.FORM_CLIPS)
+        if told or sets:
             out[k] = state_at(state, unapplied, faints)
     return out

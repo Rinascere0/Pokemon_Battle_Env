@@ -1655,9 +1655,10 @@
   // wording of the prompt ``prompts``, and at each cue to ``cues`` -- the view models of the battle as it was
   // there, one entry for each cue of the plan (``PBE.fx.plan``), worked out by the server (ui/fx_plan.py
   // cue_states); null where the cue leaves the window as it is (a beat recorded before 2026-12-13 says nothing
-  // of the battle at its cues, and is set where it tells of HP only; a cue that comes to what the cue before
-  // did).  ``fields``: a cue's entry is the weather and the terrain there, where they are another than at the
-  // beat's end; the stage is told of it as the window is set.
+  // of the battle at its cues, and is set where it tells of HP, where a step sends a Pokemon out or changes
+  // what a Pokemon is; a cue that comes to what the cue before did).  ``fields``: a cue's entry is the weather
+  // and the terrain there, where they are another than at the beat's end; the stage is told of it as the window
+  // is set.
   Player.prototype._take = function (beat, state, done, replay, view, prompts, cues, fields) {
     var self = this, token = {};
     this.interrupt(true);
