@@ -102,6 +102,7 @@ GROUPS = {
             'tests.test_rules_hit_abilities',
             'tests.test_rules_item_tables',
             'tests.test_rules_move_tables',
+            'tests.test_rules_pivot_battle_end',
             'tests.test_rules_query_abilities',
             'tests.test_rules_query_items',
             'tests.test_rules_query_moves',

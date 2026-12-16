@@ -600,7 +600,10 @@ class Utils:
             pursuit = self.use_move(foe, user, foe.next_move, env, players, True)
             if pursuit is not None:
                 return pursuit.under(PursuitTail(user, foe, after, baton=baton))
-        if user.alive:
+        if user.alive and not players[foe.pid].lose():
+            # The pivot that ended the battle stays on the field: a hit that took the foe's last
+            # Pokemon down decides the game before the user gives way (U-turn, Volt Switch, Baton
+            # Pass, Parting Shot), and nothing comes in to meet (Intimidate, Trace).
             # The move is over and the user is replaced: what comes in (Intimidate,
             # Trace) and the player choosing it must meet the foe's real ability, not
             # the one Mold Breaker ignored.  (Not when the foe's Emergency Exit sends
