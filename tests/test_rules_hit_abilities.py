@@ -6,9 +6,9 @@ from pathlib import Path
 import unittest
 
 from data.moves import Moves
-from main.utils import Utils
+from engine.utils import Utils
 from tests.test_engine_turn import Steady, _freeze
-from tests.test_rules_volatiles import _world
+from tests.fixtures import _world
 
 
 FIXTURE = Path(__file__).with_name('hit_abilities.json.gz')
@@ -64,6 +64,11 @@ class RecordedRolls(Steady):
     def randint(self, a, b):
         value = super().randint(a, b)
         self.calls.append(('randint', a, b, value))
+        return value
+
+    def choice(self, seq):
+        value = super().choice(seq)
+        self.calls.append(('choice', len(seq), value))
         return value
 
     def choices(self, population, weights):

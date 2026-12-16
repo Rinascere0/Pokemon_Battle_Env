@@ -1,4 +1,4 @@
-"""Strategy AI that predicts its opponent ("reading"): used by ``main.player.GeniusPlayer``.
+"""Strategy AI that predicts its opponent ("reading"): used by ``ai.players.GeniusPlayer``.
 
 * :mod:`ai.genius_ai.belief` predicts the foe's reply from the simulated
   payoff matrix and learns what kind of opponent it faces.

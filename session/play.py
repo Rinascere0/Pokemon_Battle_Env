@@ -9,7 +9,7 @@ copy of the message as it was at that moment, for the engine goes on and changes
 at the seat's pace:
 
 * a line, the state as it was told with it: shown, and the next one ``latency`` later (0.2 s, as the pauses were);
-* a beat (``main/beats.py``): shown, and the next one when the seat says it was shown (``shown``), or after the
+* a beat (``ui/beats.py``): shown, and the next one when the seat says it was shown (``shown``), or after the
   beat's own length and a moment more (the director's ``grace``) -- as long as the battle waited for it;
 * an ask: shown in its turn, so the seat's input opens only when what came before it was shown -- and then the
   queue is free: what the seat is told next (its answer's step) is shown as it comes.  An ask is the last thing a
@@ -24,7 +24,7 @@ line, in its order, the animations skipped -- and an ask is never dropped: nothi
 The queue does not wait anywhere itself: where and when its entries are shown is the host's.  ``show(snapshots)``
 shows them where the seat is shown things (the thread of a window; the thread that writes to a page), and
 ``later(seconds, run)`` calls ``run()`` there after ``seconds``.  A window with an event loop gives it the timer of
-its own (``main/client.py``); where none runs, ``Ticker`` is a thread that calls what is due (``main/web_server.py``).
+its own (``app/desktop.py``); where none runs, ``Ticker`` is a thread that calls what is due (``app/web_server.py``).
 Any thread may ``put``; what was asked of ``later`` runs once, on the host's thread.
 
     queue = PlayQueue(show, later)                     # one for a seat

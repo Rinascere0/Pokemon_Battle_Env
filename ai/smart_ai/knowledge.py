@@ -16,7 +16,9 @@ import threading
 
 from data.moves import Moves
 from data.pokedex import pokedex
-from lib.functions import move_to_key, pkm_to_key
+
+from data.keys import dex_key, move_to_key, pkm_to_key
+
 
 # A stock attack per (type, category): what a Pokemon of that type "usually" has.
 STAB_MOVES = {
@@ -71,7 +73,7 @@ def move_info(name):
 
 def species_info(name):
     """Dex entry for a Pokemon (display) name, or None."""
-    return pokedex.get(pkm_to_key(name))
+    return pokedex.get(dex_key(name))
 
 
 def dex_ability(dex):

@@ -8,10 +8,12 @@ import unittest
 
 from data.moves import Moves
 from engine.rules.volatiles import COUNTED
-from lib.const import ActionType
-from main.utils import NoLog, Utils
+
+from engine.ids import ActionType
+
+from engine.utils import NoLog, Utils
 from tests.test_engine_turn import Steady, Tape, _battle, _freeze, _sheet
-from tests.test_rules_volatiles import _world
+from tests.fixtures import _world
 
 
 FIXTURE = Path(__file__).with_name('status_handler_turns.json.gz')
@@ -51,6 +53,11 @@ class RecordedRolls(Steady):
     def randint(self, a, b):
         result = super().randint(a, b)
         self.calls.append(('randint', (a, b), result))
+        return result
+
+    def choice(self, seq):
+        result = super().choice(seq)
+        self.calls.append(('choice', len(seq), result))
         return result
 
     def choices(self, population, weights):
@@ -150,8 +157,8 @@ class StatusTurns(unittest.TestCase):
 
 
     def test_contact_with_an_active_spiky_shield(self):
-        # Setting this marker normally has a known typo (pending issue 125). Test the
-        # contact path directly, as the engine did before moving the registered rule.
+        # Pending issue 125 fixed in R1: spikyshield now sets protect_move normally; keep
+        # this direct contact-path check as well.
         env, players, user, target, log, outlet = _world()
         target.protect_move = 'spikyshield'
         start_hp = user.HP

@@ -28,7 +28,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from ai import gallery                                                   # noqa: E402
-import main.game as game                                                 # noqa: E402
+import session.game as game # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
 QT = importlib.util.find_spec('PyQt5') is not None
@@ -196,7 +196,7 @@ class ArchivedTests(unittest.TestCase):
 
     @unittest.skipUnless(QT, 'needs PyQt5')
     def test_the_level_is_on_offer_and_named(self):
-        from main.team_selection import AI_LEVELS, AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
+        from ui.dialogs.team_selection import AI_LEVELS, AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
         self.assertEqual(game.AI_LEVELS, THE_FOUR + ('net',))
         self.assertIs(AI_LEVELS, game.AI_LEVELS)                             # the dialog builds its list from it
         self.assertEqual(set(AI_LEVEL_LABELS), set(game.AI_LEVELS))

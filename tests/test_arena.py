@@ -26,12 +26,16 @@ if ROOT not in sys.path:
 
 import ai.arena as arena                                                     # noqa: E402
 from ai.neural.env import ABORTED, TURN, BattleEnv                           # noqa: E402
-from lib.const import ActionType, SwitchType                                 # noqa: E402
-from lib.read_team import parse_team_sheet                                   # noqa: E402
-from main.log import BattleLog                                               # noqa: E402
-from main.player import RandomPlayer                                         # noqa: E402
+
+from engine.ids import ActionType, SwitchType
+
+
+from data.teams import parse_team_sheet
+
+from session.log import BattleLog # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 from tests.battle_steps import requests                                      # noqa: E402
-from tests.test_smart_ai import quiet                                        # noqa: E402
+from tests.fixtures import quiet                                             # noqa: E402
 
 
 def _sheet(species, item, ability, moves, evs='252 HP', nature='Adamant', times=6):
@@ -249,7 +253,7 @@ class AsTheEngineTestsKnowIt(unittest.TestCase):
 
     @quiet
     def test_the_battle_has_no_generator_of_its_own_and_reports_as_every_game(self):
-        from tests.test_engine_mold_breaker import _Pinned
+        from tests.fixtures import _Pinned
         game = arena.SyncGame([RandomPlayer(), RandomPlayer()])
         _teams(game, FODDER, FODDER)
         game.start()

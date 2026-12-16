@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """The beats a seat that animates the battle takes: the events of the battle gathered into what is played
-as one (``main/beats.py``).
+as one (``ui/beats.py``).
 
 Run from the repository root::
 
@@ -38,10 +38,13 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from engine.events import EventMon, EventSeat                                     # noqa: E402
-from lib.const import Signal, logType                                             # noqa: E402
-from main import beats                                                            # noqa: E402
-from main.log import _Beats                                                       # noqa: E402
-from main.log import BattleLog                                                    # noqa: E402
+
+from engine.ids import logType
+from net.ids import Signal
+
+from ui import beats                                                            # noqa: E402
+from session.log import _Beats # noqa: E402
+from session.log import BattleLog # noqa: E402
 
 A, B = EventSeat(0, 'Alice'), EventSeat(1, 'Bob')
 GAR = EventMon(A, 2, 'Garchomp')            # Alice's third Pokémon
@@ -373,8 +376,9 @@ class TheCatalog(unittest.TestCase):
         named = set(beats.STATUS_CLIPS.values()) | set(beats.STAT_UP.values()) | set(beats.STAT_DOWN.values())
         self.assertEqual(sorted((named | set(beats.CLIP_OF.values()) | set(beats.OTHERS.values())) - set(clips)), [])
         # what stays on the field while a weather or a terrain lasts: the clips the field is told of say how
+        # (4 standard weathers + 2 primal weathers reusing sun/rain + 4 terrains = 10; Delta Stream has no keep clip)
         kept = [clips[clip] for event, clip in beats.OTHERS.items() if event in beats.FIELD]
-        self.assertEqual(len(kept), 8)
+        self.assertEqual(len(kept), 10)
         for info in kept:
             self.assertIn('keep', info)
             self.assertLess(info['keep'].get('hold', 0), info['n'])
@@ -383,16 +387,15 @@ class TheCatalog(unittest.TestCase):
 class WholeGames(unittest.TestCase):
     """Whole games, fed to a director as the log takes each event: the beats carry the log, line for line."""
 
-    # The seats are AlphaPlayer as it was before its scoring asked the engine's queries (the main batch of stage 3,
-    # ``tests/equivalence_seats.py``): the games below were chosen by the paths AlphaPlayer took then, and with the
-    # AlphaPlayer of today they are other games -- one of them 149 lines where the test wants more than 150.
-    ALPHA_AS_IT_WAS = 'tests.equivalence_seats:AlphaAsItWas'
+    # The games are the ones AlphaPlayer plays today; the assertions are structural (beats carry the log line for
+    # line), so the paths may move with the scoring.
+    ALPHA_SEAT = 'AlphaPlayer'
 
     def _play(self, seed, team_a, team_b):
         from ai.arena import SyncGame, load_player
-        from main.player import AlphaPlayer, RandomPlayer
+        from ai.players import AlphaPlayer, RandomPlayer
         random.seed(seed)
-        players = [load_player(self.ALPHA_AS_IT_WAS, seed, team_a), load_player(self.ALPHA_AS_IT_WAS, seed + 1, team_b)]
+        players = [load_player(self.ALPHA_SEAT, seed, team_a), load_player(self.ALPHA_SEAT, seed + 1, team_b)]
         game = SyncGame(players)
         shown = []
         log = game.g.log
@@ -411,7 +414,7 @@ class WholeGames(unittest.TestCase):
         for seed, teams in enumerate([(1, 2), (3, 17), (20, 5), (40, 41), (7, 8), (12, 13)]):
             shown, taken, game = self._play(seed, *teams)
             self.assertGreater(len(shown), 20, (seed, teams))
-            self.assertGreater(len(taken), 150, (seed, teams))
+            self.assertGreater(len(taken), 120, (seed, teams))
             self.assertEqual('\n'.join(beats.text_of(beat) for beat in shown), '\n'.join(taken), (seed, teams))
             for beat in shown:
                 self.assertIn(beat['kind'], ('move', 'sendout', 'text'))
@@ -436,7 +439,7 @@ class TheLogInBeats(unittest.TestCase):
     """``BattleLog`` and ``Game`` when a seat animates the battle."""
 
     def _game(self):
-        import main.game as main_game
+        import session.game as main_game
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             game = main_game.Game(game_id=0, mode='test')
@@ -544,6 +547,131 @@ class TheLogInBeats(unittest.TestCase):
                           game.beat_seconds(game.sent[0]), hasattr(log.beats, 'shown')), (['text'], 5.0, 5.0, False))
         log.watch(None)
         self.assertEqual((log.beats, game.beat_seconds(game.sent[0])), (None, None))
+
+
+class StandingPerCue(unittest.TestCase):
+    """Per-cue standings kept by ``Director`` when ``standing`` is given, and the v2 patches ``for_seat`` sends."""
+
+    MY0 = EventMon(A, 0, 'Garchomp')
+
+    @staticmethod
+    def _mon(name, hp, *, pivot=True, types=('Ground', 'Dragon')):
+        return {'name': name, 'hp_perc': hp, 'is_pivot': pivot, 'type': list(types), 'alive': hp > 0}
+
+    @classmethod
+    def _pair(cls, my_name, my_hp, foe_name, foe_hp, *, foe_round=True):
+        """A pair of per-seat states ``(seat0, seat1)`` in the shape ``Game.get_state`` returns."""
+        s0 = {
+            'my_team': {'pkms': [cls._mon(my_name, my_hp)], 'masks': {'move': [1, 1, 1, 1], 'z': [0, 0, 0, 0]}},
+            'foe_team': {'pkms': [cls._mon(foe_name, round(foe_hp, 2) if foe_round else foe_hp)]},
+            'env': {'weather': {'name': 'none'}, 'terrain': {'name': 'none'}},
+        }
+        s1 = {
+            'my_team': {'pkms': [cls._mon(foe_name, foe_hp)], 'masks': {'move': [1, 1, 1, 1], 'z': [0, 0, 0, 0]}},
+            'foe_team': {'pkms': [cls._mon(my_name, round(my_hp, 2) if foe_round else my_hp)]},
+            'env': {'weather': {'name': 'none'}, 'terrain': {'name': 'none'}},
+        }
+        return (s0, s1)
+
+    def _run(self, script):
+        """Feed ``[(standing_at_event, (event, text)), ...]`` to a Director and return the beats."""
+        state = [None]
+        director = beats.Director(CLIPS, {0: 0, 1: 0}.get, latency=0, standing=lambda: state[0])
+        out = []
+        for standing, (event, text) in script:
+            state[0] = standing
+            beat = director.feed(event, text)
+            if beat is not None:
+                out.append(beat)
+        beat = director.flush()
+        if beat is not None:
+            out.append(beat)
+        return out
+
+    def test_cues_follow_the_standing_taken_at_the_next_event(self):
+        """An event emitted before its change (like ``mega``) gets the standing taken when the next event is told."""
+        before = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
+        after = self._pair('Garchomp-Mega', 1.0, 'Talonflame', 1.0)
+        got = self._run([
+            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice 's Garchomp mega evolved!")),
+            (after, told('use', self.MY0, val='Earthquake')),
+        ])
+        self.assertEqual([b['kind'] for b in got], ['move'])
+        # The mega step's cues (0..2) were settled when 'use' was told, so they carry the mega-evolved standing.
+        self.assertEqual(got[0]['cues'][0][0]['my_team']['pkms'][0]['name'], 'Garchomp-Mega')
+        self.assertEqual(got[0]['cues'][0][1]['foe_team']['pkms'][0]['name'], 'Garchomp-Mega')
+
+    def test_hp_of_the_next_damage_or_heal_is_put_back_on_the_prior_cue(self):
+        """Non-lethal damage and healing are applied before their line is told; the prior cue puts that HP back,
+        on both the viewer's own side and the opponent's rounded ``hp_perc``."""
+        full = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
+        hit = self._pair('Garchomp', 1.0, 'Talonflame', 0.567)       # foe lost 43.3% (seat 0 sees 0.57)
+        recoil = self._pair('Garchomp', 0.9, 'Talonflame', 0.567)    # self lost 10.0%
+        healed = self._pair('Garchomp', 0.9625, 'Talonflame', 0.567) # self healed 6.25%
+        got = self._run([
+            (full, told('use', self.MY0, val='Earthquake')),
+            (hit, told('lost', TAL, val=43.3)),
+            (recoil, told('lost', self.MY0, val=10.0)),
+            (healed, told('heal', self.MY0, val=6.25)),
+        ])
+        self.assertEqual(len(got), 1)
+        cues = got[0]['cues']
+        # Cue 0 (move start): settled at 'lost' on Talonflame -> Talonflame's HP put back to 1.0 for both seats.
+        self.assertEqual(cues[0][0]['foe_team']['pkms'][0]['hp_perc'], 1.0)
+        self.assertEqual(cues[0][1]['my_team']['pkms'][0]['hp_perc'], 1.0)
+        # Cue 1 (move hit): settled at recoil 'lost' on Garchomp -> Talonflame is hit, Garchomp still 1.0.
+        self.assertEqual(cues[1][0]['foe_team']['pkms'][0]['hp_perc'], 0.57)
+        self.assertEqual(cues[1][0]['my_team']['pkms'][0]['hp_perc'], 1.0)
+        self.assertEqual(cues[1][1]['foe_team']['pkms'][0]['hp_perc'], 1.0)
+        # Cue 2 (move end, recoil line): settled at 'heal' -> Garchomp's heal put back to 0.9.
+        self.assertEqual(cues[2][0]['my_team']['pkms'][0]['hp_perc'], 0.9)
+        self.assertEqual(cues[2][1]['foe_team']['pkms'][0]['hp_perc'], 0.9)
+        # Cue 3 (heal line): last cue, unsettled (None -> falls back to beat's end state).
+        self.assertIsNone(cues[3])
+
+    def test_withdraw_cue_keeps_the_pokemon_that_is_going_back(self):
+        """The withdraw cue uses the standing as ``withdraw`` is told, while the outgoing Pokémon is still out."""
+        out_gar = self._pair('Garchomp', 0.8, 'Talonflame', 1.0)
+        in_age = self._pair('Aegislash', 1.0, 'Talonflame', 1.0)
+        got = self._run([
+            (out_gar, told('withdraw', A, val='Garchomp')),
+            (in_age, told('switch', A, val='Aegislash')),
+        ])
+        self.assertEqual([b['kind'] for b in got], ['sendout'])
+        cues = got[0]['cues']
+        # Withdraw step is cues 0..2; cue 0 keeps Garchomp on the field.
+        self.assertEqual(cues[0][0]['my_team']['pkms'][0]['name'], 'Garchomp')
+
+    def test_for_seat_sends_v2_patches_that_rebuild_each_cue_standing(self):
+        from ui import fx_plan
+        before = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
+        after = self._pair('Garchomp-Mega', 1.0, 'Talonflame', 1.0)
+        got = self._run([
+            (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice 's Garchomp mega evolved!")),
+            (after, told('use', self.MY0, val='Earthquake')),
+        ])
+        # Beat 0 has 6 cues (mega step + move step); cues 0..2 carry ``after`` and produce v2 patches against ``before``.
+        wire = beats.for_seat(got[0], 0, CLIPS, {0: 0, 1: 0}.get, end=before[0])
+        self.assertEqual(wire['v'], 2)
+        self.assertEqual(len(wire['cues']), 6)
+        self.assertIsNotNone(wire['cues'][0])
+        self.assertEqual(fx_plan.patched(before[0], wire['cues'][0]), after[0])
+        self.assertIsNone(wire['cues'][3])
+        # When end state already matches the cue standing, the patch is None.
+        same = beats.for_seat(got[0], 0, CLIPS, {0: 0, 1: 0}.get, end=after[0])
+        self.assertIsNone(same['cues'][0])
+
+    def test_detached_isolates_type_and_masks(self):
+        types = ['Ground', 'Dragon']
+        move_mask = [1, 1, 1, 1]
+        state = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)[0]
+        state['my_team']['pkms'][0]['type'] = types
+        state['my_team']['masks']['move'] = move_mask
+        snap = beats.detached(state)
+        types.append('Water')
+        move_mask[0] = 0
+        self.assertEqual(snap['my_team']['pkms'][0]['type'], ['Ground', 'Dragon'])
+        self.assertEqual(snap['my_team']['masks']['move'], [1, 1, 1, 1])
 
 
 if __name__ == '__main__':

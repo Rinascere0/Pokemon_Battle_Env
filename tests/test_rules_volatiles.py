@@ -20,8 +20,8 @@ written by ``tools/probe_volatiles_5c.py`` of the round between the two marks (c
 nothing else writes in that block.  What it says is what the engine does today, right or wrong: a Pokemon behind a
 substitute is kept off nine volatile statuses, Spiky Shield is set like any other volatile status (pending issue
 125), Oblivious is told and Attract and Taunt are set all the same (pending issue 59), an Electric type is
-paralysed and an Ice type frozen (pending issue 62).  Nightmare is not among the scenarios: it crashes the game
-today (pending issue 1), which ``NightmareToday`` says.
+paralysed and an Ice type frozen (pending issue 62).  Nightmare was not among the scenarios: it used to crash the
+game (pending issue 1, fixed 2026-12-13 in the R0 batch); ``NightmareToday`` now says what it does.
 """
 import contextlib
 import io
@@ -36,23 +36,15 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                               # noqa: E402
 from engine import mon                                                     # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+from tests.fixtures import (THE_59, _Rng, _battle, _block, _pivot, _team, _world,   # noqa: E402
+                            quiet)
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # the first is a status move, the others attack
 PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Water Pokemon: nothing of its own at the end of a round
 HERB = ('Magikarp', 'Mental Herb', 'Swift Swim')
-THE_59 = ('aquaring', 'attract', 'banefulbunker', 'bide', 'partiallytrapped', 'charge', 'confusion', 'curse',
-          'defensecurl', 'destinybond', 'protect', 'cantescape', 'disable', 'electrify', 'embargo', 'encore',
-          'endure', 'flinch', 'focusenergy', 'followme', 'foresight', 'gastroacid', 'grudge', 'healblock',
-          'helpinghand', 'imprison', 'ingrain', 'kingsshield', 'laserfocus', 'leechseed', 'lockedmove', 'magiccoat',
-          'lockon', 'rage', 'magnetrise', 'maxguard', 'minimize', 'miracleeye', 'nightmare', 'noretreat', 'obstruct',
-          'octolock', 'powder', 'powertrick', 'ragepowder', 'smackdown', 'snatch', 'spikyshield', 'spotlight',
-          'stockpile', 'substitute', 'tarshot', 'taunt', 'telekinesis', 'torment', 'uproar', 'yawn', 'roost',
-          'mustrecharge')          # the keys of Pokemon.vstatus on 46912f3, in the order of its dict
 COUNTED = ('taunt', 'encore', 'flinch', 'followme', 'roost', 'protect', 'disable', 'magiccoat', 'confusion',
            'partiallytrapped', 'lockon', 'embargo', 'healblock', 'spikyshield', 'kingsshield', 'banefulbunker',
-           'endure')               # lib.const.vstatus_turn on 46912f3: seventeen keys, all of them real
+           'endure')               # engine.ids.vstatus_turn on 46912f3: seventeen keys, all of them real
 KEPT_OFF_BY_A_SUBSTITUTE = ('confusion', 'flinch', 'leechseed', 'drowsy', 'nightmare', 'lockon', 'healblock',
                             'embargo', 'telekinesis', 'cantescape')      # ``drowsy`` is no key either
 THE_PROTECT_FAMILY = ('protect', 'spikeshield', 'kingsshield', 'banefulbunker', 'endure')
@@ -72,60 +64,6 @@ TYPES = (
     ('an Electric Pokemon', ('Pikachu', 'Leftovers', 'Static')),
     ('an Ice Pokemon', ('Lapras', 'Leftovers', 'Water Absorb')),
 )
-
-
-class _Told(object):
-    """A log that keeps what it is told: ``(seat, event, val, type)``."""
-
-    keeps_events = True
-
-    def __init__(self):
-        self.events = []
-
-    def add(self, actor=None, event=None, target=None, val=0, type=0):
-        seat = None if actor is None else actor.pid if hasattr(actor, 'pid') else actor.player.pid
-        self.events.append((seat, event, val, type))
-
-
-class _Rng(object):
-    """The field's generator with a memory: every number it is asked for, in order."""
-
-    def __init__(self, seed=1):
-        self._random = random.Random(seed)
-        self.draws = []
-
-    def randint(self, a, b):
-        value = self._random.randint(a, b)
-        self.draws.append(('randint', a, b, value))
-        return value
-
-    def uniform(self, a, b):
-        value = self._random.uniform(a, b)
-        self.draws.append(('uniform', a, b, round(value, 6)))
-        return value
-
-    def sample(self, population, k):
-        value = self._random.sample(population, k)
-        self.draws.append(('sample', tuple(population), k, tuple(value)))
-        return value
-
-    def __getattr__(self, name):
-        return getattr(self._random, name)
-
-
-def _world(user=PLAIN, target=PLAIN):
-    """A silent, deterministic battle at rest: ``(env, players, the Pokemon asked about, the one across, log, outlet)``.
-    The genders are fixed here: a Pokemon whose species has both draws its own when it is made."""
-    with contextlib.redirect_stdout(io.StringIO()):
-        g = _battle(_team(_block(user[0], user[1], user[2], MOVES)),
-                    _team(_block(target[0], target[1], target[2], MOVES)))
-    g.env.rng = _Rng()
-    calls = []
-    g.env.outlet = lambda *args, **named: calls.append((args, tuple(sorted(named.items()))))
-    pkm, foe = _pivot(g, 0), _pivot(g, 1)
-    pkm.gender, foe.gender = 'M', 'F'
-    foe.next_move = ROWS['Tackle']
-    return g.env, list(g.players), pkm, foe, _Told(), calls
 
 
 def _name(what):
@@ -423,7 +361,7 @@ ANSWERS = {
     'add_vstate: a substitute keeps it off, cantescape':
         (False, (('substitute', 12),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: no substitute, confusion':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: no substitute, flinch':
         (True, (('flinch', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'flinch', '', 0),), ((('flinch', 1), ()),), ()),
     'add_vstate: no substitute, leechseed':
@@ -439,9 +377,9 @@ ANSWERS = {
     'add_vstate: no substitute, cantescape':
         (True, (('cantescape', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'cantescape', '', 0),), ((('cantescape', 1), ()),), ()),
     'add_vstate: Oblivious is told and taunt is set all the same (pending 59)':
-        (True, (('taunt', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2), (0, 'taunt', '', 0)), ((('taunt', 1), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2),), (), ()),
     'add_vstate: Oblivious is told and attract is set all the same (pending 59)':
-        (True, (('attract', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2), (0, 'attract', '', 0)), ((('attract', 10000), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'Oblivious', 0, 2),), (), ()),
     'add_vstate: aquaring as Aqua Ring names it':
         (True, (('aquaring', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'aquaring', '', 0),), ((('aquaring', 1), ()),), ()),
     'add_vstate: attract as Attract names it':
@@ -461,7 +399,7 @@ ANSWERS = {
     'add_vstate: charge with no condition':
         (True, (('charge', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'charge', '', 0),), ((('charge', 1), ()),), ()),
     'add_vstate: confusion as Confuse Ray names it':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: curse as Curse names it':
         (True, (('curse', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'curse', '', 0),), ((('curse', 10000), ()),), ()),
     'add_vstate: defensecurl as Defense Curl names it':
@@ -483,9 +421,9 @@ ANSWERS = {
     'add_vstate: embargo with no condition':
         (True, (('embargo', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'embargo', '', 0),), ((('embargo', 1), ()),), ()),
     'add_vstate: encore as Encore names it':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: encore with no condition':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: endure as Endure names it':
         (True, (('endure', 1),), 1, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'endure', '', 0),), ((('endure', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: endure with no condition':
@@ -565,9 +503,9 @@ ANSWERS = {
     'add_vstate: snatch with no condition':
         (True, (('snatch', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'snatch', '', 0),), ((('snatch', 1), ()),), ()),
     'add_vstate: spikyshield as Spiky Shield names it':
-        (True, (('spikyshield', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 1, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: spikyshield with no condition':
-        (True, (('spikyshield', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 1, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: spotlight as Spotlight names it':
         (True, (('spotlight', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spotlight', '', 0),), ((('spotlight', 1), ()),), ()),
     'add_vstate: spotlight with no condition':
@@ -587,7 +525,7 @@ ANSWERS = {
     'add_vstate: telekinesis with no condition':
         (True, (('telekinesis', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'telekinesis', '', 0),), ((('telekinesis', 1), ()),), ()),
     'add_vstate: torment as Torment names it':
-        (True, (('torment', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'torment', '', 0),), ((('torment', 1), ()),), ()),
+        (True, (('torment', 10000),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'torment', '', 0),), ((('torment', 10000), ()),), ()),
     'add_vstate: yawn as Yawn names it':
         (True, (('yawn', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'yawn', '', 0),), ((('yawn', 2), ()),), ()),
     'add_vstate: yawn with no condition':
@@ -605,7 +543,7 @@ ANSWERS = {
     'add_vstate: lockedmove with no condition, no move names it':
         (True, (('lockedmove', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'lockedmove', '', 0),), ((('lockedmove', 1), ()),), ()),
     'add_vstate: confusion draws from 1 to 4':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: Bind names partiallytrapped and its count is drawn':
         (True, (('partiallytrapped', 4),), 0, None, None, None, 0, 'Tackle', True, 244, None, 0, 'Leftovers', None, ((0, 'partiallytrapped', 'Tackle', 0),), ((('partiallytrapped', 4), ()),), (('randint', 4, 5, 4),)),
     'add_vstate: Fire Spin names partiallytrapped and the move is kept':
@@ -655,7 +593,7 @@ ANSWERS = {
     'add_vstate: endure, protect_turn 4':
         (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), ((('fail',), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: Spiky Shield is set like any other volatile status (pending 125)':
-        (True, (('spikyshield', 1),), 1, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), ()),
+        (True, (('spikyshield', 1),), 2, 'spikyshield', None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'spikyshield', '', 0),), ((('spikyshield', 1), ()),), (('uniform', 0, 1, 0.134364),)),
     'add_vstate: substitute, with all its HP':
         (True, (('substitute', 61.0),), 0, None, None, None, 0, None, False, 183, None, 0, 'Leftovers', None, ((0, 'lost', 25.0, 0), (0, 'substitute', '', 0)), ((('substitute', 61.0), ()),), ()),
     'add_vstate: substitute, with a quarter of its HP left':
@@ -667,23 +605,23 @@ ANSWERS = {
     'add_vstate: disable with no last move':
         (True, (('disable', 5),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'disable', '', 0),), ((('disable', 5), ()),), ()),
     'add_vstate: encore keeps the last move':
-        (True, (('encore', 3),), 0, None, None, 'Flail', 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (True, (('encore', 4),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 4), ()),), ()),
     'add_vstate: encore with no last move':
-        (True, (('encore', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'encore', '', 0),), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, (), (), ()),
     'add_vstate: Mental Herb, attract':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'attract', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'attract', 0)), ((('attract', 10000), ()),), ()),
     'add_vstate: Mental Herb, disable':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'disable', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'disable', 0)), ((('disable', 5), ()),), ()),
     'add_vstate: Mental Herb, encore':
-        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'encore', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'encore', 0)), ((('encore', 3), ()),), ()),
+        (False, (), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, (), (), ()),
     'add_vstate: Mental Herb, healblock':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'healblock', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'healblock', 0)), ((('healblock', 1), ()),), ()),
     'add_vstate: Mental Herb, taunt':
         (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'taunt', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'taunt', 0)), ((('taunt', 1), ()),), ()),
     'add_vstate: Mental Herb, torment':
-        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'torment', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'torment', 0)), ((('torment', 1), ()),), ()),
+        (True, (), 0, None, None, None, 0, None, False, 244, None, 0, None, 'Mental Herb', ((0, 'torment', '', 0), (0, 'use_item', 'Mental Herb', 0), (0, '-vstatus', 'torment', 0)), ((('torment', 10000), ()),), ()),
     'add_vstate: Mental Herb, confusion':
-        (True, (('confusion', 2),), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, ((0, 'confusion', '', 0),), ((('confusion', 2), ()),), (('randint', 1, 4, 2),)),
+        (True, (('confusion', 3),), 0, None, None, None, 0, None, False, 244, None, 0, 'Mental Herb', None, ((0, 'confusion', '', 0),), ((('confusion', 3), ()),), (('randint', 2, 5, 3),)),
     'add_vstate: taunt with no user':
         (True, (('taunt', 1),), 0, None, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, ((0, 'taunt', '', 0),), ((('taunt', 1), ()),), ()),
     'end_turn: taunt at 1':
@@ -693,11 +631,11 @@ ANSWERS = {
     'end_turn: taunt at 3':
         ((('taunt', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: encore at 1':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: encore at 2':
-        ((('encore', 1),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: encore at 3':
-        ((('encore', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 0, None, None, None, 0, None, False, 244, ((0, '-encore', 0, 0),), (), ()),
     'end_turn: flinch at 1':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: flinch at 2':
@@ -735,11 +673,11 @@ ANSWERS = {
     'end_turn: magiccoat at 3':
         ((('magiccoat', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: confusion at 1':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
-    'end_turn: confusion at 2':
         ((('confusion', 1),), 0, None, None, None, 0, None, False, 244, (), (), ()),
-    'end_turn: confusion at 3':
+    'end_turn: confusion at 2':
         ((('confusion', 2),), 0, None, None, None, 0, None, False, 244, (), (), ()),
+    'end_turn: confusion at 3':
+        ((('confusion', 3),), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: partiallytrapped at 1':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: partiallytrapped at 2':
@@ -815,7 +753,7 @@ ANSWERS = {
     'end_turn: protect_turn 2 and its last move was Detect':
         ((), 2, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: protect_turn 2 and its last move was Spiky Shield':
-        ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
+        ((), 2, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: protect_turn 2 and its last move was Tackle':
         ((), 0, None, None, None, 0, None, False, 244, (), (), ()),
     'end_turn: nothing on it':
@@ -829,7 +767,7 @@ ANSWERS = {
     'finish_turn: Encore at 2, locked into Tackle':
         ((False, True, False, False), True, True, False, (('encore', 2),), 0, None),
     'finish_turn: Encore at 2, no move kept':
-        ((False, False, False, False), True, True, True, (('encore', 2),), 0, None),
+        ((True, True, True, True), True, True, True, (('encore', 2),), 0, None),
     'finish_turn: it has to recharge':
         ((True, True, True, True), False, True, False, (('mustrecharge', 1),), 0, None),
     'finish_turn: bound':
@@ -839,15 +777,15 @@ ANSWERS = {
     'finish_turn: Taunt at 2 and bound':
         ((False, True, True, True), True, True, False, (('partiallytrapped', 2), ('taunt', 2)), 0, None),
     'reset: everything on it':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, None, 0, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, 60, ()),
     'reset: everything on it, badly poisoned':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'tox', 1, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'tox', 1, 'Leftovers', None, 60, ()),
     'reset: everything on it, burned':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'brn', 1, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'brn', 1, 'Leftovers', None, 60, ()),
     'reset: everything on it, asleep at 3':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, 'slp', 3, 'Leftovers', None, 60, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, 'slp', 3, 'Leftovers', None, 60, ()),
     'reset: everything on it but the name that is no key':
-        ((), 0, 0, None, None, 0, 'Fire Spin', True, 244, None, 0, 'Leftovers', None, 59, ()),
+        ((), 0, 0, None, None, 0, None, False, 244, None, 0, 'Leftovers', None, 59, ()),
     'add_status: a Water Pokemon, brn':
         (True, 'brn', 1, 'Leftovers', None, ((0, 'status', 'burned', 0),), ()),
     'add_status: a Water Pokemon, slp':
@@ -893,7 +831,7 @@ ANSWERS = {
     'add_status: a Steel and Electric Pokemon, psn':
         (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: a Steel and Electric Pokemon, par':
-        (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: a Steel and Electric Pokemon, frz':
         (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
     'add_status: an Electric Pokemon, brn':
@@ -905,7 +843,7 @@ ANSWERS = {
     'add_status: an Electric Pokemon, psn':
         (True, 'psn', 1, 'Leftovers', None, ((0, 'status', 'poisoned', 0),), ()),
     'add_status: an Electric Pokemon, par':
-        (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: an Electric Pokemon, frz':
         (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
     'add_status: an Ice Pokemon, brn':
@@ -919,7 +857,7 @@ ANSWERS = {
     'add_status: an Ice Pokemon, par':
         (True, 'par', 1, 'Leftovers', None, ((0, 'status', 'paralysed', 0),), ()),
     'add_status: an Ice Pokemon, frz':
-        (True, 'frz', 1, 'Leftovers', None, ((0, 'status', 'frozen', 0),), ()),
+        (False, None, 0, 'Leftovers', None, (), ()),
     'add_status: already burned, psn':
         (True, 'brn', 1, 'Leftovers', None, ((0, '++status', 'burned', 0),), ()),
     'add_status: already asleep, slp':
@@ -1001,22 +939,23 @@ class WhatTheEngineMakesOfThem(unittest.TestCase):
 
 
 class NightmareToday(unittest.TestCase):
-    """Nightmare crashes the game today (pending issue 1): ``add_vstate`` asks ``pkm.status['slp']`` of a string or
-    of None.  Said here so that the day it is fixed is a declared difference."""
+    """Nightmare used to crash the game (pending issue 1: ``pkm.status['slp']`` of a string or of None).
+    Fixed 2026-12-13 (declared difference): it is now set only on a sleeping bearer, refused on an
+    awake one, and its end-of-turn rule lives in ``engine/rules/status_settle.py``."""
 
     @quiet
-    def test_it_crashes_whether_the_pokemon_sleeps_or_not(self):
+    def test_it_applies_to_a_sleeper_and_is_refused_on_an_awake_one(self):
         for sleeping in (False, True):
             env, players, pkm, foe, log, outlet = _world()
             if sleeping:
                 pkm.status, pkm.status_turn = 'slp', 2
-            with self.assertRaises(TypeError):
-                mon.add_vstate(log, pkm, env, players, 'nightmare', None, foe)
+            self.assertEqual(mon.add_vstate(log, pkm, env, players, 'nightmare', None, foe), sleeping)
+            self.assertEqual(bool(pkm.vstatus['nightmare']), sleeping)
 
 
 class NamesThatAreNoKeyToday(unittest.TestCase):
     """``drowsy`` (in the list of what a substitute keeps off) and ``spikeshield`` (in the protect list of ``add_vstate``:
-    pending issue 125; the move table and ``lib.const.vstatus_turn`` spell it ``spikyshield``) are no key of
+    pending issue 125; the move table and ``engine.ids.vstatus_turn`` spell it ``spikyshield``) are no key of
     ``Pokemon.vstatus``: the engine would crash on either before it reads its list, and no move names either.  Said
     here so that the day the lists are made right is a declared difference."""
 

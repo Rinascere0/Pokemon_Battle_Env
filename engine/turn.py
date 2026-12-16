@@ -84,14 +84,20 @@ import copy
 import random
 from types import BuiltinFunctionType, FunctionType
 
-from lib.const import ActionType, logType
+
+from engine.ids import ActionType, logType
+
+from engine import queries
 from engine.events import EventMon, EventSeat, emit
 from engine.mon import end_turn, mega_evolve
 from engine.project import project
-from lib.functions import gen_z_move, mega_stones
-from main.env import Env
-from main.pokemon import Pokemon
-from main.player import Player
+
+from engine.queries import gen_z_move
+from engine.rules.items import MEGA_STONES as mega_stones
+
+from engine.env import Env
+from engine.pokemon import Pokemon
+from ai.players import Player
 
 LEAD, TURN, REPLACE, IN_TURN = 'lead', 'turn', 'switch', 'in_turn'
 AFTER_EFFECT, AFTER_HIT = 'after the effect', 'after the hit'
@@ -124,13 +130,14 @@ class _Frame(object):
 class AbilityBack(_Frame):
     """The move is over (a Mold Breaker user's damaging move switched the target's ability off):
     the target's ability is back in force.  What the ``finally`` of ``use_move`` did."""
-    __slots__ = ('target',)
+    __slots__ = ('target', 'env')
 
-    def __init__(self, target):
+    def __init__(self, target, env=None):
         self.target = target
+        self.env = env
 
     def go(self, utils):
-        self.target.ability = self.target.current_ability
+        self.target.ability = queries.ability_in_force(self.target, env=self.env)
 
 
 class MoveFrame(_Frame):
@@ -161,17 +168,17 @@ class MoveFrame(_Frame):
 class PursuitTail(_Frame):
     """U-turn and the like: the foe's Pursuit (a move of its own) stopped for a switch.  Once it
     is over the user gives way, as it would have right away."""
-    __slots__ = ('user', 'target', 'after')
+    __slots__ = ('user', 'target', 'after', 'baton')
 
-    def __init__(self, user, target, after):
-        self.user, self.target, self.after = user, target, after
+    def __init__(self, user, target, after, baton=False):
+        self.user, self.target, self.after, self.baton = user, target, after, baton
 
     def go(self, utils):
         if self.user.alive:
             # The move is over and the user is replaced: what comes in (Intimidate, Trace) and
             # the player choosing it must meet the foe's real ability, not the one Mold Breaker ignored
-            self.target.ability = self.target.current_ability
-            return UsersOwn(self.user.pid, self.after)
+            self.target.ability = queries.ability_in_force(self.target, env=self.after.env)
+            return (BatonPass if self.baton else UsersOwn)(self.user.pid, self.after)
         return None
 
 
@@ -222,9 +229,14 @@ class Switch(object):
 
 
 class UsersOwn(Switch):
-    """The switch a move makes its user make (U-turn, Volt Switch).  It is not made when another
-    seat gives way to Emergency Exit over that move: by the rules the user stays then, and only
-    what followed the switch goes on (``TurnFlow._exits_first``)."""
+    """The switch a move makes its user make (U-turn, Volt Switch, Parting Shot, Baton Pass).  It is
+    not made when another seat gives way to Emergency Exit over that move: by the rules the user stays
+    then, and only what followed the switch goes on (``TurnFlow._exits_first``)."""
+
+
+class BatonPass(UsersOwn):
+    """Baton Pass: like ``UsersOwn``, and when the switch is made the outgoing Pokemon's stat stages
+    and copyable volatile statuses are transferred to the replacement (``engine.mon.switch(..., boton=True)``)."""
 
 
 class Then(_Frame):
@@ -267,7 +279,7 @@ class _Shell(object):
         self.log_text += text + '\n'
 
     def send_beat(self, beat):
-        """A copy is shown to nobody: its log keeps no beats (``main/log.py``), so nothing comes here."""
+        """A copy is shown to nobody: its log keeps no beats (``session/log.py``), so nothing comes here."""
 
     def get_state(self, pid):
         """What seat ``pid`` is told of the copy (``engine.project.project``): the dictionary ``Game.get_state``
@@ -351,7 +363,7 @@ def _copy_of(rng):
 
 
 # ---------------------------------------------------------------- the shape of the state
-# What a battle is made of as the engine writes it (main/pokemon.py, engine/mon.py, main/player.py, main/env.py).
+# What a battle is made of as the engine writes it (engine/pokemon.py, engine/mon.py, ai/players.py, engine/env.py).
 # A copy is made by this (``TurnFlow.clone``).  For a Pokemon, a seat and the field it says, attribute by
 # attribute, whether it is a value; a container of the part's own, copied by its own copy without walking what
 # is in it; a container that may be one object on two parts, copied once; the data table's, shared with the
@@ -373,23 +385,23 @@ def _copy_of(rng):
 MON_VALUE = ('name', 'base_name', 'gender', 'nature', 'lv', 'base_item', 'item', 'used_item', 'base_ability',
              'current_ability', 'ability', 'ability_revealed', 'base_weight', 'weight', 'can_evo', 'maxHP', 'HP',
              'status', 'status_turn', 'used_move', 'last_move', 'transform', 'trap_move', 'metronome',
-             'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'choice_move',
-             'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
-             'can_gen_action', 'can_gen_move', 'can_switch', 'switch_on', 'to_switch', 'to_give_way', 'activate',
+             'protect_move', 'protect_turn', 'unburden', 'flash_fire', 'lock_move', 'lock_round', 'encore_move',
+             'choice_move', 'disable_move', 'charge', 'charge_round', 'multi_count', 'off_field', 'alive', 'retalitate',
+             'can_gen_action', 'can_gen_move', 'truant_loaf', 'can_switch', 'switch_on', 'just_switched', 'focus_punch',
+             'perish_count', 'bide_damage', 'to_switch', 'to_give_way', 'activate',
              'turn', 'pkm_id', 'pid', 'Atk', 'Def', 'Satk', 'Sdef', 'Spe', 'Eva', 'Acc')
 # Containers the engine writes to, each the Pokemon's own and nobody else's: copied.
-MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future')
-# Containers that may be one object on two Pokemon, or on a Pokemon and in what it keeps of itself: Transform
-# hands over the types (``attr``) and the moves with their PP (``moves``, ``move_infos``, ``pp``, ``maxpp``) and
-# keeps what they were, with its stats, in ``base_info``; Baton Pass hands over the stat levels.  Copied once,
-# through the memo: what is one object in the battle is one object in the copy.
-MON_ONCE = ('attr', 'moves', 'move_infos', 'pp', 'maxpp', 'stats', 'stat_lv')
+MON_OWN = ('vstatus', 'base_stats', 'evs', 'ivs', 'move_mask', 'z_mask', 'round_dmg', 'future', 'stat_lv', 'attr')
+# Containers that may be shared between a Pokemon and what it keeps of itself in ``base_info`` (Transform copies
+# ``moves``, ``move_infos``, ``pp``, ``maxpp`` and ``attr`` into independent lists since R6-a #38, while keeping
+# its original lists and ``stats`` in ``base_info``).  Copied once, through the memo.
+MON_ONCE = ('moves', 'move_infos', 'pp', 'maxpp', 'stats')
 # The dex's: shared with the battle, as the move table's dicts in ``move_infos`` are.
 MON_TABLE = ('sp', 'base_attr')
 # Kept as they are while they hold what the engine usually has them hold (a move of the Pokemon's own list;
 # nothing), copied by the walk when they hold more: a move that is not one of its own (a Z move was made of
 # it; Struggle), a Pokemon of the battle (what traps it).
-MON_RARE = ('next_move', 'trap_user')
+MON_RARE = ('next_move', 'trap_user', 'attract_user')
 # Copied by the walk when the Pokemon has it: it holds containers of the Pokemon's own, which are to meet
 # their copies (they are in ``MON_ONCE``).
 MON_WALKED = ('base_info',)
@@ -408,7 +420,8 @@ SEAT_BATTLE = ('log', 'env', 'game')
 # ``pseudo_weather`` one, copied; ``slot_condition`` is two small dicts, one of which holds a dict at times
 # (walked); the rest are values.  ``_outlet`` is a function (kept) or something else (walked).
 OF_THE_FIELD = frozenset(('_rng', '_outlet', 'side_condition', 'slot_condition', 'real_weather', 'weather',
-                           'weather_turn', 'pseudo_weather', 'terrain', 'terrain_turn', 'air_lock', 'marks', 'loser'))
+                           'weather_turn', 'pseudo_weather', 'terrain', 'terrain_turn', 'air_lock',
+                           'neutralizing_gas', 'last_move', 'marks', 'loser'))
 
 # The flow: ``game``, ``env``, ``log``, ``utils`` and ``players`` are the copy's own; ``pending`` is the
 # request, made again; ``_to_switch`` is the seats that have to send in a Pokemon, the copies; ``_turn`` and
@@ -558,14 +571,14 @@ def _flow_copy(flow, game, env, log, utils, players, memo, walked):
     return new
 
 
-def _z_move_converted(action):
+def _z_move_converted(action, item=None):
     """The action as the engine takes it: a Z move is converted here, wherever the action comes from.  A
     player hands one in as the move it is made from; one converted already (the strategy AI's simulations
     convert theirs themselves) is kept as it is, and so is the caller's dict (a copy comes back when a move
     is converted)."""
     if action['type'] == ActionType.Z_Move and not action['item'].get('is_z_move'):
         action = dict(action)
-        action['item'] = gen_z_move(action['item'])
+        action['item'] = gen_z_move(action['item'], item)
     return action
 
 
@@ -630,8 +643,8 @@ def side_of(player):
             for definition in (pkm.sp, pkm.base_attr) + tuple(pkm.move_infos):
                 memo.setdefault(id(definition), definition)
     for mine, name, value in walked:
-        if name == 'trap_user':
-            mine.trap_user = None                 # the one that traps it is of the other side: no copy of it to point at
+        if name in ('trap_user', 'attract_user'):
+            setattr(mine, name, None)             # the one on the other side: no copy of it to point at
         else:
             mine.__dict__[name] = _cut_data(value, memo)
     new = object.__new__(_Seat)
@@ -663,6 +676,8 @@ def field_like(field, rng=None, outlet=None):
         slot.update(told)
         if slot['Wish'] is not None:
             slot['Wish'] = dict(slot['Wish'])              # the engine counts a Wish down where it stands
+        if slot.get('future') is not None:
+            slot['future'] = dict(slot['future'])
     mine.pseudo_weather.update(field['pseudo_weather'])
     return mine
 
@@ -751,7 +766,8 @@ class TurnFlow(object):
             self._replace(pairs)
         else:
             player, action = pairs[0]
-            self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None], check=False)
+            self.utils.check_switch(self.env, [player, self.players[1 - player.pid]], [action, None],
+                                    check=False, baton=isinstance(self._switch, BatonPass))
             self._proceed()
 
     def served(self):
@@ -835,7 +851,9 @@ class TurnFlow(object):
             if not action:
                 raise ValueError('seat %d handed in nothing' % pid)
             action = dict(action)                           # the caller's action is not rewritten
-            out.append((self.players[pid], _z_move_converted(action)))
+            seat = self.players[pid]
+            pivot = seat.get_pivot() if seat.pivot >= 0 else None
+            out.append((seat, _z_move_converted(action, pivot.item if pivot else None)))
         return out
 
     def _open_turn(self, pairs):
@@ -844,6 +862,7 @@ class TurnFlow(object):
         pkms = [players[0].get_pivot(), players[1].get_pivot()]
         pkms[0].prep(env, pkms[1], moves[0])
         pkms[1].prep(env, pkms[0], moves[1])
+        self.utils.open_turn(pkms, moves, self.players)
         self._turn = [players, moves, pkms, None, None, None]
         self._at = 'order'
 
@@ -862,6 +881,7 @@ class TurnFlow(object):
             return None
         if self._at == 'first turn':
             self._at = None
+            self.utils.finish_turn(self.env, list(self.players))
             self._round_is_over()
             return None
         if self._at == 'replaced':                  # what was sent in for one that fainted is on the field
@@ -935,6 +955,8 @@ class TurnFlow(object):
             self._at = 'faints'
             for pid, player in enumerate(players):
                 end_turn(self.log, player.get_pivot(), env, seats, players[1 - pid].get_pivot())
+            for player in seats:
+                utils.step_future(env, seats, player)
             give = self._exits_first(None)                  # before the turn is judged, one that gives way does
             if give is not None:
                 return give

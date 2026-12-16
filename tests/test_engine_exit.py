@@ -17,7 +17,7 @@ U-turn's (``tests/test_engine_turn.py``, ``EmergencyExitAsARequest``).
 """
 import unittest
 
-from tests.test_engine_mold_breaker import _battle, _block, _mentions, _mon, _pivot, _team, _turn, _Pinned, quiet
+from tests.fixtures import _Pinned, _battle, _block, _mentions, _mon, _pivot, _team, _turn, quiet
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 SWEEPER = _mon('Mamoswine', 'Leftovers', 'Thick Fat', ['Earthquake', 'Ice Shard', 'Superpower', 'Protect'],

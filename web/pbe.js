@@ -200,7 +200,7 @@
   }
 
   // `source` (what firstFrame resolves to) drawn over the whole canvas, its proportions kept:
-  // as a QPixmap scaled to fit a box is (main/team_art.py: fitted).
+  // as a QPixmap scaled to fit a box is (ui/dialogs/team_art.py: fitted).
   function drawFitted(canvas, source) {
     var ctx = canvas.getContext('2d');
     var w = canvas.width, h = canvas.height;
@@ -410,7 +410,7 @@
       for (var i = 0; i < buttons.length; i++) {
         var button = buttons[i], kind = full ? 'shrink' : 'expand';
         button.setAttribute('aria-pressed', full ? 'true' : 'false');
-        button.setAttribute('aria-label', full ? '退出全屏' : '进入全屏');
+        button.setAttribute('aria-label', full ? 'Exit fullscreen' : 'Enter fullscreen');
         if (button._kind === kind) continue;        // painted already: the same figure would be set again
         button._kind = kind;
         button.innerHTML = PBE.setup.icon(kind, 'currentColor',

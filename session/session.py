@@ -36,7 +36,7 @@ the thread; the end is wound up once: the outcome is kept, and the subscribers a
     session.outcome, session.outcomes, session.win_loss
 
 The battles on this machine are played by it since batch 4c of the refactor (``session/match.py``: the desktop window,
-the page and the terminal), and a server's online games since batch 4d (``main/server.py``).  A server's game is
+the page and the terminal), and a server's online games since batch 4d (``net/server.py``).  A server's game is
 looked at between two events as well (``between_events``): its surrender used to be written into the log the moment the
 server heard of it.
 """
@@ -46,8 +46,10 @@ from typing import NamedTuple, Optional
 
 from engine.battle import Battle, Refused
 from engine.turn import IN_TURN, TURN
-from lib.const import Signal
-from main.game import OFFLINE, START
+
+from net.ids import Signal
+
+from session.game import OFFLINE, START
 from session.agents import Computer
 from session.human import ANSWER, CANCEL, GIVE_UP, Mailbox, Person
 
@@ -94,8 +96,8 @@ class Session(object):
     game is what sends beats, ``Game.watch``); a game that still has clients of the old kind loses them here.
 
     ``between_events``: what the seats' side hands in is looked at between two events as well, while the engine plays a
-    step -- the session's thread calls ``game.between_events`` from ``BattleLog.add`` (``main/log.py``), once an event
-    was told to the seats.  A server's game (``main/server.py``): a surrender asked for meanwhile lands
+    step -- the session's thread calls ``game.between_events`` from ``BattleLog.add`` (``session/log.py``), once an event
+    was told to the seats.  A server's game (``net/server.py``): a surrender asked for meanwhile lands
     after that event and before the next, and the End follows it at once, where the server's own thread used to write
     it the moment it heard of it.  Without it nothing is looked at from the moment the answers are handed to
     ``Battle.step`` until it returns.
@@ -194,7 +196,7 @@ class Session(object):
     @property
     def thread(self):
         """The thread that plays the games: the session's own since ``start``, the caller's under ``run``, None before
-        either.  What ``Game.thread`` is for a server's game (``main/server.py``)."""
+        either.  What ``Game.thread`` is for a server's game (``net/server.py``)."""
         return self._thread
 
     @property

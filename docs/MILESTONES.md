@@ -4,26 +4,41 @@
 
 什么算里程碑、每一条怎么写，见 [`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 第 9 节。2026-11 之前的三条是 2026-11-29 按提交记录和文档补写的，只写了查得到的内容。各条的"在哪"写的是现在的位置：2026-11-29 晚起，三套 AI 和它们的工具都在仓库的 `ai/` 目录下。
 
+## 2026-12-16 — 架构重构的阶段 6：外围归位、打包进仓库，整份重构提案的路线表走完
+
+- **做了什么**：`main/` 与 `lib/` 按五层搬空、目录删除——引擎三件进 `engine/`（6a，#155）；`lib/` 的七个文件按枚举、显示、键表、查询助手各归其位（6b，#157）；对话框与窗口一侧进 `ui/`（6c，#158）；驱动、两端与入口进 `session/`、`app/`、`net/`（6d，#159，根目录薄壳用户拍板删除）；`pyproject.toml` 进仓库，`pbe` / `pbe-serve` / `python -m app` 三条入口（6e，#160）；收口删掉 `main/` 与薄壳、全仓 `grep` 复核 0 残留、文档全量清点（6f，#161）。每一批都是纯搬运或配置，零行为变化，30 份基线记录逐批 verify 0 differ；`engine/` 只依赖 `data/`（唯一保留的上行导入是 `engine/turn.py` 的 `_Seat` 继承 `ai/players.py` 的 `Player`，提案 6.3 的拆分另议）。
+- **在哪**：引擎 `engine/`，会话 `session/`，决策方 `ai/`（旧 AI 在 `ai/legacy/`），界面 `ui/`（对话框在 `ui/dialogs/`），两端与入口 `app/`，协议与联机 `net/`，静态页面 `web/`，数据 `data/`；架构各层的写法在 [`../CLAUDE.md`](../CLAUDE.md) 架构一节。实施方案 [`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md)；六批的等价证据在各 PR。
+- **改变了什么**：仓库按提案 137 行的依赖有向图分层；入口从根目录两个脚本变成 `python -m app` / `pbe` / `pbe-serve`；打包配置可安装（`pip install -e .`）。提案（[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)）2026-12-01 定的七阶段路线全部走完；提案文件的长期内容已落 CLAUDE.md 与各正式文档，文件去留按 WORKFLOW 第 8 条另开小 PR 处理。
+- **PR**：#151（方案）、#155、#157、#158、#159、#160、#161。
+
+## 2026-12-13 — 架构重构的阶段 5（结构批次）：数据驱动的规则层（5a 到 5h）
+
+- **做了什么**：按 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（2026-12-11 写成方案，PR #98）完成全部八个纯结构批次（5a 到 5h）外加一次热路径性能优化（PR #113），在不改变任何对局过程与结果的前提下，把原先散落在 `main/utils.py`、`engine/mon.py`、`engine/queries.py`、`engine/legality.py`、`main/env.py`、`engine/queries.py`、`engine/ids.py` 中的具名规则整体迁入声明表、通用效果与注册表处理函数。5a 放下规则层骨架、562 局规则语料和清单/覆盖工具；5b 迁移 35 行场地声明表与 42 个场地处理函数；5c 迁移 6+59 行异常与回合内状态声明表及 29 个处理函数；5d 迁移 211 个特性处理函数（78 个钩子点，含中间的热路径性能 PR #113 把累计引擎 CPU 从 +19.7% 压回 −3.2%）；5e 迁移 8 张道具分类表与 106 个道具处理函数；5f 迁移变化招式通用字段与 33 个具名变化招式；5g 迁移 5 张招式表、7 个通用攻击效果管线与 75 个攻击招式处理函数；5h 收口输出最终规则覆盖报告、补齐规则写法与验收口径，并核清规则层外全部 125 处残余清单（0 处未解释）。
+- **在哪**：`engine/hooks.py`（6 大家族注册表、145 个钩子点、**496 个登记处理函数**）；`engine/rules/`（5 个零导入声明表模块 `field.py`、`statuses.py`、`volatiles.py`、`items.py`、`moves.py`，以及 15 个规则处理模块）；`engine/effects/`（`status.py`、`attack.py`）；`data/dex.py`、`data/abilities.py`、`data/items.py`、`data/rules/gen7.py`；护栏与工具 `tools/rule_names.py`、`tools/rule_coverage.py`、`tools/rule_corpus.py`、`tests/test_rules_*.py`（22 个模块、142 条用例）。完整覆盖报告见 [`RULE_COVERAGE.md`](RULE_COVERAGE.md)，每批验收记录在方案第 10 节，规则批次验收口径在 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.9 节。
+- **改变了什么**：对局的过程和结果零变化——31 份历史基线（阶段 4 的 30 份引擎/AI/界面/联机记录 + 562 局规则语料）全部 0 differ，差异白名单为空；5b–5g 全部 496 个登记处理函数均经旧代码录制特征测试与逐项撤掉变异检查（0 漏网）；全仓库单元测试增至 1,934 条（0 跳过）；两份干净导出成对 CPU 实测相对 5a 累计 +6.6%（95% 区间 +5.1% 到 +8.0%，均值 +5.6%），严格守在 10% 阶段预算内。对读代码和改规则的人：`Utils.effect_move` 从 400 余行缩至 87 行；写一条新规则或修一条旧规则直接按钩子点登记进 `engine/rules/` 并遵循纯净性守卫，不再往大文件里堆字符串分支。
+- **PR**：#98（方案）、#100（5a）、#104/#105/#107（5b）、#108/#110（5c）、#112（5d 结算特性）、#113（热路径性能）已合入 `master`；#115（5d-7 查询特性）、#118/#119（5e 道具）、#120（5f 变化招式）、#121/#122（5g 攻击招式）与 #123（5h 收口）已完成验证并开出待用户合入。
+- **还差什么**：规则修复阶段（方案第 4 节 R0–R7 组，逐批修掉待修清单里的规则问题，带声明差异与新基线）尚未开始，先关哪些由用户定；`tests/test_engine_queries.py` 里的 4 个旧对照函数（`_was_calc_stat` 等）与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 原样保留，是否删除等用户的话；方案第 1.2 节其余默认做法及阶段 6（外围与目录整理）等用户决定。
+
 ## 2026-12-12 — 对战窗口的改版：一排工具栏压着一块棋盘，网页按屏幕排成三种布局
 
 - **做了什么**：照用户给的设计把对战窗口重排了，桌面和网页一起：顶部一排工具栏（这一局是什么和第几回合、现在该做什么，动画、音效、速度三个图标和"更多"后面的菜单），招式和队伍从按钮换成卡片，血条换了颜色，场上状态收成场地下面的一行小牌，战报不再拽着往回翻的读者走。网页的窗口不再整体缩小，按屏幕排成桌面、手机竖屏、手机横屏三种布局，横屏一屏放完。用户在真机上试玩之后的四点意见（横屏分四块，竖屏的战报占满屏幕并且找得到出口，宽屏上场地的两侧不留黑，招式卡带属性的颜色）也在里面。
-- **在哪**：桌面的 `main/client_ui.py`、`ui/battle_widgets.py`（工具栏、菜单、两张卡片）、`ui/presenter.py`（视图模型多给的字段）、`ui/format.py`（栏目名、血条的颜色、属性名的颜色）、`ui/styles.py`；网页的 `web/battle.js`、`web/client.css`（三种布局在文件末尾）、`web/app.js` 的 `fit()`。测试在 `tests/test_ui_client.py`、`tests/test_ui_lobby.py`、`tests/test_ui_presenter.py`、`tests/test_web_client_js.py`。设计要点、取舍和验证在 [`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md)；窗口现在是什么样在 [`LOBBY.md`](LOBBY.md) 第 3、4 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、4 节。
+- **在哪**：桌面的 `ui/battle_window.py`、`ui/battle_widgets.py`（工具栏、菜单、两张卡片）、`ui/presenter.py`（视图模型多给的字段）、`ui/format.py`（栏目名、血条的颜色、属性名的颜色）、`ui/styles.py`；网页的 `web/battle.js`、`web/client.css`（三种布局在文件末尾）、`web/app.js` 的 `fit()`。测试在 `tests/test_ui_client.py`、`tests/test_ui_lobby.py`、`tests/test_ui_presenter.py`、`tests/test_web_client_js.py`。设计要点、取舍和验证在 [`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md)；窗口现在是什么样在 [`LOBBY.md`](LOBBY.md) 第 3、4 节和 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 1、4 节。
 - **改变了什么**：对用的人：窗口左边的菜单面板没有了，认输在"更多"后面，再战和回放在对局结束后站进工具栏；手机横屏不滚动就能看到场地、战报、四个招式和六个队员。对读代码的人：窗口显示什么仍只有一份（视图模型、`ui/format.py`），卡片的画法和布局的几何在桌面（`ui/battle_widgets.py`）和网页（`web/client.css`、`web/battle.js`）各有一份，改一处要看另一处；对账读的控件文字尽量没变，新信息放在新的属性上。
 - **PR**：#109。
 - **还差什么**：用户设计里的 P3（战报按回合折叠、筛选、搜索，快捷键，动画和战报的同步）；手机上工具栏的图标不到 44 像素；横屏小屏上场地的排法等用户定；Windows 上的桌面客户端，和真机上照试玩意见改过的那一版，都还没有看过。
 
 ## 2026-12-11 — 神经网络对战 AI：跟着策略 AI 学到和它分不出高下，网络进了仓库当对手
 
-- **做了什么**：按训练方案（在仓库外的实验目录里）做了五步：统一编号和诊断（第 1 步）；结构化单策略，共享的编码器和一个按“这个动作做什么”评分的评分器（第 2 步）；架构和队伍覆盖面的对照，主线定成“结构化加覆盖”（第 3 步）；专家和路由、功能特征的消融开关，没有收益，卡住网络的是数据（第 4 步）；数据量到 16 倍、宽母池、聚合学习者状态，600 支队伍上从 4 倍起曲线平了（第 5 步）。在双方都没见过的队伍上，最好的系列 `newx16` 对策略 AI（`SmartPlayer`，每个决策 8 个采样）是 49.50 [45.91, 53.07]，区间含 50；出招一次约 2 毫秒。这条曲线上的 12 个网络（每个系列的种子 0，加上 `newx16` 的五个种子）作为子模块 `ai/models` 进了仓库，对局里的对手多一个“Net”。
-- **在哪**：`ai/neural/`（`model.py`、`structured.py`、`encode.py`、`ids.py`、`record.py`、`train.py`、`collect.py`、`shadow.py`、`player.py`），`ai/models`（子模块，仓库 `Rinascere0/PBE_models`），`ai/gallery.py`；[`ai/DNN_AI.md`](ai/DNN_AI.md) 第 20 到 24 节。评估的脚本、数据和每一步的报告在仓库外的实验目录里。
+- **做了什么**：按训练方案（在仓库外的实验目录里）做了五步：统一编号和诊断（第 1 步）；结构化单策略，共享的编码器和一个按“这个动作做什么”评分的评分器（第 2 步）；架构和队伍覆盖面的对照，主线定成“结构化加覆盖”（第 3 步）；专家和路由、功能特征的消融开关，没有收益，卡住网络的是数据（第 4 步）；数据量到 16 倍、宽母池、聚合学习者状态，600 支队伍上从 4 倍起曲线平了（第 5 步）。在双方都没见过的队伍上，最好的系列 `newx16` 对策略 AI（`SmartPlayer`，每个决策 8 个采样）是 49.50 [45.91, 53.07]，区间含 50；出招一次约 2 毫秒。这条曲线上的 12 个网络（每个系列的种子 0，加上 `newx16` 的五个种子）作为子模块 `ai/models` 进了仓库，对局里的对手多一个“Net”。第 6 步（2026-12-12）：往前看一回合的搜索选手（`SearchPlayer`）对策略 AI 是 67.42 [64.13, 70.70]；把它的决策训回策略里，蒸馏出来的策略是 52.73 [49.13, 56.12]，比出发的 `newx16` 高 +3.23 [+0.08, +6.33]，没有到预先写下的线。蒸馏出来的五个策略和搜索选手用的五个价值网也进了 `ai/models`。第 6 步的后续（2026-12-13）：照下一轮方案做的 B′ 把确认的改判标签在策略损失里加了 4 倍权重，筛选 +3.64 [+0.40, +6.67]、独立确认 +3.34 [+0.40, +6.23]（对 Genius +1.65 [-0.90, +4.09]，确认线两边都过）；确认的配方 `b2` 进了模型库，默认系列不动（它对搜索仍是 -13.15 [-17.06, -9.34]）。第 6 步的后续（2026-12-14）：换搜索候选的两次尝试（E、E′）都没有收益；10 万对 20 万局的数据量对照（等更新数）显示这一硬标签配方已饱和（+0.10 [-3.38, +3.22]）；价值网在搜索轨迹上校准未退化；低预算搜索的强度–延迟前沿在全新独立队伍上确认——`b2` K=2,S=2（29.6 毫秒，66.69 [63.56, 69.73]）与 `b2` K=4,S=2（41.9 毫秒，68.42 [65.37, 71.57]）成为确认的低预算部署配置（原 6b 搜索 69.25 [65.98, 72.44]，53.3 毫秒）。
+- **在哪**：`ai/neural/`（`model.py`、`structured.py`、`encode.py`、`ids.py`、`record.py`、`train.py`、`collect.py`、`shadow.py`、`player.py`），`ai/models`（子模块，仓库 `Rinascere0/PBE_models`），`ai/gallery.py`；[`ai/DNN_AI.md`](ai/DNN_AI.md) 第 20 到 26 节。评估的脚本、数据和每一步的报告在仓库外的实验目录里。
 - **改变了什么**：对用的人：对战设置里多一个对手 Net，和默认的 Genius 不是一路——它不搜索，照学来的出招，快得多。对读代码的人：训练和采集的入口是 `ai/neural/train.py` 和 `collect.py`，座位写成 `net:<检查点或名字>`；归档的网络按名字用，不用知道路径。
 - **PR**：#81（第 1、2 步）、#85 和 #86（第 4 步）、#91（共享的重放存储）、#95（影子座位）、#99（模型库）。第 3 步没有改仓库。
-- **还差什么**：方案第 6 步（合法信息搜索、蒸馏回策略、受约束的强化学习）没有开始；训到底的检查点里的价值头不可靠（待修第 173 条；带着价值早停的做法在仓库外做成了，代码还没有进仓库）；纠错（DAgger）的轮次照预先写下的读法收了；这个网络对 `GeniusPlayer`、`BetaPlayer` 没有量过；训练用的对局不在仓库里。
+- **还差什么**：方案第 6 步做了价值网络、合法信息搜索和蒸馏回策略三件（2026-12-12），受约束的强化学习没有开始；训到底的检查点里的价值头不可靠（待修第 173 条；带着价值早停的做法在仓库外做成了，留下的网络 2026-12-12 进了模型库，代码还没有进仓库）；纠错（DAgger）的轮次照预先写下的读法收了；蒸馏出来的策略对 `GeniusPlayer` 量过（第 26 节），对 `BetaPlayer` 和预置队伍没有量过；训练用的对局不在仓库里。
 
 ## 2026-12-11 — 架构重构的阶段 4：会话、展示器、协议第 2 版、回放文件和节奏
 
 - **做了什么**：按 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md)（2026-12-07 写成方案，2026-12-08 按用户当天的决定修订）把“一局怎么被推动、窗口怎么显示、客户端和服务器怎么说话、回放怎么存、节奏归谁”从线程版换掉，十一批（4a 到 4j）。4a 是护栏：等价比对工具进仓库，界面的和线上的记录重录。4b 写了会话：一次对局只有一个线程，就是会话的；一个座位被问的每一问有编号，答案、认输、取消都经会话，迟到和重复的答案不算，崩溃、认输、取消各收尾一次。4c、4d 把本机的对局和联机服务器都搬到会话上，4e 删掉线程版（`Game.mainloop` 和每个玩家的线程）。4f 把窗口拆成展示器和视图：措辞在 `ui/format.py`，一条消息里每个控件显示什么由 `ui/presenter.py` 算成视图模型，窗口照着设。4g 把联机协议换成带版本的 JSON 行（`net/protocol.py`），两边都不再 `eval`。4h 网页渲染服务器用同一个展示器算出的视图模型，两个窗口显示同一份。4i 回放文件换成带版本号的 JSON 行（`session/replay.py`），程序不再读 pickle。4j 节奏交给座位：引擎一口气走完一步，座位那头的播放队列（`session/play.py`）按自己的速度放，引擎的线程不再被界面的显示占住。
-- **在哪**：`session/`（会话 `session.py`、决策方的适配 `agents.py`、人的邮箱 `human.py`、发队伍 `match.py`、回放 `replay.py`、播放队列 `play.py`）；`net/protocol.py` 和 [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)；`ui/presenter.py`、`ui/format.py`、`ui/styles.py`；`main/web_server.py` 的 `PageView` 和两条通道；`tools/convert_replay.py`；`tools/wire.py`、`tools/ui_dump.py`、`tools/equivalence.py` 是等价的锚。每一批改了什么、怎样确认的、预算用了多少，记在方案第 10 节。
+- **在哪**：`session/`（会话 `session.py`、决策方的适配 `agents.py`、人的邮箱 `human.py`、发队伍 `match.py`、回放 `replay.py`、播放队列 `play.py`）；`net/protocol.py` 和 [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md)；`ui/presenter.py`、`ui/format.py`、`ui/styles.py`；`app/web_server.py` 的 `PageView` 和两条通道；`tools/convert_replay.py`；`tools/wire.py`、`tools/ui_dump.py`、`tools/equivalence.py` 是等价的锚。每一批改了什么、怎样确认的、预算用了多少，记在方案第 10 节。
 - **改变了什么**：对局的过程和结果没有变，除了事先写下并声明的差异：两个电脑座位按座位号依次决策（4c）；联机的认输落在事件之间的边界（4d）；联机协议直接换成第 2 版，旧客户端被拒绝并收到一句说明，发行版 0.1 的 `PokeBattle.exe` 也是旧客户端（4g）；旧格式的 `.pkl` 回放要转换一次才能打开（4i）；节奏是座位自己的——问座位的那一条放出来之前交的答案不算，联机的帧不在服务器上隔 0.2 秒（4j）。量过的一处（4j，网页的人机对战，三个种子各 15 步）：引擎的线程一步被占住的中位数，不开动画从 1,007 毫秒降到 3.4 毫秒，开着动画从 1,705 毫秒降到 1.3 毫秒；看的人这一头的间隔没有变。对用的人：命令和界面的用法没有变。对读代码的人：一局只有一个线程；一个座位的消息流是每一批等价的锚；要改显示什么，改 `ui/presenter.py` 一处，两个窗口一起变；要改节奏，改 `session/play.py`。
 - **PR**：#77（4a）、#79（4b）、#80（4c）、#82（4d）、#83（4e）、#87 和 #88（4f）、#89（4g）、#93（4h）、#94（4i）已合入，另有方案的修订 #78 和验收之后查出的修复 #92；#96（4j）2026-12-11 做完，11:07 由用户合入为 `master` `1ea2af9`。
 - **还差什么**：人工验收有没有做没有说——4h、4i 合入之前用户有没有在网页上看一局、有没有存一份回放打开一份转一份旧的，4j 合入之前有没有开着动画看一局、联机打一局。Windows、真机上的手机和不同浏览器一直没有验证。阶段 4 里见到而没有修的记在待修清单里（第 147、148 条，第 152 到 158 条，第 160、161、163 条，第 167 到 171 条），修哪几条等用户的话。后面是阶段 5（数据驱动的规则层）和阶段 6（外围和清理，搬目录在那里），等用户的话再开。
@@ -39,7 +54,7 @@
 ## 2026-12-04 — 大厅
 
 - **做了什么**：桌面客户端和网页客户端打开时先看到的是大厅：顶栏、侧栏（上半是快捷对战，下半是导航）、主区域（大厅、对战中心两页）和状态栏。`python run.py` 不再在终端里问 0–3（终端菜单留作 `python run.py --menu`），网页的菜单换成了同一套。对战中心就是开局的设置对话框内嵌成的一页，侧栏的快捷区是它的视图，两处共用一份配置；人机对战、联机和回放都从这里开，对局照旧开在独立的对战窗口里，关掉回到大厅。网页在手机上另有排法。
-- **在哪**：桌面的 `ui/lobby.py`、`main/team_selection.py`（内嵌的用法）、`main/setup_theme.py`、`run.py`；网页的 `web/lobby.js`、`web/lobby.css`、`web/setup.js`、`web/app.js`。测试在 `tests/test_ui_lobby.py`、`tests/test_ui_setup.py`（`EmbeddedDialogTests`）和 `tests/test_web_client_js.py`（`LobbyTests`）。它是什么、为什么这样做、改它要验证什么在 [`LOBBY.md`](LOBBY.md)；网页一侧在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
+- **在哪**：桌面的 `ui/lobby.py`、`ui/dialogs/team_selection.py`（内嵌的用法）、`ui/dialogs/setup_theme.py`、`run.py`；网页的 `web/lobby.js`、`web/lobby.css`、`web/setup.js`、`web/app.js`。测试在 `tests/test_ui_lobby.py`、`tests/test_ui_setup.py`（`EmbeddedDialogTests`）和 `tests/test_web_client_js.py`（`LobbyTests`）。它是什么、为什么这样做、改它要验证什么在 [`LOBBY.md`](LOBBY.md)；网页一侧在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
 - **改变了什么**：打开就是一扇每一项都看得见的界面，不用先在终端里选模式、再在一个模态的对话框里配对局；对战设置从只有模态的一种用法变成既能内嵌成一页、又能照旧当对话框开。大厅这一份逻辑在桌面和网页各有实现，和对战设置、对战窗口一样，改一处要看另一处。
 - **PR**：#50（桌面的大厅和人机对战，2026-12-03 合入），#56（大厅里的联机、网页的大厅和手机上的排法、最终验收）。
 - **还差什么**：大厅主页先留空；导航只有大厅、对战中心、回放三项，对战记录和排行榜要等有了棋谱列表（待修清单第 94 条）和排成榜的接口；一扇大厅一次只开一局，联机配对的等待和取消还在对战窗口里；Windows 上的观感和高 DPI、真的手机没有看过（只在离屏 Qt 和无头 Chromium 的触屏模拟里走过）。
@@ -47,8 +62,8 @@
 ## 2026-12-01 — 网页客户端
 
 - **做了什么**：桌面客户端的对战窗口搬进了浏览器，人机对战、联机、回放三种模式都能在网页里玩，界面和操作照着桌面客户端做。引擎不在浏览器里跑：人机对战由服务器替页面打，联机走一条网关到原来的对战服务器，桌面客户端和网页在联机里遇到的是同一个服务器。跟着把对战服务器查了一遍，修掉一批联机的问题，它第一次有了测试。
-- **在哪**：页面在 `web/`（`battle.js`、`format.js`、`pbe.js`、`net.js`、`dialogs.js`、`setup.js`、`app.js`），服务器一侧在 `main/web_server.py`，对战服务器在 `main/server.py`；测试在 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`。说明在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
-- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python main/web_server.py`）。界面这一份逻辑从此有两份实现（`main/client_ui.py` 和 `web/`），改一处要看另一处：#29 起规则是两边在同一个 PR 里一起改（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1），对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
+- **在哪**：页面在 `web/`（`battle.js`、`format.js`、`pbe.js`、`net.js`、`dialogs.js`、`setup.js`、`app.js`），服务器一侧在 `app/web_server.py`，对战服务器在 `net/server.py`；测试在 `tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_server.py`。说明在 [`WEB_CLIENT.md`](WEB_CLIENT.md)。
+- **改变了什么**：别的机器不用装 Python 和 PyQt5，打开服务器给的地址就能玩；服务器可以不带窗口放在一台机器上（`python app/web_server.py`）。界面这一份逻辑从此有两份实现（`ui/battle_window.py` 和 `web/`），改一处要看另一处：#29 起规则是两边在同一个 PR 里一起改（[`agent_docs/WORKFLOW.md`](agent_docs/WORKFLOW.md) 2.1），对账的办法记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 6 节。
 - **PR**：#27（网页客户端），#26（对战服务器的修复），#29（对战设置按 #25 重做后的桌面端移植过来，手机布局和触屏）。
 - **还差什么**：没有观战和棋谱列表（第 94 条）；是明文的 HTTP，服务器不检查 Host，放到不可信的网络上之前前面要加 TLS（第 93 条）；重连时已经答过的出招会再问一遍（第 95 条）；高不过 560 的窗口里悬停出来的配置浮层盖住旁边的卡片（第 97 条）。只在无头 Chromium 里验证过，手机尺寸和触屏是 #29 起在它的模拟里走的；别的浏览器和真机没有看过。
 
@@ -78,10 +93,18 @@
 - **提交**：`6a42c17`。
 - **还差什么**：第一届联赛（360 局）的结论是风格拉开了、强弱没有拉开：五个性格的总胜率都在 43%–52.5%，没有明显强过不读的 `SmartPlayer`。
 
+## 2026-12-14 — 阶段 5 规则修复收官（R0–R7，待修清单 `规则错误` 类清零）
+
+- **做了什么**：架构重构阶段 5 的规则修复批次全部完成：R0 九条引擎崩溃（PR #127）、R1 六条错名/一两行（#128）、R1-b Baton Pass 等四招（#130）、R2 第七世代全局常数（#134）、R3 易变状态时长与 No Guard（#136）、R4-a/R4-b 全部特性（#137/#138，预置 131 种特性 100% 实现）、R5 全部道具规则（#139）、R6-a 18 条招式机制（#143）、R6-b 6 条状态招式/易变状态/场地条件（#144）、R7 最后 9 条（#147：Gmax/Eternamax 体重、冻结/麻痹的类型免疫、解冻招式、精神场地/快速防守的先制与接地判定、强制换人随机拖人、首发第一回合的换人限制、重力接地、电气地形防眠、墙与极光幕不叠加）。每一批都带先失败回归测试、逐项撤回变异检查、单提交完整 L3 门禁与 30 份 post-R2 基线逐局审计（0 未解释、0 崩溃）。规则层至此 636 个登记处理函数、15 个处理模块、607 局规则语料。
+- **在哪**：`engine/rules/`、`engine/effects/`、`engine/hooks.py`、`data/dex.py`、`data/rules/gen7.py`、`data/pokedex.py`；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)、[`RULE_COVERAGE.md`](RULE_COVERAGE.md)、[`CHANGELOG.md`](CHANGELOG.md)。
+- **改变了什么**：待修清单中 `规则错误` 类条目清零（余下的是 AI、工程、接口、资源、文档类）；引擎的规则行为与 Pokémon Showdown 第七世代实现全面对齐。
+- **提交**：`6579e27`、`fd67066`、`0396594`、`325227e`、`4676b14`、`5232570`、`fa53d36`、`ba5077d`、R7 待合入（PR #147）。
+- **还差什么**：`tests/test_engine_queries.py` 的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 是否删除等用户决定（见 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 状态行）；训练线的模型检查点训练于旧规则，策略与估值分布随正确规则有预期变化。
+
 ## 2026-11-29 — 引擎的四批修复、回归测试和待修清单
 
 - **做了什么**：修了四批引擎问题，每批带自己的回归测试：Mold Breaker 一类特性重新无视对方特性；Unaware 生效；Flying Press、Rage、Sparkling Aria、Uproar 和三个牙齿招式；锁定类招式的回合数、Uproar 防睡眠、Freeze-Dry、治愈异常时的日志。随后把整个引擎对照 Pokémon Showdown 的实现和神奇宝贝百科审了一遍，结论写进待修清单（到第 77 条）和一份分五层重构的架构提案。
-- **在哪**：`main/utils.py`、`main/pokemon.py`、`main/log.py`、`lib/functions.py`、`lib/tool.py`、`lib/tool2.py`；`tests/test_engine_*.py`；[`CHANGELOG.md`](CHANGELOG.md)、[`PENDING_ISSUES.md`](PENDING_ISSUES.md)、[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)。
+- **在哪**：`main/utils.py`、`main/pokemon.py`、`session/log.py`、`engine/queries.py`、`ai/legacy/tool.py`、`ai/legacy/tool2.py`；`tests/test_engine_*.py`；[`CHANGELOG.md`](CHANGELOG.md)、[`PENDING_ISSUES.md`](PENDING_ISSUES.md)、[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md)。
 - **改变了什么**：引擎第一次有了回归测试。发现的问题从此有地方记：修掉的进更新日志，没修的进待修清单。
 - **提交**：`c71bb33`、`82ea4ad`。
 - **还差什么**：待修清单里 76 条还没有修（第 12 条复核后撤销），多数是没人走过的分支一走就崩，以及没实现或实现错了的规则。架构提案没有动代码。
@@ -97,7 +120,7 @@
 ## 2026-04 — 界面重做、认输和回放模式
 
 - **做了什么**：对战界面大改，加了认输，关窗口时对局线程能正常退出；存下来的战报可以在界面里回放，`run.py` 多了一个回放模式。
-- **在哪**：`main/client_ui.py`、`main/client.py`、`main/game.py`、`run.py`。
+- **在哪**：`ui/battle_window.py`、`app/desktop.py`、`session/game.py`、`run.py`。
 - **改变了什么**：`run.py` 的菜单从三种模式变成四种（AI 对 AI、人机、联机、回放）。
 - **提交**：`8e2372b`、`0779f2a`、`21dee6d`、`397ef2b`、`658c2ca`、`23c54df`、`54b0099`。
 - **还差什么**：界面没有自动化测试。回放是不带版本号的 pickle 快照，数据结构一变旧回放就打不开（待修清单原第 74 条：2026-12-11 的重构阶段 4i 起回放是带版本号的 JSON 行）。
@@ -105,7 +128,7 @@
 ## 2025-06 — 联机对战
 
 - **做了什么**：把界面和引擎拆开，写了 TCP 服务器和客户端：同时开多局、断线重连、登录、用 Redis 存账号和战报。路径改成打包成可执行文件也能用。
-- **在哪**：`main/server.py`、`main/client.py`、`main/login_diag.py`；根 README 的 Online play。
+- **在哪**：`net/server.py`、`app/desktop.py`、`ui/dialogs/login_diag.py`；根 README 的 Online play。
 - **改变了什么**：项目从单机的人机和 AI 对 AI，变成可以联机。客户端和服务器之间靠 `str(dict)` 的消息和对局日志文本同步。
 - **提交**：`5b668ff`、`341ed4e`、`c87e5f0`、`b4c6284`、`62d5b69`、`2505cbf`、`68f0c77`、`454b38a`。
 - **还差什么**：联机部分没有自动化测试。服务器和客户端用 `eval` 还原对方发来的消息，口令明文传输（待修清单第 72、73 条）。

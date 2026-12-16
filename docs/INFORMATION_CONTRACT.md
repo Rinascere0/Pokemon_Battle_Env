@@ -6,8 +6,8 @@
 
 ## 1. 它管什么
 
-- **观察**：`Game.get_state(pid)`（`main/game.py`），由 `engine/project.py` 的 `project(game, pid)` 一处拼出：它是 `engine/observe.py` 的 `observe(game, pid)`——真值裁到对局里看得见的——再按本契约把对方和场地改写一遍。旧的 Alpha、Beta，Smart、Genius，神经网络的编码器，桌面和网页两个客户端，都只靠它看对局。
-- **它走到哪里**：对局每打一行战报都把双方的状态各推一次（`main/game.py` 的 `send_log`），网页服务器原样转成 JSON 发给页面（`main/web_server.py`）。观察里有的东西，打开浏览器的开发者工具都看得到——隐藏的信息要在源头藏，不能只在 AI 那一头藏。
+- **观察**：`Game.get_state(pid)`（`session/game.py`），由 `engine/project.py` 的 `project(game, pid)` 一处拼出：它是 `engine/observe.py` 的 `observe(game, pid)`——真值裁到对局里看得见的——再按本契约把对方和场地改写一遍。旧的 Alpha、Beta，Smart、Genius，神经网络的编码器，桌面和网页两个客户端，都只靠它看对局。
+- **它走到哪里**：对局每打一行战报都把双方的状态各推一次（`session/game.py` 的 `send_log`），网页服务器原样转成 JSON 发给页面（`app/web_server.py`）。观察里有的东西，打开浏览器的开发者工具都看得到——隐藏的信息要在源头藏，不能只在 AI 那一头藏。
 - **公开事件**：引擎经 `engine/events.py` 的 `emit` 交给日志、日志为它出字（战报上有一行、一个图标或一个数）的那些。引擎交出去的事件里也有不出字的（例如给一只宝可梦写上畏缩的那一条），那不算公告。
 - **模拟工厂的输入**：策略 AI 起一个模拟对局时手里的东西（`ai/smart_ai/model.py`）：观察、它自己记下的可见历史、显式的假设、自己的随机源。
 - **强测试**（用户给阶段 3 定的最终门槛）：同一座位的公开历史和已知信息不变、只改隐藏的真值时，这个座位的观察、公开事件和模拟工厂的输入都相同。`tests/test_information_boundary.py`：十五项隐藏的真值 × 四类停下的地方（出招、补位、回合内换人、选首发）× 两个座位。
@@ -51,7 +51,7 @@
 | `status` | 异常 | 全部 | 公开 |
 | `status_turn` | 睡着给 **0**；剧毒给第几回合；其余照旧 | 编码器、Smart/Genius | 睡着时引擎随机定 1 到 3 回合（`engine/mon.py` 的 `add_status`），数不出来；剧毒每回合末加一，数得出来 |
 | `alive`、`belong`、`is_pivot`、`id` | — | 全部 | 公开；`is_pivot` 按对方在场的那一只算 |
-| `item` | **三态**：`'unrevealed'`（未知）、名字（事件公告过它）、`None`（事件说明已经没有了：吃掉的树果、拍落、被偷……） | 旧 AI（#58 起经 `lib/views.py` 读：说不出名字当作没有，说出之后按名字算）、Smart/Genius、编码器、两个客户端的提示 | 盘点时一律是 `'unrevealed'`（155 万次无一例外），道具被拍落或吃掉以后也是——"未知"和"没有"没分开 |
+| `item` | **三态**：`'unrevealed'`（未知）、名字（事件公告过它）、`None`（事件说明已经没有了：吃掉的树果、拍落、被偷……） | 旧 AI（#58 起经 `engine/views.py` 读：说不出名字当作没有，说出之后按名字算）、Smart/Genius、编码器、两个客户端的提示 | 盘点时一律是 `'unrevealed'`（155 万次无一例外），道具被拍落或吃掉以后也是——"未知"和"没有"没分开 |
 | `ability` | 公告过才是名字，否则 `'unrevealed'` | 全部 | "公告过"是引擎的标记，标记由公告做出来（3.4 节） |
 | `moves` | PP 少过的招式给名字、`pp`、`maxpp`，其余 `'unrevealed'` | 编码器、Smart/Genius、客户端 | 照旧"用过就公开"：这个引擎里用一招必少一格 PP，没有 PP Up，也没有回复 PP 的途径。**`pp` 不小于 0**（挣扎的那几回合引擎还在扣第一招的，盘点时到 −111） |
 | `vstatus` | 见 3.3 | | |
@@ -69,7 +69,7 @@
 | 定长的计数 | taunt（3）、encore（3）、disable（5）、healblock（5）、embargo（5） | 还剩几回合 | **公开历史数得出的剩余回合**：时长减去公告以来经过的回合数，不小于 0，也不大于真值 |
 | 写上了就不动 | magnetrise、telekinesis、laserfocus、bide、charge、yawn 等引擎从不倒数的 | 写上时的值，直到换下场 | 给 1 或 0（草案把磁浮列在定长的计数里，是错的：引擎从不给它倒数；磁浮是待修清单第 86 条，其余是第 138 条） |
 
-哪一些是"定长的计数"不是手写的名单：`engine/project.py` 从招式表里算——状态在 `lib.const.vstatus_turn` 名单里、招式数据给的时长大于 1 的那五种（`LEFT`）。
+哪一些是"定长的计数"不是手写的名单：`engine/project.py` 从招式表里算——状态在 `engine.ids.vstatus_turn` 名单里、招式数据给的时长大于 1 的那五种（`LEFT`）。
 
 引擎有一个地方和公告对不上：它把定长的状态（例如一个 Taunt）**留在倒下的宝可梦上**，在那里不倒数。公告早已说完的事，座位这边就当它结束了：三回合之后真值还是 3，告诉座位的是 0（待修清单第 137 条）。
 
@@ -118,12 +118,12 @@
 
 - `observe(game, pid)` 没有动：真值裁到对局里看得见的，是投影的原料，也是和投影对照的那个"真值"。`tests/test_engine_observe.py` 守着它"和原来一样"。
 - `project(game, pid)` = `observe` 的答案，把对方的六只和场地按第 5 节改写：键和次序不变，什么都不加、什么都不拿掉，我方原样。`tests/test_engine_project.py` 逐条守着规则，并在几百局、每一个停下的地方守着"只在声明的地方不同"。
-- **公开历史是一本账**：`Told`（`log.announced`）。记事件的日志各持一份（`main/log.py` 的 `BattleLog`、`ai/neural/env.py` 的 `EventLog`），`emit` 在把事件交给日志**之前**告诉它；对局复制时账本跟着复制。账本只存值：一只宝可梦是 `(座位, 队伍里的位置)`。
+- **公开历史是一本账**：`Told`（`log.announced`）。记事件的日志各持一份（`session/log.py` 的 `BattleLog`、`ai/neural/env.py` 的 `EventLog`），`emit` 在把事件交给日志**之前**告诉它；对局复制时账本跟着复制。账本只存值：一只宝可梦是 `(座位, 队伍里的位置)`。
 - **账本的钟是场地的**：`Env.step`（回合末把什么都数下去的那一处）每回合告诉账本"过了一回合"。按 `round` 事件数是错的：一只在回合末补上来的宝可梦，它的天气、场地、状态是在倒数之后、下一个 `round` 事件之前宣布的。
 - 日志收下输赢那一条之后，账本不再记。
 - 不记事件的日志（策略 AI 模拟的对局）没有账本。投影照样能答，只是按"什么都没公告过"：定长的状态给标志，畏缩当没发生，道具是 `'unrevealed'`，天气、场地、屏幕最多五回合——**知道的不比能知道的多**。
 
-三处调用答投影：`Game.get_state`（`main/game.py`）、副本的壳（`engine/turn.py` 的 `_Shell`）和 `Battle.observe`（`engine/battle.py`）。训练环境的 `env.state()` 经 `Battle`，所以也是投影。
+三处调用答投影：`Game.get_state`（`session/game.py`）、副本的壳（`engine/turn.py` 的 `_Shell`）和 `Battle.observe`（`engine/battle.py`）。训练环境的 `env.state()` 经 `Battle`，所以也是投影。
 
 ### 6.2 编码器的映射（`ai/neural/encode.py`，`MAPPING = 1`）
 
@@ -167,7 +167,7 @@
 
 ### 6.4 两个客户端
 
-桌面的 `ui/format.py`（#87 之前在 `main/client_ui.py` 里）和网页的 `web/format.js` 各有一张表：我方的易变状态照旧显示计数（"Confused 2"）；**对方的只对公开历史数得出的那五种（`LEFT`）显示计数**，其余只留图标（"Confused"）。天气、场地、屏幕的剩余回合显示观察给的数。对方的提示里，道具被公告之后写出名字（`Item: X`），公告说没有了的写 `Item: None`，没有公告过的和以前一样不写。两边的表和调用都有用例对账（`tests/test_ui_status.py`、`tests/test_web_client_js.py`）。
+桌面的 `ui/format.py`（#87 之前在 `ui/battle_window.py` 里）和网页的 `web/format.js` 各有一张表：我方的易变状态照旧显示计数（"Confused 2"）；**对方的只对公开历史数得出的那五种（`LEFT`）显示计数**，其余只留图标（"Confused"）。天气、场地、屏幕的剩余回合显示观察给的数。对方的提示里，道具被公告之后写出名字（`Item: X`），公告说没有了的写 `Item: None`，没有公告过的和以前一样不写。两边的表和调用都有用例对账（`tests/test_ui_status.py`、`tests/test_web_client_js.py`）。
 
 ### 6.5 声明过的差异
 

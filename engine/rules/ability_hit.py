@@ -2,7 +2,10 @@
 
 from engine.events import emit
 from engine.hooks import ability
-from lib.const import logType
+from engine.rules.items import is_unremovable
+
+from engine.ids import logType
+
 
 
 @ability('hit_count', 'skilllink')
@@ -39,9 +42,9 @@ def gooey(log, user, target, env, players, boost, **given):
 
 @ability('contact_after_item', 'cutecharm')
 def cute_charm(log, user, target, env, players, toss, add_vstate, **given):
-    if toss(0, 1) < 0.3:
+    if target.alive and toss(0, 1) < 0.3:
         emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
-        add_vstate(log, user, env, players, 'attract', cond=None, user=user)
+        add_vstate(log, user, env, players, 'attract', cond=None, user=target)
 
 
 def _contact_status(status):
@@ -79,14 +82,33 @@ def poison_touch(log, user, target, env, players, toss, add_status, **given):
         add_status(log, target, env, players, 'psn', user)
 
 
-@ability('item_after_hit', 'magician')
-@ability('item_after_hit', 'pickpocket')
-def take_item(log, user, target, env, players, lose_item):
-    if not user.base_item:
-        item = lose_item(log, target, env, players)
+@ability('contact_after_item', 'pickpocket')
+def pickpocket(log, user, target, env, players, lose_item, **given):
+    if target.alive and not target.base_item and user.base_item and not is_unremovable(user.base_item, target.name):
+        item = lose_item(log, user, env, players, source=target)
         if item:
             emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+            emit(log, actor=target, event='steal', target=user, val=item, players=players)
+            lose_item(log, target, env, players, item)
+
+
+@ability('item_after_hit', 'magician')
+def magician(log, user, target, env, players, lose_item):
+    if user.alive and not user.base_item and target.base_item and not is_unremovable(target.base_item, user.name):
+        item = lose_item(log, target, env, players, source=user)
+        if item:
+            emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+            emit(log, actor=user, event='steal', target=target, val=item, players=players)
             lose_item(log, user, env, players, item)
+
+
+@ability('after_hit_by_move', 'cursedbody')
+def cursed_body(log, user, target, env, players, move, toss, add_vstate):
+    if (user.alive and user is not target and not user.vstatus['disable']
+            and 'is_z_move' not in move and move['name'] in user.moves
+            and toss(0, 1) < 0.3):
+        emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+        add_vstate(log, user, env, players, 'disable', user=target)
 
 
 @ability('remove_secondary_effects', 'sheerforce')

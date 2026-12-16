@@ -14,9 +14,11 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt5.QtGui import QFontMetrics
 from PyQt5.QtWidgets import QApplication
 
-from lib.const import Signal
-from main import client_ui
-from main.client_ui import _set_switch_slot_text
+
+from net.ids import Signal
+
+from ui import battle_window as client_ui
+from ui.battle_window import _set_switch_slot_text
 from tests import test_ui_client as base
 from tests import test_ui_status as status
 

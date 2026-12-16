@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Tests for the lobby (docs/LOBBY.md): the window ``python run.py``
+"""Tests for the lobby (docs/LOBBY.md): the window ``python -m app``
 opens.
 
 What is checked, offscreen: its layout at the design's size and at the least size; that the
 quick area of the sidebar and the battle centre (the setup dialog embedded as a page) are one
 set-up, each side following the other; that both Start buttons start the same battle, with real
 threads, and that the battle window is a page of the lobby (the lobby stays; the cross on the row
-of the battle closes the window; a battle that is over makes way for the next); the replay; and ``run.py``.
+of the battle closes the window; a battle that is over makes way for the next); the replay; and the entry ``app.run``.
 Also: online play from the lobby (the login, the window that connects with the lobby's team,
 two lobbies that meet on the real game server and play); that a battle is started once at a
 time; that the lobby writes its settings only when the sidebar is folded or unfolded; the
@@ -35,19 +35,21 @@ from PyQt5.QtNetwork import QTcpSocket
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QScrollArea, QWidget
 
-import main.client as client_mod
-import main.client_ui as client_ui
-import main.team_selection as team_selection
-import run
+import app.desktop as client_mod
+import ui.battle_window as client_ui
+import ui.dialogs.team_selection as team_selection
+import app.run as run                                   # the entry ``python run.py`` starts (the root script is its shell)
 import ui.games as games
 import ui.lobby as lobby_mod
-from main import setup_theme
-from lib.read_team import TIERS, list_preset_team_ids
-from main.client import Client
-from main.login_diag import LoginDialog
-from main.player import RandomPlayer
-from main.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
-from main.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
+from ui.dialogs import setup_theme
+
+from data.teams import TIERS, list_preset_team_ids
+
+from app.desktop import Client
+from ui.dialogs.login_diag import LoginDialog
+from ai.players import RandomPlayer
+from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_INVALID, STATUS_VALID
+from ui.dialogs.team_selection import BattleSetup, TeamChoice, TeamSelectionDialog
 from tests.test_tiers import signature
 from tests.test_ui_client import FakeClient
 from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT, LocalBattleTests, first_preset_that_parses, quiet, shown_team
@@ -977,7 +979,9 @@ class BattlePageTests(LobbyCase):
         2026-12-07).  Now the window has the page to itself at the design's size (nothing to scroll); where the lobby is smaller
         than the window the page is narrower than it, and the rule is kept: the page is not moved to the right for the focus --
         where the player left it, it stays; to the left, up and down it follows the focus as Qt's does."""
-        from lib.const import Signal
+
+        from net.ids import Signal
+
         lobby = self.lobby()
         page, focus = lobby.battle_page, self.app.focusWidget
         window = self.opened(lobby)
@@ -1270,7 +1274,7 @@ class OnlineTests(LobbyCase):
 
 
 class OnTheServerTests(LobbyCase):
-    """Two lobbies on the real game server (``main/server.py``), with a stand-in for Redis
+    """Two lobbies on the real game server (``net/server.py``), with a stand-in for Redis
     behind it: each goes online from its Start, they are paired, the leads are asked for and
     given, a few turns are played, and one gives up.  Nothing here needs half a minute."""
 
@@ -1278,11 +1282,11 @@ class OnTheServerTests(LobbyCase):
     PASSWORD = 'a-password-nobody-is-to-see'      # typed in the login dialog (the test of what is printed reads for it)
 
     def setUp(self):
-        import main.server as server_mod
+        import net.server as server_mod
         from PyQt5.QtCore import qInstallMessageHandler
         from PyQt5.QtNetwork import QHostAddress
-        from main.game import Game
-        from main.server import Server
+        from session.game import Game
+        from net.server import Server
         super().setUp()
         qInstallMessageHandler(_qt_messages)                          # as the tests of the page's server do
         self.addCleanup(qInstallMessageHandler, None)
@@ -1354,8 +1358,10 @@ class OnTheServerTests(LobbyCase):
 
     @quiet
     def test_two_lobbies_meet_on_the_server_and_play_till_one_gives_up(self):
-        from lib.const import Signal
-        from main.client_ui import Client_UI
+
+        from net.ids import Signal
+
+        from ui.battle_window import Client_UI
         from tests.test_web_server import ASK, _pick
         alice, bob = self.lobby(), self.lobby()
         self.go_online(alice, 'alice')
@@ -1549,7 +1555,7 @@ class ComingBackTests(LobbyCase):
 
 
 class EntryPointTests(unittest.TestCase):
-    """``run.py`` and ``run_client_lobby``."""
+    """The entry ``app.run`` (the old root ``run.py``) and ``run_client_lobby``."""
 
     def test_without_arguments_the_lobby_opens_and_the_terminal_is_not_asked(self):
         with patch.object(run, 'run_client_lobby') as lobby, patch('builtins.input') as asked:
@@ -1594,12 +1600,12 @@ class EntryPointTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with patch('sys.stdout', out):
             self.assertEqual(run.main(['--help']), 0)
-        self.assertIn('python run.py [--menu]', out.getvalue())
+        self.assertIn('python -m app [--menu]', out.getvalue())
         self.assertIn('--menu', out.getvalue())
         with patch('sys.stderr', err):
             self.assertEqual(run.main(['--lobby']), 2)
         self.assertIn('unknown arguments: --lobby', err.getvalue())
-        self.assertIn('python run.py [--menu]', err.getvalue())
+        self.assertIn('python -m app [--menu]', err.getvalue())
 
 
 if __name__ == '__main__':

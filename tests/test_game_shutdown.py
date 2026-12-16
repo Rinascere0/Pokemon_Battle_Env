@@ -22,12 +22,15 @@ import time
 import unittest
 from unittest import mock
 
-import main.game as game_mod
-import main.player as player_mod
-import main.ui_player as ui_player_mod
+import session.game as game_mod
+import ai.players as player_mod
+import ui.ui_player as ui_player_mod
 import session.match as match
 import session.session as session_mod
-from lib.const import ActionType, Signal
+
+from engine.ids import ActionType
+from net.ids import Signal
+
 from session import CANCELLED
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -224,8 +227,8 @@ class NoThreadOfTheGame(unittest.TestCase):
     into it that went with it are gone, and the signals are the numbers the clients read (``action_required``)."""
 
     def test_nothing_of_the_game_starts_a_thread_or_sleeps(self):
-        for name in ('game.py', 'player.py', 'ui_player.py'):
-            with open(os.path.join(ROOT, 'main', name), encoding='utf-8') as handle:
+        for folder, name in (('session', 'game.py'), ('ai', 'players.py'), ('ui', 'ui_player.py')):
+            with open(os.path.join(ROOT, folder, name), encoding='utf-8') as handle:
                 tree = ast.parse(handle.read(), name)
             started, slept = [], []
             for node in ast.walk(tree):
@@ -239,7 +242,7 @@ class NoThreadOfTheGame(unittest.TestCase):
             self.assertEqual((started, slept), ([], []), name)
 
     def test_the_game_and_the_players_have_no_loop(self):
-        for folder in ('main', 'session'):
+        for folder in ('app', 'session'):
             for path in sorted(os.listdir(os.path.join(ROOT, folder))):
                 if path.endswith('.py'):
                     with open(os.path.join(ROOT, folder, path), encoding='utf-8') as handle:

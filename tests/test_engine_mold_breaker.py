@@ -19,128 +19,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib.const import ActionType                             # noqa: E402
-from main.env import Env                                     # noqa: E402
-from tests.battle_steps import round_of                      # noqa: E402
-from tests.test_smart_ai import _sheet, _two_teams, quiet    # noqa: E402
+
+from engine.ids import ActionType
+
+from engine.env import Env                                     # noqa: E402
+from tests.fixtures import (EXCADRILL, FODDER, _Pin, _Pinned, _battle, _block, _lost, _mentions,
+                            _mon, _move_action, _pivot, _sheet, _team, _turn, _two_teams, quiet)
 
 
-class _Pin(object):
-    """Stand-in for the engine's generator: every draw returns ``t``."""
-
-    def __init__(self, t):
-        self.t = t
-
-    def uniform(self, a, b):
-        return a + (b - a) * self.t
-
-    def random(self):
-        return self.t
-
-    def randint(self, a, b):
-        return a + int(self.t * (b - a + 1))
-
-    def choice(self, seq):
-        return seq[int(self.t * len(seq))]
-
-    def choices(self, population, weights=None, cum_weights=None, k=1):
-        out = []
-        for _ in range(k):
-            x, acc = self.t * float(sum(weights)), 0.0
-            for item, w in zip(population, weights):
-                acc += w
-                if x < acc:
-                    out.append(item)
-                    break
-            else:
-                out.append(population[-1])
-        return out
-
-    def sample(self, population, k):
-        pool = list(population)
-        return [pool.pop(int(self.t * len(pool))) for _ in range(k)]
-
-
-class _Pinned(object):
-    """Pin the engine's randomness for a block: the default generator of every battle
-    (``Env.default_rng``; a battle that owns its generator, as ``BattleEnv`` gives one, is not
-    touched).  Nothing is swapped in the engine's modules any more.
-
-    0.5: moves hit, no critical hit, middle damage roll, secondary effects of a 50%+ chance.
-    0.2: the same, plus secondary effects of a 30%+ chance (e.g. Gunk Shot's poison).
-    """
-
-    def __init__(self, t=0.5):
-        self.t = t
-
-    def __enter__(self):
-        self.old = Env.default_rng
-        Env.default_rng = _Pin(self.t)
-        return self
-
-    def __exit__(self, *exc):
-        Env.default_rng = self.old
-        return False
-
-
-def _block(name, item, ability, moves):
-    """One Pokemon of the engine's team sheet format."""
-    return '%s @ %s\nAbility: %s\nEVs: 252 HP\nAdamant Nature\n%s' % (
-        name, item, ability, '\n'.join('- ' + m for m in moves))
-
-
-FODDER = _block('Magikarp', 'Leftovers', 'Swift Swim', ['Splash', 'Tackle', 'Flail', 'Bubble'])
-
-
-def _team(*blocks):
-    """A team sheet: the given Pokemon, filled up to six with Magikarp."""
-    return '\n\n'.join(list(blocks) + [FODDER] * (6 - len(blocks)))
-
-
-def _battle(sheet_a, sheet_b):
-    """The engine's ``Game`` of a battle: hand written teams, leads on the field, round 1 open."""
-    return _two_teams(sheet_a, sheet_b).g
-
-
-def _move_action(player, name):
-    """The action of the Pokemon on the field using the move with that name."""
-    pivot = player.get_pivot()
-    return {'type': ActionType.Common, 'item': pivot.move_infos[pivot.moves.index(name)]}
-
-
-def _turn(g, move_a, move_b, serve=None):
-    """Both sides use the move with that name: one round of a game, played by the flow
-    (``tests.battle_steps.round_of``).  A switch the engine forces inside the round brings in the
-    Pokemon ``serve`` says.
-
-    Returns the text lines of the round.
-    """
-    n = len(g.log.log_text)
-    with contextlib.redirect_stdout(io.StringIO()):
-        round_of(g, [_move_action(player, name) for player, name in zip(g.players, (move_a, move_b))], serve=serve)
-    return [line.strip() for line in g.log.log_text[n:] if line.strip()]
-
-
-def _mentions(lines, part):
-    return any(part in line for line in lines)
-
-
-def _pivot(g, pid=1):
-    return g.players[pid].get_pivot()
-
-
-def _lost(g, pid=1):
-    """HP points the active Pokemon of player ``pid`` is below its maximum."""
-    pkm = _pivot(g, pid)
-    return pkm.maxHP - pkm.HP
-
-
-def _mon(name, item, ability, moves, evs='252 HP', nature='Adamant'):
-    return _sheet(name, item, ability, evs, nature, moves)
-
-
-EXCADRILL = _mon('Excadrill', 'Leftovers', 'Mold Breaker',
-                 ['Earthquake', 'Rock Slide', 'Rapid Spin', 'Swords Dance'], nature='Jolly')
 GARCHOMP = _mon('Garchomp', 'Leftovers', 'Rough Skin',
                 ['Earthquake', 'Outrage', 'Fire Fang', 'Swords Dance'], nature='Jolly')
 LATIAS_MEGA = _mon('Latias-Mega', 'Latiasite', 'Levitate',
@@ -360,7 +246,7 @@ class AfterPivotTests(unittest.TestCase):
 
     @quiet
     def test_intimidate_after_a_red_card_switch(self):
-        # Red Card: the Mold Breaker user is forced out after its move
+        # Red Card: the Mold Breaker user is phazed to a random bench Pokemon (#103)
         excadrill = _block('Excadrill', 'Red Card', 'Mold Breaker',
                            ['Rock Slide', 'Rapid Spin', 'Swords Dance', 'Earthquake'])
         metagross = _mon('Metagross-Mega', 'Red Card', 'Clear Body',
@@ -369,8 +255,8 @@ class AfterPivotTests(unittest.TestCase):
         with _Pinned():
             _turn(g, 'Rock Slide', 'Calm Mind', serve=_slot_1)
         self.assertGreater(_lost(g), 0)
-        self.assertEqual(g.players[0].pivot, 1)
-        self.assertEqual(_pivot(g).stat_lv['atk'], 0)
+        self.assertNotEqual(g.players[0].pivot, 0)                    # it was forced out
+        self.assertEqual(_pivot(g, 0).stat_lv['atk'], 0)              # Intimidate met the real (Reset) ability
 
 
 class SuctionCupsTests(unittest.TestCase):
@@ -378,13 +264,13 @@ class SuctionCupsTests(unittest.TestCase):
 
     @quiet
     def test_circle_throw_forces_out_suction_cups(self):
-        octillery = _mon('Octillery', 'Leftovers', 'Suction Cups', ['Rest', 'Octazooka', 'Ice Beam', 'Fire Blast'])
+        octillery = _block('Octillery', 'Leftovers', 'Suction Cups', ['Rest', 'Octazooka', 'Ice Beam', 'Fire Blast'])
         for ability, forced_out in (('Mold Breaker', True), ('Iron Fist', False)):
             g = _battle(_mon('Pangoro', 'Leftovers', ability, ['Circle Throw', 'Gunk Shot', 'Toxic', 'Drain Punch']),
-                        octillery)
+                        _team(octillery))
             with _Pinned():
                 _turn(g, 'Circle Throw', 'Rest', serve=_slot_1)
-            self.assertEqual(g.players[1].pivot == 1, forced_out, ability)
+            self.assertEqual(g.players[1].pivot != 0, forced_out, ability)
 
 
 if __name__ == '__main__':

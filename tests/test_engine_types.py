@@ -15,11 +15,13 @@ import io
 import unittest
 
 from data.pokedex import pokedex
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from ai.smart_ai.sim import NullLog
 from engine.mon import change_type
 from tests.battle_steps import round_of
-from tests.test_engine_mold_breaker import _battle, _block, _mon, _pivot, _team, _Pinned, quiet
+from tests.fixtures import _Pinned, _battle, _block, _mon, _pivot, _team, quiet
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 GENGAR = _mon('Gengar', 'Leftovers', 'Levitate', ['Trick-or-Treat', 'Splash', 'Tackle', 'Growl'])

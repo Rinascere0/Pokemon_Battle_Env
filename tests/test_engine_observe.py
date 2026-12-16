@@ -52,7 +52,7 @@ if ROOT not in sys.path:
 from engine import observe, queries                                           # noqa: E402
 from engine import mon                                                           # noqa: E402
 from tests.battle_steps import requests                                          # noqa: E402
-from tests.test_smart_ai import quiet                                         # noqa: E402
+from tests.fixtures import quiet                                              # noqa: E402
 import tests.test_engine_queries as query_tests                               # noqa: E402
 import tests.test_engine_turn as flow_tests                                   # noqa: E402
 
@@ -373,7 +373,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         flow = query_tests._arranged({'user': {'stages': {'atk': 2}}, 'foe': {'current_ability': 'Unaware'}})
         me, foe = flow.players[0].get_pivot(), flow.players[1].get_pivot()
         self.assertEqual(me.Atk, 2 * me.stats['atk'])
-        me.calc_stat(flow.env, foe, raw=True)                    # as main/utils.py calc_dmg does for the attacker
+        me.calc_stat(flow.env, foe, raw=True)                    # as engine/utils.py calc_dmg does for the attacker
         self.assertEqual(me.Atk, me.stats['atk'])                 # what the move left: without the boost ...
         seen = _seen(flow.game, 0)['my_team']['pkms'][0]
         self.assertEqual((seen['atk'], seen['stat_lv']['atk']), (2 * me.stats['atk'], 2))
@@ -466,7 +466,7 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
         weather turned since) and on the field (a move against an Unaware Pokemon leaves the attacker without its
         boosts)."""
         from ai.neural import BattleEnv, builtin_action, builtin_in_turn
-        from main.player import RandomPlayer
+        from ai.players import RandomPlayer
         random.seed(16)
         presets = (1, 2, 3, 5, 7, 11, 13, 17, 19, 20, 23, 31, 39, 49)
         stops, on_field, on_bench = 0, 0, 0
@@ -727,7 +727,7 @@ class TheObservationCannotTouchAnything(unittest.TestCase):
     def test_the_game_and_the_shell_of_a_copy_make_nothing_of_it(self):
         """``Game.get_state`` and ``_Shell.get_state`` ask ``project`` and do nothing else: neither names what is
         kept from a seat, which is written once, in ``engine/observe.py`` and ``engine/project.py``."""
-        game = open(os.path.join(ROOT, 'main/game.py'), encoding='utf-8').read()
+        game = open(os.path.join(ROOT, 'session/game.py'), encoding='utf-8').read()
         method = game[game.index('    def get_state(self, pid):\n'):]
         method = method[:method.index('\n\n', 1)].rstrip()
         self.assertTrue(method.endswith('        return project(self, pid)'), method)

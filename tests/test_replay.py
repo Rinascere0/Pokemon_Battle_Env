@@ -533,7 +533,7 @@ class TheOldReplayConverted(unittest.TestCase):
         (``main.web_server.views_of_replay``) -- is what the tree before the batch worked out of the old file, for
         all 165 snapshots: the view model, the prompts between two messages and the cues of each beat.  Compared as
         it goes on the wire, where a tuple in a view model and its list in the file are the same."""
-        from main import web_server
+        from app import web_server
         shown = json.loads(json.dumps(web_server.views_of_replay(self.new, False, True)))
         for key in ('views', 'cues'):          # apart from what the redesign of the window changed (_without_the_redesign)
             self.assertEqual([n for n, (a, b) in enumerate(zip(shown[key], self.oracle[key]))
@@ -746,7 +746,7 @@ class TheStatesOfBattles(unittest.TestCase):
             with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), \
                     contextlib.redirect_stderr(io.StringIO()):
                 played.append(game.run())
-        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2564))
+        self.assertEqual((played, differ, shown), (['ok'] * 12, [], 2084))
         self.assertEqual(met, {'key:str', 'value:int', 'value:str', 'value:dict', 'value:bool', 'value:list',
                                'value:NoneType', 'value:float'})
 
@@ -774,7 +774,7 @@ class NoTimer(object):
 
 
 class TheWindow(unittest.TestCase):
-    """The window of a replay on the desktop (``Client_UI``, ``main/client_ui.py``) opens the converted file and plays
+    """The window of a replay on the desktop (``Client_UI``, ``ui/battle_window.py``) opens the converted file and plays
     it from its first snapshot: what it shows after each of the 165 snapshots -- read off its controls as the fixtures
     of the presenter are read (``tools/ui_fixture.py``), the HP bars once they stopped, and the calls its HP bars got
     for that snapshot -- is what the tree before the batch was read to show of the old file (``window`` in
@@ -802,7 +802,7 @@ class TheWindow(unittest.TestCase):
                 os.environ[name] = value
 
     def test_the_window_shows_the_converted_replay_as_it_showed_the_old_file(self):
-        from main import client_ui
+        from ui import battle_window as client_ui
         _, snapshots = replay.read(NEW)
         was = _oracle()['window']
         readings = []

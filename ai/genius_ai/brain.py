@@ -23,8 +23,12 @@ the game.  ``GeniusAI()`` has the balanced one.
 import math
 import time
 
-from lib.const import ActionType
-from lib.functions import pkm_to_key
+
+from engine.ids import ActionType
+
+
+from data.keys import pkm_to_key
+
 from ai.genius_ai import belief as bl
 from ai.genius_ai import temperament as tm
 from ai.smart_ai import evaluate as ev
@@ -52,7 +56,7 @@ SWITCH_NOOP_PENALTY = 0.04   # a switch after which nothing changed (both sides 
 
 
 class GeniusAI(SmartAI):
-    """Brain of :class:`main.player.GeniusPlayer`.
+    """Brain of :class:`ai.players.GeniusPlayer`.
 
     ``style`` names a character of :mod:`ai.genius_ai.temperament` (``None``
     is the balanced one) and the keyword arguments replace single traits of it.

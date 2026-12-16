@@ -13,9 +13,11 @@ move data is shared because the engine treats it as read-only.
 """
 import threading
 
-from lib.const import ActionType
-from main.pokemon import Pokemon
-from main.utils import Utils
+
+from engine.ids import ActionType
+
+from engine.pokemon import Pokemon
+from engine.utils import Utils
 from engine.events import emit
 from engine.mon import cure_status, switch
 from engine.turn import REPLACE, TURN, TurnFlow
@@ -94,10 +96,10 @@ class FixedRandom:
         return self.roll
 
     def randint(self, a, b):
-        return a + int(self.roll * (b - a + 1))
+        return min(b, a + int(self.roll * (b - a + 1)))
 
     def choice(self, seq):
-        return seq[0]
+        return seq[min(len(seq) - 1, int(self.roll * len(seq)))]
 
     def choices(self, population, weights=None, cum_weights=None, k=1):
         return [population[-1]] * k
@@ -173,14 +175,14 @@ class SimPlayer:
             if pkm.alive:
                 cure_status(self.log, pkm, self.env, self.game.players)
 
-    def switch(self, env, pivot, foe=None, withdraw=False):
+    def switch(self, env, pivot, foe=None, withdraw=False, baton=False):
         if withdraw:
             emit(self.log, actor=self, event='withdraw', val=self.get_pivot().name)
         emit(self.log, actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe, boton=baton)
         else:
-            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe, boton=baton)
         self.pivot = pivot
 
 
@@ -325,6 +327,8 @@ def link_traps(players):
         for cp in pl.pkms:
             if cp.trap_move is not None:
                 cp.trap_user = foe_pivot
+            if cp.vstatus['attract']:
+                cp.attract_user = foe_pivot
 
 
 def clone_env(env, rng=None):

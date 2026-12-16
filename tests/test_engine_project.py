@@ -27,14 +27,17 @@ from engine import observe, project                                             
 from engine.events import EventMon, EventSeat, emit                                             # noqa: E402
 from engine.project import LEFT, SCREENS, STONE, TERRAINS, WEATHERS, Told                        # noqa: E402
 from engine.turn import TURN                                                                     # noqa: E402
-from lib.const import ActionType, logType, mega_stones, vstatus_turn                             # noqa: E402
-from main.env import Env                                                                         # noqa: E402
-import main.game as main_game                                                                    # noqa: E402
+
+from engine.ids import ActionType, logType, vstatus_turn
+from engine.rules.items import MEGA_STONES as mega_stones
+
+from engine.env import Env                                                                         # noqa: E402
+import session.game as main_game # noqa: E402
 from tests.test_engine_observe import _shape                                                     # noqa: E402
 import tests.test_engine_queries as query_tests                                                  # noqa: E402
 import tests.test_engine_report as report_tests                                                  # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
-from tests.test_smart_ai import quiet                                                            # noqa: E402
+from tests.fixtures import quiet                                                                 # noqa: E402
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 BITER = flow_tests._sheet('Magikarp', 'Leftovers', 'Swift Swim', ['Bite', 'Splash', 'Growl', 'Rest'])
@@ -201,11 +204,14 @@ class TheLedger(unittest.TestCase):
             self.assertEqual(items(((0, 0), event, (1, 2), 'Leftovers')), {}, event)
 
     def test_a_flinch_from_its_announcement_and_a_counted_status_from_its(self):
-        told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'magnetrise'), before=1)
+        told = _told((1, 'flinch'), (1, '++taunt'), (1, 'confusion'), (1, 'laserfocus'), before=1)
         self.assertEqual((told.flinched, told.counts), ({}, {}))     # the hit that wrote the flinch told nothing
-        told.note(_record((1, 0)), '+flinch', None, 0)
         told.note(_record((1, 0)), 'taunt', None, 0)
+        told.note(_record((1, 0)), '+flinch', None, 0)
         self.assertEqual((told.flinched, told.counts), ({(1, 0): 1}, {(1, 0, 'taunt'): 1}))
+        # Taunt landing AFTER the target already attempted its turn (+flinch/use) gets the 4-turn slower-Taunt duration
+        told.note(_record((1, 0)), 'taunt', None, 0)
+        self.assertEqual(told.counts[(1, 0, 'taunt')], 2)
         told.note(_record((1, 0)), '-vstatus', None, 'taunt')
         self.assertEqual(told.counts, {})
         told.note(_record((1, 0)), 'disable', None, 0)
@@ -271,8 +277,10 @@ class WhatTheLedgerReads(unittest.TestCase):
     """The tables the ledger and the projection count from are the engine's."""
 
     def test_the_names_the_engine_announces(self):
-        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')})
-        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail'})
+        self.assertEqual(WEATHERS, {move['weather'] for move in Moves.values() if move.get('weather')}
+                         | {'desolateland', 'primordialsea', 'deltastream'})
+        self.assertEqual(WEATHERS, {'RainDance', 'sunnyday', 'Sandstorm', 'hail',
+                                    'desolateland', 'primordialsea', 'deltastream'})
         self.assertEqual(TERRAINS, {move['terrain'] for move in Moves.values() if move.get('terrain')})
         self.assertEqual(TERRAINS, {'electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'})
         for side in Env().side_condition:
@@ -280,11 +288,12 @@ class WhatTheLedgerReads(unittest.TestCase):
         self.assertEqual(SCREENS, ('reflect', 'lightscreen', 'auroraveil'))
 
     def test_the_statuses_that_are_counted_and_how_long_they_last(self):
-        self.assertEqual(LEFT, {'taunt': 3, 'encore': 3, 'disable': 5, 'embargo': 5, 'healblock': 5})
+        self.assertEqual(LEFT, {'taunt': 3, 'encore': 3, 'disable': 5, 'embargo': 5, 'healblock': 5,
+                                'magnetrise': 5, 'telekinesis': 3, 'yawn': 2})
         for status in LEFT:
             self.assertIn(status, vstatus_turn)                # the engine counts it down every round ...
-        for status in ('magnetrise', 'telekinesis', 'laserfocus', 'bide', 'charge', 'yawn'):
-            self.assertNotIn(status, vstatus_turn)             # ... and never these, whatever their move says
+        for status in ('laserfocus', 'bide', 'charge'):
+            self.assertNotIn(status, LEFT)                     # ... short move-internal volatiles stay flags under MAPPING=1
         self.assertNotIn('confusion', LEFT)                    # drawn at random
 
     def test_a_mega_form_names_its_stone(self):
@@ -398,8 +407,8 @@ class WhatASeatIsTold(unittest.TestCase):
 
     @quiet
     def test_what_the_engine_keeps_after_the_announcement_is_over_is_not_told(self):
-        """A Pokemon that fainted keeps its Taunt in the engine and is not counted down; by the announcement it is
-        over three rounds after it was told, and that is what the seat is told."""
+        """A Pokemon that fainted now clears its volatile statuses immediately (pending issue 137 fixed in R3),
+        so both the engine truth and what the seat is told become 0 on faint."""
         crobat = flow_tests._sheet('Crobat', 'Leftovers', 'Inner Focus', ['Tackle', 'Taunt', 'Roost', 'Brave Bird'])
         flow = flow_tests._battle(crobat, FODDER).flow
         flow.env.rng = flow_tests.Steady()
@@ -408,9 +417,9 @@ class WhatASeatIsTold(unittest.TestCase):
         fallen = flow.players[1].pkms[0]
         self.assertFalse(fallen.alive)
         seen = lambda: project.project(flow.game, 0)['foe_team']['pkms'][0]['vstatus']['taunt']   # noqa: E731
-        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 1))      # two rounds since the Taunt was told
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (0, 0))
         flow_tests._reach(flow, plan, 'turn', 1)
-        self.assertEqual((fallen.vstatus['taunt'], seen()), (2, 0))      # the announcement leaves nothing
+        self.assertEqual((fallen.vstatus['taunt'], seen()), (0, 0))
 
     @quiet
     def test_the_weight_is_the_dex_s_unless_the_ability_was_announced(self):
@@ -614,20 +623,20 @@ class TheMarkIsTheAnnouncement(unittest.TestCase):
         return [(actor.player.pid, actor.pkm_id, event) for actor, event, target, val, type_ in _kept(flow.log)
                 if type_ == logType.ability]
 
-    def _hit(self, defender):
-        """A battle whose first round was the Tackle of a Magikarp on the Pokemon with the ability, waiting for
-        round 2."""
-        flow = flow_tests._battle(TACKLER, defender).flow
+    def _hit(self, defender, attacker=None, move='Tackle'):
+        """A battle whose first round was a hit on the Pokemon with the ability, waiting for round 2."""
+        flow = flow_tests._battle(attacker or TACKLER, defender).flow
         flow.env.rng = flow_tests.Steady()                # every move lands, nothing else follows
-        flow_tests._reach(flow, flow_tests.Plan({0: ['Tackle'], 1: ['Splash']}), TURN, 1)
+        flow_tests._reach(flow, flow_tests.Plan({0: [move], 1: ['Splash']}), TURN, 1)
         return flow
 
     @quiet
     def test_illusion_color_change_and_weak_armor_are_announced_of_their_own_pokemon(self):
-        for defender, ability in (('\n\n'.join([ZOROARK] + [KARP] * 5), 'Illusion'),
-                                  (flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT), 'Color Change'),
-                                  (flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT), 'Weak Armor')):
-            flow = self._hit(defender)
+        for defender, ability, attacker, move in (
+                ('\n\n'.join([ZOROARK] + [KARP] * 5), 'Illusion', TACKLER, 'Tackle'),
+                (flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT), 'Color Change', BITER, 'Bite'),
+                (flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT), 'Weak Armor', TACKLER, 'Tackle')):
+            flow = self._hit(defender, attacker, move)
             owner, attacker = flow.players[1].get_pivot(), flow.players[0].get_pivot()
             self.assertEqual([event for event in self._announced(flow) if event[2] == ability], [(1, 0, ability)], ability)
             self.assertEqual((owner.ability_revealed, attacker.ability_revealed), (True, False), ability)
@@ -722,8 +731,8 @@ class TheMarkIsTheAnnouncement(unittest.TestCase):
                                     (((BITER, flow_tests._sheet('Cofagrigus', 'Leftovers', 'Mummy', WAIT)),
                                       {0: ['Bite'], 1: ['Splash']}, ActionType.Common)),
                                     (((fodder, FODDER), {0: ['Skill Swap', 'Tackle'], 1: ['Splash']}, ActionType.Common)),
-                                    (((TACKLER, flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT)),
-                                      {0: ['Tackle'], 1: ['Splash']}, ActionType.Common)),
+                                    (((BITER, flow_tests._sheet('Kecleon', 'Leftovers', 'Color Change', WAIT)),
+                                      {0: ['Bite'], 1: ['Splash']}, ActionType.Common)),
                                     (((TACKLER, '\n\n'.join([ZOROARK] + [KARP] * 5)), {0: ['Tackle'], 1: ['Splash']},
                                       ActionType.Common)),
                                     (((TACKLER, flow_tests._sheet('Dwebble', 'Leftovers', 'Weak Armor', WAIT)),

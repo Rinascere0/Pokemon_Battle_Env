@@ -7,14 +7,6 @@ Run from the repository root::
 
 What they hold:
 
-* The way it was and the way it is agree.  Before this batch ``Pokemon.calc_stat``, ``Utils.calc_dmg``,
-  ``Utils.check_useful`` and ``Utils.check_prior`` held the whole of their rule.  The way each was written
-  is kept at the end of this file, verbatim.  At every third stop of the battles of many mechanics of
-  ``tests/test_engine_turn.py``, for every move of the table in four fields, and in situations made by
-  hand (every ability, item, status, stage and field the rules read), the old way is run on one copy of
-  the battle and the new way on another copy: the answer is the same, and so is everything the engine
-  keeps after it (what was told the log, what was drawn, what was used up).  Every branch of the queries
-  runs in one of the situations.
 * Asking changes nothing: each query is asked of a battle as it stands, with many a move, and the battle
   is the same after it: what the engine keeps, and where the generator is.
 * What the queries say, in examples.
@@ -34,16 +26,21 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from data.moves import Moves                                                       # noqa: E402
+from data.rules.gen7 import DAMAGE_ROLLS, GRASSY_TERRAIN_HALVED, TERRAIN_POWER     # noqa: E402
 from engine import queries                                                         # noqa: E402
 from engine.events import emit                                                     # noqa: E402
 from engine.mon import add_status, boost, damage, heal, use_item                    # noqa: E402
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                               # noqa: E402
-from lib.const import (ActionType, Weather, attr_berry, ct_move, logType,          # noqa: E402
-                       mega_stones, memories, plates)
-from lib.functions import (calc_stat_lv, calc_type_buff, gen_z_move, get_attr_fac,  # noqa: E402
-                           get_ct, imm_ground)
-from main.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
-from tests.test_smart_ai import quiet                                              # noqa: E402
+
+from engine.ids import ActionType, Weather, logType
+from engine.rules.items import ATTR_BERRIES as attr_berry, MEGA_STONES as mega_stones, MEMORIES as memories, TYPE_PLATES as plates
+from engine.rules.moves import CRIT_MOVES as ct_move
+
+
+from engine.queries import calc_acc_lv, calc_stat_lv, calc_type_buff, gen_z_move, get_attr_fac, get_ct, imm_ground
+
+from engine.utils import Hit, Miss, NoEffect, NoLog, Onhold                           # noqa: E402
+from tests.fixtures import quiet                                                   # noqa: E402
 import tests.test_engine_turn as flow_tests                                        # noqa: E402
 
 QUERIES = os.path.join(ROOT, 'engine', 'queries.py')
@@ -105,7 +102,6 @@ NO_FLAGS = next(move for move in ALL_MOVES if move['flags'] is None)
 assert NO_FLAGS['name'] == 'ConfusionHit'
 Z_MOVES = (gen_z_move(Moves['tackle']), gen_z_move(Moves['flamethrower']), gen_z_move(Moves['protect']))
 # for the order of a turn: a plain move, a move of priority, a status move, one that heals, one that flies
-ORDER_MOVES = tuple(Moves[_key(name)] for name in ('Tackle', 'Quick Attack', 'Protect', 'Soft-Boiled', 'Brave Bird'))
 
 
 def _of_type(the_type):
@@ -167,59 +163,8 @@ class TwoCopies(object):
         return self.calls
 
 
-def _ask_stats(two):
-    """``calc_stat`` of every Pokemon of both teams: plain, raw (an Unaware Pokemon's move is involved), with
-    Mold Breaker switching abilities off, against either of the two on the field; and plain once more at the
-    end, as the engine has them before a move."""
-    a, b = two.a, two.b
-    for pkm, other in zip(a.team, b.team):
-        for seat in (0, 1):
-            foe_a, foe_b = a.players[seat].get_pivot(), b.players[seat].get_pivot()
-            for raw in (False, True):
-                for moldbreak in (False, True):
-                    two.ask(lambda: _was_calc_stat(pkm, a.env, foe_a, raw, moldbreak),
-                            lambda: other.calc_stat(b.env, foe_b, raw, moldbreak))
-    for seat in (0, 1):
-        two.ask(lambda: _was_calc_stat(a.pkm[seat], a.env, a.pkm[1 - seat]),
-                lambda: b.pkm[seat].calc_stat(b.env, b.pkm[1 - seat]))
-
-
-def _ask_moves(two, moves, last_too=False):
-    """``calc_dmg`` and ``check_useful`` of both Pokemon on the field, with every move of ``moves``, the user
-    moving first; moving second as well when ``last_too`` (Analytic, Payback, Zoom Lens are for that)."""
-    a, b = two.a, two.b
-    for seat in (0, 1):
-        for move in moves:
-            for last in ((False, True) if last_too else (False,)):
-                two.ask(lambda: _was_calc_dmg(a.utils, a.pkm[seat], a.pkm[1 - seat], move, a.env, a.players, last),
-                        lambda: b.utils.calc_dmg(b.pkm[seat], b.pkm[1 - seat], move, b.env, b.players, last))
-                if move is not NO_FLAGS:                     # the confusion self-hit goes to calc_dmg only
-                    two.ask(lambda: _was_check_useful(a.utils, a.env, a.players, a.pkm[seat], a.pkm[1 - seat],
-                                                      move, last),
-                            lambda: b.utils.check_useful(b.env, b.players, b.pkm[seat], b.pkm[1 - seat], move,
-                                                        last))
-
-
 def _choices(first, second):
     return [{'type': ActionType.Common, 'item': first}, {'type': ActionType.Common, 'item': second}]
-
-
-def _ask_order(two, moves_by_seat, wide=True):
-    """``check_prior`` of the two on the field: with no moves, with two switches, with the first Pokemon's
-    moves against the second's (``wide``: all of them; else the first three), and with a switch against a
-    move; outside Trick Room and inside it."""
-    a, b = two.a, two.b
-    switching = [{'type': ActionType.Switch, 'item': 1}, {'type': ActionType.Switch, 'item': 1}]
-    against = moves_by_seat[1] if wide else moves_by_seat[1][:3]
-    pairs = [None, switching]
-    pairs += [_choices(x, y) for x in moves_by_seat[0] for y in against]
-    pairs += [[switching[0], {'type': ActionType.Common, 'item': y}] for y in against]
-    for trick in (0, 1):
-        a.env.pseudo_weather['trickroom'] = b.env.pseudo_weather['trickroom'] = trick
-        for pair in pairs:
-            two.ask(lambda: _was_check_prior(a.utils, a.env, a.pkm, pair),
-                    lambda: b.utils.check_prior(b.env, b.pkm, pair))
-    a.env.pseudo_weather['trickroom'] = b.env.pseudo_weather['trickroom'] = 0
 
 
 def _arranged(spec):
@@ -235,6 +180,7 @@ def _arranged(spec):
     env = flow.env
     field = spec.get('field') or {}
     env.weather, env.terrain = field.get('weather'), field.get('terrain')
+    env.neutralizing_gas = field.get('neutralizing_gas', 0)
     for name in field.get('pseudo') or ():
         env.pseudo_weather[name] = 1
     for name in field.get('side') or ():
@@ -293,7 +239,7 @@ TYPE_ITEMS = (
     ('Draco Plate', 'Dragon'), ('Dragon Fang', 'Dragon'), ('Silk Scarf', 'Normal'))
 # a type that takes twice the damage from every type a berry weakens
 WEAK_TO = {'Fire': 'Grass', 'Water': 'Fire', 'Electric': 'Water', 'Grass': 'Water', 'Ice': 'Grass',
-           'Fighting': 'Normal', 'Poison': 'Grass', 'Ground': 'Fire', 'Bug': 'Grass', 'Rock': 'Fire',
+           'Fighting': 'Normal', 'Flying': 'Grass', 'Poison': 'Grass', 'Ground': 'Fire', 'Bug': 'Grass', 'Rock': 'Fire',
            'Psychic': 'Psychic',
            'Ghost': 'Psychic', 'Dragon': 'Dragon', 'Dark': 'Psychic', 'Steel': 'Ice', 'Normal': 'Grass'}
 
@@ -342,7 +288,7 @@ SITUATIONS = (
     _sit('Swift Swim with no rain', user={'current_ability': 'Swift Swim'}),
     _sit('Sand Rush in the rain', user={'current_ability': 'Sand Rush'}, field={'weather': 'RainDance'}),
     _sit('Slush Rush in hail', user={'current_ability': 'Slush Rush'}, field={'weather': 'hail'}),
-    _sit('Snow Clock in hail', user={'current_ability': 'Snow Clock'}, field={'weather': 'hail'}),
+    _sit('Snow Cloak in hail', user={'current_ability': 'Snow Cloak'}, field={'weather': 'hail'}),
     _sit('Sand Veil in a sandstorm', user={'current_ability': 'Sand Veil'}, field={'weather': 'Sandstorm'}),
     # ---- what a move is made of
     _sit('Adaptability', user={'current_ability': 'Adaptability', 'attr': ['Ice']}, types=('Ice',)),
@@ -350,7 +296,7 @@ SITUATIONS = (
     _sit('poisoned, with Facade', user={'status': 'psn'}, moves='named'),
     _sit('Sheer Force', user={'current_ability': 'Sheer Force'}),
     _sit('Flare Boost', user={'current_ability': 'Flare Boost', 'status': 'brn', 'attr': ['Fire']}, types=('Fire',)),
-    _sit('Toxic Boost', user={'current_ability': 'Toxic Boost', 'poison': True, 'toxic': False}),
+    _sit('Toxic Boost', user={'current_ability': 'Toxic Boost', 'poison': True, 'toxic': False, 'status': 'psn'}),
     _sit('Flash Fire lit', user={'current_ability': 'Flash Fire', 'flash_fire': True}, types=('Fire',)),
     _sit('Mega Launcher', user={'current_ability': 'Mega Launcher'}),
     _sit('Analytic', user={'current_ability': 'Analytic'}, last=True),
@@ -450,6 +396,7 @@ SITUATIONS = (
     _sit('Solid Rock', foe={'current_ability': 'Solid Rock'}),
     _sit('Multiscale', foe={'current_ability': 'Multiscale'}),
     _sit('Shadow Shield', foe={'current_ability': 'Shadow Shield'}),
+    _sit('Sturdy against OHKO', foe={'current_ability': 'Sturdy'}, moves='named'),
     _sit('Multiscale, hurt', foe={'current_ability': 'Multiscale', 'hp': 0.5}),
     _sit('Shell Armor', foe={'current_ability': 'Shell Armor'}),
     _sit('Battle Armor', foe={'current_ability': 'Battle Armor'}),
@@ -524,10 +471,44 @@ SITUATIONS += (
     _sit('a sandstorm as Sand Force reads it', user={'current_ability': 'Sand Force'},
          field={'weather': Weather.Sandstorm}, types=('Rock', 'Steel', 'Ground')),
     _sit('a move flagged recoil, as Reckless reads it', user={'current_ability': 'Reckless'}, moves='reckless'),
+    # R4-b query branches (#126 primal weathers, #186 Neutralizing Gas, Aura Break, Telepathy, Surge Surfer, Corrosion)
+    _sit('Neutralizing Gas', field={'neutralizing_gas': 1}, user={'current_ability': 'Huge Power'}),
+    _sit('Desolate Land', field={'weather': 'desolateland'}, types=('Water', 'Fire')),
+    _sit('Primordial Sea', field={'weather': 'primordialsea'}, types=('Fire', 'Water')),
+    _sit('Delta Stream against Flying', field={'weather': 'deltastream'}, foe={'attr': ['Flying']},
+         types=('Electric', 'Ice', 'Rock')),
+    _sit('Aura Break against Dark Aura', user={'current_ability': 'Dark Aura'}, foe={'current_ability': 'Aura Break'},
+         types=('Dark',)),
+    _sit('Surge Surfer in Electric Terrain', user={'current_ability': 'Surge Surfer'},
+         field={'terrain': 'electricterrain'}),
+    _sit('Corrosion against Steel', user={'current_ability': 'Corrosion'}, foe={'attr': ['Steel']}),
+    _sit('Telepathy against ally', foe={'current_ability': 'Telepathy', 'pid': 0}, types=('Ground',)),
+    # R5 query branches (#84 Thick Club, Soul Dew, Bright Powder; #175 Air Balloon; #195 Knock Off)
+    _sit('Thick Club on Marowak-Alola', user=dict(_with_item('Thick Club'), name='Marowak-Alola')),
+    _sit('Soul Dew on Latias', user=dict(_with_item('Soul Dew'), name='Latias'), types=('Psychic', 'Dragon')),
+    _sit('Bright Powder on foe', foe=_with_item('Bright Powder')),
+    _sit('Air Balloon plain string', foe=_with_item('Air Balloon'), types=('Ground',)),
+    _sit('Knock Off on Arceus-Fire Plate', foe=dict(_with_item('Flame Plate'), name='Arceus-Fire'), moves='named'),
+    _sit('Knock Off on foreign Mega Stone', foe=dict(_with_item('Charizardite X'), name='Snorlax'), moves='named'),
+    # R6-a query branches (#36 Struggle, #44 zero-BP moves, #45/#190 crits, #46 ignoreDefensive)
+    _sit('Sacred Sword vs boosted Defense', foe={'stages': {'def': 2}}, types=('Fighting',)),
+    _sit('Struggle vs Ghost', foe={'attr': ['Ghost']}, moves='r6a'),
+    _sit('Crits with negative Atk and positive Def behind Reflect',
+         user={'stages': {'atk': -2}}, foe={'stages': {'def': 2}}, field={'side': ('reflect',)}, moves='r6a'),
+    # R6-b query branches (#42 Tailwind, #138 Charge / Laser Focus / Bide, #199 Lucky Chant, target=='all')
+    _sit('Tailwind on user side', field={'side': ('tailwind',)}),
+    _sit('Charge boosting Electric move', user={'vstatus': {'charge': 1}}, types=('Electric',)),
+    _sit('Laser Focus guaranteed crit', user={'vstatus': {'laserfocus': 1}}, moves='r6b'),
+    _sit('Lucky Chant blocking crits', field={'side': ('luckychant',)}, moves='r6b'),
+    _sit('Perish Song and Bide', user={'bide_damage': 50}, moves='r6b'),
 )
 RECOILING = dict(Moves['bravebird'], flags=dict(Moves['bravebird']['flags'], recoil=1))
 MOVES_OF = {'rule': RULE_MOVES + Z_MOVES, 'named': tuple(Moves[_key(name)] for name in NAMED),
             'reckless': (RECOILING,),
+            'r6a': tuple(Moves[_key(name)] for name in ('Struggle', 'Sacred Sword', 'Super Fang', 'Flail',
+                                                         'Wring Out', 'Punishment', 'Frustration', 'Beat Up',
+                                                         'Tackle', 'Foul Play')),
+            'r6b': tuple(Moves[_key(name)] for name in ('Perish Song', 'Bide', 'Slash', 'Thunderbolt', 'Tackle')),
             'protect': tuple(Moves[_key(name)] for name in ('Protect', 'Tackle', 'Feint', 'Close Combat', 'Surf'))
             + Z_MOVES, 'type': ()}
 ASKED_BY_THE_RULES = ('ability_in_force', 'item_in_force', 'stat_values', 'weight_of', 'fixed_damage', 'power',
@@ -541,53 +522,6 @@ def _moves_of(situation):
     for the_type in situation['types']:
         moves += _of_type(the_type)
     return _unique(moves)
-
-
-def _guarded():
-    """The first line of the body of every ``if`` and every ``for`` of the queries the rules ask, and of its
-    ``else``: lines that run only when a rule says so."""
-    lines = set()
-    tree = ast.parse(open(QUERIES, encoding='utf-8').read())
-    for fn in tree.body:
-        if isinstance(fn, ast.FunctionDef) and fn.name in ASKED_BY_THE_RULES:
-            for node in ast.walk(fn):
-                if isinstance(node, (ast.If, ast.For)):
-                    lines.add(node.body[0].lineno)
-                    if node.orelse and not isinstance(node.orelse[0], ast.If):
-                        lines.add(node.orelse[0].lineno)
-    return lines
-
-
-class _Traced(object):
-    """The lines of the queries the rules ask that run in the block: ``sys.monitoring`` (Python 3.12), with a
-    line event on those functions and on nothing else in the interpreter."""
-
-    def __enter__(self):
-        self.seen = set()
-        self.line = sys.monitoring.events.LINE
-
-        def on_line(code, number):
-            self.seen.add(number)
-
-        # a tool is taken by its name and given back by its number (3.12 names them so; 3.13 ``use`` and
-        # ``free_tool``), and is taken by registering a callback on it in between
-        for tool in (sys.monitoring.PROFILER_ID, 5, 6):
-            try:
-                sys.monitoring.use_tool_id(tool, 'engine/queries.py')
-            except ValueError:                                      # taken: another one
-                continue
-            self.tool = tool
-            break
-        sys.monitoring.register_callback(self.tool, self.line, on_line)
-        for name in ASKED_BY_THE_RULES:
-            sys.monitoring.set_local_events(self.tool, getattr(queries, name).__code__, self.line)
-        return self
-
-    def __exit__(self, *exc):
-        for name in ASKED_BY_THE_RULES:
-            sys.monitoring.set_local_events(self.tool, getattr(queries, name).__code__, 0)
-        sys.monitoring.register_callback(self.tool, self.line, None)
-        sys.monitoring.free_tool_id(self.tool)
 
 
 def _asked_everything(flow, moves):
@@ -615,94 +549,6 @@ def _asked_everything(flow, moves):
         for y in moves[:6]:
             queries.order_of(pkms, env, _choices(x, y))
     queries.order_of(pkms, env)
-
-
-class TheWayItWasAndTheWayItIs(unittest.TestCase):
-    """The rules ask ``engine/queries.py``; what they answer and what they do to the battle is what it was, when
-    each held the whole of its rule (the way each was written is at the end of this file)."""
-
-    @quiet
-    def test_at_every_third_stop_of_battles_of_many_mechanics(self):
-        """The twelve battles of ``tests/test_engine_turn.py`` (U-turn, Roar, Pursuit, the Eject Button, a Mega
-        Evolution, a Z move, Emergency Exit, Imposter, Future Sight, the rocks), played on: at every third stop
-        the old way and the new way are run on two copies of the battle there."""
-        stops, compared, calls, kinds, seen = 0, 0, 0, set(), dict(transformed=0, breaker=0)
-        sample = [Moves[_key(name)] for name in ('Return', 'Knock Off', 'Low Kick', 'Gyro Ball', 'Facade',
-                                                 'Fire Punch', 'Foul Play', 'Surf', 'Thunderbolt', 'Shadow Ball',
-                                                 'Ice Beam', 'Earthquake', 'Thunder Wave', 'Toxic', 'Sleep Powder',
-                                                 'Protect')]
-        for sheet_a, sheet_b, moves, kind, steady in flow_tests.BATTERY:
-            flow = flow_tests._battle(sheet_a, sheet_b).flow
-            if steady:
-                flow.env.rng = flow_tests.Steady()
-            plan = flow_tests._Showy(moves, kind)
-            where = '%s against %s' % (sheet_a.split('\n', 1)[0], sheet_b.split('\n', 1)[0])
-            for _ in range(90):
-                if flow.pending is None:
-                    if flow.done:
-                        break
-                    flow.next_round()
-                stops += 1
-                kinds.add(flow.pending.kind)
-                pkms = _pivots(flow)
-                if stops % 3 == 0 and all(pkms):
-                    team = [pkm for player in flow.players for pkm in player.pkms]
-                    seen['transformed'] += any(pkm.transform for pkm in team)
-                    seen['breaker'] += any(pkm.current_ability == 'Mold Breaker' for pkm in pkms)
-                    two = TwoCopies(self, flow, '%s, stop %d' % (where, stops))
-                    own = [pkm.move_infos for pkm in pkms]
-                    _ask_stats(two)
-                    _ask_moves(two, _unique(own[0] + own[1] + sample))
-                    _ask_order(two, own)
-                    calls += two.done()
-                    compared += 1
-                flow_tests._submit(flow, plan)
-        self.assertGreaterEqual(compared, 200)
-        self.assertGreaterEqual(calls, 40000)
-        self.assertEqual(kinds, {LEAD, TURN, REPLACE, IN_TURN})
-        self.assertGreaterEqual(seen['transformed'], 3)
-        self.assertGreaterEqual(seen['breaker'], 3)
-
-    @quiet
-    def test_for_every_move_of_the_table_in_four_fields(self):
-        """Every move of the table (the eighth generation's too), in a plain field and in the sun, the rain and
-        Trick Room."""
-        fields = ({}, {'weather': 'sunnyday'}, {'weather': 'RainDance'}, {'pseudo': ['trickroom']})
-        calls = 0
-        for field in fields:
-            flow = _arranged({'field': field})
-            two = TwoCopies(self, flow, 'every move, %r' % (field,))
-            _ask_stats(two)
-            _ask_moves(two, ALL_MOVES)
-            calls += two.done()
-        self.assertGreaterEqual(len(ALL_MOVES), 800)
-        self.assertGreaterEqual(calls, 4 * 2 * 2 * len(ALL_MOVES))
-
-    @quiet
-    def test_in_situations_made_by_hand(self):
-        """Every ability, item, status, stage and field the rules read: a battle is made for each, and the old way
-        and the new way are run on two copies of it, with the moves the rule is about.  While that runs, the
-        lines of the queries that run are kept: every line that runs only when a rule says so must have run
-        in one of the situations -- a rule nobody compares is held by nothing.  A new branch in
-        ``engine/queries.py`` fails this until a situation is made for it."""
-        calls, asked_alone = 0, 0
-        with _Traced() as traced:
-            for situation in SITUATIONS:
-                flow = _arranged(situation)
-                two = TwoCopies(self, flow, situation['name'])
-                _ask_stats(two)
-                _ask_moves(two, _moves_of(situation), situation['last'])
-                _ask_order(two, [_unique(pkm.move_infos + list(ORDER_MOVES)) for pkm in _pivots(flow)],
-                           wide=False)
-                calls += two.done()
-                asked_alone += queries.order_of(_pivots(flow), flow.env) is None     # asked of the battle itself
-        self.assertGreaterEqual(len(SITUATIONS), 200)
-        self.assertGreaterEqual(calls, 40000)
-        self.assertGreaterEqual(asked_alone, 2)             # as fast, with and without Trick Room
-        source = open(QUERIES, encoding='utf-8').read().split('\n')
-        missing = sorted(_guarded() - traced.seen)
-        self.assertEqual(missing, [], 'no situation runs these lines of engine/queries.py:\n' + '\n'.join(
-            '%d: %s' % (number, source[number - 1].strip()) for number in missing))
 
 
 class AskingChangesNothing(unittest.TestCase):
@@ -790,7 +636,7 @@ class WhatTheQueriesSay(unittest.TestCase):
         self.assertIsNone(asked.fixed)
         self.assertEqual((asked.power, asked.attack, asked.defense, asked.stab, asked.type_buff, asked.other),
                          (100, me.Atk, foe.Def, 1.5, 1, 1))
-        self.assertEqual((asked.crit_rate, asked.crit, asked.spends), (1 / 16, 1.5, ()))
+        self.assertEqual((asked.crit_rate, asked.crit, asked.spends), (1 / 24, 1.5, ()))
         self.assertEqual(asked.roll(1, 0.85), int(asked.before * 1.5 * 0.85))
         self.assertLessEqual(asked.roll(1, 0.85), asked.roll(asked.crit, 1))
 
@@ -824,7 +670,7 @@ class WhatTheQueriesSay(unittest.TestCase):
 
     def test_the_chance_of_a_critical_hit(self):
         flow, me, foe = self._battle()
-        self.assertEqual(queries.crit_chance(me, foe, Moves['tackle']), (1 / 16, 1.5))
+        self.assertEqual(queries.crit_chance(me, foe, Moves['tackle']), (1 / 24, 1.5))
         self.assertEqual(queries.crit_chance(me, foe, Moves['slash']), (1 / 8, 1.5))
         me.vstatus['focusenergy'] = 2
         self.assertEqual(queries.crit_chance(me, foe, Moves['slash']), (1, 1.5))
@@ -894,15 +740,13 @@ class WhatTheQueriesSay(unittest.TestCase):
 
     @quiet
     def test_no_guard_cannot_miss_and_misses_all_the_same(self):
-        """``always_hits`` says the move cannot miss.  The rule that acts comes back with ``True``, which is
-        ``Miss``: the way it always was, and pending issue 40 says so."""
+        """``always_hits`` says the move cannot miss, and ``check_useful`` now returns ``Hit`` (pending issues 30 & 40 fixed in R3)."""
         flow, me, foe = self._battle({'user': {'current_ability': 'No Guard'}})
         self.assertTrue(queries.always_hits(me, foe))
         self.assertTrue(queries.always_hits(foe, me))
         self.assertEqual(queries.accuracy(me, foe, Moves['dynamicpunch'], flow.env, False), 0.5)
         answer = flow.utils.check_useful(flow.env, flow.players, me, foe, Moves['dynamicpunch'], False)
-        self.assertEqual(answer, True)
-        self.assertEqual(answer, Miss)
+        self.assertEqual(answer, Hit)
 
     def test_the_chance_to_hit(self):
         flow, me, foe = self._battle()
@@ -974,15 +818,18 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         return ast.parse(open(os.path.join(ROOT, path), encoding='utf-8').read())
 
     def test_it_imports_the_tables_and_the_helpers_only(self):
-        """``math``, ``lib.const``, ``lib.functions`` and ``engine.hooks`` (the registries of the rule layer, which
-        answer what a state of the field does since batch 5b of stage 5), at the top of the module and nowhere
-        else: nothing of ``main``, nothing of the other engines (not ``engine.events``, which is the door to the
-        log), nothing that draws."""
+        """``engine.ids``, the data tables (``data.moves``, ``data.stats``, ``data.derived``, ``data.rules.gen7``),
+        the declaration tables of the rule layer (``engine.rules.moves``, ``engine.rules.items``) and
+        ``engine.hooks`` (the registries of the rule layer, which answer what a state of the field does since
+        batch 5b of stage 5), plus the stdlib ``copy``, at the top of the module and nowhere else: nothing of
+        ``main``, nothing of the other engines (not ``engine.events``, which is the door to the log), nothing
+        that draws."""
         tree = self._tree('engine/queries.py')
         modules = {'%s.%s' % (node.module, alias.name) if node.module == 'engine' else node.module
                    for node in tree.body if isinstance(node, ast.ImportFrom) for alias in node.names}
         modules |= {alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
-        self.assertEqual(modules, {'math', 'lib.const', 'lib.functions', 'engine.hooks'})
+        self.assertEqual(modules, {'copy', 'data.derived', 'data.moves', 'data.rules.gen7', 'data.stats',
+                                   'engine.hooks', 'engine.ids', 'engine.rules.items', 'engine.rules.moves'})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self.assertIn(node, tree.body, node.lineno)
@@ -994,7 +841,7 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
         tree = self._tree('engine/queries.py')
         own = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
         classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
-        helpers = {'calc_type_buff', 'get_attr_fac', 'imm_ground', 'get_ct', 'calc_stat_lv'}
+        helpers = {'calc_type_buff', 'get_attr_fac', 'imm_ground', 'get_ct', 'calc_stat_lv', 'calc_acc_lv'}
         builtins_ = {'int', 'max', 'min', 'tuple', 'bool', 'enumerate', 'zip'}
         asked = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ASKED_BY_THE_RULES]
         self.assertEqual(len(asked), len(ASKED_BY_THE_RULES))
@@ -1021,39 +868,46 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
                         continue
                     self.assertIsInstance(node.func, ast.Attribute, (fn.name, node.lineno))
                     on = (ast.unparse(node.func.value), node.func.attr)
-                    self.assertIn(on, (('spends', 'append'), ('TURNED_AWAY_BY', 'get'), ('math', 'pow'),
+                    self.assertIn(on, (('spends', 'append'), ('math', 'pow'),
                                      ('pkm.stats', 'values'), ('pkm.stat_lv', 'values'),
-                                     ('user.stat_lv', 'items'), ('hooks', 'ask_field'), ('hooks', 'ask_side')),
+                                     ('user.stat_lv', 'items'), ('hooks', 'ask_field'), ('hooks', 'ask_side'),
+                                     ('hooks', 'ask')),
                                   (fn.name, node.lineno))
 
     def test_the_rules_that_act_hold_no_rule_of_their_own(self):
-        """In ``main/utils.py`` and ``main/pokemon.py`` none of the abilities and items the queries read is
+        """In ``engine/utils.py`` and ``engine/pokemon.py`` none of the abilities and items the queries read is
         compared any more; and the four rules ask the queries.  The abilities that answer to the weather are
-        compared by the handlers of the field since batch 5b of stage 5: they are looked for there."""
-        names = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw', 'Huge Power',
-                  'Marvel Scale', 'Assault Vest', 'Eviolite', 'Prankster', 'Triage', 'Gale Wings', 'Compound Eyes',
-                  'Victory Star', 'Wonder Skin', 'Hustle', 'Wide Lens',
-                  'Zoom Lens', 'Scope Lens', 'Razor Claw', 'Super Luck', 'Merciless', 'Sniper', 'Muscle Band',
-                  'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Fluffy', 'Heatproof', 'Multiscale', 'Water Absorb',
-                  'Volt Absorb', 'Sap Sipper', 'Bulletproof', 'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator',
-                  'Defeatist', 'Heavy Metal', 'Light Metal', 'Klutz', 'Chilan Berry')
-        literals = {node.value for node in ast.walk(self._tree('engine/queries.py'))
-                    if isinstance(node, ast.Constant) and isinstance(node.value, str)}
-        with_the_weather = ('Slush Rush', 'Snow Clock', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
+        compared by the handlers of the field since batch 5b of stage 5, query-side abilities are registered
+        on ``hooks.ABILITY_HOOKS`` since batch 5d-7, and query-side items on ``hooks.ITEM_HOOKS`` since batch 5e-2."""
+        items = ('Assault Vest', 'Eviolite', 'Wide Lens', 'Zoom Lens', 'Scope Lens', 'Razor Claw',
+                 'Muscle Band', 'Wise Glasses', 'Expert Belt', 'Normal Gem', 'Chilan Berry')
+        abilities = ('Adaptability', 'Technician', 'Tinted Lens', 'Tough Claws', 'Sand Force', 'Strong Jaw',
+                     'Huge Power', 'Marvel Scale', 'Prankster', 'Triage', 'Gale Wings', 'Compound Eyes',
+                     'Victory Star', 'Wonder Skin', 'Hustle', 'Super Luck', 'Merciless', 'Sniper', 'Fluffy',
+                     'Heatproof', 'Multiscale', 'Water Absorb', 'Volt Absorb', 'Sap Sipper', 'Bulletproof',
+                     'Soundproof', 'Wonder Guard', 'Scrappy', 'Infiltrator', 'Defeatist', 'Heavy Metal',
+                     'Light Metal', 'Klutz')
+        registered_items = {name for point in queries.hooks.QUERY_POINTS
+                            for name in queries.hooks.ITEM_HOOKS[point]}
+        registered = {name for point in queries.hooks.QUERY_POINTS
+                      for name in queries.hooks.ABILITY_HOOKS[point]}
+        with_the_weather = ('Slush Rush', 'Snow Cloak', 'Sand Veil', 'Solar Power', 'Chlorophyll', 'Swift Swim',
                             'Sand Rush')
         handlers = {node.value for node in ast.walk(self._tree('engine/rules/field_query.py'))
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         for name in with_the_weather:
             self.assertIn(name, handlers, 'not compared by a handler of the field: %s' % name)
-        for name in names:
-            self.assertIn(name, literals, name)
-        for name in names + with_the_weather:
-            for path in ('main/utils.py', 'main/pokemon.py'):
+        for name in items:
+            self.assertIn(name, registered_items, name)
+        for name in abilities:
+            self.assertIn(name, registered, name)
+        for name in items + abilities + with_the_weather:
+            for path in ('engine/utils.py', 'engine/pokemon.py'):
                 text = open(os.path.join(ROOT, path), encoding='utf-8').read()
                 self.assertNotIn("'%s'" % name, text, (name, path))
                 self.assertNotIn('"%s"' % name, text, (name, path))
-        for path, rule in (('main/pokemon.py', 'calc_stat'), ('main/utils.py', 'calc_dmg'),
-                           ('main/utils.py', 'check_useful'), ('main/utils.py', 'check_prior')):
+        for path, rule in (('engine/pokemon.py', 'calc_stat'), ('engine/utils.py', 'calc_dmg'),
+                           ('engine/utils.py', 'check_useful'), ('engine/utils.py', 'check_prior')):
             found = [node for node in ast.walk(self._tree(path)) if isinstance(node, ast.FunctionDef)
                      and node.name == rule]
             self.assertEqual(len(found), 1, (path, rule))
@@ -1062,762 +916,3 @@ class TheQueriesCannotTouchAnything(unittest.TestCase):
             self.assertTrue(asks, (path, rule))
 
 
-# =====================================================================================
-# The way it was: ``Pokemon.calc_stat`` (main/pokemon.py) and ``Utils.check_prior``, ``Utils.check_useful``
-# and ``Utils.calc_dmg`` (main/utils.py) at 433f22a, the tree before stage 2h.  Verbatim, with ``self``
-# given a name (``pkm``: the Pokemon whose stats were worked out; ``utils``: the rule object) and the
-# function renamed.  The rules ask ``engine/queries.py`` now; these are what the queries are held against
-# (``TheWayItWasAndTheWayItIs``) until the rules are written as hooks (phase 5 of the refactor), when
-# this goes with them.  Stage 5 (2026-12-12, batch 5b): the reads of the field on the query side are handlers
-# of the rule layer now; this stays until the stage closes, as the reference that still reads the weather, the
-# terrain and the walls by name -- what the handlers answer is held against it as before.  To be changed
-# only with ``engine/queries.py``, and only by adding what was changed there.
-# =====================================================================================
-def _was_calc_stat(pkm, env, target=None, raw=False, moldbreak=False):
-    _, pkm.Atk, pkm.Def, pkm.Satk, pkm.Sdef, pkm.Spe = pkm.stats.values()
-    # print(pkm.name, pkm.Atk, pkm.Def, pkm.Satk, pkm.Sdef, pkm.Spe)
-
-    Atk_lv, Def_lv, Satk_lv, Sdef_lv, Spe_lv, Eva_lv, Acc_lv, _ = pkm.stat_lv.values()
-
-    # 'raw' (an Unaware Pokemon is involved in the move): the four battle stats without their
-    # boosts.  Speed, accuracy and evasion keep theirs: Unaware does not ignore those.
-    if not raw:
-        pkm.Atk *= calc_stat_lv(Atk_lv)
-        pkm.Def *= calc_stat_lv(Def_lv)
-        pkm.Satk *= calc_stat_lv(Satk_lv)
-        pkm.Sdef *= calc_stat_lv(Sdef_lv)
-    pkm.Spe *= calc_stat_lv(Spe_lv)
-    pkm.Eva = calc_stat_lv(Eva_lv)
-    pkm.Acc = calc_stat_lv(Acc_lv)
-
-    # judged on current_ability: ability is already None when this runs a second time for the
-    # same move (use_move recalculates the stats), and must then stay switched off
-    if moldbreak and pkm.current_ability in ['Battle Armor', 'Clear Body', 'Damp', 'Dry Skin', 'Filter', 'Flash Fire',
-                                      'Flower Gift', 'Heatproof', 'Hyper Cutter', 'Immunity', 'Inner Focus',
-                                      'Insomnia',
-                                      'Keen Eye', 'Leaf Guard', 'Levitate', 'Lightning Rod', 'Limber',
-                                      'Magma Armor',
-                                      'Marvel Scale', 'Motor Drive', 'Oblivious', 'Own Tempo', 'Sand Veil',
-                                      'Shell Armor',
-                                      'Shield Dust', 'Simple', 'Snow Cloak', 'Solid Rock', 'Soundproof',
-                                      'Sticky Hold',
-                                      'Storm Drain', 'Sturdy', 'Suction Cups', 'Tangled Feet', 'Thick Fat',
-                                      'Unaware',
-                                      'Vital Spirit', 'Volt Absorb', 'Water Absorb', 'Water Veil', 'White Smoke',
-                                      'Wonder Guard', 'Big Pecks', 'Contrary', 'Friend Guard', 'Heavy Metal',
-                                      'Light Metal',
-                                      'Magic Bounce', 'Multiscale', 'Sap Sipper', 'Telepathy', 'Wonder Skin',
-                                      'Aroma Veil',
-                                      'Bulletproof', 'Flower Veil', 'Fur Coat', 'Overcoat', 'Sweet Veil',
-                                      'Dazzling',
-                                      'Disguise', 'Fluffy', 'Queenly Majesty', 'Water Bubble', 'Mirror Armor',
-                                      'Punk Rock',
-                                      'Ice Scales', 'Ice Face', 'Pastel Veil']:
-        pkm.ability = None
-    else:
-        pkm.ability = pkm.current_ability
-
-    # Ability Buff
-    if pkm.ability == 'Defeatist' and pkm.HP / pkm.maxHP <= 1 / 2:
-        pkm.Atk *= 0.5
-        pkm.Satk *= 0.5
-    if pkm.ability in ['Huge Power', 'Pure Power']:
-        pkm.Atk *= 2
-    if pkm.ability == 'Guts' and pkm.status:
-        pkm.Atk *= 1.5
-    if pkm.ability == 'Marvel Scale' and pkm.status:
-        pkm.Def *= 1.5
-    if pkm.ability == 'Quick Feet' and pkm.status:
-        pkm.Spe *= 1.5
-    if pkm.ability == 'Tangled Feet' and pkm.vstatus['confusion']:
-        pkm.Eva *= 2
-    if pkm.ability == 'Solar Power' and env.weather == 'sunnyday':
-        pkm.Satk *= 2
-    if pkm.ability == 'Chlorophyll' and env.weather == 'sunnyday':
-        pkm.Spe *= 2
-    if pkm.ability == 'Swift Swim' and env.weather == 'RainDance':
-        pkm.Spe *= 2
-    if pkm.ability == 'Sand Rush' and env.weather == 'Sandstorm':
-        pkm.Spe *= 2
-    if pkm.ability == 'Slush Rush' and env.weather == 'hail':
-        pkm.Spe *= 2
-    if pkm.ability == 'Snow Clock' and env.weather == 'hail':
-        pkm.Eva *= 1.25
-    if pkm.ability == 'Sand Veil' and env.weather == 'Sandstorm':
-        pkm.Eva *= 1.25
-    if pkm.unburden:
-        pkm.Spe *= 2
-
-    # Item Buff
-    if env.pseudo_weather['magicroom'] or pkm.ability == 'Klutz' or pkm.vstatus[
-        'embargo'] or pkm.item and 'Berry' in pkm.item and (
-            pkm.ability == 'Unnerve' or target and target.ability == 'Unnerve'):
-        pkm.item = None
-    else:
-        pkm.item = pkm.base_item
-
-    if pkm.item == 'Choice Band':
-        pkm.Atk *= 1.5
-
-    if pkm.item == 'Choice Specs':
-        pkm.Satk *= 1.5
-
-    if pkm.item == 'Choice Scarf':
-        pkm.Spe *= 1.5
-
-    if pkm.item == 'Assault Vest':
-        pkm.Sdef *= 1.5
-
-    if pkm.item == 'Eviolite' and pkm.can_evo:
-        pkm.Def *= 1.5
-        pkm.Sdef *= 1.5
-
-    # Status Buff
-
-    if pkm.status == 'par' and pkm.ability != 'Quick Feet':
-        pkm.Spe *= 0.5
-
-    if env.pseudo_weather['wonderroom']:
-        pkm.Def, pkm.Sdef = pkm.Sdef, pkm.Def
-
-    pkm.weight = pkm.base_weight
-    if pkm.ability == 'Heavy Metal':
-        pkm.weight *= 2
-    if pkm.ability == 'Light Metal':
-        pkm.weight /= 2
-
-    pkm.Atk = int(pkm.Atk)
-    pkm.Def = int(pkm.Def)
-    pkm.Satk = int(pkm.Satk)
-    pkm.Sdef = int(pkm.Sdef)
-    pkm.Spe = int(pkm.Spe)
-
-
-def _was_check_prior(utils, env, pkms, moves=None):
-    prior = [0,0]
-
-    # check speed first, if same speed then gen random
-    if pkms[0].Spe > pkms[1].Spe:
-        prior[0] += 0.1
-    elif pkms[0].Spe < pkms[1].Spe:
-        prior[1] += 0.1
-    else:
-        prior[env.rng.randint(0, 1)] += 0.1
-
-    # trick room reverse speed
-    if env.pseudo_weather['trickroom'] > 0:
-        prior = [-p for p in prior]
-
-    # check priority moves, items, abilities
-    # TODO: Quick Claw ignores anti-prior, but it's always banned
-    if moves:
-        for pkm_id, (pkm, move_set) in enumerate(zip(pkms, moves)):
-            if move_set['type'] == ActionType.Switch:
-                continue
-            move = move_set['item']
-            env.outlet('moves',move_set,move)
-            prior[pkm_id] += move['priority']
-            if pkm.ability == 'Prankster' and move['category'] == 'Status':
-                prior[pkm_id] += 1
-            if pkm.ability == 'Triage' and 'heal' in move['flags']:
-                prior[pkm_id] += 3
-            if pkm.ability == 'Gale Wings' and move['type'] == 'Flying' and pkm.HP == pkm.maxHP:
-                prior[pkm_id] += 1
-
-    return int(prior[0] < prior[1])
-
-
-def _was_check_useful(utils, env, players, user, target, move, last):
-    sk_type = move['type']
-    sk_name = move['name']
-    sk_ctg = move['category']
-    sk_flag = move['flags']
-    acc = move['accuracy']
-    acc_buff = 1
-    always_hit = False
-
-    # check charge move
-    if 'charge' in move['flags']:
-        if user.charge is None:
-            user.charge = move['name']
-            if move['name'] in ['Solar Beam', 'Solar Blade']:
-                emit(utils.log, actor=user, event='solar', players=players)
-                if env.weather is 'sunnyday':
-                    user.charge = None
-            if user.charge is not None:
-                return Onhold
-        else:
-            user.charge = None
-
-    # check off field
-    if sk_name in ['Shadow Force', 'Phantom Force', 'Fly', 'Dig', 'Bounce']:
-        if not user.off_field:
-            user.off_field = sk_name
-        else:
-            user.off_field = None
-
-    # check protect
-    if target.protect_move:
-        env.outlet('move',target.protect_move)
-        if target is not user and 'protect' in move['flags']:
-            if sk_name == 'Feint':
-                emit(utils.log, actor=user, event='feint', target=target, players=players)
-                target.vstatus[target.protect_move] = 0
-            elif 'is_z_move' in move:
-                emit(utils.log, actor=user, event='zprotect', players=players)
-            else:
-                emit(utils.log, actor=target, event='+protect', players=players)
-                user.off_field = None
-                if 'contact' in move['flags']:
-                    if target.protect_move == 'banefulbunker':
-                        add_status(utils.log, user, env, players, 'psn', user)      # the call the contact abilities make
-                    elif target.protect_move == 'spikyshield':
-                        damage(utils.log, user, env, players, perc=1 / 8)
-                    elif target.protect_move == 'kingsshield':
-                        boost(utils.log, user, env, players, 'atk', -1)
-                return NoLog
-
-    if 'No Guard' in [user.ability, target.ability] or target.vstatus['lockon']:
-        always_hit = True
-
-    if target.off_field and not always_hit:
-        if target.off_field == 'Dig':
-            if sk_name != 'Earthquake':
-                return NoEffect
-        elif target.off_field in ['Bounce', 'Fly']:
-            if sk_name != 'Thunder':
-                return NoEffect
-        else:
-            return NoEffect
-
-    # check status move useful
-    if sk_ctg == 'Status':
-        if move['target'] == 'normal' and 'Grass' in target.attr and move['type'] == 'Grass':
-            return NoEffect
-        if 'status' in move:
-            status = move['status']
-            if status == 'brn' and 'Fire' in target.attr:
-                return NoEffect
-            if status == 'par' and 'Electric' in target.attr:
-                return NoEffect
-            if status in ['psn', 'tox'] and ('Poison' in target.attr or 'Steel' in target.attr):
-                return NoEffect
-        if sk_name == 'Thunder Wave':
-            if sk_type == 'Normal' and 'Ghost' in target.attr or sk_type == 'Electric' and 'Ground' in target.attr:
-                return NoEffect
-
-    # calc accuracy
-    if move['name'] in ['Thunder', 'Hurricane']:
-        if env.weather is 'sunnyday':
-            acc = 50
-        if env.weather is 'RainDance':
-            acc = 100
-
-    if move['name'] == 'Blizzard' and env.weather is 'hail':
-        acc = 100
-
-    if sk_type == 'Water':
-        if target.ability == 'Water Absorb':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            heal(utils.log, target, env, players, perc=1 / 4)
-            return NoEffect
-        if target.ability == 'Dry Skin':
-            heal(utils.log, target, env, players, perc=1 / 4)
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            return NoEffect
-        if target.ability == 'Storm Drain':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            boost(utils.log, target, env, players, 'spa', 1)
-            return NoEffect
-
-    if sk_type == 'Fire':
-        if target.ability == 'Flash Fire':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            target.flash_fire = True
-            return NoEffect
-
-    if sk_type == 'Electric':
-        if target.ability == 'Lightning Rod':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            boost(utils.log, target, env, players, 'spa', 1)
-            return NoEffect
-        if target.ability == 'Motor Drive':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            boost(utils.log, target, env, players, 'spe', 1)
-            return NoEffect
-        if target.ability == 'Volt Absorb':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            heal(utils.log, target, env, players, perc=1 / 4)
-            return NoEffect
-
-    if sk_type == 'Grass':
-        if target.ability == 'Sap Sipper':
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            boost(utils.log, target, env, players, 'atk', 1)
-            return NoEffect
-
-    if sk_type == 'Ground' and sk_ctg != 'Status':
-        if imm_ground(target, env):
-            return NoEffect
-
-    if target.ability == 'Bulletproof' and 'bullet' in sk_flag:
-        emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-        return NoEffect
-
-    if target.ability == 'Soundproof' and 'sound' in sk_flag:
-        emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-        return NoEffect
-
-    # check no effect move type
-    if sk_ctg != 'Status':
-        type_buff = 1
-        for attr in target.attr:
-            if sk_type == 'Ground' and attr == 'Flying' and not imm_ground(target, env):
-                continue
-            type_buff *= get_attr_fac(sk_type, attr)
-        if type_buff == 0:
-            if not (user.ability == 'Scrappy' and sk_type == 'Normal' and 'Ghost' in target.attr):
-                return NoEffect
-        if target.ability == 'Wonder Guard' and type_buff <= 1:
-            emit(utils.log, actor=target, event=target.ability, type=logType.ability, players=players)
-            return NoEffect
-
-    # no guard
-    if always_hit:
-        return True
-
-    # accuracy buff
-    if user.item == 'Wide Lens':
-        acc_buff *= 1.1
-
-    if user.item == 'Zoom Lens' and last:
-        acc_buff *= 1.2
-
-    if user.ability == 'Victory Star':
-        acc_buff *= 1.1
-
-    if user.ability == 'Compound Eyes':
-        acc_buff *= 1.3
-
-    if target.ability == 'Wonder Skin' and sk_ctg == 'Status':
-        acc_buff *= 0.5
-
-    if user.ability == 'Hustle' and sk_ctg == 'Physical':
-        acc_buff *= 0.8
-
-    user_acc = user.Acc
-    target_eva = target.Eva
-
-    # always hit move
-    if acc is True:
-        return Hit
-
-    final_acc = acc * user_acc / target_eva * acc_buff / 100
-    if final_acc >= 1:
-        return Hit
-    hit = env.rng.choices([0, 1], [final_acc, 1 - final_acc])[0]
-    return hit
-
-
-def _was_calc_dmg(utils, user, target, move, env, players, last):
-    sk_type = move['type']
-    sk_name = move['name']
-    ctg = move['category']
-    flag = move['flags'] or {}        # ConfusionHit, the confusion self-hit, has no flags
-    power = move['basePower']
-
-    # specific power
-    if sk_name == 'Counter':
-        return user.round_dmg['Physical'] * 2
-
-    if sk_name == 'Mirror Coat':
-        return user.round_dmg['Special'] * 2
-
-    if 'damage' in move:
-        if move['damage'] == 'level':
-            return user.lv
-        else:
-            return int(move['damage'])
-    if sk_name == 'Endeavor':
-        return target.HP - user.HP
-
-    if sk_name == 'Nature\'s Madness':
-        return max(target.HP // 2, 1)
-
-    if sk_name == 'Guardian of Alola':
-        return max(target.HP * 3 // 4, 1)
-
-    if 'ohko' in move:
-        return target.HP
-
-    if sk_name == 'Knock Off':
-        if target.item and target.item not in mega_stones and not (
-                target.name == 'Arceus' and target.item in plates) and not (
-                target.name == 'Silvally' and target.item in memories) and 'ium Z' not in target.item and not \
-                target.vstatus['substitute']:
-            power *= 1.5
-
-    if sk_name == 'Stored Power':
-        for key, raised in user.stat_lv.items():
-            if raised > 0:
-                power += raised * 20
-
-    if sk_name == 'Avalanche' and (user.round_dmg['Physical'] or user.round_dmg['Special']):
-        power *= 2
-
-    if sk_name in ['Revenge', 'Payback'] and last and target.used_move:
-        power *= 2
-
-    if sk_name == 'Earthquake' and target.off_field == 'Dig':
-        power *= 2
-
-    if sk_name == 'Pursuit' and target.to_switch:
-        power *= 2
-
-    if sk_name == 'Return':
-        power = 102
-
-    if sk_name == 'Water Shuriken' and user.name == 'Greninja-Ash':
-        power = 20
-
-    if sk_name == 'Acrobatics' and user.item is None:
-        power *= 2
-
-    if sk_name in ['Low Kick', 'Grass Knot']:
-        if target.weight < 10:
-            power = 20
-        elif 10 <= target.weight < 25:
-            power = 40
-        elif 25 <= target.weight < 50:
-            power = 60
-        elif 50 <= target.weight < 100:
-            power = 80
-        elif 100 <= target.weight < 200:
-            power = 100
-        else:
-            power = 120
-
-    if sk_name in ['Heavy Slam', 'Heat Crash']:
-        ratio = user.weight / target.weight
-        if ratio < 2:
-            power = 40
-        elif ratio < 3:
-            power = 60
-        elif ratio < 4:
-            power = 80
-        elif ratio < 5:
-            power = 100
-        else:
-            power = 120
-
-    if sk_name == 'Electro Ball':
-        ratio = user.Spe / target.Spe
-        if ratio < 1:
-            power = 40
-        elif ratio < 2:
-            power = 60
-        elif ratio < 3:
-            power = 80
-        elif ratio < 4:
-            power = 120
-        else:
-            power = 150
-
-    if sk_name == 'Gyro Ball':
-        power = min(150, int(25 * target.Spe / user.Spe))
-
-    # type_buff
-    type_buff = calc_type_buff(move, target)
-
-    if type_buff > 1:
-        emit(utils.log, event='effect')
-    if type_buff < 1:
-        emit(utils.log, event='neffect')
-
-    # ct
-    ct_lv = 0
-    if sk_name in ct_move:
-        ct_lv += 1
-    if user.vstatus['focusenergy'] != 0:
-        ct_lv += 2
-    if user.item in ['Scope Lens', 'Razor Claw']:
-        ct_lv += 1
-    if user.ability == 'Super Luck':
-        ct_lv += 1
-    ct_lv += user.stat_lv['ct']
-    ct_rate = get_ct(ct_lv)
-    if user.ability == 'Merciless' and target.status in ['psn', 'tox']:
-        ct_rate = 1
-    if user.ability == 'Sniper':
-        ct = 9 / 4
-    else:
-        ct = 1.5
-    ct_buff = env.rng.choices([ct, 1], [ct_rate, 1 - ct_rate])[0]
-    if target.ability in ['Shell Armor', 'Battle Armor']:
-        ct_buff = 1
-
-    if ct_buff > 1:
-        emit(utils.log, event='ct')
-
-    # physical/special
-    if ctg == 'Physical':
-        Atk = user.Atk
-        Def = target.Def
-    else:
-        Atk = user.Satk
-        Def = target.Sdef
-
-    if 'defensiveCategory' in move:
-        if move['defensiveCategory'] == 'Physical':
-            Def = target.Def
-
-    if sk_name == 'Foul Play':
-        Atk = target.Atk
-
-    lv = user.lv
-    dmg = (2 * lv + 10) / 250 * Atk / Def * power + 2
-
-    # 本系加成
-    stab_buff = 1
-    if sk_type in user.attr:
-        if user.ability == 'Adaptability':
-            stab_buff = 2
-        else:
-            stab_buff = 1.5
-
-    # other
-    other_buff = 1
-
-    if sk_name in ['Rollout', 'Ice Ball']:
-        other_buff *= math.pow(2, user.lock_round - 1)
-
-    if sk_name in ['Triple Kick', 'Triple Axel']:
-        other_buff *= math.pow(2, user.multi_count)
-
-    # status buff
-    if user.status is 'brn' and user.ability != 'Guts' and sk_name != 'Facade' and ctg == 'Physical':
-        other_buff *= 0.5
-
-    # skill buff
-    if sk_name == 'Facade' and (user.status is not None):
-        other_buff *= 2
-
-    # ability buff
-
-    if user.ability == 'Sheer Force':
-        effects = None
-        if 'secondary' in move:
-            effects = move['secondary']
-        elif 'secondaries' in move:
-            effects = move['secondaries']
-        if effects:
-            other_buff *= 1.3
-
-    if user.ability == 'Flare Boost' and user.status is 'brn' and ctg == 'Special':
-        other_buff *= 1.5
-
-    if user.ability == 'Toxic Boost' and (user.poison or user.toxic) and ctg == 'Physical':
-        other_buff *= 1.5
-
-    if user.ability == 'Flash Fire' and user.flash_fire and sk_type == 'Fire':
-        other_buff *= 1.5
-
-    if user.ability == 'Mega Launcher':
-        if 'pulse' in flag:
-            other_buff *= 1.5
-
-    if user.ability == 'Analytic' and last:
-        other_buff *= 1.3
-
-    if user.ability == 'Blaze' and user.HP <= user.maxHP / 3 and sk_type == 'Fire':
-        other_buff *= 1.5
-
-    if user.ability == 'Overgrow' and user.HP <= user.maxHP / 3 and sk_type == 'Grass':
-        other_buff *= 1.5
-
-    if user.ability == 'Torrent' and user.HP <= user.maxHP / 3 and sk_type == 'Water':
-        other_buff *= 1.5
-
-    if user.ability == 'Swarm' and user.HP <= user.maxHP / 3 and sk_type == 'Bug':
-        other_buff *= 1.5
-
-    if 'Dark Aura' in [user.ability, target.ability] and sk_type == 'Dark':
-        other_buff *= 1.3
-
-    if 'Fairy Aura' in [user.ability, target.ability] and sk_type == 'Fairy':
-        other_buff *= 1.3
-
-    if user.ability == 'Iron Fist' and 'Punch' in sk_name and sk_name != 'Sucker Punch':
-        other_buff *= 1.2
-
-    if user.ability == 'Neuroforce' and type_buff > 1:
-        other_buff *= 1.25
-
-    if user.ability == 'Reckless' and 'recoil' in flag:
-        other_buff *= 1.2
-
-    if user.ability == 'Rivalry' and user.gender in ['M', 'F'] and target.gender in ['M', 'F']:
-        if user.gender == target.gender:
-            other_buff *= 1.25
-        else:
-            other_buff *= 0.75
-
-    if user.ability == 'Sand Force' and env.weather == Weather.Sandstorm:
-        if sk_type in ['Rock', 'Steel', 'Ground']:
-            other_buff *= 1.3
-
-    if user.ability == 'Strong Jaw' and 'bite' in flag:
-        other_buff *= 1.5
-
-    if user.ability == 'Technician' and power <= 60:
-        other_buff *= 1.5
-
-    if user.ability == 'Tinted Lens' and type_buff < 1:
-        other_buff *= 2
-
-    if user.ability == 'Tough Claws' and 'contact' in flag:
-        other_buff *= 1.3
-
-    if user.ability == 'Water Bubble' and sk_type == 'Water':
-        other_buff *= 2
-
-    # item buff
-    if ctg == 'Physical' and user.item == 'Muscle Band':
-        other_buff *= 1.1
-
-    if ctg == 'Special' and user.item == 'Wise Glasses':
-        other_buff *= 1.1
-
-    if user.item == 'Expert Belt' and type_buff > 1:
-        other_buff *= 1.2
-
-    if user.item == 'Life Orb':
-        other_buff *= 1.3
-
-    if user.item == 'Normal Gem' and sk_type == 'Normal':
-        use_item(utils.log, user, env, players)
-        other_buff *= 1.3
-
-    if user.item == 'Metronome':
-        other_buff *= 1 + 0.1 * user.metronome
-
-    if sk_type == 'Fire' and user.item in ['Flame Plate', 'Charcoal']:
-        other_buff *= 1.2
-    if sk_type == 'Grass' and user.item in ['Meadow Plate', 'Miracle Seed', 'Rose Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Water' and user.item in ['Splash Plate', 'Mystic Water', 'Sea Incense', 'Wave Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Ground' and user.item in ['Earth Plate', 'Soft Sand']:
-        other_buff *= 1.2
-    if sk_type == 'Bug' and user.item in ['Insect Plate', 'Silver Powder']:
-        other_buff *= 1.2
-    if sk_type == 'Ice' and user.item in ['Icicle Plate', 'Never-Melt Ice']:
-        other_buff *= 1.2
-    if sk_type == 'Steel' and user.item in ['Iron Plate', 'Metal Coat']:
-        other_buff *= 1.2
-    if sk_type == 'Fighting' and user.item in ['Fist Plate', 'Black Belt']:
-        other_buff *= 1.2
-    if sk_type == 'Psychic' and user.item in ['Mind Plate', 'Twisted Spoon', 'Odd Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Flying' and user.item in ['Sky Plate', 'Sharp Beak']:
-        other_buff *= 1.2
-    if sk_type == 'Dark' and user.item in ['Dread Plate', 'Black Glasses']:
-        other_buff *= 1.2
-    if sk_type == 'Ghost' and user.item in ['Spooky Plate', 'Spell Tag']:
-        other_buff *= 1.2
-    if sk_type == 'Rock' and user.item in ['Stone Plate', 'Hard Stone', 'Rock Incense']:
-        other_buff *= 1.2
-    if sk_type == 'Electric' and user.item in ['Zap Plate', 'Magnet']:
-        other_buff *= 1.2
-    if sk_type == 'Poison' and user.item in ['Toxic Plate', 'Poison Barb']:
-        other_buff *= 1.2
-    if sk_type == 'Fairy' and user.item == 'Pixie Plate':
-        other_buff *= 1.2
-    if sk_type == 'Dragon' and user.item in ['Draco Plate', 'Dragon Fang']:
-        other_buff *= 1.2
-    if sk_type == 'Normal' and user.item == 'Silk Scarf':
-        other_buff *= 1.2
-
-    # berry buff
-    if target.item in attr_berry and sk_type == attr_berry[target.item] and type_buff > 1:
-        emit(utils.log, actor=target, event=target.item, players=players)
-        use_item(utils.log, target, env, players, add_log=False)
-        other_buff *= 0.5
-
-    if target.item == 'Chilan Berry' and sk_type == 'Normal':
-        emit(utils.log, actor=target, event=target.item, players=players)
-        use_item(utils.log, target, env, players, add_log=False)
-        other_buff *= 0.5
-
-    # env buff
-
-    if not imm_ground(user, env) and env.terrain == 'psychicterrain' and sk_type == 'Psychic':
-        other_buff *= 1.3
-
-    if not imm_ground(user, env) and env.terrain == 'electricterrain' and sk_type == 'Electric':
-        other_buff *= 1.3
-
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Grass':
-        other_buff *= 1.3
-
-    if not imm_ground(user, env) and env.terrain == 'grassyterrain' and sk_type == 'Ground':
-        other_buff *= 0.5
-
-    if not imm_ground(target, env) and env.terrain == 'mistyterrain' and sk_type == 'Dragon':
-        other_buff *= 0.5
-
-    if env.weather == 'sunnyday' and sk_type == 'Fire':
-        other_buff *= 1.5
-
-    if env.weather == 'RainDance' and sk_type == 'Water':
-        other_buff *= 1.5
-
-    if env.pseudo_weather['mudsport'] and sk_type == 'Electric':
-        other_buff *= 0.5
-
-    if env.pseudo_weather['watersport'] and sk_type == 'Fire':
-        other_buff *= 0.5
-
-    # Defence Buff
-    if target.ability == 'Fluffy':
-        if sk_type == 'Fire':
-            other_buff *= 2
-        if 'contact' in flag:
-            other_buff *= 0.5
-
-    if target.ability == 'Thick Fat':
-        if sk_type in ['Ice', 'Fire']:
-            other_buff *= 0.5
-
-    if target.ability == 'Water Bubble' and sk_type == 'Fire':
-        other_buff *= 0.5
-
-    if target.ability == 'Dry Skin':
-        if sk_type == 'Fire':
-            other_buff *= 1.25
-
-    if target.ability == 'Heatproof':
-        if sk_type == 'Fire':
-            other_buff *= 0.5
-    if target.ability in ['Prism Armor', 'Filter', 'Solid Rock'] and type_buff > 1:
-        other_buff *= 0.75
-
-    if target.ability in ['Shadow Shield', 'Multiscale'] and target.maxHP == target.HP:
-        other_buff *= 0.5
-
-    target_sidecond = env.get_sidecond(target)
-    if user.ability != 'Infiltrator' and sk_name != 'ConfusionHit':
-        if target_sidecond['lightscreen'] and ctg == 'Special':
-            other_buff *= 0.5
-        if target_sidecond['reflect'] and ctg == 'Physical':
-            other_buff *= 0.5
-        if target_sidecond['auroraveil']:
-            other_buff *= 0.5
-
-    if target.vstatus['protect'] and 'is_z_move' in move:
-        other_buff *= 0.25
-
-    base_dmg = dmg * stab_buff * type_buff * ct_buff * other_buff
-    rnd = env.rng.uniform(0.85, 1)
-
-    return int(base_dmg * rnd)

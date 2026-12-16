@@ -40,9 +40,11 @@ def make_jobs(seats, games, ids, seed, samples=None, mirror=False):
     """``games`` team pairs for the pair of ``seats``, each with its own seed of the engine.
 
     With ``mirror`` every pair is also played with the seats swapped.  Both teams
-    of a pair are presets of one tier (``lib.read_team.pool_of_one_tier``).
+    of a pair are presets of one tier (``data.teams.pool_of_one_tier``).
     """
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     rng = random.Random(seed)
     jobs = []
     for _ in range(games):

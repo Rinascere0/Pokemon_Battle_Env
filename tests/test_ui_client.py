@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests of the desktop battle window (``main/client_ui.py``, ``ui/battle_widgets.py``), offscreen.
+"""Tests of the desktop battle window (``ui/battle_window.py``, ``ui/battle_widgets.py``), offscreen.
 
 Covers three P0 fixes from docs/plans/UI_UX_REVIEW.md:
   * online Rematch clears the finished battle (log + replay snapshots),
@@ -30,15 +30,18 @@ from PyQt5.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QPainter
 from PyQt5.QtNetwork import QTcpSocket, QAbstractSocket
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QFrame, QMessageBox
 
-from lib import const
-from lib.const import Signal, ActionType
-from main import client_ui
-from main.client_ui import Client_UI
+from ui.display import Color
+
+from engine.ids import ActionType
+from net.ids import Signal
+
+from ui import battle_window as client_ui
+from ui.battle_window import Client_UI
 from ui import battle_widgets
 from ui import fx_player
 from ui import styles as ui_styles
 from ui.format import pkm_to_tip
-from main.team_selection import BattleSetup, TeamChoice
+from ui.dialogs.team_selection import BattleSetup, TeamChoice
 from session import replay as pbr
 
 class _Choice(object):
@@ -80,7 +83,7 @@ class FakeSignals(QObject):
 
 
 class FakeClient(object):
-    """Minimal stand-in for main.client.Client (no network, no game thread)."""
+    """Minimal stand-in for app.desktop.Client (no network, no game thread)."""
 
     def __init__(self):
         self.signals = FakeSignals()
@@ -91,7 +94,7 @@ class FakeClient(object):
         self.pending_choice = None
         self.my_name = 'BJK'          # what the engine would report as this seat's name
         self.local_battles = []       # (team, opponent level, rematch) of every battle asked for
-        self.watching = []            # what the window asked of ``watch`` (the battle animated: main/client.py)
+        self.watching = []            # what the window asked of ``watch`` (the battle animated: app/desktop.py)
         self.shown = 0                # how many beats it said were shown (``presented``)
 
     def my_player_name(self):
@@ -387,8 +390,8 @@ class BattleSetupFlowTests(unittest.TestCase):
     def test_from_the_window_to_the_first_prompt_with_a_real_game(self):
         """With real threads: the setup starts the game at the chosen level, the game
         asks the window for the lead, and closing the window stops everything."""
-        from main.client import Client
-        from main.player import RandomPlayer
+        from app.desktop import Client
+        from ai.players import RandomPlayer
         from tests.test_ui_setup import LocalBattleTests, quiet
         from tests.test_ui_setup import loadable_team
         _StubTeamDialog.setup = BattleSetup(team=loadable_team(), ai_level='random')
@@ -476,10 +479,10 @@ class ChoiceFeedbackTests(unittest.TestCase):
         for action_type in (ActionType.Common, ActionType.Z_Move, ActionType.Mega):
             ui.update(_state(), Signal.Move)
             plain = ui.moves[2].look()             # U-turn, a Bug move: its card in the type's strip (ui/battle_widgets.py MoveCard)
-            self.assertEqual(plain, 'typed:' + const.Color['bug'])
+            self.assertEqual(plain, 'typed:' + Color['bug'])
             ui.send_action(action_type, 2)
             self.assertFalse(ui.moves[2].isEnabled(), action_type)
-            self.assertEqual(ui.moves[2].look(), 'chosen:' + const.Color['bug'], action_type)   # framed in it
+            self.assertEqual(ui.moves[2].look(), 'chosen:' + Color['bug'], action_type)   # framed in it
             # the next state from the engine takes the mark off again
             ui.update(_state(), None)
             self.assertEqual(ui.moves[2].look(), plain, action_type)
@@ -680,8 +683,8 @@ class CardTests(unittest.TestCase):
         ui = _make_ui()
         ui.update(_state(), Signal.Move)
         for i, (name, colour, info) in enumerate((
-                ('Earthquake', const.Color['ground'], 'Ground · Physical'), ('Stone Edge', const.Color['rock'], 'Rock · Physical'),
-                ('U-turn', const.Color['bug'], 'Bug · Physical'), ('Stealth Rock', const.Color['rock'], 'Rock · Status'))):
+                ('Earthquake', Color['ground'], 'Ground · Physical'), ('Stone Edge', Color['rock'], 'Rock · Physical'),
+                ('U-turn', Color['bug'], 'Bug · Physical'), ('Stealth Rock', Color['rock'], 'Rock · Status'))):
             card = ui.moves[i]
             self.assertEqual((card.text(), card._info, card.look()), (name + '\n16/16', info, 'typed:' + colour), name)
             r, g, b = (int(v) for v in colour.split(','))
@@ -696,9 +699,9 @@ class CardTests(unittest.TestCase):
         state['my_team']['masks']['move'][3] = False
         ui.update(state, Signal.Move)
         card = ui.moves[3]
-        r, g, b = (int(v) for v in const.Color['rock'].split(','))
+        r, g, b = (int(v) for v in Color['rock'].split(','))
         self.assertEqual([m.isEnabled() for m in ui.moves], [True, True, True, False])
-        ground = self._tinted(const.Color['rock'], ui_styles.C_PANEL, TYPE_TINT * 0.5)
+        ground = self._tinted(Color['rock'], ui_styles.C_PANEL, TYPE_TINT * 0.5)
         for got, want in zip(self._pixel(card, 2, 40).getRgb()[:3], (0.55 * r + 0.45 * ground[0], 0.55 * g + 0.45 * ground[1],
                                                                       0.55 * b + 0.45 * ground[2])):
             self.assertLessEqual(abs(got - want), 1)
@@ -901,7 +904,7 @@ class LogReaderTests(unittest.TestCase):
             ui.add_log('from the server')
         self.app.processEvents()
         self.assertEqual((bar.value(), pill.isHidden(), pill.text(), pill.isVisible()),
-                         (0, False, '4 条新战报 · 跳至最新', True))
+                         (0, False, '4 unread · Jump to latest', True))
         self.assertIn('Round 5', log.toPlainText())
         x, y, w, h = pill.geometry().getRect()
         self.assertLessEqual(abs(x + w / 2 - (battle_widgets.LOG[0] + battle_widgets.LOG[2] / 2)), 1)   # the middle of the log
@@ -914,7 +917,7 @@ class LogReaderTests(unittest.TestCase):
         # back again by hand: the pill counts; the bar's coming to its end by hand does what the pill does
         bar.setValue(0)
         self._say(ui, 'One more.')
-        self.assertEqual((bar.value(), pill.text(), pill.isHidden()), (0, '1 条新战报 · 跳至最新', False))
+        self.assertEqual((bar.value(), pill.text(), pill.isHidden()), (0, '1 unread · Jump to latest', False))
         bar.setValue(bar.maximum())
         self.assertEqual((pill.isHidden(), ui._log_new, ui._log_reading), (True, 0, False))
         # another battle in the window (flush_ui): the log follows again, whatever the reader was doing
@@ -1041,9 +1044,9 @@ class BattleControlsTests(unittest.TestCase):
             'mode_label', 'round_label', 'prompt_label', 'more_button')], [(16, 0, 150, 40), (170, 7, 120, 26), (300, 6, 440, 28), (1088, 6, 28, 28)])
         # the board: the log under its head, the states under the field, the moves' title and cards, the team
         self.assertEqual([getattr(ui, name).geometry().getRect() for name in (
-            'log_head', 'log', 'cond_panel', 'moves_title', 'powers_box', 'switch_label', 'team_title')],
-                         [(612, 40, 506, 28), (612, 68, 506, 578), (12, 420, 600, 28), (12, 456, 600, 22), (12, 454, 600, 26),
-                          (12, 653, 20, 20), (40, 652, 400, 22)])
+            'log_head', 'log', 'cond_panel', 'moves_label', 'moves_title', 'powers_box', 'switch_label', 'team_title')],
+                         [(612, 40, 506, 28), (612, 68, 506, 578), (12, 420, 600, 28), (12, 457, 20, 20), (40, 456, 572, 22),
+                          (12, 454, 600, 26), (12, 653, 20, 20), (40, 652, 400, 22)])
         self.assertEqual([move.geometry().getRect() for move in ui.moves],
                          [(12, 484, 295, 76), (317, 484, 295, 76), (12, 568, 295, 76), (317, 568, 295, 76)])
         # a team card is 176 x 58 as it is seen; the 8 above are the room of its tag, set half over the card's edge
@@ -1053,12 +1056,34 @@ class BattleControlsTests(unittest.TestCase):
         self.assertEqual(self._rects((ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box)), [(992, 6, 28, 28), (1023, 6, 28, 28), (1054, 6, 28, 28)])
         for box in (ui.fx.anim_box, ui.fx.sound_box, ui.fx.speed_box, ui.more_button, ui.round_label, ui.prompt_label, ui.mode_label):
             self.assertIs(box.parent(), ui.toolbar, box.objectName())
-        for widget in (ui.log, ui.log_head, ui.cond_panel, ui.moves_title, ui.powers_box, ui.switch_label, ui.team_title) + tuple(ui.moves) + tuple(ui.pkm_switch):
+        for widget in (ui.log, ui.log_head, ui.cond_panel, ui.moves_label, ui.moves_title, ui.powers_box, ui.switch_label,
+                       ui.team_title) + tuple(ui.moves) + tuple(ui.pkm_switch):
             self.assertIs(widget.parent(), ui, widget.objectName())
         # what says what the sections are: the window's words (ui/format.py LABELS), as the page's are
         from ui.format import LABELS
         self.assertEqual((ui.moves_title.text(), ui.team_title.text(), ui.log_head.text()), (LABELS['moves'], LABELS['team'], LABELS['log']))
         self.assertFalse(hasattr(ui, 'drawer') or hasattr(ui, 'load_replay_button'))       # no drawer, no Load
+
+    def test_the_label_of_the_moves_is_two_swords_and_says_nothing(self):
+        """Before the title of the moves: the lobby's figure of a battle, two swords crossed, 14 pixels, with no
+        box of its own and no word -- as the team's is a Poké Ball (the user's word of 2026-12-13); its tooltip
+        names the row (the page's #moves_label, before the title's word).  It stands above the box of the powers,
+        which lies over the title's whole row: the tooltip is the figure's, not the box's."""
+        ui = self._window(online=False)
+        label = ui.moves_label
+        self.assertEqual((label.objectName(), label.geometry().getRect(), label.text(), label.toolTip()),
+                         ('MovesLabel', (12, 457, 20, 20), '', 'Moves'))
+        pixmap = label.pixmap()
+        self.assertFalse(pixmap.isNull())
+        self.assertEqual((round(pixmap.width() / pixmap.devicePixelRatio()), round(pixmap.height() / pixmap.devicePixelRatio())), (14, 14))
+        # the order of the window's children is the order they are painted in: raise_ moved the figure past the box of
+        # the powers when it was raised (the box was made before it) -- above it; the widgets made after it follow
+        # it in the order, and none of them lies over it
+        order = ui.children()
+        self.assertGreater(order.index(label), order.index(ui.powers_box))
+        self.assertNotIn('MovesLabel', ui.styleSheet())
+        # the title's word stands 28 right of the figure, as the team's does
+        self.assertEqual((ui.moves_title.geometry().x() - label.geometry().x(), ui.team_title.geometry().x() - ui.switch_label.geometry().x()), (28, 28))
 
     def test_the_label_of_the_team_is_a_poke_ball_and_says_nothing(self):
         """Before the title of the team: a drawn Poké Ball, 14 pixels, with no box of its own and no word; its tooltip names the
@@ -1409,8 +1434,12 @@ class StonePicturesTests(unittest.TestCase):
     (tests/test_web_server.py: ``power_stones`` of ``/api/config``)."""
 
     def test_every_stone_has_its_picture_and_nothing_else_is_there(self):
-        from lib.const import mega_stones, z_crystals
-        from lib.functions import item_to_key
+
+        from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
+
+
+        from data.keys import item_to_key
+
         from tests.test_web_server import Z_CRYSTALS_OF_SINGLE_SPECIES
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'resource', 'assets', 'powers')
         self.assertEqual((len(mega_stones), len(z_crystals), len(Z_CRYSTALS_OF_SINGLE_SPECIES)), (47, 18, 17))

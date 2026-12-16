@@ -194,7 +194,7 @@ def _team(team, to, sets):
         info = dict(info)
         info['id'] = to[place]
         slots = info.get('moves') or ()
-        if len(slots) != SLOTS:                      # the engine gives every Pokemon four move slots (``lib.read_team``)
+        if len(slots) != SLOTS:                      # the engine gives every Pokemon four move slots (``data.teams``)
             raise ValueError('a Pokemon with %d move slots: the engine gives four' % len(slots))
         info['moves'] = _place([dict(entry) for entry in slots], sets[place])
         new[to[place]] = info

@@ -1,6 +1,6 @@
 {
  "format": "pbe-equivalence-scenarios",
- "made": "2026-12-01",
+ "made": "2026-12-14",
  "scenarios": {
   "aborted": {
    "outcome": "aborted",
@@ -12,7 +12,7 @@
    "rounds": 1,
    "seats": [
     "tests.equivalence_seats:NamesTheFaintedOne",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer"
    ],
    "seed": 1,
    "shows": [
@@ -29,8 +29,8 @@
    ],
    "rounds": 1,
    "seats": [
-    "tests.equivalence_seats:BetaAsItWas",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "tests.equivalence_seats:BetaCrashOnInTurn",
+    "AlphaPlayer"
    ],
    "seed": 376493735,
    "shows": [
@@ -39,18 +39,19 @@
    "what": "a known failure: BetaPlayer divides by zero when asked for a switch inside the turn"
   },
   "both_in_turn": {
+   "note": "reselected seed after R7 #103 random phaze shifted seed 66 trajectory",
    "outcome": "decided",
-   "points": 96,
+   "points": 108,
    "presets": [
     352,
     385
    ],
-   "rounds": 42,
+   "rounds": 55,
    "seats": [
     "RandomPlayer",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer"
    ],
-   "seed": 1,
+   "seed": 179,
    "shows": [
     "both_in_turn",
     "in_turn",
@@ -59,18 +60,19 @@
    "what": "both sides are asked for a replacement inside one turn, one after the other"
   },
   "both_replacement": {
+   "note": "reselected seed after R6-a rule fixes shifted seed 1 trajectory",
    "outcome": "decided",
-   "points": 39,
+   "points": 43,
    "presets": [
     323,
     357
    ],
-   "rounds": 15,
+   "rounds": 24,
    "seats": [
-    "tests.equivalence_seats:AlphaAsItWas",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer",
+    "AlphaPlayer"
    ],
-   "seed": 1,
+   "seed": 3,
    "shows": [
     "both_replacement",
     "outcome:decided"
@@ -78,37 +80,38 @@
    "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
   },
   "forced_by_foe": {
+   "note": "reselected seed after R6-a rule fixes shifted seed 8 trajectory",
    "outcome": "decided",
-   "points": 76,
+   "points": 97,
    "presets": [
     453,
     453
    ],
-   "rounds": 32,
+   "rounds": 42,
    "seats": [
-    "tests.equivalence_seats:AlphaAsItWas",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer",
+    "AlphaPlayer"
    ],
    "seed": 1,
    "shows": [
     "forced_by_foe",
     "outcome:decided"
    ],
-   "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: the side that took the move is asked for a replacement (the old meaning, PENDING_ISSUES.md 103)"
+   "what": "Roar / Whirlwind / Dragon Tail / Circle Throw: forces the target onto a random bench Pokemon (pending issue 103 fixed in R7)"
   },
   "hazard_faint": {
    "outcome": "decided",
-   "points": 45,
+   "points": 79,
    "presets": [
     279,
     254
    ],
-   "rounds": 18,
+   "rounds": 27,
    "seats": [
     "RandomPlayer",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer"
    ],
-   "seed": 2,
+   "seed": 11,
    "shows": [
     "replacement_faints",
     "outcome:decided"
@@ -122,12 +125,12 @@
     217,
     254
    ],
-   "rounds": 11,
+   "rounds": 25,
    "seats": [
-    "tests.equivalence_seats:AlphaAsItWas",
+    "AlphaPlayer",
     "RandomPlayer"
    ],
-   "seed": 1,
+   "seed": 3,
    "shows": [
     "mega",
     "zmove",
@@ -137,18 +140,19 @@
    "what": "a Mega Evolution and a Z move, and both sides replacing"
   },
   "several_pauses": {
+   "note": "reselected presets/seed after R7 #103 random phaze shifted [308,341] seed 88 trajectory",
    "outcome": "decided",
-   "points": 40,
+   "points": 131,
    "presets": [
-    308,
-    341
+    352,
+    385
    ],
-   "rounds": 16,
+   "rounds": 37,
    "seats": [
     "RandomPlayer",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer"
    ],
-   "seed": 1,
+   "seed": 17,
    "shows": [
     "several_pauses_in_a_step",
     "outcome:decided"
@@ -162,12 +166,12 @@
     184,
     230
    ],
-   "rounds": 10,
+   "rounds": 14,
    "seats": [
-    "tests.equivalence_seats:AlphaAsItWas",
+    "AlphaPlayer",
     "RandomPlayer"
    ],
-   "seed": 1,
+   "seed": 3,
    "shows": [
     "voluntary_switch",
     "outcome:decided"
@@ -176,35 +180,36 @@
   },
   "smart": {
    "mode": "ai",
+   "note": "reselected seed 2 after R6-a #38 Transform 5-PP fix caused seed 1 Ditto-Smeargle to Struggle under Taunt",
    "outcome": "decided",
-   "points": 58,
+   "points": 38,
    "presets": [
     217,
     254
    ],
-   "rounds": 24,
+   "rounds": 15,
    "samples": 2,
    "seats": [
     "SmartPlayer",
     "SmartPlayer"
    ],
-   "seed": 1,
+   "seed": 2,
    "shows": [],
    "what": "the strategy AI deciding: every turn of the game has its report of candidates and scores"
   },
   "struggle": {
    "outcome": "decided",
-   "points": 58,
+   "points": 53,
    "presets": [
     357,
     323
    ],
-   "rounds": 25,
+   "rounds": 23,
    "seats": [
-    "tests.equivalence_seats:AlphaAsItWas",
-    "tests.equivalence_seats:AlphaAsItWas"
+    "AlphaPlayer",
+    "AlphaPlayer"
    ],
-   "seed": 2,
+   "seed": 21,
    "shows": [
     "struggle",
     "outcome:decided"
@@ -212,19 +217,19 @@
    "what": "Struggle: no move left, only the first move id is allowed"
   },
   "timeout": {
-   "note": "not found in the dump when this file was made: the tests say whether it is right",
+   "note": "reselected after R6-a fixed Struggle typeless damage and recoil (#36) on old preset 417/437",
    "outcome": "timeout",
    "points": null,
    "presets": [
-    417,
-    432
+    426,
+    426
    ],
    "rounds": null,
    "seats": [
-    "RandomPlayer",
-    "RandomPlayer"
+    "AlphaPlayer",
+    "AlphaPlayer"
    ],
-   "seed": 126618565,
+   "seed": 4,
    "shows": [
     "outcome:timeout"
    ],
@@ -270,6 +275,6 @@
    "what": "a switch chosen as the move of a turn (the withdraw event)"
   }
  },
- "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got.",
- "seats": "the Alpha and Beta seats are tests/equivalence_seats.py's AlphaAsItWas and BetaAsItWas: the AIs of today on the scoring they had when these scenarios were chosen (tests/old_ai_scoring.py), so that each game is the one it was chosen for.  Since the main batch of stage 3 of the architecture refactor AlphaPlayer and BetaPlayer rate a move through the engine's queries and decide differently in about a tenth of the decision points."
+ "seats": "The Alpha and Beta seats are ``AlphaPlayer`` and ``BetaPlayer`` as they are.  The scenarios were chosen (2026-12-01) under the scoring the old AIs had then, and re-chosen (2026-12-14) under the scoring of today when ``tests/old_ai_scoring.py`` went: same names, same shows, other games.",
+ "tells": "Fixed games for the equivalence tests (tests/test_equivalence.py): preset teams, the seed of the engine and the two players.  Each was picked out of a few thousand random games as a short game that shows one thing a refactor must not change.  A game that stops (player-crash, crash, aborted) is kept as it ends: what the record holds of it is checked as far as it got."
 }

@@ -1,4 +1,4 @@
-"""Tests of ``lib/views.py``: what the old AIs (``lib/tool.py``, ``lib/tool2.py``) hand to the engine's queries.
+"""Tests of ``engine/views.py``: what the old AIs (``ai/legacy/tool.py``, ``ai/legacy/tool2.py``) hand to the engine's queries.
 
 Run from the repository root::
 
@@ -7,13 +7,13 @@ Run from the repository root::
 A ``Seen`` is a Pokemon as an AI believes it is, built from the observation (dictionaries); a ``Field`` is the
 field of the observation.  What is guarded here:
 
-- every attribute ``engine/queries.py`` (and the two helpers it asks of ``lib/functions.py``) reads of a Pokemon
+- every attribute ``engine/queries.py`` (and the two helpers it asks of ``engine/queries.py``) reads of a Pokemon
   is on a ``Seen`` -- the list is read off the source, so that a query that starts reading something new fails
   here until the views carry it; and what the queries -- with the registries that read the field for them since
   batch 5b of the refactor -- ask of the field is on a ``Field``;
 - an own view answers as the Pokemon does: on the twelve battles of ``tests/test_engine_turn.py``, at every stop,
   ``queries.damage`` and ``queries.turned_away`` answer the same for the views as for the real objects, except
-  where the observation does not say what the real object holds (the neutral defaults of ``lib/views.py``: nothing
+  where the observation does not say what the real object holds (the neutral defaults of ``engine/views.py``: nothing
   has hit it this turn, it is not about to switch ...) -- and every difference there is under such an attribute;
 - a believed view made with the truth (the raw stats, the ability and the item of the real Pokemon) has the stats
   the engine works out;
@@ -41,15 +41,21 @@ if ROOT not in sys.path:
 from data.moves import Moves                                           # noqa: E402
 from data.pokedex import pokedex                                       # noqa: E402
 from engine import queries                                             # noqa: E402
-from lib import views                                                  # noqa: E402
-from lib.functions import calc_stat_lv, pkm_to_key                     # noqa: E402
+from engine import views# noqa: E402
+
+from data.keys import pkm_to_key
+from engine.queries import calc_stat_lv
+
 import tests.test_engine_queries as query_tests                        # noqa: E402
 import tests.test_engine_turn as flow_tests                            # noqa: E402
 
 QUERIES = os.path.join(ROOT, 'engine', 'queries.py')
-FUNCTIONS = os.path.join(ROOT, 'lib', 'functions.py')
+FUNCTIONS = os.path.join(ROOT, 'engine', 'queries.py')
 HOOKS = os.path.join(ROOT, 'engine', 'hooks.py')                       # the registries read the field for the queries
 HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'field_query.py')     # the handlers of the field on the query side
+ABILITY_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'ability_query.py')  # the handlers of abilities on the query side
+ITEM_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'item_query.py')  # the handlers of items on the query side
+MOVE_HANDLERS = os.path.join(ROOT, 'engine', 'rules', 'moves_query.py')  # the handlers of moves on the query side
 THE_POKEMON = ('pkm', 'user', 'target', 'first', 'second')       # what engine/queries.py calls a Pokemon
 THE_ASKED_MOVES = ('earthquake', 'thunderbolt', 'pursuit', 'closecombat', 'knockoff', 'heavyslam', 'psychic',
                    'return', 'thunderwave')
@@ -107,28 +113,43 @@ class EveryAttributeTheQueriesReadIsOnASeen(unittest.TestCase):
 
     def test_it_is(self):
         read = _read_of(_tree(QUERIES), THE_POKEMON)
+        # since batch 5d-7/5e-2/5g-2 the query-side ability, item and move handlers read Pokemon attributes FOR the
+        # queries; loafs and choice_lock_move are asked only by engine/legality.py (which does not take a Seen view)
+        ability_tree = _tree(ABILITY_HANDLERS)
+        item_tree = _tree(ITEM_HANDLERS)
+        move_tree = _tree(MOVE_HANDLERS)
+        query_handlers = ast.Module(
+            body=[node for node in ability_tree.body
+                  if not (isinstance(node, ast.FunctionDef) and node.name == 'loafs')]
+                 + [node for node in item_tree.body
+                    if not (isinstance(node, ast.FunctionDef) and node.name == 'choice_lock_move')]
+                 + list(move_tree.body),
+            type_ignores=[])
+        read |= _read_of(query_handlers, THE_POKEMON)
         functions = _tree(FUNCTIONS)
         for name in ('calc_type_buff', 'imm_ground'):
             read |= _read_of(_function(functions, name), THE_POKEMON)
         self.assertEqual(read - set(views.Seen.__slots__), set())
         # the list was read off the source: it holds what the queries ask of a Pokemon
+        # (poison and toxic left it with issue 21's fix: the queries read `status` again;
+        # the views keep their own derived slots for the old AIs' scoring)
         self.assertLessEqual({'Atk', 'Satk', 'Def', 'Sdef', 'Spe', 'Acc', 'Eva', 'stats', 'stat_lv', 'vstatus',
-                              'status', 'round_dmg', 'weight', 'base_weight', 'current_ability', 'poison', 'toxic',
+                              'status', 'round_dmg', 'weight', 'base_weight', 'current_ability',
                               'off_field', 'to_switch', 'used_move', 'lock_round', 'metronome', 'multi_count'}, read)
 
     def test_the_field_has_what_the_queries_ask_of_it(self):
         asked = _read_of(_tree(QUERIES), ('env',))
-        # since batch 5b of the refactor the registries read the field FOR the queries (the asks of the field in
-        # engine/hooks.py and the handlers of the field states on the query side): a view is handed to them as an Env.
+        # since batch 5b/5d-7 of the refactor the registries read the field FOR the queries (the asks of the field in
+        # engine/hooks.py and the query-side handlers of the rule layer): a view is handed to them as an Env.
         # A module of the settle side is not to be added here: the old AIs ask the queries only.
         tree = _tree(HOOKS)
         read = ast.Module(body=[_function(tree, name) for name in ('ask_field', 'ask_side', 'ask_slot')]
-                          + list(_tree(HANDLERS).body), type_ignores=[])
+                          + list(_tree(HANDLERS).body) + list(_tree(ABILITY_HANDLERS).body), type_ignores=[])
         asked |= _read_of(read, ('env',))
         # the registries ask a side's and a slot's conditions of the field itself (``get_sidecond``, ``get_slotcond``),
         # as the rule did before it moved: a field may answer them its own way (tests/test_old_ai_queries.py does)
         how = {'get_sidecond', 'get_slotcond'}
-        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather'} | how)
+        self.assertEqual(asked, {'weather', 'terrain', 'pseudo_weather', 'neutralizing_gas'} | how)
         self.assertLessEqual(asked - how, set(views.Field.__slots__))
         self.assertTrue(callable(views.Field.__getattribute__))
 
@@ -327,14 +348,15 @@ class AViewIsWhatTheObservationSays(unittest.TestCase):
         self.assertEqual((seen[0]['env']['sidecond'][1]['reflect'], seen[0]['env']['sidecond'][0]['reflect']), (3, 0))
 
     def test_a_weight_of_zero_is_one(self):
-        """The Gmax forms weigh 0 in the pokedex (pending issue 3): a view takes 1, and the estimate does not divide
-        by zero."""
+        """A weight the observation hides is told as 1 in a view, and the estimate does not divide by zero.
+        (Since R7 (#3) the Gmax forms carry their species' real weights in the pokedex; the projection keeps
+        the view's fallback for a Pokemon whose weight is still hidden.)"""
         _, seen = _state({})
         field = views.Field(seen[0]['env'])
         mine, shown = _mine(seen)
         self.assertEqual(views.own(dict(mine, weight=0), field).weight, 1.0)
         gmax = views.believed(dict(shown, name='Venusaur-Gmax', weight=0, hp_perc=1.0), RAW, field)
-        self.assertEqual((gmax.weight, gmax.base_weight), (1.0, 0))
+        self.assertEqual(gmax.weight, 1.0)
         asked = queries.damage(views.own(mine, field), gmax, Moves['heavyslam'], field, False)
         self.assertEqual(asked.power, 120)            # the user (a Mamoswine, 297 kg) is the heavier by far
 

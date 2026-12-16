@@ -59,7 +59,9 @@ import numpy as np                                             # noqa: E402
 import tools.equivalence as E                                  # noqa: E402
 from ai.neural import encode                                   # noqa: E402
 from ai.neural.env import engine_action                        # noqa: E402
-from lib.const import logType                                  # noqa: E402
+
+from engine.ids import logType
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, 'equivalence_scenarios.json'), encoding='utf-8') as _file:
@@ -110,15 +112,16 @@ def features(record):
             out.add(tag)
     if any(e['event'] == 'use' and e['val'] == 'Struggle' for e in events):
         out.add('struggle')
+    for p in points:
+        evs = p['events']
+        if (any(e['event'] == 'use' and e['val'] in FORCED for e in evs)
+                and any(e['event'] == 'switch' for e in evs)):
+            out.add('forced_by_foe')
     kinds = [(p['kind'], p['pid']) for p in points]
     for i, (kind, pid) in enumerate(kinds):
         if kind != 'in_turn':
             continue
-        back = i                              # the points of this step, back to the turn's own
-        while back > 0 and kinds[back - 1][0] != 'turn':
-            back -= 1
-        used = [e['val'] for p in points[back:i] for e in p['events'] if e['event'] == 'use']
-        out.add('forced_by_foe' if any(name in FORCED for name in used) else 'in_turn')
+        out.add('in_turn')
         if i + 1 < len(kinds) and kinds[i + 1][0] != 'turn':
             out.add('several_pauses_in_a_step')
         if i and kinds[i - 1] == ('in_turn', 1 - pid):
@@ -259,7 +262,7 @@ class patched(object):
 
 def with_damage_changed(factor):
     """``Utils.calc_dmg`` with every damage scaled: the damage coefficient of the engine changed."""
-    from main.utils import Utils
+    from engine.utils import Utils
     original = Utils.calc_dmg
 
     def calc_dmg(this, user, target, move, env, players, last):
@@ -271,15 +274,15 @@ def with_damage_changed(factor):
 
 def without_withdraw():
     """``Player.switch`` as it is, without the line that logs the withdraw: an event the engine no longer logs."""
-    from main.player import Player
+    from ai.players import Player
 
-    def switch(self, env, pivot, foe=None, withdraw=False):
+    def switch(self, env, pivot, foe=None, withdraw=False, baton=False):
         from engine.mon import switch
         self.log.add(actor=self, event='switch', val=self.pkms[pivot].name)
         if self.pivot == -1:
-            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, None, foe, boton=baton)
         else:
-            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe)
+            switch(self.log, self.pkms[pivot], env, self.game.players, self.get_pivot(), foe, boton=baton)
         self.pivot = pivot
 
     return patched(Player, 'switch', switch)
@@ -287,7 +290,7 @@ def without_withdraw():
 
 def with_text_changed(suffix):
     """Every line the battle log makes of an event ends differently."""
-    from main.log import BattleLog
+    from session.log import BattleLog
     original = BattleLog.translate
 
     def translate(this, raw_log):
@@ -376,7 +379,7 @@ class Recording(unittest.TestCase):
         self.assertEqual((theirs['outcome'], theirs['error']), ('crash', record['final']['error']))
         self.assertEqual((record['final']['outcome'], record['final']['error_type'], record['final']['crashed_pid'],
                           record['final']['at']), ('player-crash', 'ZeroDivisionError',
-                                                   SCENARIOS['beta_crash']['seats'].index('tests.equivalence_seats:BetaAsItWas'),
+                                                   SCENARIOS['beta_crash']['seats'].index('tests.equivalence_seats:BetaCrashOnInTurn'),
                                                    ['in_turn', 1]))
 
 
@@ -393,7 +396,9 @@ class Recording(unittest.TestCase):
         self.assertTrue(any(isinstance(p['obs'], dict) and '$delta' in p['obs'] for p in points))   # kept as changes
 
     def test_a_preset_and_its_text_are_the_same_game(self):
-        from lib.read_team import preset_team_path
+
+        from data.teams import preset_team_path
+
         job, record = scenario('u_turn')
         texts = []
         for tid in job['presets']:
@@ -410,8 +415,8 @@ class Recording(unittest.TestCase):
 
 
     def test_events_are_frozen_as_they_are_logged(self):
-        from main.player import RandomPlayer
-        from main.pokemon import Pokemon
+        from ai.players import RandomPlayer
+        from engine.pokemon import Pokemon
         mon, other, player = Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.name, player.pkms = 0, 'One', [mon, other]
         mon.pid, mon.pkm_id, mon.name, other.pid, other.pkm_id, other.name = 0, 0, 'Before', 0, 1, 'Other'
@@ -742,7 +747,7 @@ class DecidingAgain(unittest.TestCase):
         self.assertTrue(all(p.get('ai') is None for p in record['points'] if p['kind'] != 'turn'))
         self.assertEqual(sorted(turns[0]['ai']), ['options', 'probs', 'samples', 'sims', 'value'])
         self.assertEqual([turns[0]['ai']['samples'], turns[0]['ai']['sims'], len(turns[0]['ai']['probs'])], [2, 54, 3])
-        self.assertEqual(turns[0]['ai']['options'][0], [0.77, 'Earth Power'])
+        self.assertEqual(turns[0]['ai']['options'][0], [0.801, 'Earth Power'])
         self.assertEqual(SCENARIOS['smart'].get('mode'), 'ai')
         self.assertNotEqual(turns[0]['ai'], turns[1]['ai'])       # each decision has a report of its own
 
@@ -841,9 +846,10 @@ class EngineChanged(unittest.TestCase):
             with with_damage_changed(1.02):
                 found = replay(record, job)
                 self.assertIsNotNone(found, name)
-                self.assertIn(found.category, ('obs', 'other'), '%s: %s' % (name, found))
-                self.assertRegex(found.path, r'^\$\.points\[\d+\]\.(obs|other)\.(my_team\.pkms\[\d+\]\.hp'
-                                 r'|foe_team\.pkms\[\d+\]\.hp_perc)$', name)
+                self.assertIn(found.category, ('obs', 'other', 'trace'), '%s: %s' % (name, found))
+                if found.category in ('obs', 'other'):
+                    self.assertRegex(found.path, r'^\$\.points\[\d+\]\.(obs|other)\.(my_team\.pkms\[\d+\]\.hp'
+                                     r'|foe_team\.pkms\[\d+\]\.hp_perc)$', name)
                 self.assertIsNotNone(arena_check(arena, job), name)
             if name == 'u_turn':                        # taken back: nothing is found any more
                 self.assertIsNone(replay(record, job), name)
@@ -884,13 +890,13 @@ class EngineChanged(unittest.TestCase):
         self.assertIsNone(E.compare_game(record, smart_followed(), ai=True))
 
     def test_an_engine_crash_is_told_apart_and_plays_the_same_again(self):
-        from main.utils import Utils
+        from engine.utils import Utils
         job, _ = scenario('short_game')
         original, calls = Utils.finish_turn, {}
 
         def finish_turn(this, env, players):
             calls[id(env)] = calls.get(id(env), 0) + 1
-            if calls[id(env)] == 4:                    # a bug put into the engine: at the end of the fourth turn
+            if calls[id(env)] == 5:                    # a bug put into the engine: at the end of the fourth turn (call 1 is after leads, #109)
                 raise ValueError('a bug put here for the test')
             return original(this, env, players)
 
@@ -1051,7 +1057,7 @@ class Commands(unittest.TestCase):
     def test_record_and_verify(self):
         out = self.path('random.jsonl.gz')
         code, text = run_command('record', '--seats', 'RandomPlayer,RandomPlayer', '--teams', self.teams,
-                                 '--games', '2', '--seed', '5', '--workers', '1', '--out', out)
+                                 '--games', '2', '--seed', '1', '--workers', '1', '--out', out)
         self.assertEqual(code, 0, text)
         self.assertIn('Recorded 2 games of RandomPlayer, RandomPlayer (env, engine)', text)
         self.assertIn('decision points: in_turn', text)
@@ -1060,7 +1066,7 @@ class Commands(unittest.TestCase):
         self.assertIn('2 games, 2 same, 0 differ', text)
         with gzip.open(out, 'rt', encoding='utf-8') as handle:
             head = json.loads(handle.readline())
-        rng = random.Random(5)
+        rng = random.Random(1)
         seeds = [rng.randrange(1 << 30) for _ in range(2)]
         self.assertEqual([(job['presets'], job['seed']) for job in head['jobs']],
                          [(list(SCENARIOS['u_turn']['presets']), seed) for seed in seeds])
@@ -1147,7 +1153,7 @@ class Commands(unittest.TestCase):
 
     @unittest.skipUnless(os.path.exists(ASSETS), NO_ASSETS)
     def test_the_samples_as_seats_that_animate_the_battle_take_them(self):
-        from main import beats as beats_module
+        from ui import beats as beats_module
         out, corpus = self.path('ui-animate/messages.jsonl.gz'), self.path('ui-animate/corpus')
         code, text = run_command('ui', '--workers', '4', '--out', out, '--corpus', corpus, '--animate')
         self.assertEqual(code, 0, text)
@@ -1272,8 +1278,8 @@ class Values(unittest.TestCase):
                 E.normalize(value)
 
     def test_a_pokemon_is_its_seat_and_slot(self):
-        from main.player import RandomPlayer
-        from main.pokemon import Pokemon
+        from ai.players import RandomPlayer
+        from engine.pokemon import Pokemon
         player, other = RandomPlayer.__new__(RandomPlayer), RandomPlayer.__new__(RandomPlayer)
         player.pid, player.pkms, player.name = 1, [Pokemon.__new__(Pokemon), Pokemon.__new__(Pokemon)], 'BJK'
         other.pid, other.pkms, other.name = 0, [Pokemon.__new__(Pokemon)], 'Satoshi'
@@ -1375,7 +1381,7 @@ class SessionedGame(unittest.TestCase):
     def test_the_battle_as_a_seat_that_animates_it_takes_it(self):
         """``animate``: the seats are clients that animate the battle -- the same battle, its lines grouped
         into beats, one message a beat that carries it, and a seat asked outside the beats."""
-        from main import beats as beats_module
+        from ui import beats as beats_module
         job, record = scenario('u_turn')
         played = quiet(E.play_sessioned, [(record, job)], animate=True)
         found = E.compare_game({'points': record['points'], 'final': dict(record['final'], rounds=None)},

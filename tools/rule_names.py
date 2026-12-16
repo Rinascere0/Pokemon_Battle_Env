@@ -6,7 +6,7 @@ The code of a tree is read with Python's own parser; only the data tables are im
 run.  A SITE is one place where a name of the game (an ability, an item, a move, a field state, a status, a volatile
 status, a species, a type) is compared with something, looked for in a literal of names, or read as the key of a
 lookup (``vstatus['taunt']``, ``pkm.vstatus.get('leechseed')``); a TABLE is a literal of such names assigned to a
-name (the tables of lib/const.py, the lists inside functions), and every place the name is read is a use of it.
+name (the tables of engine/ids.py, the lists inside functions), and every place the name is read is a use of it.
 
 Each site says what it compares (``expr``) and what that is (``roots``: the attribute chains it comes from, aliases
 followed inside the function: ``ability = pkm.ability`` makes ``ability == 'Intimidate'`` a comparison of an
@@ -21,8 +21,8 @@ of a lookup (its result says whether the key was there), or of what a key is wri
 
     python tools/rule_names.py <tree> [--json <file>] [--name <Name>] [--class ability,item,...] [--scope rule|all]
 
-Without --json the summary is printed: sites by class and file for the rule code (engine, main/utils.py,
-main/env.py, main/pokemon.py, lib/const.py, lib/functions.py), and with --scope all for the AI's code too.
+Without --json the summary is printed: sites by class and file for the rule code (``engine/`` -- ``engine/pokemon.py``, ``engine/env.py`` and
+``engine/utils.py`` are in the package since stage 6a -- and engine/ids.py, engine/queries.py), and with --scope all for the AI's code too.
 """
 import argparse
 import ast
@@ -32,9 +32,9 @@ import os
 import re
 import sys
 
-RULE = ('engine/', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'main/player.py', 'lib/const.py', 'lib/functions.py',
-        'lib/read_team.py')
-AI = ('ai/', 'lib/tool.py', 'lib/tool2.py', 'lib/views.py', 'lib/model.py')
+RULE = ('engine/', 'ai/players.py', 'engine/ids.py', 'engine/queries.py',
+        'data/teams.py')
+AI = ('ai/', 'ai/legacy/tool.py', 'ai/legacy/tool2.py', 'engine/views.py')
 LOOKUPS = ('get', 'pop', 'setdefault')
 ENDS = collections.OrderedDict([                 # the end of an attribute chain -> the class of what it holds
     ('current_ability', 'ability'), ('base_ability', 'ability'), ('ability', 'ability'),
@@ -219,16 +219,22 @@ def tables_in(module, tables):
 
 def shared_tables(tree, files, tables):
     """``{name: [names]}`` of the tables defined at the top level of a file, when every file that assigns the name
-    at the top level gives it the same literal of names: the tables of lib/const.py are imported under their own
+    at the top level gives it the same literal of names: the tables of engine/ids.py are imported under their own
     name, and a use of one in another file is a use of the table.  A name that is given anything else anywhere (another
     table, or a plain value) is left out."""
     found = {}
+    aliases = []
     for rel in files:
         source = read_source(tree, rel)
         if source is None:
             continue
         module = ast.parse(source, rel)
         for node in module.body:
+            if isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.asname and alias.asname != alias.name:
+                        aliases.append((alias.name, alias.asname))
+                continue
             if not isinstance(node, (ast.Assign, ast.AnnAssign)):
                 continue
             got = literal_names(node.value) if node.value is not None else None
@@ -241,6 +247,13 @@ def shared_tables(tree, files, tables):
                             found[one.id] = AMBIGUOUS              # another table, or no table of names, somewhere
                         else:
                             found.setdefault(one.id, got if got is not None else AMBIGUOUS)
+    for src_name, dst_name in aliases:
+        got = found.get(src_name)
+        if got is not None and got is not AMBIGUOUS:
+            if dst_name in found and found[dst_name] is not AMBIGUOUS and set(found[dst_name]) != set(got):
+                found[dst_name] = AMBIGUOUS
+            else:
+                found.setdefault(dst_name, got)
     return found
 
 
@@ -437,12 +450,14 @@ def tables_of_names(tree):
 def files_of(tree):
     """Every Python file below the folders of the program, the data tables and tools left out."""
     files = []
-    for folder in ('engine', 'main', 'lib', 'ai', 'session', 'ui', 'net'):
+    for folder in ('engine', 'main', 'ai', 'session', 'ui', 'net', 'data'):
         base = os.path.join(tree, folder)
         for d, _, names in os.walk(base):
             for name in sorted(names):
-                if name.endswith('.py') and name not in ('moves.py', 'pokedex.py', 'moveset.py'):
-                    files.append(os.path.relpath(os.path.join(d, name), tree))
+                if name.endswith('.py'):
+                    rel = os.path.relpath(os.path.join(d, name), tree)
+                    if rel not in ('data/moves.py', 'data/pokedex.py', 'data/moveset.py'):
+                        files.append(rel)
     return sorted(files)
 
 

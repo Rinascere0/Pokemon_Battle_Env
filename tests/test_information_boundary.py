@@ -37,7 +37,7 @@ from engine import observe, project, queries                                    
 from engine.events import emit                                                                   # noqa: E402
 from engine.turn import field_like, side_of                                                      # noqa: E402
 import tests.test_engine_turn as flow_tests                                                      # noqa: E402
-from tests.test_smart_ai import quiet                                                            # noqa: E402
+from tests.fixtures import quiet                                                                 # noqa: E402
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 FODDER = flow_tests._sheet('Magikarp', 'Leftovers', 'Swift Swim', WAIT)

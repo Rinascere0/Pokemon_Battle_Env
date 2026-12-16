@@ -35,8 +35,10 @@ from typing import NamedTuple, Optional
 from engine import actions
 from engine.legality import legal
 from engine.project import project
-from engine.turn import IN_TURN, TURN, TurnFlow
-from lib.const import ActionType
+from engine.turn import BatonPass, IN_TURN, TURN, TurnFlow
+
+from engine.ids import ActionType
+
 
 Refused = actions.Refused
 
@@ -196,6 +198,11 @@ class Battle(object):
     def legal(self, seat):
         """What seat ``seat`` may hand in now (``engine.legality.legal``)."""
         return legal(self.players[seat], self.env, self.players)
+
+    @property
+    def baton_pass(self):
+        """Whether the pending ``IN_TURN`` switch is a Baton Pass handoff."""
+        return isinstance(self.flow._switch, BatonPass)
 
     def observe(self, seat):
         """What seat ``seat`` is told of the battle (``engine.project.project``, under the information

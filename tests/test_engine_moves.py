@@ -1,4 +1,4 @@
-"""Engine tests of single moves: Flying Press, Rage, Sparkling Aria, Uproar, the locked moves
+"""Engine tests of single moves: Flying Press, Rage, Sparkling Aria, Uproar, Pain Split, the locked moves
 and the Fang moves.
 
 Run from the repository root::
@@ -7,6 +7,8 @@ Run from the repository root::
 
 What they guard against (all of it was wrong before):
 
+* ``Pain Split`` left the HP of the two as floats (the average of an odd sum is a fraction): the game
+  has the average rounded down, for both.
 * ``Flying Press`` raised a KeyError on every hit: the Flying part of its type
   effectiveness was looked up with the number of the type instead of its name.
 * ``Rage``, ``Sparkling Aria`` and ``Uproar`` raised a KeyError as soon as their effect
@@ -17,7 +19,7 @@ What they guard against (all of it was wrong before):
   two or three, ``Uproar`` for four instead of three; Uproar neither woke anybody up nor
   kept anybody awake.
 * ``Freeze-Dry`` was a plain Ice move, in the engine and in the copies of ``calc_type_buff``
-  of the old AIs (``lib/tool.py``, ``lib/tool2.py``): its name was compared with ``Freeze
+  of the old AIs (``ai/legacy/tool.py``, ``ai/legacy/tool2.py``): its name was compared with ``Freeze
   Dry`` (a space) where the move data says ``Freeze-Dry``, so it was never super effective
   against Water.  The old AIs keep no copy since stage 3 of the architecture refactor: they
   rate a move through ``engine/queries.py``, and the two tests of them ask their ``calc_dmg``.
@@ -37,13 +39,17 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from data.moves import Moves                                    # noqa: E402
-from lib import tool, tool2                                     # noqa: E402
-from lib.const import ActionType                                # noqa: E402
+from ai.legacy import tool
+from ai.legacy import tool2# noqa: E402
+
+from engine.ids import ActionType
+
 from engine.mon import cure_status, cure_vstatus                # noqa: E402
 from tests.battle_steps import round_of                          # noqa: E402
 from tests.test_engine_abilities import SNORLAX, _hit, _mon      # noqa: E402
-from tests.test_engine_mold_breaker import (                     # noqa: E402
-    _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn, quiet)
+from tests.fixtures import (                                     # noqa: E402
+    _Pinned, _battle, _block, _lost, _mentions, _pivot, _team, _turn,
+    quiet)
 
 # Cross Chop and Flying Press have the same category, type and power: the damage of the
 # two moves differs by the effectiveness of the Flying part of Flying Press
@@ -128,7 +134,7 @@ def _rated_by_the_old_ais(types, key, roost=0):
     """``(what Alpha rates it at, what Beta rates it at)``: the move ``key`` of the move table against a Pokemon of
     ``types`` that holds nothing a rule reads and has Roost up (``roost`` 1) or not, on the observation of
     Hawlucha against Tangrowth.  The old AIs keep no copy of the type chart since stage 3 of the architecture
-    refactor: they rate a move through ``engine/queries.py``, over views of an observation (``lib/views.py``), so
+    refactor: they rate a move through ``engine/queries.py``, over views of an observation (``engine/views.py``), so
     they are asked on a real one.  The user is Hawlucha, with neither an item nor an ability that goes by the
     type effectiveness.  Beta works from a set it guesses for the other side (the usage statistics): one is
     written in by hand."""
@@ -178,7 +184,7 @@ class FlyingPressTests(unittest.TestCase):
             self.assertTrue(_mentions(lines, "didn't effect"), move)
 
     def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
-        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        """ai.legacy.tool and ai.legacy.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
         since they ask the engine: Flying Press is rated as Fighting and as Flying, and Roost takes the Flying
         type of the target away."""
         water = _rated_by_the_old_ais(('Water',), 'flyingpress')             # neutral, as Fighting and as Flying
@@ -216,7 +222,7 @@ class FreezeDryTests(unittest.TestCase):
         self.assertTrue(_mentions(lines, "It's super effective!"))
 
     def test_the_old_ais_rate_it_by_the_engine_s_type_chart(self):
-        """lib.tool and lib.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
+        """ai.legacy.tool and ai.legacy.tool2 kept a copy of calc_type_buff for their dict-shaped Pokemon; they keep none
         since they ask the engine: Freeze-Dry against Water is a half, four times."""
         electric = _rated_by_the_old_ais(('Electric',), 'freezedry')         # Ice as Ice
         for types, times in ((('Water',), 2), (('Grass',), 2), (('Fire',), 0.5)):
@@ -417,6 +423,41 @@ class UproarTests(unittest.TestCase):
         self.assertEqual(me.vstatus['uproar'], 0)                  # and nobody is kept awake any more
 
 
+class PainSplitTests(unittest.TestCase):
+    """Pain Split leaves both at the average of their HP, rounded down to a whole number, and neither above its
+    own maximum.  Until 2026-12-13 the average was a fraction whenever the sum was odd (pending issue 39), and
+    the HP of the two stayed floats for the rest of the game."""
+
+    MEW = _mon('Mew', 'Expert Belt', 'Synchronize', ['Pain Split', 'Protect', 'Splash', 'Rest'])         # 404 HP
+    SHUCKLE = _mon('Shuckle', 'Expert Belt', 'Sturdy', ['Splash', 'Protect', 'Rest', 'Splash'])          # 244 HP
+
+    def _split(self, mine, its):
+        """One round in which Mew, at ``mine`` HP, uses Pain Split on Shuckle at ``its`` HP: the two HP after it."""
+        g = _battle(self.MEW, self.SHUCKLE)
+        me, foe = _pivot(g, 0), _pivot(g)
+        me.HP, foe.HP = mine, its
+        with _Pinned():
+            _turn(g, 'Pain Split', 'Splash')
+        return me.HP, foe.HP
+
+    @quiet
+    def test_an_odd_sum_leaves_both_at_the_whole_number_below_the_average(self):
+        self.assertEqual(self._split(100, 243), (171, 171))             # the average is 171.5
+        self.assertEqual(self._split(243, 244), (243, 243))             # the user is the lower one: 243.5
+
+    @quiet
+    def test_the_hp_are_whole_numbers_afterwards(self):
+        for mine, its in ((404, 244), (404, 243), (243, 243)):
+            for hp in self._split(mine, its):
+                self.assertIsInstance(hp, int, (mine, its))
+
+    @quiet
+    def test_neither_ends_above_its_own_maximum(self):
+        self.assertEqual(self._split(301, 244), (272, 244))             # 272.5 rounded down; Shuckle is full at 244
+        self.assertEqual(self._split(404, 243), (323, 244))             # the average 323.5 is above Shuckle's maximum
+        self.assertEqual(self._split(404, 244), (324, 244))
+
+
 class StatusLogTests(unittest.TestCase):
     """A cured status is announced by its name."""
 
@@ -495,13 +536,14 @@ class FutureSightTests(unittest.TestCase):
         with _Pinned():
             lines = _turn(g, 'Splash', 'Future Sight')
         self.assertTrue(_mentions(lines, 'Future Sight'))
-        aimed = g.players[0].pkms[0]                   # the lead, knocked out by it: the one it was aimed at
+        aimed = g.players[0].pkms[0]                   # Turn 0 sets slot attack without crashing or hitting yet (#24)
+        self.assertTrue(aimed.alive)
+        self.assertIsNotNone(g.env.slot_condition[0]['future'])
+        with _Pinned():                                # 2 turns later, Future Sight strikes and knocks out Magikarp
+            _turn(g, 'Splash', 'Roost')
+            _turn(g, 'Splash', 'Roost')
         self.assertFalse(aimed.alive)
-        self.assertEqual(len(aimed.future), 1)
-        with _Pinned():                                # and the battle goes on: the next Magikarp is on the field
-            lines = _turn(g, 'Splash', 'Psychic')
-        self.assertTrue(_mentions(lines, 'used Psychic'))
-        self.assertIsNot(_pivot(g, 0), aimed)
+        self.assertIsNone(g.env.slot_condition[0]['future'])
 
 
 TOXAPEX = _block('Toxapex', 'Leftovers', 'Regenerator', ['Baneful Bunker', 'Scald', 'Recover', 'Toxic'])
@@ -539,20 +581,22 @@ class ZPartingShotTests(unittest.TestCase):
         """The Z effect was stored on the Pokemon itself (``user.slotCondition``), which has no
         such attribute: ``AttributeError: 'Pokemon' object has no attribute 'slotCondition'``.
         It belongs to the side's slot conditions, where the next Pokemon to come in is healed
-        and cured, as the rule says."""
+        and cured, as the rule says.  With issue 41 fixed, Parting Shot also lowers the foe's
+        Attack and Special Attack and switches the user out immediately."""
         g = _battle(_team(INCINEROAR, HURT_SNORLAX), _team())
         g.players[0].pkms[1].HP = g.players[0].pkms[1].maxHP // 3       # Snorlax will come in hurt
         g.players[0].pkms[1].status = 'psn'                             # and poisoned
+        foe = _pivot(g, 1)
         _hand_in(g, g.players[0].pid, {'type': ActionType.Z_Move, 'item': _pivot(g, 0).move_infos[0]})
         _hand_in(g, g.players[1].pid, _move_action(g.players[1], 'Splash'))
         with _Pinned():
-            lines = _play(g)
+            lines = _play(g, serve=lambda seat: 1)                      # Parting Shot switches Snorlax in at once
         self.assertTrue(_mentions(lines, 'Parting Shot'))
-        self.assertTrue(g.env.get_slotcond(_pivot(g, 0))['heal'])
-        _switch(g, 1, 'Splash')                                          # Snorlax comes in
+        self.assertEqual((foe.stat_lv['atk'], foe.stat_lv['spa']), (-2, -1))  # Intimidate (-1) + Parting Shot (-1/-1)
         self.assertEqual(_pivot(g, 0).name, 'Snorlax')
         self.assertIsNone(_pivot(g, 0).status)                           # and cured
         self.assertEqual(_lost(g, 0), 0)                                 # healed in full
+        self.assertFalse(g.env.get_slotcond(_pivot(g, 0))['heal'])       # slot condition consumed on switch-in
 
 
 SALAMENCE = _block('Salamence', 'Salamencite', 'Intimidate', ['Dragon Dance', 'Double-Edge', 'Earthquake', 'Roost'])

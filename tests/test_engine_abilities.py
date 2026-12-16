@@ -33,9 +33,12 @@ if ROOT not in sys.path:
 
 from data.pokedex import pokedex                               # noqa: E402
 from engine import queries                                      # noqa: E402
-from lib.functions import calc_stat_lv                          # noqa: E402
-from tests.test_engine_mold_breaker import (                    # noqa: E402
-    EXCADRILL, _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn, quiet)
+
+from engine.queries import calc_acc_lv, calc_stat_lv
+
+from tests.fixtures import (                                    # noqa: E402
+    EXCADRILL, _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn,
+    quiet)
 
 EXCADRILL_PLAIN = _mon('Excadrill', 'Leftovers', 'Sand Rush',   # the same Pokemon, no Mold Breaker
                        ['Earthquake', 'Rock Slide', 'Rapid Spin', 'Swords Dance'], nature='Jolly')
@@ -155,7 +158,7 @@ class UnawareScopeTests(unittest.TestCase):
         self.assertEqual((quagsire.Atk, quagsire.Def, quagsire.Satk, quagsire.Sdef),
                          (stats['atk'], stats['def'], stats['spa'], stats['spd']))
         self.assertEqual(quagsire.Spe, int(stats['spe'] * 2))                      # stage +2 doubles
-        self.assertEqual((quagsire.Acc, quagsire.Eva), (calc_stat_lv(-1), calc_stat_lv(2)))
+        self.assertEqual((quagsire.Acc, quagsire.Eva), (calc_acc_lv(-1), calc_acc_lv(2)))
 
     @quiet
     def test_an_accuracy_drop_of_this_turn_counts_against_the_foe_of_an_unaware_pokemon(self):

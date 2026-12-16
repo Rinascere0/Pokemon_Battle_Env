@@ -2,7 +2,9 @@
 
 from engine.events import emit
 from engine.hooks import ability
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 @ability('ignore_target_ability', 'moldbreaker')
@@ -11,6 +13,17 @@ from lib.const import logType
 @ability('ignore_stat_stages', 'unaware')
 def ignores_opposition():
     return True
+
+
+@ability('before_move', 'truant')
+def truant_before_move(log, user, players):
+    if user.truant_loaf:
+        user.truant_loaf = False
+        emit(log, actor=user, event=user.ability, type=logType.ability, players=players)
+        emit(log, actor=user, event='+truant', players=players)
+        return True
+    user.truant_loaf = True
+    return False
 
 
 @ability('prevent_flinch', 'innerfocus')
@@ -44,10 +57,9 @@ for _key, _type in (('aerilate', 'Flying'), ('galvanize', 'Electric'), ('refrige
 
 @ability('move_type', 'normalize')
 def normalize(move_type, power, move):
-    # Preserve the current error from multiplying the type string by a float.
-    move_type = 'Normal'
-    move_type *= 1.2
-    return move_type, power
+    # issue 22 fixed: every move becomes Normal at one and a fifth power
+    # (it multiplied the type string by 1.2 and raised)
+    return 'Normal', power * 1.2
 
 
 @ability('move_type', 'liquidvoice')
@@ -78,4 +90,11 @@ def protean(log, user, env, players, move, change_type, **given):
 @ability('reflect_move', 'magicbounce')
 def magic_bounce(log, target, players):
     emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+    return True
+
+
+@ability('before_priority', 'queenlymajesty')
+def queenly_majesty(log, target, players):
+    emit(log, actor=target, event=target.ability, type=logType.ability, players=players)
+    emit(log, event='fail')
     return True

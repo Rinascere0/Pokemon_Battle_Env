@@ -60,12 +60,15 @@ import numpy as np
 
 from data.moves import Moves
 from data.pokedex import pokedex
-import lib.const as const
-from lib.functions import calc_stat_lv
+import engine.ids as const
+from engine.queries import Attr_dict, Attr_Mat
+
+from engine.queries import calc_stat_lv
+
 from engine.project import LEFT, Told
 from ai.neural.env import MEGA, MOVE, N_ACTIONS, SWITCH, Z_MOVE
 
-TYPES = sorted(name for name in const.Attr_dict if name != 'NoAttr')
+TYPES = sorted(name for name in Attr_dict if name != 'NoAttr')
 TYPE_INDEX = dict((name, i) for i, name in enumerate(TYPES))
 STATUSES = (None, 'brn', 'slp', 'tox', 'psn', 'par', 'frz')
 STAGES = ('atk', 'def', 'spa', 'spd', 'spe', 'evasion', 'accuracy', 'ct')
@@ -89,7 +92,7 @@ TERRAINS = (None, 'psychicterrain', 'electricterrain', 'mistyterrain', 'grassyte
 MAPPING = 1
 COUNTED = frozenset(LEFT)
 MEAN = {'sleep': 0.2535, 'confusion': 0.4889, 'partiallytrapped': 0.7734, 'substitute': 0.8314,
-        'curse': 1.0, 'magnetrise': 1.0, 'smackdown': 1.0}
+        'curse': 1.0, 'smackdown': 1.0}
 A_FLAG = 0.25
 
 # the type multiplier of a damaging move, and log2 of it over 3
@@ -189,7 +192,7 @@ class Tables:
                                      (mv.get('priority') or 0) / 3.0),
                               TYPE_INDEX.get(mv.get('type'), -1)))
         self.move_effect = {}                   # (move id, defender types) -> (multiplier, log2 code)
-        self.type_row = dict((name, const.Attr_Mat[const.Attr_dict[name]]) for name in TYPES)
+        self.type_row = dict((name, Attr_Mat[Attr_dict[name]]) for name in TYPES)
         self.abilities = _Names()
         for i, name in enumerate(ids.ABILITIES):
             self.abilities[name.strip()] = i + 1
@@ -205,7 +208,7 @@ class Tables:
             mult = 1.0
             if typ >= 0 and (static[0] or static[1]):         # a damaging move of a known type
                 row = self.type_row[TYPES[typ]]
-                attr = const.Attr_dict
+                attr = Attr_dict
                 for name in defender:
                     column = attr.get(name)
                     if column is not None:
@@ -612,6 +615,10 @@ class Encoder:
         env = state['env']
         weather, terrain = env['weather'], env['terrain']
         name = weather['name']
+        if name == 'desolateland':
+            name = 'sunnyday'
+        elif name == 'primordialsea':
+            name = 'RainDance'
         out += [1.0 if name == k else 0.0 for k in WEATHERS]
         remain = weather['remain'] or 0
         out.append(remain * 0.125 if 0 <= remain <= 8 else (1.0 if remain > 8 else 0.0))

@@ -12,7 +12,10 @@ clones with the damage roll pinned, so static estimates agree with simulations.
 A per-decision memo (keyed by a signature of everything ``calc_dmg`` reads)
 keeps the thousands of evaluations cheap.
 """
-from lib.functions import get_attr_fac, imm_ground
+from data.rules.gen7 import CONFUSION_SELF_HIT
+
+from engine.queries import get_attr_fac, imm_ground
+
 from ai.smart_ai.sim import FixedRandom, by_pid
 
 WIN = 30.0
@@ -144,9 +147,9 @@ class Evaluator:
             return 1.0
         name = move['name']
         if name in ('Thunder', 'Hurricane'):
-            if env.weather == 'sunnyday':
+            if env.weather in ('sunnyday', 'desolateland'):
                 p = 0.5
-            elif env.weather == 'RainDance':
+            elif env.weather in ('RainDance', 'primordialsea'):
                 return 1.0
         elif name == 'Blizzard' and env.weather == 'hail':
             return 1.0
@@ -189,10 +192,13 @@ class Evaluator:
             eff = 1.0
             flags = mv.get('flags') or {}
             if 'charge' in flags and not user.charge:
-                eff = 1.0 if (name in ('Solar Beam', 'Solar Blade') and env.weather == 'sunnyday') else 0.5
+                eff = 1.0 if (name in ('Solar Beam', 'Solar Blade') and env.weather in ('sunnyday', 'desolateland')) else 0.5
             if 'multihit' in mv:
                 hits = mv['multihit']
                 eff *= 3.0 if isinstance(hits, list) else max(1, hits)
+            elif (user.ability == 'Parental Bond' and 'is_z_move' not in mv
+                  and 'charge' not in flags and 'isFutureMove' not in mv):
+                eff *= 1.25
             p = self.hit_prob(env, user, target, mv) * eff
             if name == 'Sucker Punch':
                 p *= 0.65
@@ -281,6 +287,8 @@ def _asleep(mon):
 
 def act_prob(mon):
     """Probability the mon manages to act next turn."""
+    if mon.vstatus['mustrecharge'] or (mon.ability == 'Truant' and mon.truant_loaf):
+        return 0.0
     p = 1.0
     st = mon.status
     if st == 'slp':
@@ -290,7 +298,9 @@ def act_prob(mon):
     elif st == 'par' and mon.ability != 'Quick Feet':
         p = 0.75
     if mon.vstatus['confusion'] and mon.ability != 'Own Tempo':
-        p *= 0.7
+        p *= 1 - CONFUSION_SELF_HIT
+    if mon.vstatus['attract']:
+        p *= 0.5
     return p
 
 

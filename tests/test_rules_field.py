@@ -26,22 +26,23 @@ if ROOT not in sys.path:
 import engine.rules.field as field                                             # noqa: E402
 import tools.rule_names as rule_names                                          # noqa: E402
 from data.moves import Moves                                                   # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team   # noqa: E402
-from tests.test_smart_ai import quiet                                          # noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                   # noqa: E402
+from tests.fixtures import quiet                                               # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
 WEATHER = (('sunnyday', 'Heat Rock'), ('RainDance', 'Damp Rock'), ('Sandstorm', 'Smooth Rock'), ('hail', 'Icy Rock'))
 TERRAIN = ('electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain')
 PSEUDO = ('fairylock', 'gravity', 'iondeluge', 'magicroom', 'mudsport', 'trickroom', 'watersport', 'wonderroom')
 ROOMS = ('magicroom', 'trickroom', 'wonderroom')         # setting one again switches it off
-ONE_ROUND = ('fairylock', 'iondeluge')                  # pseudo-weathers that last one round
+ONE_ROUND = ('iondeluge',)                              # pseudo-weathers that last one round
+TWO_ROUNDS = ('fairylock',)                             # pseudo-weathers that last two rounds (pending issue 199)
 # every move that sets a side condition, by the key it is stored under, and what today's code makes of them
 SIDE = tuple(sorted((row['sideCondition'], row['name']) for row in Moves.values() if 'sideCondition' in row))
 WALLS = ('lightscreen', 'reflect', 'auroraveil')        # Light Clay makes these three last longer
 HAZARDS = ('stealthrock', 'toxicspikes', 'spikes', 'stickyweb')      # never counted down; what Rapid Spin clears
 WALL_GROUP = ('reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist')      # what Defog clears
 LAYERS = {'spikes': 3, 'toxicspikes': 2}                 # how many may be laid; one of every other
-UNREAD = ('fairylock', 'iondeluge', 'luckychant', 'matblock', 'mist', 'safeguard', 'tailwind', 'wideguard')   # read by no rule
+UNREAD = ()                                             # every field state is read by at least one rule (R6-b)
 VEILLESS = tuple(key for key, _ in SIDE if key != 'auroraveil')      # every side condition but Aurora Veil
 
 
@@ -216,7 +217,8 @@ class ThePseudoWeathers(_TheField):
         for pseudo in PSEUDO:
             self.setUp()
             self.env.set_pseudo_weather(pseudo, self.log)
-            self.assertEqual(self.env.pseudo_weather[pseudo], 1 if pseudo in ONE_ROUND else 5, pseudo)
+            want = 1 if pseudo in ONE_ROUND else 2 if pseudo in TWO_ROUNDS else 5
+            self.assertEqual(self.env.pseudo_weather[pseudo], want, pseudo)
 
     def test_setting_a_room_again_switches_it_off_and_setting_any_other_again_fails(self):
         for pseudo in PSEUDO:
@@ -235,7 +237,7 @@ class ThePseudoWeathers(_TheField):
     def test_each_is_counted_down_on_its_own_and_told_over_when_it_ends(self):
         for pseudo in PSEUDO:
             self.setUp()
-            other = 'gravity' if pseudo in ONE_ROUND else 'mudsport' if pseudo == 'gravity' else 'gravity'
+            other = 'gravity' if pseudo in ONE_ROUND + TWO_ROUNDS else 'mudsport' if pseudo == 'gravity' else 'gravity'
             self.env.set_pseudo_weather(pseudo, self.log)
             self.env.set_pseudo_weather(other, self.log)
             self.told()
@@ -244,7 +246,7 @@ class ThePseudoWeathers(_TheField):
                 self.env.step_pseudo_weather(self.log)
                 self.assertEqual((self.env.pseudo_weather[pseudo], self.told()), (left, []), (pseudo, left))
             self.env.step_pseudo_weather(self.log)
-            ending = [pseudo] if pseudo in ONE_ROUND else sorted((pseudo, other), key=PSEUDO.index)
+            ending = [pseudo] if pseudo in ONE_ROUND + TWO_ROUNDS else sorted((pseudo, other), key=PSEUDO.index)
             self.assertEqual(self.env.pseudo_weather[pseudo], 0, pseudo)
             self.assertEqual(self.told(), [(None, '-' + key, 0) for key in ending], pseudo)
             self.assertEqual(self.env.pseudo_weather[other], 5 - rounds, (pseudo, other))
@@ -255,10 +257,12 @@ class ThePseudoWeathers(_TheField):
         self.told()
         self.env.step_pseudo_weather(self.log)
         self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in ONE_ROUND])
+        self.env.step_pseudo_weather(self.log)
+        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in TWO_ROUNDS])
         self.assertEqual(self.told(), [])
-        for _ in range(4):
+        for _ in range(3):
             self.env.step_pseudo_weather(self.log)
-        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in PSEUDO if pseudo not in ONE_ROUND])
+        self.assertEqual(self.told(), [(None, '-' + pseudo, 0) for pseudo in PSEUDO if pseudo not in ONE_ROUND + TWO_ROUNDS])
         self.assertEqual(self.env.pseudo_weather, {pseudo: 0 for pseudo in PSEUDO})
 
 
@@ -475,9 +479,9 @@ class WhatTheFieldKeeps(_TheField):
     def test_the_keys_and_their_order(self):
         env = self.env
         self.assertEqual(list(env.side_condition[0]), [key for key, _ in SIDE])
-        self.assertEqual(list(env.slot_condition[0]), ['healingwish', 'Wish', 'lunardance', 'heal'])
+        self.assertEqual(list(env.slot_condition[0]), ['healingwish', 'Wish', 'lunardance', 'heal', 'future'])
         self.assertEqual(list(env.pseudo_weather), list(PSEUDO))
-        self.assertEqual(env.slot_condition[0], {'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0})
+        self.assertEqual(env.slot_condition[0], {'healingwish': 0, 'Wish': None, 'lunardance': 0, 'heal': 0, 'future': None})
         self.assertEqual(env.side_condition[1], {key: 0 for key, _ in SIDE})
         self.assertEqual(env.pseudo_weather, {pseudo: 0 for pseudo in PSEUDO})
         self.assertIsNot(env.side_condition[0], env.side_condition[1])
@@ -507,14 +511,15 @@ class TheDeclarationTables(unittest.TestCase):
         return found
 
     def test_every_state_of_the_field_is_one_row_of_one_table(self):
-        for kind, n in (('weather', 4), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 4)):
+        for kind, n in (('weather', 7), ('terrain', 4), ('pseudo', 8), ('side', 15), ('slot', 5)):
             self.assertEqual(list(field.TABLES[kind]), [row.key for row in field.TABLES[kind].values()], kind)
             self.assertEqual(len(field.TABLES[kind]), n, kind)
             for key in field.TABLES[kind]:
                 self.assertEqual(field.kind_of(key), kind)
         keys = [key for table in field.TABLES.values() for key in table]
         self.assertEqual(len(keys), len(set(keys)))                      # no key in two tables
-        self.assertEqual((len(keys), [key for key in keys if key.lower() not in Moves]), (35, ['heal']))
+        self.assertEqual((len(keys), [key for key in keys if key.lower() not in Moves]),
+                         (39, ['desolateland', 'primordialsea', 'deltastream', 'heal', 'future']))
         with self.assertRaises(KeyError):
             field.kind_of('sunny')
 
@@ -526,14 +531,14 @@ class TheDeclarationTables(unittest.TestCase):
                 if what in row:
                     set_by[kind].add(row[what])
         for kind, table in field.TABLES.items():
-            self.assertEqual(set_by[kind], set(table) - {'heal'}, kind)             # ``heal`` is written by a Z effect
+            self.assertEqual(set_by[kind], set(table) - {'heal', 'future'} - field.PRIMAL_WEATHERS, kind)
             for key, state in table.items():
                 self.assertEqual(state.name, Moves[key.lower()]['name'] if key.lower() in Moves else None, key)
 
     def test_the_order_of_the_rows_is_the_order_the_field_keeps_and_tells_them_in(self):
         self.assertEqual(list(field.SIDE_CONDITIONS), [key for key, _ in SIDE])
         self.assertEqual(list(field.PSEUDO_WEATHER), list(PSEUDO))
-        self.assertEqual(list(field.SLOT_CONDITIONS), ['healingwish', 'Wish', 'lunardance', 'heal'])
+        self.assertEqual(list(field.SLOT_CONDITIONS), ['healingwish', 'Wish', 'lunardance', 'heal', 'future'])
         self.assertEqual(sorted(field.CLEARED), ['spike', 'wall'])
         self.assertEqual(sorted(key for group in field.CLEARED.values() for key in group), sorted(HAZARDS + WALL_GROUP))
         self.assertTrue(all(key in field.SIDE_CONDITIONS for group in field.CLEARED.values() for key in group))
@@ -546,7 +551,8 @@ class TheDeclarationTables(unittest.TestCase):
             self.assertEqual((field.TERRAIN[terrain].turns, field.TERRAIN[terrain].longer),
                              (5, {'Terrain Extender': 8}), terrain)
         for pseudo in PSEUDO:
-            self.assertEqual(field.PSEUDO_WEATHER[pseudo].turns, 1 if pseudo in ONE_ROUND else 5, pseudo)
+            want = 1 if pseudo in ONE_ROUND else 2 if pseudo in TWO_ROUNDS else 5
+            self.assertEqual(field.PSEUDO_WEATHER[pseudo].turns, want, pseudo)
             self.assertEqual(field.PSEUDO_WEATHER[pseudo].again, 'off' if pseudo in ROOMS else 'fail', pseudo)
         for key, state in field.SIDE_CONDITIONS.items():
             self.assertEqual((state.layers, state.needs, state.counted,
@@ -562,13 +568,17 @@ class TheDeclarationTables(unittest.TestCase):
         for table, where in ((field.WEATHER, 'Env.step'), (field.TERRAIN, 'Env.step'),
                              (field.PSEUDO_WEATHER, 'Env.step_pseudo_weather')):
             for key, state in table.items():
-                self.assertEqual(state.counted, where, key)
+                self.assertEqual(state.counted, None if key in field.PRIMAL_WEATHERS else where, key)
         # the slot conditions: a Wish keeps its rounds and half of what its user has; the others are a mark
         me = type('Pokemon', (), {'maxHP': 301})()
         for key, state in field.SLOT_CONDITIONS.items():
-            wish = key == 'Wish'
-            self.assertEqual((state.turns, state.counted, state.initial, state.kept(me)),
-                             (2, 'Env.step', None, {'turn': 2, 'val': 150.5}) if wish else (1, None, 0, 1), key)
+            if key == 'Wish':
+                expected = (2, 'Env.step', None, {'turn': 2, 'val': 150.5})
+            elif key == 'future':
+                expected = (3, 'Utils.step_future', None, 1)
+            else:
+                expected = (1, None, 0, 1)
+            self.assertEqual((state.turns, state.counted, state.initial, state.kept(me)), expected, key)
 
     def test_the_readers_a_row_names_are_there_and_read_its_key(self):
         # every wrong entry is collected and they are reported together: a table of rows has more than one mistake
@@ -606,7 +616,7 @@ class TheDeclarationTables(unittest.TestCase):
             classes['field'].update(table)
         sites = rule_names.scan(ROOT, rule_names.files_of(ROOT), rule_names.tables_of_names(ROOT))
         for site in sites:
-            if site['scope'] != 'rule' or site['class'] not in classes or site['file'] == 'main/env.py':
+            if site['scope'] != 'rule' or site['class'] not in classes or site['file'] == 'engine/env.py':
                 continue
             for key in site['names']:
                 if key in classes[site['class']]:

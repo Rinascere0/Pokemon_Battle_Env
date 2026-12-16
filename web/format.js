@@ -4,7 +4,7 @@
    Until batch 4h of the refactor (2026-12-10) this file also worked the wording out -- the tokens of the
    status rows and of a Pokémon's badges, the name tags, the hover texts and the turn prompt -- as a port
    of ui/format.py.  The window no longer works anything out from a state: the server sends the view model
-   of each message with it (ui/presenter.py, the desktop window's own: main/web_server.py PageView), and
+   of each message with it (ui/presenter.py, the desktop window's own: app/web_server.py PageView), and
    what is left here is what turns a view model into HTML and looks -- ui/styles.py's part on the desktop.
    moveKey stays for web/fx.js, which reads the move table (PBE.moves) by it. */
 (function (root) {
@@ -54,7 +54,7 @@
     return PROMPT_LOOKS[kind] || PROMPT_LOOKS.waiting;
   }
 
-  // lib/functions.py move_to_key: the key of a move in the move table (data/moves.py, PBE.moves)
+  // engine/queries.py move_to_key: the key of a move in the move table (data/moves.py, PBE.moves)
   function moveKey(move) {
     return String(move).replace(/ /g, '').replace(/-/g, '').replace(/\[/g, '').replace(/\]/g, '').replace(/'/g, '').toLowerCase();
   }
@@ -80,7 +80,7 @@
     }).join(',');
   }
 
-  // Lines from log.translate(event=='round') look like "\nRound 3" (main/client_ui.py _BATTLE_LOG_ROUND_LINE).
+  // Lines from log.translate(event=='round') look like "\nRound 3" (ui/battle_window.py _BATTLE_LOG_ROUND_LINE).
   var BATTLE_LOG_ROUND_LINE = /^(\s*)(Round \d+)(\s*)$/i;
 
   PBE.format = {

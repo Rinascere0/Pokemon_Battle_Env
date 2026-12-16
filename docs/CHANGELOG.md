@@ -6,19 +6,687 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-16
+
+### #161 — chore(stage6f): the wrap-up — main/ and the root shells are gone, the docs point at the new homes
+
+- **内容：** 阶段 6 第六批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6f，收口）：
+  - 删根目录薄壳 `run.py` / `serve.py`（用户 2026-12-16 拍板，照方案原案）与 `main/__init__.py`（`main/` 目录就此删除）。入口只剩 `python -m app` / `pbe` / `pbe-serve`；`app/run.py` 的 USAGE 改为 `usage: python -m app [--menu]`。
+  - 两处按路径启动服务器的测试（`tests/test_web_server.py` 的 `EntryPointTests`）改走 `python -m app.serve`、`cwd=ROOT`（`-m` 需要仓库根在 sys.path；argparse 的 prog 仍是 `serve.py`——`-m` 下取模块文件名，`usage: serve.py` 的断言不变）；`tools/ui_dump.py` 起服务器的 Popen 同改；`tools/pick_tests.py` 的 `run.py`/`serve.py` READ_BY 行换成 `app/__main__.py`（无人导入的 `-m` 入口），`tests/test_pick_tests.py` 的钉子随行；`tests/test_game_shutdown.py` 的 `mainloop` 扫描表从 `main`/`session` 换成 `app`/`session`（线程对局的老家 `main/` 已删，4e 那批的守卫照原意扫现居的两个家）。
+  - 全仓 `grep -rn 'from main\.|from lib\.|import main\b|import lib\b'` 复核为 0（命中的两行是 `from app.run import main` 的名字尾词）；`web/` 静态注释里 6a/6c/6d 搬走模块的旧提法 33 处清完；带提交号的历史记述（`7587ed3`、`91c07fd`、"that tree's"）与 `tests/test_engine_observe.py` 的 "Before stage 3b" 注记按当时的位置保留。
+  - 文档全量清点：CLAUDE.md（命令块去重、入口一段改写、大厅一节）、README（16 处用法与两行仓库结构表）、LOBBY/WEB_CLIENT/ONLINE_PROTOCOL；[`MILESTONES.md`](MILESTONES.md) 记一条（阶段 6 收官，整份重构提案的路线表走完）；方案状态头与 6f 行补实施记录；提案 744 行勾线（路线表完成，文件去留按 WORKFLOW 第 8 条另开小 PR）。
+- **验收（用户拍板删薄壳，实际超出方案 L0，按 L1 走）：** 全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**（`-m` 形式的服务器入口测试在套件里实测）；`check_docs` 841 链接 OK；`python -m app --help` / `pbe-serve --help` 冒烟通过。
+- **声明的差异：** `python run.py` / `python serve.py` 两个命令不复存在（用户拍板）；`pbe-serve` 与 `python -m app.serve` 的 argparse prog 名仍分别是 `pbe-serve` 与 `serve.py`（`-m` 的固有行为），帮助文本以此为准。
+
+## 2026-12-15
+
+### #160 — build(stage6e): the packaging config enters the repository
+
+- **内容：** 阶段 6 第五批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6e，L1）：
+  - 新增 `pyproject.toml`（setuptools）：八个 Python 包（`app/ai/data/engine/net/session/ui` 及其子包，`ai/models` 子模块排除）；依赖与 [`requirements.txt`](../requirements.txt) 一致（PyQt5/redis/werkzeug，numpy/torch 作 `ai` 可选组——`requirements.txt` 本身不动，CI 矩阵继续从源码跑）；console 入口 `pbe = app.__main__:main`、`pbe-serve = app.serve:main`；数据不打包，`pyproject.toml` 里注释说明各数据位置（`data/`、`team/`）与两个子模块（`resource/assets`、`games/pokeshark`）的检出关系；`pip install -e .` 把文件留在原地、程序照仓库相对路径找它们。版本取静态 `1.0.0`（发行版自己的；回放头仍盖提交号，`session/replay.program_version`）。
+  - 新增 `app/__main__.py`：`python -m app` 与 `run.py` 等价（同一 `app.run.main`）。
+  - [`CLAUDE.md`](../CLAUDE.md) 命令段补 `pip install -e .` 与三条入口，薄壳一段说明入口在 `app/`。
+  - 顺带自纠：6d 的文档清扫把 CLAUDE.md 三处"6c 前 `main/…`"的历史注记误换成了"6c 前 `ui/…`"，本轮改回。
+- **验收（安装产物只冒烟，不进 CI）：** `pip install -e . --no-build-isolation --no-deps` 装入本机共享环境后，`python -m app --help`、`pbe --help`、`pbe-serve --help`、`python -m app.serve --help` 四条入口全部打出用法并退出 0（首跑的 `data/teams.py` 转义序列 SyntaxWarning 是待修 #102 类已知噪音，与打包无关）；冒烟后 `pip uninstall` 恢复环境干净。全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**（从源码跑，与 CI 口径相同）。`check_docs` 通过。
+- **声明的差异：** 无行为差异——三条入口与根目录两个薄壳走同一 `main`；仓库外行为只有"多出两条命令"。
+
+### #159 — refactor(stage6d): the drivers, the two ends and the entries move onto the five layers
+
+- **内容：** 阶段 6 第四批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6d，纯搬运、零行为变化）：驱动、两端与入口归位，`main/` 里只剩空的 `__init__.py`（6f 删）。
+  - `main/game.py` → `session/game.py`；`main/log.py` → `session/log.py`；`main/player.py` → `ai/players.py`（用户裁定的那一件）；`main/client.py` → `app/desktop.py`；`main/web_server.py` → `app/web_server.py`；`main/server.py` → `net/server.py`；根目录 `run.py`/`serve.py` → `app/run.py`/`app/serve.py`，根目录留薄壳（薄壳只导入并调用 `main`）。新增 `app/` 包。
+  - 约 120 处导入按脚本改写（模块式/别名式/`from main import X[, Y]` 三类形态，行尾注释保留换行——本批的改写器第一版在这里吞过行，22 个文件从 `HEAD` 恢复后重写，见"怎样确认"）。规格串 `main.player:AlphaPlayer` → `ai.players:AlphaPlayer`（竞技场/联赛的文档示例与 `tests/test_genius_styles` 的钉子）。
+  - 动态与路径形式的手修：`patch('main.server.…')` ×5 → `net.server`；`__import__('main.log')` 与源码串 `'main/log.py'`、`'main.player'`、`'main.game'` 等 → 新家；守卫的路径表（`ENGINE_FILES` ×2、`MODULE_DRAWS`、`RULE_CODE` → `ai/players.py`、`tools/rule_names.py` 的 `RULE`、`tools/pick_tests.py` 的范围与 `READ_BY`、`tests/test_game_shutdown.py` 的源码扫描表）；"谁在问登记表"的键 `player.py` → `players.py`。
+  - `engine/utils.py` 模块级不再导入上层（`__main__` 演示块里的 `Player`/`BattleLog` 改块内延迟导入）；`engine/turn.py` 的 `_Seat` 仍继承 `Player`——引擎因此还导入 `ai/players.py`，这一处上行导入随提案 6.3 的 `Player` 拆分（阶段外）保留，记在 CLAUDE.md 玩家一节。
+  - 选测器 `tools/pick_tests.py`：`EVERYTHING` 的 `net/` 改成逐个文件（`net/server.py` 搬进来后不再被"协议改动即全量"一并算上，恢复按导入到达）；`READ_BY` 加 `app/run.py`、`app/serve.py`（无人导入的入口）。
+  - 根薄壳只导出 `main`：`tests/test_ui_lobby.py` 改认 `app.run`（薄壳再导出的名字补丁不到，第一轮因此挂过真大厅，见"怎样确认"）。
+  - 文档活指针同步：CLAUDE.md（含薄壳一节与 `_Seat` 披露）、README、INFORMATION_CONTRACT、LOBBY、WEB_CLIENT、ONLINE_PROTOCOL、MILESTONES、待修清单 49 处、ACCEPTANCE/WORKFLOW、ai/ 三份、POKESHARK.md（含一条相对链接）、EQUIVALENCE_TOOL；历史记录（更新日志旧条目、已关闭 plans 的记述）按"当时的位置"保留。方案 6d 行补实施记录：`client.py` 整搬（`net/client_link.py` 的拆分按 2.1 节许可留作独立小批）；6f 行补记 `web/` 静态注释里 6a/6c 模块的旧提法约 35 处归 6f 清点。
+- **等价证据：** 基线沿用 `d413e97`（引擎行为零改动；6b/6c 已在它上面 21 项 verify 0 differ）。21 份记录在本批树上逐项 verify 全部 0 differ、冒烟 5/5（门禁脚本 smoke-3 的导入改指 `session.game`）。全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**。`check_docs` 832 链接 OK。入口脚本两条 CLI 路径（`run.py --nope` 用法报错、`serve.py --help`）与入口测试 5/5 另行实测。
+- **怎样确认（失败一轮 + 一次挂死）：** 第一轮全套 351 错误 + 3 失败，根子是本批改写器丢了行尾换行——带 `# noqa` 的改写行把下一行吞进注释（语法合法、语句丢失），`git diff --numstat` 的"加行 < 删行"精确点出 22 个文件，从 `HEAD` 恢复、修好改写器后重跑，随后补 `patch('main.server.…')` 字符串、动态导入、路径表三处（此前漏在四类形态之外）。改完的套件在 `test_ui_lobby` 挂死 3.5 小时：根薄壳再导出的 `run_client_lobby` 补丁不到，`run.main([])` 真开了大厅进 Qt 事件循环——根薄壳改为只导出 `main`、测试认 `app.run` 后入口测试 5/5；全套件此后经 `watchdog_suite.py` 跑（10 分钟无输出即转储全部线程栈并退出 99），本轮 13.7 分钟自然结束。守卫的修正只改期望与指向、不改守法。
+
+### #158 — refactor(stage6c): the dialogs and the window-side files move onto ui/
+
+- **内容：** 阶段 6 第三批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6c，纯搬运、零行为变化）：`main/ui_player.py` → `ui/ui_player.py`；`main/beats.py` → `ui/beats.py`；`main/client_ui.py` → `ui/battle_window.py`（模块随方案改名，导入方以 `import ui.battle_window as client_ui` 保留局部名）；七个对话框 `team_selection`/`team_preview`/`team_browser`/`setup_theme`/`setup_widgets`/`team_art`/`login_diag` → `ui/dialogs/`（新包，带空 `__init__.py`）。
+  - 约 90 处导入按脚本改写（仓库外 `tools/rewrite_6c.py`，模块式/别名式/`from main import X[, Y]` 四类形态；改写器曾把模块式 `from main import beats` 误写成名字式 `from ui.beats import beats`，20 行当场改正；本批没有星号式与花别名式）。`main/` 里留下的 `game.py`/`client.py`/`web_server.py`（6d 搬）的导入同步改写。
+  - 搬进 `ui/dialogs/` 的两处按 `__file__` 相对拼仓库根的路径补一层 `..`（`team_art._resource_dir` 的 `resource/`、`team_selection.team_base_dir` 的 `team/`；同层的 `ui/battle_window.py` 不受影响）；`tests/test_game_shutdown.py` 的源码扫描表跟着指到 `ui/ui_player.py`。
+  - 文档活指针同步：[`CLAUDE.md`](../CLAUDE.md) 五处、待修清单 43 处、[`LOBBY.md`](LOBBY.md)/[`WEB_CLIENT.md`](WEB_CLIENT.md)/[`MILESTONES.md`](MILESTONES.md)；历史记录（更新日志旧条目、已关闭的 plans）按"当时的位置"保留。[EQUIVALENCE_TOOL.md](plans/EQUIVALENCE_TOOL.md) 补记 ui_dump 在 `d413e97` 语料上的新口径（四个字宽类环境字段，master 逐字段计数相同）。
+- **等价证据：** 基线沿用 `d413e97`（`~/workspace/pbe_equivalence/20261215_master_d413e97/stage6/`；6b 已在它上面 21 项 verify 0 differ，本批只动使用方位置、引擎行为零改动，同一基线复用）。`tools/ui_dump.py run` 双端逐项对账（基线 `ui/corpus`，25 份 × 两座位 × online/offline）：桌面与网页各自对流的逐行比 **50/50 全同**；桌面对网页按文档口径 skip 后剩的四个字段（caption ×2、badges/1 ×2，字宽类环境差异）与 master（`168e30d`）同语料同命令**逐字段计数完全相同**（6,231 行比、4201 处原始差异两树一致）。21 份基线记录 verify 全部 0 differ、冒烟 5/5。分组 desktop+web+lib+tools：1,063 条 0 失败、0 多余跳过；全套 **2,149 条：2,146 通过、0 失败、0 错误、3 条 Playwright 预期跳过**（全套顺序下待修 #203 的偶发未出现）。
+- **怎样确认（失败一轮）：** 首轮四组 4 处失败/错误、5 个多余跳过，同一根子——七个对话框从 `main/`（1 层）搬到 `ui/dialogs/`（2 层）后按 `__file__` 拼 `..` 的路径差一层（`team_art.SPRITE_DIR` 误报"缺少素材"→ `web_server` 的 `sprite_url` 为 None、`test_ui_setup_parts` 的 5 条 ArtTests 跳过、`test_web_client_js` 的素材提示断言），加 `test_game_shutdown` 的扫描表仍指 `main/ui_player.py`；修后第二轮 0 失败。另见待修清单新记 [#203](PENDING_ISSUES.md)：`--group desktop web lib tools` 合跑时 `test_web_server` 的 `tearDownModule` 偶发 pop 空列表——master 上同命令可复现（对照树 `168e30d`），与 6c 无关；单组、`desktop+web` 两组合跑与全套 8 组顺序均绿。
+
+### #157 — refactor(stage6b): lib/ dissolves onto the five-layer layout
+
+- **内容：** 阶段 6 第二批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6b，纯搬运、零行为变化）：`lib/` 七个文件按五层各归其位，`lib/` 目录删除。
+  - `lib/const.py` 拆解：枚举与状态常量（`SwitchType`/`ActionType`/`Status`/`Weather`/`logType`/`vstatus_turn`/`full_status`/`full_stat`）→ 新 `engine/ids.py`；`Signal` → 新 `net/ids.py`；显示表（`Color`/`WeatherNames`/`upper_stat`/`names`）→ 新 `ui/display.py`；`Z_MOVES`/`sound_move` → 新 `data/derived.py`；`Nature`/`gen_stats` → 新 `data/stats.py`；键表（`move_to_key`/`pkm_to_key`/`dex_key`/`item_to_key`/`None2Zero` 与私有的 `_DEX_KEY`/`_DEX_ALIASES`/`_ITEM_KEY`）→ 新 `data/keys.py`；类型相性矩阵与共享查询助手（`Attr_Mat`/`Attr_dict`/`calc_type_buff`/`get_attr_fac`/`imm_poison`/`imm_ground`/`get_ct`/`calc_stat_lv`/`calc_acc_lv`/`gen_z_move`/`gen_def_type`）并入 `engine/queries.py`（`gen_def_type` 的 `rng` 改为必填关键字参数：唯一调用方 `engine/utils.py` 一直传 `rng=env.rng`，"查询不抽随机数"的守卫因此原样保留）；`allowed_move` 并入 `engine/legality.py`。
+  - `lib/views.py` → `engine/views.py`（`Seen` 的读者 `engine/rules/moves_query.py` 在引擎里）；`lib/read_team.py` → `data/teams.py`；`lib/tool.py`/`lib/tool2.py` → `ai/legacy/tool.py`/`ai/legacy/tool2.py`（新增 `ai/legacy/__init__.py`）。
+  - 141 个文件里的 `from lib.…` 导入改写为指向新家（仓库外脚本机械改写，`grep` 复核 0 残留）；星号导入曾把模块名和重导出的名字带进导入方命名空间，逐一显式化（`engine/utils.py` 的 `random`/`Pokemon`、`engine/queries.py` 的表导入、`ai/neural/ids.py` 的 `const.Attr_dict`/`const.Attr_Mat` 等）；别名导入两处（`setup_theme` 的 `Color as TYPE_RGB`、`test_battle_steps` 的 `names as GAME_NAMES`）保留原名。
+  - 守护与工具同步：`tests/test_rules_registry.py`（`RULE_CODE` 加 `data/teams.py`；"谁在问登记表"按新家重生成 9 条）、`tests/test_engine_queries.py`/`tests/test_engine_legal.py` 的 import 白名单按新家重生成（`lib.functions` 消失；legality 现在直接导入 `engine.queries`，不再经重导出）、状态表 `psn`/`tox` 两行的 `read_by` 加 `engine/views.py:_seen`（读者随文件搬家进入规则层）、`tests/test_rules_item_tables.py` 删去守着已删转发 shim 的 `test_lib_const_reexports_the_same_objects`（用例 2,142→2,141 的那一条）、`tools/rule_names.py`/`tools/pick_tests.py` 的扫描范围（`lib/` → `ai/legacy/`，新增 `data/`）、`tools/anim_import.py` 的导入、[`CLAUDE.md`](../CLAUDE.md) 属性相性与用例总数两处。
+  - 与方案 6b 行的差异：`main/player.py → ai/players.py` 不在本批——`engine/utils.py` 仍导入 `main/player.py`（先动它会让引擎向上依赖决策方），按用户裁定随 6d 一并处理。
+- **等价证据：** 基线录于 `d413e97`（`~/workspace/pbe_equivalence/20261215_master_d413e97/stage6/`，73 文件/118 MB，24 步记录全部退出码 0；旧基线目录一律未动）。21 份记录在本批树上逐项 verify 全部 0 differ（7 条引擎/竞技场、607 局规则语料、Smart/Genius 与六种性格的 AI 决策评分、桌面 UI 与动画样本、wire 三通道），冒烟 5/5。分支随后 rebase 到 #156（qsearch）合入后的 `master` `94a9a10`：qsearch 的六个文件无一引用 `lib`（它经 `engine/ids` 的同名导入取枚举，新家直接接住），`tests/test_search2` 8/8；合并树上全套重跑 **2,149 条：2,146 通过、0 失败、0 错误、3 条 Playwright 预期跳过**（`test_ui_dump` 的 3 条要运行中的页面，CI 口径相同）。
+- **怎样确认（失败一轮）：** 首轮全套 26 处失败/错误均为机械改写期的已知类：桌面/web 装载失败（星号导入丢了 `utils.random`/`Pokemon`，显式化后消失）与三处守卫的旧期望集（两个 import 白名单、`test_rules_registry` 的"谁在问"表）；修正后第二轮全绿。守卫的更新只改期望、不改守法：queries 仍不许 `random`/`emit`/`print` 出现（`gen_def_type` 收必填的 rng，模块里没有随机数）。
+
+### #156 — feat(search): the selective 2-ply search as an opted-in seat (qsearch:)
+
+- **内容：** 新模块 `ai/neural/search2.py`（`TwoPlySearchAI` / `TwoPlySearchPlayer`）：搜索选手（`ai/neural/search`，未改动）的选择性 2-ply 版本——第 1 层照父类逐字；第 1 层评分前二的己方动作，在模态对手回复的延续上再往深看一小步（该处策略的前 `k2=2` 个己方动作 × 同一对手模型的回复 × 每对 `s2=1` 个新隐藏配置，价值网批量读新叶；备份 `max_a2 E_j2` 只替换该格）。第 2 层只读模拟世界里当时可见的信息（`project` + 喂了本回合公开事件的记忆副本），双方同时行动照旧。`record.build_seat` 新增 `qsearch:<策略网>[+<价值网>]` 座位（显式启用的高强度预设，参数 candidates 4 / samples 2 / top2 2 / k2 2 / s2 1）；**默认 `search:` 座位、部署配置 `k4s2_b2` 与 `k2s2_b2`、其余一切座位都不变**。`tests/test_search2.py` 8 条新用例，登记进 `tools/test_groups.py` 的 `neural` 组。设计、证据与用法见 [`docs/ai/DNN_AI.md`](ai/DNN_AI.md) 第 28 节。
+- **证据（训练线 §Q，独立赛程，树 `1776d53`）：** 相对部署基线 `k4s2_b2`：对 Smart **+3.38 [+0.61, +6.12]**、对 Genius **+3.97 [+0.99, +7.07]**（双双区间下界 > 0）——本 PR 的依据。延迟（净加载单进程单线程、逐决策中位 / P95、50 局）：`k4s2_b2` 43.1/66.2 ms，等延迟对照臂（samples=5）84.3/146.8 ms，本预设 102.2/129.9 ms。**相对等延迟 1-ply 臂的优势未达预置门槛**（开发 +3.78 [+1.31, +6.21]、独立确认 +2.23 [−0.80, +5.36] 区间跨零），如实记录、本 PR 不作此主张。
+- **三个回归点与守它们的测试：** 默认配置仍走 1-ply（`test_the_default_seat_is_the_one_ply_search`、`test_a_plain_search_report_says_nothing_of_a_second_layer`、`test_without_deepening_it_is_the_parent_search`——`top2=0` 的新模块与父类逐局逐字段相同）；显式启用才走 2-ply（`test_the_second_layer_runs_when_opted_in`、`test_what_it_says_is_what_the_backup_made`、`test_a_game_through_the_real_seat_builder`）；第 2 层只读当时可见的信息（`test_nothing_of_the_live_battle_is_touched`、`test_the_second_layer_never_projects_the_live_battle`）。
+- **怎样确认：** `test_search2` 8 条全绿；`test_rl_search` 11 条与改动前相同（2 条跳过同前）；`neural` 组本地全绿（CI `tests` 全量为必过检查）；新模块同码打过 30,000 局独立确认、0 缺。
+
+### #155 — refactor(stage6a): the three engine files move from main/ into engine/
+
+- **内容：** 阶段 6 第一批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6a，纯搬运、零行为变化）：`main/pokemon.py`、`main/env.py`、`main/utils.py` → `engine/pokemon.py`、`engine/env.py`、`engine/utils.py`（`git mv`，`utils.py` 仅一行随动）。54 个文件的导入随之改写；护栏读的路径表（`RULE_CODE`、`ENGINE_FILES`、`SPEAKING`、副本形状表）、规则声明表的 `read_by` 行、`data/dex.py` 的数据交代表、`tools/rule_names.py` / `tools/pick_tests.py` 的扫描范围同步；[`CLAUDE.md`](../CLAUDE.md) 的引擎一节改为新位置并注明"下面各批的记录里写的 `main/…` 是它们当时的位置"；待修清单 3 处路径提及更新。`engine/utils.py` 仍导入 `main/player.py`、`main/log.py`（6d 批次搬）。
+- **等价证据：** 基线在 `aa328ab` 上重录（`~/workspace/pbe_equivalence/20261215_master_aa328ab/stage6/`，54 文件/117 MB，旧基线目录一律未动；此前 `20261214_master_5031735` 因 #153 重选等价场景而作废场景记录，原样保留；其中 `pve-animate` 两条线流录制时 `resource/assets` 未检出、beats 缺失，补检出后重录进 `pve-animate-assets/`，旧文件未覆盖）。30 份记录在本批树上逐项 verify **21/21 全部 0 differ**（含 607 局规则语料、Smart/Genius 与六种性格的 AI 决策评分、桌面 UI 与动画样本、wire 三通道），冒烟 5/5。全套 **2,142 条：2,139 通过、0 失败、0 错误、3 条 Playwright 预期跳过**（`test_ui_dump` 的 3 条要运行中的页面，CI 口径相同）。
+- **怎样确认（失败一轮）：** 首轮全套 3 处失败均为同一环境原因——本机口径 `PYTHONDONTWRITEBYTECODE=1` 下 `serve.py` 子进程无字节码缓存、每次重编译并在 stderr 打出 `data/teams.py` 的转义序列告警（待修 #102）与 `engine/queries.py:351` 的 `is 'str'` 字面量告警，冲掉断言精确行数的 3 条 `EntryPointTests`；按 CI 的实际条件焐热缓存后第二轮全绿。两条告警都是既有代码的潜在隐患，本轮不修（#102 的类；`is 'str'` 一处为 #102 未覆盖的新位置，记此存照）。
+
+## 2026-12-14
+
+### #154 — docs: the tests overhaul plan is complete
+
+- **内容（纯文档 L0）：** [`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 状态头标为**已完成（2026-12-14）**，四步的落地链（#129；#131/#133/#135/#142/#141/#145 + #150 的每日定时；#146/#149；#152/#153）写进状态头；文件留作设计与实测数据记录（第 2 节耗时校准仍被 `CLAUDE.md` 引用）。四步至此全部收官：修复 flaky → CI 与必过检查 → 夹具解耦与选测器 → 旧代码对照与未引用文件清理。
+- **怎样确认：** `check_docs` 链接核对；纯文档 PR，全量回归由必过检查 `tests` 承担（ACCEPTANCE 第 4 节口径）。
+
+### #153 — tests: the old AI's frozen scoring goes; the equivalence scenarios re-chosen on today's scoring
+
+**测试整治计划第 4 步收口（用户"继续"拍板；L2，引擎行为零改动；声明差异：场景语料按今日评分重录，约一成决策点换边——PR #58 曾就此预先声明）。** `tests/old_ai_scoring.py`（971 行冻结评分公式）不只是测试夹具：它是 `tests/equivalence_scenarios.json` 的座位实现（`equivalence_seats.py` 的 `AlphaAsItWas`/`BetaAsItWas`，"让每局还是被选中的那一局"）与 `test_old_ai.py` 重放旧局面的公式来源。删除它意味着场景语料按今天的评分重录，本轮照此办理：
+
+- **删除：** `tests/old_ai_scoring.py`（971 行）、`tests/test_old_ai_queries.py`（6 条，stage 3 的声明差异账本——账本使命随冻结件结束，#58 时的声明差异记录在更新日志）；`test_old_ai.py` 待修 #83 回归测试去掉"按录制评分重放"的旧腿（今日评分的"打到终局不中止"回归保留）；`equivalence_seats.py` 删 `AlphaAsItWas`/`BetaAsItWas` 与旧评分模块副本，`NamesTheFaintedOne` 改继承 `AlphaPlayer`，新增 `BetaCrashOnInTurn`（旧公式在回合内换人问询处的除零今天不再有玩家会犯，`beta_crash` 场景以垫片座位保留"玩家崩溃"路径的演示）。
+- **场景重录（同名字、同 `shows`、别的种子）：** 受影响 10 个场景在同 preset（个别同 seed）下按今日评分重新选局——`features()`（与 `test_equivalence.py` 同一读取）逐场景核对 `shows` ⊆ 实测、outcome 一致，14/14 全过；`timeout` 在原 presets 原 seed 下今日 Alpha 同样打满 300 回合上限。`tests/equivalence_ui_samples.json` 是按场景名引局的静态规格，无需重录。
+- **会话的线程版化石对照退场（4 条）：** `test_session.py` 的"与线程版逐消息对比"（场景 11 条、九个样本、两轮之间认输、连续对局计数）钉在 4e 冻结记录上，场景一换即不可再生（线程版实现已删）。其中**活行为保留**：`BattleEnv` 逐点对比（session == 引擎当前行为，不依赖冻结）原样保留；"两轮之间认输"与"连续对局计数"重写为对会话自身行为的结构断言；`tools/wire.py` 的 `wire_short` 因 `voluntary_switch` 场景未动而**保留**对照（`tests/equivalence_threaded_game.json.gz` 文件不删）。此弱化在 PR 里明示。
+- **`test_beats.py`：** 整局测试换 `AlphaPlayer`（断言是结构性守卫：节拍与日志逐行一致，路径随评分移动不伤守卫）。
+- **文档：** CLAUDE.md（旧 AI 评分句、lib 组 7 模块 / 158 条、总数 108 / 2,145）、`EQUIVALENCE_TOOL.md`（场景选局史一段改写）、`ACCEPTANCE.md`（线程记录的对照范围收窄）、plan §1 第 4 项标完成。PENDING #102 不涉（其清单为引擎/库文件）。
+- **怎样确认：** 场景 14/14 `features`+outcome 全过（本机脚本，与 CI 同一断言）；`test_session` 39/39 OK（assets 检出后）、`test_equivalence`/`test_wire`/`test_old_ai`/`test_beats` 定向全过；`py_compile`、`test_groups --check`（107/8）、loader 全量 107 模块 / 2,142 用例；`check_docs` 提交后运行。全量回归由必过检查 `tests` 承担。
+
+### #152 — tests: remove the stage-3 old-vs-new oracle family (`TheWayItWasAndTheWayItIs` + `_was_*`)
+
+**测试整治计划第 4 步（用户拍板；只动 `tests/` 与文档，引擎行为零改动）。** 阶段 3 重构留下的"新旧对照" oracle：把规则改写前的旧实现逐字冻结在测试里，在一份对局的两份副本上一边问旧实现、一边问新查询，逐问对比答案与引擎状态。阶段 5 已收官（5a–5h + R0–R7），规则语料 607 局逐行比对与各直测已承担守卫，冻结旧码的对照使命结束（CLAUDE.md 原"是否删除待用户决定"由用户拍板删除）。
+
+- **删除（三文件净减约 1,470 行、8 个用例）：** `test_engine_queries.py` 的 `TheWayItWasAndTheWayItIs`（3 条）+ `_was_calc_stat` / `_was_calc_dmg` / `_was_check_useful` / `_was_check_prior`（7587ed3 冻结件，821 行）+ 仅服务于它的 `_ask_stats` / `_ask_moves` / `_ask_order` / `_guarded` / `_Traced` / `ORDER_MOVES`；`test_engine_legal.py` 的同类（3 条）+ `_was_finish_turn` + `_ask_the_end_of_the_turn` / `_kept` / `_guarded` / `_Traced`；`test_engine_actions.py` 的同类（2 条）+ `_TheWayItWas`（7587ed3 的 `Player` 校验冻结件）+ `_ask*` / `_Heard` / `_Window` / `_situations` / `_the_way_it_was` / `_concluding` / `_Traced`。**有意保留：** `test_engine_battle.py` / `test_engine_turn.py` 的 `TwoCopies` 双副本对拍原样不动——它对拍的是"裸 `TurnFlow` vs `Battle` 驱动器"，两边都是现行代码，不是旧码 oracle；三份文头同步改写。
+- **守卫不弱化的两处补写：** ① `UI_Player.check_valid_switch`（活代码，窗口玩家自己的措辞）原来在 oracle 里和规则裁定对比——瘦身为无 TwoCopies 的直测 `WhatTheWindowSays`（25+ 个手造场面 × 两座位 × 全部换人位 × common 形态逐项对比，最小 `_WindowShim` 供给抽象方法）；② oracle 顺带守的"规则每条路径都被某场面跑到"（`_concluding`/`_guarded` 的行覆盖断言）随 oracle 删除——其广度由 607 局语料、`WhatTheQueriesSay` / `LegalSaysWhatIsEnforced` / `AskingChangesNothing` 的停点扫测接住，此弱化在 PR 里明示。
+- **文档：** CLAUDE.md 删两处 oracle 记载、总数行修正为 108 模块 / 2,151 用例（#147 只更新了 rules 行，总数漏更，本 PR 一并修）、engine 组 20 / 394；plan §1 第 4 项更新（`old_ai_scoring.py` 的调查结论与重录方案记入）。
+- **怎样确认：** 三模块 50/50 OK、`test_engine_battle`（TwoCopies 使用方）17/17 OK；`py_compile`、`test_groups --check`（108/8）、loader 全量收集 108 模块 / 2,151 用例；`check_docs --base origin/master --head HEAD`（在提交后运行）；全量回归由必过检查 `tests` 在 CI 承担。
+
+### #151 — docs: close stage 5 in the entry docs and write the stage 6 layout plan
+
+- **内容：** ① 阶段 5 收官的记录口径更新：[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 状态行改为"R7（PR #147，`master` `e404b75`）已合入"并把"等用户决定"清单收成余下的一项（1.2 节其余默认值；`_was_*` 旧对照的去留已由 #152 落定）；[`CLAUDE.md`](../CLAUDE.md) 规则层一节改为"R0–R7 已全部合入、`规则错误` 类清零"，规则语料计数 591 → 607；[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 的状态行、路线表第 5/6 行与阶段勾选表同步（阶段 5 勾完、阶段 6 挂方案）。② 新增 [`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md)：架构提案最后一段"外围和清理"的分批实施方案——`main/`（21 个文件）与 `lib/`（7 个）的逐个去向表、`pyproject.toml` 打包配置、6a–6f 六批串行的级别与验收、每批相同的等价口径（30 份基线 0 differ、607 局语料逐局、AI 决策对照、UI dump、全量 0 skip）与明确的非目标；[`README.md`](README.md) 登记新方案并更新提案行。纯文档改动（L0），不跑测试。
+
+### #150 — ci: nightly full-matrix run on master as a flaky watch
+
+- **内容：** [`tests.yml`](../.github/workflows/tests.yml) 新增 `schedule` 触发（`cron: '30 18 * * *'`，UTC 18:30 / 北京时间次日凌晨 2:30）：定时运行在 `master` 上照跑与 push 相同的 8 分片全量矩阵并汇总到固定检查 `tests`，作为 flaky 哨兵。schedule 事件没有 PR base，`plan` 作业的 docs-only 判定本就只认 `pull_request` 事件，定时运行天然走全量路径，`check_ci_run` 无需改动；与 push 同名的并发组在 `master` 上不互相取消（排队顺跑）。纯文档 PR 的路径不变。
+- **文档同步：** `CLAUDE.md` 的 CI 说明与 [`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节补一句每日定时；[`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 第 3 节第 5 项标记落地。
+- **怎样确认：** 工作流 YAML 结构校验通过；触发块为唯一行为改动，PR 自身按既有 `pull_request` 路径跑全矩阵全绿；schedule 生效与时间以合并后 Actions 的定时运行记录为准（首个应在次日 UTC 18:30 附近出现）。
+
+### #149 — chore: remove unreferenced legacy files (temp/, lib/model.py, lib/rl_player.py)
+
+- **内容（测试整治计划第 4 步的无争议部分；删四个零引用文件）：** `temp/test.py`（原作者的一次性数据查看脚本）与 `temp/request.py`（原作者的一次性精灵图下载脚本，带写死的 `D:/` Windows 路径）——全仓无任何引用；`lib/model.py`（242 字节，无导入方，仅 `tools/rule_names.py` 的扫描名单列了它，名单同步去掉这一项）；`lib/rl_player.py`（空文件，当年预留给强化学习玩家的位置，无引用）。`docs/plans/ARCHITECTURE_PROPOSAL.md` 的残余清单里这四项本就标了"删除"。
+- **怎样确认：** 全仓 `grep`（`*.py`/`*.md`/`*.yml`/`*.js`/`*.css`）仅余方案文档的历史记载（不改写历史方案里的行）；`python tools/rule_names.py . --name 'Speed Boost'` 删项后实跑正常；`py_compile`、`test_groups --check` OK；本机 `run_tests.py --group lib` 164/164 OK 0 跳过（改动在 `lib/`，选测器按 EVERYTHING 名单建议全量、删除路径一律全量，全量回归由必过检查 `tests` 在 CI 承担）。
+
+### #148 — docs: record E/E′, the data-scaling round, and the confirmed low-budget search frontier (DNN_AI §27)
+
+- **内容（纯文档 L0 改动，无代码变化）：** 把第 6 步 2026-12-13/14 的三段后续结果按仓库外的结果文件（每个数字都由生成器从 JSON 读出，无一手抄）写进 [`ai/DNN_AI.md`](ai/DNN_AI.md) 新增的第 27 节：E 与 E′ 换搜索候选两次都未过双对手确认线（+0.94 [-1.64, +3.93] 与 +0.50 [-2.39, +3.59]，迭代"搜索→蒸馏"路线不做）；C 的数据量对照（10 万 vs 20 万局，严格嵌套、等更新数约 142k）主配对差 +0.10 [-3.38, +3.22] / -0.04 [-2.94, +2.81]，硬标签配方在 10 万局饱和、停止扩采；部署预算行的价值校准核查（50,000 局严格留出搜索轨迹，MSE 0.57695、斜率 0.9707、可靠 5/5，不触发重训）与低预算搜索强度–延迟前沿及其全新独立队伍确认（`b2` K=2,S=2：66.69 [63.56, 69.73] / 58.47 [55.30, 61.83]，29.6 毫秒；`b2` K=4,S=2：68.42 [65.37, 71.57] / 57.68 [54.58, 60.70]，41.9 毫秒；两条确认线都过）。[`MILESTONES.md`](MILESTONES.md) 的第 6 步条目补一句后续；同时记下读法收紧：改判一致率不是已证实的学习上限，后续对评分遗憾与稳定大分差劣选率一起看。
+- **怎样确认：** `python tools/check_docs.py --base origin/master --head HEAD` 通过（链接与命令核对）；`python tools/test_groups.py --check` 通过；纯文档 PR，全量回归由必过检查 `tests` 在 CI 承担（[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节口径）。
+
+### #146 — tests: shared fixtures out of the three hottest test modules; advisory selector `tools/pick_tests.py`
+
+**测试整治计划第 3 步（L2 重构，行为不变；只动 `tests/` 与 `tools/`，产品代码零改动）。** 背景：测试模块靠互相导入共享夹具，改一个夹具牵动几十个文件——`test_smart_ai` 被 26 个模块导入、`test_engine_mold_breaker` 24 个、`test_engine_turn` 24 个、`test_rules_volatiles` 12 个；"按改动选测试"也因此没有立足点。
+
+- **`tests/fixtures.py`（新增）：** 把三个源模块里无依赖的共享夹具**原样搬出**（不重命名、不改行为）：smart_ai 11 项（`REAL_RANDOM`、`PRESETS`、`quiet`、`_send_leads`、`_freeze`、`_live_state`、`_sheet`、`SWEEPER`、`_action_of`、`_two_teams`、`_one_turn`）、mold_breaker 16 项（`_Pin`、`_Pinned`、`_block`、`FODDER`、`_team`、`_battle`、`_move_action`、`_turn`、`_mentions`、`_pivot`、`_lost`、`_mon`、`EXCADRILL` 等）、volatiles 6 项（`THE_59`、`_Told`、`_Rng`、`_world` 等）。文件名不匹配 `tests/test*.py` 发现规则，unittest 不把它当测试模块（`tools/test_groups.py --check` 继续核对，仍 107 模块 / 8 组）。约 53 个导入方改写为 `from tests.fixtures import ...`，别名（`_battle as _mb_battle` / `_flow_battle` 等）与注释列位保持原样，`test_arena`、`test_rules_fixes_r0` 两处函数体内的行内导入同步改写并保持缩进。**有意不动的：** `test_engine_turn` 的整套脚本工具箱（`Plan`、`FODDER`、`_battle`、`_freeze`、`Steady` 等）留在原处——它与 `fixtures.py` 里的同名物**不是同一个函数**（engine_turn 的 `_freeze` 处理 `EventMon`/`EventSeat`，`_battle` 形状不同），且 11 个文件的 `flow_tests.*` 属性引用约 400 处，逐个换名风险远大于收益（登记为后续可选项）；`test_smart_ai_told.py` 的 `smart_tests.BehaviourTests._battle` 保持原样。
+- **`tools/pick_tests.py`（新增，建议型选测器，2026-12-06 原型落地上仓库并修补其两处缺口）：** 回答"这次改动建议跑哪些测试"。分组只读 `tools/test_groups.py` 一份登记表（单一事实来源）；对仓库 `.py` 做 AST 导入闭包——"一个模块被谁导入"即"动它该跑哪些测试"，改动落在 `tests/` 里时它自己入组。EVERYTHING 名单（`engine/`、`session/`、`net/`、`lib/`、`data/`、`team/`、`main/` 核心、`tests/fixtures.py`、`tools/test_groups.py`、`tools/run_tests.py`、`requirements.txt`、`.github/` 等）一律建议全量；`docs/`、`*.md` 等不动测试；READ_BY 规则给不进导入闭包的文件（`web/*`、`resource/assets*`、`run.py`、`serve.py`、`tests/presenter_*.json.gz` 与 `tests/wording_cases.json.gz` → `test_ui_presenter`、`tests/equivalence_threaded_game.json.gz` → `test_session`）；`tests/` 下其它数据文件按字面量扫描点名它的测试兜底（`data_readers`）。闭包达 60 个模块（`everything_at`）扩成全量——实测桌面绘图与动画排布文件经 `main/game.py → main/client_ui.py` 本就通到 96/107 个测试模块，扩全量是照实说。**原型缺口修补：** ① `git diff --name-status` 的 D 条目（删除的路径，含删除的 `tests/test_*.py`）一律全量——删除的测试没法定向；② `tests/` 下无任何规则点名的新数据文件、`--paths` 给的无人点名的非 `.py` 路径，报 unknown 并建议全量（宁可多跑）。CLI（除 `--check` 外总是退出 0——它是建议，不是门禁）：`--base origin/master` / `--working-tree` / `--paths` / `--why`（说每个被选中模块被哪条改动选中）/ `--group rules`（只在某几组里挑）/ `--groups` / `--check`（分组登记表与发现规则校对，不一致退出 1）。CLAUDE.md 命令区新增一行。
+- **`tests/test_pick_tests.py`（新增 17 条，登记进 `tools` 组，该组现 7 模块 / 202 条，全仓 107 模块 / 2,148 用例）：** 分组登记表核对、每条映射规则的正例（docs 不动、EVERYTHING 全量、web/assets/入口/展示器夹具的 READ_BY、闭包、`tests/test_engine_turn` 经闭包入组、unknown→全量、删除→全量、行内导入计数）、命令行输出。
+- **怎样确认：** 全部 `tests/*.py`、`tools/*.py` `py_compile` 通过（SyntaxWarning 仅余 `old_ai_scoring.py`、`test_engine_queries.py` 等既有项，PENDING #102）；`test_groups --check` OK；`check_docs --base origin/master --head HEAD` OK（33 文件 / 790 链接）；夹具直接导入方定向复跑六批全过——mold_breaker+volatiles+battle_steps+status_handlers **47**、smart_ai **61**、genius_ai+genius_styles **73**、session+views+play **93**（1 预期跳过）、server+arena **82**、engine_legal **21**、test_engine_report **27**（它经 `flow_tests` 用 engine_turn 的脚本工具箱——首推时 CI 的 engine 分片抓到本地定向批次漏掉的这一处 `NameError`，补回导入后全过），共 **404 条 OK**；`tests.test_pick_tests` 17/17 OK；选测器自证 `--working-tree` 对本 PR 自身改动建议全量（`tests/fixtures.py` 在 EVERYTHING 名单）。全量回归由必过检查 `tests` 在 CI 承担（[`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节口径）。
+
+### #147 — Stage 5, rule fixes R7: fix the final 9 rule issues (pending issues 3, 62, 63, 64, 103, 109, 176, 177, 189)
+
+**架构重构阶段 5 规则修复 R7（最后 9 条规则问题，规则修复批次收官）：** 关闭待修清单原 #3（34 个 Gmax / Eternamax 形态图鉴体重为 0）、#62（冰属性可被冻结、电属性可被麻痹）、#63（冰冻时解冻招式只公告不解冻）、#64（精神场地挡下负先制招式、不接地目标也被挡）、#103（Roar / Whirlwind / Dragon Tail / Circle Throw 换上的宝可梦由被换下的一方挑）、#109（首发的第一回合不判定能不能换人）、#176（重力之下地面系招式打不到任何宝可梦）、#177（电气地形也让不接地的宝可梦不会睡着）与 #189（一层墙和极光幕叠成 1/4 减伤），至此待修清单中 `规则错误` 类条目清零。全部修复均带有先失败回归测试（9/9 失败，修后 9/9 通过）、逐项撤回变异检查（14/14 全见）、单提交完整 L3 门禁（**2,140/2,140 OK**、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（8,974 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #3（Gmax / Eternamax 体重）：** `data/pokedex.py` 全部 34 个零体重条目改填各自 `baseSpecies` 的官方体重（`R0` 在 `weight_ratio_power` 留下的兜底护栏保留）；`tests/test_views.py` 的观察体重兜底用例改为断言投影对隐藏体重仍按 1.0 处理。
+  - **原 #62（类型免疫冻结与麻痹）：** `engine/rules/statuses.py` 的 `par` 行加 `immune_types=('Electric',)`、`frz` 行加 `immune_types=('Ice',)`，`add_status` 对secondary效果同样生效。
+  - **原 #63（解冻招式）：** `status_settle.py:before_frozen_move` 对 7 个解冻招式（`Fusion Flare`、`Flare Blitz`、`Flame Wheel`、`Scald`、`Steam Eruption`、`Burn Up`、`Sacred Fire`）公告 `-frz`、清空 `status` 并直接结算，不再落入 20% 自然解冻掷点。
+  - **原 #64（精神场地与快速防守）：** `main/utils.py` 优先度拦截改查 `queries.priority(user, move) > 0`（负先制的 `Circle Throw` / Roar / Dragon Tail 不再被挡）并向处理函数传 `grounded`；`field_settle.py:the_psychic_terrain_before_priority` 只保护接地的目标；Quick Guard 同样只挡正先制。
+  - **原 #103（强制换人随机拖人）：** `main/utils.py` 新增 `_random_phaze`，Roar / Whirlwind / Dragon Tail / Circle Throw 与 Red Card 直接从存活替补里随机拖一只上场（含登场钉子与上场特性，不再向被换下一方询问）；无存活替补或 Suction Cups 拒绝时失败。
+  - **原 #109（首发第一回合的限制）：** `engine/turn.py` 的 LEAD 分支在 `match_up` 之后立即 `finish_turn`，Arena Trap / Shadow Tag / Magnet Pull 困住首发从第一回合起生效（`test_a_lead_is_not_held_before_the_first_turn_has_ended` 改写为held版本）。
+  - **原 #176（重力接地）：** `engine/queries.py:imm_ground` 经 `hooks.ask_field('grounded', ...)` 让重力使所有宝可梦接地；`calc_type_buff` 对接地后的飞行属性不再免疫地面系招式。
+  - **原 #177（电气地形接地才防眠）：** `field_settle.py:the_electric_terrain_before_status` 加 `not imm_ground(pkm, env)`。
+  - **原 #189（墙与极光幕不叠加）：** `engine/queries.py:damage` 对 `ask_side('power_and_damage', ...)` 的墙因子只取第一个（反射壁/光墙/极光幕两两叠加仍为 0.5×）；`_was_calc_dmg` 对照同步改为 `elif`。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r7.py`（9 条测试：修复前 9/9 失败，修后 9/9 通过；`mutations_r7.py` 14 项变异检查 **14/14 全见**），归入 `tools/test_groups.py`（`rules` 组，全仓 107 模块 / 8 组，`--check` 通过）。
+  - 随机换人使 `forced_by_foe` / `both_in_turn` / `several_pauses` 三个固定场景的种子轨迹偏移：重选种子（分别为 7 / 6 / 3 号配对）并同步 `tests/equivalence_threaded_game.json.gz`、4 份特征夹具与 `test_engine_legal`/`test_engine_turn`/`test_engine_events`/`test_engine_mold_breaker`/`test_equivalence`/`test_session`/`test_replay`/`test_rules_field_query`/`test_rules_field_settle`/`test_rules_status_tables`/`test_rules_volatiles`/`test_rules_settle_items`/`test_rules_status_moves`/`test_rules_settle_moves` 等测试（22 处内联答案改为重力/免疫/随机拖人后的新值）。
+  - **完整单提交 L3 门禁 `gate-r7b`（`df635ed`，变基至 `master` `9dbae8c`，`web-r7b` `:30054` 已停）：** 冒烟 5/5 退出码 0（51 s）；全套单元测试（三子模块检出）**`Ran 2140 tests in 954.972s — OK`（2,140 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3–R7 声明修复，0 未解释、0 崩溃、0 AI 错误**；607 局规则语料在探针下 **607/607 逐局相同**（980 处 / 976 处监视 / 636 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于上述 9 条规则修复之前；观测与动作编码格式不变，新旧检查点均可加载，但重力、强制换人、冻结/麻痹免疫与解冻相关对局的策略与估值分布会随正确规则产生预期变化。
+
+### #145 — docs: `tests` is now a required check on master (ACCEPTANCE §4)
+
+- **内容（纯文档 L0 改动；分支保护本身于本 PR 开启前经 REST API 落地并回读验证）：**
+  - [`ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 4 节新增"全量回归由 CI 把关"一段：每个代码 PR 与 `master` 推送按 8 个分组在 CI 跑全部单元测试（纯文档 PR 跑文档检查），汇总到固定检查 `tests`，它已设为 `master` 分支保护必过项；下表 L2、L3 的"全部测试"由 CI 承担，本机不重复全量，等价性证据、冒烟与变异检查仍按级别在本机做。
+  - `CLAUDE.md`：CI 工作流说明由"当前以观察模式运行"改为"在每个 PR 与 `master` 推送上运行，固定检查 `tests` 是 `master` 的分支保护必过项"。
+  - [`plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md)：状态头与第 3 节更新为"必过检查已开启"（`strict=false`、不要求最新基线、管理员未单独设限），第 4 项前置条件标记完成，后续工作仅余第 3 步夹具解耦/选测器与夜间定时任务。
+- **怎样确认：** `GET /repos/.../branches/master/protection` 回读显示 `required_status_checks.checks == [{context: 'tests', app_id: 15368}]`、`strict=false`、`enforce_admins=false`、`allow_force_pushes=false`；本 PR 自身作为纯文档 PR 在必过检查生效后跑 `plan → docs → tests` 全绿（门禁的实地演示）；`python tools/test_groups.py --check` 与 `python tools/check_docs.py --base origin/master --head HEAD` 通过。
+
+### #144 — Stage 5, rule fixes R6-b: implement 6 status-move, volatile, and field-condition issues (pending issues 42, 43, 85, 138, 191, 199)
+
+**架构重构阶段 5 规则修复 R6-b（6 条状态招式、易变状态与场地条件修复）：** 关闭待修清单原 #42（Tailwind / Safeguard / Mat Block / Mist / 鬼系 Curse / Ingrain / Aqua Ring / Perish Song 八项场地与易变效果）、#43（22 个未处理变化招式：After You / Quash / Instruct / Power Split / Guard Split / Psycho Shift / Entrainment / Bestow / Switcheroo / Venom Drench / Refresh / Acupressure / Camouflage / Copycat / Me First / Mimic / Mirror Move / Nature Power / Assist / Recycle / Reflect Type / Spite）、#85（Heal Block 阻断回复招式与治疗）、#138（9 个无效果易变招式：Laser Focus / Bide / Charge / Electrify / Helping Hand / Powder / Rage Powder / Snatch / Spotlight）、#191（Crafty Shield 挡不住变化招式）与 #199（Fairy Lock / Ion Deluge & Plasma Fists / Lucky Chant / Wide Guard），全部 6 条移出待修清单（并同步清理 R6-a 总览表残留的 18 行）。规则层新增 **54** 个登记处理函数（`582 → 636`）、1 个新钩子点 `before_heal`（激活钩子点 `166 → 175`），场地状态未读清单归零（`field.UNREAD == ()`），规则语料扩至 **607 局**（607/607 一致）。全部修复均带有先失败回归测试（22/22 失败，修后 22/22 通过）、逐项撤回变异检查（51/51 全见）、单提交完整 L3 门禁（`2,130/2,130 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（8,974 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #42（8 项场地与易变效果）：** `field_query.py` 新增 `@field('stats', 'tailwind')`（速度 ×2，接入 `queries.stat_values`）；`field_settle.py` 新增 `safeguard_before_status`（阻挡对方异常、混乱与哈欠，自身 `Rest`/毒宝珠/火焰宝珠传 `self_inflicted=True`，穿透无视）、`mat_block_before_move`（与 `first_turn_only_gate` 联动，仅首回合挡下带 `protect` 标志的攻击招式）与 `mist_before_stat_drop`（在 `mon.boost` 挡对方降能力，`apply_status_fields` 与 `defog` 补传 `src=user`）；`status_settle.py` 新增鬼系 `curse_at_end_of_turn`（回合末扣 1/4 最大 HP）、`ingrain`（回合末回 1/16 `drain=True`、困住主动换人且 Shed Shell 可逃、阻挡强制换人、在 `engine/queries.py:imm_ground` 接地）、`aquaring`（按第七世代 Showdown/52poke 官方规则回合末回 1/16 `drain=True`）；`Pokemon.perish_count`（纳入 `MON_VALUE`，倒下/下场清零、Baton Pass 继承）与 `@move('perishsong')`（`sound_blocked` 判隔音免疫，倒数 `4→3→2→1→0` 倒下；`queries.turned_away` 跳过 `target == 'all'`）。
+  - **原 #43（22 个变化招式）：** 在 `main/utils.py` 提炼 `_execute_move` 与带 `_call_depth` 递归保护的 `_run_called_move`，新增 `Env.last_move`（纳入 `OF_THE_FIELD` 与 `AFieldAsTold.HIDDEN`）；在 `engine/rules/moves_status.py` 与 `moves.py` 声明表完整实现全部 22 招（含 `After You`/`Quash`/`Instruct`、`Power Split`/`Guard Split`、`Psycho Shift`、`Entrainment`、`Bestow`/`Switcheroo`、`Venom Drench`/`Refresh`/`Acupressure`/`Camouflage`、`Copycat`/`Me First`/`Mimic`（下场复原 `base_info`）/`Mirror Move`/`Nature Power`/`Assist`、`Recycle`/`Reflect Type`/`Spite`）。
+  - **原 #85（Heal Block）：** 登记 `may_switch_or_act`（`legality.HEAL_BLOCKED`）、`before_move`（`resolve_move` 阻断 `heal` 招式）与新钩子点 `before_heal`（`mon.heal(..., blockable=False)` 阻断回复招式、吸取、`Wish`、`Leech Seed`、`Ingrain`、`Aqua Ring`、`Rest` 与 Z 回复，按第七世代规则不阻断剩饭/黑色污泥/树果/替身）。
+  - **原 #138（9 个易变招式）：** 将 9 招迁入 `volatiles.COUNTED` 与 `engine/ids.py:vstatus_turn` 正常回合末倒数（同时在 `engine/project.py` 保持 `LEFT` 与信息契约及神经编码 `MAPPING=1` 对齐）；实现 `Laser Focus`（要害 +3）、`Charge`（电招 ×2）、`Bide`（`Pokemon.bide_damage`，1–2 回合 `hold` 蓄力，第 3 回合 2× 固定反击无视属性免疫）、`Electrify`（改目标本回合招式为电系）、`Powder`（火招扣 1/4 最大 HP 并取消）、`Snatch`（抢夺 `snatch` 招式并在 `_execute_move` 互换 `user, target`）、`Helping Hand`（单打失败）及 `Rage Powder`/`Spotlight` 1 回合倒计时。
+  - **原 #191 & #199（Crafty Shield、Fairy Lock、Ion Deluge / Plasma Fists、Lucky Chant、Wide Guard）：** 修正 `crafty_shield_before_move` 拦截对方单体/敌侧变化招式；`Fairy Lock`（2 回合，`fairylock` 在 `switch_limit` 困住非幽灵且无 Shed Shell 者）；`Ion Deluge`（一般系改电系）与 `Plasma Fists`（`after_attack` 展开 `iondeluge`）；`Lucky Chant`（`block_critical_hit`，接入 `queries.crit_chance(..., env=None)`）；`Wide Guard`（拦截 `allAdjacent`/`allAdjacentFoes`）。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r6b.py`（22 条测试：旧代码 `82bf3bc` 上 22/22 失败，修后 22/22 通过；`mutations_r6b.py` 51 项变异检查 **51/51 全见**），归入 `tools/test_groups.py`（`rules` 组，全仓 106 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 591 局扩至 **607 局**（补入 16 局 R6-b 场景），同步 `tests/equivalence_threaded_game.json.gz`、`tests/status_handler_turns.json.gz` 及 `test_engine_legal`/`test_engine_project`/`test_engine_queries`/`test_engine_turn`/`test_rules_field`/`test_rules_field_settle`/`test_rules_move_tables`/`test_rules_registry`/`test_rules_status_tables`/`test_smart_ai`。
+  - **完整单提交 L3 门禁 `gate-r6b-final`（`2b91dd8`，变基至 `master` `ffd0ac8` 后复验 PR #135/#142 相关用例 25/25 通过）：** 冒烟 5/5 退出码 0（53 s）；全套单元测试（三子模块检出，`web-r6b-final` `:30053` 已停）**`Ran 2130 tests in 856.973s — OK`（2,130 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3–R6-b 声明修复，0 未解释、0 崩溃、0 AI 错误**；607 局规则语料在探针下 **607/607 逐局相同**（978 处 / 974 处监视 / 636 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于上述状态招式、易变状态与场地条件修复之前；`engine/project.py:LEFT` 与编码映射 `MAPPING=1` 保持不变，全部旧检查点均可正常加载。
+
+### #143 — Stage 5, rule fixes R6-a: fix 18 move-mechanics rules (pending issues 5, 7, 9–11, 13, 24, 33, 36–38, 44–46, 66, 178, 180, 190)
+
+**架构重构阶段 5 规则修复 R6-a（18 条招式机制修复）：** 关闭待修清单原 #5（Rest 睡眠时长/满血/重复使用/换状态）、#7（Snore 睡眠可用与清醒失败）、#9（锁定/蓄力招式被打断后残留）、#10（离场二回合招式首回合未离场且未加 Dive）、#11（二回合蓄力计数不重置致后续变三回合）、#13（锁定/蓄力续回合重复扣 PP）、#24（Future Sight / Doom Desire 当回合即结算伤害）、#33（Focus Punch 受击不打断）、#36（Struggle 属性相性/STAB/反伤错误）、#37（Sleep Talk 抽到禁招与 PP/专爱错扣）、#38（Transform 共享招式与 PP 列表而非独立 5 PP）、#44（8 个 0 威力攻击招式 Super Fang / Frustration / Flail / Reversal / Wring Out / Crush Grip / Punishment / Beat Up）、#45 & #190（击中要害未无视不利攻防等级与光墙/反射壁/极光幕）、#46（ignoreDefensive 招式未无视防守等级）、#66（回合中替补上场 Fake Out / First Impression 失效）、#178（Mind Blown 反伤 `perc=50` 错写）与 #180（KO 或打在替身上时吸取/反伤计算为 0），全部 18 条移出待修清单。规则层新增 15 个登记处理函数（`567 → 582`）与 3 个新钩子点（`before_turn`、`future_attack`、`hit_powers`，激活钩子点 `162 → 166`），接入 `data/dex.py` 的 `sleepUsable`、`struggleRecoil`、`ignoreDefensive` 三字段，并同步校准 `SmartAI._track_move` 的两回合蓄力与离场追踪。全部修复均带有先失败回归测试（17/17 失败，修后 17/17 通过）、逐项撤回变异检查（34/34 全见）、单提交完整 L3 门禁（`2,108/2,108 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（8,974 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #5 & #7（Rest、Snore 与 Sleep Talk 门禁）：** `moves_status.py:rest` 满血报 `0heal`、已睡报 `fail`，否则先走全部阻睡检查再经 `add_status(..., fixed_turns=2, replace=True)` 覆写为固定 2 回合睡眠并回满血；接入 `data/dex.py` 的 `sleepUsable`，`status_settle.py:before_sleep_move` 放行 `sleepUsable` 招式，新增 `@move('before_move_gate', 'snore')`（清醒时失败）并修正 `sleep_talk_gate` 与 `statuses.STATUSES['slp'].read_by`。
+  - **原 #9、#10、#11 & #13（锁定、二回合蓄力与离场招式）：** `Utils._abort_move` 在招式提前打断/失败时统一清除 `destinybond`、`lock_move`、`charge`/`charge_round`/`off_field`，`move_hits` 在目标倒下或未命中时同步解除锁定；`moves.py:OFF_FIELD_MOVES` 补入 `Dive`，`effects/attack.py:apply_charge_and_off_field` 首回合蓄力清零 `charge_round` 并置 `off_field`、次回合出招清零 `charge_round` 与 `off_field`；`resolve_move` 续回合不重复扣 PP；同步校准 `ai/smart_ai/brain.py` 的 `_OFF_FIELD` 与 `_track_move` 及 `tests/test_smart_ai.py`。
+  - **原 #24（Future Sight / Doom Desire）：** 在 `field.py:SLOT_CONDITIONS` 新增 `'future'` 行并在 `hooks.py` / `field_settle.py` 登记 `future_attack`；`mon.py:add_future` 写入纯值字典并公告 `predict`，`resolve_move` 拦截 `isFutureMove` 不在当回合造成伤害，`TurnFlow._play` 回合末在 `_exits_first` 与 `check_switch` 前调用 `utils.step_future` 两回合后按第五世代起属性相性结算（同步 `field_like`）。
+  - **原 #33（Focus Punch）：** 新增 `Pokemon.focus_punch`（纳入 `MON_VALUE`）与 `before_turn` 钩子点，`TurnFlow._open_turn` 调用 `utils.open_turn` 触发 `focus_punch_prepare`，本体直伤（不含替身与画皮）打断蓄力，`focus_punch_gate` 报 `lost_focus` 失败。
+  - **原 #36（Struggle）：** 接入 `struggleRecoil`，登记 `type_effectiveness`/`bypass_type_immunity` 使挣扎无视属性免疫与神奇守护、不吃 STAB 与皮肤类改属性、造成 `max(1, round(maxHP / 4))` 无视魔法防守与坚硬脑袋的直接反伤（`damage(..., direct=True)`）。
+  - **原 #37（Sleep Talk）：** `moves.py` 新增 `SLEEP_TALK_UNUSABLE`，`mon.py:get_random_move` 过滤禁招与蓄力招式，无可抽招式时扣 Sleep Talk 自身 PP 并报 `fail`；正常发动扣 Sleep Talk 自身 PP 与专爱锁定。
+  - **原 #38（Transform）：** `mon.py:transpose` 将 `attr`、`moves`、`move_infos` 深拷贝为独立列表并设 `pp`/`maxpp` 为 5；`engine/turn.py` 将 `'attr'` 由 `MON_ONCE` 迁至 `MON_OWN`。
+  - **原 #44（8 个 0 威力攻击招式）：** 登记 `superfang`（`fixed_damage` 减半）、`frustration`（102）、`flail`/`reversal`（第七世代 48 档 20–200）、`wringout`/`crushgrip`、`punishment` 与多段按队伍健康成员物攻种族值分击结算的 `beatup`（新钩子 `hit_powers`，跳过亲子爱）。
+  - **原 #45、#46 & #190（击中要害与 `ignoreDefensive`）：** 接入 `ignoreDefensive`；`queries.py:attack_defense(..., crit=False)` 对 `ignoreDefensive` 无视防守等级（己方纯朴除外）、对要害无视攻方负等级与防方正等级；`Damage` 新增 `crit_before`/`crit_other` 槽位使要害绕过双墙与极光幕且不改动非要害与 AI 估值接口。
+  - **原 #66（中盘换入 Fake Out / First Impression）：** 新增 `Pokemon.just_switched`（纳入 `MON_VALUE`），回合中换入后保留 `switch_on` 至下一回合。
+  - **原 #178 & #180（Mind Blown 反伤、KO/替身吸取与反伤）：** `mind_blown_recoil` 修正 `perc=50 → 1 / 2`；`mon.py:damage` 击倒时返回实际扣血、打在替身上返回负的实际伤替身量，`effect_move` 汇总 `dealt_total` 交 `apply_drain` 与 `apply_recoil`。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r6a.py`（17 条测试：旧代码 `ee857f6` 上 17/17 失败，修后 17/17 通过；`mutations_r6a.py` 34 项变异检查 **34/34 全见**），归入 `tools/test_groups.py`（`rules` 组，全仓 105 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 583 局扩至 **591 局**（补入 8 局 R6-a 招式场景），重选 `timeout`、`both_replacement`、`smart`、`forced_by_foe` 场景种子并同步 `tests/equivalence_threaded_game.json.gz`、3 份录制特征夹具与 `test_engine_queries`/`test_old_ai_queries`/`test_engine_turn`/`test_battle_steps`/`test_replay`/`test_smart_ai` 等测试。
+  - **完整单提交 L3 门禁 `gate-r6a-final`（`e7d7e39`，变基至 R5 `5f7b211` 对应 `4a30f89` 文件树逐字节一致，基线 `0f26775`）：** 冒烟 5/5 退出码 0（35 s）；全套单元测试（三子模块检出，`web-r6a-3` `:30052` 已停）**`Ran 2108 tests in 836.018s — OK`（2,108 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5/R6-a 声明修复，0 未解释、0 崩溃、0 AI 错误**；591 局规则语料在探针下 **591/591 逐局相同**（882 处 / 880 处监视 / 582 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于上述 18 条招式机制修复（含要害无视墙与不利等级、KO/替身吸取反伤、Rest/Sleep Talk/Transform/Future Sight/Focus Punch/Struggle/Fake Out）之前；观测与动作编码格式不变，新旧检查点均可加载，但受影响对局的策略与估值分布会随正确规则产生预期变化。
+
+### #142 — tools/check_ci_run: allow skipped matrix placeholder job on docs-only PRs
+
+- **修复前：** 纯文档 PR 在真实 GitHub Actions 上运行时（如 PR #141 run `49192693485`），被 `if: needs.plan.outputs.docs_only != 'true'` 跳过的矩阵作业仍会在 Actions Jobs API 里返回一条占位记录 `group / ${{ matrix.group }}`（`status='completed'`、`conclusion='skipped'`）。`tools/check_ci_run.py:verify_run` 未排除 `conclusion == 'skipped'` 的条目，导致汇总检查 `tests` 误报 `unexpected group jobs ran on docs-only PR` 并失败；同时 `format_timing_report` 也会把该 0.0s 占位条目打印成最慢分片。
+- **修复后：** `verify_run` 在纯文档路径下仅对实际执行（`conclusion != 'skipped'`）的 `group / *` 作业报错；`format_timing_report` 计算最慢分片时跳过 `conclusion == 'skipped'` 的条目。
+- **怎样确认：** 在 `tests/test_ci_tools.py` 新增 `test_docs_only_path_allows_skipped_group_placeholder_and_rejects_ran_group`（修复前失败，修复后 17/17 通过）；拿真实 run `49192693485` 的 Jobs API 返回离线复跑 `tools/check_ci_run.py` 通过（`Aggregate check OK` 且不再误报最慢分片）；`tools/test_groups.py --check`（105 模块 / 8 组）、`tools/check_docs.py` 与冒烟 1a、1b 通过。
+
+### #141 — docs: record CI observation-period timings and negative verification
+
+- **内容（纯文档 L0 改动，同步实地验证 CI 纯文档路径 `plan → docs → tests`）：**
+  - 按 2026-12-13 至 12-14 共 15 次真实 GitHub Actions `ubuntu-24.04` runner 运行（8 次首次全绿轮总墙钟中位 300 秒 / 范围 286–384 秒，8 分片测试步骤中位之和 14.3 分钟）校准 `CLAUDE.md` 的 8 组测试耗时说明。
+  - 在 `docs/plans/TESTS_OVERHAUL.md` 新增第 2.4 节，补录 15 轮实测耗时表以及真实 GitHub PR 上的全部正反例验证记录（代码 PR 全绿、测试失败拉红、缺 `numpy`/缺 `games/pokeshark` 触发 `ModuleNotFoundError` 与 `SKIP_MISMATCH` 拉红、缺分片时即便已跑分片全绿仍由 Jobs API 拉红、纯文档路径 `docs_only=true` 跳过代码矩阵并令 `tests` 变绿），并更新第 3 节前置条件状态。
+- **怎样确认：** 首次实跑（run `49192693485`）`plan`/`docs` 通过、矩阵跳过，并暴露矩阵占位作业误报问题（已在 PR #142 修复）；rebase 至 #135/#142 合入后的 `master` 复跑，`plan → docs → tests` 全绿（纯文档路径实地验证完成）。`python tools/test_groups.py --check`（105 模块 / 8 组）与 `python tools/test_groups.py --docs-only --base origin/master --head HEAD --why`（返回 `true`）、`python tools/check_docs.py --base origin/master --head HEAD` 通过。
+
+### #139 — Stage 5, rule fixes R5: fix 10 held-item rules and White Herb crash (pending issues 82, 84, 105, 175, 181, 183, 195, 196, 197, 203)
+
+**架构重构阶段 5 规则修复 R5（全部 10 条道具规则与 P1 崩溃）：** 关闭待修清单原 #82（专属 Z 纯晶）、#84（Thick Club / Soul Dew / Bright Powder / Weakness Policy / Power Herb 五种未实现道具）、#105（被强制换下后场下误触逃出包带）、#175（Air Balloon 恒不生效）、#181（Eject Button / Red Card 被变化招式触发）、#183（Big Root 误放大自我回复）、#195（Knock Off / Trick / Magician 拿走不可移除道具与 Sticky Hold 道具）、#196（Trick 顺序反了导致复制或误移）、#197（Thief / Covet 不偷道具）及 P1 崩溃原 #203（White Herb `emit` 漏传 `actor` 致 `BattleLog` 抛 `TypeError`），全部 10 条移出待修清单（全仓 500 套预置队伍携带的 137 种道具中，除 3 枚原初/白金宝珠变身机制外 134/137 种已全部支持）。规则层新增 9 个登记处理函数（`558 → 567`）与 1 个新钩子点 `before_charge`（激活钩子点 `160 → 162`）。全部修复均带有先失败回归测试（18/18 失败，修后 18/18 通过）、逐项撤回变异检查（30/30 全见）、完整 L3 门禁（`2,091/2,091 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（6,114 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #203（P1 崩溃，White Herb）：** 将 `white_herb` 从 `before_stat_drop` 迁至 `after_stat_drop`，`emit(log, actor=pkm, event='+whiteherb', players=players)` 补齐 `actor`/`players`，并在多段降能力招式（`Close Combat`、`Superpower`、`Parting Shot` 等经 `defer_herb`）结束后一次性复原全部 `< 0` 能力等级（无负等级时不触发，且在 Clear Body / Defiant / Competitive 之后结算）。
+  - **原 #82（专属 Z 纯晶）：** 在 `engine/rules/items.py` 新增全部 17 种第七世代物种专属 Z 纯晶表 `EXCLUSIVE_Z_CRYSTALS`（`Z_CRYSTALS` 保持 18 种属性 Z 石以守住桌面/网页素材校验）与 `z_move_compatible(name, species, move)`；`engine/queries.py:gen_z_move(move, item=None)` 生成真实专属 Z 招式（接入 `engine/turn.py`、`ai/smart_ai/brain.py`、`ai/neural/shadow.py`），并登记 `genesissupernova`（展开精神场地）与 `clangoroussoulblaze`（五项能力 +1）；鉴于 Ultra Burst 尚未实现，放行 `Necrozma-Dusk-Mane` / `Necrozma-Dawn-Wings` 使用 `Ultranecrozium Z`。
+  - **原 #84（五种未实现道具）：** `Thick Club`（`@item('stats', 'thickclub')`，可拉可拉/嘎啦嘎啦物攻 ×2）、`Soul Dew`（按第七世代官方规则：`@item('offensive_damage_item', 'souldew')`，拉帝亚斯/拉帝欧斯超能与龙系招式威力 ×1.2）、`Bright Powder`（`@item('accuracy_target', 'brightpowder')`，对手命中 ×0.9）、`Weakness Policy`（`@item('after_damage', 'weaknesspolicy')`，受到非固定伤害直接效果绝佳攻击且存活、攻/特攻未满 +6 时双攻 +2）与 `Power Herb`（`@item('before_charge', 'powerherb')`，日光优先级检查后消耗跳过蓄力回合且不置 `off_field`，公告 `+powerherb`）。
+  - **原 #175（Air Balloon）：** 删去 `is AIR_BALLOON` 对象同一性错误比较；空气气球正常提供离地状态、入场公告（重力下不公告，已登记进 `field.py:PSEUDO_WEATHER['gravity'].read_by`），仅受直接攻击（`user is not None`）时爆裂并消耗，间接伤害不爆。
+  - **原 #105 & #181（Eject Button / Red Card）：** `main/utils.py:move_after_hit` 仅在非变化招式（`move['category'] != 'Status'`）、目标仍存活且仍为场上主力（`players[target.pid].get_pivot() is target`）时问 `after_hit_switch`。
+  - **原 #183（Big Root）：** `engine/mon.py:heal(..., drain=False)` 传 `drain` 给 `big_root(val, drain=False)`；仅 `apply_drain`、寄生种子吸取与 `strength_sap` 传 `drain=True`，自我回复招式不再被放大。
+  - **原 #195、#196 & #197（不可移除道具、Sticky Hold、Trick、Thief & Covet）：** 统一 `items.is_unremovable(name, holder=None)`（标准化形态键 `_species_key` 兼容 `Seen` 小写无连字符物种名），保护全部属性/专属 Z 纯晶、对应物种超级石（异物种超级石可被移除）、阿尔宙斯石板、银伴战兽存储碟、盖诺赛克特卡带（`DRIVES`）与原始/白金宝珠（`SPECIES_ORBS`）；`lose_item(..., source=None)` 强制校验 Sticky Hold（公告特性）并清理残留 `choice_move`；`Pokemon.can_lose_item` 与 `knock_off_power` 统一调用 `is_unremovable`；`Trick` 先校双方空手、Sticky Hold 与双边可移除性再交换（按官方规则单边无道具时正常转移且不复制）；登记 `@move('on_hit', 'thief')` 与 `@move('on_hit', 'covet')` 在使用者存活且无道具时偷取可移除道具。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r5.py`（18 条测试：旧代码 `6726da1` 上 18/18 失败含 2 处 `#203` `TypeError`，修后 18/18 通过；`mutations_r5.py` 30 项变异检查 **30/30 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 104 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 571 局扩至 **583 局**（补入 12 局 R5 道具场景），顺带修复被原 `#105` 掩盖的 `tests/test_equivalence.py:120` `features()` 少截 1 步（`points[back:i + 1]`），重选 `hazard_faint`（种子 31）与 `several_pauses`（种子 88）特征种子，重录 `tests/equivalence_threaded_game.json.gz` 并同步 8 份道具/查询夹具与测试。
+  - **完整 L3 门禁 `gate-r5`（`ee857f6`，基线 `0f26775`，首轮一次全绿）：** 冒烟 5/5 退出码 0（34 s）；全套单元测试（三子模块检出，`web-r5` `:30051` 已停）**`Ran 2091 tests in 831.726s — OK`（2,091 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**6,114 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5 声明修复，0 未解释、0 崩溃、0 AI 错误**；583 局规则语料在探针下 **583/583 逐局相同**（863 处 / 861 处监视 / 567 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于专属 Z 石（101 套预置）、五种无效果道具（43 套）、Air Balloon、Knock Off/Trick/Thief/Covet 不可移除保护与 Big Root/Eject Button/White Herb 修复之前；观测与动作编码格式不变，新旧检查点均可加载，但受影响对局的策略与估值分布会随正确道具规则产生预期变化。
+
+### #138 — Stage 5, rule fixes R4-b: implement Primal weathers and 12 abilities (pending issues 126, 186)
+
+**架构重构阶段 5 规则修复 R4-b（3 个原始/超级天气特性 + 12 个未实现特性，共 15 个特性；R4 收尾）：** 关闭待修清单原 #126（Desolate Land、Primordial Sea、Delta Stream）与原 #186（Justified、Cursed Body、Early Bird、Queenly Majesty、Telepathy、Aura Break、Bad Dreams、Corrosion、Parental Bond、Surge Surfer、Symbiosis、Neutralizing Gas）全部移出待修清单（全仓 500 套预置队伍携带的 131 种特性至此 100% 实现）。经规则层新增 34 个登记处理函数（`524 → 558`）与 7 个新钩子点（`suppress_abilities`、`sleep_countdown`、`reverse_aura`、`bypass_status_immunity`、`extra_hit`、`after_hit_by_move`、`ally_item_used`，激活钩子点 `149 → 160`）。全部修复均带有先失败回归测试（17/17 失败，修后 17/17 通过）、逐项撤回变异检查（24/24 全见）、完整 L3 门禁（`2,073/2,073 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（5,631 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #126（Desolate Land / Primordial Sea / Delta Stream 原始天气三特性）：**
+    - 在 `engine/rules/field.py:WEATHER` 新增 `desolateland`、`primordialsea`、`deltastream` 三行（`turns=0, counted=None`）与 `PRIMAL_WEATHERS` / `PRIMAL_WEATHER_ABILITY`。
+    - `main/env.py` 在 `set_weather` 中实现原始天气优先级（常规天气招式/特性被拦截并报 `fail`，原始天气之间允许互相覆盖），新增 `clear_primal_weather` 在持有者换下/倒下/特性被替换时立即收走（除非对方在场宝可梦同持该特性）。
+    - `engine/rules/field_query.py` 复用晴/雨能力值、威伤与命中处理函数并新增 `desolate_land_blocks_water`、`primordial_sea_blocks_fire`（`turned_away` 蒸发/熄灭，在特性吸收前生效）与 `delta_stream_in_effectiveness`（`type_effectiveness` 在 `engine/queries.py:calc_type_buff` 与 `engine/queries.py:turned_away` 双向抹平飞行系弱点）。
+    - 同步 `moves_status.py:weather_heal`（晴/终结之地回 2/3，雨/始源之海/沙暴/冰雹回 1/4，乱流按 1/2）、`moves_settle.py:weather_ball`、`effects/attack.py:apply_charge_and_off_field`、`abilities.py`/`ability_status.py` 晴雨特性，以及 `main/log.py`、`ui/format.py`、`main/beats.py` & `web/fx.js`（复用日照/雨天常驻片段）、`engine/project.py:WEATHERS`、`ai/neural/encode.py`（映射进既有 5 槽 `WEATHERS`，`FIELD_FEATS` 与 `MAPPING = 1` 不变）与 `ai/smart_ai/{evaluate,brain}.py`。
+  - **原 #186（12 个未实现特性）：**
+    - `Justified`（`abilities.py:after_damage`，受恶系招式攻击提升物攻 +1）、`Cursed Body`（`ability_hit.py:after_hit_by_move`，受直接攻击 30% 定身，倒下亦触发）、`Early Bird`（`ability_query.py:sleep_countdown` 返回 2，配合 `status_settle.py:before_sleep_move` 睡眠倒数加倍）、`Queenly Majesty`（`ability_move.py:before_priority` 拦截先制度 > 0 对对手招式）、`Telepathy`（`ability_query.py:turned_away` 免疫己方攻击）、`Aura Break`（`ability_entry.py` 入场公告 + `ability_query.py:reverse_aura` 将暗黑/妖精气场由 1.3× 反转为 0.75×）、`Bad Dreams`（`abilities.py:end_of_turn` 使睡眠对手每回合损最大 HP 的 1/8）、`Corrosion`（`ability_query.py:bypass_status_immunity` 允许对毒/钢系施加中毒/剧毒）、`Parental Bond`（`ability_query.py:extra_hit` 返回 0.25，在 `Utils.effect_move` 内执行二段结算且保持 `Utils.calc_dmg` 六参签名不变，段间刷新能力等级并分段结算附加效果）、`Surge Surfer`（`field_query.py:the_electric_terrain_in_the_stats` 电气场地下速度翻倍）、`Symbiosis`（`ability_status.py:ally_item_used` 队友消耗道具时传递自身道具）与 `Neutralizing Gas`（`Env.neutralizing_gas`、`queries.CANT_SUPPRESS_ABILITIES`、`Utils.switch_on` Pass 0 优先抑制、`Env.set_neutralizing_gas` 进退场升降场上光环特性与恢复 `ability`/`activate`）。
+    - 统一 6 个场上光环特性（`Air Lock`、`Cloud Nine`、`Desolate Land`、`Primordial Sea`、`Delta Stream`、`Neutralizing Gas`）的 `before_switch_out` 与 `ability_replaced` 生命周期签名，`engine/mon.py` 无硬编码特性名。
+- **回归测试、语料、基线验证与训练线提示：**
+  - 新增 `tests/test_rules_fixes_r4b.py`（17 条测试：旧代码 `3283062` 上 17/17 失败，修后 17/17 通过；`mutations_r4b.py` 24 项变异检查 **24/24 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 103 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 568 局扩至 **571 局**（补入 `ability-desolateland-blocks-water`、`ability-primordialsea-blocks-fire`、`ability-surgesurfer-in-electricterrain`），同步更新 `tests/test_rules_registry.py`、`tests/test_rules_field.py`、`tests/test_views.py`、`tests/test_engine_project.py`、`tests/test_engine_queries.py`、`tests/test_old_ai_queries.py`、`tests/test_anim_import.py`、`tests/test_beats.py`、`tests/test_battle_steps.py`、`tests/test_equivalence.py`、`tests/test_session.py` 与 `tests/equivalence_threaded_game.json.gz`。
+  - **完整 L3 门禁 `gate-r4b` / `gate-r4b-suite3`（`6726da1` / `50f284d`，基线 `0f26775`）：** 冒烟 5/5 退出码 0（34 s）；全套单元测试（三子模块检出，`web-r4b3` `:30050` 已停）**`Ran 2073 tests in 818.298s — OK`（2,073 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**5,631 处差异对局/样本 100% 归因于 R3/R4-a/R4-b 声明修复，0 未解释、0 崩溃、0 AI 错误**；571 局规则语料在探针下 **571/571 逐局相同**（858 处 / 856 处监视 / 558 个登记处理函数）。
+  - **训练线提示：** 既有神经模型检查点训练于原始天气与上述 12 个特性未实现之前（涉及 Ubers 180 套含原始固拉多/原始盖欧卡队伍及 OU/UU 含 Justified/Cursed Body 等特性队伍）；`ai/neural/encode.py` 保持特征维度与 `MAPPING = 1` 不变，新旧检查点仍可加载，但策略与估值分布会在上述对局上发生预期变化。
+
+### #137 — Stage 5, rule fixes R4-a: fix 19 broken abilities (pending issues 34, 51, 52, 54–59, 61, 106, 108, 110, 124, 127, 166, 182, 184, 185)
+
+**架构重构阶段 5 规则修复 R4-a（19 条损坏特性修复）：** 关闭待修清单原 #34、#51、#52、#54–#59、#61、#106、#108、#110、#124、#127、#166、#182、#184、#185 共十九条条目（全部移出待修清单），同步新增 6 个规则层登记处理函数（`518 → 524`，激活钩子点 `146 → 149`，新增查询钩子点 `block_ohko`）、接入 `data/dex.py` 的 `hasCrashDamage` 字段、新增 `Pokemon.truant_loaf`（同步 `MON_VALUE` 与 `SmartAI` 估值 `act_prob`）并在 `engine/project.py:Told` 登记 `+truant` 与 `steal`。全部修复均带有先失败回归测试（22/23 失败 + 1 条 Mold Breaker 对照组通过，修后 23/23 通过）、逐项撤回变异检查（23/23 全见）、完整 L3 门禁（`2,056/2,056 OK`、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（4,342 处差异对局/样本 100% 归因于声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown 第七世代实现）：**
+  - **原 #34（Truant 不生效）：** 在 `Pokemon` 新增驻场标记 `truant_loaf`（`reset`/`faint`/`set_ability`/`mega_evolve` 清零，纳入 `MON_VALUE`），在 `ability_move.py` 登记 `@ability('before_move', 'truant')` 隔回合懒惰并公告 `+truant`，`ability_query.py:loafs` 改为读 `pkm.truant_loaf`，`ai/smart_ai/evaluate.py:act_prob` 在懒惰回合返回 `0.0`，`Told.acted` 登记 `+truant`。
+  - **原 #51 与 #110（Shadow Tag / Magnet Pull / Arena Trap 困人判断错误）：** `engine/legality.py:switch_limit` 改为把被困宝可梦 `pkm`（而非 `target`）传给 `trap_opponent`；在 `ability_query.py` 登记 `shadow_tag`（幽灵系与同带 Shadow Tag 者可逃），同步给 `magnet_pull`（仅钢系且非幽灵）与 `arena_trap`（被困方接地且非幽灵）补齐幽灵系免疫。
+  - **原 #52（Sturdy 未实现）：** 在 `engine/hooks.py` 新增 `block_ohko` 查询钩子点并在 `ability_query.py` 登记 `sturdy`（由 `queries.turned_away` 拦截一击必杀，可被 Mold Breaker 穿透）；在 `abilities.py` 登记 `@ability('before_faint', 'sturdy')` 于满血受对手攻击致死时以 1 HP 存活（优先于 Focus Sash，同样可被 Mold Breaker 穿透）。
+  - **原 #54（Sand Force 无效且不免疫沙暴伤害）：** `ability_query.py:sand_force` 修复 `env.weather == 'Sandstorm'` 字符串比较（原误比 `Weather.Sandstorm` 整数枚举），并在 `abilities.py` 登记 `@ability('weather_at_end_of_turn', 'sandforce')` 免疫沙暴回合末伤害，同步登记至 `field.py:WEATHER['Sandstorm'].read_by`。
+  - **原 #55（Reckless 无效）：** 将 `data/dex.py` 的 `hasCrashDamage` 由 `unwired` 转为 `read`，`ability_query.py:reckless` 改为判断 `'recoil' in move or move.get('hasCrashDamage')`（排除无 `recoil` 字段的 `Struggle`）。
+  - **原 #56（Hustle 不加攻击）：** 在 `ability_query.py` 登记 `@ability('stats', 'hustle')` 使物攻 ×1.5（保留既有物理招式命中 ×0.8）。
+  - **原 #57（Big Pecks 保护的是攻击）：** `ability_status.py:big_pecks` 改为保护 `stat == 'def'`（替代原 `'atk'`）。
+  - **原 #58（Cute Charm 永远不触发）：** `ability_hit.py:cute_charm` 检查 `target.alive` 并传入 `user=target`（防守方而非攻击方自己），`status_settle.py:apply_attract` 同步要求施加方存活。
+  - **原 #59（Oblivious 不拦截挑拨和着迷）：** `ability_status.py:oblivious` 改为在 `key in ('attract', 'taunt')` 时公告特性并返回 `True`，`engine/mon.py:add_vstate` 收到 `True` 时中止挂状态并返回 `False`。
+  - **原 #61（Clear Body 等特性不挡黏黏网）：** `field_settle.py:sticky_web_on_entry` 传 `src=foe, bypass_sub=True` 调用 `boost`，使 Clear Body / White Smoke / Full Metal Body 正常拦截，且 Defiant / Competitive 正常响应。
+  - **原 #106（Emergency Exit 混乱自伤 / Sheer Force 触发异常）：** `mon.damage` 与 `abilities.py:emergency_exit` 新增 `suppress_exit` 标志；`main/utils.py` 对混乱自伤和 Sheer Force 生效招式传 `suppress_exit=True`（Mold Breaker 攻击照常触发逃脱）。
+  - **原 #108（Unnerve 下树果隔次失效）：** `engine/queries.py:item_in_force` 改为检查 `pkm.base_item`（而非上次被清空的 `pkm.item`），消除交替失效。
+  - **原 #124（Air Lock / Cloud Nine 登场不生效、下场/倒下计数失衡）：** `ability_entry.py` 新增 `suppress_weather` 在 `switch_in` 时 `env.set_air_lock(1)`；`imposter`/`trace` 传 `entering=True` 避免重复加数；`env.set_air_lock` 夹紧非负；`mon.faint` 仅在存活转倒下时执行 `before_switch_out`、`mon.switch` 仅对存活离场方执行、`mon.mega_evolve` 在脱离气闸/无关天气时同步减 1。
+  - **原 #127（Pickpocket 写成 Magician）：** 拆分为防守方接触触发的 `pickpocket`（`contact_after_item`，经 `attack.py:apply_contact` 透传 `lose_item`）与攻击方命中触发的 `magician`（`item_after_hit`），分别公告窃取者特性并报告 `steal` 事件（`Told` 同步标记被偷方道具消失）。
+  - **原 #166（Pressure 扣成负 PP 导致招式无限用）：** `main/pokemon.py:loss_pp` 夹紧至 `max(0, ...)`，`engine/legality.py:move_limits` 改为 `pkm.pp[move_id] <= 0`。
+  - **原 #182（Color Change 把宝可梦变成 `NoAttr`）：** `main/utils.py:effect_move` 调用 `damage` 时传入 `attr=move['type']`，`abilities.py:color_change` 过滤 `NoAttr` 与已有属性。
+  - **原 #184（Magic Guard 下寄生种子仍给种下者回血）：** `engine/mon.py:end_turn` 结算 `leechseed` 前检查 `before_damage` 且仅在 `dmg > 0` 时给对方回血。
+  - **原 #185（被同命带走的攻击方仍触发 Moxie / Beast Boost / Battle Bond）：** `engine/mon.py:damage` 在 Destiny Bond 带走攻击方后重新检查 `if user.alive:` 再触发 `after_dealing_damage`。
+- **回归测试、语料与基线验证：**
+  - 新增 `tests/test_rules_fixes_r4a.py`（23 条测试：旧代码 `3933430` 上 22/23 失败共 26 处断言失败 + 1 条 Mold Breaker 对照组通过，修后 23/23 通过；`mutations_r4a.py` 23 项变异检查 **23/23 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 102 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 567 局扩至 **568 局**（补入 `ability-shadowtag-traps`，旧 567 局中仅 8 局因本轮声明修复变化），并同步更新 5 份特性特征夹具、`tests/test_engine_project.py`（Kecleon 改用 `Bite`）、`tests/test_engine_queries.py`（补 `Sturdy against OHKO` 分支覆盖）、`tests/test_rules_registry.py`、`tests/equivalence_scenarios.json`（消除 #166 无限 PP 假超时并重选 `timeout`/`forced_by_foe`/`several_pauses` 种子）、`tests/equivalence_threaded_game.json.gz` 与 `tests/test_session.py`。
+  - **完整 L3 门禁 `gate-r4a`（`5a61842`，基线 `0f26775`）：** 冒烟 5/5 退出码 0（32 s）；全套单元测试（三子模块检出，`web-r4a` `:30049` 已停）**`Ran 2056 tests in 836.508s — OK`（2,056 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `--show 9999` 逐局审计：**4,342 处差异对局/样本 100% 归因于 R3/R4-a 声明修复（UI/线协议 4 处差异全为 #52 Skarmory Sturdy 触发），0 未解释、0 崩溃、0 AI 错误**；568 局规则语料在探针下 **568/568 逐局相同**（810 处 / 809 处监视 / 524 个登记处理函数）。
+
+### #136 — Stage 5, rule fixes R3: fix volatile status durations, effects, No Guard, and faint cleanup (pending issues 6, 8, 28–32, 35, 40, 86, 88, 137, 192)
+
+**架构重构阶段 5 规则修复 R3（回合内状态时长、效果、No Guard 与倒下清理，13 条）：** 关闭待修清单原 #6、#8、#28、#29、#30、#31、#32、#35、#40、#86、#88、#137、#192 共十三条条目（全部移出待修清单），同步新增 11 个规则层登记处理函数（`507 → 518`，钩子点 `145 → 146`）、扩展 `engine/project.py` 公开历史账本（`Told.acted` 与 8 键 `LEFT`）、校准策略 AI 估值/模拟、界面展示（`ui/format.py`）与神经网络编码器（`ai/neural/encode.py`）。全部修复均带有先失败回归测试（19/20 失败 + 1 条先手挑拨对照组，修复后 20/20 通过）、逐项撤回变异检查（19/19 全见）、完整 L3 门禁（2,033/2,033 通过、0 失败、0 错误、0 跳过；冒烟 5/5 过）以及全部 30 份 post-R2 基线逐局审计（3,503 处差异对局/样本 100% 归因于本轮 13 项声明修复，0 未解释、0 崩溃、0 AI 错误）。
+
+- **修复内容（对照 Pokémon Showdown `@pkmn/sim` 0.11.0 第七世代实现）：**
+  - **原 #6（Yawn 完全无效）：** 将 `yawn` 纳入 `volatiles.COUNTED`（`turns=2`，`BY_ROUND`），在 `engine/rules/status_settle.py` 登记 `apply_yawn`（先查目标已有异常/场地/特性/喧闹阻挡睡眠）与 `yawn_at_end_of_turn`（2 回合末倒数至 0 时触发 `add_status('slp')`），并在 `engine/mon.py` 新增 `_sleep_blocked` 供其调用。
+  - **原 #8（持续 1 回合的混乱无效果）：** `volatiles.VOLATILES['confusion']` 改为 `ITS_OWN`、`('random', 2, 5)`、`counted=False`、`end_told='-confusion'`（移出 `COUNTED`），改为在 `status_settle.py:confusion_stops_move` 出招前自减并在归零时公告 `-confusion`（实际阻挡 1–4 次行动尝试）。
+  - **原 #28（Encore 结束后仍被锁招）：** 在 `Pokemon` 新增 `encore_move`（与 `MON_VALUE`、`FoeMon` 同步），`apply_encore` 拒绝未出招、0 PP 或 `ENCORE_FAIL_MOVES`（`engine/rules/moves.py`），按先/后手设为 3 或 4 回合；`encore_limits_move` 改读 `encore_move`；新增 `encore_overrides_move` 在后手已被再来一次覆盖本回合已选招式时强制改出锁定招式；`end_turn` 在锁定招式 0 PP 时提前结束并在倒数归零时清空 `encore_move` 并公告 `-encore`。
+  - **原 #29（Destiny Bond 永久有效）：** 在 `Utils` 新增 `_clear_destiny_bond`，所有行动前阻断路径与成功行动后均清除 `destinybond`；在 `moves_settle.py` 登记 `destiny_bond_gate` 拒绝连续使用同命；在 `mon.damage` 于 `faint()` 前捕获 `had_destiny_bond` 确保倒下清理易变状态后同命仍正确带走攻击方。
+  - **原 #30 与 #40（Lock-On / Mind Reader 无效 & No Guard 全 miss）：** `main/utils.py:check_useful` 的 `if always_hit: return True`（`True == 1 == Miss`）修为 `return Hit`（`0`），同时在 `moves_status.py` 登记 `lock_on`（`@move('lockon')`、`@move('mindreader')`，设为 `duration=2`、已锁定时失败），在 `mon.switch` 换下时清零对手 `lockon`（接棒除外）。
+  - **原 #31（Taunt 只拦两回合）：** 在 `status_settle.py` 登记 `apply_taunt`，目标本回合尚未出手时设 3 回合、已出手时设 4 回合（先手与后手施加均完整封锁 3 回合）；`engine/project.py:Told` 新增 `acted` 集合使公开历史投影同步区分先/后手施加的 `taunt`/`encore`。
+  - **原 #32（Torment 与 Attract 无效）：** `torment` 改为 `UNTIL_SWITCH`（第七世代规则：持续至换下，不按 3 回合倒数），在 `status_query.py` 登记 `torment_limits_move` 并在 `engine/legality.py` 接入 `TORMENTED`；`Pokemon` 新增 `attract_user`（纳入 `MON_RARE`、`side_of`、`sim.link_traps`），`apply_attract` 绑定施加者并在 `status_settle.py` 登记 `attract_stops_move`（50% 无法行动，施加者换下或倒下时自动解除），`ai/smart_ai/evaluate.py:act_prob` 同步乘 `0.5`。
+  - **原 #35（Hyper Beam 类无硬直回合）：** 在 `status_settle.py` 登记 `recharge_stops_move`（`before_move`），`Utils.resolve_move` 出招前调用并公告 `+mustrecharge`、清零 `mustrecharge` 且跳过行动；`ai/smart_ai/evaluate.py:act_prob` 在 `mustrecharge` 时返回 `0.0`。
+  - **原 #86 与 #192（Magnet Rise 与 Telekinesis 永不结束）：** 两者均纳入 `volatiles.COUNTED`（按第七世代 Showdown 设为 `magnetrise: 5`、`telekinesis: 3`，均带 `end_told`），回合末自动递减并公告失效。
+  - **原 #88（非幽灵系 Curse 给对手挂上被诅咒标记）：** 在 `engine/hooks.py` 新增 `targets_self` 查询钩子点并在 `moves_query.py` 登记 `curse_targets_self`（`'Ghost' not in user.attr`），`engine/effects/status.py` 跳过 `Curse` 的通用 `volatileStatus`，`moves_status.py:curse` 在幽灵系对已诅咒目标使用时返回失败。
+  - **原 #137（倒下宝可梦保留定长易变状态）：** `engine/mon.py:faint` 清零所有非零 `vstatus` 与驻场绑定字段（`encore_move`、`attract_user`、`trap_move`、`trap_user`、`lock_move`、`disable_move`、`charge`、`off_field`），并解除对方指向该宝可梦的 `attract`。
+- **信息契约、界面与编码器同步：**
+  - `magnetrise`、`telekinesis`、`yawn` 纳入 `volatiles.COUNTED` 后，`engine/project.py:LEFT` 自动从 5 键扩展为 8 键（`disable`、`embargo`、`encore`、`healblock`、`magnetrise`、`taunt`、`telekinesis`、`yawn`）。
+  - 同步更新 `ui/format.py`（补 `'yawn': 'Drowsy'` 与 `_VSTATUS_TURNS`）、`tools/wording_fixture.py`、`tests/wording_cases.json.gz`、`ai/neural/encode.py`（`magnetrise` 改走公开计数，移出未计数均值表 `MEAN`；`MAPPING = 1` 与既有模型检查点维度不变），以及 `main/log.py` 英文战报模板。
+- **回归测试、语料与基线验证：**
+  - 新增 `tests/test_rules_fixes_r3.py`（20 条测试：旧代码 `0f26775` 上 19 失败 + 1 条先手挑拨对照组通过，修复后 20/20 通过；`mutations_r3.py` 19 项变异检查 **19/19 全见**），登记进 `tools/test_groups.py`（`rules` 组，全仓 101 模块 / 8 组，`--check` 通过）。
+  - 规则语料由 566 局扩至 **567 局**（补入 `move-encore-locks-and-ends`），旧 566 局中 22 局因本轮声明修复变更并全部核清；修复 #40 No Guard 后消除了原随机/场景测试中因 Doublade `No Guard` 导致连 Struggle 都必 miss 的死循环，重选真实超时种子（`tests/equivalence_scenarios.json` `timeout` 与 `tests/test_battle_steps.py` `STALLED` 改用 `[306, 201]`），并重录受声明修复影响的规则特征夹具（`settle_items` 1/57、`settle_moves` 3/73、`status_moves` 5/68、`status_handler_turns`、`test_rules_volatiles`）与 `tests/equivalence_threaded_game.json.gz`、`tests/test_replay.py`（12 局全 `'ok'`、0 diff，快照数 `1926 → 2060`）。
+  - **完整 L3 门禁 `gate-r3` / `gate-r3b`（基线 `0f26775`）：** 冒烟 5/5 退出码 0（32 s）；全套单元测试 `gate-r3b`（`16bab06`，三子模块检出，`web-r3b` `:30048` 已停）**`Ran 2033 tests in 837.829s — OK`（2,033 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（录于 `0f26775`，共 9,150 局/样本）全量运行且经 `--show 9999` 逐局审计：**3,503 处差异对局/样本 100% 归因于 13 项声明修复，0 未解释、0 崩溃、0 AI 错误**；567 局规则语料在覆盖探针下 **567/567 逐局相同**（796 处 / 795 处监视 / 518 个登记处理函数）。
+
+### #135 — tests/test_web_server: eliminate thread-sync races in gateway, queue, and tier tests (pending issues 194, 200)
+
+- **修复前（关闭原 `PENDING_ISSUES.md` 第 194、200 条，移出待修清单）：**
+  - **原 #194 第一处（CI 观察期实测反复命中，如 PR #133 attempt 1 与 `master` `0f26775` run `49131918076`）：** `OnlineGatewayTests.test_what_the_page_is_told_of_a_state_a_window_can_show_and_of_one_it_cannot` 是 `OnlineGatewayTests` 里唯一在 `self._login(client)` 返回 `{'kind': 'open'}` 后未等待 `self.game.said_frame_within(protocol.login(...))` 就直接调用 `self.game.say_frame(...)` 的用例。当 `_FakeGameServer` 的 `accept()` 线程晚于 `open` 返回时，`self.conns` 为空，`say_frame` 静默发给 0 个连接，导致 `client.recv(10)` 必等满 10 秒返回 `None`。
+  - **原 #194 第二处：** `ThePageIsPlayedItsBattle` 多处仅等待 `pending(session, ...)` / `not session.running` / `lead_asked()` 就立即断言播放队列 `one._play.waiting` 或 `session.request_of(1)`，会话线程投递最后一条消息或 `ask_shown` 尚未完成时即偶发失败。
+  - **原 #200：** `PveChannelTests.test_the_battle_is_of_the_tier_the_dialog_chose` 把两处 `client.send({'kind': 'start', ...})` 写在 `patch.object(player_mod, 'read_team', ...)` 之外，会话线程在替身装上之前就抽完电脑队伍时，`computer_draw.call_args_list` 为空。
+- **修复后（仅改 `tests/test_web_server.py` 与文档，产品代码未动）：**
+  - `_FakeGameServer.say` / `say_frame` 在 `self.conns` 为空时直接抛 `AssertionError`（杜绝静默丢帧）；上述网关用例补齐 `self.assertTrue(self.game.said_frame_within(protocol.login(2, 'alice', 'pw', 'RANDOM')))`。
+  - `ThePageIsPlayedItsBattle` 在 `_until` 条件中同步等待 `one._play.waiting` 到位（及 `self.page.told == 1`）。
+  - `PveChannelTests.test_the_battle_is_of_the_tier_the_dialog_chose` 将两处 `client.send({'kind': 'start', ...})` 移入各自的 `with ... patch.object(...)` 块内。
+- **怎样确认：** 在 `_ThreadedSocket.run` 的 `accept()` 后注入 80 ms 延迟：修复前 100% 复现原 CI 报错 `None != {'kind': 'game', ...}`，修复后 5/5 通过；三条修复用例连续跑 15 轮 45/45 通过；完整 `tests.test_web_server`（89/89）与 `web` 全组（5 模块 / 258/258）通过；`tools/test_groups.py --check`（101 模块 / 8 组）与 `tools/check_docs.py` 通过；冒烟 1a、1b 通过。
+
 ## 2026-12-13
+
+### #134 — Stage 5, rule fixes R2: wire Gen 7 global constants into the engine (pending issues 47–50)
+
+**架构重构阶段 5 规则修复 R2（第七世代全局常数，4 条）：** 关闭待修清单原 #47、#48、#49、#50 四条全局常数条目（全部移出待修清单），将引擎与策略 AI 统一接入零导入的第七世代常数单点真值模块 `data/rules/gen7.py`。全部修复均带有先失败回归测试（10/10）、逐项撤回变异检查（14/14 全见）以及 566 局规则语料内存消融零回归证明（仅撤回本次声明的四组常数时 566/566 逐局零差异）。
+
+- **修复内容（附原编号、症状、修复后行为与 AI 校准）：**
+  - **原 #47（场地加成 1.3 倍与青草场地地面减半范围）：** 修复前 `engine/rules/field_query.py` 使用第八世代 `1.3` 倍场地加成，且青草场地在攻击方接地时将全部地面属性招式减半。修复后接入 `data/rules/gen7.py` 的 `TERRAIN_POWER = 1.5` 与 `GRASSY_TERRAIN_HALVED = ('Earthquake', 'Bulldoze', 'Magnitude')`（`engine/queries.py:damage` 传入 `move_name`）：电气/青草/精神场地对接地攻击方对应属性招式加成为第七世代 `1.5` 倍；青草场地仅在**目标接地**时将 `Earthquake`、`Bulldoze`、`Magnitude` 三招减半（对齐 Pokémon Showdown 第七世代实现，`Earth Power` / `Mud Shot` 等不再减半）。
+  - **原 #48（第六世代基础暴击率与混乱自击率）：** 修复前 `engine/queries.py:get_ct(0)` 返回 `1/16`，`engine/rules/status_settle.py:confusion_stops_move` 使用 `0.3`，`ai/smart_ai/evaluate.py:act_prob` 硬编码 `0.7`。修复后统一接入 `data/rules/gen7.py` 的 `CRIT_RATE = (1/24, 1/8, 1/2, 1)` 与 `CONFUSION_SELF_HIT = 1/3`，并同步将 `SmartAI` 估值 `act_prob` 的混乱行动概率校准为 `1 - CONFUSION_SELF_HIT`（`2/3`）。
+  - **原 #49（命中与闪避等级误用能力等级公式）：** 修复前 `engine/queries.py:stat_values` 与 `engine/views.py:_own` 对命中/闪避使用 `calc_stat_lv`（以 2 为底，`+1` 为 `3/2`、`−1` 为 `2/3`）。修复后在 `engine/queries.py` 新增 `calc_acc_lv` 委托 `data/rules/gen7.py:ACC_STAGE_MULT`（以 3 为底，`+1` 为 `4/3`、`+2` 为 `5/3`、`−1` 为 `3/4`；`calc_stat_lv` 同步委托 `STAGE_MULT`），并在 `engine/queries.py` 与 `engine/views.py` 统一改调 `calc_acc_lv`。
+  - **原 #50（伤害乱数非 16 档离散值）：** 修复前 `main/utils.py:calc_dmg` 使用连续 `env.rng.uniform(0.85, 1)`（最大值 `1.00` 实际不可达），且 `ai/smart_ai/sim.py:FixedRandom.choice` 固定返回 `seq[0]`（若直接切换会使 `Evaluator` 的 `FixedRandom(1.0)` 错拿最低档 `85/100`）。修复后 `calc_dmg` 改为 `env.rng.choice(DAMAGE_ROLLS) / 100`（85–100 共 16 个等概率离散档位，含 100%），同步校准 `FixedRandom.choice` / `randint` 按 `self.roll` 夹紧索引（`FixedRandom(1.0)` 准确返回最大档 `100`）。
+- **回归测试、夹具重录与 CI 分组：**
+  - 新增 `tests/test_rules_fixes_r2.py`（10 条先失败回归测试，旧代码 `0396594` 上 10/10 失败、修复后 10/10 通过；`mutations_r2.py` 14 项变异检查 **14/14 全见**），并同步登记进 `tools/test_groups.py`（`rules` 组，全仓 100 模块 / 8 组，`--check` 通过）。
+  - 按方案第 4 节更新受声明全局常数影响的测试与夹具：`tests/test_engine_abilities.py`（#49）、`tests/test_engine_queries.py`（`_was_*` 与 `WhatTheQueriesSay` 同步 #47–#50）、`tests/test_rules_registry.py`（`TheNumbersOfTheSeventhGeneration` 与 `TheLayerIsInnocuous.GIVEN` 允许 `data.rules.gen7`）、`tests/test_engine_turn.py`（`Steady.choice` 与 `EXIT_JOB` 触发数）、`tests/test_engine_mold_breaker.py`（`_Pin` 夹紧）、`tests/test_engine_battle.py`、`tests/test_old_ai.py`、`tests/test_old_ai_queries.py`（修复 `target_old['item']` 已为 `None` 时 `knock_off` 夹具误还原 `UNREVEALED` 的测试假设）、`tests/test_beats.py`、`tests/test_equivalence.py`、`tests/test_replay.py`、`tests/test_session.py`；重选 `tests/equivalence_scenarios.json` 中 3 条特征种子（`both_in_turn → 66`、`several_pauses → 56`、`struggle → 11`）；重录 9 份规则特征夹具（`_Rng`/`RecordedRolls` 同步记录 `choice`）、566 局规则语料预期 `tests/equivalence_rules.expected.json.gz`（502/566 局更新）与 `tests/equivalence_threaded_game.json.gz`（11 场景逐一验证 `Session == BattleEnv`，动画节拍保持 v1 形态以兼容 PR #133 `_beat_as_v1` 校验）。
+- **验证与训练线说明：**
+  - **566 局规则语料消融证明：** 仅在内存中将四组声明常数临时还原为 R1-b 旧值时，**566/566 局与 `0396594` 预期逐局零差异**，证明除四项声明常数外零意外改动。
+  - **完整 L3 门禁 `gate-r2` / `gate-r2b`：** 冒烟 5/5 退出码 0（37 s，`1a` 0 非法动作 20/20 重放相同、`1b` `undecided: none`、`2a`/`2b` 0 AI 内部错误）；全套单元测试 `gate-r2b`（`fa3bd61`，三子模块检出，`web-r2` `:30047` 已停）**`Ran 1997 tests in 811.791s — OK`（1,997 通过、0 失败、0 错误、0 跳过）**；31 份旧历史基线（`07a424a` / `5e8065d`，9,155 局/样本）全量运行 0 崩溃、0 AI 内部错误，所有含伤害对局按声明在首个伤害/暴击/场地结算处预期分叉（合入 `master` 后将按方案第 4 节第 3 条另录 `stage5/` 新基线，不覆盖旧基线）；566 局新规则语料在探针下 **566/566 逐局相同**（761 处 / 760 处监视 / 507 个处理函数）。
+  - 期间 `master` 合入 PR #131（CI 分组）与 PR #133（`test_session` v2 `beat.cues` 校验）；分支变基至 `eeb81fc`（`3437276`）后运行 `tools/test_groups.py --check`（100 模块 / 8 组）与 `test_ci_tools` + `test_session` + `test_wire` + `test_rules_fixes_r2` + `test_rules_registry` **121/121 OK**（50.6 s），`tools/check_docs.py` 与 `l0_docs.py` 全通。
+  - **通知训练线（全局规则变更）：** 原 #47–#50 影响几乎全部对局的暴击期望（1/16 → 1/24）、伤害离散分布（16 档含 100%）、混乱自击率（30% → 1/3）、命中/闪避等级倍率（3 为底）及三大场地 1.5 倍加成/青草场地减半范围；既有神经网络检查点均训练于旧常数引擎，建议后续采集与评估基于合入 R2 后的新 `master` 进行。
+
+### #133 — tests/test_session: validate v2 beat.cues patches against the frozen threaded-game baseline
+
+- **修复前（部分关闭原 `PENDING_ISSUES.md` 第 202 条中的单元测试失败）：** PR #125（`831ac10`）在 `main/beats.py` 为带动画的节拍新增逐 cue 状态补丁（`beat.v == 2`、`beat['cues']`），而重构阶段 4e 留下的历史线程版冻结记录 `tests/equivalence_threaded_game.json.gz`（录于 `2b91354`，`beat.v == 1`）不含该字段，导致 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart.test_the_samples_as_seats_that_animate_the_battle_take_them` 在检出 `resource/assets` 时固定失败，并令 CI `group / tools` 与汇总检查 `tests` 变红。
+- **修复后（仅改测试与文档，产品代码与冻结记录 `tests/equivalence_threaded_game.json.gz` 均不动）：**
+  - 在 `tests/test_session.py` 的 `TheThreadedGameIsTheCounterpart` 新增 `_beat_as_v1` / `_msg_as_v1`：严格校验每条 v2 节拍的键集（`['cues', 'kind', 'parts', 'v']`）、`len(beat['cues']) == len(ui.fx_plan.plan(beat, None, 1)['cues'])` 及每条非空补丁的 `[path, value]` 结构，并要求全部 9 个样本与 `u_turn` 均实际产出非空 v2 补丁；随后仅撤除 PR #125 声明的 `v: 2 -> 1` 与 `cues`，其余全部消息与字段继续同冻结的线程版记录逐条精准比对。
+  - `u_turn` 的重复执行一致性断言（`again['messages'] == mine['messages']`）仍保留完整 v2 消息原样比对。
+  - 更新 `docs/PENDING_ISSUES.md` 第 202 条（移除已修复的 `tests/test_session.py` 部分，仅留仓库外 `158a40f/stage4/` 历史动画基线备忘）以及 `CLAUDE.md`、`docs/plans/TESTS_OVERHAUL.md` 中的对应说明。
+- **怎样确认：** `tests.test_session` 42/42 通过；4 项变异检查全见（`for_seat` 退回 v1 丢弃 `cues`、截短 `cues` 长度、注入空补丁 `[]`、改动 `beat.kind` 均失败）；`tools` 全组 6 模块 184 条（181 通过 + 3 预期跳过精准匹配，0 失败）；`tools/test_groups.py --check`（99 模块 / 8 组）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；冒烟 1a、1b 通过。
+
+### #132 — ai/models: the series b2 of the confirmed recipe of B-prime
+
+训练线 B′（改判标签的对照）确认的配方进了模型库：`b2_structured_s0.ep3.pt` 到 `b2_structured_s4.ep3.pt`（五个，37.8 MB；模型库一共 27 个网络、204.3 MB）。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交（Rinascere0/PBE_models#2，已按合并提交合入），`tests/` 相对基线零差异，文档记 B′ 的读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
+- **配方**：数据、划分、顺序、优化器、学习率和更新数同 `distill`；策略动作损失把确认的改判标签（搜索改掉自己策略网的第一选择、存储的 float16 特征在原则上分不出先后的近并列不算）加权 4 倍并归一化（加权平均；其余损失和一切度量不动）。加权本身在仓库外（包装仓库自己的 `train.py` 实现），没有进仓库。
+- **读数**（500 组开发对子）：B2 − B0 对策略 AI **+3.64 [+0.40, +6.67]**（筛选线 ≥ +2.0：过），对 Genius +2.51 [+0.10, +4.99]；B1 +1.26 [-0.53, +3.18]，没入围。**独立确认**（冻结赛程 `99ab5ddf0bee460b…`，500 组这条线没用过的队伍，种子 20261299/20261300，四方同赛程）：对策略 AI **+3.34 [+0.40, +6.23]**（过），对 Genius **+1.65 [-0.90, +4.09]**（过）——**B2 确认**。一致率诊断（同批留出新局）：改判决策上一致 B0 25.0% → B2 39.1%，未改判 91.0% → 86.0%。对搜索选手 -13.15 [-17.06, -9.34]。
+- **默认系列没有动**（还是 `newx16`）：`b2` 没有过预先写下的第 6 步原线（对搜索的差距还在）；`b2` 照样归档、带着读数，对手级别可按名字取（`POKE_RL_MODEL=b2_s0`）。
+- **文档**：[`MILESTONES.md`](MILESTONES.md) 的神经网络那一条补了 B′ 的一句；[`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节多了 B′ 的小节。
+- **测试**：本 PR 没有加新用例、也没有改任何测试（`tests/` 相对基线零差异）；`tests/test_rl_gallery.py` 照旧读得进 27 个网络。
+- **顺带记下的**：没有。
+
+- **怎样确认（L1，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；门禁跑在 `edd9011` 上，基线 `eeb81fc`）**：
+
+  - 冒烟：0 line(s) not as expected; 1a: Illegal actions the environment had to replace: 0;Replayed 20 games: 20 came out the same.; 1b:   undecided: {'timeout': 1} | avg rounds of decided games: 41.8 | AI internal errors: 0; 2a:   undecided: none | avg rounds of decided games: 33.4 | AI internal errors: 0; 2b:   undecided: none | avg rounds of decided games: 106.8 | 
+  - 用例：no file under tests/ differs from the base eeb81fc (the pull request adds no test and changes none)
+  - 语料，随机座位，2,000 局：2000 games in each, 139405 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，`AlphaPlayer` 对 `AlphaPlayer`，2,000 局：2000 games in each, 111095 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，两个结构化网络按检查点的路径，300 局：300 games in each, 24676 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，同样两个网络按名字，300 局：300 games in each, 24676 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，影子座位对策略 AI，40 局：40 games in each, 3262 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，策略 AI 对先读 AI，40 局：40 games in each, 2806 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，搜索座位按名字对按两个文件的路径，20 局：20 games in each, 1874 decision points; 0 differ; the recordings: by path exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt, by name exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt; errors in the recordings: /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/gate_b2/corpora/s
+  - 语料，搜索座位按名字，20 局，录两遍：20 games in each, 1874 decision points; 0 differ
+  - 语料，蒸馏出来的网络对策略 AI，20 局，录两遍：20 games in each, 1738 decision points; 0 differ; Illegal actions the environment had to replace: 0;
+  - 神经网络测试组：15 modules; Ran 174 tests in 186.825s OK  skipped: 0 lines of 'skipped'; load 11.25 21.35 32.91
+  - 没有模型库的检出：exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt_plain at the same commit (edd9011), the archive absent: Ran 21 tests in 26.844s OK (skipped=7) ; skipped 7, 
+  - ruff：All checks passed! on 1 changed Python files (F, E9)（脚本点名的那个测试文件相对基线未变，这一跑只是走个过场）。
+  - 树没被动：0 entries in git status at the end, 0 at the start。
+  - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：九组前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
+
+### #131 — Add observation-mode GitHub Actions CI workflow and test-group runner
+
+- **做了什么（测试整治第 2 步；观察模式，不改产品代码与现行 `ACCEPTANCE.md` 第 4 节口径）：**
+  - 新增 [`tools/test_groups.py`](../tools/test_groups.py)：定义全部 99 个测试模块的 8 个依赖分组（`ai`、`engine`、`rules`、`lib`、`tools`、`neural`、`desktop`、`web`），以 `unittest.TestLoader.discover` 规则校对分组完整性（`--check`），输出工作流矩阵（`--matrix`）与纯文档 PR 判定（`--docs-only`）。
+  - 新增 [`tools/run_tests.py`](../tools/run_tests.py)：标准库 `unittest` 运行器，输出每模块耗时、每模块后恢复 `stdout`/`stderr`，并按精确用例 ID 与跳过原因核对预期跳过（全仓仅 `tests/test_ui_dump.py` 的 3 条 Playwright 浏览器测试预期跳过；任何未预期跳过、原因变化、加载失败或零用例均返回非零）。
+  - 新增 [`tools/check_docs.py`](../tools/check_docs.py)（文档索引、根目录规矩、相对链接校验）与 [`tools/check_ci_run.py`](../tools/check_ci_run.py)（汇总作业 `tests` 的校验器：结合 `needs` 与 Actions Jobs API 确认全部预期分片真实运行且通过，并输出排队/准备/测试执行/最慢分片耗时表）。
+  - 新增 [`.github/workflows/tests.yml`](../.github/workflows/tests.yml)：代码 PR 与 `master` 推送跑完整 8 组矩阵（各组显式准备 Python 3.12、所需子模块、`node`、Qt 系统库、CPU `torch`），纯文档 PR 跑 `docs` 校验，两条路径统一汇聚到固定检查名 `tests`；暂不设分支必过检查，暂不加夜间定时任务。
+  - 新增 `tests/test_ci_tools.py`（16 条测试，归入 `tools` 组）；按 4 核容器实测更新 `CLAUDE.md`“命令”一节的分组与耗时说明；新增 [`docs/plans/TESTS_OVERHAUL.md`](plans/TESTS_OVERHAUL.md) 并在 [`docs/README.md`](README.md) 登记。
+- **怎样确认：** `tests.test_ci_tools` 16/16 通过；`tools/test_groups.py --check`（99 模块 / 8 组，含 #130 新增的 `tests/test_rules_fixes_41.py`）与 `tools/check_docs.py`（33 份 Markdown / 链接全通）通过；8 组在隔离的 4 核 `ubuntu:24.04` 容器中按各自最小依赖与子模块全部实跑（基线 `fd67066` 98 模块 1,991 条：1,987 通过、3 预期跳过逐条 ID+原因匹配、1 失败为既有主干待修第 202 条 `test_session.py` 动画对照，未弱化亦未顺手修改；合入 #129 后 `desktop` 在 `911be07` 复跑 448/448 通过；合入 #130 变基至 `0396594` 后 `rules` 25 模块 / 182 条容器实跑全过）；5 项反向缺依赖/缺子模块/缺 `node` 校验全部以非零退出并报 `SKIP_MISMATCH`；冒烟 1a、1b 通过；PR #131 首次在 GitHub Actions 真实 `ubuntu-24.04` runner 实跑（run `49099278686`，全轮总墙钟 7 分 09 秒，最慢分片 `neural` 测试 294s / 总计 343s）：7/8 分片绿、`group / tools` 仅因第 202 条红，固定汇总检查 `tests` 经 Actions Jobs API 输出耗时表并准确拉红。
+
+### #130 — Stage 5, rule fixes R1-b: fix Baton Pass, Parting Shot, Healing Wish and Lunar Dance (pending issue 41)
+
+**架构重构阶段 5 规则修复 R1-b（原 #41 独立 PR：换人与牺牲招式四招）：** 关闭待修清单原 #41（移出待修清单），按第七世代规则完整实现 `Baton Pass`、`Parting Shot`、`Healing Wish` 与 `Lunar Dance`，并顺带记录测试中发现的预存白色香草 `BattleLog` 崩溃为待修 #203。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（12/12 全见）。
+
+- **修复内容（原 #41，症状、原因与修复后行为）：**
+  - **Baton Pass（接棒）：** 修复前 `main/utils.py` 写错招式名 `'Boton Pass'` 导致永不换人，且 `engine/mon.py:switch` 中 `pkm.stat_lv = old_pivot.stat_lv`（与 `reset()` 共用同一字典导致强化当场清零）及 `old_pivot['substitute']`（对 `Pokemon` 对象做下标访问必抛 `TypeError`）本身不可用。修复后：
+    - 在 `engine/rules/moves_settle.py` 登记 `@move('before_move_gate', 'batonpass')`（全队仅剩最后一只存活时失败不换）与 `@move('after_hit_switch', 'batonpass')` 返回 `'baton'`（登记处理函数 +2，删除 `main/utils.py` 死分支 `'Boton Pass'`）；
+    - 在 `engine/rules/volatiles.py` 声明零导入元组 `BATON_PASS`（第七世代 15 个可接棒易变状态：`aquaring`、`cantescape`、`confusion`、`curse`、`embargo`、`focusenergy`、`gastroacid`、`healblock`、`ingrain`、`leechseed`、`lockon`、`magnetrise`、`powertrick`、`substitute`、`telekinesis`，并同步 `READ_BY_TABLE`，规则层外清单残余再降 2 处至 118 处）；
+    - 在 `engine/turn.py` 新增 `BatonPass(UsersOwn)` 并将 `stat_lv` 从 `MON_ONCE` 迁回 `MON_OWN`（不再共享引用），在 `engine/battle.py` 暴露只读属性 `Battle.baton_pass` 守住 `BattleEnv` 边界，贯穿 `TurnFlow.submit`、`BattleEnv._call_switch`、`Utils.check_switch`、`Player.switch`、`SimPlayer.switch` 与 `engine/mon.py:switch(..., boton=True)` 复制 `old_pivot.stat_lv.copy()` 与 `volatiles.BATON_PASS`；经 `Utils._pivot_switch` 对真实对手检查 `Pursuit` 截击。
+  - **Parting Shot（抛下狠话）：** 修复前引擎无任何处理（另纠正待修原稿笔误：官方/数据描述均为降攻击与特攻而非特防）。修复后在 `engine/rules/moves_status.py` 登记 `@move('partingshot')`（登记处理函数 +1），在 `engine/mon.py:boost` 新增 `bypass_sub=False` 使声音类 `Parting Shot` 穿透替身的同时保留 `src=user`（完整遵守 Clear Body / Hyper Cutter / Defiant / Competitive / Mirror Armor / Contrary / White Herb）；仅当至少一项能力实际变化（或触发 White Herb）时返回 `('pivot', user.pid)` 经 `Utils._pivot_switch` 检查 `Pursuit` 并立即换人，否则公告失败且不换人。Z-Parting Shot 现会在立即换人后当场治疗并解除接替宝可梦的异常状态。
+  - **Healing Wish & Lunar Dance（治愈之愿与新月舞）：** 修复前使用者为全队最后一只存活宝可梦时仍自杀判负，自伤走通用 `damage` 会被 Magic Guard / Focus Sash / Endure 拦下，且 `Lunar Dance` 不回复接替宝可梦的 PP。修复后：
+    - 在 `engine/rules/moves_settle.py` 登记 `@move('before_move_gate', 'healingwish')` 与 `'lunardance'`（登记处理函数 +2），全队无存活替补时失败且不倒下、不设位置条件；
+    - 在 `engine/mon.py` 新增 `sacrifice(log, pkm, env, players)` 并在 `engine/effects/attack.py:apply_self_destruct` 接入（仅 `slotCondition` 类自杀招式传入，不新增具名分支），无视 Magic Guard / Focus Sash / Sturdy / Endure 直接濒死并正常触发 `after_opponent_faints`（Soul-Heart）；
+    - 在 `engine/rules/field_settle.py:lunar_dance_on_switch` 补齐 `pkm.pp = pkm.maxpp.copy()`（回复全部 PP；`Healing Wish` 仅回满 HP 与解除异常，不回 PP）。
+  - 同步更新 `data/dex.py` `MOVE_FIELDS['selfSwitch']` 注释（保持 `unwired` 状态）。
+- **回归测试与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_41.py`（13 条先失败场景回归测试：Baton Pass 5 条含 `BattleEnv` 与 `clone()`、Parting Shot 5 条含替身/Clear Body/Defiant/Pursuit/Z-Parting Shot、Healing Wish & Lunar Dance 3 条；旧代码 `fd67066` 上 **13/13 失败**，修复后 **13/13 通过**；`mutations_41.py` 12 处逐项撤回 **12/12 全见**）。
+  - 更新受声明差异影响的既有测试与夹具：`tests/test_engine_moves.py`（`ZPartingShotTests` 改由 `serve=lambda seat: 1` 接住立即换人并验证立刻回血解异常）、`tests/status_moves.json.gz`（68 个场景中仅 `z-effect-healreplacement` 1 处变化）、`tests/test_engine_turn.py`（移除人工构造的旧 `stat_lv` 共享别名断言）、`tests/test_rules_registry.py`（登记处理函数总数 502 → 507）。
+- **验证、全量基线核查与训练线说明：**
+  - 完整 L3 门禁 `gate-r1b`（`5bc5cf5`，三子模块检出，`web-r1b` `:30046` 已停）：冒烟 5/5 退出码 0（71 s，0 非法动作、20/20 重放相同、0 AI 内部错误）；全套单元测试 `1,987/1,988` 通过（825.7 s，0 错误、0 跳过；唯一失败为主干预存待修 #202 的 `test_session.py` 动画 `beat.cues` 对照）；31 份历史基线共 **9,155 局/样本**经 `--show 9999` 逐局全量核查（`audit_baselines_41.py`），**0 处未声明差异**——相对 `master fd67066`（R1）共新增 **+61 处差异**（0 处消失，61/61 全部严格来自 #41：Healing Wish 32、Lunar Dance 28、GeniusAI 模拟 Healing Wish 1，另有 2 局与既有 R1/#124 差异重叠），其余 841 处均为合入在前的 #124（Pain Split）、#125（`beat.cues`）与 #128（R1）；规则语料 `rules.jsonl.gz` 经 `--known` 校验 `562 games, 541 same, 0 differ, 21 as known`（退出码 0），566 局新规则语料在探针下 566/566 逐局相同。
+  - 期间 `master` 合入 PR #129（`911be07`，仅改 `tests/test_ui_fx.py` 与 `docs/CHANGELOG.md`，零文件重叠）；分支变基至 `911be07`（`ae49a34`，19 个改动文件逐字节相同）后重跑 `test_rules_fixes_41`、`test_rules_registry` 与 `test_ui_fx` 共 **94/94 OK**（11.8 s）。
+  - 策略 AI（`SmartAI` / `GeniusAI`）经 `SimPlayer.switch(..., baton=...)` 直接运行真实引擎，已自动反映四招机制（基线 `ai-genius-fox-ai` 第 3 局即体现 Healing Wish 模拟估值变化）；**通知训练线**：500 套预置队伍中 29 套携带 `Healing Wish`、3 套携带 `Lunar Dance`（`095`、`226`、`227`；0 套携带 `Baton Pass` 或 `Parting Shot`），新规则下上述对局的最后一只存活失败保护、无视 Magic Guard/Focus Sash 自伤与新月舞 PP 回复会产生预期行为差异。
+
+### #129 — tests/test_ui_fx: the whole-battle test plays one battle that can be replayed, and leaves its event loop only once the seat was shown all it was told
+
+- **修复前：** `WindowTests.test_a_whole_battle_against_the_computer_is_shown_line_for_line`（#59 写的）每跑一次抽一对随机的 OU 预置队伍，引擎和电脑的动作取自没有播种的 `random`：一局和一局不同，失败了没法重放（验收文档 5.7 节：对局类的用例不要用随机预置队伍）。认输在 40 毫秒一次的定时器上数够六拍就发，不看窗口是不是正在播一拍、座位手里的消息放完没有；窗口一看到对局结束就退出事件循环；断言失败时只有两份列表的差别。2026-12-06 记过它在忙机器上偶发少末尾一到三行（那时还是线程版的对局）。
+- **修复后（只动这一条用例；产品代码没动）：**
+  - 双方队伍是按编号的预置（001 对 002），`random` 在开局前播种。队伍、种子、拍数、定时器的间隔和上限、兜底的时限都在 `WindowTests.WHOLE_BATTLE` 一处：同一份数据每次是同一局。
+  - 窗口在被问到动作、已经放过六拍、座位被告知的都显示了、窗口没有在播的拍时才认输，结束不打断任何一拍；窗口只在对局结束、座位被告知的都显示了、没有在播的拍时才离开事件循环。
+  - 每条失败的断言都说出种子、队伍、tick 数、有没有认输、为什么离开事件循环、窗口此刻的状态（在不在被问、有没有在播的拍、队列里在显示什么、还压着几条）和最后收到的六条消息；逐行对账失败时另说从第几行起不同、两边各是什么、两边末尾各六行。
+  - 逐行对账、动画失败计数、回放留拍的断言原样保留；另加一条"窗口被告知了开局和两队"（原先那种情况报的是一条下标错误）。
+- **这条用例在改动之前还稳不稳（2026-12-13 实测）：** 12-06 记的那种失败没有再出现。改动之前在 `831ac10` 和 `1c0867c` 上各跑 240 次（独占四核 40 次，同四核压 16 个忙循环 40 次，单核压 8 个 40 次，再各 40 次让窗口的线程和会话的线程在队列每次收发前后随机等待 0–30 毫秒、0–200 毫秒、单核加 0–30 毫秒），480 次全过。`1c0867c` 上带探针的 120 次里，座位队列收到的 1,736 条消息没有一条没被显示；认输那一拍的显示有 404 次（每 40 次 105 到 181 次）被队列的收尾作废、改为和终局一并交给窗口，行一行不少；窗口被告知对局结束的那一刻没有一次还有没说的行或在播的拍。原因在阶段 4j 起的队列：终局的消息和认输那一拍一起交给窗口，窗口的播放器收到不是拍的消息就把没说的行立刻说完（`session/play.py` 的 `drain`、`ui/fx_player.py` 的 `interrupt`）。所以这一条是把用例做成可重放的、把结束的时机和失败时说的话定下来，不是修一个还能复现的缺陷。
+- **怎样确认：** 改之后在 `fd67066` 上同样六种条件各 40 次，240 次全过（此前在 `831ac10`、`6579e27`、`1c0867c` 上也各 240 次全过）；`fd67066` 上带探针的 120 次全部是同一局，认输 120/120 发生在窗口被问到动作、没有在播的拍的时候，1,680 条消息没有一条没被显示（424 次陈旧显示随终局一并交付），被告知对局结束时 120/120 都没有没说的行和在播的拍。五个变异在 `fd67066` 上各被察觉，每一条都失败并说出原因：播放器不说认输那一行、队列丢掉带那一行的消息、认输没被会话看到（对局不结束，到 tick 上限）、tick 上限调到 25、兜底时限调到 600 毫秒。`tests.test_ui_fx` 48 条通过；冒烟 1a（500 局，0 条引擎崩溃，非法动作 0，重放 20/20 相同）、1b（`undecided` 只有已知的那一局超时，待修第 36 条；`AI internal errors: 0`）。
+
+### #128 — Stage 5, rule fixes R1: fix the six typo and one-line rule entries (pending issues 60, 65, 125, 179, 187, 188)
+
+**架构重构阶段 5 规则修复第二组 R1（错名和一两行，6 条）：** 关闭待修清单原 #60、#65、#125、#179、#187、#188 六条错名/一两行修复（均移出待修清单）。原归于 R1 列表的 #41（Baton Pass、Parting Shot、Healing Wish、Lunar Dance）经核查需新增完整接棒、换人降攻防与治愈之愿/新月舞结算时机机制，不属于改错名，保留在待修清单并延后至独立 PR。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（14/14 全见）。
+
+- **修复内容（附原编号、症状与修复后行为）：**
+  - **原 #60（Snow Cloak 拼错为 `'Snow Clock'`）：** 修复前 `engine/rules/field_query.py:hail_in_the_stats` 比较 `'Snow Clock'`，冰雹下 Snow Cloak 闪避加成从不生效。修复后改为 `'Snow Cloak'`，冰雹下闪避提高为 `1.25` 倍（100% 命中招式可打偏）。
+  - **原 #65（Coba Berry 挂错为 `'Fighting'`）：** 修复前 `engine/rules/items.py:ATTR_BERRIES` 将 Coba Berry 映射到 `'Fighting'`，飞行系克制伤害不减半、反倒对格斗系生效。修复后改为 `'Flying'`，仅在被效果绝佳的飞行系招式击中时减半伤害并消耗树果。
+  - **原 #125（Spiky Shield 三处错拼 `'spikeshield'` / `'Spike Shield'`）：** 修复前 `volatiles.py` 少标 `protects=True` 且把错拼 `'spikeshield'` 留在 `NOT_KEYS`，`status_settle.py:apply_protection` 未登记 `'spikyshield'`，`moves.py:PROTECT_MOVES` 写成 `'Spike Shield'`，导致连用不衰减且接触反伤走不到。修复后三处统一为 `'spikyshield'` / `'Spiky Shield'`（登记处理函数 +1），首次使用挡住攻击并对接触攻击者造成 1/8 最大 HP 反伤，连用按 1/3 衰减，非守住招式重置连用计数。
+  - **原 #179（Morning Sun 原名写错为 `'Sunlight'`）：** 修复前 `weather_heal` 未登记 `'morningsun'`，Morning Sun 回复 0 HP（预置队伍 28 套受影响）。修复后在 `engine/rules/moves_status.py:weather_heal` 登记 `@move('morningsun')`（登记处理函数 +1），晴天回 2/3、无天气回 1/2、其他天气回 1/4 最大 HP。
+  - **原 #187（`main/utils.py` 三个数据表不存在的招式错名死分支）：** 全部迁出 `main/utils.py` 并按正确编号登记进规则层（登记处理函数 +3，`main/utils.py` 清单残余再降 3 处至 12 处）：
+    - **Natural Gift**（原 `'Nature Gift'`）：在 `engine/rules/moves_settle.py` 新增 `@move('move_type', 'naturalgift')` 按所持树果（`NATURE_GIFT`）决定属性与威力；`natural_gift_gate` 在未持有效树果时公告失败并立即中止（原漏写 `return True` 仍打 1 点伤害），持有效树果时经 `use_item` 消耗树果。
+    - **Hidden Power Fire**（原 `'Hidden Power [Fire]'`）：在 `engine/rules/moves_settle.py:thaw_on_hit` 登记 `@move('on_hit', 'hiddenpowerfire')`，命中冰冻目标时解冻。
+    - **Conversion 2**（原 `'Conversion2'`，`data/moves.py` 名为 `'Conversion ex'`）：在 `engine/rules/moves_status.py` 登记 `@move('conversion2')`，修正原 `move_to_key[...]` 下标调用崩溃、补上目标尚未出招的失败守卫、修正取反的失败判定，并经 `env.rng` 从克制/免疫目标上一招且排除自身当前属性的类型中抽取新属性（`engine/queries.py:gen_def_type`）。
+  - **原 #188（带句点、撇号、冒号、重音或百分号的物种建不出宝可梦）：** 在 `engine/queries.py` 新增 `dex_key(name)`（NFKD 折叠 + 仅保留小写字母与数字 + `pokestarufoex` 别名），同步扩展 `data/teams.py` 的 `_team_regex`、`_species_abilities`、`legality_problems`、`read_set` 与 `main/pokemon.py`、`engine/mon.py`、`engine/views.py`、`ai/legacy/tool.py`、`ai/legacy/tool2.py`、`ai/smart_ai/knowledge.py` 的图鉴查表，原未命中的全部 13 个图鉴物种（`Mr. Mime`、`Farfetch'd`/`Farfetch’d`、`Mime Jr.`、`Flabébé` NFC/NFD、`Zygarde-10%`、`Oricorio-Pa'u`、`Type: Null`、`Sirfetch'd`、`Mr. Rime`、`MissingNo.`、`Pokestar UFO-ex`/`-2` 等）均可正常解析构建并走合法性校验；界面头像键 `pkm_to_key` 保持原样不触及第 99 条。
+- **回归测试、语料与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_r1.py`（13 条先失败场景回归测试，旧代码 13/13 失败、修复后 13/13 通过；`mutations_r1.py` 14 处逐项撤回 **14/14 全见**）。
+  - 按方案第 4 节更新钉着旧错名的特征测试与夹具：`tests/test_rules_field_query.py`（2 场景）、`tests/test_engine_queries.py`（Snow Cloak + `WEAK_TO['Flying']`）、`tests/test_rules_item_tables.py`、`tests/test_rules_query_items.py` + `tests/query_items.json.gz`（仅 `coba-berry` 1 场景）、`tests/test_rules_status_tables.py`、`tests/test_rules_volatiles.py`（4 处 `spikyshield`）、`tests/test_rules_status_handlers.py` + `tests/status_handler_turns.json.gz`（仅 3 处 `spikyshield`）、`tests/test_rules_move_tables.py`（纳入 `PROTECT_MOVES` 校验）、`tests/test_rules_settle_moves.py` + `tests/settle_moves.json.gz`（仅 2 处 `naturalgift`）、`tests/test_rules_registry.py`（登记处理函数总数 497 → 502）。
+  - `tests/equivalence_rules.json.gz` 新增 `Morning Sun` 与 `Spiky Shield` 各 2 个场景（562 → 566 局）并重录 `tests/equivalence_rules.expected.json.gz`（原有 562 局中仅 20 局 `Natural Gift` 变化，其余 542 局逐行相同）。
+- **验证与训练线说明：**
+  - 完整 L3 门禁 `gate-r1`（`2e926bc`）：冒烟 5/5 退出码 0（42s，0 非法动作、0 AI 错误）；全套单元测试 `1,974/1,975` 通过（902s，0 跳过、0 错误；唯一失败的 `test_session.py` 动画样本对照系主干 PR #125 `831ac10` 新增 `beat.cues` 未同步夹具所致，已顺带记入待修清单 #202）；31 份历史基线共 **9,155 局/样本**逐局全量核查（`--show 9999`，**0 处未声明差异**）：其中 R1 修复触发 324 处（Morning Sun 277、Natural Gift 26、Spiky Shield 14、Hidden Power Fire 解冻 7），合入在前的 #124（Pain Split）占 501 处、#125（`beat.cues`）占 16 处；规则语料 `rules.jsonl.gz` 经 `--known` 校验 `541 same, 0 differ, 21 as known`（退出码 0）。变基至 `master 1c0867c`（PR #126，零文件重叠）后重跑 4 个受影响测试模块 `184/184 OK`（18.0s）。
+  - 策略 AI（`SmartAI` / `GeniusAI`）直接通过真实引擎模拟，已自动反映上述修复，无需改动 AI 代码；**通知训练线**：28 套预置队伍带 Morning Sun、1 套带 Spiky Shield（391）、1 套带 Natural Gift（471）、91 套带 Hidden Power Fire，新规则下这些对局会与旧模型采集语料产生预期行为差异。
+
+### #126 — 对战窗口的栏目名用英文：Moves、Switch、Battle Log
+
+**照用户 2026-12-13 的要求，对战窗口里的字都是英文（大厅暂时还是中文）。** 量过范围：窗口里对局的文字——提示语、提示框、招式信息、战报正文——本来就是英文；中文的只有 2026-12-12 改版时照设计文档写下的栏目名。两端共用的一张表 `ui/format.py` 的 `LABELS`（桌面窗口读它，网页经 `/api/config` 取）十二个词换成英文：Moves、Switch、Battle Log、Full log、Back、More、Close、Online、Replay、Field、`{n} unread`、`Jump to latest`；网页另有三处零散的字（关闭按钮的读屏标签、全屏按钮的提示和读屏标签）。大厅里那一枚全屏按钮的读屏标签跟着变成英文（同一个函数画的，看不见）。
+
+- **有意没动的**：大厅（导航、快捷对战、对战中心、状态栏）照旧是中文，等它自己改；"几条新战报"写成 `{n} unread`，单复数不用分。
+- **跟着改的测试**：钉着中文的那几条断言（`tests/test_web_client_js.py`、`tests/test_ui_client.py`）。
+- **文档**：[`CLAUDE.md`](../CLAUDE.md)、[`WEB_CLIENT.md`](WEB_CLIENT.md) 里引用栏目名的地方。
+
+### #127 — Fix the nine crashes of pending issues 1, 3, 19–23, 26, 174 (stage 5 rule fixes, group R0)
+
+**架构重构阶段 5 规则修复第一组 R0（九条崩溃）：** 修复待修清单中全部 9 条导致对局中断的引擎崩溃（原 #1、#19、#20、#21、#22、#23、#26、#174 移出待修清单；原 #3 止住除零，图鉴中 `*-Gmax` 体重本身保留待 R7 补齐官方数值）。每项修复均带有在旧代码上先失败的场景回归测试与逐项撤掉变异检查（10/10 全见）。
+
+- **修复内容（附原编号、症状与修复后行为）：**
+  - **原 #1（Nightmare）：** 修复前 `engine/rules/status_settle.py:apply_nightmare` 把状态字符串当字典下标读（`pkm.status['slp']`）直接抛 `TypeError`，且 `engine/mon.py:end_turn` 对醒着的宝可梦也扣 1/4 HP、睡着时再重复扣 1/8 HP。修复后改为按状态码比较 `pkm.status == 'slp'`，并把回合末噩梦结算登记进 `engine/rules/status_settle.py:nightmare_at_end_of_turn`（登记处理函数总数 496 → 497）：睡着时回合末扣 1/4 最大 HP，醒着时自动清除噩梦且不扣血；同步更新 `statuses.py`/`volatiles.py` `read_by`。
+  - **原 #3（Heavy Slam / Heat Crash 除零，R0 一半）：** 修复前对图鉴体重为 0 的 `*-Gmax` 形态抛 `ZeroDivisionError`。修复后 `engine/rules/moves_query.py:weight_ratio_power` 在 `target.weight <= 0` 时按与攻击方同重（比值 `1.0`，最低威力档 40）结算；图鉴体重本身留待 R7。
+  - **原 #19（Moody）：** 修复前 `engine/mon.py:end_turn` 传给 `moody` 的采样回调调用 `env.rng.sample(values)` 少传 `k` 抛 `TypeError`。修复后传 `k=2` 抽取两项不同能力（一项 +2、另一项 −1）。
+  - **原 #20（Download）：** 修复前 `engine/rules/ability_entry.py:download` 读不存在的 `target.SpD` 抛 `AttributeError`。修复后改读缓存属性 `target.Sdef`（防御高于特防升特攻，否则升攻击）。
+  - **原 #21（Toxic Boost）：** 修复前 `engine/rules/ability_query.py:toxic_boost` 读不存在的 `user.poison or user.toxic` 抛 `AttributeError`。修复后改为 `user.status in ('psn', 'tox')`，同步更新 `statuses.py` `read_by` 与 `tests/test_views.py` `Seen` 槽位检查。
+  - **原 #22（Normalize）：** 修复前 `engine/rules/ability_move.py:normalize` 写 `move_type *= 1.2` 对字符串乘浮点抛 `TypeError`。修复后返回 `('Normal', power * 1.2)`。
+  - **原 #23（Harvest）：** 修复前 `engine/rules/abilities.py:harvest` 检查 `'Berry' in pkm.use_item`（方法/不存在属性）抛异常。修复后改为 `'Berry' in pkm.used_item`，吃过树果回合末按规则回收（大晴天 100%，否则 50%）。
+  - **原 #26（Illusion）：** 修复前 `engine/rules/abilities.py:break_illusion` 不区分直接/间接伤害，中毒、天气、反伤、凸凸头盔等 `user is None` 的间接伤害也会解除幻术。修复后仅在 `user is not None`（招式直接伤害）时解除幻术。
+  - **原 #174（Speed Boost + 替身）：** 修复前 `engine/rules/abilities.py:speed_boost` 把特性名 `'Speed Boost'` 当作造成升降的宝可梦传给 `boost(..., src='Speed Boost')`，带替身时替身拦截分支把字符串当作座位发事件导致 `AttributeError`。修复后不再传 `src`（默认 `None` 表示自身发动），带替身回合末照常提速。
+- **回归测试与旧夹具更新：**
+  - 新增 `tests/test_rules_fixes_r0.py`（14 条场景测试，全部先在旧代码失败、修复后通过；10/10 逐项撤掉变异全见）。
+  - 按方案第 4 节第 5 条更新钉着旧崩溃的用例与夹具：`tests/test_rl_env.py`（`FailureReports` 改用注入异常测试崩溃上报路径）、`tests/test_rules_volatiles.py`（`NightmareToday`）、`tests/test_engine_queries.py`、`tests/test_engine_report.py`（`doors >= 215`）、`tests/test_rules_registry.py`（497 个处理函数）及 5 份能力特征测试夹具（148 个场景中仅 9 个声明修复场景变化，其余 139 个逐字节未变）。
+- **验证：** 全套单元测试 `1,949/1,949 OK`（0 失败、0 错误、0 跳过，937.9s，含 562 局规则语料）；31 份历史基线（阶段 4 的 30 份引擎/策略 AI/界面/联机记录 + 规则语料）全部 `0 differ`（837s）；5 项冒烟全过（44s，0 非法动作、0 AI 内部错误）；变基至最新 `master` `831ac10`（含 #124、#125，零文件重叠）后重跑 16 个规则与引擎受影响测试模块 `207/207 OK`（59.7s，含更新后的 562 局规则语料）。通知训练线：九条变更均为原先崩溃/预置队伍未携带的路径，预置队伍对局与 31 份历史基线均无行为变化。
+
+### #125 — Live per-cue battle UI updates, Poké Ball sendout/withdraw animation, and Struggle button
+
+- **形态 / 血量 / 濒死即时刷新（双端同步）：**
+  - **修复前：** 一拍只下发拍末状态，Mega 进化立绘、回合内多次伤血/回血与中途濒死收回都会拖到拍末或延迟刷新。
+  - **修复后：** `main/beats.py`（`Director`）与 `main/game.py`（`Game.standing`）在每个事件记录脱离引擎引用的瞬时状态并以 v2 差异补丁（`beat['cues']`）下发；`ui/fx_plan.py`、`ui/fx_player.py`、`main/web_server.py` 与 `web/fx.js` / `web/net.js` / `web/battle.js` 在每个 cue 即时刷新界面与场地天气/地形（兼容旧版 v1 节拍）。
+  - **回归测试：** `tests/test_beats.py`（`StandingPerCue`）、`tests/test_ui_fx.py`（`test_the_states_a_window_is_set_to_along_a_beat_are_cue_states`）。
+- **精灵球放出与收回简单动画（双端同步）：**
+  - 新增 `ui/fx_plan.py:ball` 与 `web/fx.js:ball`，在 `fx:sendout`（抛球弧线旋转 + 白光爆发）与 `fx:withdraw`（红色收回光束 + 球体飞回）期间分别由 `ui/fx_stage.py:draw_ball` 与 `web/fx.js:drawBall` 绘制（减弱动效 `calm` 模式下关闭）。
+  - **回归测试：** `tests/test_ui_fx_plan.py`（`test_the_pokeball_on_sendout_and_withdraw_matches_the_page`，Python/JS 逐项对账）。
+- **无合法招式时仅显示 Struggle（双端同步）：**
+  - **修复前：** 专爱道具锁招后出现 PP 耗尽或被 Disable 等无合法招式场景时，界面未切为仅显示 Struggle。
+  - **修复后：** `ui/presenter.py` 在需要选招且 `move_mask` 全为 0 时仅显示 1 个可用的 `Struggle` 按钮并禁用 Z 招式开关（桌面与网页共用）。
+  - **回归测试：** `tests/test_ui_presenter.py`（`test_with_no_move_to_choose_the_one_button_is_struggle`）、`tests/test_engine_legal.py`（`test_a_pokemon_locked_by_an_item_into_a_move_it_cannot_use_struggles`）。
+
+### #124 — Fix Pain Split HP average to round down for both sides
+
+- **修复前（待修清单原 #39）：** `engine/rules/moves_status.py` 的 `pain_split` 用浮点除法 `(user.HP + target.HP) / 2` 计算平均体力，双方体力之和为奇数时产生小数体力值。
+- **修复后：** 改为整数向下取整 `(user.HP + target.HP) // 2`（仍受各自 `maxHP` 上限约束）；重录规则语料预期 `tests/equivalence_rules.expected.json.gz`（仅 `move:Pain Split (move-painsplit-attacked)` 一局摘要变化），并从 `docs/PENDING_ISSUES.md` 移除原 #39。
+- **回归测试：** `tests/test_engine_moves.py` 新增 `PainSplitTests`（奇数和、整数类型与上限截断）；`tests.test_engine_moves` 与 `tests.test_rules_corpus`（562 局）41/41 通过。
+
+### #123 — Stage 5, batch 5h: final rule coverage report, rule-authoring docs and Stage 5 structural wrap-up (closes 5h)
+
+**架构重构阶段 5（数据驱动的规则层）最后一个纯结构批次 5h（收口，叠在 PR #122 `refactor/stage5g-query-moves` 上）：阶段 5 全部结构批次 5a–5h 收尾。** 本 PR 仅包含文档与最终覆盖报告，全部运行代码、数据与测试与通过完整 L3 门禁的 PR #122（`fc96d56`）逐字节相同。
+
+- **改了什么：**
+  - 新增 [`docs/RULE_COVERAGE.md`](RULE_COVERAGE.md) 并在 [`docs/README.md`](README.md) 登记：记录 5a–5g 全部 **496 个登记处理函数**（145 个钩子点、15 个处理模块）、5 个零导入声明表模块、2 个通用效果模块、562 局规则语料覆盖实测（753 处 / 751 处监视，329 个处理函数命中）、各批特征测试与变异检查总账、规则层外全部 125 处残余清单逐项核查（**0 处未解释**，满足 5h 收口停下条件）、预置队伍未实现的 12 个特性与 16 种道具、`data/dex.py` 未接线字段清单（招式 28 / 图鉴 15）及相对 5a 累计 +6.6% 的成对性能实测轨迹。
+  - 更新 [`docs/agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md)（新增第 5.9 节：补全 `tools/rule_names.py` / `tools/rule_coverage.py` 用法、纯结构批次与规则修复 PR 的声明差异/`--known`/新基线命名/AI 校准/变异检查验收口径）、[`CLAUDE.md`](../CLAUDE.md)（“写一条规则”改为规则层登记写法，同步 5h 状态与规则测试数量 22 模块 142 条）、[`docs/MILESTONES.md`](MILESTONES.md)（新增 2026-12-13 阶段 5 结构批次里程碑）与 [`docs/plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态置为 5a–5h 全部完成，列出待用户决定的 R0–R7 规则修复先后与 `_was_*` 旧对照函数去留）。
+  - 按方案 5h 第 3 条，`tests/test_engine_queries.py` 的 `_was_calc_stat` 等四个旧对照与 `tests/test_engine_legal.py` 的 `_was_finish_turn` 原样保留，待用户确认是否删除。
+- **怎样确认：** `git diff fc96d56..HEAD -- engine main lib ai ui web session net tools tests data` 为空，复用 PR #122 完整 L3 门禁证据（全套 1,934/1,934 OK 0 跳过、31/31 历史基线 0 differ、5/5 冒烟退出码 0、累计 CPU +6.6%）；另在本树实跑 7 份文档相对链接校验（0 断链）、文档中全部命令（`rule_names.py`、`rule_coverage.py`）与规则层定向测试全部通过。
+
+### #122 — Stage 5, batch 5g (2/2): register 33 query-side move rules (closes 5g)
+
+**架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第二个也是最后一个 PR（叠在 PR #121 `refactor/stage5g-settle-moves` 上）：5g 收尾。** 查询侧读招式的全部 33 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/moves_query.py`，`engine/queries.py` 与 `engine/queries.py` 不再散落按招式名顺序分支。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/moves_query.py`（纯查询模块，排除在 `TheLayerIsInnocuous.SETTLE` 之外，纳入 `tests/test_views.py` `Seen` 槽位检查）：登记全部 **33 处**查询侧招式处理函数，覆盖 `fixed_damage`（5：`Counter`、`Mirror Coat`、`Endeavor`、`Nature's Madness`、`Guardian of Alola`）、`power`（16：`Knock Off`、`Stored Power`、`Avalanche`、`Revenge`、`Payback`、`Earthquake`、`Pursuit`、`Return`、`Water Shuriken`、`Acrobatics`、`Low Kick`、`Grass Knot`、`Heavy Slam`、`Heat Crash`、`Electro Ball`、`Gyro Ball`）、`attack_defense`（1：`Foul Play`）、`damage_modifier`（5：`Rollout`、`Ice Ball`、`Triple Kick`、`Triple Axel`、`Facade`）、`ignore_burn_damage_penalty`（1：`Facade`，复用 `Guts` 同一查询钩子点）、`reaches_off_field`（2：`Earthquake`、`Thunder`）、`turned_away_status`（1：`Thunder Wave`）、`type_effectiveness`（2：`Flying Press`、`Freeze-Dry`）。
+  - `engine/hooks.py`、`engine/queries.py`、`engine/queries.py`、`engine/rules/volatiles.py`：`hooks.py` 新增 7 个查询钩子点并导入 `moves_query`；`queries.py` 与 `functions.py:calc_type_buff` 全程经 `hooks.ask(MOVE_POINT_HOOKS, ...)` O(1) 位置参数分发，零注册表旁路，并移除 `queries.py` 未使用的 `math`/`mega_stones`/`memories`/`plates` 导入；`volatiles.py` 更新 `substitute` 读方为 `moves_query.py:knock_off_power`。
+  - 守卫与测试：新增 `tests/test_rules_query_moves.py` + 干净 `db7a62b` 录制的 `tests/query_moves.json.gz`（74 个场面）；同步更新 `tests/test_engine_queries.py`、`tests/test_views.py`、`tests/test_rules_registry.py`。
+- **清单与覆盖报告。** 清单从 #121 的 547 处（规则代码 310）降至 **519 处（规则代码 282、策略 AI 152、界面 85）**；规则代码招式位置从 69 处降至 **41 处**（`engine/queries.py` 31 → 2 仅剩 `ct_move` 与 `ConfusionHit`、`engine/queries.py` 3 → 1 仅剩 `Z_POWER_OVERRIDES`；`queries.py` 道具 5 → 1、物种 3 → 0）。覆盖报告 753 处（751 处监视，含 **496 个登记处理函数**：特性 211、招式 108、道具 106、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 74 组旧代码录制场面覆盖全部 33 个查询侧招式处理函数；变异检查逐一撤掉 `MOVE_POINT_HOOKS` 全部 33 个查询招式处理函数并恢复字典次序，**33/33 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #121（`db7a62b` 对 `fc96d56`）：中位数 0.7133 → 0.7219 秒，**+1.2%**（95% 区间 −0.8% 到 +3.5%；均值 +2.1%）。
+  - 相对 5a 基线（`52cf2af` 对 `fc96d56`）：累计中位数 0.6631 → 0.7068 秒，**+6.6%**（95% 区间 **+5.1% 到 +8.0%**；均值 +5.6%），5b–5g 全部 496 个处理函数收齐后整体 95% 置信区间稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5g 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `fc96d56` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30042` 开着）：`Ran 1934 tests in 918.603s`，`OK`——通过 1934、失败 0、错误 0、跳过 0（#121 为 1933，多的 1 条是 `tests/test_rules_query_moves.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（825 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 45 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 173/173、变异 33/33 与全量 L3 门禁一次通过）。
+
+### #121 — Stage 5, batch 5g (1/2): move tables, generic attack effects and 42 settle-side move rules
+
+**架构重构阶段 5（数据驱动的规则层）第七批 5g（攻击招式）的第一个 PR（叠在 PR #120 `refactor/stage5f-status-moves` 上）：招式声明表、通用攻击效果与全部 42 个结算侧招式处理函数。** 对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/moves.py`（零导入声明模块）：收纳 `PROTECT_MOVES`、`PULSE_MOVES`、`RECOIL_MOVES`、`BITING_MOVES`、`CRIT_MOVES`（`engine/ids.py` 原名重导出同一对象，原样保留 `'Spike Shield'` 与 `'Double Edge'`）、`Z_POWER_OVERRIDES`（`engine/queries.py:gen_z_move` 改读表，消除 7 处 `if/elif`）、`SELF_DESTRUCT_MOVES`、`CHARGE_SUN_MOVES` 与 `OFF_FIELD_MOVES`。
+  - `engine/effects/attack.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：收纳七个通用攻击效果解释器——`apply_self_destruct`、`apply_charge_and_off_field`、`apply_hit_count`、`apply_contact`、`apply_secondaries`、`apply_drain`、`apply_recoil`；随机数函数由调用方经参数传入，严格保持原抽数次序与报告次序。
+  - `engine/hooks.py` 与 `engine/rules/moves_settle.py`（纳入 `SETTLE` 与 `test_engine_report.py` 守卫）：`hooks.py` 新增 `MOVE_POINT_HOOKS` 与双参数 `@move(point, id)`（保留 5f 的单参数 `@move(id)` / `MOVE_HOOKS`），登记全部 **42 个**结算侧招式处理函数（13 个钩子点：`move_type`、`before_move_use`、`before_move_gate`、`before_hit_effect`、`on_miss`、`break_protect`、`before_hits`、`hit_count`、`on_hit`、`secondary_effect`、`after_attack`、`after_attack_item`、`after_hit_switch`）；无法命中数据表的遗留错名（`'Nature Gift'` 第 187 条、`'Hidden Power [Fire]'`、`'Boton Pass'` 第 41 条）保持在调用处注释留存而不按错名登记。
+  - 接线、元数据与工具：`main/utils.py` 再删 230 余行招式分支；`engine/rules/field.py`、`statuses.py`、`volatiles.py` 与 `data/dex.py` 同步更新读方（`field.py` 中不再残留非旧测试的 `main/utils.py` 读方）；`tools/rule_coverage.py` 补齐 `MOVE_POINT_HOOKS` 监视；`tools/rule_names.py` 修正仅跳过 `data/moves.py` 而不跳过 `engine/rules/moves.py`。
+  - 守卫与测试：新增 `tests/test_rules_settle_moves.py` + 旧代码 `4237f26` 录制的 `tests/settle_moves.json.gz`（73 个场面）、`tests/test_rules_move_tables.py`（3 条声明表与 Z 招式威力校验）；同步更新 `tests/test_engine_report.py`、`tests/test_rules_registry.py`、`tests/test_rules_corpus.py`（随着 463 条规则迁入 O(1) 登记表，单测内剩余字面量询问下限同步调至 `>= 150`）。
+- **清单与覆盖报告。** 清单从 #120 的 577 处（规则代码 340）降至 **547 处（规则代码 310、策略 AI 152、界面 85）**；规则代码招式位置从 99 处降至 **69 处**（`main/utils.py` 35 → 5，`engine/queries.py` 9 → 3）。覆盖报告 748 处（746 处监视，含 **463 个登记处理函数**：特性 211、道具 106、招式 75、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 73 组旧代码录制场面 + 3 条表测试；变异检查逐一撤掉 `MOVE_POINT_HOOKS` 全部 42 个结算侧招式处理函数并恢复字典次序，**42/42 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #120（`4237f26` 对 `7e27bea`）：中位数 0.7147 → 0.7293 秒，**+2.0%**（95% 区间 −1.0% 到 +4.4%；均值 **−0.1%**）。
+  - 相对 5a 基线（`52cf2af` 对 `7e27bea`）：累计中位数 0.6884 → 0.7185 秒，**+4.4%**（95% 区间 +1.4% 到 +7.1%；均值 +4.0%），463 个处理函数落地后仍不到 10% 预算的一半。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5g 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `7e27bea` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30041` 开着）：`Ran 1933 tests in 940.953s`，`OK`——通过 1933、失败 0、错误 0、跳过 0（#120 为 1929，多的 4 条是 `tests/test_rules_settle_moves.py` 1 条与 `tests/test_rules_move_tables.py` 3 条）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（814 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 45 秒；AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`attack.py` 导入形式与语料 `asked` 阈值随 O(1) 登记表同步），1 个修复循环；首轮门禁因缺少 `evidence/tests/` 目录未启动 `suite`（0 用例运行），补建目录后单步补跑通过。
+
+### #120 — Stage 5, batch 5f: extract status-move effects and register 33 status moves (closes 5f)
+
+**架构重构阶段 5（数据驱动的规则层）第六批 5f（变化招式，叠在 PR #119 `refactor/stage5e-query-items` 上）：5f 收尾。** 把 `Utils.resolve_move` 的 Z 变化招式效果、`Utils.effect_move` 变化招式段的全部通用字段和通用回复迁入 `engine/effects/status.py`，把全部 33 个具名变化招式经 `@move(...)` 登记进 `engine/rules/moves_status.py`；对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/effects/status.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：收纳三个通用变化招式解释器——`apply_z_status`（六种 `zMove['effect']` 与 `zMove['boost']`）、`apply_status_fields`（`boosts`、`status`、`volatileStatus`、`weather`、`pseudoWeather`、`terrain`、`sideCondition`、`slotCondition`）、`apply_generic_heal`（`heal` 比例回复）。
+  - `engine/rules/moves_status.py`（纳入 `SETTLE` 与 `test_engine_report.py` 守卫）：经 `@move(...)` 登记全部 **33 个**具名变化招式（`Belly Drum`、`Topsy-Turvy`、`Psych Up`、`Defog`、`Trick`、`Heart Swap`、`Power Swap`、`Guard Swap`、`Speed Swap`、`Conversion`、`Pain Split`、`Haze`、`Curse`、`Heal Bell`、`Aromatherapy`、`Moonlight`、`Synthesis`、`Shore Up`、`Roost`、`Rest`、`Strength Sap`、`Soak`、`Forest's Curse`、`Trick-or-Treat`、`Roar`、`Whirlwind`、`Skill Swap`、`Simple Beam`、`Worry Seed`、`Gastro Acid`、`Mean Look`、`Spider Web`、`Block`）；`Roar`/`Whirlwind` 强制换人返回 `('switch', target.pid)` 由 `effect_move` 包装为 `Switch`，其余返回 `True` 区分命中具名处理函数；`apply_status_fields` 仍先于 `hooks.ask_move` 运行以保持 `Curse` / `Gastro Acid` 先触发 `volatileStatus` 的既有次序；待修第 187 条中无法命中数据名的 `'Conversion2'`（数据名 `'Conversion ex'`）保留死分支注释，`'Sunlight'`（未实现的 `'Morning Sun'`）不进入登记表。
+  - `engine/hooks.py`、`main/utils.py`、`engine/rules/field.py`、`data/dex.py`、`tools/rule_coverage.py`：`hooks.py` 导入 `moves_status`；`main/utils.py` 删除 217 行变化招式分支；`field.py` 将 `sunnyday` 与 `Sandstorm` 的 `read_by` 更新至 `moves_status.py:weather_heal` 与 `shore_up`；`data/dex.py` 更新通用字段阅读位置说明；`tools/rule_coverage.py` 补齐对 `hooks.MOVE_HOOKS` 的监视与统计。
+  - 守卫与测试：新增 `tests/test_rules_status_moves.py` + 旧代码 `7c5053e` 录制的 `tests/status_moves.json.gz`（68 个场面覆盖全部 Z 变化效果、全部通用字段、通用回复与全部 33 个具名变化招式）；更新 `tests/test_engine_report.py` 与 `tests/test_rules_registry.py`（`rule_files()` 递归扫描 `engine/` 子目录以持续校验搬入 `engine/effects/` 的数据字段读取，`TheStateOfTheBatch.MOVE` 锁定 33 个招式登记）。
+- **清单与覆盖报告。** 清单从 #119 的 606 处（规则代码 369）降至 **577 处（规则代码 340、策略 AI 152、界面 85）**；规则代码招式位置从 128 处降至 **99 处**（`main/utils.py` 64 → 35，变化招式分支仅余未命中死分支 `'Conversion2'` 与 5 处 `resolve_move` 命中前门控）。覆盖报告 740 处（738 处监视，含 **421 个登记处理函数**：特性 211、道具 106、场地 42、招式 33、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 68 组旧代码录制场面覆盖全部通用字段与全部 33 个具名变化招式；变异检查逐一撤掉 `MOVE_HOOKS` 全部 33 个登记项并恢复字典次序，**33/33 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #119（`7c5053e` 对 `b0a2763`）：中位数 0.6327 → 0.6355 秒，**+0.4%**（95% 区间 −0.3% 到 +2.4%；均值 +0.7%）。
+  - 相对 5a 基线（`52cf2af` 对 `b0a2763`）：累计中位数 0.6734 → 0.6997 秒，**+3.9%**（95% 区间 +1.5% 到 +5.8%；均值 +2.3%），仍稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5f 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `b0a2763` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30039` 开着）：`Ran 1929 tests in 933.611s`，`OK`——通过 1929、失败 0、错误 0、跳过 0（#119 为 1928，多的 1 条是本 PR 的 `tests/test_rules_status_moves.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（819 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（实跑 44 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 281/281、变异 33/33 与全量 L3 门禁一次通过）。
+
+### #119 — Stage 5, batch 5e (2/2): register query-side item rules (closes 5e)
+
+**架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第二个也是最后一个 PR（叠在 PR #118 `refactor/stage5e-items` 上）：5e 收尾。** 查询侧读道具的全部 76 处规则（8 个查询钩子点）搬进纯查询模块 `engine/rules/item_query.py`，`engine/queries.py`、`engine/legality.py` 与 `engine/queries.py` 不再散落按道具名分支。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/item_query.py`（纯查询模块，不进 `TheLayerIsInnocuous.SETTLE`，严禁 `emit` / 抽随机数 / 写状态）：登记 **76 处**查询侧道具处理函数，覆盖 `may_switch_or_act`（Choice Band / Specs / Scarf）、`bypass_trap`（Shed Shell）、`grounded`（Air Balloon，与 `item_settle.py` 共用 `engine/rules/items.py` 的 `AIR_BALLOON` 保留第 175 条）、`stats`（Choice Band / Specs / Scarf / Assault Vest / Eviolite）、`critical_stage`（Scope Lens / Razor Claw）、`offensive_damage_item`（45 个：Muscle Band、Wise Glasses、Expert Belt、Life Orb、Normal Gem、Metronome 及 18 系共 39 种属性强化石板/道具）、`defensive_damage_item`（17 种 `ATTR_BERRIES`，保留 `Coba Berry -> Fighting` 与 `Chilan Berry` 减半普通系）、`accuracy`（Wide Lens / Zoom Lens）。
+  - `engine/queries.py`、`engine/legality.py`、`engine/queries.py`：全程经 `hooks.ask(ITEMS, ...)` 位置参数分发，零注册表旁路，不放宽 `test_engine_queries.py` 守卫；`stat_values` 合并为单个 `values` 列表依次经特性、天气、Unburden、道具、麻痹与 Wonder Room（省去每调用一次的列表重建与两次 7 元解包）；`damage` 用两次 O(1) 钩子查找取代 25 处攻击道具顺序分支与 2 处减伤果分支；移除 `engine/queries.py` 未使用的 `attr_berry` 导入与 `engine/legality.py` 的 `CHOICE_ITEMS`。
+  - 守卫与测试：新增 `tests/test_rules_query_items.py` + 旧代码 `110c290` 录制的 `tests/query_items.json.gz`（87 场面 + Air Balloon 接地恒等契约）；同步更新 `tests/test_engine_queries.py`、`tests/test_engine_legal.py`、`tests/test_rules_registry.py`、`tests/test_views.py`（将 `item_query.py` 纳入 `Seen` 槽位检查）。
+- **清单与覆盖报告。** 清单从 #118 的 661 处（规则代码 424）降至 **606 处（规则代码 369、策略 AI 152、界面 85）**；规则代码道具位置从 92 处降至 **55 处**（`engine/queries.py` 40 → 5 仅剩 `item_in_force` `'Berry'` 与 `Knock Off` 4 处、`engine/legality.py` 3 → 0、`engine/queries.py` 1 → 0；其余均为 8 张声明表、投影映射、形态/建队判定、5g 招式相关与场地/特性交叉引用）。覆盖报告 736 处（734 处监视，含 **388 个登记处理函数**：特性 211、道具 106 / 99 个道具 / 25 个钩子点、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 87 组旧代码录制场面覆盖全部 76 处查询道具登记；变异检查逐一撤掉 `ITEM_HOOKS` 全部 76 个查询道具处理函数并恢复字典次序，**76/76 全见（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #118（`110c290` 对 `665ede6`）：中位数 0.7075 → 0.7140 秒，**+0.9%**（95% 区间 −1.3% 到 +2.1%；均值 +0.3%，几乎零开销）。
+  - 相对 5a 基线（`52cf2af` 对 `665ede6`）：累计中位数 0.7120 → 0.7270 秒，**+2.1%**（95% 区间 +0.7% 到 +4.7%；均值 +4.0%），5b–5e 全部 388 个处理函数落地后仍稳稳低于 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5e 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `665ede6` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30038` 开着）：`Ran 1928 tests in 836.412s`，`OK`——通过 1928、失败 0、错误 0、跳过 0（#118 为 1926，多的 2 条是本 PR 的 `tests/test_rules_query_items.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（701 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等守卫后实跑 45 秒；AI 内部错误 0）。
+  - 预算：0 次失败运行（定向 148/148、变异 76/76 与全量 L3 门禁一次通过）。
+
+### #118 — Stage 5, batch 5e (1/2): item declaration tables and settle-side item rules
+
+**架构重构阶段 5（数据驱动的规则层）第五批 5e（道具）的第一个 PR（叠在 PR #115 `refactor/stage5d-query-abilities-pr` 上）：把八张道具分类表迁入规则层声明模块 `engine/rules/items.py`，并把 `engine/mon.py` 与 `main/utils.py` 里全部 30 处结算侧道具规则迁入 `engine/rules/item_settle.py`。** 对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/items.py`（零导入声明模块）：收纳原 `engine/ids.py` 的八张道具表（`Z_CRYSTALS` 18、`MEGA_STONES` 47、`MEMORIES` 17、`TYPE_PLATES` 17、`HP_BERRIES` 5、`STAT_BERRIES` 5、`ATTR_BERRIES` 17、`NATURE_GIFT` 67）与 `is_unremovable` 辅助函数；`engine/ids.py` 原名重导出同一对象，AI、界面、工具与测试零改动；保留现行遗留项（`Coba Berry -> 'Fighting'`）。
+  - `engine/rules/item_settle.py`（纳入 `TheLayerIsInnocuous.SETTLE` 与 `tests/test_engine_report.py` 守卫）：在 `hooks.ITEM_HOOKS` 上登记 30 处结算侧道具处理函数（29 个道具、17 个钩子点，新增 9 个结算钩子点：`after_volatile`、`recovery_berry`、`stat_berry`、`after_terrain_end_of_turn`、`before_faint`、`after_hit_switch`、`contact_item`、`after_move_damage`、`after_move_heal`），覆盖 Lum Berry、Mental Herb、Big Root、White Herb（保持无 `actor`/`players` 报告）、Air Balloon（上下场与受伤均保留 `is AIR_BALLOON` 恒等判定以保持第 175 条现行行为）、Sitrus Berry、5 种回复树果、5 种能力树果（严格保持 Emergency Exit 夹在回复果与能力果之间）、Leftovers、Black Sludge、Toxic Orb、Flame Orb、Focus Sash（保持先于 Endure）、Choice Band/Scarf/Specs 锁招、Eject Button / Red Card（返回 `(pid,)` / `()` 区分无处理，保持触发但未换人时仍跳过 U-turn）、Rocky Helmet、Life Orb、Shell Bell。
+  - `engine/mon.py` 与 `main/utils.py`：全部 14 处（`mon.py`）和 8 处（`utils.py`）结算侧道具分支改为经 `hooks.ask(hooks.ITEM_HOOKS, ...)` 分发，`lose_item` 改用 `items.is_unremovable`。
+  - 工具与守卫：`tools/rule_coverage.py` 补齐对 `hooks.ITEM_HOOKS` 的监视与统计；`tools/rule_names.py` 的 `shared_tables` 追踪重导出别名（并采用 `TYPE_PLATES` 避开 `ui/fx_plan.py` 的 `PLATES` 命名冲突）；同步更新 `tests/test_engine_report.py`、`tests/test_engine_turn.py`、`tests/test_rules_registry.py`，新增 `tests/test_rules_item_tables.py` 与 `tests/test_rules_settle_items.py`。
+- **清单与覆盖报告。** 清单从 #115 的 682 处（规则代码 445）降至 **661 处（规则代码 424、策略 AI 152、界面 85）**；规则代码道具位置从 114 处降至 **92 处**（`engine/mon.py` 16 → 0，`main/utils.py` 12 → 5，剩余集中在 5e-2 查询侧 `engine/queries.py` 40 处与 5g 招式相关逻辑）。覆盖报告 714 处（713 处监视，含 **312 个登记处理函数**：特性 211、道具 30、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 新增 `tests/test_rules_settle_items.py` + 旧代码 `624e3e1` 录制的 `tests/settle_items.json.gz`（57 个场面 + Air Balloon 恒等契约测试）以及 `tests/test_rules_item_tables.py`（5 条表校验）。变异检查逐一撤掉 `ITEM_HOOKS` 全部 30 个登记项并恢复字典次序，**30/30 全部被察觉（0 漏网）**。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #115（`624e3e1` 对 `86d9a13`）：中位数 0.8665 → 0.8635 秒，**−0.3%**（95% 区间 −4.2% 到 +4.7%；均值 +1.7%，冷路径无明显增量）。
+  - 相对 5a 基线（`52cf2af` 对 `86d9a13`）：累计中位数 0.7720 → 0.7970 秒，**+3.2%**（95% 区间 −0.1% 到 +6.1%；均值 +3.3%），稳稳低于方案 1.2 节的 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5e 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `86d9a13` 上；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30037` 开着）：`Ran 1926 tests in 1029.919s`，`OK`——通过 1926、失败 0、错误 0、跳过 0（#115 为 1919，多的 7 条是本 PR 新增的 2 条结算道具用例与 5 条道具声明表用例）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（866 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等待守卫后实际运行 49 秒；AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`tests/test_rules_registry.py` 仍期望 `item` 登记表为空、`tests/test_engine_turn.py` 计数 5 处 `Switch` 返回因 Eject Button/Red Card 共用 1 处变为 4），1 个修复循环；此后定向、30/30 变异与全量 L3 门禁一次通过。
+### #114 — ai/models: the distilled networks and the search player's value networks as two new series
+
+训练这条线的第 6 步留下的网络进了模型库：蒸馏出来的五个策略（训练方案 7.5 节）和搜索选手用的五个价值网。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交 `e04e736`（Rinascere0/PBE_models#1），`tests/test_rl_search.py` 多一条，文档记读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
+
+- **模型库多了两个系列**（22 个网络，167 MB；原来是 12 个、91 MB）。`distill_s0` 到 `distill_s4`：模型库里的 `newx16_s<k>` 在新旧各 100,000 局上再训 3 个 epoch 的权重，逐字节同评估时读的文件。`value_s0` 到 `value_s4`：给搜索选手估叶子用的价值网（同 `newx16_s<k>` 的训练，停在第 1 个 epoch 的第 5 到 7 个十分之一）。`models.json` 的格式升到 2；曲线的八个系列和它们的十二个网络同原来逐键相同。
+- **读数**（500 组换边对子，同 #101；得分是百分数，方括号里是 95% 区间）：蒸馏出来的策略对策略 AI 52.73 [49.13, 56.12]，对 Genius 48.13 [44.89, 51.45]；出发的 `newx16` 是 49.50 [45.91, 53.07] 和 44.94 [41.74, 48.17]；搜索选手是 67.42 [64.13, 70.70] 和 57.45 [54.53, 60.63]。蒸馏 − 裸策略：对策略 AI **+3.23 [+0.08, +6.33]**，对 Genius **+3.19 [+0.65, +5.48]**；蒸馏 − 搜索选手：对策略 AI -14.69 [-19.01, -10.35]。预先写下的线（+3.0 以上、区间不含零，不明确比搜索选手差，对 Genius 不整个在零以下）：没过。
+- **默认系列没有动**（还是 `newx16`）：蒸馏出来的策略没有过预先写下的线。
+- **搜索选手的价值网按名字**：`search:newx16_s0+value_s0`、`POKE_RL_VALUE=value_s0`；第 24、25 节里说价值网在仓库外的几句改了。
+- **文档**：[`MILESTONES.md`](MILESTONES.md) 的神经网络那一条补了第 6 步；根 `README.md` 的 AI 表、`CLAUDE.md` 的玩家一节指向第 26 节。
+- **测试**：`tests/test_rl_search.py` 多 1 条（`TheGameTests.test_the_archived_value_network_is_taken_by_name`）：价值网按名字打一局，同两个文件按路径打的那一局逐项相同。
+- **顺带记下的**：待修第 202 条（竞技场一侧的玩家建不出来时汇总自己崩了）。不在这一条的范围里，没有修。
+
+- **怎样确认（L1，Python 3.12.3，torch 2.8.0+cpu，numpy 2.2.6；门禁跑在 `991a272` 上，基线 `c1096d8`）**：
+
+  - 冒烟：0 line(s) not as expected; 1a: Illegal actions the environment had to replace: 0;Replayed 20 games: 20 came out the same.; 1b:   undecided: {'timeout': 1} | avg rounds of decided games: 39.2 | AI internal errors: 0; 2a:   undecided: none | avg rounds of decided games: 33.4 | AI internal errors: 0; 2b:   undecided: none | avg rounds of decided games: 107.2 | AI internal errors: 0; 4distill (a distilled network by name through the collector): Illegal actions the environment had to replace: 0; 5search (the search seat with both networks by name): Illegal actions the environment had to replace: 0; 6arena (a distilled network by its variable, against RandomPlayer):   undecided: none | avg rounds…
+  - 新用例在基线上：exit 1 in the export of c1096d8 with the published archive and the new test file: Ran 11 tests in 34.695s FAILED (errors=1) ; the one error is the test that was added (ERROR: test_the_archived_value_network_is_taken_by_name (tests.test_rl_search.TheGameTests.test_the_archived_value_network_is_taken_by_name) ), 0 failures, 10 pass, 0 skipped of 11
+  - 语料，随机座位，2,000 局：2000 games in each, 138997 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，`AlphaPlayer` 对 `AlphaPlayer`，2,000 局：2000 games in each, 110568 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，两个结构化网络按检查点的路径，300 局：300 games in each, 24688 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，同样两个网络按名字，300 局：300 games in each, 24688 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，影子座位对策略 AI，40 局：40 games in each, 3223 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，策略 AI 对先读 AI，40 局：40 games in each, 2803 decision points; 0 differ; exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt
+  - 语料，搜索座位按名字（`search:newx16_s3+value_s3`）对同一座位按两个文件的路径，20 局：20 games in each, 1806 decision points; 0 differ; the recordings: by path exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c…
+  - 语料，搜索座位按名字，20 局，录两遍：20 games in each, 1806 decision points; 0 differ
+  - 语料，蒸馏出来的网络对策略 AI，20 局，录两遍：20 games in each, 1722 decision points; 0 differ; Illegal actions the environment had to replace: 0;
+  - 神经网络测试组：15 modules; Ran 174 tests in 217.555s OK  skipped: 0 lines of 'skipped'; load 144.08 144.60 143.66
+  - 没有模型库的检出：exit 0 in /home/yanjie.shen/workspace/pokemon_experiments/20261211_step6/6c/pr/wt_plain at the same commit (991a272), the archive absent: Ran 21 tests in 30.451s OK (skipped=7) ; skipped 7, passed 14
+  - ruff：All checks passed! on 1 changed Python files (F, E9)
+  - 语料允许的差异在比对以前写下（门禁的文件里，仓库外）：六个前后都录的语料一条也不许不同；搜索座位按名字和按路径录出来的必须逐局相同；按名字录两遍、蒸馏出来的网络录两遍必须各自相同。
 
 ### #117 — PokeShark in the lobby: full-viewport mobile gaming while playing; submodule at PokeShark #6
 
 **接入 PokeShark 手机端单屏画面格局重设计（PokeShark #6），并在大厅网页侧于对局期间释放手机全屏视口。** 桌面客户端（PyQt）与桌面端网页（≥960×560）不变，引擎/AI/联机协议不变。
 
-- **子模块** `games/pokeshark`：`d8c569c` → `d0bbb58`（PokeShark #6：横屏优先单屏无滚动牌桌 + 竖屏单屏无滚动排布、74×104 单行手牌含借出牌、mini 牌居中浮窗应答盘、右侧滑出战报抽屉含暗底遮罩与「关闭」键，并修复手机端 `layoutTable` 清 `cssText` 导致对手立绘与势力色丢失的问题）。
+- **子模块** `games/pokeshark`：`d8c569c` → `f490711`（PokeShark master：#6 的横屏优先单屏无滚动牌桌 + 竖屏单屏无滚动排布、74×104 单行手牌含借出牌、mini 牌居中浮窗应答盘、右侧滑出战报抽屉含暗底遮罩与「关闭」键，并修复手机端 `layoutTable` 清 `cssText` 导致对手立绘与势力色丢失的问题；随本次冲突解决一并带入 #6 之后到 #35 的全部合入——英雄草案 #19–#22、扩展包 #24、AI 优化 #25–#33、规则修正 #34/#35）。
 - **大厅手机端对局全视口**（`web/lobby.css`）：在 `@media (max-width: 959px), (max-height: 559px)` 下新增 `#lobby[data-game="true"][data-playing="true"]` 4 条规则，对局期间隐藏 50 px 底部导航栏 `.lb-nav`、去除 `.lb-body` 外边距并锁 `.lb-game` 不外滚（离开对局点游戏顶条「离开」或结算页「返回开局」，开局设置页底部导航保持可见）。
 - **测试**：`tests/test_web_client_js.py` 钉住新增 4 条 CSS 规则。
 - **怎样确认**（首次验证一次全过，0 轮修复循环）：读大厅与游戏的四个模块 `tests.test_game_pokeshark tests.test_ui_lobby tests.test_web_client_js tests.test_web_server` 共 254 个全过（139.6 s，OK）；游戏仓库定向 3 模块 137 OK、全量 + 双语料 865 OK、样例 8/8 不变；大厅网页无头 Chromium 实测 9 种尺寸（932×430 / 844×390 / 800×360 / 667×375 / 640×360 / 390×844 / 360×640 及桌面 1440×900 / 1366×768）全部 0 失败并逐张看图确认。未重跑与大厅/网页无关的引擎与 AI 全量套件，未在真机实测。
 - **文档**：[`LOBBY.md`](LOBBY.md)（第 9 节）、[`WEB_CLIENT.md`](WEB_CLIENT.md)（第 4 节）、[`plans/POKESHARK.md`](plans/POKESHARK.md)（第 7 节第 25 条）。
+- **冲突解决（2026-12-16）：** 在 #161 之后的 master 上重放本 PR：`docs/CHANGELOG.md` 一处冲突（本条小节归位到 master 同日块的末尾），其余五处文件自动合并无损；子模块改钉 `f490711`（见上）。随指针前进，`tests/test_web_server.py` 的 SharkChannelTests 改照游戏仓库自己的做法（其 #27）在其 `tests/frozen_ai.py`（AI 起点冻结的电脑）下打整局——这里钉的是通道、不是当天的电脑：表单键多出 `packs`（PokeShark #24），整局数字照游戏自己的 `test_shark_server.py`（首拍 950 ms 不变、489 步、65 回合内奸胜不变），其余四条全屏 CSS 规则与其钉子、大厅各文档不受影响。四个模块 **255 条全过**（135.3 s，OK）。
 
 ## 2026-12-12
+
+### #116 — 对战窗口：大屏上场地的画面随窗口放大，手机全屏时长的是战报，战报的行不再压成点阵，横屏两列 1:1
+
+**界面改版的第二轮（用户试玩 #109 之后的三点意见，[`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md) 的"G"）。** 网页客户端，四条：
+
+- **PC 大屏**：场地缩放的 1.6 上限删掉（`battle.js` 的 `_fit_field`），画面就是那一列能占的宽和框子的高里更小的那份——2560×1440 上场地 1556×960（原来停在上限 960×592）。屏幕高度不够的地方本来就是高度说了算，1920×1080（973×600）、1440×900、1366×768 分毫不动。
+- **手机竖屏**：进浏览器全屏（视口变高）时，长出来的是最近几行战报，场地一寸不动——按视口高度放大场地的规则删了，"小一档"改问屏幕的宽（全屏只加高不加宽，场地切换前后同一个尺寸）。
+- **战报的点阵**（横竖屏都有、和全屏无关）：最近几行的行是那格弹性行的项且有 `overflow`，自动最小高是 0，行数一多每行被压成 2–4 像素、看着是点阵；行现在 `flex: none` 守住自己的高，装不下由那一格自己滚。
+- **手机横屏**：两列各占一半（场地那一列至少和场地一样宽、至少一半），行距、工具栏和卡片收紧把高度还给场地——800×360 上场地 343×212 → 376×232，队伍卡 110 → 127 宽，招式卡 58 → 50 高。
+- **改变浏览器大小时排布跟着重排**：装好之后场地的框子被样式表钉在和场地一样大，量它的观察器从此不再响，窗口拖着不走；现在观察框子和它站的格子两个。
+- **场地状态栏不再压在"选择招式"上**（2026-12-13，用户在 PC 全屏时发现的）：对局中新增场地状态时状态栏出现在场地下方，场地的缩放没有重算，状态栏被挤出框子、盖住了下一行的标题。状态栏现在也在场地的观察器里：它出现、消失或换行，场地都重量一次（1920×1080：缩放 1.789 → 1.724，状态栏收在标题上方 8 像素）。
+- **手机上的场地状态分得清是谁的**（2026-12-13）：以前手机上所有状态排在一行、不显示归属。现在每组带一个小色标（`FIELD` 灰、`YOU` 蓝、`FOE` 红）；竖屏的条幅里各组单独成行时按场地的上下排，横屏画在场地的左上角、一组一行（场地、对方、我），小屏横屏不再整个隐藏。PC 的状态栏不变（三组本来带字）。
+- **招式标题前的图形与 PC 队伍行对齐**（2026-12-13）：招式的标题前是交叉的两剑（两端，和队伍的精灵球一样 14 像素、不带字）；网页的桌面布局里队伍行隐去标题行且左端不留精灵球，六张卡直接与场地、招式左对齐（桌面客户端和手机竖屏保留精灵球与标题行）。
+- **PC 上画面填满左上（2026-12-13）**：招式保持两行两张，队伍的标题行在网页的桌面上不显示（桌面客户端保留，记入 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节），工具栏和卡片收紧，场地的列最多吃到窗口的 76%——2560×1440 上场地 1556×960 → 1657×1022，1920×1080 上 973×600 → 1073×662。顺带修了一个旧账：可用宽度一直按场地的框子的内边距和列距算（少了 34 像素），1024×768 上把战报压过它的 300 下限；现在按窗口的算。
+- **非全屏的 PC 上画面也填满（2026-12-13 晚）**：浏览器窗口不满屏时场地的缩放是高度说了算，画面比视口的 57% 窄，"场地那一列至少 57%"的下限把列撑得比画面宽，招式卡虚宽、画面两侧又见黑边（1920×940 上两侧各 82 像素）。视口高过 820 的桌面上下限改为 460 像素，列跟画面走：1920×940 上内侧留白归零，招式卡 500 → 418 宽；战报的上限 560 → 680，1920×1080 上距窗沿只差 5 像素、非全屏上画面仍是主角（用户在同屏对过的三种战报宽度里选的这一档）。矮屏（高不到 820，四个招式排一行）仍留 57%——那里四个卡需要它，1024×768 逐像素不变。
+
+文档：[`CLAUDE.md`](../CLAUDE.md)（网页客户端一条）、[`WEB_CLIENT.md`](WEB_CLIENT.md)（三种布局的数字、竖屏全屏、点阵）、[`plans/BATTLE_UI_DESIGN.md`](plans/BATTLE_UI_DESIGN.md)（G 一节）。两端的有意不同没有变化（场地的缩放是网页的，桌面窗口固定 1130×744）。
+
+### #115 — Stage 5, batch 5d (2/2): register query-side ability rules (5d-7)
+
+**架构重构阶段 5（数据驱动的规则层）第四批 5d（特性）的第二个也是最后一个 PR：5d 收尾。** 查询侧读特性的 75 处登记（27 个查询钩子点）搬进纯查询模块 `engine/rules/ability_query.py`，并收尾 `main/utils.py:406` 的 `Unaware`；`engine/queries.py`、`engine/legality.py`、`engine/queries.py`、`main/pokemon.py` 全程经 `hooks.ask` 分发，不再散落按特性名比较。对局的过程和结果不变（L3，差异白名单为空）。
+
+- **改了什么：**
+  - `engine/rules/ability_query.py`（纯查询模块，不进 `TheLayerIsInnocuous.SETTLE`，严禁 `emit` / 抽随机数 / 写状态）：登记 75 处查询侧特性处理函数，覆盖 `block_held_item`（Klutz）、`block_berry_use`（Unnerve）、`keep_item`（Sticky Hold）、`paralysis_speed`（Quick Feet）、`grounded`（Levitate）、`poison_immunity`（Immunity）、`always_hits`（No Guard）、`ignore_burn_damage_penalty`（Guts）、`can_choose`（Truant）、`trap_opponent`（Arena Trap / Magnet Pull，保留第 110 条现行判定）、`stats`（Defeatist / Huge Power / Pure Power / Guts / Marvel Scale / Quick Feet / Tangled Feet）、`weight`（Heavy Metal / Light Metal）、`critical_stage`（Super Luck）、`critical_hit`（Merciless / Sniper）、`stab`（Adaptability）、`offensive_damage_early`（10 个，含 Sheer Force / Flare Boost / Toxic Boost / Flash Fire / Mega Launcher / Analytic / Blaze / Overgrow / Torrent / Swarm）、`damage_aura`（Dark Aura / Fairy Aura）、`offensive_damage_late`（10 个，含 Sand Force 保留第 54 条与 Reckless 保留现行 `recoil` 标志读法）、`defensive_damage`（10 个）、`absorb_move`（8 个）、`block_by_move_flag`（Bulletproof / Soundproof）、`bypass_type_immunity`（Scrappy）、`block_by_effectiveness`（Wonder Guard）、`accuracy` / `accuracy_target` / `accuracy_late`（Victory Star / Compound Eyes / Wonder Skin / Hustle）、`priority`（Prankster / Triage / Gale Wings）。
+  - `engine/queries.py`、`engine/legality.py`、`engine/queries.py`、`main/pokemon.py`、`main/utils.py`：全部改为经 `hooks.ask`（热路径用位置参数，避免每次构造关键字字典；`stat_values` 与 `ask_field` 共用同一个 `values` 列表）询问登记表；移除 `TURNED_AWAY_BY`、`WHAT_IT_DOES` 与未使用的 `Weather` 导入；保留 `MOLD_BREAKER_SEES_THROUGH` 集合字面量；`main/utils.py:406` 改问已登记的 `ignore_stat_stages`；`engine/queries.py` 伤害计算中的 `Infiltrator` 复用已登记的 `bypass_substitute`。
+  - 声明表与守卫：`engine/rules/statuses.py`（`brn` 增 `flare_boost`，`psn`/`tox` 改指 `merciless`）、`engine/rules/volatiles.py`（`confusion` 改指 `tangled_feet`）、`engine/rules/field.py`（更新 `Sandstorm` 注释）；`tests/test_engine_queries.py` 仅放行 `('hooks', 'ask')`，无任何注册表旁路或回调函数名特判；`tests/test_engine_legal.py`、`tests/test_rules_registry.py`、`tests/test_views.py`（把 `ability_query.py` 纳入 `Seen`/`Field` 属性槽位检查）同步更新。
+- **清单与覆盖报告。** 清单从 #113 的 756 处（规则代码 519）降至 **682 处（规则代码 445、策略 AI 152、界面 85）**；规则代码里按特性名比较的地方从 **90 处降至 22 处**，且全部有主：`engine/queries.py` 2 处（`MOLD_BREAKER_SEES_THROUGH` 表定义与 `ability_in_force` 查表）、`engine/rules/field_query.py` 7 处（天气查询处理函数）、`engine/rules/field_settle.py` 2 处（钉子 `Magic Guard`）、`engine/project.py` 1 处（`Illusion` 投影）、`main/utils.py` 1 处（历史调试输出 `user.ability == 'trace'`）、`engine/mon.py` 5 处与 `main/utils.py` 4 处动态分发（字面量名单为空）。覆盖报告 705 处（含 282 个登记处理函数：特性 211 / 183 个特性 / 78 个钩子点、场地 42、回合内状态 26、异常 3），562/562 局规则语料在包装下逐局相同。
+- **特征测试与变异检查。** 新增 `tests/test_rules_query_abilities.py` 与旧代码 `b837006` 录制的 `tests/query_abilities.json.gz`（135 个场面，覆盖全部 75 处新登记及复用的 `Infiltrator`、`Unaware`）。变异检查逐一撤掉 75 个新查询处理函数和 2 个复用查询处理函数并恢复字典次序，**77/77 全部被察觉（0 漏网）**（其中由变异检查定位并补齐了 `Reckless` 的 `flags['recoil']` 场景）。
+- **性能实测（两份干净导出交替成对 CPU 时间，单线程数学库，32 轮 × 4 遍 = 每棵树 128 遍）：**
+  - 相对 PR #113（`b837006` 对 `2fa88e0`）：中位数 0.6095 → 0.6370 秒，**+4.5%**（整轮自举 95% 区间 +3.3% 到 +5.8%；均值 +4.8%）。
+  - 相对 5a 基线（`52cf2af` 对 `2fa88e0`）：累计中位数 0.6430 → 0.6350 秒，**−1.2%**（95% 区间 −2.5% 到 +0.2%；均值 −0.9%）——5b、5c 与整个 5d 全部落地后，仍快于阶段 5 动手前，稳稳低于方案 1.2 节的 10% 预算。
+- **声明的差异**：无（白名单为空）。
+- **跟着改的文档**：[`CLAUDE.md`](../CLAUDE.md)；[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（状态行、5d 一节、第 10 节）；[`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md)（6.1 节）。
+- **怎样确认（L3，Python 3.12.3；门禁跑在 `2fa88e0` 上，#113 合入后变基到 `master` `c1096d8` 得 `ab9ec4a`，文件树 `a6f59577` 逐字节相同；本提交只动文档）**：
+  - 全套（三子模块检出着，页面服务器 `:30036` 开着）：`Ran 1919 tests in 824.136s`，`OK`——通过 1919、失败 0、错误 0、跳过 0（#113 为 1918，多的 1 条是本 PR 的 `tests/test_rules_query_abilities.py`）。
+  - 语料：31 份历史记录（阶段 4 的 30 份和 562 局规则语料）全部 0 differ（700 秒；协议第 1 版线上 8 相同 + 1 仅 4g 声明差异；“退出码 0 而不是 0 differ 的记录：0”）。
+  - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
+  - 冒烟 1a、1b、2a、2b、3：退出码均为 0（40 秒；1a 500 局非法替换 0、重放 20/20 相同；1b 1 局超时系第 119 条；2a/2b/3 的 AI 内部错误 0）。
+  - 预算：1 次失败定向运行（`tests/test_views.py` 需把 `ability_query.py` 纳入 `Seen`/`Field` 槽位检查），1 个修复循环；此后定向 270/270、变异 77/77 与全量 L3 门禁一次通过。
 
 ### #113 — Stage 5 perf: fast-path hook field dispatch, stat_values stages and flat copies
 
@@ -39,7 +707,6 @@
   - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
   - 冒烟 1a、1b、2a、2b、3：退出码均为 0（36 秒；AI 内部错误 0）。
   - 预算：0 次失败运行（定向 482/482、全量门禁一次通过）。
-
 
 ### #112 — Stage 5, batch 5d (1/2): register settle-side ability rules (5d-1 through 5d-6)
 
@@ -104,8 +771,8 @@
 
 **架构重构阶段 5（数据驱动的规则层）的第三批（5c，异常和回合内状态）的第一个 PR，最初立在 #107 的分支（`46912f3`）之上；#107 合入后变基到 `master`。** 六种异常和一只宝可梦带着的 59 个回合内状态各有一张声明表：`engine/rules/statuses.py`、`engine/rules/volatiles.py`。今天散写在代码里的名单和数字，六个地方改读表：`Pokemon.__init__`（键）、`add_status`（挡住异常的属性、睡眠的计数抽多少）、`add_vstate`（替身挡住哪些、守住类、Mental Herb 拿掉哪些、各存几回合）、`end_turn`（数哪些、到 0 报什么）、`finish_turn`（Roost）、`reset`（毒的计数）。对局的过程和结果不变。
 
-- **表里有什么。** `engine/rules/statuses.py` 6 行：存成的键、日志怎么说它、计数从几起（睡眠抽 1 到 3，其余是 1）、计数在哪走、换下时回不回到 1（只有毒）、`add_status` 挡住哪些属性（火不被灼伤，毒和钢不被中毒；电会被麻痹、冰会被冰冻，第 62 条原样）、哪些函数读它。`engine/rules/volatiles.py` 59 行，按 `Pokemon.vstatus` 的次序：哪些招式的行按名字给它（8 个是引擎自己设的，没有招式的行点名）；今天归哪一类——17 个回合末递减（就是 `lib.const.vstatus_turn`）、2 个自己计数（Uproar、替身）、40 个到换下为止，和方案 3.6 节数的一样；`add_vstate` 为它存什么（1、10000、抽的范围、Disable 5、Encore 3、替身的血量。Magnet Rise 和 Telekinesis 的招式行写着 5 回合和 3 回合，引擎存下这个数却从不数）；到 0 报什么；替身挡不挡；Mental Herb 拿不拿掉；是不是守住类；哪些函数读它。**32 个键只公告、没有规则读**（`announced_only()`）。规则层不抽随机数：要抽的范围由行声明（`drawn_from()`），抽在结算的代码里，次序不变。
-- **有意留下的。** 没有登记任何处理函数：异常和回合内状态自己的规则（Taunt、Encore、Disable、守住类、畏缩、混乱、束缚、睡眠、冰冻、麻痹）是 5c 的第二个 PR。写在 `add_status`、`add_vstate` 里的特性和道具（Insomnia、Water Bubble、Immunity、Magma Armor、Limber、Own Tempo、Oblivious、Synchronize、Lum Berry、Mental Herb）原样，等 5d-3 和 5e。`engine/legality.py` 的 `move_limits`、`can_act`、`switch_limit` 不动：方案把 `move_limits` 列在读表的地方里，但它们不持有名单，只有四处按键的读法、各带自己的规则（Encore 和 `lock_move`、Taunt 和招式的类别、`mustrecharge`、`partiallytrapped`），由第二个 PR 登记——和方案的措辞不一样，在这里说明。没有修任何规则。拼错的 `spikeshield` 原样留在 `NOT_KEYS` 里；**它只在 `add_vstate` 的守住名单里**（第 125 条说的也是这里）。方案 5c 一节说 `lib.const.vstatus_turn` 里也有这个错字，不对：那里和招式表一样拼作 `spikyshield`，所以 Spiky Shield 的键会被数下去，丢掉的只是守住——不查连续使用，`protect_move` 也不设成它。
+- **表里有什么。** `engine/rules/statuses.py` 6 行：存成的键、日志怎么说它、计数从几起（睡眠抽 1 到 3，其余是 1）、计数在哪走、换下时回不回到 1（只有毒）、`add_status` 挡住哪些属性（火不被灼伤，毒和钢不被中毒；电会被麻痹、冰会被冰冻，第 62 条原样）、哪些函数读它。`engine/rules/volatiles.py` 59 行，按 `Pokemon.vstatus` 的次序：哪些招式的行按名字给它（8 个是引擎自己设的，没有招式的行点名）；今天归哪一类——17 个回合末递减（就是 `engine.ids.vstatus_turn`）、2 个自己计数（Uproar、替身）、40 个到换下为止，和方案 3.6 节数的一样；`add_vstate` 为它存什么（1、10000、抽的范围、Disable 5、Encore 3、替身的血量。Magnet Rise 和 Telekinesis 的招式行写着 5 回合和 3 回合，引擎存下这个数却从不数）；到 0 报什么；替身挡不挡；Mental Herb 拿不拿掉；是不是守住类；哪些函数读它。**32 个键只公告、没有规则读**（`announced_only()`）。规则层不抽随机数：要抽的范围由行声明（`drawn_from()`），抽在结算的代码里，次序不变。
+- **有意留下的。** 没有登记任何处理函数：异常和回合内状态自己的规则（Taunt、Encore、Disable、守住类、畏缩、混乱、束缚、睡眠、冰冻、麻痹）是 5c 的第二个 PR。写在 `add_status`、`add_vstate` 里的特性和道具（Insomnia、Water Bubble、Immunity、Magma Armor、Limber、Own Tempo、Oblivious、Synchronize、Lum Berry、Mental Herb）原样，等 5d-3 和 5e。`engine/legality.py` 的 `move_limits`、`can_act`、`switch_limit` 不动：方案把 `move_limits` 列在读表的地方里，但它们不持有名单，只有四处按键的读法、各带自己的规则（Encore 和 `lock_move`、Taunt 和招式的类别、`mustrecharge`、`partiallytrapped`），由第二个 PR 登记——和方案的措辞不一样，在这里说明。没有修任何规则。拼错的 `spikeshield` 原样留在 `NOT_KEYS` 里；**它只在 `add_vstate` 的守住名单里**（第 125 条说的也是这里）。方案 5c 一节说 `engine.ids.vstatus_turn` 里也有这个错字，不对：那里和招式表一样拼作 `spikyshield`，所以 Spiky Shield 的键会被数下去，丢掉的只是守住——不查连续使用，`protect_move` 也不设成它。
 - **跟着改的。** `engine/hooks.py` 的 `volatile()` 拒绝不是一行的键（和 `field()` 一样），给第二个 PR 用。`tests/test_rules_registry.py` 登记两个新模块（都不导入任何东西）和读它们的 `engine/mon.py`、`main/pokemon.py`。**阶段 4d 的一条守卫改了**：`tests/test_engine_legal.py` 的 `test_the_rule_that_acts_holds_no_rule_of_its_own` 原先期望 `finish_turn` 点名且只点名 `'roost'`，现在它什么都不点名（Roost 是表里的一行）。清单 871 → 863 处（规则代码 642 → 634、策略 AI 152、界面 77）：少的 8 处是 `add_status` 的睡眠计数和火属性、`reset` 的毒、`add_vstate` 的四个名单（替身挡住的十个名字、到换下为止的三个、守住类、Mental Herb 的六个）和 `finish_turn` 的 Roost；没有新增，表是声明而不是比较。覆盖报告 664 → 656 处（清单的 619 → 611，加 45 个登记的场地处理函数），562 局在包装之下重放全部与记录相同；异常 26 处（22 处打到过、0 处只问过、4 处从没问），属性 83 处（59 处打到过、11 处只问过、12 处从没问、1 处没法看），回合内状态 59 处（29 处打到过、21 处只问过、9 处从没问）；预置队伍带着的名字那三张表没有变。
 - **用例。** `tests/test_rules_volatiles.py`（8 条，286 个场面：`add_vstate` 152、`end_turn` 67、`finish_turn` 9、`reset` 5、`add_status` 53），答案由探针录自旧代码 `46912f3`，先在旧代码上通过（提交 1），再放表（提交 2）；今天的两件事各有一条测试照实说：Nightmare 让引擎崩溃（第 1 条）；`drowsy` 和 `spikeshield` 是名单里的名字却不是键，引擎在读到名单之前就对它们报错。`tests/test_rules_status_tables.py`（13 条）拿两张表对着数据、对着代码：键和次序、名字、三类时长、引擎原来持有的名单、存什么、读者、只公告的键。
 - **变异检查。** 旧代码上 75 处（引擎原来持有的每一个名单、数字和读法）全部被点名的场面看见；新代码上 64 处（表的行和读表的地方）全部被看见；每次按哈希还回。第一遍在旧代码上找到我场面里的两个漏洞、在新代码上找到其中一个（另两处是我点名的场面不对）：`reset` 的答案没有记异常和它的计数；没有锁着招式的场面，看不出 Uproar 结束时放开锁。补了场面再查，全部看见。
@@ -119,10 +786,9 @@
   - 性能：`bench` 跑在 `bc6dcf5` 的一份干净导出上（`bench-bc6dcf5.json`：引擎 3728 回合每秒、录一份记录是打这一局的 32.0 倍；Smart 每步 0.12 秒（每秒 66 个样本、1246 次模拟）、Genius 每步 0.38 秒（20、808）；工作进程的内存峰值 123 MB；负载 738/703/617，量完时 580/652/608）。动手之前那一份是 5b 第三个 PR 的 `bench-483537d.json`（同一份代码；引擎 3535 回合每秒、31.3 倍；Smart 每步 0.12 秒（66、1248）、Genius 每步 0.40 秒（19、768）；内存峰值 114 MB；负载（量完时）805/513/292）。两遍的负载不同，`bench` 在这台机器上分不清一成以内的差别：只当量级，成对的测量才是比得出的那一个；两份干净导出成对对量（`tools/ab_engine_5c.py`：两棵树各起新进程、交替着打基准那 60 局，比 CPU 时间；64 轮、每棵树 320 遍）：中位数 1.1134 → 1.1174 秒，**+0.4%**（平均数 −0.3%；最小值 0.9114 → 0.9150 秒；墙钟时间的中位数 −0.3%）；按整轮自举的 95% 区间，中位数 −0.8% 到 +1.7%，平均数 −1.9% 到 +1.3%。
   - 预算：失败的运行 1 次（第 2 次，439 条里 3 条失败、1 条错误：三条是新写的表测试自己的笔误，一条是上面说的阶段 4d 的守卫），修复循环 1 个；之后旧代码上 8/8、新代码上 439/439 通过，门禁一次通过。
 
-
 **架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第三个、也是收尾 PR，立在 `master` `d75221d`（#104、#105 合入之后）之上。** 结算侧读场地状态的 23 处成了登记的处理函数：`engine/mon.py` 的 `add_status`、`end_turn`、`switch`，`main/env.py` 的 `Env.step`（许愿），以及 `main/utils.py` 的 `switch_on`（四种种子）和 `resolve_move`（Crafty Shield、Psychic Terrain、Quick Guard）不再按名字比天气、地形、场地条件和位置条件，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
-- **处理函数。** `engine/rules/field_settle.py`，23 个，六个结算侧钩子点：`before_status`（Misty Terrain 接地、Electric Terrain 催眠不看接地——第 177 条、太阳下的 Leaf Guard）、`end_of_turn`（Grassy Terrain 接地回 1/16、四种天气的回合末结算块、许愿的倒计时和回复）、`switch_in`（`healingwish`、`lunardance`、Z 效果 `heal` 按源码 `elif` 次序，`ask_slot(..., first=True)` 只触发第一个在着的；四种地形的四种种子）、`entry_hazards`（`toxicspikes`、`spikes`、`stickyweb`、`stealthrock` 按源码次序，接地判定在三者之前算一次）、`before_move`（`craftyshield`，第 191 条）、`before_priority`（新开结算侧钩子点：`psychicterrain` 与 `quickguard`，严格保持 `craftyshield` → `psychicterrain` → `quickguard` 的次序）。处理函数只导入 `engine.events.emit`、`engine.hooks.field`、`lib.const.logType`，所需原语（`damage`、`heal`、`boost`、`add_status`、`cure_status`、`use_item`、`imm_ground`、`imm_poison`）由询问处传入，任意导入顺序无循环导入。
+- **处理函数。** `engine/rules/field_settle.py`，23 个，六个结算侧钩子点：`before_status`（Misty Terrain 接地、Electric Terrain 催眠不看接地——第 177 条、太阳下的 Leaf Guard）、`end_of_turn`（Grassy Terrain 接地回 1/16、四种天气的回合末结算块、许愿的倒计时和回复）、`switch_in`（`healingwish`、`lunardance`、Z 效果 `heal` 按源码 `elif` 次序，`ask_slot(..., first=True)` 只触发第一个在着的；四种地形的四种种子）、`entry_hazards`（`toxicspikes`、`spikes`、`stickyweb`、`stealthrock` 按源码次序，接地判定在三者之前算一次）、`before_move`（`craftyshield`，第 191 条）、`before_priority`（新开结算侧钩子点：`psychicterrain` 与 `quickguard`，严格保持 `craftyshield` → `psychicterrain` → `quickguard` 的次序）。处理函数只导入 `engine.events.emit`、`engine.hooks.field`、`engine.ids.logType`，所需原语（`damage`、`heal`、`boost`、`add_status`、`cure_status`、`use_item`、`imm_ground`、`imm_poison`）由询问处传入，任意导入顺序无循环导入。
 - **登记表的小增补。** `engine/hooks.py` 的 `ask_field`、`ask_side`、`ask_slot`（及 `tools/rule_coverage.py` 的包装函数）把前面的路由参数定为仅位置参数（`/`），让结算侧调用方可以经关键字传 `pkm=` 而不撞参；`ask_slot` 加仅关键字参数 `first=False`，为 `True` 时在第一个返回非 `None` 的处理函数后停下。
 - **有意留下的。** 归属特性或招式自身的读取留给各自批次：Harvest 的太阳（`engine/mon.py:end_turn`，中间隔着 Moody 的抽取，5d）、Weather Ball 与 Solar Beam/Solar Blade（5g）、按天气回复的招式（5f）、Brick Break / Psychic Fangs 破墙（5g）、Sand Force（第 54 条，5d），以及只在 `__main__` 调用的旧测试方法 `Utils.step_turn_pkm`。本 PR 之后，地形和位置条件在规则代码里归零，场地状态清单从 44 处降到 9 处（5b 动手前 80 处）。
 - **跟着改的。** `engine/rules/field.py` 的 `read_by` 改为点名 `engine/rules/field_settle.py` 的 23 个处理函数；`tests/test_engine_report.py` 的 `SPEAKING` 加入 `engine/rules/field_settle.py`（共 236 处 `emit` 门）；`tests/test_rules_registry.py` 更新 `TheStateOfTheBatch`（12 个钩子点、45 个场地处理函数、五个询问模块）、`TheFieldIsAsked`（查询/结算分文件、位置条件与钉子次序、`ask_slot(..., first=True)`、八种导入次序）与 `TheLayerIsInnocuous`（登记 `field_settle.py`，仅 `SETTLE` 允许调用 `emit`，仍禁止打印、抽随机数、读时钟、开文件）。清单总计 900 → 871 处（规则代码 671 → 642）；覆盖报告 664 处含 45 个登记的场地处理函数（22 查询 + 23 结算），562 局重放全部相同；45 个里 39 个在某一局跑过（没跑到的 6 个都在特征测试里）。预置队伍带着的名字里，Wish 从“哪儿都没打到”变成 7 处里 4 处打到；Dry Skin、Overcoat、Electric Seed、Psychic Seed 的比较现在写在天气或地形的处理函数里，状态在着才问得到，给它们配的对局里没有那时候（特征测试里有）。
@@ -141,7 +807,7 @@
 
 **架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第三个、也是收尾 PR，立在 `master` `d75221d`（#104、#105 合入之后）之上。** 结算侧读场地状态的 23 处成了登记的处理函数：`engine/mon.py` 的 `add_status`、`end_turn`、`switch`，`main/env.py` 的 `Env.step`（许愿），以及 `main/utils.py` 的 `switch_on`（四种种子）和 `resolve_move`（Crafty Shield、Psychic Terrain、Quick Guard）不再按名字比天气、地形、场地条件和位置条件，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
-- **处理函数。** `engine/rules/field_settle.py`，23 个，六个结算侧钩子点：`before_status`（Misty Terrain 接地、Electric Terrain 催眠不看接地——第 177 条、太阳下的 Leaf Guard）、`end_of_turn`（Grassy Terrain 接地回 1/16、四种天气的回合末结算块、许愿的倒计时和回复）、`switch_in`（`healingwish`、`lunardance`、Z 效果 `heal` 按源码 `elif` 次序，`ask_slot(..., first=True)` 只触发第一个在着的；四种地形的四种种子）、`entry_hazards`（`toxicspikes`、`spikes`、`stickyweb`、`stealthrock` 按源码次序，接地判定在三者之前算一次）、`before_move`（`craftyshield`，第 191 条）、`before_priority`（新开结算侧钩子点：`psychicterrain` 与 `quickguard`，严格保持 `craftyshield` → `psychicterrain` → `quickguard` 的次序）。处理函数只导入 `engine.events.emit`、`engine.hooks.field`、`lib.const.logType`，所需原语（`damage`、`heal`、`boost`、`add_status`、`cure_status`、`use_item`、`imm_ground`、`imm_poison`）由询问处传入，任意导入顺序无循环导入。
+- **处理函数。** `engine/rules/field_settle.py`，23 个，六个结算侧钩子点：`before_status`（Misty Terrain 接地、Electric Terrain 催眠不看接地——第 177 条、太阳下的 Leaf Guard）、`end_of_turn`（Grassy Terrain 接地回 1/16、四种天气的回合末结算块、许愿的倒计时和回复）、`switch_in`（`healingwish`、`lunardance`、Z 效果 `heal` 按源码 `elif` 次序，`ask_slot(..., first=True)` 只触发第一个在着的；四种地形的四种种子）、`entry_hazards`（`toxicspikes`、`spikes`、`stickyweb`、`stealthrock` 按源码次序，接地判定在三者之前算一次）、`before_move`（`craftyshield`，第 191 条）、`before_priority`（新开结算侧钩子点：`psychicterrain` 与 `quickguard`，严格保持 `craftyshield` → `psychicterrain` → `quickguard` 的次序）。处理函数只导入 `engine.events.emit`、`engine.hooks.field`、`engine.ids.logType`，所需原语（`damage`、`heal`、`boost`、`add_status`、`cure_status`、`use_item`、`imm_ground`、`imm_poison`）由询问处传入，任意导入顺序无循环导入。
 - **登记表的小增补。** `engine/hooks.py` 的 `ask_field`、`ask_side`、`ask_slot`（及 `tools/rule_coverage.py` 的包装函数）把前面的路由参数定为仅位置参数（`/`），让结算侧调用方可以经关键字传 `pkm=` 而不撞参；`ask_slot` 加仅关键字参数 `first=False`，为 `True` 时在第一个返回非 `None` 的处理函数后停下。
 - **有意留下的。** 归属特性或招式自身的读取留给各自批次：Harvest 的太阳（`engine/mon.py:end_turn`，中间隔着 Moody 的抽取，5d）、Weather Ball 与 Solar Beam/Solar Blade（5g）、按天气回复的招式（5f）、Brick Break / Psychic Fangs 破墙（5g）、Sand Force（第 54 条，5d），以及只在 `__main__` 调用的旧测试方法 `Utils.step_turn_pkm`。本 PR 之后，地形和位置条件在规则代码里归零，场地状态清单从 44 处降到 9 处（5b 动手前 80 处）。
 - **跟着改的。** `engine/rules/field.py` 的 `read_by` 改为点名 `engine/rules/field_settle.py` 的 23 个处理函数；`tests/test_engine_report.py` 的 `SPEAKING` 加入 `engine/rules/field_settle.py`（共 236 处 `emit` 门）；`tests/test_rules_registry.py` 更新 `TheStateOfTheBatch`（12 个钩子点、45 个场地处理函数、五个询问模块）、`TheFieldIsAsked`（查询/结算分文件、位置条件与钉子次序、`ask_slot(..., first=True)`、八种导入次序）与 `TheLayerIsInnocuous`（登记 `field_settle.py`，仅 `SETTLE` 允许调用 `emit`，仍禁止打印、抽随机数、读时钟、开文件）。清单总计 900 → 871 处（规则代码 671 → 642）；覆盖报告 664 处含 45 个登记的场地处理函数（22 查询 + 23 结算），562 局重放全部相同；45 个里 39 个在某一局跑过（没跑到的 6 个都在特征测试里）。预置队伍带着的名字里，Wish 从“哪儿都没打到”变成 7 处里 4 处打到；Dry Skin、Overcoat、Electric Seed、Psychic Seed 的比较现在写在天气或地形的处理函数里，状态在着才问得到，给它们配的对局里没有那时候（特征测试里有）。
@@ -173,11 +839,11 @@
 
 ### #105 — Stage 5, batch 5b (2/3): the query side's reads of the field are handlers the registry asks
 
-**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第二个 PR，立在 #104 之上（#104 已合入，`master` `c0927e5`；这一支变基到它上面，树逐字节相同）。** 查询侧读场地状态的 22 处成了登记的处理函数：`engine/queries.py` 的 `item_in_force`、`stat_values`、`damage`、`accuracy`、`order_of` 和 `lib/functions.py` 的 `imm_ground` 不再比天气、地形、伪天气和墙的名字，改问登记表（`engine.hooks`）。对局的过程和结果不变。
+**架构重构阶段 5（数据驱动的规则层）的第二批（5b，场地状态）的第二个 PR，立在 #104 之上（#104 已合入，`master` `c0927e5`；这一支变基到它上面，树逐字节相同）。** 查询侧读场地状态的 22 处成了登记的处理函数：`engine/queries.py` 的 `item_in_force`、`stat_values`、`damage`、`accuracy`、`order_of` 和 `engine/queries.py` 的 `imm_ground` 不再比天气、地形、伪天气和墙的名字，改问登记表（`engine.hooks`）。对局的过程和结果不变。
 
 - **为什么。** 5b 的第一个 PR（#104）把“场地能有哪些状态、每一样怎么存”写成了表，读它们的规则还照旧在原处按名字比。第二批先搬查询侧（纯函数，只读场地）：动手之前写下特征测试（244 个场面，答案从旧代码录），再一个钩子点一个钩子点地搬，搬完答案一个不变。结算侧是第三个 PR。
 - **处理函数。** `engine/rules/field_query.py`，22 个，六个钩子点：`stats`（太阳、雨、沙暴、冰雹对能力值——答它们的特性——和 Wonder Room）、`power_and_damage`（四种地形、太阳、雨、Mud Sport、Water Sport、三种墙）、`accuracy`（太阳、雨、冰雹）、`priority`（Trick Room）、`grounded`（重力）、`item_in_force`（Magic Room）。一个处理函数只拿那一点手边的东西——场地和那一点给的——，答那一段代码原来答的。
-- **怎么问。** `hooks.ask_field(point, env, kinds, *given, **named)`：按给的几种状态一种一种问。天气、地形同一时间只有一样在，按在着的那个状态查它的处理函数；伪天气可以同时有几样，按登记的次序走一遍——旧代码连乘的次序，乘积一位不差；答 `None` 的不算。`hooks.ask_side(point, env, pkm, …)` 和 `ask_slot`：一侧的场地条件是拿着那只宝可梦问场地要的（`env.get_sidecond(pkm)`），和搬之前一样。所以旧 AI 拼的视图（`lib/views.py`，这个 PR 没动）和 `tests/test_old_ai_queries.py` 为关掉声明的差异“屏幕”造的场地都照旧答。那一点给处理函数的东西照原样递过去（位置的或关键字的）；引擎问得最多的 `stat_values` 按位置给（按关键字贵三成）。
+- **怎么问。** `hooks.ask_field(point, env, kinds, *given, **named)`：按给的几种状态一种一种问。天气、地形同一时间只有一样在，按在着的那个状态查它的处理函数；伪天气可以同时有几样，按登记的次序走一遍——旧代码连乘的次序，乘积一位不差；答 `None` 的不算。`hooks.ask_side(point, env, pkm, …)` 和 `ask_slot`：一侧的场地条件是拿着那只宝可梦问场地要的（`env.get_sidecond(pkm)`），和搬之前一样。所以旧 AI 拼的视图（`engine/views.py`，这个 PR 没动）和 `tests/test_old_ai_queries.py` 为关掉声明的差异“屏幕”造的场地都照旧答。那一点给处理函数的东西照原样递过去（位置的或关键字的）；引擎问得最多的 `stat_values` 按位置给（按关键字贵三成）。
 - **读着场地、这个 PR 没搬的。** Harvest 的太阳（随特性在 5d 搬）、Weather Ball 的属性和 Solar Beam 的蓄力（随招式搬）、Sand Force（待修第 54 条）、`Utils.step_turn_pkm`：留给拥有那条规则的批次。
 - **跟着改的。** `engine/rules/field.py` 的 `read_by`：搬走的 22 处写处理函数的名字，表测试两个方向都守（行点名的读者在；登记了的处理函数都被它的行点名）。`tools/rule_coverage.py`：每个登记了的处理函数在报告里有一处自己的位置（跑过、状态关着时被问过、从没问）。清单里规则代码少了 22 处（693 → 671）。
 - **用例。** `tests/test_rules_field_query.py`（7 条，244 个场面，其中 24 个问的是旧 AI 拼的那种视图）；`tests/test_rules_registry.py` 加了“场地怎么问”——在着的那一个答、其余不答，键不在表里拒绝，只有查询的钩子点，一侧和位置按宝可梦问，给的东西照递，处理函数的次序，六种导入次序；`tests/test_engine_queries.py` 的形状守卫放行两处询问，七个天气特性的名字去处理函数的模块里找；`tests/test_views.py` 的守卫连登记表问场地的几样一起数。
@@ -295,7 +961,7 @@
 > **架构重构阶段 5（数据驱动的规则层）的方案，只改文档。** [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 第 4.4 节和第 7 节写了阶段 5 要做成什么；这份方案写照 `master` `2475423` 的代码怎么分批做过去、每一批怎么证明没有改坏。只有方案，还没有落成代码：第一批 5a（护栏）等这份方案合入之后开。写方案要通读规则代码，通读时见到的二十个问题记进了待修清单第 174–193 条，一条也没有修。
 
 > - **方案**（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）。做什么：把规则从“写在几个大文件里的按名字比较”改成“登记在表里的处理函数”，对局的过程和结果不变，再用这些处理函数一条一条关掉待修清单里的规则问题。第 2 节是今天的代码：规则在哪八个文件里、清单数出来的按名字比较的地方、一招怎么结算、`damage` 和回合末的次序、随机数的抽取顺序、守着这些的测试和语料（行数、项数都是脚本从代码里数出来的）。第 3 节是设计：登记表 `engine/hooks.py`、23 个钩子点（提案写的是 13 个，照清单今天要在 23 处问）、通用效果 `engine/effects/`、`data/dex.py` 和三张表、统一的时长、三项自检和覆盖报告；状态的表示法、接口和性能不变。第 4 节分九批——5a 护栏、5b 场地状态、5c 异常和回合内状态、5d 特性（七个 PR）、5e 道具、5f 变化招式、5g 攻击招式、5h 收口——每一批都是 L3，结构批次语料 0 differ、差异白名单是空的，待修清单里的条目在结构 PR 里一条也不关；规则修复另开 PR，每个要带七样（场景测试、声明的差异、新基线、AI 的校准、改钉着旧行为的用例、清单和日志、告诉训练那条线），清单里规则类的 91 条各在哪一组。第 5 到 8 节：每一批的等价证据、先后和并行、风险、不在这一阶段里的。
-> - **待修清单第 174–193 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)；一条崩溃、十七条规则错误、一条接口、一条文档）：Speed Boost 带着替身时回合末崩（174）；Air Balloon 从不起作用（175）；重力之下地面系招式打不到人（176）；电气地形让不接地的宝可梦不会睡着（177）；Mind Blown 的使用者总是倒下（178）；Morning Sun 不回血（179）；打倒对方的那一下吸取只回 1 点、反伤只有 1 点（180）；逃出包带、红牌被变化招式打中也会发动（181）；变色把宝可梦变成 `NoAttr`（182）；大根须让自我回复也多回 30%（183）；魔法防守之下寄生种子仍让种下的一方回 1 点（184）；被同命带走的宝可梦还会“发动”Moxie 一类（185）；另外十二个特性没有任何处理（186）；三个招式名在数据表里没有对应的招式（187）；带句点、撇号的物种建不出宝可梦（188）；一层墙和极光幕叠成四分之一（189）；击中要害照样被墙减半（190）；Crafty Shield 什么变化招式也挡不住（191）；Magnet Rise 永远不结束（192）；验收文档两处过时（193）。每一条都回代码核过：十八条在对局里照条目里的命令跑出来过，第 186、193 条是读代码、读文档并跑了两条命令。另外给第 125 条（Spiky Shield 拼错）加了一段补记：`lib/const.py` 里还有第三处 `'Spike Shield'`。各条在预置队伍里的套数是按 2026-12-11 的 500 套数的，写在总览表前面。
+> - **待修清单第 174–193 条**（[`PENDING_ISSUES.md`](PENDING_ISSUES.md)；一条崩溃、十七条规则错误、一条接口、一条文档）：Speed Boost 带着替身时回合末崩（174）；Air Balloon 从不起作用（175）；重力之下地面系招式打不到人（176）；电气地形让不接地的宝可梦不会睡着（177）；Mind Blown 的使用者总是倒下（178）；Morning Sun 不回血（179）；打倒对方的那一下吸取只回 1 点、反伤只有 1 点（180）；逃出包带、红牌被变化招式打中也会发动（181）；变色把宝可梦变成 `NoAttr`（182）；大根须让自我回复也多回 30%（183）；魔法防守之下寄生种子仍让种下的一方回 1 点（184）；被同命带走的宝可梦还会“发动”Moxie 一类（185）；另外十二个特性没有任何处理（186）；三个招式名在数据表里没有对应的招式（187）；带句点、撇号的物种建不出宝可梦（188）；一层墙和极光幕叠成四分之一（189）；击中要害照样被墙减半（190）；Crafty Shield 什么变化招式也挡不住（191）；Magnet Rise 永远不结束（192）；验收文档两处过时（193）。每一条都回代码核过：十八条在对局里照条目里的命令跑出来过，第 186、193 条是读代码、读文档并跑了两条命令。另外给第 125 条（Spiky Shield 拼错）加了一段补记：`engine/ids.py` 里还有第三处 `'Spike Shield'`。各条在预置队伍里的套数是按 2026-12-11 的 500 套数的，写在总览表前面。
 > - **跟着改的**：[`README.md`](README.md) 登记了这份方案，提案那一行指向它；[`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 的状态行和第 7 节清单里阶段 5 那一行指向它。
 > - **等用户决定的三件**（方案的状态行里写着）：方案 1.2 节里我替用户定的几件默认做法（新旧两套不并存、状态的表示法不变、钩子点的粒度、性能的门槛等）要不要改；清单里崩溃类的九条（第 1、3、19–23、26、174 条）要不要在 5a 录新基线之前先修；这一阶段先关哪些规则问题。
 > - **见到了、没有改的一处**：待修清单自己的——第 107 条的正文还在，总览表里却没有它那一行，正文里也没有“级别”“来源”两项（记下它的那一轮 #40 漏的）。补不补、归哪一类，等用户的话；方案第 10 节写着。
@@ -514,7 +1180,7 @@
 
 **重构阶段 4 的第七批（4f-2，展示器 4f 的后一半）。** 一条消息里每个控件该显示什么，从对战窗口 `main/client_ui.py` 的 `update` 里搬进 `ui/presenter.py` 的 `Presenter`：一条消息喂进去，答一份视图模型（普通的字典和列表，写得成 JSON）。窗口的 `update(state, action_required)` 还在，就是两步：`present` 问展示器要视图模型，`apply` 把它设到控件上。窗口显示的东西、对局都没有变（声明的差异一条，见下）。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
 
-- `ui/presenter.py`（273 行；不导入 PyQt5，只导入 `ui/format.py`、`lib.const`、`lib.functions` 和 `data.moves`）：`Presenter.feed(state, action_required, replay_only, replaying, replay_done, me)` 答视图模型——`round`、`cond`（条件面板三行）、`my` 和 `foe`（场上那一只：`field`、`alive`、`fainted`、`changed`、`hp`、`sprite`、`tip`、`caption`、`badges`）、`moves`（四个招式按钮）、`masks`、`powers`（Mega、Z 两个按钮现在能不能点，和场上那一只带着的石头的钥匙 `stone`）、`switch`（六个换人位）、`team`、`foe_team`、`ended`、`flags`、`buttons`、`prompt`。它记着两条消息之间才定得下的两样：两边上一条消息时场上是谁、活没活着，和对局的四个标记（`started`、`over`、`loser`、`aborted`，只在不是回放的消息上更新，规则和原来窗口里的四个属性相同）。`prompt_kind` 是原来 `_prompt_phase` 那一段，`conditions` 是原来 `_update_conditions`。
+- `ui/presenter.py`（273 行；不导入 PyQt5，只导入 `ui/format.py`、`engine.ids`、`lib.functions` 和 `data.moves`）：`Presenter.feed(state, action_required, replay_only, replaying, replay_done, me)` 答视图模型——`round`、`cond`（条件面板三行）、`my` 和 `foe`（场上那一只：`field`、`alive`、`fainted`、`changed`、`hp`、`sprite`、`tip`、`caption`、`badges`）、`moves`（四个招式按钮）、`masks`、`powers`（Mega、Z 两个按钮现在能不能点，和场上那一只带着的石头的钥匙 `stone`）、`switch`（六个换人位）、`team`、`foe_team`、`ended`、`flags`、`buttons`、`prompt`。它记着两条消息之间才定得下的两样：两边上一条消息时场上是谁、活没活着，和对局的四个标记（`started`、`over`、`loser`、`aborted`，只在不是回放的消息上更新，规则和原来窗口里的四个属性相同）。`prompt_kind` 是原来 `_prompt_phase` 那一段，`conditions` 是原来 `_update_conditions`。
 - 窗口留下的：设控件，和要 Qt 才做得成的那几件（量宽度后省略、样式表、取图和图标）；血条的状态机原样留着，读视图模型的 `field`、`alive`、`fainted`、`changed`、`hp`；终局和回放的上锁；`_fx_layout`；提示条按宽度降字号。`_update_conditions`、`_prompt_phase` 和窗口自己记场上那两只的六个属性删掉，`_fx_layout` 改问 `self._presenter.on_field(side)`。窗口的 `_battle_started` 等四个属性和 `_last_round` 留着（大厅、动画播放器、dump 工具和用例在读），每一条不是回放的消息之后从视图模型照写一遍。窗口从 1,805 行到 1645 行。
 - 招式按钮的悬停文字原来是 `update` 里的一个内嵌函数，现在是 `ui/format.py` 的 `move_to_tip`（语法树和原来相同）；`tests/test_web_client_js.py` 里对着页面 `moveToTip` 的那条用例改成调它，不再自己写一遍公式。`main/web_server.py` 和 `web/format.js` 各改了一行说明（它们说原件在窗口模块里）。
 - 夹具和用例（全套多 11 条，`tests/test_ui_presenter.py`）：`tests/presenter_<样本>.json.gz` 五份（`hazard_faint`、`mega_z`、`opening_moves_switch`、`in_turn_switch`、`rematch`，1 号座位的本机对局，共 298 KB、1068 条消息）是改动之前的窗口（`670a752`）读了每一条消息之后的控件、血条的走法和喂血条的调用，由新工具 `tools/ui_fixture.py`（564 行，读控件的那一段也在它里面）生成；生成的时候拿展示器对过，语料里的九个样本都对过一遍（1299 条消息、132479 个字段，没有一个对不上；另外四份不进仓库）。用例三组：不开窗口，夹具里每一条消息喂给展示器，视图模型按字段对上夹具（对不上时报出是哪个字段）；同样的消息流喂给窗口，读完控件和夹具逐项相同，血条和喂血条的调用也在内；其余是手写的几条（一条消息的视图模型、场上那一只记到下一条消息、四个标记、提示的各个阶段、`PyQt5` 导不进来的进程里照样答得出、只放回放的窗口）。
@@ -532,7 +1198,7 @@
 **重构阶段 4 的第六批（4f-1，展示器 4f 的前一半）。** 对战窗口 `main/client_ui.py` 里两半和窗口本身无关的代码原样搬到两个新模块，逻辑一行不改：从状态算文字的纯函数和它们的表搬到 `ui/format.py`，这个模块不导入 PyQt5，是 `web/format.js` 的 Python 原件；样式函数和主窗口的样式表搬到 `ui/styles.py`。窗口从 2,470 行到 1,805 行；窗口显示的东西、对局都没有变。方案是 [`plans/STAGE4_SESSION.md`](plans/STAGE4_SESSION.md) 的 4f 一节，动代码之前定下的细目在那一节里。
 
 - 搬动是脚本做的，核对过：搬走的每个函数、每张表在 `main/client_ui.py` 里（`dacbee4`）和新模块里的语法树逐个相同；窗口文件里除了删掉的段、导入的 25 个名字、五处调用和删掉的两行 import 之外一个记号不变。
-- 搬到 `ui/format.py` 的（33 个名字，带着各自的注释）：`_pivot_gender_symbol`、`_pivot_field_caption_parts`、`_move_btn_text_color`；颜色 `_C_HAZARD` 到 `_C_PLAIN`、`_C_EMPTY`、`_COND_EMPTY_HTML`；表 `_STATUS_BADGES`、`_VSTATUS_NAMES`、`_VSTATUS_TURNS`、`_VSTATUS_TOLD`、`_WEATHER_NAMES`、`_PSEUDO_NAMES`、`_SIDE_NAMES`、`_PROMPT_LOOKS`；`_esc`、`_to_int`、`_plain_token`、`_timed_token`、`_TAG_GROUND`、`_NNBSP`、`_tokens_html`、`_tokens_tip`、`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`。它只导入 `html`、`engine.project.LEFT` 和 `lib.const` 的 `upper_stat`、`WeatherNames`。
+- 搬到 `ui/format.py` 的（33 个名字，带着各自的注释）：`_pivot_gender_symbol`、`_pivot_field_caption_parts`、`_move_btn_text_color`；颜色 `_C_HAZARD` 到 `_C_PLAIN`、`_C_EMPTY`、`_COND_EMPTY_HTML`；表 `_STATUS_BADGES`、`_VSTATUS_NAMES`、`_VSTATUS_TURNS`、`_VSTATUS_TOLD`、`_WEATHER_NAMES`、`_PSEUDO_NAMES`、`_SIDE_NAMES`、`_PROMPT_LOOKS`；`_esc`、`_to_int`、`_plain_token`、`_timed_token`、`_TAG_GROUND`、`_NNBSP`、`_tokens_html`、`_tokens_tip`、`_pivot_tokens`、`_field_tokens`、`_side_tokens`、`_turn_prompt`。它只导入 `html`、`engine.project.LEFT` 和 `engine.ids` 的 `upper_stat`、`WeatherNames`。
 - `pkm_to_tip`：原先是 `Client_UI` 的方法（不用 `self`），现在是 `ui/format.py` 的函数，内容逐行不变、只去掉参数里的 `self`；窗口里调它的五处改成直接调函数。`Client_UI.pkm_to_tip` 没有了。
 - 搬到 `ui/styles.py` 的（14 个名字）：`_ui_font_family`、`_accent_font_stack_qss`、`_accent_font_pointsize`、`_qss_move_idle`、`_qss_move_typed`、`_qss_move_chosen`、`_qss_switch_slot`、`_QSS_HP_HIDDEN`、`_hp_track_style_active`、`_hp_pct_overlay_style`、`_field_caption_style_active`、`_field_caption_style_hidden`、`_main_window_stylesheet`、`_qss_turn_prompt`。它因为 `QFont` 导入 PyQt5，从 `ui/format.py` 取 `_move_btn_text_color` 和 `_PROMPT_LOOKS`。`_qss_move_idle` 里没用的 `ff` 原样带走（第 145 条留给 4f-2 重新数）。
 - 留在窗口里的：要 Qt 量宽度、画图的几个（名字标签的省略、换人位的两行字、条件标签、力量的图标）、战报的两条常量和 `Client_UI` 自己；类里读着 `self` 的算法留给 4f-2 的展示器。窗口只导入它还用的名字；`import html` 和 `from engine.project import LEFT` 不再有谁用，删掉。
@@ -837,7 +1503,7 @@
 - 是什么、怎么用：
   - 石头从观察里的 `my_team['pkms'][pivot]['item']`（`pkm.base_item`）读，每个状态都读，石头换了才重设。带着石头的那一只一上场，按钮就换成它的图；换上带别的道具的、或什么也没带的，回到原来的标记（`powers/mega.png`、`powers/z.png`）；素材里连标记也没有时写招式的名字。
   - 石头的图按原比例放进 48×48 的方框，原来的两张标记还是 38×38 和 40×50。出招以后、Mega 进化和 Z 招式之后、对局结束时图都还在，只有窗口重置（再开一局）时才让位给标记。悬停提示不变，仍然只写招式的名字。
-  - 图的文件名是道具名的小写，连续的其他符号换成一个下划线（`lib/functions.py` 的 `item_to_key`，网页是 `web/format.js` 的 `itemKey`）：`Charizardite X` 是 `powers/mega/charizardite_x.png`，`Electrium Z` 是 `powers/z/electrium_z.png`。两个按钮各找各的文件夹，没有表。
+  - 图的文件名是道具名的小写，连续的其他符号换成一个下划线（`engine/queries.py` 的 `item_to_key`，网页是 `web/format.js` 的 `itemKey`）：`Charizardite X` 是 `powers/mega/charizardite_x.png`，`Electrium Z` 是 `powers/z/electrium_z.png`。两个按钮各找各的文件夹，没有表。
   - 桌面直接问文件在不在；网页由服务器告诉它素材里有哪些（`/api/config` 的 `power_stones`），再从 `/assets/powers/mega/<名字>.png`、`/assets/powers/z/<名字>.png` 取图。这是两端唯一有意不同的地方，记在 [`WEB_CLIENT.md`](WEB_CLIENT.md) 第 4 节；[`LOBBY.md`](LOBBY.md) 里写了这两个按钮。
   - 35 张 Z 纯晶是 18 种按属性的加 17 种专属的。专属的那 17 种引擎现在还用不了（待修第 82 条），带着它们时会显示图，Z 招式仍然点不出来。
 - 素材：都是 Bulbagarden Archives 的 Global Link 精灵图。只有 Electrium Z 和 Fairium Z 有官方立绘，所以 Z 纯晶和 Mega 石一样统一用精灵图。
@@ -940,7 +1606,7 @@
 - 是什么、怎么用：
   - **投影**：`engine/project.py` 的 `project(game, pid)` 是 `engine/observe.py` 的 `observe`（真值裁到对局里看得见的）再把对方和场地按 [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md) 改写一遍；我方原样，键和次序不变，什么都不加、不拿掉。`Game.get_state`、副本的壳（`engine/turn.py` 的 `_Shell`）和 `Battle.observe`（训练环境的 `env.state()` 经它）都答投影，自己不拼。
   - **账本**：`Told`（`log.announced`）是记事件的日志各持的一本：`emit` 把事件交给日志之前先告诉它，`Env.step` 每回合末给它对钟，对局复制时跟着复制，日志收下输赢那一条之后不再记；只存值。不记事件的日志（策略 AI 的模拟对局）没有账本，投影照样答，按"什么都没公告过"。
-  - **读观察的各方**：旧 AI（Alpha、Beta）不用改，`lib/views.py` 只认观察说出的道具和特性；编码器用带版本的映射（`ai/neural/encode.py`，`MAPPING = 1`：没被告知的计数填基线里的平均值，版本写进记录的第一行和检查点的 meta）；策略 AI 说出自己的假设（睡着的对方还剩几回合、新替身的血、道具、对方的愿望，`tests/test_smart_ai_told.py`）；两个客户端对方的计数只留公开历史数得出的那五种（taunt、encore、disable、embargo、heal block），道具的提示分三态。
+  - **读观察的各方**：旧 AI（Alpha、Beta）不用改，`engine/views.py` 只认观察说出的道具和特性；编码器用带版本的映射（`ai/neural/encode.py`，`MAPPING = 1`：没被告知的计数填基线里的平均值，版本写进记录的第一行和检查点的 meta）；策略 AI 说出自己的假设（睡着的对方还剩几回合、新替身的血、道具、对方的愿望，`tests/test_smart_ai_told.py`）；两个客户端对方的计数只留公开历史数得出的那五种（taunt、encore、disable、embargo、heal block），道具的提示分三态。
   - **契约**成了正式文档 [`INFORMATION_CONTRACT.md`](INFORMATION_CONTRACT.md)（原草案 `plans/INFORMATION_CONTRACT.md` 删掉，CLAUDE.md 第 8 条）。要改一条裁定走第 7 节；神经网络的输入、旧模型和旧语料见 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 19 节；这一批的记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节。
 - 草案（#57）留给用户定的五点按建议取定，合并时请确认（契约第 8 节）：对方的整支队伍公开；天气、场地、屏幕的剩余回合严格按公开历史；对方的道具公告之后给名字；自己一方的随机时长这一版不动（待修第 136 条）；其余裁定照表。
 - 和以前不一样的地方（声明的差异）：
@@ -1139,7 +1805,7 @@
 
 **`AlphaPlayer`、`BetaPlayer` 不再各留一份伤害公式：一招会做什么、够不够得着和对方的战斗能力值问引擎的查询（`engine/queries.py`）**（阶段 3 的"下一主批"；引擎没有动；两个 AI 的评分有一成到两成和原来不同，逐类声明，决策约一成换了另一招）
 
-- 一招会做什么（`calc_dmg`）、够不够得着（`check_useful`）和对方的战斗能力值（Beta 的 `calc_stats`）问 `engine/queries.py`。新模块 `lib/views.py` 从观察的字典拼出查询要的东西：`Seen` 是一只宝可梦"像 AI 相信的那样"，查询读到的每个属性都在；`Field` 是场地。不改状态、不抽随机数、不告诉日志。`lib/tool.py` 从 723 行到 257 行，`lib/tool2.py` 从 836 行到 382 行；两个 AI 怎么选（权重、抽签、怎么估对方）没有动，照旧不称量命中率。
+- 一招会做什么（`calc_dmg`）、够不够得着（`check_useful`）和对方的战斗能力值（Beta 的 `calc_stats`）问 `engine/queries.py`。新模块 `engine/views.py` 从观察的字典拼出查询要的东西：`Seen` 是一只宝可梦"像 AI 相信的那样"，查询读到的每个属性都在；`Field` 是场地。不改状态、不抽随机数、不告诉日志。`ai/legacy/tool.py` 从 723 行到 257 行，`ai/legacy/tool2.py` 从 836 行到 382 行；两个 AI 怎么选（权重、抽签、怎么估对方）没有动，照旧不称量命中率。
 - 声明的差异，共 12 类（逐类列在 `tests/test_old_ai_queries.py`）：天气和场地现在算，原来拿字典比字符串，从来没算过；玩泥巴和玩水只在场上有的时候算，原来永远算，电招和火招的伤害一直被减半；光墙和反射壁读挨打的一边，原来读攻击者的一边；拍落只在对方的道具已知时乘 1.5，原来永远乘；低踢、打草结、重冲撞、热压按体重算威力；三连踢、三旋击按一击算，原来乘 6；双倍奉还、镜面反射按 0、一击必杀和守护神按固定伤害算，原来按威力 0 的公式；对方的能力值按引擎的算法算（麻痹减半速度、取整等）；我方道具在不在生效问引擎（Acrobatics 遇到不在生效的道具威力翻倍）；飞行的宝可梦没被击落时躲得开地面招式（Alpha 原来当地面招式打得中它）；Beta 对猛攻、自然之怒不再把看得见的血量比例乘两遍。
 - 量到的样子：评分上 Alpha 约 11.5 %、Beta 约 23 % 和原来不同，每一处都落在上面这些类里，把这些类关掉就和原来逐个相同；AI 实际被问到的局面上约一成的决策换了另一招；对新旧的对手各打几百局，胜率在误差之内没有量到变化；一次决策的用时 Alpha 454 → 509 微秒，Beta 854 → 1,386 微秒。引擎没有动：只重演动作的 2,000 局逐局相同。
 - 按旧 AI 当天走的路挑出来的对局，座位换成当时的 AI：等价工具的固定场景（`tests/equivalence_scenarios.json`，Alpha、Beta 座位换成 `tests/equivalence_seats.py` 的 `AlphaAsItWas`、`BetaAsItWas`：今天的 AI 配当时的评分 `tests/old_ai_scoring.py`，每一局还是选它时的那一局）和对战动画的六局整局（`tests/test_beats.py`，换成 `AlphaAsItWas`；用今天的 AlphaPlayer 其中一局只有 149 行，用例要的是多于 150 行）。断言都没有动。
@@ -1151,7 +1817,7 @@
 **AlphaPlayer 被迫换人、后备里没有它看得上的队员时，换上第一个能上场的；原来固定换到 0 号位，0 号位倒下了对局就中止**（修待修清单原第 83 条；声明的差异只有这些原来中止的对局现在打下去了）
 
 - 修复前的症状：`AlphaPlayer` 场上的宝可梦倒下、必须换人时，如果后备里没有一只的招式能对对方在场的那只造成伤害（例如只剩一只百变怪，对面是幽灵属性），它固定交出"换到 0 号位"。0 号位就是刚倒下的那一只，引擎拒绝（`Cannot switch to exhausted pokemon!`），对局中止，记为 `aborted`。被 U-turn、Roar 这类逼着换人时，0 号位正好在场，同样被拒。`master` 上 AlphaPlayer 对自己的 2,000 局里，竞技场驱动 5 局、训练环境驱动 4 局这样中止。
-- 原因：`lib/tool.py` 的 `find_best_switch`：两个候选都是 `None` 时，最后的分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位能不能上场。同一个函数里，普通换人（`SwitchType.Common`，没有哪个驱动会这样问 AlphaPlayer）在候选缺一个时还会抽到 `None`，报 `TypeError`。
+- 原因：`ai/legacy/tool.py` 的 `find_best_switch`：两个候选都是 `None` 时，最后的分支直接 `return {'type': ActionType.Switch, 'item': 0}`，没有看 0 号位能不能上场。同一个函数里，普通换人（`SwitchType.Common`，没有哪个驱动会这样问 AlphaPlayer）在候选缺一个时还会抽到 `None`，报 `TypeError`。
 - 修复后的行为：换上队伍里第一只活着、不在场上的；一只都没有时说出在场的那一只（和 `RandomPlayer` 那时的做法一样，引擎拒绝它——只剩一只的一方引擎本来就不会问换人）。普通换人缺一个候选时拿另一个，两个都没有时同样兜底。候选都在时和原来一样（同样的种子、同样的抽签）；0 号位本来就能上场时还是 0 号位。
 - 声明的差异：AlphaPlayer 原来中止在这一次换人上的对局现在打下去了。在 `master`（`8952ca7`）上先录、再到修复后的树上重放（AI 重新决策）：竞技场驱动 Alpha 对 Alpha 2,000 局里 5 局不同、Alpha 对 Random 1,000 局里 0 局、训练环境驱动 Alpha 对 Alpha 2,000 局里 4 局不同，全部是原来中止的那几局（5、0、4 局）；没有别的不同。这 9 局在训练环境里重放都打出了胜负。
 - 怎样确认：`tests/test_old_ai.py` 加了 8 个用例（模块共 13 个），其中 5 个在修复前的代码上失败（3 个断言、2 个异常）：倒下之后换上第一个能上场的；回合内被逼换人时不说在场的那只；一只都换不上时说出场的那只；普通换人没有候选不报错、只有一个候选时拿它、两个都有时还是 0.7 和 0.3（200 个种子逐个和原来的抽签相同）、被迫换人时有一个拿一个；六局原来中止的对局（记录里的 4 局，加上等价工具两个固定场景的那 2 局）在训练环境里打到结束。全套测试 1,080 个通过、跳过 1 个（`master` 是 1,072 个；跳过的那个要一个不在仓库里的归档模型）。
@@ -1216,7 +1882,7 @@
 **`Game.get_state` 里对方的 `is_pivot` 按对方在场的那一只算；能力等级、`vstatus` 和场地条件给的是副本，调用方改不到对局**（修待修清单原第 71 条的前两点；声明的差异只有对方 `is_pivot` 的值和旧 BetaPlayer 据此改变的决策；问一次状态再多约 7 微秒）
 
 - 改了什么：原来对方队伍里每只宝可梦的 `is_pivot` 是拿我方的在场序号算的（`player.pivot == pkm_id`），双方换人次数不一样之后指到的就是坐在替补上的那一只，或者谁也不是；现在 `engine/observe.py` 的 `foe_mon` 拿对方来算。原来状态里的 `stat_lv`、`vstatus`（双方的每只）和 `env` 里的 `slotcond`、`sidecond`、`pseudo_weather` 是引擎自己的字典，调用方改了就是对局被改了；现在是副本，值相同（场地上一格的 `Wish` 自己是一个字典，也复制）。属性和掩码照旧是引擎自己的（待修条目没有点它们）。
-- 为什么：待修清单第 71 条的前两点。第一点只影响旧的 BetaPlayer（`lib/tool2.py` 的 `find_best_counter`、`find_best_check` 会拿对方队伍来猜对方会换上什么），第二点是所有调用方的隐患。
+- 为什么：待修清单第 71 条的前两点。第一点只影响旧的 BetaPlayer（`ai/legacy/tool2.py` 的 `find_best_counter`、`find_best_check` 会拿对方队伍来猜对方会换上什么），第二点是所有调用方的隐患。
 - 代价和收益：问一次状态 28.8 → 35.5 微秒（多 6.7 微秒：十二份能力等级和易变状态的字典，加上场地的几个条件），编码器 186 → 191 微秒；引擎本身和一回合的模拟不问状态，没有变。
 - 声明的差异：状态里对方每只的 `is_pivot`。`9bd1b52` 的 16 份基线逐局重放、逐处比对（连同 #51 声明的差异一起）：3,558,877 处不同全在声明的几处，其中对方的 `is_pivot` 280 万处，其余是 #51 的。竞技场驱动下 Beta 对 Random 的 200 局里 45 局在第一个不同的决策处拐弯，都是 BetaPlayer 的（只有 #51 时是 7 局）；Alpha 对 Alpha 的 756 局和只有 #51 时一样；策略 AI 的 8 份记录 60 局，决策和评分都没有变；四份归档模型的记录（6,000 局）里决策不同的数目和只有 #51 时逐个相同，这一条没有改变任何一个训练好的模型的决策。
 - 怎样确认：`tests/test_engine_observe.py` 加了 2 个用例、改了 2 个（模块共 24 个），叠在这一条的树下有 7 个失败：对方在场序号不同时 `is_pivot` 指对；调用方把五样都改了，对局纹丝不动，下一次问还是引擎留着的；十二局各种机制的对局每一个停下的地方、双方各问，副本里每个字典都和引擎留着的相同、且不是同一个对象，引擎有容器的地方副本就有。全套测试 1,028 个通过（跳过 1 个；挪到新的 `master` 上之后，挪之前是 990 个）；19 项变异检查（#51 的 8 项和这一条的 11 项）都有测试失败。
@@ -1317,7 +1983,7 @@
 - 代价和收益：引擎慢 3.5 %，策略 AI 的模拟慢 6 % 到 7 %：纯函数这一层的调用开销，没有改代码去省，合入就是接受。换来的是问不改变什么：决策方可以对着对局本身问，不必另抄一份。
 - 怎样确认行为没变：`tests/test_engine_queries.py` 留着这四条规则原来的写法（从改动前的树按脚本原样取出，不手抄），在一份对局的两份副本上新旧对照：各种机制的对局每三个停下的地方取一个（两百多个），招式表里的每一招（四种场地），两百多个手写的场面（规则读到的每种特性、道具、异常、等级和场地）；答案、报错、打印和之后引擎留着的东西逐一相同。查询里只有规则说得上才运行的那一行都有对照的场面（新加一个分支、没为它写场面就失败）；问了什么都不变；查询只导入 `lib` 的表和助手，不 `emit`、不 `print`、不写属性；规则文件里不再按名字比较查询读的那些特性和道具。`9bd1b52` 的 16 份基线在 Python 3.12 上验 24 条命令，全部 `0 differ`；全套测试 912 个通过（跳过 1 个）；变异检查 49 项，47 项有测试失败；另 2 项只有记录看到，补了两条用例之后重跑也有测试失败（全套在这棵树上重跑：912 个通过、跳过 1 个）。
 - 顺带：两条读源代码的守卫跟着改（Mold Breaker 看穿的特性名单在 `queries.MOLD_BREAKER_SEES_THROUGH`；出口的门数从 243 处到 233 处）。待修清单里说伤害公式、命中和免疫、能力值的条目，位置改到 `engine/queries.py`（第 102 条里 `main/utils.py` 的 14 处有 5 处也搬到了这里）。
-- 还没有做的：`legal()` 要的确定性限制（能不能行动、能不能选招）没有抽成查询，留给阶段 3；旧 AI 自己的伤害公式（`lib/tool.py`、`lib/tool2.py`）没有换成 `damage`（换了决策会变，要单独比决策）；让策略 AI 改问不消耗的 `damage`，决策会变，同样另议。
+- 还没有做的：`legal()` 要的确定性限制（能不能行动、能不能选招）没有抽成查询，留给阶段 3；旧 AI 自己的伤害公式（`ai/legacy/tool.py`、`ai/legacy/tool2.py`）没有换成 `damage`（换了决策会变，要单独比决策）；让策略 AI 改问不消耗的 `damage`，决策会变，同样另议。
 - 没有验证的：Windows；两个界面的控件记录没有重录（不动界面）；没有在窗口、网页和联机里人工打一局。
 
 ### #43 — A Pokemon holds no seat, no log and no field: what happens to it are functions given them (phase 2g of the refactor)
@@ -1431,7 +2097,7 @@
 
 **一局对局的场地（`Env`）自带取随机数的发生器和报告的出口；训练环境和策略 AI 的模拟对局把自己的设在场地上，不再在运行时换掉引擎模块里的 `random` 和 `print`**（纯结构改动，架构重构阶段 1a；没有声明的差异；记录在 [`plans/ARCHITECTURE_PROPOSAL.md`](plans/ARCHITECTURE_PROPOSAL.md) 7.3 节）
 
-- 改了什么：原来 `BattleEnv` 用 `engine_scope`、`player_scope` 在引擎运行时替换引擎的模块，策略 AI 的模拟用 `Sandbox` 做同样的事（靠一把全局锁串行），同一个进程里两局对局不能同时跑。现在 `Env` 有 `rng` 和 `outlet` 两个属性，不给就是模块的 `random` 和内置的 `print`，以前每一局都是这样：`BattleEnv` 在自己那一局的场地上设自己的发生器和一个不出声的出口，队伍也用自己的发生器造；模拟的对局是场地的副本，副本的发生器是沙盒，不会继承被复制那一局的。两个 scope 删除。有意留在模块级的四处取随机数（`RandomPlayer` 选招；开局的定分级和性格；随机预置队伍的抽取；`lib/functions.py` 的 `gen_def_type`）挪动任何一处都会改某个驱动的取数次序，由 `tests/test_engine_rng.py` 列成名单，名单之外再出现一处就失败。
+- 改了什么：原来 `BattleEnv` 用 `engine_scope`、`player_scope` 在引擎运行时替换引擎的模块，策略 AI 的模拟用 `Sandbox` 做同样的事（靠一把全局锁串行），同一个进程里两局对局不能同时跑。现在 `Env` 有 `rng` 和 `outlet` 两个属性，不给就是模块的 `random` 和内置的 `print`，以前每一局都是这样：`BattleEnv` 在自己那一局的场地上设自己的发生器和一个不出声的出口，队伍也用自己的发生器造；模拟的对局是场地的副本，副本的发生器是沙盒，不会继承被复制那一局的。两个 scope 删除。有意留在模块级的四处取随机数（`RandomPlayer` 选招；开局的定分级和性格；随机预置队伍的抽取；`engine/queries.py` 的 `gen_def_type`）挪动任何一处都会改某个驱动的取数次序，由 `tests/test_engine_rng.py` 列成名单，名单之外再出现一处就失败。
 - 为什么：共享的模块状态是后面每一批都要碰的。不先清掉，竞技场接不上 `BattleEnv`，模拟层也换不成内核的副本。
 - 怎样确认行为没变：`9bd1b52` 的 16 份基线在 Python 3.7.12 和 3.10.21 上各验 24 条命令，全部 `0 differ`（没有声明的差异，白名单为空；各驱动取数的次序不变）；新增 13 个用例（两局对局交错走步、分在两个线程里各等于单独打的那一局；取数的来源；模块级取数的名单）；全套测试 730 个通过；5 项变异检查，测试和记录都发现了。
 - 和原来不同的一处：`Pokemon` 的构造函数原来把每一份配置打印一遍，这条打印删了（构造函数没有出口，也没有谁读它）。
@@ -1540,7 +2206,7 @@
 - 有意改变的行为，两条：
   - 不合法的队伍不能开局。以前预览里只写一行"合法性警告"，照常开局；现在通过校验之前"开始对战"是灰的。
   - "随机队伍"在对话框里就抽好、显示并校验，同机的对局（人机、同机双人）打的就是预览里的这一套。由 `myPlayer.set_team` 在对局定下分级之后决定：对局的分级是抽到那套队伍的分级时打它，否则照旧从对局的分级里抽（把 `main.player.test_team` 设成别的分级的队伍时才会这样）。随机队伍仍不定对局的分级（`team_tiers()` 没变）。联机没有变：队伍串仍是 `RANDOM|分级`，不带抽到的那套，由服务器抽取，所以联机时不一定是预览里的那套。抽到的那套不能按编号发：按编号的预置会定下对局的分级，两个各在别的分级里抽随机队伍的玩家就会打成 Ubers 对 OU。
-- 模块：`main/team_selection.py` 拆出 `main/team_preview.py`（校验、卡片、详情）、`main/team_browser.py`（预置队伍的数据、模型、代理）、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`（精灵图和小图标）。`lib/read_team.py` 多了 `parse_team_sets` 和 `legality_problems`，`parse_team_sheet` 和 `legality_errors` 的行为不变。对话框的构造参数和 `get_setup()` 没变；`main/client.py`、`main/client_ui.py`、服务器和引擎都没有改。
+- 模块：`main/team_selection.py` 拆出 `main/team_preview.py`（校验、卡片、详情）、`main/team_browser.py`（预置队伍的数据、模型、代理）、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py`（精灵图和小图标）。`data/teams.py` 多了 `parse_team_sets` 和 `legality_problems`，`parse_team_sheet` 和 `legality_errors` 的行为不变。对话框的构造参数和 `get_setup()` 没变；`main/client.py`、`main/client_ui.py`、服务器和引擎都没有改。
 - 顺带改的一处（单独一个提交）：[`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 5.7 列的界面测试模块还是 #9 之前的样子，说 `main/login_diag.py` 没有测试，漏了 `tests/test_login_dialog.py` 和 `tests/test_ui_switch_slots.py`。
 - 验证：L2。全套 530 个通过（`master` 自己 452 个），跳过 1 个；把配置目录指到别处再跑一遍，测试不写玩家自己的设置。引擎语料：随机对随机、旧 AI 对旧 AI 各 2000 局，改动前后 0 局不同。冒烟 1a、1b、2a、2b 通过。另用脚本走真正的入口 `run_client_1p()` 的七个场景：预置、随机、粘贴、粘贴后被拒再改对、文件、取消、再战。随机队伍那一段做了变异检查。离屏渲染看过 1080×760 和 900×640 两种尺寸。
 - 没有验证的：Windows 上的观感、手感和高 DPI；联机没有真的连服务器打，只确认了队伍串和服务器那一侧的代码没有变。
@@ -1551,7 +2217,7 @@
 
 - 用法：人机模式的开局设置对话框最上面多一行"分级"（OU、Ubers、UU），先选它。"预置队伍"只列这个分级的队伍，"随机队伍"从这里抽，电脑对手的随机队伍也从这里抽。自定义队伍（文件、粘贴）照给定的打。代码里 `read_team(tid=0, tier='uu')` 只在 UU 里抽。
 - 对局怎么定分级：发队伍之前 `Game.give_tier` 先定分级，之后双方的随机队伍都只从这里抽（`Player.team_tier`、`Player.random_preset_team()`）。顺序是：有人按编号指定了预置队伍，就用那套队伍的分级；否则用给随机队伍选的分级（先入座的一方优先）；都没有就随机抽一个。所以 AI 对 AI 的每一局也是同一分级，一方的随机队伍跟着另一方按编号指定的队伍走。两边各按编号指定了不同分级的预置队伍时，两支都照选的打。
-- 分级按队伍集划分（`lib/read_team.py` 的 `PRESET_TIERS`）：001–152 是 OU（001–051 和 152 是项目原有队伍），153–391 是 Ubers，392–501 是 UU。跟的是队伍来自哪个队伍集，不是禁用表：按 Showdown 最终的第七世代分级，OU 的 152 套里有 42 套、UU 的 110 套里有 29 套带着所在分级禁用的宝可梦，记在待修清单第 90 条。自己往 `team/` 里加的文件，编号不在这三段里就不属于任何分级：按编号能加载，但不在对话框任何分级的列表里，工具的随机配对也不用它。
+- 分级按队伍集划分（`data/teams.py` 的 `PRESET_TIERS`）：001–152 是 OU（001–051 和 152 是项目原有队伍），153–391 是 Ubers，392–501 是 UU。跟的是队伍来自哪个队伍集，不是禁用表：按 Showdown 最终的第七世代分级，OU 的 152 套里有 42 套、UU 的 110 套里有 29 套带着所在分级禁用的宝可梦，记在待修清单第 90 条。自己往 `team/` 里加的文件，编号不在这三段里就不属于任何分级：按编号能加载，但不在对话框任何分级的列表里，工具的随机配对也不用它。
 - 同机双人和联机：同机双人（`run_client_2p`）的对局是先选的玩家定的分级，第二个玩家的对话框开在这个分级上、不能改。联机时队伍串带着分级（`RANDOM|分级`、`TEXT|分级|base64`，`PRESET|编号` 的分级按编号算），服务器照旧把队伍串装到座位上，对局按上面同一条规则定分级，`main/server.py` 没有改。服务器的配对本身还是先到先配，记在待修清单第 89 条：两个不同分级的预置队伍会遇上，后入座一方的随机队伍跟的是对局的分级，不一定是他自己选的。
 - 工具：随机配的两支队伍是同一分级的（`pool_of_one_tier`）：`ai/arena.py`、`ai/league.py`、`ai/neural/collect.py`、`ai/neural/compare_runs.py`、`ai/neural/selfplay.py`（训练的对局和评估）。队伍池只有一个分级时不为分级多抽随机数，配出来的对局和以前逐局相同；`--teams` 给了队伍照给的打。`usable_team_ids()` 不再返回不属于任何分级的预置。
 - 接口：`read_team(tid=0, tier=…)`、`list_preset_team_ids(tier=…)`、`preset_tier`；`Player.team_tiers()`（玩家类说出自己对分级的要求）、`Game.give_tier()` 和 `Game.match_tier`；`TeamChoice.tier`；`TeamChoice.to_wire()` 的三种串（旧串照样能读）；`TeamSelectionDialog(tier=…)`、`Client_UI.ask_battle_setup(tier=…)`；`compare_runs.team_pairs`。按编号加载队伍不变，`read_team(tid=0)` 不给分级时仍在全部预置里抽。
@@ -1610,7 +2276,7 @@
 
 - 用法：新队伍是 `read_team(153)` 到 `read_team(391)`，180 号空着。`read_team(tid=0)` 现在从 390 套里抽，设置对话框的"预置队伍"标签页同样列到 391。
 - 数据：238 套，编号 = 来源编号 + 152。来源 028 号（即 180 号）没有导入，那份粘贴里一只宝可梦给了两套努力值。26 套里的 Ditto 只会 Transform 一招，照 049 号的写法写满四行。390 套全部能加载、通过合法性检查。
-- 解析（`lib/read_team.py`）：性格行写在 IVs 之后也认，data.pkmn.cc 就这样导出，这一批里只有 370 号的一只。原来这种写法整只解析不了（报"无法解析队伍片段"），现在正常加载。
+- 解析（`data/teams.py`）：性格行写在 IVs 之后也认，data.pkmn.cc 就这样导出，这一批里只有 370 号的一只。原来这种写法整只解析不了（报"无法解析队伍片段"），现在正常加载。
 - 合法性检查：没写性格和中性性格（Hardy 等五种）不再算问题，这一批里有 6 只是这样。`gen_stats` 对它们不加不减（同一只宝可梦，Jolly 的速度是 105，不带性格是 96），AlphaPlayer 带这样的首发各打 50 局没有出错。别的未知性格仍然报出来，改成"不是真实性格"。特性池从这只宝可梦的基础物种、各形态和变化前的形态一路收集：Groudon-Primal 导出时带的是 Drought，原初回归之前的特性。
 - 连带：待修清单第 82 条扩成六种专属 Z 石，98 套预置队伍带其中一种，Z 招式点不出来；条目里原来只写了 Mewnium Z，把 Marshadium Z 记成格斗属性也不对（它升级的 Spectral Thief 是幽灵属性），已改正。新增第 83 条：AlphaPlayer 被迫换人时找不到候选就换到 0 号位，那一格倒下了对局就中止。
 - 有意改变的行为：随机预置队伍里会出现 ubers 队伍。Groudon、Kyogre 的 Primal 形态和 Necrozma 的各个形态按形态条目直接打；原初回归和 Ultra Burst 没有机制，宝珠和 Ultranecrozium Z 是死道具。粘贴的队伍文本里性格行在 IVs 之后的，原来加载不了，现在能加载；没写性格或中性性格的，原来在预览里有一条警告，现在没有。编码器的道具表按队伍文件里出现的名字建，从 155 行长到 169 行，特性表还是 270 行，之前训练的检查点不能直接加载；`training_state.identity` 随 `team/` 变化。
@@ -1636,7 +2302,7 @@
 
 - 用法：`read_team(1)` 到 `read_team(152)`，编号就是文件名开头的三位数。`read_team(tid=0)` 还是在全部预置队伍里随机抽，现在是从 152 套里抽；设置对话框的"预置队伍"标签页也按编号列。
 - 命名：原来的 51 套编号不变，文件名后面加上队伍的说明（`team/17` 变成 `team/017_zard_x_gastrodon_balance.txt`）；原来的 `team/ex` 是 152 号；新导入的是 052–151 号，等于来源编号加 51。`team_info.txt` 删掉了，它写的两句（49、50 号是测试用的）进了文件名。只写数字的旧文件名（`team/17`）仍然认，同一编号两种写法并存时取 `NNN_说明.txt`。
-- 解析（`lib/read_team.py`）：pokepast.es 的导出每行行尾带空格，带昵称和 `Happiness:` 这类引擎用不上的行。在 #12 理整齐文本的那一步之后，再去掉这些元数据行、把昵称去掉（`normalize_team_text`）。两个招式挤在一行的（`Toxic/Haze`），或者读完不到 4 个招式的，直接报错并说明原因：正则式遇到斜杠就停，后面的招式行会悄悄丢掉。Ditto 只有一招，照 49 号原来的写法把 Transform 写满四行。
+- 解析（`data/teams.py`）：pokepast.es 的导出每行行尾带空格，带昵称和 `Happiness:` 这类引擎用不上的行。在 #12 理整齐文本的那一步之后，再去掉这些元数据行、把昵称去掉（`normalize_team_text`）。两个招式挤在一行的（`Toxic/Haze`），或者读完不到 4 个招式的，直接报错并说明原因：正则式遇到斜杠就停，后面的招式行会悄悄丢掉。Ditto 只有一招，照 49 号原来的写法把 Transform 写满四行。
 - 合法性检查（`legality_errors`）：努力值和个体值的上限、性格、特性是不是这只宝可梦（或它的形态）能有的。它单独一层，只提醒不拦截：设置对话框把查出来的问题列在预览里，查不出问题才写"已通过合法性检查"。不查重复的宝可梦，引擎接受，测试套件也故意这么组队。152 套全部能加载、全部通过检查。
 - 数据：图鉴补上 Gastrodon-East（原 `PENDING_ISSUES.md` 第 4 条；041 号和 093 号需要它），49 号的 Ditto 特性从编造的 `Transposer` 改成图鉴里的 `Imposter`。来源里 044、046 两套（即 095、097 号）的粘贴里留着两个选项（`Jolly / Timid Nature`、`Diamond Storm / Moonblast`、`Thunder Wave / Flash Cannon`），各按第一个导入。带 Mewnium Z 的 Mew 点不出 Z 招式，记成清单第 82 条。
 - Imposter（原第 53 条，已删）：引擎的入场变身只认 `'Transposer'` 这个图鉴里没有的名字，所以只改 49 号的数据会让它的百变怪反而不变身。这个 PR 的第一个提交让引擎认 `Imposter`，49 号的百变怪和改动前一样一上场就变身。
@@ -1720,7 +2386,7 @@
 **队伍文本抄得随意一点就加载不了，报错也看不懂**（做 PR #8 的设置对话框时发现；回归测试在 `tests/test_team_text.py`，新增 7 个用例）
 
 - 症状：两只之间多一个空行、或第一只前面多一个空行，报 `构建宝可梦失败: '\nserperior'`；行尾多几个空格，报 `无法解析队伍片段`；Windows 换行（`\r\n`）时每一只都是 `无法解析队伍片段`。
-- 原因：`lib/read_team.py` 的 `parse_team_sheet` 只按恰好两个换行切开，名字的正则式里 `\s` 能吃掉换行，多出来的空行就粘在下一只的名字前面；行尾的空格和 `\r` 则让后面的行对不上。
+- 原因：`data/teams.py` 的 `parse_team_sheet` 只按恰好两个换行切开，名字的正则式里 `\s` 能吃掉换行，多出来的空行就粘在下一只的名字前面；行尾的空格和 `\r` 则让后面的行对不上。
 - 修复后：解析前先把文本理整齐（`_tidy_team_text`）：统一换行，去掉行尾的空格和队伍前后的空行，再按一个或多个空行切开。正则式本身没有动。本来就解析不了的内容照旧报错，文字没变。
 - 连带：能加载的 50 套预置队伍逐套比对，改动前后只有一处不同，它本身就是个缺陷：`team/36` 最后一行带两个空格，暴鲤龙的第四招原先加载成 `'Substitute  '`（名字里带着空格），现在是 `Substitute`。预置文件没有改，有一个用例守住这种情况。
 - 验证：引擎语料随机对随机 2000 局里 1 局不同（第 587 局，49 号对 36 号队伍，就是上面那一处造成的），旧 AI 对旧 AI 2000 局 0 局不同。全套 331 个通过。
@@ -1730,7 +2396,7 @@
 
 **旧 AI 被锁招时交出非法动作**（原 `PENDING_ISSUES.md` 第 14 条；回归测试在 `tests/test_old_ai.py`，新增 5 个用例）
 
-- 症状：`AlphaPlayer`（`lib/tool.py`）和 `BetaPlayer`（`lib/tool2.py`）的宝可梦被锁招时会选一个被屏蔽的招式，引擎报 `Garchomp cannot use Stealth Rock now!`，对局中止。典型的一幕是预置队伍 40 的烈咬陆鲨（隐形岩、地震、逆鳞、剑舞）：出过逆鳞被锁住之后，对方换上妖精系。AlphaPlayer 对 AlphaPlayer 的 4000 局里（预置队伍 40、26、35 交换座位），执掌 40 号队的一方对 35 号队有 20% 的对局、对 26 号队有 7% 因此中止，共 244 局。
+- 症状：`AlphaPlayer`（`ai/legacy/tool.py`）和 `BetaPlayer`（`ai/legacy/tool2.py`）的宝可梦被锁招时会选一个被屏蔽的招式，引擎报 `Garchomp cannot use Stealth Rock now!`，对局中止。典型的一幕是预置队伍 40 的烈咬陆鲨（隐形岩、地震、逆鳞、剑舞）：出过逆鳞被锁住之后，对方换上妖精系。AlphaPlayer 对 AlphaPlayer 的 4000 局里（预置队伍 40、26、35 交换座位），执掌 40 号队的一方对 35 号队有 20% 的对局、对 26 号队有 7% 因此中止，共 244 局。
 - 原因：两个 AI 给候选打分时只看掩码允许的招式，但所有候选的权重都是零时（比如唯一能用的招式对场上目标无效，锁招期间又不能换人），不看掩码直接出第 0 招。原条目说的"没有引用 `move_mask`"不对。挑衅之后、别的招式没有 PP、讲究类道具锁招之后也会走到这个出口：随机队伍的 2000 局里有 9 局。
 - 修复后：这时出掩码仍然允许的第一招；一招都不允许时照旧出第 0 招，由引擎换成挣扎。其余局面不变。
 - 验证：AlphaPlayer 对 AlphaPlayer 改动前后各录一遍（`ai/neural/collect.py`），随机队伍 2000 局、上面的预置队伍 4000 局。不同的只有原先被中止的 253 局，它们都从那一步接着打完，出的正是引擎在那一步唯一允许的招式；其余 5747 局逐局相同。全部测试由 293 个增加到 298 个，都通过。冒烟 1a、1b、2a 通过。AlphaPlayer 对 RandomPlayer 100 组对的胜率 73.6% → 73.4%，中止 2 局 → 0 局。
@@ -1960,7 +2626,7 @@
 **Freeze-Dry 对水系不克制**
 
 - 修复前：Freeze-Dry 是普通的冰招，对水系减半。
-- 原因：引擎和旧 AI 的三份 `calc_type_buff`（`lib/functions.py`、`lib/tool.py`、`lib/tool2.py`）都拿 `Freeze Dry` 去比招式名，而招式数据里写的是 `Freeze-Dry`，从来匹配不上。
+- 原因：引擎和旧 AI 的三份 `calc_type_buff`（`engine/queries.py`、`ai/legacy/tool.py`、`ai/legacy/tool2.py`）都拿 `Freeze Dry` 去比招式名，而招式数据里写的是 `Freeze-Dry`，从来匹配不上。
 - 现在：对水系 2 倍克制。
 
 **治愈异常时的日志**

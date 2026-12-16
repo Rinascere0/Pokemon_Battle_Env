@@ -3,19 +3,21 @@
 of the badges above a Pokémon on the field, the parts of its name tag, the wording of the turn prompt, and the
 hover text of a Pokémon.  Nothing here needs Qt, so it imports without PyQt5 (tests/test_ui_status.py).
 
-The desktop window (``main/client_ui.py``) is told what to show by the presenter, which asks these functions
+The desktop window (``ui/battle_window.py``) is told what to show by the presenter, which asks these functions
 (``ui/presenter.py``); since batch 4h of the refactor (2026-12-10) the page is told the same, by its server
-(``main/web_server.py`` ``PageView``) -- it kept a port of this file in ``web/format.js`` until then, checked
+(``app/web_server.py`` ``PageView``) -- it kept a port of this file in ``web/format.js`` until then, checked
 function for function by ``tests/test_web_client_js.py``; the cases of that check are kept in Python alone in
 ``tests/test_ui_presenter.py`` (``WordingCases``).  The styles of the desktop window's controls are in
 ``ui/styles.py``.  Until batch 4f-1 of the refactor (2026-12-09) all of this stood in
-``main/client_ui.py``, and ``pkm_to_tip`` was a method of its window class.
+``ui/battle_window.py``, and ``pkm_to_tip`` was a method of its window class.
 """
 import html
 import math
 
 from engine.project import LEFT
-from lib.const import WeatherNames, upper_stat
+
+from ui.display import WeatherNames, upper_stat
+
 
 
 def _pivot_gender_symbol(gender):
@@ -43,25 +45,26 @@ def _pivot_field_caption_parts(pkm):
 # ---------------------------------------------------------------------------
 # The words of the window's own chrome: the titles of its sections and the names of the ways into what
 # is not on show (2026-12-12, the redesign of the battle window).  They are written here once: the desktop
-# window (main/client_ui.py) reads them, and the page takes them with its tables (/api/config ``labels``:
-# main/web_server.py) -- a section is called the same on both.  What the window says of the battle comes from
-# the functions below, in English as the rest of its wording; these are the names of the furniture round it,
-# in the words of the lobby it stands in.
+# window (ui/battle_window.py) reads them, and the page takes them with its tables (/api/config ``labels``:
+# app/web_server.py) -- a section is called the same on both.  What the window says of the battle comes from
+# the functions below, in English; and since 2026-12-13 so are these, which were the only Chinese in the window
+# (they had been written in the words of the lobby it stands in): the user asked for the battle window to say it
+# all in English.  The lobby round it keeps its Chinese until it is changed in its own right.
 # ---------------------------------------------------------------------------
 LABELS = {
-    'moves': '选择招式',            # over the four move buttons
-    'team': '队伍切换',             # over the six to switch to
-    'log': '战报',                  # the battle log, and the last lines of it on a phone
-    'all': '全部记录',              # the way from the last lines to the whole log
-    'field': '场上状态',             # the states of the field, of each side
-    'back': '返回',                 # a phone: from the window's page to the lobby's (the battle goes on)
-    'more': '更多操作',             # the menu of the battle behind its figure
-    'close': '关闭',
-    'online': '联机',               # the toolbar of a window that plays online (no tier is the page's to say)
-    'replay': '回放',               # the toolbar of a window of a replay
-    'log_new': '{n} 条新战报',       # the pill at the foot of the log while its reader is back in its history: the lines since
-    'log_jump': '跳至最新',          # ... and what a press on it does
-    'tier_prefix': 'Gen 7 ',        # before the tier's name in the toolbar, as the lobby's list has it
+    'moves': 'Moves',                # over the four move buttons
+    'team': 'Switch',                # over the six to switch to
+    'log': 'Battle Log',             # the battle log, and the last lines of it on a phone
+    'all': 'Full log',               # the way from the last lines to the whole log
+    'field': 'Field',                # the states of the field, of each side
+    'back': 'Back',                  # a phone: from the window's page to the lobby's (the battle goes on)
+    'more': 'More',                  # the menu of the battle behind its figure
+    'close': 'Close',
+    'online': 'Online',              # the toolbar of a window that plays online (no tier is the page's to say)
+    'replay': 'Replay',              # the toolbar of a window of a replay
+    'log_new': '{n} unread',         # the pill at the foot of the log while its reader is back in its history: the lines since
+    'log_jump': 'Jump to latest',    # ... and what a press on it does
+    'tier_prefix': 'Gen 7 ',         # before the tier's name in the toolbar, as the lobby's list has it
 }
 
 
@@ -101,7 +104,7 @@ TYPE_INK_LIGHT = 0.38
 
 
 def type_ink(rgb):
-    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, lib/const.py Color)
+    """``'r,g,b'`` to name a move's type in on its card: the type's colour ``rgb`` (``'r,g,b'``, engine/ids.py Color)
     taken ``TYPE_INK_LIGHT`` of the way to white, that it reads on the card's dark ground.  A channel is rounded
     half up, as web/format.js ``typeInk`` rounds it (JavaScript's ``Math.round``; Python's ``round`` takes an
     exact half to the even neighbour -- a channel of 80 or 180 is one)."""
@@ -146,16 +149,19 @@ _VSTATUS_NAMES = {
     'aquaring': 'Aqua Ring', 'charge': 'Charged', 'stockpile': 'Stockpile',
     'magnetrise': 'Levitating', 'telekinesis': 'Telekinesis', 'healblock': 'Heal Block',
     'embargo': 'Embargo', 'torment': 'Torment', 'protect': 'Protected', 'endure': 'Enduring',
-    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat',
+    'flinch': 'Flinched', 'roost': 'Roosted', 'magiccoat': 'Magic Coat', 'yawn': 'Drowsy',
 }
 # volatiles whose value is a number of turns (the others count layers or hold HP).  On my side every one the
 # engine counts; on the other side only those whose count the public history gives (``engine.project.LEFT``):
 # of the rest a seat is told a flag under the information contract, and a flag is no count.
 _VSTATUS_TURNS = ('confusion', 'taunt', 'encore', 'disable', 'attract', 'partiallytrapped',
-                  'uproar', 'nightmare', 'healblock', 'embargo', 'telekinesis')
+                  'uproar', 'nightmare', 'healblock', 'embargo', 'magnetrise', 'telekinesis', 'yawn')
 _VSTATUS_TOLD = tuple(sorted(LEFT))
 
-_WEATHER_NAMES = {'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail'}
+_WEATHER_NAMES = {
+    'sunnyday': 'Sun', 'RainDance': 'Rain', 'Sandstorm': 'Sandstorm', 'hail': 'Hail',
+    'desolateland': 'Harsh Sun', 'primordialsea': 'Heavy Rain', 'deltastream': 'Strong Winds',
+}
 _PSEUDO_NAMES = {
     'trickroom': 'Trick Room', 'magicroom': 'Magic Room', 'wonderroom': 'Wonder Room',
     'fairylock': 'Fairy Lock', 'gravity': 'Gravity', 'iondeluge': 'Ion Deluge',

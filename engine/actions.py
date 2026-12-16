@@ -2,7 +2,7 @@
 
 A seat answers a request of the battle (``engine/turn.py``) with ``{'type': ActionType, 'item': ...}``: for a
 switch the place of the Pokemon in its team, for a move the move's slot.  ``Player.check_valid_action`` and
-``Player.check_valid_switch`` (``main/player.py``) used to hold the rule themselves, each in its own ``try``.
+``Player.check_valid_switch`` (``ai/players.py``) used to hold the rule themselves, each in its own ``try``.
 They ask here now and keep what is theirs: where the message goes, and the same ``False``.  ``Battle``
 (``engine/battle.py``) asks the same of a batch of answers before any of them is handed to the turns.
 
@@ -20,14 +20,16 @@ the message the check always gave and whose ``said`` is what the check printed b
 side's living Pokemon when the place is that of a Pokemon that fainted -- and ``None`` otherwise.  Nothing
 here prints, changes, draws or tells the log: where a message goes is the seat's.
 
-Not here: the window's player (``main/ui_player.py``, ``UI_Player.check_valid_switch``) keeps its own wording
+Not here: the window's player (``ui/ui_player.py``, ``UI_Player.check_valid_switch``) keeps its own wording
 of the switch check and prints itself; it decides as this module does in every state in which a seat is asked,
 and ``tests/test_engine_actions.py`` holds that.  An action that is not shaped like one at all (no ``type``, no
 ``item``, a slot that cannot be compared) raises as it always did: the checks never caught that, and neither
 does this.
 """
 from data.moves import Moves
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 
 from engine import legality
 

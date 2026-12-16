@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The drawn controls of the battle window (``main/client_ui.py``) and where everything in it stands.
+"""The drawn controls of the battle window (``ui/battle_window.py``) and where everything in it stands.
 
 Since the redesign of 2026-12-12 (docs/plans/BATTLE_UI_DESIGN.md) the window (``WINDOW``, 1130 x 744) is a toolbar
 over a board, as the page's window is:
@@ -34,7 +34,7 @@ from PyQt5.QtCore import QPoint, QRectF, QSize, Qt
 from PyQt5.QtGui import QColor, QCursor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
-from main import setup_theme
+from ui.dialogs import setup_theme
 from ui import format as ui_format
 from ui import styles as ui_styles
 
@@ -398,7 +398,7 @@ class BattleMenu(QFrame):
 
 
 class Frame(QWidget):
-    """The window of its own (``python run.py --menu``): the battle window in the middle.  It is what is shown and
+    """The window of its own (``python -m app --menu``): the battle window in the middle.  It is what is shown and
     closed: closing it closes the window (which stops its battle), and the window's own close closes it.  (Until
     the redesign of 2026-12-12 the window stood in it with the panel of its menu at its left.)"""
 

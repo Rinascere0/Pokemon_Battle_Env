@@ -18,7 +18,7 @@ It is a thin layer over three things that exist and are not rewritten here
   folds by itself into its icon bar (``_fold_for_battle``, 2026-12-12).  The menu of a
   battle -- Forfeit, Rematch, Replay (and Connect online) -- is in the window's toolbar,
   behind a figure (``ui/battle_widgets.py``; until 2026-12-12 it was a panel at its left);
-* the entries of ``main.client``: ``Client.start_local_battle`` (against the computer),
+* the entries of ``app.desktop``: ``Client.start_local_battle`` (against the computer),
   ``Client.connect_to_server`` (online: the battle window connects with the lobby's team once
   the login was given) and the replay: the lobby's row of it asks for the file first, and the
   window of the replay plays it -- it has no menu, and no Load;
@@ -39,15 +39,20 @@ from PyQt5.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout,
                              QScrollArea,
                              QSizePolicy, QStackedWidget, QStyledItemDelegate, QVBoxLayout, QWidget)
 
-from lib.const import Signal
-from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
-from main import client_ui, setup_theme, team_art, team_selection
-from main.client import Client
-from main.client_ui import Client_UI
-from main.login_diag import LoginDialog
-from main.setup_widgets import ComboBox, ElidedLabel
-from main.team_preview import STATUS_EMPTY, STATUS_VALID
-from main.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
+
+from net.ids import Signal
+
+
+from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
+from ui import battle_window as client_ui
+from ui.dialogs import setup_theme, team_art, team_selection
+from app.desktop import Client
+from ui.battle_window import Client_UI
+from ui.dialogs.login_diag import LoginDialog
+from ui.dialogs.setup_widgets import ComboBox, ElidedLabel
+from ui.dialogs.team_preview import STATUS_EMPTY, STATUS_VALID
+from ui.dialogs.team_selection import AI_LEVEL_NAMES, TeamSelectionDialog
 from ui.battle_widgets import WINDOW
 from ui.games import GAMES
 
@@ -1410,7 +1415,7 @@ class LobbyWindow(QMainWindow):
 
     def open_replay(self, *args):
         """The row of the replay in the navigation was pressed: a file of a replay is asked for first (there is no
-        Load in a window of the replay: ui/lobby.py and main.client.run_client_replay ask so), then it is on the page
+        Load in a window of the replay: ui/lobby.py and app.desktop.run_client_replay ask so), then it is on the page
         of the battle in a tab of its own -- in the window of the replay that is on that page already, which is
         the one on show, or in a new one.  No file chosen, or one that is no replay (said under 'Open replay'):
         the lobby is as it was."""

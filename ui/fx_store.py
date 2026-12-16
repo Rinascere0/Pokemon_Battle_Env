@@ -14,7 +14,7 @@ import os
 from PyQt5.QtCore import QRect
 from PyQt5.QtGui import QImage, QMovie
 
-from main import beats
+from ui import beats
 from ui import fx_plan as plan
 from ui.fx_paint import ARGB32, Pic, WITH_ALPHA_AT
 

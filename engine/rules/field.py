@@ -1,12 +1,12 @@
 """The states of the field, declared (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md, sections 3.6 and 5b).
 
-``Env`` (main/env.py) keeps what is on the field in five places.  Every state a battle can have is one row here, and
+``Env`` (engine/env.py) keeps what is on the field in five places.  Every state a battle can have is one row here, and
 the row says what the engine makes of it today: the key it is stored under, the name of the move that sets it, how
 long it lasts and what makes it last longer, how many may be laid, where it is counted down, and which functions
 read it.  ``Env`` reads the tables when it sets a state, when it counts the round down and when it
 clears a side.  The rules that READ a state are handlers of the field registered with ``engine.hooks`` -- on the query side
 (``engine/rules/field_query.py``, second pull request of 5b) and on the settle side (``engine/rules/field_settle.py``,
-third pull request of 5b); the few reads that stay in ``engine/mon.py`` and ``main/utils.py`` belong to another rule
+third pull request of 5b); the few reads that stay in ``engine/mon.py`` and ``engine/utils.py`` belong to another rule
 (Harvest, Weather Ball, Solar Beam, the weather healing moves, Brick Break / Psychic Fangs) or the unused test helper
 ``Utils.step_turn_pkm``.  Nothing here changes what the
 engine does: tests/test_rules_field.py holds the field as it was on master ``52cf2af`` against it.
@@ -67,7 +67,7 @@ What a row says
 
 In ``read_by`` a function of ``engine/rules/`` is a handler of the field registered for the key (``field_query.py``
 on the query side, ``field_settle.py`` on the settle side); every other one is another rule's own read of the state
-still written in ``engine/mon.py`` or ``main/utils.py`` until that rule's batch moves it.  The list is both the
+still written in ``engine/mon.py`` or ``engine/utils.py`` until that rule's batch moves it.  The list is both the
 accounting of every reader and a guard: a
 reader a row names is there and reads its key, and every handler registered for a state is named by its row
 (tests/test_rules_field.py).
@@ -131,33 +131,58 @@ WEATHER = _table(
         'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage', 'engine/rules/field_query.py:the_sun_in_the_accuracy',
         'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
-        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move', 'main/utils.py:Utils.check_useful')),
+        'engine/rules/moves_status.py:weather_heal', 'engine/rules/moves_settle.py:weather_ball',
+        'engine/effects/attack.py:apply_charge_and_off_field')),
     # read by: the stats (Swift Swim), the damage of Water moves, Thunder and Hurricane, Weather Ball, the end of
-    # the turn (Dry Skin, Rain Dish, Hydration); the healing moves heal a quarter in it without naming it (any
-    # weather but the sun)
+    # the turn (Dry Skin, Rain Dish, Hydration), the weather healing moves
     FieldState('RainDance', 'Rain Dance', turns=5, longer={'Damp Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:the_rain_in_the_stats', 'engine/rules/field_query.py:the_rain_in_the_damage', 'engine/rules/field_query.py:the_rain_in_the_accuracy',
         'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:rain_dish',
-        'engine/rules/abilities.py:hydration', 'main/utils.py:Utils.resolve_move')),
-    # read by: the stats (Sand Rush, Sand Veil), Weather Ball, Shore Up, the damage of the end of the turn (the
-    # healing moves heal a quarter in it without naming it).  Not among them: Sand Force's rule in ``damage``
-    # (engine/queries.py) asks for this weather by a comparison that never holds -- ``Weather.Sandstorm`` is a
-    # number --, pending issue 54
+        'engine/rules/abilities.py:hydration', 'engine/rules/moves_status.py:weather_heal',
+        'engine/rules/moves_settle.py:weather_ball')),
+    # read by: the stats (Sand Rush, Sand Veil), Sand Force (damage and weather immunity), Weather Ball, Shore Up,
+    # the weather healing moves, the damage of the end of the turn
     FieldState('Sandstorm', 'Sandstorm', turns=5, longer={'Smooth Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:a_sandstorm_in_the_stats', 'engine/rules/field_settle.py:a_sandstorm_at_end_of_turn',
-        'engine/rules/abilities.py:overcoat',
-        'main/utils.py:Utils.resolve_move', 'main/utils.py:Utils.effect_move')),
-    # read by: the stats (Slush Rush, Snow Clock: pending issue 60), Blizzard, Weather Ball, the end of the turn
-    # (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
+        'engine/rules/abilities.py:overcoat', 'engine/rules/abilities.py:sand_force_immunity',
+        'engine/rules/ability_query.py:sand_force', 'engine/rules/moves_status.py:weather_heal',
+        'engine/rules/moves_status.py:shore_up', 'engine/rules/moves_settle.py:weather_ball')),
+    # read by: the stats (Slush Rush, Snow Cloak), Blizzard, Weather Ball, the weather healing moves, the end of
+    # the turn (Ice Body, the damage); Aurora Veil is laid only in it (``needs`` below)
     FieldState('hail', 'Hail', turns=5, longer={'Icy Rock': 8}, counted=STEP, read_by=(
         'engine/rules/field_query.py:hail_in_the_stats', 'engine/rules/field_query.py:hail_in_the_accuracy',
         'engine/rules/field_settle.py:hail_at_end_of_turn', 'engine/rules/abilities.py:ice_body',
-        'engine/rules/abilities.py:overcoat', 'main/utils.py:Utils.resolve_move')),
+        'engine/rules/abilities.py:overcoat', 'engine/rules/moves_status.py:weather_heal',
+        'engine/rules/moves_settle.py:weather_ball')),
+    # primal weathers (pending issue 126): permanent while a holder stays active; block standard weather changes
+    FieldState('desolateland', None, turns=0, counted=None, read_by=(
+        'engine/rules/field_query.py:the_sun_in_the_stats', 'engine/rules/field_query.py:the_sun_in_the_damage',
+        'engine/rules/field_query.py:the_sun_in_the_accuracy', 'engine/rules/field_query.py:desolate_land_blocks_water',
+        'engine/rules/ability_status.py:leaf_guard', 'engine/rules/abilities.py:solar_power',
+        'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:harvest',
+        'engine/rules/moves_status.py:weather_heal', 'engine/rules/moves_settle.py:weather_ball',
+        'engine/effects/attack.py:apply_charge_and_off_field')),
+    FieldState('primordialsea', None, turns=0, counted=None, read_by=(
+        'engine/rules/field_query.py:the_rain_in_the_stats', 'engine/rules/field_query.py:the_rain_in_the_damage',
+        'engine/rules/field_query.py:the_rain_in_the_accuracy', 'engine/rules/field_query.py:primordial_sea_blocks_fire',
+        'engine/rules/abilities.py:dry_skin', 'engine/rules/abilities.py:rain_dish',
+        'engine/rules/abilities.py:hydration', 'engine/rules/moves_status.py:weather_heal',
+        'engine/rules/moves_settle.py:weather_ball')),
+    FieldState('deltastream', None, turns=0, counted=None, read_by=(
+        'engine/rules/field_query.py:delta_stream_in_effectiveness',)),
 )
 
+PRIMAL_WEATHERS = frozenset(('desolateland', 'primordialsea', 'deltastream'))
+PRIMAL_WEATHER_ABILITY = {
+    'desolateland': 'Desolate Land',
+    'primordialsea': 'Primordial Sea',
+    'deltastream': 'Delta Stream',
+}
+
 TERRAIN = _table(
-    # read by: sleep is turned away, the damage of Electric moves, the Electric Seed
+    # read by: sleep is turned away, Surge Surfer speed, the damage of Electric moves, the Electric Seed
     FieldState('electricterrain', 'Electric Terrain', turns=5, longer={'Terrain Extender': 8}, counted=STEP, read_by=(
+        'engine/rules/field_query.py:the_electric_terrain_in_the_stats',
         'engine/rules/field_settle.py:the_electric_terrain_before_status', 'engine/rules/field_query.py:the_electric_terrain_in_the_damage', 'engine/rules/field_settle.py:the_electric_terrain_on_switch')),
     # read by: the end of the turn (a sixteenth healed), the damage of Grass and of Ground moves, the Grassy Seed
     FieldState('grassyterrain', 'Grassy Terrain', turns=5, longer={'Terrain Extender': 8}, counted=STEP, read_by=(
@@ -171,14 +196,18 @@ TERRAIN = _table(
 )
 
 PSEUDO_WEATHER = _table(
-    FieldState('fairylock', 'Fairy Lock', turns=1, counted=PSEUDO_STEP),                # read by no rule
-    FieldState('gravity', 'Gravity', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:gravity_on_the_ground',)),
-    FieldState('iondeluge', 'Ion Deluge', turns=1, counted=PSEUDO_STEP),                # read by no rule
+    FieldState('fairylock', 'Fairy Lock', turns=2, counted=PSEUDO_STEP,
+               read_by=('engine/rules/field_query.py:fairy_lock_in_the_traps',)),
+    FieldState('gravity', 'Gravity', turns=5, counted=PSEUDO_STEP, read_by=(
+        'engine/rules/field_query.py:gravity_on_the_ground',
+        'engine/rules/item_settle.py:air_balloon_switch_in')),
+    FieldState('iondeluge', 'Ion Deluge', turns=1, counted=PSEUDO_STEP,
+               read_by=('engine/rules/field_query.py:ion_deluge_move_type',)),
     FieldState('magicroom', 'Magic Room', turns=5, again='off', counted=PSEUDO_STEP,
                read_by=('engine/rules/field_query.py:a_magic_room_in_the_items',)),
     FieldState('mudsport', 'Mud Sport', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:mud_sport_in_the_damage',)),
     FieldState('trickroom', 'Trick Room', turns=5, again='off', counted=PSEUDO_STEP, read_by=(
-        'engine/rules/field_query.py:a_trick_room_in_the_order', 'main/utils.py:Utils.step_turn_pkm')),
+        'engine/rules/field_query.py:a_trick_room_in_the_order', 'engine/utils.py:Utils.step_turn_pkm')),
     FieldState('watersport', 'Water Sport', turns=5, counted=PSEUDO_STEP, read_by=('engine/rules/field_query.py:water_sport_in_the_damage',)),
     FieldState('wonderroom', 'Wonder Room', turns=5, again='off', counted=PSEUDO_STEP,
                read_by=('engine/rules/field_query.py:a_wonder_room_in_the_stats',)),
@@ -186,23 +215,23 @@ PSEUDO_WEATHER = _table(
 
 SIDE_CONDITIONS = _table(
     FieldState('auroraveil', 'Aurora Veil', longer={'Light Clay': 8}, needs='hail', counted=STEP, read_by=(
-        'engine/rules/field_query.py:an_aurora_veil_in_the_damage', 'main/utils.py:Utils.effect_move')),
+        'engine/rules/field_query.py:an_aurora_veil_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
     FieldState('craftyshield', 'Crafty Shield', counted=STEP, read_by=('engine/rules/field_settle.py:crafty_shield_before_move',)),
     FieldState('lightscreen', 'Light Screen', longer={'Light Clay': 8}, counted=STEP, read_by=(
-        'engine/rules/field_query.py:a_light_screen_in_the_damage', 'main/utils.py:Utils.effect_move')),
-    FieldState('luckychant', 'Lucky Chant', counted=STEP),                              # read by no rule
-    FieldState('matblock', 'Mat Block', counted=STEP),                                  # read by no rule (pending issue 42)
-    FieldState('mist', 'Mist', counted=STEP),                                           # read by no rule (pending issue 42)
+        'engine/rules/field_query.py:a_light_screen_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
+    FieldState('luckychant', 'Lucky Chant', counted=STEP, read_by=('engine/rules/field_query.py:lucky_chant_blocks_crit',)),
+    FieldState('matblock', 'Mat Block', counted=STEP, read_by=('engine/rules/field_settle.py:mat_block_before_move',)),
+    FieldState('mist', 'Mist', counted=STEP, read_by=('engine/rules/field_settle.py:mist_before_stat_drop',)),
     FieldState('quickguard', 'Quick Guard', counted=STEP, read_by=('engine/rules/field_settle.py:quick_guard_before_priority',)),
     FieldState('reflect', 'Reflect', longer={'Light Clay': 8}, counted=STEP, read_by=(
-        'engine/rules/field_query.py:a_reflect_in_the_damage', 'main/utils.py:Utils.effect_move')),
-    FieldState('safeguard', 'Safeguard', counted=STEP),                                 # read by no rule (pending issue 42)
+        'engine/rules/field_query.py:a_reflect_in_the_damage', 'engine/rules/moves_settle.py:break_walls')),
+    FieldState('safeguard', 'Safeguard', counted=STEP, read_by=('engine/rules/field_settle.py:safeguard_before_status',)),
     FieldState('spikes', 'Spikes', layers=3, read_by=('engine/rules/field_settle.py:spikes_on_entry',)),
     FieldState('stealthrock', 'Stealth Rock', read_by=('engine/rules/field_settle.py:stealth_rock_on_entry',)),
     FieldState('stickyweb', 'Sticky Web', read_by=('engine/rules/field_settle.py:sticky_web_on_entry',)),
-    FieldState('tailwind', 'Tailwind', counted=STEP),                                   # read by no rule (pending issue 42)
+    FieldState('tailwind', 'Tailwind', counted=STEP, read_by=('engine/rules/field_query.py:tailwind_in_the_stats',)),
     FieldState('toxicspikes', 'Toxic Spikes', layers=2, read_by=('engine/rules/field_settle.py:toxic_spikes_on_entry',)),
-    FieldState('wideguard', 'Wide Guard', counted=STEP),                                 # read by no rule
+    FieldState('wideguard', 'Wide Guard', counted=STEP, read_by=('engine/rules/field_settle.py:wide_guard_before_move',)),
 )
 
 # what a side is cleared of, in the order it is told (``Env.clear_field``): of its hazards by Rapid Spin and Defog,
@@ -217,6 +246,8 @@ SLOT_CONDITIONS = _table(
     FieldState('Wish', 'Wish', turns=2, counted=STEP, initial=None, keeps='wish', read_by=('engine/rules/field_settle.py:a_wish_at_end_of_turn',)),
     FieldState('lunardance', 'Lunar Dance', read_by=('engine/rules/field_settle.py:lunar_dance_on_switch',)),
     FieldState('heal', None, read_by=('engine/rules/field_settle.py:z_heal_on_switch',)),            # the Z effect of a status move writes it
+    FieldState('future', None, turns=3, counted='Utils.step_future', initial=None,
+               read_by=('engine/rules/field_settle.py:future_attack_at_end_of_turn', 'engine/mon.py:add_future')),
 )
 
 TABLES = {'weather': WEATHER, 'terrain': TERRAIN, 'pseudo': PSEUDO_WEATHER, 'side': SIDE_CONDITIONS,

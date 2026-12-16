@@ -18,7 +18,10 @@ What the contract no longer tells is hypothesised, and said here:
 * a Wish of the foe's side is told by its rounds only: in a world it heals half of the estimated maximum HP of the
   Pokemon the foe has on the field (the engine gives it the wisher's half; the seat is not told who wished).
 """
-from lib.functions import gen_stats, pkm_to_key
+
+from data.keys import pkm_to_key
+from data.stats import gen_stats
+
 from ai.smart_ai import knowledge as kn
 from ai.smart_ai.sim import SimGame, SimPlayer, clone_player, spawn
 
@@ -256,6 +259,7 @@ class FoeMon:
         d['charge_round'] = self.charge_round
         d['off_field'] = self.off_field
         d['lock_move'], d['lock_round'] = self.lock if self.lock else (None, 0)
+        d['encore_move'] = self.last_move if self.vstatus.get('encore') else None
         # while the speed build is undecided, the static evaluation averages over both
         d['_speeds'] = ((self.stats_fast['spe'], self.stats_slow['spe'], self.p_fast)
                         if self.uncertain_speed else None)

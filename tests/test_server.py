@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Tests of the game server (``main/server.py``) and of how a battle's result is counted
-for it (``main/game.py``).  Found while the web client (``main/web_server.py``) was built,
+"""Tests of the game server (``net/server.py``) and of how a battle's result is counted
+for it (``session/game.py``).  Found while the web client (``app/web_server.py``) was built,
 which sits on both:
 
 * the win of an online battle was written to Redis for the seat that *lost*, and a battle
@@ -66,16 +66,19 @@ from unittest.mock import patch
 
 from PyQt5.QtNetwork import QTcpSocket
 
-import lib.read_team as read_team_mod
-import main.player as player_mod
-from lib.const import ActionType, Signal
-from main.game import Game
-from main.server import DISCONNECT, END, READY, START, WAIT, Server
-from main.team_selection import TeamChoice
+import data.teams as read_team_mod
+import ai.players as player_mod
+
+from engine.ids import ActionType
+from net.ids import Signal
+
+from session.game import Game
+from net.server import DISCONNECT, END, READY, START, WAIT, Server
+from ui.dialogs.team_selection import TeamChoice
 import session.match as match
 from net import protocol
 from session import CANCELLED, Outcome
-from tests.test_engine_mold_breaker import _Pin, _Pinned
+from tests.fixtures import _Pin, _Pinned
 
 
 class _StandIn(object):
@@ -471,7 +474,7 @@ class ComingBackTests(unittest.TestCase):
             self.server.online_users.remove('alice')
         self.server.get_redis_user = lambda name: {'pwd': 'kept'}
         socket.hold(protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1', game, seq)))
-        with patch('main.server.check_password_hash', lambda kept, given: True), _quiet():
+        with patch('net.server.check_password_hash', lambda kept, given: True), _quiet():
             self.server.read_client(socket)
 
     def resume(self, number, state, ask=None, answered=False):
@@ -806,7 +809,7 @@ class TheLoginFrameTests(unittest.TestCase):
         """No thread of a connection waits for the login frame: there was one per connection, and it gave up after
         three seconds -- a login that came later was registered and never seated (former PENDING_ISSUES 91)."""
         server, socket = self.stranger()
-        with patch('main.server.Thread', _NoThread), _quiet():
+        with patch('net.server.Thread', _NoThread), _quiet():
             server.read_client(socket)                          # the connection said nothing yet
             self.assertEqual((server.client_key, socket.written), ({}, []))
             socket.hold(protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1')))
@@ -834,7 +837,7 @@ class TheLoginFrameTests(unittest.TestCase):
             server, socket = self.stranger()
             server.get_redis_user = lambda name: {'pwd': 'kept'}
             server.online_users = list(online)
-            with patch('main.server.check_password_hash', lambda kept, given: right):
+            with patch('net.server.check_password_hash', lambda kept, given: right):
                 self.turned_away(server, socket,
                                  protocol.encode(protocol.login(protocol.VERSION, 'alice', 'pw', 'PRESET|1')))
             self.assertEqual(socket.written, [protocol.encode(protocol.refused(reason, 'alice'))])
@@ -910,7 +913,7 @@ class LeavingClientsTests(unittest.TestCase):
     def test_stopping_the_server_while_a_seat_is_waited_for(self):
         battle = _Battle(START)
         server = _server_with(battles={1: battle}, seats={'carol': {'uid': 1, 'game_id': 1, 'status': DISCONNECT}})
-        with patch('main.server.time.sleep', side_effect=lambda seconds: server.game_players.clear()), _quiet():
+        with patch('net.server.time.sleep', side_effect=lambda seconds: server.game_players.clear()), _quiet():
             Server.remove_player_timeout(server, 'carol')       # stopping the server clears the seats meanwhile
         self.assertEqual((server.game_players, battle.removed), ({}, []))
 
@@ -918,7 +921,7 @@ class LeavingClientsTests(unittest.TestCase):
         socket = _Socket()
         alice = {'uid': 0, 'game_id': 1, 'status': READY}
         server = _server_with([socket], ['alice'], seats={'alice': alice})
-        with patch('main.server.Thread', _NoThread), _quiet():
+        with patch('net.server.Thread', _NoThread), _quiet():
             Server.client_disconnected(server, socket)         # the ordinary way out
             self.assertEqual((alice['status'], server.clients), (DISCONNECT, []))
             Server.client_disconnected(server, socket)         # used to raise ValueError: listed no more

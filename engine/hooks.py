@@ -5,7 +5,7 @@ A rule of an ability, an item, a field state or a volatile status is a handler r
 HOOK POINTS: the places where the code compared names before.  A rule of one move is a handler registered for the
 move's name.  The batches of stage 5 move the rules in one class at a time: the first is the field states (batch 5b:
 ``engine/rules/field_query.py`` on the query side and ``engine/rules/field_settle.py`` on the settle side), which
-``engine/queries.py``, ``lib/functions.py``, ``engine/mon.py``, ``main/env.py`` and ``main/utils.py`` ask for; the
+``engine/queries.py``, ``engine/queries.py``, ``engine/mon.py``, ``engine/env.py`` and ``engine/utils.py`` ask for; the
 other registries stay empty until their batch comes.
 
 How a handler is registered (the names are the data's ids; the registries are indexed by the names the engine
@@ -68,29 +68,74 @@ class RegisteredTwice(ValueError):
 # the hook points of the plan's section 3.3: (name, side, where the code compared names on 2026-12-11)
 HOOK_POINTS = (
     ('before_entry_hazards', 'settle', 'engine/mon.py switch: before settling entry hazards'),
+    ('suppress_abilities', 'query', 'Utils.switch_on: ability activates first to suppress other abilities (Neutralizing Gas)'),
     ('switch_in', 'settle', 'Utils.switch_on: entry abilities, the seeds, the Air Balloon announcement'),
     ('before_switch_out', 'settle', 'engine/mon.py switch: before resetting the outgoing Pokemon'),
     ('switch_out', 'settle', 'reset, switch: what happens to the one that leaves'),
     ('entry_hazards', 'settle', 'switch: the spikes a Pokemon is sent into'),
+    ('before_turn', 'settle', 'Utils.open_turn: start-of-turn move declaration before priority moves (Focus Punch)'),
     ('ignore_target_ability', 'query', 'Utils.resolve_move: whether a move suppresses the target ability'),
     ('ignore_stat_stages', 'query', 'Utils.resolve_move: whether the opposing stat stages are ignored'),
+    ('sleep_countdown', 'query', 'Utils.resolve_move: sleep turn decrement step (Early Bird)'),
     ('prevent_flinch', 'settle', 'Utils.resolve_move: ability prevents flinch'),
     ('after_flinch', 'settle', 'Utils.resolve_move: reacting to flinch after its announcement'),
     ('pp_cost', 'query', 'Utils.resolve_move: extra PP charged by the target'),
     ('move_type', 'query', 'Utils.resolve_move: type and power changes before copying the move'),
+    ('before_move_use', 'settle', 'Utils.resolve_move: move fails right after use announcement'),
     ('block_self_destruct', 'settle', 'Utils.resolve_move: ability prevents explosive moves'),
     ('prepare_move', 'settle', 'Utils.resolve_move: the user changes its type or forme'),
     ('reflect_move', 'settle', 'Utils.resolve_move: ability reflects a reflectable move'),
     ('before_move', 'settle', 'Utils.resolve_move, its first half: before a move is used'),
     ('protect_contact', 'settle', 'Utils.check_useful: the effect of making contact with a protection'),
+    ('break_protect', 'settle', 'Utils.check_useful: move breaks through Protect'),
     ('before_priority', 'settle', 'Utils.resolve_move: Psychic Terrain and Quick Guard stop a move of priority'),
+    ('before_move_gate', 'settle', 'Utils.resolve_move: pre-hit move gate before move_hits'),
+    ('before_charge', 'settle', 'engine/effects/attack.py apply_charge_and_off_field: skip charge turn (Power Herb)'),
+    ('targets_self', 'query', 'Utils.resolve_move: whether a move dynamically targets its user (non-Ghost Curse)'),
+    ('before_hit_effect', 'settle', 'Utils.move_hits: move side effect on Hit before effect_move'),
+    ('on_miss', 'settle', 'Utils.move_hits: move crash penalty when useful != Hit'),
+    ('block_held_item', 'query', 'engine/queries.py item_in_force: the holder cannot use its item'),
+    ('block_berry_use', 'query', 'engine/queries.py item_in_force: one side prevents berries'),
+    ('keep_item', 'query', 'engine/queries.py keeps_item / Pokemon.can_lose_item: the holder keeps its item'),
+    ('weight', 'query', 'engine/queries.py weight_of'),
+    ('paralysis_speed', 'query', 'engine/queries.py stat_values: skip the speed penalty from paralysis'),
+    ('poison_immunity', 'query', 'engine/queries.py imm_poison'),
+    ('can_choose', 'query', 'engine/legality.py can_choose: whether a move may be selected'),
+    ('trap_opponent', 'query', 'engine/legality.py switch_limit: an opposing ability prevents switching'),
+    ('bypass_trap', 'query', 'engine/legality.py switch_limit: held item lets the holder escape traps'),
+    ('always_hits', 'query', 'engine/queries.py always_hits: bypass the accuracy check'),
+    ('critical_stage', 'query', 'engine/queries.py crit_chance: additional critical stages'),
+    ('fixed_damage', 'query', 'engine/queries.py fixed_damage: move-specific fixed damage'),
+    ('power', 'query', 'engine/queries.py power: move-specific base power calculation'),
+    ('attack_defense', 'query', 'engine/queries.py attack_defense: move-specific offensive/defensive stat choice'),
+    ('damage_modifier', 'query', 'engine/queries.py damage: move-specific damage multiplier'),
+    ('type_effectiveness', 'query', 'engine/queries.py calc_type_buff: move-specific type effectiveness rule'),
+    ('stab', 'query', 'engine/queries.py damage: an ability changes the same-type multiplier'),
+    ('ignore_burn_damage_penalty', 'query', 'engine/queries.py damage: bypass physical damage penalty'),
+    ('offensive_damage_early', 'query', 'engine/queries.py damage: attacker ability before aura'),
+    ('damage_aura', 'query', 'engine/queries.py damage: aura present on either side'),
+    ('reverse_aura', 'query', 'engine/queries.py damage: reverses Dark Aura / Fairy Aura (Aura Break)'),
+    ('offensive_damage_late', 'query', 'engine/queries.py damage: attacker ability after aura'),
+    ('offensive_damage_item', 'query', 'engine/queries.py damage: attacker held item multiplier and spend'),
+    ('defensive_damage_item', 'query', 'engine/queries.py damage: defender held resist berry multiplier and spend'),
+    ('defensive_damage', 'query', 'engine/queries.py damage: defender modifiers after the field'),
+    ('reaches_off_field', 'query', 'engine/queries.py turned_away: whether a move reaches an off-field target'),
+    ('turned_away_status', 'query', 'engine/queries.py turned_away: move-specific status immunity'),
+    ('bypass_status_immunity', 'query', 'engine/queries.py turned_away and engine/mon.py add_status: bypass type immunity to status (Corrosion)'),
+    ('absorb_move', 'query', 'engine/queries.py turned_away: type absorption before groundedness'),
+    ('block_by_move_flag', 'query', 'engine/queries.py turned_away: immunity based on a move flag'),
+    ('block_ohko', 'query', 'engine/queries.py turned_away: ability blocks OHKO moves (Sturdy)'),
+    ('bypass_type_immunity', 'query', 'engine/queries.py turned_away: bypass a type immunity'),
+    ('block_by_effectiveness', 'query', 'engine/queries.py turned_away: immunity based on effectiveness'),
+    ('accuracy_target', 'query', 'engine/queries.py accuracy: defender multiplier'),
+    ('accuracy_late', 'query', 'engine/queries.py accuracy: attacker multiplier after defender'),
     ('stats', 'query', 'engine/queries.py stat_values'),
     ('power_and_damage', 'query', 'engine/queries.py power and damage'),
     ('critical_hit', 'query', 'engine/queries.py crit_chance, Utils.calc_dmg'),
     ('accuracy', 'query', 'engine/queries.py accuracy'),
     ('priority', 'query', 'engine/queries.py priority'),
-    ('turned_away', 'query', 'engine/queries.py turned_away, lib/functions.py imm_poison, Utils.check_useful'),
-    ('grounded', 'query', 'lib/functions.py imm_ground: whether a state of the field keeps every Pokemon off the ground'),
+    ('turned_away', 'query', 'engine/queries.py turned_away, engine/queries.py imm_poison, Utils.check_useful'),
+    ('grounded', 'query', 'engine/queries.py imm_ground: whether a state of the field keeps every Pokemon off the ground'),
     ('item_in_force', 'query', 'engine/queries.py item_in_force'),
     ('before_damage', 'settle', 'engine/mon.py damage: whether incoming damage is blocked'),
     ('damage', 'settle', 'engine/mon.py damage: modify the damage amount'),
@@ -100,7 +145,10 @@ HOOK_POINTS = (
     ('after_dealing_damage', 'settle', 'engine/mon.py damage: the attacker knocked out a Pokemon'),
     ('after_opponent_faints', 'settle', 'engine/mon.py damage: the opposing Pokemon fainted'),
     ('berry_threshold', 'query', 'engine/mon.py damage: whether a berry can be used at half health'),
+    ('recovery_berry', 'settle', 'engine/mon.py damage: HP recovery berries before Emergency Exit'),
     ('after_recovery_berries', 'settle', 'engine/mon.py damage: after recovery berries and before stat berries'),
+    ('stat_berry', 'settle', 'engine/mon.py damage: stat-raising pinch berries after Emergency Exit'),
+    ('before_faint', 'settle', 'engine/mon.py to_faint: item survival before Endure'),
     ('before_forced_switch', 'settle', 'engine/mon.py can_force_switch: what prevents a forced switch'),
     ('before_field_status', 'settle', 'engine/mon.py add_status: ability protection after terrain'),
     ('before_status', 'settle', 'engine/mon.py add_status'),
@@ -109,28 +157,45 @@ HOOK_POINTS = (
     ('before_volatile_guard', 'settle', 'engine/mon.py add_vstate: protection before choosing the duration'),
     ('before_volatile', 'settle', 'engine/mon.py add_vstate'),
     ('before_volatile_duration', 'settle', 'engine/mon.py add_vstate: protection before a duration is drawn'),
+    ('after_volatile', 'settle', 'engine/mon.py add_vstate: item response after a volatile status is set'),
+    ('before_heal', 'settle', 'engine/mon.py heal: volatile prevents HP recovery (Heal Block)'),
     ('heal', 'settle', 'engine/mon.py heal'),
     ('boost', 'settle', 'engine/mon.py boost: change the attempted stat delta'),
     ('before_stat_drop', 'settle', 'engine/mon.py boost: protection against a negative stat change'),
     ('after_stat_drop', 'settle', 'engine/mon.py boost: response after a stat fell'),
-    ('hit_count', 'query', 'Utils.effect_move: fixed multi-hit count from an ability'),
+    ('hit_count', 'query', 'Utils.effect_move: fixed multi-hit count from an ability or move'),
+    ('hit_powers', 'settle', 'Utils.effect_move: per-hit base powers for party-based multi-hit moves (Beat Up)'),
+    ('extra_hit', 'query', 'Utils.effect_move: second-hit scale for single-hit damaging moves (Parental Bond)'),
+    ('before_hits', 'settle', 'Utils.effect_move: attacking move setup before the damage loop'),
+    ('on_hit', 'settle', 'Utils.effect_move: attacking move effect on each landed hit'),
     ('contact_before_item', 'settle', 'Utils.effect_move: contact reactions before Rocky Helmet'),
+    ('contact_item', 'settle', 'Utils.effect_move: defending item contact reaction'),
     ('contact_after_item', 'settle', 'Utils.effect_move: contact reactions after Rocky Helmet'),
     ('item_after_hit', 'settle', 'Utils.effect_move: ability may take the target item after a hit'),
+    ('after_hit_by_move', 'settle', 'Utils.effect_move: defender reaction to a damaging hit even on KO (Cursed Body)'),
+    ('after_hit_switch', 'settle', 'Utils.move_after_hit: held item or move switch after a hit'),
+    ('after_move_damage', 'settle', 'Utils.effect_move: attacker item damage after an attacking move'),
+    ('after_attack', 'settle', 'Utils.effect_move: attacking move lock/cleanup before Shell Bell'),
+    ('after_move_heal', 'settle', 'Utils.effect_move: attacker item heal after an attacking move'),
+    ('after_attack_item', 'settle', 'Utils.effect_move: attacking move effects after Shell Bell'),
     ('remove_secondary_effects', 'query', 'Utils.effect_move: ability drops secondary effects'),
     ('prevent_secondary_effect', 'settle', 'Utils.effect_move: ability blocks an effect on the target'),
     ('secondary_chance', 'query', 'Utils.effect_move: modify chance of a secondary effect'),
+    ('secondary_effect', 'settle', 'Utils.effect_move: custom secondary effect when secondary procs'),
     ('after_secondary_effect', 'settle', 'Utils.effect_move: additional ability effect after a secondary proc'),
     ('prevent_recoil', 'settle', 'Utils.effect_move: ability prevents recoil'),
     ('block_critical_hit', 'query', 'Utils.calc_dmg: the rolled critical hit is suppressed'),
     ('move_effect', 'settle', 'Utils.effect_move: inside what a move does'),
-    ('before_residual', 'settle', 'engine/mon.py end_turn: after Leftovers and before terrain'),
+    ('before_residual', 'settle', 'engine/mon.py end_turn: Leftovers and ability residual before terrain'),
+    ('after_terrain_end_of_turn', 'settle', 'engine/mon.py end_turn: item residual after terrain and before Nightmare'),
     ('poison_damage', 'query', 'engine/mon.py end_turn: whether poison damage is skipped'),
     ('weather_at_end_of_turn', 'settle', 'engine/mon.py end_turn: before weather damage'),
     ('boost_at_end_of_turn', 'settle', 'engine/mon.py end_turn: after charge and before orb effects'),
     ('end_of_turn', 'settle', 'engine/mon.py end_turn'),
+    ('future_attack', 'settle', 'Utils.step_future: delayed Future Sight / Doom Desire strike at end of turn'),
     ('may_switch_or_act', 'query', 'engine/legality.py, engine/mon.py can_force_switch'),
     ('item_used_or_lost', 'settle', 'engine/mon.py use_item and lose_item'),
+    ('ally_item_used', 'settle', 'engine/mon.py use_item: ally passes held item when an ally consumes its item (Symbiosis)'),
     ('before_ability_replaced', 'query', 'engine/mon.py set_ability: whether a move can replace an ability'),
     ('ability_replaced', 'settle', 'engine/mon.py set_ability'),
 )
@@ -143,7 +208,8 @@ ITEM_HOOKS = {point: {} for point in POINTS}           # {hook point: {the item'
 FIELD_HOOKS = {point: {} for point in POINTS}          # {hook point: {the field state's key: its handler}}
 STATUS_HOOKS = {point: {} for point in POINTS}         # {hook point: {the status key: its handler}}
 VOLATILE_HOOKS = {point: {} for point in POINTS}       # {hook point: {the volatile status's key: its handler}}
-MOVE_HOOKS = {}                                        # {the move's name: its handler}
+MOVE_HOOKS = {}                                        # {the move's name: its handler} (5f status moves)
+MOVE_POINT_HOOKS = {point: {} for point in POINTS}     # {hook point: {the move's name: its handler}} (5g moves)
 # the handlers of the field states by kind, as they register: {hook point: {the kind of the state: its handlers}}.
 # The weather and the terrain have one state in force: {the key: its handler}, looked up by it.  The pseudo-weathers,
 # the side conditions and the slot conditions may be on together: a tuple of (the key, its handler) in the order the
@@ -222,10 +288,13 @@ def volatile(point, key):
     return lambda handler: _put(VOLATILE_HOOKS, point, key, handler)
 
 
-def move(name_id):
-    """Register the handler of one move."""
+def move(name_or_point, name_id=None):
+    """Register a move handler: ``@move(name_id)`` for ``MOVE_HOOKS``, or ``@move(point, name_id)`` for a hook point."""
+    if name_id is None:
+        name = _named('move', name_or_point)
+        return lambda handler: _put(MOVE_HOOKS, None, name, handler)
     name = _named('move', name_id)
-    return lambda handler: _put(MOVE_HOOKS, None, name, handler)
+    return lambda handler: _put(MOVE_POINT_HOOKS, name_or_point, name, handler)
 
 
 def ask(registry, point, name, *args, **given):
@@ -345,7 +414,11 @@ def ask_slot(point, env, pkm, /, *given, first=False, **named):
 
 def registered():
     """``{kind: {hook point or 'move': [the names registered there]}}``: what the coverage report counts as implemented."""
-    out = {'move': {'move': sorted(MOVE_HOOKS)}}
+    move_reg = {'move': sorted(MOVE_HOOKS)}
+    for point, names in MOVE_POINT_HOOKS.items():
+        if names:
+            move_reg[point] = sorted(names)
+    out = {'move': move_reg}
     for kind, table in (('ability', ABILITY_HOOKS), ('item', ITEM_HOOKS), ('field', FIELD_HOOKS),
                        ('status', STATUS_HOOKS), ('volatile', VOLATILE_HOOKS)):
         out[kind] = {point: sorted(names) for point, names in table.items() if names}
@@ -364,3 +437,9 @@ import engine.rules.ability_status  # noqa: E402,F401
 import engine.rules.ability_entry  # noqa: E402,F401
 import engine.rules.ability_move  # noqa: E402,F401
 import engine.rules.ability_hit  # noqa: E402,F401
+import engine.rules.ability_query  # noqa: E402,F401
+import engine.rules.item_settle  # noqa: E402,F401
+import engine.rules.item_query  # noqa: E402,F401
+import engine.rules.moves_status  # noqa: E402,F401
+import engine.rules.moves_settle  # noqa: E402,F401
+import engine.rules.moves_query  # noqa: E402,F401

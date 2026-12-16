@@ -47,6 +47,8 @@
 
 测试成功退出不等于覆盖完整：分别报告通过、失败、错误、跳过数量和跳过原因。缺 torch、node、Qt 等导致必要用例跳过时，该验证尚未完成；无关用例不适用时记录理由。必要人工验收待用户操作时标 PREVIEW/REVIEW，注明待验收；未完成必要验证不能标 READY。历史失败只有在来源、影响已说明且符合预先约定的门禁时才可接受，不能称全量通过。
 
+**全量回归由 CI 把关（2026-12-14 起）：** 每个代码 PR 和每次 `master` 推送都在 GitHub Actions 上按 [`tools/test_groups.py`](../../tools/test_groups.py) 的 8 个分组并行跑全部单元测试（纯文档 PR 跑 [`tools/check_docs.py`](../../tools/check_docs.py)），两条路径都汇总到固定名称的检查 `tests`——它经 Actions Jobs API 核对全部分片真实运行且成功，缺分片、缺依赖、缺子模块、用例失败都会令它变红（正反例验证记录见 [`plans/TESTS_OVERHAUL.md`](../plans/TESTS_OVERHAUL.md) 第 2.4 节）。`tests` 已设为 `master` 的分支保护必过检查，它不绿时 PR 不能合并。另有每日定时运行（UTC 18:30）在 `master` 上照跑同一全量矩阵，作为 flaky 哨兵；定时运行走 push 同一条全量路径，不涉文档路径。因此：实现过程照旧只跑定向测试；下表 L2、L3 的"全部测试"由 CI 在 PR 上跑齐（`tests` 必过）来承担，本机不重复全量；等价性证据（第 5 节）、冒烟和变异检查仍按级别在本机做。
+
 ### L0：文档、注释
 
 - 不跑测试。
@@ -150,8 +152,8 @@ EOF
 一个回合怎么走只写在 `engine/turn.py` 的 `TurnFlow` 里：显式的状态机，停在每一个要人决策的地方，任一时刻可以 `clone()`。两种驱动走的都是它，所以改了它就是动了所有的对局：
 
 - `BattleEnv`（`ai/neural/env.py`）一次一个请求地驱动它；竞技场的 `SyncGame`（`ai/arena.py`）打在 `BattleEnv` 上，`tests/test_arena.py` 守着它没有自己的一份。
-- 线程版的 `Game.mainloop`（`main/game.py`，线程加轮询）2026-12-09 重构阶段 4e 删除（4d 之后没有使用方，联机的对局是最后一个）。它打出来的对局——11 个固定场景、两轮之间认输的那一局、9 个界面样本（带不带动画各一份）、`tools/wire.py` 的 `short` 所对照的那一局——录在 `tests/equivalence_threaded_game.json.gz`，是会话的对照；`tools/equivalence.py` 里没有 `play_threaded` 了。
-- `Session`（`session/session.py`，重构阶段 4 的会话）也一次一个请求地驱动它：2026-12-08（阶段 4 的 4c）起，这一台机器上的对局（桌面的人机和本地双人、网页的人机、终端的 AI 对 AI）都由它驱动，入口是 `session/match.py` 的 `play`；2026-12-08（4d）起联机服务器的对局也由它驱动（`main/server.py` 的 `start_session`，第二个客户端入座的时候）。答案带着它回答的那一问的编号，按到达的次序交给 `Battle.step`（2026-12-10 的 4g 之前服务器的客户端除外：那时的线上协议不带编号，`session/human.py` 的 `Unnumbered` 把答案算在座位当前被问的那一问上，没被问时来的、同一问的第二个留给下一问；4g 起线上的协议是第 2 版，服务器的座位也是 `Person`，`Unnumbered` 删除）。`tests/test_session.py` 守着它和线程版留下的记录逐条相同（固定场景和 9 个界面样本，每个座位的消息流），以及使用方看得到的事：开一局、关一局、引擎抛异常、认输和取消、定分级；`tests/test_server_session.py` 守着服务器在会话上的对局（真的 `Server` 和桌面客户端的那套协议：认输落在两条事件之间、结束紧跟着，中间没有提问；引擎抛异常时两个座位被告知对局结束；拿走座位、停服务器时会话取消）。
+- 线程版的 `Game.mainloop`（`session/game.py`，线程加轮询）2026-12-09 重构阶段 4e 删除（4d 之后没有使用方，联机的对局是最后一个）。它打出来的对局——11 个固定场景、两轮之间认输的那一局、9 个界面样本（带不带动画各一份）、`tools/wire.py` 的 `short` 所对照的那一局——录在 `tests/equivalence_threaded_game.json.gz`；它曾是会话的对照，2026-12-14（PR #153）起只作 `tools/wire.py` 的 `short` 对照，会话侧由活的对局逐点对比接住（`tools/equivalence.py` 里没有 `play_threaded`）。
+- `Session`（`session/session.py`，重构阶段 4 的会话）也一次一个请求地驱动它：2026-12-08（阶段 4 的 4c）起，这一台机器上的对局（桌面的人机和本地双人、网页的人机、终端的 AI 对 AI）都由它驱动，入口是 `session/match.py` 的 `play`；2026-12-08（4d）起联机服务器的对局也由它驱动（`net/server.py` 的 `start_session`，第二个客户端入座的时候）。答案带着它回答的那一问的编号，按到达的次序交给 `Battle.step`（2026-12-10 的 4g 之前服务器的客户端除外：那时的线上协议不带编号，`session/human.py` 的 `Unnumbered` 把答案算在座位当前被问的那一问上，没被问时来的、同一问的第二个留给下一问；4g 起线上的协议是第 2 版，服务器的座位也是 `Person`，`Unnumbered` 删除）。`tests/test_session.py` 守着它和线程版留下的记录逐条相同（固定场景和 9 个界面样本，每个座位的消息流），以及使用方看得到的事：开一局、关一局、引擎抛异常、认输和取消、定分级；`tests/test_server_session.py` 守着服务器在会话上的对局（真的 `Server` 和桌面客户端的那套协议：认输落在两条事件之间、结束紧跟着，中间没有提问；引擎抛异常时两个座位被告知对局结束；拿走座位、停服务器时会话取消）。
 - 策略 AI 的假设世界只由这个座位有权知道的东西造（阶段 3 后面几批的第二件事）：`engine/turn.py` 的 `side_of(player)` 是座位自己那一边，照引擎复制一份对局的办法复制，不带对局的东西；`field_like(field)` 是观察说的那个场地，观察不说的按"没有"造。`SmartAI.decide_action` 向真实座位只要这一样，决策、学习和兜底都读它和观察。`tests/test_engine_turn.py` 的 `TheSideOfASeat`（几十局、每一个停下来的地方，和整局副本里的那一边逐属性对照；除了数据表不和真实对局共用容器）、`AFieldAsTold`（和真实场地逐属性对照；Air Lock 之下没有天气）、`tests/test_smart_ai.py` 的 `TheWorldOfADecision`（场地跟观察走；己方跟给的那一边走；世界里够不到真实对局；真局的每一个决策点上和原来的世界逐属性相同；被困住的宝可梦在模拟里照旧被困；向真实座位只读六个属性；兜底只读观察）守着。
 - 策略 AI 的模拟（`ai/smart_ai/sim.py` 的 `simulated_battle`、`replay_turn`）推它自己造出来的假设对局，也一次一个请求地推：`TurnFlow.resume()` 让流程停在出招请求上，`replay_turn` 交进双方的动作（按座位号，0 号在前），当场答复回合中途的换人和倒下后的补位，到下一个出招请求或终局；先读 AI 的第二眼从第一眼的结局再复制一份往下打（`clone_env`、`clone_player`，和每个假设对局一样）。它不经 `Battle`：`Battle.step` 会拒掉真实座位交不出来的动作，而假设未必合法。`tests/test_smart_ai.py` 的 `TheSimulationOnTheFlow`、`tests/test_genius_ai.py` 的 `TheSecondLookOnACopy` 和 `tests/test_engine_turn.py` 的 `ABattleTakenOverWhereItStands` 守着：流程从对局站着的地方接手之后打的回合，和对局自己的流程打的相同（回合中途的换人、补位、回合末、终局）；一次模拟里的每个座位由 AI 自己的假设答复；副本的发生器是沙盒。
 - 引擎的测试也走它：`tests/battle_steps.py` 的 `round_of(game, actions, serve=None, send_in=None)` 把 `Game` 的一个回合一次一个请求地推完——这一回合、回合内被强制的换人（测试当场答复，或者谢绝）、回合末和倒下之后的补位（测试说的那一只，没说是活着的第一只）——回合完流程停下，什么都不再问。`tests/test_battle_steps.py` 拿竞技场对照：同样的队伍、动作和答复，打出来的回合和竞技场打的相同（U-turn 击倒后的一次回合内换人加一次补位、Emergency Exit、把对局打完的回合；谢绝的换人；回合之间停下）。`Utils.step_turn`、`TurnFlow.play` 和 `game.call_switch` 删除：引擎的文件里没有一处调它，`Game` 和副本的壳都没有这个方法（`tests/test_engine_turn.py` 的 `WrittenOnce`）。
@@ -174,7 +176,7 @@ EOF
 
 改了流程：
 
-- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；Z 招式只转换一次；会话的对局照请求问每个座位（`Game.update`）、每一轮由对局自己开（`TheSessionGame`），`main/game.py` 不打对局，引擎的文件里没有一处调 `call_switch`；引擎的流程、训练环境和 `Utils` 里没有生成器。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍；阶段 2b 加进来的用例在 3.12 上另跑过十遍）。
+- `tests/test_engine_turn.py` 守着流程本身：停在哪里、问的是什么；每个停下来的地方复制之后接着走和本体相同，而且不碰本体；不是当前请求的答复被拒且什么也不改；看对局不改对局；Z 招式只转换一次；会话的对局照请求问每个座位（`Game.update`）、每一轮由对局自己开（`TheSessionGame`），`session/game.py` 不打对局，引擎的文件里没有一处调 `call_switch`；引擎的流程、训练环境和 `Utils` 里没有生成器。这个模块里的对局用定好的种子，连跑二十遍结果相同（验收阶段 2a 时在两份解释器上各跑过二十遍；阶段 2b 加进来的用例在 3.12 上另跑过十遍）。
 - `tests/test_rl_env.py` 的 `ParityWithTheArenaLoop` 守着训练环境和竞技场的一致（竞技场用自己那一套：`Game(mode='test')`、真实的 `BattleLog`、模块的 `random`），必须通过。
 - 会话和新内核对得上：`tests/test_engine_turn.py` 的 `TheSessionGame`。同队伍、同种子、同动作，会话（`tools/equivalence.py` 的 `play_sessioned`）打出来的，和 `BattleEnv` 驱动流程打出来的，每个决策点的观测、掩码、动作和事件都相同，结局也相同：是打完的那 11 个固定场景（U-turn、被 Roar 换下、Mega 加 Z 招、双方补位、踩钉子补位再倒下、策略 AI 打的一局等），另有一局里带 Emergency Exit 的宝可梦换了九次。它只覆盖固定的场景，不是语料：基线里的样本（`ui/messages`，认输、重赛、断线都在里面；阶段 4 的基线是线程版录的，4e 之后由会话录）每一批都要验，冒烟 3 照跑。
 - 基线里的对局是旧玩家打出来的，回合内被强制的换人（U-turn、Roar、Eject Button、多段攻击中途的换人）在里面出现得不多。改了流程里这些地方，另外拿手写的场景在新旧两棵树上对照：每个场景、每个种子，两边每个停下来的地方的事件、战报文本和状态都要相同（阶段 2a 用的是 43 个场景、种子 1 到 14，脚本没有进仓库，记在方案 7.3 节）。
@@ -186,13 +188,13 @@ EOF
 
 ### 5.7 界面和联机
 
-`main/client_ui.py`、`main/client.py`、`main/team_selection.py` 和 `main/login_diag.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_switch_slots.py`、`tests/test_login_dialog.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、换人槽的名字、登录对话框、开局的设置流程和设置对话框的各个部件（`main/team_selection.py` 拆在 `main/team_preview.py`、`main/team_browser.py`、`main/setup_theme.py`、`main/setup_widgets.py`、`main/team_art.py` 里）。对战窗口显示的文字自重构阶段 4f-1（2026-12-09）起算在 `ui/format.py`（不导入 PyQt5），样式在 `ui/styles.py`：`tests/test_ui_status.py` 不开窗口测前者（`FieldTokensTests`、`SideTokensTests`、`PivotTokensTests`、`TurnPromptTests`、`WhereTheFormattingLivesTests`），`tests/test_web_client_js.py` 的 `FormattingTests` 拿页面的 `format.js` 和它逐个对照；样式的值只有 `PkmBadges` 那一段有用例钉着，其余靠两个界面的 dump。一条消息里每个控件该显示什么自重构阶段 4f-2（2026-12-09）起由 `ui/presenter.py` 算成视图模型（不导入 PyQt5）：`tests/test_ui_presenter.py` 拿 `tests/presenter_<样本>.json.gz` 里存着的、改动之前的窗口读到的东西逐字段对展示器（不开窗口），再把同样的消息喂给窗口、读完控件逐项比，血条的走法也在内；夹具由 `tools/ui_fixture.py` 在还没有展示器的树上生成。大厅 `ui/lobby.py` 有 `tests/test_ui_lobby.py`（布局；快捷区和对战中心是同一份配置；两处的开始开同一局、关掉对战窗口回到大厅；从大厅联机，其中一类连真的 `main/server.py`；`run.py`），内嵌成对战中心那一页的对话框在 `tests/test_ui_setup.py` 的 `EmbeddedDialogTests`，网页的大厅在 `tests/test_web_client_js.py` 的 `LobbyTests`（拿桌面的大厅做输入，对同一批输入比快捷区显示什么）；大厅是什么、为什么这样做见 [`../LOBBY.md`](../LOBBY.md)。`myPlayer` 载入对话框所选队伍的那一段（`main/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动。`main/server.py` 有 `tests/test_server.py`（战绩怎么记、一条消息发给谁、离开和回来的客户端、等待中的对局、配对；不要 Redis，也不要事件循环），要事件循环的那部分在 `tests/test_web_server.py` 的 `GameServerTests` 里（真的 `Server`，Redis 用替身，要装 `redis` 包）。网页客户端（`web/`、`main/web_server.py`）有 `tests/test_web_server.py`（服务端：真的 socket、真的引擎、对战服务器配一个 Redis 替身）和 `tests/test_web_client_js.py`（页面里不碰浏览器的脚本，在 node 里跑，PATH 上要有 `node`）；网页的窗口本身（`web/battle.js` 里碰到 DOM 的部分）没有自动化测试。`main/ui_player.py` 的其余部分只在 `tests/test_ui_client.py`、`tests/test_ui_setup.py`、`tests/test_game_shutdown.py` 的开局和收尾流程里被带到；本机的对局由会话驱动的那一段（`session/`，2026-12-08 重构阶段 4c 起：开一局、关一局、引擎抛异常、认输、定分级）由 `tests/test_session.py` 守着。动到了就：
+`ui/battle_window.py`、`app/desktop.py`、`ui/dialogs/team_selection.py` 和 `ui/dialogs/login_diag.py` 只有一部分自动化测试：`tests/test_ui_client.py`、`tests/test_ui_status.py`、`tests/test_ui_switch_slots.py`、`tests/test_login_dialog.py`、`tests/test_ui_setup.py` 和 `tests/test_ui_setup_parts.py` 在离屏的 Qt 上驱动界面（要先设 `QT_QPA_PLATFORM=offscreen`），覆盖界面状态机、场上状态的显示、换人槽的名字、登录对话框、开局的设置流程和设置对话框的各个部件（`ui/dialogs/team_selection.py` 拆在 `ui/dialogs/team_preview.py`、`ui/dialogs/team_browser.py`、`ui/dialogs/setup_theme.py`、`ui/dialogs/setup_widgets.py`、`ui/dialogs/team_art.py` 里）。对战窗口显示的文字自重构阶段 4f-1（2026-12-09）起算在 `ui/format.py`（不导入 PyQt5），样式在 `ui/styles.py`：`tests/test_ui_status.py` 不开窗口测前者（`FieldTokensTests`、`SideTokensTests`、`PivotTokensTests`、`TurnPromptTests`、`WhereTheFormattingLivesTests`），`tests/test_web_client_js.py` 的 `FormattingTests` 拿页面的 `format.js` 和它逐个对照；样式的值只有 `PkmBadges` 那一段有用例钉着，其余靠两个界面的 dump。一条消息里每个控件该显示什么自重构阶段 4f-2（2026-12-09）起由 `ui/presenter.py` 算成视图模型（不导入 PyQt5）：`tests/test_ui_presenter.py` 拿 `tests/presenter_<样本>.json.gz` 里存着的、改动之前的窗口读到的东西逐字段对展示器（不开窗口），再把同样的消息喂给窗口、读完控件逐项比，血条的走法也在内；夹具由 `tools/ui_fixture.py` 在还没有展示器的树上生成。大厅 `ui/lobby.py` 有 `tests/test_ui_lobby.py`（布局；快捷区和对战中心是同一份配置；两处的开始开同一局、关掉对战窗口回到大厅；从大厅联机，其中一类连真的 `net/server.py`；`run.py`），内嵌成对战中心那一页的对话框在 `tests/test_ui_setup.py` 的 `EmbeddedDialogTests`，网页的大厅在 `tests/test_web_client_js.py` 的 `LobbyTests`（拿桌面的大厅做输入，对同一批输入比快捷区显示什么）；大厅是什么、为什么这样做见 [`../LOBBY.md`](../LOBBY.md)。`myPlayer` 载入对话框所选队伍的那一段（`ui/ui_player.py` 的 `apply_team_choice`、`set_team`）由 `tests/test_ui_setup.py` 和 `tests/test_tiers.py` 驱动。`net/server.py` 有 `tests/test_server.py`（战绩怎么记、一条消息发给谁、离开和回来的客户端、等待中的对局、配对；不要 Redis，也不要事件循环），要事件循环的那部分在 `tests/test_web_server.py` 的 `GameServerTests` 里（真的 `Server`，Redis 用替身，要装 `redis` 包）。网页客户端（`web/`、`app/web_server.py`）有 `tests/test_web_server.py`（服务端：真的 socket、真的引擎、对战服务器配一个 Redis 替身）和 `tests/test_web_client_js.py`（页面里不碰浏览器的脚本，在 node 里跑，PATH 上要有 `node`）；网页的窗口本身（`web/battle.js` 里碰到 DOM 的部分）没有自动化测试。`ui/ui_player.py` 的其余部分只在 `tests/test_ui_client.py`、`tests/test_ui_setup.py`、`tests/test_game_shutdown.py` 的开局和收尾流程里被带到；本机的对局由会话驱动的那一段（`session/`，2026-12-08 重构阶段 4c 起：开一局、关一局、引擎抛异常、认输、定分级）由 `tests/test_session.py` 守着。动到了就：
 
-- 有自动化测试的部分，跑上面这些模块；改了界面的观感，另外离屏渲染截图看一眼。动了网页的窗口，在浏览器里把涉及的路径真的走一遍（点按钮、输文字、按键，不是直接调函数），并和桌面窗口对着看：页面是 `main/client_ui.py` 的移植，同一条消息进来，每个控件应该一样。动了 `main/server.py`，把 `GameServerTests` 连着多跑几遍：它测的是几个线程之间的先后，一遍过了不算；动了联机的，另外拿桌面客户端和网页实打几局（配对、认输、重赛、对局进行中刷新页面回到同一局、对局结束时不在场再回来）。
-- 界面收到的消息有固定的样本：`python tools/equivalence.py ui --out <临时目录>/before-ui.jsonl.gz` 录下本地的对局发给每个座位的每条消息和座位交出的每个动作（2026-12-08 重构阶段 4c 起由会话驱动；线程版对局 4e 删除，它留下的记录 `tests/equivalence_threaded_game.json.gz` 是对照）（开局、出招、Mega/Z、回合内换人、双方补位、认输、重赛、断线后回来），`--animate` 录的是座位开着动画收到的那一份（节拍），`--corpus <目录>` 另外把它们写成逐条的文件，用来驱动界面；改动之后 `verify` 同一个文件。动了 `Game.get_state`、`Game.update`、`Game.send_log`、`Game.send_beat` 或对局流程的，录一遍再验证。
-- 经真的服务器的记录是 `python tools/wire.py online <文件>` 和 `python tools/wire.py pve <文件>`（联机服务器；网页服务器的 `/ws/pve`）：动了 `main/server.py`、`OnlineLink`、`LocalBattle` 或线上格式的，`verify` 阶段 4 的基线（位置记在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 5 节）。重连、重赛、认输在真服务器上的那一段靠它，不靠手工。
+- 有自动化测试的部分，跑上面这些模块；改了界面的观感，另外离屏渲染截图看一眼。动了网页的窗口，在浏览器里把涉及的路径真的走一遍（点按钮、输文字、按键，不是直接调函数），并和桌面窗口对着看：页面是 `ui/battle_window.py` 的移植，同一条消息进来，每个控件应该一样。动了 `net/server.py`，把 `GameServerTests` 连着多跑几遍：它测的是几个线程之间的先后，一遍过了不算；动了联机的，另外拿桌面客户端和网页实打几局（配对、认输、重赛、对局进行中刷新页面回到同一局、对局结束时不在场再回来）。
+- 界面收到的消息有固定的样本：`python tools/equivalence.py ui --out <临时目录>/before-ui.jsonl.gz` 录下本地的对局发给每个座位的每条消息和座位交出的每个动作（2026-12-08 重构阶段 4c 起由会话驱动；线程版对局 4e 删除，它留下的记录 `tests/equivalence_threaded_game.json.gz` 曾是会话的对照，2026-12-14 起只作 `tools/wire.py` 的对照）（开局、出招、Mega/Z、回合内换人、双方补位、认输、重赛、断线后回来），`--animate` 录的是座位开着动画收到的那一份（节拍），`--corpus <目录>` 另外把它们写成逐条的文件，用来驱动界面；改动之后 `verify` 同一个文件。动了 `Game.get_state`、`Game.update`、`Game.send_log`、`Game.send_beat` 或对局流程的，录一遍再验证。
+- 经真的服务器的记录是 `python tools/wire.py online <文件>` 和 `python tools/wire.py pve <文件>`（联机服务器；网页服务器的 `/ws/pve`）：动了 `net/server.py`、`OnlineLink`、`LocalBattle` 或线上格式的，`verify` 阶段 4 的基线（位置记在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 5 节）。重连、重赛、认输在真服务器上的那一段靠它，不靠手工。
 - 两个界面在同一条消息下各显示什么，用 `python tools/ui_dump.py run <语料目录> <输出目录>` 录、`python tools/ui_dump.py compare <a> <b>` 比：先各和阶段 4 的基线比（动了窗口、页面的，0 行不同；不同的行必须是自己声明的），再桌面对网页（不同的行只在登记过的字段上，登记的清单在 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 5 节）。网页那一半要浏览器工具的环境，用法也在那里。
-- 设置对话框按屏幕的大小开，不超过屏幕：离屏平台的屏幕只有 800×600，对话框会被压到 776×552。要按它的最小尺寸 900×640 或默认的 1080×760 量它，先把 `main.team_selection.screen_room` 换成一块够大的屏幕（`tests/test_ui_setup.py` 的 `SetupDialogTests`、`DialogLayoutTests` 是这么做的）。
+- 设置对话框按屏幕的大小开，不超过屏幕：离屏平台的屏幕只有 800×600，对话框会被压到 776×552。要按它的最小尺寸 900×640 或默认的 1080×760 量它，先把 `ui.dialogs.team_selection.screen_room` 换成一块够大的屏幕（`tests/test_ui_setup.py` 的 `SetupDialogTests`、`DialogLayoutTests` 是这么做的）。
 - 测试里凡是会弹出对话框的调用，都要放在"把对话框换成桩"的那个作用域里面执行。真实的对话框是模态的，离屏下没有人去点它，测试会一直停在那里。桩要接受任意的关键字参数。
 - 要构建真实对话框来量它、驱动它的用例，把自己的设置文件传进去（`settings=QSettings(<临时文件>, QSettings.IniFormat)`）。不带 `settings` 的对话框会把这一次的选择写进玩家自己的设置（Windows 上是注册表）。`tests/test_ui_setup.py` 的 `setUpModule` 不放行这样的对话框；临时脚本（走 `run_client_1p` 之类入口的）要把 `team_selection.QSettings` 换成自己的文件。
 - 对局类的用例不要用随机预置队伍：抽到解析不了的队伍时用例只能等到超时（线程版的对局里是线程直接退出）（2026-11-30 之前 `team/41` 就是这样，现在每套预置都解析得了，但随机抽的队伍仍让对局不可复现）。`tests/test_ui_setup.py` 的 `loadable_team()` 给的是一套一定解析得了的预置队伍。
@@ -215,6 +217,44 @@ EOF
 - **手机的尺寸**至少看三种：竖屏 390×844、窄一点的 360×640、横屏 844×390。看的是：没有横向滚动条；按钮点得到（不小于约 40×40）；字看得清；对话框能滚到底，开始和取消一直在够得着的地方；输入框聚焦时页面不被键盘遮住、不被浏览器自动放大。
 - **只动了桌面**（比如 Qt 自己的绘制）：也在网页里找到对应的部分，确认它本来就一致，或者一并列进改动。汇报里写明网页那一半做了什么。
 - **只动了网页**（比如手机的布局）：反过来核对桌面是不是缺同样的信息。
+
+### 5.9 规则层批次与规则修复 PR
+
+架构重构阶段 5（[`../plans/STAGE5_RULES.md`](../plans/STAGE5_RULES.md)，结构批次 5a–5h 覆盖报告见 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)）把具名规则收进 `engine/hooks.py`、`engine/rules/`、`engine/effects/` 和 `data/dex.py`。之后动规则层按两类走：**纯结构批次**（不改对局行为）和**规则修复 PR**（有意改变规则行为），不得混在同一个 PR 里。
+
+**两样核查工具（均从仓库根目录在 Python 3.12 下运行）：**
+
+```bash
+# 清单扫描：规则代码（默认）、AI 或全部文件里按名字比较/查表的位置
+python tools/rule_names.py .
+python tools/rule_names.py . --name 'Speed Boost'
+python tools/rule_names.py . --class move --scope rule
+
+# 覆盖报告：先导出清单 JSON，再拿 tools/equivalence.py 录制的规则语料记录带探针重放，输出全部登记处理函数与剩余位置的命中明细
+python tools/rule_names.py . --json <仓库外路径>/sites.json
+python tools/rule_coverage.py . --sites <仓库外路径>/sites.json --corpus ~/workspace/pbe_equivalence/20261211_master_2475423/stage5/rules.jsonl.gz --out <仓库外路径>/coverage.md
+```
+
+- 详细格式与原理解释见 [`../plans/EQUIVALENCE_TOOL.md`](../plans/EQUIVALENCE_TOOL.md) 第 6.1 节。
+- 规则层的纯净性（禁止打印、抽随机数、读时钟、开文件，允许的导入列表 `GIVEN`、唯一报告出口 `SETTLE`、`data/dex.py` 字段交代表同步）由 `tests/test_rules_registry.py`、`tests/test_engine_report.py` 与 `tests/test_views.py` 强制守卫；新增规则模块或钩子点必须同步更新相应守卫清单。
+
+**纯结构批次（不改行为，L3）：**
+
+1. **特征测试先行**：在旧代码干净导出上录制涵盖每个待迁处理函数的场景测试，先提交并通过。
+2. **差异白名单为空**：`tests/test_rules_corpus.py`（562 局规则语料）与 30 份历史基线（阶段 4 引擎/策略 AI/界面/联机记录）必须全部 0 differ，未改公告时界面 dump 可按规则说明免重录。
+3. **变异检查 100% 察觉**：对本批每个新增/改动处理函数逐一撤项（并恢复注册表字典次序），确认特征测试能察觉（0 漏网）；做完按文件哈希还回并清理 `__pycache__`。
+4. **成对性能实测**：两份 `git archive` 干净导出在单线程数学库下交替成对测基准 60 局 CPU 时间，相对 5a 累计中位数须守在 10% 阶段预算以内。
+
+**规则修复 PR（有意改变行为，与结构批次分开）：**
+
+1. **先写失败的场景测试**：按官方规则（Showdown / 神奇宝贝百科）写场景回归测试，先在旧代码上跑并确认失败，修复后通过。
+2. **先写声明差异白名单，并用 `--known` 验证**：动代码前写下本次修复预期影响的对局特征与原因，并写成 `tools/equivalence.py verify --known <差异说明.json>` 的声明文件；对旧基线运行 `verify --known <差异说明.json>`，确保每一处差异都落在声明范围内，无任何未声明差异。
+3. **更新规则语料与新基线（不覆盖旧基线）**：
+   - 更新仓库内的规则语料对照结果：`python tools/rule_corpus.py --expected`（提交进同一 PR）。
+   - 若将 `data/dex.py` 中某字段从 `unwired` 改为 `read`，同步更新 `MOVE_FIELDS` / `DEX_FIELDS`。
+   - 规则修复合入 `master` 后，在仓库外按新命名录一份新基线：`~/workspace/pbe_equivalence/<YYYYMMDD>_master_<短提交号>/stage5/`；**旧基线目录保留不覆盖**。
+4. **AI 与下游校准**：规则变化牵动策略 AI、旧 AI（`tests/test_old_ai_queries.py`）或文档（`docs/PENDING_ISSUES.md` 挪到 `docs/CHANGELOG.md` 注明原编号）时，在同一 PR 内一并校准并说明。
+5. **变异检查**：把修复逐项撤掉，确认新增的场景回归测试会失败。
 
 ## 6. 优化
 
@@ -268,7 +308,7 @@ EOF
 | 1b | `python ai/arena.py --a AlphaPlayer --b RandomPlayer --games 10 --workers 4` | 旧 AI 和竞技场的对局循环 | 2 秒 |
 | 2a | `python ai/arena.py --a SmartPlayer --b AlphaPlayer --games 4 --workers 4` | 策略 AI 完整打完 8 局 | 20 秒 |
 | 2b | `python ai/arena.py --a GeniusPlayer@shallow --b SmartPlayer --games 2 --workers 4` | 先读 AI（关掉第二层回看）完整打完 4 局 | 30 秒 |
-| 3 | `python -c "import main.game as g; g.AI_LEVEL='alpha'; g.game_nums=1; g.run()"` | 真实的本机对局，一局（2026-12-08 重构阶段 4c 起由会话驱动，走终端菜单的 0 的入口 `run_client_test`；最后打出一行战绩） | 1 分钟 |
+| 3 | `python -c "import session.game as g; g.AI_LEVEL='alpha'; g.game_nums=1; g.run()"` | 真实的本机对局，一局（2026-12-08 重构阶段 4c 起由会话驱动，走终端菜单的 0 的入口 `run_client_test`；最后打出一行战绩） | 1 分钟 |
 
 怎么看结果：
 

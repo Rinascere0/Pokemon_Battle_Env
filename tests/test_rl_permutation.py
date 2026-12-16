@@ -23,7 +23,9 @@ ROOT = __file__[:__file__.rindex('/tests/')]
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib.read_team import read_team_by_id   # noqa: E402
+
+from data.teams import read_team_by_id
+
 from ai.neural import BattleEnv, Encoder, EnvPlayer, Memory   # noqa: E402
 from ai.neural.encode import mask_from_state   # noqa: E402
 from ai.neural.env import since   # noqa: E402

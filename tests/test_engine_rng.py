@@ -22,11 +22,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from main.env import Env                                       # noqa: E402
+from engine.env import Env                                       # noqa: E402
 from tests.battle_steps import round_of                         # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _mon, _pivot  # noqa: E402
+from tests.fixtures import _battle, _mon, _pivot                  # noqa: E402
 from tests.test_engine_moves import _move_action               # noqa: E402
-from tests.test_smart_ai import quiet                          # noqa: E402
+from tests.fixtures import quiet                               # noqa: E402
 
 # both take a few hits without going down: what four turns of the battle below need
 STEELIX = _mon('Steelix', 'Leftovers', 'Sturdy', ['Earthquake', 'Iron Head', 'Protect', 'Toxic'])
@@ -36,16 +36,16 @@ MODULE_RANDOM = random                      # the module every engine module imp
 # where a draw is still the module's own, on purpose: before a battle exists (a Pokemon is built,
 # the tier and the opponent of a game are drawn) or the player's own (a built-in AI picks a move)
 MODULE_DRAWS = {
-    'main/pokemon.py': ('__init__',),
-    'main/game.py': ('genius_style', 'net_model'),        # the opponent of a game: its character, or the network of level "net"
-    'main/player.py': ('gen_action', 'gen_switch', 'gen_move'),
+    'engine/pokemon.py': ('__init__',),
+    'session/game.py': ('genius_style', 'net_model'),        # the opponent of a game: its character, or the network of level "net"
+    'ai/players.py': ('gen_action', 'gen_switch', 'gen_move'),
     'session/match.py': ('deal_tier',),           # the tier of a game, drawn there since stage 4c of the refactor
 }
 # the engine's files, and where the tier of a game is dealt (a draw before a battle exists, on purpose); with them
 # the rule layer of stage 5 (engine/hooks.py, data/dex.py, engine/effects/, engine/rules/...: registries and numbers
 # today, the handlers of the rules from batch 5b on), listed by tools/rule_names.py
 import tools.rule_names as rule_names                                 # noqa: E402
-ENGINE_FILES = ('main/env.py', 'main/utils.py', 'main/pokemon.py', 'main/game.py', 'main/player.py',
+ENGINE_FILES = ('engine/env.py', 'engine/utils.py', 'engine/pokemon.py', 'session/game.py', 'ai/players.py',
                 'session/match.py') + tuple(rule_names.layer_files(ROOT))
 DRAW = ('choice', 'choices', 'randint', 'uniform', 'random', 'sample', 'shuffle', 'randrange')
 

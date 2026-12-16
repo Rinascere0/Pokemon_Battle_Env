@@ -47,24 +47,31 @@ from data.moves import Moves
 from data.pokedex import pokedex
 from engine import queries
 from engine.observe import UNREVEALED, observe
-from lib.const import logType, mega_stones, vstatus_turn
+
+from engine.ids import logType, vstatus_turn
+from engine.rules.items import MEGA_STONES as mega_stones
+
 
 # What a weather, a terrain or a screen lasts without the item that makes it last longer (eight with it).
 FIVE = 5
-WEATHERS = frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+WEATHERS = (frozenset(move['weather'] for move in Moves.values() if move.get('weather'))
+            | frozenset(('desolateland', 'primordialsea', 'deltastream')))
 TERRAINS = frozenset(move['terrain'] for move in Moves.values() if move.get('terrain'))
 # The three screens, as ``Env.add_sidecond`` names them in its announcement (the seat is the actor) and as a
 # condition of a side is keyed.  Every other condition of a side, and every pseudo-weather, lasts what its move or
 # the engine fixes: announced when it is set, so what is left of it is public.
 SCREENS = ('reflect', 'lightscreen', 'auroraveil')
 
-# The volatile statuses the engine counts down every round (``lib.const.vstatus_turn``, in ``end_turn``) from the
-# duration the move that sets them fixes (the move table's ``condition.duration``): status -> how many rounds.
-# Every other status is told as a flag: its count is drawn at random, or the engine never counts it down.
+# The volatile statuses whose remaining turns the information contract projects to the other side
+# (docs/INFORMATION_CONTRACT.md, ai/neural/encode.py MAPPING=1, ui/format.py _VSTATUS_TOLD):
+# counted down every round in ``end_turn`` from a fixed duration.  Short move-internal volatiles
+# (``bide``, ``charge``, ``laserfocus``) are counted down by the engine (pending issue 138) but
+# kept as flags in the projection so the information contract and neural MAPPING=1 stay intact.
+_SHORT_VOLATILES = frozenset(('bide', 'charge', 'laserfocus'))
 LEFT = {}
 for _move in Moves.values():
     _status, _condition = _move.get('volatileStatus'), _move.get('condition') or {}
-    if _status in vstatus_turn and _condition.get('duration', 0) > 1:
+    if _status in vstatus_turn and _status not in _SHORT_VOLATILES and _condition.get('duration', 0) > 1:
         LEFT.setdefault(_status, set()).add(_condition['duration'])
 LEFT = dict((status, min(turns)) for status, turns in LEFT.items())
 
@@ -96,6 +103,7 @@ class Told(object):
     def over(self):
         """A round was counted down (``Env.step``): what is told from now on is the next round's."""
         self.rounds += 1
+        self.acted.clear()
 
     def __eq__(self, other):
         """Two ledgers told the same, in the same rounds, are the same."""
@@ -110,6 +118,7 @@ class Told(object):
         self.counts = {}
         self.flinched = {}
         self.items = {}
+        self.acted = set()
 
     def note(self, actor, event, target, val=0, type=logType.common):
         """One event as the log is given it: the records ``emit`` made (``EventSeat``, ``EventMon``), or the engine's
@@ -137,6 +146,8 @@ class Told(object):
                 self.sides.pop((actor, ended), None)
         else:
             key = actor
+            if event in ('use', '+flinch', '+slp', '+par', '+frz', '+confusion', '+taunt', '+attract', '+mustrecharge', '+truant'):
+                self.acted.add(key)
             if event in HELD:
                 self.items[key] = (True, HELD[event])
             elif event in GONE:
@@ -150,14 +161,14 @@ class Told(object):
             elif event == '+flinch':
                 self.flinched[key] = now
             elif event in LEFT:
-                self.counts[key + (event,)] = now
+                self.counts[key + (event,)] = now + (1 if event in ('taunt', 'encore') and key in self.acted else 0)
             elif ended in LEFT or event == '-vstatus':
                 self.counts.pop(key + (val if event == '-vstatus' else ended,), None)
             elif isinstance(target, tuple):       # a Pokemon
                 where = target
                 if event in HURTS:
                     self.items[where] = (True, HURTS[event])
-                elif event == 'knockoff':
+                elif event in ('knockoff', 'steal'):
                     self.items[where] = (False, val)
                 elif event == 'trick':
                     self.items[where] = (False, None)      # what it held went to the actor; what it got is told after

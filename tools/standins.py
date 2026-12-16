@@ -2,7 +2,7 @@
 socket, small enough to read at one sitting.
 
 ``_ThreadedSocket`` is a little server on the loopback interface; ``_FakeRedis`` is the part of
-Redis ``main/server.py`` speaks to (strings, hashes, lists, RESP2 or RESP3); ``WsClient`` is a
+Redis ``net/server.py`` speaks to (strings, hashes, lists, RESP2 or RESP3); ``WsClient`` is a
 WebSocket connection as a browser opens one.  They were in ``tests/test_web_server.py`` until
 stage 4, batch 4a (2026-12-07), and are here because ``tools/wire.py`` records what the servers
 put on the wire through them too.
@@ -64,7 +64,7 @@ class _ThreadedSocket(threading.Thread):
 
 
 class _FakeRedis(_ThreadedSocket):
-    """The part of Redis ``main/server.py`` speaks to: strings, hashes, lists, in RESP2 or
+    """The part of Redis ``net/server.py`` speaks to: strings, hashes, lists, in RESP2 or
     in RESP3 as the client asks (redis-py 5 and later start with ``HELLO 3``)."""
 
     def __init__(self):

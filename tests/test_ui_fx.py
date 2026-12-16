@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The battle animated in the desktop window, drawn with Qt (``ui/fx_paint.py``, ``ui/fx_store.py``,
-``ui/fx_stage.py``, ``ui/fx_player.py``) and wired into the window and its client (``main/client_ui.py``,
-``main/client.py``).  Its plan and geometry are compared with the page's in ``tests/test_ui_fx_plan.py``.
+``ui/fx_stage.py``, ``ui/fx_player.py``) and wired into the window and its client (``ui/battle_window.py``,
+``app/desktop.py``).  Its plan and geometry are compared with the page's in ``tests/test_ui_fx_plan.py``.
 
 Offscreen, as the tests of the desktop window are.  The stage is asked what it would draw at a moment (what
 ``frame`` lists), and a few frames are painted and looked at pixel by pixel; the player runs on a clock of the
@@ -28,13 +28,13 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from main import beats  # noqa: E402
+from ui import beats  # noqa: E402
 
 try:
     from PyQt5.QtCore import QPoint, QRect, QSettings, QSize, Qt, QThread, QTimer
     from PyQt5.QtGui import QColor, QImage, QPainter, QMovie, QPixmap
     from PyQt5.QtWidgets import QApplication, QLabel, QTextEdit, QWidget
-    import main.client as client_module
+    import app.desktop as client_module
     from net import protocol
     from ui import fx_paint, fx_plan as plan, fx_stage, fx_store
     from ui import fx_player
@@ -178,7 +178,7 @@ class _Store(object):
 
 
 class _Window(QWidget):
-    """What ``ui/fx_player.py`` and ``main/client.py`` need of ``Client_UI``, and of its client."""
+    """What ``ui/fx_player.py`` and ``app/desktop.py`` need of ``Client_UI``, and of its client."""
 
     def __init__(self, online=False):
         super().__init__()
@@ -765,17 +765,21 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(plan.state_at(faint, [['hp', 'my', 5, -10.0], ['hp', 'foe', 0, -10.0]], [['foe', 3]]), faint)
         self.assertEqual((plan.state_at(None, [], []), plan.state_at({}, [['hp', 'my', 0, 5.0]], [])), ({}, {}))
 
-    def test_the_states_a_page_is_set_to_along_a_beat_are_the_player_s_save_pending_152(self):
-        """``fx_plan.cue_states`` says, cue by cue, the state a window is set to along a beat that it animates --
-        since batch 4h of the refactor what the server works the page's view models out for (``main/web_server.py``
-        ``PageView``); the page kept this rule itself until then.  It is held here against the desktop's player, which
-        keeps the rule of its own: over these beats every state the player hands its window is one of them, at the
-        same cue, and they are as many -- a move that lands, a drain told of after its hit, a switch into the stones,
-        a sendout that tells of HP at its start too (the player sets its window twice there, to the same state), at
-        Speed 1 and at Speed 4.  They differ at one kind of cue only, as the two windows did before the batch
-        (pending issue 152): the HP told in the lines of no step, the end of a turn -- the page shows it at once, the
-        desktop's window only at the next message.  The state a beat is given with is not touched, and a cue that sets
-        no window has None."""
+    def test_the_states_a_window_is_set_to_along_a_beat_are_cue_states(self):
+        """``fx_plan.cue_states`` says, cue by cue, the state a window is set to along a beat that it animates.  The
+        page's server works its view models out of it (``app/web_server.py`` ``PageView``) and the desktop's player
+        sets its window by it: over these beats every state the player hands its window is one of them, at the same
+        cue -- a move that lands, a drain told of after its hit, a switch into the stones, a sendout that tells of
+        HP at its start too, the end of a turn -- at Speed 1 and at Speed 4 (the cues are the beat's own).  Until
+        2026-12-13 the player kept a rule of its own and set its window at none of the lines of no step (pending
+        issue 152).
+
+        A beat since 2026-12-13 says what the battle was at each of its cues (``'cues'``, ``ui/beats.py``): the
+        state of its end with that put back.  So a Mega Evolution is on the field from its own line, the HP before
+        a blow is the HP before it, and a Pokémon that faints is still up until its fainting is over -- and gone at
+        the first cue after.  Before, a beat said nothing of it: everything but HP came with the state of the end,
+        at whatever cue next set the window.  Cues that come to the same are one state (the player sets its window
+        once); the state a beat is given with is not touched; a cue that leaves the window as it is has None."""
         drain = {'v': 1, 'kind': 'move', 'parts': [
             {'kind': 'move', 'clip': None, 'user': ['my', 0], 'target': ['foe', 0], 'move': 'gigadrain',
              'start': [['log', 'Mine used Giga Drain!']], 'hit': [['log', '(Theirs lost 50% of its health!)'], ['hp', 'foe', 0, -50.0]],
@@ -798,61 +802,105 @@ class PlayerTests(unittest.TestCase):
             {'kind': 'sendout', 'clip': 'fx:sendout', 'user': ['my', 1], 'target': None,
              'start': [['log', 'Go! Second!'], ['hp', 'my', 1, -25.0]], 'hit': [], 'end': [['log', 'the stones']]}]}
 
-        def state_of(my_hps, my_pivot=0, my_alive=None, foe_hps=(1.0,)):
+        def state_of(my_hps, my_pivot=0, my_alive=None, foe_hps=(1.0,), my_name='Mine'):
             """A state as ``_state`` builds one, with as many Pokémon a side as given (their HP as shares)."""
             return {'round': 3, 'env': {'weather': None, 'terrain': None},
                     'my_team': {'pivot': my_pivot,
-                                'pkms': [{'name': 'Mine %d' % i, 'alive': (my_alive or [True] * len(my_hps))[i], 'hp_perc': hp}
+                                'pkms': [{'name': my_name if i == my_pivot else 'Mine %d' % i,
+                                          'alive': (my_alive or [True] * len(my_hps))[i], 'hp_perc': hp}
                                          for i, hp in enumerate(my_hps)]},
                     'foe_team': {'pivot': 0, 'pkms': [{'name': 'Theirs %d' % i, 'alive': True, 'hp_perc': hp}
                                                       for i, hp in enumerate(foe_hps)]}}
+
+        def field(state):
+            """What a window reads of the two on the field, mine and theirs: the name, the HP and whether it is up."""
+            def one(p):
+                return (p['name'], p['hp_perc'], p['alive'])
+            return one(state['my_team']['pkms'][state['my_team']['pivot']]), one(state['foe_team']['pkms'][0])
 
         def hp(state):
             return ([(p['hp_perc'], p['alive']) for p in state['my_team']['pkms']],
                     [(p['hp_perc'], p['alive']) for p in state['foe_team']['pkms']])
 
-        def once(states):                  # the player sets its window twice at one cue, to the same state
-            return [state for k, state in enumerate(states) if k == 0 or state != states[k - 1]]
+        def once(values):                  # set twice over to the same thing: said once
+            return [v for k, v in enumerate(values) if k == 0 or v != values[k - 1]]
 
         def played(beat, state):
-            """The states the player hands its window while it plays ``beat`` to its end, and what ``cue_states``
-            says for the page: (the cues of the plan, the states by the number of their cue)."""
+            """The states the player hands its window while it plays ``beat`` to its end, in their order, and what
+            ``cue_states`` says of it: the state of each cue that has one, by the number of the cue."""
             self.window.updates = []
             self._take(beat, state)
             self._until(plan.plan(beat, self.store.index.get('clips'), 1)['length'] + 50)
             self.assertIsNone(self.player.playing)
             said = plan.cue_states(beat, state)
             self.assertEqual(len(said), len(plan.plan(beat, None, 1)['cues']))
-            return once([shown for shown, _ in self.window.updates]), {k: at for k, at in enumerate(said) if at is not None}
+            return [shown for shown, _ in self.window.updates], {k: at for k, at in enumerate(said) if at is not None}
 
-        whole = ([(0.0, True)], [(1.0, True)])
-        poisoned = ([(0.375, False)], [(0.9375, True)])
-        cases = [                                # (the beat, its state, what the page is set to: the cue, the HP of both sides)
-            (_beat(), _state(), {2: [whole]}),
-            (drain, _state(True, 0.75, 0.5), {1: [([(0.5, True)], [(0.5, True)])], 2: [([(0.75, True)], [(0.5, True)])]}),
+        # what was other at a cue than at the end of the beat: a path into the state, and what it had there
+        mine, theirs = ['my_team', 'pkms', 0], ['foe_team', 'pkms', 0]
+        unhurt = [[mine + ['hp_perc'], 1.0]]              # mine, before the blow that knocks it out
+        whole = [[theirs + ['hp_perc'], 1.0]]             # theirs, before the blow it takes
+        before_all = [[mine + ['name'], 'Mine']] + whole  # and mine before it evolved
+        evolved = {'v': 2, 'kind': 'move', 'parts': [
+            {'lines': [['log', 'Round 3']]},
+            {'kind': 'other', 'clip': 'common:megaevolution', 'user': ['my', 0], 'target': None,
+             'start': [['log', 'Mine evolved into Mine-Mega!']], 'hit': [], 'end': []},
+            {'kind': 'move', 'clip': None, 'user': ['my', 0], 'target': ['foe', 0], 'move': 'icebeam',
+             'start': [['log', 'Mine-Mega used Ice Beam!']],
+             'hit': [['log', "(Theirs lost 50% of its health!)"], ['hp', 'foe', 0, -50.0]], 'end': []}],
+            # the blow is dealt before its line is told: the HP it takes is put back until the cue of that line
+            'cues': [before_all, whole, whole, whole, whole, None, None]}
+        knocked_out = dict(_beat(), v=2, parts=_beat()['parts'] + [{'lines': [['log', 'a line after the fainting']]}],
+                           cues=[unhurt, unhurt, None, None, None, None, None, None])
+
+        def each(readings):                # {the cue: what a window reads there}, a reading a cue
+            return {k: [reading] for k, reading in enumerate(readings)}
+
+        up, down = ('Mine', 1.0, True), ('Mine', 0.0, True)
+        mega, theirs_up = ('Mine-Mega', 1.0, True), ('Theirs 0', 1.0, True)
+        cases = [
+            # (the beat, its state, what ``cue_states`` says a window is set to: the cue and what it reads there)
+            # the drain: as the move lands theirs is at half; what mine drained is not mine before it is told of
+            (drain, _state(True, 0.75, 0.5),
+             {1: [(('Mine', 0.5, True), ('Theirs', 0.5, True))], 2: [(('Mine', 0.75, True), ('Theirs', 0.5, True))]}),
             (switch, state_of([1.0, 0.5], my_pivot=1),
-             {3: [([(1.0, True), (0.75, True)], [(1.0, True)])], 6: [([(1.0, True), (0.5, True)], [(1.0, True)])]}),
-            (both, state_of([1.0, 0.5], my_pivot=1), {0: [([(1.0, True), (0.5, True)], [(1.0, True)])]}),
-            # the end of a turn (pending issue 152): the page is set at the hit and at each line that tells of HP,
-            # to the same state; the desktop's player set its window once there, as the move landed
-            (poison, state_of([0.375], my_alive=[False], foe_hps=(0.9375,)), {2: [poisoned], 5: [poisoned], 7: [poisoned]}),
+             {3: [(('Mine', 0.75, True), ('Theirs 0', 1.0, True))], 6: [(('Mine', 0.5, True), ('Theirs 0', 1.0, True))]}),
+            (both, state_of([1.0, 0.5], my_pivot=1), {0: [(('Mine', 0.5, True), ('Theirs 0', 1.0, True))]}),
+            # the end of a turn: set at the hit and at each line that tells of HP, to the same state
+            (poison, state_of([0.375], my_alive=[False], foe_hps=(0.9375,)),
+             {2: [(('Mine', 0.375, False), ('Theirs 0', 0.9375, True))], 5: [(('Mine', 0.375, False), ('Theirs 0', 0.9375, True))],
+              7: [(('Mine', 0.375, False), ('Theirs 0', 0.9375, True))]}),
         ]
-        for beat, state, expected in cases:
+        said, plain = {}, _beat()
+        # a beat that knocks mine out: its bar runs out as the blow lands, it is up until its fainting is over (the
+        # window is not told before the line after it) -- none of that was told of a beat before 2026-12-13, where
+        # a Pokémon that fainted in a beat was kept up to the end of it
+        for beat, state, expected in [(plain, _state(), {2: [(down, ('Theirs', 1.0, True))]}),
+                                     (evolved, state_of([1.0], my_name='Mine-Mega', foe_hps=(0.5,)),
+                                      each([(up, theirs_up), (mega, theirs_up), (mega, theirs_up), (mega, theirs_up),
+                                            (mega, theirs_up), (mega, ('Theirs 0', 0.5, True)), (mega, ('Theirs 0', 0.5, True))])),
+                                     (knocked_out, _state(),
+                                      each([(up, ('Theirs', 1.0, True)), (up, ('Theirs', 1.0, True)),
+                                            (down, ('Theirs', 1.0, True)), (down, ('Theirs', 1.0, True)),
+                                            (down, ('Theirs', 1.0, True)), (down, ('Theirs', 1.0, True)),
+                                            (down, ('Theirs', 1.0, True)), (('Mine', 0.0, False), ('Theirs', 1.0, True))]))] + cases:
             before = copy.deepcopy(state)
-            theirs, ours = played(beat, state)
-            self.assertEqual({k: [hp(at)] for k, at in ours.items()}, expected)
+            told, ours = played(beat, state)
+            self.assertEqual({k: [field(at)] for k, at in ours.items()}, expected)
+            # what the player set its window to, in order, is what the cues have -- a beat recorded before has a
+            # state of its own for each cue that sets the window, even where they come to the same
+            self.assertEqual(once([field(at) for at in told]), once([field(at) for at in ours.values()]))
+            # the player sets its window once a cue that has a state of its own; cues that come to the same share one
+            self.assertEqual(len(told), len({id(at) for at in ours.values()}))
             self.assertEqual(state, before)                                   # the state given is not touched
-            end_of_turn = [k for k, cue in enumerate(plan.plan(beat, None, 1)['cues'])
-                           if cue['phase'] == 'lines' and any(item[0] != 'log' for item in cue['items'])]
-            self.assertEqual(end_of_turn, [5, 7] if beat is poison else [])
-            self.assertEqual([at for k, at in ours.items() if k not in end_of_turn], theirs)
-            # how many times more the player set its window than it had states to set it to (the one cue that is both)
-            self.assertEqual(len(self.window.updates) - len(theirs), 1 if beat is both else 0)
+            said[id(beat)] = {k: field(at) for k, at in ours.items()}
         self.assertEqual(plan.cue_states({'v': 1, 'kind': 'text', 'parts': []}, _state()), [])
         self.player.set_speed(4)                                               # the cues are the beat's own, not the speed's
-        theirs, ours = played(_beat(), _state())
-        self.assertEqual((theirs, ours), ([plan.state_at(_state(), [], [['my', 0]])], {2: theirs[0]}))
-        self.assertEqual(_hp(self.window), [(0.0, True)])
+        for beat, state in ((plain, _state()), (evolved, state_of([1.0], my_name='Mine-Mega', foe_hps=(0.5,))),
+                            (knocked_out, _state())):
+            told, ours = played(beat, state)
+            self.assertEqual({k: field(at) for k, at in ours.items()}, said[id(beat)])
+        self.assertEqual(_hp(self.window), [(1.0, True), (0.0, True), (0.0, False)])
 
     def test_the_lines_of_no_step_are_shown_three_at_the_most_one_a_latency(self):
         beat = {'v': 1, 'kind': 'text', 'parts': [{'lines': [['log', 'a'], ['log', 'b'], ['log', 'c'], ['log', 'd'], ['log', 'e']]},
@@ -1060,7 +1108,7 @@ class WindowTests(unittest.TestCase):
         patcher = patch.object(fx_player, 'QSettings', lambda *args: settings)
         patcher.start()
         self.addCleanup(patcher.stop)
-        with patch('main.client_ui._ensure_icon_dir', lambda: None):
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None):
             self.ui = client_module.Client_UI(self.client, 0, online=False, ask_setup=False)
         self.clock = _Clock()
         self.ui.fx.clock = self.clock
@@ -1195,28 +1243,61 @@ class WindowTests(unittest.TestCase):
             client.presented()
             self.assertEqual((len(calls), calls[-1:]), (asked, [None]))
 
+    # The battle of the test below is one that can be played again.  Both teams are presets by their number
+    # (ACCEPTANCE 5.7: a random preset makes a game nobody can replay), and the engine's and the computer's numbers
+    # come from the module's ``random``, seeded before the battle starts.  A failure of the test says the seed, the
+    # teams, what the window was doing, what it was told last and the lines it showed last.
+    WHOLE_BATTLE = {'mine': 1, 'foe': 2, 'seed': 20261213, 'beats': 6, 'tick_ms': 40, 'tick_cap': 4000, 'stop_ms': 140000}
+
     def test_a_whole_battle_against_the_computer_is_shown_line_for_line(self):
         """A battle on this machine, as the lobby starts one, animated at 4x, answered by the first move or switch
-        the window offers, given up after some beats: what the window shows is the battle's log line for line, every
-        beat is told of once, no frame failed, and the replay keeps the beats."""
-        from main.player import Signal
-        from main.team_selection import TeamChoice
+        the window offers, given up by the window once six beats were shown and it is asked for something with all
+        it was told shown: what the window shows is the battle's log line for line, the six beats were played to
+        their ends (the window told the client of each), no frame failed, and the replay keeps the beats.  The
+        window leaves its event loop only once the battle is over and its seat was shown all it was told."""
+
+        from data.teams import read_team_by_id
+
+        from ai.players import RandomPlayer, Signal
+        from ui.dialogs.team_selection import TeamChoice
+        setup = self.WHOLE_BATTLE
         client = client_module.Client(1)
-        with patch('main.client_ui._ensure_icon_dir', lambda: None), \
-                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')):
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None), \
+                patch('ui.battle_window._replays_dir', lambda: os.path.join(_TMP, 'replays')), \
+                patch.object(RandomPlayer, 'random_preset_team',
+                             lambda player: read_team_by_id(setup['foe'])):      # the computer's team, by number too
             ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
             ui.fx.set_speed(4)
-            lines, shown = [], []
-            tell, said = ui._append_battle_log_line, client.presented
+            lines, shown, told = [], [], []
+            tell, said, take = ui._append_battle_log_line, client.presented, ui.add_log
             ui._append_battle_log_line = lambda line: (lines.append(line), tell(line))
             client.presented = lambda: (shown.append(1), said())
-            client.start_local_battle(TeamChoice(mode='random', tier='ou'), ai_level='random')
+
+            def taken(msg):
+                """A message as the window takes it (for a failure to say what it was told last)."""
+                if isinstance(msg, dict):
+                    told.append('%s %r %s' % ('beat' if msg.get('beat') else 'told',
+                                              (msg.get('log') or '').split('\n')[0][:50], msg.get('action_required')))
+                else:
+                    told.append('line %r' % (msg,))
+                take(msg)
+            ui.add_log = taken
+            random.seed(setup['seed'])
+            client.start_local_battle(TeamChoice(mode='preset', preset_id=setup['mine']), ai_level='random')
             game = client.game
-            ticks, given_up = [0], [False]
+            ticks, given_up, left = [0], [False], [None]
+
+            def shown_all():
+                """The seat was shown all it was told so far and the window plays nothing (session/play.py)."""
+                return client.play.on_show is None and not client.play.waiting and ui.fx.playing is None
 
             def tick():
                 ticks[0] += 1
-                if ui.action_required == Signal.Move:
+                asked = ui.action_required in (Signal.Move, Signal.Switch, Signal.Switch_in_turn)
+                if asked and len(shown) >= setup['beats'] and shown_all() and not given_up[0]:
+                    given_up[0] = True             # asked, with all it was told shown: the end cuts no beat short
+                    client.request_surrender()
+                elif ui.action_required == Signal.Move:
                     for move in ui.moves:
                         if move.isEnabled():
                             move.click()
@@ -1226,36 +1307,51 @@ class WindowTests(unittest.TestCase):
                         if slot.isEnabled():
                             slot.click()
                             break
-                if len(shown) >= 6 and not given_up[0]:
-                    given_up[0] = True
-                    client.request_surrender()
-                if ui._battle_over or ticks[0] > 4000:
+                if ui._battle_over and shown_all():
+                    left[0] = 'the battle is over and all it told the seat is shown'
+                elif ticks[0] > setup['tick_cap']:
+                    left[0] = 'the battle was not over and shown after %d ticks' % ticks[0]
+                if left[0] is not None:
                     APP.quit()
             timer = QTimer()
             timer.timeout.connect(tick)
-            timer.start(40)
+            timer.start(setup['tick_ms'])
             stopper = QTimer()                 # the way out if the battle never ends; stopped below, for left armed it
             stopper.setSingleShot(True)        # would quit the application in the middle of a later test (its event loop)
             stopper.timeout.connect(APP.quit)
-            stopper.start(140000)
+            stopper.start(setup['stop_ms'])
             try:
                 APP.exec_()
             finally:
                 timer.stop()
                 stopper.stop()
-                client.presented, ui._append_battle_log_line = said, tell
+                client.presented, ui._append_battle_log_line, ui.add_log = said, tell, take
                 game.shutdown_and_join()
-        self.assertTrue(given_up[0])
-        self.assertTrue(ui._battle_over)
-        self.assertGreaterEqual(len(shown), 6)
-        self.assertEqual(ui.fx.stage.failed, 0)
+
+        def about(text):
+            """``text`` with what the window was doing: what a failed assertion says."""
+            return ('%s (seed %d, presets %d and %d, %d ticks, given up %s, left because %s; asked %s, a beat playing %s, '
+                    'on show %s, waiting %d, over %s; told last %s)' % (
+                        text, setup['seed'], setup['mine'], setup['foe'], ticks[0], given_up[0],
+                        left[0] or 'its stopper fired', ui.action_required, ui.fx.playing is not None,
+                        client.play.on_show is not None, client.play.waiting, ui._battle_over, told[-6:]))
+        self.assertTrue(given_up[0], about('the window never gave the battle up'))
+        self.assertTrue(ui._battle_over, about('the battle was not over when the window left its event loop'))
+        self.assertGreaterEqual(len(shown), setup['beats'], about('too few beats were played to their end'))
+        self.assertEqual(ui.fx.stage.failed, 0, about('frames of the stage could not be drawn'))
         shown_lines = [line for line in '\n'.join(lines).split('\n') if line.strip()]
         kept = [line for line in game.log_text.split('\n') if line.strip()]
-        self.assertEqual(shown_lines[3:], kept)             # the battle's log, line for line
+        self.assertGreaterEqual(len(shown_lines), 3, about('the window was not told the start of the game and the teams'))
+        shown_of_battle, log_lines = shown_lines[3:], kept
+        at = next((i for i, pair in enumerate(zip(shown_of_battle, log_lines)) if pair[0] != pair[1]),
+                  min(len(shown_of_battle), len(log_lines)))
+        self.assertEqual(shown_of_battle, log_lines, about(              # the battle's log, line for line
+            'the window showed last %s; the log holds last %s; they part at line %d, where the window shows %r and the log '
+            'says %r' % (shown_of_battle[-6:], log_lines[-6:], at, shown_of_battle[at:at + 1], log_lines[at:at + 1])))
         self.assertRegex(shown_lines[0], r'^The game between \S+ and \S+ started!$')   # and before it, the game's
         self.assertEqual([line.split("'s pokemons: ")[0] for line in shown_lines[1:3]],     # start and the two teams,
                          [player.name for player in game.players])                        # which the game does not keep
-        self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots))
+        self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots), about('the replay keeps no beat'))
 
 
 def _line(text):
@@ -1312,8 +1408,8 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         client and window from now on.  What the seat was shown an ask is told to the session (``told``); what the
         window is shown, in order with it (``order``), on which thread (``threads``) and when (``at``); what the
         client asks the game (``watches``)."""
-        with patch('main.client_ui._ensure_icon_dir', lambda: None), \
-                patch('main.client_ui._replays_dir', lambda: os.path.join(_TMP, 'replays')):
+        with patch('ui.battle_window._ensure_icon_dir', lambda: None), \
+                patch('ui.battle_window._replays_dir', lambda: os.path.join(_TMP, 'replays')):
             client = client_module.Client(1)
             ui = client_module.Client_UI(client, 1, online=False, ask_setup=False)
         self.windows.append(ui)
@@ -1433,7 +1529,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
 
     def test_frames_of_a_server_wait_their_turn_and_a_line_is_shown_once_what_came_before_it_was(self):
         """Online the server sends a step at once since batch 4j (it used to pace the lines): this window paces them."""
-        from main.player import Signal
+        from ai.players import Signal
         client, ui = self.client, self.ui
         self.feed(_events(1, 'the first game line'))
         self.assertEqual((self.lines(), client.play.waiting), (['the first game line'], 0))      # nothing before it: at once
@@ -1448,7 +1544,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual((ui.action_required, client.play.waiting, self.told), (Signal.Move, 0, []))
 
     def test_an_ask_is_told_to_the_session_as_the_window_is_shown_it_not_before(self):
-        from main.player import Signal
+        from ai.players import Signal
         client = self.client
         self.tell(_line('a line before the ask'), dict(_line(''), action_required=Signal.Switch))
         self.assertEqual((self.told, self.order, client.play.waiting), ([], [], 2))
@@ -1460,7 +1556,7 @@ class TheWindowIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual(self.lines(), ['a line before the ask'])                 # an ask brings no line
 
     def test_a_client_without_a_window_takes_an_ask_as_shown_as_it_comes(self):
-        from main.player import Signal
+        from ai.players import Signal
         bare = client_module.Client(0)      # the computer's seat of a battle on this machine
         bare.set_game(self.client.game)
         bare.recv_msg(dict(_line('a line nobody shows'), action_required=Signal.End))

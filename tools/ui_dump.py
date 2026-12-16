@@ -22,13 +22,13 @@ same when the dumps are.
 ``qt`` is the window of its own of the desktop client (``Client_UI`` in its frame, ui/battle_widgets.py; the menu
 of the battle stands in its toolbar since 2026-12-12) on an offscreen Qt.  ``web`` is the page in a headless Chromium, served by the web server of
 this tree at ``POKE_WEB`` (``run`` starts one on a free port).  A window is opened over a client that stands in for
-``main.client.Client`` (``PBE.Client`` on the page) and does nothing: what the window is told comes from the stream,
+``app.desktop.Client`` (``PBE.Client`` on the page) and does nothing: what the window is told comes from the stream,
 the way the real client tells it -- a message as the text the server writes to the socket, through the client's
 signal; an answer the way the buttons give it (the Mega or the Z box is ticked first, then ``send_action``); the
 Forfeit and the Rematch button through their slots with the question and the set-up dialog answered at once; a line
 that is lost through what the client's socket tells its window.  Since batch 4h of the refactor (2026-12-10) the
 page works nothing out from a state: its server sends the view model of the window with each message.  So a message
-of the stream is given, before it is fed to the page, what the server's channel gives it (``main/web_server.py``
+of the stream is given, before it is fed to the page, what the server's channel gives it (``app/web_server.py``
 ``PageView``: ``view``, ``prompts`` and the ``cues`` of a beat), by the same code; and the channel's memory of what
 the page was asked is kept for it too (``answered`` at an answer, ``reset`` at another battle and at a line lost).
 
@@ -333,11 +333,13 @@ def cmd_qt(args, scratch):
                      ('Candara', 'Liberation Sans')):
         QFont.insertSubstitution(win, sub)
 
-    from lib.const import ActionType
-    from main import client_ui
-    from main.client_ui import Client_UI
+
+    from engine.ids import ActionType
+
+    from ui import battle_window as client_ui
+    from ui.battle_window import Client_UI
     from ui import styles as ui_styles
-    from main.team_selection import BattleSetup, TeamChoice
+    from ui.dialogs.team_selection import BattleSetup, TeamChoice
     def replays_dir():                       # what the window saves goes with the run, not into the tree
         path = os.path.join(scratch, 'replays')
         os.makedirs(path, exist_ok=True)
@@ -357,11 +359,11 @@ def cmd_qt(args, scratch):
     for kind in ('warning', 'critical', 'information'):
         setattr(QMessageBox, kind, said(kind))
     class Signals(QObject):
-        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of main/client.py
+        new_message = pyqtSignal(object)      # the message itself, as ClientSignals of app/desktop.py
         status_updated = pyqtSignal(str)
 
     class Client(object):
-        """Stands in for main.client.Client: no game and no network; what the window writes to it is kept."""
+        """Stands in for app.desktop.Client: no game and no network; what the window writes to it is kept."""
 
         def __init__(self, name):
             self.signals = Signals()
@@ -623,7 +625,7 @@ def cmd_web(args):
     from playwright.sync_api import sync_playwright
 
     sys.path.insert(0, ROOT)
-    from main.web_server import PageView
+    from app.web_server import PageView
     view = PageView(args.mode == 'online', args.name)   # what the page's server works out for its window: as the channel
     base = args.base or os.environ.get('POKE_WEB')
     if not base:
@@ -807,7 +809,7 @@ def cmd_run(args):
         replays = os.path.join(ROOT, 'replays')       # where the server saves the replays the page asks it to save
         had_replays = os.path.isdir(replays)
         # the server of the web client of this tree, without the game server (online play is ``--online``)
-        server = subprocess.Popen([sys.executable, '-W', 'ignore', 'serve.py', '--web-host',
+        server = subprocess.Popen([sys.executable, '-W', 'ignore', '-m', 'app.serve', '--web-host',
                                    '127.0.0.1', '--web-port', str(port)], cwd=ROOT, stdout=server_log,
                                   stderr=subprocess.STDOUT)
         try:

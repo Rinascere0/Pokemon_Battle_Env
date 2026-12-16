@@ -44,13 +44,15 @@ import random
 import numpy as np
 import torch
 
-from main.player import AlphaPlayer
+from ai.players import AlphaPlayer
 
 from ai.neural.encode import Encoder, Memory
 from ai.neural.env import (BattleEnv, EnvPlayer, N_ACTIONS, LEAD, TURN, REPLACE, IN_TURN,
                            DECIDED, TIMEOUT, Aborted, since, builtin_action, builtin_in_turn)
 from ai.neural.model import Net
-from lib.read_team import pool_of_one_tier
+
+from data.teams import pool_of_one_tier
+
 
 KIND_CODE = {LEAD: 0, TURN: 1, REPLACE: 2, IN_TURN: 3}
 FIELDS = ('x', 'ids', 'mask', 'action', 'logp', 'value', 'reward', 'adv', 'ret', 'kind', 'step')

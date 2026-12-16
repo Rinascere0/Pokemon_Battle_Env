@@ -1,6 +1,6 @@
 # SmartPlayer：会算账的策略 AI
 
-`SmartPlayer`（`main/player.py`，`AI_LEVEL = 'smart'`）是仓库里第一个"每一步都算过再走"的电脑对手，也是先读 AI `GeniusPlayer` 的底座。本文说明它为什么这样设计、每回合怎么决策、怎么估计看不见的信息、参数在哪、实测如何。先读 AI 见 [GENIUS_AI.md](GENIUS_AI.md)，总的说明见 [README.md](README.md)。
+`SmartPlayer`（`ai/players.py`，`AI_LEVEL = 'smart'`）是仓库里第一个"每一步都算过再走"的电脑对手，也是先读 AI `GeniusPlayer` 的底座。本文说明它为什么这样设计、每回合怎么决策、怎么估计看不见的信息、参数在哪、实测如何。先读 AI 见 [GENIUS_AI.md](GENIUS_AI.md)，总的说明见 [README.md](README.md)。
 
 代码在 `ai/smart_ai/`：
 
@@ -14,7 +14,7 @@
 
 ## 1. 为什么要做它
 
-原来的默认 AI `AlphaPlayer`（`lib/tool.py`）是固定权重的随机混合：
+原来的默认 AI `AlphaPlayer`（`ai/legacy/tool.py`）是固定权重的随机混合：
 
 - 不看击倒、速度、命中，也不检查状态技是否有效，会随机挑一个"看起来有用"的状态技：满血回复、对已经异常的目标再用状态技这类空转，每局大约 0.4 次；
 - 被锁招、而唯一能用的招式对场上目标无效时会交出非法动作，让对局被引擎中止（2026-11-30 已修复）。

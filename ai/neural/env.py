@@ -71,13 +71,15 @@ import itertools
 import random
 import traceback
 
-import main.game as _game_mod
+import session.game as _game_mod
 from engine.battle import Battle
 from engine.project import Told
 from engine.turn import IN_TURN, LEAD, REPLACE, TURN                # noqa: F401  (REPLACE: ai.neural hands it on)
-from lib.const import ActionType, SwitchType, logType
-from main.game import Game
-from main.player import Player
+
+from engine.ids import ActionType, SwitchType, logType
+
+from session.game import Game
+from ai.players import Player
 
 N_ACTIONS = 18
 MOVE, MEGA, Z_MOVE, SWITCH = 0, 4, 8, 12          # first id of each block
@@ -227,10 +229,14 @@ def _as_team(team, rng=None):
     when it is built, and for this battle that is a draw of the battle.
     """
     if isinstance(team, int):
-        from lib.read_team import read_team_by_id
+
+        from data.teams import read_team_by_id
+
         return read_team_by_id(team, rng=rng)
     if isinstance(team, str):
-        from lib.read_team import parse_team_sheet
+
+        from data.teams import parse_team_sheet
+
         return parse_team_sheet(team, rng=rng)
     return list(team)
 
@@ -510,7 +516,8 @@ class BattleEnv:
         finally:
             self._forced = None
         self.trace.append((IN_TURN, pid, aid))
-        self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None], check=False)
+        self.game.utils.check_switch(self.game.env, [player, self.players[1 - pid]], [action, None],
+                                     check=False, baton=self.battle.baton_pass)
 
     def _refused(self, pid):
         """A built-in player handed in nothing for a switch the engine forces inside a turn:

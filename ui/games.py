@@ -24,9 +24,9 @@ PokeShark is its own repository, mounted as a submodule at ``games/pokeshark``. 
 Where the submodule is not checked out -- or is checked out at a version that has no desktop page yet -- the lobby
 has no row for it and the status bar says how to get it.
 
-The lobby's page in a browser (``web/lobby.js``) lists the same games from what ``main/web_server.py`` tells it of
+The lobby's page in a browser (``web/lobby.js``) lists the same games from what ``app/web_server.py`` tells it of
 them (``Game.web``: whether the game's page for a browser is here).  The server needs no Qt, and this module needs
-none either to be read: Qt is imported where a desktop page is made, not above (as ``main/client.py`` imports
+none either to be read: Qt is imported where a desktop page is made, not above (as ``app/desktop.py`` imports
 ``ui.lobby`` where the lobby is opened).
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ class Game(object):
     area with the game in it, as the battle window is on its page -- and is given in ``leave`` what to call when
     the player says they are done with the game (its own "back to the lobby" button).  ``close(page)`` ends what is
     on the page when the lobby closes.  ``web()`` says whether the game's page for a browser is here (``None``: the
-    game has none); the lobby's page in a browser is told of it by ``main/web_server.py``.  ``playing(opened)`` is
+    game has none); the lobby's page in a browser is told of it by ``app/web_server.py``.  ``playing(opened)`` is
     what the page made says of a game being on it: a Qt signal that carries a bool, or ``None`` where nothing says
     (the game's page has no such signal at the version checked out).  While a game is on, the lobby's page has no
     head, as the battle's page has none (``LobbyWindow.show_page``; 2026-12-12, the user's sixth list, item 4).
@@ -67,10 +67,10 @@ class Game(object):
 #: The submodule: the game's repository, with its package ``pokeshark`` at its root
 POKESHARK_ROOT = os.path.join(ROOT, 'games', 'pokeshark')
 #: What the game writes between runs: the records of the games that ended, under one directory of this repository
-#: (of its root, so that ``main/web_server.py`` keeps them under the root it was given: a test's stay out of here)
+#: (of its root, so that ``app/web_server.py`` keeps them under the root it was given: a test's stay out of here)
 POKESHARK_RECORDS = os.path.join('saves', 'pokeshark')
 POKESHARK_DATA = os.path.join(ROOT, POKESHARK_RECORDS)
-#: The page of the game in a browser: its files in the game's repository, ``main/web_server.py`` gives them under
+#: The page of the game in a browser: its files in the game's repository, ``app/web_server.py`` gives them under
 #: ``/shark/`` and the lobby's page loads them when the game's row is first clicked (``web/lobby.js``)
 POKESHARK_WEB = os.path.join(POKESHARK_ROOT, 'pokeshark', 'web')
 POKESHARK_PAGE_FILES = ('shark.js', 'shark.css')
@@ -141,7 +141,7 @@ def sprite_dir():
     heroes named after Pokemon have no portrait in the theme of that game and take the sprite of their namesake (2026-12-11,
     on the user's word: the pictures stay in the assets of this repository and never go into the game's).  None where the
     assets are not checked out: the page then draws those heroes without a portrait."""
-    from main import team_art
+    from ui.dialogs import team_art
     return team_art.SPRITE_DIR if os.path.isdir(team_art.SPRITE_DIR) else None
 
 

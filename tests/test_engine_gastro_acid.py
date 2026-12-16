@@ -18,9 +18,11 @@ import contextlib
 import io
 import unittest
 
-from lib.const import ActionType
+
+from engine.ids import ActionType
+
 from tests.battle_steps import round_of
-from tests.test_engine_mold_breaker import _block, _battle, _lost, _mentions, _mon, _pivot, _team, _turn, _Pinned, quiet
+from tests.fixtures import _Pinned, _battle, _block, _lost, _mentions, _mon, _pivot, _team, _turn, quiet
 
 WAIT = ['Splash', 'Tackle', 'Growl', 'Rest']
 MEW = _mon('Mew', 'Leftovers', 'Synchronize', ['Gastro Acid', 'Earthquake', 'Splash', 'Recover'], nature='Timid')

@@ -1,7 +1,7 @@
-/* The battle setup: a port of TeamSelectionDialog (main/team_selection.py) and of what it is
-   built from: the preview and the check of a team (main/team_preview.py), the browser of the
-   presets (main/team_browser.py), the look (main/setup_theme.py, "Midnight Arena"), the small
-   widgets (main/setup_widgets.py) and the art (main/team_art.py).  The names are the same
+/* The battle setup: a port of TeamSelectionDialog (ui/dialogs/team_selection.py) and of what it is
+   built from: the preview and the check of a team (ui/dialogs/team_preview.py), the browser of the
+   presets (ui/dialogs/team_browser.py), the look (ui/dialogs/setup_theme.py, "Midnight Arena"), the small
+   widgets (ui/dialogs/setup_widgets.py) and the art (ui/dialogs/team_art.py).  The names are the same
    (choose, select_preset, fill_presets, show_check, set_status, ...), so the two can be read
    side by side.
 
@@ -12,7 +12,7 @@
    What touches no element (whether a preset matches a search, the order of the presets, the
    wording of the status line, the drawn icons) is a plain function here, so tests can run it
    under node.  The team itself is parsed and checked on the server (POST api/team/preview) by
-   the function the desktop dialog calls, main.team_preview.check_team: the page decides
+   the function the desktop dialog calls, ui.dialogs.team_preview.check_team: the page decides
    nothing about the rules.  dialogs.js opens the dialog itself.
 
    As a page of the lobby (lobby.js) the set-up is built into a given element instead
@@ -41,7 +41,7 @@
   var HOVER_DELAY = 450;                     // ms on a card before its set shows
   var LEAVE_DELAY = 260;                     // ms for the pointer to get from the card on to the set
 
-  // ---- the look: main/setup_theme.py ------------------------------------------------------
+  // ---- the look: ui/dialogs/setup_theme.py ------------------------------------------------------
 
   var TOKENS = {
     background: '#111722', surface: '#1B2230', card: '#252D3B', border: '#354052', accent: '#729FF2',
@@ -69,7 +69,7 @@
     return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
   }
 
-  // The colour of a type from the engine's own table (lib/const.py Color, "r, g, b").
+  // The colour of a type from the engine's own table (engine/ids.py Color, "r, g, b").
   function typeColor(rgb) {
     return '#' + rgb.split(',').map(function (part) {
       return ('0' + parseInt(part, 10).toString(16).toUpperCase()).slice(-2);
@@ -81,7 +81,7 @@
     return contrast(ON_TYPE_DARK, hex) >= contrast(ON_TYPE_LIGHT, hex) ? ON_TYPE_DARK : ON_TYPE_LIGHT;
   }
 
-  // ---- icons: main/setup_theme.py draw_icon ------------------------------------------------
+  // ---- icons: ui/dialogs/setup_theme.py draw_icon ------------------------------------------------
   // The same figures, drawn in a square of 100: as inline SVG they need no font and no file.
 
   function stroked(color, body, width) {
@@ -207,7 +207,7 @@
       ICONS[kind](color) + '</svg>';
   }
 
-  // ---- the browser of the presets: main/team_browser.py -------------------------------------
+  // ---- the browser of the presets: ui/dialogs/team_browser.py -------------------------------------
 
   function tokensOf(text) {
     // PresetFilter.set_query: lower-cased, then split on the blanks, whatever they are
@@ -279,7 +279,7 @@
     return {state: 'valid', text: '队伍完整 · 数据检查通过', note: note, count: count};
   }
 
-  // ---- the art: main/team_art.py -------------------------------------------------------------
+  // ---- the art: ui/dialogs/team_art.py -------------------------------------------------------------
   // The server says where the art of a Pokémon is (the "sprite" of a place in a team, the
   // "icons" of a preset: WebServer.sprite_url and icon_url), as the desktop dialog finds it
   // under the assets, so the page asks for no file that is not there.
@@ -765,7 +765,7 @@
       function rgba(hex, alpha) {
         return 'rgba(' + [1, 3, 5].map(function (at) { return parseInt(hex.substr(at, 2), 16); }).join(', ') + ',' + alpha + ')';
       }
-      // what the browser has of a preset, from /api/presets (main/team_browser.py: Preset)
+      // what the browser has of a preset, from /api/presets (ui/dialogs/team_browser.py: Preset)
       function preset_of(tid) {
         var one = PBE.presets && PBE.presets[tid];
         return one ? {tid: tid, label: one.label, slug: one.slug || '', file: one.file, species: one.species || [],

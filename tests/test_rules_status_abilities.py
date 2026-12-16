@@ -8,7 +8,7 @@ import unittest
 from data import dex
 from engine import mon
 from tests.test_engine_turn import _freeze
-from tests.test_rules_volatiles import _world
+from tests.fixtures import _world
 
 
 FIXTURE = Path(__file__).with_name('status_abilities.json.gz')

@@ -32,7 +32,9 @@ import copy
 import random
 import time
 
-from lib.const import ActionType, SwitchType
+
+from engine.ids import ActionType, SwitchType
+
 from ai.neural.encode import Memory
 from ai.neural.env import SWITCH, action_id, engine_action
 from ai.neural.player import NetPlayer
@@ -40,7 +42,7 @@ from ai.neural.record import action_of_label, play_game
 from ai.smart_ai.brain import SmartAI, _Act
 from ai.smart_ai.sim import SIM_LOCK, Sandbox
 from engine.turn import side_of
-from main.player import Player
+from ai.players import Player
 
 PREFIX = 'shadow:'
 _WATCH = None           # while shadowed_game runs: the ShadowedPlayers it made; nothing is kept otherwise
@@ -67,7 +69,7 @@ def _act_of(action, pivot):
     kind, slot = divmod(action, 4)
     move = pivot.move_infos[slot]
     return _Act((ActionType.Common, ActionType.Mega, ActionType.Z_Move)[kind], slot, move, 0.0, -1, move['name'],
-                0 if move['category'] != 'Status' else 1)
+                0 if move['category'] != 'Status' else 1, z_item=pivot.item)
 
 
 def _options_of(report, player):

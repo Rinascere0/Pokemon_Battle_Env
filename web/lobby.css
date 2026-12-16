@@ -1,4 +1,4 @@
-/* The lobby in a browser: a port of ui/lobby.py and of its style sheet (main/setup_theme.py,
+/* The lobby in a browser: a port of ui/lobby.py and of its style sheet (ui/dialogs/setup_theme.py,
    lobby_stylesheet()), rule for rule.  The sizes are the constants at the top of ui/lobby.py:
    the header 64 high, the status bar 36, the page head 56, the sidebar 248 wide and folded into
    an icon bar of 64.

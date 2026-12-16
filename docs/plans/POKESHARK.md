@@ -11,7 +11,7 @@
 动手之前要先说清的五件事：
 
 1. **两个项目不是并列的两个来源。** 规则核心只有一个：pixel-sanguosha 的。它只依赖标准库，引擎走到要人决定的地方就把控制权交出来，随机数带种子，有按座位裁剪的观察，243 个测试里约 210 个不需要 pygame，解释器就是 3.12。sanguosha-zhongduanban 的内容多（军争、126 张牌、32 个武将、2 到 8 人），但它的规则是同步阻塞的（规则里直接调界面要答案，挂起的请求就是调用栈），没有按座位裁剪的观察（AI 读真实身份，服务器把身份广播给所有人），随机数是进程全局的，测试要 pytest。所以它当内容和设计的参考，不搬代码。证据在 2.1。
-2. **"GUI 和 WebUI 两个模式"的做法是一份展示器、两个渲染端**，不是把桌面窗口再移植一遍。对战窗口今天的做法是桌面一份逻辑、网页一份逻辑（`main/client_ui.py` 和 `web/battle.js`、`web/format.js`）。PokeShark 从第一行起就让 Python 的展示器算出视图模型，两端只画。这正是 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 4.8 节给对战窗口定的方向（阶段 4），先在一个新游戏上用起来，不动对战那一套。
+2. **"GUI 和 WebUI 两个模式"的做法是一份展示器、两个渲染端**，不是把桌面窗口再移植一遍。对战窗口今天的做法是桌面一份逻辑、网页一份逻辑（`ui/battle_window.py` 和 `web/battle.js`、`web/format.js`）。PokeShark 从第一行起就让 Python 的展示器算出视图模型，两端只画。这正是 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 4.8 节给对战窗口定的方向（阶段 4），先在一个新游戏上用起来，不动对战那一套。
 3. **主题是数据。** 上游的引擎按牌的中文名分支。E 阶段已经把分支改成按稳定的编号（59 处，有测试守着），之后三国杀和宝可梦是两套词表（名字、图、颜色），规则不动。第一版不引入任何上游美术：上游 199 个素材文件里 43 个许可没有核实。宝可梦要用的图，素材仓里已经有大半（精灵、小图标、背景、招式动画），要新做的是卡框、花色、身份徽记这一类小图。见 2.3 和 3.5。
 4. **只有本仓库 import PokeShark，反过来一处也没有。** 它不认识本仓库的 `main`、`ui`、`engine`、`lib`（单独检出时要能跑、能测）。本仓库给它的三样东西（素材根、数据目录、内嵌标记）都作为参数进去，接缝在 `ui/game_pokeshark.py`。#72 已合并（`2ba4e0e`，写这份方案时它叫 `73f43a6`），E 已交付，验收之后就能接大厅。
 5. **和兄弟方案撞同一处。** PokeNexus 接入的方案（`docs/plans/POKENEXUS_INTEGRATION.md`，2026-12-07 写在另一个工作树里，还没进 `master`）和这份一样：导航多一行、主区域多一页、放进 `games/`、先不并入"我的对战"的标签条。谁先合，谁把"加一行、加一页"做掉，后合的解冲突。
@@ -61,9 +61,9 @@
 
 基线 `master` 的 `2ba4e0e`（#72 已合并；写这份方案时它叫 `73f43a6`，15:18 历史改写之后换了名字），下文大厅的样子就是它。
 
-- **大厅（桌面）**：[`ui/lobby.py`](../../ui/lobby.py) 的 `LobbyWindow`。主区域是一个 `QStackedWidget`（`pages`），今天三页：大厅、对战中心、我的对战；`PAGES` 一个字典，`_page_index` 记着每一页在栈里的位置，`show_page()` 换页并写页头的名字和小标。导航是几个 `NavItem`。对战中心那一页是一块滚动区里放内嵌的对话框；对战那一页是一块滚动区里放 `_Holder`，里面是原尺寸 1130×720 的窗口和它左边的菜单面板。大厅主页今天只有一句提示（[`LOBBY.md`](../LOBBY.md) 第 4 节："先留空"）。图标是画出来的（`main/setup_theme.py` 的 `draw_icon`）。
+- **大厅（桌面）**：[`ui/lobby.py`](../../ui/lobby.py) 的 `LobbyWindow`。主区域是一个 `QStackedWidget`（`pages`），今天三页：大厅、对战中心、我的对战；`PAGES` 一个字典，`_page_index` 记着每一页在栈里的位置，`show_page()` 换页并写页头的名字和小标。导航是几个 `NavItem`。对战中心那一页是一块滚动区里放内嵌的对话框；对战那一页是一块滚动区里放 `_Holder`，里面是原尺寸 1130×720 的窗口和它左边的菜单面板。大厅主页今天只有一句提示（[`LOBBY.md`](../LOBBY.md) 第 4 节："先留空"）。图标是画出来的（`ui/dialogs/setup_theme.py` 的 `draw_icon`）。
 - **大厅（网页）**：`ui/lobby.py` 的移植。`web/index.html` 里 `.lb-pages` 下是 `#lb_page_home`、`#lb_page_center`、`#stage`；`web/lobby.js` 的 `open({config, start, leave, show, resized})` 管换页；`web/app.js` 管对战窗口。十个脚本共用一个全局 `PBE`，没有构建步骤。
-- **服务器**：[`main/web_server.py`](../../main/web_server.py) 只用标准库。`ws_paths` 列着两条 WebSocket（`/ws/online`、`/ws/pve`），`attach()` 按路径分派；页面文件只从 `web/` 给（`page_file`，按扩展名的白名单）；素材按白名单的路径从 `resource/assets` 给（`asset()`）。页面带着 CSP：脚本、样式、连接都只限自己这个地址，图片可以用 `data:`。同时打的人机对战至多 `--max-pve` 局（默认 8）。
+- **服务器**：[`app/web_server.py`](../../app/web_server.py) 只用标准库。`ws_paths` 列着两条 WebSocket（`/ws/online`、`/ws/pve`），`attach()` 按路径分派；页面文件只从 `web/` 给（`page_file`，按扩展名的白名单）；素材按白名单的路径从 `resource/assets` 给（`asset()`）。页面带着 CSP：脚本、样式、连接都只限自己这个地址，图片可以用 `data:`。同时打的人机对战至多 `--max-pve` 局（默认 8）。
 - **钉着大厅的测试**：`tests/test_ui_lobby.py`（54 个）、`tests/test_web_client_js.py`（75 个，其中 `SCRIPTS` 写死了页面加载的十个脚本）、`tests/test_web_server.py`（64 个）。
 - **主区域的大小**（按 `ui/lobby.py` 开头的常数算）：窗口 1440×900、侧栏展开时是 1136×772，带页头的页再少 56；最小窗口 1024×640 时是 720×512（侧栏折起时宽 904）。
 - **素材仓**（`resource/assets`，[`Rinascere0/PBE_assets`](https://github.com/Rinascere0/PBE_assets)）：`pkm/` 正面动图 1,165 个、`pkm/back/` 1,122 个；`icon.zip` 里 1,239 个小图标；`bg/` 24 张背景；`fx/` 1,167 段招式动画、1,277 个音效；`powers/` 2 张。没有卡框、花色、属性图标、道具图标这一类图，字体用系统字体栈。
@@ -177,8 +177,8 @@ Rinascere0/PokeShark            独立仓库（本机检出在 ~/workspace/PokeS
   games/pokeshark/               子模块，就是 PokeShark 的仓库原样
   ui/game_pokeshark.py           新增，约一百多行：装载、素材根、数据目录、内嵌标记，它那一页怎么建
   ui/lobby.py                    导航多一行，主区域多一页
-  main/setup_theme.py            多一个画出来的图标
-  main/web_server.py             多一条 WebSocket（/shark/ws），/shark/ 下页面文件的一个目录，素材的一条路径
+  ui/dialogs/setup_theme.py            多一个画出来的图标
+  app/web_server.py             多一条 WebSocket（/shark/ws），/shark/ 下页面文件的一个目录，素材的一条路径
   web/index.html, web/lobby.js, web/lobby.css, web/setup.js
   tests/test_game_pokeshark.py   接缝的测试（子模块不在时跳过并说明原因）
   saves/pokeshark/               新增的忽略目录：这个游戏的战绩和回放
@@ -204,7 +204,7 @@ Rinascere0/PokeShark            独立仓库（本机检出在 ~/workspace/PokeS
 数据       data/（编号和数值）   themes/（名字、图、颜色）
 ```
 
-依赖只朝下：`engine/` 只 import 标准库和 `data/`，不认识 Qt、窗口、网络、JSON；`table.py` 只认识 `engine/`；`presenter.py` 认识 `table.py` 和词表，不 import Qt；`ui/`、`server.py`、`web/` 只认识展示器交出来的东西。反过来一处也没有：`pokeshark` 不 import 本仓库的任何东西，它自己的主题、样式和服务器都在它的仓库里；本仓库只在两处接缝 import 它（`ui/game_pokeshark.py`，`main/web_server.py` 的那一条路径）。
+依赖只朝下：`engine/` 只 import 标准库和 `data/`，不认识 Qt、窗口、网络、JSON；`table.py` 只认识 `engine/`；`presenter.py` 认识 `table.py` 和词表，不 import Qt；`ui/`、`server.py`、`web/` 只认识展示器交出来的东西。反过来一处也没有：`pokeshark` 不 import 本仓库的任何东西，它自己的主题、样式和服务器都在它的仓库里；本仓库只在两处接缝 import 它（`ui/game_pokeshark.py`，`app/web_server.py` 的那一条路径）。
 
 ### 3.3 对局对象 `Table`
 
@@ -267,15 +267,15 @@ table.result                   # 终局；没结束是 None
 ### 3.6 桌面端
 
 - **一个页面控件** `pokeshark/ui/page.py`：上面一条（模式、难度、选将、身份、开局；对局中是认输、离开、Speed、声音），中间是牌桌，下面是手牌和操作条，右边是战报和我的武将牌。用 Qt 的布局，跟着主区域的大小伸缩；最小约 900×560，再小就由外面的滚动区出滚动条（做法同对战中心那一页）。对战窗口按坐标摆的 1130×720 不适合这里：主区域的宽度从 720 到 1320 不等，五个人围一张桌要跟着伸缩。
-- **牌是自绘的控件**：卡框、花色（画出来的图形，不依赖字体里有没有 ♠）、点数、名字；选中的抬起，用不了的变暗，悬停写原因。武将牌、体力、装备栏、判定区、身份徽记各是一个小控件。配色用它自己的主题模块（`pokeshark/ui/theme.py`，token 的值和大厅的 Midnight Arena 相同；它不能 import 本仓库的 `main/setup_theme.py`），样式表设在这个控件上，不设在应用上。
+- **牌是自绘的控件**：卡框、花色（画出来的图形，不依赖字体里有没有 ♠）、点数、名字；选中的抬起，用不了的变暗，悬停写原因。武将牌、体力、装备栏、判定区、身份徽记各是一个小控件。配色用它自己的主题模块（`pokeshark/ui/theme.py`，token 的值和大厅的 Midnight Arena 相同；它不能 import 本仓库的 `ui/dialogs/setup_theme.py`），样式表设在这个控件上，不设在应用上。
 - **不另起线程**：一个定时器按节拍答复 `present`，轮到人的时候点亮控件。E 阶段量了 AI 的用时再定要不要挪到工作线程（2.4）。
 - **两个入口是同一个控件**：独立运行是 PokeShark 仓库根目录的 `python run.py`，开自己的窗口；内嵌时本仓库把它放进大厅的一页，标题交给大厅的页头。样式表只设在自己身上，两边的样式不串（PokeNexus 那边把一扇 `QMainWindow` 放进大厅试过）。
 
 ### 3.7 网页端
 
-- **服务器**：对局在服务器上，页面只是一个座位的屏幕。处理消息的那一段只有一份（`pokeshark/server.py` 的 `SharkLink`：收答复、交给对局对象、发视图模型）。传输各有各的：独立运行用 PokeShark 自己的一个只用标准库的小服务器（`serve.py`：页面文件加一条 WebSocket）；在本仓库里，`main/web_server.py` 的 `attach()` 把 `/shark/ws` 交给 `SharkLink`，连接是现成的那一个（`send_json`、`messages()`、`close()`），握手的检查、帧的大小、超时也都是现成的。一条连接一局；同时开的牌局有上限（建议 16，一局不占线程，比人机对战轻得多）。断开就丢掉这一局，第一版不做重连。
+- **服务器**：对局在服务器上，页面只是一个座位的屏幕。处理消息的那一段只有一份（`pokeshark/server.py` 的 `SharkLink`：收答复、交给对局对象、发视图模型）。传输各有各的：独立运行用 PokeShark 自己的一个只用标准库的小服务器（`serve.py`：页面文件加一条 WebSocket）；在本仓库里，`app/web_server.py` 的 `attach()` 把 `/shark/ws` 交给 `SharkLink`，连接是现成的那一个（`send_json`、`messages()`、`close()`），握手的检查、帧的大小、超时也都是现成的。一条连接一局；同时开的牌局有上限（建议 16，一局不占线程，比人机对战轻得多）。断开就丢掉这一局，第一版不做重连。
 - **页面**：`shark.js` 把页面建起来，`shark.css` 管排法。独立运行时它是整页；在本仓库里它是大厅主区域的第四页，大厅的行和页由本仓库的 `web/lobby.js` 管。牌是 DOM 元素，花色是内联的 SVG。桌面尺寸下用主区域的大小，不出滚动条；屏幕小于 960×560 起换成手机的排法（竖着一栏，横过来两块），和对战窗口是同一个界限。脚本和平时一样从自己这个地址加载，合乎现有的 CSP。
-- **静态文件**：页面的脚本和样式在 PokeShark 仓库的 `pokeshark/web/`。独立运行由它自己的服务器给；在本仓库里 `main/web_server.py` 的 `page_file()` 多认一个目录：`/shark/<文件>` 给的是 `games/pokeshark/pokeshark/web/` 下的文件，白名单和"不许走出目录"的检查照旧。`index.html` 多一行 `<script>`、一行 `<link>`。
+- **静态文件**：页面的脚本和样式在 PokeShark 仓库的 `pokeshark/web/`。独立运行由它自己的服务器给；在本仓库里 `app/web_server.py` 的 `page_file()` 多认一个目录：`/shark/<文件>` 给的是 `games/pokeshark/pokeshark/web/` 下的文件，白名单和"不许走出目录"的检查照旧。`index.html` 多一行 `<script>`、一行 `<link>`。
 - **点开那一行才连**：只打开大厅不占服务器上的牌局。
 
 页面和服务器之间的消息都是 JSON，带版本号：
@@ -424,7 +424,7 @@ P 的结果（2026-12-09，PREVIEW 的 Checkpoint 交的时候两棵树都还没
 目标：PokeShark 仓库根目录的 `python serve.py` 给出它的整页；本仓库 `python serve.py` 的页面导航多一行，点开是同一副牌桌。
 
 - [x] W1 PokeShark 仓库：`server.py` 的 `SharkLink`、`serve.py`（独立运行的小服务器）、`shark.js`、`shark.css`（独立运行时是整页）；`tests/test_shark_server.py`（真 socket）、`tests/test_shark_client_js.py`（node，拿 `tests/shark_views/` 的样本和桌面对账）；手机三个尺寸在浏览器里走过。结果：都做了（分支 `feat/web-page`，P 的 `e7ac62a` 之上七个提交，头 `1c8a243`，已推送）。`SharkLink` 12 个用例，`serve.py` 7 个，页面 19 个；全量 356 个过、跳过 1 个（不设环境变量不重放全部语料）。1240×820 和三个手机尺寸各在无头浏览器里从开局点到结算。W2 在大厅的网页里取证时看出它一处缺陷：一局打完点“返回开局”以后，结局那一层还盖在开局页上——修了（W2 的提交 `ec53bc5`），没有测试，记在那个游戏自己的待修清单第 35 条
-- [x] W2 本仓库：`main/web_server.py` 的 `/shark/ws` 和 `/shark/` 下的页面文件；`web/index.html`、`web/lobby.js`、`web/lobby.css` 把它接成大厅的一页；`tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_game_pokeshark.py`。结果：都做了，提交在本仓库 #84 的分支 `feat/pokeshark-in-lobby` 上（P 的 `0df538b` 之上；游戏那一侧的页面文件是 `feat/web-page` 上的 `84aa1b9`）。同方案的草图不一样的三处：游戏的两个文件不写进 `index.html`，头一回点那一行才从 `/shark/` 加载（游戏不在的服务器上页面什么都不去要，控制台里没有 404）；大厅给游戏的页里再放一个元素，游戏挂在那上面（直接挂在滚动区上，滚动区会被游戏的 560 撑开：1024×640 里它的底下 104 像素被状态栏盖住）；游戏的页排在对战窗口那一页的前面（第三页），不是这一行原先写的第四页。测试多 13 个：`tests/test_web_server.py` 9 个、`tests/test_web_client_js.py` 2 个、`tests/test_game_pokeshark.py` 2 个
+- [x] W2 本仓库：`app/web_server.py` 的 `/shark/ws` 和 `/shark/` 下的页面文件；`web/index.html`、`web/lobby.js`、`web/lobby.css` 把它接成大厅的一页；`tests/test_web_server.py`、`tests/test_web_client_js.py`、`tests/test_game_pokeshark.py`。结果：都做了，提交在本仓库 #84 的分支 `feat/pokeshark-in-lobby` 上（P 的 `0df538b` 之上；游戏那一侧的页面文件是 `feat/web-page` 上的 `84aa1b9`）。同方案的草图不一样的三处：游戏的两个文件不写进 `index.html`，头一回点那一行才从 `/shark/` 加载（游戏不在的服务器上页面什么都不去要，控制台里没有 404）；大厅给游戏的页里再放一个元素，游戏挂在那上面（直接挂在滚动区上，滚动区会被游戏的 560 撑开：1024×640 里它的底下 104 像素被状态栏盖住）；游戏的页排在对战窗口那一页的前面（第三页），不是这一行原先写的第四页。测试多 13 个：`tests/test_web_server.py` 9 个、`tests/test_web_client_js.py` 2 个、`tests/test_game_pokeshark.py` 2 个
 - [x] W3 文档：[`WEB_CLIENT.md`](../WEB_CLIENT.md) 第 1、3 到 7 节，[`LOBBY.md`](../LOBBY.md) 第 5、7 到 9 节，`CLAUDE.md`，更新日志里 #84 的那一条。结果：都写了；L2 的门禁见表后面
 
 验收标准：
@@ -456,7 +456,7 @@ W 的结果（2026-12-09，REVIEW 的 Checkpoint 交的时候 W 的两个部分�
 - 子模块没有检出的树里这三个模块照跑：169 个，全过，22 个跳过并说明原因（14 个“缺少 PokeShark（games/pokeshark）：git submodule update --init games/pokeshark”，8 个“PokeShark is not checked out with its page for a browser”）。游戏自己的全量在改过的两个页面文件上 356 个过、跳过 1 个。
 - 在无头浏览器里走的（取证，不是测试；每一条期望打印 PASS 或 FAIL，有 FAIL 退出 1）：从大厅点开那一行、开局、托管下打完一局、返回开局、返回大厅，1440×900、1366×768、1024×640、390×844、360×640、844×390 各一遍，侧栏折起的 1024×760 和 1024×640 各一遍；画出来的和读数逐项比，没有横向滚动，手指点到的东西不小于 40×40，控制台干净。
 - 和 master 在一起的树：master 在做 W 的时候往前走了（#82、#83、#85 合并，`7129cf4` 到 `368f912`），所以同一套门禁也在“master 加上这一棵树”上跑了一遍：一棵临时的合并树（本机 `git merge-tree` 算出 `CLAUDE.md`、更新日志、待修清单、`WEB_CLIENT.md` 四处冲突，都是两边在同一处加了条目，手工并好；代码和测试的文件自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。全量 1,520 个里通过 1,518 个、跳过 2 个（同上）、失败 0 个、错误 0 个，744 秒，第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过；`/ws/pve` 两份记录各 7 same, 0 differ。`web/` 和 `ui/` 的文件在这两棵树上逐字节相同。在那时的 master 上把 master 并进分支，得到的就是这样的一棵树（之后 master 又往前走了，见下一条）。
-- master 又往前走以后：Checkpoint 之后 master 又往前走了一次（#87、#88 合并，`368f912` 到 `dbf48ec`），所以同一套门禁在“新的 master 加上这一棵树”上又跑了一遍：临时的合并树重建在 `dbf48ec` 上（本机 `git merge-tree` 算出来冲突还是那四份文档，都是两边在同一处加了条目、或改了同一段长文字；按子句并的，两边的子句一条没有丢；#87、#88 和这一棵树都改过的 `main/web_server.py`、`tests/test_web_client_js.py` 自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。先单跑受影响的四个模块（`tests.test_web_server`、`tests.test_web_client_js`、`tests.test_ui_lobby`、`tests.test_game_pokeshark`）：231 个全过，81 秒。全量 1,534 个里通过 1,532 个、跳过 2 个、失败 0 个、错误 0 个，575 秒（15:55 到 16:05），第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过（3、2、8、27 秒）；`/ws/pve` 两份记录各 7 same, 0 differ；对战窗口那一页的 dump 同 `158a40f` 上录的基线比：4,633 行，0 行不同（#87、#88 在 `web/` 里只改了 `web/format.js` 的 7 行，页面的文件没有动）。现在的 master 并进分支，代码和测试得到的就是这样的一棵树。
+- master 又往前走以后：Checkpoint 之后 master 又往前走了一次（#87、#88 合并，`368f912` 到 `dbf48ec`），所以同一套门禁在“新的 master 加上这一棵树”上又跑了一遍：临时的合并树重建在 `dbf48ec` 上（本机 `git merge-tree` 算出来冲突还是那四份文档，都是两边在同一处加了条目、或改了同一段长文字；按子句并的，两边的子句一条没有丢；#87、#88 和这一棵树都改过的 `app/web_server.py`、`tests/test_web_client_js.py` 自动合并得开；两个子模块是工作树的拷贝；它不在任何分支上，没有提交）。先单跑受影响的四个模块（`tests.test_web_server`、`tests.test_web_client_js`、`tests.test_ui_lobby`、`tests.test_game_pokeshark`）：231 个全过，81 秒。全量 1,534 个里通过 1,532 个、跳过 2 个、失败 0 个、错误 0 个，575 秒（15:55 到 16:05），第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过（3、2、8、27 秒）；`/ws/pve` 两份记录各 7 same, 0 differ；对战窗口那一页的 dump 同 `158a40f` 上录的基线比：4,633 行，0 行不同（#87、#88 在 `web/` 里只改了 `web/format.js` 的 7 行，页面的文件没有动）。现在的 master 并进分支，代码和测试得到的就是这样的一棵树。
 - 并进分支以后的那一棵树：转正式之前把 master（`9ec4e1b`）并进了 #84 的分支（合并提交 `226d8fa`）：冲突还是那四份文档，按子句并的，两边的子句一条没有丢；更新日志里 #84 那一条挪到了 master 已有的“2026-12-09”标题下、#85 和 #83 之间；代码和测试自动合并得开。就在并出来的这一棵树上（合并提交的树）整套门禁又跑了一遍：先单跑受影响的四个模块 231 个全过（80 秒）；全量 1,545 个里通过 1,543 个、跳过 2 个、失败 0 个、错误 0 个，571 秒（17:05 到 17:15），第一次就过；`collect.py` 的两份语料各 0 处不同，P 录的两份各 0 differ；冒烟 1a、1b、2a、2b 都过（2、2、7、26 秒）；`/ws/pve` 两份记录各 7 same, 0 differ。对战窗口那一页的 dump 没有重录，沿用上一条：从那一棵树到这一棵，master 只多动了 `ai/neural/`、它的测试和四份文档，`web/`、`ui/`、`tools/` 里的文件逐字节相同。这以后只有文档再改过。
 
 测试—修复的轮次（用户 11:20 为 W2、W3 另给的三轮）：按规则自己的话（第一次验证不算）用了 2 轮，剩 1 轮，门禁没有用上。
@@ -469,7 +469,7 @@ W 的结果（2026-12-09，REVIEW 的 Checkpoint 交的时候 W 的两个部分�
 - 门禁里界面 dump 的第一次比较不过（25 份都不同，不同的全是文字的宽度和位置）：门禁脚本没有带基线录的时候那一份字体配置（`tools/fonts.conf`），代码和测试一行没有动。带上以后拿一份记录先试（159 行，0 行不同），25 份重录重比是 0 行不同。照阶段 P 第一次验证的记法（环境的原因，没有改代码和测试）不算修复轮次；按最严的算法它是第 3 轮。
 - 不算测试—修复的轮次、产品却改过的三处（做的时候在浏览器里看自己的活儿看出来的，各改一次）：大厅的样式表伸进了游戏的页（我自己写的撤回规则，特异性算错了）；滚动区被游戏的最小高度撑开（改成挂在里层的元素上）；游戏的页不到 900 宽时桌面排法被挤坏（给了最窄 900，由页滚动）。另一处是 W1 的缺陷，见上面 W1 的结果。
 
-顺带发现的问题（都没有在这两个阶段的范围里修）：本仓库的待修清单新增第 165 条（`main/web_server.py` 说它只用标准库，导入它却要有 PyQt5，#29 起）。游戏那一侧的待修清单：第 14 条（大厅的网页里还没有它）做完了，记到本仓库的 PR 合并为止；新增两条：第 34 条（挂在大厅的网页里、那一页在 900 到大约 1060 宽之间时牌桌挤：904×576 上舞台只有约 70 像素宽，比一张牌还窄；走哪条路等用户定，第 7 节第 17 条）、第 35 条（W1 的一处缺陷，修了，没有测试）。另外两处只是记在这里：W1 的取证是在开局的默认难度（简单）上打的，那一轮的记录写成了中等，已更正；手机横过来的这一屏上大厅里的游戏页要滚 34 像素，单独运行时不用滚。
+顺带发现的问题（都没有在这两个阶段的范围里修）：本仓库的待修清单新增第 165 条（`app/web_server.py` 说它只用标准库，导入它却要有 PyQt5，#29 起）。游戏那一侧的待修清单：第 14 条（大厅的网页里还没有它）做完了，记到本仓库的 PR 合并为止；新增两条：第 34 条（挂在大厅的网页里、那一页在 900 到大约 1060 宽之间时牌桌挤：904×576 上舞台只有约 70 像素宽，比一张牌还窄；走哪条路等用户定，第 7 节第 17 条）、第 35 条（W1 的一处缺陷，修了，没有测试）。另外两处只是记在这里：W1 的取证是在开局的默认难度（简单）上打的，那一轮的记录写成了中等，已更正；手机横过来的这一屏上大厅里的游戏页要滚 34 像素，单独运行时不用滚。
 
 交付 REVIEW（2026-12-09 下午的 Checkpoint）。两个仓库里 W2、W3 的改动都没有提交：游戏的在子模块的工作树里（`1c8a243` 之上），本仓库的在分支 `feat/pokeshark-web-in-lobby` 的工作树里（P 的 `0df538b` 之上）。做 W 的时候 master 往前走了：#82、#83、#85 合并了，`master` 从 `7129cf4` 到 `368f912`；Checkpoint 之后 #87、#88 也合并了，现在是 `dbf48ec`，并上去的树在它上面重验过（见上面门禁的最后两条）。两个草稿 PR 的头没有动（PokeShark #1 在 `e7ac62a`，是 P 的分支，W1 的七个提交在另一条分支 `feat/web-page` 上；本仓库 #84 在 `0df538b`）。按本机的 `git merge-tree` 算，#84 的头和现在的 `master` 在 `CLAUDE.md`、更新日志、待修清单三处冲突（两边在同一天、同一处加了条目），加上 W 以后 `WEB_CLIENT.md` 也是（在 `dbf48ec` 上重算过，还是这几处）；代码和测试的文件都是自动合并得开的。转正式之前两个分支都要先并上 master（第 7 节第 18 条）。本仓库的 PR 合并之前，gitlink 还要改成 PokeShark 那边合并之后的提交。
 
@@ -537,7 +537,7 @@ C1 做了什么、验收的结果（2026-12-12）：
 
 ### 之后（不在本方案里）
 
-热座；联机（几个真人，走 `main/server.py` 或网页服务器上的房间）；用对局对象的 `step()` 采集、训练强化学习的 AI。
+热座；联机（几个真人，走 `net/server.py` 或网页服务器上的房间）；用对局对象的 `step()` 采集、训练强化学习的 AI。
 
 - [ ] 方案全部实现之后：长期的内容（第二个游戏怎么接、怎么测）落到 `CLAUDE.md` 和 [`LOBBY.md`](../LOBBY.md)，删掉本文件；PokeShark 自己的设计留在它的仓库的 `docs/` 里
 
@@ -581,8 +581,8 @@ sanguosha-zhongduanban：
 12. ~~那一条测试要不要再修一轮。~~ **已做（2026-12-09）：用户说“PR”之后改了测试。**（P 带来的。）另起进程开局、再关大厅的那一个用例，第三个值原先只在电脑先手的局里成立；现在开局是固定种子的一局（同其它用例：五人身份局、反贼，人不会先手），每一种停顿钉住十分钟，同文件里“关大厅后不再等什么”那条也钉住；两个模块重跑 76 个全过。
 13. **待修 164（大厅的测试偶发整个进程中止）修不修。** 建议修，单独一个 PR：把那一个 lambda 换成绑定的方法，一行，再把 `tests.test_ui_lobby` 连着多跑几遍。
 14. ~~两份计划文档进不进这个 PR。~~ **已定（2026-12-09，按建议）：和本仓库的 P 一起进**——这份文件和 [`docs/README.md`](../README.md) 里登记它的那一行在 PR #84 里。（分支 `plan/pokeshark` 的工作树里还有一份相同的，留不留由用户定。）
-15. **#76 和这一份谁先合**（同第 6 条）。两份改的是同一批文件（`.gitmodules`、`ui/games.py`、`ui/lobby.py`、`main/setup_theme.py`、`tests/test_ui_lobby.py` 和几份文档），通用的那部分做法相同。#76 先合，这一份就在它上面重放：`ui/games.py` 里只留 PokeShark 那一项、`cards` 图标、gitlink、自己的用例和文档里的几行；这一份先合，#76 照此办理。
-16. **待修 165（`main/web_server.py` 导入起来要有 PyQt5）修不修。** P3，不急。建议单独一个 PR：按那一条写的，把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里，再把“只用标准库”那两句对着代码核一遍。
+15. **#76 和这一份谁先合**（同第 6 条）。两份改的是同一批文件（`.gitmodules`、`ui/games.py`、`ui/lobby.py`、`ui/dialogs/setup_theme.py`、`tests/test_ui_lobby.py` 和几份文档），通用的那部分做法相同。#76 先合，这一份就在它上面重放：`ui/games.py` 里只留 PokeShark 那一项、`cards` 图标、gitlink、自己的用例和文档里的几行；这一份先合，#76 照此办理。
+16. **待修 165（`app/web_server.py` 导入起来要有 PyQt5）修不修。** P3，不急。建议单独一个 PR：按那一条写的，把 `TAGS` 和 `load_presets` 挪到一个不导入 Qt 的模块里，再把“只用标准库”那两句对着代码核一遍。
 17. ~~游戏的页窄时牌桌挤（游戏那一侧待修清单第 34 条）走哪条路。~~ **已不必改（2026-12-10）：PokeShark 阶段 C 的牌桌在 900 宽的页上，五人局的舞台有 396 像素宽（挂在大厅的网页上的预览服务器上量的，1024×760 的窗口）；游戏那一侧待修清单第 34 条删了。** 原先记的是： 900 到大约 1060 宽之间桌面排法是挤的，挂在大厅的网页里、大厅的窗口不大时才看得到。两条路：给桌面排法补一个窄一点的容器查询；或者把网页的最小宽度提到不挤的地方（1062 上下，小了由大厅的页滚动）。建议先请用户在大厅窗口不大的时候看一眼再定。
 18. **两个草稿 PR 怎么并上 master，W 并进哪两个 PR。已定（2026-12-09 傍晚，用户说“效果ok，可以提交推送PR”，照建议办）。** W 并进原来那两个 PR：PokeShark 的 W2 提交到 `feat/web-page` 并推送，#1 的分支 `feat/desktop-page` 快进到它上面（两个分支一脉相承，不用强推），#1 的标题和说明改成两端的；本仓库的 W2、W3 提交到 #84 的分支上，master（`9ec4e1b`）并了进来（不用强推），#84 的标题和说明改成两端的，两个 PR 转正式。合并的次序：先 PokeShark #1，再把 #84 的 gitlink 改到那边合并以后的提交，后合 #84（#1 已合并，gitlink 已改好）。
 19. **W2 的预览什么时候停。** 大厅的网页里游戏的那一页从 2026-12-09 15:15 起在给用户的预览服务器上（端口 30061，用户 15:14 的话“w2起预览”；从这一棵工作树起的，`python serve.py --web-host 0.0.0.0 --web-port 30061`，和 W1 的 :30060 一样；地址记在这一轮的记录里）。它跑着的时候这一棵工作树的 Python 不改；停它等用户的话。各个尺寸的画面另在 `~/workspace/pbe_shark_w/gallery_stage_w.html` 里。

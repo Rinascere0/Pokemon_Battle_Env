@@ -1,8 +1,8 @@
-/* The battle window: a port of Client_UI in main/client_ui.py.  The names are the same
+/* The battle window: a port of Client_UI in ui/battle_window.py.  The names are the same
    (flush_ui, _replay_step, myPivotHP, ...) so that the two can be read side by side.
    What each control shows of a message is not worked out here: since batch 4h of the refactor
    (2026-12-10) the server sends the view model of the window with each message (ui/presenter.py,
-   the desktop window's own: main/web_server.py PageView) and the wording of the turn prompt, and
+   the desktop window's own: app/web_server.py PageView) and the wording of the turn prompt, and
    apply() only sets them onto the controls.  What is the page's own is what the desktop window's
    apply leaves to its controls: the HP bars' state machine (what was on the field when it was last
    set, a bar walking from where it stands), what has to be measured, and the layout for a phone.
@@ -22,8 +22,8 @@
 (function (root) {
   'use strict';
   var PBE = root.PBE, U = PBE.util, F = PBE.format;
-  var SIGNAL = {Wait: 0, Move: 1, Switch: 2, End: 3, Switch_in_turn: 4};   // lib.const.Signal
-  var ACTION = {Common: 0, Mega: 1, Z_Move: 2, Switch: 3, Pass: 4};       // lib.const.ActionType
+  var SIGNAL = {Wait: 0, Move: 1, Switch: 2, End: 3, Switch_in_turn: 4};   // net.ids.Signal
+  var ACTION = {Common: 0, Mega: 1, Z_Move: 2, Switch: 3, Pass: 4};       // engine.ids.ActionType
   var LOG_DRAG = 72;                 // how far (px) the whole log must be drawn along the way out to be shut (_log_gesture)
   PBE.const = {Signal: SIGNAL, ActionType: ACTION};
 
@@ -295,7 +295,7 @@
   // The replay of the window's own battle.  What its window shows of each snapshot is worked out with the replay's
   // flags -- the inputs stay locked, the prompt is the replay's -- so the view models the page was given with the
   // messages are not the ones to show again: the server works them out for the snapshots (PBE.api.replay_views,
-  // main/web_server.py views_of_replay) and the replay begins when they come.  Until then Replay is disabled; a
+  // app/web_server.py views_of_replay) and the replay begins when they come.  Until then Replay is disabled; a
   // window cleared for another battle meanwhile drops what comes (flush_ui), and so does one that is closed.  What
   // was worked out for snapshots that did not change since is kept: a replay shown again begins at once.
   ClientUI.prototype._begin_replay = function () {
@@ -317,7 +317,7 @@
         return;
       }
       self._replay_shown = {of: snapshots, count: snapshots.length, views: result.views,
-                            prompts: result.prompts, cues: result.cues};
+                            prompts: result.prompts, cues: result.cues, fields: result.fields};
       self._start_replay();
     });
   };
@@ -461,7 +461,7 @@
     this._replay_snapshots = root.JSON.parse(root.JSON.stringify(snapshots));
     this._replay_auto_saved = true;
     this._replay_shown = {of: this._replay_snapshots, count: this._replay_snapshots.length, views: shown.views,
-                          prompts: shown.prompts, cues: shown.cues};
+                          prompts: shown.prompts, cues: shown.cues, fields: shown.fields};
     this._rebuild_battle_log_from_snapshots();
     this.lock_ui_game_over();
     this.update_status('Replay: ' + file_name);
@@ -737,6 +737,11 @@
     this.switch_label = this.byId('switch_label');
     this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);
     U.setTip(this.switch_label, 'Switch');
+    // the moves' title has a figure before its word too: two swords crossed, the lobby's figure of a battle (the
+    // user's word of 2026-12-13) -- as the team's, nothing to press, and its tooltip names the row
+    this.moves_label = this.byId('moves_label');
+    this.moves_label.innerHTML = PBE.setup.icon('battle', 'currentColor', 14);
+    U.setTip(this.moves_label, 'Moves');
 
     this._hp_anim_my = null;
     this._hp_anim_foe = null;
@@ -770,14 +775,27 @@
       this.log_append('[Status] Art assets not found (resource/assets). ' +
                       'Run: git submodule update --init resource/assets');
     }
-    // the field's canvas is measured by the room it is given: a ResizeObserver of that room fits it again
+    // the field's canvas is measured by the room it is given: a ResizeObserver of the room and of the box it
+    // stands in fits it again.  Both, because once the field is fitted the style sheet pins the room's size to
+    // the field's (client.css #window.fitted .field-room): the room then no longer changes when the window
+    // does, and the observer of the room alone never spoke again -- a resized browser left the picture at its
+    // first size (the user's word of 2026-12-12, late).  The box is the grid's cell: it moves with the window
+    // in every layout that fits the field (a phone held upright does not fit it, and there _fit_field leaves).
     this.field_box = this.byId('field_box');
     this.field_room = this.byId('field_room');
     this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;
     this._field_s = null;
     this._set_layout();
     this._sync_menu();
-    if (this._field_watch) this._field_watch.observe(this.field_room);
+    // The strip of the field's states is watched too: on a desk it stands under the field and takes of its
+    // height (--states-take-room), and when it is shown, hidden or grown to another line the box's own size does
+    // not change -- the field was not fitted again, its room kept the height of a moment before, and the strip
+    // stood over the moves' title (the user's word of 2026-12-13: a state set in fullscreen).
+    if (this._field_watch) {
+      this._field_watch.observe(this.field_room);
+      this._field_watch.observe(this.field_box);
+      if (this.cond_panel) this._field_watch.observe(this.cond_panel);
+    }
   };
 
   // Which layout the screen has (app.js fit: <html data-layout>) and what follows for the window: laid out for a
@@ -957,9 +975,11 @@
 
   // The field is one canvas where its widgets keep the client's places (client.css #field): scaled to the room
   // it has, as large as fits and never cropped -- the height of the field's box (less the states of the field
-  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; 1.5 at
-  // 1.6 at the most, that a big screen's picture is not blown up too far), 1 where the widgets are blocks of their own
-  // (a phone held upright).  Once the field is fitted, its room is as large as the field is and no larger
+  // where they stand under it) and the width its column may take say how (a desk's and a phone on its side; it
+  // grows with the screen as far as that width and height let it, no cap of its own any more: the user's word of
+  // 2026-12-12 evening was that a big screen's picture stayed small while the window grew), 1 where the widgets
+  // are blocks of their own (a phone held upright).  Once the field is fitted, its room is as large as the field
+  // is and no larger
   // (client.css #window.fitted .field-room), so that the dark of the room is never seen beside or under the
   // picture (the user's trial of 2026-12-12: two black bands beside the field on a wide screen), and its column is
   // as wide as the field: --fw (px) and the class "fitted" on the window say both to the style sheet.  The room is
@@ -975,15 +995,19 @@
       this.root.classList.remove('fitted');
     } else {
       cs = root.getComputedStyle(box);
-      whole = this.root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
-              - (parseFloat(cs.columnGap) || 0);
-      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),
+      var rs = root.getComputedStyle(this.root);      // the window's padding and columns' gap: they are the grid's,
+                                                      // and the box (a flex column of its own) says none of them --
+                                                      // whole was read off the box and ran 34px too wide, past the
+                                                      // log's least (found at 1024 x 768, 2026-12-13)
+      whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)
+              - (parseFloat(rs.columnGap) || 0);
+      w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),
                             whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);
       h = box.clientHeight;
       if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {
         h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);
       }
-      s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;
+      s = h > 0 ? Math.min(w / 600, h / 370) : 1;
       s = Math.floor(s * 1000) / 1000;
       this.root.style.setProperty('--fw', (Math.floor(600 * s * 10) / 10) + 'px');
       this.root.classList.add('fitted');
@@ -1271,7 +1295,7 @@
   };
 
   ClientUI.prototype.apply = function (view, prompts) {
-    // Set a view model onto the controls: a port of Client_UI.apply (main/client_ui.py).  What is the page's own is
+    // Set a view model onto the controls: a port of Client_UI.apply (ui/battle_window.py).  What is the page's own is
     // done here and nothing else.  Of the two edges of a Pokémon on the field -- it just came out, it just fainted --
     // the page is the one to know: they are what was on the field when the window was last set, and a beat cut short
     // sets it at once to the state at the beat's end, which the server cannot know (the desktop's presenter is fed
@@ -1689,7 +1713,7 @@
   // The picture on a power button is the assets' powers/<file>: stretched into the box of the mark (client.css
   // #mega img, #z_move img) where it is the mark itself; fitted into a square box as wide as the button's inside,
   // keeping its proportions, where it is a stone's (the button has .stone then: `#mega.stone img,
-  // #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }`; main/client_ui.py _STONE_BOX is the
+  // #z_move.stone img { width: 48px; height: 48px; object-fit: contain; }`; ui/battle_window.py _STONE_BOX is the
   // desktop's).  It is asked for by the <img> the button holds, which shows what it has until the new picture is
   // there, and is not asked for again where it is the same.  Where the assets have no such file, the button says
   // the power's name (`word`, .no-mark); a stone's picture that does not come gives way to the power's own mark.
@@ -1725,10 +1749,10 @@
   // The stone the Pokémon on the field holds is the mark of the powers it can be given: where the assets carry
   // a picture of it -- resource/assets/powers/<the mark's own name>/<the stone's name>.png, a Mega Stone on the
   // Mega button (powers/mega/), a Z-Crystal on the Z-Move button (powers/z/); which there are is what the
-  // server says of them (power_stones of /api/config, as the desktop asks of the files: main/client_ui.py
+  // server says of them (power_stones of /api/config, as the desktop asks of the files: ui/battle_window.py
   // _power_stone) -- it is on that button, in the stone's box; where the one on the field holds no such stone,
   // or the assets carry no picture of it, the power's own mark is.  ``key`` is the stone's name as the clients
-  // name an item (lib/functions.py item_to_key): the view model's ``powers.stone`` for the one on the field
+  // name an item (engine/queries.py item_to_key): the view model's ``powers.stone`` for the one on the field
   // (ui/presenter.py), none where nothing is on the field or it holds no such stone.  Set again where the
   // stone changed only.
   ClientUI.prototype._power_stone = function (button, key) {

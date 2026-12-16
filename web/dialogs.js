@@ -1,6 +1,6 @@
-/* The dialogs the window opens: the login (main/login_diag.py), QMessageBox, and the file
+/* The dialogs the window opens: the login (ui/dialogs/login_diag.py), QMessageBox, and the file
    picker that stands in for the QFileDialog that opens a replay.  They are Qt's own windows, so they
-   keep the system's colours (dialogs.css).  The battle setup (main/team_selection.py) is
+   keep the system's colours (dialogs.css).  The battle setup (ui/dialogs/team_selection.py) is
    drawn after its own design and is in setup.js.  A dialog is a promise of what it was
    closed with; null means cancelled. */
 (function (root) {

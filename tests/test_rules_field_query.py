@@ -4,7 +4,7 @@ Run from the repository root::
 
     python -m unittest tests.test_rules_field_query -v
 
-The query side of the engine -- ``engine/queries.py`` and ``lib/functions.py`` -- reads the weather, the terrain,
+The query side of the engine -- ``engine/queries.py`` and ``engine/queries.py`` -- reads the weather, the terrain,
 the pseudo-weathers and the walls of a side at six places: ``item_in_force`` (Magic Room), ``stat_values`` (the
 weather with seven abilities, as the engine spells them; Wonder Room), ``damage`` (the four terrains, the sun and
 the rain, Mud Sport and Water Sport, Light Screen, Reflect and Aurora Veil), ``accuracy`` (Thunder, Hurricane,
@@ -23,7 +23,7 @@ its last comparison yields -- ``True``, ``1``, or the rounds Gravity has left --
 is truthy, so its scenarios record ``bool(...)``.
 
 Twenty-four scenarios (their names end with "asked of a view of the field") ask the same questions of the old AI's
-view of the field -- ``lib/views.py`` ``Field``, what Alpha and Beta hand to the queries, built as the observation
+view of the field -- ``engine/views.py`` ``Field``, what Alpha and Beta hand to the queries, built as the observation
 gives it: the registries have to read a view as they read an ``Env``.
 """
 import contextlib
@@ -38,11 +38,15 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                                               # noqa: E402
 from engine import queries                                                # noqa: E402
-from lib.const import ActionType                                          # noqa: E402
-from lib.functions import imm_ground                                      # noqa: E402
-from lib import views                                                      # noqa: E402
-from tests.test_engine_mold_breaker import _battle, _block, _pivot, _team  # noqa: E402
-from tests.test_smart_ai import quiet                                      # noqa: E402
+
+from engine.ids import ActionType
+
+
+from engine.queries import imm_ground
+
+from engine import views# noqa: E402
+from tests.fixtures import _battle, _block, _pivot, _team                  # noqa: E402
+from tests.fixtures import quiet                                           # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
 PLAIN = ('Magikarp', 'Leftovers', 'Swift Swim')          # a Pokemon that stands on the ground
@@ -266,7 +270,7 @@ def _scenarios():
                 return bool(imm_ground(pkm, env))
             add('imm_ground: %s, Gravity %s' % (said, 'on' if on else 'off'), answer)
 
-    # the same questions asked of the old AI's view of the field (lib/views.py ``Field``: what Alpha and Beta hand to
+    # the same questions asked of the old AI's view of the field (engine/views.py ``Field``: what Alpha and Beta hand to
     # the queries, built as the observation gives it): the answers are those of the field itself.  The registries
     # read the view as they read an ``Env`` -- the first code of this pull request read the side conditions of the
     # view by a name it does not have, and the old AIs would have failed on every move they looked at.
@@ -409,7 +413,7 @@ ANSWERS = {
     'stat_values: a Pokemon with Snow Clock under a sandstorm':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Clock under hail':
-        (61, 146, 59, 76, 196, 1.25, 1.0),
+        (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under no weather':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under the sun':
@@ -419,7 +423,7 @@ ANSWERS = {
     'stat_values: a Pokemon with Snow Cloak under a sandstorm':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Snow Cloak under hail':
-        (61, 146, 59, 76, 196, 1.0, 1.0),
+        (61, 146, 59, 76, 196, 1.25, 1.0),
     'stat_values: a Pokemon with Sand Veil under no weather':
         (61, 146, 59, 76, 196, 1.0, 1.0),
     'stat_values: a Pokemon with Sand Veil under the sun':
@@ -457,7 +461,7 @@ ANSWERS = {
     'damage: a Normal move, no terrain, no weather':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Pokemon with Levitate':
@@ -465,7 +469,7 @@ ANSWERS = {
     'damage: a Normal move under the Psychic Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1,
     'damage: a Normal move under the Psychic Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is one under Magnet Rise':
@@ -477,15 +481,15 @@ ANSWERS = {
     'damage: a Normal move under the Psychic Terrain, the user is one under Telekinesis':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Psychic move under the Psychic Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Normal move under the Psychic Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Pokemon with Levitate':
@@ -493,7 +497,7 @@ ANSWERS = {
     'damage: a Normal move under the Electric Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1,
     'damage: a Normal move under the Electric Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Electric move under the Electric Terrain, the user is one under Magnet Rise':
@@ -505,17 +509,17 @@ ANSWERS = {
     'damage: a Normal move under the Electric Terrain, the user is one under Telekinesis':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Electric move under the Electric Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Normal move under the Electric Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a grounded Pokemon':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a grounded Pokemon':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a grounded Pokemon':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Pokemon with Levitate':
@@ -525,9 +529,9 @@ ANSWERS = {
     'damage: a Normal move under the Grassy Terrain, the user is a Pokemon with Levitate':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is one holding an Air Balloon':
-        1.3,
+        1,
     'damage: a Ground move under the Grassy Terrain, the user is one holding an Air Balloon':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is one holding an Air Balloon':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is one under Magnet Rise':
@@ -543,15 +547,15 @@ ANSWERS = {
     'damage: a Normal move under the Grassy Terrain, the user is one under Telekinesis':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a Flying Pokemon that used Roost':
         1,
     'damage: a Grass move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
-        1.3,
+        1.5,
     'damage: a Ground move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
-        0.5,
+        1,
     'damage: a Normal move under the Grassy Terrain, the user is a Flying Pokemon hit by Smack Down':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is a grounded Pokemon':
@@ -563,7 +567,7 @@ ANSWERS = {
     'damage: a Normal move under the Misty Terrain, the target is a Pokemon with Levitate':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is one holding an Air Balloon':
-        0.5,
+        1,
     'damage: a Normal move under the Misty Terrain, the target is one holding an Air Balloon':
         1,
     'damage: a Dragon move under the Misty Terrain, the target is one under Magnet Rise':
@@ -755,7 +759,7 @@ ANSWERS = {
     'imm_ground: a Pokemon with Levitate, Gravity off':
         True,
     'imm_ground: one holding an Air Balloon, Gravity off':
-        False,
+        True,
     'imm_ground: one under Magnet Rise, Gravity off':
         True,
     'imm_ground: one under Telekinesis, Gravity off':
@@ -767,21 +771,21 @@ ANSWERS = {
     'imm_ground: a Flying Pokemon hit by Smack Down, Gravity off':
         False,
     'imm_ground: a grounded Pokemon, Gravity on':
-        True,
+        False,
     'imm_ground: a Pokemon with Levitate, Gravity on':
-        True,
+        False,
     'imm_ground: one holding an Air Balloon, Gravity on':
-        True,
+        False,
     'imm_ground: one under Magnet Rise, Gravity on':
-        True,
+        False,
     'imm_ground: one under Telekinesis, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon that used Roost, Gravity on':
-        True,
+        False,
     'imm_ground: a Flying Pokemon hit by Smack Down, Gravity on':
-        True,
+        False,
     'item_in_force: a Pokemon with Swift Swim, Magic Room off, asked of a view of the field':
         'Leftovers',
     'item_in_force: a Pokemon with Swift Swim, Magic Room on, asked of a view of the field':
@@ -813,7 +817,7 @@ ANSWERS = {
     "damage: an Ember in the sun through Light Screen on the target's side, asked of a view of the field":
         0.75,
     'damage: a Grass move under the Grassy Terrain, asked of a view of the field':
-        1.3,
+        1.5,
     'damage: a Electric move with Mud Sport, asked of a view of the field':
         0.5,
     'accuracy: Thunder under the sun, asked of a view of the field':
@@ -829,7 +833,7 @@ ANSWERS = {
     'imm_ground: a grounded Pokemon, Gravity off, asked of a view of the field':
         False,
     'imm_ground: a grounded Pokemon, Gravity on, asked of a view of the field':
-        True,
+        False,
 }
 # ---- the end of the block the tool prints ----
 

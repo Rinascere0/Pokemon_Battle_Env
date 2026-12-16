@@ -1,0 +1,205 @@
+# Unit tests on GitHub Actions (observation mode first; docs/plans/TESTS_OVERHAUL.md).
+#
+# - Code pull requests and every push to master run all test groups defined in tools/test_groups.py, each in its own
+#   minimal environment (explicit Python 3.12, Node when needed, Qt system libraries when needed, CPU PyTorch when
+#   needed, and only the submodules that group reads).
+# - A daily scheduled run on master executes the same full matrix as a flaky watch (UTC 18:30; a schedule event has no
+#   pull-request base, so it always takes the full-matrix path).
+# - Docs-only pull requests run tools/check_docs.py instead of the code test matrix.
+# - All paths converge onto the single fixed-name check job `tests`, which verifies via the Actions API that every
+#   expected job actually ran and succeeded, and prints a timing summary (queue, setup, tests, total, slowest shard).
+name: tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  PYTHONUTF8: '1'
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      docs_only: ${{ steps.plan.outputs.docs_only }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      expected_groups: ${{ steps.plan.outputs.expected_groups }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Check test groups and plan jobs
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python tools/test_groups.py --check
+          matrix=$(python tools/test_groups.py --matrix)
+          expected_groups=$(python tools/test_groups.py --group-names)
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            docs_only=$(python tools/test_groups.py --docs-only --base "$BASE_SHA" --head HEAD --why)
+          else
+            docs_only=false
+          fi
+          echo "docs_only=$docs_only"
+          echo "expected_groups=$expected_groups"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "expected_groups=$expected_groups" >> "$GITHUB_OUTPUT"
+
+  group:
+    name: group / ${{ matrix.group }}
+    needs: [plan]
+    if: needs.plan.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: false
+
+      - name: Submodules
+        if: matrix.submodules != ''
+        env:
+          SUBMODULES: ${{ matrix.submodules }}
+        run: |
+          git submodule update --init --depth 1 -- $SUBMODULES
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node
+        if: matrix.node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Qt runtime directory and system libraries
+        if: matrix.qt
+        run: |
+          mkdir -p -m 700 "$RUNNER_TEMP/xdg"
+          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg" >> "$GITHUB_ENV"
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libgl1 libegl1 libglib2.0-0 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-xinerama0 libxcb-xinput0 libxcb-shape0 libdbus-1-3 libgssapi-krb5-2 \
+            libfontconfig1 fonts-dejavu-core
+
+      - name: Packages
+        env:
+          PIP_PROFILE: ${{ matrix.pip }}
+          NEEDS_NODE: ${{ matrix.node }}
+        run: |
+          case "$PIP_PROFILE" in
+            none)               ;;
+            numpy)              python -m pip install -q numpy ;;
+            requirements)       python -m pip install -q -r requirements.txt ;;
+            requirements-numpy) python -m pip install -q -r requirements.txt numpy ;;
+            torch)              python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+                                python -m pip install -q numpy PyQt5 ;;
+            *)                  echo "unknown pip profile: $PIP_PROFILE" >&2; exit 1 ;;
+          esac
+          python --version
+          if [ "$NEEDS_NODE" = "true" ]; then
+            node --version
+          fi
+
+      - name: Check test groups
+        run: python tools/test_groups.py --check
+
+      - name: Tests
+        env:
+          GROUP_NAME: ${{ matrix.group }}
+        run: python tools/run_tests.py --group "$GROUP_NAME"
+
+  docs:
+    name: docs
+    needs: [plan]
+    if: needs.plan.outputs.docs_only == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Check documentation
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            python tools/check_docs.py --base "$BASE_SHA" --head HEAD
+          else
+            python tools/check_docs.py
+          fi
+
+  tests:
+    name: tests
+    needs: [plan, group, docs]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Verify all required jobs and record timing summary
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
+          GROUP_RESULT: ${{ needs.group.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          EXPECTED_GROUPS: ${{ needs.plan.outputs.expected_groups }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          python tools/check_ci_run.py \
+            --plan-result "$PLAN_RESULT" \
+            --docs-only "$DOCS_ONLY" \
+            --group-result "$GROUP_RESULT" \
+            --docs-result "$DOCS_RESULT" \
+            --expected-groups "$EXPECTED_GROUPS" \
+            --repo "$REPO" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT"

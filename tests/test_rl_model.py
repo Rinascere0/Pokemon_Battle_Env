@@ -27,7 +27,7 @@ import numpy as np                                          # noqa: E402
 
 from ai.neural import DECIDED, TIMEOUT                          # noqa: E402
 from ai.neural.record import play_quietly, replay_labels       # noqa: E402
-from main.player import RandomPlayer                        # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 from ai.arena import SyncGame                         # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None

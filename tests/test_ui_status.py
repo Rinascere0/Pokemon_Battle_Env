@@ -25,8 +25,11 @@ from PyQt5.QtGui import QFontMetrics, QTextDocument
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 
 from engine.project import LEFT
-from lib.const import Signal, ActionType
-from main import client_ui
+
+from engine.ids import ActionType
+from net.ids import Signal
+
+from ui import battle_window as client_ui
 from ui import format as ui_format
 from ui import styles as ui_styles
 from ui.format import _field_tokens, _pivot_tokens, _side_tokens, _turn_prompt
@@ -146,10 +149,11 @@ class PivotTokensTests(unittest.TestCase):
         """Under the information contract a seat is told a flag for what is drawn in the dark (a confusion, a trap) and
         the count only of what the public history counts: the icon stays, the count goes."""
         self.assertEqual(ui_format._VSTATUS_TOLD, tuple(sorted(LEFT)))
-        self.assertEqual(ui_format._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock', 'taunt'))
+        self.assertEqual(ui_format._VSTATUS_TOLD, ('disable', 'embargo', 'encore', 'healblock',
+                                                   'magnetrise', 'taunt', 'telekinesis', 'yawn'))
         pkm = {'vstatus': {'confusion': 1, 'partiallytrapped': 1, 'taunt': 2, 'disable': 1, 'telekinesis': 1}}
         self.assertEqual(_texts(_pivot_tokens(pkm, foe=True)),
-                         ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis'])
+                         ['Confused', 'Trapped', 'Taunt 2', 'Disable 1', 'Telekinesis 1'])
         self.assertEqual(_texts(_pivot_tokens(pkm)),                    # mine: every count, as before
                          ['Confused 1', 'Trapped 1', 'Taunt 2', 'Disable 1', 'Telekinesis 1'])
         self.assertEqual(_texts(_pivot_tokens({'vstatus': {'taunt': 3}}, foe=True)), ['Taunt 3'])   # a flag told as one
@@ -536,7 +540,7 @@ class MyPlayerNameTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_local_seat_name_and_online_username(self):
-        from main.client import Client
+        from app.desktop import Client
 
         class Seat(object):
             def __init__(self, name):
@@ -566,7 +570,7 @@ if __name__ == '__main__':
 
 class WhereTheFormattingLivesTests(unittest.TestCase):
     """Since batch 4f-1 of the refactor (2026-12-09) what the window says is computed in ``ui/format.py``, which
-    needs no Qt, and its styles are in ``ui/styles.py``; the window (``main/client_ui.py``) imports both and keeps
+    needs no Qt, and its styles are in ``ui/styles.py``; the window (``ui/battle_window.py``) imports both and keeps
     no copy of its own."""
 
     @staticmethod

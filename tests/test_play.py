@@ -29,9 +29,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.game as main_game  # noqa: E402
+import session.game as main_game # noqa: E402
 import session.match as match  # noqa: E402
-from lib.const import Signal  # noqa: E402
+
+from net.ids import Signal
+
 from session import SURRENDER  # noqa: E402
 from session.human import Mailbox  # noqa: E402
 from session.play import GRACE, LATENCY, LIMIT, PlayQueue, Ticker  # noqa: E402
@@ -414,7 +416,7 @@ class TheAnswerCountsFromTheAskShown(unittest.TestCase):
 
 
 def team_choice(text):
-    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``main/team_selection.py`` imports Qt: this
+    """What ``myPlayer.apply_team_choice`` reads of a ``TeamChoice`` (``ui/dialogs/team_selection.py`` imports Qt: this
     module does not)."""
     return types.SimpleNamespace(mode='text', showdown_text=text, preset_id=None, tier=None)
 

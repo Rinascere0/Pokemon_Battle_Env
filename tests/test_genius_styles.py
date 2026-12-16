@@ -27,11 +27,14 @@ if ROOT not in sys.path:
 from ai.genius_ai import belief as bl                                   # noqa: E402
 from ai.genius_ai import temperament as tm                              # noqa: E402
 from ai.genius_ai.brain import GeniusAI                                 # noqa: E402
-from lib.read_team import parse_team_sheet                               # noqa: E402
-import main.game as game_mod                                             # noqa: E402
-from main.game import build_ai                                           # noqa: E402
-from main.player import GeniusPlayer, RandomPlayer, SmartPlayer           # noqa: E402
-from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,   # noqa: E402
+
+from data.teams import parse_team_sheet
+
+import session.game as game_mod # noqa: E402
+from session.game import build_ai # noqa: E402
+from ai.players import GeniusPlayer, RandomPlayer, SmartPlayer # noqa: E402
+from tests.fixtures import (                                                                   # noqa: E402
+                                 PRESETS, REAL_RANDOM, _action_of, _live_state, _send_leads,
                                  quiet)
 from ai import league as ai_league                                               # noqa: E402
 from ai.arena import SyncGame, load_player                         # noqa: E402
@@ -288,7 +291,7 @@ class ReadingTests(unittest.TestCase):
 
 
 class PlayerTests(unittest.TestCase):
-    """The computer opponent of the game: ``AI_LEVEL`` in ``main/game.py``."""
+    """The computer opponent of the game: ``AI_LEVEL`` in ``session/game.py``."""
 
     def setUp(self):
         self.level, self.state = game_mod.AI_LEVEL, REAL_RANDOM.getstate()
@@ -437,9 +440,9 @@ class LeagueTests(unittest.TestCase):
     def test_players_are_named_by_their_character(self):
         self.assertEqual(ai_league.spec_of('gambler'), 'GeniusPlayer@gambler')
         self.assertEqual(ai_league.spec_of('SmartPlayer'), 'SmartPlayer')
-        self.assertEqual(ai_league.spec_of('main.player:AlphaPlayer'), 'main.player:AlphaPlayer')
+        self.assertEqual(ai_league.spec_of('ai.players:AlphaPlayer'), 'ai.players:AlphaPlayer')
         self.assertEqual(ai_league.short('GeniusPlayer@gambler'), 'gambler')
-        self.assertEqual(ai_league.short('main.player:AlphaPlayer'), 'AlphaPlayer')
+        self.assertEqual(ai_league.short('ai.players:AlphaPlayer'), 'AlphaPlayer')
         default = [ai_league.spec_of(name) for name in ai_league.DEFAULT_PLAYERS.split(',')]
         self.assertEqual(sorted(default), sorted(['GeniusPlayer@' + s for s in STYLES] + ['SmartPlayer']))
 

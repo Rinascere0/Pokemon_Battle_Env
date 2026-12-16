@@ -98,7 +98,7 @@
              at the top right with the moves under them; no page of the lobby but the toolbar) and a phone held
              upright (one column: the field, the states, the last lines of the log as tall as the room left under
              the team, the moves, the team; the whole log is a sheet over it).  The field is the same 600 x 370
-             canvas of widgets in the desk's and the side layouts (placed as main/client_ui.py places them, in
+             canvas of widgets in the desk's and the side layouts (placed as ui/battle_window.py places them, in
              #field), scaled as one picture to the room it has -- on a desk the room is then as large as the field
              (battle.js _fit_field); upright, its widgets are blocks of their own.  The words of the section titles
              (data-label) are the window's (ui/format.py LABELS, /api/config): battle.js writes them, as the
@@ -195,12 +195,14 @@
 
             <!-- the states of the field, under it: field-wide (weather, terrain), own side, the other side's
                  (#cond_panel; ui/presenter.py ``cond``: what the seat is told, counts only where it can know them).  A
-                 group that has nothing is not on show, and the strip neither where none has (battle.js _sync_cond);
-                 on a phone on its side it lies over the top left of the field, where the round badge used to -->
+                 group that has nothing is not on show, and the strip neither where none has (battle.js _sync_cond).
+                 data-side says which of the three a group is: on a phone its tag is coloured by it (client.css, the
+                 layouts at the end), and on a phone on its side the groups are three lines over the top left of
+                 the field, FIELD over FOE over YOU as the two sides stand on the field -->
             <div id="cond_panel" class="cond-panel">
-              <span class="cond-group"><span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div></span>
-              <span class="cond-group"><span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div></span>
-              <span class="cond-group"><span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div></span>
+              <span class="cond-group" data-side="field"><span class="cond-caption">FIELD</span><div id="cond_field" class="cond-value"></div></span>
+              <span class="cond-group" data-side="you"><span class="cond-caption">YOU</span><div id="cond_my" class="cond-value"></div></span>
+              <span class="cond-group" data-side="foe"><span class="cond-caption">FOE</span><div id="cond_foe" class="cond-value"></div></span>
             </div>
             </div>
 
@@ -213,7 +215,7 @@
                  Grey where they cannot be used now, gold (.on) while one is pressed. -->
             <div id="controls" class="region">
               <div class="panel-head">
-                <span class="ph-title" data-label="moves"></span>
+                <span id="moves_label" class="slot-label" aria-hidden="true"></span><span class="ph-title" data-label="moves"></span>
                 <span id="powers_box" class="ph-tools">
                   <button id="mega" class="power" type="button" aria-pressed="false"></button>
                   <button id="z_move" class="power" type="button" aria-pressed="false"></button>
@@ -253,7 +255,7 @@
                 <div class="ll-lines"></div>
               </div>
               <div id="log" class="battle-log">
-                <div class="log-head"><span class="log-grip" aria-hidden="true"></span><span class="ph-title" data-label="log"></span><span class="log-round"></span><button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭"><span class="log-shut-word" data-label="close"></span></button></div>
+                <div class="log-head"><span class="log-grip" aria-hidden="true"></span><span class="ph-title" data-label="log"></span><span class="log-round"></span><button id="log_close" class="bb-btn log-close" type="button" aria-label="Close"><span class="log-shut-word" data-label="close"></span></button></div>
                 <div id="log_view" class="log-view" aria-label="Battle log"></div>
                 <button id="log_new" class="log-new hidden" type="button"></button>
               </div>

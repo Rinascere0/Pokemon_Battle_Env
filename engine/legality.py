@@ -25,8 +25,11 @@ The volatile restrictions ask the query-side registry. The rest uses the small h
 """
 from typing import NamedTuple, Optional, Tuple
 
-from engine.hooks import VOLATILE_HOOKS
-from lib.functions import imm_ground
+from engine.hooks import ABILITY_HOOKS, ITEM_HOOKS, VOLATILE_HOOKS, ask, ask_field
+
+from engine.ids import ActionType
+from engine.queries import imm_ground
+
 
 # why a move may not be chosen
 LOCKED = 'locked'            # the Pokemon is locked into another move (Outrage, Petal Dance ...)
@@ -35,6 +38,8 @@ ENCORED = 'encore'           # it is Encored into another move
 CHARGING = 'charging'        # it is in the middle of a move that takes two turns (Dig, Fly ...)
 DISABLED = 'disabled'        # the move is Disabled
 TAUNTED = 'taunt'            # it is Taunted and the move does not attack
+HEAL_BLOCKED = 'healblock'   # it is under Heal Block and the move heals HP
+TORMENTED = 'torment'        # it is Tormented and used that move last
 NO_PP = 'no pp'
 NO_MOVE = 'no move'          # the Pokemon has no move in that slot
 # why a Pokemon may not be switched out by its own side
@@ -44,7 +49,6 @@ RECHARGE = 'recharge'        # it has to recharge (Hyper Beam ...)
 FAINTED = 'fainted'
 ON_THE_FIELD = 'on the field'
 
-CHOICE_ITEMS = ('Choice Band', 'Choice Specs', 'Choice Scarf')
 STATUS_LIMITS = VOLATILE_HOOKS['may_switch_or_act']
 
 
@@ -57,7 +61,7 @@ def move_limits(pkm):
     for move_id, move in enumerate(pkm.moves):
         if pkm.lock_move and move != pkm.lock_move:
             why = LOCKED
-        elif pkm.choice_move and pkm.item in CHOICE_ITEMS and move != pkm.choice_move:
+        elif pkm.choice_move and pkm.item and ask(ITEM_HOOKS, 'may_switch_or_act', pkm.item, pkm, move):
             why = BY_AN_ITEM
         elif STATUS_LIMITS['encore'](pkm, move):
             why = ENCORED
@@ -67,7 +71,11 @@ def move_limits(pkm):
             why = DISABLED
         elif STATUS_LIMITS['taunt'](pkm, move_id):
             why = TAUNTED
-        elif pkm.pp[move_id] == 0:
+        elif STATUS_LIMITS['healblock'](pkm, move_id):
+            why = HEAL_BLOCKED
+        elif STATUS_LIMITS['torment'](pkm, move):
+            why = TORMENTED
+        elif pkm.pp[move_id] <= 0:
             why = NO_PP
         else:
             why = None
@@ -82,23 +90,21 @@ def can_act(pkm):
 
 def can_choose(pkm):
     """Whether the Pokemon can choose a move at its next turn: it is not about to loaf around (Truant)."""
-    return not (pkm.next_move and pkm.ability == 'Truant')
+    return not ask(ABILITY_HOOKS, 'can_choose', pkm.ability, pkm)
 
 
 def switch_limit(pkm, env, target):
     """Why the Pokemon may not be switched out by its own side at its next turn (``None``: it may).  The
-    Pokemon across the field, ``target``, holds it with its ability, or it is trapped by a move -- unless it
-    holds a Shed Shell; and a move it has to finish (locked into one, or recharging) keeps it whatever it
-    holds.  The abilities are asked as the rule always asked them, which is not as the game has them (pending
-    issue 51: Magnet Pull is asked of ``target``'s own types, and Shadow Tag holds nobody -- its condition never
-    could be true, so it is not written here; pending issue 110: Arena Trap is asked of whether ``target``
-    stands on the ground, not ``pkm``)."""
-    if pkm.item != 'Shed Shell':
-        if target.ability == 'Magnet Pull' and 'Steel' in target.attr:
-            return 'Magnet Pull'
-        if target.ability == 'Arena Trap' and not imm_ground(target, env):
-            return 'Arena Trap'
-        if STATUS_LIMITS['partiallytrapped'](pkm):
+    Pokemon across the field, ``target``, holds ``pkm`` with its trapping ability (Shadow Tag, Magnet Pull,
+    Arena Trap), or ``pkm`` is trapped by a move -- unless ``pkm`` holds a Shed Shell; and a move it has to
+    finish (locked into one, or recharging) keeps it whatever it holds."""
+    if not (pkm.item and ask(ITEM_HOOKS, 'bypass_trap', pkm.item)):
+        trapped = ask(ABILITY_HOOKS, 'trap_opponent', target.ability, pkm, env, imm_ground)
+        if trapped is not None:
+            return trapped
+        if STATUS_LIMITS['partiallytrapped'](pkm) or STATUS_LIMITS['ingrain'](pkm):
+            return TRAPPED
+        if 'Ghost' not in pkm.attr and any(ask_field('may_switch_or_act', env, ('pseudo',))):
             return TRAPPED
     if pkm.lock_move or STATUS_LIMITS['mustrecharge'](pkm):
         return LOCKED if pkm.lock_move else RECHARGE
@@ -166,3 +172,20 @@ def legal(player, env, players):
     z = tuple(bool(in_hand) for in_hand in pkm.z_mask)
     return LegalActions(moves=moves, mega=bool(player.mega[player.pivot]), z=z,
                         struggle=not any(choice.may for choice in moves), switch=switch, bench=bench)
+
+
+# --- the old AIs' fallback chooser (was engine/queries.py, stage 6b) ---
+
+
+def allowed_move(moves, mask):
+    """The first move ``mask`` still allows, as a plain move action; move 0 when it allows none.
+
+    What the old AIs play when none of their candidates is worth choosing, e.g. a Garchomp locked
+    into Outrage with a Fairy in front of it.  The move has to be one the mask allows, or the engine
+    ends the game on an invalid action.  When nothing is allowed the engine turns move 0 into
+    Struggle (``Player.check_valid_action``).
+    """
+    for move in moves:
+        if mask[move['move_id']]:
+            return {'type': ActionType.Common, 'item': move['move_id']}
+    return {'type': ActionType.Common, 'item': 0}

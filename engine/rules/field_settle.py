@@ -1,13 +1,13 @@
 """The handlers of the field states on the SETTLE side (stage 5 of the refactor, batch 5b: docs/plans/STAGE5_RULES.md,
 section 5b).
 
-Where ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``main/env.py`` (``Env.step``) and
-``main/utils.py`` (``switch_on``, ``resolve_move``) compared the weather, the terrain, a side condition or a slot
+Where ``engine/mon.py`` (``add_status``, ``end_turn``, ``switch``), ``engine/env.py`` (``Env.step``) and
+``engine/utils.py`` (``switch_on``, ``resolve_move``) compared the weather, the terrain, a side condition or a slot
 condition by name, they ask the registry of the field now (``engine.hooks``: ``ask_field``, ``ask_side``,
 ``ask_slot``).  A handler is one function for one state of the field at one hook point.  It gets only what is at hand
 at its point -- the field, the log, the Pokemon/seats and the primitives/helpers the point passes --, tells the log
 through ``engine.events.emit`` (guarded by ``tests/test_engine_report.py``), never draws a random number, and imports
-nothing of ``engine.mon``, ``main.*`` or ``lib.functions``.
+nothing of ``engine.mon``, ``main.*`` or ``engine.queries``.
 
 What a handler does at each point:
 
@@ -30,16 +30,18 @@ hook point            given besides ``env``                                   ef
 ====================  ======================================================  =========================================
 
 Not here, on purpose (the plan's section 10): rules owned by an ability or move rather than by the field state --
-the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``main/utils.py``, 5g),
-Sunlight/Moonlight/Synthesis and Shore Up (``main/utils.py``, 5f), Brick Break/Psychic Fangs breaking screens
-(``main/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
+the weather abilities (``engine/rules/abilities.py``, batch 5d), Weather Ball and Solar Beam/Solar Blade (``engine/utils.py``, 5g),
+Morning Sun/Moonlight/Synthesis and Shore Up (``engine/rules/moves_status.py``, 5f), Brick Break/Psychic Fangs breaking screens
+(``engine/utils.py``, 5g), Sand Force (pending issue 54, 5d), and ``Utils.step_turn_pkm`` (unused test helper).
 Known quirks carried verbatim: Electric Terrain stops sleep regardless of groundedness (pending 177), Crafty Shield
 checks ``move['target'] == 'common'`` (pending 191), and Psychic Terrain stops any non-zero priority move regardless
 of groundedness.
 """
 from engine.events import emit
 from engine.hooks import field
-from lib.const import logType
+
+from engine.ids import logType
+
 
 
 # ---- before a status is applied (engine/mon.py add_status)
@@ -53,13 +55,27 @@ def the_misty_terrain_before_status(env, log, pkm, players, imm_ground, **given)
 
 
 @field('before_status', 'electricterrain')
-def the_electric_terrain_before_status(env, log, pkm, players, status, **given):
-    if status == 'slp':
+def the_electric_terrain_before_status(env, log, pkm, players, status, imm_ground, **given):
+    if status == 'slp' and not imm_ground(pkm, env):
         emit(log, actor=pkm, event='+electricterrain', players=players)
         return True
 
 
-# ---- end of the turn (engine/mon.py end_turn, main/env.py Env.step)
+@field('before_status', 'safeguard')
+def safeguard_before_status(env, log, pkm, players, bypass_sub=False, **given):
+    if not bypass_sub:
+        emit(log, actor=pkm, event='+safeguard', players=players)
+        return True
+
+
+@field('before_stat_drop', 'mist')
+def mist_before_stat_drop(env, log, pkm, players, source=None, bypass_sub=False, **given):
+    if source is not None and source is not pkm and not bypass_sub:
+        emit(log, actor=pkm, event='+mist', players=players)
+        return True
+
+
+# ---- end of the turn (engine/mon.py end_turn, engine/env.py Env.step)
 
 
 @field('end_of_turn', 'grassyterrain')
@@ -92,8 +108,18 @@ def a_wish_at_end_of_turn(env, log, player, players, heal, **given):
     slot['Wish']['turn'] -= 1
     if slot['Wish']['turn'] == 0:
         emit(log, actor=player.get_pivot(), event='+wish', players=players)
-        heal(log, player.get_pivot(), env, players, slot['Wish']['val'])
+        heal(log, player.get_pivot(), env, players, slot['Wish']['val'], blockable=True)
         slot['Wish'] = None
+
+
+@field('future_attack', 'future')
+def future_attack_at_end_of_turn(env, log, player, players, resolve, **given):
+    slot = env.get_slotcond(player)
+    entry = slot['future']
+    entry['turn'] -= 1
+    if entry['turn'] == 0:
+        slot['future'] = None
+        resolve(env, players, player, entry)
 
 
 # ---- switching in: slot conditions (engine/mon.py switch, asked with first=True in source elif order)
@@ -113,6 +139,7 @@ def lunar_dance_on_switch(env, log, pkm, players, heal, cure_status, **given):
     emit(log, actor=pkm, event='+lunardance', players=players)
     heal(log, pkm, env, players, pkm.maxHP)
     cure_status(log, pkm, env, players)
+    pkm.pp = pkm.maxpp.copy()
     env.get_slotcond(pkm)['lunardance'] = 0
     return True
 
@@ -125,7 +152,7 @@ def z_heal_on_switch(env, log, pkm, players, heal, cure_status, **given):
     return True
 
 
-# ---- switching in: terrain seeds (main/utils.py switch_on)
+# ---- switching in: terrain seeds (engine/utils.py switch_on)
 
 
 @field('switch_in', 'electricterrain')
@@ -193,7 +220,9 @@ def sticky_web_on_entry(env, log, pkm, players, grounded, boost, **given):
     if not grounded:
         return
     emit(log, actor=pkm, event='+stickyweb', players=players)
-    boost(log, pkm, env, players, 'spe', -1)
+    opp = players[1 - pkm.pid]
+    foe = opp.get_pivot() if opp.pivot >= 0 else None
+    boost(log, pkm, env, players, 'spe', -1, src=foe, bypass_sub=True)
 
 
 @field('entry_hazards', 'stealthrock')
@@ -203,20 +232,37 @@ def stealth_rock_on_entry(env, log, pkm, players, damage, **given):
         damage(log, pkm, env, players, 0, perc=1 / 8, attr='Rock')
 
 
-# ---- before a move executes (main/utils.py resolve_move)
+# ---- before a move executes (engine/utils.py resolve_move)
 
 
 @field('before_move', 'craftyshield')
 def crafty_shield_before_move(env, log, target, move, players, **given):
-    if move['target'] == 'common':
+    if (move['category'] == 'Status'
+            and move['target'] not in ('self', 'all', 'allySide', 'allyTeam', 'foeSide', 'adjacentAllyOrSelf')):
         emit(log, actor=target, event='+craftyshield', players=players)
         return True
 
 
+@field('before_move', 'matblock')
+def mat_block_before_move(env, log, target, move, players, **given):
+    if (move['category'] != 'Status' and 'protect' in move['flags']
+            and move['target'] not in ('self', 'all', 'allySide', 'allyTeam', 'adjacentAllyOrSelf')):
+        emit(log, actor=target, event='+matblock', players=players)
+        return True
+
+
+@field('before_move', 'wideguard')
+def wide_guard_before_move(env, log, target, move, players, **given):
+    if move['target'] in ('allAdjacent', 'allAdjacentFoes'):
+        emit(log, actor=target, event='+wideguard', players=players)
+        return True
+
+
 @field('before_priority', 'psychicterrain')
-def the_psychic_terrain_before_priority(env, log, target, players, **given):
-    emit(log, actor=target, event='+psychicterrain', players=players)
-    return True
+def the_psychic_terrain_before_priority(env, log, target, players, grounded=True, **given):
+    if grounded:
+        emit(log, actor=target, event='+psychicterrain', players=players)
+        return True
 
 
 @field('before_priority', 'quickguard')

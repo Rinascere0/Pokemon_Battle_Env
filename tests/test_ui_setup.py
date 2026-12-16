@@ -27,19 +27,21 @@ from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QDialog, QLabel, QStyleOptionViewItem
 
 from ai import gallery
-import main.game as game_mod
-import main.player as player_mod
-from main import team_selection
-from lib import read_team
-from lib.read_team import (TIERS, TIER_LABELS, list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier)
-from main.client import Client
-from main.player import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
-from main.team_browser import FAVOURITE_ROLE, TAGS, matches
-from main.team_selection import (AI_LEVEL_LABELS, BattleSetup, TeamChoice, TeamSelectionDialog, apply_team_wire_to_my_player,
+import session.game as game_mod
+import ai.players as player_mod
+from ui.dialogs import team_selection
+from data import teams as read_team
+
+from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, parse_team_sheet, preset_team_path, preset_tier
+
+from app.desktop import Client
+from ai.players import AlphaPlayer, GeniusPlayer, RandomPlayer, SmartPlayer
+from ui.dialogs.team_browser import FAVOURITE_ROLE, TAGS, matches
+from ui.dialogs.team_selection import (AI_LEVEL_LABELS, BattleSetup, TeamChoice, TeamSelectionDialog, apply_team_wire_to_my_player,
                                   describe_team)
-from main.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, check_team, describe_check, empty_check,
+from ui.dialogs.team_preview import (STATUS_EMPTY, STATUS_INVALID, STATUS_VALID, check_team, describe_check, empty_check,
                                   sheet_heads)
-from main.ui_player import myPlayer
+from ui.ui_player import myPlayer
 from tests.test_tiers import pin_random_tier, signature, tiers_of
 
 # the same set six times: enough for the parser, and every line of it is known
@@ -242,7 +244,7 @@ class TeamCheckTests(unittest.TestCase):
 
     @quiet
     def test_a_check_that_cannot_be_made_says_so_instead_of_raising(self):
-        with patch('main.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
+        with patch('ui.dialogs.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
             check = check_team(TEAM_TEXT)
         self.assertEqual(check.status, 'unchecked')
         self.assertIn('reader down', check.reason)
@@ -608,7 +610,7 @@ class SetupDialogTests(unittest.TestCase):
     @quiet
     def test_the_random_team_shown_is_played_only_in_a_game_of_its_tier(self):
         """A game is of one tier, whoever names it.  The computer given a fixed team of another
-        tier (``main.player.test_team``) names the tier of the game, and the human's random team
+        tier (``ai.players.test_team``) names the tier of the game, and the human's random team
         is drawn from it, as before the dialog drew one: the team the page showed is not played.
         Two humans who drew in different tiers are of the same case."""
         with patch.object(player_mod, 'test_team', 7):                      # an OU team
@@ -1103,7 +1105,7 @@ class SetupDialogTests(unittest.TestCase):
         self.assertEqual(self.settings.allKeys(), [])
 
     def test_what_the_web_client_imports_is_still_there(self):
-        """``main.web_server`` takes these from here; the web client's dialog mirrors this one."""
+        """``app.web_server`` takes these from here; the web client's dialog mirrors this one."""
         # the tables name 'net' always; the list offers it only when the archived networks are checked out
         self.assertEqual(set(AI_LEVEL_LABELS), set(game_mod.AI_LEVELS) | {'net'})
         self.assertEqual(TeamChoice(mode='random', tier='uu').to_wire(), 'RANDOM|uu')
@@ -1582,7 +1584,7 @@ class LocalBattleTests(unittest.TestCase):
     def test_in_local_two_player_the_second_player_sets_up_in_the_tier_of_the_first(self):
         """``run_client_2p``: the game is of the tier the first player chose, and the second
         player's setup is given that tier."""
-        import main.client as client_mod
+        import app.desktop as client_mod
         windows = []
         case = self
 
@@ -1646,7 +1648,7 @@ class LocalBattleTests(unittest.TestCase):
 
     @quiet
     def test_against_a_computer_given_a_fixed_team_of_another_tier_the_team_shown_is_not_played(self):
-        """``main.player.test_team`` is the team the computer plays whatever tier the game deals,
+        """``ai.players.test_team`` is the team the computer plays whatever tier the game deals,
         and its tier is the game's: the human's random team is drawn from that tier, as before
         the dialog drew one.  The team the page showed is of the tier chosen, so it is not played."""
         client = self.client()
@@ -1692,7 +1694,9 @@ class LocalBattleTests(unittest.TestCase):
         the session that plays the battle since stage 4c of the refactor: taken once.  A second click on the same ask
         is neither taken nor kept for the next ask -- the battle waits for a click there --, and the first click is
         what is played."""
-        from lib.const import ActionType
+
+        from engine.ids import ActionType
+
         from session.session import Session
         client = self.client()
         handed = []

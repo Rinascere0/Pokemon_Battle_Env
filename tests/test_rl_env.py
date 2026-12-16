@@ -28,16 +28,21 @@ if ROOT not in sys.path:
 
 import numpy as np                                          # noqa: E402
 
-import main.game as game_mod                                # noqa: E402
-import main.player as player_mod                            # noqa: E402
-import main.pokemon as pkm_mod                              # noqa: E402
-import main.utils as utils_mod                              # noqa: E402
-from lib.const import ActionType, SwitchType                # noqa: E402
-from lib.read_team import read_team_by_id                  # noqa: E402
+import session.game as game_mod # noqa: E402
+import ai.players as player_mod # noqa: E402
+import engine.pokemon as pkm_mod                              # noqa: E402
+import engine.mon as engine_mon                             # noqa: E402
+import engine.utils as utils_mod                              # noqa: E402
+
+from engine.ids import ActionType, SwitchType
+
+
+from data.teams import read_team_by_id
+
 from ai.neural import (ABORTED, CRASH, DECIDED, IN_TURN, LEAD, MEGA, MOVE, N_ACTIONS, SWITCH, TURN, Z_MOVE,
                     BattleEnv, EnvPlayer, IllegalAction, builtin_action, engine_action, mask_from_state,
                     scripted)                                 # noqa: E402
-from main.player import Player, RandomPlayer                # noqa: E402
+from ai.players import Player, RandomPlayer # noqa: E402
 from ai.arena import SyncGame                         # noqa: E402
 from tests.battle_steps import requests               # noqa: E402
 
@@ -527,17 +532,32 @@ class IsolationTests(unittest.TestCase):
 
 class FailureReports(unittest.TestCase):
     def test_engine_exception_is_recorded_or_raised(self):
+        # Moody used to BE the crash here (issue 19: sample() without k); the R0 batch fixed it,
+        # so the crash is injected: a broken handler stands in for the engine raising.
         moody = _sheet('Magikarp', 'Leftovers', 'Moody', ['Splash', 'Tackle', 'Flail', 'Bubble'])
         rng = random.Random(12)
-        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((moody, PRESETS[0]), seed=800)   # Moody ends every turn
-        for _ in requests(env):
-            env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
-        self.assertEqual((env.outcome, env.winner), (CRASH, None))
-        self.assertIn('sample', env.error)
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset((moody, PRESETS[0]), seed=800)
+        whole = engine_mon.boost
+
+        def broken(*args, **kwargs):
+            raise RuntimeError('injected: the failure report needs an engine that raises')
+
+        engine_mon.boost = broken
+        try:
+            for _ in requests(env):
+                env.step({pid: env.random_action(pid, rng) for pid in env.to_act})
+            self.assertEqual((env.outcome, env.winner), (CRASH, None))
+            self.assertIn('injected', env.error)
+        finally:
+            engine_mon.boost = whole
         strict = BattleEnv([EnvPlayer(), EnvPlayer()], strict=True).reset((moody, PRESETS[0]), seed=800)
         strict.step({0: SWITCH, 1: SWITCH})       # the leads come in without a problem
-        with self.assertRaises(TypeError):        # the end of the first turn is where Moody breaks
-            strict.step({0: 0, 1: 0})
+        engine_mon.boost = broken
+        try:
+            with self.assertRaises(RuntimeError):    # the end of the first turn is where it breaks
+                strict.step({0: 0, 1: 0})
+        finally:
+            engine_mon.boost = whole
 
     def test_invalid_action_of_a_builtin_player_aborts_the_battle(self):
         class Bully(Player):
@@ -575,7 +595,7 @@ class BuiltInPlayers(unittest.TestCase):
     """The existing AIs can sit at the table unchanged."""
 
     def test_random_and_alpha_play_through_the_env(self):
-        from main.player import AlphaPlayer, RandomPlayer
+        from ai.players import AlphaPlayer, RandomPlayer
         from ai.neural import builtin_in_turn
         random.seed(14)
         for cls in (RandomPlayer, AlphaPlayer):

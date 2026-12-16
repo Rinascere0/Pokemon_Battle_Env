@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tiers: a game is between two teams of one tier.
 
-Every preset belongs to a tier by its number (``lib/read_team.py``).  Before the teams are
+Every preset belongs to a tier by its number (``data/teams.py``).  Before the teams are
 dealt a game deals its tier (``Game.give_tier``), and every random team is drawn from it.  The
 tools that pair random teams pair teams of one tier; on a pool of one tier they deal the games
 they always did.
@@ -26,13 +26,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from lib import read_team                                          # noqa: E402
-from lib.read_team import TeamParseError, preset_team_path          # noqa: E402
-import main.game as game_mod                                        # noqa: E402
-import main.player as player_mod                                    # noqa: E402
-from main.player import AlphaPlayer, RandomPlayer                   # noqa: E402
-from main.team_selection import TeamChoice, apply_team_wire_to_my_player   # noqa: E402
-from main.ui_player import myPlayer                                 # noqa: E402
+from data import teams as read_team# noqa: E402
+
+from data.teams import TeamParseError, preset_team_path
+
+import session.game as game_mod # noqa: E402
+import ai.players as player_mod # noqa: E402
+from ai.players import AlphaPlayer, RandomPlayer # noqa: E402
+from ui.dialogs.team_selection import TeamChoice, apply_team_wire_to_my_player   # noqa: E402
+from ui.ui_player import myPlayer                                 # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
 # two presets of every tier
@@ -295,7 +297,7 @@ class DealtTierTests(unittest.TestCase):
 
     @quiet
     def test_the_fixed_team_of_the_old_ai_decides_the_tier_and_is_always_played(self):
-        """``main.player.test_team`` is the team a user sets AlphaPlayer to: it is played whatever
+        """``ai.players.test_team`` is the team a user sets AlphaPlayer to: it is played whatever
         tier the game dealt, and it is its tier the game takes."""
         with patch.object(player_mod, 'test_team', 7):
             alpha = AlphaPlayer()

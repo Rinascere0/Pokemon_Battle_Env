@@ -46,16 +46,22 @@ _WASTE = ('already', "won't go", 'is already full')
 
 
 def engine_parts():
-    from lib.const import ActionType, SwitchType
-    from lib.read_team import list_preset_team_ids, read_team_by_id
-    from main.game import Game
+
+    from engine.ids import ActionType, SwitchType
+
+
+    from data.teams import list_preset_team_ids, read_team_by_id
+
+    from session.game import Game
     return ActionType, SwitchType, Game, read_team_by_id, list_preset_team_ids
 
 
 def usable_team_ids():
     """Presets the engine can actually build and that belong to a tier (a broken one would crash
     the game; one of no tier would meet no team of its tier in a random pair)."""
-    from lib.read_team import preset_tier
+
+    from data.teams import preset_tier
+
     _, _, _, read_team_by_id, list_ids = engine_parts()
     ok = []
     for i in list_ids():
@@ -72,12 +78,12 @@ def usable_team_ids():
 
 
 def load_player(spec, seed=None, team_id=0, samples=None):
-    """Build a player from a spec such as ``SmartPlayer`` or ``main.player:AlphaPlayer``.
+    """Build a player from a spec such as ``SmartPlayer`` or ``ai.players:AlphaPlayer``.
 
     ``GeniusPlayer@gambler`` is the reading AI with another character
     (``ai/genius_ai/temperament.py``), ``GeniusPlayer@shallow`` without its second look.
     """
-    from main.player import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
+    from ai.players import RandomPlayer, AlphaPlayer, BetaPlayer, SmartPlayer, GeniusPlayer
     known = {'RandomPlayer': RandomPlayer, 'AlphaPlayer': AlphaPlayer, 'BetaPlayer': BetaPlayer,
              'SmartPlayer': SmartPlayer, 'GeniusPlayer': GeniusPlayer}
     shallow = spec.endswith('@shallow')
@@ -375,7 +381,9 @@ def main():
     ids = usable_team_ids()
     jobs = []
     rng = random.Random(args.seed)
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     for k in range(args.games):
         if args.teams:
             ta, tb = [int(x) for x in args.teams.split(',')]

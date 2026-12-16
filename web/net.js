@@ -1,13 +1,13 @@
-/* The line to the engine: what main/client.py's Client is for the desktop window.  The
+/* The line to the engine: what app/desktop.py's Client is for the desktop window.  The
    window calls the same methods (start_local_battle, connect_to_server, send_action, ...);
-   behind them a WebSocket carries JSON to main/web_server.py, which runs the engine for
+   behind them a WebSocket carries JSON to app/web_server.py, which runs the engine for
    the page: /ws/pve for a battle against the computer, /ws/online for the game server. */
 (function (root) {
   'use strict';
   var PBE = root.PBE, Signal = PBE.Signal;
   var UNCONNECTED = 'Unconnected', CONNECTING = 'Connecting', CONNECTED = 'Connected';
 
-  // main/team_selection.py: TeamChoice
+  // ui/dialogs/team_selection.py: TeamChoice
   function TeamChoice(fields) {
     this.mode = fields.mode;
     this.preset_id = fields.preset_id === undefined ? null : fields.preset_id;
@@ -75,7 +75,7 @@
     moves: function () {
       return root.fetch('api/moves', {cache: 'no-cache'}).then(function (r) { return r.json(); });
     },
-    // the preset teams as the browser of the setup dialog lists them (main/team_browser.py):
+    // the preset teams as the browser of the setup dialog lists them (ui/dialogs/team_browser.py):
     // by preset id, each its name, its six species and its tags
     presets: function () {
       return root.fetch('api/presets', {cache: 'no-cache'}).then(function (r) { return r.json(); });
@@ -98,17 +98,19 @@
     open_replay: function (file) {
       return request('api/replay/open', {method: 'POST', body: file}).then(function (r) {
         if (r.ok) return {ok: true, snapshots: r.body.snapshots, views: r.body.views,
-                          prompts: r.body.prompts, cues: r.body.cues};
+                          prompts: r.body.prompts, cues: r.body.cues, fields: r.body.fields};
         return {ok: false, error: r.error.replace(/^Could not read file:\n/, '')};
       });
     },
     // What the page's window is set to when it replays snapshots of its own battle (the Replay button): the
-    // server works it out for the snapshots sent (main/web_server.py views_of_replay) and keeps nothing.
-    // {ok, views, prompts, cues} or {ok, error}
+    // server works it out for the snapshots sent (app/web_server.py views_of_replay) and keeps nothing.
+    // {ok, views, prompts, cues, fields} or {ok, error}  ``fields`` (also of open_replay): the weather and the
+    // terrain at each cue of a beat, where they are another than at the beat's end; absent where none is.
     replay_views: function (snapshots, online, replay_only) {
       return post('api/replay/views', {snapshots: snapshots, online: !!online, replay_only: !!replay_only}).then(
         function (r) {
-          return r.ok ? {ok: true, views: r.body.views, prompts: r.body.prompts, cues: r.body.cues}
+          return r.ok ? {ok: true, views: r.body.views, prompts: r.body.prompts, cues: r.body.cues,
+                         fields: r.body.fields}
                       : {ok: false, error: r.error};
         });
     },
@@ -203,12 +205,14 @@
   // A state the page's server sends on /ws/pve and /ws/online, as the window takes it (ClientUI.add_log): what
   // the game said of it -- the state, its line of the log, what the seat is asked for, and the beat for a page
   // that animates the battle (the window keeps this part as the snapshot of its replay) -- and, since batch 4h of
-  // the refactor, what the window shows of it, worked out by the server (main/web_server.py PageView): ``view``
+  // the refactor, what the window shows of it, worked out by the server (app/web_server.py PageView): ``view``
   // (the view model, ui/presenter.py), ``prompts`` (the wording of the turn prompt between two messages) and with
-  // a beat ``cues`` (the view models of the states the window is set to along it).
+  // a beat ``cues`` (the view models of the states the window is set to along it; a beat since 2026-12-13 says
+  // what the battle was at each cue) and ``fields`` (the weather and the terrain at a cue, where they are another
+  // than at the beat's end).
   function gameMessage(message) {
     var msg = {state: message.state, log: message.log, action_required: message.action_required};
-    ['beat', 'view', 'prompts', 'cues'].forEach(function (key) {
+    ['beat', 'view', 'prompts', 'cues', 'fields'].forEach(function (key) {
       if (message[key] !== undefined) msg[key] = message[key];
     });
     return msg;
@@ -296,7 +300,7 @@
   Client.prototype.start_local_battle = function (team_choice, ai_level, rematch) {
     // Start a battle against the computer (the '1p' mode).  team_choice is what the local
     // player uses (None keeps whatever the seat was given), ai_level how strong the
-    // opponent is (None: the default of main.game.AI_LEVEL).  With rematch the battle
+    // opponent is (None: the default of session.game.AI_LEVEL).  With rematch the battle
     // that was, if any, is stopped first.
     if (this.socket.state() === CONNECTED) return;
     if (rematch) {
@@ -321,7 +325,7 @@
   };
 
   // Whether the page animates the battle against the computer (web/fx.js): from now on the server
-  // sends what the battle told in beats (main/beats.py), each with its state and the lines of its own.
+  // sends what the battle told in beats (ui/beats.py), each with its state and the lines of its own.
   Client.prototype.watch = function (on) {
     this._send('pve', {kind: 'watch', on: !!on});
   };

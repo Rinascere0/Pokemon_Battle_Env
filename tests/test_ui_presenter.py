@@ -9,7 +9,7 @@ fixtures say, HP bars included (``TheWindow``).  The rest is by hand: what a mes
 between messages, the two ways of a replay, and the one difference the batch declares.
 
 Since batch 4h of the refactor (2026-12-10) the page is told what to show by its server with the same presenter
-(``main/web_server.py`` ``PageView``), and the wording of the turn prompt for the moments at which no message comes
+(``app/web_server.py`` ``PageView``), and the wording of the turn prompt for the moments at which no message comes
 comes with each message (``Presenter.prompts``); the page had a port of ``ui/format.py`` until then, and the cases
 that port was checked with are kept against Python alone (``WordingCases``, ``tests/wording_cases.json.gz``).
 
@@ -40,7 +40,10 @@ if ROOT not in sys.path:
 
 from data.moves import Moves                  # noqa: E402
 from engine.project import LEFT               # noqa: E402
-from lib.const import Signal, Color           # noqa: E402
+
+from net.ids import Signal
+from ui.display import Color
+
 from ui import format as ui_format            # noqa: E402
 from ui import presenter                      # noqa: E402
 from ui.format import hp_rgb                   # noqa: E402
@@ -267,6 +270,39 @@ class ByHand(unittest.TestCase):
         self.assertEqual(Presenter().feed(_state(), Signal.Switch)['moves'],
                          [{'text': '', 'tip': None, 'colour': None, 'enabled': False, 'info': None}] * 4)
 
+    def test_with_no_move_to_choose_the_one_button_is_struggle(self):
+        """A move is asked for and none of the Pokemon's moves may be chosen -- none has PP, or the one it is locked
+        into by a Choice item has none or is Disabled and the others are locked: the seat may hand in Struggle and
+        nothing else (the engine takes any slot as Struggle, ``engine/actions.py``), so the window offers that and
+        nothing else.  Until 2026-12-13 the four buttons were grey and a person could not move at all."""
+        state = _state()
+        state['my_team']['masks'].update(move=[False] * 4, mega=True, z=[True, False, False, False])
+        view = Presenter().feed(state, Signal.Move)
+        info = Moves['struggle']
+        struggle = {'text': 'Struggle\n-/-', 'tip': ui_format.move_to_tip(info), 'colour': None, 'enabled': True,
+                    'info': 'Normal · Physical'}
+        self.assertEqual(view['moves'][0], struggle)
+        self.assertEqual(presenter.struggle_button(), struggle)
+        self.assertIn('1/4 of its maximum HP', view['moves'][0]['tip'])
+        cleared = {'text': '', 'tip': '', 'colour': None, 'enabled': False, 'info': None}
+        self.assertEqual(view['moves'], [struggle] + [cleared] * 3)
+        # the Pokemon may still Mega Evolve as it struggles; a Z move is made of one of its own moves, not of Struggle
+        self.assertEqual((view['powers']['mega'], view['powers']['z']), (True, False))
+        # the masks are the engine's, as they were, and a switch is still the seat's to make
+        self.assertEqual(view['masks']['move'], [False] * 4)
+        self.assertEqual([s['enabled'] for s in view['switch']], [False, True, True, True, True, True])
+        # one move that may be chosen is enough: the buttons are the Pokemon's moves, and its Z move can be had
+        state = _state()
+        state['my_team']['masks'].update(move=[False, True, False, False], z=[False, True, False, False])
+        view = Presenter().feed(state, Signal.Move)
+        self.assertEqual([(m['text'].split('\n')[0], m['enabled']) for m in view['moves']],
+                         [('Earthquake', False), ('Stone Edge', True), ('U-turn', False), ('Stealth Rock', False)])
+        self.assertEqual((view['powers']['mega'], view['powers']['z']), (False, True))
+        # while nothing is asked the buttons are the moves, as they were
+        state = _state()
+        state['my_team']['masks']['move'] = [False] * 4
+        self.assertEqual([m['enabled'] for m in Presenter().feed(state, None)['moves']], [None] * 4)
+
     def test_a_window_that_was_never_asked_has_nothing_to_click(self):
         """``False`` is what a window starts with and ``None`` what it has after an answer: both say that nothing is
         asked.  A window that comes to a battle in its middle (a client that was restarted, a page that was reloaded
@@ -480,7 +516,7 @@ class ByHand(unittest.TestCase):
 
 
 class WordingCases(unittest.TestCase):
-    """The wording of ``ui/format.py`` and of the key functions of ``lib/functions.py`` on the cases the page's own
+    """The wording of ``ui/format.py`` and of the key functions of ``engine/queries.py`` on the cases the page's own
     port of them was checked with (``FormattingTests`` of ``tests/test_web_client_js.py``, until batch 4h of the
     refactor): malformed states, what the other side is told under the information contract, markup, every phase of
     the prompt.  The port is gone -- the server works the page's view models out with these functions -- and what
@@ -493,8 +529,8 @@ class WordingCases(unittest.TestCase):
               'the_prompt': 78, 'the_name_tag': 23, 'the_hover_text': 8, 'the_hover_text_of_the_other_side': 8,
               'the_hover_text_of_a_move': 3, 'the_keys': 48, 'whole_numbers': 20, 'state_at': 201}
     VOLATILE = ('Confused', 'Taunt', 'Encore', 'Disable', 'Infatuated', 'Trapped', 'Uproar', 'Nightmare',
-                'Heal Block', 'Embargo', 'Telekinesis')           # ui.format._VSTATUS_TURNS, by name: counted on the seat's own
-    TOLD = ('Taunt', 'Encore', 'Disable', 'Heal Block', 'Embargo')  # counted on the other side's: engine.project.LEFT
+                'Heal Block', 'Embargo', 'Levitating', 'Telekinesis', 'Drowsy')  # ui.format._VSTATUS_TURNS, by name
+    TOLD = ('Taunt', 'Encore', 'Disable', 'Heal Block', 'Embargo', 'Levitating', 'Telekinesis', 'Drowsy')  # engine.project.LEFT
 
     def setUp(self):
         self.kept = W.read()
@@ -528,10 +564,10 @@ class WordingCases(unittest.TestCase):
                          ['Confused 2', 'Substitute', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected'])
         self.assertEqual(mine[14][1], [['<I>PSN</I>', 'Status: <i>psn</i>',
                                         '<span style="color:#ffcf7a; font-weight:600;">&lt;I&gt;PSN&lt;/I&gt;</span>']])
-        # the other side: told of a count of 1 for every volatile the public history counts, and of six more
+        # the other side: told of a count of 1 for every volatile the public history counts, and of five more
         self.assertEqual([token[0] for token in theirs[0][1]], [
-            'Confused', 'Trapped', 'Infatuated', 'Telekinesis', 'Taunt 1', 'Encore 1', 'Disable 1', 'Heal Block 1',
-            'Embargo 1', 'Nightmare', 'Uproar'])
+            'Confused', 'Trapped', 'Infatuated', 'Telekinesis 1', 'Taunt 1', 'Encore 1', 'Disable 1', 'Heal Block 1',
+            'Embargo 1', 'Levitating 1', 'Drowsy 1', 'Nightmare', 'Uproar'])
         self.assertEqual([token[0] for token in theirs[9][1]][:8],
                          ['Confused', 'Substitute', 'Taunt 1', 'Foo Bar', 'Stockpile', 'Leech Seed', 'Protected', 'Trapped'])
 

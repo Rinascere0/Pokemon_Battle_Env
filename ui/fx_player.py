@@ -1,7 +1,7 @@
-"""What the desktop window (``main/client_ui.py``) hands a beat to, that the battle is animated (the page's
+"""What the desktop window (``ui/battle_window.py``) hands a beat to, that the battle is animated (the page's
 ``Player`` in ``web/fx.js``).
 
-While "Animation" is on, the window takes the events of the battle in beats (``main/beats.py``): what a message
+While "Animation" is on, the window takes the events of the battle in beats (``ui/beats.py``): what a message
 carries is shown by the player, not by the window -- the lines of the log where in the beat they were told, the
 HP bars as the damage lands, and on the stage (``ui/fx_stage.py``) what is seen -- and when a beat was shown the
 client is told so (``Client.presented``): its play queue shows the window what came behind the beat
@@ -27,9 +27,11 @@ from PyQt5.QtCore import QSettings, Qt, QTimer
 from PyQt5.QtGui import QTextCursor
 
 from data.moves import Moves
-from lib.const import Color
 
-from main import beats
+from ui.display import Color
+
+
+from ui import beats
 from ui import fx_plan as plan
 from ui import fx_sound
 from ui import fx_stage
@@ -288,8 +290,9 @@ class Player(object):
 
     def takes(self, msg):
         """A message of the battle (``Client_UI.add_log``).  True when it is a beat to animate: the window shows
-        nothing of it itself -- the player shows its lines, updates the field as its HP changes, and tells the
-        battle when it is done.  A message that is not a beat ends the beat being played first."""
+        nothing of it itself -- the player shows its lines, sets the window to what the battle was at each cue of
+        the beat (``fx_plan.cue_states``), and tells the battle when it is done.  A message that is not a beat
+        ends the beat being played first."""
         if not self.on or not msg or not msg.get('beat'):
             self.interrupt()
             if msg and self.on:
@@ -374,47 +377,34 @@ class Player(object):
 
     def _plan(self, playing, beat, state, done):
         """The beat along its plan: a cue for each line of its time, one for its end; the clips of its steps are
-        read before the first, that nothing is loaded while one is on."""
+        read before the first, that nothing is loaded while one is on.  What the battle was at each cue is worked
+        out here once (``fx_plan.cue_states``)."""
         clips = self.store.index.get('clips') or {}
         laid = plan.plan(beat, clips, self.speed)
-        unapplied, faints = [], []
         for step in laid['steps']:
-            part = step['part']
-            if part.get('clip') and not str(part['clip']).startswith('fx:'):
-                self.store.clip(part['clip'])
-            for when in ('start', 'hit', 'end'):
-                unapplied.extend(item for item in part.get(when) or [] if item[0] != 'log')    # the HP not shown yet, in order
-            if part.get('kind') == 'faint' and part.get('user'):
-                faints.append(part['user'])
-        for cue in laid['cues']:
-            self._later(playing, cue['t'], lambda skip, cue=cue: self._cue(playing, beat, cue, state, unapplied, faints, skip))
+            if step['part'].get('clip') and not str(step['part']['clip']).startswith('fx:'):
+                self.store.clip(step['part']['clip'])
+        # a state a cue (None where a beat recorded before 2026-12-13 sets no window there), and what was last set
+        playing['cues'], playing['shown'] = plan.cue_states(beat, state), None
+        for at, cue in enumerate(laid['cues']):
+            self._later(playing, cue['t'], lambda skip, cue=cue, at=at: self._cue(playing, beat, cue, at, skip))
         self._later(playing, laid['length'], lambda skip: self._over(playing, done, skip))
         self._arm()
 
-    def _cue(self, playing, beat, cue, state, unapplied, faints, skip):
-        """One cue: its lines go into the log; the HP it tells of is taken off the field (the state of the beat is
-        that of its end: what was not shown yet is put back); a step starts."""
+    def _cue(self, playing, beat, cue, at, skip):
+        """One cue: its lines go into the log, the window is set to what the battle was at that cue -- where that is
+        another than it was last set to -- and a step starts."""
         part = beat['parts'][cue['part']]
-        texts, changed = [], False
-        for item in cue['items']:
-            if item[0] == 'log':
-                texts.append(item[1])
-            elif item in unapplied:
-                unapplied.remove(item)
-                changed = True
-        self._say(texts)
+        self._say([item[1] for item in cue['items'] if item[0] == 'log'])
         if skip:
             return
-        if cue['phase'] == 'start':
-            if part.get('kind') == 'sendout':                   # the one that came out
-                shown = plan.state_at(state, unapplied, faints)
-                self.ui.update(shown, None)
-                self._field(shown)
-            self._step(part)
-        if changed:
-            shown = plan.state_at(state, unapplied, faints)
+        shown = playing['cues'][at] if playing['cues'] else None
+        if shown is not None and shown is not playing['shown']:
+            playing['shown'] = shown
             self.ui.update(shown, None)
             self._field(shown)
+        if cue['phase'] == 'start':
+            self._step(part)
         if cue['phase'] == 'hit' and part.get('kind') == 'move':
             self._struck(cue, part)
 

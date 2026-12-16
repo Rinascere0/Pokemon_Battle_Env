@@ -18,7 +18,7 @@ What they guard:
 * the numbers of the seventh generation are written down and say where the engine differs today
   (``TheNumbersOfTheSeventhGeneration``);
 * the state of the batches: only the field has handlers, where the query side reads the field (batch 5b); only
-  ``engine/queries.py`` and ``lib/functions.py`` ask the registries (``TheStateOfTheBatch``);
+  ``engine/queries.py`` and ``data/keys.py`` ask the registries (``TheStateOfTheBatch``);
 * a handler of the field is registered for a key of the field's tables only, the field is asked as states that may
   be on together, and the handler modules load whichever module is imported first (``TheFieldIsAsked``);
 * every file of the rule layer is entered in the test, imports only what it is given, and tells nothing, draws
@@ -42,20 +42,21 @@ import tools.rule_corpus as rule_corpus                                 # noqa: 
 import tools.rule_names as rule_names                                   # noqa: E402
 from data.moves import Moves                                            # noqa: E402
 from data.pokedex import pokedex                                        # noqa: E402
-from lib.functions import calc_stat_lv, get_ct                          # noqa: E402
+from engine.queries import calc_acc_lv, calc_stat_lv, get_ct               # noqa: E402
 
-RULE_CODE = ['engine', 'main/utils.py', 'main/env.py', 'main/pokemon.py', 'lib']
+RULE_CODE = ['engine', 'ai/players.py', 'data/teams.py']
 STATUSES = ('read', 'read by the team reader', 'unwired', 'text', 'later', 'number')
 
 
 def rule_files():
-    """The path of every Python file of the rule code (the data tables and the rule layer's own new files left out)."""
+    """The path of every Python file of the rule code (the registries and package markers left out)."""
     found = []
     for one in RULE_CODE:
         path = os.path.join(ROOT, one)
         if os.path.isdir(path):
-            found += [os.path.join(path, name) for name in sorted(os.listdir(path))
-                      if name.endswith('.py') and name not in ('hooks.py', '__init__.py')]
+            for base, _, names in sorted(os.walk(path)):
+                found += [os.path.join(base, name) for name in sorted(names)
+                          if name.endswith('.py') and name not in ('hooks.py', '__init__.py')]
         else:
             found.append(path)
     return found
@@ -81,7 +82,6 @@ class TheFirstSelfCheck(unittest.TestCase):
             with self.assertRaises(hooks.UnknownName):
                 refuse()
         self.assertEqual(hooks.registered(), before)
-        self.assertEqual((before['move'], before['item']), ({'move': []}, {}))
 
     def test_a_name_misspelt_in_the_engine_is_not_an_id(self):
         # 'Snow Clock' (pending entry 60) and 'Boton Pass' (pending entry 41) are compared by in the engine today
@@ -117,7 +117,7 @@ class TheRegistriesAreIndexedByTheNamesOfTheData(unittest.TestCase):
     def test_the_name_keeps_what_the_data_writes(self):
         hooks.move('freezedry')(lambda **given: 4)
         try:
-            self.assertEqual(list(hooks.MOVE_HOOKS), ['Freeze-Dry'])
+            self.assertIn('Freeze-Dry', hooks.MOVE_HOOKS)
             self.assertEqual(hooks.ask_move('Freeze-Dry'), 4)
         finally:
             del hooks.MOVE_HOOKS['Freeze-Dry']
@@ -256,36 +256,76 @@ def f(pkm, move, env, target, players):
             by_class.setdefault(site['class'], set()).update(site['names'])
         # Migrated handlers are tracked in the registry instead of literal comparisons.
         known_abilities = by_class['ability'].union(*hooks.registered()['ability'].values())
+        known_items = by_class['item'].union(*hooks.registered()['item'].values())
+        known_moves = by_class['move'].union(*hooks.registered()['move'].values())
         self.assertGreater(len(known_abilities), 150)
-        self.assertGreater(len(by_class['item']), 30)
-        self.assertGreater(len(by_class['move']), 90)
+        self.assertGreater(len(known_items), 30)
+        self.assertGreater(len(known_moves), 90)
         self.assertIn('Speed Boost', known_abilities)
-        self.assertIn('Freeze-Dry', by_class['move'])
+        self.assertIn('Freeze-Dry', known_moves)
 
 
 class TheNumbersOfTheSeventhGeneration(unittest.TestCase):
-    """The constants are written down with what the engine uses today: where the two differ it is a rule fix to come
-    (pending entries 47-50), and this test is changed with that fix, never before."""
+    """The constants of ``data/rules/gen7.py`` are wired into the engine since stage 5 rule fixes R2
+    (pending entries 47-50)."""
 
     def test_where_the_engine_already_plays_by_them(self):
         self.assertEqual([gen7.STAGE_MULT(n) for n in range(-6, 7)], [calc_stat_lv(n) for n in range(-6, 7)])
+        self.assertEqual([gen7.ACC_STAGE_MULT(n) for n in range(-6, 7)], [calc_acc_lv(n) for n in range(-6, 7)])
+        self.assertEqual(list(gen7.CRIT_RATE), [get_ct(n) for n in range(4)])
         self.assertEqual(len(gen7.DAMAGE_ROLLS), 16)
-
-    def test_where_it_does_not_yet(self):
-        self.assertNotEqual(gen7.CRIT_RATE[0], get_ct(0))            # 1/24 against 1/16
-        self.assertNotEqual(gen7.ACC_STAGE_MULT(1), calc_stat_lv(1))  # 4/3 against 3/2
-        self.assertEqual((gen7.TERRAIN_POWER, gen7.CONFUSION_SELF_HIT, gen7.PP_MULTIPLIER), (1.5, 1 / 3, 1.6))
+        self.assertEqual((gen7.TERRAIN_POWER, gen7.GRASSY_TERRAIN_HALVED, gen7.CONFUSION_SELF_HIT, gen7.PP_MULTIPLIER),
+                         (1.5, ('Earthquake', 'Bulldoze', 'Magnitude'), 1 / 3, 1.6))
 
 
 class TheStateOfTheBatch(unittest.TestCase):
     """Registrations after field-state and status migration."""
 
     ABILITY = {
+        'block_held_item': ['Klutz'],
+        'block_berry_use': ['Unnerve'],
+        'keep_item': ['Sticky Hold'],
+        'paralysis_speed': ['Quick Feet'],
+        'grounded': ['Levitate'],
+        'poison_immunity': ['Immunity'],
+        'always_hits': ['No Guard'],
+        'block_ohko': ['Sturdy'],
+        'ignore_burn_damage_penalty': ['Guts'],
+        'reverse_aura': ['Aura Break'],
+        'suppress_abilities': ['Neutralizing Gas'],
+        'sleep_countdown': ['Early Bird'],
+        'turned_away': ['Telepathy'],
+        'bypass_status_immunity': ['Corrosion'],
+        'extra_hit': ['Parental Bond'],
+        'can_choose': ['Truant'],
+        'trap_opponent': ['Arena Trap', 'Magnet Pull', 'Shadow Tag'],
+        'stats': ['Defeatist', 'Guts', 'Huge Power', 'Hustle', 'Marvel Scale', 'Pure Power', 'Quick Feet', 'Tangled Feet'],
+        'weight': ['Heavy Metal', 'Light Metal'],
+        'critical_stage': ['Super Luck'],
+        'critical_hit': ['Merciless', 'Sniper'],
+        'stab': ['Adaptability'],
+        'offensive_damage_early': ['Analytic', 'Blaze', 'Flare Boost', 'Flash Fire', 'Mega Launcher',
+                                   'Overgrow', 'Sheer Force', 'Swarm', 'Torrent', 'Toxic Boost'],
+        'damage_aura': ['Dark Aura', 'Fairy Aura'],
+        'offensive_damage_late': ['Iron Fist', 'Neuroforce', 'Reckless', 'Rivalry', 'Sand Force',
+                                  'Strong Jaw', 'Technician', 'Tinted Lens', 'Tough Claws', 'Water Bubble'],
+        'defensive_damage': ['Dry Skin', 'Filter', 'Fluffy', 'Heatproof', 'Multiscale', 'Prism Armor',
+                             'Shadow Shield', 'Solid Rock', 'Thick Fat', 'Water Bubble'],
+        'absorb_move': ['Dry Skin', 'Flash Fire', 'Lightning Rod', 'Motor Drive', 'Sap Sipper', 'Storm Drain',
+                        'Volt Absorb', 'Water Absorb'],
+        'block_by_move_flag': ['Bulletproof', 'Soundproof'],
+        'bypass_type_immunity': ['Scrappy'],
+        'block_by_effectiveness': ['Wonder Guard'],
+        'accuracy': ['Compound Eyes', 'Victory Star'],
+        'accuracy_target': ['Wonder Skin'],
+        'accuracy_late': ['Hustle'],
+        'priority': ['Gale Wings', 'Prankster', 'Triage'],
         'hit_count': ['Skill Link'],
         'contact_before_item': ['Iron Barbs', 'Mummy', 'Rough Skin'],
-        'contact_after_item': ['Aftermath', 'Cute Charm', 'Effect Spore', 'Flame Body', 'Gooey', 'Poison Point',
-                               'Poison Touch', 'Static'],
-        'item_after_hit': ['Magician', 'Pickpocket'],
+        'contact_after_item': ['Aftermath', 'Cute Charm', 'Effect Spore', 'Flame Body', 'Gooey', 'Pickpocket',
+                               'Poison Point', 'Poison Touch', 'Static'],
+        'item_after_hit': ['Magician'],
+        'after_hit_by_move': ['Cursed Body'],
         'remove_secondary_effects': ['Sheer Force'],
         'prevent_secondary_effect': ['Shield Dust'],
         'secondary_chance': ['Serene Grace'],
@@ -294,6 +334,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         'block_critical_hit': ['Battle Armor', 'Shell Armor'],
         'ignore_target_ability': ['Mold Breaker', 'Teravolt', 'Turboblaze'],
         'ignore_stat_stages': ['Unaware'],
+        'before_move': ['Truant'],
         'prevent_flinch': ['Inner Focus'],
         'after_flinch': ['Steadfast'],
         'pp_cost': ['Pressure'],
@@ -301,11 +342,13 @@ class TheStateOfTheBatch(unittest.TestCase):
         'block_self_destruct': ['Damp'],
         'prepare_move': ['Protean', 'Stance Change'],
         'reflect_move': ['Magic Bounce'],
+        'before_priority': ['Queenly Majesty'],
         'before_entry_hazards': ['Illusion'],
-        'switch_in': ['Air Lock', 'Anticipation', 'Cloud Nine', 'Dark Aura', 'Download', 'Drizzle', 'Drought',
-                      'Electric Surge', 'Fairy Aura', 'Frisk', 'Grassy Surge', 'Imposter', 'Intimidate',
-                      'Misty Surge', 'Mold Breaker', 'Pressure', 'Psychic Surge', 'Sand Stream', 'Snow Warning',
-                      'Trace', 'Unnerve'],
+        'switch_in': ['Air Lock', 'Anticipation', 'Aura Break', 'Cloud Nine', 'Dark Aura', 'Delta Stream',
+                      'Desolate Land', 'Download', 'Drizzle', 'Drought', 'Electric Surge', 'Fairy Aura', 'Frisk',
+                      'Grassy Surge', 'Imposter', 'Intimidate', 'Misty Surge', 'Mold Breaker', 'Neutralizing Gas',
+                      'Pressure', 'Primordial Sea', 'Psychic Surge', 'Sand Stream', 'Snow Warning', 'Trace',
+                      'Unnerve'],
         'before_field_status': ['Flower Veil', 'Leaf Guard'],
         'before_status': ['Immunity', 'Insomnia', 'Sweet Veil', 'Vital Spirit', 'Water Bubble', 'Water Veil'],
         'after_status_type': ['Limber', 'Magma Armor'],
@@ -318,26 +361,30 @@ class TheStateOfTheBatch(unittest.TestCase):
                              'Keen Eye', 'Mirror Armor', 'White Smoke'],
         'after_stat_drop': ['Competitive', 'Defiant'],
         'item_used_or_lost': ['Unburden'],
+        'ally_item_used': ['Symbiosis'],
         'before_ability_replaced': ['Battle Bond', 'Comatose', 'Disguise', 'Flower Gift', 'Forecast', 'Illusion',
                                     'Multitype', 'Power Construct', 'Power of Alchemy', 'RKS System', 'Receiver',
                                     'Schooling', 'Shields Down', 'Stance Change', 'Trace', 'Truant', 'Zen Mode'],
-        'ability_replaced': ['Air Lock', 'Cloud Nine'],
+        'ability_replaced': ['Air Lock', 'Cloud Nine', 'Delta Stream', 'Desolate Land', 'Neutralizing Gas',
+                             'Primordial Sea'],
         'before_damage': ['Magic Guard'],
         'damage': ['Heatproof'],
         'bypass_substitute': ['Infiltrator'],
         'block_hit': ['Disguise'],
         'after_dealing_damage': ['Battle Bond', 'Beast Boost', 'Moxie'],
         'after_opponent_faints': ['Soul-Heart'],
-        'after_damage': ['Color Change', 'Illusion', 'Weak Armor'],
+        'after_damage': ['Color Change', 'Illusion', 'Justified', 'Weak Armor'],
         'berry_threshold': ['Gluttony'],
         'after_recovery_berries': ['Emergency Exit'],
+        'before_faint': ['Sturdy'],
         'before_forced_switch': ['Suction Cups'],
         'before_residual': ['Poison Heal', 'Shed Skin'],
         'poison_damage': ['Poison Heal'],
-        'weather_at_end_of_turn': ['Dry Skin', 'Hydration', 'Ice Body', 'Overcoat', 'Rain Dish', 'Solar Power'],
+        'weather_at_end_of_turn': ['Dry Skin', 'Hydration', 'Ice Body', 'Overcoat', 'Rain Dish', 'Sand Force', 'Solar Power'],
         'boost_at_end_of_turn': ['Moody', 'Speed Boost'],
-        'end_of_turn': ['Harvest'],
-        'before_switch_out': ['Air Lock', 'Cloud Nine'],
+        'end_of_turn': ['Bad Dreams', 'Harvest'],
+        'before_switch_out': ['Air Lock', 'Cloud Nine', 'Delta Stream', 'Desolate Land', 'Neutralizing Gas',
+                              'Primordial Sea'],
         'switch_out': ['Natural Cure', 'Regenerator'],
     }
     STATUS = {'before_move': ['frz', 'par', 'slp']}
@@ -345,27 +392,41 @@ class TheStateOfTheBatch(unittest.TestCase):
         'before_status': ['substitute', 'uproar'],
         'before_volatile_guard': ['substitute'],
         'before_volatile': ['attract', 'banefulbunker', 'confusion', 'disable', 'encore', 'endure', 'kingsshield',
-                            'nightmare', 'partiallytrapped', 'protect', 'substitute'],
-        'before_move': ['confusion', 'flinch', 'taunt'],
+                            'nightmare', 'partiallytrapped', 'protect', 'spikyshield', 'substitute', 'taunt', 'yawn'],
+        'before_move': ['attract', 'confusion', 'encore', 'flinch', 'healblock', 'mustrecharge', 'powder', 'snatch', 'taunt'],
+        'before_heal': ['healblock'],
+        'before_forced_switch': ['ingrain'],
         'protect_contact': ['banefulbunker', 'kingsshield', 'spikyshield'],
-        'end_of_turn': ['partiallytrapped'],
-        'may_switch_or_act': ['disable', 'encore', 'mustrecharge', 'partiallytrapped', 'taunt'],
+        'end_of_turn': ['aquaring', 'curse', 'ingrain', 'nightmare', 'partiallytrapped', 'yawn'],
+        'may_switch_or_act': ['disable', 'encore', 'healblock', 'ingrain', 'mustrecharge', 'partiallytrapped', 'taunt', 'torment'],
+        'critical_stage': ['laserfocus'],
+        'power': ['charge'],
+        'move_type': ['electrify'],
     }
 
     FIELD = {
-        'stats': ['RainDance', 'Sandstorm', 'hail', 'sunnyday', 'wonderroom'],
-        'power_and_damage': ['RainDance', 'auroraveil', 'electricterrain', 'grassyterrain', 'lightscreen',
-                             'mistyterrain', 'mudsport', 'psychicterrain', 'reflect', 'sunnyday', 'watersport'],
-        'accuracy': ['RainDance', 'hail', 'sunnyday'],
+        'stats': ['RainDance', 'Sandstorm', 'desolateland', 'electricterrain', 'hail', 'primordialsea', 'sunnyday',
+                  'tailwind', 'wonderroom'],
+        'power_and_damage': ['RainDance', 'auroraveil', 'desolateland', 'electricterrain', 'grassyterrain',
+                             'lightscreen', 'mistyterrain', 'mudsport', 'primordialsea', 'psychicterrain', 'reflect',
+                             'sunnyday', 'watersport'],
+        'accuracy': ['RainDance', 'desolateland', 'hail', 'primordialsea', 'sunnyday'],
+        'turned_away': ['desolateland', 'primordialsea'],
+        'type_effectiveness': ['deltastream'],
         'priority': ['trickroom'],
         'grounded': ['gravity'],
         'item_in_force': ['magicroom'],
-        'before_status': ['electricterrain', 'mistyterrain'],
+        'may_switch_or_act': ['fairylock'],
+        'move_type': ['iondeluge'],
+        'block_critical_hit': ['luckychant'],
+        'before_status': ['electricterrain', 'mistyterrain', 'safeguard'],
+        'before_stat_drop': ['mist'],
         'end_of_turn': ['Sandstorm', 'Wish', 'grassyterrain', 'hail'],
+        'future_attack': ['future'],
         'switch_in': ['electricterrain', 'grassyterrain', 'heal', 'healingwish', 'lunardance', 'mistyterrain',
                       'psychicterrain'],
         'entry_hazards': ['spikes', 'stealthrock', 'stickyweb', 'toxicspikes'],
-        'before_move': ['craftyshield'],
+        'before_move': ['craftyshield', 'matblock', 'wideguard'],
         'before_priority': ['psychicterrain', 'quickguard'],
     }
 
@@ -388,9 +449,104 @@ class TheStateOfTheBatch(unittest.TestCase):
                     module[0] or module[1] or 'engine.' + module[2])
         return importers
 
+    ITEM = {
+        'may_switch_or_act': ['Choice Band', 'Choice Scarf', 'Choice Specs'],
+        'bypass_trap': ['Shed Shell'],
+        'grounded': ['Air Balloon'],
+        'stats': ['Assault Vest', 'Choice Band', 'Choice Scarf', 'Choice Specs', 'Eviolite', 'Thick Club'],
+        'critical_stage': ['Razor Claw', 'Scope Lens'],
+        'offensive_damage_item': [
+            'Black Belt', 'Black Glasses', 'Charcoal', 'Draco Plate', 'Dragon Fang', 'Dread Plate',
+            'Earth Plate', 'Expert Belt', 'Fist Plate', 'Flame Plate', 'Hard Stone', 'Icicle Plate',
+            'Insect Plate', 'Iron Plate', 'Life Orb', 'Magnet', 'Meadow Plate', 'Metal Coat', 'Metronome',
+            'Mind Plate', 'Miracle Seed', 'Muscle Band', 'Mystic Water', 'Never-Melt Ice', 'Normal Gem',
+            'Odd Incense', 'Pixie Plate', 'Poison Barb', 'Rock Incense', 'Rose Incense', 'Sea Incense',
+            'Sharp Beak', 'Silk Scarf', 'Silver Powder', 'Sky Plate', 'Soft Sand', 'Soul Dew', 'Spell Tag',
+            'Splash Plate', 'Spooky Plate', 'Stone Plate', 'Toxic Plate', 'Twisted Spoon',
+            'Wave Incense', 'Wise Glasses', 'Zap Plate',
+        ],
+        'defensive_damage_item': [
+            'Babiri Berry', 'Charti Berry', 'Chilan Berry', 'Chople Berry', 'Coba Berry', 'Colbur Berry',
+            'Haban Berry', 'Kasib Berry', 'Kebia Berry', 'Occa Berry', 'Passho Berry', 'Payapa Berry',
+            'Rindo Berry', 'Shuca Berry', 'Tanga Berry', 'Wacan Berry', 'Yache Berry',
+        ],
+        'accuracy': ['Wide Lens', 'Zoom Lens'],
+        'accuracy_target': ['Bright Powder'],
+        'after_status': ['Lum Berry'],
+        'after_volatile': ['Mental Herb'],
+        'heal': ['Big Root'],
+        'after_stat_drop': ['White Herb'],
+        'after_damage': ['Air Balloon', 'Weakness Policy'],
+        'recovery_berry': ['Aguav Berry', 'Figy Berry', 'Iapapa Berry', 'Mago Berry', 'Sitrus Berry', 'Wiki Berry'],
+        'stat_berry': ['Apicot Berry', 'Ganlon Berry', 'Liechi Berry', 'Petaya Berry', 'Salac Berry'],
+        'before_residual': ['Leftovers'],
+        'after_terrain_end_of_turn': ['Black Sludge'],
+        'end_of_turn': ['Flame Orb', 'Toxic Orb'],
+        'before_faint': ['Focus Sash'],
+        'switch_in': ['Air Balloon'],
+        'before_charge': ['Power Herb'],
+        'before_move': ['Choice Band', 'Choice Scarf', 'Choice Specs'],
+        'after_hit_switch': ['Eject Button', 'Red Card'],
+        'contact_item': ['Rocky Helmet'],
+        'after_move_damage': ['Life Orb'],
+        'after_move_heal': ['Shell Bell'],
+    }
+
+    MOVE = {
+        'move': [
+            'Acupressure', 'After You', 'Aromatherapy', 'Assist', 'Belly Drum', 'Bestow', 'Block', 'Camouflage',
+            'Conversion', 'Conversion ex', 'Copycat', 'Curse', 'Defog', 'Entrainment', "Forest's Curse",
+            'Gastro Acid', 'Guard Split', 'Guard Swap', 'Haze', 'Heal Bell', 'Heart Swap', 'Instruct', 'Lock-On',
+            'Me First', 'Mean Look', 'Mimic', 'Mind Reader', 'Mirror Move', 'Moonlight', 'Morning Sun',
+            'Nature Power', 'Pain Split', 'Parting Shot', 'Perish Song', 'Power Split', 'Power Swap', 'Psych Up',
+            'Psycho Shift', 'Quash', 'Recycle', 'Reflect Type', 'Refresh', 'Rest', 'Roar', 'Roost', 'Shore Up',
+            'Simple Beam', 'Skill Swap', 'Soak', 'Speed Swap', 'Spider Web', 'Spite', 'Strength Sap', 'Switcheroo',
+            'Synthesis', 'Topsy-Turvy', 'Trick', 'Trick-or-Treat', 'Venom Drench', 'Whirlwind', 'Worry Seed',
+        ],
+        'before_turn': ['Focus Punch'],
+        'move_type': ['Natural Gift', 'Weather Ball'],
+        'before_move_use': ['Burn Up'],
+        'break_protect': ['Feint'],
+        'before_move_gate': [
+            'Baton Pass', 'Bide', 'Celebrate', 'Destiny Bond', 'Electrify', 'Fake Out', 'First Impression',
+            'Focus Punch', 'Happy Hour', 'Healing Wish', 'Helping Hand', 'Lunar Dance', 'Mat Block',
+            'Natural Gift', 'Sleep Talk', 'Snore', 'Splash', 'Sucker Punch', 'Transform',
+        ],
+        'before_hit_effect': ['Mind Blown'],
+        'on_miss': ['Bide', 'High Jump Kick', 'Jump Kick'],
+        'hit_count': ['Water Shuriken'],
+        'hit_powers': ['Beat Up'],
+        'before_hits': ['Brick Break', 'Ice Ball', 'Psychic Fangs', 'Rollout'],
+        'on_hit': [
+            'Anchor Shot', 'Covet', 'Hidden Power Fire', 'Knock Off', 'Scald', 'Spirit Shackle', 'Steam Eruption',
+            'Thief', 'Thousand Waves',
+        ],
+        'after_hit_switch': ['Baton Pass', 'Circle Throw', 'Dragon Tail', 'U-turn', 'Volt Switch'],
+        'after_attack': [
+            'Bide', 'Clangorous Soulblaze', 'Genesis Supernova', 'Ice Ball', 'Outrage', 'Petal Dance',
+            'Plasma Fists', 'Rapid Spin', 'Rollout', 'Thrash', 'Triple Axel', 'Triple Kick', 'Uproar',
+        ],
+        'after_attack_item': ['Burn Up', 'Incinerate'],
+        'secondary_effect': ['Tri Attack'],
+        'fixed_damage': ['Bide', 'Counter', 'Endeavor', 'Guardian of Alola', 'Mirror Coat', "Nature's Madness", 'Super Fang'],
+        'power': [
+            'Acrobatics', 'Avalanche', 'Beat Up', 'Crush Grip', 'Earthquake', 'Electro Ball', 'Flail', 'Frustration',
+            'Grass Knot', 'Gyro Ball', 'Heat Crash', 'Heavy Slam', 'Knock Off', 'Low Kick', 'Payback', 'Punishment',
+            'Pursuit', 'Return', 'Revenge', 'Reversal', 'Stored Power', 'Water Shuriken', 'Wring Out',
+        ],
+        'attack_defense': ['Foul Play'],
+        'damage_modifier': ['Facade', 'Ice Ball', 'Rollout', 'Triple Axel', 'Triple Kick'],
+        'ignore_burn_damage_penalty': ['Facade'],
+        'reaches_off_field': ['Earthquake', 'Thunder'],
+        'turned_away_status': ['Thunder Wave'],
+        'type_effectiveness': ['Flying Press', 'Freeze-Dry', 'Struggle'],
+        'bypass_type_immunity': ['Bide', 'Struggle'],
+        'targets_self': ['Bide', 'Curse'],
+    }
+
     def test_field_status_and_ability_registrations(self):
         self.assertEqual(hooks.registered(), {
-            'move': {'move': []}, 'ability': self.ABILITY, 'item': {}, 'field': self.FIELD,
+            'move': self.MOVE, 'ability': self.ABILITY, 'item': self.ITEM, 'field': self.FIELD,
             'status': self.STATUS, 'volatile': self.VOLATILE,
         })
         for point, keys in self.VOLATILE.items():
@@ -400,18 +556,21 @@ class TheStateOfTheBatch(unittest.TestCase):
 
 
     def test_the_ones_who_ask_the_registries(self):
-        """Six files import the registries (query side: queries.py, legality.py, functions.py; settle side:
-        mon.py, env.py, utils.py) and nothing else; env.py also reads the field tables, mon.py the two tables of 5c
-        (``engine.rules``), and pokemon.py the table of the volatile statuses and no registry."""
+        """The files outside the layer that ask the registries (query side: queries.py, legality.py, keys.py;
+        settle side: mon.py, env.py, utils.py); env.py also reads the field tables, mon.py the tables of 5c/5e
+        (``engine.rules``), pokemon.py the volatile table, utils.py the shared move effects and move tables,
+        data/derived.py the Z-power overrides table, and engine/ids.py re-exports the item and move tables."""
         paths = self.rule_code_outside_the_layer()
         importers = self.what_they_import(paths)
         self.assertEqual(importers, {'env.py': {'engine.hooks', 'engine.rules.field'},
-                                     'queries.py': {'engine.hooks'},
                                      'legality.py': {'engine.hooks'},
-                                     'functions.py': {'engine.hooks'},
-                                     'mon.py': {'engine.hooks', 'engine.rules'},
-                                     'pokemon.py': {'engine.rules'},
-                                     'utils.py': {'engine.hooks'}})
+                                     'mon.py': {'engine.hooks', 'engine.rules', 'engine.rules.moves'},
+                                     'players.py': {'engine.rules.items'},      # ai/players.py, the seats' base class (stage 6d)
+                                     'pokemon.py': {'engine.rules', 'engine.rules.items'},
+                                     'project.py': {'engine.rules.items'},
+                                     'queries.py': {'engine.hooks', 'engine.rules.items', 'engine.rules.moves'},
+                                     'turn.py': {'engine.rules.items'},
+                                     'utils.py': {'engine.effects', 'engine.hooks', 'engine.rules.moves'}})
 
     def test_the_rest_of_the_rule_code_does_not_ask_yet(self):
         """Pokemon and turn flow still ask no registry (their batches come later)."""
@@ -425,7 +584,7 @@ class TheFieldIsAsked(unittest.TestCase):
     handlers registered, and only those that are on answer."""
 
     def setUp(self):
-        from main.env import Env
+        from engine.env import Env
         self.env = Env()
 
     def on(self, **states):
@@ -472,7 +631,7 @@ class TheFieldIsAsked(unittest.TestCase):
         self.on(terrain='grassyterrain')
         grass = dict(move_type='Grass', category='Physical', user='the user', target='the target')
         self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=grounded, **grass),
-                         [1.3])                # the grassy terrain answers for Grass; the sun does not (it answers Fire)
+                         [1.5])                # the grassy terrain answers for Grass; the sun does not (it answers Fire)
         self.assertEqual(hooks.ask_field('power_and_damage', self.env, grounded=lambda pkm: False, **grass),
                          [])                   # the user is not on the ground: nothing answers for Grass
         fire = dict(move_type='Fire', category='Special', user='the user', target='the target')
@@ -567,11 +726,12 @@ class TheFieldIsAsked(unittest.TestCase):
         # else depends on this order, so it is held.
         at = hooks.FIELD_AT['power_and_damage']
         self.assertEqual(list(at['terrain']), ['psychicterrain', 'electricterrain', 'grassyterrain', 'mistyterrain'])
-        self.assertEqual(list(at['weather']), ['sunnyday', 'RainDance'])
+        self.assertEqual(list(at['weather']), ['sunnyday', 'desolateland', 'RainDance', 'primordialsea'])
         self.assertEqual([key for key, _ in at['pseudo']], ['mudsport', 'watersport'])
         self.assertEqual([key for key, _ in at['side']], ['lightscreen', 'reflect', 'auroraveil'])
         self.assertEqual(hooks.THE_FIELD, ('terrain', 'weather', 'pseudo'))
-        self.assertEqual(list(hooks.FIELD_AT['stats']['weather']), ['sunnyday', 'RainDance', 'Sandstorm', 'hail'])
+        self.assertEqual(list(hooks.FIELD_AT['stats']['weather']),
+                         ['sunnyday', 'desolateland', 'RainDance', 'primordialsea', 'Sandstorm', 'hail'])
         # settle-side order: switch slot elif chain and entry hazards
         self.assertEqual([key for key, _ in hooks.FIELD_AT['switch_in']['slot']], ['healingwish', 'lunardance', 'heal'])
         self.assertEqual([key for key, _ in hooks.FIELD_AT['entry_hazards']['side']],
@@ -583,42 +743,61 @@ class TheFieldIsAsked(unittest.TestCase):
         import json
         import subprocess
         import sys
-        for first in ('lib.functions', 'engine.hooks', 'engine.rules.field_query', 'engine.rules.field_settle',
-                      'engine.rules.status_query', 'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
-                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit', 'engine.queries', 'engine.mon', 'main.env', 'main.utils'):
+        for first in ('engine.ids', 'data.keys', 'engine.hooks', 'engine.effects.status', 'engine.effects.attack',
+                      'engine.rules.field_query', 'engine.rules.field_settle', 'engine.rules.status_query',
+                      'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
+                      'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
+                      'engine.rules.ability_query', 'engine.rules.items', 'engine.rules.item_settle',
+                      'engine.rules.item_query', 'engine.rules.moves', 'engine.rules.moves_status',
+                      'engine.rules.moves_settle', 'engine.rules.moves_query', 'engine.queries', 'engine.mon', 'engine.env', 'engine.utils'):
             done = subprocess.run([sys.executable, '-B', '-Wignore', '-c',
                                    'import %s; import engine.hooks as h, json; print(json.dumps(h.registered()))' % first],
                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
             self.assertEqual(done.returncode, 0, (first, done.stderr.decode('utf-8', 'replace')[-400:]))
             registries = json.loads(done.stdout.decode('utf-8').strip().splitlines()[-1])
-            for kind in ('ability', 'field', 'status', 'volatile'):
+            for kind in ('move', 'ability', 'item', 'field', 'status', 'volatile'):
                 self.assertEqual(registries[kind], getattr(TheStateOfTheBatch, kind.upper()), first)
 
 
 class TheLayerIsInnocuous(unittest.TestCase):
     """Every file of the rule layer is known here and imports only what it is given; nothing in the layer tells, draws,
     reads the clock or opens a file.  A rule that does one of these stays in the code that settles (``engine/mon.py``,
-    ``main/utils.py``) or asks for it at a hook point that says so (the plan's section 3.3); a module added to the layer
+    ``engine/utils.py``) or asks for it at a hook point that says so (the plan's section 3.3); a module added to the layer
     is guarded from the day it is added, and must be entered here first."""
 
     GIVEN = {
         'engine/hooks.py': {'data.dex', 'engine.rules.field', 'engine.rules.field_query', 'engine.rules.field_settle',
                            'engine.rules.volatiles', 'engine.rules.statuses', 'engine.rules.status_query',
-                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status', 'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit'},
+                           'engine.rules.status_settle', 'engine.rules.abilities', 'engine.rules.ability_status',
+                           'engine.rules.ability_entry', 'engine.rules.ability_move', 'engine.rules.ability_hit',
+                           'engine.rules.ability_query', 'engine.rules.item_settle', 'engine.rules.item_query',
+                           'engine.rules.moves_status', 'engine.rules.moves_settle', 'engine.rules.moves_query'},
         'engine/effects/__init__.py': set(),
+        'engine/effects/attack.py': {'engine.events', 'engine.hooks', 'engine.rules.moves'},
+        'engine/effects/status.py': {'engine.events'},
         'engine/rules/__init__.py': set(),
-        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'lib.const'},
-        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/abilities.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/ability_entry.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/ability_hit.py': {'engine.events', 'engine.hooks', 'engine.rules.items', 'engine.ids'},
+        'engine/rules/ability_move.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/ability_query.py': {'engine.hooks'},
+        'engine/rules/ability_status.py': {'engine.events', 'engine.hooks', 'engine.ids'},
         'engine/rules/field.py': set(),
-        'engine/rules/field_query.py': {'engine.hooks'},
-        'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/field_query.py': {'data.rules.gen7', 'engine.hooks'},
+        'engine/rules/field_settle.py': {'engine.events', 'engine.hooks', 'engine.ids'},
+        'engine/rules/item_query.py': {'engine.hooks', 'engine.rules.items'},
+        'engine/rules/item_settle.py': {'engine.events', 'engine.hooks'},
+        'engine/rules/items.py': set(),
+        'engine/rules/moves.py': set(),
+        'engine/rules/moves_query.py': {'math', 'engine.hooks', 'engine.rules.items'},
+        'engine/rules/moves_settle.py': {'engine.events', 'engine.hooks', 'engine.rules.items'},
+        'engine/rules/moves_status.py': {'engine.events', 'engine.hooks', 'engine.rules.items',
+                                         'engine.rules.moves', 'engine.ids'},
         'engine/rules/statuses.py': set(),
         'engine/rules/status_query.py': {'engine.hooks'},
-        'engine/rules/status_settle.py': {'math', 'engine.events', 'engine.hooks', 'lib.const'},
+        'engine/rules/status_settle.py': {'math', 'data.rules.gen7', 'engine.events', 'engine.hooks',
+                                          'engine.rules.moves', 'engine.ids'},
         'engine/rules/volatiles.py': set(),
         'data/dex.py': {'data.abilities', 'data.items', 'data.moves'},
         'data/rules/__init__.py': set(),
@@ -627,8 +806,10 @@ class TheLayerIsInnocuous(unittest.TestCase):
     # settle-side handler modules may tell the log via engine.events.emit (guarded by tests/test_engine_report.py);
     # every other file of the layer forbids emit as well, and no file of the layer draws, prints, reads the clock or
     # opens a file
-    SETTLE = {'engine/rules/ability_entry.py', 'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py', 'engine/rules/ability_hit.py', 'engine/rules/field_settle.py',
-              'engine/rules/status_settle.py'}
+    SETTLE = {'engine/effects/attack.py', 'engine/effects/status.py', 'engine/rules/ability_entry.py',
+              'engine/rules/abilities.py', 'engine/rules/ability_status.py', 'engine/rules/ability_move.py',
+              'engine/rules/ability_hit.py', 'engine/rules/field_settle.py', 'engine/rules/item_settle.py',
+              'engine/rules/moves_settle.py', 'engine/rules/moves_status.py', 'engine/rules/status_settle.py'}
 
     def _tree(self, rel):
         with open(os.path.join(ROOT, rel), encoding='utf-8') as handle:

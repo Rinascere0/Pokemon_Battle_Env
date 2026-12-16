@@ -7,13 +7,15 @@ threaded game was deleted by batch 4e, 2026-12-09).
 ``play`` is how a local battle is started, on the session (``session/session.py``): the computer's seats answer
 where they are asked, the persons' seats take their answers from their clients, and every message the game sends a
 seat goes to the client of that seat -- the object ``Game.set_client`` gave it, which ``Game`` itself told in a
-local game until now.  The desktop window, the page's channel (``main/web_server.py``) and the terminal start their
+local game until now.  The desktop window, the page's channel (``app/web_server.py``) and the terminal start their
 battles with it.  ``tools/equivalence.py`` records what the clients are sent through a session of its own making
 (``play_sessioned``); ``tests/test_session.py`` holds what ``play`` sends a person to that.
 """
 import random
 
-from lib.read_team import TIERS
+
+from data.teams import TIERS
+
 from session.agents import Computer
 from session.human import Person
 from session.session import Session
@@ -53,7 +55,7 @@ def play(game, ended=None, wait=False):
 
     What stops it is ``Game.shutdown_and_join``.
     """
-    from main.ui_player import UI_Player
+    from ui.ui_player import UI_Player
     players, clients = list(game.players), list(game.client)
     if len(players) != 2 or len(clients) < 2:
         raise ValueError('a local game is played by a session with two seats and the client of each '

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The fixture of the wording of the battle window: what ``ui/format.py`` and the key functions of ``lib/functions.py``
+"""The fixture of the wording of the battle window: what ``ui/format.py`` and the key functions of ``engine/queries.py``
 answer for the cases the page's port of them was checked with.
 
 Until batch 4h of the refactor (2026-12-10) the page worked its wording out itself, with a port of ``ui/format.py``
@@ -43,7 +43,7 @@ FIXTURE = os.path.join(ROOT, 'tests', 'wording_cases.json.gz')
 
 # whose counts the other side is told (engine.project.LEFT, the keys of ui.format._VSTATUS_TOLD)
 TOLD = ('confusion', 'partiallytrapped', 'attract', 'telekinesis', 'taunt', 'encore', 'disable', 'healblock',
-        'embargo', 'nightmare', 'uproar')
+        'embargo', 'magnetrise', 'yawn', 'nightmare', 'uproar')
 CASES_ON_A_POKEMON = [
     {},
     {'status': 'brn'}, {'status': 'TOX'}, {'status': 'Par'}, {'status': 'frz'},
@@ -179,7 +179,9 @@ def state_at_cases(seed=STATE_AT_SEED):
 def answers(make):
     """``{family: [[case, what the tree answers], ...]}`` over every family, a Pokémon built with ``make``."""
     from data.moves import Moves
-    from lib.functions import item_to_key, move_to_key, pkm_to_key
+
+    from data.keys import item_to_key, move_to_key, pkm_to_key
+
     from ui import format as ui_format
     from ui import fx_plan
 

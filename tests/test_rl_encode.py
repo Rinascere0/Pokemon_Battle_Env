@@ -30,7 +30,9 @@ if ROOT not in sys.path:
 
 import numpy as np                                          # noqa: E402
 
-from lib.read_team import list_preset_team_ids, read_team_by_id   # noqa: E402
+
+from data.teams import list_preset_team_ids, read_team_by_id
+
 from engine import observe, project                                       # noqa: E402
 from engine.events import EventMon, EventSeat, spoken_of                  # noqa: E402
 from engine.project import LEFT                                           # noqa: E402
@@ -593,17 +595,17 @@ class Mapping(unittest.TestCase):
     def test_the_constants(self):
         self.assertEqual(MAPPING, 1)
         self.assertEqual(COUNTED, frozenset(LEFT))
-        self.assertEqual(sorted(COUNTED), ['disable', 'embargo', 'encore', 'healblock', 'taunt'])
+        self.assertEqual(sorted(COUNTED), ['disable', 'embargo', 'encore', 'healblock',
+                                           'magnetrise', 'taunt', 'telekinesis', 'yawn'])
         for name, mean in MEAN.items():
             self.assertTrue(name == 'sleep' or (name in VSTATUS and name not in COUNTED), name)
             self.assertTrue(0.0 < mean <= 1.0, name)
         self.assertEqual(A_FLAG, 0.25)
-        self.assertEqual(sorted(MEAN), ['confusion', 'curse', 'magnetrise', 'partiallytrapped', 'sleep', 'smackdown',
-                                        'substitute'])
+        self.assertEqual(sorted(MEAN), ['confusion', 'curse', 'partiallytrapped', 'sleep', 'smackdown', 'substitute'])
         # mapping 1 is this table: a checkpoint's meta says 1 and it is to see these features for it.  Another
         # number here is another mapping (``MAPPING``), not a correction
         self.assertEqual(MEAN, {'sleep': 0.2535, 'confusion': 0.4889, 'partiallytrapped': 0.7734,
-                                'substitute': 0.8314, 'curse': 1.0, 'magnetrise': 1.0, 'smackdown': 1.0})
+                                'substitute': 0.8314, 'curse': 1.0, 'smackdown': 1.0})
 
     def _foe(self, **info):
         """The features and the ids of the foe's first Pokemon in an observation made by hand."""
@@ -625,7 +627,7 @@ class Mapping(unittest.TestCase):
         self.assertEqual(block[TURNS], 0.75)
         for name, expected in (('confusion', MEAN['confusion']), ('partiallytrapped', MEAN['partiallytrapped']),
                                ('substitute', MEAN['substitute']), ('curse', MEAN['curse']),
-                               ('magnetrise', MEAN['magnetrise']), ('smackdown', MEAN['smackdown']),
+                               ('smackdown', MEAN['smackdown']),
                                ('leechseed', A_FLAG), ('flinch', A_FLAG), ('attract', A_FLAG)):
             block, _, _ = self._foe(vstatus={name: 1})
             self.assertAlmostEqual(block[VSTATUS_AT + VSTATUS_INDEX[name]], expected, places=6)
@@ -759,7 +761,7 @@ class Mapping(unittest.TestCase):
         self.assertGreater(items, 100)
         # every fill lies within the range of what the truth made of the status in these battles
         for name, (low, high, n) in told_of.items():
-            if n:
+            if n and name not in COUNTED:
                 mean = MEAN.get(name, A_FLAG)
                 self.assertTrue(low - 1e-6 <= mean <= high + 1e-6, (name, low, high, n))
         for name in ('sleep', 'confusion', 'substitute'):       # there was something to fill

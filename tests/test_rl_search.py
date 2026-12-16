@@ -6,7 +6,8 @@ Run from the repository root::
 
 They need torch; without it they are skipped.  The networks are untrained ones made here (small), so that what is
 tested is the search and not a network: with untrained networks the policy's ratings are arbitrary, and the
-search still has to keep its word.  One test reads the archived networks and skips when the submodule is not
+search still has to keep its word.  Two tests read the archived networks (the policy by name with the control; the policy
+and the value network by name, which must play the game their paths play) and skip when the submodule is not
 checked out.
 
 What is kept.  A game is played to its end by legal actions and comes out the same every time it is played.  With
@@ -178,6 +179,26 @@ class TheGameTests(_Nets):
         brain = player.search
         self.assertEqual((brain.errors, brain.engine_errors, brain.leaf_errors), (0, 0, 0))
         self.assertGreater(brain.looked, 0)
+
+    def test_the_archived_value_network_is_taken_by_name(self):
+        """Both networks of the seat by name: the value network is the archived ``value_s0`` (the archive holds the value
+        networks since 2026-12-12), and the game is the one the paths of the two files give."""
+        from ai import gallery
+        if not gallery.available():
+            self.skipTest('the archived networks are not checked out (git submodule update --init ai/models)')
+        policy, where = os.path.normpath(gallery.path('newx16_s0')), os.path.normpath(gallery.path('value_s0'))
+        job = _games(1, 13)[0] + (TEACHER,)
+        got = self.play(('search:newx16_s0+value_s0', 'SmartPlayer'), job)
+        self.assertIn(got['outcome'], PLAYED)
+        self.assertEqual((got['illegal'], got['aborted_by']), (0, None))
+        player = self.players[-1]
+        self.assertEqual((os.path.normpath(player.checkpoint), os.path.normpath(player.value_checkpoint)), (policy, where))
+        brain = player.search
+        self.assertEqual((brain.errors, brain.engine_errors, brain.leaf_errors), (0, 0, 0))
+        self.assertGreater(brain.looked, 0)
+        by_path = self.play(('search:%s+%s' % (policy, where), 'SmartPlayer'), job)
+        for field in SAME:
+            self.assertEqual(got[field], by_path[field], field)
 
 
 @unittest.skipUnless(TORCH, 'torch is not installed')

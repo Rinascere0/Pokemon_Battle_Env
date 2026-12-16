@@ -121,7 +121,7 @@ def _tables():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         from data.moves import Moves
-        import lib.read_team as read_team
+        from data import teams as read_team
     return Moves, read_team.list_preset_team_ids, read_team.read_team_by_id
 
 
@@ -455,9 +455,9 @@ FOLDERS = ('clips', 'sheets', 'planes', 'se')
 
 
 def played_by():
-    """``{clip id: [events]}``: the events of the engine that play each common animation, as ``main/beats.py``
+    """``{clip id: [events]}``: the events of the engine that play each common animation, as ``ui/beats.py``
     maps them (a status as ``status: burned``, a stat change as ``+1``)."""
-    from main import beats
+    from ui import beats
     out = {}
 
     def add(clip, event):
@@ -519,7 +519,7 @@ def coverage_text(index, moves, spellings, teams, played, left_out=()):
                                                                  _share(len(spellings) - len(missing), len(spellings)))]
     if missing:
         out.append('Without one: ' + ', '.join('%s (`%s`)' % pair for pair in missing) + '.')
-    out += ['', '**The common animations**, the events of the engine that play them (`main/beats.py`: a status as'
+    out += ['', '**The common animations**, the events of the engine that play them (`ui/beats.py`: a status as'
             ' `status: burned`, a stat change as `+1`; an event the engine does not have is not listed), and how'
             ' one that is a weather or a terrain stays on the field while it lasts:', '',
             '| clip | frames | lands on | played by | stays on the field |', '|---|---|---|---|---|']

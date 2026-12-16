@@ -1,4 +1,4 @@
-/* The battle window of main/client_ui.py in a browser.
+/* The battle window of ui/battle_window.py in a browser.
 
    What the window says comes from one view model for both (ui/presenter.py; battle.js apply sets it onto the
    controls), so this file is the window's looks: the field's widgets are placed as init_ui() places them in the
@@ -95,23 +95,30 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   width: 100%;
   background-color: var(--c-bg);
   color: var(--c-ink);
-  --field-share: 0.65; --log-min: 300px;     /* what the field's column may take of the width and what the log keeps (battle.js _fit_field) */
+  --field-share: 0.76; --log-min: 314px;     /* what the field's column may take of the width and what the log keeps (battle.js _fit_field).
+                                                The 314 is the log's 300 and the columns' 14 of gap: the fitted field may take
+                                                everything but the log's least, and never push it under (the user's word of 2026-12-13:
+                                                the picture was left with room to grow beside it) */
   display: grid;
-  grid-template-columns: minmax(0, 65fr) minmax(300px, 35fr);   /* the field's column and the log's: about 65 : 35, until the field is fitted */
+  grid-template-columns: minmax(0, 76fr) minmax(300px, 24fr);   /* the field's column and the log's, until the field is fitted */
   grid-template-rows: auto minmax(0, 1fr) auto auto;
-  gap: 10px 14px;
-  padding: 6px 14px 14px;
+  gap: 8px 14px;
+  padding: 6px 14px 10px;
 }
 .column, .region, .pkm-info, .hp-group { display: contents; }
 /* Once the field is fitted (battle.js _fit_field writes --s, --fw and sets .fitted), its room is as large as the
    field is and no larger, and stands in the middle of its column: the dark of the room is never seen beside or
    under the picture (the user's trial of 2026-12-12 saw two black bands beside the field on a wide screen).  The
-   field's column is as wide as the field, but keeps 57 % of the width at the least (the four moves under it need
-   it on a small desk, where the field is the smaller for the height it has); the width that is left is the
-   log's -- 560 at the most; where more than that is left, the window stands centred in its page.
+   field's column is as wide as the field; the width that is left is the log's -- 680 at the most (the user's word
+   of 2026-12-13: the moves narrow with the picture and nothing stands beside it, while the log takes what is
+   left up to a width a battle log reads well at, so a full-screen 1920 window is covered edge to edge);
+   where more than that is left, the window stands centred in its page.
+   The 460 floor is the short desk's (below): there the four moves stand in one row and need the room, and the
+   share floor (it was 57 %) would hold the column wide past the picture on a tall narrow window, where the
+   field's height is what bounds it -- two dark bands were seen beside it again (measured 2026-12-13).
    --states-take-room says that the states of the field stand under the room and take of the height the field
    may have (a desk's: on its side they lie over the field). */
-[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }
+[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }
 [data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {
   flex: none; align-self: center;
   width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));
@@ -132,11 +139,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .battle-bar {
   position: relative; z-index: 6;
   display: flex; align-items: center; gap: 8px;
-  min-height: 36px;
+  min-height: 32px;
 }
 .bb-btn {
   flex: none;
-  width: 32px; height: 32px;
+  width: 28px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--c-muted);
   border-radius: 8px;
@@ -438,6 +445,11 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   [data-layout="desktop"] .m-sub[data-cat]::after { content: attr(data-short) ' · '; }
   [data-layout="desktop"] .m-pp::after { content: none; }
 }
+/* the team's row on a desk: no title row (its 30 of height are the field's -- the user's word of 2026-12-13),
+   and no icon strip beside the cards either: the six Pokémon sprites already say what the row is, and flush
+   left alignment keeps the cards' left edge locked with the field and the moves above (evaluated 2026-12-13) */
+[data-layout="desktop"] #team .panel-head { display: none; }
+/* the moves' title stays: the Mega and Z switches stand in it */
 .panel-head {
   grid-column: 1 / -1;
   display: flex; align-items: center; gap: 8px;
@@ -460,7 +472,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .move {
   position: relative;
   grid-column: span 6;
-  min-width: 0; min-height: 66px;
+  min-width: 0; min-height: 60px;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
   padding: 8px 12px 8px 16px;
   text-align: left; white-space: normal; overflow-wrap: break-word;
@@ -541,13 +553,13 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .slot {
   position: relative;
   grid-column: span 2;
-  min-width: 0; min-height: 58px;
+  min-width: 0; min-height: 52px;
   display: flex; align-items: center; gap: 8px;
   text-align: left;
   color: var(--c-ink);
   background-color: var(--c-card);
   border: 1px solid var(--c-line); border-radius: 10px;
-  padding: 6px 8px 10px;
+  padding: 4px 8px 8px;
   cursor: pointer;
 }
 .slot .icon { flex: none; }
@@ -581,8 +593,9 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .slot.faint { opacity: 0.5; filter: saturate(0.2); }
 .slot.faint .icon img { filter: grayscale(1); }   /* QIcon's Disabled mode */
 .slot.bold .txt { font-weight: 700; }
-/* the figure before the team's title: a Poké Ball 14px (setup.js icon `pokeball`), as wide as a power's mark;
-   no box of its own, and nothing to press -- its tooltip names the row */
+/* the figure before a section's title (a desk's and a phone held upright): the team's a Poké Ball, the moves'
+   two swords crossed (setup.js icons `pokeball` and `battle`), 14px and as wide as a power's mark; no box of
+   its own, and nothing to press -- its tooltip names the row */
 .slot-label {
   position: static; flex: none;
   width: 20px; height: 20px;
@@ -712,6 +725,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 .ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .ll-lines::-webkit-scrollbar { display: none; }
 .ll-lines p {
+  flex: none;                          /* a line keeps its height: the box scrolls past it (they are items of this
+                                          flex column, and with overflow on them their automatic minimum is 0 --
+                                          without this the lines were squeezed to slivers, a dot matrix a screen
+                                          tall in lines: the user's trial of 2026-12-12 evening) */
   margin: 0;
   color: var(--c-log); font-size: var(--pt-9); line-height: 1.4;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -738,12 +755,15 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 
 /* ---- a desk that is not high: less in the cards, that the field keeps its room ---------------- */
 @media (max-height: 820px) {
-  #window { gap: 8px 14px; padding-bottom: 10px; }
   .move { min-height: 58px; padding: 6px 12px 6px 16px; }
   /* the four moves in one row: a screen this high has no room for two rows of them under the field without
      making the field small (a 1280 x 720 desk: the field 0.75 of the client's in two rows, 0.92 in one).  A desk's
-     layout only: a phone held upright is this high too, and there the cards are two to a row */
+     layout only: a phone held upright is this high too, and there the cards are two to a row.  A desk with room
+     keeps two rows of two (the user's word of 2026-12-13: the moves are to stay 2 x 2).  The one-row desk's
+     column keeps its floor in its own rule: 57 % of the window, for the four cards want it (the fitted rule's
+     460 would squeeze them) */
   [data-layout="desktop"] .move { grid-column: span 3; }
+  [data-layout="desktop"] #window.fitted { grid-template-columns: max(var(--fw), 57%) minmax(300px, 680px); }
   .slot { min-height: 50px; padding: 4px 8px; }
   .slot .icon img { width: 30px; height: 30px; }
   .panel-head { height: 20px; }
@@ -845,9 +865,23 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 /* the states under the field: a strip as long as the field, its chips wrapping to another line where they do
    not fit on one (the field's own first: the weather and the terrain are what matters most) */
 [data-layout="tall"] .field-box { gap: 6px; }
-[data-layout="tall"] .cond-panel { flex-wrap: wrap; gap: 2px 14px; padding: 3px 10px; border: 1px solid var(--c-line); }
-[data-layout="tall"] .cond-group { flex: 0 0 auto; }
-[data-layout="tall"] .cond-caption { display: none; }        /* the tokens say whose they are */
+[data-layout="tall"] .cond-panel { flex-wrap: wrap; gap: 3px 12px; padding: 4px 10px; border: 1px solid var(--c-line); }
+[data-layout="tall"] .cond-group { flex: 0 0 auto; gap: 5px; }
+[data-layout="tall"] .cond-group[data-side="foe"] { order: 1; }      /* a line of its own goes as the field goes: FIELD, FOE, YOU (the other side over this one) */
+[data-layout="tall"] .cond-group[data-side="you"] { order: 2; }
+/* On a phone every group says whose it is, as a desk's does (the user's word of 2026-12-13: all the states in
+   one line, and nothing to tell this side's from the other's).  The picture has no room for them (its two
+   halves are the sprites and their plates), so held upright they stay in the strip under it, each group behind
+   a small tag: FIELD on the window's grey, YOU in the accent's blue (the edge of the one of the team that is on
+   the field), FOE in the red of the window's Forfeit (the colour of danger, as the other side is). */
+[data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption {   /* a phone's: a desk's are the plain words (the base .cond-caption rule) */
+  display: inline-flex; align-items: center; flex: none;
+  height: 15px; padding: 0 5px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; line-height: 15px; letter-spacing: 0.04em;
+}
+[data-layout="tall"] .cond-group[data-side="field"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="field"] > .cond-caption { color: var(--c-muted); background-color: rgba(155, 169, 189, 0.18); }
+[data-layout="tall"] .cond-group[data-side="you"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="you"] > .cond-caption { color: #97AFFF; background-color: rgba(82, 118, 232, 0.30); }
+[data-layout="tall"] .cond-group[data-side="foe"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="foe"] > .cond-caption { color: #F4A6AD; background-color: rgba(220, 112, 121, 0.26); }
 
 /* the moves in two columns of two, the six to switch to in three of two */
 [data-layout="tall"] #controls, [data-layout="tall"] #team { gap: 6px 8px; }
@@ -881,16 +915,18 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   background-color: rgba(0, 0, 0, 0.5);
 }
 
-/* a tall one (390 x 844 and the like): room to spare under the team, and the field takes it -- the sprites stand
-   taller, and the last lines of the log are three */
-@media (min-height: 780px) {
-  [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(42px, auto)); }
-  [data-layout="tall"] #window .pivot img { max-height: 150px; }
-}
+/* A taller screen (fullscreen on a phone, a tablet held upright) gives its extra height to the last lines of
+   the log, which take what is left anyway (#live_log flex: 1 1 auto): the field keeps its size.  It was the
+   other way -- a @media (min-height: 780px) rule drew the field's rows 42 high and the sprites 150 -- and the
+   user's trial of 2026-12-12 evening asked the log to be the one that grows in fullscreen, not the battle
+   picture.  The rule is gone. */
 
-/* a small one (360 x 640 and the like): the sprites, the buttons and the cards a little smaller, that the
-   moves and the team are on the first screen and little is below it */
-@media (max-height: 700px) {
+/* a narrow one (360 across and the like): the sprites, the buttons and the cards a little smaller, that the
+   moves and the team are on the first screen and little is below it.  It is the screen's WIDTH that says this,
+   not its height (it was max-height: 700px): fullscreen on a phone adds height and none of width, and the field
+   jumped the moment it was switched on -- the user's trial of 2026-12-12 evening asked the extra height to go to
+   the last lines of the log, and the field to keep its size */
+@media (max-width: 430px) {
   [data-layout="tall"] #field { grid-template-rows: repeat(6, minmax(24px, auto)); }
   [data-layout="tall"] #window .pkm-thumb { width: 22px; height: 22px; }
   [data-layout="tall"] #window .pkm-thumb canvas { width: 20px; height: 20px; }
@@ -915,61 +951,71 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
    second.  The cards are as high as the style sheet says and no higher (a card squeezed to half of what its two
    lines need cut the second one off: 800 x 360, the user's trial), so that the rows are known without measuring:
    the moves stand in rows 3 and 4 and the team in row 4, each as high as its cards, and the field and the log
-   take all that is left -- the field every pixel above the team, the log every pixel above the moves.  Until the
-   field is fitted (battle.js _fit_field) the columns share the width 53 : 47; from then on the field's column
-   is as wide as the field is. */
+   take all that is left -- the field every pixel above the team, the log every pixel above the moves.  The two
+   columns are half the width each (the user's trial of 2026-12-12 evening: the field was a fifth narrower than
+   the log once fitted, and too small with it); until the field is fitted they share the width 1 : 1, and from
+   then on the field's column is at least as wide as the field is and at least its half -- where the screen's
+   height leaves the field narrower than its half, the room stands in the middle of its column. */
 [data-layout="wide"] #window {
-  --field-share: 0.53; --log-min: 0px;
+  --field-share: 0.5; --log-min: 0px;
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+  grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto;   /* the toolbar; the field beside the last lines of the log; the team begins under the field (the moves go on over this row); the team goes on */
-  gap: 6px 8px;
-  padding: calc(4px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
-          calc(4px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
+  gap: 4px 8px;
+  padding: calc(3px + env(safe-area-inset-top, 0px)) calc(6px + env(safe-area-inset-right, 0px))
+          calc(3px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
   overflow: hidden;
 }
-[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }   /* the field's column as wide as the field is (a desk's: the rule at the top) */
-[data-layout="wide"] #battle_bar { grid-column: 1 / 3; grid-row: 1; min-height: 34px; gap: 6px; }
-[data-layout="wide"] #battle_back { display: inline-flex; width: 30px; height: 30px; }
-[data-layout="wide"] .fx-button { width: 30px; height: 30px; }
-[data-layout="wide"] .bb-more { width: 30px; height: 30px; }
-[data-layout="wide"] .round-badge { height: 26px; }
-[data-layout="wide"] .turn-prompt { height: 28px; }
+[data-layout="wide"] #window.fitted { grid-template-columns: minmax(var(--fw), 1fr) minmax(0, 1fr); }   /* the field's column at least the field and at least its half: the two read 1 : 1 */
+[data-layout="wide"] #battle_bar { grid-column: 1 / 3; grid-row: 1; min-height: 30px; gap: 4px; }
+[data-layout="wide"] #battle_back { display: inline-flex; width: 28px; height: 28px; }
+[data-layout="wide"] .fx-button { width: 28px; height: 28px; }
+[data-layout="wide"] .bb-more { width: 28px; height: 28px; }
+[data-layout="wide"] .round-badge { height: 24px; }
+[data-layout="wide"] .turn-prompt { height: 26px; }
 [data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }
 [data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }
-[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }
-[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }
-[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0; padding: 6px 10px 6px 14px; }
-/* the six to switch to, three over three under the field: a compact card (44 high) with its icon, its name and
+[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 4px 8px; }
+[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 4px; }
+[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0; padding: 5px 10px 5px 14px; }
+/* the six to switch to, three over three under the field: a compact card (40 high) with its icon, its name and
    its HP on two lines and its bar along the bottom edge; no title over them -- the height is the field's */
-[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0; padding: 3px 8px 8px; gap: 6px; }
-[data-layout="wide"] #window .slot .icon img { width: 26px; height: 26px; }
+[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0; padding: 2px 6px 7px; gap: 5px; }
+[data-layout="wide"] #window .slot .icon img { width: 24px; height: 24px; }
 [data-layout="wide"] #window .slot .txt { font-size: 12px; line-height: 1.2; }
-[data-layout="wide"] .panel-head { height: 22px; }
+[data-layout="wide"] .panel-head { height: 20px; }
 [data-layout="wide"] #team .panel-head { display: none; }
 /* two to a row of less than half a phone's width: the category and the PP (the type is the colour of the card) */
 [data-layout="wide"] .m-sub[data-type]::before { content: none; }
 
 /* the states of the field lie over the top left of the field, where the round badge used to stand: nothing
    of the height goes to them, and the field keeps its room (the box of the field is what they are placed in;
-   --s is the field's scale, battle.js _fit_field).  One line, as wide as the room before the other side's name
-   tag: the field's own states first, and what does not fit a finger scrolls to (no bar is drawn) or reads in
-   the hover text of a chip, which a press shows (on a phone the weather and the terrain come first) */
+   --s is the field's scale, battle.js _fit_field).  Up to three lines in the corner that is free there -- past
+   the column of this side's thumbnails (64 of the canvas), as far as the other side's name tag (350), and over
+   this side's plates (143): 140 of the canvas's height, where the lines (17 each, 65 with three) fit at every
+   scale a phone's screen gives -- one for each group that has tokens, FIELD at the top, FOE under it, YOU at
+   the bottom, as the two sides stand on the field.  It was one line that a finger scrolled (the user's word of
+   2026-12-13: it told neither whose the states were nor what had been scrolled away).  A line longer than the
+   corner is still scrolled by a finger (no bar is drawn), and a chip's hover text says what it is, a press
+   showing it */
 [data-layout="wide"] .field-box { position: relative; }
 [data-layout="wide"] .cond-panel {
   position: absolute; z-index: 4;
-  left: calc((100% - 600px * var(--s, 1)) / 2 + 10px * var(--s, 1));
-  top: calc((100% - 370px * var(--s, 1)) / 2 - 12px * var(--s, 1) + 6px * var(--s, 1));
-  max-width: calc(336px * var(--s, 1));
-  flex-wrap: nowrap; gap: 12px; padding: 2px 8px;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  left: calc((100% - 600px * var(--s, 1)) / 2 + 64px * var(--s, 1));
+  top: calc((100% - 370px * var(--s, 1)) / 2 + 3px * var(--s, 1));
+  width: calc(278px * var(--s, 1));
+  flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 3px; padding: 4px 6px;
+  border-radius: 8px;
   background-color: rgba(18, 23, 34, 0.74);
   cursor: default;
 }
-[data-layout="wide"] .cond-panel::-webkit-scrollbar { display: none; }
-[data-layout="wide"] .cond-caption { display: none; }        /* the tokens say whose they are */
-[data-layout="wide"] .cond-group { flex: none; }
+[data-layout="wide"] .cond-group { flex: none; gap: 5px; min-width: 0; max-width: 100%; }
+[data-layout="wide"] .cond-group[data-side="foe"] { order: 1; }
+[data-layout="wide"] .cond-group[data-side="you"] { order: 2; }
+[data-layout="wide"] .cond-value { overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+[data-layout="wide"] .cond-value::-webkit-scrollbar { display: none; }
 
 /* the whole log: a panel over the field (the team, the log's last lines and the moves stay where they are),
    slid out to the left until the last lines of it are opened; what is under it is shaded */
@@ -989,31 +1035,34 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   background-color: rgba(0, 0, 0, 0.5);
 }
 
-/* a small phone on its side (640 x 360 and the like): less in everything -- the toolbar's buttons 28 and the
-   mode not said, the moves' cards 52 high with the PP alone under the name, the team's cards 40 -- that the
+/* a small phone on its side (640 x 360 and the like): less in everything -- the toolbar's buttons 26 and the
+   mode not said, the moves' cards 46 high with the PP alone under the name, the team's cards 36 -- that the
    field and the log keep their share of the height */
 @media (max-height: 420px) and (max-width: 760px) {
-  [data-layout="wide"] #window { --field-share: 0.55; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 4px 6px; }
-  [data-layout="wide"] #battle_bar { min-height: 30px; gap: 4px; }
+  [data-layout="wide"] #window { gap: 3px 6px; padding-top: calc(2px + env(safe-area-inset-top, 0px)); padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+  [data-layout="wide"] #battle_bar { min-height: 28px; gap: 3px; }
   [data-layout="wide"] .bb-mode { display: none; }
-  [data-layout="wide"] .fx-button, [data-layout="wide"] .bb-more, [data-layout="wide"] #battle_back { width: 28px; height: 28px; }
+  [data-layout="wide"] .fx-button, [data-layout="wide"] .bb-more, [data-layout="wide"] #battle_back { width: 26px; height: 26px; }
   [data-layout="wide"] .fx-button svg, [data-layout="wide"] .bb-btn svg { width: 15px; height: 15px; }
-  [data-layout="wide"] #controls { gap: 4px 8px; }
-  [data-layout="wide"] #window .move { height: 52px; padding: 4px 8px 4px 12px; }
+  [data-layout="wide"] .round-badge { height: 22px; }
+  [data-layout="wide"] .turn-prompt { height: 24px; }
+  [data-layout="wide"] #window .move { height: 46px; padding: 3px 8px 3px 12px; }
   [data-layout="wide"] #window .m-name { font-size: var(--pt-10); }
   [data-layout="wide"] #window .m-sub { font-size: var(--pt-8); }
-  [data-layout="wide"] #team { gap: 4px; }
-  [data-layout="wide"] #window .slot { height: 40px; padding: 2px 6px 7px; gap: 4px; }
-  [data-layout="wide"] #window .slot .icon img { width: 22px; height: 22px; }
+  [data-layout="wide"] #window .slot { height: 36px; padding: 1px 5px 6px; gap: 4px; }
+  [data-layout="wide"] #window .slot .icon img { width: 20px; height: 20px; }
   [data-layout="wide"] #window .slot .txt { font-size: 11px; }
   [data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }   /* the PP only */
   [data-layout="wide"] .slot .tag { top: -3px; right: -3px; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--c-bg); font-size: 9px; line-height: 12px; }
-  [data-layout="wide"] .slot .lock { bottom: 8px; right: 4px; }
+  [data-layout="wide"] .slot .lock { bottom: 7px; right: 4px; }
   [data-layout="wide"] .live-log { padding: 4px 8px 5px; gap: 0; }
   [data-layout="wide"] .ll-head { height: 16px; }
   [data-layout="wide"] .ll-lines p { line-height: 1.3; }
   [data-layout="wide"] .log-head, [data-layout="wide"] .log-close { height: 40px; }
   [data-layout="wide"] .log-head { padding-top: 0; }
   [data-layout="wide"] .log-grip { margin-top: -20px; height: 40px; }
-  [data-layout="wide"] .cond-panel { display: none !important; }   /* over a field this small: the round's hover text has them (battle.js) */
+  /* the states' lines over so small a field (it was: not shown at all, the round's hover text had them): three
+     lines of 15 are 55, and the corner has 140 * 0.53 = 74 */
+  [data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption { height: 13px; padding: 0 4px; font-size: 9px; line-height: 13px; }
+  [data-layout="wide"] .cond-value { font-size: 11px; }
 }

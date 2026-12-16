@@ -1,4 +1,4 @@
-"""Tests of the reading AI (``main.player.GeniusPlayer`` / ``ai.genius_ai``).
+"""Tests of the reading AI (``ai.players.GeniusPlayer`` / ``ai.genius_ai``).
 
 Run from the repository root::
 
@@ -21,19 +21,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main.pokemon as pkm_mod                               # noqa: E402
-import main.utils as utils_mod                               # noqa: E402
-from lib.const import ActionType                                  # noqa: E402
+import engine.pokemon as pkm_mod                               # noqa: E402
+import engine.utils as utils_mod                               # noqa: E402
+
+from engine.ids import ActionType
+
 from engine.turn import TURN, side_of                                      # noqa: E402
 from ai.genius_ai import belief as bl                       # noqa: E402
 import ai.genius_ai.brain as genius_mod                       # noqa: E402
 from ai.genius_ai.brain import GeniusAI                     # noqa: E402
-from lib.read_team import parse_team_sheet, read_team_by_id   # noqa: E402
+
+from data.teams import parse_team_sheet, read_team_by_id
+
 from ai.smart_ai.brain import SmartAI                       # noqa: E402
 from ai.smart_ai.sim import Sandbox, by_pid                 # noqa: E402
-from main.player import GeniusPlayer, RandomPlayer           # noqa: E402
-from tests.test_smart_ai import (PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads,   # noqa: E402
-                                 _sheet, quiet)
+from ai.players import GeniusPlayer, RandomPlayer # noqa: E402
+from tests.fixtures import (                                                                            # noqa: E402
+                                 PRESETS, REAL_RANDOM, _action_of, _freeze, _live_state, _send_leads, _sheet,
+                                 quiet)
 from ai.arena import SyncGame, load_player             # noqa: E402
 
 WILD, MOODY, SOLID, CANNY = bl.TYPES

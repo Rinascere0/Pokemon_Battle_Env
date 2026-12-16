@@ -33,7 +33,7 @@ import numpy as np                                          # noqa: E402
 
 from ai.neural import DECIDED, TIMEOUT                          # noqa: E402
 from ai.neural.record import play_quietly, replay_labels       # noqa: E402
-from main.player import RandomPlayer                        # noqa: E402
+from ai.players import RandomPlayer # noqa: E402
 from ai.arena import SyncGame                         # noqa: E402
 
 TORCH = importlib.util.find_spec('torch') is not None
@@ -83,7 +83,9 @@ def _points(kind, battles=BATTLES):
     from ai.neural import BattleEnv, EnvPlayer
     from ai.neural.env import IN_TURN
     from ai.neural.record import KIND_CODE
-    from lib.read_team import read_team_by_id
+
+    from data.teams import read_team_by_id
+
     from tests.battle_steps import requests
     from tests.test_rl_permutation import _Battle
 
@@ -328,7 +330,7 @@ class RenamingTests(unittest.TestCase):
         self.assertGreater(table[1, 1, 0], 0)                 # the other side's, asleep: not told
         self.assertEqual(table[0, 1, 0] + table[1, 1, 1] + table[:, 0, 0].sum(), 0)
         self.assertEqual([name for name, told in zip(encode.VSTATUS, TOLD) if told],
-                         ['taunt', 'encore', 'disable', 'embargo', 'healblock'])
+                         ['taunt', 'encore', 'disable', 'yawn', 'embargo', 'healblock', 'magnetrise', 'telekinesis'])
         self.assertEqual(set(name for name, told in zip(encode.VSTATUS, TOLD) if told), set(encode.COUNTED))
         self.assertEqual(len(KINDS), 4)
 

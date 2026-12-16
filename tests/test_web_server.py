@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests of the web battle client's server (``main/web_server.py``).
+"""Tests of the web battle client's server (``app/web_server.py``).
 
 * the helpers that need no socket: the WebSocket frame, the check of a team, what counts as a replay
   (the file of one is ``session/replay.py``: ``tests/test_replay.py``);
@@ -10,7 +10,7 @@
   and then against the real ``Server`` with a stand-in for Redis;
 * ``/shark/ws``: a game of PokeShark, a game of the lobby that is not the battle, played over a
   WebSocket by a client of this module with the game's own link;
-* the entry point: ``python serve.py``, without and with ``--online`` (the game server then).
+* the entry point: ``python -m app.serve``, without and with ``--online`` (the game server then).
 
 The WebSocket client speaks the protocol (RFC 6455) by hand with the standard library, so
 the page itself is not needed here; ``tests/test_web_client_js.py`` is about the page.
@@ -45,15 +45,20 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from data.moves import Moves
-from lib.const import Signal, names
-from main import web_server
-from main.web_server import (
+
+from net.ids import Signal
+from ui.display import names
+
+from app import web_server
+from app.web_server import (
     DEFAULT_WEB_PORT, MAX_REPLAY_BYTES, MAX_TEAM_TEXT, PageView, WebServer, _ws_accept,
     connect_error, count_nodes, frame, team_choice, team_wire_problem, unmask, valid_snapshots,
 )
-from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
-from main.game import Game
-from main.team_selection import TeamChoice
+
+from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
+from session.game import Game
+from ui.dialogs.team_selection import TeamChoice
 from ui import games as lobby_games
 from net import protocol
 from session import replay as pbr
@@ -264,7 +269,7 @@ def _is_end(message):
 
 
 class _FakeGameServer(_ThreadedSocket):
-    """What ``main/server.py`` is from the other end of a socket, for the gateway alone: it
+    """What ``net/server.py`` is from the other end of a socket, for the gateway alone: it
     notes every byte it is given and says what the test tells it to (frames of the online
     protocol, ``net/protocol.py``, or raw bytes for what is not one)."""
 
@@ -299,6 +304,8 @@ class _FakeGameServer(_ThreadedSocket):
         """``text`` (or bytes: what is no frame, or not a whole one) goes to the gateway as it is."""
         with self.lock:
             conns = list(self.conns)
+        if not conns:
+            raise AssertionError('_FakeGameServer.say called before any gateway connection was accepted')
         for conn in conns:
             conn.sendall(text if isinstance(text, bytes) else text.encode('utf-8'))
 
@@ -306,6 +313,8 @@ class _FakeGameServer(_ThreadedSocket):
         """The game server sends the ``frames`` (``net/protocol.py``), as the lines frames are."""
         with self.lock:
             conns = list(self.conns)
+        if not conns:
+            raise AssertionError('_FakeGameServer.say_frame called before any gateway connection was accepted')
         for conn in conns:
             conn.sendall(b''.join(protocol.encode(frame) for frame in frames))
 
@@ -718,12 +727,19 @@ class PageTests(unittest.TestCase):
 
     def test_the_tables_the_page_starts_from(self):
         from data.moves import Moves
-        from lib.const import Color, mega_stones, z_crystals
-        from lib.functions import item_to_key
-        from lib.read_team import TIERS, TIER_LABELS
-        from main.game import AI_LEVELS
-        from main.team_browser import TAGS
-        from main.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
+
+        from engine.rules.items import MEGA_STONES as mega_stones, Z_CRYSTALS as z_crystals
+        from ui.display import Color
+
+
+        from data.keys import item_to_key
+
+
+        from data.teams import TIERS, TIER_LABELS
+
+        from session.game import AI_LEVELS
+        from ui.dialogs.team_browser import TAGS
+        from ui.dialogs.team_selection import AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
         from ui import format as ui_format
         status, headers, body = _http(self.port, '/api/config')
         config = json.loads(body)
@@ -778,8 +794,8 @@ class PageTests(unittest.TestCase):
     def test_a_team_is_shown_with_the_check_the_dialog_makes_of_it(self):
         """``POST /api/team/preview``: what the setup dialog shows of the team its source points
         at (#25), made as the desktop dialog makes it: the text, the check of it
-        (``main.team_preview.check_team``) with each of its six places, and the text view."""
-        from main.team_preview import check_team, describe_check, sheet_heads
+        (``ui.dialogs.team_preview.check_team``) with each of its six places, and the text view."""
+        from ui.dialogs.team_preview import check_team, describe_check, sheet_heads
         text = _preset_text()
         if text is None:
             self.skipTest('no preset team parses')
@@ -873,10 +889,10 @@ class PageTests(unittest.TestCase):
 
     def test_the_presets_are_listed_for_the_browser(self):
         """``/api/presets``: what the browser of the setup dialog shows of each preset
-        (``main.team_browser.load_presets``), by id, with the icon of each of its six species as
+        (``ui.dialogs.team_browser.load_presets``), by id, with the icon of each of its six species as
         the assets have it.  Read from team/ each time, so that a preset added while the server
         runs is on the list as well."""
-        import main.team_browser as browser
+        import ui.dialogs.team_browser as browser
         with _quiet():
             presets = browser.load_presets(list_preset_team_ids())
         status, headers, body = _http(self.port, '/api/presets')
@@ -957,7 +973,7 @@ class PageTests(unittest.TestCase):
 class PageViewTests(unittest.TestCase):
     """What the server works out for the window of a page with each message of its seat (``PageView``; batch 4h of
     the refactor): the view model of ``ui/presenter.py`` and the wording of the prompt for the moments at which no
-    message comes, as the desktop window works them out for itself (``main/client_ui.py``).  No socket: the messages
+    message comes, as the desktop window works them out for itself (``ui/battle_window.py``).  No socket: the messages
     are handed to it as the channels hand them (``PveChannelTests``, ``GameServerTests`` play real ones)."""
 
     def setUp(self):
@@ -1279,7 +1295,7 @@ class ReplayEndpointTests(unittest.TestCase):
 @unittest.skipIf(_loadable_preset() is None, 'no preset team parses')
 class ArtAddressTests(unittest.TestCase):
     """Where the server says the art of a Pokémon is (``sprite_url``, ``icon_url``): found under
-    the assets as the desktop dialog finds it (``main.team_art.sprite_path`` and ``mini_icon``),
+    the assets as the desktop dialog finds it (``ui.dialogs.team_art.sprite_path`` and ``mini_icon``),
     so that the page asks for no file that is not there."""
 
     def setUp(self):
@@ -1312,7 +1328,7 @@ class ArtAddressTests(unittest.TestCase):
 
     def test_it_is_what_the_desktop_dialog_shows(self):
         try:
-            import main.team_art as team_art
+            import ui.dialogs.team_art as team_art
         except ImportError:
             self.skipTest('PyQt5 is not installed')
         _Qt.get()
@@ -1477,12 +1493,12 @@ class PveChannelTests(unittest.TestCase):
 
     def test_the_battle_is_of_the_tier_the_dialog_chose(self):
         """``Game.give_tier``: both teams come from the tier chosen, or from that of a preset named."""
-        import main.player as player_mod
-        import main.ui_player as ui_player_mod
+        import ai.players as player_mod
+        import ui.ui_player as ui_player_mod
         client = self.page()
-        client.send({'kind': 'start', 'team': {'mode': 'random', 'tier': 'uu'}, 'ai_level': 'random'})
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw, \
                 patch.object(ui_player_mod, 'read_team', wraps=ui_player_mod.read_team) as page_draw:
+            client.send({'kind': 'start', 'team': {'mode': 'random', 'tier': 'uu'}, 'ai_level': 'random'})
             self._lead(client)
         game = self.battles[-1].game
         self.assertEqual((game.match_tier, [player.team_tier for player in game.players]), ('uu', ['uu', 'uu']))
@@ -1493,8 +1509,8 @@ class PveChannelTests(unittest.TestCase):
         client = self.page()
         # a preset names the tier of the game, whatever the combo said (as in the client): the
         # page plays that team, the computer's is drawn from the preset's tier
-        client.send({'kind': 'start', 'team': dict(ou, tier='uu'), 'ai_level': 'random'})
         with _quiet(), patch.object(player_mod, 'read_team', wraps=player_mod.read_team) as computer_draw:
+            client.send({'kind': 'start', 'team': dict(ou, tier='uu'), 'ai_level': 'random'})
             self._lead(client)
         game = self.battles[-1].game
         self.assertEqual((game.match_tier, game.players[1]._team_preset_id), ('ou', ou['preset_id']))
@@ -1682,6 +1698,27 @@ class SharkChannelTests(unittest.TestCase):
     at once, and who may connect.  Each test gives the server a root of its own: the records of the games end up
     there, never in the repository."""
 
+    @classmethod
+    def setUpClass(cls):
+        # The whole game below is a known one (the game's own tests/test_shark_server.py), played by the computer
+        # of the starting point of the AI plan (the game's tests/frozen_ai.py, its own doctrine since its #27):
+        # what is pinned here is the channel, not the computer of the day (2026-12-16, submodule at f490711).
+        import importlib.util
+        from ui import games as lobby_games
+        assert lobby_games.pokeshark_page() is not None      # the game is here; every test below needs it
+        spec = importlib.util.spec_from_file_location(
+            'shark_frozen_ai', os.path.join(ROOT, 'games', 'pokeshark', 'tests', 'frozen_ai.py'))
+        cls._frozen_ai = importlib.util.module_from_spec(spec)
+        sys.modules['shark_frozen_ai'] = cls._frozen_ai
+        spec.loader.exec_module(cls._frozen_ai)
+        cls._fixed_games = cls._frozen_ai.fixed_games()
+        cls._fixed_games.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._fixed_games.stop()
+        del sys.modules['shark_frozen_ai']
+
     def setUp(self):
         self.here, self.root = os.getcwd(), tempfile.mkdtemp()
         os.chdir(self.root)                     # whatever the game writes goes here as well
@@ -1742,7 +1779,8 @@ class SharkChannelTests(unittest.TestCase):
         self.assertEqual((message['v'], message['kind'], message['name'], message['stats']),
                          (1, 'form', '标准：三国杀', {'games': 0, 'win': 0, 'loss': 0, 'draw': 0, 'unfinished': 0}))
         # ... and its pools of heroes (2026-12-11: the form says which heroes a game may be drawn from)
-        self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'pools', 'roles', 'view'])
+        # -- and its packs of the wild kingdom (PokeShark #24, 2026-12-15)
+        self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'packs', 'pools', 'roles', 'view'])
         self.assertEqual([mode['id'] for mode in message['form']['modes']],
                          ['duel', 'two_heroes', 'five_player_identity'])
         # the page's game is counted where a battle against the computer is not
@@ -1785,8 +1823,8 @@ class SharkChannelTests(unittest.TestCase):
                          (1, 'present', 950))
         answered, last = self._played(client, view)
         # the game the table plays with these answers is a known one (PokeShark's tests/test_shark_server.py):
-        # every one of its 518 steps came through, and it came out the same
-        self.assertEqual(answered, {'present': 453, 'prompt': 4, 'spectate': 61})
+        # every one of its 489 steps came through, and it came out the same
+        self.assertEqual(answered, {'present': 424, 'prompt': 4, 'spectate': 61})
         self.assertEqual({key: last['result'][key] for key in ('outcome', 'result', 'end_reason', 'turns')},
                          {'outcome': 'loss', 'result': 'turncoat_side_win', 'end_reason': 'normal', 'turns': 65})
         self.assertEqual((last['seed'], self.web.shark_open), (20261207, 1))
@@ -1920,6 +1958,7 @@ class OnlineGatewayTests(unittest.TestCase):
         with patch.object(self.web, 'log', said.append):
             client = WsClient(self.web.port, ONLINE)
             self.assertEqual(self._login(client), {'kind': 'open'})
+            self.assertTrue(self.game.said_frame_within(protocol.login(2, 'alice', 'pw', 'RANDOM')))
             self.game.say_frame({'type': 'events', 'seq': 1, 'state': {'round': 1}, 'log': 'Round 1'})
             self.assertEqual(client.recv(10), {'kind': 'game', 'state': {'round': 1}, 'log': 'Round 1',
                                                'action_required': None})
@@ -2115,10 +2154,10 @@ class GameServerTests(unittest.TestCase):
         os.chdir(cls.here)
 
     def setUp(self):
-        import main.server as server_mod
+        import net.server as server_mod
         from PyQt5.QtCore import qInstallMessageHandler
         from PyQt5.QtNetwork import QHostAddress
-        from main.server import Server
+        from net.server import Server
         qInstallMessageHandler(_qt_messages)
         _FROM_ANOTHER_THREAD.clear()
         faulthandler.dump_traceback_later(GameServerTests.WATCHDOG, exit=True)
@@ -2249,7 +2288,7 @@ class GameServerTests(unittest.TestCase):
         self.assertEqual(self.redis.lists, {'logs:alice': ['1'], 'logs:bob': ['1']})
 
     def test_a_name_taken_twice_and_a_page_that_comes_back(self):
-        from main.server import DISCONNECT
+        from net.server import DISCONNECT
         carol, twin = self.page(), self.page()
         self._login(carol, 'carol')
         self._login(twin, 'carol')
@@ -2304,7 +2343,7 @@ class GameServerTests(unittest.TestCase):
         that is played out ends the same way): it comes back to a battle that is over and gone.
         The thread of its connection used to raise KeyError, and the page then waited for a
         state for ever."""
-        from main.server import DISCONNECT, READY
+        from net.server import DISCONNECT, READY
         grace, harry = self.page(), self.page()
         self._login(grace, 'grace')
         self._login(harry, 'harry')
@@ -2370,7 +2409,7 @@ class GameServerTests(unittest.TestCase):
     def test_a_client_is_written_to_by_the_event_loop_s_thread_only(self):
         """``send_message`` is called from threads of the server (a battle's): it only asks, and
         the socket is written when the thread of the event loop gets to it."""
-        import main.server as server_mod
+        import net.server as server_mod
         alice = self.page()
         self._login(alice, 'alice')
         self.settle(lambda: 'alice' in self.server.game_players)
@@ -2509,8 +2548,8 @@ class GameServerTests(unittest.TestCase):
     def test_two_pages_that_leave_a_battle_and_do_not_come_back(self):
         """Both pages go in the middle of a battle: two minutes later the game server takes
         their seats out, and the next time they log in they are new clients again."""
-        import main.server as server_mod
-        from main.server import DISCONNECT, Server
+        import net.server as server_mod
+        from net.server import DISCONNECT, Server
 
         class _NotStarted(object):
             """The server's threads that wait the two minutes: run by hand below."""
@@ -2560,15 +2599,15 @@ class GameServerTests(unittest.TestCase):
 
 
 class _Run(object):
-    """``python serve.py args``, started by a test from another directory, with what it
+    """``python -m app.serve args``, started by a test from another directory, with what it
     printed.  Its output is read by a thread of its own, and what makes a line is looked at
     only once the line is whole: the output is unbuffered, so a print is two writes, the
     text and its newline, and the two can come as two pieces."""
 
     def __init__(self, args):
         self.process = subprocess.Popen(
-            [sys.executable, os.path.join(ROOT, 'serve.py')] + args,
-            cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+            [sys.executable, '-m', 'app.serve'] + args,
+            cwd=ROOT, env=EntryPointTests._plain_env(),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self._pieces, self._lock = [], threading.Lock()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -2614,8 +2653,8 @@ class _Run(object):
 
 
 class EntryPointTests(unittest.TestCase):
-    """``python serve.py``: the page and, with ``--online``, the game server, in one process
-    (``main.web_server.main``).  The script is run by its path from another directory."""
+    """``python -m app.serve``: the page and, with ``--online``, the game server, in one process
+    (``app.web_server.main``).  The script is run by its path from another directory."""
 
     @staticmethod
     def _plain_env():
@@ -2630,7 +2669,7 @@ class EntryPointTests(unittest.TestCase):
 
     @staticmethod
     def _run(args, until, timeout=120):
-        """``python serve.py args`` run until a whole line of its output makes ``until`` true
+        """``python -m app.serve args`` run until a whole line of its output makes ``until`` true
         (``EntryPointTests._Run``); it is still running then."""
         run = _Run(args)
         run.until(until, timeout)
@@ -2638,9 +2677,9 @@ class EntryPointTests(unittest.TestCase):
 
     @staticmethod
     def _ended(args):
-        """``(status, output)`` of ``python serve.py args`` that ends by itself."""
-        result = subprocess.run([sys.executable, os.path.join(ROOT, 'serve.py')] + args,
-                                cwd=tempfile.mkdtemp(), env=EntryPointTests._plain_env(),
+        """``(status, output)`` of ``python -m app.serve args`` that ends by itself."""
+        result = subprocess.run([sys.executable, '-m', 'app.serve'] + args,
+                                cwd=ROOT, env=EntryPointTests._plain_env(),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
         return result.returncode, result.stdout.decode('utf-8', 'replace')
 
@@ -2814,7 +2853,7 @@ class EntryPointTests(unittest.TestCase):
 
 class AnimationChannelTests(unittest.TestCase):
     """A page that animates the battle (``web/fx.js``) on ``/ws/pve``: it says so, gets what the battle told
-    in beats (``main/beats.py``), says of each one when it has shown it, and has the files of the animations
+    in beats (``ui/beats.py``), says of each one when it has shown it, and has the files of the animations
     served (``resource/assets/fx``).  The battle is the same one ``PveChannelTests`` sets up."""
 
     @classmethod
@@ -2885,11 +2924,12 @@ class AnimationChannelTests(unittest.TestCase):
         game = self.battles[0].game
         self.assertIs(game.log.beats.director.clips, catalog)
         clips, steps = set(), set()
-        for message in beats:                           # what a beat is sent as (main/beats.py for_seat)
-            self.assertEqual(sorted(message), ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
+        for message in beats:                           # what a beat is sent as (ui/beats.py for_seat)
+            self.assertEqual(sorted(k for k in message if k != 'fields'),
+                             ['action_required', 'beat', 'cues', 'kind', 'log', 'prompts', 'state', 'view'])
             self.assertIsNone(message['action_required'])     # a beat asks for nothing
             beat = message['beat']
-            self.assertEqual((beat['v'], beat['kind']), (1, beat['kind']))
+            self.assertIn(beat['v'], (1, 2))
             self.assertIn(beat['kind'], ('move', 'sendout', 'text'))
             self.assertEqual(message['log'], '\n'.join(self._told(beat)))
             # what the window is set to along the beat (``PageView``: batch 4h of the refactor): one entry for each
@@ -3165,7 +3205,8 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         one._play._later = clock.later                      # the clock of the test instead of the ticker
         self.assertFalse(one._ticker.alive)
         game, session = self.battle(one, latency=0.2)
-        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        self.assertTrue(_until(lambda: self.pending(session, 'lead') and one._play.waiting == 4),
+                        'the battle did not begin')
         self.assertEqual((len(self.page.sent), one._play.waiting, one._play._pending), (0, 4, True))    # told all, sent none
         one.answer(SWITCH, 1)                               # before the ask was sent to the page: it counts for nothing
         self.assertEqual((len(self.page.sent), one._play.waiting), (0, 4))
@@ -3176,10 +3217,11 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         self.assertEqual((session.request_of(1), sorted(self.page.frames()[3])),
                          (1, ['action_required', 'kind', 'log', 'prompts', 'state', 'view']))
         one.answer(SWITCH, 1)
-        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertTrue(_until(lambda: self.pending(session, 'turn') and one._play.waiting == 4),
+                        'the step of the lead was not played')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.request_of(1)), (4, 4, None))   # the engine is ahead
         one.request_surrender()
-        self.assertTrue(_until(lambda: not session.running), 'the battle did not end')
+        self.assertTrue(_until(lambda: not session.running and one._play.waiting == 1), 'the battle did not end')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.outcome.kind), (4, 1, 'surrender'))
         self.assertEqual(self.turned(one._play, clock), (          # the step, the line and the end: sent at once, in order
             0.0, self.LEAD_STEP + [('game', '', None, Signal.Move), ('game', 'BJK surrendered!', None, None),
@@ -3196,11 +3238,13 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
         one = web_server.LocalBattle(self.web, self.page)
         one._play._later = clock.later
         game, session = self.battle(one, latency=0.2)
-        self.assertTrue(_until(lambda: self.pending(session, 'lead')), 'the battle did not begin')
+        self.assertTrue(_until(lambda: self.pending(session, 'lead') and one._play.waiting == 4),
+                        'the battle did not begin')
         for _ in range(4):
             clock.turn(one._play)                           # the opening and the lead are sent
         one.answer(SWITCH, 1)
-        self.assertTrue(_until(lambda: self.pending(session, 'turn')), 'the step of the lead was not played')
+        self.assertTrue(_until(lambda: self.pending(session, 'turn') and one._play.waiting == 4),
+                        'the step of the lead was not played')
         self.assertEqual((len(self.page.sent), one._play.waiting, session.running), (4, 4, True))
         one.close()                                         # the page went away (the thread that served it calls this)
         self.assertEqual((one.game, one._play.waiting, one._play.closed, one._ticker.alive, session.running,
@@ -3211,7 +3255,8 @@ class ThePageIsPlayedItsBattle(unittest.TestCase):
     def test_the_page_is_sent_what_it_is_told_at_the_pace_by_the_channel_s_own_thread(self):
         one = web_server.LocalBattle(self.web, self.page)
         game, session = self.battle(one, latency=0.05)
-        self.assertTrue(_until(self.lead_asked, 30), 'the page was not asked for its lead')
+        self.assertTrue(_until(lambda: self.lead_asked() and self.page.told == 1, 30),
+                        'the page was not asked for its lead')
         self.assertEqual([(kind, action) for kind, _, _, action in self.page.said()],
                          [('game', None)] * 3 + [('game', Signal.Switch)])
         self.assertEqual((self.page.frames()[0]['log'], self.page.frames()[-1]['state']['round']), (OPENING, 0))

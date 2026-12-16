@@ -1,6 +1,6 @@
 """The online protocol of the battle server, version 2: the frames, how they are read and written, checked and
 limited (``docs/ONLINE_PROTOCOL.md``).  The only place that knows what is on the wire between a client and
-``main/server.py``: the desktop client (``main/client.py``), the gateway of the page (``main/web_server.py``),
+``net/server.py``: the desktop client (``app/desktop.py``), the gateway of the page (``app/web_server.py``),
 the server itself and ``tools/wire.py`` all come through here.
 
 What a frame is: UTF-8 JSON on one line, ended by a newline; an object whose ``type`` says which of the protocol's it
@@ -14,13 +14,15 @@ Three things are here besides the codecs:
   same for the desktop window, the page's gateway and the tool that records the wire;
 * ``frame_of``: the frame the server makes of a message of the game.
 
-Nothing here imports Qt, the server, the window or the engine's objects: ``lib.const.Signal`` and plain data.
+Nothing here imports Qt, the server, the window or the engine's objects: ``net.ids.Signal`` and plain data.
 """
 
 import collections
 import json
 
-from lib.const import Signal
+
+from net.ids import Signal
+
 
 VERSION = 2
 MAX_CLIENT_FRAME = 64 * 1024               # bytes of one frame a client sends, the end of the line not counted

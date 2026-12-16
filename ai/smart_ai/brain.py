@@ -29,8 +29,14 @@ import time
 import traceback
 import types
 
-from lib.const import ActionType, protect_moves
-from lib.functions import gen_z_move, get_attr_fac, imm_ground, pkm_to_key
+
+from engine.ids import ActionType
+from engine.rules.moves import PROTECT_MOVES as protect_moves
+
+
+from data.keys import pkm_to_key
+from engine.queries import gen_z_move, get_attr_fac, imm_ground
+
 from engine.turn import field_like, side_of
 from ai.smart_ai import evaluate as ev
 from ai.smart_ai import knowledge as kn
@@ -56,7 +62,7 @@ PROTECT_REPEAT_PENALTY = 0.12  # Protect right after Protect only works one time
 TIE_EPS = 0.004            # actions this close to the best are picked at random
 # measured damage this far from the assumed set proves the foe runs another build
 MATCH_LO, MATCH_HI = 0.62, 1.55
-_SPEED_WEATHER = ('RainDance', 'sunnyday', 'Sandstorm', 'hail')   # Swift Swim and friends
+_SPEED_WEATHER = ('RainDance', 'sunnyday', 'Sandstorm', 'hail', 'desolateland', 'primordialsea')   # Swift Swim and friends
 # Intimidate of a mon that comes in scales the physical hit it gives / takes that turn
 _INTIMIDATED, _UNMOVED, _PROVOKED = 2.0 / 3.0, 1.0, 1.5
 _DEFY_INTIMIDATE = ('Contrary', 'Clear Body', 'White Smoke', 'Hyper Cutter', 'Inner Focus', 'Own Tempo')
@@ -69,11 +75,11 @@ SETUP_FLOOR = 0.12          # least likely share of the foe's boosting moves
 
 _PROTECT = set(protect_moves) | {'Spiky Shield', "King's Shield", 'Baneful Bunker'}
 _LOCK_MOVES = ('Outrage', 'Petal Dance', 'Thrash', 'Rollout', 'Ice Ball', 'Uproar')
-_WEATHER_ABILITIES = ('Drizzle', 'Drought', 'Sand Stream', 'Snow Warning', 'Grassy Surge',
-                      'Misty Surge', 'Electric Surge', 'Psychic Surge')
+_WEATHER_ABILITIES = ('Drizzle', 'Drought', 'Sand Stream', 'Snow Warning', 'Desolate Land', 'Primordial Sea',
+                      'Delta Stream', 'Grassy Surge', 'Misty Surge', 'Electric Surge', 'Psychic Surge')
 _HAZARDS = ('Stealth Rock', 'Spikes', 'Toxic Spikes', 'Sticky Web')
 # two-turn moves of this engine (``charge`` flag) that also make the user unreachable
-_OFF_FIELD = ('Fly', 'Dig', 'Bounce', 'Shadow Force', 'Phantom Force')
+_OFF_FIELD = ('Fly', 'Dig', 'Bounce', 'Dive', 'Shadow Force', 'Phantom Force')
 _SUN_CHARGE = ('Solar Beam', 'Solar Blade')
 _REACHES_HIDDEN = (('Thunder', 'Fly'), ('Thunder', 'Bounce'), ('Earthquake', 'Dig'))
 _SELF_SIDE = ('self', 'allySide')
@@ -95,7 +101,7 @@ class _Act:
 
     __slots__ = ('type', 'mid', 'move', 'engine', 'cost', 'idx', 'label', 'rank')
 
-    def __init__(self, type_, mid=-1, move=None, cost=0.0, idx=-1, label='', rank=0):
+    def __init__(self, type_, mid=-1, move=None, cost=0.0, idx=-1, label='', rank=0, z_item=None):
         self.type = type_
         self.mid = mid
         self.move = move
@@ -105,7 +111,7 @@ class _Act:
         self.rank = rank          # tie-break preference: 0 attack, 1 status move, 2 switch
         # what the engine receives (Game.send turns Z moves into their Z form)
         self.engine = ({'type': type_, 'item': idx} if type_ == ActionType.Switch else
-                       {'type': type_, 'item': gen_z_move(move) if type_ == ActionType.Z_Move else move})
+                       {'type': type_, 'item': gen_z_move(move, z_item) if type_ == ActionType.Z_Move else move})
 
 
 def _is_clean(mv):
@@ -160,7 +166,7 @@ def _turn_signature(me, foe, env):
 
 
 class SmartAI:
-    """Brain of :class:`main.player.SmartPlayer` (usable with any Player subclass)."""
+    """Brain of :class:`ai.players.SmartPlayer` (usable with any Player subclass)."""
 
     def __init__(self, samples=None, seed=None):
         self.samples = samples or DEFAULT_SAMPLES
@@ -382,7 +388,7 @@ class SmartAI:
                     useful = not (acc in (True, None, 100) and dmg * 0.85 >= foe_scratch.HP)
                 if useful:
                     acts.append(_Act(ActionType.Z_Move, mid, mv, Z_COST_PER_FOE * n_foe_alive, -1,
-                                     'Z ' + mv['name'], rank))
+                                     'Z ' + mv['name'], rank, z_item=pivot.item))
         if masks['switch']:
             for idx in range(6):
                 if side.alive[idx] and idx != pid:
@@ -898,11 +904,10 @@ class SmartAI:
         """Replay the engine's turn bookkeeping for the foe's active.
 
         Its ``charge`` and ``off_field`` flags are hidden, but the engine's rules
-        are known: a charge move spends its first turn charging (the next move is
-        forced) and the charging counter only runs out *after* the attack turn,
-        which is why a later Solar Beam takes three turns.  Fly / Dig / Bounce
-        leave the user unreachable from the attack turn until it attacks with
-        that move again or switches.
+        are known (calibrated after Stage 5 R6-a #10/#11): a charge move spends its
+        first turn charging (and semi-invulnerable for Fly/Dig/Bounce/Dive/Shadow
+        Force/Phantom Force), resets ``charge_round`` to 0, and strikes and clears
+        both ``charge`` and ``off_field`` on the second turn.
         """
         mem = self.memory
         if used is None:
@@ -916,12 +921,17 @@ class SmartAI:
             if mv and 'charge' in (mv.get('flags') or {}):
                 if mem.charge.get(fidx):            # second turn: the attack lands
                     mem.charge[fidx] = None
+                    mem.charge_round[fidx] = 0
+                    mem.off_field[fidx] = None
+                elif not (used in _SUN_CHARGE and weather in ('sunnyday', 'desolateland')):
+                    mem.charge[fidx] = used         # first turn: charging / semi-invulnerable
+                    mem.charge_round[fidx] = 0
                     if used in _OFF_FIELD:
-                        mem.off_field[fidx] = None if mem.off_field.get(fidx) else used
-                elif not (used in _SUN_CHARGE and weather == 'sunnyday'):
-                    mem.charge[fidx] = used         # first turn: charging
+                        mem.off_field[fidx] = used
             else:
                 mem.charge[fidx] = None
+                mem.charge_round[fidx] = 0
+                mem.off_field[fidx] = None
             if used in _LOCK_MOVES:
                 count = mem.lock[fidx][1] if mem.lock.get(fidx) and mem.lock[fidx][0] == used else 0
                 mem.lock[fidx] = (used, min(3, count + 1))
@@ -932,6 +942,7 @@ class SmartAI:
             rounds += 1
             if rounds >= 2:
                 mem.charge[fidx] = None
+                mem.off_field[fidx] = None
                 rounds = 0
         mem.charge_round[fidx] = rounds
 

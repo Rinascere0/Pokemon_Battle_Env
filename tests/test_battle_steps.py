@@ -24,15 +24,20 @@ if ROOT not in sys.path:
 
 import ai.arena as arena                                                     # noqa: E402
 from ai.neural import TIMEOUT, TURN, BattleEnv, EnvPlayer                   # noqa: E402
-from lib.const import ActionType, names as GAME_NAMES                        # noqa: E402
-from lib.read_team import parse_team_sheet                                   # noqa: E402
-from main.player import RandomPlayer                                         # noqa: E402
+
+from engine.ids import ActionType
+from ui.display import names as GAME_NAMES
+
+
+from data.teams import parse_team_sheet
+
+from ai.players import RandomPlayer # noqa: E402
 import tests.test_engine_turn as flow_tests                                  # noqa: E402
 from tests.battle_steps import LIMIT, asking, requests, round_of             # noqa: E402
-from tests.test_engine_mold_breaker import _Pinned                           # noqa: E402
-from tests.test_smart_ai import _two_teams, quiet                            # noqa: E402
+from tests.fixtures import _Pinned                                           # noqa: E402
+from tests.fixtures import _two_teams, quiet                                 # noqa: E402
 
-STALLED = (471, 452)      # with seed 22 a battle runs out of rounds: 311 requests on 2026-12-04
+STALLED = (71, 71)        # with seed 13 a battle runs out of rounds (old 68/150 ended early once Struggle #36 recoiled): 334 requests
 STUCK_MESSAGE = ('the battle is not over after 25 requests: round 17 of at most 300, where it has been for the last 25 '
                  'requests; a turn request to seats (0, 1) is pending; the last 200 requests were turn 200; the last step '
                  'told 3 events (move 2, damage 1)')
@@ -72,8 +77,8 @@ class ABattleThatEnds(unittest.TestCase):
         self.assertEqual(list(requests(env)), [])            # a battle that is over: nothing is stepped
 
     def test_the_longest_battle_there_is_stays_far_under_the_bound(self):
-        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(STALLED, 22)
-        rng = random.Random(22)
+        env = BattleEnv([EnvPlayer(), EnvPlayer()]).reset(STALLED, 13)
+        rng = random.Random(13)
         for _ in requests(env):
             _random(env, rng)
         self.assertEqual((env.outcome, env.game.Round), (TIMEOUT, 301))

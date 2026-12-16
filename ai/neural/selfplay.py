@@ -47,7 +47,9 @@ from ai.neural.encode import Encoder
 from ai.neural.model import Net, device_of
 from ai.neural import ppo
 from ai.neural import rollout
-from lib.read_team import pool_of_one_tier
+
+from data.teams import pool_of_one_tier
+
 
 
 # --------------------------------------------------------------------- the pool and the jobs

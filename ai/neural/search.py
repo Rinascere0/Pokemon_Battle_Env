@@ -50,7 +50,9 @@ import traceback
 import numpy as np
 import torch
 
-from lib.const import ActionType, logType
+
+from engine.ids import ActionType, logType
+
 from ai import gallery
 from ai.neural.encode import Memory, mask_from_state
 from ai.neural.env import MEGA, SWITCH, Z_MOVE, engine_action
@@ -62,7 +64,7 @@ from ai.smart_ai.sim import (SIM_LOCK, Sandbox, SeqRandom, by_pid, clone_env, cl
                              replay_turn, simulated_battle)
 from engine.project import Told, project
 from engine.turn import side_of
-from main.utils import Utils
+from engine.utils import Utils
 
 PREFIX = 'search:'
 HAND = 'hand'              # ... in the place of the value network: the strategy AI's own valuation

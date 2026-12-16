@@ -16,7 +16,7 @@ Usage (from the repository root)::
 
 A player is the name of a character of the reading AI (``balanced``, ``gambler``,
 see ``ai/genius_ai/temperament.py``) or any spec the arena knows (``SmartPlayer``,
-``main.player:AlphaPlayer``).  The table lists, per player, the games won of those
+``ai.players:AlphaPlayer``).  The table lists, per player, the games won of those
 decided, then how often it switched, how many of its moves were wasted, how many
 of its plays were *reads* (not what a foe that stays in would justify: the
 reading AI only) and how long it thought per decision.
@@ -57,7 +57,7 @@ def spec_of(name):
 def short(spec):
     """The name in the table.
 
-    ``GeniusPlayer@gambler`` is ``gambler``, ``main.player:AlphaPlayer`` is ``AlphaPlayer``.
+    ``GeniusPlayer@gambler`` is ``gambler``, ``ai.players:AlphaPlayer`` is ``AlphaPlayer``.
     """
     for sep in ('@', ':'):
         if sep in spec:
@@ -71,7 +71,9 @@ def make_jobs(specs, games, ids, seed, samples=None):
     Both teams of a pair are presets of one tier: ``ids`` of one tier are paired
     as they are, of several tiers one of them is drawn for every pair.
     """
-    from lib.read_team import pool_of_one_tier
+
+    from data.teams import pool_of_one_tier
+
     rng = random.Random(seed)
     jobs = []
     for i, a in enumerate(specs):

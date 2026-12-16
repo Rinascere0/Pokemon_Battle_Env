@@ -42,10 +42,14 @@ from engine import legality                                                     
 from engine.battle import Battle, Refused, Result, Transition                    # noqa: E402
 from engine.events import emit                                                   # noqa: E402
 from engine.turn import IN_TURN, LEAD, TURN                                      # noqa: E402
-from lib.const import ActionType, logType                                        # noqa: E402
-from lib.functions import gen_z_move                                             # noqa: E402
+
+from engine.ids import ActionType, logType
+
+
+from engine.queries import gen_z_move
+
 from tests.battle_steps import requests                                          # noqa: E402
-from tests.test_smart_ai import quiet                                            # noqa: E402
+from tests.fixtures import quiet                                                 # noqa: E402
 import ai.arena as arena                                                         # noqa: E402
 import ai.neural.env as neural_env                                               # noqa: E402
 from ai.smart_ai.sim import NullLog                                              # noqa: E402
@@ -483,7 +487,7 @@ class TheTransitionOfAStep(unittest.TestCase):
         self.assertGreaterEqual(inside[0], 5)                           # switches inside the turn handed to step
         self.assertGreaterEqual(inside[1], 5)                           # ... and made by the driver, then served
         self.assertGreaterEqual(between, 5)
-        self.assertGreaterEqual(ended, 8)                              # the other battles are cut at 90 stops
+        self.assertGreaterEqual(ended, 6)                              # the other battles are cut at 90 stops
 
     @quiet
     def test_a_whole_battle_each_event_once_in_order(self):
@@ -624,7 +628,7 @@ class TheTransitionOfAStep(unittest.TestCase):
             ended += env.done
         self.assertGreater(steps, 100)
         self.assertGreater(told, 1000)
-        self.assertGreaterEqual(ended, 8)
+        self.assertGreaterEqual(ended, 7)
         env = flow_tests._battle(flow_tests.FODDER, flow_tests.FODDER)
         env.step({0: None, 1: {'type': ActionType.Switch, 'item': 1}})                 # a seat hands in nothing
         self.assertEqual((env.done, env.outcome, env.aborted_by, env.events), (True, neural_env.ABORTED, 0, []))

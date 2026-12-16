@@ -8,19 +8,19 @@ what turns a view model into HTML and looks (``ui/format.py``, ``ui/styles.py``)
 run with node on the same inputs as Python and the outputs have to be equal.  Until batch 4h of the
 refactor (2026-12-10) ``format.js`` was a port of the wording of ``ui/format.py`` as well, and
 ``FormattingTests`` ran both on the same cases; since the batch the page's window is set from the
-view models the server works out for each message (``ui/presenter.py``, ``main/web_server.py``
+view models the server works out for each message (``ui/presenter.py``, ``app/web_server.py``
 ``PageView``), and those cases are kept against Python alone (``tests/test_ui_presenter.py``,
 ``WordingCases``).  With PyQt5 the eliding of a name is compared with ``QFontMetrics.elidedText``
 as well, and the point sizes with what Qt makes of them, and the measurements of a text are checked
 on their own with a stand-in for the canvas.
 ``net.js`` (the client) is run with a WebSocket that is open at once, to see that a state,
 a status line and a line of the server reach the window, and the team of the setup dialog
-(``PBE.TeamChoice``) is written as ``main.team_selection.TeamChoice`` writes it.
+(``PBE.TeamChoice``) is written as ``ui.dialogs.team_selection.TeamChoice`` writes it.
 Since stage 4, batch 4i of the refactor (2026-12-11) a replay is the file of ``session/replay.py``: ``ReplayFileTests``
 runs the two endpoints' functions (``net.js``), the window's saving of a replay with the seat's name (``battle.js``)
 and the picker of a file (``dialogs.js``) over elements with a memory.
 ``gif.js`` and ``fx.js`` (the battle animated) are run on the frames of the sprites and on beats as
-``main/beats.py`` times them.
+``ui/beats.py`` times them.
 
 The page's scripts are classic scripts on one global (ES2017, no modules, no build step):
 they are concatenated for node.  The server side is ``tests/test_web_server.py``.
@@ -263,6 +263,14 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("this._power_mark(this.mega, 'mega.png', 'Mega', 'Mega Evolution',", battle)
         self.assertIn("this._power_mark(this.z_move, 'z.png', 'Z-Move', 'Z-Move',", battle)
         self.assertIn("this.switch_label.innerHTML = PBE.setup.icon('pokeball', 'currentColor', 14);", battle)
+        # the moves' title has a figure before its word too: two swords crossed (the user's word of 2026-12-13:
+        # as the team's); nothing to press, its tooltip names the row
+        self.assertIn('<span id="moves_label" class="slot-label" aria-hidden="true"></span><span class="ph-title" data-label="moves"></span>',
+                      html)
+        self.assertEqual(html.count('id="moves_label"'), 1)
+        self.assertIn("this.moves_label.innerHTML = PBE.setup.icon('battle', 'currentColor', 14);", battle)
+        self.assertIn("U.setTip(this.moves_label, 'Moves');", battle)
+        self.assertIn('battle: function (c) {', setup)
         self.assertIn("this.battle_more.innerHTML = PBE.setup.icon('more', 'currentColor', 18);", battle)
         self.assertIn('pokeball: function (c) {', setup)
         for rule in ('.menu-pop {', '  position: absolute; right: 0; top: calc(100% - 4px); z-index: 30;',
@@ -307,7 +315,9 @@ class PageFilesTests(unittest.TestCase):
         self.assertGreaterEqual(css.count('[data-layout="wide"]'), 30)
         # the field is the client's canvas, scaled as one picture where the widgets keep the client's places
         # (battle.js _fit_field writes --s: the width the field's column may take --field-share and the height left
-        # over the toolbar, the moves and the team say how, 1.6 at the most).  Then it writes --fw, the width of the
+        # over the toolbar, the moves and the team say how; no cap of its own -- it grows with the screen as far as
+        # that width and height let it, the user's word of 2026-12-12 evening that a big screen's picture was left
+        # small).  Then it writes --fw, the width of the
         # field, and sets .fitted: the field's column is as wide as the field and its room as large as the field, so
         # that the dark of the room is not seen beside or under the picture (the user's trial of 2026-12-12 saw it in
         # two bands on a wide screen); the width that is left goes to the log, 560 at the most, and where more than
@@ -321,10 +331,13 @@ class PageFilesTests(unittest.TestCase):
         self.assertRegex(field, r'left: calc\(\(100% - 600px \* var\(--s, 1\)\) / 2\);')
         battle = _read('battle.js')
         fit = re.search(r'ClientUI\.prototype\._fit_field = function \(\) \{(.*?)\n  \};', battle, re.S).group(1)
-        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370, 1.6) : 1;',
+        for wire in ('s = h > 0 ? Math.min(w / 600, h / 370) : 1;',
                      "box.style.setProperty('--s', String(s));",
                      'cs = root.getComputedStyle(box);',
-                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.65),\n"
+                     'var rs = root.getComputedStyle(this.root);',
+                     "whole = this.root.clientWidth - (parseFloat(rs.paddingLeft) || 0) - (parseFloat(rs.paddingRight) || 0)\n"
+                     "              - (parseFloat(rs.columnGap) || 0);",
+                     "w = Math.max(Math.min(whole * (parseFloat(cs.getPropertyValue('--field-share')) || 0.76),\n"
                      "                            whole - (parseFloat(cs.getPropertyValue('--log-min')) || 0)), 1);",
                      'h = box.clientHeight;',
                      "if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {",
@@ -334,16 +347,26 @@ class PageFilesTests(unittest.TestCase):
                      "this.root.classList.remove('fitted');"):
             self.assertIn(wire, fit, wire)
         self.assertRegex(fit, r"if \(this\.compact\) \{\n      s = 1;\n      this\.root\.classList\.remove\('fitted'\);\n    \} else \{")
-        for rule in ('--field-share: 0.65; --log-min: 300px;',
-                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 57%) minmax(300px, 560px); justify-content: center; }',
+        for rule in ('--field-share: 0.76; --log-min: 314px;',      # the log's 300 and the columns' 14 of gap: the field never pushes it under
+                     '[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }',
+                     '[data-layout="desktop"] #window.fitted { grid-template-columns: max(var(--fw), 57%) minmax(300px, 680px); }',   # the short desk's one-row moves keep the share floor
                      '[data-layout="desktop"] #window.fitted .field-room, [data-layout="wide"] #window.fitted .field-room {\n'
                      '  flex: none; align-self: center;\n'
                      '  width: calc(600px * var(--s, 1)); height: calc(370px * var(--s, 1));\n'
                      '}',
-                     '[data-layout="wide"] #window.fitted { grid-template-columns: var(--fw) minmax(0, 1fr); }'):
+                     '[data-layout="wide"] #window.fitted { grid-template-columns: minmax(var(--fw), 1fr) minmax(0, 1fr); }'):
             self.assertIn(rule, css, rule)
         self.assertIn('this.compact = this.layout === \'tall\';', battle)
         self.assertIn("this._field_watch = root.ResizeObserver ? new root.ResizeObserver(function () { self._fit_field(); }) : null;", battle)
+        # the observer watches the room AND the box: once fitted, the room's size is pinned to the field's and it
+        # no longer moves with the window -- the box (the grid's cell) is what says the window has changed (a
+        # resized browser had left the picture at its first size)
+        for wire in ('if (this._field_watch) {\n'
+                     '      this._field_watch.observe(this.field_room);\n'
+                     '      this._field_watch.observe(this.field_box);\n'
+                     '      if (this.cond_panel) this._field_watch.observe(this.cond_panel);\n'
+                     '    }'):
+            self.assertIn(wire, battle, wire)      # ...and the strip of the field's states: shown, hidden or grown, the field is fitted again (it stood over the moves' title)
 
     def test_the_move_cards_the_team_cards_and_the_hp_plates(self):
         """The visual part of the redesign (2026-12-12; docs/plans/BATTLE_UI_DESIGN.md), read from the files -- what
@@ -379,7 +402,7 @@ class PageFilesTests(unittest.TestCase):
                      '[data-layout="wide"] .m-sub[data-type]::before { content: none; }',
                      # a small phone on its side (640 x 360 and the like): the PP alone
                      '[data-layout="wide"] .m-sub[data-type]::before, [data-layout="wide"] .m-sub[data-cat]::after, [data-layout="wide"] .m-pp::after { content: none; }',
-                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only
+                     '[data-layout="desktop"] .move { grid-column: span 3; }'):      # four in a row on a desk that is not high, a desk's only (one with room keeps two of two: the user's word of 2026-12-13)
             self.assertIn(rule, css, rule)
         # a team card: the icon and its text, then the bar, the tag and the lock
         for i in range(6):
@@ -420,7 +443,9 @@ class PageFilesTests(unittest.TestCase):
         wide enough its type is named in that colour taken towards white (``type_ink``).  The page's sum of the
         second is web/format.js ``typeInk``: the same as the window's for every value a channel takes (an exact half
         is rounded up on both)."""
-        from lib.const import Color
+
+        from ui.display import Color
+
         from ui.format import TYPE_TINT, type_ink
         css, battle = _read('client.css'), _read('battle.js')
         plain, disabled, chosen = (re.search(r'\n\.move\.typed \{(.*?)\}', css, re.S).group(1),
@@ -498,18 +523,18 @@ process.stdout.write(JSON.stringify(out));
         对战中心 and a page of the main area before the battle window's, as on the desktop (ui/lobby.py
         ``show_page``) -- both made by lobby.js from what the server says of it (/api/config's ``games``), so the
         page has neither in it.  Nothing of the game is loaded with the lobby: its own files are asked for under
-        /shark/ -- the addresses are the server's (main/web_server.py), and the page says the same two -- when its
+        /shark/ -- the addresses are the server's (app/web_server.py), and the page says the same two -- when its
         row is first pressed, and its own script mounts the game on its page and styles it.  Where a game is not
         checked out there is no row, and the status bar says how to get it.  What is done with elements (the
         loading, the mounting, the scroll area) is looked at in a browser (docs/WEB_CLIENT.md, section 6)."""
         html, page, css = _read('index.html'), _read('lobby.js'), _read('lobby.css')
-        with open(os.path.join(ROOT, 'main', 'web_server.py'), encoding='utf-8') as f:
+        with open(os.path.join(ROOT, 'app', 'web_server.py'), encoding='utf-8') as f:
             server = f.read()
         for made in ('lb_pokeshark', 'lb_page_pokeshark', 'shark.js', 'shark.css'):
             self.assertNotIn(made, html, made)            # the row and the page are made; the game is not loaded with the lobby
         self.assertNotRegex(html, r'<(script|link)[^>]+(?:src|href)="/shark/')
         self.assertIn('<span id="lb_games" class="lb-fact hidden"></span>', html)      # the sentence about a missing game
-        # where the server keeps the page of the game and where that page plays: said in main/web_server.py ...
+        # where the server keeps the page of the game and where that page plays: said in app/web_server.py ...
         self.assertEqual(sorted(re.findall(r"^(SHARK_FILES|SHARK_WS) = '([^']+)'", server, re.M)),
                          [('SHARK_FILES', '/shark/'), ('SHARK_WS', '/shark/ws')])
         self.assertIn("var SHARK_FILES = '/shark/', SHARK_WS = '/shark/ws';", page)   # ... and the same here
@@ -689,11 +714,22 @@ process.stdout.write(JSON.stringify(out));
         # line off: 800 x 360), so that the rows are known without measuring
         self.assertIn('[data-layout="wide"] #field_box { grid-column: 1; grid-row: 2 / 4; }\n'
                       '[data-layout="wide"] #live_log { grid-column: 2; grid-row: 2; display: flex; }\n'
-                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 6px 10px; }\n'
-                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 6px; }', css)
-        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 58px; min-height: 0;', css)
-        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 44px; min-height: 0;', css)
+                      '[data-layout="wide"] #controls { grid-column: 2; grid-row: 3 / 5; align-self: end; gap: 4px 8px; }\n'
+                      '[data-layout="wide"] #team { grid-column: 1; grid-row: 4; gap: 4px; }', css)
+        self.assertIn('[data-layout="wide"] #window .move { grid-column: span 6; height: 50px; min-height: 0;', css)
+        self.assertIn('[data-layout="wide"] #window .slot { grid-column: span 4; height: 40px; min-height: 0;', css)
         self.assertIn('[data-layout="wide"] #team .panel-head { display: none; }', css)
+        # a desk's team row has no title row and no left icon strip either (the user's word of 2026-12-13: its 30 of
+        # height are the field's, and flush left alignment locks the team cards with the field and moves above)
+        self.assertIn('[data-layout="desktop"] #team .panel-head { display: none; }', css)
+        self.assertNotIn('[data-layout="desktop"] #team { position: relative; padding-left: 22px; }', css)
+        # the two columns are half each, fitted or not (the user's trial of 2026-12-12 evening: the field was a
+        # fifth narrower than the log once fitted, and too small with it); and a taller viewport is the log's,
+        # not the field's (fullscreen on a phone held upright)
+        self.assertIn('--field-share: 0.5; --log-min: 0px;', css)
+        self.assertIn('grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);', css)
+        self.assertNotIn('grid-template-rows: repeat(6, minmax(42px, auto));', css)
+        self.assertNotIn('[data-layout="tall"] #window .pivot img { max-height: 150px; }', css)   # the rule that made a taller viewport the field's, not the log's
         for gone in ('[data-layout="wide"] #controls, [data-layout="wide"] #team {\n  grid-column: 2; align-self: stretch;',
                      '[data-layout="wide"] #controls { grid-row: 2; }\n[data-layout="wide"] #team { grid-row: 3; }'):
             self.assertNotIn(gone, css)                    # it was: the moves beside the upper half of the field, the team beside its lower half
@@ -719,10 +755,10 @@ process.stdout.write(JSON.stringify(out));
         html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
         self.assertRegex(html, r'<div class="log-head"><span class="log-grip" aria-hidden="true"></span>'
                                r'<span class="ph-title" data-label="log"></span><span class="log-round"></span>'
-                               r'<button id="log_close" class="bb-btn log-close" type="button" aria-label="关闭">'
+                               r'<button id="log_close" class="bb-btn log-close" type="button" aria-label="Close">'
                                r'<span class="log-shut-word" data-label="close"></span></button></div>\s*'
                                r'<div id="log_view" class="log-view" aria-label="Battle log"></div>')
-        self.assertEqual(LABELS['close'], '关闭')
+        self.assertEqual(LABELS['close'], 'Close')
         for wire in ("open = this.byId('live_open');", "open.onclick = function () { self.log_open(true); };",
                      "shut = this.byId('log_close');",
                      "shut.insertAdjacentHTML('afterbegin', PBE.setup.icon('cross', 'currentColor', 14));",
@@ -769,6 +805,50 @@ process.stdout.write(JSON.stringify(out));
                      '[data-layout="wide"] #window.log-open #log { transform: none; }'):
             self.assertIn(rule, css, rule)
 
+    def test_the_states_of_the_field_say_whose_they_are_and_never_stand_over_the_moves(self):
+        """The strip of the field's states (``#cond_panel``: FIELD, YOU, FOE -- ``ui/presenter.py`` ``cond``).  The
+        user's third list of 2026-12-13: (1) on a PC in fullscreen a state set during the battle made the strip
+        stand over the moves' title: the field is fitted again whenever the strip is shown, hidden or grown (the
+        observer of the field watches it too -- its own box does not change when it is); (2) on a phone the states
+        were one line that said neither whose they were nor what had been scrolled away: every group carries a
+        small coloured tag on a phone (FIELD grey, YOU blue, FOE red), held upright in the strip under the picture,
+        on its side as up to three lines drawn over the field's free top-left corner, FIELD over FOE over YOU as
+        the sides stand on the field -- and no longer hidden on the smallest landscape screens.  What it looks like
+        is looked at in a browser (the round's probe: ten sizes with all three rows filled, nothing else covered)."""
+        html, css, battle = _read('index.html'), _read('client.css'), _read('battle.js')
+        for side, name in (('field', 'cond_field'), ('you', 'cond_my'), ('foe', 'cond_foe')):
+            self.assertRegex(html, r'<span class="cond-group" data-side="%s"><span class="cond-caption">[A-Z]+</span>'
+                                   r'<div id="%s" class="cond-value"></div></span>' % (side, name))
+        self.assertEqual(html.count('data-side='), 3)
+        # the page writes the rows where they are whatever the layout: a group is shown and hidden as a whole
+        for wire in ("this.cond_field = this.byId('cond_field');", "this.cond_my = this.byId('cond_my');",
+                     "this.cond_foe = this.byId('cond_foe');",
+                     "if (rows[i].parentNode.classList) rows[i].parentNode.classList.toggle('empty', empty);",
+                     "this.cond_panel.classList.toggle('empty', !any);"):
+            self.assertIn(wire, battle, wire)
+        # the tags are a phone's: a desk's strip keeps the plain words
+        for rule in ('[data-layout="tall"] .cond-caption, [data-layout="wide"] .cond-caption {',
+                     '[data-layout="tall"] .cond-group[data-side="field"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="field"] > .cond-caption { color: var(--c-muted);',
+                     '[data-layout="tall"] .cond-group[data-side="you"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="you"] > .cond-caption { color: #97AFFF;',
+                     '[data-layout="tall"] .cond-group[data-side="foe"] > .cond-caption, [data-layout="wide"] .cond-group[data-side="foe"] > .cond-caption { color: #F4A6AD;',
+                     '[data-layout="tall"] .cond-group[data-side="foe"] { order: 1; }',
+                     '[data-layout="tall"] .cond-group[data-side="you"] { order: 2; }',
+                     # on its side: a column of lines in the corner past this side's thumbnails (64 of the canvas),
+                     # as far as the other side's name tag (350 less the padding)
+                     '[data-layout="wide"] .cond-panel {\n'
+                     '  position: absolute; z-index: 4;\n'
+                     '  left: calc((100% - 600px * var(--s, 1)) / 2 + 64px * var(--s, 1));\n',
+                     '  width: calc(278px * var(--s, 1));\n'
+                     '  flex-direction: column; align-items: stretch; flex-wrap: nowrap;',
+                     '[data-layout="wide"] .cond-group[data-side="foe"] { order: 1; }\n'
+                     '[data-layout="wide"] .cond-group[data-side="you"] { order: 2; }',
+                     '[data-layout="wide"] .cond-value { overflow-x: auto; overflow-y: hidden; scrollbar-width: none;'):
+            self.assertIn(rule, css, rule)
+        for gone in ('[data-layout="tall"] .cond-caption { display: none; }',       # the tokens did not say whose they were
+                     '[data-layout="wide"] .cond-caption { display: none; }',
+                     '[data-layout="wide"] .cond-panel { display: none !important; }'):   # the smallest landscape screens show them now
+            self.assertNotIn(gone, css, gone)
+
     def test_the_log_s_last_lines_on_a_phone_take_what_is_left_and_end_at_the_latest(self):
         """The last lines of the log on a phone (``#live_log``: the way to the whole of it, and as many lines as it
         has room for).  The user's trial of 2026-12-12 saw the screen dark under them on a phone held upright: since
@@ -783,6 +863,10 @@ process.stdout.write(JSON.stringify(out));
         self.assertRegex(live, r'flex: none;\n  flex-direction: column; gap: 2px;\n  min-height: 0;')
         for rule in ('.ll-head { flex: none;', '.ll-lines { display: flex; flex-direction: column; min-height: 0; overflow-y: auto;'):
             self.assertIn(rule, css, rule)
+        # a line keeps its height (they are items of that flex column, and with overflow on them their automatic
+        # minimum is 0: once there were more lines than room they were squeezed to slivers, a dot matrix -- the
+        # user's trial of 2026-12-12 evening); the box scrolls past them instead
+        self.assertIn('.ll-lines p {\n  flex: none;', css)
         if _node() is None:
             self.skipTest('node is not on the PATH')
         cut = ''
@@ -921,7 +1005,7 @@ class FormattingTests(unittest.TestCase):
     ``ui/format.py``'s wording as well -- what is on a Pokémon, on the field and on a side, the name
     tag, the hover texts, the turn prompt -- and this class ran both on the same cases; since the
     batch the page's window is set from view models the server works out for each message
-    (``main/web_server.py`` ``PageView``), and those cases are kept against Python alone
+    (``app/web_server.py`` ``PageView``), and those cases are kept against Python alone
     (``tests/test_ui_presenter.py`` ``WordingCases``)."""
 
     @classmethod
@@ -982,8 +1066,10 @@ class FormattingTests(unittest.TestCase):
             self.assertEqual(row, list(look), kind)
 
     def test_the_key_of_a_move(self):
-        """``moveKey`` is ``lib/functions.py`` ``move_to_key``: ``web/fx.js`` reads the move table by it."""
-        from lib.functions import move_to_key
+        """``moveKey`` is ``engine/queries.py`` ``move_to_key``: ``web/fx.js`` reads the move table by it."""
+
+        from data.keys import move_to_key
+
         words = ['Thunderbolt', 'Hidden Power Fire', 'U-turn', 'Dynamax Cannon', "King's Shield",
                  'Ultra Burst', '10,000,000 Volt Thunderbolt', 'Farfetch’d', 'Mr. Mime', 'Ho-Oh',
                  'Tapu Koko', ' Zygarde-10% ', 'Nidoran-F', 'a-b_c', '', 'Type: Null', '’’']
@@ -994,11 +1080,13 @@ class FormattingTests(unittest.TestCase):
                          ['hiddenpowerfire', 'uturn', 'mr.mime', 'type:null'])
 
     def test_the_colours(self):
-        """The type colours are the engine's table (``lib/const.py`` ``Color``), on the page too: a move card's
+        """The type colours are the engine's table (``engine/ids.py`` ``Color``), on the page too: a move card's
         strip is its type's.  (Until the redesign of 2026-12-12 a move button was ground of that colour with a text
         colour chosen to read on it -- ``moveTextColor`` here, ``_move_btn_text_color`` in ui/format.py -- and this
         test compared the two; the cards write light on dark, and neither function is.)"""
-        from lib.const import Color
+
+        from ui.display import Color
+
         got = self._run({'colors': dict(Color)},
                    "process.stdout.write(JSON.stringify(INPUT.colors));")
         self.assertEqual(got, dict(Color))
@@ -1016,7 +1104,7 @@ class FormattingTests(unittest.TestCase):
                                    [219, 113, 120]])
 
     def test_the_round_line(self):
-        from main.client_ui import _BATTLE_LOG_ROUND_LINE
+        from ui.battle_window import _BATTLE_LOG_ROUND_LINE
         lines = ['Round 3', '\nRound 12', '  Round 3  ', 'round 3', 'Round 3 x', 'Round', 'Round 3\n', '', ' Round 3', 'Rounds 3']
         got = self._run({'lines': lines},
                    "process.stdout.write(JSON.stringify(INPUT.lines.map(function (l) { return F.BATTLE_LOG_ROUND_LINE.test(l); })));")
@@ -1153,7 +1241,7 @@ class PowerMarkTests(unittest.TestCase):
     """The marks of Mega and Z-Move on the page (``web/battle.js``: ``_power_mark``, ``_power_picture``,
     ``_power_stone``) over elements with a memory: the picture of the stone the Pokémon on the field holds where the
     assets carry one (what ``/api/config`` says: ``power_stones``), else the power's own mark, else its name.  The
-    stone comes as its key (``lib/functions.py`` ``item_to_key``): since batch 4h of the refactor it is what the
+    stone comes as its key (``engine/queries.py`` ``item_to_key``): since batch 4h of the refactor it is what the
     view model says (``ui/presenter.py`` ``powers.stone``), not a name the page turns into a key.  What a browser
     draws is looked at there (docs/WEB_CLIENT.md, section 6)."""
 
@@ -1224,7 +1312,7 @@ var ui = {
 };
 """
 
-# what the server sends a page since batch 4h of the refactor (main/web_server.py PageView) over the two channels
+# what the server sends a page since batch 4h of the refactor (app/web_server.py PageView) over the two channels
 _VIEW_BODY = r"""
 var client = new PBE.Client(1);
 client.set_ui(ui);
@@ -1302,7 +1390,7 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES, urls: URLS}))
 
     def test_the_page_says_whether_it_animates_and_gets_beats(self):
         """A page that animates (``web/fx.js``) tells the server so and says of a beat once it is shown
-        (``main/web_server.py``: ``watch``, ``presented``); what the server sends for a beat reaches the
+        (``app/web_server.py``: ``watch``, ``presented``); what the server sends for a beat reaches the
         window with the beat, and what it sends for an event as before."""
         if _node() is None:
             self.skipTest('node is not on the PATH')
@@ -1327,7 +1415,7 @@ process.stdout.write(JSON.stringify({shown: shown, frames: FRAMES}));
 
     def test_what_the_server_worked_out_for_the_window_comes_with_the_message(self):
         """Since batch 4h of the refactor the server sends with each message what the window shows of it
-        (``main/web_server.py`` ``PageView``): ``view``, the view model; ``prompts``, the wording of the turn prompt
+        (``app/web_server.py`` ``PageView``): ``view``, the view model; ``prompts``, the wording of the turn prompt
         for the moments at which no message comes; with a beat ``cues``, the view models of the points of the beat
         at which the window is set.  The client hands all of it to the window (``ClientUI.add_log``), of a battle
         against the computer as of one online, and nothing else of what the server sent."""
@@ -1377,7 +1465,9 @@ def _preset_text(tier):
     """The text of the first preset of ``tier`` the parser takes (a team a battle can load)."""
     import contextlib
     import io
-    from lib.read_team import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
+    from data.teams import TeamParseError, list_preset_team_ids, parse_team_sheet, preset_team_path
+
     for tid in list_preset_team_ids(tier):
         with open(preset_team_path(tid), encoding='utf-8', errors='replace') as f:
             text = f.read()
@@ -1606,7 +1696,7 @@ first.then(function (file) {
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class TeamChoiceTests(unittest.TestCase):
-    """``PBE.TeamChoice`` next to ``main.team_selection.TeamChoice``: the team the setup dialog
+    """``PBE.TeamChoice`` next to ``ui.dialogs.team_selection.TeamChoice``: the team the setup dialog
     chose, as the game server reads it (``to_wire``: ``RANDOM|tier``, ``PRESET|id``,
     ``TEXT|tier|base64``) and as the page's server reads it (``to_json``)."""
 
@@ -1635,8 +1725,8 @@ class TeamChoiceTests(unittest.TestCase):
     def test_the_team_on_the_wire_and_as_the_page_sends_it(self):
         import contextlib
         import io
-        from main.team_selection import TeamChoice
-        from main.web_server import team_choice
+        from ui.dialogs.team_selection import TeamChoice
+        from app.web_server import team_choice
         got = self._run("""process.stdout.write(JSON.stringify(INPUT.map(function (fields) {
   var choice = new PBE.TeamChoice(fields);
   return [choice.to_wire(), choice.to_json()];
@@ -1691,10 +1781,10 @@ UNREADABLE = '\n\n'.join(_SETS[:2] + ['Greninja @ Life Orb\nAbility: Protean\n- 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class SetupDialogTests(unittest.TestCase):
     """What ``web/setup.js`` works out without an element (``PBE.setup``), next to the Python it
-    ports: the search and the order of the presets (``main.team_browser.PresetFilter``), the
+    ports: the search and the order of the presets (``ui.dialogs.team_browser.PresetFilter``), the
     wording of the status line (``TeamSelectionDialog._show_status``, ``_invalid_title``) over
-    teams checked by ``main.team_preview.check_team`` as the page gets them
-    (``main.web_server.check_json``), and the colours of the theme (``main/setup_theme.py``).
+    teams checked by ``ui.dialogs.team_preview.check_team`` as the page gets them
+    (``app.web_server.check_json``), and the colours of the theme (``ui/dialogs/setup_theme.py``).
     What the dialog does with elements is looked at in a browser, not here."""
 
     @classmethod
@@ -1709,7 +1799,7 @@ class SetupDialogTests(unittest.TestCase):
     def _said(check, mode, rows, empty_text):
         """What the desktop dialog says of ``check`` in the source ``mode``: (state, text, note, count)."""
         from types import SimpleNamespace
-        import main.team_selection as selection
+        import ui.dialogs.team_selection as selection
         said = []
         stub = SimpleNamespace(_check=check, _mode=lambda: mode, _preset_ids=[0] * 152, _tier=lambda: 'ou',
                                filter=SimpleNamespace(rowCount=lambda: rows),
@@ -1721,8 +1811,8 @@ class SetupDialogTests(unittest.TestCase):
         return [args[0], args[1], kwargs.get('note', ''), kwargs.get('count', '')]
 
     def test_the_wording_is_the_dialog_s_own(self):
-        import main.setup_theme as theme
-        import main.team_selection as selection
+        import ui.dialogs.setup_theme as theme
+        import ui.dialogs.team_selection as selection
         got = _run_setup(None, """process.stdout.write(JSON.stringify({
           tokens: S.TOKENS, sources: S.SOURCE_LABELS, sorts: S.SORT_LABELS, hints: S.EMPTY_HINTS,
           scope: S.CHECK_SCOPE, modes: S.MODES, order: S.SOURCE_ORDER}));""")
@@ -1737,8 +1827,10 @@ class SetupDialogTests(unittest.TestCase):
         self.assertEqual(got['modes'], ['file', 'paste', 'preset', 'random'])      # as the settings keep the last one
 
     def test_a_preset_is_found_and_ordered_as_the_browser_finds_and_orders_it(self):
-        import main.team_browser as browser
-        from lib.read_team import list_preset_team_ids
+        import ui.dialogs.team_browser as browser
+
+        from data.teams import list_preset_team_ids
+
         presets = browser.load_presets(list_preset_team_ids('ou'))
         rows = [{'tid': p.tid, 'label': p.label, 'slug': p.slug, 'file': p.file, 'species': list(p.species),
                  'tags': list(p.tags), 'named': sorted(p.named)} for p in presets]
@@ -1778,16 +1870,16 @@ process.stdout.write(JSON.stringify(out));""")
         import contextlib
         import io
         from types import SimpleNamespace
-        import main.team_selection as selection
-        import main.team_preview as preview
-        from main.web_server import check_json
+        import ui.dialogs.team_selection as selection
+        import ui.dialogs.team_preview as preview
+        from app.web_server import check_json
         teams = {'passed': '\n\n'.join(_SETS), 'refused': REFUSED, 'unreadable': UNREADABLE,
                  'short': UNREADABLE.rsplit('\n\n', 1)[0],                   # five sets, one of them with two moves
                  'nothing': 'this is not a team', 'blank': '  \n '}
         with contextlib.redirect_stdout(io.StringIO()):            # the parser says what it builds
             checks = {name: preview.check_team(text) for name, text in teams.items()}
         checks['file gone'] = preview.unreadable_check('读取失败: 没有这个文件')     # a preset that cannot be read
-        with patch('main.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
+        with patch('ui.dialogs.team_preview.parse_team_sets', side_effect=RuntimeError('reader down')):
             checks['reader down'] = preview.check_team(teams['passed'])          # a check that could not be made
         self.assertEqual({name: check.status for name, check in checks.items()},
                          {'passed': 'valid', 'refused': 'invalid', 'unreadable': 'invalid', 'short': 'invalid',
@@ -1848,8 +1940,10 @@ process.stdout.write(JSON.stringify({said: said, titles: titles}));""")
         self.assertEqual(words[('refused', 'paste', 3)][2], checks['refused'].issues[0].message)
 
     def test_the_colours_are_the_theme_s(self):
-        import main.setup_theme as theme
-        from lib.const import Color
+        import ui.dialogs.setup_theme as theme
+
+        from ui.display import Color
+
         names = sorted(Color)
         hexes = sorted(set(theme.type_color(name) for name in names) | set(theme.TOKENS.values()))
         got = _run_setup({'rgb': [Color[name] for name in names], 'hexes': hexes}, """
@@ -1868,7 +1962,7 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_icons_and_the_art(self):
         import re
-        import main.setup_theme as theme
+        import ui.dialogs.setup_theme as theme
         kinds = ['check', 'cross', 'warning', 'info', 'search', 'star', 'star_outline', 'refresh', 'copy',
                  'export', 'dice', 'lock',                          # setup_theme.draw_icon's kinds
                  'home', 'battle', 'replay', 'bolt', 'chevrons', 'chevrons_right', 'chevron_right',   # the lobby's
@@ -2449,7 +2543,7 @@ replay(function () {                     // the battle's End comes while the fir
 @unittest.skipIf(_node() is None, 'node is not on the PATH')
 class AnimationTests(unittest.TestCase):
     """The battle animated (``web/fx.js``, ``web/gif.js``) next to what it is drawn for: the frames of the
-    sprites as the files hold them; a beat timed as ``main/beats.py`` times it (which is what the battle
+    sprites as the files hold them; a beat timed as ``ui/beats.py`` times it (which is what the battle
     waits); the screen of a clip mapped onto the field as Essentials' player places it."""
 
     @classmethod
@@ -2478,7 +2572,7 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertEqual(got[name], {'size': [w, h, 0, n, delay], 'crc': [first, middle, last], 'pixel': pixel}, name)
 
     def test_a_beat_is_timed_as_the_director_times_it(self):
-        from main import beats
+        from ui import beats
         clips = {'clips': {'move:earthquake': {'n': 55, 'hit': 9}, 'move:icebeam': {'n': 28, 'hit': 5}, 'oppmove:icebeam': {'n': 28, 'hit': 5},
                            'common:statup': {'n': 20, 'hit': 4}, 'move:thunderbolt': {'n': 27, 'hit': 2}},
                  'moves': {'earthquake': {'move': 'move:earthquake'}, 'icebeam': {'move': 'move:icebeam', 'opp': 'oppmove:icebeam'},
@@ -2641,9 +2735,9 @@ process.stdout.write(JSON.stringify(out));""")
 
     def test_the_weather_and_the_terrain_as_the_director_names_them(self):
         """What stays on the field is taken from the clip the weather or the terrain opens with: the page and the
-        director (main/beats.py) name the same ones, and the catalog says of each how it stays."""
+        director (ui/beats.py) name the same ones, and the catalog says of each how it stays."""
         import os
-        from main import beats
+        from ui import beats
         got = _run_fx({}, "process.stdout.write(JSON.stringify(FX.FIELD));")
         self.assertEqual(got, beats.FIELD)
         path = os.path.join(ROOT, 'resource', 'assets', 'fx', 'index.json')
@@ -3363,10 +3457,12 @@ class LobbyTests(unittest.TestCase):
         import tempfile
         from PyQt5.QtCore import QSettings
         from PyQt5.QtWidgets import QApplication
-        import main.client_ui as client_ui
-        import main.team_selection as team_selection
-        from lib.read_team import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
-        from main.team_selection import AI_LEVEL_NAMES
+        import ui.battle_window as client_ui
+        import ui.dialogs.team_selection as team_selection
+
+        from data.teams import TIERS, TIER_LABELS, list_preset_team_ids, preset_tier
+
+        from ui.dialogs.team_selection import AI_LEVEL_NAMES
         from tests.test_ui_setup import BROKEN_TEXT, SAMPLE_TEXT     # a team the check takes, and one it refuses
         from ui.lobby import LobbyWindow
         self.app = QApplication.instance() or QApplication([])
@@ -3547,7 +3643,7 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (one) {
 
     def test_the_games_are_listed_as_the_desktop_lists_them(self):
         """The games the lobby lists besides the battle (ui/games.py) as /api/config tells them to the page
-        (``main/web_server.py`` ``games()``): where a game's page for a browser is on the server it has a row --
+        (``app/web_server.py`` ``games()``): where a game's page for a browser is on the server it has a row --
         the desktop's words for it (ui/lobby.py ``nav_games``) -- and where it is not there is no row and the
         sentence of the status bar says how to get it (``lbl_games``, the sentences joined by a blank).  The head
         of a game's page is its name and its caption (``LobbyWindow._words``); the lobby's own pages keep theirs.
@@ -3594,9 +3690,9 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(got['not_loaded'], 'PokeShark的页面没有载入（/shark/shark.js）。再按一次它的那一行；还是不行，请刷新页面。')
 
     def test_the_status_bar_s_facts_and_why_a_start_failed(self):
-        import main.team_art as team_art
+        import ui.dialogs.team_art as team_art
         import ui.lobby as lobby_mod
-        from main.client import Client
+        from app.desktop import Client
         with patch.object(team_art, 'SPRITE_DIR', os.path.join(os.getcwd(), 'no', 'such', 'dir')):
             missing = lobby_mod.asset_fact()
         got = _run_lobby({'config': self.config}, """process.stdout.write(JSON.stringify({
@@ -3619,7 +3715,7 @@ process.stdout.write(JSON.stringify({
         typed a name would close it."""
         from PyQt5.QtCore import QTimer
         from PyQt5.QtWidgets import QApplication
-        from main.login_diag import LoginDialog
+        from ui.dialogs.login_diag import LoginDialog
 
         def typed_in():
             dialog = QApplication.activeModalWidget()
@@ -3658,7 +3754,7 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
     def test_the_setup_s_texts_that_follow_whether_the_opponent_is_on_offer(self):
         import contextlib
         import io
-        import main.team_selection as selection
+        import ui.dialogs.team_selection as selection
         with contextlib.redirect_stdout(io.StringIO()):
             page = selection.TeamSelectionDialog(embedded=True, settings=self.settings)
             window = selection.TeamSelectionDialog(choose_opponent=True, settings=self.settings)
@@ -3690,7 +3786,7 @@ process.stdout.write(JSON.stringify([kept, read_true, L.setting('sidebar')]));""
         self.assertIn('@media (max-width: %dpx), (max-height: %dpx)' % (int(least.group(1)) - 1, int(least.group(2)) - 1), css)
         # and it keeps to the theme: every colour it names is one of the theme's tokens, or one
         # that the desktop's lobby (its style sheet, its chips) or the page's dialog already names
-        import main.setup_theme as theme
+        import ui.dialogs.setup_theme as theme
         named = set(hex_color.upper() for hex_color in theme.TOKENS.values())
         with open(os.path.join(ROOT, 'ui', 'lobby.py'), encoding='utf-8') as f:
             desktop_lobby = f.read()
@@ -3763,7 +3859,7 @@ var pill = {textContent: '', classList: {add: function () { hidden = true; }, re
 var ui = new ClientUI();
 ui.log = log; ui.log_new = pill; ui._live_add = function () {};
 ui._log_new = 0; ui._log_reading = false;
-ui.labels = {log_new: '{n} 条新战报', log_jump: '跳至最新'};
+ui.labels = {log_new: '{n} unread', log_jump: 'Jump to latest'};
 """ + cut + r"""
 function state() { return [log.scrollTop, hidden ? '' : pill.textContent]; }
 var out = [state()];
@@ -3782,13 +3878,13 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(got, [
             [0, ''], [500, ''], [500, ''],            # it follows
             [0, ''],                                  # the reader is back in the history
-            [0, '1 条新战报 · 跳至最新'],
-            [0, '3 条新战报 · 跳至最新'],              # two lines came in one call
-            [0, '4 条新战报 · 跳至最新'],
+            [0, '1 unread · Jump to latest'],
+            [0, '3 unread · Jump to latest'],               # two lines came in one call
+            [0, '4 unread · Jump to latest'],
             [500, ''],                                 # at its end again
-            [0, '1 条新战报 · 跳至最新'],
+            [0, '1 unread · Jump to latest'],
             [500, ''],
-            [False, 0, '{n} 条新战报', '跳至最新'],
+            [False, 0, '{n} unread', 'Jump to latest'],
         ])
 
     def test_the_log_s_pill_is_in_the_page_and_what_the_window_no_longer_does(self):
