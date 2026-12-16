@@ -1184,7 +1184,7 @@ class Client_UI(QWidget):
         self._sync_cond()
         self._sync_menu()
         if not self.embedded:
-            self._frame = Frame(self)           # a window of its own (python run.py --menu)
+            self._frame = Frame(self)           # a window of its own (python -m app --menu)
             self._frame.show()
 
     def _make_badge_row(self, side, plates):

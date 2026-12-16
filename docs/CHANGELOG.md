@@ -6,6 +6,20 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-16
+
+### #161 — chore(stage6f): the wrap-up — main/ and the root shells are gone, the docs point at the new homes
+
+- **内容：** 阶段 6 第六批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6f，收口）：
+  - 删根目录薄壳 `run.py` / `serve.py`（用户 2026-12-16 拍板，照方案原案）与 `main/__init__.py`（`main/` 目录就此删除）。入口只剩 `python -m app` / `pbe` / `pbe-serve`；`app/run.py` 的 USAGE 改为 `usage: python -m app [--menu]`。
+  - 两处按路径启动服务器的测试（`tests/test_web_server.py` 的 `EntryPointTests`）改走 `python -m app.serve`、`cwd=ROOT`（`-m` 需要仓库根在 sys.path；argparse 的 prog 仍是 `serve.py`——`-m` 下取模块文件名，`usage: serve.py` 的断言不变）；`tools/ui_dump.py` 起服务器的 Popen 同改；`tools/pick_tests.py` 的 `run.py`/`serve.py` READ_BY 行换成 `app/__main__.py`（无人导入的 `-m` 入口），`tests/test_pick_tests.py` 的钉子随行；`tests/test_game_shutdown.py` 的 `mainloop` 扫描表从 `main`/`session` 换成 `app`/`session`（线程对局的老家 `main/` 已删，4e 那批的守卫照原意扫现居的两个家）。
+  - 全仓 `grep -rn 'from main\.|from lib\.|import main\b|import lib\b'` 复核为 0（命中的两行是 `from app.run import main` 的名字尾词）；`web/` 静态注释里 6a/6c/6d 搬走模块的旧提法 33 处清完；带提交号的历史记述（`7587ed3`、`91c07fd`、"that tree's"）与 `tests/test_engine_observe.py` 的 "Before stage 3b" 注记按当时的位置保留。
+  - 文档全量清点：CLAUDE.md（命令块去重、入口一段改写、大厅一节）、README（16 处用法与两行仓库结构表）、LOBBY/WEB_CLIENT/ONLINE_PROTOCOL；[`MILESTONES.md`](MILESTONES.md) 记一条（阶段 6 收官，整份重构提案的路线表走完）；方案状态头与 6f 行补实施记录；提案 744 行勾线（路线表完成，文件去留按 WORKFLOW 第 8 条另开小 PR）。
+- **验收（用户拍板删薄壳，实际超出方案 L0，按 L1 走）：** 全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**（`-m` 形式的服务器入口测试在套件里实测）；`check_docs` 841 链接 OK；`python -m app --help` / `pbe-serve --help` 冒烟通过。
+- **声明的差异：** `python run.py` / `python serve.py` 两个命令不复存在（用户拍板）；`pbe-serve` 与 `python -m app.serve` 的 argparse prog 名仍分别是 `pbe-serve` 与 `serve.py`（`-m` 的固有行为），帮助文本以此为准。
+
+## 2026-12-15
+
 ### #160 — build(stage6e): the packaging config enters the repository
 
 - **内容：** 阶段 6 第五批（[`plans/STAGE6_LAYOUT.md`](plans/STAGE6_LAYOUT.md) 6e，L1）：
@@ -15,8 +29,6 @@
   - 顺带自纠：6d 的文档清扫把 CLAUDE.md 三处"6c 前 `main/…`"的历史注记误换成了"6c 前 `ui/…`"，本轮改回。
 - **验收（安装产物只冒烟，不进 CI）：** `pip install -e . --no-build-isolation --no-deps` 装入本机共享环境后，`python -m app --help`、`pbe --help`、`pbe-serve --help`、`python -m app.serve --help` 四条入口全部打出用法并退出 0（首跑的 `data/teams.py` 转义序列 SyntaxWarning 是待修 #102 类已知噪音，与打包无关）；冒烟后 `pip uninstall` 恢复环境干净。全套 **2,149 条：2,146 通过、0 失败 0 错误、3 条 Playwright 预期跳过**（从源码跑，与 CI 口径相同）。`check_docs` 通过。
 - **声明的差异：** 无行为差异——三条入口与根目录两个薄壳走同一 `main`；仓库外行为只有"多出两条命令"。
-
-## 2026-12-15
 
 ### #159 — refactor(stage6d): the drivers, the two ends and the entries move onto the five layers
 

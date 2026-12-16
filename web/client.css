@@ -1,4 +1,4 @@
-/* The battle window of main/client_ui.py in a browser.
+/* The battle window of ui/battle_window.py in a browser.
 
    What the window says comes from one view model for both (ui/presenter.py; battle.js apply sets it onto the
    controls), so this file is the window's looks: the field's widgets are placed as init_ui() places them in the

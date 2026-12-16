@@ -1,4 +1,4 @@
-/* Around the battle window: the dialogs the client opens from it (main/login_diag.py,
+/* Around the battle window: the dialogs the client opens from it (ui/dialogs/login_diag.py,
    QMessageBox) and the file picker, and the tool tips.  The dialogs are Qt's own windows, not
    styled by the battle window: system colours.  The lobby (what run.py opens) is in lobby.css;
    the battle setup dialog, which has a look of its own, is in setup.css (with its rules for a

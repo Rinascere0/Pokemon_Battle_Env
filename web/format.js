@@ -80,7 +80,7 @@
     }).join(',');
   }
 
-  // Lines from log.translate(event=='round') look like "\nRound 3" (main/client_ui.py _BATTLE_LOG_ROUND_LINE).
+  // Lines from log.translate(event=='round') look like "\nRound 3" (ui/battle_window.py _BATTLE_LOG_ROUND_LINE).
   var BATTLE_LOG_ROUND_LINE = /^(\s*)(Round \d+)(\s*)$/i;
 
   PBE.format = {

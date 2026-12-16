@@ -55,8 +55,8 @@ class WhatAChangeIsSaidToReach(unittest.TestCase):
                          ['tests.test_ui_fx_plan', 'tests.test_web_client_js', 'tests.test_web_server'])
 
     def test_an_entry_point_reaches_the_tests_that_run_it(self):
-        self.assertEqual(reached(['serve.py']), ['tests.test_web_server'])
-        self.assertEqual(sorted(reached(['run.py'])), ['tests.test_ui_client', 'tests.test_ui_lobby'])
+        self.assertEqual(reached(['app/serve.py']), ['tests.test_web_server'])
+        self.assertEqual(sorted(reached(['app/__main__.py'])), ['tests.test_ui_client', 'tests.test_ui_lobby'])
 
     def test_the_assets_reach_the_eight_modules_that_read_them(self):
         self.assertEqual(len(reached(['resource/assets'])), 8)

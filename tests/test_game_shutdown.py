@@ -242,7 +242,7 @@ class NoThreadOfTheGame(unittest.TestCase):
             self.assertEqual((started, slept), ([], []), name)
 
     def test_the_game_and_the_players_have_no_loop(self):
-        for folder in ('main', 'session'):
+        for folder in ('app', 'session'):
             for path in sorted(os.listdir(os.path.join(ROOT, folder))):
                 if path.endswith('.py'):
                     with open(os.path.join(ROOT, folder, path), encoding='utf-8') as handle:

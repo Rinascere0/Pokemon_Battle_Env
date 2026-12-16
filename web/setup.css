@@ -1,5 +1,5 @@
-/* The battle setup dialog: main/setup_theme.py's style sheet, rule for rule, and the layout
-   main/team_selection.py gives its widgets.  The theme is "Midnight Arena": dark blue-grey
+/* The battle setup dialog: ui/dialogs/setup_theme.py's style sheet, rule for rule, and the layout
+   ui/dialogs/team_selection.py gives its widgets.  The theme is "Midnight Arena": dark blue-grey
    surfaces, the type colours only on tags and accents.  The tokens are CSS variables here as
    they are TOKENS there; the sizes in points are the page's --pt-N (as tall as Qt draws them).
 

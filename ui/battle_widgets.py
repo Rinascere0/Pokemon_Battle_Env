@@ -398,7 +398,7 @@ class BattleMenu(QFrame):
 
 
 class Frame(QWidget):
-    """The window of its own (``python run.py --menu``): the battle window in the middle.  It is what is shown and
+    """The window of its own (``python -m app --menu``): the battle window in the middle.  It is what is shown and
     closed: closing it closes the window (which stops its battle), and the window's own close closes it.  (Until
     the redesign of 2026-12-12 the window stood in it with the panel of its menu at its left.)"""
 
