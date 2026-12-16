@@ -14,6 +14,7 @@
 - **原因：** `ui/fx_plan.py` 的 `cue_states` 对不带 `cues` 的节拍按旧规矩设窗口：只在说了 HP 的提示点、和把宝可梦换上场的步骤开头设；mega 这一步两样都没有，就一步都不设。
 - **修复后的行为：** 不带逐提示点状态的节拍，在"改变宝可梦是什么"的步骤（mega：`common:megaevolution`，`ui/beats.py` 新的 `FORM_CLIPS`）开头也设窗口——形象随动画开始就在场上，掉的血仍按原规矩等它被说到才走。活局的节拍不带这条规矩（它们自带逐提示点状态），行为不变。
 - **回归测试：** `tests/test_ui_fx.py` `PlayerTests` 新用例：mega 步 + Psychic 步的 v1 节拍，`cue_states` 在 mega 步的开头提示点给出 Mega 形态与掉血前的 HP；在 `5135d88` 上失败，随本修复通过。`web/fx.js` 只改了一行过时的注释（规矩的两端共用 `cue_states`，页面自己不算它）。
+- **夹具重录（声明差异）：** 旧回放对照件 `tests/replay_views_91c07fd.json.gz` 只动了第 30 号快照的 `cues`——旧录像里那一步正是 Mega 进化（Latias + Recover，v1 节拍），按新规矩其开头提示点设窗口；其余 164 个快照经原对照逻辑逐一相同，`views`/`prompts`/`window` 未动，`test_the_fixtures_are_what_they_say` 钉的文件大小随改（39813→40361），缘由注在 `tests/test_replay.py` 的夹具注释里。
 - **验收（L1）：** `tests.test_ui_fx` + `tests.test_ui_fx_plan`（66）、`tests.test_beats`（30）、`tests.test_web_server`（89 条，9 条 Playwright 预期跳过）、`tests.test_ui_presenter` + `tests.test_views`（48）全绿；桌面端对局实测形象与 mega 步同时切换，服务端逐提示点视图模型与两端的时间排布一致（9 个提示点、时刻相同）。Python 3.12.3（`~/workspace/poke_envs/py312`）。
 - **声明的差异：** 只有不带逐提示点状态的节拍（旧回放）在被改变形态的步骤开头多设一次窗口；活局行为不变。
 

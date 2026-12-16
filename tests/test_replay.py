@@ -49,6 +49,9 @@ from tests.test_ui_presenter import bars_as_designed, hp_rgb  # noqa: E402   # t
 OLD = os.path.join(ROOT, 'tests', 'replay_old_format.pkl.gz')
 NEW = os.path.join(ROOT, 'tests', 'replay_new_format.pbr.gz')
 VIEWS = os.path.join(ROOT, 'tests', 'replay_views_91c07fd.json.gz')
+# recorded on 91c07fd; snapshot 30's cues were re-recorded on 2026-12-17 (PR #163): a beat without cue
+# standings now sets the window at a form-changing step's start, so the Mega form is there as its
+# animation begins -- that snapshot is the Mega Evolve of the recorded game
 SNAP = [{'state': {'round': 1}, 'action_required': 2, 'log': ''},
         {'state': {'round': 2}, 'action_required': None, 'log': 'Round 1', 'beat': {'v': 1, 'kind': 'other'}},
         {'state': {'round': 3}, 'extra': 'not written', 'log': None}]
@@ -500,7 +503,7 @@ class TheOldReplayConverted(unittest.TestCase):
         cls.oracle = _oracle()
 
     def test_the_fixtures_are_what_they_say(self):
-        self.assertEqual([os.path.getsize(path) for path in (OLD, NEW, VIEWS)], [19326, 43454, 39813])
+        self.assertEqual([os.path.getsize(path) for path in (OLD, NEW, VIEWS)], [19326, 43454, 40361])
         self.assertEqual((replay.is_gzipped(open(NEW, 'rb').read()), self.header), (
             True, {'format': 'pbe-replay', 'version': 1, 'seat': None,
                    'program': 'converted from replay_old_format.pkl.gz', 'messages': 165}))
