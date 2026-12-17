@@ -108,23 +108,30 @@ def team_base_dir():
 
 
 # how the opponent's levels are named.  ``AI_LEVEL_LABELS`` is the whole line each level
-# used to be shown as; ``app.web_server`` prints it too.  'net' is on offer only when
-# the archived networks are checked out (``session.game.AI_LEVELS``); the page is told
-# the same tables and builds its list from ``AI_LEVELS``.
+# used to be shown as; ``app.web_server`` prints it too.  'net', 'search' and 'qsearch'
+# are on offer only when the archived networks are checked out (``session.game.AI_LEVELS``);
+# the page is told the same tables and builds its list from ``AI_LEVELS``.
 AI_LEVEL_LABELS = {
     'genius': 'Genius — 会预读你的出招（默认）',
     'smart': 'Smart — 逐个推演这一回合的走法',
     'alpha': 'Alpha — 简单的经验规则',
     'random': 'Random — 随机出招',
     'net': 'Net — 训练出来的神经网络',
+    'search': 'Search — 往前看一回合的搜索选手',
+    'qsearch': 'QSearch — 往前看两回合（高强度，慢）',
 }
-AI_LEVEL_NAMES = {'genius': 'Genius', 'smart': 'Smart', 'alpha': 'Alpha', 'random': 'Random', 'net': 'Net'}
+AI_LEVEL_NAMES = {'genius': 'Genius', 'smart': 'Smart', 'alpha': 'Alpha', 'random': 'Random', 'net': 'Net',
+                  'search': 'Search', 'qsearch': 'QSearch'}
 AI_LEVEL_NOTES = {                       # what the dialog says under the list of levels
     'genius': '会预读你的出招：先猜你这一回合怎么做，再选最好的应对。',
     'smart': '逐个推演这一回合的走法，按固定的概率假设你的回应。',
     'alpha': '按招式的威力和属性相性打分的经验规则。',
     'random': '在合法的动作里随机选。',
     'net': '训练出来的神经网络，跟着 Smart 的出招学出来的；每一局从内置的模型里随机取一个。',
+    'search': '策略网提候选、在假设世界里把这一回合推演一遍、价值网估叶子；每一局从模型库配对取一套 b2 策略与'
+              '价值网。约 42 毫秒一个决策。',
+    'qsearch': '在 Search 之上，把评分前二的候选在对手最可能的回应上再推演一回合；比 Search 默认档强约 3–4 个'
+               '百分点，约 100 毫秒一个决策。',
 }
 
 # what the status line says while no team is chosen, per source

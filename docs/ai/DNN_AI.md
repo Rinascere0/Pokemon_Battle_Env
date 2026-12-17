@@ -901,7 +901,11 @@ git submodule update --init ai/models                  # 约 91 MB；git clone -
 POKE_RL_MODEL=newx16_s3 python ai/arena.py --a ai.neural.player:NetPlayer --b SmartPlayer --games 100
 ```
 
-- **对局里怎么选。** 电脑对手多了一个级别 `net`：默认系列 `newx16` 的五个种子里每一局随机取一个（同 `genius` 每一局随机取一个性格）；`net-<名字>` 是指定的那一个，如 `net-newx16_s3`。`Game(mode='1p', ai_level='net-newx16_s3')`，或者把 `session/game.py` 的 `AI_LEVEL` 设成 `net`。对战设置对话框的“AI 对手”里多一项“Net”，桌面和网页都有：两边的列表都照 `AI_LEVELS` 生成，名字和说明在 `ui/dialogs/team_selection.py` 的三张表里，网页经 `/api/config` 拿到的是同一份。`net` 在 `AI_LEVELS` 里当且仅当模型库检出着：没检出时这一项不出现，`build_ai('net')` 报错并说明怎么办。
+- **对局里怎么选。** 电脑对手多了三个级别（都在 `AI_LEVELS` 里当且仅当模型库检出着；没检出时不出现，`build_ai` 报错并说明怎么办）：
+    - `net`：裸策略，模型库**默认系列**的种子里每一局随机取一个（同 `genius` 每一局随机取一个性格）；`net-<名字>` 是指定的那一个，如 `net-newx16_s3`。默认系列原来是 `newx16`，2026-12-18 照用户的裁定换成 `b2`——确认过的最强裸策略（第 27 节；原默认规则“拴在 6c 的三条线”由该裁定取代）。
+    - `search`：第 25 节的搜索选手，线里确认的部署默认 **`k4s2_b2`**（4 候选 × 2 采样 × 价值网估叶）：每一局从模型库随机取一套 `b2_s<k>` + 同种子的 `value_s<k>`（`session/game.py` 的 `search_player`；级别参数写死，别处照第 25 节的座位写法配）。
+    - `qsearch`：第 28 节的选择性 2-ply **`q2ply`**（高强度档）：同一套网络配对，knobs 4/2/2/2/1。
+    对战设置对话框的“AI 对手”里各多一项“Net”“Search”“QSearch”，桌面和网页都有：两边的列表都照 `AI_LEVELS` 生成，名字和说明在 `ui/dialogs/team_selection.py` 的三张表里，网页经 `/api/config` 拿到的是同一份。
 - **别处怎么用。** `NetPlayer` 认名字：`NetPlayer.load('newx16_s3')`、环境变量 `POKE_RL_MODEL=newx16_s3`、采集的座位 `net:newx16_s3`（第 2 节说的 `net:<模型路径>`，这里换成名字）。`NetPlayer.checkpoint` 是它实际加载的那个路径。
 - **自己训练的网络。** 照旧可以放进 `ai/models/`，不进 git（`ai/.gitignore`）。子模块在 `.gitmodules` 里设了 `ignore = untracked`：放进去的文件不会让 `git status` 报子模块里有东西。
 
@@ -933,10 +937,10 @@ POKE_RL_MODEL=newx16_s3 python ai/arena.py --a ai.neural.player:NetPlayer --b Sm
 1. `models.json` 点的每个模型就是它说的那个文件：字节数、SHA-256；文件里的种子、epoch、架构同条目一致；用今天的网络加载，四张嵌入表同文件里的相同。
 2. 名字在要路径的地方都站得住：`NetPlayer.load`、座位 `net:<名字>`、环境变量 `POKE_RL_MODEL`；没有的名字报 `ValueError`，话里列出有哪些名字。
 3. 级别 `net-<名字>` 是那个网络，`net` 每次是默认系列里的一个、不总是同一个；`Game(mode='test', ai_level='net-<名字>')` 的两个座位都是它；`net-`、`net-<没有的名字>` 是不认识的级别。
-4. `AI_LEVELS` 多了 `net`，对话框的三张表都有它的名字和说明。
-5. `models.json` 里名字和文件各不重复，默认系列点得出网络。
+4. `AI_LEVELS` 多了 `net`、`search`、`qsearch`，对话框的三张表都有它们的名字和说明（`tests/test_rl_gallery.py` 与 `tests/test_ui_setup.py` 各守一半：库侧守三张表和列表，界面侧守对话框的选项）。
+5. `models.json` 里名字和文件各不重复，默认系列点得出网络；`search`/`qsearch` 从 `b2` 与 `value` 两系列共同持有的种子里取配对（`gallery.seeds`）。
 
-模型库没有检出时这五个跳过；另外五个到处都跑：说“不在这里”、列不出模型、要名字就报错；一个列不出模型的 `models.json` 不算模型库；路径永远不当名字；`net` 造不出来而别的四个级别照旧，不认识的级别的报错里列着新的两个；`AI_LEVELS` 里有 `net` 当且仅当模型库在。引擎的文件里哪些地方还可以用模块级的 `random`，由 `tests/test_engine_rng.py` 最后一条守着：`session/game.py` 里取级别 `net` 的网络的 `net_model` 记在它的清单里，同取性格的 `genius_style`。
+模型库没有检出时前五条跳过；另外五条到处都跑：说“不在这里”、列不出模型、要名字就报错；一个列不出模型的 `models.json` 不算模型库；路径永远不当名字；`net`、`search`、`qsearch` 都造不出来而别的四个级别照旧，不认识的级别的报错里列着全部级别；`AI_LEVELS` 里有那三个当且仅当模型库在。引擎的文件里哪些地方还可以用模块级的 `random`，由 `tests/test_engine_rng.py` 最后一条守着：`session/game.py` 里取级别 `net` 的网络的 `net_model`、给 `search`/`qsearch` 抽种子配对的 `search_player` 记在它的清单里，同取性格的 `genius_style`。
 
 **没有验证的、已知的。** 这些网络只在第 4、5 步的评估里量过，那次评估的脚本和结果在仓库外；这里守住的是“归档的文件就是评估过的那些”（SHA-256）和“今天的代码加载它们得到同一个网络”，没有重打对局。`net` 每一局随机取一个种子，录下来的对局要指定网络时用 `net-<名字>`。放进 `ai/models/` 的文件 `git status` 不报，这是有意的（见上）。
 
@@ -987,7 +991,7 @@ POKE_RL_MODEL=newx16_s0 POKE_RL_VALUE=<价值网的路径> python ai/arena.py --
 - 对方的那份记忆只在搜过的出招决策上读一次状态；没搜的决策（挣扎、出错）上它少读一次，这一回合并到下一次里数。
 - `CANDIDATES`、`SAMPLES`、`MARGIN` 和回应的三个门槛是实验里预先写下的数（`pokemon_experiments/20261211_step6/PLAN.md`），不是调过的。
 - 价值网自 2026-12-12 起在模型库里（第 26 节，系列 `value`）：`search:` 的第二段可以写名字，如 `search:newx16_s0+value_s0`。
-- 这个选手没有当过对局里的电脑对手（`AI_LEVELS` 里没有它）。
+- 2026-12-18 起它是对局里的电脑对手：级别 `search`（部署默认 `k4s2_b2`，见第 24 节“对局里怎么选”）；原来“`AI_LEVELS` 里没有它”的说法不再成立。
 
 ## 26. 蒸馏：把搜索选手的决策训回策略里，网络进了模型库（2026-12-12）
 
@@ -1113,7 +1117,7 @@ POKE_RL_MODEL=newx16_s3 python ai/arena.py --a ai.neural.player:NetPlayer --b Sm
 
 搜索选手（第 25 节）的选择性加深版本，在 [`ai/neural/search2.py`](../../ai/neural/search2.py)（`TwoPlySearchAI` / `TwoPlySearchPlayer`）。第 1 层照父类逐字；第 1 层评分**前二的己方动作**，在**模态对手回复**（对手模型概率最大的那条）的延续上再往深看一小步：该处策略的前 `k2=2` 个己方动作 × 同一对手模型的回复 × 每对 `s2=1` 个新隐藏配置，新叶由价值网批量读，备份 `max_a2 E_j2` 只替换该格，其余回复保持 1-ply 深度；备份、改判门槛、统计口径全部是父类的。第 2 层只读模拟世界里当时可见的信息（`engine.project` 的投影 + 喂了本回合公开事件的记忆副本），双方同时行动照旧。
 
-座位：`qsearch:<策略网>[+<价值网>]`（`record.build_seat` 读，显式启用的高强度预设；参数 candidates 4 / samples 2 / top2 2 / k2 2 / s2 1）。**默认仍是第 25 节的 1-ply `search:` 座位；部署配置 `k4s2_b2`（均衡）与 `k2s2_b2`（低延迟）不变**——本预设是第三个、由部署方按场景自选的更高强度档位。第 2 层投影读到的轮次照第 25 节"轮次"一条的语义再往后推一层：该层的对手视图读决策的下一轮，该层的叶子读再下一轮（2026-12-16 修正——原来读到的是重放计数的累加）。
+座位：`qsearch:<策略网>[+<价值网>]`（`record.build_seat` 读，显式启用的高强度预设；参数 candidates 4 / samples 2 / top2 2 / k2 2 / s2 1）。**默认仍是第 25 节的 1-ply `search:` 座位；部署配置 `k4s2_b2`（均衡）与 `k2s2_b2`（低延迟）不变**——本预设是第三个、由部署方按场景自选的更高强度档位。第 2 层投影读到的轮次照第 25 节"轮次"一条的语义再往后推一层：该层的对手视图读决策的下一轮，该层的叶子读再下一轮（2026-12-16 修正——原来读到的是重放计数的累加）。2026-12-18 起它也是对局里的电脑对手：级别 `qsearch`（每局从模型库随机取一套 `b2_s<k>` + 同种子 `value_s<k>`，见第 24 节）。
 
 **延迟（净加载单进程单线程的逐决策墙钟，50 局 = 25 组换边对的全部决策的中位 / P95）：** `k4s2_b2` 43.1 / 66.2 ms；等延迟对照臂（1-ply，samples 提到 5）84.3 / 146.8 ms；本预设 102.2 / 129.9 ms——约为部署基线的 2.4 倍。
 

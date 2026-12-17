@@ -18,6 +18,7 @@ import hashlib
 import importlib.util
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -93,19 +94,23 @@ class WithoutTheArchiveTests(unittest.TestCase):
         self.assertIn(gallery.NOT_HERE, str(caught.exception))
         for level, kind in zip(THE_FOUR, (game.GeniusPlayer, game.SmartPlayer, game.AlphaPlayer, game.RandomPlayer)):
             self.assertIs(type(game.build_ai(level)), kind, level)
+        for level in ('search', 'qsearch'):                      # they ask the archive for their pair of nets
+            with self.assertRaises(ValueError) as caught:
+                game.build_ai(level)
+            self.assertIn(gallery.NOT_HERE, str(caught.exception))
         for level in ('net-', 'wizard'):
             with self.assertRaises(ValueError) as caught:
                 game.build_ai(level)
             self.assertTrue(str(caught.exception).startswith('unknown AI level: %r' % level), str(caught.exception))
         self.assertEqual(str(caught.exception), "unknown AI level: 'wizard' (genius, genius-<character>, smart, alpha, beta, "
-                                                 "random, net, net-<model>)")
+                                                 "random, net, net-<model>, search, qsearch)")
 
 
 class OfferedLevelsTests(unittest.TestCase):
     """Read where the archive really is or is not in this checkout: the list was made when the game was imported."""
 
     def test_the_level_is_on_offer_exactly_when_the_networks_are_here(self):
-        self.assertEqual(game.AI_LEVELS, THE_FOUR + (('net',) if gallery.available() else ()))
+        self.assertEqual(game.AI_LEVELS, THE_FOUR + (('net', 'search', 'qsearch') if gallery.available() else ()))
 
 
 @unittest.skipUnless(TORCH, 'needs torch')
@@ -194,15 +199,42 @@ class ArchivedTests(unittest.TestCase):
         self.assertEqual([type(player) for player in players], [NetPlayer, NetPlayer])
         self.assertEqual([os.path.normpath(player.checkpoint) for player in players], [where, where])
 
+    def test_the_search_levels_play_the_line_tiers(self):
+        """``search`` is the confirmed deployment default k4s2_b2, ``qsearch`` the high-strength q2ply; both play
+        the archive's b2 policy with the value net of the same seed, one pair drawn per player."""
+        from ai.neural.player import NetPlayer
+        from ai.neural.search import SearchPlayer
+        from ai.neural.search2 import TwoPlySearchPlayer
+        pairs = set()
+        for level, kind, knobs in (('search', SearchPlayer, (4, 2)), ('qsearch', TwoPlySearchPlayer, (4, 2, 2, 2, 1))):
+            for _ in range(24):
+                player = game.build_ai(level)
+                self.assertIs(type(player), kind, level)
+                self.assertIsInstance(player, NetPlayer)
+                self.assertEqual((player.search.candidates, player.search.samples), knobs[:2], level)
+                if kind is TwoPlySearchPlayer:
+                    self.assertEqual((player.search.top2, player.search.k2, player.search.s2), knobs[2:], level)
+                policy = os.path.normpath(player.checkpoint)
+                self.assertTrue(os.path.dirname(policy).startswith(os.path.normpath(gallery.ROOT)), policy)
+                self.assertIn(os.path.basename(policy),
+                              tuple('b2_structured_s%d.ep3.pt' % seed for seed in range(5)))
+                pairs.add((policy, os.path.normpath(player.value_checkpoint)))
+        self.assertGreater(len(pairs), 1)                    # not always the same seed
+        for policy, value in pairs:                          # policy and value of the same seed, both of the archive
+            pseed = re.search(r'_s(\d+)\.ep\d+\.pt$', os.path.basename(policy)).group(1)
+            self.assertEqual(os.path.basename(value), 'value_structured_s%s.ep1.pt' % pseed)
+        spaced = game.build_ai(' Search '.upper())
+        self.assertIs(type(spaced), SearchPlayer)            # case and blanks do not matter, as for the other levels
+
     @unittest.skipUnless(QT, 'needs PyQt5')
     def test_the_level_is_on_offer_and_named(self):
         from ui.dialogs.team_selection import AI_LEVELS, AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES
-        self.assertEqual(game.AI_LEVELS, THE_FOUR + ('net',))
+        self.assertEqual(game.AI_LEVELS, THE_FOUR + ('net', 'search', 'qsearch'))
         self.assertIs(AI_LEVELS, game.AI_LEVELS)                             # the dialog builds its list from it
         self.assertEqual(set(AI_LEVEL_LABELS), set(game.AI_LEVELS))
         for table in (AI_LEVEL_LABELS, AI_LEVEL_NAMES, AI_LEVEL_NOTES):      # what the page is told, too
             self.assertTrue(table['net'])
-            for level in THE_FOUR:
+            for level in THE_FOUR + ('search', 'qsearch'):
                 self.assertTrue(table[level], level)
 
 

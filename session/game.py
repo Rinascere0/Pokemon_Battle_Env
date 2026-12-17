@@ -41,14 +41,23 @@ WAIT, START,END = 0, 1, 2
 #              its seeds when the player is built; on offer only when the
 #              archived networks are checked out
 #   'net-<name>' - the archived network of that name, e.g. 'net-newx16_s3'
+#   'search'     - the search player of the deployment default k4s2_b2: the
+#              archive's b2 policy with the value net of the same seed, one pair
+#              drawn at random when the player is built (docs/ai/DNN_AI.md 25)
+#   'qsearch'    - the same search with the selective second layer, the
+#              high-strength q2ply preset (docs/ai/DNN_AI.md 28); both are on
+#              offer only when the archived networks are checked out
 AI_LEVEL = 'genius'
 
 # The levels a player can pick for the computer opponent in the game: the setup
 # dialog of the '1p' mode offers these.  AI_LEVEL stays the default.  'beta' is left
 # out on purpose, it crashes in about four random games out of ten (PENDING_ISSUES.md,
-# issue 76); the genius characters are left out to keep the list short; 'net' is
-# here when the archived networks are checked out (ai/models, a submodule).
-AI_LEVELS = ('genius', 'smart', 'alpha', 'random') + (('net',) if gallery.available() else ())
+# issue 76); the genius characters are left out to keep the list short; 'net',
+# 'search' and 'qsearch' are here when the archived networks are checked out
+# (ai/models, a submodule) -- 'net' plays the archive's default series, the search
+# levels the line's confirmed deployment tiers over its b2 and value series.
+AI_LEVELS = ('genius', 'smart', 'alpha', 'random') + \
+            (('net', 'search', 'qsearch') if gallery.available() else ())
 
 # old switch, kept for existing code: True is the same as AI_LEVEL = 'beta'
 BETA = False
@@ -80,6 +89,26 @@ def net_model(level):
     return level[len('net-'):].strip() if level.startswith('net-') else None
 
 
+def search_player(level):
+    """A search player of ``level`` over the archive's b2 policy and value nets (``session.game.AI_LEVELS``).
+
+    ``'search'`` is the deployment default ``k4s2_b2`` the line confirmed (the policy's best 4 candidates, 2
+    simulated turns a candidate, the value net at the leaf, ``docs/ai/DNN_AI.md`` 25), ``'qsearch'`` the
+    high-strength selective 2-ply ``q2ply`` on top of it (``docs/ai/DNN_AI.md`` 28).  The policy and the value
+    net are one pair of the same seed, drawn at random when the player is built, as ``net`` draws its model.
+    """
+    seeds = sorted(set(gallery.seeds('b2')) & set(gallery.seeds('value')))
+    if not seeds:
+        raise ValueError('the archive holds no b2 policy with a matching value net (%s)' % gallery.NOT_HERE)
+    seed = random.choice(seeds)
+    policy, value = 'b2_s%d' % seed, 'value_s%d' % seed
+    if level == 'search':
+        from ai.neural.search import SearchPlayer
+        return SearchPlayer(policy, value, candidates=4, samples=2)          # k4s2_b2: the confirmed default
+    from ai.neural.search2 import TwoPlySearchPlayer
+    return TwoPlySearchPlayer(policy, value, candidates=4, samples=2, top2=2, k2=2, s2=1)   # q2ply: the preset
+
+
 def build_ai(level=None):
     """A new computer player of ``level``, the level set by ``AI_LEVEL`` when none is given."""
     if level is None:
@@ -94,10 +123,12 @@ def build_ai(level=None):
     if model:                              # 'net-' with no name is no level, as below
         from ai.neural.player import NetPlayer
         return NetPlayer.load(model)
+    if level.strip() in ('search', 'qsearch'):
+        return search_player(level.strip())
     style = genius_style(level)
     if style is None:
-        raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random, net, net-<model>)'
-                         % (level,))
+        raise ValueError('unknown AI level: %r (genius, genius-<character>, smart, alpha, beta, random, net, '
+                         'net-<model>, search, qsearch)' % (level,))
     return GeniusPlayer(style=style)
 
 class Game:
