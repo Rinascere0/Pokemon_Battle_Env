@@ -1780,9 +1780,10 @@ class SharkChannelTests(unittest.TestCase):
                          (1, 'form', '标准：三国杀', {'games': 0, 'win': 0, 'loss': 0, 'draw': 0, 'unfinished': 0}))
         # ... and its pools of heroes (2026-12-11: the form says which heroes a game may be drawn from)
         # -- and its packs of the wild kingdom (PokeShark #24, 2026-12-15)
+        # -- and five modes since PokeShark #36-#38 (the eight-player identity game, 斗地主, 欢乐成双)
         self.assertEqual(sorted(message['form']), ['art', 'difficulties', 'heroes', 'modes', 'packs', 'pools', 'roles', 'view'])
         self.assertEqual([mode['id'] for mode in message['form']['modes']],
-                         ['duel', 'two_heroes', 'five_player_identity'])
+                         ['duel', 'two_heroes', 'happy_pair', 'five_player_identity', 'eight_player_identity'])
         # the page's game is counted where a battle against the computer is not
         self.assertEqual((self.web.shark_open, self.web.pve_open), (1, 0))
 
@@ -1803,7 +1804,7 @@ class SharkChannelTests(unittest.TestCase):
         for changes, detail in (({'mode': 'x' * 65}, 'mode is a word of the form'),
                                 ({'mode': 'no_such_mode'}, 'unknown mode: no_such_mode'),
                                 ({'seed': 10 ** 9}, 'seed is a whole number from 0 to 999999999, or nothing'),
-                                ({'mode': 'duel'}, 'an identity is chosen in five_player_identity only')):
+                                ({'mode': 'duel'}, 'an identity is chosen in an identity game only')):
             client.send(dict({'v': 1, 'kind': 'open'}, **dict(SHARK_GAME, **changes)))
             self.assertEqual(client.recv(5), _refused(None, 'setup', detail), changes)
         client.send({'v': 1, 'kind': 'answer', 'request': 1, 'answer': {'type': 'next'}})
