@@ -34,7 +34,7 @@ import torch
 from ai.neural import search as S
 from ai.neural.encode import mask_from_state
 from ai.neural.env import SWITCH
-from ai.neural.search import SearchAI, SearchLog, SearchPlayer, _act_of
+from ai.neural.search import SearchAI, SearchLog, SearchPlayer, _act_of, _sim_round
 from ai.smart_ai import evaluate as ev
 from ai.smart_ai.sim import (SeqRandom, by_pid, clone_env, clone_player, link_traps, replay_turn,
                              simulated_battle)
@@ -143,7 +143,8 @@ class TwoPlySearchAI(SearchAI):
         pickers = {me.pid: lambda seat: self._pick_me(ctx, env, me, foe, sb),
                    foe.pid: lambda seat: self._pick_foe(ctx, env, me, foe, sb)}
         sb.rng = SeqRandom(base)
-        try:
+        ctx.game.Round = _sim_round(ctx)                # the replayed turn starts at the decision; its leaf is
+        try:                                             # read one round on (see ``_sim_round``)
             over = replay_turn(battle, {me.pid: act.engine, foe.pid: theirs}, pickers)
         except Exception:
             self.engine_errors += 1
@@ -240,7 +241,8 @@ class TwoPlySearchAI(SearchAI):
         tmp = SearchLog(copy.deepcopy(announced1))
         ctx.game.env, ctx.game.log, ctx.game.utils = env1, tmp, S.Utils(tmp)
         try:
-            state_foe = project(ctx.game, 1 - me1.pid)
+            ctx.game.Round = _sim_round(ctx, 1)         # the leaf world stands one replayed turn past the
+            state_foe = project(ctx.game, 1 - me1.pid)   # decision (see ``_sim_round``)
         finally:
             ctx.game.env, ctx.game.log, ctx.game.utils = saved
         fmask = mask_from_state(state_foe)
@@ -277,7 +279,8 @@ class TwoPlySearchAI(SearchAI):
         pickers = {me2.pid: lambda seat: self._pick_me(ctx, env2, me2, foe2, sb),
                    foe2.pid: lambda seat: self._pick_foe(ctx, env2, me2, foe2, sb)}
         sb.rng = SeqRandom(base2)
-        try:
+        ctx.game.Round = _sim_round(ctx, 1)             # the replayed turn starts at the leaf; its leaf is read
+        try:                                             # one round past that (see ``_sim_round``)
             over = replay_turn(battle, {me2.pid: act2.engine, foe2.pid: theirs2}, pickers)
         except Exception:
             self.engine_errors += 1

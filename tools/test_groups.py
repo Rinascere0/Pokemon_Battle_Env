@@ -183,6 +183,7 @@ GROUPS = {
             'tests.test_rl_structured_mixture',
             'tests.test_rl_training_state',
             'tests.test_search2',
+            'tests.test_search_leaf_round',
             'tests.test_tiers',
         ),
         'expected_skips': {},

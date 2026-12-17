@@ -17,6 +17,14 @@
 - **验收（L1，动了引擎）：** `tests.test_rules_settle_moves` + `tests.test_rules_fixes_41`（14）、`tests.test_engine_turn`（86）、`tests.test_engine_exit`（5）、`tests.test_battle_steps`（15）全绿；`tests.test_rules_corpus`（607 局规则语料）原样通过——语料里没有这一情形的对局，无差异、不重录；`tests.test_session`（39）与 `tests.test_equivalence`（71）的录像对照全绿；`tests.test_genius_ai`（37）、`tests.test_smart_ai`（61）全绿。冒烟 1a（随机 500 局）：`Illegal actions the environment had to replace: 0`、重放 20/20 一致；冒烟 2a（SmartPlayer vs AlphaPlayer 8 局）：`undecided: none`、`AI internal errors: 0`。Python 3.12.3（`~/workspace/poke_envs/py312`）。
 - **声明的差异：** 一处规则变化——决定胜负的那一击不再触发其后的换人效果（本修复要修的行为），其余对局结果与 607 局语料逐局相同。
 
+### #164 — fix(search): the leaf reads the round the turn leaves the battle in
+
+- **修复前：** 搜索选手（[`docs/ai/DNN_AI.md`](ai/DNN_AI.md) 第 25 节）在假设世界里回放候选 × 回应时，投影读到的轮次是错的。假设世界是整个搜索共享的一个 `SimGame`，而引擎的回合流程在每个回放回合末把它的轮数 +1（`TurnFlow._replacements`），所以投影读到的是"这一决策已经回放了几回合"，不是对局的轮次：对方的回应视图恒读到 0，一片叶子读到的是它自己的重放序号（同一决策的叶子互相说不在同一天），第 2 层（`qsearch:`）的对手视图读到层-1 的重放总数、叶子接着往下数。轮次经 `observe` 的 `'round'` 进编码器的特征 1682（`min(round,200)*0.005`）——这一处特征对搜索的每一次投影都是伪的。
+- **原因与修复：** 搜索路径上 `game.Round` 的读者只有 `observe` 一处（记忆数 'round' 事件不看值、`Told.note` 不存它们）。语义现在一处说清（`ai/neural/search.py` 的 `_sim_round`：每个投影先把共享世界设到该点座位会看到的轮次），五个投影点各设一次——对方的回应读决策所在的轮，叶子读决策的下一轮，第 2 层的视图和叶子读再往后一、两轮（`ai/neural/search2.py`）。
+- **证据：** 固定轨迹探针（未训练小网、预设队、种子固定，`qsearch:` 与 `search:` 双座位）：修复前伪影坐实（对手视图 0、同一决策的叶子轮次互不一致、层-2 视图 = 重放总数），修复后五处全部读真实轮次（R / R+1 / R+1 / R+2，逐行均匀成立）。守住它的回归测试：`tests/test_search_leaf_round.py` 3 条（登记 `neural` 组；跨 30/37 轮的对局上断言到每一片叶子）。
+- **声明的差异（行为影响，配对回归单独记录）：** 搜索决策可能因轮次特征而变。现部署的 `q2ply` 预设在两棵树上打同一批对局（master 对本分支，五种子 × 200 对 × {Smart, Genius}，共 8,000 局，逐局配对）：配对分差（胜 +1/负 −1/超时 0）Smart **−0.006 [−0.035, +0.023]**、Genius **−0.002 [−0.032, +0.029]**，双双跨零——没有可验证的对局行为变化；两臂零搜索错误，改判次数 45,901 → 44,984（约 −2%，决策确实动了一点）。读数与如实注记（现行部署网是在带伪影的叶子上训出来的，这批对局读不出训练/部署的分布差）记在 [`docs/ai/DNN_AI.md`](ai/DNN_AI.md) 第 28 节。
+- **验收（L2）：** 全套 2,129 条：2,121 通过、0 失败归本改动、8 处失败为桌面/网页组的子模块未检出环境性失败（未改动的 master 上逐一同败对照归因）、67 条跳过；`test_search2` 8/8、`test_rl_search` 11/11、新 3 条全绿；`check_docs` 841 链接 OK。
+
 ## 2026-12-16
 
 ### #161 — chore(stage6f): the wrap-up — main/ and the root shells are gone, the docs point at the new homes
@@ -617,6 +625,7 @@
   - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
   - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等待守卫后实际运行 49 秒；AI 内部错误 0）。
   - 预算：1 次失败定向运行（`tests/test_rules_registry.py` 仍期望 `item` 登记表为空、`tests/test_engine_turn.py` 计数 5 处 `Switch` 返回因 Eject Button/Red Card 共用 1 处变为 4），1 个修复循环；此后定向、30/30 变异与全量 L3 门禁一次通过。
+  - 
 ### #114 — ai/models: the distilled networks and the search player's value networks as two new series
 
 训练这条线的第 6 步留下的网络进了模型库：蒸馏出来的五个策略（训练方案 7.5 节）和搜索选手用的五个价值网。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交 `e04e736`（Rinascere0/PBE_models#1），`tests/test_rl_search.py` 多一条，文档记读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
