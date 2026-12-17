@@ -8,6 +8,15 @@
 
 ## 2026-12-17
 
+### #162 — A pivot whose hit ended the battle does not switch its user out
+
+- **修复前的症状：** U-turn 等后攻换人的招式把对方最后一只宝可梦打倒时，对局已经分出胜负，引擎仍向出招一方的座位要补位换人，并把这次换人做掉，然后才在回合末判负：战报里"游戏已结束"之后跟着一次没有意义的换上/换下。
+- **原因：** `Utils._pivot_switch` 只看使用者自己是否还活着（倒了才不换），不看对方一侧是否已经全倒。
+- **修复后的行为：** 这一击把对方一侧打到全倒时，对局先分胜负：使用者留在场上，不再要补位、不再换人；胜负照旧在回合末由 `Utils.check_switch` 判定并宣布。对方一侧还有宝可梦时，换人照旧。Baton Pass、Parting Shot 本身不造成伤害，走同一处出口，行为不受影响；Dragon Tail / Circle Throw（`target.alive` 挡住）与 Eject Button / Red Card（持有者存活才触发）原本就不触发，未改。
+- **回归测试：** 新模块 `tests/test_rules_pivot_battle_end.py`（登记进 `tools/test_groups.py` 的 `rules` 组）：U-turn 打倒对方最后一只→使用者留下、`flow.done`；对方还有替补→照旧换上；Volt Switch 打倒对方最后一只→使用者留下。三条在 `5135d88` 上失败，随本修复通过。
+- **验收（L1，动了引擎）：** `tests.test_rules_settle_moves` + `tests.test_rules_fixes_41`（14）、`tests.test_engine_turn`（86）、`tests.test_engine_exit`（5）、`tests.test_battle_steps`（15）全绿；`tests.test_rules_corpus`（607 局规则语料）原样通过——语料里没有这一情形的对局，无差异、不重录；`tests.test_session`（39）与 `tests.test_equivalence`（71）的录像对照全绿；`tests.test_genius_ai`（37）、`tests.test_smart_ai`（61）全绿。冒烟 1a（随机 500 局）：`Illegal actions the environment had to replace: 0`、重放 20/20 一致；冒烟 2a（SmartPlayer vs AlphaPlayer 8 局）：`undecided: none`、`AI internal errors: 0`。Python 3.12.3（`~/workspace/poke_envs/py312`）。
+- **声明的差异：** 一处规则变化——决定胜负的那一击不再触发其后的换人效果（本修复要修的行为），其余对局结果与 607 局语料逐局相同。
+
 ### #164 — fix(search): the leaf reads the round the turn leaves the battle in
 
 - **修复前：** 搜索选手（[`docs/ai/DNN_AI.md`](ai/DNN_AI.md) 第 25 节）在假设世界里回放候选 × 回应时，投影读到的轮次是错的。假设世界是整个搜索共享的一个 `SimGame`，而引擎的回合流程在每个回放回合末把它的轮数 +1（`TurnFlow._replacements`），所以投影读到的是"这一决策已经回放了几回合"，不是对局的轮次：对方的回应视图恒读到 0，一片叶子读到的是它自己的重放序号（同一决策的叶子互相说不在同一天），第 2 层（`qsearch:`）的对手视图读到层-1 的重放总数、叶子接着往下数。轮次经 `observe` 的 `'round'` 进编码器的特征 1682（`min(round,200)*0.005`）——这一处特征对搜索的每一次投影都是伪的。
@@ -616,6 +625,7 @@
   - 界面的 dump 没有重录：未改任何公告（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 5 节第 3 条），7 份界面与线上记录全部 0 differ。
   - 冒烟 1a、1b、2a、2b、3：退出码均为 0（等待守卫后实际运行 49 秒；AI 内部错误 0）。
   - 预算：1 次失败定向运行（`tests/test_rules_registry.py` 仍期望 `item` 登记表为空、`tests/test_engine_turn.py` 计数 5 处 `Switch` 返回因 Eject Button/Red Card 共用 1 处变为 4），1 个修复循环；此后定向、30/30 变异与全量 L3 门禁一次通过。
+  - 
 ### #114 — ai/models: the distilled networks and the search player's value networks as two new series
 
 训练这条线的第 6 步留下的网络进了模型库：蒸馏出来的五个策略（训练方案 7.5 节）和搜索选手用的五个价值网。**没有改代码**：子模块 `ai/models` 指向 `Rinascere0/PBE_models` 的新提交 `e04e736`（Rinascere0/PBE_models#1），`tests/test_rl_search.py` 多一条，文档记读数。细节在 [`ai/DNN_AI.md`](ai/DNN_AI.md) 第 26 节。
