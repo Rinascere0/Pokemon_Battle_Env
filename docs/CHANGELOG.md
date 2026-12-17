@@ -17,6 +17,7 @@
 - **界面：** 对战设置对话框的“AI 对手”各多一项 Net / Search / QSearch，名字与说明在 `ui/dialogs/team_selection.py` 的三张表里；网页经 `/api/config` 拿同一份（`ai_levels`/`ai_names`/`ai_notes`），页面侧无需另改。
 - **验收（L1，动了对局入口和模型库默认）：** 全套 **2,133 条：2,125 通过、0 失败归本改动**、8 处失败为桌面/网页组子模块未检出的环境性失败（未改动 master 上逐一同败归因）、67 条跳过；`tests/test_rl_gallery.py`（无库时新级别照“不在”报错、有库时类型/knobs/归档路径/同种子配对逐项守住）、`tests/test_tiers.py`（两个搜索级别逐分级接队伍）、`tests/test_ui_setup.py`（对话框选项与全级别可构造）、`tests/test_engine_rng.py`（`search_player` 的抽取登记）；`check_docs` 通过。竞技场冒烟：`search` 级别的选手对 SmartPlayer 真局 0 内部错误、约 50 ms/决策（载下口径）。
 - **声明的差异：** `net` 抽的是 `b2_s<k>`（不再 `newx16_s<k>`——这就是本轮的目的）；`search`/`qsearch` 是新增对手级别。要复现某张网络的旧对局，照旧用 `net-<名字>` 或 `search:`/`qsearch:` 座位指定。
+- **顺带更正（同一段文字里的旧数，一并改掉）：** 根 [`README.md`](../README.md) 把模型库写成“12 个网络、91 MB”和“167 MB”，是加 `b2` 系列（#132）之前的数，照 `models.json` 更正为 27 个网络、204 MB；级别表加上 `search`、`qsearch` 两行；结尾一句“最好的网络对教师 49.5、分不出高下”是第 5 步的结论，改写成现状（`b2` 约 58 / 51，搜索 68 / 58，2-ply 69–70 / 60；对策略 AI / 对 Genius）。桌面端离屏实测：7 个等级都在下拉里，三条新说明完整放得下。
 
 ## 2026-12-17
 

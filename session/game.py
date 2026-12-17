@@ -99,7 +99,8 @@ def search_player(level):
     """
     seeds = sorted(set(gallery.seeds('b2')) & set(gallery.seeds('value')))
     if not seeds:
-        raise ValueError('the archive holds no b2 policy with a matching value net (%s)' % gallery.NOT_HERE)
+        raise ValueError('the archive holds no b2 policy with a matching value net: bring it to the commit the '
+                         'repository names (git submodule update --init ai/models)')
     seed = random.choice(seeds)
     policy, value = 'b2_s%d' % seed, 'value_s%d' % seed
     if level == 'search':

@@ -65,10 +65,11 @@ is not initialized, the UI shows a status line with the command above instead of
 
 **Archived neural networks (separate repository, git submodule):** the checkpoints at which the
 imitation-learning line of the neural AI arrived are kept in `PBE_models`, mounted at `ai/models/`
-(twelve networks, 91 MB). `git submodule update --init ai/models` fetches them (a `--recursive`
-clone takes them along). The computer opponent `net` -- **Net** in the setup dialog, on the desktop
-and on the page -- is offered only while they are checked out. What they are and how they score is
-in the submodule's README and in [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md), section 24.
+(27 networks, 204 MB). `git submodule update --init ai/models` fetches them (a `--recursive`
+clone takes them along). The computer opponents that play them -- **Net**, **Search** and **QSearch**
+in the setup dialog, on the desktop and on the page -- are offered only while they are checked out.
+What they are and how they score is in the submodule's README and in [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md),
+sections 24 to 28.
 
 ---
 
@@ -165,10 +166,10 @@ Local **human vs. human** on one machine is implemented via `Game(mode='2p')` an
 
 ### Built-in AIs (offline)
 
-The default computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `session/game.py` with one line. In the `1p` mode the setup dialog overrides it for each battle with one of `genius`, `smart`, `alpha` and `random` (`Game(mode='1p', ai_level=...)`), and with `net` when the archived neural networks are checked out (the row below); `beta` is not offered there:
+The default computer opponent of the `1p` (PVE) and `test` (AI vs. AI) modes is chosen in `session/game.py` with one line. In the `1p` mode the setup dialog overrides it for each battle with one of `genius`, `smart`, `alpha` and `random` (`Game(mode='1p', ai_level=...)`), and with `net`, `search` and `qsearch` when the archived neural networks are checked out (the rows below); `beta` is not offered there:
 
 ```python
-AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta' | 'random' | 'net' | 'net-<model>'
+AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta' | 'random' | 'net' | 'net-<model>' | 'search' | 'qsearch'
 ```
 
 | Key | Class | How it plays |
@@ -179,9 +180,11 @@ AI_LEVEL = 'genius'   # 'genius' | 'genius-gambler' | 'smart' | 'alpha' | 'beta'
 | `alpha` | `AlphaPlayer` (`ai/legacy/tool.py`) | The previous default: a weighted random mix of simple heuristics |
 | `beta` | `BetaPlayer` (`ai/legacy/tool2.py`) | Older variant of `alpha` |
 | `random` | `RandomPlayer` | Uniformly random legal action |
-| `net`, `net-<name>` | `NetPlayer` (`ai/neural/player.py`) | A trained network playing as it learned from the `smart` AI. The archived networks come with the repository as a submodule (`ai/models`, [PBE_models](https://github.com/Rinascere0/PBE_models), 167 MB: `git submodule update --init ai/models`): `net` takes one of the default series `newx16` for every game, `net-newx16_s3` that one, and the setup dialog offers the level as **Net** only while the submodule is checked out. A network trained here plays the same way by path (`POKE_RL_MODEL`); see [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
+| `net`, `net-<name>` | `NetPlayer` (`ai/neural/player.py`) | A trained network playing as it learned: from the `smart` AI, and later in the line from the search player. The archived networks come with the repository as a submodule (`ai/models`, [PBE_models](https://github.com/Rinascere0/PBE_models), 204 MB: `git submodule update --init ai/models`): `net` takes one of the default series `b2` for every game -- the line's strongest bare policy --, `net-newx16_s3` that one, and the setup dialog offers the level as **Net** only while the submodule is checked out. A network trained here plays the same way by path (`POKE_RL_MODEL`); see [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md) |
+| `search` | `SearchPlayer` (`ai/neural/search.py`) | The search player of the line's deployment default `k4s2_b2`: the `b2` policy proposes its four best actions, every (action, the foe's reply) is replayed twice in the strategy AI's hypothetical world, and a value network reads the leaves. One pair `b2_s<k>` and `value_s<k>` of the same seed is drawn for every game; **Search** in the setup dialog, only while the submodule is checked out ([`DNN_AI.md`](docs/ai/DNN_AI.md), section 25) |
+| `qsearch` | `TwoPlySearchPlayer` (`ai/neural/search2.py`) | The same search with the selective second layer (`q2ply`, the line's high-strength tier): stronger than `search`, about 2.5 times slower a decision; **QSearch** in the setup dialog ([`DNN_AI.md`](docs/ai/DNN_AI.md), section 28) |
 
-`SmartPlayer` and `GeniusPlayer` read the public observation only, never hidden information, and never touch the live battle while they think. They are documented in [`docs/ai/`](docs/ai/) (in Chinese): an [overview](docs/ai/README.md) of how to choose, test and benchmark them and how to write an AI of your own, [`SMART_AI.md`](docs/ai/SMART_AI.md) on the strategy AI and [`GENIUS_AI.md`](docs/ai/GENIUS_AI.md) on the reading AI, its five characters and the league. In short: `SmartPlayer` beat the previous default 453 to 25, the reading AI plays `SmartPlayer` about even and is the default now, and its five characters are told apart by how they read rather than by how much they win. The archived networks imitate `SmartPlayer`; the best of them score 49.5 against it on teams they never saw, which is not apart from even ([`DNN_AI.md`](docs/ai/DNN_AI.md), section 24).
+`SmartPlayer` and `GeniusPlayer` read the public observation only, never hidden information, and never touch the live battle while they think. They are documented in [`docs/ai/`](docs/ai/) (in Chinese): an [overview](docs/ai/README.md) of how to choose, test and benchmark them and how to write an AI of your own, [`SMART_AI.md`](docs/ai/SMART_AI.md) on the strategy AI and [`GENIUS_AI.md`](docs/ai/GENIUS_AI.md) on the reading AI, its five characters and the league. In short: `SmartPlayer` beat the previous default 453 to 25, the reading AI plays `SmartPlayer` about even and is the default now, and its five characters are told apart by how they read rather than by how much they win. The archived networks imitate `SmartPlayer` and, from the search player on, what it chose: the strongest bare policy among them (`b2`) scores about 58 against `SmartPlayer` on teams it never saw and about 51 against `GeniusPlayer`; the search player built on it 68 and 58, its selective 2-ply version 69 to 70 and 60 ([`DNN_AI.md`](docs/ai/DNN_AI.md), sections 24 to 28).
 
 #### Tests
 
