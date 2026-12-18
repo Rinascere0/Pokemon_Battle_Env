@@ -221,6 +221,33 @@ process.stdout.write(JSON.stringify(out));""" % (json.dumps(users), json.dumps(u
                           home.at(0, 0, 4), home.at(96, 188, 3), home.at(384, 96, 3, -2), home.at(128, 96, 3, -1)),
                          (False, (200, 200), (200, 200), (456, 122), (210, 193), (0, 0), (168, 164), (200, 200), (200, 72)))
 
+    def test_the_clamped_line_leaves_the_target_on_its_place(self):
+        """On a phone the two centres stand in a column: the clip's line keeps some length by the clamp, but the
+        clamp no longer ends it at the target's own place -- there the target's cel stands on the target (the
+        page's way too), so a move's echo is drawn around the Pokémon itself and not a span to the side (the
+        portrait "two foes").  Where no axis is clamped (a desk) the line stretches as it always did."""
+        cases = [(262, 107, 262, 35), (200, 200, 230, 210), (200, 420, 780, 90)]
+        points = [(384, 96, 1, -2), (390, 96, 1, -2), (128, 224, 1, -1), (148, 224, 1, -1)]
+        got = _run_fx({}, """
+var out = [];
+%s.map(function (c) {
+  var m = FX.mapper([c[0], c[1]], [c[2], c[3]], false);
+  out.push(%s.map(function (p) { return m.at(p[0], p[1], p[2], p[3]); }));
+});
+process.stdout.write(JSON.stringify(out));""" % (json.dumps(cases), json.dumps(points)))
+        for c, page in zip(cases, got):
+            mine = plan.mapper(c[:2], c[2:], False)
+            for p, at in zip(points, page):
+                self.assertTrue(close(mine.at(*p), at), (c, p))
+        # the target's cel on the target where an axis is clamped, its own offsets kept
+        self.assertEqual(plan.mapper((262, 107), (262, 35), False).at(384, 96, 1, -2), (262, 35))
+        self.assertEqual(plan.mapper((262, 107), (262, 35), False).at(390, 96, 1, -2), (268, 35))
+        self.assertEqual(plan.mapper((200, 200), (230, 210), False).at(384, 96, 1, -2), (230, 210))
+        # no clamp: the clip's screen stretches between the two as it always did
+        m = plan.mapper((200, 420), (780, 90), False)
+        self.assertEqual((m.at(384, 96, 1, -2), m.at(390, 96, 1, -2), m.at(148, 224, 1, -1)),
+                         ((780.0, 90.0), (793.59375, 90.0), (245.3125, 420.0)))
+
     def test_whose_pokemon_a_clip_s_two_cels_stand_for(self):
         """The sides whose Pokémon a clip's two cels stand for: the step's user and target -- but for an ``OppMove``
         clip, made for the other side's using the move, the other way round (it is played as it was made, with the
