@@ -1106,8 +1106,9 @@ class SetupDialogTests(unittest.TestCase):
 
     def test_what_the_web_client_imports_is_still_there(self):
         """``app.web_server`` takes these from here; the web client's dialog mirrors this one."""
-        # the tables name 'net' always; the list offers it only when the archived networks are checked out
-        self.assertEqual(set(AI_LEVEL_LABELS), set(game_mod.AI_LEVELS) | {'net'})
+        # the tables name the archive's levels always; the list offers them only when the
+        # archived networks are checked out
+        self.assertEqual(set(AI_LEVEL_LABELS), set(game_mod.AI_LEVELS) | {'net', 'search', 'qsearch'})
         self.assertEqual(TeamChoice(mode='random', tier='uu').to_wire(), 'RANDOM|uu')
         self.assertEqual(TeamChoice(mode='random', preset_id=500, tier='uu').to_wire(), 'RANDOM|uu')
 
@@ -1516,8 +1517,12 @@ class OpponentLevelTests(unittest.TestCase):
 
     @quiet
     def test_every_level_on_offer_can_be_built(self):
-        # 'net' is on offer when the archived networks are checked out (ai/models, a submodule), and only then
-        self.assertEqual(game_mod.AI_LEVELS, ('genius', 'smart', 'alpha', 'random') + (('net',) if gallery.available() else ()))
+        # 'net', 'search' and 'qsearch' are on offer when the archived networks are checked out (ai/models, a
+        # submodule), and only then -- building the search levels needs torch too, which the desktop CI group
+        # has not, with the archive unchecked out
+        self.assertEqual(game_mod.AI_LEVELS,
+                         ('genius', 'smart', 'alpha', 'random')
+                         + (('net', 'search', 'qsearch') if gallery.available() else ()))
         self.assertNotIn('beta', game_mod.AI_LEVELS)         # it crashes in four games out of ten
         for level in game_mod.AI_LEVELS:
             game_mod.build_ai(level)

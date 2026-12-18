@@ -37,7 +37,8 @@ MODULE_RANDOM = random                      # the module every engine module imp
 # the tier and the opponent of a game are drawn) or the player's own (a built-in AI picks a move)
 MODULE_DRAWS = {
     'engine/pokemon.py': ('__init__',),
-    'session/game.py': ('genius_style', 'net_model'),        # the opponent of a game: its character, or the network of level "net"
+    'session/game.py': ('genius_style', 'net_model', 'search_player'),   # the opponent of a game: its character, the network of
+                                                                         # level "net", or the seed pair of the search levels
     'ai/players.py': ('gen_action', 'gen_switch', 'gen_move'),
     'session/match.py': ('deal_tier',),           # the tier of a game, drawn there since stage 4c of the refactor
 }

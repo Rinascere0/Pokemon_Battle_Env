@@ -60,6 +60,14 @@ def default():
                   if model['series'] == found['default']['series'] and model['seed'] in found['default']['seeds'])
 
 
+def seeds(series):
+    """The seeds the archive holds of ``series``, sorted; ``ValueError`` when the networks are not here."""
+    found = manifest()
+    if not found:
+        raise ValueError(NOT_HERE)
+    return sorted(model['seed'] for model in found['models'] if model['series'] == series)
+
+
 def checkpoint_of(text):
     """``text`` where the path of a checkpoint is taken: a path stays what it is, a name of an archived network becomes
     its path (``ValueError`` when there is none).  What names an existing file, what has a directory separator in it

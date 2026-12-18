@@ -26,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from ai import gallery                                                   # noqa: E402
 from data import teams as read_team# noqa: E402
 
 from data.teams import TeamParseError, preset_team_path
@@ -232,6 +233,23 @@ class DealtTierTests(unittest.TestCase):
                 game.give_tier()
             player.set_team()
             self.assertEqual(tiers_of(player.pkms), [tier])
+
+    @unittest.skipUnless(TORCH, 'torch is not installed')
+    @unittest.skipUnless(gallery.available(), gallery.NOT_HERE)
+    @quiet
+    def test_the_search_levels_take_their_team_from_the_tier_dealt_too(self):
+        """The archive's search levels: real networks, the pair drawn at the build (so outside the draw of the
+        tier, which patches the same ``random.choice``)."""
+        import torch
+        self.addCleanup(torch.set_num_threads, torch.get_num_threads())
+        for level in ('search', 'qsearch'):
+            player = game_mod.build_ai(level)                # the seed pair is drawn here, unpatched
+            game = self.game_with(player)
+            for tier in read_team.TIERS:
+                with patch.object(game_mod.random, 'choice', return_value=tier):
+                    game.give_tier()
+                player.set_team()
+                self.assertEqual(tiers_of(player.pkms), [tier], (level, tier))
 
     @quiet
     def test_what_the_human_chose_decides_the_tier_of_the_game(self):
