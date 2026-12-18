@@ -294,13 +294,21 @@
       }};
     }
     // one above the other rather than side by side (a phone): the line keeps some length, or the screen
-    // of the clip would fold up
+    // of the clip would fold up.  Where an axis is clamped, the line no longer ends at the target's own
+    // place; there the target's cel takes its stand on the target instead (as with ``home``), so a move's
+    // animation stays on the Pokémon it is made on.
     var dx = target[0] - user[0], dy = target[1] - user[1];
-    var sx = (Math.abs(dx) < 64 ? (dx < 0 ? -64 : 64) : dx) / (TARGET[0] - USER[0]);
-    var sy = (Math.abs(dy) < 32 ? (dy < 0 ? -32 : 32) : dy) / (TARGET[1] - USER[1]);
-    return {mirror: sx < 0, screen: screen, at: function (x, y, focus) {
+    var xc = Math.abs(dx) < 64, yc = Math.abs(dy) < 32;
+    var sx = (xc ? (dx < 0 ? -64 : 64) : dx) / (TARGET[0] - USER[0]);
+    var sy = (yc ? (dy < 0 ? -32 : 32) : dy) / (TARGET[1] - USER[1]);
+    return {mirror: sx < 0, screen: screen, at: function (x, y, focus, pattern) {
       if (focus === 4) return screen(x, y);
-      return [user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy];
+      var px = user[0] + (x - USER[0]) * sx, py = user[1] + (y - USER[1]) * sy;
+      if (pattern === -2) {
+        if (xc) px = x + target[0] - TARGET[0];
+        if (yc) py = y + target[1] - TARGET[1];
+      }
+      return [px, py];
     }};
   }
 

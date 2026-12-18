@@ -361,15 +361,24 @@ def mapper(user, target, home, screen=None):
             return (x + user[0] - frm[0], y + user[1] - frm[1])
         return Mapping(False, at, screen)
     # one above the other rather than side by side: the line keeps some length, or the screen of the clip would
-    # fold up
+    # fold up.  Where an axis is clamped, the line no longer ends at the target's own place; there the target's
+    # cel takes its stand on the target instead (as with ``home``), so a move's animation stays on the Pokémon
+    # it is made on.
     dx, dy = target[0] - user[0], target[1] - user[1]
-    sx = (dx if not abs(dx) < 64 else (-64 if dx < 0 else 64)) / (TARGET[0] - USER[0])
-    sy = (dy if not abs(dy) < 32 else (-32 if dy < 0 else 32)) / (TARGET[1] - USER[1])
+    x_clamped, y_clamped = abs(dx) < 64, abs(dy) < 32
+    sx = ((-64 if dx < 0 else 64) if x_clamped else dx) / (TARGET[0] - USER[0])
+    sy = ((-32 if dy < 0 else 32) if y_clamped else dy) / (TARGET[1] - USER[1])
 
     def at(x, y, focus, pattern=None):                  # ``pattern``: of a Pokémon's cel, which slot is its own (a home play alone)
         if focus == 4:
             return screen(x, y)
-        return (user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy)
+        px, py = user[0] + (x - USER[0]) * sx, user[1] + (y - USER[1]) * sy
+        if pattern == -2:
+            if x_clamped:
+                px = x + target[0] - TARGET[0]
+            if y_clamped:
+                py = y + target[1] - TARGET[1]
+        return (px, py)
     return Mapping(sx < 0, at, screen)
 
 
