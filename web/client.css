@@ -902,6 +902,12 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] #log {
   position: fixed; z-index: 60;
   left: 0; right: 0; bottom: 0;
+  /* the sheet's cap keeps the head with the Close on the screen.  ``dvh`` first, ``vh`` behind it: where the
+     dynamic viewport height is not known (older phone kernels: WeChat's, old Android WebViews) the whole
+     ``min(76dvh, …)`` line is dropped and an uncapped sheet grows with its content until its head -- the only
+     way back to the battle -- sits above the screen (the user's report of 2026-12-18); ``vh`` is known
+     everywhere, so it is the fallback, ``dvh`` the refinement where the browser has it */
+  height: min(76vh, 620px);
   height: min(76dvh, 620px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-radius: 14px 14px 0 0;
