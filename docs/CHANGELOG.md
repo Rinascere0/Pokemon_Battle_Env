@@ -8,6 +8,12 @@
 
 ## 2026-12-18
 
+### #168 — fix(web): the phone log sheet keeps its head (and its Close) on the screen
+
+- **修复前（用户 2026-12-18 手机端报告）：** 手机竖屏把整个战报打开后，整屏都是战报、没有回到对战的出口。战报抽纸的高度写的是 `height: min(76dvh, 620px)`——不认识动态视口单位 `dvh` 的手机内核（微信 X5、旧 Android WebView 等）把这一整条声明丢掉，抽纸失去高度上限，随战报内容向上长到超出屏幕：表头连同右上角的 Close 被顶出屏幕上方，抽纸又把遮罩全部盖住——对局打得越久（战报越长）点开越必现。新一点的内核（`vh` 及以上）不受影响，所以此前没暴露。
+- **修复：** 抽纸的高度给两行——先 `height: min(76vh, 620px)` 兜底（`vh` 到处都认识），再 `height: min(76dvh, 620px)`（认 `dvh` 的浏览器用它收得贴一点）。表头连同 Close 从此总在屏内；认 `dvh` 的浏览器行为不变。
+- **验证：** 无头 Chromium 移动仿真（iPhone 13 / Pixel 7 竖屏、iPhone 13 横屏、iPad）：抽纸打开后 Close 都在屏内、点它关掉（改动前后一致）；服务器送出的 `client.css` 确认两行都在（旧内核按级联落到 `vh` 兜底行）。桌面布局的战报是常驻右栏，无抽纸，不受影响。
+
 ### #167 — fix(ui): a move's animation stays on the target when the phone's line is clamped
 
 - **症状：** 手机竖屏上，对手宝可梦会出现“两只一样的重复显示”：命中它的招式动画（如精神强念）播放时，场上有两个完整的对手轮廓叠在一起，且整体偏离它的名牌。
