@@ -298,6 +298,31 @@ def fit(zone_w, zone_h, w, h):
     return min(SPRITE_SCALE, ZONE_SHARE * zone_w / max(w, 1), ZONE_SHARE * zone_h / max(h, 1))
 
 
+# Where a Pokémon's feet stand while the stage of a phone's page draws it (web/fx.js Stage, the user's word
+# of 2026-12-21: the small ones stood in the middle of the air): the zone's bottom edge less an inset.  On
+# its side the zones are the field's own boxes (client.css [data-fx="on"], scaled with the field) and the
+# insets put the feet on the picture's ground (342 and 232 of the field's 370); held upright they are the
+# grid's rows, and the feet keep to the line the static pictures stand on (client.css
+# [data-layout="tall"] .pivot, the same inset).  A desk draws with None of these: there the Pokémon keeps
+# the middle of its zone, which a theme's scene and plates are tuned to.
+FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6}}
+
+
+def feet_of(zone, layout, side):
+    """The y the feet of ``side`` ('my' | 'foe') stand at on ``layout`` ('tall' | 'wide' | anything else):
+    the zone's bottom less the layout's inset, or None where the Pokémon keeps the zone's middle."""
+    inset = FEET_INSETS.get(layout)
+    return None if not inset else zone[1] + zone[3] - inset[side]
+
+
+def place_of(zone, feet, height, scale):
+    """Where the drawn centre of a sprite of ``height`` pixels shown ``scale`` times stands (a page's
+    ``place_of``): over the ground ``feet`` where the side has one -- its feet reach it --, else in the
+    middle of the zone, as a desk has always drawn it."""
+    y = zone[1] + zone[3] / 2 if feet is None else feet - height * scale / 2
+    return js_round(zone[0] + zone[2] / 2), js_round(y)
+
+
 def plate_tops(top):
     """Where the plates of a Pokémon stand whose top-most drawn pixel is ``top`` pixels under the field's top:
     the tops of its badges, its name and its HP bar, in the field's own coordinates (the page's plateTops)."""

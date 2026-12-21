@@ -390,6 +390,41 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(plan.ink_top(96, 190, [bytes(96 * 60 * 4) + bytes([1, 2, 3, 255]) * 96 * 130]), 60)
         self.assertEqual(plan.ink_top(7, 6, [bytes(7 * 6 * 4)]), 6)
 
+    def test_where_the_feet_of_a_pokemon_stand(self):
+        """On a phone's page the stage draws a Pokémon with its feet on the ground, not in the middle of the
+        air (the user's word of 2026-12-21): the ground is its zone's bottom edge less the layout's inset
+        (``feet_of`` -- the picture's ground on its side, the static pictures' line held upright), and the
+        drawn centre stands so that the feet reach it (``place_of``).  A desk has no ground: the Pokémon
+        keeps the middle of its zone, which a theme's scene and plates are tuned to (the stage of the desktop
+        window draws so: ui/fx_stage.py Side.layout, no feet there)."""
+        rng = self.rng
+        zones = [(43, 160, 232, 234), (326, 69, 206, 226), (30, 72, 150, 72), (0, 0, 132, 72), (10, 5, 90, 60)]
+        cases = []
+        for zone in zones:
+            for layout in ('tall', 'wide', 'desktop', None):
+                for side in ('my', 'foe'):
+                    feet = plan.feet_of(zone, layout, side)
+                    for h, scale in ((80, 1.0), (100, 1.5), (12, 0.4), (200, 0.9)):
+                        cases.append({'zone': list(zone), 'layout': layout, 'side': side, 'feet': feet,
+                                      'h': h, 'scale': scale})
+        got = _run_fx({'cases': cases}, "process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) {"
+                       " return [FX.feetOf(c.zone, c.layout, c.side), FX.placeOf(c.zone, c.feet, c.h, c.scale)]; })));")
+        self.assertEqual(len(got), len(cases))
+        for case, (feet, place) in zip(cases, got):
+            self.assertEqual(feet, case['feet'], case)
+            self.assertEqual(place, list(plan.place_of(case['zone'], case['feet'], case['h'], case['scale'])), case)
+            if case['feet'] is None:                   # a desk: the middle of the zone, as it has always been
+                self.assertEqual(place[1], plan.js_round(case['zone'][1] + case['zone'][3] / 2), case)
+            else:                                      # the drawn bottom edge lands on the ground (to the round)
+                self.assertAlmostEqual(place[1] + case['h'] * case['scale'] / 2, case['feet'], delta=0.5, msg=case)
+        # and what the insets come to on the field of the spec (600 x 370): the zones of a phone on its side
+        # (client.css [data-fx="on"]) put the feet at 342 and 232; held upright a line from the zone's bottom
+        # (the static pictures' own, client.css [data-layout="tall"] .pivot)
+        self.assertEqual([plan.feet_of(zone, 'wide', side) for zone, side in
+                          (((43, 160, 232, 234), 'my'), ((326, 69, 206, 226), 'foe'))], [342, 232])
+        self.assertEqual([plan.feet_of(zone, 'tall', side) for zone, side in
+                          (((30, 72, 150, 72), 'my'), ((30, 72, 150, 72), 'foe'))], [140, 138])
+
     def test_the_window_is_laid_out_as_the_page_s_style_sheet_says(self):
         """Where the two Pokémon and their plates stand on the window is read off the page's style sheet: the same
         numbers on both clients (the page places them from the window's top-left, as Qt does)."""

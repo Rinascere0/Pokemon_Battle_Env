@@ -823,7 +823,9 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
   position: relative; left: auto; top: auto; transform: none;
   width: auto; height: auto;
   display: grid; gap: 0 2px; overflow: hidden; border-radius: 0;
-  grid-template-columns: 28px minmax(150px, auto) minmax(0, 1fr) 28px;
+  /* the plates' column at the HP bar's 150: the row of tags above a name wraps there (it was
+     minmax(150px, auto), and a wrapped row's width would have grown the column and squeezed the sprites) */
+  grid-template-columns: 28px 150px minmax(0, 1fr) 28px;
   grid-template-rows: repeat(6, minmax(30px, auto));
 }
 [data-layout="tall"] #field > *, [data-layout="tall"] #window .pkm-info > *, [data-layout="tall"] #window .hp-group > * {
@@ -839,10 +841,19 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] #right_margin { grid-area: 1 / 4 / 7 / 5; }
 [data-layout="tall"] #foeInfo { grid-area: 1 / 2 / 4 / 3; }
 [data-layout="tall"] #foePivot { grid-area: 1 / 3 / 4 / 4; }
-[data-layout="tall"] #myInfo { grid-area: 4 / 2 / 7 / 3; }
-[data-layout="tall"] #myPivot { grid-area: 4 / 3 / 7 / 4; }
+/* this side the other way round (the user's word of 2026-12-21: its Pokémon stood on the right as the other
+   one's did; on its side the page has it at the left, and held upright it does now too): its sprite in the
+   name's column, its name and HP beside it, that the two face each other as the field's picture asks */
+[data-layout="tall"] #myInfo { grid-area: 4 / 3 / 7 / 4; }
+[data-layout="tall"] #myPivot { grid-area: 4 / 2 / 7 / 3; }
 [data-layout="tall"] #window .pkm-info { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
-[data-layout="tall"] #window .pivot { min-width: 0; justify-content: center; }
+/* the sprites stand on the ground, not in the middle of the air (the user's word of 2026-12-21): the box's
+   bottom edge is the ground line, a little inset, and a small Pokémon keeps its feet on it -- they were
+   centred, and the small ones hung above the field.  The stage draws the same line while it plays
+   (web/fx.js Stage.fit, the plan's FEET_INSETS) */
+[data-layout="tall"] #window .pivot { min-width: 0; justify-content: center; align-items: flex-end; }
+[data-layout="tall"] #window #myPivot { padding-bottom: 4px; }
+[data-layout="tall"] #window #foePivot { padding-bottom: 6px; }
 [data-layout="tall"] #window .pivot img { max-width: 100%; max-height: 100%; }
 [data-layout="tall"] #window [id^="mypkm_mini"] { grid-column: 1; }
 [data-layout="tall"] #window [id^="foepkm_mini"] { grid-column: 4; }
@@ -854,7 +865,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] #window [id$="mini_5"] { grid-row: 6; }
 [data-layout="tall"] #window .pkm-thumb { width: 26px; height: 26px; border-radius: 6px; align-self: center; justify-self: center; }
 [data-layout="tall"] #window .pkm-thumb canvas { width: 24px; height: 24px; }
-[data-layout="tall"] #window .pkm-badges { order: 0; height: auto; min-height: 17px; max-width: 100%; font-size: 11px; line-height: 17px; border-radius: 8px; }
+[data-layout="tall"] #window .pkm-badges { order: 0; height: auto; min-height: 17px; max-width: 100%; font-size: 11px; line-height: 17px; border-radius: 8px; white-space: normal; }
 [data-layout="tall"] #window .field-caption { order: 1; max-width: 100%; height: 18px; font-size: 12px; }
 [data-layout="tall"] #window .hp-group { order: 2; position: relative; display: block; width: 100%; height: 16px; }
 [data-layout="tall"] #window .hp-track { width: 100%; height: 16px; }

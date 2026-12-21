@@ -40,6 +40,28 @@
   // that, as big as ZONE_SHARE of its zone lets it (the user found the Pokémon a little big at 2: 90 % of
   // that, 2026-12-04; and at 1.8 still: 90 % of that, 2026-12-06).
   var SPRITE_SCALE = 1.62, ZONE_SHARE = 0.9;
+
+  // Where a Pokémon's feet stand while the stage draws it: the zone's bottom edge less an inset (the plan's
+  // FEET_INSETS; ui/fx_plan.py).  On its side a phone's zones are the field's own boxes, and the insets put
+  // the feet on the picture's ground (342 and 232 of the field's 370); held upright they are the grid's rows,
+  // and the feet keep to the line the static pictures stand on (client.css [data-layout="tall"] .pivot).  A
+  // desk draws with none of these: there the Pokémon keeps the middle of its zone, which a theme's scene and
+  // plates are tuned to (the user's word of 2026-12-21: the small ones stood in the middle of the air).
+  var FEET_INSETS = {'wide': {'my': 52, 'foe': 63}, 'tall': {'my': 4, 'foe': 6}};
+
+  // Where the feet of a side stand on a layout: the zone's bottom edge less the layout's inset (ui/fx_plan.py
+  // feet_of); None where the page draws as a desk does, and the Pokémon keeps the zone's middle.
+  function feetOf(zone, layout, name) {
+    var inset = FEET_INSETS[layout];
+    return inset ? zone[1] + zone[3] - inset[name] : null;
+  }
+
+  // Where the drawn centre of a sprite of ``h`` pixels shown ``s`` times stands (ui/fx_plan.py place_of):
+  // over the ground ``feet`` where the side has one -- its feet reach it --, else the middle of the zone.
+  function placeOf(zone, feet, h, s) {
+    var y = feet == null ? zone[1] + zone[3] / 2 : feet - h * s / 2;
+    return [Math.round(zone[0] + zone[2] / 2), Math.round(y)];
+  }
   // What stands over a Pokémon on the field -- its badges, its name, its HP bar (client.css) -- is put
   // right over what is drawn of it: the HP bar (PLATE_BAR high) PLATE_GAP over its top, the name and the
   // badges a row over the HP bar each (PLATE_STEP), all three going down together where the badges would
@@ -887,14 +909,17 @@
     ['my', 'foe'].forEach(function (name) {
       var at = self.sides[name].label.getBoundingClientRect(), side = self.sides[name];
       side.zone = [(at.left - box.left) / ratio, (at.top - box.top) / ratio, at.width / ratio, at.height / ratio];
-      side.place = [Math.round(side.zone[0] + side.zone[2] / 2), Math.round(side.zone[1] + side.zone[3] / 2)];
+      side.place = placeOf(side.zone, null, 0, 1);
+      side.feet = feetOf(side.zone, document.documentElement.getAttribute('data-layout'), name);
     });
     this.fit();
   };
 
   // How big each side's Pokémon is shown, and where what is drawn of it starts: the sprite's box about the
   // place (Stage.layout), less the rows it has over its top-most pixel; a Pokémon whose file is no GIF is
-  // the page's own picture of it, its size as it is, over the middle of the zone.
+  // the page's own picture of it, its size as it is, over the middle of the zone.  Where the side has a
+  // ground (side.feet) the drawn centre stands so that the feet reach it -- they stood at the zone's middle
+  // with it, and the small ones hung in the air.
   Stage.prototype.fit = function () {
     var self = this;
     ['my', 'foe'].forEach(function (name) {
@@ -902,10 +927,12 @@
       side.top = null;
       if (sprite) {
         side.scale = fit(side.zone[2], side.zone[3], sprite.width, sprite.height);
+        side.place = placeOf(side.zone, side.feet, sprite.height, side.scale);
         side.top = side.place[1] + ((sprite.top || 0) - sprite.height / 2) * side.scale;
       } else {
         side.scale = 1;
         if (picture && picture.naturalHeight && side.label.classList.contains('plain')) {
+          side.place = placeOf(side.zone, side.feet, picture.naturalHeight, 1);
           side.top = side.place[1] - picture.naturalHeight / 2;
         }
       }
@@ -1815,6 +1842,7 @@
     PLATE_GAP: PLATE_GAP, PLATE_BAR: PLATE_BAR, PLATE_STEP: PLATE_STEP, PLATE_TOP: PLATE_TOP,
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, plateTops: plateTops, inkTop: inkTop,
+    feetOf: feetOf, placeOf: placeOf,
     sampling: sampling, mapper: mapper,
     layer: layer, blow: blow, powerOf: powerOf, pose: pose, ball: ball, goesAway: goesAway, actors: actors,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
