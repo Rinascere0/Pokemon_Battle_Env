@@ -45,8 +45,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, 'web')
-SCRIPTS = ('pbe.js', 'format.js', 'gif.js', 'fx.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'lobby.js', 'app.js')
-STYLES = ('client.css', 'dialogs.css', 'setup.css', 'lobby.css')
+SCRIPTS = ('pbe.js', 'format.js', 'gif.js', 'fx.js', 'battle.js', 'dialogs.js', 'net.js', 'setup.js', 'lobby.js', 'arena.js', 'app.js')
+STYLES = ('client.css', 'dialogs.css', 'setup.css', 'lobby.css', 'arena.css')
 
 
 def _node():
@@ -95,6 +95,8 @@ class PageFilesTests(unittest.TestCase):
         self.assertLess(loaded.index('setup.js'), loaded.index('app.js'))  # app.js opens the dialog through it
         self.assertLess(loaded.index('setup.js'), loaded.index('lobby.js'))  # lobby.js builds the set-up into its page
         self.assertLess(loaded.index('lobby.js'), loaded.index('app.js'))    # app.js opens the lobby
+        self.assertLess(loaded.index('lobby.js'), loaded.index('arena.js'))      # the themes' selector is wired as the lobby opens
+        self.assertLess(loaded.index('arena.js'), loaded.index('app.js'))        # app.js asks it what the browser kept
         for name in loaded + list(STYLES):
             self.assertTrue(os.path.isfile(os.path.join(WEB, name)), name)
         linked = re.findall(r'<link[^>]+href="([^"]+)"', html)
@@ -104,7 +106,7 @@ class PageFilesTests(unittest.TestCase):
         html = _read('index.html')
         ids = set(re.findall(r'\bid="([^"]+)"', html))
         self.assertEqual(len(ids), len(re.findall(r'\bid="([^"]+)"', html)), 'an id is used twice')
-        for name in ('battle.js', 'dialogs.js', 'setup.js', 'lobby.js', 'app.js', 'net.js', 'fx.js'):
+        for name in ('battle.js', 'dialogs.js', 'setup.js', 'lobby.js', 'app.js', 'net.js', 'fx.js', 'arena.js'):
             for word in re.findall(r"byId\('([A-Za-z0-9_.-]+)'\)", _read(name)):
                 self.assertIn(word, ids, '%s looks up #%s' % (name, word))
         # the window and the lobby are built in the page, not by a script: the ids of the battle
@@ -123,7 +125,7 @@ class PageFilesTests(unittest.TestCase):
                        'lb_rail', 'lb_pve', 'lb_pvp', 'lb_tier', 'lb_team', 'lb_chips', 'lb_start', 'lb_more',
                        'lb_home', 'lb_center', 'lb_replay', 'lb_battle', 'lb_collapse', 'lb_title', 'lb_eyebrow',
                        'lb_page_home', 'lb_page_center', 'lb_home_hint', 'lb_asset_dot', 'lb_assets',
-                       'lb_presets', 'lb_games', 'lb_online_off'):
+                       'lb_presets', 'lb_games', 'lb_online_off', 'lb_arena'):
             self.assertIn(needed, ids)
         # a game the lobby lists besides the battle has no element in the page: lobby.js makes its row and its
         # page from what the server says of it (the test after the next one)
@@ -908,6 +910,916 @@ process.stdout.write(JSON.stringify(out));
             [30, 30, 600, 'line 17', 'line 46', '· Round 7', '· Round 7'],
             [30, 30, 600, 'line 18', 'line 47', '', ''],
         ])
+
+
+# a page of elements with a memory, for the arena themes (web/arena.js): what they ask of a window's elements.
+# ``el()`` is an element -- its children and its parent, its attributes, its classes, the properties set on its
+# style, what is made in it by ``innerHTML``, and what listens in it --; an element is asked for by its id in the
+# subtree it is asked of, by a class in it, by its tag or by an attribute of a given value (``[data-arena="ember"]``),
+# and where there is none the answer is none (as in a page)
+_ARENA_PAGE = r"""
+var ALL = [];
+function el(tag) {
+  var e = {tag: tag, children: [], parentNode: null, attrs: {}, textContent: '', id: '', classes: [], html: '',
+           style: {props: {}, setProperty: function (k, v) { this.props[k] = v; }, removeProperty: function (k) { delete this.props[k]; }}};
+  e.classList = {add: function (c) { if (e.classes.indexOf(c) < 0) e.classes.push(c); },
+                 remove: function (c) { e.classes = e.classes.filter(function (x) { return x !== c; }); },
+                 contains: function (c) { return e.classes.indexOf(c) >= 0; },
+                 toggle: function (c, force) {
+                   var on = force === undefined ? !e.classList.contains(c) : !!force;
+                   if (on) e.classList.add(c); else e.classList.remove(c);
+                   return on;
+                 }};
+  Object.defineProperty(e, 'className', {get: function () { return e.classes.join(' '); },
+                                          set: function (v) { e.classes = v ? v.split(/\s+/).filter(Boolean) : []; }});
+  Object.defineProperty(e, 'firstChild', {get: function () { return e.children[0] || null; }});
+  Object.defineProperty(e, 'nextSibling', {get: function () {
+    var at = e.parentNode ? e.parentNode.children.indexOf(e) : -1;
+    return at < 0 ? null : e.parentNode.children[at + 1] || null;
+  }});
+  Object.defineProperty(e, 'innerHTML', {set: function (html) {
+    var stack = [e], re = /<(\/?)(\w+)([^>]*)>/g, m, one, found;
+    e.html = html;
+    e.children = [];
+    while ((m = re.exec(html))) {
+      if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
+      one = el(m[2]);
+      if ((found = /class="([^"]*)"/.exec(m[3]))) one.classes.push.apply(one.classes, found[1].split(/\s+/));
+      if ((found = /id="([^"]*)"/.exec(m[3]))) one.id = found[1];
+      stack[stack.length - 1].appendChild(one);
+      if (!/\/\s*>$/.test(m[0]) && !/^(img|br|input)$/.test(m[2])) stack.push(one);
+    }
+  }});
+  e.setAttribute = function (k, v) { e.attrs[k] = String(v); };
+  Object.defineProperty(e, 'isConnected', {get: function () { return attached(e); }});   // attached(), said below
+  e.offsetWidth = 0;                              // what layout would say (set by a test where it matters)
+  e.offsetParent = null;                          // nothing is laid out here: as a page says of an element in nothing on show
+  e.removeAttribute = function (k) { delete e.attrs[k]; };
+  e.getAttribute = function (k) { return k in e.attrs ? e.attrs[k] : null; };
+  e.take = function (c, ref) {                    // the child ``c`` in ``e``: before ``ref`` where there is one, else last
+    var at;
+    if (c.parentNode) c.parentNode.children.splice(c.parentNode.children.indexOf(c), 1);
+    c.parentNode = e;
+    at = ref ? e.children.indexOf(ref) : -1;
+    e.children.splice(at < 0 ? e.children.length : at, 0, c);
+    return c;
+  };
+  e.appendChild = function (c) { return e.take(c, null); };
+  e.insertBefore = function (c, ref) { return ref === c ? c : e.take(c, ref); };   // a node before itself: nothing (as in a page)
+  // a node that is not a child is not removed, as in a page (the page is told of an error); and the element that has
+  // the focus, in a node going off the page, loses it first -- its ``focusout`` is heard, by it and by its ancestors
+  // up to the node, before the node goes
+  e.removeChild = function (c) {
+    var at, held = PAGE.focused;
+    PAGE.focused = null;
+    for (var f = held; f; f = f.parentNode) {
+      if (f === c) { held.fire('focusout', {relatedTarget: null}); break; }
+    }
+    at = e.children.indexOf(c);
+    if (at < 0) throw new Error('NotFoundError: The node to be removed is not a child of this node');
+    e.children.splice(at, 1);
+    c.parentNode = null;
+    return c;
+  };
+  e.querySelector = function (selector) { return find(e, selector); };
+  e.querySelectorAll = function (selector) {         // the elements under ``e`` that any of the comma-separated selectors names
+    var wanted = selector.split(',').map(function (one) { return one.trim(); }), found = [];
+    (function walk(one) {
+      one.children.forEach(function (kid) {
+        if (wanted.some(function (sel) { return named_(kid, sel); })) found.push(kid);
+        walk(kid);
+      });
+    })(e);
+    return found;
+  };
+  e.contains = function (other) { for (; other; other = other.parentNode) if (other === e) return true; return false; };
+  e.heard = {};                                  // what listens in e, by event
+  e.addEventListener = function (type, fn) { (e.heard[type] = e.heard[type] || []).push(fn); };
+  e.removeEventListener = function (type, fn) { e.heard[type] = (e.heard[type] || []).filter(function (one) { return one !== fn; }); };
+  e.fire = function (type, event) {             // as a page does: the listeners of the element and of its ancestors, in order
+    (function up(one) {
+      (one.heard[type] || []).slice().forEach(function (fn) { fn(event || {}); });
+      if (one.parentNode) up(one.parentNode);
+    })(e);
+  };
+  e.focus = function () { PAGE.focused = e; };
+  ALL.push(e);
+  return e;
+}
+function hears(target) {                         // the page and its window hear events too (a press, a key, a resize)
+  target.heard = {};
+  target.addEventListener = function (type, fn) { (target.heard[type] = target.heard[type] || []).push(fn); };
+  target.removeEventListener = function (type, fn) { target.heard[type] = (target.heard[type] || []).filter(function (one) { return one !== fn; }); };
+}
+function under(e, test) {
+  var i, hit;
+  for (i = 0; i < e.children.length; i++) {
+    if (test(e.children[i])) return e.children[i];
+    if ((hit = under(e.children[i], test))) return hit;
+  }
+  return null;
+}
+function find(e, selector) { return under(e, function (one) { return named_(one, selector); }); }
+var PAGE = {ids: {}, store: {}, laid: 0, ui: null, desk: false, focused: null};
+PAGE.document = {createElement: function (tag) { return el(tag); }, documentElement: el('html'),
+                 getElementById: function (id) { return PAGE.ids[id] || null; },
+                 querySelector: function (selector) { return PAGE.document.querySelectorAll(selector)[0] || null; },
+                 querySelectorAll: function (selector) {
+                   var wanted = selector.split(',').map(function (one) { return one.trim(); });
+                   return ALL.filter(function (e) {
+                     return attached(e) && wanted.some(function (one) { return named_(e, one); });
+                   });
+                 }};
+PAGE.document.body = el('body');
+PAGE.document.body.inPage = true;
+hears(PAGE.document);
+hears(globalThis);
+globalThis.document = PAGE.document;
+globalThis.localStorage = {getItem: function (k) { return k in PAGE.store ? PAGE.store[k] : null; },
+                           setItem: function (k, v) { PAGE.store[k] = String(v); }};
+globalThis.matchMedia = function () { return {matches: PAGE.desk, addEventListener: function () {}, addListener: function () {}}; };
+globalThis.innerWidth = 1672; globalThis.innerHeight = 941;
+function own(id, tag, parent) { var e = el(tag); e.id = id; e.inPage = true; PAGE.ids[id] = e; if (parent) parent.appendChild(e); return e; }
+function attached(e) { for (; e; e = e.parentNode) if (e.inPage) return true; return false; }   // in the page: under what the page holds
+function named_(e, one) {
+  var m;
+  return one[0] === '#' ? e.id === one.slice(1)
+       : one[0] === '.' ? e.classes.indexOf(one.slice(1)) >= 0
+       : one[0] === '[' ? !!(m = /^\[\s*([\w-]+)(?:\s*=\s*"([^"]*)")?\s*\]$/.exec(one)) && (m[2] !== undefined ? e.attrs[m[1]] === m[2] : m[1] in e.attrs)
+       : e.tag === one;
+}
+// a window as the page has it (index.html) before a theme is laid on: the field with the twelve thumbnails in it,
+// the battle log with its own head, the toolbar with the round, the prompt and the tools; and, in the lobby's
+// header, the selector (as index.html has it: three buttons, Classic pressed, and the menu's button, all disabled).
+// It has no last lines of the log (``live_log``, a phone's): where they are, the panel of the other side's team
+// stands among them on a phone (``test_the_panel_of_the_other_side_s_team_follows_the_screen`` makes them); where
+// there are none it stands at the head of the whole log, as on a desk.  The page is a phone's unless a test says
+// otherwise (``PAGE.desk``)
+function windowPage() {
+  var root = own('window', 'div'), field = own('field_box', 'div', root), log = own('log', 'div', root), bar = own('battle_bar', 'div', root);
+  var bg = own('bg', 'div', root), tools = el('div'), toggles = el('div'), img = el('img'), i, box, one;
+  var names = ['classic', 'obsidian', 'ember'];
+  root.clientWidth = 1000;
+  for (i = 0; i < 6; i++) own('mypkm_mini_' + i, 'canvas', field);
+  PAGE.ui = {root: root, uid: 1, online: false, client: null, foepkm_mini: [], round_label: PAGE.ids.round_label,
+             prompt_label: PAGE.ids.prompt_label, field_box: PAGE.ids.field_box,
+             byId: function (id) { return PAGE.ids[id]; }, relayout: function () { PAGE.laid += 1; }};
+  for (i = 0; i < 6; i++) PAGE.ui.foepkm_mini.push(own('foepkm_mini_' + i, 'canvas', field));
+  PAGE.ui.round_label = own('round_label', 'div');
+  PAGE.ui.prompt_label = own('prompt_label', 'div');
+  log.appendChild(el('div'));                                        // the log's own head
+  bar.appendChild(PAGE.ui.round_label);
+  bar.appendChild(PAGE.ui.prompt_label);
+  tools.classes.push('bb-tools');
+  toggles.classes.push('fx-toggles');
+  tools.appendChild(toggles);
+  bar.appendChild(tools);
+  bar.appendChild(own('battle_menu', 'div'));
+  img.setAttribute('src', 'assets/bg.png');
+  bg.appendChild(img);
+  box = own('lb_arena', 'div');
+  for (i = 0; i < names.length; i++) {
+    one = el('button');
+    one.classes.push('lb-arena-one');
+    one.setAttribute('data-arena', names[i]);
+    one.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+    one.disabled = true;
+    box.appendChild(one);
+  }
+  one = el('button');
+  one.classes.push('lb-arena-menu');
+  one.disabled = true;
+  box.appendChild(one);
+  // the lobby: its body and its header (the header is what the dock moves into the toolbar of the window on show)
+  var lobby = own('lobby', 'div'), body = own('lb_body', 'div', lobby), header = own('lb_header', 'header', lobby);
+  header.classes.push('lb-header');
+  body.appendChild(el('div'));
+  header.appendChild(el('img'));
+  header.appendChild(box);
+  PBE.config = {names: ['Satoshi', 'BJK']};
+  PBE.app = {windows: [{ui: PAGE.ui}]};
+}
+windowPage();
+// the next window in the same element (app.js room: the page's own #window is not made anew): a window of its own,
+// with nothing of its own in the element yet
+function windowAgain() {
+  var ui = {root: PAGE.ids.window, uid: 1, online: false, client: null, round_label: PAGE.ids.round_label,
+            prompt_label: PAGE.ids.prompt_label, field_box: PAGE.ids.field_box,
+            foepkm_mini: [0, 1, 2, 3, 4, 5].map(function (i) { return PAGE.ids['foepkm_mini_' + i]; }),
+            byId: function (id) { return PAGE.ids[id]; }, relayout: function () { PAGE.laid += 1; }};
+  PBE.app = {windows: [{ui: ui}]};
+  return ui;
+}
+function named(e) { return e.id || '.' + e.classes.join('.') || e.tag; }
+function withSide(e) { return named(e) + (e.attrs['data-side'] ? '[' + e.attrs['data-side'] + ']' : ''); }
+function look() {
+  var root = PAGE.ids.window, bar = PAGE.ids.battle_bar, img = PAGE.ids.bg.children[0], box = root.querySelector('#ar_foe');
+  return {theme: PAGE.document.documentElement.attrs['data-arena-theme'] || null, cls: root.classes.slice(),
+          attr: root.attrs['data-arena-theme'] || null,
+          src: img.getAttribute('src'), focus: img._focus || null, field: PAGE.ids.mypkm_mini_5.parentNode.children.map(named),
+          box: box ? [PAGE.ids.log.children.indexOf(box), box.children.map(named)] : null,
+          bar: bar.children.map(withSide), tools: bar.querySelector('.bb-tools').children.map(named),
+          switches: PAGE.document.querySelectorAll('.lb-arena-one, .ar-skin').map(function (e) {
+            return named(e) + (e.classes.indexOf('ar-skin') >= 0 ? ':' + e.attrs['data-arena'] : '=' + e.attrs['aria-pressed']) +
+                   (e.attrs['data-tip'] ? '+tip' : '');
+          }), laid: PAGE.laid};
+}
+function chips() {
+  var box = PAGE.ids.window.querySelector('#ar_foe');
+  return {sides: PAGE.document.querySelectorAll('.ar-side').filter(function (e) { return e.parentNode !== null; })
+                      .map(function (e) { return e.attrs['data-side'] + ':' + e.textContent; }),
+          panel: box ? [box.querySelector('.ar-title').textContent, box.querySelector('.ar-who').textContent, box.attrs['data-tip'] || ''] : null};
+}
+function marks() { return PAGE.ui.foepkm_mini.map(function (e) { return (e.attrs['data-faint'] || '-') + (e.attrs['data-on-field'] || '-'); }); }
+// what a state says of the other side: its six, two fainted, the third on the field
+var VIEW = {foe_team: [{faint: false}, {faint: true}, {faint: false}, {faint: true}, {faint: false}, {faint: false}],
+            foe: {field: [2, 'Victini']}};
+"""
+
+_ARENA_FLOW = r"""
+var ui = PAGE.ui, A = PBE.arena, out = {}, tool;
+out.before = [A.name(), A.remembered()];
+A.fit(ui);                                     // the window is built: with no theme on it is as it was, and its toolbar has the selector's button
+tool = PAGE.ids.battle_bar.querySelector('.ar-skin');
+out.built = look();
+PAGE.store[A.SETTING] = JSON.stringify('obsidian');
+A.restore();                                   // what the browser kept is what is on
+out.on = look();
+A.told(ui, '');
+out.told = chips();
+A.shown(ui, VIEW);
+out.shown = marks();
+A.set('ember');                                // the other theme: the client's own picture, and what was told of the other side still said
+out.ember = [A.name(), A.remembered()].concat(look());
+out.emberShown = marks();
+A.set('classic');                              // the window as it was, and the choice kept
+out.after = [A.name(), A.remembered()].concat(look());
+out.afterChips = chips();
+out.afterShown = marks();
+A.set('obsidian', false);
+out.kept = A.remembered();
+A.wire(PAGE.document.getElementById('lb_arena'));
+out.wired = PAGE.ids.lb_arena.children.map(function (e) { return [e.disabled, e.attrs['data-tip'] || '', e.onclick === undefined]; });
+PAGE.ids.lb_arena.children[2].onclick();       // the header's Ember is pressed
+out.pressed = [A.name(), A.remembered()].concat(look());
+// the window opened after one that was closed with a theme on, in the same element: the theme is taken off before it
+// is built, then the one chosen laid on it, and a fourth is opened after that
+PAGE.ui = windowAgain();
+A.set('classic');
+out.reusedOff = look();
+A.set('ember');
+out.reusedOn = look();
+PAGE.ui = windowAgain();
+A.fit(PAGE.ui);
+out.reusedAgain = look();
+"""
+
+
+def _run_arena(body):
+    """What `body` prints, run in node after pbe.js over a page of elements with a memory (``_ARENA_PAGE``) with the
+    themes' module loaded after it: ``PBE.arena`` is there to be asked."""
+    if _node() is None:
+        raise unittest.SkipTest('node is not on the PATH')
+    program = _read('pbe.js') + '\n' + _ARENA_PAGE + '\n' + _read('arena.js') + '\n' + body + '\n'
+    result = subprocess.run([_node(), '-'], input=program, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            timeout=120, encoding='utf-8')
+    if result.returncode != 0:
+        raise AssertionError('node failed:\n' + result.stderr[-2000:])
+    return json.loads(result.stdout)
+
+
+TOLD_PANEL = 'Opponent Team: Satoshi. What the battle has told of their Pok\u00e9mon is in each one\u2019s tooltip.'
+TIP = ('The look of the battle window. Classic is the window as it was; Obsidian and Ember are the two arena themes. '
+       'A battle goes on while it is changed.')
+TOLD = {
+    'classic': '\u5bf9\u6218\u7a97\u53e3\uff1a\u539f\u6765\u7684\u754c\u9762\u3002\u5bf9\u5c40\u8fdb\u884c\u4e2d\u4e5f\u53ef\u4ee5\u6362\u3002',
+    'obsidian': '\u9ed1\u66dc\u7ade\u6280\u573a\uff1a\u51b7\u8272\u3001\u7cbe\u786e\u7684\u5bf9\u6218\u7a97\u53e3\u3002\u5bf9\u5c40\u8fdb\u884c\u4e2d\u4e5f\u53ef\u4ee5\u6362\u3002',
+    'ember': '\u4f59\u70ec\u7ade\u6280\u573a\uff1a\u6696\u8272\u7684\u8d5b\u573a\u3002\u5bf9\u5c40\u8fdb\u884c\u4e2d\u4e5f\u53ef\u4ee5\u6362\u3002',
+}
+STYLE = '\u7ade\u6280\u573a\u98ce\u683c'
+
+
+def _arena_rules(text):
+    """The rules of the themes' style sheet as ``(section, media, selectors, body)``: ``section`` is the number of
+    the section a rule stands in (read off its title ``/* ---- N.``; 0 before the first), ``media`` the condition of
+    the block of ``@media`` / ``@container`` / ``@supports`` it is in ('' at the top level)."""
+    marks = [(m.start(), int(m.group(1))) for m in re.finditer(r'/\* ---- (\d+)\.', text)]
+    css = re.sub(r'/\*.*?\*/', lambda m: ' ' * len(m.group(0)), text, flags=re.S)      # the comments out, the offsets kept
+    rules = []
+
+    def parse(start, media):
+        i = start
+        while i < len(css):
+            brace = css.find('{', i)
+            if brace < 0:
+                return len(css)
+            prelude, end = css[i:brace].strip(), css.find('}', brace)
+            if end < 0:
+                return len(css)
+            if prelude.startswith(('@media', '@container', '@supports')):
+                i = parse(brace + 1, prelude)
+            else:
+                if not prelude.startswith('@'):
+                    rules.append((max([n for pos, n in marks if pos < brace] or [0]), media, prelude, css[brace + 1:end]))
+                i = end + 1
+            if media:                                # the block's own end: a brace that shuts it before any that opens another
+                close, nxt = css.find('}', i), css.find('{', i)
+                if nxt < 0 or close < nxt:
+                    return close + 1
+        return i
+
+    parse(0, '')
+    return rules
+
+
+class ArenaThemeTests(unittest.TestCase):
+    """The arena themes, two modern looks of the battle window over the window as it is (``web/arena.js``,
+    ``web/arena.css``: Obsidian and Ember, beside the window as it always was): laid on and taken off by a selector of
+    three, remembered by the browser; nothing of the battle is touched, nothing is worked out that the battle has not
+    told, and nothing of them reaches a page without them.  How they look is looked at in a browser
+    (docs/WEB_CLIENT.md, section 4); these are what can be read and run here."""
+
+    def test_the_selector_is_in_the_header_and_cannot_be_pressed_before_the_lobby_is_opened(self):
+        """The selector stands in the lobby's header (on every page of the lobby; a phone's page of a battle has no
+        header, and a window's toolbar has a button of its own there): three buttons -- Classic, Obsidian, Ember --
+        in a group, and a fourth that opens them as a menu on a phone's header; all off and disabled until lobby.js
+        opens the lobby, as the lobby's controls are.  The style sheet comes after the client's and the lobby's (its
+        rules outrank theirs by the window's id, not by order, but a page is read in order), and the script after
+        lobby.js and before app.js, which asks it what the browser kept."""
+        html, lobby = _read('index.html'), _read('lobby.js')
+        for at, name in enumerate(('classic', 'obsidian', 'ember')):
+            self.assertRegex(html, r'<button class="lb-arena-one" type="button" data-arena="%s" aria-pressed="%s" disabled>' % (
+                name, 'true' if at == 0 else 'false'))
+        self.assertRegex(html, r'<button class="lb-arena-menu" type="button" aria-haspopup="menu" disabled></button>')
+        self.assertRegex(html, r'<div id="lb_arena" class="lb-arena" role="group" aria-label="[^"]+">')
+        self.assertLess(html.index('id="lb_arena"'), html.index('</header>'))
+        self.assertIn("if (PBE.arena) PBE.arena.wire(byId('lb_arena'));", lobby)
+        self.assertEqual(_read('lobby.css').count('lb-arena'), 0)          # its looks are the themes' own file's
+        self.assertEqual(_read('client.css').count('arena'), 0)
+
+    def test_the_window_asks_whether_there_is_a_theme_before_it_uses_one(self):
+        """Four scripts have a hook of the themes in them -- eleven: the window as it is built, as each message comes
+        and as each state is set on it, at every layout (the page's top bar follows the window on show), the page as
+        it starts, the lobby as it opens, and the canvas five times (the field as it is told, the plane a layer
+        keeps, the frames of a layer, the backdrop, the ground).  The node harnesses of the other tests load their
+        own sets of scripts and never the themes': every hook asks whether there is one."""
+        hooks, last = 0, ''
+        for name in ('battle.js', 'app.js', 'lobby.js', 'fx.js'):
+            for line in _read(name).splitlines():
+                if 'PBE.arena' not in line or line.lstrip().startswith('//'):
+                    continue
+                if line.lstrip().startswith('? PBE.arena.cover('):
+                    self.assertIn('&& PBE.arena', last)          # the canvas's hook, on two lines: the question is on the first
+                else:
+                    self.assertRegex(line, r'if \(PBE\.arena|&& PBE\.arena', (name, line))
+                    hooks += 1
+                last = line
+        self.assertEqual(hooks, 11)
+        self.assertEqual(set(re.findall(r'PBE\.app\.(\w+)', _read('arena.js'))), {'windows'})   # of the page it handles its windows alone
+        for name in ('client.css', 'lobby.css', 'index.html', 'battle.js', 'app.js', 'lobby.js', 'fx.js'):
+            self.assertNotIn('data-arena-team', _read(name), name)      # where this side's team stands is the themes' to say
+            self.assertNotIn('data-faint', _read(name), name)
+
+    def test_every_rule_of_the_themes_names_them(self):
+        """Nothing of the themes reaches a page without them: every rule of arena.css is under a window with a theme
+        on (``#window.arena``), the lobby's page of a battle under a theme
+        (``[data-arena-theme] #lobby[data-page="battle"]``: the lobby's own pages and a game keep their look), or
+        the selector (``.lb-arena`` in the lobby's header, ``.ar-skin`` in a window's toolbar and ``.ar-pop``, the
+        menu it opens -- they are on show whatever the selector says, that a theme can be chosen)."""
+        css = re.sub(r'/\*.*?\*/', '', _read('arena.css'), flags=re.S)
+        scopes = ('#window.arena', '[data-arena-theme', '.lb-arena', '.ar-skin', '.ar-pop', '.ar-one', '.ar-dot')
+        selectors = [part.strip() for block in re.findall(r'([^{}]+)\{[^{}]*\}', css) for part in block.split(',')]
+        self.assertGreater(len(selectors), 150)
+        for selector in selectors:
+            self.assertRegex(selector, r'^(?!\s*@)', selector)
+            self.assertTrue(any(scope in selector for scope in scopes), selector)
+        # the lobby's other pages and a game are never named; the window's own style sheet is not read for them
+        self.assertNotIn('[data-page="home"]', css)
+        self.assertNotIn('[data-page="center"]', css)
+        self.assertNotIn('[data-game', css)
+
+    def test_the_pictures_of_the_arenas_are_files_of_the_page_and_the_only_ones_the_themes_name(self):
+        """The pictures of the field under the themes are files of the page (``web/skins/``, served as WebP by the
+        server's table of kinds, ``tests/test_web_server.py``): Obsidian's arena and Ember's.  The page itself loads
+        none of the themes' files but their script and their style sheet."""
+        for name in ('obsidian_arena.webp', 'ember_arena.webp'):
+            with open(os.path.join(WEB, 'skins', name), 'rb') as f:
+                arena = f.read()
+            self.assertEqual((arena[:4], arena[8:12]), (b'RIFF', b'WEBP'), name)
+            self.assertGreater(len(arena), 100000, name)
+        themes = _read('arena.js')
+        self.assertIn("obsidian: {picture: 'skins/obsidian_arena.webp', focus: [0.5, 0.5]},", themes)
+        self.assertIn("ember: {picture: 'skins/ember_arena.webp', focus: [0.5, 0.5]},", themes)
+        self.assertIn("var CLIENT = 'assets/bg.png';", themes)
+        self.assertIn('<img src="assets/bg.png" alt="">', _read('index.html'))
+        self.assertNotIn('obsidian_arena', _read('index.html') + _read('client.css') + _read('lobby.css') + _read('battle.js'))
+        self.assertNotIn('ember_arena', _read('index.html') + _read('client.css') + _read('lobby.css') + _read('battle.js'))
+        self.assertEqual(sorted(os.listdir(os.path.join(WEB, 'skins'))), ['ember_arena.webp', 'obsidian_arena.webp'])
+
+    def test_cover_cuts_the_picture_as_object_fit_does(self):
+        """``cover`` is the one mapping of the arena onto the field: the box's own shape cut out of the picture, as
+        large as can be, never stretched (what ``object-fit: cover`` does with the ``<img>``), and ``focus`` -- the
+        fractions of ``object-position`` -- says how much of what does not fit is cut off the left and the top.  The
+        canvas of the animations cuts the same window (``fx.js`` ``_backdrop``), so the picture the page shows and
+        the one the canvas draws are one picture; the room shows the whole arena about that window (arena.css).  The
+        floor rings of each arena (its own picture; the rings measured once with a grid) land where the canvas
+        stands, that the shifts of arena.css put the two Pokémon on them."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {};
+function lands(name, x, y) {
+  var picture = A.THEMES[name].picture === 'skins/obsidian_arena.webp' ? [1728, 910] : [1886, 834];
+  var k = 368 / picture[1], cut = A.cover(picture[0], picture[1], 598, 368, A.THEMES[name].focus);
+  return [(x - cut[0]) * k, y * k];
+}
+out.obsidian = {focus: A.THEMES.obsidian.focus, near: lands('obsidian', 450, 731), far: lands('obsidian', 1194, 640)};
+out.ember = {focus: A.THEMES.ember.focus, near: lands('ember', 710, 688), far: lands('ember', 1116, 627)};
+out.square = A.cover(1886, 834, 400, 400, [0.5, 0.5]);
+out.tall = A.cover(1886, 834, 300, 400, [0, 1]);
+out.band = A.cover(1886, 834, 1886, 100, [0.2, 0.25]);
+out.wide = A.cover(1886, 834, 900, 300, [1, 0.5]);
+process.stdout.write(JSON.stringify(out));
+""")
+        obsidian, ember = got['obsidian'], got['ember']
+        self.assertEqual(obsidian['focus'], [0.5, 0.5])
+        self.assertEqual(ember['focus'], [0.5, 0.5])
+        for where, wanted in ((obsidian['near'], (131.6, 295.6)), (obsidian['far'], (432.5, 258.8)),
+                              (ember['near'], (196.2, 303.6)), (ember['far'], (375.3, 276.7))):
+            self.assertAlmostEqual(wanted[0], where[0], places=1)
+            self.assertAlmostEqual(wanted[1], where[1], places=1)
+        for where, wanted in (('square', [526.0, 0, 834, 834]),      # a square: the height's scale, the middle of the width
+                              ('tall', [0, 0, 625.5, 834]),           # taller still, looked at from its left edge
+                              ('band', [0, 183.5, 1886, 100])):       # flatter than the picture: its whole width, a band of its height a quarter down
+            for got_one, wanted_one in zip(got[where], wanted):
+                self.assertAlmostEqual(got_one, wanted_one, places=1, msg=where)
+            self.assertEqual(len(got[where]), 4, where)
+        wide = 300 / (900 / 1886)                               # wider than the picture's own shape: its whole width, the height's middle
+        self.assertAlmostEqual(got['wide'][2], 1886, places=6)
+        self.assertAlmostEqual(got['wide'][3], wide, places=6)
+        self.assertAlmostEqual(got['wide'][1], (834 - wide) / 2, places=6)
+        self.assertAlmostEqual(got['wide'][0], 0, places=6)
+
+    def test_the_themes_are_laid_on_and_taken_off_and_the_selector_says_which(self):
+        """Over a window of a page with a memory: with no theme on the window is as the page has it, and its toolbar
+        has the selector's button already (it is what chooses one).  What the browser kept is restored; Obsidian on,
+        the six thumbnails of the other side stand in a panel at the head of the log (the page here has no last lines
+        of it: where a phone has them, the panel stands among those -- a test of its own), two chips say who the sides are
+        round the round, the arena is the backdrop; Ember keeps the client's own picture with no place of its own
+        looked at; a press on Classic takes it all back as it was -- the thumbnails in their places and order, the
+        page's own picture -- and the choice is kept (and not where it is not to be).  Each change lays the window out
+        again.  The page's own element of a window is used again by the next (app.js ``room``; a window's close
+        leaves it as it is): what a theme put into it for the window before is taken out as the next is built, so
+        nothing doubles and the thumbnails are where the next window's code looks for them."""
+        got = _run_arena(_ARENA_FLOW + "process.stdout.write(JSON.stringify(out));")
+        mine = ['mypkm_mini_%d' % i for i in range(6)]
+        foes = ['foepkm_mini_%d' % i for i in range(6)]
+        bar = ['.ar-side[you]', '.ar-vs', '.ar-side[foe]', 'round_label', 'prompt_label', '.bb-tools']
+        tools = ['.fx-button.ar-skin', '.fx-toggles']
+        names = ['classic', 'obsidian', 'ember']
+
+        def switches(on, tips=False):
+            said = ['.lb-arena-one=' + ('true' if one == on else 'false') + ('+tip' if tips else '') for one in names]
+            return said + ['.fx-button.ar-skin:' + on + '+tip']
+        off = {'theme': None, 'cls': [], 'attr': None, 'src': 'assets/bg.png', 'focus': None, 'field': mine + foes, 'box': None,
+               'bar': ['round_label', 'prompt_label', '.bb-tools', 'battle_menu'], 'tools': tools, 'switches': switches('classic')}
+        laid = dict(field=mine, box=[0, ['.ar-head', '.ar-cards']],
+                    bar=['.ar-side[you]', '.ar-vs', '.ar-side[foe]', 'round_label', 'prompt_label', '.bb-tools', 'battle_menu'])
+        obsidian = dict(off, theme='obsidian', cls=['arena'], attr='obsidian', src='skins/obsidian_arena.webp',
+                        focus=[0.5, 0.5], switches=switches('obsidian'), **laid)
+        ember = dict(off, theme='ember', cls=['arena'], attr='ember', src='skins/ember_arena.webp',
+                     focus=[0.5, 0.5], switches=switches('ember'), **laid)
+        told = ['00', '10', '01', '10', '00', '00']          # fainted and on the field, of each of the six: told of each
+        self.assertEqual(got['before'], ['classic', ''])
+        self.assertEqual(got['built'], dict(off, laid=0))
+        self.assertEqual(got['on'], dict(obsidian, laid=1))
+        self.assertEqual(got['told'], {'sides': ['you:BJK', 'foe:Satoshi'], 'panel': ['Opponent Team', '\u00b7 Satoshi', TOLD_PANEL]})
+        self.assertEqual(got['shown'], told)
+        self.assertEqual(got['ember'], ['ember', 'ember'] + [dict(ember, laid=2)])     # laid out again, and kept
+        self.assertEqual(got['emberShown'], told)
+        self.assertEqual(got['after'], ['classic', 'classic'] + [dict(off, laid=3)])
+        self.assertEqual(got['afterChips'], {'sides': [], 'panel': None})
+        self.assertEqual(got['afterShown'], ['--'] * 6)       # the marks are the theme's: gone with it
+        self.assertEqual(got['kept'], 'classic')
+        self.assertEqual(got['wired'], [[False, TOLD[one], False] for one in names] + [[False, STYLE, False]])
+        self.assertEqual(got['pressed'], ['ember', 'ember'] + [dict(ember, laid=5, switches=switches('ember', tips=True))])
+        # the element a closed window left has all the theme put into it (out.pressed): the next window, whatever the
+        # selector says meanwhile, gets the window as the page has it, and then its own theme -- nothing doubles
+        off_told = dict(off, switches=switches('classic', tips=True))
+        ember_told = dict(ember, switches=switches('ember', tips=True))
+        self.assertEqual(got['reusedOff'], dict(off_told, laid=5))        # not laid out again: the theme is not changed for it
+        self.assertEqual(got['reusedOn'], dict(ember_told, laid=6))
+        self.assertEqual(got['reusedAgain'], dict(ember_told, laid=7))
+
+    def test_the_marks_on_the_other_side_s_team_are_what_the_view_model_says(self):
+        """The marks on the other side's thumbnails are what the view model says of each one, nothing more: which
+        fainted and which is on the field.  (Where the teams stand -- this side's under the moves, the other's over
+        the log -- is the style sheet's since the design of 2026-12-21: the row of team is the client's own.)"""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = windowAgain();
+A.set('ember');
+A.fit(ui);
+A.shown(ui, {foe_team: [{faint: true}, {faint: false}], foe: {field: [1, 'Serperior']}});
+out.some = marks();                               // of two told: the first fainted, the second on the field, the rest neither
+A.shown(ui, null);
+out.nothing = marks();                            // nothing told: nothing fainted, nothing on the field
+A.set('classic');
+out.off = marks();
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got['some'], ['10', '01', '00', '00', '00', '00'])
+        self.assertEqual(got['nothing'], ['00'] * 6)
+        self.assertEqual(got['off'], ['--'] * 6)
+
+    def test_the_chips_say_who_the_sides_are(self):
+        """Against the computer the seats have the names the repository gives them (``/api/config`` ``names``; the
+        page sits at its ``uid``); online this side is the login's name and the other side's is read where the
+        battle's opening line names both -- the message's log, or what the window shows.  A name that is not known is
+        the side's word, and ``named`` says of the other side whether its name is."""
+        css = _read('arena.css')
+        side = re.search(r'#window\.arena \.ar-side \{([^}]*)\}', css).group(1)
+        self.assertIn('flex: 0 1 auto; min-width: 0;', side)               # a login's name has no limit of length
+        self.assertIn('display: block; overflow: hidden; text-overflow: ellipsis;', side)
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, online = function (name) { return {uid: 0, online: true, client: {username: name}}; };
+out.pve = [A.names({uid: 1, online: false}, ''), A.names({uid: 0, online: false}, '')];
+out.online = [A.names(online('Ann'), 'The game between Bob and Ann started!\nAnn sent out Pikachu!'),
+              A.names(online('Ann'), 'The game between Ann and Bob started!'),
+              A.names(online('Ann'), ''),
+              A.names({uid: 0, online: true, client: {username: 'Ann'}, log_text: function () { return 'x\nThe game between Bob and Ann started!'; }}, '')];
+PBE.config.names = [];
+out.unknown = [A.names({uid: 3, online: false}, ''), A.names({uid: 1, online: false}, '')];
+PBE.config = null;
+out.nothing = A.names({uid: 1, online: false}, '');
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got['pve'], [{'me': 'BJK', 'foe': 'Satoshi', 'named': True}, {'me': 'Satoshi', 'foe': 'BJK', 'named': True}])
+        self.assertEqual(got['online'], [{'me': 'Ann', 'foe': 'Bob', 'named': True}, {'me': 'Ann', 'foe': 'Bob', 'named': True},
+                                         {'me': 'Ann', 'foe': 'Opponent', 'named': False},   # the line is not at hand
+                                         {'me': 'Ann', 'foe': 'Bob', 'named': True}])        # read off what the window shows
+        self.assertEqual(got['unknown'], [{'me': 'You', 'foe': 'Opponent', 'named': False}] * 2)
+        self.assertEqual(got['nothing'], {'me': 'You', 'foe': 'Opponent', 'named': False})
+
+    def test_a_terrain_is_the_page_s_on_a_desk_and_the_canvas_s_own_on_a_phone_and_without_a_theme(self):
+        """What stays on the field: under a theme, on a desk, the canvas draws nothing of a terrain (``soft`` says -1
+        of its layer, to web/fx.js) -- the page washes the whole room with its colour and draws rings on the ground
+        (``ground``: two from each Pokémon's feet, spreading and fading, one that stands still where less motion is
+        asked for) -- and a weather is the canvas's as it is; with no theme on everything is the client's own, and
+        on a phone too under a theme (the canvas is the whole room there, and the client's own terrain is right as
+        it is).  The window's own element is told the terrain (``field``) only while a theme is on a desk."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, calls = [], stage = {w: 598, h: 368, calm: false,
+    layers: [{id: 'common:psychicterrain', clip: {keep: {}}}, {id: 'common:hail', clip: {keep: {}}}],
+    sides: {my: {place: [146, 288], zone: [0, 0, 90, 170], sprite: null, top: null, scale: 1},
+           foe: {place: [462, 220], zone: [0, 0, 90, 170], sprite: null, top: null, scale: 1}}},
+  ctx = {lineWidth: 0, beginPath: function () {}, stroke: function () {},
+         ellipse: function (x, y, rx, ry) { calls.push([x, +y.toFixed(3), +rx.toFixed(3), +ry.toFixed(3)]); },
+         set strokeStyle(v) { calls.push(v); }};
+function draw() { calls = []; A.ground(ctx, stage, 0); return calls; }
+out.nothing = [A.soft({id: 'common:grassyterrain'}), A.terrain({id: 'common:psychicterrain'}), A.terrain({id: 'common:hail'}), A.terrain({}), draw()];
+var holder = {closest: function () { return PAGE.ids.window; }};
+PAGE.desk = true;                               // a desk's page
+A.set('obsidian');
+out.own = [A.soft({id: 'common:grassyterrain'}), A.soft({id: 'common:hail'}), A.soft({})];
+out.obsidian = draw();
+stage.calm = true;
+out.still = draw();
+stage.calm = false;
+A.set('ember');
+out.ember = draw();
+A.field(holder, 'psychicterrain');
+out.told = PAGE.ids.window.attrs['data-arena-terrain'];
+A.field(holder, null);
+out.untold = PAGE.ids.window.attrs['data-arena-terrain'] || null;
+A.set('classic');
+A.field(holder, 'psychicterrain');
+out.noTheme = PAGE.ids.window.attrs['data-arena-terrain'] || null;
+// under a theme on a phone too: the canvas draws the terrain itself, the page washes nothing and draws no rings
+A.set('ember');
+PAGE.desk = false;
+out.phone = [A.soft({id: 'common:grassyterrain'}), draw()];
+A.field(holder, 'psychicterrain');
+out.phoneTold = PAGE.ids.window.attrs['data-arena-terrain'] || null;
+PAGE.desk = true;                               // and told again as a desk's
+A.field(holder, 'psychicterrain');
+out.deskTold = PAGE.ids.window.attrs['data-arena-terrain'] || null;
+A.set('classic');
+out.client = [A.soft({id: 'common:grassyterrain'}), draw()];
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got['nothing'], [0, True, False, False, []])
+        self.assertEqual(got['own'], [-1, 0, 0])
+        mine, foe = round(288 + 170 / 3, 3), round(220 + 170 / 3, 3)
+        def rings(colour):
+            return [[146, mine, 22, 7.48], 'rgba(' + colour + '0.420)', [146, mine, 50, 17], 'rgba(' + colour + '0.210)',
+                    [462, foe, 36, 12.24], 'rgba(' + colour + '0.315)', [462, foe, 64, 21.76], 'rgba(' + colour + '0.105)']
+        self.assertEqual(got['obsidian'], rings('185,122,240,'))
+        self.assertEqual(got['ember'], rings('214,93,147,'))             # the same rings, in Ember's colour
+        self.assertEqual(got['still'], [[146, mine, 50, 17], 'rgba(185,122,240,0.300)', [462, foe, 64, 21.76], 'rgba(185,122,240,0.300)'])
+        self.assertEqual((got['told'], got['untold'], got['noTheme']), ('psychicterrain', None, None))
+        self.assertEqual(got['client'], [0, []])
+        self.assertEqual(got['phone'], [0, []])
+        self.assertEqual((got['phoneTold'], got['deskTold']), (None, 'psychicterrain'))
+        css = _read('arena.css')
+        for where in ('#window.arena[data-arena-theme="obsidian"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(185, 122, 240); }',
+                      '#window.arena[data-arena-theme="ember"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(214, 93, 147); }',
+                      '[data-layout="desktop"] #window.arena[data-arena-terrain] .field-room::after { opacity: 0.12; }',
+                      '[data-layout="desktop"] #window.arena .field-room::after { z-index: 0; }',
+                      '[data-layout="desktop"] #window.arena #field { z-index: 1; }'):
+            self.assertIn(where, css)
+        self.assertIn('psychicterrain: [185, 122, 240]', _read('arena.js'))          # the rings and the wash are one colour
+        self.assertIn('ember: {psychicterrain: [214, 93, 147]', _read('arena.js'))
+
+    def test_the_top_bar_the_banner_the_menu_and_the_labels_of_the_plates(self):
+        """On a desk (what ``matchMedia`` says) the toolbar of the window on show is the page's top bar: the lobby's
+        header is moved into the toolbar -- the toolbar never leaves the window's own element, so the window's
+        ``byId`` keeps finding its widgets (the first design moved the toolbar into the header, and the window lost
+        its tools while it was still being built) -- and the lobby carries ``ar-docked``, its grid one row fewer.
+        Ember lays the names and the round over the field as its banner and stands its navigation in the battle's
+        own menu; the pieces go home when the theme leaves or the page stops being a desk's.  And the percentage of
+        an HP row reads at the right end of its track: the label is as wide as the track is (a desk's: on a phone the
+        rows are the client's own, where the label already reads past the bar)."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = PAGE.ui, header = PAGE.ids.lb_header, lobby = PAGE.ids.lobby;
+function barLook() {
+  return {headerInBar: header.parentNode === PAGE.ids.battle_bar, bar: PAGE.ids.battle_bar.children.map(named),
+          winCls: PAGE.ids.window.classes.indexOf('ar-docked') >= 0, lobbyCls: lobby.classes.indexOf('ar-docked') >= 0,
+          menu: PAGE.ids.battle_menu.children.map(named),
+          fieldKids: PAGE.ids.field_box.children.map(named),
+          banner: (function (row) { return row && row.firstChild ? row.children.map(named).concat(row.firstChild.children.map(named)) : null; })(PAGE.ids.field_box.children[0])};
+}
+A.wire(PAGE.ids.lb_arena);
+A.set('obsidian');
+out.still = barLook();                          // a phone's page: nothing moves
+PAGE.desk = true;
+A.fit(ui);
+out.docked = barLook();
+A.told(ui, '');                                 // the chips say who the sides are, in the bar
+out.chips = PAGE.document.querySelectorAll('.ar-side').map(function (e) { return e.textContent; });
+A.set('ember');
+out.ember = barLook();
+out.emberNames = [PAGE.ui._arena_chips[0].textContent, PAGE.ui.round_label.textContent, PAGE.ui._arena_chips[2].textContent];
+// the label of a plate reads at the track's right end: the track 212 wide says so on the label
+PAGE.ids.myPivotMaxHP = el('div');
+PAGE.ids.myPivotPct = el('div');
+PAGE.ids.myPivotMaxHP.offsetWidth = 212;
+ui.myPivotMaxHP = PAGE.ids.myPivotMaxHP;
+ui.myPivotPct = PAGE.ids.myPivotPct;
+A.shown(ui, VIEW);
+out.label = PAGE.ids.myPivotPct.style.width;
+PAGE.desk = false;                              // a phone's page: its rows are the client's own -- a width said on a desk is taken back
+A.shown(ui, VIEW);
+out.labelPhone = PAGE.ids.myPivotPct.style.width || '';
+PAGE.desk = true;
+A.set('classic');
+out.home = barLook();
+out.homeChips = PAGE.document.querySelectorAll('.ar-side').filter(function (e) { return e.parentNode !== null; }).length;
+process.stdout.write(JSON.stringify(out));
+""")
+        mine6 = ['mypkm_mini_%d' % i for i in range(6)]
+        chipsBar = ['.ar-side', '.ar-vs', '.ar-side', 'round_label', 'prompt_label', '.bb-tools', 'battle_menu']
+        bareBar = ['round_label', 'prompt_label', '.bb-tools', 'battle_menu']
+        self.assertEqual(got['still'], {'headerInBar': False, 'bar': chipsBar, 'winCls': False, 'lobbyCls': False,
+                                        'menu': [], 'fieldKids': mine6, 'banner': None})
+        self.assertEqual(got['docked'], {'headerInBar': True, 'bar': ['lb_header'] + chipsBar, 'winCls': True, 'lobbyCls': True,
+                                         'menu': [], 'fieldKids': mine6, 'banner': None})
+        self.assertEqual(got['chips'], ['BJK', 'Satoshi'])
+        self.assertEqual(got['ember']['bar'], ['lb_header', '.ar-vs', '.bb-tools', 'battle_menu'])
+        self.assertEqual(got['ember']['menu'], ['.action.ar-nav', '.action.ar-nav', '.action.ar-nav', '.ar-nav-line'])
+        self.assertEqual(got['ember']['fieldKids'][0], '.ar-banner-row')
+        self.assertEqual(got['ember']['banner'], ['.ar-banner', 'prompt_label', '.ar-side', 'round_label', '.ar-side'])
+        self.assertEqual(got['label'], '212px')
+        self.assertEqual(got['labelPhone'], '')
+        self.assertEqual(got['home'], {'headerInBar': False, 'bar': bareBar,
+                                       'winCls': False, 'lobbyCls': False, 'menu': [], 'fieldKids': mine6 + ['foepkm_mini_%d' % i for i in range(6)], 'banner': None})
+        self.assertEqual(got['homeChips'], 0)
+
+    def test_the_selector_is_one_button_on_a_phone_and_the_header_gives_way_under_380(self):
+        """A phone's page of a battle has no lobby header (lobby.css), so a window's toolbar has a button of the
+        selector there, on show on the two phone layouts alone and under every look (without it a battle under the
+        classic look could not be changed from a phone); on a desk the header's is at hand (and on a phone's header,
+        which has room for one button, it opens the three as a menu).  Narrower than 380 the header has no room for
+        it beside the rest (measured at 360: 369 wanted of 348) and it is not on show -- but on a page with a theme
+        on, where the engine's badge stands back for it (as it does for a battle on a desk): nothing else of the
+        header gives way.
+
+        Held upright the button stands in the first line of the toolbar after the way back, over the room the round
+        badge leaves (its column is as wide as the badge), and takes none of the width of the tools': on the
+        narrowest phones the client's four buttons and the menu's figure fill what is left of the line once the mode
+        is said (measured at 360: 165 of 186), and beside them the button pushed the menu's figure 7 px out of the
+        window.  The toolbar keeps the client's own badge and buttons there: the badge with the design's own figure
+        was 129 wide for 82, and pushed the tools 47 px out of the window."""
+        css, arena = _read('arena.css'), _read('arena.js')
+        self.assertIn('.ar-skin { display: none; }', css)
+        self.assertIn('[data-layout="tall"] .ar-skin, [data-layout="wide"] .ar-skin { display: inline-flex; }', css)   # whatever the look
+        self.assertIn('[data-layout="tall"] .ar-skin {\n  position: absolute; left: 38px; top: 4px;\n  width: 26px; height: 26px; padding: 0;\n}', css)
+        self.assertIn('@media (max-width: 959px), (max-height: 559px) {\n  .lb-arena { width: 36px; height: 36px; padding: 0;', css)
+        self.assertIn('  .lb-arena-one { display: none; }\n  .lb-arena-menu { display: inline-flex; }\n}', css)
+        self.assertIn('@media (max-width: 379px) {\n  .lb-arena { display: none; }\n  [data-arena-theme] .lb-arena { display: inline-flex; }\n'
+                      '  [data-arena-theme] #lobby .lb-badge { display: none; }\n}', css)
+        self.assertIn("make('button', 'fx-button ar-skin')", arena)      # a button of the toolbar's toggles
+        self.assertIn("if (PBE.arena) PBE.arena.wire(byId('lb_arena'));", _read('lobby.js'))
+        lobby = _read('lobby.css')
+        self.assertEqual(lobby.count('@media (max-width: 379px)'), 0)   # the lobby's own style sheet is not touched
+        self.assertIn('#lobby[data-page="battle"] .lb-header, #lobby[data-page="battle"] .lb-status { display: none; }', lobby)
+        self.assertEqual(css.count('.fx-toggles {'), 0)                       # the toggles' one rule shares the tools'
+        self.assertIn('[data-layout="desktop"] #window.arena .fx-toggles, [data-layout="desktop"] #window.arena .bb-tools { gap: 6px; }', css)
+        # the menu's words: the lobby's for the lobby, the battle window's for the window
+        self.assertIn("zh: {style:", arena)
+        self.assertIn("en: {style: 'Arena style', classic: 'Classic', obsidian: 'Obsidian', ember: 'Ember'}", arena)
+        at = TIP.index('themes. A battle')                               # the tooltip, in two lines of the source
+        self.assertIn(TIP[:at] + "' +\n            '" + TIP[at:], arena)
+
+
+    def test_the_panel_of_the_other_side_s_team_follows_the_screen(self):
+        """Where the panel of the other side's team stands is the screen's: on a desk at the head of the whole log,
+        over its own head; on a phone -- the whole log is a sheet there, shut -- under the head of the last lines of
+        the log, over the lines themselves.  It is put there as the theme is laid on (2026-12-21: on a phone it was
+        made and never put anywhere, and the other side's six were not on the page at all), and it follows as the
+        page changes from the one to the other (battle.js ``relayout`` asks ``dock``), the six thumbnails in it
+        wherever it goes.  The theme off, it is gone."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = windowAgain(), root = PAGE.ids.window, log = PAGE.ids.log;
+// the last lines of the log, as index.html has them on a phone: a head and the lines
+var live = own('live_log', 'div', root), head = el('div'), lines = el('div');
+head.classes.push('ll-head');
+lines.classes.push('ll-lines');
+live.appendChild(head);
+live.appendChild(lines);
+function place() {
+  var box = root.querySelector('#ar_foe');
+  return box ? [box.parentNode.id, box.parentNode.children.indexOf(box), box.parentNode.children.map(named),
+               box.querySelector('.ar-cards').children.map(named)] : null;
+}
+PAGE.desk = false;                               // a phone's page
+A.set('obsidian');
+out.phone = place();
+PAGE.desk = true;                                // the page is laid out as a desk's: the panel goes over the whole log
+A.dock(ui);
+out.desk = place();
+PAGE.desk = false;
+A.dock(ui);
+out.back = place();
+A.set('classic');
+out.off = place();
+PAGE.desk = true;                                // the other theme, laid on a desk's page this time: there from the first
+A.set('ember');
+out.deskFirst = place();
+A.set('classic');
+process.stdout.write(JSON.stringify(out));
+""")
+        foes = ['foepkm_mini_%d' % i for i in range(6)]
+        on_phone = ['live_log', 1, ['.ll-head', 'ar_foe', '.ll-lines'], foes]
+        on_desk = ['log', 0, ['ar_foe', '.'], foes]                 # the log's own head under it, a plain div
+        self.assertEqual(got, {'phone': on_phone, 'desk': on_desk, 'back': on_phone, 'off': None, 'deskFirst': on_desk})
+
+    def test_the_states_of_the_field_are_marked_empty_from_the_client_s_own_marks(self):
+        """The strip of the field's states is taken off while nothing is on it (``ar-cond-empty``, web/arena.css):
+        the mark is read off the client's own -- a row it has not marked empty and that says something is on -- and
+        never off what is laid out.  A strip taken off lays out nothing of its own: read off layout, the mark kept
+        the strip off for good once it was set (2026-12-21: on a phone held on its side a terrain never showed)."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = PAGE.ui, panel = own('cond_panel', 'div', PAGE.ids.window), rows = [], group, names;
+names = ['cond_field', 'cond_my', 'cond_foe'];
+for (var i = 0; i < 3; i++) {                     // as index.html has it: three rows, each its caption and its value
+  group = el('span');
+  group.classes.push('cond-group');
+  group.classList.add('empty');
+  panel.appendChild(group);
+  rows.push([group, own(names[i], 'div', group)]);
+  rows[i][1].classes.push('cond-value');
+}
+function marked() { A.shown(ui, VIEW); return panel.classList.contains('ar-cond-empty'); }   // nothing here has a place: no row is laid out
+A.set('obsidian');
+out.allEmpty = marked();
+rows[2][0].classList.remove('empty');            // the client's mark is off a row that says nothing but space
+rows[2][1].textContent = '   ';
+out.nothingSaid = marked();
+rows[2][1].textContent = 'Electric Terrain 4';   // the row the client left unmarked says something now
+out.something = marked();
+rows[2][1].textContent = '';                     // the terrain is gone: the client marks the row empty again
+rows[2][0].classList.add('empty');
+out.again = marked();
+A.set('classic');
+out.off = panel.classList.contains('ar-cond-empty');
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, {'allEmpty': True, 'nothingSaid': True, 'something': False, 'again': True, 'off': True})
+
+    def test_the_menu_of_the_selector_closes_once(self):
+        """The menu the toolbar's button opens on a phone closes as a look is chosen, and gives the keyboard's focus
+        back to the button.  The menu's own focus leaving it asks to close it again -- a page takes the focus from
+        the element of a node as the node goes off the page -- and a second closing of a menu already closed does
+        nothing: the first took the node off the page a second time, and the page was told of an error each time a
+        look was chosen from a phone's toolbar (2026-12-21).  What it heard -- a press elsewhere, a key, the window
+        changing its size -- it stops hearing as it closes (the resize was heard for good before).  The look chosen
+        is on, and the button says which."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = windowAgain(), button, menu;
+A.fit(ui);                                       // the window is built: its toolbar has the selector's button, whatever the look
+button = PAGE.ids.battle_bar.querySelector('.ar-skin');
+button.getBoundingClientRect = function () { return {left: 40, top: 8, right: 66, bottom: 34}; };
+function listening() {                      // what the page and its window hear: a press, a key, a resize
+  return [PAGE.document.heard.pointerdown.length, PAGE.document.heard.keydown.length, globalThis.heard.resize.length];
+}
+function page() { return PAGE.document.body.children.map(named); }
+button.onclick();                                // a phone: the menu opens by the button, and its first item has the focus
+out.opened = [page(), listening(), PAGE.focused.attrs['data-arena']];
+menu = PAGE.document.body.children[0];
+out.words = menu.children.map(function (one) { return one.textContent; });
+out.item = menu.children[1].getAttribute('role');
+menu.children[1].onclick();                      // Obsidian is chosen: the menu goes, and the focus is back on the button
+out.chosen = [page(), listening(), PAGE.focused === button, A.name(), button.attrs['data-arena'], button.attrs['aria-label']];
+button.onclick();
+out.openedAgain = [page(), listening(), PAGE.focused.attrs['data-arena']];
+PAGE.document.heard.keydown[0]({key: 'Escape'}); // Escape closes it the same way
+out.escaped = [page(), listening(), PAGE.focused === button];
+button.onclick();
+PAGE.document.heard.pointerdown[0]({target: PAGE.ids.window});   // a press elsewhere: closed, and the button is not given the focus
+out.away = [page(), listening(), PAGE.focused === button];
+process.stdout.write(JSON.stringify(out));
+""")
+        three = ['.ar-pop']
+        self.assertEqual(got['opened'], [three, [1, 1, 1], 'classic'])       # the look that is on has the focus, in the menu's words
+        self.assertEqual(got['words'], ['Classic', 'Obsidian', 'Ember'])
+        self.assertEqual(got['item'], 'menuitemradio')
+        self.assertEqual(got['chosen'], [[], [0, 0, 0], True, 'obsidian', 'obsidian', 'Arena style: Obsidian'])
+        self.assertEqual(got['openedAgain'], [three, [1, 1, 1], 'obsidian'])
+        self.assertEqual(got['escaped'], [[], [0, 0, 0], True])
+        self.assertEqual(got['away'], [[], [0, 0, 0], False])
+
+    def test_ember_s_navigation_is_the_battle_menu_s_on_a_desk_alone(self):
+        """Ember has no icon rail on a desk: the lobby's navigation stands in the battle's own menu.  A desk's alone:
+        a phone has the lobby's tabs at the foot of the screen all through a battle, and once the battle is over its
+        menu is a row of the toolbar -- on its side the three more actions there stood over the tools (seen
+        2026-12-21 at 800 x 360).  The navigation follows the screen as the banner does."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = windowAgain(), menu = PAGE.ids.battle_menu;
+function nav() { return menu.children.map(named); }
+PAGE.desk = false;                               // a phone's page from the start
+A.set('ember');
+out.phone = nav();
+PAGE.desk = true;
+A.dock(ui);
+out.desk = nav();
+PAGE.desk = false;
+A.dock(ui);
+out.phoneAgain = nav();
+PAGE.desk = true;
+A.dock(ui);
+out.deskAgain = nav();
+A.set('classic');
+A.dock(ui);
+out.off = nav();
+process.stdout.write(JSON.stringify(out));
+""")
+        desk = ['.action.ar-nav', '.action.ar-nav', '.action.ar-nav', '.ar-nav-line']
+        self.assertEqual(got, {'phone': [], 'desk': desk, 'phoneAgain': [], 'deskAgain': desk, 'off': []})
+
+    def test_the_measures_of_a_desk_stay_on_a_desk_and_a_phone_keeps_the_client_s(self):
+        """Held upright and on its side the window is the client's own layout, to the pixel: a theme lays its
+        colours, its type and its small shape on it.  So every measure the style sheet gives one of the window's
+        parts -- the cards, the plates, the toolbar, the log -- stands under ``[data-layout="desktop"]`` or the
+        desk's media query, and from the phone section on a measure stands under a phone's layout or that query.
+        (2026-12-21: the themes' cards, buttons and plates stood on a phone as on a desk -- a team card 76 high
+        for the client's 46, the menu's figure pushed out of the window, the plates under a shift of the canvas --
+        and two of the phone section's rules reached the desk, and made Ember's name plates 14 for their 18.)
+        What the theme makes itself -- the roster's thumbnails, a pseudo-element it fills in, the scrollbar's parts,
+        a docked bar -- is its own on every screen.  How it looks is looked at in a browser (docs/WEB_CLIENT.md,
+        section 4)."""
+        css = _read('arena.css')
+        parts = ('.move', '.m-name', '.m-sub', '.m-pp', '.slot', '.field-caption', '.hp-track', '.hp-bar', '.hp-pct', '.power',
+                 '.panel-head', '.ph-title', '.log-view', '.log-head', '.log-round', '.ll-', '.live-log', '.fx-button', '.bb-btn',
+                 '.bb-mode', '.battle-bar', '#battle_bar', '.battle-log', '.cond-', '.field-room', '.field-box', '.pkm-thumb',
+                 '.pkm-badges', '.round-badge', '.turn-prompt', '.menu-pop', '.action', '.slot-label', '.log-grip')
+        measure = re.compile(r'(?:^|;)\s*(?:width|height|min-height|min-width|max-width|padding|margin|gap|row-gap|column-gap|font-size'
+                             r'|line-height|top|left|right|bottom|inset|translate|flex-basis|grid-template-columns|grid-template-rows)'
+                             r'(?:-(?:top|right|bottom|left|inline|block|start|end))?\s*:')
+        rules = _arena_rules(css)
+        self.assertGreater(len(rules), 300)
+        stray = []
+        for section, media, selectors, body in rules:
+            if not measure.search(';' + body):
+                continue
+            for selector in selectors.split(','):
+                selector = selector.strip()
+                if not any(part in selector for part in parts) or '.ar-foe' in selector:
+                    continue                                    # not a part of the window; the roster's own thumbnails
+                if ('::' in selector and re.search(r'content:\s*(?!none)', body)) or '::-webkit-scrollbar' in selector:
+                    continue                                    # what the theme makes itself
+                desk = 'min-width: 960px' in media or '[data-layout="desktop"]' in selector or '.ar-docked' in selector
+                phone = 'min-width: 960px' in media or '[data-layout="tall"]' in selector or '[data-layout="wide"]' in selector
+                if section < 11 and not desk:
+                    stray.append(("a desk's measure off a desk", selector))
+                elif section >= 11 and not phone:
+                    stray.append(('a measure of the phone section off a phone', selector))
+        self.assertEqual(stray, [])
+        # and what the phone section says of the client's own layout: the field's two edge columns close (the twelve
+        # thumbnails are not on a theme's field), the room is the client's box with a ring outside it for an edge,
+        # and the last lines of the log keep room for the panel over them
+        for rule in ('[data-layout="tall"] #window.arena #field { grid-template-columns: 0 minmax(150px, auto) minmax(0, 1fr) 0; }',
+                     '[data-layout="tall"] #window.arena #live_log { min-height: 130px; }'):
+            self.assertIn(rule, css)
+        room = re.search(r'\[data-layout="wide"\] #window\.arena \.field-room, \[data-layout="tall"\] #window\.arena \.field-room \{([^}]*)\}', css)
+        self.assertIn('border: 0; box-shadow: 0 0 0 1px var(--arena-edge);', room.group(1))
 
 
 @unittest.skipIf(_node() is None, 'node is not on the PATH')

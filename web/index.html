@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="dialogs.css">
 <link rel="stylesheet" href="setup.css">
 <link rel="stylesheet" href="lobby.css">
+<link rel="stylesheet" href="arena.css">
 </head>
 <body>
 
@@ -50,6 +51,16 @@
          has no fullscreen (an iPhone's Safari); on the phone's page of a battle the header is not
          on show either -- there the window's own button (fx_full, web/fx.js) stands in -->
     <button id="lb_fullscreen" class="lb-fs hidden" type="button"></button>
+    <!-- the look of the battle window (web/arena.js, web/arena.css): the window as it is, the Obsidian Arena or the
+         Ember Arena -- three buttons, the one that is on pressed.  On every page of the lobby (a phone's header has
+         room for one button only, which opens the three), and disabled until lobby.js opens the lobby, as the
+         lobby's controls are -->
+    <div id="lb_arena" class="lb-arena" role="group" aria-label="竞技场风格">
+      <button class="lb-arena-one" type="button" data-arena="classic" aria-pressed="true" disabled>原版</button>
+      <button class="lb-arena-one" type="button" data-arena="obsidian" aria-pressed="false" disabled>黑曜</button>
+      <button class="lb-arena-one" type="button" data-arena="ember" aria-pressed="false" disabled>余烬</button>
+      <button class="lb-arena-menu" type="button" aria-haspopup="menu" disabled></button>
+    </div>
   </header>
 
   <div class="lb-body">
@@ -286,6 +297,7 @@
 <script src="net.js"></script>
 <script src="setup.js"></script>
 <script src="lobby.js"></script>
+<script src="arena.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

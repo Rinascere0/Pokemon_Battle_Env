@@ -616,6 +616,8 @@
     [tier_select, team, byId('lb_more'), nav.home, nav.center, nav.replay, collapse].forEach(function (one) {
       one.disabled = false;
     });
+    // the selector of the battle window's theme (web/arena.js): pressed, it chooses the look and says which is on
+    if (PBE.arena) PBE.arena.wire(byId('lb_arena'));
 
     return {
       // the battle centre's set-up, as the page's tests may drive it

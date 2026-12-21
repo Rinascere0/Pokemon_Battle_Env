@@ -318,6 +318,7 @@
   }
 
   function page_ready() {
+    if (PBE.arena) PBE.arena.restore();           // the theme the browser kept, before the lobby and the first window are made
     U.initTooltips(doc);
     root.addEventListener('resize', fit);
     // closing the tab is closing every window on the page: each battle on the server is stopped with it

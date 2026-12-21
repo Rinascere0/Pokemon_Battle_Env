@@ -510,6 +510,8 @@ class PageTests(unittest.TestCase):
         for piece in ('<title>Pokémon Battle Env</title>', 'id="window"', 'id="lobby"', '<script src="app.js">',
                       '<script src="setup.js">', '<script src="lobby.js">', '<link rel="stylesheet" href="setup.css">',
                       '<link rel="stylesheet" href="lobby.css">',
+                      '<script src="arena.js"></script>\n<script src="app.js"></script>',
+                      '<link rel="stylesheet" href="lobby.css">\n<link rel="stylesheet" href="arena.css">',
                       'id="pkm_switch_5"', 'id="log_view"'):
             self.assertIn(piece, text)
         self.assertEqual(len(body), int(headers['content-length']))
@@ -530,7 +532,9 @@ class PageTests(unittest.TestCase):
                            ('battle.js', 'application/javascript'), ('dialogs.js', 'application/javascript'),
                            ('net.js', 'application/javascript'), ('setup.js', 'application/javascript'),
                            ('lobby.js', 'application/javascript'), ('app.js', 'application/javascript'),
-                           ('index.html', 'text/html')):
+                           ('index.html', 'text/html'),
+                           ('arena.css', 'text/css'),                   # the arena themes of the battle window and their selector
+                           ('arena.js', 'application/javascript')):
             status, headers, body = _http(self.port, '/' + name)
             self.assertEqual(status, 200, name)
             self.assertTrue(headers['content-type'].startswith(kind), (name, headers))
@@ -543,6 +547,13 @@ class PageTests(unittest.TestCase):
         self.assertEqual((status, headers.get('content-encoding'), int(headers['content-length'])), (200, None, len(body)))
         self.assertGreater(len(body), 1000)
         self.assertLess(len(packed), len(body) // 3)           # a third of it on the wire
+        # the pictures of the field under the themes (web/skins/): files of the page in their own kind
+        for name in ('obsidian_arena.webp', 'ember_arena.webp'):
+            with open(os.path.join(ROOT, 'web', 'skins', name), 'rb') as f:
+                arena = f.read()
+            status, headers, body = _http(self.port, '/skins/' + name)
+            self.assertEqual((status, headers['content-type'], body), (200, 'image/webp', arena), name)
+            self.assertEqual((body[:4], body[8:12]), (b'RIFF', b'WEBP'), name)
         for path in ('/nope.js', '/../main/server.py', '/..%2fmain%2fserver.py', '/..%5cmain%5cserver.py',
                      '/%2e%2e/main/server.py', '/web/../main/server.py', '/.git/config', '/index.html/x',
                      '/README.md', '/..'):

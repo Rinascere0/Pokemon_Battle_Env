@@ -143,6 +143,7 @@ _STATIC_TYPES = {
     '.bmp': 'image/bmp',
     '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml',
+    '.webp': 'image/webp',          # a picture of a skin of the battle window (web/skins/)
 }
 # The files of PokeShark's page (SHARK_FILES) are given in the kinds the lobby's own files are, but never as
 # HTML: the lobby is the page, and the game's page is mounted on it
