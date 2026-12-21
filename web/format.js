@@ -32,7 +32,9 @@
   // The tokens as HTML.  `tagged`: each on a ground of its own, as the badges of a Pokémon on the
   // field are -- a status condition in its colour, anything else on a dark tag -- and nothing
   // around the row (it used to be one grey pill round all of them: ui/format.py _tokens_html).
-  function tokensHtml(tokens, tagged) {
+  // `breaks`: a space that a line may break at between the tags, where the row wraps (a phone
+  // held upright, client.css [data-layout="tall"] .pkm-badges) instead of being one line.
+  function tokensHtml(tokens, tagged, breaks) {
     var out = [];
     for (var i = 0; i < tokens.length; i++) {
       var html = tokens[i].html;
@@ -41,7 +43,7 @@
       }
       out.push(html);
     }
-    return out.join('&nbsp;&nbsp;');
+    return out.join(breaks ? ' ' : '&nbsp;&nbsp;');
   }
 
   function tokensTip(tokens) {

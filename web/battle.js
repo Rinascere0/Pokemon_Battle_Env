@@ -113,6 +113,7 @@
     this._move_colors = [null, null, null, null];   // type colour of each move button as last shown
     this.compact = false;                           // laid out with the field's widgets as blocks (a phone held upright)
     this._live = [];                                // the last lines the seat was told, for a phone (log_append)
+    this._live_next = false;                        // a round divider came and its first line has not
     this._live_round = 0;                           // the round the log is in
     this._field_s = null;                           // the scale of the field as last fitted (_fit_field)
     this.menu_is_open = false;                      // the menu of the battle is open under its figure (menu_toggle)
@@ -1549,7 +1550,11 @@
     // where the pill may be: at its anchor, as wide as _max_w, never past _right_limit.  Laid
     // out for a phone it sits in the column of the name, as wide as that column is.
     var max_w = label._max_w, anchor = label._anchor_x, right_limit = label._right_limit;
-    if (snug && this.compact) {
+    // Laid out for a phone held upright the row is a block of the name's column, as wide as that column: there
+    // the tags wrap to another line where they do not fit (the user's word of 2026-12-21: tags, never the
+    // elided pill of a phone) and the style sheet places the row (no left, no width of its own here)
+    var column = snug && this.compact;
+    if (column) {
       max_w = label.parentNode.clientWidth;
       anchor = 0;
       right_limit = null;
@@ -1557,10 +1562,10 @@
     var avail = snug ? max_w - 20 : 0;
     // a tag is its text with a no-break space on either side (a status badge's HTML has them), two between tags
     var wide = snug ? tokens.map(function (one) { return /&nbsp;/.test(one.html) ? one.shown : '\u00a0' + one.shown + '\u00a0'; }) : [];
-    var tagged = snug && U.inkWidth(wide.join('\u00a0\u00a0'), font) + 12 <= avail;   // QFontMetrics::boundingRect().width()
+    var tagged = snug && (column || U.inkWidth(wide.join('\u00a0\u00a0'), font) + 12 <= avail);   // QFontMetrics::boundingRect().width()
     var text;
     if (tagged) {
-      text = F.tokensHtml(tokens, true);
+      text = F.tokensHtml(tokens, true, column);
     } else if (snug) {
       text = '<span style="color:' + F.C.PLAIN + '">' + U.esc(U.elide(plain, avail, width)) + '</span>';
     } else {
@@ -1570,7 +1575,16 @@
       text = F.tokensHtml(tokens);
     }
     label.innerHTML = text;
-    if (snug) {
+    if (!snug) {
+      U.setTip(label, F.tokensTip(tokens));
+      return;
+    }
+    if (column) {                          // the column places the row; nothing is left of a desk's pill here
+      label.classList.remove('wrapped');
+      label.style.left = '';
+      label.style.width = '';
+      label.classList.remove('hidden');
+    } else {
       label.classList.toggle('wrapped', !tagged);
       var w = Math.min(max_w, this._pill_width(tokens, font, tagged));
       var x = anchor;
@@ -1804,19 +1818,22 @@
   ClientUI.prototype.log_clear = function () {
     this.log.textContent = '';                    // QTextEdit.clear(): one empty block
     this._live = [];
+    this._live_next = false;                      // no round is waiting to begin
     this._live_round = 0;
     this._live_show();
     this._log_reading = false;                    // nothing in it: its end is where the reader is
     this._log_pill_away();
   };
 
-  // What the log was told last, for a phone (client.css .live-log): the last lines of the battle -- not a
-  // round's divider nor what the window says of itself ([Status]) -- as many as the box has room for (it keeps
-  // the last thirty and is scrolled to them; the user's trial of 2026-12-12 asked for more of the log where a
-  // phone held upright had room to spare, and on its side the log is a quarter of the screen), and the round the
-  // log is in.
+  // What the log was told last, for a phone (client.css .live-log): the lines of the round the battle is in --
+  // not a round's divider nor what the window says of itself ([Status]) -- as many as the box has room for (it
+  // keeps at most thirty and is scrolled to them), and the round the log is in.  The round before is gone when
+  // the next one says its first line -- not at the divider, or the strip would be blank exactly while the
+  // player is choosing (the user's word of 2026-12-21: the strip shows the round only; the whole of it is a
+  // press away, client.css .ll-more / battle.js log_open).
   ClientUI.prototype._live_add = function (line) {
     if (!line || /^\[Status\]|^Server:/.test(line)) return;
+    if (this._live_next) { this._live = []; this._live_next = false; }
     this._live.push(line);
     if (this._live.length > 30) this._live.shift();
     this._live_show();
@@ -1906,6 +1923,7 @@
     var reading = this._log_reading, before = this.log.childNodes.length;
     var n = parseInt(m[2].split(/\s+/)[1], 10);
     this._live_round = n;
+    this._live_next = true;              // the next line of the battle begins the new round's strip (see _live_add)
     this._live_show();
     // as QTextCursor::insertText would: the new lines end the paragraphs before them
     if (log.charAt(0) === '\n') this._new_paragraph('');

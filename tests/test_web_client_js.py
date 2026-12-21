@@ -911,6 +911,132 @@ process.stdout.write(JSON.stringify(out));
             [30, 30, 600, 'line 18', 'line 47', '', ''],
         ])
 
+    def test_the_strip_of_a_phone_shows_the_round_it_is_in(self):
+        """A phone's strip of the last lines shows the round the battle is in, and that round alone (the user's
+        word of 2026-12-21: the whole of the log is a press away, so the strip need not keep the rounds before).
+        The round before is gone when the next one says its first line -- not at the divider, or the strip would
+        be blank exactly while the player is choosing (battle.js ``_append_battle_log_line``, cut out and run on
+        a make-believe page with ``_live_add``, ``_live_show`` and ``_new_paragraph``; the round line is
+        format.js's own).  What is not a line of the battle is still kept out."""
+        battle = _read('battle.js')
+        cut = ''
+        for name in ('_live_add', '_live_show', '_new_paragraph', '_append_battle_log_line'):
+            found = re.search(r'  ClientUI\.prototype\.%s = function \([^)]*\) \{.*?\n  \};' % name, battle, re.S)
+            self.assertIsNotNone(found, name)
+            cut += found.group(0) + '\n'
+        got = _run({}, r"""
+var ClientUI = function () {};
+function element() { return {children: [], textContent: '', scrollTop: 0,
+  appendChild: function (c) { this.children.push(c); },
+  get firstChild() { return this.children[0] || null; },
+  removeChild: function (c) { this.children.splice(this.children.indexOf(c), 1); }}; }
+var root = {document: {createElement: function () { return element(); }}};
+var ui = new ClientUI();
+ui.log = element(); ui.log.childNodes = ui.log.children; ui.log.scrollHeight = 0;
+ui.live_lines = element(); ui.live_lines.scrollTop = 0;
+Object.defineProperty(ui.live_lines, 'scrollHeight', {get: function () { return ui.live_lines.children.length * 20; }});
+ui.live_round = element(); ui.log_round = element(); ui._live = []; ui._live_round = 0; ui._live_next = false;
+ui._log_reading = false; ui._log_follow = function () {};
+""" + cut + r"""
+var out = [];
+ui._live_add('sent out X'); ui._live_add('sent out Y');
+out.push(ui._live.slice());
+ui._append_battle_log_line('\nRound 1');
+out.push([ui._live.slice(), ui._live_round, ui.live_round.textContent]);
+ui._live_add('r1 a'); ui._live_add('r1 b');
+out.push(ui._live.slice());
+ui._append_battle_log_line('Round 2');
+out.push([ui._live.slice(), ui._live_round, ui.live_round.textContent]);   // choosing yet: the strip stays
+ui._live_add('r2 a'); ui._live_add('[Status] not a line'); ui._live_add('Server: nor this');
+out.push([ui._live.slice(), ui._live_round]);
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, [
+            ['sent out X', 'sent out Y'],
+            [['sent out X', 'sent out Y'], 1, '· Round 1'],        # the divider says the round, clears nothing
+            ['r1 a', 'r1 b'],                                      # its first line begins the round's strip
+            [['r1 a', 'r1 b'], 2, '· Round 2'],                    # choosing yet: the round before stays
+            [['r2 a'], 2],
+        ])
+
+    def test_the_badges_of_a_phone_wrap_and_never_elide(self):
+        """On a phone held upright the row of tags above a name is a block of the name's column, and its tags
+        wrap to another line where the column is not wide enough (the user's word of 2026-12-21: tags, never
+        the one elided pill) -- the style sheet places the row there, so the label is left with no left and no
+        width of its own, whatever a desk's row may have left behind (the page laid out again).  A desk keeps
+        its one line, elided on the dark pill where the row is wider than the room it has (battle.js
+        ``_set_tokens_label`` and ``_pill_width``, cut out and run under the true U and F; the same way as the
+        strip's test).  On its side the row is the canvas's (web/fx.js), and is not changed here."""
+        battle = _read('battle.js')
+        cut = ''
+        for name in ('_set_tokens_label', '_pill_width'):
+            found = re.search(r'  ClientUI\.prototype\.%s = function \([^)]*\) \{.*?\n  \};' % name, battle, re.S)
+            self.assertIsNotNone(found, name)
+            cut += found.group(0) + '\n'
+        got = _run({}, r"""
+globalThis.getComputedStyle = function () { return {fontStyle: 'normal', fontWeight: '600', fontSize: '11px', fontFamily: 'X'}; };
+var ClientUI = function () {};
+function label(width) {
+  var l = {style: {}, classes: [], html: '', hidden: false, _empty: false, _tip: '',
+    parentNode: {clientWidth: width}, _max_w: 250, _anchor_x: 72, _right_limit: null,
+    setAttribute: function (k, v) { if (k === 'data-tip') l._tip = v; }, getAttribute: function () { return null; },
+    removeAttribute: function (k) { if (k === 'data-tip') l._tip = ''; }};
+  l.classList = {
+    add: function (c) { if (l.classes.indexOf(c) < 0) l.classes.push(c); },
+    remove: function (c) { l.classes = l.classes.filter(function (x) { return x !== c; }); },
+    toggle: function (c, on) { if (on === undefined) on = !l.classList.contains(c); l.classList[on ? 'add' : 'remove'](c); return on; },
+    contains: function (c) { return l.classes.indexOf(c) >= 0; }};
+  return l;
+}
+var labels = [];
+function make(width) { var l = label(width); Object.defineProperty(l, 'innerHTML', {set: function (v) { l.html = v; }, get: function () { return l.html; }});
+  Object.defineProperty(l, 'className', {get: function () { return l.classes.join(' '); }});
+  labels.push(l); return l; }
+var ui = new ClientUI();
+var tag = function (text) { return {text: text, shown: text, tip: 'the tip of ' + text,
+  html: '<span style="color:#ff9494; font-weight:600;">' + text + '</span>'};};
+var two = [tag('Atk ↑2')], six = ['Atk ↑2', 'Def ↓1', 'Spe ↓1', 'SpA ↑1', 'SpD ↓2', 'SpE ↓1'].map(tag);
+""" + cut + r"""
+var out = [];
+function state(l) { return [l.html, l.classes.slice(), l.style.left, l.style.width, l.classes.indexOf('hidden') >= 0]; }
+ui.compact = true;                               // a phone held upright
+ui._set_tokens_label(make(132), six, '', true);
+out.push([labels[0].parentNode.clientWidth, state(labels[0]), F.tokensHtml(six, true, true)]);
+ui._set_tokens_label(labels[0], two, '', true);   // one that fits as well: the column keeps the row
+out.push([labels[0].style.left, labels[0].style.width, labels[0].html === F.tokensHtml(two, true, true)]);
+ui.compact = false;                              // a desk
+var ink = U.inkWidth;                            // node has no canvas to measure with: it says so (0), and the
+                                                 // overflow is forced here by a width no room holds
+ui._set_tokens_label(labels[0], two, '', true);  // a short row takes its tags at its anchor
+out.push([state(labels[0]).slice(1), labels[0].html === F.tokensHtml(two, true)]);
+U.inkWidth = function () { return 400; };        // a row wider than the room: the elided pill
+ui._set_tokens_label(labels[0], six, '', true);
+out.push([labels[0].classes.indexOf('wrapped') >= 0, labels[0].html.indexOf('background-color') < 0,
+          labels[0].html.indexOf(F.C.PLAIN) >= 0 && labels[0].html.indexOf('Atk ↑2') >= 0]);
+U.inkWidth = ink;
+ui._set_tokens_label(labels[0], [], '<span class="none"></span>', true);
+out.push([labels[0].classes.slice(), labels[0].html]);
+ui._set_tokens_label(labels[0], two, '', false);  // a row of the states strip: the tokens as they are
+out.push([labels[0].html, F.tokensHtml(two)]);
+process.stdout.write(JSON.stringify(out));
+""")
+        six_html = got[0][2]
+        self.assertEqual(got[0][1][1:], [[], '', '', False])   # no wrapped, no left, no width, on show
+        self.assertEqual(got[0][1][0], six_html)               # the tags are on it, breaks between them
+        self.assertIn('> ', six_html)                          # a join a line may break at
+        self.assertNotIn('&nbsp;&nbsp;</span>', six_html)
+        self.assertEqual(got[1], ['', '', True])
+        desk = got[2]
+        self.assertEqual(desk[0][0], [])                       # no wrapped
+        self.assertRegex(desk[0][1], r'^-?\d+px$')             # at its anchor, as wide as its tags
+        self.assertRegex(desk[0][2], r'^\d+px$')
+        self.assertIs(desk[0][3], False)
+        self.assertEqual(desk[1], True)
+        self.assertEqual(got[3], [True, True, True])           # the desk's pill: plain text (elided on a page,
+                                                               # which can measure; the harness cannot)
+        self.assertEqual(got[4], [['hidden'], '<span class="none"></span>'])
+        self.assertEqual(got[5][0], got[5][1])                 # the states strip: the tokens as they are
+
 
 # a page of elements with a memory, for the arena themes (web/arena.js): what they ask of a window's elements.
 # ``el()`` is an element -- its children and its parent, its attributes, its classes, the properties set on its
@@ -1815,7 +1941,7 @@ process.stdout.write(JSON.stringify(out));
         # and what the phone section says of the client's own layout: the field's two edge columns close (the twelve
         # thumbnails are not on a theme's field), the room is the client's box with a ring outside it for an edge,
         # and the last lines of the log keep room for the panel over them
-        for rule in ('[data-layout="tall"] #window.arena #field { grid-template-columns: 0 minmax(150px, auto) minmax(0, 1fr) 0; }',
+        for rule in ('[data-layout="tall"] #window.arena #field { grid-template-columns: 0 150px minmax(0, 1fr) 0; }',
                      '[data-layout="tall"] #window.arena #live_log { min-height: 130px; }'):
             self.assertIn(rule, css)
         room = re.search(r'\[data-layout="wide"\] #window\.arena \.field-room, \[data-layout="tall"\] #window\.arena \.field-room \{([^}]*)\}', css)

@@ -814,7 +814,7 @@
    field (the other side's team is the panel over the log), so the two edge columns close and the plates keep their
    150.  The plates are the client's own tags in the theme's colours: the HUD's ground and line, and a rod of the
    side's colour at the left (Obsidian's; Ember's plates have none, as on a desk) */
-[data-layout="tall"] #window.arena #field { grid-template-columns: 0 minmax(150px, auto) minmax(0, 1fr) 0; }
+[data-layout="tall"] #window.arena #field { grid-template-columns: 0 150px minmax(0, 1fr) 0; }
 [data-layout="tall"] #window.arena .field-caption, [data-layout="wide"] #window.arena .field-caption,
 [data-layout="tall"] #window.arena .hp-track.on, [data-layout="wide"] #window.arena .hp-track.on {
   background-color: var(--arena-hud);
