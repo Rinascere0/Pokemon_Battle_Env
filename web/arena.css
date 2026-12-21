@@ -1,0 +1,1059 @@
+/* The arena themes: Obsidian and Ember, two looks of the battle window built to the v2.0 implementation spec
+   (2026-12-21, the Arena_UI_Implementation pack; web/arena.js lays them on).  The design's target pictures are the
+   acceptance; what the window says and does is the window's own (web/battle.js over the view models the server
+   sends) -- this file is looks and geometry only.
+
+   Neither theme is on unless the player chooses one (the selector of the lobby's header, web/arena.js), and the
+   page without one is as it was but for the selector's own button in the toolbar of a phone's battle (on show
+   there under every look: without it a battle under the classic look could not be changed from a phone).  So every
+   rule here names a theme -- or is the selector's own --, and nothing else reaches a page without one:
+
+     #window.arena                       a window with a theme on, and
+     #window.arena[data-arena-theme="obsidian" | "ember"]
+                                         the one that is on: its tokens (section 1) and what is its alone
+     #window.arena.ar-docked             a desk's window whose toolbar is the page's top bar (web/arena.js dock: the
+                                         lobby's header stands in the toolbar, and the two are the one strip of
+                                         section 3)
+     [data-arena-theme] #lobby           the lobby's chrome under a theme (the header, the icon rail -- Obsidian's is
+                                         the narrow rail of the design, Ember's is hidden, its navigation lives in
+                                         the battle's own menu --, the status bar, the tabs)
+     .lb-arena, .ar-skin, .ar-pop         the selector: the header's three buttons, a phone's toolbar button and the
+                                         menu it opens; on show whatever is chosen, that a theme can be left
+
+   Specificity: client.css and lobby.css are not touched.  A rule here carries the id of the window (or the attribute
+   of the theme) over the selector it changes; where the client's rule is of one layout only, so is the rule here.
+
+   A phone is the client's own layout to the pixel: client.css's tall and wide layouts say every measure of the
+   toolbar, the field, the plates, the cards, the slots and the two logs, and a theme lays looks alone on it -- its
+   colours, its type and the small shape of its cards (the chamfer of Obsidian, the rounding of Ember).  So every
+   measure of a part of the window stands under [data-layout="desktop"], the desk's media query or .ar-docked
+   (sections 3 to 10; tests/test_web_client_js.py holds it), and what stands under a phone's layout is in section 11:
+   looks, the few places of the theme's own things (the other side's team under the head of the last lines of the
+   log, the selector's button after the way back) and the room's ring in the place of the client's edge, that the
+   field keeps the client's size.  The scene, the plates and the rings of a desk are not laid on a phone: there the
+   canvas draws the terrain and places its own plates.
+
+   What is where (a desk, 1672 x 941 is the spec's baseline): the toolbar is the page's top bar -- brand, mode, the
+   two sides' names round the round, what is asked, the tools (Ember: the names and the round are a banner over the
+   field, and the prompt stands at its right end).  At the left Obsidian's narrow icon rail (the lobby's own, styled);
+   Ember has none.  The field's room is as wide as the theme's scene (the pack's own picture for the field, at the
+   canvas's scale, so the canvas and the room show one picture; the room crops it where the log takes the width) --
+   Obsidian 1.899:1, Ember 2.261:1.  The plates over the two Pokémon are the HUD of the design (Obsidian one chamfered
+   plate of two rows, Ember two rounded plates of smoked brown), placed on the scene's own ground.  Under the field
+   the states of the field (Ember: inside the scene, at its top left).  The four move cards, the row of six team cards
+   across the whole width, and at the right the other side's team over the log (Obsidian round bars, Ember a brick-red
+   flag for each round). */
+
+/* ---- 1. the tokens (the spec's palettes), the scenes, and what the window's own style sheet reads --------------- */
+#window.arena {
+  color-scheme: dark;
+  --ar-serif: Georgia, "Noto Serif SC", "Times New Roman", serif;
+  /* the scenes: the picture of the field at the canvas's own scale -- Obsidian 1728 x 910, Ember 1886 x 834 about
+     the canvas's 598 x 368 (measured with a grid: the two floor rings of each scene, the design's anchors) */
+  --arena-ratio: 1.16866;
+  /* the two Pokémon on each scene's rings and their plates: where the client's canvas and the animations put them,
+     less a shift (canvas pixels: #field lays its contents out at the fitted scale --s by its own transform, so the
+     raw shift is the same piece of the scene at every size).  Held upright the widgets are blocks of their own;
+     the HP row rides the caption's shift (the client's own base already has the one row between them) */
+  --arena-my-dx: -18px; --arena-my-dy: -9.1px;
+  --arena-my-px: -42.7px; --arena-my-py: -78.1px; --arena-my-hy: -76.1px;
+  --arena-foe-dx: 63.3px; --arena-foe-dy: 2.1px;
+  --arena-foe-px: 41.1px; --arena-foe-py: -26.1px; --arena-foe-hy: -24.1px;
+  --arena-plate: 212px;
+  /* the tokens of client.css (:root --c-*), read in the theme's palette: what that style sheet draws with them --
+     cards, panels, lines, the words of the log -- follows without a rule of its own here.  The HP bars keep the
+     colours of ui/format.py hp_rgb, as the desktop's do */
+  --c-bg: var(--arena-page);
+  --c-panel: var(--arena-panel);
+  --c-card: var(--arena-surface);
+  --c-line: var(--arena-border);
+  --c-accent: var(--arena-accent);
+  --c-ink: var(--arena-text);
+  --c-muted: var(--arena-muted);
+  --c-log: var(--arena-body);
+  background-color: var(--arena-page);
+  color: var(--arena-text);
+}
+#window.arena[data-fx="off"] {
+  --arena-my-dx: 8px; --arena-my-dy: 46.9px;
+  --arena-my-px: -42.7px; --arena-my-py: -85.1px; --arena-my-hy: -83.1px;
+  --arena-foe-dx: 74.3px; --arena-foe-dy: 90.1px;
+  --arena-foe-px: 45.1px; --arena-foe-py: -19.1px; --arena-foe-hy: -17.1px;
+}
+#window.arena[data-arena-theme="obsidian"] {
+  --arena-page: #091018;
+  --arena-header: #101923;
+  --arena-rail: #131c26;
+  --arena-panel: #111c26;
+  --arena-surface: #172430;
+  --arena-surface-hover: #1d2c3a;
+  --arena-round-bg: #213144;
+  --arena-border: #34495b;
+  --arena-edge: rgba(118, 144, 162, 0.55);
+  --arena-text: #eef3f6;
+  --arena-body: #e3eaf0;
+  --arena-muted: #abbac8;
+  --arena-accent: #64e2ed;                      /* this side's identity: the ice-teal of the design */
+  --arena-focus: #64e2ed;
+  --arena-opponent: #fa7588;                    /* the other side's: the coral */
+  --arena-amber: #f0b366;
+  --arena-low: #df6d72;
+  --arena-disabled: #5d6f7e;
+  --arena-hp-bg: #23313d;
+  --arena-decision-bg: #0a2c25;
+  --arena-hud: rgba(15, 25, 36, 0.94);
+  --arena-hud-line: #6c8799;
+  --arena-hud-rod: 6px;
+  --arena-terrain-text: #f2d27d;
+  --arena-terrain-board: #0d1923;
+  --arena-scroll: #748493;
+  --arena-log-bar: #213144;
+  --arena-log-bar-line: #47617b;
+  --arena-card: #14212c;
+  --arena-fast: 140ms;
+  --ar-cut: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  --ar-cut-sm: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  --ar-radius: 4px;
+  --ar-box: 4px;
+}
+#window.arena[data-arena-theme="ember"] {
+  --arena-ratio: 1.38686;
+  --arena-my-dx: -11.2px; --arena-my-dy: 23px;
+  --arena-my-px: -45.9px; --arena-my-py: -37px; --arena-my-hy: -34px;
+  --arena-foe-dx: 72px; --arena-foe-dy: 20.2px;
+  --arena-foe-px: 31px; --arena-foe-py: -33.5px; --arena-foe-hy: -30.5px;
+  --arena-plate: 236px;
+  --arena-page: #221812;
+  --arena-header: #2f201a;
+  --arena-rail: #2f201a;
+  --arena-panel: #271a16;
+  --arena-surface: #32231f;
+  --arena-surface-hover: #3d2c25;
+  --arena-round-bg: #632c22;
+  --arena-border: rgba(165, 109, 69, 0.8);
+  --arena-edge: rgba(165, 109, 69, 0.85);
+  --arena-text: #f4e2bd;
+  --arena-body: #ebddd0;
+  --arena-muted: #bb9f88;
+  --arena-accent: #f0b366;
+  --arena-focus: #ebc68b;
+  --arena-opponent: #c67a73;
+  --arena-amber: #f0b366;
+  --arena-low: #dc7168;
+  --arena-disabled: #85786c;
+  --arena-hp-bg: #513f33;
+  --arena-decision-bg: #292a1e;
+  --arena-hud: rgba(42, 26, 21, 0.9);
+  --arena-hud-line: rgba(165, 109, 69, 0.6);
+  --arena-hud-rod: 0px;
+  --arena-terrain-text: #f4e2bd;
+  --arena-terrain-board: rgba(99, 52, 61, 0.92);
+  --arena-scroll: #ad7d52;
+  --arena-log-bar: #632c22;
+  --arena-log-bar-line: rgba(165, 109, 69, 0.7);
+  --arena-card: #32231f;
+  --arena-fast: 180ms;
+  --ar-cut: none;
+  --ar-cut-sm: none;
+  --ar-radius: 12px;
+  --ar-box: 14px;
+}
+#window.arena[data-arena-theme="ember"][data-fx="off"] {
+  --arena-my-dx: 14.8px; --arena-my-dy: 79px;
+  --arena-my-px: -45.9px; --arena-my-py: -44px; --arena-my-hy: -41px;
+  --arena-foe-dx: 83px; --arena-foe-dy: 108.2px;
+  --arena-foe-px: 35px; --arena-foe-py: -26.5px; --arena-foe-hy: -23.5px;
+}
+
+/* ---- 2. a desk: the window's grid and the page ----------------------------------------------------- */
+/* The field's column is as wide as the theme's scene (the picture of the field at the canvas's scale,
+   --arena-ratio), never wider than what leaves the log its least (312: the log's 300 and the gap); the log takes
+   what is left, up to 680.  battle.js _fit_field says how large the canvas is in its room (--fw, --s).  The
+   design's rows are the client's own (client.css): the toolbar first over the whole width, the field beside the
+   log, and the row of team across the whole width under both.  The lobby's own grid loses its first row to the
+   dock (the header is in the window then, web/arena.js): its page takes the room the header had */
+[data-layout="desktop"] #window.arena {
+  --field-share: 1; --log-min: 312px;
+  --arena-floor: max(var(--fw, 0px), 460px);
+  gap: 8px 12px;
+  padding: 0 0 10px;
+}
+[data-arena-theme] #lobby.ar-docked { grid-template-rows: minmax(0, 1fr) 36px; }
+@media (max-height: 820px) {
+  [data-layout="desktop"] #window.arena { --arena-floor: max(var(--fw, 0px), 57%); }
+}
+[data-layout="desktop"] #window.arena.fitted {
+  grid-template-columns:
+    max(var(--arena-floor), min(calc(var(--fw) * var(--arena-ratio)), calc(100% - var(--log-min))))
+    minmax(300px, 680px);
+  justify-content: center;
+}
+[data-layout="desktop"] #window.arena.fitted .field-room {
+  width: min(calc(var(--fw) * var(--arena-ratio)), 100%);
+}
+[data-layout="desktop"] #window.arena #controls { gap: 8px 10px; }
+[data-layout="desktop"] #window.arena #team { gap: 10px; }
+[data-layout="desktop"] #window.arena .battle-bar { gap: 10px; }
+
+/* ---- 3. the page's top bar: the window's toolbar with the lobby's header in it ---------------------- */
+/* On a desk the toolbar of the window on show is the page's top bar: web/arena.js dock moves the lobby's header
+   into it (the toolbar never leaves the window's own element, so every id of the window keeps resolving), and
+   battle.js relayout keeps the header with the window that is on show.  Obsidian: a cold strip 60 high -- the
+   brand, the mode, the two sides' names in chamfered badges round "vs", the round, what is asked (the engine's
+   own colours: the ask is the dark green of the design), the tools as chamfered dark buttons.  Ember: a warm
+   strip 56 -- the brand in serif, the mode a copper box, the tools rounded; its names and round stand over the
+   field as the banner (section 4), and its navigation lives in the battle's own menu (web/arena.js menu_nav:
+   the lobby's icon rail is hidden on a desk).  The header at home -- every page of the lobby but the battle's --
+   is themed where it stands, in the lobby's own colours */
+/* the strip's own measures are a desk's (a phone's header is 48 high and keeps the lobby's own sizes, in the
+   theme's colours: section 13's tokens) */
+@media (min-width: 960px) and (min-height: 560px) {
+  [data-arena-theme="obsidian"] #lobby .lb-header {
+    height: 60px; gap: 16px; padding: 0 14px;
+    background-color: #101923; border-bottom: 1px solid #34495b;
+  }
+  [data-arena-theme="ember"] #lobby .lb-header {
+    height: 56px; gap: 14px; padding: 0 18px;
+    background-color: #2f201a; border-bottom: 1px solid #53443a;
+  }
+  [data-arena-theme] #lobby .lb-header .lb-mark { width: 42px; height: 42px; }
+  [data-arena-theme="obsidian"] #lobby .lb-header .lb-brand {
+    color: #eef3f6; font-weight: 800; font-size: 22px; letter-spacing: -0.02em;
+  }
+  [data-arena-theme="ember"] #lobby .lb-header .lb-brand {
+    color: #f4e2bd; font-family: Georgia, "Noto Serif SC", "Times New Roman", serif; font-weight: 700; font-size: 26px;
+  }
+  [data-arena-theme] #lobby .lb-header .lb-brand::after {
+    content: 'BATTLE SIMULATOR';
+    display: block; margin-top: -3px;
+    color: #abbac8; font-family: system-ui, sans-serif; font-size: 9px; font-weight: 500;
+    letter-spacing: 0.25em; text-transform: uppercase;
+  }
+}
+/* the engine's badge is not in the design; what it says is in its tooltip, and the mode beside it */
+[data-arena-theme] #lobby[data-page="battle"] .lb-badge { display: none; }
+/* the merged strip: the header is display: contents there -- its children are flex items of the toolbar, and
+   ``order`` lays the line out: the brand first, then the mode, the two sides round the round, what is asked,
+   the tools, and at the right end the window's fullscreen and the selector */
+[data-layout="desktop"] #window.arena.ar-docked .battle-bar {
+  min-height: 60px; padding: 0 14px;
+  background-color: var(--arena-header);
+  border-bottom: 1px solid var(--arena-border);
+}
+[data-arena-theme="ember"] #window.arena.ar-docked .battle-bar { min-height: 56px; padding: 0 18px; }
+#window.arena.ar-docked .lb-header { display: contents; }
+#window.arena.ar-docked .lb-header .lb-badge { display: none; }
+#window.arena.ar-docked .battle-bar .bb-mode { order: 1; }
+#window.arena.ar-docked .battle-bar .ar-side,
+#window.arena.ar-docked .battle-bar .ar-vs { order: 2; }
+#window.arena.ar-docked .battle-bar .round-badge { order: 3; }
+#window.arena.ar-docked .battle-bar .turn-prompt { order: 4; }
+#window.arena.ar-docked .battle-bar .bb-tools { order: 5; margin-left: 0; }
+#window.arena.ar-docked .lb-header .lb-fs { order: 6; }
+#window.arena.ar-docked .lb-header .lb-arena { order: 9; margin-left: 12px; }
+/* who is who: two chamfered badges and a quiet "vs", this side in the theme's accent, the other in its colour */
+[data-arena-theme] #window.arena .ar-side {
+  flex: 0 1 auto; min-width: 0;
+  display: block; overflow: hidden; text-overflow: ellipsis;
+  height: 34px; padding: 0 14px; line-height: 32px;
+  color: var(--arena-text); font-size: 16px; font-weight: 700; white-space: nowrap;
+  background-color: rgba(13, 25, 35, 0.6);
+  border: 1px solid var(--arena-accent); border-radius: 0;
+  clip-path: var(--ar-cut);
+}
+[data-arena-theme] #window.arena .ar-side[data-side="foe"] { border-color: var(--arena-opponent); }
+[data-arena-theme] #window.arena .ar-vs { flex: none; color: var(--arena-muted); font-size: 13px; font-weight: 600; }
+/* QLabel#RoundBadge: the round in capitals, no pill, as the design's head has it */
+[data-layout="desktop"] #window.arena .round-badge {
+  background: none; border: 0; border-radius: 0;
+  height: 34px; padding: 0 4px;
+  color: var(--arena-text); font-family: system-ui, sans-serif; font-size: 20px; font-weight: 800;
+  letter-spacing: 0.04em; text-transform: uppercase;
+}
+/* QLabel#TurnPrompt: the engine's own colours (ui/format.py _PROMPT_LOOKS, set inline by battle.js); the shape is
+   the theme's: Obsidian a chamfered strip 36 high, Ember a rounded one 44 high with the serif of its banner */
+[data-layout="desktop"] #window.arena .turn-prompt {
+  height: 36px; max-width: 40%; margin: 0 0 0 auto;
+  border-radius: 0; clip-path: var(--ar-cut);
+  font-size: 17px; letter-spacing: 0.01em;
+}
+/* the toolbar's buttons: chamfered dark plates (Obsidian), rounded warm ones (Ember) */
+[data-layout="desktop"] #window.arena .fx-toggles, [data-layout="desktop"] #window.arena .bb-tools { gap: 6px; }
+[data-layout="desktop"] #window.arena .fx-button, [data-layout="desktop"] #window.arena .bb-btn {
+  width: 38px; height: 36px; border-radius: 0;
+  color: var(--arena-muted);
+  background-color: var(--arena-surface); border: 1px solid var(--arena-border);
+  clip-path: var(--ar-cut);
+  transition: background-color var(--arena-fast), border-color var(--arena-fast), color var(--arena-fast);
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .fx-button,
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .bb-btn {
+  width: 40px; height: 36px; border-radius: 8px; clip-path: none;
+}
+#window.arena .fx-button:hover:enabled, #window.arena .bb-btn:hover,
+#window.arena .bb-btn[aria-expanded="true"] {
+  color: var(--arena-text); background-color: var(--arena-surface-hover); border-color: var(--arena-muted);
+}
+#window.arena .fx-button.on {
+  color: var(--arena-accent); background-color: var(--arena-surface-hover); border-color: var(--arena-accent);
+}
+#window.arena .fx-button.off { color: var(--arena-disabled); background-color: transparent; }
+/* the battle's menu */
+[data-arena-theme] #window.arena .menu-pop {
+  background-color: var(--arena-panel); border: 1px solid var(--arena-border); border-radius: var(--ar-box);
+}
+[data-arena-theme] #window.arena .action { border-radius: var(--ar-radius); }
+[data-layout="desktop"][data-arena-theme] #window.arena .action { height: 34px; }
+/* Ember's own navigation, at the head of the menu (web/arena.js menu_nav) */
+[data-arena-theme="ember"] #window.arena .ar-nav { color: var(--arena-text); font-weight: 600; }
+[data-arena-theme="ember"] #window.arena .ar-nav:hover { background-color: var(--arena-surface-hover); }
+[data-arena-theme="ember"] #window.arena .ar-nav-line { height: 1px; margin: 2px 6px; background: var(--arena-border); }
+/* the mode: Obsidian quiet words, Ember a copper box */
+[data-layout="desktop"] #window.arena .bb-mode { color: var(--arena-muted); font-size: 15px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .bb-mode {
+  height: 29px; padding: 0 12px; display: inline-flex; align-items: center;
+  border: 1px solid var(--arena-border); border-radius: 14px; font-size: 13px;
+}
+
+#window.arena .cond-panel.ar-cond-empty { display: none; }
+/* ---- 4. Ember's banner over the field --------------------------------------------------------------- */
+/* A continuous line: the sand banner in three pieces -- this side's name, the round on its brick-red plate, the
+   other side's -- and what is asked for at its right end (web/arena.js banner_place moves the round, the two names
+   and the prompt into it on a desk; on a phone and without the theme they are the toolbar's) */
+[data-arena-theme="ember"] #window.arena .ar-banner-row {
+  flex: none; display: flex; align-items: center; gap: 16px;
+  min-height: 50px; margin: 2px 0 8px;
+}
+[data-arena-theme="ember"] #window.arena .ar-banner {
+  flex: 1 1 auto; min-width: 0; max-width: 826px;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch;
+  height: 50px;
+  background-image: linear-gradient(#f1d0a3, #e0ad7d);
+  border: 1px solid #b9834e; border-radius: 4px;
+  overflow: hidden;
+}
+[data-arena-theme="ember"] #window.arena .ar-banner .ar-side {
+  background: none; border: 0; clip-path: none; border-radius: 0;
+  height: auto; line-height: 48px; padding: 0 10px;
+  color: #44271c; font-family: var(--ar-serif); font-size: 24px; font-weight: 700;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-banner .round-badge {
+  align-self: center; min-width: clamp(112px, 12vw, 200px); height: 50px; margin: 0 -1px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background-color: #632c22; border: 1px solid #bd8056; border-radius: 5px;
+  color: #f4e2bd; font-family: var(--ar-serif); font-style: italic; font-size: 23px; font-weight: 700;
+  letter-spacing: 0; text-transform: none;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-banner .round-badge::before,
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-banner .round-badge::after {
+  content: '\25C6'; margin: 0 12px; color: rgba(244, 226, 189, 0.75); font-size: 12px; font-style: normal;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-banner-row .turn-prompt {
+  flex: 0 1 289px; min-width: 0; height: 44px; margin: 0;
+  border-radius: 12px; clip-path: none;
+  background-color: rgba(41, 42, 30, 0.92) !important; border-color: #6f7940 !important; color: #f4e2bd !important;
+  font-family: var(--ar-serif); font-style: italic; font-size: 17px;
+}
+[data-arena-theme="ember"] #window.arena .ar-vs { display: none; }
+
+/* ---- 5. the field: the scene, the two Pokémon and their HUD ------------------------------------------ */
+/* The room shows the theme's own scene (the pack's picture, at the canvas's scale: the canvas and the room are one
+   picture, web/arena.js cover; the room crops it where it is wider than the canvas) */
+#window.arena .field-room {
+  border: 1px solid var(--arena-edge);
+  border-radius: var(--ar-box);
+  background-color: var(--arena-panel);
+}
+[data-arena-theme="obsidian"] #window.arena .field-room {
+  background-image: url(skins/obsidian_arena.webp);
+}
+[data-arena-theme="ember"] #window.arena .field-room {
+  background-image: url(skins/ember_arena.webp);
+}
+[data-layout="desktop"] #window.arena.fitted .field-room {
+  background-repeat: no-repeat;
+  background-position: center calc(1px * var(--s, 1));
+  background-size: calc(var(--fw) * var(--arena-ratio)) calc(368px * var(--s, 1));
+}
+/* on a phone the room is the client's box to the pixel (what is under it is measured from it): its edge is a ring
+   outside it, not a border within */
+[data-layout="wide"] #window.arena .field-room, [data-layout="tall"] #window.arena .field-room {
+  border: 0; box-shadow: 0 0 0 1px var(--arena-edge);
+  background-size: cover; background-position: center;
+}
+#window.arena .field-backdrop { border-color: transparent; border-radius: 0; }
+/* the two strips of shade and the twelve thumbnails are not on a theme's field */
+#window.arena .side-vignette { display: none; }
+#window.arena #field .pkm-thumb { display: none; }
+/* on a desk the Pokémon stand on the scene's ground, and their plates with them: where the client puts them, less
+   the shifts of section 1.  The shifts are canvas pixels: #field lays its contents out at the fitted scale by its
+   own transform, so the raw shift moves the widget with the scene at every size.  ``translate``, not ``left``: the
+   badges' place is written by battle.js.  The plate is two rows of the client's (the caption, and the HP group's
+   track, bar and label -- the three of one row, moved together); the two sit one under the other.  A desk's alone:
+   a phone's Pokémon stand where the client has them (upright their plates are blocks of its grid; on its side the
+   canvas sets them over each Pokémon where it is, web/fx.js _plates) */
+[data-layout="desktop"] #window.arena #myPivot, [data-layout="desktop"] #window.arena #myPivotBadges { translate: var(--arena-my-dx) var(--arena-my-dy); }
+[data-layout="desktop"] #window.arena #foePivot, [data-layout="desktop"] #window.arena #foePivotBadges { translate: var(--arena-foe-dx) var(--arena-foe-dy); }
+/* the HUD: the name row is the caption (battle.js elides to its width), the HP row is the track with the
+   percentage over it -- the two read as one plate (Obsidian) or two rounded plates (Ember) on the scene's ground.
+   The plate's measures and its shift are a desk's (a phone's plates are the client's own blocks, upright, and the
+   canvas's own tags on its side: section 11 colours those); the type and the colours are the theme's everywhere */
+#window.arena .field-caption { font-family: system-ui, sans-serif; }
+[data-arena-theme="obsidian"] #window.arena .field-caption { color: var(--arena-text); font-weight: 800; letter-spacing: 0.01em; }
+[data-arena-theme="ember"] #window.arena .field-caption { color: var(--arena-text); font-family: var(--ar-serif); font-weight: 700; }
+#window.arena .field-caption .cap-rest { color: var(--arena-muted); font-family: system-ui, sans-serif; font-weight: 500; }
+#window.arena .hp-pct { color: var(--arena-text); font-weight: 700; }
+[data-layout="desktop"] #window.arena .field-caption {
+  width: var(--arena-plate); height: 24px; padding: 0 10px 0 8px;
+  font-size: 15px; line-height: 1;
+  translate: var(--arena-my-px) var(--arena-my-py);
+}
+[data-layout="desktop"] #window.arena #foePivotCaption { translate: var(--arena-foe-px) var(--arena-foe-py); }
+[data-layout="desktop"] #window.arena .field-caption .cap-rest { font-size: 13px; }
+[data-layout="desktop"] #window.arena .hp-track { width: var(--arena-plate); height: 24px; }
+[data-layout="desktop"] #window.arena .hp-track,
+[data-layout="desktop"] #window.arena #myPivotHP, [data-layout="desktop"] #window.arena #myPivotPct { translate: var(--arena-my-px) var(--arena-my-hy); }
+[data-layout="desktop"] #window.arena #foePivotMaxHP, [data-layout="desktop"] #window.arena #foePivotHP,
+[data-layout="desktop"] #window.arena #foePivotPct { translate: var(--arena-foe-px) var(--arena-foe-hy); }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .field-caption {
+  background-color: var(--arena-hud);
+  border: 1px solid var(--arena-hud-line); border-left: var(--arena-hud-rod) solid var(--arena-accent);
+  border-bottom-color: #3a4d5d;
+  border-radius: var(--ar-radius) var(--ar-radius) 0 0;
+}
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena #foePivotCaption { border-left-color: var(--arena-opponent); }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .hp-track.on {
+  background-color: var(--arena-hud);
+  border: 1px solid var(--arena-hud-line); border-left: var(--arena-hud-rod) solid var(--arena-accent);
+  border-top-color: #3a4d5d;
+  border-radius: 0 0 var(--ar-radius) var(--ar-radius);
+}
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena #foePivotMaxHP { border-left-color: var(--arena-opponent); }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .hp-bar { margin: 5px 2px; height: 12px; border-radius: 2px; }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .hp-pct {
+  height: 24px; line-height: 24px; padding: 0 10px 0 calc(var(--arena-hud-rod) + 12px);
+  font-size: 15px;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .field-caption {
+  font-size: 18px;
+  background-color: var(--arena-hud); border: 0; border-radius: 10px;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .hp-track.on {
+  background-color: var(--arena-hud); border: 0; border-radius: 9px;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .hp-bar { margin: 5px 2px; height: 12px; border-radius: 4px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .hp-pct {
+  height: 23px; line-height: 23px; padding: 0 10px;
+  font-size: 17px;
+}
+#window.arena .pkm-badges.wrapped { background-color: var(--arena-hud); border-radius: 4px; }
+/* while nothing of this side is on the field the plate is not there (battle.js .off) */
+#window.arena[data-arena-theme] .field-caption.off { background: none; border-color: transparent; box-shadow: none; }
+/* a terrain that lasts (web/arena.js field): a wash of its colour over the whole room, light, fading in and out,
+   under the Pokémon and their plates; the rings it draws on the ground are web/arena.js ground.  The clip's own
+   frames are not drawn under a theme (they crossed the sprites and their plates) */
+#window.arena .field-room { isolation: isolate; }
+/* a lasting terrain: the veil stands over the room's scene and under the field (#field takes z 1) -- the canvas
+   draws nothing of the terrain under a theme, so the veil reads through its clear pixels, as the client's own
+   terrain does, and the margins of the room are tinted with it too */
+[data-layout="desktop"] #window.arena .field-room::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-color: var(--arena-wash, transparent); opacity: 0;
+  transition: opacity 600ms ease;
+}
+[data-layout="desktop"] #window.arena .field-room::after { z-index: 0; }
+[data-layout="desktop"] #window.arena #field { z-index: 1; }
+[data-layout="desktop"] #window.arena[data-arena-terrain] .field-room::after { opacity: 0.12; }
+#window.arena[data-arena-theme="obsidian"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(185, 122, 240); }
+#window.arena[data-arena-theme="obsidian"][data-arena-terrain="electricterrain"] { --arena-wash: rgb(227, 196, 106); }
+#window.arena[data-arena-theme="obsidian"][data-arena-terrain="grassyterrain"] { --arena-wash: rgb(111, 191, 115); }
+#window.arena[data-arena-theme="obsidian"][data-arena-terrain="mistyterrain"] { --arena-wash: rgb(169, 190, 220); }
+#window.arena[data-arena-theme="ember"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(214, 93, 147); }
+#window.arena[data-arena-theme="ember"][data-arena-terrain="electricterrain"] { --arena-wash: rgb(224, 199, 131); }
+#window.arena[data-arena-theme="ember"][data-arena-terrain="grassyterrain"] { --arena-wash: rgb(134, 184, 119); }
+#window.arena[data-arena-theme="ember"][data-arena-terrain="mistyterrain"] { --arena-wash: rgb(194, 195, 214); }
+
+/* ---- 6. the states of the field --------------------------------------------------------------------- */
+/* Obsidian: under the field, a long chamfered tag of the field's own states in the gold of the design, and a thin
+   line that runs on to the column's edge; this side's and the other side's states follow, quiet.  Ember: inside the
+   scene, at its top left, a plate of deep wine red.  A phone keeps the tags of FIELD, YOU and FOE it has */
+[data-layout="desktop"] #window.arena .cond-panel {
+  flex: none; display: flex; align-items: center; gap: 0;
+  min-height: 34px; padding: 0; width: 100%;
+  background: none; border: 0; border-radius: 0;
+}
+[data-layout="desktop"] #window.arena .cond-group { flex: none; gap: 8px; margin: 0 0 0 14px; }
+[data-layout="desktop"] #window.arena .cond-group[data-side="field"] {
+  margin: 0; gap: 10px; min-height: 34px; padding: 0 16px;
+  background-color: var(--arena-terrain-board);
+  border: 1px solid var(--arena-edge);
+  clip-path: var(--ar-cut);
+  color: var(--arena-terrain-text);
+}
+[data-layout="desktop"] #window.arena .cond-group[data-side="field"]::before {
+  content: ''; flex: none; width: 9px; height: 9px; border-radius: 2px; background-color: #cb77c6;
+}
+[data-layout="desktop"] #window.arena .cond-caption { display: none; }
+[data-layout="desktop"] #window.arena .cond-value { color: var(--arena-body); font-size: 14px; }
+[data-layout="desktop"] #window.arena .cond-group[data-side="field"] .cond-value { color: var(--arena-terrain-text); font-weight: 700; }
+[data-layout="desktop"] #window.arena .cond-group[data-side="you"] .cond-value, [data-layout="desktop"] #window.arena .cond-group[data-side="foe"] .cond-value { font-size: 13px; color: var(--arena-muted); }
+[data-layout="desktop"] #window.arena .cond-panel::after { content: ''; flex: 1 1 12px; height: 1px; margin-left: 14px; background: var(--arena-edge); }
+/* the field's box is the containing block of Ember's field tag (it must be positioned for that; nothing else in
+   it is absolute on a desk -- the room's own widgets anchor to .field-room, which stays the nearer one) */
+[data-layout="desktop"] #window.arena #field_box { position: relative; }
+/* Ember: the states of the field inside the scene, at its top left, a plate of deep wine red with its slanted
+   end (the desk's page; a phone keeps the client's own place of the strip) */
+@media (min-width: 960px) and (min-height: 560px) {
+  #window.arena[data-arena-theme="ember"] .cond-panel {
+    position: absolute; z-index: 6; left: 0; top: 68px; width: max-content; max-width: 92%;
+    /* in the field box's own coordinates: over the room, under the banner -- the banner's row (60) and the gap (8) */
+    min-height: 34px; padding: 4px 26px 4px 12px; gap: 4px 14px;
+    background-color: var(--arena-terrain-board);
+    border: 1px solid var(--arena-border); border-radius: 12px 0 14px 0;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(100% - 26px) 100%, 0 calc(100% - 10px));
+  }
+  #window.arena[data-arena-theme="ember"] .cond-panel.ar-cond-empty { visibility: hidden; }
+}
+[data-arena-theme="ember"] #window.arena .cond-group[data-side="field"]::before { display: none; }
+[data-arena-theme="ember"] #window.arena .cond-group[data-side="field"] {
+  color: var(--arena-terrain-text); font-family: var(--ar-serif); font-weight: 600;
+}
+@media (min-width: 960px) and (min-height: 560px) {
+  [data-arena-theme="ember"] #window.arena .cond-group[data-side="field"] { background: none; border: 0; clip-path: none; padding: 0; }
+}
+[data-arena-theme="ember"] #window.arena .cond-value { color: var(--arena-body); }
+
+/* ---- 7. the four move cards ------------------------------------------------------------------------- */
+/* Obsidian: a chamfered plate of the surface with a tenth of the type's colour in it, its edge the type's, the type
+   a small solid badge in capitals; the name 23, the second line 14, thin vertical lines between the pieces.  Ember:
+   a rounded card with a copper edge and a low tint, the name in serif, the type a small badge in its case; the one
+   that is chosen or under the pointer takes the amber edge and its small light.  The title row keeps the Mega and
+   Z-Move switches of the engine (Obsidian keeps it slim; the design's picture has none, but the powers are real) */
+/* The card's measures are a desk's (the design's); on a phone the card is the client's own, with the theme's
+   shape and edge (section 11).  Obsidian on a desk draws its card in two layers: ``::before`` is the edge, the
+   type's colour along the left and steel elsewhere, ``::after`` the ground inset within it -- the 8 left of it are
+   the band of the type */
+[data-layout="desktop"] #window.arena .panel-head { height: 24px; letter-spacing: 0.02em; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .panel-head { height: 33px; }
+#window.arena .slot-label { color: var(--arena-muted); }
+[data-arena-theme="ember"] #window.arena .slot-label svg { color: var(--arena-amber); }
+[data-arena-theme="ember"] #window.arena .panel-head .ph-title { font-family: var(--ar-serif); color: var(--arena-text); }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .panel-head .ph-title { font-size: 20px; }
+#window.arena .move {
+  position: relative; isolation: isolate;
+  color: var(--arena-text);
+  transition: filter var(--arena-fast);
+}
+[data-layout="desktop"] #window.arena .move {
+  min-height: 68px; padding: 7px 16px 7px 40px;
+  gap: 4px;
+  background: none; border: 0; border-radius: 0;
+  clip-path: var(--ar-cut);
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .move {
+  min-height: 65px;
+  background-color: color-mix(in srgb, rgb(var(--rgb, 120, 120, 120)) 12%, var(--arena-surface));
+  border: 1px solid var(--arena-border); border-radius: var(--ar-radius);
+  clip-path: none;
+}
+#window.arena .move.typed { background-image: none; }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move::before,
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move::after {
+  content: ''; position: absolute; pointer-events: none; z-index: -1;
+}
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move::before { inset: 0; background-color: var(--arena-border); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move::after { inset: 1px 1px 1px 8px; background-color: var(--arena-card); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move.typed::before { background-color: color-mix(in srgb, rgb(var(--rgb)) 60%, #202b36); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move.typed::after { background-color: color-mix(in srgb, rgb(var(--rgb)) 10%, var(--arena-card)); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move.idle::before { background-color: #2a3644; }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .move.idle::after { background-color: #101a24; }
+#window.arena .move.idle { background-color: var(--arena-panel); border-style: dashed; color: var(--arena-disabled); }
+[data-arena-theme="ember"] #window.arena .move.idle { background-color: var(--arena-panel); }
+#window.arena[data-arena-theme="obsidian"] .move.typed:hover:enabled, #window.arena .move.typed:hover:enabled { filter: brightness(1.09); }
+#window.arena .move.typed:active:enabled { filter: brightness(0.96); }
+#window.arena[data-arena-theme="ember"] .move.typed:hover:enabled,
+#window.arena[data-arena-theme="ember"] .move.chosen {
+  border-color: var(--arena-amber);
+  box-shadow: inset 0 0 0 1px var(--arena-amber), 0 0 5px rgba(240, 179, 102, 0.25);
+}
+#window.arena[data-arena-theme="obsidian"] .move.chosen { filter: brightness(1.12); }
+#window.arena .move.chosen .m-name::before { content: '\25B8'; margin-right: 6px; color: var(--arena-amber); }
+[data-layout="desktop"] #window.arena .m-name { font-size: clamp(17px, 1.35vw, 23px); font-weight: 700; }
+[data-arena-theme="ember"] #window.arena .m-name { font-family: var(--ar-serif); }
+[data-layout="desktop"] #window.arena .m-sub { font-size: 14px; }
+#window.arena .m-sub { color: var(--arena-body); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .m-sub[data-type]::before {
+  content: attr(data-type); text-transform: uppercase;
+  margin-right: 12px; padding: 2px 9px; border-radius: 3px; line-height: 15px;
+  color: #ffffff; font-size: 12px; font-weight: 700;
+  background-color: color-mix(in srgb, rgb(var(--rgb)) 60%, #1a2530);
+}
+[data-layout="desktop"] #window.arena[data-arena-theme="ember"] .m-sub[data-type]::before {
+  content: attr(data-type);
+  margin-right: 12px; padding: 2px 9px; border-radius: 4px; line-height: 15px;
+  color: #ffffff; font-size: 13px; font-weight: 600;
+  background-color: color-mix(in srgb, rgb(var(--rgb)) 55%, #4a352c);
+}
+[data-layout="desktop"] #window.arena .m-sub[data-cat]::after {
+  content: attr(data-cat); margin-right: 0; padding-left: 12px; margin-left: 1px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+[data-layout="desktop"] #window.arena .m-pp { padding-left: 12px; margin-left: 1px; border-left: 1px solid rgba(255, 255, 255, 0.18); }
+[data-layout="desktop"] #window.arena .m-pp::before { content: 'PP'; margin-right: 4px; color: var(--arena-disabled); }
+[data-layout="desktop"] #window.arena .m-pp::after { content: none; }
+@container (max-width: 640px) {
+  [data-layout="desktop"] #window.arena .m-sub[data-type]::before { content: none; }
+  [data-layout="desktop"] #window.arena .m-sub[data-cat]::after { content: attr(data-short); border-left: 0; padding-left: 0; }
+  [data-layout="desktop"] #window.arena .m-pp::before { content: none; }
+}
+/* Mega and Z-Move: the engine's switches at the right of the title; the theme's surface and its amber while pressed */
+[data-layout="desktop"] #window.arena .power { height: 26px; }
+#window.arena .power {
+  background-color: var(--arena-surface); border: 1px solid var(--arena-border); border-radius: var(--ar-radius);
+  clip-path: none;
+  transition: background-color var(--arena-fast), border-color var(--arena-fast);
+}
+[data-layout="desktop"] #window.arena .power { padding: 0 8px 0 7px; gap: 6px; }
+[data-layout="desktop"] #window.arena .power .pw-word, [data-layout="desktop"] #window.arena .power.no-mark { font-size: 10px; }
+#window.arena .power::after { content: ''; flex: none; width: 18px; height: 10px; border-radius: 5px; background-color: var(--arena-border); }
+#window.arena .power .pw-word { color: var(--arena-text); letter-spacing: 0.04em; }
+#window.arena .power:hover:enabled { background-color: var(--arena-surface-hover); border-color: var(--arena-muted); }
+#window.arena .power.on { background-color: rgba(240, 179, 102, 0.15); border-color: var(--arena-amber); }
+#window.arena .power.on .pw-word { color: var(--arena-amber); }
+#window.arena .power.on::after { background-color: var(--arena-amber); }
+#window.arena .power:disabled { background-color: var(--arena-panel); border-color: var(--arena-border); }
+#window.arena .power.no-mark { color: var(--arena-text); letter-spacing: 0.04em; }
+#window.arena .power.no-mark::after { content: none; }
+
+/* ---- 8. the row of team, across the whole width ------------------------------------------------------ */
+/* Obsidian: six chamfered steel cards, the icon at the left, the name and the HP, a thick mini bar along the bottom;
+   the one on the field takes the ice-teal edge, one that fainted greys with its FNT mark.  Ember: the row is a
+   shallow tray with a copper edge, its six name-plates rounded, the name in serif, the active one amber */
+/* As the move cards: the measures are a desk's (Obsidian's card in two layers, ``::before`` the steel edge and
+   ``::after`` the ground, Ember's in a tray); on a phone the card is the client's own with the theme's shape and
+   edge (section 11) */
+[data-layout="desktop"] #window.arena #team .panel-head { display: none; }
+#window.arena .slot {
+  position: relative; isolation: isolate;
+  color: var(--arena-text);
+  transition: filter var(--arena-fast);
+}
+[data-layout="desktop"] #window.arena .slot {
+  background: none; border: 0; border-radius: 0;
+  clip-path: var(--ar-cut);
+  min-height: 68px; padding: 6px 12px 10px;
+}
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot::before,
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot::after {
+  content: ''; position: absolute; pointer-events: none; z-index: -1;
+}
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot::before { inset: 0; background-color: var(--arena-border); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot::after { inset: 1px; background-color: var(--arena-card); }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena #team {
+  padding: 8px 10px;
+  background-color: #291d18; border: 1px solid #875b40; border-radius: 14px; gap: 13px;
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .slot {
+  background-color: var(--arena-card);
+  border: 1px solid #754b33; border-radius: 11px; clip-path: none;
+}
+[data-layout="desktop"] #window.arena .slot .icon img { width: 44px; height: 44px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .slot .icon img { width: 54px; height: 54px; }
+#window.arena .slot .txt { color: var(--arena-text); }
+[data-layout="desktop"] #window.arena .slot .txt { font-size: 15px; font-weight: 600; }
+[data-arena-theme="ember"] #window.arena .slot .txt { font-family: var(--ar-serif); font-weight: 700; }
+[data-layout="desktop"] #window.arena .slot .bar { background-color: var(--arena-hp-bg); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot .bar { left: 12px; right: 12px; bottom: 6px; height: 6px; }
+[data-layout="desktop"] #window.arena[data-arena-theme="ember"] .slot .bar { left: 12px; right: 12px; bottom: 7px; height: 9px; }
+#window.arena .slot:hover:enabled { filter: brightness(1.08); }
+[data-arena-theme="ember"] #window.arena .slot:hover:enabled { border-color: var(--arena-amber); filter: none; }
+#window.arena .slot.active { filter: none; }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot.active::before { background-color: var(--arena-accent); }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot.active::after {
+  inset: 2px; width: auto; background-color: var(--arena-card); border-radius: 0;
+}
+#window.arena[data-arena-theme="ember"] .slot.active {
+  outline: 2px solid var(--arena-amber); outline-offset: -2px;
+  box-shadow: 0 0 5px rgba(240, 179, 102, 0.25);
+}
+#window.arena .slot.faint { opacity: 1; filter: none; background-color: #131c24; }
+[data-layout="desktop"] #window.arena .slot.faint::before { background-color: #26313c; }
+[data-layout="desktop"] #window.arena[data-arena-theme="obsidian"] .slot.faint::after { inset: 1px; background-color: #131c24; }
+[data-arena-theme="ember"] #window.arena .slot.faint { border-color: #4a3a30; }
+#window.arena .slot.faint .icon img { filter: grayscale(1); opacity: 0.55; }
+#window.arena .slot.faint .txt { color: var(--arena-muted); }
+#window.arena .slot .tag { box-shadow: 0 0 0 2px var(--arena-page); border-radius: 3px; }
+#window.arena .slot .lock, #window.arena .slot .lock::before { background-color: var(--arena-amber); }
+#window.arena .slot .lock::before { border-color: var(--arena-amber); }
+[data-layout="desktop"] #window.arena .slot.faint .lock { right: 44px; }
+
+/* ---- 9. the right column: the other side's team and the log ------------------------------------------ */
+#window.arena .battle-log {
+  background-color: var(--arena-panel); border: 1px solid var(--arena-border); border-radius: var(--ar-box);
+}
+/* the panel of the other side's team: its measures are a desk's (section 11 has a phone's, over the last lines of
+   the log) */
+#window.arena .ar-foe { flex: none; border-bottom: 1px solid var(--arena-border); }
+[data-layout="desktop"] #window.arena .ar-foe { padding: 9px 12px 12px; }
+[data-arena-theme="ember"] #window.arena .ar-foe { border-bottom: 0; }
+#window.arena .ar-foe .ar-head {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--arena-text); font-weight: 700; white-space: nowrap;
+}
+[data-layout="desktop"] #window.arena .ar-foe .ar-head { height: 20px; margin-bottom: 8px; font-size: 15px; }
+#window.arena .ar-foe .ar-head::before { content: ''; flex: none; width: 4px; height: 16px; border-radius: 0; background-color: var(--arena-opponent); }
+[data-arena-theme="obsidian"] #window.arena .ar-foe .ar-title { text-transform: uppercase; letter-spacing: 0.03em; }
+[data-arena-theme="ember"] #window.arena .ar-foe .ar-title { font-family: var(--ar-serif); text-transform: none; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-foe .ar-title { font-size: 19px; }
+[data-arena-theme="ember"] #window.arena .ar-foe .ar-head::before { background-color: var(--arena-amber); }
+#window.arena .ar-foe .ar-who { min-width: 0; color: var(--arena-muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+[data-layout="desktop"] #window.arena .ar-foe .ar-who { font-size: 13px; }
+#window.arena .ar-foe .ar-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+#window.arena .ar-foe .pkm-thumb {
+  position: relative; left: auto; top: auto; width: auto; aspect-ratio: auto;
+  grid-column: auto; grid-row: auto; align-self: auto; justify-self: auto;
+  background-color: var(--arena-card); border: 1px solid var(--arena-border); border-radius: var(--ar-radius);
+}
+[data-layout="desktop"] #window.arena .ar-foe .pkm-thumb { height: 64px; }
+#window.arena .ar-foe .pkm-thumb canvas { left: 50%; top: 50%; width: calc(100% - 10px); height: calc(100% - 10px); transform: translate(-50%, -50%); }
+#window.arena .ar-foe .pkm-thumb[data-on-field="1"] { border-color: var(--arena-opponent); box-shadow: 0 0 0 1px var(--arena-opponent); }
+[data-arena-theme="ember"] #window.arena .ar-foe .pkm-thumb[data-on-field="1"] { border-color: var(--arena-amber); box-shadow: 0 0 0 1px var(--arena-amber); }
+#window.arena .ar-foe .pkm-thumb[data-faint="1"] { background-color: var(--arena-panel); border-style: dashed; }
+#window.arena .ar-foe .pkm-thumb[data-faint="1"]::after {
+  content: '\2715'; position: absolute; inset: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--arena-low); font-size: 14px; font-weight: 700;
+  background-color: rgba(0, 0, 0, 0.42); border-radius: inherit;
+}
+/* the log.  Obsidian: BATTLE LOG with the coral line, the round in the accent, each round a deep-blue bar with its
+   grey-teal line; Ember: Battle Journal in serif with a copper line running on, each round a brick-red flag, a
+   copper hairline after it.  The words are the window's, selectable as before; the scrollbar is the theme's */
+#window.arena .log-head { border-bottom-color: var(--arena-border); color: var(--arena-text); }
+[data-layout="desktop"] #window.arena .log-head { height: 38px; }
+#window.arena .log-head .ph-title { color: var(--arena-text); }
+[data-arena-theme="obsidian"] #window.arena .log-head .ph-title {
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+  border-left: 3px solid var(--arena-opponent);
+}
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .log-head .ph-title { font-size: 15px; border-left-width: 4px; padding-left: 10px; }
+[data-arena-theme="ember"] #window.arena .log-head { border-bottom: 0; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-head { height: 46px; padding: 0 10px 4px; }
+[data-arena-theme="ember"] #window.arena .log-head .ph-title { font-family: var(--ar-serif); font-weight: 700; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-head .ph-title {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 16px;
+  font-size: 25px;
+}
+/* the copper line that runs on from the title to the round: a desk's (a phone's sheet has the close button there) */
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-head .ph-title::after { content: ''; height: 1px; flex: 1; background: var(--arena-border); }
+#window.arena .log-round, #window.arena .ll-round { color: var(--arena-accent); }
+#window.arena .log-view {
+  color: var(--arena-body);
+  scrollbar-width: thin; scrollbar-color: var(--arena-scroll) transparent;
+}
+/* the sheet's measures -- its type and its padding, the room a round's mark takes -- are a desk's; a phone's sheet
+   is the client's own to the pixel (section 11: the marks of a round there are the theme's, small) */
+[data-layout="desktop"] #window.arena .log-view { font-size: 14px; line-height: 1.35; padding: 8px 12px 12px; }
+@supports not (scrollbar-width: thin) {
+  #window.arena .log-view::-webkit-scrollbar { width: 8px; }
+  #window.arena .log-view::-webkit-scrollbar-track { background-color: transparent; }
+  #window.arena .log-view::-webkit-scrollbar-thumb { background-color: var(--arena-scroll); border-radius: 4px; }
+}
+#window.arena .log-view .divider { display: none; }
+#window.arena .log-view::selection { background-color: rgba(100, 226, 237, 0.3); }
+[data-arena-theme="obsidian"] #window.arena .log-view p:has(.bold) {
+  background-color: var(--arena-log-bar); border-left: 3px solid var(--arena-log-bar-line); border-radius: 2px;
+}
+[data-arena-theme="obsidian"] #window.arena .log-view .bold { color: #ffffff; letter-spacing: 0.02em; }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .log-view p:has(.bold) { margin: 6px 0 4px; padding: 3px 10px; }
+[data-layout="desktop"][data-arena-theme="obsidian"] #window.arena .log-view .bold { font-size: 15px; }
+[data-arena-theme="ember"] #window.arena .log-view p:has(.bold) { display: flex; align-items: center; }
+[data-arena-theme="ember"] #window.arena .log-view p:has(.bold)::after { content: ''; height: 1px; flex: 1; background: var(--arena-log-bar-line); }
+[data-arena-theme="ember"] #window.arena .log-view .bold {
+  flex: none;
+  color: #f4e2bd; font-family: var(--ar-serif); font-weight: 700;
+  background-color: var(--arena-log-bar);
+  clip-path: polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%);
+}
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-view p { padding: 2px 0; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-view p:has(.bold) { margin: 14px 0 6px; padding: 0; gap: 10px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-view .bold { padding: 3px 16px; font-size: 19px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-view p { padding-inline: 20px; }
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena .log-view p:has(.bold) { padding-inline: 8px; }
+[data-arena-theme="ember"] #window.arena .log-view::selection { background-color: rgba(240, 179, 102, 0.3); }
+#window.arena .log-new { color: var(--arena-text); background-color: var(--arena-surface-hover); border-color: var(--arena-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+#window.arena .log-close { color: var(--arena-accent); }
+#window.arena .log-grip { background-color: var(--arena-muted); }
+#window.arena .live-log {
+  background-color: var(--arena-panel); border: 1px solid var(--arena-border); border-radius: var(--ar-box);
+}
+#window.arena .ll-more { color: var(--arena-accent); }
+
+/* ---- 10. the keyboard's focus ------------------------------------------------------------------------ */
+#window.arena button:focus-visible, .ar-skin:focus-visible, .ar-one:focus-visible {
+  outline: 2px solid var(--arena-focus, #64e2ed); outline-offset: 2px;
+}
+/* a chamfered card clips its outline: the edge itself brightens instead */
+#window.arena .move:focus-visible, #window.arena .slot:focus-visible { outline: none; filter: brightness(1.15); }
+.lb-arena-one:focus-visible, .lb-arena-menu:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- 11. a phone: the client's layouts in the theme's colours ---------------------------------------- */
+/* Held upright ("tall") and on its side ("wide") the window is the client's own layout, to the pixel: the toolbar,
+   the cards, the plates and the log keep the measures client.css gives them (a finger's, and the field's room is
+   measured from them -- a card taller by a line is the field smaller by that much).  What the themes lay on there is
+   their colours and their type, and the small shape that tells them: Obsidian's chamfer and steel edge, Ember's
+   rounding and copper one.  A desk's measures (sections 3 to 9) stand under [data-layout="desktop"] or the desk's
+   media query, so none of them reaches here.  Two things more are the client's own on a phone: the canvas draws a
+   terrain itself (the room is no wider than it: web/arena.js soft), and the other side's team is the panel over the
+   last lines of the log (web/arena.js foe_place) */
+[data-layout="tall"] #window.arena, [data-layout="wide"] #window.arena { --ar-radius: 6px; --ar-box: 6px; --arena-hud-rod: 3px; }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"], [data-layout="wide"] #window.arena[data-arena-theme="ember"] {
+  --ar-radius: 10px; --ar-box: 12px; --arena-hud-rod: 0px;
+}
+
+/* the field.  Held upright its widgets are blocks of the client's grid; the twelve thumbnails are not on a theme's
+   field (the other side's team is the panel over the log), so the two edge columns close and the plates keep their
+   150.  The plates are the client's own tags in the theme's colours: the HUD's ground and line, and a rod of the
+   side's colour at the left (Obsidian's; Ember's plates have none, as on a desk) */
+[data-layout="tall"] #window.arena #field { grid-template-columns: 0 minmax(150px, auto) minmax(0, 1fr) 0; }
+[data-layout="tall"] #window.arena .field-caption, [data-layout="wide"] #window.arena .field-caption,
+[data-layout="tall"] #window.arena .hp-track.on, [data-layout="wide"] #window.arena .hp-track.on {
+  background-color: var(--arena-hud);
+  border-color: var(--arena-hud-line);
+  border-left: max(1px, var(--arena-hud-rod)) solid var(--arena-accent);
+}
+[data-layout="tall"] #window.arena #foePivotCaption, [data-layout="wide"] #window.arena #foePivotCaption,
+[data-layout="tall"] #window.arena #foePivotMaxHP.on, [data-layout="wide"] #window.arena #foePivotMaxHP.on {
+  border-left-color: var(--arena-opponent);
+}
+[data-layout="tall"] #window.arena .field-caption.off { background: none; border-color: transparent; }
+/* Obsidian's rod stands 3 within the tag: the bar of the HP begins past it (the client's begins 2 in) */
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .hp-bar { left: 6px; }
+/* on its side the states of the field lie over the field's top left corner, as the client has them -- past nothing
+   here (the thumbnails are not on the field), from the room's edge to the other side's name tag */
+[data-layout="wide"] #window.arena .cond-panel {
+  left: calc((100% - 600px * var(--s, 1)) / 2 + 8px * var(--s, 1));
+  width: calc(330px * var(--s, 1));
+  background-color: var(--arena-terrain-board); border-color: var(--arena-border); border-radius: var(--ar-radius);
+  clip-path: none;
+}
+
+/* the toolbar: the client's lines and the size of a finger; each button is the theme's plate.  The round and what is
+   asked keep the client's shape (the pill takes the theme's card and line by the tokens).  The button that opens
+   the selector is on show on the two phone layouts alone (the lobby's header is not there), whatever the look:
+   without it a battle under the classic look could not be changed from a phone (web/arena.js toolbar) */
+[data-layout="tall"] #window.arena .fx-button:not(.log-close), [data-layout="wide"] #window.arena .fx-button:not(.log-close),
+[data-layout="tall"] #window.arena .bb-btn:not(.log-close), [data-layout="wide"] #window.arena .bb-btn:not(.log-close) {
+  clip-path: none; border-radius: var(--ar-radius);
+  color: var(--arena-muted);
+  background-color: var(--arena-surface); border: 1px solid var(--arena-border);
+}
+[data-layout="tall"] #window.arena .fx-button.on, [data-layout="wide"] #window.arena .fx-button.on {
+  color: var(--arena-accent); background-color: var(--arena-surface-hover); border-color: var(--arena-accent);
+}
+[data-layout="tall"] #window.arena .fx-button.off, [data-layout="wide"] #window.arena .fx-button.off {
+  color: var(--arena-disabled); background-color: transparent;
+}
+[data-layout="tall"] #window.arena .fx-button:hover:enabled, [data-layout="wide"] #window.arena .fx-button:hover:enabled,
+[data-layout="tall"] #window.arena .bb-btn:hover, [data-layout="wide"] #window.arena .bb-btn:hover,
+[data-layout="tall"] #window.arena .bb-btn[aria-expanded="true"], [data-layout="wide"] #window.arena .bb-btn[aria-expanded="true"] {
+  color: var(--arena-text); background-color: var(--arena-surface-hover); border-color: var(--arena-muted);
+}
+[data-layout="tall"] #window.arena .ar-side, [data-layout="wide"] #window.arena .ar-side,
+[data-layout="tall"] #window.arena .ar-vs, [data-layout="wide"] #window.arena .ar-vs { display: none; }
+[data-layout="tall"] #window.arena .ar-banner-row, [data-layout="wide"] #window.arena .ar-banner-row { display: none; }
+[data-layout="tall"] .ar-skin, [data-layout="wide"] .ar-skin { display: inline-flex; }
+/* held upright the button stands in the client's first line after the way back, over the room the round badge
+   leaves free (its column is as wide as the badge: 85 of "Round 1", more later), and takes none of the tools'
+   width: on the narrowest phones (a 360) there is none to take -- the client's four buttons and the menu's figure
+   fill what is left of the line once the mode is said */
+[data-layout="tall"] .ar-skin {
+  position: absolute; left: 38px; top: 4px;
+  width: 26px; height: 26px; padding: 0;
+}
+
+/* the titles of the two sections keep the client's height; Ember's serif is smaller there than on a desk */
+[data-layout="tall"][data-arena-theme="ember"] #window.arena .panel-head .ph-title { font-size: 16px; }
+[data-layout="wide"][data-arena-theme="ember"] #window.arena .panel-head .ph-title { font-size: 14px; }
+/* the move cards: the client's card -- its strip of the type and a tenth of the type in its ground -- with the
+   theme's shape and edge; one that cannot be chosen is dimmer.  Its second line is the client's own (the category
+   and the PP: the type is the card's colour, as the client has it on a phone) */
+[data-layout="tall"] #window.arena .move, [data-layout="wide"] #window.arena .move {
+  border-radius: var(--ar-radius);
+  background-color: color-mix(in srgb, rgb(var(--rgb, 120, 120, 120)) 10%, var(--arena-card));
+  border-color: var(--arena-border);
+  border-left-color: rgb(var(--rgb, 120, 120, 120));
+}
+[data-layout="tall"] #window.arena .move.typed:disabled, [data-layout="wide"] #window.arena .move.typed:disabled {
+  background-color: color-mix(in srgb, rgb(var(--rgb, 120, 120, 120)) 6%, var(--arena-panel));
+  border-left-color: color-mix(in srgb, rgb(var(--rgb, 120, 120, 120)) 55%, #30343a);
+}
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .move, [data-layout="wide"] #window.arena[data-arena-theme="obsidian"] .move {
+  clip-path: var(--ar-cut-sm); border-radius: 0;
+}
+/* the team's cards: the client's compact card (the icon, the name and the HP on two lines, the bar along the
+   bottom edge) with the theme's shape and edge; the bar is a line the thickness of the theme's, under the text */
+[data-layout="tall"] #window.arena .slot, [data-layout="wide"] #window.arena .slot {
+  border-radius: var(--ar-radius);
+  background-color: var(--arena-card); border-color: var(--arena-border);
+}
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .slot, [data-layout="wide"] #window.arena[data-arena-theme="obsidian"] .slot {
+  clip-path: var(--ar-cut-sm); border-radius: 0;
+}
+[data-layout="tall"] #window.arena .slot .bar, [data-layout="wide"] #window.arena .slot .bar {
+  bottom: 3px; height: 4px; background-color: var(--arena-hp-bg);
+}
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .slot .txt, [data-layout="wide"] #window.arena[data-arena-theme="ember"] .slot .txt {
+  font-weight: 600;
+}
+/* the other side's team: its panel under the head of the last lines of the log, compact, under a hairline.  Held
+   upright its head is a line and its six squares stand spread across the width under it; on its side -- the last
+   lines are 188 high on a phone's first screen -- the head and the six are one line, that the lines keep their room
+   (Ember's desk has no line under the panel: a phone's has, between it and the lines) */
+[data-layout="tall"] #window.arena .ar-foe { padding: 0 0 5px; border-bottom: 1px solid var(--arena-border); }
+[data-layout="tall"] #window.arena .ar-foe .ar-head { height: 16px; margin-bottom: 4px; gap: 6px; font-size: 12px; }
+[data-layout="tall"] #window.arena .ar-foe .ar-head::before { width: 3px; height: 12px; }
+[data-layout="tall"] #window.arena .ar-foe .ar-who { font-size: 11px; }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .ar-foe .ar-title { font-size: 14px; }
+/* the client's box is 66 at the least (two lines); a short screen gives the panel that room too, else it is cut
+   (a 320 x 640: the window scrolls instead, as it does for the team's second row) */
+[data-layout="tall"] #window.arena #live_log { min-height: 130px; }
+[data-layout="tall"] #window.arena .ar-foe .ar-cards { gap: 4px; }
+[data-layout="tall"] #window.arena .ar-foe .pkm-thumb { width: 36px; height: 36px; justify-self: center; }
+[data-layout="wide"] #window.arena .ar-foe {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 0 4px; border-bottom: 1px solid var(--arena-border);
+}
+[data-layout="wide"] #window.arena .ar-foe .ar-head { flex: 0 1 auto; min-width: 0; gap: 6px; font-size: 12px; }
+[data-layout="wide"] #window.arena .ar-foe .ar-head::before { width: 3px; height: 12px; }
+[data-layout="wide"] #window.arena .ar-foe .ar-who { font-size: 11px; }
+[data-layout="wide"] #window.arena[data-arena-theme="ember"] .ar-foe .ar-title { font-size: 14px; }
+[data-layout="wide"] #window.arena .ar-foe .ar-cards { flex: none; display: flex; gap: 4px; }
+[data-layout="wide"] #window.arena .ar-foe .pkm-thumb { width: 28px; height: 28px; }
+/* the whole log: the client's sheet (upright) or panel (on its side) with its own rounding, the theme's ground;
+   the title of its head in the theme's type */
+[data-layout="tall"] #window.arena .battle-log { border-radius: 14px 14px 0 0; }
+[data-layout="wide"] #window.arena .battle-log { border-radius: 0 12px 12px 0; }
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .log-head .ph-title,
+[data-layout="wide"] #window.arena[data-arena-theme="obsidian"] .log-head .ph-title { font-size: 13px; padding-left: 8px; }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .log-head .ph-title,
+[data-layout="wide"] #window.arena[data-arena-theme="ember"] .log-head .ph-title { font-size: 17px; }
+/* ... and what it shows is the client's: its type (12 on a line of 18.6) and its padding; a round's mark is the
+   theme's, no taller than a line or two of it */
+[data-layout="tall"] #window.arena .log-view, [data-layout="wide"] #window.arena .log-view { font-size: var(--pt-9); line-height: 1.55; padding: 8px 10px; }
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .log-view p:has(.bold),
+[data-layout="wide"] #window.arena[data-arena-theme="obsidian"] .log-view p:has(.bold) { margin: 5px 0 2px; padding: 1px 8px; }
+[data-layout="tall"] #window.arena[data-arena-theme="obsidian"] .log-view .bold,
+[data-layout="wide"] #window.arena[data-arena-theme="obsidian"] .log-view .bold { font-size: var(--pt-9); }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .log-view p,
+[data-layout="wide"] #window.arena[data-arena-theme="ember"] .log-view p { padding: 1px 0; }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .log-view p:has(.bold),
+[data-layout="wide"] #window.arena[data-arena-theme="ember"] .log-view p:has(.bold) { margin: 8px 0 3px; padding: 0; gap: 8px; }
+[data-layout="tall"] #window.arena[data-arena-theme="ember"] .log-view .bold,
+[data-layout="wide"] #window.arena[data-arena-theme="ember"] .log-view .bold { padding: 1px 12px; font-size: 14px; }
+
+/* ---- 12. the selector: the lobby's header, on every page; a window's toolbar on a phone's battle ------- */
+.lb-arena {
+  flex: none; display: inline-flex; align-items: center; gap: 2px;
+  height: 30px; padding: 3px;
+  border: 1px solid var(--border); border-radius: 15px; background-color: var(--hover);
+}
+.lb-arena-one {
+  height: 22px; padding: 0 10px; border-radius: 11px;
+  color: var(--muted); font-family: var(--fonts); font-size: 12px; font-weight: 600; white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--arena-fast, 140ms), color var(--arena-fast, 140ms);
+}
+.lb-arena-one:hover:enabled { color: var(--ink); }
+.lb-arena-one[aria-pressed="true"] { color: var(--ink); background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.lb-arena-one:disabled, .lb-arena-menu:disabled { cursor: default; opacity: 0.6; }
+.lb-arena-menu {
+  display: none; width: 36px; height: 36px;
+  align-items: center; justify-content: center;
+  color: var(--ink); border: 1px solid var(--border); border-radius: 18px; background-color: var(--surface);
+  cursor: pointer;
+}
+.lb-arena-menu svg { display: block; }
+@media (max-width: 959px), (max-height: 559px) {
+  .lb-arena { width: 36px; height: 36px; padding: 0; border-color: transparent; border-radius: 18px; background-color: transparent; }
+  .lb-arena-one { display: none; }
+  .lb-arena-menu { display: inline-flex; }
+}
+/* the narrowest phones (a 360): the header has no room for the selector beside the brand, the engine's badge and
+   the fullscreen; while a theme is on the badge makes room for it (as it stands back for the battle on a desk), that
+   the theme can be left there too -- without one the selector is a battle's toolbar (``toolbar``) */
+@media (max-width: 379px) {
+  .lb-arena { display: none; }
+  [data-arena-theme] .lb-arena { display: inline-flex; }
+  [data-arena-theme] #lobby .lb-badge { display: none; }
+}
+.ar-skin { display: none; }
+.ar-dot { display: block; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #dfe6f2; background-color: #55617a; }
+.ar-skin[data-arena="obsidian"] .ar-dot { border-color: #64e2ed; background-color: #64e2ed; }
+.ar-skin[data-arena="ember"] .ar-dot { border-color: #f0b366; background-color: #f0b366; }
+#window.arena .ar-skin .ar-dot { border-color: var(--arena-focus); background-color: var(--arena-accent); }
+.ar-pop {
+  --pop-bg: #1b2331; --pop-hover: #252f40; --pop-on: #304467; --pop-ink: #e2e8f0; --pop-muted: #9ba9bd; --pop-line: #354155; --pop-accent: #729ff2;
+  position: fixed; z-index: 90; min-width: 132px; padding: 4px;
+  background-color: var(--pop-bg); border: 1px solid var(--pop-line); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+[data-arena-theme="obsidian"] .ar-pop {
+  --pop-bg: #131c26; --pop-hover: #1d2c3a; --pop-on: #123443; --pop-ink: #eef3f6; --pop-muted: #abbac8; --pop-line: #34495b; --pop-accent: #64e2ed;
+}
+[data-arena-theme="ember"] .ar-pop {
+  --pop-bg: #2f201a; --pop-hover: #3d2c25; --pop-on: #3d2c25; --pop-ink: #f4e2bd; --pop-muted: #bb9f88; --pop-line: #a56d45; --pop-accent: #f0b366;
+}
+.ar-one {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px;
+  color: var(--pop-muted); font-size: 13px; font-weight: 600; text-align: left; white-space: nowrap;
+  border-radius: 5px; cursor: pointer;
+}
+.ar-one::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
+.ar-one:hover:enabled { color: var(--pop-ink); background-color: var(--pop-hover); }
+.ar-one[aria-pressed="true"] { color: var(--pop-ink); background-color: var(--pop-on); }
+.ar-one[aria-pressed="true"]::before { background-color: var(--pop-accent); border-color: var(--pop-accent); }
+.ar-one:focus-visible { outline: 2px solid var(--pop-accent); outline-offset: -2px; }
+
+/* ---- 13. the lobby's chrome under a theme ------------------------------------------------------------ */
+[data-arena-theme="obsidian"] #lobby {
+  --bg: #091018; --surface: #131c26; --card: #172430; --workspace: #0b1219;
+  --selected: #123443; --border: #34495b; --accent: #64e2ed;
+  --ink: #eef3f6; --muted: #abbac8; --hover: #1d2c3a;
+}
+[data-arena-theme="ember"] #lobby {
+  --bg: #221812; --surface: #2f201a; --card: #32231f; --workspace: #1c130f;
+  --selected: #3d2c25; --border: #53443a; --accent: #f0b366;
+  --ink: #f4e2bd; --muted: #bb9f88; --hover: #3d2c25;
+}
+[data-arena-theme] #lobby[data-page="battle"] { background-color: var(--bg); }
+/* Obsidian's narrow icon rail: the design's rail -- rows of cold icons, the active one a deep teal panel with the
+   accent beside it.  Ember has none on a desk: its navigation is the battle menu's (web/arena.js menu_nav); with
+   the sidebar out of the page the body's two columns are one (the main is its only child then: the grid would
+   otherwise put it in the sidebar's own track and leave the page narrow).  A desk's alone: on a phone the sidebar
+   is no box of its own (lobby.css: display: contents, its parts laid out in the body, the navigation the tabs at
+   the foot of the screen) and keeps the client's own rules */
+@media (min-width: 960px) and (min-height: 560px) {
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-sidebar {
+    width: 62px; padding: 6px 0;
+    background-color: #131c26; border-right: 1px solid #34495b;
+  }
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-nav-item {
+    width: 62px; min-height: 56px; margin: 2px 0; border-radius: 0; border-left: 0;
+    clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+    color: #c3d0dd;
+  }
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-nav-item .lb-icon { color: #c3d0dd; }
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-nav-item:hover { background-color: var(--hover); color: var(--ink); }
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-nav-item[aria-pressed="true"] {
+    background-color: #123443; color: #64e2ed;
+    box-shadow: inset 3px 0 0 #64e2ed;
+  }
+  [data-arena-theme="obsidian"] #lobby[data-page="battle"] .lb-nav-item[aria-pressed="true"] .lb-icon { color: #64e2ed; }
+  [data-arena-theme="ember"] #lobby[data-page="battle"] .lb-sidebar { display: none; }
+  [data-arena-theme="ember"] #lobby[data-page="battle"] .lb-body { grid-template-columns: minmax(0, 1fr); }
+}
+/* the system's "reduce motion": the steps of the theme's hover and of the selector are not animated then */
+@media (prefers-reduced-motion: reduce) {
+  #window.arena .move, #window.arena .slot, #window.arena .power, #window.arena .fx-button, .lb-arena-one,
+  #window.arena #bg, [data-layout="desktop"] #window.arena .field-room { transition: none; }
+}

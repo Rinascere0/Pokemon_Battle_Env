@@ -1031,6 +1031,7 @@
     var self = this, ids = [];
     if (weather && FIELD[weather]) ids.push(FIELD[weather]);
     if (terrain && FIELD[terrain]) ids.push(FIELD[terrain]);
+    if (PBE.arena) PBE.arena.field(this.holder, terrain);   // under a theme the page washes the field's room with a terrain's colour (web/arena.js)
     if (ids.join(' ') === this.kept) return;
     this.kept = ids.join(' ');
     this.layers = ids.map(function (id) {
@@ -1059,12 +1060,16 @@
     }
   };
 
-  // A layer's planes (behind everything: ``bg``; in front: ``fg``) as they are kept, weaker by ``planes``
+  // A layer's planes (behind everything: ``bg``; in front: ``fg``) as they are kept, weaker by ``planes`` -- and of
+  // a terrain, under a theme, none (web/arena.js: the page draws the terrain over the whole room, the canvas being
+  // only its middle)
   Stage.prototype._layerPlane = function (ctx, layer, which) {
-    var keep, one;
+    var keep, one, soft;
     if (!layer.clip || !layer.clip.keep) return;
     keep = layer.clip.keep;
     if (keep.hold === undefined && !keep.tint) return;
+    soft = PBE.arena && PBE.arena.soft(layer);          // under a theme a terrain is not the canvas's to draw (web/arena.js)
+    if (soft < 0) return;
     if (keep.hold !== undefined) {
       one = layer.clip.planes[keep.hold][which];
       this.plane(ctx, {picture: one.picture, x: one.x + layer.age * (keep.scroll || 0), y: one.y, opacity: one.opacity,
@@ -1080,17 +1085,23 @@
   Stage.prototype._layerCels = function (items, layer, now) {
     var frame, run, i;
     if (!layer.clip || !layer.clip.keep || !layer.clip.keep.loop) return;
+    if (PBE.arena && PBE.arena.soft(layer) < 0) return;   // a terrain's frames are not drawn under a theme: rings on the ground are (web/arena.js)
     frame = layer.clip.frames[Math.min(layer.frame, layer.clip.n - 1)];
     run = {clip: layer.clip, map: this.mapping('my', 'foe', false), faint: LAYER};   // as a move of mine on the other one lies
     for (i = 0; i < frame.length; i++) this.cel(items, frame[i], run, now, {});
   };
 
   // the page's own picture of the field, as its <img> showed it: filling the backdrop's box, and a little
-  // larger while the camera is moved, that no edge of the canvas be left bare
+  // larger while the camera is moved, that no edge of the canvas be left bare.  Where the picture is not the box's
+  // own shape (a theme's arena: web/arena.js says so on the picture with ``_focus``), the <img> shows a window of
+  // it (object-fit: cover) and the same window is drawn here -- the cut PBE.arena.cover works out
   Stage.prototype._backdrop = function (ctx, cam) {
     var s = 1 + 2 * Math.max(Math.abs(cam.x), Math.abs(cam.y)) / Math.max(1, Math.min(this.w, this.h));
     if (!this.backdrop || !this.backdrop.complete || !this.backdrop.naturalWidth) return;
-    ctx.drawImage(this.backdrop, (this.w - this.w * s) / 2, (this.h - this.h * s) / 2, this.w * s, this.h * s);
+    var cut = this.backdrop._focus && PBE.arena
+      ? PBE.arena.cover(this.backdrop.naturalWidth, this.backdrop.naturalHeight, this.w, this.h, this.backdrop._focus) : null;
+    if (cut) ctx.drawImage(this.backdrop, cut[0], cut[1], cut[2], cut[3], (this.w - this.w * s) / 2, (this.h - this.h * s) / 2, this.w * s, this.h * s);
+    else ctx.drawImage(this.backdrop, (this.w - this.w * s) / 2, (this.h - this.h * s) / 2, this.w * s, this.h * s);
   };
 
   // One frame: the camera set (the field shaken or pushed in by a blow), the backdrop, what stays on the field
@@ -1111,6 +1122,7 @@
     this._backdrop(ctx, cam);
     for (i = 0; i < this.layers.length; i++) this._tick(this.layers[i], now);
     for (i = 0; i < this.layers.length; i++) this._layerPlane(ctx, this.layers[i], 'bg');
+    if (PBE.arena) PBE.arena.ground(ctx, this, now);    // what a theme draws on the ground where a terrain lasts (web/arena.js)
     if (run) {
       run.t = (now - run.t0) * run.speed;
       if (run.t >= run.length) {

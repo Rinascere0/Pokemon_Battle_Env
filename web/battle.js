@@ -138,6 +138,7 @@
     this.client = client;
     this.fx = PBE.config.fx && PBE.fx ? new PBE.fx.Player(this) : null;   // the animations (web/fx.js)
     this.init_ui();
+    if (PBE.arena) PBE.arena.fit(this);            // the theme of the window, where one is on (web/arena.js)
     // A window just opened has no message yet: it says what a cleared one says (``flush_ui``; the wording comes with
     // /api/config) -- online, that it waits for a match.  The page always said so: until batch 4h of the refactor it
     // worked its prompt out itself at every layout (``relayout`` called ``_refresh_prompt()``), and that is how the
@@ -1111,6 +1112,7 @@
   // it had is written again for the room it has.  The states are not looked at again for it.
   ClientUI.prototype.relayout = function () {
     var self = this, i;
+    if (PBE.arena) PBE.arena.dock(this);           // a desk's top bar follows the window on show (web/arena.js)
     this._set_layout();
     for (i = 0; i < this.pkm_switch.length; i++) {
       if (this._slot_lines[i]) this._set_switch_slot_text(this.pkm_switch[i], this._slot_lines[i][0], this._slot_lines[i][1]);
@@ -1473,6 +1475,7 @@
       drawThumb(this.foepkm_mini[i].firstElementChild, 'assets/pkm/' + root.encodeURIComponent(theirs.picture), theirs.faint);
       U.setTip(this.foepkm_mini[i], theirs.tip);
     }
+    if (PBE.arena) PBE.arena.shown(this, view);    // the other side's team as a theme shows it (web/arena.js): fainted, on the field
 
     if (this._replay_active) this._apply_replay_playback_lock();
     this._refresh_prompt(view.prompt);
@@ -1928,6 +1931,7 @@
     state = msg.state;
     log = msg.log;
     action_required = msg.action_required;
+    if (PBE.arena) PBE.arena.told(this, log);      // the theme's chips say who the two sides are (web/arena.js)
     // the beat, with a replay saved while the battle was animated, lets the page play it again so
     if (msg.beat) this._replay_snapshots.push(root.JSON.parse(root.JSON.stringify(
       {state: state, action_required: action_required, log: log, beat: msg.beat})));
