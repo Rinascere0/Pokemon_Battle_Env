@@ -191,6 +191,36 @@ process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.bal
             self.assertTrue(close(plan.ball(case['run'], _Obj(case['side']), case['t'], case['calm'], case['w'], case['h']), shown),
                             case)
 
+    def test_the_clips_of_a_tall_phone_shrink_with_the_field(self):
+        """The pictures of a clip used to draw at EFFECT_SCALE of their pixels wherever the window stood: on a
+        phone held upright they came out desk-size in a field a third as wide (the user's word 2026-12-21).
+        The multiple now follows the field (600 is the desk's), and the Poké Ball follows it with its ``k``."""
+        widths = [342, 598, 600, 680, 800]
+        got = _run_fx({'widths': widths}, """
+process.stdout.write(JSON.stringify(INPUT.widths.map(function (w) { return FX.effectScale(w); })));""")
+        for w, shown in zip(widths, got):
+            self.assertTrue(close(plan.effect_scale(w), shown), w)
+        self.assertEqual(plan.effect_scale(600), plan.EFFECT_SCALE)
+        self.assertAlmostEqual(plan.effect_scale(342), plan.EFFECT_SCALE * 342 / 600, delta=1e-9)
+        sides = [{'name': 'my', 'place': [210, 265]}, {'name': 'foe', 'place': [421, 144]}]
+        cases = [{'run': {'own': own, 'user': user}, 'side': side, 't': t, 'calm': False, 'w': w, 'h': h}
+                 for own in (plan.SENDOUT, plan.WITHDRAW) for user in ('my', 'foe') for side in sides
+                 for t in (0.0, 0.2, 0.5, 0.7) for w, h in ((600, 370), (342, 142))]
+        got = _run_fx({'cases': cases}, """
+process.stdout.write(JSON.stringify(INPUT.cases.map(function (c) { return FX.ball(c.run, c.side, c.t, c.calm, c.w, c.h); })));""")
+        for case, shown in zip(cases, got):
+            self.assertTrue(close(plan.ball(case['run'], _Obj(case['side']), case['t'], case['calm'], case['w'], case['h']), shown),
+                            case)
+            big = plan.ball(case['run'], _Obj(case['side']), case['t'], False, 600, 370)
+            small = plan.ball(case['run'], _Obj(case['side']), case['t'], False, 342, 142)
+            if big is None:
+                self.assertIsNone(small, case)
+                continue
+            self.assertAlmostEqual(small['k'], 342 / 600, delta=1e-9, msg=case)
+            self.assertAlmostEqual(small['r'], big['r'] * 342 / 600, delta=1e-9, msg=case)
+            if small.get('burst'):
+                self.assertAlmostEqual(small['burst']['r'], big['burst']['r'] * 342 / 600, delta=1e-9, msg=case)
+
     def test_the_screen_of_a_clip_on_the_field(self):
         rng = self.rng
         users = [[210, 265], [225, 255], [210, 265.5], [300, 200], [100, 100], [0, 0]]

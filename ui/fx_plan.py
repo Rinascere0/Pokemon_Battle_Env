@@ -248,15 +248,17 @@ def pose(run, side, t, calm, from_, to):
 
 def ball(run, side, t, calm, w, h):
     """Poké Ball animation state for ``SENDOUT`` and ``WITHDRAW`` steps (None otherwise or when ``calm``).
-    Returns ``{'x', 'y', 'r', 'angle', 'alpha', 'burst', 'beam'}`` in stage coordinates."""
+    Returns ``{'x', 'y', 'r', 'angle', 'alpha', 'burst', 'beam', 'k'}`` in stage coordinates (``k``: the
+    field's width against the desk's 600 -- the ball's own sizes follow the field like the clips do)."""
     if calm or not run or run.get('user') != side.name:
         return None
     own = run.get('own')
     if own not in (SENDOUT, WITHDRAW):
         return None
+    k = w / 600.0
     tx, ty = side.place[0], side.place[1]
     from_left = side.name == 'my'
-    edge_x = -16.0 if from_left else float(w) + 16.0
+    edge_x = -16.0 * k if from_left else float(w) + 16.0 * k
     if own == SENDOUT:
         p = clamp01(t / beats.OWN_SECONDS[SENDOUT])
         if p >= 0.8:
@@ -264,33 +266,39 @@ def ball(run, side, t, calm, w, h):
         if p < 0.35:
             q = p / 0.35
             x = edge_x + (tx - edge_x) * q
-            y = (ty - 40.0) + 40.0 * q - 4.0 * 52.0 * q * (1.0 - q)
-            return {'x': x, 'y': y, 'r': 12.0, 'angle': q * 540.0 * (1.0 if from_left else -1.0),
-                    'alpha': 1.0, 'burst': None, 'beam': None}
+            y = (ty - 40.0 * k) + 40.0 * k * q - 4.0 * 52.0 * k * q * (1.0 - q)
+            return {'x': x, 'y': y, 'r': 12.0 * k, 'angle': q * 540.0 * (1.0 if from_left else -1.0),
+                    'alpha': 1.0, 'burst': None, 'beam': None, 'k': k}
         q = (p - 0.35) / 0.45
-        return {'x': float(tx), 'y': float(ty), 'r': 12.0 * (1.0 + 0.3 * q), 'angle': 0.0,
+        return {'x': float(tx), 'y': float(ty), 'r': 12.0 * k * (1.0 + 0.3 * q), 'angle': 0.0,
                 'alpha': max(0.0, 1.0 - q * 1.4),
-                'burst': {'r': 10.0 + 44.0 * ease_out(q), 'alpha': (1.0 - q) * 0.85},
-                'beam': None}
+                'burst': {'r': 10.0 * k + 44.0 * k * ease_out(q), 'alpha': (1.0 - q) * 0.85},
+                'beam': None, 'k': k}
     # WITHDRAW
     p = clamp01(t / beats.OWN_SECONDS[WITHDRAW])
-    bx = tx - 68.0 if from_left else tx + 68.0
-    by = ty - 36.0
+    bx = tx - 68.0 * k if from_left else tx + 68.0 * k
+    by = ty - 36.0 * k
     if p < 0.6:
         q = p / 0.6
-        return {'x': float(bx), 'y': float(by), 'r': 12.0, 'angle': 0.0,
+        return {'x': float(bx), 'y': float(by), 'r': 12.0 * k, 'angle': 0.0,
                 'alpha': min(1.0, q * 3.0),
                 'burst': None,
                 'beam': {'x0': float(bx), 'y0': float(by), 'x1': float(tx), 'y1': float(ty),
-                         'alpha': (1.0 - 0.3 * q) * 0.75}}
+                         'alpha': (1.0 - 0.3 * q) * 0.75}, 'k': k}
     q = (p - 0.6) / 0.4
     x = bx + (edge_x - bx) * q
-    y = by - 12.0 * q
-    return {'x': x, 'y': y, 'r': 12.0, 'angle': q * 240.0 * (-1.0 if from_left else 1.0),
-            'alpha': max(0.0, 1.0 - q), 'burst': None, 'beam': None}
+    y = by - 12.0 * k * q
+    return {'x': x, 'y': y, 'r': 12.0 * k, 'angle': q * 240.0 * (-1.0 if from_left else 1.0),
+            'alpha': max(0.0, 1.0 - q), 'burst': None, 'beam': None, 'k': k}
 
 
 # ---- where things stand --------------------------------------------------------------------
+
+def effect_scale(field_w):
+    """The EFFECT_SCALE of a stage whose drawing space is ``field_w`` wide: a fixed multiple drew a phone's tall
+    field at desk size (the user's word 2026-12-21), so the multiple follows the field (600 is the desk's)."""
+    return EFFECT_SCALE * field_w / 600.0
+
 
 def fit(zone_w, zone_h, w, h):
     """How big a picture of ``w x h`` pixels is shown to fit a zone: as SPRITE_SCALE, less where it does not
