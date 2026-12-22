@@ -188,6 +188,9 @@
     box.innerHTML = '<div class="ar-head"><span class="ar-title"></span><span class="ar-who"></span></div>' +
                     '<div class="ar-cards"></div>';
     box.querySelector('.ar-title').textContent = WORDS.opponent;
+    box.addEventListener('click', function (event) {   // the roster sits inside the log strip; a tap on it must
+      event.stopPropagation();                         // not open the log (only the strip's text does, 2026-12-21)
+    });
     foe_place(ui, box);
     return box;
   }

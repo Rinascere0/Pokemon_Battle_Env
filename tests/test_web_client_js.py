@@ -1123,8 +1123,12 @@ function el(tag) {
   e.addEventListener = function (type, fn) { (e.heard[type] = e.heard[type] || []).push(fn); };
   e.removeEventListener = function (type, fn) { e.heard[type] = (e.heard[type] || []).filter(function (one) { return one !== fn; }); };
   e.fire = function (type, event) {             // as a page does: the listeners of the element and of its ancestors, in order
+    var ev = event || {};                       // (a click also runs ``onclick`` where it is set, as a real click
+    ev.stopPropagation = ev.stopPropagation || function () { ev.stopped = true; };   // bubbles; a stopPropagation ends the walk up)
     (function up(one) {
-      (one.heard[type] || []).slice().forEach(function (fn) { fn(event || {}); });
+      (one.heard[type] || []).slice().forEach(function (fn) { fn(ev); });
+      if (ev.stopped) return;
+      if (type === 'click' && typeof one.onclick === 'function') one.onclick(ev);
       if (one.parentNode) up(one.parentNode);
     })(e);
   };
@@ -1796,6 +1800,40 @@ process.stdout.write(JSON.stringify(out));
         on_phone = ['live_log', 1, ['.ll-head', 'ar_foe', '.ll-lines'], foes]
         on_desk = ['log', 0, ['ar_foe', '.'], foes]                 # the log's own head under it, a plain div
         self.assertEqual(got, {'phone': on_phone, 'desk': on_desk, 'back': on_phone, 'off': None, 'deskFirst': on_desk})
+
+    def test_a_tap_on_the_other_side_s_roster_does_not_open_the_log(self):
+        """On a phone the panel of the other side's team stands inside the last lines of the log, whose whole
+        area opened the log sheet when tapped -- a tap on one of the six thumbnails opened it too (the user's
+        word 2026-12-21).  Only the strip's own text opens the log: the panel keeps the tap to itself
+        (web/arena.js ``foe_box`` stops it from bubbling), and it keeps it on a desk's page too, where it
+        stands over the whole log.  What the strip itself is tapped, the log opens as before."""
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = windowAgain(), root = PAGE.ids.window;
+var live = own('live_log', 'div', root), head = el('div'), lines = el('div');
+head.classes.push('ll-head');
+lines.classes.push('ll-lines');
+live.appendChild(head);
+live.appendChild(lines);
+var opened = 0;
+live.onclick = function () { opened += 1; };     // as battle.js wires the strip of a phone
+function tap(e) { var was = opened; e.fire('click', {target: e}); return opened - was; }
+PAGE.desk = false;                               // a phone's page: the panel stands in the strip
+A.set('obsidian');
+var box = root.querySelector('#ar_foe');
+out.tapThumb = tap(box.querySelector('.ar-cards').children[0]);
+out.tapHead = tap(box.querySelector('.ar-head'));
+out.tapCards = tap(box.querySelector('.ar-cards'));
+out.tapLines = tap(lines);
+out.tapStripHead = tap(head);
+out.tapStrip = tap(live);
+PAGE.desk = true;
+A.dock(ui);                                      // a desk's page: the panel stands over the whole log
+out.tapPanelOnDesk = tap(box);
+out.tapLogOnDesk = tap(PAGE.ids.log);
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, {'tapThumb': 0, 'tapHead': 0, 'tapCards': 0, 'tapLines': 1, 'tapStripHead': 1,
+                               'tapStrip': 1, 'tapPanelOnDesk': 0, 'tapLogOnDesk': 0})
 
     def test_the_states_of_the_field_are_marked_empty_from_the_client_s_own_marks(self):
         """The strip of the field's states is taken off while nothing is on it (``ar-cond-empty``, web/arena.css):
@@ -4355,6 +4393,7 @@ globalThis.document = {createElement: function () {
   return {width: 0, height: 0, getContext: function () { return {putImageData: noop}; }};
 }};
 var stage = Object.create(FX.Stage.prototype);
+stage.w = 600; stage.h = 370;                  // a desk's stage: the pictures of a clip draw at EFFECT_SCALE (effectScale(600))
 stage.sides = {my: {place: [128, 224]}, foe: {place: [384, 96]}};
 var cel = function (angle, mirror) {
   var c = [], i;

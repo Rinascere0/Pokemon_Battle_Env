@@ -450,7 +450,7 @@ class Stage(QWidget):
         tint, pulled = plan.tone(cel), plan.color(cel)
         picture = cell.picture.shade(tint, pulled) if tint or pulled else cell.picture
         z = plan.layer(cel[plan.PRIORITY], cel[plan.FOCUS], sides.get(run['map'].user), sides.get(run['map'].target))
-        zoom_x, zoom_y = plan.EFFECT_SCALE * cel[plan.ZOOMX] / 100, plan.EFFECT_SCALE * cel[plan.ZOOMY] / 100
+        zoom_x, zoom_y = plan.effect_scale(self.w) * cel[plan.ZOOMX] / 100, plan.effect_scale(self.w) * cel[plan.ZOOMY] / 100
         angle = cel[plan.ANGLE]
         mirror = bool(cel[plan.MIRROR]) != run['map'].mirror
         alpha = cel[plan.OPACITY] / 255 * (run.get('faint') or 1)
@@ -493,7 +493,7 @@ class Stage(QWidget):
             cx, cy = side.place
             rgb = run.get('color') or plan.WHITE
             q = plan.clamp01((run['t'] / 1000 - plan.HIT_AT) / (HIT_SECONDS - 0.05 - plan.HIT_AT))
-            self._push(items, 80, lambda painter, device: burst(painter, cx, cy, q, rgb), ('burst', cx, cy, q, rgb))
+            self._push(items, 80, lambda painter, device: burst(painter, cx, cy, q, rgb, self.w / 600.0), ('burst', cx, cy, q, rgb))
         if run is not None and run.get('own'):
             pokeball = plan.ball(run, side, run['t'] / 1000, self.calm, self.w, self.h)
             if pokeball is not None:
@@ -588,18 +588,18 @@ class Stage(QWidget):
             self.setToolTip(text)
 
 
-def burst(painter, x, y, q, rgb):
+def burst(painter, x, y, q, rgb, k=1.0):
     """The impact of a move the window draws itself: a ring and ten streaks in the move's colour, going out and
-    fading (``q`` from 0 to 1)."""
-    a, radius = 1 - q, 12 + 74 * plan.ease_out(q)
+    fading (``q`` from 0 to 1; ``k`` is the field's width against the desk's 600)."""
+    a, radius = 1 - q, (12 + 74 * plan.ease_out(q)) * k
     painter.save()
     painter.setOpacity(a * 0.85)
-    painter.setPen(QPen(QColor(rgb[0], rgb[1], rgb[2]), 5 * (1 - q) + 1, Qt.SolidLine, Qt.FlatCap))
+    painter.setPen(QPen(QColor(rgb[0], rgb[1], rgb[2]), (5 * (1 - q) + 1) * k, Qt.SolidLine, Qt.FlatCap))
     painter.setBrush(Qt.NoBrush)
     painter.drawEllipse(QPointF(x, y), radius, radius)
     for i in range(10):
         ang = i / 10 * 2 * math.pi + 0.3
-        length = (16 + 26 * ((i * 7) % 5) / 5) * (1 - 0.5 * q)
+        length = (16 + 26 * ((i * 7) % 5) / 5) * (1 - 0.5 * q) * k
         painter.drawLine(QPointF(x + math.cos(ang) * radius, y + math.sin(ang) * radius),
                          QPointF(x + math.cos(ang) * (radius + length), y + math.sin(ang) * (radius + length)))
     painter.restore()
@@ -609,17 +609,18 @@ def draw_ball(painter, b):
     """Draw a simple Poké Ball (with optional release burst or recall beam) for sendout/withdraw."""
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, True)
+    k = b.get('k', 1.0)                            # the field's width against the desk's 600 (from plan.ball)
     beam = b.get('beam')
     if beam is not None:
         painter.setOpacity(beam['alpha'])
-        painter.setPen(QPen(QColor(255, 80, 100), 6, Qt.SolidLine, Qt.RoundCap))
+        painter.setPen(QPen(QColor(255, 80, 100), 6 * k, Qt.SolidLine, Qt.RoundCap))
         painter.drawLine(QPointF(beam['x0'], beam['y0']), QPointF(beam['x1'], beam['y1']))
-        painter.setPen(QPen(QColor(255, 220, 225), 2, Qt.SolidLine, Qt.RoundCap))
+        painter.setPen(QPen(QColor(255, 220, 225), 2 * k, Qt.SolidLine, Qt.RoundCap))
         painter.drawLine(QPointF(beam['x0'], beam['y0']), QPointF(beam['x1'], beam['y1']))
     release = b.get('burst')
     if release is not None:
         painter.setOpacity(release['alpha'])
-        painter.setPen(QPen(QColor(255, 255, 255), 3))
+        painter.setPen(QPen(QColor(255, 255, 255), 3 * k))
         painter.setBrush(QColor(255, 255, 255, 90))
         painter.drawEllipse(QPointF(b['x'], b['y']), release['r'], release['r'])
     if b['alpha'] > 0:

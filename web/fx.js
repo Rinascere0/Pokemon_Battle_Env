@@ -218,41 +218,46 @@
     return out;
   }
 
+  // the EFFECT_SCALE of a stage whose drawing space is ``w`` wide: a fixed multiple drew a phone's tall field
+  // at desk size (the user's word 2026-12-21), so the multiple follows the field (600 is the desk's)
+  function effectScale(w) { return EFFECT_SCALE * w / 600; }
+
   // Poké Ball animation state for ``fx:sendout`` and ``fx:withdraw`` steps (null otherwise or when ``calm``).
   function ball(run, side, t, calm, w, h) {
     if (calm || !run || run.user !== side.name) return null;
-    var own = run.own, tx, ty, fromLeft, edgeX, p, q, x, y, bx, by;
+    var own = run.own, tx, ty, fromLeft, edgeX, p, q, x, y, bx, by, k;
     if (own !== 'fx:sendout' && own !== 'fx:withdraw') return null;
+    k = w / 600;                                   // the ball's own sizes follow the field like the clips do
     tx = side.place[0];
     ty = side.place[1];
     fromLeft = side.name === 'my';
-    edgeX = fromLeft ? -16 : w + 16;
+    edgeX = fromLeft ? -16 * k : w + 16 * k;
     if (own === 'fx:sendout') {
       p = clamp01(t / OWN['fx:sendout']);
       if (p >= 0.8) return null;
       if (p < 0.35) {
         q = p / 0.35;
         x = edgeX + (tx - edgeX) * q;
-        y = (ty - 40) + 40 * q - 4 * 52 * q * (1 - q);
-        return {x: x, y: y, r: 12, angle: q * 540 * (fromLeft ? 1 : -1), alpha: 1, burst: null, beam: null};
+        y = (ty - 40 * k) + 40 * k * q - 4 * 52 * k * q * (1 - q);
+        return {x: x, y: y, r: 12 * k, angle: q * 540 * (fromLeft ? 1 : -1), alpha: 1, burst: null, beam: null, k: k};
       }
       q = (p - 0.35) / 0.45;
-      return {x: tx, y: ty, r: 12 * (1 + 0.3 * q), angle: 0, alpha: Math.max(0, 1 - q * 1.4),
-              burst: {r: 10 + 44 * easeOut(q), alpha: (1 - q) * 0.85}, beam: null};
+      return {x: tx, y: ty, r: 12 * k * (1 + 0.3 * q), angle: 0, alpha: Math.max(0, 1 - q * 1.4),
+              burst: {r: 10 * k + 44 * k * easeOut(q), alpha: (1 - q) * 0.85}, beam: null, k: k};
     }
     p = clamp01(t / OWN['fx:withdraw']);
-    bx = fromLeft ? tx - 68 : tx + 68;
-    by = ty - 36;
+    bx = fromLeft ? tx - 68 * k : tx + 68 * k;
+    by = ty - 36 * k;
     if (p < 0.6) {
       q = p / 0.6;
-      return {x: bx, y: by, r: 12, angle: 0, alpha: Math.min(1, q * 3), burst: null,
-              beam: {x0: bx, y0: by, x1: tx, y1: ty, alpha: (1 - 0.3 * q) * 0.75}};
+      return {x: bx, y: by, r: 12 * k, angle: 0, alpha: Math.min(1, q * 3), burst: null,
+              beam: {x0: bx, y0: by, x1: tx, y1: ty, alpha: (1 - 0.3 * q) * 0.75}, k: k};
     }
     q = (p - 0.6) / 0.4;
     x = bx + (edgeX - bx) * q;
-    y = by - 12 * q;
-    return {x: x, y: y, r: 12, angle: q * 240 * (fromLeft ? -1 : 1), alpha: Math.max(0, 1 - q),
-            burst: null, beam: null};
+    y = by - 12 * k * q;
+    return {x: x, y: y, r: 12 * k, angle: q * 240 * (fromLeft ? -1 : 1), alpha: Math.max(0, 1 - q),
+            burst: null, beam: null, k: k};
   }
 
   // the lines of a beat in the order they were told (what the log shows without animations)
@@ -1249,9 +1254,10 @@
     if (!cell) return;
     pt = run.map.at(cel[X], cel[Y], cel[FOCUS]);
     picture = cellPicture(cell, tone(cel), color(cel));
+    zoomX = effectScale(this.w) * cel[ZOOMX] / 100;
+    zoomY = effectScale(this.w) * cel[ZOOMY] / 100;
     push(items, layer(cel[PRIORITY], cel[FOCUS], sides[run.map.user], sides[run.map.target]), function (ctx) {
-      drawPicture(ctx, picture, pt[0], pt[1], EFFECT_SCALE * cel[ZOOMX] / 100, EFFECT_SCALE * cel[ZOOMY] / 100,
-                  cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
+      drawPicture(ctx, picture, pt[0], pt[1], zoomX, zoomY, cel[ANGLE], !!cel[MIRROR] !== run.map.mirror, cel[OPACITY] / 255 * (run.faint || 1), cel[BLEND], false,
                   cell.left - CELL / 2, cell.top - CELL / 2);
     });
   };
@@ -1270,7 +1276,7 @@
   // itself shows it (``pose``): coming out, going back, fainting, a move without a clip (the user lunges,
   // the target is struck), or a glow.  Shown in the colour of the move that just landed on it (struck).
   Stage.prototype.resting = function (items, side, run, now) {
-    var sprite = side.sprite, shown, index, picture, over, dx, dy, sc, a, f, cx, cy, rgb, r;
+    var sprite = side.sprite, shown, index, picture, over, dx, dy, sc, a, f, cx, cy, rgb, r, k;
     if (!sprite || side.gone) return;
     shown = run && run.own ? pose(run, side, run.t / 1000, this.calm, side.place,
                                   run.target && this.sides[run.target] ? this.sides[run.target].place : side.place)
@@ -1294,7 +1300,8 @@
       cy = side.place[1];
       rgb = run.color || WHITE;
       r = clamp01((run.t / 1000 - HIT_AT) / (OWN['fx:hit'] - 0.05 - HIT_AT));
-      push(items, 80, function (ctx) { burst(ctx, cx, cy, r, rgb); });
+      k = this.w / 600;
+      push(items, 80, function (ctx) { burst(ctx, cx, cy, r, rgb, k); });
     }
     if (run && run.own) {
       var pokeball = ball(run, side, run.t / 1000, this.calm, this.w, this.h);
@@ -1303,18 +1310,19 @@
   };
 
   function drawBall(ctx, b) {
+    var k = b.k || 1;                              // the field's width against the desk's 600 (from ball)
     ctx.save();
     if (b.beam) {
       ctx.globalAlpha = b.beam.alpha;
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgb(255,80,100)';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 6 * k;
       ctx.beginPath();
       ctx.moveTo(b.beam.x0, b.beam.y0);
       ctx.lineTo(b.beam.x1, b.beam.y1);
       ctx.stroke();
       ctx.strokeStyle = 'rgb(255,220,225)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * k;
       ctx.beginPath();
       ctx.moveTo(b.beam.x0, b.beam.y0);
       ctx.lineTo(b.beam.x1, b.beam.y1);
@@ -1324,7 +1332,7 @@
       ctx.globalAlpha = b.burst.alpha;
       ctx.strokeStyle = 'rgb(255,255,255)';
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3 * k;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.burst.r, 0, 2 * Math.PI);
       ctx.fill();
@@ -1363,17 +1371,17 @@
     ctx.restore();
   }
 
-  function burst(ctx, x, y, q, rgb) {
-    var a = 1 - q, radius = 12 + 74 * easeOut(q), i, ang, len;
+  function burst(ctx, x, y, q, rgb, k) {           // ``k``: the field's width against the desk's 600
+    var a = 1 - q, radius = (12 + 74 * easeOut(q)) * k, i, ang, len;
     ctx.globalAlpha = a * 0.85;
     ctx.fillStyle = ctx.strokeStyle = 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
-    ctx.lineWidth = 5 * (1 - q) + 1;
+    ctx.lineWidth = (5 * (1 - q) + 1) * k;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, 2 * Math.PI);
     ctx.stroke();
     for (i = 0; i < 10; i++) {
       ang = i / 10 * 2 * Math.PI + 0.3;
-      len = (16 + 26 * ((i * 7) % 5) / 5) * (1 - 0.5 * q);
+      len = (16 + 26 * ((i * 7) % 5) / 5) * (1 - 0.5 * q) * k;
       ctx.beginPath();
       ctx.moveTo(x + Math.cos(ang) * radius, y + Math.sin(ang) * radius);
       ctx.lineTo(x + Math.cos(ang) * (radius + len), y + Math.sin(ang) * (radius + len));
@@ -1842,7 +1850,7 @@
     PLATE_GAP: PLATE_GAP, PLATE_BAR: PLATE_BAR, PLATE_STEP: PLATE_STEP, PLATE_TOP: PLATE_TOP,
     FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, plateTops: plateTops, inkTop: inkTop,
-    feetOf: feetOf, placeOf: placeOf,
+    feetOf: feetOf, placeOf: placeOf, effectScale: effectScale,
     sampling: sampling, mapper: mapper,
     layer: layer, blow: blow, powerOf: powerOf, pose: pose, ball: ball, goesAway: goesAway, actors: actors,
     planeStates: planeStates, Store: Store, Stage: Stage, Player: Player
