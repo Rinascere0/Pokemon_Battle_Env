@@ -8,6 +8,12 @@
 
 ## 2026-12-23
 
+### #174 — ci: 钉住 PyQt5 5.15.11——上游 5.15.12（2026-12-22）弄坏 offscreen 平台插件，Qt 三组全红
+
+- **是什么：** 外部故障，仓库代码没坏：PyQt5 5.15.12 于 2026-12-22 18:05Z 发上 PyPI，仓库两处安装（`requirements.txt` 的 `>=5.15.0`、CI torch profile 的裸 `PyQt5`）都不锁版，那之后的每个 CI run 都装到它——建 `QApplication` 时 offscreen 平台插件找不到（`Could not find the Qt platform plugin "offscreen"`，SIGABRT 134，desktop/tools 另有段错误 139），desktop / tools / web 三个 Qt 组在所有分支上挂，master 自己 2026-12-22T23:28Z 的定时 run 也是红。两处安装都钉回已知好的 **5.15.11**（与 `PyQt5-Qt5` 5.15.19 搭配，本仓库 2026-12-02 验证过、12-22 16:22Z CI 还在用的组合），`requirements.txt` 附原因注释；上游弄清之前不解除。
+- **验收：** 时间线证据钉死机制（最后全绿 2026-12-22T16:22Z → PyPI 发布 18:05Z → 第一次红 23:28Z；只导入不建 `QApplication` 的 neural 组幸免，旁证）；本 PR 自身 CI 的 desktop / tools / web 三组跑绿即为回归验证。
+- **文档：** 无（`requirements.txt` 的注释即说明）。
+
 ### #172 — fix(engine): R8 回合末合并为一条按全场速度排序的流；Magic Guard 静默于一切非直接伤害
 
 - **是什么：** 用户 2026-12-22 第 6 条的两点。①回合末以前是 0 号座位整段、再 1 号座位整段（许愿在 `Env.step` 里、预知未来在两段之后），同一回合末双方判定谁先谁后没有统一的说法（用户的例子：Tapu Lele 快于 Reuniclus，沙暴却先判 Reuniclus）。现在回合末的全部判定合并成 `Utils.residuals` 里的一条流，每一处各站官方的位置——天气 → 预知未来 → 许愿 → 场地回复/毒疗/剩饭 → 水之环 → 扎根 → 寄生种子 → 中毒/剧毒 → 灼伤 → 噩梦 → 怨念 → 束缚 → 计数状态 → 宝珠 → 特性最后（蜕皮从最前挪到最后）——同一位置按全场速度排、同速抛一次硬币（一只已倒下时不抛）；中途倒下不再回到流的头部。`mon.end_turn` 拆成 15 个 `end_turn_*` 规则函数，由 `end_turn_one` 驱动。②Magic Guard 对一切非直接伤害既不掉血也不出字（以前是掉了字不掉血）：沙暴/冰雹、毒/剧毒、灼伤、噩梦、怨念、束缚、一般反伤、飞踢系落空砸地；剧毒计数照常上涨；寄生种子的吸取方照旧拿不到回复，挣扎的反伤照旧落地。**混乱自伤照常落地**：Showdown 把它按伪招式结算、神奇宝贝百科写明 "Magic Guard does not prevent confusion damage"，两份权威一致；与用户"无视一切"的字面相反，已在 PR 里单列请用户确认。③顺带修一个真崩溃（镜像局测试抓出）：AI 假设世界里回合中被强制替换的宝可梦没有留存的能力值，回合末 `quicker_of` 抛 `AttributeError`；流的头部现在对两只在场者都 `calc_stat`。
