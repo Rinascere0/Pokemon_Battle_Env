@@ -80,9 +80,9 @@
    "what": "both Pokemon faint in one turn: two replacements are asked for at one pause"
   },
   "forced_by_foe": {
-   "note": "reselected seed after R6-a rule fixes shifted seed 8 trajectory",
+   "note": "reselected seed after R8 (the end-of-turn residual stream) shifted seed 1 trajectory",
    "outcome": "decided",
-   "points": 97,
+   "points": 99,
    "presets": [
     453,
     453
@@ -92,7 +92,7 @@
     "AlphaPlayer",
     "AlphaPlayer"
    ],
-   "seed": 1,
+   "seed": 7,
    "shows": [
     "forced_by_foe",
     "outcome:decided"
@@ -101,7 +101,7 @@
   },
   "hazard_faint": {
    "outcome": "decided",
-   "points": 79,
+   "points": 85,
    "presets": [
     279,
     254
@@ -111,12 +111,13 @@
     "RandomPlayer",
     "AlphaPlayer"
    ],
-   "seed": 11,
+   "seed": 75,
    "shows": [
     "replacement_faints",
     "outcome:decided"
    ],
-   "what": "what comes in after a faint steps on the entry hazards and faints: the side is asked again"
+   "what": "what comes in after a faint steps on the entry hazards and faints: the side is asked again",
+   "note": "reselected seed after R8 (the end-of-turn residual stream) shifted seed 11 trajectory"
   },
   "mega_z": {
    "outcome": "decided",
@@ -217,7 +218,7 @@
    "what": "Struggle: no move left, only the first move id is allowed"
   },
   "timeout": {
-   "note": "reselected after R6-a fixed Struggle typeless damage and recoil (#36) on old preset 417/437",
+   "note": "reselected after R8 (the end-of-turn residual stream + the tie coin) let seed 4 end by Struggle",
    "outcome": "timeout",
    "points": null,
    "presets": [
@@ -229,7 +230,7 @@
     "AlphaPlayer",
     "AlphaPlayer"
    ],
-   "seed": 4,
+   "seed": 10,
    "shows": [
     "outcome:timeout"
    ],

@@ -15,11 +15,12 @@ def poison_heal(log, pkm, env, players, heal, **given):
 
 
 @ability('poison_damage', 'poisonheal')
+@ability('poison_damage', 'magicguard')
 def skip_poison_damage():
     return True
 
 
-@ability('before_residual', 'shedskin')
+@ability('end_of_turn', 'shedskin')
 def shed_skin(log, pkm, env, players, cure_status, toss, **given):
     if toss(0, 1) < 1 / 3:
         emit(log, actor=pkm, event=pkm.ability, type=logType.ability, players=players)

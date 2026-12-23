@@ -4,7 +4,7 @@ import math
 
 from data.rules.gen7 import CONFUSION_SELF_HIT
 from engine.events import emit
-from engine.hooks import status, volatile
+from engine.hooks import ABILITY_HOOKS, ask, status, volatile
 from engine.rules.moves import ENCORE_FAIL_MOVES
 
 from engine.ids import logType
@@ -71,10 +71,12 @@ def apply_nightmare(pkm, row, **_):
 
 @volatile('end_of_turn', 'nightmare')
 def nightmare_at_end_of_turn(log, pkm, env, players, damage):
-    # pending issue 1 fixed: a quarter of max HP while the bearer sleeps; awake, it ends
+    # pending issue 1 fixed: a quarter of max HP while the bearer sleeps; awake, it ends.  A Magic Guard
+    # keeps the toll off (the funnel already did); the line is kept off with it (the user's word 2026-12-22)
     if pkm.status == 'slp' and pkm.alive:
-        emit(log, actor=pkm, event='+nightmare', players=players)
-        damage(log, pkm, env, players, perc=1 / 4)
+        if not ask(ABILITY_HOOKS, 'before_damage', pkm.ability, None):
+            emit(log, actor=pkm, event='+nightmare', players=players)
+            damage(log, pkm, env, players, perc=1 / 4)
         return
     pkm.vstatus['nightmare'] = 0
 
@@ -300,13 +302,14 @@ def binding_at_end_of_turn(log, pkm, env, players, target, damage):
         pkm.trap_user = None
         pkm.vstatus['partiallytrapped'] = 0
     else:
-        emit(log, actor=pkm, event='+partiallytrapped', val=pkm.trap_move, players=players)
-        damage(log, pkm, env, players, perc=1 / 8)
+        if not ask(ABILITY_HOOKS, 'before_damage', pkm.ability, None):
+            emit(log, actor=pkm, event='+partiallytrapped', val=pkm.trap_move, players=players)
+            damage(log, pkm, env, players, perc=1 / 8)
 
 
 @volatile('end_of_turn', 'curse')
 def curse_at_end_of_turn(log, pkm, env, players, damage):
-    if pkm.alive:
+    if pkm.alive and not ask(ABILITY_HOOKS, 'before_damage', pkm.ability, None):
         emit(log, actor=pkm, event='+curse', players=players)
         damage(log, pkm, env, players, perc=1 / 4)
 

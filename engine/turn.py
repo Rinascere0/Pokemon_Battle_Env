@@ -89,7 +89,7 @@ from engine.ids import ActionType, logType
 
 from engine import queries
 from engine.events import EventMon, EventSeat, emit
-from engine.mon import end_turn, mega_evolve
+from engine.mon import mega_evolve
 from engine.project import project
 
 from engine.queries import gen_z_move
@@ -953,10 +953,7 @@ class TurnFlow(object):
                     return give
         if self._at == 'end of turn':                       # what the end of the turn does to the pivots
             self._at = 'faints'
-            for pid, player in enumerate(players):
-                end_turn(self.log, player.get_pivot(), env, seats, players[1 - pid].get_pivot())
-            for player in seats:
-                utils.step_future(env, seats, player)
+            utils.residuals(self.log, env, seats, players)  # one stream: each judgment at its own place, speed-ordered
             give = self._exits_first(None)                  # before the turn is judged, one that gives way does
             if give is not None:
                 return give

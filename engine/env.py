@@ -2,7 +2,6 @@ import random
 
 from engine import hooks, queries
 from engine.events import emit
-from engine.mon import heal
 from engine.rules.field import (CLEARED, PRIMAL_WEATHERS, PRIMAL_WEATHER_ABILITY, PSEUDO_WEATHER,
                                 SIDE_CONDITIONS, SLOT_CONDITIONS, TERRAIN, WEATHER)
 
@@ -183,10 +182,12 @@ class Env:
             self.weather = self.real_weather
 
     def step(self, players, log):
-        """The end of a round: what is left of the conditions of both sides, of a Wish, of the weather and of the
-        terrain is counted down where it stands, and what is over is told.  The ledger of what was announced
-        (``log.announced``, ``engine.project``) is told that a round was counted down: what is told from here on --
-        a replacement's entry, the round's own event -- is the next round's."""
+        """The end of a round: what is left of the conditions of both sides, of the weather and of the
+        terrain is counted down where it stands, and what is over is told.  (The Wish is counted down in
+        the residual stream now -- ``Utils.residuals``, order 4 -- not here, where it used to mend after
+        the whole turn had been judged.)  The ledger of what was announced (``log.announced``,
+        ``engine.project``) is told that a round was counted down: what is told from here on -- a
+        replacement's entry, the round's own event -- is the next round's."""
         announced = getattr(log, 'announced', None)
         if announced is not None:
             announced.over()
@@ -198,8 +199,6 @@ class Env:
                     sidecond[cond] -= 1
                     if sidecond[cond] == 0:
                         emit(log, actor=player, event='-' + cond)
-
-            hooks.ask_slot('end_of_turn', self, player, log=log, player=player, players=players, heal=heal)
 
         if self.weather_turn > 0:
             self.weather_turn -= 1
