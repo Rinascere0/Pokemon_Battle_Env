@@ -2355,6 +2355,8 @@ class TheSessionGame(unittest.TestCase):
             self.assertIsNone(found, '%s: %s' % (name, found))
             self.assertEqual(played['final']['rounds'], record['final']['rounds'], name)
             compared.append(name)
+        # R8 re-selected the timeout scenario's seed (seed 4's stall ended by the new stream); the timeout
+        # game does not compare here (the session has no round limit), so the list is one shorter.
         self.assertEqual(compared, ['both_in_turn', 'both_replacement', 'forced_by_foe', 'hazard_faint', 'mega_z',
                                     'several_pauses', 'short_game', 'smart', 'struggle', 'u_turn', 'voluntary_switch'])
         asked = [point['kind'] for record in records.values() for point in record['points']]

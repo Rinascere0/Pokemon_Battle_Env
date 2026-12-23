@@ -4,7 +4,7 @@ Covers all named settle-side move handlers across ``Utils.resolve_move``, ``Util
 ``Utils.move_after_hit``, ``Utils.effect_move``, and ``Utils.check_useful``.
 """
 from engine.events import emit
-from engine.hooks import move
+from engine.hooks import ABILITY_HOOKS, ask, move
 from engine.rules.items import NATURE_GIFT, is_unremovable
 
 
@@ -188,8 +188,9 @@ def mind_blown_recoil(log, user, env, players, damage):
 @move('on_miss', 'jumpkick')
 @move('on_miss', 'highjumpkick')
 def crash_on_miss(log, user, env, players, damage):
-    emit(log, actor=user, event='drop', players=players)
-    damage(log, user, env, players, 0, 1 / 2)
+    if not ask(ABILITY_HOOKS, 'before_damage', user.ability, None):
+        emit(log, actor=user, event='drop', players=players)
+        damage(log, user, env, players, 0, 1 / 2)
 
 
 @move('on_miss', 'bide')

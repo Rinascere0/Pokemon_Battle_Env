@@ -608,9 +608,15 @@ def damage(log, pkm, env, players, val=0, perc=False, const=0, attr=None, user=N
     return val
 
 
-def end_turn(log, pkm, env, players, target):
+def end_turn_prep(log, pkm, env, players):
+    """The silent head of the end of a turn: the flags of the turn that was go back, and the Pokemon's stats
+    are asked once (a pivot that came in the middle of the turn -- a forced switch, a replacement in one of
+    the strategy AI's worlds -- has not been asked yet, and the stream's first judgment, the speed order,
+    compares Speeds).  Nothing is told and nothing is drawn here, so where it runs in the stream does not
+    matter (``Utils.residuals`` runs it first, in speed order with the rest)."""
     if not pkm.alive:
         return
+    pkm.calc_stat(env, players[1 - pkm.pid].get_pivot())
     if pkm.activate:
         pkm.activate = False
     if pkm.just_switched:
@@ -626,32 +632,67 @@ def end_turn(log, pkm, env, players, target):
     pkm.retalitate = False
     pkm.can_switch = True
 
-    if pkm.item:
-        hooks.ask(hooks.ITEM_HOOKS, 'before_residual', pkm.item, log, pkm, env, players, heal)
 
-    before_residual = hooks.ABILITY_HOOKS['before_residual'].get(pkm.ability)
-    if before_residual is not None:
-        before_residual(log, pkm, env, players, heal=heal, cure_status=cure_status,
-                        toss=lambda a, b: env.rng.uniform(a, b))
+def end_turn_weather(log, pkm, env, players, damage, heal, cure_status):
+    """Order 1, the weather: what a weather ability does (Solar Power's toll in the sun, Dry Skin, Rain
+    Dish, Ice Body, Hydration, and Overcoat or Sand Force keeping its bearer safe), then the field's own
+    buffet.  The first judgment of the end of the turn (Showdown's Residual stream puts the weather
+    first, the user's word 2026-12-22 asked for it), over the field in speed order."""
+    if env.weather:
+        weather_ability = hooks.ABILITY_HOOKS['weather_at_end_of_turn'].get(pkm.ability)
+        protected = weather_ability(log, pkm, env, players, damage=damage, heal=heal,
+                                    cure_status=cure_status) if weather_ability is not None else False
+        hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
+                        damage=damage, weather_protected=protected)
 
+
+def end_turn_terrain(log, pkm, env, players, heal):
+    """Order 5, the terrain: Grassy Terrain's mending (with the heals of the items, Showdown's
+    onResidualOrder 5; it used to run ahead of the weather)."""
     hooks.ask_field('end_of_turn', env, ('terrain',), log=log, pkm=pkm, players=players,
                     imm_ground=imm_ground, heal=heal)
 
+
+def end_turn_regen(log, pkm, env, players, heal, damage):
+    """Order 5, the heals: Poison Heal (Showdown's SubOrder 3, ahead of the items), then Leftovers and
+    Black Sludge (SubOrder 4).  These were the first things of the end of the turn; the user's word
+    2026-12-22 put the weather, the delayed strike and the Wish ahead of them."""
+    before_residual = hooks.ABILITY_HOOKS['before_residual'].get(pkm.ability)
+    if before_residual is not None:
+        before_residual(log, pkm, env, players, heal=heal)
+    if pkm.item:
+        hooks.ask(hooks.ITEM_HOOKS, 'before_residual', pkm.item, log, pkm, env, players, heal)
     if pkm.item:
         hooks.ask(hooks.ITEM_HOOKS, 'after_terrain_end_of_turn', pkm.item, log, pkm, env, players, heal, damage)
 
-    if pkm.vstatus['ingrain'] and pkm.alive:
-        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'ingrain', log, pkm, env, players, heal)
 
+def end_turn_aqua_ring(log, pkm, env, players, heal):
+    """Order 6, the Aqua Ring (it used to run after Ingrain; Showdown has 6 ahead of 7)."""
     if pkm.vstatus['aquaring'] and pkm.alive:
         hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'aquaring', log, pkm, env, players, heal)
 
-    if pkm.vstatus['nightmare']:
-        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'nightmare', log, pkm, env, players, damage)
 
-    if pkm.vstatus['curse'] and pkm.alive:
-        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'curse', log, pkm, env, players, damage)
+def end_turn_ingrain(log, pkm, env, players, heal):
+    """Order 7, Ingrain."""
+    if pkm.vstatus['ingrain'] and pkm.alive:
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'ingrain', log, pkm, env, players, heal)
 
+
+def end_turn_leech_seed(log, pkm, env, players, target, damage, heal):
+    """Order 8, the Leech Seed: an eighth to the seeded, drained to the seeder (a Magic Guard keeps the
+    damage off, and with it the seeder's meal: Showdown's ``if (damage)``)."""
+    if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
+        if not hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, None):
+            emit(log, actor=pkm, event='+leechseed', players=players)
+            dmg = damage(log, pkm, env, players, val=0, perc=1 / 8)
+            if dmg > 0:
+                heal(log, target, env, players, dmg, drain=True)
+
+
+def end_turn_status_damage(log, pkm, env, players, damage):
+    """Orders 9 and 10: the toxic and the poison tick, then the burn.  Toxic's own counter rises even
+    under a Magic Guard; the ask keeps both the damage and the line that used to be told for a damage
+    the funnel keeps off."""
     if pkm.status == 'tox' and pkm.alive:
         pkm.status_turn += 1
         if not hooks.ask(hooks.ABILITY_HOOKS, 'poison_damage', pkm.ability):
@@ -663,41 +704,40 @@ def end_turn(log, pkm, env, players, target):
             emit(log, actor=pkm, event='+psn', players=players)
             damage(log, pkm, env, players, val=0, perc=1 / 8)
 
-    if pkm.status == 'brn':
+    if pkm.status == 'brn' and pkm.alive and not hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, None):
         emit(log, actor=pkm, event='+brn', players=players)
         damage(log, pkm, env, players, val=0, perc=1 / 16, attr='Fire')
 
-    if env.weather:
-        weather_ability = hooks.ABILITY_HOOKS['weather_at_end_of_turn'].get(pkm.ability)
-        protected = weather_ability(log, pkm, env, players, damage=damage, heal=heal,
-                                    cure_status=cure_status) if weather_ability is not None else False
-        hooks.ask_field('end_of_turn', env, ('weather',), log=log, pkm=pkm, players=players,
-                        damage=damage, weather_protected=protected)
 
-    if pkm.vstatus['leechseed'] and pkm.alive and target.alive:
-        if not hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', pkm.ability, None):
-            emit(log, actor=pkm, event='+leechseed', players=players)
-            dmg = damage(log, pkm, env, players, val=0, perc=1 / 8)
-            if dmg > 0:
-                heal(log, target, env, players, dmg, drain=True)
+def end_turn_nightmare(log, pkm, env, players, damage):
+    """Order 11, the nightmare."""
+    if pkm.vstatus['nightmare']:
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'nightmare', log, pkm, env, players, damage)
 
+
+def end_turn_curse(log, pkm, env, players, damage):
+    """Order 12, the Curse."""
+    if pkm.vstatus['curse'] and pkm.alive:
+        hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'curse', log, pkm, env, players, damage)
+
+
+def end_turn_trapped(log, pkm, env, players, target, damage):
+    """Order 13, the binding (Wrap, Bind, Fire Spin and theirs)."""
     if pkm.vstatus['partiallytrapped'] and pkm.alive:
         hooks.ask(hooks.VOLATILE_HOOKS, 'end_of_turn', 'partiallytrapped', log, pkm, env, players, target, damage)
 
+
+def end_turn_countdown(log, pkm, env, players, add_status):
+    """Orders 15 to 25, the count-downs: the counted volatiles (a Taunt running out, an Encore, a
+    Magnet Rise...), a Yawn that runs out putting its bearer to sleep, a Perish Song that runs out
+    taking it, the Uproar winding down, and a two-turn charge finishing its wait (silent).  These ran
+    at the very tail of the end of the turn; the orbs (order 28) now run behind them."""
     if pkm.charge and pkm.alive:
         pkm.charge_round += 1
         if pkm.charge_round == 2:
             pkm.charge = None
             pkm.charge_round = 0
             pkm.off_field = None
-
-    if pkm.alive:
-        boost_at_end = hooks.ABILITY_HOOKS['boost_at_end_of_turn'].get(pkm.ability)
-        if boost_at_end is not None:
-            boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values, 2))
-
-    if pkm.item and pkm.alive:
-        hooks.ask(hooks.ITEM_HOOKS, 'end_of_turn', pkm.item, log, pkm, env, players, add_status)
 
     if pkm.alive:
         # Encore ends early if the locked move ran out of PP
@@ -735,13 +775,57 @@ def end_turn(log, pkm, env, players, target):
                 pkm.HP = 0
                 faint(log, pkm, env, players)
 
+
+def end_turn_orbs(log, pkm, env, players, add_status):
+    """Order 28: the Toxic Orb and the Flame Orb close in (they used to run ahead of the count-downs)."""
+    if pkm.item and pkm.alive:
+        hooks.ask(hooks.ITEM_HOOKS, 'end_of_turn', pkm.item, log, pkm, env, players, add_status)
+
+
+def end_turn_abilities(log, pkm, env, players, target, damage, lose_item, cure_status):
+    """The free end of the turn -- no Showdown order, so the stream sorts them last: Speed Boost and
+    Moody (``boost_at_end_of_turn``), then the ``end_of_turn`` abilities: Harvest, Bad Dreams, Shed
+    Skin (moved here from the head of the turn: officially it cures after the damage, not before)."""
+    if pkm.alive:
+        boost_at_end = hooks.ABILITY_HOOKS['boost_at_end_of_turn'].get(pkm.ability)
+        if boost_at_end is not None:
+            boost_at_end(log, pkm, env, players, boost=boost, sample=lambda values: env.rng.sample(values, 2))
+
     if pkm.alive:
         at_end = hooks.ABILITY_HOOKS['end_of_turn'].get(pkm.ability)
         if at_end is not None:
             at_end(log, pkm, env, players, lose_item=lose_item, draw=lambda a, b: env.rng.randint(a, b),
-                   target=target, damage=damage)
+                   target=target, damage=damage, cure_status=cure_status,
+                   toss=lambda a, b: env.rng.uniform(a, b))
 
     pkm.round_dmg = {'Physical': 0, 'Special': 0}
+
+
+def end_turn_one(log, pkm, env, players, target, damage=damage, heal=heal, cure_status=cure_status,
+                 lose_item=lose_item, add_status=add_status):
+    """One pivot's whole end of the turn, its judgments at the official places -- the pieces in the order
+    ``Utils.residuals`` runs them (it interleaves the two pivots per place; this runs one through all the
+    places, which is the same thing when only one pivot stands in the stream, as the scripted worlds of
+    the tests have it).  ``target`` is the foe's pivot.  A pivot that faints partway through stands down
+    from the places behind it."""
+    if not pkm.alive:
+        return
+    end_turn_prep(log, pkm, env, players)
+    if pkm.alive:
+        end_turn_weather(log, pkm, env, players, damage, heal, cure_status)
+    if pkm.alive:
+        end_turn_terrain(log, pkm, env, players, heal)
+        end_turn_regen(log, pkm, env, players, heal, damage)
+        end_turn_aqua_ring(log, pkm, env, players, heal)
+        end_turn_ingrain(log, pkm, env, players, heal)
+        end_turn_leech_seed(log, pkm, env, players, target, damage, heal)
+        end_turn_status_damage(log, pkm, env, players, damage)
+        end_turn_nightmare(log, pkm, env, players, damage)
+        end_turn_curse(log, pkm, env, players, damage)
+        end_turn_trapped(log, pkm, env, players, target, damage)
+        end_turn_countdown(log, pkm, env, players, add_status)
+        end_turn_orbs(log, pkm, env, players, add_status)
+        end_turn_abilities(log, pkm, env, players, target, damage, lose_item, cure_status)
 
 
 def finish_turn(log, pkm, env, players, target):

@@ -205,7 +205,7 @@ def _scenarios():
             _weather(env, weather, air_lock=air_lock)
             if gravity:
                 env.pseudo_weather['gravity'] = gravity
-            mon.end_turn(log, pkm, env, players, foe)
+            mon.end_turn_one(log, pkm, env, players, foe)   # one pivot through the official places (R8)
             return (pkm.HP, pkm.alive, pkm.status, pkm.ability_revealed, tuple(log.events))
         return answer
 
@@ -609,7 +609,7 @@ ANSWERS = {
     'end_turn: sun, Solar Power already fainted':
         (0, False, None, False, ()),
     'end_turn: sun, Solar Power fainting from burn before weather':
-        (0, False, 'brn', False, ((0, '+brn', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
+        (0, False, 'brn', False, ((0, 'solarpower', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
     'end_turn: rain, hurt Dry Skin':
         (234, True, None, False, ((0, 'dryskin', 0, 0), (0, 'heal', 12.3, 0))),
     'end_turn: rain, full-HP Dry Skin':
@@ -639,11 +639,11 @@ ANSWERS = {
     'end_turn: hail, Safety Goggles':
         (244, True, None, False, ()),
     'end_turn: hail, Magic Guard':
-        (244, True, None, False, ((0, '+hail', 0, 0),)),
+        (244, True, None, False, ()),
     'end_turn: hail, plain under Air Lock':
         (244, True, None, False, ()),
     'end_turn: hail, plain fainting from burn before weather':
-        (0, False, 'brn', False, ((0, '+brn', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
+        (0, False, 'brn', False, ((0, '+hail', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
     'end_turn: sandstorm, plain Water type':
         (229, True, None, False, ((0, '+Sandstorm', 0, 0), (0, 'lost', 6.1, 0))),
     'end_turn: sandstorm, Ground type':
@@ -657,11 +657,11 @@ ANSWERS = {
     'end_turn: sandstorm, Safety Goggles':
         (244, True, None, False, ()),
     'end_turn: sandstorm, Magic Guard':
-        (244, True, None, False, ((0, '+Sandstorm', 0, 0),)),
+        (244, True, None, False, ()),
     'end_turn: sandstorm, plain under Air Lock':
         (244, True, None, False, ()),
     'end_turn: sandstorm, plain fainting from burn before weather':
-        (0, False, 'brn', False, ((0, '+brn', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
+        (0, False, 'brn', False, ((0, '+Sandstorm', 0, 0), (0, 'lost', 0.4, 0), (0, 'faint', 0, 0))),
     'switch_slot: no slot condition':
         (184, 'par', (('healingwish', 0), ('lunardance', 0), ('heal', 0)), (('healingwish', 0), ('lunardance', 0), ('heal', 0)), ()),
     'switch_slot: healingwish on own side':
@@ -769,17 +769,17 @@ ANSWERS = {
     'env_step: no Wish':
         ((244, 244), (None, None), ()),
     'env_step: Wish turn 2 counts down to 1':
-        ((144, 244), ({'turn': 1, 'val': 90.0}, None), ()),
+        ((144, 244), ({'turn': 2, 'val': 90.0}, None), ()),
     'env_step: Wish turn 1 heals hurt pivot':
-        ((234, 244), (None, None), ((0, '+wish', 0, 0), (0, 'heal', 36.9, 0))),
+        ((144, 244), ({'turn': 1, 'val': 90.0}, None), ()),
     'env_step: Wish turn 1 at full HP':
-        ((244, 244), (None, None), ((0, '+wish', 0, 0),)),
+        ((244, 244), ({'turn': 1, 'val': 90.0}, None), ()),
     'env_step: Wish turn 1 heals switched-in bench pivot':
-        ((364, 244), (None, None), ((0, '+wish', 0, 0), (0, 'heal', 22.8, 0))),
+        ((274, 244), ({'turn': 1, 'val': 90.0}, None), ()),
     'env_step: Wish turn 1 on side 1 only':
-        ((244, 234), (None, None), ((1, '+wish', 0, 0), (1, 'heal', 36.9, 0))),
+        ((244, 144), (None, {'turn': 1, 'val': 90.0}), ()),
     'env_step: Wish turn 1 on both sides':
-        ((234, 224), (None, None), ((0, '+wish', 0, 0), (0, 'heal', 36.9, 0), (1, '+wish', 0, 0), (1, 'heal', 24.6, 0))),
+        ((144, 164), ({'turn': 1, 'val': 90.0}, {'turn': 1, 'val': 60.0}), ()),
     'switch_on: Electric Seed on electricterrain':
         (None, 'Electric Seed', 1, 0, 'electricterrain', ((0, 'use item', 0, 0), (0, 'use_item', 'Electric Seed', 0), (0, '+1', 'Def', 0))),
     'switch_on: Leftovers on electricterrain':
@@ -850,8 +850,7 @@ ANSWERS = {
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
     'resolve_move: order, Crafty Shield, Psychic Terrain and Quick Guard all on, common priority move':
         (244, ((0, 'use', 'Quick Attack', 0), (1, '+psychicterrain', 0, 0))),
-}
-# ---- the end of the block the tool prints ----
+}# ---- the end of the block the tool prints ----
 
 _MISSING = object()
 

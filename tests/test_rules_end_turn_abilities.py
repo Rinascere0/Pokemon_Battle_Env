@@ -7,7 +7,7 @@ import unittest
 
 from engine import mon
 from tests.test_engine_turn import _freeze
-from tests.fixtures import _Rng, _world
+from tests.fixtures import PLAIN, _Rng, _world
 
 
 FIXTURE = Path(__file__).with_name('end_turn_abilities.json.gz')
@@ -64,9 +64,12 @@ class TwoSampleRng(_Rng):
 
 
 def record(ability, setup):
+    # The held item is cleared on the Pokemon as it was (``item`` and ``base_item``: the stats asked at the
+    # head of the end of the turn bring ``base_item`` back into ``item``, so both go).
     env, seats, pkm, foe, log, outlet = _world()
     pkm.ability = pkm.current_ability = ability
     pkm.item = None
+    pkm.base_item = None
     pkm.status = setup.get('status')
     pkm.status_turn = 3
     pkm.HP = setup.get('hp', pkm.maxHP)
@@ -87,7 +90,7 @@ def record(ability, setup):
         incoming = next(mon_ for mon_ in seats[0].pkms if mon_ is not pkm)
         mon.switch(log, incoming, env, seats, old_pivot=pkm, foe=foe)
     else:
-        mon.end_turn(log, pkm, env, seats, foe)
+        mon.end_turn_one(log, pkm, env, seats, foe)   # one pivot through the official places (R8)
     return json.loads(json.dumps(_freeze((
         pkm.HP, pkm.status, pkm.status_turn, pkm.alive, pkm.ability, pkm.item, pkm.used_item, getattr(pkm, 'use_item', None),
         pkm.stat_lv, env.weather, env.real_weather, env.air_lock, env.rng.draws, outlet, log.events, error,

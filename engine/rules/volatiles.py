@@ -81,7 +81,7 @@ SETTLE = 'engine/rules/status_settle.py:'
 STATUS_QUERY = 'engine/rules/status_query.py:'
 RESOLVE_MOVE = 'engine/utils.py:Utils.resolve_move'
 CHECK_USEFUL = 'engine/utils.py:Utils.check_useful'
-END_TURN = MON + 'end_turn'
+END_TURN = MON + 'end_turn_countdown'   # the counted keys are counted in the countdown pass (R8)
 
 
 class Volatile(object):
@@ -124,7 +124,7 @@ def _table(*rows):
 # "announced only": no rule reads it.  The pending entry that names it is cited where there is one.
 VOLATILES = _table(
     Volatile('aquaring', ('Aqua Ring',),
-             read_by=(SETTLE + 'aqua_ring_at_end_of_turn', END_TURN)),
+             read_by=(SETTLE + 'aqua_ring_at_end_of_turn', MON + 'end_turn_aqua_ring')),
     Volatile('attract', ('Attract',), turns=UNTIL_SWITCH, taken_off_by_herb=True, needs='the genders differ',
              read_by=(SETTLE + 'apply_attract', SETTLE + 'attract_stops_move', 'engine/rules/ability_status.py:oblivious',
                       RESOLVE_MOVE, MON + 'cure_vstatus', MON + 'faint', MON + 'switch')),
@@ -135,7 +135,7 @@ VOLATILES = _table(
     Volatile('partiallytrapped', ('Bind', 'Clamp', 'Fire Spin', 'Infestation', 'Magma Storm', 'Sand Tomb',
                                   'Snap Trap', 'Thunder Cage', 'Whirlpool', 'Wrap'), BY_ROUND, ('random', 4, 5),
              counted=True, end_told='-partiallytrapped', untraps=True,
-             read_by=(SETTLE + 'apply_binding', END_TURN, SETTLE + 'binding_at_end_of_turn', STATUS_QUERY + 'is_trapped')),
+             read_by=(SETTLE + 'apply_binding', MON + 'end_turn_trapped', SETTLE + 'binding_at_end_of_turn', STATUS_QUERY + 'is_trapped')),
     Volatile('charge', ('Charge',), BY_ROUND, 2, counted=True,
              read_by=(STATUS_QUERY + 'charge_power', QUERIES + 'power')),
     Volatile('confusion', ('Confuse Ray', 'Flatter', 'Supersonic', 'Swagger', 'Sweet Kiss', 'Teeter Dance'),
@@ -144,7 +144,7 @@ VOLATILES = _table(
                       'engine/rules/ability_query.py:tangled_feet', RESOLVE_MOVE, SETTLE + 'confusion_stops_move',
                       MON + 'add_vstate')),
     Volatile('curse', ('Curse',), turns=UNTIL_SWITCH,
-             read_by=('engine/rules/moves_status.py:curse', SETTLE + 'curse_at_end_of_turn', END_TURN)),
+             read_by=('engine/rules/moves_status.py:curse', SETTLE + 'curse_at_end_of_turn', MON + 'end_turn_curse')),
     Volatile('defensecurl', ('Defense Curl',)),                                           # announced only
     Volatile('destinybond', ('Destiny Bond',),
              read_by=(MON + 'damage', 'engine/utils.py:Utils._clear_destiny_bond',
@@ -178,13 +178,13 @@ VOLATILES = _table(
     Volatile('imprison', ('Imprison',)),                                                  # announced only
     Volatile('ingrain', ('Ingrain',),
              read_by=(SETTLE + 'ingrain_at_end_of_turn', SETTLE + 'ingrain_blocks_phaze',
-                      STATUS_QUERY + 'ingrain_traps', 'engine/queries.py:imm_ground', END_TURN,
+                      STATUS_QUERY + 'ingrain_traps', 'engine/queries.py:imm_ground', MON + 'end_turn_ingrain',
                       MON + 'can_force_switch')),
     Volatile('kingsshield', ("King's Shield",), BY_ROUND, counted=True, protects=True,
              read_by=(SETTLE + 'shield_contact',)),
     Volatile('laserfocus', ('Laser Focus',), BY_ROUND, 2, counted=True,
              read_by=(STATUS_QUERY + 'laser_focus_crit', QUERIES + 'crit_chance')),
-    Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(END_TURN,)),
+    Volatile('leechseed', ('Leech Seed',), kept_off_by_substitute=True, read_by=(MON + 'end_turn_leech_seed',)),
     Volatile('lockedmove', ()),                                                           # announced only: the lock keeps its own
     Volatile('magiccoat', ('Magic Coat',), BY_ROUND, counted=True, read_by=('engine/utils.py:Utils._execute_move',)),
     Volatile('lockon', (), BY_ROUND, 2, counted=True, kept_off_by_substitute=True,
@@ -196,7 +196,7 @@ VOLATILES = _table(
     Volatile('minimize', ('Minimize',)),                                                  # announced only
     Volatile('miracleeye', ('Miracle Eye',)),                                             # announced only
     Volatile('nightmare', ('Nightmare',), turns=UNTIL_SWITCH, kept_off_by_substitute=True, needs='it is asleep',
-             read_by=(SETTLE + 'apply_nightmare', SETTLE + 'nightmare_at_end_of_turn', END_TURN,
+             read_by=(SETTLE + 'apply_nightmare', SETTLE + 'nightmare_at_end_of_turn', MON + 'end_turn_nightmare',
                       'engine/rules/moves_settle.py:uproar_after_attack',
                       SETTLE + 'before_sleep_move')),   # set on a sleeping bearer only; awake it ends (issue 1)
     Volatile('noretreat', ('No Retreat',)),                                               # announced only
@@ -229,7 +229,7 @@ VOLATILES = _table(
                       'engine/pokemon.py:Pokemon.set_lock',
                       'engine/rules/moves_settle.py:uproar_after_attack')),             # handled before anything else
     Volatile('yawn', ('Yawn',), BY_ROUND, 2, counted=True,
-             read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN, MON + 'add_vstate')),
+             read_by=(SETTLE + 'apply_yawn', SETTLE + 'yawn_at_end_of_turn', END_TURN, MON + 'end_turn_countdown', MON + 'add_vstate')),
     Volatile('roost', (), BY_ROUND, counted=True,
              read_by=('engine/queries.py:calc_type_buff', 'engine/queries.py:imm_ground')),
     Volatile('mustrecharge', (), read_by=(STATUS_QUERY + 'must_recharge', SETTLE + 'recharge_stops_move', RESOLVE_MOVE)),

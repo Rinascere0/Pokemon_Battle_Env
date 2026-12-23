@@ -575,7 +575,9 @@ def accuracy(user, target, move, env, last):
 
 def quicker_of(first, second):
     """Which of the two is faster, 0 or 1; None when they are as fast (a coin decides, and the rules
-    draw it)."""
+    draw it).  Whoever compares the two asks ``calc_stat`` first: the Speed read here is the one it kept
+    (a view of a Pokemon carries its own mirror of it; a fresh pivot of a simulated world has not been
+    asked yet, and its comparer calc_stat's it before asking -- ``engine/mon.py``'s ``end_turn_prep``)."""
     if first.Spe > second.Spe:
         return 0
     if first.Spe < second.Spe:

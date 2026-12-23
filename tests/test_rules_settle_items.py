@@ -75,7 +75,7 @@ def _run_case(kind, spec):
         result = mon.damage(log, user, env, seats, val=spec.get('val', 0), perc=spec.get('perc', False),
                             user=target, category=spec.get('category'))
     elif kind == 'end_turn':
-        mon.end_turn(log, user, env, seats, target)
+        mon.end_turn_one(log, user, env, seats, target)   # one pivot through the official places (R8)
     elif kind == 'to_faint':
         result = mon.to_faint(log, user, env, seats)
     elif kind == 'switch_on':

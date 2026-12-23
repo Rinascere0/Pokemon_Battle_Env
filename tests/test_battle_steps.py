@@ -23,7 +23,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import ai.arena as arena                                                     # noqa: E402
-from ai.neural import TIMEOUT, TURN, BattleEnv, EnvPlayer                   # noqa: E402
+from ai.neural import DECIDED, TIMEOUT, TURN, BattleEnv, EnvPlayer                   # noqa: E402
 
 from engine.ids import ActionType
 from ui.display import names as GAME_NAMES
@@ -81,7 +81,9 @@ class ABattleThatEnds(unittest.TestCase):
         rng = random.Random(13)
         for _ in requests(env):
             _random(env, rng)
-        self.assertEqual((env.outcome, env.game.Round), (TIMEOUT, 301))
+        # the residual order decides this stall earlier now (the round limit was 301 before): the game
+        # comes out at round 243, and the trace stays far under the bound all the same
+        self.assertEqual((env.outcome, env.game.Round), (DECIDED, 243))
         self.assertLess(len(env.trace), LIMIT // 4)
 
     def test_two_battles_stepped_in_turn_keep_a_count_each(self):
@@ -312,14 +314,16 @@ class ARoundOfTheEnginesGame(unittest.TestCase):
         self.assertEqual((flow.done, flow.pending, game.Round), (False, None, 3))
 
     @quiet
-    def test_the_end_of_the_turn_takes_seat_0_first(self):
-        """Both sides are hurt and both hold Leftovers: the end of the turn heals seat 0 first, as in the arena.  (The
-        order of the seats is the turn's own: what the end of the turn does to one side is done before the other's.)"""
-        by_arena = self._by_the_arena(flow_tests.FODDER, flow_tests.FODDER, (TACKLE, TACKLE), ([], []))
-        by_hand = self._by_hand(flow_tests.FODDER, flow_tests.FODDER, (1, 1))
+    def test_the_end_of_the_turn_goes_by_speed(self):
+        """Both sides are hurt and both hold Leftovers: the end of the turn heals the faster one first -- one
+        stream over the field in speed order (the official order, the user's word 2026-12-22; it used to heal
+        seat 0 first, seat by seat).  The Gyarados of seat 1 is a point faster than the Magikarp of seat 0:
+        no coin is drawn, and the slower seat's heal comes second."""
+        by_arena = self._by_the_arena(MAGIKARP, GYARADOS, (TACKLE, TACKLE), ([], []))
+        by_hand = self._by_hand(MAGIKARP, GYARADOS, (1, 1))
         self.assert_the_same(by_hand, by_arena)
         heals = [line for line in _told(by_hand[0]) if 'Leftovers' in line]
-        self.assertEqual([line.split(' ')[0] for line in heals], list(GAME_NAMES))       # seat 0, then seat 1
+        self.assertEqual([line.split(' ')[0] for line in heals], list(reversed(GAME_NAMES)))   # the fast one first
 
 
 if __name__ == '__main__':
