@@ -6,6 +6,10 @@
 #
 # Verified on Python 3.12.3 (2026-12-02, Linux): PyQt5 5.15.11, redis 8.2.0,
 # Werkzeug 3.1.9; numpy 2.2.6, torch 2.8.0 (CPU build).
-PyQt5>=5.15.0
+# Pinned: PyQt5 5.15.12 (published 2026-12-22) breaks QApplication under the
+# offscreen platform plugin ("Could not find the Qt platform plugin
+# \"offscreen\""), crashing every Qt-using test group in CI. Stay on the
+# last known-good pair (5.15.11 + PyQt5-Qt5 5.15.19) until upstream is sorted.
+PyQt5==5.15.11
 redis>=4.0.0
 werkzeug>=2.0.0
