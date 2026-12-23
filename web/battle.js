@@ -522,9 +522,14 @@
 
   // the sprite of one side of the field: pkm/<name>.gif, the player's own from pkm/back/
   ClientUI.prototype.change_movie = function (back, name) {
-    var file_name = name.replace(/ /g, '-').toLowerCase() + '.gif';
     this._set_movie(back ? this.myPivot : this.foePivot, back ? this.myPivotImg : this.foePivotImg,
-                    file_name);
+                    this._sprite_file(name));
+  };
+
+  // the file the page asks the server for as the sprite of a Pokemon (pkm/<name>.gif): spaces to dashes, small
+  // letters.  The animations read the sprite of a form a beat will show before it is shown (web/fx.js _warm)
+  ClientUI.prototype._sprite_file = function (name) {
+    return name.replace(/ /g, '-').toLowerCase() + '.gif';
   };
 
   ClientUI.prototype._set_movie = function (label, img, file_name) {
@@ -990,7 +995,7 @@
   // share of it (--field-share).  The scale is the box's --s; where it changed, the animations are told where
   // things stand again (web/fx.js layout).
   ClientUI.prototype._fit_field = function () {
-    var room = this.field_room, box = this.field_box, cs, whole, w, h, s;
+    var room = this.field_room, box = this.field_box, cs, whole, w, h, s, i, one, sides;
     if (!room || !box || !room.clientWidth || !box.clientWidth) return;
     if (this.compact) {
       s = 1;
@@ -1008,6 +1013,16 @@
       h = box.clientHeight;
       if (this.cond_panel && cs.getPropertyValue('--states-take-room') === 'yes') {
         h -= this.cond_panel.offsetHeight + (parseFloat(cs.rowGap) || 0);
+      }
+      // Whatever else stands over the room in the box takes of the height as much -- its own height, its margins
+      // and the gap of a row: a theme's banner (Ember's is the first thing in the box, web/arena.js banner_place:
+      // 50 and 10 of margins).  The client's own box has the room first, and nothing is taken there.  (The
+      // banner's 68 were not taken until 2026-12-23: the room stood under the "Moves" title on a desk.)
+      for (i = 0; i < box.children.length && box.children[i] !== room; i++) {
+        one = box.children[i];
+        if (one === this.cond_panel) continue;
+        sides = root.getComputedStyle(one);
+        h -= one.offsetHeight + (parseFloat(cs.rowGap) || 0) + (parseFloat(sides.marginTop) || 0) + (parseFloat(sides.marginBottom) || 0);
       }
       s = h > 0 ? Math.min(w / 600, h / 370) : 1;
       s = Math.floor(s * 1000) / 1000;
@@ -1112,7 +1127,7 @@
   // fit() laid the window out another way, or the screen turned: what was written for the room
   // it had is written again for the room it has.  The states are not looked at again for it.
   ClientUI.prototype.relayout = function () {
-    var self = this, i;
+    var i;
     if (PBE.arena) PBE.arena.dock(this);           // a desk's top bar follows the window on show (web/arena.js)
     this._set_layout();
     for (i = 0; i < this.pkm_switch.length; i++) {
@@ -1125,13 +1140,20 @@
     this._set_pivot_badges(this.foePivotBadges, this._badge_of.foe);
     this._refresh_prompt(this._prompt);
     if (this.fx) this.fx.layout();                  // where the animations stand (web/fx.js)
-    // the bars are so many pixels of a track whose width may have changed
+    this._hp_relaid();                              // the bars are so many pixels of a track whose width may have changed
+    this._fit_field();
+  };
+
+  // The bars are so many pixels of their tracks (``_hp_apply_bar``): where a Pokémon is on the field and its bar is
+  // not walking, the bar is set again from the percentage shown -- the track was made another width by a layout, or
+  // the page said anew how much room the number beside the bar takes (web/arena.js plates)
+  ClientUI.prototype._hp_relaid = function () {
+    var self = this;
     ['my', 'foe'].forEach(function (side) {
       var shown = side === 'my' ? self._prev_my_field_key : self._prev_foe_field_key;
       var running = side === 'my' ? self._hp_anim_my : self._hp_anim_foe;
       if (shown !== null && running === null) self._stop_hp_anim(side, true);
     });
-    this._fit_field();
   };
 
   // Where the badges of a Pokémon on the field start and how wide they may grow: at the name's edge.
@@ -1159,11 +1181,13 @@
 
   ClientUI.prototype._hp_apply_bar = function (side, track, bar, hp_perc, rgb, update_pct_label) {
     bar.classList.remove('hidden');
-    // the track is 150 wide, as the client's is; laid out for a phone it is as wide as its column
     // the track is the client's 150, as the page's is; laid out for a phone it is as wide as its column.  The bar
     // fills it less a frame of 2 on either side and the room of the percentage at its right (50: the number is
-    // outside the bar, since 2026-12-12), so 96 of the client's
-    var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - 54);
+    // outside the bar, since 2026-12-12), so 96 of the client's.  A theme's plate is wider and its number larger:
+    // where the page says of a track how much room its number takes (data-hp-room, web/arena.js plates), the bar
+    // leaves that (2026-12-23: the full bar of the themes stood under the number)
+    var room = parseFloat(track.getAttribute && track.getAttribute('data-hp-room')) || 54;
+    var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - room);
     bar.style.backgroundColor = 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',220)';
     bar.style.width = U.pyRoundInt(w) + 'px';
     if (!update_pct_label) return;

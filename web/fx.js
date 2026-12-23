@@ -77,6 +77,7 @@
   // The camera is the canvas's own: the canvas is BLEED pixels larger than the backdrop on every side (it draws
   // the backdrop itself) and shows the field shaken by a blow or pushed in toward the Pokémon a heavy one struck.
   var BLEED = 12;
+  var MEGA_CLIP = 'common:megaevolution';   // the clip a Mega Evolution opens with (ui/beats.py OTHERS)
   var BLOW_SECONDS = 0.35;          // how long the camera moves after a blow
   var PUSH = 0.06;                  // how far in it goes toward the Pokémon a heavy blow struck
   var STRUCK = 0.18;                // seconds the Pokémon a move landed on shows in the move's colour
@@ -139,9 +140,12 @@
         return;
       }
       var ms = seconds(part, clips) * 1000 / (speed || 1), hit = lands(part, clips) / (speed || 1);
+      // a Mega Evolution's step ends its cue as its clip is over, not after the pause the other steps keep for the
+      // HP bar (there is none to walk there): the Pokemon is shown in its other form as the animation is done
+      var end = part.clip === MEGA_CLIP ? t + ms : t + ms + after;
       cues.push({t: t, phase: 'start', part: i, items: part.start || []});
       cues.push({t: t + hit, phase: 'hit', part: i, items: part.hit || []});
-      cues.push({t: t + ms + after, phase: 'end', part: i, items: part.end || []});
+      cues.push({t: end, phase: 'end', part: i, items: part.end || []});
       steps.push({t0: t, t1: t + ms, hit: t + hit, part: part});
       t += ms + after;
     });
@@ -857,6 +861,10 @@
     this.h = 0;
     this.dpr = 1;
     this.origin = [0, 0];          // where the backdrop's box lies from the canvas's top-left corner
+    this.view = null;              // the canvas's box in the backdrop's own coordinates [left, top, right, bottom] while it
+                                   // is the field's room (``room``); else null: the backdrop's box is what is drawn over
+    this.size = [0, 0];            // the canvas's own box, in the field's pixels (Stage.layout)
+    this.room = false;             // the canvas is the field's whole room (a theme's arena, on a desk: ``cover``)
     this.offset = [0, 0];          // and from the window's top-left corner (the plates are told from it)
     this.plate_frame = labels.plate_frame || null;  // the field (ClientUI.byId('field')): what its plates are placed in
     this.told = null;              // what is told whenever a side is fitted again (Player: where the plates stand)
@@ -889,9 +897,12 @@
   // are the window's own (``labels``: the window looks them up in its element, ClientUI.byId -- several
   // windows may be on the page, each with an element of the same ids).
   Stage.prototype.layout = function () {
-    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall, win;
+    var holder = this.holder, rect = holder.getBoundingClientRect(), self = this, box, ratio, dpr, want, tall, win, after;
     if (!rect.width || !holder.clientWidth) return;
     ratio = rect.width / holder.clientWidth;            // the scale of the window on the screen
+    after = this.cover(PBE.arena && PBE.arena.room ? PBE.arena.room(holder) : null, ratio);   // the field's room, where it is one
+    if (after) rect = after;
+    this.size = [rect.width / ratio, rect.height / ratio];      // the canvas's own box, in the field's pixels
     box = this.backdrop ? this.backdrop.getBoundingClientRect() : rect;
     if (!box.width || !box.height) box = rect;
     this.w = box.width / ratio;
@@ -903,6 +914,9 @@
       win = this.plate_frame.getBoundingClientRect();
       this.offset = [(box.left - win.left) / ratio, (box.top - win.top) / ratio];
     }
+    // what of the canvas is drawn over: its own box where it is the room (the backdrop's box with what stands beside
+    // it), the backdrop's box where it is the backdrop and its bleed (the bleed is clipped: client.css #bg)
+    this.view = this.room ? [-this.origin[0], -this.origin[1], this.size[0] - this.origin[0], this.size[1] - this.origin[1]] : null;
     dpr = Math.min(2, root.devicePixelRatio || 1);
     want = Math.round(holder.clientWidth * dpr);
     tall = Math.round(holder.clientHeight * dpr);
@@ -918,6 +932,42 @@
       side.feet = feetOf(side.zone, document.documentElement.getAttribute('data-layout'), name);
     });
     this.fit();
+  };
+
+  // The canvas as large as ``room`` -- the field's room, where web/arena.js says the canvas is to be the whole of
+  // it -- or as the style sheet has it where there is none; said on its own style, in the field's own pixels (it
+  // lies in #bg, scaled with the field: ``ratio`` is the scale of the field on the screen).  The canvas's box on the
+  // screen once the page has laid it out again, or null where nothing was said.  Under a theme, on a desk, the room
+  // is wider than the field (the scene stands on both sides of it) and the canvas is the room, not the backdrop with
+  // its bleed: the scene, a weather and the wash of a terrain are drawn over all of it -- until 2026-12-23 only the
+  // middle of the room was the canvas's, and a weather covered that middle alone (the user's word of 2026-12-22).
+  // #bg does not clip it there and the room's own overflow does (web/arena.css)
+  Stage.prototype.cover = function (room, ratio) {
+    var holder = this.holder, box, bg, at, line, edge, x, y, wide, tall;
+    if (room) {
+      box = room.getBoundingClientRect();               // what the room shows of itself: within its border
+      line = root.getComputedStyle ? root.getComputedStyle(room) : null;
+      edge = function (side) { return parseFloat(line && line['border' + side + 'Width']) || 0; };
+      x = box.left + edge('Left');
+      y = box.top + edge('Top');
+      wide = box.width - edge('Left') - edge('Right');
+      tall = box.height - edge('Top') - edge('Bottom');
+      bg = holder.offsetParent;
+      if (bg && wide > 0 && tall > 0) {
+        at = bg.getBoundingClientRect();
+        holder.style.left = ((x - at.left - bg.clientLeft) / ratio) + 'px';
+        holder.style.top = ((y - at.top - bg.clientTop) / ratio) + 'px';
+        holder.style.width = (wide / ratio) + 'px';
+        holder.style.height = (tall / ratio) + 'px';
+        this.room = true;
+        return holder.getBoundingClientRect();
+      }
+    } else if (this.room) {
+      holder.style.left = holder.style.top = holder.style.width = holder.style.height = '';
+      this.room = false;
+      return holder.getBoundingClientRect();
+    }
+    return null;
   };
 
   // How big each side's Pokémon is shown, and where what is drawn of it starts: the sprite's box about the
@@ -993,6 +1043,7 @@
   };
 
   Stage.prototype.play = function (run) {
+    if (this.run && this.run.then) this.run.then();    // a step whose time was longer than its clip's (``then``): not kept waiting past the next one
     run.t0 = root.performance.now();
     run.t = 0;                      // the step's own time: ``speed`` times the time gone by
     run.speed = this.speed || 1;
@@ -1109,8 +1160,14 @@
     }
     if (which === 'bg' && keep.tint) {
       ctx.fillStyle = 'rgba(' + keep.tint.join(',') + ')';
-      ctx.fillRect(0, 0, this.w, this.h);
+      this.fill(ctx);
     }
+  };
+
+  // a colour over all that is drawn over (``view``): a plane's colour, the tint of the rain
+  Stage.prototype.fill = function (ctx) {
+    var view = this.view || [0, 0, this.w, this.h];
+    ctx.fillRect(view[0], view[1], view[2] - view[0], view[3] - view[1]);
   };
 
   // the cels of a layer's frame: what is not a Pokémon, weaker by LAYER
@@ -1121,6 +1178,20 @@
     frame = layer.clip.frames[Math.min(layer.frame, layer.clip.n - 1)];
     run = {clip: layer.clip, map: this.mapping('my', 'foe', false), faint: LAYER};   // as a move of mine on the other one lies
     for (i = 0; i < frame.length; i++) this.cel(items, frame[i], run, now, {});
+    // Where the canvas is wider than the field (a theme's room on a desk: ``cover``) the frames go on over what
+    // stands beside the field: the same cels once more, the field's width out on either side (``view`` says how
+    // far; they are drawn only where there is more of the canvas than the bleed the client's canvas always had)
+    if (!this.view || this.view[0] >= -BLEED) return;
+    for (i = 0; i < frame.length; i++) {
+      this.cel(items, frame[i], {clip: run.clip, faint: LAYER, map: this._shifted(run.map, -this.w)}, now, {});
+      this.cel(items, frame[i], {clip: run.clip, faint: LAYER, map: this._shifted(run.map, this.w)}, now, {});
+    }
+  };
+
+  // a clip's map (``mapping``) with what it places moved ``dx`` along
+  Stage.prototype._shifted = function (map, dx) {
+    return {at: function (x, y, focus, pattern) { var pt = map.at(x, y, focus, pattern); return [pt[0] + dx, pt[1]]; },
+            user: map.user, target: map.target, mirror: map.mirror};
   };
 
   // the page's own picture of the field, as its <img> showed it: filling the backdrop's box, and a little
@@ -1128,8 +1199,22 @@
   // own shape (a theme's arena: web/arena.js says so on the picture with ``_focus``), the <img> shows a window of
   // it (object-fit: cover) and the same window is drawn here -- the cut PBE.arena.cover works out
   Stage.prototype._backdrop = function (ctx, cam) {
-    var s = 1 + 2 * Math.max(Math.abs(cam.x), Math.abs(cam.y)) / Math.max(1, Math.min(this.w, this.h));
+    var s = 1 + 2 * Math.max(Math.abs(cam.x), Math.abs(cam.y)) / Math.max(1, Math.min(this.w, this.h)), view, k, cx, cy;
     if (!this.backdrop || !this.backdrop.complete || !this.backdrop.naturalWidth) return;
+    if (this.room) {
+      // the canvas is the field's room: the whole picture, at the scale it has over the field (as high as the
+      // backdrop, centred on it -- what the room's own background shows beside the field, web/arena.css), and
+      // larger only by as much as the camera's move, that no edge of the room be left bare while it is shaken
+      view = this.view;
+      k = this.h / this.backdrop.naturalHeight;
+      cx = (view[0] + view[2]) / 2;
+      cy = (view[1] + view[3]) / 2;
+      s = Math.max((view[2] - view[0] + 2 * Math.abs(cam.x)) / (this.backdrop.naturalWidth * k),
+                   (view[3] - view[1] + 2 * Math.abs(cam.y)) / this.h);
+      ctx.drawImage(this.backdrop, cx + ((this.w - this.backdrop.naturalWidth * k) / 2 - cx) * s, cy * (1 - s),
+                    this.backdrop.naturalWidth * k * s, this.h * s);
+      return;
+    }
     var cut = this.backdrop._focus && PBE.arena
       ? PBE.arena.cover(this.backdrop.naturalWidth, this.backdrop.naturalHeight, this.w, this.h, this.backdrop._focus) : null;
     if (cut) ctx.drawImage(this.backdrop, cut[0], cut[1], cut[2], cut[3], (this.w - this.w * s) / 2, (this.h - this.h * s) / 2, this.w * s, this.h * s);
@@ -1152,6 +1237,7 @@
                      this.dpr * (this.origin[0] + cam.x + cam.cx * (1 - z)),
                      this.dpr * (this.origin[1] + cam.y + cam.cy * (1 - z)));
     this._backdrop(ctx, cam);
+    if (PBE.arena) PBE.arena.wash(ctx, this, now);     // what a theme lays over the scene where a terrain lasts (web/arena.js)
     for (i = 0; i < this.layers.length; i++) this._tick(this.layers[i], now);
     for (i = 0; i < this.layers.length; i++) this._layerPlane(ctx, this.layers[i], 'bg');
     if (PBE.arena) PBE.arena.ground(ctx, this, now);    // what a theme draws on the ground where a terrain lasts (web/arena.js)
@@ -1159,6 +1245,7 @@
       run.t = (now - run.t0) * run.speed;
       if (run.t >= run.length) {
         this.over(run);                       // the Pokémon that went back or fainted is not there any more
+        if (run.then) run.then();             // what waited for the step to be over (a Mega Evolution's form: Player._asOver)
         run = this.run = null;                // over: the field as it rests
       }
     }
@@ -1391,9 +1478,10 @@
   }
 
   // A plane over the whole field: a colour, or a picture tiled over it (the planes are made for the
-  // animation's own screen, so they are scaled to cover the field) at an offset, with an opacity.
+  // animation's own screen, so they are scaled to cover the field) at an offset, with an opacity.  Over the
+  // canvas's own box where it is the field's room (``view``: a weather covers the room as the scene does).
   Stage.prototype.plane = function (ctx, one, factor) {
-    var s, iw, ih, x0, y0, x, y;
+    var s, iw, ih, x0, y0, x, y, view = this.view || [0, 0, this.w, this.h];
     factor = factor || 1;                          // how strong it is (what stays on the field is weaker)
     if (one.picture) {
       if (one.opacity * factor <= 0) return;
@@ -1403,19 +1491,19 @@
       x0 = ((-one.x * s) % iw + iw) % iw - iw;          // the picture's left edge is at -x (RGSS Plane#ox)
       y0 = ((-one.y * s) % ih + ih) % ih - ih;
       ctx.globalAlpha = Math.min(1, one.opacity / 255 * factor);
-      for (x = x0; x < this.w; x += iw) {
-        for (y = y0; y < this.h; y += ih) ctx.drawImage(one.picture, x, y, iw + 0.5, ih + 0.5);
+      for (x = x0; x < view[2]; x += iw) {
+        for (y = y0; y < view[3]; y += ih) ctx.drawImage(one.picture, x, y, iw + 0.5, ih + 0.5);
       }
       if (one.colour[3]) {                             // the plane's colour: over all it drew
         ctx.fillStyle = 'rgba(' + one.colour[0] + ',' + one.colour[1] + ',' + one.colour[2] + ',' +
                         Math.min(1, one.colour[3] / 255 * factor) + ')';
-        ctx.fillRect(0, 0, this.w, this.h);
+        this.fill(ctx);
       }
       ctx.globalAlpha = 1;
     } else if (one.colourOpacity * factor > 0) {
       ctx.fillStyle = 'rgba(' + one.colour[0] + ',' + one.colour[1] + ',' + one.colour[2] + ',' +
                       Math.min(1, one.colourOpacity / 255 * factor) + ')';
-      ctx.fillRect(0, 0, this.w, this.h);
+      this.fill(ctx);
     }
   };
 
@@ -1729,8 +1817,26 @@
     this.store.ready().then(function () {
       if (self.token !== token || self.playing !== playing) return;
       self.store.prefetch(state);
+      self._warm(cues);
       self._plan(playing, beat, state, done);
     });
+  };
+
+  // The sprites the beat will set its Pokemon to (``cues``: the view models of its cues) are read before any is
+  // shown: a Mega Evolution's Pokemon is set to its other form as the clip of the evolution is over (ui/beats.py),
+  // and the sprite of that form, asked for then, would come a few frames late -- the Pokemon gone for them.  Asked
+  // for once, as the beat is taken: the store keeps what it read (``sprite``).  The file is what the window asks
+  // (ClientUI._sprite_file)
+  Player.prototype._warm = function (cues) {
+    var k, view, side, file;
+    if (!cues || !this.store.sprite) return;
+    for (k = 0; k < cues.length; k++) {
+      view = cues[k];
+      for (side in {my: 1, foe: 1}) {
+        file = view && view[side] && view[side].sprite ? this.ui._sprite_file(String(view[side].sprite)) : '';
+        if (file) this.store.sprite(file);
+      }
+    }
   };
 
   // The window is set to the state of the beat as it is at a point of it (ClientUI.apply; the view model is
@@ -1786,9 +1892,38 @@
     if (skip) return;
     var view = playing.cues ? playing.cues[at] : null;
     var field = playing.fields ? playing.fields[at] : null;
+    if (view && cue.phase === 'end' && part.clip === MEGA_CLIP && this._asOver(playing, part, view, field)) return;
     if (view) this._window(playing, view, field);
     if (cue.phase === 'start') this._step(playing, part);       // a sendout too: the one that came out is set first
     if (cue.phase === 'hit' && part.kind === 'move') this._struck(cue, part);
+  };
+
+  // The end cue of a Mega Evolution's step: the window is set to the other form as the stage has the clip of the
+  // step over (``run.then``, asked by Stage as the clip's last frame is gone; Stage.play and stop drop it with the
+  // step), and not as the cue comes on the plan's clock -- the clip began after its own cue: the lines and the
+  // state before it were set first, and its frames may have been read first, so it ends after the cue does (measured
+  // on 2026-12-23: 46 to 238 ms after, the form was shown that much before the clip's last frames).  A clip still
+  // being read as the cue comes is told so as it is on the stage (``_play``).  Said true where the window is to wait;
+  // where the step is nobody's to draw (no animations on, nothing of it on the stage and nothing being read) the
+  // window is set as the cue comes, as for any other step
+  Player.prototype._asOver = function (playing, part, view, field) {
+    var run = this.stage ? this.stage.run : null, self = this;
+    var held = function () { if (self.playing === playing) self._window(playing, view, field); };
+    if (!this.stage) return false;
+    if (run && run.step === part) run.then = held;
+    else if (playing.loading === part) playing.held = {step: part, fn: held};
+    else return false;
+    return true;
+  };
+
+  // A step's ``run`` is played by the stage, as the step of ``playing``'s part ``run.step`` (a Mega Evolution's end
+  // cue looks for it: ``_asOver``); the end cue of that step that came while its clip was read waits on it there
+  Player.prototype._play = function (playing, run) {
+    this.stage.play(run);
+    if (playing.held && playing.held.step === run.step) {
+      run.then = playing.held.fn;
+      playing.held = null;
+    }
   };
 
   Player.prototype._struck = function (cue, part) {
@@ -1809,8 +1944,9 @@
   // A step of the beat starts: its clip (loaded once; a move whose clip cannot be had is drawn as one
   // without) or what the page draws itself.  A step the battle tells of nobody (the weather) has no
   // Pokémon to be drawn on: its clip is played on the field as a whole, and nothing of it is drawn.
-  Player.prototype._step = function (playing, part) {
+  Player.prototype._step = function (playing, part, step) {
     var self = this, store = this.store, id = part.clip;
+    step = step || part;                                       // the step drawn in place of ``step`` (a clip that cannot be had) is its own
     var user = part.user ? part.user[0] : null, target = part.target && part.target[0] !== undefined ? part.target[0] : null;
     var own = null, color = null, info, rgb;
     if (!this.stage) return;
@@ -1829,18 +1965,20 @@
       }
     }
     if (own) {
-      this.stage.play({own: own, user: user, target: target, same: target === null || target === user,
-                       length: seconds(part, store.index.clips) * 1000, color: color});
+      this._play(playing, {own: own, user: user, target: target, same: target === null || target === user,
+                           length: seconds(part, store.index.clips) * 1000, color: color, step: step});
       return;
     }
+    playing.loading = step;                                    // the clip is being read: a Mega Evolution's end cue waits for it (``_asOver``)
     store.clip(id).then(function (clip) {
       if (self.playing !== playing) return;                     // the beat was ended from outside
+      playing.loading = null;
       if (!clip) {
-        self._step(playing, {kind: part.kind, clip: null, user: part.user, target: part.target, move: part.move});
+        self._step(playing, {kind: part.kind, clip: null, user: part.user, target: part.target, move: part.move}, step);
         return;
       }
-      self.stage.play({clip: clip, user: user, target: target, same: target === null || target === user,
-                       length: clip.n * FRAME});
+      self._play(playing, {clip: clip, user: user, target: target, same: target === null || target === user,
+                           length: clip.n * FRAME, step: step});
     });
   };
 
@@ -1848,7 +1986,7 @@
     OWN: OWN, LATENCY: LATENCY, AFTER_CLIP: AFTER_CLIP, MOST_LINES: MOST_LINES, HIT_AT: HIT_AT,
     SPRITE_SCALE: SPRITE_SCALE, ZONE_SHARE: ZONE_SHARE, EFFECT_SCALE: EFFECT_SCALE, SPEEDS: SPEEDS,
     PLATE_GAP: PLATE_GAP, PLATE_BAR: PLATE_BAR, PLATE_STEP: PLATE_STEP, PLATE_TOP: PLATE_TOP,
-    FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK,
+    FIELD: FIELD, BLEED: BLEED, BLOW_SECONDS: BLOW_SECONDS, STRUCK: STRUCK, MEGA_CLIP: MEGA_CLIP,
     plan: plan, lines: lines, seconds: seconds, lands: lands, fit: fit, plateTops: plateTops, inkTop: inkTop,
     feetOf: feetOf, placeOf: placeOf, effectScale: effectScale,
     sampling: sampling, mapper: mapper,

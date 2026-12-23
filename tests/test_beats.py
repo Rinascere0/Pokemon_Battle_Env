@@ -588,8 +588,13 @@ class StandingPerCue(unittest.TestCase):
             out.append(beat)
         return out
 
-    def test_cues_follow_the_standing_taken_at_the_next_event(self):
-        """An event emitted before its change (like ``mega``) gets the standing taken when the next event is told."""
+    def test_a_mega_evolution_s_pokemon_is_the_other_form_as_its_clip_is_over(self):
+        """``mega`` is told of before the Pokemon is the other form (``engine/mon.py`` ``mega_evolve``), and every
+        cue of its step but the last is as the battle stands as the event is told: the Pokemon is shown in its
+        other form once the clip of the evolution is over (the user's word of 2026-12-22 -- until 2026-12-23 the
+        cues were settled as the next event was told, and the form changed as the clip began).  The end cue takes
+        the standing of the event told after it, as any cue does: the other form, and the HP it tells of put
+        back."""
         before = self._pair('Garchomp', 1.0, 'Talonflame', 1.0)
         after = self._pair('Garchomp-Mega', 1.0, 'Talonflame', 1.0)
         got = self._run([
@@ -597,9 +602,14 @@ class StandingPerCue(unittest.TestCase):
             (after, told('use', self.MY0, val='Earthquake')),
         ])
         self.assertEqual([b['kind'] for b in got], ['move'])
-        # The mega step's cues (0..2) were settled when 'use' was told, so they carry the mega-evolved standing.
-        self.assertEqual(got[0]['cues'][0][0]['my_team']['pkms'][0]['name'], 'Garchomp-Mega')
-        self.assertEqual(got[0]['cues'][0][1]['foe_team']['pkms'][0]['name'], 'Garchomp-Mega')
+        cues = got[0]['cues']
+        self.assertEqual([[c[0]['my_team']['pkms'][0]['name'], c[1]['foe_team']['pkms'][0]['name']] for c in cues[:3]],
+                         [['Garchomp', 'Garchomp'], ['Garchomp', 'Garchomp'], ['Garchomp-Mega', 'Garchomp-Mega']])
+        self.assertEqual([c is None for c in cues[3:]], [True] * 3)     # the move's own step: not settled yet
+        # the clip alone, as the beat ends: its end cue is the form then
+        got = self._run([(before, told('mega', self.MY0, val='Garchomp-Mega')),
+                         (after, told('use', self.MY0, val='Earthquake'))])
+        self.assertEqual(got[0]['cues'][2][0]['my_team']['pkms'][0]['name'], 'Garchomp-Mega')
 
     def test_hp_of_the_next_damage_or_heal_is_put_back_on_the_prior_cue(self):
         """Non-lethal damage and healing are applied before their line is told; the prior cue puts that HP back,
@@ -650,16 +660,22 @@ class StandingPerCue(unittest.TestCase):
             (before, told('mega', self.MY0, val='Garchomp-Mega', text="Alice 's Garchomp mega evolved!")),
             (after, told('use', self.MY0, val='Earthquake')),
         ])
-        # Beat 0 has 6 cues (mega step + move step); cues 0..2 carry ``after`` and produce v2 patches against ``before``.
+        # Beat 0 has 6 cues (mega step + move step): cues 0 and 1 (the clip of the evolution) are as ``before`` --
+        # the end state's own: no patch -- and cue 2 (as the clip is over) is ``after``: a v2 patch against
+        # ``before``.
         wire = beats.for_seat(got[0], 0, CLIPS, {0: 0, 1: 0}.get, end=before[0])
         self.assertEqual(wire['v'], 2)
         self.assertEqual(len(wire['cues']), 6)
-        self.assertIsNotNone(wire['cues'][0])
-        self.assertEqual(fx_plan.patched(before[0], wire['cues'][0]), after[0])
+        self.assertEqual([c is None for c in wire['cues'][:3]], [True, True, False])
+        self.assertEqual(fx_plan.patched(before[0], wire['cues'][2]), after[0])
         self.assertIsNone(wire['cues'][3])
-        # When end state already matches the cue standing, the patch is None.
+        # Against the end state ``after`` it is the other way round: cue 2 is the end state's own, cues 0 and 1
+        # patch the form back.
         same = beats.for_seat(got[0], 0, CLIPS, {0: 0, 1: 0}.get, end=after[0])
-        self.assertIsNone(same['cues'][0])
+        self.assertIsNone(same['cues'][2])
+        self.assertEqual([c is None for c in same['cues'][:2]], [False, False])
+        self.assertEqual(fx_plan.patched(after[0], same['cues'][0]), before[0])
+        self.assertEqual(fx_plan.patched(after[0], same['cues'][1]), before[0])
 
     def test_detached_isolates_type_and_masks(self):
         types = ['Ground', 'Dragon']

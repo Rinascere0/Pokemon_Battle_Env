@@ -164,6 +164,8 @@ Essentials 的画面是 512×384，精灵放大一倍显示，出招方的中心
 | `item` 道具 | `use_item`、`burnitem`、`ejectbutton`、`knockoff`、`trick` | 通用道具 | 结束：道具提示 |
 | `text` 只出字 | 其余（`round`、`fail` 等） | 无 | 立刻 |
 
+`transform` 那一行的 Mega 进化自 2026-12-23 起才照表做（用户的意见：效果动画放完再切成 Mega 的形态）。此前精灵图和名字在片段开始的第一个提示点就换了：引擎在宝可梦变成 Mega 形态之前报 `mega`，导演照下一个事件来时的样子设前面的提示点，那时已经是另一个形态。现在 `ui/beats.py` 的 `Director.feed` 在 `mega` 上把这一步的开始、命中两个提示点定成事件报出来时的样子，结束的提示点才照下一个事件来时的样子（这一拍到此为止的，照这一拍结束前的样子）；`ui/fx_plan.py` 和 `web/fx.js` 的 `plan` 把这一步的结束提示点放在片段放完的那一刻，别的步骤在片段之后还给血条留 350 毫秒才到结束的提示点（这一步没有血条要走；片段之后那 350 毫秒的停顿照旧，下一个步骤在那里开始）。两端都是放完再换，排布的规则两端一样；页面的播放器另等画布把片段放完才设窗口（页面的片段读完才开始放，[`WEB_CLIENT.md`](../WEB_CLIENT.md) 第 4 节），桌面窗口的片段开拍前就读完了。用例在 `tests/test_beats.py`、`tests/test_ui_fx_plan.py`、`tests/test_ui_fx.py`、`tests/test_web_client_js.py`。
+
 一条出招的节拍大致是这样（取自那一局里的"Kartana 用 Leaf Blade 打倒 Gastrodon"，字段名是草案）：
 
 ```json

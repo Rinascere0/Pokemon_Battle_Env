@@ -429,7 +429,10 @@ class PageFilesTests(unittest.TestCase):
                      '.cond-value span { font-weight: 600; }'):
             self.assertIn(rule, css, rule)
         # the percentage stands beside the bar: the bar fills the track less a frame of 2 on either side and its 50
-        self.assertIn("var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - 54);", battle)
+        # (54 from the track's width), or what the page says of the track where a theme's number takes more
+        # (data-hp-room: ``ArenaThemeTests.test_the_bar_leaves_its_number_the_room_the_number_takes``)
+        self.assertIn("var room = parseFloat(track.getAttribute && track.getAttribute('data-hp-room')) || 54;\n"
+                      "    var w = clamp01(hp_perc) * Math.max(0, track.offsetWidth - room);", battle)
         pct = re.search(r'\n\.hp-pct \{(.*?)\}', css, re.S).group(1)
         self.assertRegex(pct, r'width: 150px; height: 16px;')
         self.assertRegex(pct, r'text-align: right;')
@@ -1388,10 +1391,11 @@ class ArenaThemeTests(unittest.TestCase):
         self.assertEqual(_read('client.css').count('arena'), 0)
 
     def test_the_window_asks_whether_there_is_a_theme_before_it_uses_one(self):
-        """Four scripts have a hook of the themes in them -- eleven: the window as it is built, as each message comes
+        """Four scripts have a hook of the themes in them -- thirteen: the window as it is built, as each message comes
         and as each state is set on it, at every layout (the page's top bar follows the window on show), the page as
-        it starts, the lobby as it opens, and the canvas five times (the field as it is told, the plane a layer
-        keeps, the frames of a layer, the backdrop, the ground).  The node harnesses of the other tests load their
+        it starts, the lobby as it opens, and the canvas seven times (the field as it is told, the plane a layer
+        keeps, the frames of a layer, the backdrop, the ground, the room it is to cover where a theme is on a desk,
+        the wash of a terrain it lays there).  The node harnesses of the other tests load their
         own sets of scripts and never the themes': every hook asks whether there is one."""
         hooks, last = 0, ''
         for name in ('battle.js', 'app.js', 'lobby.js', 'fx.js'):
@@ -1404,7 +1408,7 @@ class ArenaThemeTests(unittest.TestCase):
                     self.assertRegex(line, r'if \(PBE\.arena|&& PBE\.arena', (name, line))
                     hooks += 1
                 last = line
-        self.assertEqual(hooks, 11)
+        self.assertEqual(hooks, 13)
         self.assertEqual(set(re.findall(r'PBE\.app\.(\w+)', _read('arena.js'))), {'windows'})   # of the page it handles its windows alone
         for name in ('client.css', 'lobby.css', 'index.html', 'battle.js', 'app.js', 'lobby.js', 'fx.js'):
             self.assertNotIn('data-arena-team', _read(name), name)      # where this side's team stands is the themes' to say
@@ -1559,6 +1563,106 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(got['nothing'], ['00'] * 6)
         self.assertEqual(got['off'], ['--'] * 6)
 
+    def test_the_picture_of_the_other_side_s_pokemon_is_square_on_a_desk(self):
+        """Each of the other side's six Pokémon is a canvas of 43 x 43 drawn into the card over it (``index.html``,
+        ``battle.js`` ``drawThumb``).  A phone's cards are square; a desk's card is a sixth of the panel wide and 64
+        high, and the canvas's box is the card less 10 -- so the picture was stretched to the box's shape, long on a
+        wide desk and flat on a narrow one (83 x 52 at 1672, 29 x 52 at 1024: the user's word of 2026-12-22).  On a
+        desk the picture is drawn square in its box, as large as it can be, in the middle; a phone's is as it was."""
+        html, css = _read('index.html'), _read('arena.css')
+        for i in range(6):
+            self.assertRegex(html, r'<div id="foepkm_mini_%d" class="pkm-thumb"><canvas width="43" height="43"></canvas></div>' % i)
+        self.assertIn('[data-layout="desktop"] #window.arena .ar-foe .pkm-thumb { height: 64px; }', css)
+        self.assertIn('#window.arena .ar-foe .pkm-thumb canvas { left: 50%; top: 50%; width: calc(100% - 10px); height: calc(100% - 10px); transform: translate(-50%, -50%); }', css)
+        # the one rule that says how the picture lies in that box is a desk's
+        self.assertEqual([rule for rule in _arena_rules(css) if 'object-fit' in rule[3]],
+                         [(9, '', '[data-layout="desktop"] #window.arena .ar-foe .pkm-thumb canvas', ' object-fit: contain; ')])
+        for square in ('[data-layout="tall"] #window.arena .ar-foe .pkm-thumb { width: 36px; height: 36px; justify-self: center; }',
+                       '[data-layout="wide"] #window.arena .ar-foe .pkm-thumb { width: 28px; height: 28px; }'):
+            self.assertIn(square, css)
+
+    def test_the_bar_leaves_its_number_the_room_the_number_takes(self):
+        """The bar of an HP plate fills its track less the room of its percentage: 54 of the client's 150 -- a frame of
+        2 on either side, the number beside the bar and the client's 2 between them.  A theme's plate is wider (212,
+        236 on a desk) and its number larger (15 and 17 px, bold), and with the same 54 the full bar stood under the
+        number -- 20 to 36 px of it on a desk, 2 on a phone held upright under Obsidian, whose bar begins 4 further
+        in for its rod (the user's word of 2026-12-22).  Under a theme the page measures each plate -- where its bar
+        begins, the label's padding, the widest number ("100.0%") in the label's own type and the same 2 between --
+        and says the room on the track (``data-hp-room``) where it is more than the client's 54; ``battle.js``
+        ``_hp_apply_bar`` takes it of the track's width
+        (``PowerMarkTests.test_the_bar_takes_of_its_track_the_room_the_page_says_of_it``).  Where 54 leaves the
+        client's 2 -- every plate of the client's own, a phone on its side, Ember upright -- nothing is said and the
+        bar is as it was; nothing is asked with no theme on, nor where the bar is not on show (asked again as the next
+        state sets one).  The bars on show are set again when the room changes."""
+        got = _run_arena(r"""
+var A = PBE.arena, U = PBE.util, out = {}, ui = PAGE.ui, relaid = 0, ink = 63, fonts = [];
+function element(left, width) { var e = el('div'); e.offsetLeft = left; e.offsetWidth = width; e.cs = {}; return e; }
+// a side's plate as a page lays it out: the track and the label ``width`` wide at ``left``, the bar ``bar`` in from
+// the track's edge (null: not on show), the label's padding ``pad``, on a desk's page where ``desk`` is
+function plate(left, width, bar, pad, desk) {
+  var track = element(left, width), pct = element(left, width), bar_ = bar === null ? null : element(left + bar, 0);
+  PAGE.desk = desk;
+  if (bar_) bar_.offsetParent = PAGE.ids.field_box;     // on show: placed in the field
+  pct.cs.paddingRight = pad + 'px';
+  ui.myPivotMaxHP = track; ui.myPivotPct = pct; ui.myPivotHP = bar_;
+  ui._hp_relaid = function () { relaid++; };
+  return {track: track, pct: pct};
+}
+globalThis.getComputedStyle = function (e) { return e.cs; };
+U.inkWidth = function (text, font) { fonts.push([text, font]); return ink; };
+U.fontOf = function (e) { return 'normal 700 15px X'; };
+function says(one) { return [one.track.attrs['data-hp-room'] || null, relaid]; }
+ui.root.classList.add('arena');                    // a theme is on the window (A.set says which; fit would lay it on)
+PAGE.desk = true;
+A.set('obsidian');
+var t = plate(100, 212, 2, 10, true);              // Obsidian's plate on a desk: the bar 2 in, the number 63 wide
+A.shown(ui, null);
+out.obsidian = says(t).concat([t.pct.style.width || null]);
+A.shown(ui, null);
+out.again = says(t);
+ink = 40;                                          // a number that leaves the client's 2 (2 + 10 + 40 + 2 = 54): nothing is said
+A.shown(ui, null);
+out.enough = says(t);
+A.set('ember');
+ink = 71;
+var e = plate(100, 236, 2, 10, true);              // Ember's plate on a desk
+A.shown(ui, null);
+out.ember = says(e);
+A.set('classic');                                  // no theme: the client's own bar, as it was
+A.shown(ui, null);
+out.client = says(e);
+A.set('obsidian');
+ink = 46;
+var p = plate(40, 150, 6, 4, false);               // a phone held upright: the bar 6 in for the rod, 11 px type
+A.shown(ui, null);
+out.upright = says(p).concat([p.pct.style.width || null]);
+var q = plate(40, 150, 2, 4, false);               // the same phone on its side or under Ember: the bar 2 in, as the client's
+A.shown(ui, null);
+out.asTheClient = says(q);
+var h = plate(100, 212, null, 10, true);           // nothing of this side on the field: its bar is not on show
+A.shown(ui, null);
+out.hidden = says(h);
+delete globalThis.getComputedStyle;                // a page that cannot be measured
+A.shown(ui, null);
+out.unmeasured = says(h);
+out.fonts = fonts.slice(0, 2);
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, {
+            'obsidian': ['77', 1, '212px'],       # 2 + 10 + 63 + 2: the bar's edge, the label's padding, the number, the client's 2
+            'again': ['77', 1],                   # said once: nothing moved, no bar is set again
+            'enough': [None, 2],                  # 54 leaves the 2: the client's own room -- taken off, the bars set again
+            'ember': ['85', 3],                   # 2 + 10 + 71 + 2
+            'client': [None, 4],
+            # (each A.set lays the theme on again, and its dock measures the plate it finds: the fifth setting again is
+            # Ember's desk plate, measured under Obsidian; the sixth is the upright one's own)
+            'upright': ['58', 6, None],           # 6 + 4 + 46 + 2; a phone's label is the client's own width (none said)
+            'asTheClient': [None, 6],             # 2 + 4 + 46 + 2 = 54: as the client's own plate -- nothing said, nothing moved
+            'hidden': [None, 6],                  # nothing measured of a bar that is not on show: nothing said, nothing moved
+            'unmeasured': [None, 6],
+            'fonts': [['100.0%', 'normal 700 15px X'], ['100.0%', 'normal 700 15px X']],
+        })
+
     def test_the_chips_say_who_the_sides_are(self):
         """Against the computer the seats have the names the repository gives them (``/api/config`` ``names``; the
         page sits at its ``uid``); online this side is the login's name and the other side's is read where the
@@ -1651,12 +1755,121 @@ process.stdout.write(JSON.stringify(out));
         css = _read('arena.css')
         for where in ('#window.arena[data-arena-theme="obsidian"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(185, 122, 240); }',
                       '#window.arena[data-arena-theme="ember"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(214, 93, 147); }',
-                      '[data-layout="desktop"] #window.arena[data-arena-terrain] .field-room::after { opacity: 0.12; }',
+                      # how strong the wash is: said once, for the page's veil and for the canvas's own wash (since 2026-12-23
+                      # the canvas is the whole room where a theme is on a desk: the test after the one of the roster's picture)
+                      '[data-layout="desktop"] #window.arena[data-arena-terrain] { --arena-veil: 0.12; }',
                       '[data-layout="desktop"] #window.arena .field-room::after { z-index: 0; }',
                       '[data-layout="desktop"] #window.arena #field { z-index: 1; }'):
             self.assertIn(where, css)
         self.assertIn('psychicterrain: [185, 122, 240]', _read('arena.js'))          # the rings and the wash are one colour
         self.assertIn('ember: {psychicterrain: [214, 93, 147]', _read('arena.js'))
+
+    def test_the_canvas_is_the_whole_room_under_a_theme_on_a_desk_and_lays_the_wash_of_a_terrain(self):
+        """Under a theme, on a desk, the room of the field is wider than the field (the theme's scene stands on both
+        sides of it: the room is --arena-ratio times the field's width), and until 2026-12-23 the canvas of the
+        animations was the field and its bleed, clipped by #bg: a weather -- the sandstorm's haze, the rain's drops --
+        covered the middle of the room alone, and a bare rectangle was seen where it stopped (the user's word of
+        2026-12-22).  The canvas is the room there: ``room`` says which element (web/fx.js ``Stage.cover`` sizes the
+        canvas by it, ``view`` what of it is drawn over: ``AnimationTests``), and #bg does not clip it (web/arena.css;
+        the room's own overflow does).  With the canvas painting the whole room the page's veil of a terrain would not
+        be seen (it stands under the field), so the canvas lays the wash itself there (``wash``): the colour and the
+        strength the style sheet gives the veil (--arena-wash, --arena-veil on the window: ``field`` reads them once for
+        a terrain under a theme), fading in and out over the veil's 600 ms.  (Before, the room was tinted at its edges
+        alone: the veil showed beside the canvas and not under it.)  Elsewhere -- the client's own, a phone's under a
+        theme -- the canvas is as it was and the veil is the page's own."""
+        css, client = _read('arena.css'), _read('client.css')
+        self.assertIn('[data-layout="desktop"] #window.arena[data-fx="on"] #bg { overflow: visible; }', css)
+        self.assertIn('[data-fx="on"] #bg { overflow: hidden; }', client)          # the client's own canvas is clipped as it was
+
+        def rule(selector, holds):
+            found = [one for one in _arena_rules(css) if one[2] == selector and holds in one[3]]
+            self.assertEqual(len(found), 1, selector)
+            return found[0]
+        veil = rule('[data-layout="desktop"] #window.arena .field-room::after', 'opacity: var(--arena-veil, 0);')
+        self.assertEqual(veil[0], 5)                                                # the field's section
+        self.assertIn('opacity: var(--arena-veil, 0);', veil[3])
+        self.assertIn('transition: opacity 600ms ease;', veil[3])
+        got = _run_arena(r"""
+var A = PBE.arena, out = {}, ui = PAGE.ui, room = el('div'), reads = 0, fills = [];
+var holder = {closest: function () { return PAGE.ids.window; }};
+room.classes.push('field-room');
+PAGE.ids.field_box.appendChild(room);
+out.noTheme = A.room(holder);
+PAGE.desk = true;
+A.set('obsidian');
+out.desk = [A.room(holder) === room, A.room({})];
+A.set('ember');
+out.deskEmber = A.room(holder) === room;
+PAGE.desk = false;
+out.phone = A.room(holder);
+PAGE.desk = true;
+A.set('classic');
+out.off = A.room(holder);
+// what the style sheet says of the veil, read off the window for the canvas: once for a terrain under a theme
+var win = PAGE.ids.window;
+globalThis.getComputedStyle = function (e) { reads++; return {getPropertyValue: function (k) { return e.veilk[k]; }}; };
+win.veilk = {'--arena-wash': ' rgb(185, 122, 240)', '--arena-veil': ' 0.12'};
+A.set('obsidian');
+A.field(holder, 'psychicterrain');
+out.read = [JSON.stringify(win._arena_wash), reads];
+A.field(holder, 'psychicterrain');
+out.readAgain = reads;
+A.field(holder, 'grassyterrain');
+out.otherTerrain = [JSON.stringify(win._arena_wash), reads];
+win.veilk = {'--arena-wash': ' rgba(0, 0, 0, 0)', '--arena-veil': ' 0.12'};
+A.field(holder, 'electricterrain');
+out.transparent = win._arena_wash;
+A.set('ember');                                   // another theme: the same terrain is another colour, read again
+win.veilk = {'--arena-wash': ' rgb(224, 199, 131)', '--arena-veil': ' 0.12'};
+A.field(holder, 'electricterrain');
+out.ember = [JSON.stringify(win._arena_wash), reads];
+A.field(holder, null);
+out.gone = [win._arena_wash, win._arena_wash_of];
+delete globalThis.getComputedStyle;               // a page that cannot be asked: no wash is the canvas's
+A.field(holder, 'psychicterrain');
+out.unmeasured = win._arena_wash;
+// the wash itself: the canvas's where the canvas is the room, fading in and out over 600 ms
+var ctx = {fillStyle: '', globalAlpha: 1,
+           fillRect: function (x, y, w, h) { fills.push([this.fillStyle, Math.round(this.globalAlpha * 1000) / 1000, x, y, w, h]); }};
+var stage = {holder: holder, room: true, view: [-52, -1, 650, 369]};
+globalThis.getComputedStyle = function (e) { return {getPropertyValue: function (k) { return e.veilk[k]; }}; };
+win.veilk = {'--arena-wash': ' rgb(185, 122, 240)', '--arena-veil': ' 0.12'};
+A.set('obsidian');
+A.field(holder, 'psychicterrain');
+A.wash(ctx, stage, 1000); out.start = fills.slice(); fills.length = 0;    // it begins here: nothing is laid yet
+A.wash(ctx, stage, 1300); out.half = fills.slice(); fills.length = 0;     // half way: 0.06
+A.wash(ctx, stage, 1600); out.full = fills.slice(); fills.length = 0;     // the veil's strength: 0.12
+A.field(holder, null);                                                    // the terrain is gone: it fades out
+A.wash(ctx, stage, 1700); A.wash(ctx, stage, 2000); out.fading = fills.slice(); fills.length = 0;
+A.wash(ctx, stage, 2300); out.out = fills.slice();
+stage.room = false;                                                       // the canvas is not the room: the veil is the page's
+A.field(holder, 'psychicterrain'); fills.length = 0;
+A.wash(ctx, stage, 3000); A.wash(ctx, stage, 3600); out.notTheRoom = fills.slice();
+stage.room = true; PAGE.desk = false;                                     // a phone's page: no theme lays a wash
+fills.length = 0;
+A.wash(ctx, stage, 3700); A.wash(ctx, stage, 4400); out.phoneWash = fills.slice();
+process.stdout.write(JSON.stringify(out));
+""")
+        purple = ['rgb(185,122,240)', 0.12, -52, -1, 702, 370]
+        self.assertEqual(got, {
+            'noTheme': None, 'desk': [True, None], 'deskEmber': True, 'phone': None, 'off': None,
+            'read': ['{"rgb":[185,122,240],"a":0.12}', 1],
+            'readAgain': 1,                          # the same terrain under the same theme: not asked again
+            'otherTerrain': ['{"rgb":[185,122,240],"a":0.12}', 2],
+            'transparent': None,                     # the style sheet says no colour of this terrain: no wash
+            'ember': ['{"rgb":[224,199,131],"a":0.12}', 4],
+            'gone': [None, None], 'unmeasured': None,
+            'start': [],                             # 0 of it: nothing is laid
+            'half': [['rgb(185,122,240)', 0.06, -52, -1, 702, 370]],
+            'full': [purple],
+            'fading': [purple, ['rgb(185,122,240)', 0.06, -52, -1, 702, 370]],
+            'out': [],
+            'notTheRoom': [], 'phoneWash': [],
+        })
+        # the frame asks the wash of the theme after the scene and before what stays on the field
+        frame = re.search(r'Stage\.prototype\.frame = function \(now\) \{(.*?)\n  \};', _read('fx.js'), re.S).group(1)
+        self.assertRegex(frame, r"this\._backdrop\(ctx, cam\);\n    if \(PBE\.arena\) PBE\.arena\.wash\(ctx, this, now\);[^\n]*\n"
+                                 r"    for \(i = 0; i < this\.layers\.length; i\+\+\) this\._tick\(this\.layers\[i\], now\);")
 
     def test_the_top_bar_the_banner_the_menu_and_the_labels_of_the_plates(self):
         """On a desk (what ``matchMedia`` says) the toolbar of the window on show is the page's top bar: the lobby's
@@ -1721,6 +1934,43 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual(got['home'], {'headerInBar': False, 'bar': bareBar,
                                        'winCls': False, 'lobbyCls': False, 'menu': [], 'fieldKids': mine6 + ['foepkm_mini_%d' % i for i in range(6)], 'banner': None})
         self.assertEqual(got['homeChips'], 0)
+
+    def test_the_field_is_fitted_under_embers_banner_and_the_banner_s_names_are_centred(self):
+        """Ember's banner stands over the room in the field's box (50 with its 10 of margins, and the gap of a row), and
+        the field is fitted under it: ``battle.js`` ``_fit_field`` takes of the box's height whatever rows stand before
+        the room -- the client's own box has the room first, and nothing is taken there -- and under Ember on a desk
+        the strip of the states takes none (it stands over the room: ``--states-take-room`` is ``no`` there; the
+        client's own rule says ``yes`` and stays).  Until 2026-12-23 the banner was not taken and the strip was: the
+        room's bottom stood under the "Moves" title, 3 px on a desk of 1672 x 941 (18 at the first delivery:
+        ``docs/PENDING_ISSUES.md`` had it as 205).  And the two names of the banner read in the middle of their own
+        halves: the banner is three columns with the outer two as wide, and each name is centred in its column (the
+        user's word of 2026-12-22: left-aligned, they were)."""
+        got = _run({}, _FIT_BODY, _read('battle.js') + _FIT_PAGE)
+        fitted = ['fitted']
+        self.assertEqual(got, {
+            'client': ['0.967', fitted],               # (400 - 34 - 8) / 370: as it was
+            'stripFirst': ['0.967', fitted],           # once, wherever the strip stands
+            'bare': ['0.967', fitted],                 # nothing over the room: nothing taken
+            'ember': ['0.897', fitted],                # (400 - 50 - 2 - 8 - 8) / 370: the banner and its gap
+            'both': ['0.783', fitted],                 # (400 - 68 - 42) / 370
+            'stripBetween': ['0.783', fitted],         # the strip takes its room once, wherever it stands
+            'emberWide': ['1.413', fitted],            # 848 / 600: the width's
+        })
+        css = _read('arena.css')
+
+        def body_of(selector):
+            found = [rule[3] for rule in _arena_rules(css) if rule[2] == selector]
+            self.assertEqual(len(found), 1, selector)
+            return found[0]
+        self.assertIn('--states-take-room: no;', body_of('[data-layout="desktop"][data-arena-theme="ember"] #window.arena.fitted'))
+        # the strip it speaks of does stand over the room there (absolute, under the banner's row)
+        strip = body_of('#window.arena[data-arena-theme="ember"] .cond-panel')
+        self.assertRegex(strip, r'position: absolute;')
+        self.assertIn('top: 68px;', strip)              # the banner's 60 and the gap of 8
+        self.assertIn('text-align: center;', body_of('[data-arena-theme="ember"] #window.arena .ar-banner .ar-side'))
+        self.assertRegex(body_of('[data-arena-theme="ember"] #window.arena .ar-banner'), r'grid-template-columns: 1fr auto 1fr;')
+        self.assertIn('[data-layout="desktop"] #window.fitted { --states-take-room: yes; grid-template-columns: max(var(--fw), 460px) minmax(300px, 680px); justify-content: center; }',
+                      _read('client.css'))
 
     def test_the_selector_is_one_button_on_a_phone_and_the_header_gives_way_under_380(self):
         """A phone's page of a battle has no lobby header (lobby.css), so a window's toolbar has a button of the
@@ -2353,6 +2603,24 @@ PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_
         self.assertEqual(got['stoneAfterNoMark'],
                          [stone('mega', 'electrium_z'), stone('z', 'electrium_z'), [art + 'mega/electrium_z.png', art + 'z/electrium_z.png']])
 
+    def test_the_bar_takes_of_its_track_the_room_the_page_says_of_it(self):
+        """The bar of an HP plate is so many pixels of its track: the track's width less 54 -- a frame of 2 on either
+        side and the 50 of the percentage beside the bar -- as the client's is, where the track says nothing of its
+        number's room (``data-hp-room``: web/arena.js ``plates`` says it of a theme's plates, whose number is larger;
+        ``ArenaThemeTests``), and less that room where it does.  A bar that is on show and not walking is set again
+        as the window is laid out again (``relayout``) or as the page says the room anew (``_hp_relaid``): until
+        2026-12-23 the room was 54 whatever the plate, and the themes' full bar stood under its number."""
+        got = _run({}, _BAR_BODY, _read('battle.js') + _BAR_PAGE)
+        self.assertEqual(got, {
+            'client': ['96px', '48px', '24px', '96px', '0px'],       # the client's own: 150 less 54, the percentage clamped
+            'unsaid': ['96px', '96px', '96px', '158px'],              # nothing said, "0", a word, a track that cannot be asked: 54
+            'said': ['131px', '33px', '147px', '0px', '89px'],        # 212 - 81, a quarter of it, 236 - 89, never below 0, 150 - 61
+            'relaid': [[['my', True]], [], []],     # a Pokémon on the field and its bar at rest: set again from what is shown
+        })
+        relayout = re.search(r'ClientUI\.prototype\.relayout = function \(\) \{(.*?)\n  \};', _read('battle.js'), re.S).group(1)
+        self.assertIn("this._hp_relaid();", relayout)                # a track made another width by a layout
+        self.assertNotIn('_stop_hp_anim', relayout)
+
     def test_where_the_server_says_nothing_of_stones_no_stone_is_shown(self):
         """A page served by a server that tells nothing of stones (no ``power_stones`` in the config) shows the marks,
         whatever is held."""
@@ -2361,6 +2629,89 @@ PBE.config = {power_stones: {mega: ['abomasite', 'electrium_z'], z: ['electrium_
         marks = [['assets/powers/mega.png', [], '', 'Mega Evolution', 'Mega Evolution'],
                  ['assets/powers/z.png', [], '', 'Z-Move', 'Z-Move'], []]
         self.assertEqual(got['states'], [marks, marks])
+
+
+# the field's box as a page lays it out, for battle.js _fit_field to measure: ``el()`` is an element with its
+# children, its sizes and the computed style a test gives it (``cs``; its margins are 0 where it says none of them)
+_FIT_PAGE = r"""
+var UI = PBE.ClientUI.prototype;
+globalThis.getComputedStyle = function (e) { return e.cs || {marginTop: '0px', marginBottom: '0px'}; };
+function el(tag, height) {
+  var e = {tag: tag, children: [], parentNode: null, clientWidth: 0, clientHeight: 0, offsetHeight: height || 0,
+           cls: [], cs: null, style: {props: {}, setProperty: function (k, v) { this.props[k] = v; }}};
+  e.classList = {add: function (c) { if (e.cls.indexOf(c) < 0) e.cls.push(c); },
+                 remove: function (c) { e.cls = e.cls.filter(function (x) { return x !== c; }); }};
+  e.take = function (c) {
+    if (c.parentNode) c.parentNode.children.splice(c.parentNode.children.indexOf(c), 1);
+    c.parentNode = e;
+    e.children.push(c);
+    return c;
+  };
+  return e;
+}
+// a window whose field is fitted in a box 700 x ``height``: the box holds ``rows`` in this order (room: the room of
+// the field; cond: the strip of the states, 34 high; banner: a row 50 high with 10 of margins, as Ember's is), and
+// the strip takes room where ``take`` is yes.  What was written: the scale of the field and the window's classes
+function fit(rows, take, height) {
+  var ui = Object.create(UI), root = el('div'), box = el('div'), room = el('div'), cond = el('div', 34), banner = el('div', 50);
+  root.clientWidth = 1200; root.cs = {paddingLeft: '14px', paddingRight: '14px', columnGap: '12px'};
+  box.clientWidth = 700; box.clientHeight = height;
+  box.cs = {getPropertyValue: function (k) { return {'--field-share': '1', '--log-min': '312px', '--states-take-room': take}[k] || ''; },
+            rowGap: '8px'};
+  banner.cs = {marginTop: '2px', marginBottom: '8px'};
+  room.clientWidth = 700;
+  rows.forEach(function (name) { box.take(name === 'room' ? room : name === 'cond' ? cond : banner); });
+  ui.root = root; ui.field_box = box; ui.field_room = room; ui.cond_panel = cond; ui.compact = false; ui.fx = null;
+  UI._fit_field.call(ui);
+  return [box.style.props['--s'], root.cls.slice()];
+}
+"""
+
+_FIT_BODY = r"""
+process.stdout.write(JSON.stringify({
+  client: fit(['room', 'cond'], 'yes', 400),          // the client's own box: the room, the strip under it
+  stripFirst: fit(['cond', 'room'], 'yes', 400),      // the strip counted once, wherever it stands
+  bare: fit(['room'], 'yes', 400),
+  ember: fit(['banner', 'room'], 'no', 400),          // Ember's box: the banner over the room, the strip over the room
+  both: fit(['banner', 'room', 'cond'], 'yes', 400),
+  stripBetween: fit(['banner', 'cond', 'room'], 'yes', 400),   // the strip between the two: its room is its own, once
+  emberWide: fit(['banner', 'room'], 'no', 900)       // the width says how large the field is: the banner changes nothing
+}));
+"""
+
+
+# the HP plate of a window without its widgets, for battle.js _hp_apply_bar and _hp_relaid: ``width()`` is the width
+# written to the bar, for a track ``size`` wide that says ``room`` of the room of its number where it says any
+_BAR_PAGE = r"""
+var UI = PBE.ClientUI.prototype;
+function width(room, hp, size, asks) {
+  var track = {offsetWidth: size || 150, style: {}}, bar = {cls: [], style: {}}, ui = Object.create(UI);
+  if (asks !== false) track.getAttribute = function (k) { return k === 'data-hp-room' ? room : null; };
+  bar.classList = {remove: function (c) { bar.cls.push(c); }};
+  ui.myPivotPct = {textContent: ''};
+  UI._hp_apply_bar.call(ui, 'my', track, bar, hp, [0, 0, 0], false);
+  return bar.style.width;
+}
+// what a window does as its bars are laid again: of the bars it stops (with the display percentage flushed), where
+// ``shown`` says whether a Pokémon of this side is on the field and ``walking`` whether its bar is walking
+function relaid(shown, walking) {
+  var ui = Object.create(UI), stops = [];
+  ui._prev_my_field_key = shown; ui._prev_foe_field_key = null;
+  ui._hp_anim_my = walking ? {} : null; ui._hp_anim_foe = null;
+  ui._stop_hp_anim = function (side, flush) { stops.push([side, flush]); };
+  UI._hp_relaid.call(ui);
+  return stops;
+}
+"""
+
+_BAR_BODY = r"""
+process.stdout.write(JSON.stringify({
+  client: [width(null, 1), width(null, 0.5), width(null, 0.25), width(null, 1.3), width(null, 0)],
+  unsaid: [width('', 1), width('0', 1), width('wide', 1), width('81', 1, 212, false)],
+  said: [width('81', 1, 212), width('81', 0.25, 212), width('89', 1, 236), width('120', 1, 100), width('61', 1, 150)],
+  relaid: [relaid('Tyranitar|100', false), relaid(null, false), relaid('Tyranitar|100', true)]
+}));
+"""
 
 
 # the page's own server's address, and a WebSocket that is open at once and notes what is sent
@@ -3078,11 +3429,101 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(got['failed'], [['gone'], True])
 
 
-def _run_fx(input, body):
+# a page for the canvas of the animations (web/fx.js Stage), as a desk lays it out under a theme: the field 2 times as
+# large on the screen (``SCALE``); the room 702 x 370 in the field's own pixels, what it shows of itself within its
+# border; the backdrop's picture (1728 x 910: Obsidian's arena) 598 x 368, 52 and 1 in from the canvas's corner once
+# the canvas is the room.  The canvas's own box follows what was said on its style (``cover``), else the style
+# sheet's: the backdrop and 12 beyond it.  ``ctx()`` notes what is drawn in it
+_ROOM_PAGE = r"""
+function box(left, top, width, height) { return {left: left, top: top, width: width, height: height, right: left + width, bottom: top + height}; }
+var SCALE = 2, asked = true;
+var img = {complete: true, naturalWidth: 1728, naturalHeight: 910, getBoundingClientRect: function () { return box(102, 202, 1196, 736); }};
+var bg = {clientLeft: 2, clientTop: 2, getBoundingClientRect: function () { return box(100, 200, 1200, 740); }, querySelector: function () { return img; }};
+var room = {getBoundingClientRect: function () { return box(-4, 198, 1408, 744); }};
+var holder = {style: {}, parentNode: bg, offsetParent: bg, getContext: function () { return {}; }, width: 600, height: 370};
+holder.getBoundingClientRect = function () {
+  var s = holder.style;
+  if (!s.width) return box(76, 176, 624 * SCALE, 394 * SCALE);
+  return box(102 + SCALE * parseFloat(s.left), 202 + SCALE * parseFloat(s.top), SCALE * parseFloat(s.width), SCALE * parseFloat(s.height));
+};
+Object.defineProperty(holder, 'clientWidth', {get: function () { return holder.style.width ? parseFloat(holder.style.width) : 624; }});
+Object.defineProperty(holder, 'clientHeight', {get: function () { return holder.style.height ? parseFloat(holder.style.height) : 394; }});
+globalThis.getComputedStyle = function () { return {borderLeftWidth: '2px', borderTopWidth: '2px', borderRightWidth: '2px', borderBottomWidth: '2px'}; };
+globalThis.document = {documentElement: {getAttribute: function () { return 'desktop'; }}};
+function label() { return {getBoundingClientRect: function () { return box(0, 0, 0, 0); }, classList: {contains: function () { return false; }},
+                           querySelector: function () { return null; }}; }
+function stage() { return new FX.Stage(holder, {}, {my: label(), foe: label(), plate_frame: {getBoundingClientRect: function () { return box(0, 0, 1400, 764); }}}); }
+function ctx() {
+  return {drawn: [], fills: [], fillStyle: '', globalAlpha: 1,
+          drawImage: function (picture, x, y, w, h) { this.drawn.push([picture === img ? 'scene' : 'pic', Math.round(x * 100) / 100, Math.round(y * 100) / 100, Math.round(w * 100) / 100, Math.round(h * 100) / 100]); },
+          fillRect: function (x, y, w, h) { this.fills.push([this.globalAlpha, x, y, w, h]); }};
+}
+PBE.arena = {room: function () { return asked ? room : null; }, wash: function () {}, soft: function () { return 0; }, ground: function () {}};
+"""
+
+_ROOM_BODY = r"""
+var out = {}, st, c;
+function said() { return Object.assign({}, holder.style); }   // what the canvas's style says now
+// the client's own canvas: the backdrop and its bleed, as the style sheet has it, clipped by #bg; the backdrop's box
+// is what is drawn over
+asked = false;
+st = stage(); st.layout();
+out.client = [st.room, st.view, said(), st.w, st.h, st.origin, [holder.width, holder.height]];
+c = ctx(); st.fill(c); st.plane(c, {picture: null, x: 0, y: 0, opacity: 255, colour: [1, 2, 3], colourOpacity: 128});
+st._backdrop(c, {x: 0, y: 0});
+out.clientDraw = [c.fills.slice(), c.drawn.slice()];
+c = ctx();
+st.plane(c, {picture: {width: 100, height: 50}, x: 0, y: 0, opacity: 255, colour: [0, 0, 0, 0], colourOpacity: 0});
+out.clientTiles = c.drawn.slice();
+// under a theme, on a desk: the canvas is the room
+asked = true;
+st.layout();
+out.room = [st.room, st.view, said(), st.w, st.h, st.origin, st.size, [holder.width, holder.height]];
+c = ctx(); st.fill(c); st.plane(c, {picture: null, x: 0, y: 0, opacity: 255, colour: [1, 2, 3], colourOpacity: 128});
+out.roomFills = c.fills.slice();
+c = ctx();
+st.plane(c, {picture: {width: 100, height: 50}, x: 0, y: 0, opacity: 255, colour: [0, 0, 0, 0], colourOpacity: 0});
+out.roomTiles = c.drawn.slice();
+c = ctx(); st._backdrop(c, {x: 0, y: 0}); out.scene = c.drawn.slice();
+c = ctx(); st._backdrop(c, {x: 4, y: -6}); out.shaken = c.drawn.slice();
+// the frames of what stays on the field go on over what stands beside the field
+st.cel = function (items, cel, run) { items.push([cel[0], run.map.at(0, 0, 4, 0)[0]]); };
+var layer = {id: 'common:rain', clip: {n: 1, frames: [[[7], [8]]], keep: {loop: [0, 1]}}, t0: 0, frame: 0, age: 0};
+st._tick(layer, 10);
+var items = []; st._layerCels(items, layer, 10); out.rain = items.slice();
+st.view = [-12, -1, 650, 369]; items = []; st._layerCels(items, layer, 10); out.atTheBleed = items.slice();
+st.view = [-13, -1, 650, 369]; items = []; st._layerCels(items, layer, 10); out.pastTheBleed = items.slice();
+// the theme off, or the page a phone's: the canvas is the style sheet's again
+asked = false;
+st.layout();
+out.cleared = [st.room, st.view, said(), st.origin, [holder.width, holder.height]];
+// a room that lays out nothing yet: nothing is said, and the canvas is not the room's
+st = stage();
+var none = st.cover({getBoundingClientRect: function () { return box(0, 0, 0, 0); }}, 2);
+out.nothing = [none, st.room, said()];
+out.unasked = [st.cover(null, 2), said()];
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def _near(got, want, places=2):
+    """two structures equal, numbers to ``places`` (floating sums in different orders)"""
+    if isinstance(want, (list, tuple)):
+        assert isinstance(got, list) and len(got) == len(want), (got, want)
+        return all(_near(g, w, places) for g, w in zip(got, want))
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and got.keys() == want.keys(), (got, want)
+        return all(_near(got[k], want[k], places) for k in want)
+    if isinstance(want, (int, float)) and not isinstance(want, bool):
+        return abs(got - want) <= 0.5 * 10 ** -places + 1e-9
+    return got == want
+
+
+def _run_fx(input, body, setup=''):
     """What `body` prints, run after pbe.js, format.js, gif.js and fx.js in node with INPUT, FX (PBE.fx) and
-    GIF (PBE.gif) bound."""
+    GIF (PBE.gif) bound; ``setup`` is run before INPUT (a page for the stage: ``_ROOM_PAGE``)."""
     program = ''.join(_read(name) + '\n' for name in ('pbe.js', 'format.js', 'gif.js', 'fx.js'))
-    program += 'var FX = globalThis.PBE.fx, GIF = globalThis.PBE.gif;\nvar INPUT = ' + json.dumps(input) + ';\n'
+    program += 'var FX = globalThis.PBE.fx, GIF = globalThis.PBE.gif;\n' + setup + '\nvar INPUT = ' + json.dumps(input) + ';\n'
     result = subprocess.run([_node(), '-'], input=program + body + '\n', stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=120, encoding='utf-8')
     if result.returncode != 0:
@@ -3843,6 +4284,149 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(json.loads(got[9]), [['struck', 0.75, 'my', [224, 192, 104]], ['struck', 0.4, 'foe', [224, 192, 104]],
                                               ['struck', 1, 'my', [168, 168, 120]]])
 
+    def test_the_page_reads_the_sprites_a_beat_will_show_before_it_shows_them(self):
+        """The sprites a beat sets its Pokémon to are read as the beat is taken, not as a cue shows them: a Mega
+        Evolution's Pokémon is set to its other form as the clip of the evolution is over (``ui/beats.py``; until
+        2026-12-23 it was set as the clip began), and read then the sprite came a few frames late -- the Pokémon was
+        gone for them.  The file asked for is the window's own name of a sprite (``_sprite_file``, which
+        ``change_movie`` asks too).  Without cue views nothing is read; a store that cannot read sprites is not
+        asked."""
+        got = _run_fx({}, r"""
+var player = Object.create(FX.Player.prototype), asked = [], files = [];
+player.store = {sprite: function (file) { asked.push(file); return 'kept'; }};
+player.ui = {_sprite_file: function (name) { files.push(name); return name.toLowerCase() + '.gif'; }};
+var cues = [null, {my: {sprite: 'Mawile'}, foe: {sprite: 'Landorus-Therian'}}, {my: {sprite: 'Mawile-Mega'}, foe: {sprite: 'Landorus-Therian'}}];
+player._warm(cues);
+var out = [asked.slice(), files.slice()];
+player._warm(cues);                                   // another beat with the same views: the store answers what it kept
+out.push(asked.slice(4));
+player._warm(null); player._warm(undefined);
+out.push(asked.length === 8);
+player.store = {};                                    // a store that cannot read sprites
+player._warm(cues);
+out.push(asked.length === 8);
+process.stdout.write(JSON.stringify(out));
+""")
+        self.assertEqual(got, [
+            ['mawile.gif', 'landorus-therian.gif', 'mawile-mega.gif', 'landorus-therian.gif'],
+            ['Mawile', 'Landorus-Therian', 'Mawile-Mega', 'Landorus-Therian'],
+            ['mawile.gif', 'landorus-therian.gif', 'mawile-mega.gif', 'landorus-therian.gif'],
+            True, True])
+        take = re.search(r'Player\.prototype\._take = function \(.*?\n  \};', _read('fx.js'), re.S).group(0)
+        self.assertRegex(take, r"self\.store\.prefetch\(state\);\n      self\._warm\(cues\);\n      self\._plan\(playing, beat, state, done\);")
+        # the window names a sprite's file once
+        named = _run({}, r"""
+var UI = PBE.ClientUI.prototype, out = [], set = [], ui = Object.create(UI);
+ui._set_movie = function (label, img, file) { set.push(file); };
+ui.change_movie(true, 'Mawile Mega X'); ui.change_movie(false, 'Landorus-Therian'); ui.change_movie(false, 'none');
+out.push([UI._sprite_file.call(ui, 'Tapu Lele'), set.slice()]);
+process.stdout.write(JSON.stringify(out));
+""", _read('battle.js'))
+        self.assertEqual(named, [['tapu-lele.gif', ['mawile-mega-x.gif', 'landorus-therian.gif', 'none.gif']]])
+
+    def test_a_mega_evolution_s_form_is_set_as_its_clip_is_over_on_the_stage(self):
+        """The end cue of a Mega Evolution's step sets the window to the other form as the stage has the clip of
+        the step over, not as the cue comes on the plan's clock: on the page a clip begins after its own cue (the
+        lines and the state before it are set first, and its frames may be read first), so the clip ends after its
+        cue -- on 2026-12-23 the form was set 46 to 240 ms before the clip's last frames.  The stage asks what
+        waits as the clip is over (``run.then``); a step that takes the clip's place, or the end of the beat,
+        does not keep it waiting.  With no animations the window is set as the cue comes, as for any other step;
+        so it is where the step is on nobody's stage and nothing of it is being read."""
+        got = _run_fx({}, r"""
+(async function () {
+  var player = Object.create(FX.Player.prototype), out = [], set = [];
+  var part = {kind: 'transform', clip: FX.MEGA_CLIP, user: [0, 1], target: [0, 1]};
+  var other = {kind: 'sendout', clip: 'common:sendout', user: [0, 2], target: [0, 2]};
+  var beat = {kind: 'move', parts: [part], cues: []};
+  var playing = {cues: [{sprite: 'before'}, {sprite: 'before'}, {sprite: 'after'}], fields: [], rest: [], timers: []};
+  var end = {phase: 'end', part: 0, items: []}, start = {phase: 'start', part: 0, items: []};
+  player._say = function () {};
+  player._field = function () {};
+  player._step = function () {};                               // the cues alone here: the steps are played further down
+  player.ui = {apply: function (view) { set.push(view && view.sprite); }};
+  player.playing = playing;
+  // no animations: as the cue comes
+  player.stage = null;
+  player._cue(playing, beat, end, 2, null, false);
+  out.push(set.slice());
+  // the clip of the step is on the stage: the window waits for it, and is set as the stage says the clip is over
+  set = [];
+  player.stage = {run: {step: part}};
+  player._cue(playing, beat, end, 2, null, false);
+  out.push([set.slice(), typeof player.stage.run.then]);
+  player.stage.run.then();
+  out.push(set.slice());
+  // the beat was ended from outside before the clip was over: what waited sets nothing
+  set = [];
+  player._cue(playing, beat, end, 2, null, false);
+  var waiting = player.stage.run.then;
+  player.playing = {};
+  waiting();
+  out.push(set.slice());
+  player.playing = playing;
+  // another step's clip on the stage, and nothing of this step being read: as the cue comes
+  set = [];
+  player.stage = {run: {step: other}};
+  player._cue(playing, beat, end, 2, null, false);
+  player.stage = {run: null};
+  player._cue(playing, beat, end, 2, null, false);
+  out.push([set.slice(), player.stage.run === null]);
+  // the start cue and the hit cue of the step are not held
+  set = [];
+  player.stage = {run: {step: part}};
+  player._cue(playing, beat, start, 0, null, false);
+  player._cue(playing, beat, {phase: 'hit', part: 0, items: []}, 1, null, false);
+  out.push(set.slice());
+  // a step's run says which step it is; the end cue that came while the clip was read waits on it once it is on the stage
+  set = [];
+  delete player._step;
+  player.stage = {run: null, play: function (run) { this.run = run; }};
+  var reads = 0;
+  player.store = {index: {clips: {'common:megaevolution': {}, 'common:sendout': {}}},
+                  clip: function (id) { reads++; return new Promise(function (done) { setTimeout(function () { done({id: id, n: 43}); }, 5); }); }};
+  player._step(playing, part);
+  player._cue(playing, beat, end, 2, null, false);
+  out.push([set.slice(), playing.loading === part, player.stage.run === null]);
+  await new Promise(function (done) { setTimeout(done, 20); });
+  out.push([player.stage.run.step === part, playing.loading === null, playing.held === null, typeof player.stage.run.then]);
+  player.stage.run.then();
+  out.push(set.slice());
+  set = [];
+  player._step(playing, other);                                 // another step: no end cue waits for it
+  await new Promise(function (done) { setTimeout(done, 20); });
+  out.push([player.stage.run.step === other, player.stage.run.then === undefined, reads]);
+  process.stdout.write(JSON.stringify(out));
+})();
+""")
+        self.assertEqual(got, [
+            ['after'],
+            [[], 'function'],
+            ['after'],
+            [],
+            [['after', 'after'], True],
+            ['before', 'before'],
+            [[], True, True],
+            [True, True, True, 'function'],
+            ['after'],
+            [True, True, 2]])
+        # the stage asks what waits as the clip is over, before it draws the field as it rests; a step played over
+        # one that is not over does not keep it waiting; the end of the beat does not ask
+        source = _read('fx.js')
+        frame = re.search(r'Stage\.prototype\.frame = function \(now\) \{.*?\n  \};', source, re.S).group(0)
+        self.assertRegex(frame, r"this\.over\(run\);.*?\n\s+if \(run\.then\) run\.then\(\);.*?\n\s+run = this\.run = null;")
+        play = re.search(r'Stage\.prototype\.play = function \(run\) \{.*?\n  \};', source, re.S).group(0)
+        self.assertRegex(play, r"if \(this\.run && this\.run\.then\) this\.run\.then\(\);")
+        stop = re.search(r'Stage\.prototype\.stop = function \(\) \{.*?\n  \};', source, re.S).group(0)
+        self.assertNotRegex(stop, r'then')
+        stage = _run_fx({}, r"""
+var stage = Object.create(FX.Stage.prototype), asked = [];
+stage.run = {then: function () { asked.push('asked'); }};
+stage.wake = function () {};
+stage.play({});
+process.stdout.write(JSON.stringify([asked, stage.run.then === undefined]));
+""")
+        self.assertEqual(stage, [['asked'], True])
+
     def test_a_pokemon_that_went_back_or_fainted_is_not_drawn_again_until_another_is_set(self):
         """The step of a Pokémon going back or of one fainting, played to its end: the Pokémon is not drawn as it
         rests again in the pause that follows, nor until the window sets another sprite on its side.  (It was
@@ -4090,6 +4674,51 @@ process.stdout.write(JSON.stringify(got.concat(out)));""")
             ['tint', 'rgba(24,48,128,0.14)', 0, 0, 600, 370],
             ['plane', 'sun', 0, 0, 255, 0.35],                     # the sun's light, at a third
             ['plane', None, 0, 0, 0, 0.35]])                       # nothing in front (Plane draws nothing of it)
+
+    def test_the_canvas_is_the_field_s_room_where_a_theme_is_on_a_desk(self):
+        """Under a theme, on a desk, the room of the field is wider than the field, and the canvas of the animations
+        was the field and its bleed, clipped by #bg: a weather covered the middle of the room alone (the user's word
+        of 2026-12-22: ``ArenaThemeTests.test_the_canvas_is_the_whole_room_under_a_theme_on_a_desk_and_lays_the_wash_of_a_terrain``
+        says which element and what the style sheet does).  ``Stage.cover`` says the canvas's box on its own style --
+        what the room shows of itself, within its border, in the field's own pixels -- as the canvas is laid out, and
+        takes it off where the canvas is no longer the room's (the theme off, the page a phone's); ``view`` is what
+        of the canvas is drawn over, and planes (a weather's, a clip's), the tint of the rain and the frames of a
+        weather's clip (once more on either side, a field's width out) cover it; the scene is the whole picture of
+        the arena at the scale it has over the field, larger only by as much as the camera moves.  Where the canvas
+        is the client's own nothing changes: the backdrop's box is what is drawn over, as before."""
+        got = _run_fx({}, _ROOM_BODY, _ROOM_PAGE)
+        own = ['-52px', '-1px', '702px', '370px']
+        self.assertEqual(got['client'], [False, None, {}, 598, 368, [13, 13], [624, 394]])   # 13: the bleed and #bg's border
+        self.assertEqual(got['clientDraw'], [[[1, 0, 0, 598, 368], [1, 0, 0, 598, 368]], [['scene', 0, 0, 598, 368]]])
+        self.assertEqual(got['clientTiles'], [['pic', x, y, 736.5, 368.5] for x in (-736, 0) for y in (-368, 0)])
+        said = dict(zip(('left', 'top', 'width', 'height'), own))
+        self.assertTrue(_near(got['room'], [True, [-52, -1, 650, 369], said, 598, 368, [52, 1], [702, 370], [702, 370]]), got['room'])
+        self.assertEqual(got['roomFills'], [[1, -52, -1, 702, 370]] * 2)        # the whole canvas, not the backdrop's box
+        self.assertEqual(got['roomTiles'], [['pic', x, y, 736.5, 368.5] for x in (-736, 0) for y in (-368, 0, 368)])
+        # the scene: as high as the backdrop and centred on it (the picture's own scale, as the room's background has
+        # it: 1728 x 910 over 598 x 368), and covering the canvas
+        k, picture = 368 / 910, 1728 * 368 / 910
+        for name, shake in (('scene', (0, 0)), ('shaken', (4, -6))):
+            left, top, width, height = got[name][0][1:]
+            z = max((702 + 2 * abs(shake[0])) / picture, (370 + 2 * abs(shake[1])) / 368)
+            self.assertEqual(got[name][0][0], 'scene')
+            self.assertTrue(_near([left, top, width, height],
+                                  [299 + ((598 - picture) / 2 - 299) * z, 184 * (1 - z), picture * z, 368 * z]), got[name])
+            self.assertLessEqual(left, -52 - abs(shake[0]) + 1e-6)
+            self.assertLessEqual(top, -1 - abs(shake[1]) + 1e-6)
+            self.assertGreaterEqual(left + width, 650 + abs(shake[0]) - 1e-6)
+            self.assertGreaterEqual(top + height, 369 + abs(shake[1]) - 1e-6)
+        self.assertAlmostEqual(picture, 598 * 1.16866, delta=0.5)                # what web/arena.css says of it (--arena-ratio)
+        self.assertLess(max(1, 370 / 368) - 1, 0.006)                            # at rest the picture is the backdrop's own scale, within half a percent
+        # the frames of the rain: over the field, and once more on either side of it
+        self.assertEqual(got['rain'], [[7, 0], [8, 0], [7, -598], [7, 598], [8, -598], [8, 598]])
+        self.assertEqual(got['atTheBleed'], [[7, 0], [8, 0]])                    # no more of the canvas than the client's own: none
+        self.assertEqual(got['pastTheBleed'], [[7, 0], [8, 0], [7, -598], [7, 598], [8, -598], [8, 598]])
+        self.assertEqual(got['cleared'], [False, None, dict.fromkeys(('left', 'top', 'width', 'height'), ''), [13, 13], [624, 394]])
+        self.assertEqual(got['nothing'], [None, False, dict.fromkeys(('left', 'top', 'width', 'height'), '')])
+        self.assertEqual(got['unasked'], [None, dict.fromkeys(('left', 'top', 'width', 'height'), '')])
+        # what the page says of the canvas: #bg does not clip it where it is the room (web/arena.css)
+        self.assertIn('[data-layout="desktop"] #window.arena[data-fx="on"] #bg { overflow: visible; }', _read('arena.css'))
 
     def test_the_screen_of_a_clip_on_the_field(self):
         got = _run_fx({}, """
@@ -4482,7 +5111,8 @@ function fake() {
           }},
           stage: {play: function (run) {
             calls.push(['play', run.user, run.target, run.same, run.length, run.own || run.clip.id, run.color || null]);
-          }}};
+          }},
+          _play: FX.Player.prototype._play};
 }
 function step(kind, clip, user) {
   FX.Player.prototype._step.call(fake(), playing, {kind: kind, clip: clip, user: user, target: null, move: null});

@@ -775,9 +775,10 @@ class PlayerTests(unittest.TestCase):
         issue 152).
 
         A beat since 2026-12-13 says what the battle was at each of its cues (``'cues'``, ``ui/beats.py``): the
-        state of its end with that put back.  So a Mega Evolution is on the field from its own line, the HP before
+        state of its end with that put back.  So the HP before
         a blow is the HP before it, and a Pokémon that faints is still up until its fainting is over -- and gone at
-        the first cue after.  Before, a beat said nothing of it: everything but HP came with the state of the end,
+        the first cue after; and a Mega Evolution has the form it had until its clip is over (``ui/beats.py`` since
+        2026-12-23: until then it was on the field from its own line).  Before, a beat said nothing of it: everything but HP came with the state of the end,
         at whatever cue next set the window.  Cues that come to the same are one state (the player sets its window
         once); the state a beat is given with is not touched; a cue that leaves the window as it is has None."""
         drain = {'v': 1, 'kind': 'move', 'parts': [
@@ -848,8 +849,9 @@ class PlayerTests(unittest.TestCase):
             {'kind': 'move', 'clip': None, 'user': ['my', 0], 'target': ['foe', 0], 'move': 'icebeam',
              'start': [['log', 'Mine-Mega used Ice Beam!']],
              'hit': [['log', "(Theirs lost 50% of its health!)"], ['hp', 'foe', 0, -50.0]], 'end': []}],
-            # the blow is dealt before its line is told: the HP it takes is put back until the cue of that line
-            'cues': [before_all, whole, whole, whole, whole, None, None]}
+            # the blow is dealt before its line is told: the HP it takes is put back until the cue of that line; and
+            # the Pokémon is its other form as the clip of its evolution is over (the cues of that clip: the form it had)
+            'cues': [before_all, before_all, before_all, whole, whole, None, None]}
         knocked_out = dict(_beat(), v=2, parts=_beat()['parts'] + [{'lines': [['log', 'a line after the fainting']]}],
                            cues=[unhurt, unhurt, None, None, None, None, None, None])
 
@@ -877,7 +879,7 @@ class PlayerTests(unittest.TestCase):
         # a Pokémon that fainted in a beat was kept up to the end of it
         for beat, state, expected in [(plain, _state(), {2: [(down, ('Theirs', 1.0, True))]}),
                                      (evolved, state_of([1.0], my_name='Mine-Mega', foe_hps=(0.5,)),
-                                      each([(up, theirs_up), (mega, theirs_up), (mega, theirs_up), (mega, theirs_up),
+                                      each([(up, theirs_up), (up, theirs_up), (up, theirs_up), (mega, theirs_up),
                                             (mega, theirs_up), (mega, ('Theirs 0', 0.5, True)), (mega, ('Theirs 0', 0.5, True))])),
                                      (knocked_out, _state(),
                                       each([(up, ('Theirs', 1.0, True)), (up, ('Theirs', 1.0, True)),
@@ -901,6 +903,46 @@ class PlayerTests(unittest.TestCase):
             told, ours = played(beat, state)
             self.assertEqual({k: field(at) for k, at in ours.items()}, said[id(beat)])
         self.assertEqual(_hp(self.window), [(1.0, True), (0.0, True), (0.0, False)])
+
+    def test_a_mega_evolution_s_form_is_set_as_its_clip_is_over(self):
+        """A Mega Evolution is on the field in its other form as the clip of its evolution is over: the window is
+        set to it at the end cue of that step, which is the clip's end (43 frames: 2150 ms; the other steps end
+        their cue 350 ms after the clip, for the HP bar: ``ui/fx_plan.plan``) -- and until then the form it had
+        (``ui/beats.py``: the cues of that step but its last are as the event is told, which is before the engine
+        changes the Pokémon).  Until 2026-12-23 the window was set to the other form as the clip began.  The page
+        does the same (``tests/test_beats.py``, ``tests/test_ui_fx_plan.py``); the beat here is the director's own,
+        as a seat is sent it."""
+        from engine.events import EventMon, EventSeat
+        from tests.test_beats import CLIPS, told
+        mon = EventMon(EventSeat(0, 'Alice'), 0, 'Mine')
+        theirs = EventMon(EventSeat(1, 'Bob'), 0, 'Theirs')
+        before = (_state(True, 1.0), _state(True, 1.0))
+        after = (_state(True, 1.0), _state(True, 1.0))
+        for seat in after:
+            seat['my_team']['pkms'][0]['name'] = 'Mine-Mega'
+        names = [None]
+        director = beats.Director(CLIPS, {0: 0, 1: 0}.get, latency=0, standing=lambda: names[0])
+        names[0] = before
+        self.assertIsNone(director.feed(*told('mega', mon, val='Mine-Mega', text='Mine mega evolved!')))
+        names[0] = after
+        self.assertIsNone(director.feed(*told('use', mon, val='Ice Beam')))
+        beat = director.feed(*told('use', theirs, val='Earthquake'))      # the other side's move: the beat is done
+        self.assertEqual(beat['kind'], 'move')
+        self.assertEqual([[c[0]['my_team']['pkms'][0]['name'] for c in beat['cues'][:3]]], [['Mine', 'Mine', 'Mine-Mega']])
+        self.store.index['clips']['common:megaevolution'] = {'n': 43, 'hit': 7}
+        sent = beats.for_seat(beat, 0, CLIPS, {0: 0, 1: 0}.get, end=after[0])
+        self.taken = self.clock.now
+        self.assertTrue(self.player.takes({'state': after[0], 'log': 'the beat as text', 'action_required': None, 'beat': sent}))
+        self.player._tick()
+
+        def shown():
+            return [state['my_team']['pkms'][0]['name'] for state, _ in self.window.updates]
+        self.assertEqual(shown(), ['Mine'])                   # the clip begins: the form it had
+        self._until(2149)
+        self.assertEqual(shown(), ['Mine'])
+        self.assertEqual(self.stage.run['own'], 'glow')        # its clip is not in the store: drawn as a glow, for the clip's time
+        self._until(2150)
+        self.assertEqual(shown(), ['Mine', 'Mine-Mega'])      # as the clip is over: the other form
 
     def test_the_lines_of_no_step_are_shown_three_at_the_most_one_a_latency(self):
         beat = {'v': 1, 'kind': 'text', 'parts': [{'lines': [['log', 'a'], ['log', 'b'], ['log', 'c'], ['log', 'd'], ['log', 'e']]},

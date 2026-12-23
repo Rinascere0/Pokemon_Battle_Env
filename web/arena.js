@@ -67,6 +67,7 @@
   // styles the two round each other); on a phone's page of a battle the header is not on show (lobby.css) and the
   // window keeps its own
   var DESK = '(min-width: 960px) and (min-height: 560px)';
+  var CLIENT_ROOM = 54;                           // what the client's own bar leaves its percentage of a 150 track (battle.js)
   var current = null;                           // which theme is on (``name``)
   var opened = null;                            // the menu of the selector that is open, if one is
 
@@ -428,20 +429,35 @@
   // The percentage of an HP row reads at the right end of its track (the design's plates; the client's own box is
   // 150 wide from the track's left, and its right-aligned text would stand on the bar).  The track is as wide as
   // the theme's plate: said on the label at every message and layout, on a desk -- a phone's rows are the client's
-  // own, where its label already reads past the bar.  And the states of the field: the design shows the strip only
+  // own, where its label already reads past the bar.  And the bar leaves its number the room the number takes
+  // (``barRoom``, said on the track as data-hp-room: a theme's number is larger than the client's, and its full bar
+  // stood under the number until 2026-12-23).  And the states of the field: the design shows the strip only
   // where something is on it -- said on the strip as ``ar-cond-empty``, that web/arena.css takes it off while
   // nothing is (the client's own ``empty`` says the same of each row)
   function plates(ui) {
-    var sides = [[ui.myPivotMaxHP, ui.myPivotPct], [ui.foePivotMaxHP, ui.foePivotPct]], i, track, pct, w;
+    var sides = [[ui.myPivotMaxHP, ui.myPivotPct, ui.myPivotHP], [ui.foePivotMaxHP, ui.foePivotPct, ui.foePivotHP]];
+    var i, track, pct, w, made, was, moved = false;
     var laid = desk();                       // a desk's plates are the theme's; a phone's are the client's own, as they stand
     for (i = 0; i < sides.length; i++) {
       track = sides[i][0];
       pct = sides[i][1];
       if (!track || !pct) continue;
-      if (!laid) { if (pct.style.width) pct.style.width = ''; continue; }
-      w = track.offsetWidth + 'px';
-      if (track.offsetWidth && pct.style.width !== w) pct.style.width = w;
+      if (laid) {
+        w = track.offsetWidth + 'px';
+        if (track.offsetWidth && pct.style.width !== w) pct.style.width = w;
+      } else if (pct.style.width) pct.style.width = '';
+      // and how much of its track the bar leaves its percentage (``barRoom``): said on the track where it is more
+      // than the client's own, taken off where it is not (another theme, a phone's other layout, no theme)
+      made = barRoom(track, sides[i][2], pct);
+      was = track.getAttribute('data-hp-room');
+      if (made > CLIENT_ROOM) {
+        if (was !== String(made)) { track.setAttribute('data-hp-room', String(made)); moved = true; }
+      } else if (was) {
+        track.removeAttribute('data-hp-room');
+        moved = true;
+      }
     }
+    if (moved && ui._hp_relaid) ui._hp_relaid();   // the bars are so many pixels of their tracks again
     var panel = ui.byId('cond_panel');
     if (panel) {
       // read off the client's own marks, never off what is laid out: a strip taken off lays out nothing of its own,
@@ -453,6 +469,24 @@
       }
       panel.classList.toggle('ar-cond-empty', empty);
     }
+  }
+
+  // How much of its track the bar of a plate leaves at its right end for the percentage -- the plate's own pixels as
+  // the page lays them out, for battle.js _hp_apply_bar to take of the track's width: the bar's left edge, the
+  // label's padding, the number as the theme sets its type (``WIDEST``: 100.0 %, the widest it is) and the client's
+  // own 2 between the bar and its number.  The client's plate leaves 54 of that and the number stands clear of the
+  // bar; a theme's number is larger, and its full bar stood under the number (the user's word of 2026-12-22) --
+  // upright, Obsidian's bar began 4 further in than the client's for its rod.  Where the bar is not on show there
+  // is nothing to measure of it: asked again as the next state sets one.  Nothing is asked under no theme, nor
+  // where the page cannot be measured
+  var WIDEST = '100.0%';
+  var BREATH = 2;
+  function barRoom(track, bar, pct) {
+    var left, right;
+    if (name() === OFF || !root.getComputedStyle || !bar || !bar.offsetParent || !track.offsetWidth) return 0;
+    left = bar.offsetLeft - track.offsetLeft;
+    right = (pct.offsetLeft - track.offsetLeft) + pct.offsetWidth - (parseFloat(root.getComputedStyle(pct).paddingRight) || 0);
+    return left - right + track.offsetWidth + U.inkWidth(WIDEST, U.fontOf(pct)) + BREATH;
   }
 
   // The window was told of a message: the chips say who the sides are where they did not yet
@@ -491,23 +525,77 @@
   // ---- what stays on the field (web/fx.js) ---------------------------------------------------------
 
   // Whether the canvas draws a layer of the field (web/fx.js: the plane it keeps and the frames of it): of a
-  // terrain, under a theme, on a desk, it draws nothing (-1) -- there the canvas is only the middle of the field's
-  // room, and the wash of the terrain cut off at its edge was seen for a rectangle; the page lays the colour over
-  // the whole room instead (``field``, web/arena.css) and ``ground`` draws the rings.  A weather's layer is the
-  // canvas's as it is (0), as is everything where no theme is on and all that is on a phone (the canvas is the
-  // whole room there, upright and on its side: the client's own terrain is right as it is).
+  // terrain, under a theme, on a desk, it draws nothing (-1) -- the frames of the clip cross the sprites and their
+  // plates -- and the wash of its colour is laid over the room instead: the canvas's own where the canvas is the
+  // room (``wash``), the page's veil where it is not (web/arena.css .field-room::after); ``ground`` draws the rings.
+  // A weather's layer is the canvas's as it is (0), as is everything where no theme is on and all that is on a
+  // phone (the canvas is the whole room there, upright and on its side: the client's own terrain is right as it is).
   function soft(layer) {
     return desk() && name() !== OFF && terrain(layer) ? -1 : 0;
   }
 
+  // The field of the stage in ``holder`` (the canvas) is the field's whole room, and not the backdrop with its
+  // bleed: a desk's, under a theme.  The room is wider than the field there (the theme's scene stands on both sides
+  // of it: web/arena.css --arena-ratio), and what the canvas keeps on the field -- the scene, a weather -- covers
+  // the room as the scene of the page does.  Else null: the client's own canvas, and a phone's under a theme too (its
+  // room is the field's own box, to the pixel).  Asked of the canvas as it is laid out (web/fx.js Stage.layout)
+  function room(holder) {
+    var win = holder && holder.closest ? holder.closest('.client-root, #window') : null;
+    if (!win || name() === OFF || !desk()) return null;
+    return win.querySelector('.field-room') || null;
+  }
+
   // The field of the stage in ``holder`` (the canvas) has the terrain ``terrain`` (the engine's name for it; null:
   // none): said on the window's own element, that the room is washed with its colour while a theme is on a desk
-  // (``soft``).  Asked of every state the window is set to (Player._field)
+  // (``soft``).  And what the style sheet then says of the room's veil -- its colour and its strength, --arena-wash
+  // and --arena-veil on the window -- is read off it for the canvas, which lays the wash itself where it is the room
+  // (``wash``): once for a terrain under a theme, as either changes.  Asked of every state the window is set to
+  // (Player._field), and as a theme is laid on (``on``)
   function field(holder, terrain) {
-    var win = holder && holder.closest ? holder.closest('.client-root, #window') : null;
+    var win = holder && holder.closest ? holder.closest('.client-root, #window') : null, on, cs, found;
     if (!win) return;
-    if (terrain && name() !== OFF && desk()) win.setAttribute('data-arena-terrain', terrain);
+    on = !!terrain && name() !== OFF && desk();
+    if (on) win.setAttribute('data-arena-terrain', terrain);
     else win.removeAttribute('data-arena-terrain');
+    if (!on) win._arena_wash = win._arena_wash_of = null;
+    else if (win._arena_wash_of !== name() + ' ' + terrain) {
+      cs = root.getComputedStyle ? root.getComputedStyle(win) : null;
+      found = cs && /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(String(cs.getPropertyValue('--arena-wash')).trim());
+      win._arena_wash = found ? {rgb: [Number(found[1]), Number(found[2]), Number(found[3])],
+                                 a: parseFloat(cs.getPropertyValue('--arena-veil')) || 0} : null;
+      win._arena_wash_of = name() + ' ' + terrain;
+    }
+  }
+
+  // The wash of a terrain that lasts, laid by the canvas where the canvas is the field's whole room (``room``: the
+  // animations on, a theme, a desk) -- in the colour and at the strength the style sheet gives the room's veil
+  // (``field`` reads them), fading in and out as the veil does (web/arena.css: 600 ms).  Wherever the canvas is not
+  // the room the veil is the page's own and nothing is drawn.  Asked of each frame after the scene and before what
+  // stays on the field (web/fx.js frame).  Until 2026-12-23 the veil stood under the canvas, which painted the
+  // middle of the room: the room was tinted at its edges alone, as a weather covered its middle alone
+  var FADE = 600;
+  function wash(ctx, stage, now) {
+    var win = stage.holder && stage.holder.closest ? stage.holder.closest('.client-root, #window') : null, one, want, to, k, a, v;
+    if (!win || !stage.room || !stage.view) return;
+    one = stage._veil || (stage._veil = {rgb: null, a: 0, from: 0, to: 0, t0: 0});   // the wash as this canvas has it
+    want = name() !== OFF && desk() ? win._arena_wash : null;
+    to = want ? want.a : 0;
+    if (one.to !== to || (want && String(one.rgb) !== String(want.rgb))) {
+      one.from = one.a;                             // a terrain came, went or changed: from where the wash stands
+      one.t0 = now;
+      one.to = to;
+      if (want) one.rgb = want.rgb;                 // (going, it fades out in the colour it had)
+    }
+    k = Math.min(1, (now - one.t0) / FADE);
+    a = one.from + (one.to - one.from) * k * k * (3 - 2 * k);
+    one.a = a;
+    if (a > 0.001 && one.rgb) {
+      ctx.fillStyle = 'rgb(' + one.rgb.join(',') + ')';
+      ctx.globalAlpha = Math.min(1, a);
+      v = stage.view;
+      ctx.fillRect(v[0], v[1], v[2] - v[0], v[3] - v[1]);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // whether a layer of the field is a terrain's (its clip's id ends so), and not a weather's
@@ -677,5 +765,6 @@
     WORDS: WORDS, SAY: SAY,
     cover: cover, names: names, name: name, remembered: remembered, restore: restore, set: set,
     fit: fit, dock: dock, told: told, shown: shown, wire: wire, field: field, soft: soft, ground: ground, terrain: terrain,
+    room: room, wash: wash,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
