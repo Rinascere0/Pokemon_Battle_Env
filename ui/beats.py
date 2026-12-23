@@ -301,6 +301,13 @@ class Director:
                 step is not None and self._goes_on(step)):
             self.step = None           # what follows a step that is no move is told after it
         at = self._tell(event, text)
+        if name == 'mega' and standing is not None:
+            # A Mega Evolution is told of before the Pokemon is the other form (engine/mon.py mega_evolve), and the
+            # form is shown once the clip of the evolution is over, not as the clip begins (the user's word of
+            # 2026-12-22): the cues of its step up to its end are as the battle stands as this event is told.  The
+            # end cue is settled as the next event comes, or as the beat ends, and is the other form then.
+            self.beat['cues'][at], self.beat['cues'][at + 1] = standing, standing
+            self._final = at + 1
         if self._cue is not None and at != self._cue:
             self._settle(standing, event, at)             # the cue before: as the battle stands as this event is told
         if name == 'withdraw' and standing is not None:   # told to go back: the one going back is still on the field

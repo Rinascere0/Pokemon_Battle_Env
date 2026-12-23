@@ -29,6 +29,7 @@ USER = (128, 224)                  # Battle::Scene::FOCUSUSER_X/Y, FOCUSTARGET_X
 TARGET = (384, 96)
 LATENCY = 200                      # ms: the pace of the lines (ui/beats.py Director.latency)
 AFTER_CLIP = beats.AFTER_CLIP * 1000
+MEGA_CLIP = 'common:megaevolution'          # ui/beats.py OTHERS: the clip a Mega Evolution opens with
 MOST_LINES = beats.MOST_LINES
 SENDOUT, WITHDRAW, FAINT, HIT = beats.SENDOUT, beats.WITHDRAW, beats.FAINT, beats.HIT
 OTHER = 0.25                       # OWN_SECONDS[None]: a step the catalog has no clip for
@@ -150,9 +151,12 @@ def plan(beat, clips, speed=1):
             t += min(len(lines), MOST_LINES) * latency
             continue
         ms, hit = seconds(part, clips) * 1000 / speed, lands(part, clips) / speed
+        # a Mega Evolution's step ends its cue as its clip is over, not after the pause the other steps keep for the
+        # HP bar (there is none to walk there): the Pokemon is shown in its other form as the animation is done
+        end = t + ms if part.get('clip') == MEGA_CLIP else t + ms + after
         cues.append({'t': t, 'phase': 'start', 'part': i, 'items': part.get('start') or []})
         cues.append({'t': t + hit, 'phase': 'hit', 'part': i, 'items': part.get('hit') or []})
-        cues.append({'t': t + ms + after, 'phase': 'end', 'part': i, 'items': part.get('end') or []})
+        cues.append({'t': end, 'phase': 'end', 'part': i, 'items': part.get('end') or []})
         steps.append({'t0': t, 't1': t + ms, 'hit': t + hit, 'part': part})
         t += ms + after
     return {'length': max(t, latency), 'cues': cues, 'steps': steps}

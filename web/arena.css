@@ -334,7 +334,7 @@
 }
 [data-arena-theme="ember"] #window.arena .ar-banner .ar-side {
   background: none; border: 0; clip-path: none; border-radius: 0;
-  height: auto; line-height: 48px; padding: 0 10px;
+  height: auto; line-height: 48px; padding: 0 10px; text-align: center;   /* each name in the middle of its own half (2026-12-23) */
   color: #44271c; font-family: var(--ar-serif); font-size: 24px; font-weight: 700;
 }
 [data-layout="desktop"][data-arena-theme="ember"] #window.arena .ar-banner .round-badge {
@@ -382,6 +382,11 @@
   background-size: cover; background-position: center;
 }
 #window.arena .field-backdrop { border-color: transparent; border-radius: 0; }
+/* the canvas of the animations is the room, where a theme is on a desk and the animations are on (web/fx.js cover,
+   web/arena.js room): the scene, a weather and the wash of a terrain are drawn over all of it.  #bg does not clip
+   it there -- the room's own overflow and rounding do.  (Until 2026-12-23 the canvas was the field and its bleed,
+   clipped by #bg: on a wide screen the room was the wider, and a weather covered the middle of it alone.) */
+[data-layout="desktop"] #window.arena[data-fx="on"] #bg { overflow: visible; }
 /* the two strips of shade and the twelve thumbnails are not on a theme's field */
 #window.arena .side-vignette { display: none; }
 #window.arena #field .pkm-thumb { display: none; }
@@ -453,17 +458,20 @@
    under the Pokémon and their plates; the rings it draws on the ground are web/arena.js ground.  The clip's own
    frames are not drawn under a theme (they crossed the sprites and their plates) */
 #window.arena .field-room { isolation: isolate; }
-/* a lasting terrain: the veil stands over the room's scene and under the field (#field takes z 1) -- the canvas
-   draws nothing of the terrain under a theme, so the veil reads through its clear pixels, as the client's own
-   terrain does, and the margins of the room are tinted with it too */
+/* a lasting terrain: the veil stands over the room's scene and under the field (#field takes z 1).  The canvas
+   draws nothing of the terrain's clip under a theme; where the canvas is the room and the animations are on it lays
+   this wash itself, over the whole room (web/arena.js wash, which reads the colour and the strength here), and the
+   veil is not seen under it; the veil is what is seen wherever the canvas is not the room */
 [data-layout="desktop"] #window.arena .field-room::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background-color: var(--arena-wash, transparent); opacity: 0;
+  background-color: var(--arena-wash, transparent); opacity: var(--arena-veil, 0);
   transition: opacity 600ms ease;
 }
 [data-layout="desktop"] #window.arena .field-room::after { z-index: 0; }
 [data-layout="desktop"] #window.arena #field { z-index: 1; }
-[data-layout="desktop"] #window.arena[data-arena-terrain] .field-room::after { opacity: 0.12; }
+/* how strong the wash is: said once, on the window, for the veil and for the canvas alike (web/arena.js field reads
+   both of the window; the canvas fades its own wash in over the veil's 600 ms) */
+[data-layout="desktop"] #window.arena[data-arena-terrain] { --arena-veil: 0.12; }
 #window.arena[data-arena-theme="obsidian"][data-arena-terrain="psychicterrain"] { --arena-wash: rgb(185, 122, 240); }
 #window.arena[data-arena-theme="obsidian"][data-arena-terrain="electricterrain"] { --arena-wash: rgb(227, 196, 106); }
 #window.arena[data-arena-theme="obsidian"][data-arena-terrain="grassyterrain"] { --arena-wash: rgb(111, 191, 115); }
@@ -514,6 +522,11 @@
   }
   #window.arena[data-arena-theme="ember"] .cond-panel.ar-cond-empty { visibility: hidden; }
 }
+/* the tag stands over the room and takes no room of its own, so the field is not fitted less the room a strip
+   under it would take (battle.js _fit_field reads --states-take-room; until 2026-12-23 it read "yes" here, the
+   client's own, and the field was fitted 42 px shorter than its box had -- while the banner's 68 over the room
+   were not taken and the room stood under the "Moves" title: docs/PENDING_ISSUES.md had it as 205) */
+[data-layout="desktop"][data-arena-theme="ember"] #window.arena.fitted { --states-take-room: no; }
 [data-arena-theme="ember"] #window.arena .cond-group[data-side="field"]::before { display: none; }
 [data-arena-theme="ember"] #window.arena .cond-group[data-side="field"] {
   color: var(--arena-terrain-text); font-family: var(--ar-serif); font-weight: 600;
@@ -716,6 +729,11 @@
 }
 [data-layout="desktop"] #window.arena .ar-foe .pkm-thumb { height: 64px; }
 #window.arena .ar-foe .pkm-thumb canvas { left: 50%; top: 50%; width: calc(100% - 10px); height: calc(100% - 10px); transform: translate(-50%, -50%); }
+/* a desk's card is a sixth of the panel wide and 64 high, and is not square: the picture (a canvas of 43 x 43) is
+   drawn square in it, as large as it can be, in the middle -- the canvas's box is as wide as the card, its picture is
+   not (until 2026-12-23 it was stretched to the box: the small logos of the other side's Pokémon came out long, and
+   flat on a narrow desk).  A phone's cards are square, where the box and the picture are one */
+[data-layout="desktop"] #window.arena .ar-foe .pkm-thumb canvas { object-fit: contain; }
 #window.arena .ar-foe .pkm-thumb[data-on-field="1"] { border-color: var(--arena-opponent); box-shadow: 0 0 0 1px var(--arena-opponent); }
 [data-arena-theme="ember"] #window.arena .ar-foe .pkm-thumb[data-on-field="1"] { border-color: var(--arena-amber); box-shadow: 0 0 0 1px var(--arena-amber); }
 #window.arena .ar-foe .pkm-thumb[data-faint="1"] { background-color: var(--arena-panel); border-style: dashed; }

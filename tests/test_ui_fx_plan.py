@@ -113,6 +113,41 @@ process.stdout.write(JSON.stringify(out));""")
             mine = _laid(case['beat'], CLIPS['clips'], case['speed'])
             self.assertTrue(close(mine, row), (case['speed'], json.dumps(case['beat'])[:400], mine[:1], row[:1]))
 
+    def test_a_mega_evolution_s_step_ends_its_cue_as_its_clip_is_over(self):
+        """A Mega Evolution opens a move's beat with a step of its own clip (``ui/beats.py`` ``OTHERS``: 43 frames,
+        2.15 s).  Its end cue -- the one that sets the Pokemon to its other form (``tests/test_beats.py``: the cues
+        before it keep the form it had) -- comes as the clip is over, not after the 350 ms the other steps keep for
+        the HP bar, which has nothing to walk there: the Pokemon changes as the animation is done (the user's word
+        of 2026-12-22; the cue was after the pause until 2026-12-23, and the form changed as the clip began).  The
+        beat takes as long as before: the pause is still there before what follows, as the battle waits for it.
+        The same on the page."""
+        clips = {'clips': dict(CLIPS['clips'], **{'common:megaevolution': {'n': 43, 'hit': 7}, 'move:playrough': {'n': 40, 'hit': 8}}),
+                 'moves': dict(CLIPS['moves'], playrough={'move': 'move:playrough'})}
+        beat = {'v': 1, 'kind': 'move', 'parts': [
+            {'kind': 'other', 'clip': plan.MEGA_CLIP, 'user': ['my', 0], 'target': ['my', 0],
+             'start': [['log', 'Mawile mega evolved!']], 'hit': [], 'end': []},
+            {'kind': 'move', 'clip': 'move:playrough', 'move': 'playrough', 'user': ['my', 0], 'target': ['foe', 1],
+             'start': [['log', 'Mawile-Mega used Play Rough!']], 'hit': [['hp', 'foe', 1, -30]], 'end': []}]}
+        self.assertEqual(plan.MEGA_CLIP, 'common:megaevolution')
+        self.assertEqual(beats.OTHERS['mega'], plan.MEGA_CLIP)
+        got = _run_fx({'beat': beat, 'clips': clips}, """
+var p = FX.plan(INPUT.beat, INPUT.clips.clips, 1);
+process.stdout.write(JSON.stringify([p.length, p.cues.map(function (cue) { return [cue.t, cue.phase, cue.part, cue.items]; }),
+                                     p.steps.map(function (s) { return [s.t0, s.t1, s.hit]; }), FX.MEGA_CLIP]));""")
+        self.assertTrue(close(_laid(beat, clips['clips'], 1), got[:3]), (_laid(beat, clips['clips'], 1), got[:3]))
+        self.assertEqual(got[3], plan.MEGA_CLIP)
+        laid = plan.plan(beat, clips['clips'], 1)
+        self.assertEqual([(c['phase'], c['t']) for c in laid['cues']],
+                         [('start', 0), ('hit', 350), ('end', 2150),       # the clip's end: the form changes
+                          ('start', 2500), ('hit', 2900), ('end', 4850)])  # the pause (350) kept before the move
+        self.assertEqual(laid['length'], 4850)
+        self.assertAlmostEqual(laid['length'] / 1000.0,
+                               beats.Director(clips, lambda seat: 0).seconds({'kind': 'move', 'parts': beat['parts']}), places=6)
+        # another step with the same length ends its cue after the pause, as every step does
+        other = {'v': 1, 'kind': 'move', 'parts': [dict(beat['parts'][0], clip='common:statup')]}
+        laid = plan.plan(other, dict(clips['clips'], **{'common:statup': {'n': 43, 'hit': 7}}), 1)
+        self.assertEqual([(c['phase'], c['t']) for c in laid['cues']], [('start', 0), ('hit', 350), ('end', 2500)])
+
     def test_what_a_beat_takes_is_what_the_battle_waits(self):
         """The plan's length is ``Director.seconds``: the battle waits no longer than the window takes."""
         rng = self.rng
