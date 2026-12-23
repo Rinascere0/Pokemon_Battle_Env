@@ -1,6 +1,6 @@
 # 规则覆盖报告（阶段 5 结构收口）
 
-> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0–R6-b（PR #127–#144，均已合入）** + **R7（PR #147，最后 9 条规则修复，规则修复批次收官）** 后的程序树（`59faa81`，基线 `master` `9dbae8c`）。
+> 统计基准：架构重构阶段 5（[`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)）纯结构批次 5a–5h 收口 + 规则修复 **R0–R7（PR #127–#147，均已合入）** + **R8（回合末的一条流 + 魔法防守，见 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 第 10 节 R8 的记录）** 后的程序树（`13b95e7` 加 R8 的改动，基线 `master` `13b95e7`）。
 > 语料与数据：607 局规则语料（`tests/equivalence_rules.json.gz`）、500 套预置队伍（`team/`）、第七世代数据表（`data/moves.py`、`data/pokedex.py`、`data/abilities.py`、`data/items.py`、`data/dex.py`）。
 > 工具：`tools/rule_names.py`（清单扫描）、`tools/rule_coverage.py`（带探针重放与处理函数命中统计）。详细原理与格式见 [`plans/EQUIVALENCE_TOOL.md`](plans/EQUIVALENCE_TOOL.md) 第 6.1 节；规则批次与规则修复 PR 验收口径见 [`agent_docs/ACCEPTANCE.md`](agent_docs/ACCEPTANCE.md) 第 5.9 节。
 
@@ -38,6 +38,7 @@
 | R6-a 18 条招式机制修复 | #143 | 574（331 / 158 / 85） | 582 | 882（880） | 2,108/2,108（0） | 30 份 post-R2 基线 8,974 差异 0 未解释 | 规则修复（原 #5/#7/#9–#11/#13/#24/#33/#36–#38/#44–#46/#66/#178/#180/#190，34/34 变异全见；SmartAI 两回合校准） |
 | R6-b 6 条状态/易变/场地修复 | #144 | 623（380 / 158 / 85） | 636 | 978（974） | 2,130/2,130（0） | 30 份 post-R2 基线 8,974 差异 0 未解释 | 规则修复（原 #42/#43/#85/#138/#191/#199，51/51 变异全见；场地未读清零；607 局规则语料） |
 | **R7 最后 9 条规则修复（收官）** | **#147** | **625（382 / 158 / 85）** | **636** | **980（976）** | **2,140/2,140（0）** | **30 份 post-R2 基线 8,974 差异 0 未解释** | 规则修复（原 #3/#62/#63/#64/#103/#109/#176/#177/#189，14/14 变异全见；`规则错误` 清零，R0–R7 收官） |
+| **R8 回合末的一条流 + 魔法防守** | — | 625（382 / 158 / 85） | **637** | **986（982）** | **2,140/2,140（0）** | 最新基线（`20261215_master_d413e97/stage6`）逐局审计 4,886 局差异全部归因（0 未解释） | 回合末判定成一条按速度排的流（官方次序表）、魔法防守免伤不再出字、同速硬币；39/39 变异全见；607 局语料重录（45 局变，全部声明） |
 
 \* 注：5b-3 合入时 `field_settle.py` 登记 23 个场地处理函数，5c-2/5d 整理后场地处理函数定格为 42 个（`field_query.py` 22 + `field_settle.py` 20）。R1（1,974/1,975）与 R1-b（1,987/1,988）的唯一 1 条预存失败为原 #202 `test_session.py` 动画对照（已于 PR #133 修复）；R2 全套门禁 `gate-r2b` 1,997/1,997 全绿 0 跳过（变基纳入 PR #131 `test_ci_tools` 16 条后全仓 100 模块 / 2,013 用例，受影响模块 121/121 全绿）。
 
@@ -48,7 +49,7 @@
 
 ---
 
-## 2. 规则层目录与 636 个登记处理函数分布
+## 2. 规则层目录与 637 个登记处理函数分布
 
 阶段 5 在 `engine/hooks.py`、`engine/effects/`、`engine/rules/`、`data/dex.py`、`data/rules/gen7.py` 落成完整的规则层：
 
@@ -56,13 +57,13 @@
 
 | 家族（注册表） | 登记数 | 涉及独立名称 | 钩子点数 | 模块明细（登记数） |
 |---|---:|---:|---:|---|
-| 特性（`ABILITY_HOOKS`） | 241 | 199 | 90 | `ability_query.py`（84，纯查询）、`ability_status.py`（51）、`abilities.py`（38）、`ability_entry.py`（27）、`ability_hit.py`（22）、`ability_move.py`（19） |
+| 特性（`ABILITY_HOOKS`） | 242 | 199 | 90 | `ability_query.py`（84，纯查询）、`ability_status.py`（51）、`abilities.py`（39）、`ability_entry.py`（27）、`ability_hit.py`（22）、`ability_move.py`（19） |
 | 招式（`MOVE_HOOKS` + `MOVE_POINT_HOOKS`） | 172 | 151 | 26 | `moves_settle.py`（64，15 个钩子点）、`moves_status.py`（61，主入口 `@move(id)`）、`moves_query.py`（47，纯查询，10 个钩子点） |
 | 道具（`ITEM_HOOKS`） | 111 | 102 | 27 | `item_query.py`（79，纯查询，9 个钩子点）、`item_settle.py`（32，18 个钩子点） |
 | 场地状态（`FIELD_HOOKS`） | 61 | 39 | 19 | `field_query.py`（36，纯查询，11 个钩子点）、`field_settle.py`（25，8 个钩子点） |
 | 回合内状态（`VOLATILE_HOOKS`） | 48 | 27 | 12 | `status_settle.py`（37）、`status_query.py`（11，纯查询） |
 | 异常状态（`STATUS_HOOKS`） | 3 | 3 | 1 | `status_settle.py`（3，`before_move`） |
-| **合计** | **636** | — | **175** | **15 个规则处理模块** |
+| **合计** | **637** | — | **175** | **15 个规则处理模块** |
 
 ### 2.2 声明表、通用效果与基础设施模块
 

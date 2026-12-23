@@ -143,7 +143,8 @@ def apply_recoil(log, user, env, players, move, dmg, *, damage):
             damage(log, user, env, players, recoil, direct=True)
         return
     if 'recoil' in move and dmg > 0 and user.alive:
-        if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, log, user, players):
+        if not hooks.ask(hooks.ABILITY_HOOKS, 'prevent_recoil', user.ability, log, user, players) \
+                and not hooks.ask(hooks.ABILITY_HOOKS, 'before_damage', user.ability, None):
             recoil = int(move['recoil'][0] / move['recoil'][1] * dmg)
             emit(log, actor=user, event='recoil', players=players)
             damage(log, user, env, players, recoil)

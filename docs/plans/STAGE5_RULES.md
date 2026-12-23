@@ -1,6 +1,6 @@
 # 阶段 5 的方案：数据驱动的规则层
 
-> 状态：**纯结构批次 5a–5h 与规则修复 R0–R6-b（PR #127–#144，R0/R1 `6579e27`/`fd67066`、R1-b `0396594`、R2 `325227e`、R3 `4676b14`、R4 `5232570`、R5/R6-a `fa53d36`、R6-b `ba5077d`）均已合入 `master`（post-R2 `stage5/` 30 份基线录在 `0f26775`）。** 规则修复 **R7（PR #147，最后 9 条规则问题：原 #3/#62/#63/#64/#103/#109/#176/#177/#189）已合入 `master`（squash `e404b75`；R7 代码与 PR 树 `ba742c1` 逐字节一致。CI 首跑的 `group / neural` 挂在 apt 装 Qt 系统库的瞬时抖动上，`Tests` 步骤未运行，API 重跑全绿；本机同树全组复跑 221/221）：`data/pokedex.py` 34 个零体重形态补齐官方体重、冰/电属性免疫冻结/麻痹、解冻招式直接结算、精神场地与快速防守只挡正先制且只保护接地目标、强制换人随机拖人、首发第一回合即判换人限制、重力使全员接地、电气地形只防接地的睡眠、墙与极光幕不叠 1/4，先失败回归测试 9/9 失败（修后 9/9）、变异检查 **14/14 全见**、单提交完整 L3 门禁 `gate-r7b` 全套 **2,140/2,140 通过、0 失败、0 错误、0 跳过**、冒烟 5/5 过、30 份 post-R2 基线 **8,974 处差异 100% 归因 0 未解释 0 崩溃**；**至此待修清单中 `规则错误` 类条目清零，阶段 5 规则修复批次（R0–R7）全部收官**；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（636 个登记处理函数、636 处规则代码登记、607 局规则语料）。  ·  基线：阶段 4 旧基线录在 `07a424a` 上（2026-12-08，不覆盖），post-R2 `stage5/` 新基线录在 `0f26775` 上（2026-12-14，30 份记录，不覆盖旧基线）  ·  更新：2026-12-14（R7 最后 9 条 PR #147，规则修复收官）
+> 状态：**纯结构批次 5a–5h 与规则修复 R0–R6-b（PR #127–#144，R0/R1 `6579e27`/`fd67066`、R1-b `0396594`、R2 `325227e`、R3 `4676b14`、R4 `5232570`、R5/R6-a `fa53d36`、R6-b `ba5077d`）均已合入 `master`（post-R2 `stage5/` 30 份基线录在 `0f26775`）。** 规则修复 **R7（PR #147，最后 9 条规则问题：原 #3/#62/#63/#64/#103/#109/#176/#177/#189）已合入 `master`（squash `e404b75`；R7 代码与 PR 树 `ba742c1` 逐字节一致。CI 首跑的 `group / neural` 挂在 apt 装 Qt 系统库的瞬时抖动上，`Tests` 步骤未运行，API 重跑全绿；本机同树全组复跑 221/221）：`data/pokedex.py` 34 个零体重形态补齐官方体重、冰/电属性免疫冻结/麻痹、解冻招式直接结算、精神场地与快速防守只挡正先制且只保护接地目标、强制换人随机拖人、首发第一回合即判换人限制、重力使全员接地、电气地形只防接地的睡眠、墙与极光幕不叠 1/4，先失败回归测试 9/9 失败（修后 9/9）、变异检查 **14/14 全见**、单提交完整 L3 门禁 `gate-r7b` 全套 **2,140/2,140 通过、0 失败、0 错误、0 跳过**、冒烟 5/5 过、30 份 post-R2 基线 **8,974 处差异 100% 归因 0 未解释 0 崩溃**；**至此待修清单中 `规则错误` 类条目清零，阶段 5 规则修复批次（R0–R7）全部收官**；规则覆盖报告已同步更新至 [`../RULE_COVERAGE.md`](../RULE_COVERAGE.md)（636 个登记处理函数、636 处规则代码登记、607 局规则语料）。  ·  基线：阶段 4 旧基线录在 `07a424a` 上（2026-12-08，不覆盖），post-R2 `stage5/` 新基线录在 `0f26775` 上（2026-12-14，30 份记录，不覆盖旧基线）  ·  更新：2026-12-23（R8：回合末的一条流 + 魔法防守，分支 `fix/end-of-turn-residuals`，PR 未开；R0–R7 已全部合入收官）
 > 等用户决定：1.2 节里其余默认做法（`_was_*` 四条旧对照与 `_was_finish_turn` 已于 2026-12-14 由 PR #152 删除）。已合入轮次的工作区目录已于 2026-12-14 按 WORKFLOW 第 12 节清理（46 个 `pbe_stage4*`/`pbe_stage5*` 目录，约 14.2 GB；仓库外的等价性基线一条未动）。下一步是阶段 6（[`STAGE6_LAYOUT.md`](STAGE6_LAYOUT.md)），等用户点头开批。
 
 [`ARCHITECTURE_PROPOSAL.md`](ARCHITECTURE_PROPOSAL.md) 第 7 节的“阶段 5”一行和第 4.4 节写的是要做成什么；这里写照今天的代码怎么分批做过去、每一批怎么证明没有改坏。文中的“提案”指那份文件，“第 N 条”指 [`../PENDING_ISSUES.md`](../PENDING_ISSUES.md) 里的编号，“验收”指 [`../agent_docs/ACCEPTANCE.md`](../agent_docs/ACCEPTANCE.md)，“预算”指 [`../agent_docs/DELIVERY.md`](../agent_docs/DELIVERY.md) 第 7 节。代码的行号是 `master` 的 `2475423`。代码块都是示意，用来说明接口的形状。
@@ -113,7 +113,7 @@
 ### 2.5 `damage`、`end_turn` 和换人内部的次序（`engine/mon.py`）
 
 - **`damage`（501–625）**：活着没有 → Magic Guard（只管间接伤害）→ 算数 → 隐形岩的属性倍数、Heatproof（只管间接伤害）→ 替身 → Disguise → 致命不致命 → Focus Sash、Endure（只在致命时；Sturdy 不在，第 52 条）→ 活下来才有：Air Balloon、Illusion、Color Change、Weak Armor、Sitrus Berry、几种树果 → Emergency Exit 的记号 → Rage。倒下那一段（547–567）：先 Destiny Bond（使用者跟着倒下），然后才轮到 Battle Bond、Moxie、Beast Boost（第 185 条）。交回的数当数字用：−1 是替身挡了，False 是没扣，0 是倒下了。
-- **`end_turn`（628–790）**：先回复后伤害：标志、守住计数、Leftovers → Poison Heal → Shed Skin → Grassy Terrain → Black Sludge → Nightmare → 剧毒、中毒、灼伤 → 睡眠 → Solar Power、Dry Skin、Rain Dish、Ice Body → 天气伤害 → Hydration → Leech Seed → 束缚 → 蓄力 → Speed Boost → Moody → Toxic Orb、Flame Orb → 17 个按回合计的状态各减一 → Uproar → Harvest。两只宝可梦的 `end_turn` 按座位交答案的先后跑（`engine/turn.py:936–937`），回合末所有的随机数都跟着这个次序。
+- **`end_turn`（628–790）**：先回复后伤害：标志、守住计数、Leftovers → Poison Heal → Shed Skin → Grassy Terrain → Black Sludge → Nightmare → 剧毒、中毒、灼伤 → 睡眠 → Solar Power、Dry Skin、Rain Dish、Ice Body → 天气伤害 → Hydration → Leech Seed → 束缚 → 蓄力 → Speed Boost → Moody → Toxic Orb、Flame Orb → 17 个按回合计的状态各减一 → Uproar → Harvest。两只宝可梦的 `end_turn` 按座位交答案的先后跑（`engine/turn.py:936–937`），回合末所有的随机数都跟着这个次序。**这一段写的是 2026-12-11 的次序，R8（2026-12-23）起不再是这样**：回合末由 `engine/utils.py` 的 `Utils.residuals` 跑成全场的一条流，每一处判定站它的官方位置、同一位置按速度，见第 10 节 R8 的记录和那个函数的说明。
 - **`add_status`（218–277）**：十一种拒绝各有次序、各有说法，然后才真加上、抽睡眠的回合数、Synchronize、Lum Berry。**`boost`（423–498）**：White Herb 先于所有特性问。
 - **`switch`（870–949）**：先 `reset` 旧的，位置条件治疗新的，它的标志、能力值，然后才是入场的钉子。
 
@@ -131,6 +131,7 @@
 | `calc_dmg`（1190、1201） | 要害（几率是 0 也抽）、乱数；每段两个 |
 | `effect_move`（678、719–751、803、817、827、857） | 段数、会抽的接触特性、每个附加效果一次（几率 100 也抽）、Stench、Tri Attack、Outrage 的结束 |
 | `end_turn`（652、751、785） | Shed Skin（有没有异常都抽）、Moody、Harvest |
+| `Utils.residuals`（R8 起，`engine/utils.py`） | 双方同速且都在场时回合末的硬币，每回合末一次；Shed Skin 挪到了流的最后，Moody、Harvest 仍在最后；两只宝可梦的抽数谁先谁后跟着流的速度次序 |
 
 伤害公式里其余的倍数是**一个浮点数按源码次序连乘**、只在最后截断一次（`engine/queries.py:411–594`、230）：钩子换了相乘的次序，末位会变。
 
@@ -904,6 +905,24 @@ def ask(point, pkm, **given):
   - **先失败与变异检查：** `tests.test_rules_fixes_r6a` 在未改 `ee857f6` 上 **17/17 失败**（failures=18, errors=0），修复后 17/17 通过；`tools/mutations_r6a.py` 34 项逐项撤回并 SHA-256 还原，**34/34 全见（0 漏网）**。
   - **单提交完整 L3 门禁 `gate-r6a-final`（`e7d7e39`，变基至 `5f7b211` 对应 `4a30f89` 文件树逐字节一致，`TMPDIR=/tmp`，三子模块检出，`web-r6a-3` `:30052` 已停）：** 冒烟 5/5 退出码 0（35 s）；全套单元测试 **`Ran 2108 tests in 836.018s — OK`（2,108 通过、0 失败、0 错误、0 跳过）**；全部 30 份 post-R2 基线（9,150 局/样本）经 `audit_baselines_r6a.py` `--show 9999` 逐局审计：**8,974 处差异对局/样本 100% 归因于 R3/R4-a/R4-b/R5/R6-a 声明修复（0 未解释、0 崩溃、0 AI 内部错误）**。
 - **清单与覆盖报告：** 清单 569 → 574 处（规则代码 326 → 331 = 规则层内 206 + 规则层外 125，AI 158、界面 85；0 处未解释）；覆盖报告 882 处（880 处监视，**582 个登记处理函数**），591/591 局语料在探针下逐局相同。文档提交后通过 `tools/check_docs.py` 与 `l0_docs.py` 0 断链检查。
+
+### R8（回合末的一条流 + 魔法防守）· 2026-12-23 · 立在 `master` `13b95e7` 上 · 分支 `fix/end-of-turn-residuals`（PR 未开）
+
+- **来源。** 用户 2026-12-22 的第 6 条（同一条清单的第 1–5 条是界面轮，另有 PR）：「沙暴这种回合结束时判定，每种判定应该统一按全场速度顺序（Tapu Lele 快于 Reuniclus 就先判定），其他回合结束时判定也需要自查（中毒、缠绕等）；Magic Guard 应无视一切非直接输出的伤害（Reuniclus 不应受沙暴伤害）」。权威：Pokémon Showdown 的实现（`@pkmn/sim` 0.11.0 的 `fieldEvent('Residual')` 排序、`data/abilities.js` 的 `magicguard`）与神奇宝贝百科（Magic Guard、Stat 两页，2026-12-23 读，webReader 可用）。
+- **做了什么。**
+  - **回合末成了一条流**（`engine/utils.py` 的 `Utils.residuals`，`engine/turn.py` 改调它）：以前是 0 号座位整段回合末、再 1 号座位整段（许愿在 `Env.step` 里、倒下判定之后；预知未来在两段之后；天气在中段）。现在每一处判定各站官方的位置，同一位置按速度（快的先；同速抛一次硬币，一只已倒下时不抛）：1 天气 → 3 预知未来/灭亡欲望 → 4 许愿（从 `Env.step` 挪入）→ 5 青草场地、毒疗、剩饭剩菜/黑色淤泥 → 6 水之环 → 7 扎根 → 8 寄生种子 → 9 剧毒/中毒 → 10 灼伤 → 11 噩梦 → 12 怨念 → 13 束缚 → 15–25 按回合计的易变状态 → 28 毒之玉/火之玉 → 末尾无序号的加速、Moody、收获、噩梦特性、蜕皮（从回合末的开头挪到最后：官方它在扣血之后才判定）。`engine/mon.py` 的 `end_turn` 拆成逐项的 `end_turn_*`（15 个函数）+ 测试辅助 `end_turn_one(log, pkm, env, players, target)`（回到四参开头的形状约定）；流的开头先问一次两只在场者的能力值（`calc_stat`：中盘换上的那只还没被问过，速度比较要用）。
+  - **魔法防守免伤不再出字**：沙暴/冰雹（`field_settle.py`，与钉子同样的名字比较先例）、中毒/剧毒（`poison_damage` 钩子上登记 `magicguard`）、灼伤（`end_turn_status_damage`）、噩梦、怨念、束缚、寄生种子（不出字不扣血，吸取方也拿不到回复——照 Showdown 的 `if (damage)`，旧来如此）、一般反伤（`attack.py`）、飞踢系落空砸地（`moves_settle.py`）、太阳之力的日光扣血、干燥皮肤。剧毒的计数照常上涨。
+  - **混乱自伤照常落地**（`_confusion_hit` 加 `direct=True`，`confusion_stops_move` 撤掉拦截）：模拟器把混乱自伤当招式伤害结算（`{id: 'confused', effectType: 'Move'}`），百科写明 "Magic Guard does not prevent confusion damage"。**与用户那句话的字面意思相反，按两份权威做，待用户确认**（原第 208 条附近的替身 vs 混乱一句话仍在清单，不动）。挣扎的反伤 `direct=True` 是旧有的、对的（参照也绕过魔法防守），未动。
+  - 新增 `tests/test_rules_fixes_r8.py`（11 条测试，归入 `tools/test_groups.py` `rules` 组，全仓 108 模块 / 8 组）；旧代码上 9 条失败、2 条为守着不变处的护栏（寄生种子吸取方不回复、挣扎反伤落地）。8 份特征夹具与 4 份二进制夹具按新世界重录；`tests/test_rules_end_turn_abilities.py` 的世界改为同时清 `item` 与 `base_item`（回合末先问能力值会把 `base_item` 带回 `item`）。
+  - `tests/equivalence_scenarios.json` 三个场景重选种子（`forced_by_foe` 1→7、`hazard_faint` 11→75、`timeout` 4→10：同速硬币让 4 号的挣扎对峙分出了胜负）；`tests/equivalence_threaded_game.json.gz` 整份按今天的树重录（11 个场景、9 个样本、`wire_short` 经线上路径录，31/31 条消息）。
+- **门禁与审计：**
+  - **变异检查**：39 项逐项撤回（15 个 `end_turn_*` 逐个置空、流的首位/硬币/许愿/预知未来/地形/天气次序逐处还原、魔法防守的 10 处拦截逐处撤、蜕皮挪回、`step_future` 置空、混乱自伤走回拦截），**39/39 全见（0 漏网）**；每一项跑在硬链接副本上，原树先 hash 后核对。
+  - **规则语料**：607 局重录，45 局变——39 局是同速硬币的随机数后移（第一处差异都在硬币之后，逐局用抽数轨迹核对过），6 局含规则变化（魔法防守 1、场地回复挪到剩饭之前 3、预知未来 1、许愿 1）；结局变的 2 局（`ability-adaptability-mega` 变 timeout、`move-judgment-arceus-target` 决策点 25→27）。
+  - **基线审计**：最新基线集 `~/workspace/pbe_equivalence/20261215_master_d413e97/stage6/`（修复前导出树对它只在 `trace`/`points` 两字段有阶段 6 的旧差异，规则语料 607/607 相同——基准有效）。修复后的树对它 24 份记录共 **4,886 局差异，逐局三重重放（修复前 / 压掉硬币 / 修复后）+ AI 模式三连**全部归因：次序 2,629 + 位置 1,068、许愿 375、魔法防守 130（含混乱自伤 1 局手核）、预知未来 23、同速硬币 494、AI 的假设世界 55、阶段 6 旧差异 112，**0 未解释**（`~/workspace/pbe_round_eot/audit/pass4/`）。
+  - **单提交完整门禁**（2026-12-23 16:44–17:00 加修复后的补跑）：冒烟 5/5 退出码 0；八个测试分组在最终树上全绿（ai 147、engine 394、rules 330、lib 158、tools 199+3 预期跳过、neural 234（`ai/models` 本地检出后 0 跳过）、desktop 448、web 258——engine+rules+ai+lib 的 1,228 条 0 失败；neural/desktop/web 各自全组 0 失败）；`tools/check_docs.py` 0 断链。AI 的镜像对局测试暴露并修掉一处真崩溃：AI 假设世界里中盘换上的宝可梦没有算过能力值，回合末的速度比较读了没问过的属性——流的开头先问一次即为修复（修复后该测试 0 引擎错误）。
+  - **一条不稳定的测试**：`tests/test_rules_field.py` 的许愿用例（两只同速鲤鱼、不钉硬币）时过时挂——新进程 ×16 复现（6 过 6 挂），钉住硬币后 ×16 全过。全组每模块独立进程 ×4 的排查 0 间歇失败。
+- **清单与覆盖报告：** 登记处理函数 636 → **637**（`magicguard` 登记到 `poison_damage`；特性 241→242，`abilities.py` 38→39），激活钩子点 175 不变；清单 625（382 / 158 / 85）不变；覆盖报告重算 986 处（982 监视；607/607 局在探针下逐局相同），[`../RULE_COVERAGE.md`](../RULE_COVERAGE.md) 已同步（表加 R8 行、2.1 节合计 637）。声明的差异全文在轮次目录 `declared_differences.md`（开 PR 时并入 PR 描述与更新日志）。**训练线提示（合入后告知）：回合末的判定次序、同速硬币与魔法防守的出字变化影响神经检查点训出来的对局分布；观测与动作编码不变，新旧检查点均可加载。**
+- **基线：** 合入后录新基线 `~/workspace/pbe_equivalence/<日期>_master_<提交号>/stage5/`（旧的不覆盖）；本轮审计全部对照 12-15 那一份完成。
 
 ## 附：提案里和今天对不上的地方
 

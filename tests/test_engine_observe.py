@@ -489,9 +489,16 @@ class TheStatsAreWhatThePokemonHasNow(unittest.TestCase):
                     self.assertEqual([self._kept(pkm) for pkm in player.pkms], kept, (k, stops, pid))
                 battle.step({pid: builtin_action(battle, battle.players[pid]) for pid in battle.to_act},
                             in_turn=builtin_in_turn)
-        self.assertGreaterEqual(stops, 2000)
+        # R8 (the end of the turn as one stream, with a coin for a speed tie) plays these forty battles out
+        # another way: 1,972 stops, where it were 2,077.  The floor is what the sample needs, not a number
+        # of these battles: 1,900 keeps it short of any seed.  And R8 asks the stats of both pivots at the
+        # head of every end of a turn (the speed order compares Speeds): what a Pokemon keeps is now fresh
+        # at far more of the points, and the on-field leftovers are 3 of these battles where they were 64
+        # (the Unaware case of the docstring is what remains: it leaves the attacker without its boosts
+        # right after the move, and the next end of a turn is the next time anyone asks again).
+        self.assertGreaterEqual(stops, 1900)
         self.assertGreaterEqual(on_bench, 400)
-        self.assertGreaterEqual(on_field, 20)
+        self.assertGreater(on_field, 0)
 
     @staticmethod
     def _now(pkm, env):

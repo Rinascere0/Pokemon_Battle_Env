@@ -15,7 +15,7 @@ from engine.turn import (AFTER_EFFECT, AFTER_HIT, AbilityBack, BatonPass, MoveFr
                          SwitchTail, TurnFlow, UsersOwn)
 from engine.env import Env
 from engine.events import emit
-from engine import hooks, queries
+from engine import hooks, mon as mon_rules, queries
 from engine.effects import attack as attack_effects, status as status_effects
 from engine.rules.moves import COPYCAT_SKIP_RECORD, SELF_DESTRUCT_MOVES
 from engine.mon import (add_future, add_status, add_vstate, boost, can_force_switch, change_type, cure_status,
@@ -261,6 +261,76 @@ class Utils:
             if action['type'] != ActionType.Switch and not action['item'].get('is_z_move'):
                 hooks.ask(hooks.MOVE_POINT_HOOKS, 'before_turn', action['item']['name'],
                           self.log, pkm, players)
+
+    def residuals(self, log, env, seats, players):
+        """The end of the turn as one stream over both pivots, not one whole sequence per seat: the games
+        sort every end-of-turn judgment into a single field-wide order and let speed say who goes first
+        within it (Pokémon Showdown's Residual stream; the user's word 2026-12-22 asked for it -- it was
+        seat 0's whole sequence, then seat 1's).  Each judgment stands at its own place: the weather's
+        upkeep first, then the delayed strike, the Wish, the mends (terrain, Poison Heal, the items), the
+        seeds and the status damage, the count-downs and the orbs, with the free abilities last; a place
+        goes over the field in speed order, a coin breaking a tie as ``Utils.check_prior`` draws it for
+        the turn itself (drawn only while both pivots stand in the stream: with one of them down nothing
+        turns on the order).  The judgments are the ``mon.end_turn_*`` pieces unchanged; what changed is where
+        each stands and who goes first.  A pivot that has fainted -- before the stream or partway through
+        it, to its own toll -- stands down for good (the old sequence's head returned for one at once);
+        the Wish now mends before the status damage and before the faints are judged, where a seat that
+        fainted of that damage used to stay fainted through it."""
+        pivots = [players[0].get_pivot(), players[1].get_pivot()]
+        for pkm in pivots:                        # the stats are asked before the speed order compares them
+            if pkm.alive:
+                pkm.calc_stat(env, players[1 - pkm.pid].get_pivot())
+        first = queries.quicker_of(pivots[0], pivots[1])
+        if first is None:
+            # The coin only while both stand in the stream: with one of them down nothing turns on the order.
+            first = env.rng.randint(0, 1) if pivots[0].alive and pivots[1].alive else 0
+        pivots = [pivots[first], pivots[1 - first]]
+        slots = [players[first], players[1 - first]]
+        for pkm in pivots:
+            if pkm.alive:
+                mon_rules.end_turn_prep(log, pkm, env, seats)
+        for pkm in pivots:                                    # order 1: the weather
+            if pkm.alive:
+                mon_rules.end_turn_weather(log, pkm, env, seats, damage, heal, cure_status)
+        for player in slots:                                  # order 3: the delayed strike
+            self.step_future(env, seats, player)
+        for player in slots:                                  # order 4: the Wish
+            hooks.ask_slot('end_of_turn', env, player, log=log, player=player, players=players, heal=heal)
+        for pkm in pivots:                                    # order 5: the terrain's mend, then the heals
+            if pkm.alive:
+                mon_rules.end_turn_terrain(log, pkm, env, seats, heal)
+                mon_rules.end_turn_regen(log, pkm, env, seats, heal, damage)
+        for pkm in pivots:                                    # order 6
+            if pkm.alive:
+                mon_rules.end_turn_aqua_ring(log, pkm, env, seats, heal)
+        for pkm in pivots:                                    # order 7
+            if pkm.alive:
+                mon_rules.end_turn_ingrain(log, pkm, env, seats, heal)
+        for pkm in pivots:                                    # order 8
+            if pkm.alive:
+                mon_rules.end_turn_leech_seed(log, pkm, env, seats, players[1 - pkm.pid].get_pivot(), damage, heal)
+        for pkm in pivots:                                    # orders 9 and 10
+            if pkm.alive:
+                mon_rules.end_turn_status_damage(log, pkm, env, seats, damage)
+        for pkm in pivots:                                    # order 11
+            if pkm.alive:
+                mon_rules.end_turn_nightmare(log, pkm, env, seats, damage)
+        for pkm in pivots:                                    # order 12
+            if pkm.alive:
+                mon_rules.end_turn_curse(log, pkm, env, seats, damage)
+        for pkm in pivots:                                    # order 13
+            if pkm.alive:
+                mon_rules.end_turn_trapped(log, pkm, env, seats, players[1 - pkm.pid].get_pivot(), damage)
+        for pkm in pivots:                                    # orders 15 to 25
+            if pkm.alive:
+                mon_rules.end_turn_countdown(log, pkm, env, seats, add_status)
+        for pkm in pivots:                                    # order 28
+            if pkm.alive:
+                mon_rules.end_turn_orbs(log, pkm, env, seats, add_status)
+        for pkm in pivots:                                    # the free ones, last
+            if pkm.alive:
+                mon_rules.end_turn_abilities(log, pkm, env, seats, players[1 - pkm.pid].get_pivot(), damage,
+                                             lose_item, cure_status)
 
     def step_future(self, env, players, player):
         """Count down any delayed Future Sight / Doom Desire on ``player``'s slot and strike when ready."""
@@ -810,7 +880,10 @@ class Utils:
         # Unaware only concerns the exchange with the foe. Self-damage uses the user's boosts.
         user.calc_stat(env, target)
         dmg = self.calc_dmg(user, user, move=Moves['ConfusionHit'], env=env, players=players, last=False)
-        damage(self.log, user, env, players, dmg, suppress_exit=True)
+        # Direct: the games deal the self-hit as a move's damage, which Magic Guard does not turn away
+        # (Pokémon Showdown's ``confused`` condition is dealt as a Move; Bulbapedia: "does not prevent
+        # confusion damage").
+        damage(self.log, user, env, players, dmg, suppress_exit=True, direct=True)
 
     def check_useful(self, env, players, user, target, move, last):
         """Whether ``move`` of ``user`` reaches ``target`` on this hit: ``Hit`` (the hit goes on), ``Miss``,

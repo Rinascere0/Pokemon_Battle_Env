@@ -318,7 +318,8 @@ def link_traps(players):
     """Point ``trap_user`` of the trapped mons of a simulated battle at its foe pivot.
 
     The engine ends a trap at the end of a turn in which the Pokemon it names is not the one on the field on the
-    other side (``end_turn``, engine/mon.py), so a world of the AI has to name its own: the side the engine copied
+    other side (``end_turn_trapped``, engine/mon.py -- a place of the stream ``Utils.residuals`` runs,
+    engine/utils.py), so a world of the AI has to name its own: the side the engine copied
     for the AI keeps the move that holds a mon and not the Pokemon (``engine.turn.side_of``), and a mon trapped in an
     earlier simulation keeps that simulation's Pokemon.  ``trap_move`` tells both: it is set with ``trap_user`` and
     cleared with it, or alone when the trap has run out, when nothing reads ``trap_user`` any more."""

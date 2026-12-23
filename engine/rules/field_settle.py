@@ -88,7 +88,10 @@ def the_grassy_terrain_at_end_of_turn(env, log, pkm, players, imm_ground, heal, 
 
 @field('end_of_turn', 'hail')
 def hail_at_end_of_turn(env, log, pkm, players, damage, weather_protected=False, **given):
-    if not weather_protected and pkm.item != 'Safety Goggles' and pkm.alive:
+    # a Magic Guard keeps the buffet off too -- the line used to be told for a damage the funnel kept
+    # off (the user's word 2026-12-22: it must not be told at all), as the hazards below already ask
+    if (not weather_protected and pkm.item != 'Safety Goggles' and pkm.ability != 'Magic Guard'
+            and pkm.alive):
         if 'Ice' not in pkm.attr:
             emit(log, actor=pkm, event='+hail', players=players)
             damage(log, pkm, env, players, 0, 1 / 16)
@@ -96,7 +99,8 @@ def hail_at_end_of_turn(env, log, pkm, players, damage, weather_protected=False,
 
 @field('end_of_turn', 'Sandstorm')
 def a_sandstorm_at_end_of_turn(env, log, pkm, players, damage, weather_protected=False, **given):
-    if not weather_protected and pkm.item != 'Safety Goggles' and pkm.alive:
+    if (not weather_protected and pkm.item != 'Safety Goggles' and pkm.ability != 'Magic Guard'
+            and pkm.alive):
         if not set(pkm.attr).intersection(set(['Ground', 'Rock', 'Steel'])):
             emit(log, actor=pkm, event='+Sandstorm', players=players)
             damage(log, pkm, env, players, 0, 1 / 16)

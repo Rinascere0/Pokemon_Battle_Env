@@ -24,9 +24,10 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import engine.rules.field as field                                             # noqa: E402
+from engine.utils import Utils                                                 # noqa: E402
 import tools.rule_names as rule_names                                          # noqa: E402
 from data.moves import Moves                                                   # noqa: E402
-from tests.fixtures import _battle, _block, _pivot, _team                   # noqa: E402
+from tests.fixtures import _Pinned, _battle, _block, _pivot, _team    # noqa: E402
 from tests.fixtures import quiet                                               # noqa: E402
 
 MOVES = ['Splash', 'Tackle', 'Flail', 'Bubble']          # none of them touches the field
@@ -424,6 +425,13 @@ class TheSlotConditions(_TheField):
     for the next Pokemon."""
 
     def test_wish_is_kept_two_rounds_for_half_of_what_its_user_has_and_heals_the_one_in_then(self):
+        def end_of_turn():
+            # The Wish is counted in the stream (order 4).  The two leads are as fast, and as fast the stream
+            # draws a coin for who is judged first: it is pinned to seat 1 here, so the order told below is
+            # always the same (left to the generator the test came out either way).
+            with _Pinned(1.0):
+                Utils(self.log).residuals(self.log, self.env, self.players, self.players)
+
         me = self.leads[1]
         self.assertTrue(self.env.add_slotcond('Wish', me))
         self.assertEqual(self.env.slot_condition[1]['Wish'], {'turn': 2, 'val': me.maxHP / 2})
@@ -431,17 +439,23 @@ class TheSlotConditions(_TheField):
         self.assertFalse(self.env.add_slotcond('Wish', me))               # once on a side
         self.assertTrue(self.env.add_slotcond('Wish', self.leads[0]))    # the other side has its own
         self.assertEqual(self.told(), [])
-        me.HP -= 1
+        me.HP -= 60
         hurt = me.HP
-        self.env.step(self.players, self.log)
+        end_of_turn()
         self.assertEqual(self.env.slot_condition[1]['Wish'], {'turn': 1, 'val': me.maxHP / 2})
-        self.assertEqual((me.HP, self.told()), (hurt, []))
-        self.env.step(self.players, self.log)
-        healed = min(me.maxHP, hurt + int(me.maxHP / 2))
+        # the stream also mends the hurt seat with its Leftovers (order 5, behind the Wish's countdown)
+        mend = min(me.maxHP - hurt, max(1, int(me.maxHP / 16)))
+        after_mend = hurt + mend
+        self.assertEqual(me.HP, after_mend)
+        self.assertEqual(self.told(), [(1, 'leftovers', 0), (1, 'heal', round(100 * mend / me.maxHP, 1))])
+        end_of_turn()
+        healed = min(me.maxHP, after_mend + int(me.maxHP / 2))
         self.assertEqual((self.env.slot_condition[1]['Wish'], me.HP), (None, healed))
-        # the other side's wish ends in the same round: its lead is at full HP, so nothing is healed
-        self.assertEqual(self.told(), [(0, '+wish', 0), (1, '+wish', 0), (1, 'heal', round(100 * (healed - hurt) / me.maxHP, 1))])
-        self.env.step(self.players, self.log)
+        # the other side's wish ends in the same round; the stream visits seat 1 first, so its wish lands first
+        self.assertEqual(self.told(), [(1, '+wish', 0),
+                                       (1, 'heal', round(100 * (healed - after_mend) / me.maxHP, 1)),
+                                       (0, '+wish', 0)])
+        end_of_turn()
         self.assertEqual(self.told(), [])
 
     def test_a_wish_heals_the_pokemon_in_when_it_ends_not_the_one_that_wished(self):
@@ -451,9 +465,9 @@ class TheSlotConditions(_TheField):
         self.assertNotEqual(other.maxHP, self.leads[0].maxHP)
         other.HP -= 1
         hurt = other.HP
-        self.env.step(self.players, self.log)
+        Utils(self.log).residuals(self.log, self.env, self.players, self.players)
         self.players[0].pivot = 1                      # between the rounds: the other Pokemon is in now
-        self.env.step(self.players, self.log)
+        Utils(self.log).residuals(self.log, self.env, self.players, self.players)
         self.assertEqual(other.HP, min(other.maxHP, hurt + int(self.leads[0].maxHP / 2)))      # the user's half
         self.assertEqual(self.told(), [(0, '+wish', 0), (0, 'heal', round(100 * (other.HP - hurt) / other.maxHP, 1))])
         self.assertEqual(self.env.slot_condition[0]['Wish'], None)

@@ -43,7 +43,7 @@ The abilities that keep a status off (Flower Veil, Insomnia, Water Bubble, Immun
 items that cure one (Lum Berry) are other rules': they stay in ``add_status`` until their batches (5d, 5e).
 """
 RESOLVE_MOVE = 'engine/utils.py:Utils.resolve_move'
-END_TURN = 'engine/mon.py:end_turn'
+END_TURN = 'engine/mon.py:end_turn_status_damage'   # the status tolls stand in the status pass of the stream (R8)
 
 
 class Status(object):

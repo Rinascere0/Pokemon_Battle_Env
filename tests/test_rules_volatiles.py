@@ -213,7 +213,7 @@ def _scenarios():
                 pkm.alive = False
             if status is not None:
                 pkm.status, pkm.status_turn = status
-            mon.end_turn(log, pkm, env, players, foe)
+            mon.end_turn_one(log, pkm, env, players, foe)   # one pivot through the official places (R8)
             return _state(pkm)[:9] + (tuple(log.events), tuple(outlet), tuple(env.rng.draws))
         return answer
 

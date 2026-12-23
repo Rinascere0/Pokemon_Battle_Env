@@ -49,7 +49,7 @@ python tools/convert_replay.py <旧的.pkl>   # 把旧格式（pickle）的回�
 
 - `ai`（4 模块 / 147 条，测试中位 170 秒 / 作业中位 181 秒，仅标准库）：`test_smart_ai`、`test_genius_ai`、`test_genius_styles`、`test_arena`。
 - `engine`（20 模块 / 394 条，测试中位 98 秒 / 作业中位 115 秒，需 `numpy`）：`tests/test_engine_*.py`、`test_battle_steps`、`test_information_boundary`（最慢 `test_engine_turn`）。
-- `rules`（33 模块 / 317 条，测试中位 49 秒 / 作业中位 66 秒，需 `numpy`）：重构阶段 5 的规则层 `tests/test_rules_*.py`（登记表与护栏、场地状态、异常与回合内状态、特性 5d-1 至 5d-7、道具 5e-1 至 5e-2、变化招式 5f、攻击招式与招式表 5g-1 至 5g-2、规则修复 R0/R1/R1-b/R2/R3/R4-a/R4-b/R5/R6-a/R6-b/R7；其中 `test_rules_corpus` 多进程跑 607 局规则语料）。
+- `rules`（35 模块 / 330 条，测试中位 49 秒 / 作业中位 66 秒，需 `numpy`）：重构阶段 5 的规则层 `tests/test_rules_*.py`（登记表与护栏、场地状态、异常与回合内状态、特性 5d-1 至 5d-7、道具 5e-1 至 5e-2、变化招式 5f、攻击招式与招式表 5g-1 至 5g-2、规则修复 R0/R1/R1-b/R2/R3/R4-a/R4-b/R5/R6-a/R6-b/R7/R8；其中 `test_rules_corpus` 多进程跑 607 局规则语料）。
 - `lib`（7 模块 / 158 条，测试中位 36 秒 / 作业中位 50 秒，需 `numpy`）：旧 AI 与视图 `test_old_ai`、`test_views`、`test_smart_ai_told`，队伍解析 `test_read_team`、`test_team_text`，以及不用 Qt 的 `test_play`、`test_net_protocol`。
 - `tools`（7 模块 / 202 条，测试中位 114 秒 / 作业中位 166 秒，需 `requirements.txt` + `numpy` + Qt + `resource/assets`）：`test_equivalence`（约 88 秒）、`test_session`（约 26 秒；开着动画的样本那一条要素材）、`test_wire`、`test_ui_dump`（只有 `PageDumpTests` 的 3 条要运行中的页面 `POKE_WEB` 和 Playwright，CI 里预期跳过）、`test_anim_import`、`test_ci_tools`、`test_pick_tests`（本地约 6 秒）。
 - `neural`（18 模块 / 221 条，测试中位 207 秒 / 作业中位 265 秒，当前最慢分片，需 CPU `torch` + `numpy` + `PyQt5` + `ai/models`）：15 个 `test_rl_*.py`、`test_neural_identity`、`test_neural_ids`、`test_tiers`（检出 `ai/models` 后 0 跳过；神经网络的采集和训练见 [`docs/ai/DNN_AI.md`](docs/ai/DNN_AI.md)）。
