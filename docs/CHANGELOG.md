@@ -6,6 +6,14 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-23
+
+### #174 — ci: 钉住 PyQt5 5.15.11——上游 5.15.12（2026-12-22）弄坏 offscreen 平台插件，Qt 三组全红
+
+- **是什么：** 外部故障，仓库代码没坏：PyQt5 5.15.12 于 2026-12-22 18:05Z 发上 PyPI，仓库两处安装（`requirements.txt` 的 `>=5.15.0`、CI torch profile 的裸 `PyQt5`）都不锁版，那之后的每个 CI run 都装到它——建 `QApplication` 时 offscreen 平台插件找不到（`Could not find the Qt platform plugin "offscreen"`，SIGABRT 134，desktop/tools 另有段错误 139），desktop / tools / web 三个 Qt 组在所有分支上挂，master 自己 2026-12-22T23:28Z 的定时 run 也是红。两处安装都钉回已知好的 **5.15.11**（与 `PyQt5-Qt5` 5.15.19 搭配，本仓库 2026-12-02 验证过、12-22 16:22Z CI 还在用的组合），`requirements.txt` 附原因注释；上游弄清之前不解除。
+- **验收：** 时间线证据钉死机制（最后全绿 2026-12-22T16:22Z → PyPI 发布 18:05Z → 第一次红 23:28Z；只导入不建 `QApplication` 的 neural 组幸免，旁证）；本 PR 自身 CI 的 desktop / tools / web 三组跑绿即为回归验证。
+- **文档：** 无（`requirements.txt` 的注释即说明）。
+
 ## 2026-12-21
 
 ### #171 — fix(web): 片段和宝可梦球跟着场地大小画；主题的名册不再翻战报
