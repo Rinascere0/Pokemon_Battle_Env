@@ -8,7 +8,7 @@
 
 ## 2026-12-24
 
-- #NNN：R8（#172）的记录补合入后的复核——24 份记录 4,903 局差异全部归因（原审计跑在最终修正之前、漏读 32 局、不含面向客户端的五份记录；证据另存在仓库外 `~/workspace/pbe_equivalence/20261224_audit_r8_master_95d4ba1/`）；`tests/test_rules_fixes_r8.py` 新增 2 条端到端测试（`TheChoiceLockFollowsTheItemInForce`），守住讲究道具的锁跟着此刻生效的道具走——#172 最后一次修正没写进 PR 的连带作用，在 R8 之前的树上失败、在最终代码上通过。
+- #177：R8（#172）的记录补合入后的复核——24 份记录 4,903 局差异全部归因（原审计跑在最终修正之前、漏读 32 局、不含面向客户端的五份记录；证据另存在仓库外 `~/workspace/pbe_equivalence/20261224_audit_r8_master_95d4ba1/`）；`tests/test_rules_fixes_r8.py` 新增 2 条端到端测试（`TheChoiceLockFollowsTheItemInForce`），守住讲究道具的锁跟着此刻生效的道具走——#172 最后一次修正没写进 PR 的连带作用，在 R8 之前的树上失败、在最终代码上通过。
 
 ### #175 — Outgoing.add gives back the frame added once the kept window is full
 
