@@ -94,6 +94,8 @@
 | 207 | 桌面上关掉 Animate 时，场地的房间中间还是原版自己那张场地图，场景只剩四周一圈 | 工程 | —（网页客户端） |
 | 208 | 原版主题 1920×720 开着沙暴时见过一条极淡的竖缝（只见一次，没有复现，根因没有查） | 工程 | —（网页客户端） |
 | 209 | 余烬主题的桌面上，场地为 "Moves" 标题让位以后小了一圈（1672×941 上缩放 1.281 → 1.21）：这个代价要不要接受 | 工程 | —（网页客户端） |
+| 210 | 讲究道具的锁在魔法空间散去后的第一次请求里还没有回来（晚一个回合；R8 带出来的） | 规则 | — |
+| 211 | 讲究背心不拦变化招式：持有者照常能选、能用（引擎只做了它的特防加成） | 规则 | 74 个预置队伍文件带着它 |
 
 ## 一、会崩溃的（对局直接中断）
 
@@ -112,6 +114,28 @@
 #### 伤害与数值
 
 #### 特性与道具
+
+### 210. 讲究道具的锁在魔法空间散去后的第一次请求里还没有回来（晚一个回合）
+
+- 症状：带着讲究道具的宝可梦出过一招，之后对方的 Magic Room（或 Embargo）上场。Magic Room 期间锁不生效（四个招都能选；这是对的，有测试守着：`tests/test_rules_fixes_r8.py` 的 `TheChoiceLockFollowsTheItemInForce`）。Magic Room 在第 5 回合末散去、道具恢复生效以后，**紧接着的那一次请求（第 6 回合）仍然四个招都能选**，要到那一回合末才重新锁回它最初选的那一招。Showdown 里 Magic Room 一散，下一次请求就锁。
+- 位置：`engine/turn.py` 的回合末——流（`utils.residuals`，开头的 `end_turn_prep` 问能力值）→ `env.step`（伪天气的计数减到零，Magic Room 散去）→ `_replacements` 调 `finish_turn`；`engine/mon.py` 的 `finish_turn` 先问 `legality.move_limits`，最后才再问一次 `calc_stat`。问招式限制的时候，宝可梦上的 `item` 还是流的头留下的那一个：那时 Magic Room 还在，道具是"无"。
+- 规则：Showdown `data/conditions.ts` 的 `choicelock`，每次请求时问 `pokemon.ignoringItem()`，道具不再被无效化就拦（注释 "Fails unless the Choice item is being ignored"）；Magic Room（`duration: 5`）在五回合之末结束。
+- 影响：带讲究道具、又赶上对方开 Magic Room 的宝可梦，在 Magic Room 散去后多一个自由选招的回合。罕见：R8 合入后的审计里 4,903 局差异中，讲究锁和 Magic Room 同场的只有 1 局，还是 Magic Room 期间的那一面。Embargo 一样：Embargo 期间不锁，Embargo 结束后的第一次请求仍不锁（同一天跑了同一局，把 Magic Room 换成 Embargo：第 1–5 回合末掩码 `[1,1,1,1]`，第 6 回合末 `[1,0,0,0]`）。
+- 建议：`finish_turn` 里把末尾那次 `calc_stat` 挪到 `move_limits` 之前（`calc_stat` 不抽数）。改之前先写下允许的差异：R8 之前这里是另一面——Magic Room 刚起来后的第一次请求还锁着（`13b95e7` 上第 1 回合末掩码 `[1,0,0,0]`），R8 的最后一次修正修掉了它，没有写进 PR。
+- 验证：2026-12-24 固定随机数（0.5）的对局，master `95d4ba1`：Yveltal（讲究围巾，[Splash, Tackle, Growl, Taunt]）对 Tapu Lele（[Magic Room, Splash, Tackle, Growl]），第 1 回合 Yveltal 先用 Splash、Tapu Lele 后用 Magic Room。各回合末的招式掩码：第 1–5 回合 `[1,1,1,1]`，第 6 回合起 `[1,0,0,0]`；Magic Room 的计数第 1–4 回合末依次是 4、3、2、1，第 5 回合末归零。同一局在 `13b95e7` 上：第 1 回合末 `[1,0,0,0]`，第 2–5 回合末 `[1,1,1,1]`，第 6 回合末 `[1,0,0,0]`。
+- 级别：P3（罕见的组合，多一个回合的自由选招；不挡任何东西）。
+- 来源：R8（#172）最后一次修正的连带作用——修正把问能力值挪到回合末的流的开头，早于伪天气的递减（Embargo 的递减在同一处之后）。2026-12-24 给这处连带作用补端到端测试时跑出来，登记待用户定修不修。
+
+### 211. 讲究背心不拦变化招式：持有者照常能选、能用
+
+- 症状：带着讲究背心的宝可梦照常选、照常用变化招式。引擎里讲究背心只有特防 ×1.5 这一处，没有"只能选攻击招式"的限制。
+- 位置：`engine/rules/item_query.py` 的 `stats` 钩子（`assaultvest`，特防 ×1.5）是引擎里唯一一处提到它；`engine/legality.py` 的 `move_limits` 没有它的限制（讲究道具的限制就在这个函数里：`pkm.choice_move and pkm.item and ask(ITEM_HOOKS, 'may_switch_or_act', …)`）。
+- 规则：Showdown `data/items.ts` 的 `assaultvest.onDisableMove`：把它全部的变化招式禁掉（Me First 除外）；神奇宝贝百科：持有者只能选择攻击招式。
+- 影响：预置队伍 502 个文件里 74 个带着讲究背心（按文本数）。这些宝可梦在引擎里能用守住、剧毒、强化一类的变化招式，AI 给它们的估值和选择也照此来。
+- 建议：`move_limits` 加一条——带着讲究背心、招式是变化类（Me First 除外）就不能选，原因用 `BY_AN_ITEM`；查询侧的处理函数登记进 `engine/rules/item_query.py`（`may_switch_or_act` 这个钩子点问的就是"道具不许选这一招"）。按规则修复的流程走：语料重录、新基线。
+- 验证：2026-12-24 固定随机数（0.5），master `95d4ba1`：Snorlax（讲究背心，[Protect, Tackle, Growl, Bubble]）对 Magikarp。第 1 回合用了 Tackle 之后掩码 `[1,1,1,1]`；第 2 回合选 Protect，"used Protect! / protected itself"；第 3 回合选 Growl，对方的攻击降了。
+- 级别：P2（规则错误，常见道具；不崩溃、不挡任何东西）。
+- 来源：历史遗留。阶段 5 的道具批次（5e、R5、R6-a）关掉的是清单上的 10 条道具问题，这一条从没进过清单，`docs/RULE_COVERAGE.md` 里也没有它。2026-12-24 给讲究锁补测试、读 `move_limits` 时看到，跑出来后登记。
 
 ## 三、AI
 
