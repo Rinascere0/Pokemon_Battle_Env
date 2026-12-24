@@ -832,8 +832,16 @@ def finish_turn(log, pkm, env, players, target):
     """What the Pokemon may do at its next turn, decided now that the turn is over: which of its moves it may
     choose, whether it can act at all and choose one, and whether its side may switch it out.  The rule is
     asked of ``engine/legality.py`` (``move_limits``, ``can_act``, ``can_choose``, ``switch_limit``), which
-    answers without touching anything; keeping the answer is all that happens here.  Roost is over, and the
-    stats are worked out once more."""
+    answers without touching anything; keeping the answer is all that happens here.  Roost is over, then the
+    stats are worked out once more, and the rule is asked after that."""
+    for ended in volatiles.ENDED_AT_FINISH:      # Roost is over
+        pkm.vstatus[ended] = False
+    # The stats first, then the rule (rule fix R10, pending issue 210).  Asking them keeps the item in force on
+    # the Pokemon, and the limits follow it: a Choice item's lock, an Assault Vest's limit, a Shed Shell's
+    # escape.  A Magic Room is counted down after the end-of-turn stream (``Env.step``) and an Embargo inside
+    # it, so the item the head of the stream left on the Pokemon is not the one of the request that follows.
+    pkm.calc_stat(env)
+
     limits = legality.move_limits(pkm)
     pkm.move_mask = mask = [True] * 4
     for move_id, why in enumerate(limits):
@@ -841,10 +849,6 @@ def finish_turn(log, pkm, env, players, target):
     pkm.can_gen_action = legality.can_act(pkm)
     pkm.can_gen_move = legality.can_choose(pkm)
     pkm.can_switch = legality.switch_limit(pkm, env, target) is None
-
-    for ended in volatiles.ENDED_AT_FINISH:      # Roost is over
-        pkm.vstatus[ended] = False
-    pkm.calc_stat(env)
 
 
 def reset(log, pkm, env, players):

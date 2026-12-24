@@ -233,8 +233,9 @@ class TheChoiceLockFollowsTheItemInForce(unittest.TestCase):
     sees the item as it is when the next turn is asked for, not as it was when the Pokemon last moved.  Before, a
     Choice item's holder stayed locked for the first request made under a Magic Room that came up behind its move.
     While the item is negated no request is locked, as in Showdown (``choicelock`` lets a move through while the item
-    is being ignored).  The one request that follows the Room's last turn is still free on this engine: pending
-    issue 210 says so; it is not asserted here."""
+    is being ignored).  The one request that follows the Room's last turn was still free on this engine until rule
+    fix R10 (pending issue 210); ``tests/test_rules_fixes_r10.py`` holds that it is locked, so nothing of it
+    is asserted here."""
 
     @staticmethod
     def _scarf_against_a_room():
