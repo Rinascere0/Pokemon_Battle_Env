@@ -8,6 +8,14 @@
 
 ## 2026-12-24
 
+### #179 — A Choice lock is back at the first request after a Magic Room or an Embargo wears off (pending issue 210)
+
+- **是什么：** 修复前，带着讲究道具的宝可梦出过一招，之后对方的 Magic Room（或 Embargo）上场：空间（封印）期间不锁（这是对的，照 Showdown），但散去以后的第一次请求四个招都能选，到那一回合末才锁回去——晚一个请求。原因：一只宝可梦下一回合的限制在回合末定（`engine/mon.py` 的 `finish_turn`），以前先问限制、最后才再问一次能力值；回合末的流开头问过一次能力值，但那时 Magic Room 还在（计数在流之后的 `Env.step` 里减），Embargo 也还在（计数在流里减），限制看到的道具是"没有生效"。现在 `finish_turn` 先问能力值（道具由此回到生效）再问限制，照 Showdown（`data/conditions.ts` 的 `choicelock` 每次请求时问 `pokemon.ignoringItem()`）：空间或封印一散，下一次请求就锁。这是 R8（#172）最后一次修正带出来的（#177 的复核记了这一处）。
+- **修法：** `engine/mon.py` 的 `finish_turn`：末尾那次 `calc_stat(env)` 挪到问限制之前（Roost 结束的清理仍在它前面）。`calc_stat` 不抽数、不改状态，调用次数不变，留在宝可梦上的能力值不变。跟着早一个请求回来的是问"生效的道具"的三处：讲究道具的锁、讲究背心的限制（#178，同一个钩子点）、逃出包能不能换人。特性不在此列（散气来和走的时候 `Env.set_neutralizing_gas` 自己把场上两只的 `ability` 设好）。
+- **声明的差异：** 魔法空间或封印于回合末到期时，场上带着讲究道具（出过招）、讲究背心（有变化招式）或逃出包（被困住）的宝可梦，紧接着的请求里锁、限制、能不能换人按道具已恢复生效算；此后整局不同（含结局）。这一回合里道具被拍落、被换走，或者空间、封印在这一回合里开始的，不变。全文见 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 的 R10 一节。
+- **验收：** 新用例 [`../tests/test_rules_fixes_r10.py`](../tests/test_rules_fixes_r10.py) 7 条（4 条在 #178 的树上失败、3 条护栏），修复后全过；变异检查 **4/4** 全见。规则语料 607 局的期望不变。对最新基线（`~/workspace/pbe_equivalence/20261223_master_95d4ba1/stage5/`）逐局审计：9,141 局 17 局差异，与 #178 的审计逐局相同，本 PR 没有添一局（这套基线里 Magic Room 只在 12 局的记录里出现过、Embargo 一次也没有）；有差异的五份记录 `verify --known` 通过；面向客户端的 46 个样本全部相同。门禁：冒烟 5/5；八组全绿 ai 147 / engine 394 / rules 350 / lib 159 / tools 199+3 预期跳过 / neural 234 / desktop 449 / web 289（共 2,221 条，2,218 过、0 失败、0 错误）；`check_docs` 0 断链。
+- **文档：** [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（R10 记录一节）、[`RULE_COVERAGE.md`](RULE_COVERAGE.md)（R10 行）、[`CLAUDE.md`](../CLAUDE.md)（"引擎"一条写明 `finish_turn` 的次序；规则组计数）。
+
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
 
 - **是什么：** 修复前，带着讲究背心的宝可梦照常选、照常用变化招式（守住、剧毒、强化一类）。原因：引擎里这件道具只有特防 ×1.5 一处（`stats` 钩子），"持有者只能选攻击招式"从来没有做，也不在任何一个未实现清单上（原 `PENDING_ISSUES.md` 第 211 条）。现在照 Pokémon Showdown 的实现（`data/items.ts` 的 `assaultvest.onDisableMove`）和神奇宝贝百科：持有者 Status 类的招式不能选，Me First 除外；四个招都是变化类时挣扎。读的是此刻生效的道具——Magic Room、Embargo、Klutz 之下没有限制，道具被拍落、被换走以后限制跟着道具走。不出字，不公告道具。

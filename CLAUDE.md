@@ -21,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 都从仓库根目录运行。下文 `python` 指已激活的 Python 3.12 环境；先运行 `python --version`，并核实解释器路径及本轮所需依赖，不硬编码旧机器路径。安装依赖用 `python -m pip`，确保和验证使用同一解释器。测试用标准库 unittest；项目没有 lint 或格式化的配置。
 
 ```bash
-python -m unittest discover -s tests -t .             # 全部测试（112 模块 / 2,214 用例；4 核容器约 14 分钟，GitHub runner 8 分片串行测试步骤中位约 14.3 分钟、并行总墙钟中位约 5 分钟）
+python -m unittest discover -s tests -t .             # 全部测试（113 模块 / 2,221 用例；4 核容器约 14 分钟，GitHub runner 8 分片串行测试步骤中位约 14.3 分钟、并行总墙钟中位约 5 分钟）
 python tools/test_groups.py --groups                  # 查看 CI 的 8 个测试分组及其依赖、子模块
 python tools/run_tests.py --group engine rules        # 按分组跑，按用例 ID 与原因严格核对跳过并报每模块耗时
 python tools/pick_tests.py --base origin/master       # 建议型选测器：这次改动建议跑哪些分组（--why 说出每个模块被哪条改动选中；建议不是门禁）
