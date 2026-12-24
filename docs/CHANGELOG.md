@@ -8,6 +8,14 @@
 
 ## 2026-12-24
 
+### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)
+
+- **是什么：** 修复前，带着讲究背心的宝可梦照常选、照常用变化招式（守住、剧毒、强化一类）。原因：引擎里这件道具只有特防 ×1.5 一处（`stats` 钩子），"持有者只能选攻击招式"从来没有做，也不在任何一个未实现清单上（原 `PENDING_ISSUES.md` 第 211 条）。现在照 Pokémon Showdown 的实现（`data/items.ts` 的 `assaultvest.onDisableMove`）和神奇宝贝百科：持有者 Status 类的招式不能选，Me First 除外；四个招都是变化类时挣扎。读的是此刻生效的道具——Magic Room、Embargo、Klutz 之下没有限制，道具被拍落、被换走以后限制跟着道具走。不出字，不公告道具。
+- **修法：** `engine/rules/item_query.py` 新增查询侧处理函数 `assault_vest_keeps_status_moves`，登记在 `may_switch_or_act`（讲究道具的锁所在的钩子点）；`engine/legality.py` 的 `move_limits` 道具那一行改成"道具有效就问"，"选过没有"挪进讲究道具的处理函数自己（讲究锁的行为不变，有护栏测试）。发招的结算不改。
+- **声明的差异：** 带着背心、道具生效的宝可梦，变化招式不能选：掩码为 False（原因 `item`），`legal()` 说同一件事，交进来被校验拒绝，都是变化类时挣扎；照脚本的座位那一步交不出，随机座位和策略 AI（自己场上那只）的候选里少了这些招；此后整局不同。预置队伍里带背心的 77 只（74 个文件）配的都是攻击招式，这个限制碰不到它们。全文见 [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md) 的 R9 一节。
+- **验收：** 规则语料重录：607 局 6 局不同（全部在声明内）。对最新基线（`~/workspace/pbe_equivalence/20261223_master_95d4ba1/stage5/`）逐局审计：**9,141 局 17 局差异全部归因，0 未解释**，有差异的五份记录逐份 `verify --known` 通过；面向客户端的 46 个样本全部相同；策略 AI 另造 36 局专探，修复后带着背心的 969 个决策点里 0 次选变化招式（修复前 1,289 个里 495 次）。变异检查 **8/8** 全见。门禁：冒烟 5/5；八组全绿 ai 147 / engine 394 / rules 343 / lib 159 / tools 199+3 预期跳过 / neural 234 / desktop 449 / web 289（共 2,214 条，2,211 过、0 失败、0 错误）；`check_docs` 0 断链。新用例 [`../tests/test_rules_fixes_r9.py`](../tests/test_rules_fixes_r9.py) 11 条（9 条在修复前失败、2 条护栏）。
+- **文档：** [`plans/STAGE5_RULES.md`](plans/STAGE5_RULES.md)（R9 记录一节）、[`RULE_COVERAGE.md`](RULE_COVERAGE.md)（基准 R9、里程碑行、638 个登记处理函数、6.2 节一条注）、[`CLAUDE.md`](../CLAUDE.md)（规则组计数、R 系列）。
+
 - #177：R8（#172）的记录补合入后的复核——24 份记录 4,903 局差异全部归因（原审计跑在最终修正之前、漏读 32 局、不含面向客户端的五份记录；证据另存在仓库外 `~/workspace/pbe_equivalence/20261224_audit_r8_master_95d4ba1/`）；`tests/test_rules_fixes_r8.py` 新增 2 条端到端测试（`TheChoiceLockFollowsTheItemInForce`），守住讲究道具的锁跟着此刻生效的道具走——#172 最后一次修正没写进 PR 的连带作用，在 R8 之前的树上失败、在最终代码上通过。
 
 ### #175 — Outgoing.add gives back the frame added once the kept window is full
