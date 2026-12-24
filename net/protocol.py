@@ -302,8 +302,8 @@ class Outgoing(object):
         self.kept.append((frame['seq'], cell))
         self.size += len(cell)
         while len(self.kept) > self.keep or self.size > self.size_limit:
-            number, cell = self.kept.popleft()
-            self.size -= len(cell)
+            number, gone = self.kept.popleft()   # not ``cell``: the frame added is what is given back
+            self.size -= len(gone)
             self._requests.pop(number, None)
         return cell
 
