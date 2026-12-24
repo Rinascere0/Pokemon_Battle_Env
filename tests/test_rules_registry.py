@@ -450,7 +450,7 @@ class TheStateOfTheBatch(unittest.TestCase):
         return importers
 
     ITEM = {
-        'may_switch_or_act': ['Choice Band', 'Choice Scarf', 'Choice Specs'],
+        'may_switch_or_act': ['Assault Vest', 'Choice Band', 'Choice Scarf', 'Choice Specs'],
         'bypass_trap': ['Shed Shell'],
         'grounded': ['Air Balloon'],
         'stats': ['Assault Vest', 'Choice Band', 'Choice Scarf', 'Choice Specs', 'Eviolite', 'Thick Club'],

@@ -33,7 +33,7 @@ from engine.queries import imm_ground
 
 # why a move may not be chosen
 LOCKED = 'locked'            # the Pokemon is locked into another move (Outrage, Petal Dance ...)
-BY_AN_ITEM = 'item'          # it holds a Choice item and chose another move
+BY_AN_ITEM = 'item'          # its item keeps it from the move: a Choice item and it chose another, an Assault Vest and the move is a status move
 ENCORED = 'encore'           # it is Encored into another move
 CHARGING = 'charging'        # it is in the middle of a move that takes two turns (Dig, Fly ...)
 DISABLED = 'disabled'        # the move is Disabled
@@ -55,13 +55,14 @@ STATUS_LIMITS = VOLATILE_HOOKS['may_switch_or_act']
 def move_limits(pkm):
     """Why each of the Pokemon's moves may not be chosen at its next turn, ``None`` where it may; one for each
     of its moves, in their order.  The rule asks in this order and stops at the first that holds: a move it is
-    locked into, the move it chose with a Choice item, Encore, the move it is in the middle of, Disable, Taunt
-    (a move that does not attack), and a move out of PP."""
+    locked into, a move its item in force keeps it from (asked of the item: the move it chose with a Choice
+    item, a status move with an Assault Vest), Encore, the move it is in the middle of, Disable, Taunt (a move
+    that does not attack), and a move out of PP."""
     out = []
     for move_id, move in enumerate(pkm.moves):
         if pkm.lock_move and move != pkm.lock_move:
             why = LOCKED
-        elif pkm.choice_move and pkm.item and ask(ITEM_HOOKS, 'may_switch_or_act', pkm.item, pkm, move):
+        elif pkm.item and ask(ITEM_HOOKS, 'may_switch_or_act', pkm.item, pkm, move):
             why = BY_AN_ITEM
         elif STATUS_LIMITS['encore'](pkm, move):
             why = ENCORED
