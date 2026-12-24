@@ -8,7 +8,16 @@ from engine.rules.items import ATTR_BERRIES
 @item('may_switch_or_act', 'choicespecs')
 @item('may_switch_or_act', 'choicescarf')
 def choice_lock_move(pkm, move):
-    return move != pkm.choice_move
+    """A Choice item keeps its holder to the move it chose; before it has chosen one, nothing is kept."""
+    return pkm.choice_move is not None and move != pkm.choice_move
+
+
+@item('may_switch_or_act', 'assaultvest')
+def assault_vest_keeps_status_moves(pkm, move):
+    """An Assault Vest keeps its holder from status moves (rule fix R9, pending issue 211; as in Showdown,
+    ``assaultvest``'s ``onDisableMove``): a move of the Status category may not be chosen, Me First excepted.
+    The question is asked only while the item is in force, so under Magic Room, Embargo or Klutz nothing is kept."""
+    return move != 'Me First' and pkm.move_infos[pkm.moves.index(move)]['category'] == 'Status'
 
 
 @item('bypass_trap', 'shedshell')
