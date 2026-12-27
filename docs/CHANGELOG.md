@@ -6,6 +6,14 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2026-12-24
+
+### #175 — Outgoing.add gives back the frame added once the kept window is full
+
+- **是什么：** 修复前的症状：一局联机对局打到约 490 条消息、8 MiB 以后（按样本每帧约 17 KB 估），客户端收到的不再是新的消息，而是对局最开头的几行和"选首发"的那一问，之后的新消息一条也到不了。原因：`net/protocol.py` 的 `Outgoing.add` 给一帧编号、留下它，再把保留的窗口修剪到上限（`KEPT_FRAMES`、`KEPT_BYTES`），修剪的循环写的是 `number, cell = self.kept.popleft()`——把刚写好的那一帧的名字 `cell` 换成了淘汰掉的最旧一帧，所以从第一帧需要腾地方的那一帧起，`add` 交回的是被淘汰的帧；`net/server.py` 的三处（`send_message` 发对局的消息、同一函数里状态写不出来时那条不带状态的结束帧、`_outcome_told` 补发的结束帧）照旧把它写进套接字，新帧编了号、留在窗口里，却没有发出去。自 #92（`8505f45`，2026-12-10，保留窗口就是那一次加的）就在，和规则引擎无关（#172 之后样本 `opening_moves_switch` 从 42 回合 / 352 条变成 58 回合 / 516 条，才越过了窗口）。窗口以内的对局一直是好的；人机对战（`/ws/pve`）不经过 `Outgoing`，不受影响。修复：循环用另一个名字（`gone`），`add` 交回加进去的那一帧；留下什么、淘汰什么都没变，回来补帧的客户端（`since`）照旧。
+- **验收：** 回归测试 `tests/test_net_protocol.py` 的 `WhatTheServerKeepsTests.test_add_gives_back_the_frame_added_even_when_it_made_room`（新增 1 条；修复前失败：按帧数和按字节两种上限，第 4 帧起交回的是第 1、2、3 帧；修复后通过）。lib / tools / web 三组 647 条：644 过、0 失败、0 错误、3 条预期跳过（`test_ui_dump.PageDumpTests`）；`tools/wire.py online` 的九个样本在修复后的树上录两遍，两遍相同 9/9、与 `ui` 记录相同 9/9、重放校验通过——修复前九个里有三个越过窗口（`opening_moves_switch`、`reconnect_answered`、`reconnect_asked`，各 8.75 MB 一座）录不出来（exit 2：`Satoshi is asked for a 2, the script of its seat has a turn here`），窗口以内的六个样本修复前后逐帧相同（6/6）；冒烟 1a、1b 通过。没有在真机上打过一局越过窗口的联机对局（录线工具的座位是经真的服务器、套接字和 `Messages` 读流的）。合入后重录完整的 `stage5/` 基线（`20261223_master_95d4ba1` 那套缺 `online/`，就是这个缺陷）。
+- **文档：** [`ONLINE_PROTOCOL.md`](ONLINE_PROTOCOL.md) 第 1 节上限表下面补一句实测（长对局会越过窗口：58 回合的样本每座 516 帧、8.75 MB；越过只是最旧的帧不再留给回来的客户端，连着的座位照旧收到每一帧）。表里写的窗口行为（最旧的先丢、序号照旧往后数）从这次修复起才成立。
+
 ## 2026-12-23
 
 ### #174 — ci: 钉住 PyQt5 5.15.11——上游 5.15.12（2026-12-22）弄坏 offscreen 平台插件，Qt 三组全红

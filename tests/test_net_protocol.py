@@ -266,6 +266,23 @@ class WhatTheServerKeepsTests(unittest.TestCase):
         self.assertEqual([number for number, cell in kept], list(range(7 - len(kept), 7)))
         self.assertEqual(small.size, sum(len(cell) for number, cell in kept))
 
+    def test_add_gives_back_the_frame_added_even_when_it_made_room(self):
+        """Regression (2026-12-24): from the frame that made room in the window on, ``add`` gave back the frame it
+        had just let go of -- the loop that trims the window took ``cell`` for its own -- so the server wrote a client
+        its oldest kept frame instead of the new one, and a long online battle (the window holds 8 MiB, some 490
+        frames) jumped back to its first lines.  What is let go is still let go; what comes back is the frame added."""
+        def what(cell):
+            frame = protocol.decode(cell[:-1])
+            return frame['seq'], frame['log']
+
+        wire = protocol.Outgoing(keep=3)
+        self.assertEqual([what(cell) for cell in self.frames(wire, 6)], [(i + 1, 'line %d' % i) for i in range(6)])
+        self.assertEqual([number for number, cell in wire.since(0)], [4, 5, 6])
+        small = protocol.Outgoing(keep=100, size=120)
+        given = [what(small.add({'type': 'events', 'log': 'x' * 10, 'state': {'round': i}})) for i in range(6)]
+        self.assertEqual(given, [(i + 1, 'x' * 10) for i in range(6)])
+        self.assertLess(len(small.since(0)), 6)                         # the window was trimmed along the way
+
     def test_a_frame_that_cannot_be_written_is_not_numbered_and_not_kept(self):
         wire = protocol.Outgoing()
         self.frames(wire, 2)
