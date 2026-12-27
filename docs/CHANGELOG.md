@@ -8,6 +8,8 @@
 
 ## 2026-12-24
 
+- #177：R8（#172）的记录补合入后的复核——24 份记录 4,903 局差异全部归因（原审计跑在最终修正之前、漏读 32 局、不含面向客户端的五份记录；证据另存在仓库外 `~/workspace/pbe_equivalence/20261224_audit_r8_master_95d4ba1/`）；`tests/test_rules_fixes_r8.py` 新增 2 条端到端测试（`TheChoiceLockFollowsTheItemInForce`），守住讲究道具的锁跟着此刻生效的道具走——#172 最后一次修正没写进 PR 的连带作用，在 R8 之前的树上失败、在最终代码上通过。
+
 ### #175 — Outgoing.add gives back the frame added once the kept window is full
 
 - **是什么：** 修复前的症状：一局联机对局打到约 490 条消息、8 MiB 以后（按样本每帧约 17 KB 估），客户端收到的不再是新的消息，而是对局最开头的几行和"选首发"的那一问，之后的新消息一条也到不了。原因：`net/protocol.py` 的 `Outgoing.add` 给一帧编号、留下它，再把保留的窗口修剪到上限（`KEPT_FRAMES`、`KEPT_BYTES`），修剪的循环写的是 `number, cell = self.kept.popleft()`——把刚写好的那一帧的名字 `cell` 换成了淘汰掉的最旧一帧，所以从第一帧需要腾地方的那一帧起，`add` 交回的是被淘汰的帧；`net/server.py` 的三处（`send_message` 发对局的消息、同一函数里状态写不出来时那条不带状态的结束帧、`_outcome_told` 补发的结束帧）照旧把它写进套接字，新帧编了号、留在窗口里，却没有发出去。自 #92（`8505f45`，2026-12-10，保留窗口就是那一次加的）就在，和规则引擎无关（#172 之后样本 `opening_moves_switch` 从 42 回合 / 352 条变成 58 回合 / 516 条，才越过了窗口）。窗口以内的对局一直是好的；人机对战（`/ws/pve`）不经过 `Outgoing`，不受影响。修复：循环用另一个名字（`gone`），`add` 交回加进去的那一帧；留下什么、淘汰什么都没变，回来补帧的客户端（`since`）照旧。

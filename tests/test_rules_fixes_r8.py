@@ -224,3 +224,51 @@ class MagicGuardStaysSilent(unittest.TestCase):
         self.assertIsNone(me.status, lines)                              # cured, at the end
         self.assertGreaterEqual(me.maxHP - me.HP, me.maxHP // 8 - 1)     # the toll landed before the cure
         self.assertTrue(_mentions(lines, "hurt by it's posion"))
+
+
+class TheChoiceLockFollowsTheItemInForce(unittest.TestCase):
+    """A behaviour that came with the last fix of R8, not declared there and first seen by the post-merge audit
+    (2026-12-24, ``engine_random`` game 701).  The head of the end-of-turn stream asks both pivots' stats once more,
+    and asking them keeps ``item`` = the item in force; legality's Choice lock (``move_limits``) reads that, so it now
+    sees the item as it is when the next turn is asked for, not as it was when the Pokemon last moved.  Before, a
+    Choice item's holder stayed locked for the first request made under a Magic Room that came up behind its move.
+    While the item is negated no request is locked, as in Showdown (``choicelock`` lets a move through while the item
+    is being ignored).  The one request that follows the Room's last turn is still free on this engine: pending
+    issue 210 says so; it is not asserted here."""
+
+    @staticmethod
+    def _scarf_against_a_room():
+        """A Choice Scarf Yveltal (99 base Speed, x1.5) against a slower Tapu Lele that knows Magic Room."""
+        return _battle(_mon('Yveltal', 'Choice Scarf', 'Dark Aura', ['Splash', 'Tackle', 'Growl', 'Taunt']),
+                       _mon('Tapu Lele', 'Leftovers', 'Psychic Surge', ['Magic Room', 'Splash', 'Tackle', 'Growl']))
+
+    def test_no_request_is_locked_while_magic_room_negates_the_item(self):
+        """The Scarf is the faster: it has used Splash by the time the Room comes up behind it.  On every one of
+        the Room's turns the item in force is none and all four moves are offered; the move it chose is kept in
+        mind, and once the item is back the lock is back with it."""
+        g = self._scarf_against_a_room()
+        me = _pivot(g, 0)
+        lines = _turn(g, 'Splash', 'Magic Room')
+        self.assertTrue(_mentions(lines, 'used Magic Room'), lines)
+        self.assertEqual(me.choice_move, 'Splash')                      # what it chose is kept in mind
+        for left in (4, 3, 2, 1):                                       # the Room lasts its turn and four more
+            self.assertEqual(g.env.pseudo_weather['magicroom'], left)
+            self.assertIsNone(me.item)                                  # the item in force: none
+            self.assertEqual(me.move_mask, [True] * 4)                  # so nothing holds it to the move it chose
+            lines = _turn(g, 'Splash', 'Splash')
+        self.assertEqual(g.env.pseudo_weather['magicroom'], 0)
+        self.assertTrue(_mentions(lines, 'Magic Room wore off'), lines)
+        self.assertEqual(me.item, 'Choice Scarf')                       # the item is back in force
+        _turn(g, 'Splash', 'Splash')
+        self.assertEqual(me.move_mask, [True, False, False, False])     # and the lock is back with it
+
+    def test_the_lock_holds_from_the_first_request_after_the_move(self):
+        """The same two without a Room: from the second turn on only the move the Scarf's holder chose is offered."""
+        g = self._scarf_against_a_room()
+        me = _pivot(g, 0)
+        self.assertEqual(me.move_mask, [True] * 4)                      # nothing has been chosen yet
+        _turn(g, 'Splash', 'Splash')
+        self.assertEqual(me.choice_move, 'Splash')
+        self.assertEqual(me.move_mask, [True, False, False, False])
+        _turn(g, 'Splash', 'Splash')
+        self.assertEqual(me.move_mask, [True, False, False, False])
