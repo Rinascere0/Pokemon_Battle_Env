@@ -73,7 +73,6 @@ def ask_replay_file(parent=None):
         return None, None
     return os.path.basename(path), data
 #path = os.path.dirname(os.path.abspath(__file__)) + '/../resource/'
-print('path',path)
 # Art assets (sprites, icons zip, backdrop) live in a pinned submodule at
 # resource/assets; only the program icon avatar.png stays in this repository.
 # The extracted icon cache lives at resource/icon (outside the submodule).
