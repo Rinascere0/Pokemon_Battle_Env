@@ -1527,8 +1527,8 @@ class WhatTheClientsGet(unittest.TestCase):
             for uid, stream in enumerate(item['streams']):
                 where = (sample['name'], uid)
                 self.assertEqual(stream[0][1]['log'], 'The game between Satoshi and BJK started!', where)
-                self.assertTrue(stream[1][1]['log'].startswith("Satoshi's pokemons: "), where)   # to both seats
-                self.assertTrue(stream[2][1]['log'].startswith("BJK's pokemons: "), where)       # in the same order
+                self.assertTrue(stream[1][1]['log'].startswith("Satoshi's Pokémon: "), where)   # to both seats
+                self.assertTrue(stream[2][1]['log'].startswith("BJK's Pokémon: "), where)       # in the same order
                 for i, event in enumerate(stream):
                     if event[0] == 'sent':                    # a client answers what it was just asked for
                         self.assertEqual((stream[i - 1][0], stream[i - 1][1]['action_required'] in ASKED.values()),
@@ -1541,8 +1541,8 @@ class WhatTheClientsGet(unittest.TestCase):
                     k = 0                                     # each game: three opening lines, then its events
                     for game in item['games']:
                         self.assertTrue(lines[k].startswith('The game between '), (where, k))
-                        self.assertTrue(lines[k + 1].startswith("Satoshi's pokemons"), (where, k))
-                        self.assertTrue(lines[k + 2].startswith("BJK's pokemons"), (where, k))
+                        self.assertTrue(lines[k + 1].startswith("Satoshi's Pokémon"), (where, k))
+                        self.assertTrue(lines[k + 2].startswith("BJK's Pokémon"), (where, k))
                         texts = [e['text'] for p in game['points'] for e in p['events']]
                         texts += [e['text'] for e in game['final']['events']]
                         self.assertEqual(lines[k + 3:k + 3 + len(texts)], texts, (where, k))

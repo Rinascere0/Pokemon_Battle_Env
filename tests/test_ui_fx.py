@@ -1391,7 +1391,7 @@ class WindowTests(unittest.TestCase):
             'the window showed last %s; the log holds last %s; they part at line %d, where the window shows %r and the log '
             'says %r' % (shown_of_battle[-6:], log_lines[-6:], at, shown_of_battle[at:at + 1], log_lines[at:at + 1])))
         self.assertRegex(shown_lines[0], r'^The game between \S+ and \S+ started!$')   # and before it, the game's
-        self.assertEqual([line.split("'s pokemons: ")[0] for line in shown_lines[1:3]],     # start and the two teams,
+        self.assertEqual([line.split("'s Pokémon: ")[0] for line in shown_lines[1:3]],     # start and the two teams,
                          [player.name for player in game.players])                        # which the game does not keep
         self.assertTrue(any(snap.get('beat') for snap in ui._replay_snapshots), about('the replay keeps no beat'))
 

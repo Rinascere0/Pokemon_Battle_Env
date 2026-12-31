@@ -323,7 +323,7 @@ class ARoundOfTheEnginesGame(unittest.TestCase):
         by_hand = self._by_hand(MAGIKARP, GYARADOS, (1, 1))
         self.assert_the_same(by_hand, by_arena)
         heals = [line for line in _told(by_hand[0]) if 'Leftovers' in line]
-        self.assertEqual([line.split(' ')[0] for line in heals], list(reversed(GAME_NAMES)))   # the fast one first
+        self.assertEqual([line.split("'s ")[0] for line in heals], list(reversed(GAME_NAMES)))   # the fast one first
 
 
 if __name__ == '__main__':
