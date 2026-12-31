@@ -6,6 +6,16 @@
 
 2026-12-07 把 #6 挪走的素材从历史里拿掉，提交号全部换过：这里引用的 `master` 上的提交号都是重写之后的，旧号对新号查 [`plans/HISTORY_REWRITE_20261207.md`](plans/HISTORY_REWRITE_20261207.md)。各 PR 分支自己的提交（合并之前的末梢）没有重写，照旧是原来的号。
 
+## 2027-01-01
+
+### #188 — Rematch and Replay wait for the battle to say it is done (pending issue 118)
+
+开着动画打到最后：一方倒下的那一拍还在放，战报里的 "X lost!" 还没落完，Replay 和 Rematch 就已经能点了——视图模型里的 `buttons` 跟着"对局已分出胜负"（`loser`）走，而带节拍的消息在倒下的提示点就把 `loser` 带给窗口。这时候点 Replay：对局还在等这一个节拍放完（至多节拍时长加一秒）才发 End，回放抢在前头放，正放着的节拍被掐掉（待修清单第 118 条）。
+
+修复在展示器一处（`ui/presenter.py`，桌面窗口和网页用的是同一份视图模型）：按钮的放开不再跟着"已分出胜负"，而是等对局自己说它打完了——`End` 的那一次询问（或者对局被中止；回放的窗口本来就开着）。已分出胜负但还没说到 `End` 的那些消息里，`buttons` 是 `{'surrender': False, 'rematch': False, 'replay': False}`：窗口其余的一切照旧按 `ended` 走（招式卡、道具开关、换人位、"对局结束"的标记都不变，动的是按钮这一项）。`flags.over` 照旧，动画的 `arm()` 不受影响。
+
+回归测试：`tests/test_ui_presenter.py` 的新断言（已分胜负、未到 End：`buttons` 全关、`flags.over` 真着；End 一到：放开）和登记进夹具的声明差异（`the_buttons_wait_for_the_end`：冻结的夹具在每局已分胜负的那一行，Rematch 从亮着变成关着，六个读数，`as_declared` 同步应用）。
+
 ## 2026-12-24
 
 ### #178 — An Assault Vest keeps its holder from status moves (pending issue 211)

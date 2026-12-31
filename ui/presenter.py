@@ -241,6 +241,11 @@ class Presenter:
             self.aborted = not game_over and action_required == Signal.End
         # the inputs stay locked once the battle is over, or was stopped before a result
         ended = game_over or (self.aborted and live)
+        # A battle that has decided is not done on show yet: while the last lines are still playing
+        # and the battle has not asked its End, the buttons keep their lock (pending issue 118) --
+        # clicking Replay there cut the beat being played short.  Everything else of the window keys
+        # on ``ended``; only the buttons wait for the End.
+        done = (game_over and (action_required == Signal.End or not live)) or (self.aborted and live)
         # Whether the seat is asked for something now.  ``None`` and ``False`` both say no: ``False`` is a window's
         # first value and ``None`` what it has after an answer, before the next ask.  A window that comes to a battle
         # in its middle (a client that was restarted, a page that was reloaded after it answered) was asked for nothing
@@ -328,8 +333,11 @@ class Presenter:
 
         if replaying:
             buttons = None
-        elif ended:
+        elif done:
             buttons = {'surrender': False, 'rematch': not replay_only, 'replay': True}
+        elif ended:
+            # decided, but the battle has not said it is done yet (pending issue 118)
+            buttons = {'surrender': False, 'rematch': False, 'replay': False}
         else:
             buttons = {'surrender': not replay_only, 'rematch': False, 'replay': False}
 

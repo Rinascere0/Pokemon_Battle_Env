@@ -43,7 +43,6 @@
 | 115 | `tests/test_web_server.py` 跑完留下没关的文件和连接（三条 `ResourceWarning`） | 工程 | — |
 | 116 | 旧 AI 给招式评分时不看命中率：三成命中的招和必中的招一个价 | AI | 472 套（按 500 套数，带命中率不到 100 % 的攻击招式的） |
 | 117 | 旧 AI 把一击必杀的招按对方整条 HP 评分，不看它只有三成命中 | AI | 无（按 500 套数） |
-| 118 | 对战窗口在一方输了、对局还没发 End 的时候就放开 Replay 和 Rematch：开着动画时最后一个节拍还在放就能点 | 工程 | — |
 | 119 | 验收文档里冒烟 1b 的预期（`undecided: none`）和基线自己的结果对不上：默认的 20 局里每一遍都有 1 局打到回合上限 | 文档 | — |
 | 120 | `tests/test_ui_lobby.py` 的"两个大厅在服务器上相遇"那条用例偶发失败：`[7, 5] != [6, 6]` | 工程 | — |
 | 121 | 全量测试跑完之后进程偶尔不自己退出（三遍里见到一遍） | 工程 | — |
@@ -529,20 +528,6 @@
 - 验证：`python -m unittest tests.test_web_server 2>&1 | grep ResourceWarning`：现在有 `unclosed file ... web/battle.js` 一条和 `unclosed <socket.socket ...>` 两条，修完不再有（2026-12-04，分支 `feat/battle-fx` 的工作树；那一行在 `master` 的 `5129be2` 上就有）。
 - 级别：P3。
 - 来源：历史遗留。2026-12-03 做对战动画阶段 A（分支 `feat/battle-fx`）跑这个模块时看到的。
-
-### 118. 对战窗口在一方输了、对局还没发 End 的时候就放开 Replay 和 Rematch
-
-编号跳过 116、117：做这一轮的时候 `master` 上另一个会话的 PR 用了这两号（旧 AI 的两条）。
-
-- 症状：开着动画打到最后一击，倒下的动画和"X lost!"那几行还在放，Replay 和 Rematch 已经能点了。这时候点 Replay：对局还在等这一个节拍，要等满它的时长（加一秒）才发 End；End 到的时候回放已经在放，正放着的那一个节拍被掐掉，回放跳过一个快照接着放。Rematch 没有看出不对。关着动画碰不上：带 `loser` 的状态之后 0.2 秒就是 End。
-- 位置：`web/battle.js` 的 `update`，`var game_over = state.loser !== null && state.loser !== undefined;` 一来就 `lock_ui_game_over()`；`ui/battle_window.py` 的 `update` 同一句（`game_over = state.get('loser') is not None`）。开着动画时节拍带的状态是它结束时的，最后那个节拍第一次更新窗口时 `loser` 就在了。
-- 规则：—（界面）。
-- 影响：只在最后两三秒里点了 Replay 才看得见：回放里少一个节拍。`master` 上（阶段 A，对局只等名义时长）更糟：回放会停在那里不动，要按一下 Stop；对战动画阶段 B 让被掐掉的回放节拍接着放（分支 `feat/battle-fx-b`，`docs/plans/BATTLE_ANIMATION.md` 第 9.3 节），这一条说的"点得早了"本身还在。
-- 连带：没有。
-- 建议：两处任选。窗口等 `action_required` 是 End 再当对局结束（桌面和网页都要改，看一眼 `fx.arm()` 对 `_battle_over` 的用法）；或者对局在一方输了之后不再等节拍（`BattleLog.add` 里 `lose` 之后那一个节拍不等 `presented`）。
-- 验证：读代码：`grep -n "var game_over = state.loser" web/battle.js`。复现（2026-12-04，分支 `feat/battle-fx-b` 的工作树，脚本在仓库外 `~/workspace/pbe_fx/evidence_b/scripts/replaydbg.py`）：开着动画打完一局，窗口一放开 Replay 就点：点在最后一个节拍开始后 1.1 秒，End 在那个节拍开始后 6.3 秒才到。
-- 级别：P3。
-- 来源：历史遗留（窗口一直按 `loser` 判结束）。2026-12-04 做对战动画阶段 B（分支 `feat/battle-fx-b`）时驱动浏览器一打完就点 Replay 查出来的。
 
 ### 119. 验收文档里冒烟 1b 的预期和基线自己的结果对不上：默认的 20 局里每一遍都有 1 局打到回合上限
 
