@@ -1118,7 +1118,9 @@
     var room = shown ? Math.min(this.prompt_label.offsetWidth || 270, 270) : 270;
     while (true) {
       this.prompt_label.style.fontSize = U.ptPx(pt) + 'px';
-      if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 7) break;
+      // six points is the floor (pending issue 146: seven still overflowed at 320 CSS px); below it
+      // the style sheet's ellipsis takes over instead of the window scrolling sideways
+      if (U.measure(prompt.text, U.fontOf(this.prompt_label)) + 22 <= room || pt <= 6) break;
       pt -= 0.5;
     }
     this._prompt_pt = pt;

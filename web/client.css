@@ -168,12 +168,15 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 }
 .round-badge:empty { display: none; }
 
-/* QLabel#TurnPrompt */
+/* QLabel#TurnPrompt.  One line, centred; if even the smallest step of the shrink loop (battle.js
+   _refresh_prompt) does not fit, the line ends in an ellipsis instead of a hard clip (pending
+   issues 146 and 204: at 320 CSS px the clipped letter used to stick out of the window). */
 .turn-prompt {
   position: static; flex: 1 1 auto; min-width: 0;
   height: 28px; padding: 0 12px;
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--ui); font-weight: 600; white-space: nowrap;
+  display: block; line-height: 26px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--ui); font-weight: 600;
   border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
 }
 .turn-prompt:not(.hidden) { max-width: 460px; margin: 0 auto; }
@@ -792,7 +795,7 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
    width of the second.  Once the battle is over its Rematch and Replay take a third */
 [data-layout="tall"] .battle-bar {
   display: grid; flex: none;             /* never squeezed by a window taller than the screen (it shrank to 36) */
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
   grid-template-rows: 34px auto;
   gap: 4px 6px;
 }
@@ -800,7 +803,10 @@ img { -webkit-touch-callout: none; }          /* a finger held on a sprite shows
 [data-layout="tall"] .bb-mode { grid-column: 2; grid-row: 1; align-self: center; }
 [data-layout="tall"] .bb-tools { grid-column: 3; grid-row: 1; align-self: center; }
 [data-layout="tall"] .round-badge { grid-column: 1; grid-row: 2; height: 28px; border-radius: 8px; justify-self: start; }
-[data-layout="tall"] .turn-prompt { grid-column: 2 / 4; grid-row: 2; height: 28px; max-width: none; }
+/* the prompt stretches over the room its grid track gives it (margin 0: the auto margins of the base
+   rule let the box hug its text, and then _refresh_prompt measured the box against itself and never
+   stepped the size down -- pending issues 146 and 204) */
+[data-layout="tall"] .turn-prompt { grid-column: 2 / 4; grid-row: 2; height: 28px; max-width: none; margin: 0; }
 [data-layout="tall"] #window.over #battle_menu, [data-layout="tall"] #window.replay-only #battle_menu,
 [data-layout="tall"] #window.replaying #battle_menu {
   grid-column: 1 / 4; grid-row: 3; flex-wrap: wrap;
